@@ -1,0 +1,148 @@
+package com.example.persianfontkeyboard
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.text.Editable
+import android.widget.Button
+import android.widget.EditText
+import android.widget.SeekBar
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var editText: EditText
+    private lateinit var customKeyboard: CustomKeyboardView
+    private lateinit var fontTypeface: Typeface
+    private var currentTextSizeSp: Float = 24f
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        // ۱) بارگذاری فونت دلخواه از assets
+        fontTypeface = Typeface.createFromAsset(assets, "fonts/irani_dabir.ttf")
+
+        editText = findViewById(R.id.textDisplay)
+        customKeyboard = findViewById(R.id.customKeyboard)
+
+        // اعمال فونت روی کادر متن
+        editText.typeface = fontTypeface
+
+        // جلوگیری از باز شدن کیبورد پیش‌فرض سیستم، اما امکان انتخاب/جابه‌جایی مکان‌نما باقی می‌ماند
+        editText.setShowSoftInputOnFocus(false)
+        editText.setTextIsSelectable(true)
+        editText.isFocusableInTouchMode = true
+        editText.requestFocus()
+
+        // اعمال همان فونت روی خود کیبورد سفارشی
+        customKeyboard.setFontTypeface(fontTypeface)
+
+        customKeyboard.listener = object : CustomKeyboardView.KeyboardListener {
+            override fun onCharacter(text: String) {
+                insertAtCursor(text)
+            }
+
+            override fun onBackspace() {
+                deleteBeforeCursor()
+            }
+
+            override fun onEnter() {
+                insertAtCursor("\n")
+            }
+        }
+
+        val seekBar = findViewById<SeekBar>(R.id.fontSizeSeekBar)
+        seekBar.progress = currentTextSizeSp.toInt()
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                val size = progress.coerceAtLeast(10).toFloat()
+                currentTextSizeSp = size
+                editText.textSize = size
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {}
+        })
+
+        findViewById<Button>(R.id.btnClear).setOnClickListener {
+            editText.setText("")
+        }
+
+        findViewById<Button>(R.id.btnExportPdf).setOnClickListener {
+            exportPdf()
+        }
+
+        findViewById<Button>(R.id.btnExportImage).setOnClickListener {
+            exportImage()
+        }
+    }
+
+    private fun insertAtCursor(text: String) {
+        val editable: Editable = editText.text
+        val start = editText.selectionStart.coerceAtLeast(0)
+        val end = editText.selectionEnd.coerceAtLeast(0)
+        editable.replace(minOf(start, end), maxOf(start, end), text)
+    }
+
+    private fun deleteBeforeCursor() {
+        val editable: Editable = editText.text
+        val start = editText.selectionStart
+        val end = editText.selectionEnd
+        if (start != end) {
+            editable.delete(minOf(start, end), maxOf(start, end))
+        } else if (start > 0) {
+            editable.delete(start - 1, start)
+        }
+    }
+
+    private fun timestampedFile(prefix: String, ext: String): File {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        return File(dir, "${prefix}_${stamp}.${ext}")
+    }
+
+    private fun sharePdfOrImage(file: File, mimeType: String) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "اشتراک‌گذاری خروجی"))
+    }
+
+    private fun exportPdf() {
+        try {
+            val text = editText.text.toString()
+            val file = timestampedFile("text_export", "pdf")
+            val density = resources.displayMetrics.density
+            val sizePx = currentTextSizeSp * density
+            ExportUtils.exportTextToPdf(this, text, fontTypeface, sizePx, file)
+            Toast.makeText(this, "فایل PDF ذخیره شد:\n${file.absolutePath}", Toast.LENGTH_LONG).show()
+            sharePdfOrImage(file, "application/pdf")
+        } catch (e: Exception) {
+            Toast.makeText(this, "خطا در ساخت PDF: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun exportImage() {
+        try {
+            val text = editText.text.toString()
+            val file = timestampedFile("text_export", "png")
+            val density = resources.displayMetrics.density
+            val sizePx = currentTextSizeSp * density
+            ExportUtils.exportTextToImage(text, fontTypeface, sizePx, file)
+            Toast.makeText(this, "فایل عکس ذخیره شد:\n${file.absolutePath}", Toast.LENGTH_LONG).show()
+            sharePdfOrImage(file, "image/png")
+        } catch (e: Exception) {
+            Toast.makeText(this, "خطا در ساخت عکس: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+}
