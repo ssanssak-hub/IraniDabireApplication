@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,7 +35,7 @@ jobs:
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-      # مرحله جدید: بررسی فایل‌های حیاتی قبل از بیلد
+      # مرحله بررسی فایل‌های حیاتی (همونطور که خودت داشتی)
       - name: Check Required Files (Debug)
         run: |
           echo "===== لیست کامل فایل‌های پروژه ====="
@@ -49,8 +52,21 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      # آپلود به عنوان Artifact (همون روش قبلی، به عنوان پشتیبان)
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: PersianFontKeyboard/app/build/outputs/apk/debug/app-debug.apk
+
+      # مرحله جدید: ساخت Release و آپلود مستقیم APK برای دانلود راحت
+      - name: Create Release and Upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PersianFontKeyboard/app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: "نسخه آزمایشی ${{ github.run_number }}"
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
