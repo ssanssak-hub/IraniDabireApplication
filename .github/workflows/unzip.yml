@@ -1,0 +1,26 @@
+name: Unzip Archive
+on:
+  push:
+    paths:
+      - '**/*.zip'
+  workflow_dispatch:   # برای اجرای دستی از تب Actions
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip
+        run: |
+          unzip -o project.zip   # نام فایل ZIP خود را اینجا بگذارید
+          rm project.zip
+      - name: Commit changes
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add .
+          git commit -m "Extract zip archive"
+          git push
