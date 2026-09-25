@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F4F5F9">
+
+    <!-- نوار بالا: دکمه‌های خروجی -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="8dp"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/titleText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="نویسنده با فونت"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#2E3A59"
+            android:paddingStart="8dp"/>
+
+        <Button
+            android:id="@+id/btnExportImage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ذخیره عکس"
+            android:textSize="12sp"
+            android:layout_marginEnd="4dp"/>
+
+        <Button
+            android:id="@+id/btnExportPdf"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ذخیره PDF"
+            android:textSize="12sp"
+            android:layout_marginEnd="4dp"/>
+
+        <Button
+            android:id="@+id/btnClear"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="پاک کردن"
+            android:textSize="12sp"/>
+    </LinearLayout>
+
+    <!-- نوار اندازه‌ی فونت -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="سایز فونت:"
+            android:textSize="12sp"
+            android:textColor="#555555" />
+
+        <SeekBar
+            android:id="@+id/fontSizeSeekBar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:max="60"
+            android:progress="24" />
+    </LinearLayout>
+
+    <!-- کادر متن -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#FFFFFF"
+        android:layout_margin="8dp">
+
+        <EditText
+            android:id="@+id/textDisplay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="200dp"
+            android:padding="16dp"
+            android:background="@null"
+            android:gravity="top|right"
+            android:textDirection="rtl"
+            android:textAlignment="viewStart"
+            android:textSize="24sp"
+            android:textColor="#000000"
+            android:cursorVisible="true"
+            android:inputType="none"
+            android:hint="اینجا با فونت خودتان بنویسید..." />
+    </ScrollView>
+
+    <!-- کیبورد سفارشی -->
+    <com.example.persianfontkeyboard.CustomKeyboardView
+        android:id="@+id/customKeyboard"
+        android:layout_width="match_parent"
+        android:layout_height="260dp"
+        android:background="#E4E7EF" />
+
+</LinearLayout>
