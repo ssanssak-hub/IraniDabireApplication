@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK - Debug Mode
 
 on:
   push:
@@ -28,6 +28,20 @@ jobs:
 
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      # مرحله جدید: بررسی فایل‌های حیاتی قبل از بیلد
+      - name: Check Required Files (Debug)
+        run: |
+          echo "===== لیست کامل فایل‌های پروژه ====="
+          ls -R
+          echo "===== بررسی وجود AndroidManifest.xml ====="
+          find . -name "AndroidManifest.xml" || echo "❌ AndroidManifest.xml پیدا نشد!"
+          echo "===== بررسی وجود فایل‌های کاتلین/جاوا ====="
+          find . -name "*.kt" -o -name "*.java" || echo "❌ هیچ فایل کاتلین یا جاوایی پیدا نشد!"
+          echo "===== بررسی وجود پوشه res ====="
+          ls -R app/src/main/res || echo "❌ پوشه res پیدا نشد!"
+          echo "===== بررسی فایل themes.xml ====="
+          find . -name "themes.xml" || echo "❌ فایل themes.xml پیدا نشد!"
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
