@@ -18,7 +18,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="نویسنده با فونت"
+            android:text="دبیره ایرانی"
             android:textSize="16sp"
             android:textStyle="bold"
             android:textColor="#2E3A59"
@@ -30,6 +30,9 @@
             android:layout_height="wrap_content"
             android:text="ذخیره عکس"
             android:textSize="12sp"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:backgroundTint="#2E7D32"
             android:layout_marginEnd="4dp"/>
 
         <Button
@@ -38,6 +41,9 @@
             android:layout_height="wrap_content"
             android:text="ذخیره PDF"
             android:textSize="12sp"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:backgroundTint="#1565C0"
             android:layout_marginEnd="4dp"/>
 
         <Button
@@ -45,7 +51,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="پاک کردن"
-            android:textSize="12sp"/>
+            android:textSize="12sp"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:backgroundTint="#C62828"/>
     </LinearLayout>
 
     <!-- نوار اندازه‌ی فونت -->
@@ -98,11 +107,29 @@
             android:hint="اینجا با فونت خودتان بنویسید..." />
     </ScrollView>
 
-    <!-- کیبورد سفارشی -->
-    <com.example.persianfontkeyboard.CustomKeyboardView
-        android:id="@+id/customKeyboard"
+    <!-- برچسب نشان‌دهنده‌ی خط/اسکریپت فعلی کیبورد -->
+    <TextView
+        android:id="@+id/scriptLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="در حال خواندن فونت..."
+        android:textSize="12sp"
+        android:textColor="#555555"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:background="#E4E7EF"/>
+
+    <!-- کیبورد سفارشی: اگر تعداد کاراکترهای خط انتخاب‌شده زیاد باشد، اسکرول می‌شود -->
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="260dp"
-        android:background="#E4E7EF" />
+        android:background="#E4E7EF">
+
+        <com.example.persianfontkeyboard.CustomKeyboardView
+            android:id="@+id/customKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </ScrollView>
 
 </LinearLayout>
