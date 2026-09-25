@@ -11,8 +11,10 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * کیبورد سفارشی که به‌جای کیبورد پیش‌فرض سیستم نمایش داده می‌شود.
- * هر کلید با فونت دلخواه (fontTypeface) رسم می‌شود، نه با فونت سیستم.
+ * کیبورد سفارشی که به‌جای کیبورد سیستم نمایش داده می‌شود.
+ * چیدمان کلیدها ثابت نیست: از لیست «خط»هایی (ScriptBlock) که از خود فایل فونت
+ * استخراج شده‌اند ساخته می‌شود، پس با عوض شدن فونت خودش به‌روز می‌شود.
+ * دکمه‌ی «⇄ خط» بین خط‌های مختلف (عربی/فارسی، لاتین، سیریلیک و...) جابه‌جا می‌کند.
  */
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -20,40 +22,41 @@ class CustomKeyboardView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    companion object {
-        const val KEY_BACKSPACE = "⌫"
-        const val KEY_SPACE = "␣"
-        const val KEY_ENTER = "⏎"
-        const val KEY_SHIFT_NUMBERS = "۱۲۳"
-        const val KEY_SHIFT_LETTERS = "الف"
+    sealed class KeyModel {
+        data class Character(val text: String, val displayLabel: String = text) : KeyModel()
+        object Space : KeyModel()
+        object Backspace : KeyModel()
+        object Enter : KeyModel()
+        object SwitchScript : KeyModel()
     }
 
     interface KeyboardListener {
         fun onCharacter(text: String)
         fun onBackspace()
         fun onEnter()
+        fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int)
+    }
+
+    companion object {
+        private const val COLUMNS = 8
+
+        // چند کاراکتر نامرئی/فرمت‌دهنده که اگر داخل فونت باشند، به‌جای گلیف خالی،
+        // یک برچسب خوانا نشونشون می‌ده (خود کاراکتر واقعی هنگام تایپ درج می‌شه)
+        private val FRIENDLY_LABELS = mapOf(
+            0x200C to "نیم‌فاصله",
+            0x200D to "ZWJ",
+            0x200E to "LRM",
+            0x200F to "RLM",
+            0x0020 to "␣"
+        )
     }
 
     var listener: KeyboardListener? = null
-    private var fontTypeface: Typeface? = null
+    private var fontTypeface: Typeface = Typeface.DEFAULT
+    private var scripts: List<ScriptBlock> = emptyList()
+    private var currentScriptIndex: Int = 0
 
-    // چیدمان الفبایی ساده (به ترتیب حروف الفبای فارسی)
-    private val lettersRows = listOf(
-        listOf("ا", "ب", "پ", "ت", "ث", "ج", "چ", "ح"),
-        listOf("خ", "د", "ذ", "ر", "ز", "ژ", "س", "ش"),
-        listOf("ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق"),
-        listOf("ک", "گ", "ل", "م", "ن", "و", "ه", "ی"),
-        listOf(KEY_SHIFT_NUMBERS, "آ", "،", "؟", KEY_SPACE, KEY_SPACE, "!", ".", KEY_BACKSPACE)
-    )
-
-    private val numbersRows = listOf(
-        listOf("۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۰"),
-        listOf("(", ")", "-", "_", "/", ":", ";", "\"", "'", "@"),
-        listOf(KEY_SHIFT_LETTERS, "،", "؟", KEY_SPACE, KEY_SPACE, "!", ".", KEY_BACKSPACE)
-    )
-
-    private var showingNumbers = false
-    private fun currentRows(): List<List<String>> = if (showingNumbers) numbersRows else lettersRows
+    private val keyHeightPx: Float by lazy { resources.displayMetrics.density * 46f }
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -68,21 +71,65 @@ class CustomKeyboardView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 2f
     }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val charPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#1C2536")
         textAlign = Paint.Align.CENTER
     }
+    private val controlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#2E3A59")
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
 
-    // مستطیل هر کلید برای تشخیص لمس، به همراه متن آن کلید
-    private data class KeyRect(val rect: RectF, val label: String)
-
-    private var keyRects = mutableListOf<KeyRect>()
+    private data class KeyRect(val rect: RectF, val model: KeyModel)
+    private val keyRects = mutableListOf<KeyRect>()
     private var pressedKey: KeyRect? = null
 
     fun setFontTypeface(tf: Typeface) {
         fontTypeface = tf
-        textPaint.typeface = tf
+        charPaint.typeface = tf
         invalidate()
+    }
+
+    /** بعد از خواندن فونت و پیدا کردن یونیکدهای پشتیبانی‌شده فراخوانی می‌شود */
+    fun setScripts(newScripts: List<ScriptBlock>) {
+        scripts = newScripts
+        currentScriptIndex = 0
+        requestLayout()
+        layoutKeys()
+        notifyScriptChanged()
+    }
+
+    private fun notifyScriptChanged() {
+        if (scripts.isNotEmpty()) {
+            listener?.onScriptChanged(scripts[currentScriptIndex].name, currentScriptIndex, scripts.size)
+        }
+    }
+
+    private fun currentRows(): List<List<KeyModel>> {
+        val rows = mutableListOf<List<KeyModel>>()
+        if (scripts.isNotEmpty()) {
+            val codePoints = scripts[currentScriptIndex].codePoints
+            var i = 0
+            while (i < codePoints.size) {
+                val chunk = codePoints.subList(i, minOf(i + COLUMNS, codePoints.size))
+                rows.add(chunk.map { cp ->
+                    val text = String(Character.toChars(cp))
+                    KeyModel.Character(text, FRIENDLY_LABELS[cp] ?: text)
+                })
+                i += COLUMNS
+            }
+        }
+        // ردیف کنترلی همیشه در پایین است: جابه‌جایی خط، فاصله، اینتر، بک‌اسپیس
+        rows.add(listOf(KeyModel.SwitchScript, KeyModel.Space, KeyModel.Space, KeyModel.Enter, KeyModel.Backspace))
+        return rows
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val rowCount = currentRows().size.coerceAtLeast(1)
+        val desiredHeight = (rowCount * keyHeightPx).toInt()
+        setMeasuredDimension(width, desiredHeight)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -93,45 +140,51 @@ class CustomKeyboardView @JvmOverloads constructor(
     private fun layoutKeys() {
         keyRects.clear()
         val rows = currentRows()
-        val rowCount = rows.size
-        if (width == 0 || height == 0 || rowCount == 0) return
-        val rowHeight = height.toFloat() / rowCount
+        if (width == 0 || rows.isEmpty()) {
+            invalidate()
+            return
+        }
         val padding = 4f
 
         for ((rowIndex, row) in rows.withIndex()) {
             val colCount = row.size
             val keyWidth = width.toFloat() / colCount
-            val top = rowIndex * rowHeight + padding
-            val bottom = (rowIndex + 1) * rowHeight - padding
-            for ((colIndex, label) in row.withIndex()) {
+            val top = rowIndex * keyHeightPx + padding
+            val bottom = (rowIndex + 1) * keyHeightPx - padding
+            for ((colIndex, model) in row.withIndex()) {
                 val left = colIndex * keyWidth + padding
                 val right = (colIndex + 1) * keyWidth - padding
-                keyRects.add(KeyRect(RectF(left, top, right, bottom), label))
+                keyRects.add(KeyRect(RectF(left, top, right, bottom), model))
             }
         }
-        // اندازه‌ی متن متناسب با ارتفاع ردیف
-        textPaint.textSize = rowHeight * 0.42f
+        charPaint.textSize = keyHeightPx * 0.42f
+        controlPaint.textSize = keyHeightPx * 0.24f
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         for (key in keyRects) {
-            val paint = if (key == pressedKey) keyPressedPaint else keyPaint
-            canvas.drawRoundRect(key.rect, 12f, 12f, paint)
+            val bgPaint = if (key === pressedKey) keyPressedPaint else keyPaint
+            canvas.drawRoundRect(key.rect, 12f, 12f, bgPaint)
             canvas.drawRoundRect(key.rect, 12f, 12f, keyStrokePaint)
 
-            val displayLabel = when (key.label) {
-                KEY_SPACE -> ""
-                else -> key.label
-            }
-            if (displayLabel.isNotEmpty()) {
-                val fm = textPaint.fontMetrics
+            val (label, paintToUse) = labelAndPaintFor(key.model)
+            if (label.isNotEmpty()) {
+                val fm = paintToUse.fontMetrics
                 val cx = key.rect.centerX()
                 val cy = key.rect.centerY() - (fm.ascent + fm.descent) / 2f
-                canvas.drawText(displayLabel, cx, cy, textPaint)
+                canvas.drawText(label, cx, cy, paintToUse)
             }
         }
+    }
+
+    private fun labelAndPaintFor(model: KeyModel): Pair<String, Paint> = when (model) {
+        is KeyModel.Character -> model.displayLabel to charPaint
+        KeyModel.Space -> "فاصله" to controlPaint
+        KeyModel.Backspace -> "⌫" to controlPaint
+        KeyModel.Enter -> "⏎" to controlPaint
+        KeyModel.SwitchScript -> "⇄ خط" to controlPaint
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -145,7 +198,7 @@ class CustomKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 val current = keyRects.firstOrNull { it.rect.contains(x, y) }
-                if (current != pressedKey) {
+                if (current !== pressedKey) {
                     pressedKey = current
                     invalidate()
                 }
@@ -155,9 +208,7 @@ class CustomKeyboardView @JvmOverloads constructor(
                 val target = pressedKey
                 pressedKey = null
                 invalidate()
-                if (target != null) {
-                    handleKeyPress(target.label)
-                }
+                if (target != null) handleKeyPress(target.model)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -169,20 +220,20 @@ class CustomKeyboardView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
-    private fun handleKeyPress(label: String) {
-        when (label) {
-            KEY_BACKSPACE -> listener?.onBackspace()
-            KEY_ENTER -> listener?.onEnter()
-            KEY_SPACE -> listener?.onCharacter(" ")
-            KEY_SHIFT_NUMBERS -> {
-                showingNumbers = true
-                layoutKeys()
+    private fun handleKeyPress(model: KeyModel) {
+        when (model) {
+            is KeyModel.Character -> listener?.onCharacter(model.text)
+            KeyModel.Space -> listener?.onCharacter(" ")
+            KeyModel.Backspace -> listener?.onBackspace()
+            KeyModel.Enter -> listener?.onEnter()
+            KeyModel.SwitchScript -> {
+                if (scripts.isNotEmpty()) {
+                    currentScriptIndex = (currentScriptIndex + 1) % scripts.size
+                    requestLayout()
+                    layoutKeys()
+                    notifyScriptChanged()
+                }
             }
-            KEY_SHIFT_LETTERS -> {
-                showingNumbers = false
-                layoutKeys()
-            }
-            else -> listener?.onCharacter(label)
         }
     }
 }

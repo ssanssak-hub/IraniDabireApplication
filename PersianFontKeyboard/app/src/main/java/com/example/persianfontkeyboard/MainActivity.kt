@@ -2,12 +2,14 @@ package com.example.persianfontkeyboard
 
 import android.content.Intent
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.widget.Button
 import android.widget.EditText
 import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -20,6 +22,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var editText: EditText
     private lateinit var customKeyboard: CustomKeyboardView
+    private lateinit var scriptLabel: TextView
     private lateinit var fontTypeface: Typeface
     private var currentTextSizeSp: Float = 24f
 
@@ -32,6 +35,7 @@ class MainActivity : AppCompatActivity() {
 
         editText = findViewById(R.id.textDisplay)
         customKeyboard = findViewById(R.id.customKeyboard)
+        scriptLabel = findViewById(R.id.scriptLabel)
 
         // اعمال فونت روی کادر متن
         editText.typeface = fontTypeface
@@ -57,7 +61,14 @@ class MainActivity : AppCompatActivity() {
             override fun onEnter() {
                 insertAtCursor("\n")
             }
+
+            override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
+                scriptLabel.text = "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)"
+            }
         }
+
+        // خواندن فونت در پس‌زمینه و استخراج خودکار همه‌ی یونیکدهای پشتیبانی‌شده‌ی آن
+        loadFontCharactersAsync()
 
         val seekBar = findViewById<SeekBar>(R.id.fontSizeSeekBar)
         seekBar.progress = currentTextSizeSp.toInt()
@@ -82,6 +93,31 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnExportImage).setOnClickListener {
             exportImage()
         }
+    }
+
+    /**
+     * فایل فونت را در یک ترد پس‌زمینه می‌خواند (تا رابط کاربری قفل نشود) و
+     * کاراکترهای واقعی پشتیبانی‌شده توسط آن را استخراج می‌کند. این یعنی اگر
+     * فایل fonts/irani_dabir.ttf با نسخه‌ی دیگری از فونت جایگزین شود، دفعه‌ی
+     * بعد که برنامه اجرا شود، کیبورد خودش کاراکترهای جدید را نشان می‌دهد.
+     */
+    private fun loadFontCharactersAsync() {
+        Thread {
+            val codePoints = try {
+                val bytes = assets.open("fonts/irani_dabir.ttf").use { it.readBytes() }
+                FontUnicodeReader.getSupportedCodePoints(bytes)
+            } catch (e: Exception) {
+                emptySet()
+            }
+            val scripts = UnicodeScripts.buildScripts(codePoints)
+            Handler(Looper.getMainLooper()).post {
+                if (scripts.isEmpty()) {
+                    Toast.makeText(this, "هیچ کاراکتری در فونت پیدا نشد", Toast.LENGTH_LONG).show()
+                } else {
+                    customKeyboard.setScripts(scripts)
+                }
+            }
+        }.start()
     }
 
     private fun insertAtCursor(text: String) {
