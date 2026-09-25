@@ -19,7 +19,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="دبیره ایرانی"
-            android:textSize="16sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="#2E3A59"
             android:paddingStart="8dp"/>
