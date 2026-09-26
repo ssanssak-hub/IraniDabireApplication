@@ -8,11 +8,15 @@ import android.os.Looper
 import android.text.Editable
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.drawerlayout.widget.DrawerLayout
+import com.google.android.material.navigation.NavigationView
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -93,6 +97,50 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnExportImage).setOnClickListener {
             exportImage()
         }
+
+        setupDrawerMenu()
+    }
+
+    /** راه‌اندازی منوی کناری سمت راست: دکمه‌ی همبرگری، آیتم‌ها، و دکمه‌ی برگشت */
+    private fun setupDrawerMenu() {
+        val drawerLayout = findViewById<DrawerLayout>(R.id.drawerLayout)
+        val navigationView = findViewById<NavigationView>(R.id.navigationView)
+
+        findViewById<ImageButton>(R.id.btnMenu).setOnClickListener {
+            drawerLayout.openDrawer(navigationView)
+        }
+
+        navigationView.setNavigationItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_saved_pdfs -> openSavedFiles(SavedFilesActivity.TYPE_PDF)
+                R.id.nav_saved_images -> openSavedFiles(SavedFilesActivity.TYPE_IMAGE)
+                R.id.nav_about_dev -> MenuActionsHelper.showAboutDeveloperDialog(this)
+                R.id.nav_website -> MenuActionsHelper.showWebsiteDialog(this)
+                R.id.nav_about_app -> MenuActionsHelper.showAboutAppDialog(this)
+                R.id.nav_feedback -> MenuActionsHelper.showFeedbackDialog(this)
+                R.id.nav_update -> MenuActionsHelper.openUpdatePage(this)
+                R.id.nav_share_app -> MenuActionsHelper.shareApp(this)
+            }
+            drawerLayout.closeDrawer(navigationView)
+            true
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(navigationView)) {
+                    drawerLayout.closeDrawer(navigationView)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+    }
+
+    private fun openSavedFiles(type: String) {
+        val intent = Intent(this, SavedFilesActivity::class.java)
+        intent.putExtra(SavedFilesActivity.EXTRA_FILE_TYPE, type)
+        startActivity(intent)
     }
 
     /**

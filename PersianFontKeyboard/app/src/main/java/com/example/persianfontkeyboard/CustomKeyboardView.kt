@@ -14,7 +14,8 @@ import android.view.View
  * کیبورد سفارشی که به‌جای کیبورد سیستم نمایش داده می‌شود.
  * چیدمان کلیدها ثابت نیست: از لیست «خط»هایی (ScriptBlock) که از خود فایل فونت
  * استخراج شده‌اند ساخته می‌شود، پس با عوض شدن فونت خودش به‌روز می‌شود.
- * دکمه‌ی «⇄ خط» بین خط‌های مختلف (عربی/فارسی، لاتین، سیریلیک و...) جابه‌جا می‌کند.
+ * دو دکمه‌ی «◀ خط» و «خط ▶» بین خط‌های مختلف (عربی/فارسی، لاتین، سیریلیک و...) به ترتیب
+ * به عقب و به جلو جابه‌جا می‌کنند.
  */
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -27,7 +28,8 @@ class CustomKeyboardView @JvmOverloads constructor(
         object Space : KeyModel()
         object Backspace : KeyModel()
         object Enter : KeyModel()
-        object SwitchScript : KeyModel()
+        object SwitchScriptNext : KeyModel()
+        object SwitchScriptPrev : KeyModel()
     }
 
     interface KeyboardListener {
@@ -120,8 +122,16 @@ class CustomKeyboardView @JvmOverloads constructor(
                 i += COLUMNS
             }
         }
-        // ردیف کنترلی همیشه در پایین است: جابه‌جایی خط، فاصله، اینتر، بک‌اسپیس
-        rows.add(listOf(KeyModel.SwitchScript, KeyModel.Space, KeyModel.Space, KeyModel.Enter, KeyModel.Backspace))
+        // ردیف کنترلی همیشه در پایین است: خط قبلی/بعدی، فاصله، اینتر، بک‌اسپیس
+        rows.add(
+            listOf(
+                KeyModel.SwitchScriptPrev,
+                KeyModel.SwitchScriptNext,
+                KeyModel.Space,
+                KeyModel.Enter,
+                KeyModel.Backspace
+            )
+        )
         return rows
     }
 
@@ -184,7 +194,8 @@ class CustomKeyboardView @JvmOverloads constructor(
         KeyModel.Space -> "فاصله" to controlPaint
         KeyModel.Backspace -> "⌫" to controlPaint
         KeyModel.Enter -> "⏎" to controlPaint
-        KeyModel.SwitchScript -> "⇄ خط" to controlPaint
+        KeyModel.SwitchScriptNext -> "خط ▶" to controlPaint
+        KeyModel.SwitchScriptPrev -> "◀ خط" to controlPaint
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -226,9 +237,17 @@ class CustomKeyboardView @JvmOverloads constructor(
             KeyModel.Space -> listener?.onCharacter(" ")
             KeyModel.Backspace -> listener?.onBackspace()
             KeyModel.Enter -> listener?.onEnter()
-            KeyModel.SwitchScript -> {
+            KeyModel.SwitchScriptNext -> {
                 if (scripts.isNotEmpty()) {
                     currentScriptIndex = (currentScriptIndex + 1) % scripts.size
+                    requestLayout()
+                    layoutKeys()
+                    notifyScriptChanged()
+                }
+            }
+            KeyModel.SwitchScriptPrev -> {
+                if (scripts.isNotEmpty()) {
+                    currentScriptIndex = (currentScriptIndex - 1 + scripts.size) % scripts.size
                     requestLayout()
                     layoutKeys()
                     notifyScriptChanged()
