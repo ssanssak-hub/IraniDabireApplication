@@ -3,6 +3,16 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// اطلاعات کیستور نسخه‌ی release هرگز داخل این فایل نوشته نمی‌شود؛ در عوض از
+// متغیرهای محیطی (که در گیت‌هاب اکشن‌ها به‌صورت Secrets تنظیم می‌شوند) خوانده
+// می‌شود. اگر این متغیرها تنظیم نشده باشند (مثلاً روی سیستم شخصی)، بیلد release
+// بدون امضا ساخته می‌شود و برنامه خراب نمی‌شود.
+def releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+def releaseStorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+def releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+def releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+def hasReleaseSigning = releaseKeystorePath != null
+
 android {
     namespace 'com.example.persianfontkeyboard'
     compileSdk 34
@@ -24,6 +34,14 @@ android {
             keyAlias "androiddebugkey"
             keyPassword "android"
         }
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -33,6 +51,9 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
