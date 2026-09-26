@@ -8,6 +8,31 @@
             android:title="انتخاب فونت" />
 
         <item
+            android:id="@+id/nav_write_on_image"
+            android:icon="@android:drawable/ic_menu_camera"
+            android:title="نوشتن روی عکس" />
+
+        <item
+            android:id="@+id/nav_toggle_dark"
+            android:icon="@android:drawable/ic_menu_manage"
+            android:title="فعال کردن حالت تیره" />
+
+        <item
+            android:id="@+id/nav_search_text"
+            android:icon="@android:drawable/ic_menu_search"
+            android:title="جستجو در متن" />
+
+        <item
+            android:id="@+id/nav_save_text"
+            android:icon="@android:drawable/ic_menu_save"
+            android:title="ذخیره متن فعلی" />
+
+        <item
+            android:id="@+id/nav_saved_texts"
+            android:icon="@android:drawable/ic_menu_agenda"
+            android:title="متن‌های ذخیره‌شده" />
+
+        <item
             android:id="@+id/nav_saved_pdfs"
             android:icon="@android:drawable/ic_menu_save"
             android:title="پی‌دی‌اف‌های ذخیره‌شده" />
