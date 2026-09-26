@@ -36,6 +36,11 @@
             android:exported="false"
             android:label="فایل‌های ذخیره‌شده" />
 
+        <activity
+            android:name=".ImageTextEditorActivity"
+            android:exported="false"
+            android:label="نوشتن روی عکس" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
