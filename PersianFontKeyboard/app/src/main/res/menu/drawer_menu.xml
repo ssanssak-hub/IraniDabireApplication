@@ -3,6 +3,11 @@
     <group android:checkableBehavior="none">
 
         <item
+            android:id="@+id/nav_select_font"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="انتخاب فونت" />
+
+        <item
             android:id="@+id/nav_saved_pdfs"
             android:icon="@android:drawable/ic_menu_save"
             android:title="پی‌دی‌اف‌های ذخیره‌شده" />
