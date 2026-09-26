@@ -179,6 +179,8 @@
         android:layout_height="match_parent"
         android:layout_gravity="right"
         android:background="#FFFFFF"
+        app:itemIconTint="#2E3A59"
+        app:itemTextColor="#2E3A59"
         app:menu="@menu/drawer_menu" />
 
 </androidx.drawerlayout.widget.DrawerLayout>
