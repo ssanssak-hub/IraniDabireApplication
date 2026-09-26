@@ -94,7 +94,7 @@
                 android:backgroundTint="#C62828"/>
         </LinearLayout>
 
-        <!-- نوار اندازه‌ی فونت -->
+        <!-- نوار اندازه‌ی فونت و جستجو -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -102,6 +102,16 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:gravity="center_vertical">
+
+            <ImageButton
+                android:id="@+id/btnSearch"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:padding="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_search"
+                android:contentDescription="جستجو در متن"
+                android:layout_marginEnd="4dp"/>
 
             <TextView
                 android:layout_width="wrap_content"
@@ -121,6 +131,7 @@
 
         <!-- کادر متن -->
         <ScrollView
+            android:id="@+id/textScrollView"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
