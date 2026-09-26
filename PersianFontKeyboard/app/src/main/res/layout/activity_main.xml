@@ -17,13 +17,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:padding="8dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
             android:gravity="center_vertical">
 
             <ImageButton
                 android:id="@+id/btnMenu"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:padding="6dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_menu_hamburger"
                 android:contentDescription="منو"/>
@@ -34,39 +38,57 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="دبیره ایرانی"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="#2E3A59"
-                android:paddingStart="8dp"/>
+                android:paddingStart="6dp"/>
 
             <Button
                 android:id="@+id/btnExportImage"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:text="ذخیره عکس"
-                android:textSize="12sp"
+                android:textSize="9sp"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:backgroundTint="#2E7D32"
-                android:layout_marginEnd="4dp"/>
+                android:layout_marginEnd="3dp"/>
 
             <Button
                 android:id="@+id/btnExportPdf"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:text="ذخیره PDF"
-                android:textSize="12sp"
+                android:textSize="9sp"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:backgroundTint="#1565C0"
-                android:layout_marginEnd="4dp"/>
+                android:layout_marginEnd="3dp"/>
 
             <Button
                 android:id="@+id/btnClear"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:text="پاک کردن"
-                android:textSize="12sp"
+                android:textSize="9sp"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:backgroundTint="#C62828"/>
@@ -135,10 +157,11 @@
             android:paddingBottom="4dp"
             android:background="#E4E7EF"/>
 
-        <!-- کیبورد سفارشی: اگر تعداد کاراکترهای خط انتخاب‌شده زیاد باشد، اسکرول می‌شود -->
+        <!-- کیبورد سفارشی: با کادر متن هم‌وزن است تا در چرخش گوشی (افقی/عمودی) هر دو جا داشته باشند -->
         <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="260dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:background="#E4E7EF">
 
             <com.example.persianfontkeyboard.CustomKeyboardView
