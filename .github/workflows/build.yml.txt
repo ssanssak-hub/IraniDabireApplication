@@ -1,4 +1,4 @@
-name: Build APK - Debug Mode
+name: Build APK - Release Mode
 
 on:
   push:
@@ -49,23 +49,33 @@ jobs:
           echo "===== بررسی فایل themes.xml ====="
           find . -name "themes.xml" || echo "❌ فایل themes.xml پیدا نشد!"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      # کیستور واقعی هیچ‌وقت داخل ریپو نیست؛ همین‌جا از سکرت گیت‌هاب موقتاً بازسازی می‌شود
+      - name: Decode release keystore
+        run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
+
+      - name: Build release APK
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       # آپلود به عنوان Artifact (همون روش قبلی، به عنوان پشتیبان)
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: PersianFontKeyboard/app/build/outputs/apk/debug/app-debug.apk
+          name: app-release-apk
+          path: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
 
       # مرحله جدید: ساخت Release و آپلود مستقیم APK برای دانلود راحت
       - name: Create Release and Upload APK
         uses: softprops/action-gh-release@v2
         with:
-          files: PersianFontKeyboard/app/build/outputs/apk/debug/app-debug.apk
+          files: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
           tag_name: v1.0.${{ github.run_number }}
-          name: "نسخه آزمایشی ${{ github.run_number }}"
+          name: "نسخه ${{ github.run_number }}"
           draft: false
           prerelease: false
         env:
