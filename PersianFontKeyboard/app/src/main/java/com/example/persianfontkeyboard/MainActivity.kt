@@ -28,30 +28,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var customKeyboard: CustomKeyboardView
     private lateinit var scriptLabel: TextView
     private lateinit var fontTypeface: Typeface
+    private var currentFontFile: String = FontManager.DEFAULT_FONT_FILE
     private var currentTextSizeSp: Float = 24f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // ۱) بارگذاری فونت دلخواه از assets
-        fontTypeface = Typeface.createFromAsset(assets, "fonts/irani_dabir.ttf")
-
         editText = findViewById(R.id.textDisplay)
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
-
-        // اعمال فونت روی کادر متن
-        editText.typeface = fontTypeface
 
         // جلوگیری از باز شدن کیبورد پیش‌فرض سیستم، اما امکان انتخاب/جابه‌جایی مکان‌نما باقی می‌ماند
         editText.setShowSoftInputOnFocus(false)
         editText.setTextIsSelectable(true)
         editText.isFocusableInTouchMode = true
         editText.requestFocus()
-
-        // اعمال همان فونت روی خود کیبورد سفارشی
-        customKeyboard.setFontTypeface(fontTypeface)
 
         customKeyboard.listener = object : CustomKeyboardView.KeyboardListener {
             override fun onCharacter(text: String) {
@@ -71,8 +63,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // خواندن فونت در پس‌زمینه و استخراج خودکار همه‌ی یونیکدهای پشتیبانی‌شده‌ی آن
-        loadFontCharactersAsync()
+        // ۱) بارگذاری فونتی که کاربر قبلاً انتخاب کرده (یا فونت پیش‌فرض در اولین اجرا)
+        applyFont(FontManager.getSelectedFontFile(this))
 
         val seekBar = findViewById<SeekBar>(R.id.fontSizeSeekBar)
         seekBar.progress = currentTextSizeSp.toInt()
@@ -112,6 +104,7 @@ class MainActivity : AppCompatActivity() {
 
         navigationView.setNavigationItemSelectedListener { item ->
             when (item.itemId) {
+                R.id.nav_select_font -> FontManager.showFontPickerDialog(this) { chosen -> applyFont(chosen) }
                 R.id.nav_saved_pdfs -> openSavedFiles(SavedFilesActivity.TYPE_PDF)
                 R.id.nav_saved_images -> openSavedFiles(SavedFilesActivity.TYPE_IMAGE)
                 R.id.nav_about_dev -> MenuActionsHelper.showAboutDeveloperDialog(this)
@@ -144,15 +137,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * فایل فونت را در یک ترد پس‌زمینه می‌خواند (تا رابط کاربری قفل نشود) و
-     * کاراکترهای واقعی پشتیبانی‌شده توسط آن را استخراج می‌کند. این یعنی اگر
-     * فایل fonts/irani_dabir.ttf با نسخه‌ی دیگری از فونت جایگزین شود، دفعه‌ی
-     * بعد که برنامه اجرا شود، کیبورد خودش کاراکترهای جدید را نشان می‌دهد.
+     * فونت مشخص‌شده را از assets/fonts بارگذاری و روی کادر متن، کیبورد سفارشی
+     * و خروجی PDF/عکس اعمال می‌کند. اگر فایل فونت پیدا نشود (مثلاً حذف شده)
+     * به‌طور خودکار به فونت پیش‌فرض برمی‌گردد.
      */
-    private fun loadFontCharactersAsync() {
+    private fun applyFont(fileName: String) {
+        currentFontFile = try {
+            fontTypeface = Typeface.createFromAsset(assets, "fonts/$fileName")
+            fileName
+        } catch (e: Exception) {
+            Toast.makeText(this, "فونت انتخاب‌شده پیدا نشد؛ فونت پیش‌فرض بارگذاری شد", Toast.LENGTH_SHORT).show()
+            fontTypeface = Typeface.createFromAsset(assets, "fonts/${FontManager.DEFAULT_FONT_FILE}")
+            FontManager.DEFAULT_FONT_FILE
+        }
+
+        editText.typeface = fontTypeface
+        customKeyboard.setFontTypeface(fontTypeface)
+
+        // خواندن فونت در پس‌زمینه و استخراج خودکار همه‌ی یونیکدهای پشتیبانی‌شده‌ی آن
+        loadFontCharactersAsync(currentFontFile)
+    }
+
+    /**
+     * فایل فونت را در یک ترد پس‌زمینه می‌خواند (تا رابط کاربری قفل نشود) و
+     * کاراکترهای واقعی پشتیبانی‌شده توسط آن را استخراج می‌کند.
+     */
+    private fun loadFontCharactersAsync(fileName: String) {
         Thread {
             val codePoints = try {
-                val bytes = assets.open("fonts/irani_dabir.ttf").use { it.readBytes() }
+                val bytes = assets.open("fonts/$fileName").use { it.readBytes() }
                 FontUnicodeReader.getSupportedCodePoints(bytes)
             } catch (e: Exception) {
                 emptySet()
