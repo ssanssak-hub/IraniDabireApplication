@@ -93,10 +93,15 @@ class CustomKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** بعد از خواندن فونت و پیدا کردن یونیکدهای پشتیبانی‌شده فراخوانی می‌شود */
-    fun setScripts(newScripts: List<ScriptBlock>) {
+    /** بعد از خواندن فونت و پیدا کردن یونیکدهای پشتیبانی‌شده فراخوانی می‌شود.
+     *  اگر preferredScriptName داده شود و در فونت جدید هم موجود باشد، همان
+     *  خط انتخاب می‌شود (برای به‌خاطر سپردن آخرین خط بین اجراهای برنامه). */
+    fun setScripts(newScripts: List<ScriptBlock>, preferredScriptName: String? = null) {
         scripts = newScripts
-        currentScriptIndex = 0
+        currentScriptIndex = preferredScriptName
+            ?.let { name -> scripts.indexOfFirst { it.name == name } }
+            ?.takeIf { it >= 0 }
+            ?: 0
         requestLayout()
         layoutKeys()
         notifyScriptChanged()

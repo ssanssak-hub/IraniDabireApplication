@@ -14,16 +14,21 @@ import androidx.recyclerview.widget.RecyclerView
 import java.io.File
 
 /**
- * لیست فایل‌های PDF یا عکسی که با دکمه‌های «ذخیره PDF» / «ذخیره عکس» در صفحه‌ی
- * اصلی ساخته شده‌اند. فایل‌هایی که کاربر حذف کرده (چه از داخل برنامه، چه از
- * مدیر فایل گوشی) دیگر روی دیسک وجود ندارند و بنابراین در این لیست هم دیده نمی‌شوند.
+ * لیست فایل‌های PDF، عکس یا متنی که از قبل ذخیره شده‌اند. فایل‌هایی که کاربر
+ * حذف کرده (چه از داخل برنامه، چه از مدیر فایل گوشی) دیگر روی دیسک وجود
+ * ندارند و بنابراین در این لیست هم دیده نمی‌شوند.
+ *
+ * برای نوع متن، دکمه‌ی «باز کردن» به‌جای نمایش با برنامه‌ی دیگر، متن را
+ * مستقیماً به صفحه‌ی اصلی برمی‌گرداند تا در ویرایشگر بارگذاری شود.
  */
 class SavedFilesActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_FILE_TYPE = "extra_file_type"
+        const val EXTRA_RESULT_FILE_PATH = "extra_result_file_path"
         const val TYPE_PDF = "pdf"
         const val TYPE_IMAGE = "image"
+        const val TYPE_TEXT = "text"
     }
 
     private lateinit var adapter: SavedFileAdapter
@@ -34,8 +39,11 @@ class SavedFilesActivity : AppCompatActivity() {
         setContentView(R.layout.activity_saved_files)
 
         fileType = intent.getStringExtra(EXTRA_FILE_TYPE) ?: TYPE_PDF
-        findViewById<TextView>(R.id.savedFilesTitle).text =
-            if (fileType == TYPE_PDF) "پی‌دی‌اف‌های ذخیره‌شده" else "عکس‌های ذخیره‌شده"
+        findViewById<TextView>(R.id.savedFilesTitle).text = when (fileType) {
+            TYPE_PDF -> "پی‌دی‌اف‌های ذخیره‌شده"
+            TYPE_TEXT -> "متن‌های ذخیره‌شده"
+            else -> "عکس‌های ذخیره‌شده"
+        }
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
@@ -60,7 +68,11 @@ class SavedFilesActivity : AppCompatActivity() {
 
     private fun loadFiles() {
         val dir = getExternalFilesDir(null)
-        val extension = if (fileType == TYPE_PDF) ".pdf" else ".png"
+        val extension = when (fileType) {
+            TYPE_PDF -> ".pdf"
+            TYPE_TEXT -> ".txt"
+            else -> ".png"
+        }
         val files = dir?.listFiles { f -> f.isFile && f.name.endsWith(extension) }
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
@@ -70,9 +82,20 @@ class SavedFilesActivity : AppCompatActivity() {
             if (files.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun mimeType(): String = if (fileType == TYPE_PDF) "application/pdf" else "image/png"
+    private fun mimeType(): String = when (fileType) {
+        TYPE_PDF -> "application/pdf"
+        TYPE_TEXT -> "text/plain"
+        else -> "image/png"
+    }
 
     private fun openFile(file: File) {
+        if (fileType == TYPE_TEXT) {
+            // به‌جای باز کردن با برنامه‌ی دیگر، متن را به صفحه‌ی اصلی برمی‌گردانیم
+            val result = Intent().putExtra(EXTRA_RESULT_FILE_PATH, file.absolutePath)
+            setResult(RESULT_OK, result)
+            finish()
+            return
+        }
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {

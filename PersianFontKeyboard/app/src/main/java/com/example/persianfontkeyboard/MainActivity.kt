@@ -1,18 +1,24 @@
 package com.example.persianfontkeyboard
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.drawerlayout.widget.DrawerLayout
@@ -25,17 +31,45 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var editText: EditText
+    private lateinit var textScrollView: ScrollView
     private lateinit var customKeyboard: CustomKeyboardView
     private lateinit var scriptLabel: TextView
     private lateinit var fontTypeface: Typeface
     private var currentFontFile: String = FontManager.DEFAULT_FONT_FILE
     private var currentTextSizeSp: Float = 24f
+    private var isDarkMode: Boolean = false
+    private var lastFoundIndex: Int = -1
+
+    private val appPrefs: SharedPreferences by lazy { getSharedPreferences("app_prefs", MODE_PRIVATE) }
+    private val draftPrefs: SharedPreferences by lazy { getSharedPreferences("draft_prefs", MODE_PRIVATE) }
+
+    private val draftSaveHandler = Handler(Looper.getMainLooper())
+    private val draftSaveRunnable = Runnable {
+        draftPrefs.edit().putString("draft_text", editText.text.toString()).apply()
+    }
+
+    /** برای بازگردانی متن انتخاب‌شده از صفحه‌ی «متن‌های ذخیره‌شده» به ویرایشگر اصلی */
+    private val savedTextLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val path = result.data?.getStringExtra(SavedFilesActivity.EXTRA_RESULT_FILE_PATH)
+            if (path != null) {
+                try {
+                    val content = File(path).readText()
+                    editText.setText(content)
+                    editText.setSelection(editText.text.length)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "خطا در بازخوانی فایل متن", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         editText = findViewById(R.id.textDisplay)
+        textScrollView = findViewById(R.id.textScrollView)
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
 
@@ -44,6 +78,24 @@ class MainActivity : AppCompatActivity() {
         editText.setTextIsSelectable(true)
         editText.isFocusableInTouchMode = true
         editText.requestFocus()
+
+        // ۲) بازگردانی پیش‌نویس ذخیره‌شده (اگر برنامه قبل از بستن دوباره باز شود)
+        val savedDraft = draftPrefs.getString("draft_text", "")
+        if (!savedDraft.isNullOrEmpty()) {
+            editText.setText(savedDraft)
+            editText.setSelection(editText.text.length)
+        }
+        editText.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                draftSaveHandler.removeCallbacks(draftSaveRunnable)
+                draftSaveHandler.postDelayed(draftSaveRunnable, 400)
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+
+        // ۴) اعمال حالت تیره‌ی ذخیره‌شده (فقط روی کادر متن)
+        applyDarkMode(appPrefs.getBoolean("dark_mode_enabled", false), persist = false)
 
         customKeyboard.listener = object : CustomKeyboardView.KeyboardListener {
             override fun onCharacter(text: String) {
@@ -60,6 +112,8 @@ class MainActivity : AppCompatActivity() {
 
             override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
                 scriptLabel.text = "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)"
+                // ۵) به‌خاطر سپردن آخرین خط انتخابی برای اجرای بعدی برنامه
+                appPrefs.edit().putString("last_script_name", scriptName).apply()
             }
         }
 
@@ -78,8 +132,11 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar) {}
         })
 
+        findViewById<ImageButton>(R.id.btnSearch).setOnClickListener { showSearchDialog() }
+
         findViewById<Button>(R.id.btnClear).setOnClickListener {
             editText.setText("")
+            draftPrefs.edit().remove("draft_text").apply()
         }
 
         findViewById<Button>(R.id.btnExportPdf).setOnClickListener {
@@ -98,6 +155,10 @@ class MainActivity : AppCompatActivity() {
         val drawerLayout = findViewById<DrawerLayout>(R.id.drawerLayout)
         val navigationView = findViewById<NavigationView>(R.id.navigationView)
 
+        // عنوان آیتم حالت تیره باید با وضعیت فعلی هم‌خوان باشد
+        navigationView.menu.findItem(R.id.nav_toggle_dark).title =
+            if (isDarkMode) "غیرفعال کردن حالت تیره" else "فعال کردن حالت تیره"
+
         findViewById<ImageButton>(R.id.btnMenu).setOnClickListener {
             drawerLayout.openDrawer(navigationView)
         }
@@ -105,6 +166,14 @@ class MainActivity : AppCompatActivity() {
         navigationView.setNavigationItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_select_font -> FontManager.showFontPickerDialog(this) { chosen -> applyFont(chosen) }
+                R.id.nav_write_on_image -> startActivity(Intent(this, ImageTextEditorActivity::class.java))
+                R.id.nav_toggle_dark -> {
+                    applyDarkMode(!isDarkMode)
+                    item.title = if (isDarkMode) "غیرفعال کردن حالت تیره" else "فعال کردن حالت تیره"
+                }
+                R.id.nav_search_text -> showSearchDialog()
+                R.id.nav_save_text -> saveTextToFile()
+                R.id.nav_saved_texts -> openSavedTexts()
                 R.id.nav_saved_pdfs -> openSavedFiles(SavedFilesActivity.TYPE_PDF)
                 R.id.nav_saved_images -> openSavedFiles(SavedFilesActivity.TYPE_IMAGE)
                 R.id.nav_about_dev -> MenuActionsHelper.showAboutDeveloperDialog(this)
@@ -134,6 +203,88 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, SavedFilesActivity::class.java)
         intent.putExtra(SavedFilesActivity.EXTRA_FILE_TYPE, type)
         startActivity(intent)
+    }
+
+    private fun openSavedTexts() {
+        val intent = Intent(this, SavedFilesActivity::class.java)
+        intent.putExtra(SavedFilesActivity.EXTRA_FILE_TYPE, SavedFilesActivity.TYPE_TEXT)
+        savedTextLauncher.launch(intent)
+    }
+
+    /** ۳) ذخیره‌ی متن فعلی به‌عنوان یک فایل متنی ساده، برای بازیابی بعدی */
+    private fun saveTextToFile() {
+        val text = editText.text.toString()
+        if (text.isBlank()) {
+            Toast.makeText(this, "متنی برای ذخیره وجود ندارد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val file = timestampedFile("text_note", "txt")
+            file.writeText(text)
+            Toast.makeText(this, "متن ذخیره شد", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "خطا در ذخیره‌ی متن: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** ۱) جستجوی چرخشی یک عبارت داخل متن؛ با هر بار زدن «بعدی» به مورد بعدی می‌رود */
+    private fun showSearchDialog() {
+        val input = EditText(this).apply {
+            hint = "متن مورد نظر برای جستجو"
+            gravity = Gravity.END
+            textDirection = android.view.View.TEXT_DIRECTION_RTL
+        }
+        lastFoundIndex = -1
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("جستجو در متن")
+            .setView(input)
+            .setPositiveButton("بعدی", null)
+            .setNegativeButton("بستن", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val query = input.text.toString()
+                if (query.isEmpty()) return@setOnClickListener
+
+                val text = editText.text.toString()
+                val searchFrom = if (lastFoundIndex >= 0) lastFoundIndex + 1 else 0
+                var foundIndex = text.indexOf(query, searchFrom, ignoreCase = true)
+                if (foundIndex < 0) {
+                    foundIndex = text.indexOf(query, 0, ignoreCase = true)
+                }
+
+                if (foundIndex >= 0) {
+                    lastFoundIndex = foundIndex
+                    editText.requestFocus()
+                    editText.setSelection(foundIndex, foundIndex + query.length)
+                } else {
+                    Toast.makeText(this, "چیزی پیدا نشد", Toast.LENGTH_SHORT).show()
+                    lastFoundIndex = -1
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /** ۴) حالت تیره فقط روی کادر نوشتن اعمال می‌شود */
+    private fun applyDarkMode(enabled: Boolean, persist: Boolean = true) {
+        isDarkMode = enabled
+        if (persist) {
+            appPrefs.edit().putBoolean("dark_mode_enabled", enabled).apply()
+        }
+        if (enabled) {
+            textScrollView.setBackgroundColor(0xFF1E1E1E.toInt())
+            editText.setBackgroundColor(0xFF1E1E1E.toInt())
+            editText.setTextColor(0xFFEDEDED.toInt())
+            editText.setHintTextColor(0xFF8A8A8A.toInt())
+        } else {
+            textScrollView.setBackgroundColor(0xFFFFFFFF.toInt())
+            editText.setBackgroundColor(0x00000000)
+            editText.setTextColor(0xFF000000.toInt())
+            editText.setHintTextColor(0xFF9E9E9E.toInt())
+        }
     }
 
     /**
@@ -171,11 +322,12 @@ class MainActivity : AppCompatActivity() {
                 emptySet()
             }
             val scripts = UnicodeScripts.buildScripts(codePoints)
+            val savedScriptName = appPrefs.getString("last_script_name", null)
             Handler(Looper.getMainLooper()).post {
                 if (scripts.isEmpty()) {
                     Toast.makeText(this, "هیچ کاراکتری در فونت پیدا نشد", Toast.LENGTH_LONG).show()
                 } else {
-                    customKeyboard.setScripts(scripts)
+                    customKeyboard.setScripts(scripts, savedScriptName)
                 }
             }
         }.start()
