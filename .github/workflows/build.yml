@@ -39,17 +39,43 @@ jobs:
           rm -rf ~/.gradle/caches/modules-2/files-2.1/org.bouncycastle || true
           echo "✅ پاک‌سازی کش خراب انجام شد"
 
-      - name: Accept Android SDK Licenses
-        run: yes | sdkmanager --licenses || true
+      # ✅ ست کردن Android SDK (مشکل قبلی: sdkmanager پیدا نمی‌شد)
+      - name: Setup Android SDK
+        working-directory: ${{ github.workspace }}
+        run: |
+          export ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
 
-      # نصب پلتفرم و build-tools اندروید 16 مطابق compileSdk/targetSdk=36
-      - name: Install Android 16 SDK platform & build-tools
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
+            echo "📥 Downloading Android cmdline-tools..."
+            mkdir -p $ANDROID_HOME/cmdline-tools
+            cd /tmp
+            curl -sSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools
+            mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+            rm -f cmdline-tools.zip
+          fi
+
+          echo "✅ Android SDK آماده است"
+          ls $ANDROID_HOME/cmdline-tools/latest/bin/
+
+      - name: Accept Android SDK Licenses
+        working-directory: ${{ github.workspace }}
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Install Android 36 SDK platform & build-tools
+        working-directory: ${{ github.workspace }}
+        run: |
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-      # بررسی فایل‌های حیاتی پروژه
       - name: Check Required Files (Debug)
         run: |
           echo "===== لیست کامل فایل‌های پروژه ====="
@@ -63,13 +89,11 @@ jobs:
           echo "===== بررسی فایل themes.xml ====="
           find . -name "themes.xml" || echo "فایل themes.xml پیدا نشد!"
 
-      # بازسازی موقت کیستور از سکرت گیت‌هاب
       - name: Decode release keystore
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
           echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
 
-      # ✅ ساخت APK با gradlew در صورت وجود، در غیر این صورت gradle
       - name: Build release APK
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -83,14 +107,12 @@ jobs:
             gradle assembleRelease --no-daemon --stacktrace
           fi
 
-      # آپلود به عنوان Artifact (پشتیبان)
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
           path: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
 
-      # ساخت Release و آپلود مستقیم APK
       - name: Create Release and Upload APK
         uses: softprops/action-gh-release@v2
         with:
