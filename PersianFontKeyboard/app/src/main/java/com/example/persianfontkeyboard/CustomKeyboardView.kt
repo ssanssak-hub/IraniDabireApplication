@@ -449,42 +449,43 @@ class CustomKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * برچسب دکمه را با در نظر گرفتن این که فونت فعلی
+     * واقعاً می‌تواند آن را رسم کند یا نه، می‌سازد.
+     *
+     * اگر فونت گلیف واقعی نداشته باشد، رشته‌ی خالی برگردانده
+     * می‌شود تا به‌جای گلیف .notdef (که به شکل کاراکترهای عجیب
+     * مثل «a۹۳+» دیده می‌شود)، دکمه خالی بماند؛ ولی ساختار
+     * کیبورد و قابلیت لمس دکمه حفظ شود.
+     */
     private fun displayLabel(
         codePoint: Int
     ): String {
 
-        FRIENDLY_LABELS[
-            codePoint
-        ]?.let {
-            return it
+        // ۱) لیبل‌های دوستانه از پیش تعریف‌شده
+        FRIENDLY_LABELS[codePoint]?.let { friendly ->
+
+            return if (canRender(friendly)) {
+                friendly
+            } else {
+                ""
+            }
         }
 
-        return when (
-            Character.getType(codePoint)
-        ) {
+        // ۲) ساخت متن لیبل بر اساس نوع کاراکتر
+        val label: String =
+            when (Character.getType(codePoint)) {
 
-            Character.CONTROL.toInt(),
-            Character.FORMAT.toInt(),
-            Character.SURROGATE.toInt(),
-            Character.UNASSIGNED.toInt() -> {
+                Character.CONTROL.toInt(),
+                Character.FORMAT.toInt(),
+                Character.SURROGATE.toInt(),
+                Character.UNASSIGNED.toInt(),
+                Character.SPACE_SEPARATOR.toInt(),
+                Character.LINE_SEPARATOR.toInt(),
+                Character.PARAGRAPH_SEPARATOR.toInt() -> {
 
-                "U+%04X".format(
-                    codePoint
-                )
-            }
-
-            Character.SPACE_SEPARATOR.toInt(),
-            Character.LINE_SEPARATOR.toInt(),
-            Character.PARAGRAPH_SEPARATOR.toInt() -> {
-
-                "U+%04X".format(
-                    codePoint
-                )
-            }
-
-            Character.NON_SPACING_MARK.toInt(),
-            Character.COMBINING_SPACING_MARK.toInt(),
-            Character.ENCLOSING_MARK.toInt() -> {
+                    "U+%04X".format(codePoint)
+                }
 
                 /*
                  * نشانه‌های ترکیبی (مثل اعراب فارسی/عربی یا نشانه‌های اوستایی)
@@ -494,21 +495,51 @@ class CustomKeyboardView @JvmOverloads constructor(
                  * روی دکمه اضافه می‌شود؛ متنی که هنگام لمس درج می‌شود بدون
                  * تغییر باقی می‌ماند (فقط خود نشانه).
                  */
-                "\u25CC" + String(
-                    Character.toChars(
-                        codePoint
+                Character.NON_SPACING_MARK.toInt(),
+                Character.COMBINING_SPACING_MARK.toInt(),
+                Character.ENCLOSING_MARK.toInt() -> {
+
+                    "\u25CC" + String(
+                        Character.toChars(codePoint)
                     )
-                )
+                }
+
+                else -> {
+
+                    String(
+                        Character.toChars(codePoint)
+                    )
+                }
             }
 
-            else -> {
+        // ۳) اگر فونت نمی‌تواند این لیبل را رسم کند، خالی برگردان
+        return if (canRender(label)) {
+            label
+        } else {
+            ""
+        }
+    }
 
-                String(
-                    Character.toChars(
-                        codePoint
-                    )
-                )
-            }
+    /**
+     * بررسی می‌کند که آیا فونت فعلی گلیف واقعی برای رشته‌ی
+     * داده‌شده دارد یا فقط به .notdef اشاره می‌کند.
+     *
+     * Paint.hasGlyph از API 23 به بعد در دسترس است و
+     * منبع حقیقت برای «قابل رسم بودن یا نبودن» یک کاراکتر
+     * در فونت است.
+     */
+    private fun canRender(text: String): Boolean {
+
+        if (text.isEmpty()) {
+            return false
+        }
+
+        return try {
+            charPaint.hasGlyph(text)
+        } catch (e: Exception) {
+            // در صورت بروز هر خطای غیرمنتظره، محافظه‌کارانه
+            // فرض می‌کنیم قابل رسم نیست تا گلیف .notdef دیده نشود.
+            false
         }
     }
 
