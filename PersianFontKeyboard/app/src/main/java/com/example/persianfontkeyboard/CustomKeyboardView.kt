@@ -482,6 +482,25 @@ class CustomKeyboardView @JvmOverloads constructor(
                 )
             }
 
+            Character.NON_SPACING_MARK.toInt(),
+            Character.COMBINING_SPACING_MARK.toInt(),
+            Character.ENCLOSING_MARK.toInt() -> {
+
+                /*
+                 * نشانه‌های ترکیبی (مثل اعراب فارسی/عربی یا نشانه‌های اوستایی)
+                 * به‌تنهایی و بدون یک حرف پایه، در اکثر فونت‌ها نامرئی یا
+                 * گنگ دیده می‌شوند. دایره‌ی نقطه‌چین (U+25CC) پایه‌ی استاندارد
+                 * یونیکد برای نمایش مجزای این نشانه‌هاست، پس فقط برای برچسب
+                 * روی دکمه اضافه می‌شود؛ متنی که هنگام لمس درج می‌شود بدون
+                 * تغییر باقی می‌ماند (فقط خود نشانه).
+                 */
+                "\u25CC" + String(
+                    Character.toChars(
+                        codePoint
+                    )
+                )
+            }
+
             else -> {
 
                 String(

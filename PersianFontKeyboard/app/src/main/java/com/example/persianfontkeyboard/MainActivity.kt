@@ -470,6 +470,16 @@ class MainActivity : AppCompatActivity() {
                     MenuActionsHelper.showFeedbackDialog(
                         this
                     )
+
+                R.id.nav_update ->
+                    MenuActionsHelper.openUpdatePage(
+                        this
+                    )
+
+                R.id.nav_share_app ->
+                    MenuActionsHelper.shareApp(
+                        this
+                    )
             }
 
             drawerLayout.closeDrawer(navigationView)
