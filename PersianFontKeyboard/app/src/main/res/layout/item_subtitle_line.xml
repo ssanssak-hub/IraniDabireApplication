@@ -8,7 +8,7 @@
     android:paddingEnd="12dp"
     android:paddingTop="10dp"
     android:paddingBottom="10dp"
-    android:background="#FFFFFF">
+    android:background="@color/app_surface">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -21,14 +21,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="12sp"
-            android:textColor="#8A8F9C"/>
+            android:textColor="@color/app_secondary_text"/>
 
         <TextView
             android:id="@+id/lineText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="14sp"
-            android:textColor="#2E3A59"
+            android:textColor="@color/app_text"
             android:textDirection="rtl"
             android:maxLines="2"
             android:ellipsize="end"/>

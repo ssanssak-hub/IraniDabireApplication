@@ -3,6 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
+    android:background="@color/app_surface"
     android:padding="20dp">
 
     <EditText
@@ -13,7 +14,9 @@
         android:gravity="top|right"
         android:textDirection="rtl"
         android:inputType="textMultiLine"
-        android:background="#F4F5F9"
+        android:textColor="@color/app_text"
+        android:textColorHint="@color/app_secondary_text"
+        android:background="@color/app_background"
         android:padding="10dp"
         android:hint="متن این خط زیرنویس..." />
 
@@ -35,7 +38,7 @@
                 android:layout_height="wrap_content"
                 android:text="شروع (mm:ss)"
                 android:textSize="12sp"
-                android:textColor="#2E3A59"/>
+                android:textColor="@color/app_primary"/>
 
             <EditText
                 android:id="@+id/editStartTime"
@@ -43,7 +46,9 @@
                 android:layout_height="wrap_content"
                 android:inputType="text"
                 android:hint="0:00"
-                android:background="#F4F5F9"
+                android:textColor="@color/app_text"
+                android:textColorHint="@color/app_secondary_text"
+                android:background="@color/app_background"
                 android:padding="8dp"/>
         </LinearLayout>
 
@@ -59,7 +64,7 @@
                 android:layout_height="wrap_content"
                 android:text="پایان (mm:ss)"
                 android:textSize="12sp"
-                android:textColor="#2E3A59"/>
+                android:textColor="@color/app_primary"/>
 
             <EditText
                 android:id="@+id/editEndTime"
@@ -67,7 +72,9 @@
                 android:layout_height="wrap_content"
                 android:inputType="text"
                 android:hint="0:03"
-                android:background="#F4F5F9"
+                android:textColor="@color/app_text"
+                android:textColorHint="@color/app_secondary_text"
+                android:background="@color/app_background"
                 android:padding="8dp"/>
         </LinearLayout>
     </LinearLayout>
