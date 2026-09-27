@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="none">
+
+        <item
+            android:id="@+id/nav_select_font"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="انتخاب فونت" />
+
+        <item
+            android:id="@+id/nav_write_on_image"
+            android:icon="@android:drawable/ic_menu_camera"
+            android:title="نوشتن روی عکس" />
+
+        <item
+            android:id="@+id/nav_toggle_dark"
+            android:icon="@android:drawable/ic_menu_manage"
+            android:title="فعال کردن حالت تیره" />
+
+        <item
+            android:id="@+id/nav_search_text"
+            android:icon="@android:drawable/ic_menu_search"
+            android:title="جستجو در متن" />
+
+        <item
+            android:id="@+id/nav_undo"
+            android:icon="@android:drawable/ic_menu_revert"
+            android:title="واگردانی" />
+
+        <item
+            android:id="@+id/nav_redo"
+            android:icon="@android:drawable/ic_menu_rotate"
+            android:title="تکرار" />
+
+        <item
+            android:id="@+id/nav_save_text"
+            android:icon="@android:drawable/ic_menu_save"
+            android:title="ذخیره متن فعلی" />
+
+        <item
+            android:id="@+id/nav_saved_texts"
+            android:icon="@android:drawable/ic_menu_agenda"
+            android:title="متن‌های ذخیره‌شده" />
+
+        <item
+            android:id="@+id/nav_saved_pdfs"
+            android:icon="@android:drawable/ic_menu_save"
+            android:title="پی‌دی‌اف‌های ذخیره‌شده" />
+
+        <item
+            android:id="@+id/nav_saved_images"
+            android:icon="@android:drawable/ic_menu_gallery"
+            android:title="عکس‌های ذخیره‌شده" />
+
+        <item
+            android:id="@+id/nav_about_dev"
+            android:icon="@android:drawable/ic_menu_info_details"
+            android:title="اطلاعات سازنده و نرم‌افزار" />
+
+        <item
+            android:id="@+id/nav_website"
+            android:icon="@android:drawable/ic_menu_mapmode"
+            android:title="سایت سازنده و دانلود نسخه‌ها" />
+
+        <item
+            android:id="@+id/nav_about_app"
+            android:icon="@android:drawable/ic_menu_help"
+            android:title="درباره اپلیکیشن" />
+
+        <item
+            android:id="@+id/nav_feedback"
+            android:icon="@android:drawable/ic_menu_send"
+            android:title="انتقادات و پیشنهادات" />
+
+        <item
+            android:id="@+id/nav_update"
+            android:icon="@android:drawable/ic_popup_sync"
+            android:title="بروزرسانی" />
+
+        <item
+            android:id="@+id/nav_share_app"
+            android:icon="@android:drawable/ic_menu_share"
+            android:title="اشتراک‌گذاری برنامه" />
+
+    </group>
+</menu>
