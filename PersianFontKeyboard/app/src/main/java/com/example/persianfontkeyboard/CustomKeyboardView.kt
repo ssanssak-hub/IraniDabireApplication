@@ -1,8 +1,8 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -14,8 +14,16 @@ import android.view.View
  * کیبورد سفارشی که به‌جای کیبورد سیستم نمایش داده می‌شود.
  * چیدمان کلیدها ثابت نیست: از لیست «خط»هایی (ScriptBlock) که از خود فایل فونت
  * استخراج شده‌اند ساخته می‌شود، پس با عوض شدن فونت خودش به‌روز می‌شود.
- * دو دکمه‌ی «◀ خط» و «خط ▶» بین خط‌های مختلف (عربی/فارسی، لاتین، سیریلیک و...) به ترتیب
- * به عقب و به جلو جابه‌جا می‌کنند.
+ * دو دکمه‌ی «◀ خط» و «خط ▶» بین خط‌های مختلف (عربی/فارسی، لاتین، سیریلیک و...)
+ * به ترتیب به عقب و به جلو جابه‌جا می‌کنند.
+ *
+ * 🎯 نکته مهم:
+ * بعضی کاراکترها در cmap فونت ثبت شده‌اند ولی فونت واقعاً گلیف درستی
+ * برایشان ندارد و به گلیف .notdef نگاشت می‌شوند. Paint.hasGlyph() در
+ * اندروید برای این موارد گاهی به اشتباه true برمی‌گرداند. برای همین
+ * علاوه بر hasGlyph، یک مقایسه‌ی بیت‌مپی هم انجام می‌دهیم تا مطمئن شویم
+ * فونت واقعاً می‌تواند کاراکتر را رسم کند یا نه. اگر نه، دکمه خالی
+ * می‌ماند ولی همچنان قابل لمس است و کاراکتر واقعی را درج می‌کند.
  */
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -88,6 +96,18 @@ class CustomKeyboardView @JvmOverloads constructor(
         typeface = Typeface.DEFAULT_BOLD
     }
 
+    /**
+     * کش: نتیجه‌ی «آیا فونت می‌تواند این codepoint را رسم کند؟»
+     * با هر تغییر فونت پاک می‌شود.
+     */
+    private val renderableCache = HashMap<Int, Boolean>()
+
+    /**
+     * پیکسل‌های مرجع گلیف .notdef (کاراکتر ناموجود) برای فونت فعلی.
+     * با هر تغییر فونت دوباره محاسبه می‌شود.
+     */
+    private var missingGlyphPixels: IntArray? = null
+
     private data class KeyRect(val rect: RectF, val model: KeyModel)
     private val keyRects = mutableListOf<KeyRect>()
     private var pressedKey: KeyRect? = null
@@ -100,6 +120,11 @@ class CustomKeyboardView @JvmOverloads constructor(
     fun setFontTypeface(tf: Typeface) {
         fontTypeface = tf
         charPaint.typeface = tf
+
+        // کش‌ها پاک می‌شوند چون فونت عوض شده
+        renderableCache.clear()
+        missingGlyphPixels = null
+
         invalidate()
     }
 
@@ -154,7 +179,8 @@ class CustomKeyboardView @JvmOverloads constructor(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = currentRows().size.coerceAtLeast(1)
         // ScrollView بیرونی مسئول اسکرول است؛ اینجا فقط ارتفاع واقعی محتوا را می‌سازیم.
-        val desiredHeight = (rowCount * keyHeightPx).toInt().coerceAtMost((resources.displayMetrics.heightPixels * 8f).toInt())
+        val desiredHeight = (rowCount * keyHeightPx).toInt()
+            .coerceAtMost((resources.displayMetrics.heightPixels * 8f).toInt())
         setMeasuredDimension(width, desiredHeight)
     }
 
@@ -205,19 +231,141 @@ class CustomKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * برچسب دکمه را می‌سازد. اگر فونت فعلی واقعاً نتواند متن را رسم کند،
+     * رشته‌ی خالی برمی‌گرداند تا به‌جای گلیف .notdef (که به شکل کاراکترهای
+     * عجیب مثل «a۹۳+» دیده می‌شود)، دکمه خالی بماند؛ ولی ساختار کیبورد
+     * و قابلیت لمس دکمه کاملاً حفظ می‌شود.
+     */
     private fun displayLabel(codePoint: Int): String {
-        FRIENDLY_LABELS[codePoint]?.let { return it }
-        val type = Character.getType(codePoint)
-        return when (type) {
+
+        // ۱) لیبل‌های دوستانه از پیش تعریف‌شده
+        FRIENDLY_LABELS[codePoint]?.let { friendly ->
+            return if (isRenderable(codePoint, friendly)) friendly else ""
+        }
+
+        // ۲) ساخت متن لیبل بر اساس نوع کاراکتر
+        val label: String = when (Character.getType(codePoint)) {
+
             Character.CONTROL.toInt(),
             Character.FORMAT.toInt(),
             Character.SURROGATE.toInt(),
-            Character.UNASSIGNED.toInt() -> "U+%04X".format(codePoint)
+            Character.UNASSIGNED.toInt(),
             Character.SPACE_SEPARATOR.toInt(),
             Character.LINE_SEPARATOR.toInt(),
             Character.PARAGRAPH_SEPARATOR.toInt() -> "U+%04X".format(codePoint)
+
+            /*
+             * نشانه‌های ترکیبی (مثل اعراب فارسی/عربی یا نشانه‌های اوستایی)
+             * به‌تنهایی و بدون یک حرف پایه، در اکثر فونت‌ها نامرئی یا
+             * گنگ دیده می‌شوند. دایره‌ی نقطه‌چین (U+25CC) پایه‌ی استاندارد
+             * یونیکد برای نمایش مجزای این نشانه‌هاست، پس فقط برای برچسب
+             * روی دکمه اضافه می‌شود؛ متنی که هنگام لمس درج می‌شود بدون
+             * تغییر باقی می‌ماند (فقط خود نشانه).
+             */
+            Character.NON_SPACING_MARK.toInt(),
+            Character.COMBINING_SPACING_MARK.toInt(),
+            Character.ENCLOSING_MARK.toInt() ->
+                "\u25CC" + String(Character.toChars(codePoint))
+
             else -> String(Character.toChars(codePoint))
         }
+
+        // ۳) اگر فونت نمی‌تواند این لیبل را رسم کند، خالی برگردان
+        return if (isRenderable(codePoint, label)) label else ""
+    }
+
+    /**
+     * بررسی می‌کند که فونت فعلی واقعاً می‌تواند متن داده‌شده را رسم کند.
+     *
+     * استراتژی دو مرحله‌ای:
+     *   ۱) Paint.hasGlyph سریع و مطمئن — اگر true داد، کار تمام است.
+     *   ۲) اگر false داد، ممکن است false negative باشد (مخصوصاً برای فونت‌های
+     *      custom که گلیفشان در cmap هست ولی hasGlyph تشخیص نمی‌دهد).
+     *      برای همین متن را واقعاً روی بیت‌مپ رندر می‌کنیم و با گلیف .notdef
+     *      مقایسه می‌کنیم.
+     *
+     * نتیجه در renderableCache ذخیره می‌شود تا فقط یک‌بار برای هر codepoint
+     * محاسبه شود.
+     */
+    private fun isRenderable(codePoint: Int, text: String): Boolean {
+
+        if (text.isEmpty()) return false
+
+        renderableCache[codePoint]?.let { return it }
+
+        val result = try {
+            if (charPaint.hasGlyph(text)) {
+                true
+            } else {
+                // hasGlyph گفت نه؛ ولی ممکن است اشتباه بگوید.
+                // با رندر واقعی بررسی کن.
+                !matchesMissingGlyph(text)
+            }
+        } catch (_: Exception) {
+            false
+        }
+
+        renderableCache[codePoint] = result
+        return result
+    }
+
+    /**
+     * متن را به بیت‌مپ رندر می‌کند و با گلیف .notdef مقایسه می‌کند.
+     * اگر پیکسل‌های خروجی دقیقاً برابر گلیف .notdef بود، یعنی فونت
+     * این کاراکتر را واقعاً ندارد.
+     */
+    private fun matchesMissingGlyph(text: String): Boolean {
+        return try {
+            val targetPixels = renderTextToPixels(text)
+            val missingPixels = getMissingGlyphPixels()
+            targetPixels.contentEquals(missingPixels)
+        } catch (_: Exception) {
+            // در صورت خطا، محافظه‌کارانه فرض می‌کنیم گلیف ناموجود است
+            // تا کاراکتر عجیب نمایش داده نشود.
+            false
+        }
+    }
+
+    /**
+     * یک رشته را روی یک بیت‌مپ کوچک ALPHA_8 رندر می‌کند و
+     * پیکسل‌های خام آن را برمی‌گرداند.
+     */
+    private fun renderTextToPixels(text: String): IntArray {
+
+        val size = 32
+
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(0)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = fontTypeface
+            textSize = size * 0.7f
+            color = 0xFF000000.toInt()
+            textAlign = Paint.Align.CENTER
+        }
+
+        canvas.drawText(text, size / 2f, size * 0.75f, paint)
+
+        val pixels = IntArray(size * size)
+        bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+        bitmap.recycle()
+
+        return pixels
+    }
+
+    /**
+     * پیکسل‌های مرجع گلیف .notdef را برمی‌گرداند.
+     *
+     * U+10FFFF آخرین codePoint مجاز یونیکد است و در هیچ فونتی وجود
+     * ندارد؛ پس رندر آن معادل گلیف .notdef فونت است. نتیجه کش می‌شود.
+     */
+    private fun getMissingGlyphPixels(): IntArray {
+        missingGlyphPixels?.let { return it }
+        val pixels = renderTextToPixels("\uDBFF\uDFFF")
+        missingGlyphPixels = pixels
+        return pixels
     }
 
     private fun labelAndPaintFor(model: KeyModel): Pair<String, Paint> = when (model) {
