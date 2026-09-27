@@ -4,8 +4,10 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.1.4'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'
+        // نسخه‌ی 8.1.4 قبلی حداکثر تا compileSdk 34 رو پشتیبانی می‌کرد؛
+        // برای compileSdk/targetSdk 36 (اندروید ۱۶) به AGP 8.10+ نیاز است.
+        classpath 'com.android.tools.build:gradle:8.10.1'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
     }
 }
 

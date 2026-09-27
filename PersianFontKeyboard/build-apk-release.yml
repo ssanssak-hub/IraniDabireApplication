@@ -1,0 +1,87 @@
+name: Build APK - Release Mode
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: PersianFontKeyboard
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+
+      - name: Accept Android SDK Licenses
+        run: yes | sdkmanager --licenses || true
+
+      # با بالا رفتن compileSdk/targetSdk به 36 (اندروید 16)، باید همین پلتفرم و
+      # build-tools مطابقش روی ماشین CI نصب باشه، وگرنه بیلد خطای "not found" میده
+      - name: Install Android 16 SDK platform & build-tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      # مرحله بررسی فایل‌های حیاتی (همونطور که خودت داشتی)
+      - name: Check Required Files (Debug)
+        run: |
+          echo "===== لیست کامل فایل‌های پروژه ====="
+          ls -R
+          echo "===== بررسی وجود AndroidManifest.xml ====="
+          find . -name "AndroidManifest.xml" || echo "AndroidManifest.xml پیدا نشد!"
+          echo "===== بررسی وجود فایل‌های کاتلین/جاوا ====="
+          find . -name "*.kt" -o -name "*.java" || echo "هیچ فایل کاتلین یا جاوایی پیدا نشد!"
+          echo "===== بررسی وجود پوشه res ====="
+          ls -R app/src/main/res || echo "پوشه res پیدا نشد!"
+          echo "===== بررسی فایل themes.xml ====="
+          find . -name "themes.xml" || echo "فایل themes.xml پیدا نشد!"
+
+      # کیستور واقعی هیچ‌وقت داخل ریپو نیست؛ همین‌جا از سکرت گیت‌هاب موقتاً بازسازی می‌شود
+      - name: Decode release keystore
+        run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
+
+      - name: Build release APK
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      # آپلود به عنوان Artifact (همون روش قبلی، به عنوان پشتیبان)
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
+
+      # مرحله جدید: ساخت Release و آپلود مستقیم APK برای دانلود راحت
+      - name: Create Release and Upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: "نسخه ${{ github.run_number }}"
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
