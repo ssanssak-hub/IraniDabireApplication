@@ -89,4 +89,7 @@ dependencies {
     // اگر بعداً به کدک H.264/x265 نیاز شد، باید به «-full-gpl» تغییر کند که
     // GPL-3.0 است و تعهدات لایسنسی متفاوتی برای انتشار برنامه دارد.
     implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:6.0.3'
+    // این کتابخانه به‌صورت transitive درست resolve نمی‌شد و باعث کرش
+    // NoClassDefFoundError روی FFmpegKitConfig می‌شد؛ باید صریح اضافه شود.
+    implementation 'com.arthenica:smart-exception-java:0.2.1'
 }
