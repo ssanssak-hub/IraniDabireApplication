@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/subtitleRoot"
+    android:fitsSystemWindows="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F4F5F9">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="8dp"
+        android:background="#2E3A59">
+
+        <ImageButton
+            android:id="@+id/btnBackSubtitle"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:padding="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            android:contentDescription="بازگشت"/>
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="زیرنویس روی فیلم"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="13sp"
+            android:paddingStart="8dp"/>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/videoPathText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="10dp"
+        android:textSize="12sp"
+        android:textColor="#555555"
+        android:text="هنوز فیلمی انتخاب نشده"
+        android:maxLines="1"
+        android:ellipsize="middle"/>
+
+    <Button
+        android:id="@+id/btnPickVideo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:minHeight="0dp"
+        android:textSize="12sp"
+        android:text="انتخاب فیلم"
+        android:textColor="#FFFFFF"
+        android:backgroundTint="#1565C0"/>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerSubtitleLines"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="10dp"
+        android:clipToPadding="false"/>
+
+    <Button
+        android:id="@+id/btnAddLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="10dp"
+        android:minHeight="0dp"
+        android:textSize="12sp"
+        android:text="+ افزودن خط زیرنویس"
+        android:textColor="#FFFFFF"
+        android:backgroundTint="#6A1B9A"/>
+
+    <ProgressBar
+        android:id="@+id/burnProgressBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:max="100"
+        android:visibility="gone"/>
+
+    <TextView
+        android:id="@+id/burnStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textSize="12sp"
+        android:textColor="#555555"
+        android:visibility="gone"/>
+
+    <Button
+        android:id="@+id/btnStartBurn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="10dp"
+        android:minHeight="0dp"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:text="چسباندن زیرنویس روی فیلم"
+        android:textColor="#FFFFFF"
+        android:backgroundTint="#2E7D32"/>
+
+</LinearLayout>
