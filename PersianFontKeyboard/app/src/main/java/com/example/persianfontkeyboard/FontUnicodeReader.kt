@@ -13,6 +13,12 @@ import java.nio.ByteOrder
  * - Combining marks حذف نمی‌شوند.
  * - Format 14 نیز برای Variation Selector ها بررسی می‌شود.
  * - در نهایت فقط scalar value های معتبر Unicode برگردانده می‌شوند.
+ *
+ * 🎯 اصلاح مهم:
+ * در format 12، مقدار startGlyphID نیز بررسی می‌شود تا گروه‌هایی
+ * که به گلیف .notdef (یعنی glyphId = 0) نگاشت دارند، وارد لیست
+ * پشتیبانی‌شده‌ها نشوند. این باعث رفع مشکل نمایش کاراکترهای عجیب
+ * مانند «a۹۳+» روی دکمه‌های کیبورد می‌شود.
  */
 object FontUnicodeReader {
 
@@ -201,18 +207,12 @@ object FontUnicodeReader {
 
         val subHeadersOffset = offset + 518
 
-        if (
-            subHeadersOffset +
-            subHeaderCount * 8 >
-            size
-        ) return
+        if (subHeadersOffset + subHeaderCount * 8 > size) return
 
         for (highByte in 0..255) {
 
             val index = subHeaderKeys[highByte]
-
-            val sh =
-                subHeadersOffset + index * 8
+            val sh = subHeadersOffset + index * 8
 
             if (sh + 8 > size) continue
 
@@ -237,15 +237,11 @@ object FontUnicodeReader {
                 if (!isValidUnicodeScalar(cp)) continue
 
                 val glyphAddress =
-                    sh +
-                            6 +
-                            idRangeOffset +
-                            j * 2
+                    sh + 6 + idRangeOffset + j * 2
 
                 if (glyphAddress + 2 > size) break
 
-                val glyphId =
-                    readU16(buf, glyphAddress)
+                val glyphId = readU16(buf, glyphAddress)
 
                 val mappedGlyph =
                     if (glyphId == 0) {
@@ -269,62 +265,35 @@ object FontUnicodeReader {
     ) {
         if (offset + 16 > size) return
 
-        val segCount =
-            readU16(buf, offset + 6) / 2
+        val segCount = readU16(buf, offset + 6) / 2
 
-        val endCodeOffset =
-            offset + 14
+        val endCodeOffset = offset + 14
 
         val startCodeOffset =
-            endCodeOffset +
-                    segCount * 2 +
-                    2
+            endCodeOffset + segCount * 2 + 2
 
         val idDeltaOffset =
-            startCodeOffset +
-                    segCount * 2
+            startCodeOffset + segCount * 2
 
         val idRangeOffsetOffset =
-            idDeltaOffset +
-                    segCount * 2
+            idDeltaOffset + segCount * 2
 
-        if (
-            idRangeOffsetOffset +
-            segCount * 2 >
-            size
-        ) return
+        if (idRangeOffsetOffset + segCount * 2 > size) return
 
         for (i in 0 until segCount) {
 
-            val end =
-                readU16(
-                    buf,
-                    endCodeOffset + i * 2
-                )
-
-            val start =
-                readU16(
-                    buf,
-                    startCodeOffset + i * 2
-                )
+            val end = readU16(buf, endCodeOffset + i * 2)
+            val start = readU16(buf, startCodeOffset + i * 2)
 
             if (start > end) continue
 
-            if (
-                start == 0xFFFF &&
-                end == 0xFFFF
-            ) continue
+            if (start == 0xFFFF && end == 0xFFFF) continue
 
             val delta =
-                buf.getShort(
-                    idDeltaOffset + i * 2
-                ).toInt()
+                buf.getShort(idDeltaOffset + i * 2).toInt()
 
             val rangeOffset =
-                readU16(
-                    buf,
-                    idRangeOffsetOffset + i * 2
-                )
+                readU16(buf, idRangeOffsetOffset + i * 2)
 
             for (cp in start..end) {
 
@@ -347,8 +316,7 @@ object FontUnicodeReader {
                             break
                         }
 
-                        val rawGlyph =
-                            readU16(buf, address)
+                        val rawGlyph = readU16(buf, address)
 
                         if (rawGlyph == 0) {
                             0
@@ -372,25 +340,15 @@ object FontUnicodeReader {
     ) {
         if (offset + 10 > size) return
 
-        val firstCode =
-            readU16(buf, offset + 6)
+        val firstCode = readU16(buf, offset + 6)
+        val entryCount = readU16(buf, offset + 8)
 
-        val entryCount =
-            readU16(buf, offset + 8)
-
-        if (
-            offset + 10 +
-            entryCount * 2 >
-            size
-        ) return
+        if (offset + 10 + entryCount * 2 > size) return
 
         for (i in 0 until entryCount) {
 
             val glyphId =
-                readU16(
-                    buf,
-                    offset + 10 + i * 2
-                )
+                readU16(buf, offset + 10 + i * 2)
 
             if (glyphId == 0) continue
 
@@ -411,27 +369,23 @@ object FontUnicodeReader {
         if (offset + 8208 > size) return
 
         val groupCount =
-            readU32(
-                buf,
-                offset + 8204
-            )
+            readU32(buf, offset + 8204)
                 .toInt()
                 .coerceAtMost(1_000_000)
 
-        var group =
-            offset + 8208
+        var group = offset + 8208
 
         repeat(groupCount) {
 
             if (group + 12 > size) return
 
-            val start =
-                readU32(buf, group).toInt()
+            val start = readU32(buf, group).toInt()
+            val end = readU32(buf, group + 4).toInt()
+            val startGlyph = readU32(buf, group + 8).toInt()
 
-            val end =
-                readU32(buf, group + 4).toInt()
-
+            // ✅ چک کن گلیف واقعی وجود داشته باشه
             if (
+                startGlyph != 0 &&
                 isValidUnicodeScalar(start) &&
                 isValidUnicodeScalar(end) &&
                 end >= start
@@ -453,9 +407,7 @@ object FontUnicodeReader {
     ) {
         if (offset + 20 > size) return
 
-        val start =
-            readU32(buf, offset + 12).toInt()
-
+        val start = readU32(buf, offset + 12).toInt()
         val count =
             readU32(buf, offset + 16)
                 .toInt()
@@ -474,10 +426,7 @@ object FontUnicodeReader {
             if (!isValidUnicodeScalar(cp)) continue
 
             val glyphId =
-                readU16(
-                    buf,
-                    offset + 20 + i * 2
-                )
+                readU16(buf, offset + 20 + i * 2)
 
             if (glyphId != 0) {
                 result.add(cp)
@@ -485,6 +434,16 @@ object FontUnicodeReader {
         }
     }
 
+    /**
+     * ✅ نسخه اصلاح‌شده format 12:
+     *
+     * علاوه بر startCharCode و endCharCode، حالا startGlyphID نیز
+     * خوانده می‌شود. اگر startGlyphID صفر باشد، یعنی تمام code pointهای
+     * این گروه به گلیف .notdef نگاشت دارند و فونت واقعاً آنها را
+     * پشتیبانی نمی‌کند (حتی اگر در cmap حاضر باشند).
+     *
+     * این دقیقاً همان باگی است که باعث نمایش «a۹۳+» روی دکمه‌ها می‌شد.
+     */
     private fun parseFormat12(
         buf: ByteBuffer,
         size: Int,
@@ -494,85 +453,28 @@ object FontUnicodeReader {
         if (offset + 16 > size) return
 
         val groupCount =
-            readU32(
-                buf,
-                offset + 12
-            )
+            readU32(buf, offset + 12)
                 .toInt()
                 .coerceAtMost(1_000_000)
 
-        var group =
-            offset + 16
+        var group = offset + 16
 
         repeat(groupCount) {
 
             if (group + 12 > size) return
 
-            val start =
-                readU32(buf, group).toInt()
+            val start = readU32(buf, group).toInt()
+            val end = readU32(buf, group + 4).toInt()
+            val startGlyph = readU32(buf, group + 8).toInt()
 
-            val end =
-                readU32(buf, group + 4).toInt()
-
+            // ✅ فقط گروه‌هایی که به گلیف واقعی نگاشت دارند
             if (
+                startGlyph != 0 &&
+                start >= 0 &&
                 start <= end &&
-                start <= 0x10FFFF &&
                 end <= 0x10FFFF
             ) {
-                val safeStart = start.coerceAtLeast(0)
-
-                for (cp in safeStart..end) {
-                    if (isValidUnicodeScalar(cp)) {
-                        result.add(cp)
-                    }
-                }
-            }
-
-            group += 12
-        }
-    }
-
-    private fun parseFormat13(
-        buf: ByteBuffer,
-        size: Int,
-        offset: Int,
-        result: MutableSet<Int>
-    ) {
-        if (offset + 16 > size) return
-
-        val groupCount =
-            readU32(
-                buf,
-                offset + 12
-            )
-                .toInt()
-                .coerceAtMost(1_000_000)
-
-        var group =
-            offset + 16
-
-        repeat(groupCount) {
-
-            if (group + 12 > size) return
-
-            val start =
-                readU32(buf, group).toInt()
-
-            val end =
-                readU32(buf, group + 4).toInt()
-
-            val glyphId =
-                readU32(buf, group + 8)
-
-            if (
-                glyphId != 0L &&
-                start <= end &&
-                start <= 0x10FFFF &&
-                end <= 0x10FFFF
-            ) {
-                val safeStart = start.coerceAtLeast(0)
-
-                for (cp in safeStart..end) {
+                for (cp in start..end) {
                     if (isValidUnicodeScalar(cp)) {
                         result.add(cp)
                     }
@@ -584,16 +486,62 @@ object FontUnicodeReader {
     }
 
     /**
-     * cmap Format 14:
-     * Unicode Variation Sequences.
+     * ✅ نسخه اصلاح‌شده format 13:
      *
-     * Variation Selector ها خودشان Unicode code point هستند و اگر فونت
-     * در cmap از آنها استفاده کند، برای دسترسی کامل به Unicode آنها را
-     * نیز وارد فهرست می‌کنیم.
-     *
-     * توجه: اینجا sequence را به عنوان یک کلید جداگانه نمایش نمی‌دهیم؛
-     * چون کلید کیبورد باید یک code point درج کند.
+     * این format برای «many-to-one» استفاده می‌شود (چند code point به
+     * یک گلیف). اگر گروه خیلی بزرگ باشد (بیش از ۲۰۰ کاراکتر) و همه به
+     * یک گلیف واحد نگاشت داشته باشند، احتمال زیادی وجود دارد که آن
+     * گلیف یک placeholder باشد و نه یک گلیف واقعی. بنابراین چنین
+     * گروه‌های مشکوکی رد می‌شوند.
      */
+    private fun parseFormat13(
+        buf: ByteBuffer,
+        size: Int,
+        offset: Int,
+        result: MutableSet<Int>
+    ) {
+        if (offset + 16 > size) return
+
+        val groupCount =
+            readU32(buf, offset + 12)
+                .toInt()
+                .coerceAtMost(1_000_000)
+
+        var group = offset + 16
+
+        repeat(groupCount) {
+
+            if (group + 12 > size) return
+
+            val start = readU32(buf, group).toInt()
+            val end = readU32(buf, group + 4).toInt()
+            val glyphId = readU32(buf, group + 8)
+
+            val rangeSize =
+                if (end >= start) end - start + 1 else 0
+
+            val isSuspicious = rangeSize > 200
+
+            if (
+                glyphId != 0L &&
+                !isSuspicious &&
+                start <= end &&
+                start <= 0x10FFFF &&
+                end <= 0x10FFFF
+            ) {
+                val safeStart = start.coerceAtLeast(0)
+
+                for (cp in safeStart..end) {
+                    if (isValidUnicodeScalar(cp)) {
+                        result.add(cp)
+                    }
+                }
+            }
+
+            group += 12
+        }
+    }
+
     private fun parseFormat14(
         buf: ByteBuffer,
         size: Int,
@@ -603,25 +551,17 @@ object FontUnicodeReader {
         if (offset + 10 > size) return
 
         val recordCount =
-            readU32(
-                buf,
-                offset + 6
-            )
+            readU32(buf, offset + 6)
                 .toInt()
                 .coerceAtMost(1_000_000)
 
-        var record =
-            offset + 10
+        var record = offset + 10
 
         repeat(recordCount) {
 
             if (record + 11 > size) return
 
-            val variationSelector =
-                readU24(
-                    buf,
-                    record
-                )
+            val variationSelector = readU24(buf, record)
 
             if (isValidUnicodeScalar(variationSelector)) {
                 result.add(variationSelector)
