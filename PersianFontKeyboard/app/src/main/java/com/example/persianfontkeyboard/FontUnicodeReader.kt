@@ -9,6 +9,12 @@ import java.nio.ByteOrder
  *
  * The important rule here is: do not guess which Unicode blocks a font uses.
  * The cmap table is the source of truth.
+ *
+ * 🎯 Fix مهم:
+ * در format 12، مقدار startGlyphID هر گروه هم بررسی می‌شود. اگر صفر باشد،
+ * یعنی تمام codepointهای آن گروه به گلیف .notdef نگاشت دارند و فونت واقعاً
+ * آنها را پشتیبانی نمی‌کند — حتی اگر در cmap حاضر باشند. این دقیقاً همان
+ * باگی بود که باعث نمایش «a۹۳+» روی دکمه‌ها می‌شد.
  */
 object FontUnicodeReader {
 
@@ -40,7 +46,9 @@ object FontUnicodeReader {
             parseFontCmap(buf, data.size, fontOffset, result)
         }
 
-        return result.filterTo(sortedSetOf()) { it in 0..0x10FFFF && it !in 0xD800..0xDFFF }
+        return result.filterTo(sortedSetOf()) {
+            it in 0..0x10FFFF && it !in 0xD800..0xDFFF
+        }
     }
 
     private fun parseFontCmap(buf: ByteBuffer, size: Int, base: Int, result: MutableSet<Int>) {
@@ -114,11 +122,11 @@ object FontUnicodeReader {
         for (high in 0..255) {
             val index = subHeaderKeys[high]
             val sh = subHeadersOffset + index * 8
+            if (sh + 8 > size) continue
             val firstCode = readU16(buf, sh)
             val entryCount = readU16(buf, sh + 2)
             val idDelta = buf.getShort(sh + 4).toInt()
             val idRangeOffset = readU16(buf, sh + 6)
-            if (sh + 8 > size) continue
 
             for (j in 0 until entryCount) {
                 val low = firstCode + j
@@ -175,7 +183,12 @@ object FontUnicodeReader {
         }
     }
 
-    /** Format 8: mixed 16/32-bit coverage, represented by groups. */
+    /**
+     * Format 8: mixed 16/32-bit coverage, represented by groups.
+     *
+     * ✅ هر گروه شامل startGlyphID است. اگر صفر باشد، یعنی گروه به
+     * گلیف .notdef نگاشت دارد و نباید وارد لیست شود.
+     */
     private fun parseFormat8(buf: ByteBuffer, size: Int, offset: Int, result: MutableSet<Int>) {
         if (offset + 8208 > size) return
         val numGroups = readU32(buf, offset + 8204).toInt().coerceAtMost(1_000_000)
@@ -184,8 +197,13 @@ object FontUnicodeReader {
             if (group + 12 > size) break
             val start = readU32(buf, group).toInt()
             val end = readU32(buf, group + 4).toInt()
-            if (start >= 0 && end >= start && end <= 0x10FFFF) {
-                for (cp in start..end) if (cp !in 0xD800..0xDFFF) result.add(cp)
+            val startGlyph = readU32(buf, group + 8).toInt()
+
+            // ✅ چک کن گلیف واقعی وجود داشته باشد
+            if (startGlyph != 0 && start >= 0 && end >= start && end <= 0x10FFFF) {
+                for (cp in start..end) {
+                    if (cp !in 0xD800..0xDFFF) result.add(cp)
+                }
             }
             group += 12
         }
@@ -200,10 +218,22 @@ object FontUnicodeReader {
         for (i in 0 until count) {
             val cp = start + i
             if (cp > 0x10FFFF) break
-            if (readU16(buf, offset + 20 + i * 2) != 0 && cp !in 0xD800..0xDFFF) result.add(cp)
+            if (readU16(buf, offset + 20 + i * 2) != 0 && cp !in 0xD800..0xDFFF) {
+                result.add(cp)
+            }
         }
     }
 
+    /**
+     * ✅ Format 12 اصلاح‌شده:
+     *
+     * علاوه بر startCharCode و endCharCode، حالا startGlyphID هم خوانده
+     * می‌شود. اگر صفر باشد، یعنی تمام codepointهای این گروه به گلیف
+     * .notdef نگاشت دارند و فونت واقعاً آنها را پشتیبانی نمی‌کند — حتی
+     * اگر در cmap حاضر باشند.
+     *
+     * این دقیقاً همان باگی بود که باعث نمایش «a۹۳+» روی دکمه‌ها می‌شد.
+     */
     private fun parseFormat12(buf: ByteBuffer, size: Int, offset: Int, result: MutableSet<Int>) {
         if (offset + 16 > size) return
         val groups = readU32(buf, offset + 12).toInt().coerceAtMost(1_000_000)
@@ -212,14 +242,28 @@ object FontUnicodeReader {
             if (p + 12 > size) return
             val start = readU32(buf, p).toInt()
             val end = readU32(buf, p + 4).toInt()
-            if (start >= 0 && end >= start && end <= 0x10FFFF && end - start <= 2_000_000) {
-                for (cp in start..end) if (cp !in 0xD800..0xDFFF) result.add(cp)
+            val startGlyph = readU32(buf, p + 8).toInt()   // ✅ حالا خوانده می‌شود
+
+            if (startGlyph != 0 &&
+                start >= 0 &&
+                end >= start &&
+                end <= 0x10FFFF &&
+                end - start <= 2_000_000
+            ) {
+                for (cp in start..end) {
+                    if (cp !in 0xD800..0xDFFF) result.add(cp)
+                }
             }
             p += 12
         }
     }
 
-    /** Format 13: many codepoints may map to one glyph. Every mapped codepoint is included. */
+    /**
+     * Format 13: many codepoints may map to one glyph.
+     *
+     * ✅ گروه‌های خیلی بزرگ (بیشتر از ۲۰۰ کاراکتر) که همه به یک گلیف
+     * map می‌شوند، مشکوک به placeholder هستند و رد می‌شوند.
+     */
     private fun parseFormat13(buf: ByteBuffer, size: Int, offset: Int, result: MutableSet<Int>) {
         if (offset + 16 > size) return
         val groups = readU32(buf, offset + 12).toInt().coerceAtMost(1_000_000)
@@ -229,8 +273,20 @@ object FontUnicodeReader {
             val start = readU32(buf, p).toInt()
             val end = readU32(buf, p + 4).toInt()
             val glyph = readU32(buf, p + 8)
-            if (glyph != 0L && start >= 0 && end >= start && end <= 0x10FFFF && end - start <= 2_000_000) {
-                for (cp in start..end) if (cp !in 0xD800..0xDFFF) result.add(cp)
+
+            val rangeSize = if (end >= start) end - start + 1 else 0
+            val isSuspicious = rangeSize > 200
+
+            if (glyph != 0L &&
+                !isSuspicious &&
+                start >= 0 &&
+                end >= start &&
+                end <= 0x10FFFF &&
+                rangeSize <= 2_000_000
+            ) {
+                for (cp in start..end) {
+                    if (cp !in 0xD800..0xDFFF) result.add(cp)
+                }
             }
             p += 12
         }
