@@ -13,6 +13,11 @@
             android:title="نوشتن روی عکس" />
 
         <item
+            android:id="@+id/nav_subtitle_burn"
+            android:icon="@android:drawable/ic_menu_slideshow"
+            android:title="زیرنویس روی فیلم" />
+
+        <item
             android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_manage"
             android:title="فعال کردن حالت تیره" />
