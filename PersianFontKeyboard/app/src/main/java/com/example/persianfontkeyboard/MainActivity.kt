@@ -414,6 +414,14 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
+                R.id.nav_subtitle_burn ->
+                    startActivity(
+                        Intent(
+                            this,
+                            SubtitleBurnActivity::class.java
+                        )
+                    )
+
                 R.id.nav_toggle_dark -> {
 
                     applyDarkMode(!isDarkMode)
