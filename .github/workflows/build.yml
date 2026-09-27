@@ -24,20 +24,20 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # ✅ پاک‌سازی کش خراب jars-9 قبل از هر کاری
-      - name: Clean broken Gradle jars cache
-        working-directory: ${{ github.workspace }}
-        run: |
-          rm -rf ~/.gradle/caches/jars-9 || true
-          rm -rf ~/.gradle/caches/modules-2/files-2.1/org.bouncycastle || true
-          echo "✅ پاک‌سازی کش خراب انجام شد"
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
           cache-read-only: false
           validate-wrappers: false
+
+      # ✅ حالا که کش restore شده، فایل‌های خراب رو پاک می‌کنیم
+      - name: Clean broken Gradle jars cache
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf ~/.gradle/caches/jars-9 || true
+          rm -rf ~/.gradle/caches/modules-2/files-2.1/org.bouncycastle || true
+          echo "✅ پاک‌سازی کش خراب انجام شد"
 
       - name: Accept Android SDK Licenses
         run: yes | sdkmanager --licenses || true
@@ -95,7 +95,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
-          tag_name: v1.5.${{ github.run_number }}
+          tag_name: v1.0.${{ github.run_number }}
           name: "نسخه ${{ github.run_number }}"
           draft: false
           prerelease: false
