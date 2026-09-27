@@ -19,7 +19,10 @@ android {
 
     defaultConfig {
         applicationId "com.example.persianfontkeyboard"
-        minSdk 23
+        // توجه: minSdk قبلاً ۲۳ بود (برای پشتیبانی از اندروید ۶)؛ کتابخانه‌ی
+        // ffmpeg-kit که برای «زیرنویس روی فیلم» اضافه شد حداقل ۲۴ (اندروید ۷)
+        // نیاز دارد، پس این تغییر اجتناب‌ناپذیر بود.
+        minSdk 24
         targetSdk 36
         versionCode 3
         versionName "1.1.2"
@@ -79,4 +82,11 @@ dependencies {
     implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
+
+    // برای چسباندن زیرنویس روی فیلم (Hardsub). این fork نگهداری‌شده‌ی جامعه است
+    // چون نسخه‌ی اصلی FFmpegKit در سال ۱۴۰۴ (۲۰۲۵) به‌طور رسمی متوقف شد.
+    // نسخه‌ی full از نظر لایسنس LGPL-3.0 است (مناسب برنامه‌ی انحصاری/غیرمتن‌باز)؛
+    // اگر بعداً به کدک H.264/x265 نیاز شد، باید به «-full-gpl» تغییر کند که
+    // GPL-3.0 است و تعهدات لایسنسی متفاوتی برای انتشار برنامه دارد.
+    implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:6.0.3'
 }
