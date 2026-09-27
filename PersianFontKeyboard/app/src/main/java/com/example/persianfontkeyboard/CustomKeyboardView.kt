@@ -1,7 +1,6 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -12,18 +11,14 @@ import android.view.View
 
 /**
  * کیبورد سفارشی که به‌جای کیبورد سیستم نمایش داده می‌شود.
- * چیدمان کلیدها ثابت نیست: از لیست «خط»هایی (ScriptBlock) که از خود فایل فونت
- * استخراج شده‌اند ساخته می‌شود، پس با عوض شدن فونت خودش به‌روز می‌شود.
- * دو دکمه‌ی «◀ خط» و «خط ▶» بین خط‌های مختلف (عربی/فارسی، لاتین، سیریلیک و...)
- * به ترتیب به عقب و به جلو جابه‌جا می‌کنند.
  *
- * 🎯 نکته مهم:
- * بعضی کاراکترها در cmap فونت ثبت شده‌اند ولی فونت واقعاً گلیف درستی
- * برایشان ندارد و به گلیف .notdef نگاشت می‌شوند. Paint.hasGlyph() در
- * اندروید برای این موارد گاهی به اشتباه true برمی‌گرداند. برای همین
- * علاوه بر hasGlyph، یک مقایسه‌ی بیت‌مپی هم انجام می‌دهیم تا مطمئن شویم
- * فونت واقعاً می‌تواند کاراکتر را رسم کند یا نه. اگر نه، دکمه خالی
- * می‌ماند ولی همچنان قابل لمس است و کاراکتر واقعی را درج می‌کند.
+ * نکات طراحی:
+ *  ۱) ردیف کنترلی همیشه در «بالا» است تا هرگز از صفحه بیرون نرود.
+ *  ۲) هیچ سقفی روی ارتفاع کیبورد اعمال نمی‌شود؛ ScrollView بیرونی
+ *     مسئول اسکرول است.
+ *  ۳) فقط کاراکترهایی که فونت واقعاً برایشان گلیف دارد نمایش داده
+ *     می‌شوند. برای بقیه، دکمه خالی می‌ماند ولی همچنان قابل لمس است
+ *     و کاراکتر واقعی را درج می‌کند.
  */
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -50,8 +45,6 @@ class CustomKeyboardView @JvmOverloads constructor(
     companion object {
         private const val COLUMNS = 8
 
-        // چند کاراکتر نامرئی/فرمت‌دهنده که اگر داخل فونت باشند، به‌جای گلیف خالی،
-        // یک برچسب خوانا نشونشون می‌ده (خود کاراکتر واقعی هنگام تایپ درج می‌شه)
         private val FRIENDLY_LABELS = mapOf(
             0x0000 to "NUL", 0x0008 to "BS", 0x0009 to "TAB", 0x000A to "LF",
             0x000D to "CR", 0x001B to "ESC", 0x0020 to "␣",
@@ -102,12 +95,6 @@ class CustomKeyboardView @JvmOverloads constructor(
      */
     private val renderableCache = HashMap<Int, Boolean>()
 
-    /**
-     * پیکسل‌های مرجع گلیف .notdef (کاراکتر ناموجود) برای فونت فعلی.
-     * با هر تغییر فونت دوباره محاسبه می‌شود.
-     */
-    private var missingGlyphPixels: IntArray? = null
-
     private data class KeyRect(val rect: RectF, val model: KeyModel)
     private val keyRects = mutableListOf<KeyRect>()
     private var pressedKey: KeyRect? = null
@@ -120,17 +107,10 @@ class CustomKeyboardView @JvmOverloads constructor(
     fun setFontTypeface(tf: Typeface) {
         fontTypeface = tf
         charPaint.typeface = tf
-
-        // کش‌ها پاک می‌شوند چون فونت عوض شده
         renderableCache.clear()
-        missingGlyphPixels = null
-
         invalidate()
     }
 
-    /** بعد از خواندن فونت و پیدا کردن یونیکدهای پشتیبانی‌شده فراخوانی می‌شود.
-     *  اگر preferredScriptName داده شود و در فونت جدید هم موجود باشد، همان
-     *  خط انتخاب می‌شود (برای به‌خاطر سپردن آخرین خط بین اجراهای برنامه). */
     fun setScripts(newScripts: List<ScriptBlock>, preferredScriptName: String? = null) {
         scripts = newScripts
         currentScriptIndex = preferredScriptName
@@ -148,8 +128,26 @@ class CustomKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * ✅ ردیف کنترلی همیشه در «بالا» قرار می‌گیرد تا هرگز از صفحه بیرون نرود.
+     *    بقیه‌ی ردیف‌ها بعد از آن می‌آیند.
+     */
     private fun currentRows(): List<List<KeyModel>> {
+
         val rows = mutableListOf<List<KeyModel>>()
+
+        // ✅ اول: ردیف کنترلی
+        rows.add(
+            listOf(
+                KeyModel.SwitchScriptPrev,
+                KeyModel.SwitchScriptNext,
+                KeyModel.Space,
+                KeyModel.Enter,
+                KeyModel.Backspace
+            )
+        )
+
+        // ✅ بعد: ردیف‌های یونیکد
         if (scripts.isNotEmpty()) {
             val codePoints = scripts[currentScriptIndex].codePoints
             var i = 0
@@ -162,25 +160,17 @@ class CustomKeyboardView @JvmOverloads constructor(
                 i += COLUMNS
             }
         }
-        // ردیف کنترلی همیشه در پایین است: خط قبلی/بعدی، فاصله، اینتر، بک‌اسپیس
-        rows.add(
-            listOf(
-                KeyModel.SwitchScriptPrev,
-                KeyModel.SwitchScriptNext,
-                KeyModel.Space,
-                KeyModel.Enter,
-                KeyModel.Backspace
-            )
-        )
+
         return rows
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = currentRows().size.coerceAtLeast(1)
-        // ScrollView بیرونی مسئول اسکرول است؛ اینجا فقط ارتفاع واقعی محتوا را می‌سازیم.
+
+        // ✅ بدون سقف: ScrollView بیرونی مسئول اسکرول است.
         val desiredHeight = (rowCount * keyHeightPx).toInt()
-            .coerceAtMost((resources.displayMetrics.heightPixels * 8f).toInt())
+
         setMeasuredDimension(width, desiredHeight)
     }
 
@@ -200,6 +190,7 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         for ((rowIndex, row) in rows.withIndex()) {
             val colCount = row.size
+            if (colCount == 0) continue
             val keyWidth = width.toFloat() / colCount
             val top = rowIndex * keyHeightPx + padding
             val bottom = (rowIndex + 1) * keyHeightPx - padding
@@ -232,21 +223,27 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * برچسب دکمه را می‌سازد. اگر فونت فعلی واقعاً نتواند متن را رسم کند،
-     * رشته‌ی خالی برمی‌گرداند تا به‌جای گلیف .notdef (که به شکل کاراکترهای
-     * عجیب مثل «a۹۳+» دیده می‌شود)، دکمه خالی بماند؛ ولی ساختار کیبورد
-     * و قابلیت لمس دکمه کاملاً حفظ می‌شود.
+     * برچسب دکمه را می‌سازد.
+     *
+     * قاعده:
+     *  - اگر فونت برای این codepoint گلیف داشته باشد، کاراکتر نمایش داده می‌شود.
+     *  - اگر نداشته باشد، دکمه خالی می‌ماند (بدون گلیف .notdef یا «a۹۳+» عجیب).
+     *
+     * دکمه‌ی خالی همچنان قابل لمس است و کاراکتر اصلی را درج می‌کند.
      */
     private fun displayLabel(codePoint: Int): String {
 
-        // ۱) لیبل‌های دوستانه از پیش تعریف‌شده
-        FRIENDLY_LABELS[codePoint]?.let { friendly ->
-            return if (isRenderable(codePoint, friendly)) friendly else ""
-        }
+        // مرحله ۱: چک سریع با hasGlyph
+        val charText = String(Character.toChars(codePoint))
+        val renderable = isRenderable(charText)
 
-        // ۲) ساخت متن لیبل بر اساس نوع کاراکتر
-        val label: String = when (Character.getType(codePoint)) {
+        if (!renderable) return ""
 
+        // مرحله ۲: لیبل دوستانه (اگر برای این codepoint تعریف شده باشد)
+        FRIENDLY_LABELS[codePoint]?.let { return it }
+
+        // مرحله ۳: بر اساس نوع کاراکتر
+        return when (Character.getType(codePoint)) {
             Character.CONTROL.toInt(),
             Character.FORMAT.toInt(),
             Character.SURROGATE.toInt(),
@@ -255,117 +252,31 @@ class CustomKeyboardView @JvmOverloads constructor(
             Character.LINE_SEPARATOR.toInt(),
             Character.PARAGRAPH_SEPARATOR.toInt() -> "U+%04X".format(codePoint)
 
-            /*
-             * نشانه‌های ترکیبی (مثل اعراب فارسی/عربی یا نشانه‌های اوستایی)
-             * به‌تنهایی و بدون یک حرف پایه، در اکثر فونت‌ها نامرئی یا
-             * گنگ دیده می‌شوند. دایره‌ی نقطه‌چین (U+25CC) پایه‌ی استاندارد
-             * یونیکد برای نمایش مجزای این نشانه‌هاست، پس فقط برای برچسب
-             * روی دکمه اضافه می‌شود؛ متنی که هنگام لمس درج می‌شود بدون
-             * تغییر باقی می‌ماند (فقط خود نشانه).
-             */
+            // نشانه‌های ترکیبی با دایره‌ی نقطه‌چین پایه
             Character.NON_SPACING_MARK.toInt(),
             Character.COMBINING_SPACING_MARK.toInt(),
-            Character.ENCLOSING_MARK.toInt() ->
-                "\u25CC" + String(Character.toChars(codePoint))
+            Character.ENCLOSING_MARK.toInt() -> "\u25CC$charText"
 
-            else -> String(Character.toChars(codePoint))
+            else -> charText
         }
-
-        // ۳) اگر فونت نمی‌تواند این لیبل را رسم کند، خالی برگردان
-        return if (isRenderable(codePoint, label)) label else ""
     }
 
     /**
-     * بررسی می‌کند که فونت فعلی واقعاً می‌تواند متن داده‌شده را رسم کند.
-     *
-     * استراتژی دو مرحله‌ای:
-     *   ۱) Paint.hasGlyph سریع و مطمئن — اگر true داد، کار تمام است.
-     *   ۲) اگر false داد، ممکن است false negative باشد (مخصوصاً برای فونت‌های
-     *      custom که گلیفشان در cmap هست ولی hasGlyph تشخیص نمی‌دهد).
-     *      برای همین متن را واقعاً روی بیت‌مپ رندر می‌کنیم و با گلیف .notdef
-     *      مقایسه می‌کنیم.
-     *
-     * نتیجه در renderableCache ذخیره می‌شود تا فقط یک‌بار برای هر codepoint
-     * محاسبه شود.
+     * ✅ فقط با hasGlyph چک می‌کنیم (بدون مقایسه‌ی بیت‌مپی که قبلاً مشکل‌ساز بود).
+     *    نتیجه در کش ذخیره می‌شود.
      */
-    private fun isRenderable(codePoint: Int, text: String): Boolean {
-
+    private fun isRenderable(text: String): Boolean {
         if (text.isEmpty()) return false
-
-        renderableCache[codePoint]?.let { return it }
+        val cp = text.codePointAt(0)
+        renderableCache[cp]?.let { return it }
 
         val result = try {
-            if (charPaint.hasGlyph(text)) {
-                true
-            } else {
-                // hasGlyph گفت نه؛ ولی ممکن است اشتباه بگوید.
-                // با رندر واقعی بررسی کن.
-                !matchesMissingGlyph(text)
-            }
+            charPaint.hasGlyph(text)
         } catch (_: Exception) {
             false
         }
-
-        renderableCache[codePoint] = result
+        renderableCache[cp] = result
         return result
-    }
-
-    /**
-     * متن را به بیت‌مپ رندر می‌کند و با گلیف .notdef مقایسه می‌کند.
-     * اگر پیکسل‌های خروجی دقیقاً برابر گلیف .notdef بود، یعنی فونت
-     * این کاراکتر را واقعاً ندارد.
-     */
-    private fun matchesMissingGlyph(text: String): Boolean {
-        return try {
-            val targetPixels = renderTextToPixels(text)
-            val missingPixels = getMissingGlyphPixels()
-            targetPixels.contentEquals(missingPixels)
-        } catch (_: Exception) {
-            // در صورت خطا، محافظه‌کارانه فرض می‌کنیم گلیف ناموجود است
-            // تا کاراکتر عجیب نمایش داده نشود.
-            false
-        }
-    }
-
-    /**
-     * یک رشته را روی یک بیت‌مپ کوچک ALPHA_8 رندر می‌کند و
-     * پیکسل‌های خام آن را برمی‌گرداند.
-     */
-    private fun renderTextToPixels(text: String): IntArray {
-
-        val size = 32
-
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(0)
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fontTypeface
-            textSize = size * 0.7f
-            color = 0xFF000000.toInt()
-            textAlign = Paint.Align.CENTER
-        }
-
-        canvas.drawText(text, size / 2f, size * 0.75f, paint)
-
-        val pixels = IntArray(size * size)
-        bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
-        bitmap.recycle()
-
-        return pixels
-    }
-
-    /**
-     * پیکسل‌های مرجع گلیف .notdef را برمی‌گرداند.
-     *
-     * U+10FFFF آخرین codePoint مجاز یونیکد است و در هیچ فونتی وجود
-     * ندارد؛ پس رندر آن معادل گلیف .notdef فونت است. نتیجه کش می‌شود.
-     */
-    private fun getMissingGlyphPixels(): IntArray {
-        missingGlyphPixels?.let { return it }
-        val pixels = renderTextToPixels("\uDBFF\uDFFF")
-        missingGlyphPixels = pixels
-        return pixels
     }
 
     private fun labelAndPaintFor(model: KeyModel): Pair<String, Paint> = when (model) {
