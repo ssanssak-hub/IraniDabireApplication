@@ -9,6 +9,14 @@ data class SubtitleLine(
     var endSeconds: Double
 )
 
+/** افکت‌های معروف نمایش زیرنویس، پیاده‌سازی‌شده با تگ‌های خود فرمت ASS/libass */
+enum class SubtitleEffect(val displayName: String) {
+    NONE("بدون افکت"),
+    FADE("محو شونده (Fade)"),
+    TYPEWRITER("تایپ‌رایتر (حرف به حرف)"),
+    ZOOM_IN("بزرگ‌نمایی ورودی (Zoom In)")
+}
+
 /**
  * فایل .ass می‌سازد که در آن نام فونت دقیقاً همان نام داخلی فونت انتخابی
  * کاربر است، تا وقتی FFmpeg/libass زیرنویس را روی ویدیو می‌چسباند، شکل
@@ -16,7 +24,12 @@ data class SubtitleLine(
  */
 object AssSubtitleBuilder {
 
-    fun build(lines: List<SubtitleLine>, fontFamilyName: String, fontSizePx: Int = 52): String {
+    fun build(
+        lines: List<SubtitleLine>,
+        fontFamilyName: String,
+        effect: SubtitleEffect = SubtitleEffect.NONE,
+        fontSizePx: Int = 52
+    ): String {
         val sb = StringBuilder()
         sb.append("[Script Info]\n")
         sb.append("ScriptType: v4.00+\n")
@@ -34,12 +47,49 @@ object AssSubtitleBuilder {
         sb.append("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 
         for (line in lines.sortedBy { it.startSeconds }) {
-            val start = formatAssTime(line.startSeconds)
-            val end = formatAssTime(line.endSeconds)
-            val text = line.text.replace("\n", "\\N")
-            sb.append("Dialogue: 0,$start,$end,Default,,0,0,0,,$text\n")
+            when (effect) {
+                SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line))
+                SubtitleEffect.FADE -> sb.append(buildSimpleDialogue(line, "\\fad(300,300)"))
+                SubtitleEffect.ZOOM_IN -> sb.append(
+                    buildSimpleDialogue(line, "\\fscx10\\fscy10\\t(0,300,\\fscx100\\fscy100)")
+                )
+                SubtitleEffect.NONE -> sb.append(buildSimpleDialogue(line, null))
+            }
         }
 
+        return sb.toString()
+    }
+
+    private fun buildSimpleDialogue(line: SubtitleLine, overrideTag: String?): String {
+        val start = formatAssTime(line.startSeconds)
+        val end = formatAssTime(line.endSeconds)
+        val text = line.text.replace("\n", "\\N")
+        val prefix = if (overrideTag != null) "{$overrideTag}" else ""
+        return "Dialogue: 0,$start,$end,Default,,0,0,0,,$prefix$text\n"
+    }
+
+    /**
+     * افکت تایپ‌رایتر با تولید چند خط Dialogue پشت‌سرهم ساخته می‌شود، هرکدام
+     * با یک حرف بیشتر از قبلی — همان روشی که در زیرنویس‌های فن‌ساب رایج است،
+     * چون خود فرمت ASS تگ «آشکارسازی تدریجی متن» ندارد.
+     */
+    private fun buildTypewriterDialogues(line: SubtitleLine): String {
+        val fullText = line.text
+        val totalChars = fullText.length
+        if (totalChars == 0) return ""
+
+        val sb = StringBuilder()
+        val duration = (line.endSeconds - line.startSeconds).coerceAtLeast(0.05)
+        // حداکثر ۶۰٪ از زمان کل خط صرف «تایپ شدن» می‌شود؛ مابقی متن کامل روی صفحه می‌ماند
+        val revealDuration = (totalChars * 0.06).coerceAtMost(duration * 0.6)
+        val perCharDuration = revealDuration / totalChars
+
+        for (i in 1..totalChars) {
+            val segStart = line.startSeconds + (i - 1) * perCharDuration
+            val segEnd = if (i == totalChars) line.endSeconds else line.startSeconds + i * perCharDuration
+            val partialText = fullText.substring(0, i).replace("\n", "\\N")
+            sb.append("Dialogue: 0,${formatAssTime(segStart)},${formatAssTime(segEnd)},Default,,0,0,0,,$partialText\n")
+        }
         return sb.toString()
     }
 

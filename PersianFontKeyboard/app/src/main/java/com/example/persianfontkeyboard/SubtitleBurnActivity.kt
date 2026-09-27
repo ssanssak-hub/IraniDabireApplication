@@ -5,10 +5,12 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ProgressBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +47,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private var videoDurationSeconds: Double = 0.0
     private var fontFamilyName: String = "sans-serif"
     private var ffmpegSessionId: Long? = null
+    private var selectedEffect: SubtitleEffect = SubtitleEffect.NONE
 
     private val pickVideoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) loadVideo(uri)
@@ -73,6 +76,24 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnAddLine).setOnClickListener { showLineDialog(null) }
         findViewById<Button>(R.id.btnStartBurn).setOnClickListener { startBurning() }
+
+        setupEffectSpinner()
+    }
+
+    private fun setupEffectSpinner() {
+        val effects = SubtitleEffect.values()
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, effects.map { it.displayName })
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+
+        findViewById<Spinner>(R.id.spinnerEffect).apply {
+            this.adapter = adapter
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    selectedEffect = effects[position]
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            }
+        }
     }
 
     /**
@@ -173,7 +194,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         }
 
         try {
-            val assContent = AssSubtitleBuilder.build(subtitleLines, fontFamilyName)
+            val assContent = AssSubtitleBuilder.build(subtitleLines, fontFamilyName, selectedEffect)
             val assFile = File(cacheDir, "subtitle_${System.currentTimeMillis()}.ass")
             AssSubtitleBuilder.writeToFile(assContent, assFile)
 
