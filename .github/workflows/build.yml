@@ -88,19 +88,6 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "📱 نسخه اپلیکیشن: $VERSION"
 
-      - name: Check Required Files (Debug)
-        run: |
-          echo "===== لیست کامل فایل‌های پروژه ====="
-          ls -R
-          echo "===== بررسی وجود AndroidManifest.xml ====="
-          find . -name "AndroidManifest.xml" || echo "AndroidManifest.xml پیدا نشد!"
-          echo "===== بررسی وجود فایل‌های کاتلین/جاوا ====="
-          find . -name "*.kt" -o -name "*.java" || echo "هیچ فایل کاتلین یا جاوایی پیدا نشد!"
-          echo "===== بررسی وجود پوشه res ====="
-          ls -R app/src/main/res || echo "پوشه res پیدا نشد!"
-          echo "===== بررسی فایل themes.xml ====="
-          find . -name "themes.xml" || echo "فایل themes.xml پیدا نشد!"
-
       - name: Decode release keystore
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
@@ -121,14 +108,18 @@ jobs:
             exit ${PIPESTATUS[0]}
           fi
 
-      # ✅ تغییر نام APK خروجی
+      # ✅ تغییر نام APK - هم نسخه‌دار و هم ثابت
       - name: Rename APK
         run: |
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           mkdir -p renamed
+          # نسخه‌دار (برای آرشیو و تشخیص نسخه)
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script_${VERSION}.apk"
-          echo "✅ فایل تغییر نام یافت:"
+          # ثابت (برای لینک دانلود دائمی)
+          cp app/build/outputs/apk/release/app-release.apk \
+             "renamed/dabire_irani_iranian_script.apk"
+          echo "✅ فایل‌ها آماده شدند:"
           ls -la renamed/
 
       - name: Upload build log
@@ -142,7 +133,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}
-          path: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+          path: |
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
 
       # ═══════════════════════════════════════════════════════
       # بخش ۱: حذف Release های قبلی از مخزن مبدأ
@@ -180,7 +173,9 @@ jobs:
       - name: Create Release in main repo
         uses: softprops/action-gh-release@v2
         with:
-          files: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+          files: |
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}"
           draft: false
@@ -227,8 +222,118 @@ jobs:
         with:
           token: ${{ secrets.DESTINATION_REPO_TOKEN }}
           repository: ssanssak-hub/Ancient-Iranian-script-download-
-          files: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+          files: |
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}"
           draft: false
           prerelease: false
+
+      # ═══════════════════════════════════════════════════════
+      # بخش ۵: آپدیت خودکار README مخزن مقصد
+      # ═══════════════════════════════════════════════════════
+      - name: Update secondary repo README
+        working-directory: ${{ github.workspace }}
+        env:
+          DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
+          VERSION="${{ steps.app_version.outputs.VERSION }}"
+          TODAY=$(date +'%Y-%m-%d')
+          NOW=$(date +'%Y-%m-%d %H:%M UTC')
+
+          echo "📝 در حال ساخت README برای نسخه ${VERSION}..."
+
+          # ساخت محتوای README
+          cat > README.md <<EOF
+          # Dabire Irani - Iranian Script
+
+          [![Latest Release](https://img.shields.io/github/v/release/${DEST_REPO}?label=آخرین%20نسخه&color=blue&style=for-the-badge)](https://github.com/${DEST_REPO}/releases/latest)
+          [![Downloads](https://img.shields.io/github/downloads/${DEST_REPO}/total?label=کل%20دانلودها&color=green&style=for-the-badge)](https://github.com/${DEST_REPO}/releases)
+
+          ---
+
+          ## 📥 دانلود آخرین نسخه
+
+          **نسخه فعلی: \`${VERSION}\`**
+
+          ### [⬇️ دانلود مستقیم APK](https://github.com/${DEST_REPO}/releases/latest/download/dabire_irani_iranian_script.apk)
+
+          یا از [صفحه Releases](https://github.com/${DEST_REPO}/releases) می‌توانید نسخه‌های مختلف را مشاهده کنید.
+
+          ---
+
+          ## 📱 نیازمندی‌ها
+
+          - **اندروید ۷** (API 24) یا بالاتر
+
+          ## ✨ ویژگی‌ها
+
+          - پشتیبانی کامل از فونت‌های فارسی
+          - کیبورد اختصاصی با فونت انتخابی
+          - زیرنویس‌گذاری روی فیلم
+          - افکت‌های متنوع برای زیرنویس
+          - رابط کاربری فارسی
+
+          ## 🛠 نصب
+
+          1. فایل APK را دانلود کنید
+          2. در تنظیمات گوشی، اجازه نصب از **منابع ناشناس** را فعال کنید
+          3. روی فایل APK بزنید و نصب کنید
+
+          ---
+
+          <div align="center">
+
+          **آخرین به‌روزرسانی: ${TODAY}** • **ساخته‌شده با ❤️**
+
+          </div>
+          EOF
+
+          # حذف فاصله‌های ابتدای خطوط (چون heredoc با tab فاصله انداخته)
+          sed -i 's/^          //' README.md
+
+          echo "📄 محتوای README ساخته شد:"
+          head -20 README.md
+
+          # گرفتن SHA فایل فعلی (اگه وجود داره)
+          FILE_SHA=$(curl -s \
+            -H "Authorization: token $DESTINATION_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${DEST_REPO}/contents/README.md" \
+            | jq -r '.sha // empty')
+
+          # تبدیل README به base64 (بدون line break)
+          CONTENT=$(base64 -w 0 README.md)
+
+          # ساخت JSON برای آپلود
+          if [ -n "$FILE_SHA" ] && [ "$FILE_SHA" != "null" ]; then
+            echo "🔄 README موجود است، در حال آپدیت..."
+            JSON=$(jq -n \
+              --arg msg "docs: update README for version ${VERSION}" \
+              --arg content "$CONTENT" \
+              --arg sha "$FILE_SHA" \
+              '{message: $msg, content: $content, sha: $sha}')
+          else
+            echo "🆕 README وجود ندارد، در حال ساخت..."
+            JSON=$(jq -n \
+              --arg msg "docs: add README for version ${VERSION}" \
+              --arg content "$CONTENT" \
+              '{message: $msg, content: $content}')
+          fi
+
+          # آپلود README به مخزن مقصد
+          RESPONSE=$(curl -s -X PUT \
+            -H "Authorization: token $DESTINATION_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${DEST_REPO}/contents/README.md" \
+            -d "$JSON")
+
+          # چک کردن پاسخ
+          if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
+            echo "✅ README مخزن مقصد با موفقیت آپدیت شد برای نسخه ${VERSION}"
+          else
+            echo "⚠️ هشدار: ممکن است README آپدیت نشده باشد"
+            echo "$RESPONSE" | jq '.'
+          fi
