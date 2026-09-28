@@ -109,16 +109,16 @@ jobs:
             exit ${PIPESTATUS[0]}
           fi
 
-      # ✅ تغییر نام APK - هم نسخه‌دار و هم ثابت
+      # ✅ تغییر نام APK - فقط دو فایل (نسخه‌دار کامل + ثابت)
       - name: Rename APK
         run: |
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           BUILD_NUM="${{ github.run_number }}"
           mkdir -p renamed
+          # نسخه‌دار کامل (برای آرشیو) - مثال: 1.5.0.100
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
-          cp app/build/outputs/apk/release/app-release.apk \
-             "renamed/dabire_irani_iranian_script_${VERSION}.apk"
+          # ثابت (برای لینک دانلود دائمی)
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script.apk"
           echo "✅ فایل‌ها آماده شدند:"
@@ -136,7 +136,7 @@ jobs:
         with:
           name: dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}
           path: |
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
 
       # ═══════════════════════════════════════════════════════
@@ -177,7 +177,6 @@ jobs:
         with:
           files: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
@@ -227,7 +226,6 @@ jobs:
           repository: ssanssak-hub/Ancient-Iranian-script-download-
           files: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
@@ -309,7 +307,6 @@ jobs:
           </div>
           EOF
 
-          # حذف فاصله‌های ابتدای خطوط
           sed -i 's/^          //' README.md
 
           echo "📄 محتوای README ساخته شد:"
