@@ -114,7 +114,6 @@ class MainActivity : AppCompatActivity() {
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
 
-        // ✅ نمایش نسخه زیر عنوان (اضافه‌شده)
         findViewById<TextView>(R.id.versionText).text =
             "نسخه: ${AppInfo.fullVersion}"
 
@@ -339,8 +338,34 @@ class MainActivity : AppCompatActivity() {
 
         setupDrawerMenu()
 
-        // ✅ بروزرسانی خودکار در پس‌زمینه (اگر کاربر فعال کرده باشد)
-        if (UpdateChecker.isAutoUpdateEnabled(this)) {
+        // ═══════════════════════════════════════════════════════
+        // ✅ جدید ۱: نمایش خودکار Changelog بعد از آپدیت
+        // ═══════════════════════════════════════════════════════
+        val lastInstalledVersion = appPrefs.getString("last_installed_version", "") ?: ""
+        val justUpdated = lastInstalledVersion.isNotEmpty() &&
+                lastInstalledVersion != AppInfo.fullVersion
+
+        if (justUpdated) {
+            // اپ تازه آپدیت شده - تغییرات رو نشون بده
+            draftSaveHandler.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    ChangelogHelper.show(this)
+                    // نشون بده که کاربر changelog رو دیده
+                    appPrefs.edit()
+                        .putString("last_seen_changelog", getCurrentChangelogTag())
+                        .apply()
+                    updateChangelogBadge()
+                }
+            }, 1500L)
+        }
+
+        // ذخیره نسخه فعلی برای بار بعد
+        appPrefs.edit()
+            .putString("last_installed_version", AppInfo.fullVersion)
+            .apply()
+
+        // ✅ بروزرسانی خودکار (فقط اگه changelog نشون داده نشده باشه)
+        if (!justUpdated && UpdateChecker.isAutoUpdateEnabled(this)) {
             draftSaveHandler.postDelayed({
                 if (!isFinishing && !isDestroyed) {
                     MenuActionsHelper.checkForUpdateSilently(this)
@@ -371,6 +396,9 @@ class MainActivity : AppCompatActivity() {
         // ✅ مقداردهی اولیه چک‌باکس بروزرسانی خودکار
         val autoUpdateItem = navigationView.menu.findItem(R.id.nav_auto_update)
         autoUpdateItem.isChecked = UpdateChecker.isAutoUpdateEnabled(this)
+
+        // ✅ جدید ۲: بروزرسانی badge تغییرات نسخه
+        updateChangelogBadge()
 
         findViewById<ImageButton>(
             R.id.btnMenu
@@ -457,8 +485,15 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_update ->
                     MenuActionsHelper.openUpdatePage(this)
 
-                R.id.nav_changelog ->
+                // ✅ جدید ۳: کلیک روی changelog → نشون بده + علامت بزن که دیده شده
+                R.id.nav_changelog -> {
                     ChangelogHelper.show(this)
+                    appPrefs.edit()
+                        .putString("last_seen_changelog", getCurrentChangelogTag())
+                        .apply()
+                    // حذف نقطه قرمز از کنار آیتم منو
+                    item.title = "تغییرات نسخه"
+                }
 
                 // ✅ بروزرسانی خودکار (toggle)
                 R.id.nav_auto_update -> {
@@ -482,6 +517,28 @@ class MainActivity : AppCompatActivity() {
             drawerLayout.closeDrawer(navigationView)
 
             true
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // ✅ جدید: توابع کمکی برای badge تغییرات نسخه
+    // ═══════════════════════════════════════════════════════════
+
+    /** تگ changelog نسخه فعلی */
+    private fun getCurrentChangelogTag(): String = "v${AppInfo.fullVersion}"
+
+    /** بروزرسانی نشانگر قرمز کنار آیتم «تغییرات نسخه» */
+    private fun updateChangelogBadge() {
+        val navigationView = findViewById<NavigationView>(R.id.navigationView) ?: return
+        val item = navigationView.menu.findItem(R.id.nav_changelog) ?: return
+
+        val lastSeen = appPrefs.getString("last_seen_changelog", "") ?: ""
+        val current = getCurrentChangelogTag()
+
+        item.title = if (lastSeen != current) {
+            "تغییرات نسخه 🔴"
+        } else {
+            "تغییرات نسخه"
         }
     }
 
