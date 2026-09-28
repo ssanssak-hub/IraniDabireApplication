@@ -93,7 +93,8 @@ jobs:
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
           echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
 
-      - name: Build release APK
+      # ✅ ساخت APK و AAB
+      - name: Build release APK & AAB
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -102,25 +103,32 @@ jobs:
         run: |
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleRelease --no-daemon --stacktrace --warning-mode all 2>&1 | tee build.log
+            ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace --warning-mode all 2>&1 | tee build.log
             exit ${PIPESTATUS[0]}
           else
-            gradle assembleRelease --no-daemon --stacktrace --warning-mode all 2>&1 | tee build.log
+            gradle assembleRelease bundleRelease --no-daemon --stacktrace --warning-mode all 2>&1 | tee build.log
             exit ${PIPESTATUS[0]}
           fi
 
-      # ✅ تغییر نام APK - فقط دو فایل (نسخه‌دار کامل + ثابت)
-      - name: Rename APK
+      # ✅ تغییر نام APK و AAB
+      - name: Rename APK & AAB
         run: |
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           BUILD_NUM="${{ github.run_number }}"
           mkdir -p renamed
-          # نسخه‌دار کامل (برای آرشیو) - مثال: 1.5.0.100
+
+          # ===== APK =====
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
-          # ثابت (برای لینک دانلود دائمی)
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script.apk"
+
+          # ===== AAB (فقط برای مخزن اصلی) =====
+          cp app/build/outputs/bundle/release/app-release.aab \
+             "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
+          cp app/build/outputs/bundle/release/app-release.aab \
+             "renamed/dabire_irani_iranian_script.aab"
+
           echo "✅ فایل‌ها آماده شدند:"
           ls -la renamed/
 
@@ -134,7 +142,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}
+          name: dabire_irani_apk_${{ steps.app_version.outputs.VERSION }}
           path: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
@@ -170,7 +178,7 @@ jobs:
           echo "✅ تمام Release های قبلی مخزن اصلی حذف شدند"
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۲: ساخت Release جدید در مخزن مبدأ
+      # بخش ۲: ساخت Release جدید در مخزن مبدأ (APK + AAB)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
         uses: softprops/action-gh-release@v2
@@ -178,6 +186,8 @@ jobs:
           files: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.aab
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.aab
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
           draft: false
@@ -217,7 +227,7 @@ jobs:
           echo "✅ تمام Release های قبلی مخزن مقصد حذف شدند"
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۴: ساخت Release جدید در مخزن مقصد
+      # بخش ۴: ساخت Release جدید در مخزن مقصد (فقط APK)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in secondary repo
         uses: softprops/action-gh-release@v2
