@@ -274,12 +274,9 @@ object UpdateChecker {
         }
     }
 
-    /**
-     * باز کردن نصب‌کننده APK
-     *
-     * بعد از دانلود کامل، این تابع خودکار فراخوانی می‌شود
-     * و دیالوگ نصب اندروید باز می‌شود.
-     */
+    // ═══════════════════════════════════════════════════════════
+    // ✅ FIX: باز کردن صریح نصب‌کننده به‌جای خود اپ
+    // ═══════════════════════════════════════════════════════════
     private fun installApk(activity: Activity, apkFile: File, onError: (String) -> Unit) {
         try {
             if (!apkFile.exists() || apkFile.length() == 0L) {
@@ -293,15 +290,58 @@ object UpdateChecker {
                 apkFile
             )
 
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            // ساخت intent نصب
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    data = uri
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                    putExtra(Intent.EXTRA_RETURN_RESULT, true)
+                }
             }
 
-            activity.startActivity(intent)
-            Log.d(TAG, "Installer launched successfully")
+            // ✅ لیست package installer های معروف روی گوشی‌های مختلف
+            val installerPackages = listOf(
+                "com.google.android.packageinstaller",       // Google Pixel / AOSP
+                "com.android.packageinstaller",              // AOSP
+                "com.miui.packageinstaller",                 // Xiaomi / Redmi
+                "com.samsung.android.packageinstaller",      // Samsung
+                "com.huawei.android.packageinstaller",       // Huawei
+                "com.oppo.packageinstaller",                 // Oppo
+                "com.coloros.packageinstaller",              // Oppo / Realme
+                "com.vivo.packageinstaller",                 // Vivo
+                "com.transsion.packageinstaller"             // Infinix / Tecno
+            )
+
+            var launched = false
+            for (pkg in installerPackages) {
+                try {
+                    intent.setPackage(pkg)
+                    activity.startActivity(intent)
+                    Log.d(TAG, "Installer launched with package: $pkg")
+                    launched = true
+                    break
+                } catch (_: Exception) {
+                    // این package نصب نیست، بعدی رو امتحان کن
+                }
+            }
+
+            // اگه هیچ‌کدوم از package installer ها نبود، بدون package خاص باز کن
+            if (!launched) {
+                intent.setPackage(null)
+                activity.startActivity(intent)
+                Log.d(TAG, "Installer launched without specific package")
+            }
+
         } catch (e: Exception) {
             Log.e(TAG, "Error launching installer", e)
             onError("خطا در باز کردن نصب‌کننده: ${e.message}")
