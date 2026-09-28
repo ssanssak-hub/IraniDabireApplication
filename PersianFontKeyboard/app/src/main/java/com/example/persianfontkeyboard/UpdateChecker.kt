@@ -41,6 +41,14 @@ object UpdateChecker {
     private const val PREF_NAME = "update_prefs"
     private const val PREF_AUTO_UPDATE = "auto_update_enabled"
 
+    // جلوگیری از دانلود هم‌زمان/تکراری (مثلاً بعد از چرخش صفحه یا تغییر تم)
+    private const val DOWNLOAD_GUARD_MS = 10 * 60 * 1000L
+    @Volatile private var downloadStartedAt = 0L
+
+    private fun isDownloadInProgress(): Boolean =
+        downloadStartedAt != 0L &&
+            System.currentTimeMillis() - downloadStartedAt < DOWNLOAD_GUARD_MS
+
     // ====================== نتیجه چک ======================
     sealed class CheckResult {
         data class UpdateAvailable(
@@ -172,6 +180,13 @@ object UpdateChecker {
         onError: (String) -> Unit
     ) {
         try {
+            // اگر دانلود قبلی هنوز در جریان است، دوباره شروع نکن
+            if (isDownloadInProgress()) return
+
+            // receiver و نصب‌کننده روی Application context می‌روند تا با بسته‌شدن
+            // یا ساخته‌شدن دوبارهٔ Activity (چرخش، تغییر تم) از کار نیفتند
+            val appContext = activity.applicationContext
+
             // ۱. بررسی مجوز نصب برنامه‌ها (اندروید ۸+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!activity.packageManager.canRequestPackageInstalls()) {
@@ -195,7 +210,7 @@ object UpdateChecker {
             }
 
             // ۴. شروع دانلود با DownloadManager
-            val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val request = DownloadManager.Request(Uri.parse(downloadUrl))
                 .setTitle("بروزرسانی دبیره ایرانی")
                 .setDescription("در حال دانلود نسخه جدید...")
@@ -206,6 +221,7 @@ object UpdateChecker {
                 .setAllowedOverRoaming(false)
 
             val downloadId = dm.enqueue(request)
+            downloadStartedAt = System.currentTimeMillis()
             onStarted()
 
             // ۵. لیسنر برای اتمام دانلود
@@ -214,8 +230,10 @@ object UpdateChecker {
                     val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
                     if (id != downloadId) return
 
+                    downloadStartedAt = 0L
+
                     // خودمان را unregister می‌کنیم
-                    try { activity.unregisterReceiver(this) } catch (_: Exception) {}
+                    try { appContext.unregisterReceiver(this) } catch (_: Exception) {}
 
                     // بررسی وضعیت دانلود
                     try {
@@ -236,7 +254,7 @@ object UpdateChecker {
                                 }
                                 // ۷. نصب خودکار
                                 Log.d(TAG, "Download complete, installing APK...")
-                                installApk(activity, apkFile, onError)
+                                installApk(appContext, apkFile, onError)
                             } else {
                                 val msg = when (reason) {
                                     DownloadManager.ERROR_INSUFFICIENT_SPACE -> "فضای کافی وجود ندارد"
@@ -262,7 +280,7 @@ object UpdateChecker {
             }
 
             ContextCompat.registerReceiver(
-                activity,
+                appContext,
                 receiver,
                 IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
                 ContextCompat.RECEIVER_EXPORTED
@@ -270,6 +288,7 @@ object UpdateChecker {
 
         } catch (e: Exception) {
             Log.e(TAG, "Error starting download", e)
+            downloadStartedAt = 0L
             onError("خطا در شروع دانلود: ${e.message}")
         }
     }
@@ -277,7 +296,7 @@ object UpdateChecker {
     // ═══════════════════════════════════════════════════════════
     // ✅ FIX: باز کردن صریح نصب‌کننده به‌جای خود اپ
     // ═══════════════════════════════════════════════════════════
-    private fun installApk(activity: Activity, apkFile: File, onError: (String) -> Unit) {
+    private fun installApk(context: Context, apkFile: File, onError: (String) -> Unit) {
         try {
             if (!apkFile.exists() || apkFile.length() == 0L) {
                 onError("فایل دانلود شده معتبر نیست")
@@ -285,8 +304,8 @@ object UpdateChecker {
             }
 
             val uri = FileProvider.getUriForFile(
-                activity,
-                "${activity.packageName}.fileprovider",
+                context,
+                "${context.packageName}.fileprovider",
                 apkFile
             )
 
@@ -326,7 +345,7 @@ object UpdateChecker {
             for (pkg in installerPackages) {
                 try {
                     intent.setPackage(pkg)
-                    activity.startActivity(intent)
+                    context.startActivity(intent)
                     Log.d(TAG, "Installer launched with package: $pkg")
                     launched = true
                     break
@@ -338,7 +357,7 @@ object UpdateChecker {
             // اگه هیچ‌کدوم از package installer ها نبود، بدون package خاص باز کن
             if (!launched) {
                 intent.setPackage(null)
-                activity.startActivity(intent)
+                context.startActivity(intent)
                 Log.d(TAG, "Installer launched without specific package")
             }
 
