@@ -172,7 +172,7 @@
                 android:textColor="?attr/appText"
                 android:cursorVisible="true"
                 android:inputType="none"
-                android:hint="اینجا با فونت خودتان بنویسید..." />
+                android:hint="نوشته شما با فونت پیش‌فرض نمایش داده می‌شود..." />
         </ScrollView>
 
         <!-- برچسب نشان‌دهنده‌ی خط/اسکریپت فعلی کیبورد -->
