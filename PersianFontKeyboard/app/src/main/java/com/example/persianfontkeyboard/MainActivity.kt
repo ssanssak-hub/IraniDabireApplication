@@ -457,6 +457,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_update ->
                     MenuActionsHelper.openUpdatePage(this)
 
+                R.id.nav_changelog ->
+                    ChangelogHelper.show(this)
+
                 // ✅ بروزرسانی خودکار (toggle)
                 R.id.nav_auto_update -> {
                     val newState = !item.isChecked

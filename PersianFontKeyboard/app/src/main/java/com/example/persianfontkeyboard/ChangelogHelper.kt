@@ -1,0 +1,476 @@
+package com.example.persianfontkeyboard
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * نمایش Change Log واقعی Release.
+ *
+ * منبع داده عمداً همان Release ای است که build.yml.txt می‌سازد؛
+ * بنابراین متن داخل اپ با Changelog منتشرشده در GitHub یکی است.
+ */
+object ChangelogHelper {
+
+    private const val REPO = "ssanssak-hub/Ancient-Iranian-script-download-"
+    private const val API_BASE = "https://api.github.com/repos/$REPO/releases"
+    private const val PREFS = "changelog_cache"
+    private const val BODY_KEY = "body"
+    private const val TAG_KEY = "tag"
+    private const val URL_KEY = "url"
+
+    private data class Release(
+        val tag: String,
+        val body: String,
+        val url: String
+    )
+
+    private data class Section(
+        val title: String,
+        val icon: String,
+        val items: List<String>
+    )
+
+    fun show(activity: Activity) {
+        val dialogView = buildLoadingView(activity)
+
+        val dialog = AlertDialog.Builder(activity)
+            .setView(dialogView)
+            .setNegativeButton("بستن", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(
+                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        dialog.show()
+
+        loadRelease(activity) { release ->
+            if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return@loadRelease
+
+            if (release == null) {
+                dialog.setView(buildErrorView(activity))
+                dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", null)
+                dialog.window?.setLayout(
+                    (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                return@loadRelease
+            }
+
+            dialog.setView(buildContentView(activity, release))
+
+            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "صفحه Release") { _, _ ->
+                openUrl(activity, release.url)
+            }
+
+            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", null)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                openUrl(activity, release.url)
+            }
+
+            dialog.window?.setLayout(
+                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
+                (activity.resources.displayMetrics.heightPixels * 0.88f).toInt()
+            )
+        }
+    }
+
+    private fun buildLoadingView(context: Context): View {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 28), dp(context, 30), dp(context, 28), dp(context, 30))
+            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorSurface), 24)
+        }
+
+        val progress = ProgressBar(context)
+        box.addView(progress, LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)))
+
+        val title = text(context, "در حال دریافت تغییرات نسخه…", 16f, true)
+        title.gravity = Gravity.CENTER
+        title.setPadding(0, dp(context, 16), 0, 0)
+        box.addView(title, LinearLayout.LayoutParams(-1, -2))
+
+        val hint = text(context, "در حال همگام‌سازی با Release منتشرشده", 12f, false)
+        hint.gravity = Gravity.CENTER
+        hint.setTextColor(secondaryColor(context))
+        box.addView(hint, LinearLayout.LayoutParams(-1, -2))
+
+        return box
+    }
+
+    private fun buildErrorView(context: Context): View {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 28), dp(context, 30), dp(context, 28), dp(context, 30))
+            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorSurface), 24)
+        }
+
+        val title = text(context, "تغییرات در دسترس نیست", 17f, true)
+        title.gravity = Gravity.CENTER
+        box.addView(title, LinearLayout.LayoutParams(-1, -2))
+
+        val hint = text(
+            context,
+            "اتصال اینترنت برقرار نشد و برای این نسخه اطلاعات ذخیره‌شده‌ای وجود ندارد.",
+            12f,
+            false
+        )
+        hint.gravity = Gravity.CENTER
+        hint.setTextColor(secondaryColor(context))
+        hint.setPadding(0, dp(context, 10), 0, 0)
+        box.addView(hint, LinearLayout.LayoutParams(-1, -2))
+
+        return box
+    }
+
+    private fun buildContentView(context: Context, release: Release): View {
+        val outer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorSurface), 24)
+        }
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 22), dp(context, 20), dp(context, 22), dp(context, 18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    color(context, com.google.android.material.R.attr.colorPrimary),
+                    color(context, com.example.persianfontkeyboard.R.attr.appAccent)
+                )
+            ).apply {
+                cornerRadii = floatArrayOf(
+                    dp(context, 24).toFloat(), dp(context, 24).toFloat(),
+                    dp(context, 24).toFloat(), dp(context, 24).toFloat(),
+                    0f, 0f, 0f, 0f
+                )
+            }
+        }
+
+        val eyebrow = text(context, "📝  CHANGE LOG", 11f, true)
+        eyebrow.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        header.addView(eyebrow)
+
+        val title = text(context, "تغییرات نسخه ${release.tag.removePrefix("v")}", 22f, true)
+        title.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        title.setPadding(0, dp(context, 5), 0, 0)
+        header.addView(title)
+
+        val subtitle = text(
+            context,
+            "همان محتوایی که در Release این نسخه توسط build.yml.txt منتشر شده است",
+            11f,
+            false
+        )
+        subtitle.setTextColor(0xCCFFFFFF.toInt())
+        subtitle.setPadding(0, dp(context, 5), 0, 0)
+        header.addView(subtitle)
+
+        val sections = parseSections(extractChangelog(release.body))
+        val total = sections.sumOf { it.items.size }
+
+        val badge = text(context, "✓  $total تغییر ثبت‌شده", 11f, true)
+        badge.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        badge.gravity = Gravity.CENTER
+        badge.setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7))
+        badge.background = roundedBackground(context, 0x33FFFFFF, 50)
+        val badgeLp = LinearLayout.LayoutParams(-2, -2)
+        badgeLp.gravity = Gravity.START
+        badgeLp.topMargin = dp(context, 12)
+        header.addView(badge, badgeLp)
+
+        outer.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+        }
+
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        if (sections.isEmpty()) {
+            val empty = text(
+                context,
+                "برای این Release، مورد قابل نمایشی در بخش تغییرات پیدا نشد.",
+                14f,
+                false
+            )
+            empty.setPadding(dp(context, 12), dp(context, 18), dp(context, 12), dp(context, 18))
+            content.addView(empty)
+        } else {
+            sections.forEachIndexed { index, section ->
+                content.addView(buildSectionCard(context, section))
+                if (index != sections.lastIndex) {
+                    content.addView(Space(context), LinearLayout.LayoutParams(1, dp(context, 8)))
+                }
+            }
+        }
+
+        scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        return outer
+    }
+
+    private fun buildSectionCard(context: Context, section: Section): View {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 12))
+            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorBackground), 18)
+        }
+
+        val heading = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val icon = text(context, section.icon, 18f, false)
+        icon.gravity = Gravity.CENTER
+        heading.addView(icon, LinearLayout.LayoutParams(dp(context, 38), dp(context, 38)))
+
+        val title = text(context, section.title, 15f, true)
+        title.setTextColor(primaryColor(context))
+        title.setPadding(dp(context, 10), 0, 0, 0)
+        heading.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val count = text(context, "${section.items.size}", 11f, true)
+        count.gravity = Gravity.CENTER
+        count.setTextColor(primaryColor(context))
+        count.background = roundedBackground(context, primaryColor(context), 50)
+        count.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        heading.addView(count, LinearLayout.LayoutParams(dp(context, 32), dp(context, 28)))
+
+        card.addView(heading)
+
+        section.items.forEach { item ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                setPadding(0, dp(context, 8), 0, 0)
+            }
+
+            val dot = text(context, "•", 16f, true)
+            dot.setTextColor(primaryColor(context))
+            row.addView(dot, LinearLayout.LayoutParams(dp(context, 18), -2))
+
+            val body = text(context, cleanBullet(item), 13f, false)
+            body.setTextColor(textColor(context))
+            body.setLineSpacing(0f, 1.18f)
+            row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
+
+            card.addView(row)
+        }
+
+        return card
+    }
+
+    private fun loadRelease(activity: Activity, callback: (Release?) -> Unit) {
+        Thread {
+            val result = try {
+                val exact = fetch("$API_BASE/tags/v${AppInfo.fullVersion}")
+                if (exact != null) exact else fetch("$API_BASE/latest")
+            } catch (_: Exception) {
+                null
+            }
+
+            val finalResult = result ?: readCache(activity)
+
+            Handler(Looper.getMainLooper()).post {
+                if (finalResult != null) saveCache(activity, finalResult)
+                callback(finalResult)
+            }
+        }.start()
+    }
+
+    private fun fetch(endpoint: String): Release? {
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 10000
+        connection.readTimeout = 10000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "DabireIrani-App")
+
+        return try {
+            if (connection.responseCode !in 200..299) return null
+
+            val json = connection.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(json)
+
+            val tag = obj.optString("tag_name", "").ifBlank { return null }
+            val body = obj.optString("body", "")
+            val url = obj.optString("html_url", "https://github.com/$REPO/releases")
+            Release(tag, body, url)
+        } finally {
+            try { connection.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun extractChangelog(body: String): String {
+        if (body.isBlank()) return ""
+
+        val normalized = body.replace("\r\n", "\n")
+        val start = normalized.indexOf("### ✨ ویژگی‌های جدید")
+            .takeIf { it >= 0 }
+            ?: normalized.indexOf("### 🐛 رفع باگ")
+                .takeIf { it >= 0 }
+            ?: normalized.indexOf("### 📚 مستندات")
+                .takeIf { it >= 0 }
+            ?: normalized.indexOf("### 🔧 بهبودها")
+                .takeIf { it >= 0 }
+            ?: normalized.indexOf("### 📌 سایر تغییرات")
+                .takeIf { it >= 0 }
+
+        if (start == null) return normalized.trim()
+
+        val tail = normalized.substring(start)
+        val end = tail.indexOf("\n---")
+        return if (end >= 0) tail.substring(0, end).trim() else tail.trim()
+    }
+
+    private fun parseSections(markdown: String): List<Section> {
+        if (markdown.isBlank()) return emptyList()
+
+        val lines = markdown.lines()
+        val result = mutableListOf<Section>()
+        var currentTitle: String? = null
+        var currentIcon = "•"
+        val items = mutableListOf<String>()
+
+        fun flush() {
+            val title = currentTitle ?: return
+            if (items.isNotEmpty()) {
+                result += Section(title, currentIcon, items.toList())
+            }
+            items.clear()
+        }
+
+        lines.forEach { raw ->
+            val line = raw.trim()
+            if (line.startsWith("### ")) {
+                flush()
+                val heading = line.removePrefix("### ").trim()
+                currentIcon = heading.firstOrNull()
+                    ?.takeIf { it.code > 127 }
+                    ?.toString()
+                    ?: "•"
+                currentTitle = heading
+            } else if (line.startsWith("- ")) {
+                if (currentTitle == null) {
+                    currentTitle = "📌 سایر تغییرات"
+                    currentIcon = "📌"
+                }
+                items += line.removePrefix("- ").trim()
+            }
+        }
+
+        flush()
+        return result
+    }
+
+    private fun cleanBullet(text: String): String =
+        text.replace(Regex("\\[([^]]+)]\\([^)]*\\)"), "$1")
+            .replace("`", "")
+            .trim()
+
+    private fun saveCache(context: Context, release: Release) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(TAG_KEY, release.tag)
+            .putString(BODY_KEY, release.body)
+            .putString(URL_KEY, release.url)
+            .apply()
+    }
+
+    private fun readCache(context: Context): Release? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val tag = prefs.getString(TAG_KEY, null) ?: return null
+        val body = prefs.getString(BODY_KEY, null) ?: return null
+        val url = prefs.getString(URL_KEY, "https://github.com/$REPO/releases")
+            ?: "https://github.com/$REPO/releases"
+        return Release(tag, body, url)
+    }
+
+    private fun text(
+        context: Context,
+        value: String,
+        sizeSp: Float,
+        bold: Boolean
+    ): TextView =
+        TextView(context).apply {
+            text = value
+            textSize = sizeSp
+            typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(textColor(context))
+            textDirection = View.TEXT_DIRECTION_RTL
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }
+
+    private fun color(context: Context, attr: Int): Int {
+        val value = TypedValue()
+        context.theme.resolveAttribute(attr, value, true)
+        return if (value.resourceId != 0) {
+            ContextCompat.getColor(context, value.resourceId)
+        } else {
+            value.data
+        }
+    }
+
+    private fun primaryColor(context: Context): Int =
+        color(context, com.google.android.material.R.attr.colorPrimary)
+
+    private fun textColor(context: Context): Int =
+        color(context, com.google.android.material.R.attr.colorOnSurface)
+
+    private fun secondaryColor(context: Context): Int {
+        val value = TypedValue()
+        context.theme.resolveAttribute(com.example.persianfontkeyboard.R.attr.appSecondaryText, value, true)
+        return if (value.resourceId != 0) ContextCompat.getColor(context, value.resourceId) else value.data
+    }
+
+    private fun roundedBackground(context: Context, fill: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(context, radiusDp).toFloat()
+        }
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun openUrl(context: Context, url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(context, "باز کردن صفحه Release ممکن نشد", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private class Space(context: Context) : View(context)
+}
