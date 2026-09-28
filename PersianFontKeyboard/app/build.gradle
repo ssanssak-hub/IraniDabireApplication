@@ -14,55 +14,55 @@ def releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
 def hasReleaseSigning = releaseKeystorePath != null
 
 android {
-    namespace 'com.example.persianfontkeyboard'
-    compileSdk 36
+    namespace = 'com.example.persianfontkeyboard'
+    compileSdk = 36
 
     defaultConfig {
-        applicationId "com.example.persianfontkeyboard"
+        applicationId = "com.example.persianfontkeyboard"
         // توجه: minSdk قبلاً ۲۳ بود (برای پشتیبانی از اندروید ۶)؛ کتابخانه‌ی
         // ffmpeg-kit که برای «زیرنویس روی فیلم» اضافه شد حداقل ۲۴ (اندروید ۷)
         // نیاز دارد، پس این تغییر اجتناب‌ناپذیر بود.
-        minSdk 24
-        targetSdk 36
-        versionCode 3
-        versionName "1.1.2"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.5.0"
     }
 
     signingConfigs {
         debug {
             // با استفاده از یک keystore ثابت (به‌جای کیستور تصادفی پیش‌فرض Gradle)،
             // امضای APK در همه‌ی بیلدهای CI یکسان می‌ماند و آپدیت روی نصب قبلی جواب می‌دهد.
-            storeFile file("../debug.keystore")
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
+            storeFile = file("../debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
         if (hasReleaseSigning) {
             release {
-                storeFile file(releaseKeystorePath)
-                storePassword releaseStorePassword
-                keyAlias releaseKeyAlias
-                keyPassword releaseKeyPassword
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
         }
         release {
-            minifyEnabled false
+            minifyEnabled = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseSigning) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
 
     kotlinOptions {
@@ -70,7 +70,7 @@ android {
     }
 
     buildFeatures {
-        viewBinding true
+        viewBinding = true
     }
 }
 
