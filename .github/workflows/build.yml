@@ -46,10 +46,13 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           echo "📦 در حال نصب ImageMagick..."
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq imagemagick
-          echo "✅ ImageMagick نصب شد"
-          convert --version | head -1 || magick --version | head -1
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          echo "✅ نصب تمام شد"
+          echo "--- بررسی نصب ---"
+          which convert || echo "❌ convert پیدا نشد"
+          which magick || echo "❌ magick پیدا نشد"
+          convert --version 2>/dev/null | head -1 || magick --version 2>/dev/null | head -1 || echo "⚠️ نسخه نامشخص"
 
       # ✅ ست کردن Android SDK
       - name: Setup Android SDK
@@ -437,12 +440,24 @@ jobs:
               FILENAME=$(basename "$IMG")
               ORIGINAL_SIZE=$(du -h "$IMG" | cut -f1)
 
-              # ✅ استفاده از magick به‌جای convert (سازگار با ImageMagick 7)
-              magick "$IMG" -resize 480x\> -strip -quality 85 \
-                "/tmp/optimized_screenshots/$FILENAME"
+              # ✅ تشخیص خودکار convert یا magick
+              if command -v convert &> /dev/null; then
+                convert "$IMG" -resize 480x\> -strip -quality 85 \
+                  "/tmp/optimized_screenshots/$FILENAME"
+              elif command -v magick &> /dev/null; then
+                magick "$IMG" -resize 480x\> -strip -quality 85 \
+                  "/tmp/optimized_screenshots/$FILENAME"
+              else
+                echo "  ⚠️ ImageMagick نیست، فایل بدون فشرده‌سازی کپی می‌شه"
+                cp "$IMG" "/tmp/optimized_screenshots/$FILENAME"
+              fi
 
-              NEW_SIZE=$(du -h "/tmp/optimized_screenshots/$FILENAME" | cut -f1)
-              echo "  ✅ $FILENAME: $ORIGINAL_SIZE → $NEW_SIZE"
+              if [ -f "/tmp/optimized_screenshots/$FILENAME" ]; then
+                NEW_SIZE=$(du -h "/tmp/optimized_screenshots/$FILENAME" | cut -f1)
+                echo "  ✅ $FILENAME: $ORIGINAL_SIZE → $NEW_SIZE"
+              else
+                echo "  ⚠️ خطا در فشرده‌سازی $FILENAME"
+              fi
             done
           else
             echo "⚠️ پوشه screenshots وجود ندارد"
