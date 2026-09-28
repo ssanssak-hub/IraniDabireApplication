@@ -20,7 +20,7 @@
         <item
             android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_manage"
-            android:title="فعال کردن حالت تیره" />
+            android:title="انتخاب تم و حالت روشن / تیره" />
 
         <item
             android:id="@+id/nav_search_text"
