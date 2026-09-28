@@ -98,7 +98,7 @@ jobs:
           find . -name "*.kt" -o -name "*.java" || echo "هیچ فایل کاتلین یا جاوایی پیدا نشد!"
           echo "===== بررسی وجود پوشه res ====="
           ls -R app/src/main/res || echo "پوشه res پیدا نشد!"
-          echo "===== بررسی وجود فایل themes.xml ====="
+          echo "===== بررسی فایل themes.xml ====="
           find . -name "themes.xml" || echo "فایل themes.xml پیدا نشد!"
 
       - name: Decode release keystore
@@ -225,11 +225,10 @@ jobs:
       - name: Create Release in secondary repo
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.DESTINATION_REPO_TOKEN }}
           repository: ssanssak-hub/Ancient-Iranian-script-download-
           files: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}"
           draft: false
           prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
