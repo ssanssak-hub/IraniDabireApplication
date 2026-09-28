@@ -127,10 +127,11 @@ class MainActivity : AppCompatActivity() {
         textScrollView = findViewById(R.id.textScrollView)
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
-       
-        // ✅ نمایش نسخه زیر عنوان
-        findViewById<TextView>(R.id.versionText).text = "نسخه: ${AppInfo.fullVersion}"
-        
+
+        // ✅ نمایش نسخه زیر عنوان (اضافه‌شده)
+        findViewById<TextView>(R.id.versionText).text =
+            "نسخه: ${AppInfo.fullVersion}"
+
         editText.setShowSoftInputOnFocus(false)
         editText.setTextIsSelectable(true)
         editText.isFocusableInTouchMode = true
@@ -357,6 +358,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupDrawerMenu()
+
+        // ✅ بروزرسانی خودکار در پس‌زمینه (اگر کاربر فعال کرده باشد)
+        if (UpdateChecker.isAutoUpdateEnabled(this)) {
+            draftSaveHandler.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    MenuActionsHelper.checkForUpdateSilently(this)
+                }
+            }, 2000L)
+        }
     }
 
     /** راه‌اندازی منوی کناری سمت راست */
@@ -385,7 +395,11 @@ class MainActivity : AppCompatActivity() {
         navigationView.menu
             .findItem(R.id.nav_about_app)
             .title =
-            "درباره برنامه (${AppInfo.fullVersion})"
+            "درباره اپلیکیشن (${AppInfo.fullVersion})"
+
+        // ✅ مقداردهی اولیه چک‌باکس بروزرسانی خودکار
+        val autoUpdateItem = navigationView.menu.findItem(R.id.nav_auto_update)
+        autoUpdateItem.isChecked = UpdateChecker.isAutoUpdateEnabled(this)
 
         findViewById<ImageButton>(
             R.id.btnMenu
@@ -477,10 +491,22 @@ class MainActivity : AppCompatActivity() {
                         this
                     )
 
+                // ✅ بروزرسانی دستی
                 R.id.nav_update ->
-                    MenuActionsHelper.openUpdatePage(
-                        this
-                    )
+                    MenuActionsHelper.openUpdatePage(this)
+
+                // ✅ بروزرسانی خودکار (toggle)
+                R.id.nav_auto_update -> {
+                    val newState = !item.isChecked
+                    item.isChecked = newState
+                    UpdateChecker.setAutoUpdateEnabled(this, newState)
+                    Toast.makeText(
+                        this,
+                        if (newState) "بروزرسانی خودکار فعال شد"
+                        else "بروزرسانی خودکار غیرفعال شد",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
 
                 R.id.nav_share_app ->
                     MenuActionsHelper.shareApp(
