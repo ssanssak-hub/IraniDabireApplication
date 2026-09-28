@@ -39,7 +39,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scriptLabel: TextView
     private lateinit var fontTypeface: Typeface
 
-    // نام فونت دیگر به صورت hard-code در این فایل نوشته نشده است.
     private var currentFontFile: String = ""
 
     private var currentTextSizeSp: Float = 24f
@@ -75,7 +74,6 @@ class MainActivity : AppCompatActivity() {
             .apply()
     }
 
-    /** برای بازگردانی متن انتخاب‌شده از صفحه‌ی «متن‌های ذخیره‌شده» به ویرایشگر اصلی */
     private val savedTextLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 
@@ -130,14 +128,11 @@ class MainActivity : AppCompatActivity() {
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
 
-        // جلوگیری از باز شدن کیبورد پیش‌فرض سیستم،
-        // اما امکان انتخاب/جابه‌جایی مکان‌نما باقی می‌ماند.
         editText.setShowSoftInputOnFocus(false)
         editText.setTextIsSelectable(true)
         editText.isFocusableInTouchMode = true
         editText.requestFocus()
 
-        // بازگردانی پیش‌نویس ذخیره‌شده
         val restoredText =
             savedInstanceState?.getString("editor_text")
                 ?: draftPrefs.getString("draft_text", "")
@@ -268,12 +263,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-        /*
-         * بارگذاری فونتی که کاربر قبلاً انتخاب کرده.
-         *
-         * اگر انتخاب قبلی وجود نداشته باشد،
-         * FontManager اولین فونت موجود در assets/fonts را برمی‌گرداند.
-         */
         val selectedFont = FontManager.getSelectedFontFile(this)
 
         if (selectedFont != null) {
@@ -388,6 +377,12 @@ class MainActivity : AppCompatActivity() {
             } else {
                 "فعال کردن حالت تیره"
             }
+
+        // ✅ نمایش نسخه اپلیکیشن در منوی کناری
+        navigationView.menu
+            .findItem(R.id.nav_about_app)
+            .title =
+            "درباره برنامه (${AppInfo.fullVersion})"
 
         findViewById<ImageButton>(
             R.id.btnMenu
@@ -528,7 +523,6 @@ class MainActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
-    /** ذخیره‌ی متن فعلی به‌عنوان یک فایل متنی ساده */
     private fun saveTextToFile() {
 
         val text = editText.text.toString()
@@ -569,7 +563,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** جستجوی چرخشی یک عبارت داخل متن */
     private fun showSearchDialog() {
 
         val input =
@@ -663,7 +656,6 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    /** حالت تیره را در سطح Theme اعمال می‌کند */
     private fun applyDarkMode(
         enabled: Boolean,
         persist: Boolean = true
@@ -690,15 +682,6 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    /**
-     * فونت مشخص‌شده را از assets/fonts بارگذاری می‌کند.
-     *
-     * نکته:
-     * هیچ نام فونت خاصی مثل irani_dabir.ttf در این متد وجود ندارد.
-     *
-     * اگر فونت انتخاب‌شده پیدا نشود، اولین فونت موجود در
-     * assets/fonts به‌صورت خودکار انتخاب می‌شود.
-     */
     private fun applyFont(fileName: String) {
 
         currentFontFile = try {
@@ -761,17 +744,11 @@ class MainActivity : AppCompatActivity() {
             fontTypeface
         )
 
-        // خواندن فونت در پس‌زمینه و استخراج
-        // همه‌ی یونیکدهای پشتیبانی‌شده‌ی آن
         loadFontCharactersAsync(
             currentFontFile
         )
     }
 
-    /**
-     * فایل فونت را در یک ترد پس‌زمینه می‌خواند
-     * و کاراکترهای واقعی پشتیبانی‌شده توسط آن را استخراج می‌کند.
-     */
     private fun loadFontCharactersAsync(
         fileName: String
     ) {
@@ -897,8 +874,6 @@ class MainActivity : AppCompatActivity() {
                 -1
             )
 
-        // حذف combining marks / variation selectors
-        // همراه با کاراکتر پایه تا حد امکان.
         while (deleteStart > 0) {
 
             val cp =
