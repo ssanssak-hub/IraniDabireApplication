@@ -1,0 +1,289 @@
+package com.example.persianfontkeyboard
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * مدیریت بروزرسانی اپلیکیشن
+ *
+ * - چک آخرین نسخه از GitHub Releases
+ * - دانلود APK با DownloadManager سیستم
+ * - نصب خودکار با FileProvider
+ * - همه‌چیز در try/catch (اپ هیچ‌وقت کرش نمی‌کند)
+ */
+object UpdateChecker {
+
+    private const val REPO = "ssanssak-hub/Ancient-Iranian-script-download-"
+    private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val APK_FILENAME = "dabire_irani_update.apk"
+    private const val PREF_NAME = "update_prefs"
+    private const val PREF_AUTO_UPDATE = "auto_update_enabled"
+
+    // ====================== نتیجه چک ======================
+    sealed class CheckResult {
+        data class UpdateAvailable(
+            val latestVersion: String,
+            val downloadUrl: String,
+            val releaseUrl: String
+        ) : CheckResult()
+
+        object UpToDate : CheckResult()
+        data class Error(val message: String) : CheckResult()
+    }
+
+    // ====================== تنظیمات بروزرسانی خودکار ======================
+    fun isAutoUpdateEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(PREF_AUTO_UPDATE, false)
+
+    fun setAutoUpdateEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(PREF_AUTO_UPDATE, enabled).apply()
+    }
+
+    // ====================== چک آپدیت ======================
+    fun checkForUpdate(context: Context, callback: (CheckResult) -> Unit) {
+        Thread {
+            val result = try {
+                doCheck()
+            } catch (e: Exception) {
+                CheckResult.Error("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.")
+            }
+            Handler(Looper.getMainLooper()).post { callback(result) }
+        }.start()
+    }
+
+    private fun doCheck(): CheckResult {
+        val conn = URL(API_URL).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 10000
+        conn.readTimeout = 10000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("User-Agent", "DabireIrani-App")
+
+        try {
+            if (conn.responseCode != 200) {
+                return CheckResult.Error("سرور پاسخ نداد (کد ${conn.responseCode})")
+            }
+
+            val json = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(json)
+
+            val tagName = obj.optString("tag_name", "")
+            if (tagName.isEmpty()) return CheckResult.Error("اطلاعات نسخه دریافت نشد")
+
+            val latestVersion = tagName.removePrefix("v")
+            val releaseUrl = obj.optString("html_url", "")
+
+            val assets = obj.optJSONArray("assets")
+            var downloadUrl = ""
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(i)
+                    if (asset.optString("name") == "dabire_irani_iranian_script.apk") {
+                        downloadUrl = asset.optString("browser_download_url", "")
+                        break
+                    }
+                }
+                if (downloadUrl.isEmpty()) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                            downloadUrl = asset.optString("browser_download_url", "")
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (downloadUrl.isEmpty()) {
+                return CheckResult.Error("لینک دانلود در آخرین نسخه پیدا نشد")
+            }
+
+            val currentVersion = AppInfo.fullVersion
+            return if (compareVersions(latestVersion, currentVersion) > 0) {
+                CheckResult.UpdateAvailable(latestVersion, downloadUrl, releaseUrl)
+            } else {
+                CheckResult.UpToDate
+            }
+        } finally {
+            try { conn.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun compareVersions(v1: String, v2: String): Int {
+        val p1 = v1.split(".").mapNotNull { it.toIntOrNull() }
+        val p2 = v2.split(".").mapNotNull { it.toIntOrNull() }
+        val max = maxOf(p1.size, p2.size)
+        for (i in 0 until max) {
+            val a = p1.getOrElse(i) { 0 }
+            val b = p2.getOrElse(i) { 0 }
+            if (a != b) return a.compareTo(b)
+        }
+        return 0
+    }
+
+    // ====================== دانلود و نصب ======================
+    fun downloadAndInstall(
+        activity: Activity,
+        downloadUrl: String,
+        onStarted: () -> Unit = {},
+        onError: (String) -> Unit
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (!activity.packageManager.canRequestPackageInstalls()) {
+                    showInstallPermissionDialog(activity)
+                    return
+                }
+            }
+
+            val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            if (dir == null) {
+                onError("پوشه دانلود در دسترس نیست")
+                return
+            }
+            if (!dir.exists()) dir.mkdirs()
+
+            val apkFile = File(dir, APK_FILENAME)
+            if (apkFile.exists()) {
+                try { apkFile.delete() } catch (_: Exception) {}
+            }
+
+            val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                .setTitle("بروزرسانی دبیره ایرانی")
+                .setDescription("در حال دانلود نسخه جدید...")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, APK_FILENAME)
+                .setMimeType("application/vnd.android.package-archive")
+
+            val downloadId = dm.enqueue(request)
+            onStarted()
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
+                    if (id != downloadId) return
+
+                    try { activity.unregisterReceiver(this) } catch (_: Exception) {}
+
+                    try {
+                        val query = DownloadManager.Query().setFilterById(downloadId)
+                        val cursor = dm.query(query)
+                        if (cursor != null && cursor.moveToFirst()) {
+                            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                            val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                            val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else 0
+                            cursor.close()
+
+                            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                                if (!apkFile.exists() || apkFile.length() < 1024) {
+                                    onError("فایل دانلود شده معتبر نیست")
+                                    return
+                                }
+                                installApk(activity, apkFile, onError)
+                            } else {
+                                val msg = when (reason) {
+                                    DownloadManager.ERROR_INSUFFICIENT_SPACE -> "فضای کافی وجود ندارد"
+                                    DownloadManager.ERROR_DEVICE_NOT_FOUND -> "حافظه در دسترس نیست"
+                                    DownloadManager.ERROR_HTTP_DATA_ERROR -> "خطا در دریافت داده"
+                                    DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "خطای سرور"
+                                    DownloadManager.ERROR_FILE_ERROR -> "خطای فایل"
+                                    else -> "دانلود ناموفق بود"
+                                }
+                                onError(msg)
+                            }
+                        } else {
+                            cursor?.close()
+                            onError("وضعیت دانلود مشخص نشد")
+                        }
+                    } catch (e: Exception) {
+                        onError("خطا در بررسی دانلود: ${e.message}")
+                    }
+                }
+            }
+
+            ContextCompat.registerReceiver(
+                activity,
+                receiver,
+                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+
+        } catch (e: Exception) {
+            onError("خطا در شروع دانلود: ${e.message}")
+        }
+    }
+
+    private fun installApk(activity: Activity, apkFile: File, onError: (String) -> Unit) {
+        try {
+            if (!apkFile.exists() || apkFile.length() == 0L) {
+                onError("فایل دانلود شده معتبر نیست")
+                return
+            }
+
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                apkFile
+            )
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+            activity.startActivity(intent)
+        } catch (e: Exception) {
+            onError("خطا در باز کردن نصب‌کننده: ${e.message}")
+        }
+    }
+
+    private fun showInstallPermissionDialog(activity: Activity) {
+        try {
+            AlertDialog.Builder(activity)
+                .setTitle("اجازه‌ی نصب نیاز است")
+                .setMessage(
+                    "برای نصب نسخه‌ی جدید، لطفاً اجازه‌ی «نصب برنامه‌ها» را برای دبیره ایرانی فعال کنید.\n\n" +
+                    "بعد از فعال‌سازی، دوباره روی «بروزرسانی» بزنید."
+                )
+                .setPositiveButton("تنظیمات") { _, _ ->
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                            data = Uri.parse("package:${activity.packageName}")
+                        }
+                        activity.startActivity(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            activity,
+                            "باز کردن تنظیمات ممکن نشد",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        } catch (_: Exception) {}
+    }
+}
