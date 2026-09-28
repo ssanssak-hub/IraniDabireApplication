@@ -339,18 +339,16 @@ class MainActivity : AppCompatActivity() {
         setupDrawerMenu()
 
         // ═══════════════════════════════════════════════════════
-        // ✅ جدید ۱: نمایش خودکار Changelog بعد از آپدیت
+        // ✅ نمایش خودکار Changelog بعد از آپدیت
         // ═══════════════════════════════════════════════════════
         val lastInstalledVersion = appPrefs.getString("last_installed_version", "") ?: ""
         val justUpdated = lastInstalledVersion.isNotEmpty() &&
                 lastInstalledVersion != AppInfo.fullVersion
 
         if (justUpdated) {
-            // اپ تازه آپدیت شده - تغییرات رو نشون بده
             draftSaveHandler.postDelayed({
                 if (!isFinishing && !isDestroyed) {
                     ChangelogHelper.show(this)
-                    // نشون بده که کاربر changelog رو دیده
                     appPrefs.edit()
                         .putString("last_seen_changelog", getCurrentChangelogTag())
                         .apply()
@@ -359,16 +357,17 @@ class MainActivity : AppCompatActivity() {
             }, 1500L)
         }
 
-        // ذخیره نسخه فعلی برای بار بعد
         appPrefs.edit()
             .putString("last_installed_version", AppInfo.fullVersion)
             .apply()
 
-        // ✅ بروزرسانی خودکار (فقط اگه changelog نشون داده نشده باشه)
+        // ═══════════════════════════════════════════════════════
+        // ✅ جدید: بروزرسانی خودکار واقعی (چک + دانلود + نصب)
+        // ═══════════════════════════════════════════════════════
         if (!justUpdated && UpdateChecker.isAutoUpdateEnabled(this)) {
             draftSaveHandler.postDelayed({
                 if (!isFinishing && !isDestroyed) {
-                    MenuActionsHelper.checkForUpdateSilently(this)
+                    MenuActionsHelper.autoUpdate(this)
                 }
             }, 2000L)
         }
@@ -387,17 +386,14 @@ class MainActivity : AppCompatActivity() {
                 R.id.navigationView
             )
 
-        // ✅ نمایش نسخه اپلیکیشن در منوی کناری
         navigationView.menu
             .findItem(R.id.nav_about_app)
             .title =
             "درباره اپلیکیشن (${AppInfo.fullVersion})"
 
-        // ✅ مقداردهی اولیه چک‌باکس بروزرسانی خودکار
         val autoUpdateItem = navigationView.menu.findItem(R.id.nav_auto_update)
         autoUpdateItem.isChecked = UpdateChecker.isAutoUpdateEnabled(this)
 
-        // ✅ جدید ۲: بروزرسانی badge تغییرات نسخه
         updateChangelogBadge()
 
         findViewById<ImageButton>(
@@ -481,17 +477,16 @@ class MainActivity : AppCompatActivity() {
                         this
                     )
 
-                // ✅ بروزرسانی دستی
+                // ✅ بروزرسانی دستی (چک + دیالوگ + منتظر تأیید کاربر)
                 R.id.nav_update ->
                     MenuActionsHelper.openUpdatePage(this)
 
-                // ✅ جدید ۳: کلیک روی changelog → نشون بده + علامت بزن که دیده شده
+                // ✅ کلیک روی changelog
                 R.id.nav_changelog -> {
                     ChangelogHelper.show(this)
                     appPrefs.edit()
                         .putString("last_seen_changelog", getCurrentChangelogTag())
                         .apply()
-                    // حذف نقطه قرمز از کنار آیتم منو
                     item.title = "تغییرات نسخه"
                 }
 
@@ -502,9 +497,9 @@ class MainActivity : AppCompatActivity() {
                     UpdateChecker.setAutoUpdateEnabled(this, newState)
                     Toast.makeText(
                         this,
-                        if (newState) "بروزرسانی خودکار فعال شد"
+                        if (newState) "بروزرسانی خودکار فعال شد\n(هر بار باز شدن اپ، جدیدترین نسخه دانلود و نصب می‌شود)"
                         else "بروزرسانی خودکار غیرفعال شد",
-                        Toast.LENGTH_SHORT
+                        Toast.LENGTH_LONG
                     ).show()
                 }
 
@@ -519,10 +514,6 @@ class MainActivity : AppCompatActivity() {
             true
         }
     }
-
-    // ═══════════════════════════════════════════════════════════
-    // ✅ جدید: توابع کمکی برای badge تغییرات نسخه
-    // ═══════════════════════════════════════════════════════════
 
     /** تگ changelog نسخه فعلی */
     private fun getCurrentChangelogTag(): String = "v${AppInfo.fullVersion}"
