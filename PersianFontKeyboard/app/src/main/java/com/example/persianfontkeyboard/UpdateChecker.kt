@@ -13,6 +13,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -25,12 +26,15 @@ import java.net.URL
  * مدیریت بروزرسانی اپلیکیشن
  *
  * - چک آخرین نسخه از GitHub Releases
+ * - نمایش حجم فایل قبل از دانلود
  * - دانلود APK با DownloadManager سیستم
- * - نصب خودکار با FileProvider
+ * - نصب خودکار بعد از دانلود
+ * - پاک کردن APK قدیمی
  * - همه‌چیز در try/catch (اپ هیچ‌وقت کرش نمی‌کند)
  */
 object UpdateChecker {
 
+    private const val TAG = "UpdateChecker"
     private const val REPO = "ssanssak-hub/Ancient-Iranian-script-download-"
     private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
     private const val APK_FILENAME = "dabire_irani_update.apk"
@@ -42,7 +46,8 @@ object UpdateChecker {
         data class UpdateAvailable(
             val latestVersion: String,
             val downloadUrl: String,
-            val releaseUrl: String
+            val releaseUrl: String,
+            val fileSize: Long = 0L
         ) : CheckResult()
 
         object UpToDate : CheckResult()
@@ -65,6 +70,7 @@ object UpdateChecker {
             val result = try {
                 doCheck()
             } catch (e: Exception) {
+                Log.e(TAG, "checkForUpdate failed", e)
                 CheckResult.Error("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.")
             }
             Handler(Looper.getMainLooper()).post { callback(result) }
@@ -95,19 +101,24 @@ object UpdateChecker {
 
             val assets = obj.optJSONArray("assets")
             var downloadUrl = ""
+            var fileSize = 0L
             if (assets != null) {
+                // اول فایل ثابت را ترجیح می‌دهیم
                 for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
                     if (asset.optString("name") == "dabire_irani_iranian_script.apk") {
                         downloadUrl = asset.optString("browser_download_url", "")
+                        fileSize = asset.optLong("size", 0L)
                         break
                     }
                 }
+                // اگر نبود، اولین APK را بردار
                 if (downloadUrl.isEmpty()) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
                             downloadUrl = asset.optString("browser_download_url", "")
+                            fileSize = asset.optLong("size", 0L)
                             break
                         }
                     }
@@ -120,7 +131,7 @@ object UpdateChecker {
 
             val currentVersion = AppInfo.fullVersion
             return if (compareVersions(latestVersion, currentVersion) > 0) {
-                CheckResult.UpdateAvailable(latestVersion, downloadUrl, releaseUrl)
+                CheckResult.UpdateAvailable(latestVersion, downloadUrl, releaseUrl, fileSize)
             } else {
                 CheckResult.UpToDate
             }
@@ -141,6 +152,18 @@ object UpdateChecker {
         return 0
     }
 
+    // ====================== فرمت حجم فایل ======================
+    fun formatFileSize(bytes: Long): String {
+        if (bytes <= 0) return "نامشخص"
+        val kb = bytes / 1024.0
+        val mb = kb / 1024.0
+        return when {
+            mb >= 1 -> String.format("%.1f MB", mb)
+            kb >= 1 -> String.format("%.0f KB", kb)
+            else -> "$bytes B"
+        }
+    }
+
     // ====================== دانلود و نصب ======================
     fun downloadAndInstall(
         activity: Activity,
@@ -149,6 +172,7 @@ object UpdateChecker {
         onError: (String) -> Unit
     ) {
         try {
+            // ۱. بررسی مجوز نصب برنامه‌ها (اندروید ۸+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!activity.packageManager.canRequestPackageInstalls()) {
                     showInstallPermissionDialog(activity)
@@ -156,6 +180,7 @@ object UpdateChecker {
                 }
             }
 
+            // ۲. آماده‌سازی پوشه
             val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             if (dir == null) {
                 onError("پوشه دانلود در دسترس نیست")
@@ -163,11 +188,13 @@ object UpdateChecker {
             }
             if (!dir.exists()) dir.mkdirs()
 
+            // ۳. پاک کردن فایل قدیمی (قبل از شروع دانلود جدید)
             val apkFile = File(dir, APK_FILENAME)
             if (apkFile.exists()) {
                 try { apkFile.delete() } catch (_: Exception) {}
             }
 
+            // ۴. شروع دانلود با DownloadManager
             val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val request = DownloadManager.Request(Uri.parse(downloadUrl))
                 .setTitle("بروزرسانی دبیره ایرانی")
@@ -175,17 +202,22 @@ object UpdateChecker {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, APK_FILENAME)
                 .setMimeType("application/vnd.android.package-archive")
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
 
             val downloadId = dm.enqueue(request)
             onStarted()
 
+            // ۵. لیسنر برای اتمام دانلود
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {
                     val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
                     if (id != downloadId) return
 
+                    // خودمان را unregister می‌کنیم
                     try { activity.unregisterReceiver(this) } catch (_: Exception) {}
 
+                    // بررسی وضعیت دانلود
                     try {
                         val query = DownloadManager.Query().setFilterById(downloadId)
                         val cursor = dm.query(query)
@@ -197,10 +229,13 @@ object UpdateChecker {
                             cursor.close()
 
                             if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                                // ۶. بررسی معتبر بودن فایل
                                 if (!apkFile.exists() || apkFile.length() < 1024) {
                                     onError("فایل دانلود شده معتبر نیست")
                                     return
                                 }
+                                // ۷. نصب خودکار
+                                Log.d(TAG, "Download complete, installing APK...")
                                 installApk(activity, apkFile, onError)
                             } else {
                                 val msg = when (reason) {
@@ -209,8 +244,10 @@ object UpdateChecker {
                                     DownloadManager.ERROR_HTTP_DATA_ERROR -> "خطا در دریافت داده"
                                     DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "خطای سرور"
                                     DownloadManager.ERROR_FILE_ERROR -> "خطای فایل"
-                                    else -> "دانلود ناموفق بود"
+                                    DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "تعداد redirect بیش از حد"
+                                    else -> "دانلود ناموفق بود (کد: $reason)"
                                 }
+                                Log.e(TAG, "Download failed: $msg")
                                 onError(msg)
                             }
                         } else {
@@ -218,6 +255,7 @@ object UpdateChecker {
                             onError("وضعیت دانلود مشخص نشد")
                         }
                     } catch (e: Exception) {
+                        Log.e(TAG, "Error checking download status", e)
                         onError("خطا در بررسی دانلود: ${e.message}")
                     }
                 }
@@ -231,10 +269,17 @@ object UpdateChecker {
             )
 
         } catch (e: Exception) {
+            Log.e(TAG, "Error starting download", e)
             onError("خطا در شروع دانلود: ${e.message}")
         }
     }
 
+    /**
+     * باز کردن نصب‌کننده APK
+     *
+     * بعد از دانلود کامل، این تابع خودکار فراخوانی می‌شود
+     * و دیالوگ نصب اندروید باز می‌شود.
+     */
     private fun installApk(activity: Activity, apkFile: File, onError: (String) -> Unit) {
         try {
             if (!apkFile.exists() || apkFile.length() == 0L) {
@@ -252,10 +297,13 @@ object UpdateChecker {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
 
             activity.startActivity(intent)
+            Log.d(TAG, "Installer launched successfully")
         } catch (e: Exception) {
+            Log.e(TAG, "Error launching installer", e)
             onError("خطا در باز کردن نصب‌کننده: ${e.message}")
         }
     }
