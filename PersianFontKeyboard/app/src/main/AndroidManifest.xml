@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <!-- برای اینکه در اندروید ۱۱ به بالا بتوانیم مرورگر (سایت) و برنامه‌ی ایمیل را باز کنیم -->
     <queries>
         <intent>
@@ -42,9 +46,19 @@
             android:label="نوشتن روی عکس" />
 
         <activity
+            android:name=".SubtitleLibraryActivity"
+            android:exported="false"
+            android:label="کتابخانه ویدئوهای زیرنویس‌شده" />
+
+        <activity
             android:name=".SubtitleBurnActivity"
             android:exported="false"
             android:label="زیرنویس روی فیلم" />
+
+        <service
+            android:name=".SubtitleProcessingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
