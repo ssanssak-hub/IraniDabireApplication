@@ -61,20 +61,10 @@ object MenuActionsHelper {
     }
 
     // ====================== بروزرسانی (چک، دانلود، نصب) ======================
-    /**
-     * وقتی کاربر روی «بروزرسانی» می‌زند:
-     * ۱. دیالوگ «در حال بررسی...» نمایش داده می‌شود
-     * ۲. از GitHub چک می‌شود
-     * ۳. اگر نسخه جدید بود، دیالوگ با دکمه‌های «دانلود» و «بعداً» نشان داده می‌شود
-     * ۴. اگر آخرین نسخه بود، پیام «شما از آخرین نسخه استفاده می‌کنید» نشان داده می‌شود
-     *
-     * @param silent اگر true باشد (بروزرسانی خودکار)، در صورت نبود آپدیت چیزی نشان نمی‌دهد
-     */
     fun openUpdatePage(activity: Activity, silent: Boolean = false) {
         showCheckingDialog(activity, silent)
     }
 
-    /** نسخه‌ی خودکار: در پس‌زمینه چک می‌کند و اگر آپدیت بود دیالوگ نشان می‌دهد */
     fun checkForUpdateSilently(activity: Activity) {
         openUpdatePage(activity, silent = true)
     }
@@ -89,7 +79,6 @@ object MenuActionsHelper {
         dialog.show()
 
         UpdateChecker.checkForUpdate(activity) { result ->
-            // دیالوگ را ببند (اگر اپ destroy نشده باشد)
             try { if (dialog.isShowing) dialog.dismiss() } catch (_: Exception) {}
 
             when (result) {
@@ -136,8 +125,10 @@ object MenuActionsHelper {
             .setPositiveButton("دانلود") { _, _ ->
                 startDownload(activity, info.downloadUrl)
             }
-            .setNeutralButton("صفحه Releases") { _, _ ->
-                openUrl(activity, info.releaseUrl)
+            .setNeutralButton("مشاهده تغییرات") { dialog, _ ->
+                // ✅ اول دیالوگ فعلی رو ببند، بعد Changelog رو نشون بده
+                dialog.dismiss()
+                ChangelogHelper.show(activity)
             }
             .setNegativeButton("بعداً", null)
             .show()
