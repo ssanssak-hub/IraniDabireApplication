@@ -144,13 +144,15 @@ jobs:
           name: dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}
           path: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
 
-      # ✅ حذف تمام Release های قبلی قبل از ساخت Release جدید
-      - name: Delete all previous releases
+      # ═══════════════════════════════════════════════════════
+      # بخش ۱: حذف Release های قبلی از مخزن مبدأ
+      # ═══════════════════════════════════════════════════════
+      - name: Delete all previous releases (main repo)
         working-directory: ${{ github.workspace }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "🗑️  در حال حذف Release های قبلی..."
+          echo "🗑️  در حال حذف Release های قبلی از مخزن اصلی..."
 
           RELEASES=$(curl -s -X GET \
             -H "Authorization: token $GITHUB_TOKEN" \
@@ -160,23 +162,22 @@ jobs:
           echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
             if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
               echo "  ➜ حذف Release: $tag (id=$id)"
-
               curl -s -X DELETE \
                 -H "Authorization: token $GITHUB_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/releases/$id"
-
               curl -s -X DELETE \
                 -H "Authorization: token $GITHUB_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/git/refs/tags/$tag"
             fi
           done
+          echo "✅ تمام Release های قبلی مخزن اصلی حذف شدند"
 
-          echo "✅ تمام Release های قبلی حذف شدند"
-
-      # ✅ ساخت Release جدید با اسم فایل دلخواه
-      - name: Create Release and Upload APK
+      # ═══════════════════════════════════════════════════════
+      # بخش ۲: ساخت Release جدید در مخزن مبدأ
+      # ═══════════════════════════════════════════════════════
+      - name: Create Release in main repo
         uses: softprops/action-gh-release@v2
         with:
           files: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
@@ -186,3 +187,49 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ═══════════════════════════════════════════════════════
+      # بخش ۳: حذف Release های قبلی از مخزن مقصد
+      # ═══════════════════════════════════════════════════════
+      - name: Delete all previous releases (secondary repo)
+        working-directory: ${{ github.workspace }}
+        env:
+          DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
+          echo "🗑️  در حال حذف Release های قبلی از مخزن مقصد: $DEST_REPO"
+
+          RELEASES=$(curl -s -X GET \
+            -H "Authorization: token $DESTINATION_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$DEST_REPO/releases?per_page=100")
+
+          echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
+            if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
+              echo "  ➜ حذف Release: $tag (id=$id)"
+              curl -s -X DELETE \
+                -H "Authorization: token $DESTINATION_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$DEST_REPO/releases/$id"
+              curl -s -X DELETE \
+                -H "Authorization: token $DESTINATION_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$DEST_REPO/git/refs/tags/$tag"
+            fi
+          done
+          echo "✅ تمام Release های قبلی مخزن مقصد حذف شدند"
+
+      # ═══════════════════════════════════════════════════════
+      # بخش ۴: ساخت Release جدید در مخزن مقصد
+      # ═══════════════════════════════════════════════════════
+      - name: Create Release in secondary repo
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ssanssak-hub/Ancient-Iranian-script-download-
+          files: PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.apk
+          tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+          name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}"
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
