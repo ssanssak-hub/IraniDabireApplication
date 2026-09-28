@@ -68,32 +68,32 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     private val keyPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getColor(R.color.keyboard_key)
+            color = ThemeManager.themeColor(context, R.attr.keyboardKey)
             style = Paint.Style.FILL
         }
 
     private val keyPressedPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getColor(R.color.keyboard_pressed)
+            color = ThemeManager.themeColor(context, R.attr.keyboardPressed)
             style = Paint.Style.FILL
         }
 
     private val keyStrokePaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getColor(R.color.keyboard_stroke)
+            color = ThemeManager.themeColor(context, R.attr.keyboardStroke)
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
 
     private val charPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getColor(R.color.keyboard_text)
+            color = ThemeManager.themeColor(context, R.attr.keyboardText)
             textAlign = Paint.Align.CENTER
         }
 
     private val controlPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getColor(R.color.keyboard_control)
+            color = ThemeManager.themeColor(context, R.attr.keyboardControl)
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }

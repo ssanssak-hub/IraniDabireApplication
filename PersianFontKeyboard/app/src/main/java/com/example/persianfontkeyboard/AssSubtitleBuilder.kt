@@ -20,7 +20,13 @@ enum class SubtitleEffect(val displayName: String) {
     SLIDE_RIGHT("ورود از راست"),
     POP("Pop / جهش"),
     BOUNCE("Bounce / پرش"),
-    ROTATE("چرخش کوتاه")
+    ROTATE("چرخش کوتاه"),
+    SHAKE("لرزش"),
+    FLASH("فلاش / درخشش"),
+    BLUR_IN("محو به واضح (بلور)"),
+    WAVE("موج"),
+    ELASTIC("کشسان / فنری"),
+    NEON_GLOW("درخشش نئونی")
 }
 
 object AssSubtitleBuilder {
@@ -52,6 +58,12 @@ object AssSubtitleBuilder {
         SubtitleEffect.POP -> "\\fscx65\\fscy65\\t(0,180,\\fscx115\\fscy115)\\t(180,320,\\fscx100\\fscy100)"
         SubtitleEffect.BOUNCE -> "\\fry20\\t(0,180,\\fry-10)\\t(180,360,\\fry0)"
         SubtitleEffect.ROTATE -> "\\frz-12\\t(0,350,\\frz0)"
+        SubtitleEffect.SHAKE -> "\\t(0,60,\\frz3)\\t(60,120,\\frz-3)\\t(120,180,\\frz2)\\t(180,240,\\frz-2)\\t(240,300,\\frz0)"
+        SubtitleEffect.FLASH -> "\\t(0,90,1,\\alpha&H00&)\\t(90,180,1,\\alpha&HA0&)\\t(180,260,1,\\alpha&H00&)"
+        SubtitleEffect.BLUR_IN -> "\\blur6\\t(0,320,\\blur0)\\fad(280,0)"
+        SubtitleEffect.WAVE -> "\\t(0,150,\\fry8)\\t(150,300,\\fry-8)\\t(300,450,\\fry4)\\t(450,600,\\fry0)"
+        SubtitleEffect.ELASTIC -> "\\fscx130\\fscy130\\t(0,150,\\fscx85\\fscy85)\\t(150,260,\\fscx108\\fscy108)\\t(260,340,\\fscx100\\fscy100)"
+        SubtitleEffect.NEON_GLOW -> "\\t(0,260,\\bord1\\3c&HFF00FF&)\\t(260,520,\\bord4\\3c&H00FFFF&)\\t(520,780,\\bord1\\3c&HFF00FF&)"
         SubtitleEffect.TYPEWRITER -> null
     }
 

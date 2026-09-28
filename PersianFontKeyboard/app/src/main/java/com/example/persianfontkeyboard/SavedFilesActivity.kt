@@ -35,6 +35,7 @@ class SavedFilesActivity : AppCompatActivity() {
     private lateinit var fileType: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_saved_files)
 

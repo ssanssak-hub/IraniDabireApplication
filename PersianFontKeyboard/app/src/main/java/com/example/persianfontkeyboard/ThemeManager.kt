@@ -1,0 +1,211 @@
+package com.example.persianfontkeyboard
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
+
+/**
+ * مدیریت تم و حالت روشن/تیره‌ی کل برنامه.
+ *
+ * - «حالت» (روشن/تیره) با AppCompatDelegate اعمال می‌شود.
+ * - «تم» (پالت رنگی) با setTheme روی هر Activity اعمال می‌شود.
+ * همه‌ی صفحه‌ها فقط باید قبل از super.onCreate یک‌بار ThemeManager.apply(this) را صدا بزنند.
+ * رنگ‌ها در layoutها با ?attr/appXxx خوانده می‌شوند، پس با عوض شدن تم همه‌جا عوض می‌شوند.
+ */
+object ThemeManager {
+
+    private const val PREFS = "app_prefs"
+    private const val KEY_DARK = "dark_mode_enabled"
+    private const val KEY_THEME = "app_theme_id"
+
+    /** swatch: [پس‌زمینه، سطح، نوار بالا، رنگ اصلی] برای پیش‌نمایش در دیالوگ */
+    class AppTheme(
+        val id: String,
+        val title: String,
+        val styleRes: Int,
+        val lightSwatch: IntArray,
+        val darkSwatch: IntArray
+    )
+
+    val themes: List<AppTheme> = listOf(
+        AppTheme("classic", "کلاسیک (پیش‌فرض)", R.style.Theme_PersianFontKeyboard,
+            intArrayOf(0xFFF4F5F9.toInt(), 0xFFFFFFFF.toInt(), 0xFF2E3A59.toInt(), 0xFF1565C0.toInt()),
+            intArrayOf(0xFF111318.toInt(), 0xFF1E1E1E.toInt(), 0xFF20263A.toInt(), 0xFFB9C5FF.toInt())),
+        AppTheme("nord", "نُرد (Nord)", R.style.Theme_PersianFontKeyboard_Nord,
+            intArrayOf(0xFFECEFF4.toInt(), 0xFFE5E9F0.toInt(), 0xFF5E81AC.toInt(), 0xFF5E81AC.toInt()),
+            intArrayOf(0xFF2E3440.toInt(), 0xFF3B4252.toInt(), 0xFF434C5E.toInt(), 0xFF88C0D0.toInt())),
+        AppTheme("dracula", "دراکولا (Dracula)", R.style.Theme_PersianFontKeyboard_Dracula,
+            intArrayOf(0xFFF8F8F2.toInt(), 0xFFFFFFFF.toInt(), 0xFF6D4AB8.toInt(), 0xFF6D4AB8.toInt()),
+            intArrayOf(0xFF282A36.toInt(), 0xFF343746.toInt(), 0xFF44475A.toInt(), 0xFFBD93F9.toInt())),
+        AppTheme("solarized", "سولاریزد (Solarized)", R.style.Theme_PersianFontKeyboard_Solarized,
+            intArrayOf(0xFFFDF6E3.toInt(), 0xFFEEE8D5.toInt(), 0xFF268BD2.toInt(), 0xFF268BD2.toInt()),
+            intArrayOf(0xFF002B36.toInt(), 0xFF073642.toInt(), 0xFF0A4A5A.toInt(), 0xFF2AA198.toInt())),
+        AppTheme("gruvbox", "گراوباکس (Gruvbox)", R.style.Theme_PersianFontKeyboard_Gruvbox,
+            intArrayOf(0xFFFBF1C7.toInt(), 0xFFEBDBB2.toInt(), 0xFFAF3A03.toInt(), 0xFFAF3A03.toInt()),
+            intArrayOf(0xFF282828.toInt(), 0xFF3C3836.toInt(), 0xFF504945.toInt(), 0xFFFABD2F.toInt())),
+        AppTheme("monokai", "مونوکای (Monokai)", R.style.Theme_PersianFontKeyboard_Monokai,
+            intArrayOf(0xFFFAFAF5.toInt(), 0xFFFFFFFF.toInt(), 0xFF4E7D00.toInt(), 0xFF4E7D00.toInt()),
+            intArrayOf(0xFF272822.toInt(), 0xFF3E3D32.toInt(), 0xFF49483E.toInt(), 0xFFA6E22E.toInt())),
+        AppTheme("material", "متریال بنفش (Material You)", R.style.Theme_PersianFontKeyboard_Material,
+            intArrayOf(0xFFFEF7FF.toInt(), 0xFFF3EDF7.toInt(), 0xFF6750A4.toInt(), 0xFF6750A4.toInt()),
+            intArrayOf(0xFF141218.toInt(), 0xFF211F26.toInt(), 0xFF2B2930.toInt(), 0xFFD0BCFF.toInt()))
+    )
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isDark(c: Context): Boolean = prefs(c).getBoolean(KEY_DARK, false)
+
+    fun currentTheme(c: Context): AppTheme {
+        val id = prefs(c).getString(KEY_THEME, null)
+        return themes.firstOrNull { it.id == id } ?: themes[0]
+    }
+
+    private fun nightModeFor(dark: Boolean) =
+        if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+
+    /** باید قبل از super.onCreate هر Activity صدا زده شود. */
+    fun apply(activity: Activity) {
+        val target = nightModeFor(isDark(activity))
+        if (AppCompatDelegate.getDefaultNightMode() != target) {
+            AppCompatDelegate.setDefaultNightMode(target)
+        }
+        activity.setTheme(currentTheme(activity).styleRes)
+    }
+
+    /** رنگ یک attr تم را از context برمی‌گرداند (برای Viewهایی که رنگ را در کد می‌خوانند). */
+    fun themeColor(context: Context, attr: Int): Int {
+        val tv = TypedValue()
+        context.theme.resolveAttribute(attr, tv, true)
+        return tv.data
+    }
+
+    /** دیالوگ «انتخاب تم» با انتخاب حالت روشن/تیره و فهرست تم‌ها. */
+    fun showPicker(activity: Activity) {
+        var dark = isDark(activity)
+        var selected = currentTheme(activity).id
+        val d = activity.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+
+        val textColor = themeColor(activity, R.attr.appText)
+        val secondary = themeColor(activity, R.attr.appSecondaryText)
+        val primary = themeColor(activity, R.attr.appPrimary)
+
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        }
+
+        root.addView(TextView(activity).apply {
+            text = "حالت نمایش"
+            setTextColor(secondary)
+            textSize = 12f
+        })
+
+        val rbLight = RadioButton(activity).apply {
+            id = View.generateViewId(); text = "روشن"; setTextColor(textColor)
+        }
+        val rbDark = RadioButton(activity).apply {
+            id = View.generateViewId(); text = "تیره"; setTextColor(textColor)
+        }
+        val modeGroup = RadioGroup(activity).apply {
+            orientation = RadioGroup.HORIZONTAL
+            addView(rbLight)
+            addView(rbDark)
+        }
+        root.addView(modeGroup)
+
+        root.addView(TextView(activity).apply {
+            text = "تم رنگی"
+            setTextColor(secondary)
+            textSize = 12f
+            setPadding(0, dp(10), 0, dp(4))
+        })
+
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(activity).apply { addView(list) }
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(320))
+        )
+
+        fun refresh() {
+            list.removeAllViews()
+            themes.forEach { t ->
+                val colors = if (dark) t.darkSwatch else t.lightSwatch
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        if (t.id == selected) setStroke(dp(2), primary)
+                    }
+                    setOnClickListener { selected = t.id; refresh() }
+                }
+                val swatchBox = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                colors.forEach { c ->
+                    swatchBox.addView(View(activity).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(c)
+                            setStroke(dp(1), secondary)
+                        }
+                    }, LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                        marginEnd = dp(4)
+                    })
+                }
+                row.addView(swatchBox)
+                row.addView(TextView(activity).apply {
+                    text = t.title
+                    setTextColor(textColor)
+                    textSize = 14f
+                    setPadding(dp(10), 0, dp(10), 0)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(activity).apply {
+                    text = if (t.id == selected) "✓" else ""
+                    setTextColor(primary)
+                    textSize = 18f
+                })
+                list.addView(row, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) })
+            }
+        }
+
+        modeGroup.check(if (dark) rbDark.id else rbLight.id)
+        modeGroup.setOnCheckedChangeListener { _, id -> dark = (id == rbDark.id); refresh() }
+        refresh()
+
+        AlertDialog.Builder(activity)
+            .setTitle("انتخاب تم")
+            .setView(root)
+            .setPositiveButton("اعمال") { _, _ ->
+                prefs(activity).edit()
+                    .putBoolean(KEY_DARK, dark)
+                    .putString(KEY_THEME, selected)
+                    .apply()
+                val target = nightModeFor(dark)
+                if (AppCompatDelegate.getDefaultNightMode() != target) {
+                    // تغییر حالت، خودش صفحه را دوباره می‌سازد و onCreate تم جدید را می‌گیرد
+                    AppCompatDelegate.setDefaultNightMode(target)
+                } else {
+                    activity.recreate()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+}

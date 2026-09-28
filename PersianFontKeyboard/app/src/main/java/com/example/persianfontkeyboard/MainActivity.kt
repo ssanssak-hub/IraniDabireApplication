@@ -103,21 +103,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
 
-        val dark = getSharedPreferences(
-            "app_prefs",
-            MODE_PRIVATE
-        ).getBoolean(
-            "dark_mode_enabled",
-            false
-        )
-
-        AppCompatDelegate.setDefaultNightMode(
-            if (dark) {
-                AppCompatDelegate.MODE_NIGHT_YES
-            } else {
-                AppCompatDelegate.MODE_NIGHT_NO
-            }
-        )
+        ThemeManager.apply(this)
 
         super.onCreate(savedInstanceState)
 
@@ -226,13 +212,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        applyDarkMode(
-            appPrefs.getBoolean(
-                "dark_mode_enabled",
-                false
-            ),
-            persist = false
-        )
+        isDarkMode = ThemeManager.isDark(this)
 
         customKeyboard.listener =
             object : CustomKeyboardView.KeyboardListener {
@@ -382,15 +362,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.navigationView
             )
 
-        navigationView.menu
-            .findItem(R.id.nav_toggle_dark)
-            .title =
-            if (isDarkMode) {
-                "غیرفعال کردن حالت تیره"
-            } else {
-                "فعال کردن حالت تیره"
-            }
-
         // ✅ نمایش نسخه اپلیکیشن در منوی کناری
         navigationView.menu
             .findItem(R.id.nav_about_app)
@@ -434,17 +405,8 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
-                R.id.nav_toggle_dark -> {
-
-                    applyDarkMode(!isDarkMode)
-
-                    item.title =
-                        if (isDarkMode) {
-                            "غیرفعال کردن حالت تیره"
-                        } else {
-                            "فعال کردن حالت تیره"
-                        }
-                }
+                R.id.nav_toggle_dark ->
+                    ThemeManager.showPicker(this)
 
                 R.id.nav_search_text ->
                     showSearchDialog()
@@ -683,32 +645,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
-    }
-
-    private fun applyDarkMode(
-        enabled: Boolean,
-        persist: Boolean = true
-    ) {
-
-        isDarkMode = enabled
-
-        if (persist) {
-
-            appPrefs.edit()
-                .putBoolean(
-                    "dark_mode_enabled",
-                    enabled
-                )
-                .apply()
-        }
-
-        AppCompatDelegate.setDefaultNightMode(
-            if (enabled) {
-                AppCompatDelegate.MODE_NIGHT_YES
-            } else {
-                AppCompatDelegate.MODE_NIGHT_NO
-            }
-        )
     }
 
     private fun applyFont(fileName: String) {
