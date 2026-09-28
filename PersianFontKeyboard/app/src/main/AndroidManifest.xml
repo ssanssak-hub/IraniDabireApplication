@@ -5,7 +5,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
-    <!-- برای اینکه در اندروید ۱۱ به بالا بتوانیم مرورگر (سایت) و برنامه‌ی ایمیل را باز کنیم -->
+    <!-- ✅ جدید: برای چک آپدیت و دانلود APK -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- ✅ جدید: برای نصب خودکار APK (اندروید ۸+) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
