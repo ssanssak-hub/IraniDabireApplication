@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.app.Activity
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -23,12 +24,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * نمایش Change Log واقعی Release.
- *
- * منبع داده عمداً همان Release ای است که build.yml.txt می‌سازد؛
- * بنابراین متن داخل اپ با Changelog منتشرشده در GitHub یکی است.
- */
 object ChangelogHelper {
 
     private const val REPO = "ssanssak-hub/Ancient-Iranian-script-download-"
@@ -50,12 +45,15 @@ object ChangelogHelper {
         val items: List<String>
     )
 
+    // ✅ شنونده خالی برای دکمه‌ها (بدون ابهام)
+    private val noOpListener = DialogInterface.OnClickListener { _, _ -> }
+
     fun show(activity: Activity) {
         val dialogView = buildLoadingView(activity)
 
         val dialog = AlertDialog.Builder(activity)
             .setView(dialogView)
-            .setNegativeButton("بستن", null)
+            .setNegativeButton("بستن", noOpListener)
             .create()
 
         dialog.setOnShowListener {
@@ -73,7 +71,8 @@ object ChangelogHelper {
 
             if (release == null) {
                 dialog.setView(buildErrorView(activity))
-                dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", null)
+                // ✅ استفاده از شنونده خالی
+                dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", noOpListener)
                 dialog.window?.setLayout(
                     (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -87,10 +86,8 @@ object ChangelogHelper {
                 openUrl(activity, release.url)
             }
 
-            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", null)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                openUrl(activity, release.url)
-            }
+            // ✅ استفاده از شنونده خالی
+            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", noOpListener)
 
             dialog.window?.setLayout(
                 (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
@@ -104,7 +101,11 @@ object ChangelogHelper {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(context, 28), dp(context, 30), dp(context, 28), dp(context, 30))
-            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorSurface), 24)
+            background = roundedBackground(
+                context,
+                color(context, com.google.android.material.R.attr.colorSurface),
+                24
+            )
         }
 
         val progress = ProgressBar(context)
@@ -128,7 +129,11 @@ object ChangelogHelper {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(context, 28), dp(context, 30), dp(context, 28), dp(context, 30))
-            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorSurface), 24)
+            background = roundedBackground(
+                context,
+                color(context, com.google.android.material.R.attr.colorSurface),
+                24
+            )
         }
 
         val title = text(context, "تغییرات در دسترس نیست", 17f, true)
@@ -152,7 +157,11 @@ object ChangelogHelper {
     private fun buildContentView(context: Context, release: Release): View {
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorSurface), 24)
+            background = roundedBackground(
+                context,
+                color(context, com.google.android.material.R.attr.colorSurface),
+                24
+            )
         }
 
         val header = LinearLayout(context).apply {
@@ -184,7 +193,7 @@ object ChangelogHelper {
 
         val subtitle = text(
             context,
-            "همان محتوایی که در Release این نسخه توسط build.yml.txt منتشر شده است",
+            "همان محتوایی که در Release این نسخه منتشر شده است",
             11f,
             false
         )
@@ -244,7 +253,12 @@ object ChangelogHelper {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 12))
-            background = roundedBackground(context, color(context, com.google.android.material.R.attr.colorBackground), 18)
+            // ✅ اصلاح: android.R.attr.colorBackground به‌جای Material
+            background = roundedBackground(
+                context,
+                color(context, android.R.attr.colorBackground),
+                18
+            )
         }
 
         val heading = LinearLayout(context).apply {
@@ -451,8 +465,14 @@ object ChangelogHelper {
 
     private fun secondaryColor(context: Context): Int {
         val value = TypedValue()
-        context.theme.resolveAttribute(com.example.persianfontkeyboard.R.attr.appSecondaryText, value, true)
-        return if (value.resourceId != 0) ContextCompat.getColor(context, value.resourceId) else value.data
+        context.theme.resolveAttribute(
+            com.example.persianfontkeyboard.R.attr.appSecondaryText,
+            value,
+            true
+        )
+        return if (value.resourceId != 0)
+            ContextCompat.getColor(context, value.resourceId)
+        else value.data
     }
 
     private fun roundedBackground(context: Context, fill: Int, radiusDp: Int): GradientDrawable =
