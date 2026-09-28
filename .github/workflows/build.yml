@@ -105,7 +105,6 @@ jobs:
             COMMITS=$(git log --pretty=format:"%s" ${PREV_TAG}..HEAD)
           fi
 
-          # دسته‌بندی commitها
           FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || echo "")
           FIXES=$(echo "$COMMITS" | grep -E "^fix(\(.+\))?:" | sed -E 's/^fix(\(.+\))?:\s*/- 🐛 /' || echo "")
           DOCS=$(echo "$COMMITS" | grep -E "^docs(\(.+\))?:" | sed -E 's/^docs(\(.+\))?:\s*/- 📚 /' || echo "")
@@ -326,97 +325,100 @@ jobs:
           CHANGELOG="${{ steps.changelog.outputs.CHANGELOG }}"
           TODAY=$(date +'%Y-%m-%d')
 
-          echo "📝 در حال ساخت README..."
-          cat > README.md <<EOF
-          # دبیره ایرانی
+          echo "📝 در حال ساخت README برای نسخه ${VERSION}.${BUILD_NUM}..."
 
-          [![Latest Release](https://img.shields.io/github/v/release/${DEST_REPO}?label=آخرین%20نسخه&color=blue&style=for-the-badge)](https://github.com/${DEST_REPO}/releases/latest)
-          [![Downloads](https://img.shields.io/github/downloads/${DEST_REPO}/total?label=کل%20دانلودها&color=green&style=for-the-badge)](https://github.com/${DEST_REPO}/releases)
-          [![Telegram](https://img.shields.io/badge/Telegram-@dabireirani-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/dabireirani)
+          # ساخت README با echo (بدون heredoc)
+          {
+            echo "# دبیره ایرانی"
+            echo ""
+            echo "[![Latest Release](https://img.shields.io/github/v/release/${DEST_REPO}?label=آخرین%20نسخه&color=blue&style=for-the-badge)](https://github.com/${DEST_REPO}/releases/latest)"
+            echo "[![Downloads](https://img.shields.io/github/downloads/${DEST_REPO}/total?label=کل%20دانلودها&color=green&style=for-the-badge)](https://github.com/${DEST_REPO}/releases)"
+            echo "[![Telegram](https://img.shields.io/badge/Telegram-@dabireirani-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/dabireirani)"
+            echo ""
+            echo "کیبورد و واژه‌پرداز دبیره‌های کهن ایرانی، با پشتیبانی از خط میخی پارسی باستان، پهلوی، اوستایی، مانوی و ده‌ها دبیره دیگر."
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📸 تصاویر اپلیکیشن"
+            echo ""
+            echo '<div align="center">'
+            echo '  <img src="screenshots/1-home.png" width="180" alt="صفحه اصلی" />'
+            echo '  <img src="screenshots/2-menu.png" width="180" alt="منوی کناری" />'
+            echo '  <img src="screenshots/3-oldpersianpictures.png" width="180" alt="دبیره‌های باستانی" />'
+            echo '  <img src="screenshots/4-sendsuggest.png" width="180" alt="ارسال پیشنهاد" />'
+            echo '  <img src="screenshots/5-createsubtitles.png" width="180" alt="ساخت زیرنویس" />'
+            echo '</div>'
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📥 دانلود"
+            echo ""
+            echo "**نسخه فعلی: \`${VERSION}.${BUILD_NUM}\`**"
+            echo ""
+            echo "### [⬇️ دانلود مستقیم APK](https://github.com/${DEST_REPO}/releases/latest/download/dabire_irani_iranian_script.apk)"
+            echo ""
+            echo "برای مشاهده سایر نسخه‌ها به [صفحه Releases](https://github.com/${DEST_REPO}/releases) مراجعه کنید."
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 🆕 تغییرات آخرین نسخه"
+            echo ""
+            printf '%s\n' "$CHANGELOG"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## ✨ ویژگی‌ها"
+            echo ""
+            echo "- پشتیبانی از ده‌ها دبیره کهن ایرانی"
+            echo "- کیبورد اختصاصی با فونت انتخابی"
+            echo "- زیرنویس‌گذاری روی فیلم"
+            echo "- نوشتن روی عکس"
+            echo "- خروجی PDF و تصویر"
+            echo "- حالت تیره"
+            echo "- رابط کاربری کاملاً فارسی"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📱 نصب"
+            echo ""
+            echo "1. فایل APK را دانلود کنید"
+            echo "2. در تنظیمات گوشی، اجازه نصب از **منابع ناشناس** را فعال کنید"
+            echo "3. روی فایل APK بزنید و نصب کنید"
+            echo ""
+            echo "> **نکته:** این اپلیکیشن خارج از Google Play توزیع می‌شود، بنابراین اندروید ممکن است هشدار «منبع ناشناس» نمایش دهد. این کاملاً طبیعی است."
+            echo ""
+            echo "**نیازمندی:** اندروید ۷ (API 24) یا بالاتر"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 📢 ارتباط با ما"
+            echo ""
+            echo "- 📣 کانال تلگرام: [@dabireirani](https://t.me/dabireirani)"
+            echo "- 🐛 گزارش باگ: [Issues](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)"
+            echo ""
+            echo "---"
+            echo ""
+            echo "## 🔒 امنیت و شفافیت"
+            echo ""
+            echo "- ✅ کاملاً **رایگان** و **بدون تبلیغ**"
+            echo "- ✅ **بدون دسترسی به اطلاعات شخصی** شما"
+            echo "- ✅ کد منبع به‌صورت شفاف توسعه داده می‌شود"
+            echo "- ✅ تغییرات هر نسخه در [صفحه Releases](https://github.com/${DEST_REPO}/releases) قابل مشاهده است"
+            echo ""
+            echo "---"
+            echo ""
+            echo '<div align="center">'
+            echo ""
+            echo "**آخرین به‌روزرسانی: ${TODAY}** • **ساخته شده با ❤️**"
+            echo ""
+            echo '</div>'
+          } > README.md
 
-          کیبورد و واژه‌پرداز دبیره‌های کهن ایرانی، با پشتیبانی از خط میخی پارسی باستان، پهلوی، اوستایی، مانوی و ده‌ها دبیره دیگر.
-
-          ---
-
-          ## 📸 تصاویر اپلیکیشن
-
-          <div align="center">
-            <img src="screenshots/1-home.png" width="180" alt="صفحه اصلی" />
-            <img src="screenshots/2-menu.png" width="180" alt="منوی کناری" />
-            <img src="screenshots/3-oldpersianpictures.png" width="180" alt="دبیره‌های باستانی" />
-            <img src="screenshots/4-sendsuggest.png" width="180" alt="ارسال پیشنهاد" />
-            <img src="screenshots/5-createsubtitles.png" width="180" alt="ساخت زیرنویس" />
-          </div>
-
-          ---
-
-          ## 📥 دانلود
-
-          **نسخه فعلی: \`${VERSION}.${BUILD_NUM}\`**
-
-          ### [⬇️ دانلود مستقیم APK](https://github.com/${DEST_REPO}/releases/latest/download/dabire_irani_iranian_script.apk)
-
-          برای مشاهده سایر نسخه‌ها به [صفحه Releases](https://github.com/${DEST_REPO}/releases) مراجعه کنید.
-
-          ---
-
-          ## 🆕 تغییرات آخرین نسخه
-
-          ${CHANGELOG}
-
-          ---
-
-          ## ✨ ویژگی‌ها
-
-          - پشتیبانی از ده‌ها دبیره کهن ایرانی
-          - کیبورد اختصاصی با فونت انتخابی
-          - زیرنویس‌گذاری روی فیلم
-          - نوشتن روی عکس
-          - خروجی PDF و تصویر
-          - حالت تیره
-          - رابط کاربری کاملاً فارسی
-
-          ---
-
-          ## 📱 نصب
-
-          1. فایل APK را دانلود کنید
-          2. در تنظیمات گوشی، اجازه نصب از **منابع ناشناس** را فعال کنید
-          3. روی فایل APK بزنید و نصب کنید
-
-          > **نکته:** این اپلیکیشن خارج از Google Play توزیع می‌شود، بنابراین اندروید ممکن است هشدار «منبع ناشناس» نمایش دهد. این کاملاً طبیعی است.
-
-          **نیازمندی:** اندروید ۷ (API 24) یا بالاتر
-
-          ---
-
-          ## 📢 ارتباط با ما
-
-          - 📣 کانال تلگرام: [@dabireirani](https://t.me/dabireirani)
-          - 🐛 گزارش باگ: [Issues](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)
-
-          ---
-
-          ## 🔒 امنیت و شفافیت
-
-          - ✅ کاملاً **رایگان** و **بدون تبلیغ**
-          - ✅ **بدون دسترسی به اطلاعات شخصی** شما
-          - ✅ کد منبع به‌صورت شفاف توسعه داده می‌شود
-          - ✅ تغییرات هر نسخه در [صفحه Releases](https://github.com/${DEST_REPO}/releases) قابل مشاهده است
-
-          ---
-
-          <div align="center">
-
-          **آخرین به‌روزرسانی: ${TODAY}** • **ساخته شده با ❤️**
-
-          </div>
-          EOF
-
-          sed -i 's/^          //' README.md
+          echo "✅ README ساخته شد:"
+          head -10 README.md
 
           # ═══════════════════════════════════════════════════════
-          # آپلود اسکرین‌شات‌ها از مخزن اصلی به مخزن مقصد
+          # آپلود اسکرین‌شات‌ها
           # ═══════════════════════════════════════════════════════
           echo "📸 در حال بررسی اسکرین‌شات‌ها..."
           if [ -d "screenshots" ]; then
@@ -449,7 +451,7 @@ jobs:
                 -d "$IMG_JSON" > /dev/null
             done
           else
-            echo "⚠️ پوشه screenshots در مخزن اصلی وجود ندارد - رد شد"
+            echo "⚠️ پوشه screenshots در مخزن اصلی وجود ندارد"
           fi
 
           # ═══════════════════════════════════════════════════════
@@ -480,7 +482,10 @@ jobs:
             -d "$JSON")
 
           if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
-            echo "✅ README آپدیت شد"
+            echo "✅ README مخزن مقصد با موفقیت آپدیت شد برای نسخه ${VERSION}.${BUILD_NUM}"
+          else
+            echo "⚠️ خطا در آپدیت README"
+            echo "$RESPONSE" | jq '.'
           fi
 
       # ═══════════════════════════════════════════════════════
