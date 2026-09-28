@@ -109,20 +109,26 @@ object MenuActionsHelper {
         }
     }
 
+    // ✅ نسخه پیشرفته: نمایش حجم فایل + دکمه «دانلود و نصب»
     private fun showUpdateAvailableDialog(
         activity: Activity,
         info: UpdateChecker.CheckResult.UpdateAvailable
     ) {
+        val sizeText = if (info.fileSize > 0) {
+            "\n📊 حجم دانلود: ${UpdateChecker.formatFileSize(info.fileSize)}"
+        } else ""
+
         val message = "🔔 نسخه جدید موجود است!\n\n" +
                 "نسخه فعلی شما: ${AppInfo.fullVersion}\n" +
-                "نسخه جدید: ${info.latestVersion}\n\n" +
-                "آیا می‌خواهید دانلود و نصب کنید؟"
+                "نسخه جدید: ${info.latestVersion}" +
+                sizeText + "\n\n" +
+                "پس از دانلود، به‌طور خودکار نصب‌کننده باز می‌شود."
 
         AlertDialog.Builder(activity)
             .setTitle("بروزرسانی موجود است")
             .setMessage(message)
             .setCancelable(false)
-            .setPositiveButton("دانلود") { _, _ ->
+            .setPositiveButton("دانلود و نصب") { _, _ ->
                 startDownload(activity, info.downloadUrl)
             }
             .setNeutralButton("مشاهده تغییرات") { dialog, _ ->
