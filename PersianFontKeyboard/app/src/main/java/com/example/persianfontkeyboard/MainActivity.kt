@@ -127,7 +127,10 @@ class MainActivity : AppCompatActivity() {
         textScrollView = findViewById(R.id.textScrollView)
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
-
+       
+        // ✅ نمایش نسخه زیر عنوان
+        findViewById<TextView>(R.id.versionText).text = "نسخه: ${AppInfo.fullVersion}"
+        
         editText.setShowSoftInputOnFocus(false)
         editText.setTextIsSelectable(true)
         editText.isFocusableInTouchMode = true
