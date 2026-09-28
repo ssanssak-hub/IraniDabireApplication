@@ -327,7 +327,7 @@ jobs:
 
           echo "📝 در حال ساخت README برای نسخه ${VERSION}.${BUILD_NUM}..."
 
-          # ساخت README با echo (بدون heredoc)
+          # ساخت README
           {
             echo "# دبیره ایرانی"
             echo ""
@@ -414,72 +414,108 @@ jobs:
             echo '</div>'
           } > README.md
 
-          echo "✅ README ساخته شد:"
-          head -10 README.md
+          echo "✅ README ساخته شد"
 
           # ═══════════════════════════════════════════════════════
-          # آپلود اسکرین‌شات‌ها
+          # فشرده‌سازی خودکار اسکرین‌شات‌ها
           # ═══════════════════════════════════════════════════════
-          echo "📸 در حال بررسی اسکرین‌شات‌ها..."
+          echo "🗜️ در حال فشرده‌سازی اسکرین‌شات‌ها..."
+          mkdir -p /tmp/optimized_screenshots
+
           if [ -d "screenshots" ]; then
-            echo "✅ پوشه screenshots پیدا شد"
             for IMG in screenshots/*.png screenshots/*.jpg screenshots/*.jpeg; do
               [ -f "$IMG" ] || continue
               FILENAME=$(basename "$IMG")
-              echo "  ➜ آپلود $FILENAME"
+              ORIGINAL_SIZE=$(du -h "$IMG" | cut -f1)
 
-              IMG_CONTENT=$(base64 -w 0 "$IMG")
+              # بهینه‌سازی با ImageMagick
+              convert "$IMG" -resize 480x\> -strip -quality 85 \
+                "/tmp/optimized_screenshots/$FILENAME"
 
-              IMG_SHA=$(curl -s \
-                -H "Authorization: token $DESTINATION_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
-                | jq -r '.sha // empty')
-
-              if [ -n "$IMG_SHA" ] && [ "$IMG_SHA" != "null" ]; then
-                IMG_JSON=$(jq -n --arg msg "docs: update $FILENAME" --arg content "$IMG_CONTENT" --arg sha "$IMG_SHA" \
-                  '{message: $msg, content: $content, sha: $sha}')
-              else
-                IMG_JSON=$(jq -n --arg msg "docs: add $FILENAME" --arg content "$IMG_CONTENT" \
-                  '{message: $msg, content: $content}')
-              fi
-
-              curl -s -X PUT \
-                -H "Authorization: token $DESTINATION_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
-                -d "$IMG_JSON" > /dev/null
+              NEW_SIZE=$(du -h "/tmp/optimized_screenshots/$FILENAME" | cut -f1)
+              echo "  ✅ $FILENAME: $ORIGINAL_SIZE → $NEW_SIZE"
             done
           else
-            echo "⚠️ پوشه screenshots در مخزن اصلی وجود ندارد"
+            echo "⚠️ پوشه screenshots وجود ندارد"
           fi
+
+          # ═══════════════════════════════════════════════════════
+          # آپلود اسکرین‌شات‌های فشرده‌شده به مخزن مقصد
+          # ═══════════════════════════════════════════════════════
+          echo "📸 در حال آپلود اسکرین‌شات‌ها..."
+          for IMG in /tmp/optimized_screenshots/*; do
+            [ -f "$IMG" ] || continue
+            FILENAME=$(basename "$IMG")
+            echo "  ➜ آپلود $FILENAME"
+
+            # نوشتن base64 در فایل
+            base64 -w 0 "$IMG" > /tmp/img_b64.txt
+
+            # گرفتن SHA فایل فعلی در مخزن مقصد
+            IMG_SHA=$(curl -s \
+              -H "Authorization: token $DESTINATION_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
+              | jq -r '.sha // empty')
+
+            # ساخت JSON با --rawfile
+            if [ -n "$IMG_SHA" ] && [ "$IMG_SHA" != "null" ]; then
+              jq -n \
+                --arg msg "docs: update $FILENAME" \
+                --rawfile content /tmp/img_b64.txt \
+                --arg sha "$IMG_SHA" \
+                '{message: $msg, content: $content, sha: $sha}' > /tmp/img_payload.json
+            else
+              jq -n \
+                --arg msg "docs: add $FILENAME" \
+                --rawfile content /tmp/img_b64.txt \
+                '{message: $msg, content: $content}' > /tmp/img_payload.json
+            fi
+
+            # ارسال با --data-binary
+            RESP=$(curl -s -X PUT \
+              -H "Authorization: token $DESTINATION_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
+              --data-binary @/tmp/img_payload.json)
+
+            if echo "$RESP" | jq -e '.content.sha' > /dev/null 2>&1; then
+              echo "  ✅ $FILENAME با موفقیت آپلود شد"
+            else
+              echo "  ⚠️ خطا در آپلود $FILENAME:"
+              echo "$RESP" | jq -r '.message // "خطای نامشخص"'
+            fi
+          done
 
           # ═══════════════════════════════════════════════════════
           # آپلود README
           # ═══════════════════════════════════════════════════════
+          base64 -w 0 README.md > /tmp/readme_b64.txt
+
           FILE_SHA=$(curl -s \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${DEST_REPO}/contents/README.md" \
             | jq -r '.sha // empty')
 
-          CONTENT=$(base64 -w 0 README.md)
-
           if [ -n "$FILE_SHA" ] && [ "$FILE_SHA" != "null" ]; then
-            JSON=$(jq -n --arg msg "docs: update README for version ${VERSION}.${BUILD_NUM}" \
-                          --arg content "$CONTENT" --arg sha "$FILE_SHA" \
-              '{message: $msg, content: $content, sha: $sha}')
+            jq -n \
+              --arg msg "docs: update README for version ${VERSION}.${BUILD_NUM}" \
+              --rawfile content /tmp/readme_b64.txt \
+              --arg sha "$FILE_SHA" \
+              '{message: $msg, content: $content, sha: $sha}' > /tmp/readme_payload.json
           else
-            JSON=$(jq -n --arg msg "docs: add README for version ${VERSION}.${BUILD_NUM}" \
-                          --arg content "$CONTENT" \
-              '{message: $msg, content: $content}')
+            jq -n \
+              --arg msg "docs: add README for version ${VERSION}.${BUILD_NUM}" \
+              --rawfile content /tmp/readme_b64.txt \
+              '{message: $msg, content: $content}' > /tmp/readme_payload.json
           fi
 
           RESPONSE=$(curl -s -X PUT \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${DEST_REPO}/contents/README.md" \
-            -d "$JSON")
+            --data-binary @/tmp/readme_payload.json)
 
           if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
             echo "✅ README مخزن مقصد با موفقیت آپدیت شد برای نسخه ${VERSION}.${BUILD_NUM}"
