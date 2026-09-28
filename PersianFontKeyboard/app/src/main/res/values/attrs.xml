@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="appBackground" format="color|reference" />
+    <attr name="appSurface" format="color|reference" />
+    <attr name="appText" format="color|reference" />
+    <attr name="appSecondaryText" format="color|reference" />
+    <attr name="appPrimary" format="color|reference" />
+    <attr name="appToolbar" format="color|reference" />
+    <attr name="appToolbarText" format="color|reference" />
+    <attr name="appAccent" format="color|reference" />
+    <attr name="appOnAccent" format="color|reference" />
+    <attr name="keyboardKey" format="color|reference" />
+    <attr name="keyboardPressed" format="color|reference" />
+    <attr name="keyboardStroke" format="color|reference" />
+    <attr name="keyboardText" format="color|reference" />
+    <attr name="keyboardControl" format="color|reference" />
+</resources>
