@@ -9,10 +9,6 @@ import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.Toast
 
-/**
- * تمام واکنش‌های آیتم‌های منوی کناری (به‌جز باز کردن لیست فایل‌ها) اینجا
- * پیاده‌سازی شده تا MainActivity شلوغ نشود.
- */
 object MenuActionsHelper {
 
     private const val WEBSITE_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
@@ -23,7 +19,7 @@ object MenuActionsHelper {
     fun showAboutDeveloperDialog(activity: Activity) {
         val message = "نام سازنده: $DEVELOPER_NAME\n" +
                 "نسخه‌ی نرم‌افزار: ${AppInfo.fullVersion}\n\n" +
-                "این نرم‌افزار توسط سَنس ساخته شده و تمامی حقوق آن متعلق به مؤلف است."
+                "این نرم‌افزار توسط سَنس ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف است."
 
         AlertDialog.Builder(activity)
             .setTitle("اطلاعات سازنده و نرم‌افزار")
@@ -60,29 +56,42 @@ object MenuActionsHelper {
             .show()
     }
 
-    // ====================== بروزرسانی (چک، دانلود، نصب) ======================
-    fun openUpdatePage(activity: Activity, silent: Boolean = false) {
-        showCheckingDialog(activity, silent)
+    // ====================== بروزرسانی ======================
+
+    /** بروزرسانی دستی: چک می‌کنه، دیالوگ نشون می‌ده، منتظر تأیید کاربر */
+    fun openUpdatePage(activity: Activity) {
+        showCheckingDialog(activity, silent = false, autoDownload = false)
     }
 
-    fun checkForUpdateSilently(activity: Activity) {
-        openUpdatePage(activity, silent = true)
+    /**
+     * بروزرسانی خودکار: چک می‌کنه و اگه آپدیت بود، مستقیم دانلود می‌کنه
+     * (بدون نیاز به تأیید کاربر)
+     */
+    fun autoUpdate(activity: Activity) {
+        showCheckingDialog(activity, silent = true, autoDownload = true)
     }
 
-    private fun showCheckingDialog(activity: Activity, silent: Boolean) {
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("بررسی بروزرسانی")
-            .setMessage("در حال بررسی آخرین نسخه...")
-            .setCancelable(true)
-            .create()
-
-        dialog.show()
+    private fun showCheckingDialog(
+        activity: Activity,
+        silent: Boolean,
+        autoDownload: Boolean
+    ) {
+        // توی حالت خودکار، دیالوگ چک رو نشون نده
+        val dialog = if (!silent) {
+            AlertDialog.Builder(activity)
+                .setTitle("بررسی بروزرسانی")
+                .setMessage("در حال بررسی آخرین نسخه...")
+                .setCancelable(true)
+                .create()
+                .also { it.show() }
+        } else null
 
         UpdateChecker.checkForUpdate(activity) { result ->
-            try { if (dialog.isShowing) dialog.dismiss() } catch (_: Exception) {}
+            try { if (dialog?.isShowing == true) dialog.dismiss() } catch (_: Exception) {}
 
             when (result) {
                 is UpdateChecker.CheckResult.UpToDate -> {
+                    // اگه دستی چک شده بود، پیام بده
                     if (!silent) {
                         AlertDialog.Builder(activity)
                             .setTitle("بروزرسانی")
@@ -93,10 +102,22 @@ object MenuActionsHelper {
                 }
 
                 is UpdateChecker.CheckResult.UpdateAvailable -> {
-                    showUpdateAvailableDialog(activity, result)
+                    if (autoDownload) {
+                        // ✅ حالت خودکار: بدون دیالوگ، مستقیم دانلود کن
+                        Toast.makeText(
+                            activity,
+                            "🔔 نسخه ${result.latestVersion} در حال دانلود است...",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        startDownload(activity, result.downloadUrl)
+                    } else {
+                        // حالت دستی: دیالوگ نشون بده
+                        showUpdateAvailableDialog(activity, result)
+                    }
                 }
 
                 is UpdateChecker.CheckResult.Error -> {
+                    // توی حالت خودکار، خطاها رو نشون نده
                     if (!silent) {
                         AlertDialog.Builder(activity)
                             .setTitle("خطا")
@@ -109,7 +130,6 @@ object MenuActionsHelper {
         }
     }
 
-    // ✅ نسخه پیشرفته: نمایش حجم فایل + دکمه «دانلود و نصب»
     private fun showUpdateAvailableDialog(
         activity: Activity,
         info: UpdateChecker.CheckResult.UpdateAvailable
@@ -132,7 +152,6 @@ object MenuActionsHelper {
                 startDownload(activity, info.downloadUrl)
             }
             .setNeutralButton("مشاهده تغییرات") { dialog, _ ->
-                // ✅ اول دیالوگ فعلی رو ببند، بعد Changelog رو نشون بده
                 dialog.dismiss()
                 ChangelogHelper.show(activity)
             }
