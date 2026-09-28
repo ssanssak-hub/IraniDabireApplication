@@ -82,6 +82,11 @@
             android:icon="@android:drawable/ic_popup_sync"
             android:title="بروزرسانی" />
 
+        <item
+            android:id="@+id/nav_changelog"
+            android:icon="@android:drawable/ic_menu_recent_history"
+            android:title="تغییرات نسخه" />
+
         <!-- ✅ جدید: بروزرسانی خودکار (چک‌باکس) -->
         <item
             android:id="@+id/nav_auto_update"
