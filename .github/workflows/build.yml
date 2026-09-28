@@ -1,4 +1,4 @@
-name: Build APK - Release Mode
+name: Build irani_dabire - Release Mode
 
 on:
   push:
@@ -151,7 +151,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: PersianFontKeyboard/app/build/outputs/apk/release/app-release.apk
-          tag_name: v1.0.${{ github.run_number }}
+          tag_name: v1.5.${{ github.run_number }}
           name: "نسخه ${{ github.run_number }}"
           draft: false
           prerelease: false
