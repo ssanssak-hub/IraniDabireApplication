@@ -71,6 +71,9 @@ object MenuActionsHelper {
         showCheckingDialog(activity, silent = true, autoDownload = true)
     }
 
+    /** آیا Activity هنوز زنده است؟ (برای جلوگیری از کرش هنگام نمایش دیالوگ) */
+    private fun Activity.isAlive(): Boolean = !isFinishing && !isDestroyed
+
     private fun showCheckingDialog(
         activity: Activity,
         silent: Boolean,
@@ -88,6 +91,9 @@ object MenuActionsHelper {
 
         UpdateChecker.checkForUpdate(activity) { result ->
             try { if (dialog?.isShowing == true) dialog.dismiss() } catch (_: Exception) {}
+
+            // اگر کاربر در این فاصله از صفحه خارج شده، هیچ دیالوگی نساز
+            if (!activity.isAlive()) return@checkForUpdate
 
             when (result) {
                 is UpdateChecker.CheckResult.UpToDate -> {
@@ -153,7 +159,8 @@ object MenuActionsHelper {
             }
             .setNeutralButton("مشاهده تغییرات") { dialog, _ ->
                 dialog.dismiss()
-                ChangelogHelper.show(activity)
+                // ✅ تغییرات نسخهٔ جدید (نه نسخهٔ نصب‌شدهٔ فعلی)
+                ChangelogHelper.show(activity, "v${info.latestVersion}")
             }
             .setNegativeButton("بعداً", null)
             .show()
@@ -165,20 +172,29 @@ object MenuActionsHelper {
             downloadUrl = downloadUrl,
             onStarted = {
                 Toast.makeText(
-                    activity,
+                    activity.applicationContext,
                     "دانلود شروع شد. پس از اتمام، نصب‌کننده باز می‌شود.",
                     Toast.LENGTH_LONG
                 ).show()
             },
             onError = { errorMsg ->
-                AlertDialog.Builder(activity)
-                    .setTitle("دانلود ناموفق")
-                    .setMessage("❌ $errorMsg\n\nمی‌توانید به‌صورت دستی از سایت دانلود کنید.")
-                    .setPositiveButton("باز کردن سایت") { _, _ ->
-                        openUrl(activity, WEBSITE_URL)
-                    }
-                    .setNegativeButton("باشه", null)
-                    .show()
+                if (activity.isAlive()) {
+                    AlertDialog.Builder(activity)
+                        .setTitle("دانلود ناموفق")
+                        .setMessage("❌ $errorMsg\n\nمی‌توانید به‌صورت دستی از سایت دانلود کنید.")
+                        .setPositiveButton("باز کردن سایت") { _, _ ->
+                            openUrl(activity, WEBSITE_URL)
+                        }
+                        .setNegativeButton("باشه", null)
+                        .show()
+                } else {
+                    // Activity بسته شده؛ فقط یک پیام کوتاه نشان بده
+                    Toast.makeText(
+                        activity.applicationContext,
+                        "❌ $errorMsg",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         )
     }
