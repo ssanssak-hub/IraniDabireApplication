@@ -53,7 +53,7 @@
         <activity
             android:name=".SubtitleLibraryActivity"
             android:exported="false"
-            android:label="کتابخانه ویدئوهای زیرنویس‌شده" />
+            android:label="فیلم‌های ساخته شده" />
 
         <activity
             android:name=".SubtitleBurnActivity"
