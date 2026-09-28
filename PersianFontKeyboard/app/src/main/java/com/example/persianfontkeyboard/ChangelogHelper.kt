@@ -48,7 +48,11 @@ object ChangelogHelper {
     // ✅ شنونده خالی برای دکمه‌ها (بدون ابهام)
     private val noOpListener = DialogInterface.OnClickListener { _, _ -> }
 
-    fun show(activity: Activity) {
+    /**
+     * @param tag تگ Release مورد نظر (مثلاً "v1.5.0.98"). اگر null باشد،
+     * تگ نسخهٔ نصب‌شدهٔ فعلی استفاده می‌شود. اگر پیدا نشد، آخرین Release نمایش داده می‌شود.
+     */
+    fun show(activity: Activity, tag: String? = null) {
         val dialogView = buildLoadingView(activity)
 
         val dialog = AlertDialog.Builder(activity)
@@ -66,7 +70,7 @@ object ChangelogHelper {
 
         dialog.show()
 
-        loadRelease(activity) { release ->
+        loadRelease(activity, tag) { release ->
             if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return@loadRelease
 
             if (release == null) {
@@ -306,10 +310,11 @@ object ChangelogHelper {
         return card
     }
 
-    private fun loadRelease(activity: Activity, callback: (Release?) -> Unit) {
+    private fun loadRelease(activity: Activity, tag: String?, callback: (Release?) -> Unit) {
+        val wantedTag = tag ?: "v${AppInfo.fullVersion}"
         Thread {
             val result = try {
-                val exact = fetch("$API_BASE/tags/v${AppInfo.fullVersion}")
+                val exact = fetch("$API_BASE/tags/$wantedTag")
                 if (exact != null) exact else fetch("$API_BASE/latest")
             } catch (_: Exception) {
                 null
