@@ -41,6 +41,16 @@ jobs:
           rm -rf ~/.gradle/caches/modules-2/files-2.1/org.bouncycastle || true
           echo "✅ پاک‌سازی کش خراب انجام شد"
 
+      # ✅ نصب ImageMagick برای فشرده‌سازی اسکرین‌شات‌ها
+      - name: Install ImageMagick
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "📦 در حال نصب ImageMagick..."
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+          echo "✅ ImageMagick نصب شد"
+          convert --version | head -1 || magick --version | head -1
+
       # ✅ ست کردن Android SDK
       - name: Setup Android SDK
         working-directory: ${{ github.workspace }}
@@ -327,7 +337,6 @@ jobs:
 
           echo "📝 در حال ساخت README برای نسخه ${VERSION}.${BUILD_NUM}..."
 
-          # ساخت README
           {
             echo "# دبیره ایرانی"
             echo ""
@@ -428,8 +437,8 @@ jobs:
               FILENAME=$(basename "$IMG")
               ORIGINAL_SIZE=$(du -h "$IMG" | cut -f1)
 
-              # بهینه‌سازی با ImageMagick
-              convert "$IMG" -resize 480x\> -strip -quality 85 \
+              # ✅ استفاده از magick به‌جای convert (سازگار با ImageMagick 7)
+              magick "$IMG" -resize 480x\> -strip -quality 85 \
                 "/tmp/optimized_screenshots/$FILENAME"
 
               NEW_SIZE=$(du -h "/tmp/optimized_screenshots/$FILENAME" | cut -f1)
@@ -440,7 +449,7 @@ jobs:
           fi
 
           # ═══════════════════════════════════════════════════════
-          # آپلود اسکرین‌شات‌های فشرده‌شده به مخزن مقصد
+          # آپلود اسکرین‌شات‌های فشرده‌شده
           # ═══════════════════════════════════════════════════════
           echo "📸 در حال آپلود اسکرین‌شات‌ها..."
           for IMG in /tmp/optimized_screenshots/*; do
@@ -448,17 +457,14 @@ jobs:
             FILENAME=$(basename "$IMG")
             echo "  ➜ آپلود $FILENAME"
 
-            # نوشتن base64 در فایل
             base64 -w 0 "$IMG" > /tmp/img_b64.txt
 
-            # گرفتن SHA فایل فعلی در مخزن مقصد
             IMG_SHA=$(curl -s \
               -H "Authorization: token $DESTINATION_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
               | jq -r '.sha // empty')
 
-            # ساخت JSON با --rawfile
             if [ -n "$IMG_SHA" ] && [ "$IMG_SHA" != "null" ]; then
               jq -n \
                 --arg msg "docs: update $FILENAME" \
@@ -472,7 +478,6 @@ jobs:
                 '{message: $msg, content: $content}' > /tmp/img_payload.json
             fi
 
-            # ارسال با --data-binary
             RESP=$(curl -s -X PUT \
               -H "Authorization: token $DESTINATION_TOKEN" \
               -H "Accept: application/vnd.github+json" \
@@ -480,10 +485,9 @@ jobs:
               --data-binary @/tmp/img_payload.json)
 
             if echo "$RESP" | jq -e '.content.sha' > /dev/null 2>&1; then
-              echo "  ✅ $FILENAME با موفقیت آپلود شد"
+              echo "  ✅ $FILENAME آپلود شد"
             else
-              echo "  ⚠️ خطا در آپلود $FILENAME:"
-              echo "$RESP" | jq -r '.message // "خطای نامشخص"'
+              echo "  ⚠️ خطا: $(echo "$RESP" | jq -r '.message // "نامشخص"')"
             fi
           done
 
@@ -518,7 +522,7 @@ jobs:
             --data-binary @/tmp/readme_payload.json)
 
           if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
-            echo "✅ README مخزن مقصد با موفقیت آپدیت شد برای نسخه ${VERSION}.${BUILD_NUM}"
+            echo "✅ README مخزن مقصد آپدیت شد برای نسخه ${VERSION}.${BUILD_NUM}"
           else
             echo "⚠️ خطا در آپدیت README"
             echo "$RESPONSE" | jq '.'
