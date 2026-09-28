@@ -364,7 +364,9 @@ class MainActivity : AppCompatActivity() {
         // ═══════════════════════════════════════════════════════
         // ✅ جدید: بروزرسانی خودکار واقعی (چک + دانلود + نصب)
         // ═══════════════════════════════════════════════════════
-        if (!justUpdated && UpdateChecker.isAutoUpdateEnabled(this)) {
+        // savedInstanceState == null یعنی اجرای تازهٔ اپ؛ در چرخش صفحه یا تغییر تم
+        // (recreate) چک و دانلود دوباره اجرا نمی‌شود.
+        if (savedInstanceState == null && !justUpdated && UpdateChecker.isAutoUpdateEnabled(this)) {
             draftSaveHandler.postDelayed({
                 if (!isFinishing && !isDestroyed) {
                     MenuActionsHelper.autoUpdate(this)
