@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="@color/app_background">
+        android:background="?attr/appBackground">
 
         <!-- نوار بالا: دکمه‌ی منو و دکمه‌های خروجی -->
         <LinearLayout
@@ -50,7 +50,7 @@
                     android:text="دبیره ایرانی"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    android:textColor="@color/app_primary"/>
+                    android:textColor="?attr/appPrimary"/>
 
                 <TextView
                     android:id="@+id/versionText"
@@ -58,7 +58,7 @@
                     android:layout_height="wrap_content"
                     android:text="نسخه: ..."
                     android:textSize="8sp"
-                    android:textColor="@color/app_secondary_text"
+                    android:textColor="?attr/appSecondaryText"
                     android:layout_marginTop="1dp"/>
 
             </LinearLayout>
@@ -75,7 +75,7 @@
                 android:paddingBottom="2dp"
                 android:text="ذخیره عکس"
                 android:textSize="9sp"
-                android:textColor="@color/app_toolbar_text"
+                android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
                 android:backgroundTint="#2E7D32"
                 android:layout_marginEnd="3dp"/>
@@ -92,9 +92,9 @@
                 android:paddingBottom="2dp"
                 android:text="ذخیره PDF"
                 android:textSize="9sp"
-                android:textColor="@color/app_toolbar_text"
+                android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
-                android:backgroundTint="#1565C0"
+                android:backgroundTint="?attr/appAccent"
                 android:layout_marginEnd="3dp"/>
 
             <Button
@@ -109,7 +109,7 @@
                 android:paddingBottom="2dp"
                 android:text="پاک کردن"
                 android:textSize="9sp"
-                android:textColor="@color/app_toolbar_text"
+                android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
                 android:backgroundTint="#C62828"/>
         </LinearLayout>
@@ -138,7 +138,7 @@
                 android:layout_height="wrap_content"
                 android:text="سایز فونت:"
                 android:textSize="12sp"
-                android:textColor="@color/app_secondary_text" />
+                android:textColor="?attr/appSecondaryText" />
 
             <SeekBar
                 android:id="@+id/fontSizeSeekBar"
@@ -155,7 +155,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="@color/app_surface"
+            android:background="?attr/appSurface"
             android:layout_margin="8dp">
 
             <EditText
@@ -169,7 +169,7 @@
                 android:textDirection="rtl"
                 android:textAlignment="viewStart"
                 android:textSize="24sp"
-                android:textColor="@color/app_text"
+                android:textColor="?attr/appText"
                 android:cursorVisible="true"
                 android:inputType="none"
                 android:hint="اینجا با فونت خودتان بنویسید..." />
@@ -182,18 +182,18 @@
             android:layout_height="wrap_content"
             android:text="در حال خواندن فونت..."
             android:textSize="12sp"
-            android:textColor="@color/app_secondary_text"
+            android:textColor="?attr/appSecondaryText"
             android:gravity="center"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
-            android:background="@color/app_background"/>
+            android:background="?attr/appBackground"/>
 
         <!-- کیبورد سفارشی -->
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="@color/app_background">
+            android:background="?attr/appBackground">
 
             <com.example.persianfontkeyboard.CustomKeyboardView
                 android:id="@+id/customKeyboard"
@@ -209,9 +209,9 @@
         android:layout_width="280dp"
         android:layout_height="match_parent"
         android:layout_gravity="right"
-        android:background="@color/app_surface"
-        app:itemIconTint="@color/app_primary"
-        app:itemTextColor="@color/app_text"
+        android:background="?attr/appSurface"
+        app:itemIconTint="?attr/appPrimary"
+        app:itemTextColor="?attr/appText"
         app:menu="@menu/drawer_menu" />
 
 </androidx.drawerlayout.widget.DrawerLayout>

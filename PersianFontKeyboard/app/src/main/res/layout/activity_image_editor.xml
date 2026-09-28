@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/app_background">
+    android:background="?attr/appBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,7 +13,7 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:padding="8dp"
-        android:background="@color/app_toolbar">
+        android:background="?attr/appToolbar">
 
         <ImageButton
             android:id="@+id/btnBackEditor"
@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="نوشتن روی عکس"
-            android:textColor="@color/app_toolbar_text"
+            android:textColor="?attr/appToolbarText"
             android:textStyle="bold"
             android:textSize="13sp"
             android:paddingStart="8dp"/>
@@ -46,7 +46,7 @@
             android:paddingBottom="4dp"
             android:text="ذخیره"
             android:textSize="11sp"
-            android:textColor="@color/app_toolbar_text"
+            android:textColor="?attr/appToolbarText"
             android:backgroundTint="#2E7D32"/>
     </LinearLayout>
 
@@ -55,7 +55,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@color/app_background"/>
+        android:background="?attr/appBackground"/>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -72,8 +72,8 @@
             android:minHeight="0dp"
             android:textSize="11sp"
             android:text="انتخاب عکس"
-            android:textColor="@color/app_toolbar_text"
-            android:backgroundTint="#1565C0"
+            android:textColor="?attr/appToolbarText"
+            android:backgroundTint="?attr/appAccent"
             android:layout_marginEnd="4dp"/>
 
         <Button
@@ -84,8 +84,8 @@
             android:minHeight="0dp"
             android:textSize="11sp"
             android:text="افزودن / ویرایش متن"
-            android:textColor="@color/app_toolbar_text"
-            android:backgroundTint="#6A1B9A"/>
+            android:textColor="?attr/appToolbarText"
+            android:backgroundTint="?attr/appAccent"/>
     </LinearLayout>
 
     <LinearLayout
@@ -100,7 +100,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="سایز متن:"
-            android:textColor="@color/app_toolbar_text"
+            android:textColor="?attr/appToolbarText"
             android:textSize="11sp"/>
 
         <SeekBar
@@ -123,7 +123,7 @@
             android:id="@+id/colorWhite"
             android:layout_width="28dp"
             android:layout_height="28dp"
-            android:background="@color/app_surface"
+            android:background="?attr/appSurface"
             android:layout_margin="5dp"/>
 
         <View

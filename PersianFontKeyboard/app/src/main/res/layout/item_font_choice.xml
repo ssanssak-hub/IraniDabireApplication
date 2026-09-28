@@ -23,7 +23,7 @@
         android:layout_weight="1"
         android:layout_marginStart="8dp"
         android:textSize="18sp"
-        android:textColor="@color/app_primary"
+        android:textColor="?attr/appPrimary"
         android:textDirection="rtl"
         android:gravity="right"
         android:maxLines="1"

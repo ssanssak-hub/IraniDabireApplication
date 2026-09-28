@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:background="@color/app_surface">
- <TextView android:id="@+id/subtitleSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="اندازه: ۳۲sp" android:textColor="@color/app_text" android:textSize="13sp"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:background="?attr/appSurface">
+ <TextView android:id="@+id/subtitleSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="اندازه: ۳۲sp" android:textColor="?attr/appText" android:textSize="13sp"/>
  <SeekBar android:id="@+id/subtitleSizeSeek" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="84" android:progress="20"/>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="محل قرارگیری" android:textColor="@color/app_text" android:textSize="12sp" android:paddingTop="8dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="محل قرارگیری" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
  <Spinner android:id="@+id/subtitlePositionSpinner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="رنگ" android:textColor="@color/app_text" android:textSize="12sp" android:paddingTop="8dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="رنگ" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
  <Button android:id="@+id/subtitleColorButton" android:layout_width="match_parent" android:layout_height="44dp" android:text="انتخاب رنگ"/>
 </LinearLayout>

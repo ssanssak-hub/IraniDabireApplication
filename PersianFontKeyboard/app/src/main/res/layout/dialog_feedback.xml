@@ -11,7 +11,7 @@
         android:text="نوع درخواست:"
         android:textSize="14sp"
         android:textStyle="bold"
-        android:textColor="@color/app_primary"
+        android:textColor="?attr/appPrimary"
         android:layout_marginBottom="8dp"/>
 
     <RadioGroup
@@ -47,7 +47,7 @@
         android:text="متن پیام:"
         android:textSize="14sp"
         android:textStyle="bold"
-        android:textColor="@color/app_primary"
+        android:textColor="?attr/appPrimary"
         android:layout_marginTop="16dp"
         android:layout_marginBottom="8dp"/>
 
@@ -59,7 +59,7 @@
         android:gravity="top|right"
         android:textDirection="rtl"
         android:inputType="textMultiLine"
-        android:background="@color/app_background"
+        android:background="?attr/appBackground"
         android:padding="10dp"
         android:hint="پیام خود را اینجا بنویسید..." />
 
