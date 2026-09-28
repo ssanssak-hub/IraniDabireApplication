@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -31,7 +33,7 @@ jobs:
           cache-read-only: false
           validate-wrappers: false
 
-      # ✅ حالا که کش restore شده، فایل‌های خراب رو پاک می‌کنیم
+      # ✅ پاک‌سازی کش خراب
       - name: Clean broken Gradle jars cache
         working-directory: ${{ github.workspace }}
         run: |
@@ -76,7 +78,7 @@ jobs:
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-      # ✅ خواندن خودکار نسخه از app/build.gradle
+      # ✅ خواندن خودکار نسخه
       - name: Read app version from build.gradle
         id: app_version
         run: |
@@ -87,6 +89,61 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "📱 نسخه اپلیکیشن: $VERSION"
+
+      # ✅ تولید Changelog خودکار
+      - name: Generate Changelog
+        id: changelog
+        working-directory: ${{ github.workspace }}
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          if [ -z "$PREV_TAG" ]; then
+            echo "📝 هیچ tag قبلی نیست، ۲۰ commit آخر رو استفاده می‌کنیم"
+            COMMITS=$(git log --pretty=format:"%s" -20)
+          else
+            echo "📝 مقایسه با $PREV_TAG"
+            COMMITS=$(git log --pretty=format:"%s" ${PREV_TAG}..HEAD)
+          fi
+
+          # دسته‌بندی commitها
+          FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || echo "")
+          FIXES=$(echo "$COMMITS" | grep -E "^fix(\(.+\))?:" | sed -E 's/^fix(\(.+\))?:\s*/- 🐛 /' || echo "")
+          DOCS=$(echo "$COMMITS" | grep -E "^docs(\(.+\))?:" | sed -E 's/^docs(\(.+\))?:\s*/- 📚 /' || echo "")
+          STYLE=$(echo "$COMMITS" | grep -E "^(style|refactor|perf)(\(.+\))?:" | sed -E 's/^(style|refactor|perf)(\(.+\))?:\s*/- 🔧 /' || echo "")
+          OTHERS=$(echo "$COMMITS" | grep -vE "^(feat|fix|docs|style|refactor|perf|chore|build|ci)(\(.+\))?:" | sed 's/^/- /' || echo "")
+
+          {
+            echo "CHANGELOG<<CHANGELOG_EOF"
+            echo ""
+            if [ -n "$FEATURES" ]; then
+              echo "### ✨ ویژگی‌های جدید"
+              echo "$FEATURES"
+              echo ""
+            fi
+            if [ -n "$FIXES" ]; then
+              echo "### 🐛 رفع باگ"
+              echo "$FIXES"
+              echo ""
+            fi
+            if [ -n "$DOCS" ]; then
+              echo "### 📚 مستندات"
+              echo "$DOCS"
+              echo ""
+            fi
+            if [ -n "$STYLE" ]; then
+              echo "### 🔧 بهبودها"
+              echo "$STYLE"
+              echo ""
+            fi
+            if [ -n "$OTHERS" ]; then
+              echo "### 📌 سایر تغییرات"
+              echo "$OTHERS"
+              echo ""
+            fi
+            echo "CHANGELOG_EOF"
+          } >> $GITHUB_OUTPUT
+
+          echo "✅ Changelog ساخته شد"
 
       - name: Decode release keystore
         run: |
@@ -110,24 +167,26 @@ jobs:
             exit ${PIPESTATUS[0]}
           fi
 
-      # ✅ تغییر نام APK و AAB
+      # ✅ تغییر نام فایل‌ها + محاسبه حجم
       - name: Rename APK & AAB
+        id: files
         run: |
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           BUILD_NUM="${{ github.run_number }}"
           mkdir -p renamed
 
-          # ===== APK =====
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script.apk"
 
-          # ===== AAB (فقط برای مخزن اصلی) =====
           cp app/build/outputs/bundle/release/app-release.aab \
              "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
           cp app/build/outputs/bundle/release/app-release.aab \
              "renamed/dabire_irani_iranian_script.aab"
+
+          APK_SIZE=$(du -h "renamed/dabire_irani_iranian_script.apk" | cut -f1)
+          echo "APK_SIZE=$APK_SIZE" >> $GITHUB_OUTPUT
 
           echo "✅ فایل‌ها آماده شدند:"
           ls -la renamed/
@@ -156,29 +215,23 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "🗑️  در حال حذف Release های قبلی از مخزن اصلی..."
-
           RELEASES=$(curl -s -X GET \
             -H "Authorization: token $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/releases?per_page=100")
-
           echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
             if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
               echo "  ➜ حذف Release: $tag (id=$id)"
-              curl -s -X DELETE \
-                -H "Authorization: token $GITHUB_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
+              curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/releases/$id"
-              curl -s -X DELETE \
-                -H "Authorization: token $GITHUB_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
+              curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/git/refs/tags/$tag"
             fi
           done
           echo "✅ تمام Release های قبلی مخزن اصلی حذف شدند"
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۲: ساخت Release جدید در مخزن مبدأ (APK + AAB)
+      # بخش ۲: ساخت Release جدید در مخزن مبدأ (APK + AAB + Changelog)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
         uses: softprops/action-gh-release@v2
@@ -189,7 +242,21 @@ jobs:
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.aab
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.aab
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
-          name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
+          name: "دبیره ایرانی ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
+          body: |
+            ## 📦 دبیره ایرانی - نسخه ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+
+            ${{ steps.changelog.outputs.CHANGELOG }}
+
+            ---
+
+            ### 📥 دانلود
+            - **APK** (اندروید): `dabire_irani_iranian_script.apk`
+            - **AAB** (کافه‌بازار/پلی): `dabire_irani_iranian_script.aab`
+
+            ### 🔗 لینک‌های مرتبط
+            - [📥 صفحه دانلود](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
+            - [🐛 گزارش باگ](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)
           draft: false
           prerelease: false
         env:
@@ -205,29 +272,23 @@ jobs:
         run: |
           DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
           echo "🗑️  در حال حذف Release های قبلی از مخزن مقصد: $DEST_REPO"
-
           RELEASES=$(curl -s -X GET \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$DEST_REPO/releases?per_page=100")
-
           echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
             if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
               echo "  ➜ حذف Release: $tag (id=$id)"
-              curl -s -X DELETE \
-                -H "Authorization: token $DESTINATION_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
+              curl -s -X DELETE -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/$DEST_REPO/releases/$id"
-              curl -s -X DELETE \
-                -H "Authorization: token $DESTINATION_TOKEN" \
-                -H "Accept: application/vnd.github+json" \
+              curl -s -X DELETE -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/$DEST_REPO/git/refs/tags/$tag"
             fi
           done
           echo "✅ تمام Release های قبلی مخزن مقصد حذف شدند"
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۴: ساخت Release جدید در مخزن مقصد (فقط APK)
+      # بخش ۴: ساخت Release جدید در مخزن مقصد (فقط APK + Changelog)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in secondary repo
         uses: softprops/action-gh-release@v2
@@ -238,14 +299,23 @@ jobs:
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
-          name: "dabire irani - iranian script ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
+          name: "دبیره ایرانی ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
+          body: |
+            ## 📦 دبیره ایرانی - نسخه ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+
+            ${{ steps.changelog.outputs.CHANGELOG }}
+
+            ---
+
+            ### 📥 دانلود
+            **[⬇️ دانلود مستقیم APK](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest/download/dabire_irani_iranian_script.apk)**
           draft: false
           prerelease: false
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۵: آپدیت خودکار README مخزن مقصد
+      # بخش ۵: آپدیت خودکار README + اسکرین‌شات‌ها در مخزن مقصد
       # ═══════════════════════════════════════════════════════
-      - name: Update secondary repo README
+      - name: Update secondary repo README & Screenshots
         working-directory: ${{ github.workspace }}
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
@@ -253,17 +323,30 @@ jobs:
           DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           BUILD_NUM="${{ github.run_number }}"
+          CHANGELOG="${{ steps.changelog.outputs.CHANGELOG }}"
           TODAY=$(date +'%Y-%m-%d')
 
-          echo "📝 در حال ساخت README برای نسخه ${VERSION}.${BUILD_NUM}..."
-
+          echo "📝 در حال ساخت README..."
           cat > README.md <<EOF
           # دبیره ایرانی
 
           [![Latest Release](https://img.shields.io/github/v/release/${DEST_REPO}?label=آخرین%20نسخه&color=blue&style=for-the-badge)](https://github.com/${DEST_REPO}/releases/latest)
           [![Downloads](https://img.shields.io/github/downloads/${DEST_REPO}/total?label=کل%20دانلودها&color=green&style=for-the-badge)](https://github.com/${DEST_REPO}/releases)
+          [![Telegram](https://img.shields.io/badge/Telegram-@dabireirani-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/dabireirani)
 
           کیبورد و واژه‌پرداز دبیره‌های کهن ایرانی، با پشتیبانی از خط میخی پارسی باستان، پهلوی، اوستایی، مانوی و ده‌ها دبیره دیگر.
+
+          ---
+
+          ## 📸 تصاویر اپلیکیشن
+
+          <div align="center">
+            <img src="screenshots/1-home.png" width="180" alt="صفحه اصلی" />
+            <img src="screenshots/2-menu.png" width="180" alt="منوی کناری" />
+            <img src="screenshots/3-oldpersianpictures.png" width="180" alt="دبیره‌های باستانی" />
+            <img src="screenshots/4-sendsuggest.png" width="180" alt="ارسال پیشنهاد" />
+            <img src="screenshots/5-createsubtitles.png" width="180" alt="ساخت زیرنویس" />
+          </div>
 
           ---
 
@@ -274,6 +357,12 @@ jobs:
           ### [⬇️ دانلود مستقیم APK](https://github.com/${DEST_REPO}/releases/latest/download/dabire_irani_iranian_script.apk)
 
           برای مشاهده سایر نسخه‌ها به [صفحه Releases](https://github.com/${DEST_REPO}/releases) مراجعه کنید.
+
+          ---
+
+          ## 🆕 تغییرات آخرین نسخه
+
+          ${CHANGELOG}
 
           ---
 
@@ -295,9 +384,16 @@ jobs:
           2. در تنظیمات گوشی، اجازه نصب از **منابع ناشناس** را فعال کنید
           3. روی فایل APK بزنید و نصب کنید
 
-          > **نکته:** این اپلیکیشن خارج از Google Play توزیع می‌شود، بنابراین اندروید ممکن است هشدار «منبع ناشناس» نمایش دهد. این کاملاً طبیعی است و برای همه‌ی اپ‌های خارج از پلی‌استور اتفاق می‌افتد.
+          > **نکته:** این اپلیکیشن خارج از Google Play توزیع می‌شود، بنابراین اندروید ممکن است هشدار «منبع ناشناس» نمایش دهد. این کاملاً طبیعی است.
 
           **نیازمندی:** اندروید ۷ (API 24) یا بالاتر
+
+          ---
+
+          ## 📢 ارتباط با ما
+
+          - 📣 کانال تلگرام: [@dabireirani](https://t.me/dabireirani)
+          - 🐛 گزارش باگ: [Issues](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)
 
           ---
 
@@ -319,9 +415,46 @@ jobs:
 
           sed -i 's/^          //' README.md
 
-          echo "📄 محتوای README ساخته شد:"
-          head -30 README.md
+          # ═══════════════════════════════════════════════════════
+          # آپلود اسکرین‌شات‌ها از مخزن اصلی به مخزن مقصد
+          # ═══════════════════════════════════════════════════════
+          echo "📸 در حال بررسی اسکرین‌شات‌ها..."
+          if [ -d "screenshots" ]; then
+            echo "✅ پوشه screenshots پیدا شد"
+            for IMG in screenshots/*.png screenshots/*.jpg screenshots/*.jpeg; do
+              [ -f "$IMG" ] || continue
+              FILENAME=$(basename "$IMG")
+              echo "  ➜ آپلود $FILENAME"
 
+              IMG_CONTENT=$(base64 -w 0 "$IMG")
+
+              IMG_SHA=$(curl -s \
+                -H "Authorization: token $DESTINATION_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
+                | jq -r '.sha // empty')
+
+              if [ -n "$IMG_SHA" ] && [ "$IMG_SHA" != "null" ]; then
+                IMG_JSON=$(jq -n --arg msg "docs: update $FILENAME" --arg content "$IMG_CONTENT" --arg sha "$IMG_SHA" \
+                  '{message: $msg, content: $content, sha: $sha}')
+              else
+                IMG_JSON=$(jq -n --arg msg "docs: add $FILENAME" --arg content "$IMG_CONTENT" \
+                  '{message: $msg, content: $content}')
+              fi
+
+              curl -s -X PUT \
+                -H "Authorization: token $DESTINATION_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${DEST_REPO}/contents/screenshots/${FILENAME}" \
+                -d "$IMG_JSON" > /dev/null
+            done
+          else
+            echo "⚠️ پوشه screenshots در مخزن اصلی وجود ندارد - رد شد"
+          fi
+
+          # ═══════════════════════════════════════════════════════
+          # آپلود README
+          # ═══════════════════════════════════════════════════════
           FILE_SHA=$(curl -s \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
@@ -331,17 +464,12 @@ jobs:
           CONTENT=$(base64 -w 0 README.md)
 
           if [ -n "$FILE_SHA" ] && [ "$FILE_SHA" != "null" ]; then
-            echo "🔄 README موجود است، در حال آپدیت..."
-            JSON=$(jq -n \
-              --arg msg "docs: update README for version ${VERSION}.${BUILD_NUM}" \
-              --arg content "$CONTENT" \
-              --arg sha "$FILE_SHA" \
+            JSON=$(jq -n --arg msg "docs: update README for version ${VERSION}.${BUILD_NUM}" \
+                          --arg content "$CONTENT" --arg sha "$FILE_SHA" \
               '{message: $msg, content: $content, sha: $sha}')
           else
-            echo "🆕 README وجود ندارد، در حال ساخت..."
-            JSON=$(jq -n \
-              --arg msg "docs: add README for version ${VERSION}.${BUILD_NUM}" \
-              --arg content "$CONTENT" \
+            JSON=$(jq -n --arg msg "docs: add README for version ${VERSION}.${BUILD_NUM}" \
+                          --arg content "$CONTENT" \
               '{message: $msg, content: $content}')
           fi
 
@@ -352,8 +480,49 @@ jobs:
             -d "$JSON")
 
           if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
-            echo "✅ README مخزن مقصد با موفقیت آپدیت شد برای نسخه ${VERSION}.${BUILD_NUM}"
-          else
-            echo "⚠️ هشدار: ممکن است README آپدیت نشده باشد"
-            echo "$RESPONSE" | jq '.'
+            echo "✅ README آپدیت شد"
           fi
+
+      # ═══════════════════════════════════════════════════════
+      # بخش ۶: ارسال نوتیفیکیشن به تلگرام
+      # ═══════════════════════════════════════════════════════
+      - name: Send Telegram Notification
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
+          APK_SIZE: ${{ steps.files.outputs.APK_SIZE }}
+          CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
+          STATUS: ${{ job.status }}
+        run: |
+          if [ "$STATUS" = "success" ]; then
+            EMOJI="✅"
+            TITLE="نسخه جدید دبیره ایرانی ساخته شد!"
+          else
+            EMOJI="❌"
+            TITLE="بیلد دبیره ایرانی ناموفق بود!"
+          fi
+
+          MESSAGE="${EMOJI} *${TITLE}*
+
+          📦 نسخه: \`${VERSION}.${BUILD_NUM}\`
+          📊 حجم APK: ${APK_SIZE:-نامشخص}
+
+          🔗 [📥 دانلود از GitHub](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
+
+          📝 *تغییرات این نسخه:*
+          ${CHANGELOG}
+
+          📅 $(date +'%Y-%m-%d %H:%M')"
+
+          curl -s -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            -d "text=${MESSAGE}" \
+            -d "parse_mode=Markdown" \
+            -d "disable_web_page_preview=false" \
+            | jq -r '.ok // "خطا در ارسال"'
+
+          echo "✅ نوتیفیکیشن تلگرام ارسال شد"
