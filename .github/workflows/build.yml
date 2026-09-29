@@ -103,26 +103,65 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "📱 نسخه اپلیکیشن: $VERSION"
 
-      # ✅ تولید Changelog خودکار
+      # ✅ تولید Changelog: اول RELEASE_NOTES.md (نوشتهٔ دستی)، بعد پیام کامیت‌ها
       - name: Generate Changelog
         id: changelog
         working-directory: ${{ github.workspace }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
 
-          if [ -z "$PREV_TAG" ]; then
-            echo "📝 هیچ tag قبلی نیست، ۲۰ commit آخر رو استفاده می‌کنیم"
-            COMMITS=$(git log --pretty=format:"%s" -20)
-          else
-            echo "📝 مقایسه با $PREV_TAG"
-            COMMITS=$(git log --pretty=format:"%s" ${PREV_TAG}..HEAD)
+          # ---------- ۱) استفاده از RELEASE_NOTES.md ----------
+          # شرط: فایل وجود داشته باشد، حداقل یک خط "- " داشته باشد،
+          # و از آخرین انتشار تغییر کرده باشد (تا یادداشت قدیمی دوباره منتشر نشود)
+          USE_NOTES=false
+          if [ -f RELEASE_NOTES.md ]; then
+            NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' RELEASE_NOTES.md)
+            if echo "$NOTES" | grep -qE "^[[:space:]]*- "; then
+              if [ -z "$PREV_TAG" ] || ! git diff --quiet "${PREV_TAG}..HEAD" -- RELEASE_NOTES.md; then
+                USE_NOTES=true
+              else
+                echo "ℹ️ RELEASE_NOTES.md از آخرین انتشار تغییر نکرده؛ از کامیت‌ها استفاده می‌شود"
+              fi
+            else
+              echo "ℹ️ RELEASE_NOTES.md مورد (خط شروع‌شده با '- ') ندارد؛ از کامیت‌ها استفاده می‌شود"
+            fi
           fi
 
-          FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || echo "")
-          FIXES=$(echo "$COMMITS" | grep -E "^fix(\(.+\))?:" | sed -E 's/^fix(\(.+\))?:\s*/- 🐛 /' || echo "")
-          DOCS=$(echo "$COMMITS" | grep -E "^docs(\(.+\))?:" | sed -E 's/^docs(\(.+\))?:\s*/- 📚 /' || echo "")
-          STYLE=$(echo "$COMMITS" | grep -E "^(style|refactor|perf)(\(.+\))?:" | sed -E 's/^(style|refactor|perf)(\(.+\))?:\s*/- 🔧 /' || echo "")
-          OTHERS=$(echo "$COMMITS" | grep -vE "^(feat|fix|docs|style|refactor|perf|chore|build|ci)(\(.+\))?:" | sed 's/^/- /' || echo "")
+          if [ "$USE_NOTES" = "true" ]; then
+            echo "📝 استفاده از RELEASE_NOTES.md"
+            {
+              echo "CHANGELOG<<CHANGELOG_EOF"
+              echo ""
+              printf '%s\n' "$NOTES"
+              echo ""
+              echo "CHANGELOG_EOF"
+            } >> $GITHUB_OUTPUT
+            echo "✅ Changelog از RELEASE_NOTES.md ساخته شد"
+            exit 0
+          fi
+
+          # ---------- ۲) پشتیبان: پیام کامیت‌ها ----------
+          if [ -z "$PREV_TAG" ]; then
+            echo "📝 هیچ tag قبلی نیست، ۲۰ commit آخر رو استفاده می‌کنیم"
+            COMMITS=$(git log --no-merges --pretty=format:"%s" -20)
+          else
+            echo "📝 مقایسه با $PREV_TAG"
+            COMMITS=$(git log --no-merges --pretty=format:"%s" ${PREV_TAG}..HEAD)
+          fi
+
+          # حذف پیام‌های پیش‌فرض و بی‌ارزش گیت‌هاب (Update X.kt ، Add files via upload ، ...)
+          COMMITS=$(echo "$COMMITS" | grep -vE "^(Update|Create|Delete|Rename|Add|Upload|Move) .*\.[A-Za-z0-9]{1,6}$|^(Add|Upload) (files|file|folder) via upload|^Merge |^Revert |\[skip ci\]" || true)
+
+          FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || true)
+          FIXES=$(echo "$COMMITS" | grep -E "^fix(\(.+\))?:" | sed -E 's/^fix(\(.+\))?:\s*/- 🐛 /' || true)
+          DOCS=$(echo "$COMMITS" | grep -E "^docs(\(.+\))?:" | sed -E 's/^docs(\(.+\))?:\s*/- 📚 /' || true)
+          STYLE=$(echo "$COMMITS" | grep -E "^(style|refactor|perf)(\(.+\))?:" | sed -E 's/^(style|refactor|perf)(\(.+\))?:\s*/- 🔧 /' || true)
+          OTHERS=$(echo "$COMMITS" | grep -vE "^(feat|fix|docs|style|refactor|perf|chore|build|ci)(\(.+\))?:" | grep -v '^[[:space:]]*$' | sed 's/^/- /' || true)
+
+          # اگر هیچ مورد معناداری نماند، یک خط عمومی بگذار تا changelog خالی نباشد
+          if [ -z "$FEATURES$FIXES$DOCS$STYLE$OTHERS" ]; then
+            STYLE="- 🔧 بهبودهای جزئی و افزایش پایداری برنامه"
+          fi
 
           {
             echo "CHANGELOG<<CHANGELOG_EOF"
@@ -331,11 +370,11 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+          CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
         run: |
           DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           BUILD_NUM="${{ github.run_number }}"
-          CHANGELOG="${{ steps.changelog.outputs.CHANGELOG }}"
           TODAY=$(date +'%Y-%m-%d')
 
           echo "📝 در حال ساخت README برای نسخه ${VERSION}.${BUILD_NUM}..."
