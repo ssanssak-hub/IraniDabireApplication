@@ -33,19 +33,9 @@ object ChangelogHelper {
     private const val TAG_KEY = "tag"
     private const val URL_KEY = "url"
 
-    private data class Release(
-        val tag: String,
-        val body: String,
-        val url: String
-    )
+    private data class Release(val tag: String, val body: String, val url: String)
+    private data class Section(val title: String, val icon: String, val items: List<String>)
 
-    private data class Section(
-        val title: String,
-        val icon: String,
-        val items: List<String>
-    )
-
-    // ✅ شنونده خالی برای دکمه‌ها (بدون ابهام)
     private val noOpListener = DialogInterface.OnClickListener { _, _ -> }
 
     /**
@@ -53,10 +43,43 @@ object ChangelogHelper {
      * تگ نسخهٔ نصب‌شدهٔ فعلی استفاده می‌شود. اگر پیدا نشد، آخرین Release نمایش داده می‌شود.
      */
     fun show(activity: Activity, tag: String? = null) {
-        val dialogView = buildLoadingView(activity)
+        // ✅ مرحله ۱: دیالوگ loading رو بساز و نشون بده
+        val loadingDialog = AlertDialog.Builder(activity)
+            .setView(buildLoadingView(activity))
+            .setCancelable(false)
+            .create()
 
+        loadingDialog.setOnShowListener {
+            loadingDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            loadingDialog.window?.setLayout(
+                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        loadingDialog.show()
+
+        // ✅ مرحله ۲: در پس‌زمینه داده رو بگیر
+        loadRelease(activity, tag) { release ->
+            // بستن دیالوگ loading
+            try {
+                if (loadingDialog.isShowing) loadingDialog.dismiss()
+            } catch (_: Exception) {}
+
+            if (activity.isFinishing || activity.isDestroyed) return@loadRelease
+
+            // ✅ مرحله ۳: دیالوگ جدید با محتوا یا خطا بساز
+            if (release == null) {
+                showErrorDialog(activity)
+            } else {
+                showContentDialog(activity, release)
+            }
+        }
+    }
+
+    private fun showErrorDialog(activity: Activity) {
         val dialog = AlertDialog.Builder(activity)
-            .setView(dialogView)
+            .setView(buildErrorView(activity))
             .setNegativeButton("بستن", noOpListener)
             .create()
 
@@ -69,35 +92,28 @@ object ChangelogHelper {
         }
 
         dialog.show()
+    }
 
-        loadRelease(activity, tag) { release ->
-            if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return@loadRelease
+    private fun showContentDialog(activity: Activity, release: Release) {
+        val dialog = AlertDialog.Builder(activity)
+            .setView(buildContentView(activity, release))
+            .setPositiveButton("صفحه Release", null)
+            .setNegativeButton("بستن", noOpListener)
+            .create()
 
-            if (release == null) {
-                dialog.setView(buildErrorView(activity))
-                // ✅ استفاده از شنونده خالی
-                dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", noOpListener)
-                dialog.window?.setLayout(
-                    (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                return@loadRelease
-            }
-
-            dialog.setView(buildContentView(activity, release))
-
-            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "صفحه Release") { _, _ ->
-                openUrl(activity, release.url)
-            }
-
-            // ✅ استفاده از شنونده خالی
-            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "بستن", noOpListener)
-
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
             dialog.window?.setLayout(
                 (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
                 (activity.resources.displayMetrics.heightPixels * 0.88f).toInt()
             )
+
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                openUrl(activity, release.url)
+            }
         }
+
+        dialog.show()
     }
 
     private fun buildLoadingView(context: Context): View {
@@ -257,7 +273,6 @@ object ChangelogHelper {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 12))
-            // ✅ اصلاح: android.R.attr.colorBackground به‌جای Material
             background = roundedBackground(
                 context,
                 color(context, android.R.attr.colorBackground),
@@ -281,7 +296,6 @@ object ChangelogHelper {
 
         val count = text(context, "${section.items.size}", 11f, true)
         count.gravity = Gravity.CENTER
-        count.setTextColor(primaryColor(context))
         count.background = roundedBackground(context, primaryColor(context), 50)
         count.setTextColor(ContextCompat.getColor(context, android.R.color.white))
         heading.addView(count, LinearLayout.LayoutParams(dp(context, 32), dp(context, 28)))
@@ -396,9 +410,7 @@ object ChangelogHelper {
             if (line.startsWith("### ")) {
                 flush()
                 val heading = line.removePrefix("### ").trim()
-                // ✅ با code point کار می‌کنیم، نه Char: ایموجی‌هایی مثل 🐛 🔧 📚 📌
-                // دو واحد UTF-16 (surrogate pair) هستند و با firstOrNull() نصفه می‌شدند.
-                // حروف فارسی/عربی (زیر U+2100) هم ایموجی حساب نمی‌شوند.
+                // ✅ با code point کار می‌کنیم، نه Char: ایموجی‌ها surrogate pair هستند
                 val cp = if (heading.isNotEmpty()) heading.codePointAt(0) else 0
                 if (cp >= 0x2100) {
                     val emoji = String(Character.toChars(cp))
