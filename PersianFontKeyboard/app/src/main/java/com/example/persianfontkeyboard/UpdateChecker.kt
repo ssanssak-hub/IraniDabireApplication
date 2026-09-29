@@ -3,10 +3,12 @@ package com.example.persianfontkeyboard
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -44,6 +46,10 @@ object UpdateChecker {
     // جلوگیری از دانلود هم‌زمان/تکراری (مثلاً بعد از چرخش صفحه یا تغییر تم)
     private const val DOWNLOAD_GUARD_MS = 10 * 60 * 1000L
     @Volatile private var downloadStartedAt = 0L
+
+    // نتیجهٔ نصب از طریق PackageInstaller به این اکشن برمی‌گردد
+    private const val ACTION_INSTALL_STATUS = "com.example.persianfontkeyboard.INSTALL_STATUS"
+    @Volatile private var installReceiver: BroadcastReceiver? = null
 
     private fun isDownloadInProgress(): Boolean =
         downloadStartedAt != 0L &&
@@ -296,7 +302,175 @@ object UpdateChecker {
     // ═══════════════════════════════════════════════════════════
     // ✅ FIX: باز کردن صریح نصب‌کننده به‌جای خود اپ
     // ═══════════════════════════════════════════════════════════
+    /** آیا دسترسی «نصب برنامه‌های ناشناس» برای این اپ داده شده؟ */
+    fun hasInstallAccess(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+
+    /**
+     * هنگام فعال‌کردن بروزرسانی خودکار صدا زده می‌شود و دسترسی نصب را می‌خواهد.
+     * [onOpenSettings] وقتی صدا زده می‌شود که کاربر به صفحهٔ تنظیمات می‌رود،
+     * و [onCancel] وقتی که انصراف می‌دهد.
+     */
+    fun requestInstallAccess(
+        activity: Activity,
+        onOpenSettings: () -> Unit,
+        onCancel: () -> Unit
+    ) {
+        try {
+            AlertDialog.Builder(activity)
+                .setTitle("دسترسی نصب خودکار")
+                .setMessage(
+                    "برای اینکه نسخه‌های جدید بدون دردسر دانلود و نصب شوند، اندروید باید اجازهٔ " +
+                    "«نصب برنامه‌ها» را به دبیره ایرانی بدهد.\n\n" +
+                    "در صفحهٔ بعد، گزینهٔ «اجازه دادن از این منبع» را روشن کنید و برگردید."
+                )
+                .setCancelable(false)
+                .setPositiveButton("دادن دسترسی") { _, _ ->
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                            data = Uri.parse("package:${activity.packageName}")
+                        }
+                        onOpenSettings()
+                        activity.startActivity(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(activity, "باز کردن تنظیمات ممکن نشد", Toast.LENGTH_SHORT).show()
+                        onCancel()
+                    }
+                }
+                .setNegativeButton("انصراف") { _, _ -> onCancel() }
+                .show()
+        } catch (_: Exception) {
+            onCancel()
+        }
+    }
+
+    /**
+     * نصب با PackageInstaller. در اندروید ۱۲ به بالا اگر شرایط سیستم فراهم باشد،
+     * بدون نمایش صفحهٔ تأیید نصب می‌شود؛ در غیر این صورت همان صفحهٔ تأیید سیستم باز می‌شود.
+     * اگر خودِ ساخت نشست خطا بدهد، به روش قدیمی (باز کردن نصب‌کننده) برمی‌گردیم.
+     */
     private fun installApk(context: Context, apkFile: File, onError: (String) -> Unit) {
+        if (!apkFile.exists() || apkFile.length() == 0L) {
+            onError("فایل دانلود شده معتبر نیست")
+            return
+        }
+        if (!installWithSession(context, apkFile, onError)) {
+            installApkViaIntent(context, apkFile, onError)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun Intent.confirmIntent(): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        } else {
+            getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        }
+
+    private fun unregisterInstallReceiver(context: Context) {
+        val old = installReceiver ?: return
+        installReceiver = null
+        try { context.unregisterReceiver(old) } catch (_: Exception) {}
+    }
+
+    /** @return true اگر نشست نصب با موفقیت ساخته و commit شد */
+    private fun installWithSession(
+        context: Context,
+        apkFile: File,
+        onError: (String) -> Unit
+    ): Boolean {
+        val installer = context.packageManager.packageInstaller
+        var sessionId = -1
+        return try {
+            val params = PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL
+            ).apply {
+                setAppPackageName(context.packageName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+            }
+
+            sessionId = installer.createSession(params)
+            val session = installer.openSession(sessionId)
+            session.use { sess ->
+                apkFile.inputStream().use { input ->
+                    sess.openWrite("update.apk", 0, apkFile.length()).use { out ->
+                        input.copyTo(out)
+                        sess.fsync(out)
+                    }
+                }
+
+                // receiver نتیجه را قبل از commit ثبت می‌کنیم تا چیزی از دست نرود
+                unregisterInstallReceiver(context)
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(ctx: Context, intent: Intent) {
+                        val status = intent.getIntExtra(
+                            PackageInstaller.EXTRA_STATUS,
+                            PackageInstaller.STATUS_FAILURE
+                        )
+                        when (status) {
+                            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                                // سیستم نصب بی‌صدا را نپذیرفت؛ صفحهٔ تأیید را نشان بده
+                                val confirm = intent.confirmIntent()
+                                if (confirm != null) {
+                                    try {
+                                        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        ctx.startActivity(confirm)
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "Cannot open install confirmation", e)
+                                        unregisterInstallReceiver(ctx)
+                                        onError("باز کردن صفحهٔ تأیید نصب ممکن نشد")
+                                    }
+                                }
+                                // منتظر نتیجهٔ نهایی می‌مانیم
+                            }
+                            PackageInstaller.STATUS_SUCCESS -> {
+                                unregisterInstallReceiver(ctx)
+                            }
+                            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                                // کاربر نصب را لغو کرد؛ خطا نیست
+                                unregisterInstallReceiver(ctx)
+                            }
+                            else -> {
+                                unregisterInstallReceiver(ctx)
+                                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                                Log.e(TAG, "Install failed: status=$status msg=$msg")
+                                onError("نصب ناموفق بود (کد: $status)")
+                            }
+                        }
+                    }
+                }
+                installReceiver = receiver
+                ContextCompat.registerReceiver(
+                    context,
+                    receiver,
+                    IntentFilter(ACTION_INSTALL_STATUS),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+
+                val statusIntent = Intent(ACTION_INSTALL_STATUS).setPackage(context.packageName)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                val pending = PendingIntent.getBroadcast(context, sessionId, statusIntent, flags)
+                sess.commit(pending.intentSender)
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Session install failed, falling back to intent", e)
+            unregisterInstallReceiver(context)
+            if (sessionId != -1) {
+                try { installer.abandonSession(sessionId) } catch (_: Exception) {}
+            }
+            false
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // روش قدیمی: باز کردن صریح نصب‌کنندهٔ سیستم (fallback)
+    // ═══════════════════════════════════════════════════════════
+    private fun installApkViaIntent(context: Context, apkFile: File, onError: (String) -> Unit) {
         try {
             if (!apkFile.exists() || apkFile.length() == 0L) {
                 onError("فایل دانلود شده معتبر نیست")
