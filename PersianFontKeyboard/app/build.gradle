@@ -89,6 +89,9 @@ dependencies {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
 
+    // چک دوره‌ای نسخهٔ جدید در پس‌زمینه (بروزرسانی خودکار)
+    implementation 'androidx.work:work-runtime:2.9.1'
+
     // برای چسباندن زیرنویس روی فیلم (Hardsub). این fork نگهداری‌شده‌ی جامعه است
     // چون نسخه‌ی اصلی FFmpegKit در سال ۱۴۰۴ (۲۰۲۵) به‌طور رسمی متوقف شد.
     // نسخه‌ی full از نظر لایسنس LGPL-3.0 است (مناسب برنامه‌ی انحصاری/غیرمتن‌باز)؛
