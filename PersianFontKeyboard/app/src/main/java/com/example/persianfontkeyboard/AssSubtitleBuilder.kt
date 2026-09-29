@@ -26,7 +26,16 @@ enum class SubtitleEffect(val displayName: String) {
     BLUR_IN("محو به واضح (بلور)"),
     WAVE("موج"),
     ELASTIC("کشسان / فنری"),
-    NEON_GLOW("درخشش نئونی")
+    NEON_GLOW("درخشش نئونی"),
+    ZOOM_OUT("کوچک شدن از بزرگ"),
+    SPIN_IN("چرخش کامل"),
+    FLIP("ورق زدن (Flip)"),
+    WIPE_RIGHT("پرده از راست (Wipe)"),
+    GLITCH("گلیچ"),
+    RAINBOW("رنگین‌کمان"),
+    DROP_SHADOW("فرود با سایه"),
+    HEARTBEAT("ضربان"),
+    WORD_BY_WORD("کلمه به کلمه")
 }
 
 object AssSubtitleBuilder {
@@ -41,13 +50,18 @@ object AssSubtitleBuilder {
         lines.sortedBy { it.startSeconds }.forEach { line ->
             when (style.effect) {
                 SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line))
-                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect)))
+                SubtitleEffect.WORD_BY_WORD -> sb.append(buildWordByWordDialogues(line))
+                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style.textColor)))
             }
         }
         return sb.toString()
     }
 
-    private fun effectTag(effect: SubtitleEffect): String? = when (effect) {
+    /** رنگ در قالب تگ ASS (بدون آلفا): &HBBGGRR& */
+    private fun assTagColor(c: Int): String =
+        String.format(Locale.US, "&H%02X%02X%02X&", android.graphics.Color.blue(c), android.graphics.Color.green(c), android.graphics.Color.red(c))
+
+    private fun effectTag(effect: SubtitleEffect, textColor: Int): String? = when (effect) {
         SubtitleEffect.NONE -> null
         SubtitleEffect.FADE -> "\\fad(300,300)"
         SubtitleEffect.ZOOM_IN -> "\\fscx10\\fscy10\\t(0,280,\\fscx100\\fscy100)"
@@ -64,7 +78,15 @@ object AssSubtitleBuilder {
         SubtitleEffect.WAVE -> "\\t(0,150,\\fry8)\\t(150,300,\\fry-8)\\t(300,450,\\fry4)\\t(450,600,\\fry0)"
         SubtitleEffect.ELASTIC -> "\\fscx130\\fscy130\\t(0,150,\\fscx85\\fscy85)\\t(150,260,\\fscx108\\fscy108)\\t(260,340,\\fscx100\\fscy100)"
         SubtitleEffect.NEON_GLOW -> "\\t(0,260,\\bord1\\3c&HFF00FF&)\\t(260,520,\\bord4\\3c&H00FFFF&)\\t(520,780,\\bord1\\3c&HFF00FF&)"
-        SubtitleEffect.TYPEWRITER -> null
+        SubtitleEffect.ZOOM_OUT -> "\\fscx240\\fscy240\\fad(200,0)\\t(0,320,\\fscx100\\fscy100)"
+        SubtitleEffect.SPIN_IN -> "\\frz360\\fscx30\\fscy30\\t(0,450,\\frz0\\fscx100\\fscy100)"
+        SubtitleEffect.FLIP -> "\\frx90\\t(0,350,\\frx0)"
+        SubtitleEffect.WIPE_RIGHT -> "\\clip(1280,0,1280,720)\\t(0,420,\\clip(0,0,1280,720))"
+        SubtitleEffect.GLITCH -> "\\t(0,60,\\frz2\\3c&H0000FF&)\\t(60,120,\\frz-2\\3c&HFFFF00&)\\t(120,180,\\frz1\\3c&HFF00FF&)\\t(180,240,\\frz0\\3c&H000000&)"
+        SubtitleEffect.RAINBOW -> "\\t(0,250,\\1c&H00FFFF&)\\t(250,500,\\1c&H00FF00&)\\t(500,750,\\1c&HFFFF00&)\\t(750,1000,\\1c&HFF00FF&)\\t(1000,1250,\\1c${assTagColor(textColor)})"
+        SubtitleEffect.DROP_SHADOW -> "\\shad14\\fscx112\\fscy112\\t(0,350,\\shad1\\fscx100\\fscy100)"
+        SubtitleEffect.HEARTBEAT -> "\\t(0,200,\\fscx112\\fscy112)\\t(200,400,\\fscx100\\fscy100)\\t(400,600,\\fscx112\\fscy112)\\t(600,800,\\fscx100\\fscy100)"
+        SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD -> null
     }
 
     private fun buildSimpleDialogue(line: SubtitleLine, overrideTag: String?): String {
@@ -83,6 +105,37 @@ object AssSubtitleBuilder {
             val s = line.startSeconds + (i - 1) * per
             val e = if (i == fullText.length) line.endSeconds else line.startSeconds + i * per
             sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${fullText.substring(0, i).replace("\n", "\\N")}\n")
+        }
+        return sb.toString()
+    }
+
+    // ---------- افکت «کلمه به کلمه» ----------
+    // زمان‌بندی بین خروجی نهایی و پیش‌نمایش مشترک است تا هر دو یکسان دیده شوند.
+    fun wordsOf(text: String): List<String> = text.split(" ").filter { it.isNotEmpty() }
+
+    private fun wordTiming(line: SubtitleLine, n: Int): Double {
+        val duration = (line.endSeconds - line.startSeconds).coerceAtLeast(0.05)
+        return minOf(n * 0.28, duration * 0.6) / n
+    }
+
+    /** کلمه‌های قابل‌نمایش در لحظهٔ [sec] (برای پیش‌نمایش) */
+    fun wordsVisibleAt(line: SubtitleLine, sec: Double): List<String> {
+        val words = wordsOf(line.text)
+        if (words.size <= 1) return words
+        val per = wordTiming(line, words.size)
+        val count = (((sec - line.startSeconds) / per).toInt() + 1).coerceIn(1, words.size)
+        return words.take(count)
+    }
+
+    private fun buildWordByWordDialogues(line: SubtitleLine): String {
+        val words = wordsOf(line.text)
+        if (words.size <= 1) return buildSimpleDialogue(line, null)
+        val per = wordTiming(line, words.size)
+        val sb = StringBuilder()
+        for (i in 1..words.size) {
+            val s = line.startSeconds + (i - 1) * per
+            val e = if (i == words.size) line.endSeconds else line.startSeconds + i * per
+            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${words.take(i).joinToString(" ").replace("\n", "\\N")}\n")
         }
         return sb.toString()
     }
