@@ -2,6 +2,8 @@ package com.example.persianfontkeyboard
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -27,6 +29,7 @@ object ThemeManager {
     private const val PREFS = "app_prefs"
     private const val KEY_DARK = "dark_mode_enabled"
     private const val KEY_THEME = "app_theme_id"
+    private const val KEY_BACKGROUND_PATH = "keyboard_background_path"
 
     /** swatch: [پس‌زمینه، سطح، نوار بالا، رنگ اصلی] برای پیش‌نمایش در دیالوگ */
     class AppTheme(
@@ -76,7 +79,19 @@ object ThemeManager {
             intArrayOf(0xFF191724.toInt(), 0xFF1F1D2E.toInt(), 0xFF26233A.toInt(), 0xFFC4A7E7.toInt())),
         AppTheme("sunset", "غروب (Sunset)", R.style.Theme_PersianFontKeyboard_Sunset,
             intArrayOf(0xFFFFF5EB.toInt(), 0xFFFFE8D1.toInt(), 0xFFD9481F.toInt(), 0xFFD9481F.toInt()),
-            intArrayOf(0xFF1F1410.toInt(), 0xFF2E1D16.toInt(), 0xFF3A241B.toInt(), 0xFFFF8A5B.toInt()))
+            intArrayOf(0xFF1F1410.toInt(), 0xFF2E1D16.toInt(), 0xFF3A241B.toInt(), 0xFFFF8A5B.toInt())),
+        AppTheme("ocean", "اقیانوس (Ocean)", R.style.Theme_PersianFontKeyboard_Ocean,
+            intArrayOf(0xFFEAF7FB.toInt(), 0xFFD7EFF6.toInt(), 0xFF007C91.toInt(), 0xFF007C91.toInt()),
+            intArrayOf(0xFF071F26.toInt(), 0xFF0D303A.toInt(), 0xFF0F6B7A.toInt(), 0xFF4DD0E1.toInt())),
+        AppTheme("forest", "جنگل (Forest)", R.style.Theme_PersianFontKeyboard_Forest,
+            intArrayOf(0xFFF0F7EF.toInt(), 0xFFE1EFDE.toInt(), 0xFF2E7D32.toInt(), 0xFF2E7D32.toInt()),
+            intArrayOf(0xFF101B12.toInt(), 0xFF1B2A1D.toInt(), 0xFF2E6135.toInt(), 0xFF81C784.toInt())),
+        AppTheme("sakura", "ساکورا (Sakura)", R.style.Theme_PersianFontKeyboard_Sakura,
+            intArrayOf(0xFFFFF5F8.toInt(), 0xFFFFE4EC.toInt(), 0xFFC2185B.toInt(), 0xFFC2185B.toInt()),
+            intArrayOf(0xFF24151B.toInt(), 0xFF352027.toInt(), 0xFF7A2946.toInt(), 0xFFFF80AB.toInt())),
+        AppTheme("midnight", "نیمه‌شب (Midnight)", R.style.Theme_PersianFontKeyboard_Midnight,
+            intArrayOf(0xFFEFF3FF.toInt(), 0xFFE0E7FF.toInt(), 0xFF3949AB.toInt(), 0xFF3949AB.toInt()),
+            intArrayOf(0xFF0B1020.toInt(), 0xFF141B31.toInt(), 0xFF202B52.toInt(), 0xFF8EA2FF.toInt()))
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -88,11 +103,42 @@ object ThemeManager {
         return themes.firstOrNull { it.id == id } ?: themes[0]
     }
 
+    fun backgroundPath(c: Context): String? =
+        prefs(c).getString(KEY_BACKGROUND_PATH, null)
+            ?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+
+    fun setBackgroundPath(c: Context, path: String?) {
+        prefs(c).edit().apply {
+            if (path.isNullOrBlank()) remove(KEY_BACKGROUND_PATH)
+            else putString(KEY_BACKGROUND_PATH, path)
+        }.apply()
+    }
+
+    fun showThemeDownloadInfo(activity: Activity) {
+        val url = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
+        AlertDialog.Builder(activity)
+            .setTitle("دانلود تم")
+            .setMessage(
+                "تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. " +
+                "برای دریافت فایل‌ها و نسخه‌های جدید، صفحهٔ رسمی پروژه را باز کنید."
+            )
+            .setPositiveButton("باز کردن صفحهٔ دانلود") { _, _ ->
+                runCatching {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+            .setNegativeButton("باشه", null)
+            .show()
+    }
+
     private fun nightModeFor(dark: Boolean) =
         if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
 
     /** باید قبل از super.onCreate هر Activity صدا زده شود. */
     fun apply(activity: Activity) {
+        // پس‌زمینهٔ سراسری باید روی همهٔ Activityها نیز قابل اعمال باشد.
+        KeyboardBackgroundManager.ensureLifecycle(activity)
+
         val target = nightModeFor(isDark(activity))
         if (AppCompatDelegate.getDefaultNightMode() != target) {
             AppCompatDelegate.setDefaultNightMode(target)
@@ -108,7 +154,7 @@ object ThemeManager {
     }
 
     /** دیالوگ «تم اپلیکیشن» با انتخاب حالت روشن/تیره و فهرست تم‌ها. */
-    fun showPicker(activity: Activity) {
+    fun showPicker(activity: Activity, onPickBackground: () -> Unit = {}) {
         var dark = isDark(activity)
         var selected = currentTheme(activity).id
         val d = activity.resources.displayMetrics.density
@@ -141,6 +187,36 @@ object ThemeManager {
             addView(rbDark)
         }
         root.addView(modeGroup)
+
+        val actionsRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+
+        val downloadButton = android.widget.Button(activity).apply {
+            text = "دانلود تم"
+            setOnClickListener { showThemeDownloadInfo(activity) }
+        }
+        actionsRow.addView(downloadButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginEnd = dp(6)
+        })
+
+        val backgroundButton = android.widget.Button(activity).apply {
+            text = "انتخاب / تنظیم پس‌زمینه"
+            setOnClickListener {
+                onPickBackground()
+            }
+        }
+        actionsRow.addView(backgroundButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(actionsRow)
+
+        root.addView(TextView(activity).apply {
+            text = "پس‌زمینه فقط برای نمایش متن و کیبورد است و در PDF/عکس خروجی قرار نمی‌گیرد."
+            setTextColor(secondary)
+            textSize = 11f
+            setPadding(0, dp(4), 0, dp(4))
+        })
 
         root.addView(TextView(activity).apply {
             text = "تم رنگی"

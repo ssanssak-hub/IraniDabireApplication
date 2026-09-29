@@ -123,6 +123,7 @@ class CustomKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+
     fun setScripts(
         newScripts: List<ScriptBlock>,
         preferredScriptName: String? = null

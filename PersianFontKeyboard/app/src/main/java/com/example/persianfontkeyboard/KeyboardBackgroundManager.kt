@@ -1,0 +1,433 @@
+package com.example.persianfontkeyboard
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * مدیریت پس‌زمینهٔ تصویری.
+ *
+ * تصویر فقط برای نمایش UI است و هیچ‌وقت به دادهٔ متن یا موتورهای خروجی
+ * PDF/عکس/ویدئو اضافه نمی‌شود.
+ */
+object KeyboardBackgroundManager {
+
+    enum class Mode(val title: String) {
+        ORIGINAL("اصلی"),
+        BLURRED("بلور"),
+        FADED("محو"),
+        DARK("تیره"),
+        LIGHT("روشن"),
+        GRAYSCALE("سیاه‌وسفید")
+    }
+
+    private const val FILE_NAME = "keyboard_background.jpg"
+    private const val KEY_MODE = "keyboard_background_mode"
+    private const val KEY_APPLY_APP = "keyboard_background_apply_app"
+    private const val OVERLAY_TAG = "persian_keyboard_background_overlay"
+
+    @Volatile
+    private var lifecycleRegistered = false
+
+    fun saveSelectedImage(context: Context, source: Uri): Boolean {
+        return try {
+            val target = File(context.filesDir, FILE_NAME)
+            context.contentResolver.openInputStream(source)?.use { input ->
+                FileOutputStream(target).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return false
+
+            ThemeManager.setBackgroundPath(context, target.absolutePath)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun clear(context: Context) {
+        ThemeManager.backgroundPath(context)?.let { path ->
+            runCatching { File(path).delete() }
+        }
+        ThemeManager.setBackgroundPath(context, null)
+        setMode(context, Mode.ORIGINAL)
+        setApplyToWholeApp(context, false)
+        clearAppOverlay(context)
+    }
+
+    fun mode(context: Context): Mode =
+        runCatching {
+            Mode.valueOf(
+                context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                    .getString(KEY_MODE, Mode.ORIGINAL.name)
+                    ?: Mode.ORIGINAL.name
+            )
+        }.getOrDefault(Mode.ORIGINAL)
+
+    fun setMode(context: Context, value: Mode) {
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_MODE, value.name)
+            .apply()
+    }
+
+    fun isApplyToWholeApp(context: Context): Boolean =
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .getBoolean(KEY_APPLY_APP, false)
+
+    fun setApplyToWholeApp(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_APPLY_APP, enabled)
+            .apply()
+
+        if (enabled) {
+            registerLifecycle(context.applicationContext)
+            if (context is Activity) applyWholeApp(context)
+        } else if (context is Activity) {
+            clearAppOverlay(context)
+        }
+    }
+
+    /**
+     * این متد فقط Viewهای مربوط به نمایش کیبورد/متن را تغییر می‌دهد.
+     * ExportUtils و توابع خروجی از این drawable استفاده نمی‌کنند.
+     */
+    fun apply(context: Context, vararg views: View) {
+        val drawable = createDrawable(context) ?: return
+        views.forEach { view ->
+            view.background = cloneDrawable(drawable)
+        }
+    }
+
+    /**
+     * پس‌زمینه را به کل رابط Activity به‌صورت لایهٔ نمایشی اضافه می‌کند.
+     * این لایه در فایل‌های خروجی دخالت ندارد.
+     */
+    fun applyWholeApp(activity: Activity) {
+        if (!isApplyToWholeApp(activity)) {
+            clearAppOverlay(activity)
+            return
+        }
+
+        val drawable = createDrawable(activity) ?: run {
+            clearAppOverlay(activity)
+            return
+        }
+        val decor = activity.window.decorView as? ViewGroup ?: return
+
+        val overlay = findOverlay(decor)
+            ?: ImageView(activity).apply {
+                tag = OVERLAY_TAG
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                alpha = 0.22f
+            }.also {
+                val lp = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                decor.addView(it, lp)
+            }
+
+        overlay.background = null
+        overlay.setImageDrawable(cloneDrawable(drawable))
+        overlay.alpha = 0.22f
+        overlay.bringToFront()
+    }
+
+    fun clearAppOverlay(activity: Activity) {
+        val decor = activity.window.decorView as? ViewGroup ?: return
+        findOverlay(decor)?.let { decor.removeView(it) }
+    }
+
+    /**
+     * بعد از انتخاب تصویر، تنظیمات حالت نمایش و محدودهٔ اعمال را نشان می‌دهد.
+     */
+    fun showSettings(
+        activity: Activity,
+        onApplied: () -> Unit
+    ) {
+        val modes = Mode.values()
+        var selectedMode = mode(activity)
+        var applyApp = isApplyToWholeApp()
+
+        val labels = modes.map { it.title }.toTypedArray()
+        val checked = modes.indexOf(selectedMode)
+
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle("تنظیم پس‌زمینه")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                selectedMode = modes[which]
+                dialog.dismiss()
+                showScopeDialog(activity, selectedMode, applyApp, onApplied)
+            }
+            .setNeutralButton("حذف تصویر") { _, _ ->
+                clear(activity)
+                onApplied()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun showScopeDialog(
+        activity: Activity,
+        selectedMode: Mode,
+        currentApplyApp: Boolean,
+        onApplied: () -> Unit
+    ) {
+        var applyApp = currentApplyApp
+
+        val check = android.widget.CheckBox(activity).apply {
+            text = "اعمال تصویر به کل اپلیکیشن (منوها و صفحات)"
+            isChecked = applyApp
+        }
+
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle("محل اعمال تصویر")
+            .setView(check)
+            .setMessage(
+                "تصویر فقط برای نمایش است و در هیچ خروجی PDF، عکس یا فیلم قرار نمی‌گیرد."
+            )
+            .setPositiveButton("اعمال") { _, _ ->
+                applyApp = check.isChecked
+                setMode(activity, selectedMode)
+                setApplyToWholeApp(activity, applyApp)
+                onApplied()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun createDrawable(context: Context): Drawable? {
+        val path = ThemeManager.backgroundPath(context) ?: return null
+        val file = File(path)
+        if (!file.exists()) return null
+
+        val bitmap = decodeBitmap(file) ?: return null
+        val transformed = when (mode(context)) {
+            Mode.ORIGINAL -> bitmap
+            Mode.BLURRED -> boxBlur(bitmap, 6)
+            Mode.FADED -> fade(bitmap, 0.48f)
+            Mode.DARK -> tint(bitmap, 0x66000000)
+            Mode.LIGHT -> tint(bitmap, 0x66FFFFFF)
+            Mode.GRAYSCALE -> grayscale(bitmap)
+        }
+
+        return BitmapDrawable(context.resources, transformed).apply {
+            gravity = Gravity.FILL
+        }
+    }
+
+    private fun decodeBitmap(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val maxDimension = 900
+        var sample = 1
+        while (
+            bounds.outWidth / sample > maxDimension ||
+            bounds.outHeight / sample > maxDimension
+        ) {
+            sample *= 2
+        }
+
+        return BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+        )
+    }
+
+    private fun fade(source: Bitmap, alpha: Float): Bitmap {
+        val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.alpha = (255 * alpha).toInt()
+        }
+        canvas.drawColor(0xFFFFFFFF.toInt(), PorterDuff.Mode.SRC_OVER)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
+    }
+
+    private fun tint(source: Bitmap, color: Int): Bitmap {
+        val out = source.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_OVER)
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
+    }
+
+    private fun grayscale(source: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(
+            source.width,
+            source.height,
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
+    }
+
+    /**
+     * Blur تقریبی و سبک، بدون وابستگی به RenderScript؛ برای نسخه‌های قدیمی
+     * اندروید هم کار می‌کند.
+     */
+    private fun boxBlur(source: Bitmap, radius: Int): Bitmap {
+        val r = radius.coerceIn(1, 12)
+        val width = source.width
+        val height = source.height
+        val input = IntArray(width * height)
+        val output = IntArray(width * height)
+        source.getPixels(input, 0, width, 0, 0, width, height)
+
+        // افقی
+        val temp = IntArray(width * height)
+        for (y in 0 until height) {
+            var a = 0
+            var rr = 0
+            var gg = 0
+            var bb = 0
+            val window = 2 * r + 1
+            for (i in -r..r) {
+                val x = i.coerceIn(0, width - 1)
+                val c = input[y * width + x]
+                a += c ushr 24
+                rr += (c shr 16) and 255
+                gg += (c shr 8) and 255
+                bb += c and 255
+            }
+            for (x in 0 until width) {
+                temp[y * width + x] =
+                    ((a / window) shl 24) or
+                    ((rr / window) shl 16) or
+                    ((gg / window) shl 8) or
+                    (bb / window)
+                val removeX = (x - r).coerceIn(0, width - 1)
+                val addX = (x + r + 1).coerceIn(0, width - 1)
+                val rem = input[y * width + removeX]
+                val add = input[y * width + addX]
+                a += (add ushr 24) - (rem ushr 24)
+                rr += ((add shr 16) and 255) - ((rem shr 16) and 255)
+                gg += ((add shr 8) and 255) - ((rem shr 8) and 255)
+                bb += (add and 255) - (rem and 255)
+            }
+        }
+
+        // عمودی
+        for (x in 0 until width) {
+            var a = 0
+            var rr = 0
+            var gg = 0
+            var bb = 0
+            val window = 2 * r + 1
+            for (i in -r..r) {
+                val y = i.coerceIn(0, height - 1)
+                val c = temp[y * width + x]
+                a += c ushr 24
+                rr += (c shr 16) and 255
+                gg += (c shr 8) and 255
+                bb += c and 255
+            }
+            for (y in 0 until height) {
+                output[y * width + x] =
+                    ((a / window) shl 24) or
+                    ((rr / window) shl 16) or
+                    ((gg / window) shl 8) or
+                    (bb / window)
+                val removeY = (y - r).coerceIn(0, height - 1)
+                val addY = (y + r + 1).coerceIn(0, height - 1)
+                val rem = temp[removeY * width + x]
+                val add = temp[addY * width + x]
+                a += (add ushr 24) - (rem ushr 24)
+                rr += ((add shr 16) and 255) - ((rem shr 16) and 255)
+                gg += ((add shr 8) and 255) - ((rem shr 8) and 255)
+                bb += (add and 255) - (rem and 255)
+            }
+        }
+
+        return Bitmap.createBitmap(output, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun cloneDrawable(drawable: Drawable): Drawable =
+        drawable.constantState?.newDrawable()?.mutate() ?: drawable
+
+    private fun findOverlay(root: ViewGroup): ImageView? {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child is ImageView && child.tag == OVERLAY_TAG) return child
+        }
+        return null
+    }
+
+    /**
+     * توسط ThemeManager برای همهٔ Activityهای برنامه ثبت می‌شود.
+     * این باعث می‌شود گزینهٔ «کل اپلیکیشن» حتی در صفحاتی که بعداً باز می‌شوند
+     * نیز نمایش داده شود.
+     */
+    fun ensureLifecycle(context: Context) {
+        registerLifecycle(context)
+    }
+
+    private fun registerLifecycle(context: Context) {
+        if (lifecycleRegistered) return
+        lifecycleRegistered = true
+
+        (context.applicationContext as? Application)
+            ?.registerActivityLifecycleCallbacks(
+                object : Application.ActivityLifecycleCallbacks {
+                    override fun onActivityCreated(activity: Activity, state: android.os.Bundle?) {
+                        if (isApplyToWholeApp(activity)) {
+                            activity.window.decorView.post {
+                                applyWholeApp(activity)
+                            }
+                        }
+                    }
+
+                    override fun onActivityResumed(activity: Activity) {
+                        if (isApplyToWholeApp(activity)) applyWholeApp(activity)
+                    }
+
+                    override fun onActivityDestroyed(activity: Activity) {
+                        clearAppOverlay(activity)
+                    }
+
+                    override fun onActivityStarted(activity: Activity) = Unit
+                    override fun onActivityPaused(activity: Activity) = Unit
+                    override fun onActivityStopped(activity: Activity) = Unit
+                    override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
+                }
+            )
+    }
+}

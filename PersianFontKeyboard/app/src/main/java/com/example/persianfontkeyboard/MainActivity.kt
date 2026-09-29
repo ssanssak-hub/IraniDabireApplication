@@ -74,6 +74,29 @@ class MainActivity : AppCompatActivity() {
             .apply()
     }
 
+    private val backgroundPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) return@registerForActivityResult
+
+            if (KeyboardBackgroundManager.saveSelectedImage(this, uri)) {
+                KeyboardBackgroundManager.showSettings(this) {
+                    applyKeyboardBackground()
+                    KeyboardBackgroundManager.applyWholeApp(this)
+                    Toast.makeText(
+                        this,
+                        "تنظیمات پس‌زمینه اعمال شد؛ تصویر در خروجی‌ها استفاده نمی‌شود.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                Toast.makeText(
+                    this,
+                    "انتخاب تصویر ناموفق بود.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
     private val savedTextLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 
@@ -113,6 +136,9 @@ class MainActivity : AppCompatActivity() {
         textScrollView = findViewById(R.id.textScrollView)
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
+
+        applyKeyboardBackground()
+        KeyboardBackgroundManager.applyWholeApp(this)
 
         findViewById<TextView>(R.id.versionText).text =
             "نسخه: ${AppInfo.fullVersion}"
@@ -437,7 +463,12 @@ class MainActivity : AppCompatActivity() {
                     )
 
                 R.id.nav_toggle_dark ->
-                    ThemeManager.showPicker(this)
+                    ThemeManager.showPicker(
+                        this,
+                        onPickBackground = {
+                            backgroundPickerLauncher.launch("image/*")
+                        }
+                    )
 
                 R.id.nav_search_text ->
                     showSearchDialog()
@@ -704,6 +735,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
+    }
+
+    private fun applyKeyboardBackground() {
+        KeyboardBackgroundManager.apply(
+            this,
+            textScrollView,
+            customKeyboard
+        )
     }
 
     private fun applyFont(fileName: String) {
