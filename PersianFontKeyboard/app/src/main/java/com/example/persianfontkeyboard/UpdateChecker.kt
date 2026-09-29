@@ -91,6 +91,14 @@ object UpdateChecker {
         }.start()
     }
 
+    /** نسخهٔ همگام (بدون callback) برای استفاده در Worker پس‌زمینه؛ باید روی thread غیر از اصلی صدا زده شود */
+    fun checkForUpdateBlocking(): CheckResult = try {
+        doCheck()
+    } catch (e: Exception) {
+        Log.e(TAG, "checkForUpdateBlocking failed", e)
+        CheckResult.Error("اتصال به سرور برقرار نشد")
+    }
+
     private fun doCheck(): CheckResult {
         val conn = URL(API_URL).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
