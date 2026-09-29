@@ -366,6 +366,11 @@ class MainActivity : AppCompatActivity() {
         // ═══════════════════════════════════════════════════════
         // savedInstanceState == null یعنی اجرای تازهٔ اپ؛ در چرخش صفحه یا تغییر تم
         // (recreate) چک و دانلود دوباره اجرا نمی‌شود.
+        if (savedInstanceState == null && UpdateChecker.isAutoUpdateEnabled(this)) {
+            // چک دوره‌ای پس‌زمینه (اگر قبلاً زمان‌بندی شده باشد، دست نمی‌خورد)
+            UpdateWorker.schedule(this)
+        }
+
         if (savedInstanceState == null && !justUpdated && UpdateChecker.isAutoUpdateEnabled(this)) {
             draftSaveHandler.postDelayed({
                 if (!isFinishing && !isDestroyed) {
@@ -497,12 +502,13 @@ class MainActivity : AppCompatActivity() {
                     val newState = !item.isChecked
                     item.isChecked = newState
                     UpdateChecker.setAutoUpdateEnabled(this, newState)
-                    Toast.makeText(
-                        this,
-                        if (newState) "بروزرسانی خودکار فعال شد\n(هر بار باز شدن اپ، جدیدترین نسخه دانلود و نصب می‌شود)"
-                        else "بروزرسانی خودکار غیرفعال شد",
-                        Toast.LENGTH_LONG
-                    ).show()
+
+                    if (!newState) {
+                        UpdateWorker.cancel(this)
+                        Toast.makeText(this, "بروزرسانی خودکار غیرفعال شد", Toast.LENGTH_LONG).show()
+                    } else {
+                        enableAutoUpdateFlow()
+                    }
                 }
 
                 R.id.nav_share_app ->
@@ -1035,6 +1041,88 @@ class MainActivity : AppCompatActivity() {
         )
 
         super.onSaveInstanceState(outState)
+    }
+
+    /** آیا کاربر برای دادن دسترسی نصب به تنظیمات رفته و منتظر برگشتش هستیم؟ */
+    private var awaitingInstallAccess = false
+
+    // اجازهٔ اعلان (اندروید ۱۳+) برای «نسخهٔ جدید آماده است»؛ بعد از پاسخ، مرحلهٔ بعد ادامه پیدا می‌کند
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            continueEnableAutoUpdate()
+        }
+
+    /** مرحلهٔ ۱ فعال‌سازی: اجازهٔ اعلان (اگر لازم باشد) */
+    private fun enableAutoUpdateFlow() {
+        val needsNotificationPermission =
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        if (needsNotificationPermission) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            continueEnableAutoUpdate()
+        }
+    }
+
+    /** مرحلهٔ ۲ فعال‌سازی: دسترسی نصب برنامه‌ها */
+    private fun continueEnableAutoUpdate() {
+        if (UpdateChecker.hasInstallAccess(this)) {
+            finishEnablingAutoUpdate()
+        } else {
+            // دسترسی نصب هنوز داده نشده؛ از کاربر بخواه
+            UpdateChecker.requestInstallAccess(
+                this,
+                onOpenSettings = { awaitingInstallAccess = true },
+                onCancel = { revertAutoUpdate("بدون دسترسی نصب، بروزرسانی خودکار فعال نمی‌شود") }
+            )
+        }
+    }
+
+    /** همه‌چیز آماده است: زمان‌بندی پس‌زمینه + چک فوری */
+    private fun finishEnablingAutoUpdate() {
+        UpdateWorker.schedule(this)
+        Toast.makeText(
+            this,
+            "بروزرسانی خودکار فعال شد\n(نسخهٔ جدید هر چند ساعت و هر بار باز شدن اپ بررسی می‌شود)",
+            Toast.LENGTH_LONG
+        ).show()
+        MenuActionsHelper.autoUpdate(this)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+
+        // کاربر روی اعلان «نسخهٔ جدید آماده است» زده
+        if (intent.getBooleanExtra(UpdateWorker.EXTRA_CHECK_UPDATE, false) &&
+            UpdateChecker.isAutoUpdateEnabled(this)
+        ) {
+            MenuActionsHelper.autoUpdate(this)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (awaitingInstallAccess) {
+            awaitingInstallAccess = false
+            if (UpdateChecker.hasInstallAccess(this)) {
+                finishEnablingAutoUpdate()
+            } else {
+                revertAutoUpdate("دسترسی نصب داده نشد؛ بروزرسانی خودکار غیرفعال ماند")
+            }
+        }
+    }
+
+    /** برگرداندن سوئیچ بروزرسانی خودکار به حالت خاموش */
+    private fun revertAutoUpdate(message: String) {
+        UpdateChecker.setAutoUpdateEnabled(this, false)
+        UpdateWorker.cancel(this)
+        findViewById<NavigationView>(R.id.navigationView)
+            ?.menu?.findItem(R.id.nav_auto_update)?.isChecked = false
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     override fun onDestroy() {
