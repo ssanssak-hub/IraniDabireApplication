@@ -73,7 +73,9 @@ object KeyboardBackgroundManager {
         ThemeManager.setBackgroundPath(context, null)
         setMode(context, Mode.ORIGINAL)
         setApplyToWholeApp(context, false)
-        clearAppOverlay(context)
+        if (context is Activity) {
+            clearAppOverlay(context)
+        }
     }
 
     fun mode(context: Context): Mode =
@@ -173,7 +175,7 @@ object KeyboardBackgroundManager {
     ) {
         val modes = Mode.values()
         var selectedMode = mode(activity)
-        var applyApp = isApplyToWholeApp()
+        var applyApp = isApplyToWholeApp(activity)
 
         val labels = modes.map { it.title }.toTypedArray()
         val checked = modes.indexOf(selectedMode)
