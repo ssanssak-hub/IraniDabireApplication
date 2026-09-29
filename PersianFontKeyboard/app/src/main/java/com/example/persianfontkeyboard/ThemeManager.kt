@@ -58,7 +58,25 @@ object ThemeManager {
             intArrayOf(0xFF272822.toInt(), 0xFF3E3D32.toInt(), 0xFF49483E.toInt(), 0xFFA6E22E.toInt())),
         AppTheme("material", "متریال بنفش (Material You)", R.style.Theme_PersianFontKeyboard_Material,
             intArrayOf(0xFFFEF7FF.toInt(), 0xFFF3EDF7.toInt(), 0xFF6750A4.toInt(), 0xFF6750A4.toInt()),
-            intArrayOf(0xFF141218.toInt(), 0xFF211F26.toInt(), 0xFF2B2930.toInt(), 0xFFD0BCFF.toInt()))
+            intArrayOf(0xFF141218.toInt(), 0xFF211F26.toInt(), 0xFF2B2930.toInt(), 0xFFD0BCFF.toInt())),
+        AppTheme("catppuccin", "کاتپوچین (Catppuccin)", R.style.Theme_PersianFontKeyboard_Catppuccin,
+            intArrayOf(0xFFEFF1F5.toInt(), 0xFFE6E9EF.toInt(), 0xFF8839EF.toInt(), 0xFF8839EF.toInt()),
+            intArrayOf(0xFF1E1E2E.toInt(), 0xFF313244.toInt(), 0xFF45475A.toInt(), 0xFFCBA6F7.toInt())),
+        AppTheme("tokyonight", "توکیو شب (Tokyo Night)", R.style.Theme_PersianFontKeyboard_TokyoNight,
+            intArrayOf(0xFFE1E2E7.toInt(), 0xFFD5D6DB.toInt(), 0xFF2E7DE9.toInt(), 0xFF2E7DE9.toInt()),
+            intArrayOf(0xFF1A1B26.toInt(), 0xFF24283B.toInt(), 0xFF292E42.toInt(), 0xFF7AA2F7.toInt())),
+        AppTheme("github", "گیت‌هاب (GitHub)", R.style.Theme_PersianFontKeyboard_GitHub,
+            intArrayOf(0xFFF6F8FA.toInt(), 0xFFFFFFFF.toInt(), 0xFF0969DA.toInt(), 0xFF0969DA.toInt()),
+            intArrayOf(0xFF0D1117.toInt(), 0xFF161B22.toInt(), 0xFF21262D.toInt(), 0xFF58A6FF.toInt())),
+        AppTheme("onedark", "وان دارک (One Dark)", R.style.Theme_PersianFontKeyboard_OneDark,
+            intArrayOf(0xFFFAFAFA.toInt(), 0xFFF0F0F1.toInt(), 0xFF4078F2.toInt(), 0xFF4078F2.toInt()),
+            intArrayOf(0xFF282C34.toInt(), 0xFF21252B.toInt(), 0xFF2C313A.toInt(), 0xFF61AFEF.toInt())),
+        AppTheme("rosepine", "رز پاین (Rosé Pine)", R.style.Theme_PersianFontKeyboard_RosePine,
+            intArrayOf(0xFFFAF4ED.toInt(), 0xFFFFFAF3.toInt(), 0xFF7F6A9E.toInt(), 0xFF7F6A9E.toInt()),
+            intArrayOf(0xFF191724.toInt(), 0xFF1F1D2E.toInt(), 0xFF26233A.toInt(), 0xFFC4A7E7.toInt())),
+        AppTheme("sunset", "غروب (Sunset)", R.style.Theme_PersianFontKeyboard_Sunset,
+            intArrayOf(0xFFFFF5EB.toInt(), 0xFFFFE8D1.toInt(), 0xFFD9481F.toInt(), 0xFFD9481F.toInt()),
+            intArrayOf(0xFF1F1410.toInt(), 0xFF2E1D16.toInt(), 0xFF3A241B.toInt(), 0xFFFF8A5B.toInt()))
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -89,7 +107,7 @@ object ThemeManager {
         return tv.data
     }
 
-    /** دیالوگ «انتخاب تم» با انتخاب حالت روشن/تیره و فهرست تم‌ها. */
+    /** دیالوگ «تم اپلیکیشن» با انتخاب حالت روشن/تیره و فهرست تم‌ها. */
     fun showPicker(activity: Activity) {
         var dark = isDark(activity)
         var selected = currentTheme(activity).id
@@ -106,7 +124,7 @@ object ThemeManager {
         }
 
         root.addView(TextView(activity).apply {
-            text = "حالت نمایش"
+            text = "حالت روشن / تیره"
             setTextColor(secondary)
             textSize = 12f
         })
@@ -190,7 +208,7 @@ object ThemeManager {
         refresh()
 
         AlertDialog.Builder(activity)
-            .setTitle("انتخاب تم")
+            .setTitle("تم اپلیکیشن")
             .setView(root)
             .setPositiveButton("اعمال") { _, _ ->
                 prefs(activity).edit()
