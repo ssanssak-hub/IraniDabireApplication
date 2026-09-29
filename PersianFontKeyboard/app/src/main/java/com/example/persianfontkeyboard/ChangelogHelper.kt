@@ -396,14 +396,23 @@ object ChangelogHelper {
             if (line.startsWith("### ")) {
                 flush()
                 val heading = line.removePrefix("### ").trim()
-                currentIcon = heading.firstOrNull()
-                    ?.takeIf { it.code > 127 }
-                    ?.toString()
-                    ?: "•"
-                currentTitle = heading
+                // ✅ با code point کار می‌کنیم، نه Char: ایموجی‌هایی مثل 🐛 🔧 📚 📌
+                // دو واحد UTF-16 (surrogate pair) هستند و با firstOrNull() نصفه می‌شدند.
+                // حروف فارسی/عربی (زیر U+2100) هم ایموجی حساب نمی‌شوند.
+                val cp = if (heading.isNotEmpty()) heading.codePointAt(0) else 0
+                if (cp >= 0x2100) {
+                    val emoji = String(Character.toChars(cp))
+                    currentIcon = emoji
+                    currentTitle = heading.substring(emoji.length)
+                        .trimStart('\uFE0F', ' ')
+                        .ifEmpty { heading }
+                } else {
+                    currentIcon = "•"
+                    currentTitle = heading
+                }
             } else if (line.startsWith("- ")) {
                 if (currentTitle == null) {
-                    currentTitle = "📌 سایر تغییرات"
+                    currentTitle = "سایر تغییرات"
                     currentIcon = "📌"
                 }
                 items += line.removePrefix("- ").trim()
