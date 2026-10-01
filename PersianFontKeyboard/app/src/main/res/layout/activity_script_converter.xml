@@ -51,7 +51,7 @@
                 android:id="@+id/converterInputLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="متن فارسی"
+                android:text="متن فارسی / لاتین (انگلیسی)"
                 android:textColor="?attr/appText"
                 android:textSize="12sp"/>
 
@@ -60,13 +60,50 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minLines="3"
-                android:gravity="top|right"
-                android:textDirection="rtl"
+                android:gravity="top|start"
+                android:textDirection="firstStrong"
                 android:inputType="textMultiLine"
-                android:hint="متن یا نام فارسی را اینجا بنویسید"
+                android:hint="متن یا نام را به فارسی یا لاتین (انگلیسی) بنویسید"
                 android:textColor="?attr/appText"
                 android:textColorHint="?attr/appSecondaryText"
                 android:textSize="16sp"/>
+
+            <Button
+                android:id="@+id/btnConverterAppKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:minHeight="0dp"
+                android:textSize="11sp"
+                android:text="استفاده از کیبورد اپلیکیشن"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent" />
+
+            <LinearLayout
+                android:id="@+id/converterKeyboardContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="کیبورد اختصاصی اپلیکیشن؛ لمس هر نشانه آن را در کادر متن درج می‌کند."
+                    android:textColor="?attr/appSecondaryText"
+                    android:textSize="10sp" />
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="170dp"
+                    android:fillViewport="true">
+                    <com.example.persianfontkeyboard.CustomKeyboardView
+                        android:id="@+id/converterAppKeyboard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </ScrollView>
+            </LinearLayout>
 
             <TextView
                 android:layout_width="match_parent"
