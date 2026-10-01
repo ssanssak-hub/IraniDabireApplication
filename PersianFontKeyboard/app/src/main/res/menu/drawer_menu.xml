@@ -63,6 +63,11 @@
             android:title="اطلاعات سازنده و نرم‌افزار" />
 
         <item
+            android:id="@+id/nav_web_version"
+            android:icon="@android:drawable/ic_menu_mapmode"
+            android:title="نسخه وب" />
+
+        <item
             android:id="@+id/nav_website"
             android:icon="@android:drawable/ic_menu_mapmode"
             android:title="سایت سازنده و دانلود نسخه‌ها" />
