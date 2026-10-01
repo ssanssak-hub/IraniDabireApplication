@@ -63,7 +63,7 @@
                 android:gravity="top|start"
                 android:textDirection="firstStrong"
                 android:inputType="textMultiLine"
-                android:hint="متن یا نام را به فارسی یا لاتین (انگلیسی) بنویسید"
+                android:hint="متن یا نام را به فارسی یا لاتین (انگلیسی) بنویسید. برای معادل‌سازی بهتر و دقیق از خط لاتین استفاده کنید."
                 android:textColor="?attr/appText"
                 android:textColorHint="?attr/appSecondaryText"
                 android:textSize="16sp"/>
@@ -106,17 +106,20 @@
                     android:textStyle="bold"
                     android:textDirection="rtl" />
 
-                <ScrollView
+                <com.example.persianfontkeyboard.NestedKeyboardScrollView
                     android:id="@+id/converterKeyboardScroll"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fillViewport="true"
+                    android:scrollbars="vertical"
+                    android:fadeScrollbars="false"
+                    android:scrollbarStyle="insideOverlay"
                     android:overScrollMode="ifContentScrolls">
                     <com.example.persianfontkeyboard.CustomKeyboardView
                         android:id="@+id/converterAppKeyboard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" />
-                </ScrollView>
+                </com.example.persianfontkeyboard.NestedKeyboardScrollView>
             </LinearLayout>
 
             <TextView
