@@ -25,7 +25,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 3
-        versionName = "1.9.0"
+        versionName = "1.9.5"
 
         // ✅ شماره بیلد خودکار از GitHub Actions تزریق می‌شود
         // اگه روی سیستم لوکال اجرا بشه، مقدار "0" می‌گیره
