@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import java.text.Normalizer
 import java.util.Locale
 
 /** یک سطر از جدول آموزشی: خود نشانه، معادل لاتین، معادل فارسی و توضیح کوتاه. */
@@ -62,10 +63,11 @@ enum class AncientScript(
 }
 
 /**
- * تبدیل تقریبی متن فارسی به دبیره‌های باستانی.
+ * تبدیل تقریبی متن فارسی یا لاتین به دبیره‌های باستانی.
  *
- * دبیره‌های «آبجدی» (آرامی، پارتی، پهلوی، مانوی) حرف‌به‌حرف و بر پایه‌ی هم‌ردیفی حرف‌های
- * ابجد (ا ب ج د ...) تبدیل می‌شوند. پارسی باستان و اوستایی بر پایه‌ی آوا ساخته می‌شوند.
+ * ورودی می‌تواند فارسی، آوانویسی لاتین، یا مخلوط هر دو باشد.
+ * دبیره‌های آبجدی (آرامی، پارتی، پهلوی، مانوی) حرف‌به‌حرف و با واکه‌نما تبدیل می‌شوند.
+ * پارسی باستان و اوستایی بر پایه‌ی آوا ساخته می‌شوند.
  * این یک تبدیل نمایشی و تقریبی است، نه آوانویسی تاریخیِ دقیق.
  */
 object ScriptConverter {
@@ -156,7 +158,7 @@ object ScriptConverter {
 
     /** حرف فارسی ← حرف سامی (برای دبیره‌های آبجدی) */
     private val PERSIAN_TO_SEM: Map<Char, String> = mapOf(
-        'ا' to "A", 'آ' to "A", 'ء' to "A", 'ئ' to "A", 'ؤ' to "W",
+        'ا' to "A", 'آ' to "A", 'ء' to "A", 'ئ' to "Y", 'ؤ' to "W",
         'ب' to "B", 'پ' to "P", 'ت' to "T", 'ث' to "S", 'ج' to "JY", 'چ' to "C",
         'ح' to "H", 'خ' to "X", 'د' to "D", 'ذ' to "D", 'ر' to "R", 'ز' to "Z",
         'ژ' to "J", 'س' to "S", 'ش' to "SH", 'ص' to "SD", 'ض' to "SD", 'ط' to "TT",
@@ -178,43 +180,53 @@ object ScriptConverter {
     )
 
     private val AV_VOWEL: Map<String, Int> = mapOf(
-        "A" to 0x10B00, "AA" to 0x10B01, "E" to 0x10B08,
+        "A" to 0x10B00, "AA" to 0x10B01, "E" to 0x10B08, "EE" to 0x10B09,
+        "O" to 0x10B0A, "OO" to 0x10B0B, "SCHWA" to 0x10B06,
         "I" to 0x10B0C, "II" to 0x10B0D, "U" to 0x10B0E, "UU" to 0x10B0F
     )
 
     private val AV_CONS: Map<String, Int> = mapOf(
-        "k" to 0x10B10, "x" to 0x10B11, "g" to 0x10B14, "gh" to 0x10B16, "ch" to 0x10B17,
+        "k" to 0x10B10, "x" to 0x10B11, "g" to 0x10B14, "gh" to 0x10B16, "ch" to 0x10B17, "c" to 0x10B17,
         "j" to 0x10B18, "t" to 0x10B19, "th" to 0x10B1A, "d" to 0x10B1B, "dh" to 0x10B1C,
-        "p" to 0x10B1E, "f" to 0x10B1F, "b" to 0x10B20, "n" to 0x10B25, "m" to 0x10B28,
-        "y" to 0x10B2B, "v" to 0x10B2C, "r" to 0x10B2D, "l" to 0x10B2E, "s" to 0x10B2F,
-        "z" to 0x10B30, "sh" to 0x10B31, "zh" to 0x10B32, "h" to 0x10B35
+        "p" to 0x10B1E, "f" to 0x10B1F, "b" to 0x10B20, "n" to 0x10B25, "ng" to 0x10B22, "m" to 0x10B28,
+        "y" to 0x10B2B, "v" to 0x10B2C, "w" to 0x10B2C, "r" to 0x10B2D, "l" to 0x10B2E, "s" to 0x10B2F,
+        "z" to 0x10B30, "sh" to 0x10B31, "zh" to 0x10B32, "h" to 0x10B35, "q" to 0x10B10
     )
 
-    /** [بدون واکه / با «ای» / با «او»]؛ ۰ یعنی نشانه‌ی جدا وجود ندارد. */
-    private fun opSigns(id: String): IntArray = when (id) {
-        "k" -> intArrayOf(0x103A3, 0, 0x103A4)
-        "g" -> intArrayOf(0x103A5, 0, 0x103A6)
-        "x" -> intArrayOf(0x103A7, 0, 0)
-        "c", "ch" -> intArrayOf(0x103A8, 0, 0)
-        "j" -> intArrayOf(0x103A9, 0x103AA, 0)
-        "t" -> intArrayOf(0x103AB, 0, 0x103AC)
-        "d" -> intArrayOf(0x103AD, 0x103AE, 0x103AF)
-        "th" -> intArrayOf(0x103B0, 0, 0)
-        "p" -> intArrayOf(0x103B1, 0, 0)
-        "b" -> intArrayOf(0x103B2, 0, 0)
-        "f" -> intArrayOf(0x103B3, 0, 0)
-        "n" -> intArrayOf(0x103B4, 0, 0x103B5)
-        "m" -> intArrayOf(0x103B6, 0x103B7, 0x103B8)
-        "y" -> intArrayOf(0x103B9, 0, 0)
-        "v" -> intArrayOf(0x103BA, 0x103BB, 0)
-        "r" -> intArrayOf(0x103BC, 0, 0x103BD)
-        "l" -> intArrayOf(0x103BE, 0, 0)
-        "s" -> intArrayOf(0x103BF, 0, 0)
-        "z" -> intArrayOf(0x103C0, 0, 0)
-        "sh" -> intArrayOf(0x103C1, 0, 0)
-        "ç" -> intArrayOf(0x103C2, 0, 0)
-        "h" -> intArrayOf(0x103C3, 0, 0)
-        else -> intArrayOf(0x103A0, 0, 0)
+    /**
+     * [بدون واکه / با «ای» / با «او»]؛ ۰ یعنی نشانه‌ی جدا وجود ندارد.
+     * آواهایی که پارسی باستان ندارد به نزدیک‌ترین نشانه می‌افتند (zh→z، gh→g، dh→d، q→k، w→v).
+     */
+    private fun opSigns(id: String): IntArray {
+        val mapped = when (id) {
+            "zh" -> "z"; "gh" -> "g"; "dh" -> "d"; "q" -> "k"; "w" -> "v"; "c" -> "ch"
+            else -> id
+        }
+        return when (mapped) {
+            "k" -> intArrayOf(0x103A3, 0, 0x103A4)
+            "g" -> intArrayOf(0x103A5, 0, 0x103A6)
+            "x" -> intArrayOf(0x103A7, 0, 0)
+            "ch" -> intArrayOf(0x103A8, 0, 0)
+            "j" -> intArrayOf(0x103A9, 0x103AA, 0)
+            "t" -> intArrayOf(0x103AB, 0, 0x103AC)
+            "d" -> intArrayOf(0x103AD, 0x103AE, 0x103AF)
+            "th" -> intArrayOf(0x103B0, 0, 0)
+            "p" -> intArrayOf(0x103B1, 0, 0)
+            "b" -> intArrayOf(0x103B2, 0, 0)
+            "f" -> intArrayOf(0x103B3, 0, 0)
+            "n" -> intArrayOf(0x103B4, 0, 0x103B5)
+            "m" -> intArrayOf(0x103B6, 0x103B7, 0x103B8)
+            "y" -> intArrayOf(0x103B9, 0, 0)
+            "v" -> intArrayOf(0x103BA, 0x103BB, 0)
+            "r" -> intArrayOf(0x103BC, 0, 0x103BD)
+            "l" -> intArrayOf(0x103BE, 0, 0)
+            "s" -> intArrayOf(0x103BF, 0, 0)
+            "z" -> intArrayOf(0x103C0, 0, 0)
+            "sh" -> intArrayOf(0x103C1, 0, 0)
+            "ç" -> intArrayOf(0x103C2, 0, 0)
+            "h" -> intArrayOf(0x103C3, 0, 0)
+            else -> intArrayOf(0, 0, 0)
+        }
     }
 
     private class Tok(val vowel: Boolean, val id: String)
@@ -225,115 +237,82 @@ object ScriptConverter {
 
     fun convert(text: String, script: AncientScript): String {
         if (text.isEmpty()) return ""
-        // پارسی باستان ورودی لاتین را مستقیم به آوانویسیِ نشانه‌های خودش می‌برد؛
-        // هرگز u را به v/w یا حروف لاتین را به‌طور حدسی به فارسی تبدیل نمی‌کنیم.
-        if (script == AncientScript.OLD_PERSIAN && containsLatinTransliteration(text)) {
-            return convertOldPersianLatin(text)
+        val prepared = prep(text)
+        return when (script) {
+            AncientScript.OLD_PERSIAN -> convertMixed(
+                prepared,
+                persian = { renderOldPersian(tokenizePersian(it)) },
+                latin = { renderOldPersian(tokenizeLatinPhonemic(it, oldPersian = true)) },
+                space = { cp(0x103D0) },
+                other = { it.toString() }
+            )
+            AncientScript.AVESTAN -> convertMixed(
+                prepared,
+                persian = { renderAvestan(tokenizePersian(it), implicitA = true) },
+                latin = { renderAvestan(tokenizeLatinPhonemic(it, oldPersian = false), implicitA = false) },
+                space = { " " },
+                other = { it.toString() }
+            )
+            else -> convertMixed(
+                prepared,
+                persian = { convertAbjadPersian(it, script) },
+                latin = { convertAbjadLatin(it, script) },
+                space = { " " },
+                other = { it.toString() }
+            )
         }
-        return if (script.isPhonemic) convertPhonemic(text, script) else convertAbjad(text, script)
     }
 
-    private fun containsLatinTransliteration(text: String): Boolean =
-        text.any { it in 'A'..'Z' || it in 'a'..'z' || it in 'Ā'..'ž' }
-
-    /**
-     * آوانویسی لاتینِ پارسی باستان، نه آوانویسی انگلیسی.
-     * a/i/u مستقل واکه‌اند؛ همخوان‌ها طبق نشانه‌های واقعی خط نگاشته می‌شوند.
-     * u با v یکی نیست و w/e/o/gh/zh عمداً به نشانه‌ی دیگری تبدیل نمی‌شوند.
-     */
-    private fun convertOldPersianLatin(text: String): String {
+    private fun convertMixed(
+        text: String,
+        persian: (String) -> String,
+        latin: (String) -> String,
+        space: () -> String,
+        other: (Char) -> String
+    ): String {
         val out = StringBuilder()
-        val latinWord = StringBuilder()
-        val persianWord = StringBuilder()
-
-        fun flushLatin() {
-            if (latinWord.isEmpty()) return
-            val toks = tokenizeOldPersianLatin(latinWord.toString())
-            if (toks.isNotEmpty()) renderOldPersian(toks, out)
-            latinWord.setLength(0)
+        val pWord = StringBuilder()
+        val lWord = StringBuilder()
+        fun flushP() {
+            if (pWord.isNotEmpty()) {
+                out.append(persian(pWord.toString()))
+                pWord.setLength(0)
+            }
         }
-        fun flushPersian() {
-            if (persianWord.isEmpty()) return
-            renderOldPersian(tokenize(persianWord.toString()), out)
-            persianWord.setLength(0)
+        fun flushL() {
+            if (lWord.isNotEmpty()) {
+                out.append(latin(lWord.toString()))
+                lWord.setLength(0)
+            }
         }
-        fun flushAll() { flushLatin(); flushPersian() }
-
         for (ch in text) {
             when {
+                isMark(ch) || ch == '\u200C' -> continue
                 isWordChar(ch) -> {
-                    flushLatin()
-                    persianWord.append(ch)
+                    flushL()
+                    pWord.append(ch)
                 }
-                isLatinTransliterationChar(ch) || ch == '\'' || ch == '\u0304' -> {
-                    flushPersian()
-                    latinWord.append(ch)
+                isLatinTokenChar(ch) -> {
+                    flushP()
+                    lWord.append(ch)
                 }
                 else -> {
-                    flushAll()
-                    when (ch) {
-                        ' ' -> out.appendCodePoint(0x103D0)
-                        '\t', '\n', '\r' -> out.append(ch)
-                        else -> out.append(ch)
-                    }
+                    flushP()
+                    flushL()
+                    if (ch == ' ') out.append(space()) else out.append(other(ch))
                 }
             }
         }
-        flushAll()
+        flushP()
+        flushL()
         return out.toString()
     }
 
-    private fun isLatinTransliterationChar(c: Char): Boolean =
-        c.lowercaseChar() in "abcdfghijklmnprstuvxyz" ||
-            c in "āĀīĪūŪçÇθΘšŠṣṢčČ"
-
-    private fun tokenizeOldPersianLatin(raw: String): List<Tok> {
-        val s = raw.lowercase(Locale.ROOT)
-            .replace("c'", "č").replace("c’", "č")
-            .replace('ā', 'Ā').replace('ī', 'Ī').replace('ū', 'Ū')
-        val result = ArrayList<Tok>()
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            val next = s.getOrNull(i + 1)
-            when {
-                ch == 'Ā' -> { result.add(Tok(true, "AA")); i++ }
-                ch == 'Ī' -> { result.add(Tok(true, "II")); i++ }
-                ch == 'Ū' -> { result.add(Tok(true, "UU")); i++ }
-                ch == 's' && next == 'h' -> { result.add(Tok(false, "sh")); i += 2 }
-                ch == 't' && next == 'h' -> { result.add(Tok(false, "th")); i += 2 }
-                ch == 'c' && next == 'h' -> { result.add(Tok(false, "ch")); i += 2 }
-                ch == 'a' -> { result.add(Tok(true, "A")); i++ }
-                ch == 'i' -> { result.add(Tok(true, "I")); i++ }
-                ch == 'u' -> { result.add(Tok(true, "U")); i++ }
-                ch == 'š' -> { result.add(Tok(false, "sh")); i++ }
-                ch == 'θ' -> { result.add(Tok(false, "th")); i++ }
-                ch == 'ç' || ch == 'ṣ' -> { result.add(Tok(false, "ç")); i++ }
-                ch == 'č' -> { result.add(Tok(false, "ch")); i++ }
-                ch == 'x' -> { result.add(Tok(false, "x")); i++ }
-                ch == 'c' -> { result.add(Tok(false, "c")); i++ }
-                ch == 'j' -> { result.add(Tok(false, "j")); i++ }
-                ch == 'v' -> { result.add(Tok(false, "v")); i++ }
-                ch == 'y' -> { result.add(Tok(false, "y")); i++ }
-                ch == 'z' -> { result.add(Tok(false, "z")); i++ }
-                ch == 's' -> { result.add(Tok(false, "s")); i++ }
-                ch == 'h' -> { result.add(Tok(false, "h")); i++ }
-                ch == 'r' -> { result.add(Tok(false, "r")); i++ }
-                ch == 'l' -> { result.add(Tok(false, "l")); i++ }
-                ch == 'm' -> { result.add(Tok(false, "m")); i++ }
-                ch == 'n' -> { result.add(Tok(false, "n")); i++ }
-                ch == 'p' -> { result.add(Tok(false, "p")); i++ }
-                ch == 'b' -> { result.add(Tok(false, "b")); i++ }
-                ch == 't' -> { result.add(Tok(false, "t")); i++ }
-                ch == 'd' -> { result.add(Tok(false, "d")); i++ }
-                ch == 'g' -> { result.add(Tok(false, "g")); i++ }
-                ch == 'k' -> { result.add(Tok(false, "k")); i++ }
-                ch == 'f' -> { result.add(Tok(false, "f")); i++ }
-                // e/o/w/gh/zh و حروف دیگر در آوانویسی پارسی باستان نشانه‌ی مستقل ندارند.
-                else -> { i++ }
-            }
-        }
-        return result
+    private fun prep(text: String): String {
+        val nfc = Normalizer.normalize(text, Normalizer.Form.NFC)
+        val sb = StringBuilder(nfc.length)
+        for (ch in nfc) sb.append(normalize(ch))
+        return sb.toString()
     }
 
     private fun normalize(c: Char): Char = when (c) {
@@ -353,125 +332,249 @@ object ScriptConverter {
     private fun isMark(c: Char): Boolean =
         c in '\u064B'..'\u0652' || c == '\u0670' || c == '\u0640'
 
+    private fun isLatinTokenChar(c: Char): Boolean {
+        if (c in 'A'..'Z' || c in 'a'..'z') return true
+        if (c == '\'' || c == '’' || c == '\u02BE' || c == '\u02BF' ||
+            c == '\u0304' || c == '\u030C' || c == '\u0323'
+        ) return true
+        return c in "āēīōūəåąčšžθδγŋʾʿḥṭṣǰçæøÿäöüĀĒĪŌŪƏÅĄČŠŽΘΔΓŊḤṬṢÇ"
+    }
+
+    private fun cp(code: Int): String = String(intArrayOf(code), 0, 1)
+
+    private fun resolveSem(table: Map<String, Int>, sem: String): Int? =
+        table[sem] ?: FALLBACK[sem]?.let { table[it] }
+
     // ----- دبیره‌های آبجدی -----
 
-    private fun convertAbjad(text: String, script: AncientScript): String {
+    private fun convertAbjadPersian(word: String, script: AncientScript): String {
         val table = abjadTable(script)
         val sb = StringBuilder()
-        for (raw in text) {
-            if (isMark(raw) || raw == '\u200C') continue
+        for (raw in word) {
+            if (isMark(raw)) continue
             val c = normalize(raw)
             val sem = PERSIAN_TO_SEM[c]
             if (sem == null) {
                 sb.append(raw)
                 continue
             }
-            val cp = table[sem] ?: FALLBACK[sem]?.let { table[it] }
-            if (cp == null) sb.append(c) else sb.appendCodePoint(cp)
+            val code = resolveSem(table, sem)
+            if (code == null) sb.append(c) else sb.appendCodePoint(code)
         }
         return sb.toString()
     }
 
-    // ----- دبیره‌های آوایی -----
-
-    private fun convertPhonemic(text: String, script: AncientScript): String {
-        val out = StringBuilder()
-        val word = StringBuilder()
-
-        fun flush() {
-            if (word.isEmpty()) return
-            val toks = tokenize(word.toString())
-            if (script == AncientScript.AVESTAN) renderAvestan(toks, out) else renderOldPersian(toks, out)
-            word.setLength(0)
+    private fun convertAbjadLatin(word: String, script: AncientScript): String {
+        val table = abjadTable(script)
+        val sb = StringBuilder()
+        for (sem in tokenizeLatinAbjad(word)) {
+            val code = resolveSem(table, sem) ?: continue
+            sb.appendCodePoint(code)
         }
-
-        for (ch in text) {
-            when {
-                isWordChar(ch) -> word.append(ch)
-                ch == '\u200C' -> flush()
-                ch == ' ' -> {
-                    flush()
-                    if (script == AncientScript.OLD_PERSIAN) out.appendCodePoint(0x103D0) else out.append(' ')
-                }
-                else -> {
-                    flush()
-                    out.append(ch)
-                }
-            }
-        }
-        flush()
-        return out.toString()
+        return sb.toString()
     }
 
-    private fun tokenize(word: String): List<Tok> {
+    private fun tokenizeLatinAbjad(raw: String): List<String> {
+        val s = raw.lowercase(Locale.ROOT)
+        val ids = ArrayList<String>()
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            val two = if (i + 1 < s.length) s.substring(i, i + 2) else ""
+            val last = i + 1 >= s.length
+            val last2 = i + 2 >= s.length
+            when {
+                two == "sh" || ch == 'š' -> { ids.add("SH"); i += if (two == "sh") 2 else 1 }
+                two == "kh" || ch == 'x' -> { ids.add("X"); i += if (two == "kh") 2 else 1 }
+                two == "gh" || ch == 'γ' -> { ids.add("GH"); i += if (two == "gh") 2 else 1 }
+                two == "zh" || ch == 'ž' -> { ids.add("J"); i += if (two == "zh") 2 else 1 }
+                two == "ch" || ch == 'č' -> { ids.add("C"); i += if (two == "ch") 2 else 1 }
+                two == "th" || ch == 'θ' -> { ids.add("T"); i += if (two == "th") 2 else 1 }
+                two == "dh" || ch == 'δ' -> { ids.add("D"); i += if (two == "dh") 2 else 1 }
+                two == "ph" -> { ids.add("F"); i += 2 }
+                two == "aa" || ch == 'ā' -> { ids.add("A"); i += if (two == "aa") 2 else 1 }
+                two == "ii" || ch == 'ī' -> { ids.add("Y"); i += if (two == "ii") 2 else 1 }
+                two == "uu" || two == "oo" || ch == 'ū' || ch == 'ō' -> {
+                    ids.add("W"); i += if (two == "uu" || two == "oo") 2 else 1
+                }
+                two == "ee" || ch == 'ē' -> { ids.add("Y"); i += if (two == "ee") 2 else 1 }
+                ch == 'e' && two == "eh" && last2 -> { ids.add("HE"); i += 2 }
+                ch == 'e' && last -> { ids.add("HE"); i += 1 }
+                ch == 'a' || ch == 'ʾ' || ch == '\'' || ch == '’' -> { ids.add("A"); i += 1 }
+                ch == 'b' -> { ids.add("B"); i += 1 }
+                ch == 'c' -> { ids.add("K"); i += 1 }
+                ch == 'd' -> { ids.add("D"); i += 1 }
+                ch == 'e' -> { ids.add("Y"); i += 1 }
+                ch == 'f' -> { ids.add("F"); i += 1 }
+                ch == 'g' -> { ids.add("G"); i += 1 }
+                ch == 'ḥ' -> { ids.add("H"); i += 1 }
+                ch == 'h' -> { ids.add("HE"); i += 1 }
+                ch == 'i' || ch == 'y' -> { ids.add("Y"); i += 1 }
+                ch == 'j' || ch == 'ǰ' -> { ids.add("JY"); i += 1 }
+                ch == 'k' -> { ids.add("K"); i += 1 }
+                ch == 'l' -> { ids.add("L"); i += 1 }
+                ch == 'm' -> { ids.add("M"); i += 1 }
+                ch == 'n' -> { ids.add("N"); i += 1 }
+                ch == 'o' || ch == 'u' || ch == 'w' || ch == 'v' -> { ids.add("W"); i += 1 }
+                ch == 'p' -> { ids.add("P"); i += 1 }
+                ch == 'q' -> { ids.add("Q"); i += 1 }
+                ch == 'r' -> { ids.add("R"); i += 1 }
+                ch == 'ṣ' -> { ids.add("SD"); i += 1 }
+                ch == 's' -> { ids.add("S"); i += 1 }
+                ch == 'ṭ' -> { ids.add("TT"); i += 1 }
+                ch == 't' -> { ids.add("T"); i += 1 }
+                ch == 'z' -> { ids.add("Z"); i += 1 }
+                ch == 'ʿ' -> { ids.add("AY"); i += 1 }
+                else -> i++
+            }
+        }
+        return ids
+    }
+
+    // ----- دبیره‌های آوایی -----
+
+    private fun tokenizePersian(word: String): List<Tok> {
+        val chars = ArrayList<Char>()
+        for (ch in word) {
+            val n = normalize(ch)
+            if (!isMark(n)) chars.add(n)
+        }
         val out = ArrayList<Tok>()
-        for (i in word.indices) {
-            val ch = normalize(word[i])
+        var i = 0
+        while (i < chars.size) {
+            val ch = chars[i]
+            val nxt = if (i + 1 < chars.size) chars[i + 1] else 0.toChar()
             val prev = out.lastOrNull()
             when (ch) {
-                'آ' -> out.add(Tok(true, "AA"))
-                'ا' -> out.add(Tok(true, if (prev == null) "A" else "AA"))
-                'و' -> {
-                    val silent = i > 0 && normalize(word[i - 1]) == 'خ' &&
-                            i + 1 < word.length && normalize(word[i + 1]) == 'ا'
-                    if (prev == null || prev.vowel) {
-                        out.add(Tok(false, "v"))
-                    } else if (!silent) {
-                        out.add(Tok(true, "UU"))
+                'آ' -> { out.add(Tok(true, "AA")); i++ }
+                'ا' -> {
+                    // «ای» و «او» فقط در آغاز واژه واکه‌ی بلندند (ایران، اوستا).
+                    // در میان واژه معمولاً āya است (خشایار).
+                    if (nxt == 'ی' && prev == null) {
+                        out.add(Tok(true, "II")); i += 2
+                    } else if (nxt == 'و' && prev == null) {
+                        out.add(Tok(true, "UU")); i += 2
+                    } else {
+                        out.add(Tok(true, if (prev == null) "A" else "AA")); i++
                     }
                 }
-                'ی' -> out.add(
-                    if (prev == null || prev.vowel) Tok(false, "y") else Tok(true, "II")
-                )
-                'ه' -> out.add(
-                    if (i == word.length - 1 && prev != null && !prev.vowel) Tok(true, "E")
-                    else Tok(false, "h")
-                )
-                'ع', 'ء', 'ئ', 'ؤ' -> {
+                'و' -> {
+                    val silent = i > 0 && chars[i - 1] == 'خ' && nxt == 'ا'
+                    if (prev == null || prev.vowel) {
+                        out.add(Tok(false, "v")); i++
+                    } else if (silent) {
+                        i++
+                    } else {
+                        out.add(Tok(true, "UU")); i++
+                    }
                 }
-                '\u064E' -> out.add(Tok(true, "A"))
-                '\u0650' -> out.add(Tok(true, "I"))
-                '\u064F' -> out.add(Tok(true, "U"))
-                '\u0651' -> {
-                    if (prev != null && !prev.vowel) out.add(Tok(false, prev.id))
+                'ی' -> {
+                    // «یو» همخوان y + واکه، نه ī + v (داریوش)
+                    if (nxt == 'و' || prev == null || prev.vowel) {
+                        out.add(Tok(false, "y"))
+                    } else {
+                        out.add(Tok(true, "II"))
+                    }
+                    i++
                 }
-                '\u0670' -> out.add(Tok(true, "AA"))
+                'ه' -> {
+                    val last = i == chars.size - 1
+                    out.add(
+                        if (last && prev != null && !prev.vowel) Tok(true, "E")
+                        else Tok(false, "h")
+                    )
+                    i++
+                }
+                'ع', 'ء', 'ئ', 'ؤ' -> i++
                 else -> {
                     val id = CONS[ch]
                     if (id != null) out.add(Tok(false, id))
+                    i++
                 }
             }
         }
         return out
     }
 
-    private fun renderAvestan(toks: List<Tok>, out: StringBuilder) {
+    private fun tokenizeLatinPhonemic(raw: String, oldPersian: Boolean): List<Tok> {
+        val s = raw.lowercase(Locale.ROOT)
+            .replace("c'", "č")
+            .replace("c’", "č")
+        val result = ArrayList<Tok>()
+        var i = 0
+        fun two(): String = if (i + 1 < s.length) s.substring(i, i + 2) else ""
+        while (i < s.length) {
+            val ch = s[i]
+            val t = two()
+            when {
+                t == "sh" || ch == 'š' -> { result.add(Tok(false, "sh")); i += if (t == "sh") 2 else 1 }
+                t == "zh" || ch == 'ž' -> { result.add(Tok(false, "zh")); i += if (t == "zh") 2 else 1 }
+                t == "ch" || ch == 'č' -> { result.add(Tok(false, "ch")); i += if (t == "ch") 2 else 1 }
+                t == "th" || ch == 'θ' -> { result.add(Tok(false, "th")); i += if (t == "th") 2 else 1 }
+                t == "dh" || ch == 'δ' -> { result.add(Tok(false, "dh")); i += if (t == "dh") 2 else 1 }
+                t == "gh" || ch == 'γ' -> { result.add(Tok(false, "gh")); i += if (t == "gh") 2 else 1 }
+                t == "kh" -> { result.add(Tok(false, "x")); i += 2 }
+                t == "ph" -> { result.add(Tok(false, "f")); i += 2 }
+                t == "ng" -> { result.add(Tok(false, if (oldPersian) "n" else "ng")); i += 2 }
+                t == "aa" || ch == 'ā' -> { result.add(Tok(true, "AA")); i += if (t == "aa") 2 else 1 }
+                t == "ii" || ch == 'ī' -> { result.add(Tok(true, "II")); i += if (t == "ii") 2 else 1 }
+                t == "uu" || ch == 'ū' -> { result.add(Tok(true, "UU")); i += if (t == "uu") 2 else 1 }
+                t == "ee" || ch == 'ē' -> {
+                    result.add(Tok(true, if (oldPersian) "I" else "EE"))
+                    i += if (t == "ee") 2 else 1
+                }
+                t == "oo" || ch == 'ō' -> {
+                    result.add(Tok(true, if (oldPersian) "U" else "OO"))
+                    i += if (t == "oo") 2 else 1
+                }
+                ch == 'x' -> { result.add(Tok(false, "x")); i++ }
+                ch == 'ą' || ch == 'ə' -> { result.add(Tok(true, if (oldPersian) "A" else "SCHWA")); i++ }
+                ch == 'a' -> { result.add(Tok(true, "A")); i++ }
+                ch == 'i' -> { result.add(Tok(true, "I")); i++ }
+                ch == 'u' -> { result.add(Tok(true, "U")); i++ }
+                ch == 'e' -> { result.add(Tok(true, if (oldPersian) "I" else "E")); i++ }
+                ch == 'o' -> { result.add(Tok(true, if (oldPersian) "U" else "O")); i++ }
+                ch == 'ç' || ch == 'ṣ' -> { result.add(Tok(false, if (oldPersian) "ç" else "s")); i++ }
+                ch == 'c' -> { result.add(Tok(false, if (oldPersian) "c" else "ch")); i++ }
+                ch == 'q' -> { result.add(Tok(false, "k")); i++ }
+                ch == 'w' -> { result.add(Tok(false, "v")); i++ }
+                ch == 'j' || ch == 'ǰ' -> { result.add(Tok(false, "j")); i++ }
+                ch in "bcdfghklmnprstvyz" -> { result.add(Tok(false, ch.toString())); i++ }
+                else -> i++
+            }
+        }
+        return result
+    }
+
+    private fun renderAvestan(toks: List<Tok>, implicitA: Boolean): String {
+        val out = StringBuilder()
         var prevConsonant = false
         for (t in toks) {
             if (!t.vowel) {
-                // بین دو همخوان پشت‌سرهم یک «اَ» کوتاه می‌گذاریم تا متن خواناتر شود
-                if (prevConsonant) out.appendCodePoint(0x10B00)
-                val cp = AV_CONS[t.id]
-                if (cp != null) out.appendCodePoint(cp)
+                if (implicitA && prevConsonant) out.appendCodePoint(0x10B00)
+                val code = AV_CONS[t.id]
+                if (code != null) out.appendCodePoint(code)
                 prevConsonant = true
             } else {
                 out.appendCodePoint(AV_VOWEL[t.id] ?: 0x10B00)
                 prevConsonant = false
             }
         }
+        return out.toString()
     }
 
-    private fun renderOldPersian(toks: List<Tok>, out: StringBuilder) {
+    private fun renderOldPersian(toks: List<Tok>): String {
+        val out = StringBuilder()
         var i = 0
         while (i < toks.size) {
             val t = toks[i]
             if (t.vowel) {
-                val cp = when (t.id) {
+                val code = when (t.id) {
                     "I", "II" -> 0x103A1
                     "U", "UU" -> 0x103A2
                     else -> 0x103A0
                 }
-                out.appendCodePoint(cp)
+                out.appendCodePoint(code)
                 i++
                 continue
             }
@@ -480,33 +583,32 @@ object ScriptConverter {
             if (next != null && next.vowel) {
                 when (next.id) {
                     "I", "II" -> {
-                        if (signs[1] != 0) {
-                            out.appendCodePoint(signs[1])
-                        } else {
-                            out.appendCodePoint(signs[0])
+                        if (signs[1] != 0) out.appendCodePoint(signs[1])
+                        else {
+                            if (signs[0] != 0) out.appendCodePoint(signs[0])
                             out.appendCodePoint(0x103A1)
                         }
                     }
                     "U", "UU" -> {
-                        if (signs[2] != 0) {
-                            out.appendCodePoint(signs[2])
-                        } else {
-                            out.appendCodePoint(signs[0])
+                        if (signs[2] != 0) out.appendCodePoint(signs[2])
+                        else {
+                            if (signs[0] != 0) out.appendCodePoint(signs[0])
                             out.appendCodePoint(0x103A2)
                         }
                     }
                     "AA" -> {
-                        out.appendCodePoint(signs[0])
+                        if (signs[0] != 0) out.appendCodePoint(signs[0])
                         out.appendCodePoint(0x103A0)
                     }
-                    else -> out.appendCodePoint(signs[0])
+                    else -> if (signs[0] != 0) out.appendCodePoint(signs[0])
                 }
                 i += 2
             } else {
-                out.appendCodePoint(signs[0])
+                if (signs[0] != 0) out.appendCodePoint(signs[0])
                 i++
             }
         }
+        return out.toString()
     }
 
     // ---------------------------------------------------------------------------------
@@ -528,7 +630,7 @@ object ScriptConverter {
             byCp.getOrPut(cp) { mutableListOf() }.add(id)
         }
         val result = ArrayList<AlphaEntry>()
-        for ((cp, group) in byCp) {
+        for ((code, group) in byCp) {
             val latin = group.joinToString(" / ") { SEM_LATIN[it] ?: it }
             val persian = group.joinToString(" / ") { SEM_PERSIAN[it] ?: it }
             val note = if (group.size > 1) {
@@ -536,15 +638,15 @@ object ScriptConverter {
             } else {
                 SEM_NAME[group[0]] ?: ""
             }
-            result.add(AlphaEntry(cp, latin, persian, note))
+            result.add(AlphaEntry(code, latin, persian, note))
         }
         return result
     }
 
     private fun oldPersianAlphabet(): List<AlphaEntry> {
         val e = ArrayList<AlphaEntry>()
-        fun add(cp: Int, latin: String, fa: String, note: String = "") {
-            e.add(AlphaEntry(cp, latin, fa, note))
+        fun add(code: Int, latin: String, fa: String, note: String = "") {
+            e.add(AlphaEntry(code, latin, fa, note))
         }
         add(0x103A0, "a", "اَ", "واکه")
         add(0x103A1, "i", "اِ", "واکه")
@@ -601,8 +703,8 @@ object ScriptConverter {
 
     private fun avestanAlphabet(): List<AlphaEntry> {
         val e = ArrayList<AlphaEntry>()
-        fun add(cp: Int, latin: String, fa: String, note: String = "") {
-            e.add(AlphaEntry(cp, latin, fa, note))
+        fun add(code: Int, latin: String, fa: String, note: String = "") {
+            e.add(AlphaEntry(code, latin, fa, note))
         }
         add(0x10B00, "a", "اَ", "واکه")
         add(0x10B01, "ā", "آ", "واکه")
