@@ -117,6 +117,10 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     private var pressedKey: KeyRect? = null
 
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+
     /** اگر لمس طولانی کاراکتر را ستاره‌دار کرد، رها کردن انگشت نباید دوباره آن را درج کند. */
     private var longPressConsumed = false
 
@@ -566,6 +570,8 @@ class CustomKeyboardView @JvmOverloads constructor(
 
                 removeCallbacks(longPressRunnable)
                 longPressConsumed = false
+                downX = x
+                downY = y
 
                 pressedKey =
                     keyRects.firstOrNull {
@@ -586,16 +592,14 @@ class CustomKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
 
-                val current =
-                    keyRects.firstOrNull {
-                        it.rect.contains(x, y)
-                    }
-
-                if (current !== pressedKey) {
+                // اگر انگشت کشیده شد، یعنی کاربر در حال اسکرول است؛ هیچ کاراکتری نباید درج شود.
+                if (pressedKey != null &&
+                    (Math.abs(x - downX) > touchSlop || Math.abs(y - downY) > touchSlop)
+                ) {
 
                     removeCallbacks(longPressRunnable)
 
-                    pressedKey = current
+                    pressedKey = null
 
                     invalidate()
                 }
