@@ -55,7 +55,7 @@
         <item
             android:id="@+id/nav_export_transparent"
             android:icon="@android:drawable/ic_menu_gallery"
-            android:title="ذخیره PNG شفاف (استیکر)" />
+            android:title="ساخت استیکر (WebP ۵۱۲×۵۱۲)" />
 
         <item
             android:id="@+id/nav_clear_quick_chars"
