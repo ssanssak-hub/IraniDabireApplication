@@ -47,9 +47,12 @@ object ExportUtils {
         text: String,
         typeface: android.graphics.Typeface,
         textSizePx: Float,
+        textColor: Int,
         outFile: File
     ) {
-        val paint = buildTextPaint(typeface, textSizePx)
+        val paint = buildTextPaint(typeface, textSizePx).apply {
+            color = textColor
+        }
         val contentWidth = PAGE_WIDTH - MARGIN * 2
         val fullLayout = buildStaticLayout(if (text.isEmpty()) " " else text, paint, contentWidth)
 
@@ -105,9 +108,12 @@ object ExportUtils {
         text: String,
         typeface: android.graphics.Typeface,
         textSizePx: Float,
+        textColor: Int,
         outFile: File
     ) {
-        val paint = buildTextPaint(typeface, textSizePx)
+        val paint = buildTextPaint(typeface, textSizePx).apply {
+            color = textColor
+        }
         val width = PAGE_WIDTH
         val contentWidth = width - MARGIN * 2
         val layout = buildStaticLayout(if (text.isEmpty()) " " else text, paint, contentWidth)

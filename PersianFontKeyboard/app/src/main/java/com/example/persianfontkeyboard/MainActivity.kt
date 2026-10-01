@@ -111,6 +111,7 @@ class MainActivity : AppCompatActivity() {
                         val content = File(path).readText()
 
                         editText.setText(content)
+                        editText.setTextColor(TextColorManager.getColor(this))
                         editText.setSelection(editText.text.length)
 
                     } catch (e: Exception) {
@@ -176,6 +177,8 @@ class MainActivity : AppCompatActivity() {
                 ?: 24f
 
         editText.textSize = currentTextSizeSp
+
+        applyTextColor(TextColorManager.getColor(this))
 
         lastSnapshotText = editText.text.toString()
 
@@ -272,6 +275,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+        customKeyboard.setCharacterTextColor(TextColorManager.getColor(this))
+
         val selectedFont = FontManager.getSelectedFontFile(this)
 
         if (selectedFont != null) {
@@ -360,6 +365,23 @@ class MainActivity : AppCompatActivity() {
             R.id.btnExportImage
         ).setOnClickListener {
             exportImage()
+        }
+
+        findViewById<Button>(
+            R.id.btnTextColor
+        ).setOnClickListener {
+            TextColorManager.showPicker(
+                this,
+                TextColorManager.getColor(this)
+            ) { color ->
+                applyTextColor(color)
+            }
+        }
+
+        findViewById<Button>(
+            R.id.btnWebVersion
+        ).setOnClickListener {
+            MenuActionsHelper.openWebVersion(this)
         }
 
         setupDrawerMenu()
@@ -735,6 +757,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
+    }
+
+    private fun applyTextColor(color: Int) {
+        editText.setTextColor(color)
+        customKeyboard.setCharacterTextColor(color)
     }
 
     private fun applyKeyboardBackground() {
@@ -1275,6 +1302,7 @@ class MainActivity : AppCompatActivity() {
                 text,
                 fontTypeface,
                 sizePx,
+                TextColorManager.getColor(this),
                 file
             )
 
@@ -1322,6 +1350,7 @@ class MainActivity : AppCompatActivity() {
                 text,
                 fontTypeface,
                 sizePx,
+                TextColorManager.getColor(this),
                 file
             )
 

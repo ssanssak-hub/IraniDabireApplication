@@ -123,6 +123,12 @@ class CustomKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** رنگ کاراکترهای قابل درج در کیبورد؛ دکمه‌های کنترلی رنگ مستقل خود را دارند. */
+    fun setCharacterTextColor(color: Int) {
+        charPaint.color = color
+        invalidate()
+    }
+
 
     fun setScripts(
         newScripts: List<ScriptBlock>,

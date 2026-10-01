@@ -11,7 +11,7 @@ import android.widget.Toast
 
 object MenuActionsHelper {
 
-    private const val WEBSITE_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
+    private const val WEBSITE_URL = "https://ssanssak-hub.github.io/WebIraniDabire/"
     private const val FEEDBACK_EMAIL = "sanssak1377@gmail.com"
     private const val DEVELOPER_NAME = "SanssAK"
 
@@ -258,6 +258,10 @@ object MenuActionsHelper {
         } catch (e: Exception) {
             Toast.makeText(activity, "برنامه‌ی ایمیل روی دستگاه پیدا نشد", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun openWebVersion(activity: Activity) {
+        openUrl(activity, WEBSITE_URL)
     }
 
     private fun openUrl(activity: Activity, url: String) {
