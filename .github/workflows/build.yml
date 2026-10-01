@@ -27,7 +27,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6          # ← از v4 به v6 ارتقا یافت
         with:
           gradle-version: '8.12'
           cache-read-only: false
@@ -244,13 +244,13 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7                 # ← از v4 به v7 ارتقا یافت
         with:
           name: build-log
           path: PersianFontKeyboard/build.log
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7                 # ← از v4 به v7 ارتقا یافت
         with:
           name: dabire_irani_apk_${{ steps.app_version.outputs.VERSION }}
           path: |
@@ -285,7 +285,7 @@ jobs:
       # بخش ۲: ساخت Release جدید در مخزن مبدأ (APK + AAB + Changelog)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3              # ← از v2 به v3 ارتقا یافت
         with:
           files: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
@@ -342,7 +342,7 @@ jobs:
       # بخش ۴: ساخت Release جدید در مخزن مقصد (فقط APK + Changelog)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in secondary repo
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3              # ← از v2 به v3 ارتقا یافت
         with:
           token: ${{ secrets.DESTINATION_REPO_TOKEN }}
           repository: ssanssak-hub/Ancient-Iranian-script-download-
