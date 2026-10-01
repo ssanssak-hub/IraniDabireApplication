@@ -137,7 +137,7 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     /** ردیف‌های میان‌بُر عوض شده‌اند (مثلاً بعد از درج کاراکتر یا ستاره‌دار کردن). */
-    private fun refreshQuickRows() {
+    fun refreshQuickRows() {
         requestLayout()
         layoutKeys()
     }

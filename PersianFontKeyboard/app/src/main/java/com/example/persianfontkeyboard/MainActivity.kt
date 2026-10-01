@@ -570,6 +570,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_export_transparent ->
                     exportTransparentImage()
 
+                R.id.nav_clear_quick_chars ->
+                    showClearQuickCharsDialog()
+
                 R.id.nav_saved_texts ->
                     openSavedTexts()
 
@@ -667,6 +670,89 @@ class MainActivity : AppCompatActivity() {
         } else {
             "تغییرات نسخه"
         }
+    }
+
+    private fun showClearQuickCharsDialog() {
+
+        val recents = QuickCharsManager.recents(this)
+        val favorites = QuickCharsManager.favorites(this)
+
+        if (recents.isEmpty() && favorites.isEmpty()) {
+            Toast.makeText(
+                this,
+                "تاریخچه‌ای برای حذف وجود ندارد",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        // هر ردیف: (کاراکتر، آیا از محبوب‌هاست)
+        val entries =
+            favorites.map { it to true } + recents.map { it to false }
+
+        fun label(entry: Pair<String, Boolean>): String {
+            val hex = "U+%04X".format(entry.first.codePointAt(0))
+            val kind = if (entry.second) "★ محبوب" else "اخیر"
+            return "$kind:   ${entry.first}    ($hex)"
+        }
+
+        val checked = BooleanArray(entries.size)
+
+        AlertDialog.Builder(this)
+            .setTitle("حذف تاریخچه کاراکترها")
+            .setMultiChoiceItems(
+                entries.map { label(it) }.toTypedArray(),
+                checked
+            ) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("حذف انتخاب‌شده‌ها") { _, _ ->
+
+                val favRemove = mutableListOf<String>()
+                val recentRemove = mutableListOf<String>()
+
+                entries.forEachIndexed { index, entry ->
+                    if (checked[index]) {
+                        if (entry.second) favRemove += entry.first
+                        else recentRemove += entry.first
+                    }
+                }
+
+                if (favRemove.isEmpty() && recentRemove.isEmpty()) {
+                    Toast.makeText(
+                        this,
+                        "موردی انتخاب نشده است",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    QuickCharsManager.removeFavorites(this, favRemove)
+                    QuickCharsManager.removeRecents(this, recentRemove)
+                    customKeyboard.refreshQuickRows()
+                    Toast.makeText(
+                        this,
+                        "${favRemove.size + recentRemove.size} مورد حذف شد",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .setNeutralButton("حذف همه") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("حذف همه")
+                    .setMessage("همه‌ی کاراکترهای اخیر و محبوب پاک شوند؟")
+                    .setPositiveButton("حذف") { _, _ ->
+                        QuickCharsManager.clearAll(this)
+                        customKeyboard.refreshQuickRows()
+                        Toast.makeText(
+                            this,
+                            "همه حذف شد",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .setNegativeButton("انصراف", null)
+                    .show()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun confirmRestore() {

@@ -69,4 +69,21 @@ object QuickCharsManager {
         save(c, KEY_FAV, list)
         return nowFavorite
     }
+
+    /** حذف چند کاراکتر مشخص از لیست اخیر. */
+    fun removeRecents(c: Context, chars: Collection<String>) {
+        if (chars.isEmpty()) return
+        save(c, KEY_RECENT, load(c, KEY_RECENT).filterNot { it in chars })
+    }
+
+    /** حذف چند کاراکتر مشخص از لیست محبوب‌ها. */
+    fun removeFavorites(c: Context, chars: Collection<String>) {
+        if (chars.isEmpty()) return
+        save(c, KEY_FAV, load(c, KEY_FAV).filterNot { it in chars })
+    }
+
+    /** پاک کردن کامل هر دو لیست. */
+    fun clearAll(c: Context) {
+        prefs(c).edit().remove(KEY_RECENT).remove(KEY_FAV).apply()
+    }
 }
