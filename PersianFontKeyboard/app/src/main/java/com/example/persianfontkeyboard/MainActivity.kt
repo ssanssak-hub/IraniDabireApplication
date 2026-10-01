@@ -378,12 +378,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<Button>(
-            R.id.btnWebVersion
-        ).setOnClickListener {
-            MenuActionsHelper.openWebVersion(this)
-        }
-
         setupDrawerMenu()
 
         // ═══════════════════════════════════════════════════════
@@ -521,6 +515,9 @@ class MainActivity : AppCompatActivity() {
                     MenuActionsHelper.showAboutDeveloperDialog(
                         this
                     )
+
+                R.id.nav_web_version ->
+                    MenuActionsHelper.openWebVersion(this)
 
                 R.id.nav_website ->
                     MenuActionsHelper.showWebsiteDialog(
