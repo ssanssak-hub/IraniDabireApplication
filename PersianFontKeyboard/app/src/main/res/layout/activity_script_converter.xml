@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/converterRoot"
+    android:fitsSystemWindows="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/appBackground">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="8dp"
+        android:background="?attr/appToolbar">
+
+        <ImageButton
+            android:id="@+id/btnBackConverter"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:padding="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            android:contentDescription="بازگشت"/>
+
+        <TextView
+            android:id="@+id/converterTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="تبدیل متن به دبیره‌های باستانی"
+            android:textColor="?attr/appToolbarText"
+            android:textStyle="bold"
+            android:textSize="13sp"
+            android:paddingStart="8dp"/>
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:id="@+id/converterInputLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="متن فارسی"
+                android:textColor="?attr/appText"
+                android:textSize="12sp"/>
+
+            <EditText
+                android:id="@+id/converterInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minLines="3"
+                android:gravity="top|right"
+                android:textDirection="rtl"
+                android:inputType="textMultiLine"
+                android:hint="متن یا نام فارسی را اینجا بنویسید"
+                android:textColor="?attr/appText"
+                android:textColorHint="?attr/appSecondaryText"
+                android:textSize="16sp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="دبیره‌ی مقصد"
+                android:textColor="?attr/appText"
+                android:textSize="12sp"
+                android:paddingTop="10dp"/>
+
+            <Spinner
+                android:id="@+id/converterScript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+
+            <TextView
+                android:id="@+id/converterNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/appSecondaryText"
+                android:textSize="10sp"
+                android:textDirection="rtl"
+                android:paddingTop="4dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="نتیجه"
+                android:textColor="?attr/appText"
+                android:textSize="12sp"
+                android:paddingTop="12dp"/>
+
+            <TextView
+                android:id="@+id/converterOutput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="96dp"
+                android:padding="14dp"
+                android:background="?attr/appSurface"
+                android:textColor="?attr/appText"
+                android:textSize="30sp"
+                android:textIsSelectable="true"/>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="10dp">
+
+                <Button
+                    android:id="@+id/btnConverterCopy"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="کپی"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+
+                <Button
+                    android:id="@+id/btnConverterInsert"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="2"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="درج در ویرایشگر اصلی"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="6dp">
+
+                <Button
+                    android:id="@+id/btnNameCard"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="ساخت کارت اسم"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#2E7D32"/>
+
+                <Button
+                    android:id="@+id/btnConverterAlphabet"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="جدول الفبای این دبیره"/>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

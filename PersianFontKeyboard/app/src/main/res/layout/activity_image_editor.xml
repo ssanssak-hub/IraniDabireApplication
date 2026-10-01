@@ -92,6 +92,39 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp">
+
+        <Button
+            android:id="@+id/btnTemplates"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:textSize="11sp"
+            android:text="قالب‌های آماده"
+            android:textColor="?attr/appToolbarText"
+            android:backgroundTint="?attr/appPrimary"
+            android:layout_marginEnd="4dp"/>
+
+        <Button
+            android:id="@+id/btnTransparentSticker"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:textSize="11sp"
+            android:text="استیکر شفاف"
+            android:textColor="?attr/appToolbarText"
+            android:backgroundTint="?attr/appPrimary"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
         android:gravity="center_vertical">
