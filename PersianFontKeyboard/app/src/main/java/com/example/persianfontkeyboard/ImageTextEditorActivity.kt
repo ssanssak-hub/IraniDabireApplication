@@ -255,7 +255,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         sizeBar.progress = 32.coerceIn(sizeBar.min, sizeBar.max)
         overlayView.setTextSizeSp(32f)
 
-        Toast.makeText(this, "بوم شفاف ۵۱۲×۵۱۲؛ خروجی PNG با پس‌زمینه‌ی شفاف ذخیره می‌شود", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "بوم شفاف ۵۱۲×۵۱۲؛ خروجی استیکر WebP با پس‌زمینه‌ی شفاف ذخیره می‌شود", Toast.LENGTH_LONG).show()
     }
 
     /** پس‌زمینه‌ی قالب یا بوم شفاف را بدون دست زدن به متن و موقعیت دوباره می‌سازد (بعد از چرخش صفحه). */
@@ -279,29 +279,40 @@ class ImageTextEditorActivity : AppCompatActivity() {
             return
         }
         try {
-            val dir = getExternalFilesDir(null) ?: filesDir
-            if (!dir.exists()) dir.mkdirs()
+            val isSticker = baseKind == STICKER_MODE
+            val parentDir = getExternalFilesDir(null) ?: filesDir
+            val dir = if (isSticker) File(parentDir, "Stickers") else parentDir
+            if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("پوشه‌ی ذخیره‌سازی ساخته نشد")
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-            val prefix = if (baseKind == STICKER_MODE) "sticker" else "image_text"
-            var file = File(dir, "${prefix}_${stamp}.png")
+            val extension = if (isSticker) "webp" else "png"
+            val mime = if (isSticker) "image/webp" else "image/png"
+            val prefix = if (isSticker) "sticker_512x512" else "image_text"
+            var file = File(dir, "${prefix}_${stamp}.$extension")
             var counter = 1
             while (file.exists()) {
-                file = File(dir, "${prefix}_${stamp}_$counter.png")
+                file = File(dir, "${prefix}_${stamp}_$counter.$extension")
                 counter++
             }
-            FileOutputStream(file).use { out -> finalBitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            FileOutputStream(file).use { out ->
+                val format = if (isSticker) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.PNG
+                if (!finalBitmap.compress(format, 100, out)) throw IllegalStateException("تبدیل فایل ناموفق بود")
+            }
 
-            Toast.makeText(this, "عکس ذخیره شد", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                if (isSticker) "استیکر شفاف WebP ذخیره شد؛ در پوشه‌ی Stickers" else "تصویر ذخیره شد",
+                Toast.LENGTH_LONG
+            ).show()
 
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
+                type = mime
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری عکس"))
+            startActivity(Intent.createChooser(shareIntent, if (isSticker) "اشتراک‌گذاری استیکر" else "اشتراک‌گذاری عکس"))
         } catch (e: Exception) {
-            Toast.makeText(this, "خطا در ذخیره‌ی عکس: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "خطا در ذخیره‌ی فایل: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
     override fun onSaveInstanceState(outState: Bundle) {
