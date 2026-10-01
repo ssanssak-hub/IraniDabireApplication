@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard
 
+import java.util.Locale
+
 /** یک سطر از جدول آموزشی: خود نشانه، معادل لاتین، معادل فارسی و توضیح کوتاه. */
 data class AlphaEntry(
     val cp: Int,
@@ -21,7 +23,7 @@ enum class AncientScript(
         "پارسی باستان (میخی هخامنشی)", false,
         "خط میخی پارسی باستان را معمولاً به زمان داریوش یکم هخامنشی (حدود ۵۲۰ پیش از میلاد) نسبت می‌دهند و بیشتر در سنگ‌نبشته‌های شاهی به کار رفته است. " +
                 "شبه‌هجایی است: ۳۶ نشانه‌ی آوایی، ۸ واژه‌نگار، یک جداکننده‌ی واژه و چند نشانه‌ی عدد دارد و از چپ به راست نوشته می‌شود. " +
-                "واکه‌ی «اَ» در خود نشانه‌ی همخوان نهفته است."
+                "واکه‌ی کوتاه a معمولاً در نشانه‌ی همخوان نهفته است: k به‌صورت ka، d به‌صورت da خوانده می‌شود؛ برای همین پس از همخوان، a معمولاً نشانه‌ی جدا نمی‌خواهد. برای i و u فقط بعضی همخوان‌ها نشانه‌ی ویژه دارند: d/di/du، j/ji، m/mi/mu، v/vi، k/ku، g/gu، t/tu، n/nu و r/ru. در دیگر همخوان‌ها، i یا u پس از همخوان با نشانه‌ی واکه‌ی جدا نوشته می‌شود. واکه‌های مستقل a، i و u نشانه‌های جداگانه دارند. این خط املای آواییِ یک‌به‌یک نیست؛ برای لاتین از آوانویسی علمی (مانند š، θ، ç و v) استفاده کنید؛ w، e، o، gh و zh نشانه‌ی مستقل پارسی باستان نیستند."
     ),
     AVESTAN(
         "اوستایی", true,
@@ -191,12 +193,12 @@ object ScriptConverter {
     /** [بدون واکه / با «ای» / با «او»]؛ ۰ یعنی نشانه‌ی جدا وجود ندارد. */
     private fun opSigns(id: String): IntArray = when (id) {
         "k" -> intArrayOf(0x103A3, 0, 0x103A4)
-        "g", "gh" -> intArrayOf(0x103A5, 0, 0x103A6)
+        "g" -> intArrayOf(0x103A5, 0, 0x103A6)
         "x" -> intArrayOf(0x103A7, 0, 0)
-        "ch" -> intArrayOf(0x103A8, 0, 0)
+        "c", "ch" -> intArrayOf(0x103A8, 0, 0)
         "j" -> intArrayOf(0x103A9, 0x103AA, 0)
         "t" -> intArrayOf(0x103AB, 0, 0x103AC)
-        "d", "dh" -> intArrayOf(0x103AD, 0x103AE, 0x103AF)
+        "d" -> intArrayOf(0x103AD, 0x103AE, 0x103AF)
         "th" -> intArrayOf(0x103B0, 0, 0)
         "p" -> intArrayOf(0x103B1, 0, 0)
         "b" -> intArrayOf(0x103B2, 0, 0)
@@ -208,8 +210,9 @@ object ScriptConverter {
         "r" -> intArrayOf(0x103BC, 0, 0x103BD)
         "l" -> intArrayOf(0x103BE, 0, 0)
         "s" -> intArrayOf(0x103BF, 0, 0)
-        "z", "zh" -> intArrayOf(0x103C0, 0, 0)
-        "sh" -> intArrayOf(0x103C2, 0, 0)
+        "z" -> intArrayOf(0x103C0, 0, 0)
+        "sh" -> intArrayOf(0x103C1, 0, 0)
+        "ç" -> intArrayOf(0x103C2, 0, 0)
         "h" -> intArrayOf(0x103C3, 0, 0)
         else -> intArrayOf(0x103A0, 0, 0)
     }
@@ -222,47 +225,115 @@ object ScriptConverter {
 
     fun convert(text: String, script: AncientScript): String {
         if (text.isEmpty()) return ""
-        // لاتین هم پذیرفته می‌شود. این تبدیل آوانویسیِ تقریبی است؛ برای واژه‌های
-        // انگلیسی که املای آن‌ها با تلفظ فرق دارد، نتیجه الزاماً دقیق نخواهد بود.
-        val normalizedInput = latinToPersianApproximation(text)
-        return if (script.isPhonemic) convertPhonemic(normalizedInput, script)
-        else convertAbjad(normalizedInput, script)
+        // پارسی باستان ورودی لاتین را مستقیم به آوانویسیِ نشانه‌های خودش می‌برد؛
+        // هرگز u را به v/w یا حروف لاتین را به‌طور حدسی به فارسی تبدیل نمی‌کنیم.
+        if (script == AncientScript.OLD_PERSIAN && containsLatinTransliteration(text)) {
+            return convertOldPersianLatin(text)
+        }
+        return if (script.isPhonemic) convertPhonemic(text, script) else convertAbjad(text, script)
     }
 
+    private fun containsLatinTransliteration(text: String): Boolean =
+        text.any { it in 'A'..'Z' || it in 'a'..'z' || it in 'Ā'..'ž' }
+
     /**
-     * آوانویسی ساده‌ی لاتین به حروف فارسی برای استفاده از مسیر تبدیل موجود.
-     * دوتایی‌ها قبل از تک‌حرف‌ها بررسی می‌شوند تا sh/ch/kh/gh/zh/th درست‌تر باشند.
-     * حروف فارسی، اعداد، فاصله‌ها و نشانه‌گذاری دست‌نخورده می‌مانند.
+     * آوانویسی لاتینِ پارسی باستان، نه آوانویسی انگلیسی.
+     * a/i/u مستقل واکه‌اند؛ همخوان‌ها طبق نشانه‌های واقعی خط نگاشته می‌شوند.
+     * u با v یکی نیست و w/e/o/gh/zh عمداً به نشانه‌ی دیگری تبدیل نمی‌شوند.
      */
-    private fun latinToPersianApproximation(text: String): String {
-        val digraphs = listOf(
-            "sh" to 'ش', "ch" to 'چ', "kh" to 'خ', "gh" to 'غ',
-            "zh" to 'ژ', "th" to 'ث', "ph" to 'ف'
-        )
-        val singles = mapOf(
-            'a' to 'ا', 'b' to 'ب', 'c' to 'ک', 'd' to 'د', 'e' to 'ی',
-            'f' to 'ف', 'g' to 'گ', 'h' to 'ه', 'i' to 'ی', 'j' to 'ج',
-            'k' to 'ک', 'l' to 'ل', 'm' to 'م', 'n' to 'ن', 'o' to 'و',
-            'p' to 'پ', 'q' to 'ق', 'r' to 'ر', 's' to 'س', 't' to 'ت',
-            'u' to 'و', 'v' to 'و', 'w' to 'و', 'x' to 'خ', 'y' to 'ی', 'z' to 'ز'
-        )
-        val out = StringBuilder(text.length)
-        var i = 0
-        while (i < text.length) {
-            val lower = text[i].lowercaseChar()
-            val pair = if (i + 1 < text.length) "${lower}${text[i + 1].lowercaseChar()}" else ""
-            val digraph = digraphs.firstOrNull { it.first == pair }
-            if (digraph != null) {
-                out.append(digraph.second)
-                i += 2
-                continue
-            }
-            val mapped = singles[lower]
-            if (mapped != null && text[i].code < 128 && text[i].isLetter()) out.append(mapped)
-            else out.append(text[i])
-            i++
+    private fun convertOldPersianLatin(text: String): String {
+        val out = StringBuilder()
+        val latinWord = StringBuilder()
+        val persianWord = StringBuilder()
+
+        fun flushLatin() {
+            if (latinWord.isEmpty()) return
+            val toks = tokenizeOldPersianLatin(latinWord.toString())
+            if (toks.isNotEmpty()) renderOldPersian(toks, out)
+            latinWord.setLength(0)
         }
+        fun flushPersian() {
+            if (persianWord.isEmpty()) return
+            renderOldPersian(tokenize(persianWord.toString()), out)
+            persianWord.setLength(0)
+        }
+        fun flushAll() { flushLatin(); flushPersian() }
+
+        for (ch in text) {
+            when {
+                isWordChar(ch) -> {
+                    flushLatin()
+                    persianWord.append(ch)
+                }
+                isLatinTransliterationChar(ch) || ch == '\'' || ch == '\u0304' -> {
+                    flushPersian()
+                    latinWord.append(ch)
+                }
+                else -> {
+                    flushAll()
+                    when (ch) {
+                        ' ' -> out.appendCodePoint(0x103D0)
+                        '\t', '\n', '\r' -> out.append(ch)
+                        else -> out.append(ch)
+                    }
+                }
+            }
+        }
+        flushAll()
         return out.toString()
+    }
+
+    private fun isLatinTransliterationChar(c: Char): Boolean =
+        c.lowercaseChar() in "abcdfghijklmnprstuvxyz" ||
+            c in "āĀīĪūŪçÇθΘšŠṣṢčČ"
+
+    private fun tokenizeOldPersianLatin(raw: String): List<Tok> {
+        val s = raw.lowercase(Locale.ROOT)
+            .replace("c'", "č").replace("c’", "č")
+            .replace('ā', 'Ā').replace('ī', 'Ī').replace('ū', 'Ū')
+        val result = ArrayList<Tok>()
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            val next = s.getOrNull(i + 1)
+            when {
+                ch == 'Ā' -> { result.add(Tok(true, "AA")); i++ }
+                ch == 'Ī' -> { result.add(Tok(true, "II")); i++ }
+                ch == 'Ū' -> { result.add(Tok(true, "UU")); i++ }
+                ch == 's' && next == 'h' -> { result.add(Tok(false, "sh")); i += 2 }
+                ch == 't' && next == 'h' -> { result.add(Tok(false, "th")); i += 2 }
+                ch == 'c' && next == 'h' -> { result.add(Tok(false, "ch")); i += 2 }
+                ch == 'a' -> { result.add(Tok(true, "A")); i++ }
+                ch == 'i' -> { result.add(Tok(true, "I")); i++ }
+                ch == 'u' -> { result.add(Tok(true, "U")); i++ }
+                ch == 'š' -> { result.add(Tok(false, "sh")); i++ }
+                ch == 'θ' -> { result.add(Tok(false, "th")); i++ }
+                ch == 'ç' || ch == 'ṣ' -> { result.add(Tok(false, "ç")); i++ }
+                ch == 'č' -> { result.add(Tok(false, "ch")); i++ }
+                ch == 'x' -> { result.add(Tok(false, "x")); i++ }
+                ch == 'c' -> { result.add(Tok(false, "c")); i++ }
+                ch == 'j' -> { result.add(Tok(false, "j")); i++ }
+                ch == 'v' -> { result.add(Tok(false, "v")); i++ }
+                ch == 'y' -> { result.add(Tok(false, "y")); i++ }
+                ch == 'z' -> { result.add(Tok(false, "z")); i++ }
+                ch == 's' -> { result.add(Tok(false, "s")); i++ }
+                ch == 'h' -> { result.add(Tok(false, "h")); i++ }
+                ch == 'r' -> { result.add(Tok(false, "r")); i++ }
+                ch == 'l' -> { result.add(Tok(false, "l")); i++ }
+                ch == 'm' -> { result.add(Tok(false, "m")); i++ }
+                ch == 'n' -> { result.add(Tok(false, "n")); i++ }
+                ch == 'p' -> { result.add(Tok(false, "p")); i++ }
+                ch == 'b' -> { result.add(Tok(false, "b")); i++ }
+                ch == 't' -> { result.add(Tok(false, "t")); i++ }
+                ch == 'd' -> { result.add(Tok(false, "d")); i++ }
+                ch == 'g' -> { result.add(Tok(false, "g")); i++ }
+                ch == 'k' -> { result.add(Tok(false, "k")); i++ }
+                ch == 'f' -> { result.add(Tok(false, "f")); i++ }
+                // e/o/w/gh/zh و حروف دیگر در آوانویسی پارسی باستان نشانه‌ی مستقل ندارند.
+                else -> { i++ }
+            }
+        }
+        return result
     }
 
     private fun normalize(c: Char): Char = when (c) {
@@ -508,8 +579,8 @@ object ScriptConverter {
         add(0x103BE, "la", "لَ")
         add(0x103BF, "sa", "سَ")
         add(0x103C0, "za", "زَ")
-        add(0x103C1, "ça", "—", "نشانه‌ی ویژه‌ی ç")
-        add(0x103C2, "ša", "شَ")
+        add(0x103C1, "ša", "شَ", "نشانه‌ی š")
+        add(0x103C2, "ça", "—", "نشانه‌ی ویژه‌ی ç")
         add(0x103C3, "ha", "هَ")
         add(0x103C8, "Auramazdā", "اهورامزدا", "واژه‌نگار")
         add(0x103C9, "Auramazdā (۲)", "اهورامزدا", "واژه‌نگار، شکل دوم")

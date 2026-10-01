@@ -126,7 +126,9 @@ class ScriptConverterActivity : AppCompatActivity() {
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         output.gravity = if (script.rtl) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
 
-        note.text = if (script.isPhonemic) {
+        note.text = if (script == AncientScript.OLD_PERSIAN) {
+            "لاتین را به شکل آوانویسی پارسی باستان وارد کنید: a/i/u واکه‌اند؛ a کوتاه معمولاً در نشانهٔ همخوان نهفته است (k = ka). u واکه و v همخوان است و هرگز جایگزین یکدیگر نمی‌شوند. برای نشانه‌های ویژه از š، θ و ç استفاده کنید؛ c برابر نشانهٔ ca است. w/e/o در این آوانویسی نشانهٔ مستقل ندارند و املای تاریخی واژه‌ها ممکن است به بررسی جداگانه نیاز داشته باشد."
+        } else if (script.isPhonemic) {
             "این دبیره بر پایه‌ی آوا تبدیل می‌شود؛ نتیجه تقریبی است و آوانویسی دقیق تاریخی نیست."
         } else {
             "این دبیره حرف‌به‌حرف و بر پایه‌ی هم‌ردیفی حرف‌های ابجد تبدیل می‌شود؛ نتیجه تقریبی است."
