@@ -50,6 +50,8 @@ class ScriptConverterActivity : AppCompatActivity() {
     private lateinit var appKeyboard: CustomKeyboardView
     private lateinit var appKeyboardContainer: View
     private lateinit var appKeyboardButton: Button
+    private lateinit var appKeyboardInfo: TextView
+    private lateinit var appKeyboardScroll: android.widget.ScrollView
     private var appKeyboardVisible = false
 
     private var lastResult: String = ""
@@ -68,6 +70,13 @@ class ScriptConverterActivity : AppCompatActivity() {
         appKeyboard = findViewById(R.id.converterAppKeyboard)
         appKeyboardContainer = findViewById(R.id.converterKeyboardContainer)
         appKeyboardButton = findViewById(R.id.btnConverterAppKeyboard)
+        appKeyboardInfo = findViewById(R.id.converterKeyboardInfo)
+        appKeyboardScroll = findViewById(R.id.converterKeyboardScroll)
+
+        // ارتفاع صفحه‌محور: کیبورد فضای متناسبی می‌گیرد و همهٔ ردیف‌های Unicode اسکرول‌پذیر می‌مانند.
+        appKeyboardScroll.layoutParams = appKeyboardScroll.layoutParams.apply {
+            height = (resources.displayMetrics.heightPixels * 0.34f).toInt().coerceAtLeast(220)
+        }
 
         output.typeface = typeface
         input.typeface = typeface
@@ -169,7 +178,9 @@ class ScriptConverterActivity : AppCompatActivity() {
                         val at = input.selectionStart.coerceAtLeast(0)
                         input.text.insert(at, "\n")
                     }
-                    override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) = Unit
+                    override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
+                        appKeyboardInfo.text = "خط: $scriptName (${scriptIndex + 1}/$totalScripts)"
+                    }
                 }
                 if (blocks.isEmpty()) {
                     Toast.makeText(this, "حروف فونت انتخاب‌شده خوانده نشد؛ فونت برنامه را بررسی کنید", Toast.LENGTH_LONG).show()
