@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Typeface
+import android.graphics.Paint
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -29,6 +30,8 @@ class AlphabetTableActivity : AppCompatActivity() {
 
     private lateinit var content: LinearLayout
     private var typeface: Typeface = Typeface.DEFAULT
+    private var selectedTypeface: Typeface = Typeface.DEFAULT
+    private var bundledScriptTypeface: Typeface = Typeface.DEFAULT
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -38,13 +41,20 @@ class AlphabetTableActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
 
-        typeface = try {
+        selectedTypeface = try {
             FontManager.getSelectedFontFile(this)
                 ?.let { Typeface.createFromAsset(assets, "fonts/$it") }
                 ?: Typeface.DEFAULT
         } catch (_: Exception) {
             Typeface.DEFAULT
         }
+        // فونت همراه برنامه، پوشش گلیف‌های دبیره‌های باستانی را تضمین می‌کند.
+        bundledScriptTypeface = try {
+            Typeface.createFromAsset(assets, "fonts/irani_dAbirI.ttf")
+        } catch (_: Exception) {
+            Typeface.DEFAULT
+        }
+        typeface = selectedTypeface
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -113,6 +123,14 @@ class AlphabetTableActivity : AppCompatActivity() {
 
     private fun showScript(script: AncientScript) {
         content.removeAllViews()
+        // اگر فونت انتخابی کاربر نشانه‌های این دبیره را نداشته باشد، از فونت
+        // داخلی برنامه استفاده کن تا جدول به‌جای مربع یا گلیفِ گمشده، خود نشانه را نشان دهد.
+        val glyphPaint = Paint().apply { textSize = 32f }
+        val selectedHasGlyphs = ScriptConverter.alphabet(script).all { entry ->
+            glyphPaint.typeface = selectedTypeface
+            glyphPaint.hasGlyph(String(Character.toChars(entry.cp)))
+        }
+        typeface = if (selectedHasGlyphs) selectedTypeface else bundledScriptTypeface
 
         // توضیح تاریخی
         content.addView(

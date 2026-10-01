@@ -222,7 +222,47 @@ object ScriptConverter {
 
     fun convert(text: String, script: AncientScript): String {
         if (text.isEmpty()) return ""
-        return if (script.isPhonemic) convertPhonemic(text, script) else convertAbjad(text, script)
+        // لاتین هم پذیرفته می‌شود. این تبدیل آوانویسیِ تقریبی است؛ برای واژه‌های
+        // انگلیسی که املای آن‌ها با تلفظ فرق دارد، نتیجه الزاماً دقیق نخواهد بود.
+        val normalizedInput = latinToPersianApproximation(text)
+        return if (script.isPhonemic) convertPhonemic(normalizedInput, script)
+        else convertAbjad(normalizedInput, script)
+    }
+
+    /**
+     * آوانویسی ساده‌ی لاتین به حروف فارسی برای استفاده از مسیر تبدیل موجود.
+     * دوتایی‌ها قبل از تک‌حرف‌ها بررسی می‌شوند تا sh/ch/kh/gh/zh/th درست‌تر باشند.
+     * حروف فارسی، اعداد، فاصله‌ها و نشانه‌گذاری دست‌نخورده می‌مانند.
+     */
+    private fun latinToPersianApproximation(text: String): String {
+        val digraphs = listOf(
+            "sh" to 'ش', "ch" to 'چ', "kh" to 'خ', "gh" to 'غ',
+            "zh" to 'ژ', "th" to 'ث', "ph" to 'ف'
+        )
+        val singles = mapOf(
+            'a' to 'ا', 'b' to 'ب', 'c' to 'ک', 'd' to 'د', 'e' to 'ی',
+            'f' to 'ف', 'g' to 'گ', 'h' to 'ه', 'i' to 'ی', 'j' to 'ج',
+            'k' to 'ک', 'l' to 'ل', 'm' to 'م', 'n' to 'ن', 'o' to 'و',
+            'p' to 'پ', 'q' to 'ق', 'r' to 'ر', 's' to 'س', 't' to 'ت',
+            'u' to 'و', 'v' to 'و', 'w' to 'و', 'x' to 'خ', 'y' to 'ی', 'z' to 'ز'
+        )
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val lower = text[i].lowercaseChar()
+            val pair = if (i + 1 < text.length) "${lower}${text[i + 1].lowercaseChar()}" else ""
+            val digraph = digraphs.firstOrNull { it.first == pair }
+            if (digraph != null) {
+                out.append(digraph.second)
+                i += 2
+                continue
+            }
+            val mapped = singles[lower]
+            if (mapped != null && text[i].code < 128 && text[i].isLetter()) out.append(mapped)
+            else out.append(text[i])
+            i++
+        }
+        return out.toString()
     }
 
     private fun normalize(c: Char): Char = when (c) {
