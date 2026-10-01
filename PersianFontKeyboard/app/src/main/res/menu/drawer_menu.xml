@@ -13,6 +13,16 @@
             android:title="نوشتن روی عکس" />
 
         <item
+            android:id="@+id/nav_script_converter"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="تبدیل متن به دبیره‌های باستانی" />
+
+        <item
+            android:id="@+id/nav_alphabet_table"
+            android:icon="@android:drawable/ic_menu_info_details"
+            android:title="جدول آموزشی دبیره‌ها" />
+
+        <item
             android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
             android:title="زیرنویس روی فیلم" />
@@ -43,6 +53,11 @@
             android:title="ذخیره متن فعلی" />
 
         <item
+            android:id="@+id/nav_export_transparent"
+            android:icon="@android:drawable/ic_menu_gallery"
+            android:title="ذخیره PNG شفاف (استیکر)" />
+
+        <item
             android:id="@+id/nav_saved_texts"
             android:icon="@android:drawable/ic_menu_agenda"
             android:title="متن‌های ذخیره‌شده" />
@@ -56,6 +71,16 @@
             android:id="@+id/nav_saved_images"
             android:icon="@android:drawable/ic_menu_gallery"
             android:title="عکس‌های ذخیره‌شده" />
+
+        <item
+            android:id="@+id/nav_backup"
+            android:icon="@android:drawable/ic_menu_upload"
+            android:title="پشتیبان‌گیری" />
+
+        <item
+            android:id="@+id/nav_restore"
+            android:icon="@android:drawable/ic_menu_revert"
+            android:title="بازیابی از پشتیبان" />
 
         <item
             android:id="@+id/nav_about_dev"
