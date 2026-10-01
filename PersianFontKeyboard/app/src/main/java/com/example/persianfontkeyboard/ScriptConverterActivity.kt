@@ -3,6 +3,8 @@ package com.example.persianfontkeyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
@@ -45,6 +47,10 @@ class ScriptConverterActivity : AppCompatActivity() {
     private lateinit var note: TextView
     private lateinit var spinner: Spinner
     private lateinit var typeface: Typeface
+    private lateinit var appKeyboard: CustomKeyboardView
+    private lateinit var appKeyboardContainer: View
+    private lateinit var appKeyboardButton: Button
+    private var appKeyboardVisible = false
 
     private var lastResult: String = ""
 
@@ -59,8 +65,15 @@ class ScriptConverterActivity : AppCompatActivity() {
         output = findViewById(R.id.converterOutput)
         note = findViewById(R.id.converterNote)
         spinner = findViewById(R.id.converterScript)
+        appKeyboard = findViewById(R.id.converterAppKeyboard)
+        appKeyboardContainer = findViewById(R.id.converterKeyboardContainer)
+        appKeyboardButton = findViewById(R.id.btnConverterAppKeyboard)
 
         output.typeface = typeface
+        input.typeface = typeface
+        appKeyboard.setFontTypeface(typeface)
+        appKeyboardContainer.visibility = View.GONE
+        appKeyboardButton.setOnClickListener { toggleAppKeyboard() }
 
         val adapter = ArrayAdapter(
             this,
@@ -90,6 +103,8 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         })
 
+        configureAppKeyboard()
+
         findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
         findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
@@ -113,6 +128,62 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         return Typeface.DEFAULT
+    }
+
+
+    private fun toggleAppKeyboard() {
+        appKeyboardVisible = !appKeyboardVisible
+        appKeyboardContainer.visibility = if (appKeyboardVisible) View.VISIBLE else View.GONE
+        input.showSoftInputOnFocus = !appKeyboardVisible
+        appKeyboardButton.text = if (appKeyboardVisible) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
+        if (appKeyboardVisible) {
+            input.requestFocus()
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(input.windowToken, 0)
+        } else {
+            input.requestFocus()
+        }
+    }
+
+    private fun configureAppKeyboard() {
+        appKeyboard.setFontTypeface(typeface)
+        val fontFile = FontManager.getSelectedFontFile(this) ?: FALLBACK_FONT
+        Thread {
+            val blocks = try {
+                val bytes = assets.open("fonts/$fontFile").use { it.readBytes() }
+                UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
+            } catch (_: Exception) {
+                emptyList()
+            }
+            runOnUiThread {
+                appKeyboard.setScripts(blocks)
+                appKeyboard.listener = object : CustomKeyboardView.KeyboardListener {
+                    override fun onCharacter(text: String) = replaceSelection(text)
+                    override fun onBackspace() {
+                        val start = input.selectionStart.coerceAtLeast(0)
+                        val end = input.selectionEnd.coerceAtLeast(0)
+                        if (start != end) input.text.delete(minOf(start, end), maxOf(start, end))
+                        else if (start > 0) input.text.delete(start - 1, start)
+                    }
+                    override fun onEnter() {
+                        val at = input.selectionStart.coerceAtLeast(0)
+                        input.text.insert(at, "\n")
+                    }
+                    override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) = Unit
+                }
+                if (blocks.isEmpty()) {
+                    Toast.makeText(this, "حروف فونت انتخاب‌شده خوانده نشد؛ فونت برنامه را بررسی کنید", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun replaceSelection(text: String) {
+        val start = input.selectionStart.coerceAtLeast(0)
+        val end = input.selectionEnd.coerceAtLeast(0)
+        val left = minOf(start, end)
+        input.text.replace(left, maxOf(start, end), text)
+        input.setSelection((left + text.length).coerceAtMost(input.length()))
     }
 
     private fun currentScript(): AncientScript =
