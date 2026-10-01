@@ -51,6 +51,16 @@
             android:label="نوشتن روی عکس" />
 
         <activity
+            android:name=".ScriptConverterActivity"
+            android:exported="false"
+            android:label="تبدیل به دبیره‌های باستانی" />
+
+        <activity
+            android:name=".AlphabetTableActivity"
+            android:exported="false"
+            android:label="جدول آموزشی دبیره‌ها" />
+
+        <activity
             android:name=".SubtitleLibraryActivity"
             android:exported="false"
             android:label="فیلم‌های ساخته شده" />
