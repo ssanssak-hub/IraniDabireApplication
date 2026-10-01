@@ -75,11 +75,12 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         // ارتفاع صفحه‌محور: کیبورد فضای متناسبی می‌گیرد و همهٔ ردیف‌های Unicode اسکرول‌پذیر می‌مانند.
         appKeyboardScroll.layoutParams = appKeyboardScroll.layoutParams.apply {
-            height = (resources.displayMetrics.heightPixels * 0.34f).toInt().coerceAtLeast(220)
+            height = (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtLeast(260)
         }
 
         output.typeface = typeface
-        input.typeface = typeface
+        // کادر ورودی عمداً با فونت پیش‌فرض سیستم نمایش داده می‌شود؛ فقط «نتیجه» و کیبورد از فونت اپلیکیشن استفاده می‌کنند.
+        input.typeface = Typeface.DEFAULT
         appKeyboard.setFontTypeface(typeface)
         appKeyboardContainer.visibility = View.GONE
         appKeyboardButton.setOnClickListener { toggleAppKeyboard() }
@@ -172,7 +173,11 @@ class ScriptConverterActivity : AppCompatActivity() {
                         val start = input.selectionStart.coerceAtLeast(0)
                         val end = input.selectionEnd.coerceAtLeast(0)
                         if (start != end) input.text.delete(minOf(start, end), maxOf(start, end))
-                        else if (start > 0) input.text.delete(start - 1, start)
+                        else if (start > 0) {
+                            // دبیره‌های باستانی خارج از BMP‌اند (جفت surrogate)؛ باید یک کدپوینت کامل حذف شود.
+                            val prev = Character.offsetByCodePoints(input.text, start, -1)
+                            input.text.delete(prev, start)
+                        }
                     }
                     override fun onEnter() {
                         val at = input.selectionStart.coerceAtLeast(0)
