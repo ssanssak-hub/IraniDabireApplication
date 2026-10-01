@@ -56,6 +56,9 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private var lastResult: String = ""
 
+    // نشانه‌هایی که فونت انتخاب‌شده واقعاً دارد (بعد از خواندن فونت پر می‌شود)
+    @Volatile private var selectedCoverage: Set<Int>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
@@ -81,6 +84,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         output.typeface = typeface
         // کادر ورودی عمداً با فونت پیش‌فرض سیستم نمایش داده می‌شود؛ فقط «نتیجه» و کیبورد از فونت اپلیکیشن استفاده می‌کنند.
         input.typeface = Typeface.DEFAULT
+        applyAppTextStyle()
         appKeyboard.setFontTypeface(typeface)
         appKeyboardContainer.visibility = View.GONE
         appKeyboardButton.setOnClickListener { toggleAppKeyboard() }
@@ -118,6 +122,12 @@ class ScriptConverterActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
         findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
+        findViewById<Button>(R.id.btnConverterSavedImages).setOnClickListener {
+            startActivity(
+                Intent(this, SavedFilesActivity::class.java)
+                    .putExtra(SavedFilesActivity.EXTRA_FILE_TYPE, SavedFilesActivity.TYPE_IMAGE)
+            )
+        }
         findViewById<Button>(R.id.btnConverterAlphabet).setOnClickListener {
             startActivity(
                 Intent(this, AlphabetTableActivity::class.java)
@@ -126,6 +136,20 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
 
         updateOutput()
+    }
+
+    /** اندازه‌ی فونت و رنگ متن انتخاب‌شده در اپلیکیشن را روی نتیجه، ورودی و کیبورد اعمال می‌کند. */
+    private fun applyAppTextStyle() {
+        val color = TextColorManager.getColor(this)
+        output.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, TextSizeManager.get(this))
+        output.setTextColor(color)
+        input.setTextColor(color)
+        appKeyboard.setCharacterTextColor(color)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::output.isInitialized) applyAppTextStyle()
     }
 
     private fun loadTypeface(): Typeface {
@@ -161,11 +185,14 @@ class ScriptConverterActivity : AppCompatActivity() {
         Thread {
             val blocks = try {
                 val bytes = assets.open("fonts/$fontFile").use { it.readBytes() }
-                UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
+                val supported = FontUnicodeReader.getSupportedCodePoints(bytes)
+                selectedCoverage = supported
+                UnicodeScripts.buildScripts(supported)
             } catch (_: Exception) {
                 emptyList()
             }
             runOnUiThread {
+                updateOutput()
                 appKeyboard.setScripts(blocks)
                 appKeyboard.listener = object : CustomKeyboardView.KeyboardListener {
                     override fun onCharacter(text: String) = replaceSelection(text)
@@ -209,7 +236,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val script = currentScript()
         lastResult = ScriptConverter.convert(input.text.toString(), script)
 
-        output.text = lastResult
+        output.text = AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         output.gravity = if (script.rtl) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
 
@@ -265,23 +292,36 @@ class ScriptConverterActivity : AppCompatActivity() {
     private fun createNameCard(style: NameCardRenderer.Style, persianName: String) {
         try {
             val script = currentScript()
+            val cardTypeface = AncientGlyphs.typefaceFor(this, lastResult, typeface) { cp ->
+                selectedCoverage?.contains(cp) ?: true
+            }
             val bitmap = NameCardRenderer.render(
                 scriptTitle = script.title,
                 ancientText = lastResult,
                 persianName = persianName.take(60),
-                ancientTypeface = typeface,
+                ancientTypeface = cardTypeface,
                 style = style,
-                rtl = script.rtl
+                rtl = script.rtl,
+                // همان اندازه‌ی فونت اپلیکیشن، به نسبت عرض بوم
+                sizeFraction = TextSizeManager.widthFraction(this)
             )
 
-            val file = uniqueFile(if (style.transparent) "sticker" else "namecard")
-            FileOutputStream(file).use { out ->
-                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-            }
-            bitmap.recycle()
+            if (style.transparent) {
+                // استیکر واقعی: WebP شفاف ۵۱۲×۵۱۲
+                val file = StickerUtils.saveSticker(this, bitmap)
+                bitmap.recycle()
+                Toast.makeText(this, "استیکر WebP ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                startActivity(StickerUtils.shareIntent(this, file))
+            } else {
+                val file = uniqueFile("namecard")
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+                bitmap.recycle()
 
-            Toast.makeText(this, "عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
-            share(file)
+                Toast.makeText(this, "عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                share(file)
+            }
         } catch (e: Exception) {
             Toast.makeText(this, "ساخت کارت ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
         }

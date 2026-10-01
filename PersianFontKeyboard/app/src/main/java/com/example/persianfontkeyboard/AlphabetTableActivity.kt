@@ -36,6 +36,17 @@ class AlphabetTableActivity : AppCompatActivity() {
 
     private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
 
+    /** رنگ متنی که کاربر با دکمه‌ی «رنگ متن» انتخاب کرده؛ روی همه‌ی متن‌های جدول اعمال می‌شود. */
+    private fun userTextColor(): Int = TextColorManager.getColor(this)
+
+    private var shownScript: AncientScript? = null
+
+    override fun onResume() {
+        super.onResume()
+        // اگر رنگ متن عوض شده باشد، جدول دوباره با رنگ جدید ساخته می‌شود
+        if (::content.isInitialized) shownScript?.let { showScript(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
@@ -112,13 +123,14 @@ class AlphabetTableActivity : AppCompatActivity() {
     }
 
     private fun showScript(script: AncientScript) {
+        shownScript = script
         content.removeAllViews()
 
         // توضیح تاریخی
         content.addView(
             TextView(this).apply {
                 text = script.history
-                setTextColor(color(R.attr.appText))
+                setTextColor(userTextColor())
                 textSize = 12f
                 setLineSpacing(0f, 1.25f)
                 textDirection = View.TEXT_DIRECTION_RTL
@@ -148,7 +160,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             content.addView(
                 TextView(this).apply {
                     text = "قانون واکه‌ها در پارسی باستان: a کوتاه معمولاً در نشانهٔ همخوان نهفته است؛ بنابراین k معمولاً ka خوانده می‌شود و برای ka نشانهٔ جداگانهٔ a نمی‌آید. واکه‌های مستقل a، i و u نشانه‌های جدا دارند. تنها برخی همخوان‌ها نشانه‌های ویژهٔ i یا u دارند (مانند di/du، ji، mi/mu، vi، ku، gu، tu، nu و ru). در بقیهٔ موارد، i یا u پس از همخوان با نشانهٔ واکهٔ جدا نوشته می‌شود. u واکه است و با v همخوان یکی نیست؛ w، e و o در این آوانویسی نشانهٔ مستقل پارسی باستان ندارند. این توضیح قاعده‌ای آموزشی است؛ املای واژه‌های تاریخی باید جداگانه بررسی شود."
-                    setTextColor(color(R.attr.appText))
+                    setTextColor(userTextColor())
                     textSize = 12f
                     setLineSpacing(0f, 1.2f)
                     textDirection = View.TEXT_DIRECTION_RTL
@@ -164,7 +176,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         content.addView(
             TextView(this).apply {
                 text = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. با لمس هر سطر، نشانه کپی می‌شود."
-                setTextColor(color(R.attr.appSecondaryText))
+                setTextColor(userTextColor())
                 textSize = 10f
                 textDirection = View.TEXT_DIRECTION_RTL
                 setPadding(dp(8), dp(12), dp(8), 0)
@@ -176,7 +188,8 @@ class AlphabetTableActivity : AppCompatActivity() {
     private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =
         TextView(this).apply {
             this.text = text
-            setTextColor(color(attr))
+            // سرستون روی نوار تیره است و رنگ تم را نگه می‌دارد؛ بقیه‌ی سلول‌ها رنگ متن انتخاب‌شده را می‌گیرند
+            setTextColor(if (attr == R.attr.appToolbarText) color(attr) else userTextColor())
             textSize = size
             gravity = Gravity.CENTER
             if (useFont) {

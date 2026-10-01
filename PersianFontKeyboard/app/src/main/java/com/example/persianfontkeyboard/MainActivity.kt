@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
                 ?.getInt("font_size_sp", 24)
                 ?.coerceAtLeast(10)
                 ?.toFloat()
-                ?: 24f
+                ?: TextSizeManager.get(this)
 
         editText.textSize = currentTextSizeSp
 
@@ -368,6 +368,9 @@ class MainActivity : AppCompatActivity() {
                     currentTextSizeSp = size
 
                     editText.textSize = size
+
+                    // برای استفاده‌ی صفحه‌ی تبدیل به دبیره‌های باستانی و کارت اسم
+                    TextSizeManager.set(this@MainActivity, size)
                 }
 
                 override fun onStartTrackingTouch(
@@ -1567,39 +1570,48 @@ class MainActivity : AppCompatActivity() {
 
         try {
 
-            val file =
-                timestampedFile(
-                    "sticker_export",
-                    "png"
-                )
-
             val sizePx =
                 currentTextSizeSp * resources.displayMetrics.density
 
-            ExportUtils.exportTextToTransparentPng(
-                text,
-                fontTypeface,
-                sizePx,
-                TextColorManager.getColor(this),
-                file
-            )
+            val color = TextColorManager.getColor(this)
+
+            var bitmap =
+                ExportUtils.renderTransparentBitmap(
+                    text,
+                    fontTypeface,
+                    sizePx,
+                    color
+                )
+
+            // استیکر باید بوم ۵۱۲×۵۱۲ را خوب پر کند؛ متن کوچک را برداری (نه با بزرگ‌کردن پیکسل) بزرگ‌تر رسم می‌کنیم
+            val longest = maxOf(bitmap.width, bitmap.height)
+            if (longest < 400) {
+                val k = 480f / longest
+                bitmap.recycle()
+                bitmap = ExportUtils.renderTransparentBitmap(
+                    text,
+                    fontTypeface,
+                    sizePx * k,
+                    color
+                )
+            }
+
+            val file = StickerUtils.saveSticker(this, bitmap)
+            bitmap.recycle()
 
             Toast.makeText(
                 this,
-                "PNG شفاف ذخیره شد:\n${file.absolutePath}",
+                "استیکر WebP ذخیره شد:\n${file.absolutePath}",
                 Toast.LENGTH_LONG
             ).show()
 
-            sharePdfOrImage(
-                file,
-                "image/png"
-            )
+            startActivity(StickerUtils.shareIntent(this, file))
 
         } catch (e: Exception) {
 
             Toast.makeText(
                 this,
-                "خطا در ساخت PNG شفاف: ${e.message}",
+                "خطا در ساخت استیکر: ${e.message}",
                 Toast.LENGTH_LONG
             ).show()
         }

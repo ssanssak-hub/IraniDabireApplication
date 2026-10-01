@@ -143,6 +143,20 @@ object ExportUtils {
         textColor: Int,
         outFile: File
     ) {
+        val bitmap = renderTransparentBitmap(text, typeface, textSizePx, textColor)
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+        }
+        bitmap.recycle()
+    }
+
+    /** همان بوم شفاف چسبیده به متن، به‌صورت Bitmap (برای ساخت استیکر WebP). */
+    fun renderTransparentBitmap(
+        text: String,
+        typeface: android.graphics.Typeface,
+        textSizePx: Float,
+        textColor: Int
+    ): Bitmap {
         val paint = buildTextPaint(typeface, textSizePx).apply {
             color = textColor
         }
@@ -166,10 +180,6 @@ object ExportUtils {
         canvas.translate(pad.toFloat(), pad.toFloat())
         layout.draw(canvas)
         canvas.restore()
-
-        FileOutputStream(outFile).use { fos ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
-        }
-        bitmap.recycle()
+        return bitmap
     }
 }

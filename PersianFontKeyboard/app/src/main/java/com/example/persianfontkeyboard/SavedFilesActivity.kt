@@ -69,23 +69,28 @@ class SavedFilesActivity : AppCompatActivity() {
 
     private fun loadFiles() {
         val dir = getExternalFilesDir(null)
-        val extension = when (fileType) {
-            TYPE_PDF -> ".pdf"
-            TYPE_TEXT -> ".txt"
-            else -> ".png"
+        val files: List<File> = if (fileType == TYPE_IMAGE) {
+            // عکس‌ها (PNG) در پوشه‌ی اصلی و استیکرهای WebP در پوشه‌ی Stickers
+            val pngs = dir?.listFiles { f -> f.isFile && f.name.endsWith(".png") }?.toList() ?: emptyList()
+            val stickers = File(dir, StickerUtils.FOLDER)
+                .listFiles { f -> f.isFile && f.name.endsWith(".webp") }?.toList() ?: emptyList()
+            (pngs + stickers).sortedByDescending { it.lastModified() }
+        } else {
+            val extension = if (fileType == TYPE_PDF) ".pdf" else ".txt"
+            dir?.listFiles { f -> f.isFile && f.name.endsWith(extension) }
+                ?.sortedByDescending { it.lastModified() }
+                ?: emptyList()
         }
-        val files = dir?.listFiles { f -> f.isFile && f.name.endsWith(extension) }
-            ?.sortedByDescending { it.lastModified() }
-            ?: emptyList()
 
         adapter.submitList(files)
         findViewById<TextView>(R.id.emptyText).visibility =
             if (files.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun mimeType(): String = when (fileType) {
-        TYPE_PDF -> "application/pdf"
-        TYPE_TEXT -> "text/plain"
+    private fun mimeType(file: File): String = when {
+        fileType == TYPE_PDF -> "application/pdf"
+        fileType == TYPE_TEXT -> "text/plain"
+        file.name.endsWith(".webp") -> "image/webp"
         else -> "image/png"
     }
 
@@ -100,7 +105,7 @@ class SavedFilesActivity : AppCompatActivity() {
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mimeType())
+                setDataAndType(uri, mimeType(file))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(intent)
@@ -113,7 +118,7 @@ class SavedFilesActivity : AppCompatActivity() {
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
-                type = mimeType()
+                type = mimeType(file)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

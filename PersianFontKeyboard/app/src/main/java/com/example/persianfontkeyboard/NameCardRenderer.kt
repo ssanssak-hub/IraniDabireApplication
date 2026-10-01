@@ -42,11 +42,12 @@ object NameCardRenderer {
         persianName: String,
         ancientTypeface: Typeface,
         style: Style,
-        rtl: Boolean
+        rtl: Boolean,
+        sizeFraction: Float = 0f
     ): Bitmap = if (style.transparent) {
-        renderSticker(ancientText, ancientTypeface, style, rtl)
+        renderSticker(ancientText, ancientTypeface, style, rtl, sizeFraction)
     } else {
-        renderCard(scriptTitle, ancientText, persianName, ancientTypeface, style, rtl)
+        renderCard(scriptTitle, ancientText, persianName, ancientTypeface, style, rtl, sizeFraction)
     }
 
     private fun layoutOf(text: String, paint: TextPaint, width: Int, rtl: Boolean): StaticLayout =
@@ -70,7 +71,8 @@ object NameCardRenderer {
         persianName: String,
         ancientTypeface: Typeface,
         style: Style,
-        rtl: Boolean
+        rtl: Boolean,
+        sizeFraction: Float
     ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -115,9 +117,10 @@ object NameCardRenderer {
             typeface = ancientTypeface
         }
         val text = if (ancientText.isBlank()) " " else ancientText
-        var size = 300f
+        // اندازه‌ی شروع = همان اندازه‌ی فونت اپلیکیشن به نسبت عرض بوم؛ فقط اگر جا نشد کوچک‌تر می‌شود
+        var size = if (sizeFraction > 0f) (sizeFraction * W).coerceIn(20f, 300f) else 300f
         var ancientLayout = layoutOf(text, ancientPaint.apply { textSize = size }, contentWidth, rtl)
-        while (size > 60f && (ancientLayout.height > 640 || ancientLayout.lineCount > 3)) {
+        while (size > 12f && (ancientLayout.height > 640 || ancientLayout.lineCount > 3)) {
             size -= 12f
             ancientLayout = layoutOf(text, ancientPaint.apply { textSize = size }, contentWidth, rtl)
         }
@@ -163,7 +166,8 @@ object NameCardRenderer {
         ancientText: String,
         ancientTypeface: Typeface,
         style: Style,
-        rtl: Boolean
+        rtl: Boolean,
+        sizeFraction: Float
     ): Bitmap {
         val side = 512
         val pad = 28
@@ -184,12 +188,13 @@ object NameCardRenderer {
             strokeWidth = 12f
         }
 
-        var size = 220f
+        var size = if (sizeFraction > 0f) (sizeFraction * side).coerceIn(16f, 220f) else 220f
         var fillLayout = layoutOf(text, fill.apply { textSize = size }, width, rtl)
-        while (size > 24f && fillLayout.height > width) {
+        while (size > 12f && fillLayout.height > width) {
             size -= 8f
             fillLayout = layoutOf(text, fill.apply { textSize = size }, width, rtl)
         }
+        stroke.strokeWidth = (size * 0.08f).coerceIn(4f, 12f)
         val strokeLayout = layoutOf(text, stroke.apply { textSize = size }, width, rtl)
 
         val top = (side - fillLayout.height) / 2f
