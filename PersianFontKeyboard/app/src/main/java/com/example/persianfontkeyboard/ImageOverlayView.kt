@@ -35,15 +35,33 @@ class ImageOverlayView @JvmOverloads constructor(
 
     private var imageRect = RectF()
     private var dragging = false
+    private var showChecker = false
+
+    private val checkerPaint = Paint()
 
     private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
 
-    fun setImage(bmp: Bitmap) {
+    fun setImage(bmp: Bitmap, keepPosition: Boolean = false) {
         bitmap = bmp
-        relX = 0.5f
-        relY = 0.5f
+        if (!keepPosition) {
+            relX = 0.5f
+            relY = 0.5f
+        }
+        invalidate()
+    }
+
+    /** موقعیت متن به‌صورت نسبی (۰ تا ۱) نسبت به کادر عکس. */
+    fun setTextRelPosition(x: Float, y: Float) {
+        relX = x.coerceIn(0f, 1f)
+        relY = y.coerceIn(0f, 1f)
+        invalidate()
+    }
+
+    /** برای عکس‌های شفاف (استیکر): زیر عکس صفحه‌ی شطرنجی کشیده می‌شود تا شفافیت دیده شود. */
+    fun setShowChecker(show: Boolean) {
+        showChecker = show
         invalidate()
     }
 
@@ -107,6 +125,7 @@ class ImageOverlayView @JvmOverloads constructor(
         val left = (viewW - drawW) / 2f
         val top = (viewH - drawH) / 2f
         imageRect = RectF(left, top, left + drawW, top + drawH)
+        if (showChecker) drawChecker(canvas, imageRect)
         canvas.drawBitmap(bmp, null, imageRect, null)
 
         if (text.isNotEmpty()) {
@@ -117,6 +136,27 @@ class ImageOverlayView @JvmOverloads constructor(
             val cy = imageRect.top + relY * imageRect.height()
             drawMultilineText(canvas, previewPaint, cx, cy)
         }
+    }
+
+    private fun drawChecker(canvas: Canvas, rect: RectF) {
+        val cell = 12f * resources.displayMetrics.density
+        canvas.save()
+        canvas.clipRect(rect)
+        var row = 0
+        var y = rect.top
+        while (y < rect.bottom) {
+            var col = 0
+            var x = rect.left
+            while (x < rect.right) {
+                checkerPaint.color = if ((row + col) % 2 == 0) Color.parseColor("#E0E0E0") else Color.parseColor("#FAFAFA")
+                canvas.drawRect(x, y, x + cell, y + cell, checkerPaint)
+                x += cell
+                col++
+            }
+            y += cell
+            row++
+        }
+        canvas.restore()
     }
 
     private fun drawMultilineText(canvas: Canvas, paint: Paint, cx: Float, cy: Float) {

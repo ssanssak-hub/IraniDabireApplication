@@ -40,9 +40,20 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private var currentTextColor: Int = Color.WHITE
     private var currentImageUri: Uri? = null
 
+    /** -1: نه قالب؛ ۰..n: شماره‌ی قالب آماده؛ STICKER_MODE: بوم شفاف استیکر. */
+    private var baseKind: Int = NO_BASE
+
+    companion object {
+        private const val NO_BASE = -1
+        private const val STICKER_MODE = -2
+        private const val STICKER_SIZE = 512
+    }
+
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             currentImageUri = uri
+            baseKind = NO_BASE
+            overlayView.setShowChecker(false)
             loadImage(uri)
         } else if (!hasImage) {
             finish()
@@ -70,6 +81,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
         if (currentImageUri != null) {
             loadImage(currentImageUri!!)
         }
+        baseKind = savedInstanceState?.getInt("base_kind", NO_BASE) ?: NO_BASE
+        if (baseKind != NO_BASE) restoreBase()
 
         findViewById<ImageButton>(R.id.btnBackEditor).setOnClickListener { finish() }
 
@@ -78,6 +91,9 @@ class ImageTextEditorActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnAddText).setOnClickListener { showTextInputDialog() }
+
+        findViewById<Button>(R.id.btnTemplates).setOnClickListener { showTemplatePicker() }
+        findViewById<Button>(R.id.btnTransparentSticker).setOnClickListener { startTransparentSticker() }
 
         val sizeBar = findViewById<SeekBar>(R.id.seekTextSize)
         savedInstanceState?.getInt("text_size", 32)?.let { sizeBar.progress = it.coerceIn(sizeBar.min, sizeBar.max) }
@@ -88,13 +104,17 @@ class ImageTextEditorActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(sb: SeekBar) {}
             override fun onStopTrackingTouch(sb: SeekBar) {}
         })
+        if (savedInstanceState != null) {
+            // مقدار نوار در شروع، بدون صدا زدن listener گذاشته شد؛ اندازه‌ی واقعی متن را هم هماهنگ می‌کنیم
+            overlayView.setTextSizeSp(sizeBar.progress.coerceAtLeast(10).toFloat())
+        }
 
         setupColorSwatches()
 
         findViewById<Button>(R.id.btnSaveImage).setOnClickListener { saveImage() }
 
         // در اولین باز شدن صفحه انتخاب‌گر عکس نمایش داده می‌شود؛ بعد از rotation همان عکس بازسازی می‌شود.
-        if (currentImageUri == null && savedInstanceState == null) pickImageLauncher.launch("image/*")
+        if (currentImageUri == null && baseKind == NO_BASE && savedInstanceState == null) pickImageLauncher.launch("image/*")
     }
 
     private fun setupColorSwatches() {
@@ -186,6 +206,72 @@ class ImageTextEditorActivity : AppCompatActivity() {
             .show()
     }
 
+    // ---------------------------------------------------------------------------------
+    // قالب‌های آماده و استیکر شفاف
+    // ---------------------------------------------------------------------------------
+
+    private fun showTemplatePicker() {
+        val templates = ImageTemplates.all
+        AlertDialog.Builder(this)
+            .setTitle("قالب آماده")
+            .setItems(templates.map { it.title }.toTypedArray()) { _, which ->
+                applyTemplate(which)
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun applyTemplate(index: Int) {
+        val template = ImageTemplates.all.getOrNull(index) ?: return
+        baseKind = index
+        currentImageUri = null
+        hasImage = true
+        overlayView.setShowChecker(false)
+        overlayView.setImage(ImageTemplates.render(template))
+        overlayView.setTextRelPosition(0.5f, template.textRelY)
+        overlayView.setText(template.defaultText)
+
+        currentTextColor = template.textColor
+        overlayView.setTextColor(template.textColor)
+
+        val sizeBar = findViewById<SeekBar>(R.id.seekTextSize)
+        sizeBar.progress = template.textSizeSp.coerceIn(sizeBar.min, sizeBar.max)
+        overlayView.setTextSizeSp(template.textSizeSp.toFloat())
+    }
+
+    private fun startTransparentSticker() {
+        baseKind = STICKER_MODE
+        currentImageUri = null
+        hasImage = true
+        restoreBase()
+        overlayView.setTextRelPosition(0.5f, 0.5f)
+        if (overlayView.getCurrentText().isEmpty()) overlayView.setText("متن شما")
+
+        // متن روشن روی بوم شفاف دیده نمی‌شود؛ پیش‌فرض رنگ تیره
+        currentTextColor = Color.BLACK
+        overlayView.setTextColor(Color.BLACK)
+
+        val sizeBar = findViewById<SeekBar>(R.id.seekTextSize)
+        sizeBar.progress = 32.coerceIn(sizeBar.min, sizeBar.max)
+        overlayView.setTextSizeSp(32f)
+
+        Toast.makeText(this, "بوم شفاف ۵۱۲×۵۱۲؛ خروجی PNG با پس‌زمینه‌ی شفاف ذخیره می‌شود", Toast.LENGTH_LONG).show()
+    }
+
+    /** پس‌زمینه‌ی قالب یا بوم شفاف را بدون دست زدن به متن و موقعیت دوباره می‌سازد (بعد از چرخش صفحه). */
+    private fun restoreBase() {
+        hasImage = true
+        if (baseKind == STICKER_MODE) {
+            val bmp = Bitmap.createBitmap(STICKER_SIZE, STICKER_SIZE, Bitmap.Config.ARGB_8888)
+            overlayView.setShowChecker(true)
+            overlayView.setImage(bmp, keepPosition = true)
+        } else {
+            val template = ImageTemplates.all.getOrNull(baseKind) ?: return
+            overlayView.setShowChecker(false)
+            overlayView.setImage(ImageTemplates.render(template), keepPosition = true)
+        }
+    }
+
     private fun saveImage() {
         val finalBitmap = overlayView.renderFinalBitmap()
         if (finalBitmap == null) {
@@ -196,10 +282,11 @@ class ImageTextEditorActivity : AppCompatActivity() {
             val dir = getExternalFilesDir(null) ?: filesDir
             if (!dir.exists()) dir.mkdirs()
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-            var file = File(dir, "image_text_${stamp}.png")
+            val prefix = if (baseKind == STICKER_MODE) "sticker" else "image_text"
+            var file = File(dir, "${prefix}_${stamp}.png")
             var counter = 1
             while (file.exists()) {
-                file = File(dir, "image_text_${stamp}_$counter.png")
+                file = File(dir, "${prefix}_${stamp}_$counter.png")
                 counter++
             }
             FileOutputStream(file).use { out -> finalBitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
@@ -219,6 +306,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("has_image", hasImage)
+        outState.putInt("base_kind", baseKind)
         currentImageUri?.toString()?.let { outState.putString("image_uri", it) }
         overlayView.saveState(outState)
         outState.putInt("text_color", currentTextColor)

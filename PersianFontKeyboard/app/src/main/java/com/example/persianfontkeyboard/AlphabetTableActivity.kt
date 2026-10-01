@@ -1,0 +1,209 @@
+package com.example.persianfontkeyboard
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * جدول آموزشی دبیره‌ها: برای هر دبیره یک توضیح کوتاه تاریخی و سپس نشانه‌ها
+ * همراه با معادل لاتین و فارسی. با لمس هر سطر، آن نشانه کپی می‌شود.
+ */
+class AlphabetTableActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_SCRIPT_INDEX = "script_index"
+    }
+
+    private lateinit var content: LinearLayout
+    private var typeface: Typeface = Typeface.DEFAULT
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+
+        typeface = try {
+            FontManager.getSelectedFontFile(this)
+                ?.let { Typeface.createFromAsset(assets, "fonts/$it") }
+                ?: Typeface.DEFAULT
+        } catch (_: Exception) {
+            Typeface.DEFAULT
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            setBackgroundColor(color(R.attr.appBackground))
+        }
+
+        // نوار بالا
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setBackgroundColor(color(R.attr.appToolbar))
+        }
+        val back = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setBackgroundResource(android.R.color.transparent)
+            contentDescription = "بازگشت"
+            setOnClickListener { finish() }
+        }
+        bar.addView(back, LinearLayout.LayoutParams(dp(34), dp(34)))
+        bar.addView(
+            TextView(this).apply {
+                text = "جدول آموزشی دبیره‌ها"
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setPadding(dp(8), 0, 0, 0)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // انتخاب دبیره
+        val scripts = AncientScript.values()
+        val spinner = Spinner(this)
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, scripts.map { it.title })
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
+        val startIndex = intent.getIntExtra(EXTRA_SCRIPT_INDEX, 0).coerceIn(0, scripts.size - 1)
+        spinner.setSelection(startIndex)
+        val spinnerParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        spinnerParams.setMargins(dp(10), dp(8), dp(10), dp(4))
+        root.addView(spinner, spinnerParams)
+
+        // محتوای اسکرول‌شونده
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(16))
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        setContentView(root)
+
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                showScript(scripts[position])
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        showScript(scripts[startIndex])
+    }
+
+    private fun showScript(script: AncientScript) {
+        content.removeAllViews()
+
+        // توضیح تاریخی
+        content.addView(
+            TextView(this).apply {
+                text = script.history
+                setTextColor(color(R.attr.appText))
+                textSize = 12f
+                setLineSpacing(0f, 1.25f)
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding(dp(8), dp(8), dp(8), dp(10))
+                setBackgroundColor(color(R.attr.appSurface))
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+
+        // سرستون‌ها
+        content.addView(buildRow("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح", header = true, cp = null))
+
+        for (entry in ScriptConverter.alphabet(script)) {
+            content.addView(
+                buildRow(
+                    String(Character.toChars(entry.cp)),
+                    entry.latin,
+                    entry.persian,
+                    entry.note,
+                    header = false,
+                    cp = entry.cp
+                )
+            )
+        }
+
+        content.addView(
+            TextView(this).apply {
+                text = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. با لمس هر سطر، نشانه کپی می‌شود."
+                setTextColor(color(R.attr.appSecondaryText))
+                textSize = 10f
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding(dp(8), dp(12), dp(8), 0)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+    }
+
+    private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =
+        TextView(this).apply {
+            this.text = text
+            setTextColor(color(attr))
+            textSize = size
+            gravity = Gravity.CENTER
+            if (useFont) {
+                setTypeface(typeface)
+            } else if (bold) {
+                setTypeface(Typeface.DEFAULT_BOLD)
+            }
+            textDirection = if (useFont) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight)
+        }
+
+    private fun buildRow(
+        glyph: String,
+        latin: String,
+        persian: String,
+        note: String,
+        header: Boolean,
+        cp: Int?
+    ): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setBackgroundColor(if (header) color(R.attr.appToolbar) else color(R.attr.appSurface))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+        }
+
+        val textAttr = if (header) R.attr.appToolbarText else R.attr.appText
+        row.addView(cell(glyph, 0.9f, if (header) 11f else 28f, header, !header, textAttr))
+        row.addView(cell(latin, 1.1f, if (header) 11f else 14f, header, false, textAttr))
+        row.addView(cell(persian, 1.2f, if (header) 11f else 15f, header, false, textAttr))
+        row.addView(cell(note, 1.4f, if (header) 11f else 10f, header, false, if (header) textAttr else R.attr.appSecondaryText))
+
+        if (!header && cp != null) {
+            row.setOnClickListener {
+                val clip = ClipData.newPlainText("dabireh", String(Character.toChars(cp)))
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+                Toast.makeText(this, "نشانه کپی شد", Toast.LENGTH_SHORT).show()
+            }
+        }
+        return row
+    }
+}

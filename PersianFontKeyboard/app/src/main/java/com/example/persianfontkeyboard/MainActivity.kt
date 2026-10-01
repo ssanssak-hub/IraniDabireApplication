@@ -97,6 +97,65 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val converterLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val text = result.data?.getStringExtra(ScriptConverterActivity.EXTRA_RESULT_TEXT)
+                if (!text.isNullOrEmpty()) {
+                    editText.requestFocus()
+                    insertAtCursor(text)
+                }
+            }
+        }
+
+    private val backupCreateLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            if (uri == null) return@registerForActivityResult
+            Thread {
+                try {
+                    val count = contentResolver.openOutputStream(uri)?.use { out ->
+                        BackupManager.writeBackup(this, out)
+                    } ?: throw IllegalStateException("فایل مقصد باز نشد")
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            "پشتیبان ساخته شد ($count متن + تنظیمات)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this, "پشتیبان‌گیری ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+
+    private val backupRestoreLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            Thread {
+                try {
+                    val result = contentResolver.openInputStream(uri)?.use { input ->
+                        BackupManager.restoreBackup(this, input)
+                    } ?: throw IllegalArgumentException("فایل باز نشد")
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            "بازیابی انجام شد (${result.texts} متن، ${result.settings} تنظیم)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        // تم، فونت و رنگ‌ها باید دوباره خوانده شوند
+                        recreate()
+                    }
+                } catch (e: IllegalArgumentException) {
+                    runOnUiThread { Toast.makeText(this, e.message ?: "فایل پشتیبان معتبر نیست", Toast.LENGTH_LONG).show() }
+                } catch (e: Exception) {
+                    runOnUiThread { Toast.makeText(this, "بازیابی ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show() }
+                }
+            }.start()
+        }
+
     private val savedTextLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 
@@ -486,6 +545,16 @@ class MainActivity : AppCompatActivity() {
                         }
                     )
 
+                R.id.nav_script_converter ->
+                    converterLauncher.launch(
+                        Intent(this, ScriptConverterActivity::class.java)
+                    )
+
+                R.id.nav_alphabet_table ->
+                    startActivity(
+                        Intent(this, AlphabetTableActivity::class.java)
+                    )
+
                 R.id.nav_search_text ->
                     showSearchDialog()
 
@@ -497,6 +566,9 @@ class MainActivity : AppCompatActivity() {
 
                 R.id.nav_save_text ->
                     saveTextToFile()
+
+                R.id.nav_export_transparent ->
+                    exportTransparentImage()
 
                 R.id.nav_saved_texts ->
                     openSavedTexts()
@@ -510,6 +582,12 @@ class MainActivity : AppCompatActivity() {
                     openSavedFiles(
                         SavedFilesActivity.TYPE_IMAGE
                     )
+
+                R.id.nav_backup ->
+                    backupCreateLauncher.launch(BackupManager.suggestedFileName())
+
+                R.id.nav_restore ->
+                    confirmRestore()
 
                 R.id.nav_about_dev ->
                     MenuActionsHelper.showAboutDeveloperDialog(
@@ -589,6 +667,22 @@ class MainActivity : AppCompatActivity() {
         } else {
             "تغییرات نسخه"
         }
+    }
+
+    private fun confirmRestore() {
+        AlertDialog.Builder(this)
+            .setTitle("بازیابی از پشتیبان")
+            .setMessage(
+                "تنظیمات فعلی با تنظیمات فایل پشتیبان جایگزین می‌شود. " +
+                        "متن‌های پشتیبان به متن‌های فعلی اضافه می‌شوند و هیچ متنی بازنویسی نمی‌شود."
+            )
+            .setPositiveButton("انتخاب فایل") { _, _ ->
+                backupRestoreLauncher.launch(
+                    arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
+                )
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun openSavedTexts() {
@@ -1367,6 +1461,59 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(
                 this,
                 "خطا در ساخت عکس: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun exportTransparentImage() {
+
+        val text = editText.text.toString()
+
+        if (text.isBlank()) {
+            Toast.makeText(
+                this,
+                "ابتدا متنی بنویسید",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        try {
+
+            val file =
+                timestampedFile(
+                    "sticker_export",
+                    "png"
+                )
+
+            val sizePx =
+                currentTextSizeSp * resources.displayMetrics.density
+
+            ExportUtils.exportTextToTransparentPng(
+                text,
+                fontTypeface,
+                sizePx,
+                TextColorManager.getColor(this),
+                file
+            )
+
+            Toast.makeText(
+                this,
+                "PNG شفاف ذخیره شد:\n${file.absolutePath}",
+                Toast.LENGTH_LONG
+            ).show()
+
+            sharePdfOrImage(
+                file,
+                "image/png"
+            )
+
+        } catch (e: Exception) {
+
+            Toast.makeText(
+                this,
+                "خطا در ساخت PNG شفاف: ${e.message}",
                 Toast.LENGTH_LONG
             ).show()
         }

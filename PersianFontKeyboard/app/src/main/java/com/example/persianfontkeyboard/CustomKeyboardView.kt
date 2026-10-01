@@ -7,7 +7,10 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewConfiguration
+import android.widget.Toast
 
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -21,6 +24,12 @@ class CustomKeyboardView @JvmOverloads constructor(
             val text: String,
             val displayLabel: String = text
         ) : KeyModel()
+
+        /** برچسب ابتدای ردیف «محبوب‌ها / اخیر»؛ قابل لمس نیست. */
+        data class Marker(val label: String) : KeyModel()
+
+        /** جای خالی برای پر کردن ردیف‌های میان‌بُر؛ نه کشیده می‌شود، نه لمس می‌شود. */
+        object Blank : KeyModel()
 
         object Space : KeyModel()
         object Backspace : KeyModel()
@@ -107,6 +116,31 @@ class CustomKeyboardView @JvmOverloads constructor(
         mutableListOf<KeyRect>()
 
     private var pressedKey: KeyRect? = null
+
+    /** اگر لمس طولانی کاراکتر را ستاره‌دار کرد، رها کردن انگشت نباید دوباره آن را درج کند. */
+    private var longPressConsumed = false
+
+    private val longPressRunnable = Runnable {
+        val key = pressedKey ?: return@Runnable
+        val model = key.model
+        if (model is KeyModel.Character) {
+            longPressConsumed = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val nowFavorite = QuickCharsManager.toggleFavorite(context, model.text)
+            Toast.makeText(
+                context,
+                if (nowFavorite) "به محبوب‌ها اضافه شد" else "از محبوب‌ها برداشته شد",
+                Toast.LENGTH_SHORT
+            ).show()
+            refreshQuickRows()
+        }
+    }
+
+    /** ردیف‌های میان‌بُر عوض شده‌اند (مثلاً بعد از درج کاراکتر یا ستاره‌دار کردن). */
+    private fun refreshQuickRows() {
+        requestLayout()
+        layoutKeys()
+    }
 
     init {
         isFocusable = true
@@ -230,13 +264,42 @@ class CustomKeyboardView @JvmOverloads constructor(
         return rows
     }
 
+    private fun quickRow(marker: String, chars: List<String>): List<KeyModel>? {
+
+        if (chars.isEmpty()) return null
+
+        val row = mutableListOf<KeyModel>(KeyModel.Marker(marker))
+
+        for (text in chars.take(COLUMNS - 1)) {
+            row += KeyModel.Character(text = text, displayLabel = text)
+        }
+
+        while (row.size < COLUMNS) {
+            row += KeyModel.Blank
+        }
+
+        return row
+    }
+
+    private fun quickRows(): List<List<KeyModel>> {
+
+        val rows = mutableListOf<List<KeyModel>>()
+
+        quickRow("★", QuickCharsManager.favorites(context))?.let { rows += it }
+        quickRow("اخیر", QuickCharsManager.recents(context))?.let { rows += it }
+
+        return rows
+    }
+
     private fun currentRows(): List<List<KeyModel>> {
 
         /*
          * اول دکمه‌های پیش‌فرض
+         * بعد کاراکترهای محبوب و اخیر (اگر چیزی در آن‌ها باشد)
          * بعد Unicodeهای فونت
          */
         return defaultControlRows() +
+                quickRows() +
                 unicodeRows()
     }
 
@@ -363,6 +426,8 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         for (key in keyRects) {
 
+            if (key.model is KeyModel.Blank) continue
+
             val bgPaint =
                 if (key === pressedKey) {
                     keyPressedPaint
@@ -370,19 +435,22 @@ class CustomKeyboardView @JvmOverloads constructor(
                     keyPaint
                 }
 
-            canvas.drawRoundRect(
-                key.rect,
-                12f,
-                12f,
-                bgPaint
-            )
+            if (key.model !is KeyModel.Marker) {
 
-            canvas.drawRoundRect(
-                key.rect,
-                12f,
-                12f,
-                keyStrokePaint
-            )
+                canvas.drawRoundRect(
+                    key.rect,
+                    12f,
+                    12f,
+                    bgPaint
+                )
+
+                canvas.drawRoundRect(
+                    key.rect,
+                    12f,
+                    12f,
+                    keyStrokePaint
+                )
+            }
 
             val (
                 label,
@@ -442,6 +510,12 @@ class CustomKeyboardView @JvmOverloads constructor(
             is KeyModel.Character ->
                 model.displayLabel to charPaint
 
+            is KeyModel.Marker ->
+                model.label to controlPaint
+
+            KeyModel.Blank ->
+                "" to controlPaint
+
             KeyModel.Space ->
                 "فاصله" to controlPaint
 
@@ -490,10 +564,20 @@ class CustomKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_DOWN -> {
 
+                removeCallbacks(longPressRunnable)
+                longPressConsumed = false
+
                 pressedKey =
                     keyRects.firstOrNull {
                         it.rect.contains(x, y)
                     }
+
+                if (pressedKey?.model is KeyModel.Character) {
+                    postDelayed(
+                        longPressRunnable,
+                        ViewConfiguration.getLongPressTimeout().toLong()
+                    )
+                }
 
                 invalidate()
 
@@ -509,6 +593,8 @@ class CustomKeyboardView @JvmOverloads constructor(
 
                 if (current !== pressedKey) {
 
+                    removeCallbacks(longPressRunnable)
+
                     pressedKey = current
 
                     invalidate()
@@ -519,12 +605,19 @@ class CustomKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
 
+                removeCallbacks(longPressRunnable)
+
                 val target =
                     pressedKey
 
                 pressedKey = null
 
                 invalidate()
+
+                if (longPressConsumed) {
+                    longPressConsumed = false
+                    return true
+                }
 
                 if (target != null) {
                     handleKeyPress(
@@ -536,6 +629,9 @@ class CustomKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+
+                removeCallbacks(longPressRunnable)
+                longPressConsumed = false
 
                 pressedKey = null
 
@@ -559,7 +655,12 @@ class CustomKeyboardView @JvmOverloads constructor(
                 listener?.onCharacter(
                     model.text
                 )
+
+                QuickCharsManager.addRecent(context, model.text)
+                refreshQuickRows()
             }
+
+            is KeyModel.Marker, KeyModel.Blank -> Unit
 
             KeyModel.Space -> {
 

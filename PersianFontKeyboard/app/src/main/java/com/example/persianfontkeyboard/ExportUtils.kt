@@ -132,4 +132,44 @@ object ExportUtils {
         }
         bitmap.recycle()
     }
+    /**
+     * PNG با پس‌زمینه‌ی کاملاً شفاف و اندازه‌ی چسبیده به متن (برای استیکر، استوری و ویرایشگرهای عکس).
+     * رنگ متن همان رنگ انتخاب‌شده است؛ حاشیه‌ی کمی دور متن می‌ماند تا لبه‌ها بریده نشوند.
+     */
+    fun exportTextToTransparentPng(
+        text: String,
+        typeface: android.graphics.Typeface,
+        textSizePx: Float,
+        textColor: Int,
+        outFile: File
+    ) {
+        val paint = buildTextPaint(typeface, textSizePx).apply {
+            color = textColor
+        }
+        val safeText = if (text.isEmpty()) " " else text
+        val maxWidth = PAGE_WIDTH - MARGIN * 2
+        val wide = buildStaticLayout(safeText, paint, maxWidth)
+
+        var textWidth = 1f
+        for (i in 0 until wide.lineCount) {
+            textWidth = maxOf(textWidth, wide.getLineWidth(i))
+        }
+        // چند پیکسل اضافه تا خطی که دقیقاً جا می‌شود، در عرض جدید شکسته نشود
+        val layoutWidth = (Math.ceil(textWidth.toDouble()).toInt() + 4).coerceIn(1, maxWidth)
+        val layout = buildStaticLayout(safeText, paint, layoutWidth)
+
+        val pad = 32
+        val bitmap = Bitmap.createBitmap(layoutWidth + pad * 2, layout.height + pad * 2, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // هیچ رنگ پس‌زمینه‌ای کشیده نمی‌شود؛ Bitmap از ابتدا شفاف است
+        canvas.save()
+        canvas.translate(pad.toFloat(), pad.toFloat())
+        layout.draw(canvas)
+        canvas.restore()
+
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+        }
+        bitmap.recycle()
+    }
 }

@@ -1,0 +1,223 @@
+package com.example.persianfontkeyboard
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * تبدیل متن فارسی به دبیره‌های باستانی، با امکان کپی، درج در ویرایشگر اصلی،
+ * ساخت «کارت اسم» (یا استیکر شفاف) و رفتن به جدول الفبای همان دبیره.
+ */
+class ScriptConverterActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_INITIAL_TEXT = "initial_text"
+        const val EXTRA_RESULT_TEXT = "result_text"
+        private const val FALLBACK_FONT = "irani_dAbirI.ttf"
+    }
+
+    private val scripts = AncientScript.values()
+
+    private lateinit var input: EditText
+    private lateinit var output: TextView
+    private lateinit var note: TextView
+    private lateinit var spinner: Spinner
+    private lateinit var typeface: Typeface
+
+    private var lastResult: String = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_script_converter)
+
+        typeface = loadTypeface()
+
+        input = findViewById(R.id.converterInput)
+        output = findViewById(R.id.converterOutput)
+        note = findViewById(R.id.converterNote)
+        spinner = findViewById(R.id.converterScript)
+
+        output.typeface = typeface
+
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            scripts.map { it.title }
+        )
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
+
+        intent.getStringExtra(EXTRA_INITIAL_TEXT)?.let { input.setText(it) }
+
+        findViewById<ImageButton>(R.id.btnBackConverter).setOnClickListener { finish() }
+
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updateOutput()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateOutput()
+            }
+        })
+
+        findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
+        findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
+        findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
+        findViewById<Button>(R.id.btnConverterAlphabet).setOnClickListener {
+            startActivity(
+                Intent(this, AlphabetTableActivity::class.java)
+                    .putExtra(AlphabetTableActivity.EXTRA_SCRIPT_INDEX, spinner.selectedItemPosition)
+            )
+        }
+
+        updateOutput()
+    }
+
+    private fun loadTypeface(): Typeface {
+        val names = listOfNotNull(FontManager.getSelectedFontFile(this), FALLBACK_FONT)
+        for (name in names) {
+            try {
+                return Typeface.createFromAsset(assets, "fonts/$name")
+            } catch (_: Exception) {
+                // فونت بعدی را امتحان می‌کنیم
+            }
+        }
+        return Typeface.DEFAULT
+    }
+
+    private fun currentScript(): AncientScript =
+        scripts[spinner.selectedItemPosition.coerceIn(0, scripts.size - 1)]
+
+    private fun updateOutput() {
+        val script = currentScript()
+        lastResult = ScriptConverter.convert(input.text.toString(), script)
+
+        output.text = lastResult
+        output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+        output.gravity = if (script.rtl) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
+
+        note.text = if (script.isPhonemic) {
+            "این دبیره بر پایه‌ی آوا تبدیل می‌شود؛ نتیجه تقریبی است و آوانویسی دقیق تاریخی نیست."
+        } else {
+            "این دبیره حرف‌به‌حرف و بر پایه‌ی هم‌ردیفی حرف‌های ابجد تبدیل می‌شود؛ نتیجه تقریبی است."
+        }
+    }
+
+    private fun copyResult() {
+        if (lastResult.isBlank()) {
+            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clip = ClipData.newPlainText("dabireh", lastResult)
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        Toast.makeText(this, "نتیجه کپی شد", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun insertIntoEditor() {
+        if (lastResult.isBlank()) {
+            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_TEXT, lastResult))
+        finish()
+    }
+
+    // ---------------------------------------------------------------------------------
+    // کارت اسم
+    // ---------------------------------------------------------------------------------
+
+    private fun chooseNameCardStyle() {
+        val persianName = input.text.toString().trim()
+        if (persianName.isEmpty() || lastResult.isBlank()) {
+            Toast.makeText(this, "ابتدا نام را بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val styles = NameCardRenderer.Style.values()
+        AlertDialog.Builder(this)
+            .setTitle("سبک کارت")
+            .setItems(styles.map { it.title }.toTypedArray()) { _, which ->
+                createNameCard(styles[which], persianName)
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun createNameCard(style: NameCardRenderer.Style, persianName: String) {
+        try {
+            val script = currentScript()
+            val bitmap = NameCardRenderer.render(
+                scriptTitle = script.title,
+                ancientText = lastResult,
+                persianName = persianName.take(60),
+                ancientTypeface = typeface,
+                style = style,
+                rtl = script.rtl
+            )
+
+            val file = uniqueFile(if (style.transparent) "sticker" else "namecard")
+            FileOutputStream(file).use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bitmap.recycle()
+
+            Toast.makeText(this, "عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+            share(file)
+        } catch (e: Exception) {
+            Toast.makeText(this, "ساخت کارت ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun uniqueFile(prefix: String): File {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        if (!dir.exists()) dir.mkdirs()
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+        var file = File(dir, "${prefix}_$stamp.png")
+        var counter = 1
+        while (file.exists()) {
+            file = File(dir, "${prefix}_${stamp}_$counter.png")
+            counter++
+        }
+        return file
+    }
+
+    private fun share(file: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "اشتراک‌گذاری"))
+    }
+}
