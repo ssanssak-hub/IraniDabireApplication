@@ -295,12 +295,12 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         /*
          * اول دکمه‌های پیش‌فرض
-         * بعد کاراکترهای محبوب و اخیر (اگر چیزی در آن‌ها باشد)
          * بعد Unicodeهای فونت
+         * در آخر کاراکترهای محبوب و اخیر (اگر چیزی در آن‌ها باشد)
          */
         return defaultControlRows() +
-                quickRows() +
-                unicodeRows()
+                unicodeRows() +
+                quickRows()
     }
 
     override fun onMeasure(
