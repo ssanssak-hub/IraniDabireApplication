@@ -93,20 +93,20 @@ Auramazdā|اهورامزدا
 baga|خدا (بَغ)
 Dārayavauš|داریوش
 Xšayāršā|خشایارشا
-Kūruš|کورش
+Kuūruūš|کورش
 Kambūjiya|کمبوجیه
 Haxāmaniš|هخامنش
 Pārsa|پارس
 Māda|ماد
-Bābiruš|بابل
+Bābiruūš|بابل
 Mudrāya|مصر
 Armina|ارمنستان
 Sparda|لیدیا (سارد)
 Yauna|یونان (یونیان)
 Gandāra|گندار
 Sakā|سکاها
-Hindu|هند
-Bāxtriš|باختر
+Hinduū|هند
+Bāxtriīš|باختر
 Parθava|پارت
 Haraiva|هرات
 Aθurā|آشور
@@ -140,8 +140,8 @@ xšapā|شب
 māha|ماه
 θarda|سال
 nāma|نام
-dipi|نبشته، کتیبه
-būmi|زمین
+diīpi|نبشته، کتیبه
+būmiīm|زمین
 asman|آسمان
 drauga|دروغ
 rāsta|راست
