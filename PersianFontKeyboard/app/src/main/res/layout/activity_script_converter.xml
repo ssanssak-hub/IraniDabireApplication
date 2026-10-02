@@ -147,7 +147,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="نتیجه"
+                android:text="نمایش متن به دبیره خواسته شده"
                 android:textColor="?attr/appText"
                 android:textSize="12sp"
                 android:paddingTop="12dp"/>
