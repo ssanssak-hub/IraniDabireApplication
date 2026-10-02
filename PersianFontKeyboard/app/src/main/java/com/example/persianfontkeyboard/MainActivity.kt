@@ -322,8 +322,11 @@ class MainActivity : AppCompatActivity() {
                     totalScripts: Int
                 ) {
 
+                    val scriptNote = customKeyboard.currentScriptNote()
+
                     scriptLabel.text =
-                        "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)"
+                        "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)" +
+                                if (scriptNote.isNotEmpty()) "\n$scriptNote" else ""
 
                     appPrefs.edit()
                         .putString(
@@ -1195,6 +1198,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (start <= 0) {
+            return
+        }
+
+        // نویسه‌ی راست‌به‌چپ‌شده‌ی پهلوی کتابی (RLO + نویسه + PDF) یک‌جا حذف می‌شود
+        val bookStart = BookPahlavi.deleteStart(editable, start)
+        if (bookStart >= 0) {
+            editable.delete(bookStart, start)
             return
         }
 

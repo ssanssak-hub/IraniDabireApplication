@@ -260,7 +260,8 @@ class ScriptConverterActivity : AppCompatActivity() {
                         if (start != end) input.text.delete(minOf(start, end), maxOf(start, end))
                         else if (start > 0) {
                             // دبیره‌های باستانی خارج از BMP‌اند (جفت surrogate)؛ باید یک کدپوینت کامل حذف شود.
-                            val prev = Character.offsetByCodePoints(input.text, start, -1)
+                            val book = BookPahlavi.deleteStart(input.text, start)
+                            val prev = if (book >= 0) book else Character.offsetByCodePoints(input.text, start, -1)
                             input.text.delete(prev, start)
                         }
                     }
@@ -269,7 +270,8 @@ class ScriptConverterActivity : AppCompatActivity() {
                         input.text.insert(at, "\n")
                     }
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
-                        appKeyboardInfo.text = "خط: $scriptName (${scriptIndex + 1}/$totalScripts)"
+                        appKeyboardInfo.text = "خط: $scriptName (${scriptIndex + 1}/$totalScripts)" +
+                            appKeyboard.currentScriptNote().let { if (it.isNotEmpty()) "\n$it" else "" }
                     }
                 }
                 if (blocks.isEmpty()) {

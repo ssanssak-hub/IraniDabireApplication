@@ -190,6 +190,10 @@ class CustomKeyboardView @JvmOverloads constructor(
         notifyScriptChanged()
     }
 
+    /** توضیح زیر نام خط فعلی (خالی اگر ندارد). */
+    fun currentScriptNote(): String =
+        scripts.getOrNull(currentScriptIndex)?.note.orEmpty()
+
     private fun notifyScriptChanged() {
 
         if (scripts.isEmpty()) return
@@ -656,8 +660,9 @@ class CustomKeyboardView @JvmOverloads constructor(
 
             is KeyModel.Character -> {
 
+                // پهلوی کتابی راست‌به‌چپ است؛ نویسه‌های بخش دوم آن باید راست‌به‌چپ درج شوند
                 listener?.onCharacter(
-                    model.text
+                    BookPahlavi.forInsert(model.text)
                 )
 
                 QuickCharsManager.addRecent(context, model.text)

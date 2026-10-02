@@ -5,7 +5,9 @@ package com.example.persianfontkeyboard
  */
 data class ScriptBlock(
     val name: String,
-    val codePoints: List<Int>
+    val codePoints: List<Int>,
+    /** توضیح کوتاهی که در کیبورد زیر نام خط نشان داده می‌شود (می‌تواند خالی باشد). */
+    val note: String = ""
 )
 
 object UnicodeScripts {
@@ -13,7 +15,11 @@ object UnicodeScripts {
     private data class Range(
         val name: String,
         val start: Int,
-        val end: Int
+        val end: Int,
+        val note: String = "",
+        // بخش دوم یک خط که در بلوک دیگری از یونی‌کد ساخته شده؛ با بخش اول یکپارچه نشان داده می‌شود
+        val extraStart: Int = -1,
+        val extraEnd: Int = -1
     )
 
     private val KNOWN_RANGES = listOf(
@@ -66,12 +72,23 @@ object UnicodeScripts {
         Range("پهلوی سنگ‌نبشته‌ای", 0x10B60, 0x10B7F),
         Range("اوستایی", 0x10B00, 0x10B3F),
         Range("مانوی", 0x10AC0, 0x10AFF),
-        Range("پهلوی زبوری (زبوری)", 0x10B80, 0x10BAF),
+        Range("پهلوی زبوری", 0x10B80, 0x10BAF),
         Range("سغدی باستان", 0x10F00, 0x10F2F),
         Range("سغدی", 0x10F30, 0x10F6F),
         Range("خوارزمی", 0x10FB0, 0x10FDF),
         Range("الیمایی", 0x10FE0, 0x10FFF),
         Range("پارسی باستان (خط میخی هخامنشی)", 0x103A0, 0x103DF),
+
+        // پهلوی کتابی: بخش یک U+10BB0..U+10BDF و بخش دو U+E000..U+E0C0 در فونت؛
+        // این دو بخش در کیبورد یک گروه یکپارچه‌اند (کاربر تفاوتی نمی‌بیند).
+        // این Range باید پیش از «کاراکترهای خصوصی BMP» بیاید تا بخش دو را بردارد.
+        Range(
+            "پهلوی کتابی",
+            BookPahlavi.MAIN_RANGE.first, BookPahlavi.MAIN_RANGE.last,
+            note = BookPahlavi.NOTE,
+            extraStart = BookPahlavi.PRIVATE_RANGE.first,
+            extraEnd = BookPahlavi.PRIVATE_RANGE.last
+        ),
 
         Range("لاتین گسترش‌یافته A", 0x0100, 0x017F),
         Range("لاتین گسترش‌یافته B", 0x0180, 0x024F),
@@ -150,16 +167,25 @@ object UnicodeScripts {
          */
         for (range in KNOWN_RANGES) {
 
-            val values = all.filter { cp ->
+            var values = all.filter { cp ->
                 cp !in assigned &&
                         cp in range.start..range.end
+            }
+
+            // بخش دوم فقط وقتی به گروه اضافه می‌شود که بخش اول در فونت باشد
+            if (values.isNotEmpty() && range.extraStart >= 0) {
+                values = values + all.filter { cp ->
+                    cp !in assigned &&
+                            cp in range.extraStart..range.extraEnd
+                }
             }
 
             if (values.isNotEmpty()) {
 
                 result += ScriptBlock(
                     name = range.name,
-                    codePoints = values
+                    codePoints = values,
+                    note = range.note
                 )
 
                 assigned.addAll(values)
