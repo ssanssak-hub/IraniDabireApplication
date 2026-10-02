@@ -39,6 +39,9 @@ class ScriptConverterActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_INITIAL_TEXT = "initial_text"
         const val EXTRA_RESULT_TEXT = "result_text"
+        // متن فعلی ویرایشگر اصلی؛ با آیتم منوی «درج متن در تبدیل متن به دبیره‌های باستانی» فرستاده می‌شود
+        const val EXTRA_EDITOR_TEXT = "editor_text"
+        const val EXTRA_AUTO_INSERT = "auto_insert_editor_text"
         private const val FALLBACK_FONT = "irani_dAbirI.ttf"
         private const val PREFS = "converter_prefs"
         private const val KEY_FILTER_SOURCE = "filter_source_text"
@@ -60,6 +63,11 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var appKeyboardVisible = false
 
     private var lastResult: String = ""
+
+    // متن دبیره‌ی باستانی که مستقیم از ویرایشگر اصلی درج شده (بدون تبدیل)؛ تا وقتی null نباشد در «نتیجه» دیده می‌شود
+    private var directResult: String? = null
+    private var directScriptIndex: Int = -1
+    private var internalChange = false
 
     // «فیلتر متن اولیه»: اگر روشن باشد در خروجی کارت فقط متن دبیره‌ی مقصد دیده می‌شود
     private lateinit var filterButton: Button
@@ -118,6 +126,11 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                // کاربر دبیره‌ی دیگری انتخاب کرد: متن مستقیمِ درج‌شده دیگر به این دبیره تعلق ندارد
+                if (directResult != null && position != directScriptIndex) {
+                    directResult = null
+                    directScriptIndex = -1
+                }
                 prefs.edit().putInt(KEY_LAST_SCRIPT, position).apply()
                 updateOutput()
             }
@@ -129,6 +142,11 @@ class ScriptConverterActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                // تایپ کاربر در کادر ورودی یعنی دوباره باید از روی ورودی تبدیل شود
+                if (!internalChange && directResult != null) {
+                    directResult = null
+                    directScriptIndex = -1
+                }
                 updateOutput()
             }
         })
@@ -171,6 +189,11 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
 
         updateOutput()
+
+        // آیتم منوی اصلی: متن ویرایشگر مستقیم بین «متن فارسی / لاتین» و «دبیره‌ی مقصد» پخش می‌شود
+        if (intent.getBooleanExtra(EXTRA_AUTO_INSERT, false) && savedInstanceState == null) {
+            insertEditorText()
+        }
     }
 
     /** اندازه‌ی فونت و رنگ متن انتخاب‌شده در اپلیکیشن را روی نتیجه، ورودی و کیبورد اعمال می‌کند. */
@@ -265,17 +288,114 @@ class ScriptConverterActivity : AppCompatActivity() {
     }
 
     private fun currentScript(): AncientScript =
-        scripts[spinner.selectedItemPosition.coerceIn(0, scripts.size - 1)]
+        if (directResult != null && directScriptIndex in scripts.indices) scripts[directScriptIndex]
+        else scripts[spinner.selectedItemPosition.coerceIn(0, scripts.size - 1)]
+
+    /** دبیره‌ی باستانیِ یک کدپوینت، یا null اگر نویسه‌ی باستانی نیست. */
+    private fun scriptOf(cp: Int): AncientScript? = when (cp) {
+        in 0x103A0..0x103DF -> AncientScript.OLD_PERSIAN
+        in 0x10B00..0x10B3F -> AncientScript.AVESTAN
+        in 0x10B40..0x10B5F -> AncientScript.INSCR_PARTHIAN
+        in 0x10B60..0x10B7F -> AncientScript.INSCR_PAHLAVI
+        in 0x10B80..0x10BAF -> AncientScript.PSALTER_PAHLAVI
+        in 0x10AC0..0x10AFF -> AncientScript.MANICHAEAN
+        in 0x10840..0x1085F -> AncientScript.IMPERIAL_ARAMAIC
+        else -> null
+    }
+
+    /**
+     * درج متن ویرایشگر اصلی: آن را بین دو بخش پخش می‌کند.
+     * هر واژه که نشانه‌ی باستانی داشته باشد به «نتیجه» (دبیره‌ی مقصد) می‌رود و دبیره‌ی مقصد
+     * خودکار روی همان دبیره (مثلاً اوستایی) تنظیم می‌شود؛ بقیه‌ی واژه‌ها (فارسی/لاتین)
+     * در جای مکان‌نما به کادر «متن فارسی / لاتین (انگلیسی)» درج می‌شوند.
+     */
+    private fun insertEditorText() {
+        val source = intent.getStringExtra(EXTRA_EDITOR_TEXT).orEmpty()
+        if (source.isBlank()) {
+            Toast.makeText(this, "متنی در ویرایشگر اصلی نیست", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val ancientLines = ArrayList<String>()
+        val otherLines = ArrayList<String>()
+        val counts = HashMap<AncientScript, Int>()
+        val whitespace = Regex("\\s+")
+
+        for (line in source.lines()) {
+            val ancient = ArrayList<String>()
+            val other = ArrayList<String>()
+            for (token in line.trim().split(whitespace)) {
+                if (token.isEmpty()) continue
+                var hasAncient = false
+                var k = 0
+                while (k < token.length) {
+                    val cp = token.codePointAt(k)
+                    scriptOf(cp)?.let { sc ->
+                        counts[sc] = (counts[sc] ?: 0) + 1
+                        hasAncient = true
+                    }
+                    k += Character.charCount(cp)
+                }
+                if (hasAncient) ancient.add(token) else other.add(token)
+            }
+            if (ancient.isNotEmpty()) ancientLines.add(ancient.joinToString(" "))
+            if (other.isNotEmpty()) otherLines.add(other.joinToString(" "))
+        }
+
+        internalChange = true
+        try {
+            if (otherLines.isNotEmpty()) insertIntoInput(otherLines.joinToString("\n"))
+
+            val dominant = counts.maxByOrNull { it.value }?.key
+            if (ancientLines.isNotEmpty() && dominant != null) {
+                directResult = ancientLines.joinToString("\n")
+                directScriptIndex = scripts.indexOf(dominant)
+                spinner.setSelection(directScriptIndex)
+            } else {
+                directResult = null
+                directScriptIndex = -1
+            }
+        } finally {
+            internalChange = false
+        }
+        updateOutput()
+
+        Toast.makeText(
+            this,
+            when {
+                ancientLines.isNotEmpty() && otherLines.isNotEmpty() ->
+                    "متن فارسی/لاتین به کادر ورودی و متن دبیره به «نتیجه» رفت"
+                ancientLines.isNotEmpty() -> "متن دبیره در «نتیجه» درج شد"
+                else -> "متن در کادر ورودی درج شد"
+            },
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    /** متن را در جای مکان‌نمای کادر ورودی (یا انتهای آن) درج می‌کند و در صورت نیاز خط تازه می‌گذارد. */
+    private fun insertIntoInput(text: String) {
+        val len = input.length()
+        val selStart = input.selectionStart
+        val selEnd = input.selectionEnd
+        val left = if (selStart < 0) len else minOf(selStart, selEnd).coerceIn(0, len)
+        val right = if (selStart < 0) len else maxOf(selStart, selEnd).coerceIn(0, len)
+        val before = if (left > 0) input.text[left - 1] else '\n'
+        val piece = if (before.isWhitespace()) text else "\n$text"
+        input.text.replace(left, right, piece)
+        input.setSelection((left + piece.length).coerceAtMost(input.length()))
+    }
 
     private fun updateOutput() {
         val script = currentScript()
-        lastResult = ScriptConverter.convert(input.text.toString(), script)
+        lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script)
 
         output.text = AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         output.gravity = if (script.rtl) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
 
-        note.text = if (script == AncientScript.OLD_PERSIAN) {
+        note.text = if (directResult != null) {
+            "این متن دبیره مستقیم از ویرایشگر اصلی درج شده و تبدیل نشده است. برای تبدیل دوباره، در کادر ورودی بنویسید یا دبیره‌ی مقصد را عوض کنید."
+        } else if (script == AncientScript.OLD_PERSIAN) {
             "فارسی و لاتین هر دو پشتیبانی می‌شوند. برای لاتین آوانویسی علمی بهتر است: a/i/u واکه‌اند؛ a کوتاه معمولاً در نشانهٔ همخوان نهفته است (k = ka). u واکه و v همخوان است. š/sh = ش، θ/th = ث، x/kh = خ، č/ch = چ. e و o تقریباً به i و u نزدیک می‌شوند. املای انگلیسی مثل Cyrus دقیق نیست؛ kurush یا kuruš بنویسید."
         } else if (script.isPhonemic) {
             "فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها."
@@ -350,7 +470,7 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private fun chooseNameCardStyle() {
         val persianName = input.text.toString().trim()
-        if (persianName.isEmpty() || lastResult.isBlank()) {
+        if (lastResult.isBlank() || (persianName.isEmpty() && directResult == null)) {
             Toast.makeText(this, "ابتدا نام را بنویسید", Toast.LENGTH_SHORT).show()
             return
         }

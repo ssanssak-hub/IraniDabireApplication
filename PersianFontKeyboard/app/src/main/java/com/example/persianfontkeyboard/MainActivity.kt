@@ -553,6 +553,20 @@ class MainActivity : AppCompatActivity() {
                         Intent(this, ScriptConverterActivity::class.java)
                     )
 
+                R.id.nav_send_to_converter -> {
+                    val text = editText.text.toString()
+                    if (text.isBlank()) {
+                        Toast.makeText(this, "ابتدا در ویرایشگر اصلی متنی بنویسید", Toast.LENGTH_SHORT).show()
+                    } else {
+                        converterLauncher.launch(
+                            Intent(this, ScriptConverterActivity::class.java)
+                                // محدود به ۱۰۰ هزار نویسه برای امنیت Intent
+                                .putExtra(ScriptConverterActivity.EXTRA_EDITOR_TEXT, text.take(100_000))
+                                .putExtra(ScriptConverterActivity.EXTRA_AUTO_INSERT, true)
+                        )
+                    }
+                }
+
                 R.id.nav_alphabet_table ->
                     startActivity(
                         Intent(this, AlphabetTableActivity::class.java)
