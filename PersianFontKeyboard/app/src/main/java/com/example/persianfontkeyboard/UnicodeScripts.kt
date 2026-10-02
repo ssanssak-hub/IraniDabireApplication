@@ -66,7 +66,7 @@ object UnicodeScripts {
         Range("پهلوی سنگ‌نبشته‌ای", 0x10B60, 0x10B7F),
         Range("اوستایی", 0x10B00, 0x10B3F),
         Range("مانوی", 0x10AC0, 0x10AFF),
-        Range("پهلوی کتابی (زبوری)", 0x10B80, 0x10BAF),
+        Range("پهلوی زبوری (زبوری)", 0x10B80, 0x10BAF),
         Range("سغدی باستان", 0x10F00, 0x10F2F),
         Range("سغدی", 0x10F30, 0x10F6F),
         Range("خوارزمی", 0x10FB0, 0x10FDF),
