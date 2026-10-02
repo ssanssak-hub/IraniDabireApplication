@@ -43,11 +43,13 @@ object NameCardRenderer {
         ancientTypeface: Typeface,
         style: Style,
         rtl: Boolean,
-        sizeFraction: Float = 0f
+        sizeFraction: Float = 0f,
+        // «فیلتر متن اولیه»: اگر true باشد فقط متن دبیره‌ی مقصد کشیده می‌شود (بدون نام فارسی/لاتین و عنوان)
+        scriptOnly: Boolean = false
     ): Bitmap = if (style.transparent) {
         renderSticker(ancientText, ancientTypeface, style, rtl, sizeFraction)
     } else {
-        renderCard(scriptTitle, ancientText, persianName, ancientTypeface, style, rtl, sizeFraction)
+        renderCard(scriptTitle, ancientText, persianName, ancientTypeface, style, rtl, sizeFraction, scriptOnly)
     }
 
     private fun layoutOf(text: String, paint: TextPaint, width: Int, rtl: Boolean): StaticLayout =
@@ -72,7 +74,8 @@ object NameCardRenderer {
         ancientTypeface: Typeface,
         style: Style,
         rtl: Boolean,
-        sizeFraction: Float
+        sizeFraction: Float,
+        scriptOnly: Boolean
     ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -108,8 +111,10 @@ object NameCardRenderer {
             textSize = 44f
             typeface = Typeface.DEFAULT_BOLD
         }
-        val titleLayout = layoutOf(scriptTitle, titlePaint, contentWidth, true)
-        drawLayout(canvas, titleLayout, 130f, 150f)
+        if (!scriptOnly) {
+            val titleLayout = layoutOf(scriptTitle, titlePaint, contentWidth, true)
+            drawLayout(canvas, titleLayout, 130f, 150f)
+        }
 
         // نام به دبیره‌ی باستانی: بزرگ‌ترین اندازه‌ای که در کادر جا شود
         val ancientPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -120,13 +125,18 @@ object NameCardRenderer {
         // اندازه‌ی شروع = همان اندازه‌ی فونت اپلیکیشن به نسبت عرض بوم؛ فقط اگر جا نشد کوچک‌تر می‌شود
         var size = if (sizeFraction > 0f) (sizeFraction * W).coerceIn(20f, 300f) else 300f
         var ancientLayout = layoutOf(text, ancientPaint.apply { textSize = size }, contentWidth, rtl)
-        while (size > 12f && (ancientLayout.height > 640 || ancientLayout.lineCount > 3)) {
+        // در حالت «فقط دبیره» کل کارت به متن مقصد می‌رسد؛ در حالت عادی بالا و پایین برای نام‌ها می‌ماند
+        val areaTop = if (scriptOnly) 130f else 260f
+        val areaHeight = if (scriptOnly) H - 260f else 700f
+        val maxHeight = areaHeight - 60f
+        val maxLines = if (scriptOnly) 5 else 3
+        while (size > 12f && (ancientLayout.height > maxHeight || ancientLayout.lineCount > maxLines)) {
             size -= 12f
             ancientLayout = layoutOf(text, ancientPaint.apply { textSize = size }, contentWidth, rtl)
         }
-        val areaTop = 260f
-        val areaHeight = 700f
         drawLayout(canvas, ancientLayout, 130f, areaTop + (areaHeight - ancientLayout.height) / 2f)
+
+        if (scriptOnly) return bmp
 
         // خط جداکننده
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.inputmethod.InputMethodManager
 import android.graphics.Typeface
 import android.os.Bundle
@@ -38,6 +40,9 @@ class ScriptConverterActivity : AppCompatActivity() {
         const val EXTRA_INITIAL_TEXT = "initial_text"
         const val EXTRA_RESULT_TEXT = "result_text"
         private const val FALLBACK_FONT = "irani_dAbirI.ttf"
+        private const val PREFS = "converter_prefs"
+        private const val KEY_FILTER_SOURCE = "filter_source_text"
+        private const val KEY_LAST_SCRIPT = "last_script_index"
     }
 
     private val scripts = AncientScript.values()
@@ -55,6 +60,12 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var appKeyboardVisible = false
 
     private var lastResult: String = ""
+
+    // «فیلتر متن اولیه»: اگر روشن باشد در خروجی کارت فقط متن دبیره‌ی مقصد دیده می‌شود
+    private lateinit var filterButton: Button
+    private var filterSource = false
+    private var filterDefaultTint: ColorStateList? = null
+    private var filterDefaultTextColors: ColorStateList? = null
 
     // نشانه‌هایی که فونت انتخاب‌شده واقعاً دارد (بعد از خواندن فونت پر می‌شود)
     @Volatile private var selectedCoverage: Set<Int>? = null
@@ -97,12 +108,17 @@ class ScriptConverterActivity : AppCompatActivity() {
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spinner.adapter = adapter
 
+        // آخرین دبیره‌ی انتخاب‌شده و حالت فیلتر به خاطر سپرده می‌شوند
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        spinner.setSelection(prefs.getInt(KEY_LAST_SCRIPT, 0).coerceIn(0, scripts.size - 1))
+
         intent.getStringExtra(EXTRA_INITIAL_TEXT)?.let { input.setText(it) }
 
         findViewById<ImageButton>(R.id.btnBackConverter).setOnClickListener { finish() }
 
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                prefs.edit().putInt(KEY_LAST_SCRIPT, position).apply()
                 updateOutput()
             }
 
@@ -118,6 +134,25 @@ class ScriptConverterActivity : AppCompatActivity() {
         })
 
         configureAppKeyboard()
+
+        filterButton = findViewById(R.id.btnFilterSource)
+        filterDefaultTint = filterButton.backgroundTintList
+        filterDefaultTextColors = filterButton.textColors
+        filterSource = prefs.getBoolean(KEY_FILTER_SOURCE, false)
+        applyFilterButtonStyle()
+        filterButton.setOnClickListener {
+            filterSource = !filterSource
+            prefs.edit().putBoolean(KEY_FILTER_SOURCE, filterSource).apply()
+            applyFilterButtonStyle()
+            Toast.makeText(
+                this,
+                if (filterSource) "فیلتر روشن شد: در کارت فقط متن دبیره دیده می‌شود"
+                else "فیلتر خاموش شد: نام فارسی/لاتین هم در کارت می‌آید",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        findViewById<Button>(R.id.btnCommonWords).setOnClickListener { showCommonWords() }
+        findViewById<Button>(R.id.btnConverterShare).setOnClickListener { shareResultText() }
 
         findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
@@ -249,6 +284,47 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyFilterButtonStyle() {
+        if (filterSource) {
+            filterButton.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E7D32"))
+            filterButton.setTextColor(Color.WHITE)
+            filterButton.text = "فیلتر متن اولیه ✓"
+        } else {
+            filterButton.backgroundTintList = filterDefaultTint
+            filterDefaultTextColors?.let { filterButton.setTextColor(it) }
+            filterButton.text = "فیلتر متن اولیه"
+        }
+    }
+
+    private fun showCommonWords() {
+        CommonWordsDialog(
+            activity = this,
+            script = currentScript(),
+            typeface = typeface,
+            covers = { cp -> selectedCoverage?.contains(cp) ?: true },
+            onInsert = { word -> insertWord(word) }
+        ).show()
+    }
+
+    /** واژه را در جای مکان‌نما درج می‌کند و در صورت نیاز یک فاصله‌ی جداکننده می‌گذارد. */
+    private fun insertWord(word: String) {
+        val pos = input.selectionStart.coerceAtLeast(0).coerceAtMost(input.length())
+        val before = if (pos > 0) input.text[pos - 1] else ' '
+        replaceSelection(if (before.isWhitespace()) word else " $word")
+    }
+
+    private fun shareResultText() {
+        if (lastResult.isBlank()) {
+            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, lastResult)
+        }
+        startActivity(Intent.createChooser(send, "اشتراک‌گذاری متن"))
+    }
+
     private fun copyResult() {
         if (lastResult.isBlank()) {
             Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
@@ -303,7 +379,9 @@ class ScriptConverterActivity : AppCompatActivity() {
                 style = style,
                 rtl = script.rtl,
                 // همان اندازه‌ی فونت اپلیکیشن، به نسبت عرض بوم
-                sizeFraction = TextSizeManager.widthFraction(this)
+                sizeFraction = TextSizeManager.widthFraction(this),
+                // با «فیلتر متن اولیه» نام فارسی/لاتین و عنوان از کارت حذف می‌شود
+                scriptOnly = filterSource
             )
 
             if (style.transparent) {
