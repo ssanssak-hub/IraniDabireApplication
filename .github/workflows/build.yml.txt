@@ -111,20 +111,19 @@ jobs:
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
 
           # ---------- ۱) استفاده از RELEASE_NOTES.md ----------
-          # شرط: فایل وجود داشته باشد، حداقل یک خط "- " داشته باشد،
-          # و از آخرین انتشار تغییر کرده باشد (تا یادداشت قدیمی دوباره منتشر نشود)
+          # شرط: فایل وجود داشته باشد و حداقل یک خط "- " داشته باشد.
+          # (دیگر بررسی تغییر فایل نسبت به آخرین tag انجام نمی‌شود)
           USE_NOTES=false
           if [ -f RELEASE_NOTES.md ]; then
             NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' RELEASE_NOTES.md)
             if echo "$NOTES" | grep -qE "^[[:space:]]*- "; then
-              if [ -z "$PREV_TAG" ] || ! git diff --quiet "${PREV_TAG}..HEAD" -- RELEASE_NOTES.md; then
-                USE_NOTES=true
-              else
-                echo "ℹ️ RELEASE_NOTES.md از آخرین انتشار تغییر نکرده؛ از کامیت‌ها استفاده می‌شود"
-              fi
+              USE_NOTES=true
+              echo "📝 RELEASE_NOTES.md پیدا شد و دارای موارد معنادار است؛ از آن استفاده می‌شود"
             else
               echo "ℹ️ RELEASE_NOTES.md مورد (خط شروع‌شده با '- ') ندارد؛ از کامیت‌ها استفاده می‌شود"
             fi
+          else
+            echo "ℹ️ RELEASE_NOTES.md وجود ندارد؛ از کامیت‌ها استفاده می‌شود"
           fi
 
           if [ "$USE_NOTES" = "true" ]; then
