@@ -13,7 +13,7 @@
         android:textColor="?attr/appSecondaryText"
         android:textSize="10sp"
         android:textDirection="rtl"
-        android:text="با لمس هر واژه، آن در کادر ورودی درج می‌شود. نگه‌داشتن انگشت روی واژه، شکل دبیره را کپی می‌کند. املای دبیره‌های آبجدی ساده‌شده و نمایشی است."/>
+        android:text="با لمس هر واژه، آن در کادر ورودی درج می‌شود. نگه‌داشتن انگشت روی واژه، شکل دبیره را کپی می‌کند. املای دبیره‌های ابجدی ساده‌شده و نمایشی است."/>
 
     <EditText
         android:id="@+id/wordsSearch"
