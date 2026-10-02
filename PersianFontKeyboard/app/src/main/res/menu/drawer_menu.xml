@@ -63,6 +63,11 @@
             android:title="حذف تاریخچه کاراکترهای اخیر" />
 
         <item
+            android:id="@+id/nav_screenshot"
+            android:icon="@android:drawable/ic_menu_crop"
+            android:title="اسکرین‌شات از صفحه" />
+
+        <item
             android:id="@+id/nav_saved_texts"
             android:icon="@android:drawable/ic_menu_agenda"
             android:title="متن‌های ذخیره‌شده" />
