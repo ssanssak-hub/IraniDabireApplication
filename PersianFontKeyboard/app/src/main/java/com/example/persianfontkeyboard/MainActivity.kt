@@ -576,6 +576,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_clear_quick_chars ->
                     showClearQuickCharsDialog()
 
+                R.id.nav_screenshot ->
+                    takeScreenshot()
+
                 R.id.nav_saved_texts ->
                     openSavedTexts()
 
@@ -655,6 +658,50 @@ class MainActivity : AppCompatActivity() {
 
             true
         }
+    }
+
+    /**
+     * اسکرین‌شات از صفحهٔ اصلی برنامه: ابتدا منو بسته می‌شود تا در عکس نیفتد، سپس عکس PNG
+     * در همان پوشهٔ «عکس‌های ذخیره‌شده» ذخیره و پنجرهٔ اشتراک‌گذاری باز می‌شود.
+     */
+    private fun takeScreenshot() {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            var bitmap: android.graphics.Bitmap? = null
+            try {
+                val root = window.decorView
+                if (root.width <= 0 || root.height <= 0) throw IllegalStateException("صفحه آماده نیست")
+                bitmap = android.graphics.Bitmap.createBitmap(
+                    root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888
+                )
+                root.draw(android.graphics.Canvas(bitmap))
+
+                val dir = getExternalFilesDir(null) ?: filesDir
+                if (!dir.exists()) dir.mkdirs()
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                val file = File(dir, "screenshot_$stamp.png")
+                java.io.FileOutputStream(file).use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+                Toast.makeText(
+                    this,
+                    "اسکرین‌شات ذخیره شد و در «عکس‌های ذخیره‌شده» هست",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, "اشتراک‌گذاری اسکرین‌شات"))
+            } catch (e: Exception) {
+                Toast.makeText(this, "گرفتن اسکرین‌شات ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                bitmap?.recycle()
+            }
+        }, 400L)
     }
 
     /** تگ changelog نسخه فعلی */
