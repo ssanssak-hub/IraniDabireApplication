@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="?attr/appSurface"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/wordsHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/appSecondaryText"
+        android:textSize="10sp"
+        android:textDirection="rtl"
+        android:text="با لمس هر واژه، آن در کادر ورودی درج می‌شود. نگه‌داشتن انگشت روی واژه، شکل دبیره را کپی می‌کند. املای دبیره‌های آبجدی ساده‌شده و نمایشی است."/>
+
+    <EditText
+        android:id="@+id/wordsSearch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="?attr/appBackground"
+        android:hint="جستجو (لاتین یا معنی)"
+        android:inputType="text"
+        android:maxLines="1"
+        android:padding="8dp"
+        android:textColor="?attr/appText"
+        android:textColorHint="?attr/appSecondaryText"
+        android:textSize="13sp"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnWordsFavorites"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:textSize="11sp"
+            android:text="☆ فقط علاقه‌مندی‌ها"
+            android:textColor="?attr/appOnAccent"
+            android:backgroundTint="?attr/appAccent"/>
+
+        <Button
+            android:id="@+id/btnWordsQuiz"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="5dp"
+            android:minHeight="0dp"
+            android:textSize="11sp"
+            android:text="آزمون واژگان"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#2E7D32"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="لاتین"
+            android:textColor="?attr/appPrimary"
+            android:textSize="11sp"
+            android:textStyle="bold"/>
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="دبیره"
+            android:textColor="?attr/appPrimary"
+            android:textSize="11sp"
+            android:textStyle="bold"/>
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="1dp"/>
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/wordsList"
+        android:layout_width="match_parent"
+        android:layout_height="320dp"
+        android:cacheColorHint="@android:color/transparent"
+        android:divider="?attr/appBackground"
+        android:dividerHeight="1dp"/>
+
+    <TextView
+        android:id="@+id/wordsEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="12dp"
+        android:text="واژه‌ای پیدا نشد"
+        android:textColor="?attr/appSecondaryText"
+        android:textSize="12sp"
+        android:visibility="gone"/>
+</LinearLayout>
