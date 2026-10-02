@@ -20,7 +20,7 @@
         <item
             android:id="@+id/nav_send_to_converter"
             android:icon="@android:drawable/ic_menu_edit"
-            android:title="درج متن در تبدیل متن به دبیره‌های باستانی" />
+            android:title="درج متن به دبیره‌ باستانی" />
 
         <item
             android:id="@+id/nav_alphabet_table"
@@ -30,7 +30,7 @@
         <item
             android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
-            android:title="زیرنویس روی فیلم" />
+            android:title="ایجاد زیرنویس فیلم" />
 
         <item
             android:id="@+id/nav_toggle_dark"
@@ -90,7 +90,7 @@
         <item
             android:id="@+id/nav_backup"
             android:icon="@android:drawable/ic_menu_upload"
-            android:title="پشتیبان‌گیری" />
+            android:title="پشتیبان‌گیری یا بکاپ" />
 
         <item
             android:id="@+id/nav_restore"
@@ -105,7 +105,7 @@
         <item
             android:id="@+id/nav_web_version"
             android:icon="@android:drawable/ic_menu_mapmode"
-            android:title="نسخه وب" />
+            android:title="نسخه وب اپلیکیشن" />
 
         <item
             android:id="@+id/nav_website"
@@ -125,12 +125,12 @@
         <item
             android:id="@+id/nav_update"
             android:icon="@android:drawable/ic_popup_sync"
-            android:title="بروزرسانی" />
+            android:title="بروزرسانی دستی" />
 
         <item
             android:id="@+id/nav_changelog"
             android:icon="@android:drawable/ic_menu_recent_history"
-            android:title="تغییرات نسخه" />
+            android:title="تغییرات نسخه بروز" />
 
         <!-- ✅ جدید: بروزرسانی خودکار (چک‌باکس) -->
         <item
