@@ -14,13 +14,13 @@ package com.example.persianfontkeyboard
 object BookPahlavi {
 
     val MAIN_RANGE = 0x10BB0..0x10BDF
-    val PRIVATE_RANGE = 0xE000..0xE0C0
+    val PRIVATE_RANGE = 0xE000..0xE1DF
 
     private const val RLO = '\u202E'
     private const val PDF = '\u202C'
 
     /** یادداشت زیر نام خط در کیبورد. */
-    const val NOTE = "نسخه‌ی دیگر خط پهلوی در یونی‌کد، خط عربی است."
+    const val NOTE = "دبیره پهلوی با دو نوع  فونت نمایش داده می‌شود."
 
     fun isPrivatePart(cp: Int): Boolean = cp in PRIVATE_RANGE
 
