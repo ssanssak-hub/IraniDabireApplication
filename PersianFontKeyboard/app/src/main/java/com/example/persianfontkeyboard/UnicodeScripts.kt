@@ -40,7 +40,7 @@ object UnicodeScripts {
         Range("سیریلیک مکمل", 0x0500, 0x052F),
 
         Range("ارمنی", 0x0530, 0x058F),
-        Range("عبری", 0x0590, 0x05FF),
+        Range("پهلوی کتابی دستورمند", 0x0590, 0x05FF),
 
         Range("عربی / فارسی", 0x0600, 0x06FF),
         Range("سریانی", 0x0700, 0x074F),
@@ -89,7 +89,7 @@ object UnicodeScripts {
         // این Range باید پیش از «کاراکترهای خصوصی BMP» و پیش از
         // «فرم‌های عرضه عربی A» بیاید تا هر سه بخش را بردارد.
         Range(
-            "پهلوی کتابی",
+            "پهلوی کتابی بی دستور",
             BookPahlavi.MAIN_RANGE.first, BookPahlavi.MAIN_RANGE.last,
             note = BookPahlavi.NOTE,
             extraStart = BookPahlavi.PRIVATE_RANGE.first,
