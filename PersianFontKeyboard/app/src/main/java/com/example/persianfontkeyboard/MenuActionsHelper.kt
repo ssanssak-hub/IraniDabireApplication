@@ -2,76 +2,320 @@ package com.example.persianfontkeyboard
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.RadioGroup
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 
+/**
+ * اکشن‌های منوی کناری: درباره، سایت، بروزرسانی، اشتراک‌گذاری، بازخورد.
+ * دیالوگ‌ها کارت‌محور و هم‌سبک با ChangelogHelper هستند.
+ */
 object MenuActionsHelper {
 
     private const val WEBSITE_URL = "https://ssanssak.ir"
     private const val FEEDBACK_EMAIL = "sanssak1377@gmail.com"
     private const val DEVELOPER_NAME = "SanssAK"
 
-    // ====================== درباره سازنده ======================
+    // =========================== رنگ‌ها و ابزارها ===========================
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun themeColor(context: Context, attr: Int, fallback: Int): Int {
+        val tv = TypedValue()
+        return if (context.theme.resolveAttribute(attr, tv, true)) {
+            if (tv.resourceId != 0) ContextCompat.getColor(context, tv.resourceId) else tv.data
+        } else fallback
+    }
+
+    private fun primary(context: Context): Int =
+        themeColor(context, com.google.android.material.R.attr.colorPrimary, 0xFF2E7D32.toInt())
+
+    private fun surface(context: Context): Int =
+        themeColor(context, com.google.android.material.R.attr.colorSurface, 0xFFFFFFFF.toInt())
+
+    private fun onSurface(context: Context): Int =
+        themeColor(context, com.google.android.material.R.attr.colorOnSurface, 0xFF1B1B1B.toInt())
+
+    private fun accent(context: Context): Int =
+        themeColor(context, R.attr.appAccent, primary(context))
+
+    private fun secondary(context: Context): Int =
+        themeColor(context, R.attr.appSecondaryText, 0xFF888888.toInt())
+
+    private fun roundedBg(context: Context, fill: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(context, radiusDp).toFloat()
+        }
+
+    private fun text(
+        context: Context,
+        value: String,
+        sizeSp: Float,
+        bold: Boolean = false,
+        color: Int = onSurface(context),
+        rtl: Boolean = true
+    ): TextView = TextView(context).apply {
+        text = value
+        textSize = sizeSp
+        typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        setTextColor(color)
+        if (rtl) {
+            textDirection = View.TEXT_DIRECTION_RTL
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }
+        setLineSpacing(0f, 1.2f)
+    }
+
+    /** ردیف عنوان «برچسب: مقدار» که در کارت‌های اطلاعاتی استفاده می‌شود. */
+    private fun infoRow(context: Context, label: String, value: String): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(context, 4), 0, dp(context, 4))
+            addView(
+                text(context, label, 12f, color = secondary(context)),
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            addView(
+                text(context, value, 13f, bold = true),
+                LinearLayout.LayoutParams(0, -2, 1.2f).apply { marginStart = dp(context, 8) }
+            )
+        }
+
+    /** پاراگراف توضیحی چندخطی. */
+    private fun paragraph(context: Context, value: String): TextView =
+        text(context, value, 12.5f).apply {
+            setPadding(0, dp(context, 6), 0, dp(context, 6))
+        }
+
+    // =========================== کارت پایه دیالوگ ===========================
+
+    private class Shell(
+        val dialog: AlertDialog,
+        val body: LinearLayout
+    )
+
+    private fun buildShell(
+        activity: Activity,
+        emoji: String,
+        title: String,
+        subtitle: String?,
+        headerStart: Int = primary(activity),
+        headerEnd: Int = accent(activity)
+    ): Shell {
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg(activity, surface(activity), 24)
+        }
+
+        // سربرگ گرادیانی با ایموجی و عنوان
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(headerStart, headerEnd)
+            ).apply {
+                cornerRadii = floatArrayOf(
+                    dp(activity, 24).toFloat(), dp(activity, 24).toFloat(),
+                    dp(activity, 24).toFloat(), dp(activity, 24).toFloat(),
+                    0f, 0f, 0f, 0f
+                )
+            }
+        }
+
+        header.addView(
+            text(activity, emoji, 24f, color = 0xFFFFFFFF.toInt(), rtl = false).apply {
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
+        )
+
+        val titleBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 12), 0, 0, 0)
+        }
+        titleBox.addView(text(activity, title, 16f, bold = true, color = 0xFFFFFFFF.toInt()))
+        if (!subtitle.isNullOrEmpty()) {
+            titleBox.addView(
+                text(activity, subtitle, 11f, color = 0xCCFFFFFF.toInt()).apply {
+                    setPadding(0, dp(activity, 3), 0, 0)
+                }
+            )
+        }
+        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 18), dp(activity, 14), dp(activity, 18), dp(activity, 12))
+        }
+        root.addView(body, LinearLayout.LayoutParams(-1, -2))
+
+        val dialog = AlertDialog.Builder(activity).setView(root).create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(
+                (activity.resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        return Shell(dialog, body)
+    }
+
+    /** دکمه‌ی پر (اکشن اصلی). */
+    private fun primaryButton(context: Context, label: String, onClick: () -> Unit): Button =
+        Button(context).apply {
+            text = label
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(0xFFFFFFFF.toInt())
+            minHeight = 0
+            minWidth = 0
+            backgroundTintList = ColorStateList.valueOf(primary(context))
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+            setOnClickListener { onClick() }
+        }
+
+    /** دکمه‌ی خطی (اکشن ثانویه). */
+    private fun ghostButton(context: Context, label: String, onClick: () -> Unit): Button =
+        Button(context).apply {
+            text = label
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(secondary(context))
+            minHeight = 0
+            minWidth = 0
+            backgroundTintList = ColorStateList.valueOf(0x00000000)
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+            setOnClickListener { onClick() }
+        }
+
+    /** ردیف دکمه‌ها در پایین کارت. */
+    private fun buttonRow(
+        context: Context,
+        primaryLabel: String? = null,
+        onPrimary: (() -> Unit)? = null,
+        secondaryLabel: String? = null,
+        onSecondary: (() -> Unit)? = null
+    ): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.END
+        setPadding(0, dp(context, 10), 0, 0)
+        if (secondaryLabel != null && onSecondary != null) {
+            addView(ghostButton(context, secondaryLabel, onSecondary))
+        }
+        if (primaryLabel != null && onPrimary != null) {
+            addView(
+                primaryButton(context, primaryLabel, onPrimary),
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 6) }
+            )
+        }
+    }
+
+    // =========================== درباره سازنده ===========================
+
     fun showAboutDeveloperDialog(activity: Activity) {
-        val message = "نام سازنده: $DEVELOPER_NAME\n" +
-                "نسخه‌ی نرم‌افزار: ${AppInfo.fullVersion}\n\n" +
-                "این نرم‌افزار توسط سَنس ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است."
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "👤",
+            title = "درباره سازنده",
+            subtitle = "اطلاعات نرم‌افزار"
+        )
 
-        AlertDialog.Builder(activity)
-            .setTitle("اطلاعات سازنده و نرم‌افزار")
-            .setMessage(message)
-            .setPositiveButton("باشه", null)
-            .show()
+        shell.body.addView(infoRow(activity, "سازنده", DEVELOPER_NAME))
+        shell.body.addView(infoRow(activity, "نسخه", AppInfo.fullVersion))
+        shell.body.addView(paragraph(activity, "این نرم‌افزار توسط $DEVELOPER_NAME ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است."))
+        shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
+
+        shell.dialog.show()
     }
 
-    // ====================== سایت سازنده ======================
+    // =========================== سایت سازنده ===========================
+
     fun showWebsiteDialog(activity: Activity) {
-        val message = "می‌توانید نسخه‌های جدیدتر این اپلیکیشن و نسخه‌های دیگر این اپلیکیشن را " +
-                "برای پلتفرم‌های دیگر از وب‌سایت زیر دانلود کنید:\n\n$WEBSITE_URL"
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "🌐",
+            title = "سایت سازنده و دانلود",
+            subtitle = "نسخه‌های دیگر اپلیکیشن"
+        )
 
-        AlertDialog.Builder(activity)
-            .setTitle("سایت سازنده و دانلود")
-            .setMessage(message)
-            .setPositiveButton("باز کردن سایت") { _, _ -> openUrl(activity, WEBSITE_URL) }
-            .setNegativeButton("بستن", null)
-            .show()
+        shell.body.addView(paragraph(activity, "می‌توانید نسخه‌های جدیدتر این اپلیکیشن و نسخه‌های دیگر آن برای پلتفرم‌های مختلف را از وب‌سایت زیر دانلود کنید:"))
+        shell.body.addView(paragraph(activity, WEBSITE_URL).apply {
+            setTextColor(accent(activity))
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 13f
+        })
+
+        shell.body.addView(buttonRow(
+            activity,
+            primaryLabel = "باز کردن سایت",
+            onPrimary = { openUrl(activity, WEBSITE_URL) },
+            secondaryLabel = "بستن",
+            onSecondary = { shell.dialog.dismiss() }
+        ))
+
+        shell.dialog.show()
     }
 
-    // ====================== درباره اپلیکیشن ======================
+    // =========================== درباره اپلیکیشن ===========================
+
     fun showAboutAppDialog(activity: Activity) {
-        val message = "این نرم‌افزار از همه‌ی دبیره‌های کهن ایرانی و دبیره‌ی نو ایرانی پشتیبانی " +
-                "می‌کند. دبیره‌هایی چون دبیره‌ی ایرانی، پارسی باستان (خط میخی هخامنشی)، پارتی، " +
-                "آرامی، پهلوی زبوری، پهلوی کتابی، پهلوی سنگ‌نبشته‌ای، اوستایی، مانوی و ... پوشش داده شده است. " +
-                "برای نوشتن با دبیره‌های باستانی ایران، با زدن روی دکمه‌ی «خط →←» در تخته‌کلید " +
-                "به سایر خط‌ها و دبیره‌ی عربی بروید."
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "📜",
+            title = "درباره اپلیکیشن",
+            subtitle = "نسخه ${AppInfo.fullVersion}"
+        )
 
-        AlertDialog.Builder(activity)
-            .setTitle("درباره اپلیکیشن (${AppInfo.fullVersion})")
-            .setMessage(message)
-            .setPositiveButton("باشه", null)
-            .show()
+        shell.body.addView(paragraph(activity,
+            "این نرم‌افزار از همه‌ی دبیره‌های کهن ایرانی و دبیره‌ی نو ایرانی پشتیبانی می‌کند. " +
+                    "دبیره‌هایی چون دبیره‌ی ایرانی، پارسی باستان (خط میخی هخامنشی)، پارتی، آرامی، " +
+                    "پهلوی زبوری، پهلوی کتابی، پهلوی سنگ‌نبشته‌ای، اوستایی، مانوی و ... پوشش داده شده است."
+        ))
+        shell.body.addView(paragraph(activity,
+            "برای نوشتن با دبیره‌های باستانی ایران، با زدن روی دکمه‌ی «خط ▶» در تخته‌کلید به سایر خط‌ها و دبیره‌ی عربی بروید."
+        ))
+
+        shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
+
+        shell.dialog.show()
     }
 
-    // ====================== بروزرسانی ======================
+    // =========================== بروزرسانی ===========================
 
-    /** بروزرسانی دستی: چک می‌کنه، دیالوگ نشون می‌ده، منتظر تأیید کاربر */
     fun openUpdatePage(activity: Activity) {
         showCheckingDialog(activity, silent = false, autoDownload = false)
     }
 
-    /**
-     * بروزرسانی خودکار: چک می‌کنه و اگه آپدیت بود، مستقیم دانلود می‌کنه
-     * (بدون نیاز به تأیید کاربر)
-     */
     fun autoUpdate(activity: Activity) {
         showCheckingDialog(activity, silent = true, autoDownload = true)
     }
 
-    /** آیا Activity هنوز زنده است؟ (برای جلوگیری از کرش هنگام نمایش دیالوگ) */
     private fun Activity.isAlive(): Boolean = !isFinishing && !isDestroyed
 
     private fun showCheckingDialog(
@@ -79,91 +323,148 @@ object MenuActionsHelper {
         silent: Boolean,
         autoDownload: Boolean
     ) {
-        // توی حالت خودکار، دیالوگ چک رو نشون نده
-        val dialog = if (!silent) {
-            AlertDialog.Builder(activity)
-                .setTitle("بررسی بروزرسانی")
-                .setMessage("در حال بررسی آخرین نسخه...")
-                .setCancelable(true)
-                .create()
-                .also { it.show() }
-        } else null
+        // دیالوگ لودینگ برای حالت دستی
+        var loadingDialog: AlertDialog? = null
+        if (!silent) {
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(activity, 26), dp(activity, 28), dp(activity, 26), dp(activity, 28))
+                background = roundedBg(activity, surface(activity), 22)
+            }
+            box.addView(ProgressBar(activity), LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)))
+            box.addView(
+                text(activity, "در حال بررسی آخرین نسخه…", 14f, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(activity, 14), 0, 0)
+                },
+                LinearLayout.LayoutParams(-1, -2)
+            )
+            box.addView(
+                text(activity, "اتصال به سرور بروزرسانی", 11f, color = secondary(activity)).apply {
+                    gravity = Gravity.CENTER
+                },
+                LinearLayout.LayoutParams(-1, -2)
+            )
+
+            loadingDialog = AlertDialog.Builder(activity).setView(box).setCancelable(true).create()
+            loadingDialog.setOnShowListener {
+                loadingDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                loadingDialog.window?.setLayout(
+                    (activity.resources.displayMetrics.widthPixels * 0.86f).toInt(),
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            loadingDialog.show()
+        }
 
         UpdateChecker.checkForUpdate(activity) { result ->
-            try { if (dialog?.isShowing == true) dialog.dismiss() } catch (_: Exception) {}
-
-            // اگر کاربر در این فاصله از صفحه خارج شده، هیچ دیالوگی نساز
+            try { if (loadingDialog?.isShowing == true) loadingDialog.dismiss() } catch (_: Exception) {}
             if (!activity.isAlive()) return@checkForUpdate
 
             when (result) {
                 is UpdateChecker.CheckResult.UpToDate -> {
-                    // اگه دستی چک شده بود، پیام بده
-                    if (!silent) {
-                        AlertDialog.Builder(activity)
-                            .setTitle("بروزرسانی")
-                            .setMessage("✅ شما از آخرین نسخه استفاده می‌کنید.\n\nنسخه فعلی: ${AppInfo.fullVersion}")
-                            .setPositiveButton("باشه", null)
-                            .show()
-                    }
+                    if (!silent) showUpToDateDialog(activity)
                 }
 
                 is UpdateChecker.CheckResult.UpdateAvailable -> {
                     if (autoDownload) {
-                        // ✅ حالت خودکار: بدون دیالوگ، مستقیم دانلود کن
                         Toast.makeText(
                             activity,
-                            "🔔 نسخه ${result.latestVersion} در حال دانلود است...",
+                            "🔔 نسخه ${result.latestVersion} در حال دانلود است…",
                             Toast.LENGTH_LONG
                         ).show()
                         startDownload(activity, result.downloadUrl)
                     } else {
-                        // حالت دستی: دیالوگ نشون بده
                         showUpdateAvailableDialog(activity, result)
                     }
                 }
 
                 is UpdateChecker.CheckResult.Error -> {
-                    // توی حالت خودکار، خطاها رو نشون نده
-                    if (!silent) {
-                        AlertDialog.Builder(activity)
-                            .setTitle("خطا")
-                            .setMessage("❌ ${result.message}")
-                            .setPositiveButton("باشه", null)
-                            .show()
-                    }
+                    if (!silent) showErrorDialog(activity, result.message)
                 }
             }
         }
+    }
+
+    private fun showUpToDateDialog(activity: Activity) {
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "✅",
+            title = "بروزرسانی",
+            subtitle = "شما به‌روز هستید",
+            headerStart = 0xFF2E7D32.toInt(),
+            headerEnd = 0xFF388E3C.toInt()
+        )
+        shell.body.addView(paragraph(activity, "شما از آخرین نسخه استفاده می‌کنید."))
+        shell.body.addView(infoRow(activity, "نسخه فعلی", AppInfo.fullVersion))
+        shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
+        shell.dialog.show()
+    }
+
+    private fun showErrorDialog(activity: Activity, message: String) {
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "⚠️",
+            title = "خطا در بررسی بروزرسانی",
+            subtitle = null,
+            headerStart = 0xFFC62828.toInt(),
+            headerEnd = 0xFFE53935.toInt()
+        )
+        shell.body.addView(paragraph(activity, message))
+        shell.body.addView(buttonRow(
+            activity,
+            primaryLabel = "باشه",
+            onPrimary = { shell.dialog.dismiss() },
+            secondaryLabel = "سایت",
+            onSecondary = { openUrl(activity, WEBSITE_URL) }
+        ))
+        shell.dialog.show()
     }
 
     private fun showUpdateAvailableDialog(
         activity: Activity,
         info: UpdateChecker.CheckResult.UpdateAvailable
     ) {
-        val sizeText = if (info.fileSize > 0) {
-            "\n📊 حجم دانلود: ${UpdateChecker.formatFileSize(info.fileSize)}"
-        } else ""
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "🚀",
+            title = "بروزرسانی موجود است",
+            subtitle = "نسخه ${info.latestVersion}",
+            headerStart = 0xFF1565C0.toInt(),
+            headerEnd = 0xFF1E88E5.toInt()
+        )
 
-        val message = "🔔 نسخه جدید موجود است!\n\n" +
-                "نسخه فعلی شما: ${AppInfo.fullVersion}\n" +
-                "نسخه جدید: ${info.latestVersion}" +
-                sizeText + "\n\n" +
-                "پس از دانلود، به‌طور خودکار نصب‌کننده باز می‌شود."
+        shell.body.addView(infoRow(activity, "نسخه فعلی", AppInfo.fullVersion))
+        shell.body.addView(infoRow(activity, "نسخه جدید", info.latestVersion))
+        if (info.fileSize > 0) {
+            shell.body.addView(infoRow(activity, "حجم دانلود", UpdateChecker.formatFileSize(info.fileSize)))
+        }
+        shell.body.addView(paragraph(activity, "پس از دانلود، به‌طور خودکار نصب‌کننده باز می‌شود."))
 
-        AlertDialog.Builder(activity)
-            .setTitle("بروزرسانی موجود است")
-            .setMessage(message)
-            .setCancelable(false)
-            .setPositiveButton("دانلود و نصب") { _, _ ->
+        shell.body.addView(buttonRow(
+            activity,
+            primaryLabel = "دانلود و نصب",
+            onPrimary = {
+                shell.dialog.dismiss()
                 startDownload(activity, info.downloadUrl)
-            }
-            .setNeutralButton("مشاهده تغییرات") { dialog, _ ->
-                dialog.dismiss()
-                // ✅ تغییرات نسخهٔ جدید (نه نسخهٔ نصب‌شدهٔ فعلی)
+            },
+            secondaryLabel = "بعداً",
+            onSecondary = { shell.dialog.dismiss() }
+        ))
+        shell.body.addView(buttonRow(
+            activity,
+            primaryLabel = "مشاهده تغییرات",
+            onPrimary = {
+                shell.dialog.dismiss()
                 ChangelogHelper.show(activity, "v${info.latestVersion}")
             }
-            .setNegativeButton("بعداً", null)
-            .show()
+        ))
+
+        shell.dialog.show()
     }
 
     private fun startDownload(activity: Activity, downloadUrl: String) {
@@ -179,16 +480,8 @@ object MenuActionsHelper {
             },
             onError = { errorMsg ->
                 if (activity.isAlive()) {
-                    AlertDialog.Builder(activity)
-                        .setTitle("دانلود ناموفق")
-                        .setMessage("❌ $errorMsg\n\nمی‌توانید به‌صورت دستی از سایت دانلود کنید.")
-                        .setPositiveButton("باز کردن سایت") { _, _ ->
-                            openUrl(activity, WEBSITE_URL)
-                        }
-                        .setNegativeButton("باشه", null)
-                        .show()
+                    showDownloadErrorDialog(activity, errorMsg)
                 } else {
-                    // Activity بسته شده؛ فقط یک پیام کوتاه نشان بده
                     Toast.makeText(
                         activity.applicationContext,
                         "❌ $errorMsg",
@@ -199,7 +492,33 @@ object MenuActionsHelper {
         )
     }
 
-    // ====================== اشتراک‌گذاری ======================
+    private fun showDownloadErrorDialog(activity: Activity, message: String) {
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "❌",
+            title = "دانلود ناموفق",
+            subtitle = null,
+            headerStart = 0xFFC62828.toInt(),
+            headerEnd = 0xFFE53935.toInt()
+        )
+        shell.body.addView(paragraph(activity, message))
+        shell.body.addView(paragraph(activity, "می‌توانید به‌صورت دستی از سایت دانلود کنید."))
+        shell.body.addView(buttonRow(
+            activity,
+            primaryLabel = "باز کردن سایت",
+            onPrimary = {
+                shell.dialog.dismiss()
+                openUrl(activity, WEBSITE_URL)
+            },
+            secondaryLabel = "باشه",
+            onSecondary = { shell.dialog.dismiss() }
+        ))
+        shell.dialog.show()
+    }
+
+    // =========================== اشتراک‌گذاری ===========================
+
     fun shareApp(activity: Activity) {
         val shareText = "دبیره ایرانی؛ کیبورد دبیره‌های باستانی و نوین ایرانی:\n$WEBSITE_URL"
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -213,21 +532,26 @@ object MenuActionsHelper {
         }
     }
 
-    // ====================== انتقادات و پیشنهادات ======================
+    // =========================== انتقادات و پیشنهادات ===========================
+
     fun showFeedbackDialog(activity: Activity) {
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "✉️",
+            title = "انتقادات و پیشنهادات",
+            subtitle = "پیام شما مستقیم به سازنده می‌رسد"
+        )
+
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_feedback, null)
         val radioGroup = view.findViewById<RadioGroup>(R.id.radioFeedbackType)
         val editText = view.findViewById<EditText>(R.id.editFeedbackText)
+        shell.body.addView(view, LinearLayout.LayoutParams(-1, -2))
 
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("انتقادات و پیشنهادات")
-            .setView(view)
-            .setPositiveButton("ارسال", null)
-            .setNegativeButton("انصراف", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        shell.body.addView(buttonRow(
+            activity,
+            primaryLabel = "ارسال",
+            onPrimary = {
                 val typeLabel = when (radioGroup.checkedRadioButtonId) {
                     R.id.radioSuggestion -> "پیشنهاد"
                     R.id.radioComplaint -> "انتقاد"
@@ -239,11 +563,14 @@ object MenuActionsHelper {
                     Toast.makeText(activity, "لطفاً متن پیام را وارد کنید", Toast.LENGTH_SHORT).show()
                 } else {
                     sendFeedbackEmail(activity, typeLabel, text)
-                    dialog.dismiss()
+                    shell.dialog.dismiss()
                 }
-            }
-        }
-        dialog.show()
+            },
+            secondaryLabel = "انصراف",
+            onSecondary = { shell.dialog.dismiss() }
+        ))
+
+        shell.dialog.show()
     }
 
     private fun sendFeedbackEmail(activity: Activity, type: String, body: String) {
@@ -259,6 +586,8 @@ object MenuActionsHelper {
             Toast.makeText(activity, "برنامه‌ی ایمیل روی دستگاه پیدا نشد", Toast.LENGTH_SHORT).show()
         }
     }
+
+    // =========================== نسخه وب ===========================
 
     fun openWebVersion(activity: Activity) {
         openUrl(activity, WEBSITE_URL)
