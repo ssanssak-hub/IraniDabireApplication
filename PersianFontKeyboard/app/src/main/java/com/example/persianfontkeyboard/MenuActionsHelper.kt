@@ -11,7 +11,7 @@ import android.widget.Toast
 
 object MenuActionsHelper {
 
-    private const val WEBSITE_URL = "https://ssanssak-hub.github.io/WebIraniDabire/"
+    private const val WEBSITE_URL = "https://ssanssak.ir"
     private const val FEEDBACK_EMAIL = "sanssak1377@gmail.com"
     private const val DEVELOPER_NAME = "SanssAK"
 
@@ -19,7 +19,7 @@ object MenuActionsHelper {
     fun showAboutDeveloperDialog(activity: Activity) {
         val message = "نام سازنده: $DEVELOPER_NAME\n" +
                 "نسخه‌ی نرم‌افزار: ${AppInfo.fullVersion}\n\n" +
-                "این نرم‌افزار توسط سَنس ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف است."
+                "این نرم‌افزار توسط سَنس ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است."
 
         AlertDialog.Builder(activity)
             .setTitle("اطلاعات سازنده و نرم‌افزار")
