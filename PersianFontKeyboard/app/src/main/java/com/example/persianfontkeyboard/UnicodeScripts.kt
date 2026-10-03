@@ -19,7 +19,10 @@ object UnicodeScripts {
         val note: String = "",
         // بخش دوم یک خط که در بلوک دیگری از یونی‌کد ساخته شده؛ با بخش اول یکپارچه نشان داده می‌شود
         val extraStart: Int = -1,
-        val extraEnd: Int = -1
+        val extraEnd: Int = -1,
+        // بخش سوم یک خط (مثلاً روی بلوک عربی) که با بخش اول یکپارچه نشان داده می‌شود
+        val extraStart2: Int = -1,
+        val extraEnd2: Int = -1
     )
 
     private val KNOWN_RANGES = listOf(
@@ -79,15 +82,20 @@ object UnicodeScripts {
         Range("الیمایی", 0x10FE0, 0x10FFF),
         Range("پارسی باستان (خط میخی هخامنشی)", 0x103A0, 0x103DF),
 
-        // پهلوی کتابی: بخش یک U+10BB0..U+10BDF و بخش دو U+E000..U+E0C0 در فونت؛
-        // این دو بخش در کیبورد یک گروه یکپارچه‌اند (کاربر تفاوتی نمی‌بیند).
-        // این Range باید پیش از «کاراکترهای خصوصی BMP» بیاید تا بخش دو را بردارد.
+        // پهلوی کتابی: بخش یک U+10BB0..U+10BDF، بخش دو U+E000..U+E1DF
+        // (بخش کاربر-خصوصی) و بخش سه U+FC92..U+FDAB (روی بلوک عربی). این سه
+        // بخش در کیبورد یک گروه یکپارچه‌اند و کاربر تفاوتی نمی‌بیند.
+        //
+        // این Range باید پیش از «کاراکترهای خصوصی BMP» و پیش از
+        // «فرم‌های عرضه عربی A» بیاید تا هر سه بخش را بردارد.
         Range(
             "پهلوی کتابی",
             BookPahlavi.MAIN_RANGE.first, BookPahlavi.MAIN_RANGE.last,
             note = BookPahlavi.NOTE,
             extraStart = BookPahlavi.PRIVATE_RANGE.first,
-            extraEnd = BookPahlavi.PRIVATE_RANGE.last
+            extraEnd = BookPahlavi.PRIVATE_RANGE.last,
+            extraStart2 = BookPahlavi.ARABIC_RANGE.first,
+            extraEnd2 = BookPahlavi.ARABIC_RANGE.last
         ),
 
         Range("لاتین گسترش‌یافته A", 0x0100, 0x017F),
@@ -180,7 +188,33 @@ object UnicodeScripts {
                 }
             }
 
+            // بخش سوم هم فقط وقتی اضافه می‌شود که بخش اول در فونت باشد
+            if (values.isNotEmpty() && range.extraStart2 >= 0) {
+                values = values + all.filter { cp ->
+                    cp !in assigned &&
+                            cp in range.extraStart2..range.extraEnd2
+                }
+            }
+
             if (values.isNotEmpty()) {
+
+                // پهلوی کتابی ترتیب نمایش سفارشی دارد: بخش یک → بخش دو → بخش سه
+                // (نه ترتیب عددی یونیکد که بخش سه را قبل از بخش دو می‌آورد)
+                if (range.name == "پهلوی کتابی") {
+                    values = values.sortedWith(
+                        compareBy(
+                            { cp ->
+                                when (cp) {
+                                    in BookPahlavi.MAIN_RANGE    -> 1
+                                    in BookPahlavi.PRIVATE_RANGE -> 2
+                                    in BookPahlavi.ARABIC_RANGE  -> 3
+                                    else                         -> 0
+                                }
+                            },
+                            { it }
+                        )
+                    )
+                }
 
                 result += ScriptBlock(
                     name = range.name,
