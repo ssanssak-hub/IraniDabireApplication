@@ -39,11 +39,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var textScrollView: ScrollView
     private lateinit var customKeyboard: CustomKeyboardView
     private lateinit var scriptLabel: TextView
-    private lateinit var systemKeyboardButton: Button
-    private lateinit var appKeyboardButton: Button
-    private lateinit var appKeyboardContainer: View
-    private var systemKeyboardEnabled = false
-    private var appKeyboardVisible = true
     private lateinit var fontTypeface: Typeface
 
     private var currentFontFile: String = ""
@@ -203,16 +198,6 @@ class MainActivity : AppCompatActivity() {
         textScrollView = findViewById(R.id.textScrollView)
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
-        systemKeyboardButton = findViewById(R.id.btnSystemKeyboard)
-        appKeyboardButton = findViewById(R.id.btnAppKeyboard)
-        appKeyboardContainer = findViewById(R.id.appKeyboardContainer)
-        systemKeyboardEnabled = appPrefs.getBoolean("system_keyboard_enabled", false)
-        appKeyboardVisible = !systemKeyboardEnabled
-        appKeyboardContainer.visibility = if (appKeyboardVisible) View.VISIBLE else View.GONE
-        updateSystemKeyboardButton()
-        updateAppKeyboardButton()
-        systemKeyboardButton.setOnClickListener { toggleSystemKeyboard() }
-        appKeyboardButton.setOnClickListener { toggleAppKeyboard() }
 
         applyKeyboardBackground()
         KeyboardBackgroundManager.applyWholeApp(this)
@@ -220,15 +205,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.versionText).text =
             "نسخه: ${AppInfo.fullVersion}"
 
-        editText.setShowSoftInputOnFocus(systemKeyboardEnabled)
+        editText.setShowSoftInputOnFocus(false)
         editText.setTextIsSelectable(true)
         editText.isFocusable = true
         editText.isFocusableInTouchMode = true
         editText.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !systemKeyboardEnabled) hideSystemKeyboard()
+            if (hasFocus) hideSystemKeyboard()
         }
         editText.requestFocus()
-        if (!systemKeyboardEnabled) hideSystemKeyboard()
+        hideSystemKeyboard()
 
         val restoredText =
             savedInstanceState?.getString("editor_text")
@@ -548,10 +533,6 @@ class MainActivity : AppCompatActivity() {
 
             when (item.itemId) {
 
-                R.id.nav_system_keyboard -> {
-                    toggleSystemKeyboard()
-                }
-
                 R.id.nav_select_font ->
                     FontManager.showFontPickerDialog(
                         this
@@ -701,6 +682,14 @@ class MainActivity : AppCompatActivity() {
                     MenuActionsHelper.shareApp(
                         this
                     )
+
+                R.id.nav_telegram_channel -> {
+                    val telegramIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://t.me/dabireirani")
+                    )
+                    startActivity(telegramIntent)
+                }
             }
 
             drawerLayout.closeDrawer(navigationView)
@@ -1188,55 +1177,6 @@ class MainActivity : AppCompatActivity() {
             },
             "font-loader-$generation"
         ).start()
-    }
-
-    private fun updateAppKeyboardButton() {
-        if (!::appKeyboardButton.isInitialized) return
-        appKeyboardButton.text = if (appKeyboardVisible) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
-    }
-
-    private fun toggleAppKeyboard() {
-        appKeyboardVisible = !appKeyboardVisible
-        appKeyboardContainer.visibility = if (appKeyboardVisible) View.VISIBLE else View.GONE
-        if (appKeyboardVisible) {
-            systemKeyboardEnabled = false
-            appPrefs.edit().putBoolean("system_keyboard_enabled", false).apply()
-            editText.setShowSoftInputOnFocus(false)
-            hideSystemKeyboard()
-        } else {
-            editText.setShowSoftInputOnFocus(systemKeyboardEnabled)
-        }
-        updateAppKeyboardButton()
-        updateSystemKeyboardButton()
-    }
-
-    private fun updateSystemKeyboardButton() {
-        if (!::systemKeyboardButton.isInitialized) return
-        systemKeyboardButton.text = if (systemKeyboardEnabled) "بستن کیبورد گوشی" else "استفاده از کیبورد گوشی"
-        findViewById<NavigationView>(R.id.navigationView).menu.findItem(R.id.nav_system_keyboard).title =
-            if (systemKeyboardEnabled) "کیبورد گوشی: فعال (برای غیرفعال‌سازی لمس کنید)" else "دسترسی به کیبورد گوشی: غیرفعال"
-    }
-
-    private fun toggleSystemKeyboard() {
-        systemKeyboardEnabled = !systemKeyboardEnabled
-        appPrefs.edit().putBoolean("system_keyboard_enabled", systemKeyboardEnabled).apply()
-        editText.setShowSoftInputOnFocus(systemKeyboardEnabled)
-        updateSystemKeyboardButton()
-        if (systemKeyboardEnabled) {
-            appKeyboardVisible = false
-            appKeyboardContainer.visibility = View.GONE
-            updateAppKeyboardButton()
-            editText.requestFocus()
-            editText.post {
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
-            }
-            Toast.makeText(this, "کیبورد گوشی فعال شد؛ برای بستن آن از دکمهٔ بالا استفاده کنید یا دکمهٔ بازگشت گوشی را بزنید.", Toast.LENGTH_LONG).show()
-        } else {
-            hideSystemKeyboard()
-            editText.setShowSoftInputOnFocus(false)
-            Toast.makeText(this, "کیبورد گوشی غیرفعال شد؛ برای نمایش کیبورد اپلیکیشن دکمهٔ آن را بزنید.", Toast.LENGTH_SHORT).show()
-        }
     }
 
     private fun hideSystemKeyboard() {
