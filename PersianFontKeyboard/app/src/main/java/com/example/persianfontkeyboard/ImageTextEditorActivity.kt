@@ -14,6 +14,11 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.Toast
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -193,17 +198,103 @@ class ImageTextEditorActivity : AppCompatActivity() {
             hint = "متن مورد نظر را بنویسید..."
             setText(overlayView.getCurrentText())
             minLines = 2
+            maxLines = 5
             gravity = Gravity.TOP or Gravity.END
             textDirection = View.TEXT_DIRECTION_RTL
             typeface = textTypeface
+            textSize = 20f
+            showSoftInputOnFocus = false
         }
 
-        AlertDialog.Builder(this)
+        val keyboard = CustomKeyboardView(this).apply {
+            setFontTypeface(textTypeface)
+            setCharacterTextColor(currentTextColor)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                resources.displayMetrics.heightPixels.coerceAtMost(360).let { (it * 0.34f).toInt().coerceAtLeast(180) }
+            )
+        }
+        val keyboardInfo = TextView(this).apply {
+            text = "کیبورد اختصاصی اپلیکیشن"
+            textSize = 12f
+            setPadding(0, 8, 0, 8)
+        }
+        val keyboardScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(keyboard)
+        }
+        val keyboardContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(keyboardInfo)
+            addView(keyboardScroll)
+        }
+        val toggleKeyboard = Button(this).apply {
+            text = "استفاده از کیبورد اپلیکیشن"
+            setOnClickListener {
+                val show = keyboardContainer.visibility != View.VISIBLE
+                keyboardContainer.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
+                input.showSoftInputOnFocus = !show
+                if (show) {
+                    (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                        .hideSoftInputFromWindow(input.windowToken, 0)
+                    input.requestFocus()
+                }
+            }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 4)
+            addView(input, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(toggleKeyboard)
+            addView(keyboardContainer, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        keyboard.setOnTouchListener { _, _ -> false }
+        val fontFile = FontManager.getSelectedFontFile(this)
+        Thread {
+            val scripts = try {
+                val bytes = assets.open("fonts/${fontFile ?: "irani_dAbirI.ttf"}").use { it.readBytes() }
+                UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
+            } catch (_: Exception) { emptyList() }
+            runOnUiThread {
+                keyboard.setScripts(scripts)
+                keyboard.listener = object : CustomKeyboardView.KeyboardListener {
+                    override fun onCharacter(text: String) {
+                        val start = input.selectionStart.coerceAtLeast(0)
+                        val end = input.selectionEnd.coerceAtLeast(0)
+                        val left = minOf(start, end)
+                        input.text.replace(left, maxOf(start, end), text)
+                        input.setSelection((left + text.length).coerceAtMost(input.length()))
+                    }
+                    override fun onBackspace() {
+                        val start = input.selectionStart.coerceAtLeast(0)
+                        val end = input.selectionEnd.coerceAtLeast(0)
+                        if (start != end) input.text.delete(minOf(start, end), maxOf(start, end))
+                        else if (start > 0) input.text.delete(Character.offsetByCodePoints(input.text, start, -1), start)
+                    }
+                    override fun onEnter() {
+                        input.text.insert(input.selectionStart.coerceAtLeast(0), "\n")
+                    }
+                    override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
+                        keyboardInfo.text = "کیبورد اختصاصی اپلیکیشن — خط: $scriptName (${scriptIndex + 1}/$totalScripts)"
+                    }
+                }
+            }
+        }.start()
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle("متن روی عکس")
-            .setView(input)
+            .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("تایید") { _, _ -> overlayView.setText(input.text.toString()) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
     }
 
     // ---------------------------------------------------------------------------------
