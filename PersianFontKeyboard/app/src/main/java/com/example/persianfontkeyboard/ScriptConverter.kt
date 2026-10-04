@@ -8,8 +8,17 @@ data class AlphaEntry(
     val cp: Int,
     val latin: String,
     val persian: String,
-    val note: String = ""
-)
+    val note: String = "",
+    /** اگر نشانه از چند نویسه ساخته می‌شود (حرف + نشانه)، دنباله‌ی کامل اینجاست و کپی هم همین است. */
+    val seq: String? = null,
+    /** فقط برای نمایش در جدول (مثلاً نشانه‌ی ترکیبی روی دایره‌ی نقطه‌چین)؛ کپی همان cp/seq است. */
+    val show: String? = null,
+    /** اگر پر باشد، پیش از این سطر یک عنوان بخش نشان داده می‌شود. */
+    val section: String? = null
+) {
+    val text: String get() = seq ?: String(Character.toChars(cp))
+    val display: String get() = show ?: text
+}
 
 /**
  * دبیره‌هایی که فونت برنامه (irani_dAbirI.ttf) برایشان گلیف دارد.
@@ -59,9 +68,9 @@ enum class AncientScript(
     BOOK_PAHLAVI(
         "پهلوی کتابی", true,
         "پهلوی کتابی خطی پیوسته و برآمده از آرامی است که پارسی میانه را در کتاب‌های دینی و ادبی (بیشتر زرتشتی) با آن می‌نوشتند. " +
-                "از راست به چپ نوشته می‌شود و چون چند حرف در آن هم‌ریخت شده‌اند، خواندنش دشوارتر از پهلوی زبوری است. " +
-                "در فونت این برنامه نشانه‌های آن روی جای حرف‌های عبری (که ذاتاً راست‌به‌چپ‌اند) و بخش کاربر-خصوصی ساخته شده‌اند؛ " +
-                "پس در این دبیره نشانهٔ عبری واقعی نیست. نشانه‌ها جدا از هم نمایش داده می‌شوند و پیوستگی خودکار ندارند."
+                "از راست به چپ نوشته می‌شود و چون چند حرف در آن هم‌ریخت شده‌اند (مثلاً یک شکل برای g و d و y و j)، خواندنش دشوار است. " +
+                "در این برنامه علاوه بر حرف‌های اصلی، چند حرف ساده‌شده برای فارسی (گ، ج، ژ، خ، ف، ی، ه، د) هم از ترکیب یک حرف با یک نشانهٔ نقطه‌ای ساخته شده است. " +
+                "نشانه‌های این دبیره در فونت برنامه روی جای حرف‌های عبری (و نشانه‌های ترکیبی عبری) ساخته شده‌اند؛ پس نویسهٔ عبری واقعی نیستند."
     );
 
     /**
@@ -158,35 +167,7 @@ object ScriptConverter {
         "J" to 0x10ACA, "JY" to 0x10ACB, "C" to 0x10ACC, "GH" to 0x10AC4, "X" to 0x10AD1, "F" to 0x10ADC
     )
 
-    /**
-     * پهلوی کتابی روی بلوک عبری (U+05xx). نشانه‌های نقطه‌دار و نشانهٔ ویژه‌ها در تبدیل استفاده نمی‌شوند.
-     * حرف‌های he، lamed و ayin در فونت یک شکل‌اند و فقط نخستین (U+05D4) به کار می‌رود.
-     * حرف‌هایی که نشانهٔ بدون نقطهٔ جدا ندارند (D, Z, TT, R, SH, T) به نزدیک‌ترین نشانهٔ بدون نقطه می‌افتند.
-     */
-    private val TABLE_BOOK_PAHLAVI: Map<String, Int> = mapOf(
-        "A" to 0x05D0, "B" to 0x05D1, "G" to 0x05D2, "D" to 0x05DB, "HE" to 0x05D4,
-        "W" to 0x05D5, "Z" to 0x05D0, "H" to 0x05D7, "TT" to 0x05D2, "Y" to 0x05D9,
-        "K" to 0x05DB, "L" to 0x05D4, "M" to 0x05DE, "N" to 0x05E0, "S" to 0x05E1,
-        "AY" to 0x05D4, "P" to 0x05E4, "SD" to 0x05E5, "Q" to 0x05E7, "R" to 0x05D5,
-        "SH" to 0x05DA, "T" to 0x05D2,
-        "J" to 0x05D0, "JY" to 0x05D2, "C" to 0x05E5, "GH" to 0x05D2, "X" to 0x05D7, "F" to 0x05E4
-    )
-
-    /** شکل پایانی در پهلوی کتابی: k، m، n و p در پایان واژه (با بیش از یک حرف). */
-    private val BOOK_FINAL_FORMS: Map<Int, Int> = mapOf(
-        0x05DB to 0x05DA, 0x05DE to 0x05DD, 0x05E0 to 0x05DF, 0x05E4 to 0x05E3
-    )
-
-    /** فقط وقتی آخرین حرف سامی واقعاً k، m، n یا p باشد شکل پایانی می‌آید (نه وقتی d به کاف افتاده است). */
-    private fun finishAbjad(word: String, script: AncientScript, lastSem: String?): String {
-        if (script != AncientScript.BOOK_PAHLAVI || word.length < 2) return word
-        if (lastSem != "K" && lastSem != "M" && lastSem != "N" && lastSem != "P") return word
-        val fin = BOOK_FINAL_FORMS[word.last().code] ?: return word
-        return word.dropLast(1) + fin.toChar()
-    }
-
     private fun abjadTable(script: AncientScript): Map<String, Int> = when (script) {
-        AncientScript.BOOK_PAHLAVI -> TABLE_BOOK_PAHLAVI
         AncientScript.IMPERIAL_ARAMAIC -> TABLE_ARAMAIC
         AncientScript.INSCR_PARTHIAN -> TABLE_PARTHIAN
         AncientScript.INSCR_PAHLAVI -> TABLE_PAHLAVI_INSC
@@ -292,6 +273,14 @@ object ScriptConverter {
                 space = { " " },
                 other = { it.toString() }
             )
+            AncientScript.BOOK_PAHLAVI -> convertMixed(
+                prepared,
+                persian = { bookPersian(it) },
+                latin = { bookLatin(it) },
+                space = { " " },
+                other = { it.toString() },
+                extraLatin = { it in BOOK_EXTRA_LATIN }
+            )
             else -> convertMixed(
                 prepared,
                 persian = { convertAbjadPersian(it, script) },
@@ -307,7 +296,8 @@ object ScriptConverter {
         persian: (String) -> String,
         latin: (String) -> String,
         space: () -> String,
-        other: (Char) -> String
+        other: (Char) -> String,
+        extraLatin: (Char) -> Boolean = { false }
     ): String {
         val out = StringBuilder()
         val pWord = StringBuilder()
@@ -331,7 +321,7 @@ object ScriptConverter {
                     flushL()
                     pWord.append(ch)
                 }
-                isLatinTokenChar(ch) -> {
+                isLatinTokenChar(ch) || extraLatin(ch) -> {
                     flushP()
                     lWord.append(ch)
                 }
@@ -384,37 +374,129 @@ object ScriptConverter {
     private fun resolveSem(table: Map<String, Int>, sem: String): Int? =
         table[sem] ?: FALLBACK[sem]?.let { table[it] }
 
+    // ----- پهلوی کتابی (بلوک عبری فونت) -----
+    //
+    // هر «کلید» یک حرف است و مقدارش رشته‌ی نویسه‌های فونت (یک نویسه یا حرف + نشانه).
+    // حرف‌هایی که چند نشانهٔ هم‌شکل دارند (واو سه‌بار، تاو دوبار، سامخ دوبار، گیمل‌ها) فقط با نخستین یا
+    // با حرف ساخته‌شده‌ی ساده نوشته می‌شوند. نشانه‌های بی‌نقطه‌ی ✓‌نخورده و نقطه‌دارهای یک‌تکه در تبدیل نیستند.
+
+    private val BOOK_LETTERS: Map<String, String> = mapOf(
+        "A" to "\u05D0",              // alef: ا ء ' ’
+        "H" to "\u05D0\u059A",       // ه ح h  (alef + کامای پایین)
+        "B" to "\u05D1",              // bet: ب
+        "G" to "\u05E5\u05B9",       // گ g
+        "D" to "\u05F2",              // د d
+        "E" to "\u05D3",              // هِ (هزوارش): e E
+        "W" to "\u05D4",              // wāw: و ر ن ع w v r n ‘
+        "Z" to "\u05D5",              // zayin: ز ظ ذ ض z
+        "T" to "\u05D7",              // taw: ت ط t
+        "Y" to "\u05E5\u05C5",       // ی y i  (new gimel + نقطهٔ پایین)
+        "K" to "\u05D9",              // kāp: ک k
+        "L" to "\u05DA",              // lāmedh: ل l
+        "M" to "\u05DB",              // mēm: م m
+        "S" to "\u05DD",              // sāmekh: س ص ث s θ
+        "P" to "\u05DE",              // pē: پ p
+        "C" to "\u05DF",              // ṣādē: چ c ç
+        "SH" to "\u05E0",             // šīn: ش sh š
+        "GH" to "\u05E4",             // ghīmēl: غ ق gh q
+        "X" to "\u05D0\u05BA",       // خ x kh  (alef + نقطهٔ بالا)
+        "J" to "\u05E5\u05BA",       // ج j     (new gimel + نقطهٔ بالا)
+        "ZH" to "\u05D5\u0592",      // ژ zh ž  (zayin + سه‌نقطهٔ بالا)
+        "F" to "\u05DE\u05BA"        // ف f     (pē + نقطهٔ بالا)
+    )
+
+    private val BOOK_PERSIAN: Map<Char, String> = mapOf(
+        'ا' to "A", 'آ' to "A", 'ء' to "A",
+        'ه' to "H", 'ح' to "H",
+        'ب' to "B", 'پ' to "P", 'ت' to "T", 'ط' to "T",
+        'ث' to "S", 'س' to "S", 'ص' to "S",
+        'ج' to "J", 'چ' to "C", 'خ' to "X", 'د' to "D",
+        'ذ' to "Z", 'ز' to "Z", 'ض' to "Z", 'ظ' to "Z",
+        'ر' to "W", 'ن' to "W", 'و' to "W", 'ع' to "W", 'ؤ' to "W",
+        'ژ' to "ZH", 'ش' to "SH", 'غ' to "GH", 'ق' to "GH", 'ف' to "F",
+        'ک' to "K", 'گ' to "G", 'ل' to "L", 'م' to "M", 'ی' to "Y", 'ئ' to "Y"
+    )
+
+    private val BOOK_LATIN: Map<Char, String> = mapOf(
+        'a' to "A", 'ā' to "A", 'ʾ' to "A", '\'' to "A", '’' to "A",
+        'b' to "B", 'c' to "C", 'ç' to "C", 'č' to "C", 'd' to "D",
+        'e' to "E", 'ē' to "E", 'f' to "F", 'g' to "G",
+        'γ' to "GH", 'ġ' to "GH", 'ğ' to "GH", 'q' to "GH",
+        'h' to "H", 'ḥ' to "H", 'i' to "Y", 'ī' to "Y", 'y' to "Y",
+        'j' to "J", 'ǰ' to "J", 'k' to "K", 'l' to "L", 'm' to "M",
+        'n' to "W", 'o' to "W", 'ō' to "W", 'u' to "W", 'ū' to "W", 'v' to "W", 'w' to "W", 'r' to "W",
+        'ʿ' to "W", '\u2018' to "W", 'ʻ' to "W",
+        'p' to "P", 's' to "S", 'ṣ' to "S", 'θ' to "S", 'š' to "SH",
+        't' to "T", 'ṭ' to "T", 'x' to "X", 'z' to "Z", 'ž' to "ZH",
+        'ẓ' to "Z", 'ż' to "Z", 'ḍ' to "Z", 'ḏ' to "Z", 'ð' to "Z", 'δ' to "Z"
+    )
+
+    private const val BOOK_EXTRA_LATIN = "\u2018ʻġğḍẓżḏðĠĞḌẒŻḎÐ"
+
+    private fun bookPersian(word: String): String {
+        val sb = StringBuilder()
+        for (raw in word) {
+            if (isMark(raw)) continue
+            val key = BOOK_PERSIAN[normalize(raw)]
+            if (key == null) sb.append(raw) else sb.append(BOOK_LETTERS.getValue(key))
+        }
+        return sb.toString()
+    }
+
+    private fun bookLatin(raw: String): String {
+        val s = raw.lowercase(Locale.ROOT)
+        val sb = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            val two = if (i + 1 < s.length) s.substring(i, i + 2) else ""
+            var key: String? = null
+            var n = 1
+            when {
+                two == "sh" -> { key = "SH"; n = 2 }
+                two == "kh" -> { key = "X"; n = 2 }
+                two == "gh" -> { key = "GH"; n = 2 }
+                two == "zh" -> { key = "ZH"; n = 2 }
+                two == "ch" -> { key = "C"; n = 2 }
+                two == "aa" -> { key = "A"; n = 2 }
+                two == "ii" -> { key = "Y"; n = 2 }
+                two == "ee" -> { key = "E"; n = 2 }
+                two == "oo" || two == "uu" -> { key = "W"; n = 2 }
+                else -> key = BOOK_LATIN[ch]
+            }
+            if (key != null) sb.append(BOOK_LETTERS.getValue(key))
+            i += n
+        }
+        return sb.toString()
+    }
+
     // ----- دبیره‌های آبجدی -----
 
     private fun convertAbjadPersian(word: String, script: AncientScript): String {
         val table = abjadTable(script)
         val sb = StringBuilder()
-        var lastSem: String? = null
         for (raw in word) {
             if (isMark(raw)) continue
             val c = normalize(raw)
             val sem = PERSIAN_TO_SEM[c]
             if (sem == null) {
                 sb.append(raw)
-                lastSem = null
                 continue
             }
             val code = resolveSem(table, sem)
-            if (code == null) { sb.append(c); lastSem = null } else { sb.appendCodePoint(code); lastSem = sem }
+            if (code == null) sb.append(c) else sb.appendCodePoint(code)
         }
-        return finishAbjad(sb.toString(), script, lastSem)
+        return sb.toString()
     }
 
     private fun convertAbjadLatin(word: String, script: AncientScript): String {
         val table = abjadTable(script)
         val sb = StringBuilder()
-        var lastSem: String? = null
         for (sem in tokenizeLatinAbjad(word)) {
             val code = resolveSem(table, sem) ?: continue
             sb.appendCodePoint(code)
-            lastSem = sem
         }
-        return finishAbjad(sb.toString(), script, lastSem)
+        return sb.toString()
     }
 
     private fun tokenizeLatinAbjad(raw: String): List<String> {
@@ -688,46 +770,79 @@ object ScriptConverter {
     }
 
     /**
-     * جدول پهلوی کتابی: همهٔ نشانه‌های فونت روی بلوک عبری، به‌جز U+05C7 که از آنِ خط عبری است.
-     * نام هر سطر همان نام حرف سامی است که نشانه روی جایش نشسته است.
+     * جدول پهلوی کتابی بر پایهٔ مشخصات خود کاربر: سه بخش (حرف‌های اصلی، حرف‌های ساخته‌شده، نشانه‌های دستی).
+     * U+05C7 (qamats qatan) از آنِ خط عبری است و در جدول نیست.
+     * ستون‌ها: لاتین و فارسی = کاربرد حرف؛ توضیح = نام و وضعیت در تبدیل متن.
      */
     private fun bookPahlaviAlphabet(): List<AlphaEntry> {
         val e = ArrayList<AlphaEntry>()
-        fun add(code: Int, latin: String, fa: String, note: String = "") {
-            e.add(AlphaEntry(code, latin, fa, note))
+        fun add(code: Int, latin: String, fa: String, note: String, section: String? = null) {
+            e.add(AlphaEntry(code, latin, fa, note, section = section))
         }
-        val dotted = "نقطه‌دار؛ در تبدیل متن استفاده نمی‌شود"
-        add(0x05C6, "—", "—", "نشانهٔ ویژه با دو علامت بالا؛ در تبدیل متن استفاده نمی‌شود")
-        add(0x05D0, "ʾ / ā", "ا / آ", "alef")
-        add(0x05D1, "b", "ب", "bet؛ کشیدهٔ بلند به چپ دارد")
-        add(0x05D2, "g / ǰ", "گ / ج", "gimel")
-        add(0x05D3, "d", "د", "dalet؛ $dotted (به‌جایش کاف)")
-        add(0x05D4, "h", "ه", "he؛ هم‌شکل lamed و ayin (در تبدیل فقط این به کار می‌رود)")
-        add(0x05D5, "w / ū / ō", "و", "vav")
-        add(0x05D6, "z", "ز", "zayin؛ $dotted (به‌جایش alef)")
-        add(0x05D7, "ḥ / x", "ح / خ", "het؛ هم‌شکل samekh")
-        add(0x05D8, "ṭ", "ط", "tet؛ $dotted (به‌جایش gimel)")
-        add(0x05D9, "y / ī", "ی", "yod")
-        add(0x05DA, "k", "ک", "kaf پایانی؛ در پایان واژه")
-        add(0x05DB, "k", "ک", "kaf")
-        add(0x05DC, "l", "ل", "lamed؛ هم‌شکل he و ayin")
-        add(0x05DD, "m", "م", "mem پایانی؛ در پایان واژه")
-        add(0x05DE, "m", "م", "mem")
-        add(0x05DF, "n", "ن", "nun پایانی؛ در پایان واژه")
-        add(0x05E0, "n", "ن", "nun")
-        add(0x05E1, "s", "س", "samekh؛ هم‌شکل het")
-        add(0x05E2, "ʿ", "ع", "ayin؛ هم‌شکل he و lamed")
-        add(0x05E3, "p / f", "پ / ف", "pe پایانی؛ در پایان واژه")
-        add(0x05E4, "p / f", "پ / ف", "pe")
-        add(0x05E5, "ṣ / č", "ص / چ", "tsadi پایانی")
-        add(0x05E6, "ṣ / č", "ص / چ", "tsadi؛ $dotted (به‌جایش tsadi پایانی)")
-        add(0x05E7, "q", "ق", "qof")
-        add(0x05E8, "r", "ر", "resh؛ $dotted (به‌جایش vav)")
-        add(0x05E9, "š", "ش", "shin؛ $dotted (به‌جایش kaf پایانی)")
-        add(0x05EA, "t", "ت", "tav؛ $dotted (به‌جایش gimel)")
-        add(0x05F0, "—", "—", "نشانهٔ ویژه (double vav)؛ $dotted")
-        add(0x05F1, "—", "—", "نشانهٔ ویژه (vav-yod)؛ $dotted")
-        add(0x05F2, "—", "—", "نشانهٔ ویژه (double yod)؛ ارزش آوایی مشخص ندارد و در تبدیل متن نیست")
+        fun mark(code: Int, note: String, section: String? = null) {
+            e.add(AlphaEntry(code, "—", "—", note, show = "\u25CC" + String(Character.toChars(code)), section = section))
+        }
+        val yes = "✓ در تبدیل"
+        val no = "در تبدیل نیست"
+
+        add(0x05C6, "—", "—", "گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no",
+            "حرف‌های اصلی (بلوک عبری)")
+        add(0x05D0, "h ' ’", "ه ح ا ء", "اَلِف / aleph — $yes (برای ا ء ' ’)")
+        add(0x05D1, "b", "ب", "بِت / bet — $yes")
+        add(0x05D2, "g d y j", "گ د ج ی", "گیمِل فرعی / informal gimel — $no (g d y j حرف ساخته‌شده دارند)")
+        add(0x05D3, "e E", "—", "هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes")
+        add(0x05D4, "w v r n ‘", "و ر ن ع", "واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل)")
+        add(0x05D5, "z", "ز ظ ذ ض", "زَین / zayin — $yes")
+        add(0x05D6, "h", "ه ح", "الف ^ دار / aleph ^ — ویژهٔ ه ح h؛ هم‌ارز U+05D0 + U+059A؛ $no (ترکیب جایش می‌آید)")
+        add(0x05D7, "t", "ت ط", "تاو / taw — $yes (نخستینِ دو نشانهٔ هم‌شکل)")
+        add(0x05D8, "y i", "ی", "گیمل دو نقطه / gimel double dots — هم‌ارز U+05E5 + U+05C5؛ $no (ترکیب جایش می‌آید)")
+        add(0x05D9, "k", "ک", "کاپ / kāp — $yes")
+        add(0x05DA, "l", "ل", "لامِذ / lāmedh — $yes")
+        add(0x05DB, "m q", "م ق", "مِم / mēm — $yes (برای م؛ ق و q با غیمِل نوشته می‌شود)")
+        add(0x05DC, "w v r n ‘", "و ر ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
+        add(0x05DD, "s θ", "س ص ث", "سامِخ / sāmekh — $yes (نخستینِ دو نشانهٔ هم‌شکل)")
+        add(0x05DE, "p", "پ", "پِ / pē — $yes")
+        add(0x05DF, "c ç", "چ", "صادِ / ṣādē — $yes")
+        add(0x05E0, "sh š", "ش", "شین / šīn — $yes")
+        add(0x05E1, "t", "ت ط", "تاو / taw — هم‌شکل U+05D7؛ $no")
+        add(0x05E2, "w v r n ‘", "و ر ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
+        add(0x05E3, "sh š", "ش", "شین غیررسمی / informal šīn — بیشتر در خوشنویسی و زیبایی؛ $no")
+        add(0x05E4, "gh q g", "غ ق", "غیمِل / ghīmēl — همان ک / k کهن هم هست؛ $yes (برای غ ق gh q)")
+        add(0x05E5, "g d y j", "گ د ج ی", "گیمِل نو / new gimel — پایهٔ حرف‌های ساخته‌شده؛ به‌تنهایی $no")
+        add(0x05E6, "l", "ل", "لامِذ فرعی ۱ / stroked lāmedh — غیررسمی؛ $no")
+        add(0x05E7, "s θ", "س ص ث", "سامِخ فرعی / second sāmekh — هم‌شکل سامِخ؛ $no")
+        add(0x05E8, "—", "—", "بی‌نام / unnamed — بدون کاربرد؛ $no")
+        add(0x05E9, "l", "ل", "لامِذ گرده / curled lāmedh — شبیه ل اوستایی؛ غیررسمی؛ $no")
+        add(0x05EA, "l", "ل", "لامِذ خوش‌نویسی / calligraphic lāmedh — غیررسمی؛ $no")
+        add(0x05F0, "l", "ل", "لامِذ فرعی ۲ / stroking lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
+        add(0x05F1, "l", "ل", "لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no")
+        e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ $yes"))
+
+        fun built(base: Int, mk: Int, latin: String, fa: String, note: String, section: String? = null) {
+            val seq = String(Character.toChars(base)) + String(Character.toChars(mk))
+            e.add(AlphaEntry(base, latin, fa, note, seq = seq, section = section))
+        }
+        built(0x05E5, 0x05C5, "y i", "ی", "U+05E5 + U+05C5 — هم‌ارز U+05D8 (tet)؛ $yes",
+            "حرف‌های ساخته‌شده (حرف + نشانه)")
+        built(0x05D0, 0x059A, "h", "ه ح", "U+05D0 + U+059A — هم‌ارز U+05D6 (zayin)؛ $yes")
+        e.add(AlphaEntry(0x05F2, "d", "د", "U+05F2 (yiddishdoubleyod)؛ $yes"))
+        built(0x05D0, 0x05BA, "kh x", "خ", "U+05D0 + U+05BA؛ $yes")
+        built(0x05E5, 0x05BA, "j", "ج", "U+05E5 + U+05BA؛ $yes")
+        built(0x05D5, 0x0592, "zh ž", "ژ", "U+05D5 + U+0592؛ $yes")
+        built(0x05E5, 0x05B9, "g", "گ", "U+05E5 + U+05B9؛ $yes")
+        built(0x05DE, 0x05BA, "f", "ف", "U+05DE + U+05BA؛ $yes")
+
+        mark(0x05BA, "تک نقطه بالا (۱) — U+05BA؛ $yes", "نشانه‌های دستی برای ساخت حرف‌های نو")
+        mark(0x0597, "تک نقطه بالا (۲) — U+0597؛ $yes")
+        mark(0x05B9, "دو نقطه بالا (۱) — U+05B9؛ $yes")
+        mark(0x05B5, "دو نقطه بالا (۲) — U+05B5؛ $yes")
+        mark(0x05B6, "سه نقطه بالا (۱) — U+05B6؛ $yes")
+        mark(0x0592, "سه نقطه بالا (۲) — U+0592؛ $yes")
+        mark(0x05BB, "سه نقطه پایین (۱) — U+05BB؛ $yes")
+        mark(0x05A2, "سه نقطه پایین (۲) — U+05A2؛ $yes")
+        mark(0x059A, "کامای پایین (۱) — U+059A؛ $yes")
+        mark(0x059B, "کامای پایین (۲) — U+059B؛ $yes")
+        mark(0x05C5, "تک نقطه پایین — U+05C5 (در ساخت ی)؛ $yes")
         return e
     }
 

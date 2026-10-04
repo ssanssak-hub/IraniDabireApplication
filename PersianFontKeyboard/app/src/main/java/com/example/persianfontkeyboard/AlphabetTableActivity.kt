@@ -144,14 +144,27 @@ class AlphabetTableActivity : AppCompatActivity() {
         content.addView(buildRow("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح", header = true, cp = null))
 
         for (entry in ScriptConverter.alphabet(script)) {
+            if (entry.section != null) {
+                content.addView(
+                    TextView(this).apply {
+                        text = entry.section
+                        setTextColor(userTextColor())
+                        textSize = 12f
+                        setTypeface(Typeface.DEFAULT_BOLD)
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        setPadding(dp(8), dp(12), dp(8), dp(4))
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                )
+            }
             content.addView(
                 buildRow(
-                    String(Character.toChars(entry.cp)),
+                    entry.display,
                     entry.latin,
                     entry.persian,
                     entry.note,
                     header = false,
-                    cp = entry.cp
+                    cp = entry.text
                 )
             )
         }
@@ -176,7 +189,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         if (script == AncientScript.BOOK_PAHLAVI) {
             content.addView(
                 TextView(this).apply {
-                    text = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و بخش کاربر-خصوصی فونت ساخته شده‌اند و چون بلوک عبری ذاتاً راست‌به‌چپ است، متن درست از راست به چپ نمایش داده می‌شود. نام هر سطر در ستون «توضیح» همان نام حرف سامی است که نشانه روی جایش نشسته است؛ ارزش آوایی بر پایهٔ همین جایگاه و آوانویسی رایج آبجدی نوشته شده و تقریبی است. نشانهٔ U+05C7 (qamats qatan) از آنِ خط عبری است و در این جدول نیست. سه نشانهٔ he و lamed و ayin در فونت یک شکل‌اند؛ در تبدیل متن فقط نخستین (he) به کار می‌رود. نشانه‌های نقطه‌دار و نشانه‌های ویژه در تبدیل متن استفاده نمی‌شوند و حرف‌های d، z، ṭ، r، š، t با نزدیک‌ترین نشانهٔ بدون نقطه نوشته می‌شوند. k، m، n و p در پایان واژه شکل پایانی می‌گیرند. این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند."
+                    text = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و نشانه‌های ترکیبی عبری ساخته شده‌اند و چون این بلوک ذاتاً راست‌به‌چپ است، متن از راست به چپ نمایش داده می‌شود. نشانهٔ U+05C7 از آنِ خط عبری است و در این جدول نیست. ستون‌های «لاتین» و «فارسی» کاربرد حرف را نشان می‌دهند و ستون «توضیح» نام حرف و وضعیتش در تبدیل متن را؛ بعضی حرف‌ها شکل یکسان دارند (مثلاً واو سه‌بار و تاو و سامخ دوبار) و در تبدیل فقط نخستین به کار می‌رود. حرف‌های ساخته‌شده از یک حرف و یک نشانه (مثل ج، گ، ژ، خ، ف، ی، ه، د) در تبدیل جای حرف‌های هم‌شکل را می‌گیرند. با لمس هر سطر، همان نویسه یا دنبالهٔ نویسه‌ها کپی می‌شود (نشانه‌های دستی بدون دایرهٔ نقطه‌چین کپی می‌شوند). این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند و پیوستگی خودکار ندارند."
                     setTextColor(userTextColor())
                     textSize = 12f
                     setLineSpacing(0f, 1.2f)
@@ -225,7 +238,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         persian: String,
         note: String,
         header: Boolean,
-        cp: Int?
+        cp: String?
     ): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -246,7 +259,7 @@ class AlphabetTableActivity : AppCompatActivity() {
 
         if (!header && cp != null) {
             row.setOnClickListener {
-                val clip = ClipData.newPlainText("dabireh", String(Character.toChars(cp)))
+                val clip = ClipData.newPlainText("dabireh", cp)
                 (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
                 Toast.makeText(this, "نشانه کپی شد", Toast.LENGTH_SHORT).show()
             }

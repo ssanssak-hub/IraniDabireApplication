@@ -28,7 +28,7 @@ object AncientGlyphs {
     }
 
     /** نشانه‌های پهلوی کتابی روی بلوک عبری؛ همیشه با فونت پایه کشیده می‌شوند (نه با حرف‌های عبریِ فونت‌های دیگر). */
-    fun isBookHebrew(cp: Int): Boolean = cp == 0x05C6 || cp in 0x05D0..0x05F2
+    fun isBookHebrew(cp: Int): Boolean = cp in 0x0591..0x05C6 || cp in 0x05D0..0x05F2
 
     private fun needsBase(cp: Int, covers: (Int) -> Boolean): Boolean =
         isAncient(cp) && (isBookHebrew(cp) || !covers(cp))
