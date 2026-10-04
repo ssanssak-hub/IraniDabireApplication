@@ -27,11 +27,18 @@ object AncientGlyphs {
         null
     }
 
+    /** نشانه‌های پهلوی کتابی روی بلوک عبری؛ همیشه با فونت پایه کشیده می‌شوند (نه با حرف‌های عبریِ فونت‌های دیگر). */
+    fun isBookHebrew(cp: Int): Boolean = cp == 0x05C6 || cp in 0x05D0..0x05F2
+
+    private fun needsBase(cp: Int, covers: (Int) -> Boolean): Boolean =
+        isAncient(cp) && (isBookHebrew(cp) || !covers(cp))
+
     /**
      * بلوک‌های دبیره‌های باستانی و میانه‌ی ایرانی که در برنامه تبدیل می‌شوند.
      * شامل هر سه بخش پهلوی کتابی: بخش یک (استاندارد)، بخش دو (PUA) و بخش سه (روی بلوک عربی).
      */
     fun isAncient(cp: Int): Boolean =
+        isBookHebrew(cp) ||
         cp in 0x103A0..0x103DF ||  // پارسی باستان
             cp in 0x10840..0x1085F ||  // آرامی امپراتوری
             cp in 0x10B00..0x10BDF ||  // اوستایی + پارتی + پهلوی سنگ‌نبشته‌ای + پهلوی زبوری + پهلوی کتابی (بخش یک)
@@ -50,7 +57,7 @@ object AncientGlyphs {
         var k = 0
         while (k < text.length) {
             val cp = Character.codePointAt(text, k)
-            if (isAncient(cp) && !covers(cp)) { needs = true; break }
+            if (needsBase(cp, covers)) { needs = true; break }
             k += Character.charCount(cp)
         }
         if (!needs) return text
@@ -70,7 +77,7 @@ object AncientGlyphs {
             val cp = Character.codePointAt(text, i)
             val len = Character.charCount(cp)
             when {
-                isAncient(cp) && !covers(cp) -> {
+                needsBase(cp, covers) -> {
                     if (runStart < 0) runStart = i
                     runEnd = i + len
                 }
@@ -88,7 +95,7 @@ object AncientGlyphs {
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)
-            if (isAncient(cp) && !covers(cp)) return baseTypeface(context) ?: selected
+            if (needsBase(cp, covers)) return baseTypeface(context) ?: selected
             i += Character.charCount(cp)
         }
         return selected

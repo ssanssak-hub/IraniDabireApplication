@@ -55,6 +55,13 @@ enum class AncientScript(
         "آرامی (امپراتوری)", true,
         "آرامی امپراتوری زبان و خط دیوانی هخامنشیان بود و در سراسر شاهنشاهی به کار می‌رفت؛ خط‌های پارتی و پهلوی از آن برآمده‌اند. " +
                 "۲۲ حرف دارد، فقط همخوان‌ها را می‌نویسد و از راست به چپ است."
+    ),
+    BOOK_PAHLAVI(
+        "پهلوی کتابی", true,
+        "پهلوی کتابی خطی پیوسته و برآمده از آرامی است که پارسی میانه را در کتاب‌های دینی و ادبی (بیشتر زرتشتی) با آن می‌نوشتند. " +
+                "از راست به چپ نوشته می‌شود و چون چند حرف در آن هم‌ریخت شده‌اند، خواندنش دشوارتر از پهلوی زبوری است. " +
+                "در فونت این برنامه نشانه‌های آن روی جای حرف‌های عبری (که ذاتاً راست‌به‌چپ‌اند) و بخش کاربر-خصوصی ساخته شده‌اند؛ " +
+                "پس در این دبیره نشانهٔ عبری واقعی نیست. نشانه‌ها جدا از هم نمایش داده می‌شوند و پیوستگی خودکار ندارند."
     );
 
     /**
@@ -151,7 +158,33 @@ object ScriptConverter {
         "J" to 0x10ACA, "JY" to 0x10ACB, "C" to 0x10ACC, "GH" to 0x10AC4, "X" to 0x10AD1, "F" to 0x10ADC
     )
 
+    /**
+     * پهلوی کتابی روی بلوک عبری (U+05xx). نشانه‌های نقطه‌دار و نشانهٔ ویژه‌ها در تبدیل استفاده نمی‌شوند.
+     * حرف‌های he، lamed و ayin در فونت یک شکل‌اند و فقط نخستین (U+05D4) به کار می‌رود.
+     * حرف‌هایی که نشانهٔ بدون نقطهٔ جدا ندارند (D, Z, TT, R, SH, T) به نزدیک‌ترین نشانهٔ بدون نقطه می‌افتند.
+     */
+    private val TABLE_BOOK_PAHLAVI: Map<String, Int> = mapOf(
+        "A" to 0x05D0, "B" to 0x05D1, "G" to 0x05D2, "D" to 0x05DB, "HE" to 0x05D4,
+        "W" to 0x05D5, "Z" to 0x05D0, "H" to 0x05D7, "TT" to 0x05D2, "Y" to 0x05D9,
+        "K" to 0x05DB, "L" to 0x05D4, "M" to 0x05DE, "N" to 0x05E0, "S" to 0x05E1,
+        "AY" to 0x05D4, "P" to 0x05E4, "SD" to 0x05E5, "Q" to 0x05E7, "R" to 0x05D5,
+        "SH" to 0x05DA, "T" to 0x05D2,
+        "J" to 0x05D0, "JY" to 0x05D2, "C" to 0x05E5, "GH" to 0x05D2, "X" to 0x05D7, "F" to 0x05E4
+    )
+
+    /** شکل پایانی در پهلوی کتابی: k، m، n و p در پایان واژه (با بیش از یک حرف). */
+    private val BOOK_FINAL_FORMS: Map<Int, Int> = mapOf(
+        0x05DB to 0x05DA, 0x05DE to 0x05DD, 0x05E0 to 0x05DF, 0x05E4 to 0x05E3
+    )
+
+    private fun finishAbjad(word: String, script: AncientScript): String {
+        if (script != AncientScript.BOOK_PAHLAVI || word.length < 2) return word
+        val fin = BOOK_FINAL_FORMS[word.last().code] ?: return word
+        return word.dropLast(1) + fin.toChar()
+    }
+
     private fun abjadTable(script: AncientScript): Map<String, Int> = when (script) {
+        AncientScript.BOOK_PAHLAVI -> TABLE_BOOK_PAHLAVI
         AncientScript.IMPERIAL_ARAMAIC -> TABLE_ARAMAIC
         AncientScript.INSCR_PARTHIAN -> TABLE_PARTHIAN
         AncientScript.INSCR_PAHLAVI -> TABLE_PAHLAVI_INSC
@@ -365,7 +398,7 @@ object ScriptConverter {
             val code = resolveSem(table, sem)
             if (code == null) sb.append(c) else sb.appendCodePoint(code)
         }
-        return sb.toString()
+        return finishAbjad(sb.toString(), script)
     }
 
     private fun convertAbjadLatin(word: String, script: AncientScript): String {
@@ -375,7 +408,7 @@ object ScriptConverter {
             val code = resolveSem(table, sem) ?: continue
             sb.appendCodePoint(code)
         }
-        return sb.toString()
+        return finishAbjad(sb.toString(), script)
     }
 
     private fun tokenizeLatinAbjad(raw: String): List<String> {
@@ -623,6 +656,7 @@ object ScriptConverter {
         AncientScript.OLD_PERSIAN -> oldPersianAlphabet()
         AncientScript.AVESTAN -> avestanAlphabet()
         AncientScript.MANICHAEAN -> mergedEntries(TABLE_MANICHAEAN, SEM_ORDER + MANICHAEAN_EXTRAS)
+        AncientScript.BOOK_PAHLAVI -> bookPahlaviAlphabet()
         else -> mergedEntries(abjadTable(script), SEM_ORDER)
     }
 
@@ -645,6 +679,50 @@ object ScriptConverter {
             result.add(AlphaEntry(code, latin, persian, note))
         }
         return result
+    }
+
+    /**
+     * جدول پهلوی کتابی: همهٔ نشانه‌های فونت روی بلوک عبری، به‌جز U+05C7 که از آنِ خط عبری است.
+     * نام هر سطر همان نام حرف سامی است که نشانه روی جایش نشسته است.
+     */
+    private fun bookPahlaviAlphabet(): List<AlphaEntry> {
+        val e = ArrayList<AlphaEntry>()
+        fun add(code: Int, latin: String, fa: String, note: String = "") {
+            e.add(AlphaEntry(code, latin, fa, note))
+        }
+        val dotted = "نقطه‌دار؛ در تبدیل متن استفاده نمی‌شود"
+        add(0x05C6, "—", "—", "نشانهٔ ویژه با دو علامت بالا؛ در تبدیل متن استفاده نمی‌شود")
+        add(0x05D0, "ʾ / ā", "ا / آ", "alef")
+        add(0x05D1, "b", "ب", "bet؛ کشیدهٔ بلند به چپ دارد")
+        add(0x05D2, "g / ǰ", "گ / ج", "gimel")
+        add(0x05D3, "d", "د", "dalet؛ $dotted (به‌جایش کاف)")
+        add(0x05D4, "h", "ه", "he؛ هم‌شکل lamed و ayin (در تبدیل فقط این به کار می‌رود)")
+        add(0x05D5, "w / ū / ō", "و", "vav")
+        add(0x05D6, "z", "ز", "zayin؛ $dotted (به‌جایش alef)")
+        add(0x05D7, "ḥ / x", "ح / خ", "het؛ هم‌شکل samekh")
+        add(0x05D8, "ṭ", "ط", "tet؛ $dotted (به‌جایش gimel)")
+        add(0x05D9, "y / ī", "ی", "yod")
+        add(0x05DA, "k", "ک", "kaf پایانی؛ در پایان واژه")
+        add(0x05DB, "k", "ک", "kaf")
+        add(0x05DC, "l", "ل", "lamed؛ هم‌شکل he و ayin")
+        add(0x05DD, "m", "م", "mem پایانی؛ در پایان واژه")
+        add(0x05DE, "m", "م", "mem")
+        add(0x05DF, "n", "ن", "nun پایانی؛ در پایان واژه")
+        add(0x05E0, "n", "ن", "nun")
+        add(0x05E1, "s", "س", "samekh؛ هم‌شکل het")
+        add(0x05E2, "ʿ", "ع", "ayin؛ هم‌شکل he و lamed")
+        add(0x05E3, "p / f", "پ / ف", "pe پایانی؛ در پایان واژه")
+        add(0x05E4, "p / f", "پ / ف", "pe")
+        add(0x05E5, "ṣ / č", "ص / چ", "tsadi پایانی")
+        add(0x05E6, "ṣ / č", "ص / چ", "tsadi؛ $dotted (به‌جایش tsadi پایانی)")
+        add(0x05E7, "q", "ق", "qof")
+        add(0x05E8, "r", "ر", "resh؛ $dotted (به‌جایش vav)")
+        add(0x05E9, "š", "ش", "shin؛ $dotted (به‌جایش kaf پایانی)")
+        add(0x05EA, "t", "ت", "tav؛ $dotted (به‌جایش gimel)")
+        add(0x05F0, "—", "—", "نشانهٔ ویژه (double vav)؛ $dotted")
+        add(0x05F1, "—", "—", "نشانهٔ ویژه (vav-yod)؛ $dotted")
+        add(0x05F2, "—", "—", "نشانهٔ ویژه (double yod)؛ ارزش آوایی مشخص ندارد و در تبدیل متن نیست")
+        return e
     }
 
     private fun oldPersianAlphabet(): List<AlphaEntry> {

@@ -173,6 +173,23 @@ class AlphabetTableActivity : AppCompatActivity() {
             )
         }
 
+        if (script == AncientScript.BOOK_PAHLAVI) {
+            content.addView(
+                TextView(this).apply {
+                    text = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و بخش کاربر-خصوصی فونت ساخته شده‌اند و چون بلوک عبری ذاتاً راست‌به‌چپ است، متن درست از راست به چپ نمایش داده می‌شود. نام هر سطر در ستون «توضیح» همان نام حرف سامی است که نشانه روی جایش نشسته است؛ ارزش آوایی بر پایهٔ همین جایگاه و آوانویسی رایج آبجدی نوشته شده و تقریبی است. نشانهٔ U+05C7 (qamats qatan) از آنِ خط عبری است و در این جدول نیست. سه نشانهٔ he و lamed و ayin در فونت یک شکل‌اند؛ در تبدیل متن فقط نخستین (he) به کار می‌رود. نشانه‌های نقطه‌دار و نشانه‌های ویژه در تبدیل متن استفاده نمی‌شوند و حرف‌های d، z، ṭ، r، š، t با نزدیک‌ترین نشانهٔ بدون نقطه نوشته می‌شوند. k، m، n و p در پایان واژه شکل پایانی می‌گیرند. این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند."
+                    setTextColor(userTextColor())
+                    textSize = 12f
+                    setLineSpacing(0f, 1.2f)
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setPadding(dp(10), dp(12), dp(10), dp(10))
+                    setBackgroundColor(color(R.attr.appSurface))
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(10)
+                }
+            )
+        }
+
         content.addView(
             TextView(this).apply {
                 text = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. با لمس هر سطر، نشانه کپی می‌شود."

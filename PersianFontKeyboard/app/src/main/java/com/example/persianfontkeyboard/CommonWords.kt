@@ -71,6 +71,7 @@ object CommonWords {
         AncientScript.PSALTER_PAHLAVI -> MIDDLE_PERSIAN
         AncientScript.MANICHAEAN -> MANICHAEAN
         AncientScript.IMPERIAL_ARAMAIC -> ARAMAIC
+        AncientScript.BOOK_PAHLAVI -> BOOK_PAHLAVI
     }
 
     private fun parse(script: AncientScript, raw: String): List<CommonWord> =
@@ -258,6 +259,18 @@ sāsān|ساسان|sʾsʾn
 pārs|پارس|pʾrs
 mihr|مهر|mtr
 anāhīd|ناهید|ʾnʾhyt
+"""
+
+    // ---------------------------------------------------------------------------------
+    // پهلوی کتابی (همان پارسی میانه، با چند واژهٔ افزوده)
+    // ---------------------------------------------------------------------------------
+    private const val BOOK_PAHLAVI = MIDDLE_PERSIAN + """
+ruwān|روان، جان|rwʾn
+yazdān|ایزدان|yzdʾn
+ērānīg|ایرانی|ʾyrʾnyk
+dēnīg|دینی، مزدیسنی|dynyk
+hamāg|همه|hmʾk
+hazār|هزار|hzʾr
 """
 
     // ---------------------------------------------------------------------------------

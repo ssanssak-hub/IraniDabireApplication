@@ -271,7 +271,12 @@ class ImageTextEditorActivity : AppCompatActivity() {
                         val start = input.selectionStart.coerceAtLeast(0)
                         val end = input.selectionEnd.coerceAtLeast(0)
                         if (start != end) input.text.delete(minOf(start, end), maxOf(start, end))
-                        else if (start > 0) input.text.delete(Character.offsetByCodePoints(input.text, start, -1), start)
+                        else if (start > 0) {
+                            // پهلوی کتابی (بخش PUA) با RLO/PDF درج می‌شود؛ هر سه نویسه با هم حذف شوند
+                            val book = BookPahlavi.deleteStart(input.text, start)
+                            val prev = if (book >= 0) book else Character.offsetByCodePoints(input.text, start, -1)
+                            input.text.delete(prev, start)
+                        }
                     }
                     override fun onEnter() {
                         input.text.insert(input.selectionStart.coerceAtLeast(0), "\n")
