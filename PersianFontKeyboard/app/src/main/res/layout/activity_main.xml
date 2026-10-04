@@ -34,7 +34,6 @@
                 android:src="@drawable/ic_menu_hamburger"
                 android:contentDescription="منو"/>
 
-            <!-- ✅ عنوان + نسخه در یک ستون عمودی -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -167,35 +166,7 @@
                 android:progress="24" />
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btnAppKeyboard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:minHeight="0dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp"
-            android:text="بستن کیبورد اپلیکیشن"
-            android:textSize="11sp"
-            android:textColor="?attr/appOnAccent"
-            android:backgroundTint="?attr/appAccent" />
-
-        <Button
-            android:id="@+id/btnSystemKeyboard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:minHeight="0dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp"
-            android:text="استفاده از کیبورد گوشی"
-            android:textSize="11sp"
-            android:textColor="?attr/appOnAccent"
-            android:backgroundTint="?attr/appAccent" />
-
-        <!-- کادر متن؛ هنگام نمایش کیبورد گوشی با adjustResize کوچک و قابل اسکرول می‌شود -->
+        <!-- کادر متن -->
         <ScrollView
             android:id="@+id/textScrollView"
             android:layout_width="match_parent"
@@ -237,21 +208,60 @@
             android:paddingBottom="4dp"
             android:background="?attr/appBackground"/>
 
-        <!-- کیبورد سفارشی -->
-        <ScrollView
-            android:id="@+id/appKeyboardContainer"
+        <!-- کنترل کیبوردها -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp">
+
+            <Button
+                android:id="@+id/btnToggleAppKeyboard"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="0dp"
+                android:text="بستن کیبورد اپلیکیشن"
+                android:textSize="11sp"
+                android:textColor="?attr/appToolbarText"
+                android:backgroundTint="?attr/appAccent"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/btnSystemKeyboard"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="0dp"
+                android:text="استفاده از کیبورد گوشی"
+                android:textSize="11sp"
+                android:textColor="?attr/appToolbarText"
+                android:backgroundTint="?attr/appAccent" />
+        </LinearLayout>
+
+        <!-- کیبورد سفارشی؛ با پنهان شدن آن، کادر متن تمام فضای باقی‌مانده را می‌گیرد -->
+        <LinearLayout
+            android:id="@+id/keyboardPanel"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:focusable="false"
-            android:focusableInTouchMode="false"
-            android:background="?attr/appBackground">
+            android:orientation="vertical">
 
-            <com.example.persianfontkeyboard.CustomKeyboardView
-                android:id="@+id/customKeyboard"
+            <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </ScrollView>
+                android:layout_height="match_parent"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:background="?attr/appBackground">
+
+                <com.example.persianfontkeyboard.CustomKeyboardView
+                    android:id="@+id/customKeyboard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </ScrollView>
+        </LinearLayout>
 
     </LinearLayout>
 
