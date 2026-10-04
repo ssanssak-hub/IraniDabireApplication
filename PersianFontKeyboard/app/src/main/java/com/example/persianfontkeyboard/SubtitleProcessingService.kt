@@ -52,11 +52,15 @@ class SubtitleProcessingService : Service() {
             currentSessionId?.let { FFmpegKit.cancel(it) }
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_START && !running) {
-            running = true
-            cancelRequested = false
+        if (intent?.action == ACTION_START) {
+            // startForegroundService همیشه باید به startForeground برسد، حتی وقتی پردازش دیگری در جریان است؛
+            // وگرنه اندروید برنامه را با خطای «سرویس پیش‌زمینه شروع نشد» می‌بندد.
             startForeground(NOTIFICATION_ID, notification(0, "در حال پردازش زیرنویس…"))
-            start(intent)
+            if (!running) {
+                running = true
+                cancelRequested = false
+                start(intent)
+            }
         }
         return START_NOT_STICKY
     }

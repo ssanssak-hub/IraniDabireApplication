@@ -177,8 +177,10 @@ object ScriptConverter {
         0x05DB to 0x05DA, 0x05DE to 0x05DD, 0x05E0 to 0x05DF, 0x05E4 to 0x05E3
     )
 
-    private fun finishAbjad(word: String, script: AncientScript): String {
+    /** فقط وقتی آخرین حرف سامی واقعاً k، m، n یا p باشد شکل پایانی می‌آید (نه وقتی d به کاف افتاده است). */
+    private fun finishAbjad(word: String, script: AncientScript, lastSem: String?): String {
         if (script != AncientScript.BOOK_PAHLAVI || word.length < 2) return word
+        if (lastSem != "K" && lastSem != "M" && lastSem != "N" && lastSem != "P") return word
         val fin = BOOK_FINAL_FORMS[word.last().code] ?: return word
         return word.dropLast(1) + fin.toChar()
     }
@@ -387,28 +389,32 @@ object ScriptConverter {
     private fun convertAbjadPersian(word: String, script: AncientScript): String {
         val table = abjadTable(script)
         val sb = StringBuilder()
+        var lastSem: String? = null
         for (raw in word) {
             if (isMark(raw)) continue
             val c = normalize(raw)
             val sem = PERSIAN_TO_SEM[c]
             if (sem == null) {
                 sb.append(raw)
+                lastSem = null
                 continue
             }
             val code = resolveSem(table, sem)
-            if (code == null) sb.append(c) else sb.appendCodePoint(code)
+            if (code == null) { sb.append(c); lastSem = null } else { sb.appendCodePoint(code); lastSem = sem }
         }
-        return finishAbjad(sb.toString(), script)
+        return finishAbjad(sb.toString(), script, lastSem)
     }
 
     private fun convertAbjadLatin(word: String, script: AncientScript): String {
         val table = abjadTable(script)
         val sb = StringBuilder()
+        var lastSem: String? = null
         for (sem in tokenizeLatinAbjad(word)) {
             val code = resolveSem(table, sem) ?: continue
             sb.appendCodePoint(code)
+            lastSem = sem
         }
-        return finishAbjad(sb.toString(), script)
+        return finishAbjad(sb.toString(), script, lastSem)
     }
 
     private fun tokenizeLatinAbjad(raw: String): List<String> {
