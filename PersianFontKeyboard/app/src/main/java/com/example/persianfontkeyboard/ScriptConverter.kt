@@ -380,29 +380,31 @@ object ScriptConverter {
     // حرف‌هایی که چند نشانهٔ هم‌شکل دارند (واو سه‌بار، تاو دوبار، سامخ دوبار، گیمل‌ها) فقط با نخستین یا
     // با حرف ساخته‌شده‌ی ساده نوشته می‌شوند. نشانه‌های بی‌نقطه‌ی ✓‌نخورده و نقطه‌دارهای یک‌تکه در تبدیل نیستند.
 
+    /**
+     * فقط حرف‌هایی که کاربر ✓ زده در تبدیل می‌آیند. حرف‌های ساخته‌شده (حرف + نشانه)، U+05F2 و نشانه‌های ✓‌نخورده
+     * در تبدیل نیستند. از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود (واو U+05D4، تاو U+05D7، سامخ U+05DD).
+     * کلیدهای X و ZH و F عمداً در این جدول نیستند: برایشان حرف ✓ نیست و خود نویسه بدون تغییر می‌ماند.
+     */
     private val BOOK_LETTERS: Map<String, String> = mapOf(
-        "A" to "\u05D0",              // alef: ا ء ' ’
-        "H" to "\u05D0\u059A",       // ه ح h  (alef + کامای پایین)
-        "B" to "\u05D1",              // bet: ب
-        "G" to "\u05E5\u05B9",       // گ g
-        "D" to "\u05F2",              // د d
-        "E" to "\u05D3",              // هِ (هزوارش): e E
-        "W" to "\u05D4",              // wāw: و ر ن ع w v r n ‘
-        "Z" to "\u05D5",              // zayin: ز ظ ذ ض z
-        "T" to "\u05D7",              // taw: ت ط t
-        "Y" to "\u05E5\u05C5",       // ی y i  (new gimel + نقطهٔ پایین)
-        "K" to "\u05D9",              // kāp: ک k
-        "L" to "\u05DA",              // lāmedh: ل l
-        "M" to "\u05DB",              // mēm: م m
-        "S" to "\u05DD",              // sāmekh: س ص ث s θ
-        "P" to "\u05DE",              // pē: پ p
-        "C" to "\u05DF",              // ṣādē: چ c ç
-        "SH" to "\u05E0",             // šīn: ش sh š
-        "GH" to "\u05E4",             // ghīmēl: غ ق gh q
-        "X" to "\u05D0\u05BA",       // خ x kh  (alef + نقطهٔ بالا)
-        "J" to "\u05E5\u05BA",       // ج j     (new gimel + نقطهٔ بالا)
-        "ZH" to "\u05D5\u0592",      // ژ zh ž  (zayin + سه‌نقطهٔ بالا)
-        "F" to "\u05DE\u05BA"        // ف f     (pē + نقطهٔ بالا)
+        "A" to "\u05D0",   // alef: ا ء ' ’
+        "H" to "\u05D0",   // ه ح h
+        "B" to "\u05D1",   // bet: ب b
+        "G" to "\u05E5",   // گیمل نو: گ g
+        "D" to "\u05E5",   // د d
+        "J" to "\u05E5",   // ج j
+        "Y" to "\u05E5",   // ی y i
+        "E" to "\u05D3",   // هِ (هزوارش): e E
+        "W" to "\u05D4",   // wāw: و ر ن ع w v r n ‘
+        "Z" to "\u05D5",   // zayin: ز ظ ذ ض z
+        "T" to "\u05D7",   // taw: ت ط t
+        "K" to "\u05D9",   // kāp: ک k
+        "L" to "\u05DA",   // lāmedh: ل l
+        "M" to "\u05DB",   // mēm: م m
+        "S" to "\u05DD",   // sāmekh: س ص ث s θ
+        "P" to "\u05DE",   // pē: پ p
+        "C" to "\u05DF",   // ṣādē: چ c ç
+        "SH" to "\u05E0",  // šīn: ش sh š
+        "GH" to "\u05E4"   // ghīmēl: غ ق gh q
     )
 
     private val BOOK_PERSIAN: Map<Char, String> = mapOf(
@@ -438,7 +440,7 @@ object ScriptConverter {
         for (raw in word) {
             if (isMark(raw)) continue
             val key = BOOK_PERSIAN[normalize(raw)]
-            if (key == null) sb.append(raw) else sb.append(BOOK_LETTERS.getValue(key))
+            sb.append(if (key == null) raw.toString() else BOOK_LETTERS[key] ?: raw.toString())
         }
         return sb.toString()
     }
@@ -464,7 +466,8 @@ object ScriptConverter {
                 two == "oo" || two == "uu" -> { key = "W"; n = 2 }
                 else -> key = BOOK_LATIN[ch]
             }
-            if (key != null) sb.append(BOOK_LETTERS.getValue(key))
+            // حرف بدون نشانهٔ ✓ (مثل x، kh، zh، f) همان‌طور که تایپ شده می‌ماند
+            if (key != null) sb.append(BOOK_LETTERS[key] ?: raw.substring(i, i + n))
             i += n
         }
         return sb.toString()
@@ -771,6 +774,7 @@ object ScriptConverter {
 
     /**
      * جدول پهلوی کتابی بر پایهٔ مشخصات خود کاربر: سه بخش (حرف‌های اصلی، حرف‌های ساخته‌شده، نشانه‌های دستی).
+     * همهٔ نشانه‌ها نمایش داده می‌شوند، ولی فقط ردیف‌های «✓ در تبدیل» در تبدیل متن به کار می‌روند.
      * U+05C7 (qamats qatan) از آنِ خط عبری است و در جدول نیست.
      * ستون‌ها: لاتین و فارسی = کاربرد حرف؛ توضیح = نام و وضعیت در تبدیل متن.
      */
@@ -787,9 +791,9 @@ object ScriptConverter {
 
         add(0x05C6, "—", "—", "گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no",
             "حرف‌های اصلی (بلوک عبری)")
-        add(0x05D0, "h ' ’", "ه ح ا ء", "اَلِف / aleph — $yes (برای ا ء ' ’)")
+        add(0x05D0, "h ' ’", "ه ح ا ء", "اَلِف / aleph — $yes")
         add(0x05D1, "b", "ب", "بِت / bet — $yes")
-        add(0x05D2, "g d y j", "گ د ج ی", "گیمِل فرعی / informal gimel — $no (g d y j حرف ساخته‌شده دارند)")
+        add(0x05D2, "g d y j", "گ د ج ی", "گیمِل فرعی / informal gimel — $no (برای g d y j گیمل نو به کار می‌رود)")
         add(0x05D3, "e E", "—", "هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes")
         add(0x05D4, "w v r n ‘", "و ر ن ع", "واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل)")
         add(0x05D5, "z", "ز ظ ذ ض", "زَین / zayin — $yes")
@@ -808,7 +812,7 @@ object ScriptConverter {
         add(0x05E2, "w v r n ‘", "و ر ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
         add(0x05E3, "sh š", "ش", "شین غیررسمی / informal šīn — بیشتر در خوشنویسی و زیبایی؛ $no")
         add(0x05E4, "gh q g", "غ ق", "غیمِل / ghīmēl — همان ک / k کهن هم هست؛ $yes (برای غ ق gh q)")
-        add(0x05E5, "g d y j", "گ د ج ی", "گیمِل نو / new gimel — پایهٔ حرف‌های ساخته‌شده؛ به‌تنهایی $no")
+        add(0x05E5, "g d y j", "گ د ج ی", "گیمِل نو / new gimel — $yes (برای گ د ج ی)")
         add(0x05E6, "l", "ل", "لامِذ فرعی ۱ / stroked lāmedh — غیررسمی؛ $no")
         add(0x05E7, "s θ", "س ص ث", "سامِخ فرعی / second sāmekh — هم‌شکل سامِخ؛ $no")
         add(0x05E8, "—", "—", "بی‌نام / unnamed — بدون کاربرد؛ $no")
@@ -816,33 +820,33 @@ object ScriptConverter {
         add(0x05EA, "l", "ل", "لامِذ خوش‌نویسی / calligraphic lāmedh — غیررسمی؛ $no")
         add(0x05F0, "l", "ل", "لامِذ فرعی ۲ / stroking lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
         add(0x05F1, "l", "ل", "لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no")
-        e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ $yes"))
+        e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ $no"))
 
         fun built(base: Int, mk: Int, latin: String, fa: String, note: String, section: String? = null) {
             val seq = String(Character.toChars(base)) + String(Character.toChars(mk))
             e.add(AlphaEntry(base, latin, fa, note, seq = seq, section = section))
         }
-        built(0x05E5, 0x05C5, "y i", "ی", "U+05E5 + U+05C5 — هم‌ارز U+05D8 (tet)؛ $yes",
+        built(0x05E5, 0x05C5, "y i", "ی", "U+05E5 + U+05C5 — هم‌ارز U+05D8 (tet)؛ $no",
             "حرف‌های ساخته‌شده (حرف + نشانه)")
-        built(0x05D0, 0x059A, "h", "ه ح", "U+05D0 + U+059A — هم‌ارز U+05D6 (zayin)؛ $yes")
-        e.add(AlphaEntry(0x05F2, "d", "د", "U+05F2 (yiddishdoubleyod)؛ $yes"))
-        built(0x05D0, 0x05BA, "kh x", "خ", "U+05D0 + U+05BA؛ $yes")
-        built(0x05E5, 0x05BA, "j", "ج", "U+05E5 + U+05BA؛ $yes")
-        built(0x05D5, 0x0592, "zh ž", "ژ", "U+05D5 + U+0592؛ $yes")
-        built(0x05E5, 0x05B9, "g", "گ", "U+05E5 + U+05B9؛ $yes")
-        built(0x05DE, 0x05BA, "f", "ف", "U+05DE + U+05BA؛ $yes")
+        built(0x05D0, 0x059A, "h", "ه ح", "U+05D0 + U+059A — هم‌ارز U+05D6 (zayin)؛ $no")
+        e.add(AlphaEntry(0x05F2, "d", "د", "U+05F2 (yiddishdoubleyod)؛ $no"))
+        built(0x05D0, 0x05BA, "kh x", "خ", "U+05D0 + U+05BA؛ $no")
+        built(0x05E5, 0x05BA, "j", "ج", "U+05E5 + U+05BA؛ $no")
+        built(0x05D5, 0x0592, "zh ž", "ژ", "U+05D5 + U+0592؛ $no")
+        built(0x05E5, 0x05B9, "g", "گ", "U+05E5 + U+05B9؛ $no")
+        built(0x05DE, 0x05BA, "f", "ف", "U+05DE + U+05BA؛ $no")
 
-        mark(0x05BA, "تک نقطه بالا (۱) — U+05BA؛ $yes", "نشانه‌های دستی برای ساخت حرف‌های نو")
-        mark(0x0597, "تک نقطه بالا (۲) — U+0597؛ $yes")
-        mark(0x05B9, "دو نقطه بالا (۱) — U+05B9؛ $yes")
-        mark(0x05B5, "دو نقطه بالا (۲) — U+05B5؛ $yes")
-        mark(0x05B6, "سه نقطه بالا (۱) — U+05B6؛ $yes")
-        mark(0x0592, "سه نقطه بالا (۲) — U+0592؛ $yes")
-        mark(0x05BB, "سه نقطه پایین (۱) — U+05BB؛ $yes")
-        mark(0x05A2, "سه نقطه پایین (۲) — U+05A2؛ $yes")
-        mark(0x059A, "کامای پایین (۱) — U+059A؛ $yes")
-        mark(0x059B, "کامای پایین (۲) — U+059B؛ $yes")
-        mark(0x05C5, "تک نقطه پایین — U+05C5 (در ساخت ی)؛ $yes")
+        mark(0x05BA, "تک نقطه بالا (۱) — U+05BA؛ نشانهٔ ساخت دستی؛ $no", "نشانه‌های دستی برای ساخت حرف‌های نو")
+        mark(0x0597, "تک نقطه بالا (۲) — U+0597؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05B9, "دو نقطه بالا (۱) — U+05B9؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05B5, "دو نقطه بالا (۲) — U+05B5؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05B6, "سه نقطه بالا (۱) — U+05B6؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x0592, "سه نقطه بالا (۲) — U+0592؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05BB, "سه نقطه پایین (۱) — U+05BB؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05A2, "سه نقطه پایین (۲) — U+05A2؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x059A, "کامای پایین (۱) — U+059A؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x059B, "کامای پایین (۲) — U+059B؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05C5, "تک نقطه پایین — U+05C5 (در ساخت ی)؛ نشانهٔ ساخت دستی؛ $no")
         return e
     }
 
