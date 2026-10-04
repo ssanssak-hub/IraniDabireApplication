@@ -274,4 +274,25 @@ object UnicodeScripts {
 
         return result
     }
+
+    /**
+     * جهت نوشتن خط: از روی قوی‌ترین نویسه‌ی بلوک تشخیص داده می‌شود.
+     * نویسه‌های خصوصی پهلوی کتابی در یونیکد چپ‌به‌راست‌اند ولی خط راست‌به‌چپ است.
+     */
+    fun isRtl(block: ScriptBlock?): Boolean {
+        if (block == null) return true
+
+        for (cp in block.codePoints) {
+            when (Character.getDirectionality(cp).toInt()) {
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT.toInt(),
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC.toInt() ->
+                    return true
+
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT.toInt() ->
+                    return cp in BookPahlavi.PRIVATE_RANGE
+            }
+        }
+
+        return true
+    }
 }

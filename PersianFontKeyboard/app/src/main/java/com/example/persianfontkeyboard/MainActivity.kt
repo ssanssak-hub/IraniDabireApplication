@@ -10,6 +10,8 @@ import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
@@ -205,8 +207,13 @@ class MainActivity : AppCompatActivity() {
 
         editText.setShowSoftInputOnFocus(false)
         editText.setTextIsSelectable(true)
+        editText.isFocusable = true
         editText.isFocusableInTouchMode = true
+        editText.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) hideSystemKeyboard()
+        }
         editText.requestFocus()
+        hideSystemKeyboard()
 
         val restoredText =
             savedInstanceState?.getString("editor_text")
@@ -334,6 +341,12 @@ class MainActivity : AppCompatActivity() {
                             scriptName
                         )
                         .apply()
+
+                    applyEditorDirection(
+                        UnicodeScripts.isRtl(
+                            customKeyboard.currentScript()
+                        )
+                    )
                 }
             }
 
@@ -1158,22 +1171,60 @@ class MainActivity : AppCompatActivity() {
         ).start()
     }
 
+    private fun hideSystemKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(editText.windowToken, 0)
+    }
+
+    private fun ensureEditorFocused() {
+        if (!editText.hasFocus()) {
+            editText.requestFocus()
+        }
+        hideSystemKeyboard()
+    }
+
+    /**
+     * اگر فوکوس از دست رفته باشد، انتخاب نامعتبر است (−۱).
+     * به‌جای چسباندن درج به ایندکس ۰ (سمت چپ)، به انتهای منطقی متن می‌رویم.
+     */
+    private fun editorSelection(): Pair<Int, Int> {
+        ensureEditorFocused()
+        val len = editText.length()
+        var start = editText.selectionStart
+        var end = editText.selectionEnd
+        if (start < 0 || end < 0) {
+            start = len
+            end = len
+            if (len >= 0) {
+                editText.setSelection(len)
+            }
+        }
+        val left = minOf(start, end).coerceIn(0, len)
+        val right = maxOf(start, end).coerceIn(0, len)
+        return left to right
+    }
+
+    private fun applyEditorDirection(rtl: Boolean) {
+        editText.textDirection =
+            if (rtl) View.TEXT_DIRECTION_RTL
+            else View.TEXT_DIRECTION_LTR
+        editText.gravity =
+            Gravity.TOP or if (rtl) Gravity.END else Gravity.START
+        editText.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+        editText.requestLayout()
+    }
+
     private fun insertAtCursor(text: String) {
 
         val editable: Editable =
             editText.text
 
-        val start =
-            editText.selectionStart.coerceAtLeast(0)
+        val (left, right) = editorSelection()
 
-        val end =
-            editText.selectionEnd.coerceAtLeast(0)
+        editable.replace(left, right, text)
 
-        editable.replace(
-            minOf(start, end),
-            maxOf(start, end),
-            text
-        )
+        val pos = (left + text.length).coerceAtMost(editText.length())
+        editText.setSelection(pos)
     }
 
     private fun deleteBeforeCursor() {
@@ -1181,21 +1232,16 @@ class MainActivity : AppCompatActivity() {
         val editable: Editable =
             editText.text
 
-        val start =
-            editText.selectionStart
+        val (left, right) = editorSelection()
 
-        val end =
-            editText.selectionEnd
+        if (left != right) {
 
-        if (start != end) {
-
-            editable.delete(
-                minOf(start, end),
-                maxOf(start, end)
-            )
-
+            editable.delete(left, right)
+            editText.setSelection(left.coerceIn(0, editText.length()))
             return
         }
+
+        val start = left
 
         if (start <= 0) {
             return
@@ -1205,6 +1251,7 @@ class MainActivity : AppCompatActivity() {
         val bookStart = BookPahlavi.deleteStart(editable, start)
         if (bookStart >= 0) {
             editable.delete(bookStart, start)
+            editText.setSelection(bookStart.coerceIn(0, editText.length()))
             return
         }
 
@@ -1253,6 +1300,7 @@ class MainActivity : AppCompatActivity() {
             deleteStart,
             start
         )
+        editText.setSelection(deleteStart.coerceIn(0, editText.length()))
     }
 
     private fun restoreSnapshot(

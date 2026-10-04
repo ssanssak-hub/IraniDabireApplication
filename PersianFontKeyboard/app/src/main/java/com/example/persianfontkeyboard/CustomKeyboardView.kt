@@ -147,7 +147,8 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     init {
-        isFocusable = true
+        isFocusable = false
+        isFocusableInTouchMode = false
         importantForAccessibility =
             IMPORTANT_FOR_ACCESSIBILITY_YES
     }
@@ -193,6 +194,10 @@ class CustomKeyboardView @JvmOverloads constructor(
     /** توضیح زیر نام خط فعلی (خالی اگر ندارد). */
     fun currentScriptNote(): String =
         scripts.getOrNull(currentScriptIndex)?.note.orEmpty()
+
+    /** خط فعلی کیبورد، یا null اگر هنوز بارگذاری نشده. */
+    fun currentScript(): ScriptBlock? =
+        scripts.getOrNull(currentScriptIndex)
 
     private fun notifyScriptChanged() {
 
