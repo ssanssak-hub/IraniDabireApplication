@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     private var restoringHistory = false
     private var lastSnapshotText = ""
     private var fontLoadGeneration = 0
+    private var systemKeyboardShown = false
 
     private val appPrefs: SharedPreferences by lazy {
         getSharedPreferences("app_prefs", MODE_PRIVATE)
@@ -147,7 +148,6 @@ class MainActivity : AppCompatActivity() {
                             "بازیابی انجام شد (${result.texts} متن، ${result.settings} تنظیم)",
                             Toast.LENGTH_LONG
                         ).show()
-                        // تم، فونت و رنگ‌ها باید دوباره خوانده شوند
                         recreate()
                     }
                 } catch (e: IllegalArgumentException) {
@@ -205,15 +205,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.versionText).text =
             "نسخه: ${AppInfo.fullVersion}"
 
-        editText.setShowSoftInputOnFocus(false)
+        // ✅ پیش‌فرض روی false تنظیم شد تا ابتدا کیبورد اپلیکیشن نمایش داده شود
+        val systemKeyboardEnabled = appPrefs.getBoolean("system_keyboard_enabled", false)
+        editText.setShowSoftInputOnFocus(systemKeyboardEnabled)
         editText.setTextIsSelectable(true)
         editText.isFocusable = true
         editText.isFocusableInTouchMode = true
         editText.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) hideSystemKeyboard()
+            if (hasFocus && !appPrefs.getBoolean("system_keyboard_enabled", false)) {
+                hideSystemKeyboard()
+            }
         }
         editText.requestFocus()
-        hideSystemKeyboard()
+        if (!systemKeyboardEnabled) hideSystemKeyboard()
 
         val restoredText =
             savedInstanceState?.getString("editor_text")
@@ -385,7 +389,6 @@ class MainActivity : AppCompatActivity() {
 
                     editText.textSize = size
 
-                    // برای استفاده‌ی صفحه‌ی تبدیل به دبیره‌های باستانی و کارت اسم
                     TextSizeManager.set(this@MainActivity, size)
                 }
 
@@ -456,11 +459,49 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<Button>(R.id.btnToggleAppKeyboard).setOnClickListener {
+            val panel = findViewById<View>(R.id.keyboardPanel)
+            panel.visibility = View.VISIBLE
+            findViewById<Button>(R.id.btnToggleAppKeyboard).text = "بستن کیبورد اپلیکیشن"
+            findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+            systemKeyboardShown = false
+            editText.setShowSoftInputOnFocus(false)
+            hideSystemKeyboard()
+            ensureEditorFocused()
+        }
+
+        findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
+            val enabled = appPrefs.getBoolean("system_keyboard_enabled", false)
+            if (!enabled) {
+                Toast.makeText(this, "دسترسی به کیبورد گوشی از منوی اصلی غیرفعال شده است", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            if (systemKeyboardShown) {
+                hideSystemKeyboard()
+                systemKeyboardShown = false
+                findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+                findViewById<View>(R.id.keyboardPanel).visibility = View.VISIBLE
+                findViewById<Button>(R.id.btnToggleAppKeyboard).text = "بستن کیبورد اپلیکیشن"
+                editText.setShowSoftInputOnFocus(false)
+                ensureEditorFocused()
+                return@setOnClickListener
+            }
+
+            findViewById<View>(R.id.keyboardPanel).visibility = View.GONE
+            findViewById<Button>(R.id.btnToggleAppKeyboard).text = "استفاده از کیبورد اپلیکیشن"
+            editText.setShowSoftInputOnFocus(true)
+            editText.requestFocus()
+            systemKeyboardShown = true
+            findViewById<Button>(R.id.btnSystemKeyboard).text = "بستن کیبورد گوشی"
+            editText.post {
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+
         setupDrawerMenu()
 
-        // ═══════════════════════════════════════════════════════
-        // ✅ نمایش خودکار Changelog بعد از آپدیت
-        // ═══════════════════════════════════════════════════════
         val lastInstalledVersion = appPrefs.getString("last_installed_version", "") ?: ""
         val justUpdated = lastInstalledVersion.isNotEmpty() &&
                 lastInstalledVersion != AppInfo.fullVersion
@@ -481,13 +522,7 @@ class MainActivity : AppCompatActivity() {
             .putString("last_installed_version", AppInfo.fullVersion)
             .apply()
 
-        // ═══════════════════════════════════════════════════════
-        // ✅ جدید: بروزرسانی خودکار واقعی (چک + دانلود + نصب)
-        // ═══════════════════════════════════════════════════════
-        // savedInstanceState == null یعنی اجرای تازهٔ اپ؛ در چرخش صفحه یا تغییر تم
-        // (recreate) چک و دانلود دوباره اجرا نمی‌شود.
         if (savedInstanceState == null && UpdateChecker.isAutoUpdateEnabled(this)) {
-            // چک دوره‌ای پس‌زمینه (اگر قبلاً زمان‌بندی شده باشد، دست نمی‌خورد)
             UpdateWorker.schedule(this)
         }
 
@@ -500,7 +535,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** راه‌اندازی منوی کناری سمت راست */
     private fun setupDrawerMenu() {
 
         val drawerLayout =
@@ -520,6 +554,9 @@ class MainActivity : AppCompatActivity() {
 
         val autoUpdateItem = navigationView.menu.findItem(R.id.nav_auto_update)
         autoUpdateItem.isChecked = UpdateChecker.isAutoUpdateEnabled(this)
+
+        val systemKeyboardItem = navigationView.menu.findItem(R.id.nav_system_keyboard)
+        systemKeyboardItem.isChecked = appPrefs.getBoolean("system_keyboard_enabled", false)
 
         updateChangelogBadge()
 
@@ -576,7 +613,6 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         converterLauncher.launch(
                             Intent(this, ScriptConverterActivity::class.java)
-                                // محدود به ۱۰۰ هزار نویسه برای امنیت Intent
                                 .putExtra(ScriptConverterActivity.EXTRA_EDITOR_TEXT, text.take(100_000))
                                 .putExtra(ScriptConverterActivity.EXTRA_AUTO_INSERT, true)
                         )
@@ -651,11 +687,9 @@ class MainActivity : AppCompatActivity() {
                         this
                     )
 
-                // ✅ بروزرسانی دستی (چک + دیالوگ + منتظر تأیید کاربر)
                 R.id.nav_update ->
                     MenuActionsHelper.openUpdatePage(this)
 
-                // ✅ کلیک روی changelog
                 R.id.nav_changelog -> {
                     ChangelogHelper.show(this)
                     appPrefs.edit()
@@ -664,7 +698,6 @@ class MainActivity : AppCompatActivity() {
                     item.title = "تغییرات نسخه"
                 }
 
-                // ✅ بروزرسانی خودکار (toggle)
                 R.id.nav_auto_update -> {
                     val newState = !item.isChecked
                     item.isChecked = newState
@@ -678,6 +711,25 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                R.id.nav_system_keyboard -> {
+                    val newState = !item.isChecked
+                    item.isChecked = newState
+                    appPrefs.edit().putBoolean("system_keyboard_enabled", newState).apply()
+                    editText.setShowSoftInputOnFocus(newState)
+
+                    if (!newState) {
+                        hideSystemKeyboard()
+                        systemKeyboardShown = false
+                        findViewById<View>(R.id.keyboardPanel).visibility = View.VISIBLE
+                        findViewById<Button>(R.id.btnToggleAppKeyboard).text = "بستن کیبورد اپلیکیشن"
+                        findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+                        editText.setShowSoftInputOnFocus(false)
+                        Toast.makeText(this, "دسترسی به کیبورد گوشی غیرفعال شد", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, "دسترسی به کیبورد گوشی فعال شد", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
                 R.id.nav_share_app ->
                     MenuActionsHelper.shareApp(
                         this
@@ -686,20 +738,17 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_telegram_channel -> {
                     val telegramUri = android.net.Uri.parse("https://t.me/dabireirani")
                     val telegramIntent = Intent(Intent.ACTION_VIEW, telegramUri).apply {
-                        // Prefer the installed Telegram app rather than a browser.
                         setPackage("org.telegram.messenger")
                     }
                     try {
                         startActivity(telegramIntent)
                     } catch (_: android.content.ActivityNotFoundException) {
-                        // Telegram X may be installed instead of the official client.
                         val telegramXIntent = Intent(Intent.ACTION_VIEW, telegramUri).apply {
                             setPackage("org.thunderdog.challegram")
                         }
                         try {
                             startActivity(telegramXIntent)
                         } catch (_: android.content.ActivityNotFoundException) {
-                            // Last resort: allow Android to open the link in an available app/browser.
                             startActivity(Intent(Intent.ACTION_VIEW, telegramUri))
                         }
                     }
@@ -712,10 +761,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * اسکرین‌شات از صفحهٔ اصلی برنامه: ابتدا منو بسته می‌شود تا در عکس نیفتد، سپس عکس PNG
-     * در همان پوشهٔ «عکس‌های ذخیره‌شده» ذخیره و پنجرهٔ اشتراک‌گذاری باز می‌شود.
-     */
     private fun takeScreenshot() {
         Handler(Looper.getMainLooper()).postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
@@ -756,10 +801,8 @@ class MainActivity : AppCompatActivity() {
         }, 400L)
     }
 
-    /** تگ changelog نسخه فعلی */
     private fun getCurrentChangelogTag(): String = "v${AppInfo.fullVersion}"
 
-    /** بروزرسانی نشانگر قرمز کنار آیتم «تغییرات نسخه» */
     private fun updateChangelogBadge() {
         val navigationView = findViewById<NavigationView>(R.id.navigationView) ?: return
         val item = navigationView.menu.findItem(R.id.nav_changelog) ?: return
@@ -788,7 +831,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // هر ردیف: (کاراکتر، آیا از محبوب‌هاست)
         val entries =
             favorites.map { it to true } + recents.map { it to false }
 
@@ -1202,13 +1244,12 @@ class MainActivity : AppCompatActivity() {
         if (!editText.hasFocus()) {
             editText.requestFocus()
         }
-        hideSystemKeyboard()
+        // ✅ فقط در صورتی که کیبورد اپلیکیشن فعال باشد، کیبورد گوشی مخفی می‌شود
+        if (!systemKeyboardShown) {
+            hideSystemKeyboard()
+        }
     }
 
-    /**
-     * اگر فوکوس از دست رفته باشد، انتخاب نامعتبر است (−۱).
-     * به‌جای چسباندن درج به ایندکس ۰ (سمت چپ)، به انتهای منطقی متن می‌رویم.
-     */
     private fun editorSelection(): Pair<Int, Int> {
         ensureEditorFocused()
         val len = editText.length()
@@ -1269,7 +1310,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // نویسه‌ی راست‌به‌چپ‌شده‌ی پهلوی کتابی (RLO + نویسه + PDF) یک‌جا حذف می‌شود
         val bookStart = BookPahlavi.deleteStart(editable, start)
         if (bookStart >= 0) {
             editable.delete(bookStart, start)
@@ -1430,16 +1470,13 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    /** آیا کاربر برای دادن دسترسی نصب به تنظیمات رفته و منتظر برگشتش هستیم؟ */
     private var awaitingInstallAccess = false
 
-    // اجازهٔ اعلان (اندروید ۱۳+) برای «نسخهٔ جدید آماده است»؛ بعد از پاسخ، مرحلهٔ بعد ادامه پیدا می‌کند
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             continueEnableAutoUpdate()
         }
 
-    /** مرحلهٔ ۱ فعال‌سازی: اجازهٔ اعلان (اگر لازم باشد) */
     private fun enableAutoUpdateFlow() {
         val needsNotificationPermission =
             android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -1453,12 +1490,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** مرحلهٔ ۲ فعال‌سازی: دسترسی نصب برنامه‌ها */
     private fun continueEnableAutoUpdate() {
         if (UpdateChecker.hasInstallAccess(this)) {
             finishEnablingAutoUpdate()
         } else {
-            // دسترسی نصب هنوز داده نشده؛ از کاربر بخواه
             UpdateChecker.requestInstallAccess(
                 this,
                 onOpenSettings = { awaitingInstallAccess = true },
@@ -1467,7 +1502,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** همه‌چیز آماده است: زمان‌بندی پس‌زمینه + چک فوری */
     private fun finishEnablingAutoUpdate() {
         UpdateWorker.schedule(this)
         Toast.makeText(
@@ -1482,7 +1516,6 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
 
-        // کاربر روی اعلان «نسخهٔ جدید آماده است» زده
         if (intent.getBooleanExtra(UpdateWorker.EXTRA_CHECK_UPDATE, false) &&
             UpdateChecker.isAutoUpdateEnabled(this)
         ) {
@@ -1503,7 +1536,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** برگرداندن سوئیچ بروزرسانی خودکار به حالت خاموش */
     private fun revertAutoUpdate(message: String) {
         UpdateChecker.setAutoUpdateEnabled(this, false)
         UpdateWorker.cancel(this)
@@ -1724,7 +1756,6 @@ class MainActivity : AppCompatActivity() {
                     color
                 )
 
-            // استیکر باید بوم ۵۱۲×۵۱۲ را خوب پر کند؛ متن کوچک را برداری (نه با بزرگ‌کردن پیکسل) بزرگ‌تر رسم می‌کنیم
             val longest = maxOf(bitmap.width, bitmap.height)
             if (longest < 400) {
                 val k = 480f / longest
