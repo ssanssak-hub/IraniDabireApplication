@@ -264,13 +264,63 @@ anāhīd|ناهید|ʾnʾhyt
     // ---------------------------------------------------------------------------------
     // پهلوی کتابی (همان پارسی میانه، با چند واژهٔ افزوده)
     // ---------------------------------------------------------------------------------
-    private const val BOOK_PAHLAVI = MIDDLE_PERSIAN + """
+    private const val BOOK_PAHLAVI = """
+šāh|شاه|šʾh
+šāhān šāh|شاهنشاه|šʾhʾn šʾh
+šahr|کشور، شهر|štr
+ērān|ایران|ʾyrʾn
+ērānšahr|ایران‌شهر|ʾyrʾnštr
+anērān|غیر ایران|ʾnʾyrʾn
+ohrmazd|اورمزد|ʾwhrmzd
+ahriman|اهریمن|ʾhrmn
+yazd|ایزد، خدا|yzd
+bag|بغ، خدا|bg
+dēn|دین|dyn
+nām|نام|nʾm
+pidar|پدر|pdr
+mādar|مادر|mʾtr
+brād|برادر|brʾt
+xwahar|خواهر|xwʾhr
+pus|پسر|pws
+duxt|دختر|dwxt
+zan|زن|zn
+mard|مرد|mrd
+mānag|خانه|mʾnk
+šab|شب|šp
+māh|ماه|mʾh
+sāl|سال|sʾl
+xwaršēd|خورشید|xwlšyt
+āb|آب|ʾp
+ātaxš|آتش|ʾtxš
+zamīg|زمین|zmyk
+āsmān|آسمان|ʾsmʾn
+wuzurg|بزرگ|wzlk
+nēk|نیک|nyk
+wad|بد|wt
+rāst|راست|rʾst
+drōg|دروغ|drwg
+kār|کار|kʾl
+gāh|جایگاه|gʾs
+dād|داد|dʾt
+xrad|خرد|xrt
+gyān|جان|gyʾn
+tan|تن|tn
+mēnōg|مینوی، نادیدنی|mynwk
+gētīg|مادی، گیتیایی|gytyk
+pad|به، در|pt
+ardaxšīr|اردشیر|ʾrthštr
+šābuhr|شاپور|šʾpwhr
+kerdīr|کرتیر|krtyr
+sāsān|ساسان|sʾsʾn
+pārs|پارس|pʾrs
+mihr|مهر|mtr
+anāhīd|ناهید|ʾnʾhyt
 ruwān|روان، جان|rwʾn
 yazdān|ایزدان|yzdʾn
 ērānīg|ایرانی|ʾyrʾnyk
 dēnīg|دینی، مزدیسنی|dynyk
 hamāg|همه|hmʾk
-hazār|هزار|hzʾr
+hazār|هزار|hzʾl
 """
 
     // ---------------------------------------------------------------------------------
