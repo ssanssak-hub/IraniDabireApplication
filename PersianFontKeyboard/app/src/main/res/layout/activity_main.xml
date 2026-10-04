@@ -183,13 +183,16 @@
                 android:minHeight="200dp"
                 android:padding="16dp"
                 android:background="@null"
-                android:gravity="top|right"
+                android:gravity="top|end"
                 android:textDirection="rtl"
-                android:textAlignment="viewStart"
+                android:textAlignment="gravity"
                 android:textSize="24sp"
                 android:textColor="?attr/appText"
                 android:cursorVisible="true"
-                android:inputType="none"
+                android:textIsSelectable="true"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:imeOptions="flagNoExtractUi|flagNoFullscreen"
+                android:importantForAutofill="no"
                 android:hint="نوشته شما با فونت پیش فرض اپلیکیشن نمایش داده می‌شود..." />
         </ScrollView>
 
@@ -211,6 +214,8 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
             android:background="?attr/appBackground">
 
             <com.example.persianfontkeyboard.CustomKeyboardView
