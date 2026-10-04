@@ -167,7 +167,35 @@
                 android:progress="24" />
         </LinearLayout>
 
-        <!-- کادر متن -->
+        <Button
+            android:id="@+id/btnAppKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:minHeight="0dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:text="بستن کیبورد اپلیکیشن"
+            android:textSize="11sp"
+            android:textColor="?attr/appOnAccent"
+            android:backgroundTint="?attr/appAccent" />
+
+        <Button
+            android:id="@+id/btnSystemKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:minHeight="0dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:text="استفاده از کیبورد گوشی"
+            android:textSize="11sp"
+            android:textColor="?attr/appOnAccent"
+            android:backgroundTint="?attr/appAccent" />
+
+        <!-- کادر متن؛ هنگام نمایش کیبورد گوشی با adjustResize کوچک و قابل اسکرول می‌شود -->
         <ScrollView
             android:id="@+id/textScrollView"
             android:layout_width="match_parent"
@@ -211,6 +239,7 @@
 
         <!-- کیبورد سفارشی -->
         <ScrollView
+            android:id="@+id/appKeyboardContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
