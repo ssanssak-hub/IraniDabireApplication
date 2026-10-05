@@ -831,7 +831,7 @@ object ScriptConverter {
         built(0x05D0, 0x059B, "h", "ه ح", "U+05D0 + U+059B — هم‌ارز U+05D6 (zayin)؛ $no")
         e.add(AlphaEntry(0x05F2, "d", "د", "U+05F2 (yiddishdoubleyod)؛ $no"))
         built(0x05D0, 0x0597, "kh x", "خ", "U+05D0 + U+0597؛ $no")
-        built(0x05E5, 0x05C4, "j", "ج", "U+05E5 + U+05C4؛ $no")
+        built(0x05E5, 0x05B4, "j", "ج", "U+05E5 + U+05B4؛ $no")
         built(0x05D5, 0x0592, "zh ž", "ژ", "U+05D5 + U+0592؛ $no")
         built(0x05E5, 0x0594, "g", "گ", "U+05E5 + U+0594؛ $no")
         built(0x05DE, 0x0597, "f", "ف", "U+05DE + U+0597؛ $no")
