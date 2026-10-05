@@ -6,7 +6,9 @@ data class SubtitleStyle(
     var fontSizeSp: Int = 32,
     var textColor: Int = Color.WHITE,
     var position: SubtitlePosition = SubtitlePosition.BOTTOM_CENTER,
-    var effect: SubtitleEffect = SubtitleEffect.NONE
+    var effect: SubtitleEffect = SubtitleEffect.NONE,
+    /** زیرنویس دوزبانه: اگر پر باشد، زیر هر خط، همان متن به این دبیره‌ی باستانی هم نشان داده می‌شود. */
+    var secondScript: AncientScript? = null
 )
 
 enum class SubtitlePosition(val displayName: String, val assAlignment: Int) {

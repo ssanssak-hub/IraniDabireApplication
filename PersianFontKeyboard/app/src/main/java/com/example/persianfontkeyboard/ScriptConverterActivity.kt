@@ -13,9 +13,13 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.Spinner
@@ -186,6 +190,30 @@ class ScriptConverterActivity : AppCompatActivity() {
                 Intent(this, AlphabetTableActivity::class.java)
                     .putExtra(AlphabetTableActivity.EXTRA_SCRIPT_INDEX, spinner.selectedItemPosition)
             )
+        }
+
+        findViewById<Button>(R.id.btnConverterCompare).setOnClickListener {
+            startActivity(
+                Intent(this, ScriptCompareActivity::class.java)
+                    .putExtra(ScriptCompareActivity.EXTRA_TEXT, input.text.toString().trim().take(80))
+            )
+        }
+        findViewById<Button>(R.id.btnConverterSearch).setOnClickListener {
+            startActivity(
+                Intent(this, AlphabetTableActivity::class.java)
+                    .putExtra(AlphabetTableActivity.EXTRA_SCRIPT_INDEX, spinner.selectedItemPosition)
+                    .putExtra(AlphabetTableActivity.EXTRA_START_SEARCH, true)
+            )
+        }
+        findViewById<Button>(R.id.btnConverterReverse).setOnClickListener { showReverseDialog() }
+        findViewById<Button>(R.id.btnConverterQuiz).setOnClickListener {
+            startActivity(Intent(this, QuizActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnConverterDailyWord).setOnClickListener {
+            startActivity(Intent(this, DailyWordActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnConverterReview).setOnClickListener {
+            startActivity(Intent(this, ReviewCardsActivity::class.java))
         }
 
         updateOutput()
@@ -471,7 +499,123 @@ class ScriptConverterActivity : AppCompatActivity() {
     }
 
     // ---------------------------------------------------------------------------------
-    // کارت اسم
+    // تبدیل معکوس
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * متن دبیره‌ی باستانی را (پیش‌فرض: همان «نتیجه») به آوانویسی لاتین و فارسی برمی‌گرداند.
+     * می‌شود هر متن دبیره‌ی دیگری را هم در کادر چسباند. نشانه‌های چندخوانشی در حالت
+     * «همهٔ خوانش‌ها» به‌شکل (a/b) دیده می‌شوند.
+     */
+    private fun showReverseDialog() {
+        val script = currentScript()
+        val pad = (14 * resources.displayMetrics.density).toInt()
+        val gap = (8 * resources.displayMetrics.density).toInt()
+        val glyphFace = AncientGlyphs.baseTypeface(this) ?: typeface
+
+        fun title(text: String) = TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        root.addView(title("متن دبیره (${script.title})"))
+        val src = EditText(this).apply {
+            typeface = glyphFace
+            textSize = 20f
+            minLines = 2
+            gravity = Gravity.TOP
+            textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            hint = "متن دبیره را اینجا بچسبانید"
+            setText(lastResult)
+        }
+        root.addView(src, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val allBox = CheckBox(this).apply { text = "نمایش همهٔ خوانش‌ها (برای نشانه‌های چندخوانشی)" }
+        root.addView(allBox)
+
+        root.addView(title("آوانویسی لاتین").apply { setPadding(0, gap, 0, 0) })
+        val latinOut = TextView(this).apply {
+            textSize = 16f
+            setTextIsSelectable(true)
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        root.addView(latinOut)
+
+        root.addView(title("آوانویسی فارسی").apply { setPadding(0, gap, 0, 0) })
+        val persianOut = TextView(this).apply {
+            textSize = 16f
+            setTextIsSelectable(true)
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        root.addView(persianOut)
+
+        val infoOut = TextView(this).apply {
+            textSize = 11.5f
+            setPadding(0, gap, 0, 0)
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        root.addView(infoOut)
+
+        var latest = ScriptReverse.Result("", "", "", "", 0, false)
+        fun refresh() {
+            latest = ScriptReverse.reverse(src.text.toString(), script)
+            latinOut.text = if (allBox.isChecked) latest.latinAll else latest.latin
+            persianOut.text = if (allBox.isChecked) latest.persianAll else latest.persian
+            infoOut.text = buildString {
+                append("آوانویسی تقریبی است و املای تاریخی واژه را تضمین نمی‌کند.")
+                if (latest.ambiguous && !allBox.isChecked) append("\nبعضی نشانه‌ها چند خوانش دارند؛ «همهٔ خوانش‌ها» را روشن کنید.")
+                if (latest.unknown > 0) append("\n${latest.unknown} نشانه شناخته نشد و با «؟» آمده است.")
+            }
+        }
+        src.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = refresh()
+        })
+        allBox.setOnCheckedChangeListener { _, _ -> refresh() }
+        refresh()
+
+        fun copy(text: String, what: String) {
+            if (text.isBlank()) {
+                Toast.makeText(this, "چیزی برای کپی نیست", Toast.LENGTH_SHORT).show()
+                return
+            }
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("dabireh", text))
+            Toast.makeText(this, "$what کپی شد", Toast.LENGTH_SHORT).show()
+        }
+
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        AlertDialog.Builder(this)
+            .setTitle("تبدیل معکوس")
+            .setView(scroll)
+            .setPositiveButton("کپی لاتین", null)
+            .setNeutralButton("کپی فارسی", null)
+            .setNegativeButton("بستن", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    // دکمه‌ها دیالوگ را نمی‌بندند تا بشود هر دو را کپی کرد
+                    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                        copy(if (allBox.isChecked) latest.latinAll else latest.latin, "آوانویسی لاتین")
+                    }
+                    dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                        copy(if (allBox.isChecked) latest.persianAll else latest.persian, "آوانویسی فارسی")
+                    }
+                }
+            }
+            .show()
+    }
+
+    // ---------------------------------------------------------------------------------
+    // کارت (اسم، تبریک، دعوت‌نامه، پس‌زمینه) با خروجی PNG / PDF / SVG
     // ---------------------------------------------------------------------------------
 
     private fun chooseNameCardStyle() {
@@ -481,73 +625,187 @@ class ScriptConverterActivity : AppCompatActivity() {
             return
         }
 
+        val templates = NameCardRenderer.Template.values()
         val styles = NameCardRenderer.Style.values()
+        val formats = NameCardRenderer.Format.values()
+        val pad = (14 * resources.displayMetrics.density).toInt()
+        val gap = (6 * resources.displayMetrics.density).toInt()
+
+        fun spinnerOf(items: List<String>): Spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ScriptConverterActivity, android.R.layout.simple_spinner_item, items)
+                .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        }
+        fun title(text: String) = TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(0, gap * 2, 0, 0)
+        }
+
+        val templateSpinner = spinnerOf(templates.map { it.title })
+        val styleSpinner = spinnerOf(styles.map { it.title })
+        val formatSpinner = spinnerOf(formats.map { it.title })
+        val messageTitle = title("متن پیام (اختیاری)")
+        val messageInput = EditText(this).apply {
+            textDirection = View.TEXT_DIRECTION_RTL
+            textSize = 14f
+            minLines = 2
+            gravity = Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val stickerNote = TextView(this).apply {
+            text = "سبک استیکر همیشه تصویر WebP شفاف ۵۱۲×۵۱۲ می‌سازد؛ قالب و فرمت را نادیده می‌گیرد."
+            textSize = 11.5f
+            textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(0, gap * 2, 0, 0)
+            visibility = View.GONE
+        }
+
+        fun refreshVisibility() {
+            val t = templates[templateSpinner.selectedItemPosition.coerceAtLeast(0)]
+            val sticker = styles[styleSpinner.selectedItemPosition.coerceAtLeast(0)].transparent
+            val hasMessage = t.defaultMessage != null && !sticker
+            messageTitle.visibility = if (hasMessage) View.VISIBLE else View.GONE
+            messageInput.visibility = if (hasMessage) View.VISIBLE else View.GONE
+            stickerNote.visibility = if (sticker) View.VISIBLE else View.GONE
+            templateSpinner.isEnabled = !sticker
+            formatSpinner.isEnabled = !sticker
+        }
+        templateSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                messageInput.setText(templates[position].defaultMessage.orEmpty())
+                refreshVisibility()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        styleSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = refreshVisibility()
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            addView(title("قالب").apply { setPadding(0, 0, 0, 0) })
+            addView(templateSpinner)
+            addView(title("سبک رنگ"))
+            addView(styleSpinner)
+            addView(title("فرمت خروجی"))
+            addView(formatSpinner)
+            addView(messageTitle)
+            addView(messageInput)
+            addView(stickerNote)
+        }
+        refreshVisibility()
+
+        val scroll = ScrollView(this)
+        scroll.addView(root)
         AlertDialog.Builder(this)
-            .setTitle("سبک کارت")
-            .setItems(styles.map { it.title }.toTypedArray()) { _, which ->
-                createNameCard(styles[which], persianName)
+            .setTitle("ساخت کارت")
+            .setView(scroll)
+            .setPositiveButton("ساخت") { _, _ ->
+                createNameCard(
+                    style = styles[styleSpinner.selectedItemPosition.coerceAtLeast(0)],
+                    persianName = persianName,
+                    template = templates[templateSpinner.selectedItemPosition.coerceAtLeast(0)],
+                    format = formats[formatSpinner.selectedItemPosition.coerceAtLeast(0)],
+                    message = messageInput.text.toString().trim().take(200)
+                )
             }
             .setNegativeButton("انصراف", null)
             .show()
     }
 
-    private fun createNameCard(style: NameCardRenderer.Style, persianName: String) {
+    private fun createNameCard(
+        style: NameCardRenderer.Style,
+        persianName: String,
+        template: NameCardRenderer.Template,
+        format: NameCardRenderer.Format,
+        message: String
+    ) {
         try {
             val script = currentScript()
             val cardTypeface = AncientGlyphs.typefaceFor(this, lastResult, typeface) { cp ->
                 selectedCoverage?.contains(cp) ?: true
             }
-            val bitmap = NameCardRenderer.render(
-                scriptTitle = script.title,
-                ancientText = lastResult,
-                persianName = persianName.take(60),
-                ancientTypeface = cardTypeface,
-                style = style,
-                rtl = script.rtl,
-                // همان اندازه‌ی فونت اپلیکیشن، به نسبت عرض بوم
-                sizeFraction = TextSizeManager.widthFraction(this),
-                // با «فیلتر متن اولیه» نام فارسی/لاتین و عنوان از کارت حذف می‌شود
-                scriptOnly = filterSource
-            )
+            val name = persianName.take(60)
+            // همان اندازه‌ی فونت اپلیکیشن، به نسبت عرض بوم
+            val sizeFraction = TextSizeManager.widthFraction(this)
 
             if (style.transparent) {
                 // استیکر واقعی: WebP شفاف ۵۱۲×۵۱۲
+                val bitmap = NameCardRenderer.render(
+                    scriptTitle = script.title, ancientText = lastResult, persianName = name,
+                    ancientTypeface = cardTypeface, style = style, rtl = script.rtl,
+                    sizeFraction = sizeFraction, scriptOnly = filterSource
+                )
                 val file = StickerUtils.saveSticker(this, bitmap)
                 bitmap.recycle()
                 Toast.makeText(this, "استیکر WebP ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
                 startActivity(StickerUtils.shareIntent(this, file))
-            } else {
-                val file = uniqueFile("namecard")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                }
-                bitmap.recycle()
+                return
+            }
 
-                Toast.makeText(this, "عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
-                share(file)
+            when (format) {
+                NameCardRenderer.Format.PNG -> {
+                    val bitmap = NameCardRenderer.render(
+                        scriptTitle = script.title, ancientText = lastResult, persianName = name,
+                        ancientTypeface = cardTypeface, style = style, rtl = script.rtl,
+                        sizeFraction = sizeFraction,
+                        // با «فیلتر متن اولیه» نام فارسی/لاتین و عنوان از کارت حذف می‌شود
+                        scriptOnly = filterSource, template = template, message = message
+                    )
+                    val file = uniqueFile("namecard", "png")
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    bitmap.recycle()
+                    Toast.makeText(this, "عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                    share(file, "image/png")
+                }
+                NameCardRenderer.Format.PDF -> {
+                    val file = uniqueFile("namecard", "pdf")
+                    NameCardRenderer.renderPdf(
+                        file, script.title, lastResult, name, cardTypeface, style, script.rtl,
+                        sizeFraction, filterSource, template, message
+                    )
+                    Toast.makeText(this, "پی‌دی‌اف ذخیره شد و در «پی‌دی‌اف‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                    share(file, "application/pdf")
+                }
+                NameCardRenderer.Format.SVG -> {
+                    val svg = NameCardRenderer.renderSvg(
+                        script.title, lastResult, name, cardTypeface, style, script.rtl,
+                        sizeFraction, filterSource, template, message
+                    )
+                    val file = uniqueFile("namecard", "svg")
+                    file.writeText(svg, Charsets.UTF_8)
+                    Toast.makeText(this, "فایل SVG ذخیره شد", Toast.LENGTH_LONG).show()
+                    share(file, "image/svg+xml")
+                }
             }
         } catch (e: Exception) {
             Toast.makeText(this, "ساخت کارت ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun uniqueFile(prefix: String): File {
+    private fun uniqueFile(prefix: String, extension: String): File {
         val dir = getExternalFilesDir(null) ?: filesDir
         if (!dir.exists()) dir.mkdirs()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        var file = File(dir, "${prefix}_$stamp.png")
+        var file = File(dir, "${prefix}_$stamp.$extension")
         var counter = 1
         while (file.exists()) {
-            file = File(dir, "${prefix}_${stamp}_$counter.png")
+            file = File(dir, "${prefix}_${stamp}_$counter.$extension")
             counter++
         }
         return file
     }
 
-    private fun share(file: File) {
+    private fun share(file: File, mime: String) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

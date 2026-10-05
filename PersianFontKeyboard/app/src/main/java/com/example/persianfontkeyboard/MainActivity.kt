@@ -624,6 +624,21 @@ class MainActivity : AppCompatActivity() {
                         Intent(this, AlphabetTableActivity::class.java)
                     )
 
+                R.id.nav_compare_scripts ->
+                    startActivity(
+                        Intent(this, ScriptCompareActivity::class.java)
+                            .putExtra(ScriptCompareActivity.EXTRA_TEXT, editText.text.toString().trim().take(80))
+                    )
+
+                R.id.nav_daily_word ->
+                    startActivity(Intent(this, DailyWordActivity::class.java))
+
+                R.id.nav_quiz ->
+                    startActivity(Intent(this, QuizActivity::class.java))
+
+                R.id.nav_review_cards ->
+                    startActivity(Intent(this, ReviewCardsActivity::class.java))
+
                 R.id.nav_search_text ->
                     showSearchDialog()
 
@@ -660,6 +675,9 @@ class MainActivity : AppCompatActivity() {
 
                 R.id.nav_backup ->
                     backupCreateLauncher.launch(BackupManager.suggestedFileName())
+
+                R.id.nav_backup_share ->
+                    shareBackupToCloud()
 
                 R.id.nav_restore ->
                     confirmRestore()
@@ -1476,6 +1494,23 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             continueEnableAutoUpdate()
         }
+
+    /** پشتیبان را می‌سازد و با اشتراک‌گذاری به فضای ابری یا هر برنامهٔ دیگر می‌فرستد. */
+    private fun shareBackupToCloud() {
+        try {
+            val (file, texts) = BackupManager.createShareFile(this)
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            Toast.makeText(this, "پشتیبان آماده شد ($texts متن)؛ مقصد را انتخاب کنید", Toast.LENGTH_LONG).show()
+            startActivity(Intent.createChooser(send, "ارسال پشتیبان به فضای ابری"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "ساخت پشتیبان ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private fun enableAutoUpdateFlow() {
         val needsNotificationPermission =

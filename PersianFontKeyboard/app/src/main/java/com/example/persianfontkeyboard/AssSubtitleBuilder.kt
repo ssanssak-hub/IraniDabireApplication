@@ -39,22 +39,45 @@ enum class SubtitleEffect(val displayName: String) {
 }
 
 object AssSubtitleBuilder {
-    fun build(lines: List<SubtitleLine>, fontFamilyName: String, style: SubtitleStyle): String {
+    /**
+     * ancientFontFamily: نام خانوادهٔ فونت پایهٔ برنامه (که نشانه‌های دبیره‌های باستانی را دارد)؛
+     * فقط وقتی style.secondScript پر است لازم است. اگر null باشد خط دوم ساخته نمی‌شود.
+     */
+    fun build(lines: List<SubtitleLine>, fontFamilyName: String, style: SubtitleStyle, ancientFontFamily: String? = null): String {
+        val second = style.secondScript?.takeIf { ancientFontFamily != null }
         val sb = StringBuilder()
         sb.append("[Script Info]\n")
         sb.append("ScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\n\n")
         sb.append("[V4+ Styles]\n")
         sb.append("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
-        sb.append("Style: Default,${escapeStyleField(fontFamilyName)},${(style.fontSizeSp * 2.4f).toInt()},${style.textColor.toAssColor()},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,${style.position.assAlignment},45,45,42,1\n\n")
+        sb.append("Style: Default,${escapeStyleField(fontFamilyName)},${(style.fontSizeSp * 2.4f).toInt()},${style.textColor.toAssColor()},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,${style.position.assAlignment},45,45,42,1\n")
+        if (second != null) {
+            // سبک «Anc»: همان اندازه و رنگ، با فونت پایه که نشانه‌های دبیره‌های باستانی را دارد
+            sb.append("Style: Anc,${escapeStyleField(ancientFontFamily!!)},${(style.fontSizeSp * 2.4f).toInt()},${style.textColor.toAssColor()},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,${style.position.assAlignment},45,45,42,1\n")
+        }
+        sb.append("\n")
         sb.append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
         lines.sortedBy { it.startSeconds }.forEach { line ->
+            val suffix = secondSuffix(line, second)
             when (style.effect) {
-                SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line))
-                SubtitleEffect.WORD_BY_WORD -> sb.append(buildWordByWordDialogues(line))
-                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style.textColor)))
+                SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line, suffix))
+                SubtitleEffect.WORD_BY_WORD -> sb.append(buildWordByWordDialogues(line, suffix))
+                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style.textColor), suffix))
             }
         }
         return sb.toString()
+    }
+
+    /** خط دوم دوزبانه: «\N» + رفتن به سبک Anc + متن تبدیل‌شده؛ بدون خط دوم رشتهٔ خالی. */
+    private fun secondSuffix(line: SubtitleLine, script: AncientScript?): String {
+        if (script == null) return ""
+        val converted = try {
+            ScriptConverter.convert(line.text, script)
+        } catch (_: Exception) {
+            ""
+        }.replace("\r", "").trim()
+        if (converted.isEmpty()) return ""
+        return "\\N{\\rAnc}" + converted.replace("\n", "\\N")
     }
 
     /** رنگ در قالب تگ ASS (بدون آلفا): &HBBGGRR& */
@@ -89,12 +112,12 @@ object AssSubtitleBuilder {
         SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD -> null
     }
 
-    private fun buildSimpleDialogue(line: SubtitleLine, overrideTag: String?): String {
+    private fun buildSimpleDialogue(line: SubtitleLine, overrideTag: String?, suffix: String = ""): String {
         val prefix = if (overrideTag != null) "{$overrideTag}" else ""
-        return "Dialogue: 0,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,,$prefix${line.text.replace("\n", "\\N")}\n"
+        return "Dialogue: 0,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,,$prefix${line.text.replace("\n", "\\N")}$suffix\n"
     }
 
-    private fun buildTypewriterDialogues(line: SubtitleLine): String {
+    private fun buildTypewriterDialogues(line: SubtitleLine, suffix: String = ""): String {
         val fullText = line.text
         if (fullText.isEmpty()) return ""
         val sb = StringBuilder()
@@ -104,7 +127,7 @@ object AssSubtitleBuilder {
         for (i in 1..fullText.length) {
             val s = line.startSeconds + (i - 1) * per
             val e = if (i == fullText.length) line.endSeconds else line.startSeconds + i * per
-            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${fullText.substring(0, i).replace("\n", "\\N")}\n")
+            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${fullText.substring(0, i).replace("\n", "\\N")}$suffix\n")
         }
         return sb.toString()
     }
@@ -127,15 +150,15 @@ object AssSubtitleBuilder {
         return words.take(count)
     }
 
-    private fun buildWordByWordDialogues(line: SubtitleLine): String {
+    private fun buildWordByWordDialogues(line: SubtitleLine, suffix: String = ""): String {
         val words = wordsOf(line.text)
-        if (words.size <= 1) return buildSimpleDialogue(line, null)
+        if (words.size <= 1) return buildSimpleDialogue(line, null, suffix)
         val per = wordTiming(line, words.size)
         val sb = StringBuilder()
         for (i in 1..words.size) {
             val s = line.startSeconds + (i - 1) * per
             val e = if (i == words.size) line.endSeconds else line.startSeconds + i * per
-            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${words.take(i).joinToString(" ").replace("\n", "\\N")}\n")
+            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${words.take(i).joinToString(" ").replace("\n", "\\N")}$suffix\n")
         }
         return sb.toString()
     }

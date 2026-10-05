@@ -1,0 +1,227 @@
+package com.example.persianfontkeyboard
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+
+/**
+ * صفحهٔ «واژهٔ روز»: واژه‌ی امروز با شکل دبیره، آوانویسی و معنی،
+ * افزودن به کارت‌های مرور، و روشن/خاموش‌کردن اعلان روزانه.
+ * اعلان و ویجت هم با لمس به همین صفحه می‌آیند.
+ */
+class DailyWordActivity : AppCompatActivity() {
+
+    private var glyphTypeface: Typeface = Typeface.DEFAULT
+    private lateinit var content: LinearLayout
+    private lateinit var notifySwitch: SwitchCompat
+    private var ignoreSwitch = false
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
+    private fun textColor(): Int = TextColorManager.getColor(this)
+
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                DailyWord.setNotifyEnabled(this, true)
+                Toast.makeText(this, "اعلان روزانه روشن شد (ساعت ۹ صبح)", Toast.LENGTH_LONG).show()
+            } else {
+                setSwitch(false)
+                Toast.makeText(this, "بدون اجازهٔ اعلان، اعلان روزانه روشن نمی‌شود", Toast.LENGTH_LONG).show()
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+
+        glyphTypeface = AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            setBackgroundColor(color(R.attr.appBackground))
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setBackgroundColor(color(R.attr.appToolbar))
+        }
+        bar.addView(
+            ImageButton(this).apply {
+                setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                setBackgroundResource(android.R.color.transparent)
+                contentDescription = "بازگشت"
+                setOnClickListener { finish() }
+            },
+            LinearLayout.LayoutParams(dp(34), dp(34))
+        )
+        bar.addView(
+            TextView(this).apply {
+                text = "واژهٔ روز"
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setPadding(dp(8), 0, 0, 0)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(20))
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+
+        build()
+    }
+
+    private fun label(text: String, sizeSp: Float, bold: Boolean = false, center: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = sizeSp
+            setTextColor(textColor())
+            textDirection = View.TEXT_DIRECTION_RTL
+            setLineSpacing(0f, 1.2f)
+            if (bold) setTypeface(Typeface.DEFAULT_BOLD)
+            if (center) gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+    private fun params(top: Int = 0): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(top) }
+
+    private fun accentButton(text: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 12.5f
+            setTextColor(color(R.attr.appOnAccent))
+            backgroundTintList = ColorStateList.valueOf(color(R.attr.appAccent))
+            setOnClickListener { onClick() }
+        }
+
+    private fun setSwitch(on: Boolean) {
+        ignoreSwitch = true
+        notifySwitch.isChecked = on
+        ignoreSwitch = false
+    }
+
+    private fun build() {
+        content.removeAllViews()
+        val word = DailyWord.today()
+        val glyph = word.converted()
+
+        content.addView(label(word.script.title, 12.5f, center = true), params())
+
+        content.addView(
+            TextView(this).apply {
+                text = glyph
+                typeface = glyphTypeface
+                textSize = 52f
+                setTextColor(textColor())
+                gravity = Gravity.CENTER
+                textDirection = if (word.script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                setBackgroundColor(color(R.attr.appSurface))
+                setPadding(dp(10), dp(26), dp(10), dp(26))
+            },
+            params(8)
+        )
+        content.addView(label(word.latin, 18f, bold = true, center = true), params(12))
+        content.addView(label(word.meaning, 14f, center = true), params(4))
+
+        val fav = accentButton("") {}
+        fun refreshFav() {
+            val isFav = WordFavorites.get(this, word.script).contains(word.key)
+            fav.text = if (isFav) "از کارت‌های مرور حذف شود" else "افزودن به کارت‌های مرور"
+        }
+        fav.setOnClickListener {
+            val now = WordFavorites.toggle(this, word)
+            refreshFav()
+            Toast.makeText(
+                this,
+                if (now) "به علاقه‌مندی‌ها و کارت‌های مرور افزوده شد" else "از علاقه‌مندی‌ها حذف شد",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        refreshFav()
+        content.addView(fav, params(16))
+
+        content.addView(accentButton("کپی واژه") {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("dabireh", glyph))
+            Toast.makeText(this, "واژه کپی شد", Toast.LENGTH_SHORT).show()
+        }, params(6))
+
+        content.addView(accentButton("اشتراک‌گذاری") {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "$glyph\n${word.latin} = ${word.meaning}\n(${word.script.title})")
+            }
+            startActivity(Intent.createChooser(send, "اشتراک‌گذاری واژهٔ روز"))
+        }, params(6))
+
+        content.addView(accentButton("جدول الفبای این دبیره") {
+            startActivity(
+                Intent(this, AlphabetTableActivity::class.java)
+                    .putExtra(AlphabetTableActivity.EXTRA_SCRIPT_INDEX, AncientScript.values().indexOf(word.script))
+            )
+        }, params(6))
+
+        content.addView(accentButton("کارت‌های مرور") {
+            startActivity(Intent(this, ReviewCardsActivity::class.java))
+        }, params(6))
+
+        notifySwitch = SwitchCompat(this).apply {
+            text = "اعلان روزانهٔ واژهٔ روز (ساعت ۹ صبح)"
+            setTextColor(textColor())
+            textSize = 13f
+            isChecked = DailyWord.isNotifyEnabled(this@DailyWordActivity)
+            setOnCheckedChangeListener { _, checked ->
+                if (ignoreSwitch) return@setOnCheckedChangeListener
+                if (!checked) {
+                    DailyWord.setNotifyEnabled(this@DailyWordActivity, false)
+                    Toast.makeText(this@DailyWordActivity, "اعلان روزانه خاموش شد", Toast.LENGTH_SHORT).show()
+                } else if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    DailyWord.setNotifyEnabled(this@DailyWordActivity, true)
+                    Toast.makeText(this@DailyWordActivity, "اعلان روزانه روشن شد (ساعت ۹ صبح)", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        content.addView(notifySwitch, params(18))
+
+        content.addView(
+            label(
+                "ویجت: انگشت را روی یک جای خالی از صفحهٔ خانه نگه دارید، «ویجت‌ها» را باز کنید و ویجت دبیره ایرانی را اضافه کنید تا واژهٔ روز همیشه روی صفحه باشد.",
+                11.5f
+            ),
+            params(14)
+        )
+    }
+}

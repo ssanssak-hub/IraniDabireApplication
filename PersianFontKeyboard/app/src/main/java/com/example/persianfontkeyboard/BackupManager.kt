@@ -29,7 +29,12 @@ object BackupManager {
         "app_prefs",
         "font_prefs",
         "quick_chars_prefs",
-        "subtitle_presets"
+        "subtitle_presets",
+        // علاقه‌مندی‌های واژگان، پیشرفت کارت‌های مرور و کوییز، تنظیم واژهٔ روز
+        "converter_prefs",
+        "review_prefs",
+        "quiz_prefs",
+        "daily_word_prefs"
     )
 
     /** این کلیدها مخصوص همین دستگاه‌اند و بازیابی‌شان فایده‌ای ندارد. */
@@ -86,6 +91,18 @@ object BackupManager {
             }
         }
         return textCount
+    }
+
+    /**
+     * پشتیبان را در پوشهٔ موقت می‌نویسد و فایلش را برمی‌گرداند تا با «اشتراک‌گذاری» به هر فضای ابری
+     * (گوگل‌درایو، تلگرام، ایمیل و ...) فرستاده شود. پشتیبان‌های موقتِ قبلی پاک می‌شوند.
+     */
+    fun createShareFile(context: Context): Pair<File, Int> {
+        val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, suggestedFileName())
+        val count = file.outputStream().use { writeBackup(context, it) }
+        return file to count
     }
 
     private fun putEntry(zip: ZipOutputStream, name: String, bytes: ByteArray) {
@@ -187,6 +204,12 @@ object BackupManager {
             val target = uniqueFile(dir, fileName)
             target.writeBytes(bytes)
             textCount++
+        }
+
+        // اگر اعلان روزانهٔ واژهٔ روز در پشتیبان روشن بوده، زمان‌بندی‌اش دوباره ساخته می‌شود
+        try {
+            if (DailyWord.isNotifyEnabled(context)) DailyWord.setNotifyEnabled(context, true)
+        } catch (_: Exception) {
         }
 
         return RestoreResult(textCount, settingsCount)

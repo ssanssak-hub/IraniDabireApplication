@@ -115,7 +115,8 @@ class CommonWordsDialog(
                 (q.isEmpty() ||
                     w.latin.lowercase().contains(q) ||
                     w.input.lowercase().contains(q) ||
-                    w.meaning.contains(q))
+                    w.meaning.contains(q) ||
+                    rendered[w.key].orEmpty().contains(query.trim()))
         }
         adapter.notifyDataSetChanged()
         hint.visibility = if (adapter.items.isEmpty()) View.GONE else View.VISIBLE

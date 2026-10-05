@@ -25,6 +25,7 @@ class AlphabetTableActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_SCRIPT_INDEX = "script_index"
+        const val EXTRA_START_SEARCH = "start_search"
     }
 
     private lateinit var content: LinearLayout
@@ -40,11 +41,13 @@ class AlphabetTableActivity : AppCompatActivity() {
     private fun userTextColor(): Int = TextColorManager.getColor(this)
 
     private var shownScript: AncientScript? = null
+    private var searchQuery = ""
+    private lateinit var searchBox: android.widget.EditText
 
     override fun onResume() {
         super.onResume()
         // اگر رنگ متن عوض شده باشد، جدول دوباره با رنگ جدید ساخته می‌شود
-        if (::content.isInitialized) shownScript?.let { showScript(it) }
+        if (::content.isInitialized) refreshContent()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,6 +104,23 @@ class AlphabetTableActivity : AppCompatActivity() {
         spinnerParams.setMargins(dp(10), dp(8), dp(10), dp(4))
         root.addView(spinner, spinnerParams)
 
+        // جست‌وجو در همهٔ دبیره‌ها (حرف لاتین یا فارسی، نام نشانه، یا خودِ نشانه) و واژگان
+        searchBox = android.widget.EditText(this).apply {
+            hint = "جست‌وجو در همهٔ دبیره‌ها: ش، sh، alef، یا خود نشانه"
+            textDirection = View.TEXT_DIRECTION_RTL
+            textSize = 13f
+            setSingleLine(true)
+            setTextColor(userTextColor())
+            setHintTextColor(color(R.attr.appSecondaryText))
+            setBackgroundColor(color(R.attr.appSurface))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        root.addView(
+            searchBox,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { setMargins(dp(10), 0, dp(10), dp(4)) }
+        )
+
         // محتوای اسکرول‌شونده
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -119,7 +139,102 @@ class AlphabetTableActivity : AppCompatActivity() {
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
+        searchBox.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                searchQuery = s?.toString().orEmpty().trim()
+                refreshContent()
+            }
+        })
         showScript(scripts[startIndex])
+        if (intent.getBooleanExtra(EXTRA_START_SEARCH, false)) searchBox.requestFocus()
+    }
+
+    private fun refreshContent() {
+        if (searchQuery.isNotEmpty()) showSearch(searchQuery) else shownScript?.let { showScript(it) }
+    }
+
+    private fun tokens(s: String): List<String> =
+        s.lowercase().split(Regex("[\\s/،,()·]+")).filter { it.isNotEmpty() && it != "—" }
+
+    /** آیا یک ردیف جدول با عبارت جست‌وجو می‌خواند؟ توکن دقیق، یا (برای عبارت‌های دوحرفی به بالا) شامل‌بودن. */
+    private fun entryMatches(e: AlphaEntry, q: String): Boolean {
+        val ql = q.lowercase()
+        if (e.text == q || (q.length >= 1 && e.text.contains(q))) return true
+        if (tokens(e.latin).contains(ql) || tokens(e.persian).contains(ql)) return true
+        if (ql.length >= 2) {
+            if (e.latin.lowercase().contains(ql) || e.persian.contains(q)) return true
+            if (e.note.lowercase().contains(ql)) return true
+        }
+        return false
+    }
+
+    private fun showSearch(q: String) {
+        content.removeAllViews()
+        var total = 0
+        for (script in AncientScript.values()) {
+            val hits = ScriptConverter.alphabet(script).filter { it.show == null && entryMatches(it, q) }
+            if (hits.isEmpty()) continue
+            total += hits.size
+            content.addView(
+                TextView(this).apply {
+                    text = script.title
+                    setTextColor(userTextColor())
+                    textSize = 12f
+                    setTypeface(Typeface.DEFAULT_BOLD)
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setPadding(dp(8), dp(12), dp(8), dp(4))
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            for (e in hits) {
+                content.addView(buildRow(e.display, e.latin, e.persian, e.note, header = false, cp = e.text))
+            }
+        }
+
+        // واژگان کاربردی که لاتین یا معنی‌شان با عبارت می‌خواند (حداکثر ۳۰ مورد)
+        val words = ArrayList<CommonWord>()
+        val ql = q.lowercase()
+        if (ql.length >= 2) {
+            for (script in AncientScript.values()) {
+                for (w in CommonWords.forScript(script)) {
+                    if (w.latin.lowercase().contains(ql) || w.meaning.contains(q)) words.add(w)
+                    if (words.size >= 30) break
+                }
+                if (words.size >= 30) break
+            }
+        }
+        if (words.isNotEmpty()) {
+            total += words.size
+            content.addView(
+                TextView(this).apply {
+                    text = "واژگان کاربردی"
+                    setTextColor(userTextColor())
+                    textSize = 12f
+                    setTypeface(Typeface.DEFAULT_BOLD)
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setPadding(dp(8), dp(12), dp(8), dp(4))
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            for (w in words) {
+                val glyph = w.converted()
+                content.addView(buildRow(glyph, w.latin, w.meaning, w.script.title, header = false, cp = glyph))
+            }
+        }
+
+        if (total == 0) {
+            content.addView(
+                TextView(this).apply {
+                    text = "چیزی پیدا نشد. یک حرف (مثل ش یا sh)، نام نشانه (مثل alef) یا خود نشانه را امتحان کنید."
+                    setTextColor(userTextColor())
+                    textSize = 12.5f
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setPadding(dp(8), dp(16), dp(8), 0)
+                }
+            )
+        }
     }
 
     private fun showScript(script: AncientScript) {
