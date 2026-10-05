@@ -70,6 +70,38 @@
             android:exported="false"
             android:label="زیرنویس روی فیلم" />
 
+        <activity
+            android:name=".ScriptCompareActivity"
+            android:exported="false"
+            android:label="مقایسهٔ دبیره‌ها" />
+
+        <activity
+            android:name=".QuizActivity"
+            android:exported="false"
+            android:label="کوییز و تمرین دبیره‌ها" />
+
+        <activity
+            android:name=".ReviewCardsActivity"
+            android:exported="false"
+            android:label="کارت‌های مرور واژگان" />
+
+        <activity
+            android:name=".DailyWordActivity"
+            android:exported="false"
+            android:label="واژهٔ روز" />
+
+        <receiver
+            android:name=".DailyWordWidget"
+            android:exported="true"
+            android:label="واژهٔ روز دبیره">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_word_widget_info" />
+        </receiver>
+
         <service
             android:name=".SubtitleProcessingService"
             android:exported="false"
