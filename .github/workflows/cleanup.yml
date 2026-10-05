@@ -1,0 +1,36 @@
+name: Cleanup Old Artifacts and Runs
+
+on:
+  schedule:
+    # هر روز ساعت 00:00 UTC اجرا می‌شود (می‌توانید تغییر دهید)
+    - cron: '0 0 * * *'
+  workflow_dispatch: # این گزینه به شما اجازه می‌دهد دستی هم اجرا کنید (برای تست)
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write  # این مجوز حیاتی است! بدون این، حذف کردن کار نمی‌کند
+      contents: read
+
+    steps:
+      - name: Delete old artifacts and workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Starting cleanup for repository: ${{ github.repository }}"
+          
+          # 1. حذف آرتیفکت‌های قدیمی (بیشتر از 1 روز)
+          echo "Deleting artifacts older than 1 day..."
+          gh api -H "Accept: application/vnd.github+json" \
+            "/repos/${{ github.repository }}/actions/artifacts?per_page=100" \
+            --paginate | jq -r '.artifacts[] | select(.created_at < "'$(date -d '1 day ago' -Iseconds)'") | .id' | \
+            xargs -I {} gh api --method DELETE "/repos/${{ github.repository }}/actions/artifacts/{}" || true
+
+          # 2. حذف اجراهای قدیمی ورک‌فلو (لاگ‌ها با حذف Run پاک می‌شوند)
+          echo "Deleting workflow runs older than 1 day..."
+          gh run list --limit 100 --json databaseId,createdAt | \
+            jq -r '.[] | select(.createdAt < "'$(date -d '1 day ago' -Iseconds)'") | .databaseId' | \
+            xargs -I {} gh run delete {} || true
+
+          echo "Cleanup complete!"
