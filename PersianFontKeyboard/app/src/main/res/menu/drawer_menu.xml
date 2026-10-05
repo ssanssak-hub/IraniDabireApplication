@@ -28,6 +28,26 @@
             android:title="جدول آموزشی دبیره‌ها" />
 
         <item
+            android:id="@+id/nav_compare_scripts"
+            android:icon="@android:drawable/ic_menu_sort_by_size"
+            android:title="مقایسهٔ دبیره‌ها" />
+
+        <item
+            android:id="@+id/nav_daily_word"
+            android:icon="@android:drawable/ic_menu_today"
+            android:title="واژهٔ روز" />
+
+        <item
+            android:id="@+id/nav_quiz"
+            android:icon="@android:drawable/ic_menu_help"
+            android:title="کوییز و تمرین دبیره‌ها" />
+
+        <item
+            android:id="@+id/nav_review_cards"
+            android:icon="@android:drawable/ic_menu_agenda"
+            android:title="کارت‌های مرور واژگان" />
+
+        <item
             android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
             android:title="ایجاد زیرنویس فیلم" />
@@ -91,6 +111,11 @@
             android:id="@+id/nav_backup"
             android:icon="@android:drawable/ic_menu_upload"
             android:title="پشتیبان‌گیری یا بکاپ" />
+
+        <item
+            android:id="@+id/nav_backup_share"
+            android:icon="@android:drawable/ic_menu_share"
+            android:title="پشتیبان‌گیری و ارسال به فضای ابری" />
 
         <item
             android:id="@+id/nav_restore"
