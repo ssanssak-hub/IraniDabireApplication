@@ -263,6 +263,96 @@
                     android:text="جدول الفبای این دبیره"/>
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="6dp">
+
+                <Button
+                    android:id="@+id/btnConverterReverse"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="تبدیل معکوس (خواندن دبیره)"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+
+                <Button
+                    android:id="@+id/btnConverterQuiz"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="کوییز و تمرین"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="6dp">
+
+                <Button
+                    android:id="@+id/btnConverterDailyWord"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="واژهٔ روز"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+
+                <Button
+                    android:id="@+id/btnConverterReview"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="کارت‌های مرور"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="6dp">
+
+                <Button
+                    android:id="@+id/btnConverterCompare"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="مقایسهٔ دبیره‌ها"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+
+                <Button
+                    android:id="@+id/btnConverterSearch"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="جست‌وجوی نشانه‌ها و واژه‌ها"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+            </LinearLayout>
+
             <Button
                 android:id="@+id/btnConverterSavedImages"
                 android:layout_width="match_parent"
