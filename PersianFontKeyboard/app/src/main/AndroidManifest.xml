@@ -4,12 +4,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- ✅ جدید: برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- ✅ جدید: برای نصب خودکار APK (اندروید ۸+) -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -101,6 +101,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/daily_word_widget_info" />
         </receiver>
+
+        <activity
+            android:name=".AutoSubtitleActivity"
+            android:exported="false"
+            android:label="استخراج خودکار زیرنویس" />
+
+        <service
+            android:name=".AutoSubtitleService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".SubtitleProcessingService"
