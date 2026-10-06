@@ -24,13 +24,16 @@ android {
         // نیاز دارد، پس این تغییر اجتناب‌ناپذیر بود.
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
+
+        // ✅ شماره نسخه خودکار از GitHub Actions تزریق می‌شود
+        // اگه روی سیستم لوکال اجرا بشه، مقدار پیش‌فرض (۱) استفاده می‌شود
+        def buildNum = System.getenv("GITHUB_RUN_NUMBER")
+        versionCode = buildNum ? buildNum.toInteger() : 1
         versionName = "2.0.0"
 
         // ✅ شماره بیلد خودکار از GitHub Actions تزریق می‌شود
         // اگه روی سیستم لوکال اجرا بشه، مقدار "0" می‌گیره
-        def buildNum = System.getenv("GITHUB_RUN_NUMBER") ?: "0"
-        buildConfigField "String", "BUILD_NUMBER", "\"${buildNum}\""
+        buildConfigField "String", "BUILD_NUMBER", "\"${buildNum ?: '0'}\""
 
         // کتابخانهٔ بومی Whisper فقط برای گوشی‌های ۶۴بیتی ARM ساخته می‌شود (ABIهای دیگر فقط Vosk دارند).
         externalNativeBuild {
