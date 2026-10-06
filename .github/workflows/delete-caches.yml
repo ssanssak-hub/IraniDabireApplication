@@ -1,0 +1,15 @@
+name: Delete all caches
+
+on:
+  workflow_dispatch: # این گزینه بهت اجازه میده دستی هم اجراش کنی
+
+jobs:
+  delete-caches:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # این مجوز برای پاک کردن کش‌ها لازمه
+    steps:
+      - name: Delete all caches
+        run: gh cache delete --all
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
