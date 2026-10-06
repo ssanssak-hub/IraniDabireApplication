@@ -257,6 +257,55 @@ jobs:
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
 
       # ═══════════════════════════════════════════════════════
+      # ✅☕ آپلود خودکار به کافه‌بازار (جدید)
+      # ═══════════════════════════════════════════════════════
+      - name: Upload to Cafe Bazaar
+        uses: matinzd/cafebazaar-release@v1
+        with:
+          cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          app_file: PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
+          auto_publish: true
+          changelog_fa: ${{ steps.changelog.outputs.CHANGELOG }}
+
+      # ═══════════════════════════════════════════════════════
+      # ✅📱 آپلود خودکار به مایکت (جدید)
+      # ═══════════════════════════════════════════════════════
+      - name: Upload to Myket
+        env:
+          MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
+          PACKAGE_NAME: "com.example.persianfontkeyboard"
+          APK_PATH: "PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk"
+        run: |
+          echo "📤 در حال آپلود به مایکت..."
+
+          # مرحله ۱: درخواست ایجاد نسخه جدید
+          RESPONSE=$(curl -s -X POST \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            -H "Content-Type: application/json" \
+            "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
+            -d "{\"versionCode\": ${{ github.run_number }}}")
+
+          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
+
+          if [ -z "$UPLOAD_URL" ]; then
+            echo "⚠️ مایکت API آپلود مستقیم را برنگرداند."
+            echo "پاسخ سرور: $RESPONSE"
+            echo "👉 لطفاً با پشتیبانی مایکت (support@myket.ir) تماس بگیرید."
+          else
+            # مرحله ۲: آپلود فایل APK
+            UPLOAD_RESP=$(curl -s -X PUT \
+              -H "X-Access-Token: ${MYKET_TOKEN}" \
+              --data-binary @"${APK_PATH}" \
+              "${UPLOAD_URL}")
+
+            if echo "$UPLOAD_RESP" | jq -e '.success // .id // .versionCode' > /dev/null 2>&1; then
+              echo "✅ APK در مایکت آپلود شد"
+            else
+              echo "⚠️ خطا در آپلود به مایکت: $UPLOAD_RESP"
+            fi
+          fi
+
+      # ═══════════════════════════════════════════════════════
       # بخش ۱: حذف Release های قبلی از مخزن مبدأ
       # ═══════════════════════════════════════════════════════
       - name: Delete all previous releases (main repo)
