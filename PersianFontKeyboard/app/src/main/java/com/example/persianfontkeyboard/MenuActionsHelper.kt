@@ -308,24 +308,17 @@ object MenuActionsHelper {
 
     // =========================== بروزرسانی ===========================
 
+    /** «استعلام نسخهٔ جدید»: فقط می‌پرسد نسخهٔ تازه‌تری منتشر شده یا نه؛ چیزی دانلود یا نصب نمی‌کند. */
     fun openUpdatePage(activity: Activity) {
-        showCheckingDialog(activity, silent = false, autoDownload = false)
-    }
-
-    fun autoUpdate(activity: Activity) {
-        showCheckingDialog(activity, silent = true, autoDownload = true)
+        showCheckingDialog(activity)
     }
 
     private fun Activity.isAlive(): Boolean = !isFinishing && !isDestroyed
 
-    private fun showCheckingDialog(
-        activity: Activity,
-        silent: Boolean,
-        autoDownload: Boolean
-    ) {
-        // دیالوگ لودینگ برای حالت دستی
+    private fun showCheckingDialog(activity: Activity) {
+        // دیالوگ لودینگ
         var loadingDialog: AlertDialog? = null
-        if (!silent) {
+        if (true) {
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -363,26 +356,9 @@ object MenuActionsHelper {
             if (!activity.isAlive()) return@checkForUpdate
 
             when (result) {
-                is UpdateChecker.CheckResult.UpToDate -> {
-                    if (!silent) showUpToDateDialog(activity)
-                }
-
-                is UpdateChecker.CheckResult.UpdateAvailable -> {
-                    if (autoDownload) {
-                        Toast.makeText(
-                            activity,
-                            "🔔 نسخه ${result.latestVersion} در حال دانلود است…",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        startDownload(activity, result.downloadUrl)
-                    } else {
-                        showUpdateAvailableDialog(activity, result)
-                    }
-                }
-
-                is UpdateChecker.CheckResult.Error -> {
-                    if (!silent) showErrorDialog(activity, result.message)
-                }
+                is UpdateChecker.CheckResult.UpToDate -> showUpToDateDialog(activity)
+                is UpdateChecker.CheckResult.UpdateAvailable -> showUpdateAvailableDialog(activity, result)
+                is UpdateChecker.CheckResult.Error -> showErrorDialog(activity, result.message)
             }
         }
     }
@@ -441,16 +417,16 @@ object MenuActionsHelper {
         shell.body.addView(infoRow(activity, "نسخه فعلی", AppInfo.fullVersion))
         shell.body.addView(infoRow(activity, "نسخه جدید", info.latestVersion))
         if (info.fileSize > 0) {
-            shell.body.addView(infoRow(activity, "حجم دانلود", UpdateChecker.formatFileSize(info.fileSize)))
+            shell.body.addView(infoRow(activity, "حجم فایل", UpdateChecker.formatFileSize(info.fileSize)))
         }
-        shell.body.addView(paragraph(activity, "پس از دانلود، به‌طور خودکار نصب‌کننده باز می‌شود."))
+        shell.body.addView(paragraph(activity, "نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ نسخهٔ جدید را از فروشگاهی که برنامه را از آن گرفته‌اید یا از صفحهٔ دانلود دریافت کنید."))
 
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = "دانلود و نصب",
+            primaryLabel = "باز کردن صفحهٔ دانلود",
             onPrimary = {
                 shell.dialog.dismiss()
-                startDownload(activity, info.downloadUrl)
+                openUrl(activity, info.releaseUrl.ifEmpty { WEBSITE_URL })
             },
             secondaryLabel = "بعداً",
             onSecondary = { shell.dialog.dismiss() }
@@ -464,56 +440,6 @@ object MenuActionsHelper {
             }
         ))
 
-        shell.dialog.show()
-    }
-
-    private fun startDownload(activity: Activity, downloadUrl: String) {
-        UpdateChecker.downloadAndInstall(
-            activity = activity,
-            downloadUrl = downloadUrl,
-            onStarted = {
-                Toast.makeText(
-                    activity.applicationContext,
-                    "دانلود شروع شد. پس از اتمام، نصب‌کننده باز می‌شود.",
-                    Toast.LENGTH_LONG
-                ).show()
-            },
-            onError = { errorMsg ->
-                if (activity.isAlive()) {
-                    showDownloadErrorDialog(activity, errorMsg)
-                } else {
-                    Toast.makeText(
-                        activity.applicationContext,
-                        "❌ $errorMsg",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        )
-    }
-
-    private fun showDownloadErrorDialog(activity: Activity, message: String) {
-        lateinit var shell: Shell
-        shell = buildShell(
-            activity = activity,
-            emoji = "❌",
-            title = "دانلود ناموفق",
-            subtitle = null,
-            headerStart = 0xFFC62828.toInt(),
-            headerEnd = 0xFFE53935.toInt()
-        )
-        shell.body.addView(paragraph(activity, message))
-        shell.body.addView(paragraph(activity, "می‌توانید به‌صورت دستی از سایت دانلود کنید."))
-        shell.body.addView(buttonRow(
-            activity,
-            primaryLabel = "باز کردن سایت",
-            onPrimary = {
-                shell.dialog.dismiss()
-                openUrl(activity, WEBSITE_URL)
-            },
-            secondaryLabel = "باشه",
-            onSecondary = { shell.dialog.dismiss() }
-        ))
         shell.dialog.show()
     }
 

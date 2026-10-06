@@ -522,17 +522,8 @@ class MainActivity : AppCompatActivity() {
             .putString("last_installed_version", AppInfo.fullVersion)
             .apply()
 
-        if (savedInstanceState == null && UpdateChecker.isAutoUpdateEnabled(this)) {
-            UpdateWorker.schedule(this)
-        }
-
-        if (savedInstanceState == null && !justUpdated && UpdateChecker.isAutoUpdateEnabled(this)) {
-            draftSaveHandler.postDelayed({
-                if (!isFinishing && !isDestroyed) {
-                    MenuActionsHelper.autoUpdate(this)
-                }
-            }, 2000L)
-        }
+        // بازمانده‌های بروزرسانی خودکارِ نسخه‌های قبل (کار پس‌زمینه و APK) پاک شوند
+        if (savedInstanceState == null) UpdateChecker.cleanupLegacy(this)
     }
 
     private fun setupDrawerMenu() {
@@ -551,9 +542,6 @@ class MainActivity : AppCompatActivity() {
             .findItem(R.id.nav_about_app)
             .title =
             "درباره اپلیکیشن (${AppInfo.fullVersion})"
-
-        val autoUpdateItem = navigationView.menu.findItem(R.id.nav_auto_update)
-        autoUpdateItem.isChecked = UpdateChecker.isAutoUpdateEnabled(this)
 
         val systemKeyboardItem = navigationView.menu.findItem(R.id.nav_system_keyboard)
         systemKeyboardItem.isChecked = appPrefs.getBoolean("system_keyboard_enabled", false)
@@ -714,19 +702,6 @@ class MainActivity : AppCompatActivity() {
                         .putString("last_seen_changelog", getCurrentChangelogTag())
                         .apply()
                     item.title = "تغییرات نسخه"
-                }
-
-                R.id.nav_auto_update -> {
-                    val newState = !item.isChecked
-                    item.isChecked = newState
-                    UpdateChecker.setAutoUpdateEnabled(this, newState)
-
-                    if (!newState) {
-                        UpdateWorker.cancel(this)
-                        Toast.makeText(this, "بروزرسانی خودکار غیرفعال شد", Toast.LENGTH_LONG).show()
-                    } else {
-                        enableAutoUpdateFlow()
-                    }
                 }
 
                 R.id.nav_system_keyboard -> {
@@ -1488,13 +1463,6 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private var awaitingInstallAccess = false
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-            continueEnableAutoUpdate()
-        }
-
     /** پشتیبان را می‌سازد و با اشتراک‌گذاری به فضای ابری یا هر برنامهٔ دیگر می‌فرستد. */
     private fun shareBackupToCloud() {
         try {
@@ -1510,73 +1478,6 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "ساخت پشتیبان ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun enableAutoUpdateFlow() {
-        val needsNotificationPermission =
-            android.os.Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-
-        if (needsNotificationPermission) {
-            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            continueEnableAutoUpdate()
-        }
-    }
-
-    private fun continueEnableAutoUpdate() {
-        if (UpdateChecker.hasInstallAccess(this)) {
-            finishEnablingAutoUpdate()
-        } else {
-            UpdateChecker.requestInstallAccess(
-                this,
-                onOpenSettings = { awaitingInstallAccess = true },
-                onCancel = { revertAutoUpdate("بدون دسترسی نصب، بروزرسانی خودکار فعال نمی‌شود") }
-            )
-        }
-    }
-
-    private fun finishEnablingAutoUpdate() {
-        UpdateWorker.schedule(this)
-        Toast.makeText(
-            this,
-            "بروزرسانی خودکار فعال شد\n(نسخهٔ جدید هر چند ساعت و هر بار باز شدن اپ بررسی می‌شود)",
-            Toast.LENGTH_LONG
-        ).show()
-        MenuActionsHelper.autoUpdate(this)
-    }
-
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-
-        if (intent.getBooleanExtra(UpdateWorker.EXTRA_CHECK_UPDATE, false) &&
-            UpdateChecker.isAutoUpdateEnabled(this)
-        ) {
-            MenuActionsHelper.autoUpdate(this)
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-
-        if (awaitingInstallAccess) {
-            awaitingInstallAccess = false
-            if (UpdateChecker.hasInstallAccess(this)) {
-                finishEnablingAutoUpdate()
-            } else {
-                revertAutoUpdate("دسترسی نصب داده نشد؛ بروزرسانی خودکار غیرفعال ماند")
-            }
-        }
-    }
-
-    private fun revertAutoUpdate(message: String) {
-        UpdateChecker.setAutoUpdateEnabled(this, false)
-        UpdateWorker.cancel(this)
-        findViewById<NavigationView>(R.id.navigationView)
-            ?.menu?.findItem(R.id.nav_auto_update)?.isChecked = false
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     override fun onDestroy() {

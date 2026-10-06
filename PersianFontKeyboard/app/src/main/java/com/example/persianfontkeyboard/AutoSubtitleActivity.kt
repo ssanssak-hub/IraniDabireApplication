@@ -1,0 +1,492 @@
+package com.example.persianfontkeyboard
+
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+
+/**
+ * استخراج خودکار زیرنویس از صدای فیلم.
+ *  - انتخاب موتور (Vosk سبک و سریع / Whisper دقیق‌تر) و مدل؛ مدل بار اول دانلود می‌شود
+ *    (یا از فایل دستی وارد می‌شود).
+ *  - پردازش در سرویس پیش‌زمینه انجام می‌شود و با رفتن به پس‌زمینه ادامه می‌یابد.
+ *  - نتیجه فایل SRT است که به ویرایشگر زیرنویس برمی‌گردد یا اشتراک‌گذاری می‌شود.
+ */
+class AutoSubtitleActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_VIDEO = "video_path"
+        const val RESULT_SRT = "srt_path"
+    }
+
+    private var videoPath: String? = null
+    private val engines = SpeechModels.Engine.values()
+    private var models: List<SpeechModels.Model> = emptyList()
+    private val handler = Handler(Looper.getMainLooper())
+    private var importing = false
+    private var updating = false
+
+    private val languages = listOf(
+        "خودکار (تشخیص زبان)" to "auto", "فارسی" to "fa", "English" to "en", "العربية" to "ar",
+        "Türkçe" to "tr", "Русский" to "ru", "Deutsch" to "de", "Français" to "fr", "Español" to "es"
+    )
+    private val charOptions = listOf(28, 38, 50, 70)
+    private val threadOptions = listOf(0, 2, 4, 6)
+
+    private lateinit var engineSpinner: Spinner
+    private lateinit var modelSpinner: Spinner
+    private lateinit var modelStatus: TextView
+    private lateinit var btnDownload: Button
+    private lateinit var btnDelete: Button
+    private lateinit var btnImport: Button
+    private lateinit var whisperOptions: LinearLayout
+    private lateinit var langSpinner: Spinner
+    private lateinit var beamSpinner: Spinner
+    private lateinit var threadsSpinner: Spinner
+    private lateinit var charsSpinner: Spinner
+    private lateinit var cleanSwitch: SwitchCompat
+    private lateinit var btnStart: Button
+    private lateinit var btnCancel: Button
+    private lateinit var progress: ProgressBar
+    private lateinit var status: TextView
+    private lateinit var resultCard: LinearLayout
+    private lateinit var preview: TextView
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
+    private fun textColor(): Int = TextColorManager.getColor(this)
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            handler.post { render() }
+        }
+    }
+
+    private val pickModelFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importModel(uri)
+    }
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+        videoPath = intent.getStringExtra(EXTRA_VIDEO) ?: AutoSubState.videoPath
+        AutoSubState.videoPath = videoPath
+
+        buildUi()
+        ContextCompat.registerReceiver(
+            this, receiver, IntentFilter(AutoSubtitleService.ACTION_EVENT), ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        reloadModels()
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------------------------
+    // ساخت صفحه
+    // ---------------------------------------------------------------------------------
+
+    private fun label(text: String, size: Float = 12f, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(textColor())
+            textDirection = View.TEXT_DIRECTION_RTL
+            setLineSpacing(0f, 1.2f)
+            if (bold) setTypeface(Typeface.DEFAULT_BOLD)
+        }
+
+    private fun params(top: Int = 0): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(top) }
+
+    private fun button(text: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 12.5f
+            setTextColor(color(R.attr.appOnAccent))
+            backgroundTintList = ColorStateList.valueOf(color(R.attr.appAccent))
+            setOnClickListener { onClick() }
+        }
+
+    private fun spinner(items: List<String>, selected: Int = 0, onChange: (Int) -> Unit = {}): Spinner =
+        Spinner(this).apply {
+            adapter = ArrayAdapter(this@AutoSubtitleActivity, android.R.layout.simple_spinner_item, items)
+                .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            setSelection(selected)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    if (!updating) onChange(pos)
+                }
+
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+        }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            setBackgroundColor(color(R.attr.appBackground))
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setBackgroundColor(color(R.attr.appToolbar))
+        }
+        bar.addView(
+            ImageButton(this).apply {
+                setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                setBackgroundResource(android.R.color.transparent)
+                contentDescription = "بازگشت"
+                setOnClickListener { finish() }
+            },
+            LinearLayout.LayoutParams(dp(34), dp(34))
+        )
+        bar.addView(
+            TextView(this).apply {
+                text = "استخراج خودکار زیرنویس"
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setPadding(dp(8), 0, 0, 0)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(24))
+        }
+
+        val videoName = videoPath?.let { File(it).name }
+        content.addView(
+            label(
+                if (videoName == null) "فیلمی انتخاب نشده است؛ ابتدا در صفحهٔ زیرنویس یک فیلم انتخاب کنید."
+                else "فیلم: $videoName",
+                12.5f, bold = true
+            ),
+            params()
+        )
+        content.addView(
+            label(
+                "گفتار فیلم به متن زیرنویس زمان‌دار تبدیل می‌شود. Vosk سبک‌تر و سریع‌تر است؛ Whisper دقیق‌تر است و برای فارسی بهتر جواب می‌دهد، ولی کندتر است و مدل سنگین‌تری دارد. مدل‌ها فقط بار اول دانلود می‌شوند و بعد از آن همه‌چیز بدون اینترنت کار می‌کند.",
+                11.5f
+            ),
+            params(6)
+        )
+
+        // موتور و مدل
+        content.addView(label("موتور تشخیص گفتار", 12f, bold = true), params(14))
+        engineSpinner = spinner(
+            listOf("Vosk (سبک و سریع)", "Whisper (دقیق‌تر، کندتر)"),
+            getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE).getInt("engine", 1).coerceIn(0, 1)
+        ) {
+            getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE).edit().putInt("engine", it).apply()
+            reloadModels()
+            render()
+        }
+        content.addView(engineSpinner, params())
+
+        content.addView(label("مدل", 12f, bold = true), params(8))
+        modelSpinner = spinner(listOf("—")) { render() }
+        content.addView(modelSpinner, params())
+        modelStatus = label("", 11.5f)
+        content.addView(modelStatus, params(4))
+
+        btnDownload = button("دانلود مدل") { startDownload() }
+        content.addView(btnDownload, params(6))
+        btnImport = button("انتخاب فایل مدل از حافظه (اگر دانلود ممکن نیست)") { pickModelFile.launch(arrayOf("*/*")) }
+        content.addView(btnImport, params(4))
+        btnDelete = button("حذف مدل از دستگاه") { confirmDelete() }
+        content.addView(btnDelete, params(4))
+
+        // گزینه‌های Whisper
+        whisperOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        whisperOptions.addView(label("زبان گفتار", 12f, bold = true), params(10))
+        langSpinner = spinner(languages.map { it.first }, 1)
+        whisperOptions.addView(langSpinner, params())
+        whisperOptions.addView(label("کیفیت رمزگشایی", 12f, bold = true), params(8))
+        beamSpinner = spinner(listOf("سریع", "دقیق‌تر (کندتر)"), 0)
+        whisperOptions.addView(beamSpinner, params())
+        whisperOptions.addView(label("تعداد رشته‌های پردازنده", 12f, bold = true), params(8))
+        threadsSpinner = spinner(listOf("خودکار", "۲", "۴", "۶"), 0)
+        whisperOptions.addView(threadsSpinner, params())
+        content.addView(whisperOptions, params())
+
+        content.addView(label("حداکثر طول هر خط زیرنویس (حرف)", 12f, bold = true), params(10))
+        charsSpinner = spinner(charOptions.map { it.toString() }, 1)
+        content.addView(charsSpinner, params())
+
+        cleanSwitch = SwitchCompat(this).apply {
+            text = "پاک‌سازی صدا پیش از تشخیص (توصیه می‌شود)"
+            setTextColor(textColor())
+            textSize = 12.5f
+            isChecked = true
+        }
+        content.addView(cleanSwitch, params(10))
+
+        btnStart = button("شروع استخراج زیرنویس") { startTranscribe() }
+        content.addView(btnStart, params(14))
+        btnCancel = button("لغو") {
+            startService(Intent(this, AutoSubtitleService::class.java).setAction(AutoSubtitleService.ACTION_CANCEL))
+        }
+        content.addView(btnCancel, params(6))
+
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        content.addView(progress, params(10))
+        status = label("", 12f)
+        content.addView(status, params(4))
+
+        // نتیجه
+        resultCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(color(R.attr.appSurface))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        resultCard.addView(label("پیش‌نمایش زیرنویس ساخته‌شده", 12.5f, bold = true))
+        preview = label("", 12f).apply { setTextIsSelectable(true) }
+        resultCard.addView(preview, params(6))
+        resultCard.addView(button("استفاده در ویرایشگر زیرنویس") { useResult() }, params(10))
+        resultCard.addView(button("ذخیره و اشتراک‌گذاری فایل SRT") { shareResult() }, params(4))
+        content.addView(resultCard, params(14))
+
+        val scroll = ScrollView(this)
+        scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+    }
+
+    // ---------------------------------------------------------------------------------
+    // مدل‌ها
+    // ---------------------------------------------------------------------------------
+
+    private fun selectedEngine(): SpeechModels.Engine = engines[engineSpinner.selectedItemPosition.coerceIn(0, engines.size - 1)]
+
+    private fun selectedModel(): SpeechModels.Model? = models.getOrNull(modelSpinner.selectedItemPosition)
+
+    private fun reloadModels() {
+        models = SpeechModels.forEngine(selectedEngine())
+        val prefs = getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE)
+        val lastId = prefs.getString("model_${selectedEngine().name}", null)
+        // پیش‌فرض: نخستین مدل نصب‌شده، وگرنه مدل پیشنهادی (Whisper small / Vosk فارسی)
+        val preferred = models.indexOfFirst { it.id == lastId }.takeIf { it >= 0 }
+            ?: models.indexOfFirst { SpeechModels.isInstalled(this, it) }.takeIf { it >= 0 }
+            ?: models.indexOfFirst { it.id == "whisper-small" || it.id == "vosk-fa-small" }.coerceAtLeast(0)
+        updating = true
+        modelSpinner.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_item,
+            models.map { m -> m.title + if (SpeechModels.isInstalled(this, m)) "  ✓" else "" }
+        ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        modelSpinner.setSelection(preferred)
+        updating = false
+    }
+
+    private fun startDownload() {
+        val model = selectedModel() ?: return
+        getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE).edit()
+            .putString("model_${selectedEngine().name}", model.id).apply()
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, AutoSubtitleService::class.java)
+                .setAction(AutoSubtitleService.ACTION_DOWNLOAD)
+                .putExtra(AutoSubtitleService.EXTRA_MODEL, model.id)
+        )
+        handler.postDelayed({ render() }, 400)
+    }
+
+    private fun confirmDelete() {
+        val model = selectedModel() ?: return
+        AlertDialog.Builder(this)
+            .setTitle("حذف مدل")
+            .setMessage("مدل «${model.title}» از دستگاه پاک شود؟ برای استفادهٔ بعدی باید دوباره دانلود شود.")
+            .setPositiveButton("حذف") { _, _ ->
+                SpeechModels.delete(this, model)
+                reloadModels()
+                render()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun importModel(uri: Uri) {
+        val model = selectedModel() ?: return
+        importing = true
+        render()
+        Thread {
+            val error = try {
+                contentResolver.openInputStream(uri)?.use { SpeechModels.importModel(this, model, it) }
+                    ?: "فایل خوانده نشد"
+            } catch (e: Exception) {
+                "وارد کردن مدل ناموفق بود: ${e.message}"
+            }
+            handler.post {
+                importing = false
+                reloadModels()
+                render()
+                Toast.makeText(this, error ?: "مدل نصب شد ✓", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    // ---------------------------------------------------------------------------------
+    // اجرا
+    // ---------------------------------------------------------------------------------
+
+    private fun startTranscribe() {
+        val model = selectedModel() ?: return
+        val video = videoPath
+        if (video == null || !File(video).isFile) {
+            Toast.makeText(this, "ابتدا در صفحهٔ زیرنویس یک فیلم انتخاب کنید", Toast.LENGTH_LONG).show()
+            return
+        }
+        getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE).edit()
+            .putString("model_${selectedEngine().name}", model.id).apply()
+        val language = if (model.engine == SpeechModels.Engine.WHISPER) {
+            languages[langSpinner.selectedItemPosition.coerceIn(0, languages.size - 1)].second
+        } else {
+            "fa"
+        }
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, AutoSubtitleService::class.java)
+                .setAction(AutoSubtitleService.ACTION_TRANSCRIBE)
+                .putExtra(AutoSubtitleService.EXTRA_VIDEO, video)
+                .putExtra(AutoSubtitleService.EXTRA_MODEL, model.id)
+                .putExtra(AutoSubtitleService.EXTRA_LANG, language)
+                .putExtra(AutoSubtitleService.EXTRA_CLEAN, cleanSwitch.isChecked)
+                .putExtra(AutoSubtitleService.EXTRA_MAX_CHARS, charOptions[charsSpinner.selectedItemPosition.coerceIn(0, charOptions.size - 1)])
+                .putExtra(AutoSubtitleService.EXTRA_THREADS, threadOptions[threadsSpinner.selectedItemPosition.coerceIn(0, threadOptions.size - 1)])
+                .putExtra(AutoSubtitleService.EXTRA_BEAM, if (beamSpinner.selectedItemPosition == 1) 5 else 1)
+        )
+        handler.postDelayed({ render() }, 400)
+    }
+
+    // ---------------------------------------------------------------------------------
+    // نمایش وضعیت
+    // ---------------------------------------------------------------------------------
+
+    private fun render() {
+        if (!::btnStart.isInitialized) return
+        val busy = AutoSubState.busy || importing
+        val engine = selectedEngine()
+        val model = selectedModel()
+        val installed = model != null && SpeechModels.isInstalled(this, model)
+        val whisperMissing = engine == SpeechModels.Engine.WHISPER && !WhisperNative.available
+
+        modelStatus.text = when {
+            whisperMissing -> "Whisper روی این دستگاه پشتیبانی نمی‌شود (فقط گوشی‌های ۶۴بیتی ARM). از Vosk استفاده کنید."
+            model == null -> ""
+            installed -> "${model.note}\nنصب شده ✓"
+            else -> {
+                val partial = SpeechModels.partialBytes(this, model) / 1_048_576
+                "${model.note}\nحجم دانلود حدود ${model.sizeMb} مگابایت" + if (partial > 0) " (${partial} مگابایت دانلود شده؛ ادامه می‌یابد)" else ""
+            }
+        }
+        btnDownload.visibility = if (!installed && !busy && !whisperMissing) View.VISIBLE else View.GONE
+        btnImport.visibility = if (!installed && !busy && !whisperMissing) View.VISIBLE else View.GONE
+        btnDelete.visibility = if (installed && !busy) View.VISIBLE else View.GONE
+        whisperOptions.visibility = if (engine == SpeechModels.Engine.WHISPER) View.VISIBLE else View.GONE
+
+        listOf<View>(engineSpinner, modelSpinner, langSpinner, beamSpinner, threadsSpinner, charsSpinner, cleanSwitch)
+            .forEach { it.isEnabled = !busy }
+        btnStart.isEnabled = installed && !busy && !whisperMissing && videoPath != null
+        btnCancel.visibility = if (AutoSubState.busy) View.VISIBLE else View.GONE
+        progress.visibility = if (AutoSubState.busy) View.VISIBLE else View.GONE
+        progress.progress = AutoSubState.percent
+
+        status.text = when {
+            importing -> "در حال وارد کردن مدل…"
+            AutoSubState.busy -> AutoSubState.message
+            AutoSubState.error != null -> AutoSubState.error
+            else -> ""
+        }
+
+        val path = AutoSubState.resultPath
+        if (!busy && path != null && File(path).isFile) {
+            val lines = try {
+                SrtSubtitleParser.parse(File(path).readText(Charsets.UTF_8))
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (lines.isNotEmpty()) {
+                preview.text = "${PersianDigits.toPersian(lines.size.toString())} خط؛ ۱۰ خط نخست:\n" +
+                    lines.take(10).joinToString("\n") { "[${AssSubtitleBuilder.formatForDisplay(it.startSeconds)}] ${it.text}" }
+                resultCard.visibility = View.VISIBLE
+                return
+            }
+        }
+        resultCard.visibility = View.GONE
+    }
+
+    private fun useResult() {
+        val path = AutoSubState.resultPath ?: return
+        setResult(RESULT_OK, Intent().putExtra(RESULT_SRT, path))
+        finish()
+    }
+
+    private fun shareResult() {
+        val path = AutoSubState.resultPath ?: return
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", File(path))
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/x-subrip"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "اشتراک‌گذاری فایل SRT"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "اشتراک‌گذاری ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+}
