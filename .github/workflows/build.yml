@@ -257,9 +257,10 @@ jobs:
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
 
       # ═══════════════════════════════════════════════════════
-      # ✅☕ آپلود خودکار به کافه‌بازار (جدید)
+      # ✅☕ آپلود خودکار به کافه‌بازار
       # ═══════════════════════════════════════════════════════
       - name: Upload to Cafe Bazaar
+        continue-on-error: true
         uses: matinzd/cafebazaar-release@v1
         with:
           cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
@@ -268,9 +269,10 @@ jobs:
           changelog_fa: ${{ steps.changelog.outputs.CHANGELOG }}
 
       # ═══════════════════════════════════════════════════════
-      # ✅📱 آپلود خودکار به مایکت (جدید)
+      # ✅📱 آپلود خودکار به مایکت
       # ═══════════════════════════════════════════════════════
       - name: Upload to Myket
+        continue-on-error: true
         env:
           MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
           PACKAGE_NAME: "com.example.persianfontkeyboard"
