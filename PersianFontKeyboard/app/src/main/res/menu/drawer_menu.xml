@@ -150,19 +150,12 @@
         <item
             android:id="@+id/nav_update"
             android:icon="@android:drawable/ic_popup_sync"
-            android:title="بروزرسانی دستی" />
+            android:title="استعلام نسخه جدید" />
 
         <item
             android:id="@+id/nav_changelog"
             android:icon="@android:drawable/ic_menu_recent_history"
             android:title="تغییرات نسخه بروز" />
-
-        <!-- ✅ بروزرسانی خودکار (چک‌باکس) -->
-        <item
-            android:id="@+id/nav_auto_update"
-            android:icon="@android:drawable/ic_popup_reminder"
-            android:title="بروزرسانی خودکار"
-            android:checkable="true" />
 
         <item
             android:id="@+id/nav_system_keyboard"
