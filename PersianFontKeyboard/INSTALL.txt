@@ -1,0 +1,28 @@
+طراحی آزاد — راهنمای نصب فایل‌ها
+================================
+
+این زیپ فقط فایل‌های جدید و ویرایش‌شده است. محتوا را روی پوشهٔ
+PersianFontKeyboard پروژهٔ فعلی‌تان بریزید (جایگزینی فایل‌های هم‌نام).
+
+فایل‌های ویرایش‌شده:
+- app/src/main/AndroidManifest.xml
+- app/src/main/java/com/example/persianfontkeyboard/MainActivity.kt
+- app/src/main/res/menu/drawer_menu.xml
+
+فایل‌های جدید:
+- FreeDesignActivity.kt
+- FreeDesignCanvasView.kt
+- FreeDesignPens.kt
+- FreeDesignExporter.kt
+- FreeDesignGifEncoder.kt
+- FreeDesignStore.kt
+- FreeDesignGalleryActivity.kt
+- res/layout/activity_free_design.xml
+- res/layout/activity_free_design_gallery.xml
+- res/layout/item_free_design.xml
+
+پس از کپی، پروژه را Sync و Rebuild کنید.
+گزینهٔ «طراحی آزاد» در منوی کناری، زیر «نوشتن روی عکس» ظاهر می‌شود.
+
+وابستگی تازه‌ای لازم نیست؛ از FFmpeg موجود در پروژه برای فیلم/گیف
+استفاده می‌شود و اگر FFmpeg شکست بخورد، کدگذار داخلی GIF و MediaCodec جایگزین می‌شوند.

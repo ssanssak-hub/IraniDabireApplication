@@ -51,6 +51,17 @@
             android:label="نوشتن روی عکس" />
 
         <activity
+            android:name=".FreeDesignActivity"
+            android:exported="false"
+            android:label="طراحی آزاد"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".FreeDesignGalleryActivity"
+            android:exported="false"
+            android:label="طراحی‌های ذخیره‌شده" />
+
+        <activity
             android:name=".ScriptConverterActivity"
             android:exported="false"
             android:label="تبدیل به دبیره‌های باستانی" />

@@ -573,6 +573,14 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
+                R.id.nav_free_design ->
+                    startActivity(
+                        Intent(
+                            this,
+                            FreeDesignActivity::class.java
+                        )
+                    )
+
                 R.id.nav_subtitle_burn ->
                     startActivity(
                         Intent(
