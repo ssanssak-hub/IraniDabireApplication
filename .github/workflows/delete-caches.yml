@@ -1,15 +1,17 @@
 name: Delete all caches
 
 on:
-  workflow_dispatch: # این گزینه بهت اجازه میده دستی هم اجراش کنی
+  workflow_dispatch:   # اجرای دستی (با دکمه Run workflow)
+  schedule:
+    - cron: '0 0 * * 0'  # اجرای خودکار، هر هفته یکشنبه‌ها ساعت ۰۰:۰۰
 
 jobs:
   delete-caches:
     runs-on: ubuntu-latest
     permissions:
-      actions: write # این مجوز برای پاک کردن کش‌ها لازمه
+      actions: write
     steps:
       - name: Delete all caches
-        run: gh cache delete --all
+        run: gh cache delete --all --repo ${{ github.repository }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
