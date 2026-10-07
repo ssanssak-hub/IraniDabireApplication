@@ -29,7 +29,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.8.0'
+          gradle-version: '8.14.5'
           cache-read-only: false
           validate-wrappers: false
 
@@ -41,36 +41,49 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           CHECK_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+          MAIN_REPO: ${{ github.repository }}
         run: |
           echo "🔍 در حال بررسی فضای ذخیره‌سازی آرتیفکت‌ها..."
 
-          # دریافت لیست همه مخازن کاربر
-          REPOS=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
+          TOTAL_BYTES=0
+          REPOS="$MAIN_REPO"
+
+          # تلاش برای گرفتن لیست همه مخازن (اگر توکن دسترسی داشته باشد)
+          ALL_REPOS=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/user/repos?per_page=100&affiliation=owner&type=all" \
-            | jq -r '.[].full_name' 2>/dev/null)
+            | jq -r 'if type == "array" then .[].full_name else empty end' 2>/dev/null || echo "")
 
-          if [ -z "$REPOS" ]; then
-            echo "ℹ️ نتوانستم لیست مخازن را بگیرم، فقط مخزن جاری چک می‌شود"
-            REPOS="${{ github.repository }}"
+          if [ -n "$ALL_REPOS" ]; then
+            echo "✅ لیست کامل مخازن دریافت شد"
+            REPOS="$ALL_REPOS"
+          else
+            echo "ℹ️ فقط مخزن جاری بررسی می‌شود"
           fi
 
-          TOTAL_BYTES=0
           for REPO in $REPOS; do
-            REPO_SIZE=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
+            echo "  🔎 بررسی مخزن: $REPO"
+            RESP=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
               -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100" \
-              | jq '[.artifacts[].size_in_bytes] | add // 0' 2>/dev/null)
-            if [ -z "$REPO_SIZE" ] || [ "$REPO_SIZE" = "null" ]; then
+              "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100")
+
+            # محاسبه مجموع بایت‌ها با jq (به صورت عدد صحیح)
+            REPO_SIZE=$(echo "$RESP" | jq '[.artifacts[]?.size_in_bytes // 0] | add // 0 | floor' 2>/dev/null)
+
+            # اگر خروجی معتبر نبود، صفر در نظر بگیر
+            if ! [[ "$REPO_SIZE" =~ ^[0-9]+$ ]]; then
               REPO_SIZE=0
             fi
+
+            echo "    └─ مصرف: $((REPO_SIZE / 1024 / 1024)) MB"
             TOTAL_BYTES=$((TOTAL_BYTES + REPO_SIZE))
           done
 
           TOTAL_MB=$((TOTAL_BYTES / 1024 / 1024))
-          echo "📊 فضای مصرفی فعلی: ${TOTAL_MB} MB / 500 MB"
+          echo ""
+          echo "📊 فضای مصرفی کل: ${TOTAL_MB} MB / 500 MB"
 
-          if [ $TOTAL_MB -lt 450 ]; then
+          if [ "$TOTAL_MB" -lt 450 ]; then
             echo "✅ فضای کافی وجود دارد؛ آرتیفکت‌ها آپلود خواهند شد"
             echo "has_space=true" >> $GITHUB_OUTPUT
           else
