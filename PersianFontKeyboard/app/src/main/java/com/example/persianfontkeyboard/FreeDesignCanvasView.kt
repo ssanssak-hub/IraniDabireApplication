@@ -9,17 +9,25 @@ import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.SystemClock
 import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import java.util.IdentityHashMap
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.random.Random
 
 /**
  * بوم طراحی آزاد: پس‌زمینه (رنگ یا عکس) + حروف دبیره + ضربه‌های قلم.
- * هر ضربه با زمان ثبت می‌شود تا پخش و خروجی متحرک ممکن باشد.
+ *
+ * نسبت به نسخهٔ قبل:
+ *  - پاک‌کن واقعی (فقط روی لایهٔ نقاشی اثر می‌گذارد، نه پس‌زمینه و حروف)
+ *  - حالت تقارن (افقی / عمودی / چهارگانه)؛ واگرد یک لمس را یکجا برمی‌دارد
+ *  - فشرده‌سازی زمان‌های بیکاری در پخش و خروجی متحرک
+ *  - جا شدن خودکار حروف در عرض بوم (دیگر از صفحه بیرون نمی‌زنند)
+ *  - با چرخش یا تغییر اندازهٔ بوم، نقاشی در جای نسبی خودش می‌ماند
+ *  - خروجی با پس‌زمینهٔ شفاف و کیفیت دلخواه
  */
 class FreeDesignCanvasView @JvmOverloads constructor(
     context: Context,
@@ -27,10 +35,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     enum class Tool { DRAW, MOVE_LETTERS }
+    enum class Symmetry { OFF, HORIZONTAL, VERTICAL, QUAD }
 
     var tool: Tool = Tool.DRAW
     var scriptMode: Boolean = true
+        set(value) { field = value; invalidate() }
     var rtlLetters: Boolean = true
+        set(value) { field = value; invalidate() }
     var letters: List<String> = emptyList()
         set(value) { field = value; invalidate() }
 
@@ -40,6 +51,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         set(value) { field = value.coerceAtLeast(12f); invalidate() }
     var letterAlpha: Int = 255
         set(value) { field = value.coerceIn(0, 255); invalidate() }
+    /** فاصلهٔ حروف نسبت به اندازهٔ حرف (۰ تا ۱٫۲). */
+    var letterGap: Float = 0.18f
+        set(value) { field = value.coerceIn(0f, 1.2f); invalidate() }
     var letterOffsetX = 0f
     var letterOffsetY = 0f
 
@@ -52,17 +66,25 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var bgAlpha: Int = 255
         set(value) { field = value.coerceIn(0, 255); invalidate() }
 
-    var pen: DesignPen = FreeDesignPens.all.first()
+    var pen: DesignPen = FreeDesignPens.default
     var penColor: Int = Color.BLACK
     var penSize: Float = 18f
     var penAlpha: Int = 255
+    var symmetry: Symmetry = Symmetry.OFF
 
     val strokes = ArrayList<DesignStroke>()
-    private val redo = ArrayList<DesignStroke>()
-    private var live: DesignStroke? = null
+    private val redo = ArrayList<List<DesignStroke>>()
+    private val live = ArrayList<DesignStroke>()
     private var cache: Bitmap? = null
     private var cacheCanvas: Canvas? = null
     private var cacheDirty = true
+
+    var groupCounter = 0
+
+    // خط زمانی فشرده (برای پخش و خروجی متحرک)
+    private val norm = IdentityHashMap<DesignStroke, Long>()
+    private var normTotal = 400L
+    private var timelineDirty = true
 
     var playbackCutoff: Long? = null
     var playing: Boolean = false
@@ -71,88 +93,185 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var dragLastY = 0f
     private var draggingLetters = false
 
+    private var pendingWhenSized: (() -> Unit)? = null
+
     var onStrokesChanged: (() -> Unit)? = null
+    /** وقتی حروف با کشیدن جابه‌جا شدند. */
+    var onLettersMoved: (() -> Unit)? = null
+
+    companion object {
+        /** حداکثر مکثی که در پخش/خروجی نگه داشته می‌شود. */
+        private const val IDLE_CAP_MS = 350L
+    }
 
     fun canUndo(): Boolean = strokes.isNotEmpty()
     fun canRedo(): Boolean = redo.isNotEmpty()
-    fun hasInk(): Boolean = strokes.isNotEmpty() || live != null
+    fun hasInk(): Boolean = strokes.isNotEmpty() || live.isNotEmpty()
 
     fun undo() {
         if (strokes.isEmpty()) return
-        redo.add(strokes.removeAt(strokes.lastIndex))
-        cacheDirty = true
-        invalidate()
-        onStrokesChanged?.invoke()
+        val removed = ArrayList<DesignStroke>()
+        val g = strokes.last().group
+        do {
+            removed.add(0, strokes.removeAt(strokes.lastIndex))
+        } while (g != 0 && strokes.isNotEmpty() && strokes.last().group == g)
+        redo.add(removed)
+        markInkChanged()
     }
 
     fun redo() {
         if (redo.isEmpty()) return
-        strokes.add(redo.removeAt(redo.lastIndex))
-        cacheDirty = true
-        invalidate()
-        onStrokesChanged?.invoke()
+        strokes.addAll(redo.removeAt(redo.lastIndex))
+        markInkChanged()
     }
 
     fun clearInk() {
         strokes.clear()
         redo.clear()
-        live = null
+        live.clear()
+        markInkChanged()
+    }
+
+    /** برای بازیابی پروژه: کل ضربه‌ها را یکجا جایگزین می‌کند. */
+    fun replaceStrokes(list: List<DesignStroke>) {
+        strokes.clear()
+        redo.clear()
+        live.clear()
+        strokes.addAll(list)
+        groupCounter = max(groupCounter, list.maxOfOrNull { it.group } ?: 0)
+        markInkChanged()
+    }
+
+    /** تا وقتی بوم اندازه نگرفته صبر می‌کند، بعد بلوک را اجرا می‌کند. */
+    fun runWhenSized(block: () -> Unit) {
+        if (width > 0 && height > 0) block() else pendingWhenSized = block
+    }
+
+    private fun markInkChanged() {
         cacheDirty = true
+        timelineDirty = true
         invalidate()
         onStrokesChanged?.invoke()
     }
 
+    // ---------- خط زمانی فشرده ----------
+
+    private fun ensureTimeline() {
+        if (!timelineDirty) return
+        norm.clear()
+        var cursor = 0L
+        var lastEnd = Long.MIN_VALUE
+        var i = 0
+        while (i < strokes.size) {
+            val g = strokes[i].group
+            var j = i
+            var gStart = strokes[i].startTime
+            var gEnd = strokes[i].endTime
+            while (g != 0 && j + 1 < strokes.size && strokes[j + 1].group == g) {
+                j++
+                gStart = min(gStart, strokes[j].startTime)
+                gEnd = max(gEnd, strokes[j].endTime)
+            }
+            val gap = if (lastEnd == Long.MIN_VALUE) 0L else (gStart - lastEnd).coerceIn(0L, IDLE_CAP_MS)
+            val start = cursor + gap
+            for (k in i..j) norm[strokes[k]] = start + (strokes[k].startTime - gStart)
+            cursor = start + (gEnd - gStart)
+            lastEnd = gEnd
+            i = j + 1
+        }
+        normTotal = cursor
+        timelineDirty = false
+    }
+
     fun durationMs(): Long {
         if (strokes.isEmpty()) return 800L
-        val start = strokes.first().startTime
-        val end = strokes.maxOf { it.endTime }
-        return (end - start).coerceAtLeast(400L)
+        ensureTimeline()
+        return normTotal.coerceAtLeast(400L)
     }
 
     /** لحظهٔ نسبی ۰ تا duration را روی بوم می‌کشد (برای پخش و فریم خروجی). */
-    fun renderAt(timeMs: Long, dest: Bitmap) {
+    fun renderAt(timeMs: Long, dest: Bitmap, transparent: Boolean = false) {
         val c = Canvas(dest)
         val vw = width.coerceAtLeast(1).toFloat()
         val vh = height.coerceAtLeast(1).toFloat()
         c.scale(dest.width / vw, dest.height / vh)
-        drawScene(c, width.coerceAtLeast(1), height.coerceAtLeast(1), timeMs)
+        drawScene(c, width.coerceAtLeast(1), height.coerceAtLeast(1), timeMs, transparent)
     }
 
-    fun renderFinal(width: Int = measuredWidth.coerceAtLeast(1), height: Int = measuredHeight.coerceAtLeast(1)): Bitmap {
-        val bmp = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        renderAt(Long.MAX_VALUE, bmp)
+    /**
+     * خروجی نهایی. scale=2 یعنی دو برابر وضوح بوم روی صفحه.
+     * transparent=true یعنی بدون پس‌زمینه (فقط حروف و نقاشی).
+     */
+    fun renderFinal(scale: Float = 1f, transparent: Boolean = false): Bitmap {
+        val w = (width.coerceAtLeast(1) * scale).toInt().coerceAtLeast(1)
+        val h = (height.coerceAtLeast(1) * scale).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        renderAt(Long.MAX_VALUE, bmp, transparent)
         return bmp
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        if (oldw > 0 && oldh > 0 && w > 0 && h > 0 && (w != oldw || h != oldh)) {
+            rescaleContent(w / oldw.toFloat(), h / oldh.toFloat())
+        }
         cache?.recycle()
         cache = null
         cacheCanvas = null
         cacheDirty = true
+        if (w > 0 && h > 0) {
+            pendingWhenSized?.let {
+                pendingWhenSized = null
+                it()
+            }
+        }
+    }
+
+    /** با چرخش صفحه، نقاشی و حروف در همان جای نسبی می‌مانند. */
+    private fun rescaleContent(sx: Float, sy: Float) {
+        fun scaleList(list: List<DesignStroke>) {
+            for (s in list) {
+                val moved = s.points.map { StrokePoint(it.x * sx, it.y * sy, it.t, it.pressure) }
+                s.points.clear()
+                s.points.addAll(moved)
+            }
+        }
+        scaleList(strokes)
+        for (group in redo) scaleList(group)
+        scaleList(live)
+        letterOffsetX *= sx
+        letterOffsetY *= sy
+        timelineDirty = true
     }
 
     override fun onDraw(canvas: Canvas) {
-        drawScene(canvas, width, height, playbackCutoff)
+        drawScene(canvas, width, height, playbackCutoff, false)
     }
 
-    private fun drawScene(canvas: Canvas, w: Int, h: Int, cutoff: Long?) {
-        canvas.drawColor(Color.WHITE)
-        drawBackground(canvas, w, h)
+    private fun drawScene(canvas: Canvas, w: Int, h: Int, cutoff: Long?, transparent: Boolean) {
+        if (!transparent) {
+            canvas.drawColor(Color.WHITE)
+            drawBackground(canvas, w, h)
+        }
         if (scriptMode && letters.isNotEmpty()) drawLetters(canvas, w, h)
+
+        // نقاشی در یک لایهٔ جدا کشیده می‌شود تا پاک‌کن فقط همین لایه را پاک کند.
+        val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         if (cutoff == null) {
             ensureCache(w, h)
             cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
-            live?.let { drawStroke(canvas, it, null) }
+            for (s in live) drawStroke(canvas, s, null)
         } else {
+            ensureTimeline()
             for (s in strokes) drawStroke(canvas, s, cutoff)
-            live?.let { drawStroke(canvas, it, cutoff) }
+            for (s in live) drawStroke(canvas, s, cutoff)
         }
+        canvas.restoreToCount(layer)
     }
 
     private fun drawBackground(canvas: Canvas, w: Int, h: Int) {
         val bmp = bgBitmap
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = bgAlpha }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = bgAlpha }
         if (bmp != null && !bmp.isRecycled) {
             val scale = max(w / bmp.width.toFloat(), h / bmp.height.toFloat())
             val dw = bmp.width * scale
@@ -171,6 +290,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     private fun drawLetters(canvas: Canvas, w: Int, h: Int) {
+        val list = letters
+        if (list.isEmpty()) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = letterTypeface
             color = letterColor
@@ -178,21 +299,25 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             textSize = letterSizePx
             textAlign = Paint.Align.CENTER
         }
-        val gap = letterSizePx * 0.18f
-        val widths = letters.map { tp.measureText(it) }
-        val total = widths.sum() + gap * (letters.size - 1).coerceAtLeast(0)
-        var x = w / 2f - total / 2f + (if (rtlLetters) total else 0f)
-        val y = h / 2f + letterSizePx * 0.35f + letterOffsetY
-        val ordered = if (rtlLetters) letters else letters
-        val seq = if (rtlLetters) ordered else ordered
-        for (i in seq.indices) {
-            val glyph = seq[i]
+        var widths = FloatArray(list.size) { tp.measureText(list[it]) }
+        var gap = letterSizePx * letterGap
+        var total = widths.sum() + gap * (list.size - 1).coerceAtLeast(0)
+        val maxW = w * 0.94f
+        if (total > maxW && total > 0f) {
+            // اگر حروف از عرض بوم بیشتر شدند، خودکار کوچک می‌شوند.
+            val k = maxW / total
+            tp.textSize = letterSizePx * k
+            gap *= k
+            widths = FloatArray(list.size) { tp.measureText(list[it]) }
+            total = widths.sum() + gap * (list.size - 1).coerceAtLeast(0)
+        }
+        val y = h / 2f + tp.textSize * 0.35f + letterOffsetY
+        var x = if (rtlLetters) w / 2f + total / 2f else w / 2f - total / 2f
+        for (i in list.indices) {
             val gw = widths[i]
-            if (rtlLetters) x -= gw / 2f
-            else x += gw / 2f
-            canvas.drawText(glyph, x + letterOffsetX, y, tp)
-            if (rtlLetters) x -= gw / 2f + gap
-            else x += gw / 2f + gap
+            val cx = if (rtlLetters) x - gw / 2f else x + gw / 2f
+            canvas.drawText(list[i], cx + letterOffsetX, y, tp)
+            x = if (rtlLetters) x - gw - gap else x + gw + gap
         }
     }
 
@@ -212,13 +337,27 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     private fun drawStroke(canvas: Canvas, stroke: DesignStroke, cutoff: Long?) {
-        val origin = strokes.firstOrNull()?.startTime ?: stroke.startTime
         val pts = if (cutoff == null) stroke.points
-        else stroke.points.filter { it.t - origin <= cutoff }
+        else {
+            val base = norm[stroke] ?: 0L
+            stroke.points.filter { base + (it.t - stroke.startTime) <= cutoff }
+        }
         if (pts.isEmpty()) return
-        val pen = FreeDesignPens.byId(stroke.penId)
-        FreeDesignPens.draw(canvas, pts, pen, stroke.color, stroke.size, stroke.alpha, Random(stroke.seed))
+        val strokePen = FreeDesignPens.byId(stroke.penId)
+        FreeDesignPens.draw(canvas, pts, strokePen, stroke.color, stroke.size, stroke.alpha, Random(stroke.seed))
     }
+
+    // ---------- تقارن ----------
+
+    private fun mirrorFactors(): List<Pair<Int, Int>> = when (symmetry) {
+        Symmetry.OFF -> listOf(1 to 1)
+        Symmetry.HORIZONTAL -> listOf(1 to 1, -1 to 1)
+        Symmetry.VERTICAL -> listOf(1 to 1, 1 to -1)
+        Symmetry.QUAD -> listOf(1 to 1, -1 to 1, 1 to -1, -1 to -1)
+    }
+
+    private fun mapX(x: Float, f: Int): Float = if (f < 0) width - x else x
+    private fun mapY(y: Float, f: Int): Float = if (f < 0) height - y else y
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (playing) return true
@@ -232,16 +371,24 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     dragLastX = x
                     dragLastY = y
                 } else {
-                    val now = SystemClock.uptimeMillis()
-                    live = DesignStroke(
-                        points = mutableListOf(StrokePoint(x, y, now)),
-                        penId = pen.id,
-                        color = penColor,
-                        size = penSize,
-                        alpha = penAlpha,
-                        seed = now.toInt(),
-                        startTime = now
-                    )
+                    val now = event.eventTime
+                    val gid = ++groupCounter
+                    live.clear()
+                    val factors = mirrorFactors()
+                    for ((i, f) in factors.withIndex()) {
+                        live.add(
+                            DesignStroke(
+                                points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.pressure)),
+                                penId = pen.id,
+                                color = penColor,
+                                size = penSize,
+                                alpha = penAlpha,
+                                seed = now.toInt() + i * 7919,
+                                startTime = now,
+                                group = gid
+                            )
+                        )
+                    }
                     redo.clear()
                 }
                 invalidate()
@@ -254,8 +401,20 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     dragLastX = x
                     dragLastY = y
                     invalidate()
-                } else {
-                    live?.points?.add(StrokePoint(x, y, SystemClock.uptimeMillis()))
+                } else if (live.isNotEmpty()) {
+                    val factors = mirrorFactors()
+                    // نقاط میانی که اندروید برای سرعت دسته‌بندی کرده، حفظ می‌شوند تا خط نرم‌تر شود.
+                    for (h in 0 until event.historySize) {
+                        val hx = event.getHistoricalX(h)
+                        val hy = event.getHistoricalY(h)
+                        val ht = event.getHistoricalEventTime(h)
+                        for ((i, f) in factors.withIndex()) {
+                            live[i].points.add(StrokePoint(mapX(hx, f.first), mapY(hy, f.second), ht, event.pressure))
+                        }
+                    }
+                    for ((i, f) in factors.withIndex()) {
+                        live[i].points.add(StrokePoint(mapX(x, f.first), mapY(y, f.second), event.eventTime, event.pressure))
+                    }
                     invalidate()
                 }
                 return true
@@ -264,16 +423,18 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (draggingLetters) {
                     draggingLetters = false
-                } else {
-                    live?.let { s ->
+                    onLettersMoved?.invoke()
+                } else if (live.isNotEmpty()) {
+                    for (s in live) {
                         if (s.points.size == 1) {
-                            s.points.add(StrokePoint(s.points[0].x + 0.4f, s.points[0].y, s.points[0].t + 16))
+                            val p0 = s.points[0]
+                            s.points.add(StrokePoint(p0.x + 0.4f, p0.y, p0.t + 16, p0.pressure))
                         }
                         strokes.add(s)
                         cacheCanvas?.let { drawStroke(it, s, null) }
-                        cacheDirty = false
                     }
-                    live = null
+                    live.clear()
+                    timelineDirty = true
                     onStrokesChanged?.invoke()
                 }
                 invalidate()
@@ -281,10 +442,5 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
         }
         return super.onTouchEvent(event)
-    }
-
-    fun relativeTime(stroke: DesignStroke, point: StrokePoint): Long {
-        val origin = strokes.firstOrNull()?.startTime ?: stroke.startTime
-        return point.t - origin
     }
 }

@@ -63,8 +63,11 @@ object FreeDesignExporter {
             }
             val pattern = File(tmp, "frame_%04d.png").absolutePath
             val cmd = when (format) {
-                AnimFormat.GIF, AnimFormat.STICKER ->
+                AnimFormat.GIF ->
                     "-y -framerate $fps -i \"$pattern\" -vf \"split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse=dither=bayer\" \"${file.absolutePath}\""
+                // استیکر متحرک واقعی: WebP متحرک با پس‌زمینهٔ شفاف (قالب واتس‌اپ و تلگرام)
+                AnimFormat.STICKER ->
+                    "-y -framerate $fps -i \"$pattern\" -loop 0 -q:v 55 -compression_level 6 \"${file.absolutePath}\""
                 AnimFormat.MP4 ->
                     "-y -framerate $fps -i \"$pattern\" -c:v mpeg4 -q:v 5 -pix_fmt yuv420p \"${file.absolutePath}\""
                 AnimFormat.WEBP ->
@@ -72,7 +75,7 @@ object FreeDesignExporter {
             }
             val session = FFmpegKit.execute(cmd)
             if (!session.returnCode.isValueSuccess) {
-                if (format == AnimFormat.GIF || format == AnimFormat.STICKER) {
+                if (format == AnimFormat.GIF) {
                     saveAnimatedGif(frames, fps, file)
                 } else if (format == AnimFormat.MP4) {
                     saveMp4(frames, fps, file)

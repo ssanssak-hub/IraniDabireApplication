@@ -6,6 +6,8 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.BlurMaskFilter
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -29,12 +31,13 @@ enum class PenKind {
     FOUNTAIN, CALLIGRAPHY, BRUSH, WATERCOLOR, OIL, SPRAY, AIRBRUSH,
     HIGHLIGHTER, NEON, GLITTER, RAINBOW, DOTTED, DASHED, DOUBLE,
     HEART, STAR, FLOWER, LEAF, CIRCLE, SQUARE, FUR, SMOKE, FIRE,
-    ICE, INKBLOT, PIXEL, MOSAIC, RIBBON, WAVE, LIGHTNING, SPARKLE, GLOW
+    ICE, INKBLOT, PIXEL, MOSAIC, RIBBON, WAVE, LIGHTNING, SPARKLE, GLOW, ERASER
 }
 
 object FreeDesignPens {
 
     val all: List<DesignPen> = listOf(
+        DesignPen("eraser", "پاک‌کن", PenKind.ERASER, 0xFFB0BEC5.toInt()),
         DesignPen("marker", "ماژیک", PenKind.MARKER, 0xFF1C2536.toInt()),
         DesignPen("fine", "روان‌نویس", PenKind.FINE, 0xFF1565C0.toInt()),
         DesignPen("bold", "ماژیک پهن", PenKind.BOLD, 0xFF0D47A1.toInt()),
@@ -74,10 +77,25 @@ object FreeDesignPens {
         DesignPen("wave", "موج", PenKind.WAVE, 0xFF0277BD.toInt()),
         DesignPen("lightning", "رعد", PenKind.LIGHTNING, 0xFFFFD600.toInt()),
         DesignPen("sparkle", "درخشش", PenKind.SPARKLE, 0xFFFFF59D.toInt()),
-        DesignPen("glow", "هاله‌نور", PenKind.GLOW, 0xFF82B1FF.toInt())
+        DesignPen("glow", "هاله‌نور", PenKind.GLOW, 0xFF82B1FF.toInt()),
+        // مجموعهٔ تکمیلی برای تنوع بیشتر؛ هرکدام رفتار بصری مستقل/تنظیم متفاوتی دارند.
+        DesignPen("marker_soft", "ماژیک نرم", PenKind.MARKER, 0xFF7E57C2.toInt()),
+        DesignPen("marker_round", "ماژیک گرد", PenKind.BOLD, 0xFF3949AB.toInt()),
+        DesignPen("ink_fine", "جوهر نازک", PenKind.FINE, 0xFF00838F.toInt()),
+        DesignPen("ink_wash", "جوهر شسته", PenKind.WATERCOLOR, 0xFF00897B.toInt()),
+        DesignPen("dry_brush", "قلم‌موی خشک", PenKind.BRUSH, 0xFF795548.toInt()),
+        DesignPen("pastel", "پاستل", PenKind.SOFT_PENCIL, 0xFFAB47BC.toInt()),
+        DesignPen("felt", "ماژیک نمدی", PenKind.MARKER, 0xFFEF6C00.toInt()),
+        DesignPen("spray_fine", "اسپری ریز", PenKind.SPRAY, 0xFF26A69A.toInt()),
+        DesignPen("glow_soft", "هاله نرم", PenKind.GLOW, 0xFF7C4DFF.toInt()),
+        DesignPen("sparkle_dense", "درخشش پر", PenKind.SPARKLE, 0xFFFFB300.toInt()),
+        DesignPen("ribbon_thin", "روبان ظریف", PenKind.RIBBON, 0xFFD81B60.toInt()),
+        DesignPen("wave_soft", "موج نرم", PenKind.WAVE, 0xFF1E88E5.toInt())
     )
 
-    fun byId(id: String): DesignPen = all.firstOrNull { it.id == id } ?: all.first()
+    val default: DesignPen get() = all.first { it.id == "marker" }
+
+    fun byId(id: String): DesignPen = all.firstOrNull { it.id == id } ?: default
 
     fun draw(
         canvas: Canvas,
@@ -91,6 +109,11 @@ object FreeDesignPens {
         if (points.isEmpty()) return
         val a = alpha.coerceIn(0, 255)
         when (pen.kind) {
+            PenKind.ERASER -> {
+                val p = strokePaint(Color.BLACK, 255, size * 1.6f, Paint.Cap.ROUND)
+                p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                canvas.drawPath(smoothPath(points), p)
+            }
             PenKind.MARKER, PenKind.FINE, PenKind.BOLD -> {
                 val w = size * when (pen.kind) {
                     PenKind.FINE -> 0.45f
@@ -519,7 +542,9 @@ data class DesignStroke(
     val size: Float,
     val alpha: Int,
     val seed: Int,
-    val startTime: Long
+    val startTime: Long,
+    /** ضربه‌های یک لمس (مثلاً اصل + آینه‌ها در حالت تقارن) شمارهٔ گروه یکسان دارند. */
+    val group: Int = 0
 ) {
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
 }
