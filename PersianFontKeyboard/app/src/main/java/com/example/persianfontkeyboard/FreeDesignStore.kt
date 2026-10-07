@@ -8,10 +8,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 object FreeDesignStore {
 
@@ -116,6 +120,7 @@ object FreeDesignStore {
             "gif" -> "image/gif"
             "mp4" -> "video/mp4"
             "webm" -> "video/webm"
+            "zip" -> "application/zip"
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         }
     }
@@ -169,6 +174,62 @@ object FreeDesignStore {
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime(file))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    // ---------- اشتراک‌گذاری گروهی با ساخت فایل ZIP ----------
+
+    /**
+     * چند فایل یا پوشهٔ پروژه را در یک فایل ZIP بسته‌بندی می‌کند و مسیر آن را برمی‌گرداند.
+     * فایل ZIP داخل cacheDir/share ساخته می‌شود تا از طریق FileProvider قابل اشتراک باشد.
+     * @throws Exception اگر ساخت ZIP ناموفق باشد.
+     */
+    fun createShareArchive(context: Context, files: List<File>): File {
+        require(files.isNotEmpty()) { "فهرست فایل‌ها خالی است" }
+
+        val shareDir = File(context.cacheDir, "share").apply {
+            if (!exists()) mkdirs()
+        }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val zip = File(shareDir, "DabireIrani_$stamp.zip")
+        if (zip.exists()) zip.delete()
+
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(zip))).use { out ->
+            val usedNames = HashSet<String>()
+            for (f in files) {
+                if (f.isDirectory) {
+                    // پروژه: کل محتوا با پیشوند نام پوشه
+                    val rootName = uniqueEntryName(f.name, usedNames)
+                    val base = f.toPath()
+                    f.walkTopDown().filter { it.isFile }.forEach { child ->
+                        val relative = base.relativize(child.toPath()).toString().replace(File.separatorChar, '/')
+                        val entryName = "$rootName/$relative"
+                        out.putNextEntry(ZipEntry(entryName))
+                        child.inputStream().use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                } else if (f.isFile) {
+                    val entryName = uniqueEntryName(f.name, usedNames)
+                    out.putNextEntry(ZipEntry(entryName))
+                    f.inputStream().use { it.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+        }
+        return zip
+    }
+
+    private fun uniqueEntryName(raw: String, used: MutableSet<String>): String {
+        var name = raw.ifBlank { "file" }
+        if (used.add(name)) return name
+        var i = 1
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        while (true) {
+            val candidate = "${base}_$i$ext"
+            if (used.add(candidate)) return candidate
+            i++
         }
     }
 }
