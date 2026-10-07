@@ -1,0 +1,401 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * آیکون‌های برداری که با کد کشیده می‌شوند (بدون نیاز به فایل تصویر) و کاشی‌های پیش‌نمایش قلم‌ها.
+ * هر قلم یک کاشی دارد: یک گل کوچک که با همان قلم و رنگ پیش‌فرضش کشیده شده است.
+ */
+object FreeDesignIcons {
+
+    enum class Icon {
+        UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
+        SYM_OFF, SYM_H, SYM_V, SYM_QUAD,
+        COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER,
+        SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
+        TAG, SHARE, EDIT, VIEW, CLOSE, SELECT_ALL, CHECK
+    }
+
+    /**
+     * @param label متن کوچک داخل آیکون (مثلاً سرعت «2x»)
+     * @param fill سبک رنگ برای آیکون‌های رنگی (قلم، حروف، پس‌زمینه)
+     */
+    fun icon(
+        context: Context,
+        kind: Icon,
+        tint: Int,
+        label: String? = null,
+        fill: PenColorStyle? = null,
+        sizeDp: Int = 24
+    ): Drawable {
+        val px = (sizeDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(8)
+        return VecIcon(kind, tint, label, fill, px)
+    }
+
+    private class VecIcon(
+        val kind: Icon,
+        val tint: Int,
+        val label: String?,
+        val fillStyle: PenColorStyle?,
+        val px: Int
+    ) : Drawable() {
+
+        private var alphaValue = 255
+        private var cf: ColorFilter? = null
+
+        override fun getIntrinsicWidth(): Int = px
+        override fun getIntrinsicHeight(): Int = px
+        override fun setAlpha(alpha: Int) {
+            alphaValue = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            cf = colorFilter
+            invalidateSelf()
+        }
+
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+        private fun base(): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tint
+            alpha = alphaValue * Color.alpha(tint) / 255
+            colorFilter = cf
+        }
+
+        private fun line(w: Float = 2f): Paint = base().apply {
+            style = Paint.Style.STROKE
+            strokeWidth = w
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        private fun solid(alphaMul: Float = 1f): Paint = base().apply {
+            style = Paint.Style.FILL
+            alpha = (alphaValue * Color.alpha(tint) / 255 * alphaMul).toInt().coerceIn(0, 255)
+        }
+
+        private fun shaderPaint(): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            alpha = alphaValue
+            colorFilter = cf
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.width() <= 0 || b.height() <= 0) return
+            val s = b.width() / 24f
+            canvas.save()
+            canvas.translate(b.left.toFloat(), b.top.toFloat())
+            canvas.scale(s, s)
+            drawIcon(canvas)
+            canvas.restore()
+        }
+
+        private fun poly(c: Canvas, p: Paint, close: Boolean, vararg xy: Float) {
+            val path = Path()
+            path.moveTo(xy[0], xy[1])
+            var i = 2
+            while (i + 1 < xy.size) {
+                path.lineTo(xy[i], xy[i + 1])
+                i += 2
+            }
+            if (close) path.close()
+            c.drawPath(path, p)
+        }
+
+        private fun tri(c: Canvas, alphaMul: Float, vararg xy: Float) = poly(c, solid(alphaMul), true, *xy)
+
+        private fun axis(c: Canvas, vertical: Boolean, alphaMul: Float) {
+            val p = line(1.4f)
+            p.alpha = (p.alpha * alphaMul).toInt()
+            p.pathEffect = DashPathEffect(floatArrayOf(2.2f, 2.2f), 0f)
+            if (vertical) c.drawLine(12f, 2.5f, 12f, 21.5f, p) else c.drawLine(2.5f, 12f, 21.5f, 12f, p)
+        }
+
+        private fun drawUndo(c: Canvas) {
+            val p = line()
+            val path = Path()
+            path.moveTo(5f, 12f)
+            path.lineTo(14f, 12f)
+            path.cubicTo(18.5f, 12f, 20f, 14.5f, 20f, 18f)
+            c.drawPath(path, p)
+            poly(c, p, false, 10f, 7f, 5f, 12f, 10f, 17f)
+        }
+
+        private fun colors(): IntArray = fillStyle?.gradientColors() ?: FreeDesignColors.rainbowStops()
+
+        private fun drawIcon(c: Canvas) {
+            when (kind) {
+                Icon.UNDO -> drawUndo(c)
+                Icon.REDO -> {
+                    c.save()
+                    c.scale(-1f, 1f, 12f, 12f)
+                    drawUndo(c)
+                    c.restore()
+                }
+                Icon.TRASH -> {
+                    val p = line()
+                    c.drawLine(4f, 7f, 20f, 7f, p)
+                    poly(c, p, false, 9f, 7f, 9f, 4.5f, 15f, 4.5f, 15f, 7f)
+                    poly(c, p, false, 6.5f, 7f, 7.5f, 20f, 16.5f, 20f, 17.5f, 7f)
+                    c.drawLine(10f, 10.5f, 10f, 16.5f, p)
+                    c.drawLine(14f, 10.5f, 14f, 16.5f, p)
+                }
+                Icon.PLAY -> poly(c, solid(), true, 8f, 5f, 8f, 19f, 19f, 12f)
+                Icon.PAUSE -> {
+                    val f = solid()
+                    c.drawRoundRect(RectF(6.5f, 5f, 10.5f, 19f), 1f, 1f, f)
+                    c.drawRoundRect(RectF(13.5f, 5f, 17.5f, 19f), 1f, 1f, f)
+                }
+                Icon.SPEED -> {
+                    val p = line(1.8f)
+                    c.drawCircle(12f, 13.5f, 8f, p)
+                    c.drawLine(9.5f, 2.8f, 14.5f, 2.8f, p)
+                    c.drawLine(12f, 2.8f, 12f, 5.5f, p)
+                    val txt = label
+                    if (txt != null) {
+                        val tp = base().apply {
+                            textSize = 8.6f
+                            typeface = Typeface.DEFAULT_BOLD
+                            textAlign = Paint.Align.CENTER
+                        }
+                        c.drawText(txt, 12f, 16.6f, tp)
+                    } else {
+                        c.drawLine(12f, 13.5f, 16f, 9.5f, p)
+                    }
+                }
+                Icon.MOVE -> {
+                    val p = line()
+                    c.drawLine(12f, 3f, 12f, 21f, p)
+                    c.drawLine(3f, 12f, 21f, 12f, p)
+                    poly(c, p, false, 9f, 6f, 12f, 3f, 15f, 6f)
+                    poly(c, p, false, 9f, 18f, 12f, 21f, 15f, 18f)
+                    poly(c, p, false, 6f, 9f, 3f, 12f, 6f, 15f)
+                    poly(c, p, false, 18f, 9f, 21f, 12f, 18f, 15f)
+                }
+                Icon.SYM_OFF -> {
+                    axis(c, true, 0.35f)
+                    tri(c, 1f, 6f, 7.5f, 6f, 16.5f, 14f, 12f)
+                }
+                Icon.SYM_H -> {
+                    axis(c, true, 1f)
+                    tri(c, 1f, 3.5f, 7.5f, 3.5f, 16.5f, 10f, 12f)
+                    tri(c, 0.55f, 20.5f, 7.5f, 20.5f, 16.5f, 14f, 12f)
+                }
+                Icon.SYM_V -> {
+                    axis(c, false, 1f)
+                    tri(c, 1f, 7.5f, 3.5f, 16.5f, 3.5f, 12f, 10f)
+                    tri(c, 0.55f, 7.5f, 20.5f, 16.5f, 20.5f, 12f, 14f)
+                }
+                Icon.SYM_QUAD -> {
+                    axis(c, true, 1f)
+                    axis(c, false, 1f)
+                    tri(c, 1f, 4f, 4f, 10f, 4f, 4f, 10f)
+                    tri(c, 0.55f, 20f, 4f, 14f, 4f, 20f, 10f)
+                    tri(c, 0.55f, 4f, 20f, 10f, 20f, 4f, 14f)
+                    tri(c, 0.55f, 20f, 20f, 14f, 20f, 20f, 14f)
+                }
+                Icon.COLOR_DISC -> {
+                    val cols = colors()
+                    val loop = IntArray(cols.size + 1) { if (it < cols.size) cols[it] else cols[0] }
+                    val fp = shaderPaint()
+                    fp.shader = SweepGradient(12f, 12f, loop, null)
+                    c.drawCircle(12f, 12f, 8f, fp)
+                    c.drawCircle(12f, 12f, 10.3f, line(1.7f))
+                }
+                Icon.TEXT_COLOR -> {
+                    val tp = base().apply {
+                        textSize = 17f
+                        typeface = Typeface.DEFAULT_BOLD
+                        textAlign = Paint.Align.CENTER
+                    }
+                    c.drawText("A", 12f, 16.5f, tp)
+                    val cols = colors()
+                    val up = shaderPaint()
+                    up.style = Paint.Style.STROKE
+                    up.strokeWidth = 3f
+                    up.shader = LinearGradient(3f, 0f, 21f, 0f, cols, null, Shader.TileMode.CLAMP)
+                    c.drawLine(3f, 21f, 21f, 21f, up)
+                }
+                Icon.BG_COLOR -> {
+                    val cols = colors()
+                    val fp = shaderPaint()
+                    fp.shader = LinearGradient(12f, 3f, 12f, 21f, cols, null, Shader.TileMode.CLAMP)
+                    val r = RectF(3f, 3f, 21f, 21f)
+                    c.drawRoundRect(r, 4f, 4f, fp)
+                    c.drawRoundRect(r, 4f, 4f, line(1.6f))
+                }
+                Icon.BG_IMAGE -> {
+                    c.drawRoundRect(RectF(3f, 4.5f, 21f, 19.5f), 3f, 3f, line(1.8f))
+                    c.drawCircle(8f, 9.5f, 1.9f, solid())
+                    poly(c, line(1.8f), false, 4.5f, 18f, 9.5f, 12.5f, 13f, 16f, 16f, 13f, 19.5f, 18f)
+                }
+                Icon.ERASER -> {
+                    c.save()
+                    c.rotate(-40f, 12f, 12f)
+                    val p = line(1.8f)
+                    c.drawRoundRect(RectF(3.5f, 8f, 20.5f, 16f), 2.5f, 2.5f, p)
+                    c.drawLine(11f, 8f, 11f, 16f, p)
+                    c.drawRoundRect(RectF(3.5f, 8f, 11f, 16f), 2.5f, 2.5f, solid(0.45f))
+                    c.restore()
+                }
+                Icon.SAVE_IMAGE, Icon.SAVE_ANIM -> {
+                    val p = line(1.8f)
+                    c.drawRoundRect(RectF(3f, 3f, 21f, 15f), 2.5f, 2.5f, p)
+                    if (kind == Icon.SAVE_IMAGE) {
+                        poly(c, p, false, 4.5f, 13f, 9f, 8.5f, 12.5f, 12f, 15f, 9.5f, 19.5f, 13f)
+                    } else {
+                        poly(c, solid(), true, 10f, 6f, 10f, 12f, 15f, 9f)
+                    }
+                    c.drawLine(12f, 17f, 12f, 22f, p)
+                    poly(c, p, false, 9f, 19.5f, 12f, 22.5f, 15f, 19.5f)
+                }
+                Icon.MORE -> {
+                    val f = solid()
+                    c.drawCircle(12f, 5f, 2f, f)
+                    c.drawCircle(12f, 12f, 2f, f)
+                    c.drawCircle(12f, 19f, 2f, f)
+                }
+                Icon.KEYBOARD -> {
+                    c.drawRoundRect(RectF(2f, 6f, 22f, 18f), 3f, 3f, line(1.6f))
+                    val f = solid()
+                    for (x in floatArrayOf(6f, 10f, 14f, 18f)) c.drawCircle(x, 10f, 0.9f, f)
+                    for (x in floatArrayOf(8f, 12f, 16f)) c.drawCircle(x, 13.5f, 0.9f, f)
+                    c.drawLine(8f, 16f, 16f, 16f, line(1.2f))
+                }
+                Icon.TAG -> {
+                    poly(c, line(1.8f), true, 3.5f, 12f, 12f, 3.5f, 20f, 3.5f, 20f, 11f, 11.5f, 19.5f)
+                    c.drawCircle(16.2f, 7.3f, 1.3f, solid())
+                }
+                Icon.SHARE -> {
+                    val f = solid()
+                    c.drawCircle(18f, 5f, 2.8f, f)
+                    c.drawCircle(6f, 12f, 2.8f, f)
+                    c.drawCircle(18f, 19f, 2.8f, f)
+                    val p = line(1.8f)
+                    c.drawLine(8.5f, 10.7f, 15.5f, 6.3f, p)
+                    c.drawLine(8.5f, 13.3f, 15.5f, 17.7f, p)
+                }
+                Icon.EDIT -> {
+                    val p = line(1.8f)
+                    poly(c, p, true, 4f, 20f, 5f, 15f, 16f, 4f, 20f, 8f, 9f, 19f)
+                    c.drawLine(14f, 6f, 18f, 10f, p)
+                }
+                Icon.VIEW -> {
+                    val p = line(1.8f)
+                    val path = Path()
+                    path.moveTo(2f, 12f)
+                    path.quadTo(12f, 3f, 22f, 12f)
+                    path.quadTo(12f, 21f, 2f, 12f)
+                    c.drawPath(path, p)
+                    c.drawCircle(12f, 12f, 3f, p)
+                }
+                Icon.CLOSE -> {
+                    val p = line(2.2f)
+                    c.drawLine(5f, 5f, 19f, 19f, p)
+                    c.drawLine(19f, 5f, 5f, 19f, p)
+                }
+                Icon.SELECT_ALL -> {
+                    val p = line(1.7f)
+                    c.drawRoundRect(RectF(3f, 3.5f, 10f, 10.5f), 1.5f, 1.5f, p)
+                    poly(c, p, false, 4.8f, 7f, 6.3f, 8.7f, 8.6f, 5.3f)
+                    c.drawRoundRect(RectF(3f, 13.5f, 10f, 20.5f), 1.5f, 1.5f, p)
+                    poly(c, p, false, 4.8f, 17f, 6.3f, 18.7f, 8.6f, 15.3f)
+                    c.drawLine(13f, 7f, 21f, 7f, p)
+                    c.drawLine(13f, 17f, 21f, 17f, p)
+                }
+                Icon.CHECK -> poly(c, line(2.4f), false, 5f, 12.5f, 10f, 17.5f, 19f, 7f)
+            }
+        }
+    }
+
+    // ---------- کاشی پیش‌نمایش قلم ----------
+
+    /**
+     * کاشی گرد با زمینهٔ مشکی و یک گل که با همین قلم کشیده شده.
+     * باید روی ترد پس‌زمینه ساخته شود (قلم‌های نوری کمی زمان‌بر هستند).
+     */
+    fun penTile(context: Context, pen: DesignPen, colorStyle: PenColorStyle, sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val s = sizePx.toFloat()
+        val rect = RectF(0f, 0f, s, s)
+        val corner = s * 0.2f
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+        bg.color = 0xFF0B0B10.toInt()
+        bg.style = Paint.Style.FILL
+        c.drawRoundRect(rect, corner, corner, bg)
+
+        val clip = Path()
+        clip.addRoundRect(rect, corner, corner, Path.Direction.CW)
+        c.clipPath(clip)
+
+        if (pen.kind == PenKind.ERASER) {
+            val ic = VecIcon(Icon.ERASER, 0xFFFF80AB.toInt(), null, null, (s * 0.62f).toInt())
+            val inset = (s * 0.19f).toInt()
+            ic.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+            ic.draw(c)
+            return bmp
+        }
+
+        val cx = s * 0.5f
+        val cy = s * 0.38f
+        val r = s * 0.2f
+        val strokeSize = s * 0.075f
+
+        val head = ArrayList<StrokePoint>()
+        val steps = 44
+        for (i in 0..steps) {
+            val th = i / steps.toFloat() * (2.0 * PI).toFloat() * 1.05f
+            val rr = r * (0.78f + 0.22f * sin(5f * th))
+            head.add(StrokePoint(cx + rr * cos(th), cy + rr * sin(th), i * 12L))
+        }
+
+        val stem = ArrayList<StrokePoint>()
+        val sy0 = cy + r * 0.95f
+        val sy1 = s * 0.9f
+        for (i in 0..14) {
+            val u = i / 14f
+            stem.add(StrokePoint(cx + s * 0.03f * sin(u * PI.toFloat()), sy0 + u * (sy1 - sy0), i * 12L))
+        }
+
+        val my = sy0 + 0.55f * (sy1 - sy0)
+        val leafL = ArrayList<StrokePoint>()
+        val leafR = ArrayList<StrokePoint>()
+        for (i in 0..10) {
+            val u = i / 10f
+            val dy = -sin(u * PI.toFloat()) * s * 0.05f - u * s * 0.03f
+            leafL.add(StrokePoint(cx - u * s * 0.17f, my + dy, i * 12L))
+            leafR.add(StrokePoint(cx + u * s * 0.17f, my + dy, i * 12L))
+        }
+
+        val parts = listOf(head, stem, leafL, leafR)
+        for ((k, pts) in parts.withIndex()) {
+            try {
+                FreeDesignPens.drawStyled(c, pts, pen, colorStyle, strokeSize, 255, Random(11 + k))
+            } catch (_: Throwable) {
+            }
+        }
+        return bmp
+    }
+}

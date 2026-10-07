@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.util.AttributeSet
@@ -57,7 +59,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var letterOffsetX = 0f
     var letterOffsetY = 0f
 
-    var bgColor: Int = Color.WHITE
+    /** پس‌زمینه: تک‌رنگ، رنگین‌کمان یا چندرنگی (گرادیان) — یا عکس اگر bgBitmap پر باشد. */
+    var bgStyle: PenColorStyle = PenColorStyle.solid(Color.WHITE)
+        set(value) { field = value; invalidate() }
+    /** جهت گرادیان پس‌زمینه: ۰ عمودی، ۱ افقی، ۲ مورب. */
+    var bgDir: Int = 0
+        set(value) { field = value.coerceIn(0, 2); invalidate() }
+    var bgColor: Int
+        get() = bgStyle.color
+        set(value) { bgStyle = PenColorStyle.solid(value) }
     var bgBitmap: Bitmap? = null
         set(value) {
             field = value
@@ -67,7 +77,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         set(value) { field = value.coerceIn(0, 255); invalidate() }
 
     var pen: DesignPen = FreeDesignPens.default
-    var penColor: Int = Color.BLACK
+    /** اگر true باشد هر قلم با رنگ‌بندی پیش‌فرض خودش (رنگی) می‌کشد. */
+    var useDefaultPenStyle: Boolean = true
+    var penStyle: PenColorStyle = PenColorStyle.solid(Color.RED)
     var penSize: Float = 18f
     var penAlpha: Int = 255
     var symmetry: Symmetry = Symmetry.OFF
@@ -244,6 +256,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         timelineDirty = true
     }
 
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        // آزادکردن حافظهٔ بیت‌مپ کش وقتی صفحه بسته می‌شود
+        cache?.recycle()
+        cache = null
+        cacheCanvas = null
+        cacheDirty = true
+    }
+
     override fun onDraw(canvas: Canvas) {
         drawScene(canvas, width, height, playbackCutoff, false)
     }
@@ -279,14 +300,27 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val dx = (w - dw) / 2f
             val dy = (h - dh) / 2f
             canvas.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), RectF(dx, dy, dx + dw, dy + dh), paint)
-        } else {
-            val p = Paint().apply {
-                color = bgColor
-                alpha = bgAlpha
-                style = Paint.Style.FILL
-            }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+            return
         }
+        val bs = bgStyle
+        val p = Paint().apply {
+            style = Paint.Style.FILL
+            alpha = bgAlpha
+        }
+        if (bs.isSolid()) {
+            p.color = bs.color
+            p.alpha = bgAlpha
+        } else {
+            val fw = w.toFloat()
+            val fh = h.toFloat()
+            p.shader = when (bgDir) {
+                1 -> LinearGradient(0f, fh / 2f, fw, fh / 2f, bs.gradientColors(), null, Shader.TileMode.CLAMP)
+                2 -> LinearGradient(0f, 0f, fw, fh, bs.gradientColors(), null, Shader.TileMode.CLAMP)
+                else -> LinearGradient(fw / 2f, 0f, fw / 2f, fh, bs.gradientColors(), null, Shader.TileMode.CLAMP)
+            }
+            p.alpha = bgAlpha
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
     }
 
     private fun drawLetters(canvas: Canvas, w: Int, h: Int) {
@@ -344,7 +378,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         if (pts.isEmpty()) return
         val strokePen = FreeDesignPens.byId(stroke.penId)
-        FreeDesignPens.draw(canvas, pts, strokePen, stroke.color, stroke.size, stroke.alpha, Random(stroke.seed))
+        FreeDesignPens.drawStyled(canvas, pts, strokePen, stroke.style, stroke.size, stroke.alpha, Random(stroke.seed))
     }
 
     // ---------- تقارن ----------
@@ -375,17 +409,19 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     val gid = ++groupCounter
                     live.clear()
                     val factors = mirrorFactors()
+                    val style = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
                     for ((i, f) in factors.withIndex()) {
                         live.add(
                             DesignStroke(
                                 points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.pressure)),
                                 penId = pen.id,
-                                color = penColor,
+                                color = style.firstColor(),
                                 size = penSize,
                                 alpha = penAlpha,
                                 seed = now.toInt() + i * 7919,
                                 startTime = now,
-                                group = gid
+                                group = gid,
+                                style = style
                             )
                         )
                     }

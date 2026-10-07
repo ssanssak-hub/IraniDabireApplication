@@ -31,7 +31,9 @@ enum class PenKind {
     FOUNTAIN, CALLIGRAPHY, BRUSH, WATERCOLOR, OIL, SPRAY, AIRBRUSH,
     HIGHLIGHTER, NEON, GLITTER, RAINBOW, DOTTED, DASHED, DOUBLE,
     HEART, STAR, FLOWER, LEAF, CIRCLE, SQUARE, FUR, SMOKE, FIRE,
-    ICE, INKBLOT, PIXEL, MOSAIC, RIBBON, WAVE, LIGHTNING, SPARKLE, GLOW, ERASER
+    ICE, INKBLOT, PIXEL, MOSAIC, RIBBON, WAVE, LIGHTNING, SPARKLE, GLOW, ERASER,
+    BEADS, NEON_DOTS, FAN_BRUSH, STRIPES, STAR_STAMP, TWINKLE, TUBE, SPARKLER, FLAT_BRUSH,
+    RINGS, FIREWORK, BUBBLES, GLOSSY_HEART, SOFT_GLOW, FLAME, SNOW, CONFETTI, CHAIN, GALAXY
 }
 
 object FreeDesignPens {
@@ -41,6 +43,26 @@ object FreeDesignPens {
         DesignPen("marker", "ماژیک", PenKind.MARKER, 0xFF1C2536.toInt()),
         DesignPen("fine", "روان‌نویس", PenKind.FINE, 0xFF1565C0.toInt()),
         DesignPen("bold", "ماژیک پهن", PenKind.BOLD, 0xFF0D47A1.toInt()),
+        DesignPen("beads", "مهره براق", PenKind.BEADS, 0xFFFF4081.toInt()),
+        DesignPen("neon_dots", "نقطه نئونی", PenKind.NEON_DOTS, 0xFF39FF14.toInt()),
+        DesignPen("fan", "قلم‌موی بادبزنی", PenKind.FAN_BRUSH, 0xFFFF5252.toInt()),
+        DesignPen("star_stamp", "ستاره‌باران", PenKind.STAR_STAMP, 0xFFFF4DD2.toInt()),
+        DesignPen("twinkle", "ستارهٔ درخشان", PenKind.TWINKLE, 0xFF82B1FF.toInt()),
+        DesignPen("tube", "لولهٔ رنگین‌کمان", PenKind.TUBE, 0xFF00C853.toInt()),
+        DesignPen("candy_tube", "بادکنکی", PenKind.TUBE, 0xFFFF6FB5.toInt()),
+        DesignPen("sparkler", "جرقه", PenKind.SPARKLER, 0xFFFF80AB.toInt()),
+        DesignPen("flat", "تکه‌رنگ", PenKind.FLAT_BRUSH, 0xFFFFA000.toInt()),
+        DesignPen("rings", "حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
+        DesignPen("firework", "آتش‌بازی", PenKind.FIREWORK, 0xFFFFB74D.toInt()),
+        DesignPen("bubbles", "حباب", PenKind.BUBBLES, 0xFF4FC3F7.toInt()),
+        DesignPen("glossy_heart", "قلب براق", PenKind.GLOSSY_HEART, 0xFFE53935.toInt()),
+        DesignPen("soft_glow", "نور نرم", PenKind.SOFT_GLOW, 0xFF69F0AE.toInt()),
+        DesignPen("stripes", "رگه‌ها", PenKind.STRIPES, 0xFF7C4DFF.toInt()),
+        DesignPen("flame", "شعله", PenKind.FLAME, 0xFFFF6D00.toInt()),
+        DesignPen("snow", "برف", PenKind.SNOW, 0xFF80D8FF.toInt()),
+        DesignPen("confetti", "کاغذ رنگی", PenKind.CONFETTI, 0xFFFFC107.toInt()),
+        DesignPen("chain", "زنجیر", PenKind.CHAIN, 0xFFFFD54F.toInt()),
+        DesignPen("galaxy", "کهکشان", PenKind.GALAXY, 0xFFB388FF.toInt()),
         DesignPen("pencil", "مداد", PenKind.PENCIL, 0xFF5D4037.toInt()),
         DesignPen("soft_pencil", "مداد نرم", PenKind.SOFT_PENCIL, 0xFF6D4C41.toInt()),
         DesignPen("crayon", "مدادشمعی", PenKind.CRAYON, 0xFFE53935.toInt()),
@@ -77,20 +99,7 @@ object FreeDesignPens {
         DesignPen("wave", "موج", PenKind.WAVE, 0xFF0277BD.toInt()),
         DesignPen("lightning", "رعد", PenKind.LIGHTNING, 0xFFFFD600.toInt()),
         DesignPen("sparkle", "درخشش", PenKind.SPARKLE, 0xFFFFF59D.toInt()),
-        DesignPen("glow", "هاله‌نور", PenKind.GLOW, 0xFF82B1FF.toInt()),
-        // مجموعهٔ تکمیلی برای تنوع بیشتر؛ هرکدام رفتار بصری مستقل/تنظیم متفاوتی دارند.
-        DesignPen("marker_soft", "ماژیک نرم", PenKind.MARKER, 0xFF7E57C2.toInt()),
-        DesignPen("marker_round", "ماژیک گرد", PenKind.BOLD, 0xFF3949AB.toInt()),
-        DesignPen("ink_fine", "جوهر نازک", PenKind.FINE, 0xFF00838F.toInt()),
-        DesignPen("ink_wash", "جوهر شسته", PenKind.WATERCOLOR, 0xFF00897B.toInt()),
-        DesignPen("dry_brush", "قلم‌موی خشک", PenKind.BRUSH, 0xFF795548.toInt()),
-        DesignPen("pastel", "پاستل", PenKind.SOFT_PENCIL, 0xFFAB47BC.toInt()),
-        DesignPen("felt", "ماژیک نمدی", PenKind.MARKER, 0xFFEF6C00.toInt()),
-        DesignPen("spray_fine", "اسپری ریز", PenKind.SPRAY, 0xFF26A69A.toInt()),
-        DesignPen("glow_soft", "هاله نرم", PenKind.GLOW, 0xFF7C4DFF.toInt()),
-        DesignPen("sparkle_dense", "درخشش پر", PenKind.SPARKLE, 0xFFFFB300.toInt()),
-        DesignPen("ribbon_thin", "روبان ظریف", PenKind.RIBBON, 0xFFD81B60.toInt()),
-        DesignPen("wave_soft", "موج نرم", PenKind.WAVE, 0xFF1E88E5.toInt())
+        DesignPen("glow", "هاله‌نور", PenKind.GLOW, 0xFF82B1FF.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }
@@ -417,10 +426,131 @@ object FreeDesignPens {
                     prev = pt
                 }
             }
+            PenKind.BEADS, PenKind.NEON_DOTS, PenKind.FAN_BRUSH, PenKind.STRIPES, PenKind.STAR_STAMP,
+            PenKind.TWINKLE, PenKind.TUBE, PenKind.SPARKLER, PenKind.FLAT_BRUSH, PenKind.RINGS,
+            PenKind.FIREWORK, PenKind.BUBBLES, PenKind.GLOSSY_HEART, PenKind.SOFT_GLOW, PenKind.FLAME,
+            PenKind.SNOW, PenKind.CONFETTI, PenKind.CHAIN, PenKind.GALAXY ->
+                FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
 
-    private fun strokePaint(color: Int, alpha: Int, width: Float, cap: Paint.Cap) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // ---------- رنگ‌آمیزی تکه‌ای: رنگین‌کمان و چندرنگی برای همهٔ قلم‌ها ----------
+
+    /**
+     * ضربه را با سبک رنگ داده‌شده می‌کشد. تک‌رنگ مستقیم کشیده می‌شود؛ رنگین‌کمان و چندرنگی
+     * مسیر را به تکه‌های کوتاه می‌شکند و هر تکه را با رنگ همان نقطه از مسیر می‌کشد.
+     */
+    fun drawStyled(
+        canvas: Canvas,
+        points: List<StrokePoint>,
+        pen: DesignPen,
+        style: PenColorStyle,
+        size: Float,
+        alpha: Int,
+        rng: Random
+    ) {
+        if (points.isEmpty()) return
+        if (pen.kind == PenKind.ERASER) {
+            draw(canvas, points, pen, Color.BLACK, size, alpha, rng)
+            return
+        }
+        // قلم رنگین‌کمانِ قدیمی همان ماژیک است با سبک رنگ انتخابی
+        val eff = if (pen.kind == PenKind.RAINBOW) byId("marker") else pen
+        if (style.isSolid() || points.size < 3) {
+            draw(canvas, points, eff, style.firstColor(), size, alpha, rng)
+            return
+        }
+        val a = alpha.coerceIn(0, 255)
+        val chunks = splitChunks(points, chunkLength(eff.kind, size), style)
+        val base = rng.nextInt()
+        val passes = passCount(eff.kind)
+        for (pass in 0 until passes) {
+            for ((idx, ch) in chunks.withIndex()) {
+                val r = Random(base + idx)
+                if (passes == 1) {
+                    draw(canvas, ch.first, eff, ch.second, size, a, r)
+                } else {
+                    drawPass(canvas, ch.first, eff.kind, ch.second, size, a, r, pass)
+                }
+            }
+        }
+    }
+
+    private fun passCount(kind: PenKind): Int = when (kind) {
+        PenKind.NEON, PenKind.GLOW -> 2
+        else -> FreeDesignPensExtra.passCount(kind)
+    }
+
+    private fun drawPass(
+        canvas: Canvas,
+        pts: List<StrokePoint>,
+        kind: PenKind,
+        color: Int,
+        size: Float,
+        a: Int,
+        rng: Random,
+        pass: Int
+    ) {
+        if (kind == PenKind.NEON || kind == PenKind.GLOW) {
+            if (pass == 0) {
+                val glow = strokePaint(color, (a * 0.45f).toInt(), size * 2.8f, Paint.Cap.ROUND)
+                glow.maskFilter = BlurMaskFilter(size * 1.1f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(smoothPath(pts), glow)
+            } else {
+                canvas.drawPath(smoothPath(pts), strokePaint(Color.WHITE, a, size * 0.55f, Paint.Cap.ROUND))
+                canvas.drawPath(smoothPath(pts), strokePaint(color, a, size * 0.9f, Paint.Cap.ROUND))
+            }
+        } else {
+            FreeDesignPensExtra.draw(canvas, pts, kind, color, size, a, rng, pass)
+        }
+    }
+
+    private fun chunkLength(kind: PenKind, size: Float): Float {
+        val extraStep = FreeDesignPensExtra.stampStep(kind, size)
+        if (extraStep > 0f) return maxOf(extraStep, 26f)
+        return when (kind) {
+            PenKind.DOTTED, PenKind.DASHED, PenKind.HEART, PenKind.STAR, PenKind.FLOWER, PenKind.LEAF,
+            PenKind.CIRCLE, PenKind.SQUARE, PenKind.GLITTER, PenKind.SPARKLE, PenKind.PIXEL,
+            PenKind.MOSAIC, PenKind.FUR, PenKind.LIGHTNING -> maxOf(size * 1.6f, 26f)
+            PenKind.FAN_BRUSH, PenKind.STRIPES, PenKind.FLAT_BRUSH -> maxOf(size * 0.8f, 14f)
+            else -> (size * 0.45f).coerceIn(5f, 12f)
+        }
+    }
+
+    private fun splitChunks(
+        points: List<StrokePoint>,
+        chunkLen: Float,
+        style: PenColorStyle
+    ): List<Pair<List<StrokePoint>, Int>> {
+        val total = pathLength(points)
+        var len = chunkLen.coerceAtLeast(3f)
+        if (total / len > 220f) len = total / 220f
+        val out = ArrayList<Pair<List<StrokePoint>, Int>>()
+        var cur = ArrayList<StrokePoint>()
+        cur.add(points[0])
+        var acc = 0f
+        var startDist = 0f
+        var dist = 0f
+        for (i in 1 until points.size) {
+            val p = points[i]
+            val q = points[i - 1]
+            val d = hypot((p.x - q.x).toDouble(), (p.y - q.y).toDouble()).toFloat()
+            dist += d
+            acc += d
+            cur.add(p)
+            if (acc >= len) {
+                out.add(cur to style.colorAt(startDist + acc / 2f))
+                cur = ArrayList()
+                cur.add(p)
+                startDist = dist
+                acc = 0f
+            }
+        }
+        if (cur.size >= 2 || out.isEmpty()) out.add(cur to style.colorAt(startDist + acc / 2f))
+        return out
+    }
+
+    internal fun strokePaint(color: Int, alpha: Int, width: Float, cap: Paint.Cap) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         this.alpha = alpha.coerceIn(0, 255)
         style = Paint.Style.STROKE
@@ -429,13 +559,13 @@ object FreeDesignPens {
         strokeJoin = Paint.Join.ROUND
     }
 
-    private fun fillPaint(color: Int, alpha: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    internal fun fillPaint(color: Int, alpha: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         this.alpha = alpha.coerceIn(0, 255)
         style = Paint.Style.FILL
     }
 
-    private fun smoothPath(points: List<StrokePoint>): Path {
+    internal fun smoothPath(points: List<StrokePoint>): Path {
         val path = Path()
         if (points.isEmpty()) return path
         path.moveTo(points[0].x, points[0].y)
@@ -459,7 +589,7 @@ object FreeDesignPens {
         return smoothPath(j)
     }
 
-    private fun sample(points: List<StrokePoint>, step: Float): List<StrokePoint> {
+    internal fun sample(points: List<StrokePoint>, step: Float): List<StrokePoint> {
         if (points.isEmpty()) return emptyList()
         val out = ArrayList<StrokePoint>()
         var last = points[0]
@@ -475,7 +605,7 @@ object FreeDesignPens {
         return out
     }
 
-    private fun pathLength(points: List<StrokePoint>): Float {
+    internal fun pathLength(points: List<StrokePoint>): Float {
         var n = 0f
         for (i in 1 until points.size) {
             n += hypot((points[i].x - points[i - 1].x).toDouble(), (points[i].y - points[i - 1].y).toDouble()).toFloat()
@@ -483,7 +613,7 @@ object FreeDesignPens {
         return n
     }
 
-    private fun drawStar(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
+    internal fun drawStar(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
         val path = Path()
         for (i in 0 until 10) {
             val ang = Math.toRadians(-90.0 + i * 36.0)
@@ -496,7 +626,7 @@ object FreeDesignPens {
         canvas.drawPath(path, paint)
     }
 
-    private fun drawHeart(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
+    internal fun drawHeart(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
         val path = Path()
         path.moveTo(x, y + r * 0.35f)
         path.cubicTo(x - r * 1.2f, y - r * 0.35f, x - r * 0.5f, y - r * 1.1f, x, y - r * 0.35f)
@@ -544,7 +674,9 @@ data class DesignStroke(
     val seed: Int,
     val startTime: Long,
     /** ضربه‌های یک لمس (مثلاً اصل + آینه‌ها در حالت تقارن) شمارهٔ گروه یکسان دارند. */
-    val group: Int = 0
+    val group: Int = 0,
+    /** سبک رنگ ضربه (تک‌رنگ، رنگین‌کمان یا چندرنگی). */
+    val style: PenColorStyle = PenColorStyle.solid(color)
 ) {
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
 }

@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,48 +26,33 @@ object FreeDesignProject {
     const val JSON_NAME = "project.json"
     const val BG_NAME = "bg.jpg"
     const val THUMB_NAME = "thumb.jpg"
-    private const val VERSION = 2
+    const val NAME_FILE = "name.txt"
+    private const val VERSION = 1
 
     class Loaded(
         val designMode: Boolean,
         val script: AncientScript,
-        val letters: List<String>
+        val letters: List<String>,
+        val useAppFont: Boolean = false
     )
 
     fun isProject(dir: File): Boolean = dir.isDirectory && File(dir, JSON_NAME).exists()
 
-    fun getName(dir: File): String {
-        val fallback = "طراحی بدون نام"
-        return try {
-            val value = JSONObject(File(dir, JSON_NAME).readText(Charsets.UTF_8))
-                .optString("name", "")
-                .trim()
-            if (value.isNotEmpty()) value else fallback
-        } catch (_: Exception) {
-            fallback
-        }
+    /** نام دلخواه پروژه (اگر کاربر نام گذاشته باشد). */
+    fun readName(dir: File): String? = try {
+        val f = File(dir, NAME_FILE)
+        if (f.exists()) f.readText(Charsets.UTF_8).trim().ifEmpty { null } else null
+    } catch (_: Exception) {
+        null
     }
 
-    fun rename(dir: File, name: String): Boolean {
-        if (!isProject(dir)) return false
-        val clean = name.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
-        if (clean.isEmpty()) return false
-        return try {
-            val file = File(dir, JSON_NAME)
-            val root = JSONObject(file.readText(Charsets.UTF_8))
-            root.put("name", clean)
-            val tmp = File(dir, "$JSON_NAME.tmp")
-            tmp.writeText(root.toString(), Charsets.UTF_8)
-            if (file.exists()) file.delete()
-            if (!tmp.renameTo(file)) {
-                file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
-                tmp.delete()
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
+    fun writeName(dir: File, name: String) {
+        dir.mkdirs()
+        File(dir, NAME_FILE).writeText(name.trim(), Charsets.UTF_8)
     }
+
+    private fun kindOf(i: Int): PenColorStyle.Kind =
+        PenColorStyle.Kind.values().getOrElse(i) { PenColorStyle.Kind.SOLID }
 
     private fun r4(v: Float): Double = (v * 10000f).roundToInt() / 10000.0
 
@@ -84,7 +70,7 @@ object FreeDesignProject {
         bgSnapshot: Bitmap?,
         writeBackground: Boolean,
         thumb: Bitmap?,
-        projectName: String = "طراحی بدون نام"
+        useAppFont: Boolean = false
     ): Boolean {
         val w = canvas.width.toFloat()
         val h = canvas.height.toFloat()
@@ -93,7 +79,6 @@ object FreeDesignProject {
 
         val root = JSONObject()
         root.put("v", VERSION)
-        root.put("name", projectName.trim().ifEmpty { "طراحی بدون نام" })
         root.put("w", w.toInt())
         root.put("h", h.toInt())
         root.put("designMode", designMode)
@@ -105,10 +90,17 @@ object FreeDesignProject {
         root.put("letterGap", r4(canvas.letterGap))
         root.put("offX", r4(canvas.letterOffsetX / w))
         root.put("offY", r4(canvas.letterOffsetY / h))
-        root.put("bgColor", canvas.bgColor)
+        root.put("bgColor", canvas.bgStyle.color)
+        root.put("bgKind", canvas.bgStyle.kind.ordinal)
+        root.put("bgPal", canvas.bgStyle.palette)
+        root.put("bgDir", canvas.bgDir)
         root.put("bgAlpha", canvas.bgAlpha)
+        root.put("useAppFont", useAppFont)
         root.put("penId", canvas.pen.id)
-        root.put("penColor", canvas.penColor)
+        root.put("penDefault", canvas.useDefaultPenStyle)
+        root.put("penKind", canvas.penStyle.kind.ordinal)
+        root.put("penColor", canvas.penStyle.color)
+        root.put("penPal", canvas.penStyle.palette)
         root.put("penSize", r4(canvas.penSize / w))
         root.put("penAlpha", canvas.penAlpha)
         root.put("symmetry", canvas.symmetry.name)
@@ -120,6 +112,9 @@ object FreeDesignProject {
             o.put("g", s.group)
             o.put("pen", s.penId)
             o.put("c", s.color)
+            o.put("k", s.style.kind.ordinal)
+            o.put("sc", s.style.color)
+            o.put("pal", s.style.palette)
             o.put("s", r4(s.size / w))
             o.put("a", s.alpha)
             o.put("seed", s.seed)
@@ -180,14 +175,25 @@ object FreeDesignProject {
             for (i in 0 until a.length()) letters.add(a.getString(i))
         }
         val designMode = root.optBoolean("designMode", true)
+        val useAppFont = root.optBoolean("useAppFont", false)
 
         canvas.letterAlpha = root.optInt("letterAlpha", 255)
         canvas.letterColor = root.optInt("letterColor", canvas.letterColor)
         canvas.letterGap = root.optDouble("letterGap", 0.18).toFloat()
-        canvas.bgColor = root.optInt("bgColor", canvas.bgColor)
+        canvas.bgStyle = PenColorStyle(
+            kindOf(root.optInt("bgKind", 0)),
+            root.optInt("bgColor", Color.WHITE),
+            root.optString("bgPal", "")
+        )
+        canvas.bgDir = root.optInt("bgDir", 0)
         canvas.bgAlpha = root.optInt("bgAlpha", 255)
         canvas.pen = FreeDesignPens.byId(root.optString("penId", "marker"))
-        canvas.penColor = root.optInt("penColor", canvas.penColor)
+        canvas.useDefaultPenStyle = root.optBoolean("penDefault", true)
+        canvas.penStyle = PenColorStyle(
+            kindOf(root.optInt("penKind", 0)),
+            root.optInt("penColor", Color.RED),
+            root.optString("penPal", "")
+        )
         canvas.penAlpha = root.optInt("penAlpha", 255)
         canvas.symmetry = try {
             FreeDesignCanvasView.Symmetry.valueOf(root.optString("symmetry", "OFF"))
@@ -196,15 +202,11 @@ object FreeDesignProject {
         }
 
         val bgFile = File(dir, BG_NAME)
-        val oldBackground = canvas.bgBitmap
         canvas.bgBitmap = if (bgFile.exists()) {
             try { BitmapFactory.decodeFile(bgFile.absolutePath) } catch (_: Exception) { null }
         } else null
-        if (oldBackground != null && oldBackground !== canvas.bgBitmap) {
-            try { oldBackground.recycle() } catch (_: Exception) {}
-        }
 
-        val loaded = Loaded(designMode, script, letters)
+        val loaded = Loaded(designMode, script, letters, useAppFont)
 
         canvas.runWhenSized {
             val w = canvas.width.toFloat()
@@ -235,16 +237,19 @@ object FreeDesignProject {
                         k += 3
                     }
                     if (pts.isEmpty()) continue
+                    val sc = o.optInt("sc", o.optInt("c", Color.WHITE))
+                    val style = PenColorStyle(kindOf(o.optInt("k", 0)), sc, o.optString("pal", ""))
                     list.add(
                         DesignStroke(
                             points = pts,
                             penId = o.optString("pen", "marker"),
-                            color = o.optInt("c", canvas.penColor),
+                            color = style.firstColor(),
                             size = (o.optDouble("s", 0.02) * w).toFloat().coerceAtLeast(2f),
                             alpha = o.optInt("a", 255),
                             seed = o.optInt("seed", i),
                             startTime = st,
-                            group = o.optInt("g", 0)
+                            group = o.optInt("g", 0),
+                            style = style
                         )
                     )
                 }

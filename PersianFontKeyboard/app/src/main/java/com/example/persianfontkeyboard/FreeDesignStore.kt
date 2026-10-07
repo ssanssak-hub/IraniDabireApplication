@@ -12,8 +12,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 object FreeDesignStore {
 
@@ -118,7 +116,6 @@ object FreeDesignStore {
             "gif" -> "image/gif"
             "mp4" -> "video/mp4"
             "webm" -> "video/webm"
-            "zip" -> "application/zip"
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         }
     }
@@ -128,38 +125,6 @@ object FreeDesignStore {
         return m.startsWith("video/") || file.extension.equals("gif", true)
     }
 
-    fun createShareArchive(context: Context, files: List<File>): File {
-        if (files.isEmpty()) throw IllegalArgumentException("No files")
-        val shareDir = File(dir(context), ".shared").apply { mkdirs() }
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        val archive = File(shareDir, "designs_shared_$stamp.zip")
-        ZipOutputStream(archive.outputStream().buffered()).use { zip ->
-            files.forEachIndexed { index, file ->
-                if (!file.exists()) return@forEachIndexed
-                val baseName = sanitizeArchiveName(
-                    if (file.isDirectory && FreeDesignProject.isProject(file))
-                        FreeDesignProject.getName(file) else file.name
-                ).ifEmpty { "design_$index" }
-                if (file.isDirectory) {
-                    file.walkTopDown().filter { it.isFile }.forEach { child ->
-                        val rel = child.relativeTo(file).invariantSeparatorsPath
-                        zip.putNextEntry(ZipEntry("$baseName/$rel"))
-                        child.inputStream().use { it.copyTo(zip) }
-                        zip.closeEntry()
-                    }
-                } else {
-                    zip.putNextEntry(ZipEntry(baseName))
-                    file.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
-            }
-        }
-        return archive
-    }
-
-    private fun sanitizeArchiveName(value: String): String =
-        value.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
-
     fun shareIntent(context: Context, file: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -168,6 +133,35 @@ object FreeDesignStore {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(send, "اشتراک‌گذاری طراحی")
+    }
+
+    /** اشتراک چند فایل خروجی با هم (پروژه‌ها شامل نمی‌شوند). */
+    fun shareMultipleIntent(context: Context, files: List<File>): Intent {
+        val uris = ArrayList<android.net.Uri>()
+        for (f in files) {
+            uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f))
+        }
+        val allImages = files.all { mime(it).startsWith("image/") }
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = if (allImages) "image/*" else "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(send, "اشتراک‌گذاری طراحی‌ها")
+    }
+
+    /** حذف نویسه‌های ممنوع در نام فایل. */
+    fun cleanName(raw: String): String =
+        raw.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), " ").replace(Regex("\\s+"), " ").trim().take(60)
+
+    /** تغییر نام یک خروجی (پسوند حفظ می‌شود). نتیجه: فایل جدید یا null اگر ممکن نبود. */
+    fun renameFile(file: File, newBaseName: String): File? {
+        val base = cleanName(newBaseName)
+        if (base.isEmpty()) return null
+        val ext = file.extension
+        val target = File(file.parentFile, if (ext.isEmpty()) base else "$base.$ext")
+        if (target.exists() && target.absolutePath != file.absolutePath) return null
+        return if (file.renameTo(target)) target else null
     }
 
     fun viewIntent(context: Context, file: File): Intent {
