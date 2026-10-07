@@ -27,11 +27,56 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6          # ← از v4 به v6 ارتقا یافت
+        uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.12'
+          gradle-version: '9.8.0'
           cache-read-only: false
           validate-wrappers: false
+
+      # ═══════════════════════════════════════════════════════
+      # ✅ بررسی خودکار فضای ذخیره‌سازی آرتیفکت‌ها
+      # ═══════════════════════════════════════════════════════
+      - name: Check Artifact Storage Space
+        id: check_space
+        working-directory: ${{ github.workspace }}
+        env:
+          CHECK_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          echo "🔍 در حال بررسی فضای ذخیره‌سازی آرتیفکت‌ها..."
+
+          # دریافت لیست همه مخازن کاربر
+          REPOS=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/user/repos?per_page=100&affiliation=owner&type=all" \
+            | jq -r '.[].full_name' 2>/dev/null)
+
+          if [ -z "$REPOS" ]; then
+            echo "ℹ️ نتوانستم لیست مخازن را بگیرم، فقط مخزن جاری چک می‌شود"
+            REPOS="${{ github.repository }}"
+          fi
+
+          TOTAL_BYTES=0
+          for REPO in $REPOS; do
+            REPO_SIZE=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100" \
+              | jq '[.artifacts[].size_in_bytes] | add // 0' 2>/dev/null)
+            if [ -z "$REPO_SIZE" ] || [ "$REPO_SIZE" = "null" ]; then
+              REPO_SIZE=0
+            fi
+            TOTAL_BYTES=$((TOTAL_BYTES + REPO_SIZE))
+          done
+
+          TOTAL_MB=$((TOTAL_BYTES / 1024 / 1024))
+          echo "📊 فضای مصرفی فعلی: ${TOTAL_MB} MB / 500 MB"
+
+          if [ $TOTAL_MB -lt 450 ]; then
+            echo "✅ فضای کافی وجود دارد؛ آرتیفکت‌ها آپلود خواهند شد"
+            echo "has_space=true" >> $GITHUB_OUTPUT
+          else
+            echo "⚠️ فضای کافی نیست؛ آپلود آرتیفکت‌ها رد می‌شود"
+            echo "has_space=false" >> $GITHUB_OUTPUT
+          fi
 
       # ✅ پاک‌سازی کش خراب
       - name: Clean broken Gradle jars cache
@@ -103,16 +148,13 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "📱 نسخه اپلیکیشن: $VERSION"
 
-      # ✅ تولید Changelog: اول RELEASE_NOTES.md (نوشتهٔ دستی)، بعد پیام کامیت‌ها
+      # ✅ تولید Changelog
       - name: Generate Changelog
         id: changelog
         working-directory: ${{ github.workspace }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
 
-          # ---------- ۱) استفاده از RELEASE_NOTES.md ----------
-          # شرط: فایل وجود داشته باشد و حداقل یک خط "- " داشته باشد.
-          # (دیگر بررسی تغییر فایل نسبت به آخرین tag انجام نمی‌شود)
           USE_NOTES=false
           if [ -f RELEASE_NOTES.md ]; then
             NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' RELEASE_NOTES.md)
@@ -139,7 +181,6 @@ jobs:
             exit 0
           fi
 
-          # ---------- ۲) پشتیبان: پیام کامیت‌ها ----------
           if [ -z "$PREV_TAG" ]; then
             echo "📝 هیچ tag قبلی نیست، ۲۰ commit آخر رو استفاده می‌کنیم"
             COMMITS=$(git log --no-merges --pretty=format:"%s" -20)
@@ -148,7 +189,6 @@ jobs:
             COMMITS=$(git log --no-merges --pretty=format:"%s" ${PREV_TAG}..HEAD)
           fi
 
-          # حذف پیام‌های پیش‌فرض و بی‌ارزش گیت‌هاب (Update X.kt ، Add files via upload ، ...)
           COMMITS=$(echo "$COMMITS" | grep -vE "^(Update|Create|Delete|Rename|Add|Upload|Move) .*\.[A-Za-z0-9]{1,6}$|^(Add|Upload) (files|file|folder) via upload|^Merge |^Revert |\[skip ci\]" || true)
 
           FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || true)
@@ -157,7 +197,6 @@ jobs:
           STYLE=$(echo "$COMMITS" | grep -E "^(style|refactor|perf)(\(.+\))?:" | sed -E 's/^(style|refactor|perf)(\(.+\))?:\s*/- 🔧 /' || true)
           OTHERS=$(echo "$COMMITS" | grep -vE "^(feat|fix|docs|style|refactor|perf|chore|build|ci)(\(.+\))?:" | grep -v '^[[:space:]]*$' | sed 's/^/- /' || true)
 
-          # اگر هیچ مورد معناداری نماند، یک خط عمومی بگذار تا changelog خالی نباشد
           if [ -z "$FEATURES$FIXES$DOCS$STYLE$OTHERS" ]; then
             STYLE="- 🔧 بهبودهای جزئی و افزایش پایداری برنامه"
           fi
@@ -241,15 +280,18 @@ jobs:
           echo "✅ فایل‌ها آماده شدند:"
           ls -la renamed/
 
+      # ✅ آپلود لاگ (فقط اگر فضا کافی باشد)
       - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v7                 # ← از v4 به v7 ارتقا یافت
+        if: always() && steps.check_space.outputs.has_space == 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: build-log
           path: PersianFontKeyboard/build.log
 
+      # ✅ آپلود APK (فقط اگر فضا کافی باشد)
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v7                 # ← از v4 به v7 ارتقا یافت
+        if: steps.check_space.outputs.has_space == 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: dabire_irani_apk_${{ steps.app_version.outputs.VERSION }}
           path: |
@@ -280,7 +322,6 @@ jobs:
         run: |
           echo "📤 در حال آپلود به مایکت..."
 
-          # مرحله ۱: درخواست ایجاد نسخه جدید
           RESPONSE=$(curl -s -X POST \
             -H "X-Access-Token: ${MYKET_TOKEN}" \
             -H "Content-Type: application/json" \
@@ -294,7 +335,6 @@ jobs:
             echo "پاسخ سرور: $RESPONSE"
             echo "👉 لطفاً با پشتیبانی مایکت (support@myket.ir) تماس بگیرید."
           else
-            # مرحله ۲: آپلود فایل APK
             UPLOAD_RESP=$(curl -s -X PUT \
               -H "X-Access-Token: ${MYKET_TOKEN}" \
               --data-binary @"${APK_PATH}" \
@@ -335,7 +375,7 @@ jobs:
       # بخش ۲: ساخت Release جدید در مخزن مبدأ (APK + AAB + Changelog)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
-        uses: softprops/action-gh-release@v3              # ← از v2 به v3 ارتقا یافت
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
@@ -392,7 +432,7 @@ jobs:
       # بخش ۴: ساخت Release جدید در مخزن مقصد (فقط APK + Changelog)
       # ═══════════════════════════════════════════════════════
       - name: Create Release in secondary repo
-        uses: softprops/action-gh-release@v3              # ← از v2 به v3 ارتقا یافت
+        uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.DESTINATION_REPO_TOKEN }}
           repository: ssanssak-hub/Ancient-Iranian-script-download-
@@ -517,9 +557,7 @@ jobs:
 
           echo "✅ README ساخته شد"
 
-          # ═══════════════════════════════════════════════════════
           # فشرده‌سازی خودکار اسکرین‌شات‌ها
-          # ═══════════════════════════════════════════════════════
           echo "🗜️ در حال فشرده‌سازی اسکرین‌شات‌ها..."
           mkdir -p /tmp/optimized_screenshots
 
@@ -529,7 +567,6 @@ jobs:
               FILENAME=$(basename "$IMG")
               ORIGINAL_SIZE=$(du -h "$IMG" | cut -f1)
 
-              # ✅ تشخیص خودکار convert یا magick
               if command -v convert &> /dev/null; then
                 convert "$IMG" -resize 480x\> -strip -quality 85 \
                   "/tmp/optimized_screenshots/$FILENAME"
@@ -552,9 +589,7 @@ jobs:
             echo "⚠️ پوشه screenshots وجود ندارد"
           fi
 
-          # ═══════════════════════════════════════════════════════
           # آپلود اسکرین‌شات‌های فشرده‌شده
-          # ═══════════════════════════════════════════════════════
           echo "📸 در حال آپلود اسکرین‌شات‌ها..."
           for IMG in /tmp/optimized_screenshots/*; do
             [ -f "$IMG" ] || continue
@@ -595,9 +630,7 @@ jobs:
             fi
           done
 
-          # ═══════════════════════════════════════════════════════
           # آپلود README
-          # ═══════════════════════════════════════════════════════
           base64 -w 0 README.md > /tmp/readme_b64.txt
 
           FILE_SHA=$(curl -s \
@@ -633,7 +666,7 @@ jobs:
           fi
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۵.۵: همگام‌سازی فونت‌ها به ریپوی WebIraniDabire (آپلود + حذف)
+      # بخش ۵.۵: همگام‌سازی فونت‌ها به ریپوی WebIraniDabire
       # ═══════════════════════════════════════════════════════
       - name: Sync fonts to WebIraniDabire repo
         working-directory: ${{ github.workspace }}
@@ -648,7 +681,6 @@ jobs:
             exit 1
           fi
 
-          # ───────────── فونت‌های محلی (اندروید) ─────────────
           FONT_FILES=$(find "$FONTS_DIR" -maxdepth 1 -type f \
             \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) \
             | sort)
@@ -666,7 +698,6 @@ jobs:
           fi
           echo ""
 
-          # ───────────── فونت‌های ریموت (WebIraniDabire/fonts) ─────────────
           echo "🌐 خواندن لیست فونت‌های ریموت..."
           REMOTE_JSON=$(curl -s \
             -H "Authorization: token $WEB_REPO_TOKEN" \
@@ -686,7 +717,6 @@ jobs:
           fi
           echo ""
 
-          # ───────────── حذف فونت‌های اضافی از وب ─────────────
           if [ -n "$REMOTE_NAMES" ]; then
             while IFS= read -r REMOTE_NAME; do
               [ -z "$REMOTE_NAME" ] && continue
@@ -723,7 +753,6 @@ jobs:
             done <<< "$REMOTE_NAMES"
           fi
 
-          # ───────────── ساخت آرایه JSON از فونت‌های محلی ─────────────
           JSON_ARRAY="["
           FIRST=true
           if [ -n "$FONT_FILES" ]; then
@@ -743,7 +772,6 @@ jobs:
           echo "📄 محتوای fonts.json جدید: $JSON_ARRAY"
           echo ""
 
-          # ───────────── آپلود هر فونت ─────────────
           if [ -n "$FONT_FILES" ]; then
             for F in $FONT_FILES; do
               NAME=$(basename "$F")
@@ -784,7 +812,6 @@ jobs:
             done
           fi
 
-          # ───────────── آپلود fonts.json ─────────────
           echo ""
           echo "📄 در حال آپلود fonts.json ..."
           printf '%s' "$JSON_ARRAY" > /tmp/fonts.json
@@ -837,6 +864,7 @@ jobs:
           APK_SIZE: ${{ steps.files.outputs.APK_SIZE }}
           CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
           STATUS: ${{ job.status }}
+          HAS_SPACE: ${{ steps.check_space.outputs.has_space }}
         run: |
           if [ "$STATUS" = "success" ]; then
             EMOJI="✅"
@@ -846,10 +874,16 @@ jobs:
             TITLE="بیلد دبیره ایرانی ناموفق بود!"
           fi
 
+          STORAGE_MSG=""
+          if [ "$HAS_SPACE" = "false" ]; then
+            STORAGE_MSG="
+          ⚠️ *توجه:* فضای آرتیفکت پر بود؛ آپلود آرتیفکت‌ها رد شد."
+          fi
+
           MESSAGE="${EMOJI} *${TITLE}*
 
           📦 نسخه: \`${VERSION}.${BUILD_NUM}\`
-          📊 حجم APK: ${APK_SIZE:-نامشخص}
+          📊 حجم APK: ${APK_SIZE:-نامشخص}${STORAGE_MSG}
 
           🔗 [📥 دانلود از GitHub](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
 
