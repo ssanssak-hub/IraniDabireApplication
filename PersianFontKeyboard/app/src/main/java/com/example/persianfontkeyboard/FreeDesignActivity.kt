@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,8 +16,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.GridLayout
@@ -33,6 +37,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.TooltipCompat
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import kotlin.concurrent.thread
@@ -55,8 +60,17 @@ class FreeDesignActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PROJECT = "free_design_project_dir"
+
+        /** متنی که از صفحهٔ اصلی یا مبدل دبیره به طراحی آزاد فرستاده می‌شود. */
+        const val EXTRA_TEXT = "free_design_text"
+
+        /** نام دبیره (AncientScript.name) برای متن فرستاده‌شده؛ اگر خالی باشد از روی خود متن تشخیص داده می‌شود. */
+        const val EXTRA_SCRIPT = "free_design_script"
         private const val PREFS = "free_design_prefs"
         private const val KEY_SCALE = "export_scale"
+        private const val KEY_KB_SCRIPT = "keyboard_last_script"
+        private const val APP_KEYBOARD_TITLE = "کیبورد اپلیکیشن"
+        private const val MAX_LETTERS = 200
     }
 
     private lateinit var canvas: FreeDesignCanvasView
@@ -82,7 +96,21 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private var playBtn: ImageButton? = null
     private var moveBtn: ImageButton? = null
-    private var symBtn: Button? = null
+    private var eraserBtn: ImageButton? = null
+    private var penBeforeEraser: DesignPen? = null
+
+    /** true یعنی به‌جای دبیره‌های باستانی، «کیبورد اپلیکیشن» انتخاب شده و حروف از خود کیبورد می‌آیند. */
+    private var appKeyboardMode = false
+
+    private lateinit var kbPanel: View
+    private lateinit var kbInfo: TextView
+    private lateinit var kbInput: EditText
+    private lateinit var kbView: CustomKeyboardView
+    private lateinit var kbScroll: ScrollView
+    private var kbLoaded = false
+    private var kbLoading = false
+    private var kbLetterMode = true
+    private var kbInternal = false
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
     private val penPreviews = HashMap<String, Bitmap>()
 
@@ -123,7 +151,9 @@ class FreeDesignActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareLastOrPrompt() }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { tryExit() }
+            override fun handleOnBackPressed() {
+                if (::kbPanel.isInitialized && kbPanel.visibility == View.VISIBLE) closeKeyboardPanel() else tryExit()
+            }
         })
 
         canvas.letterTypeface = AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
@@ -142,12 +172,21 @@ class FreeDesignActivity : AppCompatActivity() {
         buildSliders()
         buildActions()
         applyMode()
+        setupKeyboardPanel()
+
+        val incomingText = intent.getStringExtra(EXTRA_TEXT)
+        val incomingScript = intent.getStringExtra(EXTRA_SCRIPT)
+        val applyIncoming: () -> Unit = {
+            if (!incomingText.isNullOrBlank()) applyIncomingText(incomingText, incomingScript)
+        }
 
         val projectPath = intent.getStringExtra(EXTRA_PROJECT)
         if (projectPath != null) {
             openProject(File(projectPath))
         } else if (savedInstanceState == null && FreeDesignStore.hasDraft(this)) {
-            askRestoreDraft()
+            askRestoreDraft(applyIncoming)
+        } else if (savedInstanceState == null) {
+            applyIncoming()
         }
     }
 
@@ -212,34 +251,40 @@ class FreeDesignActivity : AppCompatActivity() {
         val script = selectedScript
         val list = letters.toList()
         val writeBg = bgChanged || !File(dir, FreeDesignProject.BG_NAME).exists()
+        val appKb = appKeyboardMode
         thread {
             try {
-                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, null, false)
+                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, null, appKb)
                 FreeDesignProject.writeName(dir, "پیش‌نویس")
             } catch (_: Exception) {
             }
         }
     }
 
-    private fun askRestoreDraft() {
+    private fun askRestoreDraft(after: (() -> Unit)? = null) {
         AlertDialog.Builder(this)
             .setTitle("پیش‌نویس ذخیره‌نشده")
             .setMessage("طراحی قبلی شما ذخیره نشده بود. ادامه می‌دهید؟")
             .setCancelable(false)
             .setPositiveButton("ادامهٔ طراحی قبلی") { _, _ ->
-                openProject(FreeDesignStore.draftDir(this), isDraft = true)
+                openProject(FreeDesignStore.draftDir(this), isDraft = true, after = after)
             }
-            .setNegativeButton("طراحی جدید") { _, _ -> FreeDesignStore.clearDraft(this) }
+            .setNegativeButton("طراحی جدید") { _, _ ->
+                FreeDesignStore.clearDraft(this)
+                after?.invoke()
+            }
             .show()
     }
 
     // ---------- پروژه ----------
 
-    private fun openProject(dir: File, isDraft: Boolean = false) {
+    private fun openProject(dir: File, isDraft: Boolean = false, after: (() -> Unit)? = null) {
         stopPlay()
+        closeKeyboardPanel()
         val ok = FreeDesignProject.load(dir, canvas) { loaded ->
             designModeScript = loaded.designMode
             selectedScript = loaded.script
+            appKeyboardMode = loaded.useAppFont
             letters.clear()
             letters.addAll(loaded.letters)
             applyMode()
@@ -249,6 +294,7 @@ class FreeDesignActivity : AppCompatActivity() {
             buildActions()
             dirty = isDraft
             bgChanged = true
+            after?.invoke()
         }
         if (!ok) {
             Toast.makeText(this, "باز کردن پروژه ممکن نشد", Toast.LENGTH_SHORT).show()
@@ -311,10 +357,11 @@ class FreeDesignActivity : AppCompatActivity() {
         } catch (_: Throwable) {
             null
         }
+        val appKb = appKeyboardMode
         val loading = progress("در حال ذخیرهٔ پروژه…")
         thread {
             val ok = try {
-                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, thumb, false).also { ok ->
+                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, thumb, appKb).also { ok ->
                     if (ok) FreeDesignProject.writeName(dir, projectName)
                 }
             } catch (_: Exception) {
@@ -341,6 +388,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun newDesign() {
         confirmDiscardThen {
             stopPlay()
+            closeKeyboardPanel()
             canvas.clearInk()
             letters.clear()
             canvas.letterOffsetX = 0f
@@ -421,7 +469,7 @@ class FreeDesignActivity : AppCompatActivity() {
             })
         }
         addBar("شفافیت قلم", 255, canvas.penAlpha) { canvas.penAlpha = it.coerceAtLeast(10) }
-        addBar("فاصلهٔ حروف", 100, (canvas.letterGap * 100).toInt()) {
+        addBar("فاصلهٔ حروف (صفر = اتصال طبیعی حروف)", 100, (canvas.letterGap * 100).toInt()) {
             canvas.letterGap = it / 100f
             markDirty()
         }
@@ -437,17 +485,19 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun buildScriptStrip() {
         scriptStrip.removeAllViews()
         scriptStrip.addView(chip("مدل دبیره", designModeScript) {
+            closeKeyboardPanel()
             designModeScript = true
             applyMode()
             buildScriptStrip()
         })
         scriptStrip.addView(chip("مدل آزاد", !designModeScript) {
+            closeKeyboardPanel()
             designModeScript = false
             applyMode()
             buildScriptStrip()
         })
         if (designModeScript) {
-            scriptStrip.addView(chip(selectedScript.title, true) { showScriptPicker() })
+            scriptStrip.addView(chip(if (appKeyboardMode) APP_KEYBOARD_TITLE else selectedScript.title, true) { showScriptPicker() })
             scriptStrip.addView(chip(letterChipLabel(), letters.isNotEmpty()) { showLetterPicker() })
             scriptStrip.addView(chip("نوشتن متن", false) { showTypeTextDialog() })
         }
@@ -456,9 +506,37 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun letterChipLabel(): String =
         if (letters.isEmpty()) "انتخاب حرف" else "حروف (${letters.size})"
 
+    /**
+     * جهت نوشتن: برای دبیره‌های باستانی از خود دبیره؛ برای «کیبورد اپلیکیشن» از روی نویسه‌های نوشته‌شده
+     * (پهلوی کتابیِ بخش خصوصی هم راست‌به‌چپ حساب می‌شود) و اگر هنوز چیزی نیست از خطِ فعلی کیبورد.
+     */
+    private fun computeRtl(): Boolean {
+        if (!appKeyboardMode) return selectedScript.rtl
+        var strongRtl = false
+        var strongLtr = false
+        for (cluster in letters) {
+            if (cluster.isEmpty()) continue
+            val cp = cluster.codePointAt(0)
+            if (cp in BookPahlavi.PRIVATE_RANGE) {
+                strongRtl = true
+                continue
+            }
+            when (Character.getDirectionality(cp).toInt()) {
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT.toInt(),
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC.toInt() -> strongRtl = true
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT.toInt() -> strongLtr = true
+            }
+        }
+        return when {
+            strongRtl -> true
+            strongLtr -> false
+            else -> if (::kbView.isInitialized) UnicodeScripts.isRtl(kbView.currentScript()) else true
+        }
+    }
+
     private fun applyMode() {
         canvas.scriptMode = designModeScript
-        canvas.rtlLetters = selectedScript.rtl
+        canvas.rtlLetters = computeRtl()
         canvas.letters = if (designModeScript) letters.toList() else emptyList()
         findViewById<HorizontalScrollView>(R.id.scriptStrip).visibility = View.VISIBLE
         canvas.invalidate()
@@ -484,12 +562,19 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun showScriptPicker() {
         val scripts = AncientScript.values()
+        // آخرین گزینه: کیبورد خود اپلیکیشن (همهٔ خط‌های فونت پیش‌فرض)
+        val titles = scripts.map { it.title } + APP_KEYBOARD_TITLE
         AlertDialog.Builder(this)
             .setTitle("انتخاب دبیره")
-            .setItems(scripts.map { it.title }.toTypedArray()) { _, which ->
-                selectedScript = scripts[which]
+            .setItems(titles.toTypedArray()) { _, which ->
+                closeKeyboardPanel()
+                if (which >= scripts.size) {
+                    appKeyboardMode = true
+                } else {
+                    appKeyboardMode = false
+                    selectedScript = scripts[which]
+                }
                 letters.clear()
-                canvas.rtlLetters = selectedScript.rtl
                 canvas.letterOffsetX = 0f
                 canvas.letterOffsetY = 0f
                 markDirty()
@@ -505,8 +590,13 @@ class FreeDesignActivity : AppCompatActivity() {
      * پس حرف تکراری و ترتیب دلخواه ممکن است.
      */
     private fun showLetterPicker() {
+        if (appKeyboardMode) {
+            openKeyboardPanel(letterMode = true)
+            return
+        }
         val entries = ScriptConverter.alphabet(selectedScript).filter { it.show == null }
         val working = ArrayList(letters)
+        val original = letters.toList()
         val tf = canvas.letterTypeface
 
         val box = LinearLayout(this).apply {
@@ -527,11 +617,17 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        fun updatePreview() {
+        fun updatePreview(applyToCanvas: Boolean = true) {
             preview.text = if (working.isEmpty()) "" else working.joinToString("")
             preview.hint = "حروف را لمس کنید"
+            if (!applyToCanvas) return
+            // اعمال خودکار روی بوم: با افزودن یا حذف هر حرف، اتصال بقیه دوباره محاسبه می‌شود
+            letters.clear()
+            letters.addAll(working)
+            markDirty()
+            applyMode()
         }
-        updatePreview()
+        updatePreview(applyToCanvas = false)
         box.addView(preview, LinearLayout.LayoutParams(-1, -2))
 
         val toolRow = LinearLayout(this).apply {
@@ -606,12 +702,27 @@ class FreeDesignActivity : AppCompatActivity() {
                 applyMode()
                 buildScriptStrip()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton("انصراف") { _, _ ->
+                letters.clear()
+                letters.addAll(original)
+                applyMode()
+                buildScriptStrip()
+            }
+            .setOnCancelListener {
+                letters.clear()
+                letters.addAll(original)
+                applyMode()
+                buildScriptStrip()
+            }
             .show()
     }
 
     /** متن فارسی/لاتین را می‌گیرد، با همان مبدل برنامه به دبیره برمی‌گرداند و حروفش را روی بوم می‌گذارد. */
     private fun showTypeTextDialog() {
+        if (appKeyboardMode) {
+            openKeyboardPanel(letterMode = false)
+            return
+        }
         val input = EditText(this).apply {
             hint = "واژه را فارسی یا لاتین بنویسید"
             setSingleLine(true)
@@ -636,7 +747,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     Toast.makeText(this, "این متن به دبیره تبدیل نشد", Toast.LENGTH_SHORT).show()
                 } else {
                     letters.clear()
-                    letters.addAll(glyphs.take(40))
+                    letters.addAll(glyphs.take(MAX_LETTERS))
                     markDirty()
                     applyMode()
                     buildScriptStrip()
@@ -659,14 +770,249 @@ class FreeDesignActivity : AppCompatActivity() {
                 type == Character.ENCLOSING_MARK.toInt() ||
                 type == Character.COMBINING_SPACING_MARK.toInt()
             when {
+                // نشانه‌های جهت‌دهی (RLO/PDF) فقط برای نمایش در ویرایشگرند؛ جهت را خود بوم اعمال می‌کند
+                cp == 0x202E || cp == 0x202C -> Unit
                 isMark && out.isNotEmpty() -> out[out.size - 1] = out[out.size - 1] + piece
-                Character.isWhitespace(cp) -> if (out.isNotEmpty() && out.last() != " ") out.add(" ")
+                cp == '\n'.code -> out.add("\n")
+                Character.isWhitespace(cp) -> if (out.isNotEmpty() && out.last() != " " && out.last() != "\n") out.add(" ")
                 else -> out.add(piece)
             }
             i += len
         }
-        while (out.isNotEmpty() && out.last() == " ") out.removeAt(out.lastIndex)
+        while (out.isNotEmpty() && (out.last() == " " || out.last() == "\n")) out.removeAt(out.lastIndex)
         return out
+    }
+
+    // ---------- کیبورد اپلیکیشن ----------
+
+    private fun setupKeyboardPanel() {
+        kbPanel = findViewById(R.id.freeKbPanel)
+        kbInfo = findViewById(R.id.freeKbInfo)
+        kbInput = findViewById(R.id.freeKbInput)
+        kbView = findViewById(R.id.freeKbView)
+        kbScroll = findViewById(R.id.freeKbScroll)
+
+        // ارتفاع بر پایهٔ صفحه؛ همهٔ ردیف‌های Unicode با اسکرول در دسترس‌اند
+        kbScroll.layoutParams = kbScroll.layoutParams.apply {
+            height = (resources.displayMetrics.heightPixels * 0.34f).toInt().coerceAtLeast(dp(200))
+        }
+        // نوشته و کیبورد با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شوند
+        kbInput.typeface = canvas.letterTypeface
+        kbInput.showSoftInputOnFocus = false
+        kbView.setFontTypeface(canvas.letterTypeface)
+        kbView.setCharacterTextColor(TextColorManager.getColor(this))
+
+        findViewById<Button>(R.id.freeKbDone).setOnClickListener { closeKeyboardPanel() }
+        findViewById<Button>(R.id.freeKbClear).setOnClickListener { kbInput.setText("") }
+
+        // هر تغییر (افزودن یا حذف نویسه) خودکار روی بوم اعمال می‌شود و اتصال حروف دوباره محاسبه می‌شود
+        kbInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!kbInternal) onKeyboardTextChanged()
+            }
+        })
+
+        kbView.listener = object : CustomKeyboardView.KeyboardListener {
+            override fun onCharacter(text: String) = kbInsert(text)
+            override fun onBackspace() = kbBackspace()
+            override fun onEnter() = kbInsert("\n")
+            override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
+                // نام خط بالای کیبورد، مثل صفحهٔ اصلی
+                kbInfo.text = "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)" +
+                    kbView.currentScriptNote().let { if (it.isNotEmpty()) "\n$it" else "" }
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_KB_SCRIPT, scriptName).apply()
+                updateKbInputDirection()
+            }
+        }
+    }
+
+    /** خواندن حروف فونت فقط بار اول که کیبورد باز می‌شود (تا ورود به طراحی آزاد کند نشود). */
+    private fun ensureKeyboardLoaded() {
+        if (kbLoaded || kbLoading) return
+        kbLoading = true
+        kbInfo.text = "در حال خواندن فونت..."
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_KB_SCRIPT, null)
+        val fontNames = listOfNotNull(AncientGlyphs.BASE_FONT, FontManager.getSelectedFontFile(this)).distinct()
+        thread {
+            var blocks: List<ScriptBlock> = emptyList()
+            for (name in fontNames) {
+                try {
+                    val bytes = assets.open("fonts/$name").use { it.readBytes() }
+                    blocks = UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
+                    if (blocks.isNotEmpty()) break
+                } catch (_: Exception) {
+                }
+            }
+            runOnUiThread {
+                kbLoading = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (blocks.isEmpty()) {
+                    kbInfo.text = "حروف فونت خوانده نشد"
+                    Toast.makeText(this, "حروف فونت برنامه خوانده نشد", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                kbLoaded = true
+                kbView.setScripts(blocks, saved)
+            }
+        }
+    }
+
+    private fun hideSystemIme() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(kbInput.windowToken, 0)
+    }
+
+    private fun updateKbInputDirection() {
+        val rtl = computeRtl()
+        kbInput.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+        kbInput.gravity = Gravity.CENTER_VERTICAL or if (rtl) Gravity.END else Gravity.START
+    }
+
+    /**
+     * @param letterMode true: «انتخاب حرف» (هر حرف به انتهای ردیف اضافه می‌شود)،
+     * false: «نوشتن متن» (نوشتن آزاد، با امکان جابه‌جا کردن مکان‌نما).
+     */
+    private fun openKeyboardPanel(letterMode: Boolean) {
+        stopPlay()
+        kbLetterMode = letterMode
+        kbPanel.visibility = View.VISIBLE
+        findViewById<View>(R.id.penScroll).visibility = View.GONE
+        sliderCol.visibility = View.GONE
+        findViewById<View>(R.id.actionScroll).visibility = View.GONE
+
+        kbInternal = true
+        kbInput.setText(BookPahlavi.forInsert(letters.joinToString("")))
+        kbInternal = false
+        kbInput.hint = if (letterMode) "حروف را از کیبورد انتخاب کنید" else "متن را با کیبورد اپلیکیشن بنویسید"
+        updateKbInputDirection()
+        kbInput.requestFocus()
+        kbInput.setSelection(kbInput.length())
+        hideSystemIme()
+        ensureKeyboardLoaded()
+    }
+
+    private fun closeKeyboardPanel() {
+        if (!::kbPanel.isInitialized || kbPanel.visibility != View.VISIBLE) return
+        kbPanel.visibility = View.GONE
+        findViewById<View>(R.id.penScroll).visibility = View.VISIBLE
+        sliderCol.visibility = View.VISIBLE
+        findViewById<View>(R.id.actionScroll).visibility = View.VISIBLE
+        hideSystemIme()
+        buildScriptStrip()
+    }
+
+    private fun kbRange(): Pair<Int, Int> {
+        val len = kbInput.length()
+        var a = kbInput.selectionStart
+        var b = kbInput.selectionEnd
+        if (kbLetterMode || a < 0 || b < 0) {
+            a = len
+            b = len
+        }
+        return minOf(a, b).coerceIn(0, len) to maxOf(a, b).coerceIn(0, len)
+    }
+
+    private fun kbInsert(text: String) {
+        val (left, right) = kbRange()
+        kbInput.text.replace(left, right, text)
+        kbInput.setSelection((left + text.length).coerceAtMost(kbInput.length()))
+    }
+
+    private fun kbBackspace() {
+        val e = kbInput.text
+        val (left, right) = kbRange()
+        if (left != right) {
+            e.delete(left, right)
+            kbInput.setSelection(left.coerceIn(0, kbInput.length()))
+            return
+        }
+        if (left <= 0) return
+        // همان قاعدهٔ حذف صفحهٔ اصلی: پهلوی کتابی (RLO/PDF) و نشانه‌های ترکیبی همراه نویسه حذف می‌شوند
+        val book = BookPahlavi.deleteStart(e, left)
+        var start = if (book >= 0) book else Character.offsetByCodePoints(e, left, -1)
+        if (book < 0) {
+            while (start > 0) {
+                val cp = Character.codePointAt(e, start)
+                val type = Character.getType(cp)
+                if (type == Character.NON_SPACING_MARK.toInt() ||
+                    type == Character.COMBINING_SPACING_MARK.toInt() ||
+                    cp == 0xFE0F
+                ) {
+                    start = Character.offsetByCodePoints(e, start, -1)
+                } else {
+                    break
+                }
+            }
+        }
+        e.delete(start, left)
+        kbInput.setSelection(start.coerceIn(0, kbInput.length()))
+    }
+
+    private fun onKeyboardTextChanged() {
+        val glyphs = splitClusters(kbInput.text.toString())
+        letters.clear()
+        letters.addAll(glyphs.take(MAX_LETTERS))
+        markDirty()
+        applyMode()
+        updateKbInputDirection()
+    }
+
+    // ---------- دریافت متن از منوی اصلی یا مبدل دبیره ----------
+
+    private fun ancientScriptOf(cp: Int): AncientScript? = when (cp) {
+        in 0x103A0..0x103DF -> AncientScript.OLD_PERSIAN
+        in 0x10B00..0x10B3F -> AncientScript.AVESTAN
+        in 0x10B40..0x10B5F -> AncientScript.INSCR_PARTHIAN
+        in 0x10B60..0x10B7F -> AncientScript.INSCR_PAHLAVI
+        in 0x10B80..0x10BAF -> AncientScript.PSALTER_PAHLAVI
+        in 0x10AC0..0x10AFF -> AncientScript.MANICHAEAN
+        in 0x10840..0x1085F -> AncientScript.IMPERIAL_ARAMAIC
+        in 0x0591..0x05C6, in 0x05D0..0x05F2, in 0xE000..0xE1DF, in 0x10BB0..0x10BDF -> AncientScript.BOOK_PAHLAVI
+        else -> null
+    }
+
+    private fun dominantAncientScript(text: String): AncientScript? {
+        val counts = HashMap<AncientScript, Int>()
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            ancientScriptOf(cp)?.let { counts[it] = (counts[it] ?: 0) + 1 }
+            i += Character.charCount(cp)
+        }
+        return counts.maxByOrNull { it.value }?.key
+    }
+
+    /**
+     * متن فرستاده‌شده را روی بوم می‌گذارد. اگر دبیره مشخص باشد (از مبدل) یا متن نشانهٔ دبیرهٔ باستانی داشته باشد،
+     * همان دبیره انتخاب می‌شود؛ وگرنه «کیبورد اپلیکیشن» انتخاب می‌شود و متن با قوانین فونت پیش‌فرض نمایش داده می‌شود.
+     */
+    private fun applyIncomingText(text: String, scriptName: String?) {
+        stopPlay()
+        closeKeyboardPanel()
+        val glyphs = splitClusters(text).take(MAX_LETTERS)
+        if (glyphs.isEmpty()) {
+            Toast.makeText(this, "متنی برای درج نبود", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val explicit = scriptName?.let { n -> AncientScript.values().firstOrNull { it.name == n } }
+        val detected = explicit ?: dominantAncientScript(text)
+        designModeScript = true
+        if (detected != null) {
+            appKeyboardMode = false
+            selectedScript = detected
+        } else {
+            appKeyboardMode = true
+        }
+        letters.clear()
+        letters.addAll(glyphs)
+        canvas.letterOffsetX = 0f
+        canvas.letterOffsetY = 0f
+        markDirty()
+        applyMode()
+        buildScriptStrip()
+        Toast.makeText(this, "متن در طراحی آزاد درج شد", Toast.LENGTH_SHORT).show()
     }
 
     // ---------- قلم‌ها ----------
@@ -707,7 +1053,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun buildPens() {
         penRow.removeAllViews()
         penViews.clear()
-        for (pen in FreeDesignPens.all) {
+        for (pen in FreeDesignPens.all.filter { it.kind != PenKind.ERASER }) {
             val wrap = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -731,6 +1077,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 canvas.tool = FreeDesignCanvasView.Tool.DRAW
                 updateMoveButton()
                 refreshPenSelection()
+                updateEraserButton()
             }
             penViews[pen.id] = wrap to img
             penRow.addView(wrap)
@@ -797,10 +1144,28 @@ class FreeDesignActivity : AppCompatActivity() {
 
     // ---------- اکشن‌ها ----------
 
-    private fun updateMoveButton() {
-        val moving = canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS
-        moveBtn?.setColorFilter(if (moving) color(R.attr.appAccent) else color(R.attr.appToolbarText))
+    private fun setActive(v: View?, active: Boolean) {
+        v ?: return
+        if (active) {
+            v.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(2), color(R.attr.appAccent))
+            }
+        } else {
+            v.setBackgroundResource(android.R.color.transparent)
+        }
     }
+
+    private fun updateMoveButton() {
+        setActive(moveBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS)
+    }
+
+    private fun updateEraserButton() {
+        setActive(eraserBtn, canvas.pen.kind == PenKind.ERASER)
+    }
+
+    private fun icon(kind: FreeDesignIcons.Icon, label: String? = null, fill: PenColorStyle? = null) =
+        FreeDesignIcons.icon(this, kind, color(R.attr.appToolbarText), label, fill, 26)
 
     private fun symmetryLabel(): String = when (canvas.symmetry) {
         FreeDesignCanvasView.Symmetry.OFF -> "تقارن: خاموش"
@@ -809,48 +1174,72 @@ class FreeDesignActivity : AppCompatActivity() {
         FreeDesignCanvasView.Symmetry.QUAD -> "تقارن: چهارگانه"
     }
 
+    private fun symmetryIcon(): FreeDesignIcons.Icon = when (canvas.symmetry) {
+        FreeDesignCanvasView.Symmetry.OFF -> FreeDesignIcons.Icon.SYM_OFF
+        FreeDesignCanvasView.Symmetry.HORIZONTAL -> FreeDesignIcons.Icon.SYM_H
+        FreeDesignCanvasView.Symmetry.VERTICAL -> FreeDesignIcons.Icon.SYM_V
+        FreeDesignCanvasView.Symmetry.QUAD -> FreeDesignIcons.Icon.SYM_QUAD
+    }
+
     private fun cycleSymmetry() {
         val all = FreeDesignCanvasView.Symmetry.values()
         canvas.symmetry = all[(canvas.symmetry.ordinal + 1) % all.size]
-        symBtn?.text = symmetryLabel()
+        buildActions()
+        Toast.makeText(this, symmetryLabel(), Toast.LENGTH_SHORT).show()
+    }
+
+    /** پاک‌کن مثل بقیهٔ ابزارها یک آیکون است؛ با لمس دوباره به قلم قبلی برمی‌گردد. */
+    private fun toggleEraser() {
+        if (canvas.pen.kind == PenKind.ERASER) {
+            canvas.pen = penBeforeEraser ?: FreeDesignPens.default
+        } else {
+            penBeforeEraser = canvas.pen
+            canvas.pen = FreeDesignPens.byId("eraser")
+        }
+        canvas.tool = FreeDesignCanvasView.Tool.DRAW
+        updateMoveButton()
+        refreshPenSelection()
+        updateEraserButton()
     }
 
     private fun buildActions() {
         actionRow.removeAllViews()
-        fun iconBtn(src: Int, desc: String, onClick: () -> Unit): ImageButton {
+        fun iconBtn(
+            kind: FreeDesignIcons.Icon,
+            desc: String,
+            label: String? = null,
+            fill: PenColorStyle? = null,
+            active: Boolean = false,
+            onClick: () -> Unit
+        ): ImageButton {
             val b = ImageButton(this).apply {
-                setImageResource(src)
+                setImageDrawable(icon(kind, label, fill))
                 contentDescription = desc
+                scaleType = ImageView.ScaleType.CENTER
                 setBackgroundResource(android.R.color.transparent)
-                setColorFilter(color(R.attr.appToolbarText))
                 setOnClickListener { onClick() }
             }
-            actionRow.addView(b, LinearLayout.LayoutParams(dp(42), dp(42)))
+            TooltipCompat.setTooltipText(b, desc)
+            if (active) setActive(b, true)
+            actionRow.addView(b, LinearLayout.LayoutParams(dp(44), dp(44)))
             return b
         }
-        fun textBtn(label: String, onClick: () -> Unit): Button {
-            val b = Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 11f
-                setTextColor(color(R.attr.appToolbarText))
-                minWidth = 0
-                minHeight = 0
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                setOnClickListener { onClick() }
-            }
-            actionRow.addView(b, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(4) })
-            return b
-        }
-        iconBtn(android.R.drawable.ic_menu_revert, "واگرد") { canvas.undo() }
-        iconBtn(android.R.drawable.ic_menu_rotate, "بازگرد") { canvas.redo() }
-        iconBtn(android.R.drawable.ic_menu_delete, "پاک‌کن همه") { confirmClear() }
+        iconBtn(FreeDesignIcons.Icon.UNDO, "واگرد") { canvas.undo() }
+        iconBtn(FreeDesignIcons.Icon.REDO, "بازگرد") { canvas.redo() }
+        eraserBtn = iconBtn(
+            FreeDesignIcons.Icon.ERASER, "پاک‌کن",
+            active = canvas.pen.kind == PenKind.ERASER
+        ) { toggleEraser() }
+        iconBtn(FreeDesignIcons.Icon.TRASH, "پاک کردن همهٔ نقاشی") { confirmClear() }
         playBtn = iconBtn(
-            if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+            if (playing) FreeDesignIcons.Icon.PAUSE else FreeDesignIcons.Icon.PLAY,
             "پخش"
         ) { togglePlay() }
-        textBtn("سرعت ${speedLabel()}") { cycleSpeed() }
-        moveBtn = iconBtn(android.R.drawable.ic_menu_edit, "جابه‌جایی حروف") {
+        iconBtn(FreeDesignIcons.Icon.SPEED, "سرعت پخش (${speedLabel()})", label = speedLabel()) { cycleSpeed() }
+        moveBtn = iconBtn(
+            FreeDesignIcons.Icon.MOVE, "جابه‌جایی حروف",
+            active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS
+        ) {
             canvas.tool = if (canvas.tool == FreeDesignCanvasView.Tool.DRAW)
                 FreeDesignCanvasView.Tool.MOVE_LETTERS else FreeDesignCanvasView.Tool.DRAW
             updateMoveButton()
@@ -860,13 +1249,22 @@ class FreeDesignActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
         }
-        updateMoveButton()
-        symBtn = textBtn(symmetryLabel()) { cycleSymmetry() }
-        textBtn("رنگ قلم") { pickPenColor() }
-        textBtn("رنگ حروف") { pickLetterColor() }
-        textBtn("پس‌زمینه") { pickBackground() }
-        textBtn("ذخیره ثابت") { saveStatic() }
-        textBtn("ذخیره متحرک") { saveAnimated() }
+        iconBtn(symmetryIcon(), symmetryLabel()) { cycleSymmetry() }
+        iconBtn(
+            FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
+            fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle
+        ) { pickPenColor() }
+        iconBtn(
+            FreeDesignIcons.Icon.TEXT_COLOR, "رنگ حروف",
+            fill = PenColorStyle.solid(canvas.letterColor)
+        ) { pickLetterColor() }
+        iconBtn(
+            if (canvas.bgBitmap != null) FreeDesignIcons.Icon.BG_IMAGE else FreeDesignIcons.Icon.BG_COLOR,
+            "پس‌زمینه",
+            fill = canvas.bgStyle
+        ) { pickBackground() }
+        iconBtn(FreeDesignIcons.Icon.SAVE_IMAGE, "ذخیرهٔ ثابت (تصویر)") { saveStatic() }
+        iconBtn(FreeDesignIcons.Icon.SAVE_ANIM, "ذخیرهٔ متحرک") { saveAnimated() }
     }
 
     private fun speedLabel(): String = when {
@@ -908,7 +1306,7 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         playing = true
         canvas.playing = true
-        playBtn?.setImageResource(android.R.drawable.ic_media_pause)
+        playBtn?.setImageDrawable(icon(FreeDesignIcons.Icon.PAUSE))
         val duration = canvas.durationMs().coerceAtLeast(400L)
         val start = SystemClock.uptimeMillis()
         val tick = object : Runnable {
@@ -936,7 +1334,7 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.playbackCutoff = null
             canvas.invalidate()
         }
-        playBtn?.setImageResource(android.R.drawable.ic_media_play)
+        playBtn?.setImageDrawable(icon(FreeDesignIcons.Icon.PLAY))
     }
 
     private fun pickPenColor() {
@@ -954,6 +1352,7 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             markDirty()
             canvas.invalidate()
+            buildActions()
         }
     }
 
@@ -968,6 +1367,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 canvas.letterColor = selected.color
                 markDirty()
                 canvas.invalidate()
+                buildActions()
             }
         }
     }
@@ -991,6 +1391,7 @@ class FreeDesignActivity : AppCompatActivity() {
                         bgChanged = true
                         markDirty()
                         canvas.invalidate()
+                        buildActions()
                     }
                     1 -> pickBg.launch("image/*")
                     2 -> {
@@ -998,6 +1399,7 @@ class FreeDesignActivity : AppCompatActivity() {
                         bgChanged = true
                         markDirty()
                         canvas.invalidate()
+                        buildActions()
                     }
                 }
             }
@@ -1017,6 +1419,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 bgChanged = true
                 markDirty()
                 canvas.invalidate()
+                buildActions()
             }
         }
     }

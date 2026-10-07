@@ -459,15 +459,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // دکمهٔ بالای کیبورد: اگر کیبورد اپلیکیشن باز است می‌بندد، اگر بسته است باز می‌کند
         findViewById<Button>(R.id.btnToggleAppKeyboard).setOnClickListener {
             val panel = findViewById<View>(R.id.keyboardPanel)
-            panel.visibility = View.VISIBLE
-            findViewById<Button>(R.id.btnToggleAppKeyboard).text = "بستن کیبورد اپلیکیشن"
-            findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
-            systemKeyboardShown = false
-            editText.setShowSoftInputOnFocus(false)
-            hideSystemKeyboard()
-            ensureEditorFocused()
+            val toggleButton = findViewById<Button>(R.id.btnToggleAppKeyboard)
+            if (panel.visibility == View.VISIBLE) {
+                panel.visibility = View.GONE
+                toggleButton.text = "استفاده از کیبورد اپلیکیشن"
+                // با بسته‌شدن کیبورد اپلیکیشن، کیبورد گوشی خودبه‌خود باز نمی‌شود
+                editText.setShowSoftInputOnFocus(false)
+                hideSystemKeyboard()
+            } else {
+                panel.visibility = View.VISIBLE
+                toggleButton.text = "بستن کیبورد اپلیکیشن"
+                findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+                systemKeyboardShown = false
+                editText.setShowSoftInputOnFocus(false)
+                hideSystemKeyboard()
+                ensureEditorFocused()
+            }
         }
 
         findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
@@ -611,6 +621,18 @@ class MainActivity : AppCompatActivity() {
                             Intent(this, ScriptConverterActivity::class.java)
                                 .putExtra(ScriptConverterActivity.EXTRA_EDITOR_TEXT, text.take(100_000))
                                 .putExtra(ScriptConverterActivity.EXTRA_AUTO_INSERT, true)
+                        )
+                    }
+                }
+
+                R.id.nav_send_to_free_design -> {
+                    val text = editText.text.toString()
+                    if (text.isBlank()) {
+                        Toast.makeText(this, "ابتدا در ویرایشگر اصلی متنی بنویسید", Toast.LENGTH_SHORT).show()
+                    } else {
+                        startActivity(
+                            Intent(this, FreeDesignActivity::class.java)
+                                .putExtra(FreeDesignActivity.EXTRA_TEXT, text.take(2000))
                         )
                     }
                 }

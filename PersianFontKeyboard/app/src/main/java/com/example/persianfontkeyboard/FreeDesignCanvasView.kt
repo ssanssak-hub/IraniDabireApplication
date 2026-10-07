@@ -11,6 +11,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -53,8 +56,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         set(value) { field = value.coerceAtLeast(12f); invalidate() }
     var letterAlpha: Int = 255
         set(value) { field = value.coerceIn(0, 255); invalidate() }
-    /** فاصلهٔ حروف نسبت به اندازهٔ حرف (۰ تا ۱٫۲). */
-    var letterGap: Float = 0.18f
+    /**
+     * فاصلهٔ اضافهٔ حروف نسبت به اندازهٔ حرف (۰ تا ۱٫۲)، به‌صورت letterSpacing.
+     * صفر یعنی نمایش کاملاً طبیعی: اتصال حروف و قوانین فونت (ligature، شکل آغازی/میانی/پایانی و ...)
+     * مثل صفحهٔ اصلی. با مقدار غیرصفر اندروید ligatureهای اختیاری را خاموش می‌کند.
+     */
+    var letterGap: Float = 0f
         set(value) { field = value.coerceIn(0f, 1.2f); invalidate() }
     var letterOffsetX = 0f
     var letterOffsetY = 0f
@@ -129,6 +136,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     companion object {
         /** حداکثر مکثی که در پخش/خروجی نگه داشته می‌شود. */
         private const val IDLE_CAP_MS = 350L
+        /** عرض چیدمان متن؛ آن‌قدر بزرگ که هیچ خطی شکسته نشود (کوچک‌کردن را خود بوم انجام می‌دهد). */
+        private const val LAYOUT_WIDTH = 20000
     }
 
     /** انتخاب یک قلم با حفظ/اعمال رنگ پیش‌فرض آن. */
@@ -348,35 +357,86 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
     }
 
-    private fun drawLetters(canvas: Canvas, w: Int, h: Int) {
-        val list = letters
-        if (list.isEmpty()) return
+    // کش چیدمان حروف: هنگام کشیدن ضربه‌ها onDraw بارها صدا زده می‌شود و ساختن StaticLayout گران است.
+    private val letterLock = Any()
+    private var letterCacheKey: String? = null
+    private var letterCacheLines: List<StaticLayout> = emptyList()
+
+    /** متنی که واقعاً شکل‌دهی می‌شود؛ نشانه‌های RLO/PDF قدیمی حذف و برای پهلوی کتابی (PUA) دوباره درست درج می‌شوند. */
+    private fun shapedText(): String {
+        val raw = letters.joinToString("").replace("\u202E", "").replace("\u202C", "")
+        return if (rtlLetters) BookPahlavi.forInsert(raw) else raw
+    }
+
+    private fun buildLines(text: String, size: Float): List<StaticLayout> {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = letterTypeface
             color = letterColor
             alpha = letterAlpha
-            textSize = letterSizePx
-            textAlign = Paint.Align.CENTER
+            textSize = size
+            letterSpacing = letterGap
         }
-        var widths = FloatArray(list.size) { tp.measureText(list[it]) }
-        var gap = letterSizePx * letterGap
-        var total = widths.sum() + gap * (list.size - 1).coerceAtLeast(0)
-        val maxW = w * 0.94f
-        if (total > maxW && total > 0f) {
-            // اگر حروف از عرض بوم بیشتر شدند، خودکار کوچک می‌شوند.
-            val k = maxW / total
-            tp.textSize = letterSizePx * k
-            gap *= k
-            widths = FloatArray(list.size) { tp.measureText(list[it]) }
-            total = widths.sum() + gap * (list.size - 1).coerceAtLeast(0)
+        val dir = if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
+        return text.split('\n').map { raw ->
+            val line = if (raw.isEmpty()) " " else raw
+            StaticLayout.Builder.obtain(line, 0, line.length, tp, LAYOUT_WIDTH)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(dir)
+                .setIncludePad(false)
+                .build()
         }
-        val y = h / 2f + tp.textSize * 0.35f + letterOffsetY
-        var x = if (rtlLetters) w / 2f + total / 2f else w / 2f - total / 2f
-        for (i in list.indices) {
-            val gw = widths[i]
-            val cx = if (rtlLetters) x - gw / 2f else x + gw / 2f
-            canvas.drawText(list[i], cx + letterOffsetX, y, tp)
-            x = if (rtlLetters) x - gw - gap else x + gw + gap
+    }
+
+    private fun lineWidth(l: StaticLayout): Float = (l.getLineRight(0) - l.getLineLeft(0)).coerceAtLeast(0f)
+
+    /**
+     * کل متن به‌صورت یک «ران» شکل‌دهی می‌شود (نه حرف‌به‌حرف)، پس همهٔ قوانین فونت پیش‌فرض برنامه
+     * (اتصال حروف، شکل‌های آغازی/میانی/پایانی، ligature و جهت راست‌به‌چپ) مثل صفحهٔ اصلی اعمال می‌شود
+     * و با حذف یا کم‌شدن هر نویسه، اتصال بقیه خودکار دوباره محاسبه می‌شود.
+     */
+    private fun drawLetters(canvas: Canvas, w: Int, h: Int) {
+        if (letters.isEmpty()) return
+        synchronized(letterLock) {
+            val text = shapedText()
+            if (text.isBlank()) return
+            val maxW = w * 0.94f
+            val maxH = h * 0.9f
+
+            fun key(size: Float) =
+                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterColor|$letterAlpha"
+
+            var size = letterSizePx
+            var lines: List<StaticLayout>
+            val k1 = key(size)
+            lines = if (letterCacheKey == k1) letterCacheLines else buildLines(text, size)
+            var widest = lines.maxOf { lineWidth(it) }
+            var totalH = lines.sumOf { it.height }.toFloat()
+            if (widest <= 0f || totalH <= 0f) return
+
+            val fit = min(1f, min(maxW / widest, maxH / totalH))
+            if (fit < 1f) {
+                // اگر متن از بوم بیشتر شد، خودکار کوچک می‌شود.
+                size = (letterSizePx * fit).coerceAtLeast(8f)
+                val k2 = key(size)
+                lines = if (letterCacheKey == k2) letterCacheLines else buildLines(text, size)
+                letterCacheKey = k2
+                letterCacheLines = lines
+                widest = lines.maxOf { lineWidth(it) }
+                totalH = lines.sumOf { it.height }.toFloat()
+            } else {
+                letterCacheKey = k1
+                letterCacheLines = lines
+            }
+
+            var y = h / 2f - totalH / 2f + letterOffsetY
+            for (ln in lines) {
+                val mid = (ln.getLineLeft(0) + ln.getLineRight(0)) / 2f
+                canvas.save()
+                canvas.translate(w / 2f + letterOffsetX - mid, y)
+                ln.draw(canvas)
+                canvas.restore()
+                y += ln.height
+            }
         }
     }
 

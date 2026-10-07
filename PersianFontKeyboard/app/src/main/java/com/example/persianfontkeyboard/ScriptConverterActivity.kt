@@ -178,6 +178,7 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
+        findViewById<Button>(R.id.btnConverterToFreeDesign).setOnClickListener { sendToFreeDesign() }
         findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
         findViewById<Button>(R.id.btnConverterSavedImages).setOnClickListener {
             startActivity(
@@ -496,6 +497,19 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_TEXT, lastResult))
         finish()
+    }
+
+    /** نتیجهٔ تبدیل (متن دبیرهٔ مقصد) را همراه با دبیرهٔ انتخاب‌شده به طراحی آزاد می‌فرستد. */
+    private fun sendToFreeDesign() {
+        if (lastResult.isBlank()) {
+            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent(this, FreeDesignActivity::class.java)
+                .putExtra(FreeDesignActivity.EXTRA_TEXT, lastResult.take(2000))
+                .putExtra(FreeDesignActivity.EXTRA_SCRIPT, currentScript().name)
+        )
     }
 
     // ---------------------------------------------------------------------------------

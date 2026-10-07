@@ -33,6 +33,7 @@ object FreeDesignProject {
         val designMode: Boolean,
         val script: AncientScript,
         val letters: List<String>,
+        /** true یعنی دبیرهٔ «کیبورد اپلیکیشن» انتخاب بوده (حروف مستقیم از کیبورد برنامه آمده‌اند). */
         val useAppFont: Boolean = false
     )
 
@@ -238,7 +239,7 @@ object FreeDesignProject {
 
         canvas.letterAlpha = root.optInt("letterAlpha", 255)
         canvas.letterColor = root.optInt("letterColor", canvas.letterColor)
-        canvas.letterGap = root.optDouble("letterGap", 0.18).toFloat()
+        canvas.letterGap = root.optDouble("letterGap", 0.0).toFloat()
         canvas.bgStyle = PenColorStyle(
             kindOf(root.optInt("bgKind", 0)),
             root.optInt("bgColor", Color.WHITE),
