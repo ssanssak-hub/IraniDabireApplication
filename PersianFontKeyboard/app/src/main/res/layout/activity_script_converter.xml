@@ -205,6 +205,17 @@
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
 
+            <Button
+                android:id="@+id/btnConverterToFreeDesign"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:minHeight="0dp"
+                android:textSize="11sp"
+                android:text="درج در طراحی آزاد"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent"/>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -89,7 +89,98 @@
         android:layout_weight="1"
         android:background="?attr/appBackground" />
 
+    <!-- پنل کیبورد اپلیکیشن؛ فقط وقتی «کیبورد اپلیکیشن» انتخاب شده و کاربر حرف انتخاب می‌کند / متن می‌نویسد -->
+    <LinearLayout
+        android:id="@+id/freeKbPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:background="?attr/appSurface">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/freeKbInfo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="خط: ..."
+                android:textColor="?attr/appText"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textDirection="rtl" />
+
+            <Button
+                android:id="@+id/freeKbClear"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:text="پاک‌کردن همه"
+                android:textSize="11sp"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/freeKbDone"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:text="بستن کیبورد"
+                android:textSize="11sp"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/freeKbInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:minHeight="44dp"
+            android:maxLines="2"
+            android:padding="8dp"
+            android:gravity="center_vertical"
+            android:textSize="20sp"
+            android:textColor="?attr/appText"
+            android:background="?attr/appBackground"
+            android:cursorVisible="true"
+            android:textIsSelectable="true"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:importantForAutofill="no"
+            android:hint="با کیبورد اپلیکیشن بنویسید..." />
+
+        <com.example.persianfontkeyboard.NestedKeyboardScrollView
+            android:id="@+id/freeKbScroll"
+            android:layout_width="match_parent"
+            android:layout_height="260dp"
+            android:fillViewport="true"
+            android:scrollbars="vertical"
+            android:fadeScrollbars="false"
+            android:scrollbarStyle="insideOverlay"
+            android:overScrollMode="ifContentScrolls"
+            android:background="?attr/appBackground">
+
+            <com.example.persianfontkeyboard.CustomKeyboardView
+                android:id="@+id/freeKbView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.example.persianfontkeyboard.NestedKeyboardScrollView>
+    </LinearLayout>
+
     <HorizontalScrollView
+        android:id="@+id/penScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:scrollbars="none"
@@ -117,6 +208,7 @@
         android:background="?attr/appSurface" />
 
     <HorizontalScrollView
+        android:id="@+id/actionScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:scrollbars="none"
