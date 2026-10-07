@@ -24,7 +24,8 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:contentDescription="بازگشت" />
+            android:contentDescription="بازگشت"
+            android:tint="?attr/appToolbarText" />
 
         <TextView
             android:id="@+id/freeDesignTitle"
@@ -36,6 +37,15 @@
             android:textStyle="bold"
             android:textSize="15sp"
             android:paddingStart="6dp" />
+
+        <ImageButton
+            android:id="@+id/btnMore"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_more"
+            android:contentDescription="گزینه‌های بیشتر"
+            android:tint="?attr/appToolbarText" />
 
         <ImageButton
             android:id="@+id/btnGallery"
