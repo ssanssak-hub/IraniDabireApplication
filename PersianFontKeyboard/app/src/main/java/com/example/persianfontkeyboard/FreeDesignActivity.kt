@@ -131,7 +131,8 @@ class FreeDesignActivity : AppCompatActivity() {
         val sizeSp = TextSizeManager.get(this)
         canvas.letterSizePx = sizeSp * resources.displayMetrics.scaledDensity * 2.4f
         canvas.bgColor = color(R.attr.appSurface)
-        canvas.penColor = TextColorManager.getColor(this)
+        canvas.useDefaultPenStyle = true
+        canvas.penStyle = PenColorStyle.solid(TextColorManager.getColor(this))
         canvas.penSize = 18f * resources.displayMetrics.density / 2.4f + 12f
         canvas.onStrokesChanged = { markDirty() }
         canvas.onLettersMoved = { markDirty() }
@@ -213,7 +214,8 @@ class FreeDesignActivity : AppCompatActivity() {
         val writeBg = bgChanged || !File(dir, FreeDesignProject.BG_NAME).exists()
         thread {
             try {
-                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, null, "پیش‌نویس")
+                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, null, false)
+                FreeDesignProject.writeName(dir, "پیش‌نویس")
             } catch (_: Exception) {
             }
         }
@@ -253,7 +255,7 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         projectDir = if (isDraft) null else dir
-        projectName = if (isDraft) "پیش‌نویس" else FreeDesignProject.getName(dir)
+        projectName = if (isDraft) "پیش‌نویس" else (FreeDesignProject.readName(dir) ?: "طراحی بدون نام")
     }
 
     private fun saveProject(afterSave: (() -> Unit)? = null) {
@@ -312,7 +314,9 @@ class FreeDesignActivity : AppCompatActivity() {
         val loading = progress("در حال ذخیرهٔ پروژه…")
         thread {
             val ok = try {
-                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, thumb, projectName)
+                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, thumb, false).also { ok ->
+                    if (ok) FreeDesignProject.writeName(dir, projectName)
+                }
             } catch (_: Exception) {
                 false
             }
@@ -936,27 +940,55 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun pickPenColor() {
-        TextColorManager.showPicker(this, canvas.penColor) { c ->
-            canvas.penColor = c
-        }
-    }
-
-    private fun pickLetterColor() {
-        TextColorManager.showPicker(this, canvas.letterColor) { c ->
-            canvas.letterColor = c
+        val current = if (canvas.useDefaultPenStyle) null else canvas.penStyle
+        FreeDesignColorDialog.show(
+            this,
+            FreeDesignColorDialog.Mode.PEN,
+            current
+        ) { style, _ ->
+            if (style == null) {
+                canvas.useDefaultPenStyle = true
+            } else {
+                canvas.useDefaultPenStyle = false
+                canvas.penStyle = style
+            }
             markDirty()
             canvas.invalidate()
         }
     }
 
+    private fun pickLetterColor() {
+        FreeDesignColorDialog.show(
+            this,
+            FreeDesignColorDialog.Mode.LETTER,
+            PenColorStyle.solid(canvas.letterColor)
+        ) { style, _ ->
+            val selected = style ?: return@show
+            if (selected.isSolid()) {
+                canvas.letterColor = selected.color
+                markDirty()
+                canvas.invalidate()
+            }
+        }
+    }
+
     private fun pickBackground() {
-        val items = arrayOf("رنگ پس‌زمینه", "عکس از گالری", "حذف عکس پس‌زمینه")
+        val items = arrayOf("رنگ / گرادیان پس‌زمینه", "عکس از گالری", "حذف عکس پس‌زمینه")
         AlertDialog.Builder(this)
             .setTitle("پس‌زمینهٔ نمایش")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> TextColorManager.showPicker(this, canvas.bgColor) { c ->
-                        canvas.bgColor = c
+                    0 -> FreeDesignColorDialog.show(
+                        this,
+                        FreeDesignColorDialog.Mode.BACKGROUND,
+                        canvas.bgStyle,
+                        canvas.bgDir
+                    ) { style, dir ->
+                        val selected = style ?: PenColorStyle.solid(color(R.attr.appSurface))
+                        canvas.bgBitmap = null
+                        canvas.bgStyle = selected
+                        canvas.bgDir = dir
+                        bgChanged = true
                         markDirty()
                         canvas.invalidate()
                     }

@@ -77,6 +77,21 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         set(value) { field = value.coerceIn(0, 255); invalidate() }
 
     var pen: DesignPen = FreeDesignPens.default
+
+    /**
+     * سازگاری با کدهای قدیمی که رنگ قلم را به‌صورت یک Int می‌خواندند/می‌نوشتند.
+     *
+     * در سیستم جدید، رنگ واقعی داخل PenColorStyle نگه‌داری می‌شود.
+     * با نوشتن در penColor، حالت «رنگ سفارشی» فعال می‌شود تا انتخاب کاربر
+     * روی قلم انتخاب‌شده غلبه کند.
+     */
+    var penColor: Int
+        get() = penStyle.color
+        set(value) {
+            useDefaultPenStyle = false
+            penStyle = PenColorStyle.solid(value)
+        }
+
     /** اگر true باشد هر قلم با رنگ‌بندی پیش‌فرض خودش (رنگی) می‌کشد. */
     var useDefaultPenStyle: Boolean = true
     var penStyle: PenColorStyle = PenColorStyle.solid(Color.RED)
@@ -114,6 +129,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     companion object {
         /** حداکثر مکثی که در پخش/خروجی نگه داشته می‌شود. */
         private const val IDLE_CAP_MS = 350L
+    }
+
+    /** انتخاب یک قلم با حفظ/اعمال رنگ پیش‌فرض آن. */
+    fun selectPen(newPen: DesignPen, useDefaultStyle: Boolean = true) {
+        pen = newPen
+        useDefaultPenStyle = useDefaultStyle
+        if (useDefaultStyle) {
+            penStyle = FreeDesignColors.defaultFor(newPen)
+        }
+        invalidate()
     }
 
     fun canUndo(): Boolean = strokes.isNotEmpty()

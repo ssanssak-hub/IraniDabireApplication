@@ -41,14 +41,36 @@ object FreeDesignProject {
     /** نام دلخواه پروژه (اگر کاربر نام گذاشته باشد). */
     fun readName(dir: File): String? = try {
         val f = File(dir, NAME_FILE)
-        if (f.exists()) f.readText(Charsets.UTF_8).trim().ifEmpty { null } else null
+        if (!f.exists()) null else f.readText(Charsets.UTF_8).trim().ifEmpty { null }
     } catch (_: Exception) {
         null
     }
 
+    /** نام نمایشی پروژه؛ اگر نام سفارشی وجود نداشته باشد نام پوشه برگردانده می‌شود. */
+    fun getName(dir: File): String =
+        readName(dir)?.takeIf { it.isNotBlank() } ?: dir.name
+
     fun writeName(dir: File, name: String) {
         dir.mkdirs()
-        File(dir, NAME_FILE).writeText(name.trim(), Charsets.UTF_8)
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            File(dir, NAME_FILE).delete()
+        } else {
+            File(dir, NAME_FILE).writeText(clean, Charsets.UTF_8)
+        }
+    }
+
+    /** تغییر نام نمایشی پروژه؛ پوشه و project.json دست‌نخورده می‌مانند. */
+    fun rename(dir: File, newName: String): Boolean {
+        if (!isProject(dir)) return false
+        val clean = FreeDesignStore.cleanName(newName)
+        if (clean.isEmpty()) return false
+        return try {
+            writeName(dir, clean)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun kindOf(i: Int): PenColorStyle.Kind =
@@ -156,6 +178,43 @@ object FreeDesignProject {
      * پروژه را روی بوم برمی‌گرداند. آنچه به اندازهٔ بوم وابسته است بعد از اندازه‌گیری بوم
      * اعمال می‌شود؛ سپس onApplied روی ترد اصلی صدا زده می‌شود تا رابط کاربری هم به‌روز شود.
      */
+    /**
+     * سازگاری با FreeDesignActivity قدیمی/فعلی که نام پروژه را به‌عنوان آرگومان آخر می‌فرستد.
+     * این overload همان write اصلی را صدا می‌زند و سپس نام نمایشی را ذخیره می‌کند.
+     */
+    fun write(
+        dir: File,
+        canvas: FreeDesignCanvasView,
+        designMode: Boolean,
+        script: AncientScript,
+        letters: List<String>,
+        strokesSnapshot: List<DesignStroke>,
+        bgSnapshot: Bitmap?,
+        writeBackground: Boolean,
+        thumb: Bitmap?,
+        projectName: String
+    ): Boolean {
+        val ok = write(
+            dir = dir,
+            canvas = canvas,
+            designMode = designMode,
+            script = script,
+            letters = letters,
+            strokesSnapshot = strokesSnapshot,
+            bgSnapshot = bgSnapshot,
+            writeBackground = writeBackground,
+            thumb = thumb,
+            useAppFont = false
+        )
+        if (!ok) return false
+        return try {
+            writeName(dir, projectName)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun load(dir: File, canvas: FreeDesignCanvasView, onApplied: (Loaded) -> Unit): Boolean {
         val file = File(dir, JSON_NAME)
         if (!file.exists()) return false
