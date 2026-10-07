@@ -33,64 +33,6 @@ jobs:
           cache-read-only: false
           validate-wrappers: false
 
-      # ═══════════════════════════════════════════════════════
-      # ✅ بررسی خودکار فضای ذخیره‌سازی آرتیفکت‌ها
-      # ═══════════════════════════════════════════════════════
-      - name: Check Artifact Storage Space
-        id: check_space
-        working-directory: ${{ github.workspace }}
-        env:
-          CHECK_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
-          MAIN_REPO: ${{ github.repository }}
-        run: |
-          echo "🔍 در حال بررسی فضای ذخیره‌سازی آرتیفکت‌ها..."
-
-          TOTAL_BYTES=0
-          REPOS="$MAIN_REPO"
-
-          # تلاش برای گرفتن لیست همه مخازن (اگر توکن دسترسی داشته باشد)
-          ALL_REPOS=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/user/repos?per_page=100&affiliation=owner&type=all" \
-            | jq -r 'if type == "array" then .[].full_name else empty end' 2>/dev/null || echo "")
-
-          if [ -n "$ALL_REPOS" ]; then
-            echo "✅ لیست کامل مخازن دریافت شد"
-            REPOS="$ALL_REPOS"
-          else
-            echo "ℹ️ فقط مخزن جاری بررسی می‌شود"
-          fi
-
-          for REPO in $REPOS; do
-            echo "  🔎 بررسی مخزن: $REPO"
-            RESP=$(curl -s -H "Authorization: token $CHECK_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100")
-
-            # محاسبه مجموع بایت‌ها با jq (به صورت عدد صحیح)
-            REPO_SIZE=$(echo "$RESP" | jq '[.artifacts[]?.size_in_bytes // 0] | add // 0 | floor' 2>/dev/null)
-
-            # اگر خروجی معتبر نبود، صفر در نظر بگیر
-            if ! [[ "$REPO_SIZE" =~ ^[0-9]+$ ]]; then
-              REPO_SIZE=0
-            fi
-
-            echo "    └─ مصرف: $((REPO_SIZE / 1024 / 1024)) MB"
-            TOTAL_BYTES=$((TOTAL_BYTES + REPO_SIZE))
-          done
-
-          TOTAL_MB=$((TOTAL_BYTES / 1024 / 1024))
-          echo ""
-          echo "📊 فضای مصرفی کل: ${TOTAL_MB} MB / 500 MB"
-
-          if [ "$TOTAL_MB" -lt 450 ]; then
-            echo "✅ فضای کافی وجود دارد؛ آرتیفکت‌ها آپلود خواهند شد"
-            echo "has_space=true" >> $GITHUB_OUTPUT
-          else
-            echo "⚠️ فضای کافی نیست؛ آپلود آرتیفکت‌ها رد می‌شود"
-            echo "has_space=false" >> $GITHUB_OUTPUT
-          fi
-
       # ✅ پاک‌سازی کش خراب
       - name: Clean broken Gradle jars cache
         working-directory: ${{ github.workspace }}
@@ -293,17 +235,21 @@ jobs:
           echo "✅ فایل‌ها آماده شدند:"
           ls -la renamed/
 
-      # ✅ آپلود لاگ (فقط اگر فضا کافی باشد)
+      # ═══════════════════════════════════════════════════════
+      # ⚠️ آپلود آرتیفکت‌ها موقتاً غیرفعال شده تا سهمیه ۵۰۰ مگابایتی آزاد شود
+      # پس از پاکسازی کامل و آزاد شدن فضا، این دو مرحله را از حالت
+      # if: false درآورید (به if: always() و if: true تغییر دهید یا کلاً
+      # خط if را حذف کنید).
+      # ═══════════════════════════════════════════════════════
       - name: Upload build log
-        if: always() && steps.check_space.outputs.has_space == 'true'
+        if: false   # ⚠️ موقتاً غیرفعال - منتظر آزادسازی سهمیه
         uses: actions/upload-artifact@v7
         with:
           name: build-log
           path: PersianFontKeyboard/build.log
 
-      # ✅ آپلود APK (فقط اگر فضا کافی باشد)
       - name: Upload APK Artifact
-        if: steps.check_space.outputs.has_space == 'true'
+        if: false   # ⚠️ موقتاً غیرفعال - منتظر آزادسازی سهمیه
         uses: actions/upload-artifact@v7
         with:
           name: dabire_irani_apk_${{ steps.app_version.outputs.VERSION }}
@@ -877,7 +823,6 @@ jobs:
           APK_SIZE: ${{ steps.files.outputs.APK_SIZE }}
           CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
           STATUS: ${{ job.status }}
-          HAS_SPACE: ${{ steps.check_space.outputs.has_space }}
         run: |
           if [ "$STATUS" = "success" ]; then
             EMOJI="✅"
@@ -887,16 +832,10 @@ jobs:
             TITLE="بیلد دبیره ایرانی ناموفق بود!"
           fi
 
-          STORAGE_MSG=""
-          if [ "$HAS_SPACE" = "false" ]; then
-            STORAGE_MSG="
-          ⚠️ *توجه:* فضای آرتیفکت پر بود؛ آپلود آرتیفکت‌ها رد شد."
-          fi
-
           MESSAGE="${EMOJI} *${TITLE}*
 
           📦 نسخه: \`${VERSION}.${BUILD_NUM}\`
-          📊 حجم APK: ${APK_SIZE:-نامشخص}${STORAGE_MSG}
+          📊 حجم APK: ${APK_SIZE:-نامشخص}
 
           🔗 [📥 دانلود از GitHub](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
 
