@@ -170,6 +170,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
         buildScriptStrip()
         buildPens()
+        findViewById<View>(R.id.penScroll).visibility = View.GONE
         buildSliders()
         buildActions()
         applyMode()
@@ -1056,6 +1057,63 @@ class FreeDesignActivity : AppCompatActivity() {
         return bmp
     }
 
+    private fun showPenPickerDialog() {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        val grid = GridLayout(this).apply {
+            columnCount = 3
+            useDefaultMargins = true
+        }
+        for (pen in FreeDesignPens.all.filter { it.kind != PenKind.ERASER }) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(color(R.attr.appSurface))
+                    setStroke(dp(1), 0x33808080)
+                }
+                contentDescription = pen.title
+            }
+            val preview = ImageView(this).apply {
+                setImageBitmap(penPreview(pen))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+            }
+            card.addView(preview, LinearLayout.LayoutParams(-1, dp(42)))
+            card.addView(TextView(this).apply {
+                text = pen.title
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(color(R.attr.appText))
+                maxLines = 2
+            }, LinearLayout.LayoutParams(-1, dp(34)))
+            card.setOnClickListener {
+                canvas.pen = pen
+                canvas.tool = FreeDesignCanvasView.Tool.DRAW
+                refreshPenSelection()
+                updateMoveButton()
+                updateEraserButton()
+                buildActions()
+                Toast.makeText(this, "قلم «${pen.title}» انتخاب شد", Toast.LENGTH_SHORT).show()
+            }
+            grid.addView(card, GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(82)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
+        scroll.addView(grid, ScrollView.LayoutParams(-1, -2))
+        AlertDialog.Builder(this)
+            .setTitle("همه قلم‌ها • ${FreeDesignPens.all.count { it.kind != PenKind.ERASER }} قلم")
+            .setView(scroll)
+            .setNegativeButton("بستن", null)
+            .show()
+    }
+
     private fun buildPens() {
         penRow.removeAllViews()
         penViews.clear()
@@ -1256,6 +1314,9 @@ class FreeDesignActivity : AppCompatActivity() {
             ).show()
         }
         iconBtn(symmetryIcon(), symmetryLabel()) { cycleSymmetry() }
+        iconBtn(
+            FreeDesignIcons.Icon.PEN, "همه قلم‌ها"
+        ) { showPenPickerDialog() }
         iconBtn(
             FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
             fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle

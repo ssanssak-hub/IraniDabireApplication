@@ -105,8 +105,8 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
 
         output.typeface = typeface
-        // کادر ورودی عمداً با فونت پیش‌فرض سیستم نمایش داده می‌شود؛ فقط «نتیجه» و کیبورد از فونت اپلیکیشن استفاده می‌کنند.
-        input.typeface = Typeface.DEFAULT
+        // ورودی، خروجی و کیبورد از فونت پیش‌فرض/انتخاب‌شدهٔ اپلیکیشن استفاده می‌کنند.
+        input.typeface = typeface
         applyAppTextStyle()
         appKeyboard.setFontTypeface(typeface)
         appKeyboardContainer.visibility = View.GONE

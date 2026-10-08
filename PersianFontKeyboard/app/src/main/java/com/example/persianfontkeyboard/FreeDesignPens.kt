@@ -108,7 +108,30 @@ object FreeDesignPens {
         DesignPen("cloud", "ابر", PenKind.CLOUD, 0xFFB0BEC5.toInt()),
         DesignPen("comet", "دنباله‌دار", PenKind.COMET, 0xFF80D8FF.toInt()),
         DesignPen("gem", "جواهر", PenKind.GEM, 0xFF7C4DFF.toInt()),
-        DesignPen("emboss", "برجسته", PenKind.EMBOSS, 0xFF795548.toInt())
+        DesignPen("emboss", "برجسته", PenKind.EMBOSS, 0xFF795548.toInt()),
+        DesignPen("ink_blue", "جوهر آبی", PenKind.INKBLOT, 0xFF1E88E5.toInt()),
+        DesignPen("ink_crimson", "جوهر سرخ", PenKind.INKBLOT, 0xFFC62828.toInt()),
+        DesignPen("ink_turquoise", "جوهر فیروزه", PenKind.INK_WASH, 0xFF00A7A0.toInt()),
+        DesignPen("gold_glitter", "طلای اکلیلی", PenKind.GLITTER, 0xFFFFC107.toInt()),
+        DesignPen("silver_glitter", "نقره‌ای اکلیلی", PenKind.GLITTER, 0xFFE0E0E0.toInt()),
+        DesignPen("rose_glow", "درخشش رز", PenKind.GLOW, 0xFFFF80AB.toInt()),
+        DesignPen("blue_glow", "درخشش آبی", PenKind.GLOW, 0xFF40C4FF.toInt()),
+        DesignPen("violet_neon", "نئون بنفش", PenKind.NEON, 0xFFE040FB.toInt()),
+        DesignPen("lime_neon", "نئون لیمویی", PenKind.NEON, 0xFFB2FF59.toInt()),
+        DesignPen("gold_ribbon", "روبان طلایی", PenKind.RIBBON, 0xFFFFB300.toInt()),
+        DesignPen("violet_ribbon", "روبان بنفش", PenKind.RIBBON, 0xFF8E24AA.toInt()),
+        DesignPen("coral_wave", "موج مرجانی", PenKind.WAVE, 0xFFFF7043.toInt()),
+        DesignPen("mint_wave", "موج نعنایی", PenKind.WAVE, 0xFF64FFDA.toInt()),
+        DesignPen("diamond_gem", "الماس", PenKind.GEM, 0xFF90CAF9.toInt()),
+        DesignPen("ruby_gem", "یاقوت", PenKind.GEM, 0xFFE53935.toInt()),
+        DesignPen("ice_frost", "یخ بلوری", PenKind.ICE, 0xFFB3E5FC.toInt()),
+        DesignPen("ember_fire", "اخگر", PenKind.FIRE, 0xFFFF3D00.toInt()),
+        DesignPen("cloud_soft", "ابر نرم", PenKind.CLOUD, 0xFFCFD8DC.toInt()),
+        DesignPen("comet_gold", "دنباله‌دار طلایی", PenKind.COMET, 0xFFFFD54F.toInt()),
+        DesignPen("petal_lavender", "گلبرگ یاسی", PenKind.PETAL, 0xFFCE93D8.toInt()),
+        DesignPen("leaf_sage", "برگ مریم‌گلی", PenKind.LEAF, 0xFF9CCC65.toInt()),
+        DesignPen("star_white", "ستاره سفید", PenKind.STAR, 0xFFFFFDE7.toInt()),
+        DesignPen("sparkle_gold", "درخشش طلایی", PenKind.SPARKLE, 0xFFFFE082.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }

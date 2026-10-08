@@ -24,12 +24,16 @@ import androidx.appcompat.app.AppCompatActivity
 object FreeDesignTextDialog {
 
     fun appTypeface(context: Context): Typeface {
-        val file = FontManager.getSelectedFontFile(context)
-        return try {
-            if (file != null) Typeface.createFromAsset(context.assets, "fonts/$file") else Typeface.DEFAULT
-        } catch (_: Exception) {
-            Typeface.DEFAULT
+        val files = listOfNotNull(
+            FontManager.getSelectedFontFile(context),
+            FontManager.getDefaultFontFile(context)
+        ).distinct()
+        for (file in files) {
+            try {
+                return Typeface.createFromAsset(context.assets, "fonts/$file")
+            } catch (_: Exception) { }
         }
+        return Typeface.DEFAULT
     }
 
     /** هر نویسه به‌همراه نشانه‌های ترکیبی‌اش یک «حرف» است؛ نویسه‌های قالب‌بندی (RLO/PDF) حذف می‌شوند. */
@@ -144,9 +148,12 @@ object FreeDesignTextDialog {
         }
 
         val fontFile = FontManager.getSelectedFontFile(activity)
+            ?: FontManager.getDefaultFontFile(activity)
         Thread {
             val scripts = try {
-                val bytes = activity.assets.open("fonts/${fontFile ?: "irani_dAbirI.ttf"}").use { it.readBytes() }
+                val bytes = if (fontFile != null) {
+                    activity.assets.open("fonts/$fontFile").use { it.readBytes() }
+                } else ByteArray(0)
                 UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
             } catch (_: Exception) {
                 emptyList()

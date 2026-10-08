@@ -32,7 +32,23 @@ object FreeDesignBackgroundPresets {
         Preset("geometric", "هندسی مدرن"),
         Preset("ocean", "موج اقیانوس"),
         Preset("galaxy", "کهکشان"),
-        Preset("minimal", "مینیمال")
+        Preset("minimal", "مینیمال"),
+        Preset("royal_gold", "سلطنتی طلایی"),
+        Preset("emerald_luxe", "زمرد لوکس"),
+        Preset("sapphire_night", "یاقوت کبود"),
+        Preset("rose_gold", "رزگلد"),
+        Preset("velvet_plum", "مخمل آلوئی"),
+        Preset("ink_marble", "مرمر جوهری"),
+        Preset("arabesque", "اسلیمی"),
+        Preset("persian_luxe", "ایرانی فاخر"),
+        Preset("celestial_blue", "آسمانی"),
+        Preset("linen_luxe", "کتان فاخر"),
+        Preset("obsidian", "ابسیدین"),
+        Preset("sunset_silk", "ابریشم غروب"),
+        Preset("turquoise_arch", "فیروزه‌ای"),
+        Preset("champagne", "شامپاین"),
+        Preset("cosmic_rose", "کیهانی رز"),
+        Preset("dark_ornament", "تزئینی تیره")
     )
 
     fun title(id: String?): String =
@@ -52,6 +68,22 @@ object FreeDesignBackgroundPresets {
             "ocean" -> ocean(canvas, w, h, a)
             "galaxy" -> galaxy(canvas, w, h, a)
             "minimal" -> minimal(canvas, w, h, a)
+            "royal_gold" -> royalGold(canvas, w, h, a)
+            "emerald_luxe" -> emeraldLuxe(canvas, w, h, a)
+            "sapphire_night" -> sapphireNight(canvas, w, h, a)
+            "rose_gold" -> roseGold(canvas, w, h, a)
+            "velvet_plum" -> velvetPlum(canvas, w, h, a)
+            "ink_marble" -> inkMarble(canvas, w, h, a)
+            "arabesque" -> arabesque(canvas, w, h, a)
+            "persian_luxe" -> persianLuxe(canvas, w, h, a)
+            "celestial_blue" -> celestialBlue(canvas, w, h, a)
+            "linen_luxe" -> linenLuxe(canvas, w, h, a)
+            "obsidian" -> obsidian(canvas, w, h, a)
+            "sunset_silk" -> sunsetSilk(canvas, w, h, a)
+            "turquoise_arch" -> turquoiseArch(canvas, w, h, a)
+            "champagne" -> champagne(canvas, w, h, a)
+            "cosmic_rose" -> cosmicRose(canvas, w, h, a)
+            "dark_ornament" -> darkOrnament(canvas, w, h, a)
             else -> return false
         }
         return true
@@ -279,4 +311,128 @@ object FreeDesignBackgroundPresets {
         c.drawCircle(w * 0.78f, h * 0.25f, r * 0.72f, p)
         c.drawLine(w * 0.08f, h * 0.78f, w * 0.92f, h * 0.78f, p)
     }
+
+    private fun softPattern(c: Canvas, w: Int, h: Int, a: Int, base: Int, line: Int) {
+        fill(c, base, a)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = maxOf(1.2f, w / 420f)
+            color = line
+            alpha = (a * 0.16f).toInt()
+        }
+        val step = w.coerceAtMost(h) / 7f
+        for (i in -2..12) {
+            val x = i * step
+            c.drawCircle(w * 0.5f, h * 0.5f, (i + 3) * step * 0.72f, p)
+            c.drawLine(x, 0f, x + h * 0.52f, h.toFloat(), p)
+            c.drawLine(x, h.toFloat(), x + h * 0.52f, 0f, p)
+        }
+    }
+
+    private fun royalGold(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF1A1208.toInt(), 0xFF5A3B0A.toInt(), 0xFF120B05.toInt()), a)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = maxOf(1f, w / 500f); color = 0xFFFFD76A.toInt(); alpha = (a * 0.30f).toInt() }
+        for (r in 1..7) c.drawCircle(w * .5f, h * .5f, r * w.coerceAtMost(h) / 11f, p)
+        c.drawCircle(w*.5f, h*.5f, w.coerceAtMost(h)*.16f, p)
+    }
+
+    private fun emeraldLuxe(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF03291F.toInt(), 0xFF0B6B50.toInt(), 0xFF011A15.toInt()), a)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9FF7D0.toInt(); alpha = (a*.16f).toInt(); style = Paint.Style.STROKE; strokeWidth = maxOf(1f,w/420f) }
+        val step=w.coerceAtMost(h)/6f
+        for(i in -8..12){ val x=i*step; c.drawOval(RectF(x, h*.15f, x+step*2.5f, h*.85f), p) }
+    }
+
+    private fun sapphireNight(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF030A24.toInt(),0xFF123B86.toInt(),0xFF050718.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFFD9E9FF.toInt()}
+        for(i in 0..34){ val x=((i*83+17)%101)/100f*w; val y=((i*47+11)%101)/100f*h; p.alpha=(a*(0.2f+(i%4)*.14f)).toInt().coerceIn(0,255); c.drawCircle(x,y,(1.2f+(i%3))*w/520f,p) }
+    }
+
+    private fun roseGold(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF24131B.toInt(),0xFFB76E79.toInt(),0xFFFFD5C8.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/500f);color=0xFFFFF0E7.toInt();alpha=(a*.24f).toInt()}
+        for(i in 0..8){ val r=(i+1)*w.coerceAtMost(h)/13f; c.drawCircle(w*.78f,h*.18f,r,p) }
+    }
+
+    private fun velvetPlum(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF160B20.toInt(),0xFF4A185F.toInt(),0xFF0B0612.toInt()),a)
+        val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply{shader=RadialGradient(w*.35f,h*.45f,w*.55f,intArrayOf(0x887D3C98.toInt(),0x00200030),null,Shader.TileMode.CLAMP);alpha=a}
+        c.drawCircle(w*.35f,h*.45f,w*.55f,glow)
+    }
+
+    private fun inkMarble(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF0C1018.toInt(),0xFF252D3B.toInt(),0xFF090B10.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/330f);color=0xFFBFD0E4.toInt();alpha=(a*.22f).toInt()}
+        for(i in 0..8){ val path=Path(); val y=h*(i/8f); path.moveTo(-w*.1f,y); path.cubicTo(w*.22f,y-h*.18f,w*.42f,y+h*.14f,w*.62f,y-h*.05f); path.cubicTo(w*.8f,y-h*.14f,w*.95f,y+h*.08f,w*1.1f,y-h*.04f); c.drawPath(path,p) }
+    }
+
+    private fun arabesque(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF071A1B.toInt(),0xFF0B3B38.toInt(),0xFF041111.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/520f);color=0xFF55D7B4.toInt();alpha=(a*.28f).toInt()}
+        val step=w.coerceAtMost(h)/5f
+        for(x in -2..10) for(y in -1..8){ val cx=x*step; val cy=y*step; c.drawOval(RectF(cx-step*.55f,cy-step*.2f,cx+step*.55f,cy+step*.2f),p); c.drawOval(RectF(cx-step*.2f,cy-step*.55f,cx+step*.2f,cy+step*.55f),p) }
+    }
+
+    private fun persianLuxe(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF201006.toInt(),0xFF7A2418.toInt(),0xFF120807.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/500f);color=0xFFFFD166.toInt();alpha=(a*.30f).toInt()}
+        val step=w.coerceAtMost(h)/5f
+        for(i in 0..7){ val x=i*step; c.drawCircle(x,h*.2f,step*.32f,p); c.drawCircle(w-x,h*.8f,step*.32f,p) }
+        c.drawRect(w*.08f,h*.08f,w*.92f,h*.92f,p)
+    }
+
+    private fun celestialBlue(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF041A2D.toInt(),0xFF11698E.toInt(),0xFF03101F.toInt()),a)
+        val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply{shader=RadialGradient(w*.72f,h*.26f,w*.42f,intArrayOf(0xAA7DE3FF.toInt(),0x00101C2A),null,Shader.TileMode.CLAMP);alpha=a}
+        c.drawCircle(w*.72f,h*.26f,w*.42f,glow)
+    }
+
+    private fun linenLuxe(c: Canvas, w: Int, h: Int, a: Int) {
+        fill(c,0xFFE9E0D2.toInt(),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFF8B7A66.toInt();alpha=(a*.09f).toInt();strokeWidth=1f}
+        val step=maxOf(3,w/110)
+        for(x in 0 until w step step) c.drawLine(x.toFloat(),0f,(x+h*.08f).toFloat(),h.toFloat(),p)
+        for(y in 0 until h step step) c.drawLine(0f,y.toFloat(),w.toFloat(),(y+w*.04f).toFloat(),p)
+    }
+
+    private fun obsidian(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF050505.toInt(),0xFF232323.toInt(),0xFF070707.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/430f);color=0xFFE0E0E0.toInt();alpha=(a*.10f).toInt()}
+        for(i in 0..12){ val x=i*w/12f; c.drawLine(x,0f,x+h*.25f,h.toFloat(),p) }
+    }
+
+    private fun sunsetSilk(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF2B1027.toInt(),0xFFD66B55.toInt(),0xFFFFC27A.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=h*.025f;color=0xFFFFF1D0.toInt();alpha=(a*.12f).toInt()}
+        for(i in 0..5){ val y=h*(.12f+i*.16f); val path=Path(); path.moveTo(-w*.1f,y); path.cubicTo(w*.25f,y-h*.08f,w*.65f,y+h*.08f,w*1.1f,y-h*.03f); c.drawPath(path,p) }
+    }
+
+    private fun turquoiseArch(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF052B30.toInt(),0xFF0E7F80.toInt(),0xFF032024.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/420f);color=0xFF72F1E1.toInt();alpha=(a*.25f).toInt()}
+        for(i in 0..6){ val inset=i*w/18f; c.drawArc(RectF(inset,h*.12f+inset*.15f,w-inset,h*.88f-inset*.15f),180f,180f,false,p) }
+    }
+
+    private fun champagne(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF3A2A16.toInt(),0xFFC49A55.toInt(),0xFF4C351B.toInt()),a)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFFFFE8A3.toInt()}
+        for(i in 0..26){ val x=((i*41+7)%100)/100f*w; val y=((i*67+13)%100)/100f*h; p.alpha=(a*(.12f+(i%5)*.06f)).toInt(); c.drawCircle(x,y,(1.5f+i%3)*w/520f,p) }
+    }
+
+    private fun cosmicRose(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c,w,h,intArrayOf(0xFF09051B.toInt(),0xFF4A174F.toInt(),0xFF12051D.toInt()),a)
+        val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply{shader=RadialGradient(w*.48f,h*.52f,w*.46f,intArrayOf(0x99E36BAA.toInt(),0x333C2A80,0x00000000),null,Shader.TileMode.CLAMP);alpha=a}
+        c.drawCircle(w*.48f,h*.52f,w*.46f,glow)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFFFFC5E5.toInt()}
+        for(i in 0..24){val x=((i*61+19)%100)/100f*w; val y=((i*29+31)%100)/100f*h; p.alpha=(a*.4f).toInt();c.drawCircle(x,y,(1f+i%3)*w/600f,p)}
+    }
+
+    private fun darkOrnament(c: Canvas, w: Int, h: Int, a: Int) {
+        softPattern(c,w,h,a,0xFF101217.toInt(),0xFFE5C07B.toInt())
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/460f);color=0xFFE5C07B.toInt();alpha=(a*.26f).toInt()}
+        c.drawOval(RectF(w*.16f,h*.18f,w*.84f,h*.82f),p)
+        c.drawOval(RectF(w*.28f,h*.28f,w*.72f,h*.72f),p)
+    }
+
 }
