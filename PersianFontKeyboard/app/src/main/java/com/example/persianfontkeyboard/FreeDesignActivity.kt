@@ -110,6 +110,18 @@ class FreeDesignActivity : AppCompatActivity() {
     private lateinit var kbScroll: ScrollView
     private var kbLoaded = false
     private var kbLoading = false
+
+    /** true وقتی تنظیمات متن از خود پروژهٔ بازشده آمده‌اند و نباید با تنظیمات سراسری جایگزین شوند. */
+    private var projectTextSettings = false
+
+    /** دبیره‌ای که کیبورد اپلیکیشن باید هنگام باز شدن روی بخش آن بایستد (null = آخرین بخش استفاده‌شده). */
+    private var kbStartScript: AncientScript? = null
+    private var kbBlocks: List<ScriptBlock> = emptyList()
+
+    /** وضعیت نمایش نوارها پیش از باز شدن پنل کیبورد؛ بعد از بستن همان‌طور برمی‌گردد. */
+    private var savedPenVisibility = View.GONE
+    private var savedSliderVisibility = View.VISIBLE
+    private var savedActionVisibility = View.VISIBLE
     private var kbLetterMode = true
     private var kbInternal = false
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
@@ -195,7 +207,8 @@ class FreeDesignActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::canvas.isInitialized) canvas.textSettings = TextSettings.load(this)
+        // تنظیمات متنِ یک پروژهٔ بازشده با هر بازگشت به صفحه دوباره با تنظیمات سراسری عوض نشود
+        if (::canvas.isInitialized && !projectTextSettings) canvas.textSettings = TextSettings.load(this)
     }
 
     override fun onStop() {
@@ -302,6 +315,7 @@ class FreeDesignActivity : AppCompatActivity() {
             buildActions()
             dirty = isDraft
             bgChanged = true
+            projectTextSettings = true
             after?.invoke()
         }
         if (!ok) {
@@ -405,6 +419,8 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.bgColor = color(R.attr.appSurface)
             canvas.bgAlpha = 255
             canvas.symmetry = FreeDesignCanvasView.Symmetry.OFF
+            projectTextSettings = false
+            canvas.textSettings = TextSettings.load(this)
             projectDir = null
             projectName = "طراحی بدون نام"
             lastSaved = null
@@ -572,12 +588,15 @@ class FreeDesignActivity : AppCompatActivity() {
         val scripts = AncientScript.values()
         // آخرین گزینه: کیبورد خود اپلیکیشن (همهٔ خط‌های فونت پیش‌فرض)
         val titles = scripts.map { it.title } + APP_KEYBOARD_TITLE
+        val currentIndex = if (appKeyboardMode) scripts.size else scripts.indexOf(selectedScript)
+        val shown = titles.mapIndexed { i, s -> if (i == currentIndex) "✓  $s" else s }
         AlertDialog.Builder(this)
             .setTitle("انتخاب دبیره")
-            .setItems(titles.toTypedArray()) { _, which ->
+            .setItems(shown.toTypedArray()) { _, which ->
                 closeKeyboardPanel()
                 if (which >= scripts.size) {
                     appKeyboardMode = true
+                    kbStartScript = null
                 } else {
                     appKeyboardMode = false
                     selectedScript = scripts[which]
@@ -605,6 +624,7 @@ class FreeDesignActivity : AppCompatActivity() {
         val entries = ScriptConverter.alphabet(selectedScript).filter { it.show == null }
         val working = ArrayList(letters)
         val original = letters.toList()
+        val wasDirty = dirty
         val tf = canvas.letterTypeface
 
         val box = LinearLayout(this).apply {
@@ -700,6 +720,14 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         box.addView(ScrollView(this).apply { addView(grid) }, LinearLayout.LayoutParams(-1, dp(320)))
 
+        fun restoreOriginal() {
+            letters.clear()
+            letters.addAll(original)
+            dirty = wasDirty
+            applyMode()
+            buildScriptStrip()
+        }
+
         AlertDialog.Builder(this)
             .setTitle(selectedScript.title)
             .setView(box)
@@ -710,22 +738,35 @@ class FreeDesignActivity : AppCompatActivity() {
                 applyMode()
                 buildScriptStrip()
             }
-            .setNegativeButton("انصراف") { _, _ ->
+            .setNegativeButton("انصراف") { _, _ -> restoreOriginal() }
+            // کیبورد اپلیکیشن برای همین دبیره: حروف انتخاب‌شده تا اینجا می‌مانند
+            .setNeutralButton("کیبورد اپلیکیشن") { _, _ ->
                 letters.clear()
-                letters.addAll(original)
-                applyMode()
-                buildScriptStrip()
+                letters.addAll(working)
+                switchToAppKeyboard(letterMode = true)
             }
-            .setOnCancelListener {
-                letters.clear()
-                letters.addAll(original)
-                applyMode()
-                buildScriptStrip()
-            }
+            .setOnCancelListener { restoreOriginal() }
             .show()
     }
 
-    /** متن فارسی/لاتین را می‌گیرد، با همان مبدل برنامه به دبیره برمی‌گرداند و حروفش را روی بوم می‌گذارد. */
+    /** فقط فارسی/عربی/لاتین و علامت‌ها؛ اگر متن خودش نویسهٔ دبیره‌ای باشد نباید دوباره تبدیل شود. */
+    private fun isPlainText(text: String): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val us = Character.UnicodeScript.of(cp)
+            val ok = us == Character.UnicodeScript.LATIN || us == Character.UnicodeScript.ARABIC ||
+                us == Character.UnicodeScript.COMMON || us == Character.UnicodeScript.INHERITED
+            if (!ok) return false
+            i += Character.charCount(cp)
+        }
+        return true
+    }
+
+    /**
+     * متن فارسی/لاتین را می‌گیرد، با همان مبدل برنامه به دبیره برمی‌گرداند و حروفش را روی بوم می‌گذارد.
+     * ورودی با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شود و دکمهٔ «کیبورد اپلیکیشن» همین دبیره را در کیبورد باز می‌کند.
+     */
     private fun showTypeTextDialog() {
         if (appKeyboardMode) {
             openKeyboardPanel(letterMode = false)
@@ -733,36 +774,61 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         val input = EditText(this).apply {
             hint = "واژه را فارسی یا لاتین بنویسید"
-            setSingleLine(true)
+            typeface = canvas.letterTypeface
+            textSize = 20f
+            minLines = 2
+            maxLines = 5
+            gravity = Gravity.TOP or Gravity.END
+            textDirection = View.TEXT_DIRECTION_RTL
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(0))
             addView(input, LinearLayout.LayoutParams(-1, -2))
+            addView(TextView(this@FreeDesignActivity).apply {
+                text = "برای معادل‌سازی دقیق‌تر از خط لاتین استفاده کنید. اگر می‌خواهید مستقیم با نویسه‌های خود دبیره بنویسید، «کیبورد اپلیکیشن» را بزنید."
+                textSize = 11f
+                setTextColor(color(R.attr.appSecondaryText))
+                setPadding(0, dp(6), 0, 0)
+            })
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("نوشتن با ${selectedScript.title}")
             .setView(box)
-            .setPositiveButton("تأیید") { _, _ ->
-                val raw = input.text.toString().trim()
-                if (raw.isEmpty()) return@setPositiveButton
-                val converted = try {
+            .setPositiveButton("تأیید", null)
+            .setNegativeButton("انصراف", null)
+            .setNeutralButton("کیبورد اپلیکیشن") { _, _ -> switchToAppKeyboard(letterMode = false) }
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val raw = input.text.toString().trim()
+            if (raw.isEmpty()) {
+                Toast.makeText(this, "متنی نوشته نشده است", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val converted = if (isPlainText(raw)) {
+                try {
                     ScriptConverter.convert(raw, selectedScript)
                 } catch (_: Exception) {
                     ""
                 }
-                val glyphs = splitClusters(converted)
-                if (glyphs.isEmpty()) {
-                    Toast.makeText(this, "این متن به دبیره تبدیل نشد", Toast.LENGTH_SHORT).show()
-                } else {
-                    letters.clear()
-                    letters.addAll(glyphs.take(MAX_LETTERS))
-                    markDirty()
-                    applyMode()
-                    buildScriptStrip()
-                }
+            } else raw
+            val glyphs = splitClusters(converted)
+            if (glyphs.isEmpty()) {
+                Toast.makeText(this, "این متن به دبیره تبدیل نشد", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
             }
-            .setNegativeButton("انصراف", null)
-            .show()
+            if (glyphs.size > MAX_LETTERS) {
+                Toast.makeText(this, "فقط $MAX_LETTERS حرف اول درج شد", Toast.LENGTH_SHORT).show()
+            }
+            letters.clear()
+            letters.addAll(glyphs.take(MAX_LETTERS))
+            markDirty()
+            applyMode()
+            buildScriptStrip()
+            dialog.dismiss()
+        }
     }
 
     /** هر نویسه به‌همراه نشانه‌های ترکیبی‌اش یک «حرف» حساب می‌شود. */
@@ -792,6 +858,48 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     // ---------- کیبورد اپلیکیشن ----------
+
+    /** محدوده‌های یونی‌کد هر دبیرهٔ باستانی؛ برای پیدا کردن بخش مربوطش در کیبورد. */
+    private fun scriptRanges(script: AncientScript): List<IntRange> = when (script) {
+        AncientScript.OLD_PERSIAN -> listOf(0x103A0..0x103DF)
+        AncientScript.AVESTAN -> listOf(0x10B00..0x10B3F)
+        AncientScript.INSCR_PARTHIAN -> listOf(0x10B40..0x10B5F)
+        AncientScript.INSCR_PAHLAVI -> listOf(0x10B60..0x10B7F)
+        AncientScript.PSALTER_PAHLAVI -> listOf(0x10B80..0x10BAF)
+        AncientScript.MANICHAEAN -> listOf(0x10AC0..0x10AFF)
+        AncientScript.IMPERIAL_ARAMAIC -> listOf(0x10840..0x1085F)
+        AncientScript.BOOK_PAHLAVI -> listOf(BookPahlavi.MAIN_RANGE, BookPahlavi.PRIVATE_RANGE, BookPahlavi.ARABIC_RANGE)
+        else -> emptyList()
+    }
+
+    /** نام بخشی از کیبورد که بیشترین نویسه‌های این دبیره را دارد (یا null). */
+    private fun blockNameFor(blocks: List<ScriptBlock>, script: AncientScript): String? {
+        val ranges = scriptRanges(script)
+        if (ranges.isEmpty()) return null
+        var best: ScriptBlock? = null
+        var bestCount = 0
+        for (b in blocks) {
+            val n = b.codePoints.count { cp -> ranges.any { cp in it } }
+            if (n > bestCount) {
+                bestCount = n
+                best = b
+            }
+        }
+        return best?.name
+    }
+
+    /**
+     * از داخل پنجرهٔ «انتخاب حرف» یا «نوشتن متن» یک دبیره صدا زده می‌شود: کیبورد اپلیکیشن روی بخش
+     * همان دبیره باز می‌شود و نویسه‌ها با فونت پیش‌فرض اپلیکیشن و قوانین اتصال آن نمایش داده می‌شوند.
+     */
+    private fun switchToAppKeyboard(letterMode: Boolean) {
+        kbStartScript = if (appKeyboardMode) null else selectedScript
+        appKeyboardMode = true
+        markDirty()
+        applyMode()
+        buildScriptStrip()
+        openKeyboardPanel(letterMode)
+    }
 
     private fun setupKeyboardPanel() {
         kbPanel = findViewById(R.id.freeKbPanel)
@@ -862,7 +970,10 @@ class FreeDesignActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 kbLoaded = true
-                kbView.setScripts(blocks, saved)
+                kbBlocks = blocks
+                val start = kbStartScript?.let { blockNameFor(blocks, it) }
+                kbStartScript = null
+                kbView.setScripts(blocks, start ?: saved)
             }
         }
     }
@@ -885,6 +996,12 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun openKeyboardPanel(letterMode: Boolean) {
         stopPlay()
         kbLetterMode = letterMode
+        if (kbPanel.visibility != View.VISIBLE) {
+            // وضعیت نوارها را نگه می‌داریم تا بعد از بستن کیبورد همان‌طور برگردند (نوار قلم‌ها پیش‌فرض بسته است)
+            savedPenVisibility = findViewById<View>(R.id.penScroll).visibility
+            savedSliderVisibility = sliderCol.visibility
+            savedActionVisibility = findViewById<View>(R.id.actionScroll).visibility
+        }
         kbPanel.visibility = View.VISIBLE
         findViewById<View>(R.id.penScroll).visibility = View.GONE
         sliderCol.visibility = View.GONE
@@ -899,14 +1016,20 @@ class FreeDesignActivity : AppCompatActivity() {
         kbInput.setSelection(kbInput.length())
         hideSystemIme()
         ensureKeyboardLoaded()
+        // اگر کیبورد از قبل بارگذاری شده بود، روی بخش دبیرهٔ انتخاب‌شده می‌ایستد
+        val start = kbStartScript
+        if (kbLoaded && start != null) {
+            blockNameFor(kbBlocks, start)?.let { kbView.setScripts(kbBlocks, it) }
+            kbStartScript = null
+        }
     }
 
     private fun closeKeyboardPanel() {
         if (!::kbPanel.isInitialized || kbPanel.visibility != View.VISIBLE) return
         kbPanel.visibility = View.GONE
-        findViewById<View>(R.id.penScroll).visibility = View.VISIBLE
-        sliderCol.visibility = View.VISIBLE
-        findViewById<View>(R.id.actionScroll).visibility = View.VISIBLE
+        findViewById<View>(R.id.penScroll).visibility = savedPenVisibility
+        sliderCol.visibility = savedSliderVisibility
+        findViewById<View>(R.id.actionScroll).visibility = savedActionVisibility
         hideSystemIme()
         buildScriptStrip()
     }
@@ -960,6 +1083,14 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun onKeyboardTextChanged() {
         val glyphs = splitClusters(kbInput.text.toString())
+        if (glyphs.size > MAX_LETTERS) {
+            // سقف حروف: نوشتهٔ اضافه از کادر هم برداشته می‌شود تا کادر و بوم یکی بمانند
+            Toast.makeText(this, "حداکثر $MAX_LETTERS حرف", Toast.LENGTH_SHORT).show()
+            kbInternal = true
+            kbInput.setText(BookPahlavi.forInsert(glyphs.take(MAX_LETTERS).joinToString("")))
+            kbInput.setSelection(kbInput.length())
+            kbInternal = false
+        }
         letters.clear()
         letters.addAll(glyphs.take(MAX_LETTERS))
         markDirty()

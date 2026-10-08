@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -50,6 +51,12 @@ object FreeDesignPensExtra {
         PenKind.CLOUD -> size * 1.3f
         PenKind.COMET -> size * 1.1f
         PenKind.GEM -> size * 1.25f
+        PenKind.MOON -> size * 1.3f
+        PenKind.LACE -> size * 1.15f
+        PenKind.SPRING -> size * 0.9f
+        PenKind.STITCH -> size * 1.8f
+        PenKind.SKETCH -> size * 1.5f
+        PenKind.DRIP -> size * 1.6f
         else -> 0f
     }
 
@@ -459,6 +466,106 @@ object FreeDesignPensExtra {
                         )
                     }
                 }
+            }
+            PenKind.REED -> {
+                // نوک پهنِ ۴۵ درجه: پهنای خط با جهت حرکت دست عوض می‌شود (مثل قلم نی خوشنویسی)
+                val s = sampled(pts, 2.5f)
+                val ang = Math.toRadians(-45.0)
+                val hx = (cos(ang) * size * 0.55).toFloat()
+                val hy = (sin(ang) * size * 0.55).toFloat()
+                val paint = fill(color, a)
+                if (s.size == 1) {
+                    canvas.drawCircle(s[0].x, s[0].y, size * 0.4f, paint)
+                } else {
+                    for (i in 1 until s.size) {
+                        val p0 = s[i - 1]
+                        val p1 = s[i]
+                        val q = Path()
+                        q.moveTo(p0.x - hx, p0.y - hy)
+                        q.lineTo(p0.x + hx, p0.y + hy)
+                        q.lineTo(p1.x + hx, p1.y + hy)
+                        q.lineTo(p1.x - hx, p1.y - hy)
+                        q.close()
+                        canvas.drawPath(q, paint)
+                    }
+                }
+            }
+            PenKind.STITCH -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(shade(color, 0.5f), (a * 0.22f).toInt(), size * 0.62f, Paint.Cap.ROUND))
+                val dash = stroke(color, a, size * 0.28f, Paint.Cap.ROUND)
+                dash.pathEffect = DashPathEffect(floatArrayOf(size * 1.1f, size * 0.7f), 0f)
+                canvas.drawPath(path, dash)
+            }
+            PenKind.SKETCH -> {
+                val s = sampled(pts, 5f)
+                if (s.size < 2) {
+                    canvas.drawCircle(s[0].x, s[0].y, size * 0.12f + 0.6f, fill(color, a))
+                } else {
+                    for (k in 0 until 3) {
+                        val jx = (rng.nextFloat() - 0.5f) * size * 0.5f
+                        val jy = (rng.nextFloat() - 0.5f) * size * 0.5f
+                        val path = Path()
+                        for ((i, pt) in s.withIndex()) {
+                            val x = pt.x + jx + (rng.nextFloat() - 0.5f) * size * 0.18f
+                            val y = pt.y + jy + (rng.nextFloat() - 0.5f) * size * 0.18f
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        val al = (a * (0.45f + 0.2f * k)).toInt().coerceAtMost(255)
+                        canvas.drawPath(path, stroke(color, al, size * 0.16f + 0.6f, Paint.Cap.ROUND))
+                    }
+                }
+            }
+            PenKind.DRIP -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(color, a, size * 0.95f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(Color.WHITE, (a * 0.22f).toInt(), size * 0.22f, Paint.Cap.ROUND))
+                for (pt in sampled(pts, size * 1.6f)) {
+                    if (rng.nextFloat() < 0.45f) {
+                        val len = size * (0.8f + rng.nextFloat() * 2.6f)
+                        val w = size * (0.16f + rng.nextFloat() * 0.12f)
+                        canvas.drawLine(pt.x, pt.y, pt.x, pt.y + len, stroke(color, a, w * 2f, Paint.Cap.ROUND))
+                        canvas.drawCircle(pt.x, pt.y + len, w * 1.5f, fill(color, a))
+                    }
+                }
+            }
+            PenKind.MOON -> {
+                for (pt in sampled(pts, size * 1.3f)) {
+                    val r = size * (0.5f + rng.nextFloat() * 0.2f)
+                    val outer = Path().apply { addCircle(pt.x, pt.y, r, Path.Direction.CW) }
+                    val inner = Path().apply { addCircle(pt.x + r * 0.45f, pt.y - r * 0.1f, r * 0.82f, Path.Direction.CW) }
+                    outer.op(inner, Path.Op.DIFFERENCE)
+                    canvas.save()
+                    canvas.rotate(rng.nextFloat() * 360f, pt.x, pt.y)
+                    canvas.drawPath(outer, fill(color, a))
+                    canvas.restore()
+                }
+            }
+            PenKind.SPRING -> {
+                val s = sampled(pts, size * 0.55f)
+                val coil = stroke(color, a, size * 0.16f + 0.8f, Paint.Cap.ROUND)
+                if (s.size < 2) {
+                    canvas.drawCircle(s[0].x, s[0].y, size * 0.3f, coil)
+                } else {
+                    for (i in 1 until s.size) {
+                        val p0 = s[i - 1]
+                        val p1 = s[i]
+                        val ang = Math.toDegrees(atan2((p1.y - p0.y).toDouble(), (p1.x - p0.x).toDouble())).toFloat()
+                        canvas.save()
+                        canvas.rotate(ang, p1.x, p1.y)
+                        canvas.drawOval(RectF(p1.x - size * 0.28f, p1.y - size * 0.62f, p1.x + size * 0.28f, p1.y + size * 0.62f), coil)
+                        canvas.restore()
+                    }
+                }
+            }
+            PenKind.LACE -> {
+                val ring = stroke(color, a, size * 0.13f + 0.7f, Paint.Cap.ROUND)
+                val dot = fill(color, a)
+                for (pt in sampled(pts, size * 1.15f)) {
+                    canvas.drawCircle(pt.x, pt.y, size * 0.5f, ring)
+                    canvas.drawCircle(pt.x, pt.y, size * 0.12f, dot)
+                }
+                canvas.drawPath(FreeDesignPens.smoothPath(pts), stroke(color, (a * 0.5f).toInt(), size * 0.1f + 0.6f, Paint.Cap.ROUND))
             }
             else -> {}
         }

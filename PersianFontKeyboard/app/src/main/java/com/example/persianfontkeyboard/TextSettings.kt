@@ -3,32 +3,79 @@ package com.example.persianfontkeyboard
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.UnderlineSpan
 import android.view.Gravity
-import android.widget.EditText
-import android.widget.TextView
+import android.view.View
+import android.widget.GridLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
-import android.widget.Button
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 
-/** تنظیمات مشترک متن در ویرایشگر اصلی، تبدیل دبیره و طراحی آزاد. */
+/**
+ * تنظیمات مشترک متن در ویرایشگر اصلی، تبدیل دبیره و طراحی آزاد.
+ *
+ * نکته: [effect] فقط «ضخیم/ایتالیک» را نگه می‌دارد (۰ تا ۳)؛ زیرخط و خط‌خورده در [decoration]
+ * جدا و قابل‌ترکیب‌اند. مقدارهای قدیمی ۴ (زیرخط) و ۵ (خط‌خورده) در [normalized] به آن تبدیل می‌شوند.
+ */
 data class TextSettings(
-    val alignment: Int = 0, // 0 auto/right, 1 center, 2 left, 3 justify
-    val lineSpacing: Float = 0f,
+    val alignment: Int = 0, // 0 راست/خودکار، 1 وسط، 2 چپ، 3 دوطرفه
+    val lineSpacing: Float = 0f, // فاصلهٔ اضافهٔ بین خطوط، بر حسب dp
     val lineNumbering: Boolean = false,
-    val effect: Int = 0, // normal, bold, italic, bold+italic, underline, strike
+    val effect: Int = 0, // 0 معمولی، 1 ضخیم، 2 ایتالیک، 3 ضخیم + ایتالیک
     val shadow: Boolean = false,
     val shadowRadius: Float = 5f,
     val shadowDx: Float = 2f,
     val shadowDy: Float = 2f,
     val shadowColor: Int = Color.DKGRAY,
-    val fancyScale: Int = 0 // none, centerLarge, centerSmall, wave, crown
+    val fancyScale: Int = 0, // اندازهٔ فانتزی حروف؛ نام‌ها در fancyLabels
+    // ---- گزینه‌های تازه ----
+    val lineSpacingMult: Float = 1f, // ضریب ارتفاع خط
+    val letterSpacing: Float = 0f, // فاصلهٔ بین حروف بر حسب em
+    val decoration: Int = 0, // بیت ۱ = زیرخط، بیت ۲ = خط‌خورده
+    val colorEffect: Int = 0, // افکت رنگ؛ نام‌ها در colorEffectLabels
+    val colorA: Int = 0xFFD32F2F.toInt(),
+    val colorB: Int = 0xFF1565C0.toInt(),
+    val highlight: Boolean = false,
+    val highlightColor: Int = 0x80FFEB3B.toInt()
 ) {
+    val underline: Boolean get() = decoration and 1 != 0
+    val strike: Boolean get() = decoration and 2 != 0
+    val bold: Boolean get() = effect == 1 || effect == 3
+    val italic: Boolean get() = effect == 2 || effect == 3
+
+    /** مقدارهای قدیمی را به قالب تازه می‌برد و مقدارهای بیرون از بازه را اصلاح می‌کند. */
+    fun normalized(): TextSettings {
+        var e = effect
+        var d = decoration
+        if (e == 4) { e = 0; d = d or 1 }
+        if (e == 5) { e = 0; d = d or 2 }
+        return copy(
+            effect = e.coerceIn(0, 3),
+            decoration = d and 3,
+            alignment = alignment.coerceIn(0, 3),
+            lineSpacing = lineSpacing.coerceIn(0f, 40f),
+            lineSpacingMult = lineSpacingMult.coerceIn(0.6f, 3f),
+            letterSpacing = letterSpacing.coerceIn(0f, 0.6f),
+            shadowRadius = shadowRadius.coerceIn(0f, 40f),
+            shadowDx = shadowDx.coerceIn(-30f, 30f),
+            shadowDy = shadowDy.coerceIn(-30f, 30f),
+            fancyScale = fancyScale.coerceIn(0, fancyLabels.size - 1),
+            colorEffect = colorEffect.coerceIn(0, colorEffectLabels.size - 1)
+        )
+    }
+
     companion object {
         private const val PREFS = "text_settings"
         private const val A = "alignment"
@@ -41,6 +88,27 @@ data class TextSettings(
         private const val DY = "shadow_dy"
         private const val SC = "shadow_color"
         private const val FS = "fancy_scale"
+        private const val LM = "line_spacing_mult"
+        private const val LT = "letter_spacing"
+        private const val DC = "decoration"
+        private const val CE = "color_effect"
+        private const val CA = "color_a"
+        private const val CB = "color_b"
+        private const val HL = "highlight"
+        private const val HC = "highlight_color"
+
+        val fancyLabels = listOf(
+            "معمولی", "وسط کلمه بزرگ‌تر", "وسط کلمه کوچک‌تر", "موجی", "تاج کلاسیک",
+            "حرف اول بزرگ", "حرف آخر بزرگ", "کلمه‌های متناوب (بزرگ/کوچک)",
+            "پلکانی صعودی", "پلکانی نزولی", "کلمهٔ اول بزرگ"
+        )
+
+        val colorEffectLabels = listOf(
+            "بدون افکت رنگ", "کلمه‌های دورنگ متناوب", "رنگین‌کمان کلمه‌ها",
+            "رنگین‌کمان حروف", "گرادیان دورنگ", "حروف دورنگ متناوب"
+        )
+
+        val alignLabels = listOf("راست", "وسط", "چپ", "دوطرفه")
 
         fun load(context: Context): TextSettings {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -49,17 +117,26 @@ data class TextSettings(
                 lineNumbering = p.getBoolean(LN, false), effect = p.getInt(EF, 0),
                 shadow = p.getBoolean(SH, false), shadowRadius = p.getFloat(SR, 5f),
                 shadowDx = p.getFloat(DX, 2f), shadowDy = p.getFloat(DY, 2f),
-                shadowColor = p.getInt(SC, Color.DKGRAY), fancyScale = p.getInt(FS, 0)
-            )
+                shadowColor = p.getInt(SC, Color.DKGRAY), fancyScale = p.getInt(FS, 0),
+                lineSpacingMult = p.getFloat(LM, 1f), letterSpacing = p.getFloat(LT, 0f),
+                decoration = p.getInt(DC, 0), colorEffect = p.getInt(CE, 0),
+                colorA = p.getInt(CA, 0xFFD32F2F.toInt()), colorB = p.getInt(CB, 0xFF1565C0.toInt()),
+                highlight = p.getBoolean(HL, false), highlightColor = p.getInt(HC, 0x80FFEB3B.toInt())
+            ).normalized()
         }
 
         fun save(context: Context, s: TextSettings) {
+            val n = s.normalized()
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putInt(A, s.alignment).putFloat(LS, s.lineSpacing)
-                .putBoolean(LN, s.lineNumbering).putInt(EF, s.effect)
-                .putBoolean(SH, s.shadow).putFloat(SR, s.shadowRadius)
-                .putFloat(DX, s.shadowDx).putFloat(DY, s.shadowDy)
-                .putInt(SC, s.shadowColor).putInt(FS, s.fancyScale).apply()
+                .putInt(A, n.alignment).putFloat(LS, n.lineSpacing)
+                .putBoolean(LN, n.lineNumbering).putInt(EF, n.effect)
+                .putBoolean(SH, n.shadow).putFloat(SR, n.shadowRadius)
+                .putFloat(DX, n.shadowDx).putFloat(DY, n.shadowDy)
+                .putInt(SC, n.shadowColor).putInt(FS, n.fancyScale)
+                .putFloat(LM, n.lineSpacingMult).putFloat(LT, n.letterSpacing)
+                .putInt(DC, n.decoration).putInt(CE, n.colorEffect)
+                .putInt(CA, n.colorA).putInt(CB, n.colorB)
+                .putBoolean(HL, n.highlight).putInt(HC, n.highlightColor).apply()
         }
 
         fun alignmentGravity(s: TextSettings): Int = when (s.alignment) {
@@ -69,57 +146,74 @@ data class TextSettings(
             else -> Gravity.END
         }
 
-        fun alignmentLabel(s: TextSettings) = when (s.alignment) {
-            1 -> "وسط"
-            2 -> "چپ"
-            3 -> "دوطرفه"
-            else -> "راست"
+        fun alignmentLabel(s: TextSettings) = alignLabels.getOrElse(s.alignment) { "راست" }
+
+        fun effectLabel(s: TextSettings): String {
+            val parts = ArrayList<String>()
+            if (s.bold) parts.add("ضخیم")
+            if (s.italic) parts.add("ایتالیک")
+            if (s.underline) parts.add("زیرخط")
+            if (s.strike) parts.add("خط‌خورده")
+            return if (parts.isEmpty()) "معمولی" else parts.joinToString(" + ")
         }
 
-        fun effectLabel(s: TextSettings) = when (s.effect) {
-            1 -> "ضخیم"
-            2 -> "ایتالیک"
-            3 -> "ضخیم + ایتالیک"
-            4 -> "زیرخط"
-            5 -> "خط‌خورده"
-            else -> "معمولی"
-        }
-
-        fun fancyLabel(s: TextSettings) = when (s.fancyScale) {
-            1 -> "وسط کلمه بزرگ‌تر"
-            2 -> "وسط کلمه کوچک‌تر"
-            3 -> "موجی"
-            4 -> "تاج کلاسیک"
-            else -> "معمولی"
-        }
+        fun fancyLabel(s: TextSettings) = fancyLabels.getOrElse(s.fancyScale) { "معمولی" }
     }
 }
 
-/** افکت فانتزی با حفظ متن واقعی و بدون تغییر محتوای آن. */
-private class FancyScaleSpan(private val scale: Float) : RelativeSizeSpan(scale)
+// نشانگرهای span؛ فقط همین‌ها پاک و دوباره ساخته می‌شوند تا spanهای کیبورد/IME خراب نشوند.
+private class TsFancySpan(scale: Float) : RelativeSizeSpan(scale)
+private class TsColorSpan(color: Int) : ForegroundColorSpan(color)
+private class TsBgSpan(color: Int) : BackgroundColorSpan(color)
+private class TsUnderlineSpan : UnderlineSpan()
+private class TsStrikeSpan : StrikethroughSpan()
 
 object TextSettingsApplier {
+
+    /** برای هر View: (فونت پایه، فونت ساخته‌شده، سبک)؛ تا ضخیم/ایتالیک بعد از خاموش‌شدن واقعاً برگردد. */
+    private val faceCache = java.util.WeakHashMap<TextView, Triple<Typeface, Typeface?, Int>>()
+
+    /** حد حروف برای افکت‌های حرف‌به‌حرف؛ برای متن‌های بلند کلمه‌به‌کلمه اعمال می‌شود. */
+    private const val LETTER_LEVEL_LIMIT = 1500
+
     fun apply(view: TextView, settings: TextSettings) {
-        view.gravity = view.gravity and Gravity.VERTICAL_GRAVITY_MASK or TextSettings.alignmentGravity(settings)
-        view.setLineSpacing(settings.lineSpacing, 1f)
+        val s = settings.normalized()
+        val density = view.resources.displayMetrics.density
+        view.gravity = view.gravity and Gravity.VERTICAL_GRAVITY_MASK or TextSettings.alignmentGravity(s)
+        view.setLineSpacing(s.lineSpacing * density, s.lineSpacingMult)
+        if (view.letterSpacing != s.letterSpacing) view.letterSpacing = s.letterSpacing
+        if (Build.VERSION.SDK_INT >= 26) {
+            view.justificationMode =
+                if (s.alignment == 3) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE
+        }
         view.setShadowLayer(
-            if (settings.shadow) settings.shadowRadius else 0f,
-            if (settings.shadow) settings.shadowDx else 0f,
-            if (settings.shadow) settings.shadowDy else 0f,
-            settings.shadowColor
+            if (s.shadow) s.shadowRadius.coerceAtLeast(0.01f) else 0f,
+            if (s.shadow) s.shadowDx else 0f,
+            if (s.shadow) s.shadowDy else 0f,
+            s.shadowColor
         )
-        val base = when (settings.effect) {
+        applyTypeface(view, s)
+        applySpans(view, s)
+    }
+
+    private fun applyTypeface(view: TextView, s: TextSettings) {
+        val style = when (s.effect) {
             1 -> Typeface.BOLD
             2 -> Typeface.ITALIC
             3 -> Typeface.BOLD_ITALIC
             else -> Typeface.NORMAL
         }
-        view.setTypeface(view.typeface ?: Typeface.DEFAULT, base)
-        applySpans(view, settings)
+        val cached = faceCache[view]
+        val current = view.typeface
+        // اگر فونتِ فعلی همان است که خودمان ساخته‌ایم، پایهٔ اصلی را از کش برمی‌داریم (نه نسخهٔ ضخیم‌شده)
+        val base = if (cached != null && current === cached.second) cached.first else (current ?: Typeface.DEFAULT)
+        if (cached != null && cached.first === base && cached.third == style && current === cached.second) return
+        view.setTypeface(base, style)
+        faceCache[view] = Triple(base, view.typeface, style)
     }
 
-    fun applySpansTo(text: Spannable, settings: TextSettings) {
-        applySpansInternal(text, settings)
+    fun applySpansTo(text: Spannable, settings: TextSettings, alpha: Int = 255) {
+        applySpansInternal(text, settings.normalized(), alpha)
     }
 
     private fun applySpans(view: TextView, settings: TextSettings) {
@@ -128,107 +222,512 @@ object TextSettingsApplier {
             else -> android.text.SpannableStringBuilder(value)
         }
         if (view.text !is Spannable) view.text = e
-        applySpansInternal(e, settings)
+        applySpansInternal(e, settings, 255)
     }
 
-    private fun applySpansInternal(e: Spannable, settings: TextSettings) {
-        e.getSpans(0, e.length, FancyScaleSpan::class.java).forEach { e.removeSpan(it) }
-        e.getSpans(0, e.length, UnderlineSpan::class.java).forEach { e.removeSpan(it) }
-        e.getSpans(0, e.length, StrikethroughSpan::class.java).forEach { e.removeSpan(it) }
-        if (settings.effect == 4 && e.isNotEmpty()) e.setSpan(UnderlineSpan(), 0, e.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (settings.effect == 5 && e.isNotEmpty()) e.setSpan(StrikethroughSpan(), 0, e.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (settings.fancyScale == 0 || e.isEmpty()) return
+    private const val FLAGS = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        if (alpha >= 255) return color
+        val a = (Color.alpha(color) * alpha.coerceIn(0, 255) / 255)
+        return (color and 0x00FFFFFF) or (a shl 24)
+    }
+
+    private fun applySpansInternal(e: Spannable, s: TextSettings, alpha: Int) {
+        e.getSpans(0, e.length, TsFancySpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsColorSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsBgSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsUnderlineSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsStrikeSpan::class.java).forEach { e.removeSpan(it) }
+        if (e.isEmpty()) return
         val text = e.toString()
+        if (s.highlight) e.setSpan(TsBgSpan(withAlpha(s.highlightColor, alpha)), 0, e.length, FLAGS)
+        if (s.underline) e.setSpan(TsUnderlineSpan(), 0, e.length, FLAGS)
+        if (s.strike) e.setSpan(TsStrikeSpan(), 0, e.length, FLAGS)
+        applyColorEffect(e, text, s, alpha)
+        applyFancy(e, text, s)
+    }
+
+    // ---------- افکت رنگ ----------
+
+    private fun hue(deg: Float): Int =
+        Color.HSVToColor(floatArrayOf(((deg % 360f) + 360f) % 360f, 0.82f, 0.95f))
+
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        return Color.argb(
+            (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * k).toInt(),
+            (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * k).toInt(),
+            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).toInt()
+        )
+    }
+
+    private fun isMark(cp: Int): Boolean {
+        val t = Character.getType(cp)
+        return t == Character.NON_SPACING_MARK.toInt() || t == Character.ENCLOSING_MARK.toInt() ||
+            t == Character.COMBINING_SPACING_MARK.toInt() || cp == 0x200C || cp == 0x200D || cp == 0xFE0F
+    }
+
+    /** بازه‌های [شروع، پایان) هر کلمه یا (در حالت letterLevel) هر حرف همراه نشانه‌های ترکیبی‌اش. */
+    private fun tokens(text: String, letterLevel: Boolean): List<IntArray> {
+        val out = ArrayList<IntArray>()
+        var i = 0
+        if (letterLevel) {
+            while (i < text.length) {
+                val cp = text.codePointAt(i)
+                val n = Character.charCount(cp)
+                when {
+                    Character.isWhitespace(cp) -> {}
+                    isMark(cp) && out.isNotEmpty() && out.last()[1] == i -> out.last()[1] = i + n
+                    else -> out.add(intArrayOf(i, i + n))
+                }
+                i += n
+            }
+        } else {
+            while (i < text.length) {
+                while (i < text.length && text[i].isWhitespace()) i++
+                if (i >= text.length) break
+                var j = i
+                while (j < text.length && !text[j].isWhitespace()) j++
+                out.add(intArrayOf(i, j))
+                i = j
+            }
+        }
+        return out
+    }
+
+    private fun applyColorEffect(e: Spannable, text: String, s: TextSettings, alpha: Int) {
+        if (s.colorEffect == 0) return
+        val letterLevel = s.colorEffect in 3..5 && text.length <= LETTER_LEVEL_LIMIT
+        val list = tokens(text, letterLevel)
+        val n = list.size
+        if (n == 0) return
+        for ((idx, r) in list.withIndex()) {
+            val color = when (s.colorEffect) {
+                1, 5 -> if (idx % 2 == 0) s.colorA else s.colorB
+                2 -> hue(idx * 47f)
+                3 -> hue(idx * 29f)
+                4 -> blend(s.colorA, s.colorB, if (n <= 1) 0f else idx / (n - 1f))
+                else -> continue
+            }
+            e.setSpan(TsColorSpan(withAlpha(color, alpha)), r[0], r[1], FLAGS)
+        }
+    }
+
+    // ---------- اندازهٔ فانتزی ----------
+
+    private fun applyFancy(e: Spannable, text: String, s: TextSettings) {
+        if (s.fancyScale == 0) return
         var start = 0
+        var wordIndex = 0
         while (start < text.length) {
             while (start < text.length && text[start].isWhitespace()) start++
             if (start >= text.length) break
             var end = start
             while (end < text.length && !text[end].isWhitespace()) end++
             val len = end - start
-            if (len >= 2) {
-                val mid = start + len / 2
-                when (settings.fancyScale) {
-                    1 -> e.setSpan(FancyScaleSpan(1.38f), (mid - 1).coerceAtLeast(start), (mid + 1).coerceAtMost(end), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    2 -> e.setSpan(FancyScaleSpan(0.72f), (mid - 1).coerceAtLeast(start), (mid + 1).coerceAtMost(end), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    3 -> {
-                        e.setSpan(FancyScaleSpan(1.22f), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        if (len > 2) e.setSpan(FancyScaleSpan(1.38f), mid, mid + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        e.setSpan(FancyScaleSpan(1.22f), end - 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                    4 -> e.setSpan(FancyScaleSpan(1.55f), (mid - 1).coerceAtLeast(start), (mid + 1).coerceAtMost(end), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val mid = start + len / 2
+            when (s.fancyScale) {
+                1 -> if (len >= 2) e.setSpan(TsFancySpan(1.38f), (mid - 1).coerceAtLeast(start), (mid + 1).coerceAtMost(end), FLAGS)
+                2 -> if (len >= 2) e.setSpan(TsFancySpan(0.72f), (mid - 1).coerceAtLeast(start), (mid + 1).coerceAtMost(end), FLAGS)
+                3 -> if (len >= 2) {
+                    e.setSpan(TsFancySpan(1.22f), start, start + 1, FLAGS)
+                    if (len > 2) e.setSpan(TsFancySpan(1.38f), mid, mid + 1, FLAGS)
+                    e.setSpan(TsFancySpan(1.22f), end - 1, end, FLAGS)
                 }
+                4 -> if (len >= 2) e.setSpan(TsFancySpan(1.55f), (mid - 1).coerceAtLeast(start), (mid + 1).coerceAtMost(end), FLAGS)
+                5 -> if (len >= 2) e.setSpan(TsFancySpan(1.6f), start, start + Character.charCount(text.codePointAt(start)), FLAGS)
+                6 -> if (len >= 2) e.setSpan(TsFancySpan(1.6f), end - Character.charCount(text.codePointBefore(end)), end, FLAGS)
+                7 -> e.setSpan(TsFancySpan(if (wordIndex % 2 == 0) 1.25f else 0.85f), start, end, FLAGS)
+                8, 9 -> if (len >= 2 && text.length <= LETTER_LEVEL_LIMIT) {
+                    var k = 0
+                    var i = start
+                    val steps = (len - 1).coerceAtLeast(1)
+                    while (i < end) {
+                        val cp = text.codePointAt(i)
+                        val n = Character.charCount(cp)
+                        val t = k / steps.toFloat()
+                        val scale = if (s.fancyScale == 8) 0.8f + 0.5f * t else 1.3f - 0.5f * t
+                        e.setSpan(TsFancySpan(scale.coerceIn(0.6f, 1.6f)), i, i + n, FLAGS)
+                        k += n
+                        i += n
+                    }
+                }
+                10 -> if (wordIndex == 0) e.setSpan(TsFancySpan(1.5f), start, end, FLAGS)
             }
+            wordIndex++
             start = end
         }
     }
 
-    fun showDialog(activity: androidx.appcompat.app.AppCompatActivity, onApplied: (TextSettings) -> Unit) {
-        var s = TextSettings.load(activity)
-        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 4, 18, 4) }
-        fun title(t: String) = TextView(activity).apply { text = t; textSize = 12f; setPadding(0, 10, 0, 4) }
+    // ---------- پنجرهٔ تنظیمات ----------
 
-        box.addView(title("تراز متن"))
-        val align = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("راست", "وسط", "چپ", "دوطرفه").forEachIndexed { i, label ->
-            align.addView(Button(activity).apply {
-                text = label; isAllCaps = false
-                setOnClickListener { s = s.copy(alignment = i); align.childrenButtons().forEachIndexed { j, b -> b.alpha = if (j == i) 1f else .55f } }
-                alpha = if (i == s.alignment) 1f else .55f
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+    private class Preset(val title: String, val make: (TextSettings) -> TextSettings)
+
+    private class ShadowPreset(val name: String, val radius: Float, val dx: Float, val dy: Float, val color: Int)
+
+    private val presets = listOf(
+        Preset("ساده") { TextSettings(lineNumbering = it.lineNumbering) },
+        Preset("عنوان درخشان") {
+            TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, shadow = true,
+                shadowRadius = 14f, shadowDx = 0f, shadowDy = 0f, shadowColor = 0xFFFFC107.toInt())
+        },
+        Preset("نئونی") {
+            TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, shadow = true,
+                shadowRadius = 20f, shadowDx = 0f, shadowDy = 0f, shadowColor = 0xFF00E5FF.toInt(),
+                letterSpacing = 0.04f)
+        },
+        Preset("برجسته") {
+            TextSettings(lineNumbering = it.lineNumbering, effect = 1, shadow = true,
+                shadowRadius = 1f, shadowDx = 3f, shadowDy = 3f, shadowColor = 0xFF000000.toInt())
+        },
+        Preset("شعر") {
+            TextSettings(lineNumbering = it.lineNumbering, alignment = 1, lineSpacing = 8f,
+                lineSpacingMult = 1.25f, letterSpacing = 0.02f)
+        },
+        Preset("رنگین") {
+            TextSettings(lineNumbering = it.lineNumbering, effect = 1, colorEffect = 3)
+        },
+        Preset("طلایی") {
+            TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 4,
+                colorA = 0xFFFFD54F.toInt(), colorB = 0xFFB8860B.toInt(), shadow = true,
+                shadowRadius = 6f, shadowDx = 1f, shadowDy = 2f, shadowColor = 0x99000000.toInt())
+        },
+        Preset("هایلایت") {
+            TextSettings(lineNumbering = it.lineNumbering, highlight = true, highlightColor = 0x80FFEB3B.toInt())
         }
-        box.addView(align)
+    )
 
-        box.addView(title("فاصله بین خطوط"))
-        val spacing = SeekBar(activity).apply { max = 40; progress = (s.lineSpacing * 4f).toInt().coerceIn(0, 40) }
-        val spacingLabel = TextView(activity).apply { text = "${s.lineSpacing.toInt()}dp"; textSize = 11f }
-        spacing.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(b: SeekBar, p: Int, fromUser: Boolean) { s = s.copy(lineSpacing = p / 4f); spacingLabel.text = "${s.lineSpacing}dp" }
-            override fun onStartTrackingTouch(b: SeekBar) {}
-            override fun onStopTrackingTouch(b: SeekBar) {}
-        })
-        box.addView(spacing); box.addView(spacingLabel)
+    private val palette = intArrayOf(
+        0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF455A64.toInt(), 0xFFD32F2F.toInt(),
+        0xFFE91E63.toInt(), 0xFFFF5722.toInt(), 0xFFFF9800.toInt(), 0xFFFFC107.toInt(),
+        0xFFFFD54F.toInt(), 0xFFB8860B.toInt(), 0xFF8BC34A.toInt(), 0xFF2E7D32.toInt(),
+        0xFF00BFA5.toInt(), 0xFF00E5FF.toInt(), 0xFF2196F3.toInt(), 0xFF1565C0.toInt(),
+        0xFF3F51B5.toInt(), 0xFF9C27B0.toInt(), 0xFF795548.toInt(), 0xFF9E9E9E.toInt()
+    )
 
-        box.addView(title("افکت متن"))
-        box.addView(Button(activity).apply {
-            text = TextSettings.effectLabel(s); isAllCaps = false
-            setOnClickListener {
-                val next = (s.effect + 1) % 6; s = s.copy(effect = next); text = TextSettings.effectLabel(s)
-            }
-        })
-        box.addView(title("افکت فانتزی اندازه حروف"))
-        box.addView(Button(activity).apply {
-            text = TextSettings.fancyLabel(s); isAllCaps = false
-            setOnClickListener {
-                val next = (s.fancyScale + 1) % 5; s = s.copy(fancyScale = next); text = TextSettings.fancyLabel(s)
-            }
-        })
-        box.addView(title("سایه"))
-        box.addView(Button(activity).apply {
-            text = if (s.shadow) "سایه: روشن" else "سایه: خاموش"; isAllCaps = false
-            setOnClickListener { s = s.copy(shadow = !s.shadow); text = if (s.shadow) "سایه: روشن" else "سایه: خاموش" }
-        })
-        box.addView(Button(activity).apply {
-            text = "شدت و جهت سایه"; isAllCaps = false
-            setOnClickListener {
-                val next = if (s.shadowRadius >= 10f) 2f else s.shadowRadius + 2f
-                s = s.copy(shadowRadius = next, shadowDx = next / 2f, shadowDy = next / 2f)
-                ToastCompat.show(activity, "سایه: شعاع ${next.toInt()}px")
-            }
-        })
-        box.addView(Button(activity).apply {
-            text = if (s.lineNumbering) "شماره‌گذاری خطوط: روشن" else "شماره‌گذاری خطوط: خاموش"; isAllCaps = false
-            setOnClickListener { s = s.copy(lineNumbering = !s.lineNumbering); text = if (s.lineNumbering) "شماره‌گذاری خطوط: روشن" else "شماره‌گذاری خطوط: خاموش" }
-        })
+    private val highlightPalette = intArrayOf(
+        0x80FFEB3B.toInt(), 0x80FFC107.toInt(), 0x80FF9800.toInt(), 0x80FF5252.toInt(),
+        0x80F48FB1.toInt(), 0x80B39DDB.toInt(), 0x8090CAF9.toInt(), 0x8080DEEA.toInt(),
+        0x80A5D6A7.toInt(), 0x80C5E1A5.toInt(), 0x80FFFFFF.toInt(), 0x80000000.toInt()
+    )
 
-        AlertDialog.Builder(activity).setTitle("تنظیمات متن").setView(box)
-            .setPositiveButton("اعمال") { _, _ -> TextSettings.save(activity, s); onApplied(s) }
-            .setNegativeButton("انصراف", null).show()
+    private const val SAMPLE = "نمونهٔ متن فارسی با حروف چسبان\nSample text 123 — پهلوی و میخی"
+
+    fun showDialog(activity: AppCompatActivity, onApplied: (TextSettings) -> Unit) {
+        var s = TextSettings.load(activity)
+        val density = activity.resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density + 0.5f).toInt()
+        fun themed(attr: Int): Int = ThemeManager.themeColor(activity, attr)
+        val cText = themed(R.attr.appText)
+        val cSub = themed(R.attr.appSecondaryText)
+        val cAccent = themed(R.attr.appAccent)
+        val cOnAccent = themed(R.attr.appOnAccent)
+        val cBg = themed(R.attr.appBackground)
+
+        val preview = TextView(activity).apply {
+            typeface = FreeDesignTextDialog.appTypeface(activity)
+            textSize = 20f
+            setTextColor(cText)
+            textDirection = View.TEXT_DIRECTION_RTL
+            minHeight = dp(92)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(cBg)
+                setStroke(dp(1), cAccent)
+            }
+            setText(SAMPLE, TextView.BufferType.SPANNABLE)
+        }
+
+        fun refreshPreview() = apply(preview, s)
+
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(6))
+        }
+        lateinit var render: () -> Unit
+
+        fun title(t: String, hint: String? = null): View {
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(14), 0, dp(4))
+            }
+            box.addView(TextView(activity).apply {
+                this.text = t
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(cText)
+            })
+            if (hint != null) box.addView(TextView(activity).apply {
+                this.text = hint
+                textSize = 10.5f
+                setTextColor(cSub)
+            })
+            return box
+        }
+
+        fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView = TextView(activity).apply {
+            this.text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            maxLines = 2
+            setTextColor(if (selected) cOnAccent else cText)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(if (selected) cAccent else Color.TRANSPARENT)
+                setStroke(dp(1), cAccent)
+            }
+            setOnClickListener { onClick() }
+        }
+
+        fun chipGrid(labels: List<String>, selected: Int, cols: Int, onSelect: (Int) -> Unit): View {
+            val g = GridLayout(activity).apply { columnCount = cols }
+            labels.forEachIndexed { i, label ->
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = GridLayout.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                g.addView(chip(label, i == selected) { onSelect(i) }, lp)
+            }
+            return g
+        }
+
+        fun toggleChip(label: String, on: Boolean, onChange: (Boolean) -> Unit): View =
+            chip(label, on) { onChange(!on) }
+
+        fun seek(label: String, max: Int, progress: Int, fmt: (Int) -> String, onChange: (Int) -> Unit): View {
+            val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val tv = TextView(activity).apply {
+                this.text = "$label: ${fmt(progress)}"
+                textSize = 12f
+                setTextColor(cSub)
+                setPadding(0, dp(4), 0, 0)
+            }
+            val bar = SeekBar(activity).apply {
+                this.max = max
+                this.progress = progress.coerceIn(0, max)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        tv.text = "$label: ${fmt(p)}"
+                        if (fromUser) {
+                            onChange(p)
+                            refreshPreview()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            box.addView(tv)
+            box.addView(bar, LinearLayout.LayoutParams(-1, -2))
+            return box
+        }
+
+        fun colorRow(list: IntArray, selected: Int, onPick: (Int) -> Unit): View {
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in list) {
+                val sw = View(activity).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(c)
+                        setStroke(dp(if (c == selected) 3 else 1), if (c == selected) cAccent else 0x66888888)
+                    }
+                    setOnClickListener {
+                        onPick(c)
+                        render()
+                    }
+                }
+                row.addView(sw, LinearLayout.LayoutParams(dp(32), dp(32)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            return HorizontalScrollView(activity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            }
+        }
+
+        render = {
+            content.removeAllViews()
+
+            content.addView(title("پیش‌تنظیم‌ها", "یک نمونهٔ آماده را انتخاب کنید و بعد جزئیاتش را تغییر دهید."))
+            val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            presets.forEach { p ->
+                presetRow.addView(chip(p.title, false) {
+                    s = p.make(s).normalized()
+                    render()
+                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(4), dp(2)) })
+            }
+            content.addView(HorizontalScrollView(activity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(presetRow)
+            })
+
+            content.addView(title("تراز متن", "«دوطرفه» فاصلهٔ کلمه‌ها را کش می‌دهد تا دو سر خط هم‌تراز شود."))
+            content.addView(chipGrid(TextSettings.alignLabels, s.alignment, 4) { i ->
+                s = s.copy(alignment = i)
+                render()
+            })
+
+            content.addView(title("فاصله‌ها"))
+            content.addView(seek("فاصلهٔ اضافهٔ بین خطوط", 48, (s.lineSpacing * 2f).toInt(),
+                { "${"%.1f".format(it / 2f)} dp" }) { s = s.copy(lineSpacing = it / 2f) })
+            content.addView(seek("ضریب ارتفاع خط", 40, ((s.lineSpacingMult - 0.8f) / 0.05f).toInt(),
+                { "×${"%.2f".format(0.8f + it * 0.05f)}" }) { s = s.copy(lineSpacingMult = 0.8f + it * 0.05f) })
+            content.addView(seek("فاصلهٔ بین حروف", 40, (s.letterSpacing * 100f).toInt(),
+                { "${"%.2f".format(it / 100f)} em" }) { s = s.copy(letterSpacing = it / 100f) })
+            content.addView(TextView(activity).apply {
+                this.text = "برای فارسی و عربی، فاصلهٔ حروف زیاد ممکن است اتصال حروف را کمی ضعیف کند."
+                textSize = 10.5f
+                setTextColor(cSub)
+            })
+
+            content.addView(title("سبک متن", "هر چهار گزینه با هم قابل‌ترکیب‌اند."))
+            val styleRow = GridLayout(activity).apply { columnCount = 4 }
+            fun styleChip(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = GridLayout.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                styleRow.addView(toggleChip(label, on) { v -> onChange(v); render() }, lp)
+            }
+            styleChip("ضخیم", s.bold) { on ->
+                val italic = s.italic
+                s = s.copy(effect = (if (on) 1 else 0) or (if (italic) 2 else 0))
+            }
+            styleChip("ایتالیک", s.italic) { on ->
+                val bold = s.bold
+                s = s.copy(effect = (if (bold) 1 else 0) or (if (on) 2 else 0))
+            }
+            styleChip("زیرخط", s.underline) { on ->
+                s = s.copy(decoration = if (on) s.decoration or 1 else s.decoration and 1.inv())
+            }
+            styleChip("خط‌خورده", s.strike) { on ->
+                s = s.copy(decoration = if (on) s.decoration or 2 else s.decoration and 2.inv())
+            }
+            content.addView(styleRow)
+
+            content.addView(title("اندازهٔ فانتزی حروف", "روی کلمه‌ها اعمال می‌شود؛ متن واقعی تغییر نمی‌کند."))
+            content.addView(chipGrid(TextSettings.fancyLabels, s.fancyScale, 2) { i ->
+                s = s.copy(fancyScale = i)
+                render()
+            })
+
+            content.addView(title("افکت رنگ", "رنگ‌ها فقط روی نمایش متن اثر می‌گذارند و جایگزین «رنگ متن» برنامه می‌شوند."))
+            content.addView(chipGrid(TextSettings.colorEffectLabels, s.colorEffect, 2) { i ->
+                s = s.copy(colorEffect = i)
+                render()
+            })
+            if (s.colorEffect == 1 || s.colorEffect == 4 || s.colorEffect == 5) {
+                content.addView(TextView(activity).apply {
+                    this.text = "رنگ اول"
+                    textSize = 11f
+                    setTextColor(cSub)
+                    setPadding(0, dp(6), 0, 0)
+                })
+                content.addView(colorRow(palette, s.colorA) { s = s.copy(colorA = it) })
+                content.addView(TextView(activity).apply {
+                    this.text = "رنگ دوم"
+                    textSize = 11f
+                    setTextColor(cSub)
+                })
+                content.addView(colorRow(palette, s.colorB) { s = s.copy(colorB = it) })
+            }
+
+            content.addView(title("هایلایت پشت متن"))
+            content.addView(toggleChip(if (s.highlight) "هایلایت: روشن" else "هایلایت: خاموش", s.highlight) { on ->
+                s = s.copy(highlight = on)
+                render()
+            })
+            if (s.highlight) content.addView(colorRow(highlightPalette, s.highlightColor) { s = s.copy(highlightColor = it) })
+
+            content.addView(title("سایه"))
+            content.addView(toggleChip(if (s.shadow) "سایه: روشن" else "سایه: خاموش", s.shadow) { on ->
+                s = s.copy(shadow = on)
+                render()
+            })
+            if (s.shadow) {
+                content.addView(TextView(activity).apply {
+                    this.text = "طرح‌های آمادهٔ سایه"
+                    textSize = 11f
+                    setTextColor(cSub)
+                    setPadding(0, dp(6), 0, dp(2))
+                })
+                val shadowPresets = listOf(
+                    ShadowPreset("نرم", 6f, 2f, 2f, 0x99000000.toInt()),
+                    ShadowPreset("سخت", 1f, 3f, 3f, 0xFF000000.toInt()),
+                    ShadowPreset("درخشش", 18f, 0f, 0f, 0xFF00E5FF.toInt()),
+                    ShadowPreset("زیر متن", 4f, 0f, 6f, 0x88000000.toInt()),
+                    ShadowPreset("چپ‌بالا", 2f, -3f, -3f, 0xFF455A64.toInt())
+                )
+                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                shadowPresets.forEach { sp ->
+                    row.addView(chip(sp.name, false) {
+                        s = s.copy(shadowRadius = sp.radius, shadowDx = sp.dx, shadowDy = sp.dy, shadowColor = sp.color)
+                        render()
+                    }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(4), dp(2)) })
+                }
+                content.addView(HorizontalScrollView(activity).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(row)
+                })
+                content.addView(seek("شعاع (محو شدن)", 40, s.shadowRadius.toInt(), { "$it px" }) {
+                    s = s.copy(shadowRadius = it.toFloat())
+                })
+                content.addView(seek("جابه‌جایی افقی", 60, (s.shadowDx + 30f).toInt(), { "${it - 30}" }) {
+                    s = s.copy(shadowDx = (it - 30).toFloat())
+                })
+                content.addView(seek("جابه‌جایی عمودی", 60, (s.shadowDy + 30f).toInt(), { "${it - 30}" }) {
+                    s = s.copy(shadowDy = (it - 30).toFloat())
+                })
+                content.addView(TextView(activity).apply {
+                    this.text = "رنگ سایه"
+                    textSize = 11f
+                    setTextColor(cSub)
+                    setPadding(0, dp(6), 0, 0)
+                })
+                content.addView(colorRow(palette, s.shadowColor) { s = s.copy(shadowColor = it) })
+            }
+
+            content.addView(title("شماره‌گذاری خطوط", "شمارهٔ هر بند کنار اولین سطرش می‌آید و با شکسته‌شدن سطرها جابه‌جا نمی‌شود."))
+            content.addView(toggleChip(if (s.lineNumbering) "شماره‌گذاری: روشن" else "شماره‌گذاری: خاموش", s.lineNumbering) { on ->
+                s = s.copy(lineNumbering = on)
+                render()
+            })
+
+            content.addView(title("بازنشانی"))
+            content.addView(chip("بازگرداندن همهٔ گزینه‌ها به حالت پیش‌فرض", false) {
+                s = TextSettings()
+                render()
+            })
+
+            refreshPreview()
+        }
+        render()
+
+        val scroll = MaxHeightScrollView(activity).apply {
+            maxHeightPx = (activity.resources.displayMetrics.heightPixels * 0.52f).toInt()
+            addView(content)
+        }
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), 0)
+            addView(preview, LinearLayout.LayoutParams(-1, -2))
+            addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+
+        AlertDialog.Builder(activity).setTitle("تنظیمات متن").setView(root)
+            .setPositiveButton("اعمال") { _, _ ->
+                s = s.normalized()
+                TextSettings.save(activity, s)
+                onApplied(s)
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
-
-    private fun LinearLayout.childrenButtons(): List<Button> = (0 until childCount).mapNotNull { getChildAt(it) as? Button }
-}
-
-private object ToastCompat {
-    fun show(context: Context, message: String) = android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
 }

@@ -48,7 +48,19 @@ object FreeDesignBackgroundPresets {
         Preset("turquoise_arch", "فیروزه‌ای"),
         Preset("champagne", "شامپاین"),
         Preset("cosmic_rose", "کیهانی رز"),
-        Preset("dark_ornament", "تزئینی تیره")
+        Preset("dark_ornament", "تزئینی تیره"),
+        Preset("dawn", "سپیده‌دم"),
+        Preset("lapis_gold", "لاجورد و زر"),
+        Preset("girih", "گره‌چینی"),
+        Preset("forest_mist", "جنگل مه‌آلود"),
+        Preset("dunes", "تپه‌های شن"),
+        Preset("moon_lake", "دریاچهٔ مهتاب"),
+        Preset("blossom", "شکوفه"),
+        Preset("graph_paper", "کاغذ شطرنجی"),
+        Preset("ruled_notebook", "دفترچه خط‌دار"),
+        Preset("polka_pastel", "خال‌خالی پاستلی"),
+        Preset("sunburst", "پرتو خورشید"),
+        Preset("persian_rug", "قالی ایرانی")
     )
 
     fun title(id: String?): String =
@@ -84,6 +96,18 @@ object FreeDesignBackgroundPresets {
             "champagne" -> champagne(canvas, w, h, a)
             "cosmic_rose" -> cosmicRose(canvas, w, h, a)
             "dark_ornament" -> darkOrnament(canvas, w, h, a)
+            "dawn" -> dawn(canvas, w, h, a)
+            "lapis_gold" -> lapisGold(canvas, w, h, a)
+            "girih" -> girih(canvas, w, h, a)
+            "forest_mist" -> forestMist(canvas, w, h, a)
+            "dunes" -> dunes(canvas, w, h, a)
+            "moon_lake" -> moonLake(canvas, w, h, a)
+            "blossom" -> blossom(canvas, w, h, a)
+            "graph_paper" -> graphPaper(canvas, w, h, a)
+            "ruled_notebook" -> ruledNotebook(canvas, w, h, a)
+            "polka_pastel" -> polkaPastel(canvas, w, h, a)
+            "sunburst" -> sunburst(canvas, w, h, a)
+            "persian_rug" -> persianRug(canvas, w, h, a)
             else -> return false
         }
         return true
@@ -433,6 +457,297 @@ object FreeDesignBackgroundPresets {
         val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=maxOf(1f,w/460f);color=0xFFE5C07B.toInt();alpha=(a*.26f).toInt()}
         c.drawOval(RectF(w*.16f,h*.18f,w*.84f,h*.82f),p)
         c.drawOval(RectF(w*.28f,h*.28f,w*.72f,h*.72f),p)
+    }
+
+
+    // ---------- طرح‌های تازه ----------
+
+    private fun strokeP(color: Int, width: Float, alpha: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = width
+        this.color = color
+        this.alpha = alpha.coerceIn(0, 255)
+    }
+
+    private fun fillP(color: Int, alpha: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color
+        this.alpha = alpha.coerceIn(0, 255)
+    }
+
+    private fun dawn(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF2B2F6B.toInt(), 0xFFB5528F.toInt(), 0xFFFF9A6B.toInt(), 0xFFFFE0A3.toInt()), a, diagonal = false)
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(w * 0.5f, h * 0.78f, w * 0.55f,
+                intArrayOf(0xCCFFF3C4.toInt(), 0x33FFC27A, 0x00FFC27A), null, Shader.TileMode.CLAMP)
+            alpha = a
+        }
+        c.drawCircle(w * 0.5f, h * 0.78f, w * 0.55f, glow)
+        c.drawCircle(w * 0.5f, h * 0.78f, w * 0.1f, fillP(0xFFFFF8E1.toInt(), (a * 0.9f).toInt()))
+        for (i in 0..2) {
+            val path = Path()
+            val y = h * (0.82f + i * 0.06f)
+            path.moveTo(0f, h.toFloat())
+            path.lineTo(0f, y)
+            path.cubicTo(w * 0.25f, y - h * 0.07f, w * 0.55f, y + h * 0.05f, w.toFloat(), y - h * 0.03f)
+            path.lineTo(w.toFloat(), h.toFloat())
+            path.close()
+            c.drawPath(path, fillP(if (i == 0) 0xFF3A2A5E.toInt() else if (i == 1) 0xFF2A1E48.toInt() else 0xFF1B1333.toInt(), a))
+        }
+    }
+
+    private fun lapisGold(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF0B1F5C.toInt(), 0xFF173A94.toInt(), 0xFF091A4E.toInt()), a)
+        val p = strokeP(0xFFE8C766.toInt(), maxOf(1f, w / 420f), (a * 0.42f).toInt())
+        val step = w.coerceAtMost(h) / 6f
+        var x = -h.toFloat()
+        while (x < w + h) {
+            c.drawLine(x, 0f, x + h, h.toFloat(), p)
+            c.drawLine(x + h, 0f, x, h.toFloat(), p)
+            x += step
+        }
+        val dot = fillP(0xFFFFE9A8.toInt(), (a * 0.5f).toInt())
+        var y = 0f
+        while (y < h + step) {
+            var xx = 0f
+            while (xx < w + step) {
+                c.drawCircle(xx, y, maxOf(1.5f, w / 300f), dot)
+                xx += step
+            }
+            y += step
+        }
+    }
+
+    private fun girih(c: Canvas, w: Int, h: Int, a: Int) {
+        fill(c, 0xFF10282E.toInt(), a)
+        val line = strokeP(0xFFD9B45B.toInt(), maxOf(1.2f, w / 380f), (a * 0.7f).toInt())
+        val fine = strokeP(0xFF59C3B4.toInt(), maxOf(1f, w / 520f), (a * 0.5f).toInt())
+        val size = w.coerceAtMost(h) / 4.5f
+        var y = 0f
+        var row = 0
+        while (y < h + size) {
+            var x = if (row % 2 == 0) 0f else size / 2f
+            while (x < w + size) {
+                // ستارهٔ هشت‌پر از دو مربعِ چرخیده
+                for (k in 0..1) {
+                    val path = Path()
+                    for (i in 0..3) {
+                        val ang = PI / 4 * k + i * PI / 2 + PI / 4
+                        val px = x + cos(ang) * size * 0.42f
+                        val py = y + sin(ang) * size * 0.42f
+                        if (i == 0) path.moveTo(px.toFloat(), py.toFloat()) else path.lineTo(px.toFloat(), py.toFloat())
+                    }
+                    path.close()
+                    c.drawPath(path, line)
+                }
+                c.drawCircle(x, y, size * 0.2f, fine)
+                x += size
+            }
+            y += size / 2f
+            row++
+        }
+    }
+
+    private fun forestMist(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFFCFE8D5.toInt(), 0xFF8FC1A3.toInt(), 0xFF2F6B4F.toInt()), a, diagonal = false)
+        val colors = intArrayOf(0xFF7DB596.toInt(), 0xFF4C9172.toInt(), 0xFF2E6F54.toInt(), 0xFF164C3A.toInt())
+        for (i in colors.indices) {
+            val base = h * (0.42f + i * 0.15f)
+            val path = Path()
+            path.moveTo(0f, h.toFloat())
+            path.lineTo(0f, base)
+            var x = 0f
+            val seg = w / 5f
+            var k = 0
+            while (x < w) {
+                val peak = base - h * (0.08f + ((k + i) % 3) * 0.04f)
+                path.quadTo(x + seg / 2f, peak, x + seg, base)
+                x += seg
+                k++
+            }
+            path.lineTo(w.toFloat(), h.toFloat())
+            path.close()
+            c.drawPath(path, fillP(colors[i], a))
+            // مه
+            val mist = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, base - h * 0.06f, 0f, base + h * 0.1f,
+                    intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+                alpha = a
+            }
+            c.drawRect(0f, base - h * 0.06f, w.toFloat(), base + h * 0.1f, mist)
+        }
+    }
+
+    private fun dunes(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFFFFE3B3.toInt(), 0xFFF5B36B.toInt()), a, diagonal = false)
+        c.drawCircle(w * 0.78f, h * 0.2f, w * 0.09f, fillP(0xFFFFF6D8.toInt(), (a * 0.9f).toInt()))
+        val colors = intArrayOf(0xFFE9A05A.toInt(), 0xFFD58442.toInt(), 0xFFB9662F.toInt(), 0xFF8E4A22.toInt())
+        for (i in colors.indices) {
+            val y = h * (0.45f + i * 0.14f)
+            val path = Path()
+            path.moveTo(0f, h.toFloat())
+            path.lineTo(0f, y)
+            path.cubicTo(w * 0.22f, y - h * 0.12f, w * 0.5f, y + h * 0.06f, w * 0.72f, y - h * 0.05f)
+            path.cubicTo(w * 0.85f, y - h * 0.1f, w * 0.95f, y, w.toFloat(), y - h * 0.02f)
+            path.lineTo(w.toFloat(), h.toFloat())
+            path.close()
+            c.drawPath(path, fillP(colors[i], a))
+        }
+    }
+
+    private fun moonLake(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF050B1F.toInt(), 0xFF14264F.toInt(), 0xFF0A1633.toInt()), a, diagonal = false)
+        val horizon = h * 0.58f
+        val star = fillP(0xFFFFFFFF.toInt(), (a * 0.7f).toInt())
+        for (i in 0..30) {
+            val x = ((i * 53 + 11) % 100) / 100f * w
+            val y = ((i * 31 + 7) % 100) / 100f * horizon * 0.9f
+            c.drawCircle(x, y, (0.8f + i % 3) * w / 700f, star)
+        }
+        val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(w * 0.68f, h * 0.2f, w * 0.2f,
+                intArrayOf(0xFFFFFBE8.toInt(), 0x66FFF4C0, 0x00FFF4C0), floatArrayOf(0.25f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            alpha = a
+        }
+        c.drawCircle(w * 0.68f, h * 0.2f, w * 0.2f, moon)
+        c.drawCircle(w * 0.68f, h * 0.2f, w * 0.06f, fillP(0xFFFFFBE8.toInt(), a))
+        c.drawRect(0f, horizon, w.toFloat(), h.toFloat(), fillP(0xFF0A1A3A.toInt(), a))
+        for (i in 0..8) {
+            val y = horizon + (i + 1) * (h - horizon) / 10f
+            val half = w * (0.04f + i * 0.012f)
+            c.drawLine(w * 0.68f - half, y, w * 0.68f + half, y, strokeP(0xFFFFF4C0.toInt(), maxOf(1.5f, h / 220f), (a * (0.55f - i * 0.05f)).toInt()))
+        }
+    }
+
+    private fun blossom(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFFFFF1F5.toInt(), 0xFFFFD6E4.toInt()), a)
+        val branch = strokeP(0xFF6D4C41.toInt(), maxOf(2f, w / 140f), a)
+        val path = Path()
+        path.moveTo(-w * 0.05f, h * 0.12f)
+        path.cubicTo(w * 0.3f, h * 0.08f, w * 0.55f, h * 0.2f, w * 1.05f, h * 0.1f)
+        c.drawPath(path, branch)
+        val petal = fillP(0xFFFF8FB1.toInt(), (a * 0.85f).toInt())
+        val core = fillP(0xFFFFE082.toInt(), a)
+        for (i in 0..9) {
+            val t = i / 9f
+            val cx = w * (0.02f + t * 0.96f)
+            val cy = h * (0.11f + 0.045f * kotlin.math.sin(t * 6.0).toFloat())
+            val r = w * (0.025f + (i % 3) * 0.008f)
+            for (k in 0..4) {
+                val ang = k * 2 * PI / 5 - PI / 2
+                c.drawCircle((cx + cos(ang) * r).toFloat(), (cy + sin(ang) * r).toFloat(), r * 0.75f, petal)
+            }
+            c.drawCircle(cx, cy, r * 0.32f, core)
+        }
+        for (i in 0..12) {
+            val x = ((i * 47 + 9) % 100) / 100f * w
+            val y = h * (0.25f + ((i * 29 + 5) % 100) / 100f * 0.7f)
+            c.drawCircle(x, y, w * 0.008f, fillP(0xFFFF8FB1.toInt(), (a * 0.5f).toInt()))
+        }
+    }
+
+    private fun graphPaper(c: Canvas, w: Int, h: Int, a: Int) {
+        fill(c, 0xFFFAFBFC.toInt(), a)
+        val step = w.coerceAtMost(h) / 20f
+        val thin = strokeP(0xFF90A4C8.toInt(), 1f, (a * 0.35f).toInt())
+        val bold = strokeP(0xFF5C7AB8.toInt(), 1.6f, (a * 0.5f).toInt())
+        var i = 0
+        var x = 0f
+        while (x <= w) {
+            c.drawLine(x, 0f, x, h.toFloat(), if (i % 5 == 0) bold else thin)
+            x += step
+            i++
+        }
+        i = 0
+        var y = 0f
+        while (y <= h) {
+            c.drawLine(0f, y, w.toFloat(), y, if (i % 5 == 0) bold else thin)
+            y += step
+            i++
+        }
+    }
+
+    private fun ruledNotebook(c: Canvas, w: Int, h: Int, a: Int) {
+        fill(c, 0xFFFFFDF2.toInt(), a)
+        val step = h / 18f
+        val line = strokeP(0xFF8FB4D9.toInt(), maxOf(1f, h / 500f), (a * 0.7f).toInt())
+        var y = step * 2f
+        while (y < h) {
+            c.drawLine(0f, y, w.toFloat(), y, line)
+            y += step
+        }
+        c.drawLine(w * 0.88f, 0f, w * 0.88f, h.toFloat(), strokeP(0xFFE57373.toInt(), maxOf(1.5f, w / 300f), (a * 0.7f).toInt()))
+        val hole = fillP(0xFFD9DEE5.toInt(), a)
+        for (i in 0..2) c.drawCircle(w * 0.95f, h * (0.2f + i * 0.3f), w * 0.016f, hole)
+    }
+
+    private fun polkaPastel(c: Canvas, w: Int, h: Int, a: Int) {
+        fill(c, 0xFFFFF4EC.toInt(), a)
+        val colors = intArrayOf(0xFFFFB3C6.toInt(), 0xFFB5EAD7.toInt(), 0xFFC7CEEA.toInt(), 0xFFFFE5A0.toInt())
+        val step = w.coerceAtMost(h) / 7f
+        var y = 0f
+        var row = 0
+        while (y < h + step) {
+            var x = if (row % 2 == 0) 0f else step / 2f
+            var k = row
+            while (x < w + step) {
+                c.drawCircle(x, y, step * 0.26f, fillP(colors[k % colors.size], a))
+                x += step
+                k++
+            }
+            y += step * 0.55f
+            row++
+        }
+    }
+
+    private fun sunburst(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFFFFF0B8.toInt(), 0xFFFFB84D.toInt()), a)
+        val cx = w / 2f
+        val cy = h * 0.55f
+        val r = maxOf(w, h) * 1.1f
+        val ray = fillP(0xFFFFFFFF.toInt(), (a * 0.2f).toInt())
+        val rays = 18
+        for (i in 0 until rays step 2) {
+            val a0 = i * 2 * PI / rays
+            val a1 = (i + 1) * 2 * PI / rays
+            val path = Path()
+            path.moveTo(cx, cy)
+            path.lineTo((cx + cos(a0) * r).toFloat(), (cy + sin(a0) * r).toFloat())
+            path.lineTo((cx + cos(a1) * r).toFloat(), (cy + sin(a1) * r).toFloat())
+            path.close()
+            c.drawPath(path, ray)
+        }
+        c.drawCircle(cx, cy, w * 0.12f, fillP(0xFFFFF8DC.toInt(), a))
+    }
+
+    private fun persianRug(c: Canvas, w: Int, h: Int, a: Int) {
+        fill(c, 0xFF7A1F2B.toInt(), a)
+        val gold = strokeP(0xFFE8C766.toInt(), maxOf(2f, w / 160f), a)
+        val cream = strokeP(0xFFF2E3C0.toInt(), maxOf(1.2f, w / 300f), (a * 0.8f).toInt())
+        val m = w * 0.04f
+        c.drawRect(m, m, w - m, h - m, gold)
+        c.drawRect(m * 2f, m * 2f, w - m * 2f, h - m * 2f, cream)
+        c.drawRect(m * 3.2f, m * 3.2f, w - m * 3.2f, h - m * 3.2f, gold)
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = w.coerceAtMost(h) * 0.3f
+        val medallion = Path()
+        for (i in 0 until 16) {
+            val ang = -PI / 2 + i * PI / 8
+            val rr = if (i % 2 == 0) r else r * 0.62f
+            val px = (cx + cos(ang) * rr).toFloat()
+            val py = (cy + sin(ang) * rr).toFloat()
+            if (i == 0) medallion.moveTo(px, py) else medallion.lineTo(px, py)
+        }
+        medallion.close()
+        c.drawPath(medallion, fillP(0xFF1F4E5F.toInt(), a))
+        c.drawPath(medallion, gold)
+        c.drawCircle(cx, cy, r * 0.32f, fillP(0xFFE8C766.toInt(), (a * 0.9f).toInt()))
+        c.drawCircle(cx, cy, r * 0.18f, fillP(0xFF7A1F2B.toInt(), a))
+        val corner = fillP(0xFFE8C766.toInt(), (a * 0.7f).toInt())
+        for (dx in intArrayOf(0, 1)) for (dy in intArrayOf(0, 1)) {
+            c.drawCircle(if (dx == 0) w * 0.2f else w * 0.8f, if (dy == 0) h * 0.17f else h * 0.83f, w * 0.03f, corner)
+        }
     }
 
 }

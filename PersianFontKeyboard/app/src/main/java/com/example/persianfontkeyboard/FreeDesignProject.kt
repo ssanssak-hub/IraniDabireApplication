@@ -138,6 +138,14 @@ object FreeDesignProject {
         root.put("textShadowDy", canvas.textSettings.shadowDy.toDouble())
         root.put("textShadowColor", canvas.textSettings.shadowColor)
         root.put("textFancyScale", canvas.textSettings.fancyScale)
+        root.put("textLineMult", canvas.textSettings.lineSpacingMult.toDouble())
+        root.put("textLetterSpacing", canvas.textSettings.letterSpacing.toDouble())
+        root.put("textDecoration", canvas.textSettings.decoration)
+        root.put("textColorEffect", canvas.textSettings.colorEffect)
+        root.put("textColorA", canvas.textSettings.colorA)
+        root.put("textColorB", canvas.textSettings.colorB)
+        root.put("textHighlight", canvas.textSettings.highlight)
+        root.put("textHighlightColor", canvas.textSettings.highlightColor)
 
         val base = strokesSnapshot.firstOrNull()?.startTime ?: 0L
         val arr = JSONArray()
@@ -282,8 +290,16 @@ object FreeDesignProject {
             shadowDx = root.optDouble("textShadowDx", 2.0).toFloat(),
             shadowDy = root.optDouble("textShadowDy", 2.0).toFloat(),
             shadowColor = root.optInt("textShadowColor", android.graphics.Color.DKGRAY),
-            fancyScale = root.optInt("textFancyScale", 0)
-        )
+            fancyScale = root.optInt("textFancyScale", 0),
+            lineSpacingMult = root.optDouble("textLineMult", 1.0).toFloat(),
+            letterSpacing = root.optDouble("textLetterSpacing", 0.0).toFloat(),
+            decoration = root.optInt("textDecoration", 0),
+            colorEffect = root.optInt("textColorEffect", 0),
+            colorA = root.optInt("textColorA", 0xFFD32F2F.toInt()),
+            colorB = root.optInt("textColorB", 0xFF1565C0.toInt()),
+            highlight = root.optBoolean("textHighlight", false),
+            highlightColor = root.optInt("textHighlightColor", 0x80FFEB3B.toInt())
+        ).normalized()
 
         val bgFile = File(dir, BG_NAME)
         canvas.bgBitmap = if (bgFile.exists()) {

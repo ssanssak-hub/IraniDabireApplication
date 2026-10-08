@@ -195,7 +195,14 @@ object FreeDesignColors {
         "snow" to PenColorStyle.ofPalette("ice"),
         "confetti" to PenColorStyle.rainbow(),
         "chain" to PenColorStyle.ofPalette("gold"),
-        "galaxy" to PenColorStyle.ofPalette("galaxy")
+        "galaxy" to PenColorStyle.ofPalette("galaxy"),
+        // قلم‌های تازه
+        "stitch" to PenColorStyle.ofPalette("persian"),
+        "drip" to PenColorStyle.ofPalette("berry"),
+        "moon" to PenColorStyle.ofPalette("gold"),
+        "spring" to PenColorStyle.ofPalette("ocean"),
+        "lace" to PenColorStyle.ofPalette("pastel"),
+        "sketch_blue" to PenColorStyle.ofPalette("ocean")
     )
 
     fun defaultFor(pen: DesignPen): PenColorStyle =

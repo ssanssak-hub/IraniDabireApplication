@@ -34,7 +34,8 @@ enum class PenKind {
     ICE, INKBLOT, PIXEL, MOSAIC, RIBBON, WAVE, LIGHTNING, SPARKLE, GLOW, ERASER,
     BEADS, NEON_DOTS, FAN_BRUSH, STRIPES, STAR_STAMP, TWINKLE, TUBE, SPARKLER, FLAT_BRUSH,
     RINGS, FIREWORK, BUBBLES, GLOSSY_HEART, SOFT_GLOW, FLAME, SNOW, CONFETTI, CHAIN, GALAXY,
-    INK_WASH, GOLD_LEAF, DOT_MATRIX, PETAL, CLOUD, COMET, GEM, EMBOSS
+    INK_WASH, GOLD_LEAF, DOT_MATRIX, PETAL, CLOUD, COMET, GEM, EMBOSS,
+    STITCH, SKETCH, DRIP, MOON, REED, SPRING, LACE
 }
 
 object FreeDesignPens {
@@ -131,7 +132,23 @@ object FreeDesignPens {
         DesignPen("petal_lavender", "گلبرگ یاسی", PenKind.PETAL, 0xFFCE93D8.toInt()),
         DesignPen("leaf_sage", "برگ مریم‌گلی", PenKind.LEAF, 0xFF9CCC65.toInt()),
         DesignPen("star_white", "ستاره سفید", PenKind.STAR, 0xFFFFFDE7.toInt()),
-        DesignPen("sparkle_gold", "درخشش طلایی", PenKind.SPARKLE, 0xFFFFE082.toInt())
+        DesignPen("sparkle_gold", "درخشش طلایی", PenKind.SPARKLE, 0xFFFFE082.toInt()),
+        // قلم‌های تازه
+        DesignPen("reed", "قلم نی", PenKind.REED, 0xFF212121.toInt()),
+        DesignPen("reed_ink", "قلم نی لاجورد", PenKind.REED, 0xFF1A237E.toInt()),
+        DesignPen("reed_gold", "قلم نی طلایی", PenKind.REED, 0xFFC99700.toInt()),
+        DesignPen("stitch", "بخیه", PenKind.STITCH, 0xFFE53935.toInt()),
+        DesignPen("stitch_gold", "بخیه طلایی", PenKind.STITCH, 0xFFFFC107.toInt()),
+        DesignPen("sketch", "طرح‌زنی", PenKind.SKETCH, 0xFF37474F.toInt()),
+        DesignPen("sketch_blue", "طرح‌زنی آبی", PenKind.SKETCH, 0xFF1E88E5.toInt()),
+        DesignPen("drip", "چکه رنگ", PenKind.DRIP, 0xFFD81B60.toInt()),
+        DesignPen("drip_teal", "چکه فیروزه‌ای", PenKind.DRIP, 0xFF00897B.toInt()),
+        DesignPen("moon", "هلال ماه", PenKind.MOON, 0xFFFFD54F.toInt()),
+        DesignPen("moon_silver", "هلال نقره‌ای", PenKind.MOON, 0xFFCFD8DC.toInt()),
+        DesignPen("spring", "فنر", PenKind.SPRING, 0xFF00ACC1.toInt()),
+        DesignPen("spring_silver", "فنر نقره‌ای", PenKind.SPRING, 0xFFB0BEC5.toInt()),
+        DesignPen("lace", "گیپور", PenKind.LACE, 0xFFF48FB1.toInt()),
+        DesignPen("lace_ivory", "گیپور عاجی", PenKind.LACE, 0xFFFFF8E1.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }
@@ -463,7 +480,9 @@ object FreeDesignPens {
             PenKind.FIREWORK, PenKind.BUBBLES, PenKind.GLOSSY_HEART, PenKind.SOFT_GLOW, PenKind.FLAME,
             PenKind.SNOW, PenKind.CONFETTI, PenKind.CHAIN, PenKind.GALAXY,
             PenKind.INK_WASH, PenKind.GOLD_LEAF, PenKind.DOT_MATRIX, PenKind.PETAL,
-            PenKind.CLOUD, PenKind.COMET, PenKind.GEM, PenKind.EMBOSS ->
+            PenKind.CLOUD, PenKind.COMET, PenKind.GEM, PenKind.EMBOSS,
+            PenKind.STITCH, PenKind.SKETCH, PenKind.DRIP, PenKind.MOON, PenKind.REED,
+            PenKind.SPRING, PenKind.LACE ->
                 FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }

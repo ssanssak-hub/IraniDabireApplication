@@ -205,6 +205,8 @@ class MainActivity : AppCompatActivity() {
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
         lineNumbers = findViewById(R.id.lineNumbers)
+        // با عوض شدن چیدمان (شکسته‌شدن سطرها، چرخش صفحه، اندازهٔ فونت) شماره‌ها دوباره هم‌ردیف می‌شوند
+        editText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateLineNumbers() }
 
         applyKeyboardBackground()
         KeyboardBackgroundManager.applyWholeApp(this)
@@ -552,6 +554,12 @@ class MainActivity : AppCompatActivity() {
         updateLineNumbers()
     }
 
+    private var lastLineNumbersText = ""
+
+    /**
+     * شماره‌ها کنار اولین سطرِ هر بند می‌آیند؛ اگر یک بند چند سطر شد، سطرهای بعدی بدون شماره می‌مانند
+     * تا شماره‌ها با متن هم‌ردیف بمانند. اندازهٔ خط شماره‌ها هم با ویرایشگر یکی می‌شود.
+     */
     private fun updateLineNumbers() {
         if (!::lineNumbers.isInitialized) return
         val settings = TextSettings.load(this)
@@ -561,8 +569,34 @@ class MainActivity : AppCompatActivity() {
         }
         lineNumbers.visibility = View.VISIBLE
         lineNumbers.translationY = -textScrollView.scrollY.toFloat()
-        val count = maxOf(1, editText.text.toString().count { it == '\n' } + 1)
-        lineNumbers.text = (1..count).joinToString("\n")
+        lineNumbers.typeface = editText.typeface
+
+        // ارتفاع هر خط شماره‌ها را با ارتفاع خط ویرایشگر برابر می‌کنیم
+        val base = lineNumbers.paint.getFontMetricsInt(null)
+        lineNumbers.setLineSpacing((editText.lineHeight - base).toFloat(), 1f)
+
+        val content = editText.text
+        val layout = editText.layout
+        val numbers = StringBuilder()
+        if (layout != null && content.isNotEmpty()) {
+            var n = 0
+            for (i in 0 until layout.lineCount) {
+                val start = layout.getLineStart(i)
+                if (start == 0 || content[start - 1] == '\n') {
+                    n++
+                    numbers.append(n)
+                }
+                if (i < layout.lineCount - 1) numbers.append('\n')
+            }
+        } else {
+            val count = maxOf(1, content.count { it == '\n' } + 1)
+            numbers.append((1..count).joinToString("\n"))
+        }
+        val result = numbers.toString()
+        if (result != lastLineNumbersText) {
+            lastLineNumbersText = result
+            lineNumbers.text = result
+        }
     }
 
     private fun setupDrawerMenu() {

@@ -385,14 +385,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             color = letterColor
             alpha = letterAlpha
             textSize = size
-            letterSpacing = letterGap
-            if (textSettings.shadow) setShadowLayer(textSettings.shadowRadius, textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor)
+            letterSpacing = letterGap + textSettings.letterSpacing
+            if (textSettings.shadow) setShadowLayer(textSettings.shadowRadius.coerceAtLeast(0.01f), textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor)
             when (textSettings.effect) {
                 1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
                 2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)
                 3 -> typeface = Typeface.create(typeface, Typeface.BOLD_ITALIC)
             }
         }
+        val lineAdd = textSettings.lineSpacing * resources.displayMetrics.density
+        val justify = textSettings.alignment == 3
         val dir = if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
         val alignment = when (textSettings.alignment) {
             1 -> Layout.Alignment.ALIGN_CENTER
@@ -403,13 +405,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return text.split('\n').map { raw ->
             val line = if (raw.isEmpty()) " " else raw
             val styled = android.text.SpannableStringBuilder(line)
-            TextSettingsApplier.applySpansTo(styled, textSettings)
-            StaticLayout.Builder.obtain(styled, 0, styled.length, tp, LAYOUT_WIDTH)
+            TextSettingsApplier.applySpansTo(styled, textSettings, letterAlpha)
+            val b = StaticLayout.Builder.obtain(styled, 0, styled.length, tp, LAYOUT_WIDTH)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
-                .setLineSpacing(textSettings.lineSpacing, 1f)
+                .setLineSpacing(lineAdd, textSettings.lineSpacingMult)
                 .setIncludePad(false)
-                .build()
+            if (justify && android.os.Build.VERSION.SDK_INT >= 26) {
+                b.setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD)
+            }
+            b.build()
         }
     }
 
