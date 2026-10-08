@@ -1379,7 +1379,7 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun pickBackground() {
-        val items = arrayOf("رنگ / گرادیان پس‌زمینه", "عکس از گالری", "حذف عکس پس‌زمینه")
+        val items = arrayOf("رنگ / گرادیان پس‌زمینه", "طرح‌های آماده", "عکس از گالری", "حذف پس‌زمینهٔ عکس/طرح")
         AlertDialog.Builder(this)
             .setTitle("پس‌زمینهٔ نمایش")
             .setItems(items) { _, which ->
@@ -1392,6 +1392,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     ) { style, dir ->
                         val selected = style ?: PenColorStyle.solid(color(R.attr.appSurface))
                         canvas.bgBitmap = null
+                        canvas.bgPresetId = null
                         canvas.bgStyle = selected
                         canvas.bgDir = dir
                         bgChanged = true
@@ -1399,9 +1400,25 @@ class FreeDesignActivity : AppCompatActivity() {
                         canvas.invalidate()
                         buildActions()
                     }
-                    1 -> pickBg.launch("image/*")
-                    2 -> {
+                    1 -> {
+                        val presets = FreeDesignBackgroundPresets.all
+                        AlertDialog.Builder(this)
+                            .setTitle("انتخاب طرح پس‌زمینه")
+                            .setItems(presets.map { it.title }.toTypedArray()) { _, index ->
+                                canvas.bgBitmap = null
+                                canvas.bgPresetId = presets[index].id
+                                bgChanged = true
+                                markDirty()
+                                canvas.invalidate()
+                                buildActions()
+                            }
+                            .setNegativeButton("انصراف", null)
+                            .show()
+                    }
+                    2 -> pickBg.launch("image/*")
+                    3 -> {
                         canvas.bgBitmap = null
+                        canvas.bgPresetId = null
                         bgChanged = true
                         markDirty()
                         canvas.invalidate()
@@ -1422,6 +1439,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 canvas.bgBitmap = bmp
+                canvas.bgPresetId = null
                 bgChanged = true
                 markDirty()
                 canvas.invalidate()

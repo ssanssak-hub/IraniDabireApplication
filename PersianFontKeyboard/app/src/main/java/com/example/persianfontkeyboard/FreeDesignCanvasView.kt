@@ -79,6 +79,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var bgColor: Int
         get() = bgStyle.color
         set(value) { bgStyle = PenColorStyle.solid(value) }
+    /** شناسهٔ پس‌زمینهٔ آماده؛ null یعنی پس‌زمینهٔ معمولی/عکس. */
+    var bgPresetId: String? = null
+        set(value) { field = value; invalidate() }
     var bgBitmap: Bitmap? = null
         set(value) {
             field = value
@@ -331,6 +334,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun drawBackground(canvas: Canvas, w: Int, h: Int) {
         val bmp = bgBitmap
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = bgAlpha }
+        val preset = bgPresetId
+        if (preset != null && bmp == null) {
+            if (FreeDesignBackgroundPresets.draw(canvas, w, h, preset, bgAlpha)) return
+        }
         if (bmp != null && !bmp.isRecycled) {
             val scale = max(w / bmp.width.toFloat(), h / bmp.height.toFloat())
             val dw = bmp.width * scale
