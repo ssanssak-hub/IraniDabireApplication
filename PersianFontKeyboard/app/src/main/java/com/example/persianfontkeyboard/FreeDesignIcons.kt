@@ -29,7 +29,8 @@ object FreeDesignIcons {
     enum class Icon {
         UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
         SYM_OFF, SYM_H, SYM_V, SYM_QUAD,
-        COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER,
+        COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER, PEN,
+        
         SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
         TAG, SHARE, EDIT, VIEW, CLOSE, SELECT_ALL, CHECK
     }
@@ -249,6 +250,16 @@ object FreeDesignIcons {
                     c.drawRoundRect(RectF(3f, 4.5f, 21f, 19.5f), 3f, 3f, line(1.8f))
                     c.drawCircle(8f, 9.5f, 1.9f, solid())
                     poly(c, line(1.8f), false, 4.5f, 18f, 9.5f, 12.5f, 13f, 16f, 16f, 13f, 19.5f, 18f)
+                }
+                Icon.PEN -> {
+                    val p = line(1.9f)
+                    c.save()
+                    c.rotate(-38f, 12f, 12f)
+                    c.drawRoundRect(RectF(5f, 3.5f, 15f, 19f), 2.2f, 2.2f, p)
+                    c.drawLine(5f, 8f, 15f, 8f, p)
+                    c.drawLine(10f, 3.5f, 10f, 19f, p)
+                    poly(c, solid(0.9f), true, 15f, 3.5f, 20f, 8.5f, 15f, 13.5f)
+                    c.restore()
                 }
                 Icon.ERASER -> {
                     c.save()

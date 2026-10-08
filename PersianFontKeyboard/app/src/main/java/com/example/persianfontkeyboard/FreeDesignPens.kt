@@ -33,7 +33,8 @@ enum class PenKind {
     HEART, STAR, FLOWER, LEAF, CIRCLE, SQUARE, FUR, SMOKE, FIRE,
     ICE, INKBLOT, PIXEL, MOSAIC, RIBBON, WAVE, LIGHTNING, SPARKLE, GLOW, ERASER,
     BEADS, NEON_DOTS, FAN_BRUSH, STRIPES, STAR_STAMP, TWINKLE, TUBE, SPARKLER, FLAT_BRUSH,
-    RINGS, FIREWORK, BUBBLES, GLOSSY_HEART, SOFT_GLOW, FLAME, SNOW, CONFETTI, CHAIN, GALAXY
+    RINGS, FIREWORK, BUBBLES, GLOSSY_HEART, SOFT_GLOW, FLAME, SNOW, CONFETTI, CHAIN, GALAXY,
+    INK_WASH, GOLD_LEAF, DOT_MATRIX, PETAL, CLOUD, COMET, GEM, EMBOSS
 }
 
 object FreeDesignPens {
@@ -99,7 +100,15 @@ object FreeDesignPens {
         DesignPen("wave", "موج", PenKind.WAVE, 0xFF0277BD.toInt()),
         DesignPen("lightning", "رعد", PenKind.LIGHTNING, 0xFFFFD600.toInt()),
         DesignPen("sparkle", "درخشش", PenKind.SPARKLE, 0xFFFFF59D.toInt()),
-        DesignPen("glow", "هاله‌نور", PenKind.GLOW, 0xFF82B1FF.toInt())
+        DesignPen("glow", "هاله‌نور", PenKind.GLOW, 0xFF82B1FF.toInt()),
+        DesignPen("ink_wash", "مرکب شسته", PenKind.INK_WASH, 0xFF263238.toInt()),
+        DesignPen("gold_leaf", "ورق طلا", PenKind.GOLD_LEAF, 0xFFFFC107.toInt()),
+        DesignPen("dot_matrix", "نقطه‌نگار", PenKind.DOT_MATRIX, 0xFF00BCD4.toInt()),
+        DesignPen("petal", "گلبرگ", PenKind.PETAL, 0xFFE91E63.toInt()),
+        DesignPen("cloud", "ابر", PenKind.CLOUD, 0xFFB0BEC5.toInt()),
+        DesignPen("comet", "دنباله‌دار", PenKind.COMET, 0xFF80D8FF.toInt()),
+        DesignPen("gem", "جواهر", PenKind.GEM, 0xFF7C4DFF.toInt()),
+        DesignPen("emboss", "برجسته", PenKind.EMBOSS, 0xFF795548.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }
@@ -429,7 +438,9 @@ object FreeDesignPens {
             PenKind.BEADS, PenKind.NEON_DOTS, PenKind.FAN_BRUSH, PenKind.STRIPES, PenKind.STAR_STAMP,
             PenKind.TWINKLE, PenKind.TUBE, PenKind.SPARKLER, PenKind.FLAT_BRUSH, PenKind.RINGS,
             PenKind.FIREWORK, PenKind.BUBBLES, PenKind.GLOSSY_HEART, PenKind.SOFT_GLOW, PenKind.FLAME,
-            PenKind.SNOW, PenKind.CONFETTI, PenKind.CHAIN, PenKind.GALAXY ->
+            PenKind.SNOW, PenKind.CONFETTI, PenKind.CHAIN, PenKind.GALAXY,
+            PenKind.INK_WASH, PenKind.GOLD_LEAF, PenKind.DOT_MATRIX, PenKind.PETAL,
+            PenKind.CLOUD, PenKind.COMET, PenKind.GEM, PenKind.EMBOSS ->
                 FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }

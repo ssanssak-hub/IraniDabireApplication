@@ -45,6 +45,11 @@ object FreeDesignPensExtra {
         PenKind.SPARKLER -> size * 0.55f
         PenKind.CONFETTI -> size * 0.55f
         PenKind.GALAXY -> size * 0.3f
+        PenKind.DOT_MATRIX -> size * 1.0f
+        PenKind.PETAL -> size * 1.25f
+        PenKind.CLOUD -> size * 1.3f
+        PenKind.COMET -> size * 1.1f
+        PenKind.GEM -> size * 1.25f
         else -> 0f
     }
 
@@ -315,6 +320,127 @@ object FreeDesignPensExtra {
                     canvas.drawOval(oval, stroke(shade(color, 1f, 0.45f), (a * 0.8f).toInt(), size * 0.07f + 0.5f, Paint.Cap.ROUND))
                     canvas.restore()
                 }
+            }
+            PenKind.INK_WASH -> {
+                val broad = stroke(color, (a * 0.12f).toInt(), size * 2.2f, Paint.Cap.ROUND)
+                broad.maskFilter = BlurMaskFilter(size * 0.8f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(FreeDesignPens.smoothPath(pts), broad)
+                canvas.drawPath(
+                    FreeDesignPens.smoothPath(pts),
+                    stroke(color, (a * 0.42f).toInt(), size * 0.85f, Paint.Cap.ROUND)
+                )
+                for (pt in sampled(pts, size * 1.1f)) {
+                    canvas.drawCircle(
+                        pt.x + (rng.nextFloat() - 0.5f) * size,
+                        pt.y + (rng.nextFloat() - 0.5f) * size,
+                        size * (0.15f + rng.nextFloat() * 0.28f),
+                        fill(color, (a * 0.12f).toInt())
+                    )
+                }
+            }
+            PenKind.GOLD_LEAF -> {
+                val p = stroke(color, a, size * 0.95f, Paint.Cap.ROUND)
+                p.shader = LinearGradient(
+                    0f, -size, size * 2f, size,
+                    intArrayOf(0xFFFFF59D.toInt(), color, 0xFFFF8F00.toInt(), 0xFFFFF59D.toInt()),
+                    null, Shader.TileMode.MIRROR
+                )
+                canvas.drawPath(FreeDesignPens.smoothPath(pts), p)
+                for (pt in sampled(pts, size * 1.4f)) {
+                    canvas.drawCircle(pt.x, pt.y, size * 0.09f, fill(Color.WHITE, (a * 0.65f).toInt()))
+                }
+            }
+            PenKind.DOT_MATRIX -> {
+                val step = size * 0.95f
+                for (pt in sampled(pts, step)) {
+                    val base = size * 0.48f
+                    for (ix in -1..1) for (iy in -1..1) {
+                        val r = base * (0.28f + (ix + iy + 2) * 0.06f)
+                        canvas.drawCircle(
+                            pt.x + ix * size * 0.42f,
+                            pt.y + iy * size * 0.42f,
+                            r,
+                            fill(color, (a * (0.55f + rng.nextFloat() * 0.45f)).toInt())
+                        )
+                    }
+                }
+            }
+            PenKind.PETAL -> {
+                val s = sampled(pts, size * 1.25f)
+                for (i in s.indices) {
+                    val cur = s[i]
+                    val prev = if (i > 0) s[i - 1] else cur
+                    val ang = atan2((cur.y - prev.y).toDouble(), (cur.x - prev.x).toDouble()).toFloat()
+                    val petal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(0f, 0f, size,
+                            intArrayOf(0xFFFFF5F8.toInt(), color, shade(color, 0.62f)),
+                            null, Shader.TileMode.CLAMP)
+                        alpha = a
+                    }
+                    canvas.save()
+                    canvas.translate(cur.x, cur.y)
+                    canvas.rotate(Math.toDegrees(ang.toDouble()).toFloat())
+                    val path = Path()
+                    path.moveTo(0f, 0f)
+                    path.quadTo(size * 0.9f, -size * 0.65f, size * 1.15f, 0f)
+                    path.quadTo(size * 0.9f, size * 0.65f, 0f, 0f)
+                    path.close()
+                    canvas.drawPath(path, petal)
+                    canvas.restore()
+                }
+            }
+            PenKind.CLOUD -> {
+                for (pt in sampled(pts, size * 1.3f)) {
+                    val p = fill(Color.WHITE, (a * 0.22f).toInt())
+                    canvas.drawCircle(pt.x - size * 0.35f, pt.y, size * 0.48f, p)
+                    canvas.drawCircle(pt.x, pt.y - size * 0.12f, size * 0.65f, p)
+                    canvas.drawCircle(pt.x + size * 0.42f, pt.y, size * 0.5f, p)
+                    canvas.drawCircle(pt.x, pt.y + size * 0.2f, size * 0.55f, p)
+                }
+                canvas.drawPath(
+                    FreeDesignPens.smoothPath(pts),
+                    stroke(color, (a * 0.34f).toInt(), size * 0.45f, Paint.Cap.ROUND)
+                )
+            }
+            PenKind.COMET -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(color, (a * 0.2f).toInt(), size * 2.4f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(color, (a * 0.72f).toInt(), size * 0.7f, Paint.Cap.ROUND))
+                for (i in 0..7) {
+                    val pt = pts[(pts.size - 1 - i * maxOf(1, pts.size / 8)).coerceAtLeast(0)]
+                    val rr = size * (0.08f + (7 - i) * 0.025f)
+                    canvas.drawCircle(pt.x, pt.y, rr, fill(Color.WHITE, (a * (0.85f - i * 0.08f)).toInt()))
+                }
+            }
+            PenKind.GEM -> {
+                for (pt in sampled(pts, size * 1.25f)) {
+                    val r = size * (0.55f + rng.nextFloat() * 0.25f)
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = LinearGradient(-r, -r, r, r,
+                            intArrayOf(0xFFE1BEE7.toInt(), color, shade(color, 0.58f)),
+                            null, Shader.TileMode.CLAMP)
+                        alpha = a
+                    }
+                    val path = Path()
+                    path.moveTo(pt.x, pt.y - r)
+                    path.lineTo(pt.x + r * 0.75f, pt.y)
+                    path.lineTo(pt.x, pt.y + r)
+                    path.lineTo(pt.x - r * 0.75f, pt.y)
+                    path.close()
+                    canvas.drawPath(path, p)
+                    canvas.drawCircle(pt.x - r * 0.2f, pt.y - r * 0.28f, r * 0.13f, fill(Color.WHITE, (a * 0.8f).toInt()))
+                }
+            }
+            PenKind.EMBOSS -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(Color.WHITE, (a * 0.55f).toInt(), size * 1.05f, Paint.Cap.ROUND).apply {
+                    strokeWidth = size * 1.05f
+                })
+                canvas.save()
+                canvas.translate(size * 0.16f, size * 0.16f)
+                canvas.drawPath(path, stroke(shade(color, 0.55f), a, size * 0.92f, Paint.Cap.ROUND))
+                canvas.restore()
+                canvas.drawPath(path, stroke(color, (a * 0.75f).toInt(), size * 0.58f, Paint.Cap.ROUND))
             }
             PenKind.GALAXY -> {
                 val neb = stroke(color, (a * 0.22f).toInt(), size * 2.6f, Paint.Cap.ROUND)

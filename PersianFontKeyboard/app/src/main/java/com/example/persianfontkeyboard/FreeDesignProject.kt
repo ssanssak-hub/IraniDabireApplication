@@ -118,6 +118,7 @@ object FreeDesignProject {
         root.put("bgPal", canvas.bgStyle.palette)
         root.put("bgDir", canvas.bgDir)
         root.put("bgAlpha", canvas.bgAlpha)
+        root.put("bgPreset", canvas.bgPreset ?: "")
         root.put("useAppFont", useAppFont)
         root.put("penId", canvas.pen.id)
         root.put("penDefault", canvas.useDefaultPenStyle)
@@ -247,6 +248,7 @@ object FreeDesignProject {
         )
         canvas.bgDir = root.optInt("bgDir", 0)
         canvas.bgAlpha = root.optInt("bgAlpha", 255)
+        canvas.bgPreset = root.optString("bgPreset", "").takeIf { it.isNotBlank() }
         canvas.pen = FreeDesignPens.byId(root.optString("penId", "marker"))
         canvas.useDefaultPenStyle = root.optBoolean("penDefault", true)
         canvas.penStyle = PenColorStyle(
