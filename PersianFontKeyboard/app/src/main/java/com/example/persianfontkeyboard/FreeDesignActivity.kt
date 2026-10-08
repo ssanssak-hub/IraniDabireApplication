@@ -147,6 +147,7 @@ class FreeDesignActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_free_design)
+        FreeDesignBrushAssets.init(this)
 
         canvas = findViewById(R.id.designCanvas)
         scriptStrip = findViewById(R.id.scriptStripInner)

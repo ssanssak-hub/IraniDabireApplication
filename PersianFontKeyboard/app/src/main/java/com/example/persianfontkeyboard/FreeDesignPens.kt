@@ -35,7 +35,10 @@ enum class PenKind {
     BEADS, NEON_DOTS, FAN_BRUSH, STRIPES, STAR_STAMP, TWINKLE, TUBE, SPARKLER, FLAT_BRUSH,
     RINGS, FIREWORK, BUBBLES, GLOSSY_HEART, SOFT_GLOW, FLAME, SNOW, CONFETTI, CHAIN, GALAXY,
     INK_WASH, GOLD_LEAF, DOT_MATRIX, PETAL, CLOUD, COMET, GEM, EMBOSS,
-    STITCH, SKETCH, DRIP, MOON, REED, SPRING, LACE
+    STITCH, SKETCH, DRIP, MOON, REED, SPRING, LACE,
+    LINE_BRUSH, PATTERN_BRUSH, TILE_TEXTURE, SKETCHY, SKETCHY_LINE, SKETCH_BRUSH,
+    NEON_NECKLACE, SHAPE_BRUSH, EMBOSS_BRUSH,
+    INK_BURST, PRISM_TRAIL, BUBBLE_FOAM, SAKURA_TRAIL, COMET_DUST
 }
 
 object FreeDesignPens {
@@ -148,7 +151,23 @@ object FreeDesignPens {
         DesignPen("spring", "فنر", PenKind.SPRING, 0xFF00ACC1.toInt()),
         DesignPen("spring_silver", "فنر نقره‌ای", PenKind.SPRING, 0xFFB0BEC5.toInt()),
         DesignPen("lace", "گیپور", PenKind.LACE, 0xFFF48FB1.toInt()),
-        DesignPen("lace_ivory", "گیپور عاجی", PenKind.LACE, 0xFFFFF8E1.toInt())
+        DesignPen("lace_ivory", "گیپور عاجی", PenKind.LACE, 0xFFFFF8E1.toInt()),
+        // قلم‌های منتقل‌شده از KidsDoodle
+        DesignPen("kids_line_brush", "قلم خطی KidsDoodle", PenKind.LINE_BRUSH, 0xFF263238.toInt()),
+        DesignPen("kids_pattern_brush", "قلم الگویی KidsDoodle", PenKind.PATTERN_BRUSH, 0xFF42A5F5.toInt()),
+        DesignPen("kids_tile_texture", "بافت کاشی KidsDoodle", PenKind.TILE_TEXTURE, 0xFF26A69A.toInt()),
+        DesignPen("kids_sketchy", "اسکیچی KidsDoodle", PenKind.SKETCHY, 0xFF37474F.toInt()),
+        DesignPen("kids_sketchy_line", "خط اسکیچی KidsDoodle", PenKind.SKETCHY_LINE, 0xFF546E7A.toInt()),
+        DesignPen("kids_sketch", "طرح‌زنی KidsDoodle", PenKind.SKETCH_BRUSH, 0xFF5D4037.toInt()),
+        DesignPen("kids_neon_necklace", "گردنبند نئون KidsDoodle", PenKind.NEON_NECKLACE, 0xFFE040FB.toInt()),
+        DesignPen("kids_shape", "شکل‌زن KidsDoodle", PenKind.SHAPE_BRUSH, 0xFFFF7043.toInt()),
+        DesignPen("kids_emboss", "برجسته KidsDoodle", PenKind.EMBOSS_BRUSH, 0xFF795548.toInt()),
+        // قلم‌های اختصاصی جدید
+        DesignPen("ink_burst", "انفجار جوهر", PenKind.INK_BURST, 0xFF5E35B1.toInt()),
+        DesignPen("prism_trail", "رد منشوری", PenKind.PRISM_TRAIL, 0xFF00BCD4.toInt()),
+        DesignPen("bubble_foam", "کف حبابی", PenKind.BUBBLE_FOAM, 0xFF29B6F6.toInt()),
+        DesignPen("sakura_trail", "رد شکوفه", PenKind.SAKURA_TRAIL, 0xFFEC407A.toInt()),
+        DesignPen("comet_dust", "غبار دنباله‌دار", PenKind.COMET_DUST, 0xFF7E57C2.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }

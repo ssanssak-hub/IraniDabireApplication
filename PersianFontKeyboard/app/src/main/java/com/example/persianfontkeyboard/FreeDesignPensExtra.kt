@@ -53,6 +53,12 @@ object FreeDesignPensExtra {
         PenKind.GEM -> size * 1.25f
         PenKind.MOON -> size * 1.3f
         PenKind.LACE -> size * 1.15f
+        PenKind.PATTERN_BRUSH, PenKind.TILE_TEXTURE -> size * 1.0f
+        PenKind.SHAPE_BRUSH, PenKind.NEON_NECKLACE -> size * 1.25f
+        PenKind.INK_BURST -> size * 0.9f
+        PenKind.BUBBLE_FOAM -> size * 0.75f
+        PenKind.SAKURA_TRAIL -> size * 1.05f
+        PenKind.COMET_DUST -> size * 0.35f
         PenKind.SPRING -> size * 0.9f
         PenKind.STITCH -> size * 1.8f
         PenKind.SKETCH -> size * 1.5f
@@ -567,7 +573,181 @@ object FreeDesignPensExtra {
                 }
                 canvas.drawPath(FreeDesignPens.smoothPath(pts), stroke(color, (a * 0.5f).toInt(), size * 0.1f + 0.6f, Paint.Cap.ROUND))
             }
-            else -> {}
+            else -> drawKidsDoodleAndNew(canvas, pts, kind, color, size, a, rng)
+        }
+    }
+
+    private fun drawKidsDoodleAndNew(
+        canvas: Canvas,
+        pts: List<StrokePoint>,
+        kind: PenKind,
+        color: Int,
+        size: Float,
+        a: Int,
+        rng: Random
+    ) {
+        when (kind) {
+            PenKind.LINE_BRUSH -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(color, a, size * 0.72f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(shade(color, 1f, 0.35f), (a * 0.32f).toInt(), size * 0.22f, Paint.Cap.ROUND))
+            }
+            PenKind.PATTERN_BRUSH -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                val p = stroke(color, a, size * 1.05f, Paint.Cap.ROUND)
+                p.pathEffect = DashPathEffect(floatArrayOf(size * 0.75f, size * 0.48f), 0f)
+                canvas.drawPath(path, p)
+                for (pt in sampled(pts, size * 0.9f)) {
+                    canvas.drawCircle(pt.x, pt.y, size * 0.13f, fill(shade(color, 1.25f), (a * 0.8f).toInt()))
+                }
+            }
+            PenKind.TILE_TEXTURE -> {
+                val bmp = FreeDesignBrushAssets.tile()
+                if (bmp == null) {
+                    canvas.drawPath(FreeDesignPens.smoothPath(pts), stroke(color, a, size, Paint.Cap.ROUND))
+                } else {
+                    val shader = android.graphics.BitmapShader(
+                        bmp, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT
+                    )
+                    val p = stroke(Color.WHITE, a, size * 1.65f, Paint.Cap.ROUND)
+                    p.shader = shader
+                    canvas.drawPath(FreeDesignPens.smoothPath(pts), p)
+                }
+            }
+            PenKind.SKETCHY, PenKind.SKETCH_BRUSH -> {
+                val s = sampled(pts, 4.5f)
+                repeat(if (kind == PenKind.SKETCHY) 4 else 3) { pass ->
+                    val path = Path()
+                    for ((i, pt) in s.withIndex()) {
+                        val jitter = size * if (kind == PenKind.SKETCHY) 0.16f else 0.10f
+                        val x = pt.x + (rng.nextFloat() - 0.5f) * jitter
+                        val y = pt.y + (rng.nextFloat() - 0.5f) * jitter
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    canvas.drawPath(path, stroke(color, (a * (0.28f + pass * 0.16f)).toInt(), size * 0.18f + 0.65f, Paint.Cap.ROUND))
+                }
+            }
+            PenKind.SKETCHY_LINE -> {
+                var prev: StrokePoint? = null
+                for (pt in pts) {
+                    val last = prev
+                    if (last != null) {
+                        val dx = pt.x - last.x
+                        val dy = pt.y - last.y
+                        val len = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(0.01f)
+                        val nx = -dy / len
+                        val ny = dx / len
+                        val jitter = size * 0.34f
+                        canvas.drawLine(
+                            last.x + nx * jitter * (rng.nextFloat() - 0.5f),
+                            last.y + ny * jitter * (rng.nextFloat() - 0.5f),
+                            pt.x + nx * jitter * (rng.nextFloat() - 0.5f),
+                            pt.y + ny * jitter * (rng.nextFloat() - 0.5f),
+                            stroke(color, (a * 0.72f).toInt(), size * 0.28f, Paint.Cap.ROUND)
+                        )
+                    }
+                    prev = pt
+                }
+            }
+            PenKind.NEON_NECKLACE -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                val glow = stroke(color, (a * 0.48f).toInt(), size * 2.1f, Paint.Cap.ROUND)
+                glow.maskFilter = BlurMaskFilter(size * 0.85f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(path, glow)
+                canvas.drawPath(path, stroke(color, a, size * 0.48f, Paint.Cap.ROUND))
+                for ((i, pt) in sampled(pts, size * 0.8f).withIndex()) {
+                    val r = size * (0.23f + (i % 3) * 0.035f)
+                    canvas.drawCircle(pt.x, pt.y, r, fill(Color.WHITE, (a * 0.9f).toInt()))
+                    canvas.drawCircle(pt.x, pt.y, r * 1.7f, stroke(color, (a * 0.55f).toInt(), size * 0.10f, Paint.Cap.ROUND))
+                }
+            }
+            PenKind.SHAPE_BRUSH -> {
+                val shapes = sampled(pts, size * 1.25f)
+                for ((i, pt) in shapes.withIndex()) {
+                    val r = size * 0.52f
+                    val p = fill(color, a)
+                    canvas.save()
+                    canvas.rotate((i * 37f) % 360f, pt.x, pt.y)
+                    if (i % 3 == 0) {
+                        canvas.drawCircle(pt.x, pt.y, r, p)
+                    } else if (i % 3 == 1) {
+                        canvas.drawRect(pt.x - r, pt.y - r, pt.x + r, pt.y + r, p)
+                    } else {
+                        val star = Path()
+                        for (k in 0 until 5) {
+                            val ang = -Math.PI / 2 + k * 2 * Math.PI / 5
+                            val rr = if (k % 2 == 0) r else r * 0.42f
+                            val x = pt.x + cos(ang).toFloat() * rr
+                            val y = pt.y + sin(ang).toFloat() * rr
+                            if (k == 0) star.moveTo(x, y) else star.lineTo(x, y)
+                        }
+                        star.close()
+                        canvas.drawPath(star, p)
+                    }
+                    canvas.restore()
+                }
+            }
+            PenKind.EMBOSS_BRUSH -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(Color.WHITE, (a * 0.75f).toInt(), size * 1.35f, Paint.Cap.ROUND))
+                canvas.save()
+                canvas.translate(size * 0.20f, size * 0.20f)
+                canvas.drawPath(path, stroke(Color.BLACK, (a * 0.48f).toInt(), size * 1.10f, Paint.Cap.ROUND))
+                canvas.restore()
+                canvas.drawPath(path, stroke(color, a, size * 0.82f, Paint.Cap.ROUND))
+            }
+            PenKind.INK_BURST -> {
+                for (pt in sampled(pts, size * 1.0f)) {
+                    val n = 9 + rng.nextInt(8)
+                    canvas.drawCircle(pt.x, pt.y, size * 0.45f, fill(color, (a * 0.6f).toInt()))
+                    repeat(n) {
+                        val ang = rng.nextFloat() * (2f * Math.PI.toFloat())
+                        val len = size * (0.45f + rng.nextFloat() * 1.8f)
+                        canvas.drawLine(pt.x, pt.y, pt.x + cos(ang) * len, pt.y + sin(ang) * len,
+                            stroke(color, (a * 0.45f).toInt(), size * 0.12f, Paint.Cap.ROUND))
+                    }
+                }
+            }
+            PenKind.PRISM_TRAIL -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                for (i in 0..4) {
+                    canvas.drawPath(path, stroke(hueShift(color, i * 22f), (a * 0.5f).toInt(), size * (0.35f + i * 0.12f), Paint.Cap.ROUND))
+                }
+            }
+            PenKind.BUBBLE_FOAM -> {
+                for (pt in sampled(pts, size * 0.75f)) {
+                    val r = size * (0.25f + rng.nextFloat() * 0.7f)
+                    canvas.drawCircle(pt.x, pt.y, r, fill(withAlpha(Color.WHITE, (a * 0.18f).toInt()), (a * 0.18f).toInt()))
+                    canvas.drawCircle(pt.x, pt.y, r, stroke(Color.WHITE, (a * 0.75f).toInt(), size * 0.09f + 0.5f, Paint.Cap.ROUND))
+                }
+            }
+            PenKind.SAKURA_TRAIL -> {
+                for (pt in sampled(pts, size * 1.05f)) {
+                    val r = size * 0.48f
+                    val p = fill(color, a)
+                    for (k in 0 until 5) {
+                        val ang = k * (2f * Math.PI.toFloat() / 5f)
+                        val cx = pt.x + cos(ang) * r * 0.55f
+                        val cy = pt.y + sin(ang) * r * 0.55f
+                        canvas.drawCircle(cx, cy, r * 0.43f, p)
+                    }
+                    canvas.drawCircle(pt.x, pt.y, r * 0.22f, fill(Color.WHITE, (a * 0.9f).toInt()))
+                }
+            }
+            PenKind.COMET_DUST -> {
+                val path = FreeDesignPens.smoothPath(pts)
+                canvas.drawPath(path, stroke(color, (a * 0.42f).toInt(), size * 1.6f, Paint.Cap.ROUND))
+                for (pt in sampled(pts, size * 0.35f)) {
+                    repeat(2 + rng.nextInt(3)) {
+                        val ang = rng.nextFloat() * (2f * Math.PI.toFloat())
+                        val d = rng.nextFloat() * size * 1.25f
+                        canvas.drawCircle(pt.x + cos(ang) * d, pt.y + sin(ang) * d,
+                            0.5f + rng.nextFloat() * size * 0.10f,
+                            fill(if (rng.nextFloat() < 0.35f) Color.WHITE else color, (a * 0.65f).toInt()))
+                    }
+                }
+            }
+            else -> Unit
         }
     }
 
