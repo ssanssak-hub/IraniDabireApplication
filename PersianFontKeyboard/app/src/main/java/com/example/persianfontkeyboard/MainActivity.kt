@@ -498,11 +498,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (systemKeyboardShown) {
+                // فقط کیبورد گوشی را ببند؛ بستن آن نباید کیبورد اپلیکیشن را باز کند.
                 hideSystemKeyboard()
                 systemKeyboardShown = false
                 findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
-                findViewById<View>(R.id.keyboardPanel).visibility = View.VISIBLE
-                findViewById<Button>(R.id.btnToggleAppKeyboard).text = "بستن کیبورد اپلیکیشن"
                 editText.setShowSoftInputOnFocus(false)
                 ensureEditorFocused()
                 return@setOnClickListener
