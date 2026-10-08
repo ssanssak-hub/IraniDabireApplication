@@ -1225,7 +1225,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 getSharedPreferences("free_design_favorites", MODE_PRIVATE).edit().apply {
                     val old = getSharedPreferences("free_design_favorites", MODE_PRIVATE).getStringSet("pens", emptySet())?.toMutableSet() ?: mutableSetOf()
                     old.add(pen.id)
-                    putStringSet("pens", old.takeLast(12).toSet())
+                    putStringSet("pens", old.toList().takeLast(12).toSet())
                 }.apply()
                 canvas.tool = FreeDesignCanvasView.Tool.DRAW
                 updateMoveButton()
@@ -1485,7 +1485,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setNeutralButton("ذخیرهٔ رنگ فعلی") { _, _ ->
                 val set = prefs.getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
                 set.add(canvas.penStyle.color.toString())
-                prefs.edit().putStringSet("colors", set.takeLast(16).toSet()).apply()
+                prefs.edit().putStringSet("colors", set.toList().takeLast(16).toSet()).apply()
             }.show()
     }
 
@@ -1667,7 +1667,7 @@ class FreeDesignActivity : AppCompatActivity() {
             getSharedPreferences("free_design_favorites", MODE_PRIVATE).edit().apply {
                 val old = getSharedPreferences("free_design_favorites", MODE_PRIVATE).getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
                 if (canvas.penStyle.isSolid()) old.add(canvas.penStyle.color.toString())
-                putStringSet("colors", old.takeLast(16).toSet())
+                putStringSet("colors", old.toList().takeLast(16).toSet())
             }.apply()
             markDirty()
             canvas.invalidate()

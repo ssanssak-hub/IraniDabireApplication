@@ -62,7 +62,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var letterSizePx: Float = 96f
         set(value) { field = value.coerceAtLeast(12f); invalidate() }
     var letterAlpha: Int = 255
-        set(value) { field = value.coerceIn(0, 255); invalidate() }
+        set(value) { field = value; invalidate() }
     /**
      * فاصلهٔ اضافهٔ حروف نسبت به اندازهٔ حرف (۰ تا ۱٫۲)، به‌صورت letterSpacing.
      * صفر یعنی نمایش کاملاً طبیعی: اتصال حروف و قوانین فونت (ligature، شکل آغازی/میانی/پایانی و ...)
@@ -96,7 +96,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     var bgAlpha: Int = 255
     var fillBitmap: Bitmap? = null
-        set(value) { field = value.coerceIn(0, 255); invalidate() }
+        set(value) { field = value; invalidate() }
 
     var pen: DesignPen = FreeDesignPens.default
 
@@ -753,13 +753,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         if (showGrid) {
             var x = 0f
-            while (x <= w) { canvas.drawLine(x, 0f, x, h, p); x += gridSizePx }
+            while (x <= w) { canvas.drawLine(x, 0f, x, h.toFloat(), p); x += gridSizePx }
             var y = 0f
-            while (y <= h) { canvas.drawLine(0f, y, w, y, p); y += gridSizePx }
+            while (y <= h) { canvas.drawLine(0f, y, w.toFloat(), y, p); y += gridSizePx }
         }
         if (showGuides) {
-            guides.x?.let { canvas.drawLine(it, 0f, it, h, p) }
-            guides.y?.let { canvas.drawLine(0f, it, w, it, p) }
+            guides.x?.let { canvas.drawLine(it, 0f, it, h.toFloat(), p) }
+            guides.y?.let { canvas.drawLine(0f, it, w.toFloat(), it, p) }
         }
     }
 
