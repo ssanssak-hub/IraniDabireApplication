@@ -768,8 +768,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             while (y <= h) { canvas.drawLine(0f, y, w.toFloat(), y, p); y += gridSizePx }
         }
         if (showGuides) {
-            guides.x?.let { canvas.drawLine(it, 0f, it, h, p) }
-            guides.y?.let { canvas.drawLine(0f, it, w, it, p) }
+            guides.x?.let { canvas.drawLine(it, 0f, it, h.toFloat(), p) }
+            guides.y?.let { canvas.drawLine(0f, it, w.toFloat(), it, p) }
         }
     }
 
