@@ -413,6 +413,9 @@ class FreeDesignActivity : AppCompatActivity() {
             stopPlay()
             closeKeyboardPanel()
             canvas.clearInk()
+            canvas.fillBitmap?.takeIf { !it.isRecycled }?.recycle()
+            canvas.fillBitmap = null
+            canvas.clearAdvancedObjects()
             letters.clear()
             canvas.letterOffsetX = 0f
             canvas.letterOffsetY = 0f
@@ -823,8 +826,13 @@ class FreeDesignActivity : AppCompatActivity() {
             if (glyphs.size > MAX_LETTERS) {
                 Toast.makeText(this, "فقط $MAX_LETTERS حرف اول درج شد", Toast.LENGTH_SHORT).show()
             }
-            letters.clear()
-            letters.addAll(glyphs.take(MAX_LETTERS))
+            if (letters.isEmpty() && canvas.textObjects.isEmpty()) {
+                letters.clear()
+                letters.addAll(glyphs.take(MAX_LETTERS))
+                applyMode()
+            } else {
+                canvas.addTextObject(converted.take(400))
+            }
             markDirty()
             applyMode()
             buildScriptStrip()
@@ -1214,6 +1222,11 @@ class FreeDesignActivity : AppCompatActivity() {
             })
             wrap.setOnClickListener {
                 canvas.pen = pen
+                getSharedPreferences("free_design_favorites", MODE_PRIVATE).edit().apply {
+                    val old = getSharedPreferences("free_design_favorites", MODE_PRIVATE).getStringSet("pens", emptySet())?.toMutableSet() ?: mutableSetOf()
+                    old.add(pen.id)
+                    putStringSet("pens", old.takeLast(12).toSet())
+                }.apply()
                 canvas.tool = FreeDesignCanvasView.Tool.DRAW
                 updateMoveButton()
                 refreshPenSelection()
@@ -1297,7 +1310,7 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun updateMoveButton() {
-        setActive(moveBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS)
+        setActive(moveBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS || canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT)
     }
 
     private fun updateEraserButton() {
@@ -1342,6 +1355,140 @@ class FreeDesignActivity : AppCompatActivity() {
         updateEraserButton()
     }
 
+    private fun addAdvancedText() {
+        val input = EditText(this).apply {
+            hint = "متن مستقل روی بوم"
+            minLines = 2; maxLines = 5
+            gravity = Gravity.TOP or Gravity.END
+            textSize = 20f
+            typeface = canvas.letterTypeface
+        }
+        AlertDialog.Builder(this).setTitle("متن مستقل جدید").setView(input)
+            .setPositiveButton("افزودن") { _, _ ->
+                val s = input.text.toString().trim()
+                if (s.isNotEmpty()) {
+                    canvas.addTextObject(s)
+                    canvas.tool = FreeDesignCanvasView.Tool.SELECT_TEXT
+                    markDirty()
+                    Toast.makeText(this, "متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", Toast.LENGTH_LONG).show()
+                }
+            }.setNegativeButton("انصراف", null).show()
+    }
+
+    private fun showLayersDialog() {
+        val rows = canvas.layers.map { l ->
+            val lock = if (l.locked) "🔒" else "🔓"
+            val vis = if (l.visible) "◉" else "○"
+            "$vis $lock ${l.name}"
+        }.toMutableList()
+        rows.add("＋ افزودن لایه")
+        AlertDialog.Builder(this).setTitle("لایه‌ها")
+            .setItems(rows.toTypedArray()) { _, which ->
+                if (which == canvas.layers.size) {
+                    val input = EditText(this).apply { hint = "نام لایه" }
+                    AlertDialog.Builder(this).setTitle("لایهٔ جدید").setView(input)
+                        .setPositiveButton("افزودن") { _, _ ->
+                            val name = input.text.toString().trim().ifEmpty { "لایهٔ جدید" }
+                            canvas.addLayer(name); markDirty(); buildActions()
+                        }.setNegativeButton("انصراف", null).show()
+                } else {
+                    val layer = canvas.layers[which]
+                    val opts = arrayOf(
+                        "فعال‌کردن این لایه",
+                        if (layer.visible) "مخفی‌کردن" else "نمایش‌دادن",
+                        if (layer.locked) "بازکردن قفل" else "قفل‌کردن"
+                    )
+                    AlertDialog.Builder(this).setTitle(layer.name).setItems(opts) { _, op ->
+                        when (op) {
+                            0 -> canvas.activeLayerId = layer.id
+                            1 -> canvas.toggleLayerVisible(layer.id)
+                            2 -> canvas.toggleLayerLocked(layer.id)
+                        }
+                        markDirty(); buildActions()
+                    }.show()
+                }
+            }.setNegativeButton("بستن", null).show()
+    }
+
+    private fun showShapeTools() {
+        val items = arrayOf("خط صاف", "مربع / مستطیل", "دایره / بیضی", "پیکان")
+        AlertDialog.Builder(this).setTitle("شکل و خط").setItems(items) { _, which ->
+            canvas.tool = when (which) {
+                0 -> FreeDesignCanvasView.Tool.LINE
+                1 -> FreeDesignCanvasView.Tool.RECTANGLE
+                2 -> FreeDesignCanvasView.Tool.OVAL
+                else -> FreeDesignCanvasView.Tool.ARROW
+            }
+            Toast.makeText(this, "شکل را روی بوم بکشید", Toast.LENGTH_SHORT).show()
+            buildActions()
+        }.show()
+    }
+
+    private fun toggleGridGuides() {
+        val items = arrayOf(
+            if (canvas.showGrid) "خاموش‌کردن گرید" else "روشن‌کردن گرید",
+            if (canvas.showGuides) "خاموش‌کردن راهنما" else "روشن‌کردن راهنما",
+            if (canvas.snapToGrid) "خاموش‌کردن چسبیدن به گرید" else "روشن‌کردن چسبیدن به گرید",
+            "قرار دادن راهنمای مرکزی"
+        )
+        AlertDialog.Builder(this).setTitle("گرید و خط‌کش راهنما").setItems(items) { _, which ->
+            when (which) {
+                0 -> canvas.showGrid = !canvas.showGrid
+                1 -> canvas.showGuides = !canvas.showGuides
+                2 -> canvas.snapToGrid = !canvas.snapToGrid
+                3 -> canvas.snapCurrentGuides()
+            }
+            markDirty(); buildActions()
+        }.show()
+    }
+
+    private fun showCanvasTemplates() {
+        val labels = arrayOf("صفحه آزاد", "استوری 9:16", "پست مربع 1:1", "کارت‌پستال 3:2", "A4 عمودی")
+        val ratios = floatArrayOf(0f, 9f/16f, 1f, 2f/3f, 1f/1.41421356f)
+        AlertDialog.Builder(this).setTitle("اندازهٔ آمادهٔ بوم").setItems(labels) { _, which ->
+            val ratio = ratios[which]
+            canvas.post {
+                val lp = canvas.layoutParams
+                if (ratio == 0f) {
+                    lp.height = 0
+                    if (lp is android.widget.LinearLayout.LayoutParams) lp.weight = 1f
+                } else {
+                    if (lp is android.widget.LinearLayout.LayoutParams) lp.weight = 0f
+                    lp.height = (canvas.width / ratio).toInt().coerceAtLeast(dp(180))
+                }
+                canvas.layoutParams = lp
+                canvas.requestLayout()
+            }
+            markDirty()
+        }.show()
+    }
+
+    private fun showFavorites() {
+        val prefs = getSharedPreferences("free_design_favorites", MODE_PRIVATE)
+        val colors = prefs.getStringSet("colors", emptySet())?.toList().orEmpty()
+        val pens = prefs.getStringSet("pens", emptySet())?.toList().orEmpty()
+        val items = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        for (c in colors) c.toIntOrNull()?.let { colorValue ->
+            items.add("رنگ  ${String.format("#%08X", colorValue)}")
+            actions.add { canvas.useSampledColor(colorValue); markDirty(); buildActions() }
+        }
+        for (id in pens) {
+            val pen = FreeDesignPens.byId(id)
+            items.add("قلم  ${pen.title}")
+            actions.add { canvas.pen = pen; canvas.tool = FreeDesignCanvasView.Tool.DRAW; refreshPenSelection(); updateEraserButton() }
+        }
+        if (items.isEmpty()) items.add("هنوز مورد محبوبی ذخیره نشده است")
+        AlertDialog.Builder(this).setTitle("رنگ‌ها و قلم‌های محبوب")
+            .setItems(items.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("ذخیرهٔ رنگ فعلی") { _, _ ->
+                val set = prefs.getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
+                set.add(canvas.penStyle.color.toString())
+                prefs.edit().putStringSet("colors", set.takeLast(16).toSet()).apply()
+            }.show()
+    }
+
     private fun buildActions() {
         actionRow.removeAllViews()
         fun iconBtn(
@@ -1366,6 +1513,12 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         iconBtn(FreeDesignIcons.Icon.UNDO, "واگرد") { canvas.undo() }
         iconBtn(FreeDesignIcons.Icon.REDO, "بازگرد") { canvas.redo() }
+        iconBtn(FreeDesignIcons.Icon.EDIT, "متن مستقل") { addAdvancedText() }
+        iconBtn(FreeDesignIcons.Icon.SELECT_ALL, "لایه‌ها") { showLayersDialog() }
+        iconBtn(FreeDesignIcons.Icon.MORE, "شکل‌ها و خط صاف") { showShapeTools() }
+        iconBtn(FreeDesignIcons.Icon.VIEW, "گرید و خط‌کش") { toggleGridGuides() }
+        iconBtn(FreeDesignIcons.Icon.TAG, "قالب اندازهٔ بوم") { showCanvasTemplates() }
+        iconBtn(FreeDesignIcons.Icon.COLOR_DISC, "رنگ‌های محبوب") { showFavorites() }
         iconBtn(
             FreeDesignIcons.Icon.PEN,
             "قلم‌ها (${FreeDesignPens.all.count { it.kind != PenKind.ERASER }})",
@@ -1386,15 +1539,19 @@ class FreeDesignActivity : AppCompatActivity() {
         ) { togglePlay() }
         iconBtn(FreeDesignIcons.Icon.SPEED, "سرعت پخش (${speedLabel()})", label = speedLabel()) { cycleSpeed() }
         moveBtn = iconBtn(
-            FreeDesignIcons.Icon.MOVE, "جابه‌جایی حروف",
-            active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS
+            FreeDesignIcons.Icon.MOVE, "انتخاب و جابه‌جایی متن",
+            active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS || canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT
         ) {
-            canvas.tool = if (canvas.tool == FreeDesignCanvasView.Tool.DRAW)
-                FreeDesignCanvasView.Tool.MOVE_LETTERS else FreeDesignCanvasView.Tool.DRAW
+            canvas.tool = if (canvas.textObjects.isNotEmpty()) {
+                if (canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) FreeDesignCanvasView.Tool.DRAW
+                else FreeDesignCanvasView.Tool.SELECT_TEXT
+            } else {
+                if (canvas.tool == FreeDesignCanvasView.Tool.DRAW) FreeDesignCanvasView.Tool.MOVE_LETTERS else FreeDesignCanvasView.Tool.DRAW
+            }
             updateMoveButton()
             Toast.makeText(
                 this,
-                if (canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS) "حروف را بکشید" else "حالت نقاشی",
+                if (canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) "متن مستقل را لمس کنید؛ دو انگشت برای چرخش و بزرگ‌نمایی" else "حالت نقاشی",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -1403,6 +1560,14 @@ class FreeDesignActivity : AppCompatActivity() {
             FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
             fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle
         ) { pickPenColor() }
+        iconBtn(FreeDesignIcons.Icon.COLOR_DISC, "قطره‌چکان") {
+            canvas.tool = FreeDesignCanvasView.Tool.EYEDROPPER
+            Toast.makeText(this, "یک نقطه از بوم را لمس کنید", Toast.LENGTH_SHORT).show()
+        }
+        iconBtn(FreeDesignIcons.Icon.BG_COLOR, "سطل رنگ") {
+            canvas.tool = FreeDesignCanvasView.Tool.FILL
+            Toast.makeText(this, "نقطهٔ بوم را برای پرکردن لمس کنید", Toast.LENGTH_SHORT).show()
+        }
         iconBtn(
             FreeDesignIcons.Icon.TEXT_COLOR, "رنگ حروف",
             fill = PenColorStyle.solid(canvas.letterColor)
@@ -1499,6 +1664,11 @@ class FreeDesignActivity : AppCompatActivity() {
                 canvas.useDefaultPenStyle = false
                 canvas.penStyle = style
             }
+            getSharedPreferences("free_design_favorites", MODE_PRIVATE).edit().apply {
+                val old = getSharedPreferences("free_design_favorites", MODE_PRIVATE).getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
+                if (canvas.penStyle.isSolid()) old.add(canvas.penStyle.color.toString())
+                putStringSet("colors", old.takeLast(16).toSet())
+            }.apply()
             markDirty()
             canvas.invalidate()
             buildActions()

@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.PointF
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -17,10 +18,16 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.cos
+import kotlin.math.sin
 import android.view.View
 import java.util.IdentityHashMap
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.abs
 import kotlin.random.Random
 
 /**
@@ -39,7 +46,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    enum class Tool { DRAW, MOVE_LETTERS }
+    enum class Tool { DRAW, MOVE_LETTERS, SELECT_TEXT, LINE, RECTANGLE, OVAL, ARROW, EYEDROPPER, FILL }
     enum class Symmetry { OFF, HORIZONTAL, VERTICAL, QUAD }
 
     var tool: Tool = Tool.DRAW
@@ -88,6 +95,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             invalidate()
         }
     var bgAlpha: Int = 255
+    var fillBitmap: Bitmap? = null
         set(value) { field = value.coerceIn(0, 255); invalidate() }
 
     var pen: DesignPen = FreeDesignPens.default
@@ -112,6 +120,32 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var penSize: Float = 18f
     var penAlpha: Int = 255
     var symmetry: Symmetry = Symmetry.OFF
+
+    // لایه‌ها: پس‌زمینه، نقاشی/اشکال و متن. لایه‌های بیشتر نیز قابل افزودن‌اند.
+    val layers = ArrayList<FreeDesignLayer>().apply {
+        add(FreeDesignLayer(0, "نقاشی"))
+        add(FreeDesignLayer(1, "متن"))
+    }
+    var activeLayerId: Int = 0
+    var showGrid: Boolean = false
+    var showGuides: Boolean = true
+    var snapToGrid: Boolean = true
+    var gridSizePx: Float = 32f
+    val guides = FreeDesignGuide(x = null, y = null)
+    val textObjects = ArrayList<FreeDesignTextObject>()
+    val shapes = ArrayList<FreeDesignShape>()
+    private var objectCounter = 1L
+    private var shapeStartX = 0f
+    private var shapeStartY = 0f
+    private var selectedTextId: Long? = null
+    private var gestureInitialDistance = 0f
+    private var gestureInitialAngle = 0f
+    private var gestureInitialScale = 1f
+    private var gestureInitialRotation = 0f
+    private var gestureInitialX = 0f
+    private var gestureInitialY = 0f
+    private var gestureInitialCenter = PointF()
+    private var lastGestureCenter = PointF()
 
     val strokes = ArrayList<DesignStroke>()
     private val redo = ArrayList<List<DesignStroke>>()
@@ -147,6 +181,139 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         private const val LAYOUT_WIDTH = 20000
     }
 
+    fun nextObjectId(): Long = objectCounter++
+
+    fun addLayer(name: String): Int {
+        val id = (layers.maxOfOrNull { it.id } ?: -1) + 1
+        layers.add(FreeDesignLayer(id, name))
+        activeLayerId = id
+        invalidate()
+        return id
+    }
+
+    fun toggleLayerVisible(id: Int) {
+        layers.find { it.id == id }?.let { it.visible = !it.visible; cacheDirty = true; invalidate() }
+    }
+
+    fun toggleLayerLocked(id: Int) {
+        layers.find { it.id == id }?.let { it.locked = !it.locked; invalidate() }
+    }
+
+    fun isLayerVisible(id: Int): Boolean = layers.find { it.id == id }?.visible != false
+    fun isLayerLocked(id: Int): Boolean = layers.find { it.id == id }?.locked == true
+
+    fun addTextObject(text: String, x: Float = width / 2f, y: Float = height / 2f): Long {
+        val id = nextObjectId()
+        val textLayer = layers.firstOrNull { it.id == 1 }?.id ?: activeLayerId
+        textObjects.add(FreeDesignTextObject(id, text, x, y, layerId = textLayer))
+        selectedTextId = id
+        invalidate()
+        onStrokesChanged?.invoke()
+        return id
+    }
+
+    fun addShape(type: FreeDesignShapeType, x1: Float, y1: Float, x2: Float, y2: Float) {
+        val id = nextObjectId()
+        shapes.add(FreeDesignShape(
+            id, type, x1, y1, x2, y2,
+            if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor(),
+            penSize, penAlpha, activeLayerId
+        ))
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    fun setSelectedText(id: Long?) { selectedTextId = id; invalidate() }
+
+    /** رنگ نمونه‌برداری‌شده از کل صحنه؛ بدون تغییر دادن پس‌زمینه. */
+    fun sampleColor(x: Float, y: Float): Int? {
+        if (width <= 0 || height <= 0) return null
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            renderAt(Long.MAX_VALUE, bmp, false)
+            val xx = x.toInt().coerceIn(0, width - 1)
+            val yy = y.toInt().coerceIn(0, height - 1)
+            return bmp.getPixel(xx, yy)
+        } finally { bmp.recycle() }
+    }
+
+    private fun snapPoint(v: Float, guide: Float?): Float {
+        var out = snapValue(v, gridSizePx, snapToGrid && showGrid)
+        if (guide != null && kotlin.math.abs(out - guide) < gridSizePx * .45f) out = guide
+        return out
+    }
+
+    /** انتخاب نزدیک‌ترین متن مستقل. */
+    private fun hitText(x: Float, y: Float): FreeDesignTextObject? {
+        for (obj in textObjects.asReversed()) {
+            if (!obj.visible || !isLayerVisible(obj.layerId)) continue
+            val halfW = (letterSizePx * obj.scale * obj.text.length.coerceAtLeast(1) * .32f)
+            val halfH = letterSizePx * obj.scale
+            if (x >= obj.x - halfW && x <= obj.x + halfW && y >= obj.y - halfH && y <= obj.y + halfH) return obj
+        }
+        return null
+    }
+
+    /** انتخاب نزدیک‌ترین شکل برای جابه‌جایی/انتخاب‌های بعدی. */
+    fun clearAdvancedObjects() {
+        textObjects.clear(); shapes.clear(); selectedTextId = null; invalidate()
+    }
+
+    /** انتخاب یک رنگ و ثبت آن به‌عنوان رنگ قلم فعلی. */
+    fun useSampledColor(color: Int) {
+        useDefaultPenStyle = false
+        penStyle = PenColorStyle.solid(color)
+        invalidate()
+    }
+
+    /** سطل رنگ واقعی: ابتدا خطوط/اشکال را روی یک لایهٔ شفاف می‌کشد و ناحیهٔ متصل را پر می‌کند. */
+    fun fillRegionAt(x: Float, y: Float, color: Int) {
+        if (width <= 0 || height <= 0) return
+        val w = width; val h = height
+        val bmp = fillBitmap?.let { if (!it.isRecycled && it.width == w && it.height == h) it else null }
+            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val boundary = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bc = Canvas(boundary)
+        for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(bc, s, null)
+        drawShapes(bc, w, h)
+        val px = x.toInt().coerceIn(0, w - 1); val py = y.toInt().coerceIn(0, h - 1)
+        val pixels = IntArray(w * h)
+        boundary.getPixels(pixels, 0, w, 0, 0, w, h)
+        val target = pixels[py * w + px]
+        if ((target ushr 24) > 20) { boundary.recycle(); invalidate(); return }
+        val fill = Color.argb(Color.alpha(color), Color.red(color), Color.green(color), Color.blue(color))
+        val stack = IntArray(w * h); var top = 0
+        stack[top++] = py * w + px
+        val visited = BooleanArray(w * h)
+        visited[py * w + px] = true
+        while (top > 0) {
+            val idx = stack[--top]
+            val xx = idx % w; val yy = idx / w
+            pixels[idx] = fill
+            fun push(nx: Int, ny: Int) {
+                if (nx !in 0 until w || ny !in 0 until h) return
+                val ni = ny * w + nx
+                if (!visited[ni] && (pixels[ni] ushr 24) <= 20) { visited[ni] = true; stack[top++] = ni }
+            }
+            push(xx-1, yy); push(xx+1, yy); push(xx, yy-1); push(xx, yy+1)
+        }
+        bmp.setPixels(pixels, 0, w, 0, 0, w, h)
+        boundary.recycle()
+        fillBitmap?.takeIf { it !== bmp && !it.isRecycled }?.recycle()
+        fillBitmap = bmp
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    fun fillBackgroundAt(color: Int) = fillRegionAt(width / 2f, height / 2f, color)
+
+    /** انتخاب نقطهٔ فعلی را به خط/راهنمای مرکزی می‌چسباند. */
+    fun snapCurrentGuides() {
+        guides.x = width / 2f
+        guides.y = height / 2f
+        invalidate()
+    }
+
     /** انتخاب یک قلم با حفظ/اعمال رنگ پیش‌فرض آن. */
     fun selectPen(newPen: DesignPen, useDefaultStyle: Boolean = true) {
         pen = newPen
@@ -159,7 +326,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     fun canUndo(): Boolean = strokes.isNotEmpty()
     fun canRedo(): Boolean = redo.isNotEmpty()
-    fun hasInk(): Boolean = strokes.isNotEmpty() || live.isNotEmpty()
+    fun hasInk(): Boolean = strokes.isNotEmpty() || live.isNotEmpty() || shapes.isNotEmpty() || fillBitmap != null
 
     fun undo() {
         if (strokes.isEmpty()) return
@@ -182,6 +349,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         strokes.clear()
         redo.clear()
         live.clear()
+        shapes.clear()
+        fillBitmap?.takeIf { !it.isRecycled }?.recycle()
+        fillBitmap = null
         markInkChanged()
     }
 
@@ -294,6 +464,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         scaleList(live)
         letterOffsetX *= sx
         letterOffsetY *= sy
+        for (obj in textObjects) { obj.x *= sx; obj.y *= sy; obj.scale *= (sx + sy) * .5f }
+        for (s in shapes) { s.x1 *= sx; s.x2 *= sx; s.y1 *= sy; s.y2 *= sy; s.strokeWidth *= (sx + sy) * .5f }
+        guides.x = guides.x?.times(sx)
+        guides.y = guides.y?.times(sy)
+        gridSizePx *= (sx + sy) * .5f
         timelineDirty = true
     }
 
@@ -315,7 +490,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             canvas.drawColor(Color.WHITE)
             drawBackground(canvas, w, h)
         }
-        if (scriptMode && letters.isNotEmpty()) drawLetters(canvas, w, h)
+        fillBitmap?.let { fb ->
+            if (!fb.isRecycled) canvas.drawBitmap(fb, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        }
+        if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) drawLetters(canvas, w, h)
+        drawAdvancedTexts(canvas, w, h)
+        drawShapes(canvas, w, h)
+        drawGuides(canvas, w, h)
 
         // نقاشی در یک لایهٔ جدا کشیده می‌شود تا پاک‌کن فقط همین لایه را پاک کند.
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
@@ -325,8 +506,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             for (s in live) drawStroke(canvas, s, null)
         } else {
             ensureTimeline()
-            for (s in strokes) drawStroke(canvas, s, cutoff)
-            for (s in live) drawStroke(canvas, s, cutoff)
+            for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(canvas, s, cutoff)
+            for (s in live) if (isLayerVisible(s.layerId)) drawStroke(canvas, s, cutoff)
         }
         canvas.restoreToCount(layer)
     }
@@ -505,6 +686,83 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
+    private fun drawAdvancedTexts(canvas: Canvas, w: Int, h: Int) {
+        for (obj in textObjects) {
+            if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = letterTypeface
+                color = obj.color
+                alpha = obj.alpha
+                textSize = letterSizePx * obj.scale
+                textAlign = Paint.Align.CENTER
+            }
+            val layout = StaticLayout.Builder.obtain(
+                obj.text, 0, obj.text.length, tp, (w * .92f).toInt().coerceAtLeast(1)
+            ).setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setTextDirection(if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                .setIncludePad(false).build()
+            canvas.save()
+            canvas.translate(obj.x, obj.y)
+            canvas.rotate(obj.rotation)
+            canvas.translate(-layout.width / 2f, -layout.height / 2f)
+            layout.draw(canvas)
+            canvas.restore()
+            if (selectedTextId == obj.id) {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f
+                    color = 0x8842A5F5.toInt()
+                }
+                canvas.drawRect(obj.x - layout.width / 2f - 8f, obj.y - layout.height / 2f - 8f,
+                    obj.x + layout.width / 2f + 8f, obj.y + layout.height / 2f + 8f, p)
+            }
+        }
+    }
+
+    private fun drawShapes(canvas: Canvas, w: Int, h: Int) {
+        for (s in shapes) {
+            if (!s.visible || !isLayerVisible(s.layerId)) continue
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = s.color; alpha = s.alpha
+                style = if (s.filled) Paint.Style.FILL else Paint.Style.STROKE
+                strokeWidth = s.strokeWidth.coerceAtLeast(1f)
+                strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+            }
+            val l = min(s.x1, s.x2); val r = max(s.x1, s.x2)
+            val top = min(s.y1, s.y2); val bot = max(s.y1, s.y2)
+            when (s.type) {
+                FreeDesignShapeType.LINE -> canvas.drawLine(s.x1, s.y1, s.x2, s.y2, p)
+                FreeDesignShapeType.RECTANGLE -> canvas.drawRect(l, top, r, bot, p)
+                FreeDesignShapeType.OVAL -> canvas.drawOval(RectF(l, top, r, bot), p)
+                FreeDesignShapeType.ARROW -> {
+                    canvas.drawLine(s.x1, s.y1, s.x2, s.y2, p)
+                    val a = atan2((s.y2-s.y1).toDouble(), (s.x2-s.x1).toDouble())
+                    val len = max(10f, s.strokeWidth * 3f)
+                    val a1 = a + Math.PI * .82
+                    val a2 = a - Math.PI * .82
+                    canvas.drawLine(s.x2, s.y2, s.x2 + (len*cos(a1)).toFloat(), s.y2 + (len*sin(a1)).toFloat(), p)
+                    canvas.drawLine(s.x2, s.y2, s.x2 + (len*cos(a2)).toFloat(), s.y2 + (len*sin(a2)).toFloat(), p)
+                }
+            }
+        }
+    }
+
+    private fun drawGuides(canvas: Canvas, w: Int, h: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x665B7FFF.toInt(); strokeWidth = 1f
+        }
+        if (showGrid) {
+            var x = 0f
+            while (x <= w) { canvas.drawLine(x, 0f, x, h, p); x += gridSizePx }
+            var y = 0f
+            while (y <= h) { canvas.drawLine(0f, y, w, y, p); y += gridSizePx }
+        }
+        if (showGuides) {
+            guides.x?.let { canvas.drawLine(it, 0f, it, h, p) }
+            guides.y?.let { canvas.drawLine(0f, it, w, it, p) }
+        }
+    }
+
     private fun ensureCache(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
         if (cache == null || cache!!.width != w || cache!!.height != h) {
@@ -515,7 +773,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         if (cacheDirty) {
             cacheCanvas!!.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            for (s in strokes) drawStroke(cacheCanvas!!, s, null)
+            for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(cacheCanvas!!, s, null)
             cacheDirty = false
         }
     }
@@ -545,62 +803,103 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (playing) return true
-        val x = event.x
-        val y = event.y
+        val x0 = event.x
+        val y0 = event.y
+
+        // دو انگشت: متن انتخاب‌شده را هم‌زمان بزرگ/کوچک و بچرخان.
+        if (event.pointerCount >= 2 && selectedTextId != null && tool == Tool.SELECT_TEXT) {
+            val x1 = event.getX(0); val y1 = event.getY(0)
+            val x2 = event.getX(1); val y2 = event.getY(1)
+            val dist = hypot((x2-x1).toDouble(), (y2-y1).toDouble()).toFloat().coerceAtLeast(1f)
+            val angle = Math.toDegrees(atan2((y2-y1).toDouble(), (x2-x1).toDouble())).toFloat()
+            val cx = (x1+x2)/2f; val cy = (y1+y2)/2f
+            val obj = textObjects.firstOrNull { it.id == selectedTextId } ?: return true
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                gestureInitialDistance = dist; gestureInitialAngle = angle
+                gestureInitialScale = obj.scale; gestureInitialRotation = obj.rotation
+                gestureInitialX = obj.x; gestureInitialY = obj.y
+                gestureInitialCenter.set(cx, cy); lastGestureCenter.set(cx, cy)
+            } else if (gestureInitialDistance > 0f) {
+                obj.scale = (gestureInitialScale * dist / gestureInitialDistance).coerceIn(.15f, 8f)
+                obj.rotation = gestureInitialRotation + angle - gestureInitialAngle
+                obj.x = gestureInitialX + cx - gestureInitialCenter.x
+                obj.y = gestureInitialY + cy - gestureInitialCenter.y
+                invalidate()
+            }
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) gestureInitialDistance = 0f
+            return true
+        }
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                if (tool == Tool.MOVE_LETTERS && scriptMode) {
-                    draggingLetters = true
-                    dragLastX = x
-                    dragLastY = y
-                } else {
-                    val now = event.eventTime
-                    val gid = ++groupCounter
-                    live.clear()
-                    val factors = mirrorFactors()
-                    val style = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
-                    for ((i, f) in factors.withIndex()) {
-                        live.add(
-                            DesignStroke(
-                                points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.pressure)),
-                                penId = pen.id,
-                                color = style.firstColor(),
-                                size = penSize,
-                                alpha = penAlpha,
-                                seed = now.toInt() + i * 7919,
-                                startTime = now,
-                                group = gid,
-                                style = style
-                            )
-                        )
+                val x = snapPoint(x0, guides.x); val y = snapPoint(y0, guides.y)
+                when (tool) {
+                    Tool.EYEDROPPER -> {
+                        sampleColor(x0, y0)?.let { useSampledColor(it); onStrokesChanged?.invoke() }
+                        return true
                     }
-                    redo.clear()
+                    Tool.FILL -> {
+                        val c = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor()
+                        fillRegionAt(x0, y0, c); return true
+                    }
+                    Tool.SELECT_TEXT -> {
+                        val hit = hitText(x0, y0)
+                        selectedTextId = hit?.id
+                        if (hit != null && !hit.locked && !isLayerLocked(hit.layerId)) {
+                            draggingLetters = true; dragLastX = x0; dragLastY = y0
+                        }
+                        invalidate(); return true
+                    }
+                    Tool.LINE, Tool.RECTANGLE, Tool.OVAL, Tool.ARROW -> {
+                        shapeStartX = x; shapeStartY = y
+                        return true
+                    }
+                    else -> {
+                        if (tool == Tool.MOVE_LETTERS && scriptMode) {
+                            draggingLetters = true; dragLastX = x0; dragLastY = y0
+                        } else if (!isLayerLocked(activeLayerId)) {
+                            val now = event.eventTime
+                            val gid = ++groupCounter
+                            live.clear()
+                            val factors = mirrorFactors()
+                            val style = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
+                            for ((i, f) in factors.withIndex()) {
+                                live.add(DesignStroke(
+                                    points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.pressure)),
+                                    penId = pen.id, color = style.firstColor(), size = penSize, alpha = penAlpha,
+                                    seed = now.toInt() + i * 7919, startTime = now, group = gid,
+                                    layerId = activeLayerId, style = style))
+                            }
+                            redo.clear()
+                        }
+                    }
                 }
-                invalidate()
-                return true
+                invalidate(); return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (draggingLetters) {
-                    letterOffsetX += x - dragLastX
-                    letterOffsetY += y - dragLastY
-                    dragLastX = x
-                    dragLastY = y
-                    invalidate()
-                } else if (live.isNotEmpty()) {
+                    val obj = textObjects.firstOrNull { it.id == selectedTextId }
+                    if (tool == Tool.SELECT_TEXT && obj != null) {
+                        obj.x += x0 - dragLastX; obj.y += y0 - dragLastY
+                    } else {
+                        letterOffsetX += x0 - dragLastX; letterOffsetY += y0 - dragLastY
+                    }
+                    dragLastX = x0; dragLastY = y0; invalidate(); return true
+                }
+                if (tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW) {
+                    invalidate(); return true
+                }
+                if (live.isNotEmpty()) {
                     val factors = mirrorFactors()
-                    // نقاط میانی که اندروید برای سرعت دسته‌بندی کرده، حفظ می‌شوند تا خط نرم‌تر شود.
                     for (h in 0 until event.historySize) {
-                        val hx = event.getHistoricalX(h)
-                        val hy = event.getHistoricalY(h)
+                        val hx = snapPoint(event.getHistoricalX(h), guides.x)
+                        val hy = snapPoint(event.getHistoricalY(h), guides.y)
                         val ht = event.getHistoricalEventTime(h)
-                        for ((i, f) in factors.withIndex()) {
-                            live[i].points.add(StrokePoint(mapX(hx, f.first), mapY(hy, f.second), ht, event.pressure))
-                        }
+                        for ((i,f) in factors.withIndex()) live[i].points.add(StrokePoint(mapX(hx,f.first), mapY(hy,f.second), ht, event.pressure))
                     }
-                    for ((i, f) in factors.withIndex()) {
-                        live[i].points.add(StrokePoint(mapX(x, f.first), mapY(y, f.second), event.eventTime, event.pressure))
-                    }
+                    val x = snapPoint(x0, guides.x); val y = snapPoint(y0, guides.y)
+                    for ((i,f) in factors.withIndex()) live[i].points.add(StrokePoint(mapX(x,f.first), mapY(y,f.second), event.eventTime, event.pressure))
                     invalidate()
                 }
                 return true
@@ -608,8 +907,17 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (draggingLetters) {
-                    draggingLetters = false
-                    onLettersMoved?.invoke()
+                    draggingLetters = false; onLettersMoved?.invoke()
+                } else if (tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW) {
+                    val x = snapPoint(x0, guides.x); val y = snapPoint(y0, guides.y)
+                    if (abs(x-shapeStartX) > 2f || abs(y-shapeStartY) > 2f)
+                        addShape(
+                            when (tool) {
+                                Tool.LINE -> FreeDesignShapeType.LINE
+                                Tool.RECTANGLE -> FreeDesignShapeType.RECTANGLE
+                                Tool.OVAL -> FreeDesignShapeType.OVAL
+                                else -> FreeDesignShapeType.ARROW
+                            }, shapeStartX, shapeStartY, x, y)
                 } else if (live.isNotEmpty()) {
                     for (s in live) {
                         if (s.points.size == 1) {
@@ -619,12 +927,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         strokes.add(s)
                         cacheCanvas?.let { drawStroke(it, s, null) }
                     }
-                    live.clear()
-                    timelineDirty = true
-                    onStrokesChanged?.invoke()
+                    live.clear(); timelineDirty = true; onStrokesChanged?.invoke()
                 }
-                invalidate()
-                return true
+                invalidate(); return true
             }
         }
         return super.onTouchEvent(event)

@@ -753,6 +753,8 @@ data class DesignStroke(
     val startTime: Long,
     /** ضربه‌های یک لمس (مثلاً اصل + آینه‌ها در حالت تقارن) شمارهٔ گروه یکسان دارند. */
     val group: Int = 0,
+    /** شناسهٔ لایهٔ نقاشی؛ برای پروژه‌های قدیمی صفر است. */
+    val layerId: Int = 0,
     /** سبک رنگ ضربه (تک‌رنگ، رنگین‌کمان یا چندرنگی). */
     val style: PenColorStyle = PenColorStyle.solid(color)
 ) {

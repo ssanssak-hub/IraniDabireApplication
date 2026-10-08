@@ -1,0 +1,51 @@
+package com.example.persianfontkeyboard
+
+import android.graphics.Color
+import android.graphics.PointF
+import android.graphics.RectF
+
+/** اجزای مستقل طراحی آزاد؛ با نسخه‌های قدیمی پروژه سازگارند. */
+data class FreeDesignTextObject(
+    val id: Long,
+    var text: String,
+    var x: Float,
+    var y: Float,
+    var scale: Float = 1f,
+    var rotation: Float = 0f,
+    var color: Int = Color.BLACK,
+    var alpha: Int = 255,
+    var layerId: Int = 1,
+    var visible: Boolean = true,
+    var locked: Boolean = false
+)
+
+enum class FreeDesignShapeType { LINE, RECTANGLE, OVAL, ARROW }
+
+data class FreeDesignShape(
+    val id: Long,
+    val type: FreeDesignShapeType,
+    var x1: Float, var y1: Float,
+    var x2: Float, var y2: Float,
+    var color: Int,
+    var strokeWidth: Float,
+    var alpha: Int = 255,
+    var layerId: Int = 0,
+    var filled: Boolean = false,
+    var visible: Boolean = true,
+    var locked: Boolean = false
+)
+
+data class FreeDesignLayer(
+    val id: Int,
+    var name: String,
+    var visible: Boolean = true,
+    var locked: Boolean = false
+)
+
+data class FreeDesignGuide(
+    var x: Float? = null,
+    var y: Float? = null
+)
+
+internal fun snapValue(value: Float, step: Float, enabled: Boolean): Float =
+    if (!enabled || step <= 0f) value else kotlin.math.round(value / step) * step

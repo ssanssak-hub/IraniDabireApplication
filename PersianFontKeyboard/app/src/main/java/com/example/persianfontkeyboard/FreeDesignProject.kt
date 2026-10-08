@@ -25,9 +25,10 @@ object FreeDesignProject {
 
     const val JSON_NAME = "project.json"
     const val BG_NAME = "bg.jpg"
+    const val FILL_NAME = "fill.png"
     const val THUMB_NAME = "thumb.jpg"
     const val NAME_FILE = "name.txt"
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     class Loaded(
         val designMode: Boolean,
@@ -155,11 +156,47 @@ object FreeDesignProject {
         root.put("textAlphaPercent", canvas.textSettings.textAlpha)
         root.put("textGradientAngle", canvas.textSettings.gradientAngle)
 
+        val layers = JSONArray()
+        for (layer in canvas.layers) {
+            layers.put(JSONObject().apply {
+                put("id", layer.id); put("name", layer.name)
+                put("visible", layer.visible); put("locked", layer.locked)
+            })
+        }
+        root.put("layers", layers)
+        root.put("activeLayer", canvas.activeLayerId)
+        root.put("showGrid", canvas.showGrid)
+        root.put("showGuides", canvas.showGuides)
+        root.put("snapToGrid", canvas.snapToGrid)
+        root.put("gridSize", canvas.gridSizePx / w)
+
+        val texts = JSONArray()
+        for (obj in canvas.textObjects) texts.put(JSONObject().apply {
+            put("id", obj.id); put("text", obj.text)
+            put("x", r4(obj.x / w)); put("y", r4(obj.y / h))
+            put("scale", obj.scale); put("rotation", obj.rotation)
+            put("color", obj.color); put("alpha", obj.alpha)
+            put("layer", obj.layerId); put("visible", obj.visible); put("locked", obj.locked)
+        })
+        root.put("textObjects", texts)
+
+        val shapes = JSONArray()
+        for (s in canvas.shapes) shapes.put(JSONObject().apply {
+            put("id", s.id); put("type", s.type.name)
+            put("x1", r4(s.x1 / w)); put("y1", r4(s.y1 / h))
+            put("x2", r4(s.x2 / w)); put("y2", r4(s.y2 / h))
+            put("color", s.color); put("stroke", r4(s.strokeWidth / w))
+            put("alpha", s.alpha); put("layer", s.layerId); put("filled", s.filled)
+            put("visible", s.visible); put("locked", s.locked)
+        })
+        root.put("shapes", shapes)
+
         val base = strokesSnapshot.firstOrNull()?.startTime ?: 0L
         val arr = JSONArray()
         for (s in strokesSnapshot) {
             val o = JSONObject()
             o.put("g", s.group)
+            o.put("layer", s.layerId)
             o.put("pen", s.penId)
             o.put("c", s.color)
             o.put("k", s.style.kind.ordinal)
@@ -189,12 +226,18 @@ object FreeDesignProject {
             tmp.delete()
         }
 
-        val bgFile = File(dir, BG_NAME)
+                val bgFile = File(dir, BG_NAME)
         if (bgSnapshot == null) {
             if (bgFile.exists()) bgFile.delete()
         } else if (writeBackground || !bgFile.exists()) {
             FileOutputStream(bgFile).use { bgSnapshot.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         }
+
+        val fillFile = File(dir, FILL_NAME)
+        val fill = canvas.fillBitmap
+        if (fill != null && !fill.isRecycled) {
+            FileOutputStream(fillFile).use { fill.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } else if (fillFile.exists()) fillFile.delete()
 
         if (thumb != null) {
             FileOutputStream(File(dir, THUMB_NAME)).use { thumb.compress(Bitmap.CompressFormat.JPEG, 80, it) }
@@ -317,6 +360,66 @@ object FreeDesignProject {
             gradientAngle = root.optInt("textGradientAngle", 0)
         ).normalized()
 
+        // اجزای مستقل نسخهٔ جدید؛ اگر در پروژه‌های قدیمی نباشند، همان لایهٔ پیش‌فرض حفظ می‌شود.
+        canvas.layers.clear()
+        root.optJSONArray("layers")?.let { a ->
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                canvas.layers.add(FreeDesignLayer(o.optInt("id", i), o.optString("name", "لایه ${i+1}"),
+                    o.optBoolean("visible", true), o.optBoolean("locked", false)))
+            }
+        }
+        if (canvas.layers.isEmpty()) {
+            canvas.layers.add(FreeDesignLayer(0, "نقاشی"))
+            canvas.layers.add(FreeDesignLayer(1, "متن"))
+        }
+        canvas.activeLayerId = root.optInt("activeLayer", canvas.layers.first().id)
+        canvas.showGrid = root.optBoolean("showGrid", false)
+        canvas.showGuides = root.optBoolean("showGuides", true)
+        canvas.snapToGrid = root.optBoolean("snapToGrid", true)
+        canvas.runWhenSized {
+            canvas.gridSizePx = (root.optDouble("gridSize", 0.03) * canvas.width).toFloat().coerceAtLeast(8f)
+        }
+        val savedW = root.optDouble("w", 1000.0).toFloat().coerceAtLeast(1f)
+        val savedH = root.optDouble("h", 1000.0).toFloat().coerceAtLeast(1f)
+        canvas.textObjects.clear()
+        var maxObjectId = 0L
+        root.optJSONArray("textObjects")?.let { a ->
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                val id = o.optLong("id", i.toLong()+1); maxObjectId = maxOf(maxObjectId, id)
+                canvas.textObjects.add(FreeDesignTextObject(
+                    id, o.optString("text", ""),
+                    (o.optDouble("x", .5) * savedW).toFloat(),
+                    (o.optDouble("y", .5) * savedH).toFloat(),
+                    o.optDouble("scale", 1.0).toFloat(), o.optDouble("rotation", 0.0).toFloat(),
+                    o.optInt("color", Color.BLACK), o.optInt("alpha", 255), o.optInt("layer", 1),
+                    o.optBoolean("visible", true), o.optBoolean("locked", false)
+                ))
+            }
+        }
+        canvas.shapes.clear()
+        root.optJSONArray("shapes")?.let { a ->
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                val id = o.optLong("id", i.toLong()+1); maxObjectId = maxOf(maxObjectId, id)
+                val type = try { FreeDesignShapeType.valueOf(o.optString("type", "LINE")) } catch (_: Exception) { FreeDesignShapeType.LINE }
+                canvas.shapes.add(FreeDesignShape(id, type,
+                    (o.optDouble("x1", 0.2) * savedW).toFloat(), (o.optDouble("y1", .2) * savedH).toFloat(),
+                    (o.optDouble("x2", .8) * savedW).toFloat(), (o.optDouble("y2", .8) * savedH).toFloat(),
+                    o.optInt("color", Color.BLACK), (o.optDouble("stroke", .02) * savedW).toFloat(),
+                    o.optInt("alpha", 255), o.optInt("layer", 0), o.optBoolean("filled", false),
+                    o.optBoolean("visible", true), o.optBoolean("locked", false)))
+            }
+        }
+        // شمارندهٔ شناسه برای اشیای جدید
+        while (canvas.nextObjectId() <= maxObjectId) { /* advance */ }
+
+        val fillFile = File(dir, FILL_NAME)
+        canvas.fillBitmap = if (fillFile.exists()) {
+            try { BitmapFactory.decodeFile(fillFile.absolutePath) } catch (_: Exception) { null }
+        } else null
+
         val bgFile = File(dir, BG_NAME)
         canvas.bgBitmap = if (bgFile.exists()) {
             try { BitmapFactory.decodeFile(bgFile.absolutePath) } catch (_: Exception) { null }
@@ -327,6 +430,10 @@ object FreeDesignProject {
         canvas.runWhenSized {
             val w = canvas.width.toFloat()
             val h = canvas.height.toFloat()
+            val sx = w / savedW
+            val sy = h / savedH
+            for (obj in canvas.textObjects) { obj.x *= sx; obj.y *= sy; obj.scale *= (sx + sy) * .5f }
+            for (s in canvas.shapes) { s.x1 *= sx; s.x2 *= sx; s.y1 *= sy; s.y2 *= sy; s.strokeWidth *= (sx + sy) * .5f }
             canvas.letterSizePx = (root.optDouble("letterSize", 0.2) * w).toFloat()
             canvas.letterOffsetX = (root.optDouble("offX", 0.0) * w).toFloat()
             canvas.letterOffsetY = (root.optDouble("offY", 0.0) * h).toFloat()
@@ -365,6 +472,7 @@ object FreeDesignProject {
                             seed = o.optInt("seed", i),
                             startTime = st,
                             group = o.optInt("g", 0),
+                            layerId = o.optInt("layer", 0),
                             style = style
                         )
                     )
