@@ -1136,7 +1136,7 @@ object TextSettingsApplier {
                     val customInput = EditText(activity).apply {
                         setText(s.lineLetterCustom)
                         hint = "مثلاً f"
-                        singleLine = true
+                        setSingleLine(true)
                         textSize = 18f
                         gravity = Gravity.CENTER
                         setSelectAllOnFocus(true)
