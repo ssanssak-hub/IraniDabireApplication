@@ -198,8 +198,11 @@ class MainActivity : AppCompatActivity() {
         editText = findViewById(R.id.textDisplay)
         textScrollView = findViewById(R.id.textScrollView)
         textScrollView.viewTreeObserver.addOnScrollChangedListener {
-            if (::lineNumbers.isInitialized && TextSettings.load(this).lineNumbering) {
-                lineNumbers.translationY = -textScrollView.scrollY.toFloat()
+            if (::lineNumbers.isInitialized) {
+                val settings = TextSettings.load(this)
+                if (settings.lineNumbering || settings.lineLettering) {
+                    lineNumbers.translationY = -textScrollView.scrollY.toFloat()
+                }
             }
         }
         customKeyboard = findViewById(R.id.customKeyboard)
@@ -560,7 +563,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateLineNumbers() {
         if (!::lineNumbers.isInitialized) return
         val settings = TextSettings.load(this)
-        if (!settings.lineNumbering) {
+        if (!settings.lineNumbering && !settings.lineLettering) {
             lineNumbers.visibility = View.GONE
             return
         }
@@ -568,32 +571,74 @@ class MainActivity : AppCompatActivity() {
         lineNumbers.translationY = -textScrollView.scrollY.toFloat()
         lineNumbers.typeface = editText.typeface
 
-        // ارتفاع هر خط شماره‌ها را با ارتفاع خط ویرایشگر برابر می‌کنیم
+        // ارتفاع هر خط برچسب را با ارتفاع خط ویرایشگر برابر می‌کنیم.
         val base = lineNumbers.paint.getFontMetricsInt(null)
         lineNumbers.setLineSpacing((editText.lineHeight - base).toFloat(), 1f)
 
         val content = editText.text
         val layout = editText.layout
-        val numbers = StringBuilder()
+        val labels = StringBuilder()
+        var paragraphIndex = 0
         if (layout != null && content.isNotEmpty()) {
-            var n = 0
             for (i in 0 until layout.lineCount) {
                 val start = layout.getLineStart(i)
                 if (start == 0 || content[start - 1] == '\n') {
-                    n++
-                    numbers.append(n)
+                    paragraphIndex++
+                    val number = paragraphIndex.toString()
+                    val letter = if (settings.lineLettering) {
+                        if (settings.lineLetterMode == 1) {
+                            settings.lineLetterCustom.ifBlank { "a" }
+                        } else {
+                            alphabeticLineLabel(paragraphIndex)
+                        }
+                    } else ""
+                    val label = when {
+                        settings.lineNumbering && settings.lineLettering ->
+                            if (settings.lineLabelOrder == 0) number + letter else letter + number
+                        settings.lineNumbering -> number
+                        settings.lineLettering -> letter
+                        else -> ""
+                    }
+                    labels.append(label)
                 }
-                if (i < layout.lineCount - 1) numbers.append('\n')
+                if (i < layout.lineCount - 1) labels.append('\n')
             }
         } else {
             val count = maxOf(1, content.count { it == '\n' } + 1)
-            numbers.append((1..count).joinToString("\n"))
+            for (i in 1..count) {
+                val number = i.toString()
+                val letter = if (settings.lineLettering) {
+                    if (settings.lineLetterMode == 1) settings.lineLetterCustom.ifBlank { "a" }
+                    else alphabeticLineLabel(i)
+                } else ""
+                labels.append(when {
+                    settings.lineNumbering && settings.lineLettering ->
+                        if (settings.lineLabelOrder == 0) number + letter else letter + number
+                    settings.lineNumbering -> number
+                    settings.lineLettering -> letter
+                    else -> ""
+                })
+                if (i < count) labels.append('\n')
+            }
         }
-        val result = numbers.toString()
+
+        val result = labels.toString()
         if (result != lastLineNumbersText) {
             lastLineNumbersText = result
             lineNumbers.text = result
         }
+    }
+
+    /** a, b, ... z, aa, ab, ... برای تعداد نامحدود بند. */
+    private fun alphabeticLineLabel(index: Int): String {
+        var n = index
+        val out = StringBuilder()
+        while (n > 0) {
+            n--
+            out.append(('a'.code + (n % 26)).toChar())
+            n /= 26
+        }
+        return out.reverse().toString()
     }
 
     private fun setupDrawerMenu() {

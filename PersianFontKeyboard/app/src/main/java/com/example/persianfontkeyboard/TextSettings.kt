@@ -46,6 +46,10 @@ data class TextSettings(
     val alignment: Int = 0, // 0 راست/خودکار، 1 وسط، 2 چپ، 3 دوطرفه
     val lineSpacing: Float = 0f, // فاصلهٔ اضافهٔ بین خطوط، بر حسب dp
     val lineNumbering: Boolean = false,
+    val lineLettering: Boolean = false, // نمایش حروف کنار ابتدای هر بند
+    val lineLetterMode: Int = 0, // 0 = الفبای خودکار، 1 = حرف سفارشی
+    val lineLetterCustom: String = "a", // حرف انتخابی/سفارشی
+    val lineLabelOrder: Int = 0, // 0 = عدد سپس حرف، 1 = حرف سپس عدد
     val effect: Int = 0, // 0 معمولی، 1 ضخیم، 2 ایتالیک، 3 ضخیم + ایتالیک
     val shadow: Boolean = false,
     val shadowRadius: Float = 5f,
@@ -88,6 +92,9 @@ data class TextSettings(
         if (e == 5) { e = 0; d = d or 2 }
         return copy(
             effect = e.coerceIn(0, 3),
+            lineLetterMode = lineLetterMode.coerceIn(0, 1),
+            lineLetterCustom = normalizeLineLetter(lineLetterCustom),
+            lineLabelOrder = lineLabelOrder.coerceIn(0, 1),
             decoration = d and 3,
             alignment = alignment.coerceIn(0, 3),
             lineSpacing = lineSpacing.coerceIn(0f, 40f),
@@ -114,6 +121,10 @@ data class TextSettings(
         private const val A = "alignment"
         private const val LS = "line_spacing"
         private const val LN = "line_numbering"
+        private const val LL = "line_lettering"
+        private const val LLM = "line_letter_mode"
+        private const val LLC = "line_letter_custom"
+        private const val LLO = "line_label_order"
         private const val EF = "effect"
         private const val SH = "shadow"
         private const val SR = "shadow_radius"
@@ -157,11 +168,23 @@ data class TextSettings(
 
         val alignLabels = listOf("راست", "وسط", "چپ", "دوطرفه")
 
+        private fun normalizeLineLetter(value: String): String {
+            val trimmed = value.trim()
+            if (trimmed.isEmpty()) return "a"
+            val cp = trimmed.codePointAt(0)
+            return String(Character.toChars(cp))
+        }
+
         fun load(context: Context): TextSettings {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return TextSettings(
                 alignment = p.getInt(A, 0), lineSpacing = p.getFloat(LS, 0f),
-                lineNumbering = p.getBoolean(LN, false), effect = p.getInt(EF, 0),
+                lineNumbering = p.getBoolean(LN, false),
+                lineLettering = p.getBoolean(LL, false),
+                lineLetterMode = p.getInt(LLM, 0),
+                lineLetterCustom = p.getString(LLC, "a") ?: "a",
+                lineLabelOrder = p.getInt(LLO, 0),
+                effect = p.getInt(EF, 0),
                 shadow = p.getBoolean(SH, false), shadowRadius = p.getFloat(SR, 5f),
                 shadowDx = p.getFloat(DX, 2f), shadowDy = p.getFloat(DY, 2f),
                 shadowColor = p.getInt(SC, Color.DKGRAY), fancyScale = p.getInt(FS, 0),
@@ -181,7 +204,12 @@ data class TextSettings(
             val n = s.normalized()
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putInt(A, n.alignment).putFloat(LS, n.lineSpacing)
-                .putBoolean(LN, n.lineNumbering).putInt(EF, n.effect)
+                .putBoolean(LN, n.lineNumbering)
+                .putBoolean(LL, n.lineLettering)
+                .putInt(LLM, n.lineLetterMode)
+                .putString(LLC, n.lineLetterCustom)
+                .putInt(LLO, n.lineLabelOrder)
+                .putInt(EF, n.effect)
                 .putBoolean(SH, n.shadow).putFloat(SR, n.shadowRadius)
                 .putFloat(DX, n.shadowDx).putFloat(DY, n.shadowDy)
                 .putInt(SC, n.shadowColor).putInt(FS, n.fancyScale)
@@ -199,6 +227,7 @@ data class TextSettings(
 
         fun toJson(s: TextSettings): JSONObject = JSONObject().apply {
             put(A, s.alignment); put(LS, s.lineSpacing.toDouble()); put(LN, s.lineNumbering)
+            put(LL, s.lineLettering); put(LLM, s.lineLetterMode); put(LLC, s.lineLetterCustom); put(LLO, s.lineLabelOrder)
             put(EF, s.effect); put(SH, s.shadow); put(SR, s.shadowRadius.toDouble())
             put(DX, s.shadowDx.toDouble()); put(DY, s.shadowDy.toDouble()); put(SC, s.shadowColor)
             put(FS, s.fancyScale); put(LM, s.lineSpacingMult.toDouble()); put(LT, s.letterSpacing.toDouble())
@@ -211,7 +240,12 @@ data class TextSettings(
 
         fun fromJson(o: JSONObject): TextSettings = TextSettings(
             alignment = o.optInt(A, 0), lineSpacing = o.optDouble(LS, 0.0).toFloat(),
-            lineNumbering = o.optBoolean(LN, false), effect = o.optInt(EF, 0),
+            lineNumbering = o.optBoolean(LN, false),
+            lineLettering = o.optBoolean(LL, false),
+            lineLetterMode = o.optInt(LLM, 0),
+            lineLetterCustom = o.optString(LLC, "a"),
+            lineLabelOrder = o.optInt(LLO, 0),
+            effect = o.optInt(EF, 0),
             shadow = o.optBoolean(SH, false), shadowRadius = o.optDouble(SR, 5.0).toFloat(),
             shadowDx = o.optDouble(DX, 2.0).toFloat(), shadowDy = o.optDouble(DY, 2.0).toFloat(),
             shadowColor = o.optInt(SC, Color.DKGRAY), fancyScale = o.optInt(FS, 0),
@@ -1080,6 +1114,83 @@ object TextSettingsApplier {
                 s = s.copy(lineNumbering = on)
                 render()
             })
+
+            content.addView(title("حرف‌گذاری خطوط", "حرف کنار ابتدای هر بند نمایش داده می‌شود؛ می‌توانید حروف را خودکار یا یک حرف ثابت انتخاب کنید."))
+            content.addView(toggleChip(if (s.lineLettering) "حرف‌گذاری: روشن" else "حرف‌گذاری: خاموش", s.lineLettering) { on ->
+                s = s.copy(lineLettering = on)
+                render()
+            })
+            if (s.lineLettering) {
+                content.addView(TextView(activity).apply {
+                    text = "نوع حروف"
+                    textSize = 11f
+                    setTextColor(cSub)
+                    setPadding(0, dp(4), 0, dp(2))
+                })
+                val letterModes = listOf("الفبای خودکار (a, b, c …)", "حرف ثابت / سفارشی")
+                content.addView(chipGrid(letterModes, s.lineLetterMode, 2) { i ->
+                    s = s.copy(lineLetterMode = i)
+                    render()
+                })
+                if (s.lineLetterMode == 1) {
+                    val customInput = EditText(activity).apply {
+                        setText(s.lineLetterCustom)
+                        hint = "مثلاً f"
+                        singleLine = true
+                        textSize = 18f
+                        gravity = Gravity.CENTER
+                        setSelectAllOnFocus(true)
+                    }
+                    content.addView(customInput, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                        topMargin = dp(4)
+                    })
+                    content.addView(TextView(activity).apply {
+                        text = "یا یکی از حروف را انتخاب کنید"
+                        textSize = 11f
+                        setTextColor(cSub)
+                        setPadding(0, dp(4), 0, dp(2))
+                    })
+                    val letters = ('a'..'z').map { it.toString() }
+                    content.addView(chipGrid(letters, letters.indexOf(s.lineLetterCustom.lowercase()).takeIf { it >= 0 } ?: -1, 6) { i ->
+                        s = s.copy(lineLetterCustom = letters[i])
+                        customInput.setText(letters[i])
+                        customInput.setSelection(customInput.length())
+                        render()
+                    })
+                    customInput.setOnFocusChangeListener { _, hasFocus ->
+                        if (!hasFocus) {
+                            val value = customInput.text.toString().trim()
+                            if (value.isNotEmpty()) {
+                                s = s.copy(lineLetterCustom = value)
+                                render()
+                            }
+                        }
+                    }
+                    customInput.addTextChangedListener(object : android.text.TextWatcher {
+                        override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                        override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                            val value = text?.toString()?.trim().orEmpty()
+                            if (value.isNotEmpty()) {
+                                val cp = value.codePointAt(0)
+                                s = s.copy(lineLetterCustom = String(Character.toChars(cp)))
+                            }
+                        }
+                        override fun afterTextChanged(editable: android.text.Editable?) = Unit
+                    })
+                }
+
+                content.addView(TextView(activity).apply {
+                    text = "ترتیب نمایش وقتی عدد و حرف هر دو روشن باشند"
+                    textSize = 11f
+                    setTextColor(cSub)
+                    setPadding(0, dp(6), 0, dp(2))
+                })
+                val orderLabels = listOf("عدد سپس حرف (1a)", "حرف سپس عدد (a1)")
+                content.addView(chipGrid(orderLabels, s.lineLabelOrder, 2) { i ->
+                    s = s.copy(lineLabelOrder = i)
+                    render()
+                })
+            }
 
             content.addView(title("بازنشانی"))
             content.addView(chip("بازگرداندن همهٔ گزینه‌ها به حالت پیش‌فرض", false) {
