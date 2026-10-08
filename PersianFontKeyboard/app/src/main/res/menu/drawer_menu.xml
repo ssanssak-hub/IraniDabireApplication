@@ -3,6 +3,11 @@
     <group android:checkableBehavior="none">
 
         <item
+            android:id="@+id/nav_text_settings"
+            android:icon="@android:drawable/ic_menu_manage"
+            android:title="تنظیمات متن" />
+
+        <item
             android:id="@+id/nav_select_font"
             android:icon="@android:drawable/ic_menu_edit"
             android:title="انتخاب فونت" />
