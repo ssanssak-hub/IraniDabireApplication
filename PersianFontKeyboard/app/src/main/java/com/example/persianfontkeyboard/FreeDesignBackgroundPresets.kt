@@ -147,7 +147,7 @@ object FreeDesignBackgroundPresets {
         val step = (w.coerceAtLeast(200) / 24f)
         var x = 0f
         while (x < w) {
-            c.drawLine(x, 0f, x + h * 0.16f, h, p)
+            c.drawLine(x, 0f, x + h * 0.16f, h.toFloat(), p)
             x += step
         }
         val vignette = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -220,8 +220,8 @@ object FreeDesignBackgroundPresets {
         }
         for (i in -3..12) {
             val x = i * step
-            c.drawLine(x, 0f, x + h, h, p)
-            c.drawLine(x, h, x + h, 0f, p)
+            c.drawLine(x, 0f, x + h.toFloat(), h.toFloat(), p)
+            c.drawLine(x, h.toFloat(), x + h.toFloat(), 0f, p)
         }
     }
 
