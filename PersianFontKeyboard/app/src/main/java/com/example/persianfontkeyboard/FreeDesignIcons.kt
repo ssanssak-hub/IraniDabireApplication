@@ -32,7 +32,8 @@ object FreeDesignIcons {
         COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER, PEN,
         
         SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
-        TAG, SHARE, EDIT, VIEW, VIEW_OFF, CLOSE, SELECT_ALL, CHECK
+        TAG, SHARE, EDIT, VIEW, VIEW_OFF, CLOSE, SELECT_ALL, CHECK,
+        SHAPES, GRID, TEMPLATE, FAVORITES, EYEDROPPER, FILL
     }
 
     /**
@@ -345,6 +346,59 @@ object FreeDesignIcons {
                     c.drawLine(13f, 17f, 21f, 17f, p)
                 }
                 Icon.CHECK -> poly(c, line(2.4f), false, 5f, 12.5f, 10f, 17.5f, 19f, 7f)
+                Icon.SHAPES -> {
+                    val p = line(1.7f)
+                    c.drawRect(RectF(3f, 3f, 11f, 11f), p)
+                    c.drawCircle(16.5f, 7f, 4f, p)
+                    poly(c, p, true, 4f, 20f, 10f, 13f, 16f, 20f)
+                }
+                Icon.GRID -> {
+                    val p = line(1.5f)
+                    for (v in floatArrayOf(5f, 12f, 19f)) {
+                        c.drawLine(v, 3f, v, 21f, p)
+                        c.drawLine(3f, v, 21f, v, p)
+                    }
+                }
+                Icon.TEMPLATE -> {
+                    val p = line(1.7f)
+                    c.drawRoundRect(RectF(4f, 3f, 20f, 21f), 2f, 2f, p)
+                    c.drawLine(4f, 9f, 20f, 9f, p)
+                    c.drawLine(9f, 9f, 9f, 21f, p)
+                    c.drawCircle(16f, 6f, 1.1f, solid())
+                }
+                Icon.FAVORITES -> {
+                    val p = line(1.7f)
+                    val path = Path().apply {
+                        moveTo(12f, 20f)
+                        lineTo(4.2f, 12.4f)
+                        cubicTo(0.8f, 9.1f, 3f, 3.5f, 7.2f, 4.1f)
+                        cubicTo(9.4f, 4.4f, 11f, 5.9f, 12f, 7.3f)
+                        cubicTo(13f, 5.9f, 14.6f, 4.4f, 16.8f, 4.1f)
+                        cubicTo(21f, 3.5f, 23.2f, 9.1f, 19.8f, 12.4f)
+                        close()
+                    }
+                    c.drawPath(path, p)
+                    c.drawCircle(12f, 12f, 1.2f, solid())
+                }
+                Icon.EYEDROPPER -> {
+                    val p = line(1.8f)
+                    c.save()
+                    c.rotate(-45f, 12f, 12f)
+                    c.drawRoundRect(RectF(9f, 3f, 15f, 17f), 2f, 2f, p)
+                    c.drawLine(9f, 7f, 15f, 7f, p)
+                    c.drawLine(9f, 15f, 15f, 15f, p)
+                    c.drawCircle(12f, 19f, 1.7f, solid())
+                    c.restore()
+                }
+                Icon.FILL -> {
+                    val p = line(1.7f)
+                    c.drawPath(Path().apply {
+                        moveTo(6f, 4f); lineTo(17f, 15f); lineTo(13f, 19f); lineTo(4f, 10f); close()
+                    }, p)
+                    c.drawCircle(17.5f, 17.5f, 3f, solid(0.75f))
+                    c.drawLine(18f, 3f, 18f, 7f, p)
+                    c.drawLine(16f, 5f, 20f, 5f, p)
+                }
             }
         }
     }

@@ -31,6 +31,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -131,6 +132,8 @@ class FreeDesignActivity : AppCompatActivity() {
     private var savedFreeActionVisibility = View.VISIBLE
     private var kbLetterMode = true
     private var kbInternal = false
+    /** شناسهٔ متن مستقل که مستقیماً از کیبورد اپلیکیشن ویرایش می‌شود. */
+    private var kbAdvancedTextId: Long? = null
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
     private val penPreviews = HashMap<String, Bitmap>()
 
@@ -1087,6 +1090,7 @@ class FreeDesignActivity : AppCompatActivity() {
         sliderCol.visibility = savedSliderVisibility
         findViewById<View>(R.id.actionScroll).visibility = savedActionVisibility
         hideSystemIme()
+        kbAdvancedTextId = null
         buildScriptStrip()
     }
 
@@ -1139,6 +1143,20 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun onKeyboardTextChanged() {
         val glyphs = splitClusters(kbInput.text.toString())
+        if (kbAdvancedTextId != null) {
+            val text = glyphs.take(MAX_LETTERS).joinToString("")
+            if (glyphs.size > MAX_LETTERS) {
+                Toast.makeText(this, "حداکثر $MAX_LETTERS حرف", Toast.LENGTH_SHORT).show()
+                kbInternal = true
+                kbInput.setText(BookPahlavi.forInsert(text))
+                kbInput.setSelection(kbInput.length())
+                kbInternal = false
+            }
+            canvas.updateTextObject(kbAdvancedTextId!!, text)
+            markDirty()
+            updateKbInputDirection()
+            return
+        }
         if (glyphs.size > MAX_LETTERS) {
             // سقف حروف: نوشتهٔ اضافه از کادر هم برداشته می‌شود تا کادر و بوم یکی بمانند
             Toast.makeText(this, "حداکثر $MAX_LETTERS حرف", Toast.LENGTH_SHORT).show()
@@ -1408,18 +1426,60 @@ class FreeDesignActivity : AppCompatActivity() {
             minLines = 2; maxLines = 5
             gravity = Gravity.TOP or Gravity.END
             textSize = 20f
-            typeface = canvas.letterTypeface
+            typeface = Typeface.DEFAULT
         }
-        AlertDialog.Builder(this).setTitle("متن مستقل جدید").setView(input)
+        val keyboardSwitch = Switch(this).apply {
+            text = "استفاده از کیبورد اپلیکیشن"
+            isChecked = false
+            setPadding(0, dp(10), 0, 0)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(input, LinearLayout.LayoutParams(-1, dp(120)))
+            addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        AlertDialog.Builder(this).setTitle("متن مستقل جدید").setView(box)
             .setPositiveButton("افزودن") { _, _ ->
                 val s = input.text.toString().trim()
-                if (s.isNotEmpty()) {
-                    canvas.addTextObject(s)
+                if (s.isNotEmpty() || keyboardSwitch.isChecked) {
+                    val id = canvas.addTextObject(s)
                     canvas.tool = FreeDesignCanvasView.Tool.SELECT_TEXT
                     markDirty()
-                    Toast.makeText(this, "متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", Toast.LENGTH_LONG).show()
+                    if (keyboardSwitch.isChecked) {
+                        openKeyboardForAdvancedText(id, s)
+                    } else {
+                        Toast.makeText(this, "متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", Toast.LENGTH_LONG).show()
+                    }
                 }
             }.setNegativeButton("انصراف", null).show()
+    }
+
+    /** همان کیبورد مشترک برنامه را برای ویرایش متن مستقل باز می‌کند؛ نویسه‌ها مستقیماً روی همان شیء نوشته می‌شوند. */
+    private fun openKeyboardForAdvancedText(id: Long, initialText: String) {
+        kbAdvancedTextId = id
+        appKeyboardMode = true
+        kbStartScript = null
+        stopPlay()
+        kbLetterMode = false
+        if (kbPanel.visibility != View.VISIBLE) {
+            savedPenVisibility = findViewById<View>(R.id.penScroll).visibility
+            savedSliderVisibility = sliderCol.visibility
+            savedActionVisibility = findViewById<View>(R.id.actionScroll).visibility
+        }
+        kbPanel.visibility = View.VISIBLE
+        findViewById<View>(R.id.penScroll).visibility = View.GONE
+        sliderCol.visibility = View.GONE
+        findViewById<View>(R.id.actionScroll).visibility = View.GONE
+        kbInternal = true
+        kbInput.setText(BookPahlavi.forInsert(initialText))
+        kbInput.setSelection(kbInput.length())
+        kbInternal = false
+        kbInput.hint = "متن مستقل را با کیبورد اپلیکیشن بنویسید"
+        updateKbInputDirection()
+        kbInput.requestFocus()
+        hideSystemIme()
+        ensureKeyboardLoaded()
     }
 
     private fun showLayersDialog() {
@@ -1562,10 +1622,10 @@ class FreeDesignActivity : AppCompatActivity() {
         iconBtn(FreeDesignIcons.Icon.REDO, "بازگرد") { canvas.redo() }
         iconBtn(FreeDesignIcons.Icon.EDIT, "متن مستقل") { addAdvancedText() }
         iconBtn(FreeDesignIcons.Icon.SELECT_ALL, "لایه‌ها") { showLayersDialog() }
-        iconBtn(FreeDesignIcons.Icon.MORE, "شکل‌ها و خط صاف") { showShapeTools() }
-        iconBtn(FreeDesignIcons.Icon.VIEW, "گرید و خط‌کش") { toggleGridGuides() }
-        iconBtn(FreeDesignIcons.Icon.TAG, "قالب اندازهٔ بوم") { showCanvasTemplates() }
-        iconBtn(FreeDesignIcons.Icon.COLOR_DISC, "رنگ‌های محبوب") { showFavorites() }
+        iconBtn(FreeDesignIcons.Icon.SHAPES, "شکل‌ها و خط صاف") { showShapeTools() }
+        iconBtn(FreeDesignIcons.Icon.GRID, "گرید و خط‌کش") { toggleGridGuides() }
+        iconBtn(FreeDesignIcons.Icon.TEMPLATE, "قالب اندازهٔ بوم") { showCanvasTemplates() }
+        iconBtn(FreeDesignIcons.Icon.FAVORITES, "رنگ‌ها و قلم‌های محبوب") { showFavorites() }
         iconBtn(
             FreeDesignIcons.Icon.PEN,
             "قلم‌ها (${FreeDesignPens.all.count { it.kind != PenKind.ERASER }})",
@@ -1607,11 +1667,11 @@ class FreeDesignActivity : AppCompatActivity() {
             FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
             fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle
         ) { pickPenColor() }
-        iconBtn(FreeDesignIcons.Icon.COLOR_DISC, "قطره‌چکان") {
+        iconBtn(FreeDesignIcons.Icon.EYEDROPPER, "قطره‌چکان") {
             canvas.tool = FreeDesignCanvasView.Tool.EYEDROPPER
             Toast.makeText(this, "یک نقطه از بوم را لمس کنید", Toast.LENGTH_SHORT).show()
         }
-        iconBtn(FreeDesignIcons.Icon.BG_COLOR, "سطل رنگ") {
+        iconBtn(FreeDesignIcons.Icon.FILL, "سطل رنگ") {
             canvas.tool = FreeDesignCanvasView.Tool.FILL
             Toast.makeText(this, "نقطهٔ بوم را برای پرکردن لمس کنید", Toast.LENGTH_SHORT).show()
         }
