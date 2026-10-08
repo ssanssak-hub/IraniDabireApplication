@@ -167,13 +167,18 @@
         </LinearLayout>
 
         <!-- کادر متن -->
-        <ScrollView
-            android:id="@+id/textScrollView"
+        <FrameLayout
+            android:id="@+id/textEditorFrame"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:background="?attr/appSurface"
             android:layout_margin="8dp">
+
+            <ScrollView
+                android:id="@+id/textScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
 
             <EditText
                 android:id="@+id/textDisplay"
@@ -193,7 +198,22 @@
                 android:imeOptions="flagNoExtractUi|flagNoFullscreen"
                 android:importantForAutofill="no"
                 android:hint="نوشته شما با فونت پیش فرض اپلیکیشن نمایش داده می‌شود..." />
-        </ScrollView>
+            </ScrollView>
+
+            <TextView
+                android:id="@+id/lineNumbers"
+                android:layout_width="32dp"
+                android:layout_height="match_parent"
+                android:layout_gravity="start"
+                android:gravity="top|center_horizontal"
+                android:paddingTop="16dp"
+                android:text=""
+                android:textSize="11sp"
+                android:textColor="?attr/appSecondaryText"
+                android:background="?attr/appSurface"
+                android:visibility="gone"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
 
         <!-- برچسب نشان‌دهنده‌ی خط/اسکریپت فعلی کیبورد -->
         <TextView
