@@ -763,9 +763,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         if (showGrid) {
             var x = 0f
-            while (x <= w) { canvas.drawLine(x, 0f, x, h, p); x += gridSizePx }
+            while (x <= w) { canvas.drawLine(x, 0f, x, h.toFloat(), p); x += gridSizePx }
             var y = 0f
-            while (y <= h) { canvas.drawLine(0f, y, w, y, p); y += gridSizePx }
+            while (y <= h) { canvas.drawLine(0f, y, w.toFloat(), y, p); y += gridSizePx }
         }
         if (showGuides) {
             guides.x?.let { canvas.drawLine(it, 0f, it, h, p) }
