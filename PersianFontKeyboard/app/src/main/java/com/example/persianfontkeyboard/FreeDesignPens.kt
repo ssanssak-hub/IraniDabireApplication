@@ -501,7 +501,13 @@ object FreeDesignPens {
             PenKind.INK_WASH, PenKind.GOLD_LEAF, PenKind.DOT_MATRIX, PenKind.PETAL,
             PenKind.CLOUD, PenKind.COMET, PenKind.GEM, PenKind.EMBOSS,
             PenKind.STITCH, PenKind.SKETCH, PenKind.DRIP, PenKind.MOON, PenKind.REED,
-            PenKind.SPRING, PenKind.LACE ->
+            PenKind.SPRING, PenKind.LACE,
+            // قلم‌های منتقل‌شده از KidsDoodle و قلم‌های جدید
+            PenKind.LINE_BRUSH, PenKind.PATTERN_BRUSH, PenKind.TILE_TEXTURE,
+            PenKind.SKETCHY, PenKind.SKETCHY_LINE, PenKind.SKETCH_BRUSH,
+            PenKind.NEON_NECKLACE, PenKind.SHAPE_BRUSH, PenKind.EMBOSS_BRUSH,
+            PenKind.INK_BURST, PenKind.PRISM_TRAIL, PenKind.BUBBLE_FOAM,
+            PenKind.SAKURA_TRAIL, PenKind.COMET_DUST ->
                 FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
