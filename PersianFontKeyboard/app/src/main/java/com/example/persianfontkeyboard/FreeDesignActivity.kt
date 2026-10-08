@@ -1,4 +1,5 @@
 package com.example.persianfontkeyboard
+import android.view.ViewGroup.LayoutParams
 
 import android.content.Context
 import android.content.Intent
@@ -1057,63 +1058,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return bmp
     }
 
-    private fun showPenPickerDialog() {
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setPadding(dp(8), dp(4), dp(8), dp(8))
-        }
-        val grid = GridLayout(this).apply {
-            columnCount = 3
-            useDefaultMargins = true
-        }
-        for (pen in FreeDesignPens.all.filter { it.kind != PenKind.ERASER }) {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(color(R.attr.appSurface))
-                    setStroke(dp(1), 0x33808080)
-                }
-                contentDescription = pen.title
-            }
-            val preview = ImageView(this).apply {
-                setImageBitmap(penPreview(pen))
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }
-            card.addView(preview, LinearLayout.LayoutParams(-1, dp(42)))
-            card.addView(TextView(this).apply {
-                text = pen.title
-                textSize = 10f
-                gravity = Gravity.CENTER
-                setTextColor(color(R.attr.appText))
-                maxLines = 2
-            }, LinearLayout.LayoutParams(-1, dp(34)))
-            card.setOnClickListener {
-                canvas.pen = pen
-                canvas.tool = FreeDesignCanvasView.Tool.DRAW
-                refreshPenSelection()
-                updateMoveButton()
-                updateEraserButton()
-                buildActions()
-                Toast.makeText(this, "قلم «${pen.title}» انتخاب شد", Toast.LENGTH_SHORT).show()
-            }
-            grid.addView(card, GridLayout.LayoutParams().apply {
-                width = 0
-                height = dp(82)
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            })
-        }
-        scroll.addView(grid, ScrollView.LayoutParams(-1, -2))
-        AlertDialog.Builder(this)
-            .setTitle("همه قلم‌ها • ${FreeDesignPens.all.count { it.kind != PenKind.ERASER }} قلم")
-            .setView(scroll)
-            .setNegativeButton("بستن", null)
-            .show()
-    }
-
     private fun buildPens() {
         penRow.removeAllViews()
         penViews.clear()
@@ -1290,6 +1234,15 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         iconBtn(FreeDesignIcons.Icon.UNDO, "واگرد") { canvas.undo() }
         iconBtn(FreeDesignIcons.Icon.REDO, "بازگرد") { canvas.redo() }
+        iconBtn(
+            FreeDesignIcons.Icon.PEN,
+            "قلم‌ها (${FreeDesignPens.all.count { it.kind != PenKind.ERASER }})",
+            active = findViewById<View>(R.id.penScroll).visibility == View.VISIBLE
+        ) {
+            val strip = findViewById<View>(R.id.penScroll)
+            strip.visibility = if (strip.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            buildActions()
+        }
         eraserBtn = iconBtn(
             FreeDesignIcons.Icon.ERASER, "پاک‌کن",
             active = canvas.pen.kind == PenKind.ERASER
@@ -1314,9 +1267,6 @@ class FreeDesignActivity : AppCompatActivity() {
             ).show()
         }
         iconBtn(symmetryIcon(), symmetryLabel()) { cycleSymmetry() }
-        iconBtn(
-            FreeDesignIcons.Icon.PEN, "همه قلم‌ها"
-        ) { showPenPickerDialog() }
         iconBtn(
             FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
             fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle
@@ -1461,20 +1411,13 @@ class FreeDesignActivity : AppCompatActivity() {
                         canvas.invalidate()
                         buildActions()
                     }
-                    1 -> {
-                        val presets = FreeDesignBackgroundPresets.all
-                        AlertDialog.Builder(this)
-                            .setTitle("انتخاب طرح پس‌زمینه")
-                            .setItems(presets.map { it.title }.toTypedArray()) { _, index ->
-                                canvas.bgBitmap = null
-                                canvas.bgPresetId = presets[index].id
-                                bgChanged = true
-                                markDirty()
-                                canvas.invalidate()
-                                buildActions()
-                            }
-                            .setNegativeButton("انصراف", null)
-                            .show()
+                    1 -> FreeDesignBackgroundPicker.show(this) { presetId ->
+                        canvas.bgBitmap = null
+                        canvas.bgPresetId = presetId
+                        bgChanged = true
+                        markDirty()
+                        canvas.invalidate()
+                        buildActions()
                     }
                     2 -> pickBg.launch("image/*")
                     3 -> {
