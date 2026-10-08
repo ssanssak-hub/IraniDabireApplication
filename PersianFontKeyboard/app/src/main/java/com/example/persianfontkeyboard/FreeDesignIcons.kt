@@ -32,7 +32,7 @@ object FreeDesignIcons {
         COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER, PEN,
         
         SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
-        TAG, SHARE, EDIT, VIEW, CLOSE, SELECT_ALL, CHECK
+        TAG, SHARE, EDIT, VIEW, VIEW_OFF, CLOSE, SELECT_ALL, CHECK
     }
 
     /**
@@ -320,6 +320,15 @@ object FreeDesignIcons {
                     path.quadTo(12f, 21f, 2f, 12f)
                     c.drawPath(path, p)
                     c.drawCircle(12f, 12f, 3f, p)
+                }
+                Icon.VIEW_OFF -> {
+                    val p = line(1.8f)
+                    val path = Path()
+                    path.moveTo(2f, 12f)
+                    path.quadTo(12f, 3f, 22f, 12f)
+                    path.quadTo(12f, 21f, 2f, 12f)
+                    c.drawPath(path, p)
+                    c.drawLine(4f, 4f, 20f, 20f, p)
                 }
                 Icon.CLOSE -> {
                     val p = line(2.2f)

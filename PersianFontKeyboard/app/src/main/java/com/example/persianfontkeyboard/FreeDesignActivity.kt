@@ -122,6 +122,13 @@ class FreeDesignActivity : AppCompatActivity() {
     private var savedPenVisibility = View.GONE
     private var savedSliderVisibility = View.VISIBLE
     private var savedActionVisibility = View.VISIBLE
+
+    /** وضعیت دقیق نوارهای رابط قبل از مخفی‌سازی با دکمهٔ کنار عنوان. */
+    private var freeControlsHidden = false
+    private var savedFreeScriptVisibility = View.VISIBLE
+    private var savedFreePenVisibility = View.GONE
+    private var savedFreeSliderVisibility = View.VISIBLE
+    private var savedFreeActionVisibility = View.VISIBLE
     private var kbLetterMode = true
     private var kbInternal = false
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
@@ -158,6 +165,7 @@ class FreeDesignActivity : AppCompatActivity() {
         exportScale = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_SCALE, 1).coerceIn(1, 2)
 
         findViewById<ImageButton>(R.id.btnBackFree).setOnClickListener { tryExit() }
+        findViewById<ImageButton>(R.id.btnToggleFreeDesignControls).setOnClickListener { toggleFreeDesignControls() }
         findViewById<ImageButton>(R.id.btnMore).setOnClickListener { showMoreMenu() }
         findViewById<ImageButton>(R.id.btnGallery).setOnClickListener {
             galleryLauncher.launch(Intent(this, FreeDesignGalleryActivity::class.java))
@@ -509,6 +517,45 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     // ---------- نوار مدل / دبیره / حروف ----------
+
+    /** ابزارهای علامت‌گذاری‌شده در رابط طراحی آزاد را یکجا مخفی/ظاهر می‌کند. */
+    private fun toggleFreeDesignControls() {
+        val script = findViewById<View>(R.id.scriptStrip)
+        val pens = findViewById<View>(R.id.penScroll)
+        val sliders = findViewById<View>(R.id.sliderCol)
+        val actions = findViewById<View>(R.id.actionScroll)
+
+        if (!freeControlsHidden) {
+            // وضعیت واقعی هر نوار را نگه می‌داریم؛ مثلاً نوار قلم در شروع عمداً مخفی است.
+            savedFreeScriptVisibility = script.visibility
+            savedFreePenVisibility = pens.visibility
+            savedFreeSliderVisibility = sliders.visibility
+            savedFreeActionVisibility = actions.visibility
+            script.visibility = View.GONE
+            pens.visibility = View.GONE
+            sliders.visibility = View.GONE
+            actions.visibility = View.GONE
+            freeControlsHidden = true
+        } else {
+            script.visibility = savedFreeScriptVisibility
+            pens.visibility = savedFreePenVisibility
+            sliders.visibility = savedFreeSliderVisibility
+            actions.visibility = savedFreeActionVisibility
+            freeControlsHidden = false
+        }
+
+        val button = findViewById<ImageButton>(R.id.btnToggleFreeDesignControls)
+        button.setImageDrawable(
+            FreeDesignIcons.icon(
+                this,
+                if (freeControlsHidden) FreeDesignIcons.Icon.VIEW_OFF else FreeDesignIcons.Icon.VIEW,
+                color(R.attr.appToolbarText),
+                sizeDp = 24
+            )
+        )
+        button.contentDescription = if (freeControlsHidden)
+            "نمایش ابزارهای طراحی" else "مخفی کردن ابزارهای طراحی"
+    }
 
     private fun buildScriptStrip() {
         scriptStrip.removeAllViews()

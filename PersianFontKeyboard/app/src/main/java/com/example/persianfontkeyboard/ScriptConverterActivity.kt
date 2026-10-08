@@ -105,8 +105,9 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
 
         output.typeface = typeface
-        // ورودی، خروجی و کیبورد از فونت پیش‌فرض/انتخاب‌شدهٔ اپلیکیشن استفاده می‌کنند.
-        input.typeface = typeface
+        // کادر «متن فارسی / لاتین» عمداً از فونت پیش‌فرض انتخاب‌شدهٔ اپ استفاده نمی‌کند؛
+        // این کادر برای ورود و ویرایش متن خام است و با فونت معمول سیستم خواناتر می‌ماند.
+        input.typeface = Typeface.DEFAULT
         applyAppTextStyle()
         appKeyboard.setFontTypeface(typeface)
         appKeyboardContainer.visibility = View.GONE
