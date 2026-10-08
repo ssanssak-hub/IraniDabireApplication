@@ -463,11 +463,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(
             R.id.btnTextColor
         ).setOnClickListener {
-            TextColorManager.showPicker(
-                this,
-                TextColorManager.getColor(this)
-            ) { color ->
-                applyTextColor(color)
+            TextSettingsApplier.showDialog(this) { settings ->
+                applyTextSettings(settings)
+                applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
             }
         }
 

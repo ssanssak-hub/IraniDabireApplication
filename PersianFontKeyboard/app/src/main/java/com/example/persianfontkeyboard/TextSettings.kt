@@ -60,6 +60,9 @@ data class TextSettings(
     val colorEffect: Int = 0, // افکت رنگ؛ نام‌ها در colorEffectLabels
     val colorA: Int = 0xFFD32F2F.toInt(),
     val colorB: Int = 0xFF1565C0.toInt(),
+    val colorC: Int = 0xFFFFC107.toInt(),
+    /** رنگ پایهٔ «تک‌رنگ»؛ صفر یعنی رنگ فعلی برنامه حفظ شود. */
+    val textColor: Int = 0,
     val highlight: Boolean = false,
     val highlightColor: Int = 0x80FFEB3B.toInt(),
     // ---- گزینه‌های نسخهٔ دوم ----
@@ -95,6 +98,7 @@ data class TextSettings(
             shadowDy = shadowDy.coerceIn(-30f, 30f),
             fancyScale = fancyScale.coerceIn(0, fancyLabels.size - 1),
             colorEffect = colorEffect.coerceIn(0, colorEffectLabels.size - 1),
+            textColor = textColor,
             outlineWidth = outlineWidth.coerceIn(0f, 8f),
             wordSpacing = wordSpacing.coerceIn(0f, 24f),
             indentFirst = indentFirst.coerceIn(0f, 60f),
@@ -123,6 +127,8 @@ data class TextSettings(
         private const val CE = "color_effect"
         private const val CA = "color_a"
         private const val CB = "color_b"
+        private const val CC = "color_c"
+        private const val TC = "text_color"
         private const val HL = "highlight"
         private const val HC = "highlight_color"
         private const val OW = "outline_width"
@@ -143,9 +149,10 @@ data class TextSettings(
         )
 
         val colorEffectLabels = listOf(
-            "بدون افکت رنگ", "کلمه‌های دورنگ متناوب", "رنگین‌کمان کلمه‌ها",
+            "تک‌رنگ", "کلمه‌های دورنگ متناوب", "رنگین‌کمان کلمه‌ها",
             "رنگین‌کمان حروف", "گرادیان دورنگ", "حروف دورنگ متناوب",
-            "گرادیان پیوسته (زاویه‌دار)"
+            "گرادیان پیوسته", "گرادیان سه‌رنگ", "رنگین‌کمان پاستلی",
+            "آتش", "اقیانوس", "نئون سه‌رنگ"
         )
 
         val alignLabels = listOf("راست", "وسط", "چپ", "دوطرفه")
@@ -161,6 +168,7 @@ data class TextSettings(
                 lineSpacingMult = p.getFloat(LM, 1f), letterSpacing = p.getFloat(LT, 0f),
                 decoration = p.getInt(DC, 0), colorEffect = p.getInt(CE, 0),
                 colorA = p.getInt(CA, 0xFFD32F2F.toInt()), colorB = p.getInt(CB, 0xFF1565C0.toInt()),
+                colorC = p.getInt(CC, 0xFFFFC107.toInt()), textColor = p.getInt(TC, TextColorManager.getColor(context)),
                 highlight = p.getBoolean(HL, false), highlightColor = p.getInt(HC, 0x80FFEB3B.toInt()),
                 outlineWidth = p.getFloat(OW, 0f), outlineColor = p.getInt(OC, 0xFF000000.toInt()),
                 wordSpacing = p.getFloat(WS, 0f), indentFirst = p.getFloat(IF, 0f),
@@ -179,7 +187,7 @@ data class TextSettings(
                 .putInt(SC, n.shadowColor).putInt(FS, n.fancyScale)
                 .putFloat(LM, n.lineSpacingMult).putFloat(LT, n.letterSpacing)
                 .putInt(DC, n.decoration).putInt(CE, n.colorEffect)
-                .putInt(CA, n.colorA).putInt(CB, n.colorB)
+                .putInt(CA, n.colorA).putInt(CB, n.colorB).putInt(CC, n.colorC).putInt(TC, n.textColor)
                 .putBoolean(HL, n.highlight).putInt(HC, n.highlightColor)
                 .putFloat(OW, n.outlineWidth).putInt(OC, n.outlineColor)
                 .putFloat(WS, n.wordSpacing).putFloat(IF, n.indentFirst)
@@ -194,7 +202,7 @@ data class TextSettings(
             put(EF, s.effect); put(SH, s.shadow); put(SR, s.shadowRadius.toDouble())
             put(DX, s.shadowDx.toDouble()); put(DY, s.shadowDy.toDouble()); put(SC, s.shadowColor)
             put(FS, s.fancyScale); put(LM, s.lineSpacingMult.toDouble()); put(LT, s.letterSpacing.toDouble())
-            put(DC, s.decoration); put(CE, s.colorEffect); put(CA, s.colorA); put(CB, s.colorB)
+            put(DC, s.decoration); put(CE, s.colorEffect); put(CA, s.colorA); put(CB, s.colorB); put(CC, s.colorC); put(TC, s.textColor)
             put(HL, s.highlight); put(HC, s.highlightColor); put(OW, s.outlineWidth.toDouble())
             put(OC, s.outlineColor); put(WS, s.wordSpacing.toDouble()); put(IF, s.indentFirst.toDouble())
             put(IR, s.indentRest.toDouble()); put(PG, s.paragraphGap.toDouble()); put(TA, s.textAlpha)
@@ -210,6 +218,7 @@ data class TextSettings(
             lineSpacingMult = o.optDouble(LM, 1.0).toFloat(), letterSpacing = o.optDouble(LT, 0.0).toFloat(),
             decoration = o.optInt(DC, 0), colorEffect = o.optInt(CE, 0),
             colorA = o.optInt(CA, 0xFFD32F2F.toInt()), colorB = o.optInt(CB, 0xFF1565C0.toInt()),
+            colorC = o.optInt(CC, 0xFFFFC107.toInt()), textColor = o.optInt(TC, 0),
             highlight = o.optBoolean(HL, false), highlightColor = o.optInt(HC, 0x80FFEB3B.toInt()),
             outlineWidth = o.optDouble(OW, 0.0).toFloat(), outlineColor = o.optInt(OC, 0xFF000000.toInt()),
             wordSpacing = o.optDouble(WS, 0.0).toFloat(), indentFirst = o.optDouble(IF, 0.0).toFloat(),
@@ -309,6 +318,20 @@ private class TsAlphaSpan(private val percent: Int) : CharacterStyle() {
 }
 
 /** گرادیان پیوسته روی کل متن با زاویهٔ دلخواه. */
+private class TsGradient3Span(a: Int, b: Int, c: Int, angle: Int, w: Float, h: Float) : CharacterStyle() {
+    private val shader: Shader
+    init {
+        val rad = Math.toRadians(angle.toDouble())
+        val dx = (cos(rad) * w.coerceAtLeast(1f)).toFloat()
+        val dy = (sin(rad) * h.coerceAtLeast(1f)).toFloat()
+        shader = LinearGradient(
+            0f, 0f, if (dx == 0f && dy == 0f) 1f else dx, dy,
+            intArrayOf(a, b, c), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+    }
+    override fun updateDrawState(tp: TextPaint) { tp.shader = shader }
+}
+
 private class TsGradientSpan(a: Int, b: Int, angle: Int, w: Float, h: Float) : CharacterStyle() {
     private val shader: Shader
     init {
@@ -412,18 +435,22 @@ object TextSettingsApplier {
         e.getSpans(0, e.length, TsWordSpacingSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsAlphaSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsGradientSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsGradient3Span::class.java).forEach { e.removeSpan(it) }
         if (e.isEmpty()) return
         val text = e.toString()
         if (s.highlight) e.setSpan(TsBgSpan(withAlpha(s.highlightColor, alpha)), 0, e.length, FLAGS)
         if (s.underline) e.setSpan(TsUnderlineSpan(), 0, e.length, FLAGS)
         if (s.strike) e.setSpan(TsStrikeSpan(), 0, e.length, FLAGS)
-        if (s.colorEffect == 6) {
-            e.setSpan(
+        when (s.colorEffect) {
+            6 -> e.setSpan(
                 TsGradientSpan(withAlpha(s.colorA, alpha), withAlpha(s.colorB, alpha), s.gradientAngle, gw, gh),
                 0, e.length, FLAGS
             )
-        } else {
-            applyColorEffect(e, text, s, alpha)
+            7 -> e.setSpan(
+                TsGradient3Span(withAlpha(s.colorA, alpha), withAlpha(s.colorB, alpha), withAlpha(s.colorC, alpha), s.gradientAngle, gw, gh),
+                0, e.length, FLAGS
+            )
+            else -> applyColorEffect(e, text, s, alpha)
         }
         applyParagraphs(e, text, s, scale)
         if (s.wordSpacing > 0f && Build.VERSION.SDK_INT >= 29) {
@@ -501,17 +528,32 @@ object TextSettingsApplier {
     }
 
     private fun applyColorEffect(e: Spannable, text: String, s: TextSettings, alpha: Int) {
-        if (s.colorEffect == 0) return
         val letterLevel = s.colorEffect in 3..5 && text.length <= LETTER_LEVEL_LIMIT
         val list = tokens(text, letterLevel)
         val n = list.size
         if (n == 0) return
+        if (s.colorEffect == 0) {
+            val base = if (s.textColor != 0) s.textColor else null
+            if (base != null) e.setSpan(TsColorSpan(withAlpha(base, alpha)), 0, e.length, FLAGS)
+            return
+        }
         for ((idx, r) in list.withIndex()) {
+            val t = if (n <= 1) 0f else idx / (n - 1f)
             val color = when (s.colorEffect) {
                 1, 5 -> if (idx % 2 == 0) s.colorA else s.colorB
                 2 -> hue(idx * 47f)
                 3 -> hue(idx * 29f)
-                4 -> blend(s.colorA, s.colorB, if (n <= 1) 0f else idx / (n - 1f))
+                4 -> blend(s.colorA, s.colorB, t)
+                7 -> blend(blend(s.colorA, s.colorB, (t * 2f).coerceAtMost(1f)), s.colorC, ((t - 0.5f) * 2f).coerceIn(0f, 1f))
+                8 -> blend(hue(idx * 33f), Color.WHITE, 0.28f)
+                9 -> {
+                    val fireT = t
+                    if (fireT < 0.5f) blend(s.colorA, s.colorB, fireT * 2f) else blend(s.colorB, s.colorC, (fireT - 0.5f) * 2f)
+                }
+                10 -> {
+                    if (t < 0.5f) blend(s.colorA, s.colorB, t * 2f) else blend(s.colorB, s.colorC, (t - 0.5f) * 2f)
+                }
+                11 -> when (idx % 3) { 0 -> s.colorA; 1 -> s.colorB; else -> s.colorC }
                 else -> continue
             }
             e.setSpan(TsColorSpan(withAlpha(color, alpha)), r[0], r[1], FLAGS)
@@ -599,15 +641,29 @@ object TextSettingsApplier {
         },
         Preset("هایلایت") {
             TextSettings(lineNumbering = it.lineNumbering, highlight = true, highlightColor = 0x80FFEB3B.toInt())
-        }
+        },
+        Preset("آتش") { TextSettings(lineNumbering = it.lineNumbering, effect = 1, colorEffect = 9, colorA = 0xFF7F0000.toInt(), colorB = 0xFFFF5722.toInt(), colorC = 0xFFFFD600.toInt(), shadow = true, shadowRadius = 8f, shadowColor = 0x99000000.toInt()) },
+        Preset("اقیانوس") { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 10, colorA = 0xFF003C8F.toInt(), colorB = 0xFF00B8D4.toInt(), colorC = 0xFFB2EBF2.toInt()) },
+        Preset("نئون سه‌رنگ") { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 11, colorA = 0xFFFF00E5.toInt(), colorB = 0xFF00E5FF.toInt(), colorC = 0xFF76FF03.toInt(), shadow = true, shadowRadius = 14f, shadowColor = 0xCC00E5FF.toInt()) },
+        Preset("طلوع") { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 7, colorA = 0xFF512DA8.toInt(), colorB = 0xFFFF4081.toInt(), colorC = 0xFFFFC107.toInt()) },
+        Preset("پاستلی") { TextSettings(lineNumbering = it.lineNumbering, colorEffect = 8, effect = 1, letterSpacing = 0.02f) },
+        Preset("برچسب") { TextSettings(lineNumbering = it.lineNumbering, effect = 1, highlight = true, highlightColor = 0x80FFF176.toInt(), outlineWidth = 2f, outlineColor = 0xFF212121.toInt()) },
+        Preset("مینیمال") { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, letterSpacing = 0.03f, lineSpacingMult = 1.15f) },
+        Preset("کودکانه") { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 11, colorA = 0xFFFF4081.toInt(), colorB = 0xFF7C4DFF.toInt(), colorC = 0xFF00BFA5.toInt(), fancyScale = 3) },
+        Preset("کلاسیک") { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, textColor = 0xFF4E342E.toInt(), shadow = true, shadowRadius = 2f, shadowDx = 1f, shadowDy = 2f, shadowColor = 0x66000000.toInt()) }
     )
 
     private val palette = intArrayOf(
-        0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF455A64.toInt(), 0xFFD32F2F.toInt(),
-        0xFFE91E63.toInt(), 0xFFFF5722.toInt(), 0xFFFF9800.toInt(), 0xFFFFC107.toInt(),
-        0xFFFFD54F.toInt(), 0xFFB8860B.toInt(), 0xFF8BC34A.toInt(), 0xFF2E7D32.toInt(),
-        0xFF00BFA5.toInt(), 0xFF00E5FF.toInt(), 0xFF2196F3.toInt(), 0xFF1565C0.toInt(),
-        0xFF3F51B5.toInt(), 0xFF9C27B0.toInt(), 0xFF795548.toInt(), 0xFF9E9E9E.toInt()
+        0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF263238.toInt(), 0xFF455A64.toInt(),
+        0xFF78909C.toInt(), 0xFFB0BEC5.toInt(), 0xFFD32F2F.toInt(), 0xFFE53935.toInt(),
+        0xFFFF5252.toInt(), 0xFFC2185B.toInt(), 0xFFE91E63.toInt(), 0xFFF06292.toInt(),
+        0xFF7B1FA2.toInt(), 0xFF9C27B0.toInt(), 0xFF512DA8.toInt(), 0xFF673AB7.toInt(),
+        0xFF303F9F.toInt(), 0xFF3F51B5.toInt(), 0xFF1976D2.toInt(), 0xFF2196F3.toInt(),
+        0xFF03A9F4.toInt(), 0xFF00BCD4.toInt(), 0xFF00ACC1.toInt(), 0xFF00BFA5.toInt(),
+        0xFF009688.toInt(), 0xFF00796B.toInt(), 0xFF388E3C.toInt(), 0xFF4CAF50.toInt(),
+        0xFF8BC34A.toInt(), 0xFFCDDC39.toInt(), 0xFFFBC02D.toInt(), 0xFFFFC107.toInt(),
+        0xFFFFA000.toInt(), 0xFFFF9800.toInt(), 0xFFFF6D00.toInt(), 0xFFFF5722.toInt(),
+        0xFF795548.toInt(), 0xFF8D6E63.toInt(), 0xFFB8860B.toInt(), 0xFFFFD54F.toInt()
     )
 
     private val highlightPalette = intArrayOf(
@@ -901,12 +957,26 @@ object TextSettingsApplier {
                 render()
             })
 
-            content.addView(title("افکت رنگ", "رنگ‌ها فقط روی نمایش متن اثر می‌گذارند و جایگزین «رنگ متن» برنامه می‌شوند."))
-            content.addView(chipGrid(TextSettings.colorEffectLabels, s.colorEffect, 2) { i ->
-                s = s.copy(colorEffect = i)
+            content.addView(title("رنگ متن و افکت‌ها", "«تک‌رنگ» همان رنگ اصلی متن است؛ افکت‌های دیگر رنگ پایه را موقتاً با ترکیب رنگی انتخاب‌شده جایگزین می‌کنند."))
+            content.addView(TextView(activity).apply {
+                this.text = "تک‌رنگ"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, dp(4), 0, 0)
+            })
+            content.addView(colorRow(palette, if (s.textColor != 0) s.textColor else TextColorManager.getColor(activity)) {
+                s = s.copy(textColor = it, colorEffect = 0)
                 render()
             })
-            if (s.colorEffect == 1 || s.colorEffect == 4 || s.colorEffect == 5 || s.colorEffect == 6) {
+            content.addView(chipGrid(TextSettings.colorEffectLabels, s.colorEffect, 2) { i ->
+                s = s.copy(colorEffect = i)
+                if (i == 0) {
+                    val c = if (s.textColor != 0) s.textColor else TextColorManager.getColor(activity)
+                    s = s.copy(textColor = c)
+                }
+                render()
+            })
+            if (s.colorEffect != 0 && s.colorEffect != 2 && s.colorEffect != 3) {
                 content.addView(TextView(activity).apply {
                     this.text = "رنگ اول"
                     textSize = 11f
@@ -920,10 +990,18 @@ object TextSettingsApplier {
                     setTextColor(cSub)
                 })
                 content.addView(colorRow(palette, s.colorB) { s = s.copy(colorB = it) })
-                if (s.colorEffect == 6) {
+                if (s.colorEffect == 6 || s.colorEffect == 7) {
                     content.addView(seek("زاویهٔ گرادیان", 180, s.gradientAngle, { "$it°" }) {
                         s = s.copy(gradientAngle = it)
                     })
+                }
+                if (s.colorEffect == 7 || s.colorEffect == 9 || s.colorEffect == 10 || s.colorEffect == 11) {
+                    content.addView(TextView(activity).apply {
+                        this.text = "رنگ سوم"
+                        textSize = 11f
+                        setTextColor(cSub)
+                    })
+                    content.addView(colorRow(palette, s.colorC) { s = s.copy(colorC = it) })
                 }
             }
 
@@ -1024,6 +1102,7 @@ object TextSettingsApplier {
             .setPositiveButton("اعمال") { _, _ ->
                 s = s.normalized()
                 TextSettings.save(activity, s)
+                TextColorManager.setColor(activity, if (s.textColor != 0) s.textColor else null)
                 onApplied(s)
             }
             .setNegativeButton("انصراف", null)
