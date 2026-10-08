@@ -70,7 +70,7 @@
         <item
             android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_manage"
-            android:title="تم اپلیکیشن" />
+            android:title="انتخاب تم" />
 
         <item
             android:id="@+id/nav_search_text"
