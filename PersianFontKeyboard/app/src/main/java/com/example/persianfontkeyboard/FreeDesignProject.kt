@@ -146,6 +146,14 @@ object FreeDesignProject {
         root.put("textColorB", canvas.textSettings.colorB)
         root.put("textHighlight", canvas.textSettings.highlight)
         root.put("textHighlightColor", canvas.textSettings.highlightColor)
+        root.put("textOutlineWidth", canvas.textSettings.outlineWidth.toDouble())
+        root.put("textOutlineColor", canvas.textSettings.outlineColor)
+        root.put("textWordSpacing", canvas.textSettings.wordSpacing.toDouble())
+        root.put("textIndentFirst", canvas.textSettings.indentFirst.toDouble())
+        root.put("textIndentRest", canvas.textSettings.indentRest.toDouble())
+        root.put("textParagraphGap", canvas.textSettings.paragraphGap.toDouble())
+        root.put("textAlphaPercent", canvas.textSettings.textAlpha)
+        root.put("textGradientAngle", canvas.textSettings.gradientAngle)
 
         val base = strokesSnapshot.firstOrNull()?.startTime ?: 0L
         val arr = JSONArray()
@@ -298,7 +306,15 @@ object FreeDesignProject {
             colorA = root.optInt("textColorA", 0xFFD32F2F.toInt()),
             colorB = root.optInt("textColorB", 0xFF1565C0.toInt()),
             highlight = root.optBoolean("textHighlight", false),
-            highlightColor = root.optInt("textHighlightColor", 0x80FFEB3B.toInt())
+            highlightColor = root.optInt("textHighlightColor", 0x80FFEB3B.toInt()),
+            outlineWidth = root.optDouble("textOutlineWidth", 0.0).toFloat(),
+            outlineColor = root.optInt("textOutlineColor", 0xFF000000.toInt()),
+            wordSpacing = root.optDouble("textWordSpacing", 0.0).toFloat(),
+            indentFirst = root.optDouble("textIndentFirst", 0.0).toFloat(),
+            indentRest = root.optDouble("textIndentRest", 0.0).toFloat(),
+            paragraphGap = root.optDouble("textParagraphGap", 0.0).toFloat(),
+            textAlpha = root.optInt("textAlphaPercent", 100),
+            gradientAngle = root.optInt("textGradientAngle", 0)
         ).normalized()
 
         val bgFile = File(dir, BG_NAME)

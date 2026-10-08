@@ -379,14 +379,26 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return if (rtlLetters) BookPahlavi.forInsert(raw) else raw
     }
 
-    private fun buildLines(text: String, size: Float): List<StaticLayout> {
+    /** مقیاس dp به پیکسلِ بوم برای گزینه‌های تازهٔ متن (حروف روی بوم حدود ۲٫۴ برابر صفحه‌اند). */
+    private fun uiScale(): Float = resources.displayMetrics.density * 2.4f
+
+    private fun buildLines(text: String, size: Float, outline: Boolean = false): List<StaticLayout> {
+        val scale = uiScale()
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = letterTypeface
-            color = letterColor
+            color = if (outline) textSettings.outlineColor else letterColor
             alpha = letterAlpha
             textSize = size
             letterSpacing = letterGap + textSettings.letterSpacing
-            if (textSettings.shadow) setShadowLayer(textSettings.shadowRadius.coerceAtLeast(0.01f), textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor)
+            if (outline) {
+                style = Paint.Style.STROKE
+                strokeWidth = textSettings.outlineWidth * scale
+                strokeJoin = Paint.Join.ROUND
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 29 && textSettings.wordSpacing > 0f) {
+                wordSpacing = textSettings.wordSpacing * scale
+            }
+            if (!outline && textSettings.shadow) setShadowLayer(textSettings.shadowRadius.coerceAtLeast(0.01f), textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor)
             when (textSettings.effect) {
                 1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
                 2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)
@@ -405,7 +417,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return text.split('\n').map { raw ->
             val line = if (raw.isEmpty()) " " else raw
             val styled = android.text.SpannableStringBuilder(line)
-            TextSettingsApplier.applySpansTo(styled, textSettings, letterAlpha)
+            // لایهٔ دورخط فقط هندسهٔ یکسان لازم دارد؛ رنگ، هایلایت و خط‌کشی‌ها فقط روی لایهٔ اصلی‌اند
+            val st = if (outline) textSettings.copy(colorEffect = 0, highlight = false, decoration = 0, textAlpha = 100) else textSettings
+            TextSettingsApplier.applySpansTo(
+                styled, st, if (outline) 255 else letterAlpha,
+                scale, size * line.length * 0.6f, size * 1.4f
+            )
             val b = StaticLayout.Builder.obtain(styled, 0, styled.length, tp, LAYOUT_WIDTH)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
@@ -416,6 +433,18 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
             b.build()
         }
+    }
+
+    private var outlineCacheKey: String? = null
+    private var outlineCacheLines: List<StaticLayout> = emptyList()
+
+    private fun outlineLinesFor(text: String, size: Float): List<StaticLayout> {
+        val key = "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterAlpha|${textSettings.hashCode()}"
+        if (outlineCacheKey != key) {
+            outlineCacheLines = buildLines(text, size, outline = true)
+            outlineCacheKey = key
+        }
+        return outlineCacheLines
     }
 
     private fun lineWidth(l: StaticLayout): Float = (l.getLineRight(0) - l.getLineLeft(0)).coerceAtLeast(0f)
@@ -440,8 +469,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             var lines: List<StaticLayout>
             val k1 = key(size)
             lines = if (letterCacheKey == k1) letterCacheLines else buildLines(text, size)
+            val gapPx = textSettings.paragraphGap * uiScale()
+            fun heightOf(l: List<StaticLayout>) = l.sumOf { it.height }.toFloat() + gapPx * (l.size - 1)
             var widest = lines.maxOf { lineWidth(it) }
-            var totalH = lines.sumOf { it.height }.toFloat()
+            var totalH = heightOf(lines)
             if (widest <= 0f || totalH <= 0f) return
 
             val fit = min(1f, min(maxW / widest, maxH / totalH))
@@ -453,20 +484,23 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 letterCacheKey = k2
                 letterCacheLines = lines
                 widest = lines.maxOf { lineWidth(it) }
-                totalH = lines.sumOf { it.height }.toFloat()
+                totalH = heightOf(lines)
             } else {
                 letterCacheKey = k1
                 letterCacheLines = lines
             }
 
+            val outlines = if (textSettings.outlineWidth > 0f) outlineLinesFor(text, size) else null
             var y = h / 2f - totalH / 2f + letterOffsetY
-            for (ln in lines) {
+            for ((i, ln) in lines.withIndex()) {
                 val mid = (ln.getLineLeft(0) + ln.getLineRight(0)) / 2f
                 canvas.save()
                 canvas.translate(w / 2f + letterOffsetX - mid, y)
+                // اول دورخط، بعد پرکردن حروف روی آن
+                outlines?.getOrNull(i)?.draw(canvas)
                 ln.draw(canvas)
                 canvas.restore()
-                y += ln.height
+                y += ln.height + gapPx
             }
         }
     }

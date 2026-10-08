@@ -2,12 +2,20 @@ package com.example.persianfontkeyboard
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import android.text.style.LeadingMarginSpan
+import android.text.style.LineHeightSpan
+import android.text.style.MetricAffectingSpan
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -15,6 +23,7 @@ import android.text.style.StrikethroughSpan
 import android.text.style.UnderlineSpan
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -22,6 +31,10 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * تنظیمات مشترک متن در ویرایشگر اصلی، تبدیل دبیره و طراحی آزاد.
@@ -48,7 +61,16 @@ data class TextSettings(
     val colorA: Int = 0xFFD32F2F.toInt(),
     val colorB: Int = 0xFF1565C0.toInt(),
     val highlight: Boolean = false,
-    val highlightColor: Int = 0x80FFEB3B.toInt()
+    val highlightColor: Int = 0x80FFEB3B.toInt(),
+    // ---- گزینه‌های نسخهٔ دوم ----
+    val outlineWidth: Float = 0f, // ضخامت دورخط حروف (dp)؛ فقط در طراحی آزاد دیده می‌شود
+    val outlineColor: Int = 0xFF000000.toInt(),
+    val wordSpacing: Float = 0f, // فاصلهٔ اضافهٔ بین کلمه‌ها (dp)؛ اندروید ۱۰ به بالا
+    val indentFirst: Float = 0f, // تورفتگی خط اول هر بند (dp)
+    val indentRest: Float = 0f, // تورفتگی کل بند (dp)
+    val paragraphGap: Float = 0f, // فاصلهٔ بین بندها (dp)
+    val textAlpha: Int = 100, // شفافیت متن به درصد (۱۰ تا ۱۰۰)
+    val gradientAngle: Int = 0 // زاویهٔ گرادیان پیوسته (۰ تا ۱۸۰ درجه)
 ) {
     val underline: Boolean get() = decoration and 1 != 0
     val strike: Boolean get() = decoration and 2 != 0
@@ -72,7 +94,14 @@ data class TextSettings(
             shadowDx = shadowDx.coerceIn(-30f, 30f),
             shadowDy = shadowDy.coerceIn(-30f, 30f),
             fancyScale = fancyScale.coerceIn(0, fancyLabels.size - 1),
-            colorEffect = colorEffect.coerceIn(0, colorEffectLabels.size - 1)
+            colorEffect = colorEffect.coerceIn(0, colorEffectLabels.size - 1),
+            outlineWidth = outlineWidth.coerceIn(0f, 8f),
+            wordSpacing = wordSpacing.coerceIn(0f, 24f),
+            indentFirst = indentFirst.coerceIn(0f, 60f),
+            indentRest = indentRest.coerceIn(0f, 60f),
+            paragraphGap = paragraphGap.coerceIn(0f, 40f),
+            textAlpha = textAlpha.coerceIn(10, 100),
+            gradientAngle = gradientAngle.coerceIn(0, 180)
         )
     }
 
@@ -96,6 +125,16 @@ data class TextSettings(
         private const val CB = "color_b"
         private const val HL = "highlight"
         private const val HC = "highlight_color"
+        private const val OW = "outline_width"
+        private const val OC = "outline_color"
+        private const val WS = "word_spacing"
+        private const val IF = "indent_first"
+        private const val IR = "indent_rest"
+        private const val PG = "paragraph_gap"
+        private const val TA = "text_alpha"
+        private const val GA = "gradient_angle"
+        private const val USER_PRESETS = "user_presets"
+        private const val MAX_USER_PRESETS = 20
 
         val fancyLabels = listOf(
             "معمولی", "وسط کلمه بزرگ‌تر", "وسط کلمه کوچک‌تر", "موجی", "تاج کلاسیک",
@@ -105,7 +144,8 @@ data class TextSettings(
 
         val colorEffectLabels = listOf(
             "بدون افکت رنگ", "کلمه‌های دورنگ متناوب", "رنگین‌کمان کلمه‌ها",
-            "رنگین‌کمان حروف", "گرادیان دورنگ", "حروف دورنگ متناوب"
+            "رنگین‌کمان حروف", "گرادیان دورنگ", "حروف دورنگ متناوب",
+            "گرادیان پیوسته (زاویه‌دار)"
         )
 
         val alignLabels = listOf("راست", "وسط", "چپ", "دوطرفه")
@@ -121,7 +161,11 @@ data class TextSettings(
                 lineSpacingMult = p.getFloat(LM, 1f), letterSpacing = p.getFloat(LT, 0f),
                 decoration = p.getInt(DC, 0), colorEffect = p.getInt(CE, 0),
                 colorA = p.getInt(CA, 0xFFD32F2F.toInt()), colorB = p.getInt(CB, 0xFF1565C0.toInt()),
-                highlight = p.getBoolean(HL, false), highlightColor = p.getInt(HC, 0x80FFEB3B.toInt())
+                highlight = p.getBoolean(HL, false), highlightColor = p.getInt(HC, 0x80FFEB3B.toInt()),
+                outlineWidth = p.getFloat(OW, 0f), outlineColor = p.getInt(OC, 0xFF000000.toInt()),
+                wordSpacing = p.getFloat(WS, 0f), indentFirst = p.getFloat(IF, 0f),
+                indentRest = p.getFloat(IR, 0f), paragraphGap = p.getFloat(PG, 0f),
+                textAlpha = p.getInt(TA, 100), gradientAngle = p.getInt(GA, 0)
             ).normalized()
         }
 
@@ -136,7 +180,76 @@ data class TextSettings(
                 .putFloat(LM, n.lineSpacingMult).putFloat(LT, n.letterSpacing)
                 .putInt(DC, n.decoration).putInt(CE, n.colorEffect)
                 .putInt(CA, n.colorA).putInt(CB, n.colorB)
-                .putBoolean(HL, n.highlight).putInt(HC, n.highlightColor).apply()
+                .putBoolean(HL, n.highlight).putInt(HC, n.highlightColor)
+                .putFloat(OW, n.outlineWidth).putInt(OC, n.outlineColor)
+                .putFloat(WS, n.wordSpacing).putFloat(IF, n.indentFirst)
+                .putFloat(IR, n.indentRest).putFloat(PG, n.paragraphGap)
+                .putInt(TA, n.textAlpha).putInt(GA, n.gradientAngle).apply()
+        }
+
+        // ---------- پیش‌تنظیم‌های شخصی ----------
+
+        fun toJson(s: TextSettings): JSONObject = JSONObject().apply {
+            put(A, s.alignment); put(LS, s.lineSpacing.toDouble()); put(LN, s.lineNumbering)
+            put(EF, s.effect); put(SH, s.shadow); put(SR, s.shadowRadius.toDouble())
+            put(DX, s.shadowDx.toDouble()); put(DY, s.shadowDy.toDouble()); put(SC, s.shadowColor)
+            put(FS, s.fancyScale); put(LM, s.lineSpacingMult.toDouble()); put(LT, s.letterSpacing.toDouble())
+            put(DC, s.decoration); put(CE, s.colorEffect); put(CA, s.colorA); put(CB, s.colorB)
+            put(HL, s.highlight); put(HC, s.highlightColor); put(OW, s.outlineWidth.toDouble())
+            put(OC, s.outlineColor); put(WS, s.wordSpacing.toDouble()); put(IF, s.indentFirst.toDouble())
+            put(IR, s.indentRest.toDouble()); put(PG, s.paragraphGap.toDouble()); put(TA, s.textAlpha)
+            put(GA, s.gradientAngle)
+        }
+
+        fun fromJson(o: JSONObject): TextSettings = TextSettings(
+            alignment = o.optInt(A, 0), lineSpacing = o.optDouble(LS, 0.0).toFloat(),
+            lineNumbering = o.optBoolean(LN, false), effect = o.optInt(EF, 0),
+            shadow = o.optBoolean(SH, false), shadowRadius = o.optDouble(SR, 5.0).toFloat(),
+            shadowDx = o.optDouble(DX, 2.0).toFloat(), shadowDy = o.optDouble(DY, 2.0).toFloat(),
+            shadowColor = o.optInt(SC, Color.DKGRAY), fancyScale = o.optInt(FS, 0),
+            lineSpacingMult = o.optDouble(LM, 1.0).toFloat(), letterSpacing = o.optDouble(LT, 0.0).toFloat(),
+            decoration = o.optInt(DC, 0), colorEffect = o.optInt(CE, 0),
+            colorA = o.optInt(CA, 0xFFD32F2F.toInt()), colorB = o.optInt(CB, 0xFF1565C0.toInt()),
+            highlight = o.optBoolean(HL, false), highlightColor = o.optInt(HC, 0x80FFEB3B.toInt()),
+            outlineWidth = o.optDouble(OW, 0.0).toFloat(), outlineColor = o.optInt(OC, 0xFF000000.toInt()),
+            wordSpacing = o.optDouble(WS, 0.0).toFloat(), indentFirst = o.optDouble(IF, 0.0).toFloat(),
+            indentRest = o.optDouble(IR, 0.0).toFloat(), paragraphGap = o.optDouble(PG, 0.0).toFloat(),
+            textAlpha = o.optInt(TA, 100), gradientAngle = o.optInt(GA, 0)
+        ).normalized()
+
+        fun userPresets(context: Context): List<Pair<String, TextSettings>> {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(USER_PRESETS, null)
+                ?: return emptyList()
+            return try {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val name = o.optString("name")
+                    val data = o.optJSONObject("s") ?: return@mapNotNull null
+                    if (name.isBlank()) null else name to fromJson(data)
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        private fun writeUserPresets(context: Context, list: List<Pair<String, TextSettings>>) {
+            val arr = JSONArray()
+            for ((name, s) in list) arr.put(JSONObject().put("name", name).put("s", toJson(s)))
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(USER_PRESETS, arr.toString()).apply()
+        }
+
+        /** اگر نامی تکراری باشد، همان پیش‌تنظیم جایگزین می‌شود. false یعنی ظرفیت پر است. */
+        fun addUserPreset(context: Context, name: String, s: TextSettings): Boolean {
+            val list = userPresets(context).filter { it.first != name }.toMutableList()
+            if (list.size >= MAX_USER_PRESETS) return false
+            list.add(name to s.normalized())
+            writeUserPresets(context, list)
+            return true
+        }
+
+        fun deleteUserPreset(context: Context, name: String) {
+            writeUserPresets(context, userPresets(context).filter { it.first != name })
         }
 
         fun alignmentGravity(s: TextSettings): Int = when (s.alignment) {
@@ -167,6 +280,47 @@ private class TsColorSpan(color: Int) : ForegroundColorSpan(color)
 private class TsBgSpan(color: Int) : BackgroundColorSpan(color)
 private class TsUnderlineSpan : UnderlineSpan()
 private class TsStrikeSpan : StrikethroughSpan()
+private class TsIndentSpan(first: Int, rest: Int) : LeadingMarginSpan.Standard(first, rest)
+
+/** افزودن فاصله پس از آخرین سطرِ هر بند (فقط بندهایی که با خط جدید تمام می‌شوند). */
+private class TsGapSpan(private val gap: Int) : LineHeightSpan {
+    override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
+        val sp = text as? Spanned ?: return
+        if (end >= sp.getSpanEnd(this)) {
+            fm.descent += gap
+            fm.bottom += gap
+        }
+    }
+}
+
+private class TsWordSpacingSpan(private val px: Float) : MetricAffectingSpan() {
+    override fun updateDrawState(tp: TextPaint) = set(tp)
+    override fun updateMeasureState(tp: TextPaint) = set(tp)
+    private fun set(tp: TextPaint) {
+        if (Build.VERSION.SDK_INT >= 29) tp.wordSpacing = px
+    }
+}
+
+/** شفافیت کلی متن؛ باید آخرین span رنگ باشد تا روی رنگ‌های دیگر هم اثر بگذارد. */
+private class TsAlphaSpan(private val percent: Int) : CharacterStyle() {
+    override fun updateDrawState(tp: TextPaint) {
+        tp.alpha = tp.alpha * percent / 100
+    }
+}
+
+/** گرادیان پیوسته روی کل متن با زاویهٔ دلخواه. */
+private class TsGradientSpan(a: Int, b: Int, angle: Int, w: Float, h: Float) : CharacterStyle() {
+    private val shader: Shader
+    init {
+        val rad = Math.toRadians(angle.toDouble())
+        val dx = (cos(rad) * w.coerceAtLeast(1f)).toFloat()
+        val dy = (sin(rad) * h.coerceAtLeast(1f)).toFloat()
+        shader = LinearGradient(0f, 0f, if (dx == 0f && dy == 0f) 1f else dx, dy, a, b, Shader.TileMode.CLAMP)
+    }
+    override fun updateDrawState(tp: TextPaint) {
+        tp.shader = shader
+    }
+}
 
 object TextSettingsApplier {
 
@@ -196,6 +350,11 @@ object TextSettingsApplier {
         applySpans(view, s)
     }
 
+    private fun gradientWidth(view: TextView): Float {
+        val w = view.width - view.paddingLeft - view.paddingRight
+        return (if (w > 0) w else view.resources.displayMetrics.widthPixels).toFloat()
+    }
+
     private fun applyTypeface(view: TextView, s: TextSettings) {
         val style = when (s.effect) {
             1 -> Typeface.BOLD
@@ -212,8 +371,15 @@ object TextSettingsApplier {
         faceCache[view] = Triple(base, view.typeface, style)
     }
 
-    fun applySpansTo(text: Spannable, settings: TextSettings, alpha: Int = 255) {
-        applySpansInternal(text, settings.normalized(), alpha)
+    /**
+     * @param scale تبدیل dp به پیکسلِ همان سطحِ رسم (در بوم طراحی آزاد بزرگ‌تر از صفحه است)
+     * @param width عرض و ارتفاع تقریبی متن، فقط برای گرادیان پیوسته
+     */
+    fun applySpansTo(
+        text: Spannable, settings: TextSettings, alpha: Int = 255,
+        scale: Float = 1f, width: Float = 0f, height: Float = 0f
+    ) {
+        applySpansInternal(text, settings.normalized(), alpha, scale, width, height)
     }
 
     private fun applySpans(view: TextView, settings: TextSettings) {
@@ -222,7 +388,9 @@ object TextSettingsApplier {
             else -> android.text.SpannableStringBuilder(value)
         }
         if (view.text !is Spannable) view.text = e
-        applySpansInternal(e, settings, 255)
+        val density = view.resources.displayMetrics.density
+        val h = (view.layout?.height ?: view.height).toFloat()
+        applySpansInternal(e, settings, 255, density, gradientWidth(view), h)
     }
 
     private const val FLAGS = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -233,19 +401,54 @@ object TextSettingsApplier {
         return (color and 0x00FFFFFF) or (a shl 24)
     }
 
-    private fun applySpansInternal(e: Spannable, s: TextSettings, alpha: Int) {
+    private fun applySpansInternal(e: Spannable, s: TextSettings, alpha: Int, scale: Float, gw: Float, gh: Float) {
         e.getSpans(0, e.length, TsFancySpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsColorSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsBgSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsUnderlineSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsStrikeSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsIndentSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsGapSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsWordSpacingSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsAlphaSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsGradientSpan::class.java).forEach { e.removeSpan(it) }
         if (e.isEmpty()) return
         val text = e.toString()
         if (s.highlight) e.setSpan(TsBgSpan(withAlpha(s.highlightColor, alpha)), 0, e.length, FLAGS)
         if (s.underline) e.setSpan(TsUnderlineSpan(), 0, e.length, FLAGS)
         if (s.strike) e.setSpan(TsStrikeSpan(), 0, e.length, FLAGS)
-        applyColorEffect(e, text, s, alpha)
+        if (s.colorEffect == 6) {
+            e.setSpan(
+                TsGradientSpan(withAlpha(s.colorA, alpha), withAlpha(s.colorB, alpha), s.gradientAngle, gw, gh),
+                0, e.length, FLAGS
+            )
+        } else {
+            applyColorEffect(e, text, s, alpha)
+        }
+        applyParagraphs(e, text, s, scale)
+        if (s.wordSpacing > 0f && Build.VERSION.SDK_INT >= 29) {
+            e.setSpan(TsWordSpacingSpan(s.wordSpacing * scale), 0, e.length, FLAGS)
+        }
         applyFancy(e, text, s)
+        if (s.textAlpha < 100) e.setSpan(TsAlphaSpan(s.textAlpha), 0, e.length, FLAGS)
+    }
+
+    /** تورفتگی و فاصلهٔ بندها؛ spanهای بند باید دقیقاً از ابتدای بند تا انتهای آن (با خط جدید) باشند. */
+    private fun applyParagraphs(e: Spannable, text: String, s: TextSettings, scale: Float) {
+        val first = (s.indentFirst * scale).toInt()
+        val rest = (s.indentRest * scale).toInt()
+        val gap = (s.paragraphGap * scale).toInt()
+        if (first == 0 && rest == 0 && gap == 0) return
+        var start = 0
+        while (start < text.length) {
+            val nl = text.indexOf('\n', start)
+            val end = if (nl < 0) text.length else nl + 1
+            if (first != 0 || rest != 0) {
+                e.setSpan(TsIndentSpan(rest + first, rest), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (gap > 0 && nl >= 0) e.setSpan(TsGapSpan(gap), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            start = end
+        }
     }
 
     // ---------- افکت رنگ ----------
@@ -566,6 +769,63 @@ object TextSettingsApplier {
                 addView(presetRow)
             })
 
+            content.addView(title("پیش‌تنظیم‌های من", "ترکیب فعلی را با یک نام ذخیره کنید؛ برای حذف، روی نامش نگه دارید."))
+            val mineRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            TextSettings.userPresets(activity).forEach { (name, saved) ->
+                mineRow.addView(chip(name, false) {
+                    s = saved
+                    render()
+                }.apply {
+                    setOnLongClickListener {
+                        AlertDialog.Builder(activity)
+                            .setTitle("حذف پیش‌تنظیم")
+                            .setMessage("«$name» حذف شود؟")
+                            .setPositiveButton("حذف") { _, _ ->
+                                TextSettings.deleteUserPreset(activity, name)
+                                render()
+                            }
+                            .setNegativeButton("انصراف", null)
+                            .show()
+                        true
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(4), dp(2)) })
+            }
+            mineRow.addView(chip("＋ ذخیرهٔ این ترکیب", true) {
+                val nameInput = EditText(activity).apply {
+                    hint = "نام پیش‌تنظیم"
+                    setSingleLine(true)
+                    typeface = FreeDesignTextDialog.appTypeface(activity)
+                }
+                val holder = LinearLayout(activity).apply {
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                    addView(nameInput, LinearLayout.LayoutParams(-1, -2))
+                }
+                val d = AlertDialog.Builder(activity)
+                    .setTitle("ذخیرهٔ پیش‌تنظیم")
+                    .setView(holder)
+                    .setPositiveButton("ذخیره", null)
+                    .setNegativeButton("انصراف", null)
+                    .create()
+                d.show()
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val name = nameInput.text.toString().trim()
+                    if (name.isEmpty()) {
+                        nameInput.error = "نام را بنویسید"
+                        return@setOnClickListener
+                    }
+                    if (TextSettings.addUserPreset(activity, name, s)) {
+                        d.dismiss()
+                        render()
+                    } else {
+                        nameInput.error = "حداکثر ۲۰ پیش‌تنظیم؛ یکی را حذف کنید"
+                    }
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(4), dp(2)) })
+            content.addView(HorizontalScrollView(activity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(mineRow)
+            })
+
             content.addView(title("تراز متن", "«دوطرفه» فاصلهٔ کلمه‌ها را کش می‌دهد تا دو سر خط هم‌تراز شود."))
             content.addView(chipGrid(TextSettings.alignLabels, s.alignment, 4) { i ->
                 s = s.copy(alignment = i)
@@ -580,9 +840,32 @@ object TextSettingsApplier {
             content.addView(seek("فاصلهٔ بین حروف", 40, (s.letterSpacing * 100f).toInt(),
                 { "${"%.2f".format(it / 100f)} em" }) { s = s.copy(letterSpacing = it / 100f) })
             content.addView(TextView(activity).apply {
-                this.text = "برای فارسی و عربی، فاصلهٔ حروف زیاد ممکن است اتصال حروف را کمی ضعیف کند."
+                this.text = "برای فارسی و عربی، فاصلهٔ حروف زیاد ممکن است اتصال حروف را کمی ضعیف کند؛ در این حالت از «فاصلهٔ بین کلمه‌ها» استفاده کنید."
                 textSize = 10.5f
                 setTextColor(cSub)
+            })
+            content.addView(seek("فاصلهٔ بین کلمه‌ها", 48, (s.wordSpacing * 2f).toInt(),
+                { "${"%.1f".format(it / 2f)} dp" }) { s = s.copy(wordSpacing = it / 2f) })
+            content.addView(TextView(activity).apply {
+                this.text = "فاصلهٔ کلمه‌ها روی اندروید ۱۰ و بالاتر اعمال می‌شود."
+                textSize = 10.5f
+                setTextColor(cSub)
+            })
+
+            content.addView(title("بندها", "هر خط جدید (Enter) یک بند حساب می‌شود."))
+            content.addView(seek("تورفتگی خط اول بند", 60, s.indentFirst.toInt(), { "$it dp" }) {
+                s = s.copy(indentFirst = it.toFloat())
+            })
+            content.addView(seek("تورفتگی کل بند", 60, s.indentRest.toInt(), { "$it dp" }) {
+                s = s.copy(indentRest = it.toFloat())
+            })
+            content.addView(seek("فاصلهٔ بین بندها", 40, s.paragraphGap.toInt(), { "$it dp" }) {
+                s = s.copy(paragraphGap = it.toFloat())
+            })
+
+            content.addView(title("شفافیت متن"))
+            content.addView(seek("شفافیت", 90, s.textAlpha - 10, { "${it + 10}٪" }) {
+                s = s.copy(textAlpha = it + 10)
             })
 
             content.addView(title("سبک متن", "هر چهار گزینه با هم قابل‌ترکیب‌اند."))
@@ -623,7 +906,7 @@ object TextSettingsApplier {
                 s = s.copy(colorEffect = i)
                 render()
             })
-            if (s.colorEffect == 1 || s.colorEffect == 4 || s.colorEffect == 5) {
+            if (s.colorEffect == 1 || s.colorEffect == 4 || s.colorEffect == 5 || s.colorEffect == 6) {
                 content.addView(TextView(activity).apply {
                     this.text = "رنگ اول"
                     textSize = 11f
@@ -637,7 +920,23 @@ object TextSettingsApplier {
                     setTextColor(cSub)
                 })
                 content.addView(colorRow(palette, s.colorB) { s = s.copy(colorB = it) })
+                if (s.colorEffect == 6) {
+                    content.addView(seek("زاویهٔ گرادیان", 180, s.gradientAngle, { "$it°" }) {
+                        s = s.copy(gradientAngle = it)
+                    })
+                }
             }
+
+            content.addView(title("دورخط حروف", "فقط روی بوم «طراحی آزاد» دیده می‌شود (ویرایشگر اصلی دورخط را نمایش نمی‌دهد)."))
+            content.addView(seek("ضخامت دورخط", 16, (s.outlineWidth * 2f).toInt(),
+                { if (it == 0) "خاموش" else "${"%.1f".format(it / 2f)} dp" }) { s = s.copy(outlineWidth = it / 2f) })
+            content.addView(TextView(activity).apply {
+                this.text = "رنگ دورخط"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, dp(4), 0, 0)
+            })
+            content.addView(colorRow(palette, s.outlineColor) { s = s.copy(outlineColor = it) })
 
             content.addView(title("هایلایت پشت متن"))
             content.addView(toggleChip(if (s.highlight) "هایلایت: روشن" else "هایلایت: خاموش", s.highlight) { on ->
