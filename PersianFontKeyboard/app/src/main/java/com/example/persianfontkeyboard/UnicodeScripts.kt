@@ -17,12 +17,9 @@ object UnicodeScripts {
         val start: Int,
         val end: Int,
         val note: String = "",
-        // بخش دوم یک خط که در بلوک دیگری از یونی‌کد ساخته شده؛ با بخش اول یکپارچه نشان داده می‌شود
-        val extraStart: Int = -1,
-        val extraEnd: Int = -1,
-        // بخش سوم یک خط (مثلاً روی بلوک عربی) که با بخش اول یکپارچه نشان داده می‌شود
-        val extraStart2: Int = -1,
-        val extraEnd2: Int = -1
+        // بخش‌های دوم و سوم یک خط که در بلوک‌های دیگری از یونی‌کد ساخته شده‌اند؛
+        // با بخش اول یکپارچه نشان داده می‌شوند.
+        val extraRanges: List<IntRange> = emptyList()
     )
 
     private val KNOWN_RANGES = listOf(
@@ -66,35 +63,6 @@ object UnicodeScripts {
 
         Range("گرجی", 0x10A0, 0x10FF),
 
-        // --- دبیره‌های جدید/باستانی در کیبورد ---
-        // این بازه‌ها عمداً پیش از بازه‌های عمومی قرار گرفته‌اند تا هر نویسه
-        // فقط در گروه خط مربوط به خودش نمایش داده شود. برخی از این بازه‌ها
-        // در فونت همراه برنامه به‌صورت اسلات‌های اختصاصی همان خط ذخیره شده‌اند.
-        Range(
-            "پارسی باستان (خط میخی)",
-            0x1E80, 0x1EA6,
-            extraStart = 0x103A0,
-            extraEnd = 0x103DF
-        ),
-        Range(
-            "اوستایی",
-            0xFBC3, 0xFDCE,
-            extraStart = 0x10B00,
-            extraEnd = 0x10B3F
-        ),
-        Range("اوگام", 0x1680, 0x169C),
-        Range("گلاگولیتی", 0x2C00, 0x2C5F),
-        Range("اوگاریتی", 0x10380, 0x1039F),
-        Range("خط میخی", 0x12000, 0x12399),
-        Range("اعداد و نشانه‌های میخی", 0x12400, 0x12474),
-        Range(
-            "هیروگلیف مصری",
-            0x13000, 0x1342F,
-            extraStart = 0x13430,
-            extraEnd = 0x13438
-        ),
-        Range("مکمل باموم", 0x16800, 0x16A38),
-
         // --- دبیره‌های باستانی و میانه‌ی ایرانی ---
         // این بلوک‌ها را جدا و با نام درست مشخص می‌کنیم تا به‌جای افتادن در
         // سطل عمومی «سایر Unicode»، در کیبورد با اسم واقعی‌شان دیده شوند؛
@@ -109,6 +77,44 @@ object UnicodeScripts {
         Range("خوارزمی", 0x10FB0, 0x10FDF),
         Range("الیمایی", 0x10FE0, 0x10FFF),
 
+        // ✅ خط پارسی باستان (خط میخی هخامنشی) با ادغام یکپارچه بازه‌های درخواستی شما
+        Range(
+            "پارسی باستان (خط میخی هخامنشی)",
+            0x103A0, 0x103DF,
+            extraRanges = listOf(
+                0x1E80..0x1E85,
+                0x1EF2..0x1EF3,
+                0x1EA0..0x1EA6
+            )
+        ),
+
+        // ✅ خط اوستایی با ادغام یکپارچه بازه‌های درخواستی شما
+        Range(
+            "اوستایی",
+            0x10B00, 0x10B3F,
+            extraRanges = listOf(
+                0xFBC4..0xFBC9,
+                0xFBCA..0xFBCF,
+                0xFBD0..0xFBD2,
+                0xFD90..0xFD91,
+                0xFDC8..0xFDC9,
+                0xFDCA..0xFDCE
+            )
+        ),
+
+        // ✅ خطوط جدید اضافه‌شده طبق درخواست شما
+        Range("اوگام", 0x1680, 0x169C),
+        Range("گلاگولیتی", 0x2C00, 0x2C5F),
+        Range("اوگاریتی", 0x10380, 0x1039F),
+        Range("خط میخی", 0x12000, 0x12399),
+        Range("اعداد و نشانه‌های میخی", 0x12400, 0x12474),
+        Range(
+            "هیروگلیف مصری",
+            0x13000, 0x1342F,
+            extraRanges = listOf(0x13430..0x13438)
+        ),
+        Range("مکمل باموم", 0x16800, 0x16A38),
+
         // پهلوی کتابی: بخش یک U+10BB0..U+10BDF، بخش دو U+E000..U+E1DF
         // (بخش کاربر-خصوصی) و بخش سه U+FC92..U+FDAB (روی بلوک عربی). این سه
         // بخش در کیبورد یک گروه یکپارچه‌اند و کاربر تفاوتی نمی‌بیند.
@@ -119,10 +125,10 @@ object UnicodeScripts {
             "پهلوی کتابی بی دستور",
             BookPahlavi.MAIN_RANGE.first, BookPahlavi.MAIN_RANGE.last,
             note = BookPahlavi.NOTE,
-            extraStart = BookPahlavi.PRIVATE_RANGE.first,
-            extraEnd = BookPahlavi.PRIVATE_RANGE.last,
-            extraStart2 = BookPahlavi.ARABIC_RANGE.first,
-            extraEnd2 = BookPahlavi.ARABIC_RANGE.last
+            extraRanges = listOf(
+                BookPahlavi.PRIVATE_RANGE,
+                BookPahlavi.ARABIC_RANGE
+            )
         ),
 
         Range("لاتین گسترش‌یافته A", 0x0100, 0x017F),
@@ -207,19 +213,13 @@ object UnicodeScripts {
                         cp in range.start..range.end
             }
 
-            // بخش دوم فقط وقتی به گروه اضافه می‌شود که بخش اول در فونت باشد
-            if (values.isNotEmpty() && range.extraStart >= 0) {
-                values = values + all.filter { cp ->
-                    cp !in assigned &&
-                            cp in range.extraStart..range.extraEnd
-                }
-            }
-
-            // بخش سوم هم فقط وقتی اضافه می‌شود که بخش اول در فونت باشد
-            if (values.isNotEmpty() && range.extraStart2 >= 0) {
-                values = values + all.filter { cp ->
-                    cp !in assigned &&
-                            cp in range.extraStart2..range.extraEnd2
+            // بخش‌های دوم و سوم فقط وقتی به گروه اضافه می‌شوند که بخش اول در فونت باشد
+            if (values.isNotEmpty()) {
+                for (extraRange in range.extraRanges) {
+                    values = values + all.filter { cp ->
+                        cp !in assigned &&
+                                cp in extraRange
+                    }
                 }
             }
 
