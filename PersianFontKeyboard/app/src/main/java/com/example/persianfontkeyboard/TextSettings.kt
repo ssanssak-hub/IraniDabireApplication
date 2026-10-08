@@ -964,6 +964,10 @@ object TextSettingsApplier {
                 setTextColor(cSub)
                 setPadding(0, dp(4), 0, 0)
             })
+            content.addView(chip("پیش‌فرض", s.textColor == 0 && s.colorEffect == 0) {
+                s = s.copy(textColor = 0, colorEffect = 0)
+                render()
+            })
             content.addView(colorRow(palette, if (s.textColor != 0) s.textColor else TextColorManager.getColor(activity)) {
                 s = s.copy(textColor = it, colorEffect = 0)
                 render()
@@ -1079,7 +1083,7 @@ object TextSettingsApplier {
 
             content.addView(title("بازنشانی"))
             content.addView(chip("بازگرداندن همهٔ گزینه‌ها به حالت پیش‌فرض", false) {
-                s = TextSettings()
+                s = TextSettings().copy(textColor = 0, colorEffect = 0)
                 render()
             })
 

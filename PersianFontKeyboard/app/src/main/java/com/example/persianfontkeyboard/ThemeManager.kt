@@ -91,7 +91,34 @@ object ThemeManager {
             intArrayOf(0xFF24151B.toInt(), 0xFF352027.toInt(), 0xFF7A2946.toInt(), 0xFFFF80AB.toInt())),
         AppTheme("midnight", "نیمه‌شب (Midnight)", R.style.Theme_PersianFontKeyboard_Midnight,
             intArrayOf(0xFFEFF3FF.toInt(), 0xFFE0E7FF.toInt(), 0xFF3949AB.toInt(), 0xFF3949AB.toInt()),
-            intArrayOf(0xFF0B1020.toInt(), 0xFF141B31.toInt(), 0xFF202B52.toInt(), 0xFF8EA2FF.toInt()))
+            intArrayOf(0xFF0B1020.toInt(), 0xFF141B31.toInt(), 0xFF202B52.toInt(), 0xFF8EA2FF.toInt())),
+        AppTheme("glass", "شیشه‌ای شفاف", R.style.Theme_PersianFontKeyboard_Glass,
+            intArrayOf(0xFFDDEBFA.toInt(), 0xBFFFFFFF.toInt(), 0xFF4F86C6.toInt(), 0xFF3A78B8.toInt()),
+            intArrayOf(0xFF0F1B2D.toInt(), 0xAA223247.toInt(), 0xFF335B86.toInt(), 0xFF7EC8FF.toInt())),
+        AppTheme("glass_code", "شیشه‌ای کد", R.style.Theme_PersianFontKeyboard_GlassCode,
+            intArrayOf(0xFFE7F6EF.toInt(), 0xCCFFFFFF.toInt(), 0xFF1E6B4A.toInt(), 0xFF178B5B.toInt()),
+            intArrayOf(0xFF0B1712.toInt(), 0xAA14251D.toInt(), 0xFF174C36.toInt(), 0xFF4DFFB0.toInt())),
+        AppTheme("win_xp", "ویندوز XP", R.style.Theme_PersianFontKeyboard_WinXp,
+            intArrayOf(0xFFEAF3FF.toInt(), 0xFFD6E8FF.toInt(), 0xFF2E7D32.toInt(), 0xFF316AC5.toInt()),
+            intArrayOf(0xFF111A28.toInt(), 0xFF1D2A3D.toInt(), 0xFF244F87.toInt(), 0xFF6DA8FF.toInt())),
+        AppTheme("win_7", "ویندوز 7", R.style.Theme_PersianFontKeyboard_Win7,
+            intArrayOf(0xFFF1F8FF.toInt(), 0xFFDDEEFF.toInt(), 0xFF3C7FB1.toInt(), 0xFF2D79B9.toInt()),
+            intArrayOf(0xFF101820.toInt(), 0xFF1D2935.toInt(), 0xFF24516F.toInt(), 0xFF70C8FF.toInt())),
+        AppTheme("win_10", "ویندوز 10", R.style.Theme_PersianFontKeyboard_Win10,
+            intArrayOf(0xFFF5F9FF.toInt(), 0xFFFFFFFF.toInt(), 0xFF0078D4.toInt(), 0xFF0078D4.toInt()),
+            intArrayOf(0xFF111111.toInt(), 0xFF1F1F1F.toInt(), 0xFF2B2B2B.toInt(), 0xFF60CDFF.toInt())),
+        AppTheme("ios", "iOS", R.style.Theme_PersianFontKeyboard_Ios,
+            intArrayOf(0xFFF2F2F7.toInt(), 0xFFFFFFFF.toInt(), 0xFF007AFF.toInt(), 0xFF007AFF.toInt()),
+            intArrayOf(0xFF000000.toInt(), 0xFF1C1C1E.toInt(), 0xFF2C2C2E.toInt(), 0xFF0A84FF.toInt())),
+        AppTheme("amoled", "مشکی خالص (AMOLED)", R.style.Theme_PersianFontKeyboard_Amoled,
+            intArrayOf(0xFFF5F5F5.toInt(), 0xFFFFFFFF.toInt(), 0xFF212121.toInt(), 0xFF424242.toInt()),
+            intArrayOf(0xFF000000.toInt(), 0xFF0B0B0B.toInt(), 0xFF111111.toInt(), 0xFF8AB4F8.toInt())),
+        AppTheme("candy", "آبنباتی", R.style.Theme_PersianFontKeyboard_Candy,
+            intArrayOf(0xFFFFF2FB.toInt(), 0xFFFFFFFF.toInt(), 0xFF9C27B0.toInt(), 0xFFFF4081.toInt()),
+            intArrayOf(0xFF241321.toInt(), 0xFF35202F.toInt(), 0xFF7B2B75.toInt(), 0xFFFF80AB.toInt())),
+        AppTheme("paper", "کاغذی", R.style.Theme_PersianFontKeyboard_Paper,
+            intArrayOf(0xFFFAF7F0.toInt(), 0xFFFFFCF5.toInt(), 0xFF795548.toInt(), 0xFF6D4C41.toInt()),
+            intArrayOf(0xFF201A17.toInt(), 0xFF2C2420.toInt(), 0xFF4E3B32.toInt(), 0xFFD7A86E.toInt()))
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -170,7 +197,7 @@ object ThemeManager {
         }
 
         root.addView(TextView(activity).apply {
-            text = "حالت روشن / تیره"
+            text = "انتخاب تم"
             setTextColor(secondary)
             textSize = 12f
         })
