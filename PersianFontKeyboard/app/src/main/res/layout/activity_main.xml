@@ -106,7 +106,7 @@
                 android:paddingEnd="7dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="رنگ متن"
+                android:text="تنظیمات متن"
                 android:textSize="9sp"
                 android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
