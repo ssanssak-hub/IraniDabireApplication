@@ -814,10 +814,10 @@ jobs:
           echo "🎉 همگام‌سازی فونت‌ها کامل شد"
 
       # ═══════════════════════════════════════════════════════
-      # بخش ۶: ارسال نوتیفیکیشن به تلگرام
+      # بخش ۶: ارسال نوتیفیکیشن به تلگرام (فقط در صورت موفقیت)
       # ═══════════════════════════════════════════════════════
       - name: Send Telegram Notification
-        if: always()
+        if: success()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -825,15 +825,9 @@ jobs:
           BUILD_NUM: ${{ github.run_number }}
           APK_SIZE: ${{ steps.files.outputs.APK_SIZE }}
           CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
-          STATUS: ${{ job.status }}
         run: |
-          if [ "$STATUS" = "success" ]; then
-            EMOJI="✅"
-            TITLE="نسخه جدید دبیره ایرانی ساخته شد!"
-          else
-            EMOJI="❌"
-            TITLE="بیلد دبیره ایرانی ناموفق بود!"
-          fi
+          EMOJI="✅"
+          TITLE="نسخه جدید دبیره ایرانی ساخته شد!"
 
           MESSAGE="${EMOJI} *${TITLE}*
 
