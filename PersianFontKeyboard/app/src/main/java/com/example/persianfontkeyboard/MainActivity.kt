@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var textScrollView: ScrollView
     private lateinit var customKeyboard: CustomKeyboardView
     private lateinit var scriptLabel: TextView
+    private lateinit var lineNumbers: TextView
     private lateinit var fontTypeface: Typeface
 
     private var currentFontFile: String = ""
@@ -196,8 +197,14 @@ class MainActivity : AppCompatActivity() {
 
         editText = findViewById(R.id.textDisplay)
         textScrollView = findViewById(R.id.textScrollView)
+        textScrollView.viewTreeObserver.addOnScrollChangedListener {
+            if (::lineNumbers.isInitialized && TextSettings.load(this).lineNumbering) {
+                lineNumbers.translationY = -textScrollView.scrollY.toFloat()
+            }
+        }
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
+        lineNumbers = findViewById(R.id.lineNumbers)
 
         applyKeyboardBackground()
         KeyboardBackgroundManager.applyWholeApp(this)
@@ -225,6 +232,7 @@ class MainActivity : AppCompatActivity() {
                 ?: ""
 
         editText.setText(restoredText)
+        applyTextSettings(TextSettings.load(this))
 
         val restoredSelection =
             savedInstanceState?.getInt(
@@ -289,6 +297,8 @@ class MainActivity : AppCompatActivity() {
                     if (!restoringHistory) {
                         lastSnapshotText = s?.toString() ?: ""
                     }
+                    updateLineNumbers()
+                    TextSettingsApplier.apply(editText, TextSettings.load(this@MainActivity))
 
                     draftSaveHandler.removeCallbacks(
                         draftSaveRunnable
@@ -536,6 +546,25 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) UpdateChecker.cleanupLegacy(this)
     }
 
+    private fun applyTextSettings(settings: TextSettings) {
+        TextSettingsApplier.apply(editText, settings)
+        editText.gravity = Gravity.TOP or when (settings.alignment) { 1 -> Gravity.CENTER_HORIZONTAL; 2 -> Gravity.START; 3 -> Gravity.FILL_HORIZONTAL; else -> Gravity.END }
+        updateLineNumbers()
+    }
+
+    private fun updateLineNumbers() {
+        if (!::lineNumbers.isInitialized) return
+        val settings = TextSettings.load(this)
+        if (!settings.lineNumbering) {
+            lineNumbers.visibility = View.GONE
+            return
+        }
+        lineNumbers.visibility = View.VISIBLE
+        lineNumbers.translationY = -textScrollView.scrollY.toFloat()
+        val count = maxOf(1, editText.text.toString().count { it == '\n' } + 1)
+        lineNumbers.text = (1..count).joinToString("\n")
+    }
+
     private fun setupDrawerMenu() {
 
         val drawerLayout =
@@ -567,6 +596,11 @@ class MainActivity : AppCompatActivity() {
         navigationView.setNavigationItemSelectedListener { item ->
 
             when (item.itemId) {
+
+                R.id.nav_text_settings ->
+                    TextSettingsApplier.showDialog(this) { settings ->
+                        applyTextSettings(settings)
+                    }
 
                 R.id.nav_select_font ->
                     FontManager.showFontPickerDialog(
@@ -1173,6 +1207,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         editText.typeface = fontTypeface
+        TextSettingsApplier.apply(editText, TextSettings.load(this))
 
         customKeyboard.setFontTypeface(
             fontTypeface

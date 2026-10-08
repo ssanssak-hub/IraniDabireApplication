@@ -140,8 +140,6 @@ class FreeDesignActivity : AppCompatActivity() {
         penRow = findViewById(R.id.penRow)
         sliderCol = findViewById(R.id.sliderCol)
         actionRow = findViewById(R.id.actionRow)
-        // قلم‌ها از نوار جداگانه به یک منوی واحد در کنار سایر ابزارها منتقل شده‌اند.
-        findViewById<View>(R.id.penScroll).visibility = View.GONE
 
         exportScale = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_SCALE, 1).coerceIn(1, 2)
 
@@ -160,6 +158,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
         canvas.letterTypeface = AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
         canvas.letterColor = TextColorManager.getColor(this)
+        canvas.textSettings = TextSettings.load(this)
         val sizeSp = TextSizeManager.get(this)
         canvas.letterSizePx = sizeSp * resources.displayMetrics.scaledDensity * 2.4f
         canvas.bgColor = color(R.attr.appSurface)
@@ -192,6 +191,11 @@ class FreeDesignActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::canvas.isInitialized) canvas.textSettings = TextSettings.load(this)
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isFinishing && dirty) saveDraft()
@@ -205,7 +209,7 @@ class FreeDesignActivity : AppCompatActivity() {
     // ---------- خروج و پیش‌نویس ----------
 
     private fun hasContent(): Boolean =
-        canvas.hasInk() || letters.isNotEmpty() || canvas.bgBitmap != null || canvas.bgPreset != null
+        canvas.hasInk() || letters.isNotEmpty() || canvas.bgBitmap != null
 
     private fun finishClean() {
         FreeDesignStore.clearDraft(this)
@@ -287,11 +291,6 @@ class FreeDesignActivity : AppCompatActivity() {
             designModeScript = loaded.designMode
             selectedScript = loaded.script
             appKeyboardMode = loaded.useAppFont
-            canvas.letterTypeface = if (loaded.useAppFont) {
-                FreeDesignTextDialog.appTypeface(this)
-            } else {
-                AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
-            }
             letters.clear()
             letters.addAll(loaded.letters)
             applyMode()
@@ -402,7 +401,6 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.letterOffsetY = 0f
             canvas.bgBitmap = null
             canvas.bgColor = color(R.attr.appSurface)
-            canvas.bgPreset = null
             canvas.bgAlpha = 255
             canvas.symmetry = FreeDesignCanvasView.Symmetry.OFF
             projectDir = null
@@ -578,11 +576,9 @@ class FreeDesignActivity : AppCompatActivity() {
                 closeKeyboardPanel()
                 if (which >= scripts.size) {
                     appKeyboardMode = true
-                    canvas.letterTypeface = FreeDesignTextDialog.appTypeface(this)
                 } else {
                     appKeyboardMode = false
                     selectedScript = scripts[which]
-                    canvas.letterTypeface = AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
                 }
                 letters.clear()
                 canvas.letterOffsetX = 0f
@@ -727,24 +723,44 @@ class FreeDesignActivity : AppCompatActivity() {
             .show()
     }
 
-    /** متن را با فونت پیش‌فرض برنامه و کیبورد اختصاصیِ اسکرول‌دار می‌گیرد. */
+    /** متن فارسی/لاتین را می‌گیرد، با همان مبدل برنامه به دبیره برمی‌گرداند و حروفش را روی بوم می‌گذارد. */
     private fun showTypeTextDialog() {
         if (appKeyboardMode) {
             openKeyboardPanel(letterMode = false)
             return
         }
-        FreeDesignTextDialog.show(this, selectedScript) { glyphs, useAppFont ->
-            canvas.letterTypeface = if (useAppFont) {
-                FreeDesignTextDialog.appTypeface(this)
-            } else {
-                AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
-            }
-            letters.clear()
-            letters.addAll(glyphs.take(MAX_LETTERS))
-            markDirty()
-            applyMode()
-            buildScriptStrip()
+        val input = EditText(this).apply {
+            hint = "واژه را فارسی یا لاتین بنویسید"
+            setSingleLine(true)
         }
+        val box = LinearLayout(this).apply {
+            setPadding(dp(18), dp(8), dp(18), dp(0))
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("نوشتن با ${selectedScript.title}")
+            .setView(box)
+            .setPositiveButton("تأیید") { _, _ ->
+                val raw = input.text.toString().trim()
+                if (raw.isEmpty()) return@setPositiveButton
+                val converted = try {
+                    ScriptConverter.convert(raw, selectedScript)
+                } catch (_: Exception) {
+                    ""
+                }
+                val glyphs = splitClusters(converted)
+                if (glyphs.isEmpty()) {
+                    Toast.makeText(this, "این متن به دبیره تبدیل نشد", Toast.LENGTH_SHORT).show()
+                } else {
+                    letters.clear()
+                    letters.addAll(glyphs.take(MAX_LETTERS))
+                    markDirty()
+                    applyMode()
+                    buildScriptStrip()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     /** هر نویسه به‌همراه نشانه‌های ترکیبی‌اش یک «حرف» حساب می‌شود. */
@@ -786,11 +802,10 @@ class FreeDesignActivity : AppCompatActivity() {
         kbScroll.layoutParams = kbScroll.layoutParams.apply {
             height = (resources.displayMetrics.heightPixels * 0.34f).toInt().coerceAtLeast(dp(200))
         }
-        // نوشته و کیبورد با فونت پیش‌فرض انتخاب‌شدهٔ اپلیکیشن نمایش داده می‌شوند.
-        val appTypeface = FreeDesignTextDialog.appTypeface(this)
-        kbInput.typeface = appTypeface
+        // نوشته و کیبورد با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شوند
+        kbInput.typeface = canvas.letterTypeface
         kbInput.showSoftInputOnFocus = false
-        kbView.setFontTypeface(appTypeface)
+        kbView.setFontTypeface(canvas.letterTypeface)
         kbView.setCharacterTextColor(TextColorManager.getColor(this))
 
         findViewById<Button>(R.id.freeKbDone).setOnClickListener { closeKeyboardPanel() }
@@ -873,9 +888,6 @@ class FreeDesignActivity : AppCompatActivity() {
         sliderCol.visibility = View.GONE
         findViewById<View>(R.id.actionScroll).visibility = View.GONE
 
-        val appTypeface = FreeDesignTextDialog.appTypeface(this)
-        kbInput.typeface = appTypeface
-        kbView.setFontTypeface(appTypeface)
         kbInternal = true
         kbInput.setText(BookPahlavi.forInsert(letters.joinToString("")))
         kbInternal = false
@@ -890,7 +902,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun closeKeyboardPanel() {
         if (!::kbPanel.isInitialized || kbPanel.visibility != View.VISIBLE) return
         kbPanel.visibility = View.GONE
-        findViewById<View>(R.id.penScroll).visibility = View.GONE
+        findViewById<View>(R.id.penScroll).visibility = View.VISIBLE
         sliderCol.visibility = View.VISIBLE
         findViewById<View>(R.id.actionScroll).visibility = View.VISIBLE
         hideSystemIme()
@@ -1042,68 +1054,6 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         penPreviews[pen.id] = bmp
         return bmp
-    }
-
-    /** انتخاب همهٔ قلم‌ها در یک آیکون واحد؛ پیش‌نمایش واقعی هر قلم هم نمایش داده می‌شود. */
-    private fun showPenPicker() {
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density + 0.5f).toInt()
-
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply {
-            columnCount = 3
-            useDefaultMargins = false
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("قلم‌ها (${FreeDesignPens.all.size})")
-            .setView(scroll)
-            .setNegativeButton("بستن", null)
-            .create()
-
-        for (pen in FreeDesignPens.all) {
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(color(R.attr.appBackground))
-                    setStroke(dp(1), if (canvas.pen.id == pen.id) color(R.attr.appAccent) else color(R.attr.appSecondaryText))
-                }
-                setOnClickListener {
-                    canvas.pen = pen
-                    canvas.tool = FreeDesignCanvasView.Tool.DRAW
-                    updateMoveButton()
-                    updateEraserButton()
-                    refreshPenSelection()
-                    dialog.dismiss()
-                }
-            }
-            val preview = ImageView(this).apply {
-                setImageBitmap(penPreview(pen))
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = pen.title
-            }
-            cell.addView(preview, LinearLayout.LayoutParams(dp(92), dp(58)))
-            cell.addView(TextView(this).apply {
-                text = pen.title
-                textSize = 10f
-                gravity = Gravity.CENTER
-                setTextColor(color(R.attr.appText))
-                maxLines = 1
-                setPadding(0, dp(3), 0, 0)
-            })
-            val lp = GridLayout.LayoutParams().apply {
-                width = 0
-                height = GridLayout.LayoutParams.WRAP_CONTENT
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            }
-            grid.addView(cell, lp)
-        }
-        scroll.addView(grid, ScrollView.LayoutParams(-1, -2))
-        dialog.show()
     }
 
     private fun buildPens() {
@@ -1286,9 +1236,6 @@ class FreeDesignActivity : AppCompatActivity() {
             FreeDesignIcons.Icon.ERASER, "پاک‌کن",
             active = canvas.pen.kind == PenKind.ERASER
         ) { toggleEraser() }
-        iconBtn(
-            FreeDesignIcons.Icon.PEN, "انتخاب قلم‌ها"
-        ) { showPenPicker() }
         iconBtn(FreeDesignIcons.Icon.TRASH, "پاک کردن همهٔ نقاشی") { confirmClear() }
         playBtn = iconBtn(
             if (playing) FreeDesignIcons.Icon.PAUSE else FreeDesignIcons.Icon.PLAY,
@@ -1431,73 +1378,13 @@ class FreeDesignActivity : AppCompatActivity() {
         }
     }
 
-    private fun showBackgroundPresetPicker() {
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density + 0.5f).toInt()
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("طرح‌های آماده")
-            .setView(scroll)
-            .setNegativeButton("بستن", null)
-            .create()
-
-        for (preset in FreeDesignBackgroundPresets.all) {
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(color(R.attr.appBackground))
-                    setStroke(dp(1), if (canvas.bgPreset == preset.id) color(R.attr.appAccent) else color(R.attr.appSecondaryText))
-                }
-                setOnClickListener {
-                    canvas.bgBitmap = null
-                    canvas.bgPreset = preset.id
-                    bgChanged = true
-                    markDirty()
-                    canvas.invalidate()
-                    buildActions()
-                    dialog.dismiss()
-                }
-            }
-            val thumb = Bitmap.createBitmap(dp(150), dp(88), Bitmap.Config.ARGB_8888)
-            FreeDesignBackgroundPresets.draw(Canvas(thumb), thumb.width, thumb.height, preset.id, 255)
-            cell.addView(ImageView(this).apply {
-                setImageBitmap(thumb)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = preset.title
-            }, LinearLayout.LayoutParams(dp(150), dp(88)))
-            cell.addView(TextView(this).apply {
-                text = preset.title
-                textSize = 11f
-                gravity = Gravity.CENTER
-                setTextColor(color(R.attr.appText))
-                setPadding(0, dp(4), 0, dp(4))
-            })
-            grid.addView(cell, GridLayout.LayoutParams().apply {
-                width = 0
-                height = GridLayout.LayoutParams.WRAP_CONTENT
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            })
-        }
-        scroll.addView(grid, ScrollView.LayoutParams(-1, -2))
-        dialog.show()
-    }
-
     private fun pickBackground() {
-        val items = arrayOf("طرح‌های آماده و زیبا", "رنگ / گرادیان پس‌زمینه", "عکس از گالری", "حذف عکس پس‌زمینه")
+        val items = arrayOf("رنگ / گرادیان پس‌زمینه", "عکس از گالری", "حذف عکس پس‌زمینه")
         AlertDialog.Builder(this)
             .setTitle("پس‌زمینهٔ نمایش")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> showBackgroundPresetPicker()
-                    1 -> FreeDesignColorDialog.show(
+                    0 -> FreeDesignColorDialog.show(
                         this,
                         FreeDesignColorDialog.Mode.BACKGROUND,
                         canvas.bgStyle,
@@ -1505,7 +1392,6 @@ class FreeDesignActivity : AppCompatActivity() {
                     ) { style, dir ->
                         val selected = style ?: PenColorStyle.solid(color(R.attr.appSurface))
                         canvas.bgBitmap = null
-                        canvas.bgPreset = null
                         canvas.bgStyle = selected
                         canvas.bgDir = dir
                         bgChanged = true
@@ -1513,10 +1399,9 @@ class FreeDesignActivity : AppCompatActivity() {
                         canvas.invalidate()
                         buildActions()
                     }
-                    2 -> pickBg.launch("image/*")
-                    3 -> {
+                    1 -> pickBg.launch("image/*")
+                    2 -> {
                         canvas.bgBitmap = null
-                        canvas.bgPreset = null
                         bgChanged = true
                         markDirty()
                         canvas.invalidate()
@@ -1537,7 +1422,6 @@ class FreeDesignActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 canvas.bgBitmap = bmp
-                canvas.bgPreset = null
                 bgChanged = true
                 markDirty()
                 canvas.invalidate()

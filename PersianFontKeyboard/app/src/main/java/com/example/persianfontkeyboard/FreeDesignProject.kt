@@ -118,7 +118,6 @@ object FreeDesignProject {
         root.put("bgPal", canvas.bgStyle.palette)
         root.put("bgDir", canvas.bgDir)
         root.put("bgAlpha", canvas.bgAlpha)
-        root.put("bgPreset", canvas.bgPreset ?: "")
         root.put("useAppFont", useAppFont)
         root.put("penId", canvas.pen.id)
         root.put("penDefault", canvas.useDefaultPenStyle)
@@ -128,6 +127,16 @@ object FreeDesignProject {
         root.put("penSize", r4(canvas.penSize / w))
         root.put("penAlpha", canvas.penAlpha)
         root.put("symmetry", canvas.symmetry.name)
+        root.put("textAlign", canvas.textSettings.alignment)
+        root.put("textLineSpacing", canvas.textSettings.lineSpacing.toDouble())
+        root.put("textLineNumbering", canvas.textSettings.lineNumbering)
+        root.put("textEffect", canvas.textSettings.effect)
+        root.put("textShadow", canvas.textSettings.shadow)
+        root.put("textShadowRadius", canvas.textSettings.shadowRadius.toDouble())
+        root.put("textShadowDx", canvas.textSettings.shadowDx.toDouble())
+        root.put("textShadowDy", canvas.textSettings.shadowDy.toDouble())
+        root.put("textShadowColor", canvas.textSettings.shadowColor)
+        root.put("textFancyScale", canvas.textSettings.fancyScale)
 
         val base = strokesSnapshot.firstOrNull()?.startTime ?: 0L
         val arr = JSONArray()
@@ -248,7 +257,6 @@ object FreeDesignProject {
         )
         canvas.bgDir = root.optInt("bgDir", 0)
         canvas.bgAlpha = root.optInt("bgAlpha", 255)
-        canvas.bgPreset = root.optString("bgPreset", "").takeIf { it.isNotBlank() }
         canvas.pen = FreeDesignPens.byId(root.optString("penId", "marker"))
         canvas.useDefaultPenStyle = root.optBoolean("penDefault", true)
         canvas.penStyle = PenColorStyle(
@@ -262,6 +270,18 @@ object FreeDesignProject {
         } catch (_: Exception) {
             FreeDesignCanvasView.Symmetry.OFF
         }
+        canvas.textSettings = TextSettings(
+            alignment = root.optInt("textAlign", 0),
+            lineSpacing = root.optDouble("textLineSpacing", 0.0).toFloat(),
+            lineNumbering = root.optBoolean("textLineNumbering", false),
+            effect = root.optInt("textEffect", 0),
+            shadow = root.optBoolean("textShadow", false),
+            shadowRadius = root.optDouble("textShadowRadius", 5.0).toFloat(),
+            shadowDx = root.optDouble("textShadowDx", 2.0).toFloat(),
+            shadowDy = root.optDouble("textShadowDy", 2.0).toFloat(),
+            shadowColor = root.optInt("textShadowColor", android.graphics.Color.DKGRAY),
+            fancyScale = root.optInt("textFancyScale", 0)
+        )
 
         val bgFile = File(dir, BG_NAME)
         canvas.bgBitmap = if (bgFile.exists()) {

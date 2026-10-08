@@ -423,7 +423,8 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         output.text = AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-        output.gravity = if (script.rtl) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
+        TextSettingsApplier.apply(output, TextSettings.load(this))
+        output.gravity = output.gravity or Gravity.TOP
 
         note.text = if (directResult != null) {
             "این متن دبیره مستقیم از ویرایشگر اصلی درج شده و تبدیل نشده است. برای تبدیل دوباره، در کادر ورودی بنویسید یا دبیره‌ی مقصد را عوض کنید."

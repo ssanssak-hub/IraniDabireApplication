@@ -63,6 +63,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
      */
     var letterGap: Float = 0f
         set(value) { field = value.coerceIn(0f, 1.2f); invalidate() }
+
+    var textSettings: TextSettings = TextSettings()
+        set(value) { field = value; synchronized(letterLock) { letterCacheKey = null; letterCacheLines = emptyList() }; invalidate() }
+
     var letterOffsetX = 0f
     var letterOffsetY = 0f
 
@@ -75,10 +79,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var bgColor: Int
         get() = bgStyle.color
         set(value) { bgStyle = PenColorStyle.solid(value) }
-    /** طرح آمادهٔ پس‌زمینه؛ null یعنی استفاده از رنگ/گرادیان معمولی. */
-    var bgPreset: String? = null
-        set(value) { field = value; invalidate() }
-
     var bgBitmap: Bitmap? = null
         set(value) {
             field = value
@@ -340,11 +340,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             canvas.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), RectF(dx, dy, dx + dw, dy + dh), paint)
             return
         }
-
-        bgPreset?.let { presetId ->
-            if (FreeDesignBackgroundPresets.draw(canvas, w, h, presetId, bgAlpha)) return
-        }
-
         val bs = bgStyle
         val p = Paint().apply {
             style = Paint.Style.FILL
@@ -384,13 +379,28 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             alpha = letterAlpha
             textSize = size
             letterSpacing = letterGap
+            if (textSettings.shadow) setShadowLayer(textSettings.shadowRadius, textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor)
+            when (textSettings.effect) {
+                1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
+                2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)
+                3 -> typeface = Typeface.create(typeface, Typeface.BOLD_ITALIC)
+            }
         }
         val dir = if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
+        val alignment = when (textSettings.alignment) {
+            1 -> Layout.Alignment.ALIGN_CENTER
+            2 -> if (rtlLetters) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+            3 -> Layout.Alignment.ALIGN_NORMAL
+            else -> if (rtlLetters) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+        }
         return text.split('\n').map { raw ->
             val line = if (raw.isEmpty()) " " else raw
-            StaticLayout.Builder.obtain(line, 0, line.length, tp, LAYOUT_WIDTH)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            val styled = android.text.SpannableStringBuilder(line)
+            TextSettingsApplier.applySpansTo(styled, textSettings)
+            StaticLayout.Builder.obtain(styled, 0, styled.length, tp, LAYOUT_WIDTH)
+                .setAlignment(alignment)
                 .setTextDirection(dir)
+                .setLineSpacing(textSettings.lineSpacing, 1f)
                 .setIncludePad(false)
                 .build()
         }
@@ -412,7 +422,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val maxH = h * 0.9f
 
             fun key(size: Float) =
-                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterColor|$letterAlpha"
+                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterColor|$letterAlpha|${textSettings.hashCode()}"
 
             var size = letterSizePx
             var lines: List<StaticLayout>
