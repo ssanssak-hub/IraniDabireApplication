@@ -153,18 +153,61 @@ object FreeDesignPensExtra {
             }
             PenKind.TUBE -> tubePass(canvas, pts, color, size, a, pass)
             PenKind.SPARKLER -> {
-                canvas.drawPath(
-                    FreeDesignPens.smoothPath(pts),
-                    stroke(shade(color, 1f, 0.25f), a, size * 0.3f, Paint.Cap.ROUND)
+                // جرقهٔ درخشان: هستهٔ روشن + هالهٔ محو + ذرات شعاعی متراکم (حس اسپارکلر)
+                val path = FreeDesignPens.smoothPath(pts)
+                val coreColor = shade(color, 1f, 0.15f)
+                val warm = Color.HSVToColor(
+                    a,
+                    floatArrayOf(
+                        run {
+                            val hsv = FloatArray(3)
+                            Color.colorToHSV(color, hsv)
+                            hsv[0]
+                        },
+                        0.25f,
+                        1f
+                    )
                 )
-                for (pt in sampled(pts, size * 0.55f)) {
-                    val n = 4 + rng.nextInt(3)
+                // لایهٔ هالهٔ بیرونی
+                val outer = stroke(withAlpha(coreColor, (a * 0.35f).toInt()), (a * 0.35f).toInt(), size * 2.4f, Paint.Cap.ROUND)
+                outer.maskFilter = BlurMaskFilter(size * 1.35f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(path, outer)
+                // لایهٔ درخشش میانی
+                val mid = stroke(warm, (a * 0.65f).toInt(), size * 1.15f, Paint.Cap.ROUND)
+                mid.maskFilter = BlurMaskFilter(size * 0.55f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(path, mid)
+                // هستهٔ سفید/روشن
+                canvas.drawPath(path, stroke(Color.WHITE, a, size * 0.42f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(coreColor, a, size * 0.22f, Paint.Cap.ROUND))
+                // جرقه‌های شعاعی متراکم
+                val step = (size * 0.28f).coerceAtLeast(2.5f)
+                for (pt in sampled(pts, step)) {
+                    val n = 10 + rng.nextInt(8)
                     for (k in 0 until n) {
                         val ang = rng.nextFloat() * (2 * PI).toFloat()
-                        val len = size * (0.5f + rng.nextFloat() * 1.9f)
-                        val c = if (rng.nextFloat() < 0.35f) Color.WHITE else color
-                        val pa = stroke(c, (a * (0.4f + 0.6f * rng.nextFloat())).toInt(), 1.1f, Paint.Cap.ROUND)
-                        canvas.drawLine(pt.x, pt.y, pt.x + cos(ang) * len, pt.y + sin(ang) * len, pa)
+                        val len = size * (0.35f + rng.nextFloat() * 2.4f)
+                        val bright = rng.nextFloat()
+                        val c = when {
+                            bright > 0.72f -> Color.WHITE
+                            bright > 0.4f -> warm
+                            else -> coreColor
+                        }
+                        val alphaRay = (a * (0.35f + 0.65f * rng.nextFloat())).toInt().coerceIn(20, 255)
+                        val w = 0.7f + rng.nextFloat() * 1.6f
+                        val pa = stroke(c, alphaRay, w, Paint.Cap.ROUND)
+                        val ex = pt.x + cos(ang) * len
+                        val ey = pt.y + sin(ang) * len
+                        canvas.drawLine(pt.x, pt.y, ex, ey, pa)
+                        // نوک درخشان
+                        if (bright > 0.55f) {
+                            canvas.drawCircle(ex, ey, 0.9f + rng.nextFloat() * 1.4f, fill(Color.WHITE, alphaRay))
+                        }
+                    }
+                    // ذرات شناور کوچک اطراف مسیر
+                    if (rng.nextFloat() < 0.55f) {
+                        val ox = pt.x + (rng.nextFloat() - 0.5f) * size * 2.2f
+                        val oy = pt.y + (rng.nextFloat() - 0.5f) * size * 2.2f
+                        canvas.drawCircle(ox, oy, 0.8f + rng.nextFloat() * 1.8f, fill(Color.WHITE, (a * 0.7f).toInt()))
                     }
                 }
             }

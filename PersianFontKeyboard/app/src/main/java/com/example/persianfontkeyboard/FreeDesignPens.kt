@@ -55,7 +55,7 @@ object FreeDesignPens {
         DesignPen("twinkle", "ستارهٔ درخشان", PenKind.TWINKLE, 0xFF82B1FF.toInt()),
         DesignPen("tube", "لولهٔ رنگین‌کمان", PenKind.TUBE, 0xFF00C853.toInt()),
         DesignPen("candy_tube", "بادکنکی", PenKind.TUBE, 0xFFFF6FB5.toInt()),
-        DesignPen("sparkler", "جرقه", PenKind.SPARKLER, 0xFFFF80AB.toInt()),
+        DesignPen("sparkler", "جرقه", PenKind.SPARKLER, 0xFFFFE082.toInt()),
         DesignPen("flat", "تکه‌رنگ", PenKind.FLAT_BRUSH, 0xFFFFA000.toInt()),
         DesignPen("rings", "حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
         DesignPen("firework", "آتش‌بازی", PenKind.FIREWORK, 0xFFFFB74D.toInt()),
