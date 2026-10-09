@@ -270,9 +270,9 @@ jobs:
           echo "✅ فایل APK موجود است: $FILE"
 
       # ═══════════════════════════════════════════════════════
-      # ✅ ارسال APK + نوتیفیکیشن به تلگرام (ترکیبی)
+      # ✅ ارسال APK به تلگرام (یک پیام، کپشن یکپارچه)
       # ═══════════════════════════════════════════════════════
-      - name: Send APK + Notification to Telegram
+      - name: Send APK to Telegram
         working-directory: ${{ github.workspace }}
         env:
           API_ID: ${{ secrets.TELEGRAM_API_ID }}
@@ -297,33 +297,52 @@ jobs:
           session = os.environ['SESSION']
           bot_token = os.environ['BOT_TOKEN']
           chat_id = int(os.environ['TELEGRAM_CHAT_ID'])
-          changelog = os.environ.get('CHANGELOG', '')
+          changelog = os.environ.get('CHANGELOG', '').strip()
           version = os.environ['VERSION']
           build_num = os.environ['BUILD_NUM']
           apk_size = os.environ.get('APK_SIZE', 'نامشخص')
 
-          # مسیر فایل APK نسخه‌دار
           file_path = f'PersianFontKeyboard/renamed/dabire_irani_iranian_script_{version}.{build_num}.apk'
 
-          # کپشن فایل (محدود به ۱۰۲۴ کاراکتر طبق محدودیت تلگرام)
-          caption = changelog[:1024] if len(changelog) > 1024 else changelog
-
-          # متن نوتیفیکیشن جداگانه
+          # ═══════════════════════════════════════════════════════
+          # 🔹 کپشن: اطلاعات نسخه + تغییرات (با برش هوشمند)
+          # ═══════════════════════════════════════════════════════
           now = datetime.now().strftime('%Y-%m-%d %H:%M')
-          notification = (
-              f"✅ *نسخه جدید دبیره ایرانی ساخته شد!*\n\n"
-              f"📦 نسخه: `{version}.{build_num}`\n"
-              f"📊 حجم APK: {apk_size}\n\n"
-              f"🔗 [📥 دانلود از GitHub](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n\n"
-              f"📅 {now}"
+
+          header = (
+              f"📦 **دبیره ایرانی** | نسخه `{version}.{build_num}`\n"
+              f"📊 حجم: **{apk_size}**\n"
+              f"📅 {now}\n"
+              f"🔗 [📥 دانلود از GitHub]"
+              f"(https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n"
+              f"\n"
+              f"━━━━━━━━━━━━━━━━━━━━\n"
+              f"\n"
           )
+
+          # 🎯 برش هوشمند: حداکثر ۱۰۲۴ کاراکتر، ولی فقط در انتهای خط کامل
+          MAX_LEN = 1024
+          body_max_len = MAX_LEN - len(header) - 30
+
+          if len(changelog) > body_max_len:
+              truncated = changelog[:body_max_len]
+              last_newline = truncated.rfind('\n')
+              if last_newline > 0:
+                  truncated = truncated[:last_newline]
+              truncated += "\n\n... و موارد بیشتر"
+              changelog_final = truncated
+          else:
+              changelog_final = changelog
+
+          caption = header + changelog_final
 
           async def main():
               async with TelegramClient(StringSession(session), api_id, api_hash) as client:
                   await client.start(bot_token=bot_token)
 
-                  # ۱) ارسال فایل APK با کپشن تغییرات
                   print(f"📤 در حال ارسال APK: {file_path}")
+                  print(f"📏 طول کپشن: {len(caption)} کاراکتر")
+
                   await client.send_file(
                       chat_id,
                       file_path,
@@ -331,16 +350,6 @@ jobs:
                       parse_mode='md'
                   )
                   print("✅ فایل APK با موفقیت ارسال شد!")
-
-                  # ۲) ارسال نوتیفیکیشن با لینک دانلود
-                  print("📨 در حال ارسال نوتیفیکیشن...")
-                  await client.send_message(
-                      chat_id,
-                      notification,
-                      parse_mode='md',
-                      link_preview=True
-                  )
-                  print("✅ نوتیفیکیشن با موفقیت ارسال شد!")
 
           asyncio.run(main())
           PY
