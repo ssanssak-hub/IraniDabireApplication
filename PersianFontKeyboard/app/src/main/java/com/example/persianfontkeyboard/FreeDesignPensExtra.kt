@@ -44,6 +44,7 @@ object FreeDesignPensExtra {
         PenKind.CHAIN -> size * 1.05f
         PenKind.FLAME -> size * 0.85f
         PenKind.SPARKLER -> size * 0.55f
+        PenKind.COLOR_BEAM -> size * 0.22f
         PenKind.CONFETTI -> size * 0.55f
         PenKind.GALAXY -> size * 0.3f
         PenKind.DOT_MATRIX -> size * 1.0f
@@ -152,6 +153,65 @@ object FreeDesignPensExtra {
                 }
             }
             PenKind.TUBE -> tubePass(canvas, pts, color, size, a, pass)
+            PenKind.COLOR_BEAM -> {
+                // پرتو رنگین: رد نور نرم و پیوسته با موهای نوری کوتاه و متراکم (حس اسپارکلر نرم)
+                val path = FreeDesignPens.smoothPath(pts)
+                val hsv = FloatArray(3)
+                Color.colorToHSV(color, hsv)
+                val bright = Color.HSVToColor(a, floatArrayOf(hsv[0], (hsv[1] * 0.55f).coerceAtMost(0.85f), 1f))
+                val soft = Color.HSVToColor(a, floatArrayOf(hsv[0], (hsv[1] * 0.4f).coerceAtMost(0.7f), 1f))
+                // هالهٔ بیرونی نرم
+                val halo = stroke(soft, (a * 0.28f).toInt().coerceAtLeast(30), size * 3.2f, Paint.Cap.ROUND)
+                halo.maskFilter = BlurMaskFilter(size * 1.8f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(path, halo)
+                // لایهٔ درخشش رنگی
+                val glow = stroke(bright, (a * 0.55f).toInt(), size * 1.55f, Paint.Cap.ROUND)
+                glow.maskFilter = BlurMaskFilter(size * 0.7f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawPath(path, glow)
+                // هستهٔ رنگی + سفید
+                canvas.drawPath(path, stroke(bright, a, size * 0.55f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(Color.WHITE, a, size * 0.28f, Paint.Cap.ROUND))
+                // موهای نوری کوتاه و خیلی متراکم، تقریباً عمود بر مسیر
+                val step = (size * 0.18f).coerceAtLeast(1.6f)
+                val samples = sampled(pts, step)
+                for (i in samples.indices) {
+                    val pt = samples[i]
+                    // جهت تقریبی مسیر برای پخش عمود بر حرکت
+                    val tangentAng = if (i + 1 < samples.size) {
+                        kotlin.math.atan2(
+                            (samples[i + 1].y - pt.y).toDouble(),
+                            (samples[i + 1].x - pt.x).toDouble()
+                        ).toFloat()
+                    } else if (i > 0) {
+                        kotlin.math.atan2(
+                            (pt.y - samples[i - 1].y).toDouble(),
+                            (pt.x - samples[i - 1].x).toDouble()
+                        ).toFloat()
+                    } else 0f
+                    val normal = tangentAng + (PI / 2.0).toFloat()
+                    val n = 14 + rng.nextInt(10)
+                    for (k in 0 until n) {
+                        val side = if (rng.nextBoolean()) 1f else -1f
+                        val ang = normal + side * (rng.nextFloat() * 0.85f) + (rng.nextFloat() - 0.5f) * 0.35f
+                        val len = size * (0.25f + rng.nextFloat() * 1.35f)
+                        val t = rng.nextFloat()
+                        val c = when {
+                            t > 0.75f -> Color.WHITE
+                            t > 0.35f -> bright
+                            else -> soft
+                        }
+                        val alphaRay = (a * (0.25f + 0.55f * rng.nextFloat())).toInt().coerceIn(18, 255)
+                        val w = 0.45f + rng.nextFloat() * 1.1f
+                        val pa = stroke(c, alphaRay, w, Paint.Cap.ROUND)
+                        canvas.drawLine(
+                            pt.x, pt.y,
+                            pt.x + cos(ang) * len,
+                            pt.y + sin(ang) * len,
+                            pa
+                        )
+                    }
+                }
+            }
             PenKind.SPARKLER -> {
                 // جرقهٔ درخشان: هستهٔ روشن + هالهٔ محو + ذرات شعاعی متراکم (حس اسپارکلر)
                 val path = FreeDesignPens.smoothPath(pts)

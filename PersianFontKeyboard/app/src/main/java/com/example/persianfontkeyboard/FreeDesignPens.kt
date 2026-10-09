@@ -38,7 +38,8 @@ enum class PenKind {
     STITCH, SKETCH, DRIP, MOON, REED, SPRING, LACE,
     LINE_BRUSH, PATTERN_BRUSH, TILE_TEXTURE, SKETCHY, SKETCHY_LINE, SKETCH_BRUSH,
     NEON_NECKLACE, SHAPE_BRUSH, EMBOSS_BRUSH,
-    INK_BURST, PRISM_TRAIL, BUBBLE_FOAM, SAKURA_TRAIL, COMET_DUST
+    INK_BURST, PRISM_TRAIL, BUBBLE_FOAM, SAKURA_TRAIL, COMET_DUST,
+    COLOR_BEAM
 }
 
 object FreeDesignPens {
@@ -56,6 +57,7 @@ object FreeDesignPens {
         DesignPen("tube", "لولهٔ رنگین‌کمان", PenKind.TUBE, 0xFF00C853.toInt()),
         DesignPen("candy_tube", "بادکنکی", PenKind.TUBE, 0xFFFF6FB5.toInt()),
         DesignPen("sparkler", "جرقه", PenKind.SPARKLER, 0xFFFFE082.toInt()),
+        DesignPen("color_beam", "پرتو رنگین", PenKind.COLOR_BEAM, 0xFFFF80AB.toInt()),
         DesignPen("flat", "تکه‌رنگ", PenKind.FLAT_BRUSH, 0xFFFFA000.toInt()),
         DesignPen("rings", "حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
         DesignPen("firework", "آتش‌بازی", PenKind.FIREWORK, 0xFFFFB74D.toInt()),
@@ -507,7 +509,7 @@ object FreeDesignPens {
             PenKind.SKETCHY, PenKind.SKETCHY_LINE, PenKind.SKETCH_BRUSH,
             PenKind.NEON_NECKLACE, PenKind.SHAPE_BRUSH, PenKind.EMBOSS_BRUSH,
             PenKind.INK_BURST, PenKind.PRISM_TRAIL, PenKind.BUBBLE_FOAM,
-            PenKind.SAKURA_TRAIL, PenKind.COMET_DUST ->
+            PenKind.SAKURA_TRAIL, PenKind.COMET_DUST, PenKind.COLOR_BEAM ->
                 FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
