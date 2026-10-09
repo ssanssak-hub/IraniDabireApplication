@@ -48,6 +48,15 @@
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
+            android:id="@+id/btnAnimatedPenSettings"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_edit"
+            android:contentDescription="تنظیمات قلم متحرک"
+            android:tint="?attr/appToolbarText" />
+
+        <ImageButton
             android:id="@+id/btnMore"
             android:layout_width="40dp"
             android:layout_height="40dp"
