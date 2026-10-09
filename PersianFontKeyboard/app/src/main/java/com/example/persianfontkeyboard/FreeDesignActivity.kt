@@ -50,28 +50,13 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * طراحی آزاد.
- *
- * ارتقاها نسبت به نسخهٔ قبل:
- *  - پاک‌کن، حالت تقارن، پیش‌نمایش واقعی هر قلم
- *  - حروف با ترتیب دلخواه و تکراری (مثلاً «آآ») + نوشتن متن با تبدیل خودکار به دبیره
- *  - ذخیرهٔ «پروژهٔ قابل ویرایش» و بازکردن دوبارهٔ آن از گالری
- *  - پیش‌نویس خودکار؛ با بسته‌شدن ناگهانی برنامه طراحی از بین نمی‌رود
- *  - خروجی PNG شفاف، استیکر ثابت و متحرک (WebP واقعی)، کیفیت ۱× یا ۲×
- *  - ذخیره در گالری گوشی، هشدار خروج بدون ذخیره
- *  - ساخت خروجی متحرک روی ترد پس‌زمینه، بدون مکث‌های طولانی و با ماندن فریم آخر
- *  - پیش‌نمایش زندهٔ قلم‌های متحرک در نوار قلم (۱۴fps، بافر مشترک)
- *  - ★ قلم‌های متحرک با قاب نئونی بنفش، بج پخش و نبض زنده، کاملاً از قلم‌های ثابت متمایزند
+ * طراحی آزاد — نسخهٔ نهایی با دو دکمهٔ جدا برای قلم‌های ثابت و متحرک.
  */
 class FreeDesignActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PROJECT = "free_design_project_dir"
-
-        /** متنی که از صفحهٔ اصلی یا مبدل دبیره به طراحی آزاد فرستاده می‌شود. */
         const val EXTRA_TEXT = "free_design_text"
-
-        /** نام دبیره (AncientScript.name) برای متن فرستاده‌شده؛ اگر خالی باشد از روی خود متن تشخیص داده می‌شود. */
         const val EXTRA_SCRIPT = "free_design_script"
         private const val PREFS = "free_design_prefs"
         private const val KEY_SCALE = "export_scale"
@@ -79,9 +64,7 @@ class FreeDesignActivity : AppCompatActivity() {
         private const val APP_KEYBOARD_TITLE = "کیبورد اپلیکیشن"
         private const val MAX_LETTERS = 200
 
-        /** رنگ مخصوص قاب قلم‌های متحرک (بنفش نئونی). */
         private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()
-        /** رنگ پس‌زمینهٔ کم‌رنگ کاشی قلم متحرک. */
         private const val ANIM_BG_COLOR = 0x332D1052
     }
 
@@ -111,7 +94,6 @@ class FreeDesignActivity : AppCompatActivity() {
     private var eraserBtn: ImageButton? = null
     private var penBeforeEraser: DesignPen? = null
 
-    /** true یعنی به‌جای دبیره‌های باستانی، «کیبورد اپلیکیشن» انتخاب شده و حروف از خود کیبورد می‌آیند. */
     private var appKeyboardMode = false
 
     private lateinit var kbPanel: View
@@ -122,19 +104,14 @@ class FreeDesignActivity : AppCompatActivity() {
     private var kbLoaded = false
     private var kbLoading = false
 
-    /** true وقتی تنظیمات متن از خود پروژهٔ بازشده آمده‌اند و نباید با تنظیمات سراسری جایگزین شوند. */
     private var projectTextSettings = false
-
-    /** دبیره‌ای که کیبورد اپلیکیشن باید هنگام باز شدن روی بخش آن بایستد (null = آخرین بخش استفاده‌شده). */
     private var kbStartScript: AncientScript? = null
     private var kbBlocks: List<ScriptBlock> = emptyList()
 
-    /** وضعیت نمایش نوارها پیش از باز شدن پنل کیبورد؛ بعد از بستن همان‌طور برمی‌گردد. */
     private var savedPenVisibility = View.GONE
     private var savedSliderVisibility = View.VISIBLE
     private var savedActionVisibility = View.VISIBLE
 
-    /** وضعیت دقیق نوارهای رابط قبل از مخفی‌سازی با دکمهٔ کنار عنوان. */
     private var freeControlsHidden = false
     private var savedFreeScriptVisibility = View.VISIBLE
     private var savedFreePenVisibility = View.GONE
@@ -142,12 +119,15 @@ class FreeDesignActivity : AppCompatActivity() {
     private var savedFreeActionVisibility = View.VISIBLE
     private var kbLetterMode = true
     private var kbInternal = false
-    /** شناسهٔ متن مستقل که مستقیماً از کیبورد اپلیکیشن ویرایش می‌شود. */
     private var kbAdvancedTextId: Long? = null
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
     private val penPreviews = HashMap<String, Bitmap>()
 
-    // ---------- ★ پیش‌نمایش زندهٔ قلم‌های متحرک ----------
+    /** ★ فیلتر نوار قلم: NONE بسته، FIXED قلم‌های ثابت، ANIMATED قلم‌های متحرک. */
+    private enum class PenStripFilter { NONE, FIXED, ANIMATED }
+    private var penStripFilter = PenStripFilter.NONE
+
+    // ---------- پیش‌نمایش زندهٔ قلم‌های متحرک ----------
     private val animPreviewHandler = Handler(Looper.getMainLooper())
     private var animPreviewRunnable: Runnable? = null
     private val animPreviewBitmaps = HashMap<String, Bitmap>()
@@ -211,7 +191,7 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.onLettersMoved = { markDirty() }
 
         buildScriptStrip()
-        buildPens()
+        // نوار قلم در ابتدا بسته است
         findViewById<View>(R.id.penScroll).visibility = View.GONE
         buildSliders()
         buildActions()
@@ -236,15 +216,14 @@ class FreeDesignActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // تنظیمات متنِ یک پروژهٔ بازشده با هر بازگشت به صفحه دوباره با تنظیمات سراسری عوض نشود
         if (::canvas.isInitialized && !projectTextSettings) canvas.textSettings = TextSettings.load(this)
-        // ★ اگر نوار قلم باز بود، حلقهٔ پیش‌نمایش زنده دوباره روشن شود
-        if (findViewById<View>(R.id.penScroll)?.visibility == View.VISIBLE) startAnimatedPreviews()
+        if (findViewById<View>(R.id.penScroll)?.visibility == View.VISIBLE
+            && penStripFilter == PenStripFilter.ANIMATED
+        ) startAnimatedPreviews()
     }
 
     override fun onPause() {
         super.onPause()
-        // ★ با رفتن به پس‌زمینه، حلقهٔ پیش‌نمایش متوقف شود
         stopAnimatedPreviews()
     }
 
@@ -254,7 +233,6 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // ★ آزادسازی منابع پیش‌نمایش
         stopAnimatedPreviews()
         for (b in animPreviewBitmaps.values) if (!b.isRecycled) b.recycle()
         animPreviewBitmaps.clear()
@@ -286,7 +264,6 @@ class FreeDesignActivity : AppCompatActivity() {
             .show()
     }
 
-    /** اگر تغییر ذخیره‌نشده هست، قبل از جایگزینی طراحی فعلی می‌پرسد. */
     private fun confirmDiscardThen(action: () -> Unit) {
         if (!dirty || !hasContent()) {
             action()
@@ -514,7 +491,6 @@ class FreeDesignActivity : AppCompatActivity() {
             .show()
     }
 
-    /** ساخت کارت کتیبه‌ای از حروف فعلی بوم یا متن ورودی. */
     private fun showInscriptionDialog() {
         val source = when {
             letters.isNotEmpty() -> letters.joinToString("")
@@ -610,7 +586,6 @@ class FreeDesignActivity : AppCompatActivity() {
 
     // ---------- نوار مدل / دبیره / حروف ----------
 
-    /** ابزارهای علامت‌گذاری‌شده در رابط طراحی آزاد را یکجا مخفی/ظاهر می‌کند. */
     private fun toggleFreeDesignControls() {
         val script = findViewById<View>(R.id.scriptStrip)
         val pens = findViewById<View>(R.id.penScroll)
@@ -672,10 +647,6 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun letterChipLabel(): String =
         if (letters.isEmpty()) "انتخاب حرف" else "حروف (${letters.size})"
 
-    /**
-     * جهت نوشتن: برای دبیره‌های باستانی از خود دبیره؛ برای «کیبورد اپلیکیشن» از روی نویسه‌های نوشته‌شده
-     * (پهلوی کتابیِ بخش خصوصی هم راست‌به‌چپ حساب می‌شود) و اگر هنوز چیزی نیست از خطِ فعلی کیبورد.
-     */
     private fun computeRtl(): Boolean {
         if (!appKeyboardMode) return selectedScript.rtl
         var strongRtl = false
@@ -753,10 +724,6 @@ class FreeDesignActivity : AppCompatActivity() {
             .show()
     }
 
-    /**
-     * انتخاب حرف به‌صورت «لمس برای افزودن»: هر لمس یک حرف به انتهای ردیف اضافه می‌کند،
-     * پس حرف تکراری و ترتیب دلخواه ممکن است.
-     */
     private fun showLetterPicker() {
         if (appKeyboardMode) {
             openKeyboardPanel(letterMode = true)
@@ -888,7 +855,6 @@ class FreeDesignActivity : AppCompatActivity() {
             .show()
     }
 
-    /** فقط فارسی/عربی/لاتین و علامت‌ها؛ اگر متن خودش نویسهٔ دبیره‌ای باشد نباید دوباره تبدیل شود. */
     private fun isPlainText(text: String): Boolean {
         var i = 0
         while (i < text.length) {
@@ -902,9 +868,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return true
     }
 
-    /**
-     * متن فارسی/لاتین را می‌گیرد، با همان مبدل برنامه به دبیره برمی‌گرداند و حروفش را روی بوم می‌گذارد.
-     */
     private fun showTypeTextDialog() {
         if (appKeyboardMode) {
             openKeyboardPanel(letterMode = false)
@@ -974,7 +937,6 @@ class FreeDesignActivity : AppCompatActivity() {
         }
     }
 
-    /** هر نویسه به‌همراه نشانه‌های ترکیبی‌اش یک «حرف» حساب می‌شود. */
     private fun splitClusters(text: String): List<String> {
         val out = ArrayList<String>()
         var i = 0
@@ -1001,7 +963,6 @@ class FreeDesignActivity : AppCompatActivity() {
 
     // ---------- کیبورد اپلیکیشن ----------
 
-    /** محدوده‌های یونی‌کد هر دبیرهٔ باستانی؛ برای پیدا کردن بخش مربوطش در کیبورد. */
     private fun scriptRanges(script: AncientScript): List<IntRange> = when (script) {
         AncientScript.OLD_PERSIAN -> listOf(0x103A0..0x103DF)
         AncientScript.AVESTAN -> listOf(0x10B00..0x10B3F)
@@ -1014,7 +975,6 @@ class FreeDesignActivity : AppCompatActivity() {
         else -> emptyList()
     }
 
-    /** نام بخشی از کیبورد که بیشترین نویسه‌های این دبیره را دارد (یا null). */
     private fun blockNameFor(blocks: List<ScriptBlock>, script: AncientScript): String? {
         val ranges = scriptRanges(script)
         if (ranges.isEmpty()) return null
@@ -1030,9 +990,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return best?.name
     }
 
-    /**
-     * از داخل پنجرهٔ «انتخاب حرف» یا «نوشتن متن» یک دبیره صدا زده می‌شود.
-     */
     private fun switchToAppKeyboard(letterMode: Boolean) {
         kbStartScript = if (appKeyboardMode) null else selectedScript
         appKeyboardMode = true
@@ -1081,7 +1038,6 @@ class FreeDesignActivity : AppCompatActivity() {
         }
     }
 
-    /** خواندن حروف فونت فقط بار اول که کیبورد باز می‌شود. */
     private fun ensureKeyboardLoaded() {
         if (kbLoaded || kbLoading) return
         kbLoading = true
@@ -1242,7 +1198,7 @@ class FreeDesignActivity : AppCompatActivity() {
         updateKbInputDirection()
     }
 
-    // ---------- دریافت متن از منوی اصلی یا مبدل دبیره ----------
+    // ---------- دریافت متن ----------
 
     private fun ancientScriptOf(cp: Int): AncientScript? = when (cp) {
         in 0x103A0..0x103DF -> AncientScript.OLD_PERSIAN
@@ -1318,7 +1274,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return bmp
     }
 
-    /** نقاط نمونهٔ مشترک برای پیش‌نمایش قلم (بدون تخصیص در هر فریم). */
     private fun previewPointsFor(w: Int, h: Int): List<StrokePoint> {
         val pts = ArrayList<StrokePoint>(29)
         val n = 28
@@ -1335,16 +1290,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return pts
     }
 
-    /**
-     * پیش‌نمایش قلم متحرک روی همان بیت‌مپ قبلی بازنویسی می‌شود (بدون تخصیص تازه)
-     * تا حلقهٔ ~۱۴fps فشار GC نسازد.
-     *
-     * ★ قلم‌های متحرک کاملاً از قلم‌های ثابت قابل تشخیص‌اند:
-     *   - پس‌زمینهٔ بنفش کم‌رنگ
-     *   - قاب نئونی بنفش که نبض می‌زند
-     *   - بج «پخش» در گوشهٔ بالا-راست
-     *   - خط موجی با آلفای نبض‌دار
-     */
     private fun renderAnimatedPreview(pen: DesignPen, timeMs: Long): Bitmap {
         val w = dp(64)
         val h = dp(34)
@@ -1360,14 +1305,12 @@ class FreeDesignActivity : AppCompatActivity() {
         val r = dp(10).toFloat()
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
 
-        // پس‌زمینهٔ بنفش کم‌رنگ مخصوص قلم متحرک
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ANIM_BG_COLOR
             style = Paint.Style.FILL
         }
         c.drawRoundRect(rect, r, r, bgPaint)
 
-        // قاب نئونی نبض‌دار
         val pulse = 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(timeMs / 280.0)).toFloat()
         val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -1377,13 +1320,11 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         c.drawRoundRect(rect, r, r, framePaint)
 
-        // خط موجی با آلفای نبض‌دار
         val pts = previewPointsFor(w, h)
         val seed = ((timeMs / 60L).toInt()) xor pen.id.hashCode()
         val lineAlpha = (210 + 45 * pulse).toInt().coerceIn(0, 255)
         FreeDesignPens.draw(c, pts, pen, pen.preview, h * 0.2f, lineAlpha, Random(seed))
 
-        // بج پخش در گوشهٔ بالا-راست
         val badgeR = dp(6).toFloat()
         val bx = w - badgeR - dp(2).toFloat()
         val by = badgeR + dp(2).toFloat()
@@ -1417,7 +1358,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return bmp
     }
 
-    /** حلقهٔ پیش‌نمایش زنده را روشن می‌کند (idempotent). */
     private fun startAnimatedPreviews() {
         if (animPreviewRunnable != null) return
         val runnable = object : Runnable {
@@ -1431,7 +1371,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     anyAnim = true
                     img.setImageBitmap(renderAnimatedPreview(FreeDesignPens.byId(id), animPreviewTick))
                 }
-                if (anyAnim) animPreviewHandler.postDelayed(this, 70L)   // ~14fps
+                if (anyAnim) animPreviewHandler.postDelayed(this, 70L)
                 else animPreviewRunnable = null
             }
         }
@@ -1439,16 +1379,28 @@ class FreeDesignActivity : AppCompatActivity() {
         animPreviewHandler.post(runnable)
     }
 
-    /** حلقه را متوقف می‌کند. */
     private fun stopAnimatedPreviews() {
         animPreviewRunnable?.let { animPreviewHandler.removeCallbacks(it) }
         animPreviewRunnable = null
     }
 
+    /** ★ نوار قلم را بر اساس فیلتر جاری می‌سازد. */
     private fun buildPens() {
         penRow.removeAllViews()
         penViews.clear()
-        for (pen in FreeDesignPens.all.filter { it.kind != PenKind.ERASER }) {
+        if (penStripFilter == PenStripFilter.NONE) return
+
+        val pens = when (penStripFilter) {
+            PenStripFilter.FIXED -> FreeDesignPens.all.filter {
+                it.kind != PenKind.ERASER && !it.id.startsWith("anim_")
+            }
+            PenStripFilter.ANIMATED -> FreeDesignPens.all.filter {
+                it.kind != PenKind.ERASER && it.id.startsWith("anim_")
+            }
+            PenStripFilter.NONE -> return
+        }
+
+        for (pen in pens) {
             val wrap = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -1456,7 +1408,6 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             val isAnimatedPen = pen.id.startsWith("anim_")
             val img = ImageView(this).apply {
-                // ★ قلم متحرک از همان لحظهٔ اول با استایل مخصوص خودش نشان داده می‌شود
                 setImageBitmap(
                     if (isAnimatedPen) renderAnimatedPreview(pen, SystemClock.uptimeMillis())
                     else penPreview(pen)
@@ -1488,6 +1439,23 @@ class FreeDesignActivity : AppCompatActivity() {
             penRow.addView(wrap)
         }
         refreshPenSelection()
+    }
+
+    /** ★ تغییر فیلتر نوار قلم: همان فیلتر → بستن؛ فیلتر دیگر یا بسته → باز کردن. */
+    private fun togglePenStrip(target: PenStripFilter) {
+        val strip = findViewById<View>(R.id.penScroll)
+        if (penStripFilter == target) {
+            penStripFilter = PenStripFilter.NONE
+            strip.visibility = View.GONE
+            stopAnimatedPreviews()
+        } else {
+            penStripFilter = target
+            strip.visibility = View.VISIBLE
+            buildPens()
+            if (target == PenStripFilter.ANIMATED) startAnimatedPreviews()
+            else stopAnimatedPreviews()
+        }
+        buildActions()
     }
 
     private fun showAnimatedPenSettings() {
@@ -1535,7 +1503,6 @@ class FreeDesignActivity : AppCompatActivity() {
                 val modeIndex = (radioGroup.checkedRadioButtonId - 100).coerceIn(0, modes.lastIndex)
                 val seconds = (secondsInput.text.toString().toIntOrNull() ?: 3).coerceIn(1, 120)
                 prefs.edit().putString("mode", modes[modeIndex]).putInt("seconds", seconds).apply()
-                // ★ کش بوم را فوراً تازه کن (بدون نیاز به I/O در حلقهٔ رسم)
                 canvas.refreshAnimatedPenSettings()
                 canvas.invalidate()
                 Toast.makeText(this, "تنظیمات قلم متحرک ذخیره شد", Toast.LENGTH_SHORT).show()
@@ -1647,7 +1614,6 @@ class FreeDesignActivity : AppCompatActivity() {
         Toast.makeText(this, symmetryLabel(), Toast.LENGTH_SHORT).show()
     }
 
-    /** پاک‌کن مثل بقیهٔ ابزارها یک آیکون است؛ با لمس دوباره به قلم قبلی برمی‌گردد. */
     private fun toggleEraser() {
         if (canvas.pen.kind == PenKind.ERASER) {
             canvas.pen = penBeforeEraser ?: FreeDesignPens.default
@@ -1696,7 +1662,6 @@ class FreeDesignActivity : AppCompatActivity() {
             }.setNegativeButton("انصراف", null).show()
     }
 
-    /** همان کیبورد مشترک برنامه را برای ویرایش متن مستقل باز می‌کند. */
     private fun openKeyboardForAdvancedText(id: Long, initialText: String) {
         kbAdvancedTextId = id
         appKeyboardMode = true
@@ -1922,17 +1887,20 @@ class FreeDesignActivity : AppCompatActivity() {
         iconBtn(FreeDesignIcons.Icon.GRID, "گرید و خط‌کش") { toggleGridGuides() }
         iconBtn(FreeDesignIcons.Icon.TEMPLATE, "قالب اندازهٔ بوم") { showCanvasTemplates() }
         iconBtn(FreeDesignIcons.Icon.FAVORITES, "رنگ‌ها و قلم‌های محبوب") { showFavorites() }
+
+        // ★ دو دکمهٔ جدا برای قلم‌های ثابت و متحرک
         iconBtn(
             FreeDesignIcons.Icon.PEN,
-            "قلم‌ها (${FreeDesignPens.all.count { it.kind != PenKind.ERASER }})",
-            active = findViewById<View>(R.id.penScroll).visibility == View.VISIBLE
-        ) {
-            val strip = findViewById<View>(R.id.penScroll)
-            val show = strip.visibility != View.VISIBLE
-            strip.visibility = if (show) View.VISIBLE else View.GONE
-            if (show) startAnimatedPreviews() else stopAnimatedPreviews()
-            buildActions()
-        }
+            "قلم‌های ثابت",
+            active = penStripFilter == PenStripFilter.FIXED
+        ) { togglePenStrip(PenStripFilter.FIXED) }
+
+        iconBtn(
+            FreeDesignIcons.Icon.ANIMATED_PEN,
+            "قلم‌های متحرک",
+            active = penStripFilter == PenStripFilter.ANIMATED
+        ) { togglePenStrip(PenStripFilter.ANIMATED) }
+
         eraserBtn = iconBtn(
             FreeDesignIcons.Icon.ERASER, "پاک‌کن",
             active = canvas.pen.kind == PenKind.ERASER
@@ -2198,7 +2166,6 @@ class FreeDesignActivity : AppCompatActivity() {
         return true
     }
 
-    /** کادر دور بخش‌های غیرشفاف تصویر (برای بریدن حاشیهٔ خالی استیکر). */
     private fun contentBounds(bmp: Bitmap): Rect? {
         val w = bmp.width
         val h = bmp.height
@@ -2352,7 +2319,6 @@ class FreeDesignActivity : AppCompatActivity() {
         }
     }
 
-    /** فریم‌ها روی ترد پس‌زمینه ساخته می‌شوند؛ ترد اصلی قفل نمی‌شود. */
     private fun captureFrames(fps: Int, sticker: Boolean): List<Bitmap> {
         val w = canvas.width.coerceAtLeast(1)
         val h = canvas.height.coerceAtLeast(1)
