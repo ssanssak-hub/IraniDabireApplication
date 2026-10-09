@@ -9,8 +9,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -59,6 +61,7 @@ import kotlin.random.Random
  *  - ذخیره در گالری گوشی، هشدار خروج بدون ذخیره
  *  - ساخت خروجی متحرک روی ترد پس‌زمینه، بدون مکث‌های طولانی و با ماندن فریم آخر
  *  - پیش‌نمایش زندهٔ قلم‌های متحرک در نوار قلم (۱۴fps، بافر مشترک)
+ *  - ★ قلم‌های متحرک با قاب نئونی بنفش، بج پخش و نبض زنده، کاملاً از قلم‌های ثابت متمایزند
  */
 class FreeDesignActivity : AppCompatActivity() {
 
@@ -75,6 +78,11 @@ class FreeDesignActivity : AppCompatActivity() {
         private const val KEY_KB_SCRIPT = "keyboard_last_script"
         private const val APP_KEYBOARD_TITLE = "کیبورد اپلیکیشن"
         private const val MAX_LETTERS = 200
+
+        /** رنگ مخصوص قاب قلم‌های متحرک (بنفش نئونی). */
+        private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()
+        /** رنگ پس‌زمینهٔ کم‌رنگ کاشی قلم متحرک. */
+        private const val ANIM_BG_COLOR = 0x332D1052
     }
 
     private lateinit var canvas: FreeDesignCanvasView
@@ -139,7 +147,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
     private val penPreviews = HashMap<String, Bitmap>()
 
-    // ---------- ★ پچ ۲: پیش‌نمایش زندهٔ قلم‌های متحرک ----------
+    // ---------- ★ پیش‌نمایش زندهٔ قلم‌های متحرک ----------
     private val animPreviewHandler = Handler(Looper.getMainLooper())
     private var animPreviewRunnable: Runnable? = null
     private val animPreviewBitmaps = HashMap<String, Bitmap>()
@@ -230,13 +238,13 @@ class FreeDesignActivity : AppCompatActivity() {
         super.onResume()
         // تنظیمات متنِ یک پروژهٔ بازشده با هر بازگشت به صفحه دوباره با تنظیمات سراسری عوض نشود
         if (::canvas.isInitialized && !projectTextSettings) canvas.textSettings = TextSettings.load(this)
-        // ★ پچ ۲: اگر نوار قلم باز بود، حلقهٔ پیش‌نمایش زنده دوباره روشن شود
+        // ★ اگر نوار قلم باز بود، حلقهٔ پیش‌نمایش زنده دوباره روشن شود
         if (findViewById<View>(R.id.penScroll)?.visibility == View.VISIBLE) startAnimatedPreviews()
     }
 
     override fun onPause() {
         super.onPause()
-        // ★ پچ ۲: با رفتن به پس‌زمینه، حلقهٔ پیش‌نمایش متوقف شود
+        // ★ با رفتن به پس‌زمینه، حلقهٔ پیش‌نمایش متوقف شود
         stopAnimatedPreviews()
     }
 
@@ -246,7 +254,7 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // ★ پچ ۲: آزادسازی منابع پیش‌نمایش
+        // ★ آزادسازی منابع پیش‌نمایش
         stopAnimatedPreviews()
         for (b in animPreviewBitmaps.values) if (!b.isRecycled) b.recycle()
         animPreviewBitmaps.clear()
@@ -1328,8 +1336,14 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     /**
-     * پیش‌نمایش قلم متحرک را روی همان بیت‌مپ قبلی می‌کشد (بدون تخصیص تازه)
+     * پیش‌نمایش قلم متحرک روی همان بیت‌مپ قبلی بازنویسی می‌شود (بدون تخصیص تازه)
      * تا حلقهٔ ~۱۴fps فشار GC نسازد.
+     *
+     * ★ قلم‌های متحرک کاملاً از قلم‌های ثابت قابل تشخیص‌اند:
+     *   - پس‌زمینهٔ بنفش کم‌رنگ
+     *   - قاب نئونی بنفش که نبض می‌زند
+     *   - بج «پخش» در گوشهٔ بالا-راست
+     *   - خط موجی با آلفای نبض‌دار
      */
     private fun renderAnimatedPreview(pen: DesignPen, timeMs: Long): Bitmap {
         val w = dp(64)
@@ -1342,9 +1356,64 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         val c = Canvas(bmp)
         c.drawColor(0, PorterDuff.Mode.CLEAR)
+
+        val r = dp(10).toFloat()
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+
+        // پس‌زمینهٔ بنفش کم‌رنگ مخصوص قلم متحرک
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ANIM_BG_COLOR
+            style = Paint.Style.FILL
+        }
+        c.drawRoundRect(rect, r, r, bgPaint)
+
+        // قاب نئونی نبض‌دار
+        val pulse = 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(timeMs / 280.0)).toFloat()
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            color = ANIM_FRAME_COLOR
+            alpha = (170 + 85 * pulse).toInt().coerceIn(0, 255)
+        }
+        c.drawRoundRect(rect, r, r, framePaint)
+
+        // خط موجی با آلفای نبض‌دار
         val pts = previewPointsFor(w, h)
         val seed = ((timeMs / 60L).toInt()) xor pen.id.hashCode()
-        FreeDesignPens.draw(c, pts, pen, pen.preview, h * 0.2f, 255, Random(seed))
+        val lineAlpha = (210 + 45 * pulse).toInt().coerceIn(0, 255)
+        FreeDesignPens.draw(c, pts, pen, pen.preview, h * 0.2f, lineAlpha, Random(seed))
+
+        // بج پخش در گوشهٔ بالا-راست
+        val badgeR = dp(6).toFloat()
+        val bx = w - badgeR - dp(2).toFloat()
+        val by = badgeR + dp(2).toFloat()
+
+        val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ANIM_FRAME_COLOR
+            style = Paint.Style.FILL
+        }
+        c.drawCircle(bx, by, badgeR, badgeBg)
+
+        val badgeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1).toFloat()
+            color = Color.WHITE
+        }
+        c.drawCircle(bx, by, badgeR, badgeStroke)
+
+        val tri = Path().apply {
+            val tr = badgeR * 0.55f
+            moveTo(bx - tr * 0.4f, by - tr)
+            lineTo(bx + tr, by)
+            lineTo(bx - tr * 0.4f, by + tr)
+            close()
+        }
+        val triPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        c.drawPath(tri, triPaint)
+
         return bmp
     }
 
@@ -1385,8 +1454,13 @@ class FreeDesignActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(dp(4), 0, dp(4), 0)
             }
+            val isAnimatedPen = pen.id.startsWith("anim_")
             val img = ImageView(this).apply {
-                setImageBitmap(penPreview(pen))
+                // ★ قلم متحرک از همان لحظهٔ اول با استایل مخصوص خودش نشان داده می‌شود
+                setImageBitmap(
+                    if (isAnimatedPen) renderAnimatedPreview(pen, SystemClock.uptimeMillis())
+                    else penPreview(pen)
+                )
                 setPadding(dp(2), dp(2), dp(2), dp(2))
                 contentDescription = pen.title
             }
@@ -1461,7 +1535,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 val modeIndex = (radioGroup.checkedRadioButtonId - 100).coerceIn(0, modes.lastIndex)
                 val seconds = (secondsInput.text.toString().toIntOrNull() ?: 3).coerceIn(1, 120)
                 prefs.edit().putString("mode", modes[modeIndex]).putInt("seconds", seconds).apply()
-                // ★ پچ ۱: کش بوم را فوراً تازه کن (بدون نیاز به I/O در حلقهٔ رسم)
+                // ★ کش بوم را فوراً تازه کن (بدون نیاز به I/O در حلقهٔ رسم)
                 canvas.refreshAnimatedPenSettings()
                 canvas.invalidate()
                 Toast.makeText(this, "تنظیمات قلم متحرک ذخیره شد", Toast.LENGTH_SHORT).show()
