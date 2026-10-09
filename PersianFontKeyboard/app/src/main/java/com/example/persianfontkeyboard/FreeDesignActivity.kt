@@ -169,6 +169,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnBackFree).setOnClickListener { tryExit() }
         findViewById<ImageButton>(R.id.btnToggleFreeDesignControls).setOnClickListener { toggleFreeDesignControls() }
+        findViewById<ImageButton>(R.id.btnAnimatedPenSettings).setOnClickListener { showAnimatedPenSettings() }
         findViewById<ImageButton>(R.id.btnMore).setOnClickListener { showMoreMenu() }
         findViewById<ImageButton>(R.id.btnGallery).setOnClickListener {
             galleryLauncher.launch(Intent(this, FreeDesignGalleryActivity::class.java))
@@ -1361,6 +1362,58 @@ class FreeDesignActivity : AppCompatActivity() {
             penRow.addView(wrap)
         }
         refreshPenSelection()
+    }
+
+    private fun showAnimatedPenSettings() {
+        val prefs = getSharedPreferences("free_design_animated_pen", MODE_PRIVATE)
+        val labels = arrayOf(
+            "قلم متحرک برای همیشه ادامه یابد",
+            "قلم متحرک پس از چند ثانیه محو شود",
+            "قلم متحرک پس از چند ثانیه متوقف شود",
+            "پس از چند ثانیه فقط اثر جانبی بماند"
+        )
+        val modes = arrayOf("forever", "fade", "stop", "trail")
+        val selected = modes.indexOf(prefs.getString("mode", "forever")).coerceAtLeast(0)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val radioGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        labels.forEachIndexed { index, label ->
+            radioGroup.addView(android.widget.RadioButton(this).apply {
+                id = 100 + index
+                text = label
+                textSize = 13f
+                isChecked = index == selected
+            })
+        }
+        content.addView(radioGroup)
+        content.addView(TextView(this).apply {
+            text = "مدت زمان به ثانیه (برای همهٔ قلم‌های متحرک)"
+            textSize = 13f
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        val secondsInput = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(prefs.getInt("seconds", 3).toString())
+            hint = "۱ تا ۱۲۰ ثانیه"
+            setSingleLine(true)
+        }
+        content.addView(secondsInput)
+        AlertDialog.Builder(this)
+            .setTitle("تنظیمات قلم متحرک")
+            .setView(content)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val modeIndex = (radioGroup.checkedRadioButtonId - 100).coerceIn(0, modes.lastIndex)
+                val seconds = (secondsInput.text.toString().toIntOrNull() ?: 3).coerceIn(1, 120)
+                prefs.edit().putString("mode", modes[modeIndex]).putInt("seconds", seconds).apply()
+                canvas.invalidate()
+                Toast.makeText(this, "تنظیمات قلم متحرک ذخیره شد", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun refreshPenSelection() {

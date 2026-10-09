@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.Canvas
@@ -639,8 +640,28 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         // نقاشی در یک لایهٔ جدا کشیده می‌شود تا پاک‌کن فقط همین لایه را پاک کند.
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         if (cutoff == null) {
-            ensureCache(w, h)
-            cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+            val animatedStrokes = strokes.filter { it.penId.startsWith("anim_") && isLayerVisible(it.layerId) }
+            if (animatedStrokes.isNotEmpty()) {
+                // قلم‌های متحرک در هر فریم مستقیماً رسم می‌شوند تا افکت‌ها زنده بمانند.
+                for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(canvas, s, null)
+                val prefs = context.getSharedPreferences("free_design_animated_pen", Context.MODE_PRIVATE)
+                val mode = prefs.getString("mode", "forever") ?: "forever"
+                val duration = prefs.getInt("seconds", 3).coerceIn(1, 120) * 1000L
+                val now = SystemClock.uptimeMillis()
+                val stillAnimating = animatedStrokes.any { s ->
+                    val age = (now - s.endTime).coerceAtLeast(0L)
+                    when (mode) {
+                        "fade" -> age < duration
+                        "stop" -> age < duration
+                        "trail" -> age < duration
+                        else -> true
+                    }
+                }
+                if (stillAnimating) postInvalidateDelayed(42L)
+            } else {
+                ensureCache(w, h)
+                cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+            }
             for (s in live) drawStroke(canvas, s, null)
         } else {
             ensureTimeline()
@@ -1047,7 +1068,38 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         if (pts.isEmpty()) return
         val strokePen = FreeDesignPens.byId(stroke.penId)
-        FreeDesignPens.drawStyled(canvas, pts, strokePen, stroke.style, stroke.size, stroke.alpha, Random(stroke.seed))
+        var drawAlpha = stroke.alpha
+        if (stroke.penId.startsWith("anim_") && cutoff != Long.MAX_VALUE) {
+            val prefs = context.getSharedPreferences("free_design_animated_pen", Context.MODE_PRIVATE)
+            val mode = prefs.getString("mode", "forever") ?: "forever"
+            val duration = prefs.getInt("seconds", 3).coerceIn(1, 120) * 1000L
+            val animationTime = cutoff ?: SystemClock.uptimeMillis()
+            val endTimeline = if (cutoff == null) stroke.endTime
+                else (norm[stroke] ?: 0L) + (stroke.endTime - stroke.startTime)
+            val age = (animationTime - endTimeline).coerceAtLeast(0L)
+            val phase = animationTime.toDouble()
+            when (mode) {
+                "fade" -> {
+                    if (age >= duration) return
+                    drawAlpha = (stroke.alpha * (1f - age.toFloat() / duration).coerceIn(0f, 1f)).toInt()
+                }
+                "stop" -> {
+                    if (age < duration) {
+                        val pulse = 0.78f + 0.22f * kotlin.math.abs(kotlin.math.sin(phase / 180.0)).toFloat()
+                        drawAlpha = (stroke.alpha * pulse).toInt()
+                    }
+                }
+                "trail" -> {
+                    drawAlpha = if (age >= duration) (stroke.alpha * 0.30f).toInt()
+                    else (stroke.alpha * (0.62f + 0.38f * kotlin.math.abs(kotlin.math.sin(phase / 145.0)).toFloat())).toInt()
+                }
+                else -> {
+                    val pulse = 0.72f + 0.28f * kotlin.math.abs(kotlin.math.sin(phase / 165.0)).toFloat()
+                    drawAlpha = (stroke.alpha * pulse).toInt()
+                }
+            }
+        }
+        FreeDesignPens.drawStyled(canvas, pts, strokePen, stroke.style, stroke.size, drawAlpha.coerceIn(0, 255), Random(stroke.seed))
     }
 
     // ---------- تقارن ----------
