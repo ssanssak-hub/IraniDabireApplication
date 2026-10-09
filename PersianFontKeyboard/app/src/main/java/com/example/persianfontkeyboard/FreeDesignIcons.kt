@@ -22,7 +22,6 @@ import kotlin.random.Random
 
 /**
  * آیکون‌های برداری که با کد کشیده می‌شوند (بدون نیاز به فایل تصویر) و کاشی‌های پیش‌نمایش قلم‌ها.
- * هر قلم یک کاشی دارد: یک گل کوچک که با همان قلم و رنگ پیش‌فرضش کشیده شده است.
  */
 object FreeDesignIcons {
 
@@ -30,6 +29,7 @@ object FreeDesignIcons {
         UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
         SYM_OFF, SYM_H, SYM_V, SYM_QUAD,
         COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER, PEN,
+        ANIMATED_PEN,   // ★ آیکون دکمهٔ قلم‌های متحرک
         
         SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
         TAG, SHARE, EDIT, VIEW, VIEW_OFF, CLOSE, SELECT_ALL, CHECK,
@@ -37,10 +37,6 @@ object FreeDesignIcons {
         COPY, MIRROR, CURVE
     }
 
-    /**
-     * @param label متن کوچک داخل آیکون (مثلاً سرعت «2x»)
-     * @param fill سبک رنگ برای آیکون‌های رنگی (قلم، حروف، پس‌زمینه)
-     */
     fun icon(
         context: Context,
         kind: Icon,
@@ -146,6 +142,22 @@ object FreeDesignIcons {
         }
 
         private fun colors(): IntArray = fillStyle?.gradientColors() ?: FreeDesignColors.rainbowStops()
+
+        /** جرقهٔ چهارپَر برای آیکون‌های متحرک. */
+        private fun sparkle(c: Canvas, sx: Float, sy: Float, sr: Float, paint: Paint) {
+            val path = Path().apply {
+                moveTo(sx, sy - sr)
+                lineTo(sx + sr * 0.28f, sy - sr * 0.28f)
+                lineTo(sx + sr, sy)
+                lineTo(sx + sr * 0.28f, sy + sr * 0.28f)
+                lineTo(sx, sy + sr)
+                lineTo(sx - sr * 0.28f, sy + sr * 0.28f)
+                lineTo(sx - sr, sy)
+                lineTo(sx - sr * 0.28f, sy - sr * 0.28f)
+                close()
+            }
+            c.drawPath(path, paint)
+        }
 
         private fun drawIcon(c: Canvas) {
             when (kind) {
@@ -254,6 +266,7 @@ object FreeDesignIcons {
                     poly(c, line(1.8f), false, 4.5f, 18f, 9.5f, 12.5f, 13f, 16f, 16f, 13f, 19.5f, 18f)
                 }
                 Icon.PEN -> {
+                    // ★ قلم ثابت: قلم سادهٔ کج بدون جرقه
                     val p = line(1.9f)
                     c.save()
                     c.rotate(-38f, 12f, 12f)
@@ -262,6 +275,24 @@ object FreeDesignIcons {
                     c.drawLine(10f, 3.5f, 10f, 19f, p)
                     poly(c, solid(0.9f), true, 15f, 3.5f, 20f, 8.5f, 15f, 13.5f)
                     c.restore()
+                }
+                Icon.ANIMATED_PEN -> {
+                    // ★ قلم متحرک: قلم کج + جرقه‌های چهارپر اطراف
+                    val p = line(1.7f)
+                    c.save()
+                    c.rotate(-32f, 12f, 13f)
+                    // بدنهٔ قلم
+                    c.drawRoundRect(RectF(9f, 5f, 15f, 17f), 1.6f, 1.6f, p)
+                    c.drawLine(9f, 9.5f, 15f, 9.5f, p)
+                    // نوک قلم
+                    poly(c, solid(0.9f), true, 9f, 17f, 15f, 17f, 12f, 20.5f)
+                    c.restore()
+                    // جرقه‌های چهارپر (نشانهٔ حرکت)
+                    val f = solid()
+                    sparkle(c, 4.5f, 5.5f, 2.3f, f)
+                    sparkle(c, 19.5f, 8f, 1.7f, f)
+                    sparkle(c, 5.5f, 19f, 1.7f, f)
+                    sparkle(c, 20f, 17.5f, 1.4f, f)
                 }
                 Icon.ERASER -> {
                     c.save()
@@ -431,10 +462,6 @@ object FreeDesignIcons {
 
     // ---------- کاشی پیش‌نمایش قلم ----------
 
-    /**
-     * کاشی گرد با زمینهٔ مشکی و یک گل که با همین قلم کشیده شده.
-     * باید روی ترد پس‌زمینه ساخته شود (قلم‌های نوری کمی زمان‌بر هستند).
-     */
     fun penTile(context: Context, pen: DesignPen, colorStyle: PenColorStyle, sizePx: Int): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
