@@ -365,24 +365,32 @@ object FreeDesignPensExtra {
                 }
             }
             PenKind.FLAME -> {
-                for (pt in sampled(pts, size * 0.85f)) {
-                    val h = size * (1.6f + rng.nextFloat() * 2.2f)
-                    val w = size * (0.35f + rng.nextFloat() * 0.2f)
-                    val tilt = (rng.nextFloat() - 0.5f) * size * 0.9f
-                    val path = Path()
-                    path.moveTo(pt.x - w, pt.y)
-                    path.quadTo(pt.x - w * 0.3f, pt.y - h * 0.55f, pt.x + tilt, pt.y - h)
-                    path.quadTo(pt.x + w * 0.3f, pt.y - h * 0.55f, pt.x + w, pt.y)
-                    path.quadTo(pt.x, pt.y + w * 0.7f, pt.x - w, pt.y)
-                    path.close()
-                    val p = Paint(Paint.ANTI_ALIAS_FLAG)
-                    p.shader = LinearGradient(
-                        pt.x, pt.y, pt.x, pt.y - h,
-                        intArrayOf(shade(color, 1f, 0.25f), color, withAlpha(hueShift(color, -25f), 0)),
-                        floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-                    )
-                    p.alpha = a.coerceIn(0, 255)
-                    canvas.drawPath(path, p)
+                for (pt in sampled(pts, size * 0.58f)) {
+                    val h = size * (1.8f + rng.nextFloat() * 2.5f)
+                    val w = size * (0.42f + rng.nextFloat() * 0.26f)
+                    val tilt = (rng.nextFloat() - 0.5f) * size * 1.1f
+                    fun tongue(scale: Float, shift: Float, colors: IntArray) {
+                        val tw = w * scale
+                        val th = h * scale
+                        val tx = pt.x + shift
+                        val path = Path().apply {
+                            moveTo(tx - tw, pt.y)
+                            cubicTo(tx - tw * 1.15f, pt.y - th * 0.32f, tx + tilt * 0.25f, pt.y - th * 0.55f, tx + tilt, pt.y - th)
+                            cubicTo(tx + tw * 0.2f, pt.y - th * 0.62f, tx + tw * 1.12f, pt.y - th * 0.28f, tx + tw, pt.y)
+                            quadTo(tx, pt.y + tw * 0.45f, tx - tw, pt.y)
+                            close()
+                        }
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            shader = LinearGradient(tx, pt.y, tx + tilt, pt.y - th,
+                                colors, floatArrayOf(0f, 0.34f, 0.72f, 1f), Shader.TileMode.CLAMP)
+                            alpha = a.coerceIn(0, 255)
+                        }
+                        canvas.drawPath(path, paint)
+                    }
+                    // هالهٔ حرارتی، بدنهٔ نارنجی و مغز زرد/سفید؛ فرم شعله نامتقارن و زنده
+                    tongue(1.22f, 0f, intArrayOf(0x00FF3300, 0x55FF2400, 0x22FF6D00, 0x00FFD180))
+                    tongue(0.82f, -w * 0.12f, intArrayOf(0xFFFF2400.toInt(), 0xFFFF6D00.toInt(), 0xFFFFC107.toInt(), 0x00FFF59D))
+                    tongue(0.38f, w * 0.08f, intArrayOf(0xFFFF6D00.toInt(), 0xFFFFD54F.toInt(), 0xFFFFF8E1.toInt(), 0x00FFFFFF))
                 }
             }
             PenKind.SNOW -> {

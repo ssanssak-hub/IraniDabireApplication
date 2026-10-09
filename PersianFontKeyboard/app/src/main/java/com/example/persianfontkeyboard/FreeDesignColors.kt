@@ -15,13 +15,14 @@ data class PenColorStyle(
     val color: Int = Color.WHITE,
     val palette: String = ""
 ) {
-    enum class Kind { SOLID, RAINBOW, PALETTE }
+    enum class Kind { SOLID, RAINBOW, PALETTE, RANDOM }
 
     /** رنگ در فاصلهٔ dist پیکسل از ابتدای ضربه. */
     fun colorAt(dist: Float): Int = when (kind) {
         Kind.SOLID -> color
         Kind.RAINBOW -> FreeDesignColors.rainbowAt(dist)
         Kind.PALETTE -> FreeDesignColors.paletteAt(FreeDesignColors.palette(palette), dist)
+        Kind.RANDOM -> FreeDesignColors.randomAt(dist)
     }
 
     /** رنگ نماینده برای ضربه‌های خیلی کوتاه. */
@@ -34,12 +35,14 @@ data class PenColorStyle(
         Kind.SOLID -> intArrayOf(color, color)
         Kind.RAINBOW -> FreeDesignColors.rainbowStops()
         Kind.PALETTE -> FreeDesignColors.palette(palette).colors.copyOf()
+        Kind.RANDOM -> FreeDesignColors.rainbowStops()
     }
 
     companion object {
         fun solid(color: Int) = PenColorStyle(Kind.SOLID, color)
         fun rainbow() = PenColorStyle(Kind.RAINBOW)
         fun ofPalette(id: String) = PenColorStyle(Kind.PALETTE, palette = id)
+        fun random() = PenColorStyle(Kind.RANDOM)
     }
 }
 
@@ -83,6 +86,14 @@ object FreeDesignColors {
 
     private const val RAINBOW_PERIOD = 480f
     private const val PALETTE_SEGMENT = 170f
+
+    /** رنگ تصادفیِ پایدار در هر بخش کوتاه مسیر؛ در تمام قلم‌ها قابل استفاده است. */
+    fun randomAt(dist: Float): Int {
+        val bucket = floor(dist.coerceAtLeast(0f) / 14f).toInt()
+        val hue = ((bucket.toLong() * 137L + 31L) % 360L).toFloat()
+        val sat = 0.78f + ((bucket * 17 % 20).coerceAtLeast(0) / 100f)
+        return Color.HSVToColor(floatArrayOf(hue, sat.coerceAtMost(0.98f), 1f))
+    }
 
     fun rainbowAt(dist: Float): Int {
         val h = ((dist % RAINBOW_PERIOD) / RAINBOW_PERIOD) * 360f

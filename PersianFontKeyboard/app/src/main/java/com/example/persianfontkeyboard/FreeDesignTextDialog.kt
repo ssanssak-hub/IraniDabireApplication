@@ -51,13 +51,24 @@ object FreeDesignTextDialog {
             val isFormat = type == Character.FORMAT.toInt()
             when {
                 isFormat -> {}
-                isMark && out.isNotEmpty() -> out[out.size - 1] = out[out.size - 1] + piece
-                Character.isWhitespace(cp) -> if (out.isNotEmpty() && out.last() != " ") out.add(" ")
+                isMark && out.isNotEmpty() && out.last() != "\n" ->
+                    out[out.lastIndex] = out.last() + piece
+                cp == '\r'.code -> {
+                    // CRLF is treated as a single line break; a standalone CR is normalized too.
+                    if (i + len < text.length && text[i + len] == '\n') {
+                        out.add("\n")
+                        i += len
+                    } else out.add("\n")
+                }
+                cp == '\n'.code -> out.add("\n")
+                Character.isWhitespace(cp) -> {
+                    if (out.isNotEmpty() && out.last() != " " && out.last() != "\n") out.add(" ")
+                }
                 else -> out.add(piece)
             }
             i += len
         }
-        while (out.isNotEmpty() && out.last() == " ") out.removeAt(out.lastIndex)
+        while (out.isNotEmpty() && (out.last() == " " || out.last() == "\n")) out.removeAt(out.lastIndex)
         return out
     }
 

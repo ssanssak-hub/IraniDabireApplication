@@ -236,7 +236,24 @@ object FreeDesignColorDialog {
             return box
         }
 
-        fun palettePage(): View {
+            fun randomPage(): View {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+        }
+        box.addView(TextView(activity).apply {
+            text = "با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند."
+            textSize = 15f
+            setTextColor(Color.WHITE)
+        })
+        box.addView(Button(activity).apply {
+            text = "استفاده از رنگ تصادفی"
+            setOnClickListener { apply(PenColorStyle.random()) }
+        })
+        return box
+    }
+
+    fun palettePage(): View {
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(2))
@@ -302,6 +319,7 @@ object FreeDesignColorDialog {
         if (mode != Mode.LETTER) {
             names.add("رنگین‌کمان"); pages.add { rainbowPage() }
             names.add("چندرنگی"); pages.add { palettePage() }
+            names.add("تصادفی"); pages.add { randomPage() }
         }
 
         var startTab = 0
@@ -313,6 +331,7 @@ object FreeDesignColorDialog {
                 PenColorStyle.Kind.SOLID -> off
                 PenColorStyle.Kind.RAINBOW -> off + 1
                 PenColorStyle.Kind.PALETTE -> off + 2
+                PenColorStyle.Kind.RANDOM -> off + 3
             }.coerceAtMost(names.size - 1)
         }
 

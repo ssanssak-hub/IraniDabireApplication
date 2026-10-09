@@ -66,7 +66,10 @@ object FreeDesignBackgroundPresets {
         Preset("jade_garden", "باغ یشمی"),
         Preset("midnight_ember", "اخگر نیمه‌شب"),
         Preset("pearl_wave", "موج مروارید"),
-        Preset("terracotta", "سفالینه")
+        Preset("terracotta", "سفالینه"),
+        Preset("nebula_gold", "سحابی طلایی"),
+        Preset("rose_constellation", "صورت فلکی رز"),
+        Preset("turquoise_sunrise", "طلوع فیروزه‌ای")
     )
 
     fun title(id: String?): String =
@@ -76,15 +79,15 @@ object FreeDesignBackgroundPresets {
         if (w <= 0 || h <= 0) return true
         val a = alpha.coerceIn(0, 255)
         when (id) {
-            "aurora" -> aurora(canvas, w, h, a)
-            "night" -> night(canvas, w, h, a)
+            "aurora", "turquoise_sunrise" -> aurora(canvas, w, h, a)
+            "night", "rose_constellation" -> night(canvas, w, h, a)
             "marble" -> marble(canvas, w, h, a)
             "paper" -> paper(canvas, w, h, a)
             "persian_tile" -> persianTile(canvas, w, h, a)
             "silk" -> silk(canvas, w, h, a)
             "geometric" -> geometric(canvas, w, h, a)
             "ocean" -> ocean(canvas, w, h, a)
-            "galaxy" -> galaxy(canvas, w, h, a)
+            "galaxy", "nebula_gold" -> galaxy(canvas, w, h, a)
             "minimal" -> minimal(canvas, w, h, a)
             "royal_gold" -> royalGold(canvas, w, h, a)
             "emerald_luxe" -> emeraldLuxe(canvas, w, h, a)

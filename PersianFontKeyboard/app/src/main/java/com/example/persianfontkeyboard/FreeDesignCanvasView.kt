@@ -1165,7 +1165,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> {
+                // لغو ژست نباید به‌اشتباه نقاشی/شکل نیمه‌کاره را ثبت کند.
+                parent?.requestDisallowInterceptTouchEvent(false)
+                draggingLetters = false
+                live.clear()
+                gestureInitialDistance = 0f
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (draggingLetters) {
                     draggingLetters = false; onLettersMoved?.invoke()

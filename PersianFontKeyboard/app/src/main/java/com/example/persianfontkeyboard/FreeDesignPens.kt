@@ -58,6 +58,9 @@ object FreeDesignPens {
         DesignPen("candy_tube", "بادکنکی", PenKind.TUBE, 0xFFFF6FB5.toInt()),
         DesignPen("sparkler", "جرقه", PenKind.SPARKLER, 0xFFFFE082.toInt()),
         DesignPen("color_beam", "پرتو رنگین", PenKind.COLOR_BEAM, 0xFFFF80AB.toInt()),
+        DesignPen("beams", "پرتوها", PenKind.COLOR_BEAM, 0xFF80DEEA.toInt()),
+        DesignPen("prism_trail", "رد منشوری", PenKind.PRISM_TRAIL, 0xFFB388FF.toInt()),
+        DesignPen("comet_dust", "غبار دنباله‌دار", PenKind.COMET_DUST, 0xFFFFD180.toInt()),
         DesignPen("flat", "تکه‌رنگ", PenKind.FLAT_BRUSH, 0xFFFFA000.toInt()),
         DesignPen("rings", "حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
         DesignPen("firework", "آتش‌بازی", PenKind.FIREWORK, 0xFFFFB74D.toInt()),
@@ -537,20 +540,20 @@ object FreeDesignPens {
         // قلم رنگین‌کمانِ قدیمی همان ماژیک است با سبک رنگ انتخابی
         val eff = if (pen.kind == PenKind.RAINBOW) byId("marker") else pen
         if (style.isSolid() || points.size < 3) {
-            draw(canvas, points, eff, style.firstColor(), size, alpha, rng)
+            draw(canvas, points, eff, style.firstColor(), if (pen.id == "beams") size * 0.48f else size, alpha, rng)
             return
         }
         val a = alpha.coerceIn(0, 255)
-        val chunks = splitChunks(points, chunkLength(eff.kind, size), style)
+        val chunks = splitChunks(points, chunkLength(eff.kind, if (pen.id == "beams") size * 0.48f else size), style)
         val base = rng.nextInt()
         val passes = passCount(eff.kind)
         for (pass in 0 until passes) {
             for ((idx, ch) in chunks.withIndex()) {
                 val r = Random(base + idx)
                 if (passes == 1) {
-                    draw(canvas, ch.first, eff, ch.second, size, a, r)
+                    draw(canvas, ch.first, eff, ch.second, if (pen.id == "beams") size * 0.48f else size, a, r)
                 } else {
-                    drawPass(canvas, ch.first, eff.kind, ch.second, size, a, r, pass)
+                    drawPass(canvas, ch.first, eff.kind, ch.second, if (pen.id == "beams") size * 0.48f else size, a, r, pass)
                 }
             }
         }
