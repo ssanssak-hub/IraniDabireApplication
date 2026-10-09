@@ -33,14 +33,6 @@ import kotlin.random.Random
 
 /**
  * بوم طراحی آزاد: پس‌زمینه (رنگ یا عکس) + حروف دبیره + ضربه‌های قلم.
- *
- * ویژگی‌ها:
- *  - پاک‌کن واقعی، حالت تقارن، جا شدن خودکار حروف در عرض بوم
- *  - با چرخش یا تغییر اندازهٔ بوم، نقاشی در جای نسبی خودش می‌ماند
- *  - خروجی با پس‌زمینهٔ شفاف و کیفیت دلخواه
- *  - تنظیمات قلم متحرک کش می‌شود (بدون I/O در حلقهٔ رسم)
- *  - بذر قلم‌های متحرک هر فریم تازه می‌شود؛ پس ذرات/جرقه/شعله زنده‌اند
- *  - ضربان نور فقط برای قلم‌های ذاتاً پالسی (آتش، نئون، کهکشان، ...) اعمال می‌شود
  */
 class FreeDesignCanvasView @JvmOverloads constructor(
     context: Context,
@@ -171,7 +163,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     var groupCounter = 0
 
-    // خط زمانی فشرده (برای پخش و خروجی متحرک)
     private val norm = IdentityHashMap<DesignStroke, Long>()
     private var normTotal = 400L
     private var timelineDirty = true
@@ -179,8 +170,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var playbackCutoff: Long? = null
     var playing: Boolean = false
 
-    // ---------- کش تنظیمات قلم متحرک ----------
-    /** تنظیمات قلم متحرک؛ یک‌بار خوانده می‌شود تا در حلقهٔ رسم I/O نداشته باشیم. */
     private var animMode: String = "forever"
     private var animDurationMs: Long = 3000L
 
@@ -188,7 +177,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         refreshAnimatedPenSettings()
     }
 
-    /** از بیرون (مثلاً بعد از دیالوگ تنظیمات) صدا زده می‌شود. */
     fun refreshAnimatedPenSettings() {
         val prefs = context.getSharedPreferences("free_design_animated_pen", Context.MODE_PRIVATE)
         animMode = prefs.getString("mode", "forever") ?: "forever"
@@ -203,20 +191,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var pendingWhenSized: (() -> Unit)? = null
 
     var onStrokesChanged: (() -> Unit)? = null
-    /** وقتی حروف با کشیدن جابه‌جا شدند. */
     var onLettersMoved: (() -> Unit)? = null
 
     companion object {
-        /** حداکثر مکثی که در پخش/خروجی نگه داشته می‌شود. */
         private const val IDLE_CAP_MS = 350L
-        /** عرض چیدمان متن؛ آن‌قدر بزرگ که هیچ خطی شکسته نشود. */
         private const val LAYOUT_WIDTH = 20000
-        /** گام زمانی (ms) برای تازه‌سازی بذر قلم‌های متحرک. */
         private const val ANIM_SEED_STEP_MS = 45L
 
         /**
          * قلم‌هایی که ذاتاً نورشان پالسی است؛ فقط برای این‌ها آلفا کم و زیاد می‌شود.
-         * بقیهٔ قلم‌های متحرک (دود، آب، یخ، حباب، ...) نور ثابت دارند تا طبیعی‌تر باشند.
+         * بقیهٔ قلم‌های متحرک نور ثابت دارند تا طبیعی‌تر باشند.
          */
         private val PULSY_KINDS: Set<PenKind> = setOf(
             // قلم‌های پالسی اصلی
@@ -225,10 +209,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             PenKind.SPARKLER, PenKind.GALAXY, PenKind.COLOR_BEAM,
             PenKind.PRISM_TRAIL, PenKind.COMET_DUST, PenKind.STAR_STAMP,
             PenKind.TWINKLE, PenKind.FIREWORK,
-            // ★ برای ۳۰ قلم متحرک تازه
+            // برای قلم‌های متحرک تازه
             PenKind.STAR, PenKind.RINGS,
             PenKind.GLOSSY_HEART, PenKind.MOON, PenKind.GEM,
-            PenKind.ICE, PenKind.CONFETTI
+            PenKind.ICE, PenKind.CONFETTI,
+            // ★ برای قلم‌های متحرک پیشرفته
+            PenKind.INK_BURST,   // سیاه‌چاله
+            PenKind.COMET        // شهاب‌سنگ
         )
     }
 
@@ -278,7 +265,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     fun setSelectedText(id: Long?) { selectedTextId = id; invalidate() }
 
-    /** متن یک شیء مستقل را بدون ساختن شیء تازه تغییر می‌دهد. */
     fun updateTextObject(id: Long, text: String) {
         pushObjectHistory()
         textObjects.firstOrNull { it.id == id }?.let {
@@ -289,24 +275,18 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
-    /** کپی از شیء متن انتخاب‌شده با جابه‌جایی کمی. */
     fun duplicateSelectedText(): Long? {
         val src = textObjects.firstOrNull { it.id == selectedTextId } ?: return null
         if (src.locked) return null
         pushObjectHistory()
         val id = nextObjectId()
-        textObjects.add(src.copy(
-            id = id,
-            x = src.x + 24f,
-            y = src.y + 24f
-        ))
+        textObjects.add(src.copy(id = id, x = src.x + 24f, y = src.y + 24f))
         selectedTextId = id
         invalidate()
         onStrokesChanged?.invoke()
         return id
     }
 
-    /** آینهٔ افقی یا عمودی شیء متن انتخاب‌شده. */
     fun mirrorSelectedText(horizontal: Boolean = true) {
         val obj = textObjects.firstOrNull { it.id == selectedTextId } ?: return
         if (obj.locked) return
@@ -322,7 +302,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         onStrokesChanged?.invoke()
     }
 
-    /** تنظیم زاویهٔ قوس متن انتخاب‌شده. */
     fun setSelectedTextCurve(angle: Float) {
         val obj = textObjects.firstOrNull { it.id == selectedTextId } ?: return
         if (obj.locked) return
@@ -335,7 +314,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun getSelectedTextObject(): FreeDesignTextObject? =
         textObjects.firstOrNull { it.id == selectedTextId }
 
-    /** حذف شیء متن انتخاب‌شده. */
     fun deleteSelectedText() {
         val id = selectedTextId ?: return
         pushObjectHistory()
@@ -345,7 +323,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         onStrokesChanged?.invoke()
     }
 
-    /** جابه‌جایی لایهٔ فعال به بالا/پایین در لیست. */
     fun moveLayer(id: Int, up: Boolean) {
         val idx = layers.indexOfFirst { it.id == id }
         if (idx < 0) return
@@ -358,7 +335,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** رنگ نمونه‌برداری‌شده از کل صحنه؛ بدون تغییر دادن پس‌زمینه. */
     fun sampleColor(x: Float, y: Float): Int? {
         if (width <= 0 || height <= 0) return null
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -376,7 +352,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return out
     }
 
-    /** انتخاب نزدیک‌ترین متن مستقل. */
     private fun hitText(x: Float, y: Float): FreeDesignTextObject? {
         for (obj in textObjects.asReversed()) {
             if (!obj.visible || !isLayerVisible(obj.layerId)) continue
@@ -391,14 +366,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         textObjects.clear(); shapes.clear(); selectedTextId = null; invalidate()
     }
 
-    /** انتخاب یک رنگ و ثبت آن به‌عنوان رنگ قلم فعلی. */
     fun useSampledColor(color: Int) {
         useDefaultPenStyle = false
         penStyle = PenColorStyle.solid(color)
         invalidate()
     }
 
-    /** سطل رنگ واقعی: ابتدا خطوط/اشکال را روی یک لایهٔ شفاف می‌کشد و ناحیهٔ متصل را پر می‌کند. */
     fun fillRegionAt(x: Float, y: Float, color: Int) {
         if (width <= 0 || height <= 0) return
         val w = width; val h = height
@@ -439,14 +412,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     fun fillBackgroundAt(color: Int) = fillRegionAt(width / 2f, height / 2f, color)
 
-    /** انتخاب نقطهٔ فعلی را به خط/راهنمای مرکزی می‌چسباند. */
     fun snapCurrentGuides() {
         guides.x = width / 2f
         guides.y = height / 2f
         invalidate()
     }
 
-    /** انتخاب یک قلم با حفظ/اعمال رنگ پیش‌فرض آن. */
     fun selectPen(newPen: DesignPen, useDefaultStyle: Boolean = true) {
         pen = newPen
         useDefaultPenStyle = useDefaultStyle
@@ -507,7 +478,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         markInkChanged()
     }
 
-    /** برای بازیابی پروژه: کل ضربه‌ها را یکجا جایگزین می‌کند. */
     fun replaceStrokes(list: List<DesignStroke>) {
         strokes.clear()
         redo.clear()
@@ -517,7 +487,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         markInkChanged()
     }
 
-    /** تا وقتی بوم اندازه نگرفته صبر می‌کند، بعد بلوک را اجرا می‌کند. */
     fun runWhenSized(block: () -> Unit) {
         if (width > 0 && height > 0) block() else pendingWhenSized = block
     }
@@ -528,8 +497,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         invalidate()
         onStrokesChanged?.invoke()
     }
-
-    // ---------- خط زمانی فشرده ----------
 
     private fun ensureTimeline() {
         if (!timelineDirty) return
@@ -564,7 +531,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return normTotal.coerceAtLeast(400L)
     }
 
-    /** لحظهٔ نسبی ۰ تا duration را روی بوم می‌کشد (برای پخش و فریم خروجی). */
     fun renderAt(timeMs: Long, dest: Bitmap, transparent: Boolean = false) {
         val c = Canvas(dest)
         val vw = width.coerceAtLeast(1).toFloat()
@@ -573,10 +539,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         drawScene(c, width.coerceAtLeast(1), height.coerceAtLeast(1), timeMs, transparent)
     }
 
-    /**
-     * خروجی نهایی. scale=2 یعنی دو برابر وضوح بوم روی صفحه.
-     * transparent=true یعنی بدون پس‌زمینه (فقط حروف و نقاشی).
-     */
     fun renderFinal(scale: Float = 1f, transparent: Boolean = false): Bitmap {
         val w = (width.coerceAtLeast(1) * scale).toInt().coerceAtLeast(1)
         val h = (height.coerceAtLeast(1) * scale).toInt().coerceAtLeast(1)
@@ -602,7 +564,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
-    /** با چرخش صفحه، نقاشی و حروف در همان جای نسبی می‌مانند. */
     private fun rescaleContent(sx: Float, sy: Float) {
         fun scaleList(list: List<DesignStroke>) {
             for (s in list) {
@@ -649,14 +610,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         drawShapes(canvas, w, h)
         drawGuides(canvas, w, h)
 
-        // نقاشی در یک لایهٔ جدا کشیده می‌شود تا پاک‌کن فقط همین لایه را پاک کند.
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         if (cutoff == null) {
             val animatedStrokes = strokes.filter { it.penId.startsWith("anim_") && isLayerVisible(it.layerId) }
             if (animatedStrokes.isNotEmpty()) {
-                // قلم‌های متحرک در هر فریم مستقیماً رسم می‌شوند تا افکت‌ها زنده بمانند.
                 for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(canvas, s, null)
-                // از مقادیر کش‌شده استفاده می‌کنیم (بدون I/O)
                 val mode = animMode
                 val duration = animDurationMs
                 val now = SystemClock.uptimeMillis()
@@ -720,18 +678,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
     }
 
-    // کش چیدمان حروف: هنگام کشیدن ضربه‌ها onDraw بارها صدا زده می‌شود و ساختن StaticLayout گران است.
     private val letterLock = Any()
     private var letterCacheKey: String? = null
     private var letterCacheLines: List<StaticLayout> = emptyList()
 
-    /** متنی که واقعاً شکل‌دهی می‌شود؛ نشانه‌های RLO/PDF قدیمی حذف و برای پهلوی کتابی (PUA) دوباره درست درج می‌شوند. */
     private fun shapedText(): String {
         val raw = letters.joinToString("").replace("\u202E", "").replace("\u202C", "")
         return if (rtlLetters) BookPahlavi.forInsert(raw) else raw
     }
 
-    /** مقیاس dp به پیکسلِ بوم برای گزینه‌های تازهٔ متن (حروف روی بوم حدود ۲٫۴ برابر صفحه‌اند). */
     private fun uiScale(): Float = resources.displayMetrics.density * 2.4f
 
     private fun buildLines(text: String, size: Float, outline: Boolean = false): List<StaticLayout> {
@@ -769,7 +724,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return text.split('\n').map { raw ->
             val line = if (raw.isEmpty()) " " else raw
             val styled = android.text.SpannableStringBuilder(line)
-            // لایهٔ دورخط فقط هندسهٔ یکسان لازم دارد؛ رنگ، هایلایت و خط‌کشی‌ها فقط روی لایهٔ اصلی‌اند
             val st = if (outline) textSettings.copy(colorEffect = 0, highlight = false, decoration = 0, textAlpha = 100) else textSettings
             TextSettingsApplier.applySpansTo(
                 styled, st, if (outline) 255 else letterAlpha,
@@ -801,10 +755,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun lineWidth(l: StaticLayout): Float = (l.getLineRight(0) - l.getLineLeft(0)).coerceAtLeast(0f)
 
-    /**
-     * کل متن به‌صورت یک «ران» شکل‌دهی می‌شود (نه حرف‌به‌حرف)، پس همهٔ قوانین فونت پیش‌فرض برنامه
-     * (اتصال حروف، شکل‌های آغازی/میانی/پایانی، ligature و جهت راست‌به‌چپ) مثل صفحهٔ اصلی اعمال می‌شود.
-     */
     private fun drawLetters(canvas: Canvas, w: Int, h: Int) {
         if (letters.isEmpty()) return
         synchronized(letterLock) {
@@ -828,7 +778,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
             val fit = min(1f, min(maxW / widest, maxH / totalH))
             if (fit < 1f) {
-                // اگر متن از بوم بیشتر شد، خودکار کوچک می‌شود.
                 size = (letterSizePx * fit).coerceAtLeast(8f)
                 val k2 = key(size)
                 lines = if (letterCacheKey == k2) letterCacheLines else buildLines(text, size)
@@ -847,7 +796,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 val mid = (ln.getLineLeft(0) + ln.getLineRight(0)) / 2f
                 canvas.save()
                 canvas.translate(w / 2f + letterOffsetX - mid, y)
-                // اول دورخط، بعد پرکردن حروف روی آن
                 outlines?.getOrNull(i)?.draw(canvas)
                 ln.draw(canvas)
                 canvas.restore()
@@ -890,7 +838,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
             val curve = obj.curveAngle
             if (kotlin.math.abs(curve) > 0.5f) {
-                // متن منحنی: هر کاراکتر روی قوس قرار می‌گیرد
                 drawCurvedText(canvas, obj, size, ow, oc, scale)
             } else {
                 val tp = makePaint(false)
@@ -938,7 +885,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
-    /** رسم متن روی قوس دایره‌ای (مثبت = قوس بالا، منفی = قوس پایین). */
     private fun drawCurvedText(
         canvas: Canvas, obj: FreeDesignTextObject,
         size: Float, ow: Float, oc: Int, scale: Float
@@ -1082,11 +1028,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         var drawAlpha = stroke.alpha
         val isAnimated = stroke.penId.startsWith("anim_")
 
-        // زمان مرجع انیمیشن: زنده = ساعت سیستم، پخش/خروجی = خود cutoff
         val animationTime = cutoff ?: SystemClock.uptimeMillis()
 
         if (isAnimated && cutoff != Long.MAX_VALUE) {
-            // از مقادیر کش‌شده استفاده می‌کنیم (بدون I/O)
             val mode = animMode
             val duration = animDurationMs
             val endTimeline = if (cutoff == null) stroke.endTime
@@ -1099,7 +1043,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     drawAlpha = (stroke.alpha * (1f - age.toFloat() / duration).coerceIn(0f, 1f)).toInt()
                 }
                 "stop" -> {
-                    // ضربان نور فقط تا پایان مهلت؛ بعد از آن، کاملاً ثابت (بدون نبض)
                     if (age < duration) {
                         if (strokePen.kind in PULSY_KINDS) {
                             val pulse = 0.78f + 0.22f * kotlin.math.abs(kotlin.math.sin(phase / 180.0)).toFloat()
@@ -1113,7 +1056,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     if (age >= duration) {
                         drawAlpha = (stroke.alpha * 0.30f).toInt()
                     } else {
-                        // فقط قلم‌های ذاتاً پالسی در مهلت، نبض پررنگ دارند؛ بقیه ضربان ملایم
                         val pulse = if (strokePen.kind in PULSY_KINDS) {
                             0.62f + 0.38f * kotlin.math.abs(kotlin.math.sin(phase / 145.0)).toFloat()
                         } else {
@@ -1123,8 +1065,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     }
                 }
                 else -> {
-                    // ★ فقط قلم‌هایی که ذاتاً پالسی‌اند نبض نور داشته باشند؛
-                    // بقیه (دود، آب، یخ، حباب، ابر، ...) نور ثابت مثل پیش‌نمایش، ولی الگو زنده.
                     if (strokePen.kind in PULSY_KINDS) {
                         val pulse = 0.72f + 0.28f * kotlin.math.abs(kotlin.math.sin(phase / 165.0)).toFloat()
                         drawAlpha = (stroke.alpha * pulse).toInt()
@@ -1135,9 +1075,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
         }
 
-        // ★ بذر قلم‌های متحرک هر فریم تازه می‌شود تا الگو (جرقه/ذرات/شعله/موج ...) زنده بماند.
-        // برای قلم‌های غیرمتحرک همان بذر ثابت قبلی است (نتیجهٔ قطعی).
-        // در حالت «stop» پس از پایان زمان، بذر روی لحظهٔ توقف قفل می‌شود تا کاملاً ثابت شود.
         val drawSeed = if (isAnimated) {
             val seedTime = if (animMode == "stop") {
                 val endTimeline = if (cutoff == null) stroke.endTime
@@ -1154,8 +1091,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         )
     }
 
-    // ---------- تقارن ----------
-
     private fun mirrorFactors(): List<Pair<Int, Int>> = when (symmetry) {
         Symmetry.OFF -> listOf(1 to 1)
         Symmetry.HORIZONTAL -> listOf(1 to 1, -1 to 1)
@@ -1171,7 +1106,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val x0 = event.x
         val y0 = event.y
 
-        // دو انگشت: متن انتخاب‌شده را هم‌زمان بزرگ/کوچک و بچرخان.
         if (event.pointerCount >= 2 && selectedTextId != null && tool == Tool.SELECT_TEXT) {
             val x1 = event.getX(0); val y1 = event.getY(0)
             val x2 = event.getX(1); val y2 = event.getY(1)
@@ -1270,7 +1204,6 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
-                // لغو ژست نباید به‌اشتباه نقاشی/شکل نیمه‌کاره را ثبت کند.
                 parent?.requestDisallowInterceptTouchEvent(false)
                 draggingLetters = false
                 live.clear()
