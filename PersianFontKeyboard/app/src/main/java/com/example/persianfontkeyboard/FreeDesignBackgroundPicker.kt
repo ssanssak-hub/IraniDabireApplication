@@ -1,6 +1,6 @@
 package com.example.persianfontkeyboard
 
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable
 object FreeDesignBackgroundPicker {
 
     fun show(context: Context, onSelected: (String) -> Unit) {
+        var dialog: AlertDialog? = null
         val density = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * density + .5f).toInt()
         val grid = GridLayout(context).apply {
@@ -35,7 +36,10 @@ object FreeDesignBackgroundPicker {
                 }
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { onSelected(preset.id) }
+                setOnClickListener {
+                    dialog?.dismiss()
+                    onSelected(preset.id)
+                }
             }
             val preview = BackgroundPreview(context, preset.id).apply {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(105))
@@ -62,7 +66,7 @@ object FreeDesignBackgroundPicker {
             isFillViewport = true
             addView(grid)
         }
-        AlertDialog.Builder(context)
+        dialog = AlertDialog.Builder(context)
             .setTitle("پس‌زمینه‌های آماده")
             .setView(scroll)
             .setNegativeButton("انصراف", null)

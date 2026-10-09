@@ -43,6 +43,21 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     enum class Symmetry { OFF, HORIZONTAL, VERTICAL, QUAD }
 
     var tool: Tool = Tool.DRAW
+
+    /** نسبت عرض به ارتفاع بوم؛ صفر یعنی بوم آزاد (کل فضای موجود). */
+    var aspectRatio: Float = 0f
+        set(value) {
+            val v = if (value > 0f) value else 0f
+            if (field != v) { field = v; requestLayout(); invalidate() }
+        }
+
+    /** وقتی خود بوم ابزار را عوض می‌کند (مثلاً بعد از قطره‌چکان) صدا زده می‌شود. */
+    var onToolChanged: (() -> Unit)? = null
+
+    // پیش‌نمایش زندهٔ شکل در حال کشیدن
+    private var shapeDragging = false
+    private var shapeCurX = 0f
+    private var shapeCurY = 0f
     var scriptMode: Boolean = true
         set(value) { field = value; invalidate() }
     var rtlLetters: Boolean = true
@@ -77,6 +92,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var bgBitmap: Bitmap? = null
         set(value) { field = value; invalidate() }
     var bgAlpha: Int = 255
+        set(value) { field = value.coerceIn(0, 255); invalidate() }
     var fillBitmap: Bitmap? = null
         set(value) { field = value; invalidate() }
 
@@ -134,6 +150,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private val objectRedo = ArrayList<ObjectSnapshot>()
     private val maxObjectHistory = 40
 
+    // ترتیب زمانی عملیات برای واگرد: 'O' = تغییر متن/شکل/حروف، 'S' = یک ضربهٔ قلم (یا گروه متقارن)
+    private val undoKinds = ArrayList<Char>()
+    private val redoKinds = ArrayList<Char>()
+
     fun pushObjectHistory() {
         val snap = ObjectSnapshot(
             texts = textObjects.map { it.copy() },
@@ -142,8 +162,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             letterOy = letterOffsetY
         )
         objectUndo.add(snap)
-        if (objectUndo.size > maxObjectHistory) objectUndo.removeAt(0)
+        undoKinds.add('O')
+        if (objectUndo.size > maxObjectHistory) {
+            objectUndo.removeAt(0)
+            val first = undoKinds.indexOf('O')
+            if (first >= 0) undoKinds.removeAt(first)
+        }
         objectRedo.clear()
+        redo.clear()
+        redoKinds.clear()
     }
 
     private fun restoreObjectSnapshot(s: ObjectSnapshot) {
@@ -187,6 +214,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var dragLastX = 0f
     private var dragLastY = 0f
     private var draggingLetters = false
+    private var dragNeedsHistory = false
 
     private var pendingWhenSized: (() -> Unit)? = null
 
@@ -265,8 +293,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     fun setSelectedText(id: Long?) { selectedTextId = id; invalidate() }
 
-    fun updateTextObject(id: Long, text: String) {
-        pushObjectHistory()
+    fun updateTextObject(id: Long, text: String, recordHistory: Boolean = true) {
+        if (recordHistory) pushObjectHistory()
         textObjects.firstOrNull { it.id == id }?.let {
             it.text = text
             selectedTextId = id
@@ -366,6 +394,33 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         textObjects.clear(); shapes.clear(); selectedTextId = null; invalidate()
     }
 
+    /** تاریخچهٔ واگرد/بازگرد را کاملاً پاک می‌کند (برای طراحی جدید یا باز کردن پروژه). */
+    fun clearHistory() {
+        objectUndo.clear()
+        objectRedo.clear()
+        redo.clear()
+        undoKinds.clear()
+        redoKinds.clear()
+    }
+
+    /** لایه‌ها را به حالت پیش‌فرض برمی‌گرداند (طراحی جدید). */
+    fun resetLayers() {
+        layers.clear()
+        layers.add(FreeDesignLayer(0, "نقاشی"))
+        layers.add(FreeDesignLayer(1, "متن"))
+        activeLayerId = 0
+        cacheDirty = true
+        invalidate()
+    }
+
+    fun resetGuides() {
+        guides.x = null
+        guides.y = null
+        showGrid = false
+        selectedTextId = null
+        invalidate()
+    }
+
     fun useSampledColor(color: Int) {
         useDefaultPenStyle = false
         penStyle = PenColorStyle.solid(color)
@@ -375,17 +430,30 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun fillRegionAt(x: Float, y: Float, color: Int) {
         if (width <= 0 || height <= 0) return
         val w = width; val h = height
-        val bmp = fillBitmap?.let { if (!it.isRecycled && it.width == w && it.height == h) it else null }
-            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val boundary = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val bc = Canvas(boundary)
-        for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(bc, s, null)
-        drawShapes(bc, w, h)
-        val px = x.toInt().coerceIn(0, w - 1); val py = y.toInt().coerceIn(0, h - 1)
         val pixels = IntArray(w * h)
-        boundary.getPixels(pixels, 0, w, 0, 0, w, h)
+        try {
+            val bc = Canvas(boundary)
+            for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(bc, s, null)
+            drawShapes(bc, w, h)
+            boundary.getPixels(pixels, 0, w, 0, 0, w, h)
+        } finally {
+            boundary.recycle()
+        }
+        val px = x.toInt().coerceIn(0, w - 1); val py = y.toInt().coerceIn(0, h - 1)
         val target = pixels[py * w + px]
-        if ((target ushr 24) > 20) { boundary.recycle(); invalidate(); return }
+        if ((target ushr 24) > 20) { invalidate(); return }
+
+        // پرکردن‌های قبلی حفظ می‌شوند؛ فقط ناحیهٔ جدید روی آن‌ها نوشته می‌شود.
+        val out = IntArray(w * h)
+        val old = fillBitmap?.takeIf { !it.isRecycled }
+        if (old != null) {
+            val src = if (old.width == w && old.height == h) old
+            else Bitmap.createScaledBitmap(old, w, h, true)
+            src.getPixels(out, 0, w, 0, 0, w, h)
+            if (src !== old) src.recycle()
+        }
+
         val fill = Color.argb(Color.alpha(color), Color.red(color), Color.green(color), Color.blue(color))
         val stack = IntArray(w * h); var top = 0
         stack[top++] = py * w + px
@@ -394,18 +462,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         while (top > 0) {
             val idx = stack[--top]
             val xx = idx % w; val yy = idx / w
-            pixels[idx] = fill
-            fun push(nx: Int, ny: Int) {
-                if (nx !in 0 until w || ny !in 0 until h) return
-                val ni = ny * w + nx
-                if (!visited[ni] && (pixels[ni] ushr 24) <= 20) { visited[ni] = true; stack[top++] = ni }
-            }
-            push(xx-1, yy); push(xx+1, yy); push(xx, yy-1); push(xx, yy+1)
+            out[idx] = fill
+            if (xx > 0) { val ni = idx - 1; if (!visited[ni] && (pixels[ni] ushr 24) <= 20) { visited[ni] = true; stack[top++] = ni } }
+            if (xx < w - 1) { val ni = idx + 1; if (!visited[ni] && (pixels[ni] ushr 24) <= 20) { visited[ni] = true; stack[top++] = ni } }
+            if (yy > 0) { val ni = idx - w; if (!visited[ni] && (pixels[ni] ushr 24) <= 20) { visited[ni] = true; stack[top++] = ni } }
+            if (yy < h - 1) { val ni = idx + w; if (!visited[ni] && (pixels[ni] ushr 24) <= 20) { visited[ni] = true; stack[top++] = ni } }
         }
-        bmp.setPixels(pixels, 0, w, 0, 0, w, h)
-        boundary.recycle()
-        fillBitmap?.takeIf { it !== bmp && !it.isRecycled }?.recycle()
-        fillBitmap = bmp
+        val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        result.setPixels(out, 0, w, 0, 0, w, h)
+        fillBitmap?.takeIf { !it.isRecycled }?.recycle()
+        fillBitmap = result
         invalidate()
         onStrokesChanged?.invoke()
     }
@@ -431,46 +497,82 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun canRedo(): Boolean = objectRedo.isNotEmpty() || redo.isNotEmpty()
     fun hasInk(): Boolean = strokes.isNotEmpty() || live.isNotEmpty() || shapes.isNotEmpty() || fillBitmap != null
 
+    private fun undoObjects() {
+        objectRedo.add(ObjectSnapshot(
+            texts = textObjects.map { it.copy() },
+            shapes = shapes.map { it.copy() },
+            letterOx = letterOffsetX,
+            letterOy = letterOffsetY
+        ))
+        restoreObjectSnapshot(objectUndo.removeAt(objectUndo.lastIndex))
+    }
+
+    private fun redoObjects() {
+        objectUndo.add(ObjectSnapshot(
+            texts = textObjects.map { it.copy() },
+            shapes = shapes.map { it.copy() },
+            letterOx = letterOffsetX,
+            letterOy = letterOffsetY
+        ))
+        restoreObjectSnapshot(objectRedo.removeAt(objectRedo.lastIndex))
+    }
+
     fun undo() {
-        if (objectUndo.isNotEmpty()) {
-            objectRedo.add(ObjectSnapshot(
-                texts = textObjects.map { it.copy() },
-                shapes = shapes.map { it.copy() },
-                letterOx = letterOffsetX,
-                letterOy = letterOffsetY
-            ))
-            restoreObjectSnapshot(objectUndo.removeAt(objectUndo.lastIndex))
+        val kind = undoKinds.lastOrNull()
+        if (kind == 'O' && objectUndo.isNotEmpty()) {
+            undoKinds.removeAt(undoKinds.lastIndex)
+            redoKinds.add('O')
+            undoObjects()
             return
         }
-        if (strokes.isEmpty()) return
+        if (strokes.isEmpty()) {
+            if (objectUndo.isNotEmpty()) {
+                val i = undoKinds.lastIndexOf('O')
+                if (i >= 0) undoKinds.removeAt(i)
+                redoKinds.add('O')
+                undoObjects()
+            }
+            return
+        }
         val removed = ArrayList<DesignStroke>()
         val g = strokes.last().group
         do {
             removed.add(0, strokes.removeAt(strokes.lastIndex))
         } while (g != 0 && strokes.isNotEmpty() && strokes.last().group == g)
         redo.add(removed)
+        if (kind == 'S') undoKinds.removeAt(undoKinds.lastIndex)
+        redoKinds.add('S')
         markInkChanged()
     }
 
     fun redo() {
-        if (objectRedo.isNotEmpty()) {
-            objectUndo.add(ObjectSnapshot(
-                texts = textObjects.map { it.copy() },
-                shapes = shapes.map { it.copy() },
-                letterOx = letterOffsetX,
-                letterOy = letterOffsetY
-            ))
-            restoreObjectSnapshot(objectRedo.removeAt(objectRedo.lastIndex))
+        val kind = redoKinds.lastOrNull()
+        if (kind == 'O' && objectRedo.isNotEmpty()) {
+            redoKinds.removeAt(redoKinds.lastIndex)
+            undoKinds.add('O')
+            redoObjects()
             return
         }
-        if (redo.isEmpty()) return
-        strokes.addAll(redo.removeAt(redo.lastIndex))
-        markInkChanged()
+        if (redo.isNotEmpty()) {
+            if (kind == 'S') redoKinds.removeAt(redoKinds.lastIndex)
+            undoKinds.add('S')
+            strokes.addAll(redo.removeAt(redo.lastIndex))
+            markInkChanged()
+            return
+        }
+        if (objectRedo.isNotEmpty()) {
+            val i = redoKinds.lastIndexOf('O')
+            if (i >= 0) redoKinds.removeAt(i)
+            undoKinds.add('O')
+            redoObjects()
+        }
     }
 
     fun clearInk() {
         strokes.clear()
         redo.clear()
+        undoKinds.removeAll { it == 'S' }
+        redoKinds.removeAll { it == 'S' }
         live.clear()
         shapes.clear()
         fillBitmap?.takeIf { !it.isRecycled }?.recycle()
@@ -484,6 +586,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         live.clear()
         strokes.addAll(list)
         groupCounter = max(groupCounter, list.maxOfOrNull { it.group } ?: 0)
+        clearHistory()
         markInkChanged()
     }
 
@@ -547,6 +650,23 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return bmp
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val ratio = aspectRatio
+        val maxW = MeasureSpec.getSize(widthMeasureSpec)
+        val maxH = MeasureSpec.getSize(heightMeasureSpec)
+        if (ratio <= 0f || maxW <= 0 || maxH <= 0) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        var w = maxW.toFloat()
+        var h = w / ratio
+        if (h > maxH) {
+            h = maxH.toFloat()
+            w = h * ratio
+        }
+        setMeasuredDimension(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (oldw > 0 && oldh > 0 && w > 0 && h > 0 && (w != oldw || h != oldh)) {
@@ -565,6 +685,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     private fun rescaleContent(sx: Float, sy: Float) {
+        // میانگین هندسی: با بسته و باز شدن پنل‌ها اندازه‌ها دقیقاً به حالت اول برمی‌گردند
+        val sm = kotlin.math.sqrt(sx * sy)
         fun scaleList(list: List<DesignStroke>) {
             for (s in list) {
                 val moved = s.points.map { StrokePoint(it.x * sx, it.y * sy, it.t, it.pressure) }
@@ -577,11 +699,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         scaleList(live)
         letterOffsetX *= sx
         letterOffsetY *= sy
-        for (obj in textObjects) { obj.x *= sx; obj.y *= sy; obj.scale *= (sx + sy) * .5f }
-        for (s in shapes) { s.x1 *= sx; s.x2 *= sx; s.y1 *= sy; s.y2 *= sy; s.strokeWidth *= (sx + sy) * .5f }
+        for (obj in textObjects) { obj.x *= sx; obj.y *= sy; obj.scale *= sm }
+        for (s in shapes) { s.x1 *= sx; s.x2 *= sx; s.y1 *= sy; s.y2 *= sy; s.strokeWidth *= sm }
         guides.x = guides.x?.times(sx)
         guides.y = guides.y?.times(sy)
-        gridSizePx *= (sx + sy) * .5f
+        gridSizePx *= sm
         timelineDirty = true
     }
 
@@ -594,10 +716,29 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        drawScene(canvas, width, height, playbackCutoff, false)
+        drawScene(canvas, width, height, playbackCutoff, false, overlays = true)
+        drawShapePreview(canvas)
     }
 
-    private fun drawScene(canvas: Canvas, w: Int, h: Int, cutoff: Long?, transparent: Boolean) {
+    /** خط/مستطیل/بیضی/پیکان در حال کشیدن را نشان می‌دهد تا کاربر بداند چه می‌کشد. */
+    private fun drawShapePreview(canvas: Canvas) {
+        if (!shapeDragging) return
+        val type = when (tool) {
+            Tool.LINE -> FreeDesignShapeType.LINE
+            Tool.RECTANGLE -> FreeDesignShapeType.RECTANGLE
+            Tool.OVAL -> FreeDesignShapeType.OVAL
+            Tool.ARROW -> FreeDesignShapeType.ARROW
+            else -> return
+        }
+        val color = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor()
+        val tmp = FreeDesignShape(
+            -1L, type, shapeStartX, shapeStartY, shapeCurX, shapeCurY,
+            color, penSize, (penAlpha * 0.7f).toInt().coerceIn(40, 255), activeLayerId
+        )
+        drawShapes(canvas, width, height, listOf(tmp))
+    }
+
+    private fun drawScene(canvas: Canvas, w: Int, h: Int, cutoff: Long?, transparent: Boolean, overlays: Boolean = false) {
         if (!transparent) {
             canvas.drawColor(Color.WHITE)
             drawBackground(canvas, w, h)
@@ -606,9 +747,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             if (!fb.isRecycled) canvas.drawBitmap(fb, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }
         if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) drawLetters(canvas, w, h)
-        drawAdvancedTexts(canvas, w, h)
+        drawAdvancedTexts(canvas, w, h, overlays)
         drawShapes(canvas, w, h)
-        drawGuides(canvas, w, h)
+        if (overlays) drawGuides(canvas, w, h)
 
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         if (cutoff == null) {
@@ -664,7 +805,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         if (bs.isSolid()) {
             p.color = bs.color
-            p.alpha = bgAlpha
+            p.alpha = (Color.alpha(bs.color) * bgAlpha / 255)
         } else {
             val fw = w.toFloat()
             val fh = h.toFloat()
@@ -804,7 +945,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun drawAdvancedTexts(canvas: Canvas, w: Int, h: Int) {
+    private fun drawAdvancedTexts(canvas: Canvas, w: Int, h: Int, overlays: Boolean = false) {
         for (obj in textObjects) {
             if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
             val size = letterSizePx * obj.scale
@@ -838,7 +979,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
             val curve = obj.curveAngle
             if (kotlin.math.abs(curve) > 0.5f) {
-                drawCurvedText(canvas, obj, size, ow, oc, scale)
+                drawCurvedText(canvas, obj, size, ow, oc, scale, overlays)
             } else {
                 val tp = makePaint(false)
                 val styled = android.text.SpannableStringBuilder(obj.text)
@@ -870,7 +1011,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 }
                 layout.draw(canvas)
                 canvas.restore()
-                if (selectedTextId == obj.id) {
+                if (overlays && selectedTextId == obj.id) {
                     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.STROKE
                         strokeWidth = 2f
@@ -887,7 +1028,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun drawCurvedText(
         canvas: Canvas, obj: FreeDesignTextObject,
-        size: Float, ow: Float, oc: Int, scale: Float
+        size: Float, ow: Float, oc: Int, scale: Float, overlays: Boolean = false
     ) {
         val text = obj.text
         if (text.isEmpty()) return
@@ -949,7 +1090,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             i += n
         }
         canvas.restore()
-        if (selectedTextId == obj.id) {
+        if (overlays && selectedTextId == obj.id) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; strokeWidth = 2f; color = 0x8842A5F5.toInt()
             }
@@ -958,8 +1099,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun drawShapes(canvas: Canvas, w: Int, h: Int) {
-        for (s in shapes) {
+    private fun drawShapes(canvas: Canvas, w: Int, h: Int, list: List<FreeDesignShape> = shapes) {
+        for (s in list) {
             if (!s.visible || !isLayerVisible(s.layerId)) continue
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = s.color; alpha = s.alpha
@@ -1114,11 +1255,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val cx = (x1+x2)/2f; val cy = (y1+y2)/2f
             val obj = textObjects.firstOrNull { it.id == selectedTextId } ?: return true
             if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                if (!obj.locked && !isLayerLocked(obj.layerId)) pushObjectHistory()
+                draggingLetters = false
                 gestureInitialDistance = dist; gestureInitialAngle = angle
                 gestureInitialScale = obj.scale; gestureInitialRotation = obj.rotation
                 gestureInitialX = obj.x; gestureInitialY = obj.y
                 gestureInitialCenter.set(cx, cy); lastGestureCenter.set(cx, cy)
-            } else if (gestureInitialDistance > 0f) {
+            } else if (gestureInitialDistance > 0f && !obj.locked && !isLayerLocked(obj.layerId)) {
                 obj.scale = (gestureInitialScale * dist / gestureInitialDistance).coerceIn(.15f, 8f)
                 obj.rotation = gestureInitialRotation + angle - gestureInitialAngle
                 obj.x = gestureInitialX + cx - gestureInitialCenter.x
@@ -1136,6 +1279,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 when (tool) {
                     Tool.EYEDROPPER -> {
                         sampleColor(x0, y0)?.let { useSampledColor(it); onStrokesChanged?.invoke() }
+                        tool = Tool.DRAW
+                        onToolChanged?.invoke()
                         return true
                     }
                     Tool.FILL -> {
@@ -1145,18 +1290,30 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     Tool.SELECT_TEXT -> {
                         val hit = hitText(x0, y0)
                         selectedTextId = hit?.id
-                        if (hit != null && !hit.locked && !isLayerLocked(hit.layerId)) {
+                        if (hit != null) {
+                            if (!hit.locked && !isLayerLocked(hit.layerId)) {
+                                dragNeedsHistory = true
+                                draggingLetters = true; dragLastX = x0; dragLastY = y0
+                            }
+                        } else if (scriptMode && letters.isNotEmpty() && !isLayerLocked(1)) {
+                            dragNeedsHistory = true
                             draggingLetters = true; dragLastX = x0; dragLastY = y0
                         }
                         invalidate(); return true
                     }
                     Tool.LINE, Tool.RECTANGLE, Tool.OVAL, Tool.ARROW -> {
+                        if (isLayerLocked(activeLayerId)) return true
                         shapeStartX = x; shapeStartY = y
+                        shapeCurX = x; shapeCurY = y
+                        shapeDragging = true
                         return true
                     }
                     else -> {
                         if (tool == Tool.MOVE_LETTERS && scriptMode) {
-                            draggingLetters = true; dragLastX = x0; dragLastY = y0
+                            if (!isLayerLocked(1)) {
+                                dragNeedsHistory = true
+                                draggingLetters = true; dragLastX = x0; dragLastY = y0
+                            }
                         } else if (!isLayerLocked(activeLayerId)) {
                             val now = event.eventTime
                             val gid = ++groupCounter
@@ -1178,6 +1335,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (draggingLetters) {
+                    if (dragNeedsHistory && (abs(x0 - dragLastX) > 0.5f || abs(y0 - dragLastY) > 0.5f)) {
+                        pushObjectHistory()
+                        dragNeedsHistory = false
+                    }
                     val obj = textObjects.firstOrNull { it.id == selectedTextId }
                     if (tool == Tool.SELECT_TEXT && obj != null) {
                         obj.x += x0 - dragLastX; obj.y += y0 - dragLastY
@@ -1187,6 +1348,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     dragLastX = x0; dragLastY = y0; invalidate(); return true
                 }
                 if (tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW) {
+                    if (shapeDragging) {
+                        shapeCurX = snapPoint(x0, guides.x); shapeCurY = snapPoint(y0, guides.y)
+                    }
                     invalidate(); return true
                 }
                 if (live.isNotEmpty()) {
@@ -1206,6 +1370,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 draggingLetters = false
+                shapeDragging = false
                 live.clear()
                 gestureInitialDistance = 0f
                 invalidate()
@@ -1214,10 +1379,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (draggingLetters) {
-                    draggingLetters = false; onLettersMoved?.invoke()
+                    draggingLetters = false; dragNeedsHistory = false; onLettersMoved?.invoke()
                 } else if (tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW) {
+                    val wasDragging = shapeDragging
+                    shapeDragging = false
                     val x = snapPoint(x0, guides.x); val y = snapPoint(y0, guides.y)
-                    if (abs(x-shapeStartX) > 2f || abs(y-shapeStartY) > 2f)
+                    if (wasDragging && (abs(x-shapeStartX) > 2f || abs(y-shapeStartY) > 2f))
                         addShape(
                             when (tool) {
                                 Tool.LINE -> FreeDesignShapeType.LINE
@@ -1234,6 +1401,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         strokes.add(s)
                         cacheCanvas?.let { drawStroke(it, s, null) }
                     }
+                    undoKinds.add('S')
+                    objectRedo.clear()
+                    redoKinds.clear()
                     live.clear(); timelineDirty = true; onStrokesChanged?.invoke()
                 }
                 invalidate(); return true

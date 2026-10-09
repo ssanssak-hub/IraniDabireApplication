@@ -244,10 +244,11 @@ object FreeDesignColorDialog {
         box.addView(TextView(activity).apply {
             text = "با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند."
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(themed(R.attr.appText))
         })
         box.addView(Button(activity).apply {
             text = "استفاده از رنگ تصادفی"
+            isAllCaps = false
             setOnClickListener { apply(PenColorStyle.random()) }
         })
         return box

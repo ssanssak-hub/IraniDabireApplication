@@ -80,7 +80,8 @@ object FreeDesignExporter {
                 } else if (format == AnimFormat.MP4) {
                     saveMp4(frames, fps, file)
                 } else {
-                    throw IllegalStateException(session.failStackTrace ?: "ساخت فایل متحرک ناموفق بود")
+                    android.util.Log.w("FreeDesignExporter", session.failStackTrace ?: "ffmpeg failed")
+                    throw IllegalStateException("ساخت فایل متحرک ناموفق بود؛ قالب دیگری را امتحان کنید")
                 }
             }
         } finally {
@@ -121,6 +122,8 @@ object FreeDesignExporter {
                 c.drawBitmap(scaled, 0f, 0f, canvasPaint)
                 if (scaled !== bmp) scaled.recycle()
                 surface.unlockCanvasAndPost(c)
+                // زمان‌بندی فریم‌ها از لحظهٔ ارسال گرفته می‌شود؛ بدون این مکث، فیلم بسیار کوتاه می‌شد
+                try { Thread.sleep((1000L / fps.coerceAtLeast(1))) } catch (_: InterruptedException) {}
                 drain(codec, muxer, info, { t, _ ->
                     track = t
                     muxing = true

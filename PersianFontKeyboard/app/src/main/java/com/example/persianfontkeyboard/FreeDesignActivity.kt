@@ -189,6 +189,7 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.penSize = 18f * resources.displayMetrics.density / 2.4f + 12f
         canvas.onStrokesChanged = { markDirty() }
         canvas.onLettersMoved = { markDirty() }
+        canvas.onToolChanged = { buildActions() }
 
         buildScriptStrip()
         // نوار قلم در ابتدا بسته است
@@ -243,7 +244,8 @@ class FreeDesignActivity : AppCompatActivity() {
     // ---------- خروج و پیش‌نویس ----------
 
     private fun hasContent(): Boolean =
-        canvas.hasInk() || letters.isNotEmpty() || canvas.bgBitmap != null
+        canvas.hasInk() || letters.isNotEmpty() || canvas.bgBitmap != null ||
+            canvas.textObjects.isNotEmpty()
 
     private fun finishClean() {
         FreeDesignStore.clearDraft(this)
@@ -433,6 +435,11 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.fillBitmap?.takeIf { !it.isRecycled }?.recycle()
             canvas.fillBitmap = null
             canvas.clearAdvancedObjects()
+            canvas.clearHistory()
+            canvas.resetLayers()
+            canvas.resetGuides()
+            canvas.aspectRatio = 0f
+            canvas.tool = FreeDesignCanvasView.Tool.DRAW
             letters.clear()
             canvas.letterOffsetX = 0f
             canvas.letterOffsetY = 0f
@@ -591,12 +598,14 @@ class FreeDesignActivity : AppCompatActivity() {
         val pens = findViewById<View>(R.id.penScroll)
         val sliders = findViewById<View>(R.id.sliderCol)
         val actions = findViewById<View>(R.id.actionScroll)
+        val kbOpen = ::kbPanel.isInitialized && kbPanel.visibility == View.VISIBLE
 
         if (!freeControlsHidden) {
+            // وقتی پنل کیبورد باز است، مقدار واقعی نمایش ابزارها را همان پنل نگه داشته است
             savedFreeScriptVisibility = script.visibility
-            savedFreePenVisibility = pens.visibility
-            savedFreeSliderVisibility = sliders.visibility
-            savedFreeActionVisibility = actions.visibility
+            savedFreePenVisibility = if (kbOpen) savedPenVisibility else pens.visibility
+            savedFreeSliderVisibility = if (kbOpen) savedSliderVisibility else sliders.visibility
+            savedFreeActionVisibility = if (kbOpen) savedActionVisibility else actions.visibility
             script.visibility = View.GONE
             pens.visibility = View.GONE
             sliders.visibility = View.GONE
@@ -604,9 +613,16 @@ class FreeDesignActivity : AppCompatActivity() {
             freeControlsHidden = true
         } else {
             script.visibility = savedFreeScriptVisibility
-            pens.visibility = savedFreePenVisibility
-            sliders.visibility = savedFreeSliderVisibility
-            actions.visibility = savedFreeActionVisibility
+            if (kbOpen) {
+                // پنل کیبورد هنوز باز است؛ با بستن آن، ابزارها به حالت قبلی برمی‌گردند
+                savedPenVisibility = savedFreePenVisibility
+                savedSliderVisibility = savedFreeSliderVisibility
+                savedActionVisibility = savedFreeActionVisibility
+            } else {
+                pens.visibility = savedFreePenVisibility
+                sliders.visibility = savedFreeSliderVisibility
+                actions.visibility = savedFreeActionVisibility
+            }
             freeControlsHidden = false
         }
 
@@ -675,7 +691,9 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.scriptMode = designModeScript
         canvas.rtlLetters = computeRtl()
         canvas.letters = if (designModeScript) letters.toList() else emptyList()
-        findViewById<HorizontalScrollView>(R.id.scriptStrip).visibility = View.VISIBLE
+        if (!freeControlsHidden) {
+            findViewById<HorizontalScrollView>(R.id.scriptStrip).visibility = View.VISIBLE
+        }
         canvas.invalidate()
     }
 
@@ -705,20 +723,35 @@ class FreeDesignActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("انتخاب دبیره")
             .setItems(shown.toTypedArray()) { _, which ->
-                closeKeyboardPanel()
-                if (which >= scripts.size) {
-                    appKeyboardMode = true
-                    kbStartScript = null
-                } else {
-                    appKeyboardMode = false
-                    selectedScript = scripts[which]
+                val doApply = {
+                    closeKeyboardPanel()
+                    if (which >= scripts.size) {
+                        appKeyboardMode = true
+                        kbStartScript = null
+                    } else {
+                        appKeyboardMode = false
+                        selectedScript = scripts[which]
+                    }
+                    letters.clear()
+                    canvas.letterOffsetX = 0f
+                    canvas.letterOffsetY = 0f
+                    markDirty()
+                    applyMode()
+                    buildScriptStrip()
                 }
-                letters.clear()
-                canvas.letterOffsetX = 0f
-                canvas.letterOffsetY = 0f
-                markDirty()
-                applyMode()
-                buildScriptStrip()
+                val same = if (which >= scripts.size) appKeyboardMode
+                else (!appKeyboardMode && selectedScript == scripts[which])
+                if (same) return@setItems
+                if (letters.isEmpty()) {
+                    doApply()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("تغییر دبیره")
+                        .setMessage("با عوض‌کردن دبیره، حروف فعلی پاک می‌شوند. ادامه می‌دهید؟")
+                        .setPositiveButton("ادامه") { _, _ -> doApply() }
+                        .setNegativeButton("انصراف", null)
+                        .show()
+                }
             }
             .setNegativeButton("انصراف", null)
             .show()
@@ -1082,18 +1115,29 @@ class FreeDesignActivity : AppCompatActivity() {
         kbInput.gravity = Gravity.CENTER_VERTICAL or if (rtl) Gravity.END else Gravity.START
     }
 
-    private fun openKeyboardPanel(letterMode: Boolean) {
-        stopPlay()
-        kbLetterMode = letterMode
+    /** پنل کیبورد را نشان می‌دهد و نوارهای پایین را موقتاً می‌بندد؛ مقدار قبلی نگه داشته می‌شود. */
+    private fun enterKeyboardPanelLayout() {
         if (kbPanel.visibility != View.VISIBLE) {
-            savedPenVisibility = findViewById<View>(R.id.penScroll).visibility
-            savedSliderVisibility = sliderCol.visibility
-            savedActionVisibility = findViewById<View>(R.id.actionScroll).visibility
+            if (freeControlsHidden) {
+                savedPenVisibility = savedFreePenVisibility
+                savedSliderVisibility = savedFreeSliderVisibility
+                savedActionVisibility = savedFreeActionVisibility
+            } else {
+                savedPenVisibility = findViewById<View>(R.id.penScroll).visibility
+                savedSliderVisibility = sliderCol.visibility
+                savedActionVisibility = findViewById<View>(R.id.actionScroll).visibility
+            }
         }
         kbPanel.visibility = View.VISIBLE
         findViewById<View>(R.id.penScroll).visibility = View.GONE
         sliderCol.visibility = View.GONE
         findViewById<View>(R.id.actionScroll).visibility = View.GONE
+    }
+
+    private fun openKeyboardPanel(letterMode: Boolean) {
+        stopPlay()
+        kbLetterMode = letterMode
+        enterKeyboardPanelLayout()
 
         kbInternal = true
         kbInput.setText(BookPahlavi.forInsert(letters.joinToString("")))
@@ -1114,9 +1158,11 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun closeKeyboardPanel() {
         if (!::kbPanel.isInitialized || kbPanel.visibility != View.VISIBLE) return
         kbPanel.visibility = View.GONE
-        findViewById<View>(R.id.penScroll).visibility = savedPenVisibility
-        sliderCol.visibility = savedSliderVisibility
-        findViewById<View>(R.id.actionScroll).visibility = savedActionVisibility
+        if (!freeControlsHidden) {
+            findViewById<View>(R.id.penScroll).visibility = savedPenVisibility
+            sliderCol.visibility = savedSliderVisibility
+            findViewById<View>(R.id.actionScroll).visibility = savedActionVisibility
+        }
         hideSystemIme()
         kbAdvancedTextId = null
         buildScriptStrip()
@@ -1179,7 +1225,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 kbInput.setSelection(kbInput.length())
                 kbInternal = false
             }
-            canvas.updateTextObject(kbAdvancedTextId!!, text)
+            canvas.updateTextObject(kbAdvancedTextId!!, text, recordHistory = false)
             markDirty()
             updateKbInputDirection()
             return
@@ -1668,15 +1714,9 @@ class FreeDesignActivity : AppCompatActivity() {
         kbStartScript = null
         stopPlay()
         kbLetterMode = false
-        if (kbPanel.visibility != View.VISIBLE) {
-            savedPenVisibility = findViewById<View>(R.id.penScroll).visibility
-            savedSliderVisibility = sliderCol.visibility
-            savedActionVisibility = findViewById<View>(R.id.actionScroll).visibility
-        }
-        kbPanel.visibility = View.VISIBLE
-        findViewById<View>(R.id.penScroll).visibility = View.GONE
-        sliderCol.visibility = View.GONE
-        findViewById<View>(R.id.actionScroll).visibility = View.GONE
+        enterKeyboardPanelLayout()
+        // یک نقطهٔ واگرد برای کل نوشتن؛ نه برای هر نویسه
+        canvas.pushObjectHistory()
         kbInternal = true
         kbInput.setText(BookPahlavi.forInsert(initialText))
         kbInput.setSelection(kbInput.length())
@@ -1760,33 +1800,19 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun showCanvasTemplates() {
-        val labels = arrayOf("صفحه آزاد", "استوری 9:16", "پست مربع 1:1", "کارت‌پستال 3:2", "A4 عمودی")
-        val ratios = floatArrayOf(0f, 9f/16f, 1f, 2f/3f, 1f/1.41421356f)
+        val labels = arrayOf("صفحه آزاد (پر کردن صفحه)", "استوری 9:16", "پست مربع 1:1", "کارت‌پستال 3:2", "A4 عمودی")
+        val ratios = floatArrayOf(0f, 9f / 16f, 1f, 3f / 2f, 1f / 1.41421356f)
         AlertDialog.Builder(this).setTitle("اندازهٔ آمادهٔ بوم").setItems(labels) { _, which ->
-            val ratio = ratios[which]
-            canvas.post {
-                val lp = canvas.layoutParams
-                if (ratio == 0f) {
-                    lp.height = 0
-                    if (lp is android.widget.LinearLayout.LayoutParams) lp.weight = 1f
-                } else {
-                    if (lp is android.widget.LinearLayout.LayoutParams) lp.weight = 0f
-                    lp.height = (canvas.width / ratio).toInt().coerceAtLeast(dp(180))
-                }
-                canvas.layoutParams = lp
-                canvas.requestLayout()
-                if (which in 1..2) {
-                    canvas.showGuides = true
-                    canvas.post {
-                        val m = minOf(canvas.width, canvas.height) * 0.08f
-                        canvas.guides.x = canvas.width / 2f
-                        canvas.guides.y = canvas.height / 2f
-                        canvas.showGrid = true
-                        canvas.gridSizePx = m.coerceAtLeast(24f)
-                        canvas.invalidate()
-                    }
-                    Toast.makeText(this, "حاشیه امن و راهنما برای استوری/پست روشن شد", Toast.LENGTH_SHORT).show()
-                }
+            // بوم همیشه داخل فضای موجود جا می‌شود؛ نوارهای ابزار بیرون نمی‌روند
+            canvas.aspectRatio = ratios[which]
+            if (which in 1..2) {
+                canvas.showGuides = true
+                canvas.guides.x = canvas.width / 2f
+                canvas.guides.y = canvas.height / 2f
+                canvas.showGrid = true
+                canvas.gridSizePx = (minOf(canvas.width, canvas.height) * 0.08f).coerceAtLeast(24f)
+                canvas.invalidate()
+                Toast.makeText(this, "حاشیه امن و راهنما برای استوری/پست روشن شد", Toast.LENGTH_SHORT).show()
             }
             markDirty()
         }.show()
@@ -1977,7 +2003,7 @@ class FreeDesignActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("پاک کردن طراحی")
             .setMessage("همهٔ ضربه‌های نقاشی پاک شود؟ حروف و پس‌زمینه می‌مانند.")
-            .setPositiveButton("پاک کن") { _, _ -> canvas.clearInk() }
+            .setPositiveButton("پاک کن") { _, _ -> canvas.clearInk(); markDirty() }
             .setNegativeButton("انصراف", null)
             .show()
     }
@@ -2240,11 +2266,13 @@ class FreeDesignActivity : AppCompatActivity() {
                     else -> {
                         val full = canvas.renderFinal(2f, transparent = true)
                         val box = contentBounds(full)
-                        bmp = if (box != null) {
-                            val cropped = cropTo(full, box)
+                        if (box == null) {
                             full.recycle()
-                            cropped
-                        } else full
+                            throw IllegalStateException("بوم خالی است؛ چیزی برای ساخت استیکر وجود ندارد")
+                        }
+                        val cropped = cropTo(full, box)
+                        full.recycle()
+                        bmp = cropped
                         file = StickerUtils.saveSticker(this, bmp)
                     }
                 }

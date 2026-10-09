@@ -101,6 +101,11 @@ object FreeDesignProject {
         if (w <= 0f || h <= 0f) return false
         dir.mkdirs()
 
+        // کپی از فهرست‌ها؛ نوشتن روی ترد پس‌زمینه است و رابط کاربری ممکن است همزمان تغییرشان دهد
+        val layersCopy = ArrayList(canvas.layers)
+        val textsCopy = ArrayList(canvas.textObjects)
+        val shapesCopy = ArrayList(canvas.shapes)
+
         val root = JSONObject()
         root.put("v", VERSION)
         root.put("w", w.toInt())
@@ -157,7 +162,7 @@ object FreeDesignProject {
         root.put("textGradientAngle", canvas.textSettings.gradientAngle)
 
         val layers = JSONArray()
-        for (layer in canvas.layers) {
+        for (layer in layersCopy) {
             layers.put(JSONObject().apply {
                 put("id", layer.id); put("name", layer.name)
                 put("visible", layer.visible); put("locked", layer.locked)
@@ -169,9 +174,10 @@ object FreeDesignProject {
         root.put("showGuides", canvas.showGuides)
         root.put("snapToGrid", canvas.snapToGrid)
         root.put("gridSize", canvas.gridSizePx / w)
+        root.put("aspect", canvas.aspectRatio.toDouble())
 
         val texts = JSONArray()
-        for (obj in canvas.textObjects) texts.put(JSONObject().apply {
+        for (obj in textsCopy) texts.put(JSONObject().apply {
             put("id", obj.id); put("text", obj.text)
             put("x", r4(obj.x / w)); put("y", r4(obj.y / h))
             put("scale", obj.scale); put("rotation", obj.rotation)
@@ -185,7 +191,7 @@ object FreeDesignProject {
         root.put("textObjects", texts)
 
         val shapes = JSONArray()
-        for (s in canvas.shapes) shapes.put(JSONObject().apply {
+        for (s in shapesCopy) shapes.put(JSONObject().apply {
             put("id", s.id); put("type", s.type.name)
             put("x1", r4(s.x1 / w)); put("y1", r4(s.y1 / h))
             put("x2", r4(s.x2 / w)); put("y2", r4(s.y2 / h))
@@ -234,7 +240,11 @@ object FreeDesignProject {
         if (bgSnapshot == null) {
             if (bgFile.exists()) bgFile.delete()
         } else if (writeBackground || !bgFile.exists()) {
-            FileOutputStream(bgFile).use { bgSnapshot.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            // عکس شفاف (PNG) با JPEG سیاه می‌شد؛ اگر پیکسل شفاف دارد بدون افت ذخیره می‌شود
+            // (BitmapFactory نوع فایل را از محتوا می‌شناسد، نه از پسوند)
+            val fmt = if (hasTransparentPixels(bgSnapshot)) Bitmap.CompressFormat.PNG
+            else Bitmap.CompressFormat.JPEG
+            FileOutputStream(bgFile).use { bgSnapshot.compress(fmt, 90, it) }
         }
 
         val fillFile = File(dir, FILL_NAME)
@@ -288,6 +298,24 @@ object FreeDesignProject {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun hasTransparentPixels(bmp: Bitmap): Boolean {
+        if (!bmp.hasAlpha() || bmp.isRecycled) return false
+        val w = bmp.width
+        val h = bmp.height
+        val stepX = (w / 64).coerceAtLeast(1)
+        val stepY = (h / 64).coerceAtLeast(1)
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                if ((bmp.getPixel(x, y) ushr 24) < 250) return true
+                x += stepX
+            }
+            y += stepY
+        }
+        return false
     }
 
     fun load(dir: File, canvas: FreeDesignCanvasView, onApplied: (Loaded) -> Unit): Boolean {
@@ -378,6 +406,7 @@ object FreeDesignProject {
             canvas.layers.add(FreeDesignLayer(1, "متن"))
         }
         canvas.activeLayerId = root.optInt("activeLayer", canvas.layers.first().id)
+        canvas.aspectRatio = root.optDouble("aspect", 0.0).toFloat()
         canvas.showGrid = root.optBoolean("showGrid", false)
         canvas.showGuides = root.optBoolean("showGuides", true)
         canvas.snapToGrid = root.optBoolean("snapToGrid", true)
