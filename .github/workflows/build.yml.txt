@@ -239,20 +239,61 @@ jobs:
           ls -la renamed/
 
       # ═══════════════════════════════════════════════════════
+      # ✅ ارسال فایل APK به تلگرام (با Telethon)
+      # ═══════════════════════════════════════════════════════
+      - name: Send APK file to Telegram
+        working-directory: ${{ github.workspace }}
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          SESSION: ${{ secrets.TELEGRAM_SESSION }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
+        run: |
+          pip install telethon
+          python - <<'PY'
+          import os, asyncio
+          from telethon import TelegramClient
+          from telethon.sessions import StringSession
+
+          api_id = int(os.environ['API_ID'])
+          api_hash = os.environ['API_HASH']
+          session = os.environ['SESSION']
+          bot_token = os.environ['BOT_TOKEN']
+          chat_id = os.environ['CHAT_ID']
+          changelog = os.environ.get('CHANGELOG', '')
+          # محدود کردن کپشن به ۱۰۲۴ کاراکتر (محدودیت تلگرام)
+          caption = changelog[:1024] if len(changelog) > 1024 else changelog
+          file_path = 'PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk'
+
+          async def main():
+              async with TelegramClient(StringSession(session), api_id, api_hash) as client:
+                  await client.start(bot_token=bot_token)
+                  print("📤 در حال ارسال فایل...")
+                  await client.send_file(
+                      chat_id,
+                      file_path,
+                      caption=caption,
+                      parse_mode='md'
+                  )
+                  print("✅ فایل با موفقیت ارسال شد!")
+
+          asyncio.run(main())
+          PY
+
+      # ═══════════════════════════════════════════════════════
       # ⚠️ آپلود آرتیفکت‌ها موقتاً غیرفعال شده تا سهمیه ۵۰۰ مگابایتی آزاد شود
-      # پس از پاکسازی کامل و آزاد شدن فضا، این دو مرحله را از حالت
-      # if: false درآورید (به if: always() و if: true تغییر دهید یا کلاً
-      # خط if را حذف کنید).
       # ═══════════════════════════════════════════════════════
       - name: Upload build log
-        if: false   # ⚠️ موقتاً غیرفعال - منتظر آزادسازی سهمیه
+        if: false   # ⚠️ موقتاً غیرفعال
         uses: actions/upload-artifact@v7
         with:
           name: build-log
           path: PersianFontKeyboard/build.log
 
       - name: Upload APK Artifact
-        if: false   # ⚠️ موقتاً غیرفعال - منتظر آزادسازی سهمیه
+        if: false   # ⚠️ موقتاً غیرفعال
         uses: actions/upload-artifact@v7
         with:
           name: dabire_irani_apk_${{ steps.app_version.outputs.VERSION }}
@@ -813,6 +854,16 @@ jobs:
           echo ""
           echo "🎉 همگام‌سازی فونت‌ها کامل شد"
 
+          
+      - name: Check APK exists
+      run: |
+        FILE="PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk"
+        if [ ! -f "$FILE" ]; then
+          echo "❌ فایل APK پیدا نشد: $FILE"
+          exit 1
+        fi
+        echo "✅ فایل APK موجود است"
+      
       # ═══════════════════════════════════════════════════════
       # بخش ۶: ارسال نوتیفیکیشن به تلگرام (فقط در صورت موفقیت)
       # ═══════════════════════════════════════════════════════
