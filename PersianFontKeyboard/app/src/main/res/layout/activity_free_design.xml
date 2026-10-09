@@ -100,12 +100,21 @@
             android:padding="6dp" />
     </HorizontalScrollView>
 
-    <com.example.persianfontkeyboard.FreeDesignCanvasView
-        android:id="@+id/designCanvas"
+    <!-- میزبان بوم: وقتی نسبت بوم (استوری، پست، A4 ...) ثابت باشد، بوم وسط این قاب می‌نشیند و ابزارهای پایین بیرون نمی‌روند -->
+    <FrameLayout
+        android:id="@+id/canvasHost"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="?attr/appBackground" />
+        android:background="?attr/appBackground">
+
+        <com.example.persianfontkeyboard.FreeDesignCanvasView
+            android:id="@+id/designCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:background="?attr/appBackground" />
+    </FrameLayout>
 
     <!-- پنل کیبورد اپلیکیشن؛ فقط وقتی «کیبورد اپلیکیشن» انتخاب شده و کاربر حرف انتخاب می‌کند / متن می‌نویسد -->
     <LinearLayout
