@@ -270,9 +270,9 @@ jobs:
           echo "✅ فایل APK موجود است: $FILE"
 
       # ═══════════════════════════════════════════════════════
-      # ✅ ارسال فایل APK نسخه‌دار به تلگرام (با Telethon)
+      # ✅ ارسال APK + نوتیفیکیشن به تلگرام (ترکیبی)
       # ═══════════════════════════════════════════════════════
-      - name: Send APK file to Telegram
+      - name: Send APK + Notification to Telegram
         working-directory: ${{ github.workspace }}
         env:
           API_ID: ${{ secrets.TELEGRAM_API_ID }}
@@ -283,10 +283,12 @@ jobs:
           CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
           VERSION: ${{ steps.app_version.outputs.VERSION }}
           BUILD_NUM: ${{ github.run_number }}
+          APK_SIZE: ${{ steps.files.outputs.APK_SIZE }}
         run: |
           pip install telethon
           python - <<'PY'
           import os, asyncio
+          from datetime import datetime
           from telethon import TelegramClient
           from telethon.sessions import StringSession
 
@@ -298,24 +300,47 @@ jobs:
           changelog = os.environ.get('CHANGELOG', '')
           version = os.environ['VERSION']
           build_num = os.environ['BUILD_NUM']
+          apk_size = os.environ.get('APK_SIZE', 'نامشخص')
 
-          # ✅ فقط فایل APK نسخه‌دار ارسال می‌شود
+          # مسیر فایل APK نسخه‌دار
           file_path = f'PersianFontKeyboard/renamed/dabire_irani_iranian_script_{version}.{build_num}.apk'
 
-          # محدود کردن کپشن به ۱۰۲۴ کاراکتر (محدودیت تلگرام)
+          # کپشن فایل (محدود به ۱۰۲۴ کاراکتر طبق محدودیت تلگرام)
           caption = changelog[:1024] if len(changelog) > 1024 else changelog
+
+          # متن نوتیفیکیشن جداگانه
+          now = datetime.now().strftime('%Y-%m-%d %H:%M')
+          notification = (
+              f"✅ *نسخه جدید دبیره ایرانی ساخته شد!*\n\n"
+              f"📦 نسخه: `{version}.{build_num}`\n"
+              f"📊 حجم APK: {apk_size}\n\n"
+              f"🔗 [📥 دانلود از GitHub](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n\n"
+              f"📅 {now}"
+          )
 
           async def main():
               async with TelegramClient(StringSession(session), api_id, api_hash) as client:
                   await client.start(bot_token=bot_token)
-                  print(f"📤 در حال ارسال فایل: {file_path}")
+
+                  # ۱) ارسال فایل APK با کپشن تغییرات
+                  print(f"📤 در حال ارسال APK: {file_path}")
                   await client.send_file(
                       chat_id,
                       file_path,
                       caption=caption,
                       parse_mode='md'
                   )
-                  print("✅ فایل با موفقیت ارسال شد!")
+                  print("✅ فایل APK با موفقیت ارسال شد!")
+
+                  # ۲) ارسال نوتیفیکیشن با لینک دانلود
+                  print("📨 در حال ارسال نوتیفیکیشن...")
+                  await client.send_message(
+                      chat_id,
+                      notification,
+                      parse_mode='md',
+                      link_preview=True
+                  )
+                  print("✅ نوتیفیکیشن با موفقیت ارسال شد!")
 
           asyncio.run(main())
           PY
@@ -891,41 +916,3 @@ jobs:
 
           echo ""
           echo "🎉 همگام‌سازی فونت‌ها کامل شد"
-
-      # ═══════════════════════════════════════════════════════
-      # بخش ۶: ارسال نوتیفیکیشن به تلگرام (فقط در صورت موفقیت)
-      # ═══════════════════════════════════════════════════════
-      - name: Send Telegram Notification
-        if: success()
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          VERSION: ${{ steps.app_version.outputs.VERSION }}
-          BUILD_NUM: ${{ github.run_number }}
-          APK_SIZE: ${{ steps.files.outputs.APK_SIZE }}
-          CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
-        run: |
-          EMOJI="✅"
-          TITLE="نسخه جدید دبیره ایرانی ساخته شد!"
-
-          MESSAGE="${EMOJI} *${TITLE}*
-
-          📦 نسخه: \`${VERSION}.${BUILD_NUM}\`
-          📊 حجم APK: ${APK_SIZE:-نامشخص}
-
-          🔗 [📥 دانلود از GitHub](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
-
-          📝 *تغییرات این نسخه:*
-          ${CHANGELOG}
-
-          📅 $(date +'%Y-%m-%d %H:%M')"
-
-          curl -s -X POST \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -d "chat_id=${TELEGRAM_CHAT_ID}" \
-            -d "text=${MESSAGE}" \
-            -d "parse_mode=Markdown" \
-            -d "disable_web_page_preview=false" \
-            | jq -r '.ok // "خطا در ارسال"'
-
-          echo "✅ نوتیفیکیشن تلگرام ارسال شد"
