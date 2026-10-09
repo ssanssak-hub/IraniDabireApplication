@@ -148,6 +148,7 @@ object FreeDesignPens {
         DesignPen("stitch", "بخیه", PenKind.STITCH, 0xFFE53935.toInt()),
         DesignPen("stitch_gold", "بخیه طلایی", PenKind.STITCH, 0xFFFFC107.toInt()),
         DesignPen("sketch", "طرح‌زنی", PenKind.SKETCH, 0xFF37474F.toInt()),
+        // ---------- قلم‌های متحرک ----------
         DesignPen("anim_fire", "متحرک: آتش", PenKind.FLAME, 0xFFFF5722.toInt()),
         DesignPen("anim_electric", "متحرک: الکتریکی", PenKind.LIGHTNING, 0xFF29B6F6.toInt()),
         DesignPen("anim_magic", "متحرک: جادویی", PenKind.PRISM_TRAIL, 0xFFE040FB.toInt()),
@@ -200,6 +201,34 @@ object FreeDesignPens {
         DesignPen("anim_leaves", "متحرک: برگ‌ها", PenKind.LEAF, 0xFF66BB6A.toInt()),
         DesignPen("anim_moonlight", "متحرک: مهتاب", PenKind.MOON, 0xFFE1F5FE.toInt()),
         DesignPen("anim_rings", "متحرک: حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
+        // ---------- ★ قلم‌های متحرک پیشرفته ----------
+        // نئون و پلاسما
+        DesignPen("anim_neon_sign", "متحرک: نئون تبلیغاتی", PenKind.NEON, 0xFFFF10F0.toInt()),
+        DesignPen("anim_plasma", "متحرک: پلاسما", PenKind.COLOR_BEAM, 0xFF00F0FF.toInt()),
+        DesignPen("anim_plasma_ball", "متحرک: توپ پلاسما", PenKind.NEON, 0xFF9D4EDD.toInt()),
+        // کیهانی
+        DesignPen("anim_nebula", "متحرک: سحابی", PenKind.GALAXY, 0xFF7F00FF.toInt()),
+        DesignPen("anim_black_hole", "متحرک: سیاه‌چاله", PenKind.INK_BURST, 0xFF1A0033.toInt()),
+        DesignPen("anim_supernova", "متحرک: ابرنواختر", PenKind.FIREWORK, 0xFFFFD54F.toInt()),
+        DesignPen("anim_cosmic_dust", "متحرک: غبار کیهانی", PenKind.COMET_DUST, 0xFFB388FF.toInt()),
+        DesignPen("anim_wormhole", "متحرک: کرم‌چاله", PenKind.SPRING, 0xFF651FFF.toInt()),
+        DesignPen("anim_hyperspace", "متحرک: هایپراسپیس", PenKind.COLOR_BEAM, 0xFF00E5FF.toInt()),
+        // اجرام آسمانی
+        DesignPen("anim_meteor", "متحرک: شهاب‌سنگ", PenKind.COMET, 0xFFFF6F00.toInt()),
+        DesignPen("anim_solar_flare", "متحرک: شعلهٔ خورشیدی", PenKind.COLOR_BEAM, 0xFFFFB300.toInt()),
+        DesignPen("anim_aurora_borealis", "متحرک: شفق شمالی", PenKind.PRISM_TRAIL, 0xFF00FFA3.toInt()),
+        // طوفان‌ها
+        DesignPen("anim_thunder", "متحرک: رعد و برق", PenKind.LIGHTNING, 0xFF00B0FF.toInt()),
+        DesignPen("anim_volcano", "متحرک: آتش‌فشان", PenKind.FLAME, 0xFFFF1744.toInt()),
+        DesignPen("anim_magma", "متحرک: ماگما", PenKind.FLAME, 0xFFFF3D00.toInt()),
+        // فناوری و سایبری
+        DesignPen("anim_matrix", "متحرک: ماتریکس", PenKind.DOT_MATRIX, 0xFF00FF41.toInt()),
+        DesignPen("anim_holographic", "متحرک: هولوگرافیک", PenKind.PRISM_TRAIL, 0xFF00F0FF.toInt()),
+        DesignPen("anim_cyberpunk", "متحرک: سایبرپانک", PenKind.NEON, 0xFFFF00AA.toInt()),
+        DesignPen("anim_glitch", "متحرک: گلیچ", PenKind.DOT_MATRIX, 0xFFFF0055.toInt()),
+        // انرژی
+        DesignPen("anim_nuclear", "متحرک: هسته‌ای", PenKind.SOFT_GLOW, 0xFF76FF03.toInt()),
+        DesignPen("anim_quantum", "متحرک: کوانتومی", PenKind.PRISM_TRAIL, 0xFFE040FB.toInt()),
         DesignPen("sketch_blue", "طرح‌زنی آبی", PenKind.SKETCH, 0xFF1E88E5.toInt()),
         DesignPen("drip", "چکه رنگ", PenKind.DRIP, 0xFFD81B60.toInt()),
         DesignPen("drip_teal", "چکه فیروزه‌ای", PenKind.DRIP, 0xFF00897B.toInt()),
@@ -567,8 +596,6 @@ object FreeDesignPens {
                 FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
-
-    // ---------- رنگ‌آمیزی تکه‌ای: رنگین‌کمان و چندرنگی برای همهٔ قلم‌ها ----------
 
     fun drawStyled(
         canvas: Canvas,
