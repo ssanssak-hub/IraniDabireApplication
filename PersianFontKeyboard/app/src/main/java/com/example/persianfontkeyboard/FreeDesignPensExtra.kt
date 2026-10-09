@@ -161,18 +161,18 @@ object FreeDesignPensExtra {
                 val bright = Color.HSVToColor(a, floatArrayOf(hsv[0], (hsv[1] * 0.55f).coerceAtMost(0.85f), 1f))
                 val soft = Color.HSVToColor(a, floatArrayOf(hsv[0], (hsv[1] * 0.4f).coerceAtMost(0.7f), 1f))
                 // هالهٔ بیرونی نرم
-                val halo = stroke(soft, (a * 0.28f).toInt().coerceAtLeast(30), size * 3.2f, Paint.Cap.ROUND)
-                halo.maskFilter = BlurMaskFilter(size * 1.8f, BlurMaskFilter.Blur.NORMAL)
+                val halo = stroke(soft, (a * 0.22f).toInt().coerceAtLeast(24), size * 2.4f, Paint.Cap.ROUND)
+                halo.maskFilter = BlurMaskFilter(size * 1.25f, BlurMaskFilter.Blur.NORMAL)
                 canvas.drawPath(path, halo)
                 // لایهٔ درخشش رنگی
-                val glow = stroke(bright, (a * 0.55f).toInt(), size * 1.55f, Paint.Cap.ROUND)
-                glow.maskFilter = BlurMaskFilter(size * 0.7f, BlurMaskFilter.Blur.NORMAL)
+                val glow = stroke(bright, (a * 0.48f).toInt(), size * 1.05f, Paint.Cap.ROUND)
+                glow.maskFilter = BlurMaskFilter(size * 0.45f, BlurMaskFilter.Blur.NORMAL)
                 canvas.drawPath(path, glow)
                 // هستهٔ رنگی + سفید
-                canvas.drawPath(path, stroke(bright, a, size * 0.55f, Paint.Cap.ROUND))
-                canvas.drawPath(path, stroke(Color.WHITE, a, size * 0.28f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(bright, a, size * 0.32f, Paint.Cap.ROUND))
+                canvas.drawPath(path, stroke(Color.WHITE, a, size * 0.16f, Paint.Cap.ROUND))
                 // موهای نوری کوتاه و خیلی متراکم، تقریباً عمود بر مسیر
-                val step = (size * 0.18f).coerceAtLeast(1.6f)
+                val step = (size * 0.11f).coerceAtLeast(1.0f)
                 val samples = sampled(pts, step)
                 for (i in samples.indices) {
                     val pt = samples[i]
@@ -189,11 +189,12 @@ object FreeDesignPensExtra {
                         ).toFloat()
                     } else 0f
                     val normal = tangentAng + (PI / 2.0).toFloat()
-                    val n = 14 + rng.nextInt(10)
+                    val n = 24 + rng.nextInt(13)
                     for (k in 0 until n) {
-                        val side = if (rng.nextBoolean()) 1f else -1f
-                        val ang = normal + side * (rng.nextFloat() * 0.85f) + (rng.nextFloat() - 0.5f) * 0.35f
-                        val len = size * (0.25f + rng.nextFloat() * 1.35f)
+                        // پخش واقعی جرقه‌ها به دو سوی محور، با زاویه‌های متقارن
+                        val side = if (rng.nextBoolean()) 0f else PI.toFloat()
+                        val ang = normal + side + (rng.nextFloat() - 0.5f) * 0.72f
+                        val len = size * (0.12f + rng.nextFloat() * 0.72f)
                         val t = rng.nextFloat()
                         val c = when {
                             t > 0.75f -> Color.WHITE
@@ -201,7 +202,7 @@ object FreeDesignPensExtra {
                             else -> soft
                         }
                         val alphaRay = (a * (0.25f + 0.55f * rng.nextFloat())).toInt().coerceIn(18, 255)
-                        val w = 0.45f + rng.nextFloat() * 1.1f
+                        val w = 0.28f + rng.nextFloat() * 0.52f
                         val pa = stroke(c, alphaRay, w, Paint.Cap.ROUND)
                         canvas.drawLine(
                             pt.x, pt.y,
