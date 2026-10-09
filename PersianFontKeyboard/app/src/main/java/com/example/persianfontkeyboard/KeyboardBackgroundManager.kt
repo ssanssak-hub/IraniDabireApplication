@@ -70,12 +70,69 @@ object KeyboardBackgroundManager {
         ThemeManager.backgroundPath(context)?.let { path ->
             runCatching { File(path).delete() }
         }
-        ThemeManager.setBackgroundPath(context, null)
+        ThemeManager.clearBackground(context)
         setMode(context, Mode.ORIGINAL)
         setApplyToWholeApp(context, false)
         if (context is Activity) {
             clearAppOverlay(context)
         }
+    }
+
+    fun hasBackground(context: Context): Boolean =
+        ThemeManager.backgroundPath(context) != null || ThemeManager.backgroundPresetId(context) != null
+
+    fun savePreset(context: Context, presetId: String): Boolean {
+        val exists = FreeDesignBackgroundPresets.all.any { it.id == presetId }
+        if (!exists) return false
+        // حذف فایل عکس قبلی در صورت وجود
+        ThemeManager.backgroundPath(context)?.let { path ->
+            runCatching { File(path).delete() }
+        }
+        ThemeManager.setBackgroundPresetId(context, presetId)
+        return true
+    }
+
+    /**
+     * دیالوگ انتخاب پس‌زمینه: عکس گالری یا طرح‌های آمادهٔ نمایش.
+     * لیست طرح‌ها همیشه از FreeDesignBackgroundPresets.all خوانده می‌شود تا
+     * با اضافه/حذف طرح در آن لیست، اینجا خودکار به‌روز شود.
+     */
+    fun showBackgroundChooser(
+        activity: Activity,
+        onPickImage: () -> Unit,
+        onApplied: () -> Unit
+    ) {
+        val presets = FreeDesignBackgroundPresets.all
+        val labels = mutableListOf("انتخاب عکس از گالری")
+        labels.addAll(presets.map { "طرح: ${it.title}" })
+        val currentPreset = ThemeManager.backgroundPresetId(activity)
+        val checked = when {
+            currentPreset != null -> {
+                val i = presets.indexOfFirst { it.id == currentPreset }
+                if (i >= 0) i + 1 else -1
+            }
+            else -> -1
+        }
+
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle("پس‌زمینه نمایش")
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                dialog.dismiss()
+                if (which == 0) {
+                    onPickImage()
+                } else {
+                    val preset = presets[which - 1]
+                    if (savePreset(activity, preset.id)) {
+                        showSettings(activity, onApplied)
+                    }
+                }
+            }
+            .setNeutralButton("حذف تصویر") { _, _ ->
+                clear(activity)
+                onApplied()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     fun mode(context: Context): Mode =
@@ -225,11 +282,7 @@ object KeyboardBackgroundManager {
     }
 
     private fun createDrawable(context: Context): Drawable? {
-        val path = ThemeManager.backgroundPath(context) ?: return null
-        val file = File(path)
-        if (!file.exists()) return null
-
-        val bitmap = decodeBitmap(file) ?: return null
+        val bitmap = loadBackgroundBitmap(context) ?: return null
         val transformed = when (mode(context)) {
             Mode.ORIGINAL -> bitmap
             Mode.BLURRED -> boxBlur(bitmap, 6)
@@ -242,6 +295,31 @@ object KeyboardBackgroundManager {
         return BitmapDrawable(context.resources, transformed).apply {
             gravity = Gravity.FILL
         }
+    }
+
+    private fun loadBackgroundBitmap(context: Context): Bitmap? {
+        // اولویت با عکس انتخابی کاربر است
+        ThemeManager.backgroundPath(context)?.let { path ->
+            val file = File(path)
+            if (file.exists()) return decodeBitmap(file)
+        }
+        // در غیر این صورت طرح آماده (همیشه از لیست فعلی presets)
+        val presetId = ThemeManager.backgroundPresetId(context) ?: return null
+        if (FreeDesignBackgroundPresets.all.none { it.id == presetId }) {
+            // طرح حذف‌شده از لیست؛ پاک‌سازی
+            ThemeManager.setBackgroundPresetId(context, null)
+            return null
+        }
+        val dm = context.resources.displayMetrics
+        val w = (dm.widthPixels.coerceAtMost(900)).coerceAtLeast(320)
+        val h = (dm.heightPixels.coerceAtMost(1600)).coerceAtLeast(480)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (!FreeDesignBackgroundPresets.draw(canvas, w, h, presetId, 255)) {
+            bmp.recycle()
+            return null
+        }
+        return bmp
     }
 
     private fun decodeBitmap(file: File): Bitmap? {

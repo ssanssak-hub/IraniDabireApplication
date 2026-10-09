@@ -33,7 +33,8 @@ object FreeDesignIcons {
         
         SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
         TAG, SHARE, EDIT, VIEW, VIEW_OFF, CLOSE, SELECT_ALL, CHECK,
-        SHAPES, GRID, TEMPLATE, FAVORITES, EYEDROPPER, FILL
+        SHAPES, GRID, TEMPLATE, FAVORITES, EYEDROPPER, FILL,
+        COPY, MIRROR, CURVE
     }
 
     /**
@@ -398,6 +399,31 @@ object FreeDesignIcons {
                     c.drawCircle(17.5f, 17.5f, 3f, solid(0.75f))
                     c.drawLine(18f, 3f, 18f, 7f, p)
                     c.drawLine(16f, 5f, 20f, 5f, p)
+                }
+                Icon.COPY -> {
+                    val p = line(1.6f)
+                    c.drawRoundRect(RectF(5f, 8f, 15f, 20f), 2f, 2f, p)
+                    c.drawRoundRect(RectF(9f, 4f, 19f, 16f), 2f, 2f, p)
+                }
+                Icon.MIRROR -> {
+                    val p = line(1.6f)
+                    c.drawLine(12f, 3f, 12f, 21f, p)
+                    c.drawPath(Path().apply {
+                        moveTo(10f, 6f); lineTo(4f, 12f); lineTo(10f, 18f); close()
+                    }, p)
+                    c.drawPath(Path().apply {
+                        moveTo(14f, 6f); lineTo(20f, 12f); lineTo(14f, 18f); close()
+                    }, p)
+                }
+                Icon.CURVE -> {
+                    val p = line(1.8f)
+                    c.drawPath(Path().apply {
+                        moveTo(3f, 16f)
+                        cubicTo(6f, 4f, 18f, 4f, 21f, 16f)
+                    }, p)
+                    c.drawCircle(7f, 10f, 1.4f, solid())
+                    c.drawCircle(12f, 7f, 1.4f, solid())
+                    c.drawCircle(17f, 10f, 1.4f, solid())
                 }
             }
         }

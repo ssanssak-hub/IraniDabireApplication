@@ -177,6 +177,10 @@ object FreeDesignProject {
             put("scale", obj.scale); put("rotation", obj.rotation)
             put("color", obj.color); put("alpha", obj.alpha)
             put("layer", obj.layerId); put("visible", obj.visible); put("locked", obj.locked)
+            put("outlineWidth", obj.outlineWidth.toDouble())
+            put("outlineColor", obj.outlineColor)
+            put("useShadow", obj.useShadow)
+            put("curveAngle", obj.curveAngle.toDouble())
         })
         root.put("textObjects", texts)
 
@@ -394,7 +398,11 @@ object FreeDesignProject {
                     (o.optDouble("y", .5) * savedH).toFloat(),
                     o.optDouble("scale", 1.0).toFloat(), o.optDouble("rotation", 0.0).toFloat(),
                     o.optInt("color", Color.BLACK), o.optInt("alpha", 255), o.optInt("layer", 1),
-                    o.optBoolean("visible", true), o.optBoolean("locked", false)
+                    o.optBoolean("visible", true), o.optBoolean("locked", false),
+                    o.optDouble("outlineWidth", -1.0).toFloat(),
+                    o.optInt("outlineColor", Color.BLACK),
+                    o.optBoolean("useShadow", true),
+                    o.optDouble("curveAngle", 0.0).toFloat()
                 ))
             }
         }

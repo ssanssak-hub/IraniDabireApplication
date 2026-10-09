@@ -30,6 +30,7 @@ object ThemeManager {
     private const val KEY_DARK = "dark_mode_enabled"
     private const val KEY_THEME = "app_theme_id"
     private const val KEY_BACKGROUND_PATH = "keyboard_background_path"
+    private const val KEY_BACKGROUND_PRESET = "keyboard_background_preset"
 
     /** swatch: [پس‌زمینه، سطح، نوار بالا، رنگ اصلی] برای پیش‌نمایش در دیالوگ */
     class AppTheme(
@@ -137,8 +138,34 @@ object ThemeManager {
     fun setBackgroundPath(c: Context, path: String?) {
         prefs(c).edit().apply {
             if (path.isNullOrBlank()) remove(KEY_BACKGROUND_PATH)
-            else putString(KEY_BACKGROUND_PATH, path)
+            else {
+                putString(KEY_BACKGROUND_PATH, path)
+                // انتخاب عکس، preset را لغو می‌کند
+                remove(KEY_BACKGROUND_PRESET)
+            }
         }.apply()
+    }
+
+    /** شناسهٔ طرح آمادهٔ پس‌زمینه نمایش؛ از FreeDesignBackgroundPresets.all خوانده می‌شود. */
+    fun backgroundPresetId(c: Context): String? =
+        prefs(c).getString(KEY_BACKGROUND_PRESET, null)?.takeIf { it.isNotBlank() }
+
+    fun setBackgroundPresetId(c: Context, id: String?) {
+        prefs(c).edit().apply {
+            if (id.isNullOrBlank()) remove(KEY_BACKGROUND_PRESET)
+            else {
+                putString(KEY_BACKGROUND_PRESET, id)
+                // انتخاب preset، مسیر عکس را لغو می‌کند
+                remove(KEY_BACKGROUND_PATH)
+            }
+        }.apply()
+    }
+
+    fun clearBackground(c: Context) {
+        prefs(c).edit()
+            .remove(KEY_BACKGROUND_PATH)
+            .remove(KEY_BACKGROUND_PRESET)
+            .apply()
     }
 
     fun showThemeDownloadInfo(activity: Activity) {

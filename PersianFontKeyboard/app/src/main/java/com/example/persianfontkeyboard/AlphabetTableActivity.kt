@@ -16,6 +16,8 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 
 /**
  * جدول آموزشی دبیره‌ها: برای هر دبیره یک توضیح کوتاه تاریخی و سپس نشانه‌ها
@@ -49,6 +51,27 @@ class AlphabetTableActivity : AppCompatActivity() {
         // اگر رنگ متن عوض شده باشد، جدول دوباره با رنگ جدید ساخته می‌شود
         if (::content.isInitialized) refreshContent()
     }
+
+    
+    private var currentScript: AncientScript = AncientScript.OLD_PERSIAN
+
+    private val glyphMatchLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            Toast.makeText(this, "در حال مقایسه با جدول حروف…", Toast.LENGTH_SHORT).show()
+            val tf = glyphTypeface
+            val script = currentScript
+            val appCtx = applicationContext
+            Thread {
+                val matches = GlyphPhotoMatcher.matchFromUri(
+                    appCtx, uri, tf, script, topK = 6
+                )
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    showGlyphMatches(matches)
+                }
+            }.start()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
@@ -89,6 +112,25 @@ class AlphabetTableActivity : AppCompatActivity() {
                 setPadding(dp(8), 0, 0, 0)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        bar.addView(
+            TextView(this).apply {
+                text = "عکس→نویسه"
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 11f
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setOnClickListener {
+                    AlertDialog.Builder(this@AlphabetTableActivity)
+                        .setTitle("تشخیص نویسه از عکس")
+                        .setMessage("عکس واضح از یک نویسه بگیرید یا از گالری انتخاب کنید. مقایسه با جدول دبیرهٔ فعلی انجام می‌شود (تشخیص تقریبی است).")
+                        .setPositiveButton("انتخاب عکس") { _, _ ->
+                            glyphMatchLauncher.launch("image/*")
+                        }
+                        .setNegativeButton("انصراف", null)
+                        .show()
+                }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -134,6 +176,7 @@ class AlphabetTableActivity : AppCompatActivity() {
 
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                currentScript = scripts[position]
                 showScript(scripts[position])
             }
 
@@ -381,4 +424,26 @@ class AlphabetTableActivity : AppCompatActivity() {
         }
         return row
     }
+
+    private fun showGlyphMatches(matches: List<GlyphPhotoMatcher.Match>) {
+        if (matches.isEmpty()) {
+            Toast.makeText(this, "نتیجه‌ای پیدا نشد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = matches.map { m ->
+            val pct = (m.score * 100).toInt()
+            "${m.entry.display}  |  ${m.entry.latin} / ${m.entry.persian}  (${pct}٪) — ${m.script.title}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("نزدیک‌ترین نویسه‌ها")
+            .setItems(labels) { _, which ->
+                val m = matches[which]
+                val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clip.setPrimaryClip(ClipData.newPlainText("glyph", m.entry.text))
+                Toast.makeText(this, "کپی شد: ${m.entry.display}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("بستن", null)
+            .show()
+    }
+
 }

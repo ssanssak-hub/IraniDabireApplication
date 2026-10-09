@@ -60,7 +60,13 @@ object FreeDesignBackgroundPresets {
         Preset("ruled_notebook", "دفترچه خط‌دار"),
         Preset("polka_pastel", "خال‌خالی پاستلی"),
         Preset("sunburst", "پرتو خورشید"),
-        Preset("persian_rug", "قالی ایرانی")
+        Preset("persian_rug", "قالی ایرانی"),
+        Preset("amethyst_mist", "مه آمیتیست"),
+        Preset("copper_patina", "پاتین مسی"),
+        Preset("jade_garden", "باغ یشمی"),
+        Preset("midnight_ember", "اخگر نیمه‌شب"),
+        Preset("pearl_wave", "موج مروارید"),
+        Preset("terracotta", "سفالینه")
     )
 
     fun title(id: String?): String =
@@ -108,6 +114,12 @@ object FreeDesignBackgroundPresets {
             "polka_pastel" -> polkaPastel(canvas, w, h, a)
             "sunburst" -> sunburst(canvas, w, h, a)
             "persian_rug" -> persianRug(canvas, w, h, a)
+            "amethyst_mist" -> amethystMist(canvas, w, h, a)
+            "copper_patina" -> copperPatina(canvas, w, h, a)
+            "jade_garden" -> jadeGarden(canvas, w, h, a)
+            "midnight_ember" -> midnightEmber(canvas, w, h, a)
+            "pearl_wave" -> pearlWave(canvas, w, h, a)
+            "terracotta" -> terracotta(canvas, w, h, a)
             else -> return false
         }
         return true
@@ -747,6 +759,98 @@ object FreeDesignBackgroundPresets {
         val corner = fillP(0xFFE8C766.toInt(), (a * 0.7f).toInt())
         for (dx in intArrayOf(0, 1)) for (dy in intArrayOf(0, 1)) {
             c.drawCircle(if (dx == 0) w * 0.2f else w * 0.8f, if (dy == 0) h * 0.17f else h * 0.83f, w * 0.03f, corner)
+        }
+    }
+
+
+
+    private fun amethystMist(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF2A1848.toInt(), 0xFF5B2C8A.toInt(), 0xFFC39BD3.toInt()), a)
+        val haze = fillP(0xFFE8DAEF.toInt(), (a * 0.12f).toInt())
+        for (i in 0..5) {
+            val cy = h * (0.15f + i * 0.14f)
+            c.drawOval(RectF(-w * 0.1f, cy - h * 0.08f, w * 1.1f, cy + h * 0.08f), haze)
+        }
+        val spark = fillP(0xFFF5EEF8.toInt(), (a * 0.55f).toInt())
+        val pts = intArrayOf(11, 23, 37, 49, 61, 77, 88, 16, 42, 69)
+        for (i in pts.indices) {
+            c.drawCircle((pts[i] * 41 % 100) / 100f * w, ((pts[i] * 29 + i * 13) % 100) / 100f * h, w / 280f + i % 2, spark)
+        }
+    }
+
+    private fun copperPatina(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF3E2723.toInt(), 0xFF8D4E2A.toInt(), 0xFF2E8B7A.toInt()), a, diagonal = false)
+        val vein = strokeP(0xFF80CBC4.toInt(), maxOf(2f, w / 180f), (a * 0.35f).toInt())
+        for (i in 0..4) {
+            val path = Path()
+            val y0 = h * (0.12f + i * 0.18f)
+            path.moveTo(-w * 0.05f, y0)
+            path.cubicTo(w * 0.25f, y0 - h * 0.08f, w * 0.55f, y0 + h * 0.1f, w * 1.05f, y0 - h * 0.03f)
+            c.drawPath(path, vein)
+        }
+        val fleck = fillP(0xFFD4A373.toInt(), (a * 0.4f).toInt())
+        for (i in 0..18) {
+            c.drawCircle((i * 47 % 100) / 100f * w, (i * 61 % 100) / 100f * h, w / 90f, fleck)
+        }
+    }
+
+    private fun jadeGarden(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF0B3D2E.toInt(), 0xFF1B6B4A.toInt(), 0xFFA8E6CF.toInt()), a)
+        val leaf = fillP(0xFF2ECC71.toInt(), (a * 0.22f).toInt())
+        for (i in 0..8) {
+            val cx = w * ((i % 3) * 0.32f + 0.18f)
+            val cy = h * ((i / 3) * 0.28f + 0.2f)
+            val path = Path()
+            path.moveTo(cx, cy - h * 0.08f)
+            path.cubicTo(cx + w * 0.08f, cy - h * 0.02f, cx + w * 0.06f, cy + h * 0.06f, cx, cy + h * 0.09f)
+            path.cubicTo(cx - w * 0.06f, cy + h * 0.06f, cx - w * 0.08f, cy - h * 0.02f, cx, cy - h * 0.08f)
+            c.drawPath(path, leaf)
+        }
+        c.drawCircle(w * 0.82f, h * 0.18f, w * 0.07f, fillP(0xFFFFF59D.toInt(), (a * 0.55f).toInt()))
+    }
+
+    private fun midnightEmber(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF0A0A12.toInt(), 0xFF1A1020.toInt(), 0xFF3B0A0A.toInt()), a)
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(w * 0.5f, h * 0.78f, w * 0.55f,
+                intArrayOf(0xFFFF6D00.toInt(), 0x66FF3D00.toInt(), 0x00000000), null, Shader.TileMode.CLAMP)
+            alpha = a
+        }
+        c.drawCircle(w * 0.5f, h * 0.78f, w * 0.55f, glow)
+        val ember = fillP(0xFFFFAB40.toInt(), (a * 0.7f).toInt())
+        for (i in 0..12) {
+            c.drawCircle((20 + i * 17) % 100 / 100f * w, (55 + i * 11) % 40 / 100f * h + h * 0.55f, w / 120f + i % 3, ember)
+        }
+    }
+
+    private fun pearlWave(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFFE8F6F8.toInt(), 0xFFF8E8F0.toInt(), 0xFFEAF2FF.toInt()), a, diagonal = false)
+        val wave = strokeP(0xFFB0BEC5.toInt(), maxOf(2f, w / 140f), (a * 0.28f).toInt())
+        for (i in 0..6) {
+            val path = Path()
+            val y0 = h * (0.18f + i * 0.12f)
+            path.moveTo(-w * 0.1f, y0)
+            path.cubicTo(w * 0.2f, y0 - h * 0.05f, w * 0.4f, y0 + h * 0.05f, w * 0.6f, y0)
+            path.cubicTo(w * 0.8f, y0 - h * 0.05f, w * 0.95f, y0 + h * 0.04f, w * 1.1f, y0)
+            c.drawPath(path, wave)
+        }
+        val pearl = fillP(0xFFFFFFFF.toInt(), (a * 0.55f).toInt())
+        for (i in 0..7) c.drawCircle((12 + i * 11) % 100 / 100f * w, (18 + i * 9) % 100 / 100f * h, w / 55f, pearl)
+    }
+
+    private fun terracotta(c: Canvas, w: Int, h: Int, a: Int) {
+        gradient(c, w, h, intArrayOf(0xFF5D2E1A.toInt(), 0xFFA0522D.toInt(), 0xFFD4A373.toInt()), a)
+        val band = fillP(0xFF3E1F12.toInt(), (a * 0.18f).toInt())
+        for (i in 0..4) {
+            val y = h * (0.15f + i * 0.17f)
+            c.drawRect(0f, y, w.toFloat(), y + h * 0.04f, band)
+        }
+        val mark = strokeP(0xFFE6C7A1.toInt(), maxOf(1.5f, w / 220f), (a * 0.45f).toInt())
+        for (i in 0..3) {
+            val path = Path()
+            path.moveTo(w * 0.1f, h * (0.25f + i * 0.18f))
+            path.quadTo(w * 0.5f, h * (0.18f + i * 0.18f), w * 0.9f, h * (0.28f + i * 0.18f))
+            c.drawPath(path, mark)
         }
     }
 

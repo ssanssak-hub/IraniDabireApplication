@@ -1,6 +1,13 @@
 package com.example.persianfontkeyboard
 
 import android.content.ClipData
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -93,17 +100,31 @@ class ScriptCompareActivity : AppCompatActivity() {
                 .apply { setMargins(dp(10), dp(10), dp(10), dp(4)) }
         )
 
-        root.addView(
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), 0, dp(10), dp(4))
+        }
+        btnRow.addView(
             Button(this).apply {
-                text = "کپی همهٔ نتیجه‌ها"
+                text = "کپی همه"
                 textSize = 12f
                 setTextColor(color(R.attr.appOnAccent))
                 backgroundTintList = ColorStateList.valueOf(color(R.attr.appAccent))
                 setOnClickListener { copyAll() }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { setMargins(dp(10), 0, dp(10), dp(4)) }
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
+        btnRow.addView(
+            Button(this).apply {
+                text = "کارت اشتراک"
+                textSize = 12f
+                setTextColor(color(R.attr.appOnAccent))
+                backgroundTintList = ColorStateList.valueOf(color(R.attr.appPrimary))
+                setOnClickListener { shareCompareCard() }
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         results = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -126,6 +147,79 @@ class ScriptCompareActivity : AppCompatActivity() {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("dabireh", text))
         Toast.makeText(this, "$what کپی شد", Toast.LENGTH_SHORT).show()
+    }
+
+
+    /** کارت تصویری قابل اشتراک از مقایسهٔ زندهٔ دبیره‌ها (فونت پیش‌فرض اپ). */
+    private fun shareCompareCard() {
+        val word = input.text.toString().trim()
+        if (word.isEmpty() || lastAll.isEmpty()) {
+            Toast.makeText(this, "ابتدا یک واژه بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val density = resources.displayMetrics.density
+        val width = (360 * density).toInt().coerceAtLeast(720)
+        val pad = (16 * density).toInt()
+        val lineH = (28 * density).toInt()
+        val titleH = (40 * density).toInt()
+        val rows = lastAll.filter { it.second.isNotBlank() }
+        if (rows.isEmpty()) {
+            Toast.makeText(this, "نتیجهٔ قابل‌نمایش نیست", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val height = pad * 2 + titleH + rows.size * lineH + pad
+        val bmp = Bitmap.createBitmap(width, height.coerceAtLeast(200), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(0xFFFAFAFA.toInt())
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF1A237E.toInt()
+            textSize = 18 * density
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        c.drawText("مقایسهٔ دبیره: $word", width / 2f, pad + 28 * density, titlePaint)
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF455A64.toInt()
+            textSize = 12 * density
+            textAlign = Paint.Align.RIGHT
+        }
+        val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF212121.toInt()
+            textSize = 16 * density
+            typeface = glyphTypeface
+            textAlign = Paint.Align.LEFT
+        }
+        var y = pad + titleH.toFloat()
+        for ((script, converted) in rows) {
+            c.drawText(script.title, width - pad.toFloat(), y + lineH * 0.65f, namePaint)
+            val shown = AncientGlyphs.style(this, converted) { false }
+            c.drawText(shown, pad.toFloat(), y + lineH * 0.7f, glyphPaint)
+            y += lineH
+            // separator
+            val sep = Paint().apply { color = 0x22000000; strokeWidth = 1f }
+            c.drawLine(pad.toFloat(), y - 4f, width - pad.toFloat(), y - 4f, sep)
+        }
+        try {
+            val dir = File(cacheDir, "share").apply { mkdirs() }
+            val file = File(dir, "compare_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            val uri = try {
+                FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            } catch (_: Exception) {
+                Uri.fromFile(file)
+            }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, "مقایسهٔ دبیره برای «$word»")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "اشتراک کارت مقایسه"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "خطا در ساخت کارت", Toast.LENGTH_SHORT).show()
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
     }
 
     private fun copyAll() {

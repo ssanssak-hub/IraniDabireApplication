@@ -458,6 +458,7 @@ class FreeDesignActivity : AppCompatActivity() {
             "ذخیرهٔ پروژه (قابل ویرایش بعدی)",
             "ذخیرهٔ آخرین خروجی در گالری گوشی",
             scaleLabel,
+            "حالت کتیبه (خروجی عمودی سنگی)",
             "تنظیمات بیشتر (شفافیت قلم، فاصلهٔ حروف)"
         )
         AlertDialog.Builder(this)
@@ -477,10 +478,69 @@ class FreeDesignActivity : AppCompatActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                    4 -> showInscriptionDialog()
                     else -> showAdvancedDialog()
                 }
             }
             .show()
+    }
+
+    /** ساخت کارت کتیبه‌ای از حروف فعلی بوم یا متن ورودی. */
+    private fun showInscriptionDialog() {
+        val source = when {
+            letters.isNotEmpty() -> letters.joinToString("")
+            canvas.textObjects.isNotEmpty() -> canvas.textObjects.joinToString("") { it.text }
+            else -> ""
+        }
+        val input = EditText(this).apply {
+            hint = "متن کتیبه (دبیره)"
+            setText(source)
+            textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("حالت کتیبه")
+            .setView(input)
+            .setPositiveButton("عمودی کلاسیک") { _, _ -> exportInscription(input.text.toString(), true) }
+            .setNeutralButton("دوستونه") { _, _ -> exportInscription(input.text.toString(), false) }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun exportInscription(raw: String, vertical: Boolean) {
+        val t = raw.trim()
+        if (t.isEmpty()) {
+            Toast.makeText(this, "متن خالی است", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val tf = canvas.letterTypeface
+        val bmp = InscriptionRenderer.render(
+            text = t,
+            typeface = tf,
+            width = 720,
+            height = 1280,
+            vertical = vertical
+        )
+        thread {
+            try {
+                val dir = File(cacheDir, "inscription").apply { mkdirs() }
+                val file = File(dir, "katibe_${System.currentTimeMillis()}.png")
+                java.io.FileOutputStream(file).use { out ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                runOnUiThread {
+                    lastSaved = file
+                    Toast.makeText(this, "کتیبه ساخته شد", Toast.LENGTH_SHORT).show()
+                    saveToPhone(file)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "خطا در ساخت کتیبه", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+        }
     }
 
     private fun showAdvancedDialog() {
@@ -1503,13 +1563,17 @@ class FreeDesignActivity : AppCompatActivity() {
                     val opts = arrayOf(
                         "فعال‌کردن این لایه",
                         if (layer.visible) "مخفی‌کردن" else "نمایش‌دادن",
-                        if (layer.locked) "بازکردن قفل" else "قفل‌کردن"
+                        if (layer.locked) "بازکردن قفل" else "قفل‌کردن",
+                        "بالا بردن لایه",
+                        "پایین آوردن لایه"
                     )
                     AlertDialog.Builder(this).setTitle(layer.name).setItems(opts) { _, op ->
                         when (op) {
                             0 -> canvas.activeLayerId = layer.id
                             1 -> canvas.toggleLayerVisible(layer.id)
                             2 -> canvas.toggleLayerLocked(layer.id)
+                            3 -> canvas.moveLayer(layer.id, up = true)
+                            4 -> canvas.moveLayer(layer.id, up = false)
                         }
                         markDirty(); buildActions()
                     }.show()
@@ -1565,6 +1629,20 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
                 canvas.layoutParams = lp
                 canvas.requestLayout()
+                // حاشیه امن برای قالب‌های شبکه اجتماعی (حدود ۸٪ از هر طرف)
+                if (which in 1..2) {
+                    canvas.showGuides = true
+                    canvas.post {
+                        val m = minOf(canvas.width, canvas.height) * 0.08f
+                        canvas.guides.x = canvas.width / 2f
+                        canvas.guides.y = canvas.height / 2f
+                        // خطوط راهنمای حاشیه با گرید نرم
+                        canvas.showGrid = true
+                        canvas.gridSizePx = m.coerceAtLeast(24f)
+                        canvas.invalidate()
+                    }
+                    Toast.makeText(this, "حاشیه امن و راهنما برای استوری/پست روشن شد", Toast.LENGTH_SHORT).show()
+                }
             }
             markDirty()
         }.show()
@@ -1621,6 +1699,45 @@ class FreeDesignActivity : AppCompatActivity() {
         iconBtn(FreeDesignIcons.Icon.UNDO, "واگرد") { canvas.undo() }
         iconBtn(FreeDesignIcons.Icon.REDO, "بازگرد") { canvas.redo() }
         iconBtn(FreeDesignIcons.Icon.EDIT, "متن مستقل") { addAdvancedText() }
+        iconBtn(FreeDesignIcons.Icon.COPY, "کپی متن انتخاب‌شده") {
+            if (canvas.duplicateSelectedText() != null) {
+                markDirty(); Toast.makeText(this, "متن کپی شد", Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this, "ابتدا یک متن مستقل انتخاب کنید", Toast.LENGTH_SHORT).show()
+        }
+        iconBtn(FreeDesignIcons.Icon.MIRROR, "آینه متن") {
+            val items = arrayOf("آینه افقی", "آینه عمودی")
+            AlertDialog.Builder(this).setTitle("آینه متن انتخاب‌شده").setItems(items) { _, w ->
+                canvas.mirrorSelectedText(horizontal = w == 0)
+                markDirty()
+            }.show()
+        }
+        iconBtn(FreeDesignIcons.Icon.CURVE, "قوس متن") {
+            val obj = canvas.getSelectedTextObject()
+            if (obj == null) {
+                Toast.makeText(this, "ابتدا یک متن مستقل انتخاب کنید", Toast.LENGTH_SHORT).show()
+                return@iconBtn
+            }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+            val label = TextView(this).apply { text = "زاویه قوس: ${obj.curveAngle.toInt()}°"; textSize = 13f }
+            val bar = SeekBar(this).apply {
+                max = 360
+                progress = (obj.curveAngle + 180f).toInt().coerceIn(0, 360)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        val a = p - 180f
+                        label.text = "زاویه قوس: ${a.toInt()}°"
+                        if (fromUser) canvas.setSelectedTextCurve(a)
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) { markDirty() }
+                })
+            }
+            box.addView(label); box.addView(bar)
+            AlertDialog.Builder(this).setTitle("متن منحنی").setView(box)
+                .setPositiveButton("تأیید") { _, _ -> markDirty() }
+                .setNeutralButton("صاف") { _, _ -> canvas.setSelectedTextCurve(0f); markDirty() }
+                .show()
+        }
         iconBtn(FreeDesignIcons.Icon.SELECT_ALL, "لایه‌ها") { showLayersDialog() }
         iconBtn(FreeDesignIcons.Icon.SHAPES, "شکل‌ها و خط صاف") { showShapeTools() }
         iconBtn(FreeDesignIcons.Icon.GRID, "گرید و خط‌کش") { toggleGridGuides() }

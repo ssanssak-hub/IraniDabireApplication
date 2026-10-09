@@ -16,7 +16,14 @@ data class FreeDesignTextObject(
     var alpha: Int = 255,
     var layerId: Int = 1,
     var visible: Boolean = true,
-    var locked: Boolean = false
+    var locked: Boolean = false,
+    /** ضخامت دورخط اختصاصی این شیء (dp روی بوم)؛ منفی یعنی از تنظیمات سراسری متن استفاده شود. */
+    var outlineWidth: Float = -1f,
+    var outlineColor: Int = Color.BLACK,
+    /** اگر true باشد سایهٔ سراسری TextSettings روی این شیء اعمال می‌شود. */
+    var useShadow: Boolean = true,
+    /** زاویهٔ منحنی متن؛ ۰ = صاف، مثبت = قوس بالا، منفی = قوس پایین (درجه). */
+    var curveAngle: Float = 0f
 )
 
 enum class FreeDesignShapeType { LINE, RECTANGLE, OVAL, ARROW }

@@ -45,6 +45,8 @@ class MainActivity : AppCompatActivity() {
     private var currentFontFile: String = ""
 
     private var currentTextSizeSp: Float = 24f
+    /** حالت تمرکز: نوار ابزارها مخفی می‌شوند ولی حذف نمی‌گردند. */
+    private var focusMode = false
     private var isDarkMode: Boolean = false
     private var lastFoundIndex: Int = -1
 
@@ -99,6 +101,26 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+        }
+
+    private var lastImagePalette: List<Int> = emptyList()
+
+    private val paletteFromImageLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val colors = ColorPaletteExtractor.extractFromUri(this, uri, 6)
+            if (colors.isEmpty()) {
+                Toast.makeText(this, "رنگی از عکس استخراج نشد", Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+            lastImagePalette = colors
+            TextColorManager.showPicker(
+                this,
+                TextColorManager.getColor(this),
+                onColorSelected = { applyTextColor(it) },
+                onPickFromImage = { paletteFromImageLauncher.launch("image/*") },
+                extraColors = colors
+            )
         }
 
     private val converterLauncher =
@@ -466,10 +488,25 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(
             R.id.btnTextColor
         ).setOnClickListener {
-            TextSettingsApplier.showDialog(this) { settings ->
-                applyTextSettings(settings)
-                applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
-            }
+            val items = arrayOf("تنظیمات متن", "رنگ متن", "پالت از روی عکس")
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("متن و رنگ")
+                .setItems(items) { _, which ->
+                    when (which) {
+                        0 -> TextSettingsApplier.showDialog(this) { settings ->
+                            applyTextSettings(settings)
+                            applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
+                        }
+                        1 -> TextColorManager.showPicker(
+                            this,
+                            TextColorManager.getColor(this),
+                            onColorSelected = { applyTextColor(it) },
+                            onPickFromImage = { paletteFromImageLauncher.launch("image/*") },
+                            extraColors = lastImagePalette
+                        )
+                        2 -> paletteFromImageLauncher.launch("image/*")
+                    }
+                }.show()
         }
 
         // دکمهٔ بالای کیبورد: اگر کیبورد اپلیکیشن باز است می‌بندد، اگر بسته است باز می‌کند
@@ -548,8 +585,47 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) UpdateChecker.cleanupLegacy(this)
     }
 
+    private fun toggleFocusMode() {
+        focusMode = !focusMode
+        val visibility = if (focusMode) View.GONE else View.VISIBLE
+        // ابزارها فقط مخفی می‌شوند؛ از layout حذف نمی‌گردند
+        listOf(
+            R.id.fontSizeSeekBar,
+            R.id.btnExportImage,
+            R.id.btnExportPdf,
+            R.id.btnTextColor,
+            R.id.btnClear,
+            R.id.btnSearch,
+            R.id.btnToggleAppKeyboard,
+            R.id.btnSystemKeyboard,
+            R.id.keyboardPanel,
+            R.id.scriptLabel,
+            R.id.lineNumbers
+        ).forEach { id ->
+            runCatching { findViewById<View>(id)?.visibility = visibility }
+        }
+        // والد اسلایدر سایز اگر LinearLayout افقی ابزار باشد
+        runCatching { findViewById<View>(R.id.fontSizeSeekBar)?.parent?.let { (it as? View)?.visibility = visibility } }
+        Toast.makeText(
+            this,
+            if (focusMode) "حالت تمرکز روشن — برای بازگشت دوباره از منوی ظاهر استفاده کنید"
+            else "حالت تمرکز خاموش",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     private fun applyTextSettings(settings: TextSettings) {
         TextSettingsApplier.apply(editText, settings)
+        // سایز فونت مشترک با تنظیمات متن و اسلایدر صفحهٔ اصلی
+        val size = settings.textSizeSp.coerceAtLeast(TextSizeManager.MIN_SP)
+        currentTextSizeSp = size
+        editText.textSize = size
+        TextSizeManager.set(this, size)
+        runCatching {
+            findViewById<SeekBar>(R.id.fontSizeSeekBar)?.let { sb ->
+                sb.progress = size.toInt().coerceIn(0, sb.max)
+            }
+        }
         editText.gravity = Gravity.TOP or when (settings.alignment) { 1 -> Gravity.CENTER_HORIZONTAL; 2 -> Gravity.START; 3 -> Gravity.FILL_HORIZONTAL; else -> Gravity.END }
         updateLineNumbers()
     }
@@ -709,13 +785,34 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
-                R.id.nav_toggle_dark ->
-                    ThemeManager.showPicker(
-                        this,
-                        onPickBackground = {
-                            backgroundPickerLauncher.launch("image/*")
-                        }
-                    )
+                R.id.nav_toggle_dark -> {
+                    val items = arrayOf("تم و پس‌زمینه", "پروفایل ظاهر", "حالت تمرکز (مخفی‌کردن ابزارها)")
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("ظاهر و تمرکز")
+                        .setItems(items) { _, which ->
+                            when (which) {
+                                0 -> ThemeManager.showPicker(
+                                    this,
+                                    onPickBackground = {
+                                        KeyboardBackgroundManager.showBackgroundChooser(
+                                            this,
+                                            onPickImage = { backgroundPickerLauncher.launch("image/*") },
+                                            onApplied = {
+                                                applyKeyboardBackground()
+                                                KeyboardBackgroundManager.applyWholeApp(this)
+                                            }
+                                        )
+                                    }
+                                )
+                                1 -> AppearanceProfile.showManager(
+                                    this,
+                                    onApplied = { applyTextSettings(it) },
+                                    onNeedRecreate = { recreate() }
+                                )
+                                2 -> toggleFocusMode()
+                            }
+                        }.show()
+                }
 
                 R.id.nav_script_converter ->
                     converterLauncher.launch(

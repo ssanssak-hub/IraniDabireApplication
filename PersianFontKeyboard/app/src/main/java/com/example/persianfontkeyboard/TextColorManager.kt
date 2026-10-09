@@ -67,7 +67,9 @@ object TextColorManager {
     fun showPicker(
         context: Context,
         currentColor: Int,
-        onColorSelected: (Int) -> Unit
+        onColorSelected: (Int) -> Unit,
+        onPickFromImage: (() -> Unit)? = null,
+        extraColors: List<Int> = emptyList()
     ) {
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -111,7 +113,50 @@ object TextColorManager {
             grid.addView(view)
         }
 
+        // رنگ‌های استخراج‌شده از عکس کاربر
+        if (extraColors.isNotEmpty()) {
+            val label = android.widget.TextView(context).apply {
+                text = "از روی عکس"
+                setPadding(8, 12, 8, 4)
+            }
+            container.addView(label)
+            val extraGrid = GridLayout(context).apply {
+                columnCount = 4
+                useDefaultMargins = true
+            }
+            for (c in extraColors) {
+                val view = View(context).apply {
+                    tag = c
+                    layoutParams = GridLayout.LayoutParams().apply {
+                        val size = (58 * context.resources.displayMetrics.density).toInt()
+                        width = size; height = size
+                        setMargins(
+                            (8 * context.resources.displayMetrics.density).toInt(),
+                            (8 * context.resources.displayMetrics.density).toInt(),
+                            (8 * context.resources.displayMetrics.density).toInt(),
+                            (8 * context.resources.displayMetrics.density).toInt()
+                        )
+                    }
+                    background = swatchBackground(c)
+                    isClickable = true
+                    isFocusable = true
+                }
+                extraGrid.addView(view)
+            }
+            container.addView(extraGrid)
+        }
+
         container.addView(grid)
+
+        if (onPickFromImage != null) {
+            container.addView(Button(context).apply {
+                text = "پالت از روی عکس"
+                setOnClickListener { onPickFromImage.invoke() }
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
 
         val defaultButton = Button(context).apply {
             text = "پیش‌فرض"
@@ -138,12 +183,27 @@ object TextColorManager {
 
         // بستن دیالوگ بعد از انتخاب هر رنگ.
         for (i in 0 until grid.childCount) {
-            grid.getChildAt(i).setOnClickListener { view ->
+            grid.getChildAt(i).setOnClickListener {
                 val option = options[i + 1]
                 val color = option.color!!
                 setColor(context, color)
                 onColorSelected(color)
                 dialog.dismiss()
+            }
+        }
+        // رنگ‌های استخراج‌شده از عکس
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child is GridLayout && child !== grid) {
+                for (j in 0 until child.childCount) {
+                    val sw = child.getChildAt(j)
+                    sw.setOnClickListener {
+                        val c = sw.tag as? Int ?: return@setOnClickListener
+                        setColor(context, c)
+                        onColorSelected(c)
+                        dialog.dismiss()
+                    }
+                }
             }
         }
 

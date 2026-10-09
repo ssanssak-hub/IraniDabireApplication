@@ -150,6 +150,41 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     val strokes = ArrayList<DesignStroke>()
     private val redo = ArrayList<List<DesignStroke>>()
     private val live = ArrayList<DesignStroke>()
+
+    /** تاریخچهٔ سطح‌بالا برای متن/شکل/جابه‌جایی (جدا از undo ضربه‌ها). */
+    private data class ObjectSnapshot(
+        val texts: List<FreeDesignTextObject>,
+        val shapes: List<FreeDesignShape>,
+        val letterOx: Float,
+        val letterOy: Float
+    )
+    private val objectUndo = ArrayList<ObjectSnapshot>()
+    private val objectRedo = ArrayList<ObjectSnapshot>()
+    private val maxObjectHistory = 40
+
+    fun pushObjectHistory() {
+        val snap = ObjectSnapshot(
+            texts = textObjects.map { it.copy() },
+            shapes = shapes.map { it.copy() },
+            letterOx = letterOffsetX,
+            letterOy = letterOffsetY
+        )
+        objectUndo.add(snap)
+        if (objectUndo.size > maxObjectHistory) objectUndo.removeAt(0)
+        objectRedo.clear()
+    }
+
+    private fun restoreObjectSnapshot(s: ObjectSnapshot) {
+        textObjects.clear()
+        textObjects.addAll(s.texts.map { it.copy() })
+        shapes.clear()
+        shapes.addAll(s.shapes.map { it.copy() })
+        letterOffsetX = s.letterOx
+        letterOffsetY = s.letterOy
+        selectedTextId = null
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
     private var cache: Bitmap? = null
     private var cacheCanvas: Canvas? = null
     private var cacheDirty = true
@@ -203,6 +238,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun isLayerLocked(id: Int): Boolean = layers.find { it.id == id }?.locked == true
 
     fun addTextObject(text: String, x: Float = width / 2f, y: Float = height / 2f): Long {
+        pushObjectHistory()
         val id = nextObjectId()
         val textLayer = layers.firstOrNull { it.id == 1 }?.id ?: activeLayerId
         textObjects.add(FreeDesignTextObject(id, text, x, y, layerId = textLayer))
@@ -213,6 +249,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     fun addShape(type: FreeDesignShapeType, x1: Float, y1: Float, x2: Float, y2: Float) {
+        pushObjectHistory()
         val id = nextObjectId()
         shapes.add(FreeDesignShape(
             id, type, x1, y1, x2, y2,
@@ -227,6 +264,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     /** متن یک شیء مستقل را بدون ساختن شیء تازه تغییر می‌دهد. */
     fun updateTextObject(id: Long, text: String) {
+        pushObjectHistory()
         textObjects.firstOrNull { it.id == id }?.let {
             it.text = text
             selectedTextId = id
@@ -234,6 +272,75 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             onStrokesChanged?.invoke()
         }
     }
+    /** کپی از شیء متن انتخاب‌شده با جابه‌جایی کمی. */
+    fun duplicateSelectedText(): Long? {
+        val src = textObjects.firstOrNull { it.id == selectedTextId } ?: return null
+        if (src.locked) return null
+        pushObjectHistory()
+        val id = nextObjectId()
+        textObjects.add(src.copy(
+            id = id,
+            x = src.x + 24f,
+            y = src.y + 24f
+        ))
+        selectedTextId = id
+        invalidate()
+        onStrokesChanged?.invoke()
+        return id
+    }
+
+    /** آینهٔ افقی یا عمودی شیء متن انتخاب‌شده. */
+    fun mirrorSelectedText(horizontal: Boolean = true) {
+        val obj = textObjects.firstOrNull { it.id == selectedTextId } ?: return
+        if (obj.locked) return
+        pushObjectHistory()
+        if (horizontal) {
+            obj.rotation = -obj.rotation
+            obj.curveAngle = -obj.curveAngle
+        } else {
+            obj.rotation = 180f - obj.rotation
+            obj.curveAngle = -obj.curveAngle
+        }
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    /** تنظیم زاویهٔ قوس متن انتخاب‌شده. */
+    fun setSelectedTextCurve(angle: Float) {
+        val obj = textObjects.firstOrNull { it.id == selectedTextId } ?: return
+        if (obj.locked) return
+        pushObjectHistory()
+        obj.curveAngle = angle.coerceIn(-180f, 180f)
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    fun getSelectedTextObject(): FreeDesignTextObject? =
+        textObjects.firstOrNull { it.id == selectedTextId }
+
+    /** حذف شیء متن انتخاب‌شده. */
+    fun deleteSelectedText() {
+        val id = selectedTextId ?: return
+        pushObjectHistory()
+        textObjects.removeAll { it.id == id }
+        selectedTextId = null
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    /** جابه‌جایی لایهٔ فعال به بالا/پایین در لیست. */
+    fun moveLayer(id: Int, up: Boolean) {
+        val idx = layers.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val target = if (up) idx + 1 else idx - 1
+        if (target !in layers.indices) return
+        val tmp = layers[idx]
+        layers[idx] = layers[target]
+        layers[target] = tmp
+        cacheDirty = true
+        invalidate()
+    }
+
 
     /** رنگ نمونه‌برداری‌شده از کل صحنه؛ بدون تغییر دادن پس‌زمینه. */
     fun sampleColor(x: Float, y: Float): Int? {
@@ -334,11 +441,22 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun canUndo(): Boolean = strokes.isNotEmpty()
-    fun canRedo(): Boolean = redo.isNotEmpty()
+    fun canUndo(): Boolean = objectUndo.isNotEmpty() || strokes.isNotEmpty()
+    fun canRedo(): Boolean = objectRedo.isNotEmpty() || redo.isNotEmpty()
     fun hasInk(): Boolean = strokes.isNotEmpty() || live.isNotEmpty() || shapes.isNotEmpty() || fillBitmap != null
 
     fun undo() {
+        // اول تاریخچهٔ اشیاء (متن/شکل)، بعد ضربه‌ها
+        if (objectUndo.isNotEmpty()) {
+            objectRedo.add(ObjectSnapshot(
+                texts = textObjects.map { it.copy() },
+                shapes = shapes.map { it.copy() },
+                letterOx = letterOffsetX,
+                letterOy = letterOffsetY
+            ))
+            restoreObjectSnapshot(objectUndo.removeAt(objectUndo.lastIndex))
+            return
+        }
         if (strokes.isEmpty()) return
         val removed = ArrayList<DesignStroke>()
         val g = strokes.last().group
@@ -350,6 +468,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     fun redo() {
+        if (objectRedo.isNotEmpty()) {
+            objectUndo.add(ObjectSnapshot(
+                texts = textObjects.map { it.copy() },
+                shapes = shapes.map { it.copy() },
+                letterOx = letterOffsetX,
+                letterOy = letterOffsetY
+            ))
+            restoreObjectSnapshot(objectRedo.removeAt(objectRedo.lastIndex))
+            return
+        }
         if (redo.isEmpty()) return
         strokes.addAll(redo.removeAt(redo.lastIndex))
         markInkChanged()
@@ -699,33 +827,156 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun drawAdvancedTexts(canvas: Canvas, w: Int, h: Int) {
         for (obj in textObjects) {
             if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            val size = letterSizePx * obj.scale
+            val scale = uiScale()
+            val ow = if (obj.outlineWidth >= 0f) obj.outlineWidth else textSettings.outlineWidth
+            val oc = if (obj.outlineWidth >= 0f) obj.outlineColor else textSettings.outlineColor
+
+            fun makePaint(outline: Boolean): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = letterTypeface
-                color = obj.color
+                color = if (outline) oc else obj.color
                 alpha = obj.alpha
-                textSize = letterSizePx * obj.scale
+                textSize = size
                 textAlign = Paint.Align.CENTER
-            }
-            val layout = StaticLayout.Builder.obtain(
-                obj.text, 0, obj.text.length, tp, (w * .92f).toInt().coerceAtLeast(1)
-            ).setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setTextDirection(if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
-                .setIncludePad(false).build()
-            canvas.save()
-            canvas.translate(obj.x, obj.y)
-            canvas.rotate(obj.rotation)
-            canvas.translate(-layout.width / 2f, -layout.height / 2f)
-            layout.draw(canvas)
-            canvas.restore()
-            if (selectedTextId == obj.id) {
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                if (outline) {
                     style = Paint.Style.STROKE
-                    strokeWidth = 2f
-                    color = 0x8842A5F5.toInt()
+                    strokeWidth = (ow * scale).coerceAtLeast(1f)
+                    strokeJoin = Paint.Join.ROUND
                 }
-                canvas.drawRect(obj.x - layout.width / 2f - 8f, obj.y - layout.height / 2f - 8f,
-                    obj.x + layout.width / 2f + 8f, obj.y + layout.height / 2f + 8f, p)
+                if (!outline && obj.useShadow && textSettings.shadow) {
+                    setShadowLayer(
+                        textSettings.shadowRadius.coerceAtLeast(0.01f),
+                        textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor
+                    )
+                }
+                when (textSettings.effect) {
+                    1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
+                    2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)
+                    3 -> typeface = Typeface.create(typeface, Typeface.BOLD_ITALIC)
+                }
             }
+
+            val curve = obj.curveAngle
+            if (kotlin.math.abs(curve) > 0.5f) {
+                // متن منحنی: هر کاراکتر روی قوس قرار می‌گیرد
+                drawCurvedText(canvas, obj, size, ow, oc, scale)
+            } else {
+                val tp = makePaint(false)
+                val styled = android.text.SpannableStringBuilder(obj.text)
+                val st = textSettings.copy(
+                    textColor = obj.color,
+                    textAlpha = ((obj.alpha / 255f) * textSettings.textAlpha).toInt().coerceIn(10, 100)
+                )
+                TextSettingsApplier.applySpansTo(
+                    styled, st, obj.alpha, scale, size * obj.text.length * 0.6f, size * 1.4f
+                )
+                val layout = StaticLayout.Builder.obtain(
+                    styled, 0, styled.length, tp, (w * .92f).toInt().coerceAtLeast(1)
+                ).setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setTextDirection(if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                    .setIncludePad(false).build()
+                canvas.save()
+                canvas.translate(obj.x, obj.y)
+                canvas.rotate(obj.rotation)
+                canvas.translate(-layout.width / 2f, -layout.height / 2f)
+                if (ow > 0f) {
+                    val otp = makePaint(true)
+                    val plain = android.text.SpannableStringBuilder(obj.text)
+                    val ol = StaticLayout.Builder.obtain(
+                        plain, 0, plain.length, otp, (w * .92f).toInt().coerceAtLeast(1)
+                    ).setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setTextDirection(if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                        .setIncludePad(false).build()
+                    ol.draw(canvas)
+                }
+                layout.draw(canvas)
+                canvas.restore()
+                if (selectedTextId == obj.id) {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2f
+                        color = 0x8842A5F5.toInt()
+                    }
+                    canvas.drawRect(
+                        obj.x - layout.width / 2f - 8f, obj.y - layout.height / 2f - 8f,
+                        obj.x + layout.width / 2f + 8f, obj.y + layout.height / 2f + 8f, p
+                    )
+                }
+            }
+        }
+    }
+
+    /** رسم متن روی قوس دایره‌ای (مثبت = قوس بالا، منفی = قوس پایین). */
+    private fun drawCurvedText(
+        canvas: Canvas, obj: FreeDesignTextObject,
+        size: Float, ow: Float, oc: Int, scale: Float
+    ) {
+        val text = obj.text
+        if (text.isEmpty()) return
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = letterTypeface
+            color = obj.color
+            alpha = obj.alpha
+            textSize = size
+            textAlign = Paint.Align.CENTER
+            when (textSettings.effect) {
+                1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
+                2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)
+                3 -> typeface = Typeface.create(typeface, Typeface.BOLD_ITALIC)
+            }
+            if (obj.useShadow && textSettings.shadow) {
+                setShadowLayer(
+                    textSettings.shadowRadius.coerceAtLeast(0.01f),
+                    textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor
+                )
+            }
+        }
+        val widths = FloatArray(text.length)
+        tp.getTextWidths(text, widths)
+        val total = widths.sum()
+        if (total <= 0f) return
+        val angleRad = Math.toRadians(obj.curveAngle.toDouble()).toFloat()
+        val radius = (total / kotlin.math.abs(angleRad)).coerceAtLeast(size * 1.2f)
+        val startAngle = -angleRad / 2f
+        canvas.save()
+        canvas.translate(obj.x, obj.y)
+        canvas.rotate(obj.rotation)
+        var a = startAngle
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val n = Character.charCount(cp)
+            val ch = String(Character.toChars(cp))
+            val w = (0 until n).sumOf { widths[i + it].toDouble() }.toFloat()
+            val mid = a + (w / total) * angleRad / 2f
+            val x = radius * kotlin.math.sin(mid)
+            val y = if (obj.curveAngle >= 0f) -radius * kotlin.math.cos(mid) + radius
+                    else radius * kotlin.math.cos(mid) - radius
+            canvas.save()
+            canvas.translate(x, y)
+            canvas.rotate(Math.toDegrees(mid.toDouble()).toFloat())
+            if (ow > 0f) {
+                val otp = TextPaint(tp).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = (ow * scale).coerceAtLeast(1f)
+                    strokeJoin = Paint.Join.ROUND
+                    color = oc
+                    clearShadowLayer()
+                }
+                canvas.drawText(ch, 0f, 0f, otp)
+            }
+            canvas.drawText(ch, 0f, 0f, tp)
+            canvas.restore()
+            a += (w / total) * angleRad
+            i += n
+        }
+        canvas.restore()
+        if (selectedTextId == obj.id) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 2f; color = 0x8842A5F5.toInt()
+            }
+            val r = radius * 0.35f + size
+            canvas.drawCircle(obj.x, obj.y, r, p)
         }
     }
 
