@@ -248,26 +248,29 @@ jobs:
           cp app/build/outputs/bundle/release/app-release.aab \
              "renamed/dabire_irani_iranian_script.aab"
 
-          APK_SIZE=$(du -h "renamed/dabire_irani_iranian_script.apk" | cut -f1)
+          APK_SIZE=$(du -h "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk" | cut -f1)
           echo "APK_SIZE=$APK_SIZE" >> $GITHUB_OUTPUT
+          echo "APK_VERSIONED=renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk" >> $GITHUB_OUTPUT
 
           echo "✅ فایل‌ها آماده شدند:"
           ls -la renamed/
 
       # ═══════════════════════════════════════════════════════
-      # ✅ چک کردن وجود فایل APK
+      # ✅ چک کردن وجود فایل APK نسخه‌دار
       # ═══════════════════════════════════════════════════════
       - name: Check APK exists
         run: |
-          FILE="PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk"
+          VERSION="${{ steps.app_version.outputs.VERSION }}"
+          BUILD_NUM="${{ github.run_number }}"
+          FILE="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
           if [ ! -f "$FILE" ]; then
             echo "❌ فایل APK پیدا نشد: $FILE"
             exit 1
           fi
-          echo "✅ فایل APK موجود است"
+          echo "✅ فایل APK موجود است: $FILE"
 
       # ═══════════════════════════════════════════════════════
-      # ✅ ارسال فایل APK به تلگرام (با Telethon)
+      # ✅ ارسال فایل APK نسخه‌دار به تلگرام (با Telethon)
       # ═══════════════════════════════════════════════════════
       - name: Send APK file to Telegram
         working-directory: ${{ github.workspace }}
@@ -278,6 +281,8 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
         run: |
           pip install telethon
           python - <<'PY'
@@ -291,14 +296,19 @@ jobs:
           bot_token = os.environ['BOT_TOKEN']
           chat_id = os.environ['CHAT_ID']
           changelog = os.environ.get('CHANGELOG', '')
+          version = os.environ['VERSION']
+          build_num = os.environ['BUILD_NUM']
+
+          # ✅ فقط فایل APK نسخه‌دار ارسال می‌شود
+          file_path = f'PersianFontKeyboard/renamed/dabire_irani_iranian_script_{version}.{build_num}.apk'
+
           # محدود کردن کپشن به ۱۰۲۴ کاراکتر (محدودیت تلگرام)
           caption = changelog[:1024] if len(changelog) > 1024 else changelog
-          file_path = 'PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk'
 
           async def main():
               async with TelegramClient(StringSession(session), api_id, api_hash) as client:
                   await client.start(bot_token=bot_token)
-                  print("📤 در حال ارسال فایل...")
+                  print(f"📤 در حال ارسال فایل: {file_path}")
                   await client.send_file(
                       chat_id,
                       file_path,
