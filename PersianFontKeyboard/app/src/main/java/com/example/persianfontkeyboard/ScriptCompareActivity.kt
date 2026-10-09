@@ -192,7 +192,7 @@ class ScriptCompareActivity : AppCompatActivity() {
         var y = pad + titleH.toFloat()
         for ((script, converted) in rows) {
             c.drawText(script.title, width - pad.toFloat(), y + lineH * 0.65f, namePaint)
-            val shown = AncientGlyphs.style(this, converted) { false }
+            val shown = AncientGlyphs.style(this, converted) { false }.toString()
             c.drawText(shown, pad.toFloat(), y + lineH * 0.7f, glyphPaint)
             y += lineH
             // separator

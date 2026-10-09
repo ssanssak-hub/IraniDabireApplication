@@ -67,9 +67,9 @@ object TextColorManager {
     fun showPicker(
         context: Context,
         currentColor: Int,
-        onColorSelected: (Int) -> Unit,
         onPickFromImage: (() -> Unit)? = null,
-        extraColors: List<Int> = emptyList()
+        extraColors: List<Int> = emptyList(),
+        onColorSelected: (Int) -> Unit
     ) {
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

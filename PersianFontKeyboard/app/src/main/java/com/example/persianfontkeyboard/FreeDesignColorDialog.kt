@@ -173,9 +173,12 @@ object FreeDesignColorDialog {
             val custom = FreeDesignColors.customColors(activity)
             box.addView(
                 swatchGrid(custom, selected, {
-                    TextColorManager.showPicker(activity, selected ?: Color.WHITE) { c ->
+                    TextColorManager.showPicker(
+                        activity,
+                        selected ?: Color.WHITE
+                    ) { c: Int ->
                         FreeDesignColors.addCustomColor(activity, c)
-                        apply(PenColorStyle.solid(c or 0xFF000000.toInt()))
+                        apply(PenColorStyle.solid(c))
                     }
                 }) { apply(PenColorStyle.solid(it)) }
             )
