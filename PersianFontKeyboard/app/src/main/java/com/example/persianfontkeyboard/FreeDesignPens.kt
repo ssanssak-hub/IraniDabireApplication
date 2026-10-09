@@ -163,6 +163,43 @@ object FreeDesignPens {
         DesignPen("anim_energy", "متحرک: انرژی", PenKind.COMET_DUST, 0xFF7C4DFF.toInt()),
         DesignPen("anim_sparks", "متحرک: جرقه", PenKind.SPARKLER, 0xFFFF9800.toInt()),
         DesignPen("anim_rainbow", "متحرک: رنگین‌کمانی", PenKind.RAINBOW, 0xFFFF4081.toInt()),
+        // ---------- قلم‌های متحرک تازه ----------
+        // آرام و لطیف
+        DesignPen("anim_snowflake", "متحرک: دانه‌برف", PenKind.SNOW, 0xFF81D4FA.toInt()),
+        DesignPen("anim_bubbles", "متحرک: حباب", PenKind.BUBBLES, 0xFF4FC3F7.toInt()),
+        DesignPen("anim_clouds", "متحرک: ابرها", PenKind.CLOUD, 0xFFECEFF1.toInt()),
+        DesignPen("anim_soft_snow", "متحرک: برف نرم", PenKind.SNOW, 0xFFFFFFFF.toInt()),
+        DesignPen("anim_rain", "متحرک: باران", PenKind.DOT_MATRIX, 0xFF4FC3F7.toInt()),
+        DesignPen("anim_ice_crystal", "متحرک: بلور یخ", PenKind.ICE, 0xFFB3E5FC.toInt()),
+        // درخشان و طلایی
+        DesignPen("anim_gold_dust", "متحرک: گرد طلایی", PenKind.GLITTER, 0xFFFFC107.toInt()),
+        DesignPen("anim_starfall", "متحرک: ستاره‌باران", PenKind.STAR_STAMP, 0xFFFFE082.toInt()),
+        DesignPen("anim_star_dust", "متحرک: غبار ستاره", PenKind.STAR, 0xFFFFF176.toInt()),
+        DesignPen("anim_twinkle", "متحرک: سوسو", PenKind.TWINKLE, 0xFFFFF59D.toInt()),
+        DesignPen("anim_sparkles", "متحرک: درخشش", PenKind.SPARKLE, 0xFFFFE082.toInt()),
+        DesignPen("anim_glitter_rain", "متحرک: باران اکلیل", PenKind.GLITTER, 0xFFE1BEE7.toInt()),
+        // پرانرژی
+        DesignPen("anim_fireworks", "متحرک: آتش‌بازی", PenKind.FIREWORK, 0xFFFFAB40.toInt()),
+        DesignPen("anim_confetti", "متحرک: کاغذ‌رنگی", PenKind.CONFETTI, 0xFFFFD54F.toInt()),
+        DesignPen("anim_lava", "متحرک: گدازه", PenKind.FLAME, 0xFFFF3D00.toInt()),
+        DesignPen("anim_ember", "متحرک: اخگر", PenKind.FIREWORK, 0xFFFF6D00.toInt()),
+        DesignPen("anim_storm", "متحرک: طوفان", PenKind.LIGHTNING, 0xFF00B0FF.toInt()),
+        // عاشقانه و گل‌ها
+        DesignPen("anim_hearts", "متحرک: قلب‌ها", PenKind.GLOSSY_HEART, 0xFFFF4081.toInt()),
+        DesignPen("anim_love_burst", "متحرک: انفجار عشق", PenKind.GLOSSY_HEART, 0xFFEC407A.toInt()),
+        DesignPen("anim_blossom", "متحرک: شکوفه", PenKind.FLOWER, 0xFFF48FB1.toInt()),
+        DesignPen("anim_petals", "متحرک: گلبرگ", PenKind.PETAL, 0xFFCE93D8.toInt()),
+        DesignPen("anim_sakura", "متحرک: ساکورا", PenKind.SAKURA_TRAIL, 0xFFF8BBD0.toInt()),
+        DesignPen("anim_flower_rain", "متحرک: باران گل", PenKind.PETAL, 0xFFFF80AB.toInt()),
+        // کهکشانی و جادویی
+        DesignPen("anim_aurora", "متحرک: شفق قطبی", PenKind.PRISM_TRAIL, 0xFF80DEEA.toInt()),
+        DesignPen("anim_comet", "متحرک: دنباله‌دار", PenKind.COMET, 0xFFFFD180.toInt()),
+        DesignPen("anim_magic_dust", "متحرک: غبار جادو", PenKind.COMET_DUST, 0xFFB388FF.toInt()),
+        DesignPen("anim_diamond_dust", "متحرک: غبار الماس", PenKind.GEM, 0xFFB3E5FC.toInt()),
+        // طبیعی و سبز
+        DesignPen("anim_leaves", "متحرک: برگ‌ها", PenKind.LEAF, 0xFF66BB6A.toInt()),
+        DesignPen("anim_moonlight", "متحرک: مهتاب", PenKind.MOON, 0xFFE1F5FE.toInt()),
+        DesignPen("anim_rings", "متحرک: حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
         DesignPen("sketch_blue", "طرح‌زنی آبی", PenKind.SKETCH, 0xFF1E88E5.toInt()),
         DesignPen("drip", "چکه رنگ", PenKind.DRIP, 0xFFD81B60.toInt()),
         DesignPen("drip_teal", "چکه فیروزه‌ای", PenKind.DRIP, 0xFF00897B.toInt()),
@@ -184,10 +221,10 @@ object FreeDesignPens {
         DesignPen("kids_emboss", "برجسته KidsDoodle", PenKind.EMBOSS_BRUSH, 0xFF795548.toInt()),
         // قلم‌های اختصاصی جدید
         DesignPen("ink_burst", "انفجار جوهر", PenKind.INK_BURST, 0xFF5E35B1.toInt()),
-        DesignPen("prism_trail", "رد منشوری", PenKind.PRISM_TRAIL, 0xFF00BCD4.toInt()),
+        DesignPen("prism_trail_new", "رد منشوری تازه", PenKind.PRISM_TRAIL, 0xFF00BCD4.toInt()),
         DesignPen("bubble_foam", "کف حبابی", PenKind.BUBBLE_FOAM, 0xFF29B6F6.toInt()),
-        DesignPen("sakura_trail", "رد شکوفه", PenKind.SAKURA_TRAIL, 0xFFEC407A.toInt()),
-        DesignPen("comet_dust", "غبار دنباله‌دار", PenKind.COMET_DUST, 0xFF7E57C2.toInt())
+        DesignPen("sakura_trail_new", "رد شکوفه تازه", PenKind.SAKURA_TRAIL, 0xFFEC407A.toInt()),
+        DesignPen("comet_dust_new", "غبار دنباله‌دار تازه", PenKind.COMET_DUST, 0xFF7E57C2.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }
@@ -522,7 +559,6 @@ object FreeDesignPens {
             PenKind.CLOUD, PenKind.COMET, PenKind.GEM, PenKind.EMBOSS,
             PenKind.STITCH, PenKind.SKETCH, PenKind.DRIP, PenKind.MOON, PenKind.REED,
             PenKind.SPRING, PenKind.LACE,
-            // قلم‌های منتقل‌شده از KidsDoodle و قلم‌های جدید
             PenKind.LINE_BRUSH, PenKind.PATTERN_BRUSH, PenKind.TILE_TEXTURE,
             PenKind.SKETCHY, PenKind.SKETCHY_LINE, PenKind.SKETCH_BRUSH,
             PenKind.NEON_NECKLACE, PenKind.SHAPE_BRUSH, PenKind.EMBOSS_BRUSH,
@@ -534,10 +570,6 @@ object FreeDesignPens {
 
     // ---------- رنگ‌آمیزی تکه‌ای: رنگین‌کمان و چندرنگی برای همهٔ قلم‌ها ----------
 
-    /**
-     * ضربه را با سبک رنگ داده‌شده می‌کشد. تک‌رنگ مستقیم کشیده می‌شود؛ رنگین‌کمان و چندرنگی
-     * مسیر را به تکه‌های کوتاه می‌شکند و هر تکه را با رنگ همان نقطه از مسیر می‌کشد.
-     */
     fun drawStyled(
         canvas: Canvas,
         points: List<StrokePoint>,
@@ -552,7 +584,6 @@ object FreeDesignPens {
             draw(canvas, points, pen, Color.BLACK, size, alpha, rng)
             return
         }
-        // قلم رنگین‌کمانِ قدیمی همان ماژیک است با سبک رنگ انتخابی
         val eff = if (pen.kind == PenKind.RAINBOW) byId("marker") else pen
         if (style.isSolid() || points.size < 3) {
             draw(canvas, points, eff, style.firstColor(), if (pen.id == "beams") size * 0.48f else size, alpha, rng)
@@ -771,11 +802,8 @@ data class DesignStroke(
     val alpha: Int,
     val seed: Int,
     val startTime: Long,
-    /** ضربه‌های یک لمس (مثلاً اصل + آینه‌ها در حالت تقارن) شمارهٔ گروه یکسان دارند. */
     val group: Int = 0,
-    /** شناسهٔ لایهٔ نقاشی؛ برای پروژه‌های قدیمی صفر است. */
     val layerId: Int = 0,
-    /** سبک رنگ ضربه (تک‌رنگ، رنگین‌کمان یا چندرنگی). */
     val style: PenColorStyle = PenColorStyle.solid(color)
 ) {
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
