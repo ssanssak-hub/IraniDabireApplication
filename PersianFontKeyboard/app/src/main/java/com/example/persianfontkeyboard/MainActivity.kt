@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
 
     private var lastImagePalette: List<Int> = emptyList()
 
+    /** استخراج پالت از عکس — بدون ارجاع به خودش داخل initializer (رفع recursive type). */
     private val paletteFromImageLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri == null) return@registerForActivityResult
@@ -114,14 +115,18 @@ class MainActivity : AppCompatActivity() {
                 return@registerForActivityResult
             }
             lastImagePalette = colors
-            TextColorManager.showPicker(
-                this,
-                TextColorManager.getColor(this),
-                onColorSelected = { applyTextColor(it) },
-                onPickFromImage = { paletteFromImageLauncher.launch("image/*") },
-                extraColors = colors
-            )
+            showTextColorPicker(extraColors = colors)
         }
+
+    private fun showTextColorPicker(extraColors: List<Int> = lastImagePalette) {
+        TextColorManager.showPicker(
+            this,
+            TextColorManager.getColor(this),
+            onPickFromImage = { paletteFromImageLauncher.launch("image/*") },
+            extraColors = extraColors,
+            onColorSelected = { applyTextColor(it) }
+        )
+    }
 
     private val converterLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -497,13 +502,7 @@ class MainActivity : AppCompatActivity() {
                             applyTextSettings(settings)
                             applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
                         }
-                        1 -> TextColorManager.showPicker(
-                            this,
-                            TextColorManager.getColor(this),
-                            onColorSelected = { applyTextColor(it) },
-                            onPickFromImage = { paletteFromImageLauncher.launch("image/*") },
-                            extraColors = lastImagePalette
-                        )
+                        1 -> showTextColorPicker()
                         2 -> paletteFromImageLauncher.launch("image/*")
                     }
                 }.show()
