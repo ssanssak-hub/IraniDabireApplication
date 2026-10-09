@@ -239,6 +239,18 @@ jobs:
           ls -la renamed/
 
       # ═══════════════════════════════════════════════════════
+      # ✅ چک کردن وجود فایل APK (اینجا باید باشه!)
+      # ═══════════════════════════════════════════════════════
+      - name: Check APK exists
+        run: |
+          FILE="PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk"
+          if [ ! -f "$FILE" ]; then
+            echo "❌ فایل APK پیدا نشد: $FILE"
+            exit 1
+          fi
+          echo "✅ فایل APK موجود است"
+
+      # ═══════════════════════════════════════════════════════
       # ✅ ارسال فایل APK به تلگرام (با Telethon)
       # ═══════════════════════════════════════════════════════
       - name: Send APK file to Telegram
@@ -854,16 +866,6 @@ jobs:
           echo ""
           echo "🎉 همگام‌سازی فونت‌ها کامل شد"
 
-          
-      - name: Check APK exists
-      run: |
-        FILE="PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk"
-        if [ ! -f "$FILE" ]; then
-          echo "❌ فایل APK پیدا نشد: $FILE"
-          exit 1
-        fi
-        echo "✅ فایل APK موجود است"
-      
       # ═══════════════════════════════════════════════════════
       # بخش ۶: ارسال نوتیفیکیشن به تلگرام (فقط در صورت موفقیت)
       # ═══════════════════════════════════════════════════════
@@ -901,3 +903,18 @@ jobs:
             | jq -r '.ok // "خطا در ارسال"'
 
           echo "✅ نوتیفیکیشن تلگرام ارسال شد"
+
+      # ═══════════════════════════════════════════════════════
+      # بخش ۷: ارسال هشدار در صورت خطا (اختیاری اما مفید)
+      # ═══════════════════════════════════════════════════════
+      - name: Send failure notification to Telegram
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl -s -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            -d "text=❌ ساخت نسخه جدید دبیره ایرانی با خطا مواجه شد! لطفاً لاگ GitHub Actions را بررسی کنید." \
+            -d "parse_mode=Markdown"
