@@ -21,6 +21,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 
 /**
  * اکشن‌های منوی کناری: درباره، سایت، بروزرسانی، اشتراک‌گذاری، بازخورد.
@@ -104,6 +105,62 @@ object MenuActionsHelper {
     private fun paragraph(context: Context, value: String): TextView =
         text(context, value, 12.5f).apply {
             setPadding(0, dp(context, 6), 0, dp(context, 6))
+        }
+
+    // =========================== اجزای طراحی جذاب ===========================
+
+    /** عنوان بخش با ایموجی + رنگ اصلی. */
+    private fun sectionHeader(context: Context, emoji: String, title: String): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(context, 12), 0, dp(context, 6))
+            addView(
+                text(context, "$emoji  $title", 13f, bold = true, color = primary(context)),
+                LinearLayout.LayoutParams(-2, -2)
+            )
+        }
+
+    /** کارت رنگی با گوشه‌های گرد برای گروه‌بندی محتوا. */
+    private fun cardContainer(context: Context): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+            background = GradientDrawable().apply {
+                setColor(ColorUtils.setAlphaComponent(primary(context), 20))
+                cornerRadius = dp(context, 16).toFloat()
+                setStroke(dp(context, 1), ColorUtils.setAlphaComponent(primary(context), 46))
+            }
+        }
+
+    /** ردیف ویژگی با چک‌مارک سبز. */
+    private fun featureRow(context: Context, value: String): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(context, 5), 0, dp(context, 5))
+            addView(
+                text(context, "✓", 14f, bold = true, color = primary(context), rtl = false),
+                LinearLayout.LayoutParams(dp(context, 22), -2)
+            )
+            addView(
+                text(context, value, 12.5f).apply {
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+
+    /** چیپ کوچک با نام دبیره. */
+    private fun scriptChip(context: Context, name: String): TextView =
+        text(context, name, 11f, color = onSurface(context)).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6))
+            background = GradientDrawable().apply {
+                setColor(ColorUtils.setAlphaComponent(primary(context), 31))
+                cornerRadius = dp(context, 50).toFloat()
+            }
         }
 
     // =========================== کارت پایه دیالوگ ===========================
@@ -288,14 +345,123 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "📜",
-            title = "درباره اپلیکیشن",
+            title = activity.getString(R.string.about_app_title),
             subtitle = "نسخه ${AppInfo.fullVersion}"
         )
 
-        shell.body.addView(paragraph(activity, activity.getString(R.string.about_app_description_1)))
-        shell.body.addView(paragraph(activity, activity.getString(R.string.about_app_description_2)))
+        // ─────────────── معرفی ───────────────
+        shell.body.addView(
+            text(
+                activity,
+                activity.getString(R.string.about_app_intro),
+                12.5f,
+                color = secondary(activity)
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(activity, 4), 0, dp(activity, 12))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
 
-        shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
+        // ─────────────── ویژگی‌های کلیدی ───────────────
+        shell.body.addView(
+            sectionHeader(
+                activity,
+                "✨",
+                activity.getString(R.string.about_app_features_header)
+            )
+        )
+
+        val featuresCard = cardContainer(activity)
+        listOf(
+            R.string.about_app_feature_1,
+            R.string.about_app_feature_2,
+            R.string.about_app_feature_3,
+            R.string.about_app_feature_4,
+            R.string.about_app_feature_5
+        ).forEach { resId ->
+            featuresCard.addView(featureRow(activity, activity.getString(resId)))
+        }
+        shell.body.addView(featuresCard, LinearLayout.LayoutParams(-1, -2))
+
+        // ─────────────── راهنمای استفاده ───────────────
+        shell.body.addView(
+            sectionHeader(
+                activity,
+                "🎯",
+                activity.getString(R.string.about_app_guide_header)
+            )
+        )
+
+        val guideCard = cardContainer(activity)
+        guideCard.addView(
+            text(
+                activity,
+                activity.getString(R.string.about_app_guide_text),
+                12.5f
+            ).apply {
+                setLineSpacing(0f, 1.3f)
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        shell.body.addView(guideCard, LinearLayout.LayoutParams(-1, -2))
+
+        // ─────────────── دبیره‌های پشتیبانی‌شده (چیپ‌ها) ───────────────
+        shell.body.addView(
+            sectionHeader(
+                activity,
+                "📚",
+                activity.getString(R.string.about_app_scripts_header)
+            )
+        )
+
+        val scripts = listOf(
+            "پارسی باستان", "پهلوی کتابی", "پهلوی زبوری",
+            "پهلوی سنگ‌نبشته‌ای", "اوستایی", "مانوی",
+            "پارتی", "آرامی", "عربی"
+        )
+        val chipFlow = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        // چیپ‌ها را در ردیف‌های ۳تایی می‌چینیم
+        scripts.chunked(3).forEach { rowItems ->
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(activity, 4), 0, dp(activity, 4))
+            }
+            rowItems.forEach { name ->
+                row.addView(
+                    scriptChip(activity, name),
+                    LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(activity, 6) }
+                )
+            }
+            chipFlow.addView(row)
+        }
+        shell.body.addView(chipFlow, LinearLayout.LayoutParams(-1, -2))
+
+        // ─────────────── پیام پایانی ───────────────
+        shell.body.addView(
+            text(
+                activity,
+                activity.getString(R.string.about_app_made_with_love),
+                11.5f,
+                color = secondary(activity)
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(activity, 14), 0, dp(activity, 4))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // ─────────────── دکمه ───────────────
+        shell.body.addView(
+            buttonRow(
+                activity,
+                primaryLabel = activity.getString(R.string.about_app_ok),
+                onPrimary = { shell.dialog.dismiss() }
+            )
+        )
 
         shell.dialog.show()
     }
