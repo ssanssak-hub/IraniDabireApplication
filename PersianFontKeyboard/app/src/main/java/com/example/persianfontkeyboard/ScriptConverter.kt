@@ -820,6 +820,7 @@ object ScriptConverter {
         add(0x05EA, "l", "ل", "لامِذ خوش‌نویسی / calligraphic lāmedh — غیررسمی؛ $no")
         add(0x05F0, "l", "ل", "لامِذ فرعی ۲ / stroking lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
         add(0x05F1, "l", "ل", "لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no")
+        add(0x05C3, "Y", "ی", "گیمل جدا / separated gimel— کاربرد برای حرف ī؛ همان کسره نقش نمای اضافه است؛ $no")
         e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ $no"))
 
         fun built(base: Int, mk: Int, latin: String, fa: String, note: String, section: String? = null) {
@@ -861,9 +862,9 @@ object ScriptConverter {
         fun add(code: Int, latin: String, fa: String, note: String = "") {
             e.add(AlphaEntry(code, latin, fa, note))
         }
-        add(0x103A0, "a", "اَ", "واکه")
-        add(0x103A1, "i", "اِ", "واکه")
-        add(0x103A2, "u", "اُ", "واکه")
+        add(0x103A0, "ā,a", "آ،اَ", "واکه")
+        add(0x103A1, "i,e", "اِ،ایـ", "واکه")
+        add(0x103A2, "u,o", "اُ،او", "واکه")
         add(0x103A3, "ka", "کَ")
         add(0x103A4, "ku", "کُ")
         add(0x103A5, "ga", "گَ")
@@ -911,6 +912,11 @@ object ScriptConverter {
         add(0x103D3, "۱۰", "ده", "شماره")
         add(0x103D4, "۲۰", "بیست", "شماره")
         add(0x103D5, "۱۰۰", "صد", "شماره")
+        add(0x1E85, "a", "نگاره نادرست 𐎠 در کتیبه خشایار شاه", "واکه")
+        add(0x1EF2, "a,ā", "این نویسه تنها یک بار بکار رفته است.", "واکه")
+        add(0x1E84, "mu", "گونه ای دیگر از نویسه 𐎸", "واکه"
+        add(0x1EA0, "y", "نگاره دیگر واج ی،y در سنگ نبشته بیستون", "واج ی بکار رفته در بیستون")
+        add(0x1EA2, ".", "نگاره دیگر واژه جدا کن در سنگ نبشته بیستون", "واژه جدا کن بکار رفته در بیستون")
         return e
     }
 
