@@ -28,6 +28,11 @@
             android:title="درج در طراحی آزاد" />
 
         <item
+            android:id="@+id/nav_dictionary_hub"
+            android:icon="@drawable/ic_menu_book"
+            android:title="فرهنگ واژگان" />
+
+        <item
             android:id="@+id/nav_script_converter"
             android:icon="@android:drawable/ic_menu_edit"
             android:title="تبدیل متن به دبیره‌های باستانی" />
