@@ -30,6 +30,8 @@ import androidx.core.graphics.ColorUtils
 object MenuActionsHelper {
 
     private const val WEBSITE_URL = "https://ssanssak.ir"
+    private const val GITHUB_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
+    private const val GITHUB_DISPLAY_URL = "github.com/ssanssak-hub/Ancient-Iranian-script-download-"
     private const val FEEDBACK_EMAIL = "sanssak1377@gmail.com"
     private const val DEVELOPER_NAME = "SanssAK"
 
@@ -162,6 +164,76 @@ object MenuActionsHelper {
                 cornerRadius = dp(context, 50).toFloat()
             }
         }
+
+    /** ★ کارت لینک کلیک‌پذیر (برای سایت و گیت‌هاب). */
+    private fun linkCard(
+        context: Context,
+        emoji: String,
+        title: String,
+        url: String,
+        description: String,
+        onClick: () -> Unit
+    ): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+        background = GradientDrawable().apply {
+            setColor(ColorUtils.setAlphaComponent(primary(context), 20))
+            cornerRadius = dp(context, 16).toFloat()
+            setStroke(dp(context, 1), ColorUtils.setAlphaComponent(primary(context), 46))
+        }
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+
+        // ردیف بالا: ایموجی + عنوان + فلش
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+
+                addView(
+                    text(context, emoji, 18f, rtl = false).apply {
+                        gravity = Gravity.CENTER
+                    },
+                    LinearLayout.LayoutParams(dp(context, 30), -2)
+                )
+
+                addView(
+                    text(context, title, 13f, bold = true, color = primary(context)),
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+
+                addView(
+                    text(context, "↗", 15f, bold = true, color = primary(context), rtl = false).apply {
+                        gravity = Gravity.CENTER
+                    },
+                    LinearLayout.LayoutParams(-2, -2)
+                )
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // لینک
+        addView(
+            text(context, url, 11.5f, color = onSurface(context)).apply {
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                setPadding(0, dp(context, 8), 0, 0)
+                textDirection = View.TEXT_DIRECTION_LTR
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // توضیح
+        if (description.isNotEmpty()) {
+            addView(
+                text(context, description, 11f, color = secondary(context)).apply {
+                    setPadding(0, dp(context, 4), 0, 0)
+                },
+                LinearLayout.LayoutParams(-1, -2)
+            )
+        }
+    }
 
     // =========================== کارت پایه دیالوگ ===========================
 
@@ -309,7 +381,7 @@ object MenuActionsHelper {
         shell.dialog.show()
     }
 
-    // =========================== سایت سازنده ===========================
+    // =========================== سایت سازنده و دانلود ===========================
 
     fun showWebsiteDialog(activity: Activity) {
         lateinit var shell: Shell
@@ -320,20 +392,84 @@ object MenuActionsHelper {
             subtitle = "نسخه‌های دیگر اپلیکیشن"
         )
 
-        shell.body.addView(paragraph(activity, "می‌توانید نسخه‌های جدیدتر این اپلیکیشن و نسخه‌های دیگر آن برای پلتفرم‌های مختلف را از وب‌سایت زیر دانلود کنید:"))
-        shell.body.addView(paragraph(activity, WEBSITE_URL).apply {
-            setTextColor(accent(activity))
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 13f
-        })
+        // ─────────────── متن معرفی ───────────────
+        shell.body.addView(
+            text(
+                activity,
+                activity.getString(R.string.website_dialog_intro),
+                12.5f,
+                color = secondary(activity)
+            ).apply {
+                setLineSpacing(0f, 1.3f)
+                setPadding(0, dp(activity, 4), 0, dp(activity, 8))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
 
-        shell.body.addView(buttonRow(
-            activity,
-            primaryLabel = "باز کردن سایت",
-            onPrimary = { openUrl(activity, WEBSITE_URL) },
-            secondaryLabel = "بستن",
-            onSecondary = { shell.dialog.dismiss() }
-        ))
+        // ─────────────── بخش ۱: وب‌سایت ───────────────
+        shell.body.addView(
+            sectionHeader(
+                activity,
+                "🌐",
+                activity.getString(R.string.website_dialog_website_header)
+            )
+        )
+
+        shell.body.addView(
+            linkCard(
+                context = activity,
+                emoji = "🔗",
+                title = activity.getString(R.string.website_dialog_website_title),
+                url = WEBSITE_URL,
+                description = activity.getString(R.string.website_dialog_website_desc),
+                onClick = { openUrl(activity, WEBSITE_URL) }
+            ),
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // ─────────────── بخش ۲: گیت‌هاب ───────────────
+        shell.body.addView(
+            sectionHeader(
+                activity,
+                "📦",
+                activity.getString(R.string.website_dialog_github_header)
+            )
+        )
+
+        shell.body.addView(
+            linkCard(
+                context = activity,
+                emoji = "🐙",
+                title = activity.getString(R.string.website_dialog_github_title),
+                url = GITHUB_DISPLAY_URL,
+                description = activity.getString(R.string.website_dialog_github_desc),
+                onClick = { openUrl(activity, GITHUB_URL) }
+            ),
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // ─────────────── پیام پایانی ───────────────
+        shell.body.addView(
+            text(
+                activity,
+                activity.getString(R.string.website_dialog_footer),
+                11.5f,
+                color = secondary(activity)
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(activity, 14), 0, dp(activity, 4))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // ─────────────── دکمه بستن ───────────────
+        shell.body.addView(
+            buttonRow(
+                activity,
+                primaryLabel = activity.getString(R.string.website_dialog_close),
+                onPrimary = { shell.dialog.dismiss() }
+            )
+        )
 
         shell.dialog.show()
     }
