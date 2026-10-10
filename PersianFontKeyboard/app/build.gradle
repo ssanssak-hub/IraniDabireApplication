@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services'   // 👈 اضافه شد برای Firebase
 }
 
 // اطلاعات کیستور نسخه‌ی release هرگز داخل این فایل نوشته نمی‌شود؛ در عوض از
@@ -131,4 +132,8 @@ dependencies {
     // Whisper با whisper.cpp در src/main/cpp ساخته می‌شود (بدون وابستگی Maven).
     implementation 'com.alphacephei:vosk-android:0.3.47'
     implementation 'net.java.dev.jna:jna:5.13.0@aar'
+
+    // 👇 Firebase (اضافه شد برای اتصال به Firestore)
+    implementation platform('com.google.firebase:firebase-bom:33.1.0')
+    implementation 'com.google.firebase:firebase-firestore-ktx'
 }
