@@ -172,6 +172,31 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareLastOrPrompt() }
 
+
+        // ★ آیکون‌های واگرد و بازگرد در نوار بالا
+        val btnTopUndo = findViewById<ImageButton>(R.id.btnTopUndo)
+        val btnTopRedo = findViewById<ImageButton>(R.id.btnTopRedo)
+
+        btnTopUndo.setImageDrawable(
+            FreeDesignIcons.icon(
+                this,
+                FreeDesignIcons.Icon.UNDO,
+                color(R.attr.appToolbarText),
+                sizeDp = 24
+            )
+        )
+        btnTopRedo.setImageDrawable(
+            FreeDesignIcons.icon(
+                this,
+                FreeDesignIcons.Icon.REDO,
+                color(R.attr.appToolbarText),
+                sizeDp = 24
+            )
+        )
+
+        btnTopUndo.setOnClickListener { canvas.undo() }
+        btnTopRedo.setOnClickListener { canvas.redo() }
+        
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (::kbPanel.isInitialized && kbPanel.visibility == View.VISIBLE) closeKeyboardPanel() else tryExit()
