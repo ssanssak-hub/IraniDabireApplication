@@ -1392,9 +1392,14 @@ class FreeDesignActivity : AppCompatActivity() {
         c.drawRoundRect(rect, r, r, framePaint)
 
         val pts = previewPointsFor(w, h)
-        val seed = ((timeMs / 60L).toInt()) xor pen.id.hashCode()
+        val seed = ((timeMs / FreeDesignPens.animSeedStep(pen)).toInt()) xor pen.id.hashCode()
         val lineAlpha = (210 + 45 * pulse).toInt().coerceIn(0, 255)
-        FreeDesignPens.draw(c, pts, pen, pen.preview, h * 0.2f, lineAlpha, Random(seed))
+        FreeDesignPens.animClockMs = timeMs
+        try {
+            FreeDesignPens.draw(c, pts, pen, pen.preview, h * 0.2f, lineAlpha, Random(seed))
+        } finally {
+            FreeDesignPens.animClockMs = -1L
+        }
 
         val badgeR = dp(6).toFloat()
         val bx = w - badgeR - dp(2).toFloat()

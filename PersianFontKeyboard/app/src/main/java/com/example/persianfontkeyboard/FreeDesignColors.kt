@@ -13,15 +13,17 @@ import kotlin.math.floor
 data class PenColorStyle(
     val kind: Kind,
     val color: Int = Color.WHITE,
-    val palette: String = ""
+    val palette: String = "",
+    /** جابه‌جایی فاز رنگ در طول مسیر؛ فقط برای جریان‌یافتن رنگ در قلم‌های متحرک. */
+    val phase: Float = 0f
 ) {
     enum class Kind { SOLID, RAINBOW, PALETTE, RANDOM }
 
     /** رنگ در فاصلهٔ dist پیکسل از ابتدای ضربه. */
     fun colorAt(dist: Float): Int = when (kind) {
         Kind.SOLID -> color
-        Kind.RAINBOW -> FreeDesignColors.rainbowAt(dist)
-        Kind.PALETTE -> FreeDesignColors.paletteAt(FreeDesignColors.palette(palette), dist)
+        Kind.RAINBOW -> FreeDesignColors.rainbowAt(dist + phase)
+        Kind.PALETTE -> FreeDesignColors.paletteAt(FreeDesignColors.palette(palette), dist + phase)
         Kind.RANDOM -> FreeDesignColors.randomAt(dist)
     }
 
@@ -213,7 +215,16 @@ object FreeDesignColors {
         "moon" to PenColorStyle.ofPalette("gold"),
         "spring" to PenColorStyle.ofPalette("ocean"),
         "lace" to PenColorStyle.ofPalette("pastel"),
-        "sketch_blue" to PenColorStyle.ofPalette("ocean")
+        "sketch_blue" to PenColorStyle.ofPalette("ocean"),
+        // قلم‌های ثابت تازه
+        "zigzag" to PenColorStyle.ofPalette("persian"),
+        "splatter" to PenColorStyle.ofPalette("candy"),
+        "washi" to PenColorStyle.ofPalette("pastel"),
+        "khatam" to PenColorStyle.ofPalette("persian"),
+        "eslimi" to PenColorStyle.ofPalette("ocean"),
+        // قلم‌های متحرک که رنگ چندگانهٔ پیش‌فرض دارند
+        "anim_rainbow" to PenColorStyle.rainbow(),
+        "anim_aurora_flow" to PenColorStyle.ofPalette("aurora")
     )
 
     fun defaultFor(pen: DesignPen): PenColorStyle =

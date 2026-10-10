@@ -1177,7 +1177,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val endTimeline = if (cutoff == null) stroke.endTime
                 else (norm[stroke] ?: 0L) + (stroke.endTime - stroke.startTime)
             val age = (animationTime - endTimeline).coerceAtLeast(0L)
-            val phase = animationTime.toDouble()
+            // هر ضربه فاز پالس مخصوص خودش را دارد تا همه با هم چشمک نزنند
+            val phase = (animationTime + (stroke.seed and 1023) * 7L).toDouble()
             when (mode) {
                 "fade" -> {
                     if (age >= duration) return
@@ -1216,20 +1217,26 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
         }
 
+        // ساعت انیمیشن: در حالت «توقف» پس از پایان مدت یخ می‌زند؛ برای قلم ثابت منفی (غیرفعال) است
+        var clockTime = -1L
         val drawSeed = if (isAnimated) {
-            val seedTime = if (animMode == "stop") {
-                val endTimeline = if (cutoff == null) stroke.endTime
-                    else (norm[stroke] ?: 0L) + (stroke.endTime - stroke.startTime)
-                minOf(animationTime, endTimeline + animDurationMs)
-            } else animationTime
-            stroke.seed xor (seedTime / ANIM_SEED_STEP_MS).toInt()
+            val endTimeline = if (cutoff == null) stroke.endTime
+                else (norm[stroke] ?: 0L) + (stroke.endTime - stroke.startTime)
+            clockTime = if (animMode == "stop") minOf(animationTime, endTimeline + animDurationMs) else animationTime
+            // قلم‌های آرام کندتر و پرانرژی تندتر تازه می‌شوند؛ قلم‌های زمان‌محور دانهٔ ثابت دارند
+            stroke.seed xor (clockTime / FreeDesignPens.animSeedStep(strokePen)).toInt()
         } else stroke.seed
 
-        FreeDesignPens.drawStyled(
-            canvas, pts, strokePen, stroke.style,
-            stroke.size, drawAlpha.coerceIn(0, 255),
-            Random(drawSeed)
-        )
+        FreeDesignPens.animClockMs = clockTime
+        try {
+            FreeDesignPens.drawStyled(
+                canvas, pts, strokePen, stroke.style,
+                stroke.size, drawAlpha.coerceIn(0, 255),
+                Random(drawSeed)
+            )
+        } finally {
+            FreeDesignPens.animClockMs = -1L
+        }
     }
 
     private fun mirrorFactors(): List<Pair<Int, Int>> = when (symmetry) {
