@@ -4,22 +4,14 @@ import android.content.Context
 import android.graphics.Color
 import kotlin.math.floor
 
-/**
- * سبک رنگ یک ضربه یا پس‌زمینه:
- *  - SOLID: تک‌رنگ
- *  - RAINBOW: رنگین‌کمان (رنگ با طی‌شدن مسیر عوض می‌شود)
- *  - PALETTE: چندرنگی حرفه‌ای (ترکیب‌های آمادهٔ نرم و هماهنگ)
- */
 data class PenColorStyle(
     val kind: Kind,
     val color: Int = Color.WHITE,
     val palette: String = "",
-    /** جابه‌جایی فاز رنگ در طول مسیر؛ فقط برای جریان‌یافتن رنگ در قلم‌های متحرک. */
     val phase: Float = 0f
 ) {
     enum class Kind { SOLID, RAINBOW, PALETTE, RANDOM }
 
-    /** رنگ در فاصلهٔ dist پیکسل از ابتدای ضربه. */
     fun colorAt(dist: Float): Int = when (kind) {
         Kind.SOLID -> color
         Kind.RAINBOW -> FreeDesignColors.rainbowAt(dist + phase)
@@ -27,12 +19,10 @@ data class PenColorStyle(
         Kind.RANDOM -> FreeDesignColors.randomAt(dist)
     }
 
-    /** رنگ نماینده برای ضربه‌های خیلی کوتاه. */
     fun firstColor(): Int = colorAt(0f)
 
     fun isSolid(): Boolean = kind == Kind.SOLID
 
-    /** رنگ‌های گرادیان برای پس‌زمینه و آیکون‌ها. */
     fun gradientColors(): IntArray = when (kind) {
         Kind.SOLID -> intArrayOf(color, color)
         Kind.RAINBOW -> FreeDesignColors.rainbowStops()
@@ -70,12 +60,15 @@ object FreeDesignColors {
         ColorPalette("berry", "توت", intArrayOf(0xFFFF2D75.toInt(), 0xFF9B0DBF.toInt(), 0xFF5B2EFF.toInt(), 0xFFFF6EC7.toInt())),
         ColorPalette("spring", "بهاری", intArrayOf(0xFFFF80AB.toInt(), 0xFFFFEB3B.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt())),
         ColorPalette("ice", "یخی", intArrayOf(0xFF80D8FF.toInt(), 0xFF18FFFF.toInt(), 0xFF82B1FF.toInt(), 0xFFB2EBF2.toInt())),
-        ColorPalette("persian", "پارسی", intArrayOf(0xFF14B8A6.toInt(), 0xFF2563EB.toInt(), 0xFFFACC15.toInt(), 0xFFDC2626.toInt()))
+        ColorPalette("persian", "پارسی", intArrayOf(0xFF14B8A6.toInt(), 0xFF2563EB.toInt(), 0xFFFACC15.toInt(), 0xFFDC2626.toInt())),
+        ColorPalette("oceanDeep", "اعماق دریا", intArrayOf(0xFF00E5FF.toInt(), 0xFF00B0FF.toInt(), 0xFF00838F.toInt(), 0xFF004D40.toInt())),
+        ColorPalette("cosmic", "کیهانی", intArrayOf(0xFF7C4DFF.toInt(), 0xFF00E5FF.toInt(), 0xFFF06292.toInt(), 0xFFFFD54F.toInt())),
+        ColorPalette("magic", "جادویی", intArrayOf(0xFFB388FF.toInt(), 0xFFF8BBD0.toInt(), 0xFF9D4EDD.toInt(), 0xFFE040FB.toInt())),
+        ColorPalette("nature", "طبیعت", intArrayOf(0xFF66BB6A.toInt(), 0xFF9CCC65.toInt(), 0xFFFFD54F.toInt(), 0xFFFF7043.toInt()))
     )
 
     fun palette(id: String): ColorPalette = palettes.firstOrNull { it.id == id } ?: palettes.first()
 
-    /** رنگ‌های آمادهٔ تک‌رنگ (شامل سفید، سیاه و خاکستری‌ها). */
     val swatches: IntArray = intArrayOf(
         0xFFFFFFFF.toInt(), 0xFFE0E0E0.toInt(), 0xFF9E9E9E.toInt(), 0xFF424242.toInt(), 0xFF000000.toInt(), 0xFF795548.toInt(),
         0xFFFF1744.toInt(), 0xFFFF5252.toInt(), 0xFFFF6D00.toInt(), 0xFFFFAB00.toInt(), 0xFFFFEA00.toInt(), 0xFFC6FF00.toInt(),
@@ -84,12 +77,9 @@ object FreeDesignColors {
         0xFF8D6E63.toInt(), 0xFF2E7D32.toInt(), 0xFF006064.toInt(), 0xFF1A237E.toInt(), 0xFF880E4F.toInt(), 0xFFBF360C.toInt()
     )
 
-    // ---------- محاسبهٔ رنگ ----------
-
     private const val RAINBOW_PERIOD = 480f
     private const val PALETTE_SEGMENT = 170f
 
-    /** رنگ تصادفیِ پایدار در هر بخش کوتاه مسیر؛ در تمام قلم‌ها قابل استفاده است. */
     fun randomAt(dist: Float): Int {
         val bucket = floor(dist.coerceAtLeast(0f) / 14f).toInt()
         val hue = ((bucket.toLong() * 137L + 31L) % 360L).toFloat()
@@ -127,8 +117,6 @@ object FreeDesignColors {
         return Color.rgb(r.coerceIn(0, 255), g.coerceIn(0, 255), bl.coerceIn(0, 255))
     }
 
-    // ---------- رنگ‌های دلخواه کاربر ----------
-
     fun customColors(context: Context): List<Int> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CUSTOM, "") ?: ""
         if (raw.isEmpty()) return emptyList()
@@ -144,8 +132,6 @@ object FreeDesignColors {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_CUSTOM, list.joinToString(",")).apply()
     }
-
-    // ---------- رنگ پیش‌فرض هر قلم (همه رنگی‌اند) ----------
 
     private val defaults: Map<String, PenColorStyle> = mapOf(
         "marker" to PenColorStyle.rainbow(),
@@ -188,7 +174,6 @@ object FreeDesignColors {
         "lightning" to PenColorStyle.ofPalette("gold"),
         "sparkle" to PenColorStyle.ofPalette("pastel"),
         "glow" to PenColorStyle.ofPalette("aurora"),
-        // قلم‌های تازه
         "beads" to PenColorStyle.rainbow(),
         "neon_dots" to PenColorStyle.ofPalette("neon"),
         "fan" to PenColorStyle.ofPalette("candy"),
@@ -209,22 +194,77 @@ object FreeDesignColors {
         "confetti" to PenColorStyle.rainbow(),
         "chain" to PenColorStyle.ofPalette("gold"),
         "galaxy" to PenColorStyle.ofPalette("galaxy"),
-        // قلم‌های تازه
         "stitch" to PenColorStyle.ofPalette("persian"),
         "drip" to PenColorStyle.ofPalette("berry"),
         "moon" to PenColorStyle.ofPalette("gold"),
         "spring" to PenColorStyle.ofPalette("ocean"),
         "lace" to PenColorStyle.ofPalette("pastel"),
         "sketch_blue" to PenColorStyle.ofPalette("ocean"),
-        // قلم‌های ثابت تازه
         "zigzag" to PenColorStyle.ofPalette("persian"),
         "splatter" to PenColorStyle.ofPalette("candy"),
         "washi" to PenColorStyle.ofPalette("pastel"),
         "khatam" to PenColorStyle.ofPalette("persian"),
         "eslimi" to PenColorStyle.ofPalette("ocean"),
-        // قلم‌های متحرک که رنگ چندگانهٔ پیش‌فرض دارند
         "anim_rainbow" to PenColorStyle.rainbow(),
-        "anim_aurora_flow" to PenColorStyle.ofPalette("aurora")
+        "anim_aurora_flow" to PenColorStyle.ofPalette("aurora"),
+
+        // ---------- ★ ۵۰ قلم متحرک تازه ----------
+        // کیهانی
+        "anim_galaxy_spiral" to PenColorStyle.ofPalette("cosmic"),
+        "anim_star_cluster" to PenColorStyle.ofPalette("gold"),
+        "anim_supernova" to PenColorStyle.ofPalette("fire"),
+        "anim_nebula" to PenColorStyle.ofPalette("cosmic"),
+        "anim_space_dust" to PenColorStyle.ofPalette("galaxy"),
+        "anim_orbital_rings" to PenColorStyle.ofPalette("cosmic"),
+        "anim_pulsar" to PenColorStyle.ofPalette("ice"),
+        "anim_quasar" to PenColorStyle.ofPalette("gold"),
+        "anim_asteroid_belt" to PenColorStyle.ofPalette("sunset"),
+        "anim_eclipse" to PenColorStyle.ofPalette("gold"),
+        // دریایی
+        "anim_jellyfish" to PenColorStyle.ofPalette("pastel"),
+        "anim_coral_reef" to PenColorStyle.ofPalette("sunset"),
+        "anim_bioluminescence" to PenColorStyle.ofPalette("oceanDeep"),
+        "anim_wave_crest" to PenColorStyle.ofPalette("ice"),
+        "anim_sea_foam" to PenColorStyle.ofPalette("ice"),
+        "anim_bubble_stream" to PenColorStyle.ofPalette("ocean"),
+        "anim_water_spiral" to PenColorStyle.ofPalette("oceanDeep"),
+        "anim_tide_pool" to PenColorStyle.ofPalette("ocean"),
+        // گیاهی
+        "anim_vine_growth" to PenColorStyle.ofPalette("forest"),
+        "anim_bloom_burst" to PenColorStyle.ofPalette("spring"),
+        "anim_pollen_drift" to PenColorStyle.ofPalette("gold"),
+        "anim_moss_growth" to PenColorStyle.ofPalette("nature"),
+        "anim_fern_curl" to PenColorStyle.ofPalette("forest"),
+        "anim_bamboo_segments" to PenColorStyle.ofPalette("nature"),
+        "anim_wheat_sway" to PenColorStyle.ofPalette("gold"),
+        "anim_maple_leaves" to PenColorStyle.ofPalette("sunset"),
+        // آتش و انرژی
+        "anim_plasma_orb" to PenColorStyle.ofPalette("aurora"),
+        "anim_lightning_chain" to PenColorStyle.ofPalette("ice"),
+        "anim_lava_flow" to PenColorStyle.ofPalette("fire"),
+        "anim_solar_wind" to PenColorStyle.ofPalette("gold"),
+        "anim_energy_pulse" to PenColorStyle.ofPalette("aurora"),
+        "anim_static_field" to PenColorStyle.ofPalette("ice"),
+        "anim_ember_rise" to PenColorStyle.ofPalette("fire"),
+        "anim_phoenix_feather" to PenColorStyle.ofPalette("fire"),
+        // جادویی
+        "anim_rune_glow" to PenColorStyle.ofPalette("magic"),
+        "anim_fairy_dust" to PenColorStyle.ofPalette("pastel"),
+        "anim_portal_swirl" to PenColorStyle.ofPalette("magic"),
+        "anim_spell_circle" to PenColorStyle.ofPalette("magic"),
+        "anim_enchant_ribbon" to PenColorStyle.ofPalette("pastel"),
+        "anim_dragon_breath" to PenColorStyle.ofPalette("fire"),
+        "anim_unicorn_sparkle" to PenColorStyle.ofPalette("spring"),
+        "anim_mystic_smoke" to PenColorStyle.ofPalette("galaxy"),
+        // هندسی
+        "anim_rotating_cubes" to PenColorStyle.ofPalette("ice"),
+        "anim_mobius_strip" to PenColorStyle.ofPalette("aurora"),
+        "anim_fractal_echo" to PenColorStyle.ofPalette("galaxy"),
+        "anim_lissajous" to PenColorStyle.ofPalette("berry"),
+        "anim_spirograph" to PenColorStyle.ofPalette("neon"),
+        "anim_pendulum" to PenColorStyle.ofPalette("gold"),
+        "anim_vortex_tunnel" to PenColorStyle.ofPalette("galaxy"),
+        "anim_kaleidoscope" to PenColorStyle.rainbow()
     )
 
     fun defaultFor(pen: DesignPen): PenColorStyle =
