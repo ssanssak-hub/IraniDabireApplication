@@ -41,7 +41,27 @@ enum class PenKind {
     INK_BURST, PRISM_TRAIL, BUBBLE_FOAM, SAKURA_TRAIL, COMET_DUST,
     COLOR_BEAM,
     ZIGZAG, ROPE, WASHI_TAPE, HATCH, SPLATTER, KHATAM, ESLIMI,
-    FIREFLY, RIPPLE, AURORA_FLOW, DANDELION, HEARTBEAT
+    FIREFLY, RIPPLE, AURORA_FLOW, DANDELION, HEARTBEAT,
+
+    // ---------- ★ ۵۰ قلم متحرک تازه ----------
+    // کیهانی و فضایی
+    GALAXY_SPIRAL, STAR_CLUSTER, SUPERNOVA, NEBULA, SPACE_DUST,
+    ORBITAL_RINGS, PULSAR, QUASAR, ASTEROID_BELT, ECLIPSE,
+    // دریایی و آب
+    JELLYFISH, CORAL_REEF, BIOLUMINESCENCE, WAVE_CREST, SEA_FOAM,
+    BUBBLE_STREAM, WATER_SPIRAL, TIDE_POOL,
+    // گیاهی و طبیعی
+    VINE_GROWTH, BLOOM_BURST, POLLEN_DRIFT, MOSS_GROWTH, FERN_CURL,
+    BAMBOO_SEGMENTS, WHEAT_SWAY, MAPLE_LEAVES,
+    // آتش و انرژی
+    PLASMA_ORB, LIGHTNING_CHAIN, LAVA_FLOW, SOLAR_WIND, ENERGY_PULSE,
+    STATIC_FIELD, EMBER_RISE, PHOENIX_FEATHER,
+    // جادویی و اسطوره‌ای
+    RUNE_GLOW, FAIRY_DUST, PORTAL_SWIRL, SPELL_CIRCLE, ENCHANTED_RIBBON,
+    DRAGON_BREATH, UNICORN_SPARKLE, MYSTIC_SMOKE,
+    // هندسی و انتزاعی
+    ROTATING_CUBES, MOBIUS_STRIP, FRACTAL_ECHO, LISSAJOUS_CURVE, SPIROGRAPH,
+    PENDULUM, VORTEX_TUNNEL, KALEIDOSCOPE
 }
 
 object FreeDesignPens {
@@ -150,7 +170,6 @@ object FreeDesignPens {
         DesignPen("stitch", "بخیه", PenKind.STITCH, 0xFFE53935.toInt()),
         DesignPen("stitch_gold", "بخیه طلایی", PenKind.STITCH, 0xFFFFC107.toInt()),
         DesignPen("sketch", "طرح‌زنی", PenKind.SKETCH, 0xFF37474F.toInt()),
-        // ---------- قلم‌های ثابت تازه ----------
         DesignPen("zigzag", "زیگزاگ", PenKind.ZIGZAG, 0xFF00897B.toInt()),
         DesignPen("zigzag_coral", "زیگزاگ مرجانی", PenKind.ZIGZAG, 0xFFFF7043.toInt()),
         DesignPen("rope", "طناب", PenKind.ROPE, 0xFFA1887F.toInt()),
@@ -165,7 +184,7 @@ object FreeDesignPens {
         DesignPen("khatam_gold", "خاتم زرین", PenKind.KHATAM, 0xFFC99700.toInt()),
         DesignPen("eslimi", "اسلیمی", PenKind.ESLIMI, 0xFF1565C0.toInt()),
         DesignPen("eslimi_gold", "اسلیمی طلایی", PenKind.ESLIMI, 0xFFB8860B.toInt()),
-        // ---------- قلم‌های متحرک ----------
+        // قلم‌های متحرک قبلی
         DesignPen("anim_fire", "متحرک: آتش", PenKind.FLAME, 0xFFFF5722.toInt()),
         DesignPen("anim_magic", "متحرک: جادویی", PenKind.PRISM_TRAIL, 0xFFE040FB.toInt()),
         DesignPen("anim_smoke", "متحرک: دود", PenKind.SMOKE, 0xFF80CBC4.toInt()),
@@ -177,60 +196,45 @@ object FreeDesignPens {
         DesignPen("anim_metal", "متحرک: فلزی", PenKind.GEM, 0xFFB0BEC5.toInt()),
         DesignPen("anim_sparks", "متحرک: جرقه", PenKind.SPARKLER, 0xFFFF9800.toInt()),
         DesignPen("anim_rainbow", "متحرک: رنگین‌کمانی", PenKind.RAINBOW, 0xFFFF4081.toInt()),
-        // ---------- قلم‌های متحرک تازه ----------
-        // آرام و لطیف
         DesignPen("anim_snowflake", "متحرک: دانه‌برف", PenKind.SNOW, 0xFF81D4FA.toInt()),
         DesignPen("anim_bubbles", "متحرک: حباب", PenKind.BUBBLES, 0xFF4FC3F7.toInt()),
         DesignPen("anim_clouds", "متحرک: ابرها", PenKind.CLOUD, 0xFFECEFF1.toInt()),
         DesignPen("anim_soft_snow", "متحرک: برف نرم", PenKind.SNOW, 0xFFFFFFFF.toInt()),
         DesignPen("anim_rain", "متحرک: باران", PenKind.DOT_MATRIX, 0xFF4FC3F7.toInt()),
-        // درخشان و طلایی
         DesignPen("anim_gold_dust", "متحرک: گرد طلایی", PenKind.GLITTER, 0xFFFFC107.toInt()),
         DesignPen("anim_starfall", "متحرک: ستاره‌باران", PenKind.STAR_STAMP, 0xFFFFE082.toInt()),
         DesignPen("anim_star_dust", "متحرک: غبار ستاره", PenKind.STAR, 0xFFFFF176.toInt()),
         DesignPen("anim_twinkle", "متحرک: سوسو", PenKind.TWINKLE, 0xFFFFF59D.toInt()),
         DesignPen("anim_sparkles", "متحرک: درخشش", PenKind.SPARKLE, 0xFFFFE082.toInt()),
         DesignPen("anim_glitter_rain", "متحرک: باران اکلیل", PenKind.GLITTER, 0xFFE1BEE7.toInt()),
-        // پرانرژی
         DesignPen("anim_fireworks", "متحرک: آتش‌بازی", PenKind.FIREWORK, 0xFFFFAB40.toInt()),
         DesignPen("anim_confetti", "متحرک: کاغذ‌رنگی", PenKind.CONFETTI, 0xFFFFD54F.toInt()),
-        // عاشقانه و گل‌ها
         DesignPen("anim_hearts", "متحرک: قلب‌ها", PenKind.GLOSSY_HEART, 0xFFFF4081.toInt()),
         DesignPen("anim_blossom", "متحرک: شکوفه", PenKind.FLOWER, 0xFFF48FB1.toInt()),
         DesignPen("anim_petals", "متحرک: گلبرگ", PenKind.PETAL, 0xFFCE93D8.toInt()),
         DesignPen("anim_sakura", "متحرک: ساکورا", PenKind.SAKURA_TRAIL, 0xFFF8BBD0.toInt()),
         DesignPen("anim_flower_rain", "متحرک: باران گل", PenKind.PETAL, 0xFFFF80AB.toInt()),
-        // کهکشانی و جادویی
         DesignPen("anim_comet", "متحرک: دنباله‌دار", PenKind.COMET, 0xFFFFD180.toInt()),
         DesignPen("anim_magic_dust", "متحرک: غبار جادو", PenKind.COMET_DUST, 0xFFB388FF.toInt()),
-        // طبیعی و سبز
         DesignPen("anim_leaves", "متحرک: برگ‌ها", PenKind.LEAF, 0xFF66BB6A.toInt()),
         DesignPen("anim_moonlight", "متحرک: مهتاب", PenKind.MOON, 0xFFE1F5FE.toInt()),
         DesignPen("anim_rings", "متحرک: حلقه‌ها", PenKind.RINGS, 0xFF00E5FF.toInt()),
-        // ---------- ★ قلم‌های متحرک پیشرفته ----------
-        // نئون و پلاسما
         DesignPen("anim_neon_sign", "متحرک: نئون تبلیغاتی", PenKind.NEON, 0xFFFF10F0.toInt()),
         DesignPen("anim_plasma", "متحرک: پلاسما", PenKind.COLOR_BEAM, 0xFF00F0FF.toInt()),
         DesignPen("anim_plasma_ball", "متحرک: توپ پلاسما", PenKind.NEON, 0xFF9D4EDD.toInt()),
-        // کیهانی
         DesignPen("anim_nebula", "متحرک: سحابی", PenKind.GALAXY, 0xFF7F00FF.toInt()),
         DesignPen("anim_black_hole", "متحرک: سیاه‌چاله", PenKind.INK_BURST, 0xFF1A0033.toInt()),
         DesignPen("anim_wormhole", "متحرک: کرم‌چاله", PenKind.SPRING, 0xFF651FFF.toInt()),
-        // اجرام آسمانی
         DesignPen("anim_meteor", "متحرک: شهاب‌سنگ", PenKind.COMET, 0xFFFF6F00.toInt()),
         DesignPen("anim_solar_flare", "متحرک: شعلهٔ خورشیدی", PenKind.COLOR_BEAM, 0xFFFFB300.toInt()),
         DesignPen("anim_aurora_borealis", "متحرک: شفق شمالی", PenKind.PRISM_TRAIL, 0xFF00FFA3.toInt()),
-        // طوفان‌ها
         DesignPen("anim_thunder", "متحرک: رعد و برق", PenKind.LIGHTNING, 0xFF00B0FF.toInt()),
         DesignPen("anim_volcano", "متحرک: آتش‌فشان", PenKind.FLAME, 0xFFFF1744.toInt()),
-        // فناوری و سایبری
         DesignPen("anim_matrix", "متحرک: ماتریکس", PenKind.DOT_MATRIX, 0xFF00FF41.toInt()),
         DesignPen("anim_holographic", "متحرک: هولوگرافیک", PenKind.PRISM_TRAIL, 0xFF00F0FF.toInt()),
         DesignPen("anim_cyberpunk", "متحرک: سایبرپانک", PenKind.NEON, 0xFFFF00AA.toInt()),
         DesignPen("anim_glitch", "متحرک: گلیچ", PenKind.DOT_MATRIX, 0xFFFF0055.toInt()),
-        // انرژی
         DesignPen("anim_nuclear", "متحرک: هسته‌ای", PenKind.SOFT_GLOW, 0xFF76FF03.toInt()),
-        // ---------- ★ قلم‌های متحرک نسل جدید (حرکت پیوستهٔ زمان‌محور) ----------
         DesignPen("anim_firefly", "متحرک: کرم شب‌تاب", PenKind.FIREFLY, 0xFFCDDC39.toInt()),
         DesignPen("anim_ripple", "متحرک: حلقهٔ آب", PenKind.RIPPLE, 0xFF4DD0E1.toInt()),
         DesignPen("anim_aurora_flow", "متحرک: شفق روان", PenKind.AURORA_FLOW, 0xFF00E5A0.toInt()),
@@ -250,7 +254,6 @@ object FreeDesignPens {
         DesignPen("spring_silver", "فنر نقره‌ای", PenKind.SPRING, 0xFFB0BEC5.toInt()),
         DesignPen("lace", "گیپور", PenKind.LACE, 0xFFF48FB1.toInt()),
         DesignPen("lace_ivory", "گیپور عاجی", PenKind.LACE, 0xFFFFF8E1.toInt()),
-        // قلم‌های منتقل‌شده از KidsDoodle
         DesignPen("kids_line_brush", "قلم خطی KidsDoodle", PenKind.LINE_BRUSH, 0xFF263238.toInt()),
         DesignPen("kids_pattern_brush", "قلم الگویی KidsDoodle", PenKind.PATTERN_BRUSH, 0xFF42A5F5.toInt()),
         DesignPen("kids_tile_texture", "بافت کاشی KidsDoodle", PenKind.TILE_TEXTURE, 0xFF26A69A.toInt()),
@@ -260,20 +263,81 @@ object FreeDesignPens {
         DesignPen("kids_neon_necklace", "گردنبند نئون KidsDoodle", PenKind.NEON_NECKLACE, 0xFFE040FB.toInt()),
         DesignPen("kids_shape", "شکل‌زن KidsDoodle", PenKind.SHAPE_BRUSH, 0xFFFF7043.toInt()),
         DesignPen("kids_emboss", "برجسته KidsDoodle", PenKind.EMBOSS_BRUSH, 0xFF795548.toInt()),
-        // قلم‌های اختصاصی جدید
         DesignPen("ink_burst", "انفجار جوهر", PenKind.INK_BURST, 0xFF5E35B1.toInt()),
         DesignPen("prism_trail_new", "رد منشوری تازه", PenKind.PRISM_TRAIL, 0xFF00BCD4.toInt()),
         DesignPen("bubble_foam", "کف حبابی", PenKind.BUBBLE_FOAM, 0xFF29B6F6.toInt()),
         DesignPen("sakura_trail_new", "رد شکوفه تازه", PenKind.SAKURA_TRAIL, 0xFFEC407A.toInt()),
-        DesignPen("comet_dust_new", "غبار دنباله‌دار تازه", PenKind.COMET_DUST, 0xFF7E57C2.toInt())
+        DesignPen("comet_dust_new", "غبار دنباله‌دار تازه", PenKind.COMET_DUST, 0xFF7E57C2.toInt()),
+
+        // ============================================================
+        // ★★★ ۵۰ قلم متحرک تازه — نسل جدید حرکت پیوسته زمان‌محور ★★★
+        // ============================================================
+
+        // ---------- کیهانی و فضایی (۱۰) ----------
+        DesignPen("anim_galaxy_spiral", "متحرک: کهکشان مارپیچی", PenKind.GALAXY_SPIRAL, 0xFFB388FF.toInt()),
+        DesignPen("anim_star_cluster", "متحرک: خوشهٔ ستاره", PenKind.STAR_CLUSTER, 0xFFFFF59D.toInt()),
+        DesignPen("anim_supernova", "متحرک: ابرنواختر", PenKind.SUPERNOVA, 0xFFFF6E40.toInt()),
+        DesignPen("anim_nebula", "متحرک: سحابی رنگی", PenKind.NEBULA, 0xFF7C4DFF.toInt()),
+        DesignPen("anim_space_dust", "متحرک: غبار کیهانی", PenKind.SPACE_DUST, 0xFF80D8FF.toInt()),
+        DesignPen("anim_orbital_rings", "متحرک: حلقه‌های مداری", PenKind.ORBITAL_RINGS, 0xFF00E5FF.toInt()),
+        DesignPen("anim_pulsar", "متحرک: تپ‌اختر", PenKind.PULSAR, 0xFF00E5FF.toInt()),
+        DesignPen("anim_quasar", "متحرک: اختروش", PenKind.QUASAR, 0xFFFFD54F.toInt()),
+        DesignPen("anim_asteroid_belt", "متحرک: کمربند سیارک", PenKind.ASTEROID_BELT, 0xFFA1887F.toInt()),
+        DesignPen("anim_eclipse", "متحرک: خورشیدگرفتگی", PenKind.ECLIPSE, 0xFFFFB300.toInt()),
+
+        // ---------- دریایی و آب (۸) ----------
+        DesignPen("anim_jellyfish", "متحرک: عروس دریایی", PenKind.JELLYFISH, 0xFFCE93D8.toInt()),
+        DesignPen("anim_coral_reef", "متحرک: مرجان", PenKind.CORAL_REEF, 0xFFFF7043.toInt()),
+        DesignPen("anim_bioluminescence", "متحرک: زیست‌تابی", PenKind.BIOLUMINESCENCE, 0xFF00E5FF.toInt()),
+        DesignPen("anim_wave_crest", "متحرک: تاج موج", PenKind.WAVE_CREST, 0xFF4FC3F7.toInt()),
+        DesignPen("anim_sea_foam", "متحرک: کف دریا", PenKind.SEA_FOAM, 0xFFE1F5FE.toInt()),
+        DesignPen("anim_bubble_stream", "متحرک: جریان حباب", PenKind.BUBBLE_STREAM, 0xFF81D4FA.toInt()),
+        DesignPen("anim_water_spiral", "متحرک: مارپیچ آب", PenKind.WATER_SPIRAL, 0xFF0097A7.toInt()),
+        DesignPen("anim_tide_pool", "متحرک: حوض جزرومد", PenKind.TIDE_POOL, 0xFF26C6DA.toInt()),
+
+        // ---------- گیاهی و طبیعی (۸) ----------
+        DesignPen("anim_vine_growth", "متحرک: پیچک رویا", PenKind.VINE_GROWTH, 0xFF66BB6A.toInt()),
+        DesignPen("anim_bloom_burst", "متحرک: شکوفهٔ انفجاری", PenKind.BLOOM_BURST, 0xFFF06292.toInt()),
+        DesignPen("anim_pollen_drift", "متحرک: گرده‌افشانی", PenKind.POLLEN_DRIFT, 0xFFFFE082.toInt()),
+        DesignPen("anim_moss_growth", "متحرک: خزهٔ سبز", PenKind.MOSS_GROWTH, 0xFF7CB342.toInt()),
+        DesignPen("anim_fern_curl", "متحرک: سرخس پیچان", PenKind.FERN_CURL, 0xFF2E7D32.toInt()),
+        DesignPen("anim_bamboo_segments", "متحرک: بامبو", PenKind.BAMBOO_SEGMENTS, 0xFF9CCC65.toInt()),
+        DesignPen("anim_wheat_sway", "متحرک: گندم‌زار", PenKind.WHEAT_SWAY, 0xFFFFD54F.toInt()),
+        DesignPen("anim_maple_leaves", "متحرک: برگ افرا", PenKind.MAPLE_LEAVES, 0xFFFF7043.toInt()),
+
+        // ---------- آتش و انرژی (۸) ----------
+        DesignPen("anim_plasma_orb", "متحرک: گوی پلاسما", PenKind.PLASMA_ORB, 0xFF00F0FF.toInt()),
+        DesignPen("anim_lightning_chain", "متحرک: زنجیرهٔ رعد", PenKind.LIGHTNING_CHAIN, 0xFF00B0FF.toInt()),
+        DesignPen("anim_lava_flow", "متحرک: رود گدازه", PenKind.LAVA_FLOW, 0xFFFF3D00.toInt()),
+        DesignPen("anim_solar_wind", "متحرک: باد خورشیدی", PenKind.SOLAR_WIND, 0xFFFFC107.toInt()),
+        DesignPen("anim_energy_pulse", "متحرک: پالس انرژی", PenKind.ENERGY_PULSE, 0xFF00FFA3.toInt()),
+        DesignPen("anim_static_field", "متحرک: میدان الکتریکی", PenKind.STATIC_FIELD, 0xFF80D8FF.toInt()),
+        DesignPen("anim_ember_rise", "متحرک: خیزش اخگر", PenKind.EMBER_RISE, 0xFFFF6D00.toInt()),
+        DesignPen("anim_phoenix_feather", "متحرک: پر ققنوس", PenKind.PHOENIX_FEATHER, 0xFFFF1744.toInt()),
+
+        // ---------- جادویی و اسطوره‌ای (۸) ----------
+        DesignPen("anim_rune_glow", "متحرک: رون درخشان", PenKind.RUNE_GLOW, 0xFFB388FF.toInt()),
+        DesignPen("anim_fairy_dust", "متحرک: غبار پری", PenKind.FAIRY_DUST, 0xFFF8BBD0.toInt()),
+        DesignPen("anim_portal_swirl", "متحرک: گرداب دروازه", PenKind.PORTAL_SWIRL, 0xFF9D4EDD.toInt()),
+        DesignPen("anim_spell_circle", "متحرک: دایرهٔ جادو", PenKind.SPELL_CIRCLE, 0xFFE040FB.toInt()),
+        DesignPen("anim_enchant_ribbon", "متحرک: روبان جادویی", PenKind.ENCHANTED_RIBBON, 0xFFCE93D8.toInt()),
+        DesignPen("anim_dragon_breath", "متحرک: نفس اژدها", PenKind.DRAGON_BREATH, 0xFFFF3D00.toInt()),
+        DesignPen("anim_unicorn_sparkle", "متحرک: درخشش تک‌شاخ", PenKind.UNICORN_SPARKLE, 0xFFFF80AB.toInt()),
+        DesignPen("anim_mystic_smoke", "متحرک: دود اسرارآمیز", PenKind.MYSTIC_SMOKE, 0xFF9575CD.toInt()),
+
+        // ---------- هندسی و انتزاعی (۸) ----------
+        DesignPen("anim_rotating_cubes", "متحرک: مکعب‌های چرخان", PenKind.ROTATING_CUBES, 0xFF80CBC4.toInt()),
+        DesignPen("anim_mobius_strip", "متحرک: نوار موبیوس", PenKind.MOBIUS_STRIP, 0xFF64FFDA.toInt()),
+        DesignPen("anim_fractal_echo", "متحرک: پژواک فراکتال", PenKind.FRACTAL_ECHO, 0xFF7C4DFF.toInt()),
+        DesignPen("anim_lissajous", "متحرک: لیساسیو", PenKind.LISSAJOUS_CURVE, 0xFFFF4081.toInt()),
+        DesignPen("anim_spirograph", "متحرک: اسپیروگراف", PenKind.SPIROGRAPH, 0xFF00E5FF.toInt()),
+        DesignPen("anim_pendulum", "متحرک: آونگ", PenKind.PENDULUM, 0xFFFFB74D.toInt()),
+        DesignPen("anim_vortex_tunnel", "متحرک: تونل گردابی", PenKind.VORTEX_TUNNEL, 0xFF7E57C2.toInt()),
+        DesignPen("anim_kaleidoscope", "متحرک: کالیدوسکوپ", PenKind.KALEIDOSCOPE, 0xFFFF80AB.toInt())
     )
 
     val default: DesignPen get() = all.first { it.id == "marker" }
 
-    /**
-     * قلم‌های متحرکِ تکراری که حذف شدند؛ پروژه‌ها و محبوب‌های قدیمی با همین نگاشت
-     * روی قلم هم‌ارزشان باز می‌شوند و چیزی خراب نمی‌شود.
-     */
     private val removedAliases: Map<String, String> = mapOf(
         "anim_magma" to "anim_fire",
         "anim_lava" to "anim_fire",
@@ -290,7 +354,9 @@ object FreeDesignPens {
         "anim_aurora" to "anim_aurora_borealis",
         "anim_ember" to "anim_fireworks",
         "anim_light" to "anim_solar_flare",
-        "anim_supernova" to "anim_fireworks"
+        "anim_supernova" to "anim_fireworks",
+        // نگاشت قدیمی nebula
+        "anim_nebula_cloud" to "anim_nebula"
     )
 
     fun byId(id: String): DesignPen {
@@ -298,34 +364,40 @@ object FreeDesignPens {
         return all.firstOrNull { it.id == real } ?: default
     }
 
-    /**
-     * ساعت انیمیشن (میلی‌ثانیه). فقط هنگام رسم قلم‌های متحرک مقدار می‌گیرد؛
-     * در بقیهٔ حالت‌ها منفی است و قلم‌ها ثابت کشیده می‌شوند.
-     */
     @Volatile
     var animClockMs: Long = -1L
 
     internal fun isLive(): Boolean = animClockMs >= 0L
 
-    /** زمان انیمیشن به ثانیه (۰ اگر زنده نباشد). */
     internal fun animSeconds(): Float =
         if (animClockMs < 0L) 0f else (animClockMs % 1_000_000L) / 1000f
 
-    /**
-     * گام تغییر دانهٔ تصادفی برای قلم متحرک: قلم‌های آرام (برف، ابر، دود…) کندتر
-     * و قلم‌های پرانرژی (آتش، رعد…) تندتر تازه می‌شوند تا لرزش و پرش بی‌جا نداشته باشند.
-     * قلم‌های زمان‌محور اصلاً دانه عوض نمی‌کنند و فقط با ساعت حرکت می‌کنند.
-     */
     fun animSeedStep(pen: DesignPen): Long {
         if (pen.id == "anim_glitch" || pen.id == "anim_matrix") return 45L
         return when (pen.kind) {
             PenKind.FLAME, PenKind.FIRE, PenKind.LIGHTNING, PenKind.SPARKLER, PenKind.FIREWORK,
-            PenKind.INK_BURST, PenKind.SPLATTER, PenKind.ZIGZAG -> 45L
+            PenKind.INK_BURST, PenKind.SPLATTER, PenKind.ZIGZAG,
+            PenKind.LIGHTNING_CHAIN, PenKind.LAVA_FLOW, PenKind.STATIC_FIELD,
+            PenKind.PHOENIX_FEATHER, PenKind.DRAGON_BREATH -> 45L
             PenKind.SNOW, PenKind.CLOUD, PenKind.SMOKE, PenKind.BUBBLES, PenKind.PETAL,
             PenKind.LEAF, PenKind.SAKURA_TRAIL, PenKind.MOON, PenKind.SOFT_GLOW,
-            PenKind.GALAXY, PenKind.FLOWER, PenKind.RINGS, PenKind.BUBBLE_FOAM -> 180L
+            PenKind.GALAXY, PenKind.FLOWER, PenKind.RINGS, PenKind.BUBBLE_FOAM,
+            PenKind.NEBULA, PenKind.SPACE_DUST, PenKind.MYSTIC_SMOKE,
+            PenKind.SEA_FOAM, PenKind.TIDE_POOL, PenKind.POLLEN_DRIFT -> 180L
             PenKind.FIREFLY, PenKind.RIPPLE, PenKind.AURORA_FLOW, PenKind.DANDELION,
-            PenKind.HEARTBEAT, PenKind.ROPE, PenKind.KHATAM, PenKind.ESLIMI -> 3_600_000L
+            PenKind.HEARTBEAT, PenKind.ROPE, PenKind.KHATAM, PenKind.ESLIMI,
+            PenKind.GALAXY_SPIRAL, PenKind.STAR_CLUSTER, PenKind.SUPERNOVA,
+            PenKind.ORBITAL_RINGS, PenKind.PULSAR, PenKind.QUASAR, PenKind.ASTEROID_BELT,
+            PenKind.ECLIPSE, PenKind.JELLYFISH, PenKind.CORAL_REEF, PenKind.BIOLUMINESCENCE,
+            PenKind.WAVE_CREST, PenKind.BUBBLE_STREAM, PenKind.WATER_SPIRAL,
+            PenKind.VINE_GROWTH, PenKind.BLOOM_BURST, PenKind.MOSS_GROWTH,
+            PenKind.FERN_CURL, PenKind.BAMBOO_SEGMENTS, PenKind.WHEAT_SWAY, PenKind.MAPLE_LEAVES,
+            PenKind.PLASMA_ORB, PenKind.SOLAR_WIND, PenKind.ENERGY_PULSE, PenKind.EMBER_RISE,
+            PenKind.RUNE_GLOW, PenKind.FAIRY_DUST, PenKind.PORTAL_SWIRL, PenKind.SPELL_CIRCLE,
+            PenKind.ENCHANTED_RIBBON, PenKind.UNICORN_SPARKLE,
+            PenKind.ROTATING_CUBES, PenKind.MOBIUS_STRIP, PenKind.FRACTAL_ECHO,
+            PenKind.LISSAJOUS_CURVE, PenKind.SPIROGRAPH, PenKind.PENDULUM,
+            PenKind.VORTEX_TUNNEL, PenKind.KALEIDOSCOPE -> 3_600_000L
             else -> 90L
         }
     }
@@ -665,7 +737,23 @@ object FreeDesignPens {
             PenKind.SAKURA_TRAIL, PenKind.COMET_DUST, PenKind.COLOR_BEAM,
             PenKind.ZIGZAG, PenKind.ROPE, PenKind.WASHI_TAPE, PenKind.HATCH,
             PenKind.SPLATTER, PenKind.KHATAM, PenKind.ESLIMI, PenKind.FIREFLY,
-            PenKind.RIPPLE, PenKind.AURORA_FLOW, PenKind.DANDELION, PenKind.HEARTBEAT ->
+            PenKind.RIPPLE, PenKind.AURORA_FLOW, PenKind.DANDELION, PenKind.HEARTBEAT,
+
+            // ★ ۵۰ قلم متحرک تازه
+            PenKind.GALAXY_SPIRAL, PenKind.STAR_CLUSTER, PenKind.SUPERNOVA, PenKind.NEBULA,
+            PenKind.SPACE_DUST, PenKind.ORBITAL_RINGS, PenKind.PULSAR, PenKind.QUASAR,
+            PenKind.ASTEROID_BELT, PenKind.ECLIPSE,
+            PenKind.JELLYFISH, PenKind.CORAL_REEF, PenKind.BIOLUMINESCENCE, PenKind.WAVE_CREST,
+            PenKind.SEA_FOAM, PenKind.BUBBLE_STREAM, PenKind.WATER_SPIRAL, PenKind.TIDE_POOL,
+            PenKind.VINE_GROWTH, PenKind.BLOOM_BURST, PenKind.POLLEN_DRIFT, PenKind.MOSS_GROWTH,
+            PenKind.FERN_CURL, PenKind.BAMBOO_SEGMENTS, PenKind.WHEAT_SWAY, PenKind.MAPLE_LEAVES,
+            PenKind.PLASMA_ORB, PenKind.LIGHTNING_CHAIN, PenKind.LAVA_FLOW, PenKind.SOLAR_WIND,
+            PenKind.ENERGY_PULSE, PenKind.STATIC_FIELD, PenKind.EMBER_RISE, PenKind.PHOENIX_FEATHER,
+            PenKind.RUNE_GLOW, PenKind.FAIRY_DUST, PenKind.PORTAL_SWIRL, PenKind.SPELL_CIRCLE,
+            PenKind.ENCHANTED_RIBBON, PenKind.DRAGON_BREATH, PenKind.UNICORN_SPARKLE, PenKind.MYSTIC_SMOKE,
+            PenKind.ROTATING_CUBES, PenKind.MOBIUS_STRIP, PenKind.FRACTAL_ECHO,
+            PenKind.LISSAJOUS_CURVE, PenKind.SPIROGRAPH, PenKind.PENDULUM,
+            PenKind.VORTEX_TUNNEL, PenKind.KALEIDOSCOPE ->
                 FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
@@ -680,7 +768,6 @@ object FreeDesignPens {
         rng: Random
     ) {
         if (points.isEmpty()) return
-        // در قلم متحرک، رنگ‌های چندرنگی/رنگین‌کمان در طول ضربه روان جریان پیدا می‌کنند
         val style = if (isLive() && !baseStyle.isSolid() && baseStyle.kind != PenColorStyle.Kind.RANDOM) {
             baseStyle.copy(phase = animSeconds() * 90f)
         } else baseStyle
