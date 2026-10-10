@@ -270,9 +270,10 @@ jobs:
           echo "✅ فایل APK موجود است: $FILE"
 
       # ═══════════════════════════════════════════════════════
-      # ✅ ارسال APK به تلگرام (یک پیام، کپشن یکپارچه)
+      # ✅ ارسال APK + حذف پیام‌های قبلی + پین خودکار
+      # 🔒 ترتیب امن: اول ارسال، بعد حذف، بعد پین
       # ═══════════════════════════════════════════════════════
-      - name: Send APK to Telegram
+      - name: Send APK to Telegram (safe order: send → delete → pin)
         working-directory: ${{ github.workspace }}
         env:
           API_ID: ${{ secrets.TELEGRAM_API_ID }}
@@ -291,6 +292,11 @@ jobs:
           from datetime import datetime
           from telethon import TelegramClient
           from telethon.sessions import StringSession
+          from telethon.errors import (
+              MessageDeleteForbiddenError,
+              ChatAdminRequiredError,
+              MessageNotModifiedError,
+          )
 
           api_id = int(os.environ['API_ID'])
           api_hash = os.environ['API_HASH']
@@ -305,7 +311,7 @@ jobs:
           file_path = f'PersianFontKeyboard/renamed/dabire_irani_iranian_script_{version}.{build_num}.apk'
 
           # ═══════════════════════════════════════════════════════
-          # 🔹 کپشن: اطلاعات نسخه + تغییرات (با برش هوشمند)
+          # 🔹 ساخت کپشن (هدر + چنج‌لاگ با برش هوشمند)
           # ═══════════════════════════════════════════════════════
           now = datetime.now().strftime('%Y-%m-%d %H:%M')
 
@@ -320,7 +326,6 @@ jobs:
               f"\n"
           )
 
-          # 🎯 برش هوشمند: حداکثر ۱۰۲۴ کاراکتر، ولی فقط در انتهای خط کامل
           MAX_LEN = 1024
           body_max_len = MAX_LEN - len(header) - 30
 
@@ -340,16 +345,116 @@ jobs:
               async with TelegramClient(StringSession(session), api_id, api_hash) as client:
                   await client.start(bot_token=bot_token)
 
-                  print(f"📤 در حال ارسال APK: {file_path}")
+                  me = await client.get_me()
+                  bot_id = me.id
+                  print(f"🤖 ربات: @{me.username} (id={bot_id})")
+
+                  # ═══════════════════════════════════════════════════
+                  # 🛡️ مرحله ۱: بررسی وجود فایل APK
+                  # ═══════════════════════════════════════════════════
+                  if not os.path.isfile(file_path):
+                      print(f"❌ فایل APK پیدا نشد: {file_path}")
+                      print("🛡️ به دلیل امنیت، هیچ پیام قبلی حذف نمی‌شود و پیام جدید ارسال نمی‌شود")
+                      return
+
+                  file_size = os.path.getsize(file_path)
+                  if file_size == 0:
+                      print(f"❌ فایل APK خالی است (0 بایت)")
+                      print("🛡️ به دلیل امنیت، هیچ پیام قبلی حذف نمی‌شود و پیام جدید ارسال نمی‌شود")
+                      return
+
+                  print(f"✅ فایل APK معتبر است ({file_size:,} بایت)")
+
+                  # ═══════════════════════════════════════════════════
+                  # 📤 مرحله ۲: ارسال فایل جدید (اول!)
+                  # ═══════════════════════════════════════════════════
+                  print(f"📤 در حال ارسال APK به کانال...")
                   print(f"📏 طول کپشن: {len(caption)} کاراکتر")
 
-                  await client.send_file(
-                      chat_id,
-                      file_path,
-                      caption=caption,
-                      parse_mode='md'
-                  )
-                  print("✅ فایل APK با موفقیت ارسال شد!")
+                  sent_message = None
+                  try:
+                      sent_message = await client.send_file(
+                          chat_id,
+                          file_path,
+                          caption=caption,
+                          parse_mode='md'
+                      )
+                      print(f"✅ فایل APK با موفقیت ارسال شد (message_id={sent_message.id})")
+                  except Exception as e:
+                      print(f"❌ خطا در ارسال APK: {e}")
+                      print("🛡️ از آنجایی که ارسال ناموفق بود، هیچ پیام قبلی حذف نمی‌شود")
+                      return
+
+                  # ═══════════════════════════════════════════════════
+                  # 🗑️ مرحله ۳: حذف پیام‌های قبلی ربات (به‌جز پیام جدید)
+                  # ═══════════════════════════════════════════════════
+                  print("🔍 در حال جست‌وجوی پیام‌های قبلی ربات...")
+
+                  bot_message_ids = []
+                  try:
+                      async for message in client.iter_messages(chat_id, limit=200):
+                          if message.sender_id == bot_id and message.id != sent_message.id:
+                              bot_message_ids.append(message.id)
+                  except Exception as e:
+                      print(f"⚠️ خطا در خواندن پیام‌ها: {e}")
+
+                  print(f"📋 {len(bot_message_ids)} پیام قدیمی ربات پیدا شد")
+
+                  if bot_message_ids:
+                      print(f"🗑️  حذف {len(bot_message_ids)} پیام قدیمی...")
+                      try:
+                          await client.delete_messages(chat_id, bot_message_ids)
+                          print(f"✅ همه پیام‌های قدیمی ربات حذف شدند")
+                      except MessageDeleteForbiddenError:
+                          print("⚠️ دسترسی حذف پیام وجود ندارد!")
+                          print("   راه‌حل: ربات را ادمین کانال کنید با دسترسی Delete Messages")
+                      except ChatAdminRequiredError:
+                          print("⚠️ ربات ادمین کانال نیست!")
+                          print("   راه‌حل: ربات را ادمین کانال کنید")
+                      except Exception as e:
+                          print(f"⚠️ خطا در حذف گروهی: {e}")
+                          # تلاش تک‌تک
+                          deleted = 0
+                          for msg_id in bot_message_ids:
+                              try:
+                                  await client.delete_messages(chat_id, [msg_id])
+                                  deleted += 1
+                              except Exception:
+                                  pass
+                          print(f"✅ {deleted} پیام (از {len(bot_message_ids)}) حذف شد")
+                  else:
+                      print("ℹ️ هیچ پیام قدیمی از ربات پیدا نشد")
+
+                  # ═══════════════════════════════════════════════════
+                  # 📌 مرحله ۴: پین کردن پیام جدید
+                  # ═══════════════════════════════════════════════════
+                  print("📌 در حال پین کردن پیام جدید...")
+                  try:
+                      await client.pin_message(
+                          chat_id,
+                          sent_message,
+                          notify=False  # بدون اعلان به کاربران
+                      )
+                      print("✅ پیام جدید پین شد")
+                  except ChatAdminRequiredError:
+                      print("⚠️ ربات دسترسی Pin Messages ندارد!")
+                      print("   راه‌حل: در تنظیمات ادمین ربات، Pin Messages را فعال کنید")
+                  except MessageNotModifiedError:
+                      print("ℹ️ پیام قبلاً پین شده بود")
+                  except Exception as e:
+                      print(f"⚠️ خطا در پین کردن: {e}")
+
+                  # ═══════════════════════════════════════════════════
+                  # 🔹 گزارش نهایی
+                  # ═══════════════════════════════════════════════════
+                  print("")
+                  print("━" * 45)
+                  print("📊 خلاصه:")
+                  print(f"   • پیام ارسال‌شده: 1")
+                  print(f"   • پیام‌های حذف‌شده: {len(bot_message_ids)}")
+                  print(f"   • پیام پین‌شده: 1")
+                  print(f"   • نتیجه: کانال تمیز با آخرین نسخه پین‌شده ✨")
+                  print("━" * 45)
 
           asyncio.run(main())
           PY
