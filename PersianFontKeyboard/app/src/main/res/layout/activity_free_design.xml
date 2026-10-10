@@ -274,5 +274,5 @@
             android:paddingEnd="6dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp" />
-    </LinearLayout>
+    </HorizontalScrollView>
 </LinearLayout>
