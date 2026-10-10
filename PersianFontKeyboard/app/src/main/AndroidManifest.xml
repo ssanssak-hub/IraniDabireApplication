@@ -97,6 +97,54 @@
             android:label="کارت‌های مرور واژگان" />
 
         <activity
+            android:name=".dictionary.DictionaryHubActivity"
+            android:exported="false"
+            android:label="فرهنگ واژگان"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.WordSearchActivity"
+            android:exported="false"
+            android:label="جستجوی واژگان"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.WordDetailActivity"
+            android:exported="false"
+            android:label="جزئیات واژه"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.AddEditWordActivity"
+            android:exported="false"
+            android:label="افزودن واژه"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.MyDictionariesActivity"
+            android:exported="false"
+            android:label="دیکشنری‌های من"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.LanguagesActivity"
+            android:exported="false"
+            android:label="لیست زبان‌ها"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.AuthActivity"
+            android:exported="false"
+            android:label="حساب کاربری"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.PendingWordsActivity"
+            android:exported="false"
+            android:label="پنل ادمین"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".DailyWordActivity"
             android:exported="false"
             android:label="واژهٔ روز" />
