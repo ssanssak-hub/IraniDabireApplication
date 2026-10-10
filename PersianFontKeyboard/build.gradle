@@ -8,6 +8,8 @@ buildscript {
         // برای compileSdk/targetSdk 36 (اندروید ۱۶) به AGP 8.10+ نیاز است.
         classpath 'com.android.tools.build:gradle:8.10.1'
         classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
+        // 👇 اضافه شد برای Firebase
+        classpath 'com.google.gms:google-services:4.4.2'
     }
 }
 
