@@ -1,0 +1,93 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    // ادمین = وجود سند admins/{uid}. این سند را فقط خودتان از کنسول Firebase می‌سازید.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function validWord() {
+      let d = request.resource.data;
+      return d.term is string && d.term.size() > 0 && d.term.size() <= 200
+        && d.farsi is string && d.farsi.size() <= 1000
+        && d.language is string && d.script is string
+        && (!('searchTerms' in d) || (d.searchTerms is list && d.searchTerms.size() <= 60));
+    }
+
+    // واژه‌ها (مطابق ساختار سند: مجموعهٔ سطح‌بالای words)
+    match /words/{wordId} {
+      allow read: if resource.data.status == 'approved'
+                  || isAdmin()
+                  || (signedIn() && resource.data.contributorId == request.auth.uid);
+
+      allow create: if signedIn()
+                    && validWord()
+                    && request.resource.data.contributorId == request.auth.uid
+                    && (request.resource.data.status == 'pending'
+                        || (isAdmin() && request.resource.data.status == 'approved'));
+
+      // ادمین هر تغییری؛ سازنده فقط تا وقتی واژه pending است و وضعیتش را عوض نمی‌کند
+      allow update: if isAdmin()
+                    || (signedIn()
+                        && resource.data.contributorId == request.auth.uid
+                        && resource.data.status == 'pending'
+                        && request.resource.data.status == 'pending'
+                        && request.resource.data.contributorId == request.auth.uid
+                        && validWord());
+
+      allow delete: if isAdmin()
+                    || (signedIn() && resource.data.contributorId == request.auth.uid);
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId)
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.role == 'user';
+      // کاربر نمی‌تواند نقش خودش را تغییر دهد
+      allow update: if (isOwner(userId)
+                        && request.resource.data.role == resource.data.role
+                        && request.resource.data.uid == resource.data.uid)
+                    || isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /languages/{languageId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // برای فاز بعد (انتشار و دانلود دیکشنری‌ها)
+    match /dictionaries/{dictId} {
+      allow read: if resource.data.status == 'approved'
+                  || isAdmin()
+                  || (signedIn() && resource.data.authorId == request.auth.uid);
+      allow create: if signedIn()
+                    && request.resource.data.authorId == request.auth.uid
+                    && request.resource.data.status == 'pending';
+      allow update: if isAdmin()
+                    || (signedIn()
+                        && resource.data.authorId == request.auth.uid
+                        && request.resource.data.status == resource.data.status);
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
+    }
+
+    // گزارش واژه‌ها از طرف کاربران
+    match /reports/{reportId} {
+      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
