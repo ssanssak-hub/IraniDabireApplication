@@ -279,6 +279,17 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        // با چرخش صفحه، جای اسکرول متن (به‌صورت نسبت) هم‌گام می‌ماند
+        savedInstanceState?.getFloat("scroll_ratio", -1f)?.takeIf { it >= 0f }?.let { ratio ->
+            textScrollView.postDelayed({
+                val content = textScrollView.getChildAt(0)
+                if (content != null) {
+                    val range = (content.height - textScrollView.height).coerceAtLeast(0)
+                    textScrollView.scrollTo(0, (ratio * range).toInt())
+                }
+            }, 150L)
+        }
+
         currentTextSizeSp =
             savedInstanceState
                 ?.getInt("font_size_sp", 24)
@@ -736,6 +747,8 @@ class MainActivity : AppCompatActivity() {
         val systemKeyboardItem = navigationView.menu.findItem(R.id.nav_system_keyboard)
         systemKeyboardItem.isChecked = appPrefs.getBoolean("system_keyboard_enabled", false)
 
+        updateRotationMenuItem(navigationView.menu.findItem(R.id.nav_rotation_sync))
+
         updateChangelogBadge()
 
         findViewById<ImageButton>(
@@ -940,6 +953,21 @@ class MainActivity : AppCompatActivity() {
                     item.title = "تغییرات نسخه"
                 }
 
+                R.id.nav_rotation_sync -> {
+                    val newState = !RotationManager.isEnabled(this)
+                    RotationManager.setEnabled(this, newState)
+                    updateRotationMenuItem(item)
+                    val message = when {
+                        !newState ->
+                            "همگام‌سازی چرخش خاموش شد؛ برنامه در جهت فعلی قفل شد"
+                        !RotationManager.isSystemAutoRotateOn(this) ->
+                            "همگام‌سازی چرخش روشن شد؛ ولی «چرخش خودکار» خود گوشی خاموش است. برای چرخش برنامه، آن را از پنل تنظیمات سریع گوشی روشن کنید"
+                        else ->
+                            "همگام‌سازی چرخش روشن شد؛ برنامه با چرخش گوشی می‌چرخد"
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+
                 R.id.nav_system_keyboard -> {
                     val newState = !item.isChecked
                     item.isChecked = newState
@@ -988,6 +1016,13 @@ class MainActivity : AppCompatActivity() {
 
             true
         }
+    }
+
+    /** عنوان و وضعیت گزینهٔ «همگام‌سازی چرخش» را با تنظیم فعلی هماهنگ می‌کند. */
+    private fun updateRotationMenuItem(item: android.view.MenuItem) {
+        val on = RotationManager.isEnabled(this)
+        item.isChecked = on
+        item.title = if (on) "همگام‌سازی چرخش: روشن" else "همگام‌سازی چرخش: خاموش"
     }
 
     private fun takeScreenshot() {
@@ -1691,6 +1726,14 @@ class MainActivity : AppCompatActivity() {
             "font_size_sp",
             currentTextSizeSp.toInt()
         )
+
+        textScrollView.getChildAt(0)?.let { content ->
+            val range = (content.height - textScrollView.height).coerceAtLeast(0)
+            outState.putFloat(
+                "scroll_ratio",
+                if (range > 0) (textScrollView.scrollY.toFloat() / range).coerceIn(0f, 1f) else 0f
+            )
+        }
 
         outState.putString(
             "font_file",

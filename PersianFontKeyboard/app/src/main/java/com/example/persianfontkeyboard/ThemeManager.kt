@@ -192,6 +192,10 @@ object ThemeManager {
     fun apply(activity: Activity) {
         // پس‌زمینهٔ سراسری باید روی همهٔ Activityها نیز قابل اعمال باشد.
         KeyboardBackgroundManager.ensureLifecycle(activity)
+        // همگام‌سازی چرخش و تم متحرک برای همهٔ صفحه‌ها
+        RotationManager.ensureLifecycle(activity)
+        RotationManager.apply(activity)
+        AnimatedThemeManager.ensureLifecycle(activity)
 
         val target = nightModeFor(isDark(activity))
         if (AppCompatDelegate.getDefaultNightMode() != target) {
@@ -242,6 +246,40 @@ object ThemeManager {
         }
         root.addView(modeGroup)
 
+        // ---------- نوع تم: ثابت یا متحرک ----------
+        var animOn = AnimatedThemeManager.isEnabled(activity)
+        var animPen = AnimatedThemeManager.storedPenId(activity)
+
+        root.addView(TextView(activity).apply {
+            text = "نوع تم"
+            setTextColor(secondary)
+            textSize = 12f
+            setPadding(0, dp(10), 0, 0)
+        })
+        val rbStatic = RadioButton(activity).apply {
+            id = View.generateViewId(); text = "ثابت"; setTextColor(textColor)
+        }
+        val rbAnimated = RadioButton(activity).apply {
+            id = View.generateViewId(); text = "تم متحرک"; setTextColor(textColor)
+        }
+        val typeGroup = RadioGroup(activity).apply {
+            orientation = RadioGroup.HORIZONTAL
+            addView(rbStatic)
+            addView(rbAnimated)
+        }
+        root.addView(typeGroup)
+
+        // قلم‌های متحرک طراحی آزاد؛ فقط وقتی «تم متحرک» انتخاب شده نمایش داده می‌شود
+        val animBox = AnimatedThemeManager.buildPickerSection(activity, animPen) { animPen = it }
+        animBox.visibility = if (animOn) View.VISIBLE else View.GONE
+        root.addView(animBox)
+
+        typeGroup.check(if (animOn) rbAnimated.id else rbStatic.id)
+        typeGroup.setOnCheckedChangeListener { _, id ->
+            animOn = (id == rbAnimated.id)
+            animBox.visibility = if (animOn) View.VISIBLE else View.GONE
+        }
+
         val actionsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -279,11 +317,14 @@ object ThemeManager {
             setPadding(0, dp(10), 0, dp(4))
         })
 
+        // کل دیالوگ اسکرول می‌شود (در حالت افقی هم همه‌چیز در دسترس است)
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(activity).apply { addView(list) }
         root.addView(
-            scroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(320))
+            list,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         )
 
         fun refresh() {
@@ -339,12 +380,14 @@ object ThemeManager {
 
         AlertDialog.Builder(activity)
             .setTitle("تم اپلیکیشن")
-            .setView(root)
+            .setView(ScrollView(activity).apply { addView(root) })
             .setPositiveButton("اعمال") { _, _ ->
                 prefs(activity).edit()
                     .putBoolean(KEY_DARK, dark)
                     .putString(KEY_THEME, selected)
                     .apply()
+                // تم متحرک (روشن/خاموش و قلم انتخابی) هم‌زمان با تم ثابت ذخیره می‌شود
+                AnimatedThemeManager.save(activity, animOn, animPen)
                 val target = nightModeFor(dark)
                 if (AppCompatDelegate.getDefaultNightMode() != target) {
                     // تغییر حالت، خودش صفحه را دوباره می‌سازد و onCreate تم جدید را می‌گیرد
