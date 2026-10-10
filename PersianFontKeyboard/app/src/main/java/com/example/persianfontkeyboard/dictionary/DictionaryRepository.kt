@@ -1,0 +1,348 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.content.Context
+import android.net.Uri
+import com.example.persianfontkeyboard.AncientScript
+import com.example.persianfontkeyboard.CommonWords
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+enum class ImportMode { NEW, MERGE, REPLACE }
+
+class ImportPreview(
+    val meta: DictMeta?,
+    val words: List<WordEntity>,
+    val invalid: Int,
+    val duplicatesInFile: Int,
+    /** دیکشنری قابل‌ویرایشی که هم‌نام این فایل است (برای تشخیص تداخل). */
+    val existing: DictionaryEntity?,
+    val name: String
+)
+
+/** تنها نقطهٔ دسترسی به داده‌های محلی (Room). اول محلی، بعد آنلاین. */
+class DictionaryRepository private constructor(private val app: Context) {
+
+    private val db = DictionaryDatabase.get(app)
+    private val dictDao = db.dictionaryDao()
+    private val wordDao = db.wordDao()
+    private val seedMutex = Mutex()
+
+    companion object {
+        const val OFFICIAL_ID = "official_common_words"
+        const val CACHE_ID = "community_cache"
+        const val DEFAULT_PERSONAL_ID = "personal_default"
+        private const val SEED_VERSION = 1
+        private const val PREFS = "dictionary_prefs"
+
+        @Volatile
+        private var instance: DictionaryRepository? = null
+
+        fun get(context: Context): DictionaryRepository =
+            instance ?: synchronized(this) {
+                instance ?: DictionaryRepository(context.applicationContext).also { instance = it }
+            }
+    }
+
+    // ------------------------------------------------------------------ بذر اولیه
+
+    private fun languageIdFor(script: AncientScript): String = when (script) {
+        AncientScript.OLD_PERSIAN -> "old_persian"
+        AncientScript.AVESTAN -> "avestan"
+        AncientScript.INSCR_PARTHIAN -> "parthian"
+        AncientScript.INSCR_PAHLAVI, AncientScript.PSALTER_PAHLAVI, AncientScript.BOOK_PAHLAVI -> "middle_persian"
+        AncientScript.MANICHAEAN -> "manichaean"
+        AncientScript.IMPERIAL_ARAMAIC -> "aramaic"
+    }
+
+    /** واژگان کاربردی و معروفِ همراه برنامه را (یک‌بار) در دیتابیس می‌ریزد. */
+    suspend fun ensureSeeded() {
+        seedMutex.withLock {
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getInt("seed_version", 0) < SEED_VERSION) {
+                withContext(Dispatchers.Default) {
+                    val now = System.currentTimeMillis()
+                    dictDao.upsert(
+                        DictionaryEntity(
+                            id = OFFICIAL_ID,
+                            name = "واژگان کاربردی و معروف",
+                            description = "واژه‌های پرکاربرد دبیره‌های باستانی، همراه برنامه",
+                            language = "multi",
+                            kind = DictKind.OFFICIAL,
+                            authorName = "دبیره ایرانی",
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                    val list = ArrayList<WordEntity>()
+                    for (script in AncientScript.values()) {
+                        for (cw in CommonWords.forScript(script)) {
+                            val glyph = try { cw.converted() } catch (e: Exception) { "" }
+                            if (glyph.isBlank()) continue
+                            list.add(
+                                WordEntity(
+                                    id = "official:${script.name}:${cw.input}",
+                                    dictionaryId = OFFICIAL_ID,
+                                    term = glyph,
+                                    farsi = cw.meaning,
+                                    phonetic = cw.latin,
+                                    language = languageIdFor(script),
+                                    script = script.title,
+                                    status = "approved",
+                                    contributorId = "admin",
+                                    createdAt = now,
+                                    updatedAt = now
+                                ).reindexed()
+                            )
+                        }
+                    }
+                    wordDao.insertAll(list)
+                }
+                prefs.edit().putInt("seed_version", SEED_VERSION).apply()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ جستجو
+
+    suspend fun search(
+        query: String,
+        language: String,
+        pos: String,
+        dictId: String,
+        limit: Int,
+        offset: Int
+    ): List<WordEntity> {
+        val q = TextNormalizer.normalize(query).replace("%", "").replace("_", "")
+        return wordDao.search(q, dictId, language, pos, limit, offset)
+    }
+
+    suspend fun cacheRemote(words: List<WordEntity>) {
+        if (words.isEmpty()) return
+        if (dictDao.byId(CACHE_ID) == null) {
+            dictDao.upsert(
+                DictionaryEntity(
+                    id = CACHE_ID,
+                    name = "واژگان جامعه (کش آنلاین)",
+                    description = "واژه‌های تأییدشده‌ای که از فضای آنلاین دریافت شده‌اند",
+                    language = "multi",
+                    kind = DictKind.CACHE
+                )
+            )
+        }
+        wordDao.insertAll(words)
+    }
+
+    // ------------------------------------------------------------------ دیکشنری‌ها
+
+    suspend fun dictionary(id: String): DictionaryEntity? = dictDao.byId(id)
+    suspend fun allDictionaries(): List<DictionaryWithCount> = dictDao.allWithCount()
+    suspend fun saveDictionary(d: DictionaryEntity) = dictDao.upsert(d.copy(updatedAt = System.currentTimeMillis()))
+
+    /** دیکشنری‌های قابل‌ویرایش؛ اگر هیچ نبود، «دیکشنری شخصی من» ساخته می‌شود. */
+    suspend fun editableDictionaries(): List<DictionaryEntity> {
+        var list = dictDao.editable()
+        if (list.isEmpty()) {
+            dictDao.upsert(
+                DictionaryEntity(
+                    id = DEFAULT_PERSONAL_ID,
+                    name = "دیکشنری شخصی من",
+                    language = "multi",
+                    kind = DictKind.PERSONAL
+                )
+            )
+            list = dictDao.editable()
+        }
+        return list
+    }
+
+    suspend fun createDictionary(
+        name: String,
+        description: String,
+        language: String,
+        script: String,
+        direction: String,
+        author: String
+    ): DictionaryEntity {
+        val d = DictionaryEntity(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            description = description,
+            language = language,
+            script = script,
+            direction = direction,
+            kind = DictKind.PERSONAL,
+            authorName = author
+        )
+        dictDao.upsert(d)
+        return d
+    }
+
+    suspend fun deleteDictionary(id: String) {
+        wordDao.deleteByDictionary(id)
+        dictDao.delete(id)
+    }
+
+    // ------------------------------------------------------------------ واژه‌ها
+
+    suspend fun word(id: String): WordEntity? = wordDao.byId(id)
+    suspend fun saveWord(w: WordEntity) = wordDao.insert(w)
+    suspend fun deleteWord(id: String) = wordDao.delete(id)
+    suspend fun hasDuplicate(dictId: String, termKey: String, excludeId: String): Boolean =
+        wordDao.countDuplicates(dictId, termKey, excludeId) > 0
+
+    suspend fun languageCounts(): Map<String, Int> =
+        wordDao.countsByLanguage().associate { it.language to it.cnt }
+
+    /** کپی واژه (مثلاً از کش آنلاین) داخل یک دیکشنری شخصی. */
+    suspend fun copyWordTo(w: WordEntity, dictId: String): Boolean {
+        val key = TextNormalizer.normalize(w.term)
+        if (wordDao.countDuplicates(dictId, key, "") > 0) return false
+        val now = System.currentTimeMillis()
+        wordDao.insert(
+            w.copy(
+                id = UUID.randomUUID().toString(),
+                dictionaryId = dictId,
+                createdAt = now,
+                updatedAt = now
+            ).reindexed()
+        )
+        return true
+    }
+
+    // ------------------------------------------------------------------ ورودی/خروجی JSON
+
+    private fun readText(uri: Uri): String =
+        app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            ?: throw IllegalStateException("فایل خوانده نشد.")
+
+    /** فایل را می‌خواند و اعتبارسنجی می‌کند؛ هنوز چیزی در دیتابیس نمی‌نویسد (پیش‌نمایش). */
+    suspend fun parseImport(uri: Uri, fallbackName: String): ImportPreview =
+        withContext(Dispatchers.Default) {
+            val file = try {
+                DictionaryJson.parse(readText(uri))
+            } catch (e: Exception) {
+                throw IllegalArgumentException("فایل JSON معتبر نیست.")
+            }
+            val raw = file.words ?: emptyList()
+            val meta = file.dictionary
+            val defLang = meta?.language ?: ""
+            val defScript = meta?.script ?: ""
+            val seen = HashSet<String>()
+            var invalid = 0
+            var dup = 0
+            val out = ArrayList<WordEntity>()
+            val now = System.currentTimeMillis()
+            for (w in raw) {
+                val term = w.term?.trim().orEmpty()
+                val farsi = w.farsi?.trim().orEmpty()
+                val english = w.english?.trim().orEmpty()
+                if (term.isEmpty() || (farsi.isEmpty() && english.isEmpty())) {
+                    invalid++
+                    continue
+                }
+                val key = TextNormalizer.normalize(term)
+                if (!seen.add(key)) {
+                    dup++
+                    continue
+                }
+                val langText = w.language?.takeIf { it.isNotBlank() } ?: defLang
+                out.add(
+                    WordEntity(
+                        id = UUID.randomUUID().toString(),
+                        dictionaryId = "",
+                        term = term,
+                        farsi = farsi,
+                        english = english,
+                        phonetic = w.phonetic?.trim().orEmpty(),
+                        language = LanguageCatalog.find(langText)?.id ?: langText,
+                        script = w.script?.takeIf { it.isNotBlank() } ?: defScript,
+                        partOfSpeech = w.partOfSpeech?.trim().orEmpty(),
+                        etymology = w.etymology?.trim().orEmpty(),
+                        notes = w.notes?.trim().orEmpty(),
+                        examples = w.examples ?: emptyList(),
+                        synonyms = w.synonyms ?: emptyList(),
+                        antonyms = w.antonyms ?: emptyList(),
+                        tags = w.tags ?: emptyList(),
+                        audioUrl = w.audioUrl?.trim().orEmpty(),
+                        imageUrl = w.imageUrl?.trim().orEmpty(),
+                        status = "approved",
+                        contributorId = "import",
+                        createdAt = now,
+                        updatedAt = now
+                    ).reindexed(w.searchTerms ?: emptyList())
+                )
+            }
+            val name = meta?.name?.takeIf { it.isNotBlank() } ?: fallbackName
+            ImportPreview(meta, out, invalid, dup, dictDao.editableByName(name), name)
+        }
+
+    /** واردکردن نهایی. تعداد واژه‌های افزوده‌شده را برمی‌گرداند. */
+    suspend fun applyImport(p: ImportPreview, mode: ImportMode): Pair<DictionaryEntity, Int> {
+        val now = System.currentTimeMillis()
+        val target: DictionaryEntity = when {
+            p.existing != null && mode == ImportMode.MERGE -> p.existing
+            p.existing != null && mode == ImportMode.REPLACE -> {
+                wordDao.deleteByDictionary(p.existing.id)
+                p.existing
+            }
+            else -> {
+                val name = if (p.existing != null) "${p.name} (۲)" else p.name
+                DictionaryEntity(
+                    id = UUID.randomUUID().toString(),
+                    name = name,
+                    description = p.meta?.description.orEmpty(),
+                    language = LanguageCatalog.find(p.meta?.language)?.id ?: (p.meta?.language ?: ""),
+                    script = p.meta?.script.orEmpty(),
+                    direction = if (p.meta?.direction == "ltr") "ltr" else "rtl",
+                    kind = DictKind.IMPORTED,
+                    authorName = p.meta?.author.orEmpty(),
+                    version = p.meta?.version ?: 1,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            }
+        }
+        dictDao.upsert(target.copy(updatedAt = now))
+        val existingKeys: Set<String> =
+            if (mode == ImportMode.MERGE && p.existing != null) wordDao.termKeysIn(target.id).toSet() else emptySet()
+        val toInsert = p.words.filter { it.termKey !in existingKeys }.map { it.copy(dictionaryId = target.id) }
+        wordDao.insertAll(toInsert)
+        return target to toInsert.size
+    }
+
+    suspend fun exportJson(dictId: String, uri: Uri): Int = withContext(Dispatchers.IO) {
+        val d = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val words = wordDao.allIn(dictId)
+        val df = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        val file = DictFile(
+            dictionary = DictMeta(
+                name = d.name,
+                description = d.description,
+                language = if (d.language == "multi") "multi" else LanguageCatalog.label(d.language),
+                script = d.script,
+                direction = d.direction,
+                version = d.version,
+                createdAt = df.format(Date(d.createdAt)),
+                author = d.authorName,
+                wordCount = words.size
+            ),
+            words = words.map { DictionaryJson.fromWord(it) }
+        )
+        val bytes = DictionaryJson.toJson(file).toByteArray(Charsets.UTF_8)
+        app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+            ?: throw IllegalStateException("فایل نوشته نشد.")
+        words.size
+    }
+
+    fun suggestedFileName(d: DictionaryEntity): String {
+        val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        val safe = d.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").take(40)
+        return "dictionary_${safe}_$date.json"
+    }
+}
