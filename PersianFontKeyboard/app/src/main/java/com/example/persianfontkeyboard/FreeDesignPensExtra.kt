@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -959,6 +960,147 @@ object FreeDesignPensExtra {
         val pi = PI.toFloat()
         val halfPi = pi / 2f
         when (kind) {
+            PenKind.REALISTIC_FIRE -> {
+                // شعلهٔ چندلایه: هالهٔ نرم، بدنهٔ نارنجی و مغز زرد/سفید با پیچ‌وتاب زنده
+                for (pt in sampled(pts, size * 0.42f)) {
+                    val flick = if (live) sin(t * 8.2f + pt.x * 0.035f).toFloat() else rng.nextFloat() - 0.5f
+                    val r = size * (0.68f + 0.18f * flick)
+                    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = RadialGradient(pt.x, pt.y, r * 1.8f,
+                            intArrayOf(Color.argb((a * 0.28f).toInt(), 255, 35, 0), Color.TRANSPARENT),
+                            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                    }
+                    canvas.drawCircle(pt.x, pt.y, r * 1.8f, glow)
+                    val flame = Path().apply {
+                        moveTo(pt.x - r * 0.58f, pt.y + r * 0.62f)
+                        cubicTo(pt.x - r * 0.9f, pt.y - r * 0.12f, pt.x + r * (0.12f + flick), pt.y - r * 1.65f, pt.x + r * 0.08f, pt.y - r * 1.95f)
+                        cubicTo(pt.x + r * 0.95f, pt.y - r * 0.95f, pt.x + r * 0.78f, pt.y + r * 0.2f, pt.x + r * 0.42f, pt.y + r * 0.62f)
+                        close()
+                    }
+                    val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = LinearGradient(pt.x, pt.y + r, pt.x, pt.y - r * 1.9f,
+                            intArrayOf(Color.rgb(120, 12, 0), Color.rgb(255, 55, 0), Color.rgb(255, 150, 10), Color.rgb(255, 238, 150)),
+                            floatArrayOf(0f, 0.42f, 0.78f, 1f), Shader.TileMode.CLAMP)
+                        alpha = a
+                    }
+                    canvas.drawPath(flame, body)
+                    val core = Path().apply {
+                        moveTo(pt.x - r * 0.22f, pt.y + r * 0.42f)
+                        cubicTo(pt.x - r * 0.28f, pt.y - r * 0.25f, pt.x + r * 0.1f, pt.y - r * 0.72f, pt.x + r * 0.12f, pt.y - r * 1.05f)
+                        cubicTo(pt.x + r * 0.52f, pt.y - r * 0.25f, pt.x + r * 0.26f, pt.y + r * 0.12f, pt.x + r * 0.18f, pt.y + r * 0.42f)
+                        close()
+                    }
+                    canvas.drawPath(core, fill(Color.rgb(255, 244, 180), (a * 0.88f).toInt()))
+                }
+            }
+            PenKind.ELECTRIC_ARC, PenKind.PLASMA_JET, PenKind.ARC_FLASH, PenKind.THUNDER_BOLT -> {
+                val s = sampled(pts, size * 0.55f)
+                if (s.size >= 2) {
+                    val path = Path().apply { moveTo(s[0].x, s[0].y) }
+                    for (i in 1 until s.size) {
+                        val p = s[i]
+                        val prev = s[i - 1]
+                        val jitter = if (live) sin(t * 18f + i * 2.1f).toFloat() else rng.nextFloat() - 0.5f
+                        path.lineTo(p.x + jitter * size * 0.8f, p.y + (rng.nextFloat() - 0.5f) * size * 0.7f)
+                    }
+                    val halo = stroke(color, (a * 0.35f).toInt(), size * 2.3f, Paint.Cap.ROUND).apply { maskFilter = BlurMaskFilter(size * 0.75f, BlurMaskFilter.Blur.NORMAL) }
+                    canvas.drawPath(path, halo)
+                    canvas.drawPath(path, stroke(color, a, size * 0.5f, Paint.Cap.ROUND))
+                    canvas.drawPath(path, stroke(Color.WHITE, (a * 0.9f).toInt(), size * 0.16f, Paint.Cap.ROUND))
+                    for (i in 2 until s.size step 4) {
+                        val p = s[i]
+                        val branch = Path().apply { moveTo(p.x, p.y); lineTo(p.x + (rng.nextFloat() - .5f) * size * 2f, p.y + (rng.nextFloat() - .5f) * size * 2.8f) }
+                        canvas.drawPath(branch, stroke(Color.WHITE, (a * .8f).toInt(), size * .14f, Paint.Cap.ROUND))
+                    }
+                }
+            }
+            PenKind.ELECTRIC_SPARK, PenKind.FIREWORK_TRAIL, PenKind.ROCKET_SPARK, PenKind.CINDER_STORM -> {
+                for (pt in sampled(pts, size * 0.48f)) {
+                    val phase = if (live) t * 7f + pt.x * .03f else rng.nextFloat() * 6f
+                    val r = size * (0.35f + rng.nextFloat() * 0.55f)
+                    val glow = fill(color, (a * .28f).toInt()).apply { maskFilter = BlurMaskFilter(r * 1.8f, BlurMaskFilter.Blur.NORMAL) }
+                    canvas.drawCircle(pt.x, pt.y, r * 1.7f, glow)
+                    val hot = stroke(Color.WHITE, a, maxOf(1f, size * .12f), Paint.Cap.ROUND)
+                    for (ray in 0..5) {
+                        val ang = phase + ray * (2f * pi / 6f)
+                        val len = r * (0.8f + rng.nextFloat() * 1.8f)
+                        canvas.drawLine(pt.x, pt.y, pt.x + cos(ang) * len, pt.y + sin(ang) * len, hot)
+                    }
+                    canvas.drawCircle(pt.x, pt.y, r * .22f, fill(Color.WHITE, a))
+                }
+            }
+            PenKind.BLAST_BURST, PenKind.SHOCKWAVE, PenKind.IMPACT_CRATER -> {
+                for (pt in sampled(pts, size * .9f)) {
+                    val pulse = if (live) 0.8f + .2f * sin(t * 6f + pt.x * .01f).toFloat() else 1f
+                    val r = size * pulse
+                    val halo = fill(color, (a * .25f).toInt()).apply { maskFilter = BlurMaskFilter(r * 1.5f, BlurMaskFilter.Blur.NORMAL) }
+                    canvas.drawCircle(pt.x, pt.y, r * 1.5f, halo)
+                    val rays = 12
+                    for (i in 0 until rays) {
+                        val ang = i * 2f * pi / rays + (if (live) t * .4f else 0f)
+                        val inner = r * .18f
+                        val outer = r * (0.7f + rng.nextFloat() * 1.1f)
+                        val p = Path().apply {
+                            moveTo(pt.x + cos(ang) * inner, pt.y + sin(ang) * inner)
+                            lineTo(pt.x + cos(ang + .08f) * outer, pt.y + sin(ang + .08f) * outer)
+                            lineTo(pt.x + cos(ang + .19f) * inner * 1.4f, pt.y + sin(ang + .19f) * inner * 1.4f)
+                        }
+                        canvas.drawPath(p, stroke(if (i % 3 == 0) Color.WHITE else color, a, maxOf(1f, size * .16f), Paint.Cap.ROUND))
+                    }
+                    canvas.drawCircle(pt.x, pt.y, r * .22f, fill(Color.rgb(255, 245, 190), a))
+                }
+            }
+            PenKind.FRACTURE, PenKind.SHATTER_GLASS, PenKind.CRACKED_EARTH -> {
+                val s = sampled(pts, size * if (kind == PenKind.FRACTURE) .8f else 1.1f)
+                val line = stroke(color, a, maxOf(1f, size * .11f), Paint.Cap.ROUND)
+                val bright = stroke(Color.WHITE, (a * .7f).toInt(), maxOf(.7f, size * .055f), Paint.Cap.ROUND)
+                for ((idx, pt) in s.withIndex()) {
+                    val arms = if (kind == PenKind.FRACTURE) 5 else 7
+                    val radius = size * (0.8f + rng.nextFloat() * 1.3f)
+                    val offset = if (live) sin(t * 1.5f + idx).toFloat() * .08f else 0f
+                    for (j in 0 until arms) {
+                        val ang = j * 2f * pi / arms + offset + (rng.nextFloat() - .5f) * .3f
+                        val ex = pt.x + cos(ang) * radius
+                        val ey = pt.y + sin(ang) * radius
+                        canvas.drawLine(pt.x, pt.y, ex, ey, line)
+                        canvas.drawLine(pt.x, pt.y, ex, ey, bright)
+                        if (kind == PenKind.SHATTER_GLASS) {
+                            val side = radius * .28f
+                            val tri = Path().apply {
+                                moveTo(ex, ey)
+                                lineTo(ex + cos(ang + 1.8f) * side, ey + sin(ang + 1.8f) * side)
+                                lineTo(ex + cos(ang - 1.8f) * side, ey + sin(ang - 1.8f) * side)
+                                close()
+                            }
+                            canvas.drawPath(tri, fill(color, (a * .18f).toInt()))
+                        }
+                    }
+                    canvas.drawCircle(pt.x, pt.y, size * .08f, fill(Color.WHITE, a))
+                }
+            }
+            PenKind.PYRO_FOUNTAIN, PenKind.VOLCANIC_ERUPTION, PenKind.MAGMA_SPLASH, PenKind.WATER_FOUNTAIN, PenKind.SMOKE_PLUME -> {
+                for ((idx, pt) in sampled(pts, size * .48f).withIndex()) {
+                    val count = if (kind == PenKind.PYRO_FOUNTAIN) 7 else 10
+                    val spread = if (kind == PenKind.PYRO_FOUNTAIN) 1.05f else 1.45f
+                    for (i in 0 until count) {
+                        val fan = (i / (count - 1f) - .5f) * spread
+                        val phase = if (live) t * (2.5f + i * .07f) else rng.nextFloat() * 2f
+                        val rise = size * (1.0f + rng.nextFloat() * 2.2f)
+                        val dx = sin(fan + phase * .18f) * rise * (if (kind == PenKind.VOLCANIC_ERUPTION) 1.3f else .8f)
+                        val dy = -rise * (0.45f + abs(cos(fan)) * .7f)
+                        val endX = pt.x + dx
+                        val endY = pt.y + dy
+                        val p = stroke(if (i % 3 == 0) Color.WHITE else color, a, maxOf(1f, size * (.12f + rng.nextFloat() * .12f)), Paint.Cap.ROUND)
+                        canvas.drawLine(pt.x, pt.y, endX, endY, p)
+                        canvas.drawCircle(endX, endY, size * .09f, fill(Color.rgb(255, 210, 95), a))
+                    }
+                    if (kind == PenKind.VOLCANIC_ERUPTION) {
+                        val smoke = fill(0xFF4B3530.toInt(), (a * .28f).toInt())
+                        canvas.drawCircle(pt.x, pt.y - size * 1.5f, size * (.6f + .2f * (idx % 3)), smoke)
+                        canvas.drawCircle(pt.x + size * .35f, pt.y - size * 2f, size * .42f, smoke)
+                    }
+                }
+            }
             PenKind.ZIGZAG -> {
                 val s = sampled(pts, size * 0.2f)
                 if (s.size < 2) {

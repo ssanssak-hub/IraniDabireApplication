@@ -65,7 +65,12 @@ enum class PenKind {
     DRAGON_BREATH, UNICORN_SPARKLE, MYSTIC_SMOKE,
     // هندسی و انتزاعی
     ROTATING_CUBES, MOBIUS_STRIP, FRACTAL_ECHO, LISSAJOUS_CURVE, SPIROGRAPH,
-    PENDULUM, VORTEX_TUNNEL, KALEIDOSCOPE
+    PENDULUM, VORTEX_TUNNEL, KALEIDOSCOPE,
+    // قلم‌های جلوهٔ ویژه با نسخهٔ ثابت و متحرک
+    REALISTIC_FIRE, ELECTRIC_ARC, ELECTRIC_SPARK, BLAST_BURST, FRACTURE,
+    SHATTER_GLASS, PYRO_FOUNTAIN, VOLCANIC_ERUPTION, FIREWORK_TRAIL, PLASMA_JET,
+    CRACKED_EARTH, SHOCKWAVE, ARC_FLASH, MAGMA_SPLASH, ROCKET_SPARK, CINDER_STORM,
+    WATER_FOUNTAIN, SMOKE_PLUME, THUNDER_BOLT, IMPACT_CRATER
 }
 
 object FreeDesignPens {
@@ -337,7 +342,48 @@ object FreeDesignPens {
         DesignPen("anim_spirograph", "متحرک: اسپیروگراف", PenKind.SPIROGRAPH, 0xFF00E5FF.toInt()),
         DesignPen("anim_pendulum", "متحرک: آونگ", PenKind.PENDULUM, 0xFFFFB74D.toInt()),
         DesignPen("anim_vortex_tunnel", "متحرک: تونل گردابی", PenKind.VORTEX_TUNNEL, 0xFF7E57C2.toInt()),
-        DesignPen("anim_kaleidoscope", "متحرک: کالیدوسکوپ", PenKind.KALEIDOSCOPE, 0xFFFF80AB.toInt())
+        DesignPen("anim_kaleidoscope", "متحرک: کالیدوسکوپ", PenKind.KALEIDOSCOPE, 0xFFFF80AB.toInt()),
+        // جلوه‌های ویژهٔ تازه؛ هر جلوه نسخهٔ ثابت و متحرک دارد
+        DesignPen("realistic_fire", "آتش طبیعی", PenKind.REALISTIC_FIRE, 0xFFFF5722.toInt()),
+        DesignPen("anim_realistic_fire", "متحرک: آتش طبیعی", PenKind.REALISTIC_FIRE, 0xFFFF5722.toInt()),
+        DesignPen("electric_arc", "قوس الکتریکی", PenKind.ELECTRIC_ARC, 0xFF64E8FF.toInt()),
+        DesignPen("anim_electric_arc", "متحرک: قوس الکتریکی", PenKind.ELECTRIC_ARC, 0xFF64E8FF.toInt()),
+        DesignPen("electric_spark", "جرقهٔ الکتریکی", PenKind.ELECTRIC_SPARK, 0xFFFFE66D.toInt()),
+        DesignPen("anim_electric_spark", "متحرک: جرقهٔ الکتریکی", PenKind.ELECTRIC_SPARK, 0xFFFFE66D.toInt()),
+        DesignPen("blast_burst", "انفجار", PenKind.BLAST_BURST, 0xFFFF7A24.toInt()),
+        DesignPen("anim_blast_burst", "متحرک: انفجار", PenKind.BLAST_BURST, 0xFFFF7A24.toInt()),
+        DesignPen("fracture", "ترک برداشتن", PenKind.FRACTURE, 0xFFB9D7E8.toInt()),
+        DesignPen("anim_fracture", "متحرک: ترک برداشتن", PenKind.FRACTURE, 0xFFB9D7E8.toInt()),
+        DesignPen("shatter_glass", "شکستن شیشه", PenKind.SHATTER_GLASS, 0xFFB8F1FF.toInt()),
+        DesignPen("anim_shatter_glass", "متحرک: شکستن شیشه", PenKind.SHATTER_GLASS, 0xFFB8F1FF.toInt()),
+        DesignPen("pyro_fountain", "فوارهٔ آتش و جرقه", PenKind.PYRO_FOUNTAIN, 0xFFFFB347.toInt()),
+        DesignPen("anim_pyro_fountain", "متحرک: فوارهٔ آتش و جرقه", PenKind.PYRO_FOUNTAIN, 0xFFFFB347.toInt()),
+        DesignPen("volcanic_eruption", "فوران آتشفشانی", PenKind.VOLCANIC_ERUPTION, 0xFFFF3D00.toInt()),
+        DesignPen("anim_volcanic_eruption", "متحرک: فوران آتشفشانی", PenKind.VOLCANIC_ERUPTION, 0xFFFF3D00.toInt()),
+        DesignPen("firework_trail", "رد فشفشه", PenKind.FIREWORK_TRAIL, 0xFFFFD54F.toInt()),
+        DesignPen("anim_firework_trail", "متحرک: رد فشفشه", PenKind.FIREWORK_TRAIL, 0xFFFFD54F.toInt()),
+        DesignPen("plasma_jet", "فوران پلاسما", PenKind.PLASMA_JET, 0xFF55DFFF.toInt()),
+        DesignPen("anim_plasma_jet", "متحرک: فوران پلاسما", PenKind.PLASMA_JET, 0xFF55DFFF.toInt()),
+        DesignPen("cracked_earth", "ترک زمین", PenKind.CRACKED_EARTH, 0xFFFF9A55.toInt()),
+        DesignPen("anim_cracked_earth", "متحرک: ترک زمین", PenKind.CRACKED_EARTH, 0xFFFF9A55.toInt()),
+        DesignPen("shockwave", "موج ضربه", PenKind.SHOCKWAVE, 0xFF80DEFF.toInt()),
+        DesignPen("anim_shockwave", "متحرک: موج ضربه", PenKind.SHOCKWAVE, 0xFF80DEFF.toInt()),
+        DesignPen("arc_flash", "درخشش قوس برق", PenKind.ARC_FLASH, 0xFFB8F7FF.toInt()),
+        DesignPen("anim_arc_flash", "متحرک: درخشش قوس برق", PenKind.ARC_FLASH, 0xFFB8F7FF.toInt()),
+        DesignPen("magma_splash", "پاشش مواد مذاب", PenKind.MAGMA_SPLASH, 0xFFFF3D00.toInt()),
+        DesignPen("anim_magma_splash", "متحرک: پاشش مواد مذاب", PenKind.MAGMA_SPLASH, 0xFFFF3D00.toInt()),
+        DesignPen("rocket_spark", "جرقهٔ موشکی", PenKind.ROCKET_SPARK, 0xFFFFD180.toInt()),
+        DesignPen("anim_rocket_spark", "متحرک: جرقهٔ موشکی", PenKind.ROCKET_SPARK, 0xFFFFD180.toInt()),
+        DesignPen("cinder_storm", "طوفان اخگر", PenKind.CINDER_STORM, 0xFFFF6D00.toInt()),
+        DesignPen("anim_cinder_storm", "متحرک: طوفان اخگر", PenKind.CINDER_STORM, 0xFFFF6D00.toInt()),
+        DesignPen("water_fountain", "فوارهٔ آب", PenKind.WATER_FOUNTAIN, 0xFF40C4FF.toInt()),
+        DesignPen("anim_water_fountain", "متحرک: فوارهٔ آب", PenKind.WATER_FOUNTAIN, 0xFF40C4FF.toInt()),
+        DesignPen("smoke_plume", "ستون دود", PenKind.SMOKE_PLUME, 0xFF9E9E9E.toInt()),
+        DesignPen("anim_smoke_plume", "متحرک: ستون دود", PenKind.SMOKE_PLUME, 0xFF9E9E9E.toInt()),
+        DesignPen("thunder_bolt", "صاعقهٔ منشعب", PenKind.THUNDER_BOLT, 0xFFFFF176.toInt()),
+        DesignPen("anim_thunder_bolt", "متحرک: صاعقهٔ منشعب", PenKind.THUNDER_BOLT, 0xFFFFF176.toInt()),
+        DesignPen("impact_crater", "دهانهٔ برخورد", PenKind.IMPACT_CRATER, 0xFFBCAAA4.toInt()),
+        DesignPen("anim_impact_crater", "متحرک: دهانهٔ برخورد", PenKind.IMPACT_CRATER, 0xFFBCAAA4.toInt())
     )
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
@@ -488,7 +534,13 @@ object FreeDesignPens {
             PenKind.FLAME, PenKind.FIRE, PenKind.LIGHTNING, PenKind.SPARKLER, PenKind.FIREWORK,
             PenKind.INK_BURST, PenKind.SPLATTER, PenKind.ZIGZAG,
             PenKind.LIGHTNING_CHAIN, PenKind.LAVA_FLOW, PenKind.STATIC_FIELD,
-            PenKind.PHOENIX_FEATHER, PenKind.DRAGON_BREATH -> 45L
+            PenKind.PHOENIX_FEATHER, PenKind.DRAGON_BREATH, PenKind.REALISTIC_FIRE,
+            PenKind.ELECTRIC_ARC, PenKind.ELECTRIC_SPARK, PenKind.BLAST_BURST,
+            PenKind.FRACTURE, PenKind.SHATTER_GLASS, PenKind.PYRO_FOUNTAIN,
+            PenKind.VOLCANIC_ERUPTION, PenKind.FIREWORK_TRAIL, PenKind.PLASMA_JET,
+            PenKind.CRACKED_EARTH, PenKind.SHOCKWAVE, PenKind.ARC_FLASH, PenKind.MAGMA_SPLASH,
+            PenKind.ROCKET_SPARK, PenKind.CINDER_STORM, PenKind.WATER_FOUNTAIN, PenKind.SMOKE_PLUME,
+            PenKind.THUNDER_BOLT, PenKind.IMPACT_CRATER -> 45L
             PenKind.SNOW, PenKind.CLOUD, PenKind.SMOKE, PenKind.BUBBLES, PenKind.PETAL,
             PenKind.LEAF, PenKind.SAKURA_TRAIL, PenKind.MOON, PenKind.SOFT_GLOW,
             PenKind.GALAXY, PenKind.FLOWER, PenKind.RINGS, PenKind.BUBBLE_FOAM,
@@ -863,8 +915,13 @@ object FreeDesignPens {
             PenKind.ENCHANTED_RIBBON, PenKind.DRAGON_BREATH, PenKind.UNICORN_SPARKLE, PenKind.MYSTIC_SMOKE,
             PenKind.ROTATING_CUBES, PenKind.MOBIUS_STRIP, PenKind.FRACTAL_ECHO,
             PenKind.LISSAJOUS_CURVE, PenKind.SPIROGRAPH, PenKind.PENDULUM,
-            PenKind.VORTEX_TUNNEL, PenKind.KALEIDOSCOPE ->
-                FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
+            PenKind.VORTEX_TUNNEL, PenKind.KALEIDOSCOPE,
+            PenKind.REALISTIC_FIRE, PenKind.ELECTRIC_ARC, PenKind.ELECTRIC_SPARK,
+            PenKind.BLAST_BURST, PenKind.FRACTURE, PenKind.SHATTER_GLASS,
+            PenKind.PYRO_FOUNTAIN, PenKind.VOLCANIC_ERUPTION, PenKind.FIREWORK_TRAIL,
+            PenKind.PLASMA_JET, PenKind.CRACKED_EARTH, PenKind.SHOCKWAVE, PenKind.ARC_FLASH,
+            PenKind.MAGMA_SPLASH, PenKind.ROCKET_SPARK, PenKind.CINDER_STORM, PenKind.WATER_FOUNTAIN,
+            PenKind.SMOKE_PLUME, PenKind.THUNDER_BOLT, PenKind.IMPACT_CRATER -> FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
 
