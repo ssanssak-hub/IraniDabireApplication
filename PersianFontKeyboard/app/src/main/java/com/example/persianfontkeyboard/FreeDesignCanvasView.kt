@@ -243,7 +243,35 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             PenKind.ICE, PenKind.CONFETTI,
             // ★ برای قلم‌های متحرک پیشرفته
             PenKind.INK_BURST,   // سیاه‌چاله
-            PenKind.COMET        // شهاب‌سنگ
+            PenKind.COMET,       // شهاب‌سنگ
+
+            // ★★★ ۵۰ قلم متحرک تازه ★★★
+            // کیهانی — همگی پالسی
+            PenKind.GALAXY_SPIRAL, PenKind.STAR_CLUSTER, PenKind.SUPERNOVA,
+            PenKind.NEBULA, PenKind.ORBITAL_RINGS, PenKind.PULSAR,
+            PenKind.QUASAR, PenKind.ECLIPSE,
+            // دریایی
+            PenKind.JELLYFISH, PenKind.BIOLUMINESCENCE, PenKind.BUBBLE_STREAM,
+            PenKind.TIDE_POOL,
+            // گیاهی
+            PenKind.BLOOM_BURST, PenKind.POLLEN_DRIFT, PenKind.WHEAT_SWAY,
+            PenKind.MAPLE_LEAVES,
+            // آتش و انرژی — بیشترشان پالسی
+            PenKind.PLASMA_ORB, PenKind.LIGHTNING_CHAIN, PenKind.LAVA_FLOW,
+            PenKind.SOLAR_WIND, PenKind.ENERGY_PULSE, PenKind.STATIC_FIELD,
+            PenKind.EMBER_RISE, PenKind.PHOENIX_FEATHER,
+            // جادویی
+            PenKind.RUNE_GLOW, PenKind.FAIRY_DUST, PenKind.PORTAL_SWIRL,
+            PenKind.SPELL_CIRCLE, PenKind.ENCHANTED_RIBBON, PenKind.DRAGON_BREATH,
+            PenKind.UNICORN_SPARKLE,
+            // هندسی
+            PenKind.MOBIUS_STRIP, PenKind.FRACTAL_ECHO, PenKind.LISSAJOUS_CURVE,
+            PenKind.SPIROGRAPH, PenKind.PENDULUM, PenKind.VORTEX_TUNNEL,
+            PenKind.KALEIDOSCOPE
+            // (قلم‌هایی مثل ASTEROID_BELT, SPACE_DUST, WAVE_CREST,
+            //  SEA_FOAM, WATER_SPIRAL, VINE_GROWTH, MOSS_GROWTH, FERN_CURL,
+            //  BAMBOO_SEGMENTS, CORAL_REEF, MYSTIC_SMOKE, ROTATING_CUBES
+            //  عمداً پالسی نیستند تا نور ثابت و طبیعی‌تری داشته باشند.)
         )
     }
 
