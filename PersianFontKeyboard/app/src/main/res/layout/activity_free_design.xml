@@ -29,14 +29,37 @@
 
         <TextView
             android:id="@+id/freeDesignTitle"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:text="طراحی آزاد"
             android:textColor="?attr/appToolbarText"
             android:textStyle="bold"
             android:textSize="15sp"
-            android:paddingStart="6dp" />
+            android:paddingStart="6dp"
+            android:paddingEnd="4dp" />
+
+        <!-- ★ آیکون‌های واگرد و بازگرد (نوار بالا) -->
+        <ImageButton
+            android:id="@+id/btnTopUndo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="واگرد"
+            android:tint="?attr/appToolbarText" />
+
+        <ImageButton
+            android:id="@+id/btnTopRedo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="بازگرد"
+            android:tint="?attr/appToolbarText" />
+
+        <!-- Spacer برای پرکردن فضای میانی -->
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <ImageButton
             android:id="@+id/btnToggleFreeDesignControls"
@@ -251,5 +274,5 @@
             android:paddingEnd="6dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp" />
-    </HorizontalScrollView>
+    </LinearLayout>
 </LinearLayout>
