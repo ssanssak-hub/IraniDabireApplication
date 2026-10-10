@@ -386,44 +386,56 @@ jobs:
                       return
 
                   # ═══════════════════════════════════════════════════
-                  # 🗑️ مرحله ۳: حذف پیام‌های قبلی ربات (به‌جز پیام جدید)
+                  # 🗑️ مرحله ۳: حذف تمام پیام‌های قبلی همین ربات از کل تاریخچه (به‌جز پیام جدید)
                   # ═══════════════════════════════════════════════════
                   print("🔍 در حال جست‌وجوی پیام‌های قبلی ربات...")
 
                   bot_message_ids = []
+                  # limit=None یعنی کل تاریخچهٔ قابل‌دسترسی کانال بررسی شود،
+                  # نه فقط ۲۰۰ پیام اخیر.
                   try:
-                      async for message in client.iter_messages(chat_id, limit=200):
+                      async for message in client.iter_messages(chat_id, limit=None):
                           if message.sender_id == bot_id and message.id != sent_message.id:
                               bot_message_ids.append(message.id)
                   except Exception as e:
-                      print(f"⚠️ خطا در خواندن پیام‌ها: {e}")
+                      # اگر تاریخچه کامل خوانده نشود، حذف جزئی انجام نده؛
+                      # این کار از باقی ماندن تعداد نامشخصی پیام قدیمی جلوگیری‌پذیرتر است.
+                      print(f"❌ خواندن کامل تاریخچه ناموفق بود؛ حذف لغو شد: {e}")
+                      raise RuntimeError("Could not scan the full Telegram channel history") from e
 
-                  print(f"📋 {len(bot_message_ids)} پیام قدیمی ربات پیدا شد")
+                  print(f"📋 {len(bot_message_ids)} پیام قدیمی متعلق به همین ربات در کل تاریخچه پیدا شد")
 
-                  if bot_message_ids:
-                      print(f"🗑️  حذف {len(bot_message_ids)} پیام قدیمی...")
+                  deleted_count = 0
+                  failed_ids = []
+
+                  # حذف دسته‌ای برای جلوگیری از ارسال درخواست با فهرست بسیار بزرگ.
+                  # پیام جدید عمداً از فهرست حذف مستثنا شده است.
+                  for offset in range(0, len(bot_message_ids), 100):
+                      batch = bot_message_ids[offset:offset + 100]
                       try:
-                          await client.delete_messages(chat_id, bot_message_ids)
-                          print(f"✅ همه پیام‌های قدیمی ربات حذف شدند")
-                      except MessageDeleteForbiddenError:
-                          print("⚠️ دسترسی حذف پیام وجود ندارد!")
-                          print("   راه‌حل: ربات را ادمین کانال کنید با دسترسی Delete Messages")
-                      except ChatAdminRequiredError:
-                          print("⚠️ ربات ادمین کانال نیست!")
-                          print("   راه‌حل: ربات را ادمین کانال کنید")
+                          await client.delete_messages(chat_id, batch)
+                          deleted_count += len(batch)
+                      except (MessageDeleteForbiddenError, ChatAdminRequiredError) as e:
+                          print(f"❌ مجوز حذف پیام وجود ندارد: {e}")
+                          failed_ids.extend(batch)
+                          # در صورت خطای دسترسی، ادامهٔ درخواست‌های حذف فایده‌ای ندارد.
+                          failed_ids.extend(bot_message_ids[offset + 100:])
+                          break
                       except Exception as e:
-                          print(f"⚠️ خطا در حذف گروهی: {e}")
-                          # تلاش تک‌تک
-                          deleted = 0
-                          for msg_id in bot_message_ids:
+                          print(f"⚠️ حذف دسته‌ای ناموفق شد؛ تلاش تک‌تک پیام‌ها: {e}")
+                          for msg_id in batch:
                               try:
                                   await client.delete_messages(chat_id, [msg_id])
-                                  deleted += 1
-                              except Exception:
-                                  pass
-                          print(f"✅ {deleted} پیام (از {len(bot_message_ids)}) حذف شد")
-                  else:
-                      print("ℹ️ هیچ پیام قدیمی از ربات پیدا نشد")
+                                  deleted_count += 1
+                              except Exception as individual_error:
+                                  print(f"⚠️ حذف پیام {msg_id} ناموفق بود: {individual_error}")
+                                  failed_ids.append(msg_id)
+
+                  print(f"🧹 پیام‌های قدیمی حذف‌شده: {deleted_count}/{len(bot_message_ids)}")
+                  if failed_ids:
+                      print(f"❌ حذف {len(failed_ids)} پیام ناموفق بود؛ مجوز ادمین کانال و گزارش خطا را بررسی کنید.")
+                      raise RuntimeError(f"Failed to delete {len(failed_ids)} old bot messages")
+                  print("✅ همهٔ پیام‌های قبلی قابل‌حذف این ربات حذف شدند")
 
                   # ═══════════════════════════════════════════════════
                   # 📌 مرحله ۴: پین کردن پیام جدید
