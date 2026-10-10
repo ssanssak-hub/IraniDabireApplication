@@ -126,6 +126,22 @@ class FreeDesignActivity : AppCompatActivity() {
     /** ★ فیلتر نوار قلم: NONE بسته، FIXED قلم‌های ثابت، ANIMATED قلم‌های متحرک. */
     private enum class PenStripFilter { NONE, FIXED, ANIMATED }
     private var penStripFilter = PenStripFilter.NONE
+    private val penCatalogChangedListener: () -> Unit = {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (::canvas.isInitialized) {
+                val oldId = canvas.pen.id
+                val replacement = FreeDesignPens.all.firstOrNull { it.id == oldId }
+                    ?: if (oldId.startsWith("anim_")) FreeDesignPens.all.firstOrNull { it.id.startsWith("anim_") }
+                    else null
+                if (replacement != null && replacement != canvas.pen) {
+                    canvas.selectPen(replacement, useDefaultStyle = false)
+                    refreshPenSelection()
+                }
+            }
+            if (penStripFilter != PenStripFilter.NONE) buildPens()
+        }
+    }
 
     // ---------- پیش‌نمایش زندهٔ قلم‌های متحرک ----------
     private val animPreviewHandler = Handler(Looper.getMainLooper())
@@ -150,6 +166,8 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun markDirty() { dirty = true }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        FreeDesignPens.initialize(this)
+        FreeDesignPens.addCatalogListener(penCatalogChangedListener)
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_free_design)
@@ -259,6 +277,7 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        FreeDesignPens.removeCatalogListener(penCatalogChangedListener)
         stopAnimatedPreviews()
         for (b in animPreviewBitmaps.values) if (!b.isRecycled) b.recycle()
         animPreviewBitmaps.clear()

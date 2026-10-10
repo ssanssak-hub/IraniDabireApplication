@@ -160,7 +160,16 @@ object AnimatedThemeManager {
      */
     fun animatedPens(): List<DesignPen> {
         val all = FreeDesignPens.all
-        val key = (System.identityHashCode(all).toLong() shl 32) or all.size.toLong()
+        // علاوه بر هویت/تعداد، محتوا هم بررسی می‌شود تا ویرایش عنوان، نوع یا رنگ
+        // بدون تغییر تعداد قلم‌ها نیز کش را بی‌اعتبار کند.
+        var fingerprint = 1125899906842597L
+        all.forEach { pen ->
+            fingerprint = fingerprint * 31 + pen.id.hashCode()
+            fingerprint = fingerprint * 31 + pen.title.hashCode()
+            fingerprint = fingerprint * 31 + pen.kind.ordinal
+            fingerprint = fingerprint * 31 + pen.preview
+        }
+        val key = fingerprint xor (all.size.toLong() shl 32)
         val cur = cachedList
         if (cur.isNotEmpty() && key == cachedKey) return cur
         val seen = HashSet<String>()
@@ -234,6 +243,8 @@ object AnimatedThemeManager {
     /** لایهٔ تم متحرک را (در صورت فعال بودن) به این Activity اضافه یا از آن حذف می‌کند. */
     fun applyToActivity(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
+        // کاتالوگ مشترک قلم‌ها را پیش از نمایش تم بازیابی کن.
+        FreeDesignPens.initialize(activity)
         val decor = activity.window?.decorView as? ViewGroup ?: return
         val existing = findOverlay(decor)
         if (!shouldShow(activity, settings(activity))) {
@@ -261,6 +272,7 @@ object AnimatedThemeManager {
 
     /** توسط ThemeManager.apply برای همهٔ Activityها یک‌بار ثبت می‌شود. */
     fun ensureLifecycle(context: Context) {
+        FreeDesignPens.initialize(context)
         if (lifecycleRegistered) return
         val app = context.applicationContext as? Application ?: return
         lifecycleRegistered = true

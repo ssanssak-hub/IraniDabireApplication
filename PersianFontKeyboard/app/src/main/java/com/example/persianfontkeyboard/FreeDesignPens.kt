@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -14,6 +15,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * کاتالوگ قلم‌های طراحی آزاد (شبیه KidsDoodle و گسترده‌تر).
@@ -66,7 +70,7 @@ enum class PenKind {
 
 object FreeDesignPens {
 
-    val all: List<DesignPen> = listOf(
+    private val builtInPens: List<DesignPen> = listOf(
         DesignPen("eraser", "پاک‌کن", PenKind.ERASER, 0xFFB0BEC5.toInt()),
         DesignPen("marker", "ماژیک", PenKind.MARKER, 0xFF1C2536.toInt()),
         DesignPen("fine", "روان‌نویس", PenKind.FINE, 0xFF1565C0.toInt()),
@@ -336,7 +340,113 @@ object FreeDesignPens {
         DesignPen("anim_kaleidoscope", "متحرک: کالیدوسکوپ", PenKind.KALEIDOSCOPE, 0xFFFF80AB.toInt())
     )
 
-    val default: DesignPen get() = all.first { it.id == "marker" }
+    // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
+    private const val CATALOG_PREFS = "free_design_pen_catalog"
+    private const val CATALOG_KEY = "catalog_v1"
+    private val catalogLock = Any()
+    private val overrides = LinkedHashMap<String, DesignPen>()
+    private val removedIds = LinkedHashSet<String>()
+    private val catalogListeners = CopyOnWriteArrayList<() -> Unit>()
+    @Volatile private var catalogInitialized = false
+    @Volatile private var catalogSnapshot: List<DesignPen> = builtInPens
+
+    /** کاتالوگ واحدی که هم طراحی آزاد و هم تم متحرک مصرف می‌کنند. */
+    val all: List<DesignPen>
+        get() = catalogSnapshot
+
+    /** باید در شروع Activity/تم فراخوانی شود تا تغییرات ذخیره‌شده بازیابی شوند. */
+    fun initialize(context: Context) {
+        if (catalogInitialized) return
+        synchronized(catalogLock) {
+            if (catalogInitialized) return
+            runCatching {
+                val raw = context.applicationContext
+                    .getSharedPreferences(CATALOG_PREFS, Context.MODE_PRIVATE)
+                    .getString(CATALOG_KEY, null) ?: return@runCatching
+                val root = JSONObject(raw)
+                val removed = root.optJSONArray("removed") ?: JSONArray()
+                for (i in 0 until removed.length()) removedIds.add(removed.optString(i))
+                val items = root.optJSONArray("overrides") ?: JSONArray()
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    val title = item.optString("title")
+                    val kind = runCatching { PenKind.valueOf(item.optString("kind")) }.getOrNull()
+                    if (id.startsWith("anim_") && title.isNotBlank() && kind != null && kind != PenKind.ERASER) {
+                        overrides[id] = DesignPen(id, title, kind, item.optInt("preview"))
+                    }
+                }
+            }
+            rebuildCatalogLocked()
+            catalogInitialized = true
+        }
+    }
+
+    /** افزودن قلم متحرک یا جایگزینی مشخصات قلمی با همان شناسه. */
+    fun upsertAnimatedPen(context: Context, pen: DesignPen): Boolean {
+        if (!pen.id.startsWith("anim_") || pen.kind == PenKind.ERASER || pen.title.isBlank()) return false
+        initialize(context)
+        synchronized(catalogLock) {
+            overrides[pen.id] = pen
+            removedIds.remove(pen.id)
+            persistLocked(context)
+            rebuildCatalogLocked()
+        }
+        notifyCatalogChanged()
+        return true
+    }
+
+    /** حذف قلم متحرک از کاتالوگ مشترک. حذف قلم پیش‌فرض نیز در این دستگاه ذخیره می‌شود. */
+    fun removeAnimatedPen(context: Context, id: String): Boolean {
+        if (!id.startsWith("anim_")) return false
+        initialize(context)
+        synchronized(catalogLock) {
+            val existed = catalogSnapshot.any { it.id == id }
+            if (!existed) return false
+            overrides.remove(id)
+            removedIds.add(id)
+            // همیشه حداقل یک قلم متحرک باقی بماند تا تم قابل رسم باشد.
+            if (builtInPens.count { it.id.startsWith("anim_") && it.id !in removedIds } +
+                overrides.values.count { it.id.startsWith("anim_") && it.id !in removedIds } == 0) {
+                removedIds.remove(id)
+                return false
+            }
+            persistLocked(context)
+            rebuildCatalogLocked()
+        }
+        notifyCatalogChanged()
+        return true
+    }
+
+    fun addCatalogListener(listener: () -> Unit) { catalogListeners.addIfAbsent(listener) }
+    fun removeCatalogListener(listener: () -> Unit) { catalogListeners.remove(listener) }
+
+    private fun rebuildCatalogLocked() {
+        val merged = LinkedHashMap<String, DesignPen>()
+        builtInPens.forEach { if (it.id !in removedIds && !merged.containsKey(it.id)) merged[it.id] = it }
+        overrides.forEach { (id, pen) -> if (id !in removedIds) merged[id] = pen }
+        catalogSnapshot = merged.values.toList()
+    }
+
+    private fun persistLocked(context: Context) {
+        val root = JSONObject()
+        val removed = JSONArray()
+        removedIds.forEach { removed.put(it) }
+        val items = JSONArray()
+        overrides.values.forEach { pen ->
+            items.put(JSONObject().put("id", pen.id).put("title", pen.title)
+                .put("kind", pen.kind.name).put("preview", pen.preview))
+        }
+        root.put("removed", removed).put("overrides", items)
+        context.applicationContext.getSharedPreferences(CATALOG_PREFS, Context.MODE_PRIVATE)
+            .edit().putString(CATALOG_KEY, root.toString()).apply()
+    }
+
+    private fun notifyCatalogChanged() {
+        catalogListeners.forEach { listener -> runCatching { listener() } }
+    }
+
+    val default: DesignPen get() = all.firstOrNull { it.id == "marker" } ?: builtInPens.first { it.id == "marker" }
 
     private val removedAliases: Map<String, String> = mapOf(
         "anim_magma" to "anim_fire",
