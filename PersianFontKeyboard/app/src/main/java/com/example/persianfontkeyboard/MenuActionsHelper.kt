@@ -292,14 +292,8 @@ object MenuActionsHelper {
             subtitle = "نسخه ${AppInfo.fullVersion}"
         )
 
-        shell.body.addView(paragraph(activity,
-            "این نرم‌افزار از همه‌ی دبیره‌های کهن ایرانی و دبیره‌ی نو ایرانی پشتیبانی می‌کند. " +
-                    "دبیره‌هایی چون دبیره‌ی ایرانی، پارسی باستان (خط میخی هخامنشی)، پارتی، آرامی، " +
-                    "پهلوی زبوری، پهلوی کتابی، پهلوی سنگ‌نبشته‌ای، اوستایی، مانوی و ... پوشش داده شده است."
-        ))
-        shell.body.addView(paragraph(activity,
-            "برای نوشتن با دبیره‌های باستانی ایران، با زدن روی دکمه‌ی «خط ▶» در تخته‌کلید به سایر خط‌ها و دبیره‌ی عربی بروید."
-        ))
+        shell.body.addView(paragraph(activity, activity.getString(R.string.about_app_description_1)))
+        shell.body.addView(paragraph(activity, activity.getString(R.string.about_app_description_2)))
 
         shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
 
