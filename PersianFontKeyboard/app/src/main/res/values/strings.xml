@@ -18,4 +18,17 @@
     <string name="about_app_scripts_header">دبیره‌های پشتیبانی‌شده</string>
     <string name="about_app_made_with_love">ساخته شده با ❤️ برای فرهنگ و تاریخ ایران</string>
     <string name="about_app_ok">باشه</string>
+
+    <!-- ═══════════════════════════════════════════════════ -->
+    <!-- متن‌های دیالوگ «سایت سازنده و دانلود» -->
+    <!-- ═══════════════════════════════════════════════════ -->
+    <string name="website_dialog_intro">می‌توانید نسخه‌های جدیدتر این اپلیکیشن و نسخه‌های دیگر آن برای پلتفرم‌های مختلف را از منابع زیر دانلود کنید:</string>
+    <string name="website_dialog_website_header">وب‌سایت رسمی</string>
+    <string name="website_dialog_website_title">وب‌سایت سازنده</string>
+    <string name="website_dialog_website_desc">آخرین نسخه‌ها و اپلیکیشن‌های دیگر</string>
+    <string name="website_dialog_github_header">صفحه دانلود در گیت‌هاب</string>
+    <string name="website_dialog_github_title">Ancient Iranian Script Download</string>
+    <string name="website_dialog_github_desc">دانلود مستقیم فایل APK آخرین نسخه</string>
+    <string name="website_dialog_footer">✨ دانلود رایگان • بدون تبلیغ</string>
+    <string name="website_dialog_close">بستن</string>
 </resources>
