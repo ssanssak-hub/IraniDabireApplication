@@ -1,0 +1,26 @@
+# راه‌اندازی Firebase برای «فرهنگ واژگان»
+
+بدون این سه کار، جستجوی محلی و ورود از فایل کار می‌کند ولی بخش آنلاین (ثبت‌نام، ارسال واژه، جستجوی آنلاین) خطا می‌دهد.
+
+## ۱) قوانین Firestore
+کنسول Firebase ← Firestore Database ← Rules ← محتوای `firebase/firestore.rules` را جایگزین کنید ← Publish.
+(قوانین قبلی فقط `/words` و `/users` را داشت و `admins`، `reports` و `dictionaries` را نداشت.)
+
+## ۲) ایندکس جستجوی آنلاین
+Firestore ← Indexes ← Composite ← Add index:
+- Collection ID: `words`
+- فیلد ۱: `status` (Ascending)
+- فیلد ۲: `searchTerms` (Array contains)
+- Query scope: Collection
+
+یا اولین بار که «جستجوی آنلاین» را می‌زنید، لینک ساخت ایندکس در Logcat (خطای FAILED_PRECONDITION) چاپ می‌شود.
+
+## ۳) ساخت ادمین
+نیازی به Cloud Function یا Custom Claim نیست.
+۱. در اپ با ایمیل خودتان ثبت‌نام کنید.
+۲. Authentication ← Users ← مقدار «User UID» را کپی کنید.
+۳. Firestore ← Start collection: `admins` ← Document ID = همان UID ← یک فیلد دلخواه (مثلاً `role` = `admin`).
+۴. اپ را ببندید و دوباره باز کنید؛ در صفحهٔ «فرهنگ واژگان» دکمهٔ «پنل ادمین» می‌آید.
+
+## Authentication
+Email/Password از قبل فعال است. اگر ایمیل‌های بازیابی گذرواژه نمی‌رسند، در Authentication ← Templates بررسی کنید.
