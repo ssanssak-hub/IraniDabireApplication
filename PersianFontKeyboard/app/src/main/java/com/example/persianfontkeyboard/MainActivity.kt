@@ -826,6 +826,14 @@ class MainActivity : AppCompatActivity() {
                         }.show()
                 }
 
+                R.id.nav_dictionary_hub ->
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.dictionary.DictionaryHubActivity::class.java
+                        )
+                    )
+
                 R.id.nav_script_converter ->
                     converterLauncher.launch(
                         Intent(this, ScriptConverterActivity::class.java)
