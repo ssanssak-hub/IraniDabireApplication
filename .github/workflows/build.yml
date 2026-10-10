@@ -273,7 +273,7 @@ jobs:
       # ✅ ارسال APK + حذف پیام‌های قبلی + پین خودکار
       # 🔒 ترتیب امن: اول ارسال، بعد حذف، بعد پین
       # ═══════════════════════════════════════════════════════
-      - name: Send APK to Telegram (safe order: send → delete → pin)
+      - name: "Send APK to Telegram (safe order: send → delete → pin)"
         working-directory: ${{ github.workspace }}
         env:
           API_ID: ${{ secrets.TELEGRAM_API_ID }}
