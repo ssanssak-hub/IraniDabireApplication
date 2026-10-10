@@ -73,6 +73,12 @@
             android:title="انتخاب تم" />
 
         <item
+            android:id="@+id/nav_rotation_sync"
+            android:icon="@android:drawable/ic_menu_rotate"
+            android:title="همگام‌سازی چرخش"
+            android:checkable="true" />
+
+        <item
             android:id="@+id/nav_search_text"
             android:icon="@android:drawable/ic_menu_search"
             android:title="جستجو در متن" />
