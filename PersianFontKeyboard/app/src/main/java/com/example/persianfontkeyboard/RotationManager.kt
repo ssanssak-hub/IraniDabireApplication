@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
 import android.provider.Settings
+import java.lang.ref.WeakReference
 
 /**
  * «همگام‌سازی چرخش» — تنظیم سراسری چرخش صفحه برای همهٔ صفحه‌های برنامه.
@@ -28,6 +29,35 @@ object RotationManager {
 
     @Volatile
     private var lifecycleRegistered = false
+
+    // نگه‌داری ضعیف از Activityهای زنده تا تغییر گزینه، صفحه‌های پشت‌سرهم
+    // را هم همان لحظه هماهنگ کند؛ بدون جلوگیری از آزادشدن Activityها توسط GC.
+    private val activities = mutableListOf<WeakReference<Activity>>()
+    private val activitiesLock = Any()
+
+    private fun track(activity: Activity) {
+        synchronized(activitiesLock) {
+            activities.removeAll { it.get() == null || it.get() === activity }
+            activities.add(WeakReference(activity))
+        }
+    }
+
+    private fun untrack(activity: Activity) {
+        synchronized(activitiesLock) {
+            activities.removeAll { it.get() == null || it.get() === activity }
+        }
+    }
+
+    private fun applyToAllActivities() {
+        val live = synchronized(activitiesLock) {
+            activities.mapNotNull { it.get() }.also {
+                activities.removeAll { ref -> ref.get() == null }
+            }
+        }
+        live.forEach { activity ->
+            if (!activity.isFinishing && !activity.isDestroyed) apply(activity)
+        }
+    }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -55,7 +85,8 @@ object RotationManager {
             )
         }
         editor.apply()
-        apply(activity)
+        track(activity)
+        applyToAllActivities()
     }
 
     /** جهت درخواستی را برای این Activity طبق تنظیم فعلی می‌گذارد. */
@@ -84,10 +115,12 @@ object RotationManager {
         lifecycleRegistered = true
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                track(activity)
                 apply(activity)
             }
 
             override fun onActivityResumed(activity: Activity) {
+                track(activity)
                 apply(activity)
             }
 
@@ -95,7 +128,7 @@ object RotationManager {
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
+            override fun onActivityDestroyed(activity: Activity) = untrack(activity)
         })
     }
 }

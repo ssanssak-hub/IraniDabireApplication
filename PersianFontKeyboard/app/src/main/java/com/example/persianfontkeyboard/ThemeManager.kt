@@ -1,8 +1,10 @@
 package com.example.persianfontkeyboard
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.net.Uri
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -15,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
+import java.util.WeakHashMap
 
 /**
  * مدیریت تم و حالت روشن/تیره‌ی کل برنامه.
@@ -31,6 +34,50 @@ object ThemeManager {
     private const val KEY_THEME = "app_theme_id"
     private const val KEY_BACKGROUND_PATH = "keyboard_background_path"
     private const val KEY_BACKGROUND_PRESET = "keyboard_background_preset"
+
+    @Volatile
+    private var lifecycleRegistered = false
+    private val appliedThemeKeys = WeakHashMap<Activity, String>()
+
+    private fun themeKey(context: Context): String =
+        "${currentTheme(context).id}:${isDark(context)}"
+
+    /**
+     * صفحه‌هایی که در back stack مانده‌اند نیز پس از تغییر تم ثابت، هنگام بازگشت
+     * دوباره ساخته می‌شوند تا رنگ‌ها و منابع theme قدیمی روی آن‌ها باقی نماند.
+     */
+    private fun ensureThemeLifecycle(context: Context) {
+        if (lifecycleRegistered) return
+        val app = context.applicationContext as? Application ?: return
+        synchronized(this) {
+            if (lifecycleRegistered) return
+            lifecycleRegistered = true
+        }
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                synchronized(appliedThemeKeys) { appliedThemeKeys[activity] = themeKey(activity) }
+            }
+
+            override fun onActivityResumed(activity: Activity) {
+                val current = themeKey(activity)
+                val previous = synchronized(appliedThemeKeys) { appliedThemeKeys[activity] }
+                if (previous != null && previous != current && !activity.isFinishing && !activity.isDestroyed) {
+                    synchronized(appliedThemeKeys) { appliedThemeKeys[activity] = current }
+                    activity.recreate()
+                } else if (previous == null) {
+                    synchronized(appliedThemeKeys) { appliedThemeKeys[activity] = current }
+                }
+            }
+
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) {
+                synchronized(appliedThemeKeys) { appliedThemeKeys.remove(activity) }
+            }
+        })
+    }
 
     /** swatch: [پس‌زمینه، سطح، نوار بالا، رنگ اصلی] برای پیش‌نمایش در دیالوگ */
     class AppTheme(
@@ -190,6 +237,7 @@ object ThemeManager {
 
     /** باید قبل از super.onCreate هر Activity صدا زده شود. */
     fun apply(activity: Activity) {
+        ensureThemeLifecycle(activity)
         // پس‌زمینهٔ سراسری باید روی همهٔ Activityها نیز قابل اعمال باشد.
         KeyboardBackgroundManager.ensureLifecycle(activity)
         // همگام‌سازی چرخش و تم متحرک برای همهٔ صفحه‌ها
