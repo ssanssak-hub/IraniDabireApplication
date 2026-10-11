@@ -48,6 +48,28 @@ service cloud.firestore {
 
       allow delete: if isAdmin()
                     || (signedIn() && resource.data.contributorId == request.auth.uid);
+
+      // لایک/دیزلایک
+      match /votes/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isOwner(uid)
+                              && request.resource.data.v in [1, -1]
+                              && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      // نظرات
+      match /comments/{commentId} {
+        allow read: if get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved'
+                    || isAdmin();
+        allow create: if signedIn()
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.text is string
+                      && request.resource.data.text.size() > 0
+                      && request.resource.data.text.size() <= 500
+                      && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
+        allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
+      }
     }
 
     match /users/{userId} {
@@ -61,6 +83,17 @@ service cloud.firestore {
                         && request.resource.data.uid == resource.data.uid)
                     || isAdmin();
       allow delete: if isOwner(userId) || isAdmin();
+
+      // پشتیبان خصوصی دیکشنری‌های شخصی (همگام‌سازی چند گوشی)
+      match /backups/{backupId} {
+        allow read, write: if isOwner(userId);
+        match /chunks/{chunkId} {
+          allow read, delete: if isOwner(userId);
+          allow create, update: if isOwner(userId)
+                                && request.resource.data.data is string
+                                && request.resource.data.data.size() < 250000;
+        }
+      }
     }
 
     match /admins/{uid} {
