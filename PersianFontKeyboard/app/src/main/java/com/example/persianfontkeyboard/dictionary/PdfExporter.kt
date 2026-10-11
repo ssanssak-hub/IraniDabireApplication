@@ -79,7 +79,7 @@ class PdfExporter(
     }
 
     private val rtl: TextDirectionHeuristic = TextDirectionHeuristics.RTL
-    private val firstStrong: TextDirectionHeuristic = TextDirectionHeuristics.FIRST_STRONG_RTL
+    private val firstStrong: TextDirectionHeuristic = TextDirectionHeuristics.FIRSTSTRONG_RTL
 
     private fun paint(tf: Typeface, size: Float, bold: Boolean = false, color: Int = Color.BLACK) =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
