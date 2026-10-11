@@ -185,6 +185,11 @@
             android:label="آمار من" />
 
         <activity
+            android:name=".dictionary.StudyActivity"
+            android:exported="false"
+            android:label="تمرین و یادگیری" />
+
+        <activity
             android:name=".DailyWordActivity"
             android:exported="false"
             android:label="واژهٔ روز" />
