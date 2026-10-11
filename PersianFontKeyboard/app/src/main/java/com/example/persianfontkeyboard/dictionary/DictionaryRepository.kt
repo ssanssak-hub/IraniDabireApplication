@@ -340,9 +340,44 @@ class DictionaryRepository private constructor(private val app: Context) {
         words.size
     }
 
-    fun suggestedFileName(d: DictionaryEntity): String {
+    suspend fun exportCsv(dictId: String, uri: Uri): Int = withContext(Dispatchers.IO) {
+        val words = wordDao.allIn(dictId)
+        val bytes = ("\uFEFF" + DictionaryCsv.toCsv(words)).toByteArray(Charsets.UTF_8)
+        app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+            ?: throw IllegalStateException("فایل نوشته نشد.")
+        words.size
+    }
+
+    suspend fun wordsOf(dictId: String): List<WordEntity> = wordDao.allIn(dictId)
+
+    /** نصب (یا به‌روزرسانی) یک دیکشنری دانلودشده؛ با شناسهٔ ثابت dl_<remoteId> جایگزین می‌شود. */
+    suspend fun installDownloaded(p: ImportPreview, remote: RemoteDictionary): Int {
+        if (p.words.isEmpty()) throw IllegalStateException("فایل دانلودشده واژهٔ معتبری نداشت.")
+        val id = DownloadRegistry.localId(remote.id)
+        val now = System.currentTimeMillis()
+        wordDao.deleteByDictionary(id)
+        dictDao.upsert(
+            DictionaryEntity(
+                id = id,
+                name = remote.name,
+                description = remote.description,
+                language = LanguageCatalog.find(remote.language)?.id ?: remote.language,
+                script = remote.script,
+                direction = if (remote.direction == "ltr") "ltr" else "rtl",
+                kind = DictKind.DOWNLOADED,
+                authorName = remote.author,
+                version = remote.version,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+        wordDao.insertAll(p.words.map { it.copy(dictionaryId = id) })
+        return p.words.size
+    }
+
+    fun suggestedFileName(d: DictionaryEntity, ext: String = "json"): String {
         val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
         val safe = d.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").take(40)
-        return "dictionary_${safe}_$date.json"
+        return "dictionary_${safe}_$date.$ext"
     }
 }

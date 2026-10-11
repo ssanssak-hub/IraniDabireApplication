@@ -46,6 +46,18 @@ class MyDictionariesActivity : BaseDictActivity() {
             }
         }
 
+    private val exportCsvLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+            val d = exportTarget
+            if (uri != null && d != null) {
+                lifecycleScope.launch {
+                    runSafely { repo.exportCsv(d.id, uri) }
+                        .onSuccess { toast("$it واژه در فایل CSV ذخیره شد") }
+                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = DictionaryRepository.get(this)
@@ -57,7 +69,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(button("＋ دیکشنری جدید") { showEditDialog(null) }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(
-            button("ورود از فایل JSON", filled = false) { importLauncher.launch(arrayOf("*/*")) },
+            button("ورود از فایل JSON / CSV", filled = false) { importLauncher.launch(arrayOf("*/*")) },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(actions, lp())
@@ -85,6 +97,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         DictKind.OFFICIAL -> "رسمی"
         DictKind.PERSONAL -> "شخصی"
         DictKind.IMPORTED -> "واردشده"
+        DictKind.DOWNLOADED -> "دانلودشده (رسمی)"
         else -> "اشتراکی (کش)"
     }
 
@@ -134,6 +147,16 @@ class MyDictionariesActivity : BaseDictActivity() {
         options.add("خروجی فایل JSON" to {
             exportTarget = d
             exportLauncher.launch(repo.suggestedFileName(d))
+        })
+        options.add("خروجی فایل CSV" to {
+            exportTarget = d
+            exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
+        })
+        options.add("خروجی PDF" to {
+            startActivity(
+                Intent(this, PdfExportActivity::class.java)
+                    .putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id)
+            )
         })
         if (d.kind != DictKind.OFFICIAL) {
             options.add("حذف دیکشنری" to { confirmDelete(d) })

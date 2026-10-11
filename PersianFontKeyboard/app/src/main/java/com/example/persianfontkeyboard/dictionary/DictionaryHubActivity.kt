@@ -50,7 +50,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🔍", "جستجوی واژگان", "جستجو با خط باستانی، فارسی، انگلیسی یا آوانگاری") {
             startActivity(Intent(this, WordSearchActivity::class.java))
         }
-        tile("⬇️", "دانلود دیکشنری", "دریافت دیکشنری‌های آماده برای استفادهٔ آفلاین", soon = true) {}
+        tile("⬇️", "دانلود دیکشنری", "دریافت دیکشنری‌های آماده برای استفادهٔ آفلاین") {
+            startActivity(Intent(this, DownloadActivity::class.java))
+        }
         tile("📚", "دیکشنری‌های من", "رسمی، شخصی، واردشده و اشتراکی") {
             startActivity(Intent(this, MyDictionariesActivity::class.java))
         }
@@ -63,8 +65,10 @@ class DictionaryHubActivity : BaseDictActivity() {
                     .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_CREATE)
             )
         }
-        tile("📄", "ساخت PDF", "خروجی PDF از دیکشنری با فونت باستانی", soon = true) {}
-        tile("💾", "ذخیره / دریافت از حافظه", "ورود و خروجی فایل JSON") {
+        tile("📄", "ساخت PDF", "خروجی PDF از دیکشنری با فونت باستانی") {
+            startActivity(Intent(this, PdfExportActivity::class.java))
+        }
+        tile("💾", "ذخیره / دریافت از حافظه", "ورود و خروجی فایل JSON و CSV") {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)
                     .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_IMPORT)

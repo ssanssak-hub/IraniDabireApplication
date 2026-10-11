@@ -23,6 +23,7 @@ object DictKind {
     const val PERSONAL = "personal"   // ساخته‌شده توسط کاربر
     const val IMPORTED = "imported"   // وارد‌شده از فایل
     const val CACHE = "cache"         // نتایج دریافت‌شده از فضای آنلاین (کش)
+    const val DOWNLOADED = "downloaded" // دیکشنری رسمی دانلودشده (فقط‌خواندنی)
 }
 
 @Entity(tableName = "dictionaries")
@@ -126,7 +127,7 @@ interface DictionaryDao {
     @Query(
         "SELECT d.*, (SELECT COUNT(*) FROM words w WHERE w.dictionaryId = d.id) AS wordCount " +
             "FROM dictionaries d " +
-            "ORDER BY CASE d.kind WHEN 'official' THEN 0 WHEN 'personal' THEN 1 WHEN 'imported' THEN 2 ELSE 3 END, d.name"
+            "ORDER BY CASE d.kind WHEN 'official' THEN 0 WHEN 'downloaded' THEN 1 WHEN 'personal' THEN 2 WHEN 'imported' THEN 3 ELSE 4 END, d.name"
     )
     suspend fun allWithCount(): List<DictionaryWithCount>
 

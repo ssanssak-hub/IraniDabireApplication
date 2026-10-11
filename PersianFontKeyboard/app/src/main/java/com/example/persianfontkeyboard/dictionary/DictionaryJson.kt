@@ -49,7 +49,11 @@ object DictionaryJson {
 
     /** هم قالب کامل {dictionary, words} و هم آرایهٔ ساده‌ای از واژه‌ها را می‌پذیرد. */
     fun parse(text: String): DictFile {
-        val el = JsonParser.parseString(text.removePrefix("\uFEFF").trim())
+        val trimmed = text.removePrefix("\uFEFF").trim()
+        if (trimmed.isNotEmpty() && trimmed[0] != '{' && trimmed[0] != '[') {
+            return DictFile(null, DictionaryCsv.parse(trimmed))
+        }
+        val el = JsonParser.parseString(trimmed)
         return if (el.isJsonArray) {
             val type = object : TypeToken<List<WordJson>>() {}.type
             DictFile(null, gson.fromJson<List<WordJson>>(el, type))
