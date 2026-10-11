@@ -155,6 +155,36 @@
             android:label="ساخت PDF" />
 
         <activity
+            android:name=".dictionary.AdminPanelActivity"
+            android:exported="false"
+            android:label="پنل ادمین" />
+
+        <activity
+            android:name=".dictionary.PendingDictionariesActivity"
+            android:exported="false"
+            android:label="دیکشنری‌های در انتظار" />
+
+        <activity
+            android:name=".dictionary.ReportsActivity"
+            android:exported="false"
+            android:label="گزارش‌ها" />
+
+        <activity
+            android:name=".dictionary.UsersActivity"
+            android:exported="false"
+            android:label="کاربران" />
+
+        <activity
+            android:name=".dictionary.StatsActivity"
+            android:exported="false"
+            android:label="آمار" />
+
+        <activity
+            android:name=".dictionary.MyStatsActivity"
+            android:exported="false"
+            android:label="آمار من" />
+
+        <activity
             android:name=".DailyWordActivity"
             android:exported="false"
             android:label="واژهٔ روز" />
