@@ -53,6 +53,24 @@ object AuthRepository {
     @Volatile
     private var adminCache: Pair<String, Boolean>? = null
 
+    @Volatile
+    private var roleCache: Pair<String, String>? = null
+
+    /** نقش کاربر در سند users (user / contributor)؛ مشارکت‌کنندهٔ مورداعتماد واژه‌هایش خودکار تأیید می‌شود. */
+    suspend fun role(): String {
+        val user = auth().currentUser ?: return "user"
+        roleCache?.let { if (it.first == user.uid) return it.second }
+        val role = try {
+            db().collection("users").document(user.uid).get().await().getString("role") ?: "user"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "user"
+        }
+        roleCache = user.uid to role
+        return role
+    }
+
     fun currentUser() = auth().currentUser
     fun isSignedIn(): Boolean = auth().currentUser != null
     fun email(): String = auth().currentUser?.email ?: ""
@@ -92,6 +110,7 @@ object AuthRepository {
     fun logout() {
         auth().signOut()
         adminCache = null
+        roleCache = null
     }
 
     suspend fun resetPassword(email: String) {
@@ -207,9 +226,11 @@ object DictionaryRemote {
     /** ارسال واژه؛ کاربر عادی → pending، ادمین → approved. وضعیت نهایی را برمی‌گرداند. */
     suspend fun submitWord(w: WordEntity, admin: Boolean): String {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
-        val status = if (admin) "approved" else "pending"
+        val trusted = admin || AuthRepository.role() == "contributor"
+        val status = if (trusted) "approved" else "pending"
         db().collection(WORDS).document(UUID.randomUUID().toString())
             .set(toMap(w, status, user.uid)).await()
+        if (trusted) runCatching { Leaderboard.bump(user.uid, AuthRepository.displayName()) }
         return status
     }
 
@@ -220,7 +241,7 @@ object DictionaryRemote {
         }
     }
 
-    suspend fun setStatus(docId: String, status: String, reason: String = "") {
+    suspend fun setStatus(docId: String, status: String, reason: String = "", contributorId: String = "") {
         val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
         db().collection(WORDS).document(docId).update(
             mapOf<String, Any>(
@@ -230,6 +251,13 @@ object DictionaryRemote {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()
+        if (status == "approved" && contributorId.isNotBlank()) {
+            runCatching {
+                val name = db().collection("users").document(contributorId).get().await()
+                    .getString("username") ?: "—"
+                Leaderboard.bump(contributorId, name)
+            }
+        }
     }
 
     suspend fun report(wordDocId: String, reason: String) {

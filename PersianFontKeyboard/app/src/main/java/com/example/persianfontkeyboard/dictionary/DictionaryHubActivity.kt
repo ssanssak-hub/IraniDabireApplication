@@ -15,6 +15,18 @@ class DictionaryHubActivity : BaseDictActivity() {
 
     override fun screenTitle(): String = "فرهنگ واژگان"
 
+    private var notifySwitch: androidx.appcompat.widget.SwitchCompat? = null
+
+    private val notifPermission =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) {
+                DictionaryNotifications.setEnabled(this, true)
+            } else {
+                toast("بدون اجازهٔ اعلان نمی‌توان اعلان فرستاد.")
+                notifySwitch?.isChecked = false
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         content = LinearLayout(this).apply {
@@ -68,12 +80,44 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("📄", "ساخت PDF", "خروجی PDF از دیکشنری با فونت باستانی") {
             startActivity(Intent(this, PdfExportActivity::class.java))
         }
+        tile("🏅", "آمار و نشان‌های من", "تعداد واژه‌ها، رتبه، نشان‌ها و جدول برترین‌ها") {
+            startActivity(Intent(this, MyStatsActivity::class.java))
+        }
         tile("💾", "ذخیره / دریافت از حافظه", "ورود و خروجی فایل JSON و CSV") {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)
                     .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_IMPORT)
             )
         }
+        addNotifySwitch()
+    }
+
+    private fun addNotifySwitch() {
+        val sw = androidx.appcompat.widget.SwitchCompat(this).apply {
+            text = "اعلان‌های فرهنگ واژگان (نتیجهٔ بررسی واژه‌ها، دیکشنری جدید، نسخهٔ تازه)"
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = DictionaryNotifications.isEnabled(this@DictionaryHubActivity)
+            setOnCheckedChangeListener { _, on ->
+                if (!on) {
+                    DictionaryNotifications.setEnabled(this@DictionaryHubActivity, false)
+                } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        this@DictionaryHubActivity, android.Manifest.permission.POST_NOTIFICATIONS
+                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    DictionaryNotifications.setEnabled(this@DictionaryHubActivity, true)
+                }
+            }
+        }
+        notifySwitch = sw
+        content.addView(sw, lp(16))
+        content.addView(
+            label("بررسی هر چند ساعت یک‌بار و فقط با اینترنت انجام می‌شود.", 10.5f, secondary = true),
+            lp(2)
+        )
     }
 
     override fun onResume() {
@@ -91,8 +135,8 @@ class DictionaryHubActivity : BaseDictActivity() {
             lifecycleScope.launch {
                 if (AuthRepository.isAdmin()) {
                     accountCard.addView(
-                        button("پنل ادمین: واژه‌های در انتظار") {
-                            startActivity(Intent(this@DictionaryHubActivity, PendingWordsActivity::class.java))
+                        button("پنل ادمین") {
+                            startActivity(Intent(this@DictionaryHubActivity, AdminPanelActivity::class.java))
                         },
                         lp(8)
                     )

@@ -86,7 +86,7 @@ class PendingWordsActivity : BaseDictActivity() {
 
     private fun setStatus(rw: RemoteWord, status: String, reason: String) {
         lifecycleScope.launch {
-            runSafely { DictionaryRemote.setStatus(rw.docId, status, reason) }
+            runSafely { DictionaryRemote.setStatus(rw.docId, status, reason, rw.contributorId) }
                 .onSuccess { load() }
                 .onFailure { toast(friendlyError(it)) }
         }

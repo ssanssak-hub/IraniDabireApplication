@@ -27,12 +27,15 @@ data class RemoteDictionary(
     val sizeBytes: Long,
     val updatedAt: Long,
     val level: String,
-    val downloadUrl: String
+    val downloadUrl: String,
+    val chunkCount: Int = 0
 )
 
 object RemoteDictionaries {
     private fun parse(d: DocumentSnapshot): RemoteDictionary? {
-        val url = d.getString("downloadUrl") ?: return null
+        val url = d.getString("downloadUrl") ?: ""
+        val chunks = (d.getLong("chunkCount") ?: 0L).toInt()
+        if (url.isBlank() && chunks <= 0) return null
         val updated = try {
             d.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
         } catch (e: Exception) {
@@ -51,13 +54,14 @@ object RemoteDictionaries {
             sizeBytes = d.getLong("sizeBytes") ?: 0L,
             updatedAt = updated,
             level = d.getString("level") ?: "",
-            downloadUrl = url
+            downloadUrl = url,
+            chunkCount = chunks
         )
     }
 
-    suspend fun list(limit: Long = 100): List<RemoteDictionary> {
+    suspend fun list(limit: Long = 100, status: String = "approved"): List<RemoteDictionary> {
         val snap = FirebaseFirestore.getInstance().collection("dictionaries")
-            .whereEqualTo("status", "approved").limit(limit).get().await()
+            .whereEqualTo("status", status).limit(limit).get().await()
         return snap.documents.mapNotNull { parse(it) }.sortedBy { it.name }
     }
 }

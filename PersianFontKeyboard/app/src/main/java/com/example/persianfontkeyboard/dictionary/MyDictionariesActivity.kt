@@ -143,6 +143,10 @@ class MyDictionariesActivity : BaseDictActivity() {
                 )
             })
             options.add("ویرایش اطلاعات دیکشنری" to { showEditDialog(d) })
+            options.add("انتشار عمومی (با تأیید ادمین)" to { confirmPublish(d) })
+            if (DictionaryPublisher.remoteId(this, d.id) != null) {
+                options.add("وضعیت انتشار / پس‌گرفتن" to { showPublishStatus(d) })
+            }
         }
         options.add("خروجی فایل JSON" to {
             exportTarget = d
@@ -165,6 +169,60 @@ class MyDictionariesActivity : BaseDictActivity() {
             .setTitle(d.name)
             .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
             .show()
+    }
+
+    private fun confirmPublish(d: DictionaryEntity) {
+        if (!AuthRepository.isSignedIn()) {
+            toast("برای انتشار باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("انتشار عمومی")
+            .setMessage(
+                "«${d.name}» با همهٔ واژه‌هایش برای بررسی ادمین ارسال می‌شود و پس از تأیید همه می‌توانند آن را دانلود کنند.\n\n" +
+                    "با ارسال، تأیید می‌کنید محتوا را خودتان نوشته‌اید یا حق انتشارش را دارید و اجازهٔ استفادهٔ عمومی از آن را می‌دهید."
+            )
+            .setPositiveButton("ارسال") { _, _ ->
+                lifecycleScope.launch {
+                    toast("در حال ارسال…")
+                    runSafely { DictionaryPublisher.publish(this@MyDictionariesActivity, d, repo.wordsOf(d.id)) }
+                        .onSuccess { toast(if (it == "approved") "دیکشنری منتشر شد" else "برای بررسی ادمین ارسال شد") }
+                        .onFailure { toast("انتشار ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun showPublishStatus(d: DictionaryEntity) {
+        lifecycleScope.launch {
+            runSafely { DictionaryPublisher.remoteStatus(this@MyDictionariesActivity, d.id) }
+                .onSuccess { st ->
+                    if (st == null) {
+                        toast("این انتشار دیگر وجود ندارد.")
+                        return@onSuccess
+                    }
+                    val text = when (st.first) {
+                        "approved" -> "منتشر شده است."
+                        "rejected" -> "رد شده است.\nدلیل: ${st.second.ifBlank { "ثبت نشده" }}"
+                        else -> "در انتظار بررسی ادمین."
+                    }
+                    AlertDialog.Builder(this@MyDictionariesActivity)
+                        .setTitle("وضعیت انتشار")
+                        .setMessage(text)
+                        .setPositiveButton("پس‌گرفتن از انتشار") { _, _ ->
+                            lifecycleScope.launch {
+                                runSafely { DictionaryPublisher.withdraw(this@MyDictionariesActivity, d.id) }
+                                    .onSuccess { toast("از انتشار پس گرفته شد") }
+                                    .onFailure { toast(friendlyError(it)) }
+                            }
+                        }
+                        .setNegativeButton("بستن", null)
+                        .show()
+                }
+                .onFailure { toast(friendlyError(it)) }
+        }
     }
 
     private fun confirmDelete(d: DictionaryEntity) {

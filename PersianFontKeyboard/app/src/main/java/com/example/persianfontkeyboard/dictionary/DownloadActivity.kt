@@ -180,7 +180,7 @@ class DownloadActivity : BaseDictActivity() {
         if (jobs[d.id]?.isActive == true) return
         jobs[d.id] = lifecycleScope.launch {
             val r = runSafely {
-                val file = Downloader.download(this@DownloadActivity, d.id, d.downloadUrl, d.sizeBytes) { done, total ->
+                val progress = { done: Long, total: Long ->
                     runOnUiThread {
                         bars[d.id]?.let {
                             it.visibility = View.VISIBLE
@@ -188,6 +188,11 @@ class DownloadActivity : BaseDictActivity() {
                         }
                         infos[d.id]?.text = "${fmtSize(done)} از ${fmtSize(total)}"
                     }
+                }
+                val file = if (d.downloadUrl.isBlank() && d.chunkCount > 0) {
+                    ChunkDownloader.download(this@DownloadActivity, d.id, d.chunkCount, d.sizeBytes, progress)
+                } else {
+                    Downloader.download(this@DownloadActivity, d.id, d.downloadUrl, d.sizeBytes, progress)
                 }
                 infos[d.id]?.text = "در حال نصب واژه‌ها…"
                 val preview = repo.parseImport(Uri.fromFile(file), d.name)
