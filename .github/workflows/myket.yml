@@ -1,44 +1,36 @@
 name: Upload to Myket
 
 on:
-  release:
-    types: [published]
-  workflow_run:
-    workflows: ["Build dabire irani application"]
-    types: [completed]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'تگ Release (خالی = آخرین Release)'
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   upload:
-    if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-24.04
 
     steps:
       - name: Find release and download APK
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
-          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
 
-          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
-            TAG="$RELEASE_EVENT_TAG"
-          elif [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
-            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-              --jq "[.[] | select(.draft == false and .prerelease == false and (.tag_name | endswith(\".$BUILD_RUN_NUMBER\")))] | .[0].tag_name // empty")
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG="$INPUT_TAG"
           else
             TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           fi
 
           if [ -z "${TAG:-}" ]; then
-            echo "Release مربوط به این اجرا پیدا نشد."
+            echo "هیچ Release ای پیدا نشد."
             exit 1
           fi
 
@@ -50,7 +42,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --pattern "dabire_irani_iranian_script.apk" \
             --dir dist
-
           test -s dist/dabire_irani_iranian_script.apk
 
           VERSION_CODE="${TAG##*.}"
@@ -58,8 +49,35 @@ jobs:
             echo "شماره نسخه از انتهای تگ قابل استخراج نیست: $TAG"
             exit 1
           fi
-
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+          # ═══ استخراج چنج‌لاگ از Release ═══
+          BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          CHANGELOG=$(echo "$BODY" | awk '/^---[[:space:]]*$/{exit} {print}')
+          CHANGELOG=$(echo "$CHANGELOG" | sed -e '/^## 📦/d' -e '/^[[:space:]]*$/d')
+
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="به‌روزرسانی و رفع اشکال"
+          fi
+
+          if [ ${#CHANGELOG} -gt 500 ]; then
+            CHANGELOG=$(printf '%s' "$CHANGELOG" | head -c 500)
+            LAST_NL=$(printf '%s' "$CHANGELOG" | grep -bo $'\n' | tail -1 | cut -d: -f1 || true)
+            if [ -n "$LAST_NL" ]; then
+              CHANGELOG="${CHANGELOG:0:$LAST_NL}"
+            fi
+            CHANGELOG="${CHANGELOG}"$'\n'"... و موارد بیشتر"
+          fi
+
+          echo "--- چنج‌لاگ استخراج‌شده ---"
+          echo "$CHANGELOG"
+          echo "-------------------------"
+
+          {
+            echo "CHANGELOG<<CHANGELOG_EOF"
+            echo "$CHANGELOG"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_ENV"
 
       - name: Upload APK to Myket
         env:
@@ -76,11 +94,16 @@ jobs:
 
           echo "در حال درخواست آدرس آپلود از مایکت..."
 
+          PAYLOAD=$(jq -n \
+            --argjson vc "$VERSION_CODE" \
+            --arg cl "$CHANGELOG" \
+            '{versionCode: $vc, changelog: $cl}')
+
           RESPONSE=$(curl --fail-with-body -sS -X POST \
             -H "X-Access-Token: ${MYKET_TOKEN}" \
             -H "Content-Type: application/json" \
             "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
-            -d "{\"versionCode\": ${VERSION_CODE}}")
+            -d "$PAYLOAD")
 
           UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
 
@@ -104,4 +127,4 @@ jobs:
             "${UPLOAD_URL}")
 
           echo "$UPLOAD_RESP"
-          echo "درخواست آپلود به مایکت ارسال شد؛ پاسخ بالا را بررسی کن."
+          echo "درخواست آپلود به مایکت ارسال شد."
