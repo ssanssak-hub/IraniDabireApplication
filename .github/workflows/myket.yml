@@ -1,0 +1,107 @@
+name: Upload to Myket
+
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Build dabire irani application"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Find release and download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_EVENT_TAG"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq "[.[] | select(.draft == false and .prerelease == false and (.tag_name | endswith(\".$BUILD_RUN_NUMBER\")))] | .[0].tag_name // empty")
+          else
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+
+          if [ -z "${TAG:-}" ]; then
+            echo "Release مربوط به این اجرا پیدا نشد."
+            exit 1
+          fi
+
+          echo "Release: $TAG"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+
+          mkdir -p dist
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "dabire_irani_iranian_script.apk" \
+            --dir dist
+
+          test -s dist/dabire_irani_iranian_script.apk
+
+          VERSION_CODE="${TAG##*.}"
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "شماره نسخه از انتهای تگ قابل استخراج نیست: $TAG"
+            exit 1
+          fi
+
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Upload APK to Myket
+        env:
+          MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
+          PACKAGE_NAME: com.example.persianfontkeyboard
+          APK_PATH: dist/dabire_irani_iranian_script.apk
+        run: |
+          set -euo pipefail
+
+          if [ -z "${MYKET_TOKEN:-}" ]; then
+            echo "Secret با نام MYKET_ACCESS_TOKEN تنظیم نشده است."
+            exit 1
+          fi
+
+          echo "در حال درخواست آدرس آپلود از مایکت..."
+
+          RESPONSE=$(curl --fail-with-body -sS -X POST \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            -H "Content-Type: application/json" \
+            "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
+            -d "{\"versionCode\": ${VERSION_CODE}}")
+
+          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
+
+          if [ -z "$UPLOAD_URL" ]; then
+            echo "مایکت آدرس آپلود برنگرداند:"
+            echo "$RESPONSE"
+            exit 1
+          fi
+
+          case "$UPLOAD_URL" in
+            https://*) ;;
+            *)
+              echo "آدرس آپلود برگشتی HTTPS نیست؛ برای امنیت متوقف شد."
+              exit 1
+              ;;
+          esac
+
+          UPLOAD_RESP=$(curl --fail-with-body -sS -X PUT \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            --data-binary @"${APK_PATH}" \
+            "${UPLOAD_URL}")
+
+          echo "$UPLOAD_RESP"
+          echo "درخواست آپلود به مایکت ارسال شد؛ پاسخ بالا را بررسی کن."
