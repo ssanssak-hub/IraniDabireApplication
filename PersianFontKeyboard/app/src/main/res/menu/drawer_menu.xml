@@ -33,6 +33,11 @@
             android:title="فرهنگ واژگان" />
 
         <item
+            android:id="@+id/nav_dictionary_lookup"
+            android:icon="@android:drawable/ic_menu_search"
+            android:title="جستجو / افزودن متن در فرهنگ واژگان" />
+
+        <item
             android:id="@+id/nav_script_converter"
             android:icon="@android:drawable/ic_menu_edit"
             android:title="تبدیل متن به دبیره‌های باستانی" />
