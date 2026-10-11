@@ -1,0 +1,62 @@
+name: Build and Upload to Myket
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # اگر Workflow فعلی‌ات تنظیمات امضای APK دارد،
+      # همان تنظیمات و نام Secrets را اینجا هم استفاده کن.
+      - name: Build release APK
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease
+
+      - name: Find APK
+        id: apk
+        shell: bash
+        run: |
+          APK="$(find app/build/outputs/apk/release \
+            -maxdepth 1 -type f -name '*.apk' \
+            ! -name '*unsigned*' | head -n 1)"
+
+          if [ -z "$APK" ]; then
+            echo "Release APK not found."
+            exit 1
+          fi
+
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "Found APK: $APK"
+
+      - name: Upload APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" "$APK_PATH" \
+            --clobber
+
+      # آپلود به مایکت باید پس از تنظیم Secrets و
+      # تأیید روش احراز هویت API فعال شود.
