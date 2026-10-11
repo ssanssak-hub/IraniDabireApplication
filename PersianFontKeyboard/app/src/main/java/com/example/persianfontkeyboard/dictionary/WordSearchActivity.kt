@@ -137,6 +137,9 @@ class WordSearchActivity : BaseDictActivity() {
             lp(0).apply { setMargins(dp(12), dp(4), dp(12), dp(8)) }
         )
 
+        val appKeyboard = AppKeyboardAttach(this, root, listOf(searchBox))
+        content.addView(appKeyboard.toggleButton(), 1, lp(4))
+
         // --- رویدادها
         searchBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit

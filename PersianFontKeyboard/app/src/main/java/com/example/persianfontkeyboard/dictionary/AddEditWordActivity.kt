@@ -22,6 +22,8 @@ class AddEditWordActivity : BaseDictActivity() {
         const val EXTRA_WORD_ID = "word_id"
         const val EXTRA_DICT_ID = "dict_id"
         const val EXTRA_TERM = "term"
+        const val EXTRA_PHONETIC = "phonetic"
+        const val EXTRA_SCRIPT_INDEX = "script_index"
         private const val PREFS = "dictionary_prefs"
     }
 
@@ -85,7 +87,15 @@ class AddEditWordActivity : BaseDictActivity() {
         tagsBox = input("برچسب‌ها (با ویرگول جدا کنید)")
         keywordsBox = input("کلمات کلیدی اضافهٔ جستجو (اختیاری)")
 
-        field("ذخیره در دیکشنری", dictSpinner, 0)
+        val appKeyboard = AppKeyboardAttach(
+            this, root,
+            listOf(
+                termBox, farsiBox, englishBox, phoneticBox, scriptBox,
+                etymologyBox, notesBox, examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox
+            )
+        )
+        content.addView(appKeyboard.toggleButton(), lp(0))
+        field("ذخیره در دیکشنری", dictSpinner, 10)
         field("زبان *", langSpinner)
         field("واژه *", termBox)
 
@@ -172,6 +182,16 @@ class AddEditWordActivity : BaseDictActivity() {
             langSpinner.setSelection(LanguageCatalog.all.indexOfFirst { it.id == lastLang }.coerceAtLeast(0))
             intent.getStringExtra(EXTRA_TERM)?.let { termBox.setText(it) }
             scriptBox.setText(LanguageCatalog.all[langSpinner.selectedItemPosition].script)
+            intent.getStringExtra(EXTRA_PHONETIC)?.takeIf { it.isNotBlank() }?.let { phoneticBox.setText(it) }
+            val si = intent.getIntExtra(EXTRA_SCRIPT_INDEX, -1)
+            val all = AncientScript.values()
+            if (si in all.indices) {
+                selectedScript = all[si]
+                scriptBox.setText(all[si].title)
+                langSpinner.setSelection(
+                    LanguageCatalog.all.indexOfFirst { it.id == repo.languageIdFor(all[si]) }.coerceAtLeast(0)
+                )
+            }
         }
     }
 

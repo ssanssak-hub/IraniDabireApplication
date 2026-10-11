@@ -167,6 +167,13 @@ interface WordDao {
     @Query("SELECT COUNT(*) FROM words")
     suspend fun totalCount(): Int
 
+    /** تطبیق دقیق یک توکن نرمال‌شده با searchTerms (به‌صورت JSON، پس با گیومه دقیق جور می‌شود). */
+    @Query("SELECT * FROM words WHERE script = :script AND searchTerms LIKE '%\"' || :k || '\"%' LIMIT 8")
+    suspend fun findByScript(k: String, script: String): List<WordEntity>
+
+    @Query("SELECT * FROM words WHERE language = :lang AND searchTerms LIKE '%\"' || :k || '\"%' LIMIT 20")
+    suspend fun findByLanguage(k: String, lang: String): List<WordEntity>
+
     @Query("SELECT language, COUNT(*) AS cnt FROM words GROUP BY language")
     suspend fun countsByLanguage(): List<LangCount>
 

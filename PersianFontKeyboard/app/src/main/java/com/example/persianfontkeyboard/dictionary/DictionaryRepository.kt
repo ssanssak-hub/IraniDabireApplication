@@ -51,7 +51,7 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     // ------------------------------------------------------------------ بذر اولیه
 
-    private fun languageIdFor(script: AncientScript): String = when (script) {
+    fun languageIdFor(script: AncientScript): String = when (script) {
         AncientScript.OLD_PERSIAN -> "old_persian"
         AncientScript.AVESTAN -> "avestan"
         AncientScript.INSCR_PARTHIAN -> "parthian"
@@ -120,6 +120,22 @@ class DictionaryRepository private constructor(private val app: Context) {
     ): List<WordEntity> {
         val q = TextNormalizer.normalize(query).replace("%", "").replace("_", "")
         return wordDao.search(q, dictId, language, pos, limit, offset)
+    }
+
+    /**
+     * بهترین واژهٔ دیکشنری برای یک توکن در دبیرهٔ داده‌شده؛ اول هم‌دبیره، بعد هم‌زبان (فقط واژه‌هایی که
+     * دبیره‌شان از دبیره‌های داخلی برنامه نیست). اولویت با واژه‌ای است که آوانگاری‌اش دقیقاً همان توکن باشد.
+     */
+    suspend fun lookupToken(token: String, script: AncientScript): WordEntity? {
+        val k = TextNormalizer.normalize(token)
+        if (k.isEmpty()) return null
+        fun best(list: List<WordEntity>): WordEntity? =
+            list.firstOrNull { TextNormalizer.normalize(it.phonetic) == k }
+                ?: list.firstOrNull { it.termKey == k }
+                ?: list.firstOrNull()
+        best(wordDao.findByScript(k, script.title))?.let { return it }
+        val titles = AncientScript.values().map { it.title }.toSet()
+        return best(wordDao.findByLanguage(k, languageIdFor(script)).filter { it.script !in titles })
     }
 
     suspend fun cacheRemote(words: List<WordEntity>) {
