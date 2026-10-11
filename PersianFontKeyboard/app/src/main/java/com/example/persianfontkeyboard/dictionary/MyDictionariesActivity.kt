@@ -73,6 +73,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(actions, lp())
+        content.addView(button("بازیابی دیکشنری‌ها از حساب", filled = false) { showRestore() }, lp(4))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list, lp(8))
 
@@ -143,6 +144,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 )
             })
             options.add("ویرایش اطلاعات دیکشنری" to { showEditDialog(d) })
+            options.add("پشتیبان‌گیری در حساب (همگام‌سازی گوشی‌ها)" to { backup(d) })
             options.add("انتشار عمومی (با تأیید ادمین)" to { confirmPublish(d) })
             if (DictionaryPublisher.remoteId(this, d.id) != null) {
                 options.add("وضعیت انتشار / پس‌گرفتن" to { showPublishStatus(d) })
@@ -168,6 +170,65 @@ class MyDictionariesActivity : BaseDictActivity() {
         AlertDialog.Builder(this)
             .setTitle(d.name)
             .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
+            .show()
+    }
+
+    private fun needLogin(): Boolean {
+        if (AuthRepository.isSignedIn()) return false
+        toast("ابتدا وارد حساب شوید.")
+        startActivity(Intent(this, AuthActivity::class.java))
+        return true
+    }
+
+    private fun backup(d: DictionaryEntity) {
+        if (needLogin()) return
+        lifecycleScope.launch {
+            toast("در حال پشتیبان‌گیری…")
+            runSafely { CloudBackup.backup(d, repo.wordsOf(d.id)) }
+                .onSuccess { toast("$it واژه در حساب شما ذخیره شد") }
+                .onFailure { toast("پشتیبان‌گیری ناموفق بود: ${friendlyError(it)}") }
+        }
+    }
+
+    private fun showRestore() {
+        if (needLogin()) return
+        lifecycleScope.launch {
+            runSafely { CloudBackup.list() }
+                .onSuccess { list ->
+                    if (list.isEmpty()) {
+                        toast("پشتیبانی در حساب شما نیست.")
+                        return@onSuccess
+                    }
+                    val names = list.map { "${it.name} (${it.wordCount} واژه)" }.toTypedArray()
+                    AlertDialog.Builder(this@MyDictionariesActivity)
+                        .setTitle("بازیابی از حساب")
+                        .setItems(names) { _, i -> restoreOrDelete(list[i]) }
+                        .setNegativeButton("بستن", null)
+                        .show()
+                }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    private fun restoreOrDelete(b: BackupInfo) {
+        AlertDialog.Builder(this)
+            .setTitle(b.name)
+            .setMessage("بازیابی، دیکشنری هم‌شناسه روی این گوشی را با نسخهٔ حساب جایگزین می‌کند.")
+            .setPositiveButton("بازیابی") { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CloudBackup.restore(this@MyDictionariesActivity, repo, b) }
+                        .onSuccess { toast("$it واژه بازیابی شد"); refresh() }
+                        .onFailure { toast("بازیابی ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+            .setNeutralButton("حذف پشتیبان") { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CloudBackup.delete(b) }
+                        .onSuccess { toast("پشتیبان حذف شد") }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .setNegativeButton("انصراف", null)
             .show()
     }
 

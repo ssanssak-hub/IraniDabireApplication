@@ -167,6 +167,15 @@ interface WordDao {
     @Query("SELECT COUNT(*) FROM words")
     suspend fun totalCount(): Int
 
+    @Query("SELECT searchTerms FROM words WHERE searchBlob LIKE :pat LIMIT 80")
+    suspend fun termsLike(pat: String): List<String>
+
+    @Query("SELECT phonetic FROM words WHERE phonetic != '' LIMIT 4000")
+    suspend fun phonetics(): List<String>
+
+    @Query("SELECT farsi FROM words WHERE farsi != '' LIMIT 4000")
+    suspend fun farsis(): List<String>
+
     /** تطبیق دقیق یک توکن نرمال‌شده با searchTerms (به‌صورت JSON، پس با گیومه دقیق جور می‌شود). */
     @Query("SELECT * FROM words WHERE script = :script AND searchTerms LIKE '%\"' || :k || '\"%' LIMIT 8")
     suspend fun findByScript(k: String, script: String): List<WordEntity>

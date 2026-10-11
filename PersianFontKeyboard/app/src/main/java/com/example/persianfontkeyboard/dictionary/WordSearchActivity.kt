@@ -41,6 +41,8 @@ class WordSearchActivity : BaseDictActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
     private var dictTitle: String? = null
+    private lateinit var chipRow: LinearLayout
+    private val repo by lazy { DictionaryRepository.get(this) }
 
     override fun screenTitle(): String = "جستجوی واژگان"
 
@@ -66,6 +68,10 @@ class WordSearchActivity : BaseDictActivity() {
             setText(vm.query)
         }
         content.addView(searchBox, lp())
+        val chipScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chipScroll.addView(chipRow)
+        content.addView(chipScroll, lp(6))
 
         // --- فیلترها
         val langNames = listOf("همهٔ زبان‌ها") + LanguageCatalog.all.map { it.fa }
@@ -95,6 +101,7 @@ class WordSearchActivity : BaseDictActivity() {
                 }
             }
         adapter = WordAdapter(glyphTypeface) { w ->
+            RecentSearches.add(this, vm.query)
             startActivity(Intent(this, WordDetailActivity::class.java).putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
         }
         adapter.showEnglish = showEn
@@ -148,6 +155,7 @@ class WordSearchActivity : BaseDictActivity() {
                 pending?.let { handler.removeCallbacks(it) }
                 val r = Runnable {
                     vm.query = s?.toString().orEmpty()
+                    refreshChips(vm.query)
                     vm.reload()
                 }
                 pending = r
@@ -157,6 +165,7 @@ class WordSearchActivity : BaseDictActivity() {
         searchBox.setOnEditorActionListener { _, id, _ ->
             if (id == EditorInfo.IME_ACTION_SEARCH) {
                 vm.query = searchBox.text.toString()
+                RecentSearches.add(this, vm.query)
                 vm.reload()
                 true
             } else false
@@ -179,7 +188,14 @@ class WordSearchActivity : BaseDictActivity() {
         vm.items.observe(this) { list ->
             adapter.submit(list)
             updateLabels()
+            if (list.isEmpty() && vm.loading.value != true && vm.query.trim().length >= 3) {
+                lifecycleScope.launch {
+                    val f = repo.fuzzy(vm.query)
+                    if (f.isNotEmpty()) renderChips(f, "منظورتان این بود؟")
+                }
+            }
         }
+        refreshChips(vm.query)
         vm.loading.observe(this) { updateLabels() }
         vm.message.observe(this) { m ->
             if (!m.isNullOrBlank()) {
@@ -195,6 +211,35 @@ class WordSearchActivity : BaseDictActivity() {
             }
         }
         if (savedInstanceState == null) vm.reload()
+    }
+
+    private fun refreshChips(q: String) {
+        lifecycleScope.launch {
+            if (q.isBlank()) renderChips(RecentSearches.list(this@WordSearchActivity), "اخیر:")
+            else renderChips(repo.suggest(q), "پیشنهاد:")
+        }
+    }
+
+    private fun renderChips(items: List<String>, lead: String) {
+        chipRow.removeAllViews()
+        if (items.isEmpty()) return
+        chipRow.addView(label(lead, 11f, secondary = true).apply { setPadding(0, 0, dp(8), 0) })
+        for (s in items) {
+            chipRow.addView(
+                android.widget.TextView(this).apply {
+                    text = s
+                    textSize = 13f
+                    setTextColor(textColor())
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    background = roundBg(color(com.example.persianfontkeyboard.R.attr.appSurface), 0, 16)
+                    setOnClickListener {
+                        searchBox.setText(s)
+                        searchBox.setSelection(s.length)
+                    }
+                },
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
+            )
+        }
     }
 
     private fun updateLabels() {

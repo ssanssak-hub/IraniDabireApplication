@@ -80,6 +80,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("📄", "ساخت PDF", "خروجی PDF از دیکشنری با فونت باستانی") {
             startActivity(Intent(this, PdfExportActivity::class.java))
         }
+        tile("🎓", "تمرین و یادگیری", "فلش‌کارت با مرور فاصله‌دار، آزمون و تمرین ترجمه") {
+            startActivity(Intent(this, StudyActivity::class.java))
+        }
         tile("🏅", "آمار و نشان‌های من", "تعداد واژه‌ها، رتبه، نشان‌ها و جدول برترین‌ها") {
             startActivity(Intent(this, MyStatsActivity::class.java))
         }

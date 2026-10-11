@@ -43,6 +43,8 @@ class AddEditWordActivity : BaseDictActivity() {
     private lateinit var antonymsBox: EditText
     private lateinit var tagsBox: EditText
     private lateinit var keywordsBox: EditText
+    private lateinit var audioBox: EditText
+    private lateinit var imageBox: EditText
     private lateinit var submitCheck: CheckBox
 
     private var dicts: List<DictionaryEntity> = emptyList()
@@ -86,12 +88,15 @@ class AddEditWordActivity : BaseDictActivity() {
         antonymsBox = input("متضادها (با ویرگول جدا کنید)")
         tagsBox = input("برچسب‌ها (با ویرگول جدا کنید)")
         keywordsBox = input("کلمات کلیدی اضافهٔ جستجو (اختیاری)")
+        audioBox = input("نشانی فایل صوتی تلفظ (https، اختیاری)")
+        imageBox = input("نشانی تصویر مرتبط (https، اختیاری)")
 
         val appKeyboard = AppKeyboardAttach(
             this, root,
             listOf(
                 termBox, farsiBox, englishBox, phoneticBox, scriptBox,
-                etymologyBox, notesBox, examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox
+                etymologyBox, notesBox, examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox,
+                audioBox, imageBox
             )
         )
         content.addView(appKeyboard.toggleButton(), lp(0))
@@ -127,6 +132,8 @@ class AddEditWordActivity : BaseDictActivity() {
         field("متضادها", antonymsBox)
         field("برچسب‌ها", tagsBox)
         field("کلمات کلیدی جستجو", keywordsBox)
+        field("فایل صوتی تلفظ", audioBox)
+        field("تصویر", imageBox)
 
         submitCheck = CheckBox(this).apply {
             text = "ارسال برای نمایش عمومی (پس از بررسی ادمین)"
@@ -169,6 +176,8 @@ class AddEditWordActivity : BaseDictActivity() {
             synonymsBox.setText(w.synonyms.joinToString("، "))
             antonymsBox.setText(w.antonyms.joinToString("، "))
             tagsBox.setText(w.tags.joinToString("، "))
+            audioBox.setText(w.audioUrl)
+            imageBox.setText(w.imageUrl)
             val auto = TextNormalizer.autoTerms(w).toSet()
             keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
             selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
@@ -237,6 +246,10 @@ class AddEditWordActivity : BaseDictActivity() {
         if (script.isEmpty()) { scriptBox.error = "دبیره را مشخص کنید"; return }
         val dict = dicts.getOrNull(dictSpinner.selectedItemPosition)
         if (dict == null) { toast("دیکشنری انتخاب نشده است."); return }
+        val audio = audioBox.text.toString().trim()
+        val image = imageBox.text.toString().trim()
+        if (audio.isNotEmpty() && !audio.startsWith("https://")) { audioBox.error = "نشانی باید با https:// شروع شود"; return }
+        if (image.isNotEmpty() && !image.startsWith("https://")) { imageBox.error = "نشانی باید با https:// شروع شود"; return }
         if (submitCheck.isChecked && submitCheck.isEnabled && !AuthRepository.isSignedIn()) {
             toast("برای ارسال عمومی باید وارد حساب شوید.")
             startActivity(Intent(this, AuthActivity::class.java))
@@ -263,8 +276,8 @@ class AddEditWordActivity : BaseDictActivity() {
             synonyms = csv(synonymsBox),
             antonyms = csv(antonymsBox),
             tags = csv(tagsBox),
-            audioUrl = old?.audioUrl.orEmpty(),
-            imageUrl = old?.imageUrl.orEmpty(),
+            audioUrl = audio,
+            imageUrl = image,
             status = "approved",
             contributorId = AuthRepository.currentUser()?.uid ?: "local",
             createdAt = old?.createdAt ?: now,

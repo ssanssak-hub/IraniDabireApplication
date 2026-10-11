@@ -135,6 +135,7 @@ object AuthRepository {
     /** حذف حساب و سند کاربر (الزام فروشگاه‌ها). */
     suspend fun deleteAccount() {
         val user = auth().currentUser ?: return
+        runCatching { CloudBackup.deleteAll(user.uid) }
         runCatching { db().collection("users").document(user.uid).delete().await() }
         user.delete().await()
         adminCache = null

@@ -24,6 +24,7 @@ class WordDetailActivity : BaseDictActivity() {
     private lateinit var content: LinearLayout
     private lateinit var repo: DictionaryRepository
     private var wordId = ""
+    private val audio by lazy { AudioHelper(this) }
 
     override fun screenTitle(): String = "جزئیات واژه"
 
@@ -83,6 +84,31 @@ class WordDetailActivity : BaseDictActivity() {
         if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true), lp(4))
         if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true), lp(2))
 
+        if (w.audioUrl.isNotBlank()) {
+            content.addView(button("🔊 پخش تلفظ") { audio.playUrl(w.audioUrl) { toast(it) } }, lp(12))
+        }
+        if (w.phonetic.isNotBlank()) {
+            content.addView(
+                button("🔈 تلفظ تقریبی (موتور گفتار گوشی)", filled = false) { audio.speak(w.phonetic) { toast(it) } },
+                lp(6)
+            )
+        }
+        if (w.imageUrl.isNotBlank()) {
+            val iv = android.widget.ImageView(this).apply {
+                adjustViewBounds = true
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                visibility = View.GONE
+            }
+            content.addView(iv, lp(12))
+            lifecycleScope.launch {
+                val bmp = AudioHelper.loadBitmap(w.imageUrl)
+                if (bmp != null) {
+                    iv.setImageBitmap(bmp)
+                    iv.visibility = View.VISIBLE
+                }
+            }
+        }
+
         section("زبان", LanguageCatalog.displayName(w.language))
         section("دبیره (خط)", w.script)
         section("نوع واژه", w.partOfSpeech)
@@ -116,8 +142,85 @@ class WordDetailActivity : BaseDictActivity() {
             )
             content.addView(button("حذف واژه", filled = false) { confirmDelete(w) }, lp(6))
         }
-        if (w.remoteDocId() != null) {
+        val remote = w.remoteDocId()
+        if (remote != null) {
             content.addView(button("گزارش مشکل این واژه", filled = false) { report(w) }, lp(6))
+            val social = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(social, lp(18))
+            loadSocial(social, remote)
+        }
+    }
+
+    override fun onDestroy() {
+        audio.release()
+        super.onDestroy()
+    }
+
+    /** لایک/دیزلایک و نظرات واژهٔ عمومی. */
+    private fun loadSocial(box: LinearLayout, docId: String) {
+        lifecycleScope.launch {
+            box.removeAllViews()
+            box.addView(label("امتیاز و نظرات", 14f, bold = true))
+            val sum = runSafely { WordSocial.summary(docId) }
+            val comments = runSafely { WordSocial.comments(docId) }
+            if (sum.isFailure && comments.isFailure) {
+                box.addView(label(friendlyError(sum.exceptionOrNull()!!), 11.5f, secondary = true), lp(4))
+                return@launch
+            }
+            sum.onSuccess { (up, down, mine) ->
+                val row = LinearLayout(this@WordDetailActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                fun voteBtn(title: String, v: Int, active: Boolean) = button(title, filled = active) {
+                    if (!AuthRepository.isSignedIn()) {
+                        toast("برای رأی‌دادن باید وارد حساب شوید.")
+                        startActivity(Intent(this@WordDetailActivity, AuthActivity::class.java))
+                    } else {
+                        lifecycleScope.launch {
+                            runSafely { WordSocial.vote(docId, v, mine) }
+                                .onSuccess { loadSocial(box, docId) }
+                                .onFailure { toast(friendlyError(it)) }
+                        }
+                    }
+                }
+                row.addView(voteBtn("👍 $up", 1, mine == 1), LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(voteBtn("👎 $down", -1, mine == -1), LinearLayout.LayoutParams(0, -2, 1f))
+                box.addView(row, lp(6))
+            }
+            val uid = AuthRepository.currentUser()?.uid
+            val admin = AuthRepository.isAdmin()
+            comments.onSuccess { list ->
+                if (list.isEmpty()) box.addView(label("هنوز نظری ثبت نشده است.", 12f, secondary = true), lp(8))
+                for (c in list) {
+                    val card = card()
+                    card.addView(label(c.author, 11.5f, bold = true, secondary = true))
+                    card.addView(label(c.text, 13f), lp(2))
+                    if (admin || (uid != null && uid == c.authorId)) {
+                        card.addView(button("حذف", filled = false) {
+                            lifecycleScope.launch {
+                                runSafely { WordSocial.deleteComment(docId, c.id) }
+                                    .onSuccess { loadSocial(box, docId) }
+                                    .onFailure { toast(friendlyError(it)) }
+                            }
+                        }, lp(4))
+                    }
+                    box.addView(card, lp(6))
+                }
+            }
+            val input = input("نظر شما (حداکثر ۵۰۰ نویسه)", 2)
+            box.addView(input, lp(10))
+            box.addView(button("ارسال نظر") {
+                val t = input.text.toString().trim()
+                if (t.isEmpty()) return@button
+                if (!AuthRepository.isSignedIn()) {
+                    toast("برای ارسال نظر باید وارد حساب شوید.")
+                    startActivity(Intent(this@WordDetailActivity, AuthActivity::class.java))
+                    return@button
+                }
+                lifecycleScope.launch {
+                    runSafely { WordSocial.addComment(docId, t) }
+                        .onSuccess { loadSocial(box, docId) }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }, lp(6))
         }
     }
 
