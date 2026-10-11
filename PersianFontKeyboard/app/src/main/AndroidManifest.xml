@@ -145,6 +145,16 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".dictionary.DownloadActivity"
+            android:exported="false"
+            android:label="دانلود دیکشنری" />
+
+        <activity
+            android:name=".dictionary.PdfExportActivity"
+            android:exported="false"
+            android:label="ساخت PDF" />
+
+        <activity
             android:name=".DailyWordActivity"
             android:exported="false"
             android:label="واژهٔ روز" />
