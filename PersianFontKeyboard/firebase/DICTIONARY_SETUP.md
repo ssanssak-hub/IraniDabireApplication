@@ -24,3 +24,13 @@ Firestore ← Indexes ← Composite ← Add index:
 
 ## Authentication
 Email/Password از قبل فعال است. اگر ایمیل‌های بازیابی گذرواژه نمی‌رسند، در Authentication ← Templates بررسی کنید.
+
+## دانلود دیکشنری (فاز ۲)
+هر دیکشنریِ قابل‌دانلود یک سند در مجموعهٔ `dictionaries` است (از کنسول بسازید) و فایل JSON آن را روی GitHub Releases (یا هر نشانی https) بگذارید.
+فیلدهای سند:
+- `name` (string)، `description`، `language` (مثلاً `Old Persian - پارسی باستان`)، `script`، `direction` (`rtl`/`ltr`)
+- `authorName`، `wordCount` (number)، `version` (number؛ با افزایش آن دکمهٔ «به‌روزرسانی» ظاهر می‌شود)
+- `sizeBytes` (number، برای نوار پیشرفت)، `level` (`basic` / `intermediate` / `advanced`)
+- `updatedAt` (timestamp)
+- `status` = `approved` (الزامی، وگرنه برنامه نمی‌بیند)
+- `downloadUrl` = نشانی https فایل JSON (همان قالب ورود/خروجی برنامه)
