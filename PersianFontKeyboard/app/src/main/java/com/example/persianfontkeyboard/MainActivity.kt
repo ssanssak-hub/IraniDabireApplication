@@ -834,6 +834,31 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
+                R.id.nav_dictionary_lookup -> {
+                    val full = editText.text.toString()
+                    val s = editText.selectionStart
+                    val e = editText.selectionEnd
+                    val picked = (if (s >= 0 && e > s) full.substring(s, e) else full).trim().take(80)
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("فرهنگ واژگان")
+                        .setMessage(if (picked.isEmpty()) "متنی در ویرایشگر نیست؛ می‌توانید خالی ادامه دهید." else picked)
+                        .setItems(arrayOf("جستجوی این متن", "افزودن به فرهنگ واژگان")) { _, which ->
+                            if (which == 0) {
+                                startActivity(
+                                    Intent(this, com.example.persianfontkeyboard.dictionary.WordSearchActivity::class.java)
+                                        .putExtra(com.example.persianfontkeyboard.dictionary.WordSearchActivity.EXTRA_QUERY, picked)
+                                )
+                            } else {
+                                startActivity(
+                                    Intent(this, com.example.persianfontkeyboard.dictionary.AddEditWordActivity::class.java)
+                                        .putExtra(com.example.persianfontkeyboard.dictionary.AddEditWordActivity.EXTRA_TERM, picked)
+                                )
+                            }
+                        }
+                        .setNegativeButton("انصراف", null)
+                        .show()
+                }
+
                 R.id.nav_script_converter ->
                     converterLauncher.launch(
                         Intent(this, ScriptConverterActivity::class.java)

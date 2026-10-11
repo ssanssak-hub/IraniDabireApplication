@@ -26,6 +26,11 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.dictionary.AddEditWordActivity
+import com.example.persianfontkeyboard.dictionary.DictionaryConnector
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import java.io.File
@@ -67,6 +72,10 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var appKeyboardVisible = false
 
     private var lastResult: String = ""
+
+    // اتصال به فرهنگ واژگان: 0 = فقط قواعد، 1..3 = حالت‌های واژه‌نامه
+    private var dictMode = 0
+    private var dictJob: Job? = null
 
     // متن دبیره‌ی باستانی که مستقیم از ویرایشگر اصلی درج شده (بدون تبدیل)؛ تا وقتی null نباشد در «نتیجه» دیده می‌شود
     private var directResult: String? = null
@@ -157,6 +166,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         })
 
         configureAppKeyboard()
+        setupDictionaryIntegration(prefs)
 
         filterButton = findViewById(R.id.btnFilterSource)
         filterDefaultTint = filterButton.backgroundTintList
@@ -418,10 +428,79 @@ class ScriptConverterActivity : AppCompatActivity() {
         input.setSelection((left + piece.length).coerceAtMost(input.length()))
     }
 
+    private fun setupDictionaryIntegration(prefs: android.content.SharedPreferences) {
+        val parent = note.parent as? android.view.ViewGroup ?: return
+        val idx = parent.indexOfChild(note)
+        dictMode = prefs.getInt("dict_mode", 0).coerceIn(0, DictionaryConnector.MODE_TITLES.size - 1)
+        val label = TextView(this).apply {
+            text = "منبع تبدیل (فرهنگ واژگان)"
+            textSize = 11f
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appSecondaryText))
+            setPadding(0, 16, 0, 2)
+        }
+        val modeAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, DictionaryConnector.MODE_TITLES)
+        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val modeSpinner = Spinner(this).apply {
+            adapter = modeAdapter
+            setSelection(dictMode)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                    if (position != dictMode) {
+                        dictMode = position
+                        prefs.edit().putInt("dict_mode", position).apply()
+                        updateOutput()
+                    }
+                }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+        }
+        val addButton = Button(this).apply {
+            text = "ثبت این واژه در فرهنگ واژگان"
+            isAllCaps = false
+            setOnClickListener { addToDictionary() }
+        }
+        parent.addView(label, idx)
+        parent.addView(modeSpinner, idx + 1)
+        parent.addView(addButton, idx + 2)
+    }
+
+    private fun addToDictionary() {
+        val script = currentScript()
+        val raw = input.text.toString().trim()
+        val term = when {
+            directResult != null -> directResult.orEmpty()
+            dictMode == DictionaryConnector.MODE_PHONETIC -> ScriptConverter.convert(raw, script)
+            else -> lastResult
+        }.trim()
+        if (term.isBlank()) {
+            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent(this, AddEditWordActivity::class.java)
+                .putExtra(AddEditWordActivity.EXTRA_TERM, term)
+                .putExtra(AddEditWordActivity.EXTRA_PHONETIC, if (directResult != null) "" else raw)
+                .putExtra(AddEditWordActivity.EXTRA_SCRIPT_INDEX, spinner.selectedItemPosition)
+        )
+    }
+
     private fun updateOutput() {
         val script = currentScript()
+        if (directResult == null && dictMode != DictionaryConnector.MODE_RULES) {
+            dictJob?.cancel()
+            val text = input.text.toString()
+            val mode = dictMode
+            dictJob = lifecycleScope.launch {
+                lastResult = DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode)
+                applyOutput(script)
+            }
+            return
+        }
         lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script)
+        applyOutput(script)
+    }
 
+    private fun applyOutput(script: AncientScript) {
         output.text = AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         TextSettingsApplier.apply(output, TextSettings.load(this))
