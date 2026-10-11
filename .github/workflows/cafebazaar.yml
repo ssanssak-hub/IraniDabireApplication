@@ -1,0 +1,61 @@
+name: Upload to Cafe Bazaar
+
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Build dabire irani application"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Find release and download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_EVENT_TAG"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq "[.[] | select(.draft == false and .prerelease == false and (.tag_name | endswith(\".$BUILD_RUN_NUMBER\")))] | .[0].tag_name // empty")
+          else
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+
+          if [ -z "${TAG:-}" ]; then
+            echo "Release مربوط به این اجرا پیدا نشد."
+            exit 1
+          fi
+
+          echo "Release: $TAG"
+
+          mkdir -p dist
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "dabire_irani_iranian_script.apk" \
+            --dir dist
+
+          test -s dist/dabire_irani_iranian_script.apk
+
+      - name: Upload to Cafe Bazaar
+        uses: matinzd/cafebazaar-release@v1
+        with:
+          cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          app_file: dist/dabire_irani_iranian_script.apk
+          auto_publish: true
+          changelog_fa: "به‌روزرسانی و رفع اشکال"
