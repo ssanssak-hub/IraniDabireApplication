@@ -1,0 +1,139 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
+/** ورود، ثبت‌نام، بازیابی گذرواژه، خروج و حذف حساب (Email/Password). */
+class AuthActivity : BaseDictActivity() {
+
+    private lateinit var content: LinearLayout
+    private var registerMode = false
+    private var busy = false
+
+    override fun screenTitle(): String = "حساب کاربری"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(24))
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(content, -1, -2)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        render()
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        if (AuthRepository.isSignedIn()) renderSignedIn() else renderForm()
+    }
+
+    private fun renderSignedIn() {
+        content.addView(label("وارد شده‌اید", 12f, secondary = true, center = true))
+        content.addView(label(AuthRepository.displayName(), 17f, bold = true, center = true), lp(6))
+        content.addView(label(AuthRepository.email(), 12.5f, secondary = true, center = true), lp(2))
+        lifecycleScope.launch {
+            if (AuthRepository.isAdmin()) {
+                content.addView(label("نقش: ادمین", 12.5f, center = true), lp(8))
+            }
+        }
+        content.addView(
+            label(
+                "واژه‌هایی که برای نمایش عمومی می‌فرستید پس از بررسی ادمین منتشر می‌شوند.",
+                11.5f, secondary = true, center = true
+            ),
+            lp(10)
+        )
+        content.addView(button("خروج از حساب") {
+            AuthRepository.logout()
+            render()
+        }, lp(18))
+        content.addView(button("حذف حساب کاربری", filled = false) { confirmDelete() }, lp(8))
+    }
+
+    private fun renderForm() {
+        content.addView(label(if (registerMode) "ثبت‌نام" else "ورود", 18f, bold = true, center = true))
+        val nameBox = input("نام نمایشی")
+        val emailBox = input("ایمیل").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val passBox = input("گذرواژه (دست‌کم ۶ نویسه)").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        if (registerMode) content.addView(nameBox, lp(14))
+        content.addView(emailBox, lp(if (registerMode) 8 else 14))
+        content.addView(passBox, lp(8))
+
+        content.addView(button(if (registerMode) "ساخت حساب" else "ورود") {
+            submit(nameBox, emailBox, passBox)
+        }, lp(14))
+        content.addView(
+            button(if (registerMode) "حساب دارم؛ ورود" else "حساب ندارم؛ ثبت‌نام", filled = false) {
+                registerMode = !registerMode
+                render()
+            },
+            lp(6)
+        )
+        if (!registerMode) {
+            content.addView(button("فراموشی گذرواژه", filled = false) {
+                val email = emailBox.text.toString().trim()
+                if (email.isEmpty()) {
+                    emailBox.error = "ایمیل را بنویسید"
+                } else {
+                    lifecycleScope.launch {
+                        runSafely { AuthRepository.resetPassword(email) }
+                            .onSuccess { toast("اگر حسابی با این ایمیل باشد، پیوند بازیابی ارسال شد.") }
+                            .onFailure { toast(friendlyError(it)) }
+                    }
+                }
+            }, lp(6))
+        }
+        content.addView(
+            label("برای جستجو و استفاده از واژگان لازم نیست وارد شوید؛ ورود فقط برای ارسال واژه به فضای عمومی است.", 11f, secondary = true, center = true),
+            lp(14)
+        )
+    }
+
+    private fun submit(nameBox: EditText, emailBox: EditText, passBox: EditText) {
+        if (busy) return
+        val email = emailBox.text.toString().trim()
+        val pass = passBox.text.toString()
+        val name = nameBox.text.toString().trim()
+        if (email.isEmpty()) { emailBox.error = "ایمیل را بنویسید"; return }
+        if (pass.length < 6) { passBox.error = "دست‌کم ۶ نویسه"; return }
+        if (registerMode && name.isEmpty()) { nameBox.error = "نام را بنویسید"; return }
+        busy = true
+        lifecycleScope.launch {
+            val r = runSafely {
+                if (registerMode) AuthRepository.register(email, pass, name) else AuthRepository.login(email, pass)
+            }
+            busy = false
+            r.onSuccess {
+                toast(if (registerMode) "حساب ساخته شد" else "وارد شدید")
+                render()
+            }.onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    private fun confirmDelete() {
+        AlertDialog.Builder(this)
+            .setTitle("حذف حساب")
+            .setMessage("حساب و اطلاعات کاربری شما حذف می‌شود. این کار برگشت‌پذیر نیست. ادامه می‌دهید؟")
+            .setPositiveButton("حذف") { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { AuthRepository.deleteAccount() }
+                        .onSuccess { toast("حساب حذف شد"); render() }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+}

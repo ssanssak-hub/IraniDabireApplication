@@ -1,0 +1,319 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.AncientScript
+import com.example.persianfontkeyboard.ScriptConverter
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/** فرم افزودن / ویرایش واژه (فیلدهای اجباری و اختیاری مطابق سند). */
+class AddEditWordActivity : BaseDictActivity() {
+
+    companion object {
+        const val EXTRA_WORD_ID = "word_id"
+        const val EXTRA_DICT_ID = "dict_id"
+        const val EXTRA_TERM = "term"
+        const val EXTRA_PHONETIC = "phonetic"
+        const val EXTRA_SCRIPT_INDEX = "script_index"
+        private const val PREFS = "dictionary_prefs"
+    }
+
+    private lateinit var repo: DictionaryRepository
+    private lateinit var dictSpinner: Spinner
+    private lateinit var langSpinner: Spinner
+    private lateinit var posSpinner: Spinner
+    private lateinit var termBox: EditText
+    private lateinit var farsiBox: EditText
+    private lateinit var englishBox: EditText
+    private lateinit var phoneticBox: EditText
+    private lateinit var scriptBox: EditText
+    private lateinit var etymologyBox: EditText
+    private lateinit var notesBox: EditText
+    private lateinit var examplesBox: EditText
+    private lateinit var synonymsBox: EditText
+    private lateinit var antonymsBox: EditText
+    private lateinit var tagsBox: EditText
+    private lateinit var keywordsBox: EditText
+    private lateinit var audioBox: EditText
+    private lateinit var imageBox: EditText
+    private lateinit var submitCheck: CheckBox
+
+    private var dicts: List<DictionaryEntity> = emptyList()
+    private var editing: WordEntity? = null
+    private var selectedScript: AncientScript? = null
+
+    override fun screenTitle(): String =
+        if (intent.hasExtra(EXTRA_WORD_ID)) "ویرایش واژه" else "افزودن واژه"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        repo = DictionaryRepository.get(this)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(24))
+        }
+        val scroll = ScrollView(this)
+        scroll.isFillViewport = false
+        scroll.addView(content, -1, -2)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        fun field(title: String, box: android.view.View, top: Int = 10) {
+            content.addView(label(title, 11.5f, secondary = true), lp(top))
+            content.addView(box, lp(3))
+        }
+
+        dictSpinner = spinner(listOf("…"))
+        langSpinner = spinner(languageLabels())
+        posSpinner = spinner(listOf("— نامشخص —") + PartsOfSpeech.all)
+
+        termBox = input("واژه به خط اصلی (اجباری)").apply { textSize = 22f; typeface = glyphTypeface }
+        farsiBox = input("ترجمهٔ فارسی (اجباری)")
+        englishBox = input("ترجمهٔ انگلیسی")
+        phoneticBox = input("آوانگاری (مثلاً adam)")
+        scriptBox = input("دبیره (خط) — مثلاً میخی پارسی باستان")
+        etymologyBox = input("ریشه‌شناسی")
+        notesBox = input("یادداشت", 2)
+        examplesBox = input("مثال‌ها (هر مثال در یک خط)", 3)
+        synonymsBox = input("مترادف‌ها (با ویرگول جدا کنید)")
+        antonymsBox = input("متضادها (با ویرگول جدا کنید)")
+        tagsBox = input("برچسب‌ها (با ویرگول جدا کنید)")
+        keywordsBox = input("کلمات کلیدی اضافهٔ جستجو (اختیاری)")
+        audioBox = input("نشانی فایل صوتی تلفظ (https، اختیاری)")
+        imageBox = input("نشانی تصویر مرتبط (https، اختیاری)")
+
+        val appKeyboard = AppKeyboardAttach(
+            this, root,
+            listOf(
+                termBox, farsiBox, englishBox, phoneticBox, scriptBox,
+                etymologyBox, notesBox, examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox,
+                audioBox, imageBox
+            )
+        )
+        content.addView(appKeyboard.toggleButton(), lp(0))
+        field("ذخیره در دیکشنری", dictSpinner, 10)
+        field("زبان *", langSpinner)
+        field("واژه *", termBox)
+
+        val scriptRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        scriptRow.addView(button("انتخاب دبیره", filled = false) { pickScript() }, LinearLayout.LayoutParams(0, -2, 1f))
+        scriptRow.addView(
+            button("ساخت خط از آوانگاری", filled = false) { convertFromPhonetic() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        content.addView(scriptRow, lp(4))
+        content.addView(
+            label(
+                "متن باستانی را می‌توانید از ویرایشگر اصلی یا مبدل برنامه کپی و اینجا بچسبانید. " +
+                    "در دبیره‌های آبجدی (پهلوی، آرامی…) ممکن است «ساخت خط» به اسکلت همخوانی نیاز داشته باشد.",
+                10.5f, secondary = true
+            ),
+            lp(2)
+        )
+
+        field("ترجمهٔ فارسی *", farsiBox)
+        field("دبیره (خط) *", scriptBox)
+        field("آوانگاری", phoneticBox)
+        field("ترجمهٔ انگلیسی", englishBox)
+        field("نوع واژه", posSpinner)
+        field("ریشه‌شناسی", etymologyBox)
+        field("یادداشت", notesBox)
+        field("مثال‌ها", examplesBox)
+        field("مترادف‌ها", synonymsBox)
+        field("متضادها", antonymsBox)
+        field("برچسب‌ها", tagsBox)
+        field("کلمات کلیدی جستجو", keywordsBox)
+        field("فایل صوتی تلفظ", audioBox)
+        field("تصویر", imageBox)
+
+        submitCheck = CheckBox(this).apply {
+            text = "ارسال برای نمایش عمومی (پس از بررسی ادمین)"
+            textSize = 12.5f
+            setTextColor(textColor())
+        }
+        content.addView(submitCheck, lp(14))
+        content.addView(
+            label("ارسال نیاز به ورود به حساب دارد. واژهٔ شما همیشه در دیکشنری محلی خودتان هم ذخیره می‌شود.", 10.5f, secondary = true),
+            lp(0)
+        )
+        content.addView(button("ذخیره") { save() }, lp(14))
+
+        lifecycleScope.launch { loadData() }
+    }
+
+    private suspend fun loadData() {
+        dicts = repo.editableDictionaries()
+        dictSpinner.adapter = ThemedSpinnerAdapter(
+            this, dicts.map { it.name }, textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
+        )
+
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val wordId = intent.getStringExtra(EXTRA_WORD_ID)
+        val w = if (wordId != null) repo.word(wordId) else null
+        editing = w
+
+        if (w != null) {
+            dictSpinner.setSelection(dicts.indexOfFirst { it.id == w.dictionaryId }.coerceAtLeast(0))
+            langSpinner.setSelection(LanguageCatalog.all.indexOfFirst { it.id == w.language }.coerceAtLeast(0))
+            termBox.setText(w.term)
+            farsiBox.setText(w.farsi)
+            englishBox.setText(w.english)
+            phoneticBox.setText(w.phonetic)
+            scriptBox.setText(w.script)
+            posSpinner.setSelection(PartsOfSpeech.all.indexOf(w.partOfSpeech) + 1)
+            etymologyBox.setText(w.etymology)
+            notesBox.setText(w.notes)
+            examplesBox.setText(w.examples.joinToString("\n"))
+            synonymsBox.setText(w.synonyms.joinToString("، "))
+            antonymsBox.setText(w.antonyms.joinToString("، "))
+            tagsBox.setText(w.tags.joinToString("، "))
+            audioBox.setText(w.audioUrl)
+            imageBox.setText(w.imageUrl)
+            val auto = TextNormalizer.autoTerms(w).toSet()
+            keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
+            selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
+            submitCheck.isEnabled = false
+            submitCheck.text = "ارسال عمومی فقط هنگام افزودن واژهٔ جدید ممکن است"
+        } else {
+            val wantedDict = intent.getStringExtra(EXTRA_DICT_ID).orEmpty()
+            val di = dicts.indexOfFirst { it.id == wantedDict }
+            if (di >= 0) dictSpinner.setSelection(di)
+            val lastLang = prefs.getString("last_language", "old_persian")
+            langSpinner.setSelection(LanguageCatalog.all.indexOfFirst { it.id == lastLang }.coerceAtLeast(0))
+            intent.getStringExtra(EXTRA_TERM)?.let { termBox.setText(it) }
+            scriptBox.setText(LanguageCatalog.all[langSpinner.selectedItemPosition].script)
+            intent.getStringExtra(EXTRA_PHONETIC)?.takeIf { it.isNotBlank() }?.let { phoneticBox.setText(it) }
+            val si = intent.getIntExtra(EXTRA_SCRIPT_INDEX, -1)
+            val all = AncientScript.values()
+            if (si in all.indices) {
+                selectedScript = all[si]
+                scriptBox.setText(all[si].title)
+                langSpinner.setSelection(
+                    LanguageCatalog.all.indexOfFirst { it.id == repo.languageIdFor(all[si]) }.coerceAtLeast(0)
+                )
+            }
+        }
+    }
+
+    private fun pickScript() {
+        val scripts = AncientScript.values()
+        val names = (scripts.map { it.title } + "سایر (خودم می‌نویسم)").toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("انتخاب دبیره")
+            .setItems(names) { _, i ->
+                if (i < scripts.size) {
+                    selectedScript = scripts[i]
+                    scriptBox.setText(scripts[i].title)
+                } else {
+                    selectedScript = null
+                    scriptBox.requestFocus()
+                }
+            }
+            .show()
+    }
+
+    private fun convertFromPhonetic() {
+        val s = selectedScript
+        val ph = phoneticBox.text.toString().trim()
+        when {
+            s == null -> toast("اول «انتخاب دبیره» را بزنید و یکی از دبیره‌های برنامه را برگزینید.")
+            ph.isEmpty() -> toast("اول آوانگاری (لاتین) را بنویسید.")
+            else -> {
+                val out = try { ScriptConverter.convert(ph, s) } catch (e: Exception) { "" }
+                if (out.isBlank()) toast("تبدیل ممکن نشد.") else termBox.setText(out)
+            }
+        }
+    }
+
+    private fun csv(box: EditText): List<String> =
+        box.text.toString().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun save() {
+        val term = termBox.text.toString().trim()
+        val farsi = farsiBox.text.toString().trim()
+        val script = scriptBox.text.toString().trim()
+        if (term.isEmpty()) { termBox.error = "واژه را بنویسید"; return }
+        if (farsi.isEmpty()) { farsiBox.error = "ترجمهٔ فارسی را بنویسید"; return }
+        if (script.isEmpty()) { scriptBox.error = "دبیره را مشخص کنید"; return }
+        val dict = dicts.getOrNull(dictSpinner.selectedItemPosition)
+        if (dict == null) { toast("دیکشنری انتخاب نشده است."); return }
+        val audio = audioBox.text.toString().trim()
+        val image = imageBox.text.toString().trim()
+        if (audio.isNotEmpty() && !audio.startsWith("https://")) { audioBox.error = "نشانی باید با https:// شروع شود"; return }
+        if (image.isNotEmpty() && !image.startsWith("https://")) { imageBox.error = "نشانی باید با https:// شروع شود"; return }
+        if (submitCheck.isChecked && submitCheck.isEnabled && !AuthRepository.isSignedIn()) {
+            toast("برای ارسال عمومی باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+
+        val lang = LanguageCatalog.all[langSpinner.selectedItemPosition]
+        val old = editing
+        val now = System.currentTimeMillis()
+        val pos = if (posSpinner.selectedItemPosition == 0) "" else PartsOfSpeech.all[posSpinner.selectedItemPosition - 1]
+        val word = WordEntity(
+            id = old?.id ?: UUID.randomUUID().toString(),
+            dictionaryId = dict.id,
+            term = term,
+            farsi = farsi,
+            english = englishBox.text.toString().trim(),
+            phonetic = phoneticBox.text.toString().trim(),
+            language = lang.id,
+            script = script,
+            partOfSpeech = pos,
+            etymology = etymologyBox.text.toString().trim(),
+            notes = notesBox.text.toString().trim(),
+            examples = examplesBox.text.toString().split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+            synonyms = csv(synonymsBox),
+            antonyms = csv(antonymsBox),
+            tags = csv(tagsBox),
+            audioUrl = audio,
+            imageUrl = image,
+            status = "approved",
+            contributorId = AuthRepository.currentUser()?.uid ?: "local",
+            createdAt = old?.createdAt ?: now,
+            updatedAt = now
+        ).reindexed(csv(keywordsBox))
+
+        lifecycleScope.launch {
+            val isDup = repo.hasDuplicate(dict.id, word.termKey, word.id)
+            if (isDup) {
+                AlertDialog.Builder(this@AddEditWordActivity)
+                    .setMessage("این واژه از قبل در این دیکشنری هست. باز هم ذخیره شود؟")
+                    .setPositiveButton("ذخیره") { _, _ -> lifecycleScope.launch { commit(word, lang.id) } }
+                    .setNegativeButton("انصراف", null)
+                    .show()
+            } else {
+                commit(word, lang.id)
+            }
+        }
+    }
+
+    private suspend fun commit(word: WordEntity, langId: String) {
+        repo.saveWord(word)
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last_language", langId).apply()
+
+        if (submitCheck.isChecked && submitCheck.isEnabled) {
+            val admin = AuthRepository.isAdmin()
+            runSafely { DictionaryRemote.submitWord(word, admin) }
+                .onSuccess { status ->
+                    toast(if (status == "approved") "واژه منتشر شد" else "واژه برای بررسی ارسال شد")
+                }
+                .onFailure {
+                    toast("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(it)}")
+                }
+        } else {
+            toast("ذخیره شد")
+        }
+        finish()
+    }
+}

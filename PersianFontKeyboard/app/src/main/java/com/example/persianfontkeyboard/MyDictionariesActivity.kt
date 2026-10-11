@@ -1,0 +1,424 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.R
+import kotlinx.coroutines.launch
+
+/** دیکشنری‌های من: مشاهده، ساخت، ویرایش، حذف، ورود از فایل JSON و خروجی JSON. */
+class MyDictionariesActivity : BaseDictActivity() {
+
+    companion object {
+        const val EXTRA_ACTION = "action"
+        const val ACTION_CREATE = "create"
+        const val ACTION_IMPORT = "import"
+    }
+
+    private lateinit var repo: DictionaryRepository
+    private lateinit var list: LinearLayout
+    private var exportTarget: DictionaryEntity? = null
+
+    override fun screenTitle(): String = "دیکشنری‌های من"
+
+    private val importLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) startImport(uri)
+        }
+
+    private val exportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            val d = exportTarget
+            if (uri != null && d != null) {
+                lifecycleScope.launch {
+                    runSafely { repo.exportJson(d.id, uri) }
+                        .onSuccess { toast("$it واژه در فایل ذخیره شد") }
+                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+        }
+
+    private val exportCsvLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+            val d = exportTarget
+            if (uri != null && d != null) {
+                lifecycleScope.launch {
+                    runSafely { repo.exportCsv(d.id, uri) }
+                        .onSuccess { toast("$it واژه در فایل CSV ذخیره شد") }
+                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        repo = DictionaryRepository.get(this)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(24))
+        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(button("＋ دیکشنری جدید") { showEditDialog(null) }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(
+            button("ورود از فایل JSON / CSV", filled = false) { importLauncher.launch(arrayOf("*/*")) },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        content.addView(actions, lp())
+        content.addView(button("بازیابی دیکشنری‌ها از حساب", filled = false) { showRestore() }, lp(4))
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(list, lp(8))
+
+        val scroll = ScrollView(this)
+        scroll.addView(content, -1, -2)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        if (savedInstanceState == null) {
+            when (intent.getStringExtra(EXTRA_ACTION)) {
+                ACTION_CREATE -> showEditDialog(null)
+                ACTION_IMPORT -> importLauncher.launch(arrayOf("*/*"))
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    private fun kindTitle(kind: String) = when (kind) {
+        DictKind.OFFICIAL -> "رسمی"
+        DictKind.PERSONAL -> "شخصی"
+        DictKind.IMPORTED -> "واردشده"
+        DictKind.DOWNLOADED -> "دانلودشده (رسمی)"
+        else -> "اشتراکی (کش)"
+    }
+
+    private fun refresh() {
+        lifecycleScope.launch {
+            repo.ensureSeeded()
+            val all = repo.allDictionaries()
+            list.removeAllViews()
+            for (item in all) {
+                val d = item.dictionary
+                val c = card().apply { setOnClickListener { openDictionary(d) } }
+                c.addView(label(d.name, 15f, bold = true))
+                val sub = listOf(
+                    kindTitle(d.kind),
+                    "${item.wordCount} واژه",
+                    if (d.language == "multi") "چندزبانه" else LanguageCatalog.displayName(d.language)
+                ).filter { it.isNotBlank() }.joinToString("  ·  ")
+                c.addView(label(sub, 11.5f, secondary = true), lp(2))
+                if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
+                val row = LinearLayout(this@MyDictionariesActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(button("مشاهده", filled = false) { openDictionary(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button("گزینه‌ها") { showOptions(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                c.addView(row, lp(6))
+                list.addView(c, lp(8))
+            }
+        }
+    }
+
+    private fun openDictionary(d: DictionaryEntity) {
+        startActivity(
+            Intent(this, WordSearchActivity::class.java)
+                .putExtra(WordSearchActivity.EXTRA_DICT_ID, d.id)
+        )
+    }
+
+    private fun showOptions(d: DictionaryEntity) {
+        val options = ArrayList<Pair<String, () -> Unit>>()
+        if (d.canEdit()) {
+            options.add("افزودن واژه" to {
+                startActivity(
+                    Intent(this, AddEditWordActivity::class.java)
+                        .putExtra(AddEditWordActivity.EXTRA_DICT_ID, d.id)
+                )
+            })
+            options.add("ویرایش اطلاعات دیکشنری" to { showEditDialog(d) })
+            options.add("پشتیبان‌گیری در حساب (همگام‌سازی گوشی‌ها)" to { backup(d) })
+            options.add("انتشار عمومی (با تأیید ادمین)" to { confirmPublish(d) })
+            if (DictionaryPublisher.remoteId(this, d.id) != null) {
+                options.add("وضعیت انتشار / پس‌گرفتن" to { showPublishStatus(d) })
+            }
+        }
+        options.add("خروجی فایل JSON" to {
+            exportTarget = d
+            exportLauncher.launch(repo.suggestedFileName(d))
+        })
+        options.add("خروجی فایل CSV" to {
+            exportTarget = d
+            exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
+        })
+        options.add("خروجی PDF" to {
+            startActivity(
+                Intent(this, PdfExportActivity::class.java)
+                    .putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id)
+            )
+        })
+        if (d.kind != DictKind.OFFICIAL) {
+            options.add("حذف دیکشنری" to { confirmDelete(d) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle(d.name)
+            .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
+            .show()
+    }
+
+    private fun needLogin(): Boolean {
+        if (AuthRepository.isSignedIn()) return false
+        toast("ابتدا وارد حساب شوید.")
+        startActivity(Intent(this, AuthActivity::class.java))
+        return true
+    }
+
+    private fun backup(d: DictionaryEntity) {
+        if (needLogin()) return
+        lifecycleScope.launch {
+            toast("در حال پشتیبان‌گیری…")
+            runSafely { CloudBackup.backup(d, repo.wordsOf(d.id)) }
+                .onSuccess { toast("$it واژه در حساب شما ذخیره شد") }
+                .onFailure { toast("پشتیبان‌گیری ناموفق بود: ${friendlyError(it)}") }
+        }
+    }
+
+    private fun showRestore() {
+        if (needLogin()) return
+        lifecycleScope.launch {
+            runSafely { CloudBackup.list() }
+                .onSuccess { list ->
+                    if (list.isEmpty()) {
+                        toast("پشتیبانی در حساب شما نیست.")
+                        return@onSuccess
+                    }
+                    val names = list.map { "${it.name} (${it.wordCount} واژه)" }.toTypedArray()
+                    AlertDialog.Builder(this@MyDictionariesActivity)
+                        .setTitle("بازیابی از حساب")
+                        .setItems(names) { _, i -> restoreOrDelete(list[i]) }
+                        .setNegativeButton("بستن", null)
+                        .show()
+                }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    private fun restoreOrDelete(b: BackupInfo) {
+        AlertDialog.Builder(this)
+            .setTitle(b.name)
+            .setMessage("بازیابی، دیکشنری هم‌شناسه روی این گوشی را با نسخهٔ حساب جایگزین می‌کند.")
+            .setPositiveButton("بازیابی") { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CloudBackup.restore(this@MyDictionariesActivity, repo, b) }
+                        .onSuccess { toast("$it واژه بازیابی شد"); refresh() }
+                        .onFailure { toast("بازیابی ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+            .setNeutralButton("حذف پشتیبان") { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CloudBackup.delete(b) }
+                        .onSuccess { toast("پشتیبان حذف شد") }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun confirmPublish(d: DictionaryEntity) {
+        if (!AuthRepository.isSignedIn()) {
+            toast("برای انتشار باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("انتشار عمومی")
+            .setMessage(
+                "«${d.name}» با همهٔ واژه‌هایش برای بررسی ادمین ارسال می‌شود و پس از تأیید همه می‌توانند آن را دانلود کنند.\n\n" +
+                    "با ارسال، تأیید می‌کنید محتوا را خودتان نوشته‌اید یا حق انتشارش را دارید و اجازهٔ استفادهٔ عمومی از آن را می‌دهید."
+            )
+            .setPositiveButton("ارسال") { _, _ ->
+                lifecycleScope.launch {
+                    toast("در حال ارسال…")
+                    runSafely { DictionaryPublisher.publish(this@MyDictionariesActivity, d, repo.wordsOf(d.id)) }
+                        .onSuccess { toast(if (it == "approved") "دیکشنری منتشر شد" else "برای بررسی ادمین ارسال شد") }
+                        .onFailure { toast("انتشار ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun showPublishStatus(d: DictionaryEntity) {
+        lifecycleScope.launch {
+            runSafely { DictionaryPublisher.remoteStatus(this@MyDictionariesActivity, d.id) }
+                .onSuccess { st ->
+                    if (st == null) {
+                        toast("این انتشار دیگر وجود ندارد.")
+                        return@onSuccess
+                    }
+                    val text = when (st.first) {
+                        "approved" -> "منتشر شده است."
+                        "rejected" -> "رد شده است.\nدلیل: ${st.second.ifBlank { "ثبت نشده" }}"
+                        else -> "در انتظار بررسی ادمین."
+                    }
+                    AlertDialog.Builder(this@MyDictionariesActivity)
+                        .setTitle("وضعیت انتشار")
+                        .setMessage(text)
+                        .setPositiveButton("پس‌گرفتن از انتشار") { _, _ ->
+                            lifecycleScope.launch {
+                                runSafely { DictionaryPublisher.withdraw(this@MyDictionariesActivity, d.id) }
+                                    .onSuccess { toast("از انتشار پس گرفته شد") }
+                                    .onFailure { toast(friendlyError(it)) }
+                            }
+                        }
+                        .setNegativeButton("بستن", null)
+                        .show()
+                }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    private fun confirmDelete(d: DictionaryEntity) {
+        AlertDialog.Builder(this)
+            .setMessage("«${d.name}» با همهٔ واژه‌هایش حذف شود؟ این کار برگشت‌پذیر نیست.")
+            .setPositiveButton("حذف") { _, _ ->
+                lifecycleScope.launch {
+                    repo.deleteDictionary(d.id)
+                    refresh()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    /** پنجرهٔ ساخت/ویرایش اطلاعات دیکشنری (گام اول ویزارد). */
+    private fun showEditDialog(existing: DictionaryEntity?) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val nameBox = EditText(this).apply { hint = "نام دیکشنری (اجباری)"; setText(existing?.name.orEmpty()) }
+        val descBox = EditText(this).apply { hint = "توضیحات (اختیاری)"; setText(existing?.description.orEmpty()) }
+        val langNames = listOf("چندزبانه / نامشخص") + languageLabels()
+        val langSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item, langNames)
+            val idx = LanguageCatalog.all.indexOfFirst { it.id == existing?.language }
+            setSelection(if (idx >= 0) idx + 1 else 0)
+        }
+        val dirSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("راست به چپ (RTL)", "چپ به راست (LTR)")
+            )
+            setSelection(if (existing?.direction == "ltr") 1 else 0)
+        }
+        val scriptBox = EditText(this).apply { hint = "دبیره / خط پیش‌فرض (اختیاری)"; setText(existing?.script.orEmpty()) }
+        box.addView(nameBox)
+        box.addView(descBox)
+        box.addView(TextView(this).apply { text = "زبان" })
+        box.addView(langSpinner)
+        box.addView(scriptBox)
+        box.addView(TextView(this).apply { text = "جهت نوشتار" })
+        box.addView(dirSpinner)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "دیکشنری جدید" else "ویرایش دیکشنری")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("ذخیره", null)
+            .setNegativeButton("انصراف", null)
+            .create()
+            .also { dlg ->
+                dlg.setOnShowListener {
+                    dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val name = nameBox.text.toString().trim()
+                        if (name.isEmpty()) {
+                            nameBox.error = "نام را بنویسید"
+                            return@setOnClickListener
+                        }
+                        val langId = if (langSpinner.selectedItemPosition == 0) "multi"
+                        else LanguageCatalog.all[langSpinner.selectedItemPosition - 1].id
+                        val dir = if (dirSpinner.selectedItemPosition == 1) "ltr" else "rtl"
+                        lifecycleScope.launch {
+                            if (existing == null) {
+                                repo.createDictionary(
+                                    name, descBox.text.toString().trim(), langId,
+                                    scriptBox.text.toString().trim(), dir,
+                                    AuthRepository.displayName()
+                                )
+                            } else {
+                                repo.saveDictionary(
+                                    existing.copy(
+                                        name = name,
+                                        description = descBox.text.toString().trim(),
+                                        language = langId,
+                                        script = scriptBox.text.toString().trim(),
+                                        direction = dir
+                                    )
+                                )
+                            }
+                            dlg.dismiss()
+                            refresh()
+                        }
+                    }
+                }
+                dlg.show()
+            }
+    }
+
+    // ------------------------------------------------------------ ورود از فایل
+
+    private fun startImport(uri: android.net.Uri) {
+        val fallback = (uri.lastPathSegment ?: "دیکشنری واردشده")
+            .substringAfterLast('/').removeSuffix(".json").ifBlank { "دیکشنری واردشده" }
+        lifecycleScope.launch {
+            runSafely { repo.parseImport(uri, fallback) }
+                .onSuccess { showImportPreview(it) }
+                .onFailure { toast(it.message ?: "فایل خوانده نشد.") }
+        }
+    }
+
+    private fun showImportPreview(p: ImportPreview) {
+        if (p.words.isEmpty()) {
+            toast("هیچ واژهٔ معتبری در فایل نبود. هر واژه دست‌کم به term و farsi (یا english) نیاز دارد.")
+            return
+        }
+        val sample = p.words.take(3).joinToString("\n") { "${it.term}  =  ${it.farsi.ifBlank { it.english }}" }
+        val msg = buildString {
+            append("نام: ${p.name}\n")
+            append("واژهٔ معتبر: ${p.words.size}\n")
+            if (p.invalid > 0) append("نامعتبر (نادیده): ${p.invalid}\n")
+            if (p.duplicatesInFile > 0) append("تکراری داخل فایل (نادیده): ${p.duplicatesInFile}\n")
+            append("\nنمونه:\n$sample")
+            if (p.existing != null) append("\n\nدیکشنری شخصی هم‌نامی وجود دارد؛ چه کنیم؟")
+        }
+        val b = AlertDialog.Builder(this).setTitle("پیش‌نمایش ورود").setMessage(msg)
+        if (p.existing != null) {
+            b.setPositiveButton("ادغام") { _, _ -> doImport(p, ImportMode.MERGE) }
+            b.setNeutralButton("جایگزینی") { _, _ -> doImport(p, ImportMode.REPLACE) }
+            b.setNegativeButton("نسخهٔ جدید") { _, _ -> doImport(p, ImportMode.NEW) }
+        } else {
+            b.setPositiveButton("وارد کن") { _, _ -> doImport(p, ImportMode.NEW) }
+            b.setNegativeButton("انصراف", null)
+        }
+        b.show()
+    }
+
+    private fun doImport(p: ImportPreview, mode: ImportMode) {
+        lifecycleScope.launch {
+            runSafely { repo.applyImport(p, mode) }
+                .onSuccess { (d, n) ->
+                    toast("$n واژه در «${d.name}» وارد شد")
+                    refresh()
+                }
+                .onFailure { toast("ورود ناموفق بود: ${it.message}") }
+        }
+    }
+}
