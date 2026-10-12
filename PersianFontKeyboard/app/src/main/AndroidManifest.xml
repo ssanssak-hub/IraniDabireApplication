@@ -51,6 +51,11 @@
             android:label="نوشتن روی عکس" />
 
         <activity
+            android:name=".ImageStudioLibraryActivity"
+            android:exported="false"
+            android:label="کتابخانه استودیوی عکس" />
+
+        <activity
             android:name=".FreeDesignActivity"
             android:exported="false"
             android:label="طراحی آزاد"
@@ -279,6 +284,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-    </application>
+        <activity android:name=".AudioStudioActivity" android:exported="false" android:label="تنظیم آهنگ" />
+</application>
 
 </manifest>
