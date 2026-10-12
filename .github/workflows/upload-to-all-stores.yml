@@ -403,12 +403,39 @@ jobs:
           pip install --quiet telethon
           python - <<'PY'
           import os, asyncio
-          from datetime import datetime
+          from datetime import datetime, timezone, timedelta
           from telethon import TelegramClient
           from telethon.sessions import StringSession
           from telethon.errors import MessageNotModifiedError
           from telethon.tl.types import PeerChannel, PeerChat, PeerUser
+              
+          # ═══ تاریخ شمسی ═══
+          def gregorian_to_jalali(gy, gm, gd):
+              """تبدیل تاریخ میلادی به شمسی بدون کتابخانهٔ خارجی"""
+              g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+              if gm > 2:
+                  gy2 = gy + 1
+              else:
+                  gy2 = gy
+              days = 355666 + (365 * gy) + ((gy2 + 3) // 4) - ((gy2 + 99) // 100) + ((gy2 + 399) // 400) + gd + g_d_m[gm - 1]
+              jy = -1595 + (33 * (days // 12053))
+              days %= 12053
+              jy += 4 * (days // 1461)
+              days %= 1461
+              if days > 365:
+                  jy += (days - 1) // 365
+                  days = (days - 1) % 365
+              if days < 186:
+                  jm = 1 + (days // 31)
+                  jd = 1 + (days % 31)
+              else:
+                  jm = 7 + ((days - 186) // 30)
+                  jd = 1 + ((days - 186) % 30)
+              return jy, jm, jd
 
+          MONTHS_FA = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+                       'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
+                       
           api_id = int(os.environ['API_ID'])
           api_hash = os.environ['API_HASH']
           bot_token = os.environ['BOT_TOKEN']
@@ -424,12 +451,26 @@ jobs:
               raise RuntimeError(f"فایل نسخه‌دار پیدا نشد: {file_path}")
 
           apk_size = f"{os.path.getsize(file_path) / (1024*1024):.1f} MB"
-
-          now = datetime.now().strftime('%Y-%m-%d %H:%M')
+          
+          # ⏰ زمان تهران + تاریخ شمسی
+          
+          tehran_tz = timezone(timedelta(hours=3, minutes=30))
+          now_tehran = datetime.now(tehran_tz)
+          jy, jm, jd = gregorian_to_jalali(now_tehran.year, now_tehran.month, now_tehran.day)
+          
+          def to_fa_digits(s):
+              """تبدیل اعداد لاتین به فارسی"""
+              table = str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹')
+              return str(s).translate(table)
+          
+          date_fa = f"{to_fa_digits(jd)} {MONTHS_FA[jm - 1]} {to_fa_digits(jy)}"
+          hour = to_fa_digits(now_tehran.strftime('%H:%M'))
+          full_time = f"{date_fa} — {hour}"
+          
           header = (
               f"📦 **دبیره ایرانی** | نسخه `{version_full}`\n"
               f"📊 حجم: **{apk_size}**\n"
-              f"📅 {now}\n"
+              f"📅 {full_time}\n"
               f"🔗 [📥 دانلود از GitHub]"
               f"(https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n"
               f"\n"
