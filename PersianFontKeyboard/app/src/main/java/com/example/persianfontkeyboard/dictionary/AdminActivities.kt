@@ -16,12 +16,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** پایهٔ صفحه‌های ادمین: ScrollView + فهرست + برچسب وضعیت؛ فقط برای ادمین. */
-abstract class AdminListActivity : BaseDictActivity() {
+/** پایهٔ صفحه‌های فهرستی: ScrollView + فهرست + برچسب وضعیت. */
+abstract class AdminListActivityBase : BaseDictActivity() {
     protected lateinit var list: LinearLayout
     protected lateinit var status: TextView
 
     protected abstract suspend fun load()
+
+    protected open fun requiresAdmin(): Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +39,10 @@ abstract class AdminListActivity : BaseDictActivity() {
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         addBarAction("تازه‌سازی") { reload() }
+    }
+
+    override fun onResume() {
+        super.onResume()
         reload()
     }
 
@@ -44,7 +50,7 @@ abstract class AdminListActivity : BaseDictActivity() {
         status.text = "در حال دریافت…"
         list.removeAllViews()
         lifecycleScope.launch {
-            if (!AuthRepository.isAdmin()) {
+            if (requiresAdmin() && !AuthRepository.isAdmin()) {
                 status.text = "این بخش فقط برای ادمین است."
                 return@launch
             }
@@ -52,8 +58,15 @@ abstract class AdminListActivity : BaseDictActivity() {
         }
     }
 
+    protected fun reloadNow() = reload()
+
     protected fun fmtDate(ms: Long): String =
         if (ms <= 0) "" else SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(ms))
+}
+
+/** پایهٔ صفحه‌های ادمین: مثل پایهٔ فهرستی ولی فقط برای ادمین. */
+abstract class AdminListActivity : AdminListActivityBase() {
+    override fun requiresAdmin(): Boolean = true
 }
 
 /** صفحهٔ اصلی پنل ادمین. */

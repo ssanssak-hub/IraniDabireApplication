@@ -186,22 +186,40 @@ interface WordDao {
     @Query("SELECT language, COUNT(*) AS cnt FROM words GROUP BY language")
     suspend fun countsByLanguage(): List<LangCount>
 
+    /**
+     * sort: 0 = آوانگاری، 1 = الفبایی فارسی (سه حرف اول با ترتیب الفبای فارسی)، 2 = تازه‌ترین، 3 = قدیمی‌ترین.
+     * alpha: رشتهٔ الفبای فارسی برای مرتب‌سازی.
+     */
     @Query(
         "SELECT * FROM words WHERE " +
             "(:dictId = '' OR dictionaryId = :dictId) AND " +
             "(:lang = '' OR language = :lang) AND " +
             "(:pos = '' OR partOfSpeech = :pos) AND " +
+            "(:script = '' OR script = :script) AND " +
             "(:q = '' OR searchBlob LIKE '%' || :q || '%') " +
-            "ORDER BY phonetic COLLATE NOCASE, farsi LIMIT :limit OFFSET :offset"
+            "ORDER BY " +
+            "CASE WHEN :sort = 2 THEN createdAt END DESC, " +
+            "CASE WHEN :sort = 3 THEN createdAt END ASC, " +
+            "CASE WHEN :sort = 1 THEN instr(:alpha, substr(REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک'),1,1)) END ASC, " +
+            "CASE WHEN :sort = 1 THEN instr(:alpha, substr(REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک'),2,1)) END ASC, " +
+            "CASE WHEN :sort = 1 THEN instr(:alpha, substr(REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک'),3,1)) END ASC, " +
+            "CASE WHEN :sort = 1 THEN farsi END ASC, " +
+            "phonetic COLLATE NOCASE, farsi LIMIT :limit OFFSET :offset"
     )
     suspend fun search(
         q: String,
         dictId: String,
         lang: String,
         pos: String,
+        script: String,
+        sort: Int,
+        alpha: String,
         limit: Int,
         offset: Int
     ): List<WordEntity>
+
+    @Query("SELECT DISTINCT script FROM words WHERE script != '' ORDER BY script")
+    suspend fun distinctScripts(): List<String>
 }
 
 @Database(entities = [DictionaryEntity::class, WordEntity::class], version = 1, exportSchema = false)

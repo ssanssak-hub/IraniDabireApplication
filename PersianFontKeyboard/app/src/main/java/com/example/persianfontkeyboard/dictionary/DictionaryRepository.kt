@@ -41,6 +41,7 @@ class DictionaryRepository private constructor(private val app: Context) {
         const val DEFAULT_PERSONAL_ID = "personal_default"
         private const val SEED_VERSION = 1
         private const val PREFS = "dictionary_prefs"
+        const val PERSIAN_ALPHABET = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
 
         @Volatile
         private var instance: DictionaryRepository? = null
@@ -118,10 +119,37 @@ class DictionaryRepository private constructor(private val app: Context) {
         pos: String,
         dictId: String,
         limit: Int,
-        offset: Int
+        offset: Int,
+        sort: Int = 0,
+        script: String = ""
     ): List<WordEntity> {
         val q = TextNormalizer.normalize(query).replace("%", "").replace("_", "")
-        return wordDao.search(q, dictId, language, pos, limit, offset)
+        return wordDao.search(q, dictId, language, pos, script, sort, PERSIAN_ALPHABET, limit, offset)
+    }
+
+    /** دبیره‌هایی که واقعاً در دیتابیس واژه دارند (برای فیلتر جستجو). */
+    suspend fun scripts(): List<String> = wordDao.distinctScripts()
+
+    // ---- متن خروجی (برای اشتراک‌گذاری بدون فایل انتخابی)
+    suspend fun jsonText(dictId: String): String = withContext(Dispatchers.IO) {
+        val d = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val words = wordDao.allIn(dictId)
+        val df = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        DictionaryJson.toJson(
+            DictFile(
+                dictionary = DictMeta(
+                    name = d.name, description = d.description,
+                    language = if (d.language == "multi") "multi" else LanguageCatalog.label(d.language),
+                    script = d.script, direction = d.direction, version = d.version,
+                    createdAt = df.format(Date(d.createdAt)), author = d.authorName, wordCount = words.size
+                ),
+                words = words.map { DictionaryJson.fromWord(it) }
+            )
+        )
+    }
+
+    suspend fun csvText(dictId: String): String = withContext(Dispatchers.IO) {
+        "\uFEFF" + DictionaryCsv.toCsv(wordDao.allIn(dictId))
     }
 
     /**

@@ -1,0 +1,130 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.example.persianfontkeyboard.AncientGlyphs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * اشتراک‌گذاری پیشرفتهٔ یک دیکشنری با Share Intent: فایل JSON (قابل ورود مستقیم در اپ گیرنده)،
+ * CSV، PDF و متن ساده؛ می‌شود چند قالب را هم‌زمان فرستاد.
+ */
+object DictionaryShare {
+    const val FMT_JSON = "json"
+    const val FMT_CSV = "csv"
+    const val FMT_PDF = "pdf"
+    const val FMT_TEXT = "text"
+
+    val FORMAT_TITLES = listOf(
+        FMT_JSON to "فایل JSON (کامل؛ با «باز کردن با» در اپ گیرنده وارد می‌شود)",
+        FMT_CSV to "فایل CSV (اکسل و Google Sheets)",
+        FMT_PDF to "فایل PDF (برای چاپ و مطالعه)",
+        FMT_TEXT to "متن ساده (فهرست واژه‌ها در پیام)"
+    )
+
+    private const val MAX_TEXT_WORDS = 150
+    private const val MAX_TEXT_CHARS = 6000
+
+    private fun dir(c: Context) = File(c.cacheDir, "shared").apply { mkdirs() }
+
+    fun textSummary(d: DictionaryEntity, words: List<WordEntity>): String {
+        val sb = StringBuilder()
+        val lang = if (d.language == "multi") "چندزبانه" else LanguageCatalog.displayName(d.language)
+        sb.append("📚 «${d.name}» — ${words.size} واژه")
+        if (lang.isNotBlank()) sb.append(" ($lang)")
+        sb.append('\n')
+        if (d.description.isNotBlank()) sb.append(d.description).append('\n')
+        sb.append('\n')
+        var shown = 0
+        for (w in words) {
+            val line = buildString {
+                append(w.term)
+                if (w.phonetic.isNotBlank()) append("  (").append(w.phonetic).append(")")
+                append("  =  ").append(w.farsi.ifBlank { w.english })
+                append('\n')
+            }
+            if (shown >= MAX_TEXT_WORDS || sb.length + line.length > MAX_TEXT_CHARS) break
+            sb.append(line)
+            shown++
+        }
+        if (shown < words.size) sb.append("\n… و ${words.size - shown} واژهٔ دیگر (برای فهرست کامل فایل JSON یا PDF را بفرستید)\n")
+        sb.append("\nساخته‌شده با اپ «دبیره ایرانی» — فرهنگ واژگان")
+        return sb.toString()
+    }
+
+    /** فایل‌های قالب‌های خواسته‌شده را در کش می‌سازد و آدرس FileProvider آن‌ها را برمی‌گرداند. */
+    private suspend fun makeFiles(
+        c: Context, repo: DictionaryRepository, d: DictionaryEntity, formats: Set<String>
+    ): List<Uri> = withContext(Dispatchers.IO) {
+        val uris = ArrayList<Uri>()
+        fun uriOf(f: File) = FileProvider.getUriForFile(c, "${c.packageName}.fileprovider", f)
+        if (FMT_JSON in formats) {
+            val f = File(dir(c), repo.suggestedFileName(d, "json"))
+            f.writeText(repo.jsonText(d.id), Charsets.UTF_8)
+            uris.add(uriOf(f))
+        }
+        if (FMT_CSV in formats) {
+            val f = File(dir(c), repo.suggestedFileName(d, "csv"))
+            f.writeText(repo.csvText(d.id), Charsets.UTF_8)
+            uris.add(uriOf(f))
+        }
+        if (FMT_PDF in formats) {
+            val glyph = AncientGlyphs.baseTypeface(c) ?: Typeface.DEFAULT
+            val date = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
+            val opts = PdfOptions(
+                title = d.name,
+                subtitle = listOf(d.authorName, date).filter { it.isNotBlank() }.joinToString("  ·  "),
+                fields = setOf("term", "phonetic", "farsi", "english")
+            )
+            val f = File(dir(c), repo.suggestedFileName(d, "pdf"))
+            FileOutputStream(f).use { PdfExporter(opts, glyph, glyph).export(repo.wordsOf(d.id), it) }
+            uris.add(uriOf(f))
+        }
+        uris
+    }
+
+    /** Intent آمادهٔ chooser را می‌سازد. */
+    suspend fun buildIntent(
+        c: Context, repo: DictionaryRepository, d: DictionaryEntity, formats: Set<String>
+    ): Intent {
+        val words = repo.wordsOf(d.id)
+        if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
+        val uris = makeFiles(c, repo, d, formats - FMT_TEXT)
+        val text = if (FMT_TEXT in formats) textSummary(d, words) else null
+
+        val intent = when {
+            uris.isEmpty() -> Intent(Intent.ACTION_SEND).setType("text/plain")
+            uris.size == 1 -> Intent(Intent.ACTION_SEND).apply {
+                type = when (uris[0].lastPathSegment?.substringAfterLast('.')) {
+                    "json" -> "application/json"
+                    "csv" -> "text/csv"
+                    else -> "application/pdf"
+                }
+                putExtra(Intent.EXTRA_STREAM, uris[0])
+            }
+            else -> Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            }
+        }
+        if (text != null) intent.putExtra(Intent.EXTRA_TEXT, text)
+        intent.putExtra(Intent.EXTRA_SUBJECT, "دیکشنری «${d.name}»")
+        if (uris.isNotEmpty()) {
+            val clip = ClipData.newRawUri("dictionary", uris[0])
+            for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+            intent.clipData = clip
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(intent, "اشتراک‌گذاری «${d.name}»")
+    }
+}

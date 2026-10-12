@@ -23,6 +23,7 @@ class AddEditWordActivity : BaseDictActivity() {
         const val EXTRA_DICT_ID = "dict_id"
         const val EXTRA_TERM = "term"
         const val EXTRA_PHONETIC = "phonetic"
+        const val EXTRA_PREFILL_JSON = "prefill_json"
         const val EXTRA_SCRIPT_INDEX = "script_index"
         private const val PREFS = "dictionary_prefs"
     }
@@ -192,6 +193,13 @@ class AddEditWordActivity : BaseDictActivity() {
             intent.getStringExtra(EXTRA_TERM)?.let { termBox.setText(it) }
             scriptBox.setText(LanguageCatalog.all[langSpinner.selectedItemPosition].script)
             intent.getStringExtra(EXTRA_PHONETIC)?.takeIf { it.isNotBlank() }?.let { phoneticBox.setText(it) }
+            intent.getStringExtra(EXTRA_PREFILL_JSON)?.let { js ->
+                val pre = try { com.google.gson.Gson().fromJson(js, WordEntity::class.java) } catch (e: Exception) { null }
+                if (pre != null) {
+                    fillFrom(pre)
+                    submitCheck.isChecked = true
+                }
+            }
             val si = intent.getIntExtra(EXTRA_SCRIPT_INDEX, -1)
             val all = AncientScript.values()
             if (si in all.indices) {
@@ -202,6 +210,26 @@ class AddEditWordActivity : BaseDictActivity() {
                 )
             }
         }
+    }
+
+    /** پرکردن فرم از یک واژهٔ ردشده برای اصلاح و ارسال دوباره. */
+    private fun fillFrom(w: WordEntity) {
+        termBox.setText(w.term)
+        farsiBox.setText(w.farsi)
+        englishBox.setText(w.english)
+        phoneticBox.setText(w.phonetic)
+        scriptBox.setText(w.script)
+        langSpinner.setSelection(LanguageCatalog.all.indexOfFirst { it.id == w.language }.coerceAtLeast(0))
+        posSpinner.setSelection(PartsOfSpeech.all.indexOf(w.partOfSpeech) + 1)
+        etymologyBox.setText(w.etymology)
+        notesBox.setText(w.notes)
+        examplesBox.setText(w.examples.joinToString("\n"))
+        synonymsBox.setText(w.synonyms.joinToString("، "))
+        antonymsBox.setText(w.antonyms.joinToString("، "))
+        tagsBox.setText(w.tags.joinToString("، "))
+        audioBox.setText(w.audioUrl)
+        imageBox.setText(w.imageUrl)
+        selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
     }
 
     private fun pickScript() {
@@ -309,7 +337,14 @@ class AddEditWordActivity : BaseDictActivity() {
                     toast(if (status == "approved") "واژه منتشر شد" else "واژه برای بررسی ارسال شد")
                 }
                 .onFailure {
-                    toast("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(it)}")
+                    val uid = AuthRepository.currentUser()?.uid
+                    if (uid != null && DictionaryRemote.isOffline(it)) {
+                        SyncQueue.add(this, word, uid)
+                        SyncQueue.schedule(this)
+                        toast("اینترنت نبود؛ واژه در دیکشنری شما ذخیره شد و در صف ارسال ماند. با وصل‌شدن اینترنت خودکار ارسال می‌شود.")
+                    } else {
+                        toast("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(it)}")
+                    }
                 }
         } else {
             toast("ذخیره شد")

@@ -42,6 +42,11 @@ class WordSearchActivity : BaseDictActivity() {
     private var pending: Runnable? = null
     private var dictTitle: String? = null
     private lateinit var chipRow: LinearLayout
+    private lateinit var scriptSpinner: Spinner
+    private lateinit var sortSpinner: Spinner
+    private lateinit var viewSpinner: Spinner
+    private lateinit var tableHeader: LinearLayout
+    private var scriptNames: List<String> = listOf("")
     private val repo by lazy { DictionaryRepository.get(this) }
 
     override fun screenTitle(): String = "جستجوی واژگان"
@@ -85,6 +90,60 @@ class WordSearchActivity : BaseDictActivity() {
         langSpinner.setSelection(LanguageCatalog.all.indexOfFirst { it.id == vm.language } + 1)
         posSpinner.setSelection(PartsOfSpeech.all.indexOf(vm.pos) + 1)
 
+        // --- فیلتر دبیره، مرتب‌سازی و حالت نمایش
+        scriptSpinner = spinner(listOf("همهٔ دبیره‌ها"))
+        sortSpinner = spinner(listOf("ترتیب: آوانگاری", "ترتیب: الفبایی (فارسی)", "ترتیب: تازه‌ترین", "ترتیب: قدیمی‌ترین"))
+        viewSpinner = spinner(listOf("نمایش: کارتی", "نمایش: لیستی", "نمایش: جدولی"))
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(scriptSpinner, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        row2.addView(sortSpinner, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        row2.addView(viewSpinner, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(row2, lp(6))
+        if (savedInstanceState == null) vm.sort = prefs.getInt("sort_mode", 0)
+        sortSpinner.setSelection(vm.sort)
+        viewSpinner.setSelection(prefs.getInt("view_mode", 0))
+        sortSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                if (position != vm.sort) {
+                    vm.sort = position
+                    prefs.edit().putInt("sort_mode", position).apply()
+                    vm.reload()
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        viewSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                if (position != adapter.mode) {
+                    adapter.mode = position
+                    prefs.edit().putInt("view_mode", position).apply()
+                    tableHeader.visibility = if (position == WordAdapter.MODE_TABLE) View.VISIBLE else View.GONE
+                    adapter.submit(vm.items.value ?: emptyList())
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        lifecycleScope.launch {
+            val titles = com.example.persianfontkeyboard.AncientScript.values().map { it.title }
+            scriptNames = listOf("") + (titles + repo.scripts()).distinct()
+            scriptSpinner.adapter = ThemedSpinnerAdapter(
+                this@WordSearchActivity,
+                listOf("همهٔ دبیره‌ها") + scriptNames.drop(1),
+                textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
+            )
+            scriptSpinner.setSelection(scriptNames.indexOf(vm.script).coerceAtLeast(0))
+            scriptSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                    val s = scriptNames.getOrElse(position) { "" }
+                    if (s != vm.script) {
+                        vm.script = s
+                        vm.reload()
+                    }
+                }
+                override fun onNothingSelected(p: AdapterView<*>?) = Unit
+            }
+        }
+
         // --- گزینه‌های نمایش
         val showEn = prefs.getBoolean("show_english", true)
         val showPh = prefs.getBoolean("show_phonetic", true)
@@ -106,6 +165,7 @@ class WordSearchActivity : BaseDictActivity() {
         }
         adapter.showEnglish = showEn
         adapter.showPhonetic = showPh
+        adapter.mode = prefs.getInt("view_mode", 0)
         toggles.addView(check("انگلیسی", showEn, "show_english") { adapter.showEnglish = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(check("آوانگاری", showPh, "show_phonetic") { adapter.showPhonetic = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(
@@ -125,6 +185,16 @@ class WordSearchActivity : BaseDictActivity() {
         }
         emptyLabel = label("", 13f, center = true, secondary = true)
         content.addView(emptyLabel, lp(24))
+        tableHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(color(com.example.persianfontkeyboard.R.attr.appSurface))
+            setPadding(0, dp(6), 0, dp(6))
+            visibility = if (prefs.getInt("view_mode", 0) == WordAdapter.MODE_TABLE) View.VISIBLE else View.GONE
+        }
+        listOf("واژه" to 1.2f, "آوانگاری" to 1f, "ترجمهٔ فارسی" to 1.6f, "انگلیسی" to 1.2f).forEach { (t, w) ->
+            tableHeader.addView(label(t, 11.5f, bold = true, center = true), LinearLayout.LayoutParams(0, -2, w))
+        }
+        content.addView(tableHeader, lp(4))
         content.addView(rv, LinearLayout.LayoutParams(-1, 0, 1f))
 
         rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {

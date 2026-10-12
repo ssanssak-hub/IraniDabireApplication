@@ -10,6 +10,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -144,6 +146,15 @@ object AuthRepository {
 
 data class RemoteWord(val docId: String, val word: WordEntity, val contributorId: String)
 
+/** یک واژهٔ ارسال‌شدهٔ خودِ کاربر با وضعیت و دلیل رد. */
+data class MineWord(
+    val docId: String,
+    val word: WordEntity,
+    val status: String,
+    val reason: String,
+    val createdAt: Long
+)
+
 object DictionaryRemote {
     private const val WORDS = "words"
 
@@ -229,10 +240,38 @@ object DictionaryRemote {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
         val trusted = admin || AuthRepository.role() == "contributor"
         val status = if (trusted) "approved" else "pending"
-        db().collection(WORDS).document(UUID.randomUUID().toString())
-            .set(toMap(w, status, user.uid)).await()
+        // شناسهٔ سند = شناسهٔ واژه؛ پس ارسال دوباره (از صف آفلاین) هیچ‌وقت تکراری نمی‌سازد.
+        // نوشتنِ Firestore هنگام آفلاین‌بودن هرگز تمام نمی‌شود، پس با timeout قطع و به صف سپرده می‌شود.
+        val ref = db().collection(WORDS).document(w.id)
+        val ok = withTimeoutOrNull(12_000L) {
+            ref.set(toMap(w, status, user.uid)).await()
+            true
+        }
+        if (ok == null) throw IOException("اتصال اینترنت ضعیف یا قطع است.")
         if (trusted) runCatching { Leaderboard.bump(user.uid, AuthRepository.displayName()) }
         return status
+    }
+
+    /** خطاهای نبود/ضعف اینترنت (برای قراردادن در صف ارسال). */
+    fun isOffline(e: Throwable): Boolean =
+        e is FirebaseNetworkException || e is IOException ||
+            (e is FirebaseFirestoreException &&
+                (e.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                    e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED))
+
+    /** واژه‌های ارسال‌شدهٔ کاربر فعلی (تازه‌ترین اول). */
+    suspend fun mine(limit: Long = 100): List<MineWord> {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val snap = db().collection(WORDS).whereEqualTo("contributorId", uid).limit(limit).get().await()
+        return snap.documents.mapNotNull { d ->
+            fromDoc(d)?.let {
+                MineWord(d.id, it, d.getString("status") ?: "pending", d.getString("rejectReason") ?: "", it.createdAt)
+            }
+        }.sortedByDescending { it.createdAt }
+    }
+
+    suspend fun deleteWord(docId: String) {
+        db().collection(WORDS).document(docId).delete().await()
     }
 
     suspend fun pending(limit: Long = 50): List<RemoteWord> {

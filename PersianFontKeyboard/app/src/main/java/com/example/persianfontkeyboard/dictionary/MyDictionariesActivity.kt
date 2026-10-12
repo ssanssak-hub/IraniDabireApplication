@@ -21,6 +21,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         const val EXTRA_ACTION = "action"
         const val ACTION_CREATE = "create"
         const val ACTION_IMPORT = "import"
+        const val ACTION_IMPORT_URI = "import_uri"
     }
 
     private lateinit var repo: DictionaryRepository
@@ -85,6 +86,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             when (intent.getStringExtra(EXTRA_ACTION)) {
                 ACTION_CREATE -> showEditDialog(null)
                 ACTION_IMPORT -> importLauncher.launch(arrayOf("*/*"))
+                ACTION_IMPORT_URI -> intent.data?.let { startImport(it) }
             }
         }
     }
@@ -120,6 +122,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
                 val row = LinearLayout(this@MyDictionariesActivity).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(button("مشاهده", filled = false) { openDictionary(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button("اشتراک", filled = false) { shareDialog(d) }, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(button("گزینه‌ها") { showOptions(d) }, LinearLayout.LayoutParams(0, -2, 1f))
                 c.addView(row, lp(6))
                 list.addView(c, lp(8))
@@ -150,6 +153,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 options.add("وضعیت انتشار / پس‌گرفتن" to { showPublishStatus(d) })
             }
         }
+        options.add("اشتراک‌گذاری…" to { shareDialog(d) })
         options.add("خروجی فایل JSON" to {
             exportTarget = d
             exportLauncher.launch(repo.suggestedFileName(d))
@@ -170,6 +174,31 @@ class MyDictionariesActivity : BaseDictActivity() {
         AlertDialog.Builder(this)
             .setTitle(d.name)
             .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
+            .show()
+    }
+
+    /** انتخاب قالب‌ها (یک یا چند) و ارسال با Share Intent. */
+    private fun shareDialog(d: DictionaryEntity) {
+        val keys = DictionaryShare.FORMAT_TITLES.map { it.first }
+        val titles = DictionaryShare.FORMAT_TITLES.map { it.second }.toTypedArray()
+        val checked = BooleanArray(keys.size) { keys[it] == DictionaryShare.FMT_JSON }
+        AlertDialog.Builder(this)
+            .setTitle("اشتراک‌گذاری «${d.name}»")
+            .setMultiChoiceItems(titles, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("ارسال") { _, _ ->
+                val formats = keys.filterIndexed { i, _ -> checked[i] }.toSet()
+                if (formats.isEmpty()) {
+                    toast("دست‌کم یک قالب را انتخاب کنید.")
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    toast("در حال آماده‌سازی…")
+                    runSafely { DictionaryShare.buildIntent(this@MyDictionariesActivity, repo, d, formats) }
+                        .onSuccess { startActivity(it) }
+                        .onFailure { toast("اشتراک‌گذاری ناموفق بود: ${it.message}") }
+                }
+            }
+            .setNegativeButton("انصراف", null)
             .show()
     }
 

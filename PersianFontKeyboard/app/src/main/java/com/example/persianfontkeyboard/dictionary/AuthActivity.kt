@@ -117,6 +117,7 @@ class AuthActivity : BaseDictActivity() {
             busy = false
             r.onSuccess {
                 toast(if (registerMode) "حساب ساخته شد" else "وارد شدید")
+                if (SyncQueue.pendingCount(this@AuthActivity) > 0) SyncQueue.schedule(this@AuthActivity)
                 render()
             }.onFailure { toast(friendlyError(it)) }
         }

@@ -80,6 +80,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("📄", "ساخت PDF", "خروجی PDF از دیکشنری با فونت باستانی") {
             startActivity(Intent(this, PdfExportActivity::class.java))
         }
+        tile("📤", "ارسال‌های من", "صف ارسال، وضعیت تأیید و دلیل رد واژه‌ها") {
+            startActivity(Intent(this, MySubmissionsActivity::class.java))
+        }
         tile("🎓", "تمرین و یادگیری", "فلش‌کارت با مرور فاصله‌دار، آزمون و تمرین ترجمه") {
             startActivity(Intent(this, StudyActivity::class.java))
         }
@@ -126,6 +129,7 @@ class DictionaryHubActivity : BaseDictActivity() {
     override fun onResume() {
         super.onResume()
         refreshAccount()
+        if (SyncQueue.pendingCount(this) > 0) SyncQueue.schedule(this)
         lifecycleScope.launch { DictionaryRepository.get(this@DictionaryHubActivity).ensureSeeded() }
     }
 

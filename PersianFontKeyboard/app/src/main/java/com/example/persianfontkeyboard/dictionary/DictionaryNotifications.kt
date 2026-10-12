@@ -126,7 +126,7 @@ class DictionaryNotifyWorker(ctx: Context, params: WorkerParameters) : Worker(ct
             val approved = now.count { (id, s) -> s == "approved" && old[id] == "pending" }
             val rejected = now.count { (id, s) -> s == "rejected" && old[id] == "pending" }
             if (approved > 0) DictionaryNotifications.notify(c, 7103, "واژهٔ شما تأیید شد", "$approved واژه از ارسال‌های شما تأیید شد.")
-            if (rejected > 0) DictionaryNotifications.notify(c, 7104, "واژهٔ شما رد شد", "$rejected واژه رد شد؛ برای جزئیات به فرهنگ واژگان بروید.")
+            if (rejected > 0) DictionaryNotifications.notify(c, 7104, "واژهٔ شما رد شد", "$rejected واژه رد شد؛ دلیل را در «ارسال‌های من» ببینید.")
         }
         p.edit().putString(key, now.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
 
