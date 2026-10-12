@@ -60,24 +60,39 @@ jobs:
           VERSION_PART=$(echo "$VERSION_NO_V" | sed 's/\.[0-9]*$//')
           echo "VERSION_PART=$VERSION_PART" >> "$GITHUB_ENV"
 
+          # ═══════════════════════════════════════════════════
+          # استخراج و پاکسازی changelog برای فروشگاه‌ها
+          # ═══════════════════════════════════════════════════
           BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
           CHANGELOG=$(echo "$BODY" | awk '/^---[[:space:]]*$/{exit} {print}')
-          CHANGELOG=$(echo "$CHANGELOG" | sed -e '/^## 📦/d' -e '/^[[:space:]]*$/d')
+
+          # حذف Markdown، ایموجی، گیومه، و تمیزکاری متن
+          CHANGELOG=$(printf '%s\n' "$CHANGELOG" \
+            | sed -E '
+                s/^#{1,6}[[:space:]]*//;
+                s/[«»""\x27\x60]//g;
+                s/[✨🔄🐛📚🔧📌🎉📦⭐🔗📊📅📤✅❌⚠️ℹ️🎯🚀💡🔍📝👤🤖📋🧹👍👎★☆]//g;
+                s/[[:space:]]+/ /g;
+                s/^[[:space:]]+//;
+                s/[[:space:]]+$//;
+              ' \
+            | grep -v '^$')
 
           if [ -z "$CHANGELOG" ]; then
             CHANGELOG="به‌روزرسانی و رفع اشکال"
           fi
 
+          # محدود به ۵۰۰ کاراکتر، بدون بریدن وسط کلمه
           if [ ${#CHANGELOG} -gt 500 ]; then
-            CHANGELOG=$(printf '%s' "$CHANGELOG" | head -c 500)
-            LAST_NL=$(printf '%s' "$CHANGELOG" | grep -bo $'\n' | tail -1 | cut -d: -f1 || true)
-            if [ -n "$LAST_NL" ]; then
-              CHANGELOG="${CHANGELOG:0:$LAST_NL}"
+            CHANGELOG=$(printf '%s' "$CHANGELOG" | head -c 480)
+            LAST_SPACE=$(printf '%s' "$CHANGELOG" | grep -bo ' ' | tail -1 | cut -d: -f1 || true)
+            if [ -n "$LAST_SPACE" ]; then
+              CHANGELOG="${CHANGELOG:0:$LAST_SPACE}"
             fi
-            CHANGELOG="${CHANGELOG}"$'\n'"... و موارد بیشتر"
+            CHANGELOG="${CHANGELOG}."
           fi
 
-          echo "--- چنج‌لاگ استخراج‌شده ---"
+          echo "--- چنج‌لاگ پاک‌سازی‌شده ---"
           echo "$CHANGELOG"
           echo "-------------------------"
 
