@@ -64,9 +64,6 @@ jobs:
           VERSION_PART=$(echo "$VERSION_NO_V" | sed 's/\.[0-9]*$//')
           echo "VERSION_PART=$VERSION_PART" >> "$GITHUB_ENV"
 
-          # ═══════════════════════════════════════════════════
-          # استخراج و پاکسازی changelog برای فروشگاه‌ها
-          # ═══════════════════════════════════════════════════
           BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
           CHANGELOG=$(echo "$BODY" | awk '/^---[[:space:]]*$/{exit} {print}')
 
@@ -101,8 +98,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       # ═══════════════════════════════════════════════════════
-      # ۱) آپلود به کافه‌بازار
-      #    ⚠️ continue-on-error: اگر خطا داد، workflow متوقف نمی‌شود
+      # ۱) کافه‌بازار
       # ═══════════════════════════════════════════════════════
       - name: "1) Upload to Cafe Bazaar"
         id: bazaar
@@ -118,21 +114,23 @@ jobs:
         if: always()
         run: |
           if [ "${{ steps.bazaar.outcome }}" = "success" ]; then
-            echo "✅ کافه‌بازار: با موفقیت آپلود شد"
+            echo "✅ کافه‌بازار: موفق"
           else
-            echo "⚠️ کافه‌بازار: آپلود ناموفق بود (احتمالاً اپ هنوز در حال بررسی است)"
-            echo "   نتیجه: ${{ steps.bazaar.outcome }}"
-            echo "   workflow ادامه می‌دهد..."
+            echo "⚠️ کافه‌بازار: ناموفق (نتیجه: ${{ steps.bazaar.outcome }})"
+            echo "   اگر اپ در حال بررسی است، این طبیعی است."
           fi
 
       # ═══════════════════════════════════════════════════════
-      # ۲) آپلود به مایکت
+      # ۲) مایکت — سه مرحله‌ای طبق مستندات رسمی
       # ═══════════════════════════════════════════════════════
       - name: "2) Upload to Myket"
+        id: myket
+        continue-on-error: true
         env:
           MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
           PACKAGE_NAME: com.example.persianfontkeyboard
           APK_PATH: dist/dabire_irani_iranian_script.apk
+          CHANGELOG: ${{ env.CHANGELOG }}
         run: |
           set -euo pipefail
 
@@ -141,46 +139,69 @@ jobs:
             exit 1
           fi
 
-          echo "📤 درخواست آدرس آپلود از مایکت..."
+          BASE="https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}"
 
-          PAYLOAD=$(jq -n \
-            --argjson vc "$VERSION_CODE" \
-            --arg cl "$CHANGELOG" \
-            '{versionCode: $vc, changelog: $cl}')
+          # ═══ مرحله ۱: ایجاد یا ویرایش بسته ═══
+          echo "📝 مرحله ۱/۳: ایجاد/ویرایش بسته..."
 
-          RESPONSE=$(curl --fail-with-body -sS -X POST \
+          BUNDLE_PAYLOAD=$(jq -n \
+            --arg title "دبیره ایرانی" \
+            --arg fa "$CHANGELOG" \
+            '{
+              title: $title,
+              stagedRolloutPercent: 100,
+              translationInfos: [
+                { language: "fa", description: $fa },
+                { language: "en", description: $fa }
+              ]
+            }')
+
+          echo "Body: $BUNDLE_PAYLOAD"
+
+          BUNDLE_RESP=$(curl --fail-with-body -sS -X PUT \
             -H "X-Access-Token: ${MYKET_TOKEN}" \
-            -H "Content-Type: application/json" \
-            "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
-            -d "$PAYLOAD")
+            -H "Content-Type: application/json; charset=utf-8" \
+            "${BASE}/release-bundle" \
+            -d "$BUNDLE_PAYLOAD")
 
-          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
+          echo "پاسخ: $BUNDLE_RESP"
 
-          if [ -z "$UPLOAD_URL" ]; then
-            echo "❌ مایکت آدرس آپلود برنگرداند:"
-            echo "$RESPONSE"
-            exit 1
-          fi
+          # ═══ مرحله ۲: آپلود فایل APK ═══
+          echo "⬆️ مرحله ۲/۳: آپلود APK..."
 
-          case "$UPLOAD_URL" in
-            https://*) ;;
-            *)
-              echo "❌ آدرس آپلود برگشتی HTTPS نیست."
-              exit 1
-              ;;
-          esac
-
-          echo "⬆️ آپلود APK به مایکت..."
           UPLOAD_RESP=$(curl --fail-with-body -sS -X PUT \
             -H "X-Access-Token: ${MYKET_TOKEN}" \
-            --data-binary @"${APK_PATH}" \
-            "${UPLOAD_URL}")
+            --form "=@${APK_PATH}" \
+            "${BASE}/release-bundle/upload")
 
-          echo "$UPLOAD_RESP"
-          echo "✅ آپلود به مایکت انجام شد."
+          echo "پاسخ: $UPLOAD_RESP"
+
+          # ═══ مرحله ۳: ارسال برای بررسی ═══
+          echo "📤 مرحله ۳/۳: ارسال برای بررسی..."
+
+          COMMIT_PAYLOAD='{"isManualPublish":false,"message":"انتشار خودکار از GitHub Actions"}'
+
+          COMMIT_RESP=$(curl --fail-with-body -sS -X POST \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            "${BASE}/release-bundle/commit" \
+            -d "$COMMIT_PAYLOAD")
+
+          echo "پاسخ: $COMMIT_RESP"
+          echo "✅ مایکت: آپلود انجام شد و برای بررسی ارسال شد."
+
+      - name: "2.b) Report Myket result"
+        if: always()
+        run: |
+          if [ "${{ steps.myket.outcome }}" = "success" ]; then
+            echo "✅ مایکت: موفق"
+          else
+            echo "⚠️ مایکت: ناموفق (نتیجه: ${{ steps.myket.outcome }})"
+            echo "   workflow ادامه می‌دهد..."
+          fi
 
       # ═══════════════════════════════════════════════════════
-      # ۳) آپلود به تلگرام
+      # ۳) تلگرام
       # ═══════════════════════════════════════════════════════
       - name: "3) Send APK to Telegram"
         env:
@@ -363,8 +384,6 @@ jobs:
           VERSION="${{ env.VERSION_PART }}"
           BUILD_NUM="${{ env.VERSION_CODE }}"
           TODAY=$(date +'%Y-%m-%d')
-
-          echo "📝 ساخت README برای نسخه ${VERSION}.${BUILD_NUM}..."
 
           {
             echo "# دبیره ایرانی"
