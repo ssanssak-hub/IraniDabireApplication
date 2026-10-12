@@ -208,14 +208,34 @@
                 <data android:mimeType="application/json" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/x-sqlite3" />
+                <data android:mimeType="application/vnd.sqlite3" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/json" />
                 <data android:mimeType="text/csv" />
+                <data android:mimeType="application/x-sqlite3" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".dictionary.PrivacyPolicyActivity"
+            android:exported="false"
+            android:label="سیاست حریم خصوصی" />
+
+        <receiver
+            android:name=".dictionary.DictionaryWordWidget"
+            android:exported="false"
+            android:label="واژهٔ روز (فرهنگ واژگان)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dictionary_word_widget_info" />
+        </receiver>
 
         <activity
             android:name=".DailyWordActivity"
