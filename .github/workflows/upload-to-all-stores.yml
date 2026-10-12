@@ -88,9 +88,74 @@ jobs:
           } >> "$GITHUB_ENV"
 
       # ═══════════════════════════════════════════════════════
-      # ۱) آپلود به تلگرام
+      # ۱) آپلود به کافه‌بازار
       # ═══════════════════════════════════════════════════════
-      - name: "1) Send APK to Telegram"
+      - name: "1) Upload to Cafe Bazaar"
+        uses: matinzd/cafebazaar-release@v1
+        with:
+          cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          app_file: dist/dabire_irani_iranian_script.apk
+          auto_publish: true
+          changelog_fa: ${{ env.CHANGELOG }}
+
+      # ═══════════════════════════════════════════════════════
+      # ۲) آپلود به مایکت
+      # ═══════════════════════════════════════════════════════
+      - name: "2) Upload to Myket"
+        env:
+          MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
+          PACKAGE_NAME: com.example.persianfontkeyboard
+          APK_PATH: dist/dabire_irani_iranian_script.apk
+        run: |
+          set -euo pipefail
+
+          if [ -z "${MYKET_TOKEN:-}" ]; then
+            echo "❌ Secret با نام MYKET_ACCESS_TOKEN تنظیم نشده است."
+            exit 1
+          fi
+
+          echo "📤 درخواست آدرس آپلود از مایکت..."
+
+          PAYLOAD=$(jq -n \
+            --argjson vc "$VERSION_CODE" \
+            --arg cl "$CHANGELOG" \
+            '{versionCode: $vc, changelog: $cl}')
+
+          RESPONSE=$(curl --fail-with-body -sS -X POST \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            -H "Content-Type: application/json" \
+            "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
+            -d "$PAYLOAD")
+
+          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
+
+          if [ -z "$UPLOAD_URL" ]; then
+            echo "❌ مایکت آدرس آپلود برنگرداند:"
+            echo "$RESPONSE"
+            exit 1
+          fi
+
+          case "$UPLOAD_URL" in
+            https://*) ;;
+            *)
+              echo "❌ آدرس آپلود برگشتی HTTPS نیست."
+              exit 1
+              ;;
+          esac
+
+          echo "⬆️ آپلود APK..."
+          UPLOAD_RESP=$(curl --fail-with-body -sS -X PUT \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            --data-binary @"${APK_PATH}" \
+            "${UPLOAD_URL}")
+
+          echo "$UPLOAD_RESP"
+          echo "✅ آپلود به مایکت انجام شد."
+
+      # ═══════════════════════════════════════════════════════
+      # ۳) آپلود به تلگرام
+      # ═══════════════════════════════════════════════════════
+      - name: "3) Send APK to Telegram"
         env:
           API_ID: ${{ secrets.TELEGRAM_API_ID }}
           API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
@@ -212,9 +277,9 @@ jobs:
           PY
 
       # ═══════════════════════════════════════════════════════
-      # ۲) حذف Release های قبلی از مخزن مقصد
+      # ۴) حذف Release های قبلی از مخزن مقصد
       # ═══════════════════════════════════════════════════════
-      - name: "2) Delete previous releases (secondary repo)"
+      - name: "4) Delete previous releases (secondary repo)"
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
         run: |
@@ -236,9 +301,9 @@ jobs:
           echo "✅ حذف شدند"
 
       # ═══════════════════════════════════════════════════════
-      # ۲) ساخت Release جدید در مخزن مقصد
+      # ۵) ساخت Release جدید در مخزن مقصد
       # ═══════════════════════════════════════════════════════
-      - name: "2) Create Release in secondary repo"
+      - name: "5) Create Release in secondary repo"
         uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.DESTINATION_REPO_TOKEN }}
@@ -260,9 +325,9 @@ jobs:
           prerelease: false
 
       # ═══════════════════════════════════════════════════════
-      # ۲.۵) آپدیت README در مخزن مقصد
+      # ۶) آپدیت README در مخزن مقصد
       # ═══════════════════════════════════════════════════════
-      - name: "2.5) Update secondary repo README"
+      - name: "6) Update secondary repo README"
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
           CHANGELOG: ${{ env.CHANGELOG }}
@@ -393,68 +458,3 @@ jobs:
             echo "⚠️ خطا در آپدیت README"
             echo "$RESPONSE" | jq '.'
           fi
-
-      # ═══════════════════════════════════════════════════════
-      # ۳) آپلود به کافه‌بازار
-      # ═══════════════════════════════════════════════════════
-      - name: "3) Upload to Cafe Bazaar"
-        uses: matinzd/cafebazaar-release@v1
-        with:
-          cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
-          app_file: dist/dabire_irani_iranian_script.apk
-          auto_publish: true
-          changelog_fa: ${{ env.CHANGELOG }}
-
-      # ═══════════════════════════════════════════════════════
-      # ۴) آپلود به مایکت
-      # ═══════════════════════════════════════════════════════
-      - name: "4) Upload to Myket"
-        env:
-          MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
-          PACKAGE_NAME: com.example.persianfontkeyboard
-          APK_PATH: dist/dabire_irani_iranian_script.apk
-        run: |
-          set -euo pipefail
-
-          if [ -z "${MYKET_TOKEN:-}" ]; then
-            echo "❌ Secret با نام MYKET_ACCESS_TOKEN تنظیم نشده است."
-            exit 1
-          fi
-
-          echo "📤 درخواست آدرس آپلود از مایکت..."
-
-          PAYLOAD=$(jq -n \
-            --argjson vc "$VERSION_CODE" \
-            --arg cl "$CHANGELOG" \
-            '{versionCode: $vc, changelog: $cl}')
-
-          RESPONSE=$(curl --fail-with-body -sS -X POST \
-            -H "X-Access-Token: ${MYKET_TOKEN}" \
-            -H "Content-Type: application/json" \
-            "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
-            -d "$PAYLOAD")
-
-          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
-
-          if [ -z "$UPLOAD_URL" ]; then
-            echo "❌ مایکت آدرس آپلود برنگرداند:"
-            echo "$RESPONSE"
-            exit 1
-          fi
-
-          case "$UPLOAD_URL" in
-            https://*) ;;
-            *)
-              echo "❌ آدرس آپلود برگشتی HTTPS نیست."
-              exit 1
-              ;;
-          esac
-
-          echo "⬆️ آپلود APK..."
-          UPLOAD_RESP=$(curl --fail-with-body -sS -X PUT \
-            -H "X-Access-Token: ${MYKET_TOKEN}" \
-            --data-binary @"${APK_PATH}" \
-            "${UPLOAD_URL}")
-
-          echo "$UPLOAD_RESP"
-          echo "✅ آپلود به مایکت انجام شد."
