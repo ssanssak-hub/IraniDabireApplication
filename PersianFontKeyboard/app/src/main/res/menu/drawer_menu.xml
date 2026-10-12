@@ -2,205 +2,165 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <group android:checkableBehavior="none">
 
-        <item
-            android:id="@+id/nav_text_settings"
+        <item android:id="@+id/nav_text_settings"
             android:icon="@android:drawable/ic_menu_preferences"
             android:title="تنظیمات متن" />
 
-        <item
-            android:id="@+id/nav_select_font"
+        <item android:id="@+id/nav_select_font"
             android:icon="@android:drawable/ic_menu_zoom"
             android:title="انتخاب فونت" />
 
-        <item
-            android:id="@+id/nav_write_on_image"
+        <item android:id="@+id/nav_write_on_image"
             android:icon="@android:drawable/ic_menu_camera"
             android:title="نوشتن روی عکس" />
 
-        <item
-            android:id="@+id/nav_free_design"
+        <item android:id="@+id/nav_free_design"
             android:icon="@android:drawable/ic_menu_edit"
             android:title="طراحی آزاد" />
 
-        <item
-            android:id="@+id/nav_send_to_free_design"
+        <item android:id="@+id/nav_send_to_free_design"
             android:icon="@android:drawable/ic_menu_set_as"
             android:title="درج در طراحی آزاد" />
 
-        <item
-            android:id="@+id/nav_dictionary_hub"
+        <item android:id="@+id/nav_dictionary_hub"
             android:icon="@drawable/ic_menu_book"
             android:title="فرهنگ واژگان" />
 
-        <item
-            android:id="@+id/nav_dictionary_lookup"
+        <item android:id="@+id/nav_dictionary_lookup"
             android:icon="@android:drawable/ic_menu_search"
             android:title="جستجو / افزودن متن در فرهنگ واژگان" />
 
-        <item
-            android:id="@+id/nav_script_converter"
+        <item android:id="@+id/nav_script_converter"
             android:icon="@android:drawable/ic_menu_sort_alphabetically"
             android:title="تبدیل متن به دبیره‌های باستانی" />
 
-        <item
-            android:id="@+id/nav_send_to_converter"
+        <item android:id="@+id/nav_send_to_converter"
             android:icon="@android:drawable/ic_menu_send"
             android:title="درج متن به دبیرهٔ باستانی" />
 
-        <item
-            android:id="@+id/nav_alphabet_table"
+        <item android:id="@+id/nav_alphabet_table"
             android:icon="@android:drawable/ic_menu_view"
             android:title="جدول آموزشی دبیره‌ها" />
 
-        <item
-            android:id="@+id/nav_compare_scripts"
+        <item android:id="@+id/nav_compare_scripts"
             android:icon="@android:drawable/ic_menu_sort_by_size"
             android:title="مقایسهٔ دبیره‌ها" />
 
-        <item
-            android:id="@+id/nav_daily_word"
+        <item android:id="@+id/nav_daily_word"
             android:icon="@android:drawable/ic_menu_today"
             android:title="واژهٔ روز" />
 
-        <item
-            android:id="@+id/nav_quiz"
+        <item android:id="@+id/nav_quiz"
             android:icon="@android:drawable/ic_menu_help"
             android:title="کوییز و تمرین دبیره‌ها" />
 
-        <item
-            android:id="@+id/nav_review_cards"
-            android:icon="@android:drawable/ic_menu_star"
+        <item android:id="@+id/nav_review_cards"
+            android:icon="@android:drawable/ic_menu_agenda"
             android:title="کارت‌های مرور واژگان" />
 
-        <item
-            android:id="@+id/nav_subtitle_burn"
+        <item android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
             android:title="ایجاد زیرنویس فیلم" />
 
-        <item
-            android:id="@+id/nav_toggle_dark"
+        <item android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_always_landscape_portrait"
             android:title="انتخاب تم" />
 
-        <item
-            android:id="@+id/nav_rotation_sync"
+        <item android:id="@+id/nav_rotation_sync"
             android:icon="@android:drawable/ic_menu_rotate"
             android:title="همگام‌سازی چرخش"
             android:checkable="true" />
 
-        <item
-            android:id="@+id/nav_search_text"
+        <item android:id="@+id/nav_search_text"
             android:icon="@android:drawable/ic_menu_search"
             android:title="جستجو در متن" />
 
-        <item
-            android:id="@+id/nav_undo"
+        <item android:id="@+id/nav_undo"
             android:icon="@android:drawable/ic_menu_revert"
             android:title="واگردانی" />
 
-        <item
-            android:id="@+id/nav_redo"
+        <item android:id="@+id/nav_redo"
             android:icon="@android:drawable/ic_menu_rotate"
             android:title="تکرار" />
 
-        <item
-            android:id="@+id/nav_save_text"
+        <item android:id="@+id/nav_save_text"
             android:icon="@android:drawable/ic_menu_save"
             android:title="ذخیره متن فعلی" />
 
-        <item
-            android:id="@+id/nav_export_transparent"
+        <item android:id="@+id/nav_export_transparent"
             android:icon="@android:drawable/ic_menu_report_image"
             android:title="ساخت استیکر (WebP ۵۱۲×۵۱۲)" />
 
-        <item
-            android:id="@+id/nav_clear_quick_chars"
+        <item android:id="@+id/nav_clear_quick_chars"
             android:icon="@android:drawable/ic_menu_delete"
             android:title="حذف تاریخچه کاراکترهای اخیر" />
 
-        <item
-            android:id="@+id/nav_screenshot"
+        <item android:id="@+id/nav_screenshot"
             android:icon="@android:drawable/ic_menu_crop"
             android:title="اسکرین‌شات از صفحه" />
 
-        <item
-            android:id="@+id/nav_saved_texts"
+        <item android:id="@+id/nav_saved_texts"
             android:icon="@android:drawable/ic_menu_agenda"
             android:title="متن‌های ذخیره‌شده" />
 
-        <item
-            android:id="@+id/nav_saved_pdfs"
+        <item android:id="@+id/nav_saved_pdfs"
             android:icon="@android:drawable/ic_menu_save"
             android:title="پی‌دی‌اف‌های ذخیره‌شده" />
 
-        <item
-            android:id="@+id/nav_saved_images"
+        <item android:id="@+id/nav_saved_images"
             android:icon="@android:drawable/ic_menu_gallery"
             android:title="عکس‌های ذخیره‌شده" />
 
-        <item
-            android:id="@+id/nav_backup"
+        <item android:id="@+id/nav_backup"
             android:icon="@android:drawable/ic_menu_upload"
             android:title="پشتیبان‌گیری یا بکاپ" />
 
-        <item
-            android:id="@+id/nav_backup_share"
+        <item android:id="@+id/nav_backup_share"
             android:icon="@android:drawable/ic_menu_share"
             android:title="پشتیبان‌گیری و ارسال به فضای ابری" />
 
-        <item
-            android:id="@+id/nav_restore"
+        <item android:id="@+id/nav_restore"
             android:icon="@android:drawable/ic_menu_revert"
             android:title="بازیابی از پشتیبان" />
 
-        <item
-            android:id="@+id/nav_about_dev"
+        <item android:id="@+id/nav_about_dev"
             android:icon="@android:drawable/ic_menu_info_details"
             android:title="اطلاعات سازنده و نرم‌افزار" />
 
-        <item
-            android:id="@+id/nav_web_version"
+        <item android:id="@+id/nav_web_version"
             android:icon="@android:drawable/ic_menu_mapmode"
             android:title="نسخه وب اپلیکیشن" />
 
-        <item
-            android:id="@+id/nav_website"
+        <item android:id="@+id/nav_website"
             android:icon="@android:drawable/ic_menu_compass"
             android:title="سایت سازنده و دانلود نسخه‌ها" />
 
-        <item
-            android:id="@+id/nav_about_app"
+        <item android:id="@+id/nav_about_app"
             android:icon="@android:drawable/ic_menu_help"
             android:title="درباره اپلیکیشن" />
 
-        <item
-            android:id="@+id/nav_feedback"
+        <item android:id="@+id/nav_feedback"
             android:icon="@android:drawable/ic_menu_send"
             android:title="انتقادات و پیشنهادات" />
 
-        <item
-            android:id="@+id/nav_update"
+        <item android:id="@+id/nav_update"
             android:icon="@android:drawable/ic_popup_sync"
             android:title="استعلام نسخه جدید" />
 
-        <item
-            android:id="@+id/nav_changelog"
+        <item android:id="@+id/nav_changelog"
             android:icon="@android:drawable/ic_menu_recent_history"
             android:title="تغییرات نسخه" />
 
-        <item
-            android:id="@+id/nav_system_keyboard"
+        <item android:id="@+id/nav_system_keyboard"
             android:icon="@android:drawable/ic_menu_call"
             android:title="دسترسی به کیبورد گوشی"
             android:checkable="true" />
 
-        <item
-            android:id="@+id/nav_share_app"
+        <item android:id="@+id/nav_share_app"
             android:icon="@android:drawable/ic_menu_share"
             android:title="اشتراک‌گذاری برنامه" />
 
-        <item
-            android:id="@+id/nav_telegram_channel"
+        <item android:id="@+id/nav_telegram_channel"
             android:icon="@android:drawable/ic_menu_send"
             android:title="کانال تلگرام dabireirani@" />
 
