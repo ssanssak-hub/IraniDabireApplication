@@ -388,12 +388,13 @@ object ScriptConverter {
     private val BOOK_LETTERS: Map<String, String> = mapOf(
         "A" to "\u05D0",   // alef: ا ء ' ’
         "H" to "\u05D0",   // ه ح h
+        "X" to "\u05D0",   // خ kh x        
         "B" to "\u05D1",   // bet: ب b
         "G" to "\u05E5",   // گیمل نو: گ g
         "D" to "\u05E5",   // د d
         "J" to "\u05E5",   // ج j
         "Y" to "\u05E5",   // ی y i
-        "E" to "\u05D3",   // هِ (هزوارش): e E
+        "E" to "\u05C3",   // هِ (هزوارش): e E
         "W" to "\u05D4",   // wāw: و ر ن ع w v r n ‘
         "Z" to "\u05D5",   // zayin: ز ظ ذ ض z
         "T" to "\u05D7",   // taw: ت ط t
@@ -416,7 +417,7 @@ object ScriptConverter {
         'ذ' to "Z", 'ز' to "Z", 'ض' to "Z", 'ظ' to "Z",
         'ر' to "W", 'ن' to "W", 'و' to "W", 'ع' to "W", 'ؤ' to "W",
         'ژ' to "ZH", 'ش' to "SH", 'غ' to "GH", 'ق' to "GH", 'ف' to "F",
-        'ک' to "K", 'گ' to "G", 'ل' to "L", 'م' to "M", 'ی' to "Y", 'ئ' to "Y"
+        'ک' to "K", 'گ' to "G", 'ل' to "L", 'م' to "M", 'ی' to "Y", 'ئ' to "Y", 'إ' to "E"
     )
 
     private val BOOK_LATIN: Map<Char, String> = mapOf(
@@ -532,7 +533,7 @@ object ScriptConverter {
                 ch == 'b' -> { ids.add("B"); i += 1 }
                 ch == 'c' -> { ids.add("K"); i += 1 }
                 ch == 'd' -> { ids.add("D"); i += 1 }
-                ch == 'e' -> { ids.add("Y"); i += 1 }
+                ch == 'e' -> { ids.add("E"); i += 1 }
                 ch == 'f' -> { ids.add("F"); i += 1 }
                 ch == 'g' -> { ids.add("G"); i += 1 }
                 ch == 'ḥ' -> { ids.add("H"); i += 1 }
@@ -791,7 +792,7 @@ object ScriptConverter {
 
         add(0x05C6, "—", "—", "گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no",
             "حرف‌های اصلی (بلوک عبری)")
-        add(0x05D0, "h ' ’", "ه ح ا ء", "اَلِف / aleph — $yes")
+        add(0x05D0, "h ' ’ kh x", "ه ح ا ء خ", "اَلِف / aleph — $yes")
         add(0x05D1, "b", "ب", "بِت / bet — $yes")
         add(0x05D2, "g d y j", "گ د ج ی", "گیمِل کهن / informal gimel — $no (برای g d y j گیمل کهن به کار می‌رود)")
         add(0x05D3, "e E", "—", "هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes")
@@ -820,7 +821,7 @@ object ScriptConverter {
         add(0x05EA, "l", "ل", "لامِذ خوش‌نویسی / calligraphic lāmedh — غیررسمی؛ $no")
         add(0x05F0, "l", "ل", "لامِذ فرعی ۲ / stroking lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
         add(0x05F1, "l", "ل", "لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no")
-        add(0x05C3, "Y", "ی", "گیمل جدا / separated gimel— کاربرد برای حرف ī؛ همان کسره نقش نمای اضافه است؛ $no")
+        add(0x05C3, "Y", "إ(ـِ)", "گیمل جدا / separated gimel— کاربرد برای حرف ī؛ همان کسره نقش نمای اضافه است؛ $no")
         e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ $no"))
 
         fun built(base: Int, mk: Int, latin: String, fa: String, note: String, section: String? = null) {
