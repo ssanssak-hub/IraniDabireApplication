@@ -41,6 +41,7 @@ jobs:
         run: |
           rm -rf ~/.gradle/caches/jars-9 || true
           rm -rf ~/.gradle/caches/modules-2/files-2.1/org.bouncycastle || true
+          echo "✅ پاک‌سازی کش خراب انجام شد"
 
       - name: Setup Android SDK
         working-directory: ${{ github.workspace }}
@@ -51,7 +52,9 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
           echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+
           if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
+            echo "📥 Downloading Android cmdline-tools..."
             mkdir -p $ANDROID_HOME/cmdline-tools
             cd /tmp
             curl -sSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
@@ -60,38 +63,49 @@ jobs:
             rm -f cmdline-tools.zip
           fi
 
+          echo "✅ Android SDK آماده است"
+
       - name: Accept Android SDK Licenses
         working-directory: ${{ github.workspace }}
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Install Android 36 SDK platform & build-tools
         working-directory: ${{ github.workspace }}
-        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+        run: |
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Install NDK explicitly
         working-directory: ${{ github.workspace }}
         run: |
+          echo "📦 در حال نصب NDK 27.0.12077973..."
           for i in 1 2 3; do
             $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" && break
+            echo "⚠️ تلاش $i شکست خورد، دوباره امتحان می‌کنم..."
             rm -rf $ANDROID_HOME/ndk/27.0.12077973
             sleep 10
           done
+          echo "✅ NDK نصب شد"
 
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-      - name: Read app version
+      - name: Read app version from build.gradle
         id: app_version
         run: |
           VERSION=$(grep -oP 'versionName\s*=?\s*"\K[^"]+' app/build.gradle | head -1)
-          [ -z "$VERSION" ] && exit 1
+          if [ -z "$VERSION" ]; then
+            echo "❌ خطا: نسخه در app/build.gradle پیدا نشد!"
+            exit 1
+          fi
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "📱 نسخه اپلیکیشن: $VERSION"
 
       - name: Generate Changelog
         id: changelog
         working-directory: ${{ github.workspace }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
           USE_NOTES=false
           if [ -f RELEASE_NOTES.md ]; then
             NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' RELEASE_NOTES.md)
@@ -99,6 +113,7 @@ jobs:
               USE_NOTES=true
             fi
           fi
+
           if [ "$USE_NOTES" = "true" ]; then
             {
               echo "CHANGELOG<<CHANGELOG_EOF"
@@ -107,20 +122,28 @@ jobs:
               echo ""
               echo "CHANGELOG_EOF"
             } >> $GITHUB_OUTPUT
+            echo "✅ Changelog از RELEASE_NOTES.md ساخته شد"
             exit 0
           fi
+
           if [ -z "$PREV_TAG" ]; then
             COMMITS=$(git log --no-merges --pretty=format:"%s" -20)
           else
             COMMITS=$(git log --no-merges --pretty=format:"%s" ${PREV_TAG}..HEAD)
           fi
+
           COMMITS=$(echo "$COMMITS" | grep -vE "^(Update|Create|Delete|Rename|Add|Upload|Move) .*\.[A-Za-z0-9]{1,6}$|^(Add|Upload) (files|file|folder) via upload|^Merge |^Revert |\[skip ci\]" || true)
+
           FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || true)
           FIXES=$(echo "$COMMITS" | grep -E "^fix(\(.+\))?:" | sed -E 's/^fix(\(.+\))?:\s*/- 🐛 /' || true)
           DOCS=$(echo "$COMMITS" | grep -E "^docs(\(.+\))?:" | sed -E 's/^docs(\(.+\))?:\s*/- 📚 /' || true)
           STYLE=$(echo "$COMMITS" | grep -E "^(style|refactor|perf)(\(.+\))?:" | sed -E 's/^(style|refactor|perf)(\(.+\))?:\s*/- 🔧 /' || true)
           OTHERS=$(echo "$COMMITS" | grep -vE "^(feat|fix|docs|style|refactor|perf|chore|build|ci)(\(.+\))?:" | grep -v '^[[:space:]]*$' | sed 's/^/- /' || true)
-          [ -z "$FEATURES$FIXES$DOCS$STYLE$OTHERS" ] && STYLE="- 🔧 بهبودهای جزئی و افزایش پایداری برنامه"
+
+          if [ -z "$FEATURES$FIXES$DOCS$STYLE$OTHERS" ]; then
+            STYLE="- 🔧 بهبودهای جزئی و افزایش پایداری برنامه"
+          fi
+
           {
             echo "CHANGELOG<<CHANGELOG_EOF"
             echo ""
@@ -131,6 +154,7 @@ jobs:
             [ -n "$OTHERS" ] && { echo "### 📌 سایر تغییرات"; echo "$OTHERS"; echo ""; }
             echo "CHANGELOG_EOF"
           } >> $GITHUB_OUTPUT
+          echo "✅ Changelog ساخته شد"
 
       - name: Decode release keystore
         run: |
@@ -159,27 +183,61 @@ jobs:
           VERSION="${{ steps.app_version.outputs.VERSION }}"
           BUILD_NUM="${{ github.run_number }}"
           mkdir -p renamed
-          cp app/build/outputs/apk/release/app-release.apk "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "renamed/dabire_irani_iranian_script.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
-          cp app/build/outputs/bundle/release/app-release.aab "renamed/dabire_irani_iranian_script.aab"
 
+          cp app/build/outputs/apk/release/app-release.apk \
+             "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          cp app/build/outputs/apk/release/app-release.apk \
+             "renamed/dabire_irani_iranian_script.apk"
+
+          cp app/build/outputs/bundle/release/app-release.aab \
+             "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
+          cp app/build/outputs/bundle/release/app-release.aab \
+             "renamed/dabire_irani_iranian_script.aab"
+
+          APK_SIZE=$(du -h "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk" | cut -f1)
+          echo "APK_SIZE=$APK_SIZE" >> $GITHUB_OUTPUT
+
+          echo "✅ فایل‌ها آماده شدند:"
+          ls -la renamed/
+
+      - name: Check APK exists
+        run: |
+          VERSION="${{ steps.app_version.outputs.VERSION }}"
+          BUILD_NUM="${{ github.run_number }}"
+          FILE="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          if [ ! -f "$FILE" ]; then
+            echo "❌ فایل APK پیدا نشد: $FILE"
+            exit 1
+          fi
+          echo "✅ فایل APK موجود است: $FILE"
+
+      # ═══════════════════════════════════════════════════════
+      # حذف Release های قبلی از مخزن اصلی
+      # ═══════════════════════════════════════════════════════
       - name: Delete all previous releases (main repo)
         working-directory: ${{ github.workspace }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RELEASES=$(curl -s -X GET -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+          echo "🗑️  در حال حذف Release های قبلی از مخزن اصلی..."
+          RELEASES=$(curl -s -X GET \
+            -H "Authorization: token $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/releases?per_page=100")
           echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
             if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
+              echo "  ➜ حذف Release: $tag (id=$id)"
               curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/releases/$id"
               curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/git/refs/tags/$tag"
             fi
           done
+          echo "✅ تمام Release های قبلی مخزن اصلی حذف شدند"
 
+      # ═══════════════════════════════════════════════════════
+      # ساخت Release جدید در مخزن اصلی
+      # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
         uses: softprops/action-gh-release@v3
         with:
@@ -208,3 +266,189 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ═══════════════════════════════════════════════════════
+      # همگام‌سازی فونت‌ها به ریپوی WebIraniDabire
+      # ═══════════════════════════════════════════════════════
+      - name: Sync fonts to WebIraniDabire repo
+        working-directory: ${{ github.workspace }}
+        env:
+          WEB_REPO_TOKEN: ${{ secrets.WEB_REPO_TOKEN }}
+        run: |
+          WEB_REPO="ssanssak-hub/WebIraniDabire"
+          FONTS_DIR="PersianFontKeyboard/app/src/main/assets/fonts"
+
+          if [ ! -d "$FONTS_DIR" ]; then
+            echo "❌ پوشه فونت پیدا نشد: $FONTS_DIR"
+            exit 1
+          fi
+
+          FONT_FILES=$(find "$FONTS_DIR" -maxdepth 1 -type f \
+            \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) \
+            | sort)
+
+          LOCAL_NAMES=""
+          if [ -n "$FONT_FILES" ]; then
+            LOCAL_NAMES=$(for F in $FONT_FILES; do basename "$F"; done | sort)
+          fi
+
+          echo "📁 فونت‌های محلی (اندروید):"
+          if [ -z "$LOCAL_NAMES" ]; then
+            echo "  (خالی)"
+          else
+            echo "$LOCAL_NAMES" | sed 's/^/  - /'
+          fi
+          echo ""
+
+          echo "🌐 خواندن لیست فونت‌های ریموت..."
+          REMOTE_JSON=$(curl -s \
+            -H "Authorization: token $WEB_REPO_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${WEB_REPO}/contents/fonts")
+
+          REMOTE_NAMES=$(echo "$REMOTE_JSON" \
+            | jq -r '.[]? | select(.type=="file") | .name' 2>/dev/null \
+            | grep -iE '\.(ttf|otf|woff|woff2)$' \
+            | sort || true)
+
+          echo "📁 فونت‌های ریموت (وب):"
+          if [ -z "$REMOTE_NAMES" ]; then
+            echo "  (خالی یا خطا در خواندن)"
+          else
+            echo "$REMOTE_NAMES" | sed 's/^/  - /'
+          fi
+          echo ""
+
+          if [ -n "$REMOTE_NAMES" ]; then
+            while IFS= read -r REMOTE_NAME; do
+              [ -z "$REMOTE_NAME" ] && continue
+
+              if ! echo "$LOCAL_NAMES" | grep -Fxq "$REMOTE_NAME"; then
+                echo "🗑️  حذف فونت اضافی از وب: $REMOTE_NAME"
+
+                FILE_SHA=$(echo "$REMOTE_JSON" \
+                  | jq -r --arg n "$REMOTE_NAME" '.[]? | select(.name==$n) | .sha' \
+                  | head -1)
+
+                if [ -z "$FILE_SHA" ] || [ "$FILE_SHA" = "null" ]; then
+                  echo "  ⚠️ SHA پیدا نشد، رد می‌شود"
+                  continue
+                fi
+
+                DEL_PAYLOAD=$(jq -n \
+                  --arg msg "fonts: remove $REMOTE_NAME" \
+                  --arg sha "$FILE_SHA" \
+                  '{message: $msg, sha: $sha}')
+
+                DEL_RESP=$(curl -s -X DELETE \
+                  -H "Authorization: token $WEB_REPO_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/${WEB_REPO}/contents/fonts/${REMOTE_NAME}" \
+                  --data-binary "$DEL_PAYLOAD")
+
+                if echo "$DEL_RESP" | jq -e '.commit.sha' > /dev/null 2>&1; then
+                  echo "  ✅ $REMOTE_NAME حذف شد"
+                else
+                  echo "  ⚠️ خطا: $(echo "$DEL_RESP" | jq -r '.message // "نامشخص"')"
+                fi
+              fi
+            done <<< "$REMOTE_NAMES"
+          fi
+
+          JSON_ARRAY="["
+          FIRST=true
+          if [ -n "$FONT_FILES" ]; then
+            for F in $FONT_FILES; do
+              NAME=$(basename "$F")
+              if [ "$FIRST" = "true" ]; then
+                FIRST=false
+              else
+                JSON_ARRAY="$JSON_ARRAY,"
+              fi
+              JSON_ARRAY="${JSON_ARRAY}\"${NAME}\""
+            done
+          fi
+          JSON_ARRAY="${JSON_ARRAY}]"
+
+          echo ""
+          echo "📄 محتوای fonts.json جدید: $JSON_ARRAY"
+          echo ""
+
+          if [ -n "$FONT_FILES" ]; then
+            for F in $FONT_FILES; do
+              NAME=$(basename "$F")
+              echo "⬆️  آپلود $NAME ..."
+
+              base64 -w 0 "$F" > /tmp/font_b64.txt
+
+              SHA=$(curl -s \
+                -H "Authorization: token $WEB_REPO_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${WEB_REPO}/contents/fonts/${NAME}" \
+                | jq -r '.sha // empty')
+
+              if [ -n "$SHA" ] && [ "$SHA" != "null" ]; then
+                jq -n \
+                  --arg msg "fonts: update $NAME" \
+                  --rawfile content /tmp/font_b64.txt \
+                  --arg sha "$SHA" \
+                  '{message: $msg, content: $content, sha: $sha}' > /tmp/font_payload.json
+              else
+                jq -n \
+                  --arg msg "fonts: add $NAME" \
+                  --rawfile content /tmp/font_b64.txt \
+                  '{message: $msg, content: $content}' > /tmp/font_payload.json
+              fi
+
+              RESP=$(curl -s -X PUT \
+                -H "Authorization: token $WEB_REPO_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${WEB_REPO}/contents/fonts/${NAME}" \
+                --data-binary @/tmp/font_payload.json)
+
+              if echo "$RESP" | jq -e '.content.sha' > /dev/null 2>&1; then
+                echo "  ✅ $NAME آپلود شد"
+              else
+                echo "  ⚠️ خطا در $NAME: $(echo "$RESP" | jq -r '.message // "نامشخص"')"
+              fi
+            done
+          fi
+
+          echo ""
+          echo "📄 در حال آپلود fonts.json ..."
+          printf '%s' "$JSON_ARRAY" > /tmp/fonts.json
+          base64 -w 0 /tmp/fonts.json > /tmp/fontsjson_b64.txt
+
+          JSON_SHA=$(curl -s \
+            -H "Authorization: token $WEB_REPO_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${WEB_REPO}/contents/fonts/fonts.json" \
+            | jq -r '.sha // empty')
+
+          if [ -n "$JSON_SHA" ] && [ "$JSON_SHA" != "null" ]; then
+            jq -n \
+              --arg msg "fonts: update fonts.json" \
+              --rawfile content /tmp/fontsjson_b64.txt \
+              --arg sha "$JSON_SHA" \
+              '{message: $msg, content: $content, sha: $sha}' > /tmp/fontsjson_payload.json
+          else
+            jq -n \
+              --arg msg "fonts: add fonts.json" \
+              --rawfile content /tmp/fontsjson_b64.txt \
+              '{message: $msg, content: $content}' > /tmp/fontsjson_payload.json
+          fi
+
+          RESP=$(curl -s -X PUT \
+            -H "Authorization: token $WEB_REPO_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${WEB_REPO}/contents/fonts/fonts.json" \
+            --data-binary @/tmp/fontsjson_payload.json)
+
+          if echo "$RESP" | jq -e '.content.sha' > /dev/null 2>&1; then
+            echo "✅ fonts.json آپدیت شد"
+          else
+            echo "⚠️ خطا در آپدیت fonts.json: $(echo "$RESP" | jq -r '.message // "نامشخص"')"
+          fi
+
+          echo ""
+          echo "🎉 همگام‌سازی فونت‌ها کامل شد"
