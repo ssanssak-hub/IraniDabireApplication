@@ -12,7 +12,8 @@ import kotlinx.coroutines.tasks.await
 data class BackupInfo(
     val id: String, val name: String, val description: String, val language: String,
     val script: String, val direction: String, val wordCount: Int, val version: Int,
-    val chunkCount: Int, val updatedAt: Long
+    val chunkCount: Int, val updatedAt: Long,
+    val defaultFont: String = "", val customFields: String = "[]"
 )
 
 /** پشتیبان‌گیری خصوصی دیکشنری‌های شخصی در حساب کاربر (users/{uid}/backups) برای همگام‌سازی چند گوشی. */
@@ -58,6 +59,7 @@ object CloudBackup {
                 "name" to d.name, "description" to d.description, "language" to d.language,
                 "script" to d.script, "direction" to d.direction, "wordCount" to words.size,
                 "version" to d.version, "chunkCount" to chunks.size,
+                "defaultFont" to d.defaultFont, "customFields" to d.customFields,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()
@@ -76,7 +78,8 @@ object CloudBackup {
                 it.id, it.getString("name") ?: "", it.getString("description") ?: "",
                 it.getString("language") ?: "", it.getString("script") ?: "",
                 it.getString("direction") ?: "rtl", (it.getLong("wordCount") ?: 0L).toInt(),
-                (it.getLong("version") ?: 1L).toInt(), (it.getLong("chunkCount") ?: 0L).toInt(), at
+                (it.getLong("version") ?: 1L).toInt(), (it.getLong("chunkCount") ?: 0L).toInt(), at,
+                it.getString("defaultFont") ?: "", it.getString("customFields") ?: "[]"
             )
         }.sortedByDescending { it.updatedAt }
     }
@@ -100,7 +103,8 @@ object CloudBackup {
                     id = info.id, name = info.name, description = info.description,
                     language = info.language, script = info.script, direction = info.direction,
                     kind = DictKind.PERSONAL, authorName = AuthRepository.displayName(),
-                    version = info.version, createdAt = now, updatedAt = now
+                    version = info.version, createdAt = now, updatedAt = now,
+                    defaultFont = info.defaultFont, customFields = info.customFields.ifBlank { "[]" }
                 ),
                 preview.words
             )

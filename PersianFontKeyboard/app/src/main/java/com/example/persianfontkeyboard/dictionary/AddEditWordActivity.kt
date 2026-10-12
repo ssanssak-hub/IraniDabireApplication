@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.dictionary
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -47,6 +48,14 @@ class AddEditWordActivity : BaseDictActivity() {
     private lateinit var audioBox: EditText
     private lateinit var imageBox: EditText
     private lateinit var submitCheck: CheckBox
+    private lateinit var customBox: LinearLayout
+    private val customInputs = LinkedHashMap<String, EditText>()
+    private var pendingCustom: Map<String, String> = emptyMap()
+    private lateinit var targetBox: LinearLayout
+    private lateinit var targetModeSpinner: Spinner
+    private lateinit var pubDictSpinner: Spinner
+    private var pubDicts: List<RemoteDictionary> = emptyList()
+    private var pubLoaded = false
 
     private var dicts: List<DictionaryEntity> = emptyList()
     private var editing: WordEntity? = null
@@ -132,6 +141,8 @@ class AddEditWordActivity : BaseDictActivity() {
         field("مترادف‌ها", synonymsBox)
         field("متضادها", antonymsBox)
         field("برچسب‌ها", tagsBox)
+        customBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(customBox, lp(10))
         field("کلمات کلیدی جستجو", keywordsBox)
         field("فایل صوتی تلفظ", audioBox)
         field("تصویر", imageBox)
@@ -142,6 +153,30 @@ class AddEditWordActivity : BaseDictActivity() {
             setTextColor(textColor())
         }
         content.addView(submitCheck, lp(14))
+        targetBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+        }
+        targetModeSpinner = spinner(
+            listOf("استخر مشترک (واژگان عمومی برنامه)", "یک دیکشنری عمومی مشخص", "هر دو: استخر مشترک + دیکشنری مشخص")
+        )
+        pubDictSpinner = spinner(listOf("— دیکشنری عمومی —"))
+        pubDictSpinner.visibility = android.view.View.GONE
+        targetBox.addView(label("ارسال به", 11.5f, secondary = true), lp(4))
+        targetBox.addView(targetModeSpinner, lp(3))
+        targetBox.addView(pubDictSpinner, lp(6))
+        content.addView(targetBox, lp(4))
+        submitCheck.setOnCheckedChangeListener { _, on ->
+            targetBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+            if (on) ensurePubDicts()
+        }
+        targetModeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                pubDictSpinner.visibility = if (pos == 0) android.view.View.GONE else android.view.View.VISIBLE
+                if (pos != 0) ensurePubDicts()
+            }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) = Unit
+        }
         content.addView(
             label("ارسال نیاز به ورود به حساب دارد. واژهٔ شما همیشه در دیکشنری محلی خودتان هم ذخیره می‌شود.", 10.5f, secondary = true),
             lp(0)
@@ -182,6 +217,7 @@ class AddEditWordActivity : BaseDictActivity() {
             val auto = TextNormalizer.autoTerms(w).toSet()
             keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
             selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
+            pendingCustom = w.customValues()
             submitCheck.isEnabled = false
             submitCheck.text = "ارسال عمومی فقط هنگام افزودن واژهٔ جدید ممکن است"
         } else {
@@ -210,6 +246,11 @@ class AddEditWordActivity : BaseDictActivity() {
                 )
             }
         }
+        dictSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = rebuildCustom()
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) = Unit
+        }
+        rebuildCustom()
     }
 
     /** پرکردن فرم از یک واژهٔ ردشده برای اصلاح و ارسال دوباره. */
@@ -230,6 +271,48 @@ class AddEditWordActivity : BaseDictActivity() {
         audioBox.setText(w.audioUrl)
         imageBox.setText(w.imageUrl)
         selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
+        pendingCustom = w.customValues()
+    }
+
+    /** ورودی فیلدهای سفارشی دیکشنریِ انتخاب‌شده (مقدارهای واردشده هنگام تغییر دیکشنری حفظ می‌شوند). */
+    private fun rebuildCustom() {
+        val keep = HashMap<String, String>(pendingCustom)
+        customInputs.forEach { (k, e) -> keep[k] = e.text.toString() }
+        pendingCustom = keep
+        customBox.removeAllViews()
+        customInputs.clear()
+        val d = dicts.getOrNull(dictSpinner.selectedItemPosition) ?: return
+        val fields = CustomFieldsJson.parseFields(d.customFields)
+        if (fields.isEmpty()) return
+        customBox.addView(label("فیلدهای سفارشی این دیکشنری", 12.5f, bold = true))
+        for (f in fields) {
+            val e = input("${f.name} (${CustomFieldsJson.typeTitle(f.type)})").apply {
+                if (f.type == "number") {
+                    inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+                }
+                setText(keep[f.name].orEmpty())
+            }
+            customInputs[f.name] = e
+            customBox.addView(label(f.name, 11.5f, secondary = true), lp(8))
+            customBox.addView(e, lp(3))
+        }
+    }
+
+    private fun ensurePubDicts() {
+        if (pubLoaded) return
+        lifecycleScope.launch {
+            runSafely { RemoteDictionaries.list() }
+                .onSuccess {
+                    pubDicts = it
+                    pubLoaded = true
+                    pubDictSpinner.adapter = ThemedSpinnerAdapter(
+                        this@AddEditWordActivity,
+                        if (it.isEmpty()) listOf("هنوز دیکشنری عمومی‌ای منتشر نشده") else it.map { d -> d.name },
+                        textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
+                    )
+                }
+                .onFailure { toast("فهرست دیکشنری‌های عمومی دریافت نشد: ${friendlyError(it)}") }
+        }
     }
 
     private fun pickScript() {
@@ -278,6 +361,12 @@ class AddEditWordActivity : BaseDictActivity() {
         val image = imageBox.text.toString().trim()
         if (audio.isNotEmpty() && !audio.startsWith("https://")) { audioBox.error = "نشانی باید با https:// شروع شود"; return }
         if (image.isNotEmpty() && !image.startsWith("https://")) { imageBox.error = "نشانی باید با https:// شروع شود"; return }
+        if (submitCheck.isChecked && submitCheck.isEnabled && targetModeSpinner.selectedItemPosition != 0 &&
+            pubDicts.isEmpty()
+        ) {
+            toast("دیکشنری عمومی‌ای برای انتخاب نیست؛ فقط «استخر مشترک» را برگزینید.")
+            return
+        }
         if (submitCheck.isChecked && submitCheck.isEnabled && !AuthRepository.isSignedIn()) {
             toast("برای ارسال عمومی باید وارد حساب شوید.")
             startActivity(Intent(this, AuthActivity::class.java))
@@ -309,7 +398,11 @@ class AddEditWordActivity : BaseDictActivity() {
             status = "approved",
             contributorId = AuthRepository.currentUser()?.uid ?: "local",
             createdAt = old?.createdAt ?: now,
-            updatedAt = now
+            updatedAt = now,
+            custom = CustomFieldsJson.valuesToJson(
+                pendingCustom.filterKeys { it !in customInputs.keys } +
+                    customInputs.mapValues { it.value.text.toString().trim() }
+            )
         ).reindexed(csv(keywordsBox))
 
         lifecycleScope.launch {
@@ -332,20 +425,38 @@ class AddEditWordActivity : BaseDictActivity() {
 
         if (submitCheck.isChecked && submitCheck.isEnabled) {
             val admin = AuthRepository.isAdmin()
-            runSafely { DictionaryRemote.submitWord(word, admin) }
-                .onSuccess { status ->
-                    toast(if (status == "approved") "واژه منتشر شد" else "واژه برای بررسی ارسال شد")
+            val dictId = pubDicts.getOrNull(pubDictSpinner.selectedItemPosition)?.id.orEmpty()
+            val targets = when (targetModeSpinner.selectedItemPosition) {
+                0 -> listOf("")
+                1 -> listOf(dictId)
+                else -> listOf("", dictId)
+            }
+            val remaining = ArrayList(targets)
+            var status = ""
+            var failure: Throwable? = null
+            for (t in targets) {
+                val r = runSafely { DictionaryRemote.submitWord(word, admin, t) }
+                if (r.isSuccess) {
+                    status = r.getOrNull().orEmpty()
+                    remaining.remove(t)
+                } else {
+                    failure = r.exceptionOrNull()
+                    break
                 }
-                .onFailure {
-                    val uid = AuthRepository.currentUser()?.uid
-                    if (uid != null && DictionaryRemote.isOffline(it)) {
-                        SyncQueue.add(this, word, uid)
-                        SyncQueue.schedule(this)
-                        toast("اینترنت نبود؛ واژه در دیکشنری شما ذخیره شد و در صف ارسال ماند. با وصل‌شدن اینترنت خودکار ارسال می‌شود.")
-                    } else {
-                        toast("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(it)}")
-                    }
+            }
+            val err = failure
+            if (err == null) {
+                toast(if (status == "approved") "واژه منتشر شد" else "واژه برای بررسی ارسال شد")
+            } else {
+                val uid = AuthRepository.currentUser()?.uid
+                if (uid != null && DictionaryRemote.isOffline(err)) {
+                    SyncQueue.add(this, word, uid, remaining)
+                    SyncQueue.schedule(this)
+                    toast("اینترنت نبود؛ واژه در دیکشنری شما ذخیره شد و در صف ارسال ماند. با وصل‌شدن اینترنت خودکار ارسال می‌شود.")
+                } else {
+                    toast("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(err)}")
                 }
+            }
         } else {
             toast("ذخیره شد")
         }

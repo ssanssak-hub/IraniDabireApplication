@@ -141,7 +141,11 @@ class StudyActivity : BaseDictActivity() {
 
     private fun termView(w: WordEntity): TextView = TextView(this).apply {
         text = w.term
-        typeface = glyphTypeface
+        typeface = FontResolver.forWord(
+            this@StudyActivity, w,
+            dicts.firstOrNull { it.dictionary.id == w.dictionaryId }?.dictionary?.defaultFont,
+            glyphTypeface
+        )
         textSize = 44f
         setTextColor(textColor())
         gravity = Gravity.CENTER

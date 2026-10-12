@@ -14,6 +14,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -38,7 +40,11 @@ data class DictionaryEntity(
     val authorName: String = "",
     val version: Int = 1,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** کلید فونت پیش‌فرض دیکشنری: "" برنامه، system، asset:<file>، lang:<id> */
+    val defaultFont: String = "",
+    /** تعریف فیلدهای سفارشی (JSON: [{name,type}]) */
+    val customFields: String = "[]"
 ) {
     fun canEdit(): Boolean = kind == DictKind.PERSONAL || kind == DictKind.IMPORTED
 }
@@ -77,7 +83,9 @@ data class WordEntity(
     /** همهٔ متن‌های قابل جستجو (نرمال‌شده) در یک رشته. */
     val searchBlob: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** مقدارهای فیلدهای سفارشی (JSON: {نام: مقدار}) */
+    val custom: String = ""
 ) {
     /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
     fun remoteDocId(): String? =
@@ -222,7 +230,15 @@ interface WordDao {
     suspend fun distinctScripts(): List<String>
 }
 
-@Database(entities = [DictionaryEntity::class, WordEntity::class], version = 1, exportSchema = false)
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN defaultFont TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN customFields TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE words ADD COLUMN custom TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+@Database(entities = [DictionaryEntity::class, WordEntity::class], version = 2, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class DictionaryDatabase : RoomDatabase() {
     abstract fun dictionaryDao(): DictionaryDao
@@ -238,7 +254,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

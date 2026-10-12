@@ -15,8 +15,12 @@ data class DictMeta(
     val version: Int? = null,
     val createdAt: String? = null,
     val author: String? = null,
-    val wordCount: Int? = null
+    val wordCount: Int? = null,
+    val defaultFont: String? = null,
+    val customFields: List<CustomFieldJson>? = null
 )
+
+data class CustomFieldJson(val name: String? = null, val type: String? = null)
 
 data class WordJson(
     val term: String? = null,
@@ -35,7 +39,8 @@ data class WordJson(
     val tags: List<String>? = null,
     val audioUrl: String? = null,
     val imageUrl: String? = null,
-    val status: String? = null
+    val status: String? = null,
+    val custom: Map<String, String>? = null
 )
 
 data class DictFile(
@@ -70,6 +75,7 @@ object DictionaryJson {
         partOfSpeech = w.partOfSpeech, etymology = w.etymology, notes = w.notes,
         examples = w.examples, synonyms = w.synonyms, antonyms = w.antonyms,
         searchTerms = w.searchTerms, tags = w.tags,
-        audioUrl = w.audioUrl, imageUrl = w.imageUrl, status = w.status
+        audioUrl = w.audioUrl, imageUrl = w.imageUrl, status = w.status,
+        custom = w.customValues().ifEmpty { null }
     )
 }

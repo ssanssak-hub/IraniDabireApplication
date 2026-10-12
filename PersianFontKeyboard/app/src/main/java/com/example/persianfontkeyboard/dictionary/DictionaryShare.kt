@@ -79,7 +79,7 @@ object DictionaryShare {
             uris.add(uriOf(f))
         }
         if (FMT_PDF in formats) {
-            val glyph = AncientGlyphs.baseTypeface(c) ?: Typeface.DEFAULT
+            val glyph = FontResolver.byKey(c, d.defaultFont) ?: AncientGlyphs.baseTypeface(c) ?: Typeface.DEFAULT
             val date = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
             val opts = PdfOptions(
                 title = d.name,

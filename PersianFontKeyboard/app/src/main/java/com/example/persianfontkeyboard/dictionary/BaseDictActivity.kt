@@ -73,6 +73,7 @@ abstract class BaseDictActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
+        LanguageCatalog.init(this)
         glyphTypeface = AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
 
         root = LinearLayout(this).apply {

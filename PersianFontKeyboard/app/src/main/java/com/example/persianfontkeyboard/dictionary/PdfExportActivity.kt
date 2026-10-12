@@ -175,7 +175,7 @@ class PdfExportActivity : BaseDictActivity() {
                 withContext(Dispatchers.Default) {
                     val words = repo.wordsOf(item.dictionary.id)
                     val tmp = File(cacheDir, fileName)
-                    val pages = FileOutputStream(tmp).use { PdfExporter(opts, glyphTypeface, bodyTf).export(words, it) }
+                    val pages = FileOutputStream(tmp).use { PdfExporter(opts, FontResolver.byKey(this@PdfExportActivity, item.dictionary.defaultFont) ?: glyphTypeface, bodyTf).export(words, it) }
                     val where = PdfSaver.saveToDocuments(this@PdfExportActivity, tmp, fileName)
                     Triple(tmp, pages, where)
                 }

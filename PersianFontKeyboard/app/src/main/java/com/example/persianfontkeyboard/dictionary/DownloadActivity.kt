@@ -195,7 +195,14 @@ class DownloadActivity : BaseDictActivity() {
                     Downloader.download(this@DownloadActivity, d.id, d.downloadUrl, d.sizeBytes, progress)
                 }
                 infos[d.id]?.text = "در حال نصب واژه‌ها…"
-                val preview = repo.parseImport(Uri.fromFile(file), d.name)
+                val base = repo.parseImport(Uri.fromFile(file), d.name)
+                // واژه‌های تأییدشدهٔ مشارکت‌کنندگان که برای همین دیکشنری فرستاده شده‌اند هم اضافه می‌شود
+                val community = runSafely { DictionaryRemote.approvedForDictionary(d.id) }.getOrNull().orEmpty()
+                val known = base.words.map { it.termKey }.toSet()
+                val now = System.currentTimeMillis()
+                val extra = community.filter { it.termKey !in known }
+                    .map { it.copy(id = java.util.UUID.randomUUID().toString(), contributorId = "community", createdAt = now, updatedAt = now) }
+                val preview = ImportPreview(base.meta, base.words + extra, base.invalid, base.duplicatesInFile, base.existing, base.name)
                 val n = repo.installDownloaded(preview, d)
                 file.delete()
                 DownloadRegistry.set(this@DownloadActivity, d.id, d.version)

@@ -266,6 +266,10 @@ class WordSearchActivity : BaseDictActivity() {
             }
         }
         refreshChips(vm.query)
+        lifecycleScope.launch {
+            adapter.dictFonts = repo.dictionaryFonts()
+            adapter.submit(vm.items.value ?: emptyList())
+        }
         vm.loading.observe(this) { updateLabels() }
         vm.message.observe(this) { m ->
             if (!m.isNullOrBlank()) {

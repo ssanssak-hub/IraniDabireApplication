@@ -328,18 +328,41 @@ class MyDictionariesActivity : BaseDictActivity() {
             .show()
     }
 
-    /** پنجرهٔ ساخت/ویرایش اطلاعات دیکشنری (گام اول ویزارد). */
+    private class DictDraft(
+        var name: String = "",
+        var desc: String = "",
+        var langId: String = "multi",
+        var script: String = "",
+        var dir: String = "rtl",
+        var font: String = "",
+        var fields: MutableList<CustomField> = ArrayList()
+    )
+
+    /** ویزارد ساخت/ویرایش: گام ۱ اطلاعات پایه و فونت، گام ۲ فیلدهای سفارشی، گام ۳ شروع افزودن واژه. */
     private fun showEditDialog(existing: DictionaryEntity?) {
+        val draft = DictDraft(
+            name = existing?.name.orEmpty(),
+            desc = existing?.description.orEmpty(),
+            langId = existing?.language ?: "multi",
+            script = existing?.script.orEmpty(),
+            dir = existing?.direction ?: "rtl",
+            font = existing?.defaultFont.orEmpty(),
+            fields = CustomFieldsJson.parseFields(existing?.customFields).toMutableList()
+        )
+        showInfoStep(draft, existing)
+    }
+
+    private fun showInfoStep(draft: DictDraft, existing: DictionaryEntity?) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
         }
-        val nameBox = EditText(this).apply { hint = "نام دیکشنری (اجباری)"; setText(existing?.name.orEmpty()) }
-        val descBox = EditText(this).apply { hint = "توضیحات (اختیاری)"; setText(existing?.description.orEmpty()) }
+        val nameBox = EditText(this).apply { hint = "نام دیکشنری (اجباری)"; setText(draft.name) }
+        val descBox = EditText(this).apply { hint = "توضیحات (اختیاری)"; setText(draft.desc) }
         val langNames = listOf("چندزبانه / نامشخص") + languageLabels()
         val langSpinner = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item, langNames)
-            val idx = LanguageCatalog.all.indexOfFirst { it.id == existing?.language }
+            val idx = LanguageCatalog.all.indexOfFirst { it.id == draft.langId }
             setSelection(if (idx >= 0) idx + 1 else 0)
         }
         val dirSpinner = Spinner(this).apply {
@@ -347,9 +370,17 @@ class MyDictionariesActivity : BaseDictActivity() {
                 this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("راست به چپ (RTL)", "چپ به راست (LTR)")
             )
-            setSelection(if (existing?.direction == "ltr") 1 else 0)
+            setSelection(if (draft.dir == "ltr") 1 else 0)
         }
-        val scriptBox = EditText(this).apply { hint = "دبیره / خط پیش‌فرض (اختیاری)"; setText(existing?.script.orEmpty()) }
+        val fontOptions = FontResolver.options(this)
+        val fontSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item, fontOptions.map { it.second }
+            )
+            setSelection(fontOptions.indexOfFirst { it.first == draft.font }.coerceAtLeast(0))
+        }
+        val scriptBox = EditText(this).apply { hint = "دبیره / خط پیش‌فرض (اختیاری)"; setText(draft.script) }
+        box.addView(TextView(this).apply { text = if (existing == null) "گام ۱ از ۲ — اطلاعات پایه" else "ویرایش — اطلاعات پایه" })
         box.addView(nameBox)
         box.addView(descBox)
         box.addView(TextView(this).apply { text = "زبان" })
@@ -357,11 +388,13 @@ class MyDictionariesActivity : BaseDictActivity() {
         box.addView(scriptBox)
         box.addView(TextView(this).apply { text = "جهت نوشتار" })
         box.addView(dirSpinner)
+        box.addView(TextView(this).apply { text = "فونت پیش‌فرض نمایش واژه‌های این دیکشنری" })
+        box.addView(fontSpinner)
 
         AlertDialog.Builder(this)
             .setTitle(if (existing == null) "دیکشنری جدید" else "ویرایش دیکشنری")
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("ذخیره", null)
+            .setPositiveButton("بعدی", null)
             .setNegativeButton("انصراف", null)
             .create()
             .also { dlg ->
@@ -372,34 +405,141 @@ class MyDictionariesActivity : BaseDictActivity() {
                             nameBox.error = "نام را بنویسید"
                             return@setOnClickListener
                         }
-                        val langId = if (langSpinner.selectedItemPosition == 0) "multi"
+                        draft.name = name
+                        draft.desc = descBox.text.toString().trim()
+                        draft.langId = if (langSpinner.selectedItemPosition == 0) "multi"
                         else LanguageCatalog.all[langSpinner.selectedItemPosition - 1].id
-                        val dir = if (dirSpinner.selectedItemPosition == 1) "ltr" else "rtl"
-                        lifecycleScope.launch {
-                            if (existing == null) {
-                                repo.createDictionary(
-                                    name, descBox.text.toString().trim(), langId,
-                                    scriptBox.text.toString().trim(), dir,
-                                    AuthRepository.displayName()
-                                )
-                            } else {
-                                repo.saveDictionary(
-                                    existing.copy(
-                                        name = name,
-                                        description = descBox.text.toString().trim(),
-                                        language = langId,
-                                        script = scriptBox.text.toString().trim(),
-                                        direction = dir
-                                    )
-                                )
-                            }
-                            dlg.dismiss()
-                            refresh()
-                        }
+                        draft.script = scriptBox.text.toString().trim()
+                        draft.dir = if (dirSpinner.selectedItemPosition == 1) "ltr" else "rtl"
+                        draft.font = fontOptions[fontSpinner.selectedItemPosition].first
+                        dlg.dismiss()
+                        showFieldsStep(draft, existing)
                     }
                 }
                 dlg.show()
             }
+    }
+
+    private fun showFieldsStep(draft: DictDraft, existing: DictionaryEntity?) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun renderList() {
+            listBox.removeAllViews()
+            if (draft.fields.isEmpty()) {
+                listBox.addView(TextView(this).apply { text = "هنوز فیلد سفارشی‌ای تعریف نشده است. (اختیاری)" })
+            }
+            for (f in draft.fields.toList()) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                row.addView(
+                    TextView(this).apply { text = "${f.name}  (${CustomFieldsJson.typeTitle(f.type)})" },
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                row.addView(TextView(this).apply {
+                    text = "  ✕  "
+                    textSize = 18f
+                    setOnClickListener {
+                        draft.fields.remove(f)
+                        renderList()
+                    }
+                })
+                listBox.addView(row)
+            }
+        }
+
+        box.addView(TextView(this).apply {
+            text = if (existing == null) "گام ۲ از ۲ — فیلدهای سفارشی (اختیاری)" else "فیلدهای سفارشی"
+        })
+        box.addView(TextView(this).apply { text = "افزودن سریع:" })
+        val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val presetScroll = android.widget.HorizontalScrollView(this).apply { addView(presets) }
+        for (p in CustomFieldsJson.PRESETS) {
+            presets.addView(android.widget.Button(this).apply {
+                text = p.name
+                isAllCaps = false
+                setOnClickListener {
+                    if (draft.fields.none { it.name == p.name }) draft.fields.add(p)
+                    renderList()
+                }
+            })
+        }
+        box.addView(presetScroll)
+        box.addView(listBox)
+        box.addView(TextView(this).apply { text = "فیلد دلخواه:" })
+        val nameBox = EditText(this).apply { hint = "نام فیلد (مثلاً «منبع»)" }
+        val typeSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
+                CustomFieldsJson.TYPES.map { it.second }
+            )
+        }
+        box.addView(nameBox)
+        box.addView(typeSpinner)
+        box.addView(android.widget.Button(this).apply {
+            text = "افزودن فیلد"
+            isAllCaps = false
+            setOnClickListener {
+                val n = nameBox.text.toString().trim()
+                when {
+                    n.isEmpty() -> nameBox.error = "نام فیلد را بنویسید"
+                    draft.fields.any { it.name == n } -> nameBox.error = "این نام تکراری است"
+                    else -> {
+                        draft.fields.add(CustomField(n, CustomFieldsJson.TYPES[typeSpinner.selectedItemPosition].first))
+                        nameBox.setText("")
+                        renderList()
+                    }
+                }
+            }
+        })
+        renderList()
+
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "دیکشنری جدید" else "ویرایش دیکشنری")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(if (existing == null) "ساخت دیکشنری" else "ذخیره") { _, _ -> finishWizard(draft, existing) }
+            .setNeutralButton("بازگشت") { _, _ -> showInfoStep(draft, existing) }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun finishWizard(draft: DictDraft, existing: DictionaryEntity?) {
+        lifecycleScope.launch {
+            val fieldsJson = CustomFieldsJson.fieldsToJson(draft.fields)
+            if (existing == null) {
+                val d = repo.createDictionary(
+                    draft.name, draft.desc, draft.langId, draft.script, draft.dir,
+                    AuthRepository.displayName(), draft.font, fieldsJson
+                )
+                refresh()
+                // گام ۳: شروع افزودن واژه
+                AlertDialog.Builder(this@MyDictionariesActivity)
+                    .setTitle("دیکشنری ساخته شد")
+                    .setMessage("«${d.name}» آماده است. اکنون اولین واژه را اضافه می‌کنید؟")
+                    .setPositiveButton("افزودن واژه") { _, _ ->
+                        startActivity(
+                            Intent(this@MyDictionariesActivity, AddEditWordActivity::class.java)
+                                .putExtra(AddEditWordActivity.EXTRA_DICT_ID, d.id)
+                        )
+                    }
+                    .setNegativeButton("بعداً", null)
+                    .show()
+            } else {
+                repo.saveDictionary(
+                    existing.copy(
+                        name = draft.name, description = draft.desc, language = draft.langId,
+                        script = draft.script, direction = draft.dir,
+                        defaultFont = draft.font, customFields = fieldsJson
+                    )
+                )
+                refresh()
+            }
+        }
     }
 
     // ------------------------------------------------------------ ورود از فایل

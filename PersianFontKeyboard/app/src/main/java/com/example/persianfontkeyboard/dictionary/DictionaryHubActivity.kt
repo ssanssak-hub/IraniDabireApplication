@@ -130,6 +130,7 @@ class DictionaryHubActivity : BaseDictActivity() {
         super.onResume()
         refreshAccount()
         if (SyncQueue.pendingCount(this) > 0) SyncQueue.schedule(this)
+        lifecycleScope.launch { runSafely { LanguageCatalog.refresh(this@DictionaryHubActivity) } }
         lifecycleScope.launch { DictionaryRepository.get(this@DictionaryHubActivity).ensureSeeded() }
     }
 

@@ -29,6 +29,9 @@ class WordAdapter(
     var showPhonetic = true
     var mode = MODE_CARD
 
+    /** شناسهٔ دیکشنری ← کلید فونت پیش‌فرض آن (از ویزارد ساخت دیکشنری). */
+    var dictFonts: Map<String, String> = emptyMap()
+
     fun submit(list: List<WordEntity>) {
         items = list
         notifyDataSetChanged()
@@ -125,6 +128,7 @@ class WordAdapter(
         val dir = if (WordFormat.isRtl(w)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         holder.term.text = w.term
         holder.term.textDirection = dir
+        holder.term.typeface = FontResolver.forWord(holder.itemView.context, w, dictFonts[w.dictionaryId], glyph)
         holder.farsi.text = w.farsi
 
         when (holder.itemViewType) {

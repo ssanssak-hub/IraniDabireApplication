@@ -22,7 +22,9 @@ data class QueuedWord(
     val word: WordEntity,
     val uid: String,
     val queuedAt: Long,
-    val failed: String = ""
+    val failed: String = "",
+    /** مقصدهای هنوز ارسال‌نشده: "" = استخر مشترک، غیر از آن شناسهٔ دیکشنری عمومی */
+    val targets: List<String>? = null
 )
 
 /** صف ارسال آفلاین؛ با WorkManager هر وقت اینترنت آمد خودکار ارسال می‌شود. */
@@ -46,8 +48,13 @@ object SyncQueue {
     }
 
     @Synchronized
-    fun add(c: Context, w: WordEntity, uid: String) {
-        save(c, list(c).filter { it.word.id != w.id } + QueuedWord(w, uid, System.currentTimeMillis()))
+    fun add(c: Context, w: WordEntity, uid: String, targets: List<String> = listOf("")) {
+        save(c, list(c).filter { it.word.id != w.id } + QueuedWord(w, uid, System.currentTimeMillis(), "", targets))
+    }
+
+    @Synchronized
+    fun setTargets(c: Context, wordId: String, targets: List<String>) {
+        save(c, list(c).map { if (it.word.id == wordId) it.copy(targets = targets) else it })
     }
 
     @Synchronized
@@ -90,21 +97,35 @@ class DictionarySyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx,
         runBlocking {
             val admin = AuthRepository.isAdmin()
             for (q in items) {
-                val r = runSafely {
-                    // اگر ارسال قبلی (مثلاً نوشتن در صف داخلی Firestore) رسیده باشد، دوباره نمی‌نویسیم.
-                    val exists = try {
-                        FirebaseFirestore.getInstance().collection("words").document(q.word.id).get().await().exists()
-                    } catch (e: FirebaseFirestoreException) {
-                        false
+                val remaining = ArrayList(q.targets ?: listOf(""))
+                var failedReason: Throwable? = null
+                for (t in q.targets ?: listOf("")) {
+                    val r = runSafely {
+                        // اگر ارسال قبلی (مثلاً نوشتن در صف داخلی Firestore) رسیده باشد، دوباره نمی‌نویسیم.
+                        val exists = try {
+                            FirebaseFirestore.getInstance().collection("words")
+                                .document(DictionaryRemote.docIdFor(q.word.id, t)).get().await().exists()
+                        } catch (e: FirebaseFirestoreException) {
+                            false
+                        }
+                        if (!exists) DictionaryRemote.submitWord(q.word, admin, t)
                     }
-                    if (!exists) DictionaryRemote.submitWord(q.word, admin)
+                    if (r.isSuccess) {
+                        remaining.remove(t)
+                        SyncQueue.setTargets(c, q.word.id, ArrayList(remaining))
+                    } else {
+                        failedReason = r.exceptionOrNull()
+                        break
+                    }
                 }
-                r.onSuccess {
+                val err = failedReason
+                if (err == null) {
                     SyncQueue.remove(c, q.word.id)
                     sent++
-                }.onFailure {
-                    if (DictionaryRemote.isOffline(it)) retry = true
-                    else SyncQueue.markFailed(c, q.word.id, friendlyError(it))
+                } else if (DictionaryRemote.isOffline(err)) {
+                    retry = true
+                } else {
+                    SyncQueue.markFailed(c, q.word.id, friendlyError(err))
                 }
             }
         }

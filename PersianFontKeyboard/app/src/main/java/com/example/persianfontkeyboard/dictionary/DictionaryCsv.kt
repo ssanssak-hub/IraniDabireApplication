@@ -22,8 +22,15 @@ object DictionaryCsv {
         fun list(r: List<String>, name: String): List<String>? =
             cell(r, name)?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }
 
+        val customCols = header.mapIndexedNotNull { i, h ->
+            if (h.startsWith("custom:")) i to rows[0][i].trim().substring(7).trim() else null
+        }.filter { it.second.isNotEmpty() }
+
         return rows.drop(1).filter { r -> r.any { it.isNotBlank() } }.map { r ->
             WordJson(
+                custom = customCols.mapNotNull { (i, name) ->
+                    r.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() }?.let { name to it }
+                }.toMap().ifEmpty { null },
                 term = cell(r, "term"), farsi = cell(r, "farsi"), english = cell(r, "english"),
                 phonetic = cell(r, "phonetic"), language = cell(r, "language"), script = cell(r, "script"),
                 partOfSpeech = cell(r, "partOfSpeech"), etymology = cell(r, "etymology"), notes = cell(r, "notes"),
@@ -80,14 +87,15 @@ object DictionaryCsv {
 
     fun toCsv(words: List<WordEntity>): String {
         val sb = StringBuilder()
-        sb.append(COLUMNS.joinToString(",")).append("\r\n")
+        val customKeys = words.flatMap { it.customValues().keys }.distinct()
+        sb.append((COLUMNS + customKeys.map { "custom:$it" }).joinToString(",")).append("\r\n")
         for (w in words) {
             val cells = listOf(
                 w.term, w.farsi, w.english, w.phonetic, LanguageCatalog.label(w.language), w.script,
                 w.partOfSpeech, w.etymology, w.notes,
                 w.examples.joinToString(" | "), w.synonyms.joinToString(" | "),
                 w.antonyms.joinToString(" | "), w.tags.joinToString(" | ")
-            )
+            ) + customKeys.map { w.customValues()[it].orEmpty() }
             sb.append(cells.joinToString(",") { esc(it) }).append("\r\n")
         }
         return sb.toString()

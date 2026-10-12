@@ -66,11 +66,39 @@ class PendingWordsActivity : BaseDictActivity() {
                 .filter { it.isNotBlank() }.joinToString("  ·  ")
             c.addView(label(sub, 11.5f, secondary = true), lp(2))
             if (w.notes.isNotBlank()) c.addView(label(w.notes, 12f), lp(4))
+            if (w.etymology.isNotBlank()) c.addView(label("ریشه: ${w.etymology}", 12f, secondary = true), lp(2))
+            val custom = w.customValues()
+            if (custom.isNotEmpty()) {
+                c.addView(label(custom.entries.joinToString("  ·  ") { "${it.key}: ${it.value}" }, 11.5f, secondary = true), lp(2))
+            }
+            c.addView(
+                label(
+                    if (rw.target.isBlank()) "مقصد: استخر مشترک" else "مقصد: دیکشنری عمومی ${rw.target.take(8)}…",
+                    11f, secondary = true
+                ),
+                lp(2)
+            )
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(button("تأیید") { setStatus(rw, "approved", "") }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("ویرایش", filled = false) { editWord(rw) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(button("رد", filled = false) { askReason(rw) }, LinearLayout.LayoutParams(0, -2, 1f))
             c.addView(row, lp(6))
             list.addView(c, lp(8))
+        }
+    }
+
+    /** ویرایش پیش از تأیید؛ «ذخیره و تأیید» هر دو را با هم انجام می‌دهد. */
+    private fun editWord(rw: RemoteWord) {
+        WordEditDialog.show(this, rw.word, "ویرایش پیش از تأیید", "ذخیره و تأیید") { edited, approve ->
+            lifecycleScope.launch {
+                runSafely {
+                    DictionaryRemote.updateWord(rw.docId, edited)
+                    if (approve) DictionaryRemote.setStatus(rw.docId, "approved", "", rw.contributorId)
+                }.onSuccess {
+                    toast(if (approve) "ویرایش و تأیید شد" else "ویرایش ذخیره شد")
+                    load()
+                }.onFailure { toast(friendlyError(it)) }
+            }
         }
     }
 

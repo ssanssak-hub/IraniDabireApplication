@@ -28,7 +28,8 @@ data class RemoteDictionary(
     val updatedAt: Long,
     val level: String,
     val downloadUrl: String,
-    val chunkCount: Int = 0
+    val chunkCount: Int = 0,
+    val customFields: String = ""
 )
 
 object RemoteDictionaries {
@@ -55,7 +56,8 @@ object RemoteDictionaries {
             updatedAt = updated,
             level = d.getString("level") ?: "",
             downloadUrl = url,
-            chunkCount = chunks
+            chunkCount = chunks,
+            customFields = d.getString("customFields") ?: ""
         )
     }
 

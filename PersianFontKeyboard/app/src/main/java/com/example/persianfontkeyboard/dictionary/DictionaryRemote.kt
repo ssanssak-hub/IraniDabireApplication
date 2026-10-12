@@ -144,7 +144,7 @@ object AuthRepository {
     }
 }
 
-data class RemoteWord(val docId: String, val word: WordEntity, val contributorId: String)
+data class RemoteWord(val docId: String, val word: WordEntity, val contributorId: String, val target: String = "")
 
 /** یک واژهٔ ارسال‌شدهٔ خودِ کاربر با وضعیت و دلیل رد. */
 data class MineWord(
@@ -152,7 +152,8 @@ data class MineWord(
     val word: WordEntity,
     val status: String,
     val reason: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val target: String = ""
 )
 
 object DictionaryRemote {
@@ -195,12 +196,21 @@ object DictionaryRemote {
             status = d.getString("status") ?: "approved",
             contributorId = d.getString("contributorId") ?: "",
             createdAt = millis(d, "createdAt"),
-            updatedAt = millis(d, "updatedAt")
+            updatedAt = millis(d, "updatedAt"),
+            custom = CustomFieldsJson.valuesToJson(
+                (d.get("custom") as? Map<*, *>)?.entries
+                    ?.associate { it.key.toString() to (it.value?.toString() ?: "") } ?: emptyMap()
+            )
         ).reindexed(strList(d.get("searchTerms")))
     }
 
-    private fun toMap(w: WordEntity, status: String, uid: String): HashMap<String, Any> =
+    fun docIdFor(wordId: String, target: String): String =
+        if (target.isBlank()) wordId else "${wordId}__$target"
+
+    private fun toMap(w: WordEntity, status: String, uid: String, target: String = ""): HashMap<String, Any> =
         hashMapOf(
+            "targetDictionaryId" to target,
+            "custom" to w.customValues(),
             "term" to w.term,
             "farsi" to w.farsi,
             "english" to w.english,
@@ -232,19 +242,48 @@ object DictionaryRemote {
             .whereArrayContains("searchTerms", q)
             .limit(limit)
             .get().await()
+        // واژه‌هایی که فقط برای یک دیکشنری مشخص فرستاده شده‌اند در استخر مشترک نمایش داده نمی‌شوند.
+        return snap.documents.filter { (it.getString("targetDictionaryId") ?: "").isBlank() }
+            .mapNotNull { fromDoc(it) }
+    }
+
+    /** واژه‌های تأییدشدهٔ مشارکت‌کنندگان برای یک دیکشنری عمومی مشخص (هنگام دانلود/به‌روزرسانی ادغام می‌شوند). */
+    suspend fun approvedForDictionary(dictId: String, limit: Long = 1000): List<WordEntity> {
+        val snap = db().collection(WORDS)
+            .whereEqualTo("targetDictionaryId", dictId)
+            .whereEqualTo("status", "approved")
+            .limit(limit).get().await()
         return snap.documents.mapNotNull { fromDoc(it) }
     }
 
+    /**
+     * ویرایش فیلدهای یک واژهٔ ارسال‌شده: ادمین پیش از تأیید، یا سازنده تا وقتی واژه pending است.
+     * وضعیت و سازنده تغییر نمی‌کنند.
+     */
+    suspend fun updateWord(docId: String, w: WordEntity) {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        db().collection(WORDS).document(docId).update(
+            hashMapOf<String, Any>(
+                "term" to w.term, "farsi" to w.farsi, "english" to w.english, "phonetic" to w.phonetic,
+                "language" to LanguageCatalog.label(w.language), "script" to w.script,
+                "partOfSpeech" to w.partOfSpeech, "etymology" to w.etymology, "notes" to w.notes,
+                "examples" to w.examples, "synonyms" to w.synonyms, "antonyms" to w.antonyms,
+                "searchTerms" to w.searchTerms, "tags" to w.tags, "custom" to w.customValues(),
+                "editedBy" to uid, "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
     /** ارسال واژه؛ کاربر عادی → pending، ادمین → approved. وضعیت نهایی را برمی‌گرداند. */
-    suspend fun submitWord(w: WordEntity, admin: Boolean): String {
+    suspend fun submitWord(w: WordEntity, admin: Boolean, target: String = ""): String {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
         val trusted = admin || AuthRepository.role() == "contributor"
         val status = if (trusted) "approved" else "pending"
         // شناسهٔ سند = شناسهٔ واژه؛ پس ارسال دوباره (از صف آفلاین) هیچ‌وقت تکراری نمی‌سازد.
         // نوشتنِ Firestore هنگام آفلاین‌بودن هرگز تمام نمی‌شود، پس با timeout قطع و به صف سپرده می‌شود.
-        val ref = db().collection(WORDS).document(w.id)
+        val ref = db().collection(WORDS).document(docIdFor(w.id, target))
         val ok = withTimeoutOrNull(12_000L) {
-            ref.set(toMap(w, status, user.uid)).await()
+            ref.set(toMap(w, status, user.uid, target)).await()
             true
         }
         if (ok == null) throw IOException("اتصال اینترنت ضعیف یا قطع است.")
@@ -265,7 +304,10 @@ object DictionaryRemote {
         val snap = db().collection(WORDS).whereEqualTo("contributorId", uid).limit(limit).get().await()
         return snap.documents.mapNotNull { d ->
             fromDoc(d)?.let {
-                MineWord(d.id, it, d.getString("status") ?: "pending", d.getString("rejectReason") ?: "", it.createdAt)
+                MineWord(
+                    d.id, it, d.getString("status") ?: "pending", d.getString("rejectReason") ?: "",
+                    it.createdAt, d.getString("targetDictionaryId") ?: ""
+                )
             }
         }.sortedByDescending { it.createdAt }
     }
@@ -277,7 +319,7 @@ object DictionaryRemote {
     suspend fun pending(limit: Long = 50): List<RemoteWord> {
         val snap = db().collection(WORDS).whereEqualTo("status", "pending").limit(limit).get().await()
         return snap.documents.mapNotNull { d ->
-            fromDoc(d)?.let { RemoteWord(d.id, it, d.getString("contributorId") ?: "") }
+            fromDoc(d)?.let { RemoteWord(d.id, it, d.getString("contributorId") ?: "", d.getString("targetDictionaryId") ?: "") }
         }
     }
 

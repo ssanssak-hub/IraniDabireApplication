@@ -37,7 +37,7 @@ data class PdfOptions(
         const val LAYOUT_TABLE = "table"
         const val LAYOUT_CARD = "card"
         const val LAYOUT_COMPACT = "compact"
-        val FIELD_ORDER = listOf("term", "phonetic", "farsi", "english", "partOfSpeech", "notes", "examples")
+        val FIELD_ORDER = listOf("term", "phonetic", "farsi", "english", "partOfSpeech", "notes", "examples", "custom")
         fun fieldTitle(k: String): String = when (k) {
             "term" -> "واژه"
             "phonetic" -> "آوانگاری"
@@ -46,6 +46,7 @@ data class PdfOptions(
             "partOfSpeech" -> "نوع واژه"
             "notes" -> "یادداشت"
             "examples" -> "مثال‌ها"
+            "custom" -> "فیلدهای سفارشی"
             else -> k
         }
     }
@@ -79,7 +80,7 @@ class PdfExporter(
     }
 
     private val rtl: TextDirectionHeuristic = TextDirectionHeuristics.RTL
-    private val firstStrong: TextDirectionHeuristic = TextDirectionHeuristics.FIRSTSTRONG_RTL
+    private val firstStrong: TextDirectionHeuristic = TextDirectionHeuristics.FIRST_STRONG_RTL
 
     private fun paint(tf: Typeface, size: Float, bold: Boolean = false, color: Int = Color.BLACK) =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -191,7 +192,7 @@ class PdfExporter(
         if ("phonetic" in f) list.add(Col("phonetic", 1f))
         if ("farsi" in f) list.add(Col("farsi", 1.6f))
         if ("english" in f) list.add(Col("english", 1.2f))
-        if (f.any { it == "partOfSpeech" || it == "notes" || it == "examples" }) list.add(Col("details", 1.6f))
+        if (f.any { it == "partOfSpeech" || it == "notes" || it == "examples" || it == "custom" }) list.add(Col("details", 1.6f))
         if (list.isEmpty()) list.add(Col("term", 1f))
         return list
     }
@@ -202,6 +203,7 @@ class PdfExporter(
         if ("partOfSpeech" in f && w.partOfSpeech.isNotBlank()) parts.add(w.partOfSpeech)
         if ("notes" in f && w.notes.isNotBlank()) parts.add(w.notes)
         if ("examples" in f) w.examples.forEach { parts.add("• $it") }
+        if ("custom" in f) w.customValues().forEach { (k, v) -> parts.add("$k: $v") }
         return parts.joinToString("\n")
     }
 
@@ -309,7 +311,9 @@ class PdfExporter(
         val lines = ArrayList<String>()
         for (k in PdfOptions.FIELD_ORDER) {
             if (k == "term" || k !in opts.fields) continue
-            val v = if (k == "examples") w.examples.joinToString("  |  ") else when (k) {
+            val v = if (k == "examples") w.examples.joinToString("  |  ")
+            else if (k == "custom") w.customValues().entries.joinToString("  |  ") { "${it.key}: ${it.value}" }
+            else when (k) {
                 "phonetic" -> w.phonetic
                 "farsi" -> w.farsi
                 "english" -> w.english

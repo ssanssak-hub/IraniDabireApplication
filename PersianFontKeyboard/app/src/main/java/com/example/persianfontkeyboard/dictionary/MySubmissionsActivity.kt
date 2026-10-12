@@ -58,6 +58,7 @@ class MySubmissionsActivity : AdminListActivityBase() {
         }
 
         // ۲) واژه‌های ارسال‌شده
+        val dictNames = runSafely { RemoteDictionaries.list() }.getOrNull()?.associate { it.id to it.name } ?: emptyMap()
         val mine = runSafely { DictionaryRemote.mine() }
         list.addView(label("واژه‌های ارسال‌شده", 14f, bold = true), lp(14))
         mine.onFailure { list.addView(label(friendlyError(it), 12f, secondary = true), lp(4)) }
@@ -72,6 +73,13 @@ class MySubmissionsActivity : AdminListActivityBase() {
                     else -> "⏳ در انتظار بررسی"
                 }
                 c.addView(label(st, 12.5f, bold = true), lp(3))
+                c.addView(
+                    label(
+                        if (m.target.isBlank()) "مقصد: استخر مشترک" else "مقصد: ${dictNames[m.target] ?: "یک دیکشنری عمومی"}",
+                        11.5f, secondary = true
+                    ),
+                    lp(2)
+                )
                 if (m.status == "rejected") {
                     c.addView(label("دلیل: ${m.reason.ifBlank { "دلیلی ثبت نشده است" }}", 12f), lp(2))
                 }
@@ -82,6 +90,17 @@ class MySubmissionsActivity : AdminListActivityBase() {
                             Intent(this, AddEditWordActivity::class.java)
                                 .putExtra(AddEditWordActivity.EXTRA_PREFILL_JSON, Gson().toJson(m.word))
                         )
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                }
+                if (m.status == "pending") {
+                    row.addView(button("ویرایش", filled = false) {
+                        WordEditDialog.show(this, m.word, "ویرایش ارسال", null) { edited, _ ->
+                            lifecycleScope.launch {
+                                runSafely { DictionaryRemote.updateWord(m.docId, edited) }
+                                    .onSuccess { toast("ویرایش ذخیره شد"); reloadNow() }
+                                    .onFailure { toast(friendlyError(it)) }
+                            }
+                        }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
                 if (m.status != "approved") {

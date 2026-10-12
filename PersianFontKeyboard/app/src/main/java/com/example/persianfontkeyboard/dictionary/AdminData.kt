@@ -100,6 +100,7 @@ object DictionaryPublisher {
                 "sizeBytes" to total,
                 "chunkCount" to chunks.size,
                 "level" to "",
+                "customFields" to d.customFields,
                 "tags" to emptyList<String>(),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()

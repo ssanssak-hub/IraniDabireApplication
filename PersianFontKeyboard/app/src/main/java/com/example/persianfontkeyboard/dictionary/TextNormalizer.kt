@@ -59,6 +59,7 @@ object TextNormalizer {
         addAll(w.phonetic)
         w.synonyms.forEach { addAll(it) }
         w.tags.forEach { addWhole(it) }
+        w.customValues().values.forEach { addAll(it) }
         extra.forEach { addWhole(it) }
         return set.take(60)
     }

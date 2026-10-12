@@ -30,6 +30,10 @@ class ImportPreview(
 /** تنها نقطهٔ دسترسی به داده‌های محلی (Room). اول محلی، بعد آنلاین. */
 class DictionaryRepository private constructor(private val app: Context) {
 
+    init {
+        LanguageCatalog.init(app)
+    }
+
     private val db = DictionaryDatabase.get(app)
     private val dictDao = db.dictionaryDao()
     private val wordDao = db.wordDao()
@@ -127,6 +131,11 @@ class DictionaryRepository private constructor(private val app: Context) {
         return wordDao.search(q, dictId, language, pos, script, sort, PERSIAN_ALPHABET, limit, offset)
     }
 
+    /** نگاشت شناسهٔ دیکشنری ← کلید فونت پیش‌فرض (فقط دیکشنری‌هایی که فونت دارند). */
+    suspend fun dictionaryFonts(): Map<String, String> =
+        dictDao.allWithCount().filter { it.dictionary.defaultFont.isNotBlank() }
+            .associate { it.dictionary.id to it.dictionary.defaultFont }
+
     /** دبیره‌هایی که واقعاً در دیتابیس واژه دارند (برای فیلتر جستجو). */
     suspend fun scripts(): List<String> = wordDao.distinctScripts()
 
@@ -141,7 +150,9 @@ class DictionaryRepository private constructor(private val app: Context) {
                     name = d.name, description = d.description,
                     language = if (d.language == "multi") "multi" else LanguageCatalog.label(d.language),
                     script = d.script, direction = d.direction, version = d.version,
-                    createdAt = df.format(Date(d.createdAt)), author = d.authorName, wordCount = words.size
+                    createdAt = df.format(Date(d.createdAt)), author = d.authorName, wordCount = words.size,
+                    defaultFont = d.defaultFont,
+                    customFields = CustomFieldsJson.parseFields(d.customFields).map { CustomFieldJson(it.name, it.type) }
                 ),
                 words = words.map { DictionaryJson.fromWord(it) }
             )
@@ -248,7 +259,9 @@ class DictionaryRepository private constructor(private val app: Context) {
         language: String,
         script: String,
         direction: String,
-        author: String
+        author: String,
+        font: String = "",
+        customFieldsJson: String = "[]"
     ): DictionaryEntity {
         val d = DictionaryEntity(
             id = UUID.randomUUID().toString(),
@@ -258,7 +271,9 @@ class DictionaryRepository private constructor(private val app: Context) {
             script = script,
             direction = direction,
             kind = DictKind.PERSONAL,
-            authorName = author
+            authorName = author,
+            defaultFont = font,
+            customFields = customFieldsJson
         )
         dictDao.upsert(d)
         return d
@@ -355,7 +370,8 @@ class DictionaryRepository private constructor(private val app: Context) {
                         status = "approved",
                         contributorId = "import",
                         createdAt = now,
-                        updatedAt = now
+                        updatedAt = now,
+                        custom = CustomFieldsJson.valuesToJson(w.custom ?: emptyMap())
                     ).reindexed(w.searchTerms ?: emptyList())
                 )
             }
@@ -366,11 +382,22 @@ class DictionaryRepository private constructor(private val app: Context) {
     /** واردکردن نهایی. تعداد واژه‌های افزوده‌شده را برمی‌گرداند. */
     suspend fun applyImport(p: ImportPreview, mode: ImportMode): Pair<DictionaryEntity, Int> {
         val now = System.currentTimeMillis()
+        val fileFields = (p.meta?.customFields ?: emptyList()).mapNotNull { f ->
+            f.name?.trim()?.takeIf { it.isNotEmpty() }?.let { CustomField(it, f.type ?: "text") }
+        }
+        // فیلدهای سفارشی ناشناسی که واژه‌ها دارند ولی فایل تعریفشان نکرده
+        val usedNames = p.words.flatMap { it.customValues().keys }.distinct()
+        val allFields = (fileFields + usedNames.filter { n -> fileFields.none { it.name == n } }.map { CustomField(it) })
         val target: DictionaryEntity = when {
-            p.existing != null && mode == ImportMode.MERGE -> p.existing
+            p.existing != null && mode == ImportMode.MERGE -> {
+                val have = CustomFieldsJson.parseFields(p.existing.customFields)
+                p.existing.copy(
+                    customFields = CustomFieldsJson.fieldsToJson(have + allFields.filter { f -> have.none { it.name == f.name } })
+                )
+            }
             p.existing != null && mode == ImportMode.REPLACE -> {
                 wordDao.deleteByDictionary(p.existing.id)
-                p.existing
+                p.existing.copy(customFields = CustomFieldsJson.fieldsToJson(allFields))
             }
             else -> {
                 val name = if (p.existing != null) "${p.name} (۲)" else p.name
@@ -385,7 +412,9 @@ class DictionaryRepository private constructor(private val app: Context) {
                     authorName = p.meta?.author.orEmpty(),
                     version = p.meta?.version ?: 1,
                     createdAt = now,
-                    updatedAt = now
+                    updatedAt = now,
+                    defaultFont = p.meta?.defaultFont.orEmpty(),
+                    customFields = CustomFieldsJson.fieldsToJson(allFields)
                 )
             }
         }
@@ -411,7 +440,9 @@ class DictionaryRepository private constructor(private val app: Context) {
                 version = d.version,
                 createdAt = df.format(Date(d.createdAt)),
                 author = d.authorName,
-                wordCount = words.size
+                wordCount = words.size,
+                defaultFont = d.defaultFont,
+                customFields = CustomFieldsJson.parseFields(d.customFields).map { CustomFieldJson(it.name, it.type) }
             ),
             words = words.map { DictionaryJson.fromWord(it) }
         )
@@ -449,7 +480,8 @@ class DictionaryRepository private constructor(private val app: Context) {
                 authorName = remote.author,
                 version = remote.version,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                customFields = remote.customFields.ifBlank { "[]" }
             )
         )
         wordDao.insertAll(p.words.map { it.copy(dictionaryId = id) })

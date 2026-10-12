@@ -70,7 +70,7 @@ class WordDetailActivity : BaseDictActivity() {
         content.addView(
             TextView(this).apply {
                 text = w.term
-                typeface = glyphTypeface
+                typeface = FontResolver.forWord(this@WordDetailActivity, w, dict?.defaultFont, glyphTypeface)
                 textSize = 48f
                 setTextColor(textColor())
                 gravity = Gravity.CENTER
@@ -118,6 +118,12 @@ class WordDetailActivity : BaseDictActivity() {
         section("مترادف‌ها", w.synonyms.joinToString("، "))
         section("متضادها", w.antonyms.joinToString("، "))
         section("برچسب‌ها", w.tags.joinToString("، "))
+        for (f in CustomFieldsJson.parseFields(dict?.customFields)) {
+            section(f.name, w.customValues()[f.name].orEmpty())
+        }
+        // مقدارهایی که تعریف فیلدشان در دیکشنری نیست (مثلاً از فایل وارد شده)
+        val declared = CustomFieldsJson.parseFields(dict?.customFields).map { it.name }.toSet()
+        for ((k, v) in w.customValues()) if (k !in declared) section(k, v)
         section("دیکشنری", dict?.name.orEmpty())
         when (w.status) {
             "pending" -> section("وضعیت", "در انتظار بررسی")
