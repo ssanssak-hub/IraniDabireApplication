@@ -8,7 +8,9 @@
 
         <item android:id="@+id/nav_select_font"
             android:icon="@android:drawable/ic_menu_zoom"
-            android:title="انتخاب فونت" />
+            android:title="افزودن و انتخاب فونت" />
+
+        <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="تنظیم آهنگ" />
 
         <item android:id="@+id/nav_write_on_image"
             android:icon="@android:drawable/ic_menu_camera"
@@ -106,10 +108,6 @@
         <item android:id="@+id/nav_saved_pdfs"
             android:icon="@android:drawable/ic_menu_save"
             android:title="پی‌دی‌اف‌های ذخیره‌شده" />
-
-        <item android:id="@+id/nav_saved_images"
-            android:icon="@android:drawable/ic_menu_gallery"
-            android:title="عکس‌های ذخیره‌شده" />
 
         <item android:id="@+id/nav_backup"
             android:icon="@android:drawable/ic_menu_upload"
