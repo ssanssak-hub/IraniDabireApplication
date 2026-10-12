@@ -1,0 +1,259 @@
+name: "Upload to All Stores (Manual)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'تگ Release (خالی = آخرین Release)'
+        required: false
+        type: string
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+
+    steps:
+      # ═══════════════════════════════════════════════════════
+      # دانلود APK از Release + استخراج چنج‌لاگ
+      # ═══════════════════════════════════════════════════════
+      - name: Download APK & prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          if [ -z "${TAG:-}" ]; then
+            echo "هیچ Release ای پیدا نشد."
+            exit 1
+          fi
+          echo "Release: $TAG"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+
+          mkdir -p dist
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "dabire_irani_iranian_script.apk" \
+            --dir dist
+          test -s dist/dabire_irani_iranian_script.apk
+
+          VERSION_CODE="${TAG##*.}"
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "شماره نسخه از انتهای تگ قابل استخراج نیست: $TAG"
+            exit 1
+          fi
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+          BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          CHANGELOG=$(echo "$BODY" | awk '/^---[[:space:]]*$/{exit} {print}')
+          CHANGELOG=$(echo "$CHANGELOG" | sed -e '/^## 📦/d' -e '/^[[:space:]]*$/d')
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="به‌روزرسانی و رفع اشکال"
+          fi
+          if [ ${#CHANGELOG} -gt 500 ]; then
+            CHANGELOG=$(printf '%s' "$CHANGELOG" | head -c 500)
+            LAST_NL=$(printf '%s' "$CHANGELOG" | grep -bo $'\n' | tail -1 | cut -d: -f1 || true)
+            if [ -n "$LAST_NL" ]; then
+              CHANGELOG="${CHANGELOG:0:$LAST_NL}"
+            fi
+            CHANGELOG="${CHANGELOG}"$'\n'"... و موارد بیشتر"
+          fi
+          {
+            echo "CHANGELOG<<CHANGELOG_EOF"
+            echo "$CHANGELOG"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_ENV"
+
+          VERSION_NO_V="${TAG#v}"
+          VERSION_PART=$(echo "$VERSION_NO_V" | sed 's/\.[0-9]*$//')
+          echo "VERSION_PART=$VERSION_PART" >> "$GITHUB_ENV"
+
+      # ═══════════════════════════════════════════════════════
+      # ۱) آپلود به تلگرام (کپی از build.yml قبلی)
+      # ═══════════════════════════════════════════════════════
+      - name: "1) Send APK to Telegram"
+        working-directory: ${{ github.workspace }}
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          USER_SESSION: ${{ secrets.TELEGRAM_USER_SESSION }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CHANGELOG: ${{ env.CHANGELOG }}
+          VERSION: ${{ env.VERSION_PART }}
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          pip install telethon
+          python - <<'PY'
+          import os, asyncio
+          from datetime import datetime
+          from telethon import TelegramClient
+          from telethon.sessions import StringSession
+          from telethon.errors import MessageNotModifiedError
+
+          api_id = int(os.environ['API_ID'])
+          api_hash = os.environ['API_HASH']
+          bot_token = os.environ['BOT_TOKEN']
+          chat_id = int(os.environ['TELEGRAM_CHAT_ID'])
+          changelog = os.environ.get('CHANGELOG', '').strip()
+          version = os.environ['VERSION']
+          build_num = os.environ['BUILD_NUM']
+
+          file_path = 'dist/dabire_irani_iranian_script.apk'
+          apk_size = f"{os.path.getsize(file_path) / (1024*1024):.1f} MB"
+
+          now = datetime.now().strftime('%Y-%m-%d %H:%M')
+          header = (
+              f"📦 **دبیره ایرانی** | نسخه `{version}.{build_num}`\n"
+              f"📊 حجم: **{apk_size}**\n"
+              f"📅 {now}\n"
+              f"🔗 [📥 دانلود از GitHub]"
+              f"(https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n"
+              f"\n"
+              f"━━━━━━━━━━━━━━━━━━━━\n\n"
+          )
+          MAX_LEN = 1024
+          body_max_len = MAX_LEN - len(header) - 30
+          if len(changelog) > body_max_len:
+              truncated = changelog[:body_max_len]
+              last_newline = truncated.rfind('\n')
+              if last_newline > 0:
+                  truncated = truncated[:last_newline]
+              truncated += "\n\n... و موارد بیشتر"
+              changelog_final = truncated
+          else:
+              changelog_final = changelog
+          caption = header + changelog_final
+
+          async def main():
+              bot_client = TelegramClient(StringSession(), api_id, api_hash)
+              user_session = os.environ['USER_SESSION'].strip()
+              if not user_session:
+                  raise RuntimeError("TELEGRAM_USER_SESSION لازم است")
+              user_client = TelegramClient(StringSession(user_session), api_id, api_hash)
+              await bot_client.start(bot_token=bot_token)
+              await user_client.start()
+              try:
+                  me = await bot_client.get_me()
+                  bot_id = me.id
+                  sent_message = await bot_client.send_file(chat_id, file_path, caption=caption, parse_mode='md')
+                  print(f"✅ ارسال شد (id={sent_message.id})")
+                  bot_message_ids = []
+                  async for message in user_client.iter_messages(chat_id, limit=None):
+                      if message.sender_id == bot_id and message.id != sent_message.id:
+                          bot_message_ids.append(message.id)
+                  if bot_message_ids:
+                      await user_client.delete_messages(chat_id, bot_message_ids)
+                  try:
+                      await bot_client.pin_message(chat_id, sent_message, notify=False)
+                  except MessageNotModifiedError:
+                      pass
+              finally:
+                  await user_client.disconnect()
+                  await bot_client.disconnect()
+
+          asyncio.run(main())
+          PY
+
+      # ═══════════════════════════════════════════════════════
+      # ۲) ساخت Release در مخزن دوم
+      # ═══════════════════════════════════════════════════════
+      - name: "2) Delete old releases & create new in secondary repo"
+        working-directory: ${{ github.workspace }}
+        env:
+          DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
+          RELEASES=$(curl -s -X GET -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$DEST_REPO/releases?per_page=100")
+          echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
+            if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
+              curl -s -X DELETE -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$DEST_REPO/releases/$id"
+              curl -s -X DELETE -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$DEST_REPO/git/refs/tags/$tag"
+            fi
+          done
+
+      - name: "2) Create Release in secondary repo"
+        uses: softprops/action-gh-release@v3
+        with:
+          token: ${{ secrets.DESTINATION_REPO_TOKEN }}
+          repository: ssanssak-hub/Ancient-Iranian-script-download-
+          files: |
+            dist/dabire_irani_iranian_script.apk
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "دبیره ایرانی ${{ env.RELEASE_TAG }}"
+          body: |
+            ## 📦 دبیره ایرانی - نسخه ${{ env.RELEASE_TAG }}
+
+            ${{ env.CHANGELOG }}
+
+            ---
+
+            ### 📥 دانلود
+            **[⬇️ دانلود مستقیم APK](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest/download/dabire_irani_iranian_script.apk)**
+          draft: false
+          prerelease: false
+
+      # ═══════════════════════════════════════════════════════
+      # ۳) آپلود به کافه‌بازار
+      # ═══════════════════════════════════════════════════════
+      - name: "3) Upload to Cafe Bazaar"
+        uses: matinzd/cafebazaar-release@v1
+        with:
+          cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          app_file: dist/dabire_irani_iranian_script.apk
+          auto_publish: true
+          changelog_fa: ${{ env.CHANGELOG }}
+
+      # ═══════════════════════════════════════════════════════
+      # ۴) آپلود به مایکت
+      # ═══════════════════════════════════════════════════════
+      - name: "4) Upload to Myket"
+        env:
+          MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
+          PACKAGE_NAME: com.example.persianfontkeyboard
+          APK_PATH: dist/dabire_irani_iranian_script.apk
+        run: |
+          set -euo pipefail
+          if [ -z "${MYKET_TOKEN:-}" ]; then
+            echo "❌ Secret با نام MYKET_ACCESS_TOKEN تنظیم نشده است."
+            exit 1
+          fi
+          echo "📤 درخواست آدرس آپلود از مایکت..."
+          PAYLOAD=$(jq -n \
+            --argjson vc "$VERSION_CODE" \
+            --arg cl "$CHANGELOG" \
+            '{versionCode: $vc, changelog: $cl}')
+          RESPONSE=$(curl --fail-with-body -sS -X POST \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            -H "Content-Type: application/json" \
+            "https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}/versions" \
+            -d "$PAYLOAD")
+          UPLOAD_URL=$(echo "$RESPONSE" | jq -r '.uploadUrl // empty')
+          if [ -z "$UPLOAD_URL" ]; then
+            echo "❌ مایکت آدرس آپلود برنگرداند:"
+            echo "$RESPONSE"
+            exit 1
+          fi
+          case "$UPLOAD_URL" in
+            https://*) ;;
+            *) echo "❌ آدرس آپلود HTTPS نیست."; exit 1 ;;
+          esac
+          echo "⬆️ آپلود APK..."
+          curl --fail-with-body -sS -X PUT \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            --data-binary @"${APK_PATH}" \
+            "${UPLOAD_URL}"
+          echo "✅ آپلود به مایکت انجام شد."
