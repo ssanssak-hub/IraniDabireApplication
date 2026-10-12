@@ -20,9 +20,9 @@ jobs:
 
     steps:
       # ═══════════════════════════════════════════════════════
-      # ۰) دانلود APK + استخراج چنج‌لاگ در دو نسخه (خام و پاک‌سازی‌شده)
+      # ۰) دانلود APK ها از Release + استخراج چنج‌لاگ
       # ═══════════════════════════════════════════════════════
-      - name: Download APK & prepare changelogs
+      - name: Download APKs & prepare changelogs
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
@@ -42,17 +42,7 @@ jobs:
           echo "Release: $TAG"
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
 
-          mkdir -p dist
-          gh release download "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "dabire_irani_iranian_script.apk" \
-            --dir dist
-          test -s dist/dabire_irani_iranian_script.apk
-
-          APK_SIZE_BYTES=$(stat -c%s dist/dabire_irani_iranian_script.apk)
-          APK_SIZE_MB=$((APK_SIZE_BYTES / 1024 / 1024))
-          echo "📊 حجم APK: ${APK_SIZE_MB} مگابایت"
-
+          # نسخه‌ها از تگ
           VERSION_CODE="${TAG##*.}"
           if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
             echo "❌ شماره نسخه از انتهای تگ قابل استخراج نیست: $TAG"
@@ -63,6 +53,36 @@ jobs:
           VERSION_NO_V="${TAG#v}"
           VERSION_PART=$(echo "$VERSION_NO_V" | sed 's/\.[0-9]*$//')
           echo "VERSION_PART=$VERSION_PART" >> "$GITHUB_ENV"
+
+          VERSIONED_APK="dabire_irani_iranian_script_${VERSION_PART}.${VERSION_CODE}.apk"
+          echo "VERSIONED_APK=$VERSIONED_APK" >> "$GITHUB_ENV"
+          echo "📱 APK نسخه‌دار: $VERSIONED_APK"
+
+          # دانلود هر دو فایل APK
+          mkdir -p dist
+          echo "📥 دانلود فایل اصلی..."
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "dabire_irani_iranian_script.apk" \
+            --dir dist
+          test -s dist/dabire_irani_iranian_script.apk
+
+          echo "📥 دانلود فایل نسخه‌دار..."
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "$VERSIONED_APK" \
+            --dir dist || {
+              echo "⚠️ فایل نسخه‌دار پیدا نشد. فقط با فایل اصلی ادامه می‌دهیم."
+              cp dist/dabire_irani_iranian_script.apk "dist/$VERSIONED_APK"
+            }
+          test -s "dist/$VERSIONED_APK"
+
+          APK_SIZE_BYTES=$(stat -c%s dist/dabire_irani_iranian_script.apk)
+          APK_SIZE_MB=$((APK_SIZE_BYTES / 1024 / 1024))
+          echo "📊 حجم APK: ${APK_SIZE_MB} مگابایت"
+
+          echo "📂 فایل‌های دانلود شده:"
+          ls -lh dist/
 
           # ═══════════════════════════════════════════════════
           # استخراج چنج‌لاگ خام (از RELEASE_NOTES.md در GitHub Release)
@@ -94,9 +114,7 @@ jobs:
             CLEANED_CHANGELOG="به‌روزرسانی و رفع اشکال"
           fi
 
-          # ═══════════════════════════════════════════════════
-          # محدودیت ۵۰۰ کاراکتر برای فروشگاه‌ها (خام)
-          # ═══════════════════════════════════════════════════
+          # محدودیت ۵۰۰ کاراکتر (خام)
           if [ ${#RAW_CHANGELOG} -gt 500 ]; then
             RAW_STORE=$(printf '%s' "$RAW_CHANGELOG" | head -c 480)
             LAST_NL=$(printf '%s' "$RAW_STORE" | grep -bo $'\n' | tail -1 | cut -d: -f1 || true)
@@ -108,9 +126,7 @@ jobs:
             RAW_STORE="$RAW_CHANGELOG"
           fi
 
-          # ═══════════════════════════════════════════════════
-          # محدودیت ۵۰۰ کاراکتر برای فروشگاه‌ها (پاک‌سازی‌شده)
-          # ═══════════════════════════════════════════════════
+          # محدودیت ۵۰۰ کاراکتر (پاک‌سازی‌شده)
           if [ ${#CLEANED_CHANGELOG} -gt 500 ]; then
             CLEANED_STORE=$(printf '%s' "$CLEANED_CHANGELOG" | head -c 480)
             LAST_SPACE=$(printf '%s' "$CLEANED_STORE" | grep -bo ' ' | tail -1 | cut -d: -f1 || true)
@@ -122,9 +138,7 @@ jobs:
             CLEANED_STORE="$CLEANED_CHANGELOG"
           fi
 
-          # ═══════════════════════════════════════════════════
-          # ذخیره در env (به‌خاطر چند خطی بودن از heredoc استفاده می‌شود)
-          # ═══════════════════════════════════════════════════
+          # ذخیره در env
           {
             echo "RAW_CHANGELOG<<CHANGELOG_EOF"
             echo "$RAW_CHANGELOG"
@@ -143,7 +157,7 @@ jobs:
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_ENV"
 
-          echo "✅ چنج‌لاگ‌ها آماده شدند"
+          echo "✅ همه چیز آماده شد"
 
       # ═══════════════════════════════════════════════════════
       # ۱) کافه‌بازار — تلاش اول با changelog خام
@@ -158,9 +172,6 @@ jobs:
           auto_publish: true
           changelog_fa: ${{ env.RAW_STORE_CHANGELOG }}
 
-      # ═══════════════════════════════════════════════════════
-      # ۱) کافه‌بازار — تلاش دوم با changelog پاک‌سازی‌شده (اگر اولی رد شد)
-      # ═══════════════════════════════════════════════════════
       - name: "1b) Cafe Bazaar — retry with cleaned changelog"
         id: bazaar_clean
         if: steps.bazaar_raw.outcome == 'failure'
@@ -185,7 +196,7 @@ jobs:
           fi
 
       # ═══════════════════════════════════════════════════════
-      # ۲) مایکت — تلاش با changelog خام، بازگشت به پاک‌سازی‌شده
+      # ۲) مایکت — با auto-revert و دو تلاش (خام / پاک‌سازی‌شده)
       # ═══════════════════════════════════════════════════════
       - name: "2) Upload to Myket"
         id: myket
@@ -298,9 +309,9 @@ jobs:
           fi
 
       # ═══════════════════════════════════════════════════════
-      # ۳) تلگرام — با changelog خام (همان RELEASE_NOTES.md)
+      # ۳) تلگرام — فقط فایل نسخه‌دار
       # ═══════════════════════════════════════════════════════
-      - name: "3) Send APK to Telegram"
+      - name: "3) Send APK to Telegram (versioned only)"
         env:
           API_ID: ${{ secrets.TELEGRAM_API_ID }}
           API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
@@ -310,6 +321,7 @@ jobs:
           CHANGELOG: ${{ env.RAW_CHANGELOG }}
           VERSION: ${{ env.VERSION_PART }}
           BUILD_NUM: ${{ github.run_number }}
+          VERSIONED_APK: ${{ env.VERSIONED_APK }}
         run: |
           pip install telethon
           python - <<'PY'
@@ -326,8 +338,13 @@ jobs:
           changelog = os.environ.get('CHANGELOG', '').strip()
           version = os.environ['VERSION']
           build_num = os.environ['BUILD_NUM']
+          versioned_apk = os.environ['VERSIONED_APK']
 
-          file_path = 'dist/dabire_irani_iranian_script.apk'
+          # ═══ فقط فایل نسخه‌دار ارسال می‌شود ═══
+          file_path = f'dist/{versioned_apk}'
+          if not os.path.isfile(file_path):
+              raise RuntimeError(f"فایل نسخه‌دار پیدا نشد: {file_path}")
+
           apk_size = f"{os.path.getsize(file_path) / (1024*1024):.1f} MB"
 
           now = datetime.now().strftime('%Y-%m-%d %H:%M')
@@ -369,9 +386,7 @@ jobs:
                   if not user_me or user_me.bot:
                       raise RuntimeError("TELEGRAM_USER_SESSION باید حساب انسانی باشد")
                   print(f"🤖 ربات: @{me.username} (id={bot_id})")
-
-                  if not os.path.isfile(file_path) or os.path.getsize(file_path) <= 0:
-                      raise RuntimeError(f"APK موجود نیست: {file_path}")
+                  print(f"📎 ارسال فایل: {versioned_apk}")
 
                   print("📤 ارسال APK به کانال...")
                   sent_message = await bot_client.send_file(
@@ -446,15 +461,16 @@ jobs:
           echo "✅ حذف شدند"
 
       # ═══════════════════════════════════════════════════════
-      # ۵) ساخت Release جدید در مخزن مقصد
+      # ۵) ساخت Release جدید در مخزن مقصد (هر دو فایل)
       # ═══════════════════════════════════════════════════════
-      - name: "5) Create Release in secondary repo"
+      - name: "5) Create Release in secondary repo (both APKs)"
         uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.DESTINATION_REPO_TOKEN }}
           repository: ssanssak-hub/Ancient-Iranian-script-download-
           files: |
             dist/dabire_irani_iranian_script.apk
+            dist/${{ env.VERSIONED_APK }}
           tag_name: ${{ env.RELEASE_TAG }}
           name: "دبیره ایرانی ${{ env.RELEASE_TAG }}"
           body: |
@@ -465,7 +481,8 @@ jobs:
             ---
 
             ### 📥 دانلود
-            **[⬇️ دانلود مستقیم APK](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest/download/dabire_irani_iranian_script.apk)**
+            - **[⬇️ دانلود مستقیم APK (همیشه آخرین)](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest/download/dabire_irani_iranian_script.apk)**
+            - **[📌 دانلود این نسخه (${{ env.VERSION_PART }}.${{ env.VERSION_CODE }})](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest/download/${{ env.VERSIONED_APK }})**
           draft: false
           prerelease: false
 
