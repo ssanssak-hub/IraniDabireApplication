@@ -4,12 +4,12 @@
 
         <item
             android:id="@+id/nav_text_settings"
-            android:icon="@android:drawable/ic_menu_manage"
+            android:icon="@android:drawable/ic_menu_preferences"
             android:title="تنظیمات متن" />
 
         <item
             android:id="@+id/nav_select_font"
-            android:icon="@android:drawable/ic_menu_edit"
+            android:icon="@android:drawable/ic_menu_zoom"
             android:title="انتخاب فونت" />
 
         <item
@@ -24,7 +24,7 @@
 
         <item
             android:id="@+id/nav_send_to_free_design"
-            android:icon="@android:drawable/ic_menu_edit"
+            android:icon="@android:drawable/ic_menu_set_as"
             android:title="درج در طراحی آزاد" />
 
         <item
@@ -39,17 +39,17 @@
 
         <item
             android:id="@+id/nav_script_converter"
-            android:icon="@android:drawable/ic_menu_edit"
+            android:icon="@android:drawable/ic_menu_sort_alphabetically"
             android:title="تبدیل متن به دبیره‌های باستانی" />
 
         <item
             android:id="@+id/nav_send_to_converter"
-            android:icon="@android:drawable/ic_menu_edit"
-            android:title="درج متن به دبیره‌ باستانی" />
+            android:icon="@android:drawable/ic_menu_send"
+            android:title="درج متن به دبیرهٔ باستانی" />
 
         <item
             android:id="@+id/nav_alphabet_table"
-            android:icon="@android:drawable/ic_menu_info_details"
+            android:icon="@android:drawable/ic_menu_view"
             android:title="جدول آموزشی دبیره‌ها" />
 
         <item
@@ -69,7 +69,7 @@
 
         <item
             android:id="@+id/nav_review_cards"
-            android:icon="@android:drawable/ic_menu_agenda"
+            android:icon="@android:drawable/ic_menu_star"
             android:title="کارت‌های مرور واژگان" />
 
         <item
@@ -79,7 +79,7 @@
 
         <item
             android:id="@+id/nav_toggle_dark"
-            android:icon="@android:drawable/ic_menu_manage"
+            android:icon="@android:drawable/ic_menu_always_landscape_portrait"
             android:title="انتخاب تم" />
 
         <item
@@ -110,7 +110,7 @@
 
         <item
             android:id="@+id/nav_export_transparent"
-            android:icon="@android:drawable/ic_menu_gallery"
+            android:icon="@android:drawable/ic_menu_report_image"
             android:title="ساخت استیکر (WebP ۵۱۲×۵۱۲)" />
 
         <item
@@ -165,7 +165,7 @@
 
         <item
             android:id="@+id/nav_website"
-            android:icon="@android:drawable/ic_menu_mapmode"
+            android:icon="@android:drawable/ic_menu_compass"
             android:title="سایت سازنده و دانلود نسخه‌ها" />
 
         <item
@@ -186,11 +186,11 @@
         <item
             android:id="@+id/nav_changelog"
             android:icon="@android:drawable/ic_menu_recent_history"
-            android:title="تغییرات نسخه بروز" />
+            android:title="تغییرات نسخه" />
 
         <item
             android:id="@+id/nav_system_keyboard"
-            android:icon="@android:drawable/ic_menu_manage"
+            android:icon="@android:drawable/ic_menu_call"
             android:title="دسترسی به کیبورد گوشی"
             android:checkable="true" />
 
@@ -199,7 +199,6 @@
             android:icon="@android:drawable/ic_menu_share"
             android:title="اشتراک‌گذاری برنامه" />
 
-        <!-- ✅ بازگشت کانال تلگرام -->
         <item
             android:id="@+id/nav_telegram_channel"
             android:icon="@android:drawable/ic_menu_send"
