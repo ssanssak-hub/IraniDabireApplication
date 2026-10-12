@@ -19,17 +19,29 @@
   <Button android:id="@+id/btnImportSrt" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="5dp" android:minHeight="0dp" android:textSize="10sp" android:text="ورود SRT" android:textColor="?attr/appOnAccent" android:backgroundTint="?attr/appAccent"/>
   <Button android:id="@+id/btnStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="5dp" android:minHeight="0dp" android:textSize="10sp" android:text="اندازه/رنگ/مکان"/>
  </LinearLayout>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+  <Button android:id="@+id/btnRemoveAudio" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="0dp" android:textSize="10sp" android:text="حذف صدای فیلم: خاموش"/>
+  <Button android:id="@+id/btnReorderMedia" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="5dp" android:minHeight="0dp" android:textSize="10sp" android:text="ترتیب رسانه‌ها"/>
+ </LinearLayout>
  <Button android:id="@+id/btnAutoSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginTop="4dp" android:minHeight="0dp" android:textSize="10sp" android:text="استخراج خودکار زیرنویس از صدای فیلم (Vosk / Whisper)" android:textColor="?attr/appOnAccent" android:backgroundTint="?attr/appAccent"/>
  <TextView android:id="@+id/selectedFontText" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="4dp" android:textSize="10sp" android:textColor="?attr/appSecondaryText" android:text="فونت: فونت انتخاب‌شده‌ی اپ"/>
- <Button android:id="@+id/btnChooseFont" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:minHeight="0dp" android:textSize="10sp" android:text="انتخاب فونت از فونت‌های خود اپ"/>
+ <Button android:id="@+id/btnChooseFont" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:minHeight="0dp" android:textSize="10sp" android:text="افزودن و انتخاب فونت"/>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="افکت:" android:textSize="10sp" android:textColor="?attr/appText"/>
   <Spinner android:id="@+id/spinnerEffect" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp"/>
   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="کیفیت:" android:textSize="10sp" android:textColor="?attr/appText" android:layout_marginStart="4dp"/>
   <Spinner android:id="@+id/spinnerQuality" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp"/>
  </LinearLayout>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="افکت تصویر:" android:textSize="10sp" android:textColor="?attr/appText"/>
+  <Spinner android:id="@+id/spinnerVideoEffect" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp"/>
+ </LinearLayout>
  <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerSubtitleLines" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="2dp" android:clipToPadding="false"/>
  <Button android:id="@+id/btnAddLine" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:minHeight="0dp" android:textSize="10sp" android:text="+ افزودن خط با کیبورد اختصاصی" android:textColor="?attr/appOnAccent" android:backgroundTint="?attr/appAccent"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+  <Button android:id="@+id/btnReceivedMusic" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="0dp" android:textSize="10sp" android:text="آهنگ‌های دریافتی من"/>
+  <Button android:id="@+id/btnReceivedPhotos" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="5dp" android:minHeight="0dp" android:textSize="10sp" android:text="عکس‌های دریافتی من"/>
+ </LinearLayout>
  <ProgressBar android:id="@+id/burnProgressBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:max="100" android:visibility="gone"/>
  <TextView android:id="@+id/burnStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="10sp" android:textColor="?attr/appSecondaryText" android:visibility="gone"/>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="6dp">

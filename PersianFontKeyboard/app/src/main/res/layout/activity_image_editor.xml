@@ -29,7 +29,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="نوشتن روی عکس"
+            android:text="استودیوی پیشرفته ساخت عکس"
             android:textColor="?attr/appToolbarText"
             android:textStyle="bold"
             android:textSize="13sp"
@@ -49,6 +49,16 @@
             android:textSize="11sp"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="#2E7D32"/>
+        <ImageButton
+            android:id="@+id/btnImageLibrary"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:padding="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_gallery"
+            android:contentDescription="عکس‌های ذخیره‌شده و ارسال به دریافتی‌ها"
+            android:tint="?attr/appToolbarText"/>
     </LinearLayout>
 
     <com.example.persianfontkeyboard.ImageOverlayView
@@ -88,6 +98,49 @@
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appAccent"/>
     </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp">
+        <Button
+            android:id="@+id/btnChooseImageFont"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:textSize="11sp"
+            android:text="افزودن و انتخاب فونت"
+            android:textColor="?attr/appToolbarText"
+            android:backgroundTint="?attr/appAccent"
+            android:layout_marginEnd="4dp"/>
+        <Button
+            android:id="@+id/btnPhotoEffects"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:textSize="11sp"
+            android:text="افکت عکس"
+            android:textColor="?attr/appToolbarText"
+            android:backgroundTint="?attr/appAccent"/>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnPhotoAdjustments"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:minHeight="0dp"
+        android:textSize="11sp"
+        android:text="تنظیمات پیشرفته عکس: روشنایی، کنتراست و اشباع"
+        android:textColor="?attr/appToolbarText"
+        android:backgroundTint="?attr/appAccent"/>
 
     <LinearLayout
         android:layout_width="match_parent"
