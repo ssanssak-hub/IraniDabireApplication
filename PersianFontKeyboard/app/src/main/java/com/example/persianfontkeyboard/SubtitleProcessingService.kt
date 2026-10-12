@@ -32,6 +32,7 @@ class SubtitleProcessingService : Service() {
         const val EXTRA_ASS = "ass"
         const val EXTRA_OUTPUT = "output"
         const val EXTRA_FILTER = "filter"
+        const val EXTRA_REMOVE_AUDIO = "remove_original_audio"
         const val EXTRA_DURATION = "duration"
         const val EXTRA_INPUTS = "inputs"
         const val EXTRA_OUTPUTS = "outputs"
@@ -67,6 +68,7 @@ class SubtitleProcessingService : Service() {
 
     private fun start(i: Intent) {
         val filter = i.getStringExtra(EXTRA_FILTER)
+        val removeAudio = i.getBooleanExtra(EXTRA_REMOVE_AUDIO, false)
         val inputs: List<String>? = i.getStringArrayListExtra(EXTRA_INPUTS)
             ?: i.getStringExtra(EXTRA_INPUT)?.let { listOf(it) }
         val outputs: List<String>? = i.getStringArrayListExtra(EXTRA_OUTPUTS)
@@ -81,7 +83,7 @@ class SubtitleProcessingService : Service() {
 
         val fontsDir = File(filesDir, "ffmpeg_fonts")
         FFmpegKitConfig.setFontDirectoryList(this, listOf(fontsDir.absolutePath, "/system/fonts"), emptyMap())
-        runNext(inputs, outputs, durations, filter, 0, 0)
+        runNext(inputs, outputs, durations, filter, removeAudio, 0, 0)
     }
 
     /** پردازش فیلم شمارهٔ [index]؛ بعد از تمام شدن، خودش سراغ فیلم بعدی می‌رود. */
@@ -90,6 +92,7 @@ class SubtitleProcessingService : Service() {
         outputs: List<String>,
         durations: DoubleArray,
         filter: String,
+        removeAudio: Boolean,
         index: Int,
         okCount: Int
     ) {
@@ -106,7 +109,8 @@ class SubtitleProcessingService : Service() {
         getSystemService(NotificationManager::class.java)
             ?.notify(NOTIFICATION_ID, notification(overallPercent(index, 0.0, total), label + "در حال پردازش زیرنویس…"))
 
-        val command = "-y -i \"${inputs[index]}\" -vf \"$filter\" -c:v mpeg4 -q:v 3 -c:a copy \"${outputs[index]}\""
+        val audioArgs = if (removeAudio) "-an" else "-c:a copy"
+        val command = "-y -i \"${inputs[index]}\" -vf \"$filter\" -c:v mpeg4 -q:v 3 $audioArgs \"${outputs[index]}\""
         val done = AtomicBoolean(false)
 
         val session = FFmpegKit.executeAsync(command, { s ->
@@ -116,7 +120,7 @@ class SubtitleProcessingService : Service() {
             if (!success) try { File(outputs[index]).delete() } catch (_: Exception) {}
             done.set(true)
             currentSessionId = null
-            runNext(inputs, outputs, durations, filter, index + 1, if (success) okCount + 1 else okCount)
+            runNext(inputs, outputs, durations, filter, removeAudio, index + 1, if (success) okCount + 1 else okCount)
         }, { }, { st: Statistics ->
             val fraction = if (duration > 0) (st.time / 1000.0 / duration).coerceIn(0.0, 1.0) else 0.0
             val percent = (fraction * 100).toInt()

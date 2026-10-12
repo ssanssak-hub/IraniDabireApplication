@@ -37,7 +37,7 @@ class FontListAdapter(
         nameText.text = FontManager.displayName(fileName)
         nameText.typeface = typefaceCache.getOrPut(fileName) {
             try {
-                Typeface.createFromAsset(context.assets, "fonts/$fileName")
+                FontManager.createTypeface(context, fileName)
             } catch (e: Exception) {
                 null
             }

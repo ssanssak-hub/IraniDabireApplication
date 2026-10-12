@@ -770,8 +770,15 @@ class MainActivity : AppCompatActivity() {
                     FontManager.showFontPickerDialog(
                         this
                     ) { chosen ->
-                        applyFont(chosen)
+                        if (FontManager.isCustomFont(this, chosen)) {
+                            Toast.makeText(this, "فونت سفارشی فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شود.", Toast.LENGTH_LONG).show()
+                        } else {
+                            applyFont(chosen)
+                        }
                     }
+
+                R.id.nav_audio_studio ->
+                    startActivity(Intent(this, AudioStudioActivity::class.java))
 
                 R.id.nav_write_on_image ->
                     startActivity(
@@ -937,13 +944,7 @@ class MainActivity : AppCompatActivity() {
                     openSavedFiles(
                         SavedFilesActivity.TYPE_PDF
                     )
-
-                R.id.nav_saved_images ->
-                    openSavedFiles(
-                        SavedFilesActivity.TYPE_IMAGE
-                    )
-
-                R.id.nav_backup ->
+R.id.nav_backup ->
                     backupCreateLauncher.launch(BackupManager.suggestedFileName())
 
                 R.id.nav_backup_share ->
@@ -1395,10 +1396,7 @@ class MainActivity : AppCompatActivity() {
         currentFontFile = try {
 
             fontTypeface =
-                Typeface.createFromAsset(
-                    assets,
-                    "fonts/$fileName"
-                )
+                FontManager.createTypeface(this, fileName)
 
             fileName
 
@@ -1427,10 +1425,7 @@ class MainActivity : AppCompatActivity() {
             try {
 
                 fontTypeface =
-                    Typeface.createFromAsset(
-                        assets,
-                        "fonts/$fallbackFont"
-                    )
+                    FontManager.createTypeface(this, fallbackFont)
 
                 fallbackFont
 
@@ -2035,6 +2030,15 @@ class MainActivity : AppCompatActivity() {
                 "خطا در ساخت استیکر: ${e.message}",
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    @Deprecated("Uses the platform document picker for compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FontManager.REQUEST_ADD_FONT && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            FontManager.importFontFromUri(this, uri) ?: return
         }
     }
 }

@@ -26,6 +26,7 @@ import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,9 +73,9 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
         overlayView = findViewById(R.id.overlayView)
 
-        val fontFile = FontManager.getSelectedFontFile(this)
+        val fontFile = FontManager.getSelectedDesignFontFile(this)
         textTypeface = try {
-            Typeface.createFromAsset(assets, "fonts/$fontFile")
+            FontManager.createTypeface(this, fontFile)
         } catch (e: Exception) {
             Typeface.DEFAULT
         }
@@ -96,6 +97,15 @@ class ImageTextEditorActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnAddText).setOnClickListener { showTextInputDialog() }
+        findViewById<Button>(R.id.btnChooseImageFont).setOnClickListener {
+            FontManager.showFontPickerDialog(this) { chosen ->
+                textTypeface = FontManager.createTypeface(this, chosen)
+                overlayView.setTypefaceForText(textTypeface)
+                Toast.makeText(this, "فونت فقط برای نوشتن روی عکس و ساخت فیلم/زیرنویس اعمال می‌شود", Toast.LENGTH_LONG).show()
+            }
+        }
+        findViewById<Button>(R.id.btnPhotoEffects).setOnClickListener { showPhotoEffectsDialog() }
+        findViewById<Button>(R.id.btnPhotoAdjustments).setOnClickListener { showPhotoAdjustmentsDialog() }
 
         findViewById<Button>(R.id.btnTemplates).setOnClickListener { showTemplatePicker() }
         findViewById<Button>(R.id.btnTransparentSticker).setOnClickListener { startTransparentSticker() }
@@ -117,9 +127,129 @@ class ImageTextEditorActivity : AppCompatActivity() {
         setupColorSwatches()
 
         findViewById<Button>(R.id.btnSaveImage).setOnClickListener { saveImage() }
+        findViewById<ImageButton>(R.id.btnImageLibrary).setOnClickListener {
+            startActivity(Intent(this, ImageStudioLibraryActivity::class.java))
+        }
 
         // در اولین باز شدن صفحه انتخاب‌گر عکس نمایش داده می‌شود؛ بعد از rotation همان عکس بازسازی می‌شود.
         if (currentImageUri == null && baseKind == NO_BASE && savedInstanceState == null) pickImageLauncher.launch("image/*")
+    }
+
+    private fun showPhotoAdjustmentsDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 4)
+        }
+        fun addAdjustment(label: String, initial: Int, max: Int): SeekBar {
+            panel.addView(TextView(this).apply { text = label; textSize = 13f })
+            return SeekBar(this).also { bar ->
+                bar.max = max
+                bar.progress = initial
+                panel.addView(bar)
+            }
+        }
+        val brightness = addAdjustment("روشنایی", 100, 200)
+        val contrast = addAdjustment("کنتراست", 100, 200)
+        val saturation = addAdjustment("اشباع رنگ", 100, 200)
+        fun update() {
+            val b = brightness.progress - 100
+            val c = contrast.progress / 100f
+            val sat = saturation.progress / 100f
+            val matrix = android.graphics.ColorMatrix().apply { setSaturation(sat) }
+            val contrastMatrix = android.graphics.ColorMatrix(floatArrayOf(
+                c,0f,0f,0f,(-.5f*c+.5f)*255f+b,
+                0f,c,0f,0f,(-.5f*c+.5f)*255f+b,
+                0f,0f,c,0f,(-.5f*c+.5f)*255f+b,
+                0f,0f,0f,1f,0f
+            ))
+            matrix.postConcat(contrastMatrix)
+            overlayView.setPhotoColorMatrix(matrix)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("تنظیمات پیشرفته عکس")
+            .setView(panel)
+            .setPositiveButton("اعمال", null)
+            .setNeutralButton("بازنشانی", null)
+            .setNegativeButton("بستن", null).create()
+        val watcher = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = update()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }
+        brightness.setOnSeekBarChangeListener(watcher)
+        contrast.setOnSeekBarChangeListener(watcher)
+        saturation.setOnSeekBarChangeListener(watcher)
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                brightness.progress = 100
+                contrast.progress = 100
+                saturation.progress = 100
+                overlayView.setPhotoColorMatrix(null)
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss() }
+        }
+        dialog.show()
+    }
+
+    private fun showPhotoEffectsDialog() {
+        val names = arrayOf(
+            "بدون افکت", "سیاه‌وسفید", "سپیا", "گرم", "سرد", "کنتراست بالا", "کنتراست کم",
+            "اشباع زیاد", "اشباع کم", "نوستالژی", "سینمایی", "مات", "دراماتیک", "روشن",
+            "تیره", "طلایی", "آبی", "سبز", "صورتی", "بنفش", "قرمز", "معکوس رنگ",
+            "خاکستری نرم", "پرتره لطیف", "وینتیج", "فید", "شفافیت رنگی", "کاغذی", "شب",
+            "غروب", "مینیمال", "طبیعی"
+        )
+        AlertDialog.Builder(this).setTitle("افکت‌های حرفه‌ای عکس")
+            .setItems(names) { _, which ->
+                val matrix = when (which) {
+                    0 -> null
+                    1, 22 -> android.graphics.ColorMatrix().apply { setSaturation(0f) }
+                    2, 24, 27 -> android.graphics.ColorMatrix(floatArrayOf(
+                        .393f,.769f,.189f,0f,0f, .349f,.686f,.168f,0f,0f, .272f,.534f,.131f,0f,0f, 0f,0f,0f,1f,0f))
+                    3, 29 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.08f,0f,0f,0f,8f, 0f,1.02f,0f,0f,2f, 0f,0f,.88f,0f,-4f, 0f,0f,0f,1f,0f))
+                    4, 17 -> android.graphics.ColorMatrix(floatArrayOf(
+                        .9f,0f,0f,0f,0f, 0f,1f,0f,0f,0f, 0f,0f,1.15f,0f,8f, 0f,0f,0f,1f,0f))
+                    5, 12 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.25f,0f,0f,0f,-20f, 0f,1.25f,0f,-20f, 0f,0f,1.25f,0f,-20f, 0f,0f,0f,1f,0f))
+                    6, 11, 25 -> android.graphics.ColorMatrix(floatArrayOf(
+                        .85f,0f,0f,0f,20f, 0f,.85f,0f,20f, 0f,0f,.85f,0f,20f, 0f,0f,0f,1f,0f))
+                    7 -> android.graphics.ColorMatrix().apply { setSaturation(1.7f) }
+                    8 -> android.graphics.ColorMatrix().apply { setSaturation(.45f) }
+                    9, 23, 30 -> android.graphics.ColorMatrix().apply { setSaturation(.72f) }
+                    10 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.12f,0f,0f,0f,0f, 0f,1.02f,0f,0f,0f, 0f,0f,.92f,0f,0f, 0f,0f,0f,1f,0f))
+                    13 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.08f,0f,0f,0f,18f, 0f,1.08f,0f,18f, 0f,0f,1.08f,0f,18f, 0f,0f,0f,1f,0f))
+                    14, 28 -> android.graphics.ColorMatrix(floatArrayOf(
+                        .75f,0f,0f,0f,0f, 0f,.75f,0f,0f,0f, 0f,0f,.82f,0f,0f, 0f,0f,0f,1f,0f))
+                    15 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.1f,0f,0f,0f,10f, 0f,1f,0f,0f,3f, 0f,0f,.72f,0f,-2f, 0f,0f,0f,1f,0f))
+                    16 -> android.graphics.ColorMatrix(floatArrayOf(
+                        .85f,0f,0f,0f,0f, 0f,.9f,0f,0f,0f, 0f,0f,1.2f,0f,0f, 0f,0f,0f,1f,0f))
+                    18 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.05f,0f,0f,0f,8f, 0f,.85f,0f,0f,0f, 0f,0f,.95f,0f,0f, 0f,0f,0f,1f,0f))
+                    19 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1f,0f,0f,0f,0f, 0f,.85f,0f,0f,0f, 0f,0f,1.1f,0f,0f, 0f,0f,0f,1f,0f))
+                    20 -> android.graphics.ColorMatrix(floatArrayOf(
+                        1.2f,0f,0f,0f,0f, 0f,.8f,0f,0f,0f, 0f,0f,.8f,0f,0f, 0f,0f,0f,1f,0f))
+                    21 -> android.graphics.ColorMatrix(floatArrayOf(
+                        -1f,0f,0f,0f,255f, 0f,-1f,0f,0f,255f, 0f,0f,-1f,0f,255f, 0f,0f,0f,1f,0f))
+                    else -> android.graphics.ColorMatrix().apply { setSaturation(1.15f) }
+                }
+                overlayView.setPhotoColorMatrix(matrix)
+            }.setNegativeButton("بستن", null).setNeutralButton("بازنشانی") { _, _ ->
+                overlayView.setPhotoColorMatrix(null)
+            }.show()
+    }
+
+    @Deprecated("Uses the platform document picker for compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FontManager.REQUEST_ADD_FONT && resultCode == RESULT_OK) {
+            val added = data?.data?.let { FontManager.importFontFromUri(this, it) } ?: return
+            textTypeface = FontManager.createTypeface(this, added)
+            overlayView.setTypefaceForText(textTypeface)
+        }
     }
 
     private fun setupColorSwatches() {
@@ -243,18 +373,30 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 }
             }
         }
+        val phoneKeyboard = Button(this).apply {
+            text = "استفاده از کیبورد گوشی"
+            setOnClickListener {
+                keyboardContainer.visibility = View.GONE
+                toggleKeyboard.text = "استفاده از کیبورد اپلیکیشن"
+                input.showSoftInputOnFocus = true
+                input.requestFocus()
+                (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 4)
             addView(input, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(toggleKeyboard)
+            addView(phoneKeyboard)
             addView(keyboardContainer, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         keyboard.setOnTouchListener { _, _ -> false }
-        val fontFile = FontManager.getSelectedFontFile(this)
+        val fontFile = FontManager.getSelectedDesignFontFile(this)
         Thread {
             val scripts = try {
-                val bytes = assets.open("fonts/${fontFile ?: "irani_dAbirI.ttf"}").use { it.readBytes() }
+                val bytes = FontManager.readFontBytes(this, fontFile ?: "irani_dAbirI.ttf")
                 UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
             } catch (_: Exception) { emptyList() }
             runOnUiThread {
@@ -400,13 +542,38 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
 
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = mime
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(shareIntent, if (isSticker) "اشتراک‌گذاری استیکر" else "اشتراک‌گذاری عکس"))
+            AlertDialog.Builder(this)
+                .setTitle(if (isSticker) "استیکر ذخیره شد" else "عکس ذخیره شد")
+                .setMessage("می‌توانید فایل را به عکس‌های دریافتی من ارسال کنید یا آن را با برنامه‌های دیگر به اشتراک بگذارید.")
+                .setPositiveButton("ارسال به عکس‌های دریافتی من") { _, _ ->
+                    try {
+                        val receivedDir = ImageStudioLibraryActivity.receivedDir(this)
+                        if (!receivedDir.exists() && !receivedDir.mkdirs()) error("ساخت پوشه ناموفق بود")
+                        var target = File(receivedDir, file.name)
+                        var counter = 1
+                        while (target.exists()) {
+                            target = File(receivedDir, "${file.nameWithoutExtension}_$counter.${file.extension}")
+                            counter++
+                        }
+                        FileInputStream(file).use { input ->
+                            FileOutputStream(target).use { output -> input.copyTo(output) }
+                        }
+                        Toast.makeText(this, "به عکس‌های دریافتی من ارسال شد", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "ارسال ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNeutralButton("اشتراک‌گذاری") { _, _ ->
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = mime
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, if (isSticker) "اشتراک‌گذاری استیکر" else "اشتراک‌گذاری عکس"))
+                }
+                .setNegativeButton("بعداً", null)
+                .show()
         } catch (e: Exception) {
             Toast.makeText(this, "خطا در ذخیره‌ی فایل: ${e.message}", Toast.LENGTH_LONG).show()
         }

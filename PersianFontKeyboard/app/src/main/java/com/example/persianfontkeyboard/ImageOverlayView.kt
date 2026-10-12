@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -24,6 +26,7 @@ class ImageOverlayView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private var bitmap: Bitmap? = null
+    private var imageColorMatrix: ColorMatrix? = null
     private var text: String = ""
     private var textColor: Int = Color.WHITE
     private var textSizeSp: Float = 28f
@@ -49,6 +52,12 @@ class ImageOverlayView @JvmOverloads constructor(
             relX = 0.5f
             relY = 0.5f
         }
+        invalidate()
+    }
+
+    /** افکت رنگی روی عکس؛ null افکت را پاک می‌کند. */
+    fun setPhotoColorMatrix(matrix: ColorMatrix?) {
+        imageColorMatrix = matrix
         invalidate()
     }
 
@@ -126,7 +135,10 @@ class ImageOverlayView @JvmOverloads constructor(
         val top = (viewH - drawH) / 2f
         imageRect = RectF(left, top, left + drawW, top + drawH)
         if (showChecker) drawChecker(canvas, imageRect)
-        canvas.drawBitmap(bmp, null, imageRect, null)
+        val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            imageColorMatrix?.let { colorFilter = ColorMatrixColorFilter(it) }
+        }
+        canvas.drawBitmap(bmp, null, imageRect, photoPaint)
 
         if (text.isNotEmpty()) {
             previewPaint.color = textColor
@@ -173,10 +185,14 @@ class ImageOverlayView @JvmOverloads constructor(
     /** نسخه‌ی نهایی برای ذخیره: همان عکس اصلی + متن، اما در رزولوشن واقعی عکس */
     fun renderFinalBitmap(): Bitmap? {
         val bmp = bitmap ?: return null
-        val output = bmp.copy(Bitmap.Config.ARGB_8888, true)
+        val output = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            imageColorMatrix?.let { colorFilter = ColorMatrixColorFilter(it) }
+        }
+        canvas.drawBitmap(bmp, 0f, 0f, photoPaint)
 
         if (text.isNotEmpty() && imageRect.width() > 0f) {
-            val canvas = Canvas(output)
             val scale = output.width.toFloat() / imageRect.width()
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textColor
