@@ -190,6 +190,34 @@
             android:label="تمرین و یادگیری" />
 
         <activity
+            android:name=".dictionary.MySubmissionsActivity"
+            android:exported="false"
+            android:label="ارسال‌های من" />
+
+        <activity
+            android:name=".dictionary.ImportReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="text/csv" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".DailyWordActivity"
             android:exported="false"
             android:label="واژهٔ روز" />
