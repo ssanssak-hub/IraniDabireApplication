@@ -12,6 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -45,6 +46,7 @@ class DictionaryRepository private constructor(private val app: Context) {
         const val DEFAULT_PERSONAL_ID = "personal_default"
         private const val SEED_VERSION = 1
         private const val PREFS = "dictionary_prefs"
+        const val SORT_RELEVANCE = 4
         const val PERSIAN_ALPHABET = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
 
         @Volatile
@@ -125,10 +127,109 @@ class DictionaryRepository private constructor(private val app: Context) {
         limit: Int,
         offset: Int,
         sort: Int = 0,
-        script: String = ""
+        script: String = "",
+        favOnly: Boolean = false
     ): List<WordEntity> {
         val q = TextNormalizer.normalize(query).replace("%", "").replace("_", "")
-        return wordDao.search(q, dictId, language, pos, script, sort, PERSIAN_ALPHABET, limit, offset)
+        val dbSort = if (sort == SORT_RELEVANCE) 0 else sort
+        // اول جستجوی متن کامل (FTS4، پیشوندی و سریع)؛ اگر چیزی نبود، جستجوی زیررشته‌ای (LIKE)
+        var rows: List<WordEntity>? = null
+        if (q.isNotEmpty()) {
+            rows = try {
+                ftsSearch(q, language, pos, dictId, script, favOnly, dbSort, limit, offset)
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val result = rows ?: wordDao.search(
+            q, dictId, language, pos, script, if (favOnly) 1 else 0, dbSort, PERSIAN_ALPHABET, limit, offset
+        )
+        return if (sort == SORT_RELEVANCE && q.isNotEmpty()) {
+            SearchRanker.get(app).rank(q, result, wordDao.favoriteIds().toSet())
+        } else {
+            result
+        }
+    }
+
+    // ------------------------------------------------------------------ FTS4
+
+    private val ftsMutex = Mutex()
+
+    private suspend fun ensureFts() {
+        ftsMutex.withLock {
+            val sig = wordDao.signature()
+            val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (p.getString("fts_sig", null) != sig) {
+                withContext(Dispatchers.IO) {
+                    val sdb = db.openHelper.writableDatabase
+                    sdb.beginTransaction()
+                    try {
+                        sdb.execSQL("DELETE FROM word_fts")
+                        sdb.execSQL("INSERT INTO word_fts(docid, body) SELECT rowid, searchBlob FROM words")
+                        sdb.setTransactionSuccessful()
+                    } finally {
+                        sdb.endTransaction()
+                    }
+                }
+                p.edit().putString("fts_sig", sig).apply()
+            }
+        }
+    }
+
+    private fun orderSql(sort: Int): String {
+        val rep = "REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک')"
+        return when (sort) {
+            2 -> "createdAt DESC, phonetic COLLATE NOCASE, farsi"
+            3 -> "createdAt ASC, phonetic COLLATE NOCASE, farsi"
+            1 -> "instr('$PERSIAN_ALPHABET', substr($rep,1,1)), instr('$PERSIAN_ALPHABET', substr($rep,2,1)), " +
+                "instr('$PERSIAN_ALPHABET', substr($rep,3,1)), farsi, phonetic COLLATE NOCASE"
+            else -> "phonetic COLLATE NOCASE, farsi"
+        }
+    }
+
+    /** null = FTS برای این جستجو کاربرد ندارد (یا نتیجه‌ای نداشت) و باید LIKE استفاده شود. */
+    private suspend fun ftsSearch(
+        q: String, lang: String, pos: String, dictId: String, script: String,
+        fav: Boolean, sort: Int, limit: Int, offset: Int
+    ): List<WordEntity>? = withContext(Dispatchers.IO) {
+        val tokens = q.split(Regex("[^\\p{L}\\p{N}\\u0080-\\uFFFF]+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return@withContext null
+        ensureFts()
+        val match = tokens.joinToString(" ") { "$it*" }
+        val sql = "SELECT * FROM words WHERE rowid IN (SELECT docid FROM word_fts WHERE word_fts MATCH ?) " +
+            "AND (? = '' OR dictionaryId = ?) AND (? = '' OR language = ?) AND (? = '' OR partOfSpeech = ?) " +
+            "AND (? = '' OR script = ?) AND (? = 0 OR id IN (SELECT wordId FROM favorites)) " +
+            "ORDER BY ${orderSql(sort)} LIMIT ? OFFSET ?"
+        fun args(l: Int, o: Int): Array<Any?> =
+            arrayOf(match, dictId, dictId, lang, lang, pos, pos, script, script, if (fav) 1 else 0, l, o)
+        val rows = wordDao.raw(SimpleSQLiteQuery(sql, args(limit, offset)))
+        when {
+            rows.isNotEmpty() -> rows
+            // صفحهٔ بعدی خالی: اگر صفحهٔ اول نتیجه داشت یعنی فهرست تمام شده، وگرنه حالت LIKE
+            offset > 0 -> if (wordDao.raw(SimpleSQLiteQuery(sql, args(1, 0))).isNotEmpty()) emptyList() else null
+            else -> null
+        }
+    }
+
+    // ------------------------------------------------------------------ علاقه‌مندی‌ها و تاریخچهٔ دانلود
+
+    suspend fun isFavorite(id: String): Boolean = wordDao.isFavorite(id) > 0
+
+    suspend fun setFavorite(id: String, on: Boolean) {
+        if (on) wordDao.addFavorite(FavoriteEntity(id)) else wordDao.removeFavorite(id)
+    }
+
+    suspend fun favoriteIds(): Set<String> = wordDao.favoriteIds().toSet()
+
+    suspend fun downloadHistory(n: Int = 60): List<DownloadHistoryEntity> = wordDao.history(n)
+
+    suspend fun recordDownload(remote: RemoteDictionary, count: Int, kind: String) {
+        wordDao.addHistory(
+            DownloadHistoryEntity(
+                remoteId = remote.id, name = remote.name, version = remote.version,
+                wordCount = count, sizeBytes = remote.sizeBytes, kind = kind
+            )
+        )
     }
 
     /** نگاشت شناسهٔ دیکشنری ← کلید فونت پیش‌فرض (فقط دیکشنری‌هایی که فونت دارند). */
@@ -318,13 +419,20 @@ class DictionaryRepository private constructor(private val app: Context) {
             ?: throw IllegalStateException("فایل خوانده نشد.")
 
     /** فایل را می‌خواند و اعتبارسنجی می‌کند؛ هنوز چیزی در دیتابیس نمی‌نویسد (پیش‌نمایش). */
-    suspend fun parseImport(uri: Uri, fallbackName: String): ImportPreview =
-        withContext(Dispatchers.Default) {
-            val file = try {
-                DictionaryJson.parse(readText(uri))
+    suspend fun parseImport(uri: Uri, fallbackName: String): ImportPreview {
+        val file = withContext(Dispatchers.IO) {
+            try {
+                if (DictionarySqlite.looksLikeSqlite(app, uri)) DictionarySqlite.read(app, uri)
+                else DictionaryJson.parse(readText(uri))
             } catch (e: Exception) {
-                throw IllegalArgumentException("فایل JSON معتبر نیست.")
+                throw IllegalArgumentException("فایل دیکشنری معتبر نیست (JSON، CSV یا SQLite).")
             }
+        }
+        return buildPreview(file, fallbackName)
+    }
+
+    private suspend fun buildPreview(file: DictFile, fallbackName: String): ImportPreview =
+        withContext(Dispatchers.Default) {
             val raw = file.words ?: emptyList()
             val meta = file.dictionary
             val defLang = meta?.language ?: ""
@@ -460,6 +568,26 @@ class DictionaryRepository private constructor(private val app: Context) {
         words.size
     }
 
+    /** خروجی SQLite (یک فایل .sqlite با جدول‌های dictionary و words) در یک فایل محلی. */
+    suspend fun exportSqliteFile(dictId: String, target: java.io.File): Int = withContext(Dispatchers.IO) {
+        val d = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val words = wordDao.allIn(dictId)
+        DictionarySqlite.write(target, d, words)
+        words.size
+    }
+
+    suspend fun exportSqlite(dictId: String, uri: Uri): Int = withContext(Dispatchers.IO) {
+        val tmp = java.io.File(app.cacheDir, "export_${System.currentTimeMillis()}.sqlite")
+        try {
+            val n = exportSqliteFile(dictId, tmp)
+            app.contentResolver.openOutputStream(uri, "wt")?.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                ?: throw IllegalStateException("فایل نوشته نشد.")
+            n
+        } finally {
+            tmp.delete()
+        }
+    }
+
     suspend fun wordsOf(dictId: String): List<WordEntity> = wordDao.allIn(dictId)
 
     /** نصب (یا به‌روزرسانی) یک دیکشنری دانلودشده؛ با شناسهٔ ثابت dl_<remoteId> جایگزین می‌شود. */
@@ -485,6 +613,8 @@ class DictionaryRepository private constructor(private val app: Context) {
             )
         )
         wordDao.insertAll(p.words.map { it.copy(dictionaryId = id) })
+        val previous = DownloadRegistry.version(app, remote.id)
+        recordDownload(remote, p.words.size, if (previous != null) "update" else "install")
         return p.words.size
     }
 

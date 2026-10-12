@@ -77,7 +77,7 @@ class StudyActivity : BaseDictActivity() {
 
     private fun showSetup() {
         area.removeAllViews()
-        val dictSpinner = spinner(listOf("همهٔ دیکشنری‌ها") + dicts.map { it.dictionary.name })
+        val dictSpinner = spinner(listOf("همهٔ دیکشنری‌ها", "★ علاقه‌مندی‌ها") + dicts.map { it.dictionary.name })
         val modeSpinner = spinner(listOf("فلش‌کارت (مرور با فاصله‌گذاری)", "آزمون چندگزینه‌ای", "تمرین ترجمه (نوشتن آوانگاری)"))
         val countSpinner = spinner(listOf("۱۰ واژه", "۲۰ واژه", "۳۰ واژه"))
         val stats = label("", 12f, secondary = true, center = true)
@@ -92,12 +92,13 @@ class StudyActivity : BaseDictActivity() {
 
         fun selectedDict(): String {
             val p = dictSpinner.selectedItemPosition
-            return if (p <= 0) "" else dicts[p - 1].dictionary.id
+            return if (p <= 1) "" else dicts[p - 2].dictionary.id
         }
+        fun favSelected() = dictSpinner.selectedItemPosition == 1
 
         fun refreshStats() {
             lifecycleScope.launch {
-                val words = repo.search("", "", "", selectedDict(), 600, 0)
+                val words = repo.search("", "", "", selectedDict(), 600, 0, 0, "", favSelected())
                 val (fresh, due, learned) = StudyStore.stats(this@StudyActivity, words.map { it.id })
                 stats.text = "جدید: $fresh  ·  نیازمند مرور: $due  ·  یادگرفته‌شده: $learned"
             }
@@ -108,7 +109,7 @@ class StudyActivity : BaseDictActivity() {
         }
         area.addView(button("شروع") {
             mode = modeSpinner.selectedItemPosition
-            start(selectedDict(), (countSpinner.selectedItemPosition + 1) * 10)
+            start(selectedDict(), (countSpinner.selectedItemPosition + 1) * 10, favSelected())
         }, lp(10))
         area.addView(
             label("واژه‌های درست‌پاسخ‌داده‌شده دیرتر و اشتباه‌ها زودتر دوباره می‌آیند (۱، ۲، ۴، ۸ و ۱۶ روز).", 10.5f, secondary = true, center = true),
@@ -116,9 +117,9 @@ class StudyActivity : BaseDictActivity() {
         )
     }
 
-    private fun start(dictId: String, count: Int) {
+    private fun start(dictId: String, count: Int, fav: Boolean = false) {
         lifecycleScope.launch {
-            var all = repo.search("", "", "", dictId, 600, 0).filter { it.farsi.isNotBlank() }
+            var all = repo.search("", "", "", dictId, 600, 0, 0, "", fav).filter { it.farsi.isNotBlank() }
             if (mode == 2) all = all.filter { it.phonetic.isNotBlank() }
             val need = if (mode == 1) 4 else 1
             if (all.size < need) {

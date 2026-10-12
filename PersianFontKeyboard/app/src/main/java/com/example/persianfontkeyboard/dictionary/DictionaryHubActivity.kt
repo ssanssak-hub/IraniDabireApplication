@@ -83,6 +83,11 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("📤", "ارسال‌های من", "صف ارسال، وضعیت تأیید و دلیل رد واژه‌ها") {
             startActivity(Intent(this, MySubmissionsActivity::class.java))
         }
+        tile("⭐", "علاقه‌مندی‌ها", "واژه‌هایی که نشان کرده‌اید") {
+            startActivity(
+                Intent(this, WordSearchActivity::class.java).putExtra(WordSearchActivity.EXTRA_FAV_ONLY, true)
+            )
+        }
         tile("🎓", "تمرین و یادگیری", "فلش‌کارت با مرور فاصله‌دار، آزمون و تمرین ترجمه") {
             startActivity(Intent(this, StudyActivity::class.java))
         }
@@ -96,6 +101,9 @@ class DictionaryHubActivity : BaseDictActivity() {
             )
         }
         addNotifySwitch()
+        content.addView(button("سیاست حریم خصوصی", filled = false) {
+            startActivity(Intent(this, PrivacyPolicyActivity::class.java))
+        }, lp(16))
     }
 
     private fun addNotifySwitch() {

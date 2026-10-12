@@ -60,6 +60,7 @@ class DownloadActivity : BaseDictActivity() {
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         addBarAction("تازه‌سازی") { loadList() }
+        addBarAction("تاریخچه") { showHistory() }
 
         val l = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = render()
@@ -216,6 +217,23 @@ class DownloadActivity : BaseDictActivity() {
         render()
     }
 
+    private fun showHistory() {
+        lifecycleScope.launch {
+            val items = repo.downloadHistory()
+            val df = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+            val text = if (items.isEmpty()) "هنوز دانلودی ثبت نشده است." else items.joinToString("\n\n") {
+                val kind = when (it.kind) { "update" -> "به‌روزرسانی"; "delete" -> "حذف"; else -> "نصب" }
+                "${df.format(Date(it.atTime))}\n$kind: ${it.name} (نسخهٔ ${it.version}" +
+                    (if (it.kind != "delete") ", ${it.wordCount} واژه" else "") + ")"
+            }
+            AlertDialog.Builder(this@DownloadActivity)
+                .setTitle("تاریخچهٔ دانلود")
+                .setMessage(text)
+                .setPositiveButton("بستن", null)
+                .show()
+        }
+    }
+
     private fun pause(d: RemoteDictionary) {
         jobs[d.id]?.cancel()
         jobs.remove(d.id)
@@ -227,6 +245,7 @@ class DownloadActivity : BaseDictActivity() {
             .setMessage("«${d.name}» از گوشی حذف شود؟ (دوباره می‌توانید دانلود کنید.)")
             .setPositiveButton("حذف") { _, _ ->
                 lifecycleScope.launch {
+                    repo.recordDownload(d, 0, "delete")
                     repo.deleteDictionary(DownloadRegistry.localId(d.id))
                     DownloadRegistry.remove(this@DownloadActivity, d.id)
                     Downloader.clearPartial(this@DownloadActivity, d.id)

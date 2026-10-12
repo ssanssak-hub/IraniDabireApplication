@@ -9,6 +9,8 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -96,6 +98,26 @@ data class WordEntity(
     }
 }
 
+/** واژه‌های مورد علاقه (userFavorites در سند). */
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val wordId: String,
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+/** تاریخچهٔ دانلود/به‌روزرسانی/حذف دیکشنری‌های رسمی (downloadHistory در سند). */
+@Entity(tableName = "download_history")
+data class DownloadHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val remoteId: String,
+    val name: String,
+    val version: Int,
+    val wordCount: Int,
+    val sizeBytes: Long,
+    val kind: String,          // install | update | delete
+    val atTime: Long = System.currentTimeMillis()
+)
+
 data class DictionaryWithCount(
     @Embedded val dictionary: DictionaryEntity,
     val wordCount: Int
@@ -175,6 +197,31 @@ interface WordDao {
     @Query("SELECT COUNT(*) FROM words")
     suspend fun totalCount(): Int
 
+    /** امضای محتوای جدول words؛ با تغییرش فهرست FTS دوباره ساخته می‌شود. */
+    @Query("SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || IFNULL(SUM(updatedAt), 0) FROM words")
+    suspend fun signature(): String
+
+    @RawQuery
+    suspend fun raw(query: SupportSQLiteQuery): List<WordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addFavorite(f: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE wordId = :id")
+    suspend fun removeFavorite(id: String)
+
+    @Query("SELECT COUNT(*) FROM favorites WHERE wordId = :id")
+    suspend fun isFavorite(id: String): Int
+
+    @Query("SELECT wordId FROM favorites")
+    suspend fun favoriteIds(): List<String>
+
+    @Insert
+    suspend fun addHistory(h: DownloadHistoryEntity)
+
+    @Query("SELECT * FROM download_history ORDER BY atTime DESC LIMIT :n")
+    suspend fun history(n: Int): List<DownloadHistoryEntity>
+
     @Query("SELECT searchTerms FROM words WHERE searchBlob LIKE :pat LIMIT 80")
     suspend fun termsLike(pat: String): List<String>
 
@@ -204,6 +251,7 @@ interface WordDao {
             "(:lang = '' OR language = :lang) AND " +
             "(:pos = '' OR partOfSpeech = :pos) AND " +
             "(:script = '' OR script = :script) AND " +
+            "(:fav = 0 OR id IN (SELECT wordId FROM favorites)) AND " +
             "(:q = '' OR searchBlob LIKE '%' || :q || '%') " +
             "ORDER BY " +
             "CASE WHEN :sort = 2 THEN createdAt END DESC, " +
@@ -220,6 +268,7 @@ interface WordDao {
         lang: String,
         pos: String,
         script: String,
+        fav: Int,
         sort: Int,
         alpha: String,
         limit: Int,
@@ -238,7 +287,22 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [DictionaryEntity::class, WordEntity::class], version = 2, exportSchema = false)
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `favorites` (`wordId` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`wordId`))")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `download_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`remoteId` TEXT NOT NULL, `name` TEXT NOT NULL, `version` INTEGER NOT NULL, " +
+                "`wordCount` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `kind` TEXT NOT NULL, `atTime` INTEGER NOT NULL)"
+        )
+    }
+}
+
+@Database(
+    entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class],
+    version = 3,
+    exportSchema = false
+)
 @TypeConverters(Converters::class)
 abstract class DictionaryDatabase : RoomDatabase() {
     abstract fun dictionaryDao(): DictionaryDao
@@ -254,7 +318,15 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
+                    // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
+                    .addCallback(object : RoomDatabase.Callback() {
+                        override fun onOpen(db: SupportSQLiteDatabase) {
+                            db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts4(body, tokenize=simple)")
+                        }
+                    })
+                    .build().also { instance = it }
             }
     }
 }

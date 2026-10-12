@@ -21,6 +21,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var dictId = ""
     var script = ""
     var sort = 0
+    var favOnly = false
 
     private var endReached = false
     private var job: Job? = null
@@ -33,7 +34,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 repo.ensureSeeded()
-                val r = repo.search(query, language, pos, dictId, pageSize, 0, sort, script)
+                val r = repo.search(query, language, pos, dictId, pageSize, 0, sort, script, favOnly)
                 items.value = r
                 endReached = r.size < pageSize
                 if (r.isEmpty() && autoOnline && query.isNotBlank() && dictId.isEmpty()) {
@@ -52,7 +53,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 val current = items.value ?: emptyList()
-                val r = repo.search(query, language, pos, dictId, pageSize, current.size, sort, script)
+                val r = repo.search(query, language, pos, dictId, pageSize, current.size, sort, script, favOnly)
                 endReached = r.size < pageSize
                 items.value = current + r
             } finally {
@@ -84,7 +85,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 if (!silent) message.value = "در فضای آنلاین هم نتیجه‌ای پیدا نشد."
             } else {
                 repo.cacheRemote(remote)
-                items.value = repo.search(query, language, pos, dictId, pageSize, 0, sort, script)
+                items.value = repo.search(query, language, pos, dictId, pageSize, 0, sort, script, favOnly)
                 endReached = true
             }
         }.onFailure {

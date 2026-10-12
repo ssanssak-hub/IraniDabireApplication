@@ -130,6 +130,16 @@ class WordDetailActivity : BaseDictActivity() {
             "rejected" -> section("وضعیت", "ردشده")
         }
 
+        lifecycleScope.launch {
+            val fav = repo.isFavorite(w.id)
+            val b = button(if (fav) "★ حذف از علاقه‌مندی‌ها" else "☆ افزودن به علاقه‌مندی‌ها", filled = !fav) {
+                lifecycleScope.launch {
+                    repo.setFavorite(w.id, !fav)
+                    load()
+                }
+            }
+            content.addView(b, 5)
+        }
         content.addView(button("کپی واژه") { copyTerm(w) }, lp(18))
         content.addView(button("اشتراک‌گذاری", filled = false) { share(w) }, lp(6))
 
@@ -147,6 +157,25 @@ class WordDetailActivity : BaseDictActivity() {
                 lp(6)
             )
             content.addView(button("حذف واژه", filled = false) { confirmDelete(w) }, lp(6))
+        }
+        val similarBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(similarBox, lp(16))
+        lifecycleScope.launch {
+            val sims = runSafely { SimilarWords.find(repo, w) }.getOrNull().orEmpty()
+            if (sims.isNotEmpty()) {
+                similarBox.addView(label("واژه‌های مشابه (شباهت متنی)", 14f, bold = true))
+                for (s in sims) {
+                    similarBox.addView(
+                        button("${s.term}   ${s.farsi.ifBlank { s.english }}", filled = false) {
+                            startActivity(
+                                Intent(this@WordDetailActivity, WordDetailActivity::class.java)
+                                    .putExtra(EXTRA_WORD_ID, s.id)
+                            )
+                        },
+                        lp(4)
+                    )
+                }
+            }
         }
         val remote = w.remoteDocId()
         if (remote != null) {

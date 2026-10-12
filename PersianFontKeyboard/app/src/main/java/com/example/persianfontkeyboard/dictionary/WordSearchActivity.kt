@@ -28,6 +28,7 @@ class WordSearchActivity : BaseDictActivity() {
         const val EXTRA_DICT_ID = "dict_id"
         const val EXTRA_LANGUAGE = "language"
         const val EXTRA_QUERY = "query"
+        const val EXTRA_FAV_ONLY = "fav_only"
         private const val PREFS = "dictionary_prefs"
     }
 
@@ -59,6 +60,7 @@ class WordSearchActivity : BaseDictActivity() {
             vm.dictId = intent.getStringExtra(EXTRA_DICT_ID).orEmpty()
             vm.language = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty()
             vm.query = intent.getStringExtra(EXTRA_QUERY).orEmpty()
+            vm.favOnly = intent.getBooleanExtra(EXTRA_FAV_ONLY, false)
         }
 
         val content = LinearLayout(this).apply {
@@ -92,7 +94,7 @@ class WordSearchActivity : BaseDictActivity() {
 
         // --- فیلتر دبیره، مرتب‌سازی و حالت نمایش
         scriptSpinner = spinner(listOf("همهٔ دبیره‌ها"))
-        sortSpinner = spinner(listOf("ترتیب: آوانگاری", "ترتیب: الفبایی (فارسی)", "ترتیب: تازه‌ترین", "ترتیب: قدیمی‌ترین"))
+        sortSpinner = spinner(listOf("ترتیب: آوانگاری", "ترتیب: الفبایی (فارسی)", "ترتیب: تازه‌ترین", "ترتیب: قدیمی‌ترین", "ترتیب: مرتبط‌ترین (یادگیرنده)"))
         viewSpinner = spinner(listOf("نمایش: کارتی", "نمایش: لیستی", "نمایش: جدولی"))
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(scriptSpinner, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
@@ -161,6 +163,11 @@ class WordSearchActivity : BaseDictActivity() {
             }
         adapter = WordAdapter(glyphTypeface) { w ->
             RecentSearches.add(this, vm.query)
+            val shown = vm.items.value ?: emptyList()
+            val idx = shown.indexOfFirst { it.id == w.id }
+            lifecycleScope.launch {
+                SearchRanker.get(this@WordSearchActivity).learn(vm.query, shown, idx, repo.favoriteIds())
+            }
             startActivity(Intent(this, WordDetailActivity::class.java).putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
         }
         adapter.showEnglish = showEn
@@ -168,6 +175,18 @@ class WordSearchActivity : BaseDictActivity() {
         adapter.mode = prefs.getInt("view_mode", 0)
         toggles.addView(check("انگلیسی", showEn, "show_english") { adapter.showEnglish = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(check("آوانگاری", showPh, "show_phonetic") { adapter.showPhonetic = it; adapter.submit(vm.items.value ?: emptyList()) })
+        toggles.addView(
+            CheckBox(this).apply {
+                text = "★ علاقه‌مندی‌ها"
+                isChecked = vm.favOnly
+                textSize = 12f
+                setTextColor(textColor())
+                setOnCheckedChangeListener { _, v ->
+                    vm.favOnly = v
+                    vm.reload()
+                }
+            }
+        )
         toggles.addView(
             button("جستجوی آنلاین", filled = false) { vm.searchOnline() },
             LinearLayout.LayoutParams(0, -2, 1f)

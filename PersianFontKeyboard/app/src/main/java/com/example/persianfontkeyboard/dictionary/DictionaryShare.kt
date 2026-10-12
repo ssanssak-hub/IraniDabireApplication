@@ -24,11 +24,13 @@ object DictionaryShare {
     const val FMT_CSV = "csv"
     const val FMT_PDF = "pdf"
     const val FMT_TEXT = "text"
+    const val FMT_SQLITE = "sqlite"
 
     val FORMAT_TITLES = listOf(
         FMT_JSON to "فایل JSON (کامل؛ با «باز کردن با» در اپ گیرنده وارد می‌شود)",
         FMT_CSV to "فایل CSV (اکسل و Google Sheets)",
         FMT_PDF to "فایل PDF (برای چاپ و مطالعه)",
+        FMT_SQLITE to "فایل SQLite (برای ابزارهای پایگاه‌داده)",
         FMT_TEXT to "متن ساده (فهرست واژه‌ها در پیام)"
     )
 
@@ -78,6 +80,11 @@ object DictionaryShare {
             f.writeText(repo.csvText(d.id), Charsets.UTF_8)
             uris.add(uriOf(f))
         }
+        if (FMT_SQLITE in formats) {
+            val f = File(dir(c), repo.suggestedFileName(d, "sqlite"))
+            repo.exportSqliteFile(d.id, f)
+            uris.add(uriOf(f))
+        }
         if (FMT_PDF in formats) {
             val glyph = FontResolver.byKey(c, d.defaultFont) ?: AncientGlyphs.baseTypeface(c) ?: Typeface.DEFAULT
             val date = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
@@ -108,6 +115,7 @@ object DictionaryShare {
                 type = when (uris[0].lastPathSegment?.substringAfterLast('.')) {
                     "json" -> "application/json"
                     "csv" -> "text/csv"
+                    "sqlite" -> "application/x-sqlite3"
                     else -> "application/pdf"
                 }
                 putExtra(Intent.EXTRA_STREAM, uris[0])

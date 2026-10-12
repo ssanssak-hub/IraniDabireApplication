@@ -71,8 +71,21 @@ class AuthActivity : BaseDictActivity() {
         content.addView(emailBox, lp(if (registerMode) 8 else 14))
         content.addView(passBox, lp(8))
 
+        val agree = android.widget.CheckBox(this).apply {
+            text = "با سیاست حریم خصوصی موافقم"
+            textSize = 12.5f
+            setTextColor(textColor())
+        }
+        if (registerMode) content.addView(agree, lp(10))
+        content.addView(button("سیاست حریم خصوصی را بخوانید", filled = false) {
+            startActivity(android.content.Intent(this, PrivacyPolicyActivity::class.java))
+        }, lp(4))
         content.addView(button(if (registerMode) "ساخت حساب" else "ورود") {
-            submit(nameBox, emailBox, passBox)
+            if (registerMode && !agree.isChecked) {
+                toast("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.")
+            } else {
+                submit(nameBox, emailBox, passBox)
+            }
         }, lp(14))
         content.addView(
             button(if (registerMode) "حساب دارم؛ ورود" else "حساب ندارم؛ ثبت‌نام", filled = false) {
