@@ -396,8 +396,8 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CHANGELOG: ${{ env.RAW_CHANGELOG }}
-          VERSION: ${{ env.VERSION_PART }}
-          BUILD_NUM: ${{ github.run_number }}
+          VERSION_FULL: ${{ env.VERSION_FULL }}
+          BUILD_NUM: ${{ env.VERSION_CODE }}
           VERSIONED_APK: ${{ env.VERSIONED_APK }}
         run: |
           pip install --quiet telethon
@@ -415,7 +415,7 @@ jobs:
           chat_id = int(os.environ['TELEGRAM_CHAT_ID'])
           user_session = os.environ['USER_SESSION'].strip()
           changelog = os.environ.get('CHANGELOG', '').strip()
-          version = os.environ['VERSION']
+          version_full = os.environ['VERSION_FULL']
           build_num = os.environ['BUILD_NUM']
           versioned_apk = os.environ['VERSIONED_APK']
 
@@ -427,7 +427,7 @@ jobs:
 
           now = datetime.now().strftime('%Y-%m-%d %H:%M')
           header = (
-              f"📦 **دبیره ایرانی** | نسخه `{version}.{build_num}`\n"
+              f"📦 **دبیره ایرانی** | نسخه `{version_full}`\n"
               f"📊 حجم: **{apk_size}**\n"
               f"📅 {now}\n"
               f"🔗 [📥 دانلود از GitHub]"
