@@ -49,12 +49,14 @@ class WordSearchActivity : BaseDictActivity() {
     private lateinit var tableHeader: LinearLayout
     private var scriptNames: List<String> = listOf("")
     private val repo by lazy { DictionaryRepository.get(this) }
+    private val audioHelper by lazy { AudioHelper(this) }
 
     override fun screenTitle(): String = "جستجوی واژگان"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        addBarAction("موتور گفتار") { startActivity(Intent(this, SpeechEngineActivity::class.java)) }
 
         if (savedInstanceState == null) {
             vm.dictId = intent.getStringExtra(EXTRA_DICT_ID).orEmpty()
@@ -173,6 +175,10 @@ class WordSearchActivity : BaseDictActivity() {
         adapter.showEnglish = showEn
         adapter.showPhonetic = showPh
         adapter.mode = prefs.getInt("view_mode", 0)
+        adapter.audio = audioHelper
+        adapter.onAudioError = { toast(it) }
+        adapter.showIranian = prefs.getBoolean("show_iranian", true)
+        adapter.showSpeaker = prefs.getBoolean("show_speaker", true)
         toggles.addView(check("انگلیسی", showEn, "show_english") { adapter.showEnglish = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(check("آوانگاری", showPh, "show_phonetic") { adapter.showPhonetic = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(
@@ -192,6 +198,16 @@ class WordSearchActivity : BaseDictActivity() {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(toggles, lp(2))
+        val toggles2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toggles2.addView(check("دبیرهٔ ایرانی", adapter.showIranian, "show_iranian") {
+            adapter.showIranian = it
+            adapter.submit(vm.items.value ?: emptyList())
+        })
+        toggles2.addView(check("🔊 نماد صدا", adapter.showSpeaker, "show_speaker") {
+            adapter.showSpeaker = it
+            adapter.submit(vm.items.value ?: emptyList())
+        })
+        content.addView(toggles2, lp(0))
 
         countLabel = label("", 11f, secondary = true)
         content.addView(countLabel, lp(2))
@@ -210,6 +226,8 @@ class WordSearchActivity : BaseDictActivity() {
             setPadding(0, dp(6), 0, dp(6))
             visibility = if (prefs.getInt("view_mode", 0) == WordAdapter.MODE_TABLE) View.VISIBLE else View.GONE
         }
+        // ستون بلندگو (هم‌عرض ستون نماد در حالت جدولی)
+        tableHeader.addView(View(this), LinearLayout.LayoutParams(dp(36), 1))
         listOf("واژه" to 1.2f, "آوانگاری" to 1f, "ترجمهٔ فارسی" to 1.6f, "انگلیسی" to 1.2f).forEach { (t, w) ->
             tableHeader.addView(label(t, 11.5f, bold = true, center = true), LinearLayout.LayoutParams(0, -2, w))
         }
@@ -235,6 +253,28 @@ class WordSearchActivity : BaseDictActivity() {
 
         val appKeyboard = AppKeyboardAttach(this, root, listOf(searchBox))
         content.addView(appKeyboard.toggleButton(), 1, lp(4))
+
+        // نمایش متن تایپ‌شده در کادر جستجو با فونت پیش‌فرض برنامه
+        val normalSearchFace = searchBox.typeface
+        val normalSearchSize = searchBox.textSize / resources.displayMetrics.scaledDensity
+        fun applySearchFont(on: Boolean) {
+            val sel = searchBox.selectionStart
+            searchBox.typeface = if (on) glyphTypeface else normalSearchFace
+            searchBox.textSize = if (on) 20f else normalSearchSize
+            if (sel in 0..searchBox.length()) searchBox.setSelection(sel)
+        }
+        val fontCheck = CheckBox(this).apply {
+            text = "نمایش با فونت پیش‌فرض"
+            textSize = 12f
+            setTextColor(textColor())
+            isChecked = prefs.getBoolean("search_default_font", false)
+            setOnCheckedChangeListener { _, on ->
+                prefs.edit().putBoolean("search_default_font", on).apply()
+                applySearchFont(on)
+            }
+        }
+        content.addView(fontCheck, 2, lp(0))
+        if (fontCheck.isChecked) applySearchFont(true)
 
         // --- رویدادها
         searchBox.addTextChangedListener(object : TextWatcher {
@@ -342,6 +382,11 @@ class WordSearchActivity : BaseDictActivity() {
         countLabel.text = if (loading) "در حال جستجو…" else "$scope$n نتیجه"
         emptyLabel.text = if (!loading && n == 0) "نتیجه‌ای پیدا نشد.\nمی‌توانید «جستجوی آنلاین» را بزنید یا واژه را اضافه کنید." else ""
         emptyLabel.visibility = if (emptyLabel.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    override fun onDestroy() {
+        audioHelper.release()
+        super.onDestroy()
     }
 
     override fun onResume() {

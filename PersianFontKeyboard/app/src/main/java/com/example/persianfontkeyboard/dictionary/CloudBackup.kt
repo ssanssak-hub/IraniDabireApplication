@@ -32,7 +32,7 @@ object CloudBackup {
         for (c in chunks.documents) c.reference.delete().await()
     }
 
-    suspend fun backup(d: DictionaryEntity, words: List<WordEntity>): Int {
+    suspend fun backup(c: Context, d: DictionaryEntity, words: List<WordEntity>): Int {
         val u = uid()
         if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
         if (words.size > MAX_WORDS) throw IllegalStateException("حداکثر $MAX_WORDS واژه قابل پشتیبان‌گیری است.")
@@ -41,7 +41,7 @@ object CloudBackup {
         val cur = JsonArray()
         var len = 0
         for (w in words) {
-            val el = gson.toJsonTree(DictionaryJson.fromWord(w))
+            val el = gson.toJsonTree(DictionaryJson.fromWord(w, c, AudioStore.EMBED_CLOUD_BYTES))
             val l = el.toString().length
             if (len + l > CHUNK_CHARS && cur.size() > 0) {
                 chunks.add(cur.toString())

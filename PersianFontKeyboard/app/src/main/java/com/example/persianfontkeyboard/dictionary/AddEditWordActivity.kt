@@ -1,14 +1,25 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientScript
@@ -47,6 +58,34 @@ class AddEditWordActivity : BaseDictActivity() {
     private lateinit var keywordsBox: EditText
     private lateinit var audioBox: EditText
     private lateinit var imageBox: EditText
+    private lateinit var iranianBox: EditText
+    private lateinit var showIranianCheck: CheckBox
+
+    // صدای دستی
+    private lateinit var voiceStatus: TextView
+    private lateinit var recordBtn: Button
+    private val recorder by lazy { VoiceRecorder(this) }
+    private val audio by lazy { AudioHelper(this) }
+    private var newVoiceFile: File? = null
+    private var removeVoice = false
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            if (recorder.isRecording) {
+                updateVoiceStatus()
+                ticker.postDelayed(this, 300)
+            }
+        }
+    }
+    private val micPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) startRecording()
+            else toast("بدون اجازهٔ میکروفون نمی‌توان ضبط کرد؛ می‌توانید فایل صوتی انتخاب کنید.")
+        }
+    private val pickAudio =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importAudio(uri)
+        }
     private lateinit var submitCheck: CheckBox
     private lateinit var customBox: LinearLayout
     private val customInputs = LinkedHashMap<String, EditText>()
@@ -100,13 +139,21 @@ class AddEditWordActivity : BaseDictActivity() {
         keywordsBox = input("کلمات کلیدی اضافهٔ جستجو (اختیاری)")
         audioBox = input("نشانی فایل صوتی تلفظ (https، اختیاری)")
         imageBox = input("نشانی تصویر مرتبط (https، اختیاری)")
+        // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه نمایش داده می‌شود
+        iranianBox = input("نگارش با دبیرهٔ ایرانی (اختیاری)").apply { textSize = 22f; typeface = glyphTypeface }
+        showIranianCheck = CheckBox(this).apply {
+            text = "نمایش نگارش دبیرهٔ ایرانی همراه این واژه"
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = true
+        }
 
         val appKeyboard = AppKeyboardAttach(
             this, root,
             listOf(
                 termBox, farsiBox, englishBox, phoneticBox, scriptBox,
                 etymologyBox, notesBox, examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox,
-                audioBox, imageBox
+                audioBox, imageBox, iranianBox
             )
         )
         content.addView(appKeyboard.toggleButton(), lp(0))
@@ -133,6 +180,9 @@ class AddEditWordActivity : BaseDictActivity() {
         field("ترجمهٔ فارسی *", farsiBox)
         field("دبیره (خط) *", scriptBox)
         field("آوانگاری", phoneticBox)
+        field("نگارش با دبیرهٔ ایرانی", iranianBox)
+        content.addView(button("کپی از آوانگاری", filled = false) { iranianBox.setText(phoneticBox.text) }, lp(4))
+        content.addView(showIranianCheck, lp(2))
         field("ترجمهٔ انگلیسی", englishBox)
         field("نوع واژه", posSpinner)
         field("ریشه‌شناسی", etymologyBox)
@@ -144,7 +194,31 @@ class AddEditWordActivity : BaseDictActivity() {
         customBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(customBox, lp(10))
         field("کلمات کلیدی جستجو", keywordsBox)
-        field("فایل صوتی تلفظ", audioBox)
+        content.addView(label("صدای تلفظ", 11.5f, secondary = true), lp(10))
+        content.addView(audioBox, lp(3))
+        voiceStatus = label("", 11.5f, secondary = true)
+        content.addView(voiceStatus, lp(6))
+        recordBtn = button("⏺ ضبط صدا") { toggleRecord() }
+        val voiceRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        voiceRow1.addView(recordBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        voiceRow1.addView(
+            button("انتخاب فایل صوتی", filled = false) { pickAudio.launch(arrayOf("audio/*")) },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        content.addView(voiceRow1, lp(2))
+        val voiceRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        voiceRow2.addView(button("▶ پخش", filled = false) { playVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
+        voiceRow2.addView(button("🗑 حذف صدای دستی", filled = false) { deleteVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(voiceRow2, lp(0))
+        content.addView(button("🗣 ساخت صدا با موتور گفتار (از آوانگاری)", filled = false) { makeMachineVoice() }, lp(0))
+        content.addView(
+            label(
+                "صدای دستی همراه واژه ذخیره می‌شود و در جستجو و جزئیات با نماد 🔊 پخش می‌شود. " +
+                    "اگر هم لینک و هم صدای دستی باشد، صدای دستی اول پخش می‌شود.",
+                10.5f, secondary = true
+            ),
+            lp(2)
+        )
         field("تصویر", imageBox)
 
         submitCheck = CheckBox(this).apply {
@@ -214,6 +288,8 @@ class AddEditWordActivity : BaseDictActivity() {
             tagsBox.setText(w.tags.joinToString("، "))
             audioBox.setText(w.audioUrl)
             imageBox.setText(w.imageUrl)
+            iranianBox.setText(w.iranianWriting)
+            showIranianCheck.isChecked = w.showIranian
             val auto = TextNormalizer.autoTerms(w).toSet()
             keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
             selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
@@ -251,6 +327,115 @@ class AddEditWordActivity : BaseDictActivity() {
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) = Unit
         }
         rebuildCustom()
+        updateVoiceStatus()
+    }
+
+    // ------------------------------------------------------------------ صدای دستی
+
+    private fun currentVoiceFile(): File? =
+        newVoiceFile ?: if (removeVoice) null else AudioStore.file(this, editing?.audioPath.orEmpty())
+
+    private fun secs(ms: Long) = String.format(java.util.Locale.US, "%.1f", ms / 1000.0)
+
+    private fun updateVoiceStatus() {
+        voiceStatus.text = when {
+            recorder.isRecording -> "در حال ضبط… ${secs(recorder.elapsedMs())} از ${VoiceRecorder.MAX_MS / 1000} ثانیه"
+            newVoiceFile != null -> "صدای جدید (با «ذخیره» نگه داشته می‌شود): ${secs(AudioStore.durationMs(newVoiceFile!!))} ثانیه"
+            currentVoiceFile() != null -> "صدای ذخیره‌شده: ${secs(AudioStore.durationMs(currentVoiceFile()!!))} ثانیه"
+            else -> "صدای دستی ندارد؛ می‌توانید ضبط کنید، فایل انتخاب کنید، با موتور گفتار بسازید یا لینک بنویسید."
+        }
+    }
+
+    private fun toggleRecord() {
+        if (recorder.isRecording) {
+            stopRecording()
+        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            startRecording()
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startRecording() {
+        audio.stop()
+        try {
+            recorder.onAutoStop = { stopRecording() }
+            recorder.start()
+            recordBtn.text = "⏹ توقف ضبط"
+            ticker.post(tick)
+            updateVoiceStatus()
+        } catch (e: Exception) {
+            toast("ضبط شروع نشد؛ شاید برنامهٔ دیگری از میکروفون استفاده می‌کند.")
+        }
+    }
+
+    private fun stopRecording() {
+        ticker.removeCallbacks(tick)
+        val f = recorder.stop()
+        recordBtn.text = "⏺ ضبط صدا"
+        if (f == null) {
+            toast("ضبط خیلی کوتاه بود یا ناموفق شد.")
+            updateVoiceStatus()
+        } else {
+            setNewVoice(f)
+        }
+    }
+
+    private fun setNewVoice(f: File) {
+        newVoiceFile?.delete()
+        newVoiceFile = f
+        removeVoice = false
+        updateVoiceStatus()
+    }
+
+    private fun importAudio(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            runSafely { withContext(Dispatchers.IO) { AudioStore.importUri(this@AddEditWordActivity, uri) } }
+                .onSuccess { setNewVoice(it) }
+                .onFailure { toast(it.message ?: "فایل صوتی خوانده نشد.") }
+        }
+    }
+
+    private fun playVoice() {
+        val f = currentVoiceFile()
+        val url = audioBox.text.toString().trim()
+        when {
+            f != null -> audio.playFile(f, { toast(it) })
+            url.startsWith("https://") -> audio.playUrl(url, { toast(it) })
+            else -> toast("صدایی برای پخش نیست.")
+        }
+    }
+
+    private fun deleteVoice() {
+        newVoiceFile?.delete()
+        newVoiceFile = null
+        removeVoice = true
+        updateVoiceStatus()
+    }
+
+    /** تلفظ ماشینی (با تنظیمات «موتور گفتار») را به یک فایل صوتی تبدیل می‌کند تا همراه واژه بماند. */
+    private fun makeMachineVoice() {
+        val plan = SpeechSettings.plan(this, phoneticBox.text.toString(), farsiBox.text.toString())
+        val tmp = AudioStore.tempFile(this, "wav")
+        toast("در حال ساخت صدا…")
+        audio.synthesizeToFile(plan, tmp) { ok, err ->
+            if (ok && tmp.exists() && tmp.length() > 0 && tmp.length() <= AudioStore.MAX_LOCAL_BYTES) {
+                setNewVoice(tmp)
+            } else {
+                tmp.delete()
+                toast(err ?: "صدا ساخته نشد.")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        ticker.removeCallbacks(tick)
+        recorder.cancel()
+        audio.release()
+        newVoiceFile?.delete()
+        super.onDestroy()
     }
 
     /** پرکردن فرم از یک واژهٔ ردشده برای اصلاح و ارسال دوباره. */
@@ -270,6 +455,8 @@ class AddEditWordActivity : BaseDictActivity() {
         tagsBox.setText(w.tags.joinToString("، "))
         audioBox.setText(w.audioUrl)
         imageBox.setText(w.imageUrl)
+        iranianBox.setText(w.iranianWriting)
+        showIranianCheck.isChecked = w.showIranian || w.iranianWriting.isBlank()
         selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
         pendingCustom = w.customValues()
     }
@@ -395,6 +582,9 @@ class AddEditWordActivity : BaseDictActivity() {
             tags = csv(tagsBox),
             audioUrl = audio,
             imageUrl = image,
+            audioPath = old?.audioPath.orEmpty(),
+            iranianWriting = iranianBox.text.toString().trim(),
+            showIranian = showIranianCheck.isChecked,
             status = "approved",
             contributorId = AuthRepository.currentUser()?.uid ?: "local",
             createdAt = old?.createdAt ?: now,
@@ -419,7 +609,20 @@ class AddEditWordActivity : BaseDictActivity() {
         }
     }
 
-    private suspend fun commit(word: WordEntity, langId: String) {
+    private suspend fun commit(input: WordEntity, langId: String) {
+        var word = input
+        // صدای دستی: فایل جدید جایگزین قبلی می‌شود یا صدای قبلی حذف می‌شود
+        val oldAudio = editing?.audioPath.orEmpty()
+        val pending = newVoiceFile
+        if (pending != null && pending.exists()) {
+            val name = AudioStore.adopt(this, pending)
+            newVoiceFile = null
+            if (oldAudio.isNotBlank()) AudioStore.delete(this, oldAudio)
+            word = word.copy(audioPath = name)
+        } else if (removeVoice && oldAudio.isNotBlank()) {
+            AudioStore.delete(this, oldAudio)
+            word = word.copy(audioPath = "")
+        }
         repo.saveWord(word)
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last_language", langId).apply()
 

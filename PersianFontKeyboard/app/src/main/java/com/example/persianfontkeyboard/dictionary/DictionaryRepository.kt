@@ -255,7 +255,7 @@ class DictionaryRepository private constructor(private val app: Context) {
                     defaultFont = d.defaultFont,
                     customFields = CustomFieldsJson.parseFields(d.customFields).map { CustomFieldJson(it.name, it.type) }
                 ),
-                words = words.map { DictionaryJson.fromWord(it) }
+                words = words.map { DictionaryJson.fromWord(it, app, AudioStore.EMBED_FILE_BYTES) }
             )
         )
     }
@@ -381,6 +381,7 @@ class DictionaryRepository private constructor(private val app: Context) {
     }
 
     suspend fun deleteDictionary(id: String) {
+        wordDao.withAudioIn(id).forEach { AudioStore.delete(app, it.audioPath) }
         wordDao.deleteByDictionary(id)
         dictDao.delete(id)
     }
@@ -389,7 +390,10 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     suspend fun word(id: String): WordEntity? = wordDao.byId(id)
     suspend fun saveWord(w: WordEntity) = wordDao.insert(w)
-    suspend fun deleteWord(id: String) = wordDao.delete(id)
+    suspend fun deleteWord(id: String) {
+        wordDao.byId(id)?.let { AudioStore.delete(app, it.audioPath) }
+        wordDao.delete(id)
+    }
     suspend fun hasDuplicate(dictId: String, termKey: String, excludeId: String): Boolean =
         wordDao.countDuplicates(dictId, termKey, excludeId) > 0
 
@@ -406,7 +410,9 @@ class DictionaryRepository private constructor(private val app: Context) {
                 id = UUID.randomUUID().toString(),
                 dictionaryId = dictId,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                // هر کپی فایل صوتی مستقلِ خودش را دارد تا حذف یکی دیگری را خراب نکند
+                audioPath = AudioStore.duplicate(app, w.audioPath)
             ).reindexed()
         )
         return true
@@ -431,7 +437,8 @@ class DictionaryRepository private constructor(private val app: Context) {
         return buildPreview(file, fallbackName)
     }
 
-    private suspend fun buildPreview(file: DictFile, fallbackName: String): ImportPreview =
+    /** از یک DictFile (فایل، QR یا لینک) پیش‌نمایش ورود می‌سازد؛ هنوز چیزی در دیتابیس نمی‌نویسد. */
+    suspend fun buildPreview(file: DictFile, fallbackName: String): ImportPreview =
         withContext(Dispatchers.Default) {
             val raw = file.words ?: emptyList()
             val meta = file.dictionary
@@ -479,7 +486,10 @@ class DictionaryRepository private constructor(private val app: Context) {
                         contributorId = "import",
                         createdAt = now,
                         updatedAt = now,
-                        custom = CustomFieldsJson.valuesToJson(w.custom ?: emptyMap())
+                        custom = CustomFieldsJson.valuesToJson(w.custom ?: emptyMap()),
+                        audioPath = AudioStore.saveEmbedded(app, w.audioExt, w.audioData),
+                        iranianWriting = w.iranianWriting?.trim().orEmpty(),
+                        showIranian = w.showIranian ?: true
                     ).reindexed(w.searchTerms ?: emptyList())
                 )
             }
@@ -552,7 +562,7 @@ class DictionaryRepository private constructor(private val app: Context) {
                 defaultFont = d.defaultFont,
                 customFields = CustomFieldsJson.parseFields(d.customFields).map { CustomFieldJson(it.name, it.type) }
             ),
-            words = words.map { DictionaryJson.fromWord(it) }
+            words = words.map { DictionaryJson.fromWord(it, app, AudioStore.EMBED_FILE_BYTES) }
         )
         val bytes = DictionaryJson.toJson(file).toByteArray(Charsets.UTF_8)
         app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
@@ -616,6 +626,54 @@ class DictionaryRepository private constructor(private val app: Context) {
         val previous = DownloadRegistry.version(app, remote.id)
         recordDownload(remote, p.words.size, if (previous != null) "update" else "install")
         return p.words.size
+    }
+
+    /**
+     * تغییر نام فیلد سفارشی: مقدار واژه‌ها زیر نام جدید منتقل می‌شود (mapping: نام قدیم ← نام جدید)،
+     * پس با عوض شدن نام، هیچ مقداری از دست نمی‌رود. تعداد واژه‌های تغییرکرده را برمی‌گرداند.
+     */
+    suspend fun renameCustomFieldValues(dictId: String, mapping: Map<String, String>): Int =
+        withContext(Dispatchers.IO) {
+            if (mapping.isEmpty()) return@withContext 0
+            val now = System.currentTimeMillis()
+            val changed = ArrayList<WordEntity>()
+            for (w in wordDao.allIn(dictId)) {
+                val vals = w.customValues()
+                if (vals.keys.none { it in mapping }) continue
+                val out = LinkedHashMap<String, String>()
+                for ((k, v) in vals) if (k !in mapping) out[k] = v
+                // مقدارِ نام‌های تغییرکرده بر مقدارهای مانده (بی‌صاحب) با همان نام جدید برتری دارد
+                for ((k, v) in vals) mapping[k]?.let { out[it] = v }
+                changed.add(w.copy(custom = CustomFieldsJson.valuesToJson(out), updatedAt = now))
+            }
+            wordDao.insertAll(changed)
+            changed.size
+        }
+
+    /** نسخهٔ کپیِ قابل‌ویرایش از هر دیکشنری (حتی رسمی/دانلودشده)، با کپی مستقل فایل‌های صوتی. */
+    suspend fun duplicateDictionary(id: String, newName: String): DictionaryEntity = withContext(Dispatchers.IO) {
+        val src = dictDao.byId(id) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val now = System.currentTimeMillis()
+        val copy = src.copy(
+            id = UUID.randomUUID().toString(), name = newName, kind = DictKind.PERSONAL,
+            createdAt = now, updatedAt = now, version = 1
+        )
+        dictDao.upsert(copy)
+        wordDao.insertAll(
+            wordDao.allIn(id).map {
+                it.copy(
+                    id = UUID.randomUUID().toString(), dictionaryId = copy.id,
+                    audioPath = AudioStore.duplicate(app, it.audioPath),
+                    createdAt = now, updatedAt = now
+                )
+            }
+        )
+        copy
+    }
+
+    /** فایل‌های صوتی بی‌صاحب (مثلاً از ورود لغوشده) را پاک می‌کند. */
+    suspend fun cleanupAudio() = withContext(Dispatchers.IO) {
+        AudioStore.cleanOrphans(app, wordDao.audioPaths().toSet())
     }
 
     fun suggestedFileName(d: DictionaryEntity, ext: String = "json"): String {

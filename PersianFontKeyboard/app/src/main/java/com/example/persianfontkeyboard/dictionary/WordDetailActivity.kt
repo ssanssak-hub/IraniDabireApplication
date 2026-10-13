@@ -25,6 +25,8 @@ class WordDetailActivity : BaseDictActivity() {
     private lateinit var repo: DictionaryRepository
     private var wordId = ""
     private val audio by lazy { AudioHelper(this) }
+    private var autoPlayed = false
+    private var revealIranian = false
 
     override fun screenTitle(): String = "جزئیات واژه"
 
@@ -84,14 +86,56 @@ class WordDetailActivity : BaseDictActivity() {
         if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true), lp(4))
         if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true), lp(2))
 
-        if (w.audioUrl.isNotBlank()) {
-            content.addView(button("🔊 پخش تلفظ") { audio.playUrl(w.audioUrl) { toast(it) } }, lp(12))
+        // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه
+        if (w.iranianWriting.isNotBlank()) {
+            if (w.showIranian || revealIranian) {
+                content.addView(label("نگارش با دبیرهٔ ایرانی", 11.5f, secondary = true, center = true), lp(12))
+                content.addView(
+                    TextView(this).apply {
+                        text = w.iranianWriting
+                        typeface = glyphTypeface
+                        textSize = 32f
+                        setTextColor(textColor())
+                        gravity = Gravity.CENTER
+                        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+                        background = roundBg(color(R.attr.appSurface))
+                        setPadding(dp(10), dp(14), dp(10), dp(14))
+                    },
+                    lp(4)
+                )
+            } else {
+                content.addView(button("نمایش نگارش با دبیرهٔ ایرانی", filled = false) {
+                    revealIranian = true
+                    render(w, dict)
+                }, lp(12))
+            }
         }
-        if (w.phonetic.isNotBlank()) {
-            content.addView(
-                button("🔈 تلفظ تقریبی (موتور گفتار گوشی)", filled = false) { audio.speak(w.phonetic) { toast(it) } },
-                lp(6)
+
+        // تلفظ: صدای دستی / لینک صوتی، و تلفظ ماشینی با موتور گفتار
+        val hasVoice = audio.hasVoice(w)
+        if (hasVoice) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(button("🔊 پخش تلفظ") { audio.playWord(w, { toast(it) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("🐢 پخش آهسته", filled = false) { audio.playWord(w, { toast(it) }, slow = true) }, LinearLayout.LayoutParams(0, -2, 1f))
+            content.addView(row, lp(12))
+        }
+        if (w.phonetic.isNotBlank() || w.farsi.isNotBlank()) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(
+                button("🔈 تلفظ تقریبی (موتور گفتار)", filled = false) { audio.speakWord(w, { toast(it) }) },
+                LinearLayout.LayoutParams(0, -2, 1f)
             )
+            row.addView(
+                button("⚙ موتور گفتار", filled = false) {
+                    startActivity(Intent(this, SpeechEngineActivity::class.java))
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            content.addView(row, lp(if (hasVoice) 2 else 12))
+        }
+        if (!autoPlayed && SpeechSettings.autoPlay(this) && (hasVoice || w.phonetic.isNotBlank() || w.farsi.isNotBlank())) {
+            autoPlayed = true
+            audio.playWord(w, { })
         }
         if (w.imageUrl.isNotBlank()) {
             val iv = android.widget.ImageView(this).apply {
@@ -142,6 +186,11 @@ class WordDetailActivity : BaseDictActivity() {
         }
         content.addView(button("کپی واژه") { copyTerm(w) }, lp(18))
         content.addView(button("اشتراک‌گذاری", filled = false) { share(w) }, lp(6))
+        content.addView(button("QR / لینک این واژه", filled = false) {
+            runCatching { DictionaryLink.forWord(w) }
+                .onSuccess { startActivity(DictionaryQrActivity.intent(this, w.term, it.link, it.note)) }
+                .onFailure { toast(it.message ?: "ساخت QR ممکن نشد.") }
+        }, lp(6))
 
         val editable = dict?.canEdit() == true
         if (!editable) {
@@ -268,6 +317,7 @@ class WordDetailActivity : BaseDictActivity() {
     private fun share(w: WordEntity) {
         val body = buildString {
             append(w.term).append('\n')
+            if (w.iranianWriting.isNotBlank() && w.showIranian) append(w.iranianWriting).append('\n')
             if (w.phonetic.isNotBlank()) append(w.phonetic).append(" = ")
             append(w.farsi)
             if (w.english.isNotBlank()) append("\n").append(w.english)

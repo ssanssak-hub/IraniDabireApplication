@@ -39,7 +39,8 @@ object DictionarySqlite {
             db.execSQL(
                 "CREATE TABLE words (term TEXT NOT NULL, farsi TEXT, english TEXT, phonetic TEXT, language TEXT, " +
                     "script TEXT, partOfSpeech TEXT, etymology TEXT, notes TEXT, examples TEXT, synonyms TEXT, " +
-                    "antonyms TEXT, tags TEXT, searchTerms TEXT, audioUrl TEXT, imageUrl TEXT, status TEXT, custom TEXT)"
+                    "antonyms TEXT, tags TEXT, searchTerms TEXT, audioUrl TEXT, imageUrl TEXT, status TEXT, custom TEXT, " +
+                    "iranianWriting TEXT, showIranian INTEGER)"
             )
             db.beginTransaction()
             try {
@@ -67,6 +68,7 @@ object DictionarySqlite {
                         put("antonyms", gson.toJson(w.antonyms)); put("searchTerms", gson.toJson(w.searchTerms))
                         put("tags", gson.toJson(w.tags)); put("audioUrl", w.audioUrl); put("imageUrl", w.imageUrl)
                         put("status", w.status); put("custom", w.custom)
+                        put("iranianWriting", w.iranianWriting); put("showIranian", if (w.showIranian) 1 else 0)
                     })
                 }
                 db.setTransactionSuccessful()
@@ -110,6 +112,8 @@ object DictionarySqlite {
                                 antonyms = jsonList(s("antonyms")), searchTerms = jsonList(s("searchTerms")),
                                 tags = jsonList(s("tags")), audioUrl = s("audioUrl"), imageUrl = s("imageUrl"),
                                 status = s("status"),
+                                iranianWriting = s("iranianWriting")?.takeIf { it.isNotBlank() },
+                                showIranian = s("showIranian")?.let { it == "1" || it.equals("true", true) },
                                 custom = try {
                                     s("custom")?.takeIf { it.isNotBlank() }?.let { gson.fromJson<Map<String, String>>(it, mapType) }
                                 } catch (e: Exception) {

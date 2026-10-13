@@ -20,6 +20,13 @@ import java.util.Locale
 /** دانلود دیکشنری‌های آماده: فیلتر، نوار پیشرفت، توقف/ادامه، به‌روزرسانی و حذف. */
 class DownloadActivity : BaseDictActivity() {
 
+    companion object {
+        /** شناسهٔ دیکشنری آنلاین که از لینک/QR آمده و باید پیشنهاد دانلود شود. */
+        const val EXTRA_OPEN_ID = "open_id"
+    }
+
+    private var pendingOpenId: String? = null
+
     private lateinit var repo: DictionaryRepository
     private lateinit var list: LinearLayout
     private lateinit var status: TextView
@@ -40,6 +47,7 @@ class DownloadActivity : BaseDictActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = DictionaryRepository.get(this)
+        pendingOpenId = intent.getStringExtra(EXTRA_OPEN_ID)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(24))
@@ -61,6 +69,12 @@ class DownloadActivity : BaseDictActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         addBarAction("تازه‌سازی") { loadList() }
         addBarAction("تاریخچه") { showHistory() }
+        addBarAction("اسکن QR") {
+            startActivity(
+                android.content.Intent(this, MyDictionariesActivity::class.java)
+                    .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_LINK_MENU)
+            )
+        }
 
         val l = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = render()
@@ -90,8 +104,39 @@ class DownloadActivity : BaseDictActivity() {
                         override fun onNothingSelected(p: AdapterView<*>?) = Unit
                     }
                     render()
+                    handlePendingOpen()
                 }
-                .onFailure { status.text = friendlyError(it) }
+                .onFailure {
+                    status.text = friendlyError(it)
+                    handlePendingOpen()
+                }
+        }
+    }
+
+    /** لینک/QR: دیکشنری مورد نظر را پیدا و دانلودش را پیشنهاد می‌دهد. */
+    private fun handlePendingOpen() {
+        val id = pendingOpenId ?: return
+        pendingOpenId = null
+        lifecycleScope.launch {
+            var d = all.firstOrNull { it.id == id }
+            if (d == null) {
+                d = runSafely { RemoteDictionaries.get(id) }.getOrNull()
+                if (d != null) {
+                    all = all + d
+                    render()
+                }
+            }
+            if (d == null) {
+                toast("این دیکشنری پیدا نشد یا هنوز تأیید نشده است.")
+                return@launch
+            }
+            val found = d
+            AlertDialog.Builder(this@DownloadActivity)
+                .setTitle("دانلود از لینک")
+                .setMessage("«${found.name}» (${found.wordCount} واژه) دانلود شود؟")
+                .setPositiveButton("دانلود") { _, _ -> start(found) }
+                .setNegativeButton("بعداً", null)
+                .show()
         }
     }
 
@@ -173,6 +218,14 @@ class DownloadActivity : BaseDictActivity() {
                 }
             }
             c.addView(row, lp(6))
+            c.addView(button("QR / لینک مستقیم", filled = false) {
+                startActivity(
+                    DictionaryQrActivity.intent(
+                        this, d.name, DictionaryLink.remoteLink(d.id),
+                        "با اسکن این QR یا بازکردن لینک، همین دیکشنری برای دانلود باز می‌شود."
+                    )
+                )
+            }, lp(2))
             list.addView(c, lp(8))
         }
     }

@@ -27,6 +27,14 @@ class WordAdapter(
     private var items: List<WordEntity> = emptyList()
     var showEnglish = true
     var showPhonetic = true
+
+    /** نمایش نگارش دبیرهٔ ایرانی (کلی)؛ هر واژه هم گزینهٔ خودش را دارد. */
+    var showIranian = true
+
+    /** نماد بلندگو: 🔊 = صدای واقعی (ضبط/لینک)، 🔈 = تلفظ ماشینی (موتور گفتار). */
+    var showSpeaker = true
+    var audio: AudioHelper? = null
+    var onAudioError: (String) -> Unit = {}
     var mode = MODE_CARD
 
     /** شناسهٔ دیکشنری ← کلید فونت پیش‌فرض آن (از ویزارد ساخت دیکشنری). */
@@ -42,7 +50,9 @@ class WordAdapter(
         val term: TextView,
         val farsi: TextView,
         val extra: TextView,
-        val meta: TextView
+        val meta: TextView,
+        val iranian: TextView,
+        val speaker: TextView
     ) : RecyclerView.ViewHolder(card)
 
     override fun getItemViewType(position: Int): Int = mode
@@ -62,6 +72,23 @@ class WordAdapter(
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
         }
 
+        /** نگارش دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه. */
+        fun iranianView(size: Float) = TextView(ctx).apply {
+            textSize = size
+            setTextColor(text)
+            typeface = glyph
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+            visibility = View.GONE
+        }
+
+        fun speakerView() = TextView(ctx).apply {
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            visibility = View.GONE
+            contentDescription = "پخش تلفظ"
+        }
+
         val lp = RecyclerView.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
@@ -75,14 +102,20 @@ class WordAdapter(
                     setPadding(dp(12), dp(6), dp(12), dp(6))
                     layoutParams = lp.apply { setMargins(0, dp(2), 0, dp(2)) }
                 }
+                val termCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
                 val term = tv(20f, text).apply { typeface = glyph }
+                val iranian = iranianView(14f)
+                termCol.addView(term, LinearLayout.LayoutParams(-2, -2))
+                termCol.addView(iranian, LinearLayout.LayoutParams(-2, -2))
                 val farsi = tv(14f, text, true)
                 val extra = tv(11.5f, secondary)
                 val meta = tv(10f, secondary)
-                row.addView(term, LinearLayout.LayoutParams(dp(84), -2))
+                val speaker = speakerView()
+                row.addView(termCol, LinearLayout.LayoutParams(dp(96), -2))
                 row.addView(farsi, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(extra, LinearLayout.LayoutParams(-2, -2))
-                return VH(row, term, farsi, extra, meta)
+                row.addView(speaker, LinearLayout.LayoutParams(-2, -2))
+                return VH(row, term, farsi, extra, meta, iranian, speaker)
             }
             MODE_TABLE -> {
                 val row = LinearLayout(ctx).apply {
@@ -90,18 +123,28 @@ class WordAdapter(
                     gravity = Gravity.CENTER_VERTICAL
                     layoutParams = lp
                 }
-                fun cell(t: TextView, weight: Float) {
-                    t.gravity = Gravity.CENTER
+                val speaker = speakerView().apply {
+                    background = GradientDrawable().apply { setStroke(dp(1), secondary); setColor(surface) }
+                }
+                row.addView(speaker, LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT))
+                fun cell(t: View, weight: Float) {
                     t.setPadding(dp(4), dp(8), dp(4), dp(8))
                     t.background = GradientDrawable().apply { setStroke(dp(1), secondary); setColor(surface) }
                     row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight))
                 }
-                val term = tv(18f, text).apply { typeface = glyph }
-                val extra = tv(12f, text)       // آوانگاری
-                val farsi = tv(13f, text, true)
-                val meta = tv(12f, text)        // انگلیسی
-                cell(term, 1.2f); cell(extra, 1f); cell(farsi, 1.6f); cell(meta, 1.2f)
-                return VH(row, term, farsi, extra, meta)
+                val term = tv(18f, text).apply { typeface = glyph; gravity = Gravity.CENTER }
+                val iranian = iranianView(14f).apply { gravity = Gravity.CENTER }
+                val termCell = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    addView(term, LinearLayout.LayoutParams(-2, -2))
+                    addView(iranian, LinearLayout.LayoutParams(-2, -2))
+                }
+                val extra = tv(12f, text).apply { gravity = Gravity.CENTER }       // آوانگاری
+                val farsi = tv(13f, text, true).apply { gravity = Gravity.CENTER }
+                val meta = tv(12f, text).apply { gravity = Gravity.CENTER }        // انگلیسی
+                cell(termCell, 1.2f); cell(extra, 1f); cell(farsi, 1.6f); cell(meta, 1.2f)
+                return VH(row, term, farsi, extra, meta, iranian, speaker)
             }
             else -> {
                 val card = LinearLayout(ctx).apply {
@@ -110,15 +153,24 @@ class WordAdapter(
                     setPadding(dp(14), dp(10), dp(14), dp(10))
                     layoutParams = lp.apply { setMargins(0, dp(4), 0, dp(4)) }
                 }
+                val termRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
                 val term = tv(26f, text).apply { typeface = glyph; gravity = Gravity.START }
+                val speaker = speakerView().apply { textSize = 24f }
+                termRow.addView(term, LinearLayout.LayoutParams(0, -2, 1f))
+                termRow.addView(speaker, LinearLayout.LayoutParams(-2, -2))
+                val iranian = iranianView(20f)
                 val farsi = tv(15f, text, true)
                 val extra = tv(12.5f, secondary)
                 val meta = tv(11f, secondary)
-                card.addView(term, LinearLayout.LayoutParams(-1, -2))
+                card.addView(termRow, LinearLayout.LayoutParams(-1, -2))
+                card.addView(iranian, LinearLayout.LayoutParams(-1, -2))
                 card.addView(farsi, LinearLayout.LayoutParams(-1, -2))
                 card.addView(extra, LinearLayout.LayoutParams(-1, -2))
                 card.addView(meta, LinearLayout.LayoutParams(-1, -2))
-                return VH(card, term, farsi, extra, meta)
+                return VH(card, term, farsi, extra, meta, iranian, speaker)
             }
         }
     }
@@ -130,6 +182,29 @@ class WordAdapter(
         holder.term.textDirection = dir
         holder.term.typeface = FontResolver.forWord(holder.itemView.context, w, dictFonts[w.dictionaryId], glyph)
         holder.farsi.text = w.farsi
+
+        val showIr = showIranian && w.showIranian && w.iranianWriting.isNotBlank()
+        holder.iranian.visibility = if (showIr) View.VISIBLE else View.GONE
+        if (showIr) {
+            holder.iranian.text = w.iranianWriting
+            holder.iranian.typeface = glyph
+        }
+
+        // بلندگو: 🔊 صدای واقعی، 🔈 تلفظ ماشینی (موتور گفتار)
+        val helper = audio
+        val real = w.audioPath.isNotBlank() || w.audioUrl.startsWith("https://")
+        val machine = w.phonetic.isNotBlank() || w.farsi.isNotBlank()
+        if (helper != null && showSpeaker && (real || machine)) {
+            holder.speaker.visibility = View.VISIBLE
+            holder.speaker.text = if (real) "🔊" else "🔈"
+            holder.speaker.alpha = if (real) 1f else 0.6f
+            holder.speaker.contentDescription = if (real) "پخش صدای واژه" else "تلفظ تقریبی با موتور گفتار"
+            holder.speaker.setOnClickListener { helper.playWord(w, onAudioError) }
+        } else {
+            // در حالت جدولی ستون بلندگو ثابت می‌ماند تا ستون‌ها با سرستون هم‌تراز بمانند
+            holder.speaker.visibility = if (holder.itemViewType == MODE_TABLE) View.INVISIBLE else View.GONE
+            holder.speaker.setOnClickListener(null)
+        }
 
         when (holder.itemViewType) {
             MODE_LIST -> {

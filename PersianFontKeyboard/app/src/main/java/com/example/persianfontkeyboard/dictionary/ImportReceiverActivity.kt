@@ -15,6 +15,16 @@ class ImportReceiverActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val link = intent.data
+        if (link != null && link.scheme.equals(DictionaryLink.SCHEME, ignoreCase = true)) {
+            startActivity(
+                Intent(this, MyDictionariesActivity::class.java)
+                    .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_IMPORT_LINK)
+                    .putExtra(MyDictionariesActivity.EXTRA_LINK, link.toString())
+            )
+            finish()
+            return
+        }
         val uri: Uri? = if (intent.action == Intent.ACTION_SEND) {
             if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else intent.getParcelableExtra(Intent.EXTRA_STREAM)

@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.R
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 
 /** دیکشنری‌های من: مشاهده، ساخت، ویرایش، حذف، ورود از فایل JSON و خروجی JSON. */
@@ -22,6 +24,9 @@ class MyDictionariesActivity : BaseDictActivity() {
         const val ACTION_CREATE = "create"
         const val ACTION_IMPORT = "import"
         const val ACTION_IMPORT_URI = "import_uri"
+        const val ACTION_LINK_MENU = "link_menu"
+        const val ACTION_IMPORT_LINK = "import_link"
+        const val EXTRA_LINK = "link"
     }
 
     private lateinit var repo: DictionaryRepository
@@ -71,6 +76,17 @@ class MyDictionariesActivity : BaseDictActivity() {
             }
         }
 
+    private val scanLauncher =
+        registerForActivityResult(ScanContract()) { r ->
+            val text = r.contents
+            if (!text.isNullOrBlank()) handleLink(text)
+        }
+
+    private val qrImageLauncher =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) decodeQrImage(uri)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = DictionaryRepository.get(this)
@@ -86,6 +102,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(actions, lp())
+        content.addView(button("ورود با QR / لینک مستقیم", filled = false) { showLinkMenu() }, lp(4))
         content.addView(button("بازیابی دیکشنری‌ها از حساب", filled = false) { showRestore() }, lp(4))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list, lp(8))
@@ -99,6 +116,8 @@ class MyDictionariesActivity : BaseDictActivity() {
                 ACTION_CREATE -> showEditDialog(null)
                 ACTION_IMPORT -> importLauncher.launch(arrayOf("*/*"))
                 ACTION_IMPORT_URI -> intent.data?.let { startImport(it) }
+                ACTION_LINK_MENU -> showLinkMenu()
+                ACTION_IMPORT_LINK -> intent.getStringExtra(EXTRA_LINK)?.let { handleLink(it) }
             }
         }
     }
@@ -166,6 +185,8 @@ class MyDictionariesActivity : BaseDictActivity() {
             }
         }
         options.add("اشتراک‌گذاری…" to { shareDialog(d) })
+        options.add("QR / لینک مستقیم" to { showQr(d) })
+        options.add("ساخت نسخهٔ کپی (قابل‌ویرایش)" to { duplicate(d) })
         options.add("خروجی فایل JSON" to {
             exportTarget = d
             exportLauncher.launch(repo.suggestedFileName(d))
@@ -214,6 +235,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         .onFailure { toast("اشتراک‌گذاری ناموفق بود: ${it.message}") }
                 }
             }
+            .setNeutralButton("QR / لینک") { _, _ -> showQr(d) }
             .setNegativeButton("انصراف", null)
             .show()
     }
@@ -229,7 +251,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         if (needLogin()) return
         lifecycleScope.launch {
             toast("در حال پشتیبان‌گیری…")
-            runSafely { CloudBackup.backup(d, repo.wordsOf(d.id)) }
+            runSafely { CloudBackup.backup(this@MyDictionariesActivity, d, repo.wordsOf(d.id)) }
                 .onSuccess { toast("$it واژه در حساب شما ذخیره شد") }
                 .onFailure { toast("پشتیبان‌گیری ناموفق بود: ${friendlyError(it)}") }
         }
@@ -351,7 +373,9 @@ class MyDictionariesActivity : BaseDictActivity() {
         var script: String = "",
         var dir: String = "rtl",
         var font: String = "",
-        var fields: MutableList<CustomField> = ArrayList()
+        var fields: MutableList<CustomField> = ArrayList(),
+        /** نام فعلی فیلد ← نام اصلی آن در دیکشنری (برای انتقال مقدارها هنگام تغییر نام). */
+        val origin: HashMap<String, String> = HashMap()
     )
 
     /** ویزارد ساخت/ویرایش: گام ۱ اطلاعات پایه و فونت، گام ۲ فیلدهای سفارشی، گام ۳ شروع افزودن واژه. */
@@ -397,6 +421,13 @@ class MyDictionariesActivity : BaseDictActivity() {
         }
         val scriptBox = EditText(this).apply { hint = "دبیره / خط پیش‌فرض (اختیاری)"; setText(draft.script) }
         box.addView(TextView(this).apply { text = if (existing == null) "گام ۱ از ۲ — اطلاعات پایه" else "ویرایش — اطلاعات پایه" })
+        if (existing == null) {
+            box.addView(android.widget.Button(this).apply {
+                text = "ساخت از QR / لینک مستقیم"
+                isAllCaps = false
+                setOnClickListener { showLinkMenu() }
+            })
+        }
         box.addView(nameBox)
         box.addView(descBox)
         box.addView(TextView(this).apply { text = "زبان" })
@@ -457,6 +488,11 @@ class MyDictionariesActivity : BaseDictActivity() {
                     TextView(this).apply { text = "${f.name}  (${CustomFieldsJson.typeTitle(f.type)})" },
                     LinearLayout.LayoutParams(0, -2, 1f)
                 )
+                row.addView(TextView(this).apply {
+                    text = "  ✎  "
+                    textSize = 18f
+                    setOnClickListener { editFieldDialog(draft, f) { renderList() } }
+                })
                 row.addView(TextView(this).apply {
                     text = "  ✕  "
                     textSize = 18f
@@ -553,7 +589,169 @@ class MyDictionariesActivity : BaseDictActivity() {
                         defaultFont = draft.font, customFields = fieldsJson
                     )
                 )
+                // فیلدهایی که فقط نامشان عوض شده: مقدار واژه‌ها زیر نام جدید منتقل می‌شود
+                val mapping = draft.origin.filter { it.key != it.value }.entries.associate { it.value to it.key }
+                if (mapping.isNotEmpty()) {
+                    val n = repo.renameCustomFieldValues(existing.id, mapping)
+                    if (n > 0) toast("مقدار فیلد در $n واژه به نام جدید منتقل شد")
+                }
                 refresh()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ تغییر نام فیلد (با حفظ مقدارها)
+
+    private fun editFieldDialog(draft: DictDraft, f: CustomField, done: () -> Unit) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val nameBox = EditText(this).apply { hint = "نام فیلد"; setText(f.name) }
+        val typeSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
+                CustomFieldsJson.TYPES.map { it.second }
+            )
+            setSelection(CustomFieldsJson.TYPES.indexOfFirst { it.first == f.type }.coerceAtLeast(0))
+        }
+        box.addView(nameBox)
+        box.addView(typeSpinner)
+        box.addView(TextView(this).apply {
+            text = "با تغییر نام، مقدارهایی که واژه‌ها برای این فیلد دارند حفظ و به نام جدید منتقل می‌شوند."
+            textSize = 11f
+        })
+        AlertDialog.Builder(this)
+            .setTitle("ویرایش فیلد")
+            .setView(box)
+            .setPositiveButton("ثبت", null)
+            .setNegativeButton("انصراف", null)
+            .create()
+            .also { dlg ->
+                dlg.setOnShowListener {
+                    dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val n = nameBox.text.toString().trim()
+                        when {
+                            n.isEmpty() -> nameBox.error = "نام فیلد را بنویسید"
+                            n != f.name && draft.fields.any { it.name == n } -> nameBox.error = "این نام تکراری است"
+                            else -> {
+                                val idx = draft.fields.indexOfFirst { it.name == f.name }
+                                if (idx >= 0) {
+                                    if (n != f.name) {
+                                        val orig = draft.origin.remove(f.name) ?: f.name
+                                        draft.origin[n] = orig
+                                    }
+                                    draft.fields[idx] = CustomField(n, CustomFieldsJson.TYPES[typeSpinner.selectedItemPosition].first)
+                                }
+                                dlg.dismiss()
+                                done()
+                            }
+                        }
+                    }
+                }
+                dlg.show()
+            }
+    }
+
+    // ------------------------------------------------------------ کپی، QR و لینک
+
+    private fun duplicate(d: DictionaryEntity) {
+        val nameBox = EditText(this).apply { setText("${d.name} (کپی)") }
+        AlertDialog.Builder(this)
+            .setTitle("ساخت نسخهٔ کپی")
+            .setMessage("یک دیکشنری شخصی و قابل‌ویرایش با همهٔ واژه‌ها (و صداها) ساخته می‌شود.")
+            .setView(nameBox)
+            .setPositiveButton("بساز") { _, _ ->
+                val name = nameBox.text.toString().trim().ifEmpty { "${d.name} (کپی)" }
+                lifecycleScope.launch {
+                    runSafely { repo.duplicateDictionary(d.id, name) }
+                        .onSuccess { toast("«${it.name}» ساخته شد"); refresh() }
+                        .onFailure { toast(it.message ?: "کپی ناموفق بود.") }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun showQr(d: DictionaryEntity) {
+        lifecycleScope.launch {
+            runSafely { DictionaryLink.forDictionary(this@MyDictionariesActivity, repo, d) }
+                .onSuccess { startActivity(DictionaryQrActivity.intent(this@MyDictionariesActivity, "«${d.name}»", it.link, it.note)) }
+                .onFailure { toast(it.message ?: "ساخت QR ناموفق بود.") }
+        }
+    }
+
+    /** اسکن QR، تصویر QR از گالری، یا چسباندن لینک. */
+    private fun showLinkMenu() {
+        val items = arrayOf("اسکن QR با دوربین", "انتخاب تصویر QR از گالری", "چسباندن لینک")
+        AlertDialog.Builder(this)
+            .setTitle("ورود با QR / لینک")
+            .setItems(items) { _, i ->
+                when (i) {
+                    0 -> scanLauncher.launch(
+                        ScanOptions().apply {
+                            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            setPrompt("QR دیکشنری را داخل کادر بگیرید")
+                            setBeepEnabled(false)
+                            setOrientationLocked(false)
+                        }
+                    )
+                    1 -> qrImageLauncher.launch("image/*")
+                    else -> showPasteDialog()
+                }
+            }
+            .setNegativeButton("بستن", null)
+            .show()
+    }
+
+    private fun showPasteDialog() {
+        val clip = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        val box = EditText(this).apply {
+            hint = "dabirelrani://dictionary/…"
+            if (DictionaryLink.parse(clip) != null) setText(clip)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("چسباندن لینک دیکشنری")
+            .setView(box)
+            .setPositiveButton("ورود") { _, _ -> handleLink(box.text.toString()) }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun decodeQrImage(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                    val bmp = contentResolver.openInputStream(uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(
+                            it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                        )
+                    }
+                    bmp?.let { DictionaryLink.decodeBitmap(it) }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (text == null) toast("QR در این تصویر پیدا نشد.") else handleLink(text)
+        }
+    }
+
+    /** متن QR یا لینک را بررسی می‌کند: لینک آنلاین ← صفحهٔ دانلود، لینک فشرده ← پیش‌نمایش ورود. */
+    private fun handleLink(text: String) {
+        when (val p = DictionaryLink.parse(text)) {
+            null -> toast("این QR یا لینک، دیکشنری «دبیره ایرانی» نیست.")
+            is DictionaryLink.Parsed.Remote -> startActivity(
+                Intent(this, DownloadActivity::class.java).putExtra(DownloadActivity.EXTRA_OPEN_ID, p.id)
+            )
+            is DictionaryLink.Parsed.Inline -> lifecycleScope.launch {
+                runSafely { repo.buildPreview(p.file, p.file.dictionary?.name ?: "دیکشنری QR") }
+                    .onSuccess { showImportPreview(it) }
+                    .onFailure { toast(it.message ?: "خواندن QR ناموفق بود.") }
             }
         }
     }

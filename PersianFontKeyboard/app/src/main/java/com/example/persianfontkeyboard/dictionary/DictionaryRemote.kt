@@ -193,6 +193,8 @@ object DictionaryRemote {
             tags = strList(d.get("tags")),
             audioUrl = d.getString("audioUrl") ?: "",
             imageUrl = d.getString("imageUrl") ?: "",
+            iranianWriting = d.getString("iranianWriting") ?: "",
+            showIranian = d.getBoolean("showIranian") ?: true,
             status = d.getString("status") ?: "approved",
             contributorId = d.getString("contributorId") ?: "",
             createdAt = millis(d, "createdAt"),
@@ -227,6 +229,8 @@ object DictionaryRemote {
             "tags" to w.tags,
             "audioUrl" to w.audioUrl,
             "imageUrl" to w.imageUrl,
+            "iranianWriting" to w.iranianWriting,
+            "showIranian" to w.showIranian,
             "status" to status,
             "contributorId" to uid,
             "createdAt" to FieldValue.serverTimestamp(),
@@ -269,6 +273,7 @@ object DictionaryRemote {
                 "partOfSpeech" to w.partOfSpeech, "etymology" to w.etymology, "notes" to w.notes,
                 "examples" to w.examples, "synonyms" to w.synonyms, "antonyms" to w.antonyms,
                 "searchTerms" to w.searchTerms, "tags" to w.tags, "custom" to w.customValues(),
+                "iranianWriting" to w.iranianWriting, "showIranian" to w.showIranian,
                 "editedBy" to uid, "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()

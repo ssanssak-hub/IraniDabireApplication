@@ -87,7 +87,13 @@ data class WordEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     /** مقدارهای فیلدهای سفارشی (JSON: {نام: مقدار}) */
-    val custom: String = ""
+    val custom: String = "",
+    /** نام فایل صوتی دستی (ضبط‌شده یا انتخاب‌شده) در پوشهٔ word_audio؛ خالی = ندارد. */
+    val audioPath: String = "",
+    /** نگارش واژه با دبیرهٔ ایرانی؛ همیشه با فونت پیش‌فرض برنامه نمایش داده می‌شود. */
+    val iranianWriting: String = "",
+    /** آیا نگارش دبیرهٔ ایرانی همراه واژه نمایش داده شود؟ */
+    val showIranian: Boolean = true
 ) {
     /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
     fun remoteDocId(): String? =
@@ -277,6 +283,13 @@ interface WordDao {
 
     @Query("SELECT DISTINCT script FROM words WHERE script != '' ORDER BY script")
     suspend fun distinctScripts(): List<String>
+
+    /** نام همهٔ فایل‌های صوتی دستی که به واژه‌ای وصل‌اند (برای پاک‌سازی فایل‌های بی‌صاحب). */
+    @Query("SELECT audioPath FROM words WHERE audioPath != ''")
+    suspend fun audioPaths(): List<String>
+
+    @Query("SELECT * FROM words WHERE dictionaryId = :dictId AND audioPath != ''")
+    suspend fun withAudioIn(dictId: String): List<WordEntity>
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -298,9 +311,17 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE words ADD COLUMN audioPath TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN iranianWriting TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN showIranian INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 @Database(
     entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -318,7 +339,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
                     // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
                     .addCallback(object : RoomDatabase.Callback() {

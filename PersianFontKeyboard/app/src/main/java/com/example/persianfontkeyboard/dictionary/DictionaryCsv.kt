@@ -5,7 +5,7 @@ object DictionaryCsv {
 
     private val COLUMNS = listOf(
         "term", "farsi", "english", "phonetic", "language", "script",
-        "partOfSpeech", "etymology", "notes", "examples", "synonyms", "antonyms", "tags"
+        "partOfSpeech", "etymology", "notes", "examples", "synonyms", "antonyms", "tags", "iranianWriting"
     )
 
     fun parse(text: String): List<WordJson> {
@@ -35,7 +35,8 @@ object DictionaryCsv {
                 phonetic = cell(r, "phonetic"), language = cell(r, "language"), script = cell(r, "script"),
                 partOfSpeech = cell(r, "partOfSpeech"), etymology = cell(r, "etymology"), notes = cell(r, "notes"),
                 examples = list(r, "examples"), synonyms = list(r, "synonyms"),
-                antonyms = list(r, "antonyms"), tags = list(r, "tags")
+                antonyms = list(r, "antonyms"), tags = list(r, "tags"),
+                iranianWriting = cell(r, "iranianWriting")
             )
         }
     }
@@ -94,7 +95,7 @@ object DictionaryCsv {
                 w.term, w.farsi, w.english, w.phonetic, LanguageCatalog.label(w.language), w.script,
                 w.partOfSpeech, w.etymology, w.notes,
                 w.examples.joinToString(" | "), w.synonyms.joinToString(" | "),
-                w.antonyms.joinToString(" | "), w.tags.joinToString(" | ")
+                w.antonyms.joinToString(" | "), w.tags.joinToString(" | "), w.iranianWriting
             ) + customKeys.map { w.customValues()[it].orEmpty() }
             sb.append(cells.joinToString(",") { esc(it) }).append("\r\n")
         }

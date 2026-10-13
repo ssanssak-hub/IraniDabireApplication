@@ -61,6 +61,13 @@ object RemoteDictionaries {
         )
     }
 
+    /** یک دیکشنری تأییدشده با شناسه (برای لینک/QR)؛ اگر نبود یا تأیید نشده بود null. */
+    suspend fun get(id: String): RemoteDictionary? {
+        val d = FirebaseFirestore.getInstance().collection("dictionaries").document(id).get().await()
+        if (!d.exists() || d.getString("status") != "approved") return null
+        return parse(d)
+    }
+
     suspend fun list(limit: Long = 100, status: String = "approved"): List<RemoteDictionary> {
         val snap = FirebaseFirestore.getInstance().collection("dictionaries")
             .whereEqualTo("status", status).limit(limit).get().await()

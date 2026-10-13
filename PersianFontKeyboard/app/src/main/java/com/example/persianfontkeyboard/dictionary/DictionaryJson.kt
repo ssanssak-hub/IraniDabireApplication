@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
@@ -40,7 +41,13 @@ data class WordJson(
     val audioUrl: String? = null,
     val imageUrl: String? = null,
     val status: String? = null,
-    val custom: Map<String, String>? = null
+    val custom: Map<String, String>? = null,
+    /** نگارش با دبیرهٔ ایرانی و انتخاب نمایش آن */
+    val iranianWriting: String? = null,
+    val showIranian: Boolean? = null,
+    /** فایل صوتی دستی به‌صورت Base64 (فقط وقتی کوچک باشد همراه خروجی می‌آید) و پسوند آن */
+    val audioData: String? = null,
+    val audioExt: String? = null
 )
 
 data class DictFile(
@@ -69,13 +76,24 @@ object DictionaryJson {
 
     fun toJson(file: DictFile): String = pretty.toJson(file)
 
-    fun fromWord(w: WordEntity): WordJson = WordJson(
-        term = w.term, farsi = w.farsi, english = w.english, phonetic = w.phonetic,
-        language = LanguageCatalog.label(w.language), script = w.script,
-        partOfSpeech = w.partOfSpeech, etymology = w.etymology, notes = w.notes,
-        examples = w.examples, synonyms = w.synonyms, antonyms = w.antonyms,
-        searchTerms = w.searchTerms, tags = w.tags,
-        audioUrl = w.audioUrl, imageUrl = w.imageUrl, status = w.status,
-        custom = w.customValues().ifEmpty { null }
-    )
+    /**
+     * ctx و audioLimit (بایت): اگر هر دو داده شوند، فایل صوتی دستی واژه (در صورت کوچک‌بودن) همراه خروجی می‌آید.
+     * انتشار عمومی و فضای ابری بدون ctx صدا نمی‌فرستند.
+     */
+    fun fromWord(w: WordEntity, ctx: Context? = null, audioLimit: Int = 0): WordJson {
+        val emb = if (ctx != null && audioLimit > 0 && w.audioPath.isNotBlank())
+            AudioStore.embed(ctx, w.audioPath, audioLimit) else null
+        return WordJson(
+            term = w.term, farsi = w.farsi, english = w.english, phonetic = w.phonetic,
+            language = LanguageCatalog.label(w.language), script = w.script,
+            partOfSpeech = w.partOfSpeech, etymology = w.etymology, notes = w.notes,
+            examples = w.examples, synonyms = w.synonyms, antonyms = w.antonyms,
+            searchTerms = w.searchTerms, tags = w.tags,
+            audioUrl = w.audioUrl, imageUrl = w.imageUrl, status = w.status,
+            custom = w.customValues().ifEmpty { null },
+            iranianWriting = w.iranianWriting.ifBlank { null },
+            showIranian = w.showIranian,
+            audioData = emb?.second, audioExt = emb?.first
+        )
+    }
 }

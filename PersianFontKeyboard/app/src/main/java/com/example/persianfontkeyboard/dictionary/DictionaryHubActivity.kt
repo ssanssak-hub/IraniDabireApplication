@@ -94,6 +94,15 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🏅", "آمار و نشان‌های من", "تعداد واژه‌ها، رتبه، نشان‌ها و جدول برترین‌ها") {
             startActivity(Intent(this, MyStatsActivity::class.java))
         }
+        tile("📷", "اسکن QR / ورود با لینک", "دریافت دیکشنری با QR، لینک مستقیم یا تصویر QR") {
+            startActivity(
+                Intent(this, MyDictionariesActivity::class.java)
+                    .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_LINK_MENU)
+            )
+        }
+        tile("🗣", "موتور گفتار", "تغییر صدا، سرعت و زبان تلفظ ماشینی واژه‌ها") {
+            startActivity(Intent(this, SpeechEngineActivity::class.java))
+        }
         tile("💾", "ذخیره / دریافت از حافظه", "ورود و خروجی فایل JSON و CSV") {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)
@@ -139,7 +148,11 @@ class DictionaryHubActivity : BaseDictActivity() {
         refreshAccount()
         if (SyncQueue.pendingCount(this) > 0) SyncQueue.schedule(this)
         lifecycleScope.launch { runSafely { LanguageCatalog.refresh(this@DictionaryHubActivity) } }
-        lifecycleScope.launch { DictionaryRepository.get(this@DictionaryHubActivity).ensureSeeded() }
+        lifecycleScope.launch {
+            val r = DictionaryRepository.get(this@DictionaryHubActivity)
+            r.ensureSeeded()
+            runSafely { r.cleanupAudio() }
+        }
     }
 
     private fun refreshAccount() {
