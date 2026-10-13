@@ -218,15 +218,15 @@ class ImageTextEditorActivity : AppCompatActivity() {
             val sw = View(this).apply {
                 background = GradientDrawable().apply { setColor(c); setStroke(2, Color.GRAY); cornerRadius = dp(6).toFloat() }
                 setOnClickListener {
-                    val t = overlay.selectedText() ?: return@setOnClickListener
-                    overlay.pushUndo(); t.color = c; overlay.touch(); refreshUndo()
+                    val t = this@ImageTextEditorActivity.overlay.selectedText() ?: return@setOnClickListener
+                    this@ImageTextEditorActivity.overlay.pushUndo(); t.color = c; this@ImageTextEditorActivity.overlay.touch(); refreshUndo()
                 }
             }
             colorRow.addView(sw, LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
         }
         colorRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        colorRow.addView(Button(this).apply { text = "کپی"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { overlay.duplicateSelected() } })
-        colorRow.addView(Button(this).apply { text = "حذف"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { overlay.removeSelected() } })
+        colorRow.addView(Button(this).apply { text = "کپی"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.duplicateSelected() } })
+        colorRow.addView(Button(this).apply { text = "حذف"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.removeSelected() } })
         quickBar.addView(colorRow)
         outer.addView(quickBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -468,7 +468,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     val t = newTextLayer(e)
                     t.sizeSp = 72f
                     t.shadow = 0
-                    overlay.addLayer(t)
+                    this@ImageTextEditorActivity.overlay.addLayer(t)
                     dialog?.dismiss()
                 }
             })
