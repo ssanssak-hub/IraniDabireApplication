@@ -91,8 +91,7 @@ object UnicodeScripts {
         // ابتدا Deseret (شامل ۸۰ گلیف) و سپس Carian (شامل ۴۹ گلیف) در یک کیبورد یکپارچه
         Range(
             "عیلامی خطی",
-            0x10400, 0x1044F, // Deseret
-            extraRanges = listOf(0x102A0..0x102DF) // Carian
+            0x10400, 0x1044F // Deseret
         ),
         
         Range("پارتی سنگ‌نبشته‌ای", 0x10B40, 0x10B5F),
