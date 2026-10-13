@@ -55,6 +55,7 @@ class StudyActivity : BaseDictActivity() {
     private var idx = 0
     private var score = 0
     private var mode = 0
+    private val audio by lazy { AudioHelper(this) }
 
     override fun screenTitle(): String = "تمرین و یادگیری"
 
@@ -155,6 +156,24 @@ class StudyActivity : BaseDictActivity() {
         setPadding(dp(10), dp(26), dp(10), dp(26))
     }
 
+    /** دکمهٔ تلفظ: 🔊 صدای واقعی واژه، 🔈 تلفظ ماشینی از روی آوانگاری (موتور گفتار). */
+    private fun speakerButton(w: WordEntity): Button? {
+        val real = audio.hasVoice(w)
+        if (!real && w.phonetic.isBlank()) return null
+        return button(if (real) "🔊 تلفظ" else "🔈 تلفظ تقریبی", filled = false) {
+            audio.playWord(w, { toast(it) })
+        }
+    }
+
+    private fun addSpeaker(w: WordEntity, top: Int = 6) {
+        speakerButton(w)?.let { area.addView(it, lp(top)) }
+    }
+
+    override fun onDestroy() {
+        audio.release()
+        super.onDestroy()
+    }
+
     private fun metaOf(w: WordEntity) =
         listOf(LanguageCatalog.displayName(w.language), w.script).filter { it.isNotBlank() }.joinToString("  ·  ")
 
@@ -185,11 +204,13 @@ class StudyActivity : BaseDictActivity() {
 
     private fun flash(w: WordEntity) {
         area.addView(termView(w), lp(10))
+        addSpeaker(w)
         area.addView(label(metaOf(w), 11f, secondary = true, center = true), lp(6))
         val reveal = button("نمایش پاسخ") {
             area.removeAllViews()
             area.addView(label("${idx + 1} از ${queue.size}", 11.5f, secondary = true, center = true))
             area.addView(termView(w), lp(10))
+            addSpeaker(w)
             area.addView(label(w.farsi, 20f, bold = true, center = true), lp(14))
             if (w.phonetic.isNotBlank()) area.addView(label(w.phonetic, 15f, secondary = true, center = true), lp(4))
             if (w.english.isNotBlank()) area.addView(label(w.english, 13f, secondary = true, center = true), lp(2))
@@ -203,6 +224,7 @@ class StudyActivity : BaseDictActivity() {
 
     private fun quiz(w: WordEntity) {
         area.addView(termView(w), lp(10))
+        addSpeaker(w)
         area.addView(label(metaOf(w), 11f, secondary = true, center = true), lp(6))
         area.addView(label("معنی درست کدام است؟", 13f, center = true), lp(12))
         val others = pool.filter { it.farsi != w.farsi }.map { it.farsi }.distinct().shuffled().take(3)
@@ -239,6 +261,7 @@ class StudyActivity : BaseDictActivity() {
             check.isEnabled = false
             feedback.text = if (ok) "درست ✓" else "نادرست ✗  —  پاسخ: ${w.phonetic}"
             area.addView(termView(w), lp(10))
+            addSpeaker(w)
             area.addView(nextButton(), lp(10))
         }
         area.addView(check, lp(10))
