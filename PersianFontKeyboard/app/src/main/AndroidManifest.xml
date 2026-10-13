@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- پخش پشت‌سرهم واژه‌ها در پس‌زمینه (رانندگی، پیاده‌روی) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- ضبط تلفظ واژه در فرهنگ واژگان (فقط وقتی کاربر دکمهٔ ضبط را بزند) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -238,6 +240,21 @@
                 <data android:scheme="dabirelrani" android:host="dictionary" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".dictionary.BatchRecordActivity"
+            android:exported="false"
+            android:label="ضبط گروهی صدا" />
+
+        <activity
+            android:name=".dictionary.DictionaryMergeActivity"
+            android:exported="false"
+            android:label="ادغام و واژه‌های تکراری" />
+
+        <service
+            android:name=".dictionary.WordPlaylistService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <activity
             android:name=".dictionary.SpeechEngineActivity"
