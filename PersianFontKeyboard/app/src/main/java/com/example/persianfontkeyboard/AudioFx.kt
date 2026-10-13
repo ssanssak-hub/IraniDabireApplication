@@ -1,0 +1,140 @@
+package com.example.persianfontkeyboard
+
+/**
+ * یک افکت صدا. دو بخش دارد:
+ *  - پارامترهای «پیش‌نمایش زنده» (گام و سرعت پخش + افکت‌های داخلی اندروید: اکولایزر، بیس، ویرایزر، ریورب)
+ *  - [ff]: زنجیرهٔ فیلتر FFmpeg که روی «خروجی ساخته‌شده» اعمال می‌شود.
+ * همهٔ افکت‌ها با هم فرق دارند و زنجیره‌های FFmpeg آن‌ها روی FFmpeg ۶ آزمایش شده‌اند.
+ *
+ * @param pitch گام پخش زنده (۱ = بدون تغییر)
+ * @param speed سرعت پخش زنده (۱ = بدون تغییر)
+ * @param bass قدرت BassBoost از ۰ تا ۱۰۰۰
+ * @param virt قدرت Virtualizer از ۰ تا ۱۰۰۰
+ * @param reverb شمارهٔ PresetReverb: ۰ هیچ، ۱ اتاق کوچک، ۲ اتاق متوسط، ۳ اتاق بزرگ، ۴ سالن متوسط، ۵ سالن بزرگ، ۶ پلیت
+ * @param eq پنج عدد بین ۱- و ۱ (نسبت به بازهٔ اکولایزر دستگاه) یا null
+ */
+class AudioFx(
+    val id: String,
+    val title: String,
+    val category: String,
+    val pitch: Float,
+    val speed: Float,
+    val bass: Int,
+    val virt: Int,
+    val reverb: Int,
+    val eq: FloatArray?,
+    val ff: String
+)
+
+object AudioFxLibrary {
+    val all: List<AudioFx> = listOf(
+        AudioFx("none", "بدون افکت", "", 1f, 1f, 0, 0, 0, null,
+            "anull"),
+        AudioFx("kid", "کودکانه", "صدا و گام", 1.35f, 1f, 0, 0, 0, null,
+            "aresample=44100,asetrate=59535,aresample=44100,atempo=0.740741"),
+        AudioFx("woman", "زیرتر (زنانه)", "صدا و گام", 1.18f, 1f, 0, 0, 0, null,
+            "aresample=44100,asetrate=52038,aresample=44100,atempo=0.847458"),
+        AudioFx("man", "بم‌تر (مردانه)", "صدا و گام", 0.85f, 1f, 0, 0, 0, null,
+            "aresample=44100,asetrate=37485,aresample=44100,atempo=1.176471"),
+        AudioFx("giant", "غول", "صدا و گام", 0.66f, 1f, 300, 0, 1, null,
+            "aresample=44100,asetrate=29106,aresample=44100,atempo=1.515152,bass=g=4"),
+        AudioFx("chipmunk", "سنجاب", "صدا و گام", 1.7f, 1f, 0, 0, 0, null,
+            "aresample=44100,asetrate=74970,aresample=44100,atempo=0.588235"),
+        AudioFx("robot", "رباتی", "صدا و گام", 0.97f, 1f, 0, 700, 1, null,
+            "tremolo=f=55:d=1,aecho=0.8:0.88:6:0.5"),
+        AudioFx("alien", "بیگانه", "صدا و گام", 1.1f, 1f, 0, 800, 1, null,
+            "vibrato=f=9:d=0.5,aecho=0.7:0.6:25:0.5"),
+        AudioFx("echo", "اکو", "فضا و اکو", 1f, 1f, 0, 0, 4, null,
+            "aecho=0.8:0.88:420:0.35"),
+        AudioFx("smallroom", "اتاق کوچک", "فضا و اکو", 1f, 1f, 0, 0, 1, null,
+            "aecho=0.8:0.85:30|50:0.25|0.18"),
+        AudioFx("hall", "سالن بزرگ", "فضا و اکو", 1f, 1f, 0, 0, 5, null,
+            "aecho=0.8:0.9:60|120|220|380:0.35|0.28|0.2|0.12"),
+        AudioFx("cathedral", "کلیسا", "فضا و اکو", 1f, 1f, 200, 300, 5, null,
+            "aecho=0.8:0.9:80|180|320|560|900:0.4|0.32|0.26|0.18|0.12,lowpass=f=7000"),
+        AudioFx("tunnel", "تونل", "فضا و اکو", 1f, 1f, 0, 0, 2, null,
+            "aecho=0.8:0.88:35|70|105:0.5|0.38|0.28,highpass=f=120"),
+        AudioFx("cave", "غار", "فضا و اکو", 1f, 1f, 200, 0, 3, floatArrayOf(0.2f, 0.1f, -0.2f, -0.5f, -0.8f),
+            "aecho=0.7:0.8:150|300|450|700:0.45|0.35|0.25|0.18,lowpass=f=4500"),
+        AudioFx("bath", "حمام", "فضا و اکو", 1f, 1f, 0, 0, 1, floatArrayOf(-0.2f, 0f, 0f, 0.3f, 0.4f),
+            "aecho=0.8:0.9:20|40|60:0.55|0.45|0.35,treble=g=3"),
+        AudioFx("underwater", "زیرآبی", "فضا و اکو", 1f, 1f, 300, 400, 3, floatArrayOf(0.5f, 0.3f, -0.4f, -0.8f, -1.0f),
+            "lowpass=f=700,chorus=0.6:0.9:50|60:0.4|0.32:0.25|0.4:2|1.3,aecho=0.6:0.6:100:0.4"),
+        AudioFx("dream", "رویایی", "فضا و اکو", 1f, 1f, 0, 900, 5, floatArrayOf(0f, 0f, 0f, 0.2f, 0.3f),
+            "chorus=0.7:0.9:55|75:0.4|0.3:0.25|0.4:2|2.3,aecho=0.7:0.75:200|400:0.35|0.25"),
+        AudioFx("space", "فضایی", "فضا و اکو", 1f, 1f, 0, 1000, 5, null,
+            "flanger=delay=5:depth=4:speed=0.3,aecho=0.7:0.8:350|700:0.4|0.3,extrastereo=m=1.8"),
+        AudioFx("bassboost", "بیس تقویت‌شده", "رنگ صدا", 1f, 1f, 800, 0, 0, floatArrayOf(0.8f, 0.5f, 0f, 0f, 0f),
+            "bass=g=10:f=90,volume=0.7,alimiter=limit=0.95:level=0"),
+        AudioFx("bassreduce", "بیس کم", "رنگ صدا", 1f, 1f, 0, 0, 0, floatArrayOf(-1.0f, -0.7f, 0f, 0f, 0f),
+            "highpass=f=180"),
+        AudioFx("bright", "روشن و شفاف", "رنگ صدا", 1f, 1f, 0, 0, 0, floatArrayOf(-0.2f, 0f, 0.1f, 0.5f, 0.7f),
+            "treble=g=6:f=4000,equalizer=f=3000:t=q:w=1:g=3"),
+        AudioFx("warm", "گرم", "رنگ صدا", 1f, 1f, 300, 0, 0, floatArrayOf(0.4f, 0.3f, 0f, -0.3f, -0.5f),
+            "bass=g=4,treble=g=-3,lowpass=f=9000"),
+        AudioFx("dark", "تاریک", "رنگ صدا", 1f, 1f, 0, 0, 0, floatArrayOf(0.2f, 0.1f, -0.3f, -0.8f, -1.0f),
+            "lowpass=f=2800"),
+        AudioFx("fullbody", "ضخیم", "رنگ صدا", 1f, 1f, 300, 0, 0, floatArrayOf(0.5f, 0.6f, 0.1f, 0f, 0f),
+            "equalizer=f=150:t=q:w=1:g=5,equalizer=f=400:t=q:w=1:g=3"),
+        AudioFx("vocalfocus", "صدای متمرکز", "رنگ صدا", 1f, 1f, 0, 0, 0, floatArrayOf(-0.8f, -0.3f, 0.5f, 0.4f, -0.6f),
+            "highpass=f=120,lowpass=f=5200,equalizer=f=1800:t=q:w=1.2:g=5"),
+        AudioFx("airy", "هوادار", "رنگ صدا", 1f, 1f, 0, 0, 0, floatArrayOf(-1.0f, -0.6f, 0f, 0.5f, 0.8f),
+            "highpass=f=300,treble=g=5,equalizer=f=9000:t=q:w=1:g=3"),
+        AudioFx("oldphone", "تلفن قدیمی", "قدیمی و لوفای", 1f, 1f, 0, 0, 0, floatArrayOf(-1.0f, -0.4f, 0.6f, 0.1f, -1.0f),
+            "highpass=f=400,lowpass=f=3200,volume=1.3"),
+        AudioFx("radio", "رادیویی", "قدیمی و لوفای", 1f, 1f, 0, 0, 0, floatArrayOf(-0.9f, -0.3f, 0.3f, 0.4f, -0.7f),
+            "highpass=f=250,lowpass=f=5200,acompressor=threshold=0.125:ratio=4:attack=5:release=60,volume=1.2"),
+        AudioFx("gramophone", "گرامافون", "قدیمی و لوفای", 1f, 1f, 0, 0, 1, floatArrayOf(-0.8f, -0.2f, 0.3f, 0f, -0.8f),
+            "highpass=f=200,lowpass=f=4800,vibrato=f=0.8:d=0.08,aecho=0.7:0.6:12:0.35"),
+        AudioFx("cassette", "نوار کاست", "قدیمی و لوفای", 1f, 1f, 0, 0, 0, floatArrayOf(0f, 0f, 0f, -0.2f, -0.6f),
+            "lowpass=f=9000,highpass=f=40,vibrato=f=5:d=0.12,volume=0.95"),
+        AudioFx("bit8", "۸ بیتی", "قدیمی و لوفای", 1f, 1f, 0, 0, 0, null,
+            "acrusher=bits=6:mode=lin:aa=0,lowpass=f=7000"),
+        AudioFx("lofi", "لوفای مطالعه", "قدیمی و لوفای", 0.99f, 1f, 0, 0, 1, floatArrayOf(0.2f, 0.2f, 0f, -0.5f, -0.8f),
+            "lowpass=f=3800,acrusher=bits=12:mode=log:aa=1,vibrato=f=0.6:d=0.12,aecho=0.7:0.5:90:0.25,volume=1.05"),
+        AudioFx("wide", "استریو پهن", "استریو و حرکت", 1f, 1f, 0, 1000, 0, null,
+            "extrastereo=m=2.2,volume=0.75"),
+        AudioFx("mono", "مونو", "استریو و حرکت", 1f, 1f, 0, 0, 0, null,
+            "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"),
+        AudioFx("d8", "حرکت ۸D (چرخشی)", "استریو و حرکت", 1f, 1f, 0, 1000, 0, null,
+            "apulsator=mode=sine:hz=0.18:amount=0.9"),
+        AudioFx("chorus", "کر", "استریو و حرکت", 1f, 1f, 0, 300, 0, null,
+            "chorus=0.7:0.9:55|60:0.4|0.32:0.25|0.4:2|1.3"),
+        AudioFx("flanger", "فلنجر", "استریو و حرکت", 1f, 1f, 0, 200, 0, null,
+            "flanger=delay=3:depth=6:speed=0.4:regen=20"),
+        AudioFx("phaser", "فازر", "استریو و حرکت", 1f, 1f, 0, 200, 0, null,
+            "aphaser=in_gain=0.6:out_gain=0.8:delay=3:decay=0.5:speed=0.6"),
+        AudioFx("tremolo", "لرزش (ترمولو)", "استریو و حرکت", 1f, 1f, 0, 0, 0, null,
+            "tremolo=f=6:d=0.6"),
+        AudioFx("vibrato", "ویبراتو", "استریو و حرکت", 1f, 1f, 0, 0, 0, null,
+            "vibrato=f=5.5:d=0.45"),
+        AudioFx("slow", "آهسته", "سرعت", 1f, 0.8f, 0, 0, 0, null,
+            "atempo=0.8"),
+        AudioFx("fast", "تند", "سرعت", 1f, 1.25f, 0, 0, 0, null,
+            "atempo=1.25"),
+        AudioFx("nightcore", "نایت‌کور", "سرعت", 1.25f, 1.25f, 0, 0, 0, null,
+            "aresample=44100,asetrate=55125,aresample=44100"),
+        AudioFx("slowedreverb", "اسلود + ریورب", "سرعت", 0.88f, 0.88f, 0, 0, 5, null,
+            "aresample=44100,asetrate=38808,aresample=44100,aecho=0.8:0.9:90|250|450:0.35|0.25|0.18,lowpass=f=9000"),
+        AudioFx("compress", "یکنواخت‌سازی بلندی", "دینامیک و حال‌وهوا", 1f, 1f, 0, 0, 0, null,
+            "acompressor=threshold=0.08:ratio=3:attack=20:release=250,volume=1.25"),
+        AudioFx("loud", "تقویت صدا", "دینامیک و حال‌وهوا", 1f, 1f, 0, 0, 0, null,
+            "volume=1.7,alimiter=limit=0.95:level=0"),
+        AudioFx("quiet", "کاهش صدا", "دینامیک و حال‌وهوا", 1f, 1f, 0, 0, 0, null,
+            "volume=0.5"),
+        AudioFx("normalize", "نرمال‌سازی هوشمند", "دینامیک و حال‌وهوا", 1f, 1f, 0, 0, 0, null,
+            "dynaudnorm=f=200:g=15"),
+        AudioFx("sleep", "خواب‌آور", "دینامیک و حال‌وهوا", 1f, 1f, 0, 0, 4, floatArrayOf(0.3f, 0.2f, -0.3f, -0.8f, -1.0f),
+            "lowpass=f=2200,aecho=0.7:0.6:300:0.3,volume=0.85"),
+        AudioFx("meditation", "مدیتیشن", "دینامیک و حال‌وهوا", 1f, 1f, 0, 300, 5, floatArrayOf(0.3f, 0.2f, 0f, -0.4f, -0.6f),
+            "lowpass=f=4500,aecho=0.8:0.9:500|1000:0.3|0.2,chorus=0.6:0.9:70:0.3:0.2:1.5"),
+        AudioFx("studio", "استودیویی", "دینامیک و حال‌وهوا", 1f, 1f, 100, 0, 1, floatArrayOf(0.2f, 0f, 0f, 0.3f, 0.2f),
+            "equalizer=f=100:t=q:w=1:g=2,equalizer=f=3500:t=q:w=1:g=2,acompressor=threshold=0.1:ratio=2.5:attack=15:release=200,aecho=0.8:0.9:40:0.15")
+    )
+
+    val none: AudioFx get() = all[0]
+
+    fun byId(id: String?): AudioFx = all.firstOrNull { it.id == id } ?: none
+
+    val reverbNames = listOf("بدون ریورب", "اتاق کوچک", "اتاق متوسط", "اتاق بزرگ", "سالن متوسط", "سالن بزرگ", "پلیت")
+}

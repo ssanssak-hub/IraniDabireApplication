@@ -1,0 +1,461 @@
+package com.example.persianfontkeyboard
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * پنجرهٔ «افزودن و انتخاب فونت». همهٔ دکمه‌های انتخاب فونت در برنامه (منوی اصلی، نوشتن روی عکس،
+ * ساخت فیلم و زیرنویس‌گذاری) همین پنجره را باز می‌کنند؛ پس فهرستشان همیشه یکسان است.
+ *
+ * امکانات: پیش‌نمایش هر فونت با خودش، جستجو، افزودن یک یا چند فونت از گوشی، حذف فونت‌های کاربر،
+ * و «فونت‌های گوشی» (پوشهٔ Fonts و فونت‌های سیستم).
+ */
+object FontPickerDialog {
+
+    fun show(activity: Activity, forApp: Boolean, onFontSelected: (String) -> Unit) {
+        if (activity.isFinishing) return
+        Picker(activity, forApp, onFontSelected).show()
+    }
+
+    /** یک ActivityResult را بدون نیاز به ثبت از پیش (در onCreate) اجرا می‌کند و بعد از نتیجه ثبت را برمی‌دارد. */
+    internal fun <I, O> launchOnce(
+        activity: ComponentActivity,
+        contract: ActivityResultContract<I, O>,
+        input: I,
+        callback: (O) -> Unit
+    ) {
+        val key = "font_picker_" + UUID.randomUUID().toString()
+        val holder = arrayOfNulls<ActivityResultLauncher<I>>(1)
+        holder[0] = activity.activityResultRegistry.register(
+            key,
+            contract,
+            ActivityResultCallback<O> { result ->
+                try {
+                    callback(result)
+                } finally {
+                    holder[0]?.unregister()
+                }
+            }
+        )
+        holder[0]!!.launch(input)
+    }
+
+    // ---------------------------------------------------------------------------------
+
+    private class Picker(
+        private val activity: Activity,
+        private val forApp: Boolean,
+        private val onFontSelected: (String) -> Unit
+    ) {
+        private val main = Handler(Looper.getMainLooper())
+        private val density = activity.resources.displayMetrics.density
+        private var dialog: AlertDialog? = null
+        private var adapter: FontListAdapter? = null
+        private var emptyText: TextView? = null
+        private var query = ""
+        private var current = FontManager.getSelectedDesignFontFile(activity) ?: ""
+
+        private fun dp(v: Int): Int = (v * density).toInt()
+
+        private fun buildRows(): List<FontRow> {
+            val q = query.trim().lowercase(Locale.ROOT)
+            fun matches(f: String): Boolean = q.isEmpty() || FontManager.displayName(f).lowercase(Locale.ROOT).contains(q)
+            val bundled = FontManager.listBundledFonts(activity).filter { matches(it) }
+            val custom = FontManager.listCustomFonts(activity).filter { matches(it) }
+            val rows = ArrayList<FontRow>()
+            if (bundled.isNotEmpty()) {
+                rows.add(FontRow.Header("فونت‌های همراه برنامه"))
+                bundled.forEach { rows.add(FontRow.Item(it, false)) }
+            }
+            if (custom.isNotEmpty()) {
+                rows.add(FontRow.Header("فونت‌های من (فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس)"))
+                custom.forEach { rows.add(FontRow.Item(it, true)) }
+            }
+            return rows
+        }
+
+        private fun refresh() {
+            val rows = buildRows()
+            adapter?.submit(rows, current)
+            emptyText?.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        }
+
+        fun show() {
+            val root = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(6), dp(12), 0)
+            }
+            val info = TextView(activity).apply {
+                text = "فونت‌های اضافه‌شده فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند و ظاهر کل برنامه را تغییر نمی‌دهند."
+                textSize = 12f
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding(dp(4), dp(2), dp(4), dp(6))
+            }
+            val search = EditText(activity).apply {
+                hint = "جستجوی فونت…"
+                setSingleLine(true)
+                textDirection = View.TEXT_DIRECTION_RTL
+            }
+            val list = ListView(activity)
+            val ad = FontListAdapter(activity, buildRows(), current) { file -> confirmDelete(file) }
+            adapter = ad
+            list.adapter = ad
+            list.divider = null
+
+            val empty = TextView(activity).apply {
+                text = "فونتی پیدا نشد."
+                textSize = 13f
+                visibility = View.GONE
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            }
+            emptyText = empty
+            empty.visibility = if (ad.count == 0) View.VISIBLE else View.GONE
+
+            val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.42f).toInt().coerceIn(dp(180), dp(380))
+
+            val btnAdd = Button(activity).apply {
+                text = "افزودن فونت از گوشی"
+                setOnClickListener { addFromPhone() }
+            }
+            val btnPhone = Button(activity).apply {
+                text = "لیست فونت گوشی"
+                setOnClickListener { showPhoneFonts() }
+            }
+            val buttons = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(btnAdd, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(btnPhone, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+
+            root.addView(info)
+            root.addView(search)
+            root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxHeight))
+            root.addView(empty)
+            root.addView(buttons)
+
+            search.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    query = s?.toString().orEmpty()
+                    refresh()
+                }
+            })
+
+            list.setOnItemClickListener { _, _, position, _ ->
+                val row = ad.getItem(position) as? FontRow.Item ?: return@setOnItemClickListener
+                select(row.file)
+                dialog?.dismiss()
+            }
+
+            dialog = AlertDialog.Builder(activity)
+                .setTitle("افزودن و انتخاب فونت")
+                .setView(root)
+                .setNegativeButton("بستن", null)
+                .create()
+            dialog?.show()
+        }
+
+        private fun select(file: String) {
+            if (forApp && !FontManager.isCustomFont(activity, file)) {
+                FontManager.saveGlobalFontFile(activity, file)
+            } else {
+                FontManager.saveSelectedFontFile(activity, file)
+            }
+            current = file
+            onFontSelected(file)
+        }
+
+        // ---------------- حذف ----------------
+
+        private fun confirmDelete(file: String) {
+            AlertDialog.Builder(activity)
+                .setTitle("حذف فونت")
+                .setMessage("فونت «${FontManager.displayName(file)}» از برنامه حذف شود؟ (فایل اصلی روی گوشی شما دست‌نخورده می‌ماند)")
+                .setPositiveButton("حذف") { _, _ ->
+                    val wasSelected = FontManager.getSelectedDesignFontFile(activity) == file
+                    if (FontManager.deleteCustomFont(activity, file)) {
+                        Toast.makeText(activity, "فونت حذف شد", Toast.LENGTH_SHORT).show()
+                        current = FontManager.getSelectedDesignFontFile(activity) ?: ""
+                        refresh()
+                        if (wasSelected && current.isNotEmpty()) onFontSelected(current)
+                    } else {
+                        Toast.makeText(activity, "حذف فونت ناموفق بود", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+
+        // ---------------- افزودن از گوشی ----------------
+
+        private fun addFromPhone() {
+            val comp = activity as? ComponentActivity
+            if (comp == null) {
+                Toast.makeText(activity, "این صفحه از افزودن فونت پشتیبانی نمی‌کند", Toast.LENGTH_LONG).show()
+                return
+            }
+            launchOnce(comp, ActivityResultContracts.OpenMultipleDocuments(), arrayOf("*/*")) { uris ->
+                importUris(uris)
+            }
+        }
+
+        private fun importUris(uris: List<Uri>) {
+            if (uris.isEmpty()) return
+            val appCtx = activity.applicationContext
+            Toast.makeText(activity, "در حال افزودن فونت…", Toast.LENGTH_SHORT).show()
+            Thread {
+                var last: String? = null
+                var added = 0
+                var failed = 0
+                var firstError = ""
+                for (u in uris) {
+                    when (val r = FontManager.importFont(appCtx, u)) {
+                        is FontManager.ImportResult.Success -> { last = r.fileName; added++ }
+                        is FontManager.ImportResult.Failure -> { failed++; if (firstError.isEmpty()) firstError = r.message }
+                    }
+                }
+                main.post { afterImport(last, added, failed, firstError) }
+            }.start()
+        }
+
+        private fun afterImport(last: String?, added: Int, failed: Int, firstError: String) {
+            if (activity.isFinishing) return
+            if (last != null) {
+                current = last
+                refresh()
+                onFontSelected(last)
+            }
+            val msg = when {
+                added > 0 && failed == 0 -> "$added فونت اضافه شد و انتخاب شد. این فونت‌ها فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شوند."
+                added > 0 -> "$added فونت اضافه شد؛ $failed فایل معتبر نبود ($firstError)"
+                else -> firstError.ifEmpty { "افزودن فونت ناموفق بود" }
+            }
+            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+        }
+
+        // ---------------- لیست فونت گوشی ----------------
+
+        private fun showPhoneFonts() {
+            val comp = activity as? ComponentActivity
+            val needsPermission = Build.VERSION.SDK_INT <= 32 &&
+                activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+            if (needsPermission && comp != null) {
+                launchOnce(comp, ActivityResultContracts.RequestPermission(), Manifest.permission.READ_EXTERNAL_STORAGE) {
+                    openPhoneFontsDialog()
+                }
+            } else {
+                openPhoneFontsDialog()
+            }
+        }
+
+        private fun openPhoneFontsDialog() {
+            if (activity.isFinishing) return
+            val density = this.density
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(6), dp(12), 0)
+            }
+            val status = TextView(activity).apply {
+                text = "در حال جست‌وجوی فونت‌های گوشی…"
+                textSize = 12f
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding(dp(4), dp(2), dp(4), dp(6))
+            }
+            val search = EditText(activity).apply {
+                hint = "جستجو در فونت‌های گوشی…"
+                setSingleLine(true)
+                textDirection = View.TEXT_DIRECTION_RTL
+            }
+            val list = ListView(activity)
+            val phoneAdapter = PhoneFontAdapter(activity)
+            list.adapter = phoneAdapter
+            val h = (activity.resources.displayMetrics.heightPixels * 0.45f).toInt().coerceIn((180 * density).toInt(), (400 * density).toInt())
+            box.addView(status)
+            box.addView(search)
+            box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+
+            val hasFolder = PhoneFonts.savedTreeUri(activity) != null
+            val builder = AlertDialog.Builder(activity)
+                .setTitle("لیست فونت گوشی")
+                .setView(box)
+                .setPositiveButton("انتخاب پوشهٔ فونت") { _, _ -> chooseFolder() }
+                .setNegativeButton("بستن", null)
+            if (hasFolder) {
+                builder.setNeutralButton("فراموش‌کردن پوشه") { _, _ ->
+                    PhoneFonts.saveTreeUri(activity, null)
+                    Toast.makeText(activity, "پوشهٔ ذخیره‌شده فراموش شد", Toast.LENGTH_SHORT).show()
+                }
+            }
+            val phoneDialog = builder.create()
+            phoneDialog.show()
+
+            search.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    phoneAdapter.filter(s?.toString().orEmpty())
+                }
+            })
+
+            list.setOnItemClickListener { _, _, position, _ ->
+                val font = phoneAdapter.getItem(position) as? PhoneFont ?: return@setOnItemClickListener
+                val appCtx = activity.applicationContext
+                status.text = "در حال افزودن «${font.name}»…"
+                Thread {
+                    val r = PhoneFonts.importFont(appCtx, font)
+                    main.post {
+                        if (activity.isFinishing) return@post
+                        when (r) {
+                            is FontManager.ImportResult.Success -> {
+                                phoneDialog.dismiss()
+                                current = r.fileName
+                                refresh()
+                                onFontSelected(r.fileName)
+                                Toast.makeText(activity, "فونت «${FontManager.displayName(r.fileName)}» اضافه و انتخاب شد", Toast.LENGTH_LONG).show()
+                            }
+                            is FontManager.ImportResult.Failure -> {
+                                status.text = r.message
+                                Toast.makeText(activity, r.message, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }.start()
+            }
+
+            Thread {
+                val fonts = try { PhoneFonts.scan(activity.applicationContext) } catch (_: Exception) { emptyList() }
+                main.post {
+                    if (activity.isFinishing || !phoneDialog.isShowing) return@post
+                    phoneAdapter.submit(fonts)
+                    status.text = if (fonts.isEmpty()) {
+                        "فونتی پیدا نشد. روی «انتخاب پوشهٔ فونت» بزنید و پوشهٔ Fonts گوشی خود را انتخاب کنید؛ بعد از آن همهٔ فونت‌های داخلش اینجا دیده می‌شوند."
+                    } else {
+                        "${fonts.size} فونت پیدا شد. برای استفاده، روی فونت بزنید."
+                    }
+                }
+            }.start()
+        }
+
+        private fun chooseFolder() {
+            val comp = activity as? ComponentActivity ?: return
+            launchOnce(comp, ActivityResultContracts.OpenDocumentTree(), null as Uri?) { uri ->
+                if (uri != null) {
+                    try {
+                        activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: Exception) {
+                    }
+                    PhoneFonts.saveTreeUri(activity, uri)
+                    openPhoneFontsDialog()
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+
+    /** آداپتور فهرست «فونت‌های گوشی» با عنوان گروه‌ها و پیش‌نمایش فونت‌های قابل‌خواندن. */
+    private class PhoneFontAdapter(private val activity: Activity) : BaseAdapter() {
+        private var all: List<PhoneFont> = emptyList()
+        private var rows: List<Any> = emptyList()
+        private var filterText = ""
+        private val cache = HashMap<String, Typeface?>()
+
+        fun submit(fonts: List<PhoneFont>) {
+            all = fonts
+            rebuild()
+        }
+
+        fun filter(text: String) {
+            filterText = text.trim().lowercase(Locale.ROOT)
+            rebuild()
+        }
+
+        private fun rebuild() {
+            val out = ArrayList<Any>()
+            var lastGroup = ""
+            for (f in all) {
+                if (filterText.isNotEmpty() && !f.name.lowercase(Locale.ROOT).contains(filterText)) continue
+                if (f.group != lastGroup) {
+                    out.add(f.group)
+                    lastGroup = f.group
+                }
+                out.add(f)
+            }
+            rows = out
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = rows.size
+        override fun getItem(position: Int): Any = rows[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getViewTypeCount(): Int = 2
+        override fun getItemViewType(position: Int): Int = if (rows[position] is String) 0 else 1
+        override fun isEnabled(position: Int): Boolean = rows[position] is PhoneFont
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val d = activity.resources.displayMetrics.density
+            val item = rows[position]
+            if (item is String) {
+                val tv = (convertView as? TextView) ?: TextView(activity).apply {
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setPadding((8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
+                }
+                tv.text = item
+                return tv
+            }
+            val font = item as PhoneFont
+            val tv = (convertView as? TextView) ?: TextView(activity).apply {
+                textSize = 17f
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            tv.text = font.name
+            tv.typeface = previewTypeface(font) ?: Typeface.DEFAULT
+            return tv
+        }
+
+        private fun previewTypeface(font: PhoneFont): Typeface? {
+            val f = font.file ?: return null
+            val key = f.absolutePath
+            if (cache.containsKey(key)) return cache[key]
+            val tf = try {
+                if (f.length() > 20L * 1024L * 1024L) null else Typeface.createFromFile(f)
+            } catch (_: Exception) {
+                null
+            }
+            cache[key] = tf
+            return tf
+        }
+    }
+}
