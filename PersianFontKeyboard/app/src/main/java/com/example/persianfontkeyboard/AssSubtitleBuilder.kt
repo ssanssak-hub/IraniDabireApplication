@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import android.graphics.Color
 import java.io.File
 import java.util.Locale
 
@@ -35,37 +36,84 @@ enum class SubtitleEffect(val displayName: String) {
     RAINBOW("رنگین‌کمان"),
     DROP_SHADOW("فرود با سایه"),
     HEARTBEAT("ضربان"),
-    WORD_BY_WORD("کلمه به کلمه")
+    WORD_BY_WORD("کلمه به کلمه"),
+    KARAOKE("کارائوکه (پرشدن رنگ با گفتار)")
 }
 
 object AssSubtitleBuilder {
     /**
      * ancientFontFamily: نام خانوادهٔ فونت پایهٔ برنامه (که نشانه‌های دبیره‌های باستانی را دارد)؛
      * فقط وقتی style.secondScript پر است لازم است. اگر null باشد خط دوم ساخته نمی‌شود.
+     *
+     * width / height: اندازهٔ واقعی خروجی فیلم. فایل ASS با همین اندازه ساخته می‌شود تا اندازهٔ متن،
+     * حاشیه و جای افکت‌ها روی فیلم‌های عمودی و افقی یکسان و درست دیده شود.
      */
-    fun build(lines: List<SubtitleLine>, fontFamilyName: String, style: SubtitleStyle, ancientFontFamily: String? = null): String {
+    fun build(
+        lines: List<SubtitleLine>,
+        fontFamilyName: String,
+        style: SubtitleStyle,
+        ancientFontFamily: String? = null,
+        width: Int = 1280,
+        height: Int = 720
+    ): String {
+        val w = width.coerceAtLeast(2)
+        val h = height.coerceAtLeast(2)
+        val scale = minOf(w, h) / 720.0
         val second = style.secondScript?.takeIf { ancientFontFamily != null }
+        val fontPx = (style.fontSizeSp * 2.4 * scale).toInt().coerceAtLeast(8)
+        val marginV = (h * style.marginPercent.coerceIn(0, 30) / 100.0).toInt()
+        val marginLR = (w * 0.04).toInt()
+        val bold = if (style.bold) -1 else 0
+        val borderStyle = if (style.boxEnabled) 3 else 1
+        // در حالت جعبه، رنگ «OutlineColour» همان رنگ جعبه است و ضخامت حاشیه، فاصلهٔ داخلی جعبه را می‌دهد.
+        val outlineColor = if (style.boxEnabled) style.boxColor.toAssColor() else style.outlineColor.toAssColor()
+        val outline = if (style.boxEnabled) (8.0 * scale).toInt().coerceAtLeast(4) else (style.outlineSize.coerceIn(0, 10) * scale).toInt()
+        val shadow = if (style.boxEnabled) 0 else (style.shadowSize.coerceIn(0, 8) * scale).toInt()
+        val unsung = mixColors(style.textColor, Color.rgb(128, 128, 128), 0.55f).toAssColor()
+
         val sb = StringBuilder()
         sb.append("[Script Info]\n")
-        sb.append("ScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nScaledBorderAndShadow: yes\n\n")
+        sb.append("ScriptType: v4.00+\nPlayResX: $w\nPlayResY: $h\nScaledBorderAndShadow: yes\nWrapStyle: 0\n\n")
         sb.append("[V4+ Styles]\n")
         sb.append("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
-        sb.append("Style: Default,${escapeStyleField(fontFamilyName)},${(style.fontSizeSp * 2.4f).toInt()},${style.textColor.toAssColor()},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,${style.position.assAlignment},45,45,42,1\n")
+        val backColour = "&H80000000"
+        sb.append("Style: Default,${escapeStyleField(fontFamilyName)},$fontPx,${style.textColor.toAssColor()},$unsung,$outlineColor,$backColour,$bold,0,0,0,100,100,0,0,$borderStyle,$outline,$shadow,${style.position.assAlignment},$marginLR,$marginLR,$marginV,1\n")
         if (second != null) {
             // سبک «Anc»: همان اندازه و رنگ، با فونت پایه که نشانه‌های دبیره‌های باستانی را دارد
-            sb.append("Style: Anc,${escapeStyleField(ancientFontFamily!!)},${(style.fontSizeSp * 2.4f).toInt()},${style.textColor.toAssColor()},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,${style.position.assAlignment},45,45,42,1\n")
+            sb.append("Style: Anc,${escapeStyleField(ancientFontFamily!!)},$fontPx,${style.textColor.toAssColor()},$unsung,$outlineColor,$backColour,$bold,0,0,0,100,100,0,0,$borderStyle,$outline,$shadow,${style.position.assAlignment},$marginLR,$marginLR,$marginV,1\n")
         }
         sb.append("\n")
         sb.append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
-        lines.sortedBy { it.startSeconds }.forEach { line ->
-            val suffix = secondSuffix(line, second)
+        val anchor = anchorPoint(style.position, w, h, marginLR, marginV)
+        lines.sortedBy { it.startSeconds }.forEach { raw ->
+            val line = SubtitleLine(sanitize(raw.text), raw.startSeconds, raw.endSeconds)
+            val suffix = secondSuffix(raw, second)
             when (style.effect) {
                 SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line, suffix))
                 SubtitleEffect.WORD_BY_WORD -> sb.append(buildWordByWordDialogues(line, suffix))
-                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style.textColor), suffix))
+                SubtitleEffect.KARAOKE -> sb.append(buildKaraokeDialogue(line, suffix))
+                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style, w, h, anchor), suffix))
             }
         }
         return sb.toString()
+    }
+
+    /** آکولادها در ASS «تگ» حساب می‌شوند؛ برای این‌که متن کاربر خراب نشود به پرانتز تبدیل می‌شوند. */
+    private fun sanitize(text: String): String = text.replace("{", "(").replace("}", ")")
+
+    private fun mixColors(a: Int, b: Int, t: Float): Int {
+        fun m(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
+        return Color.argb(255, m(Color.red(a), Color.red(b)), m(Color.green(a), Color.green(b)), m(Color.blue(a), Color.blue(b)))
+    }
+
+    /** نقطهٔ لنگر متن (برای افکت‌های حرکتی) بر اساس جای زیرنویس. */
+    private fun anchorPoint(pos: SubtitlePosition, w: Int, h: Int, marginLR: Int, marginV: Int): Pair<Int, Int> {
+        val a = pos.assAlignment - 1
+        val col = a % 3
+        val row = a / 3 // 0 پایین، 1 وسط، 2 بالا
+        val x = when (col) { 0 -> marginLR; 1 -> w / 2; else -> w - marginLR }
+        val y = when (row) { 2 -> marginV; 1 -> h / 2; else -> h - marginV }
+        return Pair(x, y)
     }
 
     /** خط دوم دوزبانه: «\N» + رفتن به سبک Anc + متن تبدیل‌شده؛ بدون خط دوم رشتهٔ خالی. */
@@ -77,44 +125,68 @@ object AssSubtitleBuilder {
             ""
         }.replace("\r", "").trim()
         if (converted.isEmpty()) return ""
-        return "\\N{\\rAnc}" + converted.replace("\n", "\\N")
+        return "\\N{\\rAnc}" + sanitize(converted).replace("\n", "\\N")
     }
 
     /** رنگ در قالب تگ ASS (بدون آلفا): &HBBGGRR& */
     private fun assTagColor(c: Int): String =
-        String.format(Locale.US, "&H%02X%02X%02X&", android.graphics.Color.blue(c), android.graphics.Color.green(c), android.graphics.Color.red(c))
+        String.format(Locale.US, "&H%02X%02X%02X&", Color.blue(c), Color.green(c), Color.red(c))
 
-    private fun effectTag(effect: SubtitleEffect, textColor: Int): String? = when (effect) {
-        SubtitleEffect.NONE -> null
-        SubtitleEffect.FADE -> "\\fad(300,300)"
-        SubtitleEffect.ZOOM_IN -> "\\fscx10\\fscy10\\t(0,280,\\fscx100\\fscy100)"
-        SubtitleEffect.SLIDE_UP -> "\\move(640,790,640,660,0,420)"
-        SubtitleEffect.SLIDE_DOWN -> "\\move(640,-70,640,60,0,420)"
-        SubtitleEffect.SLIDE_LEFT -> "\\move(-160,650,640,650,0,420)"
-        SubtitleEffect.SLIDE_RIGHT -> "\\move(1440,650,640,650,0,420)"
-        SubtitleEffect.POP -> "\\fscx65\\fscy65\\t(0,180,\\fscx115\\fscy115)\\t(180,320,\\fscx100\\fscy100)"
-        SubtitleEffect.BOUNCE -> "\\fry20\\t(0,180,\\fry-10)\\t(180,360,\\fry0)"
-        SubtitleEffect.ROTATE -> "\\frz-12\\t(0,350,\\frz0)"
-        SubtitleEffect.SHAKE -> "\\t(0,60,\\frz3)\\t(60,120,\\frz-3)\\t(120,180,\\frz2)\\t(180,240,\\frz-2)\\t(240,300,\\frz0)"
-        SubtitleEffect.FLASH -> "\\t(0,90,1,\\alpha&H00&)\\t(90,180,1,\\alpha&HA0&)\\t(180,260,1,\\alpha&H00&)"
-        SubtitleEffect.BLUR_IN -> "\\blur6\\t(0,320,\\blur0)\\fad(280,0)"
-        SubtitleEffect.WAVE -> "\\t(0,150,\\fry8)\\t(150,300,\\fry-8)\\t(300,450,\\fry4)\\t(450,600,\\fry0)"
-        SubtitleEffect.ELASTIC -> "\\fscx130\\fscy130\\t(0,150,\\fscx85\\fscy85)\\t(150,260,\\fscx108\\fscy108)\\t(260,340,\\fscx100\\fscy100)"
-        SubtitleEffect.NEON_GLOW -> "\\t(0,260,\\bord1\\3c&HFF00FF&)\\t(260,520,\\bord4\\3c&H00FFFF&)\\t(520,780,\\bord1\\3c&HFF00FF&)"
-        SubtitleEffect.ZOOM_OUT -> "\\fscx240\\fscy240\\fad(200,0)\\t(0,320,\\fscx100\\fscy100)"
-        SubtitleEffect.SPIN_IN -> "\\frz360\\fscx30\\fscy30\\t(0,450,\\frz0\\fscx100\\fscy100)"
-        SubtitleEffect.FLIP -> "\\frx90\\t(0,350,\\frx0)"
-        SubtitleEffect.WIPE_RIGHT -> "\\clip(1280,0,1280,720)\\t(0,420,\\clip(0,0,1280,720))"
-        SubtitleEffect.GLITCH -> "\\t(0,60,\\frz2\\3c&H0000FF&)\\t(60,120,\\frz-2\\3c&HFFFF00&)\\t(120,180,\\frz1\\3c&HFF00FF&)\\t(180,240,\\frz0\\3c&H000000&)"
-        SubtitleEffect.RAINBOW -> "\\t(0,250,\\1c&H00FFFF&)\\t(250,500,\\1c&H00FF00&)\\t(500,750,\\1c&HFFFF00&)\\t(750,1000,\\1c&HFF00FF&)\\t(1000,1250,\\1c${assTagColor(textColor)})"
-        SubtitleEffect.DROP_SHADOW -> "\\shad14\\fscx112\\fscy112\\t(0,350,\\shad1\\fscx100\\fscy100)"
-        SubtitleEffect.HEARTBEAT -> "\\t(0,200,\\fscx112\\fscy112)\\t(200,400,\\fscx100\\fscy100)\\t(400,600,\\fscx112\\fscy112)\\t(600,800,\\fscx100\\fscy100)"
-        SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD -> null
+    private fun effectTag(effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>): String? {
+        val an = "\\an${style.position.assAlignment}"
+        val x = anchor.first
+        val y = anchor.second
+        val dy = (h * 0.14).toInt()
+        val dx = (w * 0.30).toInt()
+        return when (effect) {
+            SubtitleEffect.NONE -> null
+            SubtitleEffect.FADE -> "\\fad(300,300)"
+            SubtitleEffect.ZOOM_IN -> "\\fscx10\\fscy10\\t(0,280,\\fscx100\\fscy100)"
+            SubtitleEffect.SLIDE_UP -> "$an\\move($x,${y + dy},$x,$y,0,420)"
+            SubtitleEffect.SLIDE_DOWN -> "$an\\move($x,${y - dy},$x,$y,0,420)"
+            SubtitleEffect.SLIDE_LEFT -> "$an\\move(${x - dx},$y,$x,$y,0,420)"
+            SubtitleEffect.SLIDE_RIGHT -> "$an\\move(${x + dx},$y,$x,$y,0,420)"
+            SubtitleEffect.POP -> "\\fscx65\\fscy65\\t(0,180,\\fscx115\\fscy115)\\t(180,320,\\fscx100\\fscy100)"
+            SubtitleEffect.BOUNCE -> "\\fry20\\t(0,180,\\fry-10)\\t(180,360,\\fry0)"
+            SubtitleEffect.ROTATE -> "\\frz-12\\t(0,350,\\frz0)"
+            SubtitleEffect.SHAKE -> "\\t(0,60,\\frz3)\\t(60,120,\\frz-3)\\t(120,180,\\frz2)\\t(180,240,\\frz-2)\\t(240,300,\\frz0)"
+            SubtitleEffect.FLASH -> "\\t(0,90,1,\\alpha&H00&)\\t(90,180,1,\\alpha&HA0&)\\t(180,260,1,\\alpha&H00&)"
+            SubtitleEffect.BLUR_IN -> "\\blur6\\t(0,320,\\blur0)\\fad(280,0)"
+            SubtitleEffect.WAVE -> "\\t(0,150,\\fry8)\\t(150,300,\\fry-8)\\t(300,450,\\fry4)\\t(450,600,\\fry0)"
+            SubtitleEffect.ELASTIC -> "\\fscx130\\fscy130\\t(0,150,\\fscx85\\fscy85)\\t(150,260,\\fscx108\\fscy108)\\t(260,340,\\fscx100\\fscy100)"
+            SubtitleEffect.NEON_GLOW -> "\\t(0,260,\\bord1\\3c&HFF00FF&)\\t(260,520,\\bord4\\3c&H00FFFF&)\\t(520,780,\\bord1\\3c&HFF00FF&)"
+            SubtitleEffect.ZOOM_OUT -> "\\fscx240\\fscy240\\fad(200,0)\\t(0,320,\\fscx100\\fscy100)"
+            SubtitleEffect.SPIN_IN -> "\\frz360\\fscx30\\fscy30\\t(0,450,\\frz0\\fscx100\\fscy100)"
+            SubtitleEffect.FLIP -> "\\frx90\\t(0,350,\\frx0)"
+            SubtitleEffect.WIPE_RIGHT -> "\\clip($w,0,$w,$h)\\t(0,420,\\clip(0,0,$w,$h))"
+            SubtitleEffect.GLITCH -> "\\t(0,60,\\frz2\\3c&H0000FF&)\\t(60,120,\\frz-2\\3c&HFFFF00&)\\t(120,180,\\frz1\\3c&HFF00FF&)\\t(180,240,\\frz0\\3c&H000000&)"
+            SubtitleEffect.RAINBOW -> "\\t(0,250,\\1c&H00FFFF&)\\t(250,500,\\1c&H00FF00&)\\t(500,750,\\1c&HFFFF00&)\\t(750,1000,\\1c&HFF00FF&)\\t(1000,1250,\\1c${assTagColor(style.textColor)})"
+            SubtitleEffect.DROP_SHADOW -> "\\shad14\\fscx112\\fscy112\\t(0,350,\\shad1\\fscx100\\fscy100)"
+            SubtitleEffect.HEARTBEAT -> "\\t(0,200,\\fscx112\\fscy112)\\t(200,400,\\fscx100\\fscy100)\\t(400,600,\\fscx112\\fscy112)\\t(600,800,\\fscx100\\fscy100)"
+            SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD, SubtitleEffect.KARAOKE -> null
+        }
     }
 
     private fun buildSimpleDialogue(line: SubtitleLine, overrideTag: String?, suffix: String = ""): String {
         val prefix = if (overrideTag != null) "{$overrideTag}" else ""
         return "Dialogue: 0,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,,$prefix${line.text.replace("\n", "\\N")}$suffix\n"
+    }
+
+    /** افکت کارائوکه: هر کلمه به نسبت طولش با «\kf» از رنگ کم‌رنگ به رنگ اصلی پر می‌شود. */
+    private fun buildKaraokeDialogue(line: SubtitleLine, suffix: String = ""): String {
+        val words = line.text.split(" ").filter { it.isNotEmpty() }
+        if (words.isEmpty()) return ""
+        val duration = (line.endSeconds - line.startSeconds).coerceAtLeast(0.1)
+        val totalCs = (duration * 100.0 * 0.85).toInt().coerceAtLeast(words.size)
+        val weights = words.map { it.length.coerceAtLeast(1) }
+        val weightSum = weights.sum().toDouble()
+        val text = StringBuilder()
+        for (i in words.indices) {
+            val cs = (totalCs * weights[i] / weightSum).toInt().coerceAtLeast(1)
+            text.append("{\\kf").append(cs).append("}").append(words[i].replace("\n", "\\N"))
+            if (i < words.size - 1) text.append(" ")
+        }
+        return "Dialogue: 0,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,,$text$suffix\n"
     }
 
     private fun buildTypewriterDialogues(line: SubtitleLine, suffix: String = ""): String {
@@ -150,6 +222,23 @@ object AssSubtitleBuilder {
         return words.take(count)
     }
 
+    /** تعداد کلمه‌هایی که در لحظهٔ [sec] در افکت کارائوکه پر شده‌اند (برای پیش‌نمایش). */
+    fun karaokeWordsDone(line: SubtitleLine, sec: Double): Int {
+        val words = wordsOf(line.text)
+        if (words.isEmpty()) return 0
+        val duration = (line.endSeconds - line.startSeconds).coerceAtLeast(0.1)
+        val weights = words.map { it.length.coerceAtLeast(1) }
+        val sum = weights.sum().toDouble()
+        val progress = ((sec - line.startSeconds) / (duration * 0.85)).coerceIn(0.0, 1.0)
+        var acc = 0.0
+        var done = 0
+        for (i in words.indices) {
+            acc += weights[i] / sum
+            if (progress >= acc - 1e-6) done = i + 1
+        }
+        return done
+    }
+
     private fun buildWordByWordDialogues(line: SubtitleLine, suffix: String = ""): String {
         val words = wordsOf(line.text)
         if (words.size <= 1) return buildSimpleDialogue(line, null, suffix)
@@ -180,5 +269,26 @@ object AssSubtitleBuilder {
     fun formatForDisplay(totalSeconds: Double): String {
         val c=totalSeconds.coerceAtLeast(0.0); val m=(c/60).toInt(); val s=c%60
         return PersianDigits.toPersian(String.format(Locale.US, "%d:%05.2f",m,s))
+    }
+
+    /** زمان SRT: 00:00:03,500 */
+    fun formatSrtTime(totalSeconds: Double): String {
+        val ms = Math.round(totalSeconds.coerceAtLeast(0.0) * 1000.0)
+        val h = ms / 3_600_000L
+        val m = (ms % 3_600_000L) / 60_000L
+        val s = (ms % 60_000L) / 1000L
+        val r = ms % 1000L
+        return String.format(Locale.US, "%02d:%02d:%02d,%03d", h, m, s, r)
+    }
+
+    /** خروجی فایل SRT از فهرست خط‌ها. */
+    fun toSrt(lines: List<SubtitleLine>): String {
+        val sb = StringBuilder()
+        lines.sortedBy { it.startSeconds }.forEachIndexed { i, l ->
+            sb.append(i + 1).append('\n')
+            sb.append(formatSrtTime(l.startSeconds)).append(" --> ").append(formatSrtTime(l.endSeconds)).append('\n')
+            sb.append(l.text.trim()).append("\n\n")
+        }
+        return sb.toString()
     }
 }

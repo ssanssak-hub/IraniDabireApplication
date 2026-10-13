@@ -14,13 +14,27 @@ import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.ReturnCode
 import com.arthenica.ffmpegkit.Statistics
 import java.io.File
+import java.io.Serializable
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** یک فیلم در صف پردازش. همهٔ تنظیمات در [options] است (افکت، زیرنویس، موسیقی، لوگو، برش، سرعت و ...). */
+class VideoJob(
+    val input: String,
+    val output: String,
+    val durationSec: Double,
+    val hasAudio: Boolean,
+    val width: Int,
+    val height: Int,
+    val options: VideoCommandBuilder.Options
+) : Serializable {
+    companion object {
+        private const val serialVersionUID = 5L
+    }
+}
+
 /**
- * چسباندن زیرنویس روی یک یا چند فیلم (به‌صورت صف؛ فیلم‌ها یکی‌یکی پردازش می‌شوند).
- *
- * ورودی جدید: EXTRA_INPUTS / EXTRA_OUTPUTS (لیست هم‌اندازه) و EXTRA_DURATIONS.
- * ورودی قدیمی تک‌فیلمی (EXTRA_INPUT / EXTRA_OUTPUT / EXTRA_DURATION) هم هنوز کار می‌کند.
+ * پردازش یک یا چند فیلم به‌صورت صف (یکی‌یکی) در سرویس پیش‌زمینه تا با بستن صفحه یا قفل‌شدن گوشی قطع نشود.
+ * دستور FFmpeg را [VideoCommandBuilder] می‌سازد.
  */
 class SubtitleProcessingService : Service() {
     companion object {
@@ -28,15 +42,7 @@ class SubtitleProcessingService : Service() {
         const val ACTION_CANCEL = "com.example.persianfontkeyboard.SUBTITLE_CANCEL"
         const val ACTION_PROGRESS = "com.example.persianfontkeyboard.SUBTITLE_PROGRESS"
         const val ACTION_FINISHED = "com.example.persianfontkeyboard.SUBTITLE_FINISHED"
-        const val EXTRA_INPUT = "input"
-        const val EXTRA_ASS = "ass"
-        const val EXTRA_OUTPUT = "output"
-        const val EXTRA_FILTER = "filter"
-        const val EXTRA_REMOVE_AUDIO = "remove_original_audio"
-        const val EXTRA_DURATION = "duration"
-        const val EXTRA_INPUTS = "inputs"
-        const val EXTRA_OUTPUTS = "outputs"
-        const val EXTRA_DURATIONS = "durations"
+        const val EXTRA_JOBS = "jobs"
         private const val CHANNEL = "subtitle_processing"
         private const val NOTIFICATION_ID = 7311
 
@@ -54,9 +60,8 @@ class SubtitleProcessingService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_START) {
-            // startForegroundService همیشه باید به startForeground برسد، حتی وقتی پردازش دیگری در جریان است؛
-            // وگرنه اندروید برنامه را با خطای «سرویس پیش‌زمینه شروع نشد» می‌بندد.
-            startForeground(NOTIFICATION_ID, notification(0, "در حال پردازش زیرنویس…"))
+            // startForegroundService همیشه باید به startForeground برسد، حتی وقتی پردازش دیگری در جریان است.
+            startForeground(NOTIFICATION_ID, notification(0, "در حال پردازش فیلم…"))
             if (!running) {
                 running = true
                 cancelRequested = false
@@ -66,63 +71,58 @@ class SubtitleProcessingService : Service() {
         return START_NOT_STICKY
     }
 
+    @Suppress("DEPRECATION")
     private fun start(i: Intent) {
-        val filter = i.getStringExtra(EXTRA_FILTER)
-        val removeAudio = i.getBooleanExtra(EXTRA_REMOVE_AUDIO, false)
-        val inputs: List<String>? = i.getStringArrayListExtra(EXTRA_INPUTS)
-            ?: i.getStringExtra(EXTRA_INPUT)?.let { listOf(it) }
-        val outputs: List<String>? = i.getStringArrayListExtra(EXTRA_OUTPUTS)
-            ?: i.getStringExtra(EXTRA_OUTPUT)?.let { listOf(it) }
-        val durations: DoubleArray = i.getDoubleArrayExtra(EXTRA_DURATIONS)
-            ?: doubleArrayOf(i.getDoubleExtra(EXTRA_DURATION, 0.0))
-
-        if (filter == null || inputs.isNullOrEmpty() || outputs == null || inputs.size != outputs.size) {
-            finishAll(0, 0, false, null)
+        val raw = i.getSerializableExtra(EXTRA_JOBS) as? ArrayList<*>
+        val jobs = raw?.filterIsInstance<VideoJob>() ?: emptyList()
+        if (jobs.isEmpty()) {
+            finishAll(0, 0, false, null, "فهرست پردازش خالی بود")
             return
         }
-
         val fontsDir = File(filesDir, "ffmpeg_fonts")
         FFmpegKitConfig.setFontDirectoryList(this, listOf(fontsDir.absolutePath, "/system/fonts"), emptyMap())
-        runNext(inputs, outputs, durations, filter, removeAudio, 0, 0)
+        runNext(jobs, 0, 0, null)
     }
 
-    /** پردازش فیلم شمارهٔ [index]؛ بعد از تمام شدن، خودش سراغ فیلم بعدی می‌رود. */
-    private fun runNext(
-        inputs: List<String>,
-        outputs: List<String>,
-        durations: DoubleArray,
-        filter: String,
-        removeAudio: Boolean,
-        index: Int,
-        okCount: Int
-    ) {
-        val total = inputs.size
+    /** پردازش فیلم شمارهٔ [index]؛ بعد از تمام‌شدن، خودش سراغ فیلم بعدی می‌رود. */
+    private fun runNext(jobs: List<VideoJob>, index: Int, okCount: Int, lastError: String?) {
+        val total = jobs.size
         if (index >= total || cancelRequested) {
-            finishAll(total, okCount, cancelRequested && okCount < total, outputs.getOrNull(index - 1))
+            finishAll(total, okCount, cancelRequested && okCount < total, jobs.getOrNull(index - 1)?.output, lastError)
             return
         }
-
-        val duration = durations.getOrElse(index) { 0.0 }
+        val job = jobs[index]
+        val outLen = VideoCommandBuilder.outputLength(job.durationSec, job.options)
         val label = if (total > 1) {
             "فیلم ${PersianDigits.toPersian((index + 1).toString())} از ${PersianDigits.toPersian(total.toString())} — "
         } else ""
         getSystemService(NotificationManager::class.java)
-            ?.notify(NOTIFICATION_ID, notification(overallPercent(index, 0.0, total), label + "در حال پردازش زیرنویس…"))
+            ?.notify(NOTIFICATION_ID, notification(overallPercent(index, 0.0, total), label + "در حال پردازش…"))
 
-        val audioArgs = if (removeAudio) "-an" else "-c:a copy"
-        val command = "-y -i \"${inputs[index]}\" -vf \"$filter\" -c:v mpeg4 -q:v 3 $audioArgs \"${outputs[index]}\""
+        val command = try {
+            VideoCommandBuilder.build(job.input, job.output, job.durationSec, job.hasAudio, job.width, job.height, job.options)
+        } catch (e: Exception) {
+            runNext(jobs, index + 1, okCount, "ساخت دستور ناموفق بود")
+            return
+        }
         val done = AtomicBoolean(false)
 
         val session = FFmpegKit.executeAsync(command, { s ->
-            val success = ReturnCode.isSuccess(s.returnCode)
+            val success = ReturnCode.isSuccess(s.returnCode) && File(job.output).length() > 0
             if (ReturnCode.isCancel(s.returnCode)) cancelRequested = true
-            // خروجی ناقص نباید در «فیلم‌های ساخته شده» بماند
-            if (!success) try { File(outputs[index]).delete() } catch (_: Exception) {}
+            var err: String? = lastError
+            if (!success) {
+                // خروجی ناقص نباید در «فیلم‌های ساخته شده» بماند
+                try { File(job.output).delete() } catch (_: Exception) {}
+                if (!cancelRequested) {
+                    err = try { s.allLogsAsString?.takeLast(600) } catch (_: Exception) { null }
+                }
+            }
             done.set(true)
             currentSessionId = null
-            runNext(inputs, outputs, durations, filter, removeAudio, index + 1, if (success) okCount + 1 else okCount)
+            runNext(jobs, index + 1, if (success) okCount + 1 else okCount, err)
         }, { }, { st: Statistics ->
-            val fraction = if (duration > 0) (st.time / 1000.0 / duration).coerceIn(0.0, 1.0) else 0.0
+            val fraction = if (outLen > 0) (st.time / 1000.0 / outLen).coerceIn(0.0, 1.0) else 0.0
             val percent = (fraction * 100).toInt()
             sendBroadcast(
                 Intent(ACTION_PROGRESS).setPackage(packageName)
@@ -132,7 +132,7 @@ class SubtitleProcessingService : Service() {
             )
             val overall = overallPercent(index, fraction, total)
             getSystemService(NotificationManager::class.java)
-                ?.notify(NOTIFICATION_ID, notification(overall, label + "در حال پردازش زیرنویس… ${PersianDigits.toPersian(percent.toString())}٪"))
+                ?.notify(NOTIFICATION_ID, notification(overall, label + "در حال پردازش… ${PersianDigits.toPersian(percent.toString())}٪"))
         })
 
         if (!done.get()) {
@@ -145,7 +145,7 @@ class SubtitleProcessingService : Service() {
     private fun overallPercent(index: Int, fraction: Double, total: Int): Int =
         (((index + fraction) / total) * 100).toInt().coerceIn(0, 100)
 
-    private fun finishAll(total: Int, okCount: Int, cancelled: Boolean, lastOutput: String?) {
+    private fun finishAll(total: Int, okCount: Int, cancelled: Boolean, lastOutput: String?, error: String?) {
         running = false
         currentSessionId = null
         sendBroadcast(
@@ -155,6 +155,7 @@ class SubtitleProcessingService : Service() {
                 .putExtra("okCount", okCount)
                 .putExtra("total", total)
                 .putExtra("output", lastOutput)
+                .putExtra("error", error)
         )
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -167,7 +168,7 @@ class SubtitleProcessingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("استودیوی زیرنویس")
+            .setContentTitle("استودیوی فیلم و زیرنویس")
             .setContentText(text)
             .setProgress(100, percent, false)
             .setOngoing(true)
@@ -178,7 +179,7 @@ class SubtitleProcessingService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "پردازش زیرنویس", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "پردازش فیلم و زیرنویس", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }

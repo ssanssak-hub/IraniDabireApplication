@@ -768,7 +768,8 @@ class MainActivity : AppCompatActivity() {
 
                 R.id.nav_select_font ->
                     FontManager.showFontPickerDialog(
-                        this
+                        this,
+                        forApp = true
                     ) { chosen ->
                         if (FontManager.isCustomFont(this, chosen)) {
                             Toast.makeText(this, "فونت سفارشی فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شود.", Toast.LENGTH_LONG).show()
@@ -2033,12 +2034,4 @@ R.id.nav_backup ->
         }
     }
 
-    @Deprecated("Uses the platform document picker for compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == FontManager.REQUEST_ADD_FONT && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
-            FontManager.importFontFromUri(this, uri) ?: return
-        }
-    }
 }

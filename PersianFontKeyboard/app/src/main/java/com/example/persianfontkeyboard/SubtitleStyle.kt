@@ -8,7 +8,19 @@ data class SubtitleStyle(
     var position: SubtitlePosition = SubtitlePosition.BOTTOM_CENTER,
     var effect: SubtitleEffect = SubtitleEffect.NONE,
     /** زیرنویس دوزبانه: اگر پر باشد، زیر هر خط، همان متن به این دبیره‌ی باستانی هم نشان داده می‌شود. */
-    var secondScript: AncientScript? = null
+    var secondScript: AncientScript? = null,
+    /** ضخیم‌کردن متن */
+    var bold: Boolean = false,
+    /** رنگ و ضخامت حاشیهٔ دور حروف (ضخامت ۰ تا ۱۰) */
+    var outlineColor: Int = Color.BLACK,
+    var outlineSize: Int = 3,
+    /** اندازهٔ سایه (۰ تا ۸) */
+    var shadowSize: Int = 1,
+    /** پس‌زمینهٔ جعبه‌ای پشت متن (با رنگ و شفافیت دلخواه) */
+    var boxEnabled: Boolean = false,
+    var boxColor: Int = Color.argb(170, 0, 0, 0),
+    /** فاصلهٔ متن از لبهٔ بالا/پایین به‌صورت درصد ارتفاع فیلم (۰ تا ۳۰) */
+    var marginPercent: Int = 6
 )
 
 enum class SubtitlePosition(val displayName: String, val assAlignment: Int) {

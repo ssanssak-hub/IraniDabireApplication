@@ -5,46 +5,90 @@ import android.graphics.Typeface
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
+import android.widget.ImageButton
 import android.widget.RadioButton
 import android.widget.TextView
 
+/** یک ردیف در فهرست فونت‌ها: یا عنوان بخش، یا یک فونت. */
+sealed class FontRow {
+    data class Header(val title: String) : FontRow()
+    data class Item(val file: String, val custom: Boolean) : FontRow()
+}
+
 /**
- * هر ردیف، اسم فونت را با فونت خودش نشان می‌دهد تا کاربر قبل از انتخاب،
- * شکل واقعی فونت را ببیند.
+ * هر ردیف، اسم فونت و یک متن نمونه را با خود همان فونت نشان می‌دهد تا کاربر قبل از انتخاب،
+ * شکل واقعی فونت را ببیند. برای فونت‌های کاربر دکمهٔ حذف هم نمایش داده می‌شود.
  */
 class FontListAdapter(
-    context: Context,
-    private val fontFiles: List<String>,
-    private var selectedFile: String
-) : ArrayAdapter<String>(context, 0, fontFiles) {
+    private val context: Context,
+    private var rows: List<FontRow>,
+    private var selectedFile: String,
+    private val onDelete: (String) -> Unit
+) : BaseAdapter() {
 
-    private val typefaceCache = mutableMapOf<String, Typeface?>()
+    private val typefaceCache = HashMap<String, Typeface>()
+
+    fun submit(newRows: List<FontRow>, selected: String) {
+        rows = newRows
+        selectedFile = selected
+        typefaceCache.clear()
+        notifyDataSetChanged()
+    }
 
     fun setSelected(file: String) {
         selectedFile = file
         notifyDataSetChanged()
     }
 
+    override fun getCount(): Int = rows.size
+    override fun getItem(position: Int): Any = rows[position]
+    override fun getItemId(position: Int): Long = position.toLong()
+    override fun getViewTypeCount(): Int = 2
+    override fun getItemViewType(position: Int): Int = if (rows[position] is FontRow.Header) 0 else 1
+    override fun isEnabled(position: Int): Boolean = rows[position] is FontRow.Item
+
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-        val view = convertView ?: LayoutInflater.from(context)
-            .inflate(R.layout.item_font_choice, parent, false)
+        return when (val row = rows[position]) {
+            is FontRow.Header -> headerView(row, convertView)
+            is FontRow.Item -> itemView(row, convertView, parent)
+        }
+    }
 
-        val fileName = fontFiles[position]
+    private fun headerView(row: FontRow.Header, convertView: View?): View {
+        val tv = (convertView as? TextView) ?: TextView(context).apply {
+            textSize = 12f
+            setPadding(24, 18, 24, 6)
+            setTypeface(null, Typeface.BOLD)
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        tv.text = row.title
+        return tv
+    }
+
+    private fun itemView(row: FontRow.Item, convertView: View?, parent: ViewGroup): View {
+        val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_font_choice, parent, false)
         val nameText = view.findViewById<TextView>(R.id.fontNameText)
+        val sampleText = view.findViewById<TextView>(R.id.fontSampleText)
+        val badge = view.findViewById<TextView>(R.id.fontBadge)
         val radio = view.findViewById<RadioButton>(R.id.radioSelected)
+        val delete = view.findViewById<ImageButton>(R.id.btnDeleteFont)
 
-        nameText.text = FontManager.displayName(fileName)
-        nameText.typeface = typefaceCache.getOrPut(fileName) {
-            try {
-                FontManager.createTypeface(context, fileName)
-            } catch (e: Exception) {
-                null
-            }
-        } ?: Typeface.DEFAULT
+        val tf = typefaceCache.getOrPut(row.file) { FontManager.createTypeface(context, row.file) }
+        nameText.text = FontManager.displayName(row.file)
+        nameText.typeface = tf
+        sampleText.text = "نمونه متن ۱۲۳ — Sample Abc"
+        sampleText.typeface = tf
+        badge.text = if (row.custom) "فونت من" else "همراه برنامه"
+        radio.isChecked = (row.file == selectedFile)
 
-        radio.isChecked = (fileName == selectedFile)
-
+        if (row.custom) {
+            delete.visibility = View.VISIBLE
+            delete.setOnClickListener { onDelete(row.file) }
+        } else {
+            delete.visibility = View.GONE
+            delete.setOnClickListener(null)
+        }
         return view
     }
 }

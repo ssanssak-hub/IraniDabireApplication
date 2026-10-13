@@ -87,6 +87,19 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
         }.toList()).sortedByDescending { it.lastModified() }
     }
 
+    /** بندانگشتی کوچک؛ باز کردن عکس‌های بزرگ با اندازهٔ کامل در لیست باعث کمبود حافظه و کرش می‌شد. */
+    private fun decodeThumb(file: File): android.graphics.Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 320 || bounds.outHeight / sample > 320) sample *= 2
+            BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun refreshList() {
         listRoot.removeAllViews()
         val files = outputFiles()
@@ -106,7 +119,7 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
                 setPadding(6, 8, 6, 8)
             }
             val preview = ImageView(this).apply {
-                setImageBitmap(BitmapFactory.decodeFile(file.absolutePath))
+                setImageBitmap(decodeThumb(file))
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = file.name
             }
