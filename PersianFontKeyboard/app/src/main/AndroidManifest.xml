@@ -9,13 +9,18 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- ضبط تلفظ واژه در فرهنگ واژگان (فقط وقتی کاربر دکمهٔ ضبط را بزند) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    
+    <!-- ✅ جدید (از نسخه جدید): فقط برای نمایش فونت‌های پوشهٔ Fonts گوشی در اندروید ۱۲ و پایین‌تر -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- ✅ جدید: برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- ✅ جدید: برای نصب خودکار APK (اندروید ۸+) -->
 
     <queries>
         <intent>
@@ -54,8 +59,10 @@
             android:exported="false"
             android:label="فایل‌های ذخیره‌شده" />
 
+        <!-- ✅ configChanges از نسخه جدید اضافه شد -->
         <activity
             android:name=".ImageTextEditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="false"
             android:label="نوشتن روی عکس" />
 
@@ -90,8 +97,10 @@
             android:exported="false"
             android:label="فیلم‌های ساخته شده" />
 
+        <!-- ✅ configChanges از نسخه جدید اضافه شد -->
         <activity
             android:name=".SubtitleBurnActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="false"
             android:label="زیرنویس روی فیلم" />
 
@@ -325,7 +334,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <activity android:name=".AudioStudioActivity" android:exported="false" android:label="تنظیم آهنگ" />
-</application>
+        <!-- ✅ configChanges از نسخه جدید اضافه شد -->
+        <activity 
+            android:name=".AudioStudioActivity" 
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" 
+            android:exported="false" 
+            android:label="تنظیم آهنگ" />
+    </application>
 
 </manifest>
