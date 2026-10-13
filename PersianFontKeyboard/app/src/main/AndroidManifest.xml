@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- ضبط تلفظ واژه در فرهنگ واژگان (فقط وقتی کاربر دکمهٔ ضبط را بزند) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- ✅ جدید: برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -19,6 +23,9 @@
         <intent>
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
@@ -223,7 +230,24 @@
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/x-sqlite3" />
             </intent-filter>
+            <!-- لینک مستقیم دیکشنری: dabirelrani://dictionary/... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dabirelrani" android:host="dictionary" />
+            </intent-filter>
         </activity>
+
+        <activity
+            android:name=".dictionary.SpeechEngineActivity"
+            android:exported="false"
+            android:label="موتور گفتار" />
+
+        <activity
+            android:name=".dictionary.DictionaryQrActivity"
+            android:exported="false"
+            android:label="QR و لینک مستقیم" />
 
         <activity
             android:name=".dictionary.PrivacyPolicyActivity"
