@@ -1,0 +1,19 @@
+# ===== فایل‌های محرمانه — هرگز commit نشوند =====
+security-value/
+release.keystore
+release.keystore.base64.txt
+passwords.txt
+*.jks
+# توجه: PersianFontKeyboard/debug.keystore عمداً ignore نشده (بیلد CI به آن نیاز دارد)
+
+# ===== Android / Gradle =====
+.gradle/
+build/
+.cxx/
+local.properties
+captures/
+*.apk
+*.aab
+*.iml
+.idea/
+.DS_Store
