@@ -87,6 +87,14 @@ object UnicodeScripts {
         // الیمایی: دقیقاً بعد از آرامی (امپراتوری)
         Range("الیمایی", 0x10FE0, 0x10FFF),
         
+        // عیلامی خطی (نگاشت شده روی بلوک‌های Deseret و Carian)
+        // ابتدا Deseret (شامل ۸۰ گلیف) و سپس Carian (شامل ۴۹ گلیف) در یک کیبورد یکپارچه
+        Range(
+            "عیلامی خطی",
+            0x10400, 0x1044F, // Deseret
+            extraRanges = listOf(0x102A0..0x102DF) // Carian
+        ),
+        
         Range("پارتی سنگ‌نبشته‌ای", 0x10B40, 0x10B5F),
         Range("پهلوی سنگ‌نبشته‌ای", 0x10B60, 0x10B7F),
         
