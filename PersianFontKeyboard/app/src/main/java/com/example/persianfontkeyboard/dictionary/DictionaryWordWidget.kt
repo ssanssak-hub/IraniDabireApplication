@@ -26,6 +26,29 @@ import kotlinx.coroutines.launch
  */
 class DictionaryWordWidget : AppWidgetProvider() {
 
+    companion object {
+        const val ACTION_SPEAK = "com.example.persianfontkeyboard.DICT_WIDGET_SPEAK"
+        private const val EXTRA_WORD_ID = "word_id"
+    }
+
+    /** دکمهٔ 🔊 ویجت: صدای ضبط‌شده یا تلفظ ماشینی همان واژه‌ای که روی ویجت است. */
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_SPEAK) {
+            val wordId = intent.getStringExtra(EXTRA_WORD_ID).orEmpty()
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val w = DictionaryRepository.get(context).word(wordId)
+                    if (w == null) pending.finish() else WordSpeaker.speakThen(context, w) { pending.finish() }
+                } catch (e: Exception) {
+                    pending.finish()
+                }
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -50,6 +73,8 @@ class DictionaryWordWidget : AppWidgetProvider() {
         if (w == null) {
             v.setTextViewText(R.id.widget_farsi, "هنوز واژه‌ای در فرهنگ واژگان نیست")
             v.setTextViewText(R.id.widget_phonetic, "")
+            v.setViewVisibility(R.id.widget_iranian, android.view.View.GONE)
+            v.setViewVisibility(R.id.widget_speak, android.view.View.GONE)
             v.setOnClickPendingIntent(
                 R.id.widget_root,
                 PendingIntent.getActivity(
@@ -64,6 +89,31 @@ class DictionaryWordWidget : AppWidgetProvider() {
         v.setImageViewBitmap(R.id.widget_term, termBitmap(w.term, tf, WordFormat.isRtl(w)))
         v.setTextViewText(R.id.widget_farsi, w.farsi.ifBlank { w.english })
         v.setTextViewText(R.id.widget_phonetic, w.phonetic)
+
+        // نگارش دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه (به‌صورت تصویر)
+        if (w.showIranian && w.iranianWriting.isNotBlank()) {
+            v.setImageViewBitmap(R.id.widget_iranian, iranianBitmap(w.iranianWriting, base))
+            v.setViewVisibility(R.id.widget_iranian, android.view.View.VISIBLE)
+        } else {
+            v.setViewVisibility(R.id.widget_iranian, android.view.View.GONE)
+        }
+
+        // دکمهٔ تلفظ: 🔊 صدای واقعی، 🔈 تلفظ ماشینی (اگر آوانگاری یا ترجمه دارد)
+        val real = w.audioPath.isNotBlank() || w.audioUrl.startsWith("https://")
+        if (real || w.phonetic.isNotBlank() || w.farsi.isNotBlank()) {
+            v.setViewVisibility(R.id.widget_speak, android.view.View.VISIBLE)
+            v.setTextViewText(R.id.widget_speak, if (real) "🔊" else "🔈")
+            v.setOnClickPendingIntent(
+                R.id.widget_speak,
+                PendingIntent.getBroadcast(
+                    c, widgetId + 100_000,
+                    Intent(c, DictionaryWordWidget::class.java).setAction(ACTION_SPEAK).putExtra(EXTRA_WORD_ID, w.id),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+        } else {
+            v.setViewVisibility(R.id.widget_speak, android.view.View.GONE)
+        }
         v.setOnClickPendingIntent(
             R.id.widget_root,
             PendingIntent.getActivity(
@@ -73,6 +123,25 @@ class DictionaryWordWidget : AppWidgetProvider() {
             )
         )
         return v
+    }
+
+    private fun iranianBitmap(text: String, tf: Typeface): Bitmap {
+        val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            color = Color.WHITE
+            textSize = 64f
+        }
+        val width = 900
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+            .setIncludePad(false)
+            .setMaxLines(1)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .build()
+        val bmp = Bitmap.createBitmap(width, layout.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        layout.draw(Canvas(bmp))
+        return bmp
     }
 
     private fun termBitmap(text: String, tf: Typeface, rtl: Boolean): Bitmap {

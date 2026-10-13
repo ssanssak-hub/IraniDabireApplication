@@ -38,6 +38,7 @@ class PdfExportActivity : BaseDictActivity() {
     private lateinit var fontSpinner: Spinner
     private lateinit var tocCheck: CheckBox
     private lateinit var pageNoCheck: CheckBox
+    private lateinit var qrCheck: CheckBox
     private lateinit var watermarkBox: EditText
     private val fieldChecks = LinkedHashMap<String, CheckBox>()
     private lateinit var resultBox: LinearLayout
@@ -84,7 +85,7 @@ class PdfExportActivity : BaseDictActivity() {
         field("چیدمان", layoutSpinner)
 
         content.addView(label("فیلدهای نمایشی", 11.5f, secondary = true), lp(12))
-        val defaults = setOf("term", "phonetic", "farsi", "english")
+        val defaults = setOf("term", "iranianWriting", "phonetic", "farsi", "english")
         for (k in PdfOptions.FIELD_ORDER) {
             val cb = CheckBox(this).apply {
                 text = PdfOptions.fieldTitle(k)
@@ -101,8 +102,13 @@ class PdfExportActivity : BaseDictActivity() {
         pageNoCheck = CheckBox(this).apply {
             text = "شمارهٔ صفحه"; isChecked = true; textSize = 13f; setTextColor(textColor())
         }
+        qrCheck = CheckBox(this).apply {
+            text = "QR لینک دیکشنری روی صفحهٔ اول (اسکن QR ← نسخهٔ زنده)"
+            isChecked = true; textSize = 13f; setTextColor(textColor())
+        }
         content.addView(tocCheck, lp(8))
         content.addView(pageNoCheck, lp(0))
+        content.addView(qrCheck, lp(0))
         field("واترمارک", watermarkBox)
 
         makeButton = button("ساخت PDF") { generate() }
@@ -152,6 +158,21 @@ class PdfExportActivity : BaseDictActivity() {
             2 -> PdfOptions.LAYOUT_COMPACT
             else -> PdfOptions.LAYOUT_TABLE
         }
+        makeButton.isEnabled = false
+        lifecycleScope.launch {
+            // لینک QR: دیکشنری منتشر/دانلودشده ← لینک آنلاین؛ دیکشنری کوچک ← لینک فشرده؛ وگرنه بدون QR
+            var qrLink = ""
+            var qrNote = ""
+            if (qrCheck.isChecked) {
+                runSafely { DictionaryLink.forDictionary(this@PdfExportActivity, repo, item.dictionary) }
+                    .onSuccess { qrLink = it.link }
+                    .onFailure { qrNote = it.message ?: "ساخت QR ممکن نشد." }
+            }
+            build(item, fields, layout, qrLink, qrNote)
+        }
+    }
+
+    private fun build(item: DictionaryWithCount, fields: Set<String>, layout: String, qrLink: String, qrNote: String) {
         val opts = PdfOptions(
             title = titleBox.text.toString().trim().ifEmpty { item.dictionary.name },
             subtitle = subtitleBox.text.toString().trim(),
@@ -162,7 +183,8 @@ class PdfExportActivity : BaseDictActivity() {
             layout = layout,
             toc = tocCheck.isChecked,
             pageNumbers = pageNoCheck.isChecked,
-            watermark = watermarkBox.text.toString().trim()
+            watermark = watermarkBox.text.toString().trim(),
+            qrLink = qrLink
         )
         val bodyTf = if (fontSpinner.selectedItemPosition == 0) glyphTypeface else Typeface.DEFAULT
         val fileName = repo.suggestedFileName(item.dictionary, "pdf")
@@ -175,14 +197,19 @@ class PdfExportActivity : BaseDictActivity() {
                 withContext(Dispatchers.Default) {
                     val words = repo.wordsOf(item.dictionary.id)
                     val tmp = File(cacheDir, fileName)
-                    val pages = FileOutputStream(tmp).use { PdfExporter(opts, FontResolver.byKey(this@PdfExportActivity, item.dictionary.defaultFont) ?: glyphTypeface, bodyTf).export(words, it) }
+                    val pages = FileOutputStream(tmp).use { PdfExporter(opts, FontResolver.byKey(this@PdfExportActivity, item.dictionary.defaultFont) ?: glyphTypeface, bodyTf, glyphTypeface).export(words, it) }
                     val where = PdfSaver.saveToDocuments(this@PdfExportActivity, tmp, fileName)
                     Triple(tmp, pages, where)
                 }
             }
             makeButton.isEnabled = true
             resultBox.removeAllViews()
-            r.onSuccess { (file, pages, where) -> showResult(file, pages, where) }
+            r.onSuccess { (file, pages, where) ->
+                showResult(file, pages, where)
+                if (qrNote.isNotBlank()) {
+                    resultBox.addView(label("QR ساخته نشد: $qrNote", 11f, secondary = true, center = true), lp(6))
+                }
+            }
                 .onFailure { resultBox.addView(label("ساخت PDF ناموفق بود: ${it.message}", 12f, center = true)) }
         }
     }

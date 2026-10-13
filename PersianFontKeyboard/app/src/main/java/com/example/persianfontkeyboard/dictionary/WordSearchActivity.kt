@@ -1,7 +1,10 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,12 +13,18 @@ import android.text.TextWatcher
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.AdapterView
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -29,6 +38,7 @@ class WordSearchActivity : BaseDictActivity() {
         const val EXTRA_LANGUAGE = "language"
         const val EXTRA_QUERY = "query"
         const val EXTRA_FAV_ONLY = "fav_only"
+        const val EXTRA_VOICE_ONLY = "voice_only"
         private const val PREFS = "dictionary_prefs"
     }
 
@@ -50,6 +60,15 @@ class WordSearchActivity : BaseDictActivity() {
     private var scriptNames: List<String> = listOf("")
     private val repo by lazy { DictionaryRepository.get(this) }
     private val audioHelper by lazy { AudioHelper(this) }
+    private lateinit var playAllBtn: Button
+    private var pendingStart: (() -> Unit)? = null
+
+    /** اجازهٔ اعلان (اندروید ۱۳+) برای کنترل پخش پشت‌سرهم؛ با رد اجازه هم پخش شروع می‌شود. */
+    private val notifPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            pendingStart?.invoke()
+            pendingStart = null
+        }
 
     override fun screenTitle(): String = "جستجوی واژگان"
 
@@ -63,6 +82,7 @@ class WordSearchActivity : BaseDictActivity() {
             vm.language = intent.getStringExtra(EXTRA_LANGUAGE).orEmpty()
             vm.query = intent.getStringExtra(EXTRA_QUERY).orEmpty()
             vm.favOnly = intent.getBooleanExtra(EXTRA_FAV_ONLY, false)
+            vm.voiceOnly = intent.getBooleanExtra(EXTRA_VOICE_ONLY, false)
         }
 
         val content = LinearLayout(this).apply {
@@ -208,6 +228,25 @@ class WordSearchActivity : BaseDictActivity() {
             adapter.submit(vm.items.value ?: emptyList())
         })
         content.addView(toggles2, lp(0))
+
+        // --- فقط واژه‌های دارای صدا + پخش پشت‌سرهم همهٔ نتایج
+        val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        voiceRow.addView(
+            CheckBox(this).apply {
+                text = "🔊 فقط واژه‌های دارای صدا"
+                isChecked = vm.voiceOnly
+                textSize = 12f
+                setTextColor(textColor())
+                setOnCheckedChangeListener { _, v ->
+                    vm.voiceOnly = v
+                    vm.reload(autoOnline = false)
+                }
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        playAllBtn = button("▶ پخش همهٔ نتایج", filled = false) { onPlayAllClicked() }
+        voiceRow.addView(playAllBtn, LinearLayout.LayoutParams(-2, -2))
+        content.addView(voiceRow, lp(0))
 
         countLabel = label("", 11f, secondary = true)
         content.addView(countLabel, lp(2))
@@ -379,9 +418,119 @@ class WordSearchActivity : BaseDictActivity() {
         val n = vm.items.value?.size ?: 0
         val loading = vm.loading.value == true
         val scope = dictTitle?.let { "در «$it»  ·  " } ?: ""
-        countLabel.text = if (loading) "در حال جستجو…" else "$scope$n نتیجه"
-        emptyLabel.text = if (!loading && n == 0) "نتیجه‌ای پیدا نشد.\nمی‌توانید «جستجوی آنلاین» را بزنید یا واژه را اضافه کنید." else ""
+        val voiceNote = if (vm.voiceOnly) "  ·  فقط دارای صدا" else ""
+        countLabel.text = if (loading) "در حال جستجو…" else "$scope$n نتیجه$voiceNote"
+        emptyLabel.text = when {
+            loading || n > 0 -> ""
+            vm.voiceOnly -> "واژه‌ای با صدا پیدا نشد.\nبرای افزودن صدا، واژه را باز کنید و ضبط بزنید، یا از «ضبط گروهی صدا» در فرهنگ واژگان استفاده کنید."
+            else -> "نتیجه‌ای پیدا نشد.\nمی‌توانید «جستجوی آنلاین» را بزنید یا واژه را اضافه کنید."
+        }
         emptyLabel.visibility = if (emptyLabel.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    // ------------------------------------------------------------------ پخش پشت‌سرهم
+
+    private fun refreshPlayButton() {
+        if (!::playAllBtn.isInitialized) return
+        playAllBtn.text = when {
+            !WordPlaylistService.running -> "▶ پخش همهٔ نتایج"
+            WordPlaylistService.paused -> "⏹ توقف (مکث)"
+            else -> "⏹ توقف پخش"
+        }
+    }
+
+    private fun onPlayAllClicked() {
+        if (WordPlaylistService.running) {
+            WordPlaylistService.stop(this)
+            return
+        }
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        // ویجت‌های این پنجره عمداً رنگ دستی ندارند تا با تم پنجره هماهنگ بمانند
+        val gapTitles = listOf("مکث ۱ ثانیه بین واژه‌ها", "مکث ۲ ثانیه بین واژه‌ها", "مکث ۴ ثانیه بین واژه‌ها")
+        val group = RadioGroup(this)
+        gapTitles.forEachIndexed { i, t ->
+            group.addView(RadioButton(this).apply { text = t; id = 1000 + i })
+        }
+        group.check(1000 + prefs.getInt("pl_gap", 1).coerceIn(0, 2))
+        val meaningCb = CheckBox(this).apply {
+            text = "بعد از هر واژه، معنی هم خوانده شود"
+            isChecked = prefs.getBoolean("pl_meaning", false)
+        }
+        val loopCb = CheckBox(this).apply {
+            text = "پس از پایان، دوباره از اول"
+            isChecked = prefs.getBoolean("pl_loop", false)
+        }
+        val realCb = CheckBox(this).apply {
+            text = "فقط واژه‌های دارای صدای واقعی (ضبط یا لینک)"
+            isChecked = vm.voiceOnly
+        }
+        box.addView(group)
+        box.addView(meaningCb)
+        box.addView(loopCb)
+        box.addView(realCb)
+        box.addView(
+            TextView(this).apply {
+                text = "پخش در پس‌زمینه ادامه می‌یابد و از اعلان (قبلی، مکث، بعدی، توقف) قابل‌کنترل است؛ مناسب رانندگی یا پیاده‌روی."
+                textSize = 11f
+                alpha = 0.75f
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+            },
+            lp(8)
+        )
+        AlertDialog.Builder(this)
+            .setTitle("پخش پشت‌سرهم نتایج")
+            .setView(box)
+            .setPositiveButton("شروع") { _, _ ->
+                val gapIdx = (group.checkedRadioButtonId - 1000).coerceIn(0, 2)
+                prefs.edit()
+                    .putInt("pl_gap", gapIdx)
+                    .putBoolean("pl_meaning", meaningCb.isChecked)
+                    .putBoolean("pl_loop", loopCb.isChecked)
+                    .apply()
+                startPlaylist(longArrayOf(1000, 2000, 4000)[gapIdx], meaningCb.isChecked, loopCb.isChecked, realCb.isChecked)
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun startPlaylist(gapMs: Long, meaning: Boolean, loop: Boolean, realOnly: Boolean) {
+        lifecycleScope.launch {
+            // کل نتایج (نه فقط صفحهٔ اولِ نمایش‌داده‌شده)
+            val list = repo.search(
+                vm.query, vm.language, vm.pos, vm.dictId, WordPlaylistService.MAX_WORDS, 0,
+                vm.sort, vm.script, vm.favOnly, realOnly || vm.voiceOnly
+            )
+            val playable = list.filter {
+                audioHelper.hasVoice(it) || (!realOnly && (it.phonetic.isNotBlank() || it.farsi.isNotBlank()))
+            }
+            if (playable.isEmpty()) {
+                toast(
+                    if (realOnly) "در این نتایج واژه‌ای با صدای واقعی نیست."
+                    else "واژهٔ قابل‌پخشی (دارای صدا، آوانگاری یا ترجمه) نیست."
+                )
+                return@launch
+            }
+            val title = dictTitle ?: if (vm.favOnly) "علاقه‌مندی‌ها" else "نتایج جستجو"
+            val go = {
+                WordPlaylistService.start(
+                    this@WordSearchActivity, playable.map { it.id }, title, gapMs, meaning, loop
+                )
+                toast("پخش ${playable.size} واژه شروع شد؛ از اعلان می‌توانید آن را کنترل کنید.")
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this@WordSearchActivity, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingStart = go
+                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                go()
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -393,5 +542,12 @@ class WordSearchActivity : BaseDictActivity() {
         super.onResume()
         // بعد از افزودن/ویرایش/حذف واژه، فهرست تازه شود.
         if (vm.items.value != null) vm.reload(autoOnline = false)
+        WordPlaylistService.onStateChanged = { refreshPlayButton() }
+        refreshPlayButton()
+    }
+
+    override fun onPause() {
+        WordPlaylistService.onStateChanged = null
+        super.onPause()
     }
 }

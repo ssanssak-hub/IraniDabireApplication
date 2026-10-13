@@ -31,15 +31,18 @@ data class PdfOptions(
     val layout: String = LAYOUT_TABLE,
     val toc: Boolean = true,
     val pageNumbers: Boolean = true,
-    val watermark: String = ""
+    val watermark: String = "",
+    /** اگر خالی نباشد، QR این لینک روی صفحهٔ اول چاپ می‌شود تا با اسکن آن نسخهٔ زندهٔ دیکشنری گرفته شود. */
+    val qrLink: String = ""
 ) {
     companion object {
         const val LAYOUT_TABLE = "table"
         const val LAYOUT_CARD = "card"
         const val LAYOUT_COMPACT = "compact"
-        val FIELD_ORDER = listOf("term", "phonetic", "farsi", "english", "partOfSpeech", "notes", "examples", "custom")
+        val FIELD_ORDER = listOf("term", "iranianWriting", "phonetic", "farsi", "english", "partOfSpeech", "notes", "examples", "custom")
         fun fieldTitle(k: String): String = when (k) {
             "term" -> "واژه"
+            "iranianWriting" -> "دبیرهٔ ایرانی"
             "phonetic" -> "آوانگاری"
             "farsi" -> "ترجمهٔ فارسی"
             "english" -> "ترجمهٔ انگلیسی"
@@ -59,7 +62,9 @@ data class PdfOptions(
 class PdfExporter(
     private val opts: PdfOptions,
     private val glyph: Typeface,
-    private val body: Typeface
+    private val body: Typeface,
+    /** فونت نگارش دبیرهٔ ایرانی (همیشه فونت پیش‌فرض برنامه). */
+    private val iranian: Typeface = glyph
 ) {
     private val pw: Int
     private val ph: Int
@@ -185,10 +190,12 @@ class PdfExporter(
         val list = ArrayList<Col>()
         if (opts.layout == PdfOptions.LAYOUT_COMPACT) {
             if ("term" in f) list.add(Col("term", 1f))
+            if ("iranianWriting" in f) list.add(Col("iranian", 1f))
             list.add(Col("text", 3f))
             return list
         }
         if ("term" in f) list.add(Col("term", 1.2f))
+        if ("iranianWriting" in f) list.add(Col("iranian", 1.2f))
         if ("phonetic" in f) list.add(Col("phonetic", 1f))
         if ("farsi" in f) list.add(Col("farsi", 1.6f))
         if ("english" in f) list.add(Col("english", 1.2f))
@@ -209,6 +216,7 @@ class PdfExporter(
 
     private fun cellText(w: WordEntity, key: String): String = when (key) {
         "term" -> w.term
+        "iranian" -> w.iranianWriting
         "phonetic" -> w.phonetic
         "farsi" -> w.farsi
         "english" -> w.english
@@ -240,9 +248,12 @@ class PdfExporter(
         fun headerRow() {
             if (opts.layout != PdfOptions.LAYOUT_TABLE) return
             val ls = cols.mapIndexed { i, c ->
-                layoutOf(PdfOptions.fieldTitle(if (c.key == "details") "notes" else c.key).let {
-                    if (c.key == "details") "جزئیات" else it
-                }, headPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER, rtl)
+                layoutOf(
+                    when (c.key) {
+                        "details" -> "جزئیات"
+                        "iranian" -> PdfOptions.fieldTitle("iranianWriting")
+                        else -> PdfOptions.fieldTitle(c.key)
+                    }, headPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER, rtl)
             }
             val h = ls.maxOf { it.height } + 2f * pad
             pg.ensure(h)
@@ -277,6 +288,10 @@ class PdfExporter(
                             w.term, paint(glyph, base * 1.7f), colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER,
                             if (WordFormat.isRtl(w)) rtl else TextDirectionHeuristics.LTR
                         )
+                        "iranian" -> layoutOf(
+                            w.iranianWriting, paint(iranian, base * 1.5f), colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER,
+                            TextDirectionHeuristics.FIRSTSTRONG_LTR
+                        )
                         "phonetic", "english" -> layoutOf(cellText(w, c.key), bodyPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER)
                         else -> layoutOf(cellText(w, c.key), bodyPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_NORMAL)
                     }
@@ -308,9 +323,12 @@ class PdfExporter(
                 w.term, paint(glyph, base * 2.2f), inner, Layout.Alignment.ALIGN_NORMAL,
                 if (WordFormat.isRtl(w)) rtl else TextDirectionHeuristics.LTR
             ) else null
+        val iranL = if ("iranianWriting" in opts.fields && w.iranianWriting.isNotBlank())
+            layoutOf(w.iranianWriting, paint(iranian, base * 1.6f), inner, Layout.Alignment.ALIGN_NORMAL, TextDirectionHeuristics.FIRSTSTRONG_LTR)
+        else null
         val lines = ArrayList<String>()
         for (k in PdfOptions.FIELD_ORDER) {
-            if (k == "term" || k !in opts.fields) continue
+            if (k == "term" || k == "iranianWriting" || k !in opts.fields) continue
             val v = if (k == "examples") w.examples.joinToString("  |  ")
             else if (k == "custom") w.customValues().entries.joinToString("  |  ") { "${it.key}: ${it.value}" }
             else when (k) {
@@ -324,7 +342,8 @@ class PdfExporter(
         }
         val infoL = if (lines.isEmpty()) null
         else layoutOf(lines.joinToString("\n"), paint(body, base), inner, Layout.Alignment.ALIGN_NORMAL, rtl)
-        val h = (termL?.height ?: 0) + (infoL?.height ?: 0) + 3f * pad + (if (termL != null && infoL != null) 4f else 0f)
+        val h = (termL?.height ?: 0) + (iranL?.height ?: 0) + (infoL?.height ?: 0) + 3f * pad +
+            (if (termL != null && infoL != null) 4f else 0f) + (if (iranL != null) 4f else 0f)
         pg.ensure(h + 6f)
         val c = pg.canvas
         val left = margin.toFloat()
@@ -333,6 +352,10 @@ class PdfExporter(
         if (termL != null) {
             draw(pg, termL, left + 2 * pad, yy)
             yy += termL.height + 4f
+        }
+        if (iranL != null) {
+            draw(pg, iranL, left + 2 * pad, yy)
+            yy += iranL.height + 4f
         }
         if (infoL != null) draw(pg, infoL, left + 2 * pad, yy)
         pg.y += h + 6f
@@ -353,13 +376,35 @@ class PdfExporter(
         center(opts.title, base * 2.6f, true)
         if (opts.subtitle.isNotBlank()) center(opts.subtitle, base * 1.2f, false, Color.DKGRAY)
         center("${faDigits(total)} واژه", base * 1.1f, false, Color.DKGRAY)
+
+        // QR لینک دیکشنری، پایین صفحهٔ اول؛ فهرست مطالب بالاتر از آن می‌ماند
+        var reserved = 0f
+        if (opts.qrLink.isNotBlank()) {
+            try {
+                val side = minOf(150f, contentW / 3f)
+                val bmp = DictionaryLink.qrBitmap(opts.qrLink, 480)
+                val capL = layoutOf(
+                    "برای گرفتن نسخهٔ زندهٔ این دیکشنری، QR را در برنامهٔ «دبیره ایرانی» اسکن کنید",
+                    paint(body, base * 0.9f, false, Color.DKGRAY), contentW, Layout.Alignment.ALIGN_CENTER, rtl
+                )
+                val top = ph - bottom - side - capL.height - 14f
+                val left = (pw - side) / 2f
+                val qp = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+                c.drawBitmap(bmp, null, RectF(left, top, left + side, top + side), qp)
+                c.save(); c.translate(margin.toFloat(), top + side + 6f); capL.draw(c); c.restore()
+                reserved = side + capL.height + 24f
+                bmp.recycle()
+            } catch (e: Exception) {
+                reserved = 0f
+            }
+        }
         if (opts.toc && groups.isNotEmpty()) {
             y += 18f
             center("فهرست مطالب", base * 1.5f, true)
             val tp = paint(body, base * 1.1f)
             val numP = paint(body, base * 1.1f).apply { textAlign = Paint.Align.LEFT }
             for ((g, p) in groups) {
-                if (y + base * 2 > ph - bottom) break
+                if (y + base * 2 > ph - bottom - reserved) break
                 val l = layoutOf(g, tp, contentW / 2, Layout.Alignment.ALIGN_NORMAL, rtl)
                 c.save(); c.translate(pw - margin - contentW / 2f, y); l.draw(c); c.restore()
                 c.drawText(faDigits(p), margin + contentW / 2f - 40f, y + base * 1.1f, numP)

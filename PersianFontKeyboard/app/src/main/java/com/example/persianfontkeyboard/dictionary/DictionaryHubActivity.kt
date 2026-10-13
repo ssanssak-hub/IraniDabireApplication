@@ -77,7 +77,7 @@ class DictionaryHubActivity : BaseDictActivity() {
                     .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_CREATE)
             )
         }
-        tile("📄", "ساخت PDF", "خروجی PDF از دیکشنری با فونت باستانی") {
+        tile("📄", "ساخت PDF", "خروجی PDF با ستون دبیرهٔ ایرانی و QR نسخهٔ زنده") {
             startActivity(Intent(this, PdfExportActivity::class.java))
         }
         tile("📤", "ارسال‌های من", "صف ارسال، وضعیت تأیید و دلیل رد واژه‌ها") {
@@ -99,6 +99,17 @@ class DictionaryHubActivity : BaseDictActivity() {
                 Intent(this, MyDictionariesActivity::class.java)
                     .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_LINK_MENU)
             )
+        }
+        tile("🎙", "ضبط گروهی صدا", "واژه‌های بی‌صدای یک دیکشنری را پشت‌سرهم و با یک دکمه صداگذاری کنید") {
+            startActivity(Intent(this, BatchRecordActivity::class.java))
+        }
+        tile("🔊", "واژه‌های دارای صدا", "فقط تلفظ‌های ضبط‌شده را مرور کنید یا پشت‌سرهم گوش دهید") {
+            startActivity(
+                Intent(this, WordSearchActivity::class.java).putExtra(WordSearchActivity.EXTRA_VOICE_ONLY, true)
+            )
+        }
+        tile("🧩", "ادغام و واژه‌های تکراری", "ادغام دو دیکشنری و پیدا کردن واژه‌های تکراری با پیشنهاد حذف یا ادغام") {
+            startActivity(Intent(this, DictionaryMergeActivity::class.java))
         }
         tile("🗣", "موتور گفتار", "تغییر صدا، سرعت و زبان تلفظ ماشینی واژه‌ها") {
             startActivity(Intent(this, SpeechEngineActivity::class.java))

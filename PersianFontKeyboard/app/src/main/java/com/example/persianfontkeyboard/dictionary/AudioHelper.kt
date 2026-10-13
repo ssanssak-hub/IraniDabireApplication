@@ -37,29 +37,44 @@ class AudioHelper(private val ctx: Context) {
     fun hasVoice(w: WordEntity): Boolean =
         w.audioPath.isNotBlank() || w.audioUrl.startsWith("https://")
 
-    /** پخش هوشمند: صدای دستی، بعد لینک، بعد موتور گفتار. slow = پخش آهسته برای یادگیری تلفظ. */
-    fun playWord(w: WordEntity, onError: (String) -> Unit, slow: Boolean = false) {
+    /**
+     * پخش هوشمند: صدای دستی، بعد لینک، بعد موتور گفتار. slow = پخش آهسته برای یادگیری تلفظ.
+     * onDone (اختیاری): وقتی پخش تمام شد صدا زده می‌شود (روی نخ اصلی؛ true = بی‌خطا). اگر پخش با
+     * پخش یا stop() دیگری قطع شود، onDone صدا زده نمی‌شود.
+     */
+    fun playWord(
+        w: WordEntity,
+        onError: (String) -> Unit,
+        slow: Boolean = false,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
         val f = AudioStore.file(ctx, w.audioPath)
         when {
-            f != null -> playFile(f, onError, slow)
-            w.audioUrl.startsWith("https://") -> playUrl(w.audioUrl, onError, slow)
-            else -> speakWord(w, onError, slow)
+            f != null -> playFile(f, onError, slow, onDone)
+            w.audioUrl.startsWith("https://") -> playUrl(w.audioUrl, onError, slow, onDone)
+            else -> speakWord(w, onError, slow, onDone)
         }
     }
 
-    fun playFile(f: File, onError: (String) -> Unit, slow: Boolean = false) {
-        startPlayer(onError, slow) { it.setDataSource(f.absolutePath) }
+    fun playFile(f: File, onError: (String) -> Unit, slow: Boolean = false, onDone: ((Boolean) -> Unit)? = null) {
+        startPlayer(onError, slow, onDone) { it.setDataSource(f.absolutePath) }
     }
 
-    fun playUrl(url: String, onError: (String) -> Unit, slow: Boolean = false) {
+    fun playUrl(url: String, onError: (String) -> Unit, slow: Boolean = false, onDone: ((Boolean) -> Unit)? = null) {
         if (!url.startsWith("https://")) {
             onError("فقط نشانی امن (https) پخش می‌شود.")
+            onDone?.invoke(false)
             return
         }
-        startPlayer(onError, slow) { it.setDataSource(url) }
+        startPlayer(onError, slow, onDone) { it.setDataSource(url) }
     }
 
-    private fun startPlayer(onError: (String) -> Unit, slow: Boolean, source: (MediaPlayer) -> Unit) {
+    private fun startPlayer(
+        onError: (String) -> Unit,
+        slow: Boolean,
+        onDone: ((Boolean) -> Unit)?,
+        source: (MediaPlayer) -> Unit
+    ) {
         stop()
         try {
             player = MediaPlayer().apply {
@@ -78,10 +93,19 @@ class AudioHelper(private val ctx: Context) {
                     }
                     mp.start()
                 }
-                setOnCompletionListener { stopPlayer() }
-                setOnErrorListener { _, _, _ ->
+                setOnCompletionListener { mp ->
+                    // اگر در این فاصله پخش دیگری شروع شده، این تماس دیگر معتبر نیست
+                    val mine = player === mp
                     stopPlayer()
-                    onError("فایل صوتی پخش نشد.")
+                    if (mine) onDone?.invoke(true)
+                }
+                setOnErrorListener { mp, _, _ ->
+                    val mine = player === mp
+                    stopPlayer()
+                    if (mine) {
+                        onError("فایل صوتی پخش نشد.")
+                        onDone?.invoke(false)
+                    }
                     true
                 }
                 prepareAsync()
@@ -89,31 +113,60 @@ class AudioHelper(private val ctx: Context) {
         } catch (e: Exception) {
             stopPlayer()
             onError("فایل صوتی پخش نشد.")
+            onDone?.invoke(false)
         }
     }
 
     // ------------------------------------------------------------------ موتور گفتار
 
-    fun speakWord(w: WordEntity, onError: (String) -> Unit, slow: Boolean = false) =
-        speakPlan(SpeechSettings.plan(ctx, w.phonetic, w.farsi), onError, slow)
+    fun speakWord(
+        w: WordEntity,
+        onError: (String) -> Unit,
+        slow: Boolean = false,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = speakPlan(SpeechSettings.plan(ctx, w.phonetic, w.farsi), onError, slow, onDone)
 
-    fun speakPlan(plan: SpeechSettings.Plan?, onError: (String) -> Unit, slow: Boolean = false) {
+    /** خواندن «ترجمهٔ فارسی» واژه با موتور گفتار (برای پخش پشت‌سرهم: واژه، بعد معنی). */
+    fun speakMeaning(w: WordEntity, onError: (String) -> Unit, onDone: ((Boolean) -> Unit)? = null) {
+        val text = PhoneticPrep.cleanFarsi(w.farsi.ifBlank { w.english })
+        if (text.isBlank()) {
+            onDone?.invoke(true)
+            return
+        }
+        val farsi = w.farsi.isNotBlank()
+        speakPlan(SpeechSettings.Plan(text, if (farsi) "fa" else "en", farsi), onError, false, onDone)
+    }
+
+    fun speakPlan(
+        plan: SpeechSettings.Plan?,
+        onError: (String) -> Unit,
+        slow: Boolean = false,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
         if (plan == null) {
             onError("برای تلفظ ماشینی، آوانگاری یا ترجمهٔ فارسی لازم است.")
+            onDone?.invoke(false)
             return
         }
         stopPlayer()
-        withTts(onError) { t ->
+        // پخش تازه، تماس‌های پایان پخش‌های قبلیِ قطع‌شده را بی‌اثر می‌کند
+        dropPlaybackCallbacks()
+        withTts({ msg -> onError(msg); onDone?.invoke(false) }) { t ->
             val err = applyVoice(t, plan)
             if (err != null) {
                 onError(err)
+                onDone?.invoke(false)
                 return@withTts
             }
             val rate = (SpeechSettings.rate(ctx) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
             t.setSpeechRate(rate)
             t.setPitch(SpeechSettings.pitch(ctx))
-            if (t.speak(plan.text, TextToSpeech.QUEUE_FLUSH, null, "word") == TextToSpeech.ERROR) {
+            val id = "word_${System.nanoTime()}"
+            if (onDone != null) utteranceDone[id] = onDone
+            if (t.speak(plan.text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
+                utteranceDone.remove(id)
                 onError("پخش با موتور گفتار ناموفق بود.")
+                onDone?.invoke(false)
             }
         }
     }
@@ -221,6 +274,11 @@ class AudioHelper(private val ctx: Context) {
         else TextToSpeech(ctx.applicationContext, listener, wanted)
     }
 
+    /** فقط تماس‌های پخش واژه حذف می‌شوند، نه تماس‌های «ساخت فایل صوتی». */
+    private fun dropPlaybackCallbacks() {
+        for (k in utteranceDone.keys.toList()) if (k.startsWith("word_")) utteranceDone.remove(k)
+    }
+
     private fun shutdownTts() {
         try {
             tts?.stop()
@@ -240,9 +298,10 @@ class AudioHelper(private val ctx: Context) {
         player = null
     }
 
-    /** هر صدایی که در حال پخش است را قطع می‌کند. */
+    /** هر صدایی که در حال پخش است را قطع می‌کند (تماس‌های پایانِ پخش دیگر صدا زده نمی‌شوند). */
     fun stop() {
         stopPlayer()
+        dropPlaybackCallbacks()
         try {
             tts?.stop()
         } catch (_: Exception) {

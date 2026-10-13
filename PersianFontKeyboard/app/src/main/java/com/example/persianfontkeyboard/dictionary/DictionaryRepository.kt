@@ -28,6 +28,42 @@ class ImportPreview(
     val name: String
 )
 
+/** نتیجهٔ ادغام دو دیکشنری. */
+class MergeResult(val added: Int, val merged: Int)
+
+/** چند واژهٔ تکراری (هم‌کلید) که ممکن است در یک یا چند دیکشنری باشند. */
+class DuplicateGroup(val key: String, val words: List<WordEntity>) {
+    /** واژه‌ای که بهتر است بماند: کامل‌ترین (صدا، نگارش ایرانی، فیلدهای پُر)، با تساوی قدیمی‌ترین. */
+    val best: WordEntity = words.maxWithOrNull(
+        compareBy<WordEntity>({ DuplicateScoring.score(it) }, { -it.createdAt })
+    ) ?: words.first()
+
+    /** محتوای همهٔ نسخه‌ها یکی است؛ پس «حذف» کافی است و ادغام فایده‌ای ندارد. */
+    val identical: Boolean = words.map { DuplicateScoring.fingerprint(it) }.distinct().size == 1
+
+    val dictionaryIds: Set<String> = words.map { it.dictionaryId }.toSet()
+}
+
+object DuplicateScoring {
+    fun score(w: WordEntity): Int {
+        var s = 0
+        if (w.audioPath.isNotBlank()) s += 6
+        if (w.audioUrl.isNotBlank()) s += 3
+        if (w.iranianWriting.isNotBlank()) s += 3
+        for (f in listOf(w.farsi, w.english, w.phonetic, w.partOfSpeech, w.etymology, w.notes, w.imageUrl)) {
+            if (f.isNotBlank()) s += 2
+        }
+        s += minOf(w.examples.size, 3) + minOf(w.synonyms.size, 3) + minOf(w.antonyms.size, 3)
+        if (w.custom.isNotBlank()) s += 1
+        return s
+    }
+
+    /** اثر انگشت محتوا: فیلدهای معنایی نرمال‌شده. */
+    fun fingerprint(w: WordEntity): String =
+        listOf(w.farsi, w.english, w.phonetic, w.partOfSpeech, w.iranianWriting)
+            .joinToString("|") { TextNormalizer.normalize(it) }
+}
+
 /** تنها نقطهٔ دسترسی به داده‌های محلی (Room). اول محلی، بعد آنلاین. */
 class DictionaryRepository private constructor(private val app: Context) {
 
@@ -128,7 +164,8 @@ class DictionaryRepository private constructor(private val app: Context) {
         offset: Int,
         sort: Int = 0,
         script: String = "",
-        favOnly: Boolean = false
+        favOnly: Boolean = false,
+        voiceOnly: Boolean = false
     ): List<WordEntity> {
         val q = TextNormalizer.normalize(query).replace("%", "").replace("_", "")
         val dbSort = if (sort == SORT_RELEVANCE) 0 else sort
@@ -136,13 +173,14 @@ class DictionaryRepository private constructor(private val app: Context) {
         var rows: List<WordEntity>? = null
         if (q.isNotEmpty()) {
             rows = try {
-                ftsSearch(q, language, pos, dictId, script, favOnly, dbSort, limit, offset)
+                ftsSearch(q, language, pos, dictId, script, favOnly, voiceOnly, dbSort, limit, offset)
             } catch (e: Exception) {
                 null
             }
         }
         val result = rows ?: wordDao.search(
-            q, dictId, language, pos, script, if (favOnly) 1 else 0, dbSort, PERSIAN_ALPHABET, limit, offset
+            q, dictId, language, pos, script, if (favOnly) 1 else 0, if (voiceOnly) 1 else 0,
+            dbSort, PERSIAN_ALPHABET, limit, offset
         )
         return if (sort == SORT_RELEVANCE && q.isNotEmpty()) {
             SearchRanker.get(app).rank(q, result, wordDao.favoriteIds().toSet())
@@ -190,7 +228,7 @@ class DictionaryRepository private constructor(private val app: Context) {
     /** null = FTS برای این جستجو کاربرد ندارد (یا نتیجه‌ای نداشت) و باید LIKE استفاده شود. */
     private suspend fun ftsSearch(
         q: String, lang: String, pos: String, dictId: String, script: String,
-        fav: Boolean, sort: Int, limit: Int, offset: Int
+        fav: Boolean, voice: Boolean, sort: Int, limit: Int, offset: Int
     ): List<WordEntity>? = withContext(Dispatchers.IO) {
         val tokens = q.split(Regex("[^\\p{L}\\p{N}\\u0080-\\uFFFF]+")).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return@withContext null
@@ -199,9 +237,13 @@ class DictionaryRepository private constructor(private val app: Context) {
         val sql = "SELECT * FROM words WHERE rowid IN (SELECT docid FROM word_fts WHERE word_fts MATCH ?) " +
             "AND (? = '' OR dictionaryId = ?) AND (? = '' OR language = ?) AND (? = '' OR partOfSpeech = ?) " +
             "AND (? = '' OR script = ?) AND (? = 0 OR id IN (SELECT wordId FROM favorites)) " +
+            "AND (? = 0 OR audioPath != '' OR audioUrl LIKE 'https://%') " +
             "ORDER BY ${orderSql(sort)} LIMIT ? OFFSET ?"
         fun args(l: Int, o: Int): Array<Any?> =
-            arrayOf(match, dictId, dictId, lang, lang, pos, pos, script, script, if (fav) 1 else 0, l, o)
+            arrayOf(
+                match, dictId, dictId, lang, lang, pos, pos, script, script,
+                if (fav) 1 else 0, if (voice) 1 else 0, l, o
+            )
         val rows = wordDao.raw(SimpleSQLiteQuery(sql, args(limit, offset)))
         when {
             rows.isNotEmpty() -> rows
@@ -675,6 +717,184 @@ class DictionaryRepository private constructor(private val app: Context) {
     suspend fun cleanupAudio() = withContext(Dispatchers.IO) {
         AudioStore.cleanOrphans(app, wordDao.audioPaths().toSet())
     }
+
+    // ------------------------------------------------------------------ صدا (فیلتر، ضبط گروهی، واژهٔ روز)
+
+    /** آیا واژه صدای واقعی دارد (فایل دستیِ موجود یا لینک https)؟ */
+    fun hasRealVoice(w: WordEntity): Boolean =
+        (w.audioPath.isNotBlank() && AudioStore.exists(app, w.audioPath)) || w.audioUrl.startsWith("https://")
+
+    /** واژه‌های بی‌صدای یک دیکشنری (برای ضبط گروهی). */
+    suspend fun wordsWithoutVoice(dictId: String): List<WordEntity> = withContext(Dispatchers.IO) {
+        wordDao.allIn(dictId).filter { !hasRealVoice(it) }
+    }
+
+    /** (تعداد دارای صدا، کل واژه‌ها) */
+    suspend fun voiceCounts(dictId: String): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val all = wordDao.allIn(dictId)
+        all.count { hasRealVoice(it) } to all.size
+    }
+
+    /** فایل ضبط‌شده (موقت) را به واژه وصل می‌کند و صدای قبلی را پاک می‌کند. واژهٔ تازه را برمی‌گرداند. */
+    suspend fun attachVoice(wordId: String, tmp: java.io.File): WordEntity? = withContext(Dispatchers.IO) {
+        val w = wordDao.byId(wordId)
+        if (w == null) {
+            tmp.delete()
+            return@withContext null
+        }
+        val name = AudioStore.adopt(app, tmp)
+        if (w.audioPath.isNotBlank()) AudioStore.delete(app, w.audioPath)
+        val updated = w.copy(audioPath = name, updatedAt = System.currentTimeMillis())
+        wordDao.insert(updated)
+        updated
+    }
+
+    /**
+     * بهترین واژهٔ دیکشنری برای یک واژهٔ کاربردی (واژهٔ روز): نسخه‌ای که صدا یا نگارش دبیرهٔ ایرانی دارد
+     * در اولویت است. اگر هیچ واژه‌ای با این شکل در دیکشنری‌ها نبود، null.
+     */
+    suspend fun bestMatchForTerm(term: String, script: String): WordEntity? = withContext(Dispatchers.IO) {
+        val k = TextNormalizer.normalize(term)
+        if (k.isEmpty()) return@withContext null
+        wordDao.byTermKey(k)
+            .filter { it.script == script || it.script.isBlank() }
+            .maxWithOrNull(compareBy<WordEntity> { DuplicateScoring.score(it) })
+    }
+
+    // ------------------------------------------------------------------ تکراری‌ها و ادغام
+
+    private fun dupKey(w: WordEntity) = w.termKey + "|" + w.language
+
+    /** گروه‌های واژهٔ تکراری میان (و داخل) دیکشنری‌های داده‌شده. فقط گروه‌های دست‌کم دوعضوی. */
+    suspend fun findDuplicateGroups(dictIds: List<String>): List<DuplicateGroup> = withContext(Dispatchers.IO) {
+        if (dictIds.isEmpty()) return@withContext emptyList<DuplicateGroup>()
+        val all = ArrayList<WordEntity>()
+        dictIds.chunked(400).forEach { all.addAll(wordDao.allInDictionaries(it)) }
+        all.groupBy { dupKey(it) }
+            .filterValues { it.size >= 2 }
+            .map { (k, v) -> DuplicateGroup(k, v) }
+            .sortedBy { it.best.termKey }
+    }
+
+    private fun mergedWord(keep: WordEntity, others: List<WordEntity>): WordEntity {
+        fun pick(sel: (WordEntity) -> String): String =
+            sel(keep).ifBlank { others.map(sel).firstOrNull { it.isNotBlank() }.orEmpty() }
+
+        fun union(sel: (WordEntity) -> List<String>): List<String> =
+            (sel(keep) + others.flatMap(sel)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+        val notes = (listOf(keep.notes) + others.map { it.notes })
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        val custom = LinkedHashMap<String, String>()
+        for (o in others.reversed()) custom.putAll(o.customValues().filterValues { it.isNotBlank() })
+        custom.putAll(keep.customValues().filterValues { it.isNotBlank() })
+        return keep.copy(
+            farsi = pick { it.farsi },
+            english = pick { it.english },
+            phonetic = pick { it.phonetic },
+            partOfSpeech = pick { it.partOfSpeech },
+            etymology = pick { it.etymology },
+            notes = notes,
+            examples = union { it.examples },
+            synonyms = union { it.synonyms },
+            antonyms = union { it.antonyms },
+            tags = union { it.tags },
+            imageUrl = pick { it.imageUrl },
+            audioUrl = pick { it.audioUrl },
+            iranianWriting = pick { it.iranianWriting },
+            custom = CustomFieldsJson.valuesToJson(custom)
+        )
+    }
+
+    /**
+     * یک گروه تکراری را حل می‌کند: واژهٔ keepId می‌ماند و بقیه حذف می‌شوند.
+     * mergeFields = true: فیلدهای خالی (و فهرست‌ها، یادداشت، صدا، نگارش ایرانی) از نسخه‌های حذف‌شده به نسخهٔ مانده منتقل می‌شود.
+     * تعداد واژه‌های حذف‌شده را برمی‌گرداند.
+     */
+    suspend fun resolveDuplicates(group: DuplicateGroup, keepId: String, mergeFields: Boolean): Int =
+        withContext(Dispatchers.IO) {
+            val keep = group.words.firstOrNull { it.id == keepId } ?: return@withContext 0
+            val others = group.words.filter { it.id != keepId }
+            if (others.isEmpty()) return@withContext 0
+            var result = if (mergeFields) mergedWord(keep, others) else keep
+            // صدا: اگر نسخهٔ مانده صدا ندارد، کپی مستقلی از صدای یکی از نسخه‌های حذف‌شونده می‌گیرد
+            if (result.audioPath.isBlank() || !AudioStore.exists(app, result.audioPath)) {
+                val donor = others.firstOrNull { it.audioPath.isNotBlank() && AudioStore.exists(app, it.audioPath) }
+                if (donor != null) {
+                    val dup = AudioStore.duplicate(app, donor.audioPath)
+                    if (dup.isNotBlank()) result = result.copy(audioPath = dup)
+                }
+            }
+            val otherIds = others.map { it.id }.toSet()
+            val wasFavorite = wordDao.favoriteIds().any { it in otherIds }
+            val extra = (others.flatMap { it.searchTerms } + keep.searchTerms)
+            val finalWord = (if (mergeFields) result.reindexed(extra) else result)
+                .copy(updatedAt = System.currentTimeMillis())
+            wordDao.insert(finalWord)
+            if (wasFavorite) wordDao.addFavorite(FavoriteEntity(keep.id))
+            for (o in others) {
+                wordDao.removeFavorite(o.id)
+                deleteWord(o.id)
+            }
+            others.size
+        }
+
+    /**
+     * ادغام دیکشنری مبدأ در مقصد (مقصد باید قابل‌ویرایش باشد): واژهٔ تازه کپی می‌شود (با صدای مستقل)،
+     * واژهٔ هم‌کلید با نسخهٔ مقصد ادغام می‌شود. با deleteSource، دیکشنری مبدأ (اگر قابل‌ویرایش باشد) پاک می‌شود.
+     */
+    suspend fun mergeDictionaries(sourceId: String, targetId: String, deleteSource: Boolean): MergeResult =
+        withContext(Dispatchers.IO) {
+            if (sourceId == targetId) throw IllegalArgumentException("دو دیکشنری باید متفاوت باشند.")
+            val src = dictDao.byId(sourceId) ?: throw IllegalStateException("دیکشنری مبدأ پیدا نشد.")
+            val dst = dictDao.byId(targetId) ?: throw IllegalStateException("دیکشنری مقصد پیدا نشد.")
+            if (!dst.canEdit()) throw IllegalStateException("دیکشنری مقصد باید شخصی یا واردشده (قابل‌ویرایش) باشد.")
+            val now = System.currentTimeMillis()
+            val targetByKey = LinkedHashMap<String, WordEntity>()
+            for (w in wordDao.allIn(targetId)) if (w.termKey.isNotEmpty()) targetByKey.putIfAbsent(dupKey(w), w)
+            val pending = LinkedHashMap<String, WordEntity>()
+            var added = 0
+            var merged = 0
+            for (w in wordDao.allIn(sourceId)) {
+                val key = dupKey(w)
+                val existing = if (w.termKey.isEmpty()) null else targetByKey[key]
+                if (existing != null) {
+                    var m = mergedWord(existing, listOf(w))
+                    if ((m.audioPath.isBlank() || !AudioStore.exists(app, m.audioPath)) && w.audioPath.isNotBlank()) {
+                        val dup = AudioStore.duplicate(app, w.audioPath)
+                        if (dup.isNotBlank()) m = m.copy(audioPath = dup)
+                    }
+                    val fin = m.reindexed(existing.searchTerms + w.searchTerms).copy(updatedAt = now)
+                    pending[fin.id] = fin
+                    targetByKey[key] = fin
+                    merged++
+                } else {
+                    val copy = w.copy(
+                        id = UUID.randomUUID().toString(),
+                        dictionaryId = targetId,
+                        createdAt = now,
+                        updatedAt = now,
+                        audioPath = AudioStore.duplicate(app, w.audioPath)
+                    )
+                    pending[copy.id] = copy
+                    if (copy.termKey.isNotEmpty()) targetByKey.putIfAbsent(key, copy)
+                    added++
+                }
+            }
+            wordDao.insertAll(pending.values.toList())
+            // فیلدهای سفارشی مبدأ که مقصد ندارد اضافه می‌شود تا مقدارها دیده شوند
+            val dstFields = CustomFieldsJson.parseFields(dst.customFields)
+            val missing = CustomFieldsJson.parseFields(src.customFields).filter { f -> dstFields.none { it.name == f.name } }
+            dictDao.upsert(
+                dst.copy(
+                    updatedAt = now,
+                    customFields = if (missing.isEmpty()) dst.customFields
+                    else CustomFieldsJson.fieldsToJson(dstFields + missing)
+                )
+            )
+            if (deleteSource && src.canEdit()) deleteDictionary(sourceId)
+            MergeResult(added, merged)
+        }
 
     fun suggestedFileName(d: DictionaryEntity, ext: String = "json"): String {
         val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())

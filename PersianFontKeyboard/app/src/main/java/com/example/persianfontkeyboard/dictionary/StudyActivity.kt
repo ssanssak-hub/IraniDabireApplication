@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -44,7 +45,7 @@ object StudyStore {
     }
 }
 
-/** تمرین و یادگیری: فلش‌کارت، آزمون چندگزینه‌ای و تمرین ترجمه. */
+/** تمرین و یادگیری: فلش‌کارت، آزمون چندگزینه‌ای، تمرین ترجمه و تمرین شنیداری. */
 class StudyActivity : BaseDictActivity() {
 
     private lateinit var repo: DictionaryRepository
@@ -55,6 +56,13 @@ class StudyActivity : BaseDictActivity() {
     private var idx = 0
     private var score = 0
     private var mode = 0
+    private var realVoiceOnly = false
+
+    private companion object {
+        const val MODE_LISTEN_MEANING = 3
+        const val MODE_LISTEN_WORD = 4
+        fun isListening(m: Int) = m == MODE_LISTEN_MEANING || m == MODE_LISTEN_WORD
+    }
     private val audio by lazy { AudioHelper(this) }
 
     override fun screenTitle(): String = "تمرین و یادگیری"
@@ -79,7 +87,28 @@ class StudyActivity : BaseDictActivity() {
     private fun showSetup() {
         area.removeAllViews()
         val dictSpinner = spinner(listOf("همهٔ دیکشنری‌ها", "★ علاقه‌مندی‌ها") + dicts.map { it.dictionary.name })
-        val modeSpinner = spinner(listOf("فلش‌کارت (مرور با فاصله‌گذاری)", "آزمون چندگزینه‌ای", "تمرین ترجمه (نوشتن آوانگاری)"))
+        val modeSpinner = spinner(
+            listOf(
+                "فلش‌کارت (مرور با فاصله‌گذاری)",
+                "آزمون چندگزینه‌ای",
+                "تمرین ترجمه (نوشتن آوانگاری)",
+                "🎧 شنیداری: تلفظ را بشنو، معنی را انتخاب کن",
+                "🎧 شنیداری: تلفظ را بشنو، واژه را انتخاب کن"
+            )
+        )
+        val realVoiceCb = CheckBox(this).apply {
+            text = "فقط واژه‌های دارای صدای واقعی (ضبط‌شده یا لینک)"
+            textSize = 12f
+            setTextColor(textColor())
+            isChecked = realVoiceOnly
+            visibility = View.GONE
+        }
+        modeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                realVoiceCb.visibility = if (isListening(pos)) View.VISIBLE else View.GONE
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
         val countSpinner = spinner(listOf("۱۰ واژه", "۲۰ واژه", "۳۰ واژه"))
         val stats = label("", 12f, secondary = true, center = true)
 
@@ -87,6 +116,7 @@ class StudyActivity : BaseDictActivity() {
         area.addView(dictSpinner, lp(3))
         area.addView(label("نوع تمرین", 11.5f, secondary = true), lp(10))
         area.addView(modeSpinner, lp(3))
+        area.addView(realVoiceCb, lp(4))
         area.addView(label("تعداد", 11.5f, secondary = true), lp(10))
         area.addView(countSpinner, lp(3))
         area.addView(stats, lp(14))
@@ -110,6 +140,7 @@ class StudyActivity : BaseDictActivity() {
         }
         area.addView(button("شروع") {
             mode = modeSpinner.selectedItemPosition
+            realVoiceOnly = realVoiceCb.isChecked
             start(selectedDict(), (countSpinner.selectedItemPosition + 1) * 10, favSelected())
         }, lp(10))
         area.addView(
@@ -120,13 +151,24 @@ class StudyActivity : BaseDictActivity() {
 
     private fun start(dictId: String, count: Int, fav: Boolean = false) {
         lifecycleScope.launch {
-            var all = repo.search("", "", "", dictId, 600, 0, 0, "", fav).filter { it.farsi.isNotBlank() }
+            val listening = isListening(mode)
+            var all = repo.search(
+                "", "", "", dictId, 600, 0, 0, "", fav,
+                voiceOnly = listening && realVoiceOnly
+            ).filter { it.farsi.isNotBlank() }
             if (mode == 2) all = all.filter { it.phonetic.isNotBlank() }
-            val need = if (mode == 1) 4 else 1
+            // تمرین شنیداری: هر واژه باید چیزی برای پخش داشته باشد (صدای واقعی یا آوانگاری برای تلفظ ماشینی)
+            if (listening) all = all.filter { audio.hasVoice(it) || (!realVoiceOnly && it.phonetic.isNotBlank()) }
+            val need = if (mode == 1 || listening) 4 else 1
             if (all.size < need) {
                 toast(
-                    if (mode == 2) "برای این تمرین واژه‌هایی با آوانگاری لازم است."
-                    else "واژهٔ کافی برای این تمرین نیست."
+                    when {
+                        listening && realVoiceOnly ->
+                            "برای تمرین شنیداری دست‌کم ۴ واژهٔ دارای صدای واقعی لازم است. می‌توانید در «ضبط گروهی صدا» صدا اضافه کنید."
+                        listening -> "برای تمرین شنیداری دست‌کم ۴ واژهٔ دارای صدا یا آوانگاری لازم است."
+                        mode == 2 -> "برای این تمرین واژه‌هایی با آوانگاری لازم است."
+                        else -> "واژهٔ کافی برای این تمرین نیست."
+                    }
                 )
                 return@launch
             }
@@ -198,6 +240,8 @@ class StudyActivity : BaseDictActivity() {
         when (mode) {
             0 -> flash(w)
             1 -> quiz(w)
+            MODE_LISTEN_MEANING -> listen(w, pickWord = false)
+            MODE_LISTEN_WORD -> listen(w, pickWord = true)
             else -> translate(w)
         }
     }
@@ -243,6 +287,72 @@ class StudyActivity : BaseDictActivity() {
             area.addView(b, lp(6))
         }
         area.addView(feedback, lp(10))
+    }
+
+    /**
+     * تمرین شنیداری: تلفظ واژه خودکار پخش می‌شود و کاربر
+     *  - pickWord = false: معنی درست را از میان گزینه‌ها انتخاب می‌کند،
+     *  - pickWord = true: واژهٔ درست (با خط خودش) را از میان گزینه‌ها انتخاب می‌کند.
+     */
+    private fun listen(w: WordEntity, pickWord: Boolean) {
+        val real = audio.hasVoice(w)
+        area.addView(
+            label(
+                if (pickWord) "تلفظ را بشنوید و واژهٔ درست را انتخاب کنید" else "تلفظ را بشنوید و معنی درست را انتخاب کنید",
+                13f, center = true
+            ),
+            lp(10)
+        )
+        val playRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        playRow.addView(button(if (real) "🔊 پخش دوباره" else "🔈 پخش دوباره") { audio.playWord(w, { toast(it) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+        playRow.addView(button("🐢 آهسته", filled = false) { audio.playWord(w, { toast(it) }, slow = true) }, LinearLayout.LayoutParams(0, -2, 1f))
+        area.addView(playRow, lp(8))
+        if (!real) {
+            area.addView(label("(تلفظ ماشینی تقریبی است؛ با ضبط صدای واقعی دقیق‌تر می‌شود)", 10.5f, secondary = true, center = true), lp(2))
+        }
+
+        val feedback = label("", 13f, bold = true, center = true)
+        val buttons = ArrayList<Button>()
+        fun submit(ok: Boolean, answer: String) {
+            record(w, ok)
+            buttons.forEach { it.isEnabled = false }
+            feedback.text = if (ok) "درست ✓" else "نادرست ✗  —  پاسخ: $answer"
+            area.addView(termView(w), lp(10))
+            if (pickWord) area.addView(label(w.farsi, 18f, bold = true, center = true), lp(8))
+            if (w.phonetic.isNotBlank()) area.addView(label(w.phonetic, 14f, secondary = true, center = true), lp(2))
+            area.addView(nextButton(), lp(10))
+        }
+
+        if (pickWord) {
+            val candidates = pool.filter { it.id != w.id && it.term != w.term }
+            val sameScript = candidates.filter { it.script == w.script }.distinctBy { it.term }
+            val others = (if (sameScript.size >= 3) sameScript else candidates.distinctBy { it.term }).shuffled().take(3)
+            for (opt in (others + w).shuffled()) {
+                val b = button(opt.term, filled = false) { submit(opt.id == w.id, w.term) }
+                b.typeface = FontResolver.forWord(
+                    this, opt, dicts.firstOrNull { it.dictionary.id == opt.dictionaryId }?.dictionary?.defaultFont, glyphTypeface
+                )
+                b.textSize = 22f
+                b.textDirection = if (WordFormat.isRtl(opt)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                buttons.add(b)
+                area.addView(b, lp(6))
+            }
+        } else {
+            val others = pool.filter { it.farsi != w.farsi }.map { it.farsi }.distinct().shuffled().take(3)
+            for (opt in (others + w.farsi).shuffled()) {
+                val b = button(opt, filled = false) { submit(opt == w.farsi, w.farsi) }
+                buttons.add(b)
+                area.addView(b, lp(6))
+            }
+        }
+        area.addView(feedback, lp(10))
+
+        // پخش خودکار (کمی صبر تا صفحه و موتور گفتار آماده شوند)
+        area.postDelayed({
+            if (!isFinishing && !isDestroyed && queue.getOrNull(idx) === w && isListening(mode)) {
+                audio.playWord(w, { toast(it) })
+            }
+        }, 350)
     }
 
     private fun translate(w: WordEntity) {

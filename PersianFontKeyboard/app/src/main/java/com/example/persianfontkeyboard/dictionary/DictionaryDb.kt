@@ -258,6 +258,7 @@ interface WordDao {
             "(:pos = '' OR partOfSpeech = :pos) AND " +
             "(:script = '' OR script = :script) AND " +
             "(:fav = 0 OR id IN (SELECT wordId FROM favorites)) AND " +
+            "(:voice = 0 OR audioPath != '' OR audioUrl LIKE 'https://%') AND " +
             "(:q = '' OR searchBlob LIKE '%' || :q || '%') " +
             "ORDER BY " +
             "CASE WHEN :sort = 2 THEN createdAt END DESC, " +
@@ -275,6 +276,7 @@ interface WordDao {
         pos: String,
         script: String,
         fav: Int,
+        voice: Int,
         sort: Int,
         alpha: String,
         limit: Int,
@@ -290,6 +292,14 @@ interface WordDao {
 
     @Query("SELECT * FROM words WHERE dictionaryId = :dictId AND audioPath != ''")
     suspend fun withAudioIn(dictId: String): List<WordEntity>
+
+    /** همهٔ واژه‌های چند دیکشنری (برای یافتن واژه‌های تکراری). */
+    @Query("SELECT * FROM words WHERE dictionaryId IN (:ids) AND termKey != '' ORDER BY createdAt")
+    suspend fun allInDictionaries(ids: List<String>): List<WordEntity>
+
+    /** واژه‌هایی با همین شکل نرمال‌شده در همهٔ دیکشنری‌ها (برای واژهٔ روز). */
+    @Query("SELECT * FROM words WHERE termKey = :k AND termKey != '' LIMIT 40")
+    suspend fun byTermKey(k: String): List<WordEntity>
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {

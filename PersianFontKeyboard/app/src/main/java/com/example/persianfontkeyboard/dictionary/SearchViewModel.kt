@@ -23,6 +23,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var sort = 0
     var favOnly = false
 
+    /** فقط واژه‌های دارای صدا (ضبط دستی یا لینک صوتی). */
+    var voiceOnly = false
+
     private var endReached = false
     private var job: Job? = null
     private val pageSize = 40
@@ -34,7 +37,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 repo.ensureSeeded()
-                val r = repo.search(query, language, pos, dictId, pageSize, 0, sort, script, favOnly)
+                val r = repo.search(query, language, pos, dictId, pageSize, 0, sort, script, favOnly, voiceOnly)
                 items.value = r
                 endReached = r.size < pageSize
                 if (r.isEmpty() && autoOnline && query.isNotBlank() && dictId.isEmpty()) {
@@ -53,7 +56,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 val current = items.value ?: emptyList()
-                val r = repo.search(query, language, pos, dictId, pageSize, current.size, sort, script, favOnly)
+                val r = repo.search(query, language, pos, dictId, pageSize, current.size, sort, script, favOnly, voiceOnly)
                 endReached = r.size < pageSize
                 items.value = current + r
             } finally {
@@ -85,7 +88,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 if (!silent) message.value = "در فضای آنلاین هم نتیجه‌ای پیدا نشد."
             } else {
                 repo.cacheRemote(remote)
-                items.value = repo.search(query, language, pos, dictId, pageSize, 0, sort, script, favOnly)
+                items.value = repo.search(query, language, pos, dictId, pageSize, 0, sort, script, favOnly, voiceOnly)
                 endReached = true
             }
         }.onFailure {

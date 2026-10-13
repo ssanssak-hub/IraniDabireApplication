@@ -184,6 +184,16 @@ class MyDictionariesActivity : BaseDictActivity() {
                 options.add("وضعیت انتشار / پس‌گرفتن" to { showPublishStatus(d) })
             }
         }
+        if (d.canEdit()) {
+            options.add("ضبط گروهی صدا" to {
+                startActivity(
+                    Intent(this, BatchRecordActivity::class.java).putExtra(BatchRecordActivity.EXTRA_DICT_ID, d.id)
+                )
+            })
+        }
+        options.add("ادغام / یافتن واژه‌های تکراری" to {
+            startActivity(Intent(this, DictionaryMergeActivity::class.java))
+        })
         options.add("اشتراک‌گذاری…" to { shareDialog(d) })
         options.add("QR / لینک مستقیم" to { showQr(d) })
         options.add("ساخت نسخهٔ کپی (قابل‌ویرایش)" to { duplicate(d) })
