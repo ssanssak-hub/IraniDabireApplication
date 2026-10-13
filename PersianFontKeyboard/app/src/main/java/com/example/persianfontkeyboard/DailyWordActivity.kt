@@ -21,6 +21,10 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.dictionary.AudioHelper
+import com.example.persianfontkeyboard.dictionary.WordEntity
+import kotlinx.coroutines.launch
 
 /**
  * صفحهٔ «واژهٔ روز»: واژه‌ی امروز با شکل دبیره، آوانویسی و معنی،
@@ -33,6 +37,8 @@ class DailyWordActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var notifySwitch: SwitchCompat
     private var ignoreSwitch = false
+    private val audio by lazy { AudioHelper(this) }
+    private lateinit var extrasBox: LinearLayout
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
@@ -129,6 +135,52 @@ class DailyWordActivity : AppCompatActivity() {
         ignoreSwitch = false
     }
 
+    private fun renderExtras(e: WordEntity, loaded: Boolean) {
+        extrasBox.removeAllViews()
+        val iranian = DailyWordExtras.iranianOf(e)
+        if (iranian.isNotBlank()) {
+            extrasBox.addView(label("نگارش با دبیرهٔ ایرانی", 11.5f, center = true), params())
+            extrasBox.addView(
+                TextView(this).apply {
+                    text = iranian
+                    typeface = glyphTypeface
+                    textSize = 30f
+                    setTextColor(textColor())
+                    gravity = Gravity.CENTER
+                    textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+                    setBackgroundColor(color(R.attr.appSurface))
+                    setPadding(dp(10), dp(14), dp(10), dp(14))
+                },
+                params(4)
+            )
+        } else if (loaded) {
+            extrasBox.addView(
+                label("نگارش دبیرهٔ ایرانی این واژه هنوز ثبت نشده؛ می‌توانید آن را در فرهنگ واژگان به همین واژه اضافه کنید.", 10.5f, center = true),
+                params()
+            )
+        }
+        val real = audio.hasVoice(e)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(
+            accentButton(if (real) "🔊 پخش تلفظ" else "🔈 تلفظ تقریبی") {
+                audio.playWord(e, { Toast.makeText(this, it, Toast.LENGTH_LONG).show() })
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(
+            accentButton("🐢 آهسته") {
+                audio.playWord(e, { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }, slow = true)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        extrasBox.addView(row, params(8))
+    }
+
+    override fun onDestroy() {
+        audio.release()
+        super.onDestroy()
+    }
+
     private fun build() {
         content.removeAllViews()
         val word = DailyWord.today()
@@ -151,6 +203,15 @@ class DailyWordActivity : AppCompatActivity() {
         )
         content.addView(label(word.latin, 18f, bold = true, center = true), params(12))
         content.addView(label(word.meaning, 14f, center = true), params(4))
+
+        // صدا و نگارش دبیرهٔ ایرانی (از فرهنگ واژگان)
+        extrasBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(extrasBox, params(10))
+        renderExtras(DailyWordExtras.fallback(word), loaded = false)
+        lifecycleScope.launch {
+            val e = try { DailyWordExtras.load(this@DailyWordActivity, word) } catch (ex: Exception) { null }
+            renderExtras(e ?: DailyWordExtras.fallback(word), loaded = true)
+        }
 
         val fav = accentButton("") {}
         fun refreshFav() {

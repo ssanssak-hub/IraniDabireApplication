@@ -26,6 +26,13 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.example.persianfontkeyboard.dictionary.DictionaryRepository
+import com.example.persianfontkeyboard.dictionary.WordEntity
+import com.example.persianfontkeyboard.dictionary.WordSpeaker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -78,7 +85,8 @@ object DailyWord {
         width: Int,
         height: Int,
         textColor: Int,
-        backgroundColor: Int? = null
+        backgroundColor: Int? = null,
+        direction: android.text.TextDirectionHeuristic? = null
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -96,7 +104,7 @@ object DailyWord {
             paint.textSize = size
             return StaticLayout.Builder.obtain(text, 0, text.length, paint, maxW)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                .setTextDirection(direction ?: if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
                 .setIncludePad(false)
                 .build()
         }
@@ -203,6 +211,38 @@ object DailyWord {
     }
 }
 
+/**
+ * اطلاعات تکمیلی «واژهٔ روز» از فرهنگ واژگان: صدا (ضبط‌شده یا لینک) و نگارش با دبیرهٔ ایرانی.
+ * واژهٔ روز از واژگان کاربردی انتخاب می‌شود؛ اگر همین واژه در یکی از دیکشنری‌های کاربر (مثلاً
+ * نسخهٔ کپیِ شخصی) با صدا یا نگارش ایرانی باشد، همان نسخه نشان داده می‌شود. بدون آن، تلفظ
+ * با موتور گفتار (از روی آوانگاری) پخش می‌شود.
+ */
+object DailyWordExtras {
+
+    /** نسخهٔ دیکشنری این واژه (کامل‌ترین)؛ null اگر نبود. */
+    suspend fun load(context: Context, word: CommonWord): WordEntity? {
+        val repo = DictionaryRepository.get(context)
+        repo.ensureSeeded()
+        val glyph = try { word.converted() } catch (e: Exception) { "" }
+        return repo.bestMatchForTerm(glyph, word.script.title)
+    }
+
+    /** موجودیتی موقت فقط برای تلفظ ماشینی، وقتی واژه در دیکشنری نیست. */
+    fun fallback(word: CommonWord): WordEntity =
+        WordEntity(
+            id = "daily:${word.key}",
+            dictionaryId = "",
+            term = try { word.converted() } catch (e: Exception) { "" },
+            farsi = word.meaning,
+            phonetic = word.latin,
+            script = word.script.title
+        )
+
+    /** نگارش دبیرهٔ ایرانی که باید نمایش داده شود (خالی اگر نبود یا کاربر پنهانش کرده). */
+    fun iranianOf(e: WordEntity?): String =
+        if (e != null && e.showIranian) e.iranianWriting.trim() else ""
+}
+
 /** کارگر روزانه: واژهٔ امروز را اعلان می‌کند و ویجت را تازه می‌کند. */
 class DailyWordWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -217,21 +257,57 @@ class DailyWordWorker(context: Context, params: WorkerParameters) : Worker(conte
     }
 }
 
-/** ویجت صفحهٔ خانه: واژهٔ روز با شکل دبیره، آوانویسی و معنی. */
+/** ویجت صفحهٔ خانه: واژهٔ روز با شکل دبیره، نگارش دبیرهٔ ایرانی، آوانویسی، معنی و دکمهٔ تلفظ. */
 class DailyWordWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (id in appWidgetIds) update(context, appWidgetManager, id)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                for (id in appWidgetIds) update(context, appWidgetManager, id)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_SPEAK) {
+            speak(context)
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
+    /** دکمهٔ 🔊 ویجت: صدای ضبط‌شده یا تلفظ ماشینی واژهٔ امروز. */
+    private fun speak(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val word = DailyWord.today()
+                val entity = try { DailyWordExtras.load(context, word) } catch (e: Exception) { null }
+                    ?: DailyWordExtras.fallback(word)
+                WordSpeaker.speakThen(context, entity) { pending.finish() }
+            } catch (e: Exception) {
+                Log.e("DailyWord", "Widget speak failed", e)
+                pending.finish()
+            }
+        }
     }
 
     companion object {
+        const val ACTION_SPEAK = "com.example.persianfontkeyboard.DAILY_WORD_SPEAK"
+
+        /** از نخ پس‌زمینه (کارگر روزانه) صدا زده می‌شود. */
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, DailyWordWidget::class.java))
-            for (id in ids) update(context, manager, id)
+            runBlocking(Dispatchers.IO) {
+                for (id in ids) update(context, manager, id)
+            }
         }
 
-        private fun update(context: Context, manager: AppWidgetManager, id: Int) {
+        private suspend fun update(context: Context, manager: AppWidgetManager, id: Int) {
             try {
                 val word = DailyWord.today()
                 val views = RemoteViews(context.packageName, R.layout.widget_daily_word)
@@ -241,6 +317,35 @@ class DailyWordWidget : AppWidgetProvider() {
                 views.setImageViewBitmap(R.id.widgetGlyph, bitmap)
                 views.setTextViewText(R.id.widgetLatin, word.latin)
                 views.setTextViewText(R.id.widgetMeaning, "${word.meaning}  ·  ${word.script.title}")
+
+                // نگارش دبیرهٔ ایرانی (اگر در دیکشنری‌ها برای این واژه ثبت شده باشد)؛ با فونت پیش‌فرض برنامه
+                val entity = try { DailyWordExtras.load(context, word) } catch (e: Exception) { null }
+                val iranian = DailyWordExtras.iranianOf(entity)
+                if (iranian.isNotBlank()) {
+                    views.setImageViewBitmap(
+                        R.id.widgetIranian,
+                        DailyWord.renderBitmap(
+                            context, iranian, false, 480, 80, Color.parseColor("#2B2B2B"),
+                            direction = TextDirectionHeuristics.FIRSTSTRONG_LTR
+                        )
+                    )
+                    views.setViewVisibility(R.id.widgetIranian, android.view.View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.widgetIranian, android.view.View.GONE)
+                }
+
+                // دکمهٔ تلفظ: 🔊 = صدای واقعی، 🔈 = تلفظ ماشینی
+                val real = entity != null && (entity.audioPath.isNotBlank() || entity.audioUrl.startsWith("https://"))
+                views.setTextViewText(R.id.widgetSpeak, if (real) "🔊" else "🔈")
+                views.setOnClickPendingIntent(
+                    R.id.widgetSpeak,
+                    PendingIntent.getBroadcast(
+                        context, 2,
+                        Intent(context, DailyWordWidget::class.java).setAction(ACTION_SPEAK),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+
                 val pending = PendingIntent.getActivity(
                     context, 1, DailyWord.openIntent(context),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
