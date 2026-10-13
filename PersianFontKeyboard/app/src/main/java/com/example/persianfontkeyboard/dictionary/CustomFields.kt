@@ -145,7 +145,7 @@ object FontResolver {
         val list = ArrayList<Pair<String, String>>()
         list.add("" to "فونت پیش‌فرض برنامه")
         list.add("system" to "فونت سیستم")
-        for (f in try { FontManager.listAvailableFonts(c) } catch (e: Exception) { emptyList() }) {
+        for (f in try { FontManager.listBundledFonts(c) } catch (e: Exception) { emptyList() }) {
             list.add("asset:$f" to "فونت: ${FontManager.displayName(f)}")
         }
         for (id in LanguageFonts.downloaded(c)) {
