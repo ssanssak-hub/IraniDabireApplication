@@ -20,7 +20,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.persianfontkeyboard"
+        applicationId = "irani.script.keyboards"
         // توجه: minSdk قبلاً ۲۳ بود (برای پشتیبانی از اندروید ۶)؛ کتابخانه‌ی
         // ffmpeg-kit که برای «زیرنویس روی فیلم» اضافه شد حداقل ۲۴ (اندروید ۷)
         // نیاز دارد، پس این تغییر اجتناب‌ناپذیر بود.
