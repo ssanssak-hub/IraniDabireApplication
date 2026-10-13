@@ -254,7 +254,7 @@ jobs:
         continue-on-error: true
         env:
           MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
-          PACKAGE_NAME: com.example.persianfontkeyboard
+          PACKAGE_NAME: irani.script.keyboards
           APK_PATH: dist/dabire_irani_iranian_script.apk
           RAW_CHANGELOG: ${{ env.RAW_STORE_CHANGELOG }}
           CLEANED_CHANGELOG: ${{ env.CLEANED_STORE_CHANGELOG }}
