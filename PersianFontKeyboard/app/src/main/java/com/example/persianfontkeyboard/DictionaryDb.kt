@@ -1,0 +1,353 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+
+/** انواع دیکشنری. */
+object DictKind {
+    const val OFFICIAL = "official"   // واژگان همراه برنامه (فقط‌خواندنی)
+    const val PERSONAL = "personal"   // ساخته‌شده توسط کاربر
+    const val IMPORTED = "imported"   // وارد‌شده از فایل
+    const val CACHE = "cache"         // نتایج دریافت‌شده از فضای آنلاین (کش)
+    const val DOWNLOADED = "downloaded" // دیکشنری رسمی دانلودشده (فقط‌خواندنی)
+}
+
+@Entity(tableName = "dictionaries")
+data class DictionaryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val description: String = "",
+    val language: String = "",
+    val script: String = "",
+    val direction: String = "rtl",
+    val kind: String = DictKind.PERSONAL,
+    val authorName: String = "",
+    val version: Int = 1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** کلید فونت پیش‌فرض دیکشنری: "" برنامه، system، asset:<file>، lang:<id> */
+    val defaultFont: String = "",
+    /** تعریف فیلدهای سفارشی (JSON: [{name,type}]) */
+    val customFields: String = "[]"
+) {
+    fun canEdit(): Boolean = kind == DictKind.PERSONAL || kind == DictKind.IMPORTED
+}
+
+@Entity(
+    tableName = "words",
+    indices = [
+        Index("dictionaryId"),
+        Index("language"),
+        Index(value = ["dictionaryId", "termKey"])
+    ]
+)
+data class WordEntity(
+    @PrimaryKey val id: String,
+    val dictionaryId: String,
+    val term: String,
+    val farsi: String,
+    val english: String = "",
+    val phonetic: String = "",
+    val language: String = "",
+    val script: String = "",
+    val partOfSpeech: String = "",
+    val etymology: String = "",
+    val notes: String = "",
+    val examples: List<String> = emptyList(),
+    val synonyms: List<String> = emptyList(),
+    val antonyms: List<String> = emptyList(),
+    val searchTerms: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val audioUrl: String = "",
+    val imageUrl: String = "",
+    val status: String = "approved",
+    val contributorId: String = "",
+    /** شکل نرمال‌شدهٔ term برای تشخیص تکراری. */
+    val termKey: String = "",
+    /** همهٔ متن‌های قابل جستجو (نرمال‌شده) در یک رشته. */
+    val searchBlob: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** مقدارهای فیلدهای سفارشی (JSON: {نام: مقدار}) */
+    val custom: String = "",
+    /** نام فایل صوتی دستی (ضبط‌شده یا انتخاب‌شده) در پوشهٔ word_audio؛ خالی = ندارد. */
+    val audioPath: String = "",
+    /** نگارش واژه با دبیرهٔ ایرانی؛ همیشه با فونت پیش‌فرض برنامه نمایش داده می‌شود. */
+    val iranianWriting: String = "",
+    /** آیا نگارش دبیرهٔ ایرانی همراه واژه نمایش داده شود؟ */
+    val showIranian: Boolean = true
+) {
+    /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
+    fun remoteDocId(): String? =
+        if (id.startsWith(REMOTE_PREFIX)) id.removePrefix(REMOTE_PREFIX) else null
+
+    companion object {
+        const val REMOTE_PREFIX = "remote:"
+    }
+}
+
+/** واژه‌های مورد علاقه (userFavorites در سند). */
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val wordId: String,
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+/** تاریخچهٔ دانلود/به‌روزرسانی/حذف دیکشنری‌های رسمی (downloadHistory در سند). */
+@Entity(tableName = "download_history")
+data class DownloadHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val remoteId: String,
+    val name: String,
+    val version: Int,
+    val wordCount: Int,
+    val sizeBytes: Long,
+    val kind: String,          // install | update | delete
+    val atTime: Long = System.currentTimeMillis()
+)
+
+data class DictionaryWithCount(
+    @Embedded val dictionary: DictionaryEntity,
+    val wordCount: Int
+)
+
+data class LangCount(val language: String, val cnt: Int)
+
+class Converters {
+    private val gson = Gson()
+    private val listType = object : TypeToken<List<String>>() {}.type
+
+    @TypeConverter
+    fun fromList(value: List<String>?): String = gson.toJson(value ?: emptyList<String>())
+
+    @TypeConverter
+    fun toList(value: String?): List<String> {
+        if (value.isNullOrEmpty()) return emptyList()
+        return try {
+            gson.fromJson<List<String>>(value, listType) ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+}
+
+@Dao
+interface DictionaryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(d: DictionaryEntity)
+
+    @Query("SELECT * FROM dictionaries WHERE id = :id")
+    suspend fun byId(id: String): DictionaryEntity?
+
+    @Query("SELECT * FROM dictionaries WHERE name = :name AND kind IN ('personal','imported') LIMIT 1")
+    suspend fun editableByName(name: String): DictionaryEntity?
+
+    @Query(
+        "SELECT d.*, (SELECT COUNT(*) FROM words w WHERE w.dictionaryId = d.id) AS wordCount " +
+            "FROM dictionaries d " +
+            "ORDER BY CASE d.kind WHEN 'official' THEN 0 WHEN 'downloaded' THEN 1 WHEN 'personal' THEN 2 WHEN 'imported' THEN 3 ELSE 4 END, d.name"
+    )
+    suspend fun allWithCount(): List<DictionaryWithCount>
+
+    @Query("SELECT * FROM dictionaries WHERE kind IN ('personal','imported') ORDER BY name")
+    suspend fun editable(): List<DictionaryEntity>
+
+    @Query("DELETE FROM dictionaries WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
+@Dao
+interface WordDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(w: WordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(list: List<WordEntity>)
+
+    @Query("SELECT * FROM words WHERE id = :id")
+    suspend fun byId(id: String): WordEntity?
+
+    @Query("DELETE FROM words WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM words WHERE dictionaryId = :dictId")
+    suspend fun deleteByDictionary(dictId: String)
+
+    @Query("SELECT * FROM words WHERE dictionaryId = :dictId ORDER BY createdAt")
+    suspend fun allIn(dictId: String): List<WordEntity>
+
+    @Query("SELECT termKey FROM words WHERE dictionaryId = :dictId")
+    suspend fun termKeysIn(dictId: String): List<String>
+
+    @Query("SELECT COUNT(*) FROM words WHERE dictionaryId = :dictId AND termKey = :termKey AND id != :excludeId")
+    suspend fun countDuplicates(dictId: String, termKey: String, excludeId: String): Int
+
+    @Query("SELECT COUNT(*) FROM words")
+    suspend fun totalCount(): Int
+
+    /** امضای محتوای جدول words؛ با تغییرش فهرست FTS دوباره ساخته می‌شود. */
+    @Query("SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || IFNULL(SUM(updatedAt), 0) FROM words")
+    suspend fun signature(): String
+
+    @RawQuery
+    suspend fun raw(query: SupportSQLiteQuery): List<WordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addFavorite(f: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE wordId = :id")
+    suspend fun removeFavorite(id: String)
+
+    @Query("SELECT COUNT(*) FROM favorites WHERE wordId = :id")
+    suspend fun isFavorite(id: String): Int
+
+    @Query("SELECT wordId FROM favorites")
+    suspend fun favoriteIds(): List<String>
+
+    @Insert
+    suspend fun addHistory(h: DownloadHistoryEntity)
+
+    @Query("SELECT * FROM download_history ORDER BY atTime DESC LIMIT :n")
+    suspend fun history(n: Int): List<DownloadHistoryEntity>
+
+    @Query("SELECT searchTerms FROM words WHERE searchBlob LIKE :pat LIMIT 80")
+    suspend fun termsLike(pat: String): List<String>
+
+    @Query("SELECT phonetic FROM words WHERE phonetic != '' LIMIT 4000")
+    suspend fun phonetics(): List<String>
+
+    @Query("SELECT farsi FROM words WHERE farsi != '' LIMIT 4000")
+    suspend fun farsis(): List<String>
+
+    /** تطبیق دقیق یک توکن نرمال‌شده با searchTerms (به‌صورت JSON، پس با گیومه دقیق جور می‌شود). */
+    @Query("SELECT * FROM words WHERE script = :script AND searchTerms LIKE '%\"' || :k || '\"%' LIMIT 8")
+    suspend fun findByScript(k: String, script: String): List<WordEntity>
+
+    @Query("SELECT * FROM words WHERE language = :lang AND searchTerms LIKE '%\"' || :k || '\"%' LIMIT 20")
+    suspend fun findByLanguage(k: String, lang: String): List<WordEntity>
+
+    @Query("SELECT language, COUNT(*) AS cnt FROM words GROUP BY language")
+    suspend fun countsByLanguage(): List<LangCount>
+
+    /**
+     * sort: 0 = آوانگاری، 1 = الفبایی فارسی (سه حرف اول با ترتیب الفبای فارسی)، 2 = تازه‌ترین، 3 = قدیمی‌ترین.
+     * alpha: رشتهٔ الفبای فارسی برای مرتب‌سازی.
+     */
+    @Query(
+        "SELECT * FROM words WHERE " +
+            "(:dictId = '' OR dictionaryId = :dictId) AND " +
+            "(:lang = '' OR language = :lang) AND " +
+            "(:pos = '' OR partOfSpeech = :pos) AND " +
+            "(:script = '' OR script = :script) AND " +
+            "(:fav = 0 OR id IN (SELECT wordId FROM favorites)) AND " +
+            "(:q = '' OR searchBlob LIKE '%' || :q || '%') " +
+            "ORDER BY " +
+            "CASE WHEN :sort = 2 THEN createdAt END DESC, " +
+            "CASE WHEN :sort = 3 THEN createdAt END ASC, " +
+            "CASE WHEN :sort = 1 THEN instr(:alpha, substr(REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک'),1,1)) END ASC, " +
+            "CASE WHEN :sort = 1 THEN instr(:alpha, substr(REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک'),2,1)) END ASC, " +
+            "CASE WHEN :sort = 1 THEN instr(:alpha, substr(REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک'),3,1)) END ASC, " +
+            "CASE WHEN :sort = 1 THEN farsi END ASC, " +
+            "phonetic COLLATE NOCASE, farsi LIMIT :limit OFFSET :offset"
+    )
+    suspend fun search(
+        q: String,
+        dictId: String,
+        lang: String,
+        pos: String,
+        script: String,
+        fav: Int,
+        sort: Int,
+        alpha: String,
+        limit: Int,
+        offset: Int
+    ): List<WordEntity>
+
+    @Query("SELECT DISTINCT script FROM words WHERE script != '' ORDER BY script")
+    suspend fun distinctScripts(): List<String>
+
+    /** نام همهٔ فایل‌های صوتی دستی که به واژه‌ای وصل‌اند (برای پاک‌سازی فایل‌های بی‌صاحب). */
+    @Query("SELECT audioPath FROM words WHERE audioPath != ''")
+    suspend fun audioPaths(): List<String>
+
+    @Query("SELECT * FROM words WHERE dictionaryId = :dictId AND audioPath != ''")
+    suspend fun withAudioIn(dictId: String): List<WordEntity>
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN defaultFont TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN customFields TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE words ADD COLUMN custom TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `favorites` (`wordId` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`wordId`))")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `download_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`remoteId` TEXT NOT NULL, `name` TEXT NOT NULL, `version` INTEGER NOT NULL, " +
+                "`wordCount` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `kind` TEXT NOT NULL, `atTime` INTEGER NOT NULL)"
+        )
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE words ADD COLUMN audioPath TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN iranianWriting TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN showIranian INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+@Database(
+    entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class],
+    version = 4,
+    exportSchema = false
+)
+@TypeConverters(Converters::class)
+abstract class DictionaryDatabase : RoomDatabase() {
+    abstract fun dictionaryDao(): DictionaryDao
+    abstract fun wordDao(): WordDao
+
+    companion object {
+        @Volatile
+        private var instance: DictionaryDatabase? = null
+
+        fun get(context: Context): DictionaryDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    DictionaryDatabase::class.java,
+                    "dabirelrani_dictionary.db"
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
+                    // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
+                    .addCallback(object : RoomDatabase.Callback() {
+                        override fun onOpen(db: SupportSQLiteDatabase) {
+                            db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS word_fts USING fts4(body, tokenize=simple)")
+                        }
+                    })
+                    .build().also { instance = it }
+            }
+    }
+}
