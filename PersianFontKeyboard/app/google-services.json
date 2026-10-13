@@ -9,6 +9,25 @@
       "client_info": {
         "mobilesdk_app_id": "1:9997034788:android:608b3252577d3d49493fb1",
         "android_client_info": {
+          "package_name": "com.example.persianfontkeyboard"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDc-c9c3BWMQWHuWDVvc_zaBCu-zeAC3TE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:9997034788:android:16ab451ba919541f493fb1",
+        "android_client_info": {
           "package_name": "irani.script.keyboards"
         }
       },
