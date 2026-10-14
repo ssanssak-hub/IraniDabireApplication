@@ -192,14 +192,23 @@ object AssSubtitleBuilder {
     private fun buildTypewriterDialogues(line: SubtitleLine, suffix: String = ""): String {
         val fullText = line.text
         if (fullText.isEmpty()) return ""
+        // با «نقطه‌کد» کار می‌کنیم نه «Char»: نویسه‌های دبیره‌های باستانی (میخی، پهلوی، ...) دو واحد UTF-16 هستند
+        // و برش وسط آن‌ها در هر فریم یک مربع خراب نشان می‌داد.
+        val ends = ArrayList<Int>()
+        var idx = 0
+        while (idx < fullText.length) {
+            idx += Character.charCount(fullText.codePointAt(idx))
+            ends.add(idx)
+        }
+        val n = ends.size
         val sb = StringBuilder()
         val duration = (line.endSeconds - line.startSeconds).coerceAtLeast(0.05)
-        val revealDuration = (fullText.length * 0.06).coerceAtMost(duration * 0.6)
-        val per = revealDuration / fullText.length
-        for (i in 1..fullText.length) {
+        val revealDuration = (n * 0.06).coerceAtMost(duration * 0.6)
+        val per = revealDuration / n
+        for (i in 1..n) {
             val s = line.startSeconds + (i - 1) * per
-            val e = if (i == fullText.length) line.endSeconds else line.startSeconds + i * per
-            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${fullText.substring(0, i).replace("\n", "\\N")}$suffix\n")
+            val e = if (i == n) line.endSeconds else line.startSeconds + i * per
+            sb.append("Dialogue: 0,${formatAssTime(s)},${formatAssTime(e)},Default,,0,0,0,,${fullText.substring(0, ends[i - 1]).replace("\n", "\\N")}$suffix\n")
         }
         return sb.toString()
     }
@@ -255,20 +264,54 @@ object AssSubtitleBuilder {
     fun writeToFile(content: String, file: File) = file.writeText(content, Charsets.UTF_8)
     private fun escapeStyleField(value: String) = value.replace(",", " ")
 
+    /** زمان ASS به شکل H:MM:SS.CC؛ ابتدا به صدم ثانیه گرد می‌شود تا هرگز «۶۰.۰۰» ثانیه نشان داده نشود. */
     fun formatAssTime(totalSeconds: Double): String {
-        val c = totalSeconds.coerceAtLeast(0.0)
-        val h = (c / 3600).toInt(); val m = ((c % 3600) / 60).toInt(); val s = c % 60
-        return String.format(Locale.US, "%d:%02d:%05.2f", h, m, s)
+        val cs = Math.round(totalSeconds.coerceAtLeast(0.0) * 100.0)
+        val h = cs / 360000L
+        val m = (cs % 360000L) / 6000L
+        val s = (cs % 6000L) / 100L
+        val c = cs % 100L
+        return String.format(Locale.US, "%d:%02d:%02d.%02d", h, m, s, c)
     }
 
+    /** ارقام فارسی/عربی را لاتین و جداکنندهٔ اعشار فارسی/ویرگول را نقطه می‌کند. */
+    private fun normalizeDigits(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            sb.append(
+                when (ch) {
+                    in '۰'..'۹' -> '0' + (ch - '۰')
+                    in '٠'..'٩' -> '0' + (ch - '٠')
+                    '٫', '،', ',' -> '.'
+                    else -> ch
+                }
+            )
+        }
+        return sb.toString()
+    }
+
+    /** زمان را به ثانیه می‌خواند: «۶۵٫۵»، «۱:۰۵٫۵» یا «۰:۰۱:۰۵٫۵». ارقام فارسی هم پذیرفته می‌شود؛ منفی و نامعتبر = null. */
     fun parseTimeInput(input: String): Double? {
-        val p = input.trim().split(":")
-        return try { when (p.size) { 1 -> p[0].toDouble(); 2 -> p[0].toDouble()*60+p[1].toDouble(); 3 -> p[0].toDouble()*3600+p[1].toDouble()*60+p[2].toDouble(); else -> null } } catch (_: Exception) { null }
+        val p = normalizeDigits(input.trim()).split(":").map { it.trim() }
+        val v = try {
+            when (p.size) {
+                1 -> p[0].toDouble()
+                2 -> p[0].toDouble() * 60 + p[1].toDouble()
+                3 -> p[0].toDouble() * 3600 + p[1].toDouble() * 60 + p[2].toDouble()
+                else -> return null
+            }
+        } catch (_: NumberFormatException) {
+            return null
+        }
+        return if (v.isNaN() || v.isInfinite() || v < 0.0) null else v
     }
 
     fun formatForDisplay(totalSeconds: Double): String {
-        val c=totalSeconds.coerceAtLeast(0.0); val m=(c/60).toInt(); val s=c%60
-        return PersianDigits.toPersian(String.format(Locale.US, "%d:%05.2f",m,s))
+        val cs = Math.round(totalSeconds.coerceAtLeast(0.0) * 100.0)
+        val m = cs / 6000L
+        val s = (cs % 6000L) / 100L
+        val c = cs % 100L
+        return PersianDigits.toPersian(String.format(Locale.US, "%d:%02d.%02d", m, s, c))
     }
 
     /** زمان SRT: 00:00:03,500 */

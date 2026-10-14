@@ -471,7 +471,18 @@ class AutoSubtitleActivity : AppCompatActivity() {
 
     private fun useResult() {
         val path = AutoSubState.resultPath ?: return
-        setResult(RESULT_OK, Intent().putExtra(RESULT_SRT, path))
+        if (callingActivity != null) {
+            // از صفحهٔ زیرنویس باز شده؛ نتیجه به همان‌جا برمی‌گردد
+            setResult(RESULT_OK, Intent().putExtra(RESULT_SRT, path))
+        } else {
+            // از اعلانِ «زیرنویس آماده شد» باز شده؛ نتیجه‌ای برای برگرداندن وجود ندارد، پس خودمان
+            // صفحهٔ زیرنویس را (با حفظ وضعیتش) باز می‌کنیم و فایل را به آن می‌دهیم.
+            startActivity(
+                Intent(this, SubtitleBurnActivity::class.java)
+                    .putExtra(SubtitleBurnActivity.EXTRA_AUTO_SRT, path)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
         finish()
     }
 

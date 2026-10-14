@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import com.arthenica.ffmpegkit.FFmpegKit
 import java.io.File
 
 /** وضعیت کار جاری سرویس؛ صفحهٔ «استخراج خودکار زیرنویس» هنگام بازشدن از اینجا می‌خواند. */
@@ -71,10 +70,7 @@ class AutoSubtitleService : Service() {
         when (intent?.action) {
             ACTION_CANCEL -> {
                 cancelRequested = true
-                try {
-                    FFmpegKit.cancel()
-                } catch (_: Exception) {
-                }
+                AudioExtractor.cancel()
                 whisper?.abort()
                 if (!AutoSubState.busy) stopSelf()
             }

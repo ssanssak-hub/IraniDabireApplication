@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 import android.content.Context
+import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -20,7 +21,9 @@ class SubtitleLibraryAdapter(
         val v = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_subtitle_library, parent, false)
         val f = files[position]
         v.findViewById<TextView>(R.id.libraryFileName).text = PersianDigits.toPersian(f.nameWithoutExtension)
-        v.findViewById<TextView>(R.id.libraryFileDate).text = PersianDigits.toPersian(SimpleDateFormat("yyyy/MM/dd - HH:mm", Locale.US).format(Date(f.lastModified())))
+        val date = SimpleDateFormat("yyyy/MM/dd - HH:mm", Locale.US).format(Date(f.lastModified()))
+        val size = try { Formatter.formatShortFileSize(context, f.length()) } catch (_: Exception) { "" }
+        v.findViewById<TextView>(R.id.libraryFileDate).text = PersianDigits.toPersian(if (size.isEmpty()) date else "$date  •  $size")
         v.findViewById<ImageButton>(R.id.btnLibraryView).setOnClickListener { onView(f) }
         v.findViewById<ImageButton>(R.id.btnLibraryShare).setOnClickListener { onShare(f) }
         v.findViewById<ImageButton>(R.id.btnLibraryDelete).setOnClickListener { onDelete(f) }

@@ -5,9 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
@@ -44,19 +46,32 @@ class SubtitleProcessingService : Service() {
         const val ACTION_FINISHED = "com.example.persianfontkeyboard.SUBTITLE_FINISHED"
         const val EXTRA_JOBS = "jobs"
         private const val CHANNEL = "subtitle_processing"
+        private const val CHANNEL_DONE = "subtitle_processing_done"
         private const val NOTIFICATION_ID = 7311
+        private const val DONE_NOTIFICATION_ID = 7312
 
         @Volatile var currentSessionId: Long? = null
         @Volatile private var running = false
         @Volatile private var cancelRequested = false
+
+        /** آیا همین الان فیلمی در حال ساخت است؟ (صفحهٔ استودیو هنگام بازشدن دوباره از این می‌پرسد) */
+        val isRunning: Boolean get() = running
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onCreate() { super.onCreate(); createChannel() }
+
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             cancelRequested = true
             currentSessionId?.let { FFmpegKit.cancel(it) }
+            if (!running) stopSelf()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_START) {
@@ -81,6 +96,7 @@ class SubtitleProcessingService : Service() {
         }
         val fontsDir = File(filesDir, "ffmpeg_fonts")
         FFmpegKitConfig.setFontDirectoryList(this, listOf(fontsDir.absolutePath, "/system/fonts"), emptyMap())
+        acquireWakeLock()
         runNext(jobs, 0, 0, null)
     }
 
@@ -148,6 +164,7 @@ class SubtitleProcessingService : Service() {
     private fun finishAll(total: Int, okCount: Int, cancelled: Boolean, lastOutput: String?, error: String?) {
         running = false
         currentSessionId = null
+        releaseWakeLock()
         sendBroadcast(
             Intent(ACTION_FINISHED).setPackage(packageName)
                 .putExtra("success", !cancelled && total > 0 && okCount == total)
@@ -158,7 +175,59 @@ class SubtitleProcessingService : Service() {
                 .putExtra("error", error)
         )
         stopForeground(STOP_FOREGROUND_REMOVE)
+        notifyDone(total, okCount, cancelled)
         stopSelf()
+    }
+
+    /**
+     * وقتی کاربر در حالت «ساخت در پس‌زمینه» از صفحه بیرون رفته، تنها راه باخبرشدنش از پایان کار همین اعلان است
+     * (قبلاً اعلان پیشرفت بی‌صدا ناپدید می‌شد). اگر صفحهٔ استودیو باز است، خودش پیام نشان می‌دهد.
+     */
+    private fun notifyDone(total: Int, okCount: Int, cancelled: Boolean) {
+        if (cancelled || SubtitleBurnActivity.visibleNow) return
+        try {
+            val allOk = total > 0 && okCount == total
+            val text = when {
+                allOk && total > 1 -> "${PersianDigits.toPersian(okCount.toString())} فیلم ساخته شد؛ برای دیدن لمس کنید"
+                allOk -> "فیلم ساخته شد؛ برای دیدن لمس کنید"
+                okCount > 0 -> "${PersianDigits.toPersian(okCount.toString())} فیلم از ${PersianDigits.toPersian(total.toString())} ساخته شد"
+                else -> "ساخت فیلم کامل نشد؛ تنظیمات را ساده‌تر کنید و دوباره امتحان کنید"
+            }
+            val open = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, SubtitleLibraryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(this, CHANNEL_DONE)
+                .setSmallIcon(if (allOk) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
+                .setContentTitle("استودیوی فیلم و زیرنویس")
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .build()
+            getSystemService(NotificationManager::class.java)?.notify(DONE_NOTIFICATION_ID, n)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** بدون قفل بیداری، با خاموش‌شدن صفحه CPU کند می‌شد و ساخت فیلم چند برابر طول می‌کشید. */
+    private fun acquireWakeLock() {
+        try {
+            releaseWakeLock()
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dabire:subtitleburn").apply {
+                acquire(3L * 60 * 60 * 1000)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.takeIf { it.isHeld }?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
     }
 
     private fun notification(percent: Int, text: String): Notification {
@@ -178,8 +247,12 @@ class SubtitleProcessingService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "پردازش فیلم و زیرنویس", NotificationManager.IMPORTANCE_LOW)
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_DONE, "پایان ساخت فیلم", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }

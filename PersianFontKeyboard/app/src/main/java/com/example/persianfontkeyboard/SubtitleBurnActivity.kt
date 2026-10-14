@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -74,6 +75,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private class VideoItem(val path: String, val name: String, val duration: Double, val width: Int, val height: Int, val hasAudio: Boolean)
 
+    companion object {
+        /** مسیر فایل SRT خودکار که از اعلانِ «زیرنویس آماده شد» به این صفحه داده می‌شود. */
+        const val EXTRA_AUTO_SRT = "auto_srt_path"
+
+        /** آیا صفحهٔ استودیو همین الان جلوی چشم کاربر است؟ (سرویس برای تصمیم دربارهٔ اعلان پایان کار می‌پرسد) */
+        @Volatile var visibleNow = false
+    }
+
     private val handler = Handler(Looper.getMainLooper())
 
     // ---------- داده ----------
@@ -85,6 +94,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private var fontFamilyName = "sans-serif"
     private var lastCueIndex = -1
     private var previewColorAnim: android.animation.ValueAnimator? = null
+    private val undoStack = mutableListOf<List<SubtitleLine>>()
+    private var undoButton: Button? = null
+    private var processingShown = false
 
     // تنظیمات فیلم
     private var videoFx: VideoFx = VideoFxLibrary.all[0]
@@ -139,7 +151,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private val pickVideo = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) loadVideos(uris)
     }
-    private val pickSrt = registerForActivityResult(ActivityResultContracts.GetContent()) { it?.let(::importSrt) }
+    // «text/*» فایل‌های .srt را در بسیاری از گوشی‌ها نشان نمی‌داد (نوعشان application/x-subrip یا octet-stream است)؛
+    // پس همهٔ فایل‌ها نمایش داده می‌شود و خودِ پارسر اعتبار فایل را می‌سنجد.
+    private val pickSrt = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::importSrt) }
     private val pickAuto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) {
             r.data?.getStringExtra(AutoSubtitleActivity.RESULT_SRT)?.let(::applyAutoSrt)
@@ -215,6 +229,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
+        // آخرین استایل ذخیره‌شده، پیش از ساخت صفحه برمی‌گردد تا انتخابگرها با آن شروع شوند
+        try { SubtitleDraftStore.loadStyle(this)?.let { style = it } } catch (_: Exception) {}
         buildUi()
         ContextCompat.registerReceiver(
             this, receiver,
@@ -226,6 +242,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
         )
         prepareSelectedFontForFfmpeg()
         handler.post(ticker)
+        restoreDraftLines()
+        handleAutoSrtIntent(intent)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -409,12 +427,17 @@ class SubtitleBurnActivity : AppCompatActivity() {
             else pickAuto.launch(Intent(this, AutoSubtitleActivity::class.java).putExtra(AutoSubtitleActivity.EXTRA_VIDEO, vp))
         }
         val r2 = rowOf(c)
-        smallButton(r2, "ورود SRT") { pickSrt.launch("text/*") }
+        smallButton(r2, "ورود SRT") { pickSrt.launch(arrayOf("*/*")) }
         smallButton(r2, "خروجی SRT") { exportSrt() }
         smallButton(r2, "پاک‌کردن همه") { confirmClearLines() }
+        val r3 = rowOf(c)
+        undoButton = smallButton(r3, "واگرد") { undoLast() }.also { it.isEnabled = false }
+        smallButton(r3, "جابه‌جایی زمان") { showShiftDialog() }
+        smallButton(r3, "جستجو و جایگزینی") { showReplaceDialog() }
         val list = RecyclerView(this)
         adapter = SubtitleLineAdapter({ currentAppTypeface() }, { i -> showLineDialog(i) }, { i ->
             if (i in subtitleLines.indices) {
+                pushUndo()
                 subtitleLines.removeAt(i)
                 refreshLines()
             }
@@ -851,10 +874,19 @@ class SubtitleBurnActivity : AppCompatActivity() {
                         4 -> moveVideo(which, videos.lastIndex)
                         5 -> {
                             videos.removeAt(which)
-                            if (videos.isEmpty()) {
-                                try { videoPreview.stopPlayback() } catch (_: Exception) {}
-                                refreshVideoInfo()
-                            } else previewVideo(min(previewIndex, videos.lastIndex))
+                            when {
+                                videos.isEmpty() -> {
+                                    try { videoPreview.stopPlayback() } catch (_: Exception) {}
+                                    previewIndex = 0
+                                    refreshVideoInfo()
+                                }
+                                // فقط اگر خودِ فیلم در حال پیش‌نمایش حذف شد، فیلم دیگری پخش می‌شود
+                                which == previewIndex -> previewVideo(min(previewIndex, videos.lastIndex))
+                                else -> {
+                                    if (which < previewIndex) previewIndex--
+                                    refreshVideoInfo()
+                                }
+                            }
                         }
                     }
                 }.setNegativeButton("انصراف", null).show()
@@ -865,7 +897,13 @@ class SubtitleBurnActivity : AppCompatActivity() {
         if (from !in videos.indices || to !in videos.indices || from == to) return
         val item = videos.removeAt(from)
         videos.add(to, item)
-        previewIndex = min(previewIndex, videos.lastIndex)
+        // ایندکس فیلم در حال پیش‌نمایش باید همراه خودِ فیلم جابه‌جا شود، نه سر جای قبلی بماند
+        previewIndex = when {
+            previewIndex == from -> to
+            from < previewIndex && to >= previewIndex -> previewIndex - 1
+            from > previewIndex && to <= previewIndex -> previewIndex + 1
+            else -> previewIndex
+        }
         refreshVideoInfo()
         showVideoListDialog()
     }
@@ -874,47 +912,91 @@ class SubtitleBurnActivity : AppCompatActivity() {
     // زیرنویس‌ها
     // ---------------------------------------------------------------------------------
 
+    private fun fa(n: Int): String = PersianDigits.toPersian(n.toString())
+
     private fun refreshLines() {
         subtitleLines.sortBy { it.startSeconds }
         adapter.submitList(subtitleLines.toList())
-        linesCountText.text = if (subtitleLines.isEmpty()) "هنوز خطی نیست" else "${PersianDigits.toPersian(subtitleLines.size.toString())} خط زیرنویس"
+        linesCountText.text = if (subtitleLines.isEmpty()) "هنوز خطی نیست" else "${fa(subtitleLines.size)} خط زیرنویس"
+        undoButton?.isEnabled = undoStack.isNotEmpty()
+        saveDraft()
         lastCueIndex = -1
         updatePreviewSubtitle(currentPreviewSec())
     }
 
+    // ---------- واگرد و پیش‌نویس ----------
+
+    /** پیش از هر تغییر در خط‌ها صدا زده می‌شود تا کاربر بتواند با «واگرد» برگردد (حذف اشتباهی خط دیگر فاجعه نیست). */
+    private fun pushUndo() {
+        undoStack.add(subtitleLines.map { it.copy() })
+        if (undoStack.size > 30) undoStack.removeAt(0)
+        undoButton?.isEnabled = true
+    }
+
+    private fun undoLast() {
+        if (undoStack.isEmpty()) { toast("چیزی برای واگرد نیست"); return }
+        val prev = undoStack.removeAt(undoStack.lastIndex)
+        subtitleLines.clear()
+        subtitleLines.addAll(prev)
+        refreshLines()
+        toast("به حالت قبل برگشت")
+    }
+
+    private fun saveDraft() {
+        try { SubtitleDraftStore.save(this, subtitleLines, style) } catch (_: Exception) {}
+    }
+
+    /** خط‌هایی که در جلسهٔ قبلی تایپ یا ویرایش شده بودند (برنامه بسته یا از صفحه بیرون رفته بود) برمی‌گردند. */
+    private fun restoreDraftLines() {
+        val saved = try { SubtitleDraftStore.loadLines(this) } catch (_: Exception) { emptyList() }
+        if (saved.isEmpty()) return
+        subtitleLines.addAll(saved)
+        refreshLines()
+        toast("${fa(saved.size)} خط زیرنویس از جلسهٔ قبل بازیابی شد (با «پاک‌کردن همه» پاک می‌شوند)")
+    }
+
+    /** دکمهٔ مثبت را طوری تنظیم می‌کند که با ورودی نامعتبر دیالوگ بسته نشود و متنی که کاربر تایپ کرده از بین نرود. */
+    private fun AlertDialog.onPositiveKeepOpen(action: () -> Boolean) {
+        getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener { if (action()) dismiss() }
+    }
+
     private fun confirmClearLines() {
         if (subtitleLines.isEmpty()) return
-        AlertDialog.Builder(this).setMessage("همهٔ خط‌های زیرنویس پاک شود؟")
-            .setPositiveButton("پاک شود") { _, _ -> subtitleLines.clear(); refreshLines() }
+        AlertDialog.Builder(this).setMessage("همهٔ خط‌های زیرنویس پاک شود؟ (با «واگرد» برمی‌گردد)")
+            .setPositiveButton("پاک شود") { _, _ -> pushUndo(); subtitleLines.clear(); refreshLines() }
             .setNegativeButton("انصراف", null).show()
     }
 
-    private fun applyAutoSrt(path: String) {
-        val parsed = try { SrtSubtitleParser.parse(File(path).readText(Charsets.UTF_8)) } catch (_: Exception) { emptyList() }
-        if (parsed.isEmpty()) { toast("فایل زیرنویس خودکار خوانده نشد"); return }
+    /** خط‌های واردشده (SRT/خودکار) را جایگزین یا به خط‌های فعلی اضافه می‌کند. */
+    private fun applyParsedLines(parsed: List<SubtitleLine>, title: String) {
         fun apply(replace: Boolean) {
+            pushUndo()
             if (replace) subtitleLines.clear()
             subtitleLines.addAll(parsed)
             refreshLines()
-            toast("${PersianDigits.toPersian(parsed.size.toString())} خط زیرنویس افزوده شد؛ می‌توانی ویرایششان کنی")
+            toast("${fa(parsed.size)} خط زیرنویس ${if (replace) "جایگزین شد" else "افزوده شد"}؛ می‌توانی ویرایششان کنی")
         }
         if (subtitleLines.isEmpty()) { apply(true); return }
-        AlertDialog.Builder(this).setTitle("زیرنویس خودکار آماده است")
-            .setMessage("از قبل ${PersianDigits.toPersian(subtitleLines.size.toString())} خط زیرنویس داری. چه کنم؟")
+        AlertDialog.Builder(this).setTitle(title)
+            .setMessage("از قبل ${fa(subtitleLines.size)} خط زیرنویس داری. چه کنم؟")
             .setPositiveButton("جایگزین شود") { _, _ -> apply(true) }
             .setNeutralButton("به آن‌ها اضافه شود") { _, _ -> apply(false) }
             .setNegativeButton("انصراف", null).show()
     }
 
+    private fun applyAutoSrt(path: String) {
+        val parsed = try { SrtSubtitleParser.parse(SrtSubtitleParser.decode(File(path).readBytes())) } catch (_: Exception) { emptyList() }
+        if (parsed.isEmpty()) { toast("فایل زیرنویس خودکار خوانده نشد"); return }
+        applyParsedLines(parsed, "زیرنویس خودکار آماده است")
+    }
+
     private fun importSrt(uri: Uri) {
         try {
-            val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            val parsed = SrtSubtitleParser.parse(content)
-            if (parsed.isEmpty()) { toast("فایل SRT قابل خواندن نیست"); return }
-            subtitleLines.clear()
-            subtitleLines.addAll(parsed)
-            refreshLines()
-            toast("${PersianDigits.toPersian(parsed.size.toString())} خط وارد شد")
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            if (bytes.size > 8 * 1024 * 1024) { toast("این فایل خیلی بزرگ‌تر از یک فایل زیرنویس است"); return }
+            val parsed = SrtSubtitleParser.parse(SrtSubtitleParser.decode(bytes))
+            if (parsed.isEmpty()) { toast("فایل قابل خواندن نیست؛ باید زیرنویس SRT یا VTT باشد"); return }
+            applyParsedLines(parsed, "ورود زیرنویس")
         } catch (e: Exception) {
             toast("خطا در ورود SRT: ${e.message}")
         }
@@ -922,10 +1004,27 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private fun exportSrt() {
         if (subtitleLines.isEmpty()) { toast("خطی برای خروجی گرفتن نیست"); return }
-        try {
+        val file = try {
             val dir = (getExternalFilesDir("subtitles") ?: filesDir).apply { mkdirs() }
-            val f = File(dir, "subtitle_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".srt")
+            val base = (videos.getOrNull(previewIndex)?.name?.substringBeforeLast('.')
+                ?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }?.take(40)).orEmpty()
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val f = File(dir, (if (base.isNotEmpty()) "${base}_" else "subtitle_") + stamp + ".srt")
             f.writeText("\uFEFF" + AssSubtitleBuilder.toSrt(subtitleLines), Charsets.UTF_8)
+            f
+        } catch (e: Exception) {
+            toast("ساخت فایل SRT ناموفق بود")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("خروجی SRT")
+            .setItems(arrayOf("اشتراک‌گذاری (ارسال به برنامهٔ دیگر)", "ذخیره در پوشهٔ دانلودها")) { _, which ->
+                if (which == 0) shareSrt(file) else saveSrtToDownloads(file)
+            }
+            .setNegativeButton("بستن", null).show()
+    }
+
+    private fun shareSrt(f: File) {
+        try {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "application/x-subrip"
@@ -934,11 +1033,26 @@ class SubtitleBurnActivity : AppCompatActivity() {
             }
             startActivity(Intent.createChooser(send, "خروجی SRT"))
         } catch (e: Exception) {
-            toast("ساخت فایل SRT ناموفق بود")
+            toast("اشتراک‌گذاری ناموفق بود: ${e.message}")
         }
     }
 
+    private fun saveSrtToDownloads(f: File) {
+        if (!MediaExport.isSupported()) {
+            toast("ذخیرهٔ مستقیم از اندروید ۱۰ به بالا ممکن است؛ از «اشتراک‌گذاری» استفاده کن")
+            return
+        }
+        val ok = MediaExport.saveToDownloads(this, f, "application/x-subrip")
+        toast(if (ok) "فایل در پوشهٔ Download/DabireIrani ذخیره شد" else "ذخیره ناموفق بود")
+    }
+
+    private fun pauseIfPlaying() {
+        try { if (videoPreview.isPlaying) videoPreview.pause() } catch (_: Exception) {}
+    }
+
     private fun showLineDialog(editIndex: Int?) {
+        // با باز شدن دیالوگ فیلم متوقف می‌شود تا «لحظهٔ فعلی» ثابت بماند
+        pauseIfPlaying()
         val v = layoutInflater.inflate(R.layout.dialog_subtitle_line, null)
         val e = v.findViewById<EditText>(R.id.editSubtitleText)
         val s = v.findViewById<EditText>(R.id.editStartTime)
@@ -948,33 +1062,129 @@ class SubtitleBurnActivity : AppCompatActivity() {
         e.typeface = currentAppTypeface()
         kb.setFontTypeface(currentAppTypeface())
         loadKeyboard(kb, e)
+        v.findViewById<Button>(R.id.btnStartNow).setOnClickListener { s.setText(AssSubtitleBuilder.formatForDisplay(currentPreviewSec())) }
+        v.findViewById<Button>(R.id.btnEndNow).setOnClickListener { end.setText(AssSubtitleBuilder.formatForDisplay(currentPreviewSec())) }
         if (editIndex != null && editIndex in subtitleLines.indices) {
             val l = subtitleLines[editIndex]
             e.setText(l.text)
             s.setText(AssSubtitleBuilder.formatForDisplay(l.startSeconds))
             end.setText(AssSubtitleBuilder.formatForDisplay(l.endSeconds))
         } else {
-            // پیشنهاد زمان: از موقعیت فعلی پیش‌نمایش تا ۳ ثانیه بعد
+            // پیشنهاد زمان: از موقعیت فعلی پیش‌نمایش تا ۳ ثانیه بعد (نه بیشتر از پایان فیلم)
             val now = currentPreviewSec()
+            val dur = videos.getOrNull(previewIndex)?.duration ?: 0.0
+            val defEnd = if (dur > now + 0.5) min(now + 3.0, dur) else now + 3.0
             s.setText(AssSubtitleBuilder.formatForDisplay(now))
-            end.setText(AssSubtitleBuilder.formatForDisplay(now + 3.0))
+            end.setText(AssSubtitleBuilder.formatForDisplay(defEnd))
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(if (editIndex == null) "خط زیرنویس جدید" else "ویرایش خط زیرنویس")
             .setView(v)
-            .setPositiveButton("ذخیره") { _, _ ->
-                val text = e.text.toString().trim()
-                val st = AssSubtitleBuilder.parseTimeInput(fixDigits(s.text.toString()))
-                val en = AssSubtitleBuilder.parseTimeInput(fixDigits(end.text.toString()))
-                if (text.isEmpty() || st == null || en == null || en <= st) {
-                    toast("متن و زمان معتبر وارد کن (پایان باید بعد از شروع باشد)")
-                    return@setPositiveButton
+            .setPositiveButton("ذخیره", null)
+            .setNegativeButton("انصراف", null)
+            .show()
+        // با ورودی نامعتبر دیالوگ باز می‌ماند؛ قبلاً دیالوگ بسته می‌شد و متن تایپ‌شده از بین می‌رفت
+        dialog.onPositiveKeepOpen {
+            val text = e.text.toString().trim()
+            val st = AssSubtitleBuilder.parseTimeInput(s.text.toString())
+            val en = AssSubtitleBuilder.parseTimeInput(end.text.toString())
+            when {
+                text.isEmpty() -> { toast("متن زیرنویس را بنویس"); false }
+                st == null || en == null -> { toast("زمان معتبر وارد کن؛ مثال: ۱:۰۵٫۵ یا ۶۵٫۵"); false }
+                en <= st -> { toast("زمان پایان باید بعد از شروع باشد"); false }
+                else -> {
+                    pushUndo()
+                    if (editIndex != null && editIndex in subtitleLines.indices) subtitleLines[editIndex] = SubtitleLine(text, st, en)
+                    else subtitleLines.add(SubtitleLine(text, st, en))
+                    refreshLines()
+                    true
                 }
-                if (editIndex != null && editIndex in subtitleLines.indices) subtitleLines[editIndex] = SubtitleLine(text, st, en)
-                else subtitleLines.add(SubtitleLine(text, st, en))
-                refreshLines()
             }
-            .setNegativeButton("انصراف", null).show()
+        }
+    }
+
+    /** عدد ثانیهٔ علامت‌دار: «۲٫۵»، «-1.2»، «+۰:۳۰». */
+    private fun parseSignedSeconds(raw: String): Double? {
+        var s = fixDigits(raw).replace('−', '-').replace('–', '-')
+        val neg = s.startsWith("-")
+        if (neg || s.startsWith("+")) s = s.substring(1)
+        val v = AssSubtitleBuilder.parseTimeInput(s) ?: return null
+        return if (neg) -v else v
+    }
+
+    /** همگام‌سازی: همهٔ خط‌ها را جلو یا عقب می‌برد (برای SRTهایی که با نسخهٔ دیگری از فیلم ساخته شده‌اند). */
+    private fun showShiftDialog() {
+        if (subtitleLines.isEmpty()) { toast("خطی برای جابه‌جایی نیست"); return }
+        val box = dialogBox()
+        addLabel(box, "همهٔ خط‌ها به‌اندازهٔ این مقدار (ثانیه) جابه‌جا می‌شوند. عدد مثبت = دیرتر نمایش داده شود، منفی = زودتر. مثال: 2.5 یا -1.2")
+        val input = EditText(this).apply { setSingleLine(true); setText("0.0") }
+        box.addView(input)
+        val dialog = AlertDialog.Builder(this).setTitle("جابه‌جایی زمان همهٔ خط‌ها").setView(box)
+            .setPositiveButton("اعمال", null).setNegativeButton("انصراف", null).show()
+        dialog.onPositiveKeepOpen {
+            val shift = parseSignedSeconds(input.text.toString())
+            if (shift == null || shift == 0.0) {
+                toast("عدد معتبر و غیر از صفر وارد کن؛ مثال: 2.5 یا -1.2")
+                false
+            } else {
+                pushUndo()
+                var dropped = 0
+                val moved = ArrayList<SubtitleLine>()
+                for (l in subtitleLines) {
+                    val e = l.endSeconds + shift
+                    if (e <= 0.05) { dropped++; continue }
+                    moved.add(SubtitleLine(l.text, max(0.0, l.startSeconds + shift), e))
+                }
+                subtitleLines.clear()
+                subtitleLines.addAll(moved)
+                refreshLines()
+                toast("زمان ${fa(moved.size)} خط جابه‌جا شد" + (if (dropped > 0) "؛ ${fa(dropped)} خط که پیش از آغاز فیلم می‌افتاد حذف شد" else ""))
+                true
+            }
+        }
+    }
+
+    /** جستجو و جایگزینی در متن همهٔ خط‌ها (برای اصلاح یک غلط تکراریِ تشخیص خودکار گفتار). */
+    private fun showReplaceDialog() {
+        if (subtitleLines.isEmpty()) { toast("خطی برای ویرایش نیست"); return }
+        val box = dialogBox()
+        addLabel(box, "متنی که باید پیدا شود")
+        val find = EditText(this).apply { setSingleLine(true); textDirection = View.TEXT_DIRECTION_RTL }
+        box.addView(find)
+        addLabel(box, "جایگزین (خالی = حذف آن متن)")
+        val rep = EditText(this).apply { setSingleLine(true); textDirection = View.TEXT_DIRECTION_RTL }
+        box.addView(rep)
+        val cs = CheckBox(this).apply { text = "حساس به حروف بزرگ و کوچک (انگلیسی)" }
+        box.addView(cs)
+        val dialog = AlertDialog.Builder(this).setTitle("جستجو و جایگزینی").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("جایگزین کن", null).setNegativeButton("انصراف", null).show()
+        dialog.onPositiveKeepOpen {
+            val f = find.text.toString()
+            val r = rep.text.toString()
+            if (f.isEmpty()) {
+                toast("متن جستجو را بنویس")
+                false
+            } else {
+                var changed = 0
+                val result = ArrayList<SubtitleLine>()
+                for (l in subtitleLines) {
+                    val nt = l.text.replace(f, r, ignoreCase = !cs.isChecked)
+                    if (nt != l.text) changed++
+                    if (nt.isNotBlank()) result.add(SubtitleLine(nt.trim(), l.startSeconds, l.endSeconds))
+                }
+                if (changed == 0) {
+                    toast("موردی پیدا نشد")
+                    false
+                } else {
+                    pushUndo()
+                    subtitleLines.clear()
+                    subtitleLines.addAll(result)
+                    refreshLines()
+                    toast("در ${fa(changed)} خط جایگزین شد")
+                    true
+                }
+            }
+        }
     }
 
     private fun loadKeyboard(kb: CustomKeyboardView, target: EditText) {
@@ -1207,19 +1417,31 @@ class SubtitleBurnActivity : AppCompatActivity() {
         val fo = CheckBox(this).apply { text = "محو شدن انتهای فیلم (تصویر و صدا)"; isChecked = fadeOut }
         box.addView(fi)
         box.addView(fo)
-        AlertDialog.Builder(this).setTitle("برش، سرعت و محو").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("اعمال") { _, _ ->
-                val a = AssSubtitleBuilder.parseTimeInput(fixDigits(st.text.toString())) ?: 0.0
-                val b = AssSubtitleBuilder.parseTimeInput(fixDigits(en.text.toString())) ?: 0.0
-                if (a < 0 || b < 0 || (minDur > 0 && a + b >= minDur - 0.5)) {
-                    toast("مقدار برش خیلی زیاد است؛ فیلم کوتاه‌تر از آن است"); return@setPositiveButton
-                }
-                trimStart = a; trimEnd = b
-                speed = (sp.progress + 50) / 100.0
-                fadeIn = fi.isChecked; fadeOut = fo.isChecked
-                refreshVideoSummary()
-            }
+        val dialog = AlertDialog.Builder(this).setTitle("برش، سرعت و محو").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("اعمال", null)
             .setNegativeButton("انصراف", null).show()
+        dialog.onPositiveKeepOpen {
+            val aText = st.text.toString().trim()
+            val bText = en.text.toString().trim()
+            // خالی = صفر؛ ولی متن نامعتبر دیگر بی‌صدا صفر حساب نمی‌شود (قبلاً «abc» یعنی «برش نده» و کاربر نمی‌فهمید)
+            val a = if (aText.isEmpty()) 0.0 else AssSubtitleBuilder.parseTimeInput(aText)
+            val b = if (bText.isEmpty()) 0.0 else AssSubtitleBuilder.parseTimeInput(bText)
+            if (a == null || b == null) {
+                toast("زمان برش معتبر نیست؛ مثال: 2.5 یا 0:30")
+                false
+            } else if (minDur > 0 && a + b >= minDur - 0.5) {
+                toast("مقدار برش خیلی زیاد است؛ فیلم کوتاه‌تر از آن است")
+                false
+            } else {
+                trimStart = a
+                trimEnd = b
+                speed = (sp.progress + 50) / 100.0
+                fadeIn = fi.isChecked
+                fadeOut = fo.isChecked
+                refreshVideoSummary()
+                true
+            }
+        }
     }
 
     private fun refreshVideoSummary() {
@@ -1338,6 +1560,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     private fun setProcessingUiState(p: Boolean) {
+        processingShown = p
         progressBar.visibility = if (p) View.VISIBLE else View.GONE
         statusText.visibility = if (p) View.VISIBLE else View.GONE
         cancelButton.visibility = if (p) View.VISIBLE else View.GONE
@@ -1350,6 +1573,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         val o = VideoCommandBuilder.Options()
         o.fontsDir = File(filesDir, "ffmpeg_fonts").absolutePath
         o.effectFilter = videoFx.filter
+        o.effectSwapsDims = videoFx.id == "rot90"
         o.brightness = brightness
         o.contrast = contrast
         o.saturation = saturation
@@ -1378,6 +1602,12 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private fun startBurning(background: Boolean) {
         if (videos.isEmpty()) { toast("ابتدا فیلم انتخاب کن"); return }
+        if (SubtitleProcessingService.isRunning) {
+            // قبلاً درخواست دوم بی‌صدا نادیده گرفته می‌شد و صفحه برای همیشه «در حال پردازش» می‌ماند
+            toast("یک پردازش دیگر هنوز در جریان است؛ تا پایانش صبر کن یا لغوش کن")
+            setProcessingUiState(true)
+            return
+        }
         val hasAnyEdit = subtitleLines.isNotEmpty() || videoFx.id != "none" || brightness != 0 || contrast != 100 ||
             saturation != 100 || rotate != 0 || flipH || flipV || speed != 1.0 || trimStart > 0 || trimEnd > 0 ||
             fadeIn || fadeOut || musicPath != null || watermarkPath != null || removeOriginalAudio ||
@@ -1387,6 +1617,12 @@ class SubtitleBurnActivity : AppCompatActivity() {
             prepareSelectedFontForFfmpeg()
             val ancient = ancientFamilyIfNeeded()
             val outDir = (getExternalFilesDir("subtitled_videos") ?: filesDir).apply { mkdirs() }
+            // اگر جای خالی کم باشد، FFmpeg وسط کار با خطای مبهم متوقف می‌شد
+            val needBytes = videos.sumOf { File(it.path).length() } * 2L + 50L * 1024 * 1024
+            if (outDir.usableSpace < needBytes) {
+                toast("فضای خالی گوشی کافی نیست (حدود ${fa((needBytes / 1048576L).toInt())} مگابایت لازم است)")
+                return
+            }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val jobs = ArrayList<VideoJob>()
             videos.forEachIndexed { k, v ->
@@ -1394,7 +1630,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 // اندازهٔ تصویر پس از چرخش، برای ساخت فایل زیرنویس با ابعاد درست
                 var w = v.width
                 var h = v.height
-                if (rotate == 90 || rotate == 270) { val t = w; w = h; h = t }
+                if ((rotate == 90 || rotate == 270) xor (videoFx.id == "rot90")) { val t = w; w = h; h = t }
                 val srcLen = VideoCommandBuilder.sourceLength(v.duration, opts)
                 val shifted = subtitleLines.mapNotNull { l ->
                     val s = l.startSeconds - trimStart
@@ -1423,6 +1659,41 @@ class SubtitleBurnActivity : AppCompatActivity() {
             toast("شروع پردازش ناموفق بود: ${e.message}")
             setProcessingUiState(false)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visibleNow = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // اگر پردازش در پس‌زمینه ادامه داشته و کاربر برگشته، صفحه باید وضعیت واقعی را نشان دهد
+        val running = SubtitleProcessingService.isRunning
+        if (running != processingShown) {
+            setProcessingUiState(running)
+            if (running) statusText.text = "پردازش در جریان است…"
+        }
+    }
+
+    override fun onStop() {
+        visibleNow = false
+        saveDraft()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAutoSrtIntent(intent)
+    }
+
+    /** نتیجهٔ استخراج خودکار که از اعلان آمده (صفحهٔ استخراج برای برگرداندن نتیجه باز نشده بود). */
+    private fun handleAutoSrtIntent(i: Intent?) {
+        if (i == null) return
+        val path = i.getStringExtra(EXTRA_AUTO_SRT) ?: return
+        i.removeExtra(EXTRA_AUTO_SRT)
+        applyAutoSrt(path)
     }
 
     override fun onDestroy() {

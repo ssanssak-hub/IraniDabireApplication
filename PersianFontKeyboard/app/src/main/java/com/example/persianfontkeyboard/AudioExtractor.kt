@@ -15,6 +15,23 @@ object AudioExtractor {
 
     class ExtractException(message: String) : Exception(message)
 
+    /** شناسهٔ جلسهٔ FFmpeg که همین الان صدا را استخراج می‌کند (برای لغوِ فقط همین کار). */
+    @Volatile
+    private var currentSessionId: Long? = null
+
+    /**
+     * استخراج صدای جاری را لغو می‌کند. قبلاً از FFmpegKit.cancel() بدون پارامتر استفاده می‌شد که
+     * پردازش‌های دیگر (مثلاً ساخت فیلمِ در جریان) را هم متوقف می‌کرد.
+     */
+    fun cancel() {
+        currentSessionId?.let {
+            try {
+                FFmpegKit.cancel(it)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /**
      * صدا را در [out] می‌نویسد (s16le). cleanup=true فیلتر پاک‌سازی (حذف صدای خیلی بم/زیر و یکنواخت‌کردن بلندی) می‌افزاید.
      * همگام اجرا می‌شود؛ برای لغو از FFmpegKit.cancel() استفاده کنید.
@@ -25,7 +42,14 @@ object AudioExtractor {
         val filter = if (cleanup) "-af \"highpass=f=70,lowpass=f=7600,dynaudnorm=f=200:g=11\" " else ""
         val input = video.replace("\"", "\\\"")
         val output = out.absolutePath.replace("\"", "\\\"")
-        val session = FFmpegKit.execute("-y -i \"$input\" -vn -sn -dn -ac 1 -ar $SAMPLE_RATE $filter-f s16le \"$output\"")
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val session = FFmpegKit.executeAsync("-y -i \"$input\" -vn -sn -dn -ac 1 -ar $SAMPLE_RATE $filter-f s16le \"$output\"") { latch.countDown() }
+        currentSessionId = session.sessionId
+        try {
+            latch.await()
+        } finally {
+            currentSessionId = null
+        }
         val rc = session.returnCode
         if (ReturnCode.isCancel(rc)) throw ExtractException("لغو شد")
         if (!ReturnCode.isSuccess(rc) || !out.exists() || out.length() < 3200) {

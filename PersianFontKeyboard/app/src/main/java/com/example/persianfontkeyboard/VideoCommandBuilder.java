@@ -21,7 +21,7 @@ public final class VideoCommandBuilder {
 
     /** تنظیمات یک کار پردازش؛ Serializable تا از صفحه به سرویس پیش‌زمینه برود. */
     public static final class Options implements Serializable {
-        private static final long serialVersionUID = 3L;
+        private static final long serialVersionUID = 4L;
 
         public String assPath;
         public String fontsDir;
@@ -34,6 +34,12 @@ public final class VideoCommandBuilder {
         public int contrast = 100;
         /** 0..300 (درصد) */
         public int saturation = 100;
+
+        /**
+         * افکت رنگی انتخاب‌شده طول و عرض تصویر را عوض می‌کند (افکت «چرخش ۹۰ درجه»).
+         * بدون این، اندازهٔ لوگو و کوچک‌کردن خروجی (۴۸۰p/۷۲۰p/...) با ابعاد وارونه حساب می‌شد و تصویر کش می‌آمد.
+         */
+        public boolean effectSwapsDims = false;
 
         /** 0، 90، 180 یا 270 درجه (ساعت‌گرد) */
         public int rotate = 0;
@@ -150,6 +156,7 @@ public final class VideoCommandBuilder {
         int w = Math.max(2, srcW);
         int h = Math.max(2, srcH);
         if (o.rotate == 90 || o.rotate == 270) { int t = w; w = h; h = t; }
+        if (o.effectSwapsDims) { int t = w; w = h; h = t; }
 
         // ---------- ورودی‌ها ----------
         StringBuilder cmd = new StringBuilder("-y");
