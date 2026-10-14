@@ -324,6 +324,16 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <service
+            android:name=".StudioPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <provider
+            android:name=".StudioLifecycleInit"
+            android:authorities="${applicationId}.studio.lifecycle"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -339,6 +349,7 @@
             android:name=".AudioStudioActivity" 
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" 
             android:exported="false" 
+            android:launchMode="singleTop"
             android:label="تنظیم آهنگ" />
     </application>
 
