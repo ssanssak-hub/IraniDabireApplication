@@ -1070,8 +1070,11 @@ object StudioPlayback {
                     .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs())
                     .build()
             )
+            
+            if (playing && needsNotification()) acquireWake() else if (!playing) releaseWake()
+        
         } catch (_: Exception) {}
-        if (playing && needsNotification()) acquireWake() else if (!playing) releaseWake()
+        
     }
 
     private fun releaseSession() {
