@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -57,6 +56,8 @@ import kotlin.math.pow
  *  - تنظیمات صدا ماندگار است؛ تکرار A-B، محو خودکار، تایمر خواب با کاهش تدریجی صدا.
  *  - ابزارها (با FFmpeg): برش با محو، میکس با تنظیم بلندی هر آهنگ، چسباندن با کراس‌فید،
  *    تکرار، سرعت و گام، بلندی و نرمال‌سازی، معکوس، اعمال افکت؛ خروجی m4a / mp3 / wav.
+ *
+ *  این Activity فقط UI است؛ موتور پخش در [StudioPlayback] (object مستقل) زندگی می‌کند.
  */
 class AudioStudioActivity : AppCompatActivity() {
 
@@ -67,19 +68,16 @@ class AudioStudioActivity : AppCompatActivity() {
         private const val PREFS = "audio_studio"
         private const val KEY_ORDER = "order"
         private const val KEY_FORMAT = "format"
-        private const val FADE_MS = 1800
-        private const val SLEEP_FADE_MS = 15_000L
     }
 
     private val tracks = ArrayList<Track>()
     private val checked = HashSet<String>()
     private var libraryReady = false
 
-    private val player get() = StudioPlayback.player
-    private val prepared get() = StudioPlayback.prepared
+    // ✅ فقط از طریق APIهای StudioPlayback دسترسی داریم، نه MediaPlayer مستقیم
     private var currentIndex: Int
         get() = StudioPlayback.index
-        set(value) { StudioPlayback.index = value }
+        set(value) { StudioPlayback.setIndex(value) }
 
     private var fx: AudioFx = AudioFxLibrary.none
     private var manualBass = 0
@@ -91,9 +89,9 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private val speedValues = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     private var speedIdx = 2
-    private var userPitchSemis = 0          // ‎-۶ تا +۶ نیم‌پرده (پیش‌نمایش زنده و خروجی)
-    private val manualEq = FloatArray(5)    // ‎-۱ تا ۱ برای هر باند
-    private var loudGain = 0                // ۰ تا ۱۰۰ (حداکثر ۱۰ دسی‌بل)
+    private var userPitchSemis = 0
+    private val manualEq = FloatArray(5)
+    private var loudGain = 0
     private var autoFade = false
     private var cancelPending = false
 
@@ -142,7 +140,6 @@ class AudioStudioActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
-        StudioPlayback.install(application)
         title = "استودیوی تنظیم آهنگ"
         loadSettings()
         buildUi()
@@ -228,7 +225,6 @@ class AudioStudioActivity : AppCompatActivity() {
             fitsSystemWindows = true
             setBackgroundColor(attrColor(R.attr.appBackground, Color.WHITE))
         }
-        // نوار بالا
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -279,10 +275,10 @@ class AudioStudioActivity : AppCompatActivity() {
                         if (dur > 0L) timeLabel.text = fmt(dur * p / 1000L) + " / " + fmt(dur)
                     }
                 }
-                override fun onStartTrackingTouch(s: SeekBar?) { StudioPlayback.userSeeking = true }
+                override fun onStartTrackingTouch(s: SeekBar?) { StudioPlayback.setUserSeeking(true) }
                 override fun onStopTrackingTouch(s: SeekBar?) {
                     StudioPlayback.seekFraction((s?.progress ?: 0) / 1000f)
-                    StudioPlayback.userSeeking = false
+                    StudioPlayback.setUserSeeking(false)
                 }
             })
         }
@@ -431,7 +427,6 @@ class AudioStudioActivity : AppCompatActivity() {
         }
         c.addView(reverbSpinner)
 
-        // گام صدا (جدید)
         pitchLabel = label(c, "", 13f)
         pitchSeek = SeekBar(this).apply {
             max = 12
@@ -449,7 +444,6 @@ class AudioStudioActivity : AppCompatActivity() {
         c.addView(pitchSeek)
         updatePitchLabel()
 
-        // تقویت بلندی (جدید)
         loudLabel = label(c, "", 13f)
         loudSeek = SeekBar(this).apply {
             max = 100
@@ -467,7 +461,6 @@ class AudioStudioActivity : AppCompatActivity() {
         c.addView(loudSeek)
         updateLoudLabel()
 
-        // اکولایزر دستی ۵ باندی (جدید)
         label(c, "اکولایزر دستی (۵ باند)")
         val eqNames = listOf("۶۰ هرتز (بم)", "۲۳۰ هرتز", "۹۱۰ هرتز (میانه)", "۳٫۶ کیلوهرتز", "۱۲ کیلوهرتز (زیر)")
         for (i in 0 until 5) {
@@ -539,8 +532,11 @@ class AudioStudioActivity : AppCompatActivity() {
         autoFade = sp.getBoolean("fade", false)
         val eqs = (sp.getString("eq", "") ?: "").split(",")
         for (i in 0 until 5) manualEq[i] = (eqs.getOrNull(i)?.toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
-        val live = StudioPlayback.prepared
-        StudioPlayback.adopt(currentProfile(), live, live, live)
+        // ✅ فقط اگر موتور پخش نصب شده، adopt کن
+        if (StudioPlayback.ready()) {
+            val live = StudioPlayback.prepared
+            StudioPlayback.adopt(currentProfile(), live, live, live)
+        }
     }
 
     private fun saveSettings() {
@@ -558,7 +554,9 @@ class AudioStudioActivity : AppCompatActivity() {
             .putString("eq", manualEq.joinToString(",") { String.format(Locale.US, "%.2f", it) })
             .putInt("stopPolicy", StudioPlayback.policy)
             .apply()
-        StudioPlayback.adopt(currentProfile(), false, false, false)
+        if (StudioPlayback.ready()) {
+            StudioPlayback.adopt(currentProfile(), false, false, false)
+        }
     }
 
     private fun buildLibraryCard() {
@@ -612,15 +610,13 @@ class AudioStudioActivity : AppCompatActivity() {
         Thread {
             copyBundledAssets()
             val found = ArrayList<Track>()
-            val retriever = MediaMetadataRetriever()
+            val retriever = MediaMetadataRetrieverCompat()
             try {
                 fun add(f: File, title: String, builtin: Boolean) {
                     var dur = 0L
                     try {
-                        retriever.setDataSource(f.absolutePath)
-                        dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                    } catch (_: Exception) {
-                    }
+                        dur = retriever.durationOf(f)
+                    } catch (_: Exception) {}
                     val saved = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("title_${f.name}", null)
                     found.add(Track(f, saved ?: title, builtin, dur))
                 }
@@ -635,7 +631,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     add(it, titleOfImported(it), false)
                 }
             } finally {
-                try { retriever.release() } catch (_: Exception) {}
+                retriever.release()
             }
             val order = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ORDER, "")?.split("\n")?.filter { it.isNotEmpty() } ?: emptyList()
             if (order.isNotEmpty()) {
@@ -650,11 +646,24 @@ class AudioStudioActivity : AppCompatActivity() {
                 val playingPath = StudioPlayback.currentPath()
                 tracks.clear()
                 tracks.addAll(found)
+                // ✅ استفاده از setIndex
                 currentIndex = if (playingPath == null) -1 else tracks.indexOfFirst { it.file.absolutePath == playingPath }
                 refreshLibrary()
                 startGeneratingMissingDefaults()
             }
         }.start()
+    }
+
+    /** wrapper کوچک برای MediaMetadataRetriever تا کد تکراری نشود. */
+    private class MediaMetadataRetrieverCompat {
+        private val r = android.media.MediaMetadataRetriever()
+        fun durationOf(f: File): Long {
+            r.setDataSource(f.absolutePath)
+            return r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        }
+        fun release() {
+            try { r.release() } catch (_: Exception) {}
+        }
     }
 
     private fun titleOfImported(f: File): String {
@@ -705,7 +714,6 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun reloadKeepingState() {
-        // فقط آهنگ‌های پیش‌فرض تازه‌ساخته‌شده اضافه می‌شوند تا پخش جاری قطع نشود.
         val playingPath = StudioPlayback.currentPath()
         val known = tracks.map { it.file.absolutePath }.toHashSet()
         for (id in StudyMusicSynth.IDS) {
@@ -715,6 +723,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 tracks.add(pos, Track(f, StudyMusicSynth.titleOf(id), true, durationOf(f)))
             }
         }
+        // ✅ استفاده از setIndex
         currentIndex = if (playingPath == null) -1 else tracks.indexOfFirst { it.file.absolutePath == playingPath }
         refreshLibrary()
     }
@@ -737,14 +746,13 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun durationOf(f: File): Long {
-        val r = MediaMetadataRetriever()
+        val r = MediaMetadataRetrieverCompat()
         return try {
-            r.setDataSource(f.absolutePath)
-            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            r.durationOf(f)
         } catch (_: Exception) {
             0L
         } finally {
-            try { r.release() } catch (_: Exception) {}
+            r.release()
         }
     }
 
@@ -881,7 +889,7 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     // ---------------------------------------------------------------------------------
-    // پخش (موتور در StudioPlayback می‌ماند تا با بستن این صفحه قطع نشود)
+    // پخش — فقط از طریق StudioPlayback
     // ---------------------------------------------------------------------------------
 
     private fun currentProfile() = StudioPlayback.Profile(
@@ -946,7 +954,7 @@ class AudioStudioActivity : AppCompatActivity() {
     private fun renderProgress() {
         if (!::seekBar.isInitialized) return
         updatePlayButton()
-        if (StudioPlayback.userSeeking) return
+        if (StudioPlayback.isUserSeeking()) return
         val dur = StudioPlayback.durationMs()
         val pos = StudioPlayback.positionMs()
         if (dur > 0L) {
@@ -979,7 +987,7 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun fmt(ms: Long): String {
-        val s = kotlin.math.max(0L, ms / 1000L)
+        val s = max(0L, ms / 1000L)
         return PersianDigits.toPersian(String.format(Locale.US, "%d:%02d", s / 60, s % 60))
     }
 
@@ -1054,7 +1062,6 @@ class AudioStudioActivity : AppCompatActivity() {
             .show()
     }
 
-    /** زنجیرهٔ فیلتر FFmpeg برای افکت فعلی + تنظیمات دستی (بدون ویرگول در ابتدا/انتها). خالی یعنی بدون افکت. */
     private fun effectChain(): String {
         val parts = ArrayList<String>()
         if (fx.ff != "anull") parts.add(fx.ff)
@@ -1126,7 +1133,6 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun checkedTracks(): List<Track> = tracks.filter { checked.contains(it.file.absolutePath) }
 
-    /** برای ابزارهای تک‌آهنگی: اگر دقیقاً یکی تیک خورده همان، وگرنه فهرست انتخاب. */
     private fun pickOne(title: String, onPick: (Track) -> Unit) {
         if (tracks.isEmpty()) { toast("ابتدا آهنگ اضافه کن"); return }
         val ticked = checkedTracks()
@@ -1136,7 +1142,6 @@ class AudioStudioActivity : AppCompatActivity() {
             .setNegativeButton("انصراف", null).show()
     }
 
-    /** برای ابزارهای چندآهنگی: آهنگ‌های تیک‌خورده، یا فهرست چندانتخابی. ترتیب = ترتیب کتابخانه. */
     private fun pickMany(title: String, minCount: Int, onPick: (List<Track>) -> Unit) {
         if (tracks.size < minCount) { toast("برای این ابزار حداقل ${PersianDigits.toPersian(minCount.toString())} آهنگ لازم است"); return }
         val ticked = checkedTracks()
@@ -1206,18 +1211,23 @@ class AudioStudioActivity : AppCompatActivity() {
             val start = addNumberField(box, "شروع", "0")
             addLabel(box, "پایان")
             val end = addNumberField(box, "پایان", String.format(Locale.US, "%.1f", durSec))
-            val sameAsPlaying = currentIndex in tracks.indices && tracks[currentIndex] === t && prepared
+            // ✅ دیگر به player مستقیم دسترسی نداریم
+            val sameAsPlaying = currentIndex in tracks.indices && tracks[currentIndex] === t && StudioPlayback.prepared
             if (sameAsPlaying) {
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 r.addView(Button(this).apply {
                     text = "شروع = موقعیت پخش"
                     textSize = 11f
-                    setOnClickListener { try { start.setText(String.format(Locale.US, "%.1f", (player?.currentPosition ?: 0) / 1000.0)) } catch (_: Exception) {} }
+                    setOnClickListener {
+                        try { start.setText(String.format(Locale.US, "%.1f", StudioPlayback.positionMs() / 1000.0)) } catch (_: Exception) {}
+                    }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 r.addView(Button(this).apply {
                     text = "پایان = موقعیت پخش"
                     textSize = 11f
-                    setOnClickListener { try { end.setText(String.format(Locale.US, "%.1f", (player?.currentPosition ?: 0) / 1000.0)) } catch (_: Exception) {} }
+                    setOnClickListener {
+                        try { end.setText(String.format(Locale.US, "%.1f", StudioPlayback.positionMs() / 1000.0)) } catch (_: Exception) {}
+                    }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 box.addView(r)
             }
@@ -1342,10 +1352,10 @@ class AudioStudioActivity : AppCompatActivity() {
         pickOne("آهنگ برای تغییر سرعت/گام") { t ->
             val box = dialogBox()
             val tempoLabel = addLabel(box, "سرعت: ۱٫۰۰×")
-            val tempo = SeekBar(this).apply { max = 150; progress = 50 } // 0.5..2.0 → 0.5 + p/100
+            val tempo = SeekBar(this).apply { max = 150; progress = 50 }
             box.addView(tempo)
             val pitchLabel = addLabel(box, "گام: ۰ نیم‌پرده")
-            val pitch = SeekBar(this).apply { max = 24; progress = 12 } // -12..+12
+            val pitch = SeekBar(this).apply { max = 24; progress = 12 }
             box.addView(pitch)
             fun upd() {
                 tempoLabel.text = "سرعت: " + PersianDigits.toPersian(String.format(Locale.US, "%.2f", 0.5 + tempo.progress / 100.0)) + "×"
@@ -1383,7 +1393,7 @@ class AudioStudioActivity : AppCompatActivity() {
         pickOne("آهنگ برای تنظیم بلندی") { t ->
             val box = dialogBox()
             val gainLabel = addLabel(box, "تقویت یا کاهش: ۰ دسی‌بل")
-            val gain = SeekBar(this).apply { max = 40; progress = 20 } // -20..+20
+            val gain = SeekBar(this).apply { max = 40; progress = 20 }
             box.addView(gain)
             gain.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
@@ -1610,7 +1620,10 @@ class AudioStudioActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (StudioPlayback.ui === playbackUi) StudioPlayback.ui = null
-        runningSession?.let { try { FFmpegKit.cancel(it) } catch (_: Exception) {} }
+        // ✅ فقط اگر واقعاً بسته می‌شود (نه چرخش صفحه)، FFmpeg را لغو کن
+        if (!isChangingConfigurations) {
+            runningSession?.let { try { FFmpegKit.cancel(it) } catch (_: Exception) {} }
+        }
         StudioPlayback.onHostDestroyed(isFinishing, isChangingConfigurations)
         super.onDestroy()
     }
