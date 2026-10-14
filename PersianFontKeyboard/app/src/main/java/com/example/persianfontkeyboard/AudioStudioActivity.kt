@@ -1,27 +1,17 @@
 package com.example.persianfontkeyboard
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
-import android.media.PlaybackParams
-import android.media.audiofx.BassBoost
-import android.media.audiofx.LoudnessEnhancer
-import android.media.audiofx.Equalizer
-import android.media.audiofx.PresetReverb
-import android.media.audiofx.Virtualizer
+
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.text.InputType
 import android.util.TypedValue
@@ -62,6 +52,7 @@ import kotlin.math.pow
  *
  *  - کتابخانه: موسیقی‌های بی‌کلام پیش‌فرض (ساخته‌شده بدون FFmpeg) + آهنگ‌های واردشده (ماندگار).
  *  - پخش‌کنندهٔ کامل: پخش/توقف، قبلی/بعدی، نوار زمان، سرعت، حالت‌های تکرار، تایمر خواب.
+ *  - زمان قطع شدن را کاربر انتخاب می‌کند و می‌تواند از این صفحه خارج شود بدون اینکه آهنگ قطع شود.
  *  - بیش از ۶۰ افکت متفاوت با پیش‌نمایش زنده + بیس، ویرایزر ۵ باندی، گام، تقویت بلندی و ریورب دستی.
  *  - تنظیمات صدا ماندگار است؛ تکرار A-B، محو خودکار، تایمر خواب با کاهش تدریجی صدا.
  *  - ابزارها (با FFmpeg): برش با محو، میکس با تنظیم بلندی هر آهنگ، چسباندن با کراس‌فید،
@@ -80,14 +71,16 @@ class AudioStudioActivity : AppCompatActivity() {
         private const val SLEEP_FADE_MS = 15_000L
     }
 
-    private val ui = Handler(Looper.getMainLooper())
     private val tracks = ArrayList<Track>()
     private val checked = HashSet<String>()
+    private var libraryReady = false
 
-    private var player: MediaPlayer? = null
-    private var prepared = false
-    private var paramsDirty = false
-    private var currentIndex = -1
+    private val player get() = StudioPlayback.player
+    private val prepared get() = StudioPlayback.prepared
+    private var currentIndex: Int
+        get() = StudioPlayback.index
+        set(value) { StudioPlayback.index = value }
+
     private var fx: AudioFx = AudioFxLibrary.none
     private var manualBass = 0
     private var manualVirt = 0
@@ -95,9 +88,6 @@ class AudioStudioActivity : AppCompatActivity() {
     private var volume = 0.7f
     private var userSpeed = 1f
     private var repeatMode = 2 // 0 یک بار، 1 تکرار یک آهنگ، 2 تکرار همه، 3 تصادفی
-    private var sleepRunnable: Runnable? = null
-    private var sleepEndAt = 0L
-    private var sleepAfterTrack = false
 
     private val speedValues = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     private var speedIdx = 2
@@ -105,22 +95,7 @@ class AudioStudioActivity : AppCompatActivity() {
     private val manualEq = FloatArray(5)    // ‎-۱ تا ۱ برای هر باند
     private var loudGain = 0                // ۰ تا ۱۰۰ (حداکثر ۱۰ دسی‌بل)
     private var autoFade = false
-    private var abA = -1
-    private var abB = -1
-    private var errorStreak = 0
-
-    // فوکوس صدا: یک listener ثابت (ساخت listener تازه برای هر آهنگ باعث می‌شد آهنگ‌های بعدی بلافاصله متوقف شوند)
-    private var focusRequest: AudioFocusRequest? = null
-    private var hasFocus = false
-    private var resumeOnGain = false
-    private var ducked = false
     private var cancelPending = false
-
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
-    private var virtualizer: Virtualizer? = null
-    private var reverbFx: PresetReverb? = null
-    private var loudness: LoudnessEnhancer? = null
 
     private var runningSession: Long? = null
 
@@ -133,6 +108,7 @@ class AudioStudioActivity : AppCompatActivity() {
     private lateinit var effectLabel: TextView
     private lateinit var statusLabel: TextView
     private lateinit var sleepLabel: TextView
+    private lateinit var policyLabel: TextView
     private lateinit var bassSeek: SeekBar
     private lateinit var virtSeek: SeekBar
     private lateinit var reverbSpinner: Spinner
@@ -143,35 +119,6 @@ class AudioStudioActivity : AppCompatActivity() {
     private lateinit var loudSeek: SeekBar
     private val eqSeeks = arrayOfNulls<SeekBar>(5)
 
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        ui.post {
-            val p = player
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS -> {
-                    hasFocus = false
-                    resumeOnGain = false
-                    try { if (p != null && prepared && p.isPlaying) p.pause() } catch (_: Exception) {}
-                }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    try { if (p != null && prepared && p.isPlaying) { resumeOnGain = true; p.pause() } } catch (_: Exception) {}
-                }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { ducked = true; applyVolume() }
-                AudioManager.AUDIOFOCUS_GAIN -> {
-                    hasFocus = true
-                    ducked = false
-                    applyVolume()
-                    if (resumeOnGain) {
-                        resumeOnGain = false
-                        try { if (p != null && prepared && !p.isPlaying) p.start() } catch (_: Exception) {}
-                    }
-                }
-            }
-            updatePlayButton()
-        }
-    }
-
-    private var userSeeking = false
-
     private val savedDir by lazy { File(getExternalFilesDir(null) ?: filesDir, "my_music").apply { mkdirs() } }
     private val importDir by lazy { File(getExternalFilesDir(null) ?: filesDir, "audio_sources").apply { mkdirs() } }
     private val defaultDir by lazy { File(filesDir, "default_music").apply { mkdirs() } }
@@ -181,11 +128,11 @@ class AudioStudioActivity : AppCompatActivity() {
         if (!uris.isNullOrEmpty()) importUris(uris)
     }
 
-    private val ticker = object : Runnable {
-        override fun run() {
-            updateProgress()
-            ui.postDelayed(this, 120)
-        }
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val playbackUi = object : StudioPlayback.Ui {
+        override fun onProgress() { renderProgress() }
+        override fun onState() { renderState() }
     }
 
     // ---------------------------------------------------------------------------------
@@ -195,11 +142,13 @@ class AudioStudioActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
+        StudioPlayback.install(application)
         title = "استودیوی تنظیم آهنگ"
         loadSettings()
         buildUi()
+        StudioPlayback.ui = playbackUi
         loadTracksAsync()
-        ui.post(ticker)
+        renderState()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -326,19 +275,14 @@ class AudioStudioActivity : AppCompatActivity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) {
-                        val mp = player
-                        if (mp != null && prepared) {
-                            timeLabel.text = fmt((mp.duration.toLong() * p / 1000L)) + " / " + fmt(mp.duration.toLong())
-                        }
+                        val dur = StudioPlayback.durationMs()
+                        if (dur > 0L) timeLabel.text = fmt(dur * p / 1000L) + " / " + fmt(dur)
                     }
                 }
-                override fun onStartTrackingTouch(s: SeekBar?) { userSeeking = true }
+                override fun onStartTrackingTouch(s: SeekBar?) { StudioPlayback.userSeeking = true }
                 override fun onStopTrackingTouch(s: SeekBar?) {
-                    val mp = player
-                    if (mp != null && prepared) {
-                        try { mp.seekTo((mp.duration.toLong() * (s?.progress ?: 0) / 1000L).toInt()) } catch (_: Exception) {}
-                    }
-                    userSeeking = false
+                    StudioPlayback.seekFraction((s?.progress ?: 0) / 1000f)
+                    StudioPlayback.userSeeking = false
                 }
             })
         }
@@ -416,14 +360,22 @@ class AudioStudioActivity : AppCompatActivity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     repeatMode = position
-                    try { player?.isLooping = (position == 1 && !sleepAfterTrack) } catch (_: Exception) {}
                     saveSettings()
+                    StudioPlayback.syncLooping()
                 }
             }
         })
 
         sleepLabel = label(c, "تایمر خواب: خاموش", 12f)
         button(c, "تایمر خواب (توقف خودکار پخش)") { showSleepTimer() }
+
+        label(c, "کی پخش قطع شود؟")
+        policyLabel = label(c, "", 12f)
+        policyLabel.setTextColor(secondaryColor())
+        button(c, "انتخاب زمان قطع شدن آهنگ") { showStopPolicy() }
+        label(c, "پخش را بزن و از این صفحه خارج شو. اگر گزینهٔ بالا «فقط همین صفحه» نباشد، آهنگ قطع نمی‌شود و می‌توانی با بقیهٔ برنامه کار کنی. تایمر خواب اگر روشن باشد زودتر قطع می‌کند.", 11f)
+            .setTextColor(secondaryColor())
+        renderPolicy()
     }
 
     private fun buildEffectCard() {
@@ -587,6 +539,8 @@ class AudioStudioActivity : AppCompatActivity() {
         autoFade = sp.getBoolean("fade", false)
         val eqs = (sp.getString("eq", "") ?: "").split(",")
         for (i in 0 until 5) manualEq[i] = (eqs.getOrNull(i)?.toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
+        val live = StudioPlayback.prepared
+        StudioPlayback.adopt(currentProfile(), live, live, live)
     }
 
     private fun saveSettings() {
@@ -602,7 +556,9 @@ class AudioStudioActivity : AppCompatActivity() {
             .putInt("loud", loudGain)
             .putBoolean("fade", autoFade)
             .putString("eq", manualEq.joinToString(",") { String.format(Locale.US, "%.2f", it) })
+            .putInt("stopPolicy", StudioPlayback.policy)
             .apply()
+        StudioPlayback.adopt(currentProfile(), false, false, false)
     }
 
     private fun buildLibraryCard() {
@@ -690,7 +646,8 @@ class AudioStudioActivity : AppCompatActivity() {
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                val playingPath = currentIndex.let { if (it in tracks.indices) tracks[it].file.absolutePath else null }
+                libraryReady = true
+                val playingPath = StudioPlayback.currentPath()
                 tracks.clear()
                 tracks.addAll(found)
                 currentIndex = if (playingPath == null) -1 else tracks.indexOfFirst { it.file.absolutePath == playingPath }
@@ -749,7 +706,7 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun reloadKeepingState() {
         // فقط آهنگ‌های پیش‌فرض تازه‌ساخته‌شده اضافه می‌شوند تا پخش جاری قطع نشود.
-        val playingPath = if (currentIndex in tracks.indices) tracks[currentIndex].file.absolutePath else null
+        val playingPath = StudioPlayback.currentPath()
         val known = tracks.map { it.file.absolutePath }.toHashSet()
         for (id in StudyMusicSynth.IDS) {
             val f = File(defaultDir, "$id.wav")
@@ -798,6 +755,7 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun refreshLibrary() {
         if (!::libraryBox.isInitialized) return
+        syncQueue()
         libraryBox.removeAllViews()
         if (tracks.isEmpty()) {
             libraryBox.addView(TextView(this).apply {
@@ -923,360 +881,150 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     // ---------------------------------------------------------------------------------
-    // پخش
+    // پخش (موتور در StudioPlayback می‌ماند تا با بستن این صفحه قطع نشود)
     // ---------------------------------------------------------------------------------
+
+    private fun currentProfile() = StudioPlayback.Profile(
+        fx = fx,
+        manualBass = manualBass,
+        manualVirt = manualVirt,
+        manualReverb = manualReverb,
+        volume = volume,
+        userSpeed = userSpeed,
+        repeatMode = repeatMode,
+        userPitchSemis = userPitchSemis,
+        loudGain = loudGain,
+        manualEq = manualEq.copyOf(),
+        autoFade = autoFade
+    )
+
+    private fun syncQueue() {
+        if (!libraryReady) return
+        StudioPlayback.setQueue(tracks.map { StudioPlayback.Item(it.file.absolutePath, it.title, it.durationMs) })
+    }
 
     private fun playIndex(i: Int) {
         if (i !in tracks.indices) return
-        releasePlayer()
-        currentIndex = i
-        abA = -1; abB = -1
-        if (::abLabel.isInitialized) updateAbLabel()
-        val t = tracks[i]
-        val mp = MediaPlayer()
-        try {
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            mp.setDataSource(t.file.absolutePath)
-            mp.setOnPreparedListener { p ->
-                if (player !== p) return@setOnPreparedListener
-                prepared = true
-                errorStreak = 0
-                attachEffects(p)
-                p.isLooping = (repeatMode == 1 && !sleepAfterTrack)
-                applyPlaybackParams(p)
-                paramsDirty = false
-                requestFocus()
-                applyVolume()
-                p.start()
-                if (t.durationMs <= 0L) t.durationMs = p.duration.toLong()
-                updatePlayButton()
-            }
-            mp.setOnCompletionListener { p ->
-                if (player === p) onTrackCompleted()
-            }
-            mp.setOnErrorListener { p, _, _ ->
-                if (player === p) {
-                    val failedTitle = tracks.getOrNull(currentIndex)?.title ?: ""
-                    releasePlayer()
-                    updatePlayButton()
-                    errorStreak++
-                    if ((repeatMode == 2 || repeatMode == 3) && tracks.size > 1 && errorStreak < tracks.size) {
-                        toast("«$failedTitle» پخش نشد؛ رفتن به آهنگ بعدی")
-                        ui.post { stepTrack(1) }
-                    } else {
-                        toast("پخش این فایل ممکن نیست")
-                        errorStreak = 0
-                    }
-                }
-                true
-            }
-            player = mp
-            mp.prepareAsync()
-        } catch (e: Exception) {
-            try { mp.release() } catch (_: Exception) {}
-            player = null
-            prepared = false
-            toast("پخش این فایل ممکن نیست")
-        }
-        nowTitle.text = t.title
-        refreshLibrary()
-        updatePlayButton()
-    }
-
-    private fun randomOther(): Int {
-        if (tracks.size <= 1) return 0
-        var n = currentIndex
-        while (n == currentIndex) n = tracks.indices.random()
-        return n
-    }
-
-    private fun onTrackCompleted() {
-        val finished = player
-        if (sleepAfterTrack) {
-            sleepAfterTrack = false
-            sleepLabel.text = "تایمر خواب: پخش متوقف شد"
-            updatePlayButton()
-            try { seekBar.progress = 0 } catch (_: Exception) {}
-            return
-        }
-        // تغییر آهنگ را به بعد از برگشت از callback می‌سپاریم تا پخش‌کننده درون callback خودش آزاد نشود.
-        when (repeatMode) {
-            0 -> { updatePlayButton(); try { seekBar.progress = 0 } catch (_: Exception) {} }
-            1 -> ui.post { if (player === finished) playIndex(currentIndex) }
-            2 -> ui.post { if (player === finished) stepTrack(1) }
-            else -> ui.post { if (player === finished) playIndex(randomOther()) }
-        }
+        syncQueue()
+        StudioPlayback.adopt(currentProfile(), false, false, false)
+        maybeAskNotification()
+        StudioPlayback.play(i)
     }
 
     private fun stepTrack(delta: Int) {
-        if (tracks.isEmpty()) { toast("آهنگی در کتابخانه نیست"); return }
-        val p = player
-        if (delta < 0 && p != null && prepared) {
-            val pos = try { p.currentPosition } catch (_: Exception) { 0 }
-            if (pos > 3000) { try { p.seekTo(0) } catch (_: Exception) {}; return }
-        }
-        if (delta > 0 && repeatMode == 3 && tracks.size > 1) { playIndex(randomOther()); return }
-        val base = if (currentIndex in tracks.indices) currentIndex else if (delta > 0) -1 else 0
-        val n = ((base + delta) % tracks.size + tracks.size) % tracks.size
-        playIndex(n)
+        syncQueue()
+        StudioPlayback.adopt(currentProfile(), false, false, false)
+        StudioPlayback.step(delta)
     }
 
-    private fun seekBy(deltaMs: Int) {
-        val p = player ?: return
-        if (!prepared) return
-        try {
-            val dur = p.duration
-            p.seekTo((p.currentPosition + deltaMs).coerceIn(0, max(0, dur - 300)))
-        } catch (_: Exception) {}
-    }
+    private fun seekBy(deltaMs: Int) = StudioPlayback.seekBy(deltaMs)
 
-    private fun setAbPoint(isA: Boolean) {
-        val p = player
-        if (p == null || !prepared) { toast("اول یک آهنگ را پخش کن"); return }
-        val pos = try { p.currentPosition } catch (_: Exception) { return }
-        if (isA) {
-            abA = pos
-            if (abB in 0..abA) abB = -1
-        } else {
-            if (abA < 0) { toast("اول نقطهٔ A را بزن"); return }
-            if (pos <= abA + 500) { toast("نقطهٔ B باید کمی بعد از A باشد"); return }
-            abB = pos
-        }
-        updateAbLabel()
-    }
+    private fun setAbPoint(isA: Boolean) = StudioPlayback.setAb(isA)
 
-    private fun clearAb() {
-        abA = -1; abB = -1
-        updateAbLabel()
-    }
+    private fun clearAb() = StudioPlayback.clearAb()
 
     private fun updateAbLabel() {
-        abLabel.text = when {
-            abA < 0 -> "تکرار بخش A-B: خاموش"
-            abB < 0 -> "A = " + fmt(abA.toLong()) + " — حالا نقطهٔ B را بزن"
-            else -> "تکرار بخش A-B: " + fmt(abA.toLong()) + " تا " + fmt(abB.toLong())
-        }
+        if (!::abLabel.isInitialized) return
+        abLabel.text = StudioPlayback.abText()
     }
 
     private fun togglePlay() {
-        val p = player
-        if (p == null || !prepared) {
-            if (tracks.isEmpty()) { toast("آهنگی در کتابخانه نیست"); return }
-            playIndex(if (currentIndex in tracks.indices) currentIndex else 0)
-            return
-        }
-        try {
-            if (p.isPlaying) {
-                resumeOnGain = false
-                p.pause()
-            } else {
-                if (paramsDirty) { applyPlaybackParams(p); paramsDirty = false }
-                requestFocus()
-                applyVolume()
-                p.start()
-            }
-        } catch (_: Exception) {
-            playIndex(max(currentIndex, 0))
-        }
-        updatePlayButton()
+        syncQueue()
+        StudioPlayback.adopt(currentProfile(), false, false, false)
+        maybeAskNotification()
+        StudioPlayback.toggle()
     }
 
-    private fun stopPlayback() {
-        releasePlayer()
-        abandonFocus()
-        nowTitle.text = if (currentIndex in tracks.indices) tracks[currentIndex].title else "آهنگی انتخاب نشده است"
-        seekBar.progress = 0
-        timeLabel.text = "۰:۰۰ / ۰:۰۰"
-        updatePlayButton()
-        refreshLibrary()
-    }
-
-    private fun releasePlayer() {
-        val p = player
-        player = null
-        prepared = false
-        if (p != null) {
-            try { p.setOnCompletionListener(null); p.setOnPreparedListener(null); p.setOnErrorListener(null) } catch (_: Exception) {}
-            try { p.attachAuxEffect(0) } catch (_: Throwable) {}
-        }
-        releaseEffects()
-        if (p != null) {
-            try { p.stop() } catch (_: Exception) {}
-            try { p.release() } catch (_: Exception) {}
-        }
-    }
+    private fun stopPlayback() = StudioPlayback.stopUser()
 
     private fun updatePlayButton() {
         if (!::playButton.isInitialized) return
-        val p = player
-        playButton.text = if (p != null && prepared && try { p.isPlaying } catch (_: Exception) { false }) "مکث" else "پخش"
+        val next = if (StudioPlayback.isPlaying()) "مکث" else "پخش"
+        if (playButton.text != next) playButton.text = next
     }
 
-    private fun updateProgress() {
-        val p = player ?: run { updatePlayButton(); return }
-        if (!prepared) return
-        try {
-            val dur = p.duration.toLong()
-            val pos = p.currentPosition.toLong()
-            if (abA >= 0 && abB > abA && pos >= abB && p.isPlaying) p.seekTo(abA)
-            if (!userSeeking && dur > 0) {
-                seekBar.progress = (pos * 1000L / dur).toInt()
-                timeLabel.text = fmt(pos) + " / " + fmt(dur)
-            }
-            if (autoFade || sleepEndAt > 0L) applyVolume()
-            updatePlayButton()
-        } catch (_: Exception) {
+    private fun renderProgress() {
+        if (!::seekBar.isInitialized) return
+        updatePlayButton()
+        if (StudioPlayback.userSeeking) return
+        val dur = StudioPlayback.durationMs()
+        val pos = StudioPlayback.positionMs()
+        if (dur > 0L) {
+            seekBar.progress = (pos * 1000L / dur).toInt().coerceIn(0, 1000)
+            timeLabel.text = fmt(pos) + " / " + fmt(dur)
+        } else if (!StudioPlayback.prepared) {
+            timeLabel.text = "۰:۰۰ / ۰:۰۰"
         }
     }
 
-    /** حجم نهایی = حجم کاربر × کاهش موقت (duck) × محو ابتدا/انتها × کاهش تدریجی تایمر خواب. */
-    private fun applyVolume() {
-        val p = player ?: return
-        if (!prepared) return
-        var v = volume
-        if (ducked) v *= 0.3f
-        if (autoFade) {
-            try {
-                val dur = p.duration
-                val pos = p.currentPosition
-                if (dur > FADE_MS * 3) {
-                    val m = min(pos.toFloat() / FADE_MS, (dur - pos).toFloat() / FADE_MS).coerceIn(0f, 1f)
-                    v *= m
-                }
-            } catch (_: Exception) {}
-        }
-        if (sleepEndAt > 0L) {
-            val left = sleepEndAt - System.currentTimeMillis()
-            if (left < SLEEP_FADE_MS) v *= (left.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
-        }
-        try { p.setVolume(v, v) } catch (_: Exception) {}
+    private fun renderPolicy() {
+        if (!::policyLabel.isInitialized) return
+        policyLabel.text = "الان: " + StudioPlayback.policyTitle() + "\n" + StudioPlayback.policyHelp()
     }
 
-    @Suppress("DEPRECATION")
-    private fun requestFocus() {
-        if (hasFocus) return
-        try {
-            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val res = if (Build.VERSION.SDK_INT >= 26) {
-                val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setOnAudioFocusChangeListener(focusListener, ui)
-                    .build().also { focusRequest = it }
-                am.requestAudioFocus(req)
-            } else {
-                am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-            }
-            hasFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-        } catch (_: Exception) {
+    private fun renderState() {
+        if (!::nowTitle.isInitialized) return
+        val title = StudioPlayback.currentTitle()
+        nowTitle.text = title ?: "آهنگی انتخاب نشده است"
+        if (::sleepLabel.isInitialized) sleepLabel.text = StudioPlayback.sleepText
+        updateAbLabel()
+        renderPolicy()
+        renderProgress()
+        val path = StudioPlayback.currentPath()
+        val dur = StudioPlayback.currentDuration()
+        if (path != null && dur > 0L) {
+            tracks.find { it.file.absolutePath == path }?.let { if (it.durationMs <= 0L) it.durationMs = dur }
         }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun abandonFocus() {
-        try {
-            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (Build.VERSION.SDK_INT >= 26) {
-                focusRequest?.let { am.abandonAudioFocusRequest(it) }
-            } else {
-                am.abandonAudioFocus(focusListener)
-            }
-        } catch (_: Exception) {
-        }
-        hasFocus = false
-        resumeOnGain = false
-        ducked = false
-    }
-
-    private fun applyPlaybackParams(p: MediaPlayer) {
-        try {
-            val params = PlaybackParams()
-            params.setSpeed((fx.speed * userSpeed).coerceIn(0.5f, 2.0f))
-            params.setPitch((fx.pitch * 2.0.pow(userPitchSemis / 12.0).toFloat()).coerceIn(0.5f, 2.0f))
-            p.playbackParams = params
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun refreshPlaybackParams() {
-        val p = player ?: return
-        if (!prepared) return
-        try {
-            if (p.isPlaying) applyPlaybackParams(p) else paramsDirty = true
-        } catch (_: Exception) {
-        }
+        if (libraryReady) refreshLibrary()
     }
 
     private fun fmt(ms: Long): String {
-        val s = max(0L, ms / 1000L)
+        val s = kotlin.math.max(0L, ms / 1000L)
         return PersianDigits.toPersian(String.format(Locale.US, "%d:%02d", s / 60, s % 60))
     }
 
-    // ---------------------------------------------------------------------------------
-    // افکت‌های زنده
-    // ---------------------------------------------------------------------------------
-
-    private fun attachEffects(p: MediaPlayer) {
-        releaseEffects()
-        val sid = try { p.audioSessionId } catch (_: Exception) { 0 }
-        try { equalizer = Equalizer(0, sid).also { it.setEnabled(true) } } catch (_: Throwable) { equalizer = null }
-        try { bassBoost = BassBoost(0, sid).also { it.setEnabled(true) } } catch (_: Throwable) { bassBoost = null }
-        try { virtualizer = Virtualizer(0, sid).also { it.setEnabled(true) } } catch (_: Throwable) { virtualizer = null }
-        try { loudness = LoudnessEnhancer(sid).also { it.setEnabled(true) } } catch (_: Throwable) { loudness = null }
-        try {
-            val r = PresetReverb(0, 0)
-            r.setEnabled(true)
-            reverbFx = r
-            p.attachAuxEffect(r.id)
-            p.setAuxEffectSendLevel(1.0f)
-        } catch (_: Throwable) {
-            reverbFx = null
-        }
-        applyEffectSettings()
+    private fun showStopPolicy() {
+        val labels = arrayOf(
+            "فقط تا وقتی این صفحه باز است",
+            "تا وقتی اپلیکیشن باز است",
+            "تا وقتی اپلیکیشن کامل بسته شود",
+            "تا وقتی خودم آهنگ را قطع کنم",
+            "تا پایان همین آهنگ",
+            "تا پایان فهرست پخش",
+            "تا خاموش شدن صفحه"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("کی پخش قطع شود؟")
+            .setSingleChoiceItems(labels, StudioPlayback.policy.coerceIn(0, labels.lastIndex)) { d, which ->
+                StudioPlayback.setPolicy(which)
+                maybeAskNotification()
+                renderPolicy()
+                d.dismiss()
+                toast(StudioPlayback.policyHelp())
+            }
+            .setNegativeButton("بستن", null)
+            .show()
     }
 
-    private fun releaseEffects() {
-        try { equalizer?.release() } catch (_: Throwable) {}
-        try { bassBoost?.release() } catch (_: Throwable) {}
-        try { virtualizer?.release() } catch (_: Throwable) {}
-        try { loudness?.release() } catch (_: Throwable) {}
-        try { reverbFx?.release() } catch (_: Throwable) {}
-        equalizer = null; bassBoost = null; virtualizer = null; loudness = null; reverbFx = null
+    private fun maybeAskNotification() {
+        if (!StudioPlayback.needsNotification()) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun applyVolume() {
+        StudioPlayback.adopt(currentProfile(), false, false, true)
+    }
+
+    private fun refreshPlaybackParams() {
+        StudioPlayback.adopt(currentProfile(), false, true, false)
     }
 
     private fun applyEffectSettings() {
-        val eqGains = fx.eq
-        equalizer?.let { e ->
-            try {
-                val range = e.bandLevelRange
-                val n = e.numberOfBands.toInt()
-                for (b in 0 until n) {
-                    val base = if (eqGains == null) 0f
-                    else eqGains[(b * (eqGains.size - 1) / max(1, n - 1)).coerceIn(0, eqGains.size - 1)]
-                    val gi = (b * 4 / max(1, n - 1)).coerceIn(0, 4)
-                    val frac = (base + manualEq[gi]).coerceIn(-1f, 1f)
-                    val level = if (frac >= 0f) frac * range[1] else frac * (-range[0].toInt())
-                    e.setBandLevel(b.toShort(), level.toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort())
-                }
-            } catch (_: Throwable) {
-            }
-        }
-        val bass = max(fx.bass, manualBass).coerceIn(0, 1000)
-        try { bassBoost?.setStrength(bass.toShort()) } catch (_: Throwable) {}
-        val virt = max(fx.virt, manualVirt).coerceIn(0, 1000)
-        try { virtualizer?.setStrength(virt.toShort()) } catch (_: Throwable) {}
-        try { loudness?.setTargetGain(loudGain * 10) } catch (_: Throwable) {}
-        val reverb = if (manualReverb >= 0) manualReverb else fx.reverb
-        try { reverbFx?.preset = reverb.coerceIn(0, 6).toShort() } catch (_: Throwable) {}
+        StudioPlayback.adopt(currentProfile(), true, false, false)
     }
 
     private fun showEffectPicker() {
@@ -1299,7 +1047,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 applyEffectSettings()
                 refreshPlaybackParams()
                 saveSettings()
-                if (player != null && prepared) { val p = player; if (p != null && !p.isPlaying) paramsDirty = true }
+                StudioPlayback.notePausedEdits()
                 d.dismiss()
             }
             .setNegativeButton("بستن", null)
@@ -1356,52 +1104,20 @@ class AudioStudioActivity : AppCompatActivity() {
         val mins = intArrayOf(5, 10, 15, 30, 45, 60, -1, -2, 0)
         AlertDialog.Builder(this).setTitle("تایمر خواب").setItems(labels) { _, which ->
             when (mins[which]) {
-                0 -> cancelSleepTimer()
-                -1 -> {
-                    cancelSleepTimer()
-                    sleepAfterTrack = true
-                    try { player?.isLooping = false } catch (_: Exception) {}
-                    sleepLabel.text = "تایمر خواب: توقف در پایان آهنگ فعلی"
-                }
+                0 -> StudioPlayback.cancelSleep()
+                -1 -> StudioPlayback.sleepAfterThisTrack()
                 -2 -> {
                     val input = EditText(this).apply { hint = "دقیقه"; setSingleLine(true) }
                     AlertDialog.Builder(this).setTitle("تایمر دلخواه (دقیقه)").setView(input)
                         .setPositiveButton("شروع") { _, _ ->
                             val m = parseNumber(input.text.toString())
-                            if (m == null || m < 1 || m > 600) toast("عددی بین ۱ تا ۶۰۰ بنویس") else startSleepTimer(m.toInt())
+                            if (m == null || m < 1 || m > 600) toast("عددی بین ۱ تا ۶۰۰ بنویس") else StudioPlayback.startSleep(m.toInt())
                         }.setNegativeButton("انصراف", null).show()
                 }
-                else -> startSleepTimer(mins[which])
+                else -> StudioPlayback.startSleep(mins[which])
             }
+            if (::sleepLabel.isInitialized) sleepLabel.text = StudioPlayback.sleepText
         }.show()
-    }
-
-    private fun cancelSleepTimer() {
-        sleepRunnable?.let { ui.removeCallbacks(it) }
-        sleepRunnable = null
-        sleepEndAt = 0L
-        if (sleepAfterTrack) {
-            sleepAfterTrack = false
-            try { player?.isLooping = (repeatMode == 1) } catch (_: Exception) {}
-        }
-        sleepLabel.text = "تایمر خواب: خاموش"
-        applyVolume()
-    }
-
-    private fun startSleepTimer(minutes: Int) {
-        cancelSleepTimer()
-        sleepEndAt = System.currentTimeMillis() + minutes * 60_000L
-        val r = Runnable {
-            try { player?.pause() } catch (_: Exception) {}
-            sleepRunnable = null
-            sleepEndAt = 0L
-            applyVolume()
-            updatePlayButton()
-            sleepLabel.text = "تایمر خواب: پخش متوقف شد"
-        }
-        sleepRunnable = r
-        ui.postDelayed(r, minutes * 60_000L)
-        sleepLabel.text = "تایمر خواب: توقف بعد از " + PersianDigits.toPersian(minutes.toString()) + " دقیقه (صدا در ۱۵ ثانیهٔ آخر کم می‌شود)"
     }
 
     // ---------------------------------------------------------------------------------
@@ -1893,11 +1609,9 @@ class AudioStudioActivity : AppCompatActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     override fun onDestroy() {
-        ui.removeCallbacks(ticker)
-        sleepRunnable?.let { ui.removeCallbacks(it) }
+        if (StudioPlayback.ui === playbackUi) StudioPlayback.ui = null
         runningSession?.let { try { FFmpegKit.cancel(it) } catch (_: Exception) {} }
-        releasePlayer()
-        abandonFocus()
+        StudioPlayback.onHostDestroyed(isFinishing, isChangingConfigurations)
         super.onDestroy()
     }
 }
