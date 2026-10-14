@@ -9,14 +9,20 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.BookPahlavi
 import com.example.persianfontkeyboard.CustomKeyboardView
+import com.example.persianfontkeyboard.EditActions
+import com.example.persianfontkeyboard.EditHistory
 import com.example.persianfontkeyboard.FontManager
 import com.example.persianfontkeyboard.FontUnicodeReader
 import com.example.persianfontkeyboard.MaxHeightScrollView
 import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.ShortcutBar
+import com.example.persianfontkeyboard.ShortcutsManager
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.UnicodeScripts
@@ -37,6 +43,10 @@ class AppKeyboardAttach(
     private val info = TextView(act)
     private val panel = LinearLayout(act)
     private val toggle = Button(act)
+
+    // نوار میانبرهای ویرایش (فقط وقتی در «تنظیمات میانبرها» فعال و محل «کنار کیبورد» روشن باشد)
+    private val shortcutBar = ShortcutBar(act)
+    private val histories: Map<EditText, EditHistory> = inputs.associateWith { EditHistory(it) }
 
     private fun dp(v: Int) = (v * act.resources.displayMetrics.density).toInt()
 
@@ -62,6 +72,7 @@ class AppKeyboardAttach(
             visibility = View.GONE
             setBackgroundColor(ThemeManager.themeColor(act, R.attr.appSurface))
             addView(info)
+            addView(shortcutBar, LinearLayout.LayoutParams(-1, -2))
             addView(scroll, LinearLayout.LayoutParams(-1, -2))
         }
         host.addView(panel, LinearLayout.LayoutParams(-1, -2))
@@ -108,6 +119,7 @@ class AppKeyboardAttach(
 
     private fun setVisible(show: Boolean) {
         visible = show
+        if (show) refreshShortcuts()
         panel.visibility = if (show) View.VISIBLE else View.GONE
         toggle.text = if (show) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
         val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -118,6 +130,53 @@ class AppKeyboardAttach(
         } else {
             target.requestFocus()
             imm.showSoftInput(target, 0)
+        }
+    }
+
+    /** نوار میانبرها را با تنظیمات فعلی می‌سازد؛ در این صفحه‌ها فقط میانبرهای ویرایشی کار می‌کنند. */
+    private fun refreshShortcuts() {
+        val cfg = ShortcutsManager.load(act)
+        val items = if (cfg.enabled && cfg.showKeyboard) {
+            ShortcutsManager.resolve(act, cfg, includeMenu = false)
+        } else {
+            emptyList()
+        }
+        if (items.isEmpty()) {
+            shortcutBar.visibility = View.GONE
+            return
+        }
+        shortcutBar.bind(items, cfg, 2) { runShortcut(it.key) }
+        shortcutBar.visibility = View.VISIBLE
+    }
+
+    private fun runShortcut(key: String) {
+        val e = target
+        when (key.removePrefix(ShortcutsManager.ACT_PREFIX)) {
+            "backspace" -> backspace()
+            "enter" -> if (e.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) insert("\n")
+            "space" -> insert(" ")
+            "script_next" -> keyboard.nextScript()
+            "script_prev" -> keyboard.prevScript()
+            "undo" -> if (histories[e]?.undo() != true) {
+                Toast.makeText(act, "عملی برای بازگردانی وجود ندارد", Toast.LENGTH_SHORT).show()
+            }
+            "redo" -> if (histories[e]?.redo() != true) {
+                Toast.makeText(act, "عملی برای تکرار وجود ندارد", Toast.LENGTH_SHORT).show()
+            }
+            "copy" -> EditActions.copy(act, e)
+            "cut" -> EditActions.cut(act, e)
+            "paste" -> EditActions.paste(act, e)
+            "clear" -> if (e.length() > 0) {
+                AlertDialog.Builder(act)
+                    .setTitle("پاک کردن متن")
+                    .setMessage("متن این کادر پاک شود؟")
+                    .setPositiveButton("پاک کردن") { _, _ -> e.setText("") }
+                    .setNegativeButton("انصراف", null)
+                    .show()
+            }
+            "select_all" -> e.setSelection(0, e.length())
+            "cursor_start" -> e.setSelection(0)
+            "cursor_end" -> e.setSelection(e.length())
         }
     }
 
