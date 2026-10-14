@@ -583,6 +583,11 @@ class MainActivity : AppCompatActivity() {
 
         // بازمانده‌های بروزرسانی خودکارِ نسخه‌های قبل (کار پس‌زمینه و APK) پاک شوند
         if (savedInstanceState == null) UpdateChecker.cleanupLegacy(this)
+
+        // پیام خوش‌آمدگویی: فقط هنگام باز شدن تازهٔ برنامه (نه با چرخش صفحه)
+        if (savedInstanceState == null) {
+            findViewById<View>(android.R.id.content).post { WelcomeOverlay.showIfNeeded(this) }
+        }
     }
 
     override fun onResume() {
@@ -900,6 +905,9 @@ class MainActivity : AppCompatActivity() {
                             applyFont(chosen)
                         }
                     }
+
+                R.id.nav_welcome_settings ->
+                    WelcomeSettingsDialog.show(this)
 
                 R.id.nav_audio_studio ->
                     startActivity(Intent(this, AudioStudioActivity::class.java))
