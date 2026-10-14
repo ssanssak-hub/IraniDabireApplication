@@ -286,6 +286,8 @@ object StudioPlayback {
         updateScreenReceiver()
         installed = true
     }
+    /** ✅ اضافه کن: آیا موتور پخش نصب شده؟ (قبل از Activityها توسط StudioApp صدا زده می‌شود) */
+    fun ready(): Boolean = installed
 
     fun policyTitle(): String = policies[policy]?.title ?: policies[POLICY_WHILE_OPEN]!!.title
 
