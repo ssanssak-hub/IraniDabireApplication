@@ -27,7 +27,7 @@ class AudioFx(
 )
 
 object AudioFxLibrary {
-    val all: List<AudioFx> = listOf(
+    private val raw: List<AudioFx> = listOf(
         AudioFx("none", "بدون افکت", "", 1f, 1f, 0, 0, 0, null,
             "anull"),
         AudioFx("kid", "کودکانه", "صدا و گام", 1.35f, 1f, 0, 0, 0, null,
@@ -129,8 +129,47 @@ object AudioFxLibrary {
         AudioFx("meditation", "مدیتیشن", "دینامیک و حال‌وهوا", 1f, 1f, 0, 300, 5, floatArrayOf(0.3f, 0.2f, 0f, -0.4f, -0.6f),
             "lowpass=f=4500,aecho=0.8:0.9:500|1000:0.3|0.2,chorus=0.6:0.9:70:0.3:0.2:1.5"),
         AudioFx("studio", "استودیویی", "دینامیک و حال‌وهوا", 1f, 1f, 100, 0, 1, floatArrayOf(0.2f, 0f, 0f, 0.3f, 0.2f),
-            "equalizer=f=100:t=q:w=1:g=2,equalizer=f=3500:t=q:w=1:g=2,acompressor=threshold=0.1:ratio=2.5:attack=15:release=200,aecho=0.8:0.9:40:0.15")
+            "equalizer=f=100:t=q:w=1:g=2,equalizer=f=3500:t=q:w=1:g=2,acompressor=threshold=0.1:ratio=2.5:attack=15:release=200,aecho=0.8:0.9:40:0.15"),
+
+        // ───── افکت‌های جدید (همهٔ زنجیره‌ها روی FFmpeg ۶ آزمایش شده‌اند) ─────
+        AudioFx("stadium", "ورزشگاه", "فضا و اکو", 1f, 1f, 0, 400, 5, null,
+            "aecho=0.8:0.9:200|400|800:0.3|0.25|0.2,lowpass=f=6000"),
+        AudioFx("concert", "کنسرت زنده", "فضا و اکو", 1f, 1f, 300, 500, 5, null,
+            "aecho=0.8:0.9:70|140|240:0.3|0.22|0.15,extrastereo=m=1.4,bass=g=3:f=100"),
+        AudioFx("muffled", "پشت دیوار", "فضا و اکو", 1f, 1f, 300, 0, 1, floatArrayOf(0.5f, 0.3f, -0.5f, -0.9f, -1.0f),
+            "lowpass=f=900,bass=g=6:f=100,volume=0.9"),
+        AudioFx("swell", "موج رویایی", "فضا و اکو", 1f, 1f, 0, 700, 4, null,
+            "tremolo=f=0.25:d=0.5,aecho=0.7:0.8:250|500:0.35|0.25,extrastereo=m=1.5"),
+        AudioFx("ghost", "روح", "صدا و گام", 0.92f, 1f, 0, 600, 3, null,
+            "vibrato=f=4:d=0.3,aecho=0.6:0.7:300|600:0.5|0.4,lowpass=f=3000"),
+        AudioFx("demon", "شیطانی", "صدا و گام", 0.75f, 1f, 300, 0, 1, null,
+            "aresample=44100,asetrate=33075,aresample=44100,atempo=1.333333,aecho=0.8:0.88:6:0.4"),
+        AudioFx("crystal", "بلورین", "رنگ صدا", 1f, 1f, 0, 300, 0, floatArrayOf(-0.2f, 0f, 0.2f, 0.6f, 0.9f),
+            "crystalizer=i=2.5,treble=g=3:f=6000"),
+        AudioFx("boombox", "بومباکس", "رنگ صدا", 1f, 1f, 600, 0, 0, floatArrayOf(0.7f, 0.4f, 0f, 0.2f, 0.1f),
+            "bass=g=7:f=90,treble=g=2,acompressor=threshold=0.1:ratio=3:attack=10:release=150,volume=1.1"),
+        AudioFx("megaphone", "بلندگوی دستی", "قدیمی و لوفای", 1f, 1f, 0, 0, 0, floatArrayOf(-1.0f, -0.6f, 0.5f, 0.4f, -0.9f),
+            "highpass=f=500,lowpass=f=3500,acompressor=threshold=0.1:ratio=6:attack=5:release=50,volume=1.4"),
+        AudioFx("haas", "عمق استریو (هاس)", "استریو و حرکت", 1f, 1f, 0, 400, 0, null,
+            "adelay=0|22,volume=0.9"),
+        AudioFx("karaoke", "حذف صدای خواننده (کارائوکه)", "ویژه و اصلاح", 1f, 1f, 0, 0, 0, null,
+            "pan=stereo|c0=c0-c1|c1=c1-c0"),
+        AudioFx("denoise", "کاهش نویز", "ویژه و اصلاح", 1f, 1f, 0, 0, 0, null,
+            "highpass=f=60,afftdn=nr=12:nf=-30"),
+        AudioFx("pitchup2", "گام +۲ نیم‌پرده", "ویژه و اصلاح", 1.1225f, 1f, 0, 0, 0, null,
+            "aresample=44100,asetrate=49501,aresample=44100,atempo=0.890899"),
+        AudioFx("pitchdown2", "گام −۲ نیم‌پرده", "ویژه و اصلاح", 0.8909f, 1f, 0, 0, 0, null,
+            "aresample=44100,asetrate=39290,aresample=44100,atempo=1.122462")
     )
+
+    /** لیست نهایی: افکت‌ها بر اساس دسته گروه‌بندی می‌شوند (ترتیب دسته‌ها = ترتیب اولین ظهور). */
+    val all: List<AudioFx> = run {
+        val order = raw.map { it.category }.distinct()
+        raw.sortedBy { order.indexOf(it.category) }
+    }
+
+    /** فرکانس مرکزی پنج باند اکولایزر دستی (برای خروجی FFmpeg). */
+    val eqFreqs = intArrayOf(60, 230, 910, 3600, 12000)
 
     val none: AudioFx get() = all[0]
 

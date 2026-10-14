@@ -7,11 +7,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.media.audiofx.BassBoost
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Equalizer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
@@ -60,7 +62,8 @@ import kotlin.math.pow
  *
  *  - کتابخانه: موسیقی‌های بی‌کلام پیش‌فرض (ساخته‌شده بدون FFmpeg) + آهنگ‌های واردشده (ماندگار).
  *  - پخش‌کنندهٔ کامل: پخش/توقف، قبلی/بعدی، نوار زمان، سرعت، حالت‌های تکرار، تایمر خواب.
- *  - ۵۰ افکت متفاوت با پیش‌نمایش زنده + بیس، ویرایزر و ریورب دستی.
+ *  - بیش از ۶۰ افکت متفاوت با پیش‌نمایش زنده + بیس، ویرایزر ۵ باندی، گام، تقویت بلندی و ریورب دستی.
+ *  - تنظیمات صدا ماندگار است؛ تکرار A-B، محو خودکار، تایمر خواب با کاهش تدریجی صدا.
  *  - ابزارها (با FFmpeg): برش با محو، میکس با تنظیم بلندی هر آهنگ، چسباندن با کراس‌فید،
  *    تکرار، سرعت و گام، بلندی و نرمال‌سازی، معکوس، اعمال افکت؛ خروجی m4a / mp3 / wav.
  */
@@ -73,6 +76,8 @@ class AudioStudioActivity : AppCompatActivity() {
         private const val PREFS = "audio_studio"
         private const val KEY_ORDER = "order"
         private const val KEY_FORMAT = "format"
+        private const val FADE_MS = 1800
+        private const val SLEEP_FADE_MS = 15_000L
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -91,11 +96,31 @@ class AudioStudioActivity : AppCompatActivity() {
     private var userSpeed = 1f
     private var repeatMode = 2 // 0 یک بار، 1 تکرار یک آهنگ، 2 تکرار همه، 3 تصادفی
     private var sleepRunnable: Runnable? = null
+    private var sleepEndAt = 0L
+    private var sleepAfterTrack = false
+
+    private val speedValues = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+    private var speedIdx = 2
+    private var userPitchSemis = 0          // ‎-۶ تا +۶ نیم‌پرده (پیش‌نمایش زنده و خروجی)
+    private val manualEq = FloatArray(5)    // ‎-۱ تا ۱ برای هر باند
+    private var loudGain = 0                // ۰ تا ۱۰۰ (حداکثر ۱۰ دسی‌بل)
+    private var autoFade = false
+    private var abA = -1
+    private var abB = -1
+    private var errorStreak = 0
+
+    // فوکوس صدا: یک listener ثابت (ساخت listener تازه برای هر آهنگ باعث می‌شد آهنگ‌های بعدی بلافاصله متوقف شوند)
+    private var focusRequest: AudioFocusRequest? = null
+    private var hasFocus = false
+    private var resumeOnGain = false
+    private var ducked = false
+    private var cancelPending = false
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var reverbFx: PresetReverb? = null
+    private var loudness: LoudnessEnhancer? = null
 
     private var runningSession: Long? = null
 
@@ -111,6 +136,39 @@ class AudioStudioActivity : AppCompatActivity() {
     private lateinit var bassSeek: SeekBar
     private lateinit var virtSeek: SeekBar
     private lateinit var reverbSpinner: Spinner
+    private lateinit var abLabel: TextView
+    private lateinit var pitchLabel: TextView
+    private lateinit var loudLabel: TextView
+    private lateinit var pitchSeek: SeekBar
+    private lateinit var loudSeek: SeekBar
+    private val eqSeeks = arrayOfNulls<SeekBar>(5)
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        ui.post {
+            val p = player
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    hasFocus = false
+                    resumeOnGain = false
+                    try { if (p != null && prepared && p.isPlaying) p.pause() } catch (_: Exception) {}
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    try { if (p != null && prepared && p.isPlaying) { resumeOnGain = true; p.pause() } } catch (_: Exception) {}
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> { ducked = true; applyVolume() }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    hasFocus = true
+                    ducked = false
+                    applyVolume()
+                    if (resumeOnGain) {
+                        resumeOnGain = false
+                        try { if (p != null && prepared && !p.isPlaying) p.start() } catch (_: Exception) {}
+                    }
+                }
+            }
+            updatePlayButton()
+        }
+    }
 
     private var userSeeking = false
 
@@ -126,7 +184,7 @@ class AudioStudioActivity : AppCompatActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             updateProgress()
-            ui.postDelayed(this, 300)
+            ui.postDelayed(this, 120)
         }
     }
 
@@ -138,6 +196,7 @@ class AudioStudioActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         title = "استودیوی تنظیم آهنگ"
+        loadSettings()
         buildUi()
         loadTracksAsync()
         ui.post(ticker)
@@ -293,6 +352,17 @@ class AudioStudioActivity : AppCompatActivity() {
         smallButton(r, "توقف") { stopPlayback() }
         smallButton(r, "بعدی") { stepTrack(1) }
 
+        val r2 = rowOf(c)
+        smallButton(r2, "۱۰ ثانیه عقب") { seekBy(-10_000) }
+        smallButton(r2, "۱۰ ثانیه جلو") { seekBy(10_000) }
+
+        abLabel = label(c, "تکرار بخش A-B: خاموش", 12f)
+        abLabel.setTextColor(secondaryColor())
+        val r3 = rowOf(c)
+        smallButton(r3, "نقطهٔ A") { setAbPoint(true) }
+        smallButton(r3, "نقطهٔ B") { setAbPoint(false) }
+        smallButton(r3, "حذف A-B") { clearAb() }
+
         label(c, "حجم صدا")
         c.addView(SeekBar(this).apply {
             max = 100
@@ -300,24 +370,37 @@ class AudioStudioActivity : AppCompatActivity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     volume = p / 100f
-                    try { player?.setVolume(volume, volume) } catch (_: Exception) {}
+                    applyVolume()
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { saveSettings() }
             })
+        })
+
+        c.addView(CheckBox(this).apply {
+            text = "محو خودکار ابتدا و انتهای هر آهنگ (انتقال نرم)"
+            setTextColor(textColor())
+            textSize = 13f
+            isChecked = autoFade
+            setOnCheckedChangeListener { _, on ->
+                autoFade = on
+                applyVolume()
+                saveSettings()
+            }
         })
 
         label(c, "سرعت پخش")
         val speeds = listOf("۰٫۵×", "۰٫۷۵×", "۱× (عادی)", "۱٫۲۵×", "۱٫۵×", "۲×")
-        val speedValues = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
         c.addView(Spinner(this).apply {
             adapter = ArrayAdapter(this@AudioStudioActivity, android.R.layout.simple_spinner_dropdown_item, speeds)
-            setSelection(2)
+            setSelection(speedIdx)
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    speedIdx = position
                     userSpeed = speedValues[position]
                     refreshPlaybackParams()
+                    saveSettings()
                 }
             }
         })
@@ -333,7 +416,8 @@ class AudioStudioActivity : AppCompatActivity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     repeatMode = position
-                    try { player?.isLooping = (position == 1) } catch (_: Exception) {}
+                    try { player?.isLooping = (position == 1 && !sleepAfterTrack) } catch (_: Exception) {}
+                    saveSettings()
                 }
             }
         })
@@ -344,20 +428,21 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun buildEffectCard() {
         val c = card("افکت صدا (پیش‌نمایش زنده)")
-        effectLabel = label(c, "افکت فعلی: بدون افکت", 14f)
-        button(c, "انتخاب افکت (۵۰ حالت)") { showEffectPicker() }
+        effectLabel = label(c, "افکت فعلی: ${fx.title}", 14f)
+        button(c, "انتخاب افکت (${PersianDigits.toPersian(AudioFxLibrary.all.size.toString())} حالت)") { showEffectPicker() }
         label(c, "افکت‌ها هنگام پخش فوراً شنیده می‌شوند و در خروجی‌هایی که می‌سازی هم اعمال می‌شوند. پیش‌نمایش بعضی افکت‌ها (مثل اکو) روی گوشی تقریبی است و خروجی دقیق‌تر است.", 11f)
             .setTextColor(secondaryColor())
 
         label(c, "بیس (تقویت صدای بم)")
         bassSeek = SeekBar(this).apply {
             max = 100
+            progress = manualBass / 10
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) { manualBass = p * 10; applyEffectSettings() }
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { saveSettings() }
             })
         }
         c.addView(bassSeek)
@@ -365,12 +450,13 @@ class AudioStudioActivity : AppCompatActivity() {
         label(c, "فضای استریو (Virtualizer)")
         virtSeek = SeekBar(this).apply {
             max = 100
+            progress = manualVirt / 10
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) { manualVirt = p * 10; applyEffectSettings() }
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { saveSettings() }
             })
         }
         c.addView(virtSeek)
@@ -381,15 +467,142 @@ class AudioStudioActivity : AppCompatActivity() {
                 this@AudioStudioActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("مطابق افکت") + AudioFxLibrary.reverbNames
             )
+            setSelection((manualReverb + 1).coerceIn(0, AudioFxLibrary.reverbNames.size))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     manualReverb = position - 1
                     applyEffectSettings()
+                    saveSettings()
                 }
             }
         }
         c.addView(reverbSpinner)
+
+        // گام صدا (جدید)
+        pitchLabel = label(c, "", 13f)
+        pitchSeek = SeekBar(this).apply {
+            max = 12
+            progress = userPitchSemis + 6
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    userPitchSemis = p - 6
+                    updatePitchLabel()
+                    if (fromUser) refreshPlaybackParams()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { saveSettings() }
+            })
+        }
+        c.addView(pitchSeek)
+        updatePitchLabel()
+
+        // تقویت بلندی (جدید)
+        loudLabel = label(c, "", 13f)
+        loudSeek = SeekBar(this).apply {
+            max = 100
+            progress = loudGain
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    loudGain = p
+                    updateLoudLabel()
+                    if (fromUser) applyEffectSettings()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { saveSettings() }
+            })
+        }
+        c.addView(loudSeek)
+        updateLoudLabel()
+
+        // اکولایزر دستی ۵ باندی (جدید)
+        label(c, "اکولایزر دستی (۵ باند)")
+        val eqNames = listOf("۶۰ هرتز (بم)", "۲۳۰ هرتز", "۹۱۰ هرتز (میانه)", "۳٫۶ کیلوهرتز", "۱۲ کیلوهرتز (زیر)")
+        for (i in 0 until 5) {
+            label(c, eqNames[i], 12f)
+            val sb = SeekBar(this).apply {
+                max = 200
+                progress = 100 + (manualEq[i] * 100).toInt()
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                        if (fromUser) { manualEq[i] = (p - 100) / 100f; applyEffectSettings() }
+                    }
+                    override fun onStartTrackingTouch(s: SeekBar?) {}
+                    override fun onStopTrackingTouch(s: SeekBar?) { saveSettings() }
+                })
+            }
+            eqSeeks[i] = sb
+            c.addView(sb)
+        }
+
+        button(c, "بازنشانی همهٔ تنظیمات صدا") { resetAudioSettings() }
+    }
+
+    private fun updatePitchLabel() {
+        if (!::pitchLabel.isInitialized) return
+        pitchLabel.text = "گام صدا (بدون تغییر سرعت): " + PersianDigits.toPersian(userPitchSemis.toString()) + " نیم‌پرده"
+    }
+
+    private fun updateLoudLabel() {
+        if (!::loudLabel.isInitialized) return
+        loudLabel.text = "تقویت بلندی: " + PersianDigits.toPersian(String.format(Locale.US, "%.1f", loudGain / 10f)) + " دسی‌بل"
+    }
+
+    private fun resetAudioSettings() {
+        fx = AudioFxLibrary.none
+        manualBass = 0; manualVirt = 0; manualReverb = -1
+        userPitchSemis = 0; loudGain = 0
+        for (i in 0 until 5) manualEq[i] = 0f
+        bassSeek.progress = 0
+        virtSeek.progress = 0
+        reverbSpinner.setSelection(0)
+        pitchSeek.progress = 6
+        loudSeek.progress = 0
+        for (i in 0 until 5) eqSeeks[i]?.progress = 100
+        effectLabel.text = "افکت فعلی: ${fx.title}"
+        updatePitchLabel()
+        updateLoudLabel()
+        applyEffectSettings()
+        refreshPlaybackParams()
+        saveSettings()
+        toast("تنظیمات صدا بازنشانی شد")
+    }
+
+    // ---------------------------------------------------------------------------------
+    // ذخیره و بازیابی تنظیمات
+    // ---------------------------------------------------------------------------------
+
+    private fun loadSettings() {
+        val sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fx = AudioFxLibrary.byId(sp.getString("fx", "none"))
+        manualBass = sp.getInt("bass", 0).coerceIn(0, 1000)
+        manualVirt = sp.getInt("virt", 0).coerceIn(0, 1000)
+        manualReverb = sp.getInt("reverb", -1).coerceIn(-1, 6)
+        volume = sp.getFloat("vol", 0.7f).coerceIn(0f, 1f)
+        speedIdx = sp.getInt("speedIdx", 2).coerceIn(0, speedValues.size - 1)
+        userSpeed = speedValues[speedIdx]
+        repeatMode = sp.getInt("repeat", 2).coerceIn(0, 3)
+        userPitchSemis = sp.getInt("pitch", 0).coerceIn(-6, 6)
+        loudGain = sp.getInt("loud", 0).coerceIn(0, 100)
+        autoFade = sp.getBoolean("fade", false)
+        val eqs = (sp.getString("eq", "") ?: "").split(",")
+        for (i in 0 until 5) manualEq[i] = (eqs.getOrNull(i)?.toFloatOrNull() ?: 0f).coerceIn(-1f, 1f)
+    }
+
+    private fun saveSettings() {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("fx", fx.id)
+            .putInt("bass", manualBass)
+            .putInt("virt", manualVirt)
+            .putInt("reverb", manualReverb)
+            .putFloat("vol", volume)
+            .putInt("speedIdx", speedIdx)
+            .putInt("repeat", repeatMode)
+            .putInt("pitch", userPitchSemis)
+            .putInt("loud", loudGain)
+            .putBoolean("fade", autoFade)
+            .putString("eq", manualEq.joinToString(",") { String.format(Locale.US, "%.2f", it) })
+            .apply()
     }
 
     private fun buildLibraryCard() {
@@ -452,7 +665,8 @@ class AudioStudioActivity : AppCompatActivity() {
                         dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                     } catch (_: Exception) {
                     }
-                    found.add(Track(f, title, builtin, dur))
+                    val saved = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("title_${f.name}", null)
+                    found.add(Track(f, saved ?: title, builtin, dur))
                 }
                 for (id in StudyMusicSynth.IDS) {
                     val f = File(defaultDir, "$id.wav")
@@ -655,7 +869,12 @@ class AudioStudioActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("تغییر نام").setView(input)
             .setPositiveButton("ذخیره") { _, _ ->
                 val n = input.text.toString().trim()
-                if (n.isNotEmpty()) { t.title = n; refreshLibrary() }
+                if (n.isNotEmpty()) {
+                    t.title = n
+                    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("title_${t.file.name}", n).apply()
+                    if (currentIndex in tracks.indices && tracks[currentIndex] === t) nowTitle.text = n
+                    refreshLibrary()
+                }
             }.setNegativeButton("انصراف", null).show()
     }
 
@@ -711,6 +930,8 @@ class AudioStudioActivity : AppCompatActivity() {
         if (i !in tracks.indices) return
         releasePlayer()
         currentIndex = i
+        abA = -1; abB = -1
+        if (::abLabel.isInitialized) updateAbLabel()
         val t = tracks[i]
         val mp = MediaPlayer()
         try {
@@ -724,12 +945,13 @@ class AudioStudioActivity : AppCompatActivity() {
             mp.setOnPreparedListener { p ->
                 if (player !== p) return@setOnPreparedListener
                 prepared = true
+                errorStreak = 0
                 attachEffects(p)
-                try { p.setVolume(volume, volume) } catch (_: Exception) {}
-                p.isLooping = (repeatMode == 1)
+                p.isLooping = (repeatMode == 1 && !sleepAfterTrack)
                 applyPlaybackParams(p)
                 paramsDirty = false
                 requestFocus()
+                applyVolume()
                 p.start()
                 if (t.durationMs <= 0L) t.durationMs = p.duration.toLong()
                 updatePlayButton()
@@ -739,9 +961,17 @@ class AudioStudioActivity : AppCompatActivity() {
             }
             mp.setOnErrorListener { p, _, _ ->
                 if (player === p) {
-                    toast("پخش این فایل ممکن نیست")
+                    val failedTitle = tracks.getOrNull(currentIndex)?.title ?: ""
                     releasePlayer()
                     updatePlayButton()
+                    errorStreak++
+                    if ((repeatMode == 2 || repeatMode == 3) && tracks.size > 1 && errorStreak < tracks.size) {
+                        toast("«$failedTitle» پخش نشد؛ رفتن به آهنگ بعدی")
+                        ui.post { stepTrack(1) }
+                    } else {
+                        toast("پخش این فایل ممکن نیست")
+                        errorStreak = 0
+                    }
                 }
                 true
             }
@@ -758,27 +988,79 @@ class AudioStudioActivity : AppCompatActivity() {
         updatePlayButton()
     }
 
+    private fun randomOther(): Int {
+        if (tracks.size <= 1) return 0
+        var n = currentIndex
+        while (n == currentIndex) n = tracks.indices.random()
+        return n
+    }
+
     private fun onTrackCompleted() {
+        val finished = player
+        if (sleepAfterTrack) {
+            sleepAfterTrack = false
+            sleepLabel.text = "تایمر خواب: پخش متوقف شد"
+            updatePlayButton()
+            try { seekBar.progress = 0 } catch (_: Exception) {}
+            return
+        }
+        // تغییر آهنگ را به بعد از برگشت از callback می‌سپاریم تا پخش‌کننده درون callback خودش آزاد نشود.
         when (repeatMode) {
             0 -> { updatePlayButton(); try { seekBar.progress = 0 } catch (_: Exception) {} }
-            1 -> { /* isLooping کار را انجام می‌دهد */ }
-            2 -> stepTrack(1)
-            else -> {
-                if (tracks.size <= 1) playIndex(currentIndex)
-                else {
-                    var n = currentIndex
-                    while (n == currentIndex) n = (0 until tracks.size).random()
-                    playIndex(n)
-                }
-            }
+            1 -> ui.post { if (player === finished) playIndex(currentIndex) }
+            2 -> ui.post { if (player === finished) stepTrack(1) }
+            else -> ui.post { if (player === finished) playIndex(randomOther()) }
         }
     }
 
     private fun stepTrack(delta: Int) {
         if (tracks.isEmpty()) { toast("آهنگی در کتابخانه نیست"); return }
+        val p = player
+        if (delta < 0 && p != null && prepared) {
+            val pos = try { p.currentPosition } catch (_: Exception) { 0 }
+            if (pos > 3000) { try { p.seekTo(0) } catch (_: Exception) {}; return }
+        }
+        if (delta > 0 && repeatMode == 3 && tracks.size > 1) { playIndex(randomOther()); return }
         val base = if (currentIndex in tracks.indices) currentIndex else if (delta > 0) -1 else 0
         val n = ((base + delta) % tracks.size + tracks.size) % tracks.size
         playIndex(n)
+    }
+
+    private fun seekBy(deltaMs: Int) {
+        val p = player ?: return
+        if (!prepared) return
+        try {
+            val dur = p.duration
+            p.seekTo((p.currentPosition + deltaMs).coerceIn(0, max(0, dur - 300)))
+        } catch (_: Exception) {}
+    }
+
+    private fun setAbPoint(isA: Boolean) {
+        val p = player
+        if (p == null || !prepared) { toast("اول یک آهنگ را پخش کن"); return }
+        val pos = try { p.currentPosition } catch (_: Exception) { return }
+        if (isA) {
+            abA = pos
+            if (abB in 0..abA) abB = -1
+        } else {
+            if (abA < 0) { toast("اول نقطهٔ A را بزن"); return }
+            if (pos <= abA + 500) { toast("نقطهٔ B باید کمی بعد از A باشد"); return }
+            abB = pos
+        }
+        updateAbLabel()
+    }
+
+    private fun clearAb() {
+        abA = -1; abB = -1
+        updateAbLabel()
+    }
+
+    private fun updateAbLabel() {
+        abLabel.text = when {
+            abA < 0 -> "تکرار بخش A-B: خاموش"
+            abB < 0 -> "A = " + fmt(abA.toLong()) + " — حالا نقطهٔ B را بزن"
+            else -> "تکرار بخش A-B: " + fmt(abA.toLong()) + " تا " + fmt(abB.toLong())
+        }
     }
 
     private fun togglePlay() {
@@ -790,10 +1072,12 @@ class AudioStudioActivity : AppCompatActivity() {
         }
         try {
             if (p.isPlaying) {
+                resumeOnGain = false
                 p.pause()
             } else {
                 if (paramsDirty) { applyPlaybackParams(p); paramsDirty = false }
                 requestFocus()
+                applyVolume()
                 p.start()
             }
         } catch (_: Exception) {
@@ -804,6 +1088,7 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun stopPlayback() {
         releasePlayer()
+        abandonFocus()
         nowTitle.text = if (currentIndex in tracks.indices) tracks[currentIndex].title else "آهنگی انتخاب نشده است"
         seekBar.progress = 0
         timeLabel.text = "۰:۰۰ / ۰:۰۰"
@@ -812,12 +1097,15 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun releasePlayer() {
-        releaseEffects()
         val p = player
         player = null
         prepared = false
         if (p != null) {
             try { p.setOnCompletionListener(null); p.setOnPreparedListener(null); p.setOnErrorListener(null) } catch (_: Exception) {}
+            try { p.attachAuxEffect(0) } catch (_: Throwable) {}
+        }
+        releaseEffects()
+        if (p != null) {
             try { p.stop() } catch (_: Exception) {}
             try { p.release() } catch (_: Exception) {}
         }
@@ -835,33 +1123,85 @@ class AudioStudioActivity : AppCompatActivity() {
         try {
             val dur = p.duration.toLong()
             val pos = p.currentPosition.toLong()
+            if (abA >= 0 && abB > abA && pos >= abB && p.isPlaying) p.seekTo(abA)
             if (!userSeeking && dur > 0) {
                 seekBar.progress = (pos * 1000L / dur).toInt()
                 timeLabel.text = fmt(pos) + " / " + fmt(dur)
             }
+            if (autoFade || sleepEndAt > 0L) applyVolume()
             updatePlayButton()
         } catch (_: Exception) {
         }
     }
 
+    /** حجم نهایی = حجم کاربر × کاهش موقت (duck) × محو ابتدا/انتها × کاهش تدریجی تایمر خواب. */
+    private fun applyVolume() {
+        val p = player ?: return
+        if (!prepared) return
+        var v = volume
+        if (ducked) v *= 0.3f
+        if (autoFade) {
+            try {
+                val dur = p.duration
+                val pos = p.currentPosition
+                if (dur > FADE_MS * 3) {
+                    val m = min(pos.toFloat() / FADE_MS, (dur - pos).toFloat() / FADE_MS).coerceIn(0f, 1f)
+                    v *= m
+                }
+            } catch (_: Exception) {}
+        }
+        if (sleepEndAt > 0L) {
+            val left = sleepEndAt - System.currentTimeMillis()
+            if (left < SLEEP_FADE_MS) v *= (left.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
+        }
+        try { p.setVolume(v, v) } catch (_: Exception) {}
+    }
+
+    @Suppress("DEPRECATION")
     private fun requestFocus() {
+        if (hasFocus) return
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus({ change ->
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    ui.post { try { player?.pause() } catch (_: Exception) {}; updatePlayButton() }
-                }
-            }, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            val res = if (Build.VERSION.SDK_INT >= 26) {
+                val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener(focusListener, ui)
+                    .build().also { focusRequest = it }
+                am.requestAudioFocus(req)
+            } else {
+                am.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            }
+            hasFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         } catch (_: Exception) {
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                am.abandonAudioFocus(focusListener)
+            }
+        } catch (_: Exception) {
+        }
+        hasFocus = false
+        resumeOnGain = false
+        ducked = false
     }
 
     private fun applyPlaybackParams(p: MediaPlayer) {
         try {
             val params = PlaybackParams()
             params.setSpeed((fx.speed * userSpeed).coerceIn(0.5f, 2.0f))
-            params.setPitch(fx.pitch.coerceIn(0.5f, 2.0f))
+            params.setPitch((fx.pitch * 2.0.pow(userPitchSemis / 12.0).toFloat()).coerceIn(0.5f, 2.0f))
             p.playbackParams = params
         } catch (_: Exception) {
         }
@@ -891,6 +1231,7 @@ class AudioStudioActivity : AppCompatActivity() {
         try { equalizer = Equalizer(0, sid).also { it.setEnabled(true) } } catch (_: Throwable) { equalizer = null }
         try { bassBoost = BassBoost(0, sid).also { it.setEnabled(true) } } catch (_: Throwable) { bassBoost = null }
         try { virtualizer = Virtualizer(0, sid).also { it.setEnabled(true) } } catch (_: Throwable) { virtualizer = null }
+        try { loudness = LoudnessEnhancer(sid).also { it.setEnabled(true) } } catch (_: Throwable) { loudness = null }
         try {
             val r = PresetReverb(0, 0)
             r.setEnabled(true)
@@ -907,8 +1248,9 @@ class AudioStudioActivity : AppCompatActivity() {
         try { equalizer?.release() } catch (_: Throwable) {}
         try { bassBoost?.release() } catch (_: Throwable) {}
         try { virtualizer?.release() } catch (_: Throwable) {}
+        try { loudness?.release() } catch (_: Throwable) {}
         try { reverbFx?.release() } catch (_: Throwable) {}
-        equalizer = null; bassBoost = null; virtualizer = null; reverbFx = null
+        equalizer = null; bassBoost = null; virtualizer = null; loudness = null; reverbFx = null
     }
 
     private fun applyEffectSettings() {
@@ -918,8 +1260,10 @@ class AudioStudioActivity : AppCompatActivity() {
                 val range = e.bandLevelRange
                 val n = e.numberOfBands.toInt()
                 for (b in 0 until n) {
-                    val frac = if (eqGains == null) 0f
+                    val base = if (eqGains == null) 0f
                     else eqGains[(b * (eqGains.size - 1) / max(1, n - 1)).coerceIn(0, eqGains.size - 1)]
+                    val gi = (b * 4 / max(1, n - 1)).coerceIn(0, 4)
+                    val frac = (base + manualEq[gi]).coerceIn(-1f, 1f)
                     val level = if (frac >= 0f) frac * range[1] else frac * (-range[0].toInt())
                     e.setBandLevel(b.toShort(), level.toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort())
                 }
@@ -930,6 +1274,7 @@ class AudioStudioActivity : AppCompatActivity() {
         try { bassBoost?.setStrength(bass.toShort()) } catch (_: Throwable) {}
         val virt = max(fx.virt, manualVirt).coerceIn(0, 1000)
         try { virtualizer?.setStrength(virt.toShort()) } catch (_: Throwable) {}
+        try { loudness?.setTargetGain(loudGain * 10) } catch (_: Throwable) {}
         val reverb = if (manualReverb >= 0) manualReverb else fx.reverb
         try { reverbFx?.preset = reverb.coerceIn(0, 6).toShort() } catch (_: Throwable) {}
     }
@@ -953,6 +1298,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 effectLabel.text = "افکت فعلی: ${fx.title}"
                 applyEffectSettings()
                 refreshPlaybackParams()
+                saveSettings()
                 if (player != null && prepared) { val p = player; if (p != null && !p.isPlaying) paramsDirty = true }
                 d.dismiss()
             }
@@ -964,6 +1310,16 @@ class AudioStudioActivity : AppCompatActivity() {
     private fun effectChain(): String {
         val parts = ArrayList<String>()
         if (fx.ff != "anull") parts.add(fx.ff)
+        if (userPitchSemis != 0) {
+            val r = 2.0.pow(userPitchSemis / 12.0)
+            parts.add(String.format(Locale.US, "aresample=44100,asetrate=%d,aresample=44100", Math.round(44100 * r)))
+            parts.add(tempoChain(1.0 / r))
+        }
+        for (i in 0 until 5) {
+            if (kotlin.math.abs(manualEq[i]) > 0.02f) {
+                parts.add(String.format(Locale.US, "equalizer=f=%d:t=q:w=1:g=%.1f", AudioFxLibrary.eqFreqs[i], manualEq[i] * 9f))
+            }
+        }
         if (manualBass > 0) parts.add(String.format(Locale.US, "bass=g=%.1f:f=100", manualBass / 1000f * 12f))
         if (manualVirt > 0) parts.add(String.format(Locale.US, "extrastereo=m=%.2f", 1f + manualVirt / 1000f * 1.5f))
         val echo = when (manualReverb) {
@@ -976,6 +1332,7 @@ class AudioStudioActivity : AppCompatActivity() {
             else -> ""
         }
         if (echo.isNotEmpty()) parts.add(echo)
+        if (loudGain > 0) parts.add(String.format(Locale.US, "volume=%.1fdB", loudGain / 10f))
         return parts.joinToString(",")
     }
 
@@ -995,25 +1352,56 @@ class AudioStudioActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     private fun showSleepTimer() {
-        val labels = arrayOf("۵ دقیقه", "۱۰ دقیقه", "۱۵ دقیقه", "۳۰ دقیقه", "۴۵ دقیقه", "۶۰ دقیقه", "خاموش‌کردن تایمر")
-        val mins = intArrayOf(5, 10, 15, 30, 45, 60, 0)
+        val labels = arrayOf("۵ دقیقه", "۱۰ دقیقه", "۱۵ دقیقه", "۳۰ دقیقه", "۴۵ دقیقه", "۶۰ دقیقه", "تا پایان آهنگ فعلی", "زمان دلخواه…", "خاموش‌کردن تایمر")
+        val mins = intArrayOf(5, 10, 15, 30, 45, 60, -1, -2, 0)
         AlertDialog.Builder(this).setTitle("تایمر خواب").setItems(labels) { _, which ->
-            sleepRunnable?.let { ui.removeCallbacks(it) }
-            sleepRunnable = null
-            if (mins[which] == 0) {
-                sleepLabel.text = "تایمر خواب: خاموش"
-            } else {
-                val r = Runnable {
-                    try { player?.pause() } catch (_: Exception) {}
-                    updatePlayButton()
-                    sleepLabel.text = "تایمر خواب: پخش متوقف شد"
-                    sleepRunnable = null
+            when (mins[which]) {
+                0 -> cancelSleepTimer()
+                -1 -> {
+                    cancelSleepTimer()
+                    sleepAfterTrack = true
+                    try { player?.isLooping = false } catch (_: Exception) {}
+                    sleepLabel.text = "تایمر خواب: توقف در پایان آهنگ فعلی"
                 }
-                sleepRunnable = r
-                ui.postDelayed(r, mins[which] * 60_000L)
-                sleepLabel.text = "تایمر خواب: توقف بعد از ${labels[which]}"
+                -2 -> {
+                    val input = EditText(this).apply { hint = "دقیقه"; setSingleLine(true) }
+                    AlertDialog.Builder(this).setTitle("تایمر دلخواه (دقیقه)").setView(input)
+                        .setPositiveButton("شروع") { _, _ ->
+                            val m = parseNumber(input.text.toString())
+                            if (m == null || m < 1 || m > 600) toast("عددی بین ۱ تا ۶۰۰ بنویس") else startSleepTimer(m.toInt())
+                        }.setNegativeButton("انصراف", null).show()
+                }
+                else -> startSleepTimer(mins[which])
             }
         }.show()
+    }
+
+    private fun cancelSleepTimer() {
+        sleepRunnable?.let { ui.removeCallbacks(it) }
+        sleepRunnable = null
+        sleepEndAt = 0L
+        if (sleepAfterTrack) {
+            sleepAfterTrack = false
+            try { player?.isLooping = (repeatMode == 1) } catch (_: Exception) {}
+        }
+        sleepLabel.text = "تایمر خواب: خاموش"
+        applyVolume()
+    }
+
+    private fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        sleepEndAt = System.currentTimeMillis() + minutes * 60_000L
+        val r = Runnable {
+            try { player?.pause() } catch (_: Exception) {}
+            sleepRunnable = null
+            sleepEndAt = 0L
+            applyVolume()
+            updatePlayButton()
+            sleepLabel.text = "تایمر خواب: پخش متوقف شد"
+        }
+        sleepRunnable = r
+        ui.postDelayed(r, minutes * 60_000L)
+        sleepLabel.text = "تایمر خواب: توقف بعد از " + PersianDigits.toPersian(minutes.toString()) + " دقیقه (صدا در ۱۵ ثانیهٔ آخر کم می‌شود)"
     }
 
     // ---------------------------------------------------------------------------------
@@ -1362,10 +1750,14 @@ class AudioStudioActivity : AppCompatActivity() {
         box.addView(status)
         box.addView(bar)
         val dlg = AlertDialog.Builder(this).setTitle("پردازش").setView(box).setCancelable(false)
-            .setNegativeButton("لغو") { _, _ -> runningSession?.let { if (it > 0L) FFmpegKit.cancel(it) } }
+            .setNegativeButton("لغو") { _, _ ->
+                val id = runningSession
+                if (id != null && id > 0L) FFmpegKit.cancel(id) else cancelPending = true
+            }
             .create()
         dlg.show()
         runningSession = -1L
+        cancelPending = false
         try {
             val session = FFmpegKit.executeAsync(command, { s ->
                 val ok = ReturnCode.isSuccess(s.returnCode) && output.exists() && output.length() > 0
@@ -1395,6 +1787,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 }
             })
             if (runningSession != null) runningSession = session.sessionId
+            if (cancelPending) { try { FFmpegKit.cancel(session.sessionId) } catch (_: Exception) {} }
         } catch (e: Throwable) {
             runningSession = null
             try { dlg.dismiss() } catch (_: Exception) {}
@@ -1504,6 +1897,7 @@ class AudioStudioActivity : AppCompatActivity() {
         sleepRunnable?.let { ui.removeCallbacks(it) }
         runningSession?.let { try { FFmpegKit.cancel(it) } catch (_: Exception) {} }
         releasePlayer()
+        abandonFocus()
         super.onDestroy()
     }
 }
