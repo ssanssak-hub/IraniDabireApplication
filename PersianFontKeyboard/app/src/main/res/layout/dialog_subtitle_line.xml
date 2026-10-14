@@ -9,10 +9,12 @@
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginEnd="5dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="شروع" android:textSize="11sp" android:textColor="?attr/appPrimary"/>
             <EditText android:id="@+id/editStartTime" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="text" android:hint="0:00" android:textColor="?attr/appText" android:background="?attr/appBackground" android:padding="8dp"/>
+            <Button android:id="@+id/btnStartNow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="0dp" android:minWidth="0dp" android:textSize="10sp" android:text="لحظهٔ فعلی پیش‌نمایش"/>
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="5dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="پایان" android:textSize="11sp" android:textColor="?attr/appPrimary"/>
             <EditText android:id="@+id/editEndTime" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="text" android:hint="0:03" android:textColor="?attr/appText" android:background="?attr/appBackground" android:padding="8dp"/>
+            <Button android:id="@+id/btnEndNow" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="0dp" android:minWidth="0dp" android:textSize="10sp" android:text="لحظهٔ فعلی پیش‌نمایش"/>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

@@ -4,6 +4,7 @@
   <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="فیلم‌های ساخته شده" android:textColor="?attr/appToolbarText" android:textStyle="bold" android:textSize="14sp"/>
   <Button android:id="@+id/btnCloseLibrary" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="0dp" android:text="بستن"/>
  </LinearLayout>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="10dp" android:text="فیلم‌هایی که با زیرنویس ساخته‌اید، همراه با گزینه‌های مشاهده، حذف و اشتراک‌گذاری" android:textSize="11sp" android:textColor="?attr/appSecondaryText"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="10dp" android:text="فیلم‌هایی که با زیرنویس ساخته‌اید. روی هر فیلم بزنید تا گزینه‌های پخش، اشتراک‌گذاری، ذخیره در گالری، تغییر نام و حذف باز شود" android:textSize="11sp" android:textColor="?attr/appSecondaryText"/>
  <ListView android:id="@+id/subtitleLibraryList" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:dividerHeight="1dp"/>
+ <TextView android:id="@+id/libraryEmpty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:padding="24dp" android:visibility="gone" android:textSize="13sp" android:textDirection="rtl" android:textColor="?attr/appSecondaryText" android:text="هنوز فیلمی با زیرنویس نساخته‌اید.\nاز «ایجاد زیرنویس فیلم» یک فیلم بسازید تا این‌جا ظاهر شود."/>
 </LinearLayout>
