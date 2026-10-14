@@ -140,6 +140,12 @@ class CustomKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** رفتن به خط بعدی (همان دکمهٔ «خط ▶»)؛ برای نوار میانبرها. */
+    fun nextScript() = handleKeyPress(KeyModel.SwitchScriptNext)
+
+    /** رفتن به خط قبلی (همان دکمهٔ «◀ خط»)؛ برای نوار میانبرها. */
+    fun prevScript() = handleKeyPress(KeyModel.SwitchScriptPrev)
+
     /** ردیف‌های میان‌بُر عوض شده‌اند (مثلاً بعد از درج کاراکتر یا ستاره‌دار کردن). */
     fun refreshQuickRows() {
         requestLayout()

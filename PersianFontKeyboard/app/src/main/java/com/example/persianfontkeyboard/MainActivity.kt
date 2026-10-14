@@ -64,6 +64,11 @@ class MainActivity : AppCompatActivity() {
     private var fontLoadGeneration = 0
     private var systemKeyboardShown = false
 
+    // میانبرها: نوار زیر دکمه‌های بالا، نوار کنار کیبورد، و حالت آیکون/متن دکمه‌های بالا
+    private lateinit var shortcutTopBar: ShortcutBar
+    private lateinit var shortcutKeyboardBar: ShortcutBar
+    private lateinit var topButtonsMode: TopButtonsMode
+
     private val appPrefs: SharedPreferences by lazy {
         getSharedPreferences("app_prefs", MODE_PRIVATE)
     }
@@ -235,6 +240,8 @@ class MainActivity : AppCompatActivity() {
         customKeyboard = findViewById(R.id.customKeyboard)
         scriptLabel = findViewById(R.id.scriptLabel)
         lineNumbers = findViewById(R.id.lineNumbers)
+        shortcutTopBar = findViewById(R.id.shortcutBarTop)
+        shortcutKeyboardBar = findViewById(R.id.shortcutBarKeyboard)
         // با عوض شدن چیدمان (شکسته‌شدن سطرها، چرخش صفحه، اندازهٔ فونت) شماره‌ها دوباره هم‌ردیف می‌شوند
         editText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateLineNumbers() }
 
@@ -466,27 +473,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(
             R.id.btnClear
         ).setOnClickListener {
-
-            if (editText.text.isEmpty()) {
-                return@setOnClickListener
-            }
-
-            AlertDialog.Builder(this)
-                .setTitle("پاک کردن متن")
-                .setMessage("متن فعلی پاک شود؟")
-                .setPositiveButton("پاک کردن") { _, _ ->
-
-                    editText.setText("")
-
-                    draftPrefs.edit()
-                        .remove("draft_text")
-                        .apply()
-                }
-                .setNegativeButton(
-                    "انصراف",
-                    null
-                )
-                .show()
+            confirmClearText()
         }
 
         findViewById<Button>(
@@ -504,7 +491,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(
             R.id.btnTextColor
         ).setOnClickListener {
-            val items = arrayOf("تنظیمات متن", "رنگ متن", "پالت از روی عکس")
+            val items = arrayOf("تنظیمات متن", "رنگ متن", "پالت از روی عکس", "تنظیمات میانبرها")
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("متن و رنگ")
                 .setItems(items) { _, which ->
@@ -515,6 +502,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         1 -> showTextColorPicker()
                         2 -> paletteFromImageLauncher.launch("image/*")
+                        3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
                     }
                 }.show()
         }
@@ -570,6 +558,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupDrawerMenu()
+        setupTopButtonsMode()
+        refreshShortcutBars()
 
         val lastInstalledVersion = appPrefs.getString("last_installed_version", "") ?: ""
         val justUpdated = lastInstalledVersion.isNotEmpty() &&
@@ -595,6 +585,129 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) UpdateChecker.cleanupLegacy(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // اگر تنظیمات میانبرها یا آیتم‌های منو عوض شده باشد، نوارها به‌روز می‌شوند
+        if (::shortcutTopBar.isInitialized) refreshShortcutBars()
+    }
+
+    /** دکمهٔ «پاک کردن» و میانبر «پاک کردن»: پیش از پاک‌شدن متن تأیید می‌گیرد. */
+    private fun confirmClearText() {
+        if (editText.text.isEmpty()) {
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("پاک کردن متن")
+            .setMessage("متن فعلی پاک شود؟")
+            .setPositiveButton("پاک کردن") { _, _ ->
+
+                editText.setText("")
+
+                draftPrefs.edit()
+                    .remove("draft_text")
+                    .apply()
+            }
+            .setNegativeButton(
+                "انصراف",
+                null
+            )
+            .show()
+    }
+
+    /** دکمه‌های بالا (پاک کردن، تنظیمات متن، PDF، عکس): پیش‌فرض آیکون؛ با ۳ ثانیه نگه‌داشتن آیکون/متن می‌شوند. */
+    private fun setupTopButtonsMode() {
+        topButtonsMode = TopButtonsMode(this).apply {
+            register(findViewById(R.id.btnClear), R.drawable.ic_sc_clear, "پاک کردن")
+            register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, "تنظیمات متن")
+            register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, "ذخیره PDF")
+            register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, "ذخیره عکس")
+        }
+        topButtonsMode.applyAll()
+    }
+
+    private fun onShortcutSettingsChanged() {
+        refreshShortcutBars()
+        topButtonsMode.applyAll()
+    }
+
+    /** نوارهای میانبر را طبق تنظیمات (فعال/غیرفعال، محل نمایش، چیدمان) و منوی فعلی دوباره می‌سازد. */
+    private fun refreshShortcutBars() {
+        val cfg = ShortcutsManager.load(this)
+        val items = if (cfg.enabled) ShortcutsManager.resolve(this, cfg, includeMenu = true) else emptyList()
+        val canShow = cfg.enabled && items.isNotEmpty() && !focusMode
+        bindShortcutBar(shortcutTopBar, canShow && cfg.showTop, items, cfg)
+        bindShortcutBar(shortcutKeyboardBar, canShow && cfg.showKeyboard, items, cfg)
+    }
+
+    private fun bindShortcutBar(
+        bar: ShortcutBar,
+        show: Boolean,
+        items: List<ShortcutsManager.Shortcut>,
+        cfg: ShortcutsManager.Config
+    ) {
+        if (!show) {
+            bar.visibility = View.GONE
+            return
+        }
+        bar.bind(items, cfg, 2) { runShortcut(it.key) }
+        bar.visibility = View.VISIBLE
+    }
+
+    /** اجرای یک میانبر: یا عمل ویرایشی کیبورد، یا یکی از آیتم‌های منوی اصلی. */
+    private fun runShortcut(key: String) {
+        if (key.startsWith(ShortcutsManager.MENU_PREFIX)) {
+            val navigationView = findViewById<NavigationView>(R.id.navigationView)
+            val item = ShortcutsManager.findMenuItem(this, navigationView.menu, key)
+            if (item == null) {
+                Toast.makeText(this, "این گزینه دیگر در منوی اصلی نیست", Toast.LENGTH_SHORT).show()
+                refreshShortcutBars()
+            } else {
+                handleNavItem(item)
+            }
+            return
+        }
+
+        when (key.removePrefix(ShortcutsManager.ACT_PREFIX)) {
+            "backspace" -> deleteBeforeCursor()
+            "enter" -> insertAtCursor("\n")
+            "space" -> insertAtCursor(" ")
+            "script_next" -> customKeyboard.nextScript()
+            "script_prev" -> customKeyboard.prevScript()
+            "undo" -> undoEdit()
+            "redo" -> redoEdit()
+            "copy" -> {
+                ensureEditorFocused()
+                EditActions.copy(this, editText)
+            }
+            "cut" -> {
+                ensureEditorFocused()
+                EditActions.cut(this, editText)
+            }
+            "paste" -> {
+                val text = EditActions.clipboardText(this)
+                if (text == null) {
+                    Toast.makeText(this, "چیزی برای چسباندن در کلیپ‌بورد نیست", Toast.LENGTH_SHORT).show()
+                } else {
+                    insertAtCursor(text)
+                }
+            }
+            "clear" -> confirmClearText()
+            "select_all" -> {
+                ensureEditorFocused()
+                editText.setSelection(0, editText.length())
+            }
+            "cursor_start" -> {
+                ensureEditorFocused()
+                editText.setSelection(0)
+            }
+            "cursor_end" -> {
+                ensureEditorFocused()
+                editText.setSelection(editText.length())
+            }
+        }
+    }
+
     private fun toggleFocusMode() {
         focusMode = !focusMode
         val visibility = if (focusMode) View.GONE else View.VISIBLE
@@ -616,6 +729,8 @@ class MainActivity : AppCompatActivity() {
         }
         // والد اسلایدر سایز اگر LinearLayout افقی ابزار باشد
         runCatching { findViewById<View>(R.id.fontSizeSeekBar)?.parent?.let { (it as? View)?.visibility = visibility } }
+        // نوارهای میانبر در حالت تمرکز مخفی می‌شوند و با خاموش‌شدنش (اگر فعال باشند) برمی‌گردند
+        refreshShortcutBars()
         Toast.makeText(
             this,
             if (focusMode) "حالت تمرکز روشن — برای بازگشت دوباره از منوی ظاهر استفاده کنید"
@@ -758,6 +873,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         navigationView.setNavigationItemSelectedListener { item ->
+            handleNavItem(item)
+            drawerLayout.closeDrawer(navigationView)
+            true
+        }
+    }
+
+    /** اجرای یک آیتم منوی کناری؛ هم از خود منو و هم از آیکون‌های میانبر صدا زده می‌شود. */
+    private fun handleNavItem(item: android.view.MenuItem) {
 
             when (item.itemId) {
 
@@ -1046,11 +1169,6 @@ R.id.nav_backup ->
                     }
                 }
             }
-
-            drawerLayout.closeDrawer(navigationView)
-
-            true
-        }
     }
 
     /** عنوان و وضعیت گزینهٔ «همگام‌سازی چرخش» را با تنظیم فعلی هماهنگ می‌کند. */

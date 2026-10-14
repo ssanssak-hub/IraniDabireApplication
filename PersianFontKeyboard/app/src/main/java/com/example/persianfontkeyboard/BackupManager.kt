@@ -29,6 +29,7 @@ object BackupManager {
         "app_prefs",
         "font_prefs",
         "quick_chars_prefs",
+        "shortcut_prefs",
         "subtitle_presets",
         // علاقه‌مندی‌های واژگان، پیشرفت کارت‌های مرور و کوییز، تنظیم واژهٔ روز
         "converter_prefs",
