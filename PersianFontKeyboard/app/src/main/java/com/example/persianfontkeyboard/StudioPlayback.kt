@@ -49,6 +49,10 @@ object StudioPlayback {
 
     class Item(val path: String, val title: String, var durationMs: Long)
 
+    /**
+     * پروفایل پخش. **بعد از ساخت تغییر نده** (immutable by convention).
+     * [manualEq] کپی جداگانه دارد.
+     */
     class Profile(
         val fx: AudioFx = AudioFxLibrary.none,
         val manualBass: Int = 0,
@@ -70,9 +74,48 @@ object StudioPlayback {
         fun onState()
     }
 
+    /** اطلاعات هر policy در یک جا (رفع تکرار منطق). */
+    private class PolicyInfo(val title: String, val help: String)
+
+    private val policies: Map<Int, PolicyInfo> = mapOf(
+        POLICY_THIS_SCREEN to PolicyInfo(
+            "فقط تا وقتی این صفحه باز است",
+            "با برگشت از تنظیم آهنگ، پخش قطع می‌شود."
+        ),
+        POLICY_WHILE_OPEN to PolicyInfo(
+            "تا وقتی اپلیکیشن باز است",
+            "می‌توانی از این صفحه خارج شوی و با بقیهٔ برنامه کار کنی. با رفتن به برنامهٔ دیگر پخش مکث می‌شود و با برگشتن ادامه پیدا می‌کند."
+        ),
+        POLICY_UNTIL_CLOSED to PolicyInfo(
+            "تا وقتی اپلیکیشن کامل بسته شود",
+            "بیرون از برنامه هم پخش ادامه دارد. با بستن کامل برنامه (خروج یا کشیدن از برنامه‌های اخیر) قطع می‌شود."
+        ),
+        POLICY_UNTIL_USER to PolicyInfo(
+            "تا وقتی خودم آهنگ را قطع کنم",
+            "حتی بعد از بستن کامل برنامه هم ادامه دارد. فقط با دکمهٔ توقف یا اعلان قطع می‌شود."
+        ),
+        POLICY_END_TRACK to PolicyInfo(
+            "تا پایان همین آهنگ",
+            "خارج شدن از این صفحه قطعش نمی‌کند. وقتی همین آهنگ تمام شود قطع می‌شود."
+        ),
+        POLICY_END_QUEUE to PolicyInfo(
+            "تا پایان فهرست پخش",
+            "آهنگ‌های باقی‌مانده پشت سر هم پخش می‌شوند و بعد قطع می‌شود."
+        ),
+        POLICY_SCREEN_OFF to PolicyInfo(
+            "تا خاموش شدن صفحه",
+            "تا خاموش شدن صفحه ادامه دارد، حتی اگر از این صفحه خارج شوی."
+        )
+    )
+
     private const val PREFS = "audio_studio"
     private const val FADE_MS = 1800
     private const val SLEEP_FADE_MS = 15_000L
+    // ✅ WakeLock کوتاه با renew خودکار (رفع باتری‌خوری)
+    private const val WAKE_TIMEOUT_MS = 10 * 60 * 1000L
+    private const val WAKE_RENEW_BEFORE_MS = 60 * 1000L
+    // ✅ فاصلهٔ به‌روزرسانی UI (رفع فشار بیش از حد)
+    private const val UI_TICK_MS = 250L
 
     private val handler = Handler(Looper.getMainLooper())
     private val queue = ArrayList<Item>()
@@ -90,7 +133,13 @@ object StudioPlayback {
     var prepared = false
         private set
     var index = -1
-    var userSeeking = false
+        private set
+    // ✅ userSeeking با کنترل دسترسی
+    @Volatile
+    private var userSeekingState = false
+    fun setUserSeeking(v: Boolean) { userSeekingState = v }
+    fun isUserSeeking(): Boolean = userSeekingState
+
     var policy = POLICY_WHILE_OPEN
         private set
     var ui: Ui? = null
@@ -123,6 +172,7 @@ object StudioPlayback {
     private var loudness: LoudnessEnhancer? = null
     private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wakeRenewAt = 0L
     private var screenRegistered = false
     private var lastSessionAt = 0L
     private var ticking = false
@@ -130,7 +180,7 @@ object StudioPlayback {
     private val ticker = object : Runnable {
         override fun run() {
             tick()
-            if (player != null) handler.postDelayed(this, 200) else ticking = false
+            if (player != null) handler.postDelayed(this, UI_TICK_MS) else ticking = false
         }
     }
 
@@ -225,6 +275,10 @@ object StudioPlayback {
         }
     }
 
+    // ---------------------------------------------------------------------------------
+    // نصب و آماده‌سازی
+    // ---------------------------------------------------------------------------------
+
     fun install(application: Application) {
         if (installed) return
         app = application
@@ -242,27 +296,16 @@ object StudioPlayback {
         installed = true
     }
 
-    fun policyTitle(): String = when (policy) {
-        POLICY_THIS_SCREEN -> "فقط تا وقتی این صفحه باز است"
-        POLICY_WHILE_OPEN -> "تا وقتی اپلیکیشن باز است"
-        POLICY_UNTIL_CLOSED -> "تا وقتی اپلیکیشن کامل بسته شود"
-        POLICY_UNTIL_USER -> "تا وقتی خودم آهنگ را قطع کنم"
-        POLICY_END_TRACK -> "تا پایان همین آهنگ"
-        POLICY_END_QUEUE -> "تا پایان فهرست پخش"
-        POLICY_SCREEN_OFF -> "تا خاموش شدن صفحه"
-        else -> "تا وقتی اپلیکیشن باز است"
-    }
+    /** آیا موتور پخش نصب شده؟ (قبل از Activityها توسط StudioApp صدا زده می‌شود) */
+    fun ready(): Boolean = installed
 
-    fun policyHelp(): String = when (policy) {
-        POLICY_THIS_SCREEN -> "با برگشت از تنظیم آهنگ، پخش قطع می‌شود."
-        POLICY_WHILE_OPEN -> "می‌توانی از این صفحه خارج شوی و با بقیهٔ برنامه کار کنی. با رفتن به برنامهٔ دیگر پخش مکث می‌شود و با برگشتن ادامه پیدا می‌کند."
-        POLICY_UNTIL_CLOSED -> "بیرون از برنامه هم پخش ادامه دارد. با بستن کامل برنامه (خروج یا کشیدن از برنامه‌های اخیر) قطع می‌شود."
-        POLICY_UNTIL_USER -> "حتی بعد از بستن کامل برنامه هم ادامه دارد. فقط با دکمهٔ توقف یا اعلان قطع می‌شود."
-        POLICY_END_TRACK -> "خارج شدن از این صفحه قطعش نمی‌کند. وقتی همین آهنگ تمام شود قطع می‌شود. با بستن کامل برنامه هم قطع می‌شود."
-        POLICY_END_QUEUE -> "آهنگ‌های باقی‌مانده پشت سر هم پخش می‌شوند و بعد قطع می‌شود. خارج شدن از این صفحه قطعش نمی‌کند."
-        POLICY_SCREEN_OFF -> "تا خاموش شدن صفحه ادامه دارد، حتی اگر از این صفحه خارج شوی. با بستن کامل برنامه هم قطع می‌شود."
-        else -> ""
-    }
+    // ---------------------------------------------------------------------------------
+    // Policy
+    // ---------------------------------------------------------------------------------
+
+    fun policyTitle(): String = policies[policy]?.title ?: policies[POLICY_WHILE_OPEN]!!.title
+
+    fun policyHelp(): String = policies[policy]?.help ?: policies[POLICY_WHILE_OPEN]!!.help
 
     fun needsNotification(): Boolean =
         policy != POLICY_THIS_SCREEN && policy != POLICY_WHILE_OPEN
@@ -279,20 +322,17 @@ object StudioPlayback {
         notifyState(sync = true)
     }
 
+    // ---------------------------------------------------------------------------------
+    // پروفایل و صف
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * به‌روزرسانی پروفایل. **بدون کپی اضافه** — [p] باید immutable باشه.
+     * اگه قبل از [install] صدا زده بشه، بی‌صدا برمی‌گرده.
+     */
     fun adopt(p: Profile, effects: Boolean, params: Boolean, volume: Boolean) {
-        profile = Profile(
-            fx = p.fx,
-            manualBass = p.manualBass,
-            manualVirt = p.manualVirt,
-            manualReverb = p.manualReverb,
-            volume = p.volume,
-            userSpeed = p.userSpeed,
-            repeatMode = p.repeatMode,
-            userPitchSemis = p.userPitchSemis,
-            loudGain = p.loudGain,
-            manualEq = p.manualEq.copyOf(),
-            autoFade = p.autoFade
-        )
+        if (app == null) return
+        profile = p
         if (effects) applyEffects()
         if (params) refreshParams()
         if (volume) applyVolume()
@@ -312,18 +352,38 @@ object StudioPlayback {
         }
     }
 
+    /** تنظیم صریح index از بیرون (به‌جای دسترسی مستقیم به var). */
+    fun setIndex(i: Int) {
+        index = i
+    }
+
+    // ---------------------------------------------------------------------------------
+    // کوئری‌های وضعیت
+    // ---------------------------------------------------------------------------------
+
     fun currentPath(): String? = activePath
     fun currentTitle(): String? =
         queue.firstOrNull { it.path == activePath }?.title ?: queue.getOrNull(index)?.title
+
     fun currentDuration(): Long {
         val d = try { if (prepared) player?.duration?.toLong() ?: 0L else 0L } catch (_: Exception) { 0L }
         return if (d > 0L) d else queue.getOrNull(index)?.durationMs ?: 0L
     }
 
-    fun positionMs(): Long = try { if (prepared) player?.currentPosition?.toLong() ?: 0L else 0L } catch (_: Exception) { 0L }
+    fun positionMs(): Long =
+        try { if (prepared) player?.currentPosition?.toLong() ?: 0L else 0L } catch (_: Exception) { 0L }
+
     fun durationMs(): Long = currentDuration()
-    fun isPlaying(): Boolean = try { player != null && prepared && player!!.isPlaying } catch (_: Exception) { false }
-    fun sessionToken(): MediaSession.Token? = try { mediaSession?.sessionToken } catch (_: Exception) { null }
+
+    fun isPlaying(): Boolean =
+        try { player != null && prepared && player!!.isPlaying } catch (_: Exception) { false }
+
+    fun sessionToken(): MediaSession.Token? =
+        try { mediaSession?.sessionToken } catch (_: Exception) { null }
+
+    // ---------------------------------------------------------------------------------
+    // کنترل پخش
+    // ---------------------------------------------------------------------------------
 
     fun play(i: Int) {
         if (i !in queue.indices) {
@@ -331,8 +391,11 @@ object StudioPlayback {
             return
         }
         releasePlayer()
+        // ✅ ریست صریح وضعیت‌های موقت بین آهنگ‌ها
+        paramsDirty = false
+        errorStreak = 0
         index = i
-        activePath = t.path
+        activePath = queue[i].path
         abA = -1
         abB = -1
         pausedBecauseAppHidden = false
@@ -457,7 +520,9 @@ object StudioPlayback {
                 return
             }
         }
-        if (delta > 0 && profile.repeatMode == 3 && queue.size > 1 && policy != POLICY_END_QUEUE && policy != POLICY_END_TRACK) {
+        if (delta > 0 && profile.repeatMode == 3 && queue.size > 1 &&
+            policy != POLICY_END_QUEUE && policy != POLICY_END_TRACK
+        ) {
             play(randomOther())
             return
         }
@@ -490,6 +555,10 @@ object StudioPlayback {
         try { p.seekTo(ms.coerceAtLeast(0)) } catch (_: Exception) {}
         ui?.onProgress()
     }
+
+    // ---------------------------------------------------------------------------------
+    // تکرار A-B
+    // ---------------------------------------------------------------------------------
 
     fun setAb(isA: Boolean) {
         val p = player
@@ -527,6 +596,16 @@ object StudioPlayback {
         else -> "تکرار بخش A-B: ${fmt(abA.toLong())} تا ${fmt(abB.toLong())}"
     }
 
+    // ---------------------------------------------------------------------------------
+    // حلقه و پارامترها
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * همگام‌سازی isLooping پخش‌کننده با حالت تکرار.
+     *
+     * توجه: در POLICY_END_TRACK و POLICY_END_QUEUE، isLooping خاموش می‌شود تا
+     * onTrackCompleted صدا زده شود و بتوانیم در پایان آهنگ/فهرست توقف کنیم.
+     */
     fun syncLooping() {
         val loop = profile.repeatMode == 1 && !sleepAfterTrack &&
             policy != POLICY_END_TRACK && policy != POLICY_END_QUEUE
@@ -537,6 +616,10 @@ object StudioPlayback {
         val p = player ?: return
         if (prepared && !try { p.isPlaying } catch (_: Exception) { false }) paramsDirty = true
     }
+
+    // ---------------------------------------------------------------------------------
+    // تایمر خواب
+    // ---------------------------------------------------------------------------------
 
     fun cancelSleep(resetLabel: Boolean = true) {
         sleepRunnable?.let { handler.removeCallbacks(it) }
@@ -573,9 +656,14 @@ object StudioPlayback {
         }
         sleepRunnable = r
         handler.postDelayed(r, minutes * 60_000L)
-        sleepText = "تایمر خواب: توقف بعد از " + PersianDigits.toPersian(minutes.toString()) + " دقیقه (صدا در ۱۵ ثانیهٔ آخر کم می‌شود)"
+        sleepText = "تایمر خواب: توقف بعد از " + PersianDigits.toPersian(minutes.toString()) +
+            " دقیقه (صدا در ۱۵ ثانیهٔ آخر کم می‌شود)"
         ui?.onState()
     }
+
+    // ---------------------------------------------------------------------------------
+    // چرخهٔ حیات میزبان
+    // ---------------------------------------------------------------------------------
 
     /** صفحهٔ تنظیم آهنگ بسته شد. بسته به گزینه، پخش می‌ماند یا قطع می‌شود. */
     fun onHostDestroyed(finishing: Boolean, changingConfig: Boolean) {
@@ -615,8 +703,20 @@ object StudioPlayback {
         if (player == null) releaseSession()
     }
 
+    /**
+     * تسک از recents حذف شد. بسته به policy رفتار متفاوت است:
+     * - UNTIL_USER / END_TRACK / END_QUEUE: سرویس foreground داره، ادامه بده
+     * - بقیه: قطع کن
+     */
     fun onTaskRemoved() {
-        if (policy != POLICY_UNTIL_USER) stopFromSystem(null)
+        when (policy) {
+            POLICY_UNTIL_USER, POLICY_END_TRACK, POLICY_END_QUEUE -> {
+                // ادامه بده — کاربر خواسته پخش بمونه
+                ensureSession()
+                syncService()
+            }
+            else -> stopFromSystem(null)
+        }
     }
 
     private fun onAppForeground() {
@@ -644,12 +744,13 @@ object StudioPlayback {
 
     private fun onAppUiGone() {
         if (player == null && !prepared) return
-        if (policy == POLICY_UNTIL_USER) {
-            ensureSession()
-            syncService()
-            return
+        when (policy) {
+            POLICY_UNTIL_USER, POLICY_END_TRACK, POLICY_END_QUEUE -> {
+                ensureSession()
+                syncService()
+            }
+            else -> stopFromSystem(null)
         }
-        stopFromSystem(null)
     }
 
     private fun stopFromSystem(message: String?) {
@@ -660,6 +761,10 @@ object StudioPlayback {
         notifyState(sync = true)
         if (!message.isNullOrBlank()) toast(message)
     }
+
+    // ---------------------------------------------------------------------------------
+    // پایان آهنگ
+    // ---------------------------------------------------------------------------------
 
     private fun onTrackCompleted(finished: MediaPlayer) {
         if (sleepAfterTrack) {
@@ -711,15 +816,24 @@ object StudioPlayback {
         return n
     }
 
+    // ---------------------------------------------------------------------------------
+    // tick
+    // ---------------------------------------------------------------------------------
+
     private fun tick() {
         val p = player ?: return
         if (!prepared) return
         try {
-            val dur = p.duration
             val pos = p.currentPosition
             if (abA >= 0 && abB > abA && pos >= abB && p.isPlaying) p.seekTo(abA)
             if (profile.autoFade || sleepEndAt > 0L) applyVolume()
         } catch (_: Exception) {}
+
+        // ✅ WakeLock renew خودکار
+        if (wakeLock?.isHeld == true && System.currentTimeMillis() > wakeRenewAt) {
+            acquireWake()
+        }
+
         val now = System.currentTimeMillis()
         if (mediaSession != null && now - lastSessionAt > 1000L) {
             lastSessionAt = now
@@ -733,6 +847,10 @@ object StudioPlayback {
         ticking = true
         handler.post(ticker)
     }
+
+    // ---------------------------------------------------------------------------------
+    // پخش‌کننده — آزادسازی و حجم
+    // ---------------------------------------------------------------------------------
 
     private fun releasePlayer() {
         val p = player
@@ -788,10 +906,16 @@ object StudioPlayback {
         try {
             val params = PlaybackParams()
             params.setSpeed((profile.fx.speed * profile.userSpeed).coerceIn(0.5f, 2.0f))
-            params.setPitch((profile.fx.pitch * 2.0.pow(profile.userPitchSemis / 12.0).toFloat()).coerceIn(0.5f, 2.0f))
+            params.setPitch(
+                (profile.fx.pitch * 2.0.pow(profile.userPitchSemis / 12.0).toFloat()).coerceIn(0.5f, 2.0f)
+            )
             p.playbackParams = params
         } catch (_: Exception) {}
     }
+
+    // ---------------------------------------------------------------------------------
+    // افکت‌های صوتی زنده
+    // ---------------------------------------------------------------------------------
 
     private fun attachEffects(p: MediaPlayer) {
         releaseEffects()
@@ -850,6 +974,10 @@ object StudioPlayback {
         try { reverbFx?.preset = reverb.coerceIn(0, 6).toShort() } catch (_: Throwable) {}
     }
 
+    // ---------------------------------------------------------------------------------
+    // فوکوس صدا
+    // ---------------------------------------------------------------------------------
+
     @Suppress("DEPRECATION")
     private fun requestFocus() {
         if (hasFocus) return
@@ -886,6 +1014,10 @@ object StudioPlayback {
         resumeOnGain = false
         ducked = false
     }
+
+    // ---------------------------------------------------------------------------------
+    // MediaSession
+    // ---------------------------------------------------------------------------------
 
     private fun ensureSession() {
         val ctx = app ?: return
@@ -950,6 +1082,10 @@ object StudioPlayback {
         mediaSession = null
     }
 
+    // ---------------------------------------------------------------------------------
+    // سرویس
+    // ---------------------------------------------------------------------------------
+
     private fun shouldHoldService(): Boolean = player != null && needsNotification()
 
     private fun syncService() {
@@ -983,15 +1119,25 @@ object StudioPlayback {
         ui?.onState()
     }
 
+    // ---------------------------------------------------------------------------------
+    // WakeLock با renew خودکار
+    // ---------------------------------------------------------------------------------
+
+    /** WakeLock با timeout کوتاه + renew خودکار در tick. */
     private fun acquireWake() {
         val ctx = app ?: return
         try {
-            if (wakeLock?.isHeld == true) return
+            if (wakeLock?.isHeld == true) {
+                // renew: فقط زمان‌بندی reset می‌شود
+                wakeRenewAt = System.currentTimeMillis() + WAKE_TIMEOUT_MS - WAKE_RENEW_BEFORE_MS
+                return
+            }
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dabireh:studio_playback").apply {
                 setReferenceCounted(false)
-                acquire(6 * 60 * 60 * 1000L)
+                acquire(WAKE_TIMEOUT_MS)
             }
+            wakeRenewAt = System.currentTimeMillis() + WAKE_TIMEOUT_MS - WAKE_RENEW_BEFORE_MS
         } catch (_: Exception) {}
     }
 
@@ -1000,7 +1146,12 @@ object StudioPlayback {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (_: Exception) {}
         wakeLock = null
+        wakeRenewAt = 0L
     }
+
+    // ---------------------------------------------------------------------------------
+    // Screen receiver
+    // ---------------------------------------------------------------------------------
 
     private fun updateScreenReceiver() {
         val ctx = app ?: return
@@ -1014,6 +1165,10 @@ object StudioPlayback {
             screenRegistered = false
         }
     }
+
+    // ---------------------------------------------------------------------------------
+    // کمکی
+    // ---------------------------------------------------------------------------------
 
     private fun toast(message: String) {
         val ctx = app ?: return
