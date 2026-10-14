@@ -142,13 +142,13 @@ object WelcomeOverlay {
         }
 
         // جملهٔ فارسی و انگلیسی با فونت گوشی/فونت انتخابی کاربر؛ جملهٔ دبیره‌ای با فونت پیش‌فرض برنامه
-        val line1 = line("درود 👋 ${cfg.namePersian} ، به جهانکده دبیره‌های باستانی خوش آمدید.", userTf, true)
+        val line1 = line("درود ${cfg.namePersian} 💫 ، به جهانکده دبیره‌های باستانی خوش آمدید.", userTf, true)
         val line2 = line(
-            "dIrud ${cfg.nameDabire} 👋 , bI jAhanKadIP DabIrIhayP bastani xUo amAdid.",
+            "dUrud ${cfg.nameDabire} 💫 , bI jAhanKAdIP DAbIrIhayP bastani xUo amAdid.",
             dabireTf,
             true
         )
-        val line3 = line("Hello ${cfg.nameLatin} 👋 , Welcome to the universe of ancient scripts.", userTf, false)
+        val line3 = line("Hello ${cfg.nameLatin} 💫 , Welcome to the universe of ancient scripts.", userTf, false)
 
         val lines = listOf(line1, line2, line3)
         for (t in lines) {
