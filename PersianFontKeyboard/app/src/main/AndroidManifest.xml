@@ -9,8 +9,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- ضبط تلفظ واژه در فرهنگ واژگان (فقط وقتی کاربر دکمهٔ ضبط را بزند) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    
-    <!-- ✅ جدید (از نسخه جدید): فقط برای نمایش فونت‌های پوشهٔ Fonts گوشی در اندروید ۱۲ و پایین‌تر -->
+
+    <!-- فقط برای نمایش فونت‌های پوشهٔ Fonts گوشی در اندروید ۱۲ و پایین‌تر -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -18,7 +18,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- ✅ جدید: برای چک آپدیت و دانلود APK -->
+    <!-- برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -37,6 +37,7 @@
     </queries>
 
     <application
+        android:name=".StudioApp"
         android:allowBackup="true"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -59,7 +60,6 @@
             android:exported="false"
             android:label="فایل‌های ذخیره‌شده" />
 
-        <!-- ✅ configChanges از نسخه جدید اضافه شد -->
         <activity
             android:name=".ImageTextEditorActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
@@ -97,7 +97,6 @@
             android:exported="false"
             android:label="فیلم‌های ساخته شده" />
 
-        <!-- ✅ configChanges از نسخه جدید اضافه شد -->
         <activity
             android:name=".SubtitleBurnActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
@@ -241,7 +240,6 @@
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/x-sqlite3" />
             </intent-filter>
-            <!-- لینک مستقیم دیکشنری: dabirelrani://dictionary/... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -330,11 +328,6 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <provider
-            android:name=".StudioLifecycleInit"
-            android:authorities="${applicationId}.studio.lifecycle"
-            android:exported="false" />
-
-        <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
@@ -344,11 +337,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- ✅ configChanges از نسخه جدید اضافه شد -->
-        <activity 
-            android:name=".AudioStudioActivity" 
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" 
-            android:exported="false" 
+        <activity
+            android:name=".AudioStudioActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:exported="false"
             android:launchMode="singleTop"
             android:label="تنظیم آهنگ" />
     </application>
