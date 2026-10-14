@@ -10,6 +10,10 @@
             android:icon="@android:drawable/ic_menu_zoom"
             android:title="افزودن و انتخاب فونت" />
 
+        <item android:id="@+id/nav_welcome_settings"
+            android:icon="@android:drawable/ic_menu_myplaces"
+            android:title="نام من و خوش‌آمدگویی" />
+
         <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="تنظیم آهنگ" />
 
         <item android:id="@+id/nav_write_on_image"
