@@ -131,6 +131,13 @@
                 android:backgroundTint="#C62828"/>
         </LinearLayout>
 
+        <!-- میانبرها: محل ۱ (زیر دکمه‌های بالا)؛ فقط اگر در «تنظیمات میانبرها» روشن باشد دیده می‌شود -->
+        <com.example.persianfontkeyboard.ShortcutBar
+            android:id="@+id/shortcutBarTop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
         <!-- نوار اندازه‌ی فونت و جستجو -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -227,6 +234,13 @@
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
             android:background="?attr/appBackground"/>
+
+        <!-- میانبرها: محل ۲ (بالای دکمه‌های کیبورد، زیر نام خط) -->
+        <com.example.persianfontkeyboard.ShortcutBar
+            android:id="@+id/shortcutBarKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
 
         <!-- کنترل کیبوردها -->
         <LinearLayout
