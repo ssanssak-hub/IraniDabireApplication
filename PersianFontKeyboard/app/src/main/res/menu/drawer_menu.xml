@@ -14,6 +14,10 @@
             android:icon="@android:drawable/ic_menu_myplaces"
             android:title="نام من و خوش‌آمدگویی" />
 
+        <item android:id="@+id/nav_main_menu_settings"
+            android:icon="@android:drawable/ic_menu_manage"
+            android:title="تنظیمات منو اصلی" />
+
         <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="تنظیم آهنگ" />
 
         <item android:id="@+id/nav_write_on_image"
