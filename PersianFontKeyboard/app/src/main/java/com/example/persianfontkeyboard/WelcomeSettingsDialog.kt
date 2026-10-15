@@ -79,7 +79,8 @@ object WelcomeSettingsDialog {
             tf: Typeface?,
             rtl: Boolean,
             hintText: String,
-            numeric: Boolean = false
+            numeric: Boolean = false,
+            multiline: Boolean = false
         ): EditText {
             col.addView(
                 label(caption),
@@ -88,17 +89,52 @@ object WelcomeSettingsDialog {
             val et = EditText(activity).apply {
                 setText(value)
                 this.hint = hintText
-                setSingleLine(true)
+                if (!multiline) setSingleLine(true)
                 textSize = 16f
                 if (tf != null) typeface = tf
                 setTextColor(textColor)
                 setHintTextColor(ui.withAlpha(textColor, 90))
                 textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+                inputType = when {
+                    numeric -> InputType.TYPE_CLASS_NUMBER
+                    multiline -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    else -> InputType.TYPE_CLASS_TEXT
+                }
+                if (multiline) {
+                    minLines = 2
+                    maxLines = 6
+                }
             }
             col.addView(et, LinearLayout.LayoutParams(-1, -2))
             return et
+        }
+
+        fun insertAtCursor(et: EditText, token: String) {
+            val a = et.selectionStart.coerceAtLeast(0)
+            val b = et.selectionEnd.coerceAtLeast(0)
+            val left = minOf(a, b)
+            et.text.replace(left, maxOf(a, b), token)
+            et.setSelection((left + token.length).coerceAtMost(et.length()))
+            et.requestFocus()
+        }
+
+        /** دو دکمهٔ «درج نام» و «درج ایموجی» زیر هر کادرِ متن (تایپ { } روی بعضی کیبوردها سخت است). */
+        fun tokenButtons(et: EditText) {
+            val b1 = Button(activity).apply {
+                text = "درج نام"; isAllCaps = false; textSize = 11.5f
+                setOnClickListener { insertAtCursor(et, WelcomeSettings.TOKEN_NAME) }
+            }
+            val b2 = Button(activity).apply {
+                text = "درج ایموجی"; isAllCaps = false; textSize = 11.5f
+                setOnClickListener { insertAtCursor(et, WelcomeSettings.TOKEN_EMOJI) }
+            }
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(b1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = ui.dp(activity, 4) })
+                addView(b2, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(activity, 4) })
+            }
+            col.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
 
         // ===================== نام من =====================
@@ -132,7 +168,7 @@ object WelcomeSettingsDialog {
             addView(btnPhoneKb, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(activity, 4) })
         }
         col.addView(kbRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 10) })
-        hint("برای نوشتن نام‌ها می‌توانید از کیبورد اختصاصی اپلیکیشن (برای تایپ با دبیره‌ها) یا کیبورد گوشی استفاده کنید.")
+        hint("برای نوشتن نام‌ها و متن‌ها می‌توانید از کیبورد اختصاصی اپلیکیشن (برای تایپ با دبیره‌ها) یا کیبورد گوشی استفاده کنید.")
 
         // ===================== خوش‌آمدگویی =====================
         section("👋 خوش‌آمدگویی")
@@ -163,12 +199,57 @@ object WelcomeSettingsDialog {
             WelcomeSettings.DEFAULT_FONT_SIZE_SP.toString(), numeric = true
         )
 
+        val etEmoji = field(
+            "ایموجی کنار نام در پیام — پیش‌فرض ${WelcomeSettings.DEFAULT_EMOJI}",
+            cfg.emoji, null, false, WelcomeSettings.DEFAULT_EMOJI
+        )
+        hint("برای نوشتن ایموجی از کیبورد گوشی استفاده کنید. خالی بگذارید تا ایموجی نمایش داده نشود.")
+
+        // ===================== متن خوش‌آمدگویی =====================
+        section("📝 متن خوش‌آمدگویی")
+        hint(
+            "پیام از سه جمله ساخته می‌شود: عربی/فارسی، دبیرهٔ ایرانی و لاتین/انگلیسی. در هر جمله " +
+                "${WelcomeSettings.TOKEN_NAME} جای نام شما (نامِ همان جمله) و ${WelcomeSettings.TOKEN_EMOJI} " +
+                "جای ایموجی می‌نشیند. جملهٔ دبیره‌ای با فونت پیش‌فرض برنامه نمایش داده می‌شود."
+        )
+        val etTextPersian = field(
+            "جملهٔ عربی / فارسی", cfg.textPersian, userTf, true,
+            WelcomeSettings.DEFAULT_TEXT_PERSIAN, multiline = true
+        )
+        tokenButtons(etTextPersian)
+        val etTextDabire = field(
+            "جملهٔ دبیرهٔ ایرانی", cfg.textDabire, dabireTf, true,
+            WelcomeSettings.DEFAULT_TEXT_DABIRE, multiline = true
+        )
+        tokenButtons(etTextDabire)
+        val etTextLatin = field(
+            "جملهٔ لاتین / انگلیسی", cfg.textLatin, userTf, false,
+            WelcomeSettings.DEFAULT_TEXT_LATIN, multiline = true
+        )
+        tokenButtons(etTextLatin)
+        val textFields = listOf(etTextPersian, etTextDabire, etTextLatin)
+
+        val btnResetTexts = Button(activity).apply {
+            text = "بازگردانی متن‌ها و ایموجی به پیش‌فرض"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                etEmoji.setText(WelcomeSettings.DEFAULT_EMOJI)
+                etTextPersian.setText(WelcomeSettings.DEFAULT_TEXT_PERSIAN)
+                etTextDabire.setText(WelcomeSettings.DEFAULT_TEXT_DABIRE)
+                etTextLatin.setText(WelcomeSettings.DEFAULT_TEXT_LATIN)
+            }
+        }
+        col.addView(btnResetTexts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 8) })
+
         // ===================== توضیح جلوه‌ها =====================
         section("✨ جلوه‌ها و افکت‌ها")
         hint(
             "در پیام خوش‌آمدگویی، آیکون برنامه به‌صورت کم‌شفاف حرکت می‌کند. این جلوه‌ها و افکت‌ها " +
                 "هر بار به‌صورت تصادفی از میان افکت‌ها و جلوه‌های موجود در خود اپلیکیشن " +
-                "(مانند لرزش، پرش، چرخش، ضربان، گلیچ، رنگین‌کمان و فیلترهای رنگی) انتخاب می‌شوند."
+                "(مانند لرزش، پرش، چرخش، ضربان، گلیچ، رنگین‌کمان و فیلترهای رنگی) انتخاب می‌شوند. " +
+                "هر سه جمله هم با یک افکت زیرنویسِ تصادفیِ متفاوت (مثل تایپ‌رایتر، کلمه‌به‌کلمه، کارائوکه، " +
+                "موج، فنری و …) ظاهر می‌شوند."
         )
 
         // ===================== ساخت پنجره =====================
@@ -180,7 +261,7 @@ object WelcomeSettingsDialog {
             minimumHeight = (activity.resources.displayMetrics.heightPixels * 0.78f).toInt()
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val attach = AppKeyboardAttach(activity, root, nameFields)
+        val attach = AppKeyboardAttach(activity, root, nameFields + textFields)
 
         var appKeyboardOn = false
         fun refreshKbButtons() {
@@ -201,7 +282,7 @@ object WelcomeSettingsDialog {
                 appKeyboardOn = false
                 refreshKbButtons()
             } else {
-                val f = nameFields.firstOrNull { it.hasFocus() } ?: etPersian
+                val f = (nameFields + textFields).firstOrNull { it.hasFocus() } ?: etPersian
                 f.requestFocus()
                 val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showSoftInput(f, 0)
@@ -255,7 +336,14 @@ object WelcomeSettingsDialog {
                 nameDabire = etDabire.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_NAME_DABIRE },
                 nameLatin = etLatin.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
-                    .ifBlank { WelcomeSettings.DEFAULT_NAME_LATIN }
+                    .ifBlank { WelcomeSettings.DEFAULT_NAME_LATIN },
+                emoji = etEmoji.text.toString().trim().take(WelcomeSettings.MAX_EMOJI_LENGTH),
+                textPersian = etTextPersian.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_PERSIAN },
+                textDabire = etTextDabire.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_DABIRE },
+                textLatin = etTextLatin.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_LATIN }
             )
         }
 

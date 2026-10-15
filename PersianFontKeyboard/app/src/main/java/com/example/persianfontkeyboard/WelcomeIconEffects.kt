@@ -9,6 +9,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -74,8 +75,8 @@ object WelcomeIconEffects {
     // بازنشانی و ساخت انیمیشن
     // ------------------------------------------------------------------------------
 
-    fun reset(v: ImageView) {
-        v.alpha = BASE_ALPHA
+    fun reset(v: View, baseAlpha: Float = BASE_ALPHA) {
+        v.alpha = baseAlpha
         v.scaleX = 1f
         v.scaleY = 1f
         v.translationX = 0f
@@ -84,7 +85,7 @@ object WelcomeIconEffects {
         v.rotationX = 0f
         v.rotationY = 0f
         v.clipBounds = null
-        v.clearColorFilter()
+        clearFilter(v)
         if (Build.VERSION.SDK_INT >= 31) clearRenderEffect(v)
     }
 
@@ -93,23 +94,40 @@ object WelcomeIconEffects {
         v.setRenderEffect(null)
     }
 
+    /** فیلتر رنگی روی هر View: برای تصویر با colorFilter، برای بقیه (مثل متن) با paint لایه. */
+    fun setFilter(v: View, f: ColorMatrixColorFilter) {
+        if (v is ImageView) {
+            v.colorFilter = f
+        } else {
+            v.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = f })
+        }
+    }
+
+    fun clearFilter(v: View) {
+        if (v is ImageView) {
+            v.clearColorFilter()
+        } else if (v.layerType != View.LAYER_TYPE_NONE) {
+            v.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+    }
+
     private fun dp(v: View, value: Float): Float = value * v.resources.displayMetrics.density
 
     /** یک دور (حدود ۱ ثانیه) از افکت انتخاب‌شده را می‌سازد. */
-    fun build(v: ImageView, fx: SubtitleEffect): Animator {
+    fun build(v: View, fx: SubtitleEffect, baseAlpha: Float = BASE_ALPHA): Animator {
         v.cameraDistance = 9000f * v.resources.displayMetrics.density
         val dist = dp(v, 110f)
-        val a = BASE_ALPHA
+        val a = baseAlpha
 
         return when (fx) {
             SubtitleEffect.FADE -> together(
                 1000,
-                fadeIn(v)
+                fadeIn(v, baseAlpha)
             )
 
             SubtitleEffect.ZOOM_IN -> together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.SCALE_X, 0.3f, 1f),
                 ofF(v, View.SCALE_Y, 0.3f, 1f),
                 interpolator = DecelerateInterpolator()
@@ -117,35 +135,35 @@ object WelcomeIconEffects {
 
             SubtitleEffect.SLIDE_UP -> together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.TRANSLATION_Y, dist, 0f),
                 interpolator = DecelerateInterpolator(1.6f)
             )
 
             SubtitleEffect.SLIDE_DOWN -> together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.TRANSLATION_Y, -dist, 0f),
                 interpolator = DecelerateInterpolator(1.6f)
             )
 
             SubtitleEffect.SLIDE_LEFT -> together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.TRANSLATION_X, -dist, 0f),
                 interpolator = DecelerateInterpolator(1.6f)
             )
 
             SubtitleEffect.SLIDE_RIGHT -> together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.TRANSLATION_X, dist, 0f),
                 interpolator = DecelerateInterpolator(1.6f)
             )
 
             SubtitleEffect.POP -> together(
                 800,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.SCALE_X, 0f, 1f),
                 ofF(v, View.SCALE_Y, 0f, 1f),
                 interpolator = OvershootInterpolator(2.6f)
@@ -188,7 +206,7 @@ object WelcomeIconEffects {
                 ObjectAnimator.ofPropertyValuesHolder(v, h).apply { duration = 1000 }
             }
 
-            SubtitleEffect.BLUR_IN -> blurIn(v)
+            SubtitleEffect.BLUR_IN -> blurIn(v, baseAlpha)
 
             SubtitleEffect.WAVE -> {
                 val amp = dp(v, 12f)
@@ -229,18 +247,18 @@ object WelcomeIconEffects {
                             )
                         )
                     )
-                    v.colorFilter = ColorMatrixColorFilter(m)
+                    setFilter(v, ColorMatrixColorFilter(m))
                     v.alpha = a + 0.3f * g
                     val s2 = 1f + 0.08f * g
                     v.scaleX = s2
                     v.scaleY = s2
                 }
-                addListener(onEnd { v.clearColorFilter(); v.alpha = a; v.scaleX = 1f; v.scaleY = 1f })
+                addListener(onEnd { clearFilter(v); v.alpha = a; v.scaleX = 1f; v.scaleY = 1f })
             }
 
             SubtitleEffect.ZOOM_OUT -> together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.SCALE_X, 2.2f, 1f),
                 ofF(v, View.SCALE_Y, 2.2f, 1f),
                 interpolator = DecelerateInterpolator()
@@ -248,7 +266,7 @@ object WelcomeIconEffects {
 
             SubtitleEffect.SPIN_IN -> together(
                 1100,
-                fadeIn(v),
+                fadeIn(v, baseAlpha),
                 ofF(v, View.ROTATION, -360f, 0f),
                 ofF(v, View.SCALE_X, 0f, 1f),
                 ofF(v, View.SCALE_Y, 0f, 1f),
@@ -274,15 +292,15 @@ object WelcomeIconEffects {
                 addListener(onEnd { v.clipBounds = null })
             }
 
-            SubtitleEffect.GLITCH -> glitch(v)
+            SubtitleEffect.GLITCH -> glitch(v, baseAlpha)
 
             SubtitleEffect.RAINBOW -> ValueAnimator.ofFloat(0f, 360f).apply {
                 duration = 1400
                 interpolator = LinearInterpolator()
                 addUpdateListener {
-                    v.colorFilter = ColorMatrixColorFilter(hueMatrix(it.animatedValue as Float))
+                    setFilter(v, ColorMatrixColorFilter(hueMatrix(it.animatedValue as Float)))
                 }
-                addListener(onEnd { v.clearColorFilter() })
+                addListener(onEnd { clearFilter(v) })
             }
 
             SubtitleEffect.DROP_SHADOW -> {
@@ -316,7 +334,7 @@ object WelcomeIconEffects {
                 AnimatorSet().apply { playTogether(beat(View.SCALE_X), beat(View.SCALE_Y)) }
             }
 
-            else -> together(900, fadeIn(v))
+            else -> together(900, fadeIn(v, baseAlpha))
         }
     }
 
@@ -327,8 +345,8 @@ object WelcomeIconEffects {
     private fun ofF(v: View, prop: android.util.Property<View, Float>, from: Float, to: Float): Animator =
         ObjectAnimator.ofFloat(v, prop, from, to)
 
-    private fun fadeIn(v: View): Animator =
-        ObjectAnimator.ofFloat(v, View.ALPHA, 0f, BASE_ALPHA)
+    private fun fadeIn(v: View, base: Float): Animator =
+        ObjectAnimator.ofFloat(v, View.ALPHA, 0f, base)
 
     private fun together(
         durationMs: Long,
@@ -346,33 +364,33 @@ object WelcomeIconEffects {
         }
     }
 
-    private fun blurIn(v: ImageView): Animator {
+    private fun blurIn(v: View, base: Float): Animator {
         if (Build.VERSION.SDK_INT < 31) {
             // اندروید ۱۱ و پایین‌تر: نسخهٔ جایگزین (محو شدن + کمی بزرگ‌نمایی)
             return together(
                 1000,
-                fadeIn(v),
+                fadeIn(v, base),
                 ofF(v, View.SCALE_X, 1.2f, 1f),
                 ofF(v, View.SCALE_Y, 1.2f, 1f)
             )
         }
-        return blurIn31(v)
+        return blurIn31(v, base)
     }
 
     @RequiresApi(31)
-    private fun blurIn31(v: ImageView): Animator =
+    private fun blurIn31(v: View, base: Float): Animator =
         ValueAnimator.ofFloat(28f, 0.01f).apply {
             duration = 1100
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 val r = it.animatedValue as Float
                 v.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
-                v.alpha = BASE_ALPHA * (1f - r / 40f)
+                v.alpha = base * (1f - r / 40f)
             }
-            addListener(onEnd { v.setRenderEffect(null); v.alpha = BASE_ALPHA })
+            addListener(onEnd { v.setRenderEffect(null); v.alpha = base })
         }
 
-    private fun glitch(v: ImageView): Animator {
+    private fun glitch(v: View, base: Float): Animator {
         val steps = 14
         val swap = PhotoFilters.byId("swap_rb")
         var last = -1
@@ -384,16 +402,16 @@ object WelcomeIconEffects {
                 if (s == last) return@addUpdateListener
                 last = s
                 if (s >= steps) {
-                    reset(v)
+                    reset(v, base)
                     return@addUpdateListener
                 }
                 v.translationX = Random.nextFloat().times(2f).minus(1f) * dp(v, 12f)
                 v.scaleX = 0.94f + Random.nextFloat() * 0.16f
                 v.alpha = 0.3f + Random.nextFloat() * 0.5f
-                if (Random.nextInt(3) == 0) v.colorFilter = ColorMatrixColorFilter(swap.toMatrix())
-                else v.clearColorFilter()
+                if (Random.nextInt(3) == 0) setFilter(v, ColorMatrixColorFilter(swap.toMatrix()))
+                else clearFilter(v)
             }
-            addListener(onEnd { reset(v) })
+            addListener(onEnd { reset(v, base) })
         }
     }
 

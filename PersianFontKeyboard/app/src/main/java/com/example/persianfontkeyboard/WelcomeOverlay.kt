@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import android.animation.Animator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
@@ -141,18 +142,15 @@ object WelcomeOverlay {
             setPadding(0, ui.dp(activity, 5), 0, ui.dp(activity, 5))
         }
 
-        // جملهٔ فارسی و انگلیسی با فونت گوشی/فونت انتخابی کاربر؛ جملهٔ دبیره‌ای با فونت پیش‌فرض برنامه
-        val line1 = line("درود ${cfg.namePersian} 💫 ، به جهانکده دبیره‌های باستانی خوش آمدید.", userTf, true)
-        val line2 = line(
-            "dUrud ${cfg.nameDabire} 💫 , bI jAhanKAdIP DAbIrIhayP bastani xUo amAdid.",
-            dabireTf,
-            true
-        )
-        val line3 = line("Hello ${cfg.nameLatin} 💫 , Welcome to the universe of ancient scripts.", userTf, false)
+        // جملهٔ فارسی و انگلیسی با فونت گوشی/فونت انتخابی کاربر؛ جملهٔ دبیره‌ای با فونت پیش‌فرض برنامه.
+        // متن‌ها قابل ویرایش‌اند و {name} و {emoji} در آن‌ها با نام و ایموجی کاربر جایگزین می‌شود.
+        val line1 = line(WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji), userTf, true)
+        val line2 = line(WelcomeSettings.render(cfg.textDabire, cfg.nameDabire, cfg.emoji), dabireTf, true)
+        val line3 = line(WelcomeSettings.render(cfg.textLatin, cfg.nameLatin, cfg.emoji), userTf, false)
 
         val lines = listOf(line1, line2, line3)
         for (t in lines) {
-            t.alpha = 0f
+            t.visibility = View.INVISIBLE // تا لحظهٔ شروع افکتِ خودش دیده نمی‌شود
             card.addView(t, LinearLayout.LayoutParams(-1, -2))
         }
 
@@ -222,17 +220,29 @@ object WelcomeOverlay {
 
         // ---------- شروع انیمیشن‌ها ----------
         val animator = WelcomeIconAnimator(icon)
+        val lineAnimators = mutableListOf<Animator>()
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
                 animator.stop()
+                lineAnimators.forEach { it.removeAllListeners(); it.cancel() }
                 handler.removeCallbacksAndMessages(null)
             }
         })
 
         root.animate().alpha(1f).setDuration(250).start()
+
+        // به هر سه جمله یک افکت زیرنویسِ تصادفی و متفاوت داده می‌شود
+        val effects = WelcomeTextEffects.pickDistinct(lines.size)
         lines.forEachIndexed { i, t ->
-            t.animate().alpha(1f).setStartDelay(200L + i * 220L).setDuration(400).start()
+            handler.postDelayed({
+                if (dismissed) return@postDelayed
+                WelcomeIconEffects.reset(t, 1f)
+                val a = WelcomeTextEffects.build(t, effects[i])
+                lineAnimators.add(a)
+                a.start()
+                t.visibility = View.VISIBLE
+            }, 250L + i * 300L)
         }
         animator.start()
 

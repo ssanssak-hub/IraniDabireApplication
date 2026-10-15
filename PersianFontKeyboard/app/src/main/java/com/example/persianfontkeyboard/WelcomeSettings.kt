@@ -15,7 +15,13 @@ data class WelcomeConfig(
     val fontSizeSp: Int = WelcomeSettings.DEFAULT_FONT_SIZE_SP,
     val namePersian: String = WelcomeSettings.DEFAULT_NAME_PERSIAN,
     val nameDabire: String = WelcomeSettings.DEFAULT_NAME_DABIRE,
-    val nameLatin: String = WelcomeSettings.DEFAULT_NAME_LATIN
+    val nameLatin: String = WelcomeSettings.DEFAULT_NAME_LATIN,
+    /** ایموجی کنار نام در پیام (خالی = بدون ایموجی). */
+    val emoji: String = WelcomeSettings.DEFAULT_EMOJI,
+    /** متن هر سه جمله؛ {name} = نام کاربر، {emoji} = ایموجی. */
+    val textPersian: String = WelcomeSettings.DEFAULT_TEXT_PERSIAN,
+    val textDabire: String = WelcomeSettings.DEFAULT_TEXT_DABIRE,
+    val textLatin: String = WelcomeSettings.DEFAULT_TEXT_LATIN
 )
 
 object WelcomeSettings {
@@ -27,6 +33,15 @@ object WelcomeSettings {
     const val DEFAULT_NAME_PERSIAN = "دوست"
     const val DEFAULT_NAME_DABIRE = "dust"
     const val DEFAULT_NAME_LATIN = "friend"
+    const val DEFAULT_EMOJI = "💫"
+
+    const val TOKEN_NAME = "{name}"
+    const val TOKEN_EMOJI = "{emoji}"
+    const val DEFAULT_TEXT_PERSIAN = "درود {emoji} {name} ، به جهانکده دبیره‌های باستانی خوش آمدید."
+    const val DEFAULT_TEXT_DABIRE = "dUrud {name} , bI jAhanKAdIP dAbirIhayP bastani xUo amAdid."
+    const val DEFAULT_TEXT_LATIN = "Hello {name} {emoji} , Welcome to the universe of ancient scripts."
+    const val MAX_EMOJI_LENGTH = 16
+    const val MAX_TEXT_LENGTH = 300
 
     const val MIN_DURATION_SEC = 1
     const val MAX_DURATION_SEC = 60
@@ -44,6 +59,10 @@ object WelcomeSettings {
     private const val KEY_NAME_DABIRE = "name_dabire"
     private const val KEY_NAME_LATIN = "name_latin"
     private const val KEY_SHOWN_COUNT = "shown_count"
+    private const val KEY_EMOJI = "emoji"
+    private const val KEY_TEXT_PERSIAN = "text_persian"
+    private const val KEY_TEXT_DABIRE = "text_dabire"
+    private const val KEY_TEXT_LATIN = "text_latin"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -63,7 +82,14 @@ object WelcomeSettings {
             nameDabire = (p.getString(KEY_NAME_DABIRE, null) ?: "").trim()
                 .ifBlank { DEFAULT_NAME_DABIRE },
             nameLatin = (p.getString(KEY_NAME_LATIN, null) ?: "").trim()
-                .ifBlank { DEFAULT_NAME_LATIN }
+                .ifBlank { DEFAULT_NAME_LATIN },
+            emoji = (p.getString(KEY_EMOJI, null) ?: DEFAULT_EMOJI).trim(),
+            textPersian = (p.getString(KEY_TEXT_PERSIAN, null) ?: "").trim()
+                .ifBlank { DEFAULT_TEXT_PERSIAN },
+            textDabire = (p.getString(KEY_TEXT_DABIRE, null) ?: "").trim()
+                .ifBlank { DEFAULT_TEXT_DABIRE },
+            textLatin = (p.getString(KEY_TEXT_LATIN, null) ?: "").trim()
+                .ifBlank { DEFAULT_TEXT_LATIN }
         )
     }
 
@@ -82,6 +108,10 @@ object WelcomeSettings {
             .putString(KEY_NAME_PERSIAN, cfg.namePersian.trim().take(MAX_NAME_LENGTH))
             .putString(KEY_NAME_DABIRE, cfg.nameDabire.trim().take(MAX_NAME_LENGTH))
             .putString(KEY_NAME_LATIN, cfg.nameLatin.trim().take(MAX_NAME_LENGTH))
+            .putString(KEY_EMOJI, cfg.emoji.trim().take(MAX_EMOJI_LENGTH))
+            .putString(KEY_TEXT_PERSIAN, cfg.textPersian.trim().take(MAX_TEXT_LENGTH))
+            .putString(KEY_TEXT_DABIRE, cfg.textDabire.trim().take(MAX_TEXT_LENGTH))
+            .putString(KEY_TEXT_LATIN, cfg.textLatin.trim().take(MAX_TEXT_LENGTH))
         if ((!old.enabled && cfg.enabled) || old.repeatCount != cfg.repeatCount) {
             e.putInt(KEY_SHOWN_COUNT, 0)
         }
@@ -108,6 +138,16 @@ object WelcomeSettings {
         if (!cfg.enabled) return false
         return cfg.repeatCount == 0 || shownCount(context) < cfg.repeatCount
     }
+
+    /**
+     * قالب یک جمله را با نام و ایموجی پر می‌کند ({name} و {emoji}).
+     * اگر ایموجی خالی باشد، فاصله‌های اضافه جمع می‌شوند.
+     */
+    fun render(template: String, name: String, emoji: String): String =
+        template.replace(TOKEN_NAME, name)
+            .replace(TOKEN_EMOJI, emoji)
+            .replace(Regex(" {2,}"), " ")
+            .trim()
 
     /** تبدیل ارقام فارسی/عربی به ارقام لاتین برای خواندن عددهای واردشده توسط کاربر. */
     fun normalizeDigits(input: String): String {
