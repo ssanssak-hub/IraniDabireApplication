@@ -1,14 +1,28 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.content.Context
+import com.example.persianfontkeyboard.R
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -37,7 +51,15 @@ fun friendlyError(e: Throwable): String = when {
         "ERROR_USER_DISABLED" -> "این حساب غیرفعال شده است."
         "ERROR_TOO_MANY_REQUESTS" -> "تلاش‌های زیاد؛ کمی بعد دوباره امتحان کنید."
         "ERROR_REQUIRES_RECENT_LOGIN" -> "برای این کار باید دوباره وارد شوید."
+        "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" ->
+            "با این ایمیل قبلاً به روش دیگری ثبت‌نام شده؛ با ایمیل و گذرواژه وارد شوید."
         else -> "خطای احراز هویت: ${e.errorCode}"
+    }
+    e is ApiException -> when (e.statusCode) {
+        12501 -> "ورود با گوگل لغو شد."
+        10 -> "پیکربندی ورود با گوگل کامل نیست (اثرانگشت SHA-1 را در Firebase ثبت و google-services.json را دوباره دانلود کنید)."
+        7 -> "اتصال اینترنت برقرار نیست."
+        else -> "خطای ورود با گوگل (کد ${e.statusCode})"
     }
     e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
         "دسترسی مجاز نیست. (قوانین Firestore را منتشر کرده‌اید؟)"
@@ -109,10 +131,137 @@ object AuthRepository {
         }
     }
 
-    fun logout() {
+    /**
+     * خروج کامل: پاک‌کردن توکن FCM از سند کاربر (تا وقتی هنوز وارد است)، لغو اشتراک تاپیک،
+     * خروج از Firebase و از حساب گوگل (تا دفعهٔ بعد انتخاب حساب دوباره نشان داده شود).
+     */
+    suspend fun logout(context: Context) {
+        val uid = auth().currentUser?.uid
+        if (uid != null) {
+            runCatching {
+                withTimeoutOrNull(4_000L) {
+                    db().collection("users").document(uid)
+                        .update("fcmToken", FieldValue.delete()).await()
+                }
+            }
+        }
+        runCatching { FirebaseMessaging.getInstance().unsubscribeFromTopic(PUSH_TOPIC_ALL) }
         auth().signOut()
+        runCatching { getGoogleSignInClient(context).signOut() }
         adminCache = null
         roleCache = null
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // ورود با گوگل
+    // ─────────────────────────────────────────────────────────────
+
+    /** کلاینت ورود گوگل؛ default_web_client_id را افزونهٔ Google Services از google-services.json می‌سازد. */
+    fun getGoogleSignInClient(context: Context): GoogleSignInClient {
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(context.getString(R.string.default_web_client_id))
+            .requestEmail()
+            .build()
+        return GoogleSignIn.getClient(context, gso)
+    }
+
+    /** ورود به Firebase با حساب گوگل؛ اگر سند users/{uid} نبود، می‌سازد. */
+    suspend fun signInWithGoogle(account: GoogleSignInAccount): FirebaseUser {
+        val idToken = account.idToken ?: throw IllegalStateException("توکن گوگل دریافت نشد؛ دوباره امتحان کنید.")
+        val credential = GoogleAuthProvider.getCredential(idToken, null)
+        val result = auth().signInWithCredential(credential).await()
+        val user = result.user ?: throw IllegalStateException("ورود با گوگل ناموفق بود.")
+        adminCache = null
+        roleCache = null
+        ensureUserDoc(user)
+        return user
+    }
+
+    /** اگر سند کاربر نیست با role=user می‌سازد، وگرنه فقط lastLogin را به‌روز می‌کند. */
+    private suspend fun ensureUserDoc(user: FirebaseUser) {
+        runCatching {
+            val ref = db().collection("users").document(user.uid)
+            val exists = withTimeoutOrNull(10_000L) { ref.get().await().exists() }
+            if (exists == true) {
+                ref.set(hashMapOf<String, Any>("lastLogin" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
+            } else if (exists == false) {
+                val name = user.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore('@').orEmpty()
+                ref.set(
+                    hashMapOf<String, Any>(
+                        "uid" to user.uid,
+                        "username" to name,
+                        "email" to (user.email ?: ""),
+                        "role" to "user",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "lastLogin" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FCM: توکن دستگاه و تاپیک همگانی
+    // ─────────────────────────────────────────────────────────────
+    const val PUSH_TOPIC_ALL = "all_users"
+    private const val PUSH_PREF_ENABLED = "push_all_enabled"
+    private const val PUSH_PREF_LAST_SYNC = "push_last_sync"
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** کاربر اعلان‌های همگانی را می‌خواهد؟ (پیش‌فرض بله) */
+    fun pushEnabled(context: Context): Boolean =
+        DictionaryNotifications.prefs(context).getBoolean(PUSH_PREF_ENABLED, true)
+
+    fun setPushEnabled(context: Context, on: Boolean) {
+        DictionaryNotifications.prefs(context).edit().putBoolean(PUSH_PREF_ENABLED, on).apply()
+        if (on) subscribeToAllUsersTopic() else unsubscribeFromAllUsersTopic()
+    }
+
+    /** ذخیرهٔ توکن FCM در users/{uid}.fcmToken (برای ارسال هدفمند از کنسول Firebase). */
+    suspend fun saveFcmToken(token: String) {
+        val uid = auth().currentUser?.uid ?: return
+        withTimeoutOrNull(10_000L) {
+            db().collection("users").document(uid).set(
+                hashMapOf<String, Any>(
+                    "fcmToken" to token,
+                    "fcmUpdatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+        }
+    }
+
+    fun subscribeToAllUsersTopic() {
+        FirebaseMessaging.getInstance().subscribeToTopic(PUSH_TOPIC_ALL)
+    }
+
+    fun unsubscribeFromAllUsersTopic() {
+        FirebaseMessaging.getInstance().unsubscribeFromTopic(PUSH_TOPIC_ALL)
+    }
+
+    /** گرفتن توکن، ذخیره در سند کاربر و (اگر کاربر نخواسته خاموش باشد) اشتراک تاپیک. */
+    suspend fun registerForPush(context: Context) {
+        val token = FirebaseMessaging.getInstance().token.await()
+        saveFcmToken(token)
+        if (pushEnabled(context)) subscribeToAllUsersTopic()
+    }
+
+    /**
+     * همان registerForPush ولی در پس‌زمینه و بدون وابستگی به عمر صفحه؛ خطا قورت داده می‌شود.
+     * بدون force حداکثر روزی یک‌بار اجرا می‌شود (برای کاربرانی که از قبل وارد بوده‌اند).
+     */
+    fun registerForPushInBackground(context: Context, force: Boolean = false) {
+        if (!isSignedIn()) return
+        val app = context.applicationContext
+        val p = DictionaryNotifications.prefs(app)
+        val now = System.currentTimeMillis()
+        if (!force && now - p.getLong(PUSH_PREF_LAST_SYNC, 0L) < 24L * 3600_000L) return
+        bgScope.launch {
+            runSafely { registerForPush(app) }.onSuccess {
+                p.edit().putLong(PUSH_PREF_LAST_SYNC, System.currentTimeMillis()).apply()
+            }
+        }
     }
 
     suspend fun resetPassword(email: String) {
@@ -141,6 +290,7 @@ object AuthRepository {
         runCatching { db().collection("users").document(user.uid).delete().await() }
         user.delete().await()
         adminCache = null
+        roleCache = null
     }
 }
 
@@ -345,6 +495,31 @@ object DictionaryRemote {
                 Leaderboard.bump(contributorId, name)
             }
         }
+        // اعلان درون‌برنامه‌ای برای سازندهٔ واژه (صندوق ورودی)
+        if (contributorId.isNotBlank() && contributorId != uid && (status == "approved" || status == "rejected")) {
+            runCatching {
+                val term = db().collection(WORDS).document(docId).get().await().getString("term").orEmpty()
+                if (status == "approved") {
+                    NotificationRepository.create(
+                        contributorId, NotificationRepository.TYPE_WORD_REVIEW,
+                        "واژهٔ شما تأیید شد", "واژهٔ «$term» تأیید و منتشر شد.", docId
+                    )
+                } else {
+                    NotificationRepository.create(
+                        contributorId, NotificationRepository.TYPE_WORD_REVIEW,
+                        "واژهٔ شما رد شد",
+                        "واژهٔ «$term» رد شد." + if (reason.isNotBlank()) " دلیل: $reason" else "",
+                        ""
+                    )
+                }
+            }
+        }
+    }
+
+    /** دریافت یک واژهٔ آنلاین با شناسهٔ سند (برای باز کردن از صندوق ورودی)؛ اگر نبود یا دسترسی نبود null. */
+    suspend fun fetchById(docId: String): WordEntity? {
+        val d = db().collection(WORDS).document(docId).get().await()
+        return if (d.exists()) fromDoc(d) else null
     }
 
     suspend fun report(wordDocId: String, reason: String) {

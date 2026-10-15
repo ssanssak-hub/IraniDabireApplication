@@ -42,14 +42,19 @@ object DictionaryNotifications {
         }
     }
 
-    fun notify(c: Context, id: Int, title: String, text: String) {
-        val mgr = NotificationManagerCompat.from(c)
-        if (!mgr.areNotificationsEnabled()) return
+    /** ساخت کانال اعلان (چندبار صدا زدنش بی‌ضرر است). FCM هم از همین کانال (default_notification_channel_id) استفاده می‌کند. */
+    fun ensureChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             c.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "فرهنگ واژگان", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
+    }
+
+    fun notify(c: Context, id: Int, title: String, text: String) {
+        val mgr = NotificationManagerCompat.from(c)
+        if (!mgr.areNotificationsEnabled()) return
+        ensureChannel(c)
         val open = PendingIntent.getActivity(
             c, id,
             Intent(c, DictionaryHubActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

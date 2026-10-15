@@ -7,12 +7,19 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.R
+import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** جزئیات کامل یک واژه + کپی، اشتراک، ذخیره در دیکشنری من، ویرایش، حذف و گزارش. */
 class WordDetailActivity : BaseDictActivity() {
@@ -27,6 +34,21 @@ class WordDetailActivity : BaseDictActivity() {
     private val audio by lazy { AudioHelper(this) }
     private var autoPlayed = false
     private var revealIranian = false
+
+    // ─── بخش اجتماعی (نظرها، پاسخ، لایک، لحظه‌ای) ───
+    private var socialListener: ListenerRegistration? = null
+    private var socialGen = 0                       // برای باطل‌کردن راه‌اندازی‌های قدیمی
+    private var socialDocId = ""
+    private var socialAdmin = false
+    private var replyTarget: WordComment? = null
+    private var lastComments: List<WordComment> = emptyList()
+    private val likedCache = HashMap<String, Boolean>()     // نظر ← آیا من لایک کرده‌ام
+    private val likedFetching = HashSet<String>()
+    private lateinit var commentsBox: LinearLayout
+    private lateinit var replyBar: LinearLayout
+    private lateinit var replyLabel: TextView
+    private lateinit var commentInput: EditText
+    private lateinit var sendButton: Button
 
     override fun screenTitle(): String = "جزئیات واژه"
 
@@ -235,76 +257,279 @@ class WordDetailActivity : BaseDictActivity() {
         }
     }
 
+    override fun onStop() {
+        // وقتی صفحه دیده نمی‌شود اتصال لحظه‌ای بسته می‌شود؛ onResume دوباره می‌بندد/می‌گشاید.
+        socialListener?.remove()
+        socialListener = null
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        socialGen++
+        socialListener?.remove()
+        socialListener = null
         audio.release()
         super.onDestroy()
     }
 
-    /** لایک/دیزلایک و نظرات واژهٔ عمومی. */
+    /**
+     * لایک/دیزلایک واژه + نظرها با پاسخ، لایک نظر و به‌روزرسانی لحظه‌ای (Snapshot Listener).
+     * کل box پاک و از نو ساخته می‌شود؛ بخش نظرها بعد از آن خودش با هر تغییر سرور تازه می‌شود
+     * و کادر نوشتن ثابت می‌ماند (متن نیمه‌نوشته با آمدن نظر تازهٔ دیگران پاک نمی‌شود).
+     */
     private fun loadSocial(box: LinearLayout, docId: String) {
+        socialListener?.remove()
+        socialListener = null
+        val gen = ++socialGen
+        socialDocId = docId
+        replyTarget = null
+        lastComments = emptyList()
+        likedCache.clear()
+        likedFetching.clear()
+
+        box.removeAllViews()
+        box.addView(label("امتیاز و نظرات", 14f, bold = true))
+
+        val votesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(votesBox, lp(6))
+        loadVotes(votesBox, docId)
+
+        commentsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(commentsBox, lp(6))
+        commentsBox.addView(label("در حال دریافت نظرها…", 12f, secondary = true))
+
+        // ─── کادر نوشتن (نظر یا پاسخ) ───
+        replyBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 10)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+        }
+        replyLabel = label("", 12f, bold = true)
+        replyBar.addView(replyLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        replyBar.addView(
+            label("✕ لغو پاسخ", 12f, secondary = true).apply { setOnClickListener { setReply(null) } },
+            LinearLayout.LayoutParams(-2, -2)
+        )
+        box.addView(replyBar, lp(10))
+
+        commentInput = input("نظر شما (حداکثر ۵۰۰ نویسه)", 2)
+        box.addView(commentInput, lp(6))
+        sendButton = button("ارسال نظر") { submitComment() }
+        box.addView(sendButton, lp(6))
+
+        // ─── شنونده‌ی لحظه‌ای ───
+        lifecycleScope.launch {
+            socialAdmin = AuthRepository.isAdmin()
+            if (gen != socialGen) return@launch
+            socialListener = WordSocial.listenComments(
+                docId,
+                onData = { list ->
+                    if (gen == socialGen) onCommentsChanged(list)
+                },
+                onError = { e ->
+                    if (gen == socialGen) {
+                        commentsBox.removeAllViews()
+                        commentsBox.addView(label(friendlyError(e), 11.5f, secondary = true))
+                    }
+                }
+            )
+        }
+    }
+
+    /** ردیف 👍/👎 واژه (جدا از نظرها تا با هر نظر تازه دوباره ساخته نشود). */
+    private fun loadVotes(box: LinearLayout, docId: String) {
         lifecycleScope.launch {
             box.removeAllViews()
-            box.addView(label("امتیاز و نظرات", 14f, bold = true))
-            val sum = runSafely { WordSocial.summary(docId) }
-            val comments = runSafely { WordSocial.comments(docId) }
-            if (sum.isFailure && comments.isFailure) {
-                box.addView(label(friendlyError(sum.exceptionOrNull()!!), 11.5f, secondary = true), lp(4))
-                return@launch
-            }
-            sum.onSuccess { (up, down, mine) ->
-                val row = LinearLayout(this@WordDetailActivity).apply { orientation = LinearLayout.HORIZONTAL }
-                fun voteBtn(title: String, v: Int, active: Boolean) = button(title, filled = active) {
-                    if (!AuthRepository.isSignedIn()) {
-                        toast("برای رأی‌دادن باید وارد حساب شوید.")
-                        startActivity(Intent(this@WordDetailActivity, AuthActivity::class.java))
-                    } else {
-                        lifecycleScope.launch {
-                            runSafely { WordSocial.vote(docId, v, mine) }
-                                .onSuccess { loadSocial(box, docId) }
-                                .onFailure { toast(friendlyError(it)) }
-                        }
-                    }
-                }
-                row.addView(voteBtn("👍 $up", 1, mine == 1), LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(voteBtn("👎 $down", -1, mine == -1), LinearLayout.LayoutParams(0, -2, 1f))
-                box.addView(row, lp(6))
-            }
-            val uid = AuthRepository.currentUser()?.uid
-            val admin = AuthRepository.isAdmin()
-            comments.onSuccess { list ->
-                if (list.isEmpty()) box.addView(label("هنوز نظری ثبت نشده است.", 12f, secondary = true), lp(8))
-                for (c in list) {
-                    val card = card()
-                    card.addView(label(c.author, 11.5f, bold = true, secondary = true))
-                    card.addView(label(c.text, 13f), lp(2))
-                    if (admin || (uid != null && uid == c.authorId)) {
-                        card.addView(button("حذف", filled = false) {
+            runSafely { WordSocial.summary(docId) }
+                .onSuccess { (up, down, mine) ->
+                    val row = LinearLayout(this@WordDetailActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                    fun voteBtn(title: String, v: Int, active: Boolean) = button(title, filled = active) {
+                        if (!AuthRepository.isSignedIn()) {
+                            toast("برای رأی‌دادن باید وارد حساب شوید.")
+                            startActivity(Intent(this@WordDetailActivity, AuthActivity::class.java))
+                        } else {
                             lifecycleScope.launch {
-                                runSafely { WordSocial.deleteComment(docId, c.id) }
-                                    .onSuccess { loadSocial(box, docId) }
+                                runSafely { WordSocial.vote(docId, v, mine) }
+                                    .onSuccess { loadVotes(box, docId) }
                                     .onFailure { toast(friendlyError(it)) }
                             }
-                        }, lp(4))
+                        }
                     }
-                    box.addView(card, lp(6))
+                    row.addView(voteBtn("👍 $up", 1, mine == 1), LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(voteBtn("👎 $down", -1, mine == -1), LinearLayout.LayoutParams(0, -2, 1f))
+                    box.addView(row)
                 }
+                .onFailure { box.addView(label(friendlyError(it), 11.5f, secondary = true)) }
+        }
+    }
+
+    /** با هر تغییر لحظه‌ای نظرها: رندر + گرفتن وضعیت «لایک من» برای نظرهای تازه. */
+    private fun onCommentsChanged(list: List<WordComment>) {
+        lastComments = list
+        renderComments()
+        if (!AuthRepository.isSignedIn()) return
+        val unknown = list.map { it.id }.filter { it !in likedCache && it !in likedFetching }
+        if (unknown.isEmpty()) return
+        likedFetching.addAll(unknown)
+        val gen = socialGen
+        lifecycleScope.launch {
+            val liked = WordSocial.likedAmong(socialDocId, unknown)
+            likedFetching.removeAll(unknown.toSet())
+            if (gen != socialGen) return@launch
+            for (id in unknown) likedCache[id] = id in liked
+            renderComments()
+        }
+    }
+
+    /** نظرهای سطح اول (تازه‌ترین اول) و زیر هر کدام پاسخ‌ها (قدیمی‌ترین اول) با کمی تورفتگی. */
+    private fun renderComments() {
+        commentsBox.removeAllViews()
+        val list = lastComments
+        if (list.isEmpty()) {
+            commentsBox.addView(label("هنوز نظری ثبت نشده است.", 12f, secondary = true))
+            return
+        }
+        val ids = list.map { it.id }.toSet()
+        // پاسخی که نظر والدش بین ۵۰ نظر آخر نیست، مثل نظر مستقل نمایش داده می‌شود.
+        val tops = list.filter { it.parentId == null || it.parentId !in ids }
+        val repliesByParent = list.filter { it.parentId != null && it.parentId in ids }
+            .groupBy { it.parentId!! }
+        for (c in tops) {
+            commentsBox.addView(commentCard(c, isReply = false), lp(6))
+            for (r in repliesByParent[c.id].orEmpty().sortedBy { it.at }) {
+                commentsBox.addView(
+                    commentCard(r, isReply = true),
+                    lp(4).apply { marginStart = dp(22) }
+                )
             }
-            val input = input("نظر شما (حداکثر ۵۰۰ نویسه)", 2)
-            box.addView(input, lp(10))
-            box.addView(button("ارسال نظر") {
-                val t = input.text.toString().trim()
-                if (t.isEmpty()) return@button
-                if (!AuthRepository.isSignedIn()) {
-                    toast("برای ارسال نظر باید وارد حساب شوید.")
-                    startActivity(Intent(this@WordDetailActivity, AuthActivity::class.java))
-                    return@button
-                }
+        }
+    }
+
+    private fun commentCard(c: WordComment, isReply: Boolean): LinearLayout {
+        val uid = AuthRepository.currentUser()?.uid
+        val card = card()
+        if (replyTarget?.id == c.id) {
+            card.background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent))
+        }
+        val head = listOf(c.author, ago(c.at)).filter { it.isNotBlank() }.joinToString("  ·  ")
+        card.addView(label(head, 11.5f, bold = true, secondary = true))
+        if (isReply && !c.replyToName.isNullOrBlank()) {
+            card.addView(label("↩ در پاسخ به ${c.replyToName}", 11f, secondary = true), lp(2))
+        }
+        card.addView(label(c.text, 13f), lp(3))
+
+        val liked = likedCache[c.id] == true
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(button("👍 ${c.likeCount}", filled = liked) { toggleLike(c) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button("پاسخ", filled = false) { startReply(c) }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (socialAdmin || (uid != null && uid == c.authorId)) {
+            row.addView(button("حذف", filled = false) { confirmDeleteComment(c) }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        card.addView(row, lp(4))
+        return card
+    }
+
+    private fun toggleLike(c: WordComment) {
+        if (!AuthRepository.isSignedIn()) {
+            toast("برای لایک‌کردن باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+        val was = likedCache[c.id] == true
+        likedCache[c.id] = !was                       // نمایش فوری حالت تازه؛ شمارنده با رویداد سرور می‌رسد
+        renderComments()
+        lifecycleScope.launch {
+            runSafely {
+                if (was) WordSocial.unlikeComment(socialDocId, c.id) else WordSocial.likeComment(socialDocId, c.id)
+            }.onFailure {
+                likedCache[c.id] = was
+                renderComments()
+                toast(friendlyError(it))
+            }
+        }
+    }
+
+    /** پاسخ به یک نظر؛ ساختار تخت: پاسخ به پاسخ هم زیر نظر سطح اول می‌رود و نام مخاطب را نشان می‌دهد. */
+    private fun startReply(c: WordComment) {
+        if (!AuthRepository.isSignedIn()) {
+            toast("برای پاسخ‌دادن باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+        setReply(c)
+    }
+
+    private fun setReply(c: WordComment?) {
+        replyTarget = c
+        if (c == null) {
+            replyBar.visibility = View.GONE
+            sendButton.text = "ارسال نظر"
+            commentInput.hint = "نظر شما (حداکثر ۵۰۰ نویسه)"
+        } else {
+            replyLabel.text = "در پاسخ به ${c.author}"
+            replyBar.visibility = View.VISIBLE
+            sendButton.text = "ارسال پاسخ"
+            commentInput.hint = "پاسخ شما (حداکثر ۵۰۰ نویسه)"
+            commentInput.requestFocus()
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                .showSoftInput(commentInput, InputMethodManager.SHOW_IMPLICIT)
+        }
+        renderComments()
+    }
+
+    private fun submitComment() {
+        val t = commentInput.text.toString().trim()
+        if (t.isEmpty()) return
+        if (!AuthRepository.isSignedIn()) {
+            toast("برای ارسال نظر باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+        val target = replyTarget
+        val docId = socialDocId
+        // کادر فوراً خالی می‌شود (نظر با تأخیر شبکه هم در فهرست لحظه‌ای می‌آید)؛ اگر خطا شد متن برمی‌گردد.
+        commentInput.setText("")
+        setReply(null)
+        lifecycleScope.launch {
+            runSafely {
+                WordSocial.addComment(
+                    docId, t,
+                    parentId = target?.let { it.parentId ?: it.id },
+                    replyToName = target?.author,
+                    replyToId = target?.authorId
+                )
+            }.onFailure {
+                if (commentInput.text.isNullOrEmpty()) commentInput.setText(t)
+                toast(friendlyError(it))
+            }
+        }
+    }
+
+    private fun confirmDeleteComment(c: WordComment) {
+        AlertDialog.Builder(this)
+            .setMessage("این نظر حذف شود؟")
+            .setPositiveButton("حذف") { _, _ ->
                 lifecycleScope.launch {
-                    runSafely { WordSocial.addComment(docId, t) }
-                        .onSuccess { loadSocial(box, docId) }
+                    runSafely { WordSocial.deleteComment(socialDocId, c.id) }
                         .onFailure { toast(friendlyError(it)) }
                 }
-            }, lp(6))
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    /** «۵ دقیقه پیش» و مانند آن؛ برای قدیمی‌ترها تاریخ. */
+    private fun ago(ms: Long): String {
+        if (ms <= 0L) return ""
+        val m = (System.currentTimeMillis() - ms) / 60_000L
+        return when {
+            m < 1 -> "اکنون"
+            m < 60 -> "$m دقیقه پیش"
+            m < 1440 -> "${m / 60} ساعت پیش"
+            m < 43_200 -> "${m / 1440} روز پیش"
+            else -> SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(ms))
         }
     }
 

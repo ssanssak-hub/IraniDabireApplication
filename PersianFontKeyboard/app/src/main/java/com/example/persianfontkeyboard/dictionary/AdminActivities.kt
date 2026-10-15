@@ -98,6 +98,7 @@ class AdminPanelActivity : BaseDictActivity() {
             val pw = runSafely { Counts.of(db.collection("words").whereEqualTo("status", "pending")) }.getOrNull()
             val pd = runSafely { Counts.of(db.collection("dictionaries").whereEqualTo("status", "pending")) }.getOrNull()
             val rp = runSafely { Counts.of(db.collection("reports")) }.getOrNull()
+            val om = runSafely { AdminMessages.openCount() }.getOrNull()
             fun n(v: Long?) = if (v == null) "" else "  ($v)"
             fun item(title: String, target: Class<*>) {
                 box.addView(button(title) { startActivity(Intent(this@AdminPanelActivity, target)) }, lp(8))
@@ -105,6 +106,7 @@ class AdminPanelActivity : BaseDictActivity() {
             item("واژه‌های در انتظار${n(pw)}", PendingWordsActivity::class.java)
             item("دیکشنری‌های در انتظار${n(pd)}", PendingDictionariesActivity::class.java)
             item("گزارش‌های کاربران${n(rp)}", ReportsActivity::class.java)
+            item("پیام‌های کاربران${n(om)}", AdminMessagesActivity::class.java)
             item("مدیریت کاربران", UsersActivity::class.java)
             item("آمار و گزارش", StatsActivity::class.java)
             box.addView(
@@ -239,8 +241,43 @@ class UsersActivity : AdminListActivity() {
                 },
                 lp(6)
             )
+            c.addView(
+                button("ارسال پیام به این کاربر (صندوق ورودی)", filled = false) {
+                    askMessage(u.id, u.getString("username") ?: "کاربر")
+                },
+                lp(4)
+            )
             list.addView(c, lp(8))
         }
+    }
+
+    /** پیام هدفمند به یک کاربر؛ در صندوق ورودی خودش می‌نشیند (بدون Cloud Functions). */
+    private fun askMessage(uid: String, name: String) {
+        val box = input("متن پیام برای $name", 3)
+        val wrap = android.widget.FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(box)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("پیام به $name")
+            .setView(wrap)
+            .setPositiveButton("ارسال") { _, _ ->
+                val t = box.text.toString().trim()
+                if (t.isEmpty()) {
+                    toast("متن پیام خالی است.")
+                } else {
+                    lifecycleScope.launch {
+                        runSafely {
+                            NotificationRepository.create(
+                                uid, NotificationRepository.TYPE_ADMIN_MESSAGE, "پیام از ادمین", t, ""
+                            )
+                        }.onSuccess { toast("پیام ارسال شد") }
+                            .onFailure { toast(friendlyError(it)) }
+                    }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 }
 

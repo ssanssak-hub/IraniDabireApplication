@@ -1,6 +1,10 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.text.SpannableString
@@ -11,18 +15,35 @@ import android.text.TextPaint
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.launch
 
-/** ورود، ثبت‌نام، بازیابی گذرواژه، خروج و حذف حساب (Email/Password). */
+/** ورود (ایمیل/گذرواژه یا گوگل)، ثبت‌نام، بازیابی گذرواژه، صندوق ورودی، پیام به ادمین، خروج و حذف حساب. */
 class AuthActivity : BaseDictActivity() {
 
     private lateinit var content: LinearLayout
     private var registerMode = false
     private var busy = false
+
+    // ورود با گوگل (Activity Result API؛ جایگزین startActivityForResult منسوخ)
+    private val googleLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            onGoogleResult(res.resultCode, res.data)
+        }
+
+    // اجازهٔ اعلان (اندروید ۱۳+) برای اعلان‌های همگانی
+    private val notifPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun screenTitle(): String = "حساب کاربری"
 
@@ -72,9 +93,42 @@ class AuthActivity : BaseDictActivity() {
             lp(10)
         )
 
+        // ─── صندوق ورودی با شمارندهٔ نخوانده‌ها ───
+        val uid = AuthRepository.currentUser()?.uid.orEmpty()
+        val inboxBtn = button("📬 صندوق ورودی") {
+            startActivity(Intent(this, InboxActivity::class.java))
+        }
+        content.addView(inboxBtn, lp(16))
+        lifecycleScope.launch {
+            val n = runSafely { NotificationRepository.unreadCount(uid) }.getOrNull()
+            if (n != null && n > 0) inboxBtn.text = "📬 صندوق ورودی ($n نخوانده)"
+        }
+
+        // [[ADMINMSG-BEGIN]]
+        content.addView(button("✉ ارسال پیام به ادمین", filled = false) { composeAdminMessage() }, lp(8))
+        content.addView(button("پیام‌های من به ادمین", filled = false) { showMyAdminMessages() }, lp(8))
+        // [[ADMINMSG-END]]
+
+        // ─── اعلان‌های همگانی (FCM) ───
+        content.addView(
+            SwitchCompat(this).apply {
+                text = "دریافت اعلان‌های همگانی برنامه"
+                textSize = 12.5f
+                setTextColor(textColor())
+                isChecked = AuthRepository.pushEnabled(this@AuthActivity)
+                setOnCheckedChangeListener { _, on ->
+                    AuthRepository.setPushEnabled(this@AuthActivity, on)
+                    if (on) askNotifPermission()
+                }
+            },
+            lp(14)
+        )
+
         content.addView(button("خروج از حساب") {
-            AuthRepository.logout()
-            render()
+            lifecycleScope.launch {
+                AuthRepository.logout(this@AuthActivity)
+                render()
+            }
         }, lp(18))
 
         content.addView(button("حذف حساب کاربری", filled = false) {
@@ -149,6 +203,14 @@ class AuthActivity : BaseDictActivity() {
             }
         }, lp(14))
 
+        content.addView(button("ورود با گوگل", filled = false) {
+            if (registerMode && !agree.isChecked) {
+                toast("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.")
+            } else {
+                startGoogleSignIn()
+            }
+        }, lp(8))
+
         content.addView(
             button(if (registerMode) "حساب دارم؛ ورود" else "حساب ندارم؛ ثبت‌نام", filled = false) {
                 registerMode = !registerMode
@@ -205,14 +267,113 @@ class AuthActivity : BaseDictActivity() {
             }
             busy = false
             r.onSuccess {
-                toast(if (registerMode) "حساب ساخته شد" else "وارد شدید")
-                if (SyncQueue.pendingCount(this@AuthActivity) > 0) {
-                    SyncQueue.schedule(this@AuthActivity)
-                }
-                render()
+                afterLogin(if (registerMode) "حساب ساخته شد" else "وارد شدید")
             }.onFailure { toast(friendlyError(it)) }
         }
     }
+
+    /** کارهای مشترک بعد از هر ورود موفق: صف ارسال، اجازهٔ اعلان، توکن FCM و تاپیک همگانی. */
+    private fun afterLogin(message: String) {
+        toast(message)
+        if (SyncQueue.pendingCount(this) > 0) SyncQueue.schedule(this)
+        askNotifPermission()
+        AuthRepository.registerForPushInBackground(this, force = true)
+        render()
+    }
+
+    private fun askNotifPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // ورود با گوگل
+    // ─────────────────────────────────────────────────────────────
+    private fun startGoogleSignIn() {
+        if (busy) return
+        val client = AuthRepository.getGoogleSignInClient(this)
+        // اول signOut تا همیشه فهرست انتخاب حساب نشان داده شود
+        client.signOut().addOnCompleteListener { googleLauncher.launch(client.signInIntent) }
+    }
+
+    private fun onGoogleResult(resultCode: Int, data: Intent?) {
+        if (resultCode != Activity.RESULT_OK && data == null) return   // کاربر منصرف شد
+        val account = try {
+            GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+        } catch (e: ApiException) {
+            if (e.statusCode != GoogleSignInStatusCodes.SIGN_IN_CANCELLED) toast(friendlyError(e))
+            return
+        }
+        busy = true
+        lifecycleScope.launch {
+            val r = runSafely { AuthRepository.signInWithGoogle(account) }
+            busy = false
+            r.onSuccess { afterLogin("با حساب گوگل وارد شدید") }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    // [[ADMINMSG-BEGIN]]
+    // ─────────────────────────────────────────────────────────────
+    // پیام مستقیم به ادمین
+    // ─────────────────────────────────────────────────────────────
+    private fun composeAdminMessage() {
+        val box = input("پیام شما به ادمین (حداکثر ۱۰۰۰ نویسه)", 3)
+        val wrap = FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(box)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("پیام به ادمین")
+            .setView(wrap)
+            .setPositiveButton("ارسال") { _, _ ->
+                val t = box.text.toString().trim()
+                if (t.isEmpty()) {
+                    toast("متن پیام خالی است.")
+                } else {
+                    lifecycleScope.launch {
+                        runSafely { AdminMessages.send(t) }
+                            .onSuccess {
+                                toast(
+                                    if (it) "پیام شما برای ادمین ارسال شد."
+                                    else "اینترنت ضعیف است؛ پیام با برقراری اینترنت خودکار ارسال می‌شود."
+                                )
+                            }
+                            .onFailure { toast(friendlyError(it)) }
+                    }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    /** پیام‌های ارسال‌شدهٔ من و پاسخ ادمین. */
+    private fun showMyAdminMessages() {
+        lifecycleScope.launch {
+            runSafely { AdminMessages.mine() }
+                .onSuccess { items ->
+                    val msg = if (items.isEmpty()) {
+                        "هنوز پیامی برای ادمین نفرستاده‌اید."
+                    } else {
+                        items.joinToString("\n\n──────────\n\n") { m ->
+                            m.text + "\n\n" +
+                                if (m.reply.isNotBlank()) "↩ پاسخ ادمین: ${m.reply}" else "⏳ هنوز پاسخی نیامده است."
+                        }
+                    }
+                    AlertDialog.Builder(this@AuthActivity)
+                        .setTitle("پیام‌های من به ادمین")
+                        .setMessage(msg)
+                        .setPositiveButton("بستن", null)
+                        .show()
+                }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+    // [[ADMINMSG-END]]
 
     // ─────────────────────────────────────────────────────────────
     // تأیید و اجرای حذف حساب

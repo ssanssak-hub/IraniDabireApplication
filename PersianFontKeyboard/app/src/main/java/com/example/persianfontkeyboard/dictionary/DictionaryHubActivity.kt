@@ -157,6 +157,8 @@ class DictionaryHubActivity : BaseDictActivity() {
     override fun onResume() {
         super.onResume()
         refreshAccount()
+        // کاربرانی که از قبل وارد بوده‌اند هم توکن FCM می‌گیرند (حداکثر روزی یک‌بار)
+        AuthRepository.registerForPushInBackground(this)
         if (SyncQueue.pendingCount(this) > 0) SyncQueue.schedule(this)
         lifecycleScope.launch { runSafely { LanguageCatalog.refresh(this@DictionaryHubActivity) } }
         lifecycleScope.launch {
@@ -173,6 +175,17 @@ class DictionaryHubActivity : BaseDictActivity() {
             accountCard.addView(label("👤 ${AuthRepository.displayName()}", 14f, bold = true))
             accountCard.addView(label("برای مدیریت حساب لمس کنید", 11f, secondary = true), lp(2))
             lifecycleScope.launch {
+                // پیام‌های نخوانده‌ٔ صندوق ورودی
+                val uid = AuthRepository.currentUser()?.uid.orEmpty()
+                val unread = runSafely { NotificationRepository.unreadCount(uid) }.getOrNull() ?: 0L
+                if (unread > 0) {
+                    accountCard.addView(
+                        button("📬 صندوق ورودی ($unread نخوانده)") {
+                            startActivity(Intent(this@DictionaryHubActivity, InboxActivity::class.java))
+                        },
+                        lp(8)
+                    )
+                }
                 if (AuthRepository.isAdmin()) {
                     accountCard.addView(
                         button("پنل ادمین") {
