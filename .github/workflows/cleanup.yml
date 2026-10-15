@@ -2,39 +2,93 @@ name: Cleanup Old Artifacts and Runs
 
 on:
   schedule:
-    # هر روز ساعت 3 بامداد به وقت جهانی (UTC) اجرا می‌شود
+    # هر روز ساعت 3 بامداد به وقت جهانی (UTC)
     - cron: '0 3 * * *'
-  workflow_dispatch: # اجرای دستی برای تست
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: 'نگه‌داری چند روز اخیر (پیش‌فرض ۳)'
+        required: false
+        default: '3'
+        type: string
+
+concurrency:
+  group: cleanup
+  cancel-in-progress: false
 
 jobs:
   cleanup:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      actions: write  # مجوز حیاتی برای حذف
+      actions: write  # لازم برای حذف آرتیفکت و ران
       contents: read
 
     steps:
       - name: Delete old artifacts and workflow runs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          INPUT_DAYS: ${{ inputs.retention_days }}
         run: |
-          echo "Starting cleanup for repository: ${{ github.repository }}"
-          
-          CUTOFF_DATE=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
-          echo "Cutoff date: $CUTOFF_DATE (Anything older than this will be deleted)"
+          set -uo pipefail
 
-          # 1. حذف آرتیفکت‌های قدیمی‌تر از ۲۴ ساعت
-          echo "Deleting artifacts older than 1 day..."
-          gh api --paginate -H "Accept: application/vnd.github+json" \
-            "/repos/${{ github.repository }}/actions/artifacts" | \
-            jq -r --arg cutoff "$CUTOFF_DATE" '.artifacts[] | select(.created_at < $cutoff) | .id' | \
-            xargs -r -I {} gh api --method DELETE "/repos/${{ github.repository }}/actions/artifacts/{}" || true
+          DAYS="${INPUT_DAYS:-3}"
+          if ! [[ "$DAYS" =~ ^[0-9]+$ ]] || [ "$DAYS" -lt 1 ]; then
+            echo "⚠️ مقدار نامعتبر برای روز؛ ۳ روز استفاده می‌شود."
+            DAYS=3
+          fi
 
-          # 2. حذف ران‌های قدیمی‌تر از ۲۴ ساعت (تغییر یافته به gh api)
-          echo "Deleting workflow runs older than 1 day..."
-          gh api --paginate -H "Accept: application/vnd.github+json" \
-            "/repos/${{ github.repository }}/actions/runs" | \
-            jq -r --arg cutoff "$CUTOFF_DATE" '.workflow_runs[] | select(.created_at < $cutoff) | .id' | \
-            xargs -r -I {} gh api --method DELETE "/repos/${{ github.repository }}/actions/runs/{}" || true
+          CUTOFF=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          echo "Repository: $REPO"
+          echo "Cutoff: $CUTOFF (قدیمی‌تر از $DAYS روز حذف می‌شود)"
 
-          echo "Cleanup complete!"
+          FAILED_TOTAL=0
+
+          # delete_ids <عنوان> <مسیر API حذف> — شناسه‌ها از stdin
+          delete_ids() {
+            local label="$1" path="$2" ok=0 bad=0 id
+            while read -r id; do
+              [ -z "$id" ] && continue
+              if gh api --method DELETE "/repos/$REPO/actions/$path/$id" >/dev/null 2>&1; then
+                ok=$((ok + 1))
+              else
+                bad=$((bad + 1))
+                echo "  ✗ حذف نشد: $label $id"
+              fi
+            done
+            echo "$label: حذف‌شده=$ok ناموفق=$bad"
+            echo "| $label | $ok | $bad |" >> "$GITHUB_STEP_SUMMARY"
+            FAILED_TOTAL=$((FAILED_TOTAL + bad))
+          }
+
+          {
+            echo "### پاک‌سازی (قدیمی‌تر از $DAYS روز)"
+            echo ""
+            echo "| مورد | حذف‌شده | ناموفق |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # 1) آرتیفکت‌ها
+          echo "🧹 آرتیفکت‌ها..."
+          if ! gh api --paginate "/repos/$REPO/actions/artifacts?per_page=100" \
+                --jq ".artifacts[] | select(.created_at < \"$CUTOFF\") | .id" > /tmp/artifacts.txt; then
+            echo "❌ خواندن فهرست آرتیفکت‌ها ناموفق بود (مجوز یا شبکه)."
+            exit 1
+          fi
+          delete_ids "آرتیفکت" "artifacts" < /tmp/artifacts.txt
+
+          # 2) ران‌ها: فقط تمام‌شده‌ها (ران در حال اجرا یا در صف هرگز حذف نمی‌شود)
+          echo "🧹 ران‌های ورک‌فلو..."
+          if ! gh api --paginate "/repos/$REPO/actions/runs?per_page=100&status=completed" \
+                --jq ".workflow_runs[] | select(.created_at < \"$CUTOFF\") | .id" > /tmp/runs.txt; then
+            echo "❌ خواندن فهرست ران‌ها ناموفق بود (مجوز یا شبکه)."
+            exit 1
+          fi
+          delete_ids "ران" "runs" < /tmp/runs.txt
+
+          if [ "$FAILED_TOTAL" -gt 0 ]; then
+            echo "⚠️ $FAILED_TOTAL مورد حذف نشد."
+            exit 1
+          fi
+          echo "✅ پاک‌سازی کامل شد"

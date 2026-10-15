@@ -1,17 +1,83 @@
-name: Delete all caches
+name: Delete caches
 
 on:
-  workflow_dispatch:   # اجرای دستی (با دکمه Run workflow)
+  workflow_dispatch:
+    inputs:
+      delete_all:
+        description: 'حذف همهٔ کش‌ها (خاموش = فقط کش‌های استفاده‌نشده)'
+        required: false
+        default: false
+        type: boolean
+      unused_days:
+        description: 'کش‌هایی که این‌قدر روز استفاده نشده‌اند حذف شوند (پیش‌فرض ۳)'
+        required: false
+        default: '3'
+        type: string
   schedule:
-    - cron: '0 0 * * 0'  # اجرای خودکار، هر هفته یکشنبه‌ها ساعت ۰۰:۰۰
+    - cron: '0 0 * * 0'  # هر یکشنبه ساعت ۰۰:۰۰ UTC
+
+concurrency:
+  group: delete-caches
+  cancel-in-progress: false
 
 jobs:
   delete-caches:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       actions: write
+      contents: read
     steps:
-      - name: Delete all caches
-        run: gh cache delete --all --repo ${{ github.repository }}
+      - name: Delete caches
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          DELETE_ALL: ${{ inputs.delete_all }}
+          INPUT_DAYS: ${{ inputs.unused_days }}
+        run: |
+          set -uo pipefail
+
+          DAYS="${INPUT_DAYS:-3}"
+          if ! [[ "$DAYS" =~ ^[0-9]+$ ]] || [ "$DAYS" -lt 1 ]; then DAYS=3; fi
+          CUTOFF=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+
+          # اجرای زمان‌بندی‌شده: فقط کش‌های بلااستفاده. «حذف همه» فقط با انتخاب دستی.
+          if [ "${DELETE_ALL:-false}" = "true" ]; then
+            MODE="all"
+            FILTER='.actions_caches[] | .id'
+          else
+            MODE="unused > $DAYS days"
+            FILTER=".actions_caches[] | select(.last_accessed_at < \"$CUTOFF\") | .id"
+          fi
+
+          if ! gh api --paginate "/repos/$REPO/actions/caches?per_page=100" \
+                --jq '.actions_caches[] | .size_in_bytes' > /tmp/sizes.txt; then
+            echo "❌ خواندن فهرست کش‌ها ناموفق بود (مجوز یا شبکه)."
+            exit 1
+          fi
+          TOTAL=$(wc -l < /tmp/sizes.txt)
+          TOTAL_MB=$(awk '{s+=$1} END {printf "%d", s/1024/1024}' /tmp/sizes.txt)
+          echo "کش‌های موجود: $TOTAL عدد، حدود ${TOTAL_MB} مگابایت. حالت: $MODE"
+
+          gh api --paginate "/repos/$REPO/actions/caches?per_page=100" --jq "$FILTER" > /tmp/ids.txt || {
+            echo "❌ فیلتر کش‌ها ناموفق بود."; exit 1; }
+
+          OK=0; BAD=0
+          while read -r id; do
+            [ -z "$id" ] && continue
+            if gh api --method DELETE "/repos/$REPO/actions/caches/$id" >/dev/null 2>&1; then
+              OK=$((OK + 1))
+            else
+              BAD=$((BAD + 1)); echo "  ✗ حذف نشد: $id"
+            fi
+          done < /tmp/ids.txt
+
+          {
+            echo "### پاک‌سازی کش‌ها"
+            echo "- حالت: $MODE"
+            echo "- قبل از پاک‌سازی: $TOTAL کش (~${TOTAL_MB} MB)"
+            echo "- حذف‌شده: $OK | ناموفق: $BAD"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "✅ حذف‌شده: $OK | ناموفق: $BAD"
+
+          [ "$BAD" -eq 0 ] || exit 1
