@@ -161,6 +161,18 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".dictionary.InboxActivity"
+            android:exported="false"
+            android:label="صندوق ورودی" />
+
+        <!-- [[ADMINMSG-BEGIN]] -->
+        <activity
+            android:name=".dictionary.AdminMessagesActivity"
+            android:exported="false"
+            android:label="پیام‌های کاربران" />
+        <!-- [[ADMINMSG-END]] -->
+
+        <activity
             android:name=".dictionary.PendingWordsActivity"
             android:exported="false"
             android:label="پنل ادمین"
@@ -257,6 +269,22 @@
             android:name=".dictionary.DictionaryMergeActivity"
             android:exported="false"
             android:label="ادغام و واژه‌های تکراری" />
+
+        <!-- [[FCM-BEGIN]] -->
+        <service
+            android:name=".dictionary.PersianMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="dictionary_updates" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@android:drawable/ic_menu_info_details" />
+        <!-- [[FCM-END]] -->
 
         <service
             android:name=".dictionary.WordPlaylistService"
