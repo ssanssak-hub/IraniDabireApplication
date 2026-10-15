@@ -58,8 +58,13 @@ service cloud.firestore {
         allow delete: if isOwner(uid) || isAdmin();
       }
 
-      // نظرات
+      // نظرات (ساختار تخت؛ پاسخ‌ها parentId دارند)
       match /comments/{commentId} {
+        // سند لایکِ همین کاربر برای همین نظر
+        function myLike() {
+          return /databases/$(database)/documents/words/$(wordId)/comments/$(commentId)/likes/$(request.auth.uid);
+        }
+
         allow read: if get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved'
                     || isAdmin();
         allow create: if signedIn()
@@ -67,8 +72,36 @@ service cloud.firestore {
                       && request.resource.data.text is string
                       && request.resource.data.text.size() > 0
                       && request.resource.data.text.size() <= 500
+                      && (!('parentId' in request.resource.data)
+                          || (request.resource.data.parentId is string && request.resource.data.parentId.size() <= 40))
+                      && (!('replyToName' in request.resource.data)
+                          || (request.resource.data.replyToName is string && request.resource.data.replyToName.size() <= 60))
+                      // شمارندهٔ لایک همیشه از صفر شروع می‌شود
+                      && (!('likeCount' in request.resource.data) || request.resource.data.likeCount == 0)
                       && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
+
+        // لایک‌کردن: فقط فیلد likeCount و فقط ±۱ و فقط هماهنگ با ساخت/حذف سند likes/{uid} در همان تراکنش
+        allow update: if signedIn()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+                      && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved'
+                      && (
+                        (request.resource.data.likeCount == resource.data.get('likeCount', 0) + 1
+                          && !exists(myLike()) && existsAfter(myLike()))
+                        ||
+                        (request.resource.data.likeCount == resource.data.get('likeCount', 0) - 1
+                          && exists(myLike()) && !existsAfter(myLike()))
+                      );
+
         allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
+
+        // لایک نظر: likes/{uid}
+        match /likes/{uid} {
+          allow read: if signedIn();
+          allow create: if isOwner(uid)
+                        && request.resource.data.uid == request.auth.uid
+                        && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
+          allow delete: if isOwner(uid) || isAdmin();
+        }
       }
     }
 
@@ -154,5 +187,40 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid;
       allow read, update, delete: if isAdmin();
     }
+
+    // صندوق ورودی: notifications/{userId}/items/{notifId}
+    // هر کاربر واردشده می‌تواند برای دیگران اعلان بسازد (پاسخ به نظر و ...) ولی فقط با fromUid واقعی خودش؛
+    // خواندن، علامت خوانده‌شدن و حذف فقط برای صاحب صندوق.
+    match /notifications/{userId}/items/{notifId} {
+      allow read: if isOwner(userId);
+      allow create: if signedIn()
+                    && request.resource.data.fromUid == request.auth.uid
+                    && request.resource.data.read == false
+                    && request.resource.data.type is string && request.resource.data.type.size() <= 30
+                    && request.resource.data.title is string && request.resource.data.title.size() <= 120
+                    && request.resource.data.body is string && request.resource.data.body.size() <= 400;
+      allow update: if isOwner(userId)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(userId);
+    }
+
+    // [[ADMINMSG-BEGIN]]
+    // پیام مستقیم کاربر به ادمین
+    match /adminMessages/{messageId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
+      allow create: if signedIn()
+                    && request.resource.data.fromUid == request.auth.uid
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() > 0
+                    && request.resource.data.text.size() <= 1000
+                    && request.resource.data.status == 'open'
+                    && request.resource.data.reply == '';
+      // فقط ادمین پاسخ می‌دهد و فقط این چهار فیلد
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['reply', 'repliedAt', 'repliedBy', 'status']);
+      allow delete: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
+    }
+    // [[ADMINMSG-END]]
   }
 }
