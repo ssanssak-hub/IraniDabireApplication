@@ -12,7 +12,20 @@
           "package_name": "irani.script.keyboards"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "9997034788-rg29igfvsrnq7met7okjcm374avb25ka.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "irani.script.keyboards",
+            "certificate_hash": "6a8bcb6970b4862ae48819d8f0a527d437f35e5f"
+          }
+        },
+        {
+          "client_id": "9997034788-m6eritlguliaj9o693kp6ael0kplc8va.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDc-c9c3BWMQWHuWDVvc_zaBCu-zeAC3TE"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "9997034788-m6eritlguliaj9o693kp6ael0kplc8va.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
