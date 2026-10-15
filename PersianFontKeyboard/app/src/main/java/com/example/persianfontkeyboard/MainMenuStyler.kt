@@ -9,7 +9,6 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
@@ -44,6 +43,8 @@ object MainMenuStyler {
         /** ساعت انیمیشن (میلی‌ثانیه، با اعمال سرعت)؛ بعد از پایان زمان اجرا روی آخرین قاب می‌ماند. */
         var clockMs = 0L
         var ticker: Runnable? = null
+        var drawer: DrawerLayout? = null
+        var nav: View? = null
     }
 
     /** وضعیت افکت متنیِ در حال اجرا روی یک ردیف. */
@@ -125,6 +126,8 @@ object MainMenuStyler {
 
         // منوی متحرک: با باز شدن منو شروع و با بسته شدن متوقف می‌شود
         val drawer = activity.findViewById<DrawerLayout>(R.id.drawerLayout)
+        live.drawer = drawer
+        live.nav = nv
         if (drawer != null) {
             installDrawerHook(drawer, nv)
             if (drawer.isDrawerOpen(nv)) startAnim(rv)
@@ -137,6 +140,10 @@ object MainMenuStyler {
         drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
                 if (drawerView === nv && slideOffset > 0f) recyclerOf(nv)?.let { startAnim(it) }
+            }
+
+            override fun onDrawerOpened(drawerView: View) {
+                if (drawerView === nv) recyclerOf(nv)?.let { startAnim(it) }
             }
 
             override fun onDrawerClosed(drawerView: View) {
@@ -154,9 +161,6 @@ object MainMenuStyler {
         val cfg = live.cfg ?: return
         if (live.mode != MainMenuMode.ANIMATED || !MainMenuEffects.isAnimated(cfg.effectId)) return
         if (live.running) return
-        val pm = rv.context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (pm != null && pm.isPowerSaveMode) return // در حالت صرفه‌جویی باتری، انیمیشن اجرا نمی‌شود
-
         live.running = true
         live.startMs = SystemClock.uptimeMillis()
         live.clockMs = 0L
@@ -263,7 +267,12 @@ object MainMenuStyler {
         val position = rv.getChildAdapterPosition(row).coerceAtLeast(0)
         stopTextFx(tv)
         styleText(rv.context, tv, live.cfg, position)
-        if (live.running) startTextFx(rv, live, tv, position)
+        if (!live.running) {
+            val nav = live.nav
+            if (nav != null && live.drawer?.isDrawerOpen(nav) == true) startAnim(rv)
+        } else {
+            startTextFx(rv, live, tv, position)
+        }
     }
 
     private fun firstTextView(v: View): TextView? {
@@ -300,22 +309,17 @@ object MainMenuStyler {
         val pen = MainMenuEffects.penOf(ctx, cfg.effectId) ?: return
         val d = ctx.resources.displayMetrics.density
         val live = lives[parent]
-        val animatedPen = live?.mode == MainMenuMode.ANIMATED && pen.id.startsWith("anim_")
-        if (animatedPen) FreeDesignPens.animClockMs = live?.clockMs ?: 0L
-        try {
-            for (i in 0 until parent.childCount) {
-                val child = parent.getChildAt(i)
-                if (child.visibility != View.VISIBLE || child.height <= 0) continue
-                if (firstTextView(child) == null) continue
-                val pos = parent.getChildAdapterPosition(child).coerceAtLeast(0)
-                MainMenuEffects.drawPenUnderline(
-                    c, pen, accentColor(ctx, cfg, pos),
-                    child.left + 14f * d, child.right - 14f * d,
-                    child.bottom - 4f * d + child.translationY, 2.6f * d, pos * 31 + 7
-                )
-            }
-        } finally {
-            if (animatedPen) FreeDesignPens.animClockMs = -1L
+        val clock = if (live?.mode == MainMenuMode.ANIMATED) live.clockMs else -1L
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child.visibility != View.VISIBLE || child.height <= 0) continue
+            if (firstTextView(child) == null) continue
+            val pos = parent.getChildAdapterPosition(child).coerceAtLeast(0)
+            MainMenuEffects.drawPenUnderline(
+                c, pen, accentColor(ctx, cfg, pos),
+                child.left + 14f * d, child.right - 14f * d,
+                child.bottom - 5f * d + child.translationY, 2.6f * d, pos * 31 + 7, clock
+            )
         }
     }
 

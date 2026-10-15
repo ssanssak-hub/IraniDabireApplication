@@ -133,20 +133,23 @@ object MainMenuEffects {
     // قلم زیر آیتم‌ها (ثابت)
     // ------------------------------------------------------------------
 
-    /** نقاط یک خط موجی ملایم از [left] تا [right] روی ارتفاع [y]. */
-    fun underlinePoints(left: Float, right: Float, y: Float, amplitude: Float, count: Int = 22): List<StrokePoint> {
+    /** نقاط یک خط موجی ملایم از [left] تا [right] روی ارتفاع [y]؛ [phase] موج را در زمان جابه‌جا می‌کند. */
+    fun underlinePoints(
+        left: Float, right: Float, y: Float, amplitude: Float, count: Int = 22, phase: Float = 0f
+    ): List<StrokePoint> {
         val n = count.coerceAtLeast(4)
         val out = ArrayList<StrokePoint>(n + 1)
         for (i in 0..n) {
             val t = i / n.toFloat()
-            out.add(StrokePoint(left + (right - left) * t, y + sin(t * 2f * PI.toFloat()) * amplitude, i * 14L))
+            out.add(StrokePoint(left + (right - left) * t, y + sin(t * 2f * PI.toFloat() + phase) * amplitude, i * 14L))
         }
         return out
     }
 
     /**
      * قلم [pen] را به‌صورت خط زیر یک آیتم می‌کشد.
-     * @param color رنگ قلم؛ @param size ضخامت (px)
+     * برای قلم متحرک، [clockMs] ساعت انیمیشن است (مقدار منفی = ثابت)؛ دانهٔ تصادفی و موج با زمان عوض می‌شود
+     * تا حرکت دیده شود (همان روشی که تم متحرک برنامه استفاده می‌کند).
      */
     fun drawPenUnderline(
         canvas: Canvas,
@@ -156,12 +159,25 @@ object MainMenuEffects {
         right: Float,
         y: Float,
         size: Float,
-        seed: Int
+        seed: Int,
+        clockMs: Long = -1L
     ) {
         if (right - left < 8f) return
-        FreeDesignPens.draw(
-            canvas, underlinePoints(left, right, y, size * 0.35f), pen, color, size, 255, Random(seed)
-        )
+        val live = clockMs >= 0L && pen.id.startsWith("anim_")
+        val usedSeed = if (live) ((clockMs / FreeDesignPens.animSeedStep(pen)).toInt() xor pen.id.hashCode()) + seed * 7919
+        else seed
+        val phase = if (live) clockMs / 450f else 0f
+        if (live) FreeDesignPens.animClockMs = clockMs
+        try {
+            FreeDesignPens.draw(
+                canvas, underlinePoints(left, right, y, size * 0.45f, 22, phase), pen, color, size, 255,
+                Random(usedSeed)
+            )
+        } catch (_: Exception) {
+            // یک قلم خراب نباید منو را از کار بیندازد
+        } finally {
+            if (live) FreeDesignPens.animClockMs = -1L
+        }
     }
 
     /** پیش‌نمایش کوچک یک قلم ثابت روی پس‌زمینهٔ [bg]. */

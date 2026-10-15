@@ -116,15 +116,10 @@ class MainMenuPreviewView(context: Context, sample: String = "نمونهٔ آی�
         if (!c.effectId.startsWith(MainMenuSettings.PREFIX_PEN)) return
         val pen = MainMenuEffects.penOf(context, c.effectId) ?: return
         val d = resources.displayMetrics.density
-        val live = ticking && pen.id.startsWith("anim_")
-        if (live) FreeDesignPens.animClockMs = (SystemClock.uptimeMillis() - startMs) * speed() / 100L
-        try {
-            MainMenuEffects.drawPenUnderline(
-                canvas, pen, MainMenuStyler.accentColor(context, c, 0),
-                14f * d, width - 14f * d, height - 5f * d, 2.6f * d, 7
-            )
-        } finally {
-            if (live) FreeDesignPens.animClockMs = -1L
-        }
+        val clock = if (ticking) (SystemClock.uptimeMillis() - startMs) * speed() / 100L else -1L
+        MainMenuEffects.drawPenUnderline(
+            canvas, pen, MainMenuStyler.accentColor(context, c, 0),
+            14f * d, width - 14f * d, height - 6f * d, 2.6f * d, 7, clock
+        )
     }
 }
