@@ -227,6 +227,8 @@ object AnimatedThemeManager {
 
     private fun shouldShow(a: Activity, s: Settings): Boolean {
         if (!isEnabled(a)) return false
+        // تم چندرسانه‌ای (گیف / استیکر / فیلم) جای تم متحرک را می‌گیرد؛ هر دو هم‌زمان نمایش داده نمی‌شوند
+        if (MultimediaThemeManager.isEnabled(a)) return false
         if (animatedPens().isEmpty()) return false
         if (!s.showOnEditors && isEditorScreen(a)) return false
         return true

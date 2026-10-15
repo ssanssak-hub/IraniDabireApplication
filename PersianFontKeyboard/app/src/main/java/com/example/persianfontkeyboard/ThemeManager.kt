@@ -15,6 +15,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import java.util.WeakHashMap
@@ -244,6 +245,8 @@ object ThemeManager {
         RotationManager.ensureLifecycle(activity)
         RotationManager.apply(activity)
         AnimatedThemeManager.ensureLifecycle(activity)
+        // تم چندرسانه‌ای (گیف / استیکر متحرک / فیلم) هم برای همهٔ صفحه‌ها
+        MultimediaThemeOverlay.ensureLifecycle(activity)
 
         val target = nightModeFor(isDark(activity))
         if (AppCompatDelegate.getDefaultNightMode() != target) {
@@ -294,9 +297,16 @@ object ThemeManager {
         }
         root.addView(modeGroup)
 
-        // ---------- نوع تم: ثابت یا متحرک ----------
-        var animOn = AnimatedThemeManager.isEnabled(activity)
+        // ---------- نوع تم: ثابت، متحرک یا چندرسانه‌ای ----------
         var animPen = AnimatedThemeManager.storedPenId(activity)
+        // 0 = ثابت، 1 = تم متحرک، 2 = تم چندرسانه‌ای (اگر روشن باشد، اولویت با آن است)
+        var themeType = when {
+            MultimediaThemeManager.isEnabled(activity) -> 2
+            AnimatedThemeManager.isEnabled(activity) -> 1
+            else -> 0
+        }
+        // فایلی که دفعهٔ قبل انتخاب و تأیید نشده بود دور ریخته می‌شود
+        MultimediaThemeManager.discardStaged(activity)
 
         root.addView(TextView(activity).apply {
             text = "نوع تم"
@@ -308,25 +318,46 @@ object ThemeManager {
             id = View.generateViewId(); text = "ثابت"; setTextColor(textColor)
         }
         val rbAnimated = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "تم متحرک"; setTextColor(textColor)
+            id = View.generateViewId(); text = "تم متحرک (قلم‌های طراحی آزاد)"; setTextColor(textColor)
+        }
+        val rbMultimedia = RadioButton(activity).apply {
+            id = View.generateViewId(); text = "تم چندرسانه‌ای (گیف، استیکر متحرک، فیلم)"; setTextColor(textColor)
         }
         val typeGroup = RadioGroup(activity).apply {
-            orientation = RadioGroup.HORIZONTAL
+            orientation = RadioGroup.VERTICAL
             addView(rbStatic)
             addView(rbAnimated)
+            addView(rbMultimedia)
         }
         root.addView(typeGroup)
 
         // قلم‌های متحرک طراحی آزاد؛ فقط وقتی «تم متحرک» انتخاب شده نمایش داده می‌شود
         val animBox = AnimatedThemeManager.buildPickerSection(activity, animPen) { animPen = it }
-        animBox.visibility = if (animOn) View.VISIBLE else View.GONE
-        root.addView(animBox)
-
-        typeGroup.check(if (animOn) rbAnimated.id else rbStatic.id)
-        typeGroup.setOnCheckedChangeListener { _, id ->
-            animOn = (id == rbAnimated.id)
-            animBox.visibility = if (animOn) View.VISIBLE else View.GONE
+        // انتخاب گیف / استیکر / فیلم؛ فقط وقتی «تم چندرسانه‌ای» انتخاب شده نمایش داده می‌شود
+        val mmBox = MultimediaThemeUi.buildPickerSection(activity)
+        fun updateTypeUi() {
+            animBox.visibility = if (themeType == 1) View.VISIBLE else View.GONE
+            mmBox.visibility = if (themeType == 2) View.VISIBLE else View.GONE
         }
+        root.addView(animBox)
+        root.addView(mmBox)
+
+        typeGroup.check(
+            when (themeType) {
+                1 -> rbAnimated.id
+                2 -> rbMultimedia.id
+                else -> rbStatic.id
+            }
+        )
+        typeGroup.setOnCheckedChangeListener { _, id ->
+            themeType = when (id) {
+                rbAnimated.id -> 1
+                rbMultimedia.id -> 2
+                else -> 0
+            }
+            updateTypeUi()
+        }
+        updateTypeUi()
 
         val actionsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -426,25 +457,53 @@ object ThemeManager {
         modeGroup.setOnCheckedChangeListener { _, id -> dark = (id == rbDark.id); refresh() }
         refresh()
 
-        AlertDialog.Builder(activity)
+        var applied = false
+        val dialog = AlertDialog.Builder(activity)
             .setTitle("تم اپلیکیشن")
             .setView(ScrollView(activity).apply { addView(root) })
-            .setPositiveButton("اعمال") { _, _ ->
-                prefs(activity).edit()
-                    .putBoolean(KEY_DARK, dark)
-                    .putString(KEY_THEME, selected)
-                    .apply()
-                // تم متحرک (روشن/خاموش و قلم انتخابی) هم‌زمان با تم ثابت ذخیره می‌شود
-                AnimatedThemeManager.save(activity, animOn, animPen)
-                val target = nightModeFor(dark)
-                if (AppCompatDelegate.getDefaultNightMode() != target) {
-                    // تغییر حالت، خودش صفحه را دوباره می‌سازد و onCreate تم جدید را می‌گیرد
-                    AppCompatDelegate.setDefaultNightMode(target)
-                } else {
-                    activity.recreate()
-                }
-            }
+            .setPositiveButton("اعمال", null)
             .setNegativeButton("انصراف", null)
-            .show()
+            .create()
+        // با «انصراف» (یا بستن دیالوگ) فایل انتخاب‌شده‌ای که تأیید نشده دور ریخته می‌شود
+        dialog.setOnDismissListener {
+            if (!applied) MultimediaThemeManager.discardStaged(activity)
+        }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (themeType == 2 &&
+                MultimediaThemeManager.stagedMedia(activity) == null &&
+                !MultimediaThemeManager.hasMedia(activity)
+            ) {
+                Toast.makeText(
+                    activity,
+                    "برای تم چندرسانه‌ای ابتدا یک گیف، استیکر متحرک یا فیلم انتخاب کنید",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
+            applied = true
+            prefs(activity).edit()
+                .putBoolean(KEY_DARK, dark)
+                .putString(KEY_THEME, selected)
+                .apply()
+            // فقط یکی از «تم متحرک» و «تم چندرسانه‌ای» می‌تواند فعال باشد
+            if (themeType == 2) {
+                MultimediaThemeManager.commitStaged(activity)
+                MultimediaThemeManager.setEnabled(activity, true)
+                AnimatedThemeManager.save(activity, false, animPen)
+            } else {
+                MultimediaThemeManager.discardStaged(activity)
+                MultimediaThemeManager.setEnabled(activity, false)
+                AnimatedThemeManager.save(activity, themeType == 1, animPen)
+            }
+            dialog.dismiss()
+            val target = nightModeFor(dark)
+            if (AppCompatDelegate.getDefaultNightMode() != target) {
+                // تغییر حالت، خودش صفحه را دوباره می‌سازد و onCreate تم جدید را می‌گیرد
+                AppCompatDelegate.setDefaultNightMode(target)
+            } else {
+                activity.recreate()
+            }
+        }
     }
 }
