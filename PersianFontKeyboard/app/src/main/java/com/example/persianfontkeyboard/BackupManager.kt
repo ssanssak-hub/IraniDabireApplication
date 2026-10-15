@@ -31,6 +31,7 @@ object BackupManager {
         "quick_chars_prefs",
         "shortcut_prefs",
         "subtitle_presets",
+        "main_menu_prefs",
         // علاقه‌مندی‌های واژگان، پیشرفت کارت‌های مرور و کوییز، تنظیم واژهٔ روز
         "converter_prefs",
         "review_prefs",

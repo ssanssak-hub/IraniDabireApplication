@@ -1,0 +1,181 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.RectF
+import android.widget.TextView
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** یک جلوه‌ٔ قابل انتخاب برای منوی اصلی. */
+data class MenuEffect(val id: String, val title: String, val group: String)
+
+/**
+ * فهرست جلوه‌های منوی اصلی؛ از همان جلوه‌های موجود در برنامه ساخته می‌شود:
+ *
+ *  ▪ «جلوه‌های متنی ثابت»  → سایه، درخشش، برجسته و … روی خود حروف.
+ *  ▪ «قلم‌های ثابت طراحی آزاد» → قلم انتخابی زیر هر آیتم کشیده می‌شود.
+ *
+ *  ▪ «قلم‌های متحرک طراحی آزاد» → قلم متحرک زیر هر آیتم (فقط منوی متحرک).
+ *  ▪ «افکت‌های زیرنویس فیلم» → همان افکت‌های ساخت زیرنویس و نوشتن متن روی فیلم، روی متن آیتم‌ها (فقط منوی متحرک).
+ */
+object MainMenuEffects {
+
+    const val GROUP_TEXT = "جلوه‌های متنی ثابت"
+    const val GROUP_STATIC_PEN = "قلم‌های ثابت طراحی آزاد"
+    const val GROUP_ANIM_PEN = "قلم‌های متحرک طراحی آزاد"
+    const val GROUP_SUBTITLE = "افکت‌های زیرنویس و متن روی فیلم"
+
+    val NONE = MenuEffect(MainMenuSettings.EFFECT_NONE, "بدون جلوه", "")
+
+    /** جلوه‌های متنی ثابت؛ اجرای هرکدام در [MainMenuStyler.styleText] است. */
+    val textEffects: List<MenuEffect> = listOf(
+        MenuEffect("tx:shadow", "سایهٔ ساده", GROUP_TEXT),
+        MenuEffect("tx:soft_shadow", "سایهٔ نرم", GROUP_TEXT),
+        MenuEffect("tx:glow", "درخشش ملایم", GROUP_TEXT),
+        MenuEffect("tx:neon", "درخشش نئونی", GROUP_TEXT),
+        MenuEffect("tx:emboss", "برجسته", GROUP_TEXT),
+        MenuEffect("tx:spaced", "حروف بازتر", GROUP_TEXT),
+        MenuEffect("tx:underline", "زیرخط", GROUP_TEXT)
+    )
+
+    /** قلم‌های ثابتِ طراحی آزاد (بدون پاک‌کن و بدون قلم‌های متحرک). */
+    fun staticPens(context: Context): List<DesignPen> {
+        FreeDesignPens.initialize(context)
+        return FreeDesignPens.all.filter { it.kind != PenKind.ERASER && !it.id.startsWith("anim_") }
+    }
+
+    fun penEffects(context: Context): List<MenuEffect> =
+        staticPens(context).map {
+            MenuEffect(MainMenuSettings.PREFIX_PEN + it.id, it.title, GROUP_STATIC_PEN)
+        }
+
+    fun animatedPenEffects(context: Context): List<MenuEffect> {
+        FreeDesignPens.initialize(context)
+        return AnimatedThemeManager.animatedPens().map {
+            MenuEffect(MainMenuSettings.PREFIX_PEN + it.id, it.title.removePrefix("متحرک: "), GROUP_ANIM_PEN)
+        }
+    }
+
+    fun subtitleEffects(): List<MenuEffect> =
+        SubtitleEffect.values().filter { it != SubtitleEffect.NONE }.map {
+            MenuEffect(MainMenuSettings.PREFIX_SUBTITLE + it.name, it.displayName, GROUP_SUBTITLE)
+        }
+
+    /** افکت زیرنویسِ یک شناسه؛ null اگر شناسه از این نوع نباشد. */
+    fun subtitleOf(id: String): SubtitleEffect? {
+        if (!id.startsWith(MainMenuSettings.PREFIX_SUBTITLE)) return null
+        val n = id.removePrefix(MainMenuSettings.PREFIX_SUBTITLE)
+        return SubtitleEffect.values().firstOrNull { it.name == n && it != SubtitleEffect.NONE }
+    }
+
+    /** آیا این جلوه حرکت دارد؟ (افکت زیرنویس یا قلم متحرک) */
+    fun isAnimated(id: String): Boolean =
+        subtitleOf(id) != null || id.startsWith(MainMenuSettings.PREFIX_PEN + "anim_")
+
+    /** همهٔ جلوه‌های مجاز برای یک نوع منو؛ جلوه‌های متحرک فقط برای منوی متحرک. */
+    fun forMode(context: Context, mode: MainMenuMode): List<MenuEffect> =
+        when (mode) {
+            MainMenuMode.FIXED -> textEffects + penEffects(context)
+            MainMenuMode.ANIMATED -> animatedPenEffects(context) + subtitleEffects()
+        }
+
+    fun titleOf(context: Context, id: String): String {
+        if (id == MainMenuSettings.EFFECT_NONE) return NONE.title
+        textEffects.firstOrNull { it.id == id }?.let { return it.title }
+        subtitleOf(id)?.let { return it.displayName }
+        if (id.startsWith(MainMenuSettings.PREFIX_PEN)) {
+            val pen = penOf(context, id) ?: return "—"
+            return pen.title.removePrefix("متحرک: ")
+        }
+        return "—"
+    }
+
+    fun penOf(context: Context, id: String): DesignPen? {
+        if (!id.startsWith(MainMenuSettings.PREFIX_PEN)) return null
+        FreeDesignPens.initialize(context)
+        val penId = id.removePrefix(MainMenuSettings.PREFIX_PEN)
+        val pen = FreeDesignPens.byId(penId)
+        return if (pen.id == penId && pen.kind != PenKind.ERASER) pen else null
+    }
+
+    // ------------------------------------------------------------------
+    // جلوه‌های متنی ثابت
+    // ------------------------------------------------------------------
+
+    /** جلوهٔ متنی [id] را روی [tv] می‌گذارد؛ [accent] رنگ اصلی منوست (برای درخشش). */
+    fun applyTextEffect(tv: TextView, id: String, accent: Int, density: Float) {
+        when (id) {
+            "tx:shadow" -> tv.setShadowLayer(3f * density, 1.5f * density, 1.5f * density, 0xAA000000.toInt())
+            "tx:soft_shadow" -> tv.setShadowLayer(8f * density, 0f, 2f * density, 0x66000000)
+            "tx:glow" -> tv.setShadowLayer(8f * density, 0f, 0f, withAlpha(accent, 170))
+            "tx:neon" -> tv.setShadowLayer(16f * density, 0f, 0f, accent)
+            "tx:emboss" -> tv.setShadowLayer(1f * density, 1.2f * density, 1.2f * density, 0x99FFFFFF.toInt())
+            "tx:spaced" -> tv.letterSpacing = 0.12f
+            "tx:underline" -> tv.paintFlags = tv.paintFlags or Paint.UNDERLINE_TEXT_FLAG
+        }
+    }
+
+    /** آثار جلوه‌های متنیِ قبلی را پاک می‌کند (ردیف‌ها بازیافت می‌شوند). */
+    fun clearTextEffects(tv: TextView) {
+        tv.paintFlags = tv.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        if (tv.letterSpacing == 0.12f) tv.letterSpacing = 0f
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+
+    // ------------------------------------------------------------------
+    // قلم زیر آیتم‌ها (ثابت)
+    // ------------------------------------------------------------------
+
+    /** نقاط یک خط موجی ملایم از [left] تا [right] روی ارتفاع [y]. */
+    fun underlinePoints(left: Float, right: Float, y: Float, amplitude: Float, count: Int = 22): List<StrokePoint> {
+        val n = count.coerceAtLeast(4)
+        val out = ArrayList<StrokePoint>(n + 1)
+        for (i in 0..n) {
+            val t = i / n.toFloat()
+            out.add(StrokePoint(left + (right - left) * t, y + sin(t * 2f * PI.toFloat()) * amplitude, i * 14L))
+        }
+        return out
+    }
+
+    /**
+     * قلم [pen] را به‌صورت خط زیر یک آیتم می‌کشد.
+     * @param color رنگ قلم؛ @param size ضخامت (px)
+     */
+    fun drawPenUnderline(
+        canvas: Canvas,
+        pen: DesignPen,
+        color: Int,
+        left: Float,
+        right: Float,
+        y: Float,
+        size: Float,
+        seed: Int
+    ) {
+        if (right - left < 8f) return
+        FreeDesignPens.draw(
+            canvas, underlinePoints(left, right, y, size * 0.35f), pen, color, size, 255, Random(seed)
+        )
+    }
+
+    /** پیش‌نمایش کوچک یک قلم ثابت روی پس‌زمینهٔ [bg]. */
+    fun drawStaticPenPreview(canvas: Canvas, w: Int, h: Int, pen: DesignPen, color: Int, bg: Int, cornerPx: Float) {
+        canvas.drawColor(0, PorterDuff.Mode.CLEAR)
+        canvas.drawRoundRect(
+            RectF(0f, 0f, w.toFloat(), h.toFloat()), cornerPx, cornerPx,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = bg; style = Paint.Style.FILL }
+        )
+        val size = (h * 0.16f).coerceAtLeast(3f)
+        FreeDesignPens.draw(
+            canvas,
+            underlinePoints(w * 0.12f, w * 0.88f, h / 2f, h * 0.18f, 26),
+            pen, color, size, 255, Random(pen.id.hashCode())
+        )
+    }
+}

@@ -1,0 +1,212 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import android.view.View
+import android.widget.PopupMenu
+
+/**
+ * تنظیمات «منو اصلی» (منوی کناریِ سمت راست).
+ *
+ * دو نوع منو داریم و هر کدام تنظیمات جدا و مستقل از دیگری دارد:
+ *  - [MainMenuMode.FIXED]    منو اصلی ثابت
+ *  - [MainMenuMode.ANIMATED] منو اصلی متحرک (تنظیمات «زمان اجرا» و «سرعت» فقط برای همین نوع است)
+ *
+ * این تنظیمات فقط روی منوی اصلی اثر می‌گذارند و به هیچ بخش دیگری از برنامه دست نمی‌زنند.
+ */
+enum class MainMenuMode(val key: String, val title: String, val description: String) {
+    FIXED(
+        "fixed",
+        "منو اصلی ثابت",
+        "منویی بدون حرکت؛ با رنگ، فونت، اندازه و جلوه‌های ثابت (مثل قلم‌های ثابت طراحی آزاد)."
+    ),
+    ANIMATED(
+        "animated",
+        "منو اصلی متحرک",
+        "منویی زنده؛ با جلوه‌های متحرک (قلم‌های متحرک طراحی آزاد و افکت‌های زیرنویس فیلم)."
+    )
+}
+
+/** روش رنگ‌دهی به آیتم‌های منو. */
+enum class MenuColorMode(val key: String, val title: String) {
+    /** رنگ آیتم‌ها از تم انتخاب‌شده در دکمهٔ «انتخاب تم» گرفته می‌شود. */
+    THEME_SYNC("theme", "همگام‌سازی با تم انتخاب‌شده"),
+    SOLID("solid", "تک‌رنگ"),
+    RAINBOW("rainbow", "رنگین‌کمان"),
+    PALETTE("palette", "پالت رنگی")
+}
+
+data class MainMenuConfig(
+    /** شناسهٔ جلوه؛ ساختار آن در [MainMenuSettings] توضیح داده شده است. */
+    val effectId: String = MainMenuSettings.EFFECT_NONE,
+    val colorMode: MenuColorMode = MenuColorMode.THEME_SYNC,
+    val solidColor: Int = MainMenuSettings.DEFAULT_SOLID_COLOR,
+    val paletteId: String = MainMenuSettings.DEFAULT_PALETTE_ID,
+    val textSizeSp: Float = MainMenuSettings.DEFAULT_TEXT_SP,
+    /** نام فایل فونت؛ null یعنی فونت پیش‌فرض منو. */
+    val fontFile: String? = null,
+    val bold: Boolean = false,
+    val showIcons: Boolean = true,
+    /** فاصلهٔ عمودیِ اضافه داخل هر آیتم (dp)؛ ۰ یعنی همان فاصلهٔ پیش‌فرض منو. */
+    val itemPaddingDp: Int = MainMenuSettings.DEFAULT_ITEM_PADDING_DP,
+    /** نام منبعِ آیتم‌هایی که از منو مخفی شده‌اند (مثل nav_quiz). */
+    val hiddenItems: Set<String> = emptySet(),
+    // ---------- فقط برای منوی متحرک ----------
+    /** مدت اجرای انیمیشن پس از هر بار باز شدن منو (ثانیه)؛ ۰ یعنی همیشه. */
+    val durationSec: Int = MainMenuSettings.DURATION_ALWAYS,
+    /** سرعت انیمیشن (٪). */
+    val speedPercent: Int = MainMenuSettings.DEFAULT_SPEED_PERCENT
+)
+
+/** یک آیتم منوی اصلی برای نمایش در فهرست انتخاب آیتم‌ها. */
+data class MainMenuItemInfo(val name: String, val title: String, val protectedItem: Boolean)
+
+object MainMenuSettings {
+
+    // ---------- شناسهٔ جلوه‌ها ----------
+    // "none"          بدون جلوه
+    // "tx:<نام>"      جلوهٔ متنی ثابت (سایه، درخشش، …)
+    // "pen:<id>"      قلم طراحی آزاد (ثابت یا متحرک) که زیر هر آیتم کشیده می‌شود
+    // "sub:<نام>"     افکت زیرنویس فیلم ([SubtitleEffect]) که روی متن آیتم‌ها اجرا می‌شود
+    const val EFFECT_NONE = "none"
+    const val PREFIX_TEXT = "tx:"
+    const val PREFIX_PEN = "pen:"
+    const val PREFIX_SUBTITLE = "sub:"
+
+    const val DEFAULT_TEXT_SP = 14f
+    const val MIN_TEXT_SP = 9f
+    const val MAX_TEXT_SP = 28f
+
+    const val DEFAULT_ITEM_PADDING_DP = 0
+    const val MIN_ITEM_PADDING_DP = 0
+    const val MAX_ITEM_PADDING_DP = 16
+
+    const val DEFAULT_SOLID_COLOR = 0xFF1565C0.toInt()
+    const val DEFAULT_PALETTE_ID = "neon"
+
+    /** مقدار ویژهٔ «همیشه» برای زمان اجرای منوی متحرک (پیش‌فرض). */
+    const val DURATION_ALWAYS = 0
+
+    /** گزینه‌های رایج زمان اجرا (ثانیه)؛ ۰ = همیشه. */
+    val DURATION_OPTIONS: List<Int> = listOf(3, 5, 10, 15, 30, 60, DURATION_ALWAYS)
+
+    const val DEFAULT_SPEED_PERCENT = 100
+    const val MIN_SPEED_PERCENT = 25
+    const val MAX_SPEED_PERCENT = 300
+
+    /** آیتم‌هایی که هرگز مخفی نمی‌شوند تا کاربر دسترسی خودش را به همین تنظیمات از دست ندهد. */
+    val PROTECTED_ITEMS: Set<String> = setOf("nav_main_menu_settings")
+
+    private const val PREFS = "main_menu_prefs"
+    private const val K_ACTIVE = "active_mode"
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun k(mode: MainMenuMode, name: String) = "${mode.key}_$name"
+
+    // ------------------------------------------------------------------
+    // نوع منوی فعال
+    // ------------------------------------------------------------------
+
+    /** منوی فعال؛ null یعنی منوی پیش‌فرض خود برنامه (بدون هیچ تنظیم سفارشی). */
+    fun activeMode(c: Context): MainMenuMode? {
+        val key = prefs(c).getString(K_ACTIVE, null) ?: return null
+        return MainMenuMode.values().firstOrNull { it.key == key }
+    }
+
+    fun setActiveMode(c: Context, mode: MainMenuMode?) {
+        prefs(c).edit().apply {
+            if (mode == null) remove(K_ACTIVE) else putString(K_ACTIVE, mode.key)
+        }.apply()
+    }
+
+    /** تنظیمات منوی فعال؛ null اگر منوی سفارشی فعال نباشد. */
+    fun activeConfig(c: Context): Pair<MainMenuMode, MainMenuConfig>? {
+        val mode = activeMode(c) ?: return null
+        return mode to load(c, mode)
+    }
+
+    // ------------------------------------------------------------------
+    // خواندن و ذخیره
+    // ------------------------------------------------------------------
+
+    fun load(c: Context, mode: MainMenuMode): MainMenuConfig {
+        val p = prefs(c)
+        val colorMode = MenuColorMode.values()
+            .firstOrNull { it.key == p.getString(k(mode, "color_mode"), null) }
+            ?: MenuColorMode.THEME_SYNC
+        return MainMenuConfig(
+            effectId = p.getString(k(mode, "effect"), EFFECT_NONE) ?: EFFECT_NONE,
+            colorMode = colorMode,
+            solidColor = p.getInt(k(mode, "solid_color"), DEFAULT_SOLID_COLOR),
+            paletteId = p.getString(k(mode, "palette"), DEFAULT_PALETTE_ID) ?: DEFAULT_PALETTE_ID,
+            textSizeSp = p.getFloat(k(mode, "text_size"), DEFAULT_TEXT_SP)
+                .coerceIn(MIN_TEXT_SP, MAX_TEXT_SP),
+            fontFile = p.getString(k(mode, "font"), null)?.takeIf { it.isNotBlank() },
+            bold = p.getBoolean(k(mode, "bold"), false),
+            showIcons = p.getBoolean(k(mode, "show_icons"), true),
+            itemPaddingDp = p.getInt(k(mode, "item_padding"), DEFAULT_ITEM_PADDING_DP)
+                .coerceIn(MIN_ITEM_PADDING_DP, MAX_ITEM_PADDING_DP),
+            hiddenItems = HashSet(p.getStringSet(k(mode, "hidden"), emptySet()) ?: emptySet()),
+            durationSec = p.getInt(k(mode, "duration"), DURATION_ALWAYS).coerceAtLeast(0),
+            speedPercent = p.getInt(k(mode, "speed"), DEFAULT_SPEED_PERCENT)
+                .coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT)
+        )
+    }
+
+    fun save(c: Context, mode: MainMenuMode, cfg: MainMenuConfig) {
+        prefs(c).edit().apply {
+            putString(k(mode, "effect"), cfg.effectId)
+            putString(k(mode, "color_mode"), cfg.colorMode.key)
+            putInt(k(mode, "solid_color"), cfg.solidColor)
+            putString(k(mode, "palette"), cfg.paletteId)
+            putFloat(k(mode, "text_size"), cfg.textSizeSp.coerceIn(MIN_TEXT_SP, MAX_TEXT_SP))
+            if (cfg.fontFile.isNullOrBlank()) remove(k(mode, "font")) else putString(k(mode, "font"), cfg.fontFile)
+            putBoolean(k(mode, "bold"), cfg.bold)
+            putBoolean(k(mode, "show_icons"), cfg.showIcons)
+            putInt(k(mode, "item_padding"), cfg.itemPaddingDp.coerceIn(MIN_ITEM_PADDING_DP, MAX_ITEM_PADDING_DP))
+            putStringSet(k(mode, "hidden"), HashSet(cfg.hiddenItems - PROTECTED_ITEMS))
+            putInt(k(mode, "duration"), cfg.durationSec.coerceAtLeast(0))
+            putInt(k(mode, "speed"), cfg.speedPercent.coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT))
+        }.apply()
+    }
+
+    /** بازگرداندن تنظیمات یک نوع منو به حالت اولیه (نوع دیگر دست‌نخورده می‌ماند). */
+    fun reset(c: Context, mode: MainMenuMode) {
+        val p = prefs(c)
+        val editor = p.edit()
+        for (key in p.all.keys) {
+            if (key.startsWith("${mode.key}_")) editor.remove(key)
+        }
+        editor.apply()
+    }
+
+    // ------------------------------------------------------------------
+    // آیتم‌های منو
+    // ------------------------------------------------------------------
+
+    /**
+     * فهرست آیتم‌های منوی اصلی؛ هر بار مستقیم از منبع منو ساخته می‌شود تا همیشه با منوی واقعی یکی باشد
+     * (همان روشی که میانبرها استفاده می‌کنند).
+     */
+    fun menuItems(c: Context): List<MainMenuItemInfo> {
+        val popup = PopupMenu(c, View(c))
+        popup.menuInflater.inflate(R.menu.drawer_menu, popup.menu)
+        val menu = popup.menu
+        val out = ArrayList<MainMenuItemInfo>()
+        for (i in 0 until menu.size()) {
+            val item = menu.getItem(i)
+            val name = entryName(c, item.itemId) ?: continue
+            val title = item.title?.toString().orEmpty().trim()
+            if (title.isEmpty()) continue
+            out += MainMenuItemInfo(name, title, name in PROTECTED_ITEMS)
+        }
+        return out
+    }
+
+    fun entryName(c: Context, id: Int): String? =
+        try {
+            c.resources.getResourceEntryName(id)
+        } catch (_: Exception) {
+            null
+        }
+}

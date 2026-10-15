@@ -114,6 +114,22 @@ object FontManager {
             .apply()
     }
 
+    /** مقدار خامِ فونت‌های انتخاب‌شده (عمومی و استودیو)؛ فقط برای برگرداندن بعد از انتخابی که نباید آن‌ها را عوض کند. */
+    class FontSelectionSnapshot(val global: String?, val design: String?)
+
+    fun snapshotSelection(context: Context): FontSelectionSnapshot =
+        FontSelectionSnapshot(
+            prefs(context).getString(KEY_SELECTED_FONT, null),
+            prefs(context).getString(KEY_SELECTED_DESIGN_FONT, null)
+        )
+
+    fun restoreSelection(context: Context, snapshot: FontSelectionSnapshot) {
+        prefs(context).edit().apply {
+            if (snapshot.global == null) remove(KEY_SELECTED_FONT) else putString(KEY_SELECTED_FONT, snapshot.global)
+            if (snapshot.design == null) remove(KEY_SELECTED_DESIGN_FONT) else putString(KEY_SELECTED_DESIGN_FONT, snapshot.design)
+        }.apply()
+    }
+
     private fun fontExists(context: Context, name: String): Boolean =
         isCustomFont(context, name) || listBundledFonts(context).contains(name)
 

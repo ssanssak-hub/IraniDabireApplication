@@ -42,6 +42,9 @@ object TextColorManager {
         ColorOption("خاکستری", Color.rgb(84, 110, 122))
     )
 
+    /** رنگ‌های نام‌دار تنظیمات متن (بدون گزینهٔ «پیش‌فرض»)؛ برای استفادهٔ بخش‌های دیگر مثل منوی اصلی. */
+    fun namedColors(): List<ColorOption> = options.filter { it.color != null }
+
     fun defaultColor(context: Context): Int =
         ThemeManager.themeColor(context, R.attr.appText)
 

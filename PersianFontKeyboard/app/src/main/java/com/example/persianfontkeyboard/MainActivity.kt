@@ -887,6 +887,9 @@ class MainActivity : AppCompatActivity() {
             drawerLayout.closeDrawer(navigationView)
             true
         }
+
+        // ظاهر سفارشی «تنظیمات منو اصلی» (اگر کاربر فعال کرده باشد) فقط روی همین منو اعمال می‌شود.
+        MainMenuStyler.refresh(this)
     }
 
     /** اجرای یک آیتم منوی کناری؛ هم از خود منو و هم از آیکون‌های میانبر صدا زده می‌شود. */
@@ -911,6 +914,9 @@ class MainActivity : AppCompatActivity() {
 
                 R.id.nav_welcome_settings ->
                     WelcomeSettingsDialog.show(this)
+
+                R.id.nav_main_menu_settings ->
+                    MainMenuSettingsDialog.show(this)
 
                 R.id.nav_audio_studio ->
                     startActivity(Intent(this, AudioStudioActivity::class.java))
