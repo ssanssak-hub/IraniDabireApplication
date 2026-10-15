@@ -21,7 +21,11 @@ data class WelcomeConfig(
     /** متن هر سه جمله؛ {name} = نام کاربر، {emoji} = ایموجی. */
     val textPersian: String = WelcomeSettings.DEFAULT_TEXT_PERSIAN,
     val textDabire: String = WelcomeSettings.DEFAULT_TEXT_DABIRE,
-    val textLatin: String = WelcomeSettings.DEFAULT_TEXT_LATIN
+    val textLatin: String = WelcomeSettings.DEFAULT_TEXT_LATIN,
+    /** آیا روی هر جمله افکت زیرنویسِ تصادفی اعمال شود؟ (false = بدون افکت) */
+    val fxPersian: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
+    val fxDabire: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
+    val fxLatin: Boolean = WelcomeSettings.DEFAULT_LINE_FX
 )
 
 object WelcomeSettings {
@@ -40,6 +44,7 @@ object WelcomeSettings {
     const val DEFAULT_TEXT_PERSIAN = "درود {emoji} {name} ، به جهانکده دبیره‌های باستانی خوش آمدید."
     const val DEFAULT_TEXT_DABIRE = "dUrud {name} , bI jAhanKAdIP dAbirIhayP bastani xUo amAdid."
     const val DEFAULT_TEXT_LATIN = "Hello {name} {emoji} , Welcome to the universe of ancient scripts."
+    const val DEFAULT_LINE_FX = true
     const val MAX_EMOJI_LENGTH = 16
     const val MAX_TEXT_LENGTH = 300
 
@@ -63,6 +68,9 @@ object WelcomeSettings {
     private const val KEY_TEXT_PERSIAN = "text_persian"
     private const val KEY_TEXT_DABIRE = "text_dabire"
     private const val KEY_TEXT_LATIN = "text_latin"
+    private const val KEY_FX_PERSIAN = "fx_persian"
+    private const val KEY_FX_DABIRE = "fx_dabire"
+    private const val KEY_FX_LATIN = "fx_latin"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -89,7 +97,10 @@ object WelcomeSettings {
             textDabire = (p.getString(KEY_TEXT_DABIRE, null) ?: "").trim()
                 .ifBlank { DEFAULT_TEXT_DABIRE },
             textLatin = (p.getString(KEY_TEXT_LATIN, null) ?: "").trim()
-                .ifBlank { DEFAULT_TEXT_LATIN }
+                .ifBlank { DEFAULT_TEXT_LATIN },
+            fxPersian = p.getBoolean(KEY_FX_PERSIAN, DEFAULT_LINE_FX),
+            fxDabire = p.getBoolean(KEY_FX_DABIRE, DEFAULT_LINE_FX),
+            fxLatin = p.getBoolean(KEY_FX_LATIN, DEFAULT_LINE_FX)
         )
     }
 
@@ -112,6 +123,9 @@ object WelcomeSettings {
             .putString(KEY_TEXT_PERSIAN, cfg.textPersian.trim().take(MAX_TEXT_LENGTH))
             .putString(KEY_TEXT_DABIRE, cfg.textDabire.trim().take(MAX_TEXT_LENGTH))
             .putString(KEY_TEXT_LATIN, cfg.textLatin.trim().take(MAX_TEXT_LENGTH))
+            .putBoolean(KEY_FX_PERSIAN, cfg.fxPersian)
+            .putBoolean(KEY_FX_DABIRE, cfg.fxDabire)
+            .putBoolean(KEY_FX_LATIN, cfg.fxLatin)
         if ((!old.enabled && cfg.enabled) || old.repeatCount != cfg.repeatCount) {
             e.putInt(KEY_SHOWN_COUNT, 0)
         }

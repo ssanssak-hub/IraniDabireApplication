@@ -232,13 +232,21 @@ object WelcomeOverlay {
 
         root.animate().alpha(1f).setDuration(250).start()
 
-        // به هر سه جمله یک افکت زیرنویسِ تصادفی و متفاوت داده می‌شود
-        val effects = WelcomeTextEffects.pickDistinct(lines.size)
+        // به هر جمله‌ای که افکتش روشن است یک افکت زیرنویسِ تصادفی (متفاوت از بقیه) داده می‌شود؛
+        // جمله‌هایی که افکتشان خاموش است بدون افکت و بلافاصله نمایش داده می‌شوند.
+        val fxOn = listOf(cfg.fxPersian, cfg.fxDabire, cfg.fxLatin)
+        val effects = WelcomeTextEffects.pickDistinct(fxOn.count { it })
+        var nextEffect = 0
         lines.forEachIndexed { i, t ->
+            if (!fxOn[i]) {
+                t.visibility = View.VISIBLE
+                return@forEachIndexed
+            }
+            val fx = effects[nextEffect++]
             handler.postDelayed({
                 if (dismissed) return@postDelayed
                 WelcomeIconEffects.reset(t, 1f)
-                val a = WelcomeTextEffects.build(t, effects[i])
+                val a = WelcomeTextEffects.build(t, fx)
                 lineAnimators.add(a)
                 a.start()
                 t.visibility = View.VISIBLE

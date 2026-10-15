@@ -249,8 +249,43 @@ object WelcomeSettingsDialog {
                 "هر بار به‌صورت تصادفی از میان افکت‌ها و جلوه‌های موجود در خود اپلیکیشن " +
                 "(مانند لرزش، پرش، چرخش، ضربان، گلیچ، رنگین‌کمان و فیلترهای رنگی) انتخاب می‌شوند. " +
                 "هر سه جمله هم با یک افکت زیرنویسِ تصادفیِ متفاوت (مثل تایپ‌رایتر، کلمه‌به‌کلمه، کارائوکه، " +
-                "موج، فنری و …) ظاهر می‌شوند."
+                "موج، فنری و …) ظاهر می‌شوند. اگر نمی‌خواهید، افکت را برای هر جمله (یا همهٔ آن‌ها) خاموش کنید."
         )
+
+        fun fxSwitch(label: String, checked: Boolean): SwitchMaterial {
+            val sw = SwitchMaterial(activity).apply {
+                text = label
+                textSize = 13f
+                setTextColor(textColor)
+                isChecked = checked
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                textDirection = View.TEXT_DIRECTION_RTL
+            }
+            col.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 2) })
+            return sw
+        }
+        val swFxAll = fxSwitch("افکت تصادفی روی هر سه جمله", cfg.fxPersian && cfg.fxDabire && cfg.fxLatin)
+        val swFxPersian = fxSwitch("   افکت روی جملهٔ عربی / فارسی", cfg.fxPersian)
+        val swFxDabire = fxSwitch("   افکت روی جملهٔ دبیرهٔ ایرانی", cfg.fxDabire)
+        val swFxLatin = fxSwitch("   افکت روی جملهٔ لاتین / انگلیسی", cfg.fxLatin)
+
+        // هماهنگی کلید «همه» با کلیدهای هر جمله
+        var fxSyncing = false
+        val lineSwitches = listOf(swFxPersian, swFxDabire, swFxLatin)
+        swFxAll.setOnCheckedChangeListener { _, checked ->
+            if (fxSyncing) return@setOnCheckedChangeListener
+            fxSyncing = true
+            lineSwitches.forEach { it.isChecked = checked }
+            fxSyncing = false
+        }
+        for (sw in lineSwitches) {
+            sw.setOnCheckedChangeListener { _, _ ->
+                if (fxSyncing) return@setOnCheckedChangeListener
+                fxSyncing = true
+                swFxAll.isChecked = lineSwitches.all { it.isChecked }
+                fxSyncing = false
+            }
+        }
 
         // ===================== ساخت پنجره =====================
         val scroll = ScrollView(activity).apply { addView(col) }
@@ -343,7 +378,10 @@ object WelcomeSettingsDialog {
                 textDabire = etTextDabire.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_DABIRE },
                 textLatin = etTextLatin.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
-                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_LATIN }
+                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_LATIN },
+                fxPersian = swFxPersian.isChecked,
+                fxDabire = swFxDabire.isChecked,
+                fxLatin = swFxLatin.isChecked
             )
         }
 
