@@ -491,20 +491,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(
             R.id.btnTextColor
         ).setOnClickListener {
-            val items = arrayOf("تنظیمات متن", "رنگ متن", "پالت از روی عکس", "تنظیمات میانبرها")
-            androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("متن و رنگ")
-                .setItems(items) { _, which ->
-                    when (which) {
-                        0 -> TextSettingsApplier.showDialog(this) { settings ->
-                            applyTextSettings(settings)
-                            applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
-                        }
-                        1 -> showTextColorPicker()
-                        2 -> paletteFromImageLauncher.launch("image/*")
-                        3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
-                    }
-                }.show()
+            showTextAndColorDialog()
         }
 
         // دکمهٔ بالای کیبورد: اگر کیبورد اپلیکیشن باز است می‌بندد، اگر بسته است باز می‌کند
@@ -588,6 +575,24 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             findViewById<View>(android.R.id.content).post { WelcomeOverlay.showIfNeeded(this) }
         }
+    }
+
+    /** کادر «متن و رنگ»؛ هم از دکمهٔ «تنظیمات متن» و هم از آیتم «تنظیمات متن» منوی اصلی باز می‌شود. */
+    private fun showTextAndColorDialog() {
+        val items = arrayOf("تنظیمات متن", "رنگ متن", "پالت از روی عکس", "تنظیمات میانبرها")
+        AlertDialog.Builder(this)
+            .setTitle("متن و رنگ")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> TextSettingsApplier.showDialog(this) { settings ->
+                        applyTextSettings(settings)
+                        applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
+                    }
+                    1 -> showTextColorPicker()
+                    2 -> paletteFromImageLauncher.launch("image/*")
+                    3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
+                }
+            }.show()
     }
 
     override fun onResume() {
@@ -890,9 +895,7 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
 
                 R.id.nav_text_settings ->
-                    TextSettingsApplier.showDialog(this) { settings ->
-                        applyTextSettings(settings)
-                    }
+                    showTextAndColorDialog()
 
                 R.id.nav_select_font ->
                     FontManager.showFontPickerDialog(
