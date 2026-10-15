@@ -10,13 +10,20 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  DEST_REPO: ssanssak-hub/Ancient-Iranian-script-download-
 
 permissions:
   contents: write
 
+# جلوگیری از اجرای هم‌زمان دو آپلود (فایل وضعیت و مقصدها با هم قاطی نشوند)
+concurrency:
+  group: upload-to-all-stores
+  cancel-in-progress: false
+
 jobs:
   upload:
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
 
     steps:
       # ═══════════════════════════════════════════════════════
@@ -37,6 +44,12 @@ jobs:
 
           if [ -z "${TAG:-}" ]; then
             echo "❌ هیچ Release ای پیدا نشد."
+            exit 1
+          fi
+
+          # امنیت: تگ فقط باید شبیه v2.0.0.123 باشد (ورودی دستی داخل اسکریپت‌ها استفاده می‌شود)
+          if ! [[ "$TAG" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "❌ فرمت تگ نامعتبر است: $TAG"
             exit 1
           fi
           echo "Release: $TAG"
@@ -80,75 +93,70 @@ jobs:
 
           APK_SIZE_MB=$(( $(stat -c%s dist/dabire_irani_iranian_script.apk) / 1024 / 1024 ))
           echo "📊 حجم APK: ${APK_SIZE_MB} مگابایت"
-
           if [ "$APK_SIZE_MB" -gt 500 ]; then
             echo "⚠️ هشدار: حجم APK بیش از ۵۰۰ مگابایت است!"
           fi
-
           ls -lh dist/
 
           # ═══════════════════════════════════════════════════
-          # استخراج چنج‌لاگ خام
+          # استخراج چنج‌لاگ (با پایتون: برش بر اساس «نویسه» نه بایت، تا فارسی نشکند)
           # ═══════════════════════════════════════════════════
-          BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          RELEASE_BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          export RELEASE_BODY
 
-          RAW_CHANGELOG=$(echo "$BODY" | awk '/^---[[:space:]]*$/{exit} {print}')
-          RAW_CHANGELOG=$(echo "$RAW_CHANGELOG" | sed -e '/^## 📦/d' -e '/^[[:space:]]*$/d')
+          python3 - <<'PY'
+          import os, re, uuid
 
-          if [ -z "$RAW_CHANGELOG" ]; then
-            RAW_CHANGELOG="به‌روزرسانی و رفع اشکال"
-          fi
+          DEFAULT = "به‌روزرسانی و رفع اشکال"
+          LIMIT = 500
+          SUFFIX = "\n... و موارد بیشتر"
 
-          CLEANED_CHANGELOG=$(printf '%s\n' "$RAW_CHANGELOG" \
-            | sed -E '
-                s/^#{1,6}[[:space:]]*//;
-                s/[«»""\x27\x60]//g;
-                s/[✨🔄🐛📚🔧📌🎉📦⭐🔗📊📅📤✅❌⚠️ℹ️🎯🚀💡🔍📝👤🤖📋🧹👍👎★☆]//g;
-                s/[[:space:]]+/ /g;
-                s/^[[:space:]]+//;
-                s/[[:space:]]+$//;
-              ' \
-            | grep -v '^$')
+          body = os.environ.get("RELEASE_BODY", "")
 
-          if [ -z "$CLEANED_CHANGELOG" ]; then
-            CLEANED_CHANGELOG="به‌روزرسانی و رفع اشکال"
-          fi
+          # متن تا اولین خط «---» و بدون خط عنوان «## 📦»
+          lines = []
+          for ln in body.splitlines():
+              if re.match(r"^---\s*$", ln):
+                  break
+              lines.append(ln)
+          lines = [l.rstrip() for l in lines if l.strip() and not l.startswith("## 📦")]
+          raw = "\n".join(lines).strip() or DEFAULT
 
-          if [ ${#RAW_CHANGELOG} -gt 500 ]; then
-            RAW_STORE=$(printf '%s' "$RAW_CHANGELOG" | head -c 480)
-            LAST_NL=$(printf '%s' "$RAW_STORE" | grep -bo $'\n' | tail -1 | cut -d: -f1 || true)
-            [ -n "$LAST_NL" ] && RAW_STORE="${RAW_STORE:0:$LAST_NL}"
-            RAW_STORE="${RAW_STORE}"$'\n'"... و موارد بیشتر"
-          else
-            RAW_STORE="$RAW_CHANGELOG"
-          fi
+          EMOJI = re.compile("[\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF"
+                             "\U0001F000-\U0001FAFF\uFE0F\u200D]")
 
-          if [ ${#CLEANED_CHANGELOG} -gt 500 ]; then
-            CLEANED_STORE=$(printf '%s' "$CLEANED_CHANGELOG" | head -c 480)
-            LAST_SPACE=$(printf '%s' "$CLEANED_STORE" | grep -bo ' ' | tail -1 | cut -d: -f1 || true)
-            [ -n "$LAST_SPACE" ] && CLEANED_STORE="${CLEANED_STORE:0:$LAST_SPACE}"
-            CLEANED_STORE="${CLEANED_STORE}."
-          else
-            CLEANED_STORE="$CLEANED_CHANGELOG"
-          fi
+          def clean(text):
+              out = []
+              for l in text.split("\n"):
+                  l = re.sub(r"^#{1,6}\s*", "", l)
+                  l = re.sub(r"[«»\"'`“”]", "", l)
+                  l = EMOJI.sub("", l)
+                  l = re.sub(r"\s+", " ", l).strip()
+                  if l:
+                      out.append(l)
+              return "\n".join(out) or DEFAULT
 
-          {
-            echo "RAW_CHANGELOG<<CHANGELOG_EOF"
-            echo "$RAW_CHANGELOG"
-            echo "CHANGELOG_EOF"
-          } >> "$GITHUB_ENV"
+          def shorten(text):
+              if len(text) <= LIMIT:
+                  return text
+              cut = text[: LIMIT - len(SUFFIX) - 2]
+              i = cut.rfind("\n")
+              if i > 0:
+                  cut = cut[:i]
+              return cut.rstrip() + SUFFIX
 
-          {
-            echo "RAW_STORE_CHANGELOG<<CHANGELOG_EOF"
-            echo "$RAW_STORE"
-            echo "CHANGELOG_EOF"
-          } >> "$GITHUB_ENV"
-
-          {
-            echo "CLEANED_STORE_CHANGELOG<<CHANGELOG_EOF"
-            echo "$CLEANED_STORE"
-            echo "CHANGELOG_EOF"
-          } >> "$GITHUB_ENV"
+          cleaned = clean(raw)
+          values = {
+              "RAW_CHANGELOG": raw,
+              "RAW_STORE_CHANGELOG": shorten(raw),
+              "CLEANED_STORE_CHANGELOG": shorten(cleaned),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              for k, v in values.items():
+                  d = "EOF_" + uuid.uuid4().hex   # جداکنندهٔ تصادفی؛ متن چنج‌لاگ نمی‌تواند آن را تقلید کند
+                  f.write(f"{k}<<{d}\n{v}\n{d}\n")
+          print("changelog chars:", {k: len(v) for k, v in values.items()})
+          PY
 
           echo "✅ همه چیز آماده شد"
 
@@ -159,19 +167,34 @@ jobs:
         id: state
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
-          DEST_REPO: ssanssak-hub/Ancient-Iranian-script-download-
           CURRENT_VERSION: ${{ env.VERSION_FULL }}
         run: |
           set -euo pipefail
 
-          STATE_JSON=$(curl -s \
+          if [ -z "${DESTINATION_TOKEN:-}" ]; then
+            echo "❌ Secret با نام DESTINATION_REPO_TOKEN تنظیم نشده است."
+            exit 1
+          fi
+
+          HTTP=$(curl -sS --retry 3 -o /tmp/state_resp.json -w '%{http_code}' \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$DEST_REPO/contents/.upload-state.json" \
-            | jq -r '.content // empty' | base64 -d 2>/dev/null || echo "")
+            "https://api.github.com/repos/$DEST_REPO/contents/.upload-state.json")
 
-          if [ -z "$STATE_JSON" ] || ! echo "$STATE_JSON" | jq . >/dev/null 2>&1; then
+          if [ "$HTTP" = "200" ]; then
+            STATE_JSON=$(jq -r '.content' /tmp/state_resp.json | base64 -d)
+            if ! echo "$STATE_JSON" | jq -e . >/dev/null 2>&1; then
+              echo "❌ فایل وضعیت خراب است؛ برای جلوگیری از آپلود تکراری متوقف شد."
+              exit 1
+            fi
+          elif [ "$HTTP" = "404" ]; then
+            echo "ℹ️ فایل وضعیت هنوز وجود ندارد (اولین اجرا)."
             STATE_JSON='{}'
+          else
+            # اگر وضعیت را نتوانیم بخوانیم و ادامه بدهیم، همه‌جا دوباره آپلود می‌شود؛ پس متوقف می‌شویم
+            echo "❌ خواندن فایل وضعیت ناموفق بود (HTTP $HTTP):"
+            cat /tmp/state_resp.json || true
+            exit 1
           fi
 
           LAST_TELEGRAM=$(echo "$STATE_JSON" | jq -r '.telegram // ""')
@@ -179,11 +202,13 @@ jobs:
           LAST_MYKET=$(echo "$STATE_JSON" | jq -r '.myket // ""')
           LAST_GITHUB=$(echo "$STATE_JSON" | jq -r '.github // ""')
 
-          echo "last_telegram=$LAST_TELEGRAM" >> "$GITHUB_OUTPUT"
-          echo "last_bazaar=$LAST_BAZAAR" >> "$GITHUB_OUTPUT"
-          echo "last_myket=$LAST_MYKET" >> "$GITHUB_OUTPUT"
-          echo "last_github=$LAST_GITHUB" >> "$GITHUB_OUTPUT"
-          echo "current_version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "last_telegram=$LAST_TELEGRAM"
+            echo "last_bazaar=$LAST_BAZAAR"
+            echo "last_myket=$LAST_MYKET"
+            echo "last_github=$LAST_GITHUB"
+            echo "current_version=$CURRENT_VERSION"
+          } >> "$GITHUB_OUTPUT"
 
           echo "═══════════════════════════════════════"
           echo "📋 وضعیت نسخه‌های موجود در هر مقصد:"
@@ -200,9 +225,10 @@ jobs:
       # ═══════════════════════════════════════════════════════
       - name: "2a) Cafe Bazaar — skip (same version)"
         if: steps.state.outputs.last_bazaar == steps.state.outputs.current_version
+        env:
+          V: ${{ steps.state.outputs.current_version }}
         run: |
-          echo "ℹ️ کافه‌بازار: نسخهٔ ${{ steps.state.outputs.current_version }} قبلاً آپلود شده"
-          echo "   → رد می‌شود"
+          echo "ℹ️ کافه‌بازار: نسخهٔ $V قبلاً آپلود شده → رد می‌شود"
 
       - name: "2b) Cafe Bazaar — try with raw changelog"
         id: bazaar_raw
@@ -228,12 +254,17 @@ jobs:
 
       - name: "2d) Report Cafe Bazaar result"
         if: always()
+        env:
+          LAST: ${{ steps.state.outputs.last_bazaar }}
+          CURRENT: ${{ steps.state.outputs.current_version }}
+          RAW_OUT: ${{ steps.bazaar_raw.outcome }}
+          CLEAN_OUT: ${{ steps.bazaar_clean.outcome }}
         run: |
-          if [ "${{ steps.state.outputs.last_bazaar }}" = "${{ steps.state.outputs.current_version }}" ]; then
+          if [ -n "$CURRENT" ] && [ "$LAST" = "$CURRENT" ]; then
             echo "ℹ️ کافه‌بازار: نسخه یکسان است — رد شد"
-          elif [ "${{ steps.bazaar_raw.outcome }}" = "success" ]; then
+          elif [ "$RAW_OUT" = "success" ]; then
             echo "✅ کافه‌بازار: موفق (با changelog خام)"
-          elif [ "${{ steps.bazaar_clean.outcome }}" = "success" ]; then
+          elif [ "$CLEAN_OUT" = "success" ]; then
             echo "✅ کافه‌بازار: موفق (با changelog پاک‌سازی‌شده)"
           else
             echo "⚠️ کافه‌بازار: ناموفق"
@@ -244,9 +275,10 @@ jobs:
       # ═══════════════════════════════════════════════════════
       - name: "3a) Myket — skip (same version)"
         if: steps.state.outputs.last_myket == steps.state.outputs.current_version
+        env:
+          V: ${{ steps.state.outputs.current_version }}
         run: |
-          echo "ℹ️ مایکت: نسخهٔ ${{ steps.state.outputs.current_version }} قبلاً آپلود شده"
-          echo "   → رد می‌شود"
+          echo "ℹ️ مایکت: نسخهٔ $V قبلاً آپلود شده → رد می‌شود"
 
       - name: "3b) Upload to Myket"
         id: myket
@@ -256,8 +288,8 @@ jobs:
           MYKET_TOKEN: ${{ secrets.MYKET_ACCESS_TOKEN }}
           PACKAGE_NAME: irani.script.keyboards
           APK_PATH: dist/dabire_irani_iranian_script.apk
-          RAW_CHANGELOG: ${{ env.RAW_STORE_CHANGELOG }}
-          CLEANED_CHANGELOG: ${{ env.CLEANED_STORE_CHANGELOG }}
+          RAW_CL: ${{ env.RAW_STORE_CHANGELOG }}
+          CLEANED_CL: ${{ env.CLEANED_STORE_CHANGELOG }}
         run: |
           set -uo pipefail
 
@@ -269,22 +301,16 @@ jobs:
           BASE="https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}"
 
           echo "🔄 بررسی وجود نسخهٔ در حال بررسی..."
-          REVERT_RESP=$(curl -sS -X DELETE \
+          REVERT_RESP=$(curl -sS --max-time 60 -X DELETE \
             -H "X-Access-Token: ${MYKET_TOKEN}" \
             "${BASE}/release-bundle/revert" || true)
           echo "پاسخ revert: $REVERT_RESP"
 
-          try_upload() {
+          # ساخت/ویرایش بسته (فقط این مرحله به متن changelog حساس است)
+          create_bundle() {
             local CL="$1"
-            local LABEL="$2"
-
-            echo "═══════════════════════════════════════"
-            echo "📝 تلاش با changelog: $LABEL"
-            echo "═══════════════════════════════════════"
-
-            echo "📝 مرحله ۱/۳: ایجاد/ویرایش بسته..."
-
-            BUNDLE_PAYLOAD=$(jq -n \
+            local PAYLOAD RESP
+            PAYLOAD=$(jq -n \
               --arg title "دبیره ایرانی" \
               --arg fa "$CL" \
               '{
@@ -295,85 +321,69 @@ jobs:
                   { language: "en", description: $fa }
                 ]
               }')
-
-            BUNDLE_RESP=$(curl -sS -X PUT \
+            RESP=$(curl -sS --max-time 120 --retry 2 -X PUT \
               -H "X-Access-Token: ${MYKET_TOKEN}" \
               -H "Content-Type: application/json; charset=utf-8" \
               "${BASE}/release-bundle" \
-              -d "$BUNDLE_PAYLOAD")
-
-            echo "پاسخ create bundle: $BUNDLE_RESP"
-
-            if ! echo "$BUNDLE_RESP" | grep -q '"code":[[:space:]]*200'; then
-              echo "❌ خطا در ساخت بسته"
-              return 1
-            fi
-            echo "✅ بسته ساخته شد"
-
-            echo "⬆️ مرحله ۲/۳: آپلود APK..."
-            APK_SIZE_MB=$(( $(stat -c%s "$APK_PATH") / 1024 / 1024 ))
-            echo "   حجم فایل: ${APK_SIZE_MB} مگابایت"
-
-            UPLOAD_RESP=$(curl -sS -X PUT \
-              -H "X-Access-Token: ${MYKET_TOKEN}" \
-              --form "=@${APK_PATH}" \
-              "${BASE}/release-bundle/upload" 2>&1) || true
-
-            echo "پاسخ upload APK: $UPLOAD_RESP"
-
-            if ! echo "$UPLOAD_RESP" | grep -q 'Successful'; then
-              echo "❌ خطا در آپلود APK"
-              return 1
-            fi
-            echo "✅ APK آپلود شد"
-
-            echo "📤 مرحله ۳/۳: ارسال برای بررسی..."
-
-            COMMIT_PAYLOAD='{"isManualPublish":false,"message":"انتشار خودکار از GitHub Actions"}'
-
-            COMMIT_RESP=$(curl -sS -X POST \
-              -H "X-Access-Token: ${MYKET_TOKEN}" \
-              -H "Content-Type: application/json; charset=utf-8" \
-              "${BASE}/release-bundle/commit" \
-              -d "$COMMIT_PAYLOAD" 2>&1) || true
-
-            echo "پاسخ commit: $COMMIT_RESP"
-
-            if ! echo "$COMMIT_RESP" | grep -q '"code":[[:space:]]*200'; then
-              echo "❌ خطا در commit"
-              return 1
-            fi
-            echo "✅ ارسال برای بررسی انجام شد"
-            return 0
+              -d "$PAYLOAD" 2>&1) || true
+            echo "پاسخ create bundle: $RESP"
+            echo "$RESP" | grep -q '"code":[[:space:]]*200'
           }
 
-          if try_upload "$RAW_CHANGELOG" "خام"; then
-            echo "✅ مایکت: موفق با changelog خام"
-            exit 0
+          echo "📝 مرحله ۱/۳: ایجاد/ویرایش بسته (changelog خام)..."
+          if create_bundle "$RAW_CL"; then
+            echo "✅ بسته ساخته شد"
+          else
+            echo "⚠️ ناموفق؛ تلاش با changelog پاک‌سازی‌شده..."
+            if create_bundle "$CLEANED_CL"; then
+              echo "✅ بسته ساخته شد (changelog پاک‌سازی‌شده)"
+            else
+              echo "❌ خطا در ساخت بسته"
+              exit 1
+            fi
           fi
 
-          echo ""
-          echo "⚠️ تلاش با changelog خام ناموفق بود. تلاش با نسخهٔ پاک‌سازی‌شده..."
-          echo ""
-
-          if try_upload "$CLEANED_CHANGELOG" "پاک‌سازی‌شده"; then
-            echo "✅ مایکت: موفق با changelog پاک‌سازی‌شده"
-            exit 0
+          echo "⬆️ مرحله ۲/۳: آپلود APK..."
+          APK_SIZE_MB=$(( $(stat -c%s "$APK_PATH") / 1024 / 1024 ))
+          echo "   حجم فایل: ${APK_SIZE_MB} مگابایت"
+          UPLOAD_RESP=$(curl -sS --max-time 1800 -X PUT \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            --form "=@${APK_PATH}" \
+            "${BASE}/release-bundle/upload" 2>&1) || true
+          echo "پاسخ upload APK: $UPLOAD_RESP"
+          if ! echo "$UPLOAD_RESP" | grep -q 'Successful'; then
+            echo "❌ خطا در آپلود APK"
+            exit 1
           fi
+          echo "✅ APK آپلود شد"
 
-          echo ""
-          echo "❌❌❌ مایکت: هر دو تلاش ناموفق بودند."
-          exit 1
+          echo "📤 مرحله ۳/۳: ارسال برای بررسی..."
+          COMMIT_PAYLOAD='{"isManualPublish":false,"message":"انتشار خودکار از GitHub Actions"}'
+          COMMIT_RESP=$(curl -sS --max-time 120 -X POST \
+            -H "X-Access-Token: ${MYKET_TOKEN}" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            "${BASE}/release-bundle/commit" \
+            -d "$COMMIT_PAYLOAD" 2>&1) || true
+          echo "پاسخ commit: $COMMIT_RESP"
+          if ! echo "$COMMIT_RESP" | grep -q '"code":[[:space:]]*200'; then
+            echo "❌ خطا در commit"
+            exit 1
+          fi
+          echo "✅ مایکت: ارسال برای بررسی انجام شد"
 
       - name: "3c) Report Myket result"
         if: always()
+        env:
+          LAST: ${{ steps.state.outputs.last_myket }}
+          CURRENT: ${{ steps.state.outputs.current_version }}
+          OUT: ${{ steps.myket.outcome }}
         run: |
-          if [ "${{ steps.state.outputs.last_myket }}" = "${{ steps.state.outputs.current_version }}" ]; then
+          if [ -n "$CURRENT" ] && [ "$LAST" = "$CURRENT" ]; then
             echo "ℹ️ مایکت: نسخه یکسان است — رد شد"
-          elif [ "${{ steps.myket.outcome }}" = "success" ]; then
+          elif [ "$OUT" = "success" ]; then
             echo "✅ مایکت: موفق"
           else
-            echo "⚠️ مایکت: ناموفق (نتیجه: ${{ steps.myket.outcome }})"
+            echo "⚠️ مایکت: ناموفق (نتیجه: $OUT)"
           fi
 
       # ═══════════════════════════════════════════════════════
@@ -381,9 +391,10 @@ jobs:
       # ═══════════════════════════════════════════════════════
       - name: "4a) Telegram — skip (same version)"
         if: steps.state.outputs.last_telegram == steps.state.outputs.current_version
+        env:
+          V: ${{ steps.state.outputs.current_version }}
         run: |
-          echo "ℹ️ تلگرام: نسخهٔ ${{ steps.state.outputs.current_version }} قبلاً ارسال شده"
-          echo "   → رد می‌شود"
+          echo "ℹ️ تلگرام: نسخهٔ $V قبلاً ارسال شده → رد می‌شود"
 
       - name: "4b) Send APK to Telegram (versioned only + cleanup)"
         id: telegram
@@ -397,7 +408,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CHANGELOG: ${{ env.RAW_CHANGELOG }}
           VERSION_FULL: ${{ env.VERSION_FULL }}
-          BUILD_NUM: ${{ env.VERSION_CODE }}
           VERSIONED_APK: ${{ env.VERSIONED_APK }}
         run: |
           pip install --quiet telethon
@@ -408,16 +418,14 @@ jobs:
           from telethon.sessions import StringSession
           from telethon.errors import MessageNotModifiedError
           from telethon.tl.types import PeerChannel, PeerChat, PeerUser
-              
+
           # ═══ تاریخ شمسی ═══
           def gregorian_to_jalali(gy, gm, gd):
               """تبدیل تاریخ میلادی به شمسی بدون کتابخانهٔ خارجی"""
               g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
-              if gm > 2:
-                  gy2 = gy + 1
-              else:
-                  gy2 = gy
-              days = 355666 + (365 * gy) + ((gy2 + 3) // 4) - ((gy2 + 99) // 100) + ((gy2 + 399) // 400) + gd + g_d_m[gm - 1]
+              gy2 = gy + 1 if gm > 2 else gy
+              days = (355666 + (365 * gy) + ((gy2 + 3) // 4) - ((gy2 + 99) // 100)
+                      + ((gy2 + 399) // 400) + gd + g_d_m[gm - 1])
               jy = -1595 + (33 * (days // 12053))
               days %= 12053
               jy += 4 * (days // 1461)
@@ -435,7 +443,7 @@ jobs:
 
           MONTHS_FA = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
                        'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
-                       
+
           api_id = int(os.environ['API_ID'])
           api_hash = os.environ['API_HASH']
           bot_token = os.environ['BOT_TOKEN']
@@ -443,30 +451,28 @@ jobs:
           user_session = os.environ['USER_SESSION'].strip()
           changelog = os.environ.get('CHANGELOG', '').strip()
           version_full = os.environ['VERSION_FULL']
-          build_num = os.environ['BUILD_NUM']
           versioned_apk = os.environ['VERSIONED_APK']
 
           file_path = f'dist/{versioned_apk}'
           if not os.path.isfile(file_path):
               raise RuntimeError(f"فایل نسخه‌دار پیدا نشد: {file_path}")
+          if not user_session:
+              raise RuntimeError("TELEGRAM_USER_SESSION لازم است")
 
           apk_size = f"{os.path.getsize(file_path) / (1024*1024):.1f} MB"
-          
+
           # ⏰ زمان تهران + تاریخ شمسی
-          
           tehran_tz = timezone(timedelta(hours=3, minutes=30))
           now_tehran = datetime.now(tehran_tz)
           jy, jm, jd = gregorian_to_jalali(now_tehran.year, now_tehran.month, now_tehran.day)
-          
+
           def to_fa_digits(s):
-              """تبدیل اعداد لاتین به فارسی"""
-              table = str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹')
-              return str(s).translate(table)
-          
+              return str(s).translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))
+
           date_fa = f"{to_fa_digits(jd)} {MONTHS_FA[jm - 1]} {to_fa_digits(jy)}"
           hour = to_fa_digits(now_tehran.strftime('%H:%M'))
           full_time = f"{date_fa} — {hour}"
-          
+
           header = (
               f"📦 **دبیره ایرانی** | نسخه `{version_full}`\n"
               f"📊 حجم: **{apk_size}**\n"
@@ -484,8 +490,7 @@ jobs:
               last_newline = truncated.rfind('\n')
               if last_newline > 0:
                   truncated = truncated[:last_newline]
-              truncated += "\n\n... و موارد بیشتر"
-              changelog_final = truncated
+              changelog_final = truncated + "\n\n... و موارد بیشتر"
           else:
               changelog_final = changelog
           caption = header + changelog_final
@@ -505,16 +510,25 @@ jobs:
                   return fid.chat_id
               return fid
 
+          def is_old_release_message(message, bot_id):
+              # در گروه: پیام‌های خود ربات. در کانال: فرستنده خود کانال است، پس فایل APK دبیره را هم می‌شناسیم.
+              if extract_sender_id(message) == bot_id:
+                  return True
+              f = getattr(message, 'file', None)
+              name = getattr(f, 'name', None) if f else None
+              return bool(name and name.startswith('dabire_irani_iranian_script'))
+
           async def main():
               bot_client = TelegramClient(StringSession(), api_id, api_hash)
-              if not user_session:
-                  raise RuntimeError("TELEGRAM_USER_SESSION لازم است")
               user_client = TelegramClient(StringSession(user_session), api_id, api_hash)
 
               await bot_client.start(bot_token=bot_token)
-              await user_client.start()
-
+              # connect به‌جای start: اگر نشست منقضی باشد در CI منتظر ورودی نمی‌ماند و خطای روشن می‌دهد
+              await user_client.connect()
               try:
+                  if not await user_client.is_user_authorized():
+                      raise RuntimeError("TELEGRAM_USER_SESSION معتبر نیست یا منقضی شده")
+
                   me = await bot_client.get_me()
                   bot_id = me.id
                   user_me = await user_client.get_me()
@@ -524,25 +538,23 @@ jobs:
                   print(f"🤖 ربات: @{me.username} (id={bot_id})")
                   print(f"📎 فایل: {versioned_apk}")
 
-                  print("\n🔍 جست‌وجوی پیام‌های قبلی ربات...")
+                  print("\n🔍 جست‌وجوی پیام‌های قبلی...")
                   old_message_ids = []
-                  async for message in user_client.iter_messages(chat_id, limit=None):
-                      sender = extract_sender_id(message)
-                      if sender == bot_id:
+                  async for message in user_client.iter_messages(chat_id, limit=1000):
+                      if is_old_release_message(message, bot_id):
                           old_message_ids.append(message.id)
-
-                  print(f"📋 {len(old_message_ids)} پیام قدیمی ربات پیدا شد")
+                  print(f"📋 {len(old_message_ids)} پیام قدیمی پیدا شد")
 
                   print("\n📤 ارسال نسخهٔ جدید...")
                   sent_message = await bot_client.send_file(
-                      chat_id, file_path, caption=caption, parse_mode='md'
+                      chat_id, file_path, caption=caption, parse_mode='md', force_document=True
                   )
                   print(f"✅ ارسال شد (id={sent_message.id})")
 
+                  # ارسال موفق بود؛ از اینجا به بعد خطای پاک‌سازی یا پین نباید کل مرحله را «ناموفق» کند
                   if old_message_ids:
                       print(f"\n🗑️ حذف {len(old_message_ids)} پیام قدیمی...")
                       deleted_count = 0
-                      failed_ids = []
                       for offset in range(0, len(old_message_ids), 100):
                           batch = old_message_ids[offset:offset + 100]
                           try:
@@ -554,7 +566,7 @@ jobs:
                                       await user_client.delete_messages(chat_id, [msg_id])
                                       deleted_count += 1
                                   except Exception:
-                                      failed_ids.append(msg_id)
+                                      pass
                       print(f"🧹 حذف‌شده: {deleted_count}/{len(old_message_ids)}")
 
                   print("\n📌 پین کردن پیام جدید...")
@@ -563,6 +575,8 @@ jobs:
                       print("✅ پین شد")
                   except MessageNotModifiedError:
                       print("ℹ️ از قبل پین بود")
+                  except Exception as e:
+                      print(f"⚠️ پین نشد (مهم نیست): {e}")
 
                   print("\n✅ انتشار تلگرام کامل شد")
               finally:
@@ -574,10 +588,14 @@ jobs:
 
       - name: "4c) Report Telegram result"
         if: always()
+        env:
+          LAST: ${{ steps.state.outputs.last_telegram }}
+          CURRENT: ${{ steps.state.outputs.current_version }}
+          OUT: ${{ steps.telegram.outcome }}
         run: |
-          if [ "${{ steps.state.outputs.last_telegram }}" = "${{ steps.state.outputs.current_version }}" ]; then
+          if [ -n "$CURRENT" ] && [ "$LAST" = "$CURRENT" ]; then
             echo "ℹ️ تلگرام: نسخه یکسان است — رد شد"
-          elif [ "${{ steps.telegram.outcome }}" = "success" ]; then
+          elif [ "$OUT" = "success" ]; then
             echo "✅ تلگرام: موفق"
           else
             echo "⚠️ تلگرام: ناموفق"
@@ -585,35 +603,17 @@ jobs:
 
       # ═══════════════════════════════════════════════════════
       # ۵) مخزن مقصد (GitHub Release)
+      #    اول Release جدید ساخته می‌شود، بعد قدیمی‌ها پاک می‌شوند
+      #    (قبلاً برعکس بود: اگر ساخت شکست می‌خورد، هیچ Release ای نمی‌ماند)
       # ═══════════════════════════════════════════════════════
       - name: "5a) Secondary repo — skip (same version)"
         if: steps.state.outputs.last_github == steps.state.outputs.current_version
-        run: |
-          echo "ℹ️ مخزن مقصد: نسخهٔ ${{ steps.state.outputs.current_version }} قبلاً منتشر شده"
-          echo "   → رد می‌شود"
-
-      - name: "5b) Delete previous releases (secondary repo)"
-        if: steps.state.outputs.last_github != steps.state.outputs.current_version
         env:
-          DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+          V: ${{ steps.state.outputs.current_version }}
         run: |
-          DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
-          echo "🗑️  حذف Release های قبلی از $DEST_REPO"
-          RELEASES=$(curl -s -X GET \
-            -H "Authorization: token $DESTINATION_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$DEST_REPO/releases?per_page=100")
-          echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
-            if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
-              curl -s -X DELETE -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/$DEST_REPO/releases/$id"
-              curl -s -X DELETE -H "Authorization: token $DESTINATION_TOKEN" -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/$DEST_REPO/git/refs/tags/$tag"
-            fi
-          done
-          echo "✅ حذف شدند"
+          echo "ℹ️ مخزن مقصد: نسخهٔ $V قبلاً منتشر شده → رد می‌شود"
 
-      - name: "5c) Create Release in secondary repo (both APKs)"
+      - name: "5b) Create Release in secondary repo (both APKs)"
         id: github_release
         if: steps.state.outputs.last_github != steps.state.outputs.current_version
         continue-on-error: true
@@ -639,12 +639,42 @@ jobs:
           draft: false
           prerelease: false
 
+      - name: "5c) Delete previous releases (only after a successful new one)"
+        if: steps.state.outputs.last_github != steps.state.outputs.current_version && steps.github_release.outcome == 'success'
+        continue-on-error: true
+        env:
+          DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          set -uo pipefail
+          echo "🗑️  حذف Release های قدیمی از $DEST_REPO (به‌جز $RELEASE_TAG)"
+          RELEASES=$(curl -sS --retry 3 \
+            -H "Authorization: token $DESTINATION_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$DEST_REPO/releases?per_page=100")
+          echo "$RELEASES" | jq -r --arg keep "$RELEASE_TAG" \
+            '.[]? | select(.tag_name != $keep) | "\(.id) \(.tag_name)"' | while read -r id tag; do
+            if [ -n "$id" ] && [ "$id" != "null" ]; then
+              curl -sS -o /dev/null -X DELETE -H "Authorization: token $DESTINATION_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$DEST_REPO/releases/$id"
+              curl -sS -o /dev/null -X DELETE -H "Authorization: token $DESTINATION_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$DEST_REPO/git/refs/tags/$tag"
+              echo "   حذف شد: $tag"
+            fi
+          done
+          echo "✅ پاک‌سازی تمام شد"
+
       - name: "5d) Report Secondary repo result"
         if: always()
+        env:
+          LAST: ${{ steps.state.outputs.last_github }}
+          CURRENT: ${{ steps.state.outputs.current_version }}
+          OUT: ${{ steps.github_release.outcome }}
         run: |
-          if [ "${{ steps.state.outputs.last_github }}" = "${{ steps.state.outputs.current_version }}" ]; then
+          if [ -n "$CURRENT" ] && [ "$LAST" = "$CURRENT" ]; then
             echo "ℹ️ مخزن مقصد: نسخه یکسان است — رد شد"
-          elif [ "${{ steps.github_release.outcome }}" = "success" ]; then
+          elif [ "$OUT" = "success" ]; then
             echo "✅ مخزن مقصد: موفق"
           else
             echo "⚠️ مخزن مقصد: ناموفق"
@@ -654,13 +684,15 @@ jobs:
       # ۶) آپدیت README در مخزن مقصد
       # ═══════════════════════════════════════════════════════
       - name: "6) Update secondary repo README"
+        if: always() && steps.state.outcome == 'success'
+        continue-on-error: true
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
           CHANGELOG: ${{ env.RAW_CHANGELOG }}
+          VERSION: ${{ env.VERSION_PART }}
+          BUILD_NUM: ${{ env.VERSION_CODE }}
         run: |
-          DEST_REPO="ssanssak-hub/Ancient-Iranian-script-download-"
-          VERSION="${{ env.VERSION_PART }}"
-          BUILD_NUM="${{ env.VERSION_CODE }}"
+          set -euo pipefail
           TODAY=$(date +'%Y-%m-%d')
 
           {
@@ -751,13 +783,13 @@ jobs:
 
           base64 -w 0 README.md > /tmp/readme_b64.txt
 
-          FILE_SHA=$(curl -s \
+          FILE_SHA=$(curl -sS --retry 3 \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${DEST_REPO}/contents/README.md" \
             | jq -r '.sha // empty')
 
-          if [ -n "$FILE_SHA" ] && [ "$FILE_SHA" != "null" ]; then
+          if [ -n "$FILE_SHA" ]; then
             jq -n \
               --arg msg "docs: update README for version ${VERSION}.${BUILD_NUM}" \
               --rawfile content /tmp/readme_b64.txt \
@@ -770,7 +802,7 @@ jobs:
               '{message: $msg, content: $content}' > /tmp/readme_payload.json
           fi
 
-          RESPONSE=$(curl -s -X PUT \
+          RESPONSE=$(curl -sS -X PUT \
             -H "Authorization: token $DESTINATION_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${DEST_REPO}/contents/README.md" \
@@ -781,16 +813,17 @@ jobs:
           else
             echo "⚠️ خطا در آپدیت README"
             echo "$RESPONSE" | jq '.'
+            exit 1
           fi
 
       # ═══════════════════════════════════════════════════════
       # ۷) ذخیرهٔ فایل وضعیت (state)
+      #    فقط وقتی وضعیت اولیه درست خوانده شده؛ وگرنه فایل وضعیت با مقدار خالی پاک می‌شد
       # ═══════════════════════════════════════════════════════
       - name: "7) Save upload state"
-        if: always()
+        if: always() && steps.state.outcome == 'success'
         env:
           DESTINATION_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
-          DEST_REPO: ssanssak-hub/Ancient-Iranian-script-download-
           CURRENT_VERSION: ${{ steps.state.outputs.current_version }}
           LAST_TELEGRAM: ${{ steps.state.outputs.last_telegram }}
           LAST_BAZAAR: ${{ steps.state.outputs.last_bazaar }}
@@ -804,74 +837,122 @@ jobs:
         run: |
           set -euo pipefail
 
-          # نسخه‌های جدید — بر اساس موفقیت هر مرحله
           NEW_TELEGRAM="$LAST_TELEGRAM"
           NEW_BAZAAR="$LAST_BAZAAR"
           NEW_MYKET="$LAST_MYKET"
           NEW_GITHUB="$LAST_GITHUB"
 
-          if [ "$TELEGRAM_OUTCOME" = "success" ]; then
-            NEW_TELEGRAM="$CURRENT_VERSION"
-            echo "📝 تلگرام → $CURRENT_VERSION"
-          fi
-
+          [ "$TELEGRAM_OUTCOME" = "success" ] && { NEW_TELEGRAM="$CURRENT_VERSION"; echo "📝 تلگرام → $CURRENT_VERSION"; }
           if [ "$BAZAAR_RAW_OUTCOME" = "success" ] || [ "$BAZAAR_CLEAN_OUTCOME" = "success" ]; then
-            NEW_BAZAAR="$CURRENT_VERSION"
-            echo "📝 کافه‌بازار → $CURRENT_VERSION"
+            NEW_BAZAAR="$CURRENT_VERSION"; echo "📝 کافه‌بازار → $CURRENT_VERSION"
           fi
+          [ "$MYKET_OUTCOME" = "success" ] && { NEW_MYKET="$CURRENT_VERSION"; echo "📝 مایکت → $CURRENT_VERSION"; }
+          [ "$GITHUB_OUTCOME" = "success" ] && { NEW_GITHUB="$CURRENT_VERSION"; echo "📝 مخزن مقصد → $CURRENT_VERSION"; }
 
-          if [ "$MYKET_OUTCOME" = "success" ]; then
-            NEW_MYKET="$CURRENT_VERSION"
-            echo "📝 مایکت → $CURRENT_VERSION"
-          fi
-
-          if [ "$GITHUB_OUTCOME" = "success" ]; then
-            NEW_GITHUB="$CURRENT_VERSION"
-            echo "📝 مخزن مقصد → $CURRENT_VERSION"
+          if [ "$NEW_TELEGRAM" = "$LAST_TELEGRAM" ] && [ "$NEW_BAZAAR" = "$LAST_BAZAAR" ] \
+             && [ "$NEW_MYKET" = "$LAST_MYKET" ] && [ "$NEW_GITHUB" = "$LAST_GITHUB" ]; then
+            echo "ℹ️ تغییری در وضعیت نیست؛ چیزی ذخیره نشد."
+            exit 0
           fi
 
           STATE_JSON=$(jq -n \
-            --arg tg "$NEW_TELEGRAM" \
-            --arg bz "$NEW_BAZAAR" \
-            --arg mk "$NEW_MYKET" \
-            --arg gh "$NEW_GITHUB" \
+            --arg tg "$NEW_TELEGRAM" --arg bz "$NEW_BAZAAR" \
+            --arg mk "$NEW_MYKET" --arg gh "$NEW_GITHUB" \
             '{telegram: $tg, bazaar: $bz, myket: $mk, github: $gh}')
-
           echo "📋 وضعیت جدید:"
           echo "$STATE_JSON" | jq .
 
           echo "$STATE_JSON" > /tmp/state.json
           base64 -w 0 /tmp/state.json > /tmp/state_b64.txt
 
-          # بررسی وجود فایل
-          FILE_SHA=$(curl -s \
-            -H "Authorization: token $DESTINATION_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$DEST_REPO/contents/.upload-state.json" \
-            | jq -r '.sha // empty')
+          # حداکثر ۳ تلاش (اگر هم‌زمان فایل عوض شده باشد sha قدیمی می‌شود)
+          for attempt in 1 2 3; do
+            FILE_SHA=$(curl -sS --retry 3 \
+              -H "Authorization: token $DESTINATION_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$DEST_REPO/contents/.upload-state.json" \
+              | jq -r '.sha // empty')
 
-          if [ -n "$FILE_SHA" ] && [ "$FILE_SHA" != "null" ]; then
-            jq -n \
-              --arg msg "state: update to ${CURRENT_VERSION}" \
-              --rawfile content /tmp/state_b64.txt \
-              --arg sha "$FILE_SHA" \
-              '{message: $msg, content: $content, sha: $sha}' > /tmp/state_payload.json
-          else
-            jq -n \
-              --arg msg "state: init at ${CURRENT_VERSION}" \
-              --rawfile content /tmp/state_b64.txt \
-              '{message: $msg, content: $content}' > /tmp/state_payload.json
+            if [ -n "$FILE_SHA" ]; then
+              jq -n --arg msg "state: update to ${CURRENT_VERSION}" \
+                --rawfile content /tmp/state_b64.txt --arg sha "$FILE_SHA" \
+                '{message: $msg, content: $content, sha: $sha}' > /tmp/state_payload.json
+            else
+              jq -n --arg msg "state: init at ${CURRENT_VERSION}" \
+                --rawfile content /tmp/state_b64.txt \
+                '{message: $msg, content: $content}' > /tmp/state_payload.json
+            fi
+
+            RESPONSE=$(curl -sS -X PUT \
+              -H "Authorization: token $DESTINATION_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$DEST_REPO/contents/.upload-state.json" \
+              --data-binary @/tmp/state_payload.json)
+
+            if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
+              echo "✅ فایل وضعیت ذخیره شد"
+              exit 0
+            fi
+            echo "⚠️ تلاش $attempt ناموفق:"
+            echo "$RESPONSE" | jq '.' || echo "$RESPONSE"
+            sleep 3
+          done
+          echo "❌ ذخیرهٔ فایل وضعیت ناموفق بود"
+          exit 1
+
+      # ═══════════════════════════════════════════════════════
+      # ۸) خلاصهٔ نهایی؛ اگر یک مقصد شکست خورده باشد، اجرا قرمز می‌شود
+      #    (قبلاً با continue-on-error همه‌چیز سبز نشان داده می‌شد حتی اگر آپلود نشده بود)
+      # ═══════════════════════════════════════════════════════
+      - name: "8) Final status"
+        if: always()
+        env:
+          STATE_OUT: ${{ steps.state.outcome }}
+          CURRENT: ${{ steps.state.outputs.current_version }}
+          TG_LAST: ${{ steps.state.outputs.last_telegram }}
+          BZ_LAST: ${{ steps.state.outputs.last_bazaar }}
+          MK_LAST: ${{ steps.state.outputs.last_myket }}
+          GH_LAST: ${{ steps.state.outputs.last_github }}
+          TG_OUT: ${{ steps.telegram.outcome }}
+          BZ_RAW: ${{ steps.bazaar_raw.outcome }}
+          BZ_CLEAN: ${{ steps.bazaar_clean.outcome }}
+          MK_OUT: ${{ steps.myket.outcome }}
+          GH_OUT: ${{ steps.github_release.outcome }}
+        run: |
+          FAILED=0
+          {
+            echo "### نتیجهٔ انتشار ${CURRENT:-?}"
+            echo ""
+            echo "| مقصد | نتیجه |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          report() {  # نام، نسخهٔ قبلی، نتیجه
+            local name="$1" last="$2" out="$3" label
+            if [ -n "$CURRENT" ] && [ "$last" = "$CURRENT" ]; then label="⏭️ رد شد (قبلاً منتشر شده)"
+            elif [ "$out" = "success" ]; then label="✅ موفق"
+            elif [ "$out" = "skipped" ] || [ -z "$out" ]; then label="⏭️ اجرا نشد"
+            else label="❌ ناموفق"; FAILED=1
+            fi
+            echo "| $name | $label |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$name: $label"
+          }
+
+          if [ "$STATE_OUT" != "success" ]; then
+            echo "❌ مرحلهٔ آماده‌سازی/خواندن وضعیت ناموفق بود."
+            echo "| آماده‌سازی | ❌ ناموفق |" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
-          RESPONSE=$(curl -s -X PUT \
-            -H "Authorization: token $DESTINATION_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$DEST_REPO/contents/.upload-state.json" \
-            --data-binary @/tmp/state_payload.json)
+          BZ_OUT="$BZ_RAW"
+          [ "$BZ_RAW" = "failure" ] && BZ_OUT="$BZ_CLEAN"
 
-          if echo "$RESPONSE" | jq -e '.commit.sha' > /dev/null 2>&1; then
-            echo "✅ فایل وضعیت ذخیره شد"
-          else
-            echo "⚠️ خطا در ذخیرهٔ فایل وضعیت"
-            echo "$RESPONSE" | jq '.'
+          report "تلگرام" "$TG_LAST" "$TG_OUT"
+          report "کافه‌بازار" "$BZ_LAST" "$BZ_OUT"
+          report "مایکت" "$MK_LAST" "$MK_OUT"
+          report "مخزن مقصد (GitHub)" "$GH_LAST" "$GH_OUT"
+
+          if [ "$FAILED" = "1" ]; then
+            echo "⚠️ حداقل یک مقصد ناموفق بود؛ دوباره اجرا کنید (مقصدهای موفق دوباره آپلود نمی‌شوند)."
+            exit 1
           fi
