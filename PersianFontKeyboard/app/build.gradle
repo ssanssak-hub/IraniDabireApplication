@@ -138,6 +138,9 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.1.0')
     implementation 'com.google.firebase:firebase-auth-ktx'
     implementation 'com.google.firebase:firebase-firestore-ktx'
+    // ورود با گوگل (Google Sign-In) و اعلان‌های همگانی (FCM)
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+    implementation 'com.google.firebase:firebase-messaging-ktx'
 
     // 👇 فرهنگ واژگان: دیتابیس محلی، coroutine، ViewModel و JSON
     // QR دیکشنری: ساخت (zxing core) و اسکن با دوربین (بدون نیاز به Google Play Services)
