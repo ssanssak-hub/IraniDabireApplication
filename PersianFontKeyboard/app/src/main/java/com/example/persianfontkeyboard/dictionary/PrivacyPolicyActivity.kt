@@ -33,7 +33,7 @@ class PrivacyPolicyActivity : BaseDictActivity() {
 
         // تاریخ به‌روزرسانی
         box.addView(
-            label("آخرین به‌روزرسانی: ۱۴۰۴/۰۷/۲۰", 11f, secondary = true, center = true),
+            label("آخرین به‌روزرسانی: ۱۴۰۵/۰۷/۲۰", 11f, secondary = true, center = true),
             lp(18)
         )
 
