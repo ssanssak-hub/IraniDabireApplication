@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.withContext
 
 /** اجرای امن: خطا را در Result برمی‌گرداند ولی لغو coroutine را قورت نمی‌دهد. */
 suspend fun <T> runSafely(block: suspend () -> T): Result<T> =
