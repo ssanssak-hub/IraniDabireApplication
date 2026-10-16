@@ -31,7 +31,7 @@ android {
         // اگه روی سیستم لوکال اجرا بشه، مقدار پیش‌فرض (۱) استفاده می‌شود
         def buildNum = System.getenv("GITHUB_RUN_NUMBER")
         versionCode = buildNum ? buildNum.toInteger() : 1
-        versionName = "2.1.0"
+        versionName = "2.1.10"
 
         // ✅ شماره بیلد خودکار از GitHub Actions تزریق می‌شود
         // اگه روی سیستم لوکال اجرا بشه، مقدار "0" می‌گیره
