@@ -37,6 +37,9 @@ android {
         // اگه روی سیستم لوکال اجرا بشه، مقدار "0" می‌گیره
         buildConfigField "String", "BUILD_NUMBER", "\"${buildNum ?: '0'}\""
 
+        // زمان ساخت این APK (میلی‌ثانیهٔ UTC) — برای نمایش «تاریخ نسخهٔ نصب‌شده» در استعلام نسخه
+        buildConfigField "long", "BUILD_TIME_MILLIS", "${System.currentTimeMillis()}L"
+
         // کتابخانهٔ بومی Whisper فقط برای گوشی‌های ۶۴بیتی ARM ساخته می‌شود (ABIهای دیگر فقط Vosk دارند).
         externalNativeBuild {
             cmake {
