@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
 import android.os.Bundle
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.lifecycle.lifecycleScope
@@ -10,18 +11,22 @@ import kotlinx.coroutines.launch
 class BroadcastActivity : BaseDictActivity() {
 
     private lateinit var content: LinearLayout
+    private lateinit var sendBtn: Button
 
     override fun screenTitle(): String = "ارسال اعلان همگانی"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(24))
         }
-        val scroll = ScrollView(this)
+
+        val scroll = ScrollView(this).apply { isFillViewport = true }
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
         render()
     }
 
@@ -52,7 +57,7 @@ class BroadcastActivity : BaseDictActivity() {
             lp(10)
         )
 
-        val sendBtn = button("📢 ارسال به همه کاربران") {
+        sendBtn = button("📢 ارسال به همه کاربران") {
             val title = titleBox.text.toString().trim()
             val body = bodyBox.text.toString().trim()
 
@@ -64,23 +69,32 @@ class BroadcastActivity : BaseDictActivity() {
                 bodyBox.error = "متن را وارد کنید"
                 return@button
             }
+            if (!AuthRepository.isSignedIn()) {
+                toast("ابتدا وارد حساب شوید.")
+                return@button
+            }
 
             lifecycleScope.launch {
+                val prevText = sendBtn.text?.toString().orEmpty()
                 sendBtn.isEnabled = false
                 sendBtn.text = "در حال ارسال..."
 
-                val result = runSafely { AuthRepository.sendBroadcastNotification(title, body) }
+                val result = runSafely {
+                    AuthRepository.sendBroadcastNotification(title, body)
+                }
 
                 sendBtn.isEnabled = true
-                sendBtn.text = "📢 ارسال به همه کاربران"
+                sendBtn.text = prevText.ifBlank { "📢 ارسال به همه کاربران" }
 
-                result.onSuccess {
-                    toast("✅ اعلان برای همه کاربران ارسال شد")
-                    titleBox.setText("")
-                    bodyBox.setText("")
-                }.onFailure {
-                    toast("خطا: ${friendlyError(it)}")
-                }
+                result
+                    .onSuccess {
+                        toast("✅ اعلان برای همه کاربران ارسال شد")
+                        titleBox.setText("")
+                        bodyBox.setText("")
+                    }
+                    .onFailure {
+                        toast("خطا: ${friendlyError(it)}")
+                    }
             }
         }
         content.addView(sendBtn, lp(20))
