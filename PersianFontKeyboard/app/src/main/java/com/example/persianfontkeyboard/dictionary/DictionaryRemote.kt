@@ -298,6 +298,46 @@ object AuthRepository {
         }
     }
 
+    /**
+    * ارسال اعلان همگانی از سرور Vercel (Firebase Admin SDK + FCM).
+    * فقط ادمین می‌تونه صدا بزنه (API Key محافظت می‌کنه).
+    */
+    suspend fun sendBroadcastNotification(title: String, body: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val url = java.net.URL("https://dabire-email-server.vercel.app/api/send-notification")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("x-api-key", "dabire-2026-secret-key-xyz")
+            }
+            try {
+                val json = org.json.JSONObject()
+                    .put("title", title)
+                    .put("body", body)
+                    .put("topic", "all_users")
+                    .toString()
+                conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+
+                val code = conn.responseCode
+                if (code in 200..299) return@withContext true
+
+                val err = (conn.errorStream ?: conn.inputStream)
+                    ?.bufferedReader()?.use { it.readText() }
+                val msg = try {
+                    org.json.JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+                } catch (_: Exception) {
+                    "خطای سرور (کد $code)"
+                }
+                throw IllegalStateException(msg)
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+        
     /** ادمین بودن = وجود سند admins/{uid} (با کنسول Firebase ساخته می‌شود؛ نیازی به Cloud Function نیست). */
     suspend fun isAdmin(): Boolean {
         val user = auth().currentUser ?: return false
