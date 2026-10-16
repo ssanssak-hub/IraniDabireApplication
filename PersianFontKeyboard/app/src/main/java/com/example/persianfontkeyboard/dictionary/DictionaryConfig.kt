@@ -8,6 +8,6 @@ package com.example.persianfontkeyboard.dictionary
 object DictionaryConfig {
     const val PRIVACY_URL = "https://ssanssak.ir/privacy-policy.html"
     const val DELETE_ACCOUNT_URL = "https://ssanssak.ir/delete-account.html"
-    const val SUPPORT_EMAIL = "sanssak1377@gmail.com"
+    const val SUPPORT_EMAIL = "support@ssanssak.ir"
     const val APP_NAME = "دبیره ایرانی"
 }
