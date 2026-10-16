@@ -266,6 +266,11 @@
         </activity>
 
         <activity
+            android:name=".dictionary.MyAdminMessagesActivity"
+            android:exported="false"
+            android:label="پیام‌های من به ادمین" />
+
+        <activity
             android:name=".dictionary.BatchRecordActivity"
             android:exported="false"
             android:label="ضبط گروهی صدا" />
