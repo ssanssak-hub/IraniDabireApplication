@@ -264,8 +264,38 @@ object AuthRepository {
         }
     }
 
+    // ─────────────────────────────────────────────────────────────
+    // ایمیل‌ها: بازیابی رمز و تأیید ایمیل (از طریق سرور Vercel)
+    // ─────────────────────────────────────────────────────────────
+
+    /**
+     * ارسال ایمیل بازیابی رمز از طریق سرور اختصاصی Vercel (از دامنه ssanssak.ir).
+     * در صورت خطای سرور، به Firebase پیش‌فرض برمی‌گردد تا کاربر بدون جواب نماند.
+     */
     suspend fun resetPassword(email: String) {
-        auth().sendPasswordResetEmail(email).await()
+        try {
+            EmailServer.sendResetEmail(email)
+        } catch (e: Exception) {
+            runCatching { auth().sendPasswordResetEmail(email).await() }
+                .onFailure { throw e }
+        }
+    }
+
+    /**
+     * ارسال ایمیل تأیید آدرس ایمیل از طریق سرور اختصاصی Vercel.
+     * (جایگزین user.sendEmailVerification() پیش‌فرض Firebase)
+     */
+    suspend fun sendEmailVerification() {
+        val user = auth().currentUser
+            ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val email = user.email
+            ?: throw IllegalStateException("ایمیلی ثبت نشده است.")
+        try {
+            EmailServer.sendVerifyEmail(email)
+        } catch (e: Exception) {
+            runCatching { user.sendEmailVerification().await() }
+                .onFailure { throw e }
+        }
     }
 
     /** ادمین بودن = وجود سند admins/{uid} (با کنسول Firebase ساخته می‌شود؛ نیازی به Cloud Function نیست). */
