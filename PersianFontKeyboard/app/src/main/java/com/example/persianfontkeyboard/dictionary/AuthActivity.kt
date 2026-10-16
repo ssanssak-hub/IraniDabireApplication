@@ -228,7 +228,7 @@ class AuthActivity : BaseDictActivity() {
                     lifecycleScope.launch {
                         runSafely { AuthRepository.resetPassword(email) }
                             .onSuccess {
-                                toast("اگر حسابی با این ایمیل باشد، پیوند بازیابی ارسال شد.")
+                                toast("اگر حسابی با این ایمیل ثبت کرده باشید، پیوند بازیابی گذرواژه برایتان ارسال شد .")
                             }
                             .onFailure { toast(friendlyError(it)) }
                     }
@@ -240,6 +240,7 @@ class AuthActivity : BaseDictActivity() {
             label(
                 "برای جستجو و استفاده از واژگان لازم نیست وارد شوید؛ " +
                 "ورود فقط برای ارسال واژه به فضای عمومی است.",
+                "ممکن است برای ثبت گذرواژه نو در گذر واژه نیاز به روشن بودن فیلترشکن داساه باشید.",
                 11f, secondary = true, center = true
             ),
             lp(14)
