@@ -5,15 +5,15 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
 /**
- * مدیریت حساب‌ها توسط ادمین (بدون Cloud Functions و بدون Admin SDK).
+ * مدیریت حساب‌ها توسط ادمین.
  *
- * غیرفعال‌سازی: users/{uid}.disabled = true. قوانین Firestore نوشتن‌های کاربرِ غیرفعال را
- * رد می‌کنند و برنامه هنگام ورود/باز کردن صفحهٔ حساب او را خارج می‌کند.
+ * مسیر اصلی: سرور Vercel (Firebase Admin SDK) با توکن ورود ادمین صدا زده می‌شود:
+ *  - disable-user: ورود Firebase کاربر همان لحظه بسته/باز می‌شود (و فیلد users/{uid}.disabled هماهنگ می‌شود).
+ *  - delete-user: رکورد ورود، پروفایل، پشتیبان‌ها، صندوق ورودی و ردیف جدول مشارکت‌کنندگان کاملاً پاک می‌شود.
  *
- * حذف: سند users/{uid} و ردیف جدول مشارکت‌کنندگان پاک می‌شود و یک «سنگ‌قبر»
- * deletedAccounts/{uid} ساخته می‌شود. چون حذف رکورد Firebase Auth یک کاربر دیگر فقط با
- * Admin SDK ممکن است، خودِ برنامهٔ آن کاربر دفعهٔ بعد که باز شد/وارد شد حسابش را کامل پاک می‌کند
- * (همان مسیر «حذف حساب» + پشتیبان‌ها و صندوق ورودی) و تا آن زمان قوانین جلوی هر نوشتنش را می‌گیرند.
+ * مسیر پشتیبان (فقط اگر سرور در دسترس نبود یا خطای ۵xx/۴۰۴ داد): همان روش قبلی فقط با Firestore؛
+ *  - غیرفعال‌سازی: users/{uid}.disabled = true و قوانین Firestore نوشتن کاربر را رد می‌کنند.
+ *  - حذف: سنگ‌قبر deletedAccounts/{uid}؛ برنامهٔ خودِ کاربر دفعهٔ بعد حسابش را کامل پاک می‌کند.
  */
 object AdminUsers {
     private const val BATCH_USERS = 150   // هر کاربر تا ۳ عملیات؛ سقف هر batch برابر ۵۰۰ است
@@ -23,11 +23,34 @@ object AdminUsers {
     private fun adminUid(): String =
         AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
 
+    private suspend fun idToken(): String =
+        AuthRepository.currentUser()?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+
+    /** فقط وقتی به مسیر پشتیبان می‌رویم که مشکل از دسترس‌نبودن سرور باشد، نه رد شدن درخواست. */
+    private fun shouldFallback(e: EmailServer.ServerException) =
+        e.code == 0 || e.code == 404 || e.code >= 500
+
     /** فعال/غیرفعال‌کردن چند حساب. حساب خودِ ادمین نادیده گرفته می‌شود. */
     suspend fun setDisabled(uids: Collection<String>, disabled: Boolean) {
         val me = adminUid()
         val targets = uids.filter { it != me }
-        for (part in targets.chunked(400)) {
+        if (targets.isEmpty()) return
+        val token = idToken()
+
+        val fallback = ArrayList<String>()
+        for (uid in targets) {
+            try {
+                EmailServer.disableUser(token, uid, disabled)
+            } catch (e: EmailServer.ServerException) {
+                if (shouldFallback(e)) fallback.add(uid) else throw IllegalStateException(e.message)
+            }
+        }
+        if (fallback.isNotEmpty()) setDisabledFirestoreOnly(fallback, disabled, me)
+    }
+
+    private suspend fun setDisabledFirestoreOnly(uids: List<String>, disabled: Boolean, me: String) {
+        for (part in uids.chunked(400)) {
             val batch = db().batch()
             for (uid in part) {
                 val ref = db().collection("users").document(uid)
@@ -59,6 +82,28 @@ object AdminUsers {
     suspend fun deleteAccounts(users: Collection<Pair<String, Map<String, Any>>>): Int {
         val me = adminUid()
         val targets = users.filter { it.first != me }
+        if (targets.isEmpty()) return 0
+        val token = idToken()
+
+        val fallback = ArrayList<Pair<String, Map<String, Any>>>()
+        for ((uid, info) in targets) {
+            try {
+                EmailServer.deleteUser(
+                    token, uid,
+                    (info["username"] ?: "").toString(),
+                    (info["email"] ?: "").toString()
+                )
+            } catch (e: EmailServer.ServerException) {
+                if (shouldFallback(e)) fallback.add(uid to info) else throw IllegalStateException(e.message)
+            }
+        }
+        if (fallback.isNotEmpty()) deleteFirestoreOnly(fallback, me)
+        return targets.size
+    }
+
+    private suspend fun deleteFirestoreOnly(
+        targets: List<Pair<String, Map<String, Any>>>, me: String
+    ) {
         for (part in targets.chunked(BATCH_USERS)) {
             val batch = db().batch()
             for ((uid, info) in part) {
@@ -77,6 +122,5 @@ object AdminUsers {
             }
             batch.commit().await()
         }
-        return targets.size
     }
 }
