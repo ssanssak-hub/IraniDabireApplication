@@ -107,6 +107,7 @@ class AdminPanelActivity : BaseDictActivity() {
             item("دیکشنری‌های در انتظار${n(pd)}", PendingDictionariesActivity::class.java)
             item("گزارش‌های کاربران${n(rp)}", ReportsActivity::class.java)
             item("پیام‌های کاربران${n(om)}", AdminMessagesActivity::class.java)
+            item("📢 ارسال اعلان همگانی", BroadcastActivity::class.java)
             item("مدیریت کاربران", UsersActivity::class.java)
             item("آمار و گزارش", StatsActivity::class.java)
             box.addView(
