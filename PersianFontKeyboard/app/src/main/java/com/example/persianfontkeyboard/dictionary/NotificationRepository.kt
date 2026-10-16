@@ -98,5 +98,32 @@ object NotificationRepository {
         items(userId).document(notifId).delete().await()
     }
 
+    /** حذف چند پیام صندوق ورودی با شناسه. */
+    suspend fun deleteMany(userId: String, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val db = FirebaseFirestore.getInstance()
+        for (part in ids.toList().chunked(400)) {
+            val batch = db.batch()
+            for (id in part) batch.delete(items(userId).document(id))
+            batch.commit().await()
+        }
+    }
+
+    /** حذف همهٔ پیام‌های صندوق ورودی (نه فقط ۱۰۰ موردِ نمایش‌داده‌شده). */
+    suspend fun deleteAll(userId: String): Int {
+        val db = FirebaseFirestore.getInstance()
+        var total = 0
+        while (true) {
+            val snap = items(userId).limit(400).get().await()
+            if (snap.isEmpty) break
+            val batch = db.batch()
+            for (d in snap.documents) batch.delete(d.reference)
+            batch.commit().await()
+            total += snap.size()
+            if (snap.size() < 400) break
+        }
+        return total
+    }
+
     suspend fun unreadCount(userId: String): Long = Counts.of(items(userId).whereEqualTo("read", false))
 }

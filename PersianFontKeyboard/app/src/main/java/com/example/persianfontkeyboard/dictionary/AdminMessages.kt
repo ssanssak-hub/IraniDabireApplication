@@ -109,4 +109,48 @@ object AdminMessages {
 
     /** تعداد پیام‌های بدون پاسخ (برای پنل ادمین). */
     suspend fun openCount(): Long = Counts.of(col().whereEqualTo("status", OPEN))
+
+    /** تعداد کل پیام‌های کاربران (برای تأیید «حذف همه»). */
+    suspend fun totalCount(): Long = Counts.of(col())
+
+    // ─────────────────────────────────────────────────────────────
+    // حذف (تکی / چندتایی / همه)
+    // ─────────────────────────────────────────────────────────────
+    private const val BATCH = 400
+
+    /** حذف پیام‌های انتخاب‌شده با شناسه. ادمین هر پیامی را می‌تواند پاک کند؛ کاربر فقط پیام‌های خودش را. */
+    suspend fun delete(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val db = FirebaseFirestore.getInstance()
+        for (part in ids.toList().chunked(BATCH)) {
+            val batch = db.batch()
+            for (id in part) batch.delete(col().document(id))
+            batch.commit().await()
+        }
+    }
+
+    /** حذف همهٔ پیام‌های همهٔ کاربران (فقط ادمین)؛ تعداد حذف‌شده‌ها را برمی‌گرداند. */
+    suspend fun deleteAll(): Int = deleteWhile { col().limit(BATCH.toLong()) }
+
+    /** حذف همهٔ پیام‌هایی که خودِ کاربر به ادمین فرستاده. */
+    suspend fun deleteAllMine(): Int {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        return deleteWhile { col().whereEqualTo("fromUid", uid).limit(BATCH.toLong()) }
+    }
+
+    /** تا وقتی پرس‌وجو سندی برمی‌گرداند، صفحه‌به‌صفحه حذف می‌کند. */
+    private suspend fun deleteWhile(query: () -> Query): Int {
+        val db = FirebaseFirestore.getInstance()
+        var total = 0
+        while (true) {
+            val snap = query().get().await()
+            if (snap.isEmpty) break
+            val batch = db.batch()
+            for (d in snap.documents) batch.delete(d.reference)
+            batch.commit().await()
+            total += snap.size()
+            if (snap.size() < BATCH) break
+        }
+        return total
+    }
 }

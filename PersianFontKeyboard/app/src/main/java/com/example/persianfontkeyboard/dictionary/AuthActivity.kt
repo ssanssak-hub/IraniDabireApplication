@@ -78,6 +78,13 @@ class AuthActivity : BaseDictActivity() {
             lp(2)
         )
         lifecycleScope.launch {
+            // اگر ادمین این حساب را غیرفعال/حذف کرده باشد، همین‌جا خارج می‌شود
+            val blocked = runSafely { AuthRepository.enforceAccountState(this@AuthActivity) }.exceptionOrNull()
+            if (blocked != null) {
+                toast(friendlyError(blocked))
+                render()
+                return@launch
+            }
             if (AuthRepository.isAdmin()) {
                 content.addView(
                     label("نقش: ادمین", 12.5f, center = true),
@@ -106,7 +113,9 @@ class AuthActivity : BaseDictActivity() {
 
         // [[ADMINMSG-BEGIN]]
         content.addView(button("✉ ارسال پیام به ادمین", filled = false) { composeAdminMessage() }, lp(8))
-        content.addView(button("پیام‌های من به ادمین", filled = false) { showMyAdminMessages() }, lp(8))
+        content.addView(button("پیام‌های من به ادمین", filled = false) {
+            startActivity(Intent(this, MyAdminMessagesActivity::class.java))
+        }, lp(8))
         // [[ADMINMSG-END]]
 
         // ─── اعلان‌های همگانی (FCM) ───
@@ -352,28 +361,6 @@ class AuthActivity : BaseDictActivity() {
             .show()
     }
 
-    /** پیام‌های ارسال‌شدهٔ من و پاسخ ادمین. */
-    private fun showMyAdminMessages() {
-        lifecycleScope.launch {
-            runSafely { AdminMessages.mine() }
-                .onSuccess { items ->
-                    val msg = if (items.isEmpty()) {
-                        "هنوز پیامی برای ادمین نفرستاده‌اید."
-                    } else {
-                        items.joinToString("\n\n──────────\n\n") { m ->
-                            m.text + "\n\n" +
-                                if (m.reply.isNotBlank()) "↩ پاسخ ادمین: ${m.reply}" else "⏳ هنوز پاسخی نیامده است."
-                        }
-                    }
-                    AlertDialog.Builder(this@AuthActivity)
-                        .setTitle("پیام‌های من به ادمین")
-                        .setMessage(msg)
-                        .setPositiveButton("بستن", null)
-                        .show()
-                }
-                .onFailure { toast(friendlyError(it)) }
-        }
-    }
     // [[ADMINMSG-END]]
 
     // ─────────────────────────────────────────────────────────────

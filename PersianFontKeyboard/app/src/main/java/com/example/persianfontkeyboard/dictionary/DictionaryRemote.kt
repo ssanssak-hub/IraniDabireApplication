@@ -125,6 +125,9 @@ object AuthRepository {
     suspend fun login(email: String, password: String) {
         val result = auth().signInWithEmailAndPassword(email, password).await()
         val uid = result.user?.uid ?: return
+        adminCache = null
+        roleCache = null
+        enforceAccountState(null)   // حساب غیرفعال/حذف‌شده توسط ادمین نباید وارد شود
         runCatching {
             db().collection("users").document(uid)
                 .set(hashMapOf<String, Any>("lastLogin" to FieldValue.serverTimestamp()), SetOptions.merge())
@@ -174,6 +177,7 @@ object AuthRepository {
         val user = result.user ?: throw IllegalStateException("ورود با گوگل ناموفق بود.")
         adminCache = null
         roleCache = null
+        enforceAccountState(null)   // قبل از ensureUserDoc تا سند حذف‌شده دوباره ساخته نشود
         ensureUserDoc(user)
         return user
     }
@@ -352,6 +356,54 @@ object AuthRepository {
         }
         adminCache = user.uid to admin
         return admin
+    }
+
+    enum class AccountState { OK, DISABLED, DELETED }
+
+    /**
+     * وضعیت حساب فعلی طبق تصمیم ادمین. اگر سرور در دسترس نباشد، OK برمی‌گرداند
+     * (کاربر به‌خاطر اینترنت ضعیف قفل نشود؛ قوانین Firestore هر حال سمت سرور را می‌گیرند).
+     */
+    suspend fun accountState(): AccountState {
+        val user = auth().currentUser ?: return AccountState.OK
+        return try {
+            when {
+                db().collection("deletedAccounts").document(user.uid).get().await().exists() ->
+                    AccountState.DELETED
+                db().collection("users").document(user.uid).get().await().getBoolean("disabled") == true ->
+                    AccountState.DISABLED
+                else -> AccountState.OK
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AccountState.OK
+        }
+    }
+
+    /**
+     * اگر ادمین حساب را غیرفعال کرده، کاربر خارج می‌شود؛ اگر حذف کرده، حساب (پشتیبان‌ها، صندوق ورودی و
+     * رکورد ورود Firebase) از سمت خودِ کاربر کامل پاک می‌شود. در هر دو حالت IllegalStateException با پیام فارسی
+     * پرتاب می‌شود. [context] برای خروج کامل از گوگل است و می‌تواند null باشد.
+     */
+    suspend fun enforceAccountState(context: Context?) {
+        when (accountState()) {
+            AccountState.OK -> Unit
+            AccountState.DISABLED -> {
+                if (context != null) logout(context) else { auth().signOut(); adminCache = null; roleCache = null }
+                throw IllegalStateException("این حساب توسط ادمین غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.")
+            }
+            AccountState.DELETED -> {
+                val uid = auth().currentUser?.uid
+                if (uid != null) runCatching { NotificationRepository.deleteAll(uid) }
+                runCatching { deleteAccount() }
+                if (context != null) runCatching { getGoogleSignInClient(context).signOut() }
+                auth().signOut()
+                adminCache = null
+                roleCache = null
+                throw IllegalStateException("این حساب توسط ادمین حذف شده است.")
+            }
+        }
     }
 
     /** حذف حساب و سند کاربر (الزام فروشگاه‌ها). */

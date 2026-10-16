@@ -39,8 +39,29 @@ class InboxActivity : AdminListActivityBase() {
         val items = NotificationRepository.list(uid)
         val unread = items.count { !it.read }
         status.text = if (items.isEmpty()) "پیامی ندارید." else "${items.size} پیام  ·  $unread نخوانده"
+        if (items.isNotEmpty()) {
+            list.addView(
+                bulkBar(
+                    items.map { it.id },
+                    listOf(
+                        BulkAction("حذف انتخاب‌شده‌ها") { ids ->
+                            confirmThen("حذف ${ids.size} پیام", "پیام‌های انتخاب‌شده از صندوق ورودی حذف می‌شوند.") {
+                                runBulk("${ids.size} پیام حذف شد") { NotificationRepository.deleteMany(uid, ids) }
+                            }
+                        },
+                        BulkAction("حذف همهٔ پیام‌ها", all = true) {
+                            confirmThen("حذف همهٔ پیام‌ها", "همهٔ پیام‌های صندوق ورودی شما حذف می‌شود. مطمئن هستید؟") {
+                                runBulk("صندوق ورودی خالی شد") { NotificationRepository.deleteAll(uid) }
+                            }
+                        }
+                    )
+                ),
+                lp()
+            )
+        }
         for (n in items) {
             val c = card()
+            c.addView(selectBox(n.id))
             c.addView(label((if (n.read) "" else "● ") + n.title, 14.5f, bold = !n.read))
             if (n.body.isNotBlank()) c.addView(label(n.body, 13f), lp(3))
             val meta = listOf(n.fromName, fmtDate(n.createdAt)).filter { it.isNotBlank() }.joinToString("  ·  ")

@@ -2,6 +2,9 @@ package com.example.persianfontkeyboard.dictionary
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -49,6 +52,9 @@ abstract class AdminListActivityBase : BaseDictActivity() {
     protected fun reload() {
         status.text = "در حال دریافت…"
         list.removeAllViews()
+        selectedIds.clear()
+        boxes.clear()
+        bulkRefresh = null
         lifecycleScope.launch {
             if (requiresAdmin() && !AuthRepository.isAdmin()) {
                 status.text = "این بخش فقط برای ادمین است."
@@ -62,6 +68,110 @@ abstract class AdminListActivityBase : BaseDictActivity() {
 
     protected fun fmtDate(ms: Long): String =
         if (ms <= 0) "" else SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(ms))
+
+    // ─────────────────────────────────────────────────────────────
+    // انتخاب و عملیات گروهی (حذف تکی / چندتایی / همه، غیرفعال‌سازی و …)
+    // ─────────────────────────────────────────────────────────────
+
+    /** شناسهٔ موارد انتخاب‌شده؛ با هر بارگذاری دوباره خالی می‌شود. */
+    protected val selectedIds = linkedSetOf<String>()
+    private val boxes = mutableMapOf<String, CheckBox>()
+    private var bulkRefresh: (() -> Unit)? = null
+
+    /**
+     * یک عملیات گروهی. اگر [all] درست باشد روی «همهٔ موارد» اجرا می‌شود (بدون نیاز به انتخاب)،
+     * وگرنه فقط روی انتخاب‌شده‌ها. [run] فهرست شناسه‌ها را می‌گیرد (برای all همهٔ شناسه‌های نمایش‌داده‌شده).
+     */
+    protected class BulkAction(
+        val label: String,
+        val all: Boolean = false,
+        val run: (List<String>) -> Unit
+    )
+
+    /** چک‌باکس «انتخاب» برای یک کارت. */
+    protected fun selectBox(id: String): CheckBox = CheckBox(this).apply {
+        text = "انتخاب"
+        textSize = 12f
+        setTextColor(textColor())
+        isChecked = id in selectedIds
+        setOnCheckedChangeListener { _, on ->
+            if (on) selectedIds.add(id) else selectedIds.remove(id)
+            bulkRefresh?.invoke()
+        }
+        boxes[id] = this
+    }
+
+    /**
+     * نوار عملیات گروهی بالای فهرست: «انتخاب همه / برداشتن انتخاب» + شمارندهٔ انتخاب‌شده‌ها + دکمه‌های [actions].
+     * [visibleIds] شناسهٔ همهٔ مواردی است که الان در فهرست نمایش داده شده‌اند.
+     */
+    protected fun bulkBar(visibleIds: List<String>, actions: List<BulkAction>): View {
+        val c = card()
+        val counter = label("", 12.5f, bold = true)
+        val toggleAll = button("انتخاب همه", filled = false) {}
+        val actionButtons = mutableListOf<Pair<BulkAction, Button>>()
+
+        fun refresh() {
+            val n = selectedIds.size
+            counter.text = "$n از ${visibleIds.size} مورد انتخاب شده"
+            toggleAll.text = if (n >= visibleIds.size && visibleIds.isNotEmpty()) "برداشتن انتخاب همه" else "انتخاب همه"
+            for ((a, b) in actionButtons) {
+                if (a.all) {
+                    b.isEnabled = visibleIds.isNotEmpty()
+                } else {
+                    b.text = if (n > 0) "${a.label} ($n)" else a.label
+                    b.isEnabled = n > 0
+                }
+            }
+        }
+        bulkRefresh = ::refresh
+
+        toggleAll.setOnClickListener {
+            val selectAll = selectedIds.size < visibleIds.size
+            selectedIds.clear()
+            if (selectAll) selectedIds.addAll(visibleIds)
+            for ((id, box) in boxes) {
+                val want = id in selectedIds
+                if (box.isChecked != want) box.isChecked = want
+            }
+            refresh()
+        }
+
+        c.addView(counter)
+        c.addView(toggleAll, lp(6))
+        for (pair in actions.chunked(2)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (a in pair) {
+                val b = button(a.label, filled = false) {
+                    a.run(if (a.all) visibleIds.toList() else selectedIds.toList())
+                }
+                actionButtons.add(a to b)
+                row.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            c.addView(row, lp(4))
+        }
+        refresh()
+        return c
+    }
+
+    /** پرسش تأیید پیش از کار مخرب. */
+    protected fun confirmThen(title: String, message: String, yes: String = "حذف", action: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(yes) { _, _ -> action() }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    /** اجرای یک کار ناهمگام، پیام موفقیت/خطا و تازه‌سازی فهرست. */
+    protected fun runBulk(okMessage: String, block: suspend () -> Unit) {
+        lifecycleScope.launch {
+            runSafely { block() }
+                .onSuccess { toast(okMessage); reloadNow() }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
 }
 
 /** پایهٔ صفحه‌های ادمین: مثل پایهٔ فهرستی ولی فقط برای ادمین. */
@@ -220,18 +330,62 @@ class ReportsActivity : AdminListActivity() {
 class UsersActivity : AdminListActivity() {
     override fun screenTitle(): String = "مدیریت کاربران"
 
+    /** برای حذف حساب: uid ← (username, email) کاربران نمایش‌داده‌شده. */
+    private val infoByUid = mutableMapOf<String, Map<String, Any>>()
+
     override suspend fun load() {
+        infoByUid.clear()
         val db = FirebaseFirestore.getInstance()
-        val snap = db.collection("users").limit(100).get().await()
-        status.text = "${snap.size()} کاربر"
+        val me = AuthRepository.currentUser()?.uid
+        val snap = db.collection("users").limit(500).get().await()
+        val disabledCount = snap.documents.count { it.getBoolean("disabled") == true }
+        status.text = "${snap.size()} کاربر" + if (disabledCount > 0) "  ·  $disabledCount غیرفعال" else ""
+
+        // حساب خودِ ادمین قابل انتخاب/حذف/غیرفعال‌سازی نیست
+        val manageable = snap.documents.filter { it.id != me }
+        for (u in manageable) {
+            infoByUid[u.id] = mapOf(
+                "username" to (u.getString("username") ?: ""),
+                "email" to (u.getString("email") ?: "")
+            )
+        }
+        val ids = manageable.map { it.id }
+        if (ids.isNotEmpty()) {
+            list.addView(
+                bulkBar(
+                    ids,
+                    listOf(
+                        BulkAction("غیرفعال کردن انتخاب‌شده‌ها") { askDisable(it, true) },
+                        BulkAction("فعال کردن انتخاب‌شده‌ها") { askDisable(it, false) },
+                        BulkAction("حذف اکانت انتخاب‌شده‌ها") { askDelete(it) },
+                        BulkAction("غیرفعال کردن همه", all = true) { askDisable(it, true) },
+                        BulkAction("حذف همهٔ اکانت‌ها", all = true) { askDeleteAll(it) }
+                    )
+                ),
+                lp()
+            )
+        }
+
         for (u in snap.documents) {
+            val isMe = u.id == me
             val role = u.getString("role") ?: "user"
+            val disabled = u.getBoolean("disabled") == true
             val created = try { u.getTimestamp("createdAt")?.toDate()?.time ?: 0L } catch (e: Exception) { 0L }
+            val name = u.getString("username") ?: "—"
             val c = card()
-            c.addView(label(u.getString("username") ?: "—", 14.5f, bold = true))
+            if (!isMe) c.addView(selectBox(u.id))
+            c.addView(label(if (isMe) "$name  (شما)" else name, 14.5f, bold = true))
             c.addView(label("${u.getString("email") ?: ""}  ·  ${fmtDate(created)}", 11f, secondary = true), lp(2))
             val roleTitle = if (role == "contributor") "مشارکت‌کنندهٔ مورداعتماد (واژه‌هایش خودکار تأیید می‌شود)" else "کاربر عادی"
             c.addView(label("نقش: $roleTitle", 12f), lp(4))
+            c.addView(
+                label(if (disabled) "⛔ حساب غیرفعال است" else "🟢 حساب فعال است", 12f, bold = true),
+                lp(4)
+            )
+            if (isMe) {
+                list.addView(c, lp(8))
+                continue
+            }
             val next = if (role == "contributor") "user" else "contributor"
             c.addView(
                 button(if (role == "contributor") "برگرداندن به کاربر عادی" else "ارتقا به مشارکت‌کننده", filled = false) {
@@ -244,12 +398,70 @@ class UsersActivity : AdminListActivity() {
             )
             c.addView(
                 button("ارسال پیام به این کاربر (صندوق ورودی)", filled = false) {
-                    askMessage(u.id, u.getString("username") ?: "کاربر")
+                    askMessage(u.id, name)
                 },
                 lp(4)
             )
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(
+                button(if (disabled) "فعال کردن اکانت" else "غیرفعال کردن اکانت", filled = false) {
+                    askDisable(listOf(u.id), !disabled)
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            row.addView(
+                button("حذف اکانت", filled = false) { askDelete(listOf(u.id)) },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            c.addView(row, lp(4))
             list.addView(c, lp(8))
         }
+    }
+
+    private fun askDisable(ids: List<String>, disable: Boolean) {
+        if (ids.isEmpty()) return
+        val verb = if (disable) "غیرفعال" else "فعال"
+        val extra = if (disable)
+            "کاربر غیرفعال نمی‌تواند وارد شود و نمی‌تواند واژه، نظر یا پیام تازه بفرستد. هر وقت خواستید دوباره فعالش کنید."
+        else
+            "کاربر دوباره می‌تواند از حسابش استفاده کند."
+        confirmThen(
+            "$verb کردن ${ids.size} اکانت",
+            extra,
+            yes = if (disable) "غیرفعال کن" else "فعال کن"
+        ) {
+            runBulk("${ids.size} اکانت $verb شد") { AdminUsers.setDisabled(ids, disable) }
+        }
+    }
+
+    private fun askDelete(ids: List<String>) {
+        if (ids.isEmpty()) return
+        confirmThen(
+            "حذف ${ids.size} اکانت",
+            "اکانت‌های انتخاب‌شده حذف می‌شوند (پروفایل و جایگاهشان در جدول مشارکت‌کنندگان). " +
+                "پشتیبان‌ها و صندوق ورودی‌شان هم دفعهٔ بعدی که برنامه را باز کنند پاک می‌شود. این کار برگشت‌پذیر نیست."
+        ) { doDelete(ids) }
+    }
+
+    /** حذف همه نیاز به تأیید دوباره دارد. */
+    private fun askDeleteAll(ids: List<String>) {
+        if (ids.isEmpty()) return
+        confirmThen(
+            "حذف همهٔ اکانت‌ها",
+            "${ids.size} اکانت نمایش‌داده‌شده (به‌جز حساب خودتان) حذف می‌شود. مطمئن هستید؟",
+            yes = "ادامه"
+        ) {
+            confirmThen(
+                "تأیید نهایی",
+                "حذف ${ids.size} اکانت برگشت‌پذیر نیست. واقعاً همه حذف شوند؟",
+                yes = "بله، همه را حذف کن"
+            ) { doDelete(ids) }
+        }
+    }
+
+    private fun doDelete(ids: List<String>) {
+        val users = ids.map { it to (infoByUid[it] ?: emptyMap()) }
+        runBulk("${ids.size} اکانت حذف شد") { AdminUsers.deleteAccounts(users) }
     }
 
     /** پیام هدفمند به یک کاربر؛ در صندوق ورودی خودش می‌نشیند (بدون Cloud Functions). */
