@@ -18,6 +18,14 @@ service cloud.firestore {
       return signedIn()
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'contributor';
     }
+    // حساب فعال = ادمین آن را غیرفعال (users/{uid}.disabled) یا حذف (deletedAccounts/{uid}) نکرده باشد.
+    // کاربرِ غیرفعال/حذف‌شده نمی‌تواند چیزی بنویسد؛ خواندنِ محتوای عمومی همچنان آزاد است.
+    function isActive() {
+      return signedIn()
+        && !exists(/databases/$(database)/documents/deletedAccounts/$(request.auth.uid))
+        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('disabled', false) != true);
+    }
     function validWord() {
       let d = request.resource.data;
       return d.term is string && d.term.size() > 0 && d.term.size() <= 200
@@ -32,14 +40,14 @@ service cloud.firestore {
                   || isAdmin()
                   || (signedIn() && resource.data.contributorId == request.auth.uid);
 
-      allow create: if signedIn()
+      allow create: if isActive()
                     && validWord()
                     && request.resource.data.contributorId == request.auth.uid
                     && (request.resource.data.status == 'pending'
                         || ((isAdmin() || isContributor()) && request.resource.data.status == 'approved'));
 
       allow update: if isAdmin()
-                    || (signedIn()
+                    || (isActive()
                         && resource.data.contributorId == request.auth.uid
                         && resource.data.status == 'pending'
                         && request.resource.data.status == 'pending'
@@ -67,7 +75,7 @@ service cloud.firestore {
 
         allow read: if get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved'
                     || isAdmin();
-        allow create: if signedIn()
+        allow create: if isActive()
                       && request.resource.data.authorId == request.auth.uid
                       && request.resource.data.text is string
                       && request.resource.data.text.size() > 0
@@ -109,11 +117,15 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId)
                     && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.role == 'user';
-      // کاربر نمی‌تواند نقش خودش را عوض کند؛ ادمین می‌تواند (مثلاً ارتقا به مشارکت‌کننده)
+                    && request.resource.data.role == 'user'
+                    && !('disabled' in request.resource.data)
+                    && !exists(/databases/$(database)/documents/deletedAccounts/$(userId));
+      // کاربر نمی‌تواند نقش یا وضعیت «غیرفعال» خودش را عوض کند؛ ادمین می‌تواند
+      // (ارتقا به مشارکت‌کننده، غیرفعال/فعال‌کردن اکانت)
       allow update: if (isOwner(userId)
                         && request.resource.data.role == resource.data.role
-                        && request.resource.data.uid == resource.data.uid)
+                        && request.resource.data.uid == resource.data.uid
+                        && request.resource.data.get('disabled', false) == resource.data.get('disabled', false))
                     || isAdmin();
       allow delete: if isOwner(userId) || isAdmin();
 
@@ -132,6 +144,14 @@ service cloud.firestore {
     match /admins/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
+    }
+
+    // «سنگ‌قبر» حساب‌های حذف‌شده توسط ادمین: ادمین می‌سازد؛ برنامهٔ خودِ کاربر با دیدنش حساب را کامل پاک می‌کند.
+    match /deletedAccounts/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isAdmin();
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     match /languages/{languageId} {
@@ -156,7 +176,7 @@ service cloud.firestore {
       allow read: if resource.data.status == 'approved'
                   || isAdmin()
                   || (signedIn() && resource.data.authorId == request.auth.uid);
-      allow create: if signedIn()
+      allow create: if isActive()
                     && request.resource.data.authorId == request.auth.uid
                     && (request.resource.data.status == 'pending'
                         || (isAdmin() && request.resource.data.status == 'approved'));
@@ -184,7 +204,7 @@ service cloud.firestore {
 
     // گزارش واژه‌ها
     match /reports/{reportId} {
-      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow create: if isActive() && request.resource.data.reporterId == request.auth.uid;
       allow read, update, delete: if isAdmin();
     }
 
@@ -193,7 +213,7 @@ service cloud.firestore {
     // خواندن، علامت خوانده‌شدن و حذف فقط برای صاحب صندوق.
     match /notifications/{userId}/items/{notifId} {
       allow read: if isOwner(userId);
-      allow create: if signedIn()
+      allow create: if isActive()
                     && request.resource.data.fromUid == request.auth.uid
                     && request.resource.data.read == false
                     && request.resource.data.type is string && request.resource.data.type.size() <= 30
@@ -208,7 +228,7 @@ service cloud.firestore {
     // پیام مستقیم کاربر به ادمین
     match /adminMessages/{messageId} {
       allow read: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
-      allow create: if signedIn()
+      allow create: if isActive()
                     && request.resource.data.fromUid == request.auth.uid
                     && request.resource.data.text is string
                     && request.resource.data.text.size() > 0
