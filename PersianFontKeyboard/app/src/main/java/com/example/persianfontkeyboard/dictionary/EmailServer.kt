@@ -9,26 +9,22 @@ import java.net.URL
 
 /**
  * سرور ایمیل اختصاصی روی Vercel.
- * این سرور با Firebase Admin SDK لینک امن می‌سازه و با Brevo ایمیل فارسی می‌فرسته
- * از دامنه ssanssak.ir — دور زدن محدودیت گوگل در Action URL.
+ * Firebase Admin SDK لینک امن را می‌سازد و Brevo ایمیل فارسی را از دامنه ssanssak.ir می‌فرستد
+ * (دور زدن محدودیت Action URL در کنسول Firebase).
+ *
+ * ⚠️ قبل از استفاده، API_KEY را با کلیدی که در Vercel گذاشتی یکی کن.
  */
 object EmailServer {
 
-    // 🔧 اینا رو با مقادیر خودت جایگزین کن
+    // 🔧 اینا رو با مقادیر واقعی خودت جایگزین کن
     private const val BASE_URL = "https://dabire-email-server.vercel.app"
     private const val API_KEY = "dabire-2026-secret-key-xyz"
 
-    /**
-     * ارسال ایمیل بازیابی رمز عبور.
-     * @return true اگر سرور ایمیل رو قبول کرد
-     */
+    /** ارسال ایمیل بازیابی رمز. true = سرور قبول کرد. */
     suspend fun sendResetEmail(email: String): Boolean =
         postJson("$BASE_URL/api/send-reset", email)
 
-    /**
-     * ارسال ایمیل تأیید آدرس ایمیل (برای ثبت‌نام جدید).
-     * @return true اگر سرور ایمیل رو قبول کرد
-     */
+    /** ارسال ایمیل تأیید آدرس ایمیل. true = سرور قبول کرد. */
     suspend fun sendVerifyEmail(email: String): Boolean =
         postJson("$BASE_URL/api/send-verify", email)
 
@@ -47,18 +43,17 @@ object EmailServer {
                 conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
 
                 val code = conn.responseCode
-                if (code in 200..299) {
-                    true
-                } else {
-                    // بدنه خطا رو بخون تا پیام بهتری بدیم
-                    val err = (conn.errorStream ?: conn.inputStream)?.bufferedReader()?.use(BufferedReader::readText)
-                    val msg = try {
-                        JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
-                    } catch (e: Exception) {
-                        "خطای سرور (کد $code)"
-                    }
-                    throw IllegalStateException(msg)
+                if (code in 200..299) return@withContext true
+
+                // بدنهٔ خطا را بخوان تا پیام معنادار بدهیم
+                val err = (conn.errorStream ?: conn.inputStream)
+                    ?.bufferedReader()?.use(BufferedReader::readText)
+                val msg = try {
+                    JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+                } catch (_: Exception) {
+                    "خطای سرور (کد $code)"
                 }
+                throw IllegalStateException(msg)
             } finally {
                 conn.disconnect()
             }
