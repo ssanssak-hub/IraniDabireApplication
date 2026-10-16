@@ -5,7 +5,10 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import java.lang.ref.WeakReference
 
@@ -89,11 +92,25 @@ object RotationManager {
         applyToAllActivities()
     }
 
+    /**
+     * جهتی که وقتی «همگام‌سازی چرخش» روشن است باید درخواست شود.
+     *
+     * قبلاً اینجا SCREEN_ORIENTATION_USER بود که روی بعضی گوشی‌ها/نسخه‌های اندروید
+     * (به‌ویژه بعد از قفل‌شدن روی عمودی یا افقی و دوباره باز شدن قفل) صفحه را
+     * با چرخش خودکار گوشی نمی‌چرخاند. حالا:
+     *  - اگر «چرخش خودکار» گوشی روشن است، صریحاً از حسگر پیروی می‌کنیم (SENSOR)؛
+     *  - اگر خاموش است، تصمیم را به خود سیستم می‌سپاریم (UNSPECIFIED) تا برنامه
+     *    در همان جهتی که کاربر گوشی را قفل کرده بماند.
+     * تغییر تنظیم گوشی (مثلاً از پنل تنظیمات سریع) با ContentObserver دیده می‌شود.
+     */
+    private fun followSystemOrientation(c: Context): Int =
+        if (isSystemAutoRotateOn(c)) ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
     /** جهت درخواستی را برای این Activity طبق تنظیم فعلی می‌گذارد. */
     fun apply(activity: Activity) {
         val target = if (isEnabled(activity)) {
-            // از تنظیم چرخش خودکار گوشی پیروی می‌کند
-            ActivityInfo.SCREEN_ORIENTATION_USER
+            followSystemOrientation(activity)
         } else {
             prefs(activity).getInt(
                 KEY_LOCKED_ORIENTATION,
@@ -113,6 +130,18 @@ object RotationManager {
         if (lifecycleRegistered) return
         val app = context.applicationContext as? Application ?: return
         lifecycleRegistered = true
+        // اگر کاربر «چرخش خودکار» گوشی را روشن/خاموش کرد، همهٔ صفحه‌ها همان لحظه هماهنگ شوند
+        runCatching {
+            app.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
+                false,
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        applyToAllActivities()
+                    }
+                }
+            )
+        }
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 track(activity)

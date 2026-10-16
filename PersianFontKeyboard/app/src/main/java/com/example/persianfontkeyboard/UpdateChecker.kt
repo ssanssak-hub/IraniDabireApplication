@@ -10,6 +10,9 @@ import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * استعلام نسخهٔ جدید از GitHub Releases.
@@ -27,27 +30,53 @@ object UpdateChecker {
 
     // ====================== نتیجه چک ======================
     sealed class CheckResult {
+        /**
+         * @param publishedAt زمان انتشار نسخهٔ جدید در GitHub (میلی‌ثانیهٔ UTC؛ ۰ یعنی نامشخص)
+         * @param installedAt تاریخ نسخهٔ نصب‌شده روی گوشی (میلی‌ثانیهٔ UTC؛ ۰ یعنی نامشخص)
+         */
         data class UpdateAvailable(
             val latestVersion: String,
             val releaseUrl: String,
-            val fileSize: Long = 0L
+            val fileSize: Long = 0L,
+            val publishedAt: Long = 0L,
+            val installedAt: Long = 0L
         ) : CheckResult()
 
-        object UpToDate : CheckResult()
+        data class UpToDate(
+            val latestVersion: String = "",
+            val publishedAt: Long = 0L,
+            val installedAt: Long = 0L
+        ) : CheckResult()
+
         data class Error(val message: String) : CheckResult()
     }
 
     // ====================== چک آپدیت ======================
     fun checkForUpdate(context: Context, callback: (CheckResult) -> Unit) {
         Thread {
-            val result = try {
-                doCheck()
-            } catch (e: Exception) {
-                Log.e(TAG, "checkForUpdate failed", e)
-                CheckResult.Error("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.")
-            }
+            val result = checkBlocking()
             Handler(Looper.getMainLooper()).post { callback(result) }
         }.start()
+    }
+
+    /** نسخهٔ هم‌زمان (فقط روی نخ پس‌زمینه صدا بزنید)؛ استثنا نمی‌اندازد. */
+    fun checkBlocking(): CheckResult = try {
+        doCheck()
+    } catch (e: Exception) {
+        Log.e(TAG, "checkForUpdate failed", e)
+        CheckResult.Error("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.")
+    }
+
+    /** «2026-10-17T10:11:12Z» ← میلی‌ثانیه؛ در صورت خطا ۰. */
+    private fun parseIsoUtc(value: String): Long {
+        if (value.isBlank()) return 0L
+        return try {
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(value)?.time ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
     }
 
     private fun doCheck(): CheckResult {
@@ -64,33 +93,52 @@ object UpdateChecker {
             }
             val releases = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
 
-            // نخستین انتشارِ عمومی که برچسبش شمارهٔ نسخه است (مثلاً v1.9.9)
+            var latestVersion: String? = null
+            var latestUrl = ""
+            var latestSize = 0L
+            var latestPublished = 0L
+            // زمان انتشارِ همان نسخه‌ای که روی گوشی نصب است (اگر در چند انتشار آخر باشد)
+            var installedPublished = 0L
+
+            // نخستین انتشارِ عمومی که برچسبش شمارهٔ نسخه است (مثلاً v1.9.9) «آخرین نسخه» است
             for (i in 0 until releases.length()) {
                 val obj = releases.getJSONObject(i)
                 if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) continue
                 val tag = obj.optString("tag_name", "")
                 if (!VERSION_TAG.matches(tag)) continue
+                val version = tag.removePrefix("v")
+                val published = parseIsoUtc(obj.optString("published_at", ""))
 
-                val latestVersion = tag.removePrefix("v")
-                val releaseUrl = obj.optString("html_url", "")
-                var fileSize = 0L
-                val assets = obj.optJSONArray("assets")
-                if (assets != null) {
-                    for (k in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(k)
-                        if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
-                            fileSize = asset.optLong("size", 0L)
-                            break
+                if (latestVersion == null) {
+                    latestVersion = version
+                    latestUrl = obj.optString("html_url", "")
+                    latestPublished = published
+                    val assets = obj.optJSONArray("assets")
+                    if (assets != null) {
+                        for (k in 0 until assets.length()) {
+                            val asset = assets.getJSONObject(k)
+                            if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                                latestSize = asset.optLong("size", 0L)
+                                break
+                            }
                         }
                     }
                 }
-                return if (compareVersions(latestVersion, AppInfo.fullVersion) > 0) {
-                    CheckResult.UpdateAvailable(latestVersion, releaseUrl, fileSize)
-                } else {
-                    CheckResult.UpToDate
+                if (installedPublished == 0L && compareVersions(version, AppInfo.fullVersion) == 0) {
+                    installedPublished = published
                 }
             }
-            return CheckResult.Error("اطلاعات نسخه دریافت نشد")
+
+            if (latestVersion == null) return CheckResult.Error("اطلاعات نسخه دریافت نشد")
+
+            // اگر انتشار نسخهٔ نصب‌شده پیدا نشد، زمان ساخت همین APK را نشان می‌دهیم
+            val installedAt = if (installedPublished > 0L) installedPublished else BuildConfig.BUILD_TIME_MILLIS
+
+            return if (compareVersions(latestVersion, AppInfo.fullVersion) > 0) {
+                CheckResult.UpdateAvailable(latestVersion, latestUrl, latestSize, latestPublished, installedAt)
+            } else {
+                CheckResult.UpToDate(latestVersion, latestPublished, installedAt)
+            }
         } finally {
             try { conn.disconnect() } catch (_: Exception) {}
         }
@@ -125,6 +173,8 @@ object UpdateChecker {
      * هر بار با باز شدن برنامه صدا زده می‌شود؛ هزینه‌اش ناچیز است.
      */
     fun cleanupLegacy(context: Context) {
+        // استعلام خودکار (اگر کاربر روشن کرده) پس از هر بار باز شدن برنامه دوباره تضمین می‌شود
+        try { UpdateAutoCheck.ensureScheduled(context) } catch (_: Exception) {}
         try {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork("background_update_check")
         } catch (_: Exception) {

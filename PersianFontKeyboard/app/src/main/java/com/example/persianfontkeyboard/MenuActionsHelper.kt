@@ -604,9 +604,92 @@ object MenuActionsHelper {
 
     // =========================== بروزرسانی ===========================
 
-    /** «استعلام نسخهٔ جدید»: فقط می‌پرسد نسخهٔ تازه‌تری منتشر شده یا نه؛ چیزی دانلود یا نصب نمی‌کند. */
+    /**
+     * «استعلام نسخهٔ جدید»: دو گزینه دارد — استعلام دستی (همین الان) و استعلام خودکار
+     * (اعلان هنگام انتشار نسخهٔ جدید). هیچ‌کدام چیزی دانلود یا نصب نمی‌کنند.
+     */
     fun openUpdatePage(activity: Activity) {
-        showCheckingDialog(activity)
+        showUpdateModeDialog(activity)
+    }
+
+    private fun showUpdateModeDialog(activity: Activity) {
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "🔄",
+            title = "استعلام نسخهٔ جدید",
+            subtitle = "نسخهٔ نصب‌شده: ${TehranTime.faDigits(AppInfo.fullVersion)}"
+        )
+
+        // ─── ۱) استعلام دستی ───
+        shell.body.addView(sectionHeader(activity, "🔎", "استعلام دستی وجود نسخهٔ جدید"))
+        shell.body.addView(
+            paragraph(
+                activity,
+                "همین الان بررسی می‌کند نسخهٔ تازه‌تری منتشر شده یا نه، و تاریخ و ساعت (وقت تهران) نسخهٔ جدید و نسخهٔ نصب‌شده را نشان می‌دهد."
+            )
+        )
+        shell.body.addView(
+            primaryButton(activity, "بررسی همین الان") {
+                shell.dialog.dismiss()
+                showCheckingDialog(activity)
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // ─── ۲) استعلام خودکار ───
+        shell.body.addView(sectionHeader(activity, "🔔", "استعلام خودکار وجود نسخهٔ جدید"))
+        shell.body.addView(
+            paragraph(
+                activity,
+                "اگر فعال باشد، هر وقت نسخهٔ جدید منتشر شود با اعلان خبرتان می‌کنم و شمارهٔ نسخه، تاریخ هجری شمسی و ساعت انتشار (به وقت تهران) را اعلام می‌کنم."
+            )
+        )
+        val autoSwitch = androidx.appcompat.widget.SwitchCompat(activity).apply {
+            text = "استعلام خودکار فعال باشد"
+            textSize = 13f
+            setTextColor(onSurface(activity))
+            isChecked = UpdateAutoCheck.isEnabled(activity)
+            setOnCheckedChangeListener { _, on ->
+                UpdateAutoCheck.setEnabled(activity, on)
+                if (on) {
+                    requestNotificationPermissionIfNeeded(activity)
+                    Toast.makeText(
+                        activity,
+                        "استعلام خودکار فعال شد؛ با انتشار نسخهٔ جدید اعلان می‌گیرید",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(activity, "استعلام خودکار غیرفعال شد", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        shell.body.addView(autoSwitch, LinearLayout.LayoutParams(-1, -2))
+
+        shell.body.addView(buttonRow(activity, primaryLabel = "بستن", onPrimary = { shell.dialog.dismiss() }))
+        shell.dialog.show()
+    }
+
+    /** اندروید ۱۳ به بالا: برای نشان‌دادن اعلان باید اجازه گرفته شود. */
+    private fun requestNotificationPermissionIfNeeded(activity: Activity) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+        val perm = android.Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(activity, perm) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(perm), 4711)
+        }
+    }
+
+    /** دو ردیف «تاریخ نسخهٔ جدید / نسخهٔ نصب‌شده» با تاریخ شمسی و وقت تهران. */
+    private fun addVersionDates(
+        activity: Activity,
+        body: LinearLayout,
+        publishedAt: Long,
+        installedAt: Long
+    ) {
+        body.addView(infoRow(activity, "زمان انتشار نسخهٔ جدید", TehranTime.full(publishedAt)))
+        body.addView(infoRow(activity, "تاریخ نسخهٔ نصب‌شده", TehranTime.full(installedAt)))
     }
 
     private fun Activity.isAlive(): Boolean = !isFinishing && !isDestroyed
@@ -652,14 +735,14 @@ object MenuActionsHelper {
             if (!activity.isAlive()) return@checkForUpdate
 
             when (result) {
-                is UpdateChecker.CheckResult.UpToDate -> showUpToDateDialog(activity)
+                is UpdateChecker.CheckResult.UpToDate -> showUpToDateDialog(activity, result)
                 is UpdateChecker.CheckResult.UpdateAvailable -> showUpdateAvailableDialog(activity, result)
                 is UpdateChecker.CheckResult.Error -> showErrorDialog(activity, result.message)
             }
         }
     }
 
-    private fun showUpToDateDialog(activity: Activity) {
+    private fun showUpToDateDialog(activity: Activity, info: UpdateChecker.CheckResult.UpToDate) {
         lateinit var shell: Shell
         shell = buildShell(
             activity = activity,
@@ -670,7 +753,11 @@ object MenuActionsHelper {
             headerEnd = 0xFF388E3C.toInt()
         )
         shell.body.addView(paragraph(activity, "شما از آخرین نسخه استفاده می‌کنید."))
-        shell.body.addView(infoRow(activity, "نسخه فعلی", AppInfo.fullVersion))
+        shell.body.addView(infoRow(activity, "نسخه فعلی", TehranTime.faDigits(AppInfo.fullVersion)))
+        if (info.latestVersion.isNotEmpty()) {
+            shell.body.addView(infoRow(activity, "آخرین نسخهٔ منتشرشده", TehranTime.faDigits(info.latestVersion)))
+        }
+        addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
         shell.dialog.show()
     }
@@ -710,8 +797,9 @@ object MenuActionsHelper {
             headerEnd = 0xFF1E88E5.toInt()
         )
 
-        shell.body.addView(infoRow(activity, "نسخه فعلی", AppInfo.fullVersion))
-        shell.body.addView(infoRow(activity, "نسخه جدید", info.latestVersion))
+        shell.body.addView(infoRow(activity, "نسخه فعلی", TehranTime.faDigits(AppInfo.fullVersion)))
+        shell.body.addView(infoRow(activity, "نسخه جدید", TehranTime.faDigits(info.latestVersion)))
+        addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         if (info.fileSize > 0) {
             shell.body.addView(infoRow(activity, "حجم فایل", UpdateChecker.formatFileSize(info.fileSize)))
         }
