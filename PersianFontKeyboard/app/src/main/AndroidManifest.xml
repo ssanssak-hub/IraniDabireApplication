@@ -173,6 +173,11 @@
         <!-- [[ADMINMSG-END]] -->
 
         <activity
+            android:name=".dictionary.BroadcastActivity"
+            android:exported="false"
+            android:label="ارسال اعلان همگانی" />
+
+        <activity
             android:name=".dictionary.PendingWordsActivity"
             android:exported="false"
             android:label="پنل ادمین"
