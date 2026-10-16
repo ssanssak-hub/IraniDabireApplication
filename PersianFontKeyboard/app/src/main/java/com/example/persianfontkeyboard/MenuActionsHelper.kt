@@ -32,7 +32,7 @@ object MenuActionsHelper {
     private const val WEBSITE_URL = "https://ssanssak.ir"
     private const val GITHUB_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
     private const val GITHUB_DISPLAY_URL = "github.com/ssanssak-hub/Ancient-Iranian-script-download-"
-    private const val FEEDBACK_EMAIL = "sanssak1377@gmail.com"
+    private const val FEEDBACK_EMAIL = "support@ssanssak.ir"
     private const val DEVELOPER_NAME = "SanssAK"
 
     // =========================== رنگ‌ها و ابزارها ===========================
