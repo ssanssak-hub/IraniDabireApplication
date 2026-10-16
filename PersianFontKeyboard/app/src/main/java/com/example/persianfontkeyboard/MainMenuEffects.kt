@@ -77,11 +77,18 @@ object MainMenuEffects {
     fun isAnimated(id: String): Boolean =
         subtitleOf(id) != null || id.startsWith(MainMenuSettings.PREFIX_PEN + "anim_")
 
-    /** همهٔ جلوه‌های مجاز برای یک نوع منو؛ جلوه‌های متحرک فقط برای منوی متحرک. */
-    fun forMode(context: Context, mode: MainMenuMode): List<MenuEffect> =
+    /** قلم‌های مجاز برای خط زیر آیتم‌ها: ثابت برای منوی ثابت، متحرک برای منوی متحرک. */
+    fun penChoices(context: Context, mode: MainMenuMode): List<MenuEffect> =
         when (mode) {
-            MainMenuMode.FIXED -> textEffects + penEffects(context)
-            MainMenuMode.ANIMATED -> animatedPenEffects(context) + subtitleEffects()
+            MainMenuMode.FIXED -> penEffects(context)
+            MainMenuMode.ANIMATED -> animatedPenEffects(context)
+        }
+
+    /** افکت‌های مجاز برای متن آیتم‌ها؛ افکت‌های زیرنویس فقط برای منوی متحرک. */
+    fun textChoices(mode: MainMenuMode): List<MenuEffect> =
+        when (mode) {
+            MainMenuMode.FIXED -> textEffects
+            MainMenuMode.ANIMATED -> subtitleEffects() + textEffects
         }
 
     fun titleOf(context: Context, id: String): String {
@@ -120,8 +127,23 @@ object MainMenuEffects {
         }
     }
 
+    /** سایه و جعبهٔ پشت متن (مثل تنظیمات ظاهر زیرنویس)؛ بعد از جلوهٔ متنی صدا زده می‌شود. */
+    fun applySubtitleLook(tv: TextView, cfg: MainMenuConfig, density: Float) {
+        if (cfg.shadowSize > 0) {
+            val r = cfg.shadowSize * 1.6f * density
+            tv.setShadowLayer(r, 0.6f * r, 0.6f * r, 0xCC000000.toInt())
+        }
+        if (cfg.boxEnabled) {
+            tv.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 8f * density
+                setColor(Color.argb((cfg.boxOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0))
+            }
+        }
+    }
+
     /** آثار جلوه‌های متنیِ قبلی را پاک می‌کند (ردیف‌ها بازیافت می‌شوند). */
     fun clearTextEffects(tv: TextView) {
+        tv.background = null
         tv.paintFlags = tv.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
         if (tv.letterSpacing == 0.12f) tv.letterSpacing = 0f
     }

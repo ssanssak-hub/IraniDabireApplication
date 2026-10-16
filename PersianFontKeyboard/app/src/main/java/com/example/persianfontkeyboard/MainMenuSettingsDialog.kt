@@ -231,22 +231,49 @@ object MainMenuSettingsDialog {
         // ===================== جلوه =====================
         section("✨ افکت و جلوه")
         hint(
-            "جلوه‌ها از همان افکت‌های برنامه گرفته شده‌اند (قلم‌های طراحی آزاد و جلوه‌های متنی). " +
-                "در پنجرهٔ انتخاب، هر جلوه با پیش‌نمایش واقعی دیده می‌شود."
+            if (mode == MainMenuMode.ANIMATED)
+                "دو بخش مستقل: «قلم زیر آیتم‌ها» (قلم‌های متحرک طراحی آزاد) و «افکت متن آیتم‌ها» (افکت‌های ساخت زیرنویس و متن روی فیلم). می‌توانی هر دو را با هم فعال کنی."
+            else
+                "دو بخش مستقل: «قلم زیر آیتم‌ها» (قلم‌های ثابت طراحی آزاد) و «افکت متن آیتم‌ها» (سایه، درخشش و …). می‌توانی هر دو را با هم فعال کنی."
         )
-        val effectBtn = android.widget.Button(activity).apply { isAllCaps = false; textSize = 12.5f }
+        val penBtn = android.widget.Button(activity).apply { isAllCaps = false; textSize = 12.5f }
+        val textFxBtn = android.widget.Button(activity).apply { isAllCaps = false; textSize = 12.5f }
         fun refreshEffectLabel() {
-            effectBtn.text = "جلوه: ${MainMenuEffects.titleOf(activity, cfg.effectId)}  ▾"
+            penBtn.text = "قلم زیر آیتم‌ها: ${MainMenuEffects.titleOf(activity, cfg.effectId)}  ▾"
+            textFxBtn.text = "افکت متن آیتم‌ها: ${MainMenuEffects.titleOf(activity, cfg.textEffectId)}  ▾"
         }
-        effectBtn.setOnClickListener {
-            MainMenuEffectPicker.show(activity, mode, cfg) { id ->
+        penBtn.setOnClickListener {
+            MainMenuEffectPicker.show(activity, mode, cfg, false) { id ->
                 cfg = cfg.copy(effectId = id)
                 refreshEffectLabel()
                 refreshPreview()
             }
         }
+        textFxBtn.setOnClickListener {
+            MainMenuEffectPicker.show(activity, mode, cfg, true) { id ->
+                cfg = cfg.copy(textEffectId = id)
+                refreshEffectLabel()
+                refreshPreview()
+            }
+        }
         refreshEffectLabel()
-        col.addView(effectBtn, LinearLayout.LayoutParams(-1, -2))
+        col.addView(penBtn, LinearLayout.LayoutParams(-1, -2))
+        col.addView(textFxBtn, LinearLayout.LayoutParams(-1, -2))
+        seek(
+            "سایهٔ متن (مثل زیرنویس)", 0, 8, cfg.shadowSize,
+            { v -> if (v == 0) "بدون سایه" else "$v" }
+        ) { v ->
+            cfg = cfg.copy(shadowSize = v)
+            refreshPreview()
+        }
+        switch("جعبهٔ پس‌زمینه پشت متن (مثل زیرنویس)", cfg.boxEnabled) { on ->
+            cfg = cfg.copy(boxEnabled = on)
+            refreshPreview()
+        }
+        seek("شفافیت جعبه", 10, 100, cfg.boxOpacity, { v -> "$v٪" }) { v ->
+            cfg = cfg.copy(boxOpacity = v)
+            refreshPreview()
+        }
 
         // ===================== رنگ =====================
         section("🎨 رنگ آیتم‌ها")

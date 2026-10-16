@@ -36,8 +36,15 @@ enum class MenuColorMode(val key: String, val title: String) {
 }
 
 data class MainMenuConfig(
-    /** شناسهٔ جلوه؛ ساختار آن در [MainMenuSettings] توضیح داده شده است. */
+    /** قلمی که زیر هر آیتم کشیده می‌شود ("pen:…")؛ none یعنی بدون قلم. */
     val effectId: String = MainMenuSettings.EFFECT_NONE,
+    /** افکت روی خودِ متن آیتم‌ها: "tx:…" (جلوهٔ ثابت) یا "sub:…" (افکت زیرنویس فیلم، متحرک). */
+    val textEffectId: String = MainMenuSettings.EFFECT_NONE,
+    /** سایهٔ پشت متن (۰ تا ۸) مثل تنظیم سایهٔ زیرنویس. */
+    val shadowSize: Int = 0,
+    /** جعبهٔ پس‌زمینه پشت متن آیتم‌ها مثل زیرنویس؛ شفافیت ۰ تا ۱۰۰٪. */
+    val boxEnabled: Boolean = false,
+    val boxOpacity: Int = 60,
     val colorMode: MenuColorMode = MenuColorMode.THEME_SYNC,
     val solidColor: Int = MainMenuSettings.DEFAULT_SOLID_COLOR,
     val paletteId: String = MainMenuSettings.DEFAULT_PALETTE_ID,
@@ -134,8 +141,19 @@ object MainMenuSettings {
         val colorMode = MenuColorMode.values()
             .firstOrNull { it.key == p.getString(k(mode, "color_mode"), null) }
             ?: MenuColorMode.THEME_SYNC
+        var pen = p.getString(k(mode, "effect"), EFFECT_NONE) ?: EFFECT_NONE
+        var textFx = p.getString(k(mode, "text_effect"), EFFECT_NONE) ?: EFFECT_NONE
+        // سازگاری با نسخهٔ قبل: جلوهٔ متنی که در فیلد قلم ذخیره شده بود به فیلد خودش می‌رود
+        if (!pen.startsWith(PREFIX_PEN) && pen != EFFECT_NONE) {
+            if (textFx == EFFECT_NONE) textFx = pen
+            pen = EFFECT_NONE
+        }
         return MainMenuConfig(
-            effectId = p.getString(k(mode, "effect"), EFFECT_NONE) ?: EFFECT_NONE,
+            effectId = pen,
+            textEffectId = textFx,
+            shadowSize = p.getInt(k(mode, "shadow"), 0).coerceIn(0, 8),
+            boxEnabled = p.getBoolean(k(mode, "box"), false),
+            boxOpacity = p.getInt(k(mode, "box_opacity"), 60).coerceIn(0, 100),
             colorMode = colorMode,
             solidColor = p.getInt(k(mode, "solid_color"), DEFAULT_SOLID_COLOR),
             paletteId = p.getString(k(mode, "palette"), DEFAULT_PALETTE_ID) ?: DEFAULT_PALETTE_ID,
@@ -156,6 +174,10 @@ object MainMenuSettings {
     fun save(c: Context, mode: MainMenuMode, cfg: MainMenuConfig) {
         prefs(c).edit().apply {
             putString(k(mode, "effect"), cfg.effectId)
+            putString(k(mode, "text_effect"), cfg.textEffectId)
+            putInt(k(mode, "shadow"), cfg.shadowSize.coerceIn(0, 8))
+            putBoolean(k(mode, "box"), cfg.boxEnabled)
+            putInt(k(mode, "box_opacity"), cfg.boxOpacity.coerceIn(0, 100))
             putString(k(mode, "color_mode"), cfg.colorMode.key)
             putInt(k(mode, "solid_color"), cfg.solidColor)
             putString(k(mode, "palette"), cfg.paletteId)

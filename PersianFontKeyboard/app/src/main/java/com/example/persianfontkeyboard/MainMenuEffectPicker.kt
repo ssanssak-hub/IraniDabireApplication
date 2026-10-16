@@ -28,10 +28,12 @@ object MainMenuEffectPicker {
         val preview: MainMenuPreviewView?
     ) : RecyclerView.ViewHolder(root)
 
+    /** @param forText true = افکت متن آیتم‌ها؛ false = قلم زیر آیتم‌ها */
     fun show(
         activity: AppCompatActivity,
         mode: MainMenuMode,
         cfg: MainMenuConfig,
+        forText: Boolean,
         onPicked: (String) -> Unit
     ) {
         if (activity.isFinishing) return
@@ -43,7 +45,9 @@ object MainMenuEffectPicker {
         val rows = ArrayList<Row>()
         rows.add(Row.Item(MainMenuEffects.NONE))
         var lastGroup = ""
-        for (e in MainMenuEffects.forMode(activity, mode)) {
+        val choices = if (forText) MainMenuEffects.textChoices(mode) else MainMenuEffects.penChoices(activity, mode)
+        val currentId = if (forText) cfg.textEffectId else cfg.effectId
+        for (e in choices) {
             if (e.group != lastGroup) {
                 rows.add(Row.Header(e.group))
                 lastGroup = e.group
@@ -102,9 +106,12 @@ object MainMenuEffectPicker {
                 when (val row = rows[position]) {
                     is Row.Header -> holder.title?.text = row.title
                     is Row.Item -> {
-                        val selected = row.effect.id == cfg.effectId
+                        val selected = row.effect.id == currentId
                         holder.title?.text = row.effect.title
-                        holder.preview?.setConfig(cfg.copy(effectId = row.effect.id))
+                        holder.preview?.setConfig(
+                            if (forText) cfg.copy(textEffectId = row.effect.id, effectId = MainMenuSettings.EFFECT_NONE)
+                            else cfg.copy(effectId = row.effect.id, textEffectId = MainMenuSettings.EFFECT_NONE)
+                        )
                         holder.root.background = ui.rounded(
                             activity,
                             ui.withAlpha(primary, if (selected) 36 else 0),
@@ -135,7 +142,7 @@ object MainMenuEffectPicker {
         }
 
         val created = AlertDialog.Builder(activity)
-            .setTitle("انتخاب جلوه")
+            .setTitle(if (forText) "افکت متن آیتم‌ها" else "قلم زیر آیتم‌ها")
             .setView(box)
             .setNegativeButton("بستن", null)
             .create()

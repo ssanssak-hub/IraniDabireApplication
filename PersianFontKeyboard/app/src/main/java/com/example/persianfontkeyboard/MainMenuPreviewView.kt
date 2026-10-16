@@ -63,30 +63,29 @@ class MainMenuPreviewView(context: Context, sample: String = "نمونهٔ آی�
     private fun restartMotion() {
         stopMotion()
         val c = cfg ?: return
-        if (!isAttachedToWindow || !MainMenuEffects.isAnimated(c.effectId)) return
+        if (!isAttachedToWindow) return
         startMs = SystemClock.uptimeMillis()
-        if (c.effectId.startsWith(MainMenuSettings.PREFIX_PEN)) {
+        if (MainMenuEffects.isAnimated(c.effectId)) {
             ticking = true
             post(tick)
-        } else {
-            val fx = MainMenuEffects.subtitleOf(c.effectId) ?: return
-            fxCancelled = false
-            val title = label.text.toString()
-            fun launch() {
-                if (fxCancelled || !isAttachedToWindow) return
-                label.text = title
-                WelcomeIconEffects.reset(label, 1f)
-                val a = WelcomeTextEffects.build(label, fx)
-                a.addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        if (!fxCancelled) postDelayed({ launch() }, 900L)
-                    }
-                })
-                fxAnim = a
-                a.start()
-            }
-            launch()
         }
+        val fx = MainMenuEffects.subtitleOf(c.textEffectId) ?: return
+        fxCancelled = false
+        val title = label.text.toString()
+        fun launch() {
+            if (fxCancelled || !isAttachedToWindow) return
+            label.text = title
+            WelcomeIconEffects.reset(label, 1f)
+            val a = WelcomeTextEffects.build(label, fx)
+            a.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!fxCancelled) postDelayed({ launch() }, 900L)
+                }
+            })
+            fxAnim = a
+            a.start()
+        }
+        launch()
     }
 
     private fun stopMotion() {

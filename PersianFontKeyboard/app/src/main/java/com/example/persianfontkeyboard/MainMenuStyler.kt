@@ -159,7 +159,8 @@ object MainMenuStyler {
     private fun startAnim(rv: RecyclerView) {
         val live = lives[rv] ?: return
         val cfg = live.cfg ?: return
-        if (live.mode != MainMenuMode.ANIMATED || !MainMenuEffects.isAnimated(cfg.effectId)) return
+        if (live.mode != MainMenuMode.ANIMATED) return
+        if (!MainMenuEffects.isAnimated(cfg.effectId) && !MainMenuEffects.isAnimated(cfg.textEffectId)) return
         if (live.running) return
         live.running = true
         live.startMs = SystemClock.uptimeMillis()
@@ -199,7 +200,7 @@ object MainMenuStyler {
 
     private fun startTextFx(rv: RecyclerView, live: Live, tv: TextView, position: Int) {
         val cfg = live.cfg ?: return
-        val fx = MainMenuEffects.subtitleOf(cfg.effectId) ?: return
+        val fx = MainMenuEffects.subtitleOf(cfg.textEffectId) ?: return
         stopTextFx(tv)
         val state = TextFx(tv.text?.toString().orEmpty())
         textFx[tv] = state
@@ -385,12 +386,11 @@ object MainMenuStyler {
             }
         }
 
-        if (cfg.effectId.startsWith(MainMenuSettings.PREFIX_TEXT)) {
-            MainMenuEffects.applyTextEffect(
-                tv, cfg.effectId, accentColor(context, cfg, position),
-                context.resources.displayMetrics.density
-            )
+        val density = context.resources.displayMetrics.density
+        if (cfg.textEffectId.startsWith(MainMenuSettings.PREFIX_TEXT)) {
+            MainMenuEffects.applyTextEffect(tv, cfg.textEffectId, accentColor(context, cfg, position), density)
         }
+        MainMenuEffects.applySubtitleLook(tv, cfg, density)
 
         if (!cfg.showIcons) {
             tv.setCompoundDrawablesRelative(null, null, null, null)
