@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "9997034788-7ufl4ne9blfd86f2v1taoob02sf2tr83.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "irani.script.keyboards",
+            "certificate_hash": "a4599c85efccb176061e2abe7acc43311c12fd0b"
+          }
+        },
+        {
           "client_id": "9997034788-rg29igfvsrnq7met7okjcm374avb25ka.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
