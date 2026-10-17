@@ -23,9 +23,20 @@ object AdminUsers {
     private fun adminUid(): String =
         AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
 
-    private suspend fun idToken(): String =
-        AuthRepository.currentUser()?.getIdToken(true)?.await()?.token
-            ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+    /**
+     * توکن ورود ادمین. عمداً forceRefresh=false: با true هر بار یک درخواست جدا به سرور توکن گوگل
+     * (securetoken) زده می‌شد که روی بعضی شبکه‌ها خطای «An internal error has occurred [Json c...]» می‌داد.
+     * توکن کش‌شده تا یک ساعت معتبر است و Firebase خودش در صورت انقضا تمدیدش می‌کند.
+     * اگر توکن گرفته نشد null برمی‌گرداند تا مسیر پشتیبان (Firestore) استفاده شود.
+     */
+    private suspend fun idTokenOrNull(): String? =
+        try {
+            AuthRepository.currentUser()?.getIdToken(false)?.await()?.token
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
 
     /** فقط وقتی به مسیر پشتیبان می‌رویم که مشکل از دسترس‌نبودن سرور باشد، نه رد شدن درخواست. */
     private fun shouldFallback(e: EmailServer.ServerException) =
@@ -36,10 +47,11 @@ object AdminUsers {
         val me = adminUid()
         val targets = uids.filter { it != me }
         if (targets.isEmpty()) return
-        val token = idToken()
+        val token = idTokenOrNull()
 
         val fallback = ArrayList<String>()
         for (uid in targets) {
+            if (token == null) { fallback.add(uid); continue }
             try {
                 EmailServer.disableUser(token, uid, disabled)
             } catch (e: EmailServer.ServerException) {
@@ -83,10 +95,11 @@ object AdminUsers {
         val me = adminUid()
         val targets = users.filter { it.first != me }
         if (targets.isEmpty()) return 0
-        val token = idToken()
+        val token = idTokenOrNull()
 
         val fallback = ArrayList<Pair<String, Map<String, Any>>>()
         for ((uid, info) in targets) {
+            if (token == null) { fallback.add(uid to info); continue }
             try {
                 EmailServer.deleteUser(
                     token, uid,
