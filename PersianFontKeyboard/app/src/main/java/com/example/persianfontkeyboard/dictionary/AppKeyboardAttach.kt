@@ -177,6 +177,12 @@ class AppKeyboardAttach(
             "select_all" -> e.setSelection(0, e.length())
             "cursor_start" -> e.setSelection(0)
             "cursor_end" -> e.setSelection(e.length())
+            else -> {
+                // میانبرهای درج نویسه: . , ' / () : {} [] | - +
+                ShortcutsManager.insertTextFor(key.removePrefix(ShortcutsManager.ACT_PREFIX))?.let { text ->
+                    EditActions.insertShortcutText(e, text)
+                }
+            }
         }
     }
 
