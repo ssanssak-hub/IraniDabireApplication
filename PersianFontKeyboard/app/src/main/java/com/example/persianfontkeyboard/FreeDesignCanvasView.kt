@@ -66,7 +66,21 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         set(value) { field = value; invalidate() }
 
     var letterTypeface: Typeface = Typeface.DEFAULT
-    var letterColor: Int = Color.BLACK
+    /**
+     * رنگ‌بندی حروف: تک‌رنگ، رنگین‌کمان، چندرنگی (پالت) یا تصادفی؛ همان گزینه‌های رنگ قلم.
+     * در حالت غیرتک‌رنگ، رنگ حروف به‌ترتیب نویسه‌ها در طول متن عوض می‌شود.
+     */
+    var letterStyle: PenColorStyle = PenColorStyle.solid(Color.BLACK)
+        set(value) {
+            field = value
+            synchronized(letterLock) { letterCacheKey = null; letterCacheLines = emptyList() }
+            invalidate()
+        }
+
+    /** رنگ پایهٔ حروف؛ در حالت تک‌رنگ همان رنگ انتخابی و در بقیه اولین رنگ طیف. */
+    var letterColor: Int
+        get() = if (letterStyle.isSolid()) letterStyle.color else letterStyle.firstColor()
+        set(value) { letterStyle = PenColorStyle.solid(value) }
     var letterSizePx: Float = 96f
         set(value) { field = value.coerceAtLeast(12f); invalidate() }
     var letterAlpha: Int = 255
@@ -858,6 +872,68 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun uiScale(): Float = resources.displayMetrics.density * 2.4f
 
+    /**
+     * رنگین‌کمان، چندرنگی و تصادفی برای حروف: هر نویسه رنگ خودش را می‌گیرد.
+     * نشانه‌های ترکیبی (اعراب و ...) و نویسه‌های بعدی جانشین همرنگ نویسهٔ پایه می‌مانند
+     * و فاصله‌ها شمرده نمی‌شوند؛ شمارش از ابتدای کل متن ادامه دارد تا خطوط جدید هم هماهنگ باشند.
+     */
+    private fun applyLetterStyleSpans(styled: android.text.SpannableStringBuilder, fullText: String, lineStart: Int, alpha: Int) {
+        val st = letterStyle
+        if (st.isSolid() || styled.isEmpty()) return
+        var index = 0
+        run {
+            var k = 0
+            while (k < lineStart && k < fullText.length) {
+                val cp = fullText.codePointAt(k)
+                if (!Character.isWhitespace(cp) && !isMarkCodePoint(cp)) index++
+                k += Character.charCount(cp)
+            }
+        }
+        val step = when (st.kind) {
+            PenColorStyle.Kind.RAINBOW -> 58f
+            PenColorStyle.Kind.PALETTE -> 120f
+            else -> 14f
+        }
+        var i = 0
+        var spanStart = -1
+        var spanColor = 0
+        fun flush(end: Int) {
+            if (spanStart >= 0 && end > spanStart) {
+                styled.setSpan(
+                    android.text.style.ForegroundColorSpan(
+                        (spanColor and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
+                    ),
+                    spanStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            spanStart = -1
+        }
+        while (i < styled.length) {
+            val cp = Character.codePointAt(styled, i)
+            val n = Character.charCount(cp)
+            if (Character.isWhitespace(cp)) {
+                flush(i)
+            } else if (isMarkCodePoint(cp) && spanStart >= 0) {
+                // همرنگ نویسهٔ پایه
+            } else {
+                flush(i)
+                spanStart = i
+                spanColor = st.colorAt(index * step)
+                index++
+            }
+            i += n
+        }
+        flush(styled.length)
+    }
+
+    private fun isMarkCodePoint(cp: Int): Boolean {
+        val t = Character.getType(cp)
+        return t == Character.NON_SPACING_MARK.toInt() ||
+            t == Character.COMBINING_SPACING_MARK.toInt() ||
+            t == Character.ENCLOSING_MARK.toInt() ||
+            cp == 0x200D || cp == 0x200C || (cp in 0xFE00..0xFE0F) || cp == 0x202E || cp == 0x202C
+    }
+
     private fun buildLines(text: String, size: Float, outline: Boolean = false): List<StaticLayout> {
         val scale = uiScale()
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -890,7 +966,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             3 -> Layout.Alignment.ALIGN_NORMAL
             else -> if (rtlLetters) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
         }
+        var consumed = 0
         return text.split('\n').map { raw ->
+            val lineStartOffset = consumed
+            consumed += raw.length + 1
             val line = if (raw.isEmpty()) " " else raw
             val styled = android.text.SpannableStringBuilder(line)
             val st = if (outline) textSettings.copy(colorEffect = 0, highlight = false, decoration = 0, textAlpha = 100) else textSettings
@@ -898,6 +977,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 styled, st, if (outline) 255 else letterAlpha,
                 scale, size * line.length * 0.6f, size * 1.4f
             )
+            if (!outline) applyLetterStyleSpans(styled, text, lineStartOffset, letterAlpha)
             val b = StaticLayout.Builder.obtain(styled, 0, styled.length, tp, LAYOUT_WIDTH)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
@@ -933,7 +1013,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val maxH = h * 0.9f
 
             fun key(size: Float) =
-                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterColor|$letterAlpha|${textSettings.hashCode()}"
+                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterStyle|$letterAlpha|${textSettings.hashCode()}"
 
             var size = letterSizePx
             var lines: List<StaticLayout>

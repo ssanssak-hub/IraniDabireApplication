@@ -88,6 +88,41 @@ object ShortcutsManager {
         val iconRes: Int
     )
 
+    /** پیشوند شناسهٔ میانبرهای «درج نویسه»؛ مثلاً act:ins_dot */
+    const val INS_PREFIX = "ins_"
+
+    /**
+     * میانبرهای درج نویسه و علامت. اگر [text] دو نویسه و یک جفت پرانتز/آکولاد/کروشه باشد، هر دو با هم
+     * درج می‌شوند و مکان‌نما بینشان می‌ماند (اگر متنی انتخاب شده باشد، همان متن داخل جفت قرار می‌گیرد).
+     */
+    class InsertChar(
+        val id: String,
+        val text: String,
+        val label: String,
+        val caption: String,
+        val glyphSp: Float
+    )
+
+    val INSERT_CHARS: List<InsertChar> = listOf(
+        InsertChar("dot", ".", "نقطه ( . )", "نقطه", 26f),
+        InsertChar("comma", ",", "ویرگول انگلیسی ( , )", "ویرگول", 26f),
+        InsertChar("apostrophe", "'", "آپوستروف ( ' )", "آپوستروف", 24f),
+        InsertChar("slash", "/", "اسلش ( / )", "اسلش", 22f),
+        InsertChar("parens", "()", "پرانتز ( )", "پرانتز", 18f),
+        InsertChar("colon", ":", "دونقطه ( : )", "دونقطه", 24f),
+        InsertChar("braces", "{}", "آکولاد { }", "آکولاد", 18f),
+        InsertChar("brackets", "[]", "کروشه [ ]", "کروشه", 18f),
+        InsertChar("pipe", "|", "خط عمودی ( | )", "خط عمودی", 22f),
+        InsertChar("hyphen", "-", "خط تیره ( - )", "تیره", 24f),
+        InsertChar("plus", "+", "بعلاوه ( + )", "بعلاوه", 22f)
+    )
+
+    /** متنی که میانبر [actionId] (مثل ins_dot) درج می‌کند؛ برای میانبرهای دیگر null. */
+    fun insertTextFor(actionId: String): String? =
+        if (actionId.startsWith(INS_PREFIX)) {
+            INSERT_CHARS.firstOrNull { INS_PREFIX + it.id == actionId }?.text
+        } else null
+
     // نویسه‌های ⌫ ⏎ «خط ▶» «◀ خط» دقیقاً همان‌هایی‌اند که روی خود کیبورد کشیده می‌شوند.
     private val BUILTINS = listOf(
         Builtin("backspace", "حذف (پاک‌کردن نویسهٔ قبلی)", "حذف", "⌫", 20f, 0),
@@ -104,7 +139,7 @@ object ShortcutsManager {
         Builtin("select_all", "انتخاب همه", "همه", null, 0f, R.drawable.ic_sc_select_all),
         Builtin("cursor_start", "رفتن به ابتدای متن", "ابتدا", null, 0f, R.drawable.ic_sc_cursor_start),
         Builtin("cursor_end", "رفتن به انتهای متن", "انتها", null, 0f, R.drawable.ic_sc_cursor_end)
-    )
+    ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.text, it.glyphSp, 0) }
 
     /** این دو آیتم منو با میانبرهای «واگردانی» و «تکرار» یکی‌اند و در فهرست انتخاب تکراری نشان داده نمی‌شوند. */
     private val PICKER_HIDDEN_MENU_NAMES = setOf("nav_undo", "nav_redo")
@@ -302,6 +337,29 @@ object EditActions {
         e.setSelection((l + text.length).coerceAtMost(e.length()))
     }
 
+    /**
+     * درج نویسهٔ یک میانبر. برای جفت‌ها «()» «{}» «[]»: اگر متنی انتخاب شده باشد داخل جفت می‌رود،
+     * وگرنه جفت درج می‌شود و مکان‌نما بین دو نویسه می‌ماند.
+     */
+    fun insertShortcutText(e: EditText, text: String) {
+        val pair = text.length == 2 && (text == "()" || text == "{}" || text == "[]")
+        if (!pair) {
+            insert(e, text)
+            return
+        }
+        val (l, r) = selection(e)
+        val open = text.substring(0, 1)
+        val close = text.substring(1)
+        if (r > l) {
+            val inner = e.text.subSequence(l, r).toString()
+            e.text.replace(l, r, open + inner + close)
+            e.setSelection((l + 1 + inner.length + 1).coerceAtMost(e.length()))
+        } else {
+            e.text.replace(l, r, text)
+            e.setSelection((l + 1).coerceAtMost(e.length()))
+        }
+    }
+
     fun paste(ctx: Context, e: EditText) {
         val text = clipboardText(ctx)
         if (text == null) {
@@ -312,15 +370,22 @@ object EditActions {
     }
 }
 
-/** تاریخچهٔ واگردانی/تکرار برای کادرهای متنی صفحه‌هایی که تاریخچهٔ خودشان را ندارند. */
+/**
+ * تاریخچهٔ واگردانی/تکرار برای کادرهای متنی (صفحهٔ اصلی و کادرهای فرهنگ واژگان).
+ *
+ * - هر تغییر متن (تایپ با هر دو کیبورد، حذف، چسباندن، میانبرها و ...) ثبت می‌شود.
+ * - تایپ یا حذف پشت‌سرهمِ تک‌نویسه‌ای در یک فاصلهٔ کوتاه یک مرحله حساب می‌شود.
+ * - واگردانی/تکرار فقط بخش تغییرکرده را برمی‌گرداند، مکان‌نما را درست جابه‌جا می‌کند و
+ *   اگر وضعیتی با متن فعلی یکی باشد از آن رد می‌شود (دکمه هرگز «بی‌اثر» نمی‌ماند).
+ */
 class EditHistory(private val edit: EditText) {
 
-    private class Snap(val text: String, val caret: Int)
-
-    private val undoStack = ArrayDeque<Snap>()
-    private val redoStack = ArrayDeque<Snap>()
+    private val undoStack = ArrayDeque<String>()
+    private val redoStack = ArrayDeque<String>()
     private var last: String = edit.text.toString()
     private var restoring = false
+    private var lastPushTime = 0L
+    private var lastKind = 0 // 1 = درج، 2 = حذف، 0 = سایر
 
     init {
         edit.addTextChangedListener(object : TextWatcher {
@@ -330,33 +395,101 @@ class EditHistory(private val edit: EditText) {
                 if (restoring) return
                 val now = s?.toString() ?: ""
                 if (now == last) return
-                undoStack.addLast(Snap(last, edit.selectionStart.coerceIn(0, last.length)))
-                while (undoStack.size > 100) undoStack.removeFirst()
+                val kind = when {
+                    now.length == last.length + 1 -> 1
+                    now.length == last.length - 1 -> 2
+                    else -> 0
+                }
+                val t = System.currentTimeMillis()
+                val merge = kind != 0 && kind == lastKind && t - lastPushTime < MERGE_MS &&
+                    undoStack.isNotEmpty() && !endsWithBoundary(now, kind)
+                if (!merge) {
+                    undoStack.addLast(last)
+                    while (undoStack.size > MAX_STEPS) undoStack.removeFirst()
+                }
                 redoStack.clear()
                 last = now
+                lastKind = kind
+                lastPushTime = t
             }
         })
     }
 
+    /** پس از فاصله یا سطر جدید، مرحلهٔ تازه‌ای شروع می‌شود تا واگردانی کلمه‌به‌کلمه باشد. */
+    private fun endsWithBoundary(text: String, kind: Int): Boolean =
+        kind == 1 && text.isNotEmpty() && (text.last() == ' ' || text.last() == '\n')
+
+    fun canUndo(): Boolean = undoStack.isNotEmpty()
+
+    fun canRedo(): Boolean = redoStack.isNotEmpty()
+
+    /** پس از تغییر برنامه‌ای متن که نباید قابل‌واگردانی باشد (مثلاً بارگذاری پیش‌نویس). */
+    fun reset() {
+        undoStack.clear()
+        redoStack.clear()
+        last = edit.text.toString()
+        lastKind = 0
+    }
+
     fun undo(): Boolean {
-        val snap = undoStack.removeLastOrNull() ?: return false
-        redoStack.addLast(Snap(edit.text.toString(), edit.selectionStart.coerceAtLeast(0)))
-        restore(snap)
+        val current = edit.text.toString()
+        var target: String? = null
+        while (undoStack.isNotEmpty()) {
+            val s = undoStack.removeLast()
+            if (s != current) {
+                target = s
+                break
+            }
+        }
+        val t = target ?: return false
+        redoStack.addLast(current)
+        restore(t)
         return true
     }
 
     fun redo(): Boolean {
-        val snap = redoStack.removeLastOrNull() ?: return false
-        undoStack.addLast(Snap(edit.text.toString(), edit.selectionStart.coerceAtLeast(0)))
-        restore(snap)
+        val current = edit.text.toString()
+        var target: String? = null
+        while (redoStack.isNotEmpty()) {
+            val s = redoStack.removeLast()
+            if (s != current) {
+                target = s
+                break
+            }
+        }
+        val t = target ?: return false
+        undoStack.addLast(current)
+        restore(t)
         return true
     }
 
-    private fun restore(s: Snap) {
+    private fun restore(target: String) {
+        val cur = edit.text
+        val curStr = cur.toString()
+        var p = 0
+        val maxP = minOf(curStr.length, target.length)
+        while (p < maxP && curStr[p] == target[p]) p++
+        var q = 0
+        val maxQ = minOf(curStr.length, target.length) - p
+        while (q < maxQ && curStr[curStr.length - 1 - q] == target[target.length - 1 - q]) q++
+        // از شکستن جفت‌های جانشین (نویسه‌های بالای U+FFFF) جلوگیری می‌شود
+        if (p > 0 && p < target.length && Character.isLowSurrogate(target[p]) && Character.isHighSurrogate(target[p - 1])) p--
+        if (q > 0 && target.length - q < target.length && target.length - q > 0 &&
+            Character.isLowSurrogate(target[target.length - q]) && Character.isHighSurrogate(target[target.length - q - 1])
+        ) q--
         restoring = true
-        edit.setText(s.text)
-        edit.setSelection(s.caret.coerceIn(0, edit.length()))
-        last = s.text
-        restoring = false
+        try {
+            cur.replace(p, curStr.length - q, target.substring(p, target.length - q))
+            edit.setSelection((target.length - q).coerceIn(0, edit.length()))
+        } finally {
+            restoring = false
+        }
+        last = target
+        lastKind = 0
+    }
+
+    private companion object {
+        const val MAX_STEPS = 200
+        const val MERGE_MS = 900L
     }
 }

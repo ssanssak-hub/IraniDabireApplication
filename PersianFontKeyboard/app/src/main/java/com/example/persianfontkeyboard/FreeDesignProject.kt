@@ -116,6 +116,8 @@ object FreeDesignProject {
         root.put("letterSize", r4(canvas.letterSizePx / w))
         root.put("letterAlpha", canvas.letterAlpha)
         root.put("letterColor", canvas.letterColor)
+        root.put("letterKind", canvas.letterStyle.kind.ordinal)
+        root.put("letterPal", canvas.letterStyle.palette)
         root.put("letterGap", r4(canvas.letterGap))
         root.put("offX", r4(canvas.letterOffsetX / w))
         root.put("offY", r4(canvas.letterOffsetY / h))
@@ -340,7 +342,11 @@ object FreeDesignProject {
         val useAppFont = root.optBoolean("useAppFont", false)
 
         canvas.letterAlpha = root.optInt("letterAlpha", 255)
-        canvas.letterColor = root.optInt("letterColor", canvas.letterColor)
+        run {
+            val savedColor = root.optInt("letterColor", canvas.letterColor)
+            val savedKind = kindOf(root.optInt("letterKind", 0))
+            canvas.letterStyle = PenColorStyle(savedKind, savedColor, root.optString("letterPal", ""))
+        }
         canvas.letterGap = root.optDouble("letterGap", 0.0).toFloat()
         canvas.bgStyle = PenColorStyle(
             kindOf(root.optInt("bgKind", 0)),

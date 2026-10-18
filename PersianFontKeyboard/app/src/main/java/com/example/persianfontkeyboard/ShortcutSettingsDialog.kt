@@ -172,16 +172,23 @@ object ShortcutSettingsDialog {
                 }
             }
 
-            if (builtins.isNotEmpty()) {
+            val insertPrefix = ShortcutsManager.ACT_PREFIX + ShortcutsManager.INS_PREFIX
+            val editBuiltins = builtins.filter { !it.key.startsWith(insertPrefix) }
+            val charBuiltins = builtins.filter { it.key.startsWith(insertPrefix) }
+            if (editBuiltins.isNotEmpty()) {
                 list.addView(header("ویرایش و کیبورد"))
-                builtins.forEach { list.addView(row(it)) }
+                editBuiltins.forEach { list.addView(row(it)) }
+            }
+            if (charBuiltins.isNotEmpty()) {
+                list.addView(header("نویسه‌ها و علامت‌ها (درج در متن)"))
+                charBuiltins.forEach { list.addView(row(it)) }
             }
             if (menus.isNotEmpty()) {
                 list.addView(header("آیتم‌های منوی اصلی (خودکار با منو هماهنگ می‌شوند)"))
                 menus.forEach { list.addView(row(it)) }
             }
 
-            val order = (builtins + menus).map { it.key }
+            val order = (editBuiltins + charBuiltins + menus).map { it.key }
             AlertDialog.Builder(activity)
                 .setTitle("افزودن میانبر")
                 .setView(ScrollView(activity).apply { addView(list) })

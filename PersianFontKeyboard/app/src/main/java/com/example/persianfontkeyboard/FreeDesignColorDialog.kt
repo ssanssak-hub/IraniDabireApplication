@@ -218,8 +218,11 @@ object FreeDesignColorDialog {
             }
             box.addView(strip(FreeDesignColors.rainbowStops(), 56))
             box.addView(TextView(activity).apply {
-                text = if (mode == Mode.BACKGROUND) "پس‌زمینه با طیف رنگین‌کمان پر می‌شود."
-                else "رنگ در طول خط به‌صورت رنگین‌کمان عوض می‌شود."
+                text = when (mode) {
+                    Mode.BACKGROUND -> "پس‌زمینه با طیف رنگین‌کمان پر می‌شود."
+                    Mode.LETTER -> "رنگ حروف از نویسه‌ای به نویسهٔ بعد به‌صورت رنگین‌کمان عوض می‌شود."
+                    else -> "رنگ در طول خط به‌صورت رنگین‌کمان عوض می‌شود."
+                }
                 textSize = 12f
                 setTextColor(themed(R.attr.appSecondaryText))
                 setPadding(dp(4), dp(8), dp(4), dp(4))
@@ -242,7 +245,8 @@ object FreeDesignColorDialog {
             setPadding(dp(16), dp(18), dp(16), dp(18))
         }
         box.addView(TextView(activity).apply {
-            text = "با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند."
+            text = if (mode == Mode.LETTER) "هر نویسه یک رنگ تصادفی و متفاوت می‌گیرد."
+            else "با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند."
             textSize = 15f
             setTextColor(themed(R.attr.appText))
         })
@@ -317,11 +321,10 @@ object FreeDesignColorDialog {
             names.add("پیش‌فرض"); pages.add { defaultPage() }
         }
         names.add("تک‌رنگ"); pages.add { solidPage() }
-        if (mode != Mode.LETTER) {
-            names.add("رنگین‌کمان"); pages.add { rainbowPage() }
-            names.add("چندرنگی"); pages.add { palettePage() }
-            names.add("تصادفی"); pages.add { randomPage() }
-        }
+        // رنگین‌کمان، چندرنگی و تصادفی برای قلم، حروف و پس‌زمینه یکسان در دسترس است
+        names.add("رنگین‌کمان"); pages.add { rainbowPage() }
+        names.add("چندرنگی"); pages.add { palettePage() }
+        names.add("تصادفی"); pages.add { randomPage() }
 
         var startTab = 0
         val cur = current

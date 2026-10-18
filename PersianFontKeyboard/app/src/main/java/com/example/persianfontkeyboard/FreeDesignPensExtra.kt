@@ -126,7 +126,7 @@ object FreeDesignPensExtra {
         PenKind.PENDULUM -> size * 1.3f
         PenKind.VORTEX_TUNNEL -> size * 1.5f
         PenKind.KALEIDOSCOPE -> size * 1.7f
-        else -> 0f
+        else -> FreeDesignPensNew.stampStep(kind, size)
     }
 
     fun isStamp(kind: PenKind): Boolean = stampStep(kind, 1f) > 0f

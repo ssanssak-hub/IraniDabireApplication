@@ -50,17 +50,8 @@ class MainActivity : AppCompatActivity() {
     private var isDarkMode: Boolean = false
     private var lastFoundIndex: Int = -1
 
-    private data class EditSnapshot(
-        val text: String,
-        val selectionStart: Int,
-        val selectionEnd: Int
-    )
-
-    private val undoStack = ArrayDeque<EditSnapshot>()
-    private val redoStack = ArrayDeque<EditSnapshot>()
-
-    private var restoringHistory = false
-    private var lastSnapshotText = ""
+    /** تاریخچهٔ واگردانی/تکرار کادر متن صفحهٔ اصلی؛ برای همهٔ روش‌های ورودی و میانبرها مشترک است. */
+    private lateinit var editHistory: EditHistory
     private var fontLoadGeneration = 0
     private var systemKeyboardShown = false
 
@@ -251,19 +242,18 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.versionText).text =
             "نسخه: ${AppInfo.fullVersion}"
 
-        // ✅ پیش‌فرض روی false تنظیم شد تا ابتدا کیبورد اپلیکیشن نمایش داده شود
-        val systemKeyboardEnabled = appPrefs.getBoolean("system_keyboard_enabled", false)
-        editText.setShowSoftInputOnFocus(systemKeyboardEnabled)
+        // پیش‌فرض: فقط کیبورد اپلیکیشن. کیبورد گوشی فقط با دکمهٔ «استفاده از کیبورد گوشی» باز می‌شود
+        // (حتی اگر دسترسی به آن از منو فعال باشد، ورود به برنامه و لمس کادر آن را باز نمی‌کند).
         editText.setTextIsSelectable(true)
         editText.isFocusable = true
         editText.isFocusableInTouchMode = true
+        editText.setShowSoftInputOnFocus(false)
         editText.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !appPrefs.getBoolean("system_keyboard_enabled", false)) {
-                hideSystemKeyboard()
-            }
+            if (hasFocus) enforceAppKeyboardOnly()
         }
+        editText.setOnClickListener { enforceAppKeyboardOnly() }
         editText.requestFocus()
-        if (!systemKeyboardEnabled) hideSystemKeyboard()
+        enforceAppKeyboardOnly()
 
         val restoredText =
             savedInstanceState?.getString("editor_text")
@@ -308,7 +298,8 @@ class MainActivity : AppCompatActivity() {
 
         applyTextColor(TextColorManager.getColor(this))
 
-        lastSnapshotText = editText.text.toString()
+        // تاریخچه باید پیش از ناظر پایین ساخته شود تا هر تغییر متن به ترتیب درست ثبت شود
+        editHistory = EditHistory(editText)
 
         editText.addTextChangedListener(
             object : TextWatcher {
@@ -319,34 +310,10 @@ class MainActivity : AppCompatActivity() {
                     count: Int,
                     after: Int
                 ) {
-
-                    if (
-                        !restoringHistory &&
-                        s != null &&
-                        s.toString() != lastSnapshotText
-                    ) {
-
-                        undoStack.addLast(
-                            EditSnapshot(
-                                lastSnapshotText,
-                                start.coerceAtMost(s.length),
-                                start.coerceAtMost(s.length)
-                            )
-                        )
-
-                        while (undoStack.size > 100) {
-                            undoStack.removeFirst()
-                        }
-
-                        redoStack.clear()
-                    }
                 }
 
                 override fun afterTextChanged(s: Editable?) {
 
-                    if (!restoringHistory) {
-                        lastSnapshotText = s?.toString() ?: ""
-                    }
                     updateLineNumbers()
                     TextSettingsApplier.apply(editText, TextSettings.load(this@MainActivity))
 
@@ -714,6 +681,14 @@ class MainActivity : AppCompatActivity() {
             "cursor_end" -> {
                 ensureEditorFocused()
                 editText.setSelection(editText.length())
+            }
+            else -> {
+                // میانبرهای درج نویسه: . , ' / () : {} [] | - +
+                val id = key.removePrefix(ShortcutsManager.ACT_PREFIX)
+                ShortcutsManager.insertTextFor(id)?.let { text ->
+                    ensureEditorFocused()
+                    EditActions.insertShortcutText(editText, text)
+                }
             }
         }
     }
@@ -1147,7 +1122,9 @@ R.id.nav_backup ->
                     val newState = !item.isChecked
                     item.isChecked = newState
                     appPrefs.edit().putBoolean("system_keyboard_enabled", newState).apply()
-                    editText.setShowSoftInputOnFocus(newState)
+                    // فعال‌کردن این گزینه فقط اجازهٔ استفاده از دکمهٔ کیبورد گوشی را می‌دهد؛
+                    // کیبورد گوشی خودکار باز نمی‌شود.
+                    if (!systemKeyboardShown) editText.setShowSoftInputOnFocus(false)
 
                     if (!newState) {
                         hideSystemKeyboard()
@@ -1664,6 +1641,29 @@ R.id.nav_backup ->
         ).start()
     }
 
+    /**
+     * تا وقتی کاربر کیبورد گوشی را با دکمهٔ مخصوصش باز نکرده، کیبورد گوشی نباید بالا بیاید.
+     * بعضی گوشی‌ها کیبورد را کمی دیرتر از لمس/فوکوس باز می‌کنند؛ پس چند بار پشت‌سرهم بسته می‌شود.
+     */
+    private fun enforceAppKeyboardOnly() {
+        if (!::editText.isInitialized || systemKeyboardShown) return
+        editText.setShowSoftInputOnFocus(false)
+        hideSystemKeyboard()
+        for (delay in longArrayOf(0L, 120L, 350L)) {
+            editText.postDelayed({
+                if (!systemKeyboardShown) {
+                    editText.setShowSoftInputOnFocus(false)
+                    hideSystemKeyboard()
+                }
+            }, delay)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enforceAppKeyboardOnly()
+    }
+
     private fun hideSystemKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(editText.windowToken, 0)
@@ -1794,82 +1794,28 @@ R.id.nav_backup ->
         editText.setSelection(deleteStart.coerceIn(0, editText.length()))
     }
 
-    private fun restoreSnapshot(
-        snapshot: EditSnapshot
-    ) {
-
-        restoringHistory = true
-
-        editText.setText(
-            snapshot.text
-        )
-
-        val pos =
-            snapshot.selectionStart.coerceIn(
-                0,
-                editText.text.length
-            )
-
-        editText.setSelection(pos)
-
-        restoringHistory = false
-
-        lastSnapshotText =
-            snapshot.text
-    }
-
+    /** واگردانی آخرین تغییر متن صفحهٔ اصلی (برای آیکون میانبر، آیتم منو و ...). */
     private fun undoEdit() {
-
-        if (undoStack.isEmpty()) {
-
+        ensureEditorFocused()
+        if (!editHistory.undo()) {
             Toast.makeText(
                 this,
                 "عملی برای بازگردانی وجود ندارد",
                 Toast.LENGTH_SHORT
             ).show()
-
-            return
         }
-
-        val current =
-            EditSnapshot(
-                editText.text.toString(),
-                editText.selectionStart,
-                editText.selectionEnd
-            )
-
-        redoStack.addLast(current)
-
-        restoreSnapshot(
-            undoStack.removeLast()
-        )
     }
 
+    /** تکرار تغییری که واگردانی شده است. */
     private fun redoEdit() {
-
-        if (redoStack.isEmpty()) {
-
+        ensureEditorFocused()
+        if (!editHistory.redo()) {
             Toast.makeText(
                 this,
                 "عملی برای تکرار وجود ندارد",
                 Toast.LENGTH_SHORT
             ).show()
-
-            return
         }
-
-        val current =
-            EditSnapshot(
-                editText.text.toString(),
-                editText.selectionStart,
-                editText.selectionEnd
-            )
-
-        undoStack.addLast(current)
-
-        restoreSnapshot(
-            redoStack.removeLast()
-        )
     }
 
     override fun onSaveInstanceState(

@@ -2018,7 +2018,7 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         iconBtn(
             FreeDesignIcons.Icon.TEXT_COLOR, "رنگ حروف",
-            fill = PenColorStyle.solid(canvas.letterColor)
+            fill = canvas.letterStyle
         ) { pickLetterColor() }
         iconBtn(
             if (canvas.bgBitmap != null) FreeDesignIcons.Icon.BG_IMAGE else FreeDesignIcons.Icon.BG_COLOR,
@@ -2127,15 +2127,14 @@ class FreeDesignActivity : AppCompatActivity() {
         FreeDesignColorDialog.show(
             this,
             FreeDesignColorDialog.Mode.LETTER,
-            PenColorStyle.solid(canvas.letterColor)
+            canvas.letterStyle
         ) { style, _ ->
+            // همهٔ گزینه‌های رنگ قلم: تک‌رنگ، رنگین‌کمان، چندرنگی و تصادفی
             val selected = style ?: return@show
-            if (selected.isSolid()) {
-                canvas.letterColor = selected.color
-                markDirty()
-                canvas.invalidate()
-                buildActions()
-            }
+            canvas.letterStyle = selected
+            markDirty()
+            canvas.invalidate()
+            buildActions()
         }
     }
 

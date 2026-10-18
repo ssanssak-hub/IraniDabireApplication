@@ -70,7 +70,12 @@ enum class PenKind {
     REALISTIC_FIRE, ELECTRIC_ARC, ELECTRIC_SPARK, BLAST_BURST, FRACTURE,
     SHATTER_GLASS, PYRO_FOUNTAIN, VOLCANIC_ERUPTION, FIREWORK_TRAIL, PLASMA_JET,
     CRACKED_EARTH, SHOCKWAVE, ARC_FLASH, MAGMA_SPLASH, ROCKET_SPARK, CINDER_STORM,
-    WATER_FOUNTAIN, SMOKE_PLUME, THUNDER_BOLT, IMPACT_CRATER
+    WATER_FOUNTAIN, SMOKE_PLUME, THUNDER_BOLT, IMPACT_CRATER,
+
+    // ---------- قلم‌های تازه (FreeDesignPensNew) ----------
+    DNA_HELIX, CONSTELLATION, SOUND_WAVE, LIQUID_METAL, CIRCUIT_TRACE,
+    RIBBON_TWIST, MUSIC_NOTES, SCALE_SHIMMER,
+    BARBED_WIRE, FILM_STRIP, CHECKER_RIBBON, CROSS_STITCH, BUNTING, TRAIN_TRACK
 }
 
 object FreeDesignPens {
@@ -383,7 +388,32 @@ object FreeDesignPens {
         DesignPen("thunder_bolt", "صاعقهٔ منشعب", PenKind.THUNDER_BOLT, 0xFFFFF176.toInt()),
         DesignPen("anim_thunder_bolt", "متحرک: صاعقهٔ منشعب", PenKind.THUNDER_BOLT, 0xFFFFF176.toInt()),
         DesignPen("impact_crater", "دهانهٔ برخورد", PenKind.IMPACT_CRATER, 0xFFBCAAA4.toInt()),
-        DesignPen("anim_impact_crater", "متحرک: دهانهٔ برخورد", PenKind.IMPACT_CRATER, 0xFFBCAAA4.toInt())
+        DesignPen("anim_impact_crater", "متحرک: دهانهٔ برخورد", PenKind.IMPACT_CRATER, 0xFFBCAAA4.toInt()),
+
+        // ---------- قلم‌های تازه: هر کدام نسخهٔ ثابت و متحرک ----------
+        DesignPen("dna_helix", "مارپیچ DNA", PenKind.DNA_HELIX, 0xFF26C6DA.toInt()),
+        DesignPen("anim_dna_helix", "متحرک: مارپیچ DNA", PenKind.DNA_HELIX, 0xFF26C6DA.toInt()),
+        DesignPen("constellation", "صورت فلکی", PenKind.CONSTELLATION, 0xFF82B1FF.toInt()),
+        DesignPen("anim_constellation", "متحرک: صورت فلکی", PenKind.CONSTELLATION, 0xFF82B1FF.toInt()),
+        DesignPen("sound_wave", "موج صوتی", PenKind.SOUND_WAVE, 0xFFFF4081.toInt()),
+        DesignPen("anim_sound_wave", "متحرک: موج صوتی", PenKind.SOUND_WAVE, 0xFFFF4081.toInt()),
+        DesignPen("liquid_metal", "فلز مایع", PenKind.LIQUID_METAL, 0xFF90A4AE.toInt()),
+        DesignPen("anim_liquid_metal", "متحرک: فلز مایع", PenKind.LIQUID_METAL, 0xFF90A4AE.toInt()),
+        DesignPen("circuit_trace", "مدار الکترونیکی", PenKind.CIRCUIT_TRACE, 0xFF00E676.toInt()),
+        DesignPen("anim_circuit_trace", "متحرک: مدار الکترونیکی", PenKind.CIRCUIT_TRACE, 0xFF00E676.toInt()),
+        DesignPen("ribbon_twist", "روبان پیچان", PenKind.RIBBON_TWIST, 0xFFE91E63.toInt()),
+        DesignPen("anim_ribbon_twist", "متحرک: روبان پیچان", PenKind.RIBBON_TWIST, 0xFFE91E63.toInt()),
+        DesignPen("music_notes", "نت‌های موسیقی", PenKind.MUSIC_NOTES, 0xFF7C4DFF.toInt()),
+        DesignPen("anim_music_notes", "متحرک: نت‌های موسیقی", PenKind.MUSIC_NOTES, 0xFF7C4DFF.toInt()),
+        DesignPen("scale_shimmer", "فلس براق", PenKind.SCALE_SHIMMER, 0xFF00ACC1.toInt()),
+        DesignPen("anim_scale_shimmer", "متحرک: فلس براق", PenKind.SCALE_SHIMMER, 0xFF00ACC1.toInt()),
+        // قلم‌های ثابت تازه
+        DesignPen("barbed_wire", "سیم خاردار", PenKind.BARBED_WIRE, 0xFF78909C.toInt()),
+        DesignPen("film_strip", "نوار فیلم", PenKind.FILM_STRIP, 0xFF455A64.toInt()),
+        DesignPen("checker_ribbon", "نوار شطرنجی", PenKind.CHECKER_RIBBON, 0xFF212121.toInt()),
+        DesignPen("cross_stitch", "ضربدری‌دوزی", PenKind.CROSS_STITCH, 0xFFD81B60.toInt()),
+        DesignPen("bunting", "پرچم‌های جشن", PenKind.BUNTING, 0xFFFF7043.toInt()),
+        DesignPen("train_track", "ریل قطار", PenKind.TRAIN_TRACK, 0xFF8D6E63.toInt())
     )
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
@@ -559,7 +589,10 @@ object FreeDesignPens {
             PenKind.ENCHANTED_RIBBON, PenKind.UNICORN_SPARKLE,
             PenKind.ROTATING_CUBES, PenKind.MOBIUS_STRIP, PenKind.FRACTAL_ECHO,
             PenKind.LISSAJOUS_CURVE, PenKind.SPIROGRAPH, PenKind.PENDULUM,
-            PenKind.VORTEX_TUNNEL, PenKind.KALEIDOSCOPE -> 3_600_000L
+            PenKind.VORTEX_TUNNEL, PenKind.KALEIDOSCOPE,
+            PenKind.DNA_HELIX, PenKind.CONSTELLATION, PenKind.SOUND_WAVE, PenKind.LIQUID_METAL,
+            PenKind.CIRCUIT_TRACE, PenKind.RIBBON_TWIST, PenKind.MUSIC_NOTES,
+            PenKind.SCALE_SHIMMER -> 3_600_000L
             else -> 90L
         }
     }
@@ -922,6 +955,12 @@ object FreeDesignPens {
             PenKind.PLASMA_JET, PenKind.CRACKED_EARTH, PenKind.SHOCKWAVE, PenKind.ARC_FLASH,
             PenKind.MAGMA_SPLASH, PenKind.ROCKET_SPARK, PenKind.CINDER_STORM, PenKind.WATER_FOUNTAIN,
             PenKind.SMOKE_PLUME, PenKind.THUNDER_BOLT, PenKind.IMPACT_CRATER -> FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ قلم‌های تازه
+            PenKind.DNA_HELIX, PenKind.CONSTELLATION, PenKind.SOUND_WAVE, PenKind.LIQUID_METAL,
+            PenKind.CIRCUIT_TRACE, PenKind.RIBBON_TWIST, PenKind.MUSIC_NOTES, PenKind.SCALE_SHIMMER,
+            PenKind.BARBED_WIRE, PenKind.FILM_STRIP, PenKind.CHECKER_RIBBON, PenKind.CROSS_STITCH,
+            PenKind.BUNTING, PenKind.TRAIN_TRACK -> FreeDesignPensNew.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
 
