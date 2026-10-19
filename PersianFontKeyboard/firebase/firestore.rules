@@ -19,7 +19,6 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'contributor';
     }
     // حساب فعال = ادمین آن را غیرفعال (users/{uid}.disabled) یا حذف (deletedAccounts/{uid}) نکرده باشد.
-    // کاربرِ غیرفعال/حذف‌شده نمی‌تواند چیزی بنویسد؛ خواندنِ محتوای عمومی همچنان آزاد است.
     function isActive() {
       return signedIn()
         && !exists(/databases/$(database)/documents/deletedAccounts/$(request.auth.uid))
@@ -66,9 +65,8 @@ service cloud.firestore {
         allow delete: if isOwner(uid) || isAdmin();
       }
 
-      // نظرات (ساختار تخت؛ پاسخ‌ها parentId دارند)
+      // نظرات
       match /comments/{commentId} {
-        // سند لایکِ همین کاربر برای همین نظر
         function myLike() {
           return /databases/$(database)/documents/words/$(wordId)/comments/$(commentId)/likes/$(request.auth.uid);
         }
@@ -84,11 +82,9 @@ service cloud.firestore {
                           || (request.resource.data.parentId is string && request.resource.data.parentId.size() <= 40))
                       && (!('replyToName' in request.resource.data)
                           || (request.resource.data.replyToName is string && request.resource.data.replyToName.size() <= 60))
-                      // شمارندهٔ لایک همیشه از صفر شروع می‌شود
                       && (!('likeCount' in request.resource.data) || request.resource.data.likeCount == 0)
                       && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
 
-        // لایک‌کردن: فقط فیلد likeCount و فقط ±۱ و فقط هماهنگ با ساخت/حذف سند likes/{uid} در همان تراکنش
         allow update: if signedIn()
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
                       && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved'
@@ -102,7 +98,7 @@ service cloud.firestore {
 
         allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
 
-        // لایک نظر: likes/{uid}
+        // لایک نظر
         match /likes/{uid} {
           allow read: if signedIn();
           allow create: if isOwner(uid)
@@ -120,8 +116,6 @@ service cloud.firestore {
                     && request.resource.data.role == 'user'
                     && !('disabled' in request.resource.data)
                     && !exists(/databases/$(database)/documents/deletedAccounts/$(userId));
-      // کاربر نمی‌تواند نقش یا وضعیت «غیرفعال» خودش را عوض کند؛ ادمین می‌تواند
-      // (ارتقا به مشارکت‌کننده، غیرفعال/فعال‌کردن اکانت)
       allow update: if (isOwner(userId)
                         && request.resource.data.role == resource.data.role
                         && request.resource.data.uid == resource.data.uid
@@ -129,7 +123,7 @@ service cloud.firestore {
                     || isAdmin();
       allow delete: if isOwner(userId) || isAdmin();
 
-      // پشتیبان خصوصی دیکشنری‌های شخصی (همگام‌سازی چند گوشی)
+      // پشتیبان خصوصی
       match /backups/{backupId} {
         allow read, write: if isOwner(userId);
         match /chunks/{chunkId} {
@@ -146,7 +140,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // «سنگ‌قبر» حساب‌های حذف‌شده توسط ادمین: ادمین می‌سازد؛ برنامهٔ خودِ کاربر با دیدنش حساب را کامل پاک می‌کند.
+    // سنگ‌قبر حساب‌های حذف‌شده
     match /deletedAccounts/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isAdmin();
@@ -171,20 +165,25 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // دیکشنری‌های قابل‌دانلود (سندهای دستی ادمین یا انتشار کاربران با chunk)
+    // 🌟 دیکشنری‌های قابل‌دانلود (ترکیب قوانین شما و امنیت کلود)
     match /dictionaries/{dictId} {
       allow read: if resource.data.status == 'approved'
                   || isAdmin()
                   || (signedIn() && resource.data.authorId == request.auth.uid);
+      
       allow create: if isActive()
                     && request.resource.data.authorId == request.auth.uid
+                    && (!('fileId' in request.resource.data) || request.resource.data.fileId == dictId)
                     && (request.resource.data.status == 'pending'
                         || (isAdmin() && request.resource.data.status == 'approved'));
-      // ادمین تأیید/رد می‌کند؛ سازنده تا وقتی وضعیت تغییر نکند می‌تواند ویرایش کند
+      
       allow update: if isAdmin()
-                    || (signedIn()
+                    || (isActive()
                         && resource.data.authorId == request.auth.uid
-                        && request.resource.data.status == resource.data.status);
+                        && request.resource.data.authorId == resource.data.authorId
+                        && request.resource.data.get('fileId', null) == resource.data.get('fileId', null)
+                        && request.resource.data.status == 'pending');
+      
       allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
 
       match /chunks/{chunkId} {
@@ -208,9 +207,7 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
     }
 
-    // صندوق ورودی: notifications/{userId}/items/{notifId}
-    // هر کاربر واردشده می‌تواند برای دیگران اعلان بسازد (پاسخ به نظر و ...) ولی فقط با fromUid واقعی خودش؛
-    // خواندن، علامت خوانده‌شدن و حذف فقط برای صاحب صندوق.
+    // صندوق ورودی
     match /notifications/{userId}/items/{notifId} {
       allow read: if isOwner(userId);
       allow create: if isActive()
@@ -224,7 +221,6 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
-    // [[ADMINMSG-BEGIN]]
     // پیام مستقیم کاربر به ادمین
     match /adminMessages/{messageId} {
       allow read: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
@@ -235,12 +231,10 @@ service cloud.firestore {
                     && request.resource.data.text.size() <= 1000
                     && request.resource.data.status == 'open'
                     && request.resource.data.reply == '';
-      // فقط ادمین پاسخ می‌دهد و فقط این چهار فیلد
       allow update: if isAdmin()
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['reply', 'repliedAt', 'repliedBy', 'status']);
       allow delete: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
     }
-    // [[ADMINMSG-END]]
   }
 }
