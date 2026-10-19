@@ -1,7 +1,10 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -31,7 +34,7 @@ import androidx.core.content.ContextCompat
 class ShortcutKeyView(
     context: Context,
     private val item: ShortcutsManager.Shortcut,
-    private val showCaption: Boolean
+    private val displayStyle: Int
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
@@ -69,9 +72,47 @@ class ShortcutKeyView(
 
     private val icon: Drawable? = if (item.glyph != null) null else buildIcon()
 
+    /** ظاهر منو اصلی برای نام دکمه، اگر کاربر «نوار میانبرها» را در تنظیمات منو تیک زده باشد. */
+    private val look = MainMenuApply.paintLook(context, MenuTarget.SHORTCUT_BAR)
+
     init {
         isFocusable = false
         isFocusableInTouchMode = false
+        look?.let { l ->
+            if (l.typeface != null) {
+                captionPaint.typeface = Typeface.create(l.typeface, if (l.bold) Typeface.BOLD else Typeface.NORMAL)
+            } else if (l.bold) {
+                captionPaint.typeface = Typeface.DEFAULT_BOLD
+            }
+            l.solidColor?.let {
+                captionPaint.color = it
+                captionPaint.alpha = 255
+            }
+            if (l.shadowRadius > 0f) {
+                captionPaint.setShadowLayer(
+                    l.shadowRadius, l.shadowRadius * 0.6f, l.shadowRadius * 0.6f, 0xCC000000.toInt()
+                )
+            }
+        }
+    }
+
+    /** نام میانبر را وسط [centerY] می‌کشد؛ اگر جا نباشد کوچک و در نهایت کوتاه می‌شود. */
+    private fun drawCaption(canvas: Canvas, rect: RectF, centerY: Float, baseSp: Float) {
+        val maxW = rect.width() - 6f * density
+        var size = baseSp
+        captionPaint.textSize = sp(size)
+        while (captionPaint.measureText(item.caption) > maxW && size > 6.5f) {
+            size -= 0.5f
+            captionPaint.textSize = sp(size)
+        }
+        val text = TextUtils.ellipsize(item.caption, captionPaint, maxW, TextUtils.TruncateAt.END).toString()
+        val w = captionPaint.measureText(text)
+        val g = look?.gradient
+        captionPaint.shader = if (g != null && w > 0f) {
+            LinearGradient(rect.centerX() - w / 2f, 0f, rect.centerX() + w / 2f, 0f, g, null, Shader.TileMode.CLAMP)
+        } else null
+        val fm = captionPaint.fontMetrics
+        canvas.drawText(text, rect.centerX(), centerY - (fm.ascent + fm.descent) / 2f, captionPaint)
     }
 
     private fun buildIcon(): Drawable? {
@@ -99,32 +140,37 @@ class ShortcutKeyView(
         canvas.drawRoundRect(rect, radius, radius, if (isPressed) pressedPaint else keyPaint)
         canvas.drawRoundRect(rect, radius, radius, strokePaint)
 
-        val captionHeight = if (showCaption) 12f * density else 0f
+        val showMain = displayStyle != ShortcutsManager.STYLE_TEXT
+        val showText = displayStyle != ShortcutsManager.STYLE_ICON
+        val both = displayStyle == ShortcutsManager.STYLE_BOTH
+
+        val captionHeight = if (both) 12f * density else 0f
         val contentBottom = rect.bottom - captionHeight
         val centerY = (rect.top + contentBottom) / 2f
 
-        val glyph = item.glyph
-        if (glyph != null) {
-            val fm = glyphPaint.fontMetrics
-            canvas.drawText(glyph, rect.centerX(), centerY - (fm.ascent + fm.descent) / 2f, glyphPaint)
-        } else if (icon != null) {
-            val size = (minOf(rect.width(), contentBottom - rect.top) * 0.56f).toInt().coerceAtLeast(1)
-            val cx = rect.centerX().toInt()
-            val cy = centerY.toInt()
-            icon.setBounds(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
-            icon.draw(canvas)
+        if (showMain) {
+            val glyph = item.glyph
+            if (glyph != null) {
+                val fm = glyphPaint.fontMetrics
+                canvas.drawText(glyph, rect.centerX(), centerY - (fm.ascent + fm.descent) / 2f, glyphPaint)
+            } else if (icon != null) {
+                val size = (minOf(rect.width(), contentBottom - rect.top) * 0.56f).toInt().coerceAtLeast(1)
+                val cx = rect.centerX().toInt()
+                val cy = centerY.toInt()
+                icon.setBounds(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
+                icon.draw(canvas)
+            }
         }
 
-        if (showCaption) {
-            val text = TextUtils.ellipsize(
-                item.caption,
-                captionPaint,
-                rect.width() - 4f * density,
-                TextUtils.TruncateAt.END
-            ).toString()
-            val fm = captionPaint.fontMetrics
-            val baseline = rect.bottom - captionHeight / 2f - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(text, rect.centerX(), baseline, captionPaint)
+        if (showText) {
+            if (both) {
+                drawCaption(canvas, rect, rect.bottom - captionHeight / 2f, 8.5f)
+            } else {
+                // فقط متن: نام در وسط دکمه و کمی درشت‌تر
+                captionPaint.isFakeBoldText = true
+                drawCaption(canvas, rect, rect.centerY(), 10.5f)
+                captionPaint.isFakeBoldText = false
+            }
         }
     }
 }
@@ -150,12 +196,41 @@ class ShortcutBar @JvmOverloads constructor(
         layoutDirection = View.LAYOUT_DIRECTION_LTR
     }
 
+    private var lastItems: List<ShortcutsManager.Shortcut> = emptyList()
+    private var lastMaxRows = 2
+    private var lastOnClick: ((ShortcutsManager.Shortcut) -> Unit)? = null
+
+    // با هر تغییر «سبک نمایش» (از تنظیمات یا با نگه‌داشتن ۵ ثانیه‌ای) نوار خودش دوباره ساخته می‌شود
+    private var styleListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (styleListener == null) {
+            styleListener = ShortcutsManager.addStyleListener(context) { rebind() }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        styleListener?.let { ShortcutsManager.removeStyleListener(context, it) }
+        styleListener = null
+    }
+
+    private fun rebind() {
+        val cb = lastOnClick ?: return
+        if (lastItems.isEmpty()) return
+        bind(lastItems, ShortcutsManager.load(context), lastMaxRows, cb)
+    }
+
     fun bind(
         items: List<ShortcutsManager.Shortcut>,
         cfg: ShortcutsManager.Config,
         maxGridRows: Int = 2,
         onClick: (ShortcutsManager.Shortcut) -> Unit
     ) {
+        lastItems = items
+        lastMaxRows = maxGridRows
+        lastOnClick = onClick
         removeAllViews()
         if (items.isEmpty()) return
 
@@ -163,9 +238,11 @@ class ShortcutBar @JvmOverloads constructor(
         val cellH = cellW + if (cfg.showLabels) dp(13) else 0
 
         fun makeKey(item: ShortcutsManager.Shortcut, action: () -> Unit): ShortcutKeyView =
-            ShortcutKeyView(context, item, cfg.showLabels).apply {
+            ShortcutKeyView(context, item, cfg.displayStyle).apply {
                 contentDescription = item.label
                 TooltipCompat.setTooltipText(this, item.label)
+                // ۵ ثانیه نگه‌داشتن: سبک نمایش بین آیکون و متن عوض می‌شود
+                StyleHold.attach(this)
                 setOnClickListener {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     action()
@@ -238,7 +315,7 @@ class ShortcutBar @JvmOverloads constructor(
                     onClick(item)
                 }
             }
-            row.addView(ShortcutKeyView(context, item, false), LayoutParams(dp(40), dp(40)))
+            row.addView(ShortcutKeyView(context, item, ShortcutsManager.STYLE_ICON), LayoutParams(dp(40), dp(40)))
             row.addView(
                 TextView(context).apply {
                     text = item.label

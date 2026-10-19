@@ -57,7 +57,7 @@ object ChangelogHelper {
             )
         }
 
-        loadingDialog.show()
+        MainMenuApply.show(loadingDialog, MenuTarget.CHANGELOG)
 
         // ✅ مرحله ۲: در پس‌زمینه داده رو بگیر
         loadRelease(activity, tag) { release ->
@@ -91,7 +91,7 @@ object ChangelogHelper {
             )
         }
 
-        dialog.show()
+        MainMenuApply.show(dialog, MenuTarget.CHANGELOG)
     }
 
     private fun showContentDialog(activity: Activity, release: Release) {
@@ -113,7 +113,7 @@ object ChangelogHelper {
             }
         }
 
-        dialog.show()
+        MainMenuApply.show(dialog, MenuTarget.CHANGELOG)
     }
 
     private fun buildLoadingView(context: Context): View {
@@ -204,10 +204,12 @@ object ChangelogHelper {
 
         val eyebrow = text(context, "📝  CHANGE LOG", 11f, true)
         eyebrow.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        eyebrow.tag = MainMenuApply.KEEP_COLOR
         header.addView(eyebrow)
 
         val title = text(context, "تغییرات نسخه ${release.tag.removePrefix("v")}", 22f, true)
         title.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        title.tag = MainMenuApply.KEEP_COLOR
         title.setPadding(0, dp(context, 5), 0, 0)
         header.addView(title)
 
@@ -218,6 +220,7 @@ object ChangelogHelper {
             false
         )
         subtitle.setTextColor(0xCCFFFFFF.toInt())
+        subtitle.tag = MainMenuApply.KEEP_COLOR
         subtitle.setPadding(0, dp(context, 5), 0, 0)
         header.addView(subtitle)
 
@@ -226,6 +229,7 @@ object ChangelogHelper {
 
         val badge = text(context, "✓  $total تغییر ثبت‌شده", 11f, true)
         badge.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        badge.tag = MainMenuApply.KEEP_COLOR
         badge.gravity = Gravity.CENTER
         badge.setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7))
         badge.background = roundedBackground(context, 0x33FFFFFF, 50)

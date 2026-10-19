@@ -274,6 +274,7 @@ object MenuActionsHelper {
 
         header.addView(
             text(activity, emoji, 24f, color = 0xFFFFFFFF.toInt(), rtl = false).apply {
+                tag = MainMenuApply.KEEP_COLOR
                 gravity = Gravity.CENTER
             },
             LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40))
@@ -283,10 +284,15 @@ object MenuActionsHelper {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 12), 0, 0, 0)
         }
-        titleBox.addView(text(activity, title, 16f, bold = true, color = 0xFFFFFFFF.toInt()))
+        titleBox.addView(
+            text(activity, title, 16f, bold = true, color = 0xFFFFFFFF.toInt()).apply {
+                tag = MainMenuApply.KEEP_COLOR
+            }
+        )
         if (!subtitle.isNullOrEmpty()) {
             titleBox.addView(
                 text(activity, subtitle, 11f, color = 0xCCFFFFFF.toInt()).apply {
+                    tag = MainMenuApply.KEEP_COLOR
                     setPadding(0, dp(activity, 3), 0, 0)
                 }
             )
@@ -319,6 +325,7 @@ object MenuActionsHelper {
             isAllCaps = false
             textSize = 12f
             setTextColor(0xFFFFFFFF.toInt())
+            tag = MainMenuApply.KEEP_COLOR
             minHeight = 0
             minWidth = 0
             backgroundTintList = ColorStateList.valueOf(primary(context))
@@ -378,7 +385,7 @@ object MenuActionsHelper {
         shell.body.addView(paragraph(activity, "این نرم‌افزار توسط $DEVELOPER_NAME ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است."))
         shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
 
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.ABOUT_DEV)
     }
 
     // =========================== سایت سازنده و دانلود ===========================
@@ -471,7 +478,7 @@ object MenuActionsHelper {
             )
         )
 
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.WEBSITE)
     }
 
     // =========================== درباره اپلیکیشن ===========================
@@ -599,7 +606,7 @@ object MenuActionsHelper {
             )
         )
 
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.ABOUT_APP)
     }
 
     // =========================== بروزرسانی ===========================
@@ -667,7 +674,7 @@ object MenuActionsHelper {
         shell.body.addView(autoSwitch, LinearLayout.LayoutParams(-1, -2))
 
         shell.body.addView(buttonRow(activity, primaryLabel = "بستن", onPrimary = { shell.dialog.dismiss() }))
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
     /** اندروید ۱۳ به بالا: برای نشان‌دادن اعلان باید اجازه گرفته شود. */
@@ -727,7 +734,7 @@ object MenuActionsHelper {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            loadingDialog.show()
+            MainMenuApply.show(loadingDialog, MenuTarget.UPDATE)
         }
 
         UpdateChecker.checkForUpdate(activity) { result ->
@@ -759,7 +766,7 @@ object MenuActionsHelper {
         }
         addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
     private fun showErrorDialog(activity: Activity, message: String) {
@@ -780,7 +787,7 @@ object MenuActionsHelper {
             secondaryLabel = "سایت",
             onSecondary = { openUrl(activity, WEBSITE_URL) }
         ))
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
     private fun showUpdateAvailableDialog(
@@ -824,7 +831,7 @@ object MenuActionsHelper {
             }
         ))
 
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
     // =========================== اشتراک‌گذاری ===========================
@@ -880,7 +887,7 @@ object MenuActionsHelper {
             onSecondary = { shell.dialog.dismiss() }
         ))
 
-        shell.dialog.show()
+        MainMenuApply.show(shell.dialog, MenuTarget.FEEDBACK)
     }
 
     private fun sendFeedbackEmail(activity: Activity, type: String, body: String) {
@@ -900,7 +907,36 @@ object MenuActionsHelper {
     // =========================== نسخه وب ===========================
 
     fun openWebVersion(activity: Activity) {
-        openUrl(activity, WEBSITE_URL)
+        // اگر کاربر ظاهر منو را برای این بخش فعال کرده باشد، پیش از باز شدن مرورگر یک کارت هم‌ظاهر با منو نشان داده می‌شود
+        if (MainMenuApply.isOn(activity, MenuTarget.WEB_VERSION)) {
+            showWebVersionDialog(activity)
+        } else {
+            openUrl(activity, WEBSITE_URL)
+        }
+    }
+
+    private fun showWebVersionDialog(activity: Activity) {
+        lateinit var shell: Shell
+        shell = buildShell(
+            activity = activity,
+            emoji = "🖥",
+            title = "نسخه وب اپلیکیشن",
+            subtitle = "بدون نصب، مستقیم در مرورگر"
+        )
+        shell.body.addView(
+            linkCard(
+                activity,
+                emoji = "🌐",
+                title = "باز کردن نسخه وب",
+                url = WEBSITE_URL,
+                description = "با لمس این کارت، نسخه وب در مرورگر گوشی باز می‌شود."
+            ) {
+                shell.dialog.dismiss()
+                openUrl(activity, WEBSITE_URL)
+            }
+        )
+        shell.body.addView(buttonRow(activity, primaryLabel = "بستن", onPrimary = { shell.dialog.dismiss() }))
+        MainMenuApply.show(shell.dialog, MenuTarget.WEB_VERSION)
     }
 
     private fun openUrl(activity: Activity, url: String) {

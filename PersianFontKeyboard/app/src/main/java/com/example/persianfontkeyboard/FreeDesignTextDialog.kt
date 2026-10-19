@@ -228,7 +228,7 @@ object FreeDesignTextDialog {
             .setPositiveButton("تأیید", null)
             .setNegativeButton("انصراف", null)
             .create()
-        dialog.show()
+        MainMenuApply.show(dialog, MenuTarget.FREE_DESIGN_TEXT)
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val raw = input.text.toString().trim()

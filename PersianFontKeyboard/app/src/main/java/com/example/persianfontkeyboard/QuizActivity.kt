@@ -109,6 +109,7 @@ class QuizActivity : AppCompatActivity() {
         scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        MainMenuApply.attach(this, MenuTarget.QUIZ)
 
         scriptIndex = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("last_script", 0).coerceIn(0, scripts.size - 1)
         mode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("last_mode", MODE_LETTERS)

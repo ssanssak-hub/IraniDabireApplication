@@ -95,6 +95,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_script_converter)
+        MainMenuApply.attach(this, MenuTarget.SCRIPT_CONVERTER)
 
         typeface = loadTypeface()
 

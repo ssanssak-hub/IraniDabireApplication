@@ -478,6 +478,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 toast("پریست «${p.name}» اعمال شد")
             }
         }
+        // اگر کاربر در «تنظیمات منو اصلی» این بخش را تیک زده باشد، ظاهر منو روی این کارت هم می‌نشیند
+        MainMenuApply.attachView(c, MenuTarget.SUBTITLE_LOOK)
     }
 
     private fun buildVideoCard() {
@@ -1298,10 +1300,33 @@ class SubtitleBurnActivity : AppCompatActivity() {
             lastCueIndex = -1
             updatePreviewSubtitle(currentPreviewSec())
         }
-        AlertDialog.Builder(this).setTitle("استایل زیرنویس").setView(ScrollView(this).apply { addView(box) })
+        var styleDialog: AlertDialog? = null
+        if (MainMenuApply.isOn(this, MenuTarget.SUBTITLE_LOOK)) {
+            // ظاهر منو اصلی (رنگ، ضخامت، سایه، جعبه، افکت و فونت) را مستقیم به استایل زیرنویس می‌دهد
+            box.addView(Button(this).apply {
+                text = "گرفتن ظاهر از تنظیمات منو اصلی"
+                setOnClickListener {
+                    MainMenuApply.applyToSubtitleStyle(this@SubtitleBurnActivity, style)
+                    MainMenuApply.menuFontFile(this@SubtitleBurnActivity, MenuTarget.SUBTITLE_LOOK)?.let {
+                        selectedFontFile = it
+                        prepareSelectedFontForFfmpeg()
+                        adapter.notifyDataSetChanged()
+                    }
+                    lastCueIndex = -1
+                    applyPreviewStyle()
+                    applyPreviewPosition()
+                    updatePreviewSubtitle(currentPreviewSec())
+                    styleDialog?.dismiss()
+                    showStyleDialog()
+                }
+            })
+        }
+        val builtDialog = AlertDialog.Builder(this).setTitle("استایل زیرنویس").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("تمام") { _, _ -> applyPreviewStyle(); applyPreviewPosition() }
             .setNeutralButton("ذخیره به‌عنوان پریست") { _, _ -> promptSavePreset() }
-            .show()
+            .create()
+        styleDialog = builtDialog
+        MainMenuApply.show(builtDialog, MenuTarget.SUBTITLE_LOOK)
     }
 
     private fun showColorDialog(title: String, current: Int, onColor: (Int) -> Unit) {

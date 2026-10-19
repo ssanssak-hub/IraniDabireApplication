@@ -256,6 +256,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         val toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
         outer.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(outer)
+        MainMenuApply.attach(this, MenuTarget.WRITE_ON_IMAGE)
         refreshUndo()
     }
 

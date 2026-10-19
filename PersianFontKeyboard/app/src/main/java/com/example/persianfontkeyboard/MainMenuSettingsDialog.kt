@@ -18,7 +18,8 @@ import com.google.android.material.switchmaterial.SwitchMaterial
  * مرحلهٔ ۱: انتخاب نوع منو — «منو اصلی ثابت» یا «منو اصلی متحرک».
  * مرحلهٔ ۲: تنظیمات همان نوع (هر نوع تنظیمات جدا دارد) و دکمهٔ «اعمال».
  *
- * این پنجره فقط منوی اصلی را تغییر می‌دهد و به بقیهٔ برنامه کاری ندارد.
+ * این پنجره به‌طور پیش‌فرض فقط منوی اصلی را تغییر می‌دهد؛ بخش «محل‌های اعمال» به کاربر اجازه می‌دهد
+ * ظاهر منو را روی بخش‌های دیگر هم (یکی، چندتا یا همه) اعمال کند.
  */
 object MainMenuSettingsDialog {
 
@@ -397,7 +398,7 @@ object MainMenuSettingsDialog {
 
         // ===================== فونت =====================
         section("🔤 فونت منو اصلی")
-        hint("از همان پنجرهٔ «افزودن و انتخاب فونت» استفاده می‌شود. فونتی که اینجا انتخاب کنید فقط برای منوی اصلی است و فونت بقیهٔ برنامه عوض نمی‌شود.")
+        hint("از همان پنجرهٔ «افزودن و انتخاب فونت» استفاده می‌شود. فونتی که اینجا انتخاب کنید فقط برای منوی اصلی و بخش‌هایی است که در «محل‌های اعمال» تیک بزنید؛ فونت بقیهٔ برنامه عوض نمی‌شود.")
         val fontBtn = android.widget.Button(activity).apply { isAllCaps = false; textSize = 12.5f }
         fun refreshFontLabel() {
             val f = cfg.fontFile
@@ -493,6 +494,76 @@ object MainMenuSettingsDialog {
                 refreshPreview()
             }
             hint("سرعت روی قلم‌های متحرک اثر مستقیم دارد و در افکت‌های متنی، فاصلهٔ بین تکرارها را تنظیم می‌کند.")
+        }
+
+        // ===================== محل‌های اعمال =====================
+        section("📍 محل‌های اعمال ظاهر منو")
+        hint(
+            "پیش‌فرض: این ظاهر فقط روی خود منو اصلی اعمال می‌شود. هر جای دیگری را که تیک بزنی، همین فونت، رنگ، افکت، سایه و … در آن بخش هم دیده می‌شود؛ می‌توانی یکی، چند تا یا همه را انتخاب کنی. با برداشتن تیک، آن بخش به ظاهر اولش برمی‌گردد."
+        )
+        hint(
+            if (mode == MainMenuMode.ANIMATED)
+                "در منو اصلی متحرک، افکت‌های حرکتی روی متن‌های کوتاهِ هر بخش اجرا می‌شوند. در کادر متن صفحهٔ اصلی فقط ظاهر ثابت (و حرکت ملایم رنگ‌ها) اعمال می‌شود تا نوشتهٔ شما به‌هم نریزد."
+            else
+                "در کادر متن صفحهٔ اصلی، اندازهٔ متن همچنان با اسلایدر خود برنامه تنظیم می‌شود؛ فونت و رنگ فقط وقتی عوض می‌شوند که در همین تنظیمات فونت یا رنگ تک‌رنگ انتخاب کرده باشی."
+        )
+        col.addView(CheckBox(activity).apply {
+            text = "منو اصلی  (همیشه)"
+            textSize = 13f
+            setTextColor(textColor)
+            isChecked = true
+            isEnabled = false
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            textDirection = View.TEXT_DIRECTION_RTL
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val targetBoxes = ArrayList<Pair<MenuTarget, CheckBox>>()
+
+        fun updateTargets() {
+            val chosen = HashSet<String>()
+            for ((t, box) in targetBoxes) if (box.isChecked) chosen.add(t.key)
+            cfg = cfg.copy(targets = chosen)
+        }
+
+        val targetBulk = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val all = android.widget.Button(activity).apply {
+                text = "همهٔ بخش‌ها"; isAllCaps = false; textSize = 11.5f
+                setOnClickListener {
+                    for ((_, box) in targetBoxes) box.isChecked = true
+                    updateTargets()
+                }
+            }
+            val none = android.widget.Button(activity).apply {
+                text = "فقط منو اصلی"; isAllCaps = false; textSize = 11.5f
+                setOnClickListener {
+                    for ((_, box) in targetBoxes) box.isChecked = false
+                    updateTargets()
+                }
+            }
+            addView(all, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = ui.dp(activity, 4) })
+            addView(none, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(activity, 4) })
+        }
+        col.addView(targetBulk, LinearLayout.LayoutParams(-1, -2))
+
+        for (group in MenuTarget.groups()) {
+            col.addView(
+                label(group, bold = true, color = secondary, sizeSp = 12f),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 8) }
+            )
+            for (t in MenuTarget.inGroup(group)) {
+                val box = CheckBox(activity).apply {
+                    text = t.title
+                    textSize = 13f
+                    setTextColor(textColor)
+                    isChecked = t.key in cfg.targets
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setOnCheckedChangeListener { _, _ -> updateTargets() }
+                }
+                targetBoxes.add(t to box)
+                col.addView(box, LinearLayout.LayoutParams(-1, -2))
+            }
         }
 
         // ===================== آیتم‌های منو =====================

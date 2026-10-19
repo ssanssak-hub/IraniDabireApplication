@@ -11,7 +11,9 @@ import android.widget.PopupMenu
  *  - [MainMenuMode.FIXED]    منو اصلی ثابت
  *  - [MainMenuMode.ANIMATED] منو اصلی متحرک (تنظیمات «زمان اجرا» و «سرعت» فقط برای همین نوع است)
  *
- * این تنظیمات فقط روی منوی اصلی اثر می‌گذارند و به هیچ بخش دیگری از برنامه دست نمی‌زنند.
+ * به‌طور پیش‌فرض این تنظیمات فقط روی منوی اصلی اثر می‌گذارند. کاربر می‌تواند در همین پنجره
+ * مشخص کند ظاهر منو علاوه بر منوی اصلی در کدام بخش‌های دیگر هم اعمال شود ([MenuTarget]،
+ * [MainMenuConfig.targets])؛ اعمال روی آن بخش‌ها در [MainMenuApply] انجام می‌شود.
  */
 enum class MainMenuMode(val key: String, val title: String, val description: String) {
     FIXED(
@@ -57,6 +59,11 @@ data class MainMenuConfig(
     val itemPaddingDp: Int = MainMenuSettings.DEFAULT_ITEM_PADDING_DP,
     /** نام منبعِ آیتم‌هایی که از منو مخفی شده‌اند (مثل nav_quiz). */
     val hiddenItems: Set<String> = emptySet(),
+    /**
+     * کلید جاهایی ([MenuTarget.key]) که ظاهر این منو علاوه بر خود منو روی آن‌ها هم اعمال می‌شود.
+     * پیش‌فرض تهی است؛ یعنی فقط منو اصلی.
+     */
+    val targets: Set<String> = emptySet(),
     // ---------- فقط برای منوی متحرک ----------
     /** مدت اجرای انیمیشن پس از هر بار باز شدن منو (ثانیه)؛ ۰ یعنی همیشه. */
     val durationSec: Int = MainMenuSettings.DURATION_ALWAYS,
@@ -132,6 +139,17 @@ object MainMenuSettings {
         return mode to load(c, mode)
     }
 
+    /**
+     * نوع و تنظیمات منوی فعال، به شرطی که کاربر [target] را برای اعمال تیک زده باشد؛
+     * در غیر این صورت null (یعنی آن بخش ظاهر پیش‌فرض خودش را دارد).
+     */
+    fun targetConfig(c: Context, target: MenuTarget): Pair<MainMenuMode, MainMenuConfig>? {
+        val active = activeConfig(c) ?: return null
+        return if (target.key in active.second.targets) active else null
+    }
+
+    fun isTargetOn(c: Context, target: MenuTarget): Boolean = targetConfig(c, target) != null
+
     // ------------------------------------------------------------------
     // خواندن و ذخیره
     // ------------------------------------------------------------------
@@ -165,6 +183,7 @@ object MainMenuSettings {
             itemPaddingDp = p.getInt(k(mode, "item_padding"), DEFAULT_ITEM_PADDING_DP)
                 .coerceIn(MIN_ITEM_PADDING_DP, MAX_ITEM_PADDING_DP),
             hiddenItems = HashSet(p.getStringSet(k(mode, "hidden"), emptySet()) ?: emptySet()),
+            targets = MenuTarget.sanitize(p.getStringSet(k(mode, "targets"), emptySet()) ?: emptySet()),
             durationSec = p.getInt(k(mode, "duration"), DURATION_ALWAYS).coerceAtLeast(0),
             speedPercent = p.getInt(k(mode, "speed"), DEFAULT_SPEED_PERCENT)
                 .coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT)
@@ -187,6 +206,7 @@ object MainMenuSettings {
             putBoolean(k(mode, "show_icons"), cfg.showIcons)
             putInt(k(mode, "item_padding"), cfg.itemPaddingDp.coerceIn(MIN_ITEM_PADDING_DP, MAX_ITEM_PADDING_DP))
             putStringSet(k(mode, "hidden"), HashSet(cfg.hiddenItems - PROTECTED_ITEMS))
+            putStringSet(k(mode, "targets"), HashSet(MenuTarget.sanitize(cfg.targets)))
             putInt(k(mode, "duration"), cfg.durationSec.coerceAtLeast(0))
             putInt(k(mode, "speed"), cfg.speedPercent.coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT))
         }.apply()

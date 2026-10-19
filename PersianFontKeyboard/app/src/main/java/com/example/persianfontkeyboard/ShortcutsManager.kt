@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.drawable.Drawable
 import android.text.Editable
 import android.text.TextWatcher
@@ -33,12 +34,18 @@ object ShortcutsManager {
     private const val K_LABELS = "show_labels"
     private const val K_KEYS = "keys"
     private const val K_TOP_ICONS = "top_buttons_as_icons"
+    private const val K_STYLE = "display_style"
 
     const val ACT_PREFIX = "act:"
     const val MENU_PREFIX = "menu:"
 
     const val LAYOUT_SCROLL = 0
     const val LAYOUT_GRID = 1
+
+    /** سبک نمایش میانبرها و دکمه‌های بالای صفحه: فقط آیکون، فقط متن، یا هر دو. */
+    const val STYLE_ICON = 0
+    const val STYLE_TEXT = 1
+    const val STYLE_BOTH = 2
 
     /** میانبرهای پیش‌فرض و ترتیبشان (کلیدهای کیبورد + چند مورد ضروری مثل چسباندن). */
     val DEFAULT_KEYS: List<String> = listOf(
@@ -52,9 +59,12 @@ object ShortcutsManager {
         val showKeyboard: Boolean,
         val layoutMode: Int,
         val sizeLevel: Int,
-        val showLabels: Boolean,
+        val displayStyle: Int,
         val keys: List<String>
     ) {
+        /** آیا نام (متن) هم زیر آیکون نشان داده می‌شود؟ (فقط در سبک «هر دو») */
+        val showLabels: Boolean get() = displayStyle == STYLE_BOTH
+
         /** اندازهٔ هر آیکون بر حسب dp. */
         val sizeDp: Int
             get() = when (sizeLevel) {
@@ -123,13 +133,14 @@ object ShortcutsManager {
             INSERT_CHARS.firstOrNull { INS_PREFIX + it.id == actionId }?.text
         } else null
 
-    // نویسه‌های ⌫ ⏎ «خط ▶» «◀ خط» دقیقاً همان‌هایی‌اند که روی خود کیبورد کشیده می‌شوند.
+    // نویسه‌های ⌫ ⏎ ▶ ◀ همان‌هایی‌اند که روی خود کیبورد کشیده می‌شوند.
     private val BUILTINS = listOf(
         Builtin("backspace", "حذف (پاک‌کردن نویسهٔ قبلی)", "حذف", "⌫", 20f, 0),
         Builtin("enter", "اینتر (سطر جدید)", "اینتر", "⏎", 20f, 0),
         Builtin("space", "فاصله", "فاصله", null, 0f, R.drawable.ic_sc_space),
-        Builtin("script_next", "خط بعدی", "خط بعد", "خط ▶", 11f, 0),
-        Builtin("script_prev", "خط قبلی", "خط قبل", "◀ خط", 11f, 0),
+        // در سبک آیکون فقط مثلث دیده می‌شود (بدون واژهٔ «خط»)؛ نام فقط در سبک متن / هر دو می‌آید
+        Builtin("script_next", "خط بعدی", "خط بعد", "▶", 18f, 0),
+        Builtin("script_prev", "خط قبلی", "خط قبل", "◀", 18f, 0),
         Builtin("undo", "واگردانی (Undo)", "واگرد", null, 0f, R.drawable.ic_sc_undo),
         Builtin("redo", "تکرار (Redo)", "تکرار", null, 0f, R.drawable.ic_sc_redo),
         Builtin("copy", "کپی", "کپی", null, 0f, R.drawable.ic_sc_copy),
@@ -160,7 +171,7 @@ object ShortcutsManager {
             showKeyboard = p.getBoolean(K_SHOW_KEYBOARD, true),
             layoutMode = p.getInt(K_LAYOUT, LAYOUT_SCROLL).coerceIn(0, 1),
             sizeLevel = p.getInt(K_SIZE, 1).coerceIn(0, 2),
-            showLabels = p.getBoolean(K_LABELS, false),
+            displayStyle = displayStyle(ctx),
             keys = keys
         )
     }
@@ -172,16 +183,57 @@ object ShortcutsManager {
             .putBoolean(K_SHOW_KEYBOARD, cfg.showKeyboard)
             .putInt(K_LAYOUT, cfg.layoutMode)
             .putInt(K_SIZE, cfg.sizeLevel)
-            .putBoolean(K_LABELS, cfg.showLabels)
+            .putInt(K_STYLE, cfg.displayStyle.coerceIn(0, 2))
+            .putBoolean(K_LABELS, cfg.displayStyle == STYLE_BOTH)
+            .putBoolean(K_TOP_ICONS, cfg.displayStyle != STYLE_TEXT)
             .putString(K_KEYS, cfg.keys.joinToString(","))
             .apply()
     }
 
-    /** پیش‌فرض: دکمه‌های بالای صفحه (پاک کردن، تنظیمات متن، PDF، عکس) به‌صورت آیکون نمایش داده شوند. */
-    fun topButtonsAsIcons(ctx: Context): Boolean = prefs(ctx).getBoolean(K_TOP_ICONS, true)
+    /**
+     * سبک نمایش (آیکون / متن / هر دو) برای دکمه‌های بالای صفحه و آیکون‌های میانبر.
+     * اگر هنوز انتخاب نشده باشد، از تنظیمات قدیمی (آیکون/متن بالای صفحه و «نمایش نام») ساخته می‌شود.
+     */
+    fun displayStyle(ctx: Context): Int {
+        val p = prefs(ctx)
+        if (p.contains(K_STYLE)) return p.getInt(K_STYLE, STYLE_ICON).coerceIn(0, 2)
+        return when {
+            p.contains(K_TOP_ICONS) && !p.getBoolean(K_TOP_ICONS, true) -> STYLE_TEXT
+            p.getBoolean(K_LABELS, false) -> STYLE_BOTH
+            else -> STYLE_ICON
+        }
+    }
 
-    fun setTopButtonsAsIcons(ctx: Context, icons: Boolean) {
-        prefs(ctx).edit().putBoolean(K_TOP_ICONS, icons).apply()
+    fun setDisplayStyle(ctx: Context, style: Int) {
+        val st = style.coerceIn(0, 2)
+        prefs(ctx).edit()
+            .putInt(K_STYLE, st)
+            .putBoolean(K_LABELS, st == STYLE_BOTH)
+            .putBoolean(K_TOP_ICONS, st != STYLE_TEXT)
+            .apply()
+    }
+
+    /** با نگه‌داشتن طولانی: آیکون ⇄ متن (از «هر دو» به آیکون). نتیجه سبک جدید است. */
+    fun toggleDisplayStyle(ctx: Context): Int {
+        val next = if (displayStyle(ctx) == STYLE_ICON) STYLE_TEXT else STYLE_ICON
+        setDisplayStyle(ctx, next)
+        return next
+    }
+
+    /**
+     * شنونده‌ای که با هر تغییر سبک نمایش صدا زده می‌شود. نگه‌داشتن ارجاع به شنونده با فراخواننده است
+     * (اندروید آن را ضعیف نگه می‌دارد) و با [removeStyleListener] برداشته می‌شود.
+     */
+    fun addStyleListener(ctx: Context, onChange: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == K_STYLE) onChange()
+        }
+        prefs(ctx).registerOnSharedPreferenceChangeListener(l)
+        return l
+    }
+
+    fun removeStyleListener(ctx: Context, l: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs(ctx).unregisterOnSharedPreferenceChangeListener(l)
     }
 
     // ---------------------------------------------------------------------------------

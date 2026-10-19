@@ -592,7 +592,10 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** دکمه‌های بالا (پاک کردن، تنظیمات متن، PDF، عکس): پیش‌فرض آیکون؛ با ۳ ثانیه نگه‌داشتن آیکون/متن می‌شوند. */
+    /**
+     * دکمه‌های بالا (پاک کردن، تنظیمات متن، PDF، عکس): سبک نمایش (آیکون / متن / هر دو) از «تنظیمات میانبرها»؛
+     * با ۵ ثانیه نگه‌داشتن هر کدام، همه بین آیکون و متن عوض می‌شوند.
+     */
     private fun setupTopButtonsMode() {
         topButtonsMode = TopButtonsMode(this).apply {
             register(findViewById(R.id.btnClear), R.drawable.ic_sc_clear, "پاک کردن")
@@ -601,6 +604,14 @@ class MainActivity : AppCompatActivity() {
             register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, "ذخیره عکس")
         }
         topButtonsMode.applyAll()
+
+        // اگر کاربر در «تنظیمات منو اصلی» نوار میانبرها را تیک زده باشد، ظاهر منو روی متن این دکمه‌ها هم می‌آید
+        // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
+        val ids = intArrayOf(R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage)
+        for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
+        (findViewById<View>(R.id.btnClear).parent as? android.view.ViewGroup)?.let {
+            MainMenuApply.attachView(it, MenuTarget.SHORTCUT_BAR)
+        }
     }
 
     private fun onShortcutSettingsChanged() {
@@ -1877,6 +1888,8 @@ R.id.nav_backup ->
         draftSaveHandler.removeCallbacks(
             draftSaveRunnable
         )
+
+        if (::topButtonsMode.isInitialized) topButtonsMode.release()
 
         super.onDestroy()
     }

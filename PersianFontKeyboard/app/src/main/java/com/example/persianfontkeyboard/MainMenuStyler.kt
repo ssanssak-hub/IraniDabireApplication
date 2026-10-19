@@ -64,6 +64,8 @@ object MainMenuStyler {
 
     /** پس از هر تغییر تنظیمات (یا هنگام ساخت صفحه) صدا زده می‌شود. */
     fun refresh(activity: Activity) {
+        // ظاهر منو روی بخش‌های دیگری که کاربر تیک زده (مثل کادر متن صفحهٔ اصلی)
+        MainMenuApply.onSettingsChanged(activity)
         val nv = activity.findViewById<NavigationView>(R.id.navigationView) ?: return
         apply(activity, nv, 0)
     }

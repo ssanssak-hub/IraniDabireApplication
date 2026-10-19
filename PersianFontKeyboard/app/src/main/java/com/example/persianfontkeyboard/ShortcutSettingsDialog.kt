@@ -76,6 +76,7 @@ object ShortcutSettingsDialog {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 setTextColor(if (selected) cOnAccent else cText)
+                if (selected) tag = MainMenuApply.KEEP_COLOR
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
@@ -152,7 +153,7 @@ object ShortcutSettingsDialog {
                     setPadding(dp(2), dp(3), dp(2), dp(3))
                     addView(box)
                     addView(
-                        ShortcutKeyView(activity, s, false),
+                        ShortcutKeyView(activity, s, ShortcutsManager.STYLE_ICON),
                         LinearLayout.LayoutParams(dp(38), dp(38))
                     )
                     addView(
@@ -276,36 +277,28 @@ object ShortcutSettingsDialog {
                 ) { commit(cfg.copy(layoutMode = it)) }
             )
 
-            // ----- اندازه و نام -----
+            // ----- اندازه -----
             content.addView(title("اندازهٔ آیکون‌ها"))
             content.addView(
                 chipRow(listOf("کوچک", "متوسط", "بزرگ"), cfg.sizeLevel) {
                     commit(cfg.copy(sizeLevel = it))
                 }
             )
-            content.addView(
-                toggleChip("نمایش نام زیر هر آیکون", cfg.showLabels) {
-                    commit(cfg.copy(showLabels = it))
-                }
-            )
 
-            // ----- دکمه‌های بالای صفحه -----
+            // ----- سبک نمایش میانبرها -----
             content.addView(
                 title(
-                    "دکمه‌های بالای صفحه",
-                    "برای عوض‌کردن سریع، ۳ ثانیه انگشت را روی یکی از دکمه‌های پاک کردن، تنظیمات متن، ذخیره PDF یا ذخیره عکس نگه دارید؛ " +
-                        "هر ۳ ثانیه بین آیکون و متن عوض می‌شوند."
+                    "سبک نمایش میانبرها",
+                    "برای میانبرها و دکمه‌های بالای صفحه (پاک کردن، تنظیمات متن، ذخیره PDF، ذخیره عکس). " +
+                        "«هر دو» آیکون و نام را کنار هم نشان می‌دهد. برای عوض‌کردن سریع بین آیکون و متن، " +
+                        "۵ ثانیه انگشت را روی هر دکمه یا میانبر نگه دارید."
                 )
             )
             content.addView(
                 chipRow(
-                    listOf("آیکون", "متن"),
-                    if (ShortcutsManager.topButtonsAsIcons(activity)) 0 else 1
-                ) { index ->
-                    ShortcutsManager.setTopButtonsAsIcons(activity, index == 0)
-                    onChanged()
-                    render()
-                }
+                    listOf("آیکون", "متن", "هر دو"),
+                    cfg.displayStyle
+                ) { index -> commit(cfg.copy(displayStyle = index)) }
             )
 
             // ----- میانبرهای من -----
@@ -321,7 +314,7 @@ object ShortcutSettingsDialog {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(2), 0, dp(2))
                 }
-                row.addView(ShortcutKeyView(activity, s, false), LinearLayout.LayoutParams(dp(38), dp(38)))
+                row.addView(ShortcutKeyView(activity, s, ShortcutsManager.STYLE_ICON), LinearLayout.LayoutParams(dp(38), dp(38)))
                 row.addView(
                     TextView(activity).apply {
                         text = if (s.isMenu) "${s.label}  (منو)" else s.label
@@ -376,10 +369,12 @@ object ShortcutSettingsDialog {
 
         render()
 
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle("تنظیمات میانبرها")
             .setView(ScrollView(activity).apply { addView(content) })
             .setPositiveButton("بستن", null)
-            .show()
+            .create()
+        // اگر کاربر در «تنظیمات منو اصلی» این بخش را تیک زده باشد، ظاهر منو روی همین پنجره هم می‌نشیند
+        MainMenuApply.show(dialog, MenuTarget.SHORTCUT_SETTINGS)
     }
 }

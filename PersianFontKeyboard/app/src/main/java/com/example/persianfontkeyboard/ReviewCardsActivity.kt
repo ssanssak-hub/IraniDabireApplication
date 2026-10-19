@@ -93,6 +93,7 @@ class ReviewCardsActivity : AppCompatActivity() {
         scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        MainMenuApply.attach(this, MenuTarget.REVIEW_CARDS)
 
         deckIndex = prefs().getInt("deck", 0).coerceIn(0, scripts.size)
         showSetup()
