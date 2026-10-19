@@ -170,8 +170,76 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     /** رنگ کاراکترهای قابل درج در کیبورد؛ دکمه‌های کنترلی رنگ مستقل خود را دارند. */
     fun setCharacterTextColor(color: Int) {
+        baseCharColor = color
         charPaint.color = color
         invalidate()
+    }
+
+    /** ظاهر «تنظیمات منو اصلی» روی کلیدها (فونت، اندازه، ضخامت، رنگ، سایه). */
+    class MenuLook(
+        val face: Typeface?,
+        val bold: Boolean,
+        val solid: Int?,
+        val gradient: IntArray?,
+        val shadowRadius: Float,
+        val sizeFactor: Float,
+        /** فونت منو روی نویسه‌های کلیدها هم بنشیند (فقط وقتی کاربر «اعمال کامل» را زده)؛ وگرنه فقط روی برچسب‌های کنترلی. */
+        val fontOnKeys: Boolean
+    )
+
+    private var menuLook: MenuLook? = null
+    private var baseCharColor: Int = ThemeManager.themeColor(context, R.attr.keyboardText)
+    private val baseControlColor: Int = ThemeManager.themeColor(context, R.attr.keyboardControl)
+    private var lookShaderW = -1
+
+    fun setMenuLook(look: MenuLook?) {
+        menuLook = look
+        lookShaderW = -1
+        invalidate()
+    }
+
+    private fun applyLookToPaints() {
+        val look = menuLook
+        val charSize = keyHeightPx * 0.42f
+        val ctlSize = keyHeightPx * 0.24f
+        if (look == null) {
+            charPaint.typeface = fontTypeface ?: charPaint.typeface
+            charPaint.color = baseCharColor
+            charPaint.shader = null
+            charPaint.setShadowLayer(0f, 0f, 0f, 0)
+            charPaint.textSize = charSize
+            controlPaint.typeface = Typeface.DEFAULT_BOLD
+            controlPaint.color = baseControlColor
+            controlPaint.shader = null
+            controlPaint.setShadowLayer(0f, 0f, 0f, 0)
+            controlPaint.textSize = ctlSize
+            return
+        }
+        val style = if (look.bold) Typeface.BOLD else Typeface.NORMAL
+        val keyFace = if (look.fontOnKeys && look.face != null) look.face else fontTypeface
+        charPaint.typeface = if (look.bold && keyFace != null) Typeface.create(keyFace, Typeface.BOLD) else keyFace
+        controlPaint.typeface = Typeface.create(look.face ?: Typeface.DEFAULT, if (look.face == null || look.bold) Typeface.BOLD else style)
+        charPaint.textSize = charSize * look.sizeFactor
+        controlPaint.textSize = ctlSize * look.sizeFactor
+        val color = look.solid ?: look.gradient?.firstOrNull()
+        charPaint.color = color ?: baseCharColor
+        controlPaint.color = color ?: baseControlColor
+        if (look.gradient != null && width > 0) {
+            if (lookShaderW != width) {
+                lookShaderW = width
+                val sh = android.graphics.LinearGradient(
+                    0f, 0f, width.toFloat(), 0f, look.gradient, null, android.graphics.Shader.TileMode.MIRROR
+                )
+                charPaint.shader = sh
+                controlPaint.shader = sh
+            }
+        } else {
+            charPaint.shader = null
+            controlPaint.shader = null
+        }
+        val r = look.shadowRadius
+        charPaint.setShadowLayer(r, 0.6f * r, 0.6f * r, if (r > 0f) 0xCC000000.toInt() else 0)
+        controlPaint.setShadowLayer(r, 0.6f * r, 0.6f * r, if (r > 0f) 0xCC000000.toInt() else 0)
     }
 
 
@@ -442,6 +510,8 @@ class CustomKeyboardView @JvmOverloads constructor(
     ) {
 
         super.onDraw(canvas)
+
+        applyLookToPaints()
 
         for (key in keyRects) {
 

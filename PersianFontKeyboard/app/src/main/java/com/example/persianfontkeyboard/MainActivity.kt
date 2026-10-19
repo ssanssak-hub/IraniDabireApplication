@@ -229,6 +229,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         customKeyboard = findViewById(R.id.customKeyboard)
+        MainMenuApply.bindKeyboard(customKeyboard, MenuTarget.TEXT_FRAME)
+        (findViewById<View>(R.id.fontSizeSeekBar).parent as? android.view.ViewGroup)?.let {
+            MainMenuApply.addApplyButton(it, MenuTarget.TEXT_FRAME, 0)
+        }
         scriptLabel = findViewById(R.id.scriptLabel)
         lineNumbers = findViewById(R.id.lineNumbers)
         shortcutTopBar = findViewById(R.id.shortcutBarTop)

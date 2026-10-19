@@ -401,38 +401,14 @@ object TextSettingsApplier {
     /** حد حروف برای افکت‌های حرف‌به‌حرف؛ برای متن‌های بلند کلمه‌به‌کلمه اعمال می‌شود. */
     private const val LETTER_LEVEL_LIMIT = 1500
 
-    /**
-     * ضریب اندازهٔ «تنظیمات منو اصلی» برای یک View (مثلاً کادر متن صفحهٔ اصلی یا نتیجهٔ تبدیل دبیره).
-     * اندازهٔ پایه همچنان [TextSettings.textSizeSp] (اسلایدر برنامه) است و این ضریب روی آن ضرب می‌شود؛
-     * بدون این، هر بار اعمال تنظیمات متن اندازهٔ منو را برمی‌گرداند.
-     */
-    private val sizeFactors = java.util.WeakHashMap<TextView, Float>()
-
-    /**
-     * رنگ تک‌رنگ «تنظیمات منو اصلی» برای یک View. اگر کاربر افکت رنگی خودش را روشن نکرده باشد،
-     * به‌جای رنگ پایهٔ تنظیمات متن به کار می‌رود؛ وگرنه spanِ رنگ این تنظیمات، رنگ منو را می‌پوشاند.
-     */
-    private val menuColors = java.util.WeakHashMap<TextView, Int>()
-
-    fun setSizeFactor(view: TextView, factor: Float) {
-        if (kotlin.math.abs(factor - 1f) < 0.01f) sizeFactors.remove(view) else sizeFactors[view] = factor
-    }
-
-    fun setMenuColor(view: TextView, color: Int?) {
-        if (color == null) menuColors.remove(view) else menuColors[view] = color
-    }
-
     fun apply(view: TextView, settings: TextSettings) {
         val s = settings.normalized()
         val density = view.resources.displayMetrics.density
-        // اندازهٔ فونت مشترک با اسلایدر صفحهٔ اصلی (TextSizeManager) × ضریب منو (اگر باشد)
+        // اندازهٔ فونت مشترک با اسلایدر صفحهٔ اصلی (TextSizeManager)
         // textSize به پیکسل است؛ مقایسه با آستانه برای جلوگیری از ست مکرر
-        val wantSp = s.textSizeSp * (sizeFactors[view] ?: 1f)
-        val wantPx = android.util.TypedValue.applyDimension(
-            android.util.TypedValue.COMPLEX_UNIT_SP, wantSp, view.resources.displayMetrics
-        )
-        if (kotlin.math.abs(view.textSize - wantPx) > 0.5f) {
-            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, wantSp)
+        val currentSp = view.textSize / density
+        if (!MainMenuApply.ownsSize(view) && kotlin.math.abs(currentSp - s.textSizeSp) > 0.15f) {
+            view.textSize = s.textSizeSp
         }
         view.gravity = view.gravity and Gravity.VERTICAL_GRAVITY_MASK or TextSettings.alignmentGravity(s)
         view.setLineSpacing(s.lineSpacing * density, s.lineSpacingMult)
@@ -491,9 +467,7 @@ object TextSettingsApplier {
         if (view.text !is Spannable) view.text = e
         val density = view.resources.displayMetrics.density
         val h = (view.layout?.height ?: view.height).toFloat()
-        val menuColor = menuColors[view]
-        val effective = if (menuColor != null && settings.colorEffect == 0) settings.copy(textColor = menuColor) else settings
-        applySpansInternal(e, effective, 255, density, gradientWidth(view), h)
+        applySpansInternal(e, settings, 255, density, gradientWidth(view), h)
     }
 
     private const val FLAGS = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE

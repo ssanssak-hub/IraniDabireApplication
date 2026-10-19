@@ -217,6 +217,8 @@ object FreeDesignTextDialog {
             addView(toggle)
             addView(keyboardBox, LinearLayout.LayoutParams(-1, -2))
         }
+        MainMenuApply.bindKeyboard(keyboard, MenuTarget.FREE_DESIGN_TEXT)
+        MainMenuApply.addApplyButton(content, MenuTarget.FREE_DESIGN_TEXT, 2)
         val scroll = MaxHeightScrollView(activity).apply {
             maxHeightPx = (activity.resources.displayMetrics.heightPixels * 0.78f).toInt()
             addView(content)
@@ -228,6 +230,7 @@ object FreeDesignTextDialog {
             .setPositiveButton("تأیید", null)
             .setNegativeButton("انصراف", null)
             .create()
+        MainMenuApply.bindBox(input, MenuTarget.FREE_DESIGN_TEXT, keepFont = true)
         MainMenuApply.show(dialog, MenuTarget.FREE_DESIGN_TEXT)
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

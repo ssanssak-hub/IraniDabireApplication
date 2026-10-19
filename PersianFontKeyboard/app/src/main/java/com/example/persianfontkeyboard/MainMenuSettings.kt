@@ -64,6 +64,8 @@ data class MainMenuConfig(
      * پیش‌فرض تهی است؛ یعنی فقط منو اصلی.
      */
     val targets: Set<String> = emptySet(),
+    /** کادر اصلی صفحهٔ اول: ظاهر منو وقتی کیبورد گوشی و کیبورد اپلیکیشن هر دو بسته‌اند هم اعمال شود. */
+    val frameWhenClosed: Boolean = true,
     // ---------- فقط برای منوی متحرک ----------
     /** مدت اجرای انیمیشن پس از هر بار باز شدن منو (ثانیه)؛ ۰ یعنی همیشه. */
     val durationSec: Int = MainMenuSettings.DURATION_ALWAYS,
@@ -184,6 +186,7 @@ object MainMenuSettings {
                 .coerceIn(MIN_ITEM_PADDING_DP, MAX_ITEM_PADDING_DP),
             hiddenItems = HashSet(p.getStringSet(k(mode, "hidden"), emptySet()) ?: emptySet()),
             targets = MenuTarget.sanitize(p.getStringSet(k(mode, "targets"), emptySet()) ?: emptySet()),
+            frameWhenClosed = p.getBoolean(k(mode, "frame_closed"), true),
             durationSec = p.getInt(k(mode, "duration"), DURATION_ALWAYS).coerceAtLeast(0),
             speedPercent = p.getInt(k(mode, "speed"), DEFAULT_SPEED_PERCENT)
                 .coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT)
@@ -207,6 +210,7 @@ object MainMenuSettings {
             putInt(k(mode, "item_padding"), cfg.itemPaddingDp.coerceIn(MIN_ITEM_PADDING_DP, MAX_ITEM_PADDING_DP))
             putStringSet(k(mode, "hidden"), HashSet(cfg.hiddenItems - PROTECTED_ITEMS))
             putStringSet(k(mode, "targets"), HashSet(MenuTarget.sanitize(cfg.targets)))
+            putBoolean(k(mode, "frame_closed"), cfg.frameWhenClosed)
             putInt(k(mode, "duration"), cfg.durationSec.coerceAtLeast(0))
             putInt(k(mode, "speed"), cfg.speedPercent.coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT))
         }.apply()
