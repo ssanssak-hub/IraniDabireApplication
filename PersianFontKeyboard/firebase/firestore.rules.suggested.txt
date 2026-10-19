@@ -1,0 +1,26 @@
+// پیشنهادی (اختیاری ولی توصیه‌شده): جایگزین بلوک "match /dictionaries/{dictId}" در firestore.rules
+// تفاوت با نسخهٔ فعلی:
+//  1) سندهای گیت‌هاب (دارای fileId) باید fileId == نام سند باشند (شناسهٔ غیرقابل‌تغییر).
+//  2) سازنده فقط می‌تواند سند را «pending» نگه دارد یا به pending برگرداند؛ یعنی ویرایش فایل تأییدشده
+//     (مثلاً عوض‌کردن downloadUrl) آن را از فهرست عمومی خارج می‌کند تا ادمین دوباره تأیید کند.
+//     در قوانین فعلی سازنده می‌تواند downloadUrl یک سند تأییدشده را بدون تأیید دوباره عوض کند.
+//  3) سازنده نمی‌تواند authorId یا fileId را تغییر دهد.
+    match /dictionaries/{dictId} {
+      allow read: if resource.data.status == 'approved'
+                  || isAdmin()
+                  || (signedIn() && resource.data.authorId == request.auth.uid);
+      allow create: if isActive()
+                    && request.resource.data.authorId == request.auth.uid
+                    && (!('fileId' in request.resource.data) || request.resource.data.fileId == dictId)
+                    && (request.resource.data.status == 'pending'
+                        || (isAdmin() && request.resource.data.status == 'approved'));
+      allow update: if isAdmin()
+                    || (isActive()
+                        && resource.data.authorId == request.auth.uid
+                        && request.resource.data.authorId == resource.data.authorId
+                        && request.resource.data.get('fileId', null) == resource.data.get('fileId', null)
+                        && request.resource.data.status == 'pending');
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
+
+      // match /chunks/{chunkId} { ... }  ← بدون تغییر، همان بلوک فعلی
+    }
