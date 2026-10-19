@@ -32,6 +32,9 @@ class MyDictionariesActivity : BaseDictActivity() {
     private lateinit var repo: DictionaryRepository
     private lateinit var list: LinearLayout
     private var exportTarget: DictionaryEntity? = null
+    /** انتخاب کاربر برای صدا در خروجی جاری (پارت ۱). */
+    private var pendingAudioMode: AudioMode = AudioMode.NONE
+    private var pendingFormat: ExportFormat = ExportFormat.JSON
 
     override fun screenTitle(): String = "دیکشنری‌های من"
 
@@ -45,8 +48,12 @@ class MyDictionariesActivity : BaseDictActivity() {
             val d = exportTarget
             if (uri != null && d != null) {
                 lifecycleScope.launch {
-                    runSafely { repo.exportJson(d.id, uri) }
-                        .onSuccess { toast("$it واژه در فایل ذخیره شد") }
+                    runSafely {
+                        DictionaryExporter.exportToUri(
+                            this@MyDictionariesActivity, repo, d, ExportFormat.JSON, pendingAudioMode, uri
+                        )
+                    }
+                        .onSuccess { toast(it.summary()) }
                         .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
                 }
             }
@@ -69,8 +76,28 @@ class MyDictionariesActivity : BaseDictActivity() {
             val d = exportTarget
             if (uri != null && d != null) {
                 lifecycleScope.launch {
-                    runSafely { repo.exportSqlite(d.id, uri) }
-                        .onSuccess { toast("$it واژه در فایل SQLite ذخیره شد") }
+                    runSafely {
+                        DictionaryExporter.exportToUri(
+                            this@MyDictionariesActivity, repo, d, ExportFormat.SQLITE, pendingAudioMode, uri
+                        )
+                    }
+                        .onSuccess { toast(it.summary()) }
+                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                }
+            }
+        }
+
+    /** حالت «فایل‌های صوتی مجزا»: کاربر پوشه را انتخاب می‌کند و فایل + پوشهٔ صوت‌ها در آن ساخته می‌شود. */
+    private val exportTreeLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            val d = exportTarget
+            if (tree != null && d != null) {
+                lifecycleScope.launch {
+                    toast("در حال ساخت فایل‌ها…")
+                    runSafely {
+                        DictionaryExporter.exportToTree(this@MyDictionariesActivity, repo, d, pendingFormat, tree)
+                    }
+                        .onSuccess { toast(it.summary()) }
                         .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
                 }
             }
@@ -103,6 +130,12 @@ class MyDictionariesActivity : BaseDictActivity() {
         )
         content.addView(actions, lp())
         content.addView(button("ورود با QR / لینک مستقیم", filled = false) { showLinkMenu() }, lp(4))
+        content.addView(
+            button("مرور دیکشنری‌های گیت‌هاب", filled = false) {
+                startActivity(Intent(this, GithubBrowserActivity::class.java))
+            },
+            lp(4)
+        )
         content.addView(button("بازیابی دیکشنری‌ها از حساب", filled = false) { showRestore() }, lp(4))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list, lp(8))
@@ -195,16 +228,14 @@ class MyDictionariesActivity : BaseDictActivity() {
             startActivity(Intent(this, DictionaryMergeActivity::class.java))
         })
         options.add("اشتراک‌گذاری…" to { shareDialog(d) })
+        if (d.canEdit()) options.add("آپلود در گیت‌هاب (اشتراک عمومی)" to { startGithubUpload(d) })
+        if (d.canEdit() && FileIds.isPublished(this, d.id)) {
+            options.add("وضعیت یا حذف اشتراک عمومی" to { showPublishedMenu(d) })
+        }
         options.add("QR / لینک مستقیم" to { showQr(d) })
         options.add("ساخت نسخهٔ کپی (قابل‌ویرایش)" to { duplicate(d) })
-        options.add("خروجی فایل JSON" to {
-            exportTarget = d
-            exportLauncher.launch(repo.suggestedFileName(d))
-        })
-        options.add("خروجی فایل SQLite" to {
-            exportTarget = d
-            exportSqliteLauncher.launch(repo.suggestedFileName(d, "sqlite"))
-        })
+        options.add("خروجی فایل JSON" to { startAudioExport(d, ExportFormat.JSON) })
+        options.add("خروجی فایل SQLite" to { startAudioExport(d, ExportFormat.SQLITE) })
         options.add("خروجی فایل CSV" to {
             exportTarget = d
             exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
@@ -238,16 +269,209 @@ class MyDictionariesActivity : BaseDictActivity() {
                     toast("دست‌کم یک قالب را انتخاب کنید.")
                     return@setPositiveButton
                 }
-                lifecycleScope.launch {
-                    toast("در حال آماده‌سازی…")
-                    runSafely { DictionaryShare.buildIntent(this@MyDictionariesActivity, repo, d, formats) }
-                        .onSuccess { startActivity(it) }
-                        .onFailure { toast("اشتراک‌گذاری ناموفق بود: ${it.message}") }
-                }
+                // اگر قالب‌های انتخابی صدا را پشتیبانی کنند (JSON/SQLite) حالت صدا پرسیده می‌شود.
+                val fmts = formats.mapNotNull { ExportFormat.fromShareKey(it) }
+                askAudioMode(d, fmts) { mode -> doShare(d, formats, mode) }
             }
             .setNeutralButton("QR / لینک") { _, _ -> showQr(d) }
             .setNegativeButton("انصراف", null)
             .show()
+    }
+
+    // ------------------------------------------------------------ گیت‌هاب (پارت ۲)
+
+    /** دیالوگ پیشرفت با دکمهٔ لغو؛ متن پیام از بیرون به‌روز می‌شود. */
+    private fun progressDialog(title: String, onCancel: () -> Unit): Pair<AlertDialog, android.widget.TextView> {
+        val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(msg)
+            .setCancelable(false)
+            .setNegativeButton("لغو") { _, _ -> onCancel() }
+            .show()
+        return dlg to msg
+    }
+
+    private fun importFromGithub(url: String) {
+        lateinit var job: kotlinx.coroutines.Job
+        val (dlg, msg) = progressDialog("دریافت از گیت‌هاب") { job.cancel() }
+        job = lifecycleScope.launch {
+            runSafely {
+                GithubImporter.fetchPreview(this@MyDictionariesActivity, repo, url) { s ->
+                    runOnUiThread { msg.text = s }
+                }
+            }
+                .onSuccess {
+                    dlg.dismiss()
+                    showImportPreview(it.preview)
+                    if (it.audioMissing > 0) toast("${it.audioMissing} فایل صوتی دریافت نشد؛ آن واژه‌ها بدون صدا وارد می‌شوند.")
+                }
+                .onFailure {
+                    dlg.dismiss()
+                    toast("دریافت ناموفق بود: ${it.message ?: friendlyError(it)}")
+                }
+        }
+    }
+
+    private fun startGithubUpload(d: DictionaryEntity) {
+        if (needLogin()) return
+        val formats = listOf(ExportFormat.JSON, ExportFormat.SQLITE)
+        AlertDialog.Builder(this)
+            .setTitle("قالب فایل برای آپلود")
+            .setItems(arrayOf("JSON (پیشنهادی؛ با «باز کردن با» در اپ وارد می‌شود)", "SQLite")) { _, i ->
+                val format = formats[i]
+                askAudioMode(d, listOf(format)) { mode -> confirmGithubUpload(d, format, mode) }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun confirmGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {
+        AlertDialog.Builder(this)
+            .setTitle("آپلود در گیت‌هاب")
+            .setMessage(
+                "فایل در مخزن عمومی گیت‌هاب ذخیره می‌شود و نام شما در مسیر دیده می‌شود:\n" +
+                    "${GithubUploader.targetFolder(d)}\n\n" +
+                    "تا تأیید ادمین، فایل در فهرست اپ فقط برای خودتان نمایش داده می‌شود. " +
+                    "توجه: مخزن گیت‌هاب عمومی است و هر کس لینک مستقیم را داشته باشد به فایل دسترسی دارد."
+            )
+            .setPositiveButton("آپلود") { _, _ -> doGithubUpload(d, format, mode) }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun doGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {
+        lateinit var job: kotlinx.coroutines.Job
+        val (dlg, msg) = progressDialog("آپلود در گیت‌هاب") { job.cancel() }
+        job = lifecycleScope.launch {
+            runSafely {
+                GithubPublisher.publish(this@MyDictionariesActivity, repo, d, format, mode) { done, total, name ->
+                    runOnUiThread { msg.text = "در حال ارسال ${minOf(done + 1, total)} از $total\n$name" }
+                }
+            }
+                .onSuccess { dlg.dismiss(); showPublishDone(it) }
+                .onFailure {
+                    dlg.dismiss()
+                    toast("آپلود ناموفق بود: ${it.message ?: friendlyError(it)}")
+                }
+        }
+    }
+
+    private fun showPublishDone(r: PublishResult) {
+        val state = if (r.status == "approved") "تأیید و منتشر شد."
+        else "ثبت شد و پس از تأیید ادمین برای عموم نمایش داده می‌شود (تا آن زمان فقط شما آن را می‌بینید)."
+        val head = if (r.isUpdate) "نسخهٔ جدید فایل شما" else "فایل شما"
+        val extra = if (r.upload.files.size > 1) "\n(${r.upload.files.size - 1} فایل صوتی هم آپلود شد)" else ""
+        AlertDialog.Builder(this)
+            .setTitle("آپلود شد")
+            .setMessage("$head $state\n\nلینک مستقیم:\n${r.downloadUrl}$extra")
+            .setPositiveButton("کپی لینک") { _, _ ->
+                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("dictionary link", r.downloadUrl))
+                toast("لینک کپی شد.")
+            }
+            .setNeutralButton("ارسال لینک") { _, _ ->
+                startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, r.downloadUrl),
+                        "ارسال لینک"
+                    )
+                )
+            }
+            .setNegativeButton("بستن", null)
+            .show()
+    }
+
+    /** وضعیت فایل در فضای عمومی + حذف (فقط برای سازنده). */
+    private fun showPublishedMenu(d: DictionaryEntity) {
+        if (needLogin()) return
+        val fileId = FileIds.get(this, d.id) ?: return
+        lifecycleScope.launch {
+            runSafely { PublishedFiles.check(fileId) }
+                .onSuccess { st ->
+                    when (st) {
+                        is FileCheck.Mine -> {
+                            val label = when (st.status) {
+                                "approved" -> "تأییدشده و منتشر"
+                                "rejected" -> "ردشده" + if (st.rejectReason.isNotBlank()) "\nدلیل: ${st.rejectReason}" else ""
+                                else -> "در انتظار تأیید ادمین"
+                            }
+                            AlertDialog.Builder(this@MyDictionariesActivity)
+                                .setTitle(d.name)
+                                .setMessage("وضعیت: $label")
+                                .setPositiveButton("حذف از اشتراک عمومی") { _, _ -> confirmUnpublish(d, fileId) }
+                                .setNegativeButton("بستن", null)
+                                .show()
+                        }
+                        FileCheck.New -> {
+                            FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
+                            toast("این فایل دیگر در فضای عمومی نیست.")
+                        }
+                        else -> toast(PublishedFiles.NOT_OWNER_MSG)
+                    }
+                }
+                .onFailure { toast("بررسی ناموفق بود: ${it.message ?: friendlyError(it)}") }
+        }
+    }
+
+    private fun confirmUnpublish(d: DictionaryEntity, fileId: String) {
+        AlertDialog.Builder(this)
+            .setTitle("حذف از اشتراک عمومی")
+            .setMessage(
+                "فایل از فهرست اپ برای همه حذف می‌شود. " +
+                    "نسخهٔ خام در مخزن گیت‌هاب را فقط مدیر مخزن می‌تواند پاک کند.\n\nادامه می‌دهید؟"
+            )
+            .setPositiveButton("حذف") { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { PublishedFiles.delete(fileId) }
+                        .onSuccess {
+                            FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
+                            toast("از اشتراک عمومی حذف شد.")
+                        }
+                        .onFailure { toast("حذف ناموفق بود: ${it.message ?: friendlyError(it)}") }
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun doShare(d: DictionaryEntity, formats: Set<String>, mode: AudioMode) {
+        lifecycleScope.launch {
+            toast("در حال آماده‌سازی…")
+            runSafely { DictionaryShare.buildIntent(this@MyDictionariesActivity, repo, d, formats, mode) }
+                .onSuccess { startActivity(it) }
+                .onFailure { toast("اشتراک‌گذاری ناموفق بود: ${it.message}") }
+        }
+    }
+
+    /** آمار صدا را می‌گیرد و (فقط در صورت نیاز) دیالوگ انتخاب حالت صدا را نشان می‌دهد. */
+    private fun askAudioMode(d: DictionaryEntity, formats: Collection<ExportFormat>, onChosen: (AudioMode) -> Unit) {
+        if (!AudioSupport.anySupportsAudio(formats)) { // مثلاً فقط PDF/CSV/متن: بدون پرسش
+            onChosen(AudioMode.NONE)
+            return
+        }
+        lifecycleScope.launch {
+            runSafely { DictionaryExporter.audioStats(this@MyDictionariesActivity, repo.wordsOf(d.id)) }
+                .onSuccess { ExportAudioDialog.show(this@MyDictionariesActivity, formats, it, onChosen) }
+                .onFailure { toast("خواندن اطلاعات صدا ناموفق بود: ${friendlyError(it)}") }
+        }
+    }
+
+    /** خروجی JSON/SQLite با انتخاب حالت صدا؛ برای SEPARATE پوشه و برای بقیه فایل منفرد انتخاب می‌شود. */
+    private fun startAudioExport(d: DictionaryEntity, format: ExportFormat) {
+        exportTarget = d
+        pendingFormat = format
+        askAudioMode(d, listOf(format)) { mode ->
+            pendingAudioMode = mode
+            if (mode == AudioMode.SEPARATE) {
+                toast("پوشهٔ مقصد را انتخاب کنید؛ فایل دیکشنری و پوشهٔ صوت‌ها در آن ساخته می‌شود.")
+                exportTreeLauncher.launch(null)
+            } else when (format) {
+                ExportFormat.JSON -> exportLauncher.launch(repo.suggestedFileName(d))
+                ExportFormat.SQLITE -> exportSqliteLauncher.launch(repo.suggestedFileName(d, "sqlite"))
+                else -> Unit
+            }
+        }
     }
 
     private fun needLogin(): Boolean {
@@ -718,8 +942,8 @@ class MyDictionariesActivity : BaseDictActivity() {
         val clip = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
         val box = EditText(this).apply {
-            hint = "dabirelrani://dictionary/…"
-            if (DictionaryLink.parse(clip) != null) setText(clip)
+            hint = "dabirelrani://dictionary/… یا لینک فایل گیت‌هاب"
+            if (DictionaryLink.parse(clip) != null || GithubLinks.normalize(clip) != null) setText(clip)
         }
         AlertDialog.Builder(this)
             .setTitle("چسباندن لینک دیکشنری")
@@ -753,6 +977,7 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     /** متن QR یا لینک را بررسی می‌کند: لینک آنلاین ← صفحهٔ دانلود، لینک فشرده ← پیش‌نمایش ورود. */
     private fun handleLink(text: String) {
+        GithubLinks.normalize(text)?.let { importFromGithub(it); return }
         when (val p = DictionaryLink.parse(text)) {
             null -> toast("این QR یا لینک، دیکشنری «دبیره ایرانی» نیست.")
             is DictionaryLink.Parsed.Remote -> startActivity(
@@ -808,6 +1033,8 @@ class MyDictionariesActivity : BaseDictActivity() {
         lifecycleScope.launch {
             runSafely { repo.applyImport(p, mode) }
                 .onSuccess { (d, n) ->
+                    // شناسهٔ غیرقابل‌تغییر فایل همراه دیکشنری می‌ماند (مالکیت در Firestore به آن وصل است).
+                    FileIds.adopt(this@MyDictionariesActivity, d.id, p.meta?.fileId)
                     toast("$n واژه در «${d.name}» وارد شد")
                     refresh()
                 }

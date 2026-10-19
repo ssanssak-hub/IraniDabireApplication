@@ -18,7 +18,11 @@ data class DictMeta(
     val author: String? = null,
     val wordCount: Int? = null,
     val defaultFont: String? = null,
-    val customFields: List<CustomFieldJson>? = null
+    val customFields: List<CustomFieldJson>? = null,
+    /** نام پوشهٔ فایل‌های صوتیِ مجزا کنار این فایل (فقط در خروجی «صدای مجزا»)؛ بقیهٔ حالت‌ها null. */
+    val audioFolder: String? = null,
+    /** شناسهٔ غیرقابل‌تغییر فایل (UUID)؛ مالکیت در Firestore به همین وصل است. */
+    val fileId: String? = null
 )
 
 data class CustomFieldJson(val name: String? = null, val type: String? = null)
@@ -47,7 +51,9 @@ data class WordJson(
     val showIranian: Boolean? = null,
     /** فایل صوتی دستی به‌صورت Base64 (فقط وقتی کوچک باشد همراه خروجی می‌آید) و پسوند آن */
     val audioData: String? = null,
-    val audioExt: String? = null
+    val audioExt: String? = null,
+    /** نام فایل صوتیِ مجزای این واژه (خروجی «صدای مجزا»)؛ داخل audioFolder یا هم‌سطح فایل اصلی. */
+    val audioFile: String? = null
 )
 
 data class DictFile(

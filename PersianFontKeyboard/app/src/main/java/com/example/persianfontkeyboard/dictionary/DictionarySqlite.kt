@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.util.Base64
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File
@@ -16,6 +17,9 @@ import java.util.Locale
  *  - جدول meta(key, value): name, description, language, script, direction, version, author, createdAt, defaultFont, customFields
  *  - جدول words: ستون‌های متنی؛ فهرست‌ها (examples، synonyms…) و custom به‌صورت JSON.
  */
+/** صدای یک واژه برای نوشتن در SQLite: یا blob (جاسازی‌شده) یا fileName (فایل مجزا). */
+class SqliteAudio(val ext: String, val blob: ByteArray?, val fileName: String?)
+
 object DictionarySqlite {
     private val gson = Gson()
     private val listType = object : TypeToken<List<String>>() {}.type
@@ -31,7 +35,18 @@ object DictionarySqlite {
         false
     }
 
-    fun write(target: File, d: DictionaryEntity, words: List<WordEntity>) {
+    /**
+     * @param includeAudioUrl اگر false باشد ستون audioUrl خالی نوشته می‌شود (خروجی «کاملاً بدون صدا»).
+     * @param audioFolder نام پوشهٔ صدا‌های مجزا (در meta ذخیره می‌شود).
+     * @param audioFor برای هر واژه (اندیس، واژه) صدای قابل‌نوشتن را برمی‌گرداند؛ null یعنی بدون صدا.
+     */
+    fun write(
+        target: File, d: DictionaryEntity, words: List<WordEntity>,
+        includeAudioUrl: Boolean = true,
+        audioFolder: String? = null,
+        fileId: String? = null,
+        audioFor: ((Int, WordEntity) -> SqliteAudio?)? = null
+    ) {
         if (target.exists()) target.delete()
         val db = SQLiteDatabase.openOrCreateDatabase(target, null)
         try {
@@ -40,12 +55,13 @@ object DictionarySqlite {
                 "CREATE TABLE words (term TEXT NOT NULL, farsi TEXT, english TEXT, phonetic TEXT, language TEXT, " +
                     "script TEXT, partOfSpeech TEXT, etymology TEXT, notes TEXT, examples TEXT, synonyms TEXT, " +
                     "antonyms TEXT, tags TEXT, searchTerms TEXT, audioUrl TEXT, imageUrl TEXT, status TEXT, custom TEXT, " +
-                    "iranianWriting TEXT, showIranian INTEGER)"
+                    "iranianWriting TEXT, showIranian INTEGER, " +
+                    "audioExt TEXT, audioFile TEXT, audioBlob BLOB)"
             )
             db.beginTransaction()
             try {
                 val df = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
-                val meta = mapOf(
+                val baseMeta = mapOf(
                     "format" to "dabirelrani-dictionary",
                     "formatVersion" to "1",
                     "name" to d.name, "description" to d.description,
@@ -55,10 +71,13 @@ object DictionarySqlite {
                     "defaultFont" to d.defaultFont, "customFields" to d.customFields,
                     "wordCount" to words.size.toString()
                 )
+                var meta = if (audioFolder != null) baseMeta + ("audioFolder" to audioFolder) else baseMeta
+                if (fileId != null) meta = meta + ("fileId" to fileId)
                 for ((k, v) in meta) {
                     db.insert("meta", null, ContentValues().apply { put("key", k); put("value", v) })
                 }
-                for (w in words) {
+                for ((i, w) in words.withIndex()) {
+                    val audio = audioFor?.invoke(i, w)
                     db.insert("words", null, ContentValues().apply {
                         put("term", w.term); put("farsi", w.farsi); put("english", w.english)
                         put("phonetic", w.phonetic); put("language", LanguageCatalog.label(w.language))
@@ -66,9 +85,10 @@ object DictionarySqlite {
                         put("etymology", w.etymology); put("notes", w.notes)
                         put("examples", gson.toJson(w.examples)); put("synonyms", gson.toJson(w.synonyms))
                         put("antonyms", gson.toJson(w.antonyms)); put("searchTerms", gson.toJson(w.searchTerms))
-                        put("tags", gson.toJson(w.tags)); put("audioUrl", w.audioUrl); put("imageUrl", w.imageUrl)
+                        put("tags", gson.toJson(w.tags)); put("audioUrl", if (includeAudioUrl) w.audioUrl else ""); put("imageUrl", w.imageUrl)
                         put("status", w.status); put("custom", w.custom)
                         put("iranianWriting", w.iranianWriting); put("showIranian", if (w.showIranian) 1 else 0)
+                        put("audioExt", audio?.ext); put("audioFile", audio?.fileName); put("audioBlob", audio?.blob)
                     })
                 }
                 db.setTransactionSuccessful()
@@ -102,6 +122,9 @@ object DictionarySqlite {
                 val words = ArrayList<WordJson>()
                 db.rawQuery("SELECT * FROM words", null).use { cur ->
                     fun s(name: String): String? = cur.getColumnIndex(name).let { if (it >= 0) cur.getString(it) else null }
+                    fun blob(name: String): ByteArray? = cur.getColumnIndex(name).let {
+                        if (it >= 0 && !cur.isNull(it)) cur.getBlob(it) else null
+                    }
                     while (cur.moveToNext()) {
                         words.add(
                             WordJson(
@@ -112,6 +135,10 @@ object DictionarySqlite {
                                 antonyms = jsonList(s("antonyms")), searchTerms = jsonList(s("searchTerms")),
                                 tags = jsonList(s("tags")), audioUrl = s("audioUrl"), imageUrl = s("imageUrl"),
                                 status = s("status"),
+                                audioData = blob("audioBlob")?.takeIf { it.isNotEmpty() }
+                                    ?.let { Base64.encodeToString(it, Base64.NO_WRAP) },
+                                audioExt = s("audioExt")?.takeIf { it.isNotBlank() },
+                                audioFile = s("audioFile")?.takeIf { it.isNotBlank() },
                                 iranianWriting = s("iranianWriting")?.takeIf { it.isNotBlank() },
                                 showIranian = s("showIranian")?.let { it == "1" || it.equals("true", true) },
                                 custom = try {
@@ -130,7 +157,9 @@ object DictionarySqlite {
                         script = meta["script"], direction = meta["direction"],
                         version = meta["version"]?.toIntOrNull(), createdAt = meta["createdAt"],
                         author = meta["author"], wordCount = words.size,
-                        defaultFont = meta["defaultFont"], customFields = fields.ifEmpty { null }
+                        defaultFont = meta["defaultFont"], customFields = fields.ifEmpty { null },
+                        audioFolder = meta["audioFolder"]?.takeIf { it.isNotBlank() },
+                        fileId = meta["fileId"]?.takeIf { it.isNotBlank() }
                     ),
                     words
                 )

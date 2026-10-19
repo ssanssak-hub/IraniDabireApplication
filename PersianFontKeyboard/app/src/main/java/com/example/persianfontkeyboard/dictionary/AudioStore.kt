@@ -147,6 +147,18 @@ object AudioStore {
         }
     }
 
+    /** فایل صوتی دانلودشده را (اگر خالی یا بزرگ‌تر از سقف نباشد) به ذخیرهٔ دائمی کپی می‌کند؛ نام فایل یا "". */
+    fun importFile(c: Context, src: File): String {
+        if (!src.isFile || src.length() <= 0L || src.length() > MAX_LOCAL_BYTES) return ""
+        val name = newName(src.extension)
+        return try {
+            src.copyTo(File(dir(c), name), overwrite = false)
+            name
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
     /** صدای جاسازی‌شده در JSON را ذخیره می‌کند و نام فایل را برمی‌گرداند (در خطا رشتهٔ خالی). */
     fun saveEmbedded(c: Context, ext: String?, b64: String?): String {
         if (b64.isNullOrBlank()) return ""

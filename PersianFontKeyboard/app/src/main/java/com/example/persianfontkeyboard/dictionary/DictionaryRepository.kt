@@ -480,7 +480,12 @@ class DictionaryRepository private constructor(private val app: Context) {
     }
 
     /** از یک DictFile (فایل، QR یا لینک) پیش‌نمایش ورود می‌سازد؛ هنوز چیزی در دیتابیس نمی‌نویسد. */
-    suspend fun buildPreview(file: DictFile, fallbackName: String): ImportPreview =
+    suspend fun buildPreview(
+        file: DictFile,
+        fallbackName: String,
+        /** برای واژه‌هایی که صدایشان فایل مجزا (audioFile) است؛ فایل دانلودشده را می‌دهد (پارت ۲). */
+        audioResolver: ((WordJson) -> java.io.File?)? = null
+    ): ImportPreview =
         withContext(Dispatchers.Default) {
             val raw = file.words ?: emptyList()
             val meta = file.dictionary
@@ -529,7 +534,9 @@ class DictionaryRepository private constructor(private val app: Context) {
                         createdAt = now,
                         updatedAt = now,
                         custom = CustomFieldsJson.valuesToJson(w.custom ?: emptyMap()),
-                        audioPath = AudioStore.saveEmbedded(app, w.audioExt, w.audioData),
+                        audioPath = AudioStore.saveEmbedded(app, w.audioExt, w.audioData).ifEmpty {
+                            audioResolver?.invoke(w)?.let { AudioStore.importFile(app, it) } ?: ""
+                        },
                         iranianWriting = w.iranianWriting?.trim().orEmpty(),
                         showIranian = w.showIranian ?: true
                     ).reindexed(w.searchTerms ?: emptyList())

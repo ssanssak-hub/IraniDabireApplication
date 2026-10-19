@@ -66,14 +66,16 @@ object DictionaryShare {
 
     /** فایل‌های قالب‌های خواسته‌شده را در کش می‌سازد و آدرس FileProvider آن‌ها را برمی‌گرداند. */
     private suspend fun makeFiles(
-        c: Context, repo: DictionaryRepository, d: DictionaryEntity, formats: Set<String>
+        c: Context, repo: DictionaryRepository, d: DictionaryEntity, formats: Set<String>,
+        audioMode: AudioMode
     ): List<Uri> = withContext(Dispatchers.IO) {
         val uris = ArrayList<Uri>()
         fun uriOf(f: File) = FileProvider.getUriForFile(c, "${c.packageName}.fileprovider", f)
+        // JSON و SQLite از DictionaryExporter می‌آیند (مدیریت صدا)؛ فایل‌های تکراری (صدای مجزا) فقط یک بار.
+        val audioFiles = LinkedHashSet<File>()
         if (FMT_JSON in formats) {
-            val f = File(dir(c), repo.suggestedFileName(d, "json"))
-            f.writeText(repo.jsonText(d.id), Charsets.UTF_8)
-            uris.add(uriOf(f))
+            val r = DictionaryExporter.exportToCache(c, repo, d, ExportFormat.JSON, audioMode, dir(c))
+            audioFiles.addAll(r.files)
         }
         if (FMT_CSV in formats) {
             val f = File(dir(c), repo.suggestedFileName(d, "csv"))
@@ -81,9 +83,8 @@ object DictionaryShare {
             uris.add(uriOf(f))
         }
         if (FMT_SQLITE in formats) {
-            val f = File(dir(c), repo.suggestedFileName(d, "sqlite"))
-            repo.exportSqliteFile(d.id, f)
-            uris.add(uriOf(f))
+            val r = DictionaryExporter.exportToCache(c, repo, d, ExportFormat.SQLITE, audioMode, dir(c))
+            audioFiles.addAll(r.files)
         }
         if (FMT_PDF in formats) {
             val glyph = FontResolver.byKey(c, d.defaultFont) ?: AncientGlyphs.baseTypeface(c) ?: Typeface.DEFAULT
@@ -97,16 +98,18 @@ object DictionaryShare {
             FileOutputStream(f).use { PdfExporter(opts, glyph, glyph).export(repo.wordsOf(d.id), it) }
             uris.add(uriOf(f))
         }
+        uris.addAll(0, audioFiles.map { uriOf(it) })
         uris
     }
 
     /** Intent آمادهٔ chooser را می‌سازد. */
     suspend fun buildIntent(
-        c: Context, repo: DictionaryRepository, d: DictionaryEntity, formats: Set<String>
+        c: Context, repo: DictionaryRepository, d: DictionaryEntity, formats: Set<String>,
+        audioMode: AudioMode = AudioMode.EMBEDDED
     ): Intent {
         val words = repo.wordsOf(d.id)
         if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
-        val uris = makeFiles(c, repo, d, formats - FMT_TEXT)
+        val uris = makeFiles(c, repo, d, formats - FMT_TEXT, audioMode)
         val text = if (FMT_TEXT in formats) textSummary(d, words) else null
 
         val intent = when {
