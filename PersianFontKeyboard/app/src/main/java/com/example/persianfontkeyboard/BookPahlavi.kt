@@ -24,7 +24,7 @@ object BookPahlavi {
     private const val PDF = '\u202C'
 
     /** یادداشت زیر نام خط در کیبورد. */
-    const val NOTE = "دبیره پهلوی با دو نوع فونت نمایش داده میشود و دستورمند نیست."
+    const val NOTE = "دبیره پهلوی با دو نوع فونت نمایش داده می‌شود و دستورمند نیست."
 
     fun isPrivatePart(cp: Int): Boolean = cp in PRIVATE_RANGE
     fun isArabicPart(cp: Int): Boolean  = cp in ARABIC_RANGE

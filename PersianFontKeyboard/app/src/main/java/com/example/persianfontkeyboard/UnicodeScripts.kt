@@ -45,6 +45,9 @@ object UnicodeScripts {
                 0xAB30..0xAB6F
             )
         ),
+        Range("نشانه‌های اصلاح‌گر", 0x02B0, 0x02FF),
+        Range("اصلاح‌گرهای آهنگ", 0xA700, 0xA71F),
+        Range("لاتین گسترش‌یافته F", 0x10780, 0x107BF),
         // ادغام عربی و عربی مکمل برای نمایش در یک کیبورد واحد
         Range(
             "عربی / فارسی",
@@ -56,7 +59,7 @@ object UnicodeScripts {
         Range(
             "دبیره ایرانی ادامه ۱",
             0x0370, 0x03FF,
-            extraRanges = listOf(0x2000..0x200A)
+            extraRanges = listOf(0x2DE0..0x2DFF)   // ← Cyrillic Extended-A (32 chars)
         ),
         Range("دبیره ایرانی ادامه ۲", 0x0400, 0x04FF),
         Range("دبیره ایرانی ادامه ۳", 0x0500, 0x052F),
@@ -103,7 +106,8 @@ object UnicodeScripts {
                 0xFBC4..0xFBC9,
                 0xFBCA..0xFBCF,
                 0xFBD0..0xFBD2,
-                0xFD90..0xFD91,
+                // FD90..FD91 عمداً اینجا نیست: داخل بخش سه پهلوی کتابی (FC92..FDAB) است
+                // و آن گروه زودتر پردازش می‌شود، پس این بازه همیشه بی‌اثر بود.
                 0xFDC8..0xFDC9,
                 0xFDCA..0xFDCE
             )
@@ -142,6 +146,11 @@ object UnicodeScripts {
         Range("مکمل باموم", 0x16800, 0x16A38),
         Range("ترکیبی نشانه‌ها مکمل", 0x1AB0, 0x1AFF),
         Range("ترکیبی نشانه‌ها گسترش‌یافته", 0x1DC0, 0x1DFF),
+        Range("آوایی گسترش‌یافته", 0x1D00, 0x1DBF),
+        Range("سیریلیک گسترش‌یافته C", 0x1C80, 0x1C8F),
+        Range("ودایی", 0x1CD0, 0x1CFF),
+        Range("یونانی گسترش‌یافته", 0x1F00, 0x1FFF),
+        Range("گرجی مکمل", 0x2D00, 0x2D2F),
         Range("دبیره ایرانی گسترش‌یافته", 0x1E00, 0x1EFF),
         // ✅ پاراگراف + علائم عمومی + نشانه‌های عمومی مکمل + نمادهای ارز (ادغام شد)
         // ترتیب نمایش: پراگراف → علائم عمومی → نشانه‌های عمومی مکمل → ارز
@@ -154,6 +163,8 @@ object UnicodeScripts {
                 0x20A0..0x20CF
             )
         ),
+        Range("ترکیبی نشانه‌های نمادها", 0x20D0, 0x20FF),
+        Range("حروف‌مانند و شکل‌های عددی", 0x2100, 0x218F),
         // ✅ فلش‌ها + فنی و متفرقه + عملگرهای ریاضی + نمادها (ادغام شد)
         // ترتیب نمایش: فلش‌ها → فنی و متفرقه → عملگرهای ریاضی → نمادها
         Range(
@@ -165,19 +176,35 @@ object UnicodeScripts {
                 0x2600..0x27BF
             )
         ),
+        Range("جعبه و شکل‌های هندسی", 0x2500, 0x25FF),
         Range("حروف چینی", 0x3400, 0x4DBF),
         Range("حروف چینی توسعه A", 0x4E00, 0x9FFF),
         Range("هیرگانا", 0x3040, 0x309F),
         Range("کاتاکانا", 0x30A0, 0x30FF),
         Range("کره‌ای", 0xAC00, 0xD7AF),
         Range("کاراکترهای خصوصی BMP", 0xE000, 0xF8FF),
-        // فرم‌های عرضه عربی طبق درخواست شما حذف شدند تا نمایش داده نشوند.
-        // (نکته: بازه‌های مورد نیاز پهلوی کتابی در extraRanges آن خط تعریف شده‌اند.)
+        Range("فرم‌های عرضه الفبایی", 0xFB00, 0xFB4F),
+        Range("نیم‌نشانه‌های ترکیبی", 0xFE20, 0xFE2F),
+        // فرم‌های عرضه عربی (FB50..FDFF و FE70..FEFF) نمایش داده نمی‌شوند؛ HIDDEN_RANGES را ببینید.
+        // (نکته: بازه‌های مورد نیاز پهلوی کتابی و اوستایی در extraRanges همان خط‌ها تعریف شده‌اند
+        // و چون زودتر پردازش می‌شوند، از این حذف تأثیر نمی‌پذیرند.)
         Range("علائم تصویری", 0x1F300, 0x1FAFF),
         Range("حروف چینی توسعه B", 0x20000, 0x2A6DF),
         Range("کاراکترهای خصوصی Plane 15", 0xF0000, 0xFFFFD),
         Range("کاراکترهای خصوصی Plane 16", 0x100000, 0x10FFFD)
     )
+
+    /**
+     * نویسه‌هایی که عمداً در هیچ گروهی نشان داده نمی‌شوند (حتی در «سایر Unicode»).
+     * فقط نویسه‌هایی را پنهان می‌کند که هیچ گروه شناخته‌شده‌ای (مثل پهلوی کتابی و اوستایی) برنداشته باشد.
+     */
+    private val HIDDEN_RANGES = listOf(
+        0xFB50..0xFDFF,   // فرم‌های عرضه عربی - A
+        0xFE70..0xFEFF,   // فرم‌های عرضه عربی - B
+        0xFFF9..0xFFFD    // نویسه‌های جایگزین/کنترلی (مثل U+FFFC) که درج‌شان متن را خراب می‌کند
+    )
+
+    private fun isHidden(cp: Int): Boolean = HIDDEN_RANGES.any { cp in it }
 
     fun buildScripts(
         codePoints: Set<Int>
@@ -222,24 +249,8 @@ object UnicodeScripts {
 
             if (values.isNotEmpty()) {
 
-                // پهلوی کتابی ترتیب نمایش سفارشی دارد: بخش یک → بخش دو → بخش سه
-                // (نه ترتیب عددی یونیکد که بخش سه را قبل از بخش دو می‌آورد)
-                if (range.name == "پهلوی کتابی") {
-                    values = values.sortedWith(
-                        compareBy(
-                            { cp ->
-                                when (cp) {
-                                    in BookPahlavi.MAIN_RANGE    -> 1
-                                    in BookPahlavi.PRIVATE_RANGE -> 2
-                                    in BookPahlavi.ARABIC_RANGE  -> 3
-                                    else                         -> 0
-                                }
-                            },
-                            { it }
-                        )
-                    )
-                }
-
+                // ترتیب نمایش هر گروه: بازه‌ی اصلی، سپس extraRanges به همان ترتیبی که نوشته شده‌اند
+                // (برای پهلوی کتابی: بخش یک ← بخش دو ← بخش سه).
                 result += ScriptBlock(
                     name = range.name,
                     codePoints = values,
@@ -258,7 +269,7 @@ object UnicodeScripts {
          *
          * بنابراین هیچ code point گم نمی‌شود.
          */
-        val other = all.filter { it !in assigned }
+        val other = all.filter { it !in assigned && !isHidden(it) }
 
         if (other.isNotEmpty()) {
 
@@ -266,34 +277,6 @@ object UnicodeScripts {
                 name = "سایر Unicode",
                 codePoints = other
             )
-        }
-
-        /*
-         * کنترل نهایی:
-         *
-         * تعداد کل code pointهای گروه‌ها باید دقیقاً برابر
-         * تعداد code pointهای ورودی باشد.
-         */
-        val groupedCount =
-            result.sumOf { it.codePoints.size }
-
-        if (groupedCount != all.size) {
-
-            val grouped =
-                result
-                    .flatMap { it.codePoints }
-                    .toHashSet()
-
-            val missing =
-                all.filter { it !in grouped }
-
-            if (missing.isNotEmpty()) {
-
-                result += ScriptBlock(
-                    name = "سایر Unicode",
-                    codePoints = missing
-                )
-            }
         }
 
         return result
