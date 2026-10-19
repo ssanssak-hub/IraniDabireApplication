@@ -189,6 +189,11 @@
             android:label="دانلود دیکشنری" />
 
         <activity
+            android:name=".dictionary.GithubBrowserActivity"
+            android:exported="false"
+            android:label="دیکشنری‌های گیت‌هاب" />
+
+        <activity
             android:name=".dictionary.PdfExportActivity"
             android:exported="false"
             android:label="ساخت PDF" />
