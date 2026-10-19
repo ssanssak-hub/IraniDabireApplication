@@ -474,13 +474,14 @@ jobs:
           full_time = f"{date_fa} — {hour}"
 
           header = (
-              f"📦 **دبیره ایرانی** | نسخه `{version_full}`\n"
-              f"📊 حجم: **{apk_size}**\n"
-              f"📅 {full_time}\n"
-              f"🔗 [📥 دانلود از GitHub]"
-              f"(https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n"
-              f"\n"
-              f"━━━━━━━━━━━━━━━━━━━━\n\n"
+          f"📦 **دبیره ایرانی** | نسخه `{version_full}`\n"
+          f"📊 حجم: **{apk_size}**\n"
+          f"📅 {full_time}\n"
+          f"🔗 [📥 دانلود از GitHub]"
+          f"(https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n"
+          f"\n"
+          f"🌐 [وب‌سایت](https://sanssak.ir) | ✈️ [تلگرام](https://t.me/dabireirani) | 📸 [اینستاگرام](https://instagram.com/sanss_ak)\n"
+          f"━━━━━━━━━━━━━━━━━━━━\n\n"
           )
 
           MAX_LEN = 1024
