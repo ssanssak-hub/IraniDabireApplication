@@ -42,8 +42,10 @@ import java.util.WeakHashMap
  *  ▪ فونت فقط روی متن‌هایی با فونت پیش‌فرض سیستم اعمال می‌شود؛ متن‌هایی که برنامه برایشان فونت
  *    ویژه گذاشته (فونت دبیره‌ها، فونت انتخابی کاربر، کادرهای تایپ) دست‌نخورده می‌مانند تا حروف
  *    باستانی خراب نشوند.
- *  ▪ افکت‌های متحرک (افکت‌های زیرنویس) فقط در «منو اصلی متحرک» اجرا می‌شوند، روی متن‌های کوتاه و
- *    با سقف تعداد، تا برنامه سنگین نشود؛ با تغییر متن از طرف برنامه خودکار متوقف و دوباره شروع می‌شوند.
+ *  ▪ افکت‌های متحرک فقط در «منو اصلی متحرک» اجرا می‌شوند، روی متن‌های کوتاه و با سقف تعداد،
+ *    تا برنامه سنگین نشود؛ با تغییر متن از طرف برنامه خودکار متوقف و دوباره شروع می‌شوند.
+ *  ▪ ✨ کادر اصلی صفحه (textDisplay) هنگام عدم فوکوس (کیبورد بسته) انیمیشن می‌گیرد، اما هنگام
+ *    تایپ (فوکوس) انیمیشن متوقف می‌شود تا مکان‌نما نپرد و تایپ روان بماند.
  */
 object MainMenuApply {
 
@@ -75,7 +77,6 @@ object MainMenuApply {
         val background: Drawable? = tv.background
         var boxApplied = false
 
-        // آنچه آخرین بار خودِ ما روی متن گذاشتیم؛ اگر برنامه بعداً چیزی را عوض کند، پایهٔ «ظاهر اصلی» به‌روز می‌شود
         var applied = false
         var appliedTypeface: Typeface? = null
         var appliedSizePx = 0f
@@ -84,13 +85,7 @@ object MainMenuApply {
         var appliedLetterSpacing = 0f
     }
 
-    /**
-     * نمایی که «ظاهر کامل» می‌گیرد: علاوه بر رنگ و افکت، فونت منو، اندازه و جعبه هم روی آن اعمال می‌شود،
-     * حتی اگر کادر تایپ (EditText) باشد یا فونت ویژه داشته باشد (مثل کادرهای نوشتن و نمایش دبیره).
-     * @param animate اگر false باشد افکت‌های متحرک متن روی آن اجرا نمی‌شود (برای متنی که spanهای فونت دبیره دارد).
-     */
     private class FullInfo(val animate: Boolean)
-
     private val full = WeakHashMap<TextView, FullInfo>()
 
     private val saved = WeakHashMap<TextView, Saved>()
@@ -115,22 +110,16 @@ object MainMenuApply {
     // ورودی‌های عمومی
     // ------------------------------------------------------------------
 
-    /** بعد از هر تغییر تنظیمات منو صدا زده می‌شود (از [MainMenuStyler.refresh]). */
     fun onSettingsChanged(activity: Activity) {
         gen++
         fontCache.clear()
         syncTextFrame(activity)
     }
 
-    /**
-     * این نماها «ظاهر کامل» می‌گیرند (فونت، اندازه، جعبه و رنگ‌ها؛ حتی کادر تایپ و متن با فونت ویژه).
-     * باید پیش از [attach] / [show] / [restyleViews] صدا زده شود.
-     */
     fun markFull(vararg views: TextView, animate: Boolean = true) {
         for (v in views) full[v] = FullInfo(animate)
     }
 
-    /** ظاهر منو را فوراً و دوباره روی همین نماها می‌نشاند (مثلاً بعد از اینکه برنامه خودش رنگ/اندازه/متن را عوض کرده). */
     fun restyleViews(target: MenuTarget, vararg views: TextView) {
         for (v in views) {
             styledGen.remove(v)
@@ -138,13 +127,11 @@ object MainMenuApply {
         }
     }
 
-    /** ظاهر منو را فوراً و دوباره روی همهٔ متن‌های زیر [root] می‌نشاند (برای محتوایی که برنامه از نو ساخته). */
     fun restyle(root: View, target: MenuTarget) {
         walk(root) { styledGen.remove(it) }
         styleTree(root, target)
     }
 
-    /** ظاهر منو را از این نماها برمی‌دارد و ظاهر اصلی‌شان را برمی‌گرداند. */
     fun unstyle(vararg views: TextView) {
         for (v in views) {
             if (saved.containsKey(v)) restore(v)
@@ -153,17 +140,14 @@ object MainMenuApply {
         }
     }
 
-    /** آیا [target] الان باید ظاهر منو را بگیرد؟ */
     fun isOn(context: Context, target: MenuTarget): Boolean =
         MainMenuSettings.isTargetOn(context, target)
 
-    /** ظاهر منو را روی کل صفحهٔ [activity] اعمال می‌کند (و با ساخته‌شدن نماهای تازه، روی آن‌ها هم). */
     fun attach(activity: Activity, target: MenuTarget) {
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         attachView(content, target)
     }
 
-    /** ظاهر منو را روی یک بخش از صفحه (کارت، قاب، …) اعمال می‌کند. */
     fun attachView(root: ViewGroup, target: MenuTarget) {
         if (!isOn(root.context, target)) return
         val handler = Handler(Looper.getMainLooper())
@@ -185,21 +169,18 @@ object MainMenuApply {
                 handler.removeCallbacks(run)
                 try {
                     root.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
-                } catch (_: Exception) {
-                }
+                } catch (_: Exception) {}
                 root.removeOnAttachStateChangeListener(this)
             }
         })
         root.post { styleTree(root, target) }
     }
 
-    /** پنجره را نشان می‌دهد و اگر [target] تیک خورده باشد، ظاهر منو را روی آن اعمال می‌کند. */
     fun show(dialog: Dialog, target: MenuTarget) {
         dialog.show()
         style(dialog, target)
     }
 
-    /** برای پنجره‌ای که قبلاً با show() نشان داده شده. */
     fun style(dialog: Dialog, target: MenuTarget) {
         val decor = dialog.window?.decorView as? ViewGroup ?: return
         attachView(decor, target)
@@ -209,7 +190,6 @@ object MainMenuApply {
     // پیمایش و استایل
     // ------------------------------------------------------------------
 
-    /** استایل همهٔ متن‌های تازهٔ زیر [root]؛ اگر [target] خاموش باشد، آثار قبلی برمی‌گردد. */
     fun styleTree(root: View, target: MenuTarget) {
         val pair = MainMenuSettings.targetConfig(root.context, target)
         if (pair == null) {
@@ -227,9 +207,7 @@ object MainMenuApply {
             try {
                 applyStatic(tv, cfg, p)
                 if (animate) startFx(tv, cfg, p) else stopFx(tv)
-            } catch (_: Exception) {
-                // یک متن خراب نباید صفحه را از کار بیندازد
-            }
+            } catch (_: Exception) {}
         }
     }
 
@@ -247,7 +225,6 @@ object MainMenuApply {
         }
     }
 
-    /** فونت‌های خودِ سیستم (با وزن‌ها و نام‌های رایج)؛ فونت‌هایی که از فایل‌های برنامه ساخته شده‌اند جزو آن نیستند. */
     private val systemFaces: Set<Typeface> by lazy {
         val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Typeface, Boolean>())
         val names = arrayOf(
@@ -257,15 +234,13 @@ object MainMenuApply {
         for (n in names) for (st in 0..3) {
             try {
                 out.add(if (n == null) Typeface.create(Typeface.DEFAULT, st) else Typeface.create(n, st))
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             for (w in 100..900 step 100) for (italic in booleanArrayOf(false, true)) {
                 try {
                     out.add(Typeface.create(Typeface.DEFAULT, w, italic))
-                } catch (_: Exception) {
-                }
+                } catch (_: Exception) {}
             }
         }
         out
@@ -291,7 +266,6 @@ object MainMenuApply {
         return IntArray(n) { colors[(it + shift) % n] }
     }
 
-    /** اگر برنامه بعد از آخرین اعمال ما فونت/اندازه/رنگ/سایه را خودش عوض کرده، همان را «ظاهر اصلی» می‌گیریم. */
     private fun syncBaseline(tv: TextView, s: Saved) {
         if (!s.applied) return
         if (tv.typeface !== s.appliedTypeface) s.typeface = tv.typeface
@@ -330,7 +304,6 @@ object MainMenuApply {
         tv.invalidate()
     }
 
-    /** ظاهر ثابت منو (فونت، اندازه، رنگ، افکت متنی ثابت، سایه، جعبه) روی یک متن. */
     private fun applyStatic(tv: TextView, cfg: MainMenuConfig, position: Int) {
         val ctx = tv.context
         val density = ctx.resources.displayMetrics.density
@@ -340,8 +313,6 @@ object MainMenuApply {
         syncBaseline(tv, s)
         resetToSaved(tv, s)
 
-        // فونت: روی متن‌های با فونت پیش‌فرض؛ فونت ویژهٔ برنامه (دبیره‌ها، کادرهای تایپ) حفظ می‌شود،
-        // مگر اینکه خودِ نما «ظاهر کامل» گرفته باشد (کادر نوشتن/نمایش دبیره، که نشانه‌های دبیره را جدا نگه می‌دارند)
         val orig = s.typeface
         val fontFile = cfg.fontFile?.takeIf { it.isNotBlank() }
         val menuFace = if (fontFile != null && (isFull || (!isEdit && isDefaultFace(orig))))
@@ -352,17 +323,14 @@ object MainMenuApply {
             tv.setTypeface(base, if (bold) Typeface.BOLD else Typeface.NORMAL)
         }
 
-        // اندازه: نسبت به اندازهٔ اصلی هر متن (سلسله‌مراتب عنوان/متن حفظ می‌شود)
         if (!isEdit || isFull) {
             val factor = (cfg.textSizeSp / MainMenuSettings.DEFAULT_TEXT_SP).coerceIn(0.6f, 2f)
             if (kotlin.math.abs(factor - 1f) > 0.01f) {
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, s.sizePx * factor)
-                // کادرهایی که تنظیمات متن برنامه اندازه‌شان را مدام ست می‌کند، همین ضریب را هم می‌گیرند
                 if (isFull) TextSettingsApplier.setSizeFactor(tv, factor)
             }
         }
 
-        // رنگ (متن‌های سفید روی سربرگ رنگی و دکمه‌های پر دست‌نخورده می‌مانند)
         val filledButton = tv is Button && tv.backgroundTintList != null
         val colorMode = if (tv.tag == KEEP_COLOR || filledButton) MenuColorMode.THEME_SYNC else cfg.colorMode
         when (colorMode) {
@@ -374,7 +342,6 @@ object MainMenuApply {
             MenuColorMode.RAINBOW, MenuColorMode.PALETTE -> {
                 val colors = rotated(MainMenuStyler.gradientColors(cfg), position)
                 tv.setTextColor(colors.first())
-                // کادرهای کامل (که متنشان عوض می‌شود) گرادیان را به‌اندازهٔ عرض صفحه می‌گیرند تا با تایپ کش نیاید
                 val w = if (isFull) ctx.resources.displayMetrics.widthPixels.toFloat()
                 else tv.paint.measureText(tv.text?.toString().orEmpty()).coerceAtLeast(1f)
                 tv.paint.shader = LinearGradient(
@@ -384,7 +351,6 @@ object MainMenuApply {
             }
         }
 
-        // افکت متنی ثابت، سایه و جعبه
         if (cfg.textEffectId.startsWith(MainMenuSettings.PREFIX_TEXT)) {
             MainMenuEffects.applyTextEffect(tv, cfg.textEffectId, MainMenuStyler.accentColor(ctx, cfg, position), density)
         }
@@ -423,7 +389,12 @@ object MainMenuApply {
 
     private fun startFx(tv: TextView, cfg: MainMenuConfig, position: Int) {
         val effect = MainMenuEffects.subtitleOf(cfg.textEffectId) ?: return
-        if (tv is EditText) return
+        
+        // ✨ تغییر ۱: اجازه دادن به انیمیشن برای کادر اصلی متن (textDisplay)
+        if (tv is EditText && tv.id != R.id.textDisplay) return
+        // اگر کادر اصلی در حال فوکوس است، انیمیشن متحرک اجرا نشود
+        if (tv.id == R.id.textDisplay && tv.hasFocus()) return
+
         if (full[tv]?.animate == false) return
         stopFx(tv)
         val len = tv.text?.length ?: 0
@@ -465,7 +436,6 @@ object MainMenuApply {
             a.start()
         }
 
-        // اگر برنامه خودش متن را عوض کرد (مثلاً خروجی زندهٔ تبدیل)، انیمیشن قدیمی کنار می‌رود
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -529,10 +499,9 @@ object MainMenuApply {
     }
 
     // ------------------------------------------------------------------
-    // متن‌هایی که روی بوم کشیده می‌شوند (مثل نام زیر آیکون میانبرها)
+    // متن‌هایی که روی بوم کشیده می‌شوند
     // ------------------------------------------------------------------
 
-    /** ظاهر منو برای متنی که با Paint کشیده می‌شود. */
     class PaintLook(
         val typeface: Typeface?,
         val bold: Boolean,
@@ -541,7 +510,6 @@ object MainMenuApply {
         val shadowRadius: Float
     )
 
-    /** ظاهر منو برای [target]؛ null اگر آن محل تیک نخورده باشد. */
     fun paintLook(context: Context, target: MenuTarget): PaintLook? {
         val cfg = MainMenuSettings.targetConfig(context, target)?.second ?: return null
         val density = context.resources.displayMetrics.density
@@ -553,14 +521,6 @@ object MainMenuApply {
         return PaintLook(face, cfg.bold, solid, gradient, shadow)
     }
 
-    // ------------------------------------------------------------------
-    // ظاهر زیرنویس فیلم
-    // ------------------------------------------------------------------
-
-    /**
-     * ظاهر منو را روی [style] (استایل زیرنویس) می‌نشاند: رنگ، ضخامت، سایه، جعبهٔ پس‌زمینه و افکت ورود.
-     * @return true اگر محل [MenuTarget.SUBTITLE_LOOK] فعال بود و چیزی اعمال شد.
-     */
     fun applyToSubtitleStyle(context: Context, style: SubtitleStyle): Boolean {
         val cfg = MainMenuSettings.targetConfig(context, MenuTarget.SUBTITLE_LOOK)?.second ?: return false
         when (cfg.colorMode) {
@@ -579,7 +539,6 @@ object MainMenuApply {
         return true
     }
 
-    /** فایل فونتی که در تنظیمات منو انتخاب شده (اگر [target] فعال باشد)؛ در غیر این صورت null. */
     fun menuFontFile(context: Context, target: MenuTarget): String? =
         MainMenuSettings.targetConfig(context, target)?.second?.fontFile?.takeIf { it.isNotBlank() }
 
@@ -587,12 +546,6 @@ object MainMenuApply {
     // کادر متن صفحهٔ اصلی (EditText بالای برنامه)
     // ------------------------------------------------------------------
 
-    /**
-     * برنامه فونت، رنگ و ... کادر متن را خودش و در لحظه‌های مختلف عوض می‌کند؛ برای همین یک نگهبان
-     * سبک پیش از هر رسم، ظاهر منو را دوباره برقرار می‌کند. اندازهٔ متن همیشه دست خود برنامه
-     * (اسلایدر اندازه) می‌ماند و فونت/رنگ فقط وقتی عوض می‌شوند که در تنظیمات منو واقعاً چیزی
-     * انتخاب شده باشد (فونت منو، رنگ تک‌رنگ).
-     */
     private class FrameGuard(val et: EditText) {
         lateinit var saved: Saved
         var appTypeface: Typeface? = null
@@ -605,6 +558,12 @@ object MainMenuApply {
         var gradientW = -1
         var boxDrawable: Drawable? = null
         var sizeFactor = 1f
+        
+        // ✨ موارد جدید برای مدیریت انیمیشن کادر اصلی:
+        var focusListener: View.OnFocusChangeListener? = null
+        var isAnimatingMainText = false
+        var savedSelectionStart = 0
+        var savedSelectionEnd = 0
     }
 
     private val guards = WeakHashMap<EditText, FrameGuard>()
@@ -624,11 +583,16 @@ object MainMenuApply {
         guards[et] = g
 
         val needTypeface = !cfg.fontFile.isNullOrBlank() || cfg.bold
-        // ضریب اندازهٔ منو روی اندازهٔ اسلایدر برنامه ضرب می‌شود (اسلایدر همچنان اندازهٔ پایه را تعیین می‌کند)
+        val gradientMode = cfg.colorMode == MenuColorMode.RAINBOW || cfg.colorMode == MenuColorMode.PALETTE
+        val wantsTx = cfg.textEffectId.startsWith(MainMenuSettings.PREFIX_TEXT)
+        val spacingFx = cfg.textEffectId == "tx:spaced"
+        
+        // ✨ بررسی اینکه آیا منو روی حالت متحرک است یا خیر
+        val fxEffect = if (mode == MainMenuMode.ANIMATED) MainMenuEffects.subtitleOf(cfg.textEffectId) else null
+
         g.sizeFactor = (cfg.textSizeSp / MainMenuSettings.DEFAULT_TEXT_SP).coerceIn(0.6f, 2f)
             .let { if (kotlin.math.abs(it - 1f) < 0.01f) 1f else it }
         TextSettingsApplier.setSizeFactor(et, g.sizeFactor)
-        // رنگ تک‌رنگ باید روی spanِ رنگ «تنظیمات متن» هم بنشیند؛ وگرنه آن span رنگ منو را می‌پوشاند
         TextSettingsApplier.setMenuColor(et, if (cfg.colorMode == MenuColorMode.SOLID) cfg.solidColor else null)
         if (cfg.boxEnabled) {
             g.boxDrawable = GradientDrawable().apply {
@@ -636,13 +600,9 @@ object MainMenuApply {
                 setColor(Color.argb((cfg.boxOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0))
             }
         }
-        val gradientMode = cfg.colorMode == MenuColorMode.RAINBOW || cfg.colorMode == MenuColorMode.PALETTE
-        val wantsTx = cfg.textEffectId.startsWith(MainMenuSettings.PREFIX_TEXT)
-        val spacingFx = cfg.textEffectId == "tx:spaced"
 
         fun assertLook(): Boolean {
             var changed = false
-            // اندازه: اندازهٔ برنامه (اسلایدر) × ضریب منو
             if (g.sizeFactor != 1f) {
                 val wantSp = TextSizeManager.get(activity) * g.sizeFactor
                 val wantPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, wantSp, activity.resources.displayMetrics)
@@ -651,13 +611,11 @@ object MainMenuApply {
                     changed = true
                 }
             }
-            // جعبهٔ پشت کادر متن
             val box = g.boxDrawable
             if (box != null && et.background !== box) {
                 et.background = box
                 changed = true
             }
-            // فونت
             if (needTypeface && et.typeface !== g.ourTypeface) {
                 g.appTypeface = et.typeface
                 val menuFace = cfg.fontFile?.takeIf { it.isNotBlank() }?.let { menuTypeface(activity, it) }
@@ -668,14 +626,12 @@ object MainMenuApply {
                 et.typeface = g.ourTypeface
                 changed = true
             }
-            // رنگ تک‌رنگ
             if (cfg.colorMode == MenuColorMode.SOLID && et.currentTextColor != cfg.solidColor) {
                 g.appColors = et.textColors
                 g.colorOverridden = true
                 et.setTextColor(cfg.solidColor)
             }
-            // گرادیان رنگ (رنگین‌کمان/پالت)
-            if (gradientMode) {
+            if (gradientMode && !g.isAnimatingMainText) { // ✨ فقط وقتی انیمیشن غیرفعال است شیدر اعمال شود
                 val w = (et.width - et.paddingLeft - et.paddingRight).coerceAtLeast(1)
                 if (g.gradient == null || g.gradientW != w || et.paint.shader == null) {
                     val colors = MainMenuStyler.gradientColors(cfg)
@@ -684,7 +640,6 @@ object MainMenuApply {
                     et.paint.shader = g.gradient
                 }
             }
-            // افکت متنی ثابت (حروف‌باز را رد می‌کنیم؛ فاصلهٔ حروف را خود کاربر در تنظیمات متن می‌دهد)
             if (wantsTx && !spacingFx) {
                 val want = when (cfg.textEffectId) {
                     "tx:underline" -> et.paintFlags and Paint.UNDERLINE_TEXT_FLAG != 0
@@ -703,27 +658,66 @@ object MainMenuApply {
             return changed
         }
 
-        assertLook()
-        // رنگ تک‌رنگ را یک‌بار هم روی spanهای تنظیمات متن می‌نشانیم تا همین حالا دیده شود
+        // ✨ تابع جدید برای مدیریت وضعیت فوکوس و انیمیشن
+        fun applyState() {
+            if (fxEffect != null && !et.hasFocus()) {
+                if (!g.isAnimatingMainText) {
+                    g.isAnimatingMainText = true
+                    g.savedSelectionStart = et.selectionStart
+                    g.savedSelectionEnd = et.selectionEnd
+                    et.paint.shader = null // شیدر گرادیان را برمی‌داریم تا افکت متحرک دیده شود
+                    startFx(et, cfg, 0)
+                }
+            } else {
+                if (g.isAnimatingMainText) {
+                    g.isAnimatingMainText = false
+                    stopFx(et)
+                    try {
+                        // بازگرداندن استایل‌های متن (مثل زیرخط، هایلایت)
+                        TextSettingsApplier.apply(et, TextSettings.load(activity))
+                    } catch (_: Exception) {}
+                    
+                    // بازگرداندن مکان‌نما (Cursor) به جای قبلی
+                    if (g.savedSelectionStart >= 0 && g.savedSelectionStart <= et.text.length) {
+                        et.setSelection(
+                            g.savedSelectionStart.coerceAtMost(et.text.length), 
+                            g.savedSelectionEnd.coerceAtMost(et.text.length)
+                        )
+                    }
+                }
+                if (!et.hasFocus()) {
+                    assertLook()
+                }
+            }
+        }
+
+        // اتصال شنوندهٔ فوکوس
+        g.focusListener?.let { et.onFocusChangeListener = null }
+        g.focusListener = View.OnFocusChangeListener { _, _ -> applyState() }
+        et.onFocusChangeListener = g.focusListener
+
+        // اجرای اولیه
+        applyState()
+
         if (cfg.colorMode == MenuColorMode.SOLID) {
             try {
                 TextSettingsApplier.apply(et, TextSettings.load(activity))
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
+        
         val listener = ViewTreeObserver.OnPreDrawListener {
             var changed = false
             try {
-                changed = assertLook()
-            } catch (_: Exception) {
-            }
-            // اگر اندازه/فونت/جعبه را عوض کردیم، این قاب را رها می‌کنیم تا با چیدمان تازه کشیده شود
+                if (!g.isAnimatingMainText) { // ✨ وقتی در حال انیمیشن است، استایل ثابت را دستکاری نکن
+                    changed = assertLook()
+                }
+            } catch (_: Exception) {}
             !changed
         }
         g.preDraw = listener
         et.viewTreeObserver.addOnPreDrawListener(listener)
 
-        // منو متحرک: رنگ‌های گرادیان متن، آرام در امتداد متن حرکت می‌کنند
+        // مدیریت گرادیان متحرک (وقتی کیبورد بسته است)
         if (mode == MainMenuMode.ANIMATED && gradientMode) {
             val period = (5000L * 100L / cfg.speedPercent.coerceAtLeast(1)).coerceIn(1500L, 20000L)
             val limitMs = cfg.durationSec * 1000L
@@ -734,6 +728,7 @@ object MainMenuApply {
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
                 addUpdateListener {
+                    if (g.isAnimatingMainText) return@addUpdateListener // در حین انیمیشن شیدر را تغییر نده
                     val gr = g.gradient ?: return@addUpdateListener
                     if (limitMs > 0L && SystemClock.uptimeMillis() - startedAt > limitMs) {
                         cancel()
@@ -763,19 +758,19 @@ object MainMenuApply {
         g.preDraw?.let {
             try {
                 et.viewTreeObserver.removeOnPreDrawListener(it)
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
         g.gradientAnim?.cancel()
-        // اندازه: ضریب منو برداشته می‌شود و اندازهٔ اسلایدر برنامه برمی‌گردد
+        g.focusListener?.let { et.onFocusChangeListener = null } // ✨ حذف شنونده فوکوس
+        if (g.isAnimatingMainText) {
+            stopFx(et) // ✨ توقف انیمیشن در صورت جداشدن ویو
+        }
+        
         TextSettingsApplier.setSizeFactor(et, 1f)
         TextSettingsApplier.setMenuColor(et, null)
         if (g.sizeFactor != 1f) et.setTextSize(TypedValue.COMPLEX_UNIT_SP, TextSizeManager.get(et.context))
-        // جعبهٔ پشت کادر
         if (g.boxDrawable != null && et.background === g.boxDrawable) et.background = g.saved.background
-        // فونت و رنگ را به آخرین مقداری که خود برنامه گذاشته برمی‌گردانیم
         if (g.ourTypeface != null && et.typeface === g.ourTypeface) et.typeface = g.appTypeface
-        // رنگ فقط وقتی برگردانده می‌شود که خود ما آن را تک‌رنگ کرده باشیم (وگرنه رنگ فعلیِ برنامه حفظ می‌شود)
         if (g.colorOverridden && g.appColors != null) et.setTextColor(g.appColors)
         val s = g.saved
         et.setShadowLayer(s.shadowR, s.shadowDx, s.shadowDy, s.shadowColor)
@@ -784,8 +779,7 @@ object MainMenuApply {
         et.letterSpacing = s.letterSpacing
         try {
             TextSettingsApplier.apply(et, TextSettings.load(et.context))
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
         et.invalidate()
     }
 }
