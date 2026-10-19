@@ -106,6 +106,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         bar.addView(
             TextView(this).apply {
                 text = "جدول آموزشی دبیره‌ها"
+                tag = MainMenuApply.KEEP_COLOR
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -116,6 +117,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         bar.addView(
             TextView(this).apply {
                 text = "عکس→نویسه"
+                tag = MainMenuApply.KEEP_COLOR
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 11f
                 setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -173,6 +175,8 @@ class AlphabetTableActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
+        // کادر جست‌وجو هم ظاهر کامل منو را می‌گیرد (فونت، اندازه، رنگ، جعبه)
+        MainMenuApply.markFull(searchBox, animate = false)
         MainMenuApply.attach(this, MenuTarget.ALPHABET_TABLE)
 
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -279,6 +283,16 @@ class AlphabetTableActivity : AppCompatActivity() {
                 }
             )
         }
+        applyMenuLookToContent()
+    }
+
+    /**
+     * جدول با هر تغییر دبیره/جست‌وجو از نو ساخته می‌شود؛ ظاهر «تنظیمات منو اصلی» همان لحظه روی
+     * ردیف‌های تازه می‌نشیند (نه با تأخیر، تا ردیف‌ها ابتدا با ظاهر پیش‌فرض نپرند).
+     */
+    private fun applyMenuLookToContent() {
+        if (!::content.isInitialized) return
+        MainMenuApply.restyle(content, MenuTarget.ALPHABET_TABLE)
     }
 
     private fun showScript(script: AncientScript) {
@@ -372,6 +386,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
+        applyMenuLookToContent()
     }
 
     private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =
@@ -379,6 +394,8 @@ class AlphabetTableActivity : AppCompatActivity() {
             this.text = text
             // سرستون روی نوار تیره است و رنگ تم را نگه می‌دارد؛ بقیه‌ی سلول‌ها رنگ متن انتخاب‌شده را می‌گیرند
             setTextColor(if (attr == R.attr.appToolbarText) color(attr) else userTextColor())
+            // سرستون روی نوار رنگی است؛ رنگ منو رویش نمی‌نشیند (فونت، اندازه و جلوه‌ها می‌نشینند)
+            if (attr == R.attr.appToolbarText) tag = MainMenuApply.KEEP_COLOR
             textSize = size
             gravity = Gravity.CENTER
             if (useFont) {

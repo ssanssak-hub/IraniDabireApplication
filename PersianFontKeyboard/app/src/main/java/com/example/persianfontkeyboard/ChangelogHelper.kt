@@ -302,6 +302,8 @@ object ChangelogHelper {
         count.gravity = Gravity.CENTER
         count.background = roundedBackground(context, primaryColor(context), 50)
         count.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        // عدد سفید روی نشانِ رنگی؛ رنگ منو رویش نمی‌نشیند تا خوانا بماند (فونت و اندازه می‌نشیند)
+        count.tag = MainMenuApply.KEEP_COLOR
         heading.addView(count, LinearLayout.LayoutParams(dp(context, 32), dp(context, 28)))
 
         card.addView(heading)

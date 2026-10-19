@@ -95,7 +95,6 @@ class ScriptConverterActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_script_converter)
-        MainMenuApply.attach(this, MenuTarget.SCRIPT_CONVERTER)
 
         typeface = loadTypeface()
 
@@ -118,6 +117,14 @@ class ScriptConverterActivity : AppCompatActivity() {
         // کادر «متن فارسی / لاتین» عمداً از فونت پیش‌فرض انتخاب‌شدهٔ اپ استفاده نمی‌کند؛
         // این کادر برای ورود و ویرایش متن خام است و با فونت معمول سیستم خواناتر می‌ماند.
         input.typeface = Typeface.DEFAULT
+
+        // «تنظیمات منو اصلی ← محل‌های اعمال ← تبدیل متن به دبیره‌های باستانی»:
+        // دو کادر اصلی (ورودی و نمایش دبیره) ظاهر کامل منو را می‌گیرند؛ نمایش دبیره افکت متحرک نمی‌گیرد
+        // چون متن آن spanهای فونت دبیره دارد که انیمیشن پاک می‌کرد.
+        MainMenuApply.markFull(input)
+        MainMenuApply.markFull(output, animate = false)
+        // عنوان روی نوار رنگی و برچسب‌ها همان خوانایی را نگه می‌دارند
+        findViewById<TextView>(R.id.converterTitle).tag = MainMenuApply.KEEP_COLOR
         applyAppTextStyle()
         appKeyboard.setFontTypeface(typeface)
         appKeyboardContainer.visibility = View.GONE
@@ -231,6 +238,13 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         updateOutput()
 
+        // ظاهر منو روی کل صفحه (برچسب‌ها، یادداشت‌ها، دکمه‌ها، کادرها)؛ بعد از ساخته‌شدن همهٔ نماها
+        MainMenuApply.attach(this, MenuTarget.SCRIPT_CONVERTER)
+        if (menuFontActive()) {
+            // ورودی: نشانه‌هایی که با کیبورد اپلیکیشن درج می‌شوند با فونت دبیره دیده شوند
+            AncientGlyphs.keepAncientFont(input) { run -> scriptFaceFor(run) }
+        }
+
         // آیتم منوی اصلی: متن ویرایشگر مستقیم بین «متن فارسی / لاتین» و «دبیره‌ی مقصد» پخش می‌شود
         if (intent.getBooleanExtra(EXTRA_AUTO_INSERT, false) && savedInstanceState == null) {
             insertEditorText()
@@ -244,7 +258,26 @@ class ScriptConverterActivity : AppCompatActivity() {
         output.setTextColor(color)
         input.setTextColor(color)
         appKeyboard.setCharacterTextColor(color)
+        // رنگ/اندازهٔ برنامه تازه ست شد؛ ظاهر منو دوباره روی دو کادر اصلی می‌نشیند
+        restyleMenuLook()
     }
+
+    /** ظاهر «تنظیمات منو اصلی» را (اگر برای این صفحه تیک خورده) روی کادر ورودی و نمایش دبیره می‌نشاند. */
+    private fun restyleMenuLook(includeInput: Boolean = true) {
+        if (!MainMenuApply.isOn(this, MenuTarget.SCRIPT_CONVERTER)) return
+        if (includeInput) MainMenuApply.restyleViews(MenuTarget.SCRIPT_CONVERTER, input, output)
+        else MainMenuApply.restyleViews(MenuTarget.SCRIPT_CONVERTER, output)
+    }
+
+    /**
+     * اگر در تنظیمات منو فونت انتخاب شده باشد، فونت منو روی متن فارسی/لاتین می‌نشیند و
+     * نشانه‌های باستانی (داخل ورودی و خروجی) همچنان با فونت دبیره کشیده می‌شوند.
+     */
+    private fun menuFontActive(): Boolean =
+        MainMenuApply.menuFontFile(this, MenuTarget.SCRIPT_CONVERTER) != null
+
+    private fun scriptFaceFor(run: String): Typeface =
+        AncientGlyphs.typefaceFor(this, run, typeface) { cp -> selectedCoverage?.contains(cp) ?: true }
 
     override fun onResume() {
         super.onResume()
@@ -502,10 +535,18 @@ class ScriptConverterActivity : AppCompatActivity() {
     }
 
     private fun applyOutput(script: AncientScript) {
-        output.text = AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
+        output.text = if (menuFontActive()) {
+            // فونت منو کل کادر را می‌گیرد؛ نشانه‌های دبیره با فونت خودشان می‌مانند
+            AncientGlyphs.styleKeepScript(this, lastResult, typeface) { cp -> selectedCoverage?.contains(cp) ?: true }
+        } else {
+            AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
+        }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         TextSettingsApplier.apply(output, TextSettings.load(this))
         output.gravity = output.gravity or Gravity.TOP
+        // تنظیمات متن برنامه سایه/فاصله/رنگ را ست می‌کند؛ ظاهر منو دوباره روی آن‌ها می‌نشیند
+        // (کادر ورودی با هر تایپ دست نمی‌خورد تا مکان‌نما و تایپ روان بماند)
+        restyleMenuLook(includeInput = false)
 
         note.text = if (directResult != null) {
             "این متن دبیره مستقیم از ویرایشگر اصلی درج شده و تبدیل نشده است. برای تبدیل دوباره، در کادر ورودی بنویسید یا دبیره‌ی مقصد را عوض کنید."

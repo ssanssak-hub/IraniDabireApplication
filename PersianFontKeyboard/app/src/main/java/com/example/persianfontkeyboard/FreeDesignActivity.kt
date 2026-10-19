@@ -1209,6 +1209,7 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         hideSystemIme()
         kbAdvancedTextId = null
+        clearMenuLookFromKeyboardInput()
         buildScriptStrip()
     }
 
@@ -1741,7 +1742,14 @@ class FreeDesignActivity : AppCompatActivity() {
             addView(input, LinearLayout.LayoutParams(-1, dp(120)))
             addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
         }
-        AlertDialog.Builder(this).setTitle("متن مستقل جدید").setView(box)
+        // «تنظیمات منو اصلی ← محل‌های اعمال ← متن مستقل در طراحی آزاد»: کادر نوشتن ظاهر کامل منو را می‌گیرد
+        // (فونت، اندازه، رنگ، سایه، جعبه، افکت)؛ نشانه‌های دبیره‌ای که تایپ شوند با فونت دبیره می‌مانند.
+        MainMenuApply.markFull(input, animate = false)
+        if (MainMenuApply.menuFontFile(this, MenuTarget.FREE_DESIGN_TEXT) != null) {
+            val base = AncientGlyphs.baseTypeface(this)
+            AncientGlyphs.keepAncientFont(input) { base ?: canvas.letterTypeface }
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("متن مستقل جدید").setView(box)
             .setPositiveButton("افزودن") { _, _ ->
                 val s = input.text.toString().trim()
                 if (s.isNotEmpty() || keyboardSwitch.isChecked) {
@@ -1754,7 +1762,28 @@ class FreeDesignActivity : AppCompatActivity() {
                         Toast.makeText(this, "متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", Toast.LENGTH_LONG).show()
                     }
                 }
-            }.setNegativeButton("انصراف", null).show()
+            }.setNegativeButton("انصراف", null).create()
+        MainMenuApply.show(dialog, MenuTarget.FREE_DESIGN_TEXT)
+    }
+
+    /**
+     * کادر نوشتنِ پنل کیبورد اپلیکیشن، فقط وقتی «متن مستقل» ویرایش می‌شود ظاهر منو را می‌گیرد؛
+     * در حالت «حروف» همان ظاهر همیشگی خودش را دارد.
+     */
+    private fun applyMenuLookToKeyboardInput() {
+        if (!MainMenuApply.isOn(this, MenuTarget.FREE_DESIGN_TEXT)) return
+        MainMenuApply.markFull(kbInput, animate = false)
+        MainMenuApply.markFull(kbInfo, animate = false)
+        if (MainMenuApply.menuFontFile(this, MenuTarget.FREE_DESIGN_TEXT) != null) {
+            AncientGlyphs.keepAncientFont(kbInput) { canvas.letterTypeface }
+        }
+        MainMenuApply.restyleViews(MenuTarget.FREE_DESIGN_TEXT, kbInput, kbInfo)
+    }
+
+    private fun clearMenuLookFromKeyboardInput() {
+        if (!::kbInput.isInitialized) return
+        AncientGlyphs.releaseAncientFont(kbInput)
+        MainMenuApply.unstyle(kbInput, kbInfo)
     }
 
     private fun openKeyboardForAdvancedText(id: Long, initialText: String) {
@@ -1772,6 +1801,7 @@ class FreeDesignActivity : AppCompatActivity() {
         kbInternal = false
         kbInput.hint = "متن مستقل را با کیبورد اپلیکیشن بنویسید"
         updateKbInputDirection()
+        applyMenuLookToKeyboardInput()
         kbInput.requestFocus()
         hideSystemIme()
         ensureKeyboardLoaded()

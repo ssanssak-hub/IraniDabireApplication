@@ -55,26 +55,43 @@ object MainMenuApply {
 
     private const val MAX_FX = 24
     private const val MAX_FX_TEXT_LEN = 90
-    private const val DEBOUNCE_MS = 160L
+    private const val DEBOUNCE_MS = 48L
 
     // ------------------------------------------------------------------
     // ذخیرهٔ ظاهر اصلی
     // ------------------------------------------------------------------
 
     private class Saved(tv: TextView) {
-        val typeface: Typeface? = tv.typeface
-        val sizePx: Float = tv.textSize
-        val colors: ColorStateList = tv.textColors
-        val shadowR: Float = tv.shadowRadius
-        val shadowDx: Float = tv.shadowDx
-        val shadowDy: Float = tv.shadowDy
-        val shadowColor: Int = tv.shadowColor
+        var typeface: Typeface? = tv.typeface
+        var sizePx: Float = tv.textSize
+        var colors: ColorStateList = tv.textColors
+        var shadowR: Float = tv.shadowRadius
+        var shadowDx: Float = tv.shadowDx
+        var shadowDy: Float = tv.shadowDy
+        var shadowColor: Int = tv.shadowColor
         val paintFlags: Int = tv.paintFlags
-        val letterSpacing: Float = tv.letterSpacing
+        var letterSpacing: Float = tv.letterSpacing
         val shader: Shader? = tv.paint.shader
         val background: Drawable? = tv.background
         var boxApplied = false
+
+        // آنچه آخرین بار خودِ ما روی متن گذاشتیم؛ اگر برنامه بعداً چیزی را عوض کند، پایهٔ «ظاهر اصلی» به‌روز می‌شود
+        var applied = false
+        var appliedTypeface: Typeface? = null
+        var appliedSizePx = 0f
+        var appliedColors: ColorStateList? = null
+        var appliedShadowR = 0f
+        var appliedLetterSpacing = 0f
     }
+
+    /**
+     * نمایی که «ظاهر کامل» می‌گیرد: علاوه بر رنگ و افکت، فونت منو، اندازه و جعبه هم روی آن اعمال می‌شود،
+     * حتی اگر کادر تایپ (EditText) باشد یا فونت ویژه داشته باشد (مثل کادرهای نوشتن و نمایش دبیره).
+     * @param animate اگر false باشد افکت‌های متحرک متن روی آن اجرا نمی‌شود (برای متنی که spanهای فونت دبیره دارد).
+     */
+    private class FullInfo(val animate: Boolean)
+
+    private val full = WeakHashMap<TextView, FullInfo>()
 
     private val saved = WeakHashMap<TextView, Saved>()
     private val styledGen = WeakHashMap<TextView, Int>()
@@ -103,6 +120,37 @@ object MainMenuApply {
         gen++
         fontCache.clear()
         syncTextFrame(activity)
+    }
+
+    /**
+     * این نماها «ظاهر کامل» می‌گیرند (فونت، اندازه، جعبه و رنگ‌ها؛ حتی کادر تایپ و متن با فونت ویژه).
+     * باید پیش از [attach] / [show] / [restyleViews] صدا زده شود.
+     */
+    fun markFull(vararg views: TextView, animate: Boolean = true) {
+        for (v in views) full[v] = FullInfo(animate)
+    }
+
+    /** ظاهر منو را فوراً و دوباره روی همین نماها می‌نشاند (مثلاً بعد از اینکه برنامه خودش رنگ/اندازه/متن را عوض کرده). */
+    fun restyleViews(target: MenuTarget, vararg views: TextView) {
+        for (v in views) {
+            styledGen.remove(v)
+            styleTree(v, target)
+        }
+    }
+
+    /** ظاهر منو را فوراً و دوباره روی همهٔ متن‌های زیر [root] می‌نشاند (برای محتوایی که برنامه از نو ساخته). */
+    fun restyle(root: View, target: MenuTarget) {
+        walk(root) { styledGen.remove(it) }
+        styleTree(root, target)
+    }
+
+    /** ظاهر منو را از این نماها برمی‌دارد و ظاهر اصلی‌شان را برمی‌گرداند. */
+    fun unstyle(vararg views: TextView) {
+        for (v in views) {
+            if (saved.containsKey(v)) restore(v)
+            styledGen.remove(v)
+            full.remove(v)
+        }
     }
 
     /** آیا [target] الان باید ظاهر منو را بگیرد؟ */
@@ -199,9 +247,34 @@ object MainMenuApply {
         }
     }
 
+    /** فونت‌های خودِ سیستم (با وزن‌ها و نام‌های رایج)؛ فونت‌هایی که از فایل‌های برنامه ساخته شده‌اند جزو آن نیستند. */
+    private val systemFaces: Set<Typeface> by lazy {
+        val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Typeface, Boolean>())
+        val names = arrayOf(
+            null, "sans-serif", "sans-serif-medium", "sans-serif-light", "sans-serif-thin",
+            "sans-serif-black", "sans-serif-condensed", "sans-serif-condensed-light", "serif", "monospace"
+        )
+        for (n in names) for (st in 0..3) {
+            try {
+                out.add(if (n == null) Typeface.create(Typeface.DEFAULT, st) else Typeface.create(n, st))
+            } catch (_: Exception) {
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            for (w in 100..900 step 100) for (italic in booleanArrayOf(false, true)) {
+                try {
+                    out.add(Typeface.create(Typeface.DEFAULT, w, italic))
+                } catch (_: Exception) {
+                }
+            }
+        }
+        out
+    }
+
     private fun isDefaultFace(t: Typeface?): Boolean =
         t == null || t == Typeface.DEFAULT || t == Typeface.DEFAULT_BOLD ||
-            t == Typeface.SANS_SERIF || t == Typeface.SERIF || t == Typeface.MONOSPACE
+            t == Typeface.SANS_SERIF || t == Typeface.SERIF || t == Typeface.MONOSPACE ||
+            systemFaces.contains(t)
 
     private fun menuTypeface(context: Context, file: String): Typeface? =
         fontCache.getOrPut(file) {
@@ -218,7 +291,25 @@ object MainMenuApply {
         return IntArray(n) { colors[(it + shift) % n] }
     }
 
+    /** اگر برنامه بعد از آخرین اعمال ما فونت/اندازه/رنگ/سایه را خودش عوض کرده، همان را «ظاهر اصلی» می‌گیریم. */
+    private fun syncBaseline(tv: TextView, s: Saved) {
+        if (!s.applied) return
+        if (tv.typeface !== s.appliedTypeface) s.typeface = tv.typeface
+        if (kotlin.math.abs(tv.textSize - s.appliedSizePx) > 0.5f) s.sizePx = tv.textSize
+        if (tv.textColors !== s.appliedColors) s.colors = tv.textColors
+        if (tv.shadowRadius != s.appliedShadowR) {
+            s.shadowR = tv.shadowRadius
+            s.shadowDx = tv.shadowDx
+            s.shadowDy = tv.shadowDy
+            s.shadowColor = tv.shadowColor
+        }
+        if (tv.letterSpacing != s.appliedLetterSpacing) s.letterSpacing = tv.letterSpacing
+    }
+
     private fun resetToSaved(tv: TextView, s: Saved) {
+        TextSettingsApplier.setSizeFactor(tv, 1f)
+        TextSettingsApplier.setMenuColor(tv, null)
+        s.applied = false
         tv.setTypeface(s.typeface)
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, s.sizePx)
         tv.setTextColor(s.colors)
@@ -244,13 +335,17 @@ object MainMenuApply {
         val ctx = tv.context
         val density = ctx.resources.displayMetrics.density
         val isEdit = tv is EditText
+        val isFull = full.containsKey(tv)
         val s = saved.getOrPut(tv) { Saved(tv) }
+        syncBaseline(tv, s)
         resetToSaved(tv, s)
 
-        // فونت: فقط روی متن‌های با فونت پیش‌فرض؛ فونت ویژهٔ برنامه (دبیره‌ها، کادرهای تایپ) حفظ می‌شود
+        // فونت: روی متن‌های با فونت پیش‌فرض؛ فونت ویژهٔ برنامه (دبیره‌ها، کادرهای تایپ) حفظ می‌شود،
+        // مگر اینکه خودِ نما «ظاهر کامل» گرفته باشد (کادر نوشتن/نمایش دبیره، که نشانه‌های دبیره را جدا نگه می‌دارند)
         val orig = s.typeface
-        val menuFace = if (!isEdit && isDefaultFace(orig) && !cfg.fontFile.isNullOrBlank())
-            menuTypeface(ctx, cfg.fontFile) else null
+        val fontFile = cfg.fontFile?.takeIf { it.isNotBlank() }
+        val menuFace = if (fontFile != null && (isFull || (!isEdit && isDefaultFace(orig))))
+            menuTypeface(ctx, fontFile) else null
         val base = menuFace ?: orig
         if (menuFace != null || cfg.bold) {
             val bold = cfg.bold || orig?.isBold == true
@@ -258,23 +353,34 @@ object MainMenuApply {
         }
 
         // اندازه: نسبت به اندازهٔ اصلی هر متن (سلسله‌مراتب عنوان/متن حفظ می‌شود)
-        if (!isEdit) {
+        if (!isEdit || isFull) {
             val factor = (cfg.textSizeSp / MainMenuSettings.DEFAULT_TEXT_SP).coerceIn(0.6f, 2f)
             if (kotlin.math.abs(factor - 1f) > 0.01f) {
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, s.sizePx * factor)
+                // کادرهایی که تنظیمات متن برنامه اندازه‌شان را مدام ست می‌کند، همین ضریب را هم می‌گیرند
+                if (isFull) TextSettingsApplier.setSizeFactor(tv, factor)
             }
         }
 
-        // رنگ (متن‌های سفید روی سربرگ رنگی دست‌نخورده می‌مانند)
-        val colorMode = if (tv.tag == KEEP_COLOR) MenuColorMode.THEME_SYNC else cfg.colorMode
+        // رنگ (متن‌های سفید روی سربرگ رنگی و دکمه‌های پر دست‌نخورده می‌مانند)
+        val filledButton = tv is Button && tv.backgroundTintList != null
+        val colorMode = if (tv.tag == KEEP_COLOR || filledButton) MenuColorMode.THEME_SYNC else cfg.colorMode
         when (colorMode) {
             MenuColorMode.THEME_SYNC -> {}
-            MenuColorMode.SOLID -> tv.setTextColor(cfg.solidColor)
+            MenuColorMode.SOLID -> {
+                tv.setTextColor(cfg.solidColor)
+                if (isFull) TextSettingsApplier.setMenuColor(tv, cfg.solidColor)
+            }
             MenuColorMode.RAINBOW, MenuColorMode.PALETTE -> {
                 val colors = rotated(MainMenuStyler.gradientColors(cfg), position)
                 tv.setTextColor(colors.first())
-                val w = tv.paint.measureText(tv.text?.toString().orEmpty()).coerceAtLeast(1f)
-                tv.paint.shader = LinearGradient(0f, 0f, w, 0f, colors, null, Shader.TileMode.CLAMP)
+                // کادرهای کامل (که متنشان عوض می‌شود) گرادیان را به‌اندازهٔ عرض صفحه می‌گیرند تا با تایپ کش نیاید
+                val w = if (isFull) ctx.resources.displayMetrics.widthPixels.toFloat()
+                else tv.paint.measureText(tv.text?.toString().orEmpty()).coerceAtLeast(1f)
+                tv.paint.shader = LinearGradient(
+                    0f, 0f, w.coerceAtLeast(1f), 0f, colors, null,
+                    if (isFull) Shader.TileMode.MIRROR else Shader.TileMode.CLAMP
+                )
             }
         }
 
@@ -286,13 +392,28 @@ object MainMenuApply {
             val r = cfg.shadowSize * 1.6f * density
             tv.setShadowLayer(r, 0.6f * r, 0.6f * r, 0xCC000000.toInt())
         }
-        if (cfg.boxEnabled && !isEdit && tv !is Button && !tv.isClickable && tv.background == null) {
-            s.boxApplied = true
-            tv.background = GradientDrawable().apply {
-                cornerRadius = 8f * density
-                setColor(Color.argb((cfg.boxOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0))
+        if (cfg.boxEnabled) {
+            val canBox = if (isFull) true
+            else !isEdit && tv !is Button && !tv.isClickable && tv.background == null
+            if (canBox) {
+                s.boxApplied = true
+                if (isFull && (tv.paddingLeft + tv.paddingRight + tv.paddingTop + tv.paddingBottom) == 0) {
+                    val pad = (8 * density).toInt()
+                    tv.setPadding(pad, pad, pad, pad)
+                }
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = 8f * density
+                    setColor(Color.argb((cfg.boxOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0))
+                }
             }
         }
+
+        s.appliedTypeface = tv.typeface
+        s.appliedSizePx = tv.textSize
+        s.appliedColors = tv.textColors
+        s.appliedShadowR = tv.shadowRadius
+        s.appliedLetterSpacing = tv.letterSpacing
+        s.applied = true
         tv.invalidate()
     }
 
@@ -303,6 +424,7 @@ object MainMenuApply {
     private fun startFx(tv: TextView, cfg: MainMenuConfig, position: Int) {
         val effect = MainMenuEffects.subtitleOf(cfg.textEffectId) ?: return
         if (tv is EditText) return
+        if (full[tv]?.animate == false) return
         stopFx(tv)
         val len = tv.text?.length ?: 0
         if (len == 0 || len > MAX_FX_TEXT_LEN) return
@@ -481,6 +603,8 @@ object MainMenuApply {
         var gradientAnim: ValueAnimator? = null
         var gradient: LinearGradient? = null
         var gradientW = -1
+        var boxDrawable: Drawable? = null
+        var sizeFactor = 1f
     }
 
     private val guards = WeakHashMap<EditText, FrameGuard>()
@@ -500,11 +624,39 @@ object MainMenuApply {
         guards[et] = g
 
         val needTypeface = !cfg.fontFile.isNullOrBlank() || cfg.bold
+        // ضریب اندازهٔ منو روی اندازهٔ اسلایدر برنامه ضرب می‌شود (اسلایدر همچنان اندازهٔ پایه را تعیین می‌کند)
+        g.sizeFactor = (cfg.textSizeSp / MainMenuSettings.DEFAULT_TEXT_SP).coerceIn(0.6f, 2f)
+            .let { if (kotlin.math.abs(it - 1f) < 0.01f) 1f else it }
+        TextSettingsApplier.setSizeFactor(et, g.sizeFactor)
+        // رنگ تک‌رنگ باید روی spanِ رنگ «تنظیمات متن» هم بنشیند؛ وگرنه آن span رنگ منو را می‌پوشاند
+        TextSettingsApplier.setMenuColor(et, if (cfg.colorMode == MenuColorMode.SOLID) cfg.solidColor else null)
+        if (cfg.boxEnabled) {
+            g.boxDrawable = GradientDrawable().apply {
+                cornerRadius = 8f * density
+                setColor(Color.argb((cfg.boxOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0))
+            }
+        }
         val gradientMode = cfg.colorMode == MenuColorMode.RAINBOW || cfg.colorMode == MenuColorMode.PALETTE
         val wantsTx = cfg.textEffectId.startsWith(MainMenuSettings.PREFIX_TEXT)
         val spacingFx = cfg.textEffectId == "tx:spaced"
 
-        fun assertLook() {
+        fun assertLook(): Boolean {
+            var changed = false
+            // اندازه: اندازهٔ برنامه (اسلایدر) × ضریب منو
+            if (g.sizeFactor != 1f) {
+                val wantSp = TextSizeManager.get(activity) * g.sizeFactor
+                val wantPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, wantSp, activity.resources.displayMetrics)
+                if (kotlin.math.abs(et.textSize - wantPx) > 0.5f) {
+                    et.setTextSize(TypedValue.COMPLEX_UNIT_SP, wantSp)
+                    changed = true
+                }
+            }
+            // جعبهٔ پشت کادر متن
+            val box = g.boxDrawable
+            if (box != null && et.background !== box) {
+                et.background = box
+                changed = true
+            }
             // فونت
             if (needTypeface && et.typeface !== g.ourTypeface) {
                 g.appTypeface = et.typeface
@@ -514,6 +666,7 @@ object MainMenuApply {
                     if (cfg.bold) Typeface.BOLD else Typeface.NORMAL
                 )
                 et.typeface = g.ourTypeface
+                changed = true
             }
             // رنگ تک‌رنگ
             if (cfg.colorMode == MenuColorMode.SOLID && et.currentTextColor != cfg.solidColor) {
@@ -547,15 +700,25 @@ object MainMenuApply {
                 val r = cfg.shadowSize * 1.6f * density
                 et.setShadowLayer(r, 0.6f * r, 0.6f * r, 0xCC000000.toInt())
             }
+            return changed
         }
 
         assertLook()
-        val listener = ViewTreeObserver.OnPreDrawListener {
+        // رنگ تک‌رنگ را یک‌بار هم روی spanهای تنظیمات متن می‌نشانیم تا همین حالا دیده شود
+        if (cfg.colorMode == MenuColorMode.SOLID) {
             try {
-                assertLook()
+                TextSettingsApplier.apply(et, TextSettings.load(activity))
             } catch (_: Exception) {
             }
-            true
+        }
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            var changed = false
+            try {
+                changed = assertLook()
+            } catch (_: Exception) {
+            }
+            // اگر اندازه/فونت/جعبه را عوض کردیم، این قاب را رها می‌کنیم تا با چیدمان تازه کشیده شود
+            !changed
         }
         g.preDraw = listener
         et.viewTreeObserver.addOnPreDrawListener(listener)
@@ -604,7 +767,13 @@ object MainMenuApply {
             }
         }
         g.gradientAnim?.cancel()
-        // فونت و رنگ را به آخرین مقداری که خود برنامه گذاشته برمی‌گردانیم (اندازه هیچ‌وقت عوض نشده بود)
+        // اندازه: ضریب منو برداشته می‌شود و اندازهٔ اسلایدر برنامه برمی‌گردد
+        TextSettingsApplier.setSizeFactor(et, 1f)
+        TextSettingsApplier.setMenuColor(et, null)
+        if (g.sizeFactor != 1f) et.setTextSize(TypedValue.COMPLEX_UNIT_SP, TextSizeManager.get(et.context))
+        // جعبهٔ پشت کادر
+        if (g.boxDrawable != null && et.background === g.boxDrawable) et.background = g.saved.background
+        // فونت و رنگ را به آخرین مقداری که خود برنامه گذاشته برمی‌گردانیم
         if (g.ourTypeface != null && et.typeface === g.ourTypeface) et.typeface = g.appTypeface
         // رنگ فقط وقتی برگردانده می‌شود که خود ما آن را تک‌رنگ کرده باشیم (وگرنه رنگ فعلیِ برنامه حفظ می‌شود)
         if (g.colorOverridden && g.appColors != null) et.setTextColor(g.appColors)
@@ -612,6 +781,11 @@ object MainMenuApply {
         et.setShadowLayer(s.shadowR, s.shadowDx, s.shadowDy, s.shadowColor)
         et.paintFlags = s.paintFlags
         et.paint.shader = s.shader
+        et.letterSpacing = s.letterSpacing
+        try {
+            TextSettingsApplier.apply(et, TextSettings.load(et.context))
+        } catch (_: Exception) {
+        }
         et.invalidate()
     }
 }
