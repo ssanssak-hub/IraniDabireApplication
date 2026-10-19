@@ -56,7 +56,7 @@ object UnicodeScripts {
         Range(
             "دبیره ایرانی ادامه ۱",
             0x0370, 0x03FF,
-            extraRanges = listOf(0x2DE0..0x2DFF)   // ← Cyrillic Extended-A (32 chars)
+            extraRanges = listOf(0x2000..0x200A)
         ),
         Range("دبیره ایرانی ادامه ۲", 0x0400, 0x04FF),
         Range("دبیره ایرانی ادامه ۳", 0x0500, 0x052F),
