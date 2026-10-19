@@ -53,7 +53,11 @@ object UnicodeScripts {
         ),
         Range("تزئینات نمادین", 0x1F650, 0x1F67F),
         Range("ترکیبی نشانه‌ها", 0x0300, 0x036F),
-        Range("دبیره ایرانی ادامه ۱", 0x0370, 0x03FF),
+        Range(
+            "دبیره ایرانی ادامه ۱",
+            0x0370, 0x03FF,
+            extraRanges = listOf(0x2DE0..0x2DFF)   // ← Cyrillic Extended-A (32 chars)
+        ),
         Range("دبیره ایرانی ادامه ۲", 0x0400, 0x04FF),
         Range("دبیره ایرانی ادامه ۳", 0x0500, 0x052F),
         Range("دبیره ایرانی ادامه ۴", 0x0530, 0x058F),
