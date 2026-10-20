@@ -18,6 +18,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
 
     SHORTCUT_BAR("shortcut_bar", "نوار میانبرها و دکمه‌های بالای صفحه (در سبک متن / هر دو)", GROUP_MAIN),
     SHORTCUT_SETTINGS("shortcut_settings", "تنظیمات میانبرها", GROUP_MAIN),
+    WELCOME("welcome", "نام من و خوش‌آمدگویی (پنجرهٔ تنظیمات)", GROUP_MAIN),
 
     // ---- ابزارها و آموزش ----
     FREE_DESIGN_TEXT("free_design_text", "متن مستقل در طراحی آزاد", GROUP_TOOLS),

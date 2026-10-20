@@ -406,7 +406,8 @@ object WelcomeSettingsDialog {
             }
         }
 
-        dialog.show()
+        // اگر کاربر در «تنظیمات منو اصلی» این بخش را تیک زده باشد، ظاهر منو روی همین پنجره هم می‌نشیند
+        MainMenuApply.show(dialog, MenuTarget.WELCOME)
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 }

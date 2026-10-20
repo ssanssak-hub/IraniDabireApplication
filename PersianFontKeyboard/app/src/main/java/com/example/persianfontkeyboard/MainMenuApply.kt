@@ -75,8 +75,8 @@ object MainMenuApply {
      */
     const val KEEP_COLOR = "main_menu_keep_color"
 
-    private const val MAX_FX = 36
-    private const val MAX_FX_TEXT_LEN = 220
+    private const val MAX_FX = 60
+    private const val MAX_FX_TEXT_LEN = 400
     private const val MAX_PEN_ANIM = 24
     private const val DEBOUNCE_MS = 160L
     private const val TICK_MS = 50L
@@ -744,7 +744,12 @@ object MainMenuApply {
             var alive = false
             for (v in overlayPens.keys.toList()) {
                 val ov = overlayPens[v] ?: continue
-                if (!ov.animated || !v.isAttachedToWindow) continue
+                if (!ov.animated) continue
+                if (!v.isAttachedToWindow) {
+                    // پنجره‌ها همان لحظهٔ show() هنوز به صفحه وصل نشده‌اند؛ چرخهٔ حرکت نباید همین‌جا بایستد
+                    if (now - ov.startMs < 2000L) alive = true
+                    continue
+                }
                 val elapsed = now - ov.startMs
                 if (ov.limitMs > 0L && elapsed > ov.limitMs) {
                     ov.animated = false
@@ -756,6 +761,18 @@ object MainMenuApply {
                 alive = true
             }
             if (alive) tickHandler.postDelayed(this, TICK_MS) else ticking = false
+        }
+    }
+
+    /**
+     * قلم‌های متحرکی که الان واقعاً زنده‌اند (نمای وصل‌شده به صفحه، یا تازه ساخته‌شده). نماهای پنجره‌ها و
+     * صفحه‌های بسته‌شده تا پاک‌شدن از حافظه در نقشه می‌مانند و نباید سهمیهٔ صفحهٔ بعدی را بخورند.
+     */
+    private fun liveAnimatedPens(): Int {
+        val now = SystemClock.uptimeMillis()
+        return overlayPens.keys.toList().count { v ->
+            val ov = overlayPens[v]
+            ov != null && ov.animated && (v.isAttachedToWindow || now - ov.startMs < 2000L)
         }
     }
 
@@ -772,7 +789,7 @@ object MainMenuApply {
         val ov = PenOverlay(tv, pen, MainMenuStyler.accentColor(ctx, cfg, position), position * 31 + 7)
         val wantsAnim = mode == MainMenuMode.ANIMATED &&
             cfg.effectId.startsWith(MainMenuSettings.PREFIX_PEN + "anim_")
-        if (wantsAnim && overlayPens.values.count { it.animated } < MAX_PEN_ANIM) {
+        if (wantsAnim && liveAnimatedPens() < MAX_PEN_ANIM) {
             ov.animated = true
             ov.startMs = SystemClock.uptimeMillis()
             ov.limitMs = cfg.durationSec * 1000L
@@ -796,13 +813,42 @@ object MainMenuApply {
     // افکت متحرک روی متن (فقط منو اصلی متحرک؛ فقط برچسب‌ها)
     // ------------------------------------------------------------------
 
+    /** افکتی که منتظر وصل‌شدن نمای خود به صفحه است (مثلاً متن‌های پنجره، همان لحظهٔ show()). */
+    private class PendingFx(var cfg: MainMenuConfig, var position: Int)
+
+    private val pendingFx = WeakHashMap<TextView, PendingFx>()
+
+    /** تعداد افکت‌هایی که روی نماهای زندهٔ صفحه در حال اجرا هستند. */
+    private fun liveFxCount(): Int = fxMap.keys.toList().count { it.isAttachedToWindow }
+
     private fun startFx(tv: TextView, cfg: MainMenuConfig, position: Int) {
         val effect = MainMenuEffects.subtitleOf(cfg.textEffectId) ?: return
         if (tv is EditText) return
+        if (!tv.isAttachedToWindow) {
+            // در پنجره‌ها، styleTree همان لحظهٔ show() صدا زده می‌شود و نماها هنوز وصل نشده‌اند؛ اگر همین‌جا
+            // برگردیم، افکت هرگز شروع نمی‌شود. پس بعد از وصل‌شدن (با آخرین تنظیمات) شروع می‌شود.
+            val waiting = pendingFx[tv]
+            if (waiting != null) {
+                waiting.cfg = cfg
+                waiting.position = position
+                return
+            }
+            pendingFx[tv] = PendingFx(cfg, position)
+            tv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    tv.removeOnAttachStateChangeListener(this)
+                    val p = pendingFx.remove(tv) ?: return
+                    if (styledGen[tv] == gen && saved.containsKey(tv)) startFx(tv, p.cfg, p.position)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {}
+            })
+            return
+        }
         stopFx(tv)
         val len = tv.text?.length ?: 0
         if (len == 0 || len > MAX_FX_TEXT_LEN) return
-        if (fxMap.size >= MAX_FX) return
+        if (liveFxCount() >= MAX_FX) return
 
         val state = Fx(tv.text.toString())
         fxMap[tv] = state
@@ -883,6 +929,7 @@ object MainMenuApply {
     }
 
     private fun stopFx(tv: TextView) {
+        pendingFx.remove(tv)
         val st = fxMap.remove(tv) ?: return
         st.cancelled = true
         st.pending?.let { tv.removeCallbacks(it) }
