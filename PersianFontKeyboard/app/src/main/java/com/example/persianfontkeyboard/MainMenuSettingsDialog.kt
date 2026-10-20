@@ -496,6 +496,99 @@ object MainMenuSettingsDialog {
             hint("سرعت روی قلم‌های متحرک اثر مستقیم دارد و در افکت‌های متنی، فاصلهٔ بین تکرارها را تنظیم می‌کند.")
         }
 
+        // ===================== تعداد دفعات اعمال =====================
+        section("🔁 تعداد دفعات اعمال روی متن و کیبورد")
+        hint(
+            "با هر بار زدن دکمهٔ «اعمال ظاهر منو روی متن»، افکت‌های حرکتی منو به همین تعداد پشت‌سرهم اجرا می‌شوند. " +
+                "عدد را خودت وارد کن (۱ تا ۹۹)؛ «همیشه» یعنی تا وقتی دوباره دکمه را نزده‌ای (توقف) ادامه دارد. " +
+                "پیش‌فرض: ۱ بار."
+        )
+        if (mode == MainMenuMode.FIXED) {
+            hint("منو اصلی ثابت حرکتی ندارد؛ پس این عددها فقط در «منو اصلی متحرک» اثر دیده می‌شوند (برای این نوع منو هم ذخیره می‌شوند).")
+        }
+
+        fun parseDigits(raw: String): Int? {
+            val sb = StringBuilder()
+            for (ch in raw) {
+                when (ch) {
+                    in '0'..'9' -> sb.append(ch)
+                    in '۰'..'۹' -> sb.append('0' + (ch - '۰'))
+                    in '٠'..'٩' -> sb.append('0' + (ch - '٠'))
+                    else -> {}
+                }
+            }
+            return sb.toString().toIntOrNull()
+        }
+
+        /** یک ردیف «عدد + همیشه»؛ [onChange] با مقدار معتبر (۱ تا ۹۹، یا ۰ برای همیشه) صدا زده می‌شود. */
+        fun applyTimesRow(caption: String, initial: Int, onChange: (Int) -> Unit) {
+            col.addView(
+                label(caption),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 8) }
+            )
+            var always = initial == MainMenuSettings.APPLY_ALWAYS
+            var silent = false
+            val input = android.widget.EditText(activity).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(textColor)
+                setHintTextColor(secondary)
+                setSingleLine()
+                filters = arrayOf<android.text.InputFilter>(android.text.InputFilter.LengthFilter(2))
+                setText(if (always) "" else initial.toString())
+                setHint("همیشه")
+                isEnabled = !always
+            }
+            val chipHolder = LinearLayout(activity)
+            fun renderChip() {
+                chipHolder.removeAllViews()
+                chipHolder.addView(
+                    chip("همیشه", always) {
+                        always = !always
+                        silent = true
+                        if (always) {
+                            input.setText("")
+                            onChange(MainMenuSettings.APPLY_ALWAYS)
+                        } else {
+                            input.setText(MainMenuSettings.DEFAULT_APPLY_TIMES.toString())
+                            onChange(MainMenuSettings.DEFAULT_APPLY_TIMES)
+                        }
+                        silent = false
+                        input.isEnabled = !always
+                        renderChip()
+                    }
+                )
+            }
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) {
+                    if (silent || always) return
+                    val v = parseDigits(e?.toString().orEmpty()) ?: return
+                    onChange(v.coerceIn(MainMenuSettings.MIN_APPLY_TIMES, MainMenuSettings.MAX_APPLY_TIMES))
+                }
+            })
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(input, LinearLayout.LayoutParams(ui.dp(activity, 90), -2))
+            row.addView(
+                chipHolder,
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(activity, 12) }
+            )
+            col.addView(row, LinearLayout.LayoutParams(-1, -2))
+            renderChip()
+        }
+
+        applyTimesRow("تعداد اعمال روی متن (کادرهای تایپ و نمایش)", cfg.textApplyTimes) { v ->
+            cfg = cfg.copy(textApplyTimes = v)
+        }
+        applyTimesRow("تعداد اعمال روی کیبورد اپلیکیشن", cfg.keyboardApplyTimes) { v ->
+            cfg = cfg.copy(keyboardApplyTimes = v)
+        }
+
         // ===================== محل‌های اعمال =====================
         section("📍 محل‌های اعمال ظاهر منو")
         hint(
@@ -520,7 +613,7 @@ object MainMenuSettingsDialog {
         switch("اعمال ظاهر روی کادر اصلی صفحهٔ اول حتی وقتی کیبورد گوشی و کیبورد اپلیکیشن هر دو بسته‌اند", cfg.frameWhenClosed) { on ->
             cfg = cfg.copy(frameWhenClosed = on)
         }
-        hint("هر جایی که کادر تایپ یا کیبورد دارد، دکمهٔ «اعمال ظاهر منو روی متن» هم گذاشته شده؛ بعد از نوشتن متن آن را بزنید تا ظاهر منو (حتی فونت روی حروف باستانی) کامل روی متن و کیبورد بنشیند.")
+        hint("دکمهٔ «اعمال ظاهر منو روی متن»: در صفحهٔ اصلی آیکون «ظاهر منو» بالای صفحه (کنار پاک کردن، تنظیمات متن و …) است و در «تنظیمات میانبرها» هم می‌توان آن را به میانبرها اضافه کرد؛ در بقیهٔ صفحه‌ها (مثل تبدیل به دبیره) کنار کادر متن است. بعد از نوشتن متن آن را بزنید تا ظاهر منو (حتی فونت روی حروف باستانی) کامل روی متن و کیبورد بنشیند. زدن دوباره، اعمال را متوقف می‌کند و نگه‌داشتن دکمه، افکت را دوباره پخش می‌کند.")
 
         val targetBoxes = ArrayList<Pair<MenuTarget, CheckBox>>()
 

@@ -1,16 +1,25 @@
 package com.example.persianfontkeyboard
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.LinearInterpolator
 import android.widget.Toast
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -175,7 +184,15 @@ class CustomKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** ظاهر «تنظیمات منو اصلی» روی کلیدها (فونت، اندازه، ضخامت، رنگ، سایه). */
+    /**
+     * ظاهر «تنظیمات منو اصلی» روی کلیدها.
+     *
+     * ▪ همیشه (بدون نیاز به دکمه): فونت برچسب‌های کنترلی، اندازه، ضخامت، رنگ، گرادیان، سایه و
+     *   افکت‌های متنیِ ثابت (درخشش، نئون، برجسته، زیرخط، حروف بازتر)، جعبهٔ پشت حروف و قلم زیر کلیدها.
+     * ▪ فقط در «منو اصلی متحرک» و با زدن دکمهٔ «اعمال ظاهر منو روی متن»: حرکت رنگ‌ها، قلم متحرک و
+     *   افکت ورود (افکت‌های زیرنویس) روی نویسه‌های کلیدها، به‌تعداد دفعاتی که کاربر در تنظیمات منو
+     *   تعیین کرده (یا همیشه) — [playLookMotion] / [stopLookMotion].
+     */
     class MenuLook(
         val face: Typeface?,
         val bold: Boolean,
@@ -184,18 +201,134 @@ class CustomKeyboardView @JvmOverloads constructor(
         val shadowRadius: Float,
         val sizeFactor: Float,
         /** فونت منو روی نویسه‌های کلیدها هم بنشیند (فقط وقتی کاربر «اعمال کامل» را زده)؛ وگرنه فقط روی برچسب‌های کنترلی. */
-        val fontOnKeys: Boolean
-    )
+        val fontOnKeys: Boolean,
+        val shadowDx: Float = shadowRadius * 0.6f,
+        val shadowDy: Float = shadowRadius * 0.6f,
+        val shadowColor: Int = 0xCC000000.toInt(),
+        /** جلوهٔ «زیرخط» و «حروف بازتر» از افکت‌های متنی منو. */
+        val underline: Boolean = false,
+        val spaced: Boolean = false,
+        /** رنگ جعبهٔ پشت حروف؛ صفر یعنی بدون جعبه. */
+        val boxColor: Int = 0,
+        /** قلم زیر نویسهٔ هر کلید و رنگ آن؛ null یعنی بدون قلم. */
+        val pen: DesignPen? = null,
+        val penColor: Int = 0,
+        /** افکت ورود روی نویسه‌ها (فقط منو متحرک). */
+        val keyEffect: SubtitleEffect? = null,
+        val animated: Boolean = false,
+        val speedPercent: Int = 100
+    ) {
+        val penAnimated: Boolean get() = pen != null && animated && pen.id.startsWith("anim_")
+
+        /** آیا این ظاهر چیزی دارد که با دکمهٔ «اعمال» حرکت کند؟ */
+        val hasMotion: Boolean get() = animated && (gradient != null || penAnimated || keyEffect != null)
+
+        /** طول یک دور (یک بار اعمال) بر حسب میلی‌ثانیه؛ با سرعت منو هماهنگ است. */
+        val cycleMs: Long get() = (4000L * 100L / speedPercent.coerceAtLeast(1)).coerceIn(1500L, 16000L)
+    }
 
     private var menuLook: MenuLook? = null
     private var baseCharColor: Int = ThemeManager.themeColor(context, R.attr.keyboardText)
     private val baseControlColor: Int = ThemeManager.themeColor(context, R.attr.keyboardControl)
     private var lookShaderW = -1
+    private var lookShader: LinearGradient? = null
+    private val shaderMatrix = Matrix()
+    private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val boxRect = RectF()
+    private val fxOut = FloatArray(6)
+
+    // ---- حرکت (با دکمهٔ اعمال) ----
+    private var motionAnim: ValueAnimator? = null
+    private var motionStartMs = 0L
+    private var motionTotalMs = 0L
+    /** زمان سپری‌شدهٔ حرکت؛ منفی یعنی حرکتی در حال اجرا نیست. */
+    private var motionClock = -1L
+    private var motionWanted = false
+    private var motionTimes = 1
 
     fun setMenuLook(look: MenuLook?) {
         menuLook = look
         lookShaderW = -1
+        lookShader = null
+        if (look == null || !look.hasMotion) haltMotion()
         invalidate()
+    }
+
+    /**
+     * حرکت ظاهر منو را روی کلیدها اجرا می‌کند: [times] بار پشت‌سرهم، یا تا وقتی [stopLookMotion] صدا زده
+     * نشده اگر [times] صفر ("همیشه") باشد. اگر ظاهر فعلی حرکتی نداشته باشد کاری نمی‌کند.
+     */
+    fun playLookMotion(times: Int) {
+        motionWanted = true
+        motionTimes = times
+        startMotion()
+    }
+
+    /** حرکت را متوقف می‌کند (کلیدها به ظاهر ثابتِ نهایی برمی‌گردند). */
+    fun stopLookMotion() {
+        motionWanted = false
+        haltMotion()
+    }
+
+    private fun startMotion() {
+        haltMotion()
+        val look = menuLook ?: return
+        if (!look.hasMotion) return
+        val cycle = look.cycleMs
+        motionTotalMs = if (motionTimes <= 0) Long.MAX_VALUE else cycle * motionTimes
+        motionStartMs = SystemClock.uptimeMillis()
+        motionClock = 0L
+        // قلم‌های متحرک سنگین‌ترند؛ پس کمی کم‌قاب‌تر کشیده می‌شوند
+        val frameGap = if (look.penAnimated) 66L else 33L
+        var lastFrame = -frameGap
+        motionAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1000L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val el = SystemClock.uptimeMillis() - motionStartMs
+                if (el >= motionTotalMs) {
+                    // تعداد دفعات تمام شد؛ دیگر با باز و بسته‌شدن کیبورد دوباره اجرا نمی‌شود
+                    if (motionTimes > 0) motionWanted = false
+                    haltMotion()
+                } else {
+                    motionClock = el
+                    if (el - lastFrame >= frameGap) {
+                        lastFrame = el
+                        invalidate()
+                    }
+                }
+            }
+            start()
+        }
+        invalidate()
+    }
+
+    private fun haltMotion() {
+        val a = motionAnim
+        motionAnim = null
+        a?.cancel()
+        if (motionClock >= 0L) {
+            motionClock = -1L
+            invalidate()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (motionWanted && motionAnim == null) startMotion()
+    }
+
+    override fun onDetachedFromWindow() {
+        haltMotion()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == VISIBLE && motionWanted && motionAnim == null) {
+            post { if (isShown && motionWanted && motionAnim == null) startMotion() }
+        }
     }
 
     private fun applyLookToPaints() {
@@ -208,11 +341,15 @@ class CustomKeyboardView @JvmOverloads constructor(
             charPaint.shader = null
             charPaint.setShadowLayer(0f, 0f, 0f, 0)
             charPaint.textSize = charSize
+            charPaint.isUnderlineText = false
+            charPaint.letterSpacing = 0f
             controlPaint.typeface = Typeface.DEFAULT_BOLD
             controlPaint.color = baseControlColor
             controlPaint.shader = null
             controlPaint.setShadowLayer(0f, 0f, 0f, 0)
             controlPaint.textSize = ctlSize
+            controlPaint.isUnderlineText = false
+            controlPaint.letterSpacing = 0f
             return
         }
         val style = if (look.bold) Typeface.BOLD else Typeface.NORMAL
@@ -225,23 +362,183 @@ class CustomKeyboardView @JvmOverloads constructor(
         charPaint.color = color ?: baseCharColor
         controlPaint.color = color ?: baseControlColor
         if (look.gradient != null && width > 0) {
-            if (lookShaderW != width) {
+            if (lookShaderW != width || lookShader == null) {
                 lookShaderW = width
-                val sh = android.graphics.LinearGradient(
-                    0f, 0f, width.toFloat(), 0f, look.gradient, null, android.graphics.Shader.TileMode.MIRROR
+                lookShader = LinearGradient(
+                    0f, 0f, width.toFloat(), 0f, look.gradient, null, Shader.TileMode.MIRROR
                 )
-                charPaint.shader = sh
-                controlPaint.shader = sh
             }
+            val sh = lookShader
+            if (sh != null) {
+                // حرکت رنگ‌ها: هر دور، گرادیان به‌اندازهٔ دو برابر عرض می‌لغزد و بدون پرش تکرار می‌شود
+                if (look.animated && motionClock >= 0L) {
+                    val cycle = look.cycleMs
+                    shaderMatrix.setTranslate(width * 2f * ((motionClock % cycle).toFloat() / cycle), 0f)
+                } else {
+                    shaderMatrix.reset()
+                }
+                sh.setLocalMatrix(shaderMatrix)
+            }
+            charPaint.shader = sh
+            controlPaint.shader = sh
         } else {
+            lookShader = null
             charPaint.shader = null
             controlPaint.shader = null
         }
         val r = look.shadowRadius
-        charPaint.setShadowLayer(r, 0.6f * r, 0.6f * r, if (r > 0f) 0xCC000000.toInt() else 0)
-        controlPaint.setShadowLayer(r, 0.6f * r, 0.6f * r, if (r > 0f) 0xCC000000.toInt() else 0)
+        if (r > 0f) {
+            charPaint.setShadowLayer(r, look.shadowDx, look.shadowDy, look.shadowColor)
+            controlPaint.setShadowLayer(r, look.shadowDx, look.shadowDy, look.shadowColor)
+        } else {
+            charPaint.setShadowLayer(0f, 0f, 0f, 0)
+            controlPaint.setShadowLayer(0f, 0f, 0f, 0)
+        }
+        charPaint.isUnderlineText = look.underline
+        controlPaint.isUnderlineText = look.underline
+        val spacing = if (look.spaced) 0.12f else 0f
+        charPaint.letterSpacing = spacing
+        controlPaint.letterSpacing = spacing
     }
 
+    // ------------------------------------------------------------------
+    // افکت ورود روی نویسهٔ کلیدها (همان افکت‌های زیرنویسِ منو)
+    // ------------------------------------------------------------------
+
+    /** پیشرفت (۰ تا ۱) افکت برای کلید شمارهٔ [index] در لحظهٔ [clock]؛ کلیدها پشت‌سرهم وارد می‌شوند. */
+    private fun keyProgress(look: MenuLook, fx: SubtitleEffect, clock: Long, index: Int): Float {
+        val speed = look.speedPercent.coerceAtLeast(1)
+        val inCycle = clock % look.cycleMs
+        val (staggerUnit, order, dur) = when (fx) {
+            SubtitleEffect.TYPEWRITER -> Triple(30L, index % 40, 140L)
+            SubtitleEffect.WORD_BY_WORD -> Triple(90L, (index / 8) % 12, 220L)
+            SubtitleEffect.KARAOKE -> Triple(30L, index % 40, 260L)
+            else -> Triple(28L, index % 24, 1000L)
+        }
+        val delay = order * staggerUnit * 100L / speed
+        val length = (dur * 100L / speed).coerceAtLeast(120L)
+        return ((inCycle - delay).toFloat() / length).coerceIn(0f, 1f)
+    }
+
+    private fun bounceOut(t0: Float): Float {
+        var t = t0
+        return when {
+            t < 1f / 2.75f -> 7.5625f * t * t
+            t < 2f / 2.75f -> { t -= 1.5f / 2.75f; 7.5625f * t * t + 0.75f }
+            t < 2.5f / 2.75f -> { t -= 2.25f / 2.75f; 7.5625f * t * t + 0.9375f }
+            else -> { t -= 2.625f / 2.75f; 7.5625f * t * t + 0.984375f }
+        }
+    }
+
+    /** [out] = شفافیت، مقیاس X، مقیاس Y، جابه‌جایی X، جابه‌جایی Y، چرخش. در پایان (kp=1) همه خنثی‌اند. */
+    private fun keyEffectTransform(fx: SubtitleEffect, kp: Float, index: Int, clock: Long, out: FloatArray) {
+        out[0] = 1f; out[1] = 1f; out[2] = 1f; out[3] = 0f; out[4] = 0f; out[5] = 0f
+        val d = 24f * density
+        val inv = 1f - kp
+        val e = 1f - inv * inv
+        when (fx) {
+            SubtitleEffect.FADE, SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD, SubtitleEffect.RAINBOW ->
+                out[0] = kp
+            SubtitleEffect.KARAOKE -> out[0] = 0.27f + 0.73f * kp
+            SubtitleEffect.BLUR_IN -> { out[0] = kp; out[1] = 1.25f - 0.25f * e; out[2] = out[1] }
+            SubtitleEffect.ZOOM_IN -> { out[0] = kp; out[1] = 0.3f + 0.7f * e; out[2] = out[1] }
+            SubtitleEffect.ZOOM_OUT -> { out[0] = kp; out[1] = 2f - e; out[2] = out[1] }
+            SubtitleEffect.SLIDE_UP -> { out[0] = kp; out[4] = d * (1f - e) }
+            SubtitleEffect.SLIDE_DOWN -> { out[0] = kp; out[4] = -d * (1f - e) }
+            SubtitleEffect.SLIDE_LEFT -> { out[0] = kp; out[3] = -d * (1f - e) }
+            SubtitleEffect.SLIDE_RIGHT -> { out[0] = kp; out[3] = d * (1f - e) }
+            SubtitleEffect.POP -> {
+                val t = kp - 1f
+                val s = (t * t * (3.6f * t + 2.6f) + 1f).coerceAtLeast(0f)
+                out[0] = (kp * 3f).coerceAtMost(1f); out[1] = s; out[2] = s
+            }
+            SubtitleEffect.BOUNCE, SubtitleEffect.DROP_SHADOW -> {
+                out[0] = (kp * 4f).coerceAtMost(1f); out[4] = -d * (1f - bounceOut(kp))
+            }
+            SubtitleEffect.ROTATE -> out[5] = when {
+                kp < 0.25f -> -18f * (kp / 0.25f)
+                kp < 0.65f -> -18f + 36f * ((kp - 0.25f) / 0.4f)
+                else -> 18f * (1f - (kp - 0.65f) / 0.35f)
+            }
+            SubtitleEffect.SHAKE -> out[3] = 5f * density * sin(2.0 * PI * 5.0 * kp).toFloat()
+            SubtitleEffect.FLASH -> out[0] = 1f - 0.75f * abs(sin(3.0 * PI * kp).toFloat())
+            SubtitleEffect.WAVE -> {
+                out[4] = 6f * density * sin(4.0 * PI * kp).toFloat() * inv
+                out[5] = 6f * sin(4.0 * PI * kp + PI / 2).toFloat() * inv
+            }
+            SubtitleEffect.ELASTIC -> {
+                val s = 1f - 0.6f * inv * kotlin.math.cos(6.0 * PI * kp).toFloat()
+                out[1] = s; out[2] = s; out[0] = (kp * 3f).coerceAtMost(1f)
+            }
+            SubtitleEffect.NEON_GLOW -> out[0] = 0.35f + 0.65f * kp
+            SubtitleEffect.SPIN_IN -> { out[0] = kp; out[5] = 360f * (1f - e); out[1] = e; out[2] = e }
+            SubtitleEffect.FLIP -> { out[0] = kp; out[1] = e }
+            SubtitleEffect.GLITCH -> {
+                out[0] = 0.4f + 0.6f * kp
+                out[3] = sin(index * 12.9898 + clock / 60.0).toFloat() * 4f * density * inv
+            }
+            SubtitleEffect.HEARTBEAT -> {
+                val s = 1f + 0.28f * abs(sin(4.0 * PI * kp).toFloat()) * inv
+                out[1] = s; out[2] = s
+            }
+            else -> {}
+        }
+    }
+
+    /** نویسهٔ یک کلید را با همهٔ جلوه‌های منو (جعبه، قلم، افکت ورود) می‌کشد. */
+    private fun drawKeyLabel(
+        canvas: Canvas, key: KeyRect, index: Int, label: String, paint: Paint, cx: Float, cy: Float
+    ) {
+        val look = menuLook
+        if (look == null) {
+            canvas.drawText(label, cx, cy, paint)
+            return
+        }
+        val rect = key.rect
+        val running = motionClock >= 0L
+        val fx = look.keyEffect
+        val saved = canvas.save()
+        val oldAlpha = paint.alpha
+        if (running && fx != null) {
+            val kp = keyProgress(look, fx, motionClock, index)
+            keyEffectTransform(fx, kp, index, motionClock, fxOut)
+            canvas.translate(fxOut[3], fxOut[4])
+            canvas.rotate(fxOut[5], rect.centerX(), rect.centerY())
+            canvas.scale(fxOut[1], fxOut[2], rect.centerX(), rect.centerY())
+            paint.alpha = (oldAlpha * fxOut[0]).toInt().coerceIn(0, 255)
+            if (fx == SubtitleEffect.WIPE_RIGHT) {
+                canvas.clipRect(rect.right - rect.width() * kp, rect.top, rect.right, rect.bottom)
+            }
+        }
+
+        // جعبهٔ پشت حروف (مثل جعبهٔ زیرنویس)
+        if (look.boxColor != 0) {
+            val w = paint.measureText(label)
+            val fm = paint.fontMetrics
+            val padH = 5f * density
+            val padV = 2f * density
+            boxRect.set(cx - w / 2f - padH, cy + fm.ascent - padV, cx + w / 2f + padH, cy + fm.descent + padV)
+            boxRect.intersect(rect)
+            boxPaint.color = look.boxColor
+            canvas.drawRoundRect(boxRect, 6f * density, 6f * density, boxPaint)
+        }
+
+        canvas.drawText(label, cx, cy, paint)
+
+        // قلم زیر هر کلید (قلم متحرک با ساعت حرکت هماهنگ است)
+        val pen = look.pen
+        if (pen != null) {
+            val clock = if (look.penAnimated && running) motionClock * look.speedPercent / 100L else -1L
+            MainMenuEffects.drawPenUnderline(
+                canvas, pen, look.penColor,
+                rect.left + 6f * density, rect.right - 6f * density, rect.bottom - 5f * density,
+                1.8f * density, index * 31 + 7, clock
+            )
+        }
+
+        paint.alpha = oldAlpha
+        canvas.restoreToCount(saved)
+    }
 
     fun setScripts(
         newScripts: List<ScriptBlock>,
@@ -513,9 +810,14 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         applyLookToPaints()
 
-        for (key in keyRects) {
+        val clip = canvas.clipBounds
+
+        for ((index, key) in keyRects.withIndex()) {
 
             if (key.model is KeyModel.Blank) continue
+
+            // کلیدهایی که بیرون از ناحیهٔ دیده‌شده‌اند کشیده نمی‌شوند (کیبورد دبیره‌ها هزاران کلید دارد)
+            if (key.rect.bottom < clip.top || key.rect.top > clip.bottom) continue
 
             val bgPaint =
                 if (key === pressedKey) {
@@ -561,11 +863,14 @@ class CustomKeyboardView @JvmOverloads constructor(
                             (fm.ascent +
                                     fm.descent) / 2f
 
-                canvas.drawText(
+                drawKeyLabel(
+                    canvas,
+                    key,
+                    index,
                     label,
+                    paint,
                     centerX,
-                    centerY,
-                    paint
+                    centerY
                 )
             }
         }

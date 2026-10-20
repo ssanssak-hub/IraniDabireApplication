@@ -38,6 +38,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.abs
@@ -148,47 +149,143 @@ object MainMenuApply {
     private val forcedTargets = HashSet<String>()
     private val roots = WeakHashMap<ViewGroup, MenuTarget>()
 
-    private val applyButtons = WeakHashMap<Button, MenuTarget>()
+    /**
+     * نماهایی (دکمه، آیکون بالای صفحه، …) که «اعمال ظاهر منو روی متن» را روشن/خاموش می‌کنند.
+     * [onState] نباید خودِ نما یا صفحه را در خود نگه دارد (WeakHashMap)؛ نما به‌عنوان ورودی می‌آید.
+     */
+    private class ApplyBind(
+        val target: MenuTarget,
+        val hideWhenOff: Boolean,
+        val onState: (View, Boolean) -> Unit
+    )
+
+    private val applyViews = WeakHashMap<View, ApplyBind>()
 
     private fun updateApplyButtons() {
-        for ((b, t) in applyButtons.entries.toList()) {
-            b.visibility = if (isOn(b.context, t)) View.VISIBLE else View.GONE
+        for (v in applyViews.keys.toList()) {
+            val b = applyViews[v] ?: continue
+            if (b.hideWhenOff) v.visibility = if (isOn(v.context, b.target)) View.VISIBLE else View.GONE
+            b.onState(v, isForced(b.target))
         }
     }
 
     fun isForced(target: MenuTarget): Boolean = target.key in forcedTargets
 
-    /** اعمال کامل برای یک محل را روشن/خاموش می‌کند و همه‌چیز (کادرها، کیبورد، متن‌ها) را تازه می‌کند. */
+    /**
+     * اعمال کامل برای یک محل را روشن/خاموش می‌کند و همه‌چیز (کادرها، کیبورد، متن‌ها) را تازه می‌کند.
+     * روشن‌شدن: ظاهر کامل (با فونت روی حروف باستانی) می‌نشیند و افکت حرکتی به تعداد دفعاتِ تنظیمات منو
+     * (یا «همیشه») اجرا می‌شود. خاموش‌شدن = توقف: هر افکتِ در حال اجرا قطع و متن به حالت اول برمی‌گردد.
+     */
     fun toggleForce(target: MenuTarget) {
-        if (!forcedTargets.remove(target.key)) forcedTargets.add(target.key)
+        val nowOn = forcedTargets.add(target.key)
+        if (!nowOn) {
+            forcedTargets.remove(target.key)
+            stopTarget(target)
+        }
         gen++
         for (tv in bindings.keys.toList()) if (bindings[tv]?.target == target) syncBox(tv)
         syncKeyboards()
         for ((root, t) in roots.entries.toList()) if (t == target) styleTree(root, t)
-        if (isForced(target)) playTarget(target)
+        updateApplyButtons()
+        if (nowOn) playTarget(target)
+    }
+
+    /**
+     * کلیک روی «اعمال ظاهر منو روی متن» (دکمه، آیکون بالای صفحه یا میانبر): اعمال یا توقف.
+     * اگر آن محل در «تنظیمات منو اصلی» تیک نخورده باشد، راهنمایی کوتاه نشان می‌دهد.
+     * @return true اگر اعمال یا توقف انجام شد.
+     */
+    fun pressApply(context: Context, target: MenuTarget): Boolean {
+        if (!isOn(context, target)) {
+            Toast.makeText(
+                context,
+                "ابتدا در «تنظیمات منو اصلی» یک منو را اعمال کنید و در بخش «محل‌های اعمال ظاهر منو»، «${target.title}» را تیک بزنید",
+                Toast.LENGTH_LONG
+            ).show()
+            return false
+        }
+        toggleForce(target)
+        Toast.makeText(
+            context,
+            if (isForced(target)) "ظاهر منو روی متن اعمال شد" else "اعمال ظاهر منو متوقف و برداشته شد",
+            Toast.LENGTH_SHORT
+        ).show()
+        return true
+    }
+
+    /**
+     * نمای دلخواه [view] را به «اعمال ظاهر منو روی متن» وصل می‌کند: کلیک = اعمال / توقف، نگه‌داشتن = پخش دوبارهٔ افکت.
+     * @param hideWhenOff اگر true باشد، وقتی [target] در تنظیمات منو تیک نخورده نما پنهان می‌شود.
+     */
+    fun bindApplyView(view: View, target: MenuTarget, hideWhenOff: Boolean, onState: (View, Boolean) -> Unit) {
+        applyViews[view] = ApplyBind(target, hideWhenOff, onState)
+        if (hideWhenOff) view.visibility = if (isOn(view.context, target)) View.VISIBLE else View.GONE
+        onState(view, isForced(target))
+        view.setOnClickListener { pressApply(view.context, target) }
+        view.setOnLongClickListener {
+            playTarget(target)
+            true
+        }
+    }
+
+    /** افکت‌های حرکتیِ در حال اجرای یک محل (روی متن و کیبورد) را قطع می‌کند. */
+    fun stopTarget(target: MenuTarget) {
+        for (tv in bindings.keys.toList()) {
+            if (bindings[tv]?.target != target) continue
+            val p = plays[tv] ?: continue
+            stopPlay(tv, if (p.rewrites) p.snapshot else null)
+        }
+        for (kb in keyboards.keys.toList()) if (keyboards[kb] == target) kb.stopLookMotion()
     }
 
     // ------------------------------------------------------------------
     // افکت حرکتی روی متنی که کاربر نوشته (کادرهای تایپ و نمایش؛ فقط منو متحرک)
     // ------------------------------------------------------------------
 
-    private class Play(val snapshot: CharSequence, val full: String) {
+    private class Play(val snapshot: CharSequence, val full: String, val rewrites: Boolean, var remaining: Int) {
         var animator: Animator? = null
         var watcher: TextWatcher? = null
+        var next: Runnable? = null
         var finished = false
     }
 
     private val plays = WeakHashMap<TextView, Play>()
 
-    /** افکت متن آیتم‌ها را یک‌بار روی متن همهٔ کادرهای [target] اجرا می‌کند. */
+    /**
+     * افکت متن آیتم‌ها را روی متن همهٔ کادرهای [target] و حرکت ظاهر منو را روی کیبوردهای آن اجرا می‌کند؛
+     * هر کدام به تعدادِ «تعداد اعمال» در تنظیمات منو اصلی (پیش‌فرض ۱ بار؛ «همیشه» تا توقف).
+     */
     fun playTarget(target: MenuTarget) {
         for (tv in bindings.keys.toList()) if (bindings[tv]?.target == target) playTextEffect(tv)
+        playKeyboards(target)
+    }
+
+    private fun playKeyboards(target: MenuTarget) {
+        for (kb in keyboards.keys.toList()) {
+            if (keyboards[kb] != target) continue
+            val pair = MainMenuSettings.targetConfig(kb.context, target)
+            if (pair != null && pair.first == MainMenuMode.ANIMATED) {
+                kb.playLookMotion(pair.second.keyboardApplyTimes)
+            } else {
+                kb.stopLookMotion()
+            }
+        }
+    }
+
+    /** متن و spanهای ذخیره‌شده را (با حفظ مکان‌نما) به‌جای متن فعلی می‌گذارد. */
+    private fun restoreText(tv: TextView, text: CharSequence) {
+        val sel = (tv as? EditText)?.selectionStart ?: -1
+        tv.setText(text, TextView.BufferType.SPANNABLE)
+        if (tv is EditText && sel >= 0) tv.setSelection(sel.coerceIn(0, tv.text.length))
     }
 
     /**
      * افکت‌های تایپ‌رایتر، کلمه‌به‌کلمه و کارائوکه متن را موقتاً بازنویسی می‌کنند؛ پس متن و spanهای آن
      * ذخیره می‌شود و بعد از پایان افکت دقیقاً برمی‌گردد. اگر کاربر وسط افکت چیزی تایپ کند، افکت
      * قطع می‌شود و نوشتهٔ کاربر حفظ می‌شود. افکت‌های دیگر (محو، بزرگ‌نمایی و …) متن را دست نمی‌زنند.
+     *
+     * افکت به تعداد «تعداد اعمال روی متن» ([MainMenuConfig.textApplyTimes]) پشت‌سرهم تکرار می‌شود؛
+     * اگر «همیشه» انتخاب شده باشد تا [stopTarget] (دکمهٔ توقف) یا تایپ کاربر ادامه دارد.
      */
     fun playTextEffect(tv: TextView) {
         val b = boxes[tv] ?: return
@@ -199,7 +296,11 @@ object MainMenuApply {
         stopPlay(tv, null)
         val rewrites = fx == SubtitleEffect.TYPEWRITER || fx == SubtitleEffect.WORD_BY_WORD ||
             fx == SubtitleEffect.KARAOKE
-        val play = Play(android.text.SpannableStringBuilder(tv.text), full)
+        val times = b.cfg.textApplyTimes
+        val play = Play(
+            android.text.SpannableStringBuilder(tv.text), full, rewrites,
+            if (times == MainMenuSettings.APPLY_ALWAYS) Int.MAX_VALUE else times.coerceAtLeast(1)
+        )
         plays[tv] = play
 
         val watcher = object : TextWatcher {
@@ -214,29 +315,44 @@ object MainMenuApply {
         play.watcher = watcher
         tv.addTextChangedListener(watcher)
 
-        val a = WelcomeTextEffects.build(tv, fx)
-        a.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                if (play.finished) return
-                stopPlay(tv, if (rewrites) play.snapshot else null)
-            }
-        })
-        play.animator = a
-        a.start()
+        // فاصلهٔ بین دو بار اجرا؛ با سرعت منو هماهنگ است
+        val gapMs = (500L * 100L / b.cfg.speedPercent.coerceAtLeast(1)).coerceIn(200L, 2500L)
+
+        fun round() {
+            if (play.finished || plays[tv] !== play) return
+            val a = WelcomeTextEffects.build(tv, fx)
+            a.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (play.finished || play.animator !== animation) return
+                    play.animator = null
+                    if (play.remaining != Int.MAX_VALUE) play.remaining--
+                    if (play.remaining <= 0 || !tv.isAttachedToWindow) {
+                        // آخرین بار: افکت تمام شد و متن دقیقاً به حالت اول برمی‌گردد
+                        stopPlay(tv, if (rewrites) play.snapshot else null)
+                        return
+                    }
+                    if (rewrites) restoreText(tv, play.snapshot) else WelcomeIconEffects.reset(tv, 1f)
+                    val r = Runnable { round() }
+                    play.next = r
+                    tv.postDelayed(r, gapMs)
+                }
+            })
+            play.animator = a
+            a.start()
+        }
+        round()
     }
 
     /** افکت را قطع می‌کند و در صورت نیاز [restore] را (با حفظ مکان‌نما) به‌جای متن می‌گذارد. */
     private fun stopPlay(tv: TextView, restore: CharSequence?) {
         val play = plays.remove(tv) ?: return
         play.finished = true
+        play.next?.let { tv.removeCallbacks(it) }
+        play.next = null
         play.watcher?.let { tv.removeTextChangedListener(it) }
         play.animator?.cancel()
         WelcomeIconEffects.reset(tv, 1f)
-        if (restore != null) {
-            val sel = (tv as? EditText)?.selectionStart ?: -1
-            tv.setText(restore, TextView.BufferType.SPANNABLE)
-            if (tv is EditText && sel >= 0) tv.setSelection(sel.coerceIn(0, tv.text.length))
-        }
+        if (restore != null) restoreText(tv, restore)
     }
 
     /**
@@ -246,23 +362,12 @@ object MainMenuApply {
     fun addApplyButton(container: ViewGroup, target: MenuTarget, index: Int = -1) {
         val ctx = container.context
         val btn = Button(ctx)
-        applyButtons[btn] = target
-        btn.visibility = if (isOn(ctx, target)) View.VISIBLE else View.GONE
         btn.isAllCaps = false
         btn.textSize = 12f
-        fun label() {
-            btn.text = if (isForced(target)) "برداشتن ظاهر کامل منو از متن" else "اعمال ظاهر منو روی متن"
-        }
-        label()
         keepColor(btn)
-        btn.setOnClickListener {
-            toggleForce(target)
-            label()
-        }
-        // نگه‌داشتن دکمه: افکت حرکتی دوباره روی متن اجرا می‌شود
-        btn.setOnLongClickListener {
-            playTarget(target)
-            true
+        // کلیک: اعمال / توقف؛ نگه‌داشتن دکمه: افکت حرکتی دوباره روی متن اجرا می‌شود
+        bindApplyView(btn, target, hideWhenOff = true) { v, forced ->
+            (v as Button).text = if (forced) "برداشتن ظاهر کامل منو از متن" else "اعمال ظاهر منو روی متن"
         }
         val horizontal = container is android.widget.LinearLayout &&
             container.orientation == android.widget.LinearLayout.HORIZONTAL
@@ -290,14 +395,27 @@ object MainMenuApply {
         for ((kb, t) in keyboards.entries.toList()) syncKeyboard(kb, t)
     }
 
+    /**
+     * ظاهر کامل منو را روی کیبورد می‌نشاند: فونت، اندازه، ضخامت، رنگ و گرادیان، سایه و افکت‌های متنی،
+     * جعبهٔ پشت حروف، قلم زیر کلیدها؛ و در «منو اصلی متحرک» حرکت رنگ، قلم متحرک و افکت ورود روی نویسه‌ها
+     * (با دکمهٔ اعمال، به تعداد «تعداد اعمال روی کیبورد»).
+     */
     private fun syncKeyboard(kb: CustomKeyboardView, target: MenuTarget) {
-        val cfg = MainMenuSettings.targetConfig(kb.context, target)?.second
-        if (cfg == null) {
+        val pair = MainMenuSettings.targetConfig(kb.context, target)
+        if (pair == null) {
             kb.setMenuLook(null)
+            kb.stopLookMotion()
             return
         }
+        val mode = pair.first
+        val cfg = pair.second
+        val ctx = kb.context
         val d = kb.resources.displayMetrics.density
-        val face = cfg.fontFile?.takeIf { it.isNotBlank() }?.let { menuTypeface(kb.context, it) }
+        val animated = mode == MainMenuMode.ANIMATED
+        val face = cfg.fontFile?.takeIf { it.isNotBlank() }?.let { menuTypeface(ctx, it) }
+        val accent = MainMenuStyler.accentColor(ctx, cfg, 0)
+        val shadow = shadowFor(cfg, accent, d)
+        val pen = if (cfg.effectId.startsWith(MainMenuSettings.PREFIX_PEN)) MainMenuEffects.penOf(ctx, cfg.effectId) else null
         kb.setMenuLook(
             CustomKeyboardView.MenuLook(
                 face = face,
@@ -305,11 +423,24 @@ object MainMenuApply {
                 solid = if (cfg.colorMode == MenuColorMode.SOLID) cfg.solidColor else null,
                 gradient = if (cfg.colorMode == MenuColorMode.RAINBOW || cfg.colorMode == MenuColorMode.PALETTE)
                     MainMenuStyler.gradientColors(cfg) else null,
-                shadowRadius = if (cfg.shadowSize > 0) cfg.shadowSize * 1.6f * d else 0f,
+                shadowRadius = shadow?.r ?: 0f,
                 sizeFactor = (cfg.textSizeSp / MainMenuSettings.DEFAULT_TEXT_SP).coerceIn(0.6f, 2f),
-                fontOnKeys = isForced(target)
+                fontOnKeys = isForced(target),
+                shadowDx = shadow?.dx ?: 0f,
+                shadowDy = shadow?.dy ?: 0f,
+                shadowColor = shadow?.color ?: 0,
+                underline = cfg.textEffectId == "tx:underline",
+                spaced = cfg.textEffectId == "tx:spaced",
+                boxColor = if (cfg.boxEnabled) boxColor(cfg) else 0,
+                pen = pen,
+                penColor = accent,
+                keyEffect = if (animated) MainMenuEffects.subtitleOf(cfg.textEffectId) else null,
+                animated = animated,
+                speedPercent = cfg.speedPercent
             )
         )
+        // حرکت فقط وقتی «اعمال» روشن است ادامه دارد؛ با توقف (یا منوی ثابت) قطع می‌شود
+        if (!(animated && isForced(target))) kb.stopLookMotion()
     }
 
     private fun keyboardOpen(tv: TextView, target: MenuTarget): Boolean {

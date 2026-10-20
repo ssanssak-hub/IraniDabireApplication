@@ -66,6 +66,14 @@ data class MainMenuConfig(
     val targets: Set<String> = emptySet(),
     /** کادر اصلی صفحهٔ اول: ظاهر منو وقتی کیبورد گوشی و کیبورد اپلیکیشن هر دو بسته‌اند هم اعمال شود. */
     val frameWhenClosed: Boolean = true,
+    /**
+     * تعداد دفعاتی که با زدن دکمهٔ «اعمال ظاهر منو روی متن»، ظاهر (افکت حرکتی) منو روی متنِ کادرها
+     * اعمال می‌شود. [MainMenuSettings.APPLY_ALWAYS] (صفر) یعنی «همیشه»: تا وقتی کاربر دکمه را دوباره
+     * نزده (توقف) ادامه دارد. پیش‌فرض ۱ بار.
+     */
+    val textApplyTimes: Int = MainMenuSettings.DEFAULT_APPLY_TIMES,
+    /** همان تعداد اعمال، برای کیبورد اپلیکیشن (۰ = همیشه، پیش‌فرض ۱ بار). */
+    val keyboardApplyTimes: Int = MainMenuSettings.DEFAULT_APPLY_TIMES,
     // ---------- فقط برای منوی متحرک ----------
     /** مدت اجرای انیمیشن پس از هر بار باز شدن منو (ثانیه)؛ ۰ یعنی همیشه. */
     val durationSec: Int = MainMenuSettings.DURATION_ALWAYS,
@@ -101,6 +109,14 @@ object MainMenuSettings {
 
     /** مقدار ویژهٔ «همیشه» برای زمان اجرای منوی متحرک (پیش‌فرض). */
     const val DURATION_ALWAYS = 0
+
+    /** مقدار ویژهٔ «همیشه» برای تعداد دفعات اعمال روی متن و کیبورد. */
+    const val APPLY_ALWAYS = 0
+
+    /** پیش‌فرض تعداد دفعات اعمال: یک بار. */
+    const val DEFAULT_APPLY_TIMES = 1
+    const val MIN_APPLY_TIMES = 1
+    const val MAX_APPLY_TIMES = 99
 
     /** گزینه‌های رایج زمان اجرا (ثانیه)؛ ۰ = همیشه. */
     val DURATION_OPTIONS: List<Int> = listOf(3, 5, 10, 15, 30, 60, DURATION_ALWAYS)
@@ -187,6 +203,8 @@ object MainMenuSettings {
             hiddenItems = HashSet(p.getStringSet(k(mode, "hidden"), emptySet()) ?: emptySet()),
             targets = MenuTarget.sanitize(p.getStringSet(k(mode, "targets"), emptySet()) ?: emptySet()),
             frameWhenClosed = p.getBoolean(k(mode, "frame_closed"), true),
+            textApplyTimes = sanitizeApplyTimes(p.getInt(k(mode, "text_apply_times"), DEFAULT_APPLY_TIMES)),
+            keyboardApplyTimes = sanitizeApplyTimes(p.getInt(k(mode, "kb_apply_times"), DEFAULT_APPLY_TIMES)),
             durationSec = p.getInt(k(mode, "duration"), DURATION_ALWAYS).coerceAtLeast(0),
             speedPercent = p.getInt(k(mode, "speed"), DEFAULT_SPEED_PERCENT)
                 .coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT)
@@ -211,10 +229,16 @@ object MainMenuSettings {
             putStringSet(k(mode, "hidden"), HashSet(cfg.hiddenItems - PROTECTED_ITEMS))
             putStringSet(k(mode, "targets"), HashSet(MenuTarget.sanitize(cfg.targets)))
             putBoolean(k(mode, "frame_closed"), cfg.frameWhenClosed)
+            putInt(k(mode, "text_apply_times"), sanitizeApplyTimes(cfg.textApplyTimes))
+            putInt(k(mode, "kb_apply_times"), sanitizeApplyTimes(cfg.keyboardApplyTimes))
             putInt(k(mode, "duration"), cfg.durationSec.coerceAtLeast(0))
             putInt(k(mode, "speed"), cfg.speedPercent.coerceIn(MIN_SPEED_PERCENT, MAX_SPEED_PERCENT))
         }.apply()
     }
+
+    /** تعداد اعمال معتبر: ۰ (همیشه) یا ۱ تا ۹۹؛ مقدار منفی یا بیش از حد به بازهٔ مجاز می‌رود. */
+    fun sanitizeApplyTimes(v: Int): Int =
+        if (v == APPLY_ALWAYS) APPLY_ALWAYS else v.coerceIn(MIN_APPLY_TIMES, MAX_APPLY_TIMES)
 
     /** بازگرداندن تنظیمات یک نوع منو به حالت اولیه (نوع دیگر دست‌نخورده می‌ماند). */
     fun reset(c: Context, mode: MainMenuMode) {

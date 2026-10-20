@@ -35,9 +35,13 @@ object ShortcutsManager {
     private const val K_KEYS = "keys"
     private const val K_TOP_ICONS = "top_buttons_as_icons"
     private const val K_STYLE = "display_style"
+    private const val K_SHOW_APPLY_TOP = "show_apply_look_top"
 
     const val ACT_PREFIX = "act:"
     const val MENU_PREFIX = "menu:"
+
+    /** میانبر «اعمال ظاهر منو روی متن» (کادر اصلی صفحهٔ اول)؛ فقط در صفحهٔ اصلی کار می‌کند. */
+    const val ACT_APPLY_LOOK = "act:apply_menu_look"
 
     const val LAYOUT_SCROLL = 0
     const val LAYOUT_GRID = 1
@@ -60,7 +64,9 @@ object ShortcutsManager {
         val layoutMode: Int,
         val sizeLevel: Int,
         val displayStyle: Int,
-        val keys: List<String>
+        val keys: List<String>,
+        /** دکمهٔ «ظاهر منو» (اعمال ظاهر منو روی متن) بین دکمه‌های بالای صفحه دیده شود. پیش‌فرض: بله. */
+        val showApplyLookTop: Boolean = true
     ) {
         /** آیا نام (متن) هم زیر آیکون نشان داده می‌شود؟ (فقط در سبک «هر دو») */
         val showLabels: Boolean get() = displayStyle == STYLE_BOTH
@@ -149,7 +155,8 @@ object ShortcutsManager {
         Builtin("clear", "پاک کردن همهٔ متن", "پاک", null, 0f, R.drawable.ic_sc_clear),
         Builtin("select_all", "انتخاب همه", "همه", null, 0f, R.drawable.ic_sc_select_all),
         Builtin("cursor_start", "رفتن به ابتدای متن", "ابتدا", null, 0f, R.drawable.ic_sc_cursor_start),
-        Builtin("cursor_end", "رفتن به انتهای متن", "انتها", null, 0f, R.drawable.ic_sc_cursor_end)
+        Builtin("cursor_end", "رفتن به انتهای متن", "انتها", null, 0f, R.drawable.ic_sc_cursor_end),
+        Builtin("apply_menu_look", "اعمال ظاهر منو روی متن (کادر اصلی)", "ظاهر منو", null, 0f, R.drawable.ic_sc_menu_look)
     ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.text, it.glyphSp, 0) }
 
     /** این دو آیتم منو با میانبرهای «واگردانی» و «تکرار» یکی‌اند و در فهرست انتخاب تکراری نشان داده نمی‌شوند. */
@@ -172,7 +179,8 @@ object ShortcutsManager {
             layoutMode = p.getInt(K_LAYOUT, LAYOUT_SCROLL).coerceIn(0, 1),
             sizeLevel = p.getInt(K_SIZE, 1).coerceIn(0, 2),
             displayStyle = displayStyle(ctx),
-            keys = keys
+            keys = keys,
+            showApplyLookTop = p.getBoolean(K_SHOW_APPLY_TOP, true)
         )
     }
 
@@ -187,6 +195,7 @@ object ShortcutsManager {
             .putBoolean(K_LABELS, cfg.displayStyle == STYLE_BOTH)
             .putBoolean(K_TOP_ICONS, cfg.displayStyle != STYLE_TEXT)
             .putString(K_KEYS, cfg.keys.joinToString(","))
+            .putBoolean(K_SHOW_APPLY_TOP, cfg.showApplyLookTop)
             .apply()
     }
 
@@ -305,6 +314,8 @@ object ShortcutsManager {
         val out = ArrayList<Shortcut>()
         val validKeys = ArrayList<String>()
         for (k in cfg.keys) {
+            // «اعمال ظاهر منو» فقط برای صفحهٔ اصلی است؛ در صفحه‌های بدون منوی اصلی (فرهنگ واژگان) دیده نمی‌شود
+            if (!includeMenu && k == ACT_APPLY_LOOK) continue
             val s = builtin[k] ?: menu[k]
             if (s != null) {
                 out += s

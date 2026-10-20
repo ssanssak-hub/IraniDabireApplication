@@ -230,9 +230,6 @@ class MainActivity : AppCompatActivity() {
         }
         customKeyboard = findViewById(R.id.customKeyboard)
         MainMenuApply.bindKeyboard(customKeyboard, MenuTarget.TEXT_FRAME)
-        (findViewById<View>(R.id.fontSizeSeekBar).parent as? android.view.ViewGroup)?.let {
-            MainMenuApply.addApplyButton(it, MenuTarget.TEXT_FRAME, 0)
-        }
         scriptLabel = findViewById(R.id.scriptLabel)
         lineNumbers = findViewById(R.id.lineNumbers)
         shortcutTopBar = findViewById(R.id.shortcutBarTop)
@@ -606,12 +603,26 @@ class MainActivity : AppCompatActivity() {
             register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, "تنظیمات متن")
             register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, "ذخیره PDF")
             register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, "ذخیره عکس")
+            register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, "ظاهر منو")
         }
         topButtonsMode.applyAll()
 
+        // «اعمال ظاهر منو روی متن» (کادر اصلی): کلیک = اعمال / توقف، نگه‌داشتن = پخش دوبارهٔ افکت.
+        // تعداد دفعات اعمال از «تنظیمات منو اصلی» می‌آید (پیش‌فرض ۱ بار؛ «همیشه» تا توقف).
+        MainMenuApply.bindApplyView(
+            findViewById<View>(R.id.btnApplyMenuLook), MenuTarget.TEXT_FRAME, hideWhenOff = false
+        ) { v, forced ->
+            // رنگ دکمه نشان می‌دهد اعمال روشن است یا نه
+            v.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                if (forced) 0xFFEF6C00.toInt() else 0xFF00695C.toInt()
+            )
+        }
+
         // اگر کاربر در «تنظیمات منو اصلی» نوار میانبرها را تیک زده باشد، ظاهر منو روی متن این دکمه‌ها هم می‌آید
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
-        val ids = intArrayOf(R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage)
+        val ids = intArrayOf(
+            R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage, R.id.btnApplyMenuLook
+        )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
         (findViewById<View>(R.id.btnClear).parent as? android.view.ViewGroup)?.let {
             MainMenuApply.attachView(it, MenuTarget.SHORTCUT_BAR)
@@ -628,6 +639,9 @@ class MainActivity : AppCompatActivity() {
         val cfg = ShortcutsManager.load(this)
         val items = if (cfg.enabled) ShortcutsManager.resolve(this, cfg, includeMenu = true) else emptyList()
         val canShow = cfg.enabled && items.isNotEmpty() && !focusMode
+        // آیکون «ظاهر منو» بین دکمه‌های بالا؛ از «تنظیمات میانبرها» قابل خاموش‌کردن است
+        findViewById<View>(R.id.btnApplyMenuLook)?.visibility =
+            if (cfg.showApplyLookTop && !focusMode) View.VISIBLE else View.GONE
         bindShortcutBar(shortcutTopBar, canShow && cfg.showTop, items, cfg)
         bindShortcutBar(shortcutKeyboardBar, canShow && cfg.showKeyboard, items, cfg)
     }
@@ -685,6 +699,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             "clear" -> confirmClearText()
+            "apply_menu_look" -> MainMenuApply.pressApply(this, MenuTarget.TEXT_FRAME)
             "select_all" -> {
                 ensureEditorFocused()
                 editText.setSelection(0, editText.length())

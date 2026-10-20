@@ -253,8 +253,13 @@ object ShortcutSettingsDialog {
                 )
             )
             content.addView(
-                toggleChip("صفحهٔ اصلی؛ زیر دکمه‌های بالا (پاک کردن، تنظیمات متن، PDF، عکس)", cfg.showTop) {
+                toggleChip("صفحهٔ اصلی؛ زیر دکمه‌های بالا (پاک کردن، ظاهر منو، تنظیمات متن، PDF، عکس)", cfg.showTop) {
                     commit(cfg.copy(showTop = it))
+                }
+            )
+            content.addView(
+                toggleChip("آیکون «ظاهر منو» (اعمال ظاهر منو روی متن) بین دکمه‌های بالای صفحه", cfg.showApplyLookTop) {
+                    commit(cfg.copy(showApplyLookTop = it))
                 }
             )
             content.addView(
@@ -289,7 +294,7 @@ object ShortcutSettingsDialog {
             content.addView(
                 title(
                     "سبک نمایش میانبرها",
-                    "برای میانبرها و دکمه‌های بالای صفحه (پاک کردن، تنظیمات متن، ذخیره PDF، ذخیره عکس). " +
+                    "برای میانبرها و دکمه‌های بالای صفحه (پاک کردن، ظاهر منو، تنظیمات متن، ذخیره PDF، ذخیره عکس). " +
                         "«هر دو» آیکون و نام را کنار هم نشان می‌دهد. برای عوض‌کردن سریع بین آیکون و متن، " +
                         "۵ ثانیه انگشت را روی هر دکمه یا میانبر نگه دارید."
                 )
