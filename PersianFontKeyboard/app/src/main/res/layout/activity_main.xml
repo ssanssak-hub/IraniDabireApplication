@@ -114,6 +114,24 @@
                 android:layout_marginEnd="3dp"/>
 
 
+            <!-- اعمال ظاهر منو روی متن کادر اصلی (کلیک: اعمال / توقف؛ نگه‌داشتن: پخش دوباره) -->
+            <Button
+                android:id="@+id/btnApplyMenuLook"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="ظاهر منو"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#00695C"
+                android:layout_marginEnd="3dp"/>
+
             <Button
                 android:id="@+id/btnClear"
                 android:layout_width="wrap_content"
