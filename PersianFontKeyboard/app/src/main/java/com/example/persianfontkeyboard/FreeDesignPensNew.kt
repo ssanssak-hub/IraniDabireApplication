@@ -34,7 +34,7 @@ object FreeDesignPensNew {
         PenKind.LIQUID_METAL, PenKind.SCALE_SHIMMER, PenKind.BARBED_WIRE,
         PenKind.FILM_STRIP, PenKind.CHECKER_RIBBON, PenKind.CROSS_STITCH,
         PenKind.TRAIN_TRACK -> size * 1.0f
-        else -> 0f
+        else -> FreeDesignPensTen.stampStep(kind, size)
     }
 
     private class Frame(val x: Float, val y: Float, val ang: Float, val dist: Float)

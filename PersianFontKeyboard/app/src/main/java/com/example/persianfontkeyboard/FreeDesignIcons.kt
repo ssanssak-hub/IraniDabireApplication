@@ -34,7 +34,11 @@ object FreeDesignIcons {
         SAVE_IMAGE, SAVE_ANIM, MORE, KEYBOARD,
         TAG, SHARE, EDIT, VIEW, VIEW_OFF, CLOSE, SELECT_ALL, CHECK,
         SHAPES, GRID, TEMPLATE, FAVORITES, EYEDROPPER, FILL,
-        COPY, MIRROR, CURVE
+        COPY, MIRROR, CURVE,
+        PEN_3D,       // ★ قلم‌های سه‌بعدی متحرک (قلم + مکعب)
+        MOVE_ART,     // ★ جابه‌جایی نقاشی
+        TEXT_EDIT,    // ★ ویرایش متن مستقل
+        TEXT_DELETE   // ★ حذف متن مستقل
     }
 
     fun icon(
@@ -455,6 +459,65 @@ object FreeDesignIcons {
                     c.drawCircle(7f, 10f, 1.4f, solid())
                     c.drawCircle(12f, 7f, 1.4f, solid())
                     c.drawCircle(17f, 10f, 1.4f, solid())
+                }
+                Icon.PEN_3D -> {
+                    // ★ قلم سه‌بعدی متحرک: مکعب ایزومتریک + قلم کج + جرقه (هم‌خانوادهٔ آیکون قلم متحرک)
+                    val p = line(1.5f)
+                    // مکعب
+                    poly(c, p, true, 8.5f, 10f, 13.3f, 12.75f, 13.3f, 18.25f, 8.5f, 21f, 3.7f, 18.25f, 3.7f, 12.75f)
+                    poly(c, p, false, 3.7f, 12.75f, 8.5f, 15.5f, 13.3f, 12.75f)
+                    c.drawLine(8.5f, 15.5f, 8.5f, 21f, p)
+                    poly(c, solid(0.35f), true, 8.5f, 10f, 13.3f, 12.75f, 8.5f, 15.5f, 3.7f, 12.75f)
+                    // قلم
+                    val pp = line(1.6f)
+                    c.save()
+                    c.rotate(35f, 16f, 8f)
+                    c.drawRoundRect(RectF(14f, 1.5f, 18f, 11.5f), 1.2f, 1.2f, pp)
+                    c.drawLine(14f, 5f, 18f, 5f, pp)
+                    poly(c, solid(0.9f), true, 14f, 11.5f, 18f, 11.5f, 16f, 15f)
+                    c.restore()
+                    val f = solid()
+                    sparkle(c, 4.5f, 5f, 2.1f, f)
+                    sparkle(c, 21f, 18.5f, 1.6f, f)
+                }
+                Icon.MOVE_ART -> {
+                    // ★ جابه‌جایی نقاشی: خط قلم‌مو + پیکان‌های چهارجهته
+                    val p = line(1.8f)
+                    c.drawPath(Path().apply {
+                        moveTo(2.5f, 10f)
+                        cubicTo(5f, 2.5f, 10f, 2.5f, 11.5f, 8f)
+                    }, p)
+                    val q = line(1.6f)
+                    c.drawLine(16.5f, 11.5f, 16.5f, 21.5f, q)
+                    c.drawLine(11.5f, 16.5f, 21.5f, 16.5f, q)
+                    poly(c, q, false, 14.9f, 13.2f, 16.5f, 11.5f, 18.1f, 13.2f)
+                    poly(c, q, false, 14.9f, 19.8f, 16.5f, 21.5f, 18.1f, 19.8f)
+                    poly(c, q, false, 13.2f, 14.9f, 11.5f, 16.5f, 13.2f, 18.1f)
+                    poly(c, q, false, 19.8f, 14.9f, 21.5f, 16.5f, 19.8f, 18.1f)
+                }
+                Icon.TEXT_EDIT -> {
+                    // ★ ویرایش متن مستقل: حرف + مداد
+                    val tp = base().apply {
+                        textSize = 15f
+                        typeface = Typeface.DEFAULT_BOLD
+                        textAlign = Paint.Align.CENTER
+                    }
+                    c.drawText("A", 8f, 17.5f, tp)
+                    val pencil = line(3f)
+                    c.drawLine(15f, 16f, 20.5f, 7.5f, pencil)
+                    poly(c, solid(0.9f), true, 13.8f, 17.6f, 15.2f, 15.4f, 16.6f, 17f)
+                }
+                Icon.TEXT_DELETE -> {
+                    // ★ حذف متن مستقل: حرف + علامت ضربدر
+                    val tp = base().apply {
+                        textSize = 15f
+                        typeface = Typeface.DEFAULT_BOLD
+                        textAlign = Paint.Align.CENTER
+                    }
+                    c.drawText("A", 8f, 17.5f, tp)
+                    val x = line(2f)
+                    c.drawLine(14f, 6f, 21f, 13f, x)
+                    c.drawLine(21f, 6f, 14f, 13f, x)
                 }
             }
         }

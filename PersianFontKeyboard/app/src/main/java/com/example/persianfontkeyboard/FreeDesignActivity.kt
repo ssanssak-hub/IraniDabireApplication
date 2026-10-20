@@ -66,6 +66,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
         private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()
         private const val ANIM_BG_COLOR = 0x332D1052
+        private const val PEN3D_FRAME_COLOR = 0xFF29B6F6.toInt()
     }
 
     private lateinit var canvas: FreeDesignCanvasView
@@ -91,6 +92,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private var playBtn: ImageButton? = null
     private var moveBtn: ImageButton? = null
+    private var moveDrawBtn: ImageButton? = null
     private var eraserBtn: ImageButton? = null
     private var penBeforeEraser: DesignPen? = null
 
@@ -124,7 +126,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private val penPreviews = HashMap<String, Bitmap>()
 
     /** ★ فیلتر نوار قلم: NONE بسته، FIXED قلم‌های ثابت، ANIMATED قلم‌های متحرک. */
-    private enum class PenStripFilter { NONE, FIXED, ANIMATED }
+    private enum class PenStripFilter { NONE, FIXED, ANIMATED, PEN3D }
     private var penStripFilter = PenStripFilter.NONE
     private val penCatalogChangedListener: () -> Unit = {
         runOnUiThread {
@@ -148,6 +150,11 @@ class FreeDesignActivity : AppCompatActivity() {
     private var animPreviewRunnable: Runnable? = null
     private val animPreviewBitmaps = HashMap<String, Bitmap>()
     private var animPreviewTick: Long = 0L
+
+    // ---------- پیش‌نمایش زندهٔ قلم‌های سه‌بعدی (مدل واقعی در حال چرخش) ----------
+    private val pen3dHandler = Handler(Looper.getMainLooper())
+    private var pen3dRunnable: Runnable? = null
+    private val pen3dBitmaps = HashMap<String, Bitmap>()
 
     private val pickBg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) loadBackground(uri)
@@ -233,6 +240,7 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.onStrokesChanged = { markDirty() }
         canvas.onLettersMoved = { markDirty() }
         canvas.onToolChanged = { buildActions() }
+        canvas.onTextTapped = { obj -> showTextActions(obj) }
 
         buildScriptStrip()
         // نوار قلم در ابتدا بسته است
@@ -264,11 +272,15 @@ class FreeDesignActivity : AppCompatActivity() {
         if (findViewById<View>(R.id.penScroll)?.visibility == View.VISIBLE
             && penStripFilter == PenStripFilter.ANIMATED
         ) startAnimatedPreviews()
+        if (findViewById<View>(R.id.penScroll)?.visibility == View.VISIBLE
+            && penStripFilter == PenStripFilter.PEN3D
+        ) startPen3DPreviews()
     }
 
     override fun onPause() {
         super.onPause()
         stopAnimatedPreviews()
+        stopPen3DPreviews()
     }
 
     override fun onStop() {
@@ -279,8 +291,11 @@ class FreeDesignActivity : AppCompatActivity() {
     override fun onDestroy() {
         FreeDesignPens.removeCatalogListener(penCatalogChangedListener)
         stopAnimatedPreviews()
+        stopPen3DPreviews()
         for (b in animPreviewBitmaps.values) if (!b.isRecycled) b.recycle()
         animPreviewBitmaps.clear()
+        for (b in pen3dBitmaps.values) if (!b.isRecycled) b.recycle()
+        pen3dBitmaps.clear()
         stopPlay()
         super.onDestroy()
     }
@@ -1496,8 +1511,9 @@ class FreeDesignActivity : AppCompatActivity() {
                 it.kind != PenKind.ERASER && !it.id.startsWith("anim_")
             }
             PenStripFilter.ANIMATED -> FreeDesignPens.all.filter {
-                it.kind != PenKind.ERASER && it.id.startsWith("anim_")
+                it.kind != PenKind.ERASER && it.id.startsWith("anim_") && !it.id.startsWith("anim_3d_")
             }
+            PenStripFilter.PEN3D -> FreeDesignPens.all.filter { it.id.startsWith("anim_3d_") }
             PenStripFilter.NONE -> return
         }
 
@@ -1508,15 +1524,17 @@ class FreeDesignActivity : AppCompatActivity() {
                 setPadding(dp(4), 0, dp(4), 0)
             }
             val isAnimatedPen = pen.id.startsWith("anim_")
+            val is3d = pen.id.startsWith("anim_3d_")
             val img = ImageView(this).apply {
                 setImageBitmap(
-                    if (isAnimatedPen) renderAnimatedPreview(pen, SystemClock.uptimeMillis())
+                    if (is3d) render3DPreview(pen, SystemClock.uptimeMillis())
+                    else if (isAnimatedPen) renderAnimatedPreview(pen, SystemClock.uptimeMillis())
                     else penPreview(pen)
                 )
                 setPadding(dp(2), dp(2), dp(2), dp(2))
                 contentDescription = pen.title
             }
-            wrap.addView(img, LinearLayout.LayoutParams(dp(68), dp(38)))
+            wrap.addView(img, if (is3d) LinearLayout.LayoutParams(dp(72), dp(64)) else LinearLayout.LayoutParams(dp(68), dp(38)))
             wrap.addView(TextView(this).apply {
                 text = pen.title
                 textSize = 9f
@@ -1542,6 +1560,72 @@ class FreeDesignActivity : AppCompatActivity() {
         refreshPenSelection()
     }
 
+    // ---------- ★ قلم‌های سه‌بعدی ----------
+
+    private fun render3DPreview(pen: DesignPen, timeMs: Long): Bitmap {
+        val w = dp(72)
+        val h = dp(64)
+        var bmp = pen3dBitmaps[pen.id]
+        if (bmp == null || bmp.isRecycled || bmp.width != w || bmp.height != h) {
+            bmp?.recycle()
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            pen3dBitmaps[pen.id] = bmp
+        }
+        val c = Canvas(bmp)
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        val r = dp(10).toFloat()
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        c.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x55101830
+            style = Paint.Style.FILL
+        })
+        val pulse = 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(timeMs / 320.0)).toFloat()
+        c.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            color = PEN3D_FRAME_COLOR
+            alpha = (170 + 85 * pulse).toInt().coerceIn(0, 255)
+        })
+        FreeDesignPens3DMore.renderPreview(c, pen, w.toFloat(), h.toFloat(), (timeMs % 1_000_000L) / 1000f)
+        val badgeR = dp(7).toFloat()
+        val bx = w - badgeR - dp(3).toFloat()
+        val by = badgeR + dp(3).toFloat()
+        c.drawCircle(bx, by, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = PEN3D_FRAME_COLOR
+            style = Paint.Style.FILL
+        })
+        c.drawText("3D", bx, by + dp(3).toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = dp(8).toFloat()
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        })
+        return bmp
+    }
+
+    private fun startPen3DPreviews() {
+        if (pen3dRunnable != null) return
+        val runnable = object : Runnable {
+            override fun run() {
+                val now = SystemClock.uptimeMillis()
+                var any = false
+                for ((id, pair) in penViews) {
+                    if (!id.startsWith("anim_3d_")) continue
+                    any = true
+                    pair.second.setImageBitmap(render3DPreview(FreeDesignPens.byId(id), now))
+                }
+                if (any) pen3dHandler.postDelayed(this, 50L) else pen3dRunnable = null
+            }
+        }
+        pen3dRunnable = runnable
+        pen3dHandler.post(runnable)
+    }
+
+    private fun stopPen3DPreviews() {
+        pen3dRunnable?.let { pen3dHandler.removeCallbacks(it) }
+        pen3dRunnable = null
+    }
+
     /** ★ تغییر فیلتر نوار قلم: همان فیلتر → بستن؛ فیلتر دیگر یا بسته → باز کردن. */
     private fun togglePenStrip(target: PenStripFilter) {
         val strip = findViewById<View>(R.id.penScroll)
@@ -1549,12 +1633,13 @@ class FreeDesignActivity : AppCompatActivity() {
             penStripFilter = PenStripFilter.NONE
             strip.visibility = View.GONE
             stopAnimatedPreviews()
+            stopPen3DPreviews()
         } else {
             penStripFilter = target
             strip.visibility = View.VISIBLE
             buildPens()
-            if (target == PenStripFilter.ANIMATED) startAnimatedPreviews()
-            else stopAnimatedPreviews()
+            if (target == PenStripFilter.ANIMATED) startAnimatedPreviews() else stopAnimatedPreviews()
+            if (target == PenStripFilter.PEN3D) startPen3DPreviews() else stopPen3DPreviews()
         }
         buildActions()
     }
@@ -1685,6 +1770,128 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun updateMoveButton() {
         setActive(moveBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS || canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT)
+        setActive(moveDrawBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING)
+    }
+
+    private fun toggleMoveDrawing() {
+        canvas.tool = if (canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING) FreeDesignCanvasView.Tool.DRAW
+        else FreeDesignCanvasView.Tool.MOVE_DRAWING
+        updateMoveButton()
+        Toast.makeText(
+            this,
+            if (canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING)
+                "یک خط یا شکل را بگیرید و بکشید؛ لمس جای خالی، کل نقاشی را جابه‌جا می‌کند"
+            else "حالت نقاشی",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    // ---------- ★ ویرایش و حذف متن مستقل ----------
+
+    /** اگر متنی انتخاب باشد همان؛ اگر فقط یکی باشد همان؛ وگرنه فهرست انتخاب نشان می‌دهد. */
+    private fun pickStandaloneText(onPicked: (FreeDesignTextObject) -> Unit) {
+        val list = canvas.textObjects.toList()
+        if (list.isEmpty()) {
+            Toast.makeText(this, "هنوز متن مستقلی روی بوم نیست", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sel = canvas.getSelectedTextObject()
+        if (sel != null) {
+            onPicked(sel)
+            return
+        }
+        if (list.size == 1) {
+            canvas.setSelectedText(list[0].id)
+            onPicked(list[0])
+            return
+        }
+        val labels = list.mapIndexed { i, o ->
+            "${i + 1}. " + o.text.replace("\n", " ").take(28).ifEmpty { "(خالی)" }
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("کدام متن؟")
+            .setItems(labels) { _, w ->
+                canvas.setSelectedText(list[w].id)
+                onPicked(list[w])
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun editStandaloneText() = pickStandaloneText { showEditTextDialog(it) }
+
+    private fun deleteStandaloneText() = pickStandaloneText { confirmDeleteText(it) }
+
+    private fun showEditTextDialog(obj: FreeDesignTextObject) {
+        val input = EditText(this).apply {
+            setText(obj.text)
+            setSelection(text.length)
+            minLines = 2; maxLines = 5
+            gravity = Gravity.TOP or Gravity.END
+            textSize = 20f
+        }
+        val keyboardSwitch = Switch(this).apply {
+            text = "استفاده از کیبورد اپلیکیشن"
+            isChecked = false
+            setPadding(0, dp(10), 0, 0)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(input, LinearLayout.LayoutParams(-1, dp(120)))
+            addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        AlertDialog.Builder(this).setTitle("ویرایش متن مستقل").setView(box)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val s = input.text.toString()
+                if (keyboardSwitch.isChecked) {
+                    canvas.setSelectedText(obj.id)
+                    openKeyboardForAdvancedText(obj.id, s)
+                } else if (s.isBlank()) {
+                    confirmDeleteText(obj)
+                } else {
+                    canvas.updateTextObject(obj.id, s)
+                    markDirty()
+                    Toast.makeText(this, "متن ویرایش شد", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNeutralButton("حذف") { _, _ -> confirmDeleteText(obj) }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun confirmDeleteText(obj: FreeDesignTextObject) {
+        AlertDialog.Builder(this).setTitle("حذف متن مستقل")
+            .setMessage("این متن از روی بوم پاک شود؟ (با واگرد برمی‌گردد)")
+            .setPositiveButton("حذف") { _, _ ->
+                canvas.setSelectedText(obj.id)
+                canvas.deleteSelectedText()
+                if (canvas.textObjects.isEmpty() && canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) {
+                    canvas.tool = FreeDesignCanvasView.Tool.DRAW
+                    updateMoveButton()
+                }
+                markDirty()
+                Toast.makeText(this, "متن حذف شد", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    /** لمس دوبارهٔ متنِ انتخاب‌شده: منوی ویرایش / کپی / حذف. */
+    private fun showTextActions(obj: FreeDesignTextObject) {
+        val items = arrayOf("ویرایش متن", "کپی متن", "حذف متن")
+        AlertDialog.Builder(this).setTitle("متن مستقل").setItems(items) { _, w ->
+            when (w) {
+                0 -> showEditTextDialog(obj)
+                1 -> {
+                    canvas.setSelectedText(obj.id)
+                    if (canvas.duplicateSelectedText() != null) {
+                        markDirty()
+                        Toast.makeText(this, "متن کپی شد", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                else -> confirmDeleteText(obj)
+            }
+        }.show()
     }
 
     private fun updateEraserButton() {
@@ -1932,6 +2139,8 @@ class FreeDesignActivity : AppCompatActivity() {
                 markDirty(); Toast.makeText(this, "متن کپی شد", Toast.LENGTH_SHORT).show()
             } else Toast.makeText(this, "ابتدا یک متن مستقل انتخاب کنید", Toast.LENGTH_SHORT).show()
         }
+        iconBtn(FreeDesignIcons.Icon.TEXT_EDIT, "ویرایش متن مستقل") { editStandaloneText() }
+        iconBtn(FreeDesignIcons.Icon.TEXT_DELETE, "حذف متن مستقل") { deleteStandaloneText() }
         iconBtn(FreeDesignIcons.Icon.MIRROR, "آینه متن") {
             val items = arrayOf("آینه افقی", "آینه عمودی")
             AlertDialog.Builder(this).setTitle("آینه متن انتخاب‌شده").setItems(items) { _, w ->
@@ -1985,6 +2194,13 @@ class FreeDesignActivity : AppCompatActivity() {
             active = penStripFilter == PenStripFilter.ANIMATED
         ) { togglePenStrip(PenStripFilter.ANIMATED) }
 
+        // ★ دکمهٔ قلم‌های سه‌بعدی متحرک (کنار قلم متحرک)
+        iconBtn(
+            FreeDesignIcons.Icon.PEN_3D,
+            "قلم‌های سه‌بعدی متحرک",
+            active = penStripFilter == PenStripFilter.PEN3D
+        ) { togglePenStrip(PenStripFilter.PEN3D) }
+
         eraserBtn = iconBtn(
             FreeDesignIcons.Icon.ERASER, "پاک‌کن",
             active = canvas.pen.kind == PenKind.ERASER
@@ -2012,6 +2228,10 @@ class FreeDesignActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
         }
+        moveDrawBtn = iconBtn(
+            FreeDesignIcons.Icon.MOVE_ART, "جابه‌جایی نقاشی",
+            active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING
+        ) { toggleMoveDrawing() }
         iconBtn(symmetryIcon(), symmetryLabel()) { cycleSymmetry() }
         iconBtn(
             FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",

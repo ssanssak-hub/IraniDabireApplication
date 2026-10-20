@@ -75,7 +75,17 @@ enum class PenKind {
     // ---------- قلم‌های تازه (FreeDesignPensNew) ----------
     DNA_HELIX, CONSTELLATION, SOUND_WAVE, LIQUID_METAL, CIRCUIT_TRACE,
     RIBBON_TWIST, MUSIC_NOTES, SCALE_SHIMMER,
-    BARBED_WIRE, FILM_STRIP, CHECKER_RIBBON, CROSS_STITCH, BUNTING, TRAIN_TRACK
+    BARBED_WIRE, FILM_STRIP, CHECKER_RIBBON, CROSS_STITCH, BUNTING, TRAIN_TRACK,
+
+    // ---------- ده قلم تازه (FreeDesignPensTen) ----------
+    AURORA_VEIL, CRYSTAL_SHARDS, ORIGAMI_FOLD, LANTERN_STRING, MANDALA_STAMP,
+    BUTTERFLY_TRAIL, TAZHIB_FILIGREE, HOLO_GRID, RAINDROP_GLASS, MOON_PHASES,
+
+    // ---------- قلم‌های سه‌بعدی متحرک (FreeDesignPens3D) ----------
+    P3D_TUBE, P3D_CHROME, P3D_RIBBON, P3D_SPRING, P3D_BEADS, P3D_CUBES,
+
+    // ---------- ۴۰ قلم سه‌بعدی دیگر (FreeDesignPens3DMore)؛ نوع هر قلم از روی شناسه‌اش مشخص می‌شود ----------
+    P3D_GEN
 }
 
 object FreeDesignPens {
@@ -413,8 +423,36 @@ object FreeDesignPens {
         DesignPen("checker_ribbon", "نوار شطرنجی", PenKind.CHECKER_RIBBON, 0xFF212121.toInt()),
         DesignPen("cross_stitch", "ضربدری‌دوزی", PenKind.CROSS_STITCH, 0xFFD81B60.toInt()),
         DesignPen("bunting", "پرچم‌های جشن", PenKind.BUNTING, 0xFFFF7043.toInt()),
-        DesignPen("train_track", "ریل قطار", PenKind.TRAIN_TRACK, 0xFF8D6E63.toInt())
-    )
+        DesignPen("train_track", "ریل قطار", PenKind.TRAIN_TRACK, 0xFF8D6E63.toInt()),
+        // ★ ده قلم تازه: نسخهٔ ثابت و نسخهٔ متحرک
+        DesignPen("aurora_veil", "پردهٔ شفق", PenKind.AURORA_VEIL, 0xFF00E5A0.toInt()),
+        DesignPen("anim_aurora_veil", "متحرک: پردهٔ شفق", PenKind.AURORA_VEIL, 0xFF00E5A0.toInt()),
+        DesignPen("crystal_shards", "شاخه‌های بلور", PenKind.CRYSTAL_SHARDS, 0xFF4FC3F7.toInt()),
+        DesignPen("anim_crystal_shards", "متحرک: شاخه‌های بلور", PenKind.CRYSTAL_SHARDS, 0xFF4FC3F7.toInt()),
+        DesignPen("origami_fold", "اوریگامی", PenKind.ORIGAMI_FOLD, 0xFFFF7043.toInt()),
+        DesignPen("anim_origami_fold", "متحرک: اوریگامی", PenKind.ORIGAMI_FOLD, 0xFFFF7043.toInt()),
+        DesignPen("lantern_string", "ریسهٔ فانوس", PenKind.LANTERN_STRING, 0xFFFF8F00.toInt()),
+        DesignPen("anim_lantern_string", "متحرک: ریسهٔ فانوس", PenKind.LANTERN_STRING, 0xFFFF8F00.toInt()),
+        DesignPen("mandala_stamp", "ماندالا", PenKind.MANDALA_STAMP, 0xFF7E57C2.toInt()),
+        DesignPen("anim_mandala_stamp", "متحرک: ماندالا", PenKind.MANDALA_STAMP, 0xFF7E57C2.toInt()),
+        DesignPen("butterfly_trail", "پروانه‌ها", PenKind.BUTTERFLY_TRAIL, 0xFFEC407A.toInt()),
+        DesignPen("anim_butterfly_trail", "متحرک: پروانه‌ها", PenKind.BUTTERFLY_TRAIL, 0xFFEC407A.toInt()),
+        DesignPen("tazhib_filigree", "تذهیب زرین", PenKind.TAZHIB_FILIGREE, 0xFFFFC107.toInt()),
+        DesignPen("anim_tazhib_filigree", "متحرک: تذهیب زرین", PenKind.TAZHIB_FILIGREE, 0xFFFFC107.toInt()),
+        DesignPen("holo_grid", "شبکهٔ هولوگرام", PenKind.HOLO_GRID, 0xFF00E5FF.toInt()),
+        DesignPen("anim_holo_grid", "متحرک: شبکهٔ هولوگرام", PenKind.HOLO_GRID, 0xFF00E5FF.toInt()),
+        DesignPen("raindrop_glass", "قطرهٔ شیشه", PenKind.RAINDROP_GLASS, 0xFF4DD0E1.toInt()),
+        DesignPen("anim_raindrop_glass", "متحرک: قطرهٔ شیشه", PenKind.RAINDROP_GLASS, 0xFF4DD0E1.toInt()),
+        DesignPen("moon_phases", "ماه‌های هلالی", PenKind.MOON_PHASES, 0xFFFFF59D.toInt()),
+        DesignPen("anim_moon_phases", "متحرک: ماه‌های هلالی", PenKind.MOON_PHASES, 0xFFFFF59D.toInt()),
+        // ★ قلم‌های سه‌بعدی متحرک (شناسه با anim_3d_ شروع می‌شود)
+        DesignPen("anim_3d_tube", "سه‌بعدی: لولهٔ براق", PenKind.P3D_TUBE, 0xFFE53935.toInt()),
+        DesignPen("anim_3d_chrome", "سه‌بعدی: کروم آینه‌ای", PenKind.P3D_CHROME, 0xFF90A4AE.toInt()),
+        DesignPen("anim_3d_ribbon", "سه‌بعدی: روبان پیچان", PenKind.P3D_RIBBON, 0xFF7C4DFF.toInt()),
+        DesignPen("anim_3d_spring", "سه‌بعدی: فنر", PenKind.P3D_SPRING, 0xFF00BFA5.toInt()),
+        DesignPen("anim_3d_beads", "سه‌بعدی: مهرهٔ کروی", PenKind.P3D_BEADS, 0xFFFF6D00.toInt()),
+        DesignPen("anim_3d_cubes", "سه‌بعدی: مکعب چرخان", PenKind.P3D_CUBES, 0xFF29B6F6.toInt())
+    ) + FreeDesignPens3DMore.pens
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
     private const val CATALOG_PREFS = "free_design_pen_catalog"
@@ -961,6 +999,18 @@ object FreeDesignPens {
             PenKind.CIRCUIT_TRACE, PenKind.RIBBON_TWIST, PenKind.MUSIC_NOTES, PenKind.SCALE_SHIMMER,
             PenKind.BARBED_WIRE, PenKind.FILM_STRIP, PenKind.CHECKER_RIBBON, PenKind.CROSS_STITCH,
             PenKind.BUNTING, PenKind.TRAIN_TRACK -> FreeDesignPensNew.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ ده قلم تازه
+            PenKind.AURORA_VEIL, PenKind.CRYSTAL_SHARDS, PenKind.ORIGAMI_FOLD, PenKind.LANTERN_STRING,
+            PenKind.MANDALA_STAMP, PenKind.BUTTERFLY_TRAIL, PenKind.TAZHIB_FILIGREE, PenKind.HOLO_GRID,
+            PenKind.RAINDROP_GLASS, PenKind.MOON_PHASES -> FreeDesignPensTen.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ قلم‌های سه‌بعدی
+            PenKind.P3D_TUBE, PenKind.P3D_CHROME, PenKind.P3D_RIBBON, PenKind.P3D_SPRING,
+            PenKind.P3D_BEADS, PenKind.P3D_CUBES -> FreeDesignPens3D.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ ۴۰ قلم سه‌بعدی دیگر
+            PenKind.P3D_GEN -> FreeDesignPens3DMore.draw(canvas, points, pen, color, size, a, rng)
         }
     }
 
@@ -1034,6 +1084,7 @@ object FreeDesignPens {
     private fun chunkLength(kind: PenKind, size: Float): Float {
         val extraStep = FreeDesignPensExtra.stampStep(kind, size)
         if (extraStep > 0f) return maxOf(extraStep, 26f)
+        if (FreeDesignPens3D.isPen3D(kind)) return maxOf(size * 2f, 30f)
         return when (kind) {
             PenKind.DOTTED, PenKind.DASHED, PenKind.HEART, PenKind.STAR, PenKind.FLOWER, PenKind.LEAF,
             PenKind.CIRCLE, PenKind.SQUARE, PenKind.GLITTER, PenKind.SPARKLE, PenKind.PIXEL,
