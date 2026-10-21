@@ -23,9 +23,6 @@ import kotlin.random.Random
  *  - ۶ قلم «فنر سه‌بعدی»
  *  - ۵ قلم «روبان سه‌بعدی»
  *  - ۵ قلم «گوی سه‌بعدی» (مروارید، سیاره، حباب، گوی آتشین، مرمر)
- *
- * ★ نسخهٔ ترکیبی: اگر شناسه در این فایل نبود، به ترتیب به FreeDesignPens3DPlus،
- *   FreeDesignPens3DPro و در نهایت FreeDesignPens3D سپرده می‌شود.
  */
 object FreeDesignPens3DMore {
 
@@ -153,21 +150,15 @@ object FreeDesignPens3DMore {
         }
     }
 
-    /**
-     * پیش‌نمایش قلم سه‌بعدی چرخان.
-     * ★ اگر شناسه در این فایل نبود، به 3DPlus، 3DPro و در نهایت 3D سپرده می‌شود.
-     */
+    /** پیش‌نمایش قلم سه‌بعدی چرخان؛ برای قلم‌های قدیمی P3D_* به همان تابع قبلی می‌سپارد. */
     fun renderPreview(canvas: Canvas, pen: DesignPen, w: Float, h: Float, timeSec: Float) {
         val spec = byId[pen.id]
+        if (spec == null && FreeDesignPens3DPro.has(pen.id)) {
+            FreeDesignPens3DPro.renderPreview(canvas, pen, w, h, timeSec)
+            return
+        }
         if (spec == null) {
-            when {
-                FreeDesignPens3DPlus.owns(pen.id) ->
-                    FreeDesignPens3DPlus.renderPreview(canvas, pen, w, h, timeSec)
-                FreeDesignPens3DPro.has(pen.id) ->
-                    FreeDesignPens3DPro.renderPreview(canvas, pen, w, h, timeSec)
-                else ->
-                    FreeDesignPens3D.renderPenPreview(canvas, pen.kind, pen.preview, w, h, timeSec)
-            }
+            FreeDesignPens3D.renderPenPreview(canvas, pen.kind, pen.preview, w, h, timeSec)
             return
         }
         val bob = sin(timeSec * 2f) * h * 0.035f
@@ -198,22 +189,11 @@ object FreeDesignPens3DMore {
 
     // ---------------------------------------------------------------- رسم اصلی
 
-    /**
-     * رسم قلم سه‌بعدی.
-     * ★ اگر شناسه در این فایل نبود، به 3DPlus، 3DPro و در نهایت 3D سپرده می‌شود.
-     */
     fun draw(canvas: Canvas, pts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, a: Int, @Suppress("UNUSED_PARAMETER") rng: Random) {
         if (pts.isEmpty()) return
         val spec = byId[pen.id]
         if (spec == null) {
-            when {
-                FreeDesignPens3DPlus.owns(pen.id) ->
-                    FreeDesignPens3DPlus.draw(canvas, pts, pen, color, size, a, rng)
-                FreeDesignPens3DPro.has(pen.id) ->
-                    FreeDesignPens3DPro.draw(canvas, pts, pen, color, size, a)
-                else ->
-                    FreeDesignPens3D.draw(canvas, pts, pen.kind, color, size, a, rng)
-            }
+            FreeDesignPens3DPro.draw(canvas, pts, pen, color, size, a)
             return
         }
         val live = FreeDesignPens.isLive()
