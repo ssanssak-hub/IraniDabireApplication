@@ -84,13 +84,18 @@ enum class PenKind {
     // ---------- قلم‌های سه‌بعدی متحرک (FreeDesignPens3D) ----------
     P3D_TUBE, P3D_CHROME, P3D_RIBBON, P3D_SPRING, P3D_BEADS, P3D_CUBES,
 
-    // ---------- ۴۰ قلم سه‌بعدی دیگر (FreeDesignPens3DMore)؛ نوع هر قلم از روی شناسه‌اش مشخص می‌شود ----------
+    // ---------- ۴۰ قلم سه‌بعدی دیگر (FreeDesignPens3DMore) ----------
     P3D_GEN,
 
     // ---------- ۱۵ قلم حرفهٔ واقع‌نما (FreeDesignPensPro) ----------
     PRO_WET_INK, PRO_GOUACHE, PRO_PASTEL, PRO_METAL_FOIL, PRO_LIGHT_PAINT,
     PRO_WOOD_BURN, PRO_FROST_ETCH, PRO_SATIN_STITCH, PRO_GAS_NEON, PRO_SEQUIN,
-    PRO_DEWDROP, PRO_LASER_ETCH, PRO_INK_BLEED, PRO_SAND_ART, PRO_FIBER_OPTIC
+    PRO_DEWDROP, PRO_LASER_ETCH, PRO_INK_BLEED, PRO_SAND_ART, PRO_FIBER_OPTIC,
+
+    // ---------- ۱۴ قلم حرفه‌ای نسل اول (FreeDesignPensProLegacy) ----------
+    PROL_WET_INK, PROL_GOUACHE, PROL_PASTEL, PROL_METAL_FOIL, PROL_LIGHT_PAINT,
+    PROL_WOOD_BURN, PROL_FROST_ETCH, PROL_SATIN_STITCH, PROL_GAS_NEON, PROL_SEQUIN,
+    PROL_DEWDROP, PROL_LASER_ETCH, PROL_INK_BLEED, PROL_SAND_ART
 }
 
 object FreeDesignPens {
@@ -457,7 +462,7 @@ object FreeDesignPens {
         DesignPen("anim_3d_spring", "سه‌بعدی: فنر", PenKind.P3D_SPRING, 0xFF00BFA5.toInt()),
         DesignPen("anim_3d_beads", "سه‌بعدی: مهرهٔ کروی", PenKind.P3D_BEADS, 0xFFFF6D00.toInt()),
         DesignPen("anim_3d_cubes", "سه‌بعدی: مکعب چرخان", PenKind.P3D_CUBES, 0xFF29B6F6.toInt())
-    ) + FreeDesignPensPro.pens + FreeDesignPens3DMore.pens + FreeDesignPens3DPro.pens
+    ) + FreeDesignPensPro.pens + FreeDesignPensProLegacy.pens + FreeDesignPens3DMore.pens + FreeDesignPens3DPro.pens
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
     private const val CATALOG_PREFS = "free_design_pen_catalog"
@@ -584,7 +589,6 @@ object FreeDesignPens {
         "anim_ember" to "anim_fireworks",
         "anim_light" to "anim_solar_flare",
         "anim_supernova" to "anim_fireworks",
-        // نگاشت قدیمی nebula
         "anim_nebula_cloud" to "anim_nebula"
     )
 
@@ -640,7 +644,12 @@ object FreeDesignPens {
             PenKind.PRO_LIGHT_PAINT, PenKind.PRO_WOOD_BURN, PenKind.PRO_FROST_ETCH,
             PenKind.PRO_SATIN_STITCH, PenKind.PRO_GAS_NEON, PenKind.PRO_SEQUIN, PenKind.PRO_DEWDROP,
             PenKind.PRO_LASER_ETCH, PenKind.PRO_INK_BLEED, PenKind.PRO_SAND_ART,
-            PenKind.PRO_FIBER_OPTIC -> 3_600_000L
+            PenKind.PRO_FIBER_OPTIC,
+            PenKind.PROL_WET_INK, PenKind.PROL_GOUACHE, PenKind.PROL_PASTEL, PenKind.PROL_METAL_FOIL,
+            PenKind.PROL_LIGHT_PAINT, PenKind.PROL_WOOD_BURN, PenKind.PROL_FROST_ETCH,
+            PenKind.PROL_SATIN_STITCH, PenKind.PROL_GAS_NEON, PenKind.PROL_SEQUIN,
+            PenKind.PROL_DEWDROP, PenKind.PROL_LASER_ETCH, PenKind.PROL_INK_BLEED,
+            PenKind.PROL_SAND_ART -> 3_600_000L
             else -> 90L
         }
     }
@@ -982,7 +991,6 @@ object FreeDesignPens {
             PenKind.SPLATTER, PenKind.KHATAM, PenKind.ESLIMI, PenKind.FIREFLY,
             PenKind.RIPPLE, PenKind.AURORA_FLOW, PenKind.DANDELION, PenKind.HEARTBEAT,
 
-            // ★ ۵۰ قلم متحرک تازه
             PenKind.GALAXY_SPIRAL, PenKind.STAR_CLUSTER, PenKind.SUPERNOVA, PenKind.NEBULA,
             PenKind.SPACE_DUST, PenKind.ORBITAL_RINGS, PenKind.PULSAR, PenKind.QUASAR,
             PenKind.ASTEROID_BELT, PenKind.ECLIPSE,
@@ -1004,30 +1012,34 @@ object FreeDesignPens {
             PenKind.MAGMA_SPLASH, PenKind.ROCKET_SPARK, PenKind.CINDER_STORM, PenKind.WATER_FOUNTAIN,
             PenKind.SMOKE_PLUME, PenKind.THUNDER_BOLT, PenKind.IMPACT_CRATER -> FreeDesignPensExtra.draw(canvas, points, pen.kind, color, size, a, rng)
 
-            // ★ قلم‌های تازه
             PenKind.DNA_HELIX, PenKind.CONSTELLATION, PenKind.SOUND_WAVE, PenKind.LIQUID_METAL,
             PenKind.CIRCUIT_TRACE, PenKind.RIBBON_TWIST, PenKind.MUSIC_NOTES, PenKind.SCALE_SHIMMER,
             PenKind.BARBED_WIRE, PenKind.FILM_STRIP, PenKind.CHECKER_RIBBON, PenKind.CROSS_STITCH,
             PenKind.BUNTING, PenKind.TRAIN_TRACK -> FreeDesignPensNew.draw(canvas, points, pen.kind, color, size, a, rng)
 
-            // ★ ده قلم تازه
             PenKind.AURORA_VEIL, PenKind.CRYSTAL_SHARDS, PenKind.ORIGAMI_FOLD, PenKind.LANTERN_STRING,
             PenKind.MANDALA_STAMP, PenKind.BUTTERFLY_TRAIL, PenKind.TAZHIB_FILIGREE, PenKind.HOLO_GRID,
             PenKind.RAINDROP_GLASS, PenKind.MOON_PHASES -> FreeDesignPensTen.draw(canvas, points, pen.kind, color, size, a, rng)
 
-            // ★ قلم‌های سه‌بعدی
             PenKind.P3D_TUBE, PenKind.P3D_CHROME, PenKind.P3D_RIBBON, PenKind.P3D_SPRING,
             PenKind.P3D_BEADS, PenKind.P3D_CUBES -> FreeDesignPens3D.draw(canvas, points, pen.kind, color, size, a, rng)
 
-            // ★ ۴۰ قلم سه‌بعدی دیگر
             PenKind.P3D_GEN -> FreeDesignPens3DMore.draw(canvas, points, pen, color, size, a, rng)
 
-            // ★ ۱۵ قلم حرفهٔ واقع‌نما (ثابت و متحرک)
+            // ★ ۱۵ قلم حرفه‌ای واقع‌نما (PRO)
             PenKind.PRO_WET_INK, PenKind.PRO_GOUACHE, PenKind.PRO_PASTEL, PenKind.PRO_METAL_FOIL,
             PenKind.PRO_LIGHT_PAINT, PenKind.PRO_WOOD_BURN, PenKind.PRO_FROST_ETCH,
             PenKind.PRO_SATIN_STITCH, PenKind.PRO_GAS_NEON, PenKind.PRO_SEQUIN, PenKind.PRO_DEWDROP,
             PenKind.PRO_LASER_ETCH, PenKind.PRO_INK_BLEED, PenKind.PRO_SAND_ART,
             PenKind.PRO_FIBER_OPTIC -> FreeDesignPensPro.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ ۱۴ قلم حرفه‌ای نسل اول (PROL)
+            PenKind.PROL_WET_INK, PenKind.PROL_GOUACHE, PenKind.PROL_PASTEL,
+            PenKind.PROL_METAL_FOIL, PenKind.PROL_LIGHT_PAINT, PenKind.PROL_WOOD_BURN,
+            PenKind.PROL_FROST_ETCH, PenKind.PROL_SATIN_STITCH, PenKind.PROL_GAS_NEON,
+            PenKind.PROL_SEQUIN, PenKind.PROL_DEWDROP, PenKind.PROL_LASER_ETCH,
+            PenKind.PROL_INK_BLEED, PenKind.PROL_SAND_ART ->
+                FreeDesignPensProLegacy.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
 
