@@ -67,7 +67,7 @@ object FreeDesignBackgroundPicker {
             addView(grid)
         }
         dialog = AlertDialog.Builder(context)
-            .setTitle("پس‌زمینه‌های آماده")
+            .setTitle("پس‌زمینه‌های آماده (${faCount(FreeDesignBackgroundPresets.all.size)})")
             .setView(scroll)
             .setNegativeButton("انصراف", null)
             .show()

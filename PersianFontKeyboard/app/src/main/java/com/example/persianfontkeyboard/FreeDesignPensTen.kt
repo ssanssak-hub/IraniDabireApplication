@@ -35,7 +35,7 @@ object FreeDesignPensTen {
         PenKind.CRYSTAL_SHARDS, PenKind.ORIGAMI_FOLD, PenKind.RAINDROP_GLASS -> size * 1.0f
         PenKind.LANTERN_STRING, PenKind.MANDALA_STAMP,
         PenKind.BUTTERFLY_TRAIL, PenKind.MOON_PHASES -> size * 2.6f
-        else -> 0f
+        else -> FreeDesignPensPro.stampStep(kind, size)
     }
 
     // ---------------------------------------------------------------- ابزارهای مشترک
