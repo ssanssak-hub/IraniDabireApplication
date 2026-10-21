@@ -103,6 +103,7 @@ class DictionaryRepository private constructor(private val app: Context) {
         AncientScript.INSCR_PAHLAVI, AncientScript.PSALTER_PAHLAVI, AncientScript.BOOK_PAHLAVI -> "middle_persian"
         AncientScript.MANICHAEAN -> "manichaean"
         AncientScript.IMPERIAL_ARAMAIC -> "aramaic"
+        AncientScript.IRANI -> "irani_dabireh"
     }
 
     /** واژگان کاربردی و معروفِ همراه برنامه را (یک‌بار) در دیتابیس می‌ریزد. */

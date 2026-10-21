@@ -65,6 +65,7 @@ object LanguageCatalog {
         l("elamite", "عیلامی", "Elamite", G_ANCIENT_IRAN, false, CUNEIFORM),
         l("kassite", "کاسی", "Kassite", G_ANCIENT_IRAN, false, CUNEIFORM),
         l("manichaean", "مانوی", "Manichaean", G_ANCIENT_IRAN, true, "مانوی"),
+        l("irani_dabireh", "زبان‌های ایرانی (دبیره ایرانی)", "Iranian languages (Irani Dabireh)", G_ANCIENT_IRAN, false, "دبیره ایرانی"),
 
         l("sumerian", "سومری", "Sumerian", G_NEAR_EAST, false, CUNEIFORM),
         l("akkadian", "اکدی", "Akkadian", G_NEAR_EAST, false, CUNEIFORM),
