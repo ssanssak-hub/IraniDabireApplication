@@ -17,7 +17,11 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
-
+/** تبدیل عدد به رقم فارسی برای نمایش تعداد قلم‌ها و پس‌زمینه‌ها. */
+internal fun faCount(n: Int): String {
+    val fa = "۰۱۲۳۴۵۶۷۸۹"
+    return n.toString().map { if (it in '0'..'9') fa[it - '0'] else it }.joinToString("")
+}
 /**
  * ۱۴ قلم حرفه‌ای «نسل اول» (نسخه ۱) با شناسهٔ prol_* و anim_prol_*.
  * این‌ها در کنار ۱۰ قلم Pro نسخه ۲ (که کیفیت بالاتری دارند) برای تنوع بیشتر استفاده می‌شوند.
