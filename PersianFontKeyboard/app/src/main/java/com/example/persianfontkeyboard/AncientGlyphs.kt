@@ -51,6 +51,18 @@ object AncientGlyphs {
             cp in 0xFC92..0xFDAB       // پهلوی کتابی بخش سه (روی بلوک عربی)
 
     /**
+     * دبیره ایرانی روی کدپوینت‌های لاتین/یونانی/ارمنی ساخته شده و فقط با فونت پایه‌ی برنامه درست دیده می‌شود؛
+     * پس کل متن (بدون توجه به فونت انتخاب‌شده) با فونت پایه کشیده می‌شود.
+     */
+    fun styleAll(context: Context, text: CharSequence): CharSequence {
+        if (text.isEmpty()) return text
+        val base = baseTypeface(context) ?: return text
+        val s = SpannableString(text)
+        s.setSpan(FontSpan(base), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    /**
      * نشانه‌های باستانی‌ای را که فونت انتخاب‌شده ندارد (covers=false) با فونت پایه می‌کشد.
      * هر دنباله‌ی پیوسته (با فاصله‌های میانی) فقط یک Span می‌گیرد تا شکل‌دهی حروف چسبان
      * (مانند مانوی و پهلوی زبوری) بین Spanهای جدا شکسته نشود.

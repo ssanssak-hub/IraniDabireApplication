@@ -509,7 +509,11 @@ class ScriptConverterActivity : AppCompatActivity() {
     }
 
     private fun applyOutput(script: AncientScript) {
-        output.text = AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
+        output.text = if (script == AncientScript.IRANI) {
+            AncientGlyphs.styleAll(this, lastResult)
+        } else {
+            AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
+        }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         TextSettingsApplier.apply(output, TextSettings.load(this))
         output.gravity = output.gravity or Gravity.TOP
@@ -521,6 +525,8 @@ class ScriptConverterActivity : AppCompatActivity() {
              "یادتان باشد در پارسی باستان /h/ پیش از /u/ معمولاً نوشته نمی‌شود؛ یعنی به‌جای 𐏃𐎢 تنها 𐎢 می‌آید. این قاعده در فونت یا اپلیکیشن اعمال نشده است، پس برای راحتی در نوشتن نام‌هایتان، هنگام نوشتن واژگان پارسی باستان لازم است خودتان آن را اعمال کنید."
         } else if (script == AncientScript.BOOK_PAHLAVI) {
             "ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند و فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند. sh و gh و ch یک حرف حساب می‌شوند. e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ g و d و j و y با گیمل نو، و و ر ن ع w v r n o u با واو نوشته می‌شوند. حرف‌هایی که نشانهٔ ✓ ندارند (مثل خ، ژ، ف، x، kh، zh، f) تغییری نمی‌کنند و همان‌طور که تایپ شده‌اند می‌مانند. حرف‌های ساخته‌شده از حرف + نشانه و نشانه‌های غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
+        } else if (script == AncientScript.IRANI) {
+            "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود."
         } else if (script.isPhonemic) {
             "فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها."
         } else {

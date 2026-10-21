@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -18,6 +19,11 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.FileProvider
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * جدول آموزشی دبیره‌ها: برای هر دبیره یک توضیح کوتاه تاریخی و سپس نشانه‌ها
@@ -28,6 +34,14 @@ class AlphabetTableActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_SCRIPT_INDEX = "script_index"
         const val EXTRA_START_SEARCH = "start_search"
+
+        /** قانون واکه‌ها در پارسی باستان؛ هم در صفحه و هم در PDF می‌آید. */
+        const val OLD_PERSIAN_RULES = "قانون واکه‌ها در پارسی باستان: a کوتاه معمولاً در نشانهٔ همخوان نهفته است؛ بنابراین k معمولاً ka خوانده می‌شود و برای ka نشانهٔ جداگانهٔ a نمی‌آید. واکه‌های مستقل a، i و u نشانه‌های جدا دارند. تنها برخی همخوان‌ها نشانه‌های ویژهٔ i یا u دارند (مانند di/du، ji، mi/mu، vi، ku، gu، tu، nu و ru). در بقیهٔ موارد، i یا u پس از همخوان با نشانهٔ واکهٔ جدا نوشته می‌شود. u واکه است و با v همخوان یکی نیست؛ w، e و o در این آوانویسی نشانهٔ مستقل پارسی باستان ندارند. این توضیح قاعده‌ای آموزشی است؛ املای واژه‌های تاریخی باید جداگانه بررسی شود. نکته اگر حرف 𐏃  پیش از حرف 𐎢 بکار برود حرف 𐏃 حذف می‌شود . برای حروف صامت که دارای حرف مصوت ویژه هستند ابتدا حرف را ساده بنویسید سپس مصوت رو بنویسید اگر پس از حرف مصوت بخواهید دوباره همان مصوت را بنویسید باید دوبار آن را بنویسید یا از حالت bar استفاده کنید. برای مثال برای نوشتن نام کوروش دو شکل کلی نوشتار دارد: kuuuruuush /kuūruūsh / kuuuruuuš /kuūruūš. حالت بار با تکرار مصوت های خط میخی پارسی باستان: ā=aa, ī=ii, ū=uu"
+
+        /** راهنمای پهلوی کتابی؛ هم در صفحه و هم در PDF می‌آید. */
+        const val BOOK_PAHLAVI_GUIDE = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و نشانه‌های ترکیبی عبری ساخته شده‌اند و چون این بلوک ذاتاً راست‌به‌چپ است، متن از راست به چپ نمایش داده می‌شود. نشانهٔ U+05C7 از آنِ خط عبری است و در این جدول نیست. ستون‌های «لاتین» و «فارسی» کاربرد حرف را نشان می‌دهند و ستون «توضیح» نام حرف و اینکه در تبدیل متن به کار می‌رود یا نه. تبدیل متن فقط از حرف‌های «✓ در تبدیل» استفاده می‌کند؛ از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود. حرف‌های ساخته‌شده (حرف + نشانه) و نشانه‌های دستی برای نمایش و تایپ دستی‌اند و در تبدیل خودکار نمی‌آیند. با لمس هر سطر، همان نویسه یا دنبالهٔ نویسه‌ها کپی می‌شود (نشانه‌های دستی بدون دایرهٔ نقطه‌چین کپی می‌شوند). این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند و پیوستگی خودکار ندارند."
+
+        const val COMMON_BOTTOM_NOTE = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. با لمس هر سطر، نشانه کپی می‌شود."
     }
 
     private lateinit var content: LinearLayout
@@ -113,6 +127,19 @@ class AlphabetTableActivity : AppCompatActivity() {
                 setPadding(dp(8), 0, 0, 0)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        bar.addView(
+            TextView(this).apply {
+                text = "PDF"
+                MainMenuApply.keepColor(this)
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 11f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                contentDescription = "خروجی PDF از جدول این دبیره"
+                setOnClickListener { exportCurrentScriptPdf() }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         bar.addView(
             TextView(this).apply {
@@ -302,6 +329,22 @@ class AlphabetTableActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
 
+        if (script == AncientScript.IRANI) {
+            addIraniTable()
+            content.addView(
+                TextView(this).apply {
+                    text = IraniDabireh.BOTTOM_NOTE
+                    setTextColor(userTextColor())
+                    textSize = 10f
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setPadding(dp(8), dp(12), dp(8), 0)
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            MainMenuApply.restyle(content, MenuTarget.ALPHABET_TABLE)
+            return
+        }
+
         // سرستون‌ها
         content.addView(buildRow("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح", header = true, cp = null))
 
@@ -334,7 +377,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         if (script == AncientScript.OLD_PERSIAN) {
             content.addView(
                 TextView(this).apply {
-                    text = "قانون واکه‌ها در پارسی باستان: a کوتاه معمولاً در نشانهٔ همخوان نهفته است؛ بنابراین k معمولاً ka خوانده می‌شود و برای ka نشانهٔ جداگانهٔ a نمی‌آید. واکه‌های مستقل a، i و u نشانه‌های جدا دارند. تنها برخی همخوان‌ها نشانه‌های ویژهٔ i یا u دارند (مانند di/du، ji، mi/mu، vi، ku، gu، tu، nu و ru). در بقیهٔ موارد، i یا u پس از همخوان با نشانهٔ واکهٔ جدا نوشته می‌شود. u واکه است و با v همخوان یکی نیست؛ w، e و o در این آوانویسی نشانهٔ مستقل پارسی باستان ندارند. این توضیح قاعده‌ای آموزشی است؛ املای واژه‌های تاریخی باید جداگانه بررسی شود. نکته اگر حرف 𐏃  پیش از حرف 𐎢 بکار برود حرف 𐏃 حذف می‌شود . برای حروف صامت که دارای حرف مصوت ویژه هستند ابتدا حرف را ساده بنویسید سپس مصوت رو بنویسید اگر پس از حرف مصوت بخواهید دوباره همان مصوت را بنویسید باید دوبار آن را بنویسید یا از حالت bar استفاده کنید. برای مثال برای نوشتن نام کوروش دو شکل کلی نوشتار دارد: kuuuruuush /kuūruūsh / kuuuruuuš /kuūruūš. حالت بار با تکرار مصوت های خط میخی پارسی باستان: ā=aa, ī=ii, ū=uu"
+                    text = OLD_PERSIAN_RULES
                     setTextColor(userTextColor())
                     textSize = 12f
                     setLineSpacing(0f, 1.2f)
@@ -351,7 +394,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         if (script == AncientScript.BOOK_PAHLAVI) {
             content.addView(
                 TextView(this).apply {
-                    text = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و نشانه‌های ترکیبی عبری ساخته شده‌اند و چون این بلوک ذاتاً راست‌به‌چپ است، متن از راست به چپ نمایش داده می‌شود. نشانهٔ U+05C7 از آنِ خط عبری است و در این جدول نیست. ستون‌های «لاتین» و «فارسی» کاربرد حرف را نشان می‌دهند و ستون «توضیح» نام حرف و اینکه در تبدیل متن به کار می‌رود یا نه. تبدیل متن فقط از حرف‌های «✓ در تبدیل» استفاده می‌کند؛ از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود. حرف‌های ساخته‌شده (حرف + نشانه) و نشانه‌های دستی برای نمایش و تایپ دستی‌اند و در تبدیل خودکار نمی‌آیند. با لمس هر سطر، همان نویسه یا دنبالهٔ نویسه‌ها کپی می‌شود (نشانه‌های دستی بدون دایرهٔ نقطه‌چین کپی می‌شوند). این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند و پیوستگی خودکار ندارند."
+                    text = BOOK_PAHLAVI_GUIDE
                     setTextColor(userTextColor())
                     textSize = 12f
                     setLineSpacing(0f, 1.2f)
@@ -367,7 +410,7 @@ class AlphabetTableActivity : AppCompatActivity() {
 
         content.addView(
             TextView(this).apply {
-                text = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. با لمس هر سطر، نشانه کپی می‌شود."
+                text = COMMON_BOTTOM_NOTE
                 setTextColor(userTextColor())
                 textSize = 10f
                 textDirection = View.TEXT_DIRECTION_RTL
@@ -376,6 +419,167 @@ class AlphabetTableActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         MainMenuApply.restyle(content, MenuTarget.ALPHABET_TABLE)
+    }
+
+    // ---------------------------------------------------------------------------------
+    // جدول دبیره ایرانی: کاراکتر | نمایشگر | معادل لاتین | معادل عربی | توضیح | نام کاراکتر (از چپ به راست)
+    // ---------------------------------------------------------------------------------
+
+    private val iraniWeights = listOf(0.8f, 0.8f, 1.2f, 1.2f, 1.7f, 1.0f)
+    private val iraniHeaders = listOf("کاراکتر", "نمایشگر", "معادل لاتین", "معادل عربی", "توضیح", "نام کاراکتر")
+
+    private fun addIraniTable() {
+        content.addView(buildIraniRow(iraniHeaders, header = true, copy = null))
+        for (e in IraniDabireh.entries) {
+            if (e.section != null) {
+                content.addView(
+                    TextView(this).apply {
+                        text = e.section
+                        setTextColor(userTextColor())
+                        textSize = 12f
+                        setTypeface(Typeface.DEFAULT_BOLD)
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        setPadding(dp(8), dp(12), dp(8), dp(4))
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                )
+            }
+            content.addView(
+                buildIraniRow(
+                    listOf(e.key, e.shownKey, e.latin, e.arabic, e.note, e.name),
+                    header = false,
+                    copy = e.key
+                )
+            )
+        }
+    }
+
+    private fun buildIraniRow(cells: List<String>, header: Boolean, copy: String?): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setBackgroundColor(if (header) color(R.attr.appToolbar) else color(R.attr.appSurface))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+        }
+        val textAttr = if (header) R.attr.appToolbarText else R.attr.appText
+        for (idx in cells.indices) {
+            // ستون ۰ (کاراکتر) با فونت پیش‌فرض اپلیکیشن؛ بقیه با فونت گوشی
+            val glyph = !header && idx == 0
+            val size = if (header) 10.5f else when (idx) {
+                0 -> 26f
+                1 -> 15f
+                2 -> 13f
+                3 -> 14f
+                4 -> 10f
+                else -> 11f
+            }
+            val attr = if (!header && idx == 4) R.attr.appSecondaryText else textAttr
+            val tv = cell(cells[idx], iraniWeights[idx], size, header, glyph, attr)
+            if (!header) {
+                tv.textDirection = if (idx <= 2) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+            }
+            row.addView(tv)
+        }
+        if (!header && copy != null) {
+            row.setOnClickListener {
+                val clip = ClipData.newPlainText("dabireh", copy)
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+                Toast.makeText(this, "کاراکتر کپی شد", Toast.LENGTH_SHORT).show()
+            }
+        }
+        return row
+    }
+
+    // ---------------------------------------------------------------------------------
+    // خروجی PDF برای هر دبیره (همان ساختار صفحه؛ بدون کادر جست‌وجو)
+    // ---------------------------------------------------------------------------------
+
+    private fun buildPdfSpec(script: AncientScript): TablePdfExporter.Spec {
+        val rows = ArrayList<TablePdfExporter.Row>()
+        val notes = ArrayList<CharSequence>()
+        if (script == AncientScript.IRANI) {
+            for (e in IraniDabireh.entries) {
+                if (e.section != null) rows.add(TablePdfExporter.Row(e.section, null))
+                rows.add(
+                    TablePdfExporter.Row(
+                        null,
+                        listOf(e.key, e.shownKey, e.latin, e.arabic, e.note, e.name)
+                    )
+                )
+            }
+            notes.add(IraniDabireh.BOTTOM_NOTE)
+            return TablePdfExporter.Spec(
+                title = script.title,
+                intro = script.history,
+                headers = iraniHeaders,
+                weights = iraniWeights,
+                glyphColumns = setOf(0),
+                ltrColumns = setOf(1, 2),
+                rows = rows,
+                notes = notes,
+                footer = IraniDabireh.PDF_FOOTER
+            )
+        }
+        for (entry in ScriptConverter.alphabet(script)) {
+            if (entry.section != null) rows.add(TablePdfExporter.Row(entry.section, null))
+            rows.add(
+                TablePdfExporter.Row(
+                    null,
+                    listOf(entry.display, entry.latin, entry.persian, entry.note)
+                )
+            )
+        }
+        if (script == AncientScript.OLD_PERSIAN) notes.add(OLD_PERSIAN_RULES)
+        if (script == AncientScript.BOOK_PAHLAVI) notes.add(BOOK_PAHLAVI_GUIDE)
+        notes.add(COMMON_BOTTOM_NOTE)
+        return TablePdfExporter.Spec(
+            title = script.title,
+            intro = script.history,
+            headers = listOf("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح"),
+            weights = listOf(0.9f, 1.1f, 1.2f, 1.4f),
+            glyphColumns = setOf(0),
+            ltrColumns = setOf(1),
+            rows = rows,
+            notes = notes,
+            footer = IraniDabireh.PDF_FOOTER
+        )
+    }
+
+    private fun exportCurrentScriptPdf() {
+        val script = currentScript
+        val spec = buildPdfSpec(script)
+        val appCtx = applicationContext
+        val glyphTf = glyphTypeface
+        val dir = getExternalFilesDir(null) ?: filesDir
+        Toast.makeText(this, "در حال ساخت PDF…", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                if (!dir.exists()) dir.mkdirs()
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val file = File(dir, "dabireh_${script.name.lowercase(Locale.US)}_$stamp.pdf")
+                // نشانه‌های باستانی داخل متن (مثلاً در راهنمای پارسی باستان) با فونت پایهٔ برنامه کشیده می‌شوند
+                TablePdfExporter.export(spec, glyphTf, file) { AncientGlyphs.style(appCtx, it) { false } }
+                runOnUiThread { if (!isFinishing) sharePdf(file) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing) Toast.makeText(this, "ساخت PDF ناموفق بود", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun sharePdf(file: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "ارسال یا ذخیره PDF"))
     }
 
     private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =

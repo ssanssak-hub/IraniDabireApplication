@@ -72,6 +72,10 @@ enum class AncientScript(
                 "در این برنامه علاوه بر حرف‌های اصلی، چند حرف ساده‌شده برای فارسی (گ، ج، ژ، خ، ف، ی، ه، د) هم از ترکیب یک حرف با یک نشانهٔ نقطه‌ای ساخته شده است. " +
                 "نشانه‌های این دبیره در فونت برنامه روی جای حرف‌های عبری (و نشانه‌های ترکیبی عبری) ساخته شده‌اند؛ پس نویسهٔ عبری واقعی نیستند." +
                 "در این اپلیکیشن تلاش شده هم پهلوی نسخی/کتابی بصورت دستورمند و هم به گونه آزاد پشتیبانی شود گرچه گونه دیتور من. بصورت کامل همه نگاره های نویسه پهلوی نسخی را پشتیبانی نمیکند برای این کار از نشانه های دستی و حالت بی دستور بکار ببرید. در این اپلیکشین پهلوی نسخی با دو گونه نگاره نمایش پاده شده است."
+    ),
+    IRANI(
+        "دبیره ایرانی", false,
+        IraniDabireh.HISTORY
     );
 
     /**
@@ -282,6 +286,7 @@ object ScriptConverter {
                 other = { it.toString() },
                 extraLatin = { it in BOOK_EXTRA_LATIN }
             )
+            AncientScript.IRANI -> IraniDabireh.convert(text)
             else -> convertMixed(
                 prepared,
                 persian = { convertAbjadPersian(it, script) },
@@ -750,6 +755,7 @@ object ScriptConverter {
         AncientScript.AVESTAN -> avestanAlphabet()
         AncientScript.MANICHAEAN -> mergedEntries(TABLE_MANICHAEAN, SEM_ORDER + MANICHAEAN_EXTRAS)
         AncientScript.BOOK_PAHLAVI -> bookPahlaviAlphabet()
+        AncientScript.IRANI -> IraniDabireh.alphabetEntries()
         else -> mergedEntries(abjadTable(script), SEM_ORDER)
     }
 

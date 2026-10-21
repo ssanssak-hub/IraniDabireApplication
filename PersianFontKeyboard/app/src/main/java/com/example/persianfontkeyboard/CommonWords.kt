@@ -72,6 +72,7 @@ object CommonWords {
         AncientScript.MANICHAEAN -> MANICHAEAN
         AncientScript.IMPERIAL_ARAMAIC -> ARAMAIC
         AncientScript.BOOK_PAHLAVI -> BOOK_PAHLAVI
+        AncientScript.IRANI -> ""
     }
 
     private fun parse(script: AncientScript, raw: String): List<CommonWord> =
