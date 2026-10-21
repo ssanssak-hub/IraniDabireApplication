@@ -28,13 +28,18 @@ import kotlin.random.Random
  * روی چند مسیر روان در کل صفحه می‌کشد. هر فریم در یک بیت‌مپ کوچک‌تر (نصف اندازه)
  * ساخته و با شفافیتِ «شدت» روی صفحه کشیده می‌شود تا سبک و روان بماند.
  *
+ * - همین لایه برای «تم متحرک سه‌بعدی» هم استفاده می‌شود (پارامتر variant)؛ فقط فهرست قلم‌ها
+ *   و تنظیماتِ ذخیره‌شدهٔ آن نوع تم فرق می‌کند.
  * - لمس را نمی‌گیرد (کلیک‌پذیر نیست)؛ همهٔ دکمه‌ها و متن زیرش کار می‌کنند.
  * - تنظیمات و کاتالوگ قلم‌ها هر حدود نیم‌ثانیه دوباره خوانده می‌شود؛ پس هر تغییر در
  *   تنظیمات یا در قلم‌های متحرک بدون ساخت دوبارهٔ صفحه روی تم اعمال می‌شود.
  * - اگر فریم‌ها سنگین باشند، خودکار نرخ فریم را کم می‌کند؛ اگر قلمی خطا بدهد،
  *   لایه خودش را بی‌صدا خاموش می‌کند تا هیچ‌وقت باعث کرش برنامه نشود.
  */
-class AnimatedThemeView(context: Context) : View(context) {
+class AnimatedThemeView(
+    context: Context,
+    private val variant: AnimatedThemeManager.Variant = AnimatedThemeManager.Variant.NORMAL
+) : View(context) {
 
     companion object {
         private const val RENDER_SCALE = 0.5f
@@ -47,8 +52,8 @@ class AnimatedThemeView(context: Context) : View(context) {
     private val dst = Rect()
     private val density = resources.displayMetrics.density
 
-    private var settings = AnimatedThemeManager.settings(context)
-    private var penId = AnimatedThemeManager.storedPenId(context)
+    private var settings = AnimatedThemeManager.settings(context, variant)
+    private var penId = AnimatedThemeManager.storedPenId(context, variant)
     private var themeColor = Color.WHITE
     private var lastReloadMs = 0L
 
@@ -118,16 +123,16 @@ class AnimatedThemeView(context: Context) : View(context) {
         if (lastReloadMs != 0L && now - lastReloadMs < RELOAD_EVERY_MS) return
         lastReloadMs = now
 
-        settings = AnimatedThemeManager.settings(context)
+        settings = AnimatedThemeManager.settings(context, variant)
         // اگر قلمی از کاتالوگ حذف/ادغام شده باشد، انتخاب ذخیره‌شده خودکار اصلاح می‌شود
-        AnimatedThemeManager.normalizeStoredPen(context)
-        penId = AnimatedThemeManager.storedPenId(context)
+        AnimatedThemeManager.normalizeStoredPen(context, variant)
+        penId = AnimatedThemeManager.storedPenId(context, variant)
         themeColor = ThemeManager.themeColor(context, R.attr.appPrimary)
 
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         paused = settings.pauseInPowerSave && pm?.isPowerSaveMode == true
 
-        val nowDisabled = !AnimatedThemeManager.isEnabled(context)
+        val nowDisabled = !AnimatedThemeManager.isEnabled(context, variant)
         if (nowDisabled && !disabled) {
             // کاربر تم متحرک را خاموش کرده؛ لایه خودش را برمی‌دارد
             post { (parent as? ViewGroup)?.removeView(this) }
@@ -146,7 +151,7 @@ class AnimatedThemeView(context: Context) : View(context) {
             val h = height
             if (w <= 0 || h <= 0) return
 
-            val pen = AnimatedThemeManager.resolvePen(penId, settings.cycleSeconds, t0) ?: return
+            val pen = AnimatedThemeManager.resolvePen(penId, settings.cycleSeconds, t0, variant) ?: return
 
             val bw = max(8, (w * RENDER_SCALE).toInt())
             val bh = max(8, (h * RENDER_SCALE).toInt())

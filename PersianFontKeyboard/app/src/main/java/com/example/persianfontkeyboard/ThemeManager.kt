@@ -299,10 +299,13 @@ object ThemeManager {
 
         // ---------- نوع تم: ثابت، متحرک یا چندرسانه‌ای ----------
         var animPen = AnimatedThemeManager.storedPenId(activity)
-        // 0 = ثابت، 1 = تم متحرک، 2 = تم چندرسانه‌ای (اگر روشن باشد، اولویت با آن است)
+        var animPen3D = AnimatedThemeManager.storedPenId(activity, AnimatedThemeManager.Variant.THREE_D)
+        // 0 = ثابت، 1 = تم متحرک، 2 = تم چندرسانه‌ای (اگر روشن باشد، اولویت با آن است)،
+        // 3 = تم متحرک سه‌بعدی (قلم‌های سه‌بعدی طراحی آزاد)
         var themeType = when {
             MultimediaThemeManager.isEnabled(activity) -> 2
             AnimatedThemeManager.isEnabled(activity) -> 1
+            AnimatedThemeManager.isEnabled(activity, AnimatedThemeManager.Variant.THREE_D) -> 3
             else -> 0
         }
         // فایلی که دفعهٔ قبل انتخاب و تأیید نشده بود دور ریخته می‌شود
@@ -320,6 +323,9 @@ object ThemeManager {
         val rbAnimated = RadioButton(activity).apply {
             id = View.generateViewId(); text = "تم متحرک (قلم‌های طراحی آزاد)"; setTextColor(textColor)
         }
+        val rbAnimated3D = RadioButton(activity).apply {
+            id = View.generateViewId(); text = "تم متحرک سه‌بعدی (قلم‌های سه‌بعدی طراحی آزاد)"; setTextColor(textColor)
+        }
         val rbMultimedia = RadioButton(activity).apply {
             id = View.generateViewId(); text = "تم چندرسانه‌ای (گیف، استیکر متحرک، فیلم)"; setTextColor(textColor)
         }
@@ -327,25 +333,33 @@ object ThemeManager {
             orientation = RadioGroup.VERTICAL
             addView(rbStatic)
             addView(rbAnimated)
+            addView(rbAnimated3D)
             addView(rbMultimedia)
         }
         root.addView(typeGroup)
 
         // قلم‌های متحرک طراحی آزاد؛ فقط وقتی «تم متحرک» انتخاب شده نمایش داده می‌شود
         val animBox = AnimatedThemeManager.buildPickerSection(activity, animPen) { animPen = it }
+        // قلم‌های سه‌بعدی طراحی آزاد؛ فقط وقتی «تم متحرک سه‌بعدی» انتخاب شده نمایش داده می‌شود
+        val animBox3D = AnimatedThemeManager.buildPickerSection(
+            activity, animPen3D, AnimatedThemeManager.Variant.THREE_D
+        ) { animPen3D = it }
         // انتخاب گیف / استیکر / فیلم؛ فقط وقتی «تم چندرسانه‌ای» انتخاب شده نمایش داده می‌شود
         val mmBox = MultimediaThemeUi.buildPickerSection(activity)
         fun updateTypeUi() {
             animBox.visibility = if (themeType == 1) View.VISIBLE else View.GONE
+            animBox3D.visibility = if (themeType == 3) View.VISIBLE else View.GONE
             mmBox.visibility = if (themeType == 2) View.VISIBLE else View.GONE
         }
         root.addView(animBox)
+        root.addView(animBox3D)
         root.addView(mmBox)
 
         typeGroup.check(
             when (themeType) {
                 1 -> rbAnimated.id
                 2 -> rbMultimedia.id
+                3 -> rbAnimated3D.id
                 else -> rbStatic.id
             }
         )
@@ -353,6 +367,7 @@ object ThemeManager {
             themeType = when (id) {
                 rbAnimated.id -> 1
                 rbMultimedia.id -> 2
+                rbAnimated3D.id -> 3
                 else -> 0
             }
             updateTypeUi()
@@ -486,15 +501,18 @@ object ThemeManager {
                 .putBoolean(KEY_DARK, dark)
                 .putString(KEY_THEME, selected)
                 .apply()
-            // فقط یکی از «تم متحرک» و «تم چندرسانه‌ای» می‌تواند فعال باشد
+            // فقط یکی از «تم متحرک»، «تم متحرک سه‌بعدی» و «تم چندرسانه‌ای» می‌تواند فعال باشد
+            val v3D = AnimatedThemeManager.Variant.THREE_D
             if (themeType == 2) {
                 MultimediaThemeManager.commitStaged(activity)
                 MultimediaThemeManager.setEnabled(activity, true)
                 AnimatedThemeManager.save(activity, false, animPen)
+                AnimatedThemeManager.save(activity, false, animPen3D, v3D)
             } else {
                 MultimediaThemeManager.discardStaged(activity)
                 MultimediaThemeManager.setEnabled(activity, false)
                 AnimatedThemeManager.save(activity, themeType == 1, animPen)
+                AnimatedThemeManager.save(activity, themeType == 3, animPen3D, v3D)
             }
             dialog.dismiss()
             val target = nightModeFor(dark)

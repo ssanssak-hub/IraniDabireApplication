@@ -37,6 +37,12 @@ import androidx.recyclerview.widget.RecyclerView
  *   حذف‌شده یا ادغام‌شده خودکار به قلم هم‌ارزش (یا اولین قلم متحرک) تبدیل می‌شود و
  *   تغییر رنگ/نوع/عنوان یک قلم بلافاصله روی تم دیده می‌شود. گزینهٔ «همهٔ قلم‌ها» هم
  *   خودکار بین همهٔ قلم‌های متحرکِ موجود می‌چرخد.
+ *
+ * ▪ «تم متحرک سه‌بعدی» ([Variant.THREE_D]) دقیقاً همین تم است (همان قوانین، همان تنظیمات،
+ *   همان مسیرها و رنگ‌ها) با این تفاوت که فقط از قلم‌های سه‌بعدیِ طراحی آزاد استفاده می‌کند.
+ *   فهرست آن هم زنده از FreeDesignPens.all ساخته می‌شود (هر قلمی که نوعش سه‌بعدی باشد
+ *   یا شناسه‌اش با anim_3d_ شروع شود)؛ پس افزودن/حذف/ادغام هر قلم سه‌بعدی خودکار اعمال
+ *   می‌شود. تنظیمات و قلم انتخابی هر نوع جدا ذخیره می‌شود و فقط یکی از آن‌ها فعال است.
  */
 object AnimatedThemeManager {
 
@@ -56,6 +62,37 @@ object AnimatedThemeManager {
     /** شناسهٔ ویژه: همهٔ قلم‌های متحرک به‌ترتیب و خودکار. */
     const val ALL_PENS = "__all_animated__"
 
+    /** شناسهٔ ویژه: همهٔ قلم‌های سه‌بعدی متحرک به‌ترتیب و خودکار (تم متحرک سه‌بعدی). */
+    const val ALL_PENS_3D = "__all_animated_3d__"
+
+    /**
+     * نوع تم متحرک. هر نوع تنظیمات، قلم انتخابی و لایهٔ خودش را دارد؛ فقط فهرست قلم‌ها فرق می‌کند.
+     */
+    enum class Variant(
+        val keyPrefix: String,
+        val allId: String,
+        val themeName: String,
+        val allPensName: String,
+        val penTitlePrefix: String,
+        val overlayTag: String
+    ) {
+        NORMAL(
+            "anim_theme_", AnimatedThemeManager.ALL_PENS,
+            "تم متحرک", "همهٔ قلم‌های متحرک", "متحرک: ",
+            "persian_animated_theme_overlay"
+        ),
+        THREE_D(
+            "anim3d_theme_", AnimatedThemeManager.ALL_PENS_3D,
+            "تم متحرک سه‌بعدی", "همهٔ قلم‌های متحرک سه‌بعدی", "سه‌بعدی: ",
+            "persian_animated_theme_3d_overlay"
+        );
+
+        fun shortTitle(title: String): String = title.removePrefix(penTitlePrefix)
+    }
+
+    /** آیا این شناسه «همهٔ قلم‌ها» (در هر یک از دو نوع تم) است؟ */
+    fun isAllId(id: String): Boolean = id == ALL_PENS || id == ALL_PENS_3D
+
     data class Settings(
         val intensity: Int,
         val speedPercent: Int,
@@ -70,20 +107,22 @@ object AnimatedThemeManager {
     )
 
     private const val PREFS = "app_prefs"
-    private const val K_ENABLED = "anim_theme_enabled"
-    private const val K_PEN = "anim_theme_pen_id"
-    private const val K_INTENSITY = "anim_theme_intensity"
-    private const val K_SPEED = "anim_theme_speed"
-    private const val K_SIZE = "anim_theme_size"
-    private const val K_LINES = "anim_theme_lines"
-    private const val K_COLOR_MODE = "anim_theme_color_mode"
-    private const val K_PATH = "anim_theme_path"
-    private const val K_FPS = "anim_theme_fps"
-    private const val K_EDITORS = "anim_theme_on_editors"
-    private const val K_POWER_SAVE = "anim_theme_pause_power_save"
-    private const val K_CYCLE = "anim_theme_cycle_seconds"
+    // پسوند کلیدها؛ کلید نهایی = پیشوند نوع تم + پسوند (برای تم متحرک معمولی همان کلیدهای قبلی)
+    private const val K_ENABLED = "enabled"
+    private const val K_PEN = "pen_id"
+    private const val K_INTENSITY = "intensity"
+    private const val K_SPEED = "speed"
+    private const val K_SIZE = "size"
+    private const val K_LINES = "lines"
+    private const val K_COLOR_MODE = "color_mode"
+    private const val K_PATH = "path"
+    private const val K_FPS = "fps"
+    private const val K_EDITORS = "on_editors"
+    private const val K_POWER_SAVE = "pause_power_save"
+    private const val K_CYCLE = "cycle_seconds"
 
-    private const val OVERLAY_TAG = "persian_animated_theme_overlay"
+    private fun key(v: Variant, suffix: String): String = v.keyPrefix + suffix
+
     private const val PREVIEW_BG = 0xFF1B1630.toInt()
     private const val PREVIEW_FRAME = 0xFFE040FB.toInt()
 
@@ -96,54 +135,60 @@ object AnimatedThemeManager {
     // وضعیت و تنظیمات
     // ------------------------------------------------------------------
 
-    fun isEnabled(c: Context): Boolean = prefs(c).getBoolean(K_ENABLED, false)
+    fun isEnabled(c: Context, v: Variant = Variant.NORMAL): Boolean =
+        prefs(c).getBoolean(key(v, K_ENABLED), false)
 
-    fun storedPenId(c: Context): String = prefs(c).getString(K_PEN, ALL_PENS) ?: ALL_PENS
+    fun storedPenId(c: Context, v: Variant = Variant.NORMAL): String =
+        prefs(c).getString(key(v, K_PEN), v.allId) ?: v.allId
 
-    fun save(c: Context, enabled: Boolean, penId: String) {
-        prefs(c).edit().putBoolean(K_ENABLED, enabled).putString(K_PEN, penId).apply()
-    }
-
-    fun settings(c: Context): Settings {
-        val p = prefs(c)
-        return Settings(
-            intensity = p.getInt(K_INTENSITY, 40).coerceIn(5, 100),
-            speedPercent = p.getInt(K_SPEED, 100).coerceIn(25, 300),
-            sizeDp = p.getInt(K_SIZE, 10).coerceIn(3, 40),
-            lines = p.getInt(K_LINES, 3).coerceIn(1, 8),
-            colorMode = runCatching {
-                ColorMode.valueOf(p.getString(K_COLOR_MODE, ColorMode.PEN.name) ?: ColorMode.PEN.name)
-            }.getOrDefault(ColorMode.PEN),
-            path = runCatching {
-                PathStyle.valueOf(p.getString(K_PATH, PathStyle.WAVES.name) ?: PathStyle.WAVES.name)
-            }.getOrDefault(PathStyle.WAVES),
-            fps = p.getInt(K_FPS, 20).coerceIn(8, 40),
-            showOnEditors = p.getBoolean(K_EDITORS, false),
-            pauseInPowerSave = p.getBoolean(K_POWER_SAVE, true),
-            cycleSeconds = p.getInt(K_CYCLE, 12).coerceIn(3, 120)
-        )
-    }
-
-    fun saveSettings(c: Context, s: Settings) {
+    fun save(c: Context, enabled: Boolean, penId: String, v: Variant = Variant.NORMAL) {
         prefs(c).edit()
-            .putInt(K_INTENSITY, s.intensity)
-            .putInt(K_SPEED, s.speedPercent)
-            .putInt(K_SIZE, s.sizeDp)
-            .putInt(K_LINES, s.lines)
-            .putString(K_COLOR_MODE, s.colorMode.name)
-            .putString(K_PATH, s.path.name)
-            .putInt(K_FPS, s.fps)
-            .putBoolean(K_EDITORS, s.showOnEditors)
-            .putBoolean(K_POWER_SAVE, s.pauseInPowerSave)
-            .putInt(K_CYCLE, s.cycleSeconds)
+            .putBoolean(key(v, K_ENABLED), enabled)
+            .putString(key(v, K_PEN), penId)
             .apply()
     }
 
-    fun resetSettings(c: Context) {
+    fun settings(c: Context, v: Variant = Variant.NORMAL): Settings {
+        val p = prefs(c)
+        return Settings(
+            intensity = p.getInt(key(v, K_INTENSITY), 40).coerceIn(5, 100),
+            speedPercent = p.getInt(key(v, K_SPEED), 100).coerceIn(25, 300),
+            sizeDp = p.getInt(key(v, K_SIZE), 10).coerceIn(3, 40),
+            lines = p.getInt(key(v, K_LINES), 3).coerceIn(1, 8),
+            colorMode = runCatching {
+                ColorMode.valueOf(p.getString(key(v, K_COLOR_MODE), ColorMode.PEN.name) ?: ColorMode.PEN.name)
+            }.getOrDefault(ColorMode.PEN),
+            path = runCatching {
+                PathStyle.valueOf(p.getString(key(v, K_PATH), PathStyle.WAVES.name) ?: PathStyle.WAVES.name)
+            }.getOrDefault(PathStyle.WAVES),
+            fps = p.getInt(key(v, K_FPS), 20).coerceIn(8, 40),
+            showOnEditors = p.getBoolean(key(v, K_EDITORS), false),
+            pauseInPowerSave = p.getBoolean(key(v, K_POWER_SAVE), true),
+            cycleSeconds = p.getInt(key(v, K_CYCLE), 12).coerceIn(3, 120)
+        )
+    }
+
+    fun saveSettings(c: Context, s: Settings, v: Variant = Variant.NORMAL) {
         prefs(c).edit()
-            .remove(K_INTENSITY).remove(K_SPEED).remove(K_SIZE).remove(K_LINES)
-            .remove(K_COLOR_MODE).remove(K_PATH).remove(K_FPS)
-            .remove(K_EDITORS).remove(K_POWER_SAVE).remove(K_CYCLE)
+            .putInt(key(v, K_INTENSITY), s.intensity)
+            .putInt(key(v, K_SPEED), s.speedPercent)
+            .putInt(key(v, K_SIZE), s.sizeDp)
+            .putInt(key(v, K_LINES), s.lines)
+            .putString(key(v, K_COLOR_MODE), s.colorMode.name)
+            .putString(key(v, K_PATH), s.path.name)
+            .putInt(key(v, K_FPS), s.fps)
+            .putBoolean(key(v, K_EDITORS), s.showOnEditors)
+            .putBoolean(key(v, K_POWER_SAVE), s.pauseInPowerSave)
+            .putInt(key(v, K_CYCLE), s.cycleSeconds)
+            .apply()
+    }
+
+    fun resetSettings(c: Context, v: Variant = Variant.NORMAL) {
+        prefs(c).edit()
+            .remove(key(v, K_INTENSITY)).remove(key(v, K_SPEED)).remove(key(v, K_SIZE))
+            .remove(key(v, K_LINES)).remove(key(v, K_COLOR_MODE)).remove(key(v, K_PATH))
+            .remove(key(v, K_FPS)).remove(key(v, K_EDITORS)).remove(key(v, K_POWER_SAVE))
+            .remove(key(v, K_CYCLE))
             .apply()
     }
 
@@ -151,14 +196,29 @@ object AnimatedThemeManager {
     // کاتالوگ زندهٔ قلم‌های متحرک
     // ------------------------------------------------------------------
 
-    private var cachedList: List<DesignPen> = emptyList()
-    private var cachedKey = 0L
+    private class CatalogCache {
+        var list: List<DesignPen> = emptyList()
+        var key = 0L
+    }
+
+    private val normalCache = CatalogCache()
+    private val threeDCache = CatalogCache()
+
+    /** آیا این قلم در فهرست تم از نوع [v] می‌آید؟ */
+    private fun belongs(v: Variant, pen: DesignPen): Boolean {
+        if (pen.kind == PenKind.ERASER) return false
+        return when (v) {
+            Variant.NORMAL -> pen.id.startsWith("anim_")
+            // هر قلمی که نوعش سه‌بعدی است (حتی قلمِ تازه‌ای که بعداً اضافه شود) یا شناسهٔ anim_3d_ دارد
+            Variant.THREE_D -> FreeDesignPens3D.isPen3D(pen.kind) || pen.id.startsWith("anim_3d_")
+        }
+    }
 
     /**
-     * همهٔ قلم‌های متحرکِ فعلیِ طراحی آزاد (بدون پاک‌کن و بدون شناسهٔ تکراری).
+     * فهرست قلم‌های تم از نوع [v]، زنده از FreeDesignPens.all (بدون پاک‌کن و بدون شناسهٔ تکراری).
      * اگر لیست FreeDesignPens.all تغییر کند، فهرست خودکار دوباره ساخته می‌شود.
      */
-    fun animatedPens(): List<DesignPen> {
+    fun pensFor(v: Variant): List<DesignPen> {
         val all = FreeDesignPens.all
         // علاوه بر هویت/تعداد، محتوا هم بررسی می‌شود تا ویرایش عنوان، نوع یا رنگ
         // بدون تغییر تعداد قلم‌ها نیز کش را بی‌اعتبار کند.
@@ -170,52 +230,57 @@ object AnimatedThemeManager {
             fingerprint = fingerprint * 31 + pen.preview
         }
         val key = fingerprint xor (all.size.toLong() shl 32)
-        val cur = cachedList
-        if (cur.isNotEmpty() && key == cachedKey) return cur
+        val cache = if (v == Variant.THREE_D) threeDCache else normalCache
+        val cur = cache.list
+        if (cur.isNotEmpty() && key == cache.key) return cur
         val seen = HashSet<String>()
-        val list = all.filter {
-            it.kind != PenKind.ERASER && it.id.startsWith("anim_") && seen.add(it.id)
-        }
-        cachedList = list
-        cachedKey = key
+        val list = all.filter { belongs(v, it) && seen.add(it.id) }
+        cache.list = list
+        cache.key = key
         return list
     }
 
+    /** همهٔ قلم‌های متحرکِ فعلیِ طراحی آزاد (تم متحرک معمولی). */
+    fun animatedPens(): List<DesignPen> = pensFor(Variant.NORMAL)
+
+    /** همهٔ قلم‌های سه‌بعدیِ فعلیِ طراحی آزاد (تم متحرک سه‌بعدی). */
+    fun animated3DPens(): List<DesignPen> = pensFor(Variant.THREE_D)
+
     /**
      * قلم واقعیِ مربوط به شناسهٔ ذخیره‌شده. شناسهٔ حذف‌شده → قلم هم‌ارزش (نگاشت قدیمی
-     * FreeDesignPens) → اولین قلم متحرک.
+     * FreeDesignPens) → اولین قلمِ فهرست همان نوع تم.
      */
-    fun resolvePen(id: String, cycleSeconds: Int, nowMs: Long): DesignPen? {
-        val list = animatedPens()
+    fun resolvePen(id: String, cycleSeconds: Int, nowMs: Long, v: Variant = Variant.NORMAL): DesignPen? {
+        val list = pensFor(v)
         if (list.isEmpty()) return null
-        if (id == ALL_PENS) {
+        if (id == v.allId) {
             val interval = cycleSeconds.coerceAtLeast(3) * 1000L
             return list[((nowMs / interval) % list.size).toInt()]
         }
         list.firstOrNull { it.id == id }?.let { return it }
         val alias = FreeDesignPens.byId(id)
-        if (alias.kind != PenKind.ERASER && alias.id.startsWith("anim_")) return alias
+        if (belongs(v, alias)) return alias
         return list.first()
     }
 
     /** در حالت «همهٔ قلم‌ها» هنگام عوض‌شدن قلم، ظاهر شدنش نرم است. */
     fun cycleFade(id: String, cycleSeconds: Int, nowMs: Long): Float {
-        if (id != ALL_PENS) return 1f
+        if (!isAllId(id)) return 1f
         val interval = cycleSeconds.coerceAtLeast(3) * 1000L
         return ((nowMs % interval) / 700f).coerceIn(0f, 1f)
     }
 
     /** اگر قلم ذخیره‌شده دیگر در کاتالوگ نیست، انتخاب را به قلم جایگزین تغییر می‌دهد. */
-    fun normalizeStoredPen(c: Context) {
-        val id = storedPenId(c)
-        if (id == ALL_PENS) return
-        val pen = resolvePen(id, 10, 0L) ?: return
-        if (pen.id != id) prefs(c).edit().putString(K_PEN, pen.id).apply()
+    fun normalizeStoredPen(c: Context, v: Variant = Variant.NORMAL) {
+        val id = storedPenId(c, v)
+        if (id == v.allId) return
+        val pen = resolvePen(id, 10, 0L, v) ?: return
+        if (pen.id != id) prefs(c).edit().putString(key(v, K_PEN), pen.id).apply()
     }
 
-    fun penTitle(id: String): String {
-        if (id == ALL_PENS) return "همهٔ قلم‌های متحرک (چرخشی، خودکار)"
-        return resolvePen(id, 10, 0L)?.title?.removePrefix("متحرک: ") ?: "—"
+    fun penTitle(id: String, v: Variant = Variant.NORMAL): String {
+        if (id == v.allId) return "${v.allPensName} (چرخشی، خودکار)"
+        return resolvePen(id, 10, 0L, v)?.title?.let { v.shortTitle(it) } ?: "—"
     }
 
     // ------------------------------------------------------------------
@@ -225,51 +290,55 @@ object AnimatedThemeManager {
     private fun isEditorScreen(a: Activity): Boolean =
         a is FreeDesignActivity || a is ImageTextEditorActivity || a is SubtitleBurnActivity
 
-    private fun shouldShow(a: Activity, s: Settings): Boolean {
-        if (!isEnabled(a)) return false
+    private fun shouldShow(a: Activity, s: Settings, v: Variant): Boolean {
+        if (!isEnabled(a, v)) return false
+        // تم متحرک معمولی و سه‌بعدی هم‌زمان نمایش داده نمی‌شوند (ThemeManager فقط یکی را روشن می‌کند)
+        if (v == Variant.THREE_D && isEnabled(a, Variant.NORMAL)) return false
         // تم چندرسانه‌ای (گیف / استیکر / فیلم) جای تم متحرک را می‌گیرد؛ هر دو هم‌زمان نمایش داده نمی‌شوند
         if (MultimediaThemeManager.isEnabled(a)) return false
-        if (animatedPens().isEmpty()) return false
+        if (pensFor(v).isEmpty()) return false
         if (!s.showOnEditors && isEditorScreen(a)) return false
         return true
     }
 
-    private fun findOverlay(root: ViewGroup): View? {
+    private fun findOverlay(root: ViewGroup, v: Variant): View? {
         for (i in 0 until root.childCount) {
             val child = root.getChildAt(i)
-            if (child.tag == OVERLAY_TAG) return child
+            if (child.tag == v.overlayTag) return child
         }
         return null
     }
 
-    /** لایهٔ تم متحرک را (در صورت فعال بودن) به این Activity اضافه یا از آن حذف می‌کند. */
+    /** لایهٔ تم متحرک (معمولی یا سه‌بعدی) را در صورت فعال بودن به این Activity اضافه یا از آن حذف می‌کند. */
     fun applyToActivity(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
         // کاتالوگ مشترک قلم‌ها را پیش از نمایش تم بازیابی کن.
         FreeDesignPens.initialize(activity)
         val decor = activity.window?.decorView as? ViewGroup ?: return
-        val existing = findOverlay(decor)
-        if (!shouldShow(activity, settings(activity))) {
-            existing?.let { decor.removeView(it) }
-            return
-        }
-        if (existing != null) {
-            existing.bringToFront()
-            return
-        }
-        val view = AnimatedThemeView(activity).apply {
-            tag = OVERLAY_TAG
-            isClickable = false
-            isFocusable = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        decor.addView(
-            view,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+        for (v in Variant.values()) {
+            val existing = findOverlay(decor, v)
+            if (!shouldShow(activity, settings(activity, v), v)) {
+                existing?.let { decor.removeView(it) }
+                continue
+            }
+            if (existing != null) {
+                existing.bringToFront()
+                continue
+            }
+            val view = AnimatedThemeView(activity, v).apply {
+                tag = v.overlayTag
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            decor.addView(
+                view,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             )
-        )
+        }
     }
 
     /** توسط ThemeManager.apply برای همهٔ Activityها یک‌بار ثبت می‌شود. */
@@ -306,6 +375,7 @@ object AnimatedThemeManager {
     fun buildPickerSection(
         activity: Activity,
         initialPenId: String,
+        variant: Variant = Variant.NORMAL,
         onPenChosen: (String) -> Unit
     ): View {
         val d = activity.resources.displayMetrics.density
@@ -327,7 +397,7 @@ object AnimatedThemeManager {
             setTextColor(textColor)
             textSize = 14f
             setPadding(dp(10), 0, dp(10), 0)
-            text = penTitle(current)
+            text = penTitle(current, variant)
         }
         val changeText = TextView(activity).apply {
             text = "انتخاب قلم ›"
@@ -344,9 +414,9 @@ object AnimatedThemeManager {
                 setStroke(dp(1), secondary)
             }
             setOnClickListener {
-                showPenChooser(activity, current) { id ->
+                showPenChooser(activity, current, variant) { id ->
                     current = id
-                    titleView.text = penTitle(id)
+                    titleView.text = penTitle(id, variant)
                     onPenChosen(id)
                 }
             }
@@ -357,16 +427,21 @@ object AnimatedThemeManager {
         box.addView(row)
 
         box.addView(Button(activity).apply {
-            text = "تنظیمات تم متحرک"
-            setOnClickListener { showSettings(activity) }
+            text = "تنظیمات ${variant.themeName}"
+            setOnClickListener { showSettings(activity, variant) }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
 
         box.addView(TextView(activity).apply {
-            text = "تم متحرک روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. " +
-                "با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند."
+            text = if (variant == Variant.THREE_D) {
+                "تم متحرک سه‌بعدی روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. " +
+                    "با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک سه‌بعدیِ طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند."
+            } else {
+                "تم متحرک روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. " +
+                    "با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند."
+            }
             setTextColor(secondary)
             textSize = 11f
             setPadding(0, dp(6), 0, 0)
@@ -378,7 +453,7 @@ object AnimatedThemeManager {
             override fun run() {
                 if (!box.isAttachedToWindow) return
                 val now = SystemClock.uptimeMillis()
-                val pen = resolvePen(current, 3, now)
+                val pen = resolvePen(current, 3, now, variant)
                 if (pen != null) {
                     AnimatedThemeRenderer.drawPreview(
                         Canvas(previewBmp), pw, ph, pen, now,
@@ -420,6 +495,7 @@ object AnimatedThemeManager {
         val activity: Activity,
         val pens: List<DesignPen>,
         val currentId: String,
+        val variant: Variant,
         val onPick: (String) -> Unit
     ) : RecyclerView.Adapter<PenViewHolder>() {
 
@@ -463,10 +539,10 @@ object AnimatedThemeManager {
             val isAll = position == 0
             holder.isAll = isAll
             holder.pen = if (isAll) null else pens[position - 1]
-            val id = if (isAll) ALL_PENS else pens[position - 1].id
+            val id = if (isAll) variant.allId else pens[position - 1].id
             holder.label.text =
-                if (isAll) "✨ همهٔ قلم‌های متحرک (چرخشی و خودکار)"
-                else pens[position - 1].title.removePrefix("متحرک: ")
+                if (isAll) "✨ ${variant.allPensName} (چرخشی و خودکار)"
+                else variant.shortTitle(pens[position - 1].title)
             if (holder.bitmap == null) {
                 holder.bitmap = Bitmap.createBitmap(dp(150), dp(56), Bitmap.Config.ARGB_8888)
             }
@@ -494,16 +570,25 @@ object AnimatedThemeManager {
         }
     }
 
-    fun showPenChooser(activity: Activity, currentId: String, onPicked: (String) -> Unit) {
-        val pens = animatedPens()
+    fun showPenChooser(
+        activity: Activity,
+        currentId: String,
+        variant: Variant = Variant.NORMAL,
+        onPicked: (String) -> Unit
+    ) {
+        val pens = pensFor(variant)
         if (pens.isEmpty()) {
-            Toast.makeText(activity, "قلم متحرکی برای تم پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                activity,
+                if (variant == Variant.THREE_D) "قلم سه‌بعدی برای تم پیدا نشد" else "قلم متحرکی برای تم پیدا نشد",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         val d = activity.resources.displayMetrics.density
         var dialogRef: AlertDialog? = null
 
-        val penAdapter = PenAdapter(activity, pens, currentId) { id ->
+        val penAdapter = PenAdapter(activity, pens, currentId, variant) { id ->
             onPicked(id)
             dialogRef?.dismiss()
         }
@@ -542,7 +627,7 @@ object AnimatedThemeManager {
         }
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("انتخاب قلم برای تم متحرک (${pens.size} قلم)")
+            .setTitle("انتخاب قلم برای ${variant.themeName} (${pens.size} قلم)")
             .setView(holder)
             .setNegativeButton("انصراف", null)
             .create()
@@ -556,12 +641,12 @@ object AnimatedThemeManager {
     // دیالوگ تنظیمات تم متحرک
     // ------------------------------------------------------------------
 
-    fun showSettings(activity: Activity, onSaved: () -> Unit = {}) {
+    fun showSettings(activity: Activity, variant: Variant = Variant.NORMAL, onSaved: () -> Unit = {}) {
         val d = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val textColor = ThemeManager.themeColor(activity, R.attr.appText)
         val secondary = ThemeManager.themeColor(activity, R.attr.appSecondaryText)
-        val cur = settings(activity)
+        val cur = settings(activity, variant)
 
         var intensity = cur.intensity
         var speed = cur.speedPercent
@@ -663,7 +748,7 @@ object AnimatedThemeManager {
         })
 
         AlertDialog.Builder(activity)
-            .setTitle("تنظیمات تم متحرک")
+            .setTitle("تنظیمات ${variant.themeName}")
             .setView(ScrollView(activity).apply { addView(root) })
             .setPositiveButton("ذخیره") { _, _ ->
                 saveSettings(
@@ -671,17 +756,18 @@ object AnimatedThemeManager {
                     Settings(
                         intensity, speed, size, lines, colorMode, path, fps,
                         onEditors, powerSave, cycle
-                    )
+                    ),
+                    variant
                 )
                 applyToActivity(activity)
                 onSaved()
-                Toast.makeText(activity, "تنظیمات تم متحرک ذخیره شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "تنظیمات ${variant.themeName} ذخیره شد", Toast.LENGTH_SHORT).show()
             }
             .setNeutralButton("پیش‌فرض") { _, _ ->
-                resetSettings(activity)
+                resetSettings(activity, variant)
                 applyToActivity(activity)
                 onSaved()
-                Toast.makeText(activity, "تنظیمات تم متحرک به حالت پیش‌فرض برگشت", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "تنظیمات ${variant.themeName} به حالت پیش‌فرض برگشت", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
             .show()
