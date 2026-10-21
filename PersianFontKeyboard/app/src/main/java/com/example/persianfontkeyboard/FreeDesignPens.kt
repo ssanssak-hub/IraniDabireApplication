@@ -95,7 +95,12 @@ enum class PenKind {
     // ---------- ۱۴ قلم حرفه‌ای نسل اول (FreeDesignPensProLegacy) ----------
     PROL_WET_INK, PROL_GOUACHE, PROL_PASTEL, PROL_METAL_FOIL, PROL_LIGHT_PAINT,
     PROL_WOOD_BURN, PROL_FROST_ETCH, PROL_SATIN_STITCH, PROL_GAS_NEON, PROL_SEQUIN,
-    PROL_DEWDROP, PROL_LASER_ETCH, PROL_INK_BLEED, PROL_SAND_ART
+    PROL_DEWDROP, PROL_LASER_ETCH, PROL_INK_BLEED, PROL_SAND_ART,
+
+    // ---------- ۱۰ قلم پیشرفتهٔ واقع‌نما، ثابت و متحرک (FreeDesignPensElite) ----------
+    ELITE_IMPASTO, ELITE_STAINED_GLASS, ELITE_TORN_PAPER, ELITE_FEATHER_QUILL,
+    ELITE_BULB_STRING, ELITE_MARBLE_VEIN, ELITE_KNIT_YARN, ELITE_BLUEPRINT,
+    ELITE_WAX_DRIP, ELITE_GRAFFITI_DRIP
 }
 
 object FreeDesignPens {
@@ -462,7 +467,8 @@ object FreeDesignPens {
         DesignPen("anim_3d_spring", "سه‌بعدی: فنر", PenKind.P3D_SPRING, 0xFF00BFA5.toInt()),
         DesignPen("anim_3d_beads", "سه‌بعدی: مهرهٔ کروی", PenKind.P3D_BEADS, 0xFFFF6D00.toInt()),
         DesignPen("anim_3d_cubes", "سه‌بعدی: مکعب چرخان", PenKind.P3D_CUBES, 0xFF29B6F6.toInt())
-    ) + FreeDesignPensPro.pens + FreeDesignPensProLegacy.pens + FreeDesignPens3DMore.pens + FreeDesignPens3DPro.pens
+    ) + FreeDesignPensPro.pens + FreeDesignPensProLegacy.pens + FreeDesignPens3DMore.pens + FreeDesignPens3DPro.pens +
+        FreeDesignPensElite.pens + FreeDesignPens3DElite.pens
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
     private const val CATALOG_PREFS = "free_design_pen_catalog"
@@ -1040,6 +1046,12 @@ object FreeDesignPens {
             PenKind.PROL_SEQUIN, PenKind.PROL_DEWDROP, PenKind.PROL_LASER_ETCH,
             PenKind.PROL_INK_BLEED, PenKind.PROL_SAND_ART ->
                 FreeDesignPensProLegacy.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ ۱۰ قلم پیشرفتهٔ واقع‌نما (ELITE) — هر کدام نسخهٔ ثابت و متحرک
+            PenKind.ELITE_IMPASTO, PenKind.ELITE_STAINED_GLASS, PenKind.ELITE_TORN_PAPER,
+            PenKind.ELITE_FEATHER_QUILL, PenKind.ELITE_BULB_STRING, PenKind.ELITE_MARBLE_VEIN,
+            PenKind.ELITE_KNIT_YARN, PenKind.ELITE_BLUEPRINT, PenKind.ELITE_WAX_DRIP,
+            PenKind.ELITE_GRAFFITI_DRIP -> FreeDesignPensElite.draw(canvas, points, pen.kind, color, size, a, rng)
         }
     }
 
