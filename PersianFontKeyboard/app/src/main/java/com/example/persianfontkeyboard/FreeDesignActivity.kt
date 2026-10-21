@@ -1500,22 +1500,37 @@ class FreeDesignActivity : AppCompatActivity() {
         animPreviewRunnable = null
     }
 
+    /** ★ فهرست قلم‌های هر آیکون؛ هم برای ساخت نوار و هم برای نمایش تعداد استفاده می‌شود. */
+    private fun pensForFilter(filter: PenStripFilter): List<DesignPen> = when (filter) {
+        PenStripFilter.FIXED -> FreeDesignPens.all.filter {
+            it.kind != PenKind.ERASER && !it.id.startsWith("anim_")
+        }
+        PenStripFilter.ANIMATED -> FreeDesignPens.all.filter {
+            it.kind != PenKind.ERASER && it.id.startsWith("anim_") && !it.id.startsWith("anim_3d_")
+        }
+        PenStripFilter.PEN3D -> FreeDesignPens.all.filter { it.id.startsWith("anim_3d_") }
+        PenStripFilter.NONE -> emptyList()
+    }
+
+    /** ★ با لمس هر آیکون، تعداد قلم‌های همان دسته نشان داده می‌شود. */
+    private fun showPenCount(filter: PenStripFilter) {
+        val n = pensForFilter(filter).size
+        val label = when (filter) {
+            PenStripFilter.FIXED -> "قلم ثابت"
+            PenStripFilter.ANIMATED -> "قلم متحرک"
+            PenStripFilter.PEN3D -> "قلم سه‌بعدی متحرک"
+            PenStripFilter.NONE -> return
+        }
+        Toast.makeText(this, "${faCount(n)} $label", Toast.LENGTH_SHORT).show()
+    }
+
     /** ★ نوار قلم را بر اساس فیلتر جاری می‌سازد. */
     private fun buildPens() {
         penRow.removeAllViews()
         penViews.clear()
         if (penStripFilter == PenStripFilter.NONE) return
 
-        val pens = when (penStripFilter) {
-            PenStripFilter.FIXED -> FreeDesignPens.all.filter {
-                it.kind != PenKind.ERASER && !it.id.startsWith("anim_")
-            }
-            PenStripFilter.ANIMATED -> FreeDesignPens.all.filter {
-                it.kind != PenKind.ERASER && it.id.startsWith("anim_") && !it.id.startsWith("anim_3d_")
-            }
-            PenStripFilter.PEN3D -> FreeDesignPens.all.filter { it.id.startsWith("anim_3d_") }
-            PenStripFilter.NONE -> return
-        }
+        val pens = pensForFilter(penStripFilter)
 
         for (pen in pens) {
             val wrap = LinearLayout(this).apply {
@@ -1603,6 +1618,8 @@ class FreeDesignActivity : AppCompatActivity() {
         return bmp
     }
 
+    private val visRect = android.graphics.Rect()
+
     private fun startPen3DPreviews() {
         if (pen3dRunnable != null) return
         val runnable = object : Runnable {
@@ -1612,6 +1629,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 for ((id, pair) in penViews) {
                     if (!id.startsWith("anim_3d_")) continue
                     any = true
+                    if (!pair.first.getGlobalVisibleRect(visRect)) continue
                     pair.second.setImageBitmap(render3DPreview(FreeDesignPens.byId(id), now))
                 }
                 if (any) pen3dHandler.postDelayed(this, 50L) else pen3dRunnable = null
@@ -1629,6 +1647,7 @@ class FreeDesignActivity : AppCompatActivity() {
     /** ★ تغییر فیلتر نوار قلم: همان فیلتر → بستن؛ فیلتر دیگر یا بسته → باز کردن. */
     private fun togglePenStrip(target: PenStripFilter) {
         val strip = findViewById<View>(R.id.penScroll)
+        showPenCount(target)
         if (penStripFilter == target) {
             penStripFilter = PenStripFilter.NONE
             strip.visibility = View.GONE
@@ -2368,7 +2387,13 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun pickBackground() {
-        val items = arrayOf("رنگ / گرادیان پس‌زمینه", "طرح‌های آماده", "عکس از گالری", "حذف پس‌زمینهٔ عکس/طرح")
+        val presetCount = FreeDesignBackgroundPresets.all.size
+        val items = arrayOf(
+            "رنگ / گرادیان پس‌زمینه",
+            "طرح‌های آماده (${faCount(presetCount)} پس‌زمینه)",
+            "عکس از گالری",
+            "حذف پس‌زمینهٔ عکس/طرح"
+        )
         AlertDialog.Builder(this)
             .setTitle("پس‌زمینهٔ نمایش")
             .setItems(items) { _, which ->
@@ -2389,13 +2414,16 @@ class FreeDesignActivity : AppCompatActivity() {
                         canvas.invalidate()
                         buildActions()
                     }
-                    1 -> FreeDesignBackgroundPicker.show(this) { presetId ->
+                    1 -> {
+                        Toast.makeText(this, "${faCount(presetCount)} پس‌زمینهٔ آماده", Toast.LENGTH_SHORT).show()
+                        FreeDesignBackgroundPicker.show(this) { presetId ->
                         canvas.bgBitmap = null
                         canvas.bgPresetId = presetId
                         bgChanged = true
                         markDirty()
                         canvas.invalidate()
                         buildActions()
+                        }
                     }
                     2 -> pickBg.launch("image/*")
                     3 -> {
