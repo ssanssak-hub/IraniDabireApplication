@@ -25,8 +25,14 @@ object DictionaryConnector {
     private val PIECES = Regex("\\S+|\\s+")
     private val TRAIL = Regex("^(.*?)([.,;:!?،؛؟»)\\]]*)$")
 
-    suspend fun convert(ctx: Context, text: String, script: AncientScript, mode: Int): String {
-        if (mode == MODE_RULES || text.isBlank()) return ScriptConverter.convert(text, script)
+    suspend fun convert(
+        ctx: Context,
+        text: String,
+        script: AncientScript,
+        mode: Int,
+        simplifyDiphthongs: Boolean = false
+    ): String {
+        if (mode == MODE_RULES || text.isBlank()) return ScriptConverter.convert(text, script, simplifyDiphthongs)
         val repo = DictionaryRepository.get(ctx)
         repo.ensureSeeded()
         val sb = StringBuilder()
@@ -41,7 +47,7 @@ object DictionaryConnector {
             val tail = if (match != null && match.groupValues[1].isNotEmpty()) match.groupValues[2] else ""
             val hit = repo.lookupToken(core, script)
             val out = when (mode) {
-                MODE_SCRIPT -> hit?.term ?: ScriptConverter.convert(core, script)
+                MODE_SCRIPT -> hit?.term ?: ScriptConverter.convert(core, script, simplifyDiphthongs)
                 MODE_PHONETIC -> hit?.phonetic?.ifBlank { null } ?: core
                 else -> hit?.term ?: core
             }
