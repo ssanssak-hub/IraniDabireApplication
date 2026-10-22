@@ -42,9 +42,12 @@ object UnicodeScripts {
                 0x1D00..0x1DBF
             )
         ),
-        Range("ترکیبی نشانه‌ها", 0x0300, 0x036F,
+        
+        Range("نشانه‌ها", 0x02B0, 0x02FF,
               extraRanges = listOf(
-                  0x20D0..0x20FF
+                  0x20D0..0x20FF,
+                  0x0300..0x036F,
+                  0xA700..0xA71F
               )
         ),        
         // ✅ لاتین گسترش‌یافته A + B + C + D + E (ادغام شد)
@@ -155,9 +158,7 @@ object UnicodeScripts {
         Range(
             "عیلامی خطی",
             0x10400, 0x1044F // Deseret
-        ),
-        Range("نشانه‌های اصلاح‌گر", 0x02B0, 0x02FF),
-        Range("اصلاح‌گرهای آهنگ", 0xA700, 0xA71F),        
+        ),          
         Range("آرامی (امپراتوری)", 0x10840, 0x1085F),
         Range("سریانی", 0x0700, 0x074F),
         Range("دِواناگری", 0x0900, 0x097F),
