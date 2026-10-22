@@ -179,6 +179,68 @@ object IraniDabireh {
     }
 
     // ---------------------------------------------------------------------------------
+    // معادل دبیره ایرانی برای حرف‌های دبیره‌های دیگر (ستون «دبیره ایرانی» در جدول آموزشی)
+    // ---------------------------------------------------------------------------------
+
+    /** کلید همهٔ کاراکترهایی که همین الان در جدول دبیره ایرانی هستند (خودکار از [entries] ساخته می‌شود). */
+    private val validKeys: Set<String> by lazy { entries.map { it.key }.toSet() }
+
+    private val SPLIT_CELL = Regex("[\\s/،,;|]+")
+    private val PAREN_PART = Regex("\\([^)]*\\)")
+
+    /** ردیف‌های جدول ایرانی که ستون «لاتین»شان این نشانهٔ لاتین را دارد (اولین مورد). */
+    private fun keyFromTable(token: String): String? {
+        val t = token.lowercase(Locale.ROOT)
+        for (en in entries) {
+            val cells = en.latin.split(SPLIT_CELL).filter { it.isNotEmpty() }
+            if (cells.any { it == token } ) return en.key
+        }
+        for (en in entries) {
+            val cells = en.latin.split(SPLIT_CELL).filter { it.isNotEmpty() }
+            if (cells.any { it.lowercase(Locale.ROOT) == t }) return en.key
+        }
+        return null
+    }
+
+    /**
+     * معادل دبیره ایرانیِ یک سلول «لاتین» از جدول دبیره‌های دیگر (مثلاً "sh š" ← «o»).
+     *
+     * همهٔ چیز خودکار از دبیره ایرانی گرفته می‌شود و چیزی جداگانه نگه داشته نمی‌شود:
+     *  1) هر نشانهٔ لاتین با همان قواعد [convert] تبدیل می‌شود؛
+     *  2) اگر نتیجه کاراکتری باشد که در جدول [entries] نیست (مثلاً حرفی از جدول برداشته شده)
+     *     دور ریخته می‌شود؛
+     *  3) اگر قواعد تبدیل چیزی برای آن نداشتند ولی در ستون «لاتین» یک سطر جدول ایرانی آمده باشد
+     *     (مثلاً حرف تازه‌ای که فقط در جدول اضافه شده)، همان سطر به کار می‌رود.
+     * اگر معادلی نباشد «—» برمی‌گردد. مصوت‌های مرکب یک‌کاراکتری می‌مانند (مثلاً ai ← J).
+     */
+    fun equivalentFor(latinCell: String): String {
+        val cleaned = latinCell.replace(PAREN_PART, " ")
+        val found = LinkedHashSet<String>()
+        for (rawToken in cleaned.split(SPLIT_CELL)) {
+            if (rawToken.isEmpty() || rawToken == "—" || rawToken == "-") continue
+            // حرف بزرگ در جدول دبیره‌های دیگر سبکی است، ولی در دبیره ایرانی حرف بزرگ نشانهٔ دیگری است؛ پس کوچک می‌شود
+            val token = rawToken.lowercase(Locale.ROOT)
+            val conv = try { convert(token, simplifyDiphthongs = false) } catch (_: Exception) { "" }
+            val convOk = conv.isNotEmpty() && run {
+                var ok = true
+                var idx = 0
+                while (idx < conv.length) {
+                    val cp = conv.codePointAt(idx)
+                    if (String(Character.toChars(cp)) !in validKeys) { ok = false; break }
+                    idx += Character.charCount(cp)
+                }
+                ok
+            }
+            if (convOk) {
+                found.add(conv)
+            } else {
+                keyFromTable(token)?.let { found.add(it) }
+            }
+        }
+        return if (found.isEmpty()) "—" else found.joinToString(" ")
+    }
+
+    // ---------------------------------------------------------------------------------
     // تبدیل متن فارسی / لاتین به دبیره ایرانی
     // ---------------------------------------------------------------------------------
 
@@ -247,7 +309,19 @@ object IraniDabireh {
         c == '\'' || c == '\u2019' || c == '\u2018' ||
             Character.getType(c) == Character.NON_SPACING_MARK.toInt()
 
-    fun convert(text: String): String {
+    /**
+     * مصوت‌های مرکبی که در دبیره ایرانی یک کاراکتر دارند: E (ei/ey)، J (ai/ay)، M (əw)، ν (aw).
+     * این مجموعه مبنای گزینهٔ «ساده‌سازی مصوت‌های مرکب» است. اگر مصوت مرکب تازه‌ای به
+     * [LATIN_DIGRAPH] اضافه شود، فقط کافی است کلیدش اینجا هم بیاید.
+     */
+    private val COMPOUND_VOWEL_KEYS: Set<String> = setOf("E", "J", "M", "ν")
+
+    /**
+     * [simplifyDiphthongs] = true: مصوت‌های مرکب با همان حالتی که نوشته شده‌اند (دو کاراکتر جدا) می‌آیند؛
+     * مثلاً ei / ey ← «e» + «i» / «e» + «y».
+     * [simplifyDiphthongs] = false: هر مصوت مرکب به کاراکتر یگانهٔ خودش می‌رود؛ مثلاً ei / ey ← E.
+     */
+    fun convert(text: String, simplifyDiphthongs: Boolean = false): String {
         if (text.isEmpty()) return ""
         val s = Normalizer.normalize(text, Normalizer.Form.NFC)
         val out = StringBuilder()
@@ -258,7 +332,7 @@ object IraniDabireh {
                 isPersianChar(ch) -> {
                     var j = i
                     while (j < s.length && isPersianChar(s[j])) j++
-                    out.append(persianWord(s.substring(i, j)))
+                    out.append(persianWord(s.substring(i, j), simplifyDiphthongs))
                     i = j
                 }
                 isLatinChar(ch) -> {
@@ -266,7 +340,7 @@ object IraniDabireh {
                     while (j < s.length && (isLatinChar(s[j]) || (j > i && isLatinInner(s[j])))) j++
                     // آپاستروف پایان واژه جزو واژه نیست
                     while (j > i + 1 && (s[j - 1] == '\'' || s[j - 1] == '\u2019' || s[j - 1] == '\u2018')) j--
-                    out.append(latinWord(s.substring(i, j)))
+                    out.append(latinWord(s.substring(i, j), simplifyDiphthongs))
                     i = j
                 }
                 else -> {
@@ -288,14 +362,15 @@ object IraniDabireh {
         else -> c.toString()
     }
 
-    private fun latinWord(raw: String): String {
+    private fun latinWord(raw: String, simplifyDiphthongs: Boolean = false): String {
         val sb = StringBuilder()
         var i = 0
         while (i < raw.length) {
             if (i + 1 < raw.length) {
                 // بررسی ترکیب‌های دو حرفی بدون حساسیت به بزرگی/کوچکی
                 val k = LATIN_DIGRAPH[raw.substring(i, i + 2).lowercase(Locale.ROOT)]
-                if (k != null) {
+                // با «ساده‌سازی مصوت‌های مرکب» ترکیب‌هایی مثل ei/ai/aw به کاراکتر یگانه نمی‌روند
+                if (k != null && !(simplifyDiphthongs && k in COMPOUND_VOWEL_KEYS)) {
                     sb.append(k)
                     i += 2
                     continue
@@ -335,7 +410,7 @@ object IraniDabireh {
      * «و» در آغاز واژه یا پس از واکه همخوان (V) و در غیر این صورت واکه (u)؛
      * «ی» در آغاز واژه یا کنار واکه همخوان (y) و در غیر این صورت واکه (i). نتیجه تقریبی است.
      */
-    private fun persianWord(raw: String): String {
+    private fun persianWord(raw: String, simplifyDiphthongs: Boolean = false): String {
         val w = normalizePersian(raw)
         val n = w.length
         val sb = StringBuilder()
@@ -374,13 +449,14 @@ object IraniDabireh {
             // -----------------------------------------------------------
             
             // --- اولویت دادن به ترکیب‌های «اَو» و «َو» برای ν ---
+            // (با ساده‌سازی مصوت‌های مرکب: به‌جای ν، «a» کوتاه + «و» همخوان نوشته می‌شود)
             if (i + 2 < n && w[i] == 'ا' && w[i + 1] == '\u064E' && w[i + 2] == 'و') {
-                emit("ν")
+                if (simplifyDiphthongs) { emit("A"); emit("V") } else emit("ν")
                 i += 3
                 continue
             }
             if (i + 1 < n && w[i] == '\u064E' && w[i + 1] == 'و') {
-                emit("ν")
+                if (simplifyDiphthongs) { emit("A"); emit("V") } else emit("ν")
                 i += 2
                 continue
             }

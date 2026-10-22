@@ -41,7 +41,10 @@ class AlphabetTableActivity : AppCompatActivity() {
         /** راهنمای پهلوی کتابی؛ هم در صفحه و هم در PDF می‌آید. */
         const val BOOK_PAHLAVI_GUIDE = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و نشانه‌های ترکیبی عبری ساخته شده‌اند و چون این بلوک ذاتاً راست‌به‌چپ است، متن از راست به چپ نمایش داده می‌شود. نشانهٔ U+05C7 از آنِ خط عبری است و در این جدول نیست. ستون‌های «لاتین» و «فارسی» کاربرد حرف را نشان می‌دهند و ستون «توضیح» نام حرف و اینکه در تبدیل متن به کار می‌رود یا نه. تبدیل متن فقط از حرف‌های «✓ در تبدیل» استفاده می‌کند؛ از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود. حرف‌های ساخته‌شده (حرف + نشانه) و نشانه‌های دستی برای نمایش و تایپ دستی‌اند و در تبدیل خودکار نمی‌آیند. با لمس هر سطر، همان نویسه یا دنبالهٔ نویسه‌ها کپی می‌شود (نشانه‌های دستی بدون دایرهٔ نقطه‌چین کپی می‌شوند). این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند و پیوستگی خودکار ندارند."
 
-        const val COMMON_BOTTOM_NOTE = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. با لمس هر سطر، نشانه کپی می‌شود."
+        /** عنوان ستون معادل دبیره ایرانی در جدول دبیره‌های دیگر. */
+        const val IRAN_COLUMN_TITLE = "دبیره ایرانی"
+
+        const val COMMON_BOTTOM_NOTE = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. ستون «دبیره ایرانی» معادل هر نشانه را با دبیره ایرانی (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد و خودکار از جدول و قواعد دبیره ایرانی ساخته می‌شود. با لمس هر سطر، نشانه کپی می‌شود."
     }
 
     private lateinit var content: LinearLayout
@@ -262,7 +265,12 @@ class AlphabetTableActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             )
             for (e in hits) {
-                content.addView(buildRow(e.display, e.latin, e.persian, e.note, header = false, cp = e.text))
+                content.addView(
+                    buildRow(
+                        e.display, e.latin, e.persian, e.note, header = false, cp = e.text,
+                        iran = if (script == AncientScript.IRANI) e.text else IraniDabireh.equivalentFor(e.latin)
+                    )
+                )
             }
         }
 
@@ -293,7 +301,12 @@ class AlphabetTableActivity : AppCompatActivity() {
             )
             for (w in words) {
                 val glyph = w.converted()
-                content.addView(buildRow(glyph, w.latin, w.meaning, w.script.title, header = false, cp = glyph))
+                content.addView(
+                    buildRow(
+                        glyph, w.latin, w.meaning, w.script.title, header = false, cp = glyph,
+                        iran = IraniDabireh.equivalentFor(w.latin)
+                    )
+                )
             }
         }
 
@@ -346,7 +359,9 @@ class AlphabetTableActivity : AppCompatActivity() {
         }
 
         // سرستون‌ها
-        content.addView(buildRow("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح", header = true, cp = null))
+        content.addView(
+            buildRow("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح", header = true, cp = null, iran = IRAN_COLUMN_TITLE)
+        )
 
         for (entry in ScriptConverter.alphabet(script)) {
             if (entry.section != null) {
@@ -369,7 +384,9 @@ class AlphabetTableActivity : AppCompatActivity() {
                     entry.persian,
                     entry.note,
                     header = false,
-                    cp = entry.text
+                    cp = entry.text,
+                    // ستون «دبیره ایرانی» خودکار از جدول و قواعد دبیره ایرانی ساخته می‌شود
+                    iran = IraniDabireh.equivalentFor(entry.latin)
                 )
             )
         }
@@ -529,7 +546,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             rows.add(
                 TablePdfExporter.Row(
                     null,
-                    listOf(entry.display, entry.latin, entry.persian, entry.note)
+                    listOf(entry.display, IraniDabireh.equivalentFor(entry.latin), entry.latin, entry.persian, entry.note)
                 )
             )
         }
@@ -539,10 +556,11 @@ class AlphabetTableActivity : AppCompatActivity() {
         return TablePdfExporter.Spec(
             title = script.title,
             intro = script.history,
-            headers = listOf("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح"),
-            weights = listOf(0.9f, 1.1f, 1.2f, 1.4f),
-            glyphColumns = setOf(0),
-            ltrColumns = setOf(1),
+            headers = listOf("نشانه", IRAN_COLUMN_TITLE, "لاتین", "فارسی (تقریبی)", "توضیح"),
+            weights = listOf(0.9f, 0.9f, 1.1f, 1.2f, 1.4f),
+            // ستون‌های ۰ (نشانه) و ۱ (دبیره ایرانی) با فونت پیش‌فرض اپلیکیشن کشیده می‌شوند
+            glyphColumns = setOf(0, 1),
+            ltrColumns = setOf(2),
             rows = rows,
             notes = notes,
             footer = IraniDabireh.PDF_FOOTER
@@ -606,7 +624,8 @@ class AlphabetTableActivity : AppCompatActivity() {
         persian: String,
         note: String,
         header: Boolean,
-        cp: String?
+        cp: String?,
+        iran: String? = null
     ): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -621,6 +640,10 @@ class AlphabetTableActivity : AppCompatActivity() {
 
         val textAttr = if (header) R.attr.appToolbarText else R.attr.appText
         row.addView(cell(glyph, 0.9f, if (header) 11f else 28f, header, !header, textAttr))
+        // ستون «دبیره ایرانی»: متنِ ردیف‌ها با فونت پیش‌فرض اپلیکیشن کشیده می‌شود
+        if (iran != null) {
+            row.addView(cell(iran, 0.9f, if (header) 11f else 24f, header, !header, textAttr))
+        }
         row.addView(cell(latin, 1.1f, if (header) 11f else 14f, header, false, textAttr))
         row.addView(cell(persian, 1.2f, if (header) 11f else 15f, header, false, textAttr))
         row.addView(cell(note, 1.4f, if (header) 11f else 10f, header, false, if (header) textAttr else R.attr.appSecondaryText))
@@ -635,18 +658,75 @@ class AlphabetTableActivity : AppCompatActivity() {
         return row
     }
 
+    /**
+     * نتیجهٔ «عکس→نویسه»: خودِ نویسه‌ها با فونت پیش‌فرض اپلیکیشن کشیده می‌شوند،
+     * ولی معادل لاتین و فارسی (و درصد و نام دبیره) مثل پیش از این با فونت گوشی نشان داده می‌شوند.
+     */
     private fun showGlyphMatches(matches: List<GlyphPhotoMatcher.Match>) {
         if (matches.isEmpty()) {
             Toast.makeText(this, "نتیجه‌ای پیدا نشد", Toast.LENGTH_SHORT).show()
             return
         }
-        val labels = matches.map { m ->
-            val pct = (m.score * 100).toInt()
-            "${m.entry.display}  |  ${m.entry.latin} / ${m.entry.persian}  (${pct}٪) — ${m.script.title}"
-        }.toTypedArray()
+        val appGlyphFont = glyphTypeface
+        val adapter = object : ArrayAdapter<GlyphPhotoMatcher.Match>(
+            this, android.R.layout.simple_list_item_1, matches
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val ctx = parent.context
+                val m = getItem(position)!!
+                val pct = (m.score * 100).toInt()
+
+                val tv = android.util.TypedValue()
+                ctx.theme.resolveAttribute(android.R.attr.textColorPrimary, tv, true)
+                val primary = if (tv.resourceId != 0) androidx.core.content.ContextCompat.getColor(ctx, tv.resourceId) else tv.data
+                ctx.theme.resolveAttribute(android.R.attr.textColorSecondary, tv, true)
+                val secondary = if (tv.resourceId != 0) androidx.core.content.ContextCompat.getColor(ctx, tv.resourceId) else tv.data
+
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                }
+                // نویسهٔ پیداشده: فونت پیش‌فرض اپلیکیشن
+                row.addView(
+                    TextView(ctx).apply {
+                        text = m.entry.display
+                        typeface = appGlyphFont
+                        textSize = 28f
+                        gravity = Gravity.CENTER
+                        textDirection = View.TEXT_DIRECTION_LTR
+                        setTextColor(primary)
+                    },
+                    LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT)
+                )
+                // معادل لاتین و فارسی: فونت گوشی
+                val info = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(
+                    TextView(ctx).apply {
+                        text = "${m.entry.latin} / ${m.entry.persian}"
+                        typeface = Typeface.DEFAULT
+                        textSize = 15f
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        setTextColor(primary)
+                    }
+                )
+                info.addView(
+                    TextView(ctx).apply {
+                        text = "(${pct}٪) — ${m.script.title}"
+                        typeface = Typeface.DEFAULT
+                        textSize = 11f
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        setTextColor(secondary)
+                    }
+                )
+                row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                return row
+            }
+        }
         AlertDialog.Builder(this)
             .setTitle("نزدیک‌ترین نویسه‌ها")
-            .setItems(labels) { _, which ->
+            .setAdapter(adapter) { _, which ->
                 val m = matches[which]
                 val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clip.setPrimaryClip(ClipData.newPlainText("glyph", m.entry.text))

@@ -55,6 +55,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val PREFS = "converter_prefs"
         private const val KEY_FILTER_SOURCE = "filter_source_text"
         private const val KEY_LAST_SCRIPT = "last_script_index"
+        private const val KEY_SIMPLIFY_DIPHTHONGS = "irani_simplify_diphthongs"
     }
 
     private val scripts = AncientScript.values()
@@ -72,6 +73,10 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var appKeyboardVisible = false
 
     private var lastResult: String = ""
+
+    // گزینهٔ «ساده‌سازی مصوت‌های مرکب» (فقط وقتی دبیرهٔ مقصد ایرانی است دیده می‌شود؛ پیش‌فرض: روشن)
+    private var simplifyDiphthongs = true
+    private lateinit var simplifyBox: CheckBox
 
     // اتصال به فرهنگ واژگان: 0 = فقط قواعد، 1..3 = حالت‌های واژه‌نامه
     private var dictMode = 0
@@ -141,6 +146,24 @@ class ScriptConverterActivity : AppCompatActivity() {
         // آخرین دبیره‌ی انتخاب‌شده و حالت فیلتر به خاطر سپرده می‌شوند
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         spinner.setSelection(prefs.getInt(KEY_LAST_SCRIPT, 0).coerceIn(0, scripts.size - 1))
+
+        // گزینهٔ «ساده‌سازی مصوت‌های مرکب» درست زیر انتخاب دبیرهٔ مقصد
+        simplifyDiphthongs = prefs.getBoolean(KEY_SIMPLIFY_DIPHTHONGS, true)
+        simplifyBox = CheckBox(this).apply {
+            text = "ساده‌سازی مصوت‌های مرکب"
+            textSize = 12f
+            isChecked = simplifyDiphthongs
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            visibility = View.GONE
+            setOnCheckedChangeListener { _, checked ->
+                simplifyDiphthongs = checked
+                prefs.edit().putBoolean(KEY_SIMPLIFY_DIPHTHONGS, checked).apply()
+                updateOutput()
+            }
+        }
+        (spinner.parent as? android.view.ViewGroup)?.let { parent ->
+            parent.addView(simplifyBox, parent.indexOfChild(spinner) + 1)
+        }
 
         intent.getStringExtra(EXTRA_INITIAL_TEXT)?.let { input.setText(it) }
 
@@ -477,7 +500,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val raw = input.text.toString().trim()
         val term = when {
             directResult != null -> directResult.orEmpty()
-            dictMode == DictionaryConnector.MODE_PHONETIC -> ScriptConverter.convert(raw, script)
+            dictMode == DictionaryConnector.MODE_PHONETIC -> ScriptConverter.convert(raw, script, simplifyDiphthongs)
             else -> lastResult
         }.trim()
         if (term.isBlank()) {
@@ -494,17 +517,20 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private fun updateOutput() {
         val script = currentScript()
+        if (::simplifyBox.isInitialized) {
+            simplifyBox.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
+        }
         if (directResult == null && dictMode != DictionaryConnector.MODE_RULES) {
             dictJob?.cancel()
             val text = input.text.toString()
             val mode = dictMode
             dictJob = lifecycleScope.launch {
-                lastResult = DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode)
+                lastResult = DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode, simplifyDiphthongs)
                 applyOutput(script)
             }
             return
         }
-        lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script)
+        lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script, simplifyDiphthongs)
         applyOutput(script)
     }
 
@@ -526,7 +552,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         } else if (script == AncientScript.BOOK_PAHLAVI) {
             "ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند و فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند. sh و gh و ch یک حرف حساب می‌شوند. e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ g و d و j و y با گیمل نو، و و ر ن ع w v r n o u با واو نوشته می‌شوند. حرف‌هایی که نشانهٔ ✓ ندارند (مثل خ، ژ، ف، x، kh، zh، f) تغییری نمی‌کنند و همان‌طور که تایپ شده‌اند می‌مانند. حرف‌های ساخته‌شده از حرف + نشانه و نشانه‌های غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
         } else if (script == AncientScript.IRANI) {
-            "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود."
+            "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود."
         } else if (script.isPhonemic) {
             "فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها."
         } else {

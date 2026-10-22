@@ -260,7 +260,12 @@ object ScriptConverter {
     // API
     // ---------------------------------------------------------------------------------
 
-    fun convert(text: String, script: AncientScript): String {
+    /**
+     * [simplifyDiphthongs] فقط برای دبیره ایرانی کاربرد دارد: اگر true باشد مصوت‌های مرکب (ei/ey، ai/ay، aw، əw)
+     * با همان حالت نوشته‌شده (دو کاراکتر جدا) می‌آیند، نه به‌صورت کاراکتر یگانهٔ E/J/ν/M. پیش‌فرض false است
+     * تا بقیهٔ بخش‌های برنامه مثل پیش از این رفتار کنند.
+     */
+    fun convert(text: String, script: AncientScript, simplifyDiphthongs: Boolean = false): String {
         if (text.isEmpty()) return ""
         val prepared = prep(text)
         return when (script) {
@@ -286,7 +291,7 @@ object ScriptConverter {
                 other = { it.toString() },
                 extraLatin = { it in BOOK_EXTRA_LATIN }
             )
-            AncientScript.IRANI -> IraniDabireh.convert(text)
+            AncientScript.IRANI -> IraniDabireh.convert(text, simplifyDiphthongs)
             else -> convertMixed(
                 prepared,
                 persian = { convertAbjadPersian(it, script) },
