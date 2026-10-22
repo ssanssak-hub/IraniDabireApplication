@@ -128,6 +128,11 @@ object IraniDabireh {
         v("ω", "ō, oː", "اُئ، ُئ", expl = "او کشیده")
         // -------------------------------------------
 
+        // --- اضافه شدن کاراکترهای یونانی Ϊ و Κ ---
+        v("Ϊ", "ə̄, əː", "اِ، ِ", expl = "واکهٔ اِ مرکزی کشیده")
+        v("Κ", "ɪ̄, ɪː", "ای، ی", expl = "واکهٔ اِ پیشین کشیده")
+        // -------------------------------------------
+
         val faDigits = "۰۱۲۳۴۵۶۷۸۹"
         val arDigits = "٠١٢٣٤٥٦٧٨٩"
         fun digitArabic(d: Int): String = "${faDigits[d]}، ${arDigits[d]}"
@@ -184,7 +189,9 @@ object IraniDabireh {
         "aa" to "@", "a\u02D0" to "@",
         "k\u02B2" to "K", "l\u02B2" to "L",
         "\u0259w" to "M",
-        "aw" to "ν" // اضافه شده برای تبدیل aw به ν
+        "aw" to "ν", // اضافه شده برای تبدیل aw به ν
+        "ə\u0304" to "Ϊ", "ə\u02D0" to "Ϊ",
+        "ɪ\u0304" to "Κ", "ɪ\u02D0" to "Κ"
     )
 
     private val LATIN_SINGLE: Map<Char, String> = mapOf(
