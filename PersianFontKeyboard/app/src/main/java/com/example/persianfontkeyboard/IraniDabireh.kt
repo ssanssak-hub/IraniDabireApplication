@@ -120,8 +120,8 @@ object IraniDabireh {
         c("&", "y", "ی")
         c("*", "\u2018, ʕ", "ع")
         v("@", "ā, aː", "اَ، َ")
-        v("\\", "ē, ê", "إئ، إء، ِئ")
-        v("^", "ö", "اُ، ُ")
+        v("\", "ē, ê", "إئ، إء، ِئ")
+        v("^", "ȫ", "اُئ، ُئ")
 
         val faDigits = "۰۱۲۳۴۵۶۷۸۹"
         val arDigits = "٠١٢٣٤٥٦٧٨٩"
@@ -182,6 +182,14 @@ object IraniDabireh {
     )
 
     private val LATIN_SINGLE: Map<Char, String> = mapOf(
+        // حروف بزرگ لاتین (اضافه شده برای حفظ حساسیت به حروف بزرگ/کوچک)
+        'A' to "A", 'B' to "B", 'C' to "C", 'D' to "D", 'E' to "E", 'F' to "F",
+        'G' to "G", 'H' to "H", 'I' to "I", 'J' to "J", 'K' to "K", 'L' to "L",
+        'M' to "M", 'N' to "N", 'O' to "O", 'P' to "P", 'Q' to "Q", 'R' to "R",
+        'S' to "S", 'T' to "T", 'U' to "U", 'V' to "V", 'W' to "W", 'X' to "X",
+        'Y' to "Y", 'Z' to "Z",
+
+        // حروف کوچک لاتین
         'a' to "A", 'b' to "b", 'c' to "c", 'd' to "d", 'e' to "I", 'f' to "f",
         'g' to "g", 'h' to "h", 'i' to "i", 'j' to "j", 'k' to "k", 'l' to "l",
         'm' to "m", 'n' to "n", 'o' to "U", 'p' to "p", 'q' to "q", 'r' to "r",
@@ -267,19 +275,20 @@ object IraniDabireh {
     }
 
     private fun latinWord(raw: String): String {
-        val w = raw.lowercase(Locale.ROOT)
         val sb = StringBuilder()
         var i = 0
-        while (i < w.length) {
-            if (i + 1 < w.length) {
-                val k = LATIN_DIGRAPH[w.substring(i, i + 2)]
+        while (i < raw.length) {
+            if (i + 1 < raw.length) {
+                // بررسی ترکیب‌های دو حرفی بدون حساسیت به بزرگی/کوچکی
+                val k = LATIN_DIGRAPH[raw.substring(i, i + 2).lowercase(Locale.ROOT)]
                 if (k != null) {
                     sb.append(k)
                     i += 2
                     continue
                 }
             }
-            val ch = w[i]
+            val ch = raw[i]
+            // بررسی تک حروف با حفظ حساسیت به بزرگی/کوچکی
             sb.append(LATIN_SINGLE[ch] ?: ch.toString())
             i++
         }
@@ -303,7 +312,8 @@ object IraniDabireh {
 
     private fun isMark(c: Char): Boolean = c in '\u064B'..'\u0655' || c == '\u0670' || c == '\u0640'
 
-    private fun isVowelLetter(c: Char): Boolean = c == 'ا' || c == 'آ' || c == 'و' || c == 'ی'
+    private fun isVowelLetter(c: Char?): Boolean =
+        c == 'ا' || c == 'آ' || c == 'و' || c == 'ی'
 
     /**
      * واژهٔ فارسی/عربی ← دبیره ایرانی.
@@ -336,6 +346,21 @@ object IraniDabireh {
         }
 
         while (i < n) {
+            // --- اولویت دادن به ترکیب‌های «ایـ» و «یـ» برای مصوت i ---
+            // بررسی ترکیب «ایـ» (الف + ی + کشیده)
+            if (i + 2 < n && w[i] == 'ا' && w[i + 1] == 'ی' && w[i + 2] == '\u0640') {
+                emit("i")
+                i += 3
+                continue
+            }
+            // بررسی ترکیب «یـ» (ی + کشیده)
+            if (i + 1 < n && w[i] == 'ی' && w[i + 1] == '\u0640') {
+                emit("i")
+                i += 2
+                continue
+            }
+            // -----------------------------------------------------------
+
             val c = w[i]
             when (c) {
                 'ا' -> {
@@ -358,13 +383,13 @@ object IraniDabireh {
                     val pv = prevLetter(i)
                     val nx = nextLetter(i)
                     val consonantYe = pv == null ||
-                        (pv != null && (pv == 'ا' || pv == 'آ' || pv == 'و')) ||
-                        (nx != null && (nx == 'ا' || nx == 'آ' || nx == 'و'))
+                        (pv != null && isVowelLetter(pv) && pv != 'ی') ||
+                        (nx != null && isVowelLetter(nx) && nx != 'ی')
                     emit(if (consonantYe) "y" else "i")
                 }
                 'و' -> {
                     val pv = prevLetter(i)
-                    val consonantWaw = pv == null || pv == 'ا' || pv == 'آ' || pv == 'ی' || pv == 'و'
+                    val consonantWaw = pv == null || isVowelLetter(pv)
                     emit(if (consonantWaw) "V" else "u")
                 }
                 '\u064E' -> emit("A")            // فتحه
