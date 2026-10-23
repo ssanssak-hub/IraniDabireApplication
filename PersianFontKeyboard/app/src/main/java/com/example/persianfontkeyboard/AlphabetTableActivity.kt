@@ -164,6 +164,26 @@ class AlphabetTableActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
+        // فایل‌های PDF ذخیره‌شده (کتاب‌های ایمپورت‌شده و دانلودشده) در کتابخانهٔ برنامه
+        bar.addView(
+            TextView(this).apply {
+                text = "فایل‌های PDF"
+                MainMenuApply.keepColor(this)
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 11f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                contentDescription = "باز کردن فایل‌های PDF ذخیره‌شده"
+                setOnClickListener {
+                    startActivity(
+                        com.example.persianfontkeyboard.library.presentation.LibraryActivity.intent(
+                            this@AlphabetTableActivity
+                        )
+                    )
+                }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // انتخاب دبیره

@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
 
 /**
  * نقطهٔ ورود برنامه. قبل از هر Activity اجرا می‌شود و موتور پخش را نصب می‌کند.
@@ -8,6 +9,8 @@ import android.app.Application
  * (جایگزین StudioLifecycleInit که ContentProvider بود — الگوی استاندارد
  * استفاده از Application به‌جای ContentProvider برای init زودهنگام است.)
  */
+/** @HiltAndroidApp: ریشهٔ تزریق وابستگی (Hilt) برای کتابخانهٔ PDF. */
+@HiltAndroidApp
 class StudioApp : Application() {
     override fun onCreate() {
         super.onCreate()
