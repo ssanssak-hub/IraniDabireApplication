@@ -68,6 +68,14 @@
                 android:textColorHint="?attr/appSecondaryText"
                 android:textSize="16sp"/>
 
+            <CheckBox
+                android:id="@+id/converterInputAppFont"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="نمایش با فونت پیش‌فرض اپلیکیشن"
+                android:textColor="?attr/appText"
+                android:textSize="12sp" />
+
             <Button
                 android:id="@+id/btnConverterAppKeyboard"
                 android:layout_width="match_parent"
@@ -78,6 +86,40 @@
                 android:text="استفاده از کیبورد اپلیکیشن"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent" />
+
+            <!-- سایز فونت: همهٔ متن‌های این صفحه (کادر متن فارسی/لاتین و نمایش دبیرهٔ مقصد) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingTop="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="سایز فونت:"
+                    android:textSize="12sp"
+                    android:textColor="?attr/appSecondaryText" />
+
+                <SeekBar
+                    android:id="@+id/converterFontSizeSeekBar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="60"
+                    android:progress="24" />
+
+                <TextView
+                    android:id="@+id/converterFontSizeValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:gravity="center"
+                    android:text="24"
+                    android:textSize="12sp"
+                    android:textColor="?attr/appSecondaryText" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/converterKeyboardContainer"
@@ -152,7 +194,7 @@
                 android:textSize="12sp"
                 android:paddingTop="12dp"/>
 
-            <TextView
+            <com.example.persianfontkeyboard.SevenSegTextView
                 android:id="@+id/converterOutput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
