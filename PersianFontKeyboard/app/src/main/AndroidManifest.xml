@@ -92,6 +92,18 @@
             android:exported="false"
             android:label="جدول آموزشی دبیره‌ها" />
 
+        <!-- کتابخانهٔ PDF (Compose + Hilt) -->
+        <activity
+            android:name=".library.presentation.LibraryActivity"
+            android:exported="false"
+            android:label="کتابخانه اپلیکیشن"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".library.reader.PdfReaderActivity"
+            android:exported="false"
+            android:label="خواندن PDF" />
+
         <activity
             android:name=".SubtitleLibraryActivity"
             android:exported="false"
