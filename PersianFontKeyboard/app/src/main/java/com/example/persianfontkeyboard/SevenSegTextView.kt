@@ -12,7 +12,7 @@ import androidx.appcompat.widget.AppCompatTextView
 class SevenSegTextView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-    defStyleAttr: Int = androidx.appcompat.R.attr.textViewStyle
+    defStyleAttr: Int = android.R.attr.textViewStyle
 ) : AppCompatTextView(context, attrs, defStyleAttr) {
 
     /** true = متن دیده می‌شود (روشن)؛ false = خاموش. */

@@ -85,7 +85,7 @@ object TextEffectPickerDialog {
 
         var dialog: AlertDialog? = null
         fun header(t: String) = box.addView(TextView(activity).apply {
-            text = t; textSize = 13.5f; setTextColor(primary); typeface = Typeface.DEFAULT_BOLD
+            text = t; textSize = 13.5f; setTextColor(primary); this.typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(4), dp(12), dp(4), dp(4))
         })
         fun row(fx: SubtitleEffect) {
