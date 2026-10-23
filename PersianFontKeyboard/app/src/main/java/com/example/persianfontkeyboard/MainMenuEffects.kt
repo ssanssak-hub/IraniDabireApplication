@@ -32,16 +32,23 @@ object MainMenuEffects {
 
     val NONE = MenuEffect(MainMenuSettings.EFFECT_NONE, "بدون جلوه", "")
 
-    /** جلوه‌های متنی ثابت؛ اجرای هرکدام در [MainMenuStyler.styleText] است. */
-    val textEffects: List<MenuEffect> = listOf(
-        MenuEffect("tx:shadow", "سایهٔ ساده", GROUP_TEXT),
-        MenuEffect("tx:soft_shadow", "سایهٔ نرم", GROUP_TEXT),
-        MenuEffect("tx:glow", "درخشش ملایم", GROUP_TEXT),
-        MenuEffect("tx:neon", "درخشش نئونی", GROUP_TEXT),
-        MenuEffect("tx:emboss", "برجسته", GROUP_TEXT),
-        MenuEffect("tx:spaced", "حروف بازتر", GROUP_TEXT),
-        MenuEffect("tx:underline", "زیرخط", GROUP_TEXT)
-    )
+    /**
+     * جلوه‌های متنی ثابت؛ از فهرست مرکزی ([TextEffectCatalog]) خوانده می‌شوند، پس هر جلوهٔ ثابتی
+     * که به [SubtitleEffect] اضافه یا از آن حذف شود خودکار اینجا هم می‌آید. شناسهٔ ذخیره‌شده همان «tx:…» قدیمی است.
+     */
+    val textEffects: List<MenuEffect>
+        get() = TextEffectCatalog.styles().mapNotNull { fx ->
+            fx.legacyId?.let { MenuEffect(it, fx.displayName, GROUP_TEXT) }
+        }
+
+    /** شناسهٔ ذخیره‌شده‌ای که به افکتِ حذف‌شده اشاره کند به «بدون جلوه» برمی‌گردد. */
+    fun sanitize(id: String): String = when {
+        id.startsWith(MainMenuSettings.PREFIX_TEXT) ->
+            if (TextEffectCatalog.fromLegacyId(id) != null) id else MainMenuSettings.EFFECT_NONE
+        id.startsWith(MainMenuSettings.PREFIX_SUBTITLE) ->
+            if (subtitleOf(id) != null) id else MainMenuSettings.EFFECT_NONE
+        else -> id
+    }
 
     /** قلم‌های ثابتِ طراحی آزاد (بدون پاک‌کن و بدون قلم‌های متحرک). */
     fun staticPens(context: Context): List<DesignPen> {
@@ -61,8 +68,9 @@ object MainMenuEffects {
         }
     }
 
+    /** افکت‌های متحرک فهرست مرکزی (خودکار با فهرست هماهنگ است؛ شامل افکت‌های تازه مثل چکیدن خون). */
     fun subtitleEffects(): List<MenuEffect> =
-        SubtitleEffect.values().filter { it != SubtitleEffect.NONE }.map {
+        TextEffectCatalog.motion().map {
             MenuEffect(MainMenuSettings.PREFIX_SUBTITLE + it.name, it.displayName, GROUP_SUBTITLE)
         }
 
@@ -70,7 +78,7 @@ object MainMenuEffects {
     fun subtitleOf(id: String): SubtitleEffect? {
         if (!id.startsWith(MainMenuSettings.PREFIX_SUBTITLE)) return null
         val n = id.removePrefix(MainMenuSettings.PREFIX_SUBTITLE)
-        return SubtitleEffect.values().firstOrNull { it.name == n && it != SubtitleEffect.NONE }
+        return SubtitleEffect.values().firstOrNull { it.name == n && it != SubtitleEffect.NONE && it.kind == FxKind.MOTION }
     }
 
     /** آیا این جلوه حرکت دارد؟ (افکت زیرنویس یا قلم متحرک) */
@@ -124,6 +132,10 @@ object MainMenuEffects {
             "tx:emboss" -> tv.setShadowLayer(1f * density, 1.2f * density, 1.2f * density, 0x99FFFFFF.toInt())
             "tx:spaced" -> tv.letterSpacing = 0.12f
             "tx:underline" -> tv.paintFlags = tv.paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            // جلوهٔ ثابتی که بعداً به فهرست مرکزی اضافه شود: یک درخششِ عمومی تا همیشه اثر دیده شود
+            else -> if (TextEffectCatalog.fromLegacyId(id) != null) {
+                tv.setShadowLayer(10f * density, 0f, 0f, withAlpha(accent, 200))
+            }
         }
     }
 

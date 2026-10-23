@@ -38,7 +38,8 @@ object FreeDesignIcons {
         PEN_3D,       // ★ قلم‌های سه‌بعدی متحرک (قلم + مکعب)
         MOVE_ART,     // ★ جابه‌جایی نقاشی
         TEXT_EDIT,    // ★ ویرایش متن مستقل
-        TEXT_DELETE   // ★ حذف متن مستقل
+        TEXT_DELETE,  // ★ حذف متن مستقل
+        TEXT_FX       // ★ افکت روی متن
     }
 
     fun icon(
@@ -506,6 +507,17 @@ object FreeDesignIcons {
                     val pencil = line(3f)
                     c.drawLine(15f, 16f, 20.5f, 7.5f, pencil)
                     poly(c, solid(0.9f), true, 13.8f, 17.6f, 15.2f, 15.4f, 16.6f, 17f)
+                }
+                Icon.TEXT_FX -> {
+                    // ★ افکت متن: حرف + جرقه
+                    val tp = base().apply {
+                        textSize = 15f
+                        typeface = Typeface.DEFAULT_BOLD
+                        textAlign = Paint.Align.CENTER
+                    }
+                    c.drawText("A", 9f, 18f, tp)
+                    sparkle(c, 18f, 7f, 4.5f, solid())
+                    sparkle(c, 20f, 16f, 2.5f, solid(0.8f))
                 }
                 Icon.TEXT_DELETE -> {
                     // ★ حذف متن مستقل: حرف + علامت ضربدر

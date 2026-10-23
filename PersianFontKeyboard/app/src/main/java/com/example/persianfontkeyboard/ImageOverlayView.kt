@@ -72,6 +72,8 @@ class ImageOverlayView @JvmOverloads constructor(
         var boxColor = Color.argb(170, 0, 0, 0)
         /** فاصلهٔ حروف به‌صورت صدم em (۰ تا ۳۰) */
         var letterSpacing = 0
+        /** افکت انتخابی از فهرست مرکزی ([TextEffectCatalog]) */
+        var fx: SubtitleEffect = SubtitleEffect.NONE
 
         override fun copy(): Layer {
             val t = TextLayer(text)
@@ -79,7 +81,7 @@ class ImageOverlayView @JvmOverloads constructor(
             t.fontFile = fontFile; t.typeface = typeface; t.sizeSp = sizeSp; t.color = color
             t.bold = bold; t.italic = italic; t.align = align; t.outlineWidth = outlineWidth
             t.outlineColor = outlineColor; t.shadow = shadow; t.boxEnabled = boxEnabled
-            t.boxColor = boxColor; t.letterSpacing = letterSpacing
+            t.boxColor = boxColor; t.letterSpacing = letterSpacing; t.fx = fx
             return t
         }
     }
@@ -346,7 +348,7 @@ class ImageOverlayView @JvmOverloads constructor(
             else -> Typeface.NORMAL
         }
         tp.typeface = Typeface.create(t.typeface, style)
-        tp.letterSpacing = t.letterSpacing / 100f
+        tp.letterSpacing = t.letterSpacing / 100f + TextFxStatic.extraLetterSpacing(t.fx)
         val text = if (t.text.isEmpty()) " " else t.text
         val maxW = max(40, (w * 0.9f).toInt())
         val desired = Layout.getDesiredWidth(text, tp)
@@ -433,7 +435,9 @@ class ImageOverlayView @JvmOverloads constructor(
         val (lw, lh) = layerSize(layer, w, h)
         val cx = layer.x * w
         val cy = layer.y * h
-        val bounds = RectF(cx - lw, cy - lh, cx + lw, cy + lh)
+        val extra = if (layer is TextLayer && layer.fx != SubtitleEffect.NONE)
+            layer.sizeSp * w / 360f * TextFxStatic.overflow(layer.fx) + 8f else 0f
+        val bounds = RectF(cx - lw - extra, cy - lh - extra, cx + lw + extra, cy + lh + extra)
         val saveCount = if (layer.opacity < 255) canvas.saveLayerAlpha(bounds, layer.opacity) else canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotation)
@@ -471,7 +475,7 @@ class ImageOverlayView @JvmOverloads constructor(
         paint.color = t.color
         if (t.shadow > 0) paint.setShadowLayer(t.shadow * unit / 18f, unit / 22f, unit / 22f, Color.argb(190, 0, 0, 0))
         else paint.clearShadowLayer()
-        sl.draw(canvas)
+        TextFxStatic.draw(canvas, sl, t.fx, t.color, unit, System.identityHashCode(t) and 0xFFFF)
         paint.clearShadowLayer()
         canvas.restore()
     }

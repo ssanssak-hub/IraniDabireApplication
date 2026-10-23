@@ -136,6 +136,22 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var gridSizePx: Float = 32f
     val guides = FreeDesignGuide(x = null, y = null)
     val textObjects = ArrayList<FreeDesignTextObject>()
+
+    /** افکت متنِ نوشته‌شدهٔ اصلی بوم (از فهرست مرکزی). */
+    var letterFx: SubtitleEffect = SubtitleEffect.NONE
+        set(value) { field = value; synchronized(letterLock) { letterCacheKey = null; letterCacheLines = emptyList() }; invalidate() }
+
+    /** افکت را روی یک متن مستقل یا همهٔ متن‌ها (مستقل + نوشته‌شده) می‌گذارد. */
+    fun applyTextFx(fx: SubtitleEffect, target: Int, selectedId: Long?) {
+        // target: 0 = متن مستقل انتخاب‌شده، 1 = متن نوشته‌شده، 2 = همه
+        pushObjectHistory()
+        if (target == 0 || target == 2) {
+            textObjects.filter { target == 2 || it.id == selectedId }.forEach { it.fxName = fx.name }
+        }
+        if (target == 1 || target == 2) letterFx = fx
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
     val shapes = ArrayList<FreeDesignShape>()
     private var objectCounter = 1L
     private var shapeStartX = 0f
@@ -1079,7 +1095,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             color = if (outline) textSettings.outlineColor else letterColor
             alpha = letterAlpha
             textSize = size
-            letterSpacing = letterGap + textSettings.letterSpacing
+            letterSpacing = letterGap + textSettings.letterSpacing + (if (outline) 0f else TextFxStatic.extraLetterSpacing(letterFx))
             if (outline) {
                 style = Paint.Style.STROKE
                 strokeWidth = textSettings.outlineWidth * scale
@@ -1132,7 +1148,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var outlineCacheLines: List<StaticLayout> = emptyList()
 
     private fun outlineLinesFor(text: String, size: Float): List<StaticLayout> {
-        val key = "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterAlpha|${textSettings.hashCode()}"
+        val key = "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterAlpha|${textSettings.hashCode()}|${letterFx.name}"
         if (outlineCacheKey != key) {
             outlineCacheLines = buildLines(text, size, outline = true)
             outlineCacheKey = key
@@ -1151,7 +1167,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val maxH = h * 0.9f
 
             fun key(size: Float) =
-                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterStyle|$letterAlpha|${textSettings.hashCode()}"
+                "$text|$size|$letterGap|$rtlLetters|${System.identityHashCode(letterTypeface)}|$letterStyle|$letterAlpha|${textSettings.hashCode()}|${letterFx.name}"
 
             var size = letterSizePx
             var lines: List<StaticLayout>
@@ -1184,7 +1200,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 canvas.save()
                 canvas.translate(w / 2f + letterOffsetX - mid, y)
                 outlines?.getOrNull(i)?.draw(canvas)
-                ln.draw(canvas)
+                TextFxStatic.draw(canvas, ln, letterFx, letterColor, size, i)
                 canvas.restore()
                 y += ln.height + gapPx
             }
@@ -1255,7 +1271,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         .setIncludePad(false).build()
                     ol.draw(canvas)
                 }
-                layout.draw(canvas)
+                TextFxStatic.draw(canvas, layout, TextEffectCatalog.fromName(obj.fxName), obj.color, size, obj.id.toInt())
                 canvas.restore()
                 if (overlays && selectedTextId == obj.id) {
                     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1278,12 +1294,22 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     ) {
         val text = obj.text
         if (text.isEmpty()) return
+        val curveFx = TextEffectCatalog.fromName(obj.fxName)
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = letterTypeface
             color = obj.color
             alpha = obj.alpha
             textSize = size
             textAlign = Paint.Align.CENTER
+            // متن منحنی: افکت‌های رنگی/درخششی روی هر حرف (افکت‌های چندلایه فقط روی متن صاف کامل‌اند)
+            when (curveFx) {
+                SubtitleEffect.NONE -> {}
+                SubtitleEffect.BLOOD_DRIP -> color = android.graphics.Color.rgb(200, 20, 20)
+                SubtitleEffect.FIRE -> color = android.graphics.Color.rgb(255, 140, 0)
+                SubtitleEffect.ICE_FROST -> color = android.graphics.Color.rgb(190, 235, 255)
+                SubtitleEffect.GOLD_SHINE -> color = android.graphics.Color.rgb(212, 175, 55)
+                else -> setShadowLayer(size * 0.22f, 0f, 0f, (obj.color and 0xFFFFFF) or 0xAA000000.toInt())
+            }
             when (textSettings.effect) {
                 1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
                 2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)

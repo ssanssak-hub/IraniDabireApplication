@@ -13,6 +13,7 @@ import android.widget.ArrayAdapter
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -161,6 +162,19 @@ class AlphabetTableActivity : AppCompatActivity() {
                         .setNegativeButton("انصراف", null)
                         .show()
                 }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        bar.addView(
+            TextView(this).apply {
+                text = "ستون‌ها"
+                MainMenuApply.keepColor(this)
+                setTextColor(color(R.attr.appToolbarText))
+                textSize = 11f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                contentDescription = "تنظیم اندازهٔ ستون‌های جدول"
+                setOnClickListener { showColumnWidthDialog() }
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
@@ -462,6 +476,68 @@ class AlphabetTableActivity : AppCompatActivity() {
     // جدول دبیره ایرانی: کاراکتر | نمایشگر | معادل لاتین | معادل عربی | توضیح | نام کاراکتر (از چپ به راست)
     // ---------------------------------------------------------------------------------
 
+    // ---------------------------------------------------------------------------------
+    // اندازهٔ ستون‌ها: بر اساس «عنوان ستون» ذخیره می‌شود، نه شمارهٔ ستون؛ پس هر ستونی که بعداً به هر جدولی
+    // (مثلاً «نمایشگر» در جدول دبیره‌های دیگر) اضافه شود، خودکار در همین پنجره می‌آید و اندازه‌اش اعمال می‌شود.
+    // ---------------------------------------------------------------------------------
+    private val colPrefs by lazy { getSharedPreferences("alphabet_table_cols", MODE_PRIVATE) }
+
+    /** ضریب پهنای یک ستون (۰٫۴ تا ۳)؛ پیش‌فرض ۱. */
+    private fun colMult(title: String): Float = colPrefs.getFloat("w|$title", 1f).coerceIn(0.4f, 3f)
+
+    private val otherHeaders = listOf("نشانه", IRAN_COLUMN_TITLE, "لاتین", "فارسی (تقریبی)", "توضیح")
+    private val otherWeights = listOf(0.9f, 0.9f, 1.1f, 1.2f, 1.4f)
+
+    /** عنوان ستون‌های جدولی که الان نشان داده می‌شود. */
+    private fun currentHeaders(): List<String> =
+        if (currentScript == AncientScript.IRANI) iraniHeaders else otherHeaders
+
+    private fun showColumnWidthDialog() {
+        val titles = currentHeaders()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        box.addView(TextView(this).apply {
+            text = "پهنای هر ستون را جدا تنظیم کنید. اندازه‌ها برای همهٔ جدول‌ها و خروجی PDF اعمال و ذخیره می‌شود."
+            textSize = 11f
+        })
+        for (title in titles) {
+            val pct0 = (colMult(title) * 100).toInt()
+            val label = TextView(this).apply {
+                text = "$title: ${PersianDigits.toPersian(pct0.toString())}٪"
+                textSize = 13f
+                setPadding(0, dp(10), 0, dp(2))
+            }
+            val bar = SeekBar(this).apply {
+                max = 260 // ۴۰٪ تا ۳۰۰٪
+                progress = (pct0 - 40).coerceIn(0, 260)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        label.text = "$title: ${PersianDigits.toPersian((p + 40).toString())}٪"
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {
+                        colPrefs.edit().putFloat("w|$title", ((sb?.progress ?: 60) + 40) / 100f).apply()
+                        refreshContent()
+                    }
+                })
+            }
+            box.addView(label)
+            box.addView(bar)
+        }
+        AlertDialog.Builder(this).setTitle("اندازهٔ ستون‌ها")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("تمام", null)
+            .setNeutralButton("بازنشانی") { _, _ ->
+                val e = colPrefs.edit()
+                titles.forEach { e.remove("w|$it") }
+                e.apply()
+                refreshContent()
+            }
+            .show()
+    }
+
     private val iraniWeights = listOf(0.8f, 0.8f, 1.2f, 1.2f, 1.7f, 1.0f)
     private val iraniHeaders = listOf("کاراکتر", "نمایشگر", "معادل لاتین", "معادل عربی", "توضیح", "نام کاراکتر")
 
@@ -515,7 +591,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 else -> 11f
             }
             val attr = if (!header && idx == 4) R.attr.appSecondaryText else textAttr
-            val tv = cell(cells[idx], iraniWeights[idx], size, header, glyph, attr)
+            val tv = cell(cells[idx], iraniWeights[idx] * colMult(iraniHeaders[idx]), size, header, glyph, attr)
             if (!header) {
                 tv.textDirection = if (idx <= 2) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
             }
@@ -553,7 +629,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 title = script.title,
                 intro = script.history,
                 headers = iraniHeaders,
-                weights = iraniWeights,
+                weights = iraniWeights.mapIndexed { i, w -> w * colMult(iraniHeaders[i]) },
                 glyphColumns = setOf(0),
                 ltrColumns = setOf(1, 2),
                 rows = rows,
@@ -577,7 +653,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             title = script.title,
             intro = script.history,
             headers = listOf("نشانه", IRAN_COLUMN_TITLE, "لاتین", "فارسی (تقریبی)", "توضیح"),
-            weights = listOf(0.9f, 0.9f, 1.1f, 1.2f, 1.4f),
+            weights = otherWeights.mapIndexed { i, w -> w * colMult(otherHeaders[i]) },
             // ستون‌های ۰ (نشانه) و ۱ (دبیره ایرانی) با فونت پیش‌فرض اپلیکیشن کشیده می‌شوند
             glyphColumns = setOf(0, 1),
             ltrColumns = setOf(2),
@@ -659,14 +735,16 @@ class AlphabetTableActivity : AppCompatActivity() {
         }
 
         val textAttr = if (header) R.attr.appToolbarText else R.attr.appText
-        row.addView(cell(glyph, 0.9f, if (header) 11f else 28f, header, !header, textAttr))
+        // وزن هر ستون = وزن پایه × ضریبی که کاربر برای «عنوان همان ستون» تنظیم کرده
+        fun w(idx: Int) = otherWeights[idx] * colMult(otherHeaders[idx])
+        row.addView(cell(glyph, w(0), if (header) 11f else 28f, header, !header, textAttr))
         // ستون «دبیره ایرانی»: متنِ ردیف‌ها با فونت پیش‌فرض اپلیکیشن کشیده می‌شود
         if (iran != null) {
-            row.addView(cell(iran, 0.9f, if (header) 11f else 24f, header, !header, textAttr))
+            row.addView(cell(iran, w(1), if (header) 11f else 24f, header, !header, textAttr))
         }
-        row.addView(cell(latin, 1.1f, if (header) 11f else 14f, header, false, textAttr))
-        row.addView(cell(persian, 1.2f, if (header) 11f else 15f, header, false, textAttr))
-        row.addView(cell(note, 1.4f, if (header) 11f else 10f, header, false, if (header) textAttr else R.attr.appSecondaryText))
+        row.addView(cell(latin, w(2), if (header) 11f else 14f, header, false, textAttr))
+        row.addView(cell(persian, w(3), if (header) 11f else 15f, header, false, textAttr))
+        row.addView(cell(note, w(4), if (header) 11f else 10f, header, false, if (header) textAttr else R.attr.appSecondaryText))
 
         if (!header && cp != null) {
             row.setOnClickListener {

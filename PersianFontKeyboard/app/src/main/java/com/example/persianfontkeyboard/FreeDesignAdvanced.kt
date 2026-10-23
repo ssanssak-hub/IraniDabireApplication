@@ -23,7 +23,9 @@ data class FreeDesignTextObject(
     /** اگر true باشد سایهٔ سراسری TextSettings روی این شیء اعمال می‌شود. */
     var useShadow: Boolean = true,
     /** زاویهٔ منحنی متن؛ ۰ = صاف، مثبت = قوس بالا، منفی = قوس پایین (درجه). */
-    var curveAngle: Float = 0f
+    var curveAngle: Float = 0f,
+    /** نام افکت از فهرست مرکزی ([TextEffectCatalog]); نامِ حذف‌شده خودکار «بدون افکت» می‌شود. */
+    var fxName: String = "NONE"
 )
 
 enum class FreeDesignShapeType { LINE, RECTANGLE, OVAL, ARROW }

@@ -85,6 +85,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private var fxVignette = 0
     private var fxGrain = 0
     private var syncing = false
+    /** آخرین افکت انتخاب‌شده؛ متن‌های تازه هم با همین افکت ساخته می‌شوند. */
+    private var lastTextFx = SubtitleEffect.NONE
 
     companion object {
         private const val NO_BASE = -1
@@ -122,6 +124,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         defaultFontFile = FontManager.getSelectedDesignFontFile(this)
+        TextEffectCatalog.sync(this) // فهرست افکت‌ها خودکار با فهرست مرکزی هماهنگ می‌شود
         buildUi()
         syncQuickBar()
         if (savedInstanceState == null) pickImageLauncher.launch("image/*")
@@ -225,6 +228,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             colorRow.addView(sw, LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
         }
         colorRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        colorRow.addView(Button(this).apply { text = "افکت"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { showTextEffectDialog() } })
         colorRow.addView(Button(this).apply { text = "کپی"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.duplicateSelected() } })
         colorRow.addView(Button(this).apply { text = "حذف"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.removeSelected() } })
         quickBar.addView(colorRow)
@@ -243,6 +247,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         tool("متن +") { addTextLayer() }
         tool("ویرایش متن") { editSelectedText() }
         tool("استایل متن") { showTextStyleDialog() }
+        tool("افزودن افکت") { showTextEffectDialog() }
         tool("فونت") { chooseFont() }
         tool("ایموجی") { showEmojiDialog() }
         tool("تصویر/لوگو +") { pickLayerImage.launch("image/*") }
@@ -390,6 +395,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         t.fontFile = defaultFontFile
         t.typeface = FontManager.createTypeface(this, defaultFontFile)
         t.color = if (baseKind == STICKER_MODE) Color.BLACK else Color.WHITE
+        t.fx = lastTextFx
         return t
     }
 
@@ -469,6 +475,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     val t = newTextLayer(e)
                     t.sizeSp = 72f
                     t.shadow = 0
+                    t.fx = SubtitleEffect.NONE
                     this@ImageTextEditorActivity.overlay.addLayer(t)
                     dialog?.dismiss()
                 }
@@ -630,6 +637,20 @@ class ImageTextEditorActivity : AppCompatActivity() {
         }
         box.addView(sp)
         showLiveDialog("استایل متن", box, "فونت…", { chooseFont() }) { refreshUndo(); syncQuickBar() }
+    }
+
+    /** «افزودن افکت»: فهرست افکت‌ها خودکار از فهرست مرکزی؛ روی متن انتخاب‌شده (یا همهٔ متن‌ها) اعمال می‌شود. */
+    private fun showTextEffectDialog() {
+        val t = overlay.selectedText()
+        if (t == null) { toast("ابتدا روی یک متن در عکس بزنید یا «متن +» را بزنید"); return }
+        val many = overlay.layers.count { it is ImageOverlayView.TextLayer } > 1
+        TextEffectPickerDialog.show(this, t.fx, t.text, t.typeface, t.color, many) { fx, all ->
+            overlay.pushUndo()
+            if (all) overlay.layers.forEach { (it as? ImageOverlayView.TextLayer)?.fx = fx } else t.fx = fx
+            lastTextFx = fx
+            overlay.touch()
+            refreshUndo()
+        }
     }
 
     private fun showTextInputDialog(initial: String, onOk: (String) -> Unit) {

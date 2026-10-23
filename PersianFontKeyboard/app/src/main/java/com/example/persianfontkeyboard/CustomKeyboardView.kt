@@ -481,7 +481,44 @@ class CustomKeyboardView @JvmOverloads constructor(
                 val s = 1f + 0.28f * abs(sin(4.0 * PI * kp).toFloat()) * inv
                 out[1] = s; out[2] = s
             }
-            else -> {}
+            // ---------- افکت‌های حرفه‌ای تازه ----------
+            SubtitleEffect.BLOOD_DRIP -> {
+                out[0] = (kp * 3f).coerceAtMost(1f)
+                out[4] = 4f * density * sin(PI * kp).toFloat()
+                out[2] = 1f + 0.12f * sin(PI * kp).toFloat()
+            }
+            SubtitleEffect.FIRE -> {
+                out[0] = 0.55f + 0.45f * kp
+                out[2] = 1f + 0.10f * sin(kp * 38.0).toFloat() * inv
+            }
+            SubtitleEffect.ICE_FROST, SubtitleEffect.SMOKE_FADE -> {
+                out[0] = kp; out[1] = 1.2f - 0.2f * e; out[2] = out[1]
+            }
+            SubtitleEffect.CINEMATIC_SPACING -> { out[0] = kp; out[1] = 1.5f - 0.5f * e }
+            SubtitleEffect.GOLD_SHINE, SubtitleEffect.LIGHT_SWEEP ->
+                out[0] = 0.6f + 0.4f * abs(sin(3.0 * PI * kp).toFloat()).coerceAtLeast(kp)
+            SubtitleEffect.RGB_SPLIT -> {
+                out[0] = 0.5f + 0.5f * kp
+                out[3] = 5f * density * sin(kp * 36.0).toFloat() * inv
+            }
+            SubtitleEffect.ELECTRIC -> {
+                out[0] = if (kp > 0.5f || (kp * 24f).toInt() % 2 == 0) 1f else 0.35f
+                out[3] = 3f * density * sin(kp * 90.0).toFloat() * inv
+            }
+            SubtitleEffect.NEON_FLICKER, SubtitleEffect.HORROR_FLICKER ->
+                out[0] = if (kp >= 0.6f) 1f else if (((kp * 16f).toInt()) % 2 == 0) 1f else 0.12f
+            SubtitleEffect.MELT -> { out[0] = 0.15f + 0.85f * kp; out[2] = 1.7f - 0.7f * e; out[1] = 0.92f + 0.08f * e }
+            SubtitleEffect.STAMP -> {
+                val s = when {
+                    kp < 0.45f -> 2.8f - 1.9f * (kp / 0.45f)
+                    kp < 0.7f -> 0.9f + 0.15f * ((kp - 0.45f) / 0.25f)
+                    else -> 1.05f - 0.05f * ((kp - 0.7f) / 0.3f)
+                }
+                out[0] = (kp * 5f).coerceAtMost(1f); out[1] = s; out[2] = s; out[5] = -8f * (1f - kp)
+            }
+            SubtitleEffect.WIPE_RIGHT -> {} // با برش در drawKeyLabel انجام می‌شود
+            // افکتی که در آینده اضافه شود و اینجا حرکت ویژه نداشته باشد: ورود محو (همیشه اثر دیده می‌شود)
+            else -> out[0] = 0.25f + 0.75f * kp
         }
     }
 

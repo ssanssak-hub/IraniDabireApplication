@@ -10,7 +10,27 @@ data class SubtitleLine(
     var endSeconds: Double
 )
 
-enum class SubtitleEffect(val displayName: String) {
+/**
+ * نوع افکت:
+ *  - [MOTION]: افکتی که با زمان تغییر می‌کند (ورود، لرزش، چکیدن، …).
+ *  - [STYLE]: جلوهٔ ثابت روی خود حروف (سایه، درخشش، برجسته، …).
+ */
+enum class FxKind { MOTION, STYLE }
+
+/**
+ * ★ تنها منبع حقیقتِ افکت‌های متن و زیرنویس در کل برنامه ★
+ *
+ * فهرست افکت‌ها در همهٔ بخش‌ها از همین enum ساخته می‌شود (با [TextEffectCatalog]):
+ * زیرنویس فیلم، نوشتن روی عکس، طراحی آزاد، افکت متن منوی اصلی (ثابت و متحرک)،
+ * پیام خوش‌آمدگویی و نام من. یک مورد به این فهرست اضافه یا از آن کم شود، همه‌جا خودکار اعمال می‌شود.
+ *
+ * @param legacyId شناسهٔ قدیمی ذخیره‌شده در تنظیمات منو (برای جلوه‌های [FxKind.STYLE])
+ */
+enum class SubtitleEffect(
+    val displayName: String,
+    val kind: FxKind = FxKind.MOTION,
+    val legacyId: String? = null
+) {
     NONE("بدون افکت"),
     FADE("محو شدن"),
     TYPEWRITER("تایپ‌رایتر"),
@@ -37,7 +57,34 @@ enum class SubtitleEffect(val displayName: String) {
     DROP_SHADOW("فرود با سایه"),
     HEARTBEAT("ضربان"),
     WORD_BY_WORD("کلمه به کلمه"),
-    KARAOKE("کارائوکه (پرشدن رنگ با گفتار)")
+    KARAOKE("کارائوکه (پرشدن رنگ با گفتار)"),
+
+    // ---------- افکت‌های حرفه‌ای تازه ----------
+    BLOOD_DRIP("چکیدن خون 🩸"),
+    FIRE("آتش‌گرفتن 🔥"),
+    ICE_FROST("یخ‌زده ❄️"),
+    CINEMATIC_SPACING("بازشدن سینمایی حروف"),
+    GOLD_SHINE("طلای درخشان ✨"),
+    RGB_SPLIT("جدایی رنگ RGB"),
+    ELECTRIC("برق و الکتریسیته ⚡"),
+    NEON_FLICKER("نئون سوسوزن"),
+    LIGHT_SWEEP("برق عبوری (Shine)"),
+    MELT("ذوب‌شدن و نشستن"),
+    HORROR_FLICKER("سوسوی ترسناک"),
+    SMOKE_FADE("محو دودی"),
+    STAMP("مهر کوبیدن"),
+
+    // ---------- جلوه‌های ثابت روی حروف (همان «جلوه‌های متنی» منوی اصلی) ----------
+    STYLE_SHADOW("سایهٔ ساده", FxKind.STYLE, "tx:shadow"),
+    STYLE_SOFT_SHADOW("سایهٔ نرم", FxKind.STYLE, "tx:soft_shadow"),
+    STYLE_GLOW("درخشش ملایم", FxKind.STYLE, "tx:glow"),
+    STYLE_NEON("نئون ثابت", FxKind.STYLE, "tx:neon"),
+    STYLE_EMBOSS("برجسته", FxKind.STYLE, "tx:emboss"),
+    STYLE_SPACED("حروف بازتر", FxKind.STYLE, "tx:spaced"),
+    STYLE_UNDERLINE("زیرخط", FxKind.STYLE, "tx:underline");
+
+    /** افکتی که لحظه‌ای/متحرک است (نه جلوهٔ ثابت). */
+    val isMotion: Boolean get() = kind == FxKind.MOTION
 }
 
 object AssSubtitleBuilder {
@@ -54,7 +101,9 @@ object AssSubtitleBuilder {
         style: SubtitleStyle,
         ancientFontFamily: String? = null,
         width: Int = 1280,
-        height: Int = 720
+        height: Int = 720,
+        /** اندازه‌گیری پهنای متن (متن، اندازهٔ فونت به پیکسل ASS) برای افکت‌هایی مثل چکیدن خون؛ اختیاری. */
+        measure: ((String, Int) -> Double)? = null
     ): String {
         val w = width.coerceAtLeast(2)
         val h = height.coerceAtLeast(2)
@@ -85,14 +134,20 @@ object AssSubtitleBuilder {
         sb.append("\n")
         sb.append("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
         val anchor = anchorPoint(style.position, w, h, marginLR, marginV)
-        lines.sortedBy { it.startSeconds }.forEach { raw ->
+        lines.sortedBy { it.startSeconds }.forEachIndexed { index, raw ->
             val line = SubtitleLine(sanitize(raw.text), raw.startSeconds, raw.endSeconds)
             val suffix = secondSuffix(raw, second)
+            val box = TextBox.of(line.text, style, w, h, fontPx, marginLR, marginV, measure)
+            // لایه‌های کمکی افکت‌های چندلایه (چکیدن خون زیر متن؛ برق عبوری روی متن)
+            if (style.effect == SubtitleEffect.BLOOD_DRIP) sb.append(bloodDripLayers(line, fontPx, box, index))
             when (style.effect) {
                 SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line, suffix))
                 SubtitleEffect.WORD_BY_WORD -> sb.append(buildWordByWordDialogues(line, suffix))
                 SubtitleEffect.KARAOKE -> sb.append(buildKaraokeDialogue(line, suffix))
                 else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style, w, h, anchor), suffix))
+            }
+            if (style.effect == SubtitleEffect.LIGHT_SWEEP && !style.boxEnabled) {
+                sb.append(lightSweepLayer(line, suffix, fontPx, box, h))
             }
         }
         return sb.toString()
@@ -133,6 +188,12 @@ object AssSubtitleBuilder {
         String.format(Locale.US, "&H%02X%02X%02X&", Color.blue(c), Color.green(c), Color.red(c))
 
     private fun effectTag(effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>): String? {
+        val tag = rawEffectTag(effect, style, w, h, anchor) ?: return null
+        // در حالت «جعبه»، رنگ حاشیه همان رنگ جعبه است؛ تغییر آن جعبه را رنگی می‌کرد
+        return if (style.boxEnabled) tag.replace(Regex("\\\\3c&H[0-9A-Fa-f]{6}&"), "") else tag
+    }
+
+    private fun rawEffectTag(effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>): String? {
         val an = "\\an${style.position.assAlignment}"
         val x = anchor.first
         val y = anchor.second
@@ -164,7 +225,126 @@ object AssSubtitleBuilder {
             SubtitleEffect.DROP_SHADOW -> "\\shad14\\fscx112\\fscy112\\t(0,350,\\shad1\\fscx100\\fscy100)"
             SubtitleEffect.HEARTBEAT -> "\\t(0,200,\\fscx112\\fscy112)\\t(200,400,\\fscx100\\fscy100)\\t(400,600,\\fscx112\\fscy112)\\t(600,800,\\fscx100\\fscy100)"
             SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD, SubtitleEffect.KARAOKE -> null
+
+            // ---------- افکت‌های حرفه‌ای تازه ----------
+            SubtitleEffect.BLOOD_DRIP -> "\\1c&H1414C8&\\3c&H00002E&\\blur0.8\\fad(120,0)"
+            SubtitleEffect.FIRE -> "\\1c&H00F0FF&\\3c&H0050FF&\\blur2\\fad(150,0)" +
+                "\\t(0,500,\\1c&H00A5FF&\\3c&H0000D0&\\blur1)\\t(500,1000,\\1c&H0045FF&\\3c&H00008B&)" +
+                "\\t(0,120,\\fscy104)\\t(120,240,\\fscy98)\\t(240,360,\\fscy103)\\t(360,480,\\fscy100)"
+            SubtitleEffect.ICE_FROST -> "\\1c&HFFF0C8&\\3c&HE0A030&\\blur4\\fscx106\\fscy106\\fad(250,0)" +
+                "\\t(0,420,\\blur0.6\\fscx100\\fscy100)"
+            SubtitleEffect.CINEMATIC_SPACING -> "\\fsp34\\blur3\\alpha&HFF&\\t(0,1000,\\fsp0\\blur0\\alpha&H00&)"
+            SubtitleEffect.GOLD_SHINE -> "\\1c&H37AFD4&\\3c&H0A5A8B&\\fad(200,0)" +
+                "\\t(0,350,\\1c&H7FE6FF&)\\t(350,700,\\1c&H37AFD4&)\\t(700,1050,\\1c&H8CEBFF&)\\t(1050,1400,\\1c&H37AFD4&)"
+            SubtitleEffect.RGB_SPLIT -> "\\bord2\\3c&H0000FF&\\xshad7\\yshad0\\4c&HFF8800&\\4a&H30&" +
+                "\\t(0,260,\\xshad-5)\\t(260,520,\\xshad3)\\t(520,760,\\xshad0\\bord1)"
+            SubtitleEffect.ELECTRIC -> "\\1c&HFFFFFF&\\3c&HFFE000&\\bord3\\blur2" +
+                "\\t(0,60,\\alpha&H80&)\\t(60,120,\\alpha&H00&)\\t(120,200,\\alpha&H90&)\\t(200,260,\\alpha&H00&)" +
+                "\\t(0,120,\\frz1.5)\\t(120,240,\\frz-1.5)\\t(240,420,\\frz0\\3c&HFF9000&\\blur1)"
+            SubtitleEffect.NEON_FLICKER -> "\\1c&HFFFFFF&\\3c&HC828FF&\\bord4\\blur3\\alpha&HFF&" +
+                "\\t(0,80,\\alpha&H00&)\\t(80,160,\\alpha&HFF&)\\t(160,240,\\alpha&H00&)\\t(240,300,\\alpha&H70&)\\t(300,380,\\alpha&H00&)"
+            SubtitleEffect.LIGHT_SWEEP -> "\\fad(150,0)"
+            SubtitleEffect.MELT -> "\\fscy165\\fscx94\\blur3\\alpha&H80&\\t(0,650,\\fscy100\\fscx100\\blur0\\alpha&H00&)"
+            SubtitleEffect.HORROR_FLICKER -> "\\1c&HC0C0C0&\\3c&H000000&\\blur1.5\\frz1" +
+                "\\t(0,70,\\alpha&HFF&)\\t(70,140,\\alpha&H00&)\\t(140,250,\\alpha&HFF&)\\t(250,330,\\alpha&H00&)" +
+                "\\t(330,420,\\alpha&H80&)\\t(420,520,\\alpha&H00&)\\t(0,520,\\frz-1)"
+            SubtitleEffect.SMOKE_FADE -> "\\blur12\\alpha&HFF&\\fscx120\\fscy120\\t(0,750,\\blur0\\alpha&H00&\\fscx100\\fscy100)"
+            SubtitleEffect.STAMP -> "\\fscx300\\fscy300\\alpha&HFF&\\frz-8" +
+                "\\t(0,160,\\fscx92\\fscy92\\alpha&H00&)\\t(160,260,\\fscx100\\fscy100\\frz0)"
+
+            // ---------- جلوه‌های ثابت روی حروف ----------
+            SubtitleEffect.STYLE_SHADOW -> "\\shad4\\4c&H000000&\\4a&H55&"
+            SubtitleEffect.STYLE_SOFT_SHADOW -> "\\shad6\\blur2\\4c&H000000&\\4a&H88&"
+            SubtitleEffect.STYLE_GLOW -> "\\3c${assTagColor(style.textColor)}\\bord5\\blur5\\3a&H60&"
+            SubtitleEffect.STYLE_NEON -> "\\3c&HFFFF00&\\bord6\\blur6\\3a&H30&"
+            SubtitleEffect.STYLE_EMBOSS -> "\\shad2\\4c&HFFFFFF&\\4a&H40&\\bord1"
+            SubtitleEffect.STYLE_SPACED -> "\\fsp8"
+            SubtitleEffect.STYLE_UNDERLINE -> "\\u1"
+
+            // افکتی که در آینده به enum اضافه شود و اینجا تگ نداشته باشد، بدون خطا بدون تگ اجرا می‌شود
+            else -> null
         }
+    }
+
+    // ------------------------------------------------------------------
+    // افکت‌های چندلایه: چکیدن خون و برق عبوری
+    // ------------------------------------------------------------------
+
+    /** جعبهٔ تقریبیِ متن روی فیلم (برای جای قطره‌های خون و مسیر برق عبوری). */
+    private class TextBox(val left: Double, val width: Double, val top: Double, val bottom: Double) {
+        companion object {
+            fun of(
+                text: String, style: SubtitleStyle, w: Int, h: Int, fontPx: Int,
+                marginLR: Int, marginV: Int, measure: ((String, Int) -> Double)?
+            ): TextBox {
+                val rows = text.split("\n")
+                val longest = rows.maxByOrNull { it.length } ?: ""
+                val est = longest.length * fontPx * 0.52
+                val tw = (try { measure?.invoke(longest, fontPx) } catch (_: Exception) { null } ?: est)
+                    .coerceIn(fontPx.toDouble(), w * 0.96)
+                val th = fontPx * 1.2 * rows.size.coerceAtLeast(1)
+                val a = style.position.assAlignment - 1
+                val col = a % 3
+                val row = a / 3
+                val left = when (col) { 0 -> marginLR.toDouble(); 1 -> (w - tw) / 2.0; else -> w - marginLR - tw }
+                val bottom = when (row) { 2 -> marginV + th; 1 -> h / 2.0 + th / 2.0; else -> (h - marginV).toDouble() }
+                return TextBox(left, tw, bottom - th, bottom)
+            }
+        }
+    }
+
+    /** نقشهٔ برداری یک قطره: ستون باریک + سر گرد (جهت ساعت‌گرد تا با قاعدهٔ non-zero یکی شوند). */
+    private fun dripPath(dw: Int, len: Int): String {
+        val r = dw * 0.95
+        val cx = dw / 2.0
+        val cy = len.toDouble()
+        val k = r * 0.5523
+        fun f(v: Double) = Math.round(v).toString()
+        return "m 0 0 l $dw 0 l $dw $len l 0 $len " +
+            "m ${f(cx)} ${f(cy - r)} " +
+            "b ${f(cx + k)} ${f(cy - r)} ${f(cx + r)} ${f(cy - k)} ${f(cx + r)} ${f(cy)} " +
+            "b ${f(cx + r)} ${f(cy + k)} ${f(cx + k)} ${f(cy + r)} ${f(cx)} ${f(cy + r)} " +
+            "b ${f(cx - k)} ${f(cy + r)} ${f(cx - r)} ${f(cy + k)} ${f(cx - r)} ${f(cy)} " +
+            "b ${f(cx - r)} ${f(cy - k)} ${f(cx - k)} ${f(cy - r)} ${f(cx)} ${f(cy - r)}"
+    }
+
+    /** قطره‌های خون که از پایین حروف آهسته پایین می‌خزند؛ هر قطره یک لایهٔ برداری جدا (\\p1). */
+    private fun bloodDripLayers(line: SubtitleLine, fontPx: Int, box: TextBox, index: Int): String {
+        val dur = ((line.endSeconds - line.startSeconds).coerceAtLeast(0.2) * 1000.0).toInt()
+        val rnd = java.util.Random(line.text.hashCode().toLong() * 31L + index)
+        val n = (box.width / (fontPx * 0.8)).toInt().coerceIn(3, 10)
+        val sb = StringBuilder()
+        for (i in 0 until n) {
+            val x = box.left + box.width * (i + 0.2 + 0.6 * rnd.nextDouble()) / n
+            val dw = (fontPx * (0.07 + 0.06 * rnd.nextDouble())).toInt().coerceAtLeast(3)
+            val len = (fontPx * (0.5 + 1.7 * rnd.nextDouble())).toInt().coerceAtLeast(8)
+            var delay = (rnd.nextDouble() * 500.0).toInt()
+            var grow = (700 + len * 9).coerceAtMost(1900)
+            if (delay + grow > dur) { // خط کوتاه است؛ زمان‌ها فشرده می‌شوند
+                val f = dur.toDouble() / (delay + grow)
+                delay = (delay * f).toInt(); grow = (grow * f).toInt().coerceAtLeast(60)
+            }
+            val y = (box.bottom - fontPx * 0.28).toInt()
+            sb.append("Dialogue: 0,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,,")
+            sb.append("{\\an7\\pos(${x.toInt()},$y)\\bord0\\shad0\\blur0.6\\1c&H1010B8&\\fscy4")
+            sb.append("\\t($delay,${delay + grow},\\fscy100)\\fad(0,150)\\p1}")
+            sb.append(dripPath(dw, len)).append("{\\p0}\n")
+        }
+        return sb.toString()
+    }
+
+    /** لایهٔ سفیدِ باریکی که روی حروف از چپ به راست می‌گذرد (Shine). */
+    private fun lightSweepLayer(line: SubtitleLine, suffix: String, fontPx: Int, box: TextBox, h: Int): String {
+        val dur = ((line.endSeconds - line.startSeconds).coerceAtLeast(0.2) * 1000.0).toInt()
+        val bw = (fontPx * 1.2).toInt()
+        val x0 = (box.left - bw).toInt()
+        val x1 = (box.left + box.width).toInt()
+        val delay = 200.coerceAtMost(dur / 3)
+        val sweep = 900.coerceAtMost((dur * 0.6).toInt()).coerceAtLeast(150)
+        return "Dialogue: 1,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,," +
+            "{\\1c&HFFFFFF&\\bord0\\shad0\\blur2\\clip($x0,0,${x0 + bw},$h)" +
+            "\\t($delay,${delay + sweep},\\clip($x1,0,${x1 + bw},$h))}" +
+            "${line.text.replace("\n", "\\N")}$suffix\n"
     }
 
     private fun buildSimpleDialogue(line: SubtitleLine, overrideTag: String?, suffix: String = ""): String {

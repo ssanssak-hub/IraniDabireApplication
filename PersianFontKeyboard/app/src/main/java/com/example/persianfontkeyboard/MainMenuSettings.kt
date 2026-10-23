@@ -184,6 +184,8 @@ object MainMenuSettings {
             if (textFx == EFFECT_NONE) textFx = pen
             pen = EFFECT_NONE
         }
+        // افکتی که از فهرست مرکزی حذف شده باشد، خودکار به «بدون جلوه» برمی‌گردد
+        textFx = MainMenuEffects.sanitize(textFx)
         return MainMenuConfig(
             effectId = pen,
             textEffectId = textFx,

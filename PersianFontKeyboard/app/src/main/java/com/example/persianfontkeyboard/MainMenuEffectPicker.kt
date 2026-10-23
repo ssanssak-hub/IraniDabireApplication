@@ -37,6 +37,8 @@ object MainMenuEffectPicker {
         onPicked: (String) -> Unit
     ) {
         if (activity.isFinishing) return
+        // فهرست افکت‌ها خودکار با فهرست مرکزی هماهنگ می‌شود (افکت تازه: نشانهٔ «جدید»)
+        TextEffectCatalog.sync(activity)
         val ui = WelcomeUi
         val textColor = ui.text(activity)
         val secondary = ui.secondary(activity)
@@ -107,7 +109,12 @@ object MainMenuEffectPicker {
                     is Row.Header -> holder.title?.text = row.title
                     is Row.Item -> {
                         val selected = row.effect.id == currentId
-                        holder.title?.text = row.effect.title
+                        holder.title?.text = TextEffectCatalog.fromLegacyId(row.effect.id)?.let { TextEffectCatalog.label(activity, it) }
+                            ?: row.effect.id.removePrefix(MainMenuSettings.PREFIX_SUBTITLE).let { n ->
+                                if (row.effect.id.startsWith(MainMenuSettings.PREFIX_SUBTITLE) && TextEffectCatalog.exists(n))
+                                    TextEffectCatalog.label(activity, TextEffectCatalog.fromName(n))
+                                else row.effect.title
+                            }
                         holder.preview?.setConfig(
                             if (forText) cfg.copy(textEffectId = row.effect.id, effectId = MainMenuSettings.EFFECT_NONE)
                             else cfg.copy(effectId = row.effect.id, textEffectId = MainMenuSettings.EFFECT_NONE)
@@ -147,6 +154,7 @@ object MainMenuEffectPicker {
             .setNegativeButton("بستن", null)
             .create()
         dialog = created
+        created.setOnDismissListener { TextEffectCatalog.markSeen(activity) }
         created.show()
     }
 }

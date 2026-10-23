@@ -189,7 +189,9 @@ object FreeDesignProject {
             put("outlineColor", obj.outlineColor)
             put("useShadow", obj.useShadow)
             put("curveAngle", obj.curveAngle.toDouble())
+            put("fx", obj.fxName)
         })
+        root.put("letterFx", canvas.letterFx.name)
         root.put("textObjects", texts)
 
         val shapes = JSONArray()
@@ -421,6 +423,7 @@ object FreeDesignProject {
         }
         val savedW = root.optDouble("w", 1000.0).toFloat().coerceAtLeast(1f)
         val savedH = root.optDouble("h", 1000.0).toFloat().coerceAtLeast(1f)
+        canvas.letterFx = TextEffectCatalog.fromName(root.optString("letterFx", "NONE"))
         canvas.textObjects.clear()
         var maxObjectId = 0L
         root.optJSONArray("textObjects")?.let { a ->
@@ -437,7 +440,8 @@ object FreeDesignProject {
                     o.optDouble("outlineWidth", -1.0).toFloat(),
                     o.optInt("outlineColor", Color.BLACK),
                     o.optBoolean("useShadow", true),
-                    o.optDouble("curveAngle", 0.0).toFloat()
+                    o.optDouble("curveAngle", 0.0).toFloat(),
+                    fxName = TextEffectCatalog.fromName(o.optString("fx", "NONE")).name
                 ))
             }
         }

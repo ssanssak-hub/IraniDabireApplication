@@ -20,8 +20,8 @@ import androidx.core.graphics.ColorUtils
  */
 object WelcomeTextEffects {
 
-    /** همهٔ افکت‌های زیرنویس به‌جز «بدون افکت». */
-    fun pool(): List<SubtitleEffect> = SubtitleEffect.values().filter { it != SubtitleEffect.NONE }
+    /** همهٔ افکت‌های متحرکِ فهرست مرکزی ([TextEffectCatalog])؛ هر افکتی که اضافه یا کم شود خودکار اعمال می‌شود. */
+    fun pool(): List<SubtitleEffect> = TextEffectCatalog.motion()
 
     /** [count] افکت تصادفیِ غیرتکراری. */
     fun pickDistinct(count: Int): List<SubtitleEffect> = pool().shuffled().take(count)

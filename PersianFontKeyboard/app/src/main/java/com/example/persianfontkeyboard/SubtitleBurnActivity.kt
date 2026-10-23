@@ -461,8 +461,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
         }
         smallButton(r, "استایل کامل") { showStyleDialog() }
         label(c, "افکت ورود زیرنویس")
-        val effects = SubtitleEffect.values()
-        spinner(c, effects.map { it.displayName }, effects.indexOf(style.effect)) { pos ->
+        // فهرست افکت‌ها از فهرست مرکزی ([TextEffectCatalog]) می‌آید: هر افکتی که اضافه یا کم شود خودکار اینجا هم اعمال می‌شود
+        TextEffectCatalog.sync(this)
+        val effects = TextEffectCatalog.allWithNone()
+        spinner(c, effects.map { TextEffectCatalog.label(this, it) }, effects.indexOf(style.effect).coerceAtLeast(0)) { pos ->
             style.effect = effects[pos]
             lastCueIndex = -1
             updatePreviewSubtitle(currentPreviewSec())
@@ -690,6 +692,22 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private fun scaleAnim(from: Float, to: Float): ScaleAnimation =
         ScaleAnimation(from, to, from, to, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f)
 
+    /** اندازهٔ واقعی متن با فونت انتخابی (برای جای دقیق قطره‌های «چکیدن خون» روی حروف). */
+    private fun measureForAss(): (String, Int) -> Double {
+        // همان فونتی که روی فیلم نوشته می‌شود؛ اگر ساخته نشد، فونت برنامه
+        val tf = try {
+            selectedFontFile?.let { FontManager.createTypeface(this, it) } ?: currentAppTypeface()
+        } catch (_: Exception) {
+            currentAppTypeface()
+        }
+        return { text, px ->
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            p.typeface = tf
+            p.textSize = px.toFloat()
+            p.measureText(text).toDouble()
+        }
+    }
+
     private fun playPreviewEffect() {
         previewSubtitle.clearAnimation()
         previewColorAnim?.cancel()
@@ -700,6 +718,25 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 duration = 1250
                 addUpdateListener { previewSubtitle.setTextColor(it.animatedValue as Int) }
                 start()
+            }
+        } else {
+            // افکت‌های رنگی تازه (خون، آتش، یخ، طلا، …) در پیش‌نمایش هم با رنگ خودشان دیده می‌شوند
+            val colors: IntArray? = when (style.effect) {
+                SubtitleEffect.BLOOD_DRIP -> intArrayOf(Color.rgb(200, 20, 20), Color.rgb(200, 20, 20))
+                SubtitleEffect.FIRE -> intArrayOf(Color.rgb(255, 240, 0), Color.rgb(255, 165, 0), Color.rgb(255, 69, 0))
+                SubtitleEffect.ICE_FROST -> intArrayOf(Color.rgb(200, 240, 255), Color.rgb(200, 240, 255))
+                SubtitleEffect.GOLD_SHINE -> intArrayOf(Color.rgb(212, 175, 55), Color.rgb(255, 230, 127), Color.rgb(212, 175, 55), Color.rgb(255, 235, 140), Color.rgb(212, 175, 55))
+                SubtitleEffect.ELECTRIC -> intArrayOf(Color.WHITE, Color.rgb(255, 224, 0), Color.WHITE)
+                SubtitleEffect.NEON_FLICKER -> intArrayOf(Color.WHITE, Color.rgb(255, 40, 200), Color.WHITE)
+                SubtitleEffect.HORROR_FLICKER -> intArrayOf(Color.rgb(192, 192, 192), Color.rgb(192, 192, 192))
+                else -> null
+            }
+            if (colors != null) {
+                previewColorAnim = android.animation.ValueAnimator.ofArgb(*colors).apply {
+                    duration = 1100
+                    addUpdateListener { previewSubtitle.setTextColor(it.animatedValue as Int) }
+                    start()
+                }
             }
         }
         val a: Animation? = when (style.effect) {
@@ -726,6 +763,21 @@ class SubtitleBurnActivity : AppCompatActivity() {
             SubtitleEffect.GLITCH -> animSet(240, TranslateAnimation(-12f, 12f, 0f, 0f).apply { interpolator = CycleInterpolator(4f) }, AlphaAnimation(.3f, 1f))
             SubtitleEffect.DROP_SHADOW -> animSet(350, scaleAnim(1.15f, 1f), AlphaAnimation(0f, 1f))
             SubtitleEffect.HEARTBEAT -> scaleAnim(1f, 1.12f).apply { duration = 200; repeatCount = 3; repeatMode = Animation.REVERSE }
+            // ---------- افکت‌های حرفه‌ای تازه ----------
+            SubtitleEffect.BLOOD_DRIP -> animSet(520, AlphaAnimation(0f, 1f), TranslateAnimation(0f, 0f, 0f, 6f).apply { repeatCount = 1; repeatMode = Animation.REVERSE })
+            SubtitleEffect.FIRE -> animSet(420, AlphaAnimation(.4f, 1f), ScaleAnimation(1f, 1f, 1.12f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, 1f))
+            SubtitleEffect.ICE_FROST, SubtitleEffect.SMOKE_FADE -> animSet(420, AlphaAnimation(0f, 1f), scaleAnim(1.15f, 1f))
+            SubtitleEffect.CINEMATIC_SPACING -> animSet(520, AlphaAnimation(0f, 1f), ScaleAnimation(1.45f, 1f, 1f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f))
+            SubtitleEffect.GOLD_SHINE, SubtitleEffect.LIGHT_SWEEP -> AlphaAnimation(.55f, 1f).apply { duration = 700; repeatCount = 1; repeatMode = Animation.REVERSE }
+            SubtitleEffect.RGB_SPLIT -> animSet(300, TranslateAnimation(-10f, 10f, 0f, 0f).apply { interpolator = CycleInterpolator(4f) }, AlphaAnimation(.5f, 1f))
+            SubtitleEffect.ELECTRIC -> animSet(320, TranslateAnimation(-6f, 6f, 0f, 0f).apply { interpolator = CycleInterpolator(8f) }, AlphaAnimation(.3f, 1f).apply { repeatCount = 3; repeatMode = Animation.REVERSE })
+            SubtitleEffect.NEON_FLICKER, SubtitleEffect.HORROR_FLICKER -> AlphaAnimation(.08f, 1f).apply { duration = 140; repeatCount = 5; repeatMode = Animation.REVERSE }
+            SubtitleEffect.MELT -> animSet(500, AlphaAnimation(.1f, 1f), ScaleAnimation(.94f, 1f, 1.7f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, 0f))
+            SubtitleEffect.STAMP -> animSet(380, scaleAnim(2.6f, 1f).apply { interpolator = OvershootInterpolator(2f) }, AlphaAnimation(0f, 1f), RotateAnimation(-8f, 0f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f))
+            // جلوه‌های ثابت (سایه، درخشش، …) حرکت ندارند؛ افکتِ آیندهٔ بدون حرکت ویژه: ورود محو
+            SubtitleEffect.STYLE_SHADOW, SubtitleEffect.STYLE_SOFT_SHADOW, SubtitleEffect.STYLE_GLOW, SubtitleEffect.STYLE_NEON,
+            SubtitleEffect.STYLE_EMBOSS, SubtitleEffect.STYLE_SPACED, SubtitleEffect.STYLE_UNDERLINE -> null
+            else -> AlphaAnimation(0f, 1f).apply { duration = 350 }
         }
         a?.let { previewSubtitle.startAnimation(it) }
     }
@@ -1664,7 +1716,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 }.filter { it.endSeconds > it.startSeconds }
                 if (shifted.isNotEmpty()) {
                     val ass = File(cacheDir, "subtitle_${System.currentTimeMillis()}_$k.ass")
-                    AssSubtitleBuilder.writeToFile(AssSubtitleBuilder.build(shifted, fontFamilyName, style, ancient, w, h), ass)
+                    AssSubtitleBuilder.writeToFile(AssSubtitleBuilder.build(shifted, fontFamilyName, style, ancient, w, h, measureForAss()), ass)
                     opts.assPath = ass.absolutePath
                 }
                 val out = File(outDir, "video_subtitled_$stamp" + (if (videos.size > 1) "_${k + 1}" else "") + ".mp4").absolutePath

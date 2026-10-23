@@ -1836,6 +1836,33 @@ class FreeDesignActivity : AppCompatActivity() {
             .show()
     }
 
+    /** افکت متن: روی متن مستقل انتخاب‌شده، متن نوشته‌شدهٔ بوم، یا همهٔ متن‌ها؛ فهرست خودکار از فهرست مرکزی است. */
+    private fun showTextFxDialog() {
+        TextEffectCatalog.sync(this)
+        val items = arrayOf(
+            "روی متن مستقلِ انتخاب‌شده",
+            "روی متن نوشته‌شدهٔ بوم",
+            "روی همهٔ متن‌ها (مستقل + نوشته‌شده)"
+        )
+        AlertDialog.Builder(this).setTitle("افکت روی کدام متن؟").setItems(items) { _, which ->
+            val sel = canvas.getSelectedTextObject()
+            if (which == 0 && sel == null) {
+                Toast.makeText(this, "ابتدا یک متن مستقل را انتخاب کنید", Toast.LENGTH_SHORT).show()
+                return@setItems
+            }
+            val current = when (which) {
+                0 -> TextEffectCatalog.fromName(sel?.fxName)
+                else -> canvas.letterFx
+            }
+            val sample = if (which == 0) sel?.text.orEmpty() else "متن نمونه"
+            val color = if (which == 0) (sel?.color ?: canvas.letterColor) else canvas.letterColor
+            TextEffectPickerDialog.show(this, current, sample, canvas.letterTypeface, color, false) { fx, _ ->
+                canvas.applyTextFx(fx, which, sel?.id)
+                markDirty()
+            }
+        }.setNegativeButton("انصراف", null).show()
+    }
+
     private fun editStandaloneText() = pickStandaloneText { showEditTextDialog(it) }
 
     private fun deleteStandaloneText() = pickStandaloneText { confirmDeleteText(it) }
@@ -2160,6 +2187,7 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         iconBtn(FreeDesignIcons.Icon.TEXT_EDIT, "ویرایش متن مستقل") { editStandaloneText() }
         iconBtn(FreeDesignIcons.Icon.TEXT_DELETE, "حذف متن مستقل") { deleteStandaloneText() }
+        iconBtn(FreeDesignIcons.Icon.TEXT_FX, "افکت متن") { showTextFxDialog() }
         iconBtn(FreeDesignIcons.Icon.MIRROR, "آینه متن") {
             val items = arrayOf("آینه افقی", "آینه عمودی")
             AlertDialog.Builder(this).setTitle("آینه متن انتخاب‌شده").setItems(items) { _, w ->

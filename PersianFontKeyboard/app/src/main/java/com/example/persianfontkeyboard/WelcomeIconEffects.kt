@@ -58,13 +58,22 @@ object WelcomeIconEffects {
     private val OWN_COLOR = setOf(
         SubtitleEffect.NEON_GLOW,
         SubtitleEffect.RAINBOW,
-        SubtitleEffect.GLITCH
+        SubtitleEffect.GLITCH,
+        SubtitleEffect.BLOOD_DRIP,
+        SubtitleEffect.FIRE,
+        SubtitleEffect.ICE_FROST,
+        SubtitleEffect.GOLD_SHINE,
+        SubtitleEffect.RGB_SPLIT,
+        SubtitleEffect.ELECTRIC,
+        SubtitleEffect.NEON_FLICKER,
+        SubtitleEffect.LIGHT_SWEEP
     )
 
     private val SKIPPED_FILTERS = setOf("none", "invert", "bw_hard")
 
+    /** همهٔ افکت‌های متحرکِ فهرست مرکزی ([TextEffectCatalog]) به‌جز افکت‌های مخصوص متن؛ خودکار با فهرست هماهنگ است. */
     fun candidates(): List<SubtitleEffect> =
-        SubtitleEffect.values().filter { it !in TEXT_ONLY }
+        TextEffectCatalog.motion().filter { it !in TEXT_ONLY }
 
     fun usesOwnColor(fx: SubtitleEffect): Boolean = fx in OWN_COLOR
 
@@ -334,8 +343,227 @@ object WelcomeIconEffects {
                 AnimatorSet().apply { playTogether(beat(View.SCALE_X), beat(View.SCALE_Y)) }
             }
 
+            // ---------- افکت‌های حرفه‌ای تازه ----------
+            SubtitleEffect.BLOOD_DRIP -> bloodDrip(v, baseAlpha)
+
+            SubtitleEffect.FIRE -> fire(v, baseAlpha)
+
+            SubtitleEffect.ICE_FROST -> AnimatorSet().apply {
+                playTogether(blurIn(v, baseAlpha), tintPulse(v, 1100) { t ->
+                    val k = 1f - t
+                    tint(1f - 0.3f * k, 1f - 0.05f * k, 1f + 0.15f * k)
+                })
+            }
+
+            SubtitleEffect.CINEMATIC_SPACING -> together(
+                1100,
+                fadeIn(v, baseAlpha),
+                ofF(v, View.SCALE_X, 1.45f, 1f),
+                interpolator = DecelerateInterpolator(1.5f)
+            )
+
+            SubtitleEffect.GOLD_SHINE -> tintPulse(v, 1400) { t ->
+                val k = (0.5f + 0.5f * sin(4.0 * PI * t).toFloat()) * (1f - t * 0.6f)
+                ColorMatrix(
+                    floatArrayOf(
+                        1f + 0.1f * k, 0f, 0f, 0f, 40f * k,
+                        0f, 1f - 0.1f * k, 0f, 0f, 25f * k,
+                        0f, 0f, 1f - 0.55f * k, 0f, 0f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            }
+
+            SubtitleEffect.RGB_SPLIT -> rgbSplit(v, baseAlpha)
+
+            SubtitleEffect.ELECTRIC -> electric(v, baseAlpha)
+
+            SubtitleEffect.NEON_FLICKER -> flicker(v, baseAlpha, neon = true)
+
+            SubtitleEffect.LIGHT_SWEEP -> tintPulse(v, 1100) { t ->
+                val k = sin(PI * t).toFloat().let { it * it }
+                val off = 110f * k
+                ColorMatrix(
+                    floatArrayOf(
+                        1f, 0f, 0f, 0f, off,
+                        0f, 1f, 0f, 0f, off,
+                        0f, 0f, 1f, 0f, off,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            }
+
+            SubtitleEffect.MELT -> melt(v, baseAlpha)
+
+            SubtitleEffect.HORROR_FLICKER -> flicker(v, baseAlpha, neon = false)
+
+            SubtitleEffect.SMOKE_FADE -> if (Build.VERSION.SDK_INT < 31) {
+                together(
+                    1100,
+                    fadeIn(v, baseAlpha),
+                    ofF(v, View.SCALE_X, 1.2f, 1f),
+                    ofF(v, View.SCALE_Y, 1.2f, 1f)
+                )
+            } else {
+                AnimatorSet().apply {
+                    playTogether(
+                        blurIn31(v, baseAlpha),
+                        ofF(v, View.SCALE_X, 1.15f, 1f),
+                        ofF(v, View.SCALE_Y, 1.15f, 1f)
+                    )
+                }
+            }
+
+            SubtitleEffect.STAMP -> {
+                fun k(prop: android.util.Property<View, Float>) = ObjectAnimator.ofPropertyValuesHolder(
+                    v,
+                    PropertyValuesHolder.ofKeyframe(
+                        prop,
+                        android.animation.Keyframe.ofFloat(0f, 2.8f),
+                        android.animation.Keyframe.ofFloat(0.45f, 0.9f),
+                        android.animation.Keyframe.ofFloat(0.7f, 1.05f),
+                        android.animation.Keyframe.ofFloat(1f, 1f)
+                    )
+                ).apply { duration = 700 }
+                AnimatorSet().apply {
+                    playTogether(
+                        k(View.SCALE_X), k(View.SCALE_Y),
+                        ObjectAnimator.ofFloat(v, View.ROTATION, -8f, 0f).apply { duration = 700 },
+                        ObjectAnimator.ofFloat(v, View.ALPHA, 0f, baseAlpha).apply { duration = 220 }
+                    )
+                }
+            }
+
+            // افکتی که در آینده به فهرست مرکزی اضافه شود و اینجا انیمیشن ویژه نداشته باشد: ورود محو
             else -> together(900, fadeIn(v, baseAlpha))
         }
+    }
+
+    // ------------------------------------------------------------------------------
+    // ساخت افکت‌های حرفه‌ای تازه
+    // ------------------------------------------------------------------------------
+
+    private fun tint(r: Float, g: Float, b: Float, rOff: Float = 0f, gOff: Float = 0f, bOff: Float = 0f) =
+        ColorMatrix(
+            floatArrayOf(
+                r, 0f, 0f, 0f, rOff,
+                0f, g, 0f, 0f, gOff,
+                0f, 0f, b, 0f, bOff,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+
+    /** انیمیشن رنگی: در هر فریم ماتریس رنگ از روی پیشرفت (۰ تا ۱) ساخته می‌شود و در پایان پاک می‌شود. */
+    private fun tintPulse(v: View, durationMs: Long, matrixAt: (Float) -> ColorMatrix): ValueAnimator =
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = LinearInterpolator()
+            addUpdateListener { setFilter(v, ColorMatrixColorFilter(matrixAt(it.animatedValue as Float))) }
+            addListener(onEnd { clearFilter(v) })
+        }
+
+    private fun restorePivot(v: View) {
+        v.pivotX = v.width / 2f
+        v.pivotY = v.height / 2f
+    }
+
+    /** چکیدن خون: متن به سرخیِ خون می‌رود و مثل مایع کمی به پایین کشیده می‌شود. */
+    private fun bloodDrip(v: View, base: Float): Animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1600
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            val t = it.animatedValue as Float
+            val k = (t * 3f).coerceAtMost(1f) * (1f - ((t - 0.7f) / 0.3f).coerceIn(0f, 1f))
+            setFilter(v, ColorMatrixColorFilter(tint(1f + 0.25f * k, 1f - 0.88f * k, 1f - 0.88f * k)))
+            val s = sin(PI * t).toFloat()
+            v.pivotY = 0f
+            v.scaleY = 1f + 0.09f * s
+            v.translationY = dp(v, 3f) * s
+        }
+        addListener(onEnd { clearFilter(v); v.scaleY = 1f; v.translationY = 0f; restorePivot(v) })
+    }
+
+    /** آتش‌گرفتن: رنگ گرم زرد/نارنجی/قرمز و لرزش شعله‌ای از پایین. */
+    private fun fire(v: View, base: Float): Animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1500
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            val t = it.animatedValue as Float
+            val k = sin(PI * t).toFloat()
+            setFilter(v, ColorMatrixColorFilter(tint(1f + 0.15f * k, 1f - 0.45f * k, 1f - 0.85f * k)))
+            v.pivotY = v.height.toFloat()
+            v.scaleY = 1f + 0.06f * sin(t * 42.0).toFloat() * (1f - t)
+            v.alpha = base * (0.85f + 0.15f * k)
+        }
+        addListener(onEnd { clearFilter(v); v.scaleY = 1f; v.alpha = base; restorePivot(v) })
+    }
+
+    private fun rgbSplit(v: View, base: Float): Animator {
+        val swap = PhotoFilters.byId("swap_rb")
+        return ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 900
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                v.translationX = dp(v, 9f) * (1f - t) * sin(t * 38.0).toFloat()
+                if (t < 0.5f && ((t * 14f).toInt() % 3 == 0)) setFilter(v, ColorMatrixColorFilter(swap.toMatrix()))
+                else clearFilter(v)
+            }
+            addListener(onEnd { reset(v, base) })
+        }
+    }
+
+    private fun electric(v: View, base: Float): Animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 900
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            val t = it.animatedValue as Float
+            val on = t > 0.5f || ((t * 24f).toInt() % 2 == 0)
+            v.alpha = if (on) base else base * 0.35f
+            v.translationX = dp(v, 3f) * (1f - t) * sin(t * 90.0).toFloat()
+            val k = (1f - t).coerceIn(0f, 1f)
+            setFilter(v, ColorMatrixColorFilter(tint(1f - 0.25f * k, 1f + 0.05f * k, 1f + 0.25f * k, 0f, 25f * k, 60f * k)))
+        }
+        addListener(onEnd { reset(v, base) })
+    }
+
+    /** سوسو زدن: نئونی (روشن/خاموش با درخشش) یا ترسناک (قطع‌ووصل). */
+    private fun flicker(v: View, base: Float, neon: Boolean): Animator {
+        val low = if (neon) 0.12f else 0.04f
+        val h = PropertyValuesHolder.ofKeyframe(
+            View.ALPHA,
+            android.animation.Keyframe.ofFloat(0f, low),
+            android.animation.Keyframe.ofFloat(0.10f, base),
+            android.animation.Keyframe.ofFloat(0.18f, low),
+            android.animation.Keyframe.ofFloat(0.30f, base),
+            android.animation.Keyframe.ofFloat(0.38f, if (neon) 0.45f else low),
+            android.animation.Keyframe.ofFloat(0.52f, base),
+            android.animation.Keyframe.ofFloat(0.60f, if (neon) base else 0.5f),
+            android.animation.Keyframe.ofFloat(1f, base)
+        )
+        val alpha = ObjectAnimator.ofPropertyValuesHolder(v, h).apply { duration = if (neon) 900 else 1200 }
+        if (!neon) return alpha
+        val glow = tintPulse(v, 900) { t ->
+            val k = sin(PI * t).toFloat()
+            val m = ColorMatrix().apply { setSaturation(1f + 0.9f * k) }
+            m.postConcat(tint(1f, 1f, 1f, 45f * k, 45f * k, 45f * k))
+            m
+        }
+        return AnimatorSet().apply { playTogether(alpha, glow) }
+    }
+
+    /** ذوب‌شدن: از بالا کشیده و محو شروع می‌شود و روی جایش می‌نشیند. */
+    private fun melt(v: View, base: Float): Animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1000
+        interpolator = DecelerateInterpolator(1.5f)
+        addUpdateListener {
+            val t = it.animatedValue as Float
+            v.pivotY = 0f
+            v.scaleY = 1.7f - 0.7f * t
+            v.scaleX = 0.92f + 0.08f * t
+            v.alpha = base * (0.1f + 0.9f * t)
+        }
+        addListener(onEnd { v.scaleX = 1f; v.scaleY = 1f; v.alpha = base; restorePivot(v) })
     }
 
     // ------------------------------------------------------------------------------
