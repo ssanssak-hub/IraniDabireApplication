@@ -164,6 +164,16 @@ object IraniDabireh {
             else "عدد ۹ غیررسمی (دیجیتالی) – $code"
             add(String(Character.toChars(cp)), digit.toString(), digitArabic(digit), note, EMPTY_NAME, showKey = code)
         }
+
+        // دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک): حروف روی بلوک Georgian Supplement (U+2D00 تا U+2D27)
+        pending = "دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک)"
+        for ((cp, latin, arabic) in IraniSync.TABLE) {
+            val code = "U+" + String.format(Locale.US, "%04X", cp)
+            add(
+                String(Character.toChars(cp)), latin, arabic,
+                "دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک) – $code", EMPTY_NAME, showKey = code
+            )
+        }
         return e
     }
 

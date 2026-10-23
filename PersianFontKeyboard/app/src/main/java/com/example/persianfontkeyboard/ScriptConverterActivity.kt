@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -56,6 +57,8 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val KEY_FILTER_SOURCE = "filter_source_text"
         private const val KEY_LAST_SCRIPT = "last_script_index"
         private const val KEY_SIMPLIFY_DIPHTHONGS = "irani_simplify_diphthongs"
+        private const val KEY_TEXT_SIZE = "converter_text_size_sp"
+        private const val KEY_INPUT_APP_FONT = "input_use_app_font"
     }
 
     private val scripts = AncientScript.values()
@@ -96,6 +99,22 @@ class ScriptConverterActivity : AppCompatActivity() {
     // نشانه‌هایی که فونت انتخاب‌شده واقعاً دارد (بعد از خواندن فونت پر می‌شود)
     @Volatile private var selectedCoverage: Set<Int>? = null
 
+    // سایز فونت کل صفحه (کادر متن فارسی/لاتین و نمایش دبیرهٔ مقصد)
+    private var converterTextSizeSp = TextSizeManager.DEFAULT_SP
+    private lateinit var sizeValueLabel: TextView
+
+    // «نمایش با فونت پیش‌فرض اپلیکیشن» برای کادر متن فارسی/لاتین
+    private var inputUseAppFont = false
+
+    // «نمایش با دبیره ایرانی (سینک)»
+    private var syncSettings = IraniSyncSettings()
+    private lateinit var syncPanel: IraniSyncPanel
+    private lateinit var syncController: IraniSyncController
+    private val baseFace: Typeface? by lazy { AncientGlyphs.baseTypeface(this) }
+    // وضعیت فعلیِ کادر نمایش؛ برای اینکه فقط هنگام تغییر حالت، فونت و اتصال به منو عوض شود
+    private var outputInSync = false
+    private var outputMenuUnbound = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
@@ -103,9 +122,14 @@ class ScriptConverterActivity : AppCompatActivity() {
         MainMenuApply.attach(this, MenuTarget.SCRIPT_CONVERTER)
 
         typeface = loadTypeface()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        converterTextSizeSp = prefs.getFloat(KEY_TEXT_SIZE, TextSizeManager.get(this))
+            .coerceAtLeast(TextSizeManager.MIN_SP)
 
         input = findViewById(R.id.converterInput)
         output = findViewById(R.id.converterOutput)
+        syncSettings = IraniSyncStore.load(this)
+        syncController = IraniSyncController(this, output)
         note = findViewById(R.id.converterNote)
         spinner = findViewById(R.id.converterScript)
         appKeyboard = findViewById(R.id.converterAppKeyboard)
@@ -120,12 +144,38 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
 
         output.typeface = typeface
-        // کادر «متن فارسی / لاتین» عمداً از فونت پیش‌فرض انتخاب‌شدهٔ اپ استفاده نمی‌کند؛
-        // این کادر برای ورود و ویرایش متن خام است و با فونت معمول سیستم خواناتر می‌ماند.
-        input.typeface = Typeface.DEFAULT
+        // کادر «متن فارسی / لاتین» به‌طور پیش‌فرض با فونت معمول سیستم است تا خواناتر بماند؛
+        // با گزینهٔ «نمایش با فونت پیش‌فرض اپلیکیشن» زیر کادر، با فونت اپلیکیشن نشان داده می‌شود.
         applyAppTextStyle()
         // ظاهر «تنظیمات منو اصلی» روی کادر ورودی و کادر نمایش دبیره (فونت دبیره حفظ می‌شود)
-        MainMenuApply.bindBox(input, MenuTarget.SCRIPT_CONVERTER)
+        inputUseAppFont = prefs.getBoolean(KEY_INPUT_APP_FONT, false)
+        applyInputFont()
+        val inputFontBox = findViewById<CheckBox>(R.id.converterInputAppFont)
+        inputFontBox.isChecked = inputUseAppFont
+        inputFontBox.setOnCheckedChangeListener { _, checked ->
+            inputUseAppFont = checked
+            prefs.edit().putBoolean(KEY_INPUT_APP_FONT, checked).apply()
+            applyInputFont()
+        }
+
+        // سایز فونت (زیر دکمهٔ «استفاده از کیبورد اپلیکیشن»): هم کادر ورودی و هم نمایش دبیره
+        sizeValueLabel = findViewById(R.id.converterFontSizeValue)
+        val sizeBar = findViewById<SeekBar>(R.id.converterFontSizeSeekBar)
+        sizeBar.progress = converterTextSizeSp.toInt().coerceIn(0, sizeBar.max)
+        sizeValueLabel.text = converterTextSizeSp.toInt().toString()
+        sizeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                converterTextSizeSp = progress.coerceAtLeast(TextSizeManager.MIN_SP.toInt()).toFloat()
+                sizeValueLabel.text = converterTextSizeSp.toInt().toString()
+                prefs.edit().putFloat(KEY_TEXT_SIZE, converterTextSizeSp).apply()
+                applyConverterSize()
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
         MainMenuApply.bindBox(output, MenuTarget.SCRIPT_CONVERTER, keepFont = true)
         MainMenuApply.bindKeyboard(appKeyboard, MenuTarget.SCRIPT_CONVERTER)
         (output.parent as? android.view.ViewGroup)?.let {
@@ -144,7 +194,6 @@ class ScriptConverterActivity : AppCompatActivity() {
         spinner.adapter = adapter
 
         // آخرین دبیره‌ی انتخاب‌شده و حالت فیلتر به خاطر سپرده می‌شوند
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         spinner.setSelection(prefs.getInt(KEY_LAST_SCRIPT, 0).coerceIn(0, scripts.size - 1))
 
         // گزینهٔ «ساده‌سازی مصوت‌های مرکب» درست زیر انتخاب دبیرهٔ مقصد
@@ -163,6 +212,17 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         (spinner.parent as? android.view.ViewGroup)?.let { parent ->
             parent.addView(simplifyBox, parent.indexOfChild(spinner) + 1)
+        }
+
+        // «نمایش با دبیره ایرانی (سینک)» و تنظیمات زیرش (فقط وقتی دبیرهٔ مقصد ایرانی است دیده می‌شود)
+        syncPanel = IraniSyncPanel(this, syncSettings) { newSettings ->
+            syncSettings = newSettings
+            IraniSyncStore.save(this, newSettings)
+            if (::spinner.isInitialized) applyOutput(currentScript())
+        }
+        syncPanel.root.visibility = View.GONE
+        (simplifyBox.parent as? android.view.ViewGroup)?.let { parent ->
+            parent.addView(syncPanel.root, parent.indexOfChild(simplifyBox) + 1)
         }
 
         intent.getStringExtra(EXTRA_INITIAL_TEXT)?.let { input.setText(it) }
@@ -270,15 +330,41 @@ class ScriptConverterActivity : AppCompatActivity() {
     /** اندازه‌ی فونت و رنگ متن انتخاب‌شده در اپلیکیشن را روی نتیجه، ورودی و کیبورد اعمال می‌کند. */
     private fun applyAppTextStyle() {
         val color = TextColorManager.getColor(this)
-        output.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, TextSizeManager.get(this))
+        applyConverterSize()
         output.setTextColor(color)
         input.setTextColor(color)
         appKeyboard.setCharacterTextColor(color)
     }
 
+    /** سایز فونت صفحه را روی کادر ورودی و کادر نمایش دبیره می‌نشاند. */
+    private fun applyConverterSize() {
+        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, converterTextSizeSp)
+        // اگر «تنظیمات منو اصلی» اندازهٔ این کادر را خودش مدیریت می‌کند، نسبت آن حفظ می‌شود (نگهبان منو)
+        output.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, converterTextSizeSp)
+    }
+
+    /** فونت کادر متن فارسی/لاتین: فونت اپلیکیشن (اگر گزینه روشن باشد) یا فونت معمول سیستم. */
+    private fun applyInputFont() {
+        MainMenuApply.bindBox(input, MenuTarget.SCRIPT_CONVERTER, keepFont = inputUseAppFont)
+        input.typeface = if (inputUseAppFont) typeface else Typeface.DEFAULT
+    }
+
     override fun onResume() {
         super.onResume()
-        if (::output.isInitialized) applyAppTextStyle()
+        if (::output.isInitialized) {
+            applyAppTextStyle()
+            if (::spinner.isInitialized && ::syncController.isInitialized) applyOutput(currentScript())
+        }
+    }
+
+    override fun onPause() {
+        if (::syncController.isInitialized) syncController.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::syncController.isInitialized) syncController.stop()
+        super.onDestroy()
     }
 
     private fun loadTypeface(): Typeface {
@@ -520,6 +606,9 @@ class ScriptConverterActivity : AppCompatActivity() {
         if (::simplifyBox.isInitialized) {
             simplifyBox.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
         }
+        if (::syncPanel.isInitialized) {
+            syncPanel.root.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
+        }
         if (directResult == null && dictMode != DictionaryConnector.MODE_RULES) {
             dictJob?.cancel()
             val text = input.text.toString()
@@ -534,15 +623,52 @@ class ScriptConverterActivity : AppCompatActivity() {
         applyOutput(script)
     }
 
+    /** آیا نمایش با «دبیره ایرانی (سینک)» روشن است؟ */
+    private fun syncActive(script: AncientScript = currentScript()): Boolean =
+        script == AncientScript.IRANI && syncSettings.enabled
+
+    /** متنی که کاربر می‌بیند (و کپی/اشتراک/درج می‌شود): سینک یا دبیرهٔ معمولی. */
+    private fun shownText(): String =
+        if (syncActive()) IraniSync.toSync(lastResult) else lastResult
+
     private fun applyOutput(script: AncientScript) {
-        output.text = if (script == AncientScript.IRANI) {
-            AncientGlyphs.styleAll(this, lastResult)
-        } else {
-            AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
+        val sync = syncActive(script)
+        val custom = sync && !syncSettings.useDefault
+        val shown = if (sync) IraniSync.toSync(lastResult) else lastResult
+
+        // «تنظیم سفارشی» رنگ و افکت خودش را دارد؛ پس ظاهر منوی اصلی از این کادر جدا می‌شود
+        if (custom && !outputMenuUnbound) {
+            MainMenuApply.unbindBox(output)
+            outputMenuUnbound = true
+        } else if (!custom && outputMenuUnbound) {
+            syncController.stop()
+            outputMenuUnbound = false
+            output.setTextColor(TextColorManager.getColor(this))
+            MainMenuApply.bindBox(output, MenuTarget.SCRIPT_CONVERTER, keepFont = true)
+        }
+        // نشانه‌های سینک فقط در فونت پایهٔ برنامه هست؛ پس در این حالت همیشه با فونت پایه کشیده می‌شود
+        if (sync != outputInSync) {
+            output.typeface = if (sync) (baseFace ?: typeface) else typeface
+            outputInSync = sync
+        }
+
+        output.text = when {
+            custom -> shown
+            sync -> AncientGlyphs.styleAll(this, shown)
+            script == AncientScript.IRANI -> AncientGlyphs.styleAll(this, lastResult)
+            else -> AncientGlyphs.style(this, lastResult) { cp -> selectedCoverage?.contains(cp) ?: true }
         }
         output.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         TextSettingsApplier.apply(output, TextSettings.load(this))
         output.gravity = output.gravity or Gravity.TOP
+        if (!MainMenuApply.ownsSize(output)) {
+            output.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, converterTextSizeSp)
+        }
+        if (custom) {
+            // تنظیمات متن span می‌گذارد؛ در حالت سفارشی فقط رنگ و افکت خودِ سینک باید اثر کند
+            output.text = shown
+            syncController.applyCustom(syncSettings, shown)
+        }
 
         note.text = if (directResult != null) {
             "این متن دبیره مستقیم از ویرایشگر اصلی درج شده و تبدیل نشده است. برای تبدیل دوباره، در کادر ورودی بنویسید یا دبیره‌ی مقصد را عوض کنید."
@@ -552,7 +678,8 @@ class ScriptConverterActivity : AppCompatActivity() {
         } else if (script == AncientScript.BOOK_PAHLAVI) {
             "ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند و فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند. sh و gh و ch یک حرف حساب می‌شوند. e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ g و d و j و y با گیمل نو، و و ر ن ع w v r n o u با واو نوشته می‌شوند. حرف‌هایی که نشانهٔ ✓ ندارند (مثل خ، ژ، ف، x، kh، zh، f) تغییری نمی‌کنند و همان‌طور که تایپ شده‌اند می‌مانند. حرف‌های ساخته‌شده از حرف + نشانه و نشانه‌های غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
         } else if (script == AncientScript.IRANI) {
-            "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود."
+            "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود." +
+            if (syncSettings.enabled) "\n«دبیره ایرانی (سینک)» دیجیتالی هفت‌قطعه‌ای است و حروف کمتری دارد؛ پس چند حرف روی یک نشانه می‌نشینند (مثلاً ذ، ز، ض، ظ همگی یک نشانه‌اند). ارقام هم به ارقام دیجیتالی می‌روند." else ""
         } else if (script.isPhonemic) {
             "فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها."
         } else {
@@ -596,7 +723,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, lastResult)
+            putExtra(Intent.EXTRA_TEXT, shownText())
         }
         startActivity(Intent.createChooser(send, "اشتراک‌گذاری متن"))
     }
@@ -606,7 +733,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
             return
         }
-        val clip = ClipData.newPlainText("dabireh", lastResult)
+        val clip = ClipData.newPlainText("dabireh", shownText())
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
         Toast.makeText(this, "نتیجه کپی شد", Toast.LENGTH_SHORT).show()
     }
@@ -616,7 +743,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
             return
         }
-        setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_TEXT, lastResult))
+        setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_TEXT, shownText()))
         finish()
     }
 
@@ -628,7 +755,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         startActivity(
             Intent(this, FreeDesignActivity::class.java)
-                .putExtra(FreeDesignActivity.EXTRA_TEXT, lastResult.take(2000))
+                .putExtra(FreeDesignActivity.EXTRA_TEXT, shownText().take(2000))
                 .putExtra(FreeDesignActivity.EXTRA_SCRIPT, currentScript().name)
         )
     }
@@ -861,17 +988,23 @@ class ScriptConverterActivity : AppCompatActivity() {
     ) {
         try {
             val script = currentScript()
-            val cardTypeface = AncientGlyphs.typefaceFor(this, lastResult, typeface) { cp ->
-                selectedCoverage?.contains(cp) ?: true
+            val cardText = shownText()
+            val cardTypeface = if (syncActive()) {
+                baseFace ?: typeface
+            } else {
+                AncientGlyphs.typefaceFor(this, lastResult, typeface) { cp ->
+                    selectedCoverage?.contains(cp) ?: true
+                }
             }
             val name = persianName.take(60)
-            // همان اندازه‌ی فونت اپلیکیشن، به نسبت عرض بوم
-            val sizeFraction = TextSizeManager.widthFraction(this)
+            // همان سایز فونت این صفحه، به نسبت عرض بوم
+            val sizeFraction = converterTextSizeSp /
+                resources.configuration.screenWidthDp.toFloat().coerceAtLeast(240f)
 
             if (style.transparent) {
                 // استیکر واقعی: WebP شفاف ۵۱۲×۵۱۲
                 val bitmap = NameCardRenderer.render(
-                    scriptTitle = script.title, ancientText = lastResult, persianName = name,
+                    scriptTitle = script.title, ancientText = cardText, persianName = name,
                     ancientTypeface = cardTypeface, style = style, rtl = script.rtl,
                     sizeFraction = sizeFraction, scriptOnly = filterSource
                 )
@@ -885,7 +1018,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             when (format) {
                 NameCardRenderer.Format.PNG -> {
                     val bitmap = NameCardRenderer.render(
-                        scriptTitle = script.title, ancientText = lastResult, persianName = name,
+                        scriptTitle = script.title, ancientText = cardText, persianName = name,
                         ancientTypeface = cardTypeface, style = style, rtl = script.rtl,
                         sizeFraction = sizeFraction,
                         // با «فیلتر متن اولیه» نام فارسی/لاتین و عنوان از کارت حذف می‌شود
@@ -902,7 +1035,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                 NameCardRenderer.Format.PDF -> {
                     val file = uniqueFile("namecard", "pdf")
                     NameCardRenderer.renderPdf(
-                        file, script.title, lastResult, name, cardTypeface, style, script.rtl,
+                        file, script.title, cardText, name, cardTypeface, style, script.rtl,
                         sizeFraction, filterSource, template, message
                     )
                     Toast.makeText(this, "پی‌دی‌اف ذخیره شد و در «پی‌دی‌اف‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
@@ -910,7 +1043,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                 }
                 NameCardRenderer.Format.SVG -> {
                     val svg = NameCardRenderer.renderSvg(
-                        script.title, lastResult, name, cardTypeface, style, script.rtl,
+                        script.title, cardText, name, cardTypeface, style, script.rtl,
                         sizeFraction, filterSource, template, message
                     )
                     val file = uniqueFile("namecard", "svg")
