@@ -54,11 +54,11 @@
 
         <item android:id="@+id/nav_compare_scripts"
             android:icon="@android:drawable/ic_menu_sort_by_size"
-            android:title="مقایسهٔ دبیره‌ها" />
+            android:title="مقایسهٔ دبیره‌ها با هم" />
 
         <item android:id="@+id/nav_daily_word"
             android:icon="@android:drawable/ic_menu_today"
-            android:title="واژهٔ روز" />
+            android:title="واژهٔ امروز" />
 
         <item android:id="@+id/nav_quiz"
             android:icon="@android:drawable/ic_menu_help"
@@ -74,11 +74,11 @@
 
         <item android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_always_landscape_portrait"
-            android:title="انتخاب تم" />
+            android:title="انتخاب تم اپلیکیشن" />
 
         <item android:id="@+id/nav_rotation_sync"
             android:icon="@android:drawable/ic_menu_rotate"
-            android:title="همگام‌سازی چرخش"
+            android:title="همگام‌سازی چرخش خودکار"
             android:checkable="true" />
 
         <item android:id="@+id/nav_search_text"
@@ -87,7 +87,7 @@
 
         <item android:id="@+id/nav_undo"
             android:icon="@android:drawable/ic_menu_revert"
-            android:title="واگردانی" />
+            android:title="واگردانی متن" />
 
         <item android:id="@+id/nav_redo"
             android:icon="@android:drawable/ic_menu_rotate"
@@ -115,7 +115,7 @@
 
         <item android:id="@+id/nav_saved_pdfs"
             android:icon="@android:drawable/ic_menu_save"
-            android:title="پی‌دی‌اف‌های ذخیره‌شده" />
+            android:title="PDFهای ساخته‌شده یا دانلودشده" />
 
         <item android:id="@+id/nav_backup"
             android:icon="@android:drawable/ic_menu_upload"
@@ -139,7 +139,7 @@
 
         <item android:id="@+id/nav_website"
             android:icon="@android:drawable/ic_menu_compass"
-            android:title="سایت سازنده و دانلود نسخه‌ها" />
+            android:title="سایت های سازنده" />
 
         <item android:id="@+id/nav_about_app"
             android:icon="@android:drawable/ic_menu_help"
