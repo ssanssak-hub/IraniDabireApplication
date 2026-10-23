@@ -153,6 +153,10 @@ object FreeDesignPens3DMore {
     /** پیش‌نمایش قلم سه‌بعدی چرخان؛ برای قلم‌های قدیمی P3D_* به همان تابع قبلی می‌سپارد. */
     fun renderPreview(canvas: Canvas, pen: DesignPen, w: Float, h: Float, timeSec: Float) {
         val spec = byId[pen.id]
+        if (spec == null && FreeDesignPens3DNature.has(pen.id)) {
+            FreeDesignPens3DNature.renderPreview(canvas, pen, w, h, timeSec)
+            return
+        }
         if (spec == null && FreeDesignPens3DUltra.has(pen.id)) {
             FreeDesignPens3DUltra.renderPreview(canvas, pen, w, h, timeSec)
             return
@@ -201,7 +205,9 @@ object FreeDesignPens3DMore {
         if (pts.isEmpty()) return
         val spec = byId[pen.id]
         if (spec == null) {
-            if (FreeDesignPens3DUltra.has(pen.id)) {
+            if (FreeDesignPens3DNature.has(pen.id)) {
+                FreeDesignPens3DNature.draw(canvas, pts, pen, color, size, a)
+            } else if (FreeDesignPens3DUltra.has(pen.id)) {
                 FreeDesignPens3DUltra.draw(canvas, pts, pen, color, size, a)
             } else if (FreeDesignPens3DElite.has(pen.id)) {
                 FreeDesignPens3DElite.draw(canvas, pts, pen, color, size, a)
