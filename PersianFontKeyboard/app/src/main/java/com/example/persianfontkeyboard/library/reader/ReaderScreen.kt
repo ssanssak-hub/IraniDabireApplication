@@ -1,0 +1,266 @@
+package com.example.persianfontkeyboard.library.reader
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.persianfontkeyboard.library.domain.model.Highlight
+import com.example.persianfontkeyboard.library.domain.model.PdfDocument
+import kotlinx.coroutines.launch
+
+@Composable
+fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    when (val s = state) {
+        ReaderUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        is ReaderUiState.Error -> Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(s.message, textAlign = TextAlign.Center)
+            Spacer(Modifier.size(12.dp))
+            Button(onClick = onBack) { Text("بازگشت") }
+        }
+        is ReaderUiState.Ready -> ReaderContent(vm, s.pdf, s.renderer, onBack)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ReaderContent(
+    vm: ReaderViewModel,
+    pdf: PdfDocument,
+    renderer: PdfPageRenderer,
+    onBack: () -> Unit
+) {
+    val highlights by vm.highlights.collectAsStateWithLifecycle()
+    val highlightMode by vm.highlightMode.collectAsStateWithLifecycle()
+    val color by vm.color.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    // باز کردن مجدد: همان صفحه‌ای که آخرین بار بسته شده (rememberPagerState هنگام چرخش صفحه هم حفظش می‌کند)
+    val pagerState = rememberPagerState(
+        initialPage = pdf.lastPage.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
+    ) { pdf.pageCount }
+
+    LaunchedEffect(pagerState) {
+        launch { snapshotFlow { pagerState.currentPage }.collect { vm.onCurrentPage(it) } }
+        launch { snapshotFlow { pagerState.settledPage }.collect { vm.onPageSettled(it) } }
+    }
+
+    var showPages by remember { mutableStateOf(false) }
+    var toDelete by remember { mutableStateOf<Highlight?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(pdf.name, maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showPages = true }) {
+                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = "فهرست صفحات")
+                    }
+                    IconButton(
+                        onClick = vm::toggleHighlightMode,
+                        colors = if (highlightMode) IconButtonDefaults.iconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) else IconButtonDefaults.iconButtonColors()
+                    ) {
+                        Icon(Icons.Default.Create, contentDescription = "هایلایت")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            )
+        },
+        bottomBar = {
+            Surface(tonalElevation = 3.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(
+                        "صفحهٔ ${pagerState.currentPage + 1} از ${pdf.pageCount}",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    LinearProgressIndicator(
+                        progress = { (pagerState.currentPage + 1f) / pdf.pageCount.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (highlightMode) {
+                ColorBar(selected = color, onSelect = vm::setColor)
+            }
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                // در حالت هایلایت کشیدن انگشت برای هایلایت است، نه ورق زدن
+                userScrollEnabled = !highlightMode,
+                beyondViewportPageCount = 1,
+                key = { it }
+            ) { page ->
+                val pageHighlights = remember(highlights, page) { highlights.filter { it.page == page } }
+                PdfPageView(
+                    index = page,
+                    renderer = renderer,
+                    highlights = pageHighlights,
+                    highlightMode = highlightMode,
+                    color = color,
+                    onNewHighlight = vm::addHighlight,
+                    onTapHighlight = { toDelete = it }
+                )
+            }
+        }
+    }
+
+    if (showPages) {
+        val pagesWithHighlights = remember(highlights) { highlights.map { it.page }.toSet() }
+        ModalBottomSheet(onDismissRequest = { showPages = false }) {
+            Text(
+                "فهرست صفحات (● یعنی هایلایت دارد)",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(64.dp),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items((0 until pdf.pageCount).toList()) { i ->
+                    val isCurrent = i == pagerState.currentPage
+                    Box(
+                        Modifier
+                            .aspectRatio(1f)
+                            .background(
+                                if (isCurrent) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable {
+                                showPages = false
+                                scope.launch { pagerState.scrollToPage(i) }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            (i + 1).toString() + if (i in pagesWithHighlights) " ●" else "",
+                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    toDelete?.let { hl ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("حذف هایلایت") },
+            text = { Text("این هایلایت حذف شود؟ فایل PDF تغییری نمی‌کند.") },
+            confirmButton = {
+                TextButton(onClick = { vm.deleteHighlight(hl); toDelete = null }) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("انصراف") } }
+        )
+    }
+}
+
+@Composable
+private fun ColorBar(selected: Int, onSelect: (Int) -> Unit) {
+    Surface(tonalElevation = 2.dp) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HIGHLIGHT_COLORS.forEach { c ->
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .background(Color(c), CircleShape)
+                        .border(
+                            BorderStroke(if (c == selected) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface),
+                            CircleShape
+                        )
+                        .clickable { onSelect(c) }
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                "با انگشت روی متن بکشید",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

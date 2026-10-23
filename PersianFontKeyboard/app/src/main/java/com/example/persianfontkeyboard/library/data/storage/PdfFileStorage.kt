@@ -1,0 +1,89 @@
+package com.example.persianfontkeyboard.library.data.storage
+
+import android.content.Context
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import com.example.persianfontkeyboard.library.domain.model.LibraryException
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class StoredPdf(
+    val file: File,
+    val displayName: String,
+    val sizeBytes: Long,
+    val pageCount: Int
+)
+
+/**
+ * همهٔ PDFها در حافظهٔ خصوصی برنامه (context.filesDir/pdfs/) نگهداری می‌شوند؛
+ * پس با پاک شدن فایل از Downloads یا حافظهٔ گوشی هم در دسترس می‌مانند.
+ * نام فایل روی دیسک UUID است (نام‌های فارسی/تکراری مشکلی ایجاد نمی‌کنند)؛
+ * نام واقعی فقط در دیتابیس ذخیره می‌شود.
+ */
+@Singleton
+class PdfFileStorage @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val dir: File get() = File(context.filesDir, "pdfs").apply { mkdirs() }
+
+    fun newPdfFile(): File = File(dir, "${UUID.randomUUID()}.pdf")
+
+    /** کپی فایل انتخاب‌شده با SAF به حافظهٔ خصوصی و بررسی اینکه PDF سالم است. */
+    fun copyFromUri(uri: Uri): StoredPdf {
+        val name = queryDisplayName(uri) ?: "PDF"
+        val dest = newPdfFile()
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw LibraryException("امکان خواندن فایل انتخاب‌شده نیست.")
+            input.use { src -> dest.outputStream().use { out -> src.copyTo(out) } }
+            return inspect(dest, name)
+        } catch (e: Exception) {
+            dest.delete()
+            throw e
+        }
+    }
+
+    /** بررسی سلامت PDF با PdfRenderer و خواندن تعداد صفحات. */
+    fun inspect(file: File, suggestedName: String): StoredPdf {
+        val pages = try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                val renderer = PdfRenderer(pfd)
+                try {
+                    renderer.pageCount
+                } finally {
+                    renderer.close()
+                }
+            }
+        } catch (e: SecurityException) {
+            throw LibraryException("این PDF رمزدار است و پشتیبانی نمی‌شود.")
+        } catch (e: Exception) {
+            throw LibraryException("فایل انتخاب‌شده یک PDF معتبر نیست.")
+        }
+        if (pages <= 0) throw LibraryException("این PDF صفحه‌ای ندارد.")
+        return StoredPdf(file, cleanName(suggestedName), file.length(), pages)
+    }
+
+    fun delete(path: String) {
+        runCatching { File(path).delete() }
+    }
+
+    private fun cleanName(raw: String): String {
+        val trimmed = raw.trim()
+        val noExt = if (trimmed.endsWith(".pdf", ignoreCase = true)) trimmed.dropLast(4) else trimmed
+        return noExt.ifBlank { "PDF" }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+    } catch (e: Exception) {
+        null
+    }
+}

@@ -1,0 +1,347 @@
+package com.example.persianfontkeyboard.library.presentation
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
+import com.example.persianfontkeyboard.library.domain.model.GithubBook
+import com.example.persianfontkeyboard.library.domain.model.PdfDocument
+
+// ───────────────────────── فایل‌های من ─────────────────────────
+
+@Composable
+fun MyFilesTab(
+    pdfs: List<PdfDocument>,
+    onOpen: (Long) -> Unit,
+    onDelete: (Long) -> Unit
+) {
+    var toDelete by remember { mutableStateOf<PdfDocument?>(null) }
+
+    if (pdfs.isEmpty()) {
+        CenterMessage(
+            title = "هنوز کتابی اضافه نکرده‌اید",
+            body = "از تب‌های بالا، PDF را از گوشی، با لینک یا از مخزن گیت‌هاب اضافه کنید."
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(pdfs, key = { it.id }) { pdf ->
+                PdfCard(pdf, onClick = { onOpen(pdf.id) }, onDelete = { toDelete = pdf })
+            }
+        }
+    }
+
+    toDelete?.let { pdf ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("حذف کتاب") },
+            text = {
+                Text(
+                    "«${pdf.name}» و هایلایت‌های آن از حافظهٔ برنامه حذف شود؟" +
+                        if (pdf.source == com.example.persianfontkeyboard.library.domain.model.PdfSource.LOCAL)
+                            "\nفایل اصلی روی گوشی شما دست‌نخورده می‌ماند."
+                        else "\nبعداً می‌توانید دوباره دانلودش کنید."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onDelete(pdf.id); toDelete = null }) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("انصراف") } }
+        )
+    }
+}
+
+@Composable
+private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("📄", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(pdf.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                Text(
+                    "${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} صفحه",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LinearProgressIndicator(
+                        progress = { pdf.progressPercent / 100f },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("${pdf.progressPercent}٪", style = MaterialTheme.typography.labelSmall)
+                }
+                pdf.lastReadAt?.let {
+                    Text(
+                        "آخرین مطالعه: " + DateUtils.getRelativeTimeSpanString(
+                            it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "حذف")
+            }
+        }
+    }
+}
+
+// ───────────────────────── افزودن از گوشی ─────────────────────────
+
+@Composable
+fun AddFromPhoneTab(importing: Boolean, onPick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("📂", style = MaterialTheme.typography.displayMedium)
+        Spacer(Modifier.size(12.dp))
+        Text(
+            "فایل PDF را از حافظهٔ گوشی انتخاب کنید. یک نسخه در حافظهٔ خصوصی برنامه ذخیره می‌شود تا همیشه در دسترس باشد؛ فایل اصلی تغییر نمی‌کند.",
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.size(20.dp))
+        if (importing) {
+            CircularProgressIndicator()
+        } else {
+            Button(onClick = onPick) { Text("انتخاب PDF از گوشی") }
+        }
+    }
+}
+
+// ───────────────────────── افزودن با لینک ─────────────────────────
+
+@Composable
+fun AddByLinkTab(
+    transfers: Map<String, Transfer>,
+    onDownload: (String) -> Unit,
+    onCancel: (String) -> Unit
+) {
+    var url by rememberSaveable { mutableStateOf("") }
+    val transfer = transfers[LibraryViewModel.linkKey(url)]
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "آدرس مستقیم یک فایل PDF را وارد کنید (مثلاً از یک وب‌سایت آموزشی).",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("آدرس PDF") },
+            placeholder = { Text("https://example.com/book.pdf") },
+            // آدرس همیشه چپ‌به‌راست نوشته و نمایش داده شود
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+        )
+        if (transfer != null) {
+            val f = transfer.fraction
+            if (f != null) LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth())
+            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Text(
+                if (f != null) "در حال دانلود… ${(f * 100).toInt()}٪" else "در حال دانلود…",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(onClick = { onCancel(LibraryViewModel.linkKey(url)) }) { Text("لغو دانلود") }
+        } else {
+            Button(onClick = { onDownload(url) }, enabled = url.isNotBlank()) { Text("دانلود و افزودن") }
+        }
+        Text(
+            "پیشنهاد: لینک‌های https. فایل در حافظهٔ خصوصی برنامه ذخیره می‌شود و بعداً می‌توانید حذفش کنید.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+// ───────────────────────── مخزن گیت‌هاب ─────────────────────────
+
+@Composable
+fun GithubTab(
+    state: GithubUiState,
+    pdfs: List<PdfDocument>,
+    transfers: Map<String, Transfer>,
+    onRefresh: () -> Unit,
+    onDownload: (GithubBook) -> Unit,
+    onCancel: (String) -> Unit,
+    onOpen: (Long) -> Unit
+) {
+    when (state) {
+        GithubUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        is GithubUiState.Error -> Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(state.message, textAlign = TextAlign.Center)
+            Spacer(Modifier.size(12.dp))
+            Button(onClick = onRefresh) { Text("تلاش دوباره") }
+        }
+        is GithubUiState.Content -> {
+            val downloaded = remember(pdfs) {
+                pdfs.filter { it.remoteKey != null }.associateBy { it.remoteKey!! }
+            }
+            Column(Modifier.fillMaxSize()) {
+                state.warning?.let {
+                    Text(
+                        it + " (لیست قبلی نمایش داده می‌شود)",
+                        modifier = Modifier.fillMaxWidth().padding(12.dp, 8.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${state.books.size} کتاب · به‌روزرسانی " + DateUtils.getRelativeTimeSpanString(
+                            state.fetchedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                        ),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = "تازه‌سازی")
+                    }
+                }
+                if (state.books.isEmpty()) {
+                    CenterMessage("کتابی پیدا نشد", "در مسیر books/languages هنوز PDF‌ای وجود ندارد.")
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(state.books, key = { it.path }) { book ->
+                            BookRow(
+                                book = book,
+                                saved = downloaded[book.remoteKey],
+                                transfer = transfers[book.remoteKey],
+                                onDownload = { onDownload(book) },
+                                onCancel = { onCancel(book.remoteKey) },
+                                onOpen = onOpen
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookRow(
+    book: GithubBook,
+    saved: PdfDocument?,
+    transfer: Transfer?,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: (Long) -> Unit
+) {
+    Card(
+        onClick = { if (saved != null) onOpen(saved.id) else if (transfer == null) onDownload() },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("📄", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(book.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                Text(
+                    listOf(book.folder, formatSize(book.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            when {
+                saved != null -> Text("✓ دانلود شده", style = MaterialTheme.typography.labelMedium)
+                transfer != null -> {
+                    val f = transfer.fraction
+                    Box(contentAlignment = Alignment.Center) {
+                        if (f != null) CircularProgressIndicator(progress = { f }, modifier = Modifier.size(32.dp))
+                        else CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                    }
+                    TextButton(onClick = onCancel) { Text("لغو") }
+                }
+                else -> OutlinedButton(onClick = onDownload) { Text("دانلود") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CenterMessage(title: String, body: String) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.size(8.dp))
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

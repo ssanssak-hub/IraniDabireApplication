@@ -1,0 +1,138 @@
+package com.example.persianfontkeyboard.library.data.repository
+
+import android.net.Uri
+import com.example.persianfontkeyboard.library.data.local.PdfDao
+import com.example.persianfontkeyboard.library.data.local.PdfEntity
+import com.example.persianfontkeyboard.library.data.local.toDomain
+import com.example.persianfontkeyboard.library.data.storage.PdfFileStorage
+import com.example.persianfontkeyboard.library.data.storage.StoredPdf
+import com.example.persianfontkeyboard.library.domain.model.DownloadSpec
+import com.example.persianfontkeyboard.library.domain.model.ImportProgress
+import com.example.persianfontkeyboard.library.domain.model.LibraryException
+import com.example.persianfontkeyboard.library.domain.model.PdfDocument
+import com.example.persianfontkeyboard.library.domain.model.PdfSource
+import com.example.persianfontkeyboard.library.domain.repository.DownloadProgress
+import com.example.persianfontkeyboard.library.domain.repository.DownloadRequest
+import com.example.persianfontkeyboard.library.domain.repository.PdfDownloader
+import com.example.persianfontkeyboard.library.domain.repository.PdfRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class PdfRepositoryImpl @Inject constructor(
+    private val dao: PdfDao,
+    private val storage: PdfFileStorage,
+    private val downloader: PdfDownloader
+) : PdfRepository {
+
+    override fun observeAll(): Flow<List<PdfDocument>> =
+        dao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override fun observe(id: Long): Flow<PdfDocument?> =
+        dao.observe(id).map { it?.toDomain() }
+
+    override suspend fun get(id: Long): PdfDocument? = dao.get(id)?.toDomain()
+
+    override suspend fun findByRemoteKey(key: String): PdfDocument? =
+        dao.findByRemoteKey(key)?.toDomain()
+
+    override suspend fun importFromUri(uri: String): Result<PdfDocument> = withContext(Dispatchers.IO) {
+        try {
+            val stored = storage.copyFromUri(Uri.parse(uri))
+            Result.success(insertRecord(stored, PdfSource.LOCAL, null))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(LibraryException(e.message ?: "ایمپورت فایل ناموفق بود."))
+        }
+    }
+
+    override fun download(spec: DownloadSpec): Flow<ImportProgress> = flow {
+        // اگر قبلاً دانلود شده و فایلش هنوز هست، دوباره دانلود نمی‌کنیم
+        val existing = dao.findByRemoteKey(spec.remoteKey)
+        if (existing != null) {
+            if (File(existing.filePath).exists()) {
+                emit(ImportProgress.Done(existing.toDomain(), alreadyExisted = true))
+                return@flow
+            }
+            dao.deleteById(existing.id) // رکورد یتیم (فایل پاک شده) → دوباره دانلود
+        }
+
+        var finalPath: String? = null
+        var failure: String? = null
+        downloader.download(DownloadRequest(spec.url, spec.fileName, spec.useGithubAuth))
+            .collect { p ->
+                when (p) {
+                    is DownloadProgress.Running -> emit(ImportProgress.Downloading(p.downloaded, p.total))
+                    is DownloadProgress.Finished -> finalPath = p.filePath
+                    is DownloadProgress.Failed -> failure = p.reason
+                }
+            }
+
+        failure?.let {
+            emit(ImportProgress.Failed(it))
+            return@flow
+        }
+        val path = finalPath
+        if (path == null) {
+            emit(ImportProgress.Failed("دانلود ناتمام ماند."))
+            return@flow
+        }
+
+        // اعتبارسنجی: اگر لینک به‌جای PDF صفحهٔ HTML داده باشد اینجا رد می‌شود
+        val result: Result<PdfDocument> = try {
+            val stored = storage.inspect(File(path), spec.fileName)
+            Result.success(insertRecord(stored, spec.source, spec.remoteKey))
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { storage.delete(path) }
+            throw e
+        } catch (e: Exception) {
+            storage.delete(path)
+            Result.failure(e)
+        }
+        result.fold(
+            onSuccess = { emit(ImportProgress.Done(it, alreadyExisted = false)) },
+            onFailure = {
+                val msg = if (it is LibraryException) it.message else "فایل دانلودشده PDF معتبر نیست."
+                emit(ImportProgress.Failed(msg ?: "دانلود ناموفق بود."))
+            }
+        )
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun saveLastPage(id: Long, page: Int) = withContext(Dispatchers.IO + NonCancellable) {
+        dao.updateLastPage(id, page.coerceAtLeast(0), System.currentTimeMillis())
+    }
+
+    override suspend fun delete(id: Long) = withContext(Dispatchers.IO) {
+        val entity = dao.get(id) ?: return@withContext
+        storage.delete(entity.filePath)
+        dao.deleteById(id) // هایلایت‌ها با CASCADE پاک می‌شوند
+    }
+
+    private suspend fun insertRecord(stored: StoredPdf, source: PdfSource, remoteKey: String?): PdfDocument {
+        val entity = PdfEntity(
+            name = stored.displayName,
+            source = source.name,
+            filePath = stored.file.absolutePath,
+            sizeBytes = stored.sizeBytes,
+            pageCount = stored.pageCount,
+            addedAt = System.currentTimeMillis(),
+            remoteKey = remoteKey
+        )
+        return try {
+            entity.copy(id = dao.insert(entity)).toDomain()
+        } catch (e: Exception) {
+            storage.delete(stored.file.absolutePath)
+            throw e
+        }
+    }
+}
