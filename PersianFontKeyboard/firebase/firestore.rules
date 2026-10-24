@@ -33,6 +33,24 @@ service cloud.firestore {
         && (!('searchTerms' in d) || (d.searchTerms is list && d.searchTerms.size() <= 60));
     }
 
+    // پیشنهاد اصلاح واژه‌های عمومی (بازبینی با ادمین)
+    match /corrections/{cid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.proposerId == request.auth.uid);
+      allow create: if isActive()
+                    && request.resource.data.proposerId == request.auth.uid
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.wordId is string
+                    && request.resource.data.reason is string
+                    && request.resource.data.reason.size() <= 300
+                    && request.resource.data.originalJson is string
+                    && request.resource.data.originalJson.size() <= 30000
+                    && request.resource.data.proposedJson is string
+                    && request.resource.data.proposedJson.size() <= 30000;
+      allow update: if isAdmin();
+      allow delete: if isAdmin()
+                    || (signedIn() && resource.data.proposerId == request.auth.uid && resource.data.status == 'pending');
+    }
+
     // واژه‌ها
     match /words/{wordId} {
       allow read: if resource.data.status == 'approved'
@@ -55,6 +73,13 @@ service cloud.firestore {
 
       allow delete: if isAdmin()
                     || (signedIn() && resource.data.contributorId == request.auth.uid);
+
+      // تاریخچهٔ نسخه‌های واژه (نسخهٔ قبلی با هر اصلاح/ویرایش ادمین)
+      match /history/{hid} {
+        allow read: if signedIn();
+        allow create, delete: if isAdmin();
+        allow update: if false;
+      }
 
       // لایک/دیزلایک
       match /votes/{uid} {
@@ -182,7 +207,8 @@ service cloud.firestore {
                         && resource.data.authorId == request.auth.uid
                         && request.resource.data.authorId == resource.data.authorId
                         && request.resource.data.get('fileId', null) == resource.data.get('fileId', null)
-                        && request.resource.data.status == 'pending');
+                        // 'withdrawn' = سازنده فایل را از گیت‌هاب حذف کرده؛ سند (اطلاعات) در Firestore می‌ماند.
+                        && request.resource.data.status in ['pending', 'withdrawn']);
       
       allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
 
