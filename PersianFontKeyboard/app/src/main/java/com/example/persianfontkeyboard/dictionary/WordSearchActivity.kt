@@ -76,6 +76,7 @@ class WordSearchActivity : BaseDictActivity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         addBarAction("موتور گفتار") { startActivity(Intent(this, SpeechEngineActivity::class.java)) }
+        addBarAction("عکس کتیبه") { startActivity(Intent(this, InscriptionSearchActivity::class.java)) }
 
         if (savedInstanceState == null) {
             vm.dictId = intent.getStringExtra(EXTRA_DICT_ID).orEmpty()

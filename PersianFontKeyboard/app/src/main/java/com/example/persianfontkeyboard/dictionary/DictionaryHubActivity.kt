@@ -62,6 +62,21 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🔍", "جستجوی واژگان", "جستجو با خط باستانی، فارسی، انگلیسی یا آوانگاری") {
             startActivity(Intent(this, WordSearchActivity::class.java))
         }
+        tile("🗿", "جستجو با عکس کتیبه", "عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند") {
+            startActivity(Intent(this, InscriptionSearchActivity::class.java))
+        }
+        tile("💡", "پیشنهاد واژه هنگام تایپ", "نوار پیشنهاد (همراه معنی) بالای کیبورد اپ؛ روشن یا خاموش") {
+            val on = KeyboardSuggest.enabled(this)
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("پیشنهاد واژه هنگام تایپ")
+                .setSingleChoiceItems(arrayOf("روشن", "خاموش"), if (on) 0 else 1) { d, i ->
+                    KeyboardSuggest.setEnabled(this, i == 0)
+                    d.dismiss()
+                    toast(if (i == 0) "پیشنهاد واژه روشن شد." else "پیشنهاد واژه خاموش شد.")
+                }
+                .setNegativeButton("بستن", null)
+                .show()
+        }
         tile("⬇️", "دانلود دیکشنری", "دریافت دیکشنری‌های آماده برای استفادهٔ آفلاین") {
             startActivity(Intent(this, DownloadActivity::class.java))
         }

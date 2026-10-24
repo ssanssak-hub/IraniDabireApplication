@@ -88,6 +88,70 @@ class WordDetailActivity : BaseDictActivity() {
         content.addView(label(value, 14.5f), lp(2))
     }
 
+    /** منبع واژه: نام کتاب + صفحه + دکمهٔ باز کردن مستقیم در کتابخانه. */
+    private fun addSourceSection(w: WordEntity) {
+        if (w.sourceBook.isBlank()) return
+        content.addView(label("منبع", 11.5f, secondary = true), lp(12))
+        val page = if (w.sourcePage > 0) "  ·  صفحهٔ ${w.sourcePage}" else ""
+        content.addView(label("📖 ${w.sourceBook}$page", 14.5f), lp(2))
+        val text = if (w.sourcePage > 0) "باز کردن در کتابخانه (صفحهٔ ${w.sourcePage})" else "باز کردن در کتابخانه"
+        content.addView(button(text, filled = false) { openSource(w) }, lp(4))
+    }
+
+    private fun openSource(w: WordEntity) {
+        lifecycleScope.launch {
+            runSafely { LibraryBridge.open(this@WordDetailActivity, w.sourceBook, w.sourceKey, w.sourcePage) }
+                .onSuccess { opened ->
+                    if (!opened) toast("این کتاب هنوز در کتابخانهٔ شما نیست؛ از تب «مخزن گیت‌هاب» دانلودش کنید: «${w.sourceBook}»")
+                }
+                .onFailure { toast("باز کردن کتاب ممکن نشد: ${it.message ?: friendlyError(it)}") }
+        }
+    }
+
+    private fun openWord(id: String) {
+        startActivity(Intent(this, WordDetailActivity::class.java).putExtra(EXTRA_WORD_ID, id))
+    }
+
+    /**
+     * هم‌ریشه‌ها: شکل‌هایی که کاربر ثبت کرده (با پیوند به واژهٔ خودش در صورت وجود)
+     * + پیشنهاد خودکار از واژه‌های هم‌معنی در زبان‌های دیگر.
+     */
+    private fun addCognateSection(w: WordEntity) {
+        val manual = w.cognateList()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(box, lp(0))
+        lifecycleScope.launch {
+            val same = runSafely { repo.sameMeaningElsewhere(w) }.getOrNull().orEmpty()
+            if (manual.isEmpty() && same.isEmpty()) return@launch
+
+            if (manual.isNotEmpty()) {
+                box.addView(label("هم‌ریشه‌ها و سیر تاریخی", 11.5f, secondary = true), lp(12))
+                box.addView(
+                    label("${LanguageCatalog.displayName(w.language)}: ${w.term}", 13.5f, bold = true),
+                    lp(4)
+                )
+                for (c in manual) {
+                    val target = runSafely { repo.findCognateTarget(c, w.id) }.getOrNull()
+                    val text = "↓  " + (if (c.language.isNotBlank()) "${c.language}: " else "") + c.form +
+                        (if (c.note.isNotBlank()) "   (${c.note})" else "")
+                    if (target != null) {
+                        box.addView(button("$text   ›", filled = false) { openWord(target.id) }, lp(4))
+                    } else {
+                        box.addView(label(text, 14f), lp(6))
+                    }
+                }
+            }
+            if (same.isNotEmpty()) {
+                box.addView(label("هم‌معنی در زبان‌های دیگر (پیشنهاد خودکار)", 11.5f, secondary = true), lp(12))
+                for (s in same.take(12)) {
+                    val t = "${LanguageCatalog.displayName(s.language)}: ${s.term}" +
+                        if (s.phonetic.isNotBlank()) "   ${s.phonetic}" else ""
+                    box.addView(button(t, filled = false) { openWord(s.id) }, lp(4))
+                }
+            }
+        }
+    }
+
     private fun render(w: WordEntity, dict: DictionaryEntity?) {
         content.removeAllViews()
 
@@ -179,6 +243,8 @@ class WordDetailActivity : BaseDictActivity() {
         section("دبیره (خط)", w.script)
         section("نوع واژه", w.partOfSpeech)
         section("ریشه‌شناسی", w.etymology)
+        addCognateSection(w)
+        addSourceSection(w)
         section("یادداشت", w.notes)
         section("مثال‌ها", w.examples.joinToString("\n") { "• $it" })
         section("مترادف‌ها", w.synonyms.joinToString("، "))
@@ -248,9 +314,17 @@ class WordDetailActivity : BaseDictActivity() {
                 }
             }
         }
+        content.addView(button("🖼 کارت تصویری برای اشتراک", filled = false) {
+            lifecycleScope.launch {
+                runSafely { WordCard.share(this@WordDetailActivity, w) }
+                    .onFailure { toast("ساخت کارت ممکن نشد: ${it.message ?: friendlyError(it)}") }
+            }
+        }, lp(6))
         val remote = w.remoteDocId()
         if (remote != null) {
-            content.addView(button("گزارش مشکل این واژه", filled = false) { report(w) }, lp(6))
+            content.addView(button("✏️ پیشنهاد اصلاح این واژه", filled = false) { proposeCorrection(w, remote) }, lp(6))
+            content.addView(button("🕘 تاریخچهٔ تغییرات", filled = false) { showHistory(remote) }, lp(4))
+            content.addView(button("گزارش مشکل این واژه", filled = false) { report(w) }, lp(4))
             val social = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(social, lp(18))
             loadSocial(social, remote)
@@ -587,6 +661,71 @@ class WordDetailActivity : BaseDictActivity() {
             }
             .setNegativeButton("انصراف", null)
             .show()
+    }
+
+    /** کاربر اصلاح پیشنهاد می‌دهد؛ تا تأیید ادمین، واژه عوض نمی‌شود. */
+    private fun proposeCorrection(w: WordEntity, docId: String) {
+        if (!AuthRepository.isSignedIn()) {
+            toast("برای پیشنهاد اصلاح باید وارد حساب شوید.")
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
+        WordEditDialog.show(this, w, "پیشنهاد اصلاح", null) { edited, _ ->
+            val note = android.widget.EditText(this).apply { hint = "دلیل اصلاح یا منبع (اختیاری)" }
+            AlertDialog.Builder(this)
+                .setTitle("ارسال پیشنهاد")
+                .setMessage("تغییر شما برای بازبینی ادمین فرستاده می‌شود و پس از تأیید اعمال می‌شود.")
+                .setView(note)
+                .setPositiveButton("ارسال") { _, _ ->
+                    lifecycleScope.launch {
+                        runSafely { Corrections.submit(docId, w, edited, note.text.toString()) }
+                            .onSuccess { toast("پیشنهاد ثبت شد. سپاس!") }
+                            .onFailure { toast(it.message ?: friendlyError(it)) }
+                    }
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+    }
+
+    /** تاریخچهٔ نسخه‌های واژه؛ ادمین می‌تواند هر نسخه را بازگرداند. */
+    private fun showHistory(docId: String) {
+        lifecycleScope.launch {
+            val items = runSafely { Corrections.history(docId) }.getOrElse {
+                toast(friendlyError(it)); return@launch
+            }
+            if (items.isEmpty()) {
+                toast("هنوز تغییری در تاریخچهٔ این واژه ثبت نشده است.")
+                return@launch
+            }
+            val admin = AuthRepository.isAdmin()
+            val labels = items.map { e ->
+                val time = if (e.at > 0) Corrections.formatTime(e.at) else "—"
+                "$time  ·  ${e.kindLabel}  ·  ${e.byName}\n" +
+                    (if (e.changed.isNotEmpty()) "تغییر: " + e.changed.joinToString("، ") else e.note)
+            }.toTypedArray()
+            AlertDialog.Builder(this@WordDetailActivity)
+                .setTitle("تاریخچهٔ تغییرات (نسخه‌های قبلی)")
+                .setItems(labels) { _, i ->
+                    val e = items[i]
+                    val body = "واژه: ${e.word.term}\nفارسی: ${e.word.farsi}\nآوانگاری: ${e.word.phonetic}" +
+                        (if (e.word.etymology.isNotBlank()) "\nریشه: ${e.word.etymology}" else "")
+                    val b = AlertDialog.Builder(this@WordDetailActivity)
+                        .setTitle("نسخهٔ ${if (e.at > 0) Corrections.formatTime(e.at) else ""}")
+                        .setMessage(body)
+                        .setNegativeButton("بستن", null)
+                    if (admin) b.setPositiveButton("بازگردانی به این نسخه") { _, _ ->
+                        lifecycleScope.launch {
+                            runSafely { Corrections.revert(docId, e) }
+                                .onSuccess { toast("بازگردانی شد؛ واژه را دوباره باز کنید."); finish() }
+                                .onFailure { toast(it.message ?: friendlyError(it)) }
+                        }
+                    }
+                    b.show()
+                }
+                .setNegativeButton("بستن", null)
+                .show()
+        }
     }
 
     private fun report(w: WordEntity) {

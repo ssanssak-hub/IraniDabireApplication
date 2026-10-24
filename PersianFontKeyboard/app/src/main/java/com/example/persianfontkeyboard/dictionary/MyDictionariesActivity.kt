@@ -230,7 +230,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         options.add("اشتراک‌گذاری…" to { shareDialog(d) })
         if (d.canEdit()) options.add("آپلود در گیت‌هاب (اشتراک عمومی)" to { startGithubUpload(d) })
         if (d.canEdit() && FileIds.isPublished(this, d.id)) {
-            options.add("وضعیت یا حذف اشتراک عمومی" to { showPublishedMenu(d) })
+            options.add("وضعیت یا حذف از گیت‌هاب" to { showPublishedMenu(d) })
         }
         options.add("QR / لینک مستقیم" to { showQr(d) })
         options.add("ساخت نسخهٔ کپی (قابل‌ویرایش)" to { duplicate(d) })
@@ -394,12 +394,13 @@ class MyDictionariesActivity : BaseDictActivity() {
                             val label = when (st.status) {
                                 "approved" -> "تأییدشده و منتشر"
                                 "rejected" -> "ردشده" + if (st.rejectReason.isNotBlank()) "\nدلیل: ${st.rejectReason}" else ""
+                                "withdrawn" -> "از فهرست عمومی خارج شده (اگر فایل هنوز در گیت‌هاب مانده، دکمهٔ حذف را بزنید)"
                                 else -> "در انتظار تأیید ادمین"
                             }
                             AlertDialog.Builder(this@MyDictionariesActivity)
                                 .setTitle(d.name)
                                 .setMessage("وضعیت: $label")
-                                .setPositiveButton("حذف از اشتراک عمومی") { _, _ -> confirmUnpublish(d, fileId) }
+                                .setPositiveButton("حذف از گیت‌هاب") { _, _ -> confirmUnpublish(d, fileId) }
                                 .setNegativeButton("بستن", null)
                                 .show()
                         }
@@ -416,23 +417,32 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     private fun confirmUnpublish(d: DictionaryEntity, fileId: String) {
         AlertDialog.Builder(this)
-            .setTitle("حذف از اشتراک عمومی")
+            .setTitle("حذف از گیت‌هاب")
             .setMessage(
-                "فایل از فهرست اپ برای همه حذف می‌شود. " +
-                    "نسخهٔ خام در مخزن گیت‌هاب را فقط مدیر مخزن می‌تواند پاک کند.\n\nادامه می‌دهید؟"
+                "فایل دیکشنری (و صوت‌های مجزای آن) از مخزن گیت‌هاب پاک می‌شود و از فهرست اپ برای همه حذف می‌شود.\n\n" +
+                    "دیکشنری روی گوشی شما، پشتیبان ابری و اطلاعات ثبت‌شده‌اش در Firestore می‌ماند " +
+                    "و هر وقت خواستید می‌توانید دوباره آپلودش کنید.\n\nادامه می‌دهید؟"
             )
-            .setPositiveButton("حذف") { _, _ ->
-                lifecycleScope.launch {
-                    runSafely { PublishedFiles.delete(fileId) }
-                        .onSuccess {
-                            FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
-                            toast("از اشتراک عمومی حذف شد.")
-                        }
-                        .onFailure { toast("حذف ناموفق بود: ${it.message ?: friendlyError(it)}") }
-                }
-            }
+            .setPositiveButton("حذف") { _, _ -> runUnpublish(d, fileId) }
             .setNegativeButton("انصراف", null)
             .show()
+    }
+
+    private fun runUnpublish(d: DictionaryEntity, fileId: String) {
+        val (dlg, msg) = progressDialog("حذف از گیت‌هاب") { }
+        msg.text = "در حال حذف فایل‌ها از مخزن…"
+        lifecycleScope.launch {
+            runSafely { GithubRemoval.remove(fileId) }
+                .onSuccess {
+                    dlg.dismiss()
+                    FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
+                    toast("از گیت‌هاب حذف شد؛ اطلاعات دیکشنری شما در Firestore مانده است.")
+                }
+                .onFailure {
+                    dlg.dismiss()
+                    toast("حذف ناموفق بود: ${it.message ?: friendlyError(it)}")
+                }
+        }
     }
 
     private fun doShare(d: DictionaryEntity, formats: Set<String>, mode: AudioMode) {

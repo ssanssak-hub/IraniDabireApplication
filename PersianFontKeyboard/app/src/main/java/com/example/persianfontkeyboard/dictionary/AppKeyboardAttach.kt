@@ -76,6 +76,8 @@ class AppKeyboardAttach(
             addView(scroll, LinearLayout.LayoutParams(-1, -2))
         }
         host.addView(panel, LinearLayout.LayoutParams(-1, -2))
+        // نوار پیشنهاد واژه (با معنی) بالای کیبورد
+        KeyboardSuggest.attach(act, keyboard) { target }
 
         toggle.apply {
             text = "استفاده از کیبورد اپلیکیشن"

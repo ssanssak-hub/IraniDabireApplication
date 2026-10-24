@@ -80,6 +80,20 @@ class MyStatsActivity : BaseDictActivity() {
                 box.addView(online, lp(10))
             }
 
+            val learn = card()
+            learn.addView(label("یادگیری و مرور", 14f, bold = true))
+            line(learn, "هدف روزانه", "${StudyProgress.goal(this@MyStatsActivity)} مرور")
+            line(learn, "امروز", "${StudyProgress.count(this@MyStatsActivity, 0)} مرور")
+            line(learn, "روزهای پیاپی 🔥", "${StudyProgress.streak(this@MyStatsActivity)}")
+            line(learn, "بهترین رشته", "${StudyProgress.best(this@MyStatsActivity)} روز")
+            val week = StudyProgress.last7(this@MyStatsActivity)
+            val peak = (week.maxOrNull() ?: 0).coerceAtLeast(1)
+            week.forEachIndexed { i, n ->
+                val name = when (i) { 0 -> "امروز"; 1 -> "دیروز"; else -> "$i روز پیش" }
+                learn.addView(label("$name:  " + "▮".repeat((n * 12 / peak).coerceAtMost(12)) + "  $n", 12f, secondary = true), lp(3))
+            }
+            box.addView(learn, lp(10))
+
             val badges = listOf(
                 Triple("نخستین گام", "اولین واژهٔ تأییدشده", approved >= 1),
                 Triple("واژه‌ساز", "۱۰ واژهٔ تأییدشده", approved >= 10),

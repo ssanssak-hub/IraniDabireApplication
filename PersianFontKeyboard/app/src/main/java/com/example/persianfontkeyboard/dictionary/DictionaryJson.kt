@@ -49,6 +49,11 @@ data class WordJson(
     /** نگارش با دبیرهٔ ایرانی و انتخاب نمایش آن */
     val iranianWriting: String? = null,
     val showIranian: Boolean? = null,
+    /** منبع (کتاب + صفحه + کلید کتابخانه) و هم‌ریشه‌ها */
+    val sourceBook: String? = null,
+    val sourceKey: String? = null,
+    val sourcePage: Int? = null,
+    val cognates: List<Cognate>? = null,
     /** فایل صوتی دستی به‌صورت Base64 (فقط وقتی کوچک باشد همراه خروجی می‌آید) و پسوند آن */
     val audioData: String? = null,
     val audioExt: String? = null,
@@ -99,6 +104,10 @@ object DictionaryJson {
             custom = w.customValues().ifEmpty { null },
             iranianWriting = w.iranianWriting.ifBlank { null },
             showIranian = w.showIranian,
+            sourceBook = w.sourceBook.ifBlank { null },
+            sourceKey = w.sourceKey.ifBlank { null },
+            sourcePage = w.sourcePage.takeIf { it > 0 },
+            cognates = w.cognateList().ifEmpty { null },
             audioData = emb?.second, audioExt = emb?.first
         )
     }

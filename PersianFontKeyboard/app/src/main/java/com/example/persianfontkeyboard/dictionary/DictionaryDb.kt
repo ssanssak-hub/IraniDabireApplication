@@ -93,7 +93,13 @@ data class WordEntity(
     /** نگارش واژه با دبیرهٔ ایرانی؛ همیشه با فونت پیش‌فرض برنامه نمایش داده می‌شود. */
     val iranianWriting: String = "",
     /** آیا نگارش دبیرهٔ ایرانی همراه واژه نمایش داده شود؟ */
-    val showIranian: Boolean = true
+    val showIranian: Boolean = true,
+    /** منبع واژه: نام کتاب، کلید آن در کتابخانهٔ PDF (برای باز کردن مستقیم) و شمارهٔ صفحه از ۱ (۰ = نامشخص). */
+    val sourceBook: String = "",
+    val sourceKey: String = "",
+    val sourcePage: Int = 0,
+    /** شکل‌های هم‌ریشه در زبان‌ها/دوره‌های دیگر (JSON: [{language,form,note}]). */
+    val cognates: String = ""
 ) {
     /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
     fun remoteDocId(): String? =
@@ -300,6 +306,20 @@ interface WordDao {
     /** واژه‌هایی با همین شکل نرمال‌شده در همهٔ دیکشنری‌ها (برای واژهٔ روز). */
     @Query("SELECT * FROM words WHERE termKey = :k AND termKey != '' LIMIT 40")
     suspend fun byTermKey(k: String): List<WordEntity>
+
+    /** واژه‌هایی در زبان‌های دیگر با همین معنی فارسی (farsi باید با ی/ک فارسی نرمال شده باشد). */
+    @Query(
+        "SELECT * FROM words WHERE language != :lang AND id != :id AND farsi != '' AND " +
+            "REPLACE(REPLACE(farsi,'ي','ی'),'ك','ک') = :farsi ORDER BY language LIMIT 30"
+    )
+    suspend fun sameMeaningElsewhere(farsi: String, lang: String, id: String): List<WordEntity>
+
+    /** واژه‌هایی که term (یا خط ایرانی) با p شروع می‌شود؛ len = تعداد کدپوینت‌های p (SQLite نویسه‌شمار است). */
+    @Query(
+        "SELECT * FROM words WHERE substr(term,1,:len) = :p OR " +
+            "(iranianWriting != '' AND substr(iranianWriting,1,:len) = :p) ORDER BY length(term), term LIMIT :n"
+    )
+    suspend fun byPrefix(p: String, len: Int, n: Int): List<WordEntity>
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -329,9 +349,18 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE words ADD COLUMN sourceBook TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN sourceKey TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN sourcePage INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE words ADD COLUMN cognates TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
     entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -349,7 +378,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
                     // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
                     .addCallback(object : RoomDatabase.Callback() {

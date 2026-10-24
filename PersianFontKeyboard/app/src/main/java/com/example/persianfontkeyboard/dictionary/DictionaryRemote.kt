@@ -468,6 +468,10 @@ object DictionaryRemote {
             imageUrl = d.getString("imageUrl") ?: "",
             iranianWriting = d.getString("iranianWriting") ?: "",
             showIranian = d.getBoolean("showIranian") ?: true,
+            sourceBook = d.getString("sourceBook") ?: "",
+            sourceKey = d.getString("sourceKey") ?: "",
+            sourcePage = (d.getLong("sourcePage") ?: 0L).toInt(),
+            cognates = d.getString("cognates") ?: "",
             status = d.getString("status") ?: "approved",
             contributorId = d.getString("contributorId") ?: "",
             createdAt = millis(d, "createdAt"),
@@ -504,6 +508,10 @@ object DictionaryRemote {
             "imageUrl" to w.imageUrl,
             "iranianWriting" to w.iranianWriting,
             "showIranian" to w.showIranian,
+            "sourceBook" to w.sourceBook,
+            "sourceKey" to w.sourceKey,
+            "sourcePage" to w.sourcePage,
+            "cognates" to w.cognates,
             "status" to status,
             "contributorId" to uid,
             "createdAt" to FieldValue.serverTimestamp(),
@@ -533,6 +541,31 @@ object DictionaryRemote {
         return snap.documents.mapNotNull { fromDoc(it) }
     }
 
+    /** واژه‌های تأییدشدهٔ استخر مشترک برای ابزار «گزارش کیفیت» ادمین. */
+    suspend fun approvedBatch(limit: Long = 500): List<RemoteWord> {
+        val snap = db().collection(WORDS).whereEqualTo("status", "approved").limit(limit).get().await()
+        return snap.documents.mapNotNull { d ->
+            fromDoc(d)?.let {
+                RemoteWord(d.id, it, d.getString("contributorId") ?: "", d.getString("targetDictionaryId") ?: "")
+            }
+        }
+    }
+
+    /** تغییر دسته‌جمعی چند فیلد روی چند واژه (فقط ادمین؛ قوانین Firestore بررسی می‌کنند). */
+    suspend fun bulkUpdate(docIds: List<String>, fields: Map<String, Any>) {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        for (chunk in docIds.chunked(400)) {
+            val batch = db().batch()
+            for (id in chunk) {
+                batch.update(
+                    db().collection(WORDS).document(id),
+                    fields + mapOf<String, Any>("editedBy" to uid, "updatedAt" to FieldValue.serverTimestamp())
+                )
+            }
+            batch.commit().await()
+        }
+    }
+
     /**
      * ویرایش فیلدهای یک واژهٔ ارسال‌شده: ادمین پیش از تأیید، یا سازنده تا وقتی واژه pending است.
      * وضعیت و سازنده تغییر نمی‌کنند.
@@ -547,6 +580,8 @@ object DictionaryRemote {
                 "examples" to w.examples, "synonyms" to w.synonyms, "antonyms" to w.antonyms,
                 "searchTerms" to w.searchTerms, "tags" to w.tags, "custom" to w.customValues(),
                 "iranianWriting" to w.iranianWriting, "showIranian" to w.showIranian,
+                "sourceBook" to w.sourceBook, "sourceKey" to w.sourceKey,
+                "sourcePage" to w.sourcePage, "cognates" to w.cognates,
                 "editedBy" to uid, "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()

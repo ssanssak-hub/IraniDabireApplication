@@ -258,6 +258,42 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     suspend fun isFavorite(id: String): Boolean = wordDao.isFavorite(id) > 0
 
+    /** واژه‌ای در دیکشنری‌ها که یک «شکل هم‌ریشه» به آن اشاره می‌کند (اگر زبانش معلوم باشد با همان زبان). */
+    suspend fun findCognateTarget(c: Cognate, selfId: String): WordEntity? {
+        val k = TextNormalizer.normalize(c.form)
+        if (k.isBlank()) return null
+        val langId = LanguageCatalog.find(c.language)?.id
+        val rows = (if (langId != null) wordDao.findByLanguage(k, langId) else wordDao.byTermKey(k))
+            .filter { it.id != selfId }
+        return rows.firstOrNull { it.termKey == k } ?: rows.firstOrNull()
+    }
+
+    /** واژه‌های هم‌معنی (ترجمهٔ فارسی یکسان) در زبان‌های دیگر؛ پیشنهاد خودکار هم‌ریشه‌ها. */
+    suspend fun sameMeaningElsewhere(w: WordEntity): List<WordEntity> {
+        val farsi = w.farsi.trim().replace('ي', 'ی').replace('ك', 'ک')
+        if (farsi.isBlank()) return emptyList()
+        return wordDao.sameMeaningElsewhere(farsi, w.language, w.id)
+    }
+
+    /** پیشنهاد کامل‌کردن واژه هنگام تایپ: واژه‌هایی که با fragment شروع می‌شوند (تک‌نویسه فقط اگر دقیقاً برابر باشد). */
+    suspend fun suggestWords(fragment: String, limit: Int = 8): List<WordEntity> {
+        val p = fragment.trim()
+        val len = p.codePointCount(0, p.length)
+        if (len == 0) return emptyList()
+        var rows = wordDao.byPrefix(p, len, 60)
+        if (len < 2) rows = rows.filter { it.term == p || it.iranianWriting == p }
+        return rows.distinctBy { it.term + "|" + it.farsi }
+            .sortedWith(compareBy({ !(it.term == p || it.iranianWriting == p) }, { it.term.length }))
+            .take(limit)
+    }
+
+    /** همهٔ واژه‌های یک دبیره (برای تطبیق با عکس کتیبه)؛ هم با نام خط، هم با زبان همان دبیره. */
+    suspend fun wordsForScript(script: AncientScript): List<WordEntity> {
+        val byScript = wordDao.search("", "", "", "", script.title, 0, 0, 0, PERSIAN_ALPHABET, 5000, 0)
+        val byLang = wordDao.search("", "", languageIdFor(script), "", "", 0, 0, 0, PERSIAN_ALPHABET, 5000, 0)
+        return (byScript + byLang).distinctBy { it.id }
+    }
+
     suspend fun setFavorite(id: String, on: Boolean) {
         if (on) wordDao.addFavorite(FavoriteEntity(id)) else wordDao.removeFavorite(id)
     }
@@ -539,7 +575,11 @@ class DictionaryRepository private constructor(private val app: Context) {
                             audioResolver?.invoke(w)?.let { AudioStore.importFile(app, it) } ?: ""
                         },
                         iranianWriting = w.iranianWriting?.trim().orEmpty(),
-                        showIranian = w.showIranian ?: true
+                        showIranian = w.showIranian ?: true,
+                        sourceBook = w.sourceBook?.trim().orEmpty(),
+                        sourceKey = w.sourceKey?.trim().orEmpty(),
+                        sourcePage = (w.sourcePage ?: 0).coerceIn(0, 100000),
+                        cognates = CognateJson.toJson(w.cognates ?: emptyList())
                     ).reindexed(w.searchTerms ?: emptyList())
                 )
             }
@@ -796,7 +836,14 @@ class DictionaryRepository private constructor(private val app: Context) {
         val custom = LinkedHashMap<String, String>()
         for (o in others.reversed()) custom.putAll(o.customValues().filterValues { it.isNotBlank() })
         custom.putAll(keep.customValues().filterValues { it.isNotBlank() })
+        // منبع به‌صورت یک بستهٔ سه‌تایی (کتاب+کلید+صفحه) از همان واژه‌ای که کتاب دارد برداشته می‌شود
+        val srcOwner = if (keep.sourceBook.isNotBlank()) keep
+        else others.firstOrNull { it.sourceBook.isNotBlank() } ?: keep
         return keep.copy(
+            sourceBook = srcOwner.sourceBook,
+            sourceKey = srcOwner.sourceKey,
+            sourcePage = srcOwner.sourcePage,
+            cognates = CognateJson.toJson(CognateJson.merge(keep.cognateList(), others.map { it.cognateList() })),
             farsi = pick { it.farsi },
             english = pick { it.english },
             phonetic = pick { it.phonetic },

@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -60,6 +62,16 @@ class AddEditWordActivity : BaseDictActivity() {
     private lateinit var imageBox: EditText
     private lateinit var iranianBox: EditText
     private lateinit var showIranianCheck: CheckBox
+
+    // منبع واژه (کتاب + صفحه + پیوند به کتابخانه) و هم‌ریشه‌ها
+    private lateinit var sourceBookBox: EditText
+    private lateinit var sourcePageBox: EditText
+    private lateinit var sourceLinkLabel: TextView
+    private var sourceKey: String = ""
+    private var settingSource = false
+    private lateinit var cognateBox: LinearLayout
+    private class CognateRow(val view: LinearLayout, val lang: EditText, val form: EditText, val note: EditText)
+    private val cognateRows = ArrayList<CognateRow>()
 
     // صدای دستی
     private lateinit var voiceStatus: TextView
@@ -186,6 +198,39 @@ class AddEditWordActivity : BaseDictActivity() {
         field("ترجمهٔ انگلیسی", englishBox)
         field("نوع واژه", posSpinner)
         field("ریشه‌شناسی", etymologyBox)
+
+        // ─── هم‌ریشه‌ها (سیر تاریخی واژه در زبان‌ها و دوره‌ها) ───
+        content.addView(label("هم‌ریشه‌ها در زبان‌ها و دوره‌های دیگر", 11.5f, secondary = true), lp(10))
+        cognateBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(cognateBox, lp(3))
+        content.addView(button("➕ افزودن شکل هم‌ریشه", filled = false) { addCognateRow(null) }, lp(4))
+        content.addView(
+            label(
+                "مثلاً برای «اسب»: پارسی باستان aspa ← پارسی میانه asp ← فارسی نو اسب. " +
+                    "اگر هر شکل خودش در دیکشنری باشد، در جزئیات واژه با یک لمس باز می‌شود و با جستجوی آن شکل، این واژه هم پیدا می‌شود.",
+                10.5f, secondary = true
+            ),
+            lp(2)
+        )
+
+        // ─── منبع واژه ───
+        content.addView(label("منبع واژه", 11.5f, secondary = true), lp(12))
+        sourceBookBox = input("نام کتاب یا منبع")
+        content.addView(sourceBookBox, lp(3))
+        sourcePageBox = input("شمارهٔ صفحه (اختیاری)").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        content.addView(sourcePageBox, lp(6))
+        sourceLinkLabel = label("", 10.5f, secondary = true)
+        content.addView(sourceLinkLabel, lp(4))
+        content.addView(button("📚 انتخاب کتاب از کتابخانه", filled = false) { pickSource() }, lp(4))
+        sourceBookBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                // با ویرایش دستیِ نام کتاب، پیوند قبلی به کتابخانه قطع می‌شود
+                if (!settingSource && sourceKey.isNotEmpty()) sourceKey = ""
+                updateSourceLabel()
+            }
+        })
         field("یادداشت", notesBox)
         field("مثال‌ها", examplesBox)
         field("مترادف‌ها", synonymsBox)
@@ -290,6 +335,7 @@ class AddEditWordActivity : BaseDictActivity() {
             imageBox.setText(w.imageUrl)
             iranianBox.setText(w.iranianWriting)
             showIranianCheck.isChecked = w.showIranian
+            fillSourceAndCognates(w)
             val auto = TextNormalizer.autoTerms(w).toSet()
             keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
             selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
@@ -438,6 +484,88 @@ class AddEditWordActivity : BaseDictActivity() {
         super.onDestroy()
     }
 
+    // ───────────────────────── منبع و هم‌ریشه‌ها ─────────────────────────
+
+    private fun fillSourceAndCognates(w: WordEntity) {
+        settingSource = true
+        sourceBookBox.setText(w.sourceBook)
+        sourcePageBox.setText(if (w.sourcePage > 0) w.sourcePage.toString() else "")
+        sourceKey = w.sourceKey
+        settingSource = false
+        updateSourceLabel()
+        cognateBox.removeAllViews()
+        cognateRows.clear()
+        w.cognateList().forEach { addCognateRow(it) }
+    }
+
+    private fun updateSourceLabel() {
+        sourceLinkLabel.text = when {
+            sourceKey.isNotEmpty() ->
+                "🔗 به کتاب کتابخانه وصل است؛ در جزئیات واژه با یک لمس همان صفحه باز می‌شود."
+            !sourceBookBox.text.isNullOrBlank() ->
+                "فقط متن است. با «انتخاب کتاب از کتابخانه» می‌توانید آن را به کتاب وصل کنید."
+            else -> ""
+        }
+    }
+
+    private fun pickSource() {
+        lifecycleScope.launch {
+            val list = runSafely { LibraryBridge.choices(this@AddEditWordActivity) }.getOrDefault(emptyList())
+            if (list.isEmpty()) {
+                toast("کتابخانه خالی است؛ ابتدا از «کتابخانه» کتاب اضافه یا از مخزن گیت‌هاب دانلود کنید.")
+                return@launch
+            }
+            val labels = list.map { (if (it.downloaded) "📗 " else "☁ ") + it.title }.toTypedArray()
+            AlertDialog.Builder(this@AddEditWordActivity)
+                .setTitle("کتاب منبع")
+                .setItems(labels) { _, i ->
+                    settingSource = true
+                    sourceBookBox.setText(list[i].title)
+                    sourceKey = list[i].key
+                    settingSource = false
+                    updateSourceLabel()
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+    }
+
+    private fun addCognateRow(c: Cognate?) {
+        val lang = input("زبان / دوره (مثلاً پارسی میانه)")
+        val form = input("شکل واژه (مثلاً asp)")
+        val note = input("توضیح (اختیاری)")
+        lang.setText(c?.language.orEmpty())
+        form.setText(c?.form.orEmpty())
+        note.setText(c?.note.orEmpty())
+        val row = card()
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        top.addView(lang, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(button("زبان‌ها", filled = false) { pickCognateLanguage(lang) }, LinearLayout.LayoutParams(-2, -2))
+        row.addView(top, lp(0))
+        row.addView(form, lp(4))
+        row.addView(note, lp(4))
+        row.addView(button("🗑 حذف این مورد", filled = false) {
+            cognateBox.removeView(row)
+            cognateRows.removeAll { it.view === row }
+        }, lp(4))
+        cognateBox.addView(row, lp(6))
+        cognateRows.add(CognateRow(row, lang, form, note))
+    }
+
+    private fun pickCognateLanguage(target: EditText) {
+        val all = LanguageCatalog.all
+        AlertDialog.Builder(this)
+            .setTitle("زبان")
+            .setItems(all.map { it.fa }.toTypedArray()) { _, i -> target.setText(all[i].fa) }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun readCognates(): List<Cognate> =
+        cognateRows.map {
+            Cognate(it.lang.text.toString().trim(), it.form.text.toString().trim(), it.note.text.toString().trim())
+        }.filter { it.form.isNotEmpty() }
+
     /** پرکردن فرم از یک واژهٔ ردشده برای اصلاح و ارسال دوباره. */
     private fun fillFrom(w: WordEntity) {
         termBox.setText(w.term)
@@ -457,6 +585,7 @@ class AddEditWordActivity : BaseDictActivity() {
         imageBox.setText(w.imageUrl)
         iranianBox.setText(w.iranianWriting)
         showIranianCheck.isChecked = w.showIranian || w.iranianWriting.isBlank()
+        fillSourceAndCognates(w)
         selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
         pendingCustom = w.customValues()
     }
@@ -585,6 +714,10 @@ class AddEditWordActivity : BaseDictActivity() {
             audioPath = old?.audioPath.orEmpty(),
             iranianWriting = iranianBox.text.toString().trim(),
             showIranian = showIranianCheck.isChecked,
+            sourceBook = sourceBookBox.text.toString().trim(),
+            sourceKey = if (sourceBookBox.text.isNullOrBlank()) "" else sourceKey,
+            sourcePage = sourcePageBox.text.toString().trim().toIntOrNull()?.coerceIn(0, 100000) ?: 0,
+            cognates = CognateJson.toJson(readCognates()),
             status = "approved",
             contributorId = AuthRepository.currentUser()?.uid ?: "local",
             createdAt = old?.createdAt ?: now,

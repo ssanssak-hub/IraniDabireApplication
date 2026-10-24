@@ -60,6 +60,7 @@ object TextNormalizer {
         addWhole(w.iranianWriting)
         w.synonyms.forEach { addAll(it) }
         w.tags.forEach { addWhole(it) }
+        w.cognateList().forEach { addWhole(it.form) }
         w.customValues().values.forEach { addAll(it) }
         extra.forEach { addWhole(it) }
         return set.take(60)

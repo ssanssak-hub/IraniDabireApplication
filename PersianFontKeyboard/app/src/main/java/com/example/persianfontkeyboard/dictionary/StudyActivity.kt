@@ -112,7 +112,8 @@ class StudyActivity : BaseDictActivity() {
         val countSpinner = spinner(listOf("۱۰ واژه", "۲۰ واژه", "۳۰ واژه"))
         val stats = label("", 12f, secondary = true, center = true)
 
-        area.addView(label("منبع واژه‌ها", 11.5f, secondary = true))
+        area.addView(progressCard(), lp(0))
+        area.addView(label("منبع واژه‌ها", 11.5f, secondary = true), lp(12))
         area.addView(dictSpinner, lp(3))
         area.addView(label("نوع تمرین", 11.5f, secondary = true), lp(10))
         area.addView(modeSpinner, lp(3))
@@ -147,6 +148,36 @@ class StudyActivity : BaseDictActivity() {
             label("واژه‌های درست‌پاسخ‌داده‌شده دیرتر و اشتباه‌ها زودتر دوباره می‌آیند (۱، ۲، ۴، ۸ و ۱۶ روز).", 10.5f, secondary = true, center = true),
             lp(10)
         )
+    }
+
+    /** هدف روزانه و روزهای پیاپی مرور. */
+    private fun progressCard(): LinearLayout {
+        val c = card()
+        val goal = StudyProgress.goal(this)
+        val today = StudyProgress.count(this, 0)
+        c.addView(label("هدف امروز: $today از $goal مرور" + if (today >= goal) "  ✅" else "", 14f, bold = true))
+        c.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = goal
+            progress = today.coerceAtMost(goal)
+        }, lp(6))
+        val streak = StudyProgress.streak(this)
+        c.addView(
+            label("🔥 $streak روز پیاپی  ·  بهترین: ${StudyProgress.best(this)} روز", 12.5f, secondary = true),
+            lp(6)
+        )
+        c.addView(button("تغییر هدف روزانه", filled = false) {
+            val opts = StudyProgress.GOALS
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("هدف روزانهٔ مرور")
+                .setSingleChoiceItems(opts.map { "$it مرور در روز" }.toTypedArray(), opts.indexOf(goal)) { d, i ->
+                    StudyProgress.setGoal(this, opts[i])
+                    d.dismiss()
+                    showSetup()
+                }
+                .setNegativeButton("بستن", null)
+                .show()
+        }, lp(6))
+        return c
     }
 
     private fun start(dictId: String, count: Int, fav: Boolean = false) {
@@ -221,6 +252,9 @@ class StudyActivity : BaseDictActivity() {
 
     private fun record(w: WordEntity, correct: Boolean) {
         StudyStore.record(this, w.id, correct)
+        if (StudyProgress.recordReview(this)) {
+            toast("🎉 هدف امروز کامل شد! ${StudyProgress.streak(this)} روز پیاپی")
+        }
         if (correct) score++
     }
 
@@ -383,6 +417,7 @@ class StudyActivity : BaseDictActivity() {
         val total = queue.size
         area.addView(label("پایان تمرین", 18f, bold = true, center = true), lp(10))
         area.addView(label("$score از $total درست", 22f, bold = true, center = true), lp(10))
+        area.addView(label(StudyProgress.summaryLine(this), 12.5f, secondary = true, center = true), lp(6))
         val pct = if (total == 0) 0 else score * 100 / total
         area.addView(
             label(
