@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.library.presentation
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -239,6 +240,10 @@ fun GithubTab(
             val downloaded = remember(pdfs) {
                 pdfs.filter { it.remoteKey != null }.associateBy { it.remoteKey!! }
             }
+            // مسیر پوشهٔ باز نسبت به books/languages؛ خالی = ریشه (فهرست پوشه‌ها)
+            var folder by rememberSaveable { mutableStateOf("") }
+            BackHandler(enabled = folder.isNotEmpty()) { folder = folder.substringBeforeLast('/', "") }
+            val view = remember(state.books, folder) { buildFolderView(state.books, folder) }
             Column(Modifier.fillMaxSize()) {
                 state.warning?.let {
                     Text(
@@ -263,14 +268,22 @@ fun GithubTab(
                         Icon(Icons.Default.Refresh, contentDescription = "تازه‌سازی")
                     }
                 }
+                if (folder.isNotEmpty()) {
+                    FolderHeader(folder = folder, onUp = { folder = folder.substringBeforeLast('/', "") })
+                }
                 if (state.books.isEmpty()) {
                     CenterMessage("کتابی پیدا نشد", "در مسیر books/languages هنوز PDF‌ای وجود ندارد.")
+                } else if (view.folders.isEmpty() && view.books.isEmpty()) {
+                    CenterMessage("این پوشه خالی است", "هنوز PDF‌ای در این پوشه نیست.")
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.books, key = { it.path }) { book ->
+                        items(view.folders, key = { "dir:" + it.path }) { dir ->
+                            FolderRow(dir, onClick = { folder = dir.path })
+                        }
+                        items(view.books, key = { it.path }) { book ->
                             BookRow(
                                 book = book,
                                 saved = downloaded[book.remoteKey],
@@ -283,6 +296,67 @@ fun GithubTab(
                     }
                 }
             }
+        }
+    }
+}
+
+// ───────────────────────── پوشه‌ها ─────────────────────────
+
+/** یک پوشه در سطح فعلی؛ path نسبت به books/languages، count تعداد کل PDFهای زیر آن. */
+private data class FolderEntry(val name: String, val path: String, val count: Int)
+
+private data class FolderView(val folders: List<FolderEntry>, val books: List<GithubBook>)
+
+/** پوشه‌های مستقیمِ [current] و PDFهایی که مستقیماً داخل آن هستند. */
+private fun buildFolderView(all: List<GithubBook>, current: String): FolderView {
+    val prefix = if (current.isEmpty()) "" else "$current/"
+    val counts = LinkedHashMap<String, Int>()
+    val here = ArrayList<GithubBook>()
+    for (b in all) {
+        if (b.folder == current) {
+            here.add(b)
+            continue
+        }
+        if (!b.folder.startsWith(prefix)) continue
+        val next = b.folder.removePrefix(prefix).substringBefore('/')
+        if (next.isNotEmpty()) counts[next] = (counts[next] ?: 0) + 1
+    }
+    val folders = counts.map { (name, n) -> FolderEntry(name, prefix + name, n) }
+        .sortedBy { it.name.lowercase() }
+    return FolderView(folders, here.sortedBy { it.name.lowercase() })
+}
+
+@Composable
+private fun FolderHeader(folder: String, onUp: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = onUp) { Text("بازگشت") }
+        Text(
+            "languages / " + folder.replace("/", " / "),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun FolderRow(dir: FolderEntry, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("📁", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(dir.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                Text(
+                    "${dir.count} فایل PDF",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text("‹", style = MaterialTheme.typography.titleLarge)
         }
     }
 }
