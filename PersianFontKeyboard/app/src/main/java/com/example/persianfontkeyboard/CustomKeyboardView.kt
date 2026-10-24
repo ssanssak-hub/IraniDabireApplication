@@ -67,6 +67,9 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     var listener: KeyboardListener? = null
 
+    /** بعد از هر کلیدِ نوشتاری (نویسه، فاصله، پاک‌کردن، اینتر) صدا زده می‌شود؛ برای نوار پیشنهاد واژه. */
+    var onTyped: (() -> Unit)? = null
+
     private var fontTypeface: Typeface =
         Typeface.DEFAULT
 
@@ -982,7 +985,12 @@ class CustomKeyboardView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
-    private fun handleKeyPress(
+    private fun handleKeyPress(model: KeyModel) {
+        handleKeyPressInner(model)
+        if (model !is KeyModel.SwitchScriptNext && model !is KeyModel.SwitchScriptPrev) onTyped?.invoke()
+    }
+
+    private fun handleKeyPressInner(
         model: KeyModel
     ) {
 

@@ -23,6 +23,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.example.persianfontkeyboard.dictionary.KeyboardSuggest
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
 import androidx.drawerlayout.widget.DrawerLayout
@@ -339,6 +340,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         isDarkMode = ThemeManager.isDark(this)
+
+        // پیشنهاد واژه (با معنی) از فرهنگ‌ها هنگام تایپ با کیبورد اپ
+        KeyboardSuggest.attach(this, customKeyboard) { editText }
 
         customKeyboard.listener =
             object : CustomKeyboardView.KeyboardListener {

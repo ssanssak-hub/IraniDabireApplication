@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.dictionary.AddEditWordActivity
 import com.example.persianfontkeyboard.dictionary.DictionaryConnector
 import androidx.appcompat.app.AppCompatActivity
+import com.example.persianfontkeyboard.dictionary.KeyboardSuggest
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -69,6 +70,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     private lateinit var spinner: Spinner
     private lateinit var typeface: Typeface
     private lateinit var appKeyboard: CustomKeyboardView
+    private var suggestAttached = false
     private lateinit var appKeyboardContainer: View
     private lateinit var appKeyboardButton: Button
     private lateinit var appKeyboardInfo: TextView
@@ -396,6 +398,10 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private fun configureAppKeyboard() {
         appKeyboard.setFontTypeface(typeface)
+        if (!suggestAttached) {
+            suggestAttached = true
+            KeyboardSuggest.attach(this, appKeyboard) { input }
+        }
         val fontFile = FontManager.getSelectedFontFile(this) ?: FALLBACK_FONT
         Thread {
             val blocks = try {
