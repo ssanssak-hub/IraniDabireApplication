@@ -1,0 +1,330 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayInputStream
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * خواندن یک عکس کتیبه: عکس را دودویی می‌کند، به سطر و نشانه می‌شکند و هر نشانه را با
+ * جدول الفبای دبیرهٔ انتخاب‌شده مقایسه می‌کند (بدون مدل سنگین؛ فقط شباهت شکل و نسبت ابعاد).
+ * خروجی همیشه «به ترتیب دیداریِ عکس» است (چپ‌به‌راست)؛ ترتیب خواندن را صفحه مشخص می‌کند.
+ */
+object InscriptionReader {
+
+    class Cand(val entry: AlphaEntry, val score: Float)
+
+    /** یک نشانهٔ بریده‌شده از عکس. crop سیاه روی سفید است. */
+    class Item(
+        val crop: Bitmap,
+        val line: Int,
+        /** بین این نشانه و نشانهٔ قبلیِ همان سطر فاصلهٔ واژه‌ای است */
+        val gapBefore: Boolean,
+        val cands: List<Cand>
+    )
+
+    class Result(val preview: Bitmap, val items: List<Item>)
+
+    private const val GRID = 10
+    private const val MAX_DIM = 1400
+
+    private class Feat(val grid: FloatArray, val aspect: Float)
+
+    private val indexCache = HashMap<String, List<Pair<AlphaEntry, Feat>>>()
+
+    /** null = عکس خوانده نشد. روی نخ پس‌زمینه صدا بزنید. */
+    fun read(ctx: Context, uri: Uri, typeface: Typeface, script: AncientScript, topK: Int = 8): Result? {
+        val photo = decode(ctx, uri) ?: return null
+        val w = photo.width
+        val h = photo.height
+        val ink = binarize(photo, w, h)
+        val boxes = segment(ink, w, h)
+        val index = indexFor(script, typeface)
+
+        val items = ArrayList<Item>()
+        for (b in boxes) {
+            val bw = b.x1 - b.x0 + 1
+            val bh = b.y1 - b.y0 + 1
+            val mask = BooleanArray(bw * bh)
+            for (y in 0 until bh) for (x in 0 until bw) mask[y * bw + x] = ink[(b.y0 + y) * w + (b.x0 + x)]
+            val feat = featOf(mask, bw, bh) ?: continue
+            val cands = index.map { (e, f) -> Cand(e, similarity(feat, f)) }
+                .sortedByDescending { it.score }.take(topK)
+            items.add(Item(maskBitmap(mask, bw, bh), b.line, b.gapBefore, cands))
+        }
+        val preview = scaleDown(photo, 900)
+        if (preview !== photo) photo.recycle()
+        return Result(preview, items)
+    }
+
+    // ───────────────────────── خواندن و دودویی‌سازی ─────────────────────────
+
+    private fun decode(ctx: Context, uri: Uri): Bitmap? = try {
+        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > MAX_DIM * 2 || bounds.outHeight / sample > MAX_DIM * 2) sample *= 2
+        var bmp = BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        ) ?: return null
+        // چرخش بر اساس EXIF (عکس‌های دوربین)
+        val rot = try {
+            when (ExifInterface(ByteArrayInputStream(bytes))
+                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (_: Exception) {
+            0f
+        }
+        if (rot != 0f) {
+            val m = Matrix().apply { postRotate(rot) }
+            val r = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            if (r !== bmp) bmp.recycle()
+            bmp = r
+        }
+        scaleDown(bmp, MAX_DIM).also { if (it !== bmp) bmp.recycle() }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun scaleDown(src: Bitmap, maxDim: Int): Bitmap {
+        val m = max(src.width, src.height)
+        if (m <= maxDim) return src
+        val s = maxDim.toFloat() / m
+        return Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)
+    }
+
+    /** آستانهٔ محلی (میانگین پنجره) تا نور ناهمگون سنگ خراب نکند؛ قطبیت (تیره/روشن) خودکار. */
+    private fun binarize(bmp: Bitmap, w: Int, h: Int): BooleanArray {
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val gray = IntArray(w * h)
+        val hist = IntArray(256)
+        for (i in px.indices) {
+            val c = px[i]
+            val g = (Color.red(c) * 30 + Color.green(c) * 59 + Color.blue(c) * 11) / 100
+            gray[i] = g
+            hist[g]++
+        }
+        // Otsu برای تشخیص قطبیت
+        val total = w * h
+        var sumAll = 0L
+        for (t in 0..255) sumAll += t.toLong() * hist[t]
+        var wB = 0
+        var sumB = 0L
+        var best = 0.0
+        var thr = 128
+        for (t in 0..255) {
+            wB += hist[t]
+            if (wB == 0) continue
+            val wF = total - wB
+            if (wF == 0) break
+            sumB += t.toLong() * hist[t]
+            val mB = sumB.toDouble() / wB
+            val mF = (sumAll - sumB).toDouble() / wF
+            val v = wB.toDouble() * wF * (mB - mF) * (mB - mF)
+            if (v > best) { best = v; thr = t }
+        }
+        var darkCount = 0
+        for (t in 0..thr) darkCount += hist[t]
+        val inkIsDark = darkCount <= total - darkCount
+
+        // تصویر انتگرالی برای میانگین محلی
+        val iw = w + 1
+        val integral = LongArray(iw * (h + 1))
+        for (y in 0 until h) {
+            var rowSum = 0L
+            for (x in 0 until w) {
+                rowSum += gray[y * w + x]
+                integral[(y + 1) * iw + (x + 1)] = integral[y * iw + (x + 1)] + rowSum
+            }
+        }
+        val win = (min(w, h) / 12).coerceIn(15, 101) / 2
+        val ink = BooleanArray(w * h)
+        for (y in 0 until h) {
+            val y0 = max(0, y - win)
+            val y1 = min(h - 1, y + win)
+            for (x in 0 until w) {
+                val x0 = max(0, x - win)
+                val x1 = min(w - 1, x + win)
+                val area = (x1 - x0 + 1) * (y1 - y0 + 1)
+                val sum = integral[(y1 + 1) * iw + (x1 + 1)] - integral[y0 * iw + (x1 + 1)] -
+                    integral[(y1 + 1) * iw + x0] + integral[y0 * iw + x0]
+                val mean = (sum / area).toInt()
+                val g = gray[y * w + x]
+                ink[y * w + x] = if (inkIsDark) g < mean - 12 else g > mean + 12
+            }
+        }
+        return ink
+    }
+
+    // ───────────────────────── شکستن به سطر و نشانه ─────────────────────────
+
+    private class Box(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val line: Int, var gapBefore: Boolean)
+
+    private fun runs(active: BooleanArray, mergeGap: Int): MutableList<IntArray> {
+        val out = ArrayList<IntArray>()
+        var s = -1
+        for (i in 0..active.size) {
+            val on = i < active.size && active[i]
+            if (on && s < 0) s = i
+            if (!on && s >= 0) {
+                if (out.isNotEmpty() && s - out.last()[1] - 1 <= mergeGap) out.last()[1] = i - 1
+                else out.add(intArrayOf(s, i - 1))
+                s = -1
+            }
+        }
+        return out
+    }
+
+    private fun segment(ink: BooleanArray, w: Int, h: Int): List<Box> {
+        // سطرها
+        val rowCnt = IntArray(h)
+        for (y in 0 until h) { var c = 0; for (x in 0 until w) if (ink[y * w + x]) c++; rowCnt[y] = c }
+        val rowOn = BooleanArray(h) { rowCnt[it] >= max(2, (w * 0.003f).toInt()) }
+        val bands = runs(rowOn, max(2, (h * 0.01f).toInt()))
+        if (bands.isEmpty()) return emptyList()
+        val bandInk = bands.map { b -> (b[0]..b[1]).sumOf { rowCnt[it] } }
+        val maxInk = bandInk.maxOrNull() ?: 1
+        val lines = bands.filterIndexed { i, b -> bandInk[i] >= maxInk * 0.08 && (b[1] - b[0] + 1) >= 10 }
+
+        val boxes = ArrayList<Box>()
+        for ((li, band) in lines.withIndex()) {
+            val bh = band[1] - band[0] + 1
+            val colCnt = IntArray(w)
+            for (x in 0 until w) {
+                var c = 0
+                for (y in band[0]..band[1]) if (ink[y * w + x]) c++
+                colCnt[x] = c
+            }
+            val colOn = BooleanArray(w) { colCnt[it] >= 1 }
+            val cols = runs(colOn, max(2, (bh * 0.08f).toInt()))
+            // شکستن نشانه‌های بیش‌ازحد پهن (دو نشانهٔ چسبیده)
+            val split = ArrayList<IntArray>()
+            for (c in cols) {
+                val cw = c[1] - c[0] + 1
+                if (cw > bh * 1.7f) {
+                    val lo = c[0] + (cw * 0.35f).toInt()
+                    val hi = c[0] + (cw * 0.65f).toInt()
+                    var cut = lo
+                    for (x in lo..hi) if (colCnt[x] < colCnt[cut]) cut = x
+                    split.add(intArrayOf(c[0], cut - 1)); split.add(intArrayOf(cut + 1, c[1]))
+                } else split.add(c)
+            }
+            var prevEnd = -1
+            for (c in split) {
+                if (c[1] < c[0]) continue
+                // کادر عمودی دقیق
+                var y0 = band[1]; var y1 = band[0]; var n = 0
+                for (y in band[0]..band[1]) for (x in c[0]..c[1]) if (ink[y * w + x]) {
+                    n++; if (y < y0) y0 = y; if (y > y1) y1 = y
+                }
+                if (n < 12 || y1 < y0) continue
+                if ((c[1] - c[0] + 1) < max(3, (bh * 0.05f).toInt())) continue
+                val gap = prevEnd >= 0 && (c[0] - prevEnd - 1) > bh * 0.45f
+                boxes.add(Box(c[0], y0, c[1], y1, li, gap))
+                prevEnd = c[1]
+            }
+        }
+        return boxes
+    }
+
+    // ───────────────────────── ویژگی‌ها و مقایسه ─────────────────────────
+
+    /** شبکهٔ ۱۰×۱۰ چگالی جوهر + نسبت ابعاد؛ کمی نرم‌شده برای تحمل لرزش لبه‌ها. */
+    private fun featOf(mask: BooleanArray, w: Int, h: Int): Feat? {
+        if (w < 2 || h < 2) return null
+        val g = FloatArray(GRID * GRID)
+        for (gy in 0 until GRID) {
+            val ys = gy * h / GRID
+            val ye = max(ys + 1, (gy + 1) * h / GRID)
+            for (gx in 0 until GRID) {
+                val xs = gx * w / GRID
+                val xe = max(xs + 1, (gx + 1) * w / GRID)
+                var on = 0; var n = 0
+                for (y in ys until min(ye, h)) for (x in xs until min(xe, w)) { n++; if (mask[y * w + x]) on++ }
+                g[gy * GRID + gx] = if (n == 0) 0f else on.toFloat() / n
+            }
+        }
+        val b = FloatArray(g.size)
+        for (y in 0 until GRID) for (x in 0 until GRID) {
+            var s = 0f; var c = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                val yy = y + dy; val xx = x + dx
+                if (yy in 0 until GRID && xx in 0 until GRID) { s += g[yy * GRID + xx]; c++ }
+            }
+            b[y * GRID + x] = (g[y * GRID + x] * 2f + s / c) / 3f
+        }
+        return Feat(b, w.toFloat() / h.toFloat())
+    }
+
+    private fun similarity(a: Feat, b: Feat): Float {
+        var sum = 0.0
+        for (i in a.grid.indices) { val d = (a.grid[i] - b.grid[i]).toDouble(); sum += d * d }
+        val gridDist = sqrt(sum / a.grid.size)
+        val ar = abs(ln((a.aspect / b.aspect).toDouble()))
+        return (1.0 - (gridDist * 1.6 + ar * 0.22)).coerceIn(0.0, 1.0).toFloat()
+    }
+
+    private fun indexFor(script: AncientScript, tf: Typeface): List<Pair<AlphaEntry, Feat>> {
+        val key = script.name + "#" + System.identityHashCode(tf)
+        synchronized(indexCache) {
+            indexCache[key]?.let { return it }
+            val out = ArrayList<Pair<AlphaEntry, Feat>>()
+            for (e in ScriptConverter.alphabet(script).filter { it.show == null }) {
+                val f = renderFeat(e.display, tf) ?: continue
+                out.add(e to f)
+            }
+            indexCache[key] = out
+            return out
+        }
+    }
+
+    private fun renderFeat(text: String, tf: Typeface): Feat? {
+        val size = 160
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf; color = Color.BLACK; textAlign = Paint.Align.CENTER; textSize = size * 0.62f
+        }
+        val fm = p.fontMetrics
+        c.drawText(text, size / 2f, size / 2f - (fm.ascent + fm.descent) / 2f, p)
+        val px = IntArray(size * size)
+        bmp.getPixels(px, 0, size, 0, 0, size, size)
+        bmp.recycle()
+        var x0 = size; var y0 = size; var x1 = -1; var y1 = -1
+        for (y in 0 until size) for (x in 0 until size) {
+            if (Color.red(px[y * size + x]) < 128) {
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+            }
+        }
+        if (x1 < x0 || y1 < y0) return null
+        val bw = x1 - x0 + 1; val bh = y1 - y0 + 1
+        val mask = BooleanArray(bw * bh)
+        for (y in 0 until bh) for (x in 0 until bw) mask[y * bw + x] = Color.red(px[(y0 + y) * size + (x0 + x)]) < 128
+        return featOf(mask, bw, bh)
+    }
+
+    private fun maskBitmap(mask: BooleanArray, w: Int, h: Int): Bitmap {
+        val px = IntArray(w * h) { if (mask[it]) Color.BLACK else Color.WHITE }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+}
