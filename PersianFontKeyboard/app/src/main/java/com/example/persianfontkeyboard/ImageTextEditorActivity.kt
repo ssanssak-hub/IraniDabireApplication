@@ -13,6 +13,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.TypedValue
 import android.view.Gravity
@@ -44,6 +46,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
@@ -884,10 +887,109 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private fun saveImage() {
         if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
         overlay.select(-1)
-        if (baseKind == STICKER_MODE) { doSave(0); return }
+        val motion = overlay.hasMotionText()
+        if (baseKind == STICKER_MODE) {
+            if (!motion) { doSave(0); return }
+            AlertDialog.Builder(this).setTitle("قالب ذخیره")
+                .setItems(arrayOf("استیکر ثابت (WebP)", "استیکر متحرک (WebP)")) { _, which ->
+                    if (which == 0) doSave(0) else saveAnimated(FreeDesignExporter.AnimFormat.STICKER)
+                }
+                .setNegativeButton("انصراف", null).show()
+            return
+        }
+        val items = if (motion)
+            arrayOf("PNG (بدون افت کیفیت)", "JPG (حجم کمتر)", "گیف متحرک (GIF)", "فیلم MP4", "WebP متحرک")
+        else arrayOf("PNG (بدون افت کیفیت)", "JPG (حجم کمتر)")
         AlertDialog.Builder(this).setTitle("قالب ذخیره")
-            .setItems(arrayOf("PNG (بدون افت کیفیت)", "JPG (حجم کمتر)")) { _, which -> doSave(which) }
+            .setItems(items) { _, which ->
+                when (which) {
+                    0, 1 -> doSave(which)
+                    2 -> saveAnimated(FreeDesignExporter.AnimFormat.GIF)
+                    3 -> saveAnimated(FreeDesignExporter.AnimFormat.MP4)
+                    else -> saveAnimated(FreeDesignExporter.AnimFormat.WEBP)
+                }
+            }
             .setNegativeButton("انصراف", null).show()
+    }
+
+    /** خروجی متحرک: فریم‌ها روی نخ اصلی ساخته می‌شوند (یکی‌یکی)، کدگذاری در پس‌زمینه. */
+    private fun saveAnimated(kind: FreeDesignExporter.AnimFormat) {
+        val duration = overlay.motionDurationMs().coerceAtLeast(1200L)
+        val fps = 12
+        val count = (duration / 1000f * fps).toInt().coerceIn(8, 60)
+        val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
+        val maxSide = if (sticker) STICKER_SIZE else 640
+        val dialog = AlertDialog.Builder(this).setMessage("در حال ساخت فایل متحرک…").setCancelable(false).show()
+        val handler = Handler(Looper.getMainLooper())
+        val frames = ArrayList<Bitmap>(count)
+        val wasLive = overlay.liveTextFx
+        overlay.liveTextFx = false
+
+        fun finishWithError(msg: String) {
+            overlay.liveTextFx = wasLive
+            overlay.invalidate()
+            frames.forEach { if (!it.isRecycled) it.recycle() }
+            dialog.dismiss()
+            toast(msg)
+        }
+
+        fun encode() {
+            thread {
+                try {
+                    val use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
+                    val dir = getExternalFilesDir(null) ?: filesDir
+                    if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("پوشهٔ ذخیره‌سازی ساخته نشد")
+                    val ext = when (kind) {
+                        FreeDesignExporter.AnimFormat.MP4 -> "mp4"
+                        FreeDesignExporter.AnimFormat.GIF -> "gif"
+                        else -> "webp"
+                    }
+                    val mime = when (kind) {
+                        FreeDesignExporter.AnimFormat.MP4 -> "video/mp4"
+                        FreeDesignExporter.AnimFormat.GIF -> "image/gif"
+                        else -> "image/webp"
+                    }
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                    val file = File(dir, "image_text_anim_$stamp.$ext")
+                    if (kind == FreeDesignExporter.AnimFormat.GIF) {
+                        try {
+                            FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, fps, file, kind)
+                        } catch (_: Exception) {
+                            FreeDesignExporter.saveAnimatedGif(use, fps, file)
+                        }
+                    } else {
+                        FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, fps, file, kind)
+                    }
+                    if (use !== frames) use.forEach { if (!it.isRecycled) it.recycle() }
+                    runOnUiThread {
+                        overlay.liveTextFx = wasLive
+                        overlay.invalidate()
+                        frames.forEach { if (!it.isRecycled) it.recycle() }
+                        dialog.dismiss()
+                        showSavedDialog(file, mime, sticker)
+                    }
+                } catch (e: OutOfMemoryError) {
+                    runOnUiThread { finishWithError("حافظه کافی نیست؛ متن یا عکس ساده‌تر را امتحان کنید") }
+                } catch (e: Exception) {
+                    runOnUiThread { finishWithError("ساخت فایل ناموفق بود: ${e.message}") }
+                }
+            }
+        }
+
+        fun step(i: Int) {
+            if (i >= count) {
+                // چند فریمِ پایانی برای مکثِ حالت نهایی
+                frames.lastOrNull()?.let { last -> repeat(fps / 2) { frames.add(last) } }
+                encode()
+                return
+            }
+            val t = if (count == 1) duration else i * duration / (count - 1)
+            val bmp = try { overlay.renderFrame(t, maxSide) } catch (_: OutOfMemoryError) { null }
+            if (bmp == null) { finishWithError("حافظه کافی نیست"); return }
+            frames.add(bmp)
+            handler.post { step(i + 1) }
+        }
+        handler.post { step(0) }
     }
 
     private fun doSave(format: Int) {
@@ -982,16 +1084,18 @@ class ImageTextEditorActivity : AppCompatActivity() {
             return
         }
         try {
+            val isVideo = mime.startsWith("video/")
             val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-                put(MediaStore.Images.Media.MIME_TYPE, mime)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PersianKeyboard")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, (if (isVideo) "Movies" else "Pictures") + "/PersianKeyboard")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val uri = contentResolver.insert(collection, values)
             if (uri == null) { toast("ذخیره ممکن نشد"); return }
             contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-            contentResolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             toast("در گالری (Pictures/PersianKeyboard) ذخیره شد")
         } catch (_: Exception) {
             toast("ذخیره در گالری ناموفق بود")

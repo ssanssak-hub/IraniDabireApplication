@@ -774,6 +774,15 @@ class SubtitleBurnActivity : AppCompatActivity() {
             SubtitleEffect.NEON_FLICKER, SubtitleEffect.HORROR_FLICKER -> AlphaAnimation(.08f, 1f).apply { duration = 140; repeatCount = 5; repeatMode = Animation.REVERSE }
             SubtitleEffect.MELT -> animSet(500, AlphaAnimation(.1f, 1f), ScaleAnimation(.94f, 1f, 1.7f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, 0f))
             SubtitleEffect.STAMP -> animSet(380, scaleAnim(2.6f, 1f).apply { interpolator = OvershootInterpolator(2f) }, AlphaAnimation(0f, 1f), RotateAnimation(-8f, 0f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f))
+            // ---------- افکت‌های متحرک تازه (نسخهٔ دوم) ----------
+            SubtitleEffect.SWING -> RotateAnimation(-14f, 0f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, 0f).apply { duration = 700; interpolator = OvershootInterpolator(3f) }
+            SubtitleEffect.JELLO -> ScaleAnimation(.6f, 1f, 1.4f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f).apply { duration = 500; interpolator = OvershootInterpolator(4f) }
+            SubtitleEffect.BREATHE -> scaleAnim(1f, 1.07f).apply { duration = 600; repeatCount = 3; repeatMode = Animation.REVERSE }
+            SubtitleEffect.WARP_SPEED -> animSet(320, TranslateAnimation(240f, 0f, 0f, 0f).apply { interpolator = DecelerateInterpolator(2f) }, AlphaAnimation(0f, 1f))
+            SubtitleEffect.REVEAL_CENTER -> ScaleAnimation(0f, 1f, 1f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f).apply { duration = 450 }
+            SubtitleEffect.OUTLINE_REVEAL -> animSet(600, AlphaAnimation(.2f, 1f), scaleAnim(1.1f, 1f))
+            SubtitleEffect.TILT_3D -> animSet(500, ScaleAnimation(.6f, 1f, 1f, 1f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f), AlphaAnimation(0f, 1f), RotateAnimation(-7f, 0f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f))
+            SubtitleEffect.SPARKLE -> AlphaAnimation(.5f, 1f).apply { duration = 160; repeatCount = 5; repeatMode = Animation.REVERSE }
             // جلوه‌های ثابت (سایه، درخشش، …) حرکت ندارند؛ افکتِ آیندهٔ بدون حرکت ویژه: ورود محو
             SubtitleEffect.STYLE_SHADOW, SubtitleEffect.STYLE_SOFT_SHADOW, SubtitleEffect.STYLE_GLOW, SubtitleEffect.STYLE_NEON,
             SubtitleEffect.STYLE_EMBOSS, SubtitleEffect.STYLE_SPACED, SubtitleEffect.STYLE_UNDERLINE -> null

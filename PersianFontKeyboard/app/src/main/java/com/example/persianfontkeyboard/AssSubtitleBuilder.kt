@@ -74,6 +74,16 @@ enum class SubtitleEffect(
     SMOKE_FADE("محو دودی"),
     STAMP("مهر کوبیدن"),
 
+    // ---------- افکت‌های متحرک تازه (نسخهٔ دوم) ----------
+    SWING("تاب خوردن (آونگ)"),
+    JELLO("ژله‌ای 🍮"),
+    BREATHE("تنفس / نبض نرم"),
+    WARP_SPEED("پرتاب سریع 🚀"),
+    REVEAL_CENTER("باز شدن از وسط"),
+    OUTLINE_REVEAL("ترسیم خط دور و پر شدن"),
+    TILT_3D("کج‌شدن سه‌بعدی"),
+    SPARKLE("ستاره‌باران ✨"),
+
     // ---------- جلوه‌های ثابت روی حروف (همان «جلوه‌های متنی» منوی اصلی) ----------
     STYLE_SHADOW("سایهٔ ساده", FxKind.STYLE, "tx:shadow"),
     STYLE_SOFT_SHADOW("سایهٔ نرم", FxKind.STYLE, "tx:soft_shadow"),
@@ -140,15 +150,18 @@ object AssSubtitleBuilder {
             val box = TextBox.of(line.text, style, w, h, fontPx, marginLR, marginV, measure)
             // لایه‌های کمکی افکت‌های چندلایه (چکیدن خون زیر متن؛ برق عبوری روی متن)
             if (style.effect == SubtitleEffect.BLOOD_DRIP) sb.append(bloodDripLayers(line, fontPx, box, index))
+            val durMs = ((line.endSeconds - line.startSeconds).coerceAtLeast(0.05) * 1000.0).toInt()
             when (style.effect) {
                 SubtitleEffect.TYPEWRITER -> sb.append(buildTypewriterDialogues(line, suffix))
                 SubtitleEffect.WORD_BY_WORD -> sb.append(buildWordByWordDialogues(line, suffix))
                 SubtitleEffect.KARAOKE -> sb.append(buildKaraokeDialogue(line, suffix))
-                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style, w, h, anchor), suffix))
+                else -> sb.append(buildSimpleDialogue(line, effectTag(style.effect, style, w, h, anchor, box, durMs), suffix))
             }
             if (style.effect == SubtitleEffect.LIGHT_SWEEP && !style.boxEnabled) {
                 sb.append(lightSweepLayer(line, suffix, fontPx, box, h))
             }
+            // ستاره‌های چشمک‌زن روی متن (لایهٔ بالاتر از متن)
+            if (style.effect == SubtitleEffect.SPARKLE) sb.append(sparkleLayers(line, fontPx, box, index))
         }
         return sb.toString()
     }
@@ -187,13 +200,19 @@ object AssSubtitleBuilder {
     private fun assTagColor(c: Int): String =
         String.format(Locale.US, "&H%02X%02X%02X&", Color.blue(c), Color.green(c), Color.red(c))
 
-    private fun effectTag(effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>): String? {
-        val tag = rawEffectTag(effect, style, w, h, anchor) ?: return null
+    private fun effectTag(
+        effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>,
+        box: TextBox? = null, durMs: Int = 0
+    ): String? {
+        val tag = rawEffectTag(effect, style, w, h, anchor, box, durMs) ?: return null
         // در حالت «جعبه»، رنگ حاشیه همان رنگ جعبه است؛ تغییر آن جعبه را رنگی می‌کرد
         return if (style.boxEnabled) tag.replace(Regex("\\\\3c&H[0-9A-Fa-f]{6}&"), "") else tag
     }
 
-    private fun rawEffectTag(effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>): String? {
+    private fun rawEffectTag(
+        effect: SubtitleEffect, style: SubtitleStyle, w: Int, h: Int, anchor: Pair<Int, Int>,
+        box: TextBox?, durMs: Int
+    ): String? {
         val an = "\\an${style.position.assAlignment}"
         val x = anchor.first
         val y = anchor.second
@@ -251,6 +270,52 @@ object AssSubtitleBuilder {
             SubtitleEffect.SMOKE_FADE -> "\\blur12\\alpha&HFF&\\fscx120\\fscy120\\t(0,750,\\blur0\\alpha&H00&\\fscx100\\fscy100)"
             SubtitleEffect.STAMP -> "\\fscx300\\fscy300\\alpha&HFF&\\frz-8" +
                 "\\t(0,160,\\fscx92\\fscy92\\alpha&H00&)\\t(160,260,\\fscx100\\fscy100\\frz0)"
+
+            // ---------- افکت‌های متحرک تازه (نسخهٔ دوم) ----------
+            SubtitleEffect.SWING -> {
+                // آونگ: چرخش میرا حولِ نقطه‌ای بالای متن
+                val ox = box?.let { (it.left + it.width / 2.0).toInt() } ?: x
+                val oy = box?.let { it.top.toInt() } ?: (y - (h * 0.05).toInt())
+                "\\org($ox,$oy)\\frz-12\\fad(120,0)" +
+                    "\\t(0,280,\\frz10)\\t(280,600,\\frz-7)\\t(600,880,\\frz4)\\t(880,1120,\\frz-2)\\t(1120,1350,\\frz0)"
+            }
+            SubtitleEffect.JELLO ->
+                "\\fscx55\\fscy150\\fad(100,0)" +
+                    "\\t(0,120,\\fscx128\\fscy78)\\t(120,240,\\fscx86\\fscy116)\\t(240,360,\\fscx110\\fscy93)" +
+                    "\\t(360,480,\\fscx96\\fscy105)\\t(480,600,\\fscx100\\fscy100)"
+            SubtitleEffect.BREATHE -> {
+                // تنفس نرم: بزرگ و کوچک شدن تکراری تا پایان خط
+                val sb = StringBuilder("\\fad(250,0)")
+                val period = 1400
+                val cycles = (durMs / period).coerceIn(1, 40)
+                for (i in 0 until cycles) {
+                    val t0 = i * period
+                    sb.append("\\t($t0,${t0 + period / 2},\\fscx106\\fscy106)")
+                    sb.append("\\t(${t0 + period / 2},${t0 + period},\\fscx100\\fscy100)")
+                }
+                sb.toString()
+            }
+            SubtitleEffect.WARP_SPEED ->
+                "$an\\move(${x + dx * 2},$y,$x,$y,0,320)\\blur9\\fscx160\\fad(60,0)\\t(0,320,\\blur0\\fscx100)"
+            SubtitleEffect.REVEAL_CENTER -> {
+                val pad = (w * 0.03).toInt()
+                val l = box?.let { (it.left - pad).toInt().coerceAtLeast(0) } ?: 0
+                val r = box?.let { (it.left + it.width + pad).toInt().coerceAtMost(w) } ?: w
+                val c = (l + r) / 2
+                "\\clip($c,0,$c,$h)\\t(0,480,\\clip($l,0,$r,$h))"
+            }
+            SubtitleEffect.OUTLINE_REVEAL -> {
+                val sc = minOf(w, h) / 720.0
+                val endBord = if (style.boxEnabled) (8.0 * sc).toInt().coerceAtLeast(4)
+                else (style.outlineSize.coerceIn(0, 10) * sc).toInt()
+                val startBord = if (style.boxEnabled) endBord else (5.0 * sc).toInt().coerceAtLeast(2)
+                "\\1a&HFF&\\3c${assTagColor(style.textColor)}\\bord$startBord" +
+                    "\\t(300,850,\\1a&H00&)\\t(850,1200,\\3c${assTagColor(style.outlineColor)}\\bord$endBord)"
+            }
+            SubtitleEffect.TILT_3D -> "\\frx58\\fry-34\\fad(180,0)\\t(0,600,\\frx0\\fry0)"
+            SubtitleEffect.SPARKLE ->
+                "\\fad(220,0)\\t(0,260,\\1c&HFFFFFF&)\\t(260,620,\\1c${assTagColor(style.textColor)})" +
+                    "\\t(900,1050,\\1c&HFFFFFF&)\\t(1050,1300,\\1c${assTagColor(style.textColor)})"
 
             // ---------- جلوه‌های ثابت روی حروف ----------
             SubtitleEffect.STYLE_SHADOW -> "\\shad4\\4c&H000000&\\4a&H55&"
@@ -329,6 +394,41 @@ object AssSubtitleBuilder {
             sb.append("{\\an7\\pos(${x.toInt()},$y)\\bord0\\shad0\\blur0.6\\1c&H1010B8&\\fscy4")
             sb.append("\\t($delay,${delay + grow},\\fscy100)\\fad(0,150)\\p1}")
             sb.append(dripPath(dw, len)).append("{\\p0}\n")
+        }
+        return sb.toString()
+    }
+
+    /** نقشهٔ برداری یک ستارهٔ چهارپر؛ همهٔ مختصات مثبت‌اند و گوشهٔ بالا-چپ (۰،۰) است. */
+    private fun starPath(r: Int): String {
+        val k = (r * 0.24).toInt().coerceAtLeast(1)
+        val c = r
+        val d = r * 2
+        return "m $c 0 l ${c + k} ${c - k} l $d $c l ${c + k} ${c + k} l $c $d " +
+            "l ${c - k} ${c + k} l 0 $c l ${c - k} ${c - k}"
+    }
+
+    /** ستاره‌های چشمک‌زن اطراف متن؛ هر ستاره یک لایهٔ برداری با چند چشمک در طول خط (\\p1). */
+    private fun sparkleLayers(line: SubtitleLine, fontPx: Int, box: TextBox, index: Int): String {
+        val dur = ((line.endSeconds - line.startSeconds).coerceAtLeast(0.2) * 1000.0).toInt()
+        val rnd = java.util.Random(line.text.hashCode().toLong() * 17L + index + 5L)
+        val n = (box.width / (fontPx * 1.1)).toInt().coerceIn(4, 12)
+        val sb = StringBuilder()
+        for (i in 0 until n) {
+            val r = (fontPx * (0.1 + 0.16 * rnd.nextDouble())).toInt().coerceAtLeast(4)
+            val cx = box.left - fontPx * 0.2 + (box.width + fontPx * 0.4) * rnd.nextDouble()
+            val cy = box.top - fontPx * 0.3 + ((box.bottom - box.top) + fontPx * 0.5) * rnd.nextDouble()
+            val col = if (rnd.nextBoolean()) "&HFFFFFF&" else "&H5AD6FF&"
+            val tags = StringBuilder()
+            tags.append("{\\an7\\pos(${(cx - r).toInt()},${(cy - r).toInt()})\\bord0\\shad0\\blur0.7\\1c$col\\alpha&HFF&")
+            val twinkles = if (dur > 1800) 3 else 2
+            for (k in 0 until twinkles) {
+                val room = (dur - 500).coerceAtLeast(60)
+                val t0 = ((room.toDouble() / twinkles) * (k + rnd.nextDouble() * 0.85)).toInt()
+                tags.append("\\t($t0,${t0 + 130},\\alpha&H00&)\\t(${t0 + 130},${t0 + 360},\\alpha&HFF&)")
+            }
+            tags.append("\\p1}")
+            sb.append("Dialogue: 2,${formatAssTime(line.startSeconds)},${formatAssTime(line.endSeconds)},Default,,0,0,0,,")
+            sb.append(tags).append(starPath(r)).append("{\\p0}\n")
         }
         return sb.toString()
     }

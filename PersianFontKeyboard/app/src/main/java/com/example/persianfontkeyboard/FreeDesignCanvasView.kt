@@ -823,10 +823,30 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         timelineDirty = false
     }
 
+    /** اگر false باشد افکت‌های متن در ویرایشگر ثابت نمایش داده می‌شوند. */
+    var liveTextFx: Boolean = true
+    private val fxStartMs = SystemClock.uptimeMillis()
+
+    /** افکت‌های متحرکی که روی متن‌های فعلی هستند (متن مستقل و متن نوشته‌شده). */
+    private fun activeMotionFx(): List<SubtitleEffect> {
+        val out = ArrayList<SubtitleEffect>()
+        for (obj in textObjects) {
+            if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
+            val fx = TextEffectCatalog.fromName(obj.fxName)
+            if (TextFxMotion.isMotion(fx)) out.add(fx)
+        }
+        if (scriptMode && letters.isNotEmpty() && isLayerVisible(1) && TextFxMotion.isMotion(letterFx)) out.add(letterFx)
+        return out
+    }
+
+    /** آیا متنی با افکت متحرک روی بوم هست؟ */
+    fun hasMotionText(): Boolean = activeMotionFx().isNotEmpty()
+
     fun durationMs(): Long {
-        if (strokes.isEmpty()) return 800L
+        val fxMs = activeMotionFx().maxOfOrNull { TextFxMotion.exportDurationMs(it) } ?: 0L
+        if (strokes.isEmpty()) return maxOf(800L, fxMs)
         ensureTimeline()
-        return normTotal.coerceAtLeast(400L)
+        return maxOf(normTotal.coerceAtLeast(400L), fxMs)
     }
 
     fun renderAt(timeMs: Long, dest: Bitmap, transparent: Boolean = false) {
@@ -941,8 +961,17 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         fillBitmap?.let { fb ->
             if (!fb.isRecycled) canvas.drawBitmap(fb, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }
-        if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) drawLetters(canvas, w, h)
-        drawAdvancedTexts(canvas, w, h, overlays)
+        // ساعت افکت‌های متن: زنده (حلقه‌ای) در ویرایشگر، خطی در پخش/خروجی، ثابت در تصویر نهایی
+        val fxLive = cutoff == null && liveTextFx && hasMotionText()
+        val fxTime = when {
+            cutoff == null -> if (fxLive) SystemClock.uptimeMillis() - fxStartMs else TextFxStatic.REST
+            cutoff == Long.MAX_VALUE -> TextFxStatic.REST
+            else -> cutoff ?: 0L
+        }
+        val fxLoop = cutoff == null
+        if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) drawLetters(canvas, w, h, fxTime, fxLoop)
+        drawAdvancedTexts(canvas, w, h, overlays, fxTime, fxLoop)
+        if (fxLive) postInvalidateDelayed(33L)
         drawShapes(canvas, w, h)
         if (overlays) drawGuides(canvas, w, h)
 
@@ -1158,7 +1187,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun lineWidth(l: StaticLayout): Float = (l.getLineRight(0) - l.getLineLeft(0)).coerceAtLeast(0f)
 
-    private fun drawLetters(canvas: Canvas, w: Int, h: Int) {
+    private fun drawLetters(canvas: Canvas, w: Int, h: Int, fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true) {
         if (letters.isEmpty()) return
         synchronized(letterLock) {
             val text = shapedText()
@@ -1200,14 +1229,17 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 canvas.save()
                 canvas.translate(w / 2f + letterOffsetX - mid, y)
                 outlines?.getOrNull(i)?.draw(canvas)
-                TextFxStatic.draw(canvas, ln, letterFx, letterColor, size, i)
+                TextFxStatic.draw(canvas, ln, letterFx, letterColor, size, i, fxTime, fxLoop)
                 canvas.restore()
                 y += ln.height + gapPx
             }
         }
     }
 
-    private fun drawAdvancedTexts(canvas: Canvas, w: Int, h: Int, overlays: Boolean = false) {
+    private fun drawAdvancedTexts(
+        canvas: Canvas, w: Int, h: Int, overlays: Boolean = false,
+        fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true
+    ) {
         for (obj in textObjects) {
             if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
             val size = letterSizePx * obj.scale
@@ -1241,7 +1273,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
             val curve = obj.curveAngle
             if (kotlin.math.abs(curve) > 0.5f) {
-                drawCurvedText(canvas, obj, size, ow, oc, scale, overlays)
+                drawCurvedText(canvas, obj, size, ow, oc, scale, overlays, fxTime, fxLoop)
             } else {
                 val tp = makePaint(false)
                 val styled = android.text.SpannableStringBuilder(obj.text)
@@ -1271,7 +1303,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         .setIncludePad(false).build()
                     ol.draw(canvas)
                 }
-                TextFxStatic.draw(canvas, layout, TextEffectCatalog.fromName(obj.fxName), obj.color, size, obj.id.toInt())
+                TextFxStatic.draw(canvas, layout, TextEffectCatalog.fromName(obj.fxName), obj.color, size, obj.id.toInt(), fxTime, fxLoop)
                 canvas.restore()
                 if (overlays && selectedTextId == obj.id) {
                     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1290,11 +1322,23 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun drawCurvedText(
         canvas: Canvas, obj: FreeDesignTextObject,
-        size: Float, ow: Float, oc: Int, scale: Float, overlays: Boolean = false
+        size: Float, ow: Float, oc: Int, scale: Float, overlays: Boolean = false,
+        fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true
     ) {
         val text = obj.text
         if (text.isEmpty()) return
         val curveFx = TextEffectCatalog.fromName(obj.fxName)
+        // متن منحنی: حرکت کلی (شفافیت، مقیاس، جابه‌جایی، چرخش) روی کل متن
+        val motion = FloatArray(6)
+        val curveLive = fxTime >= 0L && TextFxMotion.isMotion(curveFx)
+        if (curveLive) {
+            val kp = TextFxMotion.progress(curveFx, fxTime, fxLoop)
+            TextFxMotion.transform(curveFx, kp, obj.id.toInt(), fxTime, size * 1.1f, size / 18f, motion)
+        } else {
+            motion[0] = 1f; motion[1] = 1f; motion[2] = 1f
+        }
+        val motionAlpha = motion[0].coerceIn(0f, 1f)
+        if (motionAlpha <= 0f) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = letterTypeface
             color = obj.color
@@ -1330,8 +1374,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val radius = (total / kotlin.math.abs(angleRad)).coerceAtLeast(size * 1.2f)
         val startAngle = -angleRad / 2f
         canvas.save()
-        canvas.translate(obj.x, obj.y)
-        canvas.rotate(obj.rotation)
+        canvas.translate(obj.x + motion[3], obj.y + motion[4])
+        canvas.rotate(obj.rotation + motion[5])
+        canvas.scale(motion[1], motion[2])
+        tp.alpha = (tp.alpha * motionAlpha).toInt().coerceIn(0, 255)
         var a = startAngle
         var i = 0
         while (i < text.length) {
@@ -1352,6 +1398,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     strokeWidth = (ow * scale).coerceAtLeast(1f)
                     strokeJoin = Paint.Join.ROUND
                     color = oc
+                    alpha = (android.graphics.Color.alpha(oc) * motionAlpha).toInt().coerceIn(0, 255)
                     clearShadowLayer()
                 }
                 canvas.drawText(ch, 0f, 0f, otp)

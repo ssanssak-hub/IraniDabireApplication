@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -382,7 +383,35 @@ class ImageOverlayView @JvmOverloads constructor(
         else -> Pair(0f, 0f)
     }
 
-    private fun drawScene(canvas: Canvas, w: Int, h: Int, forView: Boolean) {
+    /** اگر false باشد افکت‌های متن در ویرایشگر ثابت نمایش داده می‌شوند. */
+    var liveTextFx: Boolean = true
+    private val fxStartMs = SystemClock.uptimeMillis()
+
+    /** آیا حداقل یک متن افکت متحرک دارد؟ */
+    fun hasMotionText(): Boolean = layers.any { it is TextLayer && TextFxStatic.isAnimated(it.fx) }
+
+    /** طول مناسب خروجی متحرک (میلی‌ثانیه)؛ ۰ یعنی متن متحرکی نیست. */
+    fun motionDurationMs(): Long =
+        layers.filterIsInstance<TextLayer>().filter { TextFxStatic.isAnimated(it.fx) }
+            .maxOfOrNull { TextFxMotion.exportDurationMs(it.fx) } ?: 0L
+
+    /** یک فریم از انیمیشن در لحظهٔ [timeMs]، کوچک‌شده تا ضلع بلندش از [maxSide] بیشتر نشود (اندازه‌ها زوج). */
+    fun renderFrame(timeMs: Long, maxSide: Int): Bitmap? {
+        val src = source ?: return null
+        val sc = min(1f, maxSide / max(src.width, src.height).toFloat())
+        val bw = max(2, (src.width * sc).toInt() and 1.inv())
+        val bh = max(2, (src.height * sc).toInt() and 1.inv())
+        val out = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.scale(bw / src.width.toFloat(), bh / src.height.toFloat())
+        drawScene(c, src.width, src.height, false, timeMs, false)
+        return out
+    }
+
+    private fun drawScene(
+        canvas: Canvas, w: Int, h: Int, forView: Boolean,
+        fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true
+    ) {
         val src = source ?: return
         if (forView && showChecker) {
             val tile = max(8f, w / 24f)
@@ -428,10 +457,10 @@ class ImageOverlayView @JvmOverloads constructor(
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
         }
 
-        for (layer in layers) drawLayer(canvas, layer, w, h)
+        for (layer in layers) drawLayer(canvas, layer, w, h, fxTime, fxLoop)
     }
 
-    private fun drawLayer(canvas: Canvas, layer: Layer, w: Int, h: Int) {
+    private fun drawLayer(canvas: Canvas, layer: Layer, w: Int, h: Int, fxTime: Long, fxLoop: Boolean) {
         val (lw, lh) = layerSize(layer, w, h)
         val cx = layer.x * w
         val cy = layer.y * h
@@ -442,7 +471,7 @@ class ImageOverlayView @JvmOverloads constructor(
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotation)
         when (layer) {
-            is TextLayer -> drawText(canvas, layer, w, lw, lh)
+            is TextLayer -> drawText(canvas, layer, w, lw, lh, fxTime, fxLoop)
             is ImageLayer -> {
                 val dst = RectF(-lw / 2f, -lh / 2f, lw / 2f, lh / 2f)
                 canvas.drawBitmap(layer.bitmap, null, dst, basePaint)
@@ -451,7 +480,7 @@ class ImageOverlayView @JvmOverloads constructor(
         canvas.restoreToCount(saveCount)
     }
 
-    private fun drawText(canvas: Canvas, t: TextLayer, w: Int, lw: Float, lh: Float) {
+    private fun drawText(canvas: Canvas, t: TextLayer, w: Int, lw: Float, lh: Float, fxTime: Long, fxLoop: Boolean) {
         val sl = textLayout(t, w)
         val pad = boxPad(t, w)
         if (t.boxEnabled) {
@@ -475,7 +504,7 @@ class ImageOverlayView @JvmOverloads constructor(
         paint.color = t.color
         if (t.shadow > 0) paint.setShadowLayer(t.shadow * unit / 18f, unit / 22f, unit / 22f, Color.argb(190, 0, 0, 0))
         else paint.clearShadowLayer()
-        TextFxStatic.draw(canvas, sl, t.fx, t.color, unit, System.identityHashCode(t) and 0xFFFF)
+        TextFxStatic.draw(canvas, sl, t.fx, t.color, unit, System.identityHashCode(t) and 0xFFFF, fxTime, fxLoop)
         paint.clearShadowLayer()
         canvas.restore()
     }
@@ -497,7 +526,9 @@ class ImageOverlayView @JvmOverloads constructor(
         canvas.translate(offX, offY)
         canvas.scale(fitScale, fitScale)
         canvas.clipRect(0f, 0f, w.toFloat(), h.toFloat())
-        drawScene(canvas, w, h, true)
+        val animate = liveTextFx && hasMotionText()
+        val clock = if (animate) SystemClock.uptimeMillis() - fxStartMs else TextFxStatic.REST
+        drawScene(canvas, w, h, true, clock, true)
         // قاب انتخاب
         val sel = selectedLayer()
         if (sel != null) {
@@ -511,6 +542,8 @@ class ImageOverlayView @JvmOverloads constructor(
             canvas.restore()
         }
         canvas.restore()
+        // افکت متحرک: بازکشیِ پیاپی (حدود ۳۰ فریم بر ثانیه)
+        if (animate) postInvalidateDelayed(33L)
     }
 
     /** خروجی نهایی با همان ابعاد عکس پایه. */

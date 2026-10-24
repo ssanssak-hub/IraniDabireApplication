@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -32,6 +33,7 @@ object TextEffectPickerDialog {
         private val textColor: Int
     ) : View(activity) {
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E1E24.toInt() }
+        private val startMs = SystemClock.uptimeMillis()
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
@@ -50,8 +52,12 @@ object TextEffectPickerDialog {
                 .build()
             canvas.save()
             canvas.translate((w - layout.width) / 2f, (h * 0.42f - layout.height / 2f).coerceAtLeast(2f))
-            TextFxStatic.draw(canvas, layout, fx, textColor, size, 7)
+            val animated = TextFxStatic.isAnimated(fx)
+            val clock = if (animated) SystemClock.uptimeMillis() - startMs else TextFxStatic.REST
+            TextFxStatic.draw(canvas, layout, fx, textColor, size, 7, clock, true)
             canvas.restore()
+            // پیش‌نمایش زنده: فقط تا وقتی ردیف دیده می‌شود بازکشی ادامه دارد
+            if (animated) postInvalidateDelayed(40L)
         }
     }
 

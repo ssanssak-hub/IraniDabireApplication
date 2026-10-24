@@ -66,7 +66,8 @@ object WelcomeIconEffects {
         SubtitleEffect.RGB_SPLIT,
         SubtitleEffect.ELECTRIC,
         SubtitleEffect.NEON_FLICKER,
-        SubtitleEffect.LIGHT_SWEEP
+        SubtitleEffect.LIGHT_SWEEP,
+        SubtitleEffect.SPARKLE
     )
 
     private val SKIPPED_FILTERS = setOf("none", "invert", "bw_hard")
@@ -432,6 +433,114 @@ object WelcomeIconEffects {
                         ObjectAnimator.ofFloat(v, View.ALPHA, 0f, baseAlpha).apply { duration = 220 }
                     )
                 }
+            }
+
+            // ---------- افکت‌های متحرک تازه (نسخهٔ دوم) ----------
+            SubtitleEffect.SWING -> {
+                // آونگ: تاب خوردن میرا حولِ لبهٔ بالای View
+                val h = PropertyValuesHolder.ofKeyframe(
+                    View.ROTATION,
+                    android.animation.Keyframe.ofFloat(0f, -14f),
+                    android.animation.Keyframe.ofFloat(0.25f, 12f),
+                    android.animation.Keyframe.ofFloat(0.5f, -8f),
+                    android.animation.Keyframe.ofFloat(0.75f, 4f),
+                    android.animation.Keyframe.ofFloat(1f, 0f)
+                )
+                ObjectAnimator.ofPropertyValuesHolder(v, h).apply {
+                    duration = 1300
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationStart(animation: Animator) {
+                            v.pivotX = v.width / 2f
+                            v.pivotY = 0f
+                        }
+
+                        override fun onAnimationEnd(animation: Animator) {
+                            v.rotation = 0f
+                            restorePivot(v)
+                        }
+                    })
+                }
+            }
+
+            SubtitleEffect.JELLO -> {
+                fun wob(prop: android.util.Property<View, Float>, s: Float) = ObjectAnimator.ofPropertyValuesHolder(
+                    v,
+                    PropertyValuesHolder.ofKeyframe(
+                        prop,
+                        android.animation.Keyframe.ofFloat(0f, 1f - 0.4f * s),
+                        android.animation.Keyframe.ofFloat(0.2f, 1f + 0.26f * s),
+                        android.animation.Keyframe.ofFloat(0.4f, 1f - 0.18f * s),
+                        android.animation.Keyframe.ofFloat(0.6f, 1f + 0.1f * s),
+                        android.animation.Keyframe.ofFloat(0.8f, 1f - 0.04f * s),
+                        android.animation.Keyframe.ofFloat(1f, 1f)
+                    )
+                ).apply { duration = 1000 }
+                AnimatorSet().apply { playTogether(wob(View.SCALE_X, 1f), wob(View.SCALE_Y, -1f)) }
+            }
+
+            SubtitleEffect.BREATHE -> ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 2400
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    val s = sin(2.0 * PI * 2.0 * t).toFloat()
+                    val sc = 1f + 0.07f * s
+                    v.scaleX = sc
+                    v.scaleY = sc
+                    v.alpha = a * (0.82f + 0.18f * (0.5f + 0.5f * s))
+                }
+                addListener(onEnd { v.scaleX = 1f; v.scaleY = 1f; v.alpha = a })
+            }
+
+            SubtitleEffect.WARP_SPEED -> together(
+                700,
+                fadeIn(v, baseAlpha),
+                ofF(v, View.TRANSLATION_X, dist * 3f, 0f),
+                ofF(v, View.SCALE_X, 1.6f, 1f),
+                interpolator = DecelerateInterpolator(2.2f)
+            )
+
+            SubtitleEffect.REVEAL_CENTER -> ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 900
+                interpolator = DecelerateInterpolator()
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    val w = v.width.coerceAtLeast(1)
+                    val h = v.height.coerceAtLeast(1)
+                    val half = (w * t / 2f).toInt()
+                    v.clipBounds = Rect(w / 2 - half, 0, w / 2 + half, h)
+                }
+                addListener(onEnd { v.clipBounds = null })
+            }
+
+            // خط دورِ حروف روی View ممکن نیست؛ نسخهٔ معادل: از کم‌رنگ و کمی بزرگ‌تر روی جا می‌نشیند
+            SubtitleEffect.OUTLINE_REVEAL -> together(
+                1100,
+                ObjectAnimator.ofFloat(v, View.ALPHA, baseAlpha * 0.2f, baseAlpha),
+                ofF(v, View.SCALE_X, 1.1f, 1f),
+                ofF(v, View.SCALE_Y, 1.1f, 1f),
+                interpolator = DecelerateInterpolator(1.4f)
+            )
+
+            SubtitleEffect.TILT_3D -> together(
+                1000,
+                fadeIn(v, baseAlpha),
+                ofF(v, View.ROTATION_X, 60f, 0f),
+                ofF(v, View.ROTATION_Y, -40f, 0f),
+                interpolator = DecelerateInterpolator(1.4f)
+            )
+
+            SubtitleEffect.SPARKLE -> tintPulse(v, 1500) { t ->
+                val k = kotlin.math.abs(sin(6.0 * PI * t)).toFloat() * (1f - t)
+                val off = 120f * k
+                ColorMatrix(
+                    floatArrayOf(
+                        1f, 0f, 0f, 0f, off,
+                        0f, 1f, 0f, 0f, off * 0.85f,
+                        0f, 0f, 1f, 0f, off * 0.4f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
             }
 
             // افکتی که در آینده به فهرست مرکزی اضافه شود و اینجا انیمیشن ویژه نداشته باشد: ورود محو

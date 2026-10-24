@@ -2338,8 +2338,8 @@ class FreeDesignActivity : AppCompatActivity() {
             stopPlay()
             return
         }
-        if (!canvas.hasInk()) {
-            Toast.makeText(this, "ابتدا چیزی بکشید", Toast.LENGTH_SHORT).show()
+        if (!canvas.hasInk() && !canvas.hasMotionText()) {
+            Toast.makeText(this, "ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", Toast.LENGTH_SHORT).show()
             return
         }
         playing = true
@@ -2638,8 +2638,8 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun exportAnimated(kind: FreeDesignExporter.AnimFormat) {
         if (!canvasReady()) return
-        if (!canvas.hasInk()) {
-            Toast.makeText(this, "برای خروجی متحرک ابتدا چیزی بکشید", Toast.LENGTH_SHORT).show()
+        if (!canvas.hasInk() && !canvas.hasMotionText()) {
+            Toast.makeText(this, "برای خروجی متحرک ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", Toast.LENGTH_SHORT).show()
             return
         }
         stopPlay()

@@ -17,9 +17,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.LinearInterpolator
 import android.widget.Toast
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sin
 
 class CustomKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -420,106 +417,13 @@ class CustomKeyboardView @JvmOverloads constructor(
         return ((inCycle - delay).toFloat() / length).coerceIn(0f, 1f)
     }
 
-    private fun bounceOut(t0: Float): Float {
-        var t = t0
-        return when {
-            t < 1f / 2.75f -> 7.5625f * t * t
-            t < 2f / 2.75f -> { t -= 1.5f / 2.75f; 7.5625f * t * t + 0.75f }
-            t < 2.5f / 2.75f -> { t -= 2.25f / 2.75f; 7.5625f * t * t + 0.9375f }
-            else -> { t -= 2.625f / 2.75f; 7.5625f * t * t + 0.984375f }
-        }
-    }
-
-    /** [out] = شفافیت، مقیاس X، مقیاس Y، جابه‌جایی X، جابه‌جایی Y، چرخش. در پایان (kp=1) همه خنثی‌اند. */
+    /**
+     * [out] = شفافیت، مقیاس X، مقیاس Y، جابه‌جایی X، جابه‌جایی Y، چرخش. در پایان (kp=1) همه خنثی‌اند.
+     * جدول حرکت همهٔ افکت‌ها در [TextFxMotion] است (مشترک با نوشتن روی عکس و طراحی آزاد)؛
+     * پس افکتِ تازه‌ای که به [SubtitleEffect] اضافه شود اینجا هم خودکار حرکت می‌کند.
+     */
     private fun keyEffectTransform(fx: SubtitleEffect, kp: Float, index: Int, clock: Long, out: FloatArray) {
-        out[0] = 1f; out[1] = 1f; out[2] = 1f; out[3] = 0f; out[4] = 0f; out[5] = 0f
-        val d = 24f * density
-        val inv = 1f - kp
-        val e = 1f - inv * inv
-        when (fx) {
-            SubtitleEffect.FADE, SubtitleEffect.TYPEWRITER, SubtitleEffect.WORD_BY_WORD, SubtitleEffect.RAINBOW ->
-                out[0] = kp
-            SubtitleEffect.KARAOKE -> out[0] = 0.27f + 0.73f * kp
-            SubtitleEffect.BLUR_IN -> { out[0] = kp; out[1] = 1.25f - 0.25f * e; out[2] = out[1] }
-            SubtitleEffect.ZOOM_IN -> { out[0] = kp; out[1] = 0.3f + 0.7f * e; out[2] = out[1] }
-            SubtitleEffect.ZOOM_OUT -> { out[0] = kp; out[1] = 2f - e; out[2] = out[1] }
-            SubtitleEffect.SLIDE_UP -> { out[0] = kp; out[4] = d * (1f - e) }
-            SubtitleEffect.SLIDE_DOWN -> { out[0] = kp; out[4] = -d * (1f - e) }
-            SubtitleEffect.SLIDE_LEFT -> { out[0] = kp; out[3] = -d * (1f - e) }
-            SubtitleEffect.SLIDE_RIGHT -> { out[0] = kp; out[3] = d * (1f - e) }
-            SubtitleEffect.POP -> {
-                val t = kp - 1f
-                val s = (t * t * (3.6f * t + 2.6f) + 1f).coerceAtLeast(0f)
-                out[0] = (kp * 3f).coerceAtMost(1f); out[1] = s; out[2] = s
-            }
-            SubtitleEffect.BOUNCE, SubtitleEffect.DROP_SHADOW -> {
-                out[0] = (kp * 4f).coerceAtMost(1f); out[4] = -d * (1f - bounceOut(kp))
-            }
-            SubtitleEffect.ROTATE -> out[5] = when {
-                kp < 0.25f -> -18f * (kp / 0.25f)
-                kp < 0.65f -> -18f + 36f * ((kp - 0.25f) / 0.4f)
-                else -> 18f * (1f - (kp - 0.65f) / 0.35f)
-            }
-            SubtitleEffect.SHAKE -> out[3] = 5f * density * sin(2.0 * PI * 5.0 * kp).toFloat()
-            SubtitleEffect.FLASH -> out[0] = 1f - 0.75f * abs(sin(3.0 * PI * kp).toFloat())
-            SubtitleEffect.WAVE -> {
-                out[4] = 6f * density * sin(4.0 * PI * kp).toFloat() * inv
-                out[5] = 6f * sin(4.0 * PI * kp + PI / 2).toFloat() * inv
-            }
-            SubtitleEffect.ELASTIC -> {
-                val s = 1f - 0.6f * inv * kotlin.math.cos(6.0 * PI * kp).toFloat()
-                out[1] = s; out[2] = s; out[0] = (kp * 3f).coerceAtMost(1f)
-            }
-            SubtitleEffect.NEON_GLOW -> out[0] = 0.35f + 0.65f * kp
-            SubtitleEffect.SPIN_IN -> { out[0] = kp; out[5] = 360f * (1f - e); out[1] = e; out[2] = e }
-            SubtitleEffect.FLIP -> { out[0] = kp; out[1] = e }
-            SubtitleEffect.GLITCH -> {
-                out[0] = 0.4f + 0.6f * kp
-                out[3] = sin(index * 12.9898 + clock / 60.0).toFloat() * 4f * density * inv
-            }
-            SubtitleEffect.HEARTBEAT -> {
-                val s = 1f + 0.28f * abs(sin(4.0 * PI * kp).toFloat()) * inv
-                out[1] = s; out[2] = s
-            }
-            // ---------- افکت‌های حرفه‌ای تازه ----------
-            SubtitleEffect.BLOOD_DRIP -> {
-                out[0] = (kp * 3f).coerceAtMost(1f)
-                out[4] = 4f * density * sin(PI * kp).toFloat()
-                out[2] = 1f + 0.12f * sin(PI * kp).toFloat()
-            }
-            SubtitleEffect.FIRE -> {
-                out[0] = 0.55f + 0.45f * kp
-                out[2] = 1f + 0.10f * sin(kp * 38.0).toFloat() * inv
-            }
-            SubtitleEffect.ICE_FROST, SubtitleEffect.SMOKE_FADE -> {
-                out[0] = kp; out[1] = 1.2f - 0.2f * e; out[2] = out[1]
-            }
-            SubtitleEffect.CINEMATIC_SPACING -> { out[0] = kp; out[1] = 1.5f - 0.5f * e }
-            SubtitleEffect.GOLD_SHINE, SubtitleEffect.LIGHT_SWEEP ->
-                out[0] = 0.6f + 0.4f * abs(sin(3.0 * PI * kp).toFloat()).coerceAtLeast(kp)
-            SubtitleEffect.RGB_SPLIT -> {
-                out[0] = 0.5f + 0.5f * kp
-                out[3] = 5f * density * sin(kp * 36.0).toFloat() * inv
-            }
-            SubtitleEffect.ELECTRIC -> {
-                out[0] = if (kp > 0.5f || (kp * 24f).toInt() % 2 == 0) 1f else 0.35f
-                out[3] = 3f * density * sin(kp * 90.0).toFloat() * inv
-            }
-            SubtitleEffect.NEON_FLICKER, SubtitleEffect.HORROR_FLICKER ->
-                out[0] = if (kp >= 0.6f) 1f else if (((kp * 16f).toInt()) % 2 == 0) 1f else 0.12f
-            SubtitleEffect.MELT -> { out[0] = 0.15f + 0.85f * kp; out[2] = 1.7f - 0.7f * e; out[1] = 0.92f + 0.08f * e }
-            SubtitleEffect.STAMP -> {
-                val s = when {
-                    kp < 0.45f -> 2.8f - 1.9f * (kp / 0.45f)
-                    kp < 0.7f -> 0.9f + 0.15f * ((kp - 0.45f) / 0.25f)
-                    else -> 1.05f - 0.05f * ((kp - 0.7f) / 0.3f)
-                }
-                out[0] = (kp * 5f).coerceAtMost(1f); out[1] = s; out[2] = s; out[5] = -8f * (1f - kp)
-            }
-            SubtitleEffect.WIPE_RIGHT -> {} // با برش در drawKeyLabel انجام می‌شود
-            // افکتی که در آینده اضافه شود و اینجا حرکت ویژه نداشته باشد: ورود محو (همیشه اثر دیده می‌شود)
-            else -> out[0] = 0.25f + 0.75f * kp
-        }
+        TextFxMotion.transform(fx, kp, index, clock, 24f * density, density, out)
     }
 
     /** نویسهٔ یک کلید را با همهٔ جلوه‌های منو (جعبه، قلم، افکت ورود) می‌کشد. */
@@ -545,6 +449,9 @@ class CustomKeyboardView @JvmOverloads constructor(
             paint.alpha = (oldAlpha * fxOut[0]).toInt().coerceIn(0, 255)
             if (fx == SubtitleEffect.WIPE_RIGHT) {
                 canvas.clipRect(rect.right - rect.width() * kp, rect.top, rect.right, rect.bottom)
+            } else if (fx == SubtitleEffect.REVEAL_CENTER) {
+                val half = rect.width() * kp / 2f
+                canvas.clipRect(rect.centerX() - half, rect.top, rect.centerX() + half, rect.bottom)
             }
         }
 
