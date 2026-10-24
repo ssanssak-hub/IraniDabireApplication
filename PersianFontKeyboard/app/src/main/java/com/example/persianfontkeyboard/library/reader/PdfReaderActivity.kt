@@ -35,5 +35,8 @@ class PdfReaderActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PDF_ID = "pdf_id"
+
+        /** شمارهٔ صفحه از ۰ برای باز شدن مستقیم (مثلاً از «منبع واژه»)؛ اگر نباشد آخرین صفحهٔ خوانده‌شده. */
+        const val EXTRA_START_PAGE = "start_page"
     }
 }

@@ -50,6 +50,9 @@ class ReaderViewModel @Inject constructor(
     // شناسهٔ PDF از extra اینتنت (PdfReaderActivity.EXTRA_PDF_ID)
     private val pdfId: Long = savedStateHandle.get<Long>(PdfReaderActivity.EXTRA_PDF_ID) ?: -1L
 
+    // صفحهٔ شروع اختیاری از extra اینتنت (PdfReaderActivity.EXTRA_START_PAGE)
+    private val startPage: Int = savedStateHandle.get<Int>(PdfReaderActivity.EXTRA_START_PAGE) ?: -1
+
     private val _state = MutableStateFlow<ReaderUiState>(ReaderUiState.Loading)
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
@@ -78,8 +81,11 @@ class ReaderViewModel @Inject constructor(
             try {
                 val r = withContext(Dispatchers.IO) { PdfPageRenderer(File(pdf.filePath)) }
                 renderer = r
-                currentPage = pdf.lastPage
-                _state.value = ReaderUiState.Ready(pdf, r)
+                val shown = if (startPage >= 0) {
+                    pdf.copy(lastPage = startPage.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0)))
+                } else pdf
+                currentPage = shown.lastPage
+                _state.value = ReaderUiState.Ready(shown, r)
             } catch (e: Exception) {
                 _state.value = ReaderUiState.Error("باز کردن فایل ممکن نشد؛ ممکن است فایل حذف یا خراب شده باشد.")
             }
