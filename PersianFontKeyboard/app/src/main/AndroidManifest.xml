@@ -143,6 +143,21 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".dictionary.CorrectionsActivity"
+            android:exported="false"
+            android:label="پیشنهادهای اصلاح واژه" />
+
+        <activity
+            android:name=".dictionary.AdminQualityActivity"
+            android:exported="false"
+            android:label="گزارش کیفیت و ویرایش گروهی" />
+
+        <activity
+            android:name=".dictionary.InscriptionSearchActivity"
+            android:exported="false"
+            android:label="جستجو با عکس کتیبه" />
+
+        <activity
             android:name=".dictionary.WordDetailActivity"
             android:exported="false"
             android:label="جزئیات واژه"
@@ -214,6 +229,16 @@
             android:name=".dictionary.AdminPanelActivity"
             android:exported="false"
             android:label="پنل ادمین" />
+
+        <activity
+            android:name=".dictionary.AdminDictionaryManagerActivity"
+            android:exported="false"
+            android:label="مدیریت دیکشنری (گیت‌هاب)" />
+
+        <activity
+            android:name=".dictionary.AdminPdfManagerActivity"
+            android:exported="false"
+            android:label="مدیریت فایل‌های PDF" />
 
         <activity
             android:name=".dictionary.PendingDictionariesActivity"
