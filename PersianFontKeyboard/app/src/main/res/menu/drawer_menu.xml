@@ -139,7 +139,7 @@
 
         <item android:id="@+id/nav_website"
             android:icon="@android:drawable/ic_menu_compass"
-            android:title="سایت های سازنده" />
+            android:title="@string/menu_creators_title" />
 
         <item android:id="@+id/nav_about_app"
             android:icon="@android:drawable/ic_menu_help"
