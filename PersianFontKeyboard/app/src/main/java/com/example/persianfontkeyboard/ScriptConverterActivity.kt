@@ -29,7 +29,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.widget.RadioGroup
 import com.example.persianfontkeyboard.dictionary.AddEditWordActivity
 import com.example.persianfontkeyboard.dictionary.DictionaryConnector
 import androidx.appcompat.app.AppCompatActivity
@@ -60,6 +62,8 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val KEY_SIMPLIFY_DIPHTHONGS = "irani_simplify_diphthongs"
         private const val KEY_TEXT_SIZE = "converter_text_size_sp"
         private const val KEY_INPUT_APP_FONT = "input_use_app_font"
+        private const val KEY_LIVE_ON = "live_translate_on"
+        private const val KEY_LIVE_LANG = "live_translate_lang"
     }
 
     private val scripts = AncientScript.values()
@@ -321,6 +325,8 @@ class ScriptConverterActivity : AppCompatActivity() {
             startActivity(Intent(this, ReviewCardsActivity::class.java))
         }
 
+        setupLiveTranslation(prefs)
+
         updateOutput()
 
         // آیتم منوی اصلی: متن ویرایشگر مستقیم بین «متن فارسی / لاتین» و «دبیره‌ی مقصد» پخش می‌شود
@@ -343,6 +349,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, converterTextSizeSp)
         // اگر «تنظیمات منو اصلی» اندازهٔ این کادر را خودش مدیریت می‌کند، نسبت آن حفظ می‌شود (نگهبان منو)
         output.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, converterTextSizeSp)
+        applyLiveSize()
     }
 
     /** فونت کادر متن فارسی/لاتین: فونت اپلیکیشن (اگر گزینه روشن باشد) یا فونت معمول سیستم. */
@@ -690,6 +697,257 @@ class ScriptConverterActivity : AppCompatActivity() {
             "فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها."
         } else {
             "فارسی و لاتین هر دو حرف‌به‌حرف به این دبیره آبجدی برمی‌گردند. در لاتین sh=ش، kh=خ، gh=غ، zh=ژ، ch=چ، و واکه‌ها با ا/ی/و نوشته می‌شوند. نتیجه تقریبی است."
+        }
+        updateLivePanel()
+    }
+
+    // ------------------------------------------------------------------
+    // ترجمهٔ زنده (زیر کادر «نمایش متن به دبیره خواسته شده»)
+    // ------------------------------------------------------------------
+
+    private class LiveViews(
+        val button: Button,
+        val panel: View,
+        val converted: TextView,
+        val info: TextView,
+        val faBox: View,
+        val fa: TextView,
+        val enBox: View,
+        val en: TextView,
+        val note: TextView
+    )
+
+    private var live: LiveViews? = null
+    private var liveOn = false
+    // 0 = فارسی و انگلیسی هر دو، 1 = فقط فارسی، 2 = فقط انگلیسی
+    private var liveLang = 0
+    private var liveJob: Job? = null
+    private var liveDefaultTint: ColorStateList? = null
+    private var liveDefaultTextColors: ColorStateList? = null
+
+    // «ترجمهٔ آنلاین تقریبی» (فقط با لمس دکمه؛ از راه Worker)
+    private var liveOnlineBtn: Button? = null
+    private var liveOnlineBox: View? = null
+    private var liveOnlineText: TextView? = null
+    private var liveOnlineFor: String? = null
+    private var liveOnlineResult: OnlineTranslator.Result? = null
+    private var liveOnlineJob: Job? = null
+
+    private fun setupLiveTranslation(prefs: android.content.SharedPreferences) {
+        val v = LiveViews(
+            button = findViewById(R.id.btnLiveTranslate),
+            panel = findViewById(R.id.liveTranslatePanel),
+            converted = findViewById(R.id.liveConvertedText),
+            info = findViewById(R.id.liveDetectInfo),
+            faBox = findViewById(R.id.liveFaBox),
+            fa = findViewById(R.id.liveFaText),
+            enBox = findViewById(R.id.liveEnBox),
+            en = findViewById(R.id.liveEnText),
+            note = findViewById(R.id.liveNote)
+        )
+        live = v
+        liveOn = prefs.getBoolean(KEY_LIVE_ON, false)
+        liveLang = prefs.getInt(KEY_LIVE_LANG, 0).coerceIn(0, 2)
+        liveDefaultTint = v.button.backgroundTintList
+        liveDefaultTextColors = v.button.textColors
+
+        // متن تبدیل‌شده با فونت اپلیکیشن؛ ترجمه‌ها با فونت پیش‌فرض گوشی
+        v.converted.typeface = typeface
+        v.fa.typeface = Typeface.DEFAULT
+        v.en.typeface = Typeface.DEFAULT
+        for (tv in listOf(v.converted, v.fa, v.en)) {
+            MainMenuApply.bindBox(tv, MenuTarget.SCRIPT_CONVERTER, keepFont = true)
+        }
+        liveOnlineBtn = findViewById(R.id.btnLiveOnline)
+        liveOnlineBox = findViewById(R.id.liveOnlineBox)
+        liveOnlineText = findViewById<TextView>(R.id.liveOnlineText).also {
+            it.typeface = Typeface.DEFAULT
+            MainMenuApply.bindBox(it, MenuTarget.SCRIPT_CONVERTER, keepFont = true)
+        }
+        liveOnlineBtn?.setOnClickListener { requestOnlineTranslation() }
+        applyLiveSize()
+
+        val group = findViewById<RadioGroup>(R.id.liveLangGroup)
+        group.check(
+            when (liveLang) {
+                1 -> R.id.liveLangFa
+                2 -> R.id.liveLangEn
+                else -> R.id.liveLangBoth
+            }
+        )
+        group.setOnCheckedChangeListener { _, checkedId ->
+            liveLang = when (checkedId) {
+                R.id.liveLangFa -> 1
+                R.id.liveLangEn -> 2
+                else -> 0
+            }
+            prefs.edit().putInt(KEY_LIVE_LANG, liveLang).apply()
+            applyLiveLangVisibility()
+        }
+        v.button.setOnClickListener {
+            liveOn = !liveOn
+            prefs.edit().putBoolean(KEY_LIVE_ON, liveOn).apply()
+            updateLivePanel()
+        }
+        applyLiveLangVisibility()
+        updateLivePanel()
+    }
+
+    /** سایز فونت صفحه: متن تبدیل‌شده هم‌اندازهٔ کادر اصلی؛ ترجمه‌ها کمی کوچک‌تر. */
+    private fun applyLiveSize() {
+        val v = live ?: return
+        if (!MainMenuApply.ownsSize(v.converted)) {
+            v.converted.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, converterTextSizeSp)
+        }
+        v.converted.setTextColor(TextColorManager.getColor(this))
+        val small = (converterTextSizeSp * 0.7f).coerceAtLeast(13f)
+        for (tv in listOfNotNull(v.fa, v.en, liveOnlineText)) {
+            if (!MainMenuApply.ownsSize(tv)) {
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, small)
+            }
+        }
+    }
+
+    private fun applyLiveLangVisibility() {
+        val v = live ?: return
+        v.faBox.visibility = if (liveLang != 2) View.VISIBLE else View.GONE
+        v.enBox.visibility = if (liveLang != 1) View.VISIBLE else View.GONE
+        renderOnlineResult()
+    }
+
+    /** درخواست ترجمهٔ آنلاین تقریبی برای متن فعلی (فقط وقتی کاربر دکمه را بزند). */
+    private fun requestOnlineTranslation() {
+        val btn = liveOnlineBtn ?: return
+        val text = lastResult
+        if (text.isBlank()) {
+            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val d = LiveTranslator.detect(text, currentScript())
+        liveOnlineJob?.cancel()
+        btn.isEnabled = false
+        btn.text = "در حال ترجمه…"
+        liveOnlineJob = lifecycleScope.launch {
+            try {
+                val r = OnlineTranslator.translate(text, d.script, d.languageName)
+                liveOnlineResult = r
+                liveOnlineFor = text
+                renderOnlineResult()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@ScriptConverterActivity,
+                    "ترجمهٔ آنلاین انجام نشد: " + (e.message ?: "خطای نامشخص"),
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                btn.isEnabled = true
+                btn.text = "ترجمهٔ آنلاین تقریبی (هوش مصنوعی)"
+            }
+        }
+    }
+
+    /** نتیجهٔ آنلاین فقط برای همان متنی که ترجمه شده دیده می‌شود و طبق گزینهٔ فارسی/انگلیسی/هر دو فیلتر می‌شود. */
+    private fun renderOnlineResult() {
+        val box = liveOnlineBox ?: return
+        val tv = liveOnlineText ?: return
+        val r = liveOnlineResult
+        if (r == null || liveOnlineFor != lastResult) {
+            box.visibility = View.GONE
+            return
+        }
+        val parts = ArrayList<String>()
+        if (liveLang != 2) parts.add("فارسی: " + r.persian.ifBlank { "—" })
+        if (liveLang != 1) parts.add("English: " + r.english.ifBlank { "—" })
+        val conf = when (r.confidence) {
+            "high" -> "زیاد"
+            "medium" -> "متوسط"
+            "low" -> "کم"
+            else -> ""
+        }
+        if (conf.isNotEmpty()) parts.add("اطمینان مدل (خودگزارش): $conf")
+        tv.text = parts.joinToString("\n\n")
+        box.visibility = View.VISIBLE
+    }
+
+    private fun updateLiveButtonStyle() {
+        val b = live?.button ?: return
+        if (liveOn) {
+            b.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E7D32"))
+            b.setTextColor(Color.WHITE)
+            b.text = "ترجمه زنده ✓"
+        } else {
+            b.backgroundTintList = liveDefaultTint
+            liveDefaultTextColors?.let { b.setTextColor(it) }
+            b.text = "ترجمه زنده"
+        }
+    }
+
+    /** کادر ترجمهٔ زنده را با آخرین نتیجهٔ تبدیل به‌روز می‌کند (فقط وقتی باز باشد کار می‌کند). */
+    private fun updateLivePanel() {
+        val v = live ?: return
+        updateLiveButtonStyle()
+        v.panel.visibility = if (liveOn) View.VISIBLE else View.GONE
+        if (!liveOn) {
+            liveJob?.cancel()
+            return
+        }
+
+        // ۱) متن تبدیل‌شده با فونت اپلیکیشن (همان چیزی که در کادر بالا دیده می‌شود)
+        val script = currentScript()
+        val sync = syncActive(script)
+        val shown = if (sync) IraniSync.toSync(lastResult) else lastResult
+        v.converted.typeface = if (sync) (baseFace ?: typeface) else typeface
+        v.converted.text = if (sync || script == AncientScript.IRANI) {
+            AncientGlyphs.styleAll(this, shown)
+        } else {
+            AncientGlyphs.style(this, shown) { cp -> selectedCoverage?.contains(cp) ?: true }
+        }
+        v.converted.textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+        renderOnlineResult()
+
+        // ۲) تشخیص خط و زبان + ترجمهٔ فارسی/انگلیسی (فونت پیش‌فرض گوشی)
+        liveJob?.cancel()
+        if (lastResult.isBlank()) {
+            v.info.text = "برای ترجمه، متنی بنویسید."
+            v.fa.text = ""
+            v.en.text = ""
+            v.note.text = ""
+            return
+        }
+        if (v.info.text.isNullOrEmpty()) v.info.text = "در حال تشخیص و ترجمه…"
+        val text = lastResult
+        val source = if (directResult == null) input.text.toString() else null
+        liveJob = lifecycleScope.launch {
+            delay(250)   // تا پایان تایپ صبر می‌کنیم تا دیتابیس بی‌دلیل پرسیده نشود
+            val result = LiveTranslator.translate(this@ScriptConverterActivity, text, source, script)
+            showLiveResult(result)
+        }
+    }
+
+    private fun showLiveResult(r: LiveTranslator.Result) {
+        val v = live ?: return
+        val d = r.detection
+        val how = when {
+            d.auto -> "(تشخیص خودکار)"
+            d.script == AncientScript.BOOK_PAHLAVI || d.script == AncientScript.IRANI ->
+                "(این دبیره یونی‌کد اختصاصی ندارد؛ بر پایهٔ دبیرهٔ مقصد و دیکشنری‌های برنامه)"
+            else -> "(بر پایهٔ دبیرهٔ مقصد انتخاب‌شده)"
+        }
+        v.info.text = "خط: ${d.script.title} $how\nزبان: ${d.languageName}"
+        v.fa.text = r.persian
+        v.en.text = r.english
+        v.note.text = when {
+            r.error != null -> "ترجمه انجام نشد: ${r.error}"
+            r.total == 0 -> ""
+            r.found == 0 ->
+                "هیچ‌یک از واژه‌ها در دیکشنری‌های برنامه پیدا نشد؛ آوانویسی آن‌ها داخل ‹ › آمده است. " +
+                    "با «ثبت این واژه در فرهنگ واژگان» می‌توانید واژه را اضافه کنید."
+            else ->
+                "${r.found} از ${r.total} واژه در فرهنگ واژگان پیدا شد. ترجمه واژه‌به‌واژه و از روی دیکشنری‌های " +
+                    "برنامه است (برای این زبان‌های باستانی مترجم ماشینی وجود ندارد)؛ واژه‌های نایافته به‌صورت " +
+                    "آوانویسی داخل ‹ › آمده‌اند."
         }
     }
 
