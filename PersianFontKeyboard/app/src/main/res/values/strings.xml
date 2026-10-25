@@ -20,15 +20,15 @@
     <string name="about_app_ok">باشه</string>
 
     <!-- ═══════════════════════════════════════════════════ -->
-    <!-- متن‌های دیالوگ «سایت سازنده و دانلود» -->
+    <!-- متن‌های دیالوگ «سازندگان و مخلفات» -->
     <!-- ═══════════════════════════════════════════════════ -->
-    <string name="website_dialog_intro">می‌توانید نسخه‌های جدیدتر این اپلیکیشن و نسخه‌های دیگر آن برای پلتفرم‌های مختلف را از منابع زیر دانلود کنید:</string>
-    <string name="website_dialog_website_header">وب‌سایت رسمی</string>
-    <string name="website_dialog_website_title">وب‌سایت سازنده</string>
-    <string name="website_dialog_website_desc">آخرین نسخه‌ها و اپلیکیشن‌های دیگر</string>
-    <string name="website_dialog_github_header">صفحه دانلود در گیت‌هاب</string>
-    <string name="website_dialog_github_title">Ancient Iranian Script Download</string>
-    <string name="website_dialog_github_desc">دانلود مستقیم فایل APK آخرین نسخه</string>
-    <string name="website_dialog_footer">✨ دانلود رایگان • بدون تبلیغ</string>
+    <string name="menu_creators_title">سازندگان و مخلفات</string>
+    <string name="website_dialog_subtitle">وب‌سایت و مخزن اپلیکیشن</string>
+    <string name="website_dialog_intro">پیوندهای رسمی سازنده؛ برای استفادهٔ آنلاین از اپلیکیشن، دیدن سورس‌کد و همراهی با پروژه:</string>
+    <string name="website_dialog_website_title">نسخه وب اپلیکیشن</string>
+    <string name="website_dialog_website_desc">استفاده از دبیره ایرانی بدون نصب، مستقیم در مرورگر</string>
+    <string name="website_dialog_github_title">مخزن اپلیکیشن در گیت‌هاب</string>
+    <string name="website_dialog_github_desc">سورس‌کد، مستندات و روند پیشرفت پروژه</string>
+    <string name="website_dialog_footer">✨ رایگان • بدون تبلیغ</string>
     <string name="website_dialog_close">بستن</string>
 </resources>
