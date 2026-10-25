@@ -79,7 +79,7 @@ object UnicodeScripts {
         Range("ایرانی ادامه ۵", 0x1F00, 0x1FFF,
              extraRanges = listOf(0x1E00..0x1EFF)
         ),   
-        Range("دبیره ایرانی «سینک دیجیتالی هفت‌قطعه‌ای»", 0x2D00, 0x2D2F)
+        Range("دبیره ایرانی «سینک دیجیتالی هفت‌قطعه‌ای»", 0x2D00, 0x2D2F),
         
         Range(
             "پاراگراف+علائم عمومی+ارز",
