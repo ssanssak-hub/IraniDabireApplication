@@ -310,7 +310,8 @@ jobs:
           VERSION_NAME = os.environ.get("VERSION_NAME", "")
           CHANGELOG_PRIMARY = os.environ.get("CHANGELOG_FA", "")
           CHANGELOG_FALLBACK = os.environ.get("CHANGELOG_FA_FALLBACK", "")
-          CHANGELOG_EN = os.environ.get("CHANGELOG_EN", "")
+          # طبق پاسخ واقعی API، فیلد changelog_en در commit «اجباری» است (حتی اگر فقط فارسی داشته باشید)
+          CHANGELOG_EN = os.environ.get("CHANGELOG_EN") or "Bug fixes, new features and performance improvements."
           DEV_NOTE = os.environ.get("DEVELOPER_NOTE", "")
           AUTO_PUBLISH = os.environ.get("AUTO_PUBLISH", "true").lower() == "true"
           ROLLOUT = int(os.environ.get("ROLLOUT_PERCENT", "100") or 100)
@@ -337,6 +338,7 @@ jobs:
                                      "application/vnd.android.package-archive باشد).",
               "PENDING_RELEASE": "یک نسخهٔ draft/در حال بررسی در پیشخوان وجود دارد که مانع ریلیز جدید می‌شود. "
                                  "وضعیت را در پیشخوان بررسی و draft ناتمام را حذف کنید.",
+              "REQUIRED_FIELD": "یک فیلد اجباری در درخواست ارسال نشده یا خالی بود؛ نام فیلد در بدنهٔ پاسخ (message) آمده است.",
               "CHANGELOG": "متن changelog رد شد (طول/کاراکتر غیرمجاز). نسخهٔ پاک‌سازی‌شده تلاش می‌شود.",
               "SIZE": "حجم فایل از محدودیت بازار بیشتر است. ABIهای اضافه (mips/x86/armeabi) را حذف کنید یا از AAB استفاده کنید.",
               "SIGNATURE": "امضای APK با امضای نسخه‌های قبلی در بازار یکسان نیست یا APK امضا نشده است.",
@@ -390,6 +392,8 @@ jobs:
                   return "SIZE"
               if status >= 500:
                   return "SERVER"
+              if "this field is required" in t or "code='required'" in t:
+                  return "REQUIRED_FIELD"
               if "architecture" in t:
                   return "SCHEMA_ARCH"
               if "content-type" in t or "content type" in t or "multipart" in t or "mime" in t:
@@ -596,7 +600,7 @@ jobs:
 
               # ── 3) draft ──
               unc = state["last-uncommitted"]
-              has_draft = unc.ok and isinstance(unc.data, dict) and bool(unc.data)
+              has_draft = unc.ok and isinstance(unc.data, dict) and isinstance(unc.data.get("release"), dict)
               if has_draft:
                   print("♻️ یک draft ناتمام وجود دارد؛ از همان استفاده می‌شود (طبق جریان مستند API).")
               else:
@@ -605,13 +609,17 @@ jobs:
                       fail("create-release", r)
 
               # ── 4) آپلود APK ──
-              def make_files():
-                  return {"apk": (os.path.basename(APK), open(APK, "rb"), APK_MIME)}
+              draft_versions = versions_in(unc.data) if has_draft else []
+              if cur and cur in draft_versions:
+                  print(f"♻️ APK با versionCode {cur} از قبل داخل draft هست (اجرای قبلی تا آپلود رسیده بود) → آپلود تکراری انجام نمی‌شود.")
+              if not (cur and cur in draft_versions):
+                  def make_files():
+                      return {"apk": (os.path.basename(APK), open(APK, "rb"), APK_MIME)}
 
-              r = call("POST", "/apps/releases/upload/", "upload APK", data={"architecture": ARCH},
-                       files_factory=make_files, timeout=(30, 1800), retries=1, retry_statuses=(502, 503, 504))
-              if not r.ok:
-                  fail("upload", r)
+                  r = call("POST", "/apps/releases/upload/", "upload APK", data={"architecture": ARCH},
+                           files_factory=make_files, timeout=(30, 1800), retries=1, retry_statuses=(502, 503, 504))
+                  if not r.ok:
+                      fail("upload", r)
 
               # ── 5) commit ──
               texts = [CHANGELOG_PRIMARY]
@@ -620,14 +628,14 @@ jobs:
               r = None
               for i, text in enumerate(texts, 1):
                   body = {"auto_publish": AUTO_PUBLISH, "staged_rollout_percentage": ROLLOUT, "changelog_fa": text}
-                  if CHANGELOG_EN:
-                      body["changelog_en"] = CHANGELOG_EN
+                  body["changelog_en"] = CHANGELOG_EN
                   if DEV_NOTE:
                       body["developer_note"] = DEV_NOTE
                   r = call("POST", "/apps/releases/commit/", f"commit (changelog variant {i}/{len(texts)})", json_body=body)
                   if r.ok:
                       break
-                  if r.status != 400:
+                  # فقط اگر مشکل خودِ متن changelog باشد، نسخهٔ پاک‌سازی‌شده امتحان می‌شود
+                  if r.status != 400 or classify(r.status, r.text) != "CHANGELOG":
                       break
               if not r.ok:
                   fail("commit", r)
