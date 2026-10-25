@@ -15,7 +15,6 @@ env:
 permissions:
   contents: write
 
-# جلوگیری از اجرای هم‌زمان دو آپلود (فایل وضعیت و مقصدها با هم قاطی نشوند)
 concurrency:
   group: upload-to-all-stores
   cancel-in-progress: false
@@ -47,7 +46,6 @@ jobs:
             exit 1
           fi
 
-          # امنیت: تگ فقط باید شبیه v2.0.0.123 باشد (ورودی دستی داخل اسکریپت‌ها استفاده می‌شود)
           if ! [[ "$TAG" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]; then
             echo "❌ فرمت تگ نامعتبر است: $TAG"
             exit 1
@@ -92,15 +90,18 @@ jobs:
           test -s "dist/$VERSIONED_APK"
 
           APK_SIZE_MB=$(( $(stat -c%s dist/dabire_irani_iranian_script.apk) / 1024 / 1024 ))
-          echo "📊 حجم APK: ${APK_SIZE_MB} مگابایت"
+          APK_SIZE_BYTES=$(stat -c%s dist/dabire_irani_iranian_script.apk)
+          echo "📊 حجم APK: ${APK_SIZE_MB} مگابایت (${APK_SIZE_BYTES} بایت)"
+          echo "APK_SIZE_MB=$APK_SIZE_MB" >> "$GITHUB_ENV"
+
           if [ "$APK_SIZE_MB" -gt 500 ]; then
             echo "⚠️ هشدار: حجم APK بیش از ۵۰۰ مگابایت است!"
           fi
+          if [ "$APK_SIZE_MB" -gt 100 ]; then
+            echo "⚠️ هشدار: حجم APK بیش از ۱۰۰ مگابایت است — Cafe Bazaar ممکن است 400 برگرداند."
+          fi
           ls -lh dist/
 
-          # ═══════════════════════════════════════════════════
-          # استخراج چنج‌لاگ (با پایتون: برش بر اساس «نویسه» نه بایت، تا فارسی نشکند)
-          # ═══════════════════════════════════════════════════
           RELEASE_BODY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
           export RELEASE_BODY
 
@@ -113,7 +114,6 @@ jobs:
 
           body = os.environ.get("RELEASE_BODY", "")
 
-          # متن تا اولین خط «---» و بدون خط عنوان «## 📦»
           lines = []
           for ln in body.splitlines():
               if re.match(r"^---\s*$", ln):
@@ -136,6 +136,19 @@ jobs:
                       out.append(l)
               return "\n".join(out) or DEFAULT
 
+          # Ultra-clean: حذف هر کاراکتر غیر-ASCII که ممکن است مشکل‌ساز باشد
+          # (فقط خطوط و کلمات فارسی/انگلیسی ASCII-safe می‌مانند)
+          def ultra_clean(text):
+              out = []
+              for l in text.split("\n"):
+                  l = re.sub(r"^#{1,6}\s*", "", l)
+                  # فقط حروف فارسی، انگلیسی، اعداد و فاصله و - و / و .
+                  l = re.sub(r"[^\u0600-\u06FFa-zA-Z0-9\s\-/\.]", "", l)
+                  l = re.sub(r"\s+", " ", l).strip()
+                  if l:
+                      out.append(l)
+              return "\n".join(out) or DEFAULT
+
           def shorten(text):
               if len(text) <= LIMIT:
                   return text
@@ -146,14 +159,16 @@ jobs:
               return cut.rstrip() + SUFFIX
 
           cleaned = clean(raw)
+          ultra = ultra_clean(raw)
           values = {
               "RAW_CHANGELOG": raw,
               "RAW_STORE_CHANGELOG": shorten(raw),
               "CLEANED_STORE_CHANGELOG": shorten(cleaned),
+              "ULTRA_CLEAN_CHANGELOG": shorten(ultra),
           }
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               for k, v in values.items():
-                  d = "EOF_" + uuid.uuid4().hex   # جداکنندهٔ تصادفی؛ متن چنج‌لاگ نمی‌تواند آن را تقلید کند
+                  d = "EOF_" + uuid.uuid4().hex
                   f.write(f"{k}<<{d}\n{v}\n{d}\n")
           print("changelog chars:", {k: len(v) for k, v in values.items()})
           PY
@@ -191,7 +206,6 @@ jobs:
             echo "ℹ️ فایل وضعیت هنوز وجود ندارد (اولین اجرا)."
             STATE_JSON='{}'
           else
-            # اگر وضعیت را نتوانیم بخوانیم و ادامه بدهیم، همه‌جا دوباره آپلود می‌شود؛ پس متوقف می‌شویم
             echo "❌ خواندن فایل وضعیت ناموفق بود (HTTP $HTTP):"
             cat /tmp/state_resp.json || true
             exit 1
@@ -230,6 +244,139 @@ jobs:
         run: |
           echo "ℹ️ کافه‌بازار: نسخهٔ $V قبلاً آپلود شده → رد می‌شود"
 
+      # ═══════════════════════════════════════════════════════
+      # 2a2) پیش‌بررسی وضعیت Cafe Bazaar (فقط لاگ، بدون تغییر)
+      # ═══════════════════════════════════════════════════════
+      - name: "2a2) Cafe Bazaar — pre-flight status check (diagnostic only)"
+        id: bazaar_preflight
+        if: steps.state.outputs.last_bazaar != steps.state.outputs.current_version
+        continue-on-error: true
+        env:
+          CAFEBAZAAR_SECRET: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          PACKAGE_NAME: irani.script.keyboards
+          VERSION_CODE: ${{ env.VERSION_CODE }}
+          APK_SIZE_MB: ${{ env.APK_SIZE_MB }}
+        run: |
+          set -uo pipefail
+
+          echo "════════════════════════════════════════════════════════"
+          echo "🔍 پیش‌بررسی وضعیت اپ در پیشخان کافه‌بازار"
+          echo "   Package:      $PACKAGE_NAME"
+          echo "   Version Code: $VERSION_CODE"
+          echo "   APK Size:     ${APK_SIZE_MB} MB"
+          echo "════════════════════════════════════════════════════════"
+
+          if [ -z "${CAFEBAZAAR_SECRET:-}" ]; then
+            echo "⚠️ CAFEBAZAAR_API_SECRET تنظیم نشده — دیباگ رد می‌شود."
+            exit 0
+          fi
+
+          if [ "${APK_SIZE_MB:-0}" -gt 100 ]; then
+            echo ""
+            echo "🚨 هشدار جدی: حجم APK (${APK_SIZE_MB} MB) بیش از ۱۰۰ مگابایت است."
+            echo "   سقف معمول آپلود API کافه‌بازار برای APK حدود ۱۰۰ مگابایت است."
+            echo "   برای فایل‌های بزرگ‌تر باید AAB بفرستید (سقف بالاتر) یا APK را split کنید."
+            echo ""
+          fi
+
+          API_BASE="https://api.cafebazaar.ir/rest-v1/process"
+
+          # ─── تابع کمکی: اجرای curl و نمایش نتیجه ───
+          try_endpoint() {
+            local label="$1"
+            local endpoint="$2"
+            local payload="$3"
+            local resp body http
+
+            echo ""
+            echo "────────────────────────────────────────"
+            echo "🔹 $label"
+            echo "   POST $API_BASE/$endpoint/"
+            echo "   Payload: $payload"
+            echo "────────────────────────────────────────"
+
+            resp=$(curl -sS --max-time 30 -w "\n__HTTP__%{http_code}" -X POST \
+              -H "CAFEBAZAAR-PISHKHAN-API-SECRET: $CAFEBAZAAR_SECRET" \
+              -H "Content-Type: application/json" \
+              "$API_BASE/$endpoint/" \
+              -d "$payload" 2>&1) || { echo "   ❌ CURL_FAILED"; return 1; }
+
+            http=$(echo "$resp" | grep -o '__HTTP__[0-9]*' | sed 's/__HTTP__//' || echo "?")
+            body=$(echo "$resp" | sed 's/__HTTP__[0-9]*$//')
+
+            echo "   HTTP: $http"
+            echo "   Body (تا ۲۰۰۰ نویسه):"
+            echo "$body" | head -c 2000
+            echo ""
+
+            if echo "$body" | jq -e . >/dev/null 2>&1; then
+              echo ""
+              echo "   ─── فیلدهای مهم (اگر وجود دارند): ───"
+              echo "$body" | jq -r '
+                {
+                  packageName: (.packageName // .package_name),
+                  versionCode: (.versionCode // .version_code),
+                  status: .status,
+                  inReview: (.inReview // .in_review),
+                  reviewStatus: (.reviewStatus // .review_status),
+                  published: .published,
+                  latestVersionCode: (.latestVersionCode // .latest_version_code)
+                } | to_entries[] | "   \(.key) = \(.value)"
+              ' 2>/dev/null || echo "   (فیلد شناخته‌شده پیدا نشد)"
+
+              # هشدار اگر در حال بررسی است
+              if echo "$body" | grep -qiE '"(in_?review|under_?review|reviewing)":\s*true'; then
+                echo ""
+                echo "   🚨🚨🚨 اپ در حال بررسی است — آپلود جدید ممکن است 400 برگرداند."
+              fi
+
+              if echo "$body" | grep -qi 'inreview\|underreview\|middlereview'; then
+                echo ""
+                echo "   🚨 نشانهٔ در حال بررسی بودن پیدا شد."
+              fi
+
+              # بررسی وجود versionCode هدف
+              if echo "$body" | grep -q "\"versionCode\":\s*$VERSION_CODE\|\"version_code\":\s*$VERSION_CODE"; then
+                echo ""
+                echo "   ⚠️ نسخهٔ $VERSION_CODE از قبل در پیشخان وجود دارد!"
+                echo "      علت احتمالی 400: version code تکراری."
+              fi
+            else
+              echo "   ⚠️ پاسخ JSON معتبر نیست (شاید endpoint اشتباه یا احراز هویت ناموفق)"
+            fi
+          }
+
+          # ─── تلاش چند endpoint (هر کدام خطا داد، ادامه می‌دهیم) ───
+          try_endpoint \
+            "AppDetailsRequest (ساده)" \
+            "AppDetailsRequest" \
+            "{\"packageName\":\"$PACKAGE_NAME\"}" || true
+
+          try_endpoint \
+            "AppDetailsRequest (کامل)" \
+            "AppDetailsRequest" \
+            "{\"packageName\":\"$PACKAGE_NAME\",\"clientVersion\":\"1.0.0\",\"clientVersionCode\":1}" || true
+
+          try_endpoint \
+            "AppReleaseListRequest" \
+            "AppReleaseListRequest" \
+            "{\"packageName\":\"$PACKAGE_NAME\"}" || true
+
+          try_endpoint \
+            "AppReleasesRequest" \
+            "AppReleasesRequest" \
+            "{\"packageName\":\"$PACKAGE_NAME\"}" || true
+
+          echo ""
+          echo "════════════════════════════════════════════════════════"
+          echo "✅ پیش‌بررسی تمام شد (بدون تغییر در وضعیت اپ)"
+          echo "   اگر همه endpoints 404 دادند، نام‌ها در API تغییر کرده‌اند؛"
+          echo "   اکشن matinzd همچنان کار خودش را می‌کند."
+          echo "════════════════════════════════════════════════════════"
+
+      # ═══════════════════════════════════════════════════════
+      # 2b) تلاش ۱ — با changelog خام
+      # ═══════════════════════════════════════════════════════
       - name: "2b) Cafe Bazaar — try with raw changelog"
         id: bazaar_raw
         if: steps.state.outputs.last_bazaar != steps.state.outputs.current_version
@@ -241,9 +388,14 @@ jobs:
           auto_publish: true
           changelog_fa: ${{ env.RAW_STORE_CHANGELOG }}
 
+      # ═══════════════════════════════════════════════════════
+      # 2c) تلاش ۲ — با changelog پاک‌سازی‌شده
+      # ═══════════════════════════════════════════════════════
       - name: "2c) Cafe Bazaar — retry with cleaned changelog"
         id: bazaar_clean
-        if: steps.state.outputs.last_bazaar != steps.state.outputs.current_version && steps.bazaar_raw.outcome == 'failure'
+        if: |
+          steps.state.outputs.last_bazaar != steps.state.outputs.current_version &&
+          steps.bazaar_raw.outcome == 'failure'
         continue-on-error: true
         uses: matinzd/cafebazaar-release@v1
         with:
@@ -252,23 +404,84 @@ jobs:
           auto_publish: true
           changelog_fa: ${{ env.CLEANED_STORE_CHANGELOG }}
 
-      - name: "2d) Report Cafe Bazaar result"
+      # ═══════════════════════════════════════════════════════
+      # 2c2) تلاش ۳ — auto_publish: false (بدون انتشار خودکار)
+      #      اگر 400 ناشی از «در حال بررسی بودن» باشد، این ممکن است رد شود
+      # ═══════════════════════════════════════════════════════
+      - name: "2c2) Cafe Bazaar — retry with auto_publish=false (draft only)"
+        id: bazaar_draft
+        if: |
+          steps.state.outputs.last_bazaar != steps.state.outputs.current_version &&
+          steps.bazaar_raw.outcome == 'failure' &&
+          steps.bazaar_clean.outcome == 'failure'
+        continue-on-error: true
+        uses: matinzd/cafebazaar-release@v1
+        with:
+          cafebazaar-pishkhaan-api-secret: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          app_file: dist/dabire_irani_iranian_script.apk
+          auto_publish: false
+          changelog_fa: ${{ env.ULTRA_CLEAN_CHANGELOG }}
+
+      # ═══════════════════════════════════════════════════════
+      # 2d) گزارش نهایی + دیباگ بعد از شکست
+      # ═══════════════════════════════════════════════════════
+      - name: "2d) Report Cafe Bazaar result + post-failure diagnostics"
         if: always()
         env:
+          CAFEBAZAAR_SECRET: ${{ secrets.CAFEBAZAAR_API_SECRET }}
+          PACKAGE_NAME: irani.script.keyboards
           LAST: ${{ steps.state.outputs.last_bazaar }}
           CURRENT: ${{ steps.state.outputs.current_version }}
           RAW_OUT: ${{ steps.bazaar_raw.outcome }}
           CLEAN_OUT: ${{ steps.bazaar_clean.outcome }}
+          DRAFT_OUT: ${{ steps.bazaar_draft.outcome }}
         run: |
+          set -uo pipefail
+
+          echo "════════════════════════════════════════════════════════"
+          echo "📊 گزارش Cafe Bazaar"
+          echo "════════════════════════════════════════════════════════"
+          echo "   تلاش ۱ (changelog خام):        $RAW_OUT"
+          echo "   تلاش ۲ (changelog تمیز):       $CLEAN_OUT"
+          echo "   تلاش ۳ (auto_publish=false):   $DRAFT_OUT"
+          echo "────────────────────────────────────────────────────────"
+
           if [ -n "$CURRENT" ] && [ "$LAST" = "$CURRENT" ]; then
-            echo "ℹ️ کافه‌بازار: نسخه یکسان است — رد شد"
+            echo "ℹ️ نتیجه: نسخه یکسان است — رد شد"
           elif [ "$RAW_OUT" = "success" ]; then
-            echo "✅ کافه‌بازار: موفق (با changelog خام)"
+            echo "✅ نتیجه: موفق (با changelog خام)"
           elif [ "$CLEAN_OUT" = "success" ]; then
-            echo "✅ کافه‌بازار: موفق (با changelog پاک‌سازی‌شده)"
+            echo "✅ نتیجه: موفق (با changelog پاک‌سازی‌شده)"
+          elif [ "$DRAFT_OUT" = "success" ]; then
+            echo "✅ نتیجه: موفق (فقط draft، auto_publish=false)"
+            echo "   ⚠️ نسخه در پیشخان به‌صورت draft ذخیره شده — باید دستی منتشر کنید."
           else
-            echo "⚠️ کافه‌بازار: ناموفق"
+            echo "❌ نتیجه: ناموفق در همهٔ تلاش‌ها"
+            echo ""
+            echo "💡 راهنمایی برای دیباگ:"
+            echo "   1. وارد https://pishkhan.cafebazaar.ir شوید"
+            echo "   2. بخش برنامه‌ها ← اپ خودتان ← نسخه‌ها"
+            echo "   3. اگر نسخه‌ای «در حال بررسی» است → صبر کنید"
+            echo "   4. اگر draft ناتمام وجود دارد → آن را حذف کنید"
+            echo "   5. اگر حجم APK > ۱۰۰ مگابایت است → AAB بفرستید"
+            echo "   6. اگر version code تکراری است → version code را افزایش دهید"
+            echo ""
+
+            # ── دیباگ بعدی: دوباره وضعیت را بگیر ببین چیزی عوض شده ──
+            if [ -n "${CAFEBAZAAR_SECRET:-}" ]; then
+              echo "────────────────────────────────────────"
+              echo "🔍 دیباگ بعدی: بررسی وضعیت اپ پس از شکست"
+              echo "────────────────────────────────────────"
+              RESP=$(curl -sS --max-time 30 -X POST \
+                -H "CAFEBAZAAR-PISHKHAN-API-SECRET: $CAFEBAZAAR_SECRET" \
+                -H "Content-Type: application/json" \
+                "https://api.cafebazaar.ir/rest-v1/process/AppDetailsRequest/" \
+                -d "{\"packageName\":\"$PACKAGE_NAME\"}" 2>&1) || echo "CURL_FAILED"
+              echo "$RESP" | head -c 3000
+              echo ""
+            fi
           fi
+          echo "════════════════════════════════════════════════════════"
 
       # ═══════════════════════════════════════════════════════
       # ۳) مایکت
@@ -300,13 +513,23 @@ jobs:
 
           BASE="https://developer.myket.ir/api/partners/applications/${PACKAGE_NAME}"
 
+          # ─────── مرحله ۰: revert ───────
           echo "🔄 بررسی وجود نسخهٔ در حال بررسی..."
           REVERT_RESP=$(curl -sS --max-time 60 -X DELETE \
             -H "X-Access-Token: ${MYKET_TOKEN}" \
             "${BASE}/release-bundle/revert" || true)
           echo "پاسخ revert: $REVERT_RESP"
 
-          # ساخت/ویرایش بسته (فقط این مرحله به متن changelog حساس است)
+          if echo "$REVERT_RESP" | grep -q 'MiddleOfAdminProcess'; then
+            echo ""
+            echo "🚨 توجه: یک نسخه از قبل در صف بررسی مایکت است."
+            echo "   تیم پشتیبانی در حال بررسی است و revert ممکن نیست."
+            echo "   create_bundle و upload احتمالاً کار می‌کنند، ولی commit رد می‌شود."
+            echo "   👉 صبر کنید تا بررسی تمام شود."
+            echo ""
+          fi
+
+          # ─────── helper: create_bundle ───────
           create_bundle() {
             local CL="$1"
             local PAYLOAD RESP
@@ -330,6 +553,7 @@ jobs:
             echo "$RESP" | grep -q '"code":[[:space:]]*200'
           }
 
+          # ─────── مرحله ۱: create_bundle ───────
           echo "📝 مرحله ۱/۳: ایجاد/ویرایش بسته (changelog خام)..."
           if create_bundle "$RAW_CL"; then
             echo "✅ بسته ساخته شد"
@@ -343,6 +567,7 @@ jobs:
             fi
           fi
 
+          # ─────── مرحله ۲: upload ───────
           echo "⬆️ مرحله ۲/۳: آپلود APK..."
           APK_SIZE_MB=$(( $(stat -c%s "$APK_PATH") / 1024 / 1024 ))
           echo "   حجم فایل: ${APK_SIZE_MB} مگابایت"
@@ -351,12 +576,19 @@ jobs:
             --form "=@${APK_PATH}" \
             "${BASE}/release-bundle/upload" 2>&1) || true
           echo "پاسخ upload APK: $UPLOAD_RESP"
-          if ! echo "$UPLOAD_RESP" | grep -q 'Successful'; then
+
+          # ✅ اصلاح اصلی: چک دقیق JSON با jq به‌جای grep 'Successful'
+          if echo "$UPLOAD_RESP" | jq -e '.results[0].state.isSuccess == true' > /dev/null 2>&1; then
+            echo "✅ APK آپلود شد (isSuccess=true)"
+          elif echo "$UPLOAD_RESP" | grep -qE '"isSuccess":\s*true|"value":\s*"Succeeded"|"Successful"'; then
+            echo "✅ APK آپلود شد (تشخیص با grep fallback)"
+          else
             echo "❌ خطا در آپلود APK"
+            echo "   پاسخ کامل: $UPLOAD_RESP"
             exit 1
           fi
-          echo "✅ APK آپلود شد"
 
+          # ─────── مرحله ۳: commit ───────
           echo "📤 مرحله ۳/۳: ارسال برای بررسی..."
           COMMIT_PAYLOAD='{"isManualPublish":false,"message":"انتشار خودکار از GitHub Actions"}'
           COMMIT_RESP=$(curl -sS --max-time 120 -X POST \
@@ -365,11 +597,19 @@ jobs:
             "${BASE}/release-bundle/commit" \
             -d "$COMMIT_PAYLOAD" 2>&1) || true
           echo "پاسخ commit: $COMMIT_RESP"
-          if ! echo "$COMMIT_RESP" | grep -q '"code":[[:space:]]*200'; then
+
+          if echo "$COMMIT_RESP" | grep -q '"code":[[:space:]]*200'; then
+            echo "✅ مایکت: ارسال برای بررسی انجام شد"
+          elif echo "$COMMIT_RESP" | grep -q 'MiddleOfAdminProcess'; then
+            echo "⚠️ مایکت: نسخه‌ای از قبل در صف بررسی است."
+            echo "   آپلود APK موفق بود ولی commit رد شد."
+            echo "   👉 صبر کنید تا بررسی تمام شود، سپس دوباره اجرا کنید."
+            exit 1
+          else
             echo "❌ خطا در commit"
+            echo "   پاسخ کامل: $COMMIT_RESP"
             exit 1
           fi
-          echo "✅ مایکت: ارسال برای بررسی انجام شد"
 
       - name: "3c) Report Myket result"
         if: always()
@@ -384,6 +624,14 @@ jobs:
             echo "✅ مایکت: موفق"
           else
             echo "⚠️ مایکت: ناموفق (نتیجه: $OUT)"
+            echo "   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "   💡 اگر خطای 'MiddleOfAdminProcess' دیدید:"
+            echo "      نسخه‌ای در صف بررسی است. صبر کنید."
+            echo "   💡 اگر خطای 'Unauthorized' دیدید:"
+            echo "      توکن MYKET_ACCESS_TOKEN را در GitHub Secrets تجدید کنید."
+            echo "   💡 اگر خطای 'APK' دیدید:"
+            echo "      به لاگ بالاتر نگاه کنید — exact JSON چاپ شده."
+            echo "   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           fi
 
       # ═══════════════════════════════════════════════════════
@@ -419,9 +667,7 @@ jobs:
           from telethon.errors import MessageNotModifiedError
           from telethon.tl.types import PeerChannel, PeerChat, PeerUser
 
-          # ═══ تاریخ شمسی ═══
           def gregorian_to_jalali(gy, gm, gd):
-              """تبدیل تاریخ میلادی به شمسی بدون کتابخانهٔ خارجی"""
               g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
               gy2 = gy + 1 if gm > 2 else gy
               days = (355666 + (365 * gy) + ((gy2 + 3) // 4) - ((gy2 + 99) // 100)
@@ -461,7 +707,6 @@ jobs:
 
           apk_size = f"{os.path.getsize(file_path) / (1024*1024):.1f} MB"
 
-          # ⏰ زمان تهران + تاریخ شمسی
           tehran_tz = timezone(timedelta(hours=3, minutes=30))
           now_tehran = datetime.now(tehran_tz)
           jy, jm, jd = gregorian_to_jalali(now_tehran.year, now_tehran.month, now_tehran.day)
@@ -512,7 +757,6 @@ jobs:
               return fid
 
           def is_old_release_message(message, bot_id):
-              # در گروه: پیام‌های خود ربات. در کانال: فرستنده خود کانال است، پس فایل APK دبیره را هم می‌شناسیم.
               if extract_sender_id(message) == bot_id:
                   return True
               f = getattr(message, 'file', None)
@@ -524,7 +768,6 @@ jobs:
               user_client = TelegramClient(StringSession(user_session), api_id, api_hash)
 
               await bot_client.start(bot_token=bot_token)
-              # connect به‌جای start: اگر نشست منقضی باشد در CI منتظر ورودی نمی‌ماند و خطای روشن می‌دهد
               await user_client.connect()
               try:
                   if not await user_client.is_user_authorized():
@@ -552,7 +795,6 @@ jobs:
                   )
                   print(f"✅ ارسال شد (id={sent_message.id})")
 
-                  # ارسال موفق بود؛ از اینجا به بعد خطای پاک‌سازی یا پین نباید کل مرحله را «ناموفق» کند
                   if old_message_ids:
                       print(f"\n🗑️ حذف {len(old_message_ids)} پیام قدیمی...")
                       deleted_count = 0
@@ -604,8 +846,6 @@ jobs:
 
       # ═══════════════════════════════════════════════════════
       # ۵) مخزن مقصد (GitHub Release)
-      #    اول Release جدید ساخته می‌شود، بعد قدیمی‌ها پاک می‌شوند
-      #    (قبلاً برعکس بود: اگر ساخت شکست می‌خورد، هیچ Release ای نمی‌ماند)
       # ═══════════════════════════════════════════════════════
       - name: "5a) Secondary repo — skip (same version)"
         if: steps.state.outputs.last_github == steps.state.outputs.current_version
@@ -819,7 +1059,6 @@ jobs:
 
       # ═══════════════════════════════════════════════════════
       # ۷) ذخیرهٔ فایل وضعیت (state)
-      #    فقط وقتی وضعیت اولیه درست خوانده شده؛ وگرنه فایل وضعیت با مقدار خالی پاک می‌شد
       # ═══════════════════════════════════════════════════════
       - name: "7) Save upload state"
         if: always() && steps.state.outcome == 'success'
@@ -833,6 +1072,7 @@ jobs:
           TELEGRAM_OUTCOME: ${{ steps.telegram.outcome }}
           BAZAAR_RAW_OUTCOME: ${{ steps.bazaar_raw.outcome }}
           BAZAAR_CLEAN_OUTCOME: ${{ steps.bazaar_clean.outcome }}
+          BAZAAR_DRAFT_OUTCOME: ${{ steps.bazaar_draft.outcome }}
           MYKET_OUTCOME: ${{ steps.myket.outcome }}
           GITHUB_OUTCOME: ${{ steps.github_release.outcome }}
         run: |
@@ -844,7 +1084,7 @@ jobs:
           NEW_GITHUB="$LAST_GITHUB"
 
           [ "$TELEGRAM_OUTCOME" = "success" ] && { NEW_TELEGRAM="$CURRENT_VERSION"; echo "📝 تلگرام → $CURRENT_VERSION"; }
-          if [ "$BAZAAR_RAW_OUTCOME" = "success" ] || [ "$BAZAAR_CLEAN_OUTCOME" = "success" ]; then
+          if [ "$BAZAAR_RAW_OUTCOME" = "success" ] || [ "$BAZAAR_CLEAN_OUTCOME" = "success" ] || [ "$BAZAAR_DRAFT_OUTCOME" = "success" ]; then
             NEW_BAZAAR="$CURRENT_VERSION"; echo "📝 کافه‌بازار → $CURRENT_VERSION"
           fi
           [ "$MYKET_OUTCOME" = "success" ] && { NEW_MYKET="$CURRENT_VERSION"; echo "📝 مایکت → $CURRENT_VERSION"; }
@@ -866,7 +1106,6 @@ jobs:
           echo "$STATE_JSON" > /tmp/state.json
           base64 -w 0 /tmp/state.json > /tmp/state_b64.txt
 
-          # حداکثر ۳ تلاش (اگر هم‌زمان فایل عوض شده باشد sha قدیمی می‌شود)
           for attempt in 1 2 3; do
             FILE_SHA=$(curl -sS --retry 3 \
               -H "Authorization: token $DESTINATION_TOKEN" \
@@ -902,8 +1141,7 @@ jobs:
           exit 1
 
       # ═══════════════════════════════════════════════════════
-      # ۸) خلاصهٔ نهایی؛ اگر یک مقصد شکست خورده باشد، اجرا قرمز می‌شود
-      #    (قبلاً با continue-on-error همه‌چیز سبز نشان داده می‌شد حتی اگر آپلود نشده بود)
+      # ۸) خلاصهٔ نهایی
       # ═══════════════════════════════════════════════════════
       - name: "8) Final status"
         if: always()
@@ -917,6 +1155,7 @@ jobs:
           TG_OUT: ${{ steps.telegram.outcome }}
           BZ_RAW: ${{ steps.bazaar_raw.outcome }}
           BZ_CLEAN: ${{ steps.bazaar_clean.outcome }}
+          BZ_DRAFT: ${{ steps.bazaar_draft.outcome }}
           MK_OUT: ${{ steps.myket.outcome }}
           GH_OUT: ${{ steps.github_release.outcome }}
         run: |
@@ -928,7 +1167,7 @@ jobs:
             echo "|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          report() {  # نام، نسخهٔ قبلی، نتیجه
+          report() {
             local name="$1" last="$2" out="$3" label
             if [ -n "$CURRENT" ] && [ "$last" = "$CURRENT" ]; then label="⏭️ رد شد (قبلاً منتشر شده)"
             elif [ "$out" = "success" ]; then label="✅ موفق"
@@ -947,6 +1186,7 @@ jobs:
 
           BZ_OUT="$BZ_RAW"
           [ "$BZ_RAW" = "failure" ] && BZ_OUT="$BZ_CLEAN"
+          [ "$BZ_OUT" = "failure" ] && BZ_OUT="$BZ_DRAFT"
 
           report "تلگرام" "$TG_LAST" "$TG_OUT"
           report "کافه‌بازار" "$BZ_LAST" "$BZ_OUT"
