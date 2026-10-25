@@ -205,6 +205,205 @@
                 android:textSize="30sp"
                 android:textIsSelectable="true"/>
 
+            <!-- ترجمهٔ زنده: دکمه + کادر اضافه (با لمس دکمه باز و بسته می‌شود) -->
+            <Button
+                android:id="@+id/btnLiveTranslate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="0dp"
+                android:textSize="11sp"
+                android:text="ترجمه زنده"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent" />
+
+            <LinearLayout
+                android:id="@+id/liveTranslatePanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="6dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="متن تبدیل‌شده (با فونت پیش‌فرض اپلیکیشن)"
+                    android:textColor="?attr/appSecondaryText"
+                    android:textSize="11sp"
+                    android:textDirection="rtl" />
+
+                <TextView
+                    android:id="@+id/liveConvertedText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
+                    android:padding="12dp"
+                    android:background="?attr/appSurface"
+                    android:textColor="?attr/appText"
+                    android:textSize="24sp"
+                    android:textIsSelectable="true" />
+
+                <TextView
+                    android:id="@+id/liveDetectInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:textColor="?attr/appSecondaryText"
+                    android:textSize="11sp"
+                    android:textDirection="rtl" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="8dp"
+                    android:text="نمایش ترجمه:"
+                    android:textColor="?attr/appText"
+                    android:textSize="12sp"
+                    android:textDirection="rtl" />
+
+                <RadioGroup
+                    android:id="@+id/liveLangGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/liveLangBoth"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:checked="true"
+                        android:text="هر دو"
+                        android:textColor="?attr/appText"
+                        android:textSize="12sp" />
+
+                    <RadioButton
+                        android:id="@+id/liveLangFa"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="فارسی"
+                        android:textColor="?attr/appText"
+                        android:textSize="12sp" />
+
+                    <RadioButton
+                        android:id="@+id/liveLangEn"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="انگلیسی"
+                        android:textColor="?attr/appText"
+                        android:textSize="12sp" />
+                </RadioGroup>
+
+                <LinearLayout
+                    android:id="@+id/liveFaBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="6dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="ترجمهٔ فارسی (با فونت پیش‌فرض گوشی)"
+                        android:textColor="?attr/appSecondaryText"
+                        android:textSize="11sp"
+                        android:textDirection="rtl" />
+
+                    <TextView
+                        android:id="@+id/liveFaText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:padding="12dp"
+                        android:background="?attr/appSurface"
+                        android:textColor="?attr/appText"
+                        android:textSize="16sp"
+                        android:textDirection="rtl"
+                        android:textIsSelectable="true" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/liveEnBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="6dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="ترجمهٔ انگلیسی (با فونت پیش‌فرض گوشی)"
+                        android:textColor="?attr/appSecondaryText"
+                        android:textSize="11sp"
+                        android:textDirection="rtl" />
+
+                    <TextView
+                        android:id="@+id/liveEnText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:padding="12dp"
+                        android:background="?attr/appSurface"
+                        android:textColor="?attr/appText"
+                        android:textSize="16sp"
+                        android:textDirection="ltr"
+                        android:textIsSelectable="true" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnLiveOnline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="ترجمهٔ آنلاین تقریبی (هوش مصنوعی)"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent" />
+
+                <LinearLayout
+                    android:id="@+id/liveOnlineBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="6dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="ترجمهٔ ماشینی تقریبی و بدون منبع؛ ممکن است غلط باشد. متن برای ترجمه به سرور فرستاده می‌شود."
+                        android:textColor="?attr/appSecondaryText"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textDirection="rtl" />
+
+                    <TextView
+                        android:id="@+id/liveOnlineText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:padding="12dp"
+                        android:background="?attr/appSurface"
+                        android:textColor="?attr/appText"
+                        android:textSize="16sp"
+                        android:textDirection="firstStrong"
+                        android:textIsSelectable="true" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/liveNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:textColor="?attr/appSecondaryText"
+                    android:textSize="10sp"
+                    android:textDirection="rtl" />
+            </LinearLayout>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
