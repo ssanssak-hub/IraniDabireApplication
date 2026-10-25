@@ -110,7 +110,8 @@ object UpdateAutoCheck {
         else
             "نسخهٔ ${TehranTime.faDigits(info.latestVersion)} در دسترس است"
 
-        val url = info.releaseUrl.ifBlank { "https://ssanssak.ir" }
+        // اگر برنامه از فروشگاه نصب شده، اعلان به صفحهٔ برنامه در همان فروشگاه می‌رود (نه APK مستقیم)
+        val url = StoreLinks.pageUrl(c) ?: info.releaseUrl.ifBlank { "https://ssanssak.ir" }
         val open = PendingIntent.getActivity(
             c, NOTIFICATION_ID,
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

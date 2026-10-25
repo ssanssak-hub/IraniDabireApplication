@@ -217,14 +217,21 @@ object ThemeManager {
     }
 
     fun showThemeDownloadInfo(activity: Activity) {
-        val url = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
+        // برنامه از فروشگاه نصب شده؟ پس به صفحهٔ برنامه در همان فروشگاه می‌رویم، نه پیوند مستقیم
+        val store = StoreLinks.detect(activity)
+        val storeUrl = StoreLinks.pageUrl(store)
+        val url = storeUrl ?: "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
+        val message = if (storeUrl != null)
+            "تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. " +
+            "برای دریافت نسخه‌های جدید، صفحهٔ برنامه را در ${store.faName} باز کنید."
+        else
+            "تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. " +
+            "برای دریافت فایل‌ها و نسخه‌های جدید، صفحهٔ رسمی پروژه را باز کنید."
+        val openLabel = if (storeUrl != null) "باز کردن صفحهٔ برنامه در ${store.faName}" else "باز کردن صفحهٔ دانلود"
         AlertDialog.Builder(activity)
             .setTitle("دانلود تم")
-            .setMessage(
-                "تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. " +
-                "برای دریافت فایل‌ها و نسخه‌های جدید، صفحهٔ رسمی پروژه را باز کنید."
-            )
-            .setPositiveButton("باز کردن صفحهٔ دانلود") { _, _ ->
+            .setMessage(message)
+            .setPositiveButton(openLabel) { _, _ ->
                 runCatching {
                     activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }

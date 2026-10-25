@@ -35,7 +35,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
 
     // ---- اطلاعات و بروزرسانی ----
     WEB_VERSION("web_version", "نسخه وب اپلیکیشن", GROUP_INFO),
-    WEBSITE("website", "سایت سازنده و دانلود نسخه‌ها", GROUP_INFO),
+    WEBSITE("website", "سازندگان و مخلفات", GROUP_INFO),
     ABOUT_APP("about_app", "درباره اپلیکیشن", GROUP_INFO),
     UPDATE("update", "استعلام نسخه جدید", GROUP_INFO),
     CHANGELOG("changelog", "تغییرات نسخه", GROUP_INFO),

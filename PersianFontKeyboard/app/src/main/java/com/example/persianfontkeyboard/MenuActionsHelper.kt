@@ -24,7 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 
 /**
- * اکشن‌های منوی کناری: درباره، سایت، بروزرسانی، اشتراک‌گذاری، بازخورد.
+ * اکشن‌های منوی کناری: درباره، سازندگان و مخلفات، بروزرسانی، اشتراک‌گذاری، بازخورد.
  * دیالوگ‌ها کارت‌محور و هم‌سبک با ChangelogHelper هستند.
  */
 object MenuActionsHelper {
@@ -88,7 +88,7 @@ object MenuActionsHelper {
     }
 
     /** ردیف عنوان «برچسب: مقدار» که در کارت‌های اطلاعاتی استفاده می‌شود. */
-    private fun infoRow(context: Context, label: String, value: String): View =
+    private fun infoRow(context: Context, label: String, value: String, ltr: Boolean = false): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -98,7 +98,9 @@ object MenuActionsHelper {
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
             addView(
-                text(context, value, 13f, bold = true),
+                text(context, value, 13f, bold = true).apply {
+                    if (ltr) textDirection = View.TEXT_DIRECTION_LTR
+                },
                 LinearLayout.LayoutParams(0, -2, 1.2f).apply { marginStart = dp(context, 8) }
             )
         }
@@ -165,7 +167,7 @@ object MenuActionsHelper {
             }
         }
 
-    /** ★ کارت لینک کلیک‌پذیر (برای سایت و گیت‌هاب). */
+    /** ★ کارت لینک کلیک‌پذیر (نشان گرد + عنوان + توضیح + نشانی) — راست‌چین. */
     private fun linkCard(
         context: Context,
         emoji: String,
@@ -174,65 +176,66 @@ object MenuActionsHelper {
         description: String,
         onClick: () -> Unit
     ): View = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
         background = GradientDrawable().apply {
             setColor(ColorUtils.setAlphaComponent(primary(context), 20))
-            cornerRadius = dp(context, 16).toFloat()
+            cornerRadius = dp(context, 18).toFloat()
             setStroke(dp(context, 1), ColorUtils.setAlphaComponent(primary(context), 46))
         }
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
 
-        // ردیف بالا: ایموجی + عنوان + فلش
+        // نشان گرد با ایموجی (سمت راست)
+        addView(
+            text(context, emoji, 20f, rtl = false).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(ColorUtils.setAlphaComponent(primary(context), 40))
+                }
+            },
+            LinearLayout.LayoutParams(dp(context, 44), dp(context, 44))
+        )
+
+        // ستون متن: عنوان، توضیح، نشانی
         addView(
             LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(context, 12), 0, dp(context, 8), 0)
+
+                addView(text(context, title, 13.5f, bold = true, color = primary(context)))
+
+                if (description.isNotEmpty()) {
+                    addView(
+                        text(context, description, 11f, color = secondary(context)).apply {
+                            setPadding(0, dp(context, 3), 0, 0)
+                        }
+                    )
+                }
 
                 addView(
-                    text(context, emoji, 18f, rtl = false).apply {
-                        gravity = Gravity.CENTER
-                    },
-                    LinearLayout.LayoutParams(dp(context, 30), -2)
-                )
-
-                addView(
-                    text(context, title, 13f, bold = true, color = primary(context)),
-                    LinearLayout.LayoutParams(0, -2, 1f)
-                )
-
-                addView(
-                    text(context, "↗", 15f, bold = true, color = primary(context), rtl = false).apply {
-                        gravity = Gravity.CENTER
-                    },
-                    LinearLayout.LayoutParams(-2, -2)
+                    text(context, url, 11f, color = onSurface(context)).apply {
+                        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                        setPadding(0, dp(context, 6), 0, 0)
+                        textDirection = View.TEXT_DIRECTION_LTR
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                    }
                 )
             },
-            LinearLayout.LayoutParams(-1, -2)
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        // لینک
+        // فلش (سمت چپ)
         addView(
-            text(context, url, 11.5f, color = onSurface(context)).apply {
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-                setPadding(0, dp(context, 8), 0, 0)
-                textDirection = View.TEXT_DIRECTION_LTR
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            text(context, "↖", 16f, bold = true, color = primary(context), rtl = false).apply {
+                gravity = Gravity.CENTER
             },
-            LinearLayout.LayoutParams(-1, -2)
+            LinearLayout.LayoutParams(-2, -2)
         )
-
-        // توضیح
-        if (description.isNotEmpty()) {
-            addView(
-                text(context, description, 11f, color = secondary(context)).apply {
-                    setPadding(0, dp(context, 4), 0, 0)
-                },
-                LinearLayout.LayoutParams(-1, -2)
-            )
-        }
     }
 
     // =========================== کارت پایه دیالوگ ===========================
@@ -369,35 +372,122 @@ object MenuActionsHelper {
         }
     }
 
-    // =========================== درباره سازنده ===========================
+    // =========================== اطلاعات سازنده و نرم‌افزار ===========================
+
+    /** سال‌های حق نشر (میلادی / شمسی) — سال نخستین انتشار. */
+    private const val COPYRIGHT_YEARS = "۲۰۲۶ / ۱۴۰۵"
+
+    private fun thinDivider(context: Context): View = View(context).apply {
+        setBackgroundColor(ColorUtils.setAlphaComponent(onSurface(context), 28))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+            topMargin = dp(context, 8)
+            bottomMargin = dp(context, 8)
+        }
+    }
 
     fun showAboutDeveloperDialog(activity: Activity) {
         lateinit var shell: Shell
         shell = buildShell(
             activity = activity,
             emoji = "👤",
-            title = "درباره سازنده",
-            subtitle = "اطلاعات نرم‌افزار"
+            title = "اطلاعات سازنده و نرم‌افزار",
+            subtitle = activity.getString(R.string.app_name)
+        )
+        // همهٔ محتوای این کارت راست‌چین است
+        shell.body.layoutDirection = View.LAYOUT_DIRECTION_RTL
+
+        // ─── چیپ‌های کوتاه ───
+        shell.body.addView(
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                val gap = dp(activity, 4)
+                listOf(
+                    "نسخه ${TehranTime.faDigits(AppInfo.fullVersion)}",
+                    "رایگان",
+                    "بدون تبلیغ"
+                ).forEach { label ->
+                    addView(
+                        scriptChip(activity, label),
+                        LinearLayout.LayoutParams(-2, -2).apply { setMargins(gap, 0, gap, 0) }
+                    )
+                }
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 6) }
         )
 
-        shell.body.addView(infoRow(activity, "سازنده", DEVELOPER_NAME))
-        shell.body.addView(infoRow(activity, "نسخه", AppInfo.fullVersion))
-        shell.body.addView(paragraph(activity, "این نرم‌افزار توسط $DEVELOPER_NAME ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است."))
+        // ─── کارت ۱: سازنده ───
+        shell.body.addView(sectionHeader(activity, "🧑‍💻", "سازنده"))
+        val creatorCard = cardContainer(activity)
+        creatorCard.addView(infoRow(activity, "نام سازنده", DEVELOPER_NAME))
+        creatorCard.addView(thinDivider(activity))
+        creatorCard.addView(infoRow(activity, "ایمیل پشتیبانی", FEEDBACK_EMAIL, ltr = true))
+        shell.body.addView(creatorCard, LinearLayout.LayoutParams(-1, -2))
+
+        // ─── کارت ۲: نرم‌افزار ───
+        shell.body.addView(sectionHeader(activity, "📱", "نرم‌افزار"))
+        val appCard = cardContainer(activity)
+        appCard.addView(infoRow(activity, "نام نرم‌افزار", activity.getString(R.string.app_name)))
+        appCard.addView(thinDivider(activity))
+        appCard.addView(infoRow(activity, "نسخه", TehranTime.faDigits(AppInfo.fullVersion)))
+        appCard.addView(thinDivider(activity))
+        appCard.addView(infoRow(activity, "شناسهٔ بسته", StoreLinks.PACKAGE_ID, ltr = true))
+        appCard.addView(thinDivider(activity))
+        appCard.addView(infoRow(activity, "پلتفرم", "اندروید ۷ و بالاتر"))
+        shell.body.addView(appCard, LinearLayout.LayoutParams(-1, -2))
+
+        // ─── حق نشر ───
+        shell.body.addView(
+            text(
+                activity,
+                "این نرم‌افزار توسط $DEVELOPER_NAME ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است. " +
+                    "هرگونه کپی‌برداری، بازنشر یا استفادهٔ تجاری بدون اجازهٔ کتبی سازنده ممنوع است.",
+                11.5f,
+                color = secondary(activity)
+            ).apply {
+                setLineSpacing(0f, 1.35f)
+                setPadding(dp(activity, 2), dp(activity, 14), dp(activity, 2), dp(activity, 4))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        shell.body.addView(
+            text(
+                activity,
+                "© $COPYRIGHT_YEARS  •  $DEVELOPER_NAME",
+                12f,
+                bold = true,
+                color = primary(activity),
+                rtl = false
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(activity, 6), 0, dp(activity, 2))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        shell.body.addView(
+            text(activity, "کلیهٔ حقوق محفوظ است.", 11f, color = secondary(activity)).apply {
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
         shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
 
         MainMenuApply.show(shell.dialog, MenuTarget.ABOUT_DEV)
     }
 
-    // =========================== سایت سازنده و دانلود ===========================
+    // =========================== سازندگان و مخلفات ===========================
 
     fun showWebsiteDialog(activity: Activity) {
         lateinit var shell: Shell
         shell = buildShell(
             activity = activity,
             emoji = "🌐",
-            title = "سایت سازنده و دانلود",
-            subtitle = "نسخه‌های دیگر اپلیکیشن"
+            title = activity.getString(R.string.menu_creators_title),
+            subtitle = activity.getString(R.string.website_dialog_subtitle)
         )
+        shell.body.layoutDirection = View.LAYOUT_DIRECTION_RTL
 
         // ─────────────── متن معرفی ───────────────
         shell.body.addView(
@@ -408,41 +498,25 @@ object MenuActionsHelper {
                 color = secondary(activity)
             ).apply {
                 setLineSpacing(0f, 1.3f)
-                setPadding(0, dp(activity, 4), 0, dp(activity, 8))
+                setPadding(0, dp(activity, 4), 0, dp(activity, 10))
             },
             LinearLayout.LayoutParams(-1, -2)
         )
 
-        // ─────────────── بخش ۱: وب‌سایت ───────────────
-        shell.body.addView(
-            sectionHeader(
-                activity,
-                "🌐",
-                activity.getString(R.string.website_dialog_website_header)
-            )
-        )
-
+        // ─────────────── نسخه وب اپلیکیشن ───────────────
         shell.body.addView(
             linkCard(
                 context = activity,
-                emoji = "🔗",
+                emoji = "🖥",
                 title = activity.getString(R.string.website_dialog_website_title),
-                url = WEBSITE_URL,
+                url = WEBSITE_URL.removePrefix("https://"),
                 description = activity.getString(R.string.website_dialog_website_desc),
                 onClick = { openUrl(activity, WEBSITE_URL) }
             ),
-            LinearLayout.LayoutParams(-1, -2)
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
         )
 
-        // ─────────────── بخش ۲: گیت‌هاب ───────────────
-        shell.body.addView(
-            sectionHeader(
-                activity,
-                "📦",
-                activity.getString(R.string.website_dialog_github_header)
-            )
-        )
-
+        // ─────────────── مخزن اپلیکیشن در گیت‌هاب ───────────────
         shell.body.addView(
             linkCard(
                 context = activity,
@@ -810,14 +884,24 @@ object MenuActionsHelper {
         if (info.fileSize > 0) {
             shell.body.addView(infoRow(activity, "حجم فایل", UpdateChecker.formatFileSize(info.fileSize)))
         }
-        shell.body.addView(paragraph(activity, "نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ نسخهٔ جدید را از فروشگاهی که برنامه را از آن گرفته‌اید یا از صفحهٔ دانلود دریافت کنید."))
+        val store = StoreLinks.detect(activity)
+        val storeUrl = StoreLinks.pageUrl(store)
+        shell.body.addView(
+            paragraph(
+                activity,
+                if (storeUrl != null)
+                    "نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ برای بروزرسانی، صفحهٔ برنامه را در ${store.faName} باز کنید."
+                else
+                    "نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ نسخهٔ جدید را از فروشگاهی که برنامه را از آن گرفته‌اید یا از صفحهٔ دانلود دریافت کنید."
+            )
+        )
 
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = "باز کردن صفحهٔ دانلود",
+            primaryLabel = if (storeUrl != null) "باز کردن صفحهٔ برنامه در ${store.faName}" else "باز کردن صفحهٔ دانلود",
             onPrimary = {
                 shell.dialog.dismiss()
-                openUrl(activity, info.releaseUrl.ifEmpty { WEBSITE_URL })
+                openUrl(activity, storeUrl ?: info.releaseUrl.ifEmpty { WEBSITE_URL })
             },
             secondaryLabel = "بعداً",
             onSecondary = { shell.dialog.dismiss() }
@@ -836,11 +920,27 @@ object MenuActionsHelper {
 
     // =========================== اشتراک‌گذاری ===========================
 
+    /**
+     * متن اشتراک: اگر برنامه از مایکت / کافه‌بازار / گوگل‌پلی نصب شده باشد، فقط پیوند صفحهٔ
+     * برنامه در همان فروشگاه (با نام فروشگاه) فرستاده می‌شود. هیچ پیوند نصب یا دانلود مستقیمی
+     * در متن نیست؛ برای نصب‌های دیگر هم فقط «نسخه وب اپلیکیشن» معرفی می‌شود.
+     */
+    private fun buildShareText(activity: Activity): String {
+        val intro = "دبیره ایرانی؛ کیبورد و واژه‌پرداز دبیره‌های باستانی و نوین ایرانی"
+        val store = StoreLinks.detect(activity)
+        val storeUrl = StoreLinks.pageUrl(store)
+        return if (storeUrl != null) {
+            "$intro\n\nدریافت از ${store.faName}:\n$storeUrl"
+        } else {
+            "$intro\n\nنسخه وب اپلیکیشن:\n$WEBSITE_URL"
+        }
+    }
+
     fun shareApp(activity: Activity) {
-        val shareText = "دبیره ایرانی؛ کیبورد دبیره‌های باستانی و نوین ایرانی:\n$WEBSITE_URL"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, shareText)
+            putExtra(Intent.EXTRA_SUBJECT, "دبیره ایرانی")
+            putExtra(Intent.EXTRA_TEXT, buildShareText(activity))
         }
         try {
             activity.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری برنامه"))
