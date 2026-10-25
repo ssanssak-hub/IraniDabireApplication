@@ -133,6 +133,58 @@ object IraniDabireh {
         v("Κ", "ɪ̄, ɪː", "ای، ی", expl = "واکهٔ اِ پیشین کشیده")
         // -------------------------------------------
 
+        // ----- حروف ویژهٔ دبیره ایرانی برای زبان‌شناسی -----
+        // این چهار حرف معادلی در خط‌های دیگر ندارند و فقط در جدول می‌آیند؛ در هیچ تبدیلی به کار نمی‌روند
+        // (فهرست‌شان در [LINGUISTIC_ONLY] است تا تبدیل معکوس هم از آن‌ها استفاده نکند).
+        pending = "حروف ویژهٔ دبیره ایرانی (زبان‌شناسی؛ در تبدیل به کار نمی‌روند)"
+        c("\u029C", "(t)", "ت", expl = "ت ناخوانا، کاربرد در زبان‌شناسی")
+        c("\u0283", "(r)", "ر", expl = "ر ناخوانا، کاربرد در زبان‌شناسی")
+        c("\u044B", "(n)", "ن", expl = "ن ناخوانا، کاربرد در زبان‌شناسی")
+        c("\u0265", "mb", "مب", expl = "کاربرد در زبان‌شناسی")
+
+        // ----- نشانه‌های ویژهٔ پارسی باستان (معادل دبیره ایرانیِ نشانه‌های هجایی) -----
+        pending = "معادل نشانه‌های ویژهٔ پارسی باستان"
+        fun op(key: String, latin: String, arabic: String, cp: Int) =
+            add(key, latin, arabic, "هجا – معادل نشانهٔ پارسی باستان U+" + String.format(Locale.US, "%04X", cp) + " ($latin)", EMPTY_NAME)
+        op("\u1FCA", "ku", "کُ", 0x103A4)
+        op("\u1F6C", "gu", "گُ", 0x103A6)
+        op("\u1F3E", "ji", "جِ", 0x103AA)
+        op("\u026E", "tu", "تُ", 0x103AC)
+        op("\u01BF", "di", "دِ", 0x103AE)
+        op("\u04ED", "du", "دُ", 0x103AF)
+        op("\u1F9D", "nu", "نُ", 0x103B5)
+        op("\u0563", "mi", "مِ", 0x103B7)
+        op("\u039E", "mu", "مُ", 0x103B8)
+        op("\u1FB3", "vi", "وِ", 0x103BB)
+        op("\u0438", "ru", "رُ", 0x103BD)
+        op("\u1F88", "\u00E7", "—", 0x103C2)
+
+        // ----- نشانه‌های ویژهٔ اوستایی -----
+        pending = "معادل نشانه‌های ویژهٔ اوستایی"
+        fun av(key: String, latin: String, arabic: String, cp: Int, vowel: Boolean = false) =
+            add(
+                key, latin, arabic,
+                typed(if (vowel) "مصوت" else "صامت", "معادل نشانهٔ اوستایی U+" + String.format(Locale.US, "%04X", cp) + " ($latin)"),
+                EMPTY_NAME
+            )
+        av("\u0490", "\u00E5", "—", 0x10B02, vowel = true)
+        av("\u0407", "\u0101\u030A", "—", 0x10B03, vowel = true)
+        av("\u0548", "\u0105", "—", 0x10B04, vowel = true)
+        av("\u056C", "\u0105\u0307", "—", 0x10B05, vowel = true)
+        av("\u1F03", "x\u02B8", "—", 0x10B12)
+        av("\u03E3", "x\u1D5B", "—", 0x10B13)
+        av("\u01BD", "\u0121", "—", 0x10B15)
+        av("\u04C6", "\u1E6F", "—", 0x10B1D)
+        av("\u04F3", "\u014B\u02B8", "—", 0x10B23)
+        av("\u1F9E", "\u014B\u1D5B", "—", 0x10B24)
+        av("\u028D", "\u0144", "—", 0x10B26)
+        av("\u0503", "\u1E47", "—", 0x10B27)
+        av("\u056E", "m\u0328", "—", 0x10B29)
+        av("\u057B", "\u1E8F", "—", 0x10B2A)
+        av("\u1FE4", "\u0161\u0301", "—", 0x10B33)
+        av("\u021D", "\u1E63\u030C", "—", 0x10B34)
+        av("\u1FB2", "y", "ی", 0xFBCE)
+
         val faDigits = "۰۱۲۳۴۵۶۷۸۹"
         val arDigits = "٠١٢٣٤٥٦٧٨٩"
         fun digitArabic(d: Int): String = "${faDigits[d]}، ${arDigits[d]}"
@@ -195,6 +247,84 @@ object IraniDabireh {
     /** کلید همهٔ کاراکترهایی که همین الان در جدول دبیره ایرانی هستند (خودکار از [entries] ساخته می‌شود). */
     private val validKeys: Set<String> by lazy { entries.map { it.key }.toSet() }
 
+    /**
+     * حروف مخصوص زبان‌شناسی که فقط در جدول دبیره ایرانی می‌آیند و در هیچ تبدیلی
+     * (لاتین ← ایرانی، معکوس، دبیره‌های باستانی ← ایرانی) به کار نمی‌روند.
+     */
+    val LINGUISTIC_ONLY: Set<String> = setOf("\u029C", "\u0283", "\u044B", "\u0265")
+
+    // ---------------------------------------------------------------------------------
+    // معادل دبیره ایرانی برای نشانه‌های پارسی باستان و اوستایی (ستون «دبیره ایرانی» و تبدیل معکوس)
+    //
+    // هر نشانه دقیقاً یک کاراکتر دبیره ایرانی دارد (مثلاً 𐎲 ba ← b، 𐎭 da ← d، 𐎮 di ← ƿ، 𐎯 du ← ӭ).
+    // نشانه‌هایی که اینجا نیستند از ستون «لاتین» جدول و قواعد [equivalentFor] ساخته می‌شوند.
+    // توجه: این جدول‌ها فقط برای «نشانهٔ باستانی ← دبیره ایرانی» است؛ تبدیل لاتین ← پارسی باستان/اوستایی
+    // در [ScriptConverter] دست‌نخورده مانده است.
+    // ---------------------------------------------------------------------------------
+
+    private val OLD_PERSIAN_TO_IRANI: Map<Int, String> = mapOf(
+        // واکه‌های مستقل: ā/a ← a (آ)، i ← i، u ← u
+        0x103A0 to "a", 0x103A1 to "i", 0x103A2 to "u",
+        0x103A3 to "k", 0x103A4 to "\u1FCA",            // ka، ku
+        0x103A5 to "g", 0x103A6 to "\u1F6C",            // ga، gu
+        0x103A7 to "x", 0x103A8 to "c",                  // xa، ca
+        0x103A9 to "j", 0x103AA to "\u1F3E",            // ja، ji
+        0x103AB to "t", 0x103AC to "\u026E",            // ta، tu
+        0x103AD to "d", 0x103AE to "\u01BF", 0x103AF to "\u04ED",   // da، di، du
+        0x103B0 to "S",                                  // θa
+        0x103B1 to "p", 0x103B2 to "b", 0x103B3 to "f",  // pa، ba، fa
+        0x103B4 to "n", 0x103B5 to "\u1F9D",            // na، nu
+        0x103B6 to "m", 0x103B7 to "\u0563", 0x103B8 to "\u039E",   // ma، mi، mu
+        0x103B9 to "y",                                  // ya
+        0x103BA to "V", 0x103BB to "\u1FB3",            // va، vi
+        0x103BC to "r", 0x103BD to "\u0438",            // ra، ru
+        0x103BE to "l", 0x103BF to "s", 0x103C0 to "z",  // la، sa، za
+        0x103C1 to "o",                                  // ša
+        0x103C2 to "\u1F88",                            // ça
+        0x103C3 to "h",                                  // ha
+        // گونه‌های دیگر برخی نشانه‌ها (کتیبه‌های خشایارشا و بیستون)
+        0x1E85 to "a", 0x1EF2 to "a",                    // گونه‌های نشانهٔ a
+        0x1E84 to "\u039E",                             // گونه‌ای از mu
+        0x1EA0 to "y"                                    // y در بیستون
+    )
+
+    private val AVESTAN_TO_IRANI: Map<Int, String> = mapOf(
+        0x10B01 to "a",                                  // ā ← آ
+        0x10B02 to "\u0490", 0x10B03 to "\u0407",      // å، ā̊
+        0x10B04 to "\u0548", 0x10B05 to "\u056C",      // ą، ą̇
+        0x10B12 to "\u1F03", 0x10B13 to "\u03E3",      // xʸ، xᵛ
+        0x10B15 to "\u01BD",                            // ġ
+        0x10B1C to "Z",                                  // δ
+        0x10B1D to "\u04C6",                            // ṯ
+        0x10B23 to "\u04F3", 0x10B24 to "\u1F9E",      // ŋʸ، ŋᵛ
+        0x10B26 to "\u028D", 0x10B27 to "\u0503",      // ń، ṇ
+        0x10B29 to "\u056E",                            // m̨
+        0x10B2A to "\u057B",                            // ẏ
+        0x10B33 to "\u1FE4", 0x10B34 to "\u021D",      // š́، ṣ̌
+        0xFBCE to "\u1FB2"                              // حرف نوین اوستایی برای y
+    )
+
+    /**
+     * معادل دبیره ایرانیِ یک نشانهٔ باستانی (فقط پارسی باستان و اوستایی)، یا null اگر در جدول صریح نیست.
+     * نتیجه همیشه یک کاراکتر است.
+     */
+    fun ancientEquivalent(script: AncientScript, glyph: String): String? {
+        if (glyph.isEmpty() || glyph.codePointCount(0, glyph.length) != 1) return null
+        val cp = glyph.codePointAt(0)
+        return when (script) {
+            AncientScript.OLD_PERSIAN -> OLD_PERSIAN_TO_IRANI[cp]
+            AncientScript.AVESTAN -> AVESTAN_TO_IRANI[cp]
+            else -> null
+        }
+    }
+
+    /**
+     * ستون «دبیره ایرانی» برای یک سطر جدول: اگر نشانه در جدول صریح بود همان، وگرنه از ستون لاتین.
+     * در همهٔ این حالت‌ها ā برابر «آ» است (کاراکتر a دبیره ایرانی)، نه اَ کشیده.
+     */
+    fun equivalentForGlyph(script: AncientScript, glyph: String, latinCell: String): String =
+        ancientEquivalent(script, glyph) ?: equivalentFor(latinCell)
+
     private val SPLIT_CELL = Regex("[\\s/،,;|]+")
     private val PAREN_PART = Regex("\\([^)]*\\)")
 
@@ -230,7 +360,7 @@ object IraniDabireh {
             if (rawToken.isEmpty() || rawToken == "—" || rawToken == "-") continue
             // حرف بزرگ در جدول دبیره‌های دیگر سبکی است، ولی در دبیره ایرانی حرف بزرگ نشانهٔ دیگری است؛ پس کوچک می‌شود
             val token = rawToken.lowercase(Locale.ROOT)
-            val conv = try { convert(token, simplifyDiphthongs = false) } catch (_: Exception) { "" }
+            val conv = try { convert(token, simplifyDiphthongs = false, ancientA = true) } catch (_: Exception) { "" }
             val convOk = conv.isNotEmpty() && run {
                 var ok = true
                 var idx = 0
@@ -263,7 +393,13 @@ object IraniDabireh {
         "\u0259w" to "M",
         "aw" to "ν", // اضافه شده برای تبدیل aw به ν
         "ə\u0304" to "Ϊ", "ə\u02D0" to "Ϊ",
-        "ɪ\u0304" to "Κ", "ɪ\u02D0" to "Κ"
+        "ɪ\u0304" to "Κ", "ɪ\u02D0" to "Κ",
+        // حرف‌های ویژهٔ اوستایی (ترکیب‌های دو نویسه‌ای)
+        "x\u02B8" to "\u1F03", "x\u1D5B" to "\u03E3",            // xʸ، xᵛ
+        "\u014B\u02B8" to "\u04F3", "\u014B\u1D5B" to "\u1F9E", // ŋʸ، ŋᵛ
+        "m\u0328" to "\u056E",                                       // m̨
+        "\u0161\u0301" to "\u1FE4", "\u1E63\u030C" to "\u021D", // š́، ṣ̌
+        "\u0101\u030A" to "\u0407", "\u0105\u0307" to "\u056C"  // ā̊، ą̇
     )
 
     private val LATIN_SINGLE: Map<Char, String> = mapOf(
@@ -293,7 +429,11 @@ object IraniDabireh {
         '\u0295' to "*", '\u02BF' to "*", '\u2018' to "*",
         '\u02BE' to "P", '\'' to "P", '\u2019' to "P",
         '\u025F' to "G", '\u011D' to "G",
-        '\u02A7' to "c", '\u026B' to "L", '\u028E' to "L"
+        '\u02A7' to "c", '\u026B' to "L", '\u028E' to "L",
+        // حرف‌های ویژهٔ اوستایی
+        '\u00E5' to "\u0490", '\u0105' to "\u0548",               // å، ą
+        '\u1E6F' to "\u04C6", '\u0121' to "\u01BD",               // ṯ، ġ
+        '\u0144' to "\u028D", '\u1E47' to "\u0503", '\u1E8F' to "\u057B"  // ń، ṇ، ẏ
     )
 
     private val PERSIAN_TO_KEY: Map<Char, String> = mapOf(
@@ -330,8 +470,11 @@ object IraniDabireh {
      * [simplifyDiphthongs] = true: مصوت‌های مرکب با همان حالتی که نوشته شده‌اند (دو کاراکتر جدا) می‌آیند؛
      * مثلاً ei / ey ← «e» + «i» / «e» + «y».
      * [simplifyDiphthongs] = false: هر مصوت مرکب به کاراکتر یگانهٔ خودش می‌رود؛ مثلاً ei / ey ← E.
+     *
+     * [ancientA]: فقط برای ستون «دبیره ایرانی» جدول دبیره‌های دیگر. اگر true باشد ā (و aa و aː) برابر «آ» یعنی
+     * کاراکتر a دبیره ایرانی است. در تبدیل عادی لاتین ← ایرانی (false) ā همان اَ کشیدهٔ «@» می‌ماند.
      */
-    fun convert(text: String, simplifyDiphthongs: Boolean = false): String {
+    fun convert(text: String, simplifyDiphthongs: Boolean = false, ancientA: Boolean = false): String {
         if (text.isEmpty()) return ""
         val s = Normalizer.normalize(text, Normalizer.Form.NFC)
         val out = StringBuilder()
@@ -350,7 +493,7 @@ object IraniDabireh {
                     while (j < s.length && (isLatinChar(s[j]) || (j > i && isLatinInner(s[j])))) j++
                     // آپاستروف پایان واژه جزو واژه نیست
                     while (j > i + 1 && (s[j - 1] == '\'' || s[j - 1] == '\u2019' || s[j - 1] == '\u2018')) j--
-                    out.append(latinWord(s.substring(i, j), simplifyDiphthongs))
+                    out.append(latinWord(s.substring(i, j), simplifyDiphthongs, ancientA))
                     i = j
                 }
                 else -> {
@@ -372,13 +515,20 @@ object IraniDabireh {
         else -> c.toString()
     }
 
-    private fun latinWord(raw: String, simplifyDiphthongs: Boolean = false): String {
+    private fun latinWord(raw: String, simplifyDiphthongs: Boolean = false, ancientA: Boolean = false): String {
         val sb = StringBuilder()
         var i = 0
         while (i < raw.length) {
             if (i + 1 < raw.length) {
                 // بررسی ترکیب‌های دو حرفی بدون حساسیت به بزرگی/کوچکی
-                val k = LATIN_DIGRAPH[raw.substring(i, i + 2).lowercase(Locale.ROOT)]
+                val pair = raw.substring(i, i + 2).lowercase(Locale.ROOT)
+                // در دبیره‌های باستانی ā (aa، aː) همان «آ» است
+                if (ancientA && (pair == "aa" || pair == "a\u02D0")) {
+                    sb.append("a")
+                    i += 2
+                    continue
+                }
+                val k = LATIN_DIGRAPH[pair]
                 // با «ساده‌سازی مصوت‌های مرکب» ترکیب‌هایی مثل ei/ai/aw به کاراکتر یگانه نمی‌روند
                 if (k != null && !(simplifyDiphthongs && k in COMPOUND_VOWEL_KEYS)) {
                     sb.append(k)
@@ -387,6 +537,11 @@ object IraniDabireh {
                 }
             }
             val ch = raw[i]
+            if (ancientA && ch == '\u0101') {      // ā ← آ
+                sb.append("a")
+                i++
+                continue
+            }
             // بررسی تک حروف با حفظ حساسیت به بزرگی/کوچکی
             sb.append(LATIN_SINGLE[ch] ?: ch.toString())
             i++

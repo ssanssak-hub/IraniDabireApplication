@@ -459,7 +459,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     /** دبیره‌ی باستانیِ یک کدپوینت، یا null اگر نویسه‌ی باستانی نیست. */
     private fun scriptOf(cp: Int): AncientScript? = when (cp) {
         in 0x103A0..0x103DF -> AncientScript.OLD_PERSIAN
-        in 0x10B00..0x10B3F -> AncientScript.AVESTAN
+        in 0x10B00..0x10B3F, 0xFBCE -> AncientScript.AVESTAN
         in 0x10B40..0x10B5F -> AncientScript.INSCR_PARTHIAN
         in 0x10B60..0x10B7F -> AncientScript.INSCR_PAHLAVI
         in 0x10B80..0x10BAF -> AncientScript.PSALTER_PAHLAVI
@@ -823,6 +823,22 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         root.addView(persianOut)
 
+        // دبیره ایرانی: با فونت پیش‌فرض اپلیکیشن (همان فونت کادر بالا) کشیده می‌شود
+        root.addView(title("دبیره ایرانی").apply { setPadding(0, gap, 0, 0) })
+        val iraniOut = TextView(this).apply {
+            typeface = glyphFace
+            textSize = 20f
+            setTextIsSelectable(true)
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        root.addView(iraniOut)
+        val copyIraniBtn = Button(this).apply {
+            text = "کپی دبیره ایرانی"
+            textSize = 11f
+            minHeight = 0
+        }
+        root.addView(copyIraniBtn)
+
         val infoOut = TextView(this).apply {
             textSize = 11.5f
             setPadding(0, gap, 0, 0)
@@ -835,6 +851,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             latest = ScriptReverse.reverse(src.text.toString(), script)
             latinOut.text = if (allBox.isChecked) latest.latinAll else latest.latin
             persianOut.text = if (allBox.isChecked) latest.persianAll else latest.persian
+            iraniOut.text = latest.irani
             infoOut.text = buildString {
                 append("آوانویسی تقریبی است و املای تاریخی واژه را تضمین نمی‌کند.")
                 if (latest.ambiguous && !allBox.isChecked) append("\nبعضی نشانه‌ها چند خوانش دارند؛ «همهٔ خوانش‌ها» را روشن کنید.")
@@ -859,6 +876,8 @@ class ScriptConverterActivity : AppCompatActivity() {
             Toast.makeText(this, "$what کپی شد", Toast.LENGTH_SHORT).show()
         }
 
+        copyIraniBtn.setOnClickListener { copy(latest.irani, "متن دبیره ایرانی") }
+
         val scroll = ScrollView(this)
         scroll.addView(root)
         AlertDialog.Builder(this)
@@ -877,6 +896,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                     dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
                         copy(if (allBox.isChecked) latest.persianAll else latest.persian, "آوانویسی فارسی")
                     }
+
                 }
             }
             .show()

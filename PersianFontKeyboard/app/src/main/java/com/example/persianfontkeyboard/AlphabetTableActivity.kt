@@ -45,7 +45,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         /** عنوان ستون معادل دبیره ایرانی در جدول دبیره‌های دیگر. */
         const val IRAN_COLUMN_TITLE = "دبیره ایرانی"
 
-        const val COMMON_BOTTOM_NOTE = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. ستون «دبیره ایرانی» معادل هر نشانه را با دبیره ایرانی (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد و خودکار از جدول و قواعد دبیره ایرانی ساخته می‌شود. با لمس هر سطر، نشانه کپی می‌شود."
+        const val COMMON_BOTTOM_NOTE = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. ستون «دبیره ایرانی» معادل هر نشانه را با دبیره ایرانی (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد و در پارسی باستان و اوستایی برای هر نشانه فقط یک کاراکتر دارد. در این ستون ā برابر «آ» است (کاراکتر a دبیره ایرانی)؛ اما در تبدیل متن لاتین به دبیره ایرانی ā برابر اَ کشیده (@) است. با لمس هر سطر، نشانه کپی می‌شود."
     }
 
     private lateinit var content: LinearLayout
@@ -302,7 +302,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 content.addView(
                     buildRow(
                         e.display, e.latin, e.persian, e.note, header = false, cp = e.text,
-                        iran = if (script == AncientScript.IRANI) e.text else IraniDabireh.equivalentFor(e.latin)
+                        iran = if (script == AncientScript.IRANI) e.text else IraniDabireh.equivalentForGlyph(script, e.text, e.latin)
                     )
                 )
             }
@@ -419,8 +419,9 @@ class AlphabetTableActivity : AppCompatActivity() {
                     entry.note,
                     header = false,
                     cp = entry.text,
-                    // ستون «دبیره ایرانی» خودکار از جدول و قواعد دبیره ایرانی ساخته می‌شود
-                    iran = IraniDabireh.equivalentFor(entry.latin)
+                    // ستون «دبیره ایرانی»: برای پارسی باستان و اوستایی از جدول صریح (یک کاراکتر برای هر نشانه)،
+                    // برای بقیه خودکار از ستون لاتین و قواعد دبیره ایرانی ساخته می‌شود
+                    iran = IraniDabireh.equivalentForGlyph(script, entry.text, entry.latin)
                 )
             )
         }
@@ -642,7 +643,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             rows.add(
                 TablePdfExporter.Row(
                     null,
-                    listOf(entry.display, IraniDabireh.equivalentFor(entry.latin), entry.latin, entry.persian, entry.note)
+                    listOf(entry.display, IraniDabireh.equivalentForGlyph(script, entry.text, entry.latin), entry.latin, entry.persian, entry.note)
                 )
             )
         }

@@ -1057,7 +1057,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun scriptRanges(script: AncientScript): List<IntRange> = when (script) {
         AncientScript.OLD_PERSIAN -> listOf(0x103A0..0x103DF)
-        AncientScript.AVESTAN -> listOf(0x10B00..0x10B3F)
+        AncientScript.AVESTAN -> listOf(0x10B00..0x10B3F, 0xFBCE..0xFBCE)
         AncientScript.INSCR_PARTHIAN -> listOf(0x10B40..0x10B5F)
         AncientScript.INSCR_PAHLAVI -> listOf(0x10B60..0x10B7F)
         AncientScript.PSALTER_PAHLAVI -> listOf(0x10B80..0x10BAF)
@@ -1313,7 +1313,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun ancientScriptOf(cp: Int): AncientScript? = when (cp) {
         in 0x103A0..0x103DF -> AncientScript.OLD_PERSIAN
-        in 0x10B00..0x10B3F -> AncientScript.AVESTAN
+        in 0x10B00..0x10B3F, 0xFBCE -> AncientScript.AVESTAN
         in 0x10B40..0x10B5F -> AncientScript.INSCR_PARTHIAN
         in 0x10B60..0x10B7F -> AncientScript.INSCR_PAHLAVI
         in 0x10B80..0x10BAF -> AncientScript.PSALTER_PAHLAVI

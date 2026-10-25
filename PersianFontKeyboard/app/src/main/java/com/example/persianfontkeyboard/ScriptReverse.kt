@@ -24,7 +24,13 @@ object ScriptReverse {
         /** تعداد نشانه‌های باستانی که در جدول نبودند و با «؟» نشان داده شدند. */
         val unknown: Int,
         /** آیا حداقل یک نشانه بیش از یک خوانش داشت؟ */
-        val ambiguous: Boolean
+        val ambiguous: Boolean,
+        /**
+         * معادل دبیره ایرانی (با نخستین خوانشِ هر نشانه). برای پارسی باستان و اوستایی از جدول صریح
+         * [IraniDabireh.ancientEquivalent] می‌آید (هر نشانه یک کاراکتر)؛ برای بقیه از خوانش لاتین.
+         * در این حالت ā برابر «آ» است. با فونت پیش‌فرض اپلیکیشن نمایش داده شود.
+         */
+        val irani: String = ""
     )
 
     private class Reading(val latin: MutableList<String> = ArrayList(), val persian: MutableList<String> = ArrayList())
@@ -99,6 +105,8 @@ object ScriptReverse {
             if (e.show != null) continue                 // نشانه‌های ترکیبیِ تنها
             val key = e.text
             if (key.isBlank() || map.containsKey(key)) continue
+            // حروف مخصوص زبان‌شناسی دبیره ایرانی در هیچ تبدیلی به کار نمی‌روند
+            if (script == AncientScript.IRANI && key in IraniDabireh.LINGUISTIC_ONLY) continue
             val r = Reading()
             val l = e.latin.trim()
             val p = e.persian.trim()
@@ -122,6 +130,7 @@ object ScriptReverse {
         val per = StringBuilder()
         val latAll = StringBuilder()
         val perAll = StringBuilder()
+        val ira = StringBuilder()
         var unknown = 0
         var ambiguous = false
 
@@ -140,6 +149,13 @@ object ScriptReverse {
                 len--
             }
             if (matched != null) {
+                // دبیره ایرانی: نخست جدول صریح (پارسی باستان/اوستایی)، سپس نخستین خوانش لاتین
+                val glyph = text.substring(i, i + matchedLen)
+                val iranPiece = IraniDabireh.ancientEquivalent(script, glyph)
+                    ?: matched.latin.firstOrNull()?.let { IraniDabireh.equivalentFor(it) }?.takeIf { it != "—" }
+                    ?: "؟"
+                // برای خود دبیره ایرانی، نشانه همان است
+                ira.append(if (script == AncientScript.IRANI) glyph else iranPiece)
                 lat.append(joinReadings(matched.latin, false))
                 per.append(joinReadings(matched.persian.ifEmpty { matched.latin }, false))
                 latAll.append(joinReadings(matched.latin, true))
@@ -153,17 +169,17 @@ object ScriptReverse {
             val piece = text.substring(i, i + n)
             when {
                 cp == 0x103D0 -> {                     // جداکننده‌ی واژه در پارسی باستان
-                    lat.append(' '); per.append(' '); latAll.append(' '); perAll.append(' ')
+                    lat.append(' '); per.append(' '); latAll.append(' '); perAll.append(' '); ira.append(' ')
                 }
                 cp in 0x0591..0x05C7 && script == AncientScript.BOOK_PAHLAVI -> {
                     // نشانه‌ی ترکیبیِ بدون پایه: نادیده بگیر
                 }
                 AncientGlyphs.isAncient(cp) -> {
                     unknown++
-                    lat.append('؟'); per.append('؟'); latAll.append('؟'); perAll.append('؟')
+                    lat.append('؟'); per.append('؟'); latAll.append('؟'); perAll.append('؟'); ira.append('؟')
                 }
                 else -> {
-                    lat.append(piece); per.append(piece); latAll.append(piece); perAll.append(piece)
+                    lat.append(piece); per.append(piece); latAll.append(piece); perAll.append(piece); ira.append(piece)
                 }
             }
             i += n
@@ -174,7 +190,8 @@ object ScriptReverse {
             latinAll = latAll.toString(),
             persianAll = perAll.toString(),
             unknown = unknown,
-            ambiguous = ambiguous
+            ambiguous = ambiguous,
+            irani = ira.toString()
         )
     }
 
