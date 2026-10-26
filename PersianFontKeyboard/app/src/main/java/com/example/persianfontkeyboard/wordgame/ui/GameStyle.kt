@@ -25,6 +25,7 @@ class GameStyle(val ctx: Context) {
     val green = 0xFF2E7D32.toInt()
     val red = 0xFFC62828.toInt()
     val gold = 0xFFD9A400.toInt()
+    val orange = 0xFFEF6C00.toInt()
 
     fun dp(v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
     fun color(attr: Int): Int = ThemeManager.themeColor(ctx, attr)
@@ -41,6 +42,43 @@ class GameStyle(val ctx: Context) {
             cornerRadius = dp(radiusDp).toFloat()
             if (stroke != 0) setStroke(dp(1), stroke)
         }
+
+    fun withAlpha(c: Int, alpha: Int): Int = (c and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
+
+    /** روشن‌تر (factor>1) یا تیره‌تر (factor<1) کردن یک رنگ. */
+    fun shade(c: Int, factor: Float): Int {
+        val a = (c ushr 24) and 0xFF
+        val r = (((c shr 16) and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val g = (((c shr 8) and 0xFF) * factor).toInt().coerceIn(0, 255)
+        val b = ((c and 0xFF) * factor).toInt().coerceIn(0, 255)
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    fun gradientBg(top: Int, bottom: Int, radiusDp: Int = 14, stroke: Int = 0): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    /** برچسب گرد کوچک (چیپ). */
+    fun chip(t: CharSequence, fill: Int, textColor: Int, sp: Float = 11.5f): TextView =
+        TextView(ctx).apply {
+            text = t
+            textSize = sp
+            setTextColor(textColor)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            gravity = Gravity.CENTER
+            background = roundBg(fill, 0, 12)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }
+
+    /** کارت برجسته با گرادیان ملایم و سایه. */
+    fun elevatedCard(): LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        background = gradientBg(shade(surface, 1.06f), shade(surface, 0.96f), 16, withAlpha(secondary, 60))
+        elevation = dp(3).toFloat()
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+    }
 
     fun lp(top: Int = 0, weight: Float = 0f): LinearLayout.LayoutParams =
         if (weight > 0f) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply { topMargin = dp(top) }

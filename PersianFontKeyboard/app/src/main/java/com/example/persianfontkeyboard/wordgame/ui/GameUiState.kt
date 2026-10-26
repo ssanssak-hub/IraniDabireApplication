@@ -2,12 +2,14 @@ package com.example.persianfontkeyboard.wordgame.ui
 
 import com.example.persianfontkeyboard.wordgame.data.LevelProgressEntity
 import com.example.persianfontkeyboard.wordgame.domain.GameCatalog
+import com.example.persianfontkeyboard.wordgame.domain.GameMode
 import com.example.persianfontkeyboard.wordgame.domain.GameWord
 import com.example.persianfontkeyboard.wordgame.domain.HintUsage
 import com.example.persianfontkeyboard.wordgame.domain.LevelResult
 import com.example.persianfontkeyboard.wordgame.domain.LevelSet
 import com.example.persianfontkeyboard.wordgame.domain.PlayKey
 import com.example.persianfontkeyboard.wordgame.domain.PlaySummary
+import com.example.persianfontkeyboard.wordgame.domain.PlayerStats
 import com.example.persianfontkeyboard.wordgame.domain.Tile
 
 /** صفحه‌های بازی (همه در یک Activity با یک ViewModel). */
@@ -22,7 +24,9 @@ data class HubState(
     val cont: ContinueInfo? = null,
     /** آخرین بازیِ انتخاب‌شده برای انتخاب خودکار در فهرست‌ها. */
     val preselect: PlayKey? = null,
-    val error: String? = null
+    val error: String? = null,
+    /** آمار کلی بازیکن (رتبه، XP، روزهای پیاپی…). */
+    val stats: PlayerStats? = null
 )
 
 data class LevelsState(
@@ -36,7 +40,13 @@ data class LevelsState(
     val summary: PlaySummary? = null,
     val pack: Int = 0,
     /** پیام خالی/ناسازگار (مثلاً «واژهٔ سازگار نیست»). */
-    val message: String? = null
+    val message: String? = null,
+    /** شمارهٔ مرحلهٔ چالش امروز (‎-1 اگر نیست) و اینکه امروز انجام شده یا نه. */
+    val dailyIndex: Int = -1,
+    val dailyDone: Boolean = false,
+    /** تعداد واژه‌های سخت برای «مرور» (۰ = چیزی برای مرور نیست). */
+    val weakCount: Int = 0,
+    val stats: PlayerStats? = null
 )
 
 /** سرنخ‌های واژه: اصلی همیشه دیده می‌شود، دومی فقط با راهنما. */
@@ -70,12 +80,21 @@ data class PlayState(
     /** تیک فعلی واژه: ‎1 درست، ‎-1 خطا، ‎0 هیچ. */
     val mark: Int,
     /** امتیاز بهترین اجرای قبلی همین مرحله (۰ = هنوز حل نشده). */
-    val bestScore: Int
+    val bestScore: Int,
+    val mode: GameMode = GameMode.CLASSIC,
+    /** زنجیرهٔ بی‌خطای فعلی. */
+    val combo: Int = 0,
+    val canExtras: Boolean = false,
+    /** جای مرحله در نوبت «مرور» (از صفر) و اندازهٔ نوبت؛ در حالت‌های دیگر ۰. */
+    val queuePos: Int = 0,
+    val queueSize: Int = 0,
+    /** شمارهٔ این اجرا (با هر شروع/تکرار مرحله زیاد می‌شود) تا انیمیشن‌ها دوباره‌کاری نشوند. */
+    val runId: Int = 0
 )
 
 /** رویدادهای یک‌باره برای لرزش، پیام و انیمیشن. */
 sealed interface GameEvent {
-    object Wrong : GameEvent
+    data class Wrong(val ids: List<Int>) : GameEvent
     object Incomplete : GameEvent
     object HintNothing : GameEvent
     data class Solved(val result: LevelResult) : GameEvent

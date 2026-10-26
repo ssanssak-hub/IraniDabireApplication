@@ -1,11 +1,14 @@
 package com.example.persianfontkeyboard.wordgame.ui
 
+import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.AdapterView
 import android.widget.Button
 import android.widget.LinearLayout
@@ -14,14 +17,20 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.dictionary.DictionaryHubActivity
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarks
+import com.example.persianfontkeyboard.wordgame.domain.Achievements
+import com.example.persianfontkeyboard.wordgame.domain.GameCatalog
+import com.example.persianfontkeyboard.wordgame.domain.GameMode
 import com.example.persianfontkeyboard.wordgame.domain.GameText
 import com.example.persianfontkeyboard.wordgame.domain.HintType
 import com.example.persianfontkeyboard.wordgame.domain.LevelSet
 import com.example.persianfontkeyboard.wordgame.domain.PlayKey
+import com.example.persianfontkeyboard.wordgame.domain.PlayerStats
+import com.example.persianfontkeyboard.wordgame.domain.Progression
 
 private fun scroll(st: GameStyle, inner: LinearLayout): ScrollView = ScrollView(st.ctx).apply {
     isFillViewport = true
@@ -34,8 +43,64 @@ private fun column(st: GameStyle): LinearLayout = LinearLayout(st.ctx).apply {
     setPadding(st.dp(14), st.dp(12), st.dp(14), st.dp(24))
 }
 
+private fun fmtTime(ms: Long): String {
+    val sec = (ms / 1000).toInt()
+    return "%d:%02d".format(sec / 60, sec % 60)
+}
+
+private fun progressBar(st: GameStyle, max: Int, value: Int, tint: Int, desc: String): ProgressBar =
+    ProgressBar(st.ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+        this.max = max.coerceAtLeast(1)
+        progress = value.coerceIn(0, this.max)
+        progressTintList = ColorStateList.valueOf(tint)
+        contentDescription = desc
+    }
+
+/** کارت رتبه و آمار بازیکن: رتبه، نوار XP، روزهای پیاپی، زنجیرهٔ بی‌خطا و دستاوردها. */
+private fun statsCard(st: GameStyle, s: PlayerStats, onOpen: () -> Unit): LinearLayout {
+    val card = st.elevatedCard()
+    val head = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    head.addView(st.label(s.rankTitle, 16f, bold = true), st.lp(0, 1f))
+    head.addView(st.chip("سطح ${s.level}", st.accent, st.onAccent))
+    card.addView(head)
+    card.addView(progressBar(st, 1000, (s.levelProgress * 1000).toInt(), st.accent, "پیشرفت سطح"), st.lp(8))
+    card.addView(st.label("${s.xp} XP  ·  ${s.xpToNext} تا سطح بعد", 11.5f, dim = true), st.lp(2))
+    val chips = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    val m = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = st.dp(6) }
+    chips.addView(
+        st.chip("🔥 ${s.streak} روز", if (s.streak > 0) st.withAlpha(st.orange, 60) else st.withAlpha(st.secondary, 40), st.text),
+        m
+    )
+    chips.addView(
+        st.chip("⚡ زنجیره ${s.combo}", if (s.combo > 0) st.withAlpha(st.gold, 70) else st.withAlpha(st.secondary, 40), st.text),
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = st.dp(6) }
+    )
+    chips.addView(st.chip("🏆 ${s.achievements.size}/${Achievements.all.size}", st.withAlpha(st.accent, 50), st.text))
+    card.addView(chips, st.lp(10))
+    card.addView(st.button("📊 آمار و دستاوردها", filled = false) { onOpen() }, st.lp(8))
+    return card
+}
+
+/** کارت یک شیوهٔ بازی (چالش روزانه، مرور…). */
+private fun modeCard(
+    st: GameStyle, icon: String, title: String, sub: String,
+    accent: Int, enabled: Boolean, onClick: () -> Unit
+): LinearLayout = LinearLayout(st.ctx).apply {
+    orientation = LinearLayout.VERTICAL
+    background = st.gradientBg(st.withAlpha(accent, if (enabled) 70 else 25), st.withAlpha(accent, if (enabled) 28 else 12), 16, st.withAlpha(accent, 120))
+    setPadding(st.dp(12), st.dp(10), st.dp(12), st.dp(10))
+    minimumHeight = st.dp(84)
+    alpha = if (enabled) 1f else 0.7f
+    isClickable = true
+    isFocusable = true
+    contentDescription = "$title. $sub"
+    addView(st.label("$icon $title", 13.5f, bold = true))
+    addView(st.label(sub, 11.5f, dim = true), st.lp(3))
+    setOnClickListener { onClick() }
+}
+
 // =====================================================================================
-// صفحهٔ شروع: انتخاب زبان و خط (خودکار از دادهٔ برنامه)
+// صفحهٔ شروع: رتبه + انتخاب زبان و خط (خودکار از دادهٔ برنامه)
 // =====================================================================================
 class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
     private val col = column(st)
@@ -47,11 +112,17 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
 
     fun render(s: HubState) {
         col.removeAllViews()
-        col.addView(st.label("بازی واژگان", 18f, bold = true))
+        col.addView(st.label("بازی واژگان", 20f, bold = true))
         col.addView(
             st.label("حروف درهم‌ریختهٔ یک واژه را به ترتیب درست کنار هم بگذارید و دبیره‌ها و واژه‌های باستانی را یاد بگیرید.", 12.5f, dim = true),
             st.lp(4)
         )
+        s.stats?.let { stats ->
+            col.addView(statsCard(st, stats) { (st.ctx as? AppCompatActivity)?.let { GameStatsDialog.show(it) } }, st.lp(12))
+            col.addView(st.button("🏅 رتبه‌بندی بازیکنان", filled = false) {
+                (st.ctx as? AppCompatActivity)?.let { GameLeaderboardDialog.show(it) }
+            }, st.lp(8))
+        }
         val cat = s.catalog
         when {
             s.loading && cat == null -> col.addView(st.label("در حال خواندن دیکشنری…", 13f, center = true), st.lp(24))
@@ -72,16 +143,16 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         }
     }
 
-    private fun renderPicker(s: HubState, cat: com.example.persianfontkeyboard.wordgame.domain.GameCatalog) {
+    private fun renderPicker(s: HubState, cat: GameCatalog) {
         if (s.preselect != lastPre || selLang == null || cat.language(selLang!!) == null) {
             lastPre = s.preselect
             selLang = s.preselect?.language?.takeIf { cat.language(it) != null } ?: cat.languages.first().languageId
             selScript = s.preselect?.takeIf { it.language == selLang }?.script
         }
         s.cont?.let { c ->
-            col.addView(st.button("ادامه: ${c.title}") { vm.continueGame() }, st.lp(14))
+            col.addView(st.button("▶ ادامه: ${c.title}") { vm.continueGame() }, st.lp(14))
         }
-        val card = st.card()
+        val card = st.elevatedCard()
         card.addView(st.label("زبان", 12.5f, bold = true))
         val langs = cat.languages
         val langSp: Spinner = st.spinner(langs.map { "${it.nameFa} (${it.nameEn}) — ${it.wordRows} واژه" })
@@ -137,7 +208,7 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
 
     fun render(s: LevelsState) {
         col.removeAllViews()
-        col.addView(st.label(s.title, 16f, bold = true))
+        col.addView(st.label(s.title, 17f, bold = true))
         if (s.loading) {
             col.addView(st.label("در حال ساخت مرحله‌ها…", 13f, center = true), st.lp(24))
             return
@@ -151,19 +222,37 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             return
         }
         val sum = s.summary
-        val head = st.card()
+        val head = st.elevatedCard()
         if (sum != null) {
-            head.addView(st.label("امتیاز کل: ${sum.totalScore}   ·   ★ ${sum.stars}", 14f, bold = true))
+            head.addView(st.label("امتیاز کل: ${sum.totalScore}   ·   ★ ${sum.stars}", 15f, bold = true))
             head.addView(st.label("${sum.solved} از ${sum.totalLevels} مرحله حل شده", 12f, dim = true), st.lp(2))
-            head.addView(ProgressBar(st.ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = sum.totalLevels.coerceAtLeast(1)
-                progress = sum.solved
-                progressTintList = android.content.res.ColorStateList.valueOf(st.accent)
-                contentDescription = "پیشرفت: ${sum.solved} از ${sum.totalLevels}"
-            }, st.lp(8))
+            head.addView(progressBar(st, sum.totalLevels, sum.solved, st.accent, "پیشرفت: ${sum.solved} از ${sum.totalLevels}"), st.lp(8))
+            if (sum.solved > 0) {
+                val extra = StringBuilder("میانگین زمان ${fmtTime(sum.avgTimeMs)}")
+                sum.accuracyPercent?.let { extra.append("   ·   دقت $it٪") }
+                head.addView(st.label(extra.toString(), 11.5f, dim = true), st.lp(6))
+            }
         }
         col.addView(head, st.lp(10))
-        col.addView(st.button("ادامه از مرحلهٔ پیشنهادی") { vm.resumeLevel() }, st.lp(10))
+        col.addView(st.button("▶ ادامه از مرحلهٔ پیشنهادی") { vm.resumeLevel() }, st.lp(10))
+
+        // شیوه‌های بازی: چالش روزانه و مرور واژه‌های سخت
+        val modes = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val dailySub = when {
+            s.dailyIndex < 0 -> "امروز واژه‌ای نیست"
+            s.dailyDone -> "امروز انجام شد ✓ (بازی دوباره بدون پاداش)"
+            else -> "یک واژهٔ ویژه · +۴۰ XP"
+        }
+        modes.addView(
+            modeCard(st, "🎯", GameMode.DAILY.titleFa, dailySub, st.orange, s.dailyIndex >= 0) { vm.startDaily() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = st.dp(4) }
+        )
+        val reviewSub = if (s.weakCount > 0) "${s.weakCount} واژه برای مرور" else "هنوز واژهٔ سختی نیست"
+        modes.addView(
+            modeCard(st, "🧠", GameMode.REVIEW.titleFa, reviewSub, st.accent, s.weakCount > 0) { vm.startReview() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = st.dp(4) }
+        )
+        col.addView(modes, st.lp(10))
 
         // دسته‌ها (صفحه‌بندی ۲۰تایی)
         if (set.packCount > 1) {
@@ -174,6 +263,8 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             nav.addView(st.button("قبلی ›", filled = false) { vm.showPack(s.pack - 1) }.apply { isEnabled = s.pack > 0 }, st.lp(0, 1f))
             col.addView(nav, st.lp(12))
         }
+        val solvedKeys = s.progress.filterValues { it.isSolved }.keys
+        val current = Progression.resumeIndex(set.words, solvedKeys)
         val range = set.packRange(s.pack)
         val perRow = 5
         var i = range.first
@@ -181,7 +272,7 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             val row = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until perRow) {
                 val idx = i + k
-                if (idx <= range.last) row.addView(levelCell(s, set, idx), cellLp())
+                if (idx <= range.last) row.addView(levelCell(s, set, idx, idx == current), cellLp())
                 else row.addView(View(st.ctx), cellLp())
             }
             col.addView(row, st.lp(6))
@@ -199,17 +290,21 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
 
     private fun cellLp() = LinearLayout.LayoutParams(0, st.dp(64), 1f).apply { setMargins(st.dp(3), 0, st.dp(3), 0) }
 
-    private fun levelCell(s: LevelsState, set: LevelSet, idx: Int): View {
+    private fun levelCell(s: LevelsState, set: LevelSet, idx: Int, isCurrent: Boolean): View {
         val w = set.words[idx]
         val p = s.progress[w.wordKey]
         val solved = p?.isSolved == true
         val locked = idx > s.unlocked
-        val tv = TextView(st.ctx).apply {
+        return TextView(st.ctx).apply {
             gravity = Gravity.CENTER
             textSize = 13f
             setTypeface(Typeface.DEFAULT_BOLD)
-            val fill = when { solved -> st.green; locked -> st.surface; else -> st.accent }
-            background = st.roundBg(fill, if (locked) st.secondary else 0, 12)
+            val base = when { solved -> st.green; locked -> st.surface; else -> st.accent }
+            background = when {
+                locked -> st.roundBg(base, st.secondary, 12)
+                isCurrent -> st.gradientBg(st.shade(base, 1.12f), st.shade(base, 0.9f), 12, st.gold).also { it.setStroke(st.dp(3), st.gold) }
+                else -> st.gradientBg(st.shade(base, 1.12f), st.shade(base, 0.9f), 12)
+            }
             setTextColor(if (locked) st.secondary else if (solved) Color.WHITE else st.onAccent)
             text = when {
                 locked -> "${idx + 1}\n🔒"
@@ -219,12 +314,12 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             contentDescription = "مرحلهٔ ${idx + 1}، " + when {
                 locked -> "قفل"
                 solved -> "حل‌شده با ${p?.bestStars ?: 1} ستاره، امتیاز ${p?.bestScore ?: 0}"
+                isCurrent -> "باز، مرحلهٔ پیشنهادی"
                 else -> "باز"
             }
             isClickable = true
             setOnClickListener { vm.startLevel(idx) }
         }
-        return tv
     }
 }
 
@@ -235,31 +330,39 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
     private val col = column(st)
     val view: View = scroll(st, col)
 
-    private val hud = st.label("", 12.5f)
-    private val timer = st.label("", 12.5f, bold = true)
+    private val chips = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val mark = st.label("", 18f, bold = true)
-    private val clueCard = st.card()
+    private val timer = st.label("", 12.5f, bold = true)
+    private val clueCard = st.elevatedCard()
     private val slots = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private val preview = TextView(st.ctx).apply { gravity = Gravity.CENTER; setTextColor(st.text) }
     private val warn = st.label("", 11.5f, dim = true)
     private val board = LetterBoardView(st.ctx)
     private val feedback = st.label("", 12.5f, bold = true, center = true)
     private val controls = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL }
-    private val resultCard = st.card()
+    private val resultCard = st.elevatedCard()
 
     private lateinit var bBack: Button
     private lateinit var bHigh: Button
     private lateinit var bReveal: Button
+    private lateinit var bExtras: Button
     private lateinit var bClue: Button
     private var last: PlayState? = null
 
+    // برای انیمیشن خانه‌های تازه‌پرشده و نتیجه
+    private var prevWordKey: String? = null
+    private var prevChosen: List<Int> = emptyList()
+    private var prevRun = -1
+    private var resultAnimatedRun = -1
+    private var scoreAnim: ValueAnimator? = null
+
     init {
-        board.setColors(st.surface, st.text, st.accent, st.onAccent, st.green, st.gold, st.secondary)
+        board.setColors(st.surface, st.text, st.accent, st.onAccent, st.green, st.gold, st.secondary, st.red)
         board.onTap = { vm.tapTile(it) }
         board.onPath = { vm.submitPath(it) }
 
         val top = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(hud, st.lp(0, 1f))
+        top.addView(chips, st.lp(0, 1f))
         top.addView(mark, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = st.dp(10) })
         top.addView(timer)
         col.addView(top)
@@ -277,13 +380,17 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         edit.addView(st.button("🔀 درهم‌ریختن", false) { vm.reshuffle() }, st.lp(0, 1f))
         controls.addView(edit)
 
-        controls.addView(st.label("راهنما (هر کدام از امتیاز کم می‌کند)", 11.5f, dim = true), st.lp(10))
-        val hints = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(st.label("راهنما (هر کدام از امتیاز کم می‌کند و زنجیرهٔ بی‌خطا را می‌شکند)", 11.5f, dim = true), st.lp(10))
         bHigh = st.button("💡 حرف بعدی\n−${HintType.HIGHLIGHT_NEXT.penaltyPercent}٪", false) { vm.hint(HintType.HIGHLIGHT_NEXT) }
         bReveal = st.button("✍ بگذار\n−${HintType.REVEAL_LETTER.penaltyPercent}٪", false) { vm.hint(HintType.REVEAL_LETTER) }
+        bExtras = st.button("🧹 حذف اضافه‌ها\n−${HintType.REMOVE_EXTRAS.penaltyPercent}٪", false) { vm.hint(HintType.REMOVE_EXTRAS) }
         bClue = st.button("📖 سرنخ دوم\n−${HintType.SHOW_CLUE.penaltyPercent}٪", false) { vm.hint(HintType.SHOW_CLUE) }
-        hints.addView(bHigh, st.lp(0, 1f)); hints.addView(bReveal, st.lp(0, 1f)); hints.addView(bClue, st.lp(0, 1f))
-        controls.addView(hints, st.lp(4))
+        val h1 = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        h1.addView(bHigh, st.lp(0, 1f)); h1.addView(bReveal, st.lp(0, 1f))
+        val h2 = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        h2.addView(bExtras, st.lp(0, 1f)); h2.addView(bClue, st.lp(0, 1f))
+        controls.addView(h1, st.lp(4))
+        controls.addView(h2, st.lp(2))
         col.addView(controls, st.lp(8))
         col.addView(resultCard, st.lp(8))
     }
@@ -291,8 +398,7 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
     fun tickTimer(ms: Long) {
         val show = GameSettings.showTimer(st.ctx)
         timer.visibility = if (show) View.VISIBLE else View.GONE
-        val sec = (ms / 1000).toInt()
-        timer.text = "%d:%02d".format(sec / 60, sec % 60)
+        timer.text = fmtTime(ms)
     }
 
     fun rerender() { last?.let { render(it) } }
@@ -305,10 +411,30 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
 
     fun shake() = board.shake()
 
+    /** چشمک قرمز روی مهره‌های تلاش غلط. */
+    fun flashWrong(ids: List<Int>) = board.flash(ids, st.red, false)
+
+    /** موج سبز روی مهره‌های واژهٔ درست. */
+    fun celebrate(ids: List<Int>) = board.flash(ids, st.green, true)
+
+    private fun chipMargin() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = st.dp(6) }
+
     fun render(s: PlayState) {
         last = s
+        val effects = GameSettings.effects(st.ctx)
         val tf = GameFonts.typeface(st.ctx)
-        hud.text = "مرحلهٔ ${s.index + 1} از ${s.total}" + if (s.bestScore > 0) "   ·   بهترین: ${s.bestScore}" else ""
+
+        // نوار بالا: مرحله، شیوه، زنجیره، بهترین امتیاز
+        chips.removeAllViews()
+        chips.addView(st.chip("مرحلهٔ ${s.index + 1}/${s.total}", st.withAlpha(st.accent, 60), st.text), chipMargin())
+        if (s.mode != GameMode.CLASSIC) {
+            val t = if (s.mode == GameMode.REVIEW) "🧠 ${s.queuePos + 1}/${s.queueSize}" else "🎯 روزانه"
+            chips.addView(st.chip(t, st.withAlpha(st.orange, 70), st.text), chipMargin())
+        }
+        if (s.combo > 0) chips.addView(st.chip("🔥 ×${s.combo}", st.withAlpha(st.gold, 80), st.text), chipMargin())
+        if (s.bestScore > 0) chips.addView(st.chip("بهترین ${s.bestScore}", st.withAlpha(st.secondary, 40), st.text), chipMargin())
+        if (s.wrongAttempts > 0) chips.addView(st.chip("✗ ${s.wrongAttempts}", st.withAlpha(st.red, 60), st.text), chipMargin())
+
         val badge = WordMarks.badge(st.ctx, WordMarkSettings.SRC_GAME, s.word.markKey)
         mark.text = badge?.text.orEmpty()
         mark.setTextColor(badge?.color ?: st.text)
@@ -317,8 +443,8 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
 
         // سرنخ‌ها
         clueCard.removeAllViews()
-        clueCard.addView(st.label(if (s.clue.primaryIsPhonetic) "آوانگاری را به دبیره بنویسید" else "واژه‌ای با این معنی را بسازید", 11.5f, dim = true))
-        clueCard.addView(st.label(s.clue.primary, 20f, bold = true, center = true), st.lp(4))
+        clueCard.addView(st.label(if (s.clue.primaryIsPhonetic) "آوانگاری را به دبیره بنویسید" else "واژه‌ای با این معنی را بسازید", 11.5f, dim = true, center = true))
+        clueCard.addView(st.label(s.clue.primary, 21f, bold = true, center = true), st.lp(4))
         if (s.clueRevealed && s.clue.hasSecondary) {
             clueCard.addView(st.label((if (s.clue.secondaryIsPhonetic) "آوانگاری: " else "معنی: ") + s.clue.secondary, 13f, center = true), st.lp(6))
         }
@@ -330,6 +456,7 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         val n = s.word.units.size
         val byId = s.tiles.associateBy { it.id }
         val boxSp = if (n > 9) 17f else 22f
+        val sameWord = prevWordKey == s.word.wordKey && prevRun == s.runId
         for (i in 0 until n) {
             val tile = s.chosen.getOrNull(i)?.let { byId[it] }
             val tv = TextView(st.ctx).apply {
@@ -338,12 +465,25 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
                 textSize = boxSp
                 text = tile?.label ?: ""
                 setTextColor(if (i < s.locked) Color.WHITE else st.text)
-                background = st.roundBg(if (i < s.locked) st.green else st.surface, if (tile == null) st.secondary else st.accent, 10)
+                background = when {
+                    i < s.locked -> st.gradientBg(st.shade(st.green, 1.1f), st.shade(st.green, 0.88f), 10)
+                    tile != null -> st.gradientBg(st.shade(st.surface, 1.1f), st.shade(st.surface, 0.94f), 10, st.accent)
+                    else -> st.roundBg(st.withAlpha(st.surface, 140), st.secondary, 10)
+                }
                 contentDescription = if (tile == null) "خانهٔ ${i + 1} خالی" else "خانهٔ ${i + 1}: ${tile.label}، برای برداشتن لمس کنید"
                 setOnClickListener { vm.tapSlot(i) }
             }
             slots.addView(tv, LinearLayout.LayoutParams(0, st.dp(52), 1f).apply { setMargins(st.dp(2), 0, st.dp(2), 0) })
+            if (effects && sameWord && tile != null && prevChosen.getOrNull(i) != tile.id) {
+                tv.scaleX = 0.6f
+                tv.scaleY = 0.6f
+                tv.animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(OvershootInterpolator()).start()
+            }
         }
+        prevWordKey = s.word.wordKey
+        prevRun = s.runId
+        prevChosen = s.chosen
+
         // پیش‌نمایش پیوسته (حروف چسبان به هم متصل دیده می‌شوند)
         preview.typeface = tf
         preview.textSize = 28f
@@ -356,50 +496,131 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         warn.text = if (missing) "⚠ فونت انتخابی بعضی حرف‌ها را ندارد؛ از تنظیمات «فونت برنامه» را انتخاب کنید." else ""
         warn.visibility = if (missing) View.VISIBLE else View.GONE
 
-        board.bind(s.tiles, s.chosen, s.highlightId, s.locked, tf,
-            GameSettings.inputMode(st.ctx) == GameSettings.INPUT_CONNECT, GameSettings.tileScalePercent(st.ctx))
-        board.alpha = if (s.solved) 0.55f else 1f
+        board.bind(
+            s.tiles, s.chosen, s.highlightId, s.locked, tf,
+            GameSettings.inputMode(st.ctx) == GameSettings.INPUT_CONNECT, GameSettings.tileScalePercent(st.ctx), effects
+        )
+        board.alpha = if (s.solved) 0.7f else 1f
         board.isEnabled = !s.solved
 
         controls.visibility = if (s.solved) View.GONE else View.VISIBLE
         bBack.isEnabled = s.chosen.size > s.locked
         bHigh.isEnabled = s.canPlaceHint
         bReveal.isEnabled = s.canPlaceHint
+        bExtras.isEnabled = s.canExtras
         bClue.isEnabled = s.canClueHint
-        renderResult(s, tf)
+        renderResult(s, tf, effects)
     }
 
-    private fun renderResult(s: PlayState, tf: Typeface) {
+    private fun shareText(s: PlayState, r: com.example.persianfontkeyboard.wordgame.domain.LevelResult): String {
+        val b = r.score
+        val sb = StringBuilder("🎮 بازی واژگان (دبیره ایرانی)\n")
+        sb.append("مرحلهٔ ${s.index + 1}  ${st.stars(b.stars)}  امتیاز ${b.total}\n")
+        sb.append("زمان ${fmtTime(r.elapsedMs)}")
+        if (r.combo > 1) sb.append("  ·  🔥 زنجیره ${r.combo}")
+        if (r.streakDays > 1) sb.append("  ·  📅 ${r.streakDays} روز پیاپی")
+        return sb.toString()
+    }
+
+    private fun renderResult(s: PlayState, tf: Typeface, effects: Boolean) {
         resultCard.removeAllViews()
-        if (!s.solved) { resultCard.visibility = View.GONE; return }
+        if (!s.solved) {
+            resultCard.visibility = View.GONE
+            scoreAnim?.cancel()
+            return
+        }
         resultCard.visibility = View.VISIBLE
         val r = s.result
-        resultCard.addView(st.label("آفرین! ✓", 16f, bold = true, center = true))
+        resultCard.addView(st.label("آفرین! ✓", 17f, bold = true, center = true))
         resultCard.addView(TextView(st.ctx).apply {
             text = GameText.join(s.word.units)
             typeface = tf
-            textSize = 30f
+            textSize = 32f
             gravity = Gravity.CENTER
             setTextColor(st.text)
             textDirection = if (s.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         }, st.lp(6))
         val sub = listOf(s.word.phonetic, s.word.meaning).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (sub.isNotEmpty()) resultCard.addView(st.label(sub, 13f, center = true), st.lp(4))
+        if (s.word.english.isNotBlank() && s.word.english != s.word.meaning) {
+            resultCard.addView(st.label(s.word.english, 12f, center = true, dim = true), st.lp(2))
+        }
         if (r == null) {
             resultCard.addView(st.label("در حال ذخیرهٔ امتیاز…", 12f, center = true, dim = true), st.lp(8))
             return
         }
         val b = r.score
-        resultCard.addView(st.label("امتیاز: ${b.total}   ${st.stars(b.stars)}", 16f, bold = true, center = true), st.lp(10))
+        val animate = effects && resultAnimatedRun != s.runId
+        resultAnimatedRun = s.runId
+
+        // ستاره‌ها (با انیمیشن پشت‌سرهم)
+        val starsRow = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        for (k in 1..3) {
+            val on = k <= b.stars
+            val tv = TextView(st.ctx).apply {
+                text = if (on) "★" else "☆"
+                textSize = 34f
+                setTextColor(if (on) st.gold else st.secondary)
+                gravity = Gravity.CENTER
+            }
+            starsRow.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(st.dp(4), 0, st.dp(4), 0) })
+            if (animate && on) {
+                tv.scaleX = 0f; tv.scaleY = 0f
+                tv.animate().scaleX(1f).scaleY(1f).setStartDelay(160L * k).setDuration(320).setInterpolator(OvershootInterpolator(2.2f)).start()
+            }
+        }
+        resultCard.addView(starsRow, st.lp(8))
+
+        val scoreView = st.label("امتیاز: ${b.total}", 17f, bold = true, center = true)
+        resultCard.addView(scoreView, st.lp(4))
+        if (animate) {
+            scoreAnim?.cancel()
+            scoreAnim = ValueAnimator.ofInt(0, b.total).apply {
+                duration = 700L
+                addUpdateListener { scoreView.text = "امتیاز: ${it.animatedValue as Int}" }
+                start()
+            }
+        }
         if (r.isRecord && r.previousBest > 0) resultCard.addView(st.label("رکورد تازه! 🎉 (قبلی: ${r.previousBest})", 12.5f, center = true), st.lp(2))
         val lines = StringBuilder("پایه ${b.base}")
         if (b.timeBonus > 0) lines.append("  ·  زمان +${b.timeBonus}")
+        if (b.comboBonus > 0) lines.append("  ·  زنجیره +${b.comboBonus}")
         if (b.wrongPenalty > 0) lines.append("  ·  غلط‌ها −${b.wrongPenalty} (${r.wrongAttempts})")
         if (b.hintPenalty > 0) lines.append("  ·  راهنما −${b.hintPenalty} (${r.hints.total})")
         resultCard.addView(st.label(lines.toString(), 11.5f, center = true, dim = true), st.lp(4))
-        if (r.nextIndex != null) resultCard.addView(st.button("مرحلهٔ بعد ‹") { vm.nextLevel() }, st.lp(10))
-        else resultCard.addView(st.label("همهٔ مرحله‌های این بازی را گذراندید 🏆", 13f, center = true), st.lp(10))
+
+        // پاداش‌ها: XP، زنجیره، روزهای پیاپی، چالش روزانه
+        val rewards = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        rewards.addView(st.chip("+${r.xpGained} XP", st.withAlpha(st.accent, 70), st.text), chipMargin())
+        if (r.combo > 0) rewards.addView(st.chip("🔥 زنجیره ${r.combo}", st.withAlpha(st.gold, 80), st.text), chipMargin())
+        if (r.streakDays > 1) rewards.addView(st.chip("📅 ${r.streakDays} روز", st.withAlpha(st.orange, 70), st.text), chipMargin())
+        resultCard.addView(rewards, st.lp(8))
+        if (r.dailyBonus) resultCard.addView(st.label("🎯 چالش امروز کامل شد!", 13f, bold = true, center = true), st.lp(6))
+        if (r.levelUp) resultCard.addView(st.label("⬆ رتبهٔ تازه: ${r.rankTitle}", 13f, bold = true, center = true), st.lp(6))
+        for (id in r.newAchievements) {
+            val a = Achievements.byId(id) ?: continue
+            resultCard.addView(st.label("${a.icon} دستاورد تازه: ${a.title}", 12.5f, bold = true, center = true), st.lp(4))
+        }
+
+        if (r.nextIndex != null) {
+            val t = if (r.mode == GameMode.REVIEW) "واژهٔ بعدیِ مرور ‹" else "مرحلهٔ بعد ‹"
+            resultCard.addView(st.button(t) { vm.nextLevel() }, st.lp(10))
+        } else {
+            val done = when (r.mode) {
+                GameMode.REVIEW -> "مرور این نوبت تمام شد 👏"
+                GameMode.DAILY -> "چالش روزانه تمام شد؛ فردا واژهٔ تازه‌ای می‌آید 🎯"
+                GameMode.CLASSIC -> "همهٔ مرحله‌های این بازی را گذراندید 🏆"
+            }
+            resultCard.addView(st.label(done, 13f, center = true), st.lp(10))
+        }
         resultCard.addView(st.button("تکرار این مرحله (برای امتیاز بهتر)", false) { vm.retryLevel() }, st.lp(6))
+        resultCard.addView(st.button("📤 اشتراک نتیجه", false) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, shareText(s, r))
+            }
+            st.ctx.startActivity(Intent.createChooser(send, "اشتراک نتیجه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }, st.lp(6))
         resultCard.addView(st.button("فهرست مرحله‌ها", false) { vm.onBack() }, st.lp(6))
     }
 }

@@ -39,6 +39,7 @@ class WordGameActivity : AppCompatActivity() {
     private lateinit var hub: HubScreen
     private lateinit var levels: LevelsScreen
     private lateinit var play: PlayScreen
+    private lateinit var confetti: ConfettiView
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
@@ -80,6 +81,26 @@ class WordGameActivity : AppCompatActivity() {
         }
         bar.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(TextView(this).apply {
+            text = "🏅"
+            setTextColor(st.color(R.attr.appToolbarText))
+            textSize = 16f
+            minHeight = st.dp(44)
+            minWidth = st.dp(44)
+            gravity = Gravity.CENTER
+            contentDescription = "رتبه‌بندی بازیکنان"
+            setOnClickListener { GameLeaderboardDialog.show(this@WordGameActivity) }
+        })
+        bar.addView(TextView(this).apply {
+            text = "🏆"
+            setTextColor(st.color(R.attr.appToolbarText))
+            textSize = 16f
+            minHeight = st.dp(44)
+            minWidth = st.dp(44)
+            gravity = Gravity.CENTER
+            contentDescription = "آمار و دستاوردها"
+            setOnClickListener { GameStatsDialog.show(this@WordGameActivity) }
+        })
+        bar.addView(TextView(this).apply {
             text = "⚙ تنظیمات"
             setTextColor(st.color(R.attr.appToolbarText))
             textSize = 12.5f
@@ -97,6 +118,8 @@ class WordGameActivity : AppCompatActivity() {
         for (v in listOf(hub.view, levels.view, play.view)) {
             holder.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        confetti = ConfettiView(this)
+        holder.addView(confetti, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.WORD_GAME)
@@ -137,15 +160,21 @@ class WordGameActivity : AppCompatActivity() {
 
     private fun onEvent(e: GameEvent) {
         when (e) {
-            GameEvent.Wrong -> {
+            is GameEvent.Wrong -> {
                 play.message("نادرست؛ دوباره امتحان کنید", st.red)
                 play.shake()
+                play.flashWrong(e.ids)
                 buzz(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
             }
             GameEvent.Incomplete -> play.message("همهٔ حرف‌ها را به‌ترتیب وصل کنید", st.secondary)
             GameEvent.HintNothing -> play.message("اکنون راهنمایی لازم نیست", st.secondary)
             is GameEvent.Solved -> {
                 play.message("درست! ✓", st.green)
+                play.celebrate(vm.play.value?.chosen.orEmpty())
+                if (GameSettings.effects(this)) {
+                    val n = if (e.result.score.stars >= 3 || e.result.levelUp || e.result.newAchievements.isNotEmpty()) 110 else 60
+                    confetti.burst(intArrayOf(st.green, st.gold, st.accent, st.orange, st.red), n)
+                }
                 buzz(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
             }
             is GameEvent.Message -> Toast.makeText(this, e.text, Toast.LENGTH_SHORT).show()

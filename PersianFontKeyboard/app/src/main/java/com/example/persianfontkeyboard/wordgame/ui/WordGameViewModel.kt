@@ -5,11 +5,15 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.persianfontkeyboard.dictionary.LanguageCatalog
+import com.example.persianfontkeyboard.wordgame.data.GameLeaderboard
 import com.example.persianfontkeyboard.wordgame.data.GameRepository
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
+import com.example.persianfontkeyboard.wordgame.data.GameStats
 import com.example.persianfontkeyboard.wordgame.data.LevelProgressEntity
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarks
+import com.example.persianfontkeyboard.wordgame.domain.DailyChallenge
+import com.example.persianfontkeyboard.wordgame.domain.GameMode
 import com.example.persianfontkeyboard.wordgame.domain.GameText
 import com.example.persianfontkeyboard.wordgame.domain.GameWord
 import com.example.persianfontkeyboard.wordgame.domain.HintOutcome
@@ -22,6 +26,7 @@ import com.example.persianfontkeyboard.wordgame.domain.PlayKey
 import com.example.persianfontkeyboard.wordgame.domain.PlaySummary
 import com.example.persianfontkeyboard.wordgame.domain.Progression
 import com.example.persianfontkeyboard.wordgame.domain.Scoring
+import com.example.persianfontkeyboard.wordgame.domain.WeakInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -65,6 +70,12 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
     private var currentIndex = -1
     private var lastResult: LevelResult? = null
 
+    // ----- شیوهٔ بازیِ جاری: مرحله‌ای / چالش روزانه / مرور واژه‌های سخت
+    private var mode = GameMode.CLASSIC
+    private var queue: List<Int> = emptyList()
+    private var queuePos = 0
+    private var runId = 0
+
     // ----- زمان‌سنج: فقط وقتی صفحهٔ بازی دیده می‌شود و مرحله حل نشده است می‌شمارد
     private var accumulatedMs = 0L
     private var runningSince = 0L
@@ -96,12 +107,13 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
                     loading = false,
                     catalog = catalog,
                     cont = cont,
-                    preselect = pre?.takeIf { catalog.scriptEntry(it) != null } ?: cont?.key
+                    preselect = pre?.takeIf { catalog.scriptEntry(it) != null } ?: cont?.key,
+                    stats = GameStats.read(ctx)
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _hub.value = HubState(loading = false, error = "خواندن دیکشنری ممکن نشد.")
+                _hub.value = HubState(loading = false, error = "خواندن دیکشنری ممکن نشد.", stats = GameStats.read(ctx))
             }
         }
     }
@@ -178,8 +190,18 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             totalScore = mine.sumOf { it.bestScore },
             solved = mine.size,
             totalLevels = set.words.size,
-            stars = mine.sumOf { it.bestStars }
+            stars = mine.sumOf { it.bestStars },
+            wrongTotal = mine.sumOf { it.wrongTotal },
+            bestTimeSumMs = mine.sumOf { it.bestTimeMs }
         )
+        // چالش امروز: واژه یک‌بار در روز انتخاب و ذخیره می‌شود تا با پیشرفت کاربر عوض نشود
+        val today = DailyChallenge.dayNumber()
+        var dailyIdx = set.indexOfWordKey(GameStats.dailyPick(ctx, key.id, today))
+        if (dailyIdx < 0) {
+            dailyIdx = DailyChallenge.pickIndex(today, key.id, set.words.size, unlocked)
+            if (dailyIdx >= 0) GameStats.setDailyPick(ctx, key.id, today, set.words[dailyIdx].wordKey)
+        }
+        val weak = Progression.weakQueue(set.words, { w -> weakInfo(w) })
         val pack = when {
             initialPack >= 0 -> initialPack.coerceIn(0, set.packCount - 1)
             initialPack == -2 -> _levels.value.pack.coerceIn(0, set.packCount - 1)
@@ -192,9 +214,16 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             progress = progress,
             unlocked = unlocked,
             summary = summary,
-            pack = pack
+            pack = pack,
+            dailyIndex = dailyIdx,
+            dailyDone = GameStats.dailyDone(ctx, key.id, today),
+            weakCount = weak.size,
+            stats = GameStats.read(ctx, today)
         )
     }
+
+    private fun weakInfo(w: GameWord): WeakInfo? =
+        progress[w.wordKey]?.let { WeakInfo(it.wrongTotal, it.bestHints, it.bestStars, it.isSolved, it.attempts) }
 
     fun showPack(pack: Int) {
         val set = levelSet ?: return
@@ -209,11 +238,37 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         if (idx >= 0) startLevel(idx)
     }
 
+    /** چالش روزانه: واژهٔ ویژهٔ امروز (پاداش XP فقط بار اول هر روز). */
+    fun startDaily() {
+        val set = levelSet ?: return
+        val idx = _levels.value.dailyIndex
+        if (idx !in set.words.indices) return
+        mode = GameMode.DAILY
+        queue = emptyList()
+        queuePos = 0
+        beginLevel(idx)
+    }
+
+    /** مرور واژه‌های سخت: چند واژه‌ای که بیشتر غلط شده یا راهنما خواسته‌اند. */
+    fun startReview() {
+        val set = levelSet ?: return
+        val q = Progression.weakQueue(set.words, { w -> weakInfo(w) })
+        if (q.isEmpty()) {
+            emit(GameEvent.Message("هنوز واژهٔ سختی ثبت نشده؛ چند مرحله بازی کنید."))
+            return
+        }
+        mode = GameMode.REVIEW
+        queue = q
+        queuePos = 0
+        beginLevel(q[0])
+    }
+
     fun resetProgress() {
         val key = levelSet?.key ?: return
         viewModelScope.launch {
             repo.resetProgress(key)
             progress = emptyMap()
+            GameLeaderboard.publishAsync(ctx, force = true)   // امتیازِ جدول با بهترین بازیِ باقی‌مانده هم‌خوان شود
             publishLevels(initialPack = 0)
         }
     }
@@ -227,6 +282,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             emit(GameEvent.Message("این مرحله هنوز قفل است؛ اول مرحله‌های پیش از آن را حل کنید."))
             return
         }
+        mode = GameMode.CLASSIC
+        queue = emptyList()
+        queuePos = 0
         beginLevel(index)
     }
 
@@ -235,6 +293,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         if (index !in set.words.indices) return
         val word = set.words[index]
         engine = LevelEngine(word, unitPool)
+        runId++
         currentIndex = index
         lastResult = null
         accumulatedMs = 0L
@@ -253,6 +312,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun nextLevel() {
         val next = lastResult?.nextIndex ?: return
+        if (mode == GameMode.REVIEW) queuePos++
         beginLevel(next)
     }
 
@@ -301,8 +361,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onWrong() {
         val set = levelSet ?: return
-        val word = engine?.word ?: return
-        emit(GameEvent.Wrong)
+        val e = engine ?: return
+        val word = e.word
+        emit(GameEvent.Wrong(e.lastAttempt))
         WordMarks.record(ctx, WordMarkSettings.SRC_GAME, word.markKey, correct = false)
         viewModelScope.launch {
             try { repo.recordWrong(set.key, word) } catch (e: Exception) { /* آمار ناقص می‌ماند */ }
@@ -316,11 +377,22 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val index = currentIndex
         stopTimer()
         val elapsed = accumulatedMs
-        val breakdown = Scoring.compute(word.units.size, e.wrongAttempts, e.hints, elapsed)
-        val previousBest = progress[word.wordKey]?.takeIf { it.isSolved }?.bestScore ?: 0
         val wrong = e.wrongAttempts
         val hints = e.hints
-        val next = if (index + 1 < set.words.size) index + 1 else null
+        val flawless = Scoring.isFlawless(wrong, hints)
+        val breakdown = Scoring.compute(word.units.size, wrong, hints, elapsed, GameStats.combo(ctx))
+        val previousBest = progress[word.wordKey]?.takeIf { it.isSolved }?.bestScore ?: 0
+        val firstSolve = progress[word.wordKey]?.isSolved != true
+        val reward = GameStats.recordSolve(
+            ctx, firstSolve, flawless, breakdown.stars, breakdown.total,
+            if (mode == GameMode.DAILY) set.key.id else null,
+            DailyChallenge.dayNumber()
+        )
+        val next: Int? = when (mode) {
+            GameMode.CLASSIC -> if (index + 1 < set.words.size) index + 1 else null
+            GameMode.DAILY -> null
+            GameMode.REVIEW -> queue.getOrNull(queuePos + 1)
+        }
         // تیک «درست» فقط وقتی که بدون پاسخ غلط و بدون گذاشتنِ حرف توسط راهنما حل شده باشد
         if (wrong == 0 && hints.reveal == 0) {
             WordMarks.record(ctx, WordMarkSettings.SRC_GAME, word.markKey, correct = true)
@@ -333,7 +405,19 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             } catch (ex: Exception) {
                 breakdown.total > previousBest
             }
-            val result = LevelResult(breakdown, record, previousBest, elapsed, wrong, hints, next)
+            // بهترین امتیاز و مهلت ۷ روزهٔ من را در جدول رتبه‌بندی تازه کن (بی‌صدا و در پس‌زمینه)
+            GameLeaderboard.publishAsync(ctx)
+            val result = LevelResult(
+                breakdown, record, previousBest, elapsed, wrong, hints, next,
+                mode = mode,
+                xpGained = reward.xp,
+                combo = reward.combo,
+                streakDays = reward.streak,
+                newAchievements = reward.newAchievements,
+                levelUp = reward.levelUp,
+                rankTitle = reward.rankTitle,
+                dailyBonus = reward.dailyBonus
+            )
             lastResult = result
             publishPlay()
             emit(GameEvent.Solved(result))
@@ -379,7 +463,13 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             canPlaceHint = e.canPlaceHint(),
             canClueHint = e.canClueHint() && clueFor(word).hasSecondary,
             mark = WordMarks.stateOf(word.markKey),
-            bestScore = progress[word.wordKey]?.takeIf { it.isSolved }?.bestScore ?: 0
+            bestScore = progress[word.wordKey]?.takeIf { it.isSolved }?.bestScore ?: 0,
+            mode = mode,
+            combo = GameStats.combo(ctx),
+            canExtras = e.canRemoveExtras(),
+            queuePos = if (mode == GameMode.REVIEW) queuePos else 0,
+            queueSize = if (mode == GameMode.REVIEW) queue.size else 0,
+            runId = runId
         )
     }
 

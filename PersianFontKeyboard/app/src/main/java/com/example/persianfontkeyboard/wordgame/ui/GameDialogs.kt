@@ -50,7 +50,7 @@ private fun radios(st: GameStyle, options: List<String>, selected: Int, onPick: 
         }
     }
 
-/** تنظیمات بازی: فونت، روش ساخت واژه، سرنخ، اندازهٔ مهره، لرزش و زمان‌سنج. */
+/** تنظیمات بازی: فونت، روش ساخت واژه، سرنخ، اندازهٔ مهره، لرزش، زمان‌سنج و جلوه‌های تصویری. */
 object GameSettingsDialog {
     fun show(a: AppCompatActivity, onChanged: () -> Unit) {
         val st = GameStyle(a)
@@ -82,6 +82,7 @@ object GameSettingsDialog {
         })
         box.addView(switchRow(st, "لرزش هنگام درست/غلط", GameSettings.haptics(a)) { GameSettings.setHaptics(a, it) }, st.lp(6))
         box.addView(switchRow(st, "نمایش زمان‌سنج", GameSettings.showTimer(a)) { GameSettings.setShowTimer(a, it); onChanged() })
+        box.addView(switchRow(st, "جلوه‌های تصویری (انیمیشن مهره‌ها و کاغذرنگی)", GameSettings.effects(a)) { GameSettings.setEffects(a, it); onChanged() })
         box.addView(st.button("تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)", filled = false) {
             WordMarkSettingsDialog.show(a) { onChanged() }
         }, st.lp(8))
