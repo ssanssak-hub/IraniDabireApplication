@@ -102,6 +102,7 @@ class DailyWordActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.DAILY_WORD)
+        com.example.persianfontkeyboard.wordgame.data.WordMarks.preload(this)
 
         build()
     }
@@ -204,6 +205,7 @@ class DailyWordActivity : AppCompatActivity() {
         )
         content.addView(label(word.latin, 18f, bold = true, center = true), params(12))
         content.addView(label(word.meaning, 14f, center = true), params(4))
+        content.addView(com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.selfCheckRow(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DAILY, word.script.title, glyph), params(12))
 
         // صدا و نگارش دبیرهٔ ایرانی (از فرهنگ واژگان)
         extrasBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

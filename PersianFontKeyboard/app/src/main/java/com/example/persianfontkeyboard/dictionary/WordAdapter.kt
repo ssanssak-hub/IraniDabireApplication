@@ -59,6 +59,7 @@ class WordAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val ctx = parent.context
+        com.example.persianfontkeyboard.wordgame.data.WordMarks.preload(ctx)
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val text = TextColorManager.getColor(ctx)
@@ -181,7 +182,10 @@ class WordAdapter(
         holder.term.text = w.term
         holder.term.textDirection = dir
         holder.term.typeface = FontResolver.forWord(holder.itemView.context, w, dictFonts[w.dictionaryId], glyph)
-        holder.farsi.text = w.farsi
+        holder.farsi.text = com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.decorate(
+            holder.itemView.context, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DICT,
+            com.example.persianfontkeyboard.wordgame.domain.WordMarkKey.of(w.script, w.term), w.farsi
+        )
 
         val showIr = showIranian && w.showIranian && w.iranianWriting.isNotBlank()
         holder.iranian.visibility = if (showIr) View.VISIBLE else View.GONE

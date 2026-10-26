@@ -131,6 +131,11 @@
             android:label="کارت‌های مرور واژگان" />
 
         <activity
+            android:name=".wordgame.ui.WordGameActivity"
+            android:exported="false"
+            android:label="بازی واژگان" />
+
+        <activity
             android:name=".dictionary.DictionaryHubActivity"
             android:exported="false"
             android:label="فرهنگ واژگان"

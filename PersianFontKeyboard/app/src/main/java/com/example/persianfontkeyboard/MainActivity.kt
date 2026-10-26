@@ -1066,6 +1066,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_review_cards ->
                     startActivity(Intent(this, ReviewCardsActivity::class.java))
 
+                R.id.nav_word_game ->
+                    startActivity(Intent(this, com.example.persianfontkeyboard.wordgame.ui.WordGameActivity::class.java))
+
                 R.id.nav_search_text ->
                     showSearchDialog()
 

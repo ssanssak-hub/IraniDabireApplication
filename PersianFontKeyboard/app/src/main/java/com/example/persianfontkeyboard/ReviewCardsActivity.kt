@@ -94,6 +94,7 @@ class ReviewCardsActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.REVIEW_CARDS)
+        com.example.persianfontkeyboard.wordgame.data.WordMarks.preload(this)
 
         deckIndex = prefs().getInt("deck", 0).coerceIn(0, scripts.size)
         showSetup()
@@ -199,6 +200,7 @@ class ReviewCardsActivity : AppCompatActivity() {
 
         content.addView(button("مرور کارت‌های امروز") { startSession(onlyDue = true) }, params(12))
         content.addView(button("مرور همهٔ کارت‌ها") { startSession(onlyDue = false) }, params(6))
+        content.addView(com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.settingsLink(this), params(10))
     }
 
     private fun startSession(onlyDue: Boolean) {
@@ -232,6 +234,7 @@ class ReviewCardsActivity : AppCompatActivity() {
 
         content.addView(label("مانده: ${queue.size}  ·  یاد گرفته‌شده در این دور: $done از $total", 12f), params())
         content.addView(label(script.title, 12.5f, center = true), params(8))
+        com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_REVIEW, script.title, word.converted())?.let { content.addView(it, params(2)) }
 
         content.addView(
             TextView(this).apply {
@@ -254,6 +257,7 @@ class ReviewCardsActivity : AppCompatActivity() {
         row.addView(
             button("نمی‌دانستم", RED) {
                 saveProgress(word, 0)
+                com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this@ReviewCardsActivity, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_REVIEW, word.script.title, word.converted(), false)
                 queue.removeAt(0)
                 queue.add(word)          // همین دور دوباره می‌آید
                 showCard()
@@ -263,6 +267,7 @@ class ReviewCardsActivity : AppCompatActivity() {
         row.addView(
             button("می‌دانستم", GREEN) {
                 saveProgress(word, box(word) + 1)
+                com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this@ReviewCardsActivity, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_REVIEW, word.script.title, word.converted(), true)
                 queue.removeAt(0)
                 done++
                 showCard()

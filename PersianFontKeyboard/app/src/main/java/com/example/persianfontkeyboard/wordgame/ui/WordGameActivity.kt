@@ -1,0 +1,166 @@
+package com.example.persianfontkeyboard.wordgame.ui
+
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.persianfontkeyboard.MainMenuApply
+import com.example.persianfontkeyboard.MenuTarget
+import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.dictionary.LanguageCatalog
+import com.example.persianfontkeyboard.wordgame.data.GameSettings
+import kotlinx.coroutines.launch
+
+/**
+ * «بازی واژگان»: یک Activity با سه صفحه (شروع ← فهرست مرحله‌ها ← بازی) و یک ViewModel.
+ * تم برنامه و «ظاهر منو اصلی» ([MenuTarget.WORD_GAME]) روی آن اعمال می‌شود.
+ */
+class WordGameActivity : AppCompatActivity() {
+
+    private val vm: WordGameViewModel by viewModels()
+    private lateinit var st: GameStyle
+    private lateinit var title: TextView
+    private lateinit var hub: HubScreen
+    private lateinit var levels: LevelsScreen
+    private lateinit var play: PlayScreen
+    private val handler = Handler(Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (vm.screen.value == GameScreen.PLAY && vm.play.value?.solved == false) play.tickTimer(vm.elapsedMs())
+            handler.postDelayed(this, 500L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+        LanguageCatalog.init(this)
+        st = GameStyle(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(st.background)
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(st.dp(8), st.dp(8), st.dp(8), st.dp(8))
+            setBackgroundColor(st.color(R.attr.appToolbar))
+        }
+        bar.addView(ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setBackgroundResource(android.R.color.transparent)
+            contentDescription = "بازگشت"
+            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        }, LinearLayout.LayoutParams(st.dp(44), st.dp(44)))
+        title = TextView(this).apply {
+            text = "بازی واژگان"
+            setTextColor(st.color(R.attr.appToolbarText))
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setPadding(st.dp(8), 0, st.dp(8), 0)
+        }
+        bar.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(TextView(this).apply {
+            text = "⚙ تنظیمات"
+            setTextColor(st.color(R.attr.appToolbarText))
+            textSize = 12.5f
+            minHeight = st.dp(44)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(st.dp(10), 0, st.dp(10), 0)
+            setOnClickListener { GameSettingsDialog.show(this@WordGameActivity) { play.rerender() } }
+        })
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        hub = HubScreen(st, vm)
+        levels = LevelsScreen(st, vm)
+        play = PlayScreen(st, vm)
+        val holder = FrameLayout(this)
+        for (v in listOf(hub.view, levels.view, play.view)) {
+            holder.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        root.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        MainMenuApply.attach(this, MenuTarget.WORD_GAME)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!vm.onBack()) finish()
+            }
+        })
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { vm.screen.collect { showScreen(it) } }
+                launch { vm.hub.collect { hub.render(it) } }
+                launch { vm.levels.collect { levels.render(it) } }
+                launch { vm.play.collect { if (it != null) play.render(it) } }
+                launch { vm.events.collect { onEvent(it) } }
+            }
+        }
+    }
+
+    private fun showScreen(s: GameScreen) {
+        hub.view.visibility = if (s == GameScreen.HUB) View.VISIBLE else View.GONE
+        levels.view.visibility = if (s == GameScreen.LEVELS) View.VISIBLE else View.GONE
+        play.view.visibility = if (s == GameScreen.PLAY) View.VISIBLE else View.GONE
+        title.text = when (s) {
+            GameScreen.HUB -> "بازی واژگان"
+            GameScreen.LEVELS -> vm.levels.value.title.ifBlank { "بازی واژگان" }
+            GameScreen.PLAY -> "بازی واژگان · مرحله ${(vm.play.value?.index ?: 0) + 1}"
+        }
+        if (s == GameScreen.PLAY) play.view.scrollTo(0, 0)
+    }
+
+    private fun buzz(kind: Int) {
+        if (!GameSettings.haptics(this)) return
+        window.decorView.performHapticFeedback(kind)
+    }
+
+    private fun onEvent(e: GameEvent) {
+        when (e) {
+            GameEvent.Wrong -> {
+                play.message("نادرست؛ دوباره امتحان کنید", st.red)
+                play.shake()
+                buzz(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+            }
+            GameEvent.Incomplete -> play.message("همهٔ حرف‌ها را به‌ترتیب وصل کنید", st.secondary)
+            GameEvent.HintNothing -> play.message("اکنون راهنمایی لازم نیست", st.secondary)
+            is GameEvent.Solved -> {
+                play.message("درست! ✓", st.green)
+                buzz(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            is GameEvent.Message -> Toast.makeText(this, e.text, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onResume()
+        handler.post(ticker)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(ticker)
+        vm.onPause()
+        super.onPause()
+    }
+}

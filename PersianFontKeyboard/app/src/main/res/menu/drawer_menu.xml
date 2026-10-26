@@ -68,6 +68,10 @@
             android:icon="@android:drawable/ic_menu_agenda"
             android:title="کارت‌های مرور واژگان" />
 
+        <item android:id="@+id/nav_word_game"
+            android:icon="@android:drawable/ic_menu_compass"
+            android:title="بازی واژگان" />
+
         <item android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
             android:title="ایجاد زیرنویس فیلم" />

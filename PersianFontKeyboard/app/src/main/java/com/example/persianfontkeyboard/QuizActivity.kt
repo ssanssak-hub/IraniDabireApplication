@@ -29,7 +29,10 @@ class QuizActivity : AppCompatActivity() {
         val glyph: String,
         val options: List<String>,
         val correct: Int,
-        val explain: String
+        val explain: String,
+        /** برای تیک واژه (فقط حالت «واژه‌ها»): نام دبیره و واژه. */
+        val markScript: String = "",
+        val markTerm: String = ""
     )
 
     private class Missed(val glyph: String, val answer: String)
@@ -113,6 +116,7 @@ class QuizActivity : AppCompatActivity() {
 
         scriptIndex = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("last_script", 0).coerceIn(0, scripts.size - 1)
         mode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("last_mode", MODE_LETTERS)
+        com.example.persianfontkeyboard.wordgame.data.WordMarks.preload(this)
         showSetup()
     }
 
@@ -191,6 +195,7 @@ class QuizActivity : AppCompatActivity() {
                 .putInt("last_script", scriptIndex).putInt("last_mode", mode).apply()
             startRound()
         }, params(14))
+        content.addView(com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.settingsLink(this), params(10))
     }
 
     // ---------------------------------------------------------------------------------
@@ -245,7 +250,7 @@ class QuizActivity : AppCompatActivity() {
         val chosen = items.shuffled(random).take(ROUND)
         return chosen.mapNotNull { item ->
             val (opts, idx) = optionsFor(item.meaning, items.map { it.meaning }) ?: return@mapNotNull null
-            Question(item.glyph, opts, idx, "${item.latin} = ${item.meaning}")
+            Question(item.glyph, opts, idx, "${item.latin} = ${item.meaning}", script.title, item.glyph)
         }
     }
 
@@ -275,6 +280,9 @@ class QuizActivity : AppCompatActivity() {
             setPadding(dp(10), dp(18), dp(10), dp(18))
         }
         content.addView(glyph, params(10))
+        if (q.markTerm.isNotEmpty()) {
+            com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_QUIZ, q.markScript, q.markTerm)?.let { content.addView(it, params(4)) }
+        }
 
         val feedback = label("", 12.5f, bold = true)
         val buttons = ArrayList<Button>()
@@ -294,6 +302,7 @@ class QuizActivity : AppCompatActivity() {
                 buttons.forEach { it.isEnabled = false }
                 if (index == q.correct) {
                     score++
+                    if (q.markTerm.isNotEmpty()) com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_QUIZ, q.markScript, q.markTerm, true)
                     b.backgroundTintList = ColorStateList.valueOf(GREEN)
                     feedback.text = "درست ✓  ${q.explain}"
                 } else {
@@ -301,6 +310,7 @@ class QuizActivity : AppCompatActivity() {
                     buttons[q.correct].backgroundTintList = ColorStateList.valueOf(GREEN)
                     feedback.text = "نادرست ✗  پاسخ درست: ${q.explain}"
                     missed.add(Missed(q.glyph, q.explain))
+                    if (q.markTerm.isNotEmpty()) com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_QUIZ, q.markScript, q.markTerm, false)
                 }
                 nextButton.visibility = View.VISIBLE
             }

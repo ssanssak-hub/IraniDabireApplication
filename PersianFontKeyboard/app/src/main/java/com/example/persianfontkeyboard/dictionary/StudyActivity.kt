@@ -252,6 +252,7 @@ class StudyActivity : BaseDictActivity() {
 
     private fun record(w: WordEntity, correct: Boolean) {
         StudyStore.record(this, w.id, correct)
+        com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DICT, w.script, w.term, correct)
         if (StudyProgress.recordReview(this)) {
             toast("🎉 هدف امروز کامل شد! ${StudyProgress.streak(this)} روز پیاپی")
         }

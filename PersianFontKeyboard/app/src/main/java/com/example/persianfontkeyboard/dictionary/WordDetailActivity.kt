@@ -171,6 +171,7 @@ class WordDetailActivity : BaseDictActivity() {
         content.addView(label(w.farsi, 20f, bold = true, center = true), lp(14))
         if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true), lp(4))
         if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true), lp(2))
+        com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DICT, w.script, w.term)?.let { content.addView(it, lp(8)) }
 
         // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه
         if (w.iranianWriting.isNotBlank()) {

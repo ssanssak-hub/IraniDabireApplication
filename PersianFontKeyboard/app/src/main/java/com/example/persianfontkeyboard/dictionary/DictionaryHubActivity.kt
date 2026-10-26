@@ -142,6 +142,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         content.addView(button("سیاست حریم خصوصی", filled = false) {
             startActivity(Intent(this, PrivacyPolicyActivity::class.java))
         }, lp(16))
+        content.addView(button("تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)", filled = false) {
+            com.example.persianfontkeyboard.wordgame.ui.WordMarkSettingsDialog.show(this)
+        }, lp(8))
     }
 
     private fun addNotifySwitch() {

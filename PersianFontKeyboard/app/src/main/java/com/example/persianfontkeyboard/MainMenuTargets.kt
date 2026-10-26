@@ -28,6 +28,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     DAILY_WORD("daily_word", "واژهٔ روز", GROUP_TOOLS),
     QUIZ("quiz", "کوییز و تمرین دبیره‌ها", GROUP_TOOLS),
     REVIEW_CARDS("review_cards", "کارت‌های مرور واژگان", GROUP_TOOLS),
+    WORD_GAME("word_game", "بازی واژگان", GROUP_TOOLS),
 
     // ---- زیرنویس و عکس ----
     SUBTITLE_LOOK("subtitle_look", "ظاهر زیرنویس (در ایجاد زیرنویس فیلم)", GROUP_MEDIA),
