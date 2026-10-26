@@ -49,6 +49,9 @@ class GameRepository private constructor(app: Context) {
     suspend fun solvedKeys(key: PlayKey): Set<String> =
         dao.progress(key.id).filter { it.isSolved }.map { it.wordKey }.toSet()
 
+    /** بازیِ پرامتیازِ کاربر (برای جدول رتبه‌بندی). */
+    suspend fun bestPlay(): PlayTotal? = dao.bestPlay()
+
     suspend fun summary(key: PlayKey, totalLevels: Int): PlaySummary = PlaySummary(
         totalScore = dao.totalScore(key.id),
         solved = dao.solvedCount(key.id),

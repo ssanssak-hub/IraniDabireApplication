@@ -64,8 +64,23 @@ data class WordMarkEntity(
     val updatedAt: Long = 0L
 )
 
+/** مجموع امتیاز بهترین‌های یک بازی (زبان|خط) برای جدول رتبه‌بندی. */
+data class PlayTotal(
+    val playKey: String,
+    val total: Int,
+    val solved: Int,
+    val stars: Int
+)
+
 @Dao
 interface GameDao {
+    /** بازیِ (زبان|خط) که بیشترین مجموع امتیاز را دارد؛ null اگر هنوز چیزی حل نشده. */
+    @Query(
+        "SELECT playKey AS playKey, SUM(bestScore) AS total, COUNT(*) AS solved, SUM(bestStars) AS stars " +
+            "FROM level_progress WHERE solves > 0 GROUP BY playKey ORDER BY total DESC LIMIT 1"
+    )
+    suspend fun bestPlay(): PlayTotal?
+
     // ---- پیشرفت مرحله‌ها
     @Query("SELECT * FROM level_progress WHERE playKey = :playKey")
     fun observeProgress(playKey: String): Flow<List<LevelProgressEntity>>

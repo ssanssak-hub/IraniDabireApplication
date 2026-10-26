@@ -39,6 +39,14 @@ object GameSettings {
     fun showTimer(c: Context): Boolean = p(c).getBoolean("show_timer", true)
     fun setShowTimer(c: Context, v: Boolean) = p(c).edit().putBoolean("show_timer", v).apply()
 
+    /** جلوه‌های تصویری: انیمیشن مهره‌ها، کاغذرنگی و شمارش امتیاز (برای دستگاه‌های ضعیف/کاهش حرکت قابل‌خاموش). */
+    fun effects(c: Context): Boolean = p(c).getBoolean("effects", true)
+    fun setEffects(c: Context, v: Boolean) = p(c).edit().putBoolean("effects", v).apply()
+
+    /** ثبت امتیاز من در جدول رتبه‌بندیِ آنلاین (با نام حساب)؛ کاربر هر وقت بخواهد خاموش می‌کند. */
+    fun leaderboard(c: Context): Boolean = p(c).getBoolean("leaderboard", true)
+    fun setLeaderboard(c: Context, v: Boolean) = p(c).edit().putBoolean("leaderboard", v).apply()
+
     /** اندازهٔ ضریب حروف روی مهره‌ها (۸۰ تا ۱۴۰ درصد) برای دسترس‌پذیری. */
     fun tileScalePercent(c: Context): Int = p(c).getInt("tile_scale", 100).coerceIn(80, 140)
     fun setTileScalePercent(c: Context, v: Int) = p(c).edit().putInt("tile_scale", v.coerceIn(80, 140)).apply()
