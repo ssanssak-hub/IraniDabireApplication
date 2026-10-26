@@ -35,6 +35,13 @@ enum class Difficulty {
         }
 }
 
+/** شیوهٔ بازی: مرحله‌ای، چالش روزانه (یک واژهٔ ویژه) یا مرور واژه‌های سخت. */
+enum class GameMode(val titleFa: String) {
+    CLASSIC("مرحله‌ای"),
+    DAILY("چالش روزانه"),
+    REVIEW("مرور واژه‌های سخت")
+}
+
 /** یک واژهٔ آمادهٔ بازی (هر واژه = یک مرحله). */
 data class GameWord(
     val id: String,
@@ -116,10 +123,56 @@ data class PlaySummary(
     val totalScore: Int,
     val solved: Int,
     val totalLevels: Int,
-    val stars: Int
-)
+    val stars: Int,
+    /** مجموع پاسخ‌های غلط در همهٔ اجراها. */
+    val wrongTotal: Int = 0,
+    /** مجموع زمانِ بهترین اجرای مرحله‌های حل‌شده (میلی‌ثانیه). */
+    val bestTimeSumMs: Long = 0L
+) {
+    /** میانگین زمان حل (میلی‌ثانیه)؛ ۰ اگر چیزی حل نشده. */
+    val avgTimeMs: Long get() = if (solved <= 0) 0L else bestTimeSumMs / solved
+
+    /** درصد دقت: مرحله‌های حل‌شده نسبت به حل‌شده + پاسخ‌های غلط؛ null اگر هنوز چیزی حل نشده. */
+    val accuracyPercent: Int?
+        get() = if (solved <= 0) null else (solved * 100) / (solved + wrongTotal.coerceAtLeast(0))
+}
+
+/** خلاصهٔ ضعف یک واژه (برای «مرور واژه‌های سخت»)؛ از پیشرفت ذخیره‌شده ساخته می‌شود. */
+data class WeakInfo(
+    val wrongTotal: Int,
+    val bestHints: Int,
+    val bestStars: Int,
+    val solved: Boolean,
+    val attempts: Int
+) {
+    /** هرچه بزرگ‌تر، واژه سخت‌تر بوده؛ ۰ یعنی مشکلی نداشته. */
+    val weakness: Int
+        get() = wrongTotal * 3 + bestHints * 2 +
+            (if (solved && bestStars <= 1) 2 else 0) +
+            (if (!solved && attempts > 0) 1 else 0)
+}
 
 object Progression {
+    /** تعداد واژه‌های هر نوبت «مرور واژه‌های سخت». */
+    const val REVIEW_SIZE = 10
+
+    /**
+     * شمارهٔ مرحله‌های سخت‌ترین واژه‌ها (سخت‌ترین اول) برای مرور؛ فقط واژه‌هایی که کاربر واقعاً با آن‌ها
+     * مشکل داشته (غلط، راهنما، یک‌ستاره) می‌آیند.
+     */
+    fun weakQueue(words: List<GameWord>, info: (GameWord) -> WeakInfo?, limit: Int = REVIEW_SIZE): List<Int> {
+        val scored = ArrayList<Pair<Int, Int>>()
+        for (i in words.indices) {
+            val w = info(words[i]) ?: continue
+            val s = w.weakness
+            if (s > 0) scored.add(i to s)
+        }
+        return scored
+            .sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first })
+            .take(limit)
+            .map { it.first }
+    }
+
     /**
      * بالاترین مرحله‌ای که باز است: یکی بعد از آخرین مرحلهٔ حل‌شده (بر پایهٔ کلید واژه، نه شماره، تا
      * افزوده‌شدن واژه‌های تازه به دیکشنری مرحله‌های حل‌شده را دوباره قفل نکند).

@@ -20,7 +20,7 @@ enum class HintOutcome { APPLIED, NOTHING, SOLVED }
  *  ▪ مهره‌ها = حرف‌های واژه + چند حرف انحرافی (بسته به سختی) که درهم ریخته می‌شوند.
  *  ▪ کاربر مهره‌ها را «به ترتیب» انتخاب/وصل می‌کند؛ ترتیب منطقی است و جهت نمایش (RTL/LTR) کار لایهٔ رابط است.
  *  ▪ حرف‌های تکراری با کلید مقایسه سنجیده می‌شوند؛ هر نمونهٔ آن حرف پذیرفته است.
- *  ▪ راهنماها: روشن‌کردن حرف بعدی، گذاشتن حرف درست، نمایش سرنخ دوم؛ هر کدام در امتیاز اثر دارد ([Scoring]).
+ *  ▪ راهنماها: روشن‌کردن حرف بعدی، گذاشتن حرف درست، حذف حرف‌های اضافه، نمایش سرنخ دوم؛ هر کدام در امتیاز اثر دارد ([Scoring]).
  */
 class LevelEngine(
     val word: GameWord,
@@ -46,11 +46,15 @@ class LevelEngine(
     var solved: Boolean = false
         private set
 
+    /** آیا مهره‌های انحرافی با راهنما از صفحه برداشته شده‌اند؟ */
+    var extrasRemoved: Boolean = false
+        private set
+
     /** مهره‌های آخرین تلاشِ کامل (برای انیمیشن خطا). */
     var lastAttempt: List<Int> = emptyList()
         private set
 
-    val tiles: List<Tile> get() = tileList
+    val tiles: List<Tile> get() = if (extrasRemoved) tileList.filter { !it.isDistractor } else tileList
     val chosenIds: List<Int> get() = chosen.toList()
     val targetSize: Int get() = target.size
 
@@ -86,9 +90,15 @@ class LevelEngine(
         return i
     }
 
+    /** مهره‌ای که روی صفحه دیده می‌شود (مهرهٔ انحرافیِ برداشته‌شده قابل‌استفاده نیست). */
+    private fun usable(id: Int): Boolean {
+        val t = byId[id] ?: return false
+        return !(extrasRemoved && t.isDistractor)
+    }
+
     /** لمس یک مهره: اگر انتخاب نشده باشد اضافه می‌شود، وگرنه (و قفل نبودن) برداشته می‌شود. */
     fun tap(id: Int): Outcome {
-        if (solved || !byId.containsKey(id)) return Outcome.IGNORED
+        if (solved || !usable(id)) return Outcome.IGNORED
         val pos = chosen.indexOf(id)
         if (pos >= 0) {
             if (pos < locked) return Outcome.IGNORED
@@ -125,7 +135,7 @@ class LevelEngine(
     fun submitPath(ids: List<Int>): Outcome {
         if (solved) return Outcome.IGNORED
         val path = ArrayList<Int>(chosen.take(locked))
-        for (id in ids) if (byId.containsKey(id) && id !in path && path.size < target.size) path.add(id)
+        for (id in ids) if (usable(id) && id !in path && path.size < target.size) path.add(id)
         chosen.clear()
         chosen.addAll(path)
         if (path.size == target.size) return check()
@@ -154,11 +164,22 @@ class LevelEngine(
 
     fun canClueHint(): Boolean = !solved && !clueRevealed
 
+    /** آیا هنوز مهرهٔ انحرافیِ دیده‌شده‌ای هست که با راهنما حذف شود؟ */
+    fun canRemoveExtras(): Boolean = !solved && !extrasRemoved && tileList.any { it.isDistractor }
+
     fun hint(type: HintType): HintOutcome {
         if (solved) return HintOutcome.NOTHING
         if (type == HintType.SHOW_CLUE) {
             if (clueRevealed) return HintOutcome.NOTHING
             clueRevealed = true
+            hints = hints.plus(type)
+            return HintOutcome.APPLIED
+        }
+        if (type == HintType.REMOVE_EXTRAS) {
+            if (!canRemoveExtras()) return HintOutcome.NOTHING
+            extrasRemoved = true
+            // اگر کاربر مهرهٔ انحرافی را در ردیف گذاشته بود، برداشته می‌شود (حرف‌های قفل‌شده هیچ‌وقت انحرافی نیستند)
+            chosen.removeAll { id -> byId[id]?.isDistractor == true }
             hints = hints.plus(type)
             return HintOutcome.APPLIED
         }
@@ -190,6 +211,19 @@ data class LevelResult(
     val elapsedMs: Long,
     val wrongAttempts: Int,
     val hints: HintUsage,
-    /** شمارهٔ مرحلهٔ بعد (از صفر) یا null اگر آخرین مرحله بود. */
-    val nextIndex: Int?
+    /** شمارهٔ مرحلهٔ بعد (از صفر) یا null اگر آخرین مرحله (یا پایان نوبت) بود. */
+    val nextIndex: Int?,
+    val mode: GameMode = GameMode.CLASSIC,
+    /** تجربهٔ (XP) به‌دست‌آمده در این مرحله. */
+    val xpGained: Int = 0,
+    /** زنجیرهٔ بی‌خطای فعلی پس از این مرحله. */
+    val combo: Int = 0,
+    /** روزهای پیاپی بازی. */
+    val streakDays: Int = 0,
+    /** شناسهٔ دستاوردهای تازه‌باز‌شده. */
+    val newAchievements: List<String> = emptyList(),
+    val levelUp: Boolean = false,
+    val rankTitle: String = "",
+    /** آیا پاداش چالش روزانه در این مرحله گرفته شد؟ */
+    val dailyBonus: Boolean = false
 )
