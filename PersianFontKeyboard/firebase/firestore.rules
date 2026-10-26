@@ -227,6 +227,32 @@ service cloud.firestore {
       }
     }
 
+    // 🏅 رتبه‌بندی «بازی واژگان»: gameScores/{uid} = بهترین امتیاز هر بازیکن
+    // expireAt = ۷ روز پس از آخرین بازی؛ سیاست TTL فایرستور (روی expireAt) سند را خودکار حذف می‌کند و
+    // هر کاربر واردشده هم می‌تواند سندِ منقضی را پاک کند (پاک‌سازی سمت کلاینت).
+    match /gameScores/{uid} {
+      function validScore() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'username', 'score', 'language', 'languageName', 'script',
+                                 'solved', 'stars', 'lastPlayedAt', 'expireAt'])
+          && d.uid == uid
+          && d.username is string && d.username.size() > 0 && d.username.size() <= 40
+          && d.score is int && d.score >= 0 && d.score <= 10000000
+          && d.language is string && d.language.size() <= 60
+          && d.languageName is string && d.languageName.size() <= 80
+          && d.script is string && d.script.size() <= 60
+          && d.solved is int && d.solved >= 0 && d.solved <= 100000
+          && d.stars is int && d.stars >= 0 && d.stars <= 300000
+          && d.lastPlayedAt == request.time
+          && d.expireAt is timestamp
+          && d.expireAt > request.time + duration.value(6, 'd')
+          && d.expireAt < request.time + duration.value(8, 'd');
+      }
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid) && isActive() && validScore();
+      allow delete: if isOwner(uid) || isAdmin() || resource.data.expireAt < request.time;
+    }
+
     // گزارش واژه‌ها
     match /reports/{reportId} {
       allow create: if isActive() && request.resource.data.reporterId == request.auth.uid;
