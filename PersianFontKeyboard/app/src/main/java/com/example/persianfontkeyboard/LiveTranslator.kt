@@ -71,7 +71,7 @@ object LiveTranslator {
         AncientScript.OLD_SOGDIAN -> "سغدی باستان"
         AncientScript.SOGDIAN -> "سغدی"
         AncientScript.CHORASMIAN -> "خوارزمی"
-        AncientScript.ELYMAIC -> "آرامی الیمایی"
+        AncientScript.ELYMAIC -> "الیمایی"
         AncientScript.IRANI -> "فارسی و زبان‌های ایرانی (با دبیره ایرانی)"
     }
 
