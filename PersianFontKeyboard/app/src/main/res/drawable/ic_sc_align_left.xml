@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- تراز چپ: سطرها به چپ تکیه دارند -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,5h18v2h-18z"/>
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,9h12v2h-12z"/>
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,13h18v2h-18z"/>
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,17h12v2h-12z"/>
+</vector>
