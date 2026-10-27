@@ -74,6 +74,33 @@ enum class AncientScript(
                 "نشانه‌های این دبیره در فونت برنامه روی جای حرف‌های عبری (و نشانه‌های ترکیبی عبری) ساخته شده‌اند؛ پس نویسهٔ عبری واقعی نیستند." +
                 "در این اپلیکیشن تلاش شده هم پهلوی نسخی/کتابی بصورت دستورمند و هم به گونه آزاد پشتیبانی شود گرچه گونه دیتور من. بصورت کامل همه نگاره های نویسه پهلوی نسخی را پشتیبانی نمیکند برای این کار از نشانه های دستی و حالت بی دستور بکار ببرید. در این اپلیکشین پهلوی نسخی با دو گونه نگاره نمایش پاده شده است."
     ),
+    OLD_SOGDIAN(
+        "سغدی باستان", true,
+        "سغدی باستان کهن‌ترین گونهٔ خط سغدی است و در «نامه‌های کهن» (حدود ۳۱۲ تا ۳۱۳ میلادی؛ یافته‌ی اورل استاین نزدیک دون‌هوانگ) و نیز سنگ‌نبشته‌هایی مانند کولتوبه در قزاقستان و دره‌ی سند بالایی دیده می‌شود. " +
+                "از آرامی برآمده و مانند عبری یک آبجد «جدانویس» است: حرف‌ها به هم نمی‌چسبند و از راست به چپ نوشته می‌شود. " +
+                "چند حرف (الف، بِت، هِ، نون، صادِ، تاو) شکل پایانیِ ویژه دارند. در یونی‌کد ۲۹ حرف، ۱۰ نشانه‌ی عدد و کسر و یک هزوارش دارد و حروف دال، قاف و طِت در آن نیامده‌اند."
+    ),
+    SOGDIAN(
+        "سغدی", true,
+        "خط سغدی از سریانی (و در پایان از آرامی) برآمده و از حدود سده‌ی دوم تا دوازدهم میلادی در آسیای میانه، از مرز ایران تا چین، برای نوشتن زبان سغدی به کار می‌رفت. " +
+                "از راست به چپ نوشته می‌شود؛ حرف‌های اصلی‌اش (۱۷ همخوان) در آغاز، میان و پایان واژه شکل‌های دیگر می‌گیرند و واکه‌ها را با الف، یاء و واو می‌نویسد. " +
+                "بیشتر نشانه‌ها برای واج‌های واکدار و بی‌واک یک حرف‌اند (مثلاً «δ» و «θ» هر دو با لامِذ). " +
+                "سه گونهٔ اصلی دارد: سغدی کهن، خط سوترا (متن‌های بودایی) و خط شتاب‌نویس. متن‌های بودایی، مانوی و مسیحی، نامه‌ها، سکه‌ها و اسناد (مانند اسناد کوه مُغ) با آن نوشته شده‌اند و دبیره‌ی اویغوری و از آن مغولی از آن برآمده‌اند. " +
+                "در یونی‌کد هر حرف یک بار و به شکل جدا ثبت شده و چسباندن حرف‌ها به فونت و موتور نمایش بستگی دارد."
+    ),
+    CHORASMIAN(
+        "خوارزمی", true,
+        "خط خوارزمی (کوراسمی) خطی راست‌به‌چپ و برآمده از آرامی امپراتوری است که زبان خوارزمی را در خوارزم (بخش‌هایی از ازبکستان و ترکمنستان امروزی) با آن می‌نوشتند. " +
+                "نمونه‌های آن بر سکه‌ها، استخوان‌دان‌ها و اسناد چوبی و چرمی (مانند توک‌قلعه) دیده می‌شود و تا سده‌ی هشتم میلادی، تا آمدن خط تازی، به کار می‌رفت. " +
+                "۲۱ حرف و ۷ نشانه‌ی عدد دارد: از ۲۲ حرف آرامی، «طِت، صادِ و قاف» همتایی ندارند و الف و واو هر کدام یک شکل دوم هم دارند. " +
+                "نام سنتی حرف‌های خوارزمی ثبت نشده است؛ نام‌ها در این جدول از همتای آرامی‌شان گرفته شده‌اند."
+    ),
+    ELYMAIC(
+        "الیمایی", true,
+        "خط الیمایی گونه‌ای از خط آرامی است که در شاهک‌نشین الیمایس (خوزستان امروزی) از سده‌ی دوم پیش از میلاد تا آغاز سده‌ی سوم میلادی بر سکه‌ها و سنگ‌نبشته‌ها (مانند تنگ سروک) به کار رفته است. " +
+                "از آرامی برآمده، یک آبجد راست‌به‌چپ و جدانویس است (حرف‌ها به هم نمی‌چسبند) و هر ۲۲ حرف آرامی را دارد. " +
+                "نام اصلی این خط معلوم نیست؛ نام‌های حرف‌ها در این جدول همان نام‌های آرامی‌اند. پیوندواژه‌ی «زین-یود» برای هزوارش در یونی‌کد جدا ثبت شده است."
+    ),
     IRANI(
         "دبیره ایرانی", false,
         IraniDabireh.HISTORY
@@ -138,7 +165,9 @@ object ScriptConverter {
 
     /** اگر دبیره‌ای حرف مستقیم نداشته باشد، به نزدیک‌ترین حرف می‌افتیم. */
     private val FALLBACK = mapOf(
-        "JY" to "G", "C" to "SD", "J" to "Z", "GH" to "G", "X" to "H", "F" to "P", "TT" to "T"
+        "JY" to "G", "C" to "SD", "J" to "Z", "GH" to "G", "X" to "H", "F" to "P", "TT" to "T",
+        // زنجیرهٔ جایگزینی برای دبیره‌هایی که حرف‌های کمتری دارند (سغدی، خوارزمی، ...)
+        "SD" to "S", "Q" to "K", "DH" to "D"
     )
 
     private fun sequential(base: Int): Map<String, Int> =
@@ -173,12 +202,52 @@ object ScriptConverter {
         "J" to 0x10ACA, "JY" to 0x10ACB, "C" to 0x10ACC, "GH" to 0x10AC4, "X" to 0x10AD1, "F" to 0x10ADC
     )
 
+    // سغدی (U+10F30..): کلیدهای هم‌ارزِ اضافه (D، DH، Q، X، JY، L ...) فقط برای تبدیل متن‌اند.
+    private val TABLE_SOGDIAN: Map<String, Int> = mapOf(
+        "A" to 0x10F30, "B" to 0x10F31, "G" to 0x10F32, "HE" to 0x10F33, "W" to 0x10F34,
+        "Z" to 0x10F35, "H" to 0x10F36, "X" to 0x10F36, "Y" to 0x10F37, "K" to 0x10F38,
+        "Q" to 0x10F38, "DH" to 0x10F39, "M" to 0x10F3A, "N" to 0x10F3B, "S" to 0x10F3C,
+        "AY" to 0x10F3D, "P" to 0x10F3E, "SD" to 0x10F3F, "JY" to 0x10F3F, "R" to 0x10F40,
+        "SH" to 0x10F41, "T" to 0x10F42, "D" to 0x10F42, "TT" to 0x10F42, "F" to 0x10F43,
+        "L" to 0x10F44
+    )
+
+    // سغدی باستان (U+10F00..): شکل‌های پایانی در تبدیل متن به کار نمی‌روند.
+    private val TABLE_OLD_SOGDIAN: Map<String, Int> = mapOf(
+        "A" to 0x10F00, "B" to 0x10F02, "G" to 0x10F04, "HE" to 0x10F05, "W" to 0x10F07,
+        "Z" to 0x10F08, "H" to 0x10F09, "X" to 0x10F09, "Y" to 0x10F0A, "K" to 0x10F0B,
+        "Q" to 0x10F0B, "L" to 0x10F0C, "DH" to 0x10F0C, "M" to 0x10F0D, "N" to 0x10F0E,
+        "S" to 0x10F11, "AY" to 0x10F12, "P" to 0x10F14, "SD" to 0x10F15, "JY" to 0x10F15,
+        "R" to 0x10F18, "SH" to 0x10F19, "T" to 0x10F1A, "D" to 0x10F1A, "TT" to 0x10F1A
+    )
+
+    // خوارزمی (U+10FB0..): طِت، صادِ و قاف ندارد؛ با جایگزینی‌های FALLBACK نوشته می‌شوند.
+    private val TABLE_CHORASMIAN: Map<String, Int> = mapOf(
+        "A" to 0x10FB0, "B" to 0x10FB2, "G" to 0x10FB3, "D" to 0x10FB4, "HE" to 0x10FB5,
+        "W" to 0x10FB6, "Z" to 0x10FB8, "H" to 0x10FB9, "Y" to 0x10FBA, "K" to 0x10FBB,
+        "L" to 0x10FBC, "M" to 0x10FBD, "N" to 0x10FBE, "S" to 0x10FBF, "AY" to 0x10FC0,
+        "P" to 0x10FC1, "R" to 0x10FC2, "SH" to 0x10FC3, "T" to 0x10FC4
+    )
+
+    // الیمایی (U+10FE0..): هر ۲۲ حرف آرامی.
+    private val TABLE_ELYMAIC: Map<String, Int> = mapOf(
+        "A" to 0x10FE0, "B" to 0x10FE1, "G" to 0x10FE2, "D" to 0x10FE3, "HE" to 0x10FE4,
+        "W" to 0x10FE5, "Z" to 0x10FE6, "H" to 0x10FE7, "TT" to 0x10FE8, "Y" to 0x10FE9,
+        "K" to 0x10FEA, "L" to 0x10FEB, "M" to 0x10FEC, "N" to 0x10FED, "S" to 0x10FEE,
+        "AY" to 0x10FEF, "P" to 0x10FF0, "SD" to 0x10FF1, "Q" to 0x10FF2, "R" to 0x10FF3,
+        "SH" to 0x10FF4, "T" to 0x10FF5
+    )
+
     private fun abjadTable(script: AncientScript): Map<String, Int> = when (script) {
         AncientScript.IMPERIAL_ARAMAIC -> TABLE_ARAMAIC
         AncientScript.INSCR_PARTHIAN -> TABLE_PARTHIAN
         AncientScript.INSCR_PAHLAVI -> TABLE_PAHLAVI_INSC
         AncientScript.PSALTER_PAHLAVI -> TABLE_PAHLAVI_PSALTER
         AncientScript.MANICHAEAN -> TABLE_MANICHAEAN
+        AncientScript.SOGDIAN -> TABLE_SOGDIAN
+        AncientScript.OLD_SOGDIAN -> TABLE_OLD_SOGDIAN
+        AncientScript.CHORASMIAN -> TABLE_CHORASMIAN
+        AncientScript.ELYMAIC -> TABLE_ELYMAIC
         else -> TABLE_ARAMAIC
     }
 
@@ -186,7 +255,7 @@ object ScriptConverter {
     private val PERSIAN_TO_SEM: Map<Char, String> = mapOf(
         'ا' to "A", 'آ' to "A", 'ء' to "A", 'ئ' to "Y", 'ؤ' to "W",
         'ب' to "B", 'پ' to "P", 'ت' to "T", 'ث' to "S", 'ج' to "JY", 'چ' to "C",
-        'ح' to "H", 'خ' to "X", 'د' to "D", 'ذ' to "D", 'ر' to "R", 'ز' to "Z",
+        'ح' to "H", 'خ' to "X", 'د' to "D", 'ذ' to "DH", 'ر' to "R", 'ز' to "Z",
         'ژ' to "J", 'س' to "S", 'ش' to "SH", 'ص' to "SD", 'ض' to "SD", 'ط' to "TT",
         'ظ' to "TT", 'ع' to "AY", 'غ' to "GH", 'ف' to "F", 'ق' to "Q", 'ک' to "K",
         'گ' to "G", 'ل' to "L", 'م' to "M", 'ن' to "N", 'و' to "W", 'ه' to "HE", 'ی' to "Y"
@@ -380,13 +449,19 @@ object ScriptConverter {
         if (c == '\'' || c == '’' || c == '\u02BE' || c == '\u02BF' ||
             c == '\u0304' || c == '\u030C' || c == '\u0323'
         ) return true
-        return c in "āēīōūəåąčšžθδγŋʾʿḥṭṣǰçæøÿäöüĀĒĪŌŪƏÅĄČŠŽΘΔΓŊḤṬṢÇ"
+        return c in "āēīōūəåąčšžθδγβŋʾʿḥṭṣǰçæøÿäöüĀĒĪŌŪƏÅĄČŠŽΘΔΓΒŊḤṬṢÇ"
     }
 
     private fun cp(code: Int): String = String(intArrayOf(code), 0, 1)
 
-    private fun resolveSem(table: Map<String, Int>, sem: String): Int? =
-        table[sem] ?: FALLBACK[sem]?.let { table[it] }
+    private fun resolveSem(table: Map<String, Int>, sem: String): Int? {
+        var id: String = sem
+        repeat(4) {
+            table[id]?.let { return it }
+            id = FALLBACK[id] ?: return null
+        }
+        return null
+    }
 
     // ----- پهلوی کتابی (بلوک عبری فونت) -----
     //
@@ -534,7 +609,8 @@ object ScriptConverter {
                 two == "zh" || ch == 'ž' -> { ids.add("J"); i += if (two == "zh") 2 else 1 }
                 two == "ch" || ch == 'č' -> { ids.add("C"); i += if (two == "ch") 2 else 1 }
                 two == "th" || ch == 'θ' -> { ids.add("T"); i += if (two == "th") 2 else 1 }
-                two == "dh" || ch == 'δ' -> { ids.add("D"); i += if (two == "dh") 2 else 1 }
+                two == "dh" || ch == 'δ' -> { ids.add("DH"); i += if (two == "dh") 2 else 1 }
+                ch == 'β' -> { ids.add("B"); i += 1 }
                 two == "ph" -> { ids.add("F"); i += 2 }
                 two == "aa" || ch == 'ā' -> { ids.add("A"); i += if (two == "aa") 2 else 1 }
                 two == "ii" || ch == 'ī' -> { ids.add("Y"); i += if (two == "ii") 2 else 1 }
@@ -765,6 +841,10 @@ object ScriptConverter {
         AncientScript.MANICHAEAN -> mergedEntries(TABLE_MANICHAEAN, SEM_ORDER + MANICHAEAN_EXTRAS)
         AncientScript.BOOK_PAHLAVI -> bookPahlaviAlphabet()
         AncientScript.IRANI -> IraniDabireh.alphabetEntries()
+        AncientScript.OLD_SOGDIAN -> oldSogdianAlphabet()
+        AncientScript.SOGDIAN -> sogdianAlphabet()
+        AncientScript.CHORASMIAN -> chorasmianAlphabet()
+        AncientScript.ELYMAIC -> elymaicAlphabet()
         else -> mergedEntries(abjadTable(script), SEM_ORDER)
     }
 
@@ -885,6 +965,194 @@ object ScriptConverter {
         mark(0x05BF, "دو ^ بالا (۲) — U+05BF؛ نشانهٔ ساخت دستی؛ $no")
         mark(0x05BE, "پیوند کمکی روی خطی— U+05BE؛ نشانهٔ ساخت دستی؛ $no")
         mark(0x05B7, "پیوند کمکی زیر خطی— U+05B7؛ نشانهٔ ساخت دستی؛ $no")
+        return e
+    }
+
+    // ---------------------------------------------------------------------------------
+    // سغدی باستان، سغدی، خوارزمی، الیمایی
+    // نام نویسه‌ها از نام‌های رسمی یونی‌کد و ارزش‌های آوایی از الفبای سغدی و همتای آرامی گرفته شده‌اند.
+    // ستون «دبیره ایرانی» خودکار از ستون لاتین ساخته می‌شود.
+    // ---------------------------------------------------------------------------------
+
+    private fun cpStr(code: Int): String = String(Character.toChars(code))
+
+    private const val SEC_LETTERS = "حرف‌ها"
+    private const val SEC_FINAL_NOTE = "شکل پایانی"
+    private const val SEC_MARKS = "نشانه‌های ترکیبی (روی حرف یا زیر آن می‌نشینند)"
+    private const val SEC_NUMBERS = "عددها"
+    private const val SEC_PUNCT = "نشانه‌های نگارشی"
+
+    private fun oldSogdianAlphabet(): List<AlphaEntry> {
+        val e = ArrayList<AlphaEntry>()
+        var first = true
+        fun add(code: Int, latin: String, fa: String, note: String, section: String? = null) {
+            e.add(AlphaEntry(code, latin, fa, note, section = section))
+        }
+        fun letter(code: Int, latin: String, fa: String, note: String) {
+            add(code, latin, fa, note, if (first) SEC_LETTERS else null)
+            first = false
+        }
+        letter(0x10F00, "ʾ a ā", "ا آ", "اَلِف / aleph")
+        letter(0x10F01, "ʾ a ā", "ا آ", "اَلِف پایانی / final aleph — $SEC_FINAL_NOTE")
+        letter(0x10F02, "β b", "ب و", "بِت / beth")
+        letter(0x10F03, "β b", "ب و", "بِت پایانی / final beth — $SEC_FINAL_NOTE")
+        letter(0x10F04, "γ g", "غ گ", "گیمِل / gimel")
+        letter(0x10F05, "h", "ه", "هِ / he")
+        letter(0x10F06, "h", "ه", "هِ پایانی / final he — $SEC_FINAL_NOTE")
+        letter(0x10F07, "w u ū o ō", "و او", "واو / waw")
+        letter(0x10F08, "z", "ز", "زَین / zayin")
+        letter(0x10F09, "x", "خ", "حِت / heth")
+        letter(0x10F0A, "y i ī ē", "ی ای", "یود / yodh")
+        letter(0x10F0B, "k", "ک", "کاپ / kaph")
+        letter(0x10F0C, "δ θ", "ذ ث", "لامِذ / lamedh")
+        letter(0x10F0D, "m", "م", "مِم / mem")
+        letter(0x10F0E, "n", "ن", "نون / nun")
+        letter(0x10F0F, "n", "ن", "نون پایانی / final nun — $SEC_FINAL_NOTE")
+        letter(0x10F10, "n", "ن", "نون پایانی با دُم راست / final nun with vertical tail — $SEC_FINAL_NOTE")
+        letter(0x10F11, "s", "س", "سامِخ / samekh")
+        letter(0x10F12, "ʿ", "ع", "عین / ayin — فقط در هزوارش‌های آرامی")
+        letter(0x10F13, "ʿ", "ع", "عین دیگر / alternate ayin — فقط در هزوارش ʿD")
+        letter(0x10F14, "p", "پ", "پِ / pe")
+        letter(0x10F15, "c", "چ", "صادِ / sadhe")
+        letter(0x10F16, "c", "چ", "صادِ پایانی / final sadhe — $SEC_FINAL_NOTE")
+        letter(0x10F17, "c", "چ", "صادِ پایانی با دُم راست / final sadhe with vertical tail — $SEC_FINAL_NOTE")
+        letter(0x10F18, "r", "ر", "رِش-عین-دالِت / resh-ayin-daleth — یک نشانه برای r و ʿ و d (هزوارش)")
+        letter(0x10F19, "š sh", "ش", "شین / shin")
+        letter(0x10F1A, "t", "ت", "تاو / taw")
+        letter(0x10F1B, "t", "ت", "تاو پایانی / final taw — $SEC_FINAL_NOTE")
+        letter(0x10F1C, "t", "ت", "تاو پایانی با دُم راست / final taw with vertical tail — $SEC_FINAL_NOTE")
+
+        add(0x10F1D, "1", "یک", "عدد یک / number one", SEC_NUMBERS)
+        add(0x10F1E, "2", "دو", "عدد دو / number two")
+        add(0x10F1F, "3", "سه", "عدد سه / number three")
+        add(0x10F20, "4", "چهار", "عدد چهار / number four")
+        add(0x10F21, "5", "پنج", "عدد پنج / number five")
+        add(0x10F22, "10", "ده", "عدد ده / number ten")
+        add(0x10F23, "20", "بیست", "عدد بیست / number twenty")
+        add(0x10F24, "30", "سی", "عدد سی / number thirty")
+        add(0x10F25, "100", "صد", "عدد صد / number one hundred")
+        add(0x10F26, "½", "نیم", "کسر یک‌دوم / fraction one half")
+        add(0x10F27, "ʿD", "—", "پیوندواژه‌ی عین-دالِت / ligature ayin-daleth — هزوارش ʿD", "هزوارش")
+        return e
+    }
+
+    private fun sogdianAlphabet(): List<AlphaEntry> {
+        val e = ArrayList<AlphaEntry>()
+        var first = true
+        fun add(code: Int, latin: String, fa: String, note: String, section: String? = null) {
+            e.add(AlphaEntry(code, latin, fa, note, section = section))
+        }
+        fun letter(code: Int, latin: String, fa: String, note: String) {
+            add(code, latin, fa, note, if (first) SEC_LETTERS else null)
+            first = false
+        }
+        fun mark(code: Int, note: String, section: String? = null) {
+            e.add(AlphaEntry(code, "—", "—", note, show = "\u25CC" + cpStr(code), section = section))
+        }
+        letter(0x10F30, "ʾ a ā", "ا آ", "اَلِف / aleph — واکه‌ی a، ā یا ə")
+        letter(0x10F31, "β b f v", "ب ف و", "بِت / beth")
+        letter(0x10F32, "γ x q g", "غ خ ق گ", "گیمِل / gimel")
+        letter(0x10F33, "h", "ه", "هِ / he — فقط در پایان واژه (نشانه‌ی a، ā یا بی‌آوا)")
+        letter(0x10F34, "w u ū o ō", "و او", "واو / waw")
+        letter(0x10F35, "z ž", "ز ژ", "زَین / zayin")
+        letter(0x10F36, "x", "خ", "حِت / heth")
+        letter(0x10F37, "y i ī ē", "ی ای", "یود / yodh")
+        letter(0x10F38, "k g", "ک گ", "کاپ / kaph")
+        letter(0x10F39, "δ θ", "ذ ث", "لامِذ / lamedh")
+        letter(0x10F3A, "m", "م", "مِم / mem")
+        letter(0x10F3B, "n", "ن", "نون / nun")
+        letter(0x10F3C, "s", "س", "سامِخ / samekh")
+        letter(0x10F3D, "ʿ", "ع", "عین / ayin — فقط در هزوارش‌های آرامی")
+        letter(0x10F3E, "p b", "پ ب", "پِ / pe")
+        letter(0x10F3F, "c č ǰ", "چ ج", "صادِ / sadhe")
+        letter(0x10F40, "r", "ر", "رِش-عین / resh-ayin")
+        letter(0x10F41, "š sh", "ش", "شین / shin")
+        letter(0x10F42, "t d", "ت د", "تاو / taw")
+        letter(0x10F43, "f", "ف", "فِت / feth — شکل افزوده‌شده‌ی بِت")
+        letter(0x10F44, "l", "ل", "لِش / lesh — «ر قلاب‌دار»")
+        add(0x10F45, "š sh", "ش", "شین مستقل / independent shin — نشانه‌ی آوانگار (واژه‌نگار 所 در متن‌های چینی)", "نشانه‌ی آوانگار")
+
+        mark(0x10F46, "نقطه‌ی زیر / dot below — جداسازی حرف‌های همانند و آوانگاری", SEC_MARKS)
+        mark(0x10F47, "دو نقطه‌ی زیر / two dots below")
+        mark(0x10F48, "نقطه‌ی بالا / dot above")
+        mark(0x10F49, "دو نقطه‌ی بالا / two dots above")
+        mark(0x10F4A, "خم بالا / curve above")
+        mark(0x10F4B, "خم زیر / curve below")
+        mark(0x10F4C, "قلاب بالا / hook above")
+        mark(0x10F4D, "قلاب زیر / hook below")
+        mark(0x10F4E, "قلاب بلند زیر / long hook below")
+        mark(0x10F4F, "ر زیر / resh below")
+        mark(0x10F50, "خط زیر / stroke below")
+
+        add(0x10F51, "1", "یک", "عدد یک / number one", SEC_NUMBERS)
+        add(0x10F52, "10", "ده", "عدد ده / number ten")
+        add(0x10F53, "20", "بیست", "عدد بیست / number twenty")
+        add(0x10F54, "100", "صد", "عدد صد / number one hundred")
+
+        add(0x10F55, "—", "—", "دو خط عمودی / two vertical bars", SEC_PUNCT)
+        add(0x10F56, "—", "—", "دو خط عمودی با نقطه / two vertical bars with dots")
+        add(0x10F57, "—", "—", "دایره با نقطه / circle with dot")
+        add(0x10F58, "—", "—", "دو دایره با نقطه / two circles with dots")
+        add(0x10F59, "—", "—", "نیم‌دایره با نقطه / half circle with dot")
+        return e
+    }
+
+    /** ردیف جدول از روی شناسه‌ی حرف سامی (SEM_LATIN / SEM_PERSIAN) ساخته می‌شود. */
+    private fun semEntry(code: Int, id: String, extra: String = "", section: String? = null): AlphaEntry {
+        val name = SEM_NAME[id] ?: ""
+        val note = if (extra.isEmpty()) name else "$name — $extra"
+        return AlphaEntry(code, SEM_LATIN[id] ?: id, SEM_PERSIAN[id] ?: "—", note, section = section)
+    }
+
+    private fun chorasmianAlphabet(): List<AlphaEntry> {
+        val e = ArrayList<AlphaEntry>()
+        e.add(semEntry(0x10FB0, "A", section = SEC_LETTERS))
+        e.add(AlphaEntry(0x10FB1, "ʾ", "ا", "aleph کوچک / small aleph — شکل پایانی الف"))
+        e.add(semEntry(0x10FB2, "B"))
+        e.add(semEntry(0x10FB3, "G"))
+        e.add(semEntry(0x10FB4, "D"))
+        e.add(semEntry(0x10FB5, "HE"))
+        e.add(semEntry(0x10FB6, "W"))
+        e.add(AlphaEntry(0x10FB7, "w", "و", "waw پیچیده / curled waw — گونه‌ی واو"))
+        e.add(semEntry(0x10FB8, "Z"))
+        e.add(semEntry(0x10FB9, "H"))
+        e.add(semEntry(0x10FBA, "Y"))
+        e.add(semEntry(0x10FBB, "K"))
+        e.add(semEntry(0x10FBC, "L"))
+        e.add(semEntry(0x10FBD, "M"))
+        e.add(semEntry(0x10FBE, "N"))
+        e.add(semEntry(0x10FBF, "S"))
+        e.add(semEntry(0x10FC0, "AY"))
+        e.add(semEntry(0x10FC1, "P"))
+        e.add(semEntry(0x10FC2, "R"))
+        e.add(semEntry(0x10FC3, "SH"))
+        e.add(semEntry(0x10FC4, "T"))
+        e.add(AlphaEntry(0x10FC5, "1", "یک", "عدد یک / number one", section = SEC_NUMBERS))
+        e.add(AlphaEntry(0x10FC6, "2", "دو", "عدد دو / number two"))
+        e.add(AlphaEntry(0x10FC7, "3", "سه", "عدد سه / number three"))
+        e.add(AlphaEntry(0x10FC8, "4", "چهار", "عدد چهار / number four"))
+        e.add(AlphaEntry(0x10FC9, "10", "ده", "عدد ده / number ten"))
+        e.add(AlphaEntry(0x10FCA, "20", "بیست", "عدد بیست / number twenty"))
+        e.add(AlphaEntry(0x10FCB, "100", "صد", "عدد صد / number one hundred"))
+        return e
+    }
+
+    private fun elymaicAlphabet(): List<AlphaEntry> {
+        val e = ArrayList<AlphaEntry>()
+        val order = listOf(
+            "A", "B", "G", "D", "HE", "W", "Z", "H", "TT", "Y", "K",
+            "L", "M", "N", "S", "AY", "P", "SD", "Q", "R", "SH", "T"
+        )
+        for ((i, id) in order.withIndex()) {
+            e.add(semEntry(0x10FE0 + i, id, section = if (i == 0) SEC_LETTERS else null))
+        }
+        e.add(
+            AlphaEntry(
+                0x10FF6, "zy", "زی",
+                "پیوندواژه‌ی زین-یود / ligature zayin-yodh — هزوارش ZY",
+                section = "هزوارش"
+            )
+        )
         return e
     }
 

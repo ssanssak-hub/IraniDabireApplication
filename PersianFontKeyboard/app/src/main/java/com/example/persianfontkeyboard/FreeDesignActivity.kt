@@ -1063,6 +1063,10 @@ class FreeDesignActivity : AppCompatActivity() {
         AncientScript.PSALTER_PAHLAVI -> listOf(0x10B80..0x10BAF)
         AncientScript.MANICHAEAN -> listOf(0x10AC0..0x10AFF)
         AncientScript.IMPERIAL_ARAMAIC -> listOf(0x10840..0x1085F)
+        AncientScript.OLD_SOGDIAN -> listOf(0x10F00..0x10F2F)
+        AncientScript.SOGDIAN -> listOf(0x10F30..0x10F6F)
+        AncientScript.CHORASMIAN -> listOf(0x10FB0..0x10FDF)
+        AncientScript.ELYMAIC -> listOf(0x10FE0..0x10FFF)
         AncientScript.BOOK_PAHLAVI -> listOf(BookPahlavi.MAIN_RANGE, BookPahlavi.PRIVATE_RANGE, BookPahlavi.ARABIC_RANGE)
         else -> emptyList()
     }
@@ -1319,6 +1323,10 @@ class FreeDesignActivity : AppCompatActivity() {
         in 0x10B80..0x10BAF -> AncientScript.PSALTER_PAHLAVI
         in 0x10AC0..0x10AFF -> AncientScript.MANICHAEAN
         in 0x10840..0x1085F -> AncientScript.IMPERIAL_ARAMAIC
+        in 0x10F00..0x10F2F -> AncientScript.OLD_SOGDIAN
+        in 0x10F30..0x10F6F -> AncientScript.SOGDIAN
+        in 0x10FB0..0x10FDF -> AncientScript.CHORASMIAN
+        in 0x10FE0..0x10FFF -> AncientScript.ELYMAIC
         in 0x0591..0x05C6, in 0x05D0..0x05F2, in 0xE000..0xE1DF, in 0x10BB0..0x10BDF -> AncientScript.BOOK_PAHLAVI
         else -> null
     }

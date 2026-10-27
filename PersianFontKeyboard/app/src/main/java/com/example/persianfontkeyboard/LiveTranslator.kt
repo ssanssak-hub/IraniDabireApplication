@@ -52,6 +52,10 @@ object LiveTranslator {
         in 0x10B80..0x10BAF -> AncientScript.PSALTER_PAHLAVI
         in 0x10AC0..0x10AFF -> AncientScript.MANICHAEAN
         in 0x10840..0x1085F -> AncientScript.IMPERIAL_ARAMAIC
+        in 0x10F00..0x10F2F -> AncientScript.OLD_SOGDIAN
+        in 0x10F30..0x10F6F -> AncientScript.SOGDIAN
+        in 0x10FB0..0x10FDF -> AncientScript.CHORASMIAN
+        in 0x10FE0..0x10FFF -> AncientScript.ELYMAIC
         else -> null
     }
 
@@ -64,6 +68,9 @@ object LiveTranslator {
         AncientScript.BOOK_PAHLAVI -> "پارسی میانه (پهلوی)"
         AncientScript.MANICHAEAN -> "ایرانی میانهٔ مانوی (پارسی میانه، پارتی یا سغدی)"
         AncientScript.IMPERIAL_ARAMAIC -> "آرامی"
+        AncientScript.OLD_SOGDIAN, AncientScript.SOGDIAN -> "سغدی"
+        AncientScript.CHORASMIAN -> "خوارزمی"
+        AncientScript.ELYMAIC -> "آرامی الیمایی"
         AncientScript.IRANI -> "فارسی و زبان‌های ایرانی (با دبیره ایرانی)"
     }
 

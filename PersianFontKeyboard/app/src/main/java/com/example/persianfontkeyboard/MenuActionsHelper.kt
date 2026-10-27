@@ -635,7 +635,8 @@ object MenuActionsHelper {
         val scripts = listOf(
             "پارسی باستان", "پهلوی کتابی", "پهلوی زبوری",
             "پهلوی سنگ‌نبشته‌ای", "اوستایی", "مانوی",
-            "پارتی", "آرامی", "عربی"
+            "پارتی", "آرامی", "سغدی باستان", "سغدی",
+            "خوارزمی", "الیمایی", "عربی"
         )
         val chipFlow = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
