@@ -2,7 +2,10 @@ package com.example.persianfontkeyboard.dictionary
 
 import android.content.Context
 import android.graphics.Typeface
+import android.os.Build
 import android.text.InputType
+import android.text.Layout
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -23,7 +26,9 @@ import com.example.persianfontkeyboard.MaxHeightScrollView
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.ShortcutBar
 import com.example.persianfontkeyboard.ShortcutsManager
+import com.example.persianfontkeyboard.TextAlignChooser
 import com.example.persianfontkeyboard.TextColorManager
+import com.example.persianfontkeyboard.TextSettings
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.UnicodeScripts
 
@@ -47,6 +52,9 @@ class AppKeyboardAttach(
     // نوار میانبرهای ویرایش (فقط وقتی در «تنظیمات میانبرها» فعال و محل «کنار کیبورد» روشن باشد)
     private val shortcutBar = ShortcutBar(act)
     private val histories: Map<EditText, EditHistory> = inputs.associateWith { EditHistory(it) }
+
+    // تراز فعلی هر کادر برای میانبر «تراز متن» (۰ راست، ۱ وسط، ۲ چپ، ۳ دوطرفه)
+    private val aligns = HashMap<EditText, Int>()
 
     private fun dp(v: Int) = (v * act.resources.displayMetrics.density).toInt()
 
@@ -179,6 +187,16 @@ class AppKeyboardAttach(
             "select_all" -> e.setSelection(0, e.length())
             "cursor_start" -> e.setSelection(0)
             "cursor_end" -> e.setSelection(e.length())
+            "text_align" -> TextAlignChooser.show(act, aligns[e] ?: 0) { i ->
+                // فقط روی همین کادر اعمال می‌شود (تنظیمات متنِ صفحهٔ اصلی تغییر نمی‌کند)
+                aligns[e] = i
+                e.gravity = (e.gravity and Gravity.VERTICAL_GRAVITY_MASK) or
+                    TextSettings.alignmentGravity(TextSettings(alignment = i))
+                if (Build.VERSION.SDK_INT >= 26) {
+                    e.justificationMode =
+                        if (i == 3) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE
+                }
+            }
             else -> {
                 // میانبرهای درج نویسه: . , ' / () : {} [] | - +
                 ShortcutsManager.insertTextFor(key.removePrefix(ShortcutsManager.ACT_PREFIX))?.let { text ->
