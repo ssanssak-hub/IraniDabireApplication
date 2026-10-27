@@ -29,7 +29,10 @@ object OnlineTranslator {
         val token = user.getIdToken(false).await().token
             ?: throw IllegalStateException("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.")
         val translit = try {
-            ScriptReverse.reverse(text, script).latin
+            ScriptReverse.reverse(text, script).latin.let {
+                // حرف‌های دقیق دبیره ایرانی (yˠ ʌ d͡z ...) برای ترجمه به حرف معمولی برمی‌گردند
+                if (script == AncientScript.IRANI) IraniDabireh.toPlainLatin(it) else it
+            }
         } catch (_: Exception) {
             ""
         }

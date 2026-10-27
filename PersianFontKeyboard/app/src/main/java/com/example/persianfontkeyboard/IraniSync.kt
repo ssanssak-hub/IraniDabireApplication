@@ -45,13 +45,13 @@ object IraniSync {
     /** کلید کاراکتر دبیره ایرانی (همان کلیدهای [IraniDabireh.entries]) ← نشانه(های) سینک. */
     private val MAP: Map<String, IntArray> = HashMap<String, IntArray>().apply {
         fun m(cp: Int, vararg keys: String) { for (k in keys) put(k, intArrayOf(cp)) }
-        m(A, "A", "a", "Q", "@")
+        m(A, "A", "a", "Q", "@", "\u0131")   // ı (آ کوتاه) همان آ
         m(B, "b")
         m(G, "g", "G")
         m(D, "d")
         m(I, "I", "i", "F", "W", "X", "\\", "Ϊ", "Κ")
         m(V, "V", "v", "B")
-        m(Z, "z", "Z", "\$", "#", "D")
+        m(Z, "z", "Z", "\u028A", "#", "D")   // ʊ = ض
         m(T, "t", "T")
         m(U, "u", "U", "\u028B", "O", "ω", "^", "C")
         m(K, "k", "K")
@@ -68,8 +68,8 @@ object IraniSync {
         m(GH, "w")
         m(Q, "q")
         m(SH, "o")
-        m(CH, "c")
-        m(J, "j")
+        m(CH, "c", "\u0237")   // ȷ (چ دیگر) همان چ
+        m(J, "j", "\u1FD7")   // ῗ (ج دیگر) همان ج
         m(H, "h", "H")
         m(Y, "y", "Y", "&")
         // مصوت‌های مرکبِ تک‌کاراکتریِ دبیره ایرانی در سینک دو نشانه می‌شوند

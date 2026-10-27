@@ -156,6 +156,8 @@ object ShortcutsManager {
         Builtin("select_all", "انتخاب همه", "همه", null, 0f, R.drawable.ic_sc_select_all),
         Builtin("cursor_start", "رفتن به ابتدای متن", "ابتدا", null, 0f, R.drawable.ic_sc_cursor_start),
         Builtin("cursor_end", "رفتن به انتهای متن", "انتها", null, 0f, R.drawable.ic_sc_cursor_end),
+        // همان «تراز متن» تنظیمات متن با چهار گزینه (راست / وسط / چپ / دوطرفه)
+        Builtin("text_align", "تراز متن (راست / وسط / چپ / دوطرفه)", "تراز", null, 0f, R.drawable.ic_sc_text_align),
         Builtin("apply_menu_look", "اعمال ظاهر منو روی متن (کادر اصلی)", "ظاهر منو", null, 0f, R.drawable.ic_sc_menu_look)
     ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.text, it.glyphSp, 0) }
 

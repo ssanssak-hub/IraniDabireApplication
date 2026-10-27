@@ -716,6 +716,11 @@ class MainActivity : AppCompatActivity() {
                 ensureEditorFocused()
                 editText.setSelection(editText.length())
             }
+            "text_align" -> TextAlignChooser.show(this, TextSettings.load(this).alignment) { i ->
+                // همان تنظیمِ «تراز» در تنظیمات متن؛ ذخیره می‌شود و بلافاصله روی متن اعمال می‌شود
+                TextSettings.saveAlignment(this, i)
+                applyTextSettings(TextSettings.load(this))
+            }
             else -> {
                 // میانبرهای درج نویسه: . , ' / () : {} [] | - +
                 val id = key.removePrefix(ShortcutsManager.ACT_PREFIX)

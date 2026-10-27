@@ -236,6 +236,12 @@ data class TextSettings(
             TextSizeManager.set(context, n.textSizeSp)
         }
 
+        /** فقط «تراز» را ذخیره می‌کند (برای میانبر «تراز متن»)؛ بقیهٔ تنظیمات متن دست‌نخورده می‌مانند. */
+        fun saveAlignment(context: Context, alignment: Int) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(A, alignment.coerceIn(0, 3)).apply()
+        }
+
         // ---------- پیش‌تنظیم‌های شخصی ----------
 
         fun toJson(s: TextSettings): JSONObject = JSONObject().apply {

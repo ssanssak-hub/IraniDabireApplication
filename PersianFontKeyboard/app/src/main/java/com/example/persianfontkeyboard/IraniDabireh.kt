@@ -64,11 +64,13 @@ object IraniDabireh {
 
         v("A", "a", "أ، اَ، َ", "آی")
         v("a", "ɑ, ɒ", "آ، ا", "دیفالت")
+        v("\u0131", "\u028C", "آ، ا", expl = "آ کوتاه")
         c("B", "β", "ڤ")
         c("b", "b", "ب", "بیت")
         v("C", "ü", "و")
         c("c", "ʧ, č, ch, ç", "چ", "شی")
-        c("D", "đ, ɖ, δ", "ڎ، ڌ", "دِئلیت")
+        c("\u0237", "\u02A6, t\u0361s", "چ", expl = "نوعی دیگر از حرف چ")
+        c("D", "đ, ɖ, δ", "ڎ، ڌ", "دِئلیت", expl = "د خفیف ، دال زاگرسی")
         c("d", "d", "د", "دِد")
         v("E", "ey, ei", "اِی، ِی")
         c("e", "zh, ž", "ژ")
@@ -82,6 +84,7 @@ object IraniDabireh {
         v("i", "i", "ای، ی")
         v("J", "ai, ay", "أی، َی")
         c("j", "j, ĵ", "ج")
+        c("\u1FD7", "d\u0361z, \u02A3", "ج", expl = "نوعی دیگر از حرف ج")
         c("K", "c, k, kʲ", "ک", expl = "ک پسین در واژه: کوروش")
         c("k", "k", "ک", expl = "ک پیشین در واژه: کتاب")
         c("L", "lʲ, ɫ, ʎ, l", "ڵ")
@@ -112,14 +115,14 @@ object IraniDabireh {
         c("x", "kh, x", "خ")
         c("Y", "y", "ی")
         c("y", "y", "ی")
-        c("Z", "đ, ð, dh", "ذ")
+        c("Z", "đ, ð, dh", "ذ", expl = "ذ زاگرسی")
         c("z", "z", "ز")
         v("\u028B", "ū", "اوئ، اوء")
         c("#", "d", "ظ")
-        c("\$", "z", "ض")
-        c("&", "y", "ی")
+        c("\u028A", "z", "ض")
+        c("&", "y\u02E0, \u00FF, \u0265", "ی", expl = "ی خفیف")
         c("*", "\u2018, ʕ", "ع")
-        v("@", "ā, aː", "اَ، َ")
+        v("@", "ā, aː", "اَ، َ", expl = "اَ / فاتحه کشیده")
         v("\\", "ē, ê", "إئ، إء، ِئ")
         v("^", "ȫ", "اُئ، ُئ")
         
@@ -342,6 +345,39 @@ object IraniDabireh {
         return null
     }
 
+    // ---------------------------------------------------------------------------------
+    // حرف‌های تازه فقط برای تبدیل دقیق «لاتین ⇄ ایرانی» هستند.
+    // برای دبیره‌های دیگر (جدول‌ها، ستون «دبیره ایرانی»، ترجمه، تبدیل به دبیره‌های باستانی)
+    // همان حرفی به کار می‌رود که پیش از این برای ی، آ، ج و چ به کار می‌رفت.
+    // ---------------------------------------------------------------------------------
+
+    /** کاراکتر تازه ← کاراکتر معمولی هم‌ارز در دبیره ایرانی (& ← y ، ı ← a ، ῗ ← j ، ȷ ← c). */
+    private val EXACT_TO_COMMON: Map<Char, Char> = mapOf(
+        '&' to 'y', '\u0131' to 'a', '\u1FD7' to 'j', '\u0237' to 'c'
+    )
+
+    private fun toCommonKeys(keys: String): String {
+        if (keys.none { it in EXACT_TO_COMMON }) return keys
+        val sb = StringBuilder(keys.length)
+        for (ch in keys) sb.append(EXACT_TO_COMMON[ch] ?: ch)
+        return sb.toString()
+    }
+
+    /** نشانه‌های لاتینِ دقیق (yˠ ÿ ɥ ʌ d͡z ʣ t͡s ʦ) ← لاتین معمولی، برای کار با دبیره‌های دیگر. */
+    private val PLAIN_LATIN: List<Pair<String, String>> = listOf(
+        "d\u0361z" to "j", "d\u035Cz" to "j", "\u02A3" to "j",
+        "t\u0361s" to "\u010D", "t\u035Cs" to "\u010D", "\u02A6" to "\u010D",
+        "y\u02E0" to "y", "\u00FF" to "y", "\u0265" to "y",
+        "\u028C" to "\u0101"
+    )
+
+    fun toPlainLatin(text: String): String {
+        if (text.isEmpty()) return text
+        var t = text
+        for ((from, to) in PLAIN_LATIN) if (t.contains(from)) t = t.replace(from, to)
+        return t
+    }
+
     /**
      * معادل دبیره ایرانیِ یک سلول «لاتین» از جدول دبیره‌های دیگر (مثلاً "sh š" ← «o»).
      *
@@ -372,9 +408,9 @@ object IraniDabireh {
                 ok
             }
             if (convOk) {
-                found.add(conv)
+                found.add(toCommonKeys(conv))
             } else {
-                keyFromTable(token)?.let { found.add(it) }
+                keyFromTable(token)?.let { found.add(toCommonKeys(it)) }
             }
         }
         return if (found.isEmpty()) "—" else found.joinToString(" ")
@@ -385,6 +421,7 @@ object IraniDabireh {
     // ---------------------------------------------------------------------------------
 
     private val LATIN_DIGRAPH: Map<String, String> = mapOf(
+        "y\u02E0" to "&", // ی خفیف (yˠ)
         "sh" to "o", "ch" to "c", "zh" to "e", "kh" to "x", "gh" to "w",
         "th" to "S", "dh" to "Z",
         "ai" to "J", "ay" to "J", "ei" to "E", "ey" to "E",
@@ -400,6 +437,15 @@ object IraniDabireh {
         "m\u0328" to "\u056E",                                       // m̨
         "\u0161\u0301" to "\u1FE4", "\u1E63\u030C" to "\u021D", // š́، ṣ̌
         "\u0101\u030A" to "\u0407", "\u0105\u0307" to "\u056C"  // ā̊، ą̇
+    )
+
+    /**
+     * ترکیب‌های سه‌نویسه‌ای با نشانهٔ پیوند (tie): d͡z ← ῗ (ج دیگر) و t͡s ← ȷ (چ دیگر).
+     * نشانهٔ پیوند می‌تواند بالا (U+0361) یا پایین (U+035C) باشد.
+     */
+    private val LATIN_TRIGRAPH: Map<String, String> = mapOf(
+        "d\u0361z" to "\u1FD7", "d\u035Cz" to "\u1FD7",
+        "t\u0361s" to "\u0237", "t\u035Cs" to "\u0237"
     )
 
     private val LATIN_SINGLE: Map<Char, String> = mapOf(
@@ -419,6 +465,10 @@ object IraniDabireh {
         '\u0101' to "@", '\u0113' to "\\", '\u012B' to "X", '\u016B' to "\u028B", 
         '\u014D' to "ω", // اصلاح شد: ō به ω متصل شد
         '\u00EA' to "\\", '\u00F6' to "O", '\u00FC' to "C",
+        // حرف‌های تازهٔ دبیره ایرانی (فقط در تبدیل دقیق لاتین ⇄ ایرانی)
+        '\u00FF' to "&", '\u0265' to "&",            // ÿ، ɥ ← ی خفیف
+        '\u028C' to "\u0131",                         // ʌ ← آ کوتاه
+        '\u02A3' to "\u1FD7", '\u02A6' to "\u0237",  // ʣ ← ج دیگر، ʦ ← چ دیگر
         '\u0161' to "o", '\u017E' to "e", '\u010D' to "c", '\u00E7' to "c",
         '\u01F0' to "j", '\u0135' to "j",
         '\u03B8' to "S", '\u03B4' to "D", '\u00F0' to "Z", '\u0111' to "D", '\u0256' to "D",
@@ -439,7 +489,7 @@ object IraniDabireh {
     private val PERSIAN_TO_KEY: Map<Char, String> = mapOf(
         'ب' to "b", 'پ' to "p", 'ت' to "t", 'ث' to "S", 'ج' to "j", 'چ' to "c",
         'ح' to "H", 'خ' to "x", 'د' to "d", 'ذ' to "Z", 'ر' to "r", 'ز' to "z",
-        'ژ' to "e", 'س' to "s", 'ش' to "o", 'ص' to "s", 'ض' to "\$", 'ط' to "T",
+        'ژ' to "e", 'س' to "s", 'ش' to "o", 'ص' to "s", 'ض' to "\u028A", 'ط' to "T",
         'ظ' to "#", 'ع' to "*", 'غ' to "w", 'ف' to "f", 'ق' to "q", 'ک' to "k",
         'گ' to "g", 'ل' to "l", 'م' to "m", 'ن' to "n", 'ه' to "h",
         '\u06A4' to "B", '\u06B5' to "L", '\u068E' to "D", '\u068C' to "D", '\u06B3' to "g"
@@ -519,6 +569,16 @@ object IraniDabireh {
         val sb = StringBuilder()
         var i = 0
         while (i < raw.length) {
+            // ترکیب‌های سه‌نویسه‌ای (d͡z، t͡s)
+            if (!ancientA && i + 2 < raw.length) {
+                val tri = raw.substring(i, i + 3).lowercase(Locale.ROOT)
+                val tk = LATIN_TRIGRAPH[tri]
+                if (tk != null) {
+                    sb.append(tk)
+                    i += 3
+                    continue
+                }
+            }
             if (i + 1 < raw.length) {
                 // بررسی ترکیب‌های دو حرفی بدون حساسیت به بزرگی/کوچکی
                 val pair = raw.substring(i, i + 2).lowercase(Locale.ROOT)

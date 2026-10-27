@@ -699,7 +699,8 @@ class AlphabetTableActivity : AppCompatActivity() {
 
     private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =
         TextView(this).apply {
-            this.text = text
+            // نشانه‌های پهلوی کتابی که داخل متن توضیح آمده‌اند (مثل ק + מ) همیشه با فونت پیش‌فرض اپلیکیشن کشیده می‌شوند
+            this.text = if (useFont) text else AncientGlyphs.style(this@AlphabetTableActivity, text) { false }
             if (attr == R.attr.appToolbarText) MainMenuApply.keepColor(this)
             // سرستون روی نوار تیره است و رنگ تم را نگه می‌دارد؛ بقیه‌ی سلول‌ها رنگ متن انتخاب‌شده را می‌گیرند
             setTextColor(if (attr == R.attr.appToolbarText) color(attr) else userTextColor())

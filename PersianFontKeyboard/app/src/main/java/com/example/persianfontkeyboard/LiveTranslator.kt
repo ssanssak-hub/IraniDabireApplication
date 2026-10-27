@@ -112,7 +112,9 @@ object LiveTranslator {
 
     private fun translit(token: String, script: AncientScript, persian: Boolean): String = try {
         val r = ScriptReverse.reverse(token, script)
-        if (persian) r.persian else r.latin
+        if (persian) r.persian
+        else if (script == AncientScript.IRANI) IraniDabireh.toPlainLatin(r.latin)
+        else r.latin
     } catch (_: Exception) {
         token
     }
