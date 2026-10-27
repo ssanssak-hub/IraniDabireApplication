@@ -57,6 +57,7 @@ object LanguageCatalog {
         l("middle_persian", "پارسی میانه / پهلوی", "Middle Persian", G_ANCIENT_IRAN, true, "پهلوی"),
         l("parthian", "پارتی / اشکانی", "Parthian", G_ANCIENT_IRAN, true, "پارتی سنگ‌نبشته‌ای"),
         l("sogdian", "سغدی", "Sogdian", G_ANCIENT_IRAN, true, "سغدی"),
+        l("old_sogdian", "سغدی باستان", "Old Sogdian", G_ANCIENT_IRAN, true, "سغدی باستان"),
         l("khwarezmian", "خوارزمی", "Khwarezmian", G_ANCIENT_IRAN, true, "خوارزمی"),
         l("bactrian", "بلخی / باکتریایی", "Bactrian", G_ANCIENT_IRAN, false, "یونانی-بلخی"),
         l("scythian", "سکایی", "Scythian", G_ANCIENT_IRAN, true, ""),
