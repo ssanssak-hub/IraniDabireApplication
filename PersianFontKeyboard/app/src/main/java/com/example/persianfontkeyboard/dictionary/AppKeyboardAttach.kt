@@ -17,6 +17,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.BookPahlavi
+import com.example.persianfontkeyboard.ClipboardHistory
 import com.example.persianfontkeyboard.CustomKeyboardView
 import com.example.persianfontkeyboard.EditActions
 import com.example.persianfontkeyboard.EditHistory
@@ -176,6 +177,7 @@ class AppKeyboardAttach(
             "copy" -> EditActions.copy(act, e)
             "cut" -> EditActions.cut(act, e)
             "paste" -> EditActions.paste(act, e)
+            "clipboard" -> ClipboardHistory.showDialog(act) { EditActions.insert(e, it) }
             "clear" -> if (e.length() > 0) {
                 AlertDialog.Builder(act)
                     .setTitle("پاک کردن متن")
