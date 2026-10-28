@@ -13,7 +13,10 @@ import com.example.persianfontkeyboard.library.domain.usecase.ObserveHighlightsU
 import com.example.persianfontkeyboard.library.domain.usecase.SaveLastPageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,6 +73,24 @@ class ReaderViewModel @Inject constructor(
     private var currentPage: Int = -1
 
     private var renderer: PdfPageRenderer? = null
+
+    // ---------- پنجرهٔ کوچک (مینیمایز) ----------
+    // دستور ورق‌زدن از دکمه‌های پنجرهٔ شناور (قبلی/بعدی): -۱ یا +۱
+    private val _pageCommands = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    val pageCommands: SharedFlow<Int> = _pageCommands.asSharedFlow()
+
+    fun requestPageDelta(delta: Int) {
+        _pageCommands.tryEmit(delta)
+    }
+
+    /** نسبت عرض به ارتفاع صفحهٔ فعلی؛ پنجرهٔ شناور با همین نسبت ساخته می‌شود. */
+    @Volatile
+    var currentAspect: Float = 0.707f
+
+    /** وقتی PDF در پنجرهٔ کوچک است true می‌شود (برای مخفی‌کردن نوار و دکمه‌ها). */
+    private val _mini = MutableStateFlow(false)
+    val mini: StateFlow<Boolean> = _mini.asStateFlow()
+    fun setMini(value: Boolean) { _mini.value = value }
 
     init {
         viewModelScope.launch {

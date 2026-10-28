@@ -63,7 +63,7 @@ import com.example.persianfontkeyboard.library.domain.model.PdfDocument
 import kotlinx.coroutines.launch
 
 @Composable
-fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
+fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMinimize: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     when (val s = state) {
         ReaderUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -78,7 +78,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             Spacer(Modifier.size(12.dp))
             Button(onClick = onBack) { Text("بازگشت") }
         }
-        is ReaderUiState.Ready -> ReaderContent(vm, s.pdf, s.renderer, onBack)
+        is ReaderUiState.Ready -> ReaderContent(vm, s.pdf, s.renderer, onBack, onMinimize)
     }
 }
 
@@ -88,8 +88,10 @@ private fun ReaderContent(
     vm: ReaderViewModel,
     pdf: PdfDocument,
     renderer: PdfPageRenderer,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onMinimize: () -> Unit
 ) {
+    val mini by vm.mini.collectAsStateWithLifecycle()
     val highlights by vm.highlights.collectAsStateWithLifecycle()
     val highlightMode by vm.highlightMode.collectAsStateWithLifecycle()
     val color by vm.color.collectAsStateWithLifecycle()
@@ -105,8 +107,46 @@ private fun ReaderContent(
         launch { snapshotFlow { pagerState.settledPage }.collect { vm.onPageSettled(it) } }
     }
 
+    // نسبت صفحهٔ فعلی برای ساخت پنجرهٔ کوچک با همان قد و قواره
+    LaunchedEffect(pagerState, renderer) {
+        snapshotFlow { pagerState.currentPage }.collect { p ->
+            vm.currentAspect = try { renderer.aspect(p) } catch (e: Exception) { 0.707f }
+        }
+    }
+
+    // دستورهای دکمه‌های پنجرهٔ کوچک (صفحهٔ قبل / بعد)
+    LaunchedEffect(pagerState) {
+        vm.pageCommands.collect { delta ->
+            val target = (pagerState.currentPage + delta).coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
+            pagerState.animateScrollToPage(target)
+        }
+    }
+
     var showPages by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Highlight?>(null) }
+
+    if (mini) {
+        // حالت پنجرهٔ کوچک: فقط خود صفحه، بدون نوار و دکمه (لمس و ورق‌زدن با دکمه‌های پنجرهٔ شناور)
+        VerticalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = false,
+            beyondViewportPageCount = 0,
+            key = { it }
+        ) { page ->
+            val pageHighlights = remember(highlights, page) { highlights.filter { it.page == page } }
+            PdfPageView(
+                index = page,
+                renderer = renderer,
+                highlights = pageHighlights,
+                highlightMode = false,
+                color = color,
+                onNewHighlight = { _, _ -> },
+                onTapHighlight = { }
+            )
+        }
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -118,6 +158,10 @@ private fun ReaderContent(
                     }
                 },
                 actions = {
+                    // کوچک‌کردن PDF به پنجرهٔ شناور و قابل جابه‌جایی؛ با ضربدر خود پنجره بسته می‌شود
+                    IconButton(onClick = onMinimize) {
+                        MiniWindowIcon(tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                     IconButton(onClick = { showPages = true }) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = "فهرست صفحات")
                     }
@@ -262,5 +306,25 @@ private fun ColorBar(selected: Int, onSelect: (Int) -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+
+/** آیکن «پنجرهٔ کوچک»: یک قاب بزرگ با یک پنجرهٔ کوچک در گوشهٔ پایین (بدون نیاز به icons-extended). */
+@Composable
+private fun MiniWindowIcon(tint: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+        val r = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+        drawRoundRect(
+            color = tint, topLeft = androidx.compose.ui.geometry.Offset(2.dp.toPx(), 4.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(20.dp.toPx(), 16.dp.toPx()),
+            cornerRadius = r, style = stroke
+        )
+        drawRoundRect(
+            color = tint, topLeft = androidx.compose.ui.geometry.Offset(11.dp.toPx(), 11.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(9.dp.toPx(), 7.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx())
+        )
     }
 }
