@@ -39,10 +39,27 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    enum class Tool { DRAW, MOVE_LETTERS, SELECT_TEXT, MOVE_DRAWING, LINE, RECTANGLE, OVAL, ARROW, EYEDROPPER, FILL }
+    enum class Tool { DRAW, MOVE_LETTERS, SELECT_TEXT, MOVE_DRAWING, LINE, RECTANGLE, OVAL, ARROW, EYEDROPPER, FILL, SHAPE, CUT, JOIN }
     enum class Symmetry { OFF, HORIZONTAL, VERTICAL, QUAD }
 
     var tool: Tool = Tool.DRAW
+
+    /** شکلِ انتخاب‌شده وقتی ابزار SHAPE فعال است (مثلث، ستاره، سهمی و...). */
+    var shapeType: FreeDesignShapeType = FreeDesignShapeType.TRIANGLE
+
+    /** پیام کوتاه برای کاربر (از ابزار برش و اتصال). */
+    var onMessage: ((String) -> Unit)? = null
+
+    private fun isShapeTool(): Boolean =
+        tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW || tool == Tool.SHAPE
+
+    private fun activeShapeType(): FreeDesignShapeType = when (tool) {
+        Tool.LINE -> FreeDesignShapeType.LINE
+        Tool.RECTANGLE -> FreeDesignShapeType.RECTANGLE
+        Tool.OVAL -> FreeDesignShapeType.OVAL
+        Tool.ARROW -> FreeDesignShapeType.ARROW
+        else -> shapeType
+    }
 
     /** نسبت عرض به ارتفاع بوم؛ صفر یعنی بوم آزاد (کل فضای موجود). */
     var aspectRatio: Float = 0f
@@ -329,6 +346,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var drawDragLastY = 0f
     private var drawDragStrokes: List<DesignStroke> = emptyList()
     private var drawDragShapes: List<FreeDesignShape> = emptyList()
+    private var drawDragTexts: List<FreeDesignTextObject> = emptyList()
     private val dragSet: MutableSet<DesignStroke> =
         java.util.Collections.newSetFromMap(IdentityHashMap<DesignStroke, Boolean>())
 
@@ -393,9 +411,17 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun beginDrawingDrag(x: Float, y: Float) {
         val hitS = hitStroke(x, y)
         val hitSh = if (hitS == null) hitShape(x, y) else null
+        val hitT = if (hitS == null && hitSh == null) hitText(x, y)?.takeIf { it.link != 0 && !it.locked } else null
         val moveStrokes: List<DesignStroke>
         val moveShapes: List<FreeDesignShape>
-        if (hitS != null) {
+        var moveTexts: List<FreeDesignTextObject> = emptyList()
+        val grp = hitS?.link ?: hitSh?.link ?: hitT?.link ?: 0
+        if (grp != 0) {
+            // قطعه‌های متصل (حتی با قلم‌های مختلف) با هم حرکت می‌کنند
+            moveStrokes = strokes.filter { it.link == grp && isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) }
+            moveShapes = shapes.filter { it.link == grp && it.visible && !it.locked && isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) }
+            moveTexts = textObjects.filter { it.link == grp && !it.locked && isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) }
+        } else if (hitS != null) {
             moveStrokes = listOf(hitS); moveShapes = emptyList()
         } else if (hitSh != null) {
             moveStrokes = emptyList(); moveShapes = listOf(hitSh)
@@ -403,9 +429,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             moveStrokes = strokes.filter { isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) }
             moveShapes = shapes.filter { it.visible && !it.locked && isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) }
         }
-        if (moveStrokes.isEmpty() && moveShapes.isEmpty()) return
+        if (moveStrokes.isEmpty() && moveShapes.isEmpty() && moveTexts.isEmpty()) return
         drawDragStrokes = moveStrokes
         drawDragShapes = moveShapes
+        drawDragTexts = moveTexts
         draggingDrawing = true
         drawDragNeedsHistory = true
         drawDragLastX = x
@@ -433,6 +460,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         for (sh in drawDragShapes) {
             sh.x1 += dx; sh.y1 += dy; sh.x2 += dx; sh.y2 += dy
         }
+        for (tx in drawDragTexts) { tx.x += dx; tx.y += dy }
         drawDragLastX = x
         drawDragLastY = y
         invalidate()
@@ -445,9 +473,382 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         dragSet.clear()
         drawDragStrokes = emptyList()
         drawDragShapes = emptyList()
+        drawDragTexts = emptyList()
         cacheDirty = true
         invalidate()
         if (moved) onStrokesChanged?.invoke()
+    }
+
+
+    // ======================= برش و اتصال قطعه‌های قلم =======================
+
+    /** عکس لحظه‌ای از ساختار ضربه‌ها (برای واگرد برش/اتصال): ضربه، نقطه‌هایش و شناسهٔ اتصالش. */
+    private class StructSnap(val items: List<Triple<DesignStroke, List<StrokePoint>, Int>>)
+    private val structUndo = ArrayList<StructSnap>()
+    private val structRedo = ArrayList<StructSnap>()
+
+    private fun snapStruct() = StructSnap(strokes.map { Triple(it, it.points.toList(), it.link) })
+
+    private fun pushStruct() {
+        structUndo.add(snapStruct())
+        undoKinds.add('C')
+        if (structUndo.size > 20) {
+            structUndo.removeAt(0)
+            val first = undoKinds.indexOf('C')
+            if (first >= 0) undoKinds.removeAt(first)
+        }
+        structRedo.clear()
+        objectRedo.clear()
+        redo.clear()
+        redoKinds.clear()
+    }
+
+    private fun restoreStruct(snap: StructSnap) {
+        strokes.clear()
+        for ((st, pts, lk) in snap.items) {
+            st.points.clear(); st.points.addAll(pts); st.link = lk
+            strokes.add(st)
+        }
+        joinFirst = null
+        markInkChanged()
+    }
+
+    private var cutDragging = false
+    private var cutStartX = 0f
+    private var cutStartY = 0f
+    private var cutCurX = 0f
+    private var cutCurY = 0f
+
+    /** اتصال: اگر true باشد لمس یک قطعه، آن را از گروه متصل جدا می‌کند. */
+    var joinUnlinkMode: Boolean = false
+    private var joinFirst: Any? = null
+    private var joinMarkX = 0f
+    private var joinMarkY = 0f
+
+    fun resetJoinSelection() { joinFirst = null; invalidate() }
+
+    private fun pathLen(pts: List<StrokePoint>): Float {
+        var d = 0f
+        for (i in 1 until pts.size) d += hypot((pts[i].x - pts[i - 1].x).toDouble(), (pts[i].y - pts[i - 1].y).toDouble()).toFloat()
+        return d
+    }
+
+    /** نقطهٔ برخورد پارهٔ برش A→B با پارهٔ C→D؛ مقدار برگشتی جای برخورد روی C→D است (۰ تا ۱) یا null. */
+    private fun segCross(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float, dx: Float, dy: Float): Float? {
+        val r1x = bx - ax; val r1y = by - ay
+        val r2x = dx - cx; val r2y = dy - cy
+        val den = r1x * r2y - r1y * r2x
+        if (abs(den) < 1e-6f) return null
+        val t = ((cx - ax) * r2y - (cy - ay) * r2x) / den
+        val u = ((cx - ax) * r1y - (cy - ay) * r1x) / den
+        return if (t in 0f..1f && u in 0f..1f) u else null
+    }
+
+    /** یک قطعه از ضربهٔ اصلی می‌سازد؛ قلم، رنگ، اندازه، شفافیت، دانه و لایه عیناً حفظ می‌شود. */
+    private fun makePiece(src: DesignStroke, pts: MutableList<StrokePoint>, startDist: Float): DesignStroke? {
+        if (pts.size < 2 || pathLen(pts) < 1.5f) return null
+        // فاز رنگ: رنگین‌کمان و پالت از همان جای اصلی ادامه پیدا می‌کنند، نه از اول
+        val style = src.style.copy(phase = src.style.phase + startDist)
+        return DesignStroke(
+            points = pts, penId = src.penId, color = src.color, size = src.size, alpha = src.alpha,
+            seed = src.seed, startTime = pts.first().t, group = src.group, layerId = src.layerId,
+            style = style, link = src.link
+        )
+    }
+
+    private fun splitStroke(s: DesignStroke, cuts: List<Pair<Int, Float>>): List<DesignStroke> {
+        val pts = s.points
+        val sorted = cuts.sortedWith(compareBy({ it.first }, { it.second }))
+        val out = ArrayList<DesignStroke>()
+        var cur = mutableListOf(pts[0])
+        var dist = 0f
+        var pieceStart = 0f
+        var ci = 0
+        for (i in 1 until pts.size) {
+            val a = pts[i - 1]; val b = pts[i]
+            val segLen = hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()).toFloat()
+            while (ci < sorted.size && sorted[ci].first == i) {
+                val u = sorted[ci].second
+                val q = StrokePoint(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.t + ((b.t - a.t) * u).toLong(), a.pressure)
+                cur.add(q)
+                makePiece(s, cur, pieceStart)?.let { out.add(it) }
+                pieceStart = dist + segLen * u
+                cur = mutableListOf(q)
+                ci++
+            }
+            dist += segLen
+            cur.add(b)
+        }
+        makePiece(s, cur, pieceStart)?.let { out.add(it) }
+        return out
+    }
+
+    private fun applySplits(targets: List<Pair<DesignStroke, List<Pair<Int, Float>>>>): Int {
+        if (targets.isEmpty()) return 0
+        pushStruct()
+        var total = 0
+        for ((s, cuts) in targets) {
+            val idx = strokes.indexOfFirst { it === s }
+            if (idx < 0) continue
+            val pieces = splitStroke(s, cuts)
+            if (pieces.size < 2) continue
+            strokes.removeAt(idx)
+            strokes.addAll(idx, pieces)
+            total += pieces.size - 1
+        }
+        if (total == 0) {
+            // هیچ برشی انجام نشد؛ ورودی تاریخچه‌ای که ساخته شد برداشته می‌شود
+            if (structUndo.isNotEmpty()) structUndo.removeAt(structUndo.lastIndex)
+            val i = undoKinds.lastIndexOf('C')
+            if (i >= 0) undoKinds.removeAt(i)
+        } else markInkChanged()
+        return total
+    }
+
+    /** با خط برش (کشیدن انگشت) همهٔ ضربه‌هایی را که خط از رویشان رد می‌شود می‌برد. */
+    fun cutAlongLine(ax: Float, ay: Float, bx: Float, by: Float): Int {
+        val targets = ArrayList<Pair<DesignStroke, List<Pair<Int, Float>>>>()
+        for (s in strokes) {
+            if (!isLayerVisible(s.layerId) || isLayerLocked(s.layerId)) continue
+            val cuts = ArrayList<Pair<Int, Float>>()
+            for (i in 1 until s.points.size) {
+                val c = s.points[i - 1]; val d = s.points[i]
+                segCross(ax, ay, bx, by, c.x, c.y, d.x, d.y)?.let { cuts.add(i to it) }
+            }
+            if (cuts.isNotEmpty()) targets.add(s to cuts)
+        }
+        return applySplits(targets)
+    }
+
+    /** با یک لمس، ضربهٔ زیر انگشت را در همان نقطه می‌برد. */
+    fun cutAtPoint(x: Float, y: Float): Int {
+        val s = hitStroke(x, y) ?: return 0
+        val pts = s.points
+        var bestD = Float.MAX_VALUE; var bestSeg = 1; var bestU = 0f
+        for (i in 1 until pts.size) {
+            val ax = pts[i - 1].x; val ay = pts[i - 1].y
+            val vx = pts[i].x - ax; val vy = pts[i].y - ay
+            val l2 = vx * vx + vy * vy
+            val u = if (l2 < 1e-6f) 0f else (((x - ax) * vx + (y - ay) * vy) / l2).coerceIn(0f, 1f)
+            val d = hypot((x - (ax + u * vx)).toDouble(), (y - (ay + u * vy)).toDouble()).toFloat()
+            if (d < bestD) { bestD = d; bestSeg = i; bestU = u }
+        }
+        return applySplits(listOf(s to listOf(bestSeg to bestU)))
+    }
+
+    private fun finishCut(x: Float, y: Float) {
+        val moved = hypot((x - cutStartX).toDouble(), (y - cutStartY).toDouble()) > 14.0 * resources.displayMetrics.density
+        val n = if (moved) cutAlongLine(cutStartX, cutStartY, x, y) else cutAtPoint(x, y)
+        onMessage?.invoke(
+            if (n > 0) "برش انجام شد ($n)؛ با «جابه‌جایی نقاشی» هر قطعه را جدا کنید"
+            else "برشی انجام نشد؛ خط برش باید از روی یک قلم رد شود"
+        )
+        invalidate()
+    }
+
+    // ---------- اتصال ----------
+
+    private fun linkOf(o: Any): Int = when (o) {
+        is DesignStroke -> o.link
+        is FreeDesignShape -> o.link
+        is FreeDesignTextObject -> o.link
+        else -> 0
+    }
+
+    private fun setLink(o: Any, id: Int) {
+        when (o) {
+            is DesignStroke -> o.link = id
+            is FreeDesignShape -> o.link = id
+            is FreeDesignTextObject -> o.link = id
+        }
+    }
+
+    private fun membersOf(o: Any): List<Any> {
+        val g = linkOf(o)
+        if (g == 0) return listOf(o)
+        val list = ArrayList<Any>()
+        list.addAll(strokes.filter { it.link == g })
+        list.addAll(shapes.filter { it.link == g })
+        list.addAll(textObjects.filter { it.link == g })
+        return if (list.isEmpty()) listOf(o) else list
+    }
+
+    private fun nextLinkId(): Int {
+        var m = 0
+        for (s in strokes) m = max(m, s.link)
+        for (s in shapes) m = max(m, s.link)
+        for (t in textObjects) m = max(m, t.link)
+        return m + 1
+    }
+
+    private fun hitItem(x: Float, y: Float): Any? =
+        hitStroke(x, y) ?: hitShape(x, y) ?: hitText(x, y)?.takeIf { !it.locked && !isLayerLocked(it.layerId) }
+
+    /** نقاط اتصال یک قطعه: دو سر ضربه، دو سر خط، یا لبه‌ها/گوشه‌ها/مرکز شکل و مرکز متن. */
+    private fun anchorsOf(o: Any): List<PointF> = when (o) {
+        is DesignStroke -> listOf(PointF(o.points.first().x, o.points.first().y), PointF(o.points.last().x, o.points.last().y))
+        is FreeDesignShape -> {
+            if (o.type == FreeDesignShapeType.LINE || o.type == FreeDesignShapeType.ARROW || o.type == FreeDesignShapeType.DOUBLE_ARROW)
+                listOf(PointF(o.x1, o.y1), PointF(o.x2, o.y2))
+            else {
+                val l = min(o.x1, o.x2); val r = max(o.x1, o.x2)
+                val t = min(o.y1, o.y2); val b = max(o.y1, o.y2)
+                val cx = (l + r) / 2f; val cy = (t + b) / 2f
+                listOf(PointF(l, t), PointF(r, t), PointF(l, b), PointF(r, b),
+                    PointF(cx, t), PointF(cx, b), PointF(l, cy), PointF(r, cy), PointF(cx, cy))
+            }
+        }
+        is FreeDesignTextObject -> listOf(PointF(o.x, o.y))
+        else -> emptyList()
+    }
+
+    private fun translateItem(o: Any, dx: Float, dy: Float) {
+        when (o) {
+            is DesignStroke -> {
+                val moved = o.points.map { it.copy(x = it.x + dx, y = it.y + dy) }
+                o.points.clear(); o.points.addAll(moved)
+            }
+            is FreeDesignShape -> { o.x1 += dx; o.y1 += dy; o.x2 += dx; o.y2 += dy }
+            is FreeDesignTextObject -> { o.x += dx; o.y += dy }
+        }
+    }
+
+    private fun sameLook(a: DesignStroke, b: DesignStroke): Boolean =
+        a.penId == b.penId && a.size == b.size && a.alpha == b.alpha && a.layerId == b.layerId &&
+            a.style.kind == b.style.kind && a.style.color == b.style.color && a.style.palette == b.style.palette
+
+    private fun reversedRebased(pts: List<StrokePoint>): List<StrokePoint> {
+        val t0 = pts.first().t
+        val tl = pts.last().t
+        return pts.asReversed().map { it.copy(t = t0 + (tl - it.t)) }
+    }
+
+    private fun joinTap(x: Float, y: Float) {
+        val hit = hitItem(x, y)
+        if (joinUnlinkMode) {
+            if (hit == null) { onMessage?.invoke("روی یک قطعهٔ متصل بزنید"); return }
+            unlinkItem(hit)
+            return
+        }
+        if (hit == null) { onMessage?.invoke("روی یک قطعه بزنید"); return }
+        val first = joinFirst
+        if (first == null) {
+            joinFirst = hit; joinMarkX = x; joinMarkY = y
+            onMessage?.invoke("قطعهٔ اول انتخاب شد؛ قطعهٔ دوم را لمس کنید (قطعهٔ دوم به اولی می‌چسبد)")
+            return
+        }
+        if (first === hit) { joinFirst = null; onMessage?.invoke("انتخاب لغو شد"); return }
+        joinFirst = null
+        performJoin(first, hit)
+    }
+
+    private fun performJoin(a: Any, b: Any) {
+        val gA = linkOf(a); val gB = linkOf(b)
+        if (gA != 0 && gA == gB) { onMessage?.invoke("این دو قطعه از قبل به هم متصل‌اند"); return }
+        val groupA = membersOf(a)
+        val groupB = membersOf(b)
+        // نزدیک‌ترین دو نقطهٔ اتصال بین قطعهٔ اول و دوم
+        val aa = anchorsOf(a); val bb = anchorsOf(b)
+        if (aa.isEmpty() || bb.isEmpty()) return
+        var best = Float.MAX_VALUE; var ia = 0; var ib = 0
+        for (i in aa.indices) for (j in bb.indices) {
+            val d = hypot((aa[i].x - bb[j].x).toDouble(), (aa[i].y - bb[j].y).toDouble()).toFloat()
+            if (d < best) { best = d; ia = i; ib = j }
+        }
+        val dx = aa[ia].x - bb[ib].x
+        val dy = aa[ia].y - bb[ib].y
+
+        val touchesObjects = groupA.any { it !is DesignStroke } || groupB.any { it !is DesignStroke }
+        pushStruct()
+        if (touchesObjects) pushObjectHistory()
+
+        // قطعهٔ دوم (و گروهش) طوری جابه‌جا می‌شود که واقعاً به اولی بچسبد
+        for (m in groupB) translateItem(m, dx, dy)
+
+        val id = if (gA != 0) gA else if (gB != 0) gB else nextLinkId()
+        for (m in groupA) setLink(m, id)
+        for (m in groupB) setLink(m, id)
+
+        var merged = false
+        if (a is DesignStroke && b is DesignStroke && sameLook(a, b)) {
+            // هم‌قلم و هم‌ویژگی: دو ضربه یکی می‌شوند تا اتصال بی‌درز باشد
+            val pa = if (ia == 1) a.points.toList() else reversedRebased(a.points)
+            val pbRaw = if (ib == 0) b.points.toList() else reversedRebased(b.points)
+            val shift = pa.last().t + 16L - pbRaw.first().t
+            val pb = pbRaw.drop(1).map { it.copy(t = it.t + shift) }
+            val all = ArrayList<StrokePoint>(pa.size + pb.size)
+            all.addAll(pa); all.addAll(pb)
+            val m = DesignStroke(
+                points = all, penId = a.penId, color = a.color, size = a.size, alpha = a.alpha,
+                seed = a.seed, startTime = all.first().t, group = a.group, layerId = a.layerId,
+                style = a.style, link = id
+            )
+            val idx = strokes.indexOfFirst { it === a }
+            if (idx >= 0) {
+                strokes[idx] = m
+                strokes.removeAll { it === b }
+                merged = true
+            }
+        }
+
+        // متنی که رنگش جدا قابل تغییر نیست به رنگ قلمِ قطعهٔ متصل وصل می‌شود
+        val everyone = groupA + groupB
+        val srcColor: Int? = everyone.firstNotNullOfOrNull {
+            when (it) {
+                is DesignStroke -> it.style.firstColor()
+                is FreeDesignShape -> it.color
+                else -> null
+            }
+        }
+        if (srcColor != null) {
+            for (m in everyone) if (m is FreeDesignTextObject) { m.followPenColor = true; m.color = srcColor }
+        }
+        markInkChanged()
+        onMessage?.invoke(
+            if (merged) "قطعه‌ها بی‌درز به هم چسبیدند و یکی شدند"
+            else "قطعه‌ها به هم چسبیدند و با هم حرکت می‌کنند؛ ویژگی هر قلم حفظ شد"
+        )
+    }
+
+    private fun unlinkItem(o: Any) {
+        val g = linkOf(o)
+        if (g == 0) { onMessage?.invoke("این قطعه به جایی متصل نیست"); return }
+        val group = membersOf(o)
+        pushStruct()
+        if (group.any { it !is DesignStroke }) pushObjectHistory()
+        for (m in group) {
+            setLink(m, 0)
+            if (m is FreeDesignTextObject) m.followPenColor = false
+        }
+        markInkChanged()
+        onMessage?.invoke("اتصال برداشته شد؛ قطعه‌ها دوباره مستقل‌اند")
+    }
+
+    /** رنگ همهٔ متن‌های وصل‌شده به رنگ قلم را با رنگ فعلی قلم یکی می‌کند. */
+    fun applyPenColorToLinkedTexts() {
+        val c = (if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle).firstColor()
+        var changed = false
+        for (t in textObjects) if (t.followPenColor && t.color != c) { t.color = c; changed = true }
+        if (changed) { invalidate(); onStrokesChanged?.invoke() }
+    }
+
+    /** خط برش و نشانهٔ قطعهٔ اولِ اتصال را روی بوم می‌کشد. */
+    private fun drawToolOverlay(canvas: Canvas) {
+        val d = resources.displayMetrics.density
+        if (cutDragging) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFE53935.toInt(); style = Paint.Style.STROKE
+                strokeWidth = 2.5f * d; strokeCap = Paint.Cap.ROUND
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f * d, 7f * d), 0f)
+            }
+            canvas.drawLine(cutStartX, cutStartY, cutCurX, cutCurY, p)
+        }
+        if (joinFirst != null) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFF1E88E5.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f * d
+            }
+            canvas.drawCircle(joinMarkX, joinMarkY, 16f * d, p)
+        }
     }
 
     fun nextObjectId(): Long = objectCounter++
@@ -599,6 +1000,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     /** تاریخچهٔ واگرد/بازگرد را کاملاً پاک می‌کند (برای طراحی جدید یا باز کردن پروژه). */
     fun clearHistory() {
+        structUndo.clear()
+        structRedo.clear()
         objectUndo.clear()
         objectRedo.clear()
         redo.clear()
@@ -627,6 +1030,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun useSampledColor(color: Int) {
         useDefaultPenStyle = false
         penStyle = PenColorStyle.solid(color)
+        applyPenColorToLinkedTexts()
         invalidate()
     }
 
@@ -696,8 +1100,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun canUndo(): Boolean = objectUndo.isNotEmpty() || strokes.isNotEmpty()
-    fun canRedo(): Boolean = objectRedo.isNotEmpty() || redo.isNotEmpty()
+    fun canUndo(): Boolean = objectUndo.isNotEmpty() || strokes.isNotEmpty() || structUndo.isNotEmpty()
+    fun canRedo(): Boolean = objectRedo.isNotEmpty() || redo.isNotEmpty() || structRedo.isNotEmpty()
     fun hasInk(): Boolean = strokes.isNotEmpty() || live.isNotEmpty() || shapes.isNotEmpty() || fillBitmap != null
 
     private fun undoObjects() {
@@ -714,6 +1118,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     fun undo() {
         val kind = undoKinds.lastOrNull()
+        if (kind == 'C' && structUndo.isNotEmpty()) {
+            undoKinds.removeAt(undoKinds.lastIndex)
+            redoKinds.add('C')
+            structRedo.add(snapStruct())
+            restoreStruct(structUndo.removeAt(structUndo.lastIndex))
+            return
+        }
         if (kind == 'O' && objectUndo.isNotEmpty()) {
             undoKinds.removeAt(undoKinds.lastIndex)
             redoKinds.add('O')
@@ -742,6 +1153,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     fun redo() {
         val kind = redoKinds.lastOrNull()
+        if (kind == 'C' && structRedo.isNotEmpty()) {
+            redoKinds.removeAt(redoKinds.lastIndex)
+            undoKinds.add('C')
+            structUndo.add(snapStruct())
+            restoreStruct(structRedo.removeAt(structRedo.lastIndex))
+            return
+        }
         if (kind == 'O' && objectRedo.isNotEmpty()) {
             redoKinds.removeAt(redoKinds.lastIndex)
             undoKinds.add('O')
@@ -766,8 +1184,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun clearInk() {
         strokes.clear()
         redo.clear()
-        undoKinds.removeAll { it == 'S' }
-        redoKinds.removeAll { it == 'S' }
+        undoKinds.removeAll { it == 'S' || it == 'C' }
+        redoKinds.removeAll { it == 'S' || it == 'C' }
+        structUndo.clear(); structRedo.clear()
         live.clear()
         shapes.clear()
         fillBitmap?.takeIf { !it.isRecycled }?.recycle()
@@ -931,20 +1350,26 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        drawScene(canvas, width, height, playbackCutoff, false, overlays = true)
-        drawShapePreview(canvas)
+        if (zoomScale != 1f || panX != 0f || panY != 0f) {
+            canvas.save()
+            canvas.translate(panX, panY)
+            canvas.scale(zoomScale, zoomScale)
+            drawScene(canvas, width, height, playbackCutoff, false, overlays = true)
+            drawShapePreview(canvas)
+            drawToolOverlay(canvas)
+            canvas.restore()
+        } else {
+            drawScene(canvas, width, height, playbackCutoff, false, overlays = true)
+            drawShapePreview(canvas)
+            drawToolOverlay(canvas)
+        }
     }
 
     /** خط/مستطیل/بیضی/پیکان در حال کشیدن را نشان می‌دهد تا کاربر بداند چه می‌کشد. */
     private fun drawShapePreview(canvas: Canvas) {
         if (!shapeDragging) return
-        val type = when (tool) {
-            Tool.LINE -> FreeDesignShapeType.LINE
-            Tool.RECTANGLE -> FreeDesignShapeType.RECTANGLE
-            Tool.OVAL -> FreeDesignShapeType.OVAL
-            Tool.ARROW -> FreeDesignShapeType.ARROW
-            else -> return
-        }
+        if (!isShapeTool()) return
+        val type = activeShapeType()
         val color = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor()
         val tmp = FreeDesignShape(
             -1L, type, shapeStartX, shapeStartY, shapeCurX, shapeCurY,
@@ -978,7 +1403,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         if (cutoff == null) {
             val animatedStrokes = strokes.filter { it.penId.startsWith("anim_") && isLayerVisible(it.layerId) }
-            if (animatedStrokes.isNotEmpty()) {
+            if (animatedStrokes.isNotEmpty() || zoomScale > 1.01f) {
                 for (s in strokes) if (isLayerVisible(s.layerId)) drawStroke(canvas, s, null)
                 val mode = animMode
                 val duration = animDurationMs
@@ -1442,6 +1867,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     canvas.drawLine(s.x2, s.y2, s.x2 + (len*cos(a1)).toFloat(), s.y2 + (len*sin(a1)).toFloat(), p)
                     canvas.drawLine(s.x2, s.y2, s.x2 + (len*cos(a2)).toFloat(), s.y2 + (len*sin(a2)).toFloat(), p)
                 }
+                else -> FreeDesignShapePaths.path(s.type, l, top, r, bot)?.let { canvas.drawPath(it, p) }
             }
         }
     }
@@ -1568,7 +1994,171 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun mapX(x: Float, f: Int): Float = if (f < 0) width - x else x
     private fun mapY(y: Float, f: Int): Float = if (f < 0) height - y else y
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+    // ======================= زوم و لمس چندگانه =======================
+
+    /** زوم با دو یا چند انگشت؛ وقتی روشن است دو انگشت زوم/جابه‌جایی می‌کنند، وگرنه همزمان نقاشی می‌کنند. */
+    var zoomEnabled: Boolean = false
+        set(value) { field = value; if (!value) zoomGestureActive = false; invalidate() }
+    var zoomScale: Float = 1f
+        private set
+    private var panX = 0f
+    private var panY = 0f
+    private var zoomGestureActive = false
+    private var zInitDist = 1f
+    private var zInitScale = 1f
+    private var zInitCx = 0f
+    private var zInitCy = 0f
+    private var zInitPanX = 0f
+    private var zInitPanY = 0f
+    private val inverse = android.graphics.Matrix()
+
+    /** پایان زوم/جابه‌جایی هنگام تغییر بوم یا بازنشانی. */
+    fun resetZoom() {
+        zoomScale = 1f; panX = 0f; panY = 0f; zoomGestureActive = false
+        cacheDirty = true
+        invalidate()
+    }
+
+    fun zoomTo(scale: Float) {
+        val old = zoomScale
+        val ns = scale.coerceIn(1f, 8f)
+        // زوم حول مرکز بوم
+        val cx = width / 2f; val cy = height / 2f
+        val px = (cx - panX) / old; val py = (cy - panY) / old
+        zoomScale = ns
+        panX = cx - px * ns; panY = cy - py * ns
+        clampPan()
+        invalidate()
+    }
+
+    private fun clampPan() {
+        panX = panX.coerceIn(width * (1f - zoomScale), 0f)
+        panY = panY.coerceIn(height * (1f - zoomScale), 0f)
+    }
+
+    /** میانگین مرکز و فاصلهٔ همهٔ انگشت‌ها از مرکز (برای دو یا بیشتر از دو انگشت). */
+    private fun centroid(e: MotionEvent, out: FloatArray) {
+        var sx = 0f; var sy = 0f
+        for (i in 0 until e.pointerCount) { sx += e.getX(i); sy += e.getY(i) }
+        val cx = sx / e.pointerCount; val cy = sy / e.pointerCount
+        var d = 0f
+        for (i in 0 until e.pointerCount) d += hypot((e.getX(i) - cx).toDouble(), (e.getY(i) - cy).toDouble()).toFloat()
+        out[0] = cx; out[1] = cy; out[2] = (d / e.pointerCount).coerceAtLeast(1f)
+    }
+
+    private val zTmp = FloatArray(3)
+
+    private fun handleZoomGesture(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_DOWN -> {
+                if (e.pointerCount >= 2) {
+                    // انگشت اولی که شروع به کشیدن کرده بود لغو می‌شود تا با زوم قاطی نشود
+                    live.clear(); liveByPointer.clear()
+                    draggingLetters = false; shapeDragging = false; cutDragging = false
+                    if (draggingDrawing) endDrawingDrag()
+                    zoomGestureActive = true
+                    centroid(e, zTmp)
+                    zInitCx = zTmp[0]; zInitCy = zTmp[1]; zInitDist = zTmp[2]
+                    zInitScale = zoomScale; zInitPanX = panX; zInitPanY = panY
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // با برداشتن یک انگشت، مبنای زوم از نو ثبت می‌شود تا بوم نپرد
+                if (e.pointerCount - 1 >= 2) {
+                    val skip = e.actionIndex
+                    var sx = 0f; var sy = 0f; var n = 0
+                    for (i in 0 until e.pointerCount) if (i != skip) { sx += e.getX(i); sy += e.getY(i); n++ }
+                    val cx = sx / n; val cy = sy / n
+                    var d = 0f
+                    for (i in 0 until e.pointerCount) if (i != skip) d += hypot((e.getX(i) - cx).toDouble(), (e.getY(i) - cy).toDouble()).toFloat()
+                    zInitCx = cx; zInitCy = cy; zInitDist = (d / n).coerceAtLeast(1f)
+                    zInitScale = zoomScale; zInitPanX = panX; zInitPanY = panY
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (zoomGestureActive && e.pointerCount >= 2) {
+                    centroid(e, zTmp)
+                    val ns = (zInitScale * zTmp[2] / zInitDist).coerceIn(1f, 8f)
+                    // نقطهٔ زیر مرکز انگشت‌ها در شروع، همچنان زیر مرکز بماند
+                    val px = (zInitCx - zInitPanX) / zInitScale
+                    val py = (zInitCy - zInitPanY) / zInitScale
+                    zoomScale = ns
+                    panX = zTmp[0] - px * ns
+                    panY = zTmp[1] - py * ns
+                    clampPan()
+                    cacheDirty = true
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                zoomGestureActive = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return true
+    }
+
+    override fun onTouchEvent(raw: MotionEvent): Boolean {
+        val selectingText = tool == Tool.SELECT_TEXT && selectedTextId != null
+        if (zoomEnabled && !playing && !selectingText && (raw.pointerCount >= 2 || zoomGestureActive)) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+            return handleZoomGesture(raw)
+        }
+        if (zoomScale == 1f && panX == 0f && panY == 0f) return handleTouch(raw)
+        // مختصات لمس از قاب صفحه به مختصات بوم برمی‌گردد
+        val m = android.graphics.Matrix()
+        m.postTranslate(-panX, -panY)
+        m.postScale(1f / zoomScale, 1f / zoomScale)
+        val ev = MotionEvent.obtain(raw)
+        ev.transform(m)
+        try { return handleTouch(ev) } finally { ev.recycle() }
+    }
+
+    // ---------- نقاشی همزمان با چند انگشت ----------
+    private val liveByPointer = HashMap<Int, List<DesignStroke>>()
+
+    private fun beginPenStroke(event: MotionEvent, index: Int) {
+        val x = snapPoint(event.getX(index), guides.x)
+        val y = snapPoint(event.getY(index), guides.y)
+        val now = event.eventTime
+        val gid = ++groupCounter
+        val factors = mirrorFactors()
+        val style = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
+        val pid = event.getPointerId(index)
+        val list = ArrayList<DesignStroke>()
+        for ((i, f) in factors.withIndex()) {
+            list.add(DesignStroke(
+                points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.getPressure(index))),
+                // دانهٔ هر انگشت جدا است تا ضربه‌های همزمان یک‌شکل نشوند
+                penId = pen.id, color = style.firstColor(), size = penSize, alpha = penAlpha,
+                seed = now.toInt() + i * 7919 + pid * 104729, startTime = now, group = gid,
+                layerId = activeLayerId, style = style))
+        }
+        live.addAll(list)
+        liveByPointer[pid] = list
+        redo.clear()
+    }
+
+    private fun finishPenStroke(pid: Int) {
+        val list = liveByPointer.remove(pid) ?: return
+        for (s in list) {
+            if (s.points.size == 1) {
+                val p0 = s.points[0]
+                s.points.add(StrokePoint(p0.x + 0.4f, p0.y, p0.t + 16, p0.pressure))
+            }
+            strokes.add(s)
+            cacheCanvas?.let { drawStroke(it, s, null) }
+            live.removeAll { it === s }
+        }
+        undoKinds.add('S')
+        objectRedo.clear()
+        redoKinds.clear()
+        timelineDirty = true
+        onStrokesChanged?.invoke()
+    }
+
+    private fun handleTouch(event: MotionEvent): Boolean {
         if (playing) return true
         val x0 = event.x
         val y0 = event.y
@@ -1635,7 +2225,16 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         }
                         invalidate(); return true
                     }
-                    Tool.LINE, Tool.RECTANGLE, Tool.OVAL, Tool.ARROW -> {
+                    Tool.CUT -> {
+                        cutDragging = true
+                        cutStartX = x0; cutStartY = y0; cutCurX = x0; cutCurY = y0
+                        invalidate(); return true
+                    }
+                    Tool.JOIN -> {
+                        joinTap(x0, y0)
+                        invalidate(); return true
+                    }
+                    Tool.LINE, Tool.RECTANGLE, Tool.OVAL, Tool.ARROW, Tool.SHAPE -> {
                         if (isLayerLocked(activeLayerId)) return true
                         shapeStartX = x; shapeStartY = y
                         shapeCurX = x; shapeCurY = y
@@ -1649,19 +2248,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                                 draggingLetters = true; dragLastX = x0; dragLastY = y0
                             }
                         } else if (!isLayerLocked(activeLayerId)) {
-                            val now = event.eventTime
-                            val gid = ++groupCounter
                             live.clear()
-                            val factors = mirrorFactors()
-                            val style = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
-                            for ((i, f) in factors.withIndex()) {
-                                live.add(DesignStroke(
-                                    points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.pressure)),
-                                    penId = pen.id, color = style.firstColor(), size = penSize, alpha = penAlpha,
-                                    seed = now.toInt() + i * 7919, startTime = now, group = gid,
-                                    layerId = activeLayerId, style = style))
-                            }
-                            redo.clear()
+                            liveByPointer.clear()
+                            beginPenStroke(event, 0)
                         }
                     }
                 }
@@ -1688,22 +2277,45 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     }
                     dragLastX = x0; dragLastY = y0; invalidate(); return true
                 }
-                if (tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW) {
+                if (cutDragging) {
+                    cutCurX = x0; cutCurY = y0
+                    invalidate(); return true
+                }
+                if (isShapeTool()) {
                     if (shapeDragging) {
                         shapeCurX = snapPoint(x0, guides.x); shapeCurY = snapPoint(y0, guides.y)
                     }
                     invalidate(); return true
                 }
-                if (live.isNotEmpty()) {
+                if (liveByPointer.isNotEmpty()) {
+                    // لمس چندگانه: هر انگشت ضربهٔ خودش را همزمان می‌کشد
                     val factors = mirrorFactors()
-                    for (h in 0 until event.historySize) {
-                        val hx = snapPoint(event.getHistoricalX(h), guides.x)
-                        val hy = snapPoint(event.getHistoricalY(h), guides.y)
-                        val ht = event.getHistoricalEventTime(h)
-                        for ((i,f) in factors.withIndex()) live[i].points.add(StrokePoint(mapX(hx,f.first), mapY(hy,f.second), ht, event.pressure))
+                    for (pi in 0 until event.pointerCount) {
+                        val list = liveByPointer[event.getPointerId(pi)] ?: continue
+                        val pr = event.getPressure(pi)
+                        for (h in 0 until event.historySize) {
+                            val hx = snapPoint(event.getHistoricalX(pi, h), guides.x)
+                            val hy = snapPoint(event.getHistoricalY(pi, h), guides.y)
+                            val ht = event.getHistoricalEventTime(h)
+                            for ((i, f) in factors.withIndex()) list[i].points.add(StrokePoint(mapX(hx, f.first), mapY(hy, f.second), ht, pr))
+                        }
+                        val x = snapPoint(event.getX(pi), guides.x); val y = snapPoint(event.getY(pi), guides.y)
+                        for ((i, f) in factors.withIndex()) list[i].points.add(StrokePoint(mapX(x, f.first), mapY(y, f.second), event.eventTime, pr))
                     }
-                    val x = snapPoint(x0, guides.x); val y = snapPoint(y0, guides.y)
-                    for ((i,f) in factors.withIndex()) live[i].points.add(StrokePoint(mapX(x,f.first), mapY(y,f.second), event.eventTime, event.pressure))
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (tool == Tool.DRAW && !isLayerLocked(activeLayerId)) {
+                    beginPenStroke(event, event.actionIndex)
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (tool == Tool.DRAW) {
+                    finishPenStroke(event.getPointerId(event.actionIndex))
                     invalidate()
                 }
                 return true
@@ -1714,7 +2326,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 tapHitId = null
                 draggingLetters = false
                 shapeDragging = false
+                cutDragging = false
                 live.clear()
+                liveByPointer.clear()
                 gestureInitialDistance = 0f
                 invalidate()
                 return true
@@ -1732,31 +2346,18 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 }
                 if (draggingLetters) {
                     draggingLetters = false; dragNeedsHistory = false; onLettersMoved?.invoke()
-                } else if (tool == Tool.LINE || tool == Tool.RECTANGLE || tool == Tool.OVAL || tool == Tool.ARROW) {
+                } else if (cutDragging) {
+                    cutDragging = false
+                    finishCut(x0, y0)
+                } else if (isShapeTool()) {
                     val wasDragging = shapeDragging
                     shapeDragging = false
                     val x = snapPoint(x0, guides.x); val y = snapPoint(y0, guides.y)
                     if (wasDragging && (abs(x-shapeStartX) > 2f || abs(y-shapeStartY) > 2f))
-                        addShape(
-                            when (tool) {
-                                Tool.LINE -> FreeDesignShapeType.LINE
-                                Tool.RECTANGLE -> FreeDesignShapeType.RECTANGLE
-                                Tool.OVAL -> FreeDesignShapeType.OVAL
-                                else -> FreeDesignShapeType.ARROW
-                            }, shapeStartX, shapeStartY, x, y)
-                } else if (live.isNotEmpty()) {
-                    for (s in live) {
-                        if (s.points.size == 1) {
-                            val p0 = s.points[0]
-                            s.points.add(StrokePoint(p0.x + 0.4f, p0.y, p0.t + 16, p0.pressure))
-                        }
-                        strokes.add(s)
-                        cacheCanvas?.let { drawStroke(it, s, null) }
-                    }
-                    undoKinds.add('S')
-                    objectRedo.clear()
-                    redoKinds.clear()
-                    live.clear(); timelineDirty = true; onStrokesChanged?.invoke()
+                        addShape(activeShapeType(), shapeStartX, shapeStartY, x, y)
+                } else if (liveByPointer.isNotEmpty()) {
+                    for (pid in liveByPointer.keys.toList()) finishPenStroke(pid)
+                    live.clear()
                 }
                 invalidate(); return true
             }

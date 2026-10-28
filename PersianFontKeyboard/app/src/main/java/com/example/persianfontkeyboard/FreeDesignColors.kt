@@ -16,7 +16,7 @@ data class PenColorStyle(
         Kind.SOLID -> color
         Kind.RAINBOW -> FreeDesignColors.rainbowAt(dist + phase)
         Kind.PALETTE -> FreeDesignColors.paletteAt(FreeDesignColors.palette(palette), dist + phase)
-        Kind.RANDOM -> FreeDesignColors.randomAt(dist)
+        Kind.RANDOM -> FreeDesignColors.randomAt(dist + phase)
     }
 
     fun firstColor(): Int = colorAt(0f)

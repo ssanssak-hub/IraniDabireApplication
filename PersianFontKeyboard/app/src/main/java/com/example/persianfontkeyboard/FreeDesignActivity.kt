@@ -240,6 +240,7 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.onStrokesChanged = { markDirty() }
         canvas.onLettersMoved = { markDirty() }
         canvas.onToolChanged = { buildActions() }
+        canvas.onMessage = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show(); buildActions() }
         canvas.onTextTapped = { obj -> showTextActions(obj) }
 
         buildScriptStrip()
@@ -2087,15 +2088,75 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun showShapeTools() {
-        val items = arrayOf("خط صاف", "مربع / مستطیل", "دایره / بیضی", "پیکان")
-        AlertDialog.Builder(this).setTitle("شکل و خط").setItems(items) { _, which ->
-            canvas.tool = when (which) {
-                0 -> FreeDesignCanvasView.Tool.LINE
-                1 -> FreeDesignCanvasView.Tool.RECTANGLE
-                2 -> FreeDesignCanvasView.Tool.OVAL
-                else -> FreeDesignCanvasView.Tool.ARROW
+        val menu = FreeDesignShapePaths.menu
+        val items = menu.map { it.second }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("شکل و خط (${menu.size} شکل)").setItems(items) { _, which ->
+            val type = menu[which].first
+            canvas.tool = when (type) {
+                FreeDesignShapeType.LINE -> FreeDesignCanvasView.Tool.LINE
+                FreeDesignShapeType.RECTANGLE -> FreeDesignCanvasView.Tool.RECTANGLE
+                FreeDesignShapeType.OVAL -> FreeDesignCanvasView.Tool.OVAL
+                FreeDesignShapeType.ARROW -> FreeDesignCanvasView.Tool.ARROW
+                else -> { canvas.shapeType = type; FreeDesignCanvasView.Tool.SHAPE }
             }
             Toast.makeText(this, "شکل را روی بوم بکشید", Toast.LENGTH_SHORT).show()
+            buildActions()
+        }.show()
+    }
+
+    /** زوم: با دو یا چند انگشت بزرگ/کوچک و جابه‌جا می‌شود؛ وقتی خاموش است چند انگشت همزمان نقاشی می‌کنند. */
+    private fun showZoomMenu() {
+        val pct = (canvas.zoomScale * 100).toInt()
+        val items = arrayOf(
+            if (canvas.zoomEnabled) "خاموش‌کردن زوم با انگشت (نقاشی همزمان با چند انگشت)"
+            else "روشن‌کردن زوم با دو یا چند انگشت",
+            "زوم ۲ برابر",
+            "زوم ۴ برابر",
+            "بازنشانی زوم (۱۰۰٪)"
+        )
+        AlertDialog.Builder(this).setTitle("زوم بوم (${pct}٪)").setItems(items) { _, which ->
+            when (which) {
+                0 -> {
+                    canvas.zoomEnabled = !canvas.zoomEnabled
+                    Toast.makeText(
+                        this,
+                        if (canvas.zoomEnabled) "دو یا چند انگشت را روی بوم بگذارید و باز/بسته کنید؛ حرکت دادن انگشت‌ها بوم را جابه‌جا می‌کند"
+                        else "زوم خاموش شد؛ چند انگشت همزمان نقاشی می‌کنند",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                1 -> canvas.zoomTo(2f)
+                2 -> canvas.zoomTo(4f)
+                else -> canvas.resetZoom()
+            }
+            buildActions()
+        }.show()
+    }
+
+    /** ابزار برش: با کشیدن خط برش یا لمس، قلم‌های ثابت، متحرک و سه‌بعدی قطعه‌قطعه می‌شوند. */
+    private fun toggleCutTool() {
+        val on = canvas.tool != FreeDesignCanvasView.Tool.CUT
+        canvas.tool = if (on) FreeDesignCanvasView.Tool.CUT else FreeDesignCanvasView.Tool.DRAW
+        updateMoveButton()
+        buildActions()
+        if (on) Toast.makeText(
+            this,
+            "انگشت را روی قلم‌ها بکشید تا ببُرد (یا یک نقطه را لمس کنید). بعد با «جابه‌جایی نقاشی» قطعه را ببرید",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    /** ابزار اتصال: دو قطعه (هم‌قلم یا قلم‌های مختلف) را به هم می‌چسباند؛ یا اتصال را برمی‌دارد. */
+    private fun showJoinMenu() {
+        val items = arrayOf("چسباندن دو قطعه (لمس قطعهٔ اول، بعد دوم)", "جدا کردن قطعهٔ متصل (لمس)", "خروج از ابزار اتصال")
+        AlertDialog.Builder(this).setTitle("اتصال قطعه‌ها").setItems(items) { _, which ->
+            canvas.resetJoinSelection()
+            when (which) {
+                0 -> { canvas.joinUnlinkMode = false; canvas.tool = FreeDesignCanvasView.Tool.JOIN }
+                1 -> { canvas.joinUnlinkMode = true; canvas.tool = FreeDesignCanvasView.Tool.JOIN }
+                else -> canvas.tool = FreeDesignCanvasView.Tool.DRAW
+            }
+            updateMoveButton()
             buildActions()
         }.show()
     }
@@ -2232,6 +2293,18 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         iconBtn(FreeDesignIcons.Icon.SELECT_ALL, "لایه‌ها") { showLayersDialog() }
         iconBtn(FreeDesignIcons.Icon.SHAPES, "شکل‌ها و خط صاف") { showShapeTools() }
+        iconBtn(
+            FreeDesignIcons.Icon.CUT_PEN, "برش قلم‌ها (ثابت، متحرک، سه‌بعدی)",
+            active = canvas.tool == FreeDesignCanvasView.Tool.CUT
+        ) { toggleCutTool() }
+        iconBtn(
+            FreeDesignIcons.Icon.JOIN_PEN, "اتصال قطعه‌ها و قلم‌ها",
+            active = canvas.tool == FreeDesignCanvasView.Tool.JOIN
+        ) { showJoinMenu() }
+        iconBtn(
+            FreeDesignIcons.Icon.ZOOM, "زوم با چند انگشت",
+            active = canvas.zoomEnabled || canvas.zoomScale > 1f
+        ) { showZoomMenu() }
         iconBtn(FreeDesignIcons.Icon.GRID, "گرید و خط‌کش") { toggleGridGuides() }
         iconBtn(FreeDesignIcons.Icon.TEMPLATE, "قالب اندازهٔ بوم") { showCanvasTemplates() }
         iconBtn(FreeDesignIcons.Icon.FAVORITES, "رنگ‌ها و قلم‌های محبوب") { showFavorites() }
@@ -2396,6 +2469,8 @@ class FreeDesignActivity : AppCompatActivity() {
                 canvas.useDefaultPenStyle = false
                 canvas.penStyle = style
             }
+            // متنِ وصل‌شده به رنگ قلم، همراه رنگ جدید قلم عوض می‌شود
+            canvas.applyPenColorToLinkedTexts()
             getSharedPreferences("free_design_favorites", MODE_PRIVATE).edit().apply {
                 val old = getSharedPreferences("free_design_favorites", MODE_PRIVATE).getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
                 if (canvas.penStyle.isSolid()) old.add(canvas.penStyle.color.toString())

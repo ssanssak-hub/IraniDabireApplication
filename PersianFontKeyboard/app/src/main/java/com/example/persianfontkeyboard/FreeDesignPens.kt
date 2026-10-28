@@ -1293,7 +1293,9 @@ data class DesignStroke(
     val startTime: Long,
     val group: Int = 0,
     val layerId: Int = 0,
-    val style: PenColorStyle = PenColorStyle.solid(color)
+    val style: PenColorStyle = PenColorStyle.solid(color),
+    /** شناسهٔ گروه اتصال؛ قطعه‌های هم‌گروه (با قلم‌های مختلف) با هم جابه‌جا می‌شوند. ۰ = متصل نیست. */
+    var link: Int = 0
 ) {
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
 }

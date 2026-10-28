@@ -190,6 +190,7 @@ object FreeDesignProject {
             put("useShadow", obj.useShadow)
             put("curveAngle", obj.curveAngle.toDouble())
             put("fx", obj.fxName)
+            put("link", obj.link); put("fpc", obj.followPenColor)
         })
         root.put("letterFx", canvas.letterFx.name)
         root.put("textObjects", texts)
@@ -201,7 +202,7 @@ object FreeDesignProject {
             put("x2", r4(s.x2 / w)); put("y2", r4(s.y2 / h))
             put("color", s.color); put("stroke", r4(s.strokeWidth / w))
             put("alpha", s.alpha); put("layer", s.layerId); put("filled", s.filled)
-            put("visible", s.visible); put("locked", s.locked)
+            put("visible", s.visible); put("locked", s.locked); put("link", s.link)
         })
         root.put("shapes", shapes)
 
@@ -216,6 +217,8 @@ object FreeDesignProject {
             o.put("k", s.style.kind.ordinal)
             o.put("sc", s.style.color)
             o.put("pal", s.style.palette)
+            o.put("ph", s.style.phase.toDouble())
+            o.put("lk", s.link)
             o.put("s", r4(s.size / w))
             o.put("a", s.alpha)
             o.put("seed", s.seed)
@@ -441,7 +444,9 @@ object FreeDesignProject {
                     o.optInt("outlineColor", Color.BLACK),
                     o.optBoolean("useShadow", true),
                     o.optDouble("curveAngle", 0.0).toFloat(),
-                    fxName = TextEffectCatalog.fromName(o.optString("fx", "NONE")).name
+                    fxName = TextEffectCatalog.fromName(o.optString("fx", "NONE")).name,
+                    link = o.optInt("link", 0),
+                    followPenColor = o.optBoolean("fpc", false)
                 ))
             }
         }
@@ -456,7 +461,8 @@ object FreeDesignProject {
                     (o.optDouble("x2", .8) * savedW).toFloat(), (o.optDouble("y2", .8) * savedH).toFloat(),
                     o.optInt("color", Color.BLACK), (o.optDouble("stroke", .02) * savedW).toFloat(),
                     o.optInt("alpha", 255), o.optInt("layer", 0), o.optBoolean("filled", false),
-                    o.optBoolean("visible", true), o.optBoolean("locked", false)))
+                    o.optBoolean("visible", true), o.optBoolean("locked", false),
+                    o.optInt("link", 0)))
             }
         }
         // شمارندهٔ شناسه برای اشیای جدید
@@ -508,7 +514,7 @@ object FreeDesignProject {
                     }
                     if (pts.isEmpty()) continue
                     val sc = o.optInt("sc", o.optInt("c", Color.WHITE))
-                    val style = PenColorStyle(kindOf(o.optInt("k", 0)), sc, o.optString("pal", ""))
+                    val style = PenColorStyle(kindOf(o.optInt("k", 0)), sc, o.optString("pal", ""), o.optDouble("ph", 0.0).toFloat())
                     list.add(
                         DesignStroke(
                             points = pts,
@@ -520,7 +526,8 @@ object FreeDesignProject {
                             startTime = st,
                             group = o.optInt("g", 0),
                             layerId = o.optInt("layer", 0),
-                            style = style
+                            style = style,
+                            link = o.optInt("lk", 0)
                         )
                     )
                 }

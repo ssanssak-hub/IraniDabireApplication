@@ -37,6 +37,9 @@ object FreeDesignIcons {
         COPY, MIRROR, CURVE,
         PEN_3D,       // ★ قلم‌های سه‌بعدی متحرک (قلم + مکعب)
         MOVE_ART,     // ★ جابه‌جایی نقاشی
+        CUT_PEN,      // ★ برش قلم‌ها
+        JOIN_PEN,     // ★ اتصال قطعه‌ها
+        ZOOM,         // ★ زوم با چند انگشت
         TEXT_EDIT,    // ★ ویرایش متن مستقل
         TEXT_DELETE,  // ★ حذف متن مستقل
         TEXT_FX       // ★ افکت روی متن
@@ -388,6 +391,28 @@ object FreeDesignIcons {
                     c.drawRect(RectF(3f, 3f, 11f, 11f), p)
                     c.drawCircle(16.5f, 7f, 4f, p)
                     poly(c, p, true, 4f, 20f, 10f, 13f, 16f, 20f)
+                }
+                Icon.CUT_PEN -> {
+                    // قیچی: دو تیغه + دو حلقه
+                    val p = line(1.8f)
+                    c.drawLine(8f, 14f, 20f, 4f, p)
+                    c.drawLine(8f, 10f, 20f, 20f, p)
+                    c.drawCircle(6f, 8f, 2.6f, p)
+                    c.drawCircle(6f, 16f, 2.6f, p)
+                }
+                Icon.JOIN_PEN -> {
+                    // دو حلقهٔ زنجیر در هم
+                    val p = line(1.9f)
+                    c.drawRoundRect(RectF(3f, 8f, 14f, 16f), 4f, 4f, p)
+                    c.drawRoundRect(RectF(10f, 8f, 21f, 16f), 4f, 4f, p)
+                }
+                Icon.ZOOM -> {
+                    // ذره‌بین با علامت به‌علاوه
+                    val p = line(1.9f)
+                    c.drawCircle(10f, 10f, 6.5f, p)
+                    c.drawLine(15f, 15f, 21f, 21f, p)
+                    c.drawLine(7.2f, 10f, 12.8f, 10f, p)
+                    c.drawLine(10f, 7.2f, 10f, 12.8f, p)
                 }
                 Icon.GRID -> {
                     val p = line(1.5f)

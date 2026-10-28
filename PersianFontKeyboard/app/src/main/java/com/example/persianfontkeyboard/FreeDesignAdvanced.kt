@@ -25,10 +25,20 @@ data class FreeDesignTextObject(
     /** زاویهٔ منحنی متن؛ ۰ = صاف، مثبت = قوس بالا، منفی = قوس پایین (درجه). */
     var curveAngle: Float = 0f,
     /** نام افکت از فهرست مرکزی ([TextEffectCatalog]); نامِ حذف‌شده خودکار «بدون افکت» می‌شود. */
-    var fxName: String = "NONE"
+    var fxName: String = "NONE",
+    /** شناسهٔ گروه اتصال (۰ = متصل نیست)؛ اجزای هم‌گروه با هم جابه‌جا می‌شوند. */
+    var link: Int = 0,
+    /** اگر true باشد رنگ این متن همیشه از رنگ قلم گرفته می‌شود (برای متنی که رنگش جدا قابل تغییر نیست). */
+    var followPenColor: Boolean = false
 )
 
-enum class FreeDesignShapeType { LINE, RECTANGLE, OVAL, ARROW }
+enum class FreeDesignShapeType {
+    LINE, RECTANGLE, OVAL, ARROW,
+    DOUBLE_ARROW, TRIANGLE, RIGHT_TRIANGLE, DIAMOND, PARALLELOGRAM, TRAPEZOID, ROUNDED_RECT,
+    PENTAGON, HEXAGON, HEPTAGON, OCTAGON, STAR5, STAR6, STAR8, CROSS, CHEVRON,
+    SEMICIRCLE, QUARTER_ARC, RING, CRESCENT, HEART,
+    SINE_WAVE, PARABOLA, SPIRAL, INFINITY, AXES
+}
 
 data class FreeDesignShape(
     val id: Long,
@@ -41,7 +51,8 @@ data class FreeDesignShape(
     var layerId: Int = 0,
     var filled: Boolean = false,
     var visible: Boolean = true,
-    var locked: Boolean = false
+    var locked: Boolean = false,
+    var link: Int = 0
 )
 
 data class FreeDesignLayer(
