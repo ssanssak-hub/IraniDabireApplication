@@ -102,7 +102,10 @@
         <activity
             android:name=".library.reader.PdfReaderActivity"
             android:exported="false"
-            android:label="خواندن PDF" />
+            android:label="خواندن PDF"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
 
         <activity
             android:name=".SubtitleLibraryActivity"
