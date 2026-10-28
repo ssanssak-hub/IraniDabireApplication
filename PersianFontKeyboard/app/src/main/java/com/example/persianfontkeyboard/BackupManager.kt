@@ -213,6 +213,10 @@ object BackupManager {
             if (DailyWord.isNotifyEnabled(context)) DailyWord.setNotifyEnabled(context, true)
         } catch (_: Exception) {
         }
+        try {
+            if (ReviewReminder.isEnabled(context)) ReviewReminder.setEnabled(context, true)
+        } catch (_: Exception) {
+        }
 
         return RestoreResult(textCount, settingsCount)
     }

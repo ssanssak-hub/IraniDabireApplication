@@ -152,6 +152,7 @@ object ShortcutsManager {
         Builtin("copy", "کپی", "کپی", null, 0f, R.drawable.ic_sc_copy),
         Builtin("cut", "برش (Cut)", "برش", null, 0f, R.drawable.ic_sc_cut),
         Builtin("paste", "چسباندن (Paste)", "چسباندن", null, 0f, R.drawable.ic_sc_paste),
+        Builtin("clipboard", "تاریخچهٔ کلیپ‌بورد", "کلیپ‌بورد", null, 0f, R.drawable.ic_sc_clipboard),
         Builtin("clear", "پاک کردن همهٔ متن", "پاک", null, 0f, R.drawable.ic_sc_clear),
         Builtin("select_all", "انتخاب همه", "همه", null, 0f, R.drawable.ic_sc_select_all),
         Builtin("cursor_start", "رفتن به ابتدای متن", "ابتدا", null, 0f, R.drawable.ic_sc_cursor_start),
@@ -357,6 +358,7 @@ object EditActions {
 
     private fun put(ctx: Context, text: String) {
         clipboard(ctx)?.setPrimaryClip(ClipData.newPlainText("text", text))
+        ClipboardHistory.record(ctx, text)
     }
 
     /** بخش انتخاب‌شده را کپی می‌کند؛ اگر چیزی انتخاب نشده باشد کل متن را. */
@@ -431,6 +433,7 @@ object EditActions {
             Toast.makeText(ctx, "چیزی برای چسباندن در کلیپ‌بورد نیست", Toast.LENGTH_SHORT).show()
             return
         }
+        ClipboardHistory.record(ctx, text)
         insert(e, text)
     }
 }

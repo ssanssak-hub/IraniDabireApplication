@@ -1,6 +1,12 @@
 package com.example.persianfontkeyboard
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.widget.SwitchCompat
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -41,6 +47,21 @@ class ReviewCardsActivity : AppCompatActivity() {
     private var queue = ArrayList<CommonWord>()
     private var done = 0
     private var total = 0
+    private var reminderSwitch: SwitchCompat? = null
+    private var ignoreReminderSwitch = false
+
+    private val notifPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                ReviewReminder.setEnabled(this, true)
+                Toast.makeText(this, "یادآور روشن شد (هر روز ساعت ۱۹)", Toast.LENGTH_LONG).show()
+            } else {
+                ignoreReminderSwitch = true
+                reminderSwitch?.isChecked = false
+                ignoreReminderSwitch = false
+                Toast.makeText(this, "بدون اجازهٔ اعلان، یادآور روشن نمی‌شود", Toast.LENGTH_LONG).show()
+            }
+        }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
@@ -200,6 +221,27 @@ class ReviewCardsActivity : AppCompatActivity() {
 
         content.addView(button("مرور کارت‌های امروز") { startSession(onlyDue = true) }, params(12))
         content.addView(button("مرور همهٔ کارت‌ها") { startSession(onlyDue = false) }, params(6))
+        reminderSwitch = SwitchCompat(this).apply {
+            text = "یادآور روزانهٔ مرور (ساعت ۱۹، فقط وقتی کارت آماده باشد)"
+            setTextColor(textColor())
+            textSize = 13f
+            isChecked = ReviewReminder.isEnabled(this@ReviewCardsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                if (ignoreReminderSwitch) return@setOnCheckedChangeListener
+                if (!checked) {
+                    ReviewReminder.setEnabled(this@ReviewCardsActivity, false)
+                    Toast.makeText(this@ReviewCardsActivity, "یادآور خاموش شد", Toast.LENGTH_SHORT).show()
+                } else if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    ReviewReminder.setEnabled(this@ReviewCardsActivity, true)
+                    Toast.makeText(this@ReviewCardsActivity, "یادآور روشن شد (هر روز ساعت ۱۹)", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        content.addView(reminderSwitch, params(14))
         content.addView(com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.settingsLink(this), params(10))
     }
 

@@ -699,8 +699,13 @@ class MainActivity : AppCompatActivity() {
                 if (text == null) {
                     Toast.makeText(this, "چیزی برای چسباندن در کلیپ‌بورد نیست", Toast.LENGTH_SHORT).show()
                 } else {
+                    ClipboardHistory.record(this, text)
                     insertAtCursor(text)
                 }
+            }
+            "clipboard" -> {
+                ensureEditorFocused()
+                ClipboardHistory.showDialog(this) { insertAtCursor(it) }
             }
             "clear" -> confirmClearText()
             "apply_menu_look" -> MainMenuApply.pressApply(this, MenuTarget.TEXT_FRAME)
