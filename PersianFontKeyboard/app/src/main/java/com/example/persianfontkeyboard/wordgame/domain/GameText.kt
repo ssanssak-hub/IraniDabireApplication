@@ -35,7 +35,19 @@ object GameText {
      * (پهلوی کتابی بخش دو و فونت‌های بدون یونیکد رسمی) پذیرفته می‌شوند؛ رقم و نشانه‌گذاری نه.
      */
     fun isLetterLike(cp: Int): Boolean =
-        Character.isLetter(cp) || Character.getType(cp) == Character.PRIVATE_USE.toInt()
+        Character.isLetter(cp) || Character.getType(cp) == Character.PRIVATE_USE.toInt() ||
+            isRecentIranianLetter(cp)
+
+    /**
+     * حرف‌های سغدی باستان، سغدی، خوارزمی و الیمایی (یونی‌کد ۱۱ تا ۱۳). اندروید ۱۰ و پایین‌تر این
+     * کدها را «تخصیص‌نیافته» می‌شناسد و Character.isLetter برایشان false می‌دهد؛ پس واژه‌ها
+     * رد می‌شدند. فونت برنامه گلیف‌هایشان را دارد، پس اینجا صریح به‌عنوان حرف پذیرفته می‌شوند.
+     */
+    private fun isRecentIranianLetter(cp: Int): Boolean =
+        cp in 0x10F00..0x10F1C ||   // سغدی باستان
+            cp in 0x10F30..0x10F45 ||   // سغدی
+            cp in 0x10FB0..0x10FC4 ||   // خوارزمی
+            cp in 0x10FE0..0x10FF6      // الیمایی
 
     fun hasWhitespace(s: String): Boolean {
         var i = 0

@@ -80,7 +80,14 @@ class DictionaryRepository private constructor(private val app: Context) {
         const val OFFICIAL_ID = "official_common_words"
         const val CACHE_ID = "community_cache"
         const val DEFAULT_PERSONAL_ID = "personal_default"
-        private const val SEED_VERSION = 1
+        /**
+         * نسخهٔ ۲: واژه‌های سغدی باستان، سغدی، خوارزمی و الیمایی به دیکشنری کاربرانِ فعلی هم می‌رسند.
+         * بذردهی فقط واژه‌های «نبوده» را می‌افزاید؛ پس ضبط صدا یا ویرایش کاربر روی واژه‌های رسمیِ قبلی پاک نمی‌شود.
+         */
+        private const val SEED_VERSION = 2
+
+        /** شناسهٔ واژه‌های رسمی که از فهرست برداشته شده‌اند و باید از دیتابیس هم بروند. */
+        private val RETIRED_OFFICIAL_IDS = listOf("official:CHORASMIAN:sʾl")
         private const val PREFS = "dictionary_prefs"
         const val SORT_RELEVANCE = 4
         const val PERSIAN_ALPHABET = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
@@ -129,14 +136,20 @@ class DictionaryRepository private constructor(private val app: Context) {
                             updatedAt = now
                         )
                     )
+                    for (id in RETIRED_OFFICIAL_IDS) {
+                        wordDao.removeFavorite(id)
+                        wordDao.delete(id)
+                    }
                     val list = ArrayList<WordEntity>()
                     for (script in AncientScript.values()) {
                         for (cw in CommonWords.forScript(script)) {
                             val glyph = try { cw.converted() } catch (e: Exception) { "" }
                             if (glyph.isBlank()) continue
+                            val wordId = "official:${script.name}:${cw.input}"
+                            if (wordDao.byId(wordId) != null) continue   // قبلاً ریخته شده؛ دست نمی‌زنیم
                             list.add(
                                 WordEntity(
-                                    id = "official:${script.name}:${cw.input}",
+                                    id = wordId,
                                     dictionaryId = OFFICIAL_ID,
                                     term = glyph,
                                     farsi = cw.meaning,

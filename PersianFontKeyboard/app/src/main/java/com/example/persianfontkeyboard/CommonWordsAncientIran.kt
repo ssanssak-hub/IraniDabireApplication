@@ -8,6 +8,12 @@ package com.example.persianfontkeyboard
  *   چون این دبیره‌ها آبجدی‌اند، واکه‌ها در آن نیامده‌اند (مثلاً βγ = βāγ).
  * ▪ «latin» خوانش/آوانویسی برای نمایش است و «meaning» معنی فارسی.
  * ▪ املای این واژه‌ها تقریبی و آموزشی است و برای کار پژوهشی باید با منابع تخصصی سنجیده شود.
+ * ▪ واژه‌های افزوده‌شده در نسخهٔ ۲ بذر دیکشنری از منابع زیر برداشته شده‌اند:
+ *   سغدی: واژه‌نامهٔ سغدی (قریب؛ و گزیدهٔ «A Compendious Sogdian Dictionary»)؛ شناسهٔ «βγpʾwr» از ویکی‌واژه.
+ *   خوارزمی: هزوارش‌های آرامیِ ŠNT («سال»، خوانده‌شده sarδ)، MLKʾ («شاه») و NPŠY («خود»، xudāk) که در
+ *   نوشته‌های خط خوارزمی به‌کار رفته‌اند (مکنزی).
+ *   الیمایی: افسانهٔ سکهٔ کامناسکیرس اُرُد، «kbnškyr wrwd MLKʾ BR wrwd MLKʾ» (هنینگ ۱۹۵۲).
+ *   سغدی باستان: همان واژه‌های هستهٔ سغدی با املای دبیرهٔ کهن.
  */
 object CommonWordsAncientIran {
 
@@ -25,7 +31,10 @@ object CommonWordsAncientIran {
         Triple("rwʾn", "ruwān", "روان، جان"),
         Triple("mʾx", "māx", "ماه"),
         Triple("ʾzw", "azū", "من"),
-        Triple("δyn", "δēn", "دین")
+        Triple("δyn", "δēn", "دین"),
+        Triple("rwč", "rōč", "روز"),
+        Triple("xšp", "xšap", "شب"),
+        Triple("ʾsp", "asp", "اسب")
     )
 
     private val SOGDIAN_WORDS: List<CommonWord> = list(
@@ -41,7 +50,19 @@ object CommonWordsAncientIran {
         Triple("βrʾt", "βrāt", "برادر"),
         Triple("rwxšn", "ruxšn", "روشنی"),
         Triple("sʾrδ", "sārδ", "سال"),
-        Triple("pwt", "put", "بت، بودا")
+        Triple("pwt", "put", "بت، بودا"),
+        Triple("ʾsmʾn", "asmān", "آسمان"),
+        Triple("ʾsp", "asp", "اسب"),
+        Triple("ʾʾγʾz", "āγāz", "آغاز"),
+        Triple("δʾy", "δāy", "کنیز، خدمتکار"),
+        Triple("mʾsʾk", "māsē", "پیرمرد"),
+        Triple("βʾzʾk", "βāzā", "بازو"),
+        Triple("ʾnδmʾk", "andamē", "اندام"),
+        Triple("ʾnkwšt", "angušt", "انگشت"),
+        Triple("rwč", "rōč", "روز"),
+        Triple("xšp", "xšap", "شب"),
+        Triple("βγpʾwr", "βaγpūr", "پسر خدا (فغفور، شاه چین)"),
+        Triple("ʾzw", "azū", "من")
     )
 
     private val CHORASMIAN_WORDS: List<CommonWord> = list(
@@ -52,10 +73,12 @@ object CommonWordsAncientIran {
         Triple("mʾx", "māx", "ماه"),
         Triple("nʾm", "nām", "نام"),
         Triple("bʾγ", "bāγ", "خدا، ایزد"),
-        Triple("sʾl", "sāl", "سال"),
         Triple("rwʾn", "ruwān", "روان، جان"),
         Triple("dyn", "dēn", "دین"),
-        Triple("brʾt", "brāt", "برادر")
+        Triple("brʾt", "brāt", "برادر"),
+        Triple("šnt", "sarδ", "سال (هزوارش آرامی)"),
+        Triple("mlkʾ", "šah", "شاه (هزوارش آرامی)"),
+        Triple("npšy", "xudāk", "خود (هزوارش آرامی)")
     )
 
     private val ELYMAIC_WORDS: List<CommonWord> = list(
@@ -71,7 +94,10 @@ object CommonWordsAncientIran {
         Triple("ʾrʿʾ", "ʾarʿā", "زمین"),
         Triple("mʾyʾ", "mayyā", "آب"),
         Triple("nhrʾ", "nahrā", "رود"),
-        Triple("bgʾ", "bagā", "ایزد")
+        Triple("bgʾ", "bagā", "ایزد"),
+        Triple("br", "bar", "پسر"),
+        Triple("kbnškyr", "Kamnaskires", "کامناسکیرس (شاه الیمایس)"),
+        Triple("wrwd", "Orōd", "اُرُد (نام شاه)")
     )
 
     /** واژه‌های این چهار دبیره؛ برای دبیره‌های دیگر فهرست تهی برمی‌گردد. */
