@@ -32,6 +32,10 @@
             android:icon="@android:drawable/ic_menu_set_as"
             android:title="درج در طراحی آزاد" />
 
+        <item android:id="@+id/nav_handwriting_word"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="واژه با دست‌خط" />
+
         <item android:id="@+id/nav_dictionary_hub"
             android:icon="@drawable/ic_menu_book"
             android:title="فرهنگ واژگان" />
@@ -160,6 +164,11 @@
         <item android:id="@+id/nav_changelog"
             android:icon="@android:drawable/ic_menu_recent_history"
             android:title="تغییرات نسخه" />
+
+        <item android:id="@+id/nav_glide_typing"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="تایپ کشیدنی (Swipe) در کیبورد اپلیکیشن"
+            android:checkable="true" />
 
         <item android:id="@+id/nav_system_keyboard"
             android:icon="@android:drawable/ic_menu_call"
