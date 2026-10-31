@@ -51,6 +51,34 @@ service cloud.firestore {
                     || (signedIn() && resource.data.proposerId == request.auth.uid && resource.data.status == 'pending');
     }
 
+    // ✍ دست‌خط واژه‌ها (شکل برداری، چند کیلوبایت). کاربر عادی → pending؛ ادمین/مشارکت‌کننده → approved.
+    match /handwritings/{hid} {
+      function validHw() {
+        let d = request.resource.data;
+        return d.term is string && d.term.size() > 0 && d.term.size() <= 200
+          && d.termKey is string && d.termKey.size() > 0 && d.termKey.size() <= 200
+          && d.data is string && d.data.size() > 0 && d.data.size() <= 60000
+          && d.authorId == request.auth.uid
+          && d.status in ['pending', 'approved'];
+      }
+      allow read: if resource.data.status == 'approved'
+                  || isAdmin()
+                  || (signedIn() && resource.data.authorId == request.auth.uid);
+      allow create: if isActive()
+                    && validHw()
+                    && (request.resource.data.status == 'pending'
+                        || ((isAdmin() || isContributor()) && request.resource.data.status == 'approved'));
+      allow update: if isAdmin()
+                    || (isActive()
+                        && resource.data.authorId == request.auth.uid
+                        && validHw()
+                        && (resource.data.status == 'pending'
+                            || (isContributor() && resource.data.status == 'approved'))
+                        && (request.resource.data.status == 'pending'
+                            || (isContributor() && request.resource.data.status == 'approved')));
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
+    }
+
     // واژه‌ها
     match /words/{wordId} {
       allow read: if resource.data.status == 'approved'
