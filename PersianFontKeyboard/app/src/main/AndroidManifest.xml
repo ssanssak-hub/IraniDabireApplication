@@ -92,6 +92,23 @@
             android:exported="false"
             android:label="جدول آموزشی دبیره‌ها" />
 
+        <activity
+            android:name=".handwriting.HandwritingHubActivity"
+            android:exported="false"
+            android:label="واژه با دست‌خط" />
+
+        <activity
+            android:name=".handwriting.HandwritingWordActivity"
+            android:exported="false"
+            android:label="ساخت واژه با دست‌خط"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".handwriting.HandwritingListActivity"
+            android:exported="false"
+            android:label="واژگان با دست‌خط"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- کتابخانهٔ PDF (Compose + Hilt) -->
         <activity
             android:name=".library.presentation.LibraryActivity"
