@@ -18,6 +18,9 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.persianfontkeyboard.handwriting.HandwritingDao
+import com.example.persianfontkeyboard.handwriting.HandwritingEntity
+import com.example.persianfontkeyboard.handwriting.MIGRATION_5_6
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -359,14 +362,15 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
 }
 
 @Database(
-    entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class],
-    version = 5,
+    entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class, HandwritingEntity::class],
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
 abstract class DictionaryDatabase : RoomDatabase() {
     abstract fun dictionaryDao(): DictionaryDao
     abstract fun wordDao(): WordDao
+    abstract fun handwritingDao(): HandwritingDao
 
     companion object {
         @Volatile
@@ -378,7 +382,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
                     // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
                     .addCallback(object : RoomDatabase.Callback() {

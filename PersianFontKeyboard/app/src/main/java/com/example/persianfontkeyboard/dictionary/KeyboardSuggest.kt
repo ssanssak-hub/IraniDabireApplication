@@ -68,6 +68,33 @@ class KeyboardSuggest private constructor(
         }
     }
 
+    /** پیشنهادهای تایپ کشیدنی: واژهٔ اول درج شده؛ لمس هر پیشنهاد دیگر آن را جایگزین می‌کند. */
+    fun showGlide(words: List<String>, keyboard: CustomKeyboardView) {
+        job?.cancel()
+        row.removeAllViews()
+        if (words.size < 2) { strip.visibility = View.GONE; return }
+        for (w in words) {
+            val chip = TextView(act).apply {
+                text = w
+                typeface = tf
+                textSize = 18f
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setTextColor(ThemeManager.themeColor(act, R.attr.keyboardText))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(ThemeManager.themeColor(act, R.attr.keyboardKey))
+                    setStroke(dp(1), ThemeManager.themeColor(act, R.attr.keyboardStroke))
+                }
+                setOnClickListener {
+                    keyboard.replaceLastGlide(w)
+                    hide()
+                }
+            }
+            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+        strip.visibility = View.VISIBLE
+    }
+
     private fun hide() {
         row.removeAllViews()
         strip.visibility = View.GONE
@@ -173,6 +200,7 @@ class KeyboardSuggest private constructor(
             val s = KeyboardSuggest(act, target)
             box.addView(s.strip, box.indexOfChild(child), LinearLayout.LayoutParams(-1, -2))
             keyboard.onTyped = { s.refresh() }
+            keyboard.onGlideAlternatives = { list -> s.showGlide(list, keyboard) }
             return s
         }
     }

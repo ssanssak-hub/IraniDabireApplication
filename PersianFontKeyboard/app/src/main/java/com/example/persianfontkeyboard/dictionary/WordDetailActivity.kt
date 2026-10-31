@@ -240,6 +240,23 @@ class WordDetailActivity : BaseDictActivity() {
             }
         }
 
+        // دست‌خط واژه (شکل برداری) + دکمهٔ افزودن/ویرایش دست‌خط من
+        val hwHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(hwHolder, lp(12))
+        com.example.persianfontkeyboard.handwriting.HandwritingUi.fill(
+            this, hwHolder, w.term,
+            com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.DETAIL, 130
+        )
+        content.addView(
+            button("✍ دست‌خط من برای این واژه", filled = false) {
+                startActivity(
+                    Intent(this, com.example.persianfontkeyboard.handwriting.HandwritingWordActivity::class.java)
+                        .putExtra(com.example.persianfontkeyboard.handwriting.HandwritingWordActivity.EXTRA_WORD_ID, w.id)
+                )
+            },
+            lp(4)
+        )
+
         section("زبان", LanguageCatalog.displayName(w.language))
         section("دبیره (خط)", w.script)
         section("نوع واژه", w.partOfSpeech)
