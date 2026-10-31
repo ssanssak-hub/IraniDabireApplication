@@ -918,6 +918,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             v.fa.text = ""
             v.en.text = ""
             v.note.text = ""
+            hwHolder?.let { it.removeAllViews(); it.visibility = View.GONE }
             return
         }
         if (v.info.text.isNullOrEmpty()) v.info.text = "در حال تشخیص و ترجمه…"
@@ -928,6 +929,26 @@ class ScriptConverterActivity : AppCompatActivity() {
             val result = LiveTranslator.translate(this@ScriptConverterActivity, text, source, script)
             showLiveResult(result)
         }
+    }
+
+    private var hwHolder: LinearLayout? = null
+
+    /** دست‌خط واژه (اگر کاربر یا دیگران ثبت کرده‌اند) زیر کادر ترجمهٔ انگلیسی، همراه توضیح. */
+    private fun showHandwritingUnderTranslation(v: LiveViews) {
+        if (hwHolder == null) {
+            val parent = v.enBox.parent as? LinearLayout ?: return
+            hwHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.topMargin = (8 * resources.displayMetrics.density).toInt()
+            parent.addView(hwHolder, parent.indexOfChild(v.enBox) + 1, lp)
+        }
+        val holder = hwHolder ?: return
+        com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
+            this, holder, listOf(lastResult, input.text.toString()),
+            com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.TRANSLATION,
+            120,
+            "دست‌خط ثبت‌شدهٔ این واژه؛ به‌صورت شکل برداری (نه عکس) ذخیره شده است. برای دیدن نوشتن زنده، آن را لمس کنید."
+        )
     }
 
     private fun showLiveResult(r: LiveTranslator.Result) {
@@ -942,6 +963,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         v.info.text = "خط: ${d.script.title} $how\nزبان: ${d.languageName}"
         v.fa.text = r.persian
         v.en.text = r.english
+        showHandwritingUnderTranslation(v)
         v.note.text = when {
             r.error != null -> "ترجمه انجام نشد: ${r.error}"
             r.total == 0 -> ""

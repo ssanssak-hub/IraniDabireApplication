@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -66,6 +67,105 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     var listener: KeyboardListener? = null
+
+    // ---------------------------------------------------------------- تایپ کشیدنی (Swipe / Glide)
+
+    /** بعد از هر کشیدن موفق، فهرست واژه‌های پیشنهادی (بهترین اول) را می‌دهد؛ نوار پیشنهاد از آن استفاده می‌کند. */
+    var onGlideAlternatives: ((List<String>) -> Unit)? = null
+
+    private var glideCandidate = false
+    private var glideActive = false
+    private var glideX = FloatArray(256)
+    private var glideY = FloatArray(256)
+    private var glideCount = 0
+    private var lastGlideLen = 0
+    private var lastGlideToastAt = 0L
+    private val glidePath = Path()
+    private val glideTrailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 7f * resources.displayMetrics.density
+        color = 0xAA1E88E5.toInt()
+    }
+
+    private fun addGlidePoint(x: Float, y: Float) {
+        if (glideCount == glideX.size) {
+            glideX = glideX.copyOf(glideCount * 2)
+            glideY = glideY.copyOf(glideCount * 2)
+        }
+        glideX[glideCount] = x
+        glideY[glideCount] = y
+        glideCount++
+    }
+
+    private fun resetGlide() {
+        glideCandidate = false
+        glideActive = false
+        glideCount = 0
+        glidePath.reset()
+    }
+
+    /** نگاشت نویسه ← مرکز کلید برای کیبورد فعلی (نخستین کلید هر نویسه، یعنی ردیف اصلی). */
+    private fun glideKeys(): Triple<Map<String, SwipeEngine.Key>, Float, Float> {
+        val map = LinkedHashMap<String, SwipeEngine.Key>()
+        var w = 0f
+        var h = 0f
+        for (k in keyRects) {
+            val m = k.model as? KeyModel.Character ?: continue
+            if (!map.containsKey(m.text)) map[m.text] = SwipeEngine.Key(m.text, k.rect.centerX(), k.rect.centerY())
+            if (w == 0f) {
+                w = k.rect.width()
+                h = k.rect.height()
+            }
+        }
+        return Triple(map, w, h)
+    }
+
+    private fun finishGlide() {
+        val (keys, kw, kh) = glideKeys()
+        val words = SwipeEngine.match(glideX, glideY, glideCount, keys, kw, kh)
+        glidePath.reset()
+        invalidate()
+        if (words.isEmpty()) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastGlideToastAt > 4000L) {
+                lastGlideToastAt = now
+                val msg = if (!SwipeLexicon.isReady()) "واژگان تایپ کشیدنی در حال آماده‌شدن است…"
+                else "واژه‌ای با این مسیر در فرهنگ واژگان پیدا نشد؛ دقیق‌تر از روی حرف‌ها بکشید یا حرف‌به‌حرف بنویسید."
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        insertGlideWord(words[0])
+        onGlideAlternatives?.invoke(words)
+    }
+
+    /** واژه را نویسه‌به‌نویسه (مثل لمس کلیدها) و با یک فاصله درج می‌کند. */
+    private fun insertGlideWord(word: String) {
+        var i = 0
+        var count = 0
+        while (i < word.length) {
+            val cp = word.codePointAt(i)
+            val ch = String(Character.toChars(cp))
+            listener?.onCharacter(BookPahlavi.forInsert(ch))
+            QuickCharsManager.addRecent(context, ch)
+            i += Character.charCount(cp)
+            count++
+        }
+        listener?.onCharacter(" ")
+        onTyped?.invoke()
+        lastGlideLen = count + 1
+        refreshQuickRows()
+    }
+
+    /** پیشنهاد دیگری از فهرست تایپ کشیدنی را جای واژهٔ درج‌شدهٔ قبلی می‌گذارد. */
+    fun replaceLastGlide(word: String) {
+        val n = lastGlideLen
+        if (n <= 0) return
+        repeat(n) { listener?.onBackspace() }
+        insertGlideWord(word)
+    }
 
     /** بعد از هر کلیدِ نوشتاری (نویسه، فاصله، پاک‌کردن، اینتر) صدا زده می‌شود؛ برای نوار پیشنهاد واژه. */
     var onTyped: (() -> Unit)? = null
@@ -509,6 +609,18 @@ class CustomKeyboardView @JvmOverloads constructor(
         notifyScriptChanged()
     }
 
+    /** خط را با نام انتخاب می‌کند (برای همگام‌سازی کیبوردهای اپ). اگر چنین خطی نبود false. */
+    fun selectScriptByName(name: String): Boolean {
+        val i = scripts.indexOfFirst { it.name == name }
+        if (i < 0) return false
+        if (i == currentScriptIndex) return true
+        currentScriptIndex = i
+        requestLayout()
+        layoutKeys()
+        notifyScriptChanged()
+        return true
+    }
+
     /** توضیح زیر نام خط فعلی (خالی اگر ندارد). */
     fun currentScriptNote(): String =
         scripts.getOrNull(currentScriptIndex)?.note.orEmpty()
@@ -821,6 +933,8 @@ class CustomKeyboardView @JvmOverloads constructor(
                 )
             }
         }
+
+        if (glideActive && glideCount > 1) canvas.drawPath(glidePath, glideTrailPaint)
     }
 
     private fun displayLabel(
@@ -909,11 +1023,23 @@ class CustomKeyboardView @JvmOverloads constructor(
                 longPressConsumed = false
                 downX = x
                 downY = y
+                resetGlide()
 
                 pressedKey =
                     keyRects.firstOrNull {
                         it.rect.contains(x, y)
                     }
+
+                // تایپ کشیدنی: شروع از یک کلید نویسه (نه از حاشیهٔ راست که برای اسکرول کیبورد است)
+                if (pressedKey?.model is KeyModel.Character &&
+                    GlideSettings.enabled(context) &&
+                    x < width - 24f * resources.displayMetrics.density
+                ) {
+                    glideCandidate = true
+                    SwipeLexicon.ensureLoaded(context)
+                    addGlidePoint(x, y)
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
 
                 if (pressedKey?.model is KeyModel.Character) {
                     postDelayed(
@@ -928,6 +1054,24 @@ class CustomKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+
+                if (glideCandidate) {
+                    addGlidePoint(x, y)
+                    if (!glideActive &&
+                        (Math.abs(x - downX) > touchSlop || Math.abs(y - downY) > touchSlop)
+                    ) {
+                        glideActive = true
+                        removeCallbacks(longPressRunnable)
+                        pressedKey = null
+                    }
+                    if (glideActive) {
+                        glidePath.reset()
+                        glidePath.moveTo(glideX[0], glideY[0])
+                        for (i in 1 until glideCount) glidePath.lineTo(glideX[i], glideY[i])
+                        invalidate()
+                        return true
+                    }
+                }
 
                 // اگر انگشت کشیده شد، یعنی کاربر در حال اسکرول است؛ هیچ کاراکتری نباید درج شود.
                 if (pressedKey != null &&
@@ -947,6 +1091,14 @@ class CustomKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
 
                 removeCallbacks(longPressRunnable)
+
+                if (glideActive) {
+                    finishGlide()
+                    resetGlide()
+                    pressedKey = null
+                    return true
+                }
+                resetGlide()
 
                 val target =
                     pressedKey
@@ -973,6 +1125,8 @@ class CustomKeyboardView @JvmOverloads constructor(
 
                 removeCallbacks(longPressRunnable)
                 longPressConsumed = false
+                resetGlide()
+                glidePath.reset()
 
                 pressedKey = null
 
@@ -986,6 +1140,7 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     private fun handleKeyPress(model: KeyModel) {
+        lastGlideLen = 0
         handleKeyPressInner(model)
         if (model !is KeyModel.SwitchScriptNext && model !is KeyModel.SwitchScriptPrev) onTyped?.invoke()
     }

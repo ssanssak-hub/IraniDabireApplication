@@ -1124,7 +1124,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
         e.showSoftInputOnFocus = false
         e.typeface = currentAppTypeface()
         kb.setFontTypeface(currentAppTypeface())
-        loadKeyboard(kb, e)
+        val scriptLabel = v.findViewById<TextView>(R.id.subtitleScriptLabel)
+        loadKeyboard(kb, e, scriptLabel)
+        setupKeyboardSwitch(v, e, kb)
         v.findViewById<Button>(R.id.btnStartNow).setOnClickListener { s.setText(AssSubtitleBuilder.formatForDisplay(currentPreviewSec())) }
         v.findViewById<Button>(R.id.btnEndNow).setOnClickListener { end.setText(AssSubtitleBuilder.formatForDisplay(currentPreviewSec())) }
         if (editIndex != null && editIndex in subtitleLines.indices) {
@@ -1250,7 +1252,34 @@ class SubtitleBurnActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadKeyboard(kb: CustomKeyboardView, target: EditText) {
+    /** «کیبورد اپلیکیشن / کیبورد گوشی» در دیالوگ خط زیرنویس؛ انتخاب کاربر ماندگار است. */
+    private fun setupKeyboardSwitch(v: View, e: EditText, kb: CustomKeyboardView) {
+        val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
+        val scroll = v.findViewById<View>(R.id.subtitleKeyboardScroll)
+        val label = v.findViewById<View>(R.id.subtitleScriptLabel)
+        val bApp = v.findViewById<Button>(R.id.btnSubUseAppKb)
+        val bPhone = v.findViewById<Button>(R.id.btnSubUsePhoneKb)
+        fun apply(useApp: Boolean) {
+            prefs.edit().putBoolean("subtitle_use_app_keyboard", useApp).apply()
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            scroll.visibility = if (useApp) View.VISIBLE else View.GONE
+            label.visibility = if (useApp) View.VISIBLE else View.GONE
+            bApp.alpha = if (useApp) 1f else 0.55f
+            bPhone.alpha = if (useApp) 0.55f else 1f
+            e.showSoftInputOnFocus = !useApp
+            if (useApp) {
+                imm.hideSoftInputFromWindow(e.windowToken, 0)
+            } else {
+                e.requestFocus()
+                e.post { imm.showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
+            }
+        }
+        bApp.setOnClickListener { apply(true) }
+        bPhone.setOnClickListener { apply(false) }
+        apply(prefs.getBoolean("subtitle_use_app_keyboard", true))
+    }
+
+    private fun loadKeyboard(kb: CustomKeyboardView, target: EditText, scriptLabel: TextView? = null) {
         val f = FontManager.getSelectedDesignFontFile(this) ?: return
         Thread {
             val scripts = try {
@@ -1259,7 +1288,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 emptyList()
             }
             handler.post {
-                kb.setScripts(scripts)
+                // همان خطی که کیبورد صفحهٔ اصلی آخرین بار روی آن بود (همگام‌سازی با «last_script_name»)
+                val savedScript = getSharedPreferences("app_prefs", MODE_PRIVATE).getString("last_script_name", null)
                 kb.listener = object : CustomKeyboardView.KeyboardListener {
                     override fun onCharacter(t: String) {
                         val a = target.selectionStart.coerceAtLeast(0)
@@ -1277,8 +1307,13 @@ class SubtitleBurnActivity : AppCompatActivity() {
                         }
                     }
                     override fun onEnter() { target.text.insert(target.selectionStart.coerceAtLeast(0), "\n") }
-                    override fun onScriptChanged(n: String, i: Int, t: Int) {}
+                    override fun onScriptChanged(n: String, i: Int, t: Int) {
+                        val note = kb.currentScriptNote()
+                        scriptLabel?.text = "خط: $n  (${i + 1}/$t)" + if (note.isNotEmpty()) "\n$note" else ""
+                        getSharedPreferences("app_prefs", MODE_PRIVATE).edit().putString("last_script_name", n).apply()
+                    }
                 }
+                kb.setScripts(scripts, savedScript)
             }
         }.start()
     }

@@ -3,6 +3,7 @@ import android.view.ViewGroup.LayoutParams
 
 import android.content.Context
 import android.content.Intent
+import com.example.persianfontkeyboard.handwriting.HandwritingCodec
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -58,6 +59,12 @@ class FreeDesignActivity : AppCompatActivity() {
         const val EXTRA_PROJECT = "free_design_project_dir"
         const val EXTRA_TEXT = "free_design_text"
         const val EXTRA_SCRIPT = "free_design_script"
+        /** حالت «دست‌خط واژه»: بوم تمیز، بدون پیش‌نویس، و آیکون ارسال دست‌خط در نوار بالا. مقدار = واژه (می‌تواند خالی باشد). */
+        const val EXTRA_HANDWRITING_WORD = "free_design_handwriting_word"
+        /** دست‌خط قبلی (JSON) برای ادامهٔ ویرایش در حالت دست‌خط واژه. */
+        const val EXTRA_HANDWRITING_PRELOAD = "free_design_handwriting_preload"
+        /** نتیجهٔ ارسال: دست‌خط اسکن‌شده (JSON شکل برداری). */
+        const val EXTRA_HANDWRITING_DATA = "free_design_handwriting_data"
         private const val PREFS = "free_design_prefs"
         private const val KEY_SCALE = "export_scale"
         private const val KEY_KB_SCRIPT = "keyboard_last_script"
@@ -97,6 +104,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private var penBeforeEraser: DesignPen? = null
 
     private var appKeyboardMode = false
+    private var handwritingMode = false
 
     private lateinit var kbPanel: View
     private lateinit var kbInfo: TextView
@@ -197,6 +205,17 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareLastOrPrompt() }
 
+        handwritingMode = intent.hasExtra(EXTRA_HANDWRITING_WORD)
+        if (handwritingMode) {
+            val hwWord = intent.getStringExtra(EXTRA_HANDWRITING_WORD).orEmpty()
+            findViewById<TextView>(R.id.freeDesignTitle).text =
+                if (hwWord.isBlank()) "دست‌خط واژه" else "دست‌خط: $hwWord"
+            findViewById<ImageButton>(R.id.btnSendHandwriting).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { sendHandwriting() }
+            }
+        }
+
 
         // ★ آیکون‌های واگرد و بازگرد در نوار بالا
         val btnTopUndo = findViewById<ImageButton>(R.id.btnTopUndo)
@@ -260,6 +279,8 @@ class FreeDesignActivity : AppCompatActivity() {
         val projectPath = intent.getStringExtra(EXTRA_PROJECT)
         if (projectPath != null) {
             openProject(File(projectPath))
+        } else if (handwritingMode) {
+            preloadHandwriting(intent.getStringExtra(EXTRA_HANDWRITING_PRELOAD))
         } else if (savedInstanceState == null && FreeDesignStore.hasDraft(this)) {
             askRestoreDraft(applyIncoming)
         } else if (savedInstanceState == null) {
@@ -307,8 +328,52 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.hasInk() || letters.isNotEmpty() || canvas.bgBitmap != null ||
             canvas.textObjects.isNotEmpty()
 
+    /**
+     * «ارسال دست‌خط»: ضربه‌های بوم را اسکن می‌کند (شکل برداری، نه عکس؛ پاک‌کن هم اعمال می‌شود)
+     * و به صفحهٔ واژه با دست‌خط برمی‌گرداند.
+     */
+    private fun sendHandwriting() {
+        val shape = HandwritingCodec.fromDesignStrokes(snapshotStrokes())
+        if (shape == null) {
+            Toast.makeText(this, "هنوز چیزی ننوشته‌اید.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        setResult(RESULT_OK, Intent().putExtra(EXTRA_HANDWRITING_DATA, HandwritingCodec.encode(shape)))
+        dirty = false
+        finish()
+    }
+
+    /** دست‌خط ذخیره‌شده را برای ادامهٔ ویرایش روی بوم می‌گذارد. */
+    private fun preloadHandwriting(json: String?) {
+        val shape = HandwritingCodec.decode(json) ?: return
+        canvas.runWhenSized {
+            val cw = canvas.width.toFloat()
+            val ch = canvas.height.toFloat()
+            val scale = minOf(cw * 0.9f / shape.w, ch * 0.9f / shape.h)
+            val ox = (cw - shape.w * scale) / 2f
+            val oy = (ch - shape.h * scale) / 2f
+            val t0 = android.os.SystemClock.uptimeMillis()
+            val list = ArrayList<DesignStroke>()
+            for ((i, st) in shape.strokes.withIndex()) {
+                val pts = ArrayList<StrokePoint>()
+                for (k in 0 until st.pointCount) {
+                    pts.add(StrokePoint(ox + st.pts[k * 2] * scale, oy + st.pts[k * 2 + 1] * scale, t0 + i * 400L + k * 8L, 1f))
+                }
+                list.add(
+                    DesignStroke(
+                        points = pts, penId = FreeDesignPens.default.id, color = st.color,
+                        size = st.width * scale, alpha = canvas.penAlpha, seed = i + 1,
+                        startTime = t0 + i * 400L, group = i + 1, layerId = canvas.activeLayerId,
+                        style = PenColorStyle.solid(st.color)
+                    )
+                )
+            }
+            canvas.replaceStrokes(list)
+        }
+    }
+
     private fun finishClean() {
-        FreeDesignStore.clearDraft(this)
+        if (!handwritingMode) FreeDesignStore.clearDraft(this)
         finish()
     }
 
@@ -344,6 +409,7 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.strokes.map { it.copy(points = it.points.toMutableList()) }
 
     private fun saveDraft() {
+        if (handwritingMode) return
         if (!hasContent() || canvas.width <= 0 || canvas.height <= 0) return
         val strokes = snapshotStrokes()
         val bg = canvas.bgBitmap

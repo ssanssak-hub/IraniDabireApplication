@@ -205,6 +205,13 @@ class DailyWordActivity : AppCompatActivity() {
         )
         content.addView(label(word.latin, 18f, bold = true, center = true), params(12))
         content.addView(label(word.meaning, 14f, center = true), params(4))
+        // دست‌خط واژه (اگر ثبت شده باشد) زیر خود واژه
+        val hwHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(hwHolder, params(10))
+        com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
+            this, hwHolder, listOf(glyph, word.latin),
+            com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.DAILY, 110, tryWords = false
+        )
         content.addView(com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.selfCheckRow(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DAILY, word.script.title, glyph), params(12))
 
         // صدا و نگارش دبیرهٔ ایرانی (از فرهنگ واژگان)

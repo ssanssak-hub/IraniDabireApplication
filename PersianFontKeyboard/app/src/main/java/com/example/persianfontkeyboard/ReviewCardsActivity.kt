@@ -292,6 +292,14 @@ class ReviewCardsActivity : AppCompatActivity() {
             params(8)
         )
 
+        // دست‌خط واژه (اگر ثبت شده) زیر خود واژه
+        val hwHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(hwHolder, params(8))
+        com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
+            this, hwHolder, listOf(word.converted(), word.latin),
+            com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.REVIEW, 100, tryWords = false
+        )
+
         val answer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         answer.addView(label(word.latin, 17f, bold = true, center = true), params(12))
         answer.addView(label(word.meaning, 14f, center = true), params(4))

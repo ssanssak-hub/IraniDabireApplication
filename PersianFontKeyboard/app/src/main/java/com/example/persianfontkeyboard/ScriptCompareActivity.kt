@@ -245,6 +245,18 @@ class ScriptCompareActivity : AppCompatActivity() {
             })
             return
         }
+        // اگر واژهٔ جستجوشده دست‌خط داشته باشد، کنار خود واژه (بالای همهٔ دبیره‌ها) نمایش داده می‌شود
+        val hwHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        results.addView(
+            hwHolder,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(6) }
+        )
+        com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
+            this, hwHolder, listOf(text),
+            com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.COMPARE,
+            110, "دست‌خط واژه «$text»"
+        )
         val list = ArrayList<Pair<AncientScript, String>>()
         for (script in scripts) {
             val converted = try {

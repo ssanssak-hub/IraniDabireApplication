@@ -571,6 +571,16 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // اگر تنظیمات میانبرها یا آیتم‌های منو عوض شده باشد، نوارها به‌روز می‌شوند
         if (::shortcutTopBar.isInitialized) refreshShortcutBars()
+        // همگام با کیبورد دیالوگ زیرنویس: اگر آنجا خط عوض شده باشد، اینجا هم همان انتخاب می‌شود
+        try {
+            val saved = appPrefs.getString("last_script_name", null)
+            if (saved != null && customKeyboard.currentScript()?.name != saved) {
+                customKeyboard.selectScriptByName(saved)
+            }
+            findViewById<NavigationView>(R.id.navigationView)?.menu?.findItem(R.id.nav_glide_typing)?.isChecked =
+                GlideSettings.enabled(this)
+        } catch (_: Exception) {
+        }
     }
 
     /** دکمهٔ «پاک کردن» و میانبر «پاک کردن»: پیش از پاک‌شدن متن تأیید می‌گیرد. */
@@ -893,6 +903,8 @@ class MainActivity : AppCompatActivity() {
 
         updateRotationMenuItem(navigationView.menu.findItem(R.id.nav_rotation_sync))
 
+        navigationView.menu.findItem(R.id.nav_glide_typing)?.isChecked = GlideSettings.enabled(this)
+
         updateChangelogBadge()
 
         findViewById<ImageButton>(
@@ -991,6 +1003,25 @@ class MainActivity : AppCompatActivity() {
                                 2 -> toggleFocusMode()
                             }
                         }.show()
+                }
+
+                R.id.nav_handwriting_word ->
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.handwriting.HandwritingHubActivity::class.java
+                        )
+                    )
+
+                R.id.nav_glide_typing -> {
+                    val on = !GlideSettings.enabled(this)
+                    GlideSettings.setEnabled(this, on)
+                    item.isChecked = on
+                    Toast.makeText(
+                        this,
+                        if (on) "تایپ کشیدنی روشن شد: انگشت را روی حرف‌های واژه بکشید" else "تایپ کشیدنی خاموش شد",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
 
                 R.id.nav_dictionary_hub ->

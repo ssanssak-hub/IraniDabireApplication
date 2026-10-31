@@ -280,6 +280,15 @@ class QuizActivity : AppCompatActivity() {
             setPadding(dp(10), dp(18), dp(10), dp(18))
         }
         content.addView(glyph, params(10))
+        // حالت «واژه‌ها»: دست‌خط واژه (اگر ثبت شده) زیر املای واژه
+        if (mode != MODE_LETTERS) {
+            val hwHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(hwHolder, params(6))
+            com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
+                this, hwHolder, listOf(q.glyph),
+                com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.QUIZ, 90, tryWords = false
+            )
+        }
         if (q.markTerm.isNotEmpty()) {
             com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_QUIZ, q.markScript, q.markTerm)?.let { content.addView(it, params(4)) }
         }
