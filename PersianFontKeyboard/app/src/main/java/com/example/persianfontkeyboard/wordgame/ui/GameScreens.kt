@@ -540,6 +540,15 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
             setTextColor(st.text)
             textDirection = if (s.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         }, st.lp(6))
+        // پس از حل درست واژه: دست‌خط واژه (اگر ثبت شده) زیر خود واژه
+        (st.ctx as? androidx.appcompat.app.AppCompatActivity)?.let { act ->
+            val hwHolder = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL }
+            resultCard.addView(hwHolder, st.lp(6))
+            com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
+                act, hwHolder, listOf(GameText.join(s.word.units), s.word.phonetic),
+                com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.GAME, 100, tryWords = false
+            )
+        }
         val sub = listOf(s.word.phonetic, s.word.meaning).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (sub.isNotEmpty()) resultCard.addView(st.label(sub, 13f, center = true), st.lp(4))
         if (s.word.english.isNotBlank() && s.word.english != s.word.meaning) {
