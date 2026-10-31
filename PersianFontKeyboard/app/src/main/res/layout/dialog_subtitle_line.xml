@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="?attr/appSurface" android:padding="12dp">
     <EditText android:id="@+id/editSubtitleText" android:layout_width="match_parent" android:layout_height="wrap_content" android:minLines="2" android:gravity="top|right" android:textDirection="rtl" android:inputType="textMultiLine" android:textColor="?attr/appText" android:textColorHint="?attr/appSecondaryText" android:background="?attr/appBackground" android:padding="10dp" android:hint="متن این خط زیرنویس..."/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:text="کیبورد اختصاصی همین اپ" android:textSize="10sp" android:textColor="?attr/appSecondaryText"/>
-    <ScrollView android:layout_width="match_parent" android:layout_height="145dp" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
+        <Button android:id="@+id/btnSubUseAppKb" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="0dp" android:textSize="11sp" android:text="کیبورد اپلیکیشن" android:layout_marginEnd="4dp"/>
+        <Button android:id="@+id/btnSubUsePhoneKb" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="0dp" android:textSize="11sp" android:text="کیبورد گوشی" android:layout_marginStart="4dp"/>
+    </LinearLayout>
+    <!-- همان نوار «خط: …» بالای کیبورد صفحهٔ اصلی؛ با آن همگام است -->
+    <TextView android:id="@+id/subtitleScriptLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="6dp" android:paddingBottom="2dp" android:textSize="11sp" android:textColor="?attr/appSecondaryText" android:textDirection="rtl" android:gravity="center"/>
+    <ScrollView android:id="@+id/subtitleKeyboardScroll" android:layout_width="match_parent" android:layout_height="145dp" android:fillViewport="true">
         <com.example.persianfontkeyboard.CustomKeyboardView android:id="@+id/subtitleKeyboard" android:layout_width="match_parent" android:layout_height="wrap_content"/>
     </ScrollView>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
