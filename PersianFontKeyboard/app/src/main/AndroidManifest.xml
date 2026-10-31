@@ -75,7 +75,7 @@
             android:name=".FreeDesignActivity"
             android:exported="false"
             android:label="طراحی آزاد"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
         <activity
             android:name=".FreeDesignGalleryActivity"

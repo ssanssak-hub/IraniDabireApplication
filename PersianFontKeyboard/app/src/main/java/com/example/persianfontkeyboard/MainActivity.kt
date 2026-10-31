@@ -487,6 +487,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // با چرخش صفحه، اگر کاربر کیبورد اپلیکیشن را بسته بود، دوباره خودبه‌خود باز نشود
+        if (savedInstanceState?.getBoolean("app_keyboard_visible", true) == false) {
+            findViewById<View>(R.id.keyboardPanel).visibility = View.GONE
+            findViewById<Button>(R.id.btnToggleAppKeyboard).text = "استفاده از کیبورد اپلیکیشن"
+        }
+
         findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
             val enabled = appPrefs.getBoolean("system_keyboard_enabled", false)
             if (!enabled) {
@@ -1926,6 +1932,11 @@ R.id.nav_backup ->
         outState.putString(
             "font_file",
             currentFontFile
+        )
+
+        outState.putBoolean(
+            "app_keyboard_visible",
+            findViewById<View>(R.id.keyboardPanel).visibility == View.VISIBLE
         )
 
         super.onSaveInstanceState(outState)

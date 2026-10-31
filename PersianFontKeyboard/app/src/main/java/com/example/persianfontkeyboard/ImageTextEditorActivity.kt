@@ -69,6 +69,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private lateinit var quickSize: SeekBar
     private lateinit var quickInfo: TextView
 
+    // چیدمان پویای عمودی/افقی و دیالوگ‌های «زندهٔ» باز (برای تغییر اندازه با چرخش)
+    private var splitController: LandscapeSplitController? = null
+    private var liveDialog: AlertDialog? = null
+
     private var baseOriginal: Bitmap? = null
     private var baseKind = NO_BASE
     private var rot90 = 0
@@ -263,6 +267,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
         tool("استیکر شفاف") { startTransparentSticker() }
         val toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
         outer.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // در حالت افقی عکس کنار نوار ابزار سریع می‌نشیند تا عکس به یک نوار باریک تبدیل نشود
+        splitController = LandscapeSplitController(outer, overlay, listOf(quickBar), 0.38f).also { it.sync() }
         setContentView(outer)
         MainMenuApply.attach(this, MenuTarget.WRITE_ON_IMAGE)
         refreshUndo()
@@ -556,11 +562,31 @@ class ImageTextEditorActivity : AppCompatActivity() {
         if (neutral != null) b.setNeutralButton(neutral) { _, _ -> onNeutral?.invoke() }
         val d = b.create()
         d.show()
+        trackLiveDialog(d)
+    }
+
+    /** دیالوگ «زنده» پایین صفحه با ارتفاع نسبی؛ با چرخش دوباره اندازه می‌گیرد. */
+    private fun trackLiveDialog(d: AlertDialog) {
+        liveDialog = d
+        d.setOnDismissListener { if (liveDialog === d) liveDialog = null }
+        sizeLiveDialog(d)
+    }
+
+    private fun sizeLiveDialog(d: AlertDialog) {
         d.window?.let { w ->
             w.setGravity(Gravity.BOTTOM)
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.46f).toInt())
+            val landscape = resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val frac = if (landscape) 0.62f else 0.46f
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * frac).toInt())
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        splitController?.sync(newConfig)
+        liveDialog?.takeIf { it.isShowing }?.let { sizeLiveDialog(it) }
     }
 
     private fun showColorDialog(title: String, current: Int, onColor: (Int) -> Unit) {
@@ -786,11 +812,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             .setPositiveButton("تمام", null)
             .create()
         d.show()
-        d.window?.let { w ->
-            w.setGravity(Gravity.BOTTOM)
-            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.46f).toInt())
-        }
+        trackLiveDialog(d)
     }
 
     private fun showAdjustDialog() {

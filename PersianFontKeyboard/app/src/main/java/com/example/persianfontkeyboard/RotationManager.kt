@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.WindowManager
 import java.lang.ref.WeakReference
 
 /**
@@ -107,8 +108,22 @@ object RotationManager {
         if (isSystemAutoRotateOn(c)) ActivityInfo.SCREEN_ORIENTATION_SENSOR
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
+    /**
+     * انیمیشن چرخش نرم (محو شدن تدریجی) به‌جای «پرش» ناگهانی. صفحه‌هایی که با چرخش دوباره
+     * ساخته می‌شوند بدون این تنظیم، لحظه‌ای فریز/چشمک‌زن دیده می‌شدند و چرخش خشک به نظر می‌رسید.
+     */
+    private fun enableSmoothRotation(activity: Activity) {
+        val window = activity.window ?: return
+        val lp = window.attributes ?: return
+        if (lp.rotationAnimation != WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE) {
+            lp.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE
+            window.attributes = lp
+        }
+    }
+
     /** جهت درخواستی را برای این Activity طبق تنظیم فعلی می‌گذارد. */
     fun apply(activity: Activity) {
+        enableSmoothRotation(activity)
         val target = if (isEnabled(activity)) {
             followSystemOrientation(activity)
         } else {

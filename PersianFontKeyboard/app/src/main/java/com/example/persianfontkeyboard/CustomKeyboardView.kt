@@ -181,8 +181,31 @@ class CustomKeyboardView @JvmOverloads constructor(
     private val density =
         resources.displayMetrics.density
 
-    private val keyHeightPx =
-        density * 46f
+    // در حالت افقی ارتفاع صفحه کم است؛ دکمه‌ها کمی کوتاه‌تر می‌شوند تا سطرهای بیشتری
+    // دیده شود (به‌جای اینکه کیبورد فقط دو سه سطر را نشان بدهد).
+    private fun computeKeyHeightPx(): Float =
+        density * (
+            if (resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            ) 40f else 46f
+        )
+
+    private var keyHeightPx =
+        computeKeyHeightPx()
+
+    /**
+     * صفحه‌هایی که چرخش را خودشان مدیریت می‌کنند (configChanges) دوباره ساخته نمی‌شوند؛
+     * پس خود View باید با تغییر جهت، ارتفاع دکمه‌ها را به‌روز کند.
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val h = computeKeyHeightPx()
+        if (h != keyHeightPx) {
+            keyHeightPx = h
+            requestLayout()
+            invalidate()
+        }
+    }
 
     private val keyPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {

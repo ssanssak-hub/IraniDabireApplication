@@ -107,6 +107,8 @@ class FreeDesignActivity : AppCompatActivity() {
     private var handwritingMode = false
 
     private lateinit var kbPanel: View
+    // چیدمان پویای عمودی/افقی (صفحه با چرخش دوباره ساخته نمی‌شود؛ view‌ها جابه‌جا می‌شوند)
+    private var splitController: LandscapeSplitController? = null
     private lateinit var kbInfo: TextView
     private lateinit var kbInput: EditText
     private lateinit var kbView: CustomKeyboardView
@@ -187,6 +189,19 @@ class FreeDesignActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_free_design)
         FreeDesignBrushAssets.init(this)
+
+        // در حالت افقی بوم کنار ستون ابزارها می‌نشیند (به‌جای اینکه ابزارها کل ارتفاع را بخورند)
+        splitController = LandscapeSplitController(
+            root = findViewById(R.id.freeDesignRoot),
+            main = findViewById(R.id.canvasHost),
+            side = listOf(
+                findViewById<View>(R.id.freeKbPanel),
+                findViewById<View>(R.id.penScroll),
+                findViewById<View>(R.id.sliderCol),
+                findViewById<View>(R.id.actionScroll)
+            ),
+            fraction = 0.42f
+        ).also { it.sync() }
 
         canvas = findViewById(R.id.designCanvas)
         scriptStrip = findViewById(R.id.scriptStripInner)
@@ -1162,6 +1177,33 @@ class FreeDesignActivity : AppCompatActivity() {
         openKeyboardPanel(letterMode)
     }
 
+    /**
+     * ارتفاع ناحیهٔ کیبورد را از ارتفاع «فعلی» صفحه می‌سازد. قبلاً فقط یک‌بار و با ارتفاع حالت
+     * عمودی حساب می‌شد و بعد از چرخش همان عدد کهنه می‌ماند.
+     */
+    private fun applyKeyboardScrollHeight() {
+        if (!::kbScroll.isInitialized) return
+        val landscape = resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val screenH = resources.displayMetrics.heightPixels
+        val target = if (landscape) {
+            (screenH * 0.45f).toInt().coerceAtLeast(dp(120))
+        } else {
+            (screenH * 0.34f).toInt().coerceAtLeast(dp(200))
+        }
+        val lp = kbScroll.layoutParams
+        if (lp.height != target) {
+            lp.height = target
+            kbScroll.layoutParams = lp
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        splitController?.sync(newConfig)
+        applyKeyboardScrollHeight()
+    }
+
     private fun setupKeyboardPanel() {
         kbPanel = findViewById(R.id.freeKbPanel)
         kbInfo = findViewById(R.id.freeKbInfo)
@@ -1169,9 +1211,7 @@ class FreeDesignActivity : AppCompatActivity() {
         kbView = findViewById(R.id.freeKbView)
         kbScroll = findViewById(R.id.freeKbScroll)
 
-        kbScroll.layoutParams = kbScroll.layoutParams.apply {
-            height = (resources.displayMetrics.heightPixels * 0.34f).toInt().coerceAtLeast(dp(200))
-        }
+        applyKeyboardScrollHeight()
         kbInput.typeface = canvas.letterTypeface
         MainMenuApply.keepColor(findViewById(R.id.freeKbDone))
         MainMenuApply.keepColor(findViewById(R.id.freeKbClear))

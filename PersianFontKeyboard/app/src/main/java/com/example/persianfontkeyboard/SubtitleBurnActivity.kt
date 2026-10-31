@@ -249,6 +249,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
         ) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    // چیدمان پویای عمودی/افقی (صفحه با چرخش دوباره ساخته نمی‌شود؛ view‌ها جابه‌جا می‌شوند)
+    private var splitController: LandscapeSplitController? = null
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        splitController?.sync(newConfig)
+    }
+
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun attrColor(attr: Int, fallback: Int): Int {
@@ -393,6 +401,16 @@ class SubtitleBurnActivity : AppCompatActivity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(28)) }
         scroll.addView(root)
         outer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // حالت افقی: پیش‌نمایش + نوار پخش در یک سمت، فهرست تنظیمات در سمت دیگر (قبلاً پیش‌نمایش
+        // ثابت ۲۱۵dp تقریباً همهٔ ارتفاع صفحهٔ افقی را می‌گرفت و تنظیمات دیده نمی‌شد)
+        splitController = LandscapeSplitController(
+            root = outer,
+            main = previewFrame,
+            side = listOf(scroll),
+            fraction = 0.5f,
+            mainExtras = listOf(controls),
+            sideScrolls = false
+        ).also { it.sync() }
         setContentView(outer)
 
         configurePreview()
@@ -586,6 +604,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
         })
         updatePreviewTypeface()
         applyPreviewPosition()
+        // اندازهٔ متن و حاشیهٔ زیرنویس پیش‌نمایش از اندازهٔ «فعلی» قاب محاسبه می‌شود؛ با چرخش
+        // (و تغییر اندازهٔ قاب) باید دوباره حساب شود وگرنه زیرنویس بزرگ/کوچک و بی‌کیفیت دیده می‌شود.
+        previewFrame.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            if ((r - l) != (orr - ol) || (b - t) != (ob - ot)) {
+                applyPreviewStyle()
+                applyPreviewPosition()
+            }
+        }
     }
 
     private fun currentPreviewSec(): Double = try { videoPreview.currentPosition / 1000.0 } catch (_: Exception) { 0.0 }
