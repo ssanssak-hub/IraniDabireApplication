@@ -1,0 +1,211 @@
+package com.example.persianfontkeyboard.handwriting
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.dictionary.runSafely
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** ابزارهای نمایشِ مشترک دست‌خط در همهٔ صفحه‌های برنامه + پنجرهٔ تنظیمات. */
+object HandwritingUi {
+
+    /** واژه‌هایی که در این اجرای برنامه از فضای آنلاین برایشان جستجو شده (تا هر بار شبکه نخواهیم). */
+    private val cloudTried = HashSet<String>()
+
+    private fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
+
+    private fun bg(c: Context, fill: Int, stroke: Int, radiusDp: Int = 12) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(c, radiusDp).toFloat()
+        setStroke(dp(c, 1), stroke)
+    }
+
+    /**
+     * کارت دست‌خط: عنوان کوچک + کادر شکل برداری. لمس کارت، دست‌خط را مثل نوشتن زنده پخش می‌کند.
+     * [caption] زیر کادر (مثلاً توضیح) نمایش داده می‌شود.
+     */
+    fun card(
+        ctx: Context,
+        shape: HandwritingShape,
+        heightDp: Int = 110,
+        title: String = "✍ دست‌خط",
+        caption: String = ""
+    ): View {
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bg(ctx, ThemeManager.themeColor(ctx, R.attr.appSurface), ThemeManager.themeColor(ctx, R.attr.appSecondaryText))
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 8))
+        }
+        if (title.isNotEmpty()) {
+            box.addView(TextView(ctx).apply {
+                text = title
+                textSize = 11.5f
+                setTextColor(ThemeManager.themeColor(ctx, R.attr.appSecondaryText))
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+            })
+        }
+        val hv = HandwritingView(ctx).apply {
+            useOriginalColors = HandwritingSettings.originalColors(ctx)
+            setShape(shape)
+        }
+        box.addView(hv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, heightDp)))
+        if (caption.isNotEmpty()) {
+            box.addView(TextView(ctx).apply {
+                text = caption
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(ThemeManager.themeColor(ctx, R.attr.appSecondaryText))
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+            })
+        }
+        box.setOnClickListener { hv.play() }
+        hv.setOnClickListener { hv.play() }
+        return box
+    }
+
+    /**
+     * اگر [term] دست‌خط داشته باشد (و کاربر نمایش در [place] را اجازه داده باشد) کارت آن را در [holder] می‌گذارد.
+     * اگر دست‌خط محلی نبود و اجازه داده شده باشد، دست‌خط تأییدشدهٔ آنلاین هم جستجو و برای دفعهٔ بعد ذخیره می‌شود.
+     * اگر چیزی پیدا نشود holder خالی و نامرئی (GONE) می‌ماند؛ پس فضای اضافه نمی‌گیرد.
+     */
+    fun fill(
+        act: AppCompatActivity,
+        holder: ViewGroup,
+        term: String,
+        place: HandwritingSettings.Place,
+        heightDp: Int = 110,
+        caption: String = ""
+    ) = fillText(act, holder, listOf(term), place, heightDp, caption, false)
+
+    /**
+     * مثل [fill] ولی چند متن نامزد می‌گیرد (مثلاً متن تبدیل‌شده و متن اصلی). برای هر نامزد اول کل متن،
+     * و اگر [tryWords] درست باشد تک‌تک واژه‌هایش جستجو می‌شود؛ اولین دست‌خطِ پیدا‌شده نمایش داده می‌شود.
+     */
+    fun fillText(
+        act: AppCompatActivity,
+        holder: ViewGroup,
+        candidates: List<String>,
+        place: HandwritingSettings.Place,
+        heightDp: Int = 110,
+        caption: String = "",
+        tryWords: Boolean = true
+    ) {
+        holder.removeAllViews()
+        holder.visibility = View.GONE
+        if (!HandwritingSettings.enabled(act, place)) return
+        val terms = LinkedHashSet<String>()
+        for (c in candidates) {
+            val t = c.trim()
+            if (t.isEmpty() || t.length > 400) continue
+            terms.add(t)
+            if (tryWords) for (w in t.split(Regex("\\s+"))) if (w.isNotBlank()) terms.add(w)
+        }
+        if (terms.isEmpty()) return
+        val gen = System.nanoTime()
+        holder.tag = gen
+        act.lifecycleScope.launch {
+            val repo = HandwritingRepository.get(act)
+            var h: HandwritingEntity? = null
+            for (t in terms) {
+                h = runSafely { repo.forTerm(t) }.getOrNull()
+                if (h != null) break
+            }
+            if (h == null && HandwritingSettings.cloudLookup(act)) {
+                for (t in terms.take(3)) {
+                    val key = WordForms.termKey(t)
+                    if (key.isEmpty() || !cloudTried.add(key)) continue
+                    val got = withTimeoutOrNull(6_000L) {
+                        runSafely { HandwritingRemote.approvedFor(key) }.getOrNull()
+                    }
+                    if (!got.isNullOrEmpty()) {
+                        runSafely { repo.cacheCloud(got) }
+                        h = runSafely { repo.forTerm(t) }.getOrNull()
+                        if (h != null) break
+                    }
+                }
+            }
+            val found = h ?: return@launch
+            val shape = repo.shapeOf(found) ?: return@launch
+            if (act.isFinishing || act.isDestroyed || holder.tag != gen) return@launch
+            holder.removeAllViews()
+            holder.addView(
+                card(act, shape, heightDp, caption = caption),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            holder.visibility = View.VISIBLE
+        }
+    }
+
+    /** پنجرهٔ تنظیمات: نمایش در بخش‌ها، رنگ، دریافت از طراحی آزاد، ارسال به دیکشنری. */
+    fun showSettingsDialog(act: AppCompatActivity) {
+        val col = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(act, 18), dp(act, 8), dp(act, 18), dp(act, 4))
+        }
+        fun head(t: String) = col.addView(TextView(act).apply {
+            text = t
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(act, 12), 0, dp(act, 2))
+        })
+        fun check(t: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit): CheckBox {
+            val cb = CheckBox(act).apply {
+                text = t
+                textSize = 13f
+                isChecked = on
+                isEnabled = enabled
+                setOnCheckedChangeListener { _, v -> change(v) }
+            }
+            col.addView(cb)
+            return cb
+        }
+
+        val places = ArrayList<CheckBox>()
+        head("نمایش دست‌خط (اگر واژه دست‌خط داشت)")
+        check("نمایش دست‌خط در بخش‌های برنامه", HandwritingSettings.masterEnabled(act)) { v ->
+            HandwritingSettings.setMaster(act, v)
+            for (p in places) p.isEnabled = v
+        }
+        for (p in HandwritingSettings.Place.values()) {
+            // مقدار ذخیره‌شدهٔ خودِ این بخش (جدا از کلید اصلی) نشان داده می‌شود
+            val saved = act.getSharedPreferences("handwriting_prefs", Context.MODE_PRIVATE).getBoolean("place_" + p.key, true)
+            val cb = check("${p.title} — ${p.hint}", saved, HandwritingSettings.masterEnabled(act)) { v ->
+                HandwritingSettings.setEnabled(act, p, v)
+            }
+            places.add(cb)
+        }
+        check("رنگ اصلی قلم (به‌جای رنگ تم برنامه)", HandwritingSettings.originalColors(act)) {
+            HandwritingSettings.setOriginalColors(act, it)
+        }
+        check("اگر دست‌خط محلی نبود، از دست‌خط‌های تأییدشدهٔ آنلاین بگیر", HandwritingSettings.cloudLookup(act)) {
+            HandwritingSettings.setCloudLookup(act, it)
+        }
+
+        head("اجازه‌ها")
+        check("دریافت دست‌خط از طراحی آزاد", HandwritingSettings.allowFreeDesign(act)) {
+            HandwritingSettings.setAllowFreeDesign(act, it)
+        }
+        check("ارسال دست‌خط به دیکشنری (ثبت در دیکشنری و فایربیس)", HandwritingSettings.allowSendToDictionary(act)) {
+            HandwritingSettings.setAllowSendToDictionary(act, it)
+        }
+
+        AlertDialog.Builder(act)
+            .setTitle("تنظیمات واژه با دست‌خط")
+            .setView(ScrollView(act).apply { addView(col) })
+            .setPositiveButton("بستن", null)
+            .show()
+    }
+}
