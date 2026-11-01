@@ -593,6 +593,10 @@ class DictionaryRepository private constructor(private val app: Context) {
                         },
                         iranianWriting = w.iranianWriting?.trim().orEmpty(),
                         showIranian = w.showIranian ?: true,
+                        latinWriting = w.latinWriting?.trim().orEmpty(),
+                        arabicWriting = w.arabicWriting?.trim().orEmpty(),
+                        phonemic = w.phonemic?.trim().orEmpty(),
+                        showHandwriting = w.showHandwriting ?: true,
                         sourceBook = w.sourceBook?.trim().orEmpty(),
                         sourceKey = w.sourceKey?.trim().orEmpty(),
                         sourcePage = (w.sourcePage ?: 0).coerceIn(0, 100000),
@@ -874,6 +878,9 @@ class DictionaryRepository private constructor(private val app: Context) {
             imageUrl = pick { it.imageUrl },
             audioUrl = pick { it.audioUrl },
             iranianWriting = pick { it.iranianWriting },
+            latinWriting = pick { it.latinWriting },
+            arabicWriting = pick { it.arabicWriting },
+            phonemic = pick { it.phonemic },
             custom = CustomFieldsJson.valuesToJson(custom)
         )
     }

@@ -42,6 +42,11 @@ data class HandwritingEntity(
     val script: String = "",
     val farsi: String = "",
     val phonetic: String = "",
+    /** واج‌نویسی (لاتین) و نگارش‌های ویرایش‌شده؛ خالی = خودکار. */
+    val phonemic: String = "",
+    val latinWriting: String = "",
+    val arabicWriting: String = "",
+    val iranianWriting: String = "",
     val dictionaryName: String = "",
     val data: String,
     val authorName: String = "",
@@ -69,6 +74,10 @@ interface HandwritingDao {
 
     @Query("SELECT * FROM handwritings WHERE wordId = :wordId AND wordId != '' ORDER BY updatedAt DESC")
     suspend fun byWordId(wordId: String): List<HandwritingEntity>
+
+    /** دست‌خط چند واژه با هم (برای فهرست واژگان). */
+    @Query("SELECT * FROM handwritings WHERE (wordId IN (:ids) AND wordId != '') OR termKey IN (:keys) ORDER BY CASE origin WHEN 'mine' THEN 0 ELSE 1 END, updatedAt DESC")
+    suspend fun forWords(ids: List<String>, keys: List<String>): List<HandwritingEntity>
 
     @Query("SELECT * FROM handwritings WHERE origin = :origin ORDER BY updatedAt DESC")
     suspend fun byOrigin(origin: String): List<HandwritingEntity>

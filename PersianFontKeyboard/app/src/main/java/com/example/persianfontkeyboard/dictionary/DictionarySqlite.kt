@@ -56,6 +56,7 @@ object DictionarySqlite {
                     "script TEXT, partOfSpeech TEXT, etymology TEXT, notes TEXT, examples TEXT, synonyms TEXT, " +
                     "antonyms TEXT, tags TEXT, searchTerms TEXT, audioUrl TEXT, imageUrl TEXT, status TEXT, custom TEXT, " +
                     "iranianWriting TEXT, showIranian INTEGER, " +
+                    "latinWriting TEXT, arabicWriting TEXT, phonemic TEXT, showHandwriting INTEGER, " +
                     "sourceBook TEXT, sourceKey TEXT, sourcePage INTEGER, cognates TEXT, " +
                     "audioExt TEXT, audioFile TEXT, audioBlob BLOB)"
             )
@@ -89,6 +90,8 @@ object DictionarySqlite {
                         put("tags", gson.toJson(w.tags)); put("audioUrl", if (includeAudioUrl) w.audioUrl else ""); put("imageUrl", w.imageUrl)
                         put("status", w.status); put("custom", w.custom)
                         put("iranianWriting", w.iranianWriting); put("showIranian", if (w.showIranian) 1 else 0)
+                        put("latinWriting", w.latinWriting); put("arabicWriting", w.arabicWriting)
+                        put("phonemic", w.phonemic); put("showHandwriting", if (w.showHandwriting) 1 else 0)
                         put("sourceBook", w.sourceBook); put("sourceKey", w.sourceKey)
                         put("sourcePage", w.sourcePage); put("cognates", w.cognates)
                         put("audioExt", audio?.ext); put("audioFile", audio?.fileName); put("audioBlob", audio?.blob)
@@ -144,6 +147,10 @@ object DictionarySqlite {
                                 audioFile = s("audioFile")?.takeIf { it.isNotBlank() },
                                 iranianWriting = s("iranianWriting")?.takeIf { it.isNotBlank() },
                                 showIranian = s("showIranian")?.let { it == "1" || it.equals("true", true) },
+                                latinWriting = s("latinWriting")?.takeIf { it.isNotBlank() },
+                                arabicWriting = s("arabicWriting")?.takeIf { it.isNotBlank() },
+                                phonemic = s("phonemic")?.takeIf { it.isNotBlank() },
+                                showHandwriting = s("showHandwriting")?.let { it == "1" || it.equals("true", true) },
                                 sourceBook = s("sourceBook")?.takeIf { it.isNotBlank() },
                                 sourceKey = s("sourceKey")?.takeIf { it.isNotBlank() },
                                 sourcePage = s("sourcePage")?.toIntOrNull()?.takeIf { it > 0 },

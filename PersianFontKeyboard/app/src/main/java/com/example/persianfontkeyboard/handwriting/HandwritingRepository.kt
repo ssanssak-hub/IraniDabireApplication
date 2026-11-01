@@ -58,6 +58,33 @@ class HandwritingRepository private constructor(private val app: Context) {
         return shapeOf(h)
     }
 
+    /**
+     * دست‌خط چند واژه یکجا (برای کادر واژه‌ها در فهرست).
+     * خروجی: شناسهٔ واژه ← شکل برداری؛ واژه‌های بی‌دست‌خط در نقشه نیستند.
+     */
+    suspend fun shapesForWords(words: List<WordEntity>): Map<String, HandwritingShape> = withContext(Dispatchers.Default) {
+        val out = HashMap<String, HandwritingShape>()
+        if (words.isEmpty()) return@withContext out
+        val byId = HashMap<String, HandwritingEntity>()
+        val byKey = HashMap<String, HandwritingEntity>()
+        for (chunk in words.chunked(300)) {
+            val keys = chunk.map { it.termKey.ifBlank { WordForms.termKey(it.term) } }.filter { it.isNotEmpty() }
+            val rows = runCatching { dao.forWords(chunk.map { it.id }, keys) }.getOrDefault(emptyList())
+            for (r in rows) {
+                if (r.wordId.isNotEmpty()) byId.putIfAbsent(r.wordId, r)
+                byKey.putIfAbsent(r.termKey, r)
+            }
+        }
+        for (w in words) {
+            val k = w.termKey.ifBlank { WordForms.termKey(w.term) }
+            val h = byId[w.id] ?: byKey[k] ?: continue
+            val key = h.id + ":" + h.updatedAt
+            val s = shapeCache.get(key) ?: HandwritingCodec.decode(h.data)?.also { shapeCache.put(key, it) } ?: continue
+            out[w.id] = s
+        }
+        out
+    }
+
     suspend fun shapeOf(h: HandwritingEntity): HandwritingShape? = withContext(Dispatchers.Default) {
         val key = h.id + ":" + h.updatedAt
         shapeCache.get(key) ?: HandwritingCodec.decode(h.data)?.also { shapeCache.put(key, it) }
@@ -70,7 +97,8 @@ class HandwritingRepository private constructor(private val app: Context) {
         existingId: String?,
         info: WordInfo,
         data: String,
-        languageId: String
+        languageId: String,
+        overrides: WordOverrides = WordOverrides()
     ): HandwritingEntity {
         val key = WordForms.termKey(info.term)
         val prev = existingId?.let { dao.byId(it) }
@@ -85,6 +113,10 @@ class HandwritingRepository private constructor(private val app: Context) {
             script = info.scriptTitle,
             farsi = info.farsi,
             phonetic = info.phoneticLatin,
+            phonemic = info.phonemic,
+            latinWriting = overrides.latin,
+            arabicWriting = overrides.arabic,
+            iranianWriting = overrides.irani,
             dictionaryName = info.dictionaryName,
             data = data,
             authorName = runCatching { AuthRepository.displayName() }.getOrDefault(""),
@@ -143,6 +175,22 @@ class HandwritingRepository private constructor(private val app: Context) {
         if (existing != null) {
             dao.upsert(h.copy(wordId = existing.id, dictionaryName = info.dictionaryName, updatedAt = System.currentTimeMillis()))
             shapeCache.evictAll()
+            // اگر واژه در دیکشنریِ قابل‌ویرایش است، تصحیح‌ها و واج‌نویسی تازهٔ کاربر هم در خود واژه ذخیره شود
+            val editable = repo.dictionary(existing.dictionaryId)?.canEdit() == true
+            val changed = h.latinWriting.isNotBlank() || h.arabicWriting.isNotBlank() || h.iranianWriting.isNotBlank() ||
+                info.phonemic.isNotBlank()
+            if (editable && changed) {
+                val upd = existing.copy(
+                    latinWriting = h.latinWriting.ifBlank { existing.latinWriting },
+                    arabicWriting = h.arabicWriting.ifBlank { existing.arabicWriting },
+                    iranianWriting = h.iranianWriting.ifBlank { existing.iranianWriting },
+                    showIranian = existing.showIranian || h.iranianWriting.isNotBlank(),
+                    phonemic = info.phonemic.ifBlank { existing.phonemic },
+                    updatedAt = System.currentTimeMillis()
+                ).reindexed()
+                repo.saveWord(upd)
+                return upd
+            }
             return existing
         }
         val dictId = targetDictId ?: ensureHandwritingDictionary(repo)
@@ -159,6 +207,9 @@ class HandwritingRepository private constructor(private val app: Context) {
             partOfSpeech = info.partOfSpeech,
             iranianWriting = info.irani,
             showIranian = info.irani.isNotBlank(),
+            latinWriting = h.latinWriting,
+            arabicWriting = h.arabicWriting,
+            phonemic = info.phonemic,
             contributorId = AuthRepository.currentUser()?.uid.orEmpty()
         ).reindexed()
         repo.saveWord(w)

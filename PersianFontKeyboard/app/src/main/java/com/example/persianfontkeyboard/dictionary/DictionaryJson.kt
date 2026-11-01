@@ -49,6 +49,11 @@ data class WordJson(
     /** نگارش با دبیرهٔ ایرانی و انتخاب نمایش آن */
     val iranianWriting: String? = null,
     val showIranian: Boolean? = null,
+    /** نگارش لاتین / عربی ویرایش‌شده، واج‌نویسی لاتین و نمایش دست‌خط */
+    val latinWriting: String? = null,
+    val arabicWriting: String? = null,
+    val phonemic: String? = null,
+    val showHandwriting: Boolean? = null,
     /** منبع (کتاب + صفحه + کلید کتابخانه) و هم‌ریشه‌ها */
     val sourceBook: String? = null,
     val sourceKey: String? = null,
@@ -104,6 +109,10 @@ object DictionaryJson {
             custom = w.customValues().ifEmpty { null },
             iranianWriting = w.iranianWriting.ifBlank { null },
             showIranian = w.showIranian,
+            latinWriting = w.latinWriting.ifBlank { null },
+            arabicWriting = w.arabicWriting.ifBlank { null },
+            phonemic = w.phonemic.ifBlank { null },
+            showHandwriting = w.showHandwriting,
             sourceBook = w.sourceBook.ifBlank { null },
             sourceKey = w.sourceKey.ifBlank { null },
             sourcePage = w.sourcePage.takeIf { it > 0 },

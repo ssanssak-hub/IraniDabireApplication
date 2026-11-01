@@ -11,6 +11,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.handwriting.HandwritingSettings
+import com.example.persianfontkeyboard.handwriting.HandwritingShape
+import com.example.persianfontkeyboard.handwriting.HandwritingView
 
 /** سه حالت نمایش: 0 = کارتی، 1 = لیستی (فشرده)، 2 = جدولی. */
 class WordAdapter(
@@ -30,6 +33,17 @@ class WordAdapter(
 
     /** نمایش نگارش دبیرهٔ ایرانی (کلی)؛ هر واژه هم گزینهٔ خودش را دارد. */
     var showIranian = true
+
+    /** نمایش دست‌خط واژه کنار آیکون بلندگو (کلی)؛ هر واژه هم گزینهٔ خودش (showHandwriting) را دارد. */
+    var showHandwriting = true
+
+    /** شناسهٔ واژه ← دست‌خط اسکن‌شده (برداری)؛ واژه‌های بی‌دست‌خط در نقشه نیستند. */
+    private var shapes: Map<String, HandwritingShape> = emptyMap()
+
+    fun setShapes(m: Map<String, HandwritingShape>) {
+        shapes = m
+        notifyDataSetChanged()
+    }
 
     /** نماد بلندگو: 🔊 = صدای واقعی (ضبط/لینک)، 🔈 = تلفظ ماشینی (موتور گفتار). */
     var showSpeaker = true
@@ -52,7 +66,8 @@ class WordAdapter(
         val extra: TextView,
         val meta: TextView,
         val iranian: TextView,
-        val speaker: TextView
+        val speaker: TextView,
+        val hw: HandwritingView
     ) : RecyclerView.ViewHolder(card)
 
     override fun getItemViewType(position: Int): Int = mode
@@ -80,6 +95,13 @@ class WordAdapter(
             typeface = glyph
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
             visibility = View.GONE
+        }
+
+        /** دست‌خط واژه؛ کوچک و کنار آیکون بلندگو. با لمس، کادر واژه باز می‌شود (خودش لمس را نمی‌گیرد). */
+        fun hwView() = HandwritingView(ctx).apply {
+            useOriginalColors = HandwritingSettings.originalColors(ctx)
+            visibility = View.GONE
+            isClickable = false
         }
 
         fun speakerView() = TextView(ctx).apply {
@@ -112,11 +134,13 @@ class WordAdapter(
                 val extra = tv(11.5f, secondary)
                 val meta = tv(10f, secondary)
                 val speaker = speakerView()
+                val hw = hwView()
                 row.addView(termCol, LinearLayout.LayoutParams(dp(96), -2))
                 row.addView(farsi, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(extra, LinearLayout.LayoutParams(-2, -2))
+                row.addView(hw, LinearLayout.LayoutParams(dp(56), dp(32)))
                 row.addView(speaker, LinearLayout.LayoutParams(-2, -2))
-                return VH(row, term, farsi, extra, meta, iranian, speaker)
+                return VH(row, term, farsi, extra, meta, iranian, speaker, hw)
             }
             MODE_TABLE -> {
                 val row = LinearLayout(ctx).apply {
@@ -135,17 +159,19 @@ class WordAdapter(
                 }
                 val term = tv(18f, text).apply { typeface = glyph; gravity = Gravity.CENTER }
                 val iranian = iranianView(14f).apply { gravity = Gravity.CENTER }
+                val hw = hwView()
                 val termCell = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     addView(term, LinearLayout.LayoutParams(-2, -2))
                     addView(iranian, LinearLayout.LayoutParams(-2, -2))
+                    addView(hw, LinearLayout.LayoutParams(dp(64), dp(30)))
                 }
                 val extra = tv(12f, text).apply { gravity = Gravity.CENTER }       // آوانگاری
                 val farsi = tv(13f, text, true).apply { gravity = Gravity.CENTER }
                 val meta = tv(12f, text).apply { gravity = Gravity.CENTER }        // انگلیسی
                 cell(termCell, 1.2f); cell(extra, 1f); cell(farsi, 1.6f); cell(meta, 1.2f)
-                return VH(row, term, farsi, extra, meta, iranian, speaker)
+                return VH(row, term, farsi, extra, meta, iranian, speaker, hw)
             }
             else -> {
                 val card = LinearLayout(ctx).apply {
@@ -160,7 +186,10 @@ class WordAdapter(
                 }
                 val term = tv(26f, text).apply { typeface = glyph; gravity = Gravity.START }
                 val speaker = speakerView().apply { textSize = 24f }
+                val hw = hwView()
                 termRow.addView(term, LinearLayout.LayoutParams(0, -2, 1f))
+                // دست‌خط درست کنار آیکون بلندگو
+                termRow.addView(hw, LinearLayout.LayoutParams(dp(96), dp(46)))
                 termRow.addView(speaker, LinearLayout.LayoutParams(-2, -2))
                 val iranian = iranianView(20f)
                 val farsi = tv(15f, text, true)
@@ -171,7 +200,7 @@ class WordAdapter(
                 card.addView(farsi, LinearLayout.LayoutParams(-1, -2))
                 card.addView(extra, LinearLayout.LayoutParams(-1, -2))
                 card.addView(meta, LinearLayout.LayoutParams(-1, -2))
-                return VH(card, term, farsi, extra, meta, iranian, speaker)
+                return VH(card, term, farsi, extra, meta, iranian, speaker, hw)
             }
         }
     }
@@ -194,6 +223,18 @@ class WordAdapter(
             holder.iranian.typeface = glyph
         }
 
+        // دست‌خط کنار بلندگو: هم تنظیم کلی و هم گزینهٔ خودِ واژه باید روشن باشد
+        val shape = shapes[w.id]
+        val ctx = holder.itemView.context
+        if (showHandwriting && w.showHandwriting && shape != null &&
+            HandwritingSettings.enabled(ctx, HandwritingSettings.Place.LIST)
+        ) {
+            holder.hw.visibility = View.VISIBLE
+            holder.hw.setShape(shape)
+        } else {
+            holder.hw.visibility = View.GONE
+        }
+
         // بلندگو: 🔊 صدای واقعی، 🔈 تلفظ ماشینی (موتور گفتار)
         val helper = audio
         val real = w.audioPath.isNotBlank() || w.audioUrl.startsWith("https://")
@@ -212,16 +253,17 @@ class WordAdapter(
 
         when (holder.itemViewType) {
             MODE_LIST -> {
-                holder.extra.text = if (showPhonetic) w.phonetic else ""
+                holder.extra.text = if (showPhonetic) soundLine(w) else ""
             }
             MODE_TABLE -> {
-                holder.extra.text = if (showPhonetic) w.phonetic else ""
+                holder.extra.text = if (showPhonetic) soundLine(w) else ""
                 holder.meta.text = if (showEnglish) w.english else ""
             }
             else -> {
                 holder.farsi.visibility = if (w.farsi.isBlank()) View.GONE else View.VISIBLE
                 val parts = ArrayList<String>()
-                if (showPhonetic && w.phonetic.isNotBlank()) parts.add(w.phonetic)
+                // آوانگاری و در کنارش واج‌نویسی (هر دو لاتین، با فونت گوشی)
+                if (showPhonetic) soundLine(w).takeIf { it.isNotBlank() }?.let { parts.add(it) }
                 if (showEnglish && w.english.isNotBlank()) parts.add(w.english)
                 holder.extra.text = parts.joinToString("  ·  ")
                 holder.extra.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
@@ -233,6 +275,10 @@ class WordAdapter(
         }
         holder.card.setOnClickListener { onClick(w) }
     }
+
+    /** «آوانگاری · واج‌نویسی» (هرکدام که پر باشد). */
+    private fun soundLine(w: WordEntity): String =
+        listOf(w.phonetic, w.phonemic).filter { it.isNotBlank() }.joinToString("  ·  ")
 
     override fun getItemCount(): Int = items.size
 }

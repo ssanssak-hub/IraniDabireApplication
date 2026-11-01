@@ -170,6 +170,8 @@ class WordDetailActivity : BaseDictActivity() {
         )
         content.addView(label(w.farsi, 20f, bold = true, center = true), lp(14))
         if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true), lp(4))
+        // واج‌نویسی (لاتین) کنار آوانگاری، با فونت پیش‌فرض گوشی
+        if (w.phonemic.isNotBlank()) content.addView(label("واج‌نویسی: " + w.phonemic, 16f, center = true, secondary = true), lp(2))
         if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true), lp(2))
         com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DICT, w.script, w.term)?.let { content.addView(it, lp(8)) }
 
@@ -196,6 +198,25 @@ class WordDetailActivity : BaseDictActivity() {
                     render(w, dict)
                 }, lp(12))
             }
+        }
+
+        // نگارش به خط لاتین و عربی (اگر ثبت یا تصحیح شده)، با فونت پیش‌فرض گوشی
+        for ((title, value) in listOf("نگارش به خط لاتین" to w.latinWriting, "نگارش به خط عربی" to w.arabicWriting)) {
+            if (value.isBlank()) continue
+            content.addView(label(title, 11.5f, secondary = true, center = true), lp(12))
+            content.addView(
+                TextView(this).apply {
+                    text = value
+                    typeface = android.graphics.Typeface.DEFAULT
+                    textSize = 24f
+                    setTextColor(textColor())
+                    gravity = Gravity.CENTER
+                    textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                    background = roundBg(color(R.attr.appSurface))
+                    setPadding(dp(10), dp(12), dp(10), dp(12))
+                },
+                lp(4)
+            )
         }
 
         // تلفظ: صدای دستی / لینک صوتی، و تلفظ ماشینی با موتور گفتار
@@ -332,11 +353,12 @@ class WordDetailActivity : BaseDictActivity() {
                 }
             }
         }
+        // کارت تصویری و PDF: کاربر فیلدها و اندازه‌ها را خودش انتخاب می‌کند
         content.addView(button("🖼 کارت تصویری برای اشتراک", filled = false) {
-            lifecycleScope.launch {
-                runSafely { WordCard.share(this@WordDetailActivity, w) }
-                    .onFailure { toast("ساخت کارت ممکن نشد: ${it.message ?: friendlyError(it)}") }
-            }
+            WordShare.showDialog(this, ShareOptionsStore.KIND_CARD) { ShareContent.fromWord(this@WordDetailActivity, w) }
+        }, lp(6))
+        content.addView(button("📄 PDF برای اشتراک", filled = false) {
+            WordShare.showDialog(this, ShareOptionsStore.KIND_PDF) { ShareContent.fromWord(this@WordDetailActivity, w) }
         }, lp(6))
         val remote = w.remoteDocId()
         if (remote != null) {

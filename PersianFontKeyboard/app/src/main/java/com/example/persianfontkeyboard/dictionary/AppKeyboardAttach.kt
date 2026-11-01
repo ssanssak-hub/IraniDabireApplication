@@ -50,6 +50,10 @@ class AppKeyboardAttach(
     private val panel = LinearLayout(act)
     private val toggle = Button(act)
 
+    // خطی که باید هنگام باز شدن کیبورد اپ اول نشان داده شود (مثلاً خط انتخاب‌شدهٔ واژه)
+    private var preferredScript: String? = null
+    private var scriptNames: List<String> = emptyList()
+
     // نوار میانبرهای ویرایش (فقط وقتی در «تنظیمات میانبرها» فعال و محل «کنار کیبورد» روشن باشد)
     private val shortcutBar = ShortcutBar(act)
     private val histories: Map<EditText, EditHistory> = inputs.associateWith { EditHistory(it) }
@@ -108,6 +112,7 @@ class AppKeyboardAttach(
             }
             act.runOnUiThread {
                 if (act.isFinishing || act.isDestroyed) return@runOnUiThread
+                scriptNames = scripts.map { it.name }
                 keyboard.setScripts(scripts)
                 keyboard.listener = object : CustomKeyboardView.KeyboardListener {
                     override fun onCharacter(text: String) = insert(text)
@@ -121,8 +126,39 @@ class AppKeyboardAttach(
                             if (note.isNotEmpty()) "\n$note" else ""
                     }
                 }
+                // اگر کیبورد پیش از آماده‌شدن فونت باز شده بود، حالا خط مربوطه را نشان بده
+                if (visible) applyPreferredScript()
             }
         }.start()
+    }
+
+    /**
+     * خط مربوط به واژه (نام دبیره، مثلاً «اوستایی» یا «فارسی / عربی») را تعیین می‌کند؛
+     * هر بار کیبورد اپ باز شود، اول همین خط نشان داده می‌شود. اگر کیبورد هم‌اکنون باز است فوراً عوض می‌شود.
+     */
+    fun preferScript(title: String?) {
+        preferredScript = title?.takeIf { it.isNotBlank() }
+        if (visible) applyPreferredScript()
+    }
+
+    /** نام گروه کیبورد برای عنوان یک دبیره؛ null اگر در فونت چنین گروهی نبود. */
+    private fun keyboardNameFor(title: String): String? {
+        val names = scriptNames
+        if (names.isEmpty()) return null
+        val wanted = when (title) {
+            "فارسی / عربی" -> listOf("عربی / فارسی")
+            "لاتین" -> listOf("لاتین / Latin", "لاتین گسترش‌یافته A-E", "IPA+لاتین‌مکمل۱", "دبیره ایرانی پایه")
+            else -> listOf(title)
+        }
+        for (w in wanted) names.firstOrNull { it == w }?.let { return it }
+        for (w in wanted) names.firstOrNull { it.startsWith(w) }?.let { return it }
+        return null
+    }
+
+    private fun applyPreferredScript() {
+        val t = preferredScript ?: return
+        val name = keyboardNameFor(t) ?: return
+        keyboard.selectScriptByName(name)
     }
 
     /** دکمهٔ جابه‌جایی کیبورد؛ خودتان در فرم جایش بدهید. */
@@ -130,7 +166,10 @@ class AppKeyboardAttach(
 
     private fun setVisible(show: Boolean) {
         visible = show
-        if (show) refreshShortcuts()
+        if (show) {
+            refreshShortcuts()
+            applyPreferredScript()
+        }
         panel.visibility = if (show) View.VISIBLE else View.GONE
         toggle.text = if (show) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
         val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager

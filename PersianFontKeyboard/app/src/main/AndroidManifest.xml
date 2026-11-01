@@ -286,6 +286,11 @@
             android:label="آمار" />
 
         <activity
+            android:name=".dictionary.QuickWordsActivity"
+            android:exported="false"
+            android:label="واژگان سریع ذخیره‌شده" />
+
+        <activity
             android:name=".dictionary.MyStatsActivity"
             android:exported="false"
             android:label="آمار من" />

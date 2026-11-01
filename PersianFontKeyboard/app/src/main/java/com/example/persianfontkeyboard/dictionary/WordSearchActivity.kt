@@ -72,6 +72,17 @@ class WordSearchActivity : BaseDictActivity() {
 
     override fun screenTitle(): String = "جستجوی واژگان"
 
+    /** دست‌خط واژه‌های نمایش‌داده‌شده را یکجا می‌گیرد تا کنار آیکون بلندگو نشان داده شود. */
+    private fun loadHandwritings(list: List<WordEntity>) {
+        lifecycleScope.launch {
+            val m = runSafely {
+                com.example.persianfontkeyboard.handwriting.HandwritingRepository.get(this@WordSearchActivity)
+                    .shapesForWords(list)
+            }.getOrNull() ?: return@launch
+            adapter.setShapes(m)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -200,6 +211,7 @@ class WordSearchActivity : BaseDictActivity() {
         adapter.onAudioError = { toast(it) }
         adapter.showIranian = prefs.getBoolean("show_iranian", true)
         adapter.showSpeaker = prefs.getBoolean("show_speaker", true)
+        adapter.showHandwriting = prefs.getBoolean("show_handwriting", true)
         toggles.addView(check("انگلیسی", showEn, "show_english") { adapter.showEnglish = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(check("آوانگاری", showPh, "show_phonetic") { adapter.showPhonetic = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(
@@ -226,6 +238,10 @@ class WordSearchActivity : BaseDictActivity() {
         })
         toggles2.addView(check("🔊 نماد صدا", adapter.showSpeaker, "show_speaker") {
             adapter.showSpeaker = it
+            adapter.submit(vm.items.value ?: emptyList())
+        })
+        toggles2.addView(check("✍ دست‌خط", adapter.showHandwriting, "show_handwriting") {
+            adapter.showHandwriting = it
             adapter.submit(vm.items.value ?: emptyList())
         })
         content.addView(toggles2, lp(0))
@@ -356,6 +372,7 @@ class WordSearchActivity : BaseDictActivity() {
 
         vm.items.observe(this) { list ->
             adapter.submit(list)
+            loadHandwritings(list)
             updateLabels()
             if (list.isEmpty() && vm.loading.value != true && vm.query.trim().length >= 3) {
                 lifecycleScope.launch {

@@ -19,8 +19,26 @@ import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** اسپن فونت: بخشی از متن را با فونتِ داده‌شده (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد. */
+class AppFontSpan(private val tf: Typeface) : android.text.style.MetricAffectingSpan() {
+    override fun updateDrawState(tp: android.text.TextPaint) { tp.typeface = tf }
+    override fun updateMeasureState(tp: android.text.TextPaint) { tp.typeface = tf }
+}
+
 /** ابزارهای نمایشِ مشترک دست‌خط در همهٔ صفحه‌های برنامه + پنجرهٔ تنظیمات. */
 object HandwritingUi {
+
+    /**
+     * «برچسب: واژه» که برچسب با فونت گوشی و خودِ واژه با فونت پیش‌فرض اپلیکیشن نوشته می‌شود.
+     */
+    fun labelWithAppFontWord(ctx: Context, prefix: String, word: String): CharSequence {
+        val tf = com.example.persianfontkeyboard.AncientGlyphs.baseTypeface(ctx) ?: Typeface.DEFAULT
+        val sb = android.text.SpannableStringBuilder(prefix)
+        val start = sb.length
+        sb.append(word)
+        sb.setSpan(AppFontSpan(tf), start, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return sb
+    }
 
     /** واژه‌هایی که در این اجرای برنامه از فضای آنلاین برایشان جستجو شده (تا هر بار شبکه نخواهیم). */
     private val cloudTried = HashSet<String>()

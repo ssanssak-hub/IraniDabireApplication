@@ -1,5 +1,9 @@
 package com.example.persianfontkeyboard
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
@@ -122,23 +126,58 @@ class CustomKeyboardView @JvmOverloads constructor(
         return Triple(map, w, h)
     }
 
+    // شناسهٔ واژهٔ سریعی که از آخرین کشیدن ساخته شد (اگر کاربر پیشنهاد دیگری برگزیند، این یکی حذف می‌شود)
+    private var lastGlideSavedId: String? = null
+    private val glideIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private fun finishGlide() {
         val (keys, kw, kh) = glideKeys()
-        val words = SwipeEngine.match(glideX, glideY, glideCount, keys, kw, kh)
+        // منبع تایپ کشیدنی: دیکشنری‌ها / حالت آزاد / واژگان سریع / همه
+        val src = GlideSettings.source(context)
+        val words = ArrayList<String>()
+        if (src != GlideSettings.SRC_FREE) {
+            words.addAll(SwipeEngine.match(glideX, glideY, glideCount, keys, kw, kh, source = src))
+        }
+        if (src == GlideSettings.SRC_FREE || src == GlideSettings.SRC_ALL) {
+            val free = SwipeEngine.freeText(glideX, glideY, glideCount, keys, kw, kh)
+            if (free.isNotBlank() && free !in words) words.add(free)
+        }
         glidePath.reset()
         invalidate()
         if (words.isEmpty()) {
             val now = SystemClock.uptimeMillis()
             if (now - lastGlideToastAt > 4000L) {
                 lastGlideToastAt = now
-                val msg = if (!SwipeLexicon.isReady()) "واژگان تایپ کشیدنی در حال آماده‌شدن است…"
-                else "واژه‌ای با این مسیر در فرهنگ واژگان پیدا نشد؛ دقیق‌تر از روی حرف‌ها بکشید یا حرف‌به‌حرف بنویسید."
+                val msg = when {
+                    src == GlideSettings.SRC_FREE -> "حرفی روی مسیر پیدا نشد؛ انگشت را روی حرف‌ها بکشید."
+                    !SwipeLexicon.isReady() -> "واژگان تایپ کشیدنی در حال آماده‌شدن است…"
+                    else -> "واژه‌ای با این مسیر در منبع تایپ کشیدنی پیدا نشد؛ دقیق‌تر از روی حرف‌ها بکشید یا حرف‌به‌حرف بنویسید."
+                }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
             return
         }
         insertGlideWord(words[0])
+        lastGlideSavedId = null
+        saveQuick(words[0], null)
         onGlideAlternatives?.invoke(words)
+    }
+
+    /** اگر «ذخیره‌سازی سریع» روشن باشد، واژه با خط فعلی کیبورد در واژگان سریع ذخیره می‌شود. */
+    private fun saveQuick(word: String, previousId: String?) {
+        val app = context.applicationContext
+        val enabled = GlideSettings.quickSave(app)
+        val scriptName = currentScript()?.name.orEmpty()
+        glideIoScope.launch {
+            if (previousId != null) {
+                runCatching { com.example.persianfontkeyboard.dictionary.QuickWords.delete(app, previousId) }
+            }
+            if (!enabled) return@launch
+            val id = runCatching {
+                com.example.persianfontkeyboard.dictionary.QuickWords.saveFromKeyboard(app, word, scriptName)
+            }.getOrNull()
+            lastGlideSavedId = id
+        }
     }
 
     /** واژه را نویسه‌به‌نویسه (مثل لمس کلیدها) و با یک فاصله درج می‌کند. */
@@ -165,6 +204,9 @@ class CustomKeyboardView @JvmOverloads constructor(
         if (n <= 0) return
         repeat(n) { listener?.onBackspace() }
         insertGlideWord(word)
+        val prev = lastGlideSavedId
+        lastGlideSavedId = null
+        saveQuick(word, prev)
     }
 
     /** بعد از هر کلیدِ نوشتاری (نویسه، فاصله، پاک‌کردن، اینتر) صدا زده می‌شود؛ برای نوار پیشنهاد واژه. */

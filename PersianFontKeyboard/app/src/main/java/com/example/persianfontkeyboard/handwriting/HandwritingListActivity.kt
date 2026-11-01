@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.handwriting
 
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
@@ -93,7 +94,8 @@ class HandwritingListActivity : BaseDictActivity() {
                 }
             }
             val shown = if (q.isEmpty()) items else items.filter {
-                it.term.contains(q, true) || it.farsi.contains(q, true) || it.phonetic.contains(q, true)
+                it.term.contains(q, true) || it.farsi.contains(q, true) || it.phonetic.contains(q, true) ||
+                    it.phonemic.contains(q, true)
             }
             render(shown)
         }
@@ -114,8 +116,14 @@ class HandwritingListActivity : BaseDictActivity() {
         }
         for (h in items) {
             val card = card()
-            card.addView(label(h.term, 18f, bold = true))
+            // املای واژه با فونت پیش‌فرض اپلیکیشن
+            card.addView(label(h.term, 20f).apply {
+                typeface = glyphTypeface
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            })
             if (h.farsi.isNotBlank()) card.addView(label(h.farsi, 13f, secondary = true), lp(1))
+            val latinLine = listOf(h.phonetic, h.phonemic).filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (latinLine.isNotBlank()) card.addView(label(latinLine, 12f, secondary = true).apply { typeface = Typeface.DEFAULT }, lp(1))
             val hv = HandwritingView(this).apply {
                 useOriginalColors = HandwritingSettings.originalColors(this@HandwritingListActivity)
                 setShape(HandwritingCodec.decode(h.data))

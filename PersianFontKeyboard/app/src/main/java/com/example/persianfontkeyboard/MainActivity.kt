@@ -1020,14 +1020,9 @@ class MainActivity : AppCompatActivity() {
                     )
 
                 R.id.nav_glide_typing -> {
-                    val on = !GlideSettings.enabled(this)
-                    GlideSettings.setEnabled(this, on)
-                    item.isChecked = on
-                    Toast.makeText(
-                        this,
-                        if (on) "تایپ کشیدنی روشن شد: انگشت را روی حرف‌های واژه بکشید" else "تایپ کشیدنی خاموش شد",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // پنجرهٔ تنظیمات: روشن/خاموش، منبع تایپ کشیدنی و ذخیره‌سازی سریع
+                    item.isChecked = GlideSettings.enabled(this)
+                    GlideSettingsDialog.show(this) { item.isChecked = GlideSettings.enabled(this) }
                 }
 
                 R.id.nav_dictionary_hub ->

@@ -223,8 +223,11 @@ class FreeDesignActivity : AppCompatActivity() {
         handwritingMode = intent.hasExtra(EXTRA_HANDWRITING_WORD)
         if (handwritingMode) {
             val hwWord = intent.getStringExtra(EXTRA_HANDWRITING_WORD).orEmpty()
+            // خودِ واژه با فونت پیش‌فرض اپلیکیشن نوشته می‌شود، نه فونت گوشی
             findViewById<TextView>(R.id.freeDesignTitle).text =
-                if (hwWord.isBlank()) "دست‌خط واژه" else "دست‌خط: $hwWord"
+                if (hwWord.isBlank()) "دست‌خط واژه"
+                else com.example.persianfontkeyboard.handwriting.HandwritingUi
+                    .labelWithAppFontWord(this, "دست‌خط: ", hwWord)
             findViewById<ImageButton>(R.id.btnSendHandwriting).apply {
                 visibility = View.VISIBLE
                 setOnClickListener { sendHandwriting() }

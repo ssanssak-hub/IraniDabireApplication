@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -25,7 +26,16 @@ import java.io.File
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientScript
+import com.example.persianfontkeyboard.FreeDesignActivity
+import com.example.persianfontkeyboard.FreeDesignGalleryActivity
 import com.example.persianfontkeyboard.ScriptConverter
+import com.example.persianfontkeyboard.handwriting.HandwritingCodec
+import com.example.persianfontkeyboard.handwriting.HandwritingRepository
+import com.example.persianfontkeyboard.handwriting.HandwritingSettings
+import com.example.persianfontkeyboard.handwriting.HandwritingView
+import com.example.persianfontkeyboard.handwriting.HwOrigin
+import com.example.persianfontkeyboard.handwriting.WordForms
+import com.example.persianfontkeyboard.handwriting.WordOverrides
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -39,6 +49,9 @@ class AddEditWordActivity : BaseDictActivity() {
         const val EXTRA_PHONETIC = "phonetic"
         const val EXTRA_PREFILL_JSON = "prefill_json"
         const val EXTRA_SCRIPT_INDEX = "script_index"
+        /** پیش‌پر کردن خط (متن) و زبان؛ برای تکمیل واژگان سریع. */
+        const val EXTRA_SCRIPT_TEXT = "script_text"
+        const val EXTRA_LANG_ID = "lang_id"
         private const val PREFS = "dictionary_prefs"
     }
 
@@ -62,6 +75,30 @@ class AddEditWordActivity : BaseDictActivity() {
     private lateinit var imageBox: EditText
     private lateinit var iranianBox: EditText
     private lateinit var showIranianCheck: CheckBox
+
+    // نگارش لاتین / عربی (فونت گوشی)، واج‌نویسی لاتین (فونت گوشی) و دست‌خط واژه
+    private lateinit var latinBox: EditText
+    private lateinit var arabicBox: EditText
+    private lateinit var phonemicBox: EditText
+    private lateinit var hwView: HandwritingView
+    private lateinit var showHandwritingCheck: CheckBox
+    private lateinit var appKeyboard: AppKeyboardAttach
+    private val hwRepo by lazy { HandwritingRepository.get(this) }
+    private var currentHwId: String? = null
+    private var hwChanged = false
+    private val designLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            val data = r.data?.getStringExtra(FreeDesignActivity.EXTRA_HANDWRITING_DATA)
+            if (r.resultCode == RESULT_OK && data != null) setHandwriting(HandwritingCodec.decode(data))
+        }
+    private val galleryLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            val path = r.data?.getStringExtra(FreeDesignActivity.EXTRA_PROJECT)
+            if (r.resultCode == RESULT_OK && path != null) {
+                val s = HandwritingCodec.fromProjectDir(File(path))
+                if (s == null) toast("در این طراحی ضربهٔ قلمی پیدا نشد.") else setHandwriting(s)
+            }
+        }
 
     // منبع واژه (کتاب + صفحه + پیوند به کتابخانه) و هم‌ریشه‌ها
     private lateinit var sourceBookBox: EditText
@@ -153,6 +190,16 @@ class AddEditWordActivity : BaseDictActivity() {
         imageBox = input("نشانی تصویر مرتبط (https، اختیاری)")
         // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه نمایش داده می‌شود
         iranianBox = input("نگارش با دبیرهٔ ایرانی (اختیاری)").apply { textSize = 22f; typeface = glyphTypeface }
+        // لاتین، عربی و واج‌نویسی: با فونت پیش‌فرض گوشی
+        latinBox = input("نگارش به خط لاتین (اختیاری؛ خالی = خودکار)").apply { typeface = Typeface.DEFAULT }
+        arabicBox = input("نگارش به خط عربی (اختیاری؛ خالی = خودکار)").apply { typeface = Typeface.DEFAULT }
+        phonemicBox = input("واج‌نویسی با خط لاتین (اختیاری)").apply { typeface = Typeface.DEFAULT }
+        showHandwritingCheck = CheckBox(this).apply {
+            text = "نمایش دست‌خط کنار آیکون بلندگو در کادر این واژه"
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = true
+        }
         showIranianCheck = CheckBox(this).apply {
             text = "نمایش نگارش دبیرهٔ ایرانی همراه این واژه"
             textSize = 12.5f
@@ -160,14 +207,20 @@ class AddEditWordActivity : BaseDictActivity() {
             isChecked = true
         }
 
-        val appKeyboard = AppKeyboardAttach(
+        appKeyboard = AppKeyboardAttach(
             this, root,
             listOf(
                 termBox, farsiBox, englishBox, phoneticBox, scriptBox,
                 etymologyBox, notesBox, examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox,
-                audioBox, imageBox, iranianBox
+                audioBox, imageBox, iranianBox, latinBox, arabicBox, phonemicBox
             )
         )
+        // کیبورد اپلیکیشن با باز شدن، اول خطِ همین واژه را نشان می‌دهد
+        scriptBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = appKeyboard.preferScript(s?.toString()?.trim())
+        })
         content.addView(appKeyboard.toggleButton(), lp(0))
         field("ذخیره در دیکشنری", dictSpinner, 10)
         field("زبان *", langSpinner)
@@ -195,6 +248,36 @@ class AddEditWordActivity : BaseDictActivity() {
         field("نگارش با دبیرهٔ ایرانی", iranianBox)
         content.addView(button("کپی از آوانگاری", filled = false) { iranianBox.setText(phoneticBox.text) }, lp(4))
         content.addView(showIranianCheck, lp(2))
+        field("نگارش به خط لاتین", latinBox)
+        field("نگارش به خط عربی", arabicBox)
+        content.addView(button("پر کردن خودکار نگارش‌های خالی از روی واژه", filled = false) { fillWritingsAuto() }, lp(4))
+        field("واج‌نویسی (با خط لاتین)", phonemicBox)
+
+        // ─── دست‌خط واژه (برای واژهٔ تازه و واژه‌های ساخته‌شده) ───
+        content.addView(label("دست‌خط واژه", 11.5f, secondary = true), lp(12))
+        hwView = HandwritingView(this).apply {
+            placeholder = "هنوز دست‌خطی نیست؛ «نوشتن با طراحی آزاد» را بزنید"
+            useOriginalColors = HandwritingSettings.originalColors(this@AddEditWordActivity)
+            background = roundBg(color(com.example.persianfontkeyboard.R.attr.appSurface), color(com.example.persianfontkeyboard.R.attr.appSecondaryText), 12)
+            setOnClickListener { play() }
+        }
+        content.addView(hwView, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(3) })
+        val hwRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        hwRow1.addView(button("✍ نوشتن با طراحی آزاد") { openFreeDesign() }, LinearLayout.LayoutParams(0, -2, 1f))
+        hwRow1.addView(button("▶ پخش", filled = false) { hwView.play() }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(hwRow1, lp(4))
+        val hwRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        hwRow2.addView(button("📂 از طراحی ذخیره‌شده", filled = false) { pickFromGallery() }, LinearLayout.LayoutParams(0, -2, 1f))
+        hwRow2.addView(button("🗑 پاک کردن", filled = false) { setHandwriting(null) }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(hwRow2, lp(0))
+        content.addView(showHandwritingCheck, lp(2))
+        content.addView(
+            label(
+                "دست‌خط اسکن و به‌صورت شکل برداری ذخیره می‌شود (نه عکس) و با رنگ تم برنامه نمایش داده می‌شود.",
+                10.5f, secondary = true
+            ),
+            lp(2)
+        )
         field("ترجمهٔ انگلیسی", englishBox)
         field("نوع واژه", posSpinner)
         field("ریشه‌شناسی", etymologyBox)
@@ -335,6 +418,15 @@ class AddEditWordActivity : BaseDictActivity() {
             imageBox.setText(w.imageUrl)
             iranianBox.setText(w.iranianWriting)
             showIranianCheck.isChecked = w.showIranian
+            latinBox.setText(w.latinWriting)
+            arabicBox.setText(w.arabicWriting)
+            phonemicBox.setText(w.phonemic)
+            showHandwritingCheck.isChecked = w.showHandwriting
+            // دست‌خطِ این واژه (اگر دارد) برای ویرایش یا افزودن دست‌خط تازه
+            runSafely { hwRepo.forWord(w) }.getOrNull()?.let { h ->
+                currentHwId = if (h.origin == HwOrigin.MINE) h.id else null
+                HandwritingCodec.decode(h.data)?.let { hwView.setShape(it) }
+            }
             fillSourceAndCognates(w)
             val auto = TextNormalizer.autoTerms(w).toSet()
             keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
@@ -357,6 +449,14 @@ class AddEditWordActivity : BaseDictActivity() {
                     fillFrom(pre)
                     submitCheck.isChecked = true
                 }
+            }
+            intent.getStringExtra(EXTRA_LANG_ID)?.takeIf { it.isNotBlank() }?.let { id ->
+                val li = LanguageCatalog.all.indexOfFirst { it.id == id }
+                if (li >= 0) langSpinner.setSelection(li)
+            }
+            intent.getStringExtra(EXTRA_SCRIPT_TEXT)?.takeIf { it.isNotBlank() }?.let { t ->
+                scriptBox.setText(t)
+                selectedScript = AncientScript.values().firstOrNull { it.title == t }
             }
             val si = intent.getIntExtra(EXTRA_SCRIPT_INDEX, -1)
             val all = AncientScript.values()
@@ -585,6 +685,10 @@ class AddEditWordActivity : BaseDictActivity() {
         imageBox.setText(w.imageUrl)
         iranianBox.setText(w.iranianWriting)
         showIranianCheck.isChecked = w.showIranian || w.iranianWriting.isBlank()
+        latinBox.setText(w.latinWriting)
+        arabicBox.setText(w.arabicWriting)
+        phonemicBox.setText(w.phonemic)
+        showHandwritingCheck.isChecked = w.showHandwriting
         fillSourceAndCognates(w)
         selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
         pendingCustom = w.customValues()
@@ -661,6 +765,84 @@ class AddEditWordActivity : BaseDictActivity() {
         }
     }
 
+    // ------------------------------------------------------------------ دست‌خط واژه
+
+    private fun setHandwriting(s: com.example.persianfontkeyboard.handwriting.HandwritingShape?) {
+        hwView.setShape(s)
+        hwChanged = true
+        if (s != null) hwView.play(1200)
+    }
+
+    private fun openFreeDesign() {
+        if (!HandwritingSettings.allowFreeDesign(this)) {
+            toast("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.")
+            return
+        }
+        val term = termBox.text.toString().trim()
+        if (term.isEmpty()) {
+            toast("اول واژه را بنویسید.")
+            return
+        }
+        val i = Intent(this, FreeDesignActivity::class.java)
+            .putExtra(FreeDesignActivity.EXTRA_HANDWRITING_WORD, term)
+        hwView.getShape()?.let { i.putExtra(FreeDesignActivity.EXTRA_HANDWRITING_PRELOAD, HandwritingCodec.encode(it)) }
+        designLauncher.launch(i)
+    }
+
+    private fun pickFromGallery() {
+        if (!HandwritingSettings.allowFreeDesign(this)) {
+            toast("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.")
+            return
+        }
+        galleryLauncher.launch(Intent(this, FreeDesignGalleryActivity::class.java))
+    }
+
+    /** دست‌خط فرم را (در صورت تغییر) به همین واژه وصل می‌کند؛ با «پاک کردن»، دست‌خط خودِ کاربر حذف می‌شود. */
+    private suspend fun saveHandwriting(word: WordEntity, langId: String) {
+        if (!hwChanged) return
+        val shape = hwView.getShape()
+        val existing = currentHwId
+        if (shape == null) {
+            if (existing != null) {
+                runSafely { hwRepo.delete(existing) }
+                currentHwId = null
+            }
+            return
+        }
+        runSafely {
+            val info = WordForms.resolve(this, word.term, word.script, word.language, word)
+                .let { base ->
+                    com.example.persianfontkeyboard.handwriting.WordInfo(
+                        base.term, base.scriptTitle, base.ancient, base.latin, base.arabic, base.irani,
+                        base.languageName, word.phonetic.ifBlank { base.phoneticLatin }, base.dictionaryName,
+                        word.farsi, word.english, word.partOfSpeech, word, word.phonemic
+                    )
+                }
+            val h = hwRepo.saveMine(
+                existing, info, HandwritingCodec.encode(shape), langId,
+                WordOverrides(word.latinWriting, word.arabicWriting, word.iranianWriting)
+            )
+            // پیوند با واژه (wordId) و نام دیکشنری
+            hwRepo.update(h.copy(wordId = word.id, dictionaryName = info.dictionaryName))
+            currentHwId = h.id
+        }
+    }
+
+    /** نگارش‌های خالی (لاتین، عربی، دبیرهٔ ایرانی) را از روی واژه و خط آن پر می‌کند؛ پس از آن قابل ویرایش‌اند. */
+    private fun fillWritingsAuto() {
+        val term = termBox.text.toString().trim()
+        if (term.isEmpty()) { toast("اول واژه را بنویسید."); return }
+        val langId = LanguageCatalog.all.getOrNull(langSpinner.selectedItemPosition)?.id.orEmpty()
+        lifecycleScope.launch {
+            val info = runSafely { WordForms.resolve(this@AddEditWordActivity, term, scriptBox.text.toString().trim(), langId) }
+                .getOrElse { toast("تبدیل ممکن نشد."); return@launch }
+            if (latinBox.text.isBlank()) latinBox.setText(info.latin)
+            if (arabicBox.text.isBlank()) arabicBox.setText(info.arabic)
+            if (iranianBox.text.isBlank()) iranianBox.setText(info.irani)
+            toast("نگارش‌های خالی پر شد؛ اگر اشتباه بود خودتان تصحیح کنید.")
+        }
+    }
+
     private fun csv(box: EditText): List<String> =
         box.text.toString().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -714,6 +896,10 @@ class AddEditWordActivity : BaseDictActivity() {
             audioPath = old?.audioPath.orEmpty(),
             iranianWriting = iranianBox.text.toString().trim(),
             showIranian = showIranianCheck.isChecked,
+            latinWriting = latinBox.text.toString().trim(),
+            arabicWriting = arabicBox.text.toString().trim(),
+            phonemic = phonemicBox.text.toString().trim(),
+            showHandwriting = showHandwritingCheck.isChecked,
             sourceBook = sourceBookBox.text.toString().trim(),
             sourceKey = if (sourceBookBox.text.isNullOrBlank()) "" else sourceKey,
             sourcePage = sourcePageBox.text.toString().trim().toIntOrNull()?.coerceIn(0, 100000) ?: 0,
@@ -758,6 +944,10 @@ class AddEditWordActivity : BaseDictActivity() {
         }
         repo.saveWord(word)
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last_language", langId).apply()
+        saveHandwriting(word, langId)
+        // واژهٔ کامل شد: نسخهٔ ناقصش در «واژگان سریع» دیگر لازم نیست
+        runSafely { QuickWords.deleteByTermKey(this, word.termKey) }
+        com.example.persianfontkeyboard.SwipeLexicon.ensureLoaded(this, force = true)
 
         if (submitCheck.isChecked && submitCheck.isEnabled) {
             val admin = AuthRepository.isAdmin()

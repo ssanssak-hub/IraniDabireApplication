@@ -89,6 +89,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("📖", "کتابخانه اپلیکیشن", "مطالعهٔ کتاب‌ها و جزوه‌های PDF دبیره‌ها با هایلایت مجازی و ذخیرهٔ آخرین صفحه") {
             startActivity(com.example.persianfontkeyboard.library.presentation.LibraryActivity.intent(this))
         }
+        tile("⚡", "واژگان سریع ذخیره‌شده", "واژه‌هایی که با تایپ کشیدنی ذخیره شده‌اند؛ تکمیل و ثبت در دیکشنری من") {
+            startActivity(Intent(this, QuickWordsActivity::class.java))
+        }
         tile("➕", "ساخت دیکشنری جدید", "دیکشنری شخصی خودتان را بسازید و واژه اضافه کنید") {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)

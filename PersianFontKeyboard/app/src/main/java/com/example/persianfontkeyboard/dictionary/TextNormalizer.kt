@@ -58,6 +58,9 @@ object TextNormalizer {
         addAll(w.english)
         addAll(w.phonetic)
         addWhole(w.iranianWriting)
+        addAll(w.phonemic)
+        addWhole(w.latinWriting)
+        addWhole(w.arabicWriting)
         w.synonyms.forEach { addAll(it) }
         w.tags.forEach { addWhole(it) }
         w.cognateList().forEach { addWhole(it.form) }

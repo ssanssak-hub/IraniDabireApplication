@@ -102,7 +102,15 @@ data class WordEntity(
     val sourceKey: String = "",
     val sourcePage: Int = 0,
     /** شکل‌های هم‌ریشه در زبان‌ها/دوره‌های دیگر (JSON: [{language,form,note}]). */
-    val cognates: String = ""
+    val cognates: String = "",
+    /** نگارش لاتین واژه (ویرایش‌شده توسط کاربر)؛ خالی = خودکار. با فونت پیش‌فرض گوشی نمایش داده می‌شود. */
+    val latinWriting: String = "",
+    /** نگارش عربی/فارسی واژه (ویرایش‌شده توسط کاربر)؛ خالی = خودکار. با فونت پیش‌فرض گوشی نمایش داده می‌شود. */
+    val arabicWriting: String = "",
+    /** واج‌نویسی با خط لاتین؛ با فونت پیش‌فرض گوشی نمایش داده می‌شود و کنار آوانگاری می‌آید. */
+    val phonemic: String = "",
+    /** آیا دست‌خط واژه (اگر دارد) کنار آیکون بلندگو در کادر واژه نمایش داده شود؟ */
+    val showHandwriting: Boolean = true
 ) {
     /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
     fun remoteDocId(): String? =
@@ -361,9 +369,22 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE words ADD COLUMN latinWriting TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN arabicWriting TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN phonemic TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN showHandwriting INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE handwritings ADD COLUMN phonemic TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE handwritings ADD COLUMN latinWriting TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE handwritings ADD COLUMN arabicWriting TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE handwritings ADD COLUMN iranianWriting TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
-    entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class, HandwritingEntity::class],
-    version = 6,
+    entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class, HandwritingEntity::class, QuickWordEntity::class],
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -371,6 +392,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
     abstract fun dictionaryDao(): DictionaryDao
     abstract fun wordDao(): WordDao
     abstract fun handwritingDao(): HandwritingDao
+    abstract fun quickWordDao(): QuickWordDao
 
     companion object {
         @Volatile
@@ -382,7 +404,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
                     // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
                     .addCallback(object : RoomDatabase.Callback() {

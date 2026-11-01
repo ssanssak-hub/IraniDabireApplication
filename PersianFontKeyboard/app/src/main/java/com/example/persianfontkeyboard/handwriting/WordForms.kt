@@ -28,7 +28,24 @@ class WordInfo(
     val farsi: String,
     val english: String,
     val partOfSpeech: String,
-    val word: WordEntity?
+    val word: WordEntity?,
+    /** واج‌نویسی با خط لاتین (با فونت پیش‌فرض گوشی نمایش داده شود). */
+    val phonemic: String = ""
+) {
+    /** مقدارهای ویرایش‌شدهٔ کاربر را جای مقدارهای خودکار می‌گذارد (مقدار خالی = بدون تغییر). */
+    fun withOverrides(o: WordOverrides, phonemicText: String? = null): WordInfo = WordInfo(
+        term, scriptTitle, ancient,
+        o.latin.ifBlank { latin }, o.arabic.ifBlank { arabic }, o.irani.ifBlank { irani },
+        languageName, phoneticLatin, dictionaryName, farsi, english, partOfSpeech, word,
+        phonemicText ?: phonemic
+    )
+}
+
+/** نگارش‌هایی که کاربر دستی تصحیح کرده؛ خالی = همان نگارش خودکار. */
+data class WordOverrides(
+    val latin: String = "",
+    val arabic: String = "",
+    val irani: String = ""
 )
 
 object WordForms {
@@ -100,6 +117,9 @@ object WordForms {
             }
         }
         if (latin.isBlank() && w != null && hasLatin(w.phonetic)) latin = w.phonetic
+        // نگارش‌هایی که کاربر در دیکشنری تصحیح کرده بر نگارش خودکار پیشی می‌گیرند
+        if (w != null && w.latinWriting.isNotBlank()) latin = w.latinWriting
+        if (w != null && w.arabicWriting.isNotBlank()) arabic = w.arabicWriting
 
         // دبیرهٔ ایرانی: نگارش ثبت‌شده در دیکشنری، وگرنه تبدیل خودکار
         var irani = w?.iranianWriting.orEmpty()
@@ -142,7 +162,8 @@ object WordForms {
             farsi = w?.farsi.orEmpty(),
             english = w?.english.orEmpty(),
             partOfSpeech = w?.partOfSpeech.orEmpty(),
-            word = w
+            word = w,
+            phonemic = w?.phonemic.orEmpty()
         )
     }
 }
