@@ -30,9 +30,10 @@ object DictionaryConnector {
         text: String,
         script: AncientScript,
         mode: Int,
-        simplifyDiphthongs: Boolean = false
+        simplifyDiphthongs: Boolean = false,
+        bookBuiltLetters: Boolean = false
     ): String {
-        if (mode == MODE_RULES || text.isBlank()) return ScriptConverter.convert(text, script, simplifyDiphthongs)
+        if (mode == MODE_RULES || text.isBlank()) return ScriptConverter.convert(text, script, simplifyDiphthongs, bookBuiltLetters)
         val repo = DictionaryRepository.get(ctx)
         repo.ensureSeeded()
         val sb = StringBuilder()
@@ -47,7 +48,7 @@ object DictionaryConnector {
             val tail = if (match != null && match.groupValues[1].isNotEmpty()) match.groupValues[2] else ""
             val hit = repo.lookupToken(core, script)
             val out = when (mode) {
-                MODE_SCRIPT -> hit?.term ?: ScriptConverter.convert(core, script, simplifyDiphthongs)
+                MODE_SCRIPT -> hit?.term ?: ScriptConverter.convert(core, script, simplifyDiphthongs, bookBuiltLetters)
                 MODE_PHONETIC -> hit?.phonetic?.ifBlank { null } ?: core
                 else -> hit?.term ?: core
             }

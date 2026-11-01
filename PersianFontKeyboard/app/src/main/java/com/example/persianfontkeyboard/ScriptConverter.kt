@@ -69,8 +69,9 @@ enum class AncientScript(
         "پهلوی کتابی", true,
         "پهلوی کتابی خطی پیوسته و برآمده از آرامی است که پارسی میانه را در کتاب‌های دینی و ادبی (بیشتر زرتشتی) با آن می‌نوشتند. " +
                 "از راست به چپ نوشته می‌شود و چون چند حرف در آن هم‌ریخت شده‌اند (مثلاً یک شکل برای g و d و y و j)، خواندنش دشوار است. " +
-                "در این برنامه علاوه بر حرف‌های اصلی، چند حرف ساده‌شده برای فارسی (گ، ج، ژ، خ، ف، ی، ه، د) هم از ترکیب یک حرف با یک نشانهٔ نقطه‌ای ساخته شده است. " +
-                "اما در «تبدیل متن» از این حرف‌های مرکب استفاده نمی‌شود و فقط حرف‌های اصلی به کار می‌روند: «خ» با همان حرفی نوشته می‌شود که برای «ء، ا، ه، ح» به کار می‌رود، «ف» با حرف «پ»، «ژ» با حرف «ز» و «ر» با حرف «ل». " +
+                "در این برنامه علاوه بر حرف‌های اصلی، چند حرف ساخته‌شده برای فارسی (ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) هم از ترکیب یک حرف با یک نشانهٔ نقطه‌ای (یا یک نویسهٔ ویژه) ساخته شده است. " +
+                "در «تبدیل متن» به‌طور پیش‌فرض فقط حرف‌های اصلی به کار می‌روند: «خ» با همان حرفی نوشته می‌شود که برای «ء، ا، ه، ح» به کار می‌رود، «ف» با حرف «پ»، «ژ» و «ذ» با حرف «ز» و «ر» با حرف «ل». " +
+                "اگر در «تبدیل متن» گزینهٔ «استفاده از حروف ساخته‌شده» را روشن کنید، به‌جای آن‌ها برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف همان حرف‌های ساخته‌شدهٔ جدول (بخش «حرف‌های ساخته‌شده») نوشته می‌شود؛ «ر» همچنان با لامِذ می‌آید. " +
                 "نشانه‌های این دبیره در فونت برنامه روی جای حرف‌های عبری (و نشانه‌های ترکیبی عبری) ساخته شده‌اند؛ پس نویسهٔ عبری واقعی نیستند." +
                 "در این اپلیکیشن تلاش شده هم پهلوی نسخی/کتابی بصورت دستورمند و هم به گونه آزاد پشتیبانی شود گرچه گونه دیتور من. بصورت کامل همه نگاره های نویسه پهلوی نسخی را پشتیبانی نمیکند برای این کار از نشانه های دستی و حالت بی دستور بکار ببرید. در این اپلیکشین پهلوی نسخی با دو گونه نگاره نمایش پاده شده است."
     ),
@@ -334,8 +335,16 @@ object ScriptConverter {
      * [simplifyDiphthongs] فقط برای دبیره ایرانی کاربرد دارد: اگر true باشد مصوت‌های مرکب (ei/ey، ai/ay، aw، əw)
      * با همان حالت نوشته‌شده (دو کاراکتر جدا) می‌آیند، نه به‌صورت کاراکتر یگانهٔ E/J/ν/M. پیش‌فرض false است
      * تا بقیهٔ بخش‌های برنامه مثل پیش از این رفتار کنند.
+     *
+     * [bookBuiltLetters] فقط برای پهلوی کتابی کاربرد دارد: اگر true باشد، به‌جای حرف اصلی هم‌ریخت، حرف‌های ساخته‌شدهٔ
+     * جدول آموزشی (ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) نوشته می‌شوند. پیش‌فرض false است تا رفتار پیشین بماند.
      */
-    fun convert(text: String, script: AncientScript, simplifyDiphthongs: Boolean = false): String {
+    fun convert(
+        text: String,
+        script: AncientScript,
+        simplifyDiphthongs: Boolean = false,
+        bookBuiltLetters: Boolean = false
+    ): String {
         if (text.isEmpty()) return ""
         // حرف‌های دقیق دبیره ایرانی (yˠ ʌ d͡z t͡s ...) فقط در تبدیل لاتین ⇄ ایرانی کاربرد دارند؛
         // برای دبیره‌های دیگر همان حرف معمولی (y، ā، j، č) به کار می‌رود.
@@ -357,8 +366,8 @@ object ScriptConverter {
             )
             AncientScript.BOOK_PAHLAVI -> convertMixed(
                 prepared,
-                persian = { bookPersian(it) },
-                latin = { bookLatin(it) },
+                persian = { bookPersian(it, bookBuiltLetters) },
+                latin = { bookLatin(it, bookBuiltLetters) },
                 space = { " " },
                 other = { it.toString() },
                 extraLatin = { it in BOOK_EXTRA_LATIN }
@@ -471,7 +480,8 @@ object ScriptConverter {
 
     /**
      * فقط حرف‌هایی که کاربر ✓ زده در تبدیل می‌آیند. حرف‌های مرکب (حرف + نشانه)، U+05F2 و نشانه‌های ✓‌نخورده
-     * در تبدیل به کار نمی‌روند. از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود (واو U+05D4، تاو U+05D7، سامخ U+05DD).
+     * به‌طور پیش‌فرض در تبدیل به کار نمی‌روند؛ مگر اینکه گزینهٔ «استفاده از حروف ساخته‌شده» روشن باشد
+     * (آن‌وقت [BOOK_BUILT] جای این جدول را برای ی گ خ ژ ذ ه ح د ج ف می‌گیرد). از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود (واو U+05D4، تاو U+05D7، سامخ U+05DD).
      * به‌جای حرف مرکب، حرف اصلی هم‌شکل می‌آید: خ ← الف (مثل ء ا ه ح)، ف ← پ، ژ ← ز، ر ← ل.
      * پس کلیدهای X و F و ZH و R هم‌اکنون به حرف اصلی خودشان می‌روند (X ← U+05D0، F ← پ، ZH ← زَین، R ← لامِذ).
      */
@@ -497,6 +507,37 @@ object ScriptConverter {
         "SH" to "\u05E0",  // šīn: ش sh š
         "GH" to "\u05E4"   // ghīmēl: غ ق gh q
     )  // توجه: ZH و F کلید جدا ندارند؛ ژ با Z (ز) و ف با P (پ) نوشته می‌شوند
+
+    /**
+     * حرف‌های ساخته‌شده (حرف + نشانه) از بخش «حرف‌های ساخته‌شده» جدول آموزشی پهلوی کتابی.
+     * فقط وقتی گزینهٔ «استفاده از حروف ساخته‌شده» روشن باشد به‌جای [BOOK_LETTERS] می‌آیند.
+     *  ی = U+05E5+U+05C5 | ه ح = U+05D0+U+059B | د = U+05F2 | خ = U+05D0+U+0597 | ج = U+05E5+U+05B4
+     *  ژ = U+05D5+U+0592 | گ = U+05E5+U+0594 | ف = U+05DE+U+0597 | ذ = U+05E5+U+0597
+     */
+    private val BOOK_BUILT: Map<String, String> = mapOf(
+        "Y" to "\u05E5\u05C5",
+        "H" to "\u05D0\u059B",
+        "D" to "\u05F2",
+        "X" to "\u05D0\u0597",
+        "J" to "\u05E5\u05B4",
+        "ZH" to "\u05D5\u0592",
+        "G" to "\u05E5\u0594",
+        "F" to "\u05DE\u0597",
+        "DH" to "\u05E5\u0597"
+    )
+
+    /** در حالت حروف ساخته‌شده، این حرف‌های فارسی کلید دیگری می‌گیرند (ژ، ذ و ف دیگر با ز و پ نوشته نمی‌شوند). */
+    private val BOOK_PERSIAN_BUILT: Map<Char, String> = mapOf(
+        'ژ' to "ZH", 'ذ' to "DH", 'ف' to "F"
+    )
+
+    /** همین برای حرف‌های لاتینِ تک‌نویسه. */
+    private val BOOK_LATIN_BUILT: Map<Char, String> = mapOf(
+        'f' to "F", 'ž' to "ZH", 'ð' to "DH", 'δ' to "DH", 'ḏ' to "DH"
+    )
+
+    private fun bookGlyph(key: String, built: Boolean): String? =
+        (if (built) BOOK_BUILT[key] else null) ?: BOOK_LETTERS[key]
 
     private val BOOK_PERSIAN: Map<Char, String> = mapOf(
         'ا' to "A", 'آ' to "A", 'ء' to "A",
@@ -526,17 +567,18 @@ object ScriptConverter {
 
     private const val BOOK_EXTRA_LATIN = "\u2018ʻġğḍẓżḏðĠĞḌẒŻḎÐ"
 
-    private fun bookPersian(word: String): String {
+    private fun bookPersian(word: String, built: Boolean = false): String {
         val sb = StringBuilder()
         for (raw in word) {
             if (isMark(raw)) continue
-            val key = BOOK_PERSIAN[normalize(raw)]
-            sb.append(if (key == null) raw.toString() else BOOK_LETTERS[key] ?: raw.toString())
+            val c = normalize(raw)
+            val key = (if (built) BOOK_PERSIAN_BUILT[c] else null) ?: BOOK_PERSIAN[c]
+            sb.append(if (key == null) raw.toString() else bookGlyph(key, built) ?: raw.toString())
         }
         return sb.toString()
     }
 
-    private fun bookLatin(raw: String): String {
+    private fun bookLatin(raw: String, built: Boolean = false): String {
         val s = raw.lowercase(Locale.ROOT)
         val sb = StringBuilder()
         var i = 0
@@ -549,16 +591,18 @@ object ScriptConverter {
                 two == "sh" -> { key = "SH"; n = 2 }
                 two == "kh" -> { key = "X"; n = 2 }
                 two == "gh" -> { key = "GH"; n = 2 }
-                two == "zh" -> { key = "Z"; n = 2 }
+                two == "zh" -> { key = if (built) "ZH" else "Z"; n = 2 }
+                // th و dh (ذ) فقط در حالت حروف ساخته‌شده یک حرف حساب می‌شوند؛ وگرنه t و h جدا می‌مانند
+                built && (two == "th" || two == "dh") -> { key = "DH"; n = 2 }
                 two == "ch" -> { key = "C"; n = 2 }
                 two == "aa" -> { key = "A"; n = 2 }
                 two == "ii" -> { key = "Y"; n = 2 }
                 two == "ee" -> { key = "E"; n = 2 }
                 two == "oo" || two == "uu" -> { key = "W"; n = 2 }
-                else -> key = BOOK_LATIN[ch]
+                else -> key = (if (built) BOOK_LATIN_BUILT[ch] else null) ?: BOOK_LATIN[ch]
             }
             // نویسه‌ای که حرف اصلی ندارد همان‌طور که تایپ شده می‌ماند
-            if (key != null) sb.append(BOOK_LETTERS[key] ?: raw.substring(i, i + n))
+            if (key != null) sb.append(bookGlyph(key, built) ?: raw.substring(i, i + n))
             i += n
         }
         return sb.toString()
@@ -888,13 +932,13 @@ object ScriptConverter {
 
         add(0x05C6, "—", "—", "گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no",
             "حرف‌های اصلی (بلوک عبری)")
-        add(0x05D0, "h ' ’ kh x", "ه ح ا ء خ", "اَلِف / aleph — $yes (خ هم با همین حرف نوشته می‌شود)")
+        add(0x05D0, "h ' ’ kh x", "ه ح ا ء خ", "اَلِف / aleph — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ه ح خ هم با همین حرف نوشته می‌شوند)")
         add(0x05D1, "b", "ب", "بِت / bet — $yes")
         add(0x05D2, "g d y j", "گ د ج ی", "گیمِل کهن / informal gimel — $no (برای g d y j گیمل کهن به کار می‌رود)")
         add(0x05D3, "e E", "—", "هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes")
         add(0x05D4, "w v n ‘", "و ن ع", "واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل؛ «ر» دیگر با این حرف نوشته نمی‌شود، با لامِذ می‌آید)")
         add(0x05F3, "w v n ‘", "و ن ع", "واو / wāw — $yes (حالت خوش نویسی-هنری)")
-        add(0x05D5, "z zh ž", "ز ژ ظ ذ ض", "زَین / zayin — $yes (ژ هم با همین حرف نوشته می‌شود)")
+        add(0x05D5, "z zh ž", "ز ژ ظ ذ ض", "زَین / zayin — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ژ و ذ هم با همین حرف نوشته می‌شوند)")
         add(0x05D6, "h", "ه ح", "الف ^ دار / aleph ^ — ویژهٔ ه ح h؛ هم‌ارز U+05D0 + U+059A؛ $no (ترکیب جایش می‌آید)")
         add(0x05D7, "t", "ت ط", "تاو / taw — $yes (نخستینِ دو نشانهٔ هم‌شکل)")
         add(0x05D8, "y i", "ی", "گیمل دو نقطه / gimel double dots — هم‌ارز U+05E5 + U+05C5؛ $no (ترکیب جایش می‌آید)")
@@ -903,7 +947,7 @@ object ScriptConverter {
         add(0x05DB, "m q", "م ق", "مِم / mēm — $yes (برای م؛ ق و q با غیمِل نوشته می‌شود)")
         add(0x05DC, "w v n ‘", "و ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
         add(0x05DD, "s θ", "س ص ث", "سامِخ / sāmekh — $yes (نخستینِ دو نشانهٔ هم‌شکل)")
-        add(0x05DE, "p f", "پ ف", "پِ / pē — $yes (ف هم با همین حرف نوشته می‌شود)")
+        add(0x05DE, "p f", "پ ف", "پِ / pē — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ف هم با همین حرف نوشته می‌شود)")
         add(0x05DF, "c ç", "چ", "صادِ / ṣādē — $yes")
         add(0x05F4, "c ç", "چ", "صادِ / ṣādē — $yes (شکل دیکری از حرف صاد)")
         add(0x05E0, "sh š", " ش", "شین کهن / šīn — $yes")
@@ -911,7 +955,7 @@ object ScriptConverter {
         add(0x05E2, "w v n ‘", "و ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
         add(0x05E3, "sh š", "ش", "شین نو / informal šīn — بیشتر در خوشنویسی و زیبایی؛ $no")
         add(0x05E4, "gh q g", "غ ق", "غیمِل / ghīmēl — همان ک / k کهن هم هست؛ $yes (برای غ ق gh q)")
-        add(0x05E5, "g d y j", "گ د ج ی", "گیمِل نو / new gimel — $yes (برای گ د ج ی)")
+        add(0x05E5, "g d y j", "گ د ج ی", "گیمِل نو / new gimel — $yes (برای گ د ج ی؛ با گزینهٔ «استفاده از حروف ساخته‌شده»، این چهار حرف به‌جایش حرف ساخته‌شدهٔ خودشان را می‌گیرند)")
         add(0x05E6, "l", "ل", "لامِذ فرعی ۱ / stroked lāmedh — غیررسمی؛ $no")
         add(0x05E7, "s θ", "س ص ث", "سامِخ فرعی / second sāmekh — هم‌شکل سامِخ؛ $no")
         add(0x05E8, "—", "—", "بی‌نام / unnamed — بدون کاربرد؛ $no")
@@ -921,32 +965,32 @@ object ScriptConverter {
         add(0x05C0, "l", "ل", "لامِذ فرعی ۳ / stroked-curled lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
         add(0x05F1, "l", "ل", "لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no")
         add(0x05C3, "Y", "إ(ـِ)", "گیمل جدا / separated gimel— کاربرد برای حرف ī؛ همان کسره نقش نمای اضافه است؛ $no")
-        e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ $no"))
+        e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ فقط با گزینهٔ «استفاده از حروف ساخته‌شده» در تبدیل می‌آید"))
 
-        val noComp = "حرف مرکب؛ در تبدیل متن از حروف مرکب استفاده نمی‌شود"
+        val opt = "✓ در تبدیل، فقط با گزینهٔ «استفاده از حروف ساخته‌شده»"
         fun built(base: Int, mk: Int, latin: String, fa: String, note: String, section: String? = null) {
             val seq = String(Character.toChars(base)) + String(Character.toChars(mk))
             e.add(AlphaEntry(base, latin, fa, note, seq = seq, section = section))
         }
-        built(0x05E5, 0x05C5, "y i", "ی", "U+05E5 + U+05C5 — هم‌ارز U+05D8 (tet)؛ $noComp",
-            "حرف‌های ساخته‌شده (حرف + نشانه) — در تبدیل متن از حروف مرکب استفاده نمی‌شود")
-        built(0x05D0, 0x059B, "h", "ه ح", "U+05D0 + U+059B — هم‌ارز U+05D6 (zayin)؛ $noComp (به‌جایش U+05D0 نوشته می‌شود)")
-        e.add(AlphaEntry(0x05F2, "d", "د", "U+05F2 (yiddishdoubleyod)؛ $no"))
-        built(0x05D0, 0x0597, "kh x", "خ", "U+05D0 + U+0597؛ $noComp (در تبدیل، «خ» با همان حرفی نوشته می‌شود که برای ء ا ه ح به کار می‌رود: U+05D0)")
-        built(0x05E5, 0x05B4, "j", "ج", "U+05E5 + U+05B4؛ $noComp (به‌جایش U+05E5 نوشته می‌شود)")
-        built(0x05D5, 0x0592, "zh ž", "ژ", "U+05D5 + U+0592؛ $noComp (در تبدیل، «ژ» با همان حرف «ز» نوشته می‌شود: U+05D5)")
-        built(0x05E5, 0x0594, "g", "گ", "U+05E5 + U+0594؛ $noComp (به‌جایش U+05E5 نوشته می‌شود)")
-        built(0x05DE, 0x0597, "f", "ف", "U+05DE + U+0597؛ $noComp (در تبدیل، «ف» با همان حرف «پ» نوشته می‌شود: U+05DE)")
-        built(0x05E5, 0x0597, "th/dh", "ذ", "U+05E5 + U+0597؛ $noComp")
-        // حرف مرکب تازه: برای نوشتن آن باید دو حرف ק + מ پشت‌سر هم نوشته شود (با فونت پیش‌فرض اپلیکیشن دیده می‌شود)
+        built(0x05E5, 0x05C5, "y i", "ی", "ی — U+05E5 + U+05C5 (هم‌ارز U+05D8)؛ $opt؛ بدون گزینه، ی با U+05E5 نوشته می‌شود",
+            "حرف‌های ساخته‌شده (حرف + نشانه) — فقط با گزینهٔ «استفاده از حروف ساخته‌شده» در تبدیل متن می‌آیند")
+        built(0x05D0, 0x059B, "h", "ه ح", "ه و ح — U+05D0 + U+059B (هم‌ارز U+05D6)؛ $opt؛ بدون گزینه، با U+05D0 نوشته می‌شوند")
+        e.add(AlphaEntry(0x05F2, "d", "د", "د — U+05F2 (یک نویسهٔ یگانه)؛ $opt؛ بدون گزینه، د با U+05E5 نوشته می‌شود"))
+        built(0x05D0, 0x0597, "kh x", "خ", "خ — U+05D0 + U+0597؛ $opt؛ بدون گزینه، با U+05D0 نوشته می‌شود")
+        built(0x05E5, 0x05B4, "j", "ج", "ج — U+05E5 + U+05B4؛ $opt؛ بدون گزینه، با U+05E5 نوشته می‌شود")
+        built(0x05D5, 0x0592, "zh ž", "ژ", "ژ — U+05D5 + U+0592؛ $opt؛ بدون گزینه، با «ز» (U+05D5) نوشته می‌شود")
+        built(0x05E5, 0x0594, "g", "گ", "گ — U+05E5 + U+0594؛ $opt؛ بدون گزینه، با U+05E5 نوشته می‌شود")
+        built(0x05DE, 0x0597, "f", "ف", "ف — U+05DE + U+0597؛ $opt؛ بدون گزینه، با «پ» (U+05DE) نوشته می‌شود")
+        built(0x05E5, 0x0597, "th dh ð", "ذ", "ذ — U+05E5 + U+0597؛ $opt (در لاتین th و dh و ð)؛ بدون گزینه، با «ز» (U+05D5) نوشته می‌شود")
+        // حرف ساخته‌شدهٔ دستی: برای نوشتن آن باید دو حرف ק + מ پشت‌سر هم نوشته شود (با فونت پیش‌فرض اپلیکیشن دیده می‌شود)
         e.add(
             AlphaEntry(
                 0x05E7, "—", "—",
-                "برای نوشتن این حرف باید این دو حرف را بنویسید: \u05E7 + \u05DE (U+05E7 + U+05DE)؛ $noComp",
+                "برای نوشتن این حرف باید این دو حرف را بنویسید: \u05E7 + \u05DE (U+05E7 + U+05DE)؛ $no",
                 seq = "\u05E7\u05DE"
             )
         )
-        
+
         mark(0x05BA, "تک نقطه بالا (۱) — U+05BA؛ نشانهٔ ساخت دستی؛ $no", "نشانه‌های دستی برای ساخت حرف‌های نو")
         mark(0x0597, "تک نقطه بالا (۲) — U+0597؛ نشانهٔ ساخت دستی؛ $no")
         mark(0x05B9, "دو نقطه بالا (۱) — U+05B9؛ نشانهٔ ساخت دستی؛ $no")

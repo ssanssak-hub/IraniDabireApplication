@@ -60,6 +60,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val KEY_FILTER_SOURCE = "filter_source_text"
         private const val KEY_LAST_SCRIPT = "last_script_index"
         private const val KEY_SIMPLIFY_DIPHTHONGS = "irani_simplify_diphthongs"
+        private const val KEY_BOOK_BUILT_LETTERS = "book_pahlavi_built_letters"
         private const val KEY_TEXT_SIZE = "converter_text_size_sp"
         private const val KEY_INPUT_APP_FONT = "input_use_app_font"
         private const val KEY_LIVE_ON = "live_translate_on"
@@ -86,6 +87,11 @@ class ScriptConverterActivity : AppCompatActivity() {
     // گزینهٔ «ساده‌سازی مصوت‌های مرکب» (فقط وقتی دبیرهٔ مقصد ایرانی است دیده می‌شود؛ پیش‌فرض: روشن)
     private var simplifyDiphthongs = true
     private lateinit var simplifyBox: CheckBox
+
+    // گزینهٔ «استفاده از حروف ساخته‌شده» (فقط وقتی دبیرهٔ مقصد پهلوی کتابی است دیده می‌شود؛ پیش‌فرض: خاموش)
+    private var bookBuiltLetters = false
+    private lateinit var bookBuiltBox: CheckBox
+    private lateinit var bookBuiltHint: TextView
 
     // اتصال به فرهنگ واژگان: 0 = فقط قواعد، 1..3 = حالت‌های واژه‌نامه
     private var dictMode = 0
@@ -218,6 +224,35 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         (spinner.parent as? android.view.ViewGroup)?.let { parent ->
             parent.addView(simplifyBox, parent.indexOfChild(spinner) + 1)
+        }
+
+        // گزینهٔ «استفاده از حروف ساخته‌شده» برای پهلوی کتابی، درست زیر انتخاب دبیرهٔ مقصد
+        bookBuiltLetters = prefs.getBoolean(KEY_BOOK_BUILT_LETTERS, false)
+        bookBuiltBox = CheckBox(this).apply {
+            text = "استفاده از حروف ساخته‌شده"
+            textSize = 12f
+            isChecked = bookBuiltLetters
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            visibility = View.GONE
+            setOnCheckedChangeListener { _, checked ->
+                bookBuiltLetters = checked
+                prefs.edit().putBoolean(KEY_BOOK_BUILT_LETTERS, checked).apply()
+                updateOutput()
+            }
+        }
+        bookBuiltHint = TextView(this).apply {
+            text = "به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود."
+            textSize = 10.5f
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            val d = resources.displayMetrics.density
+            setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
+            textDirection = View.TEXT_DIRECTION_RTL
+            visibility = View.GONE
+        }
+        (simplifyBox.parent as? android.view.ViewGroup)?.let { parent ->
+            val at = parent.indexOfChild(simplifyBox) + 1
+            parent.addView(bookBuiltBox, at)
+            parent.addView(bookBuiltHint, at + 1)
         }
 
         // «نمایش با دبیره ایرانی (سینک)» و تنظیمات زیرش (فقط وقتی دبیرهٔ مقصد ایرانی است دیده می‌شود)
@@ -603,7 +638,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val raw = input.text.toString().trim()
         val term = when {
             directResult != null -> directResult.orEmpty()
-            dictMode == DictionaryConnector.MODE_PHONETIC -> ScriptConverter.convert(raw, script, simplifyDiphthongs)
+            dictMode == DictionaryConnector.MODE_PHONETIC -> ScriptConverter.convert(raw, script, simplifyDiphthongs, bookBuiltLetters)
             else -> lastResult
         }.trim()
         if (term.isBlank()) {
@@ -623,6 +658,11 @@ class ScriptConverterActivity : AppCompatActivity() {
         if (::simplifyBox.isInitialized) {
             simplifyBox.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
         }
+        if (::bookBuiltBox.isInitialized) {
+            val show = if (script == AncientScript.BOOK_PAHLAVI) View.VISIBLE else View.GONE
+            bookBuiltBox.visibility = show
+            bookBuiltHint.visibility = show
+        }
         if (::syncPanel.isInitialized) {
             syncPanel.root.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
         }
@@ -631,12 +671,12 @@ class ScriptConverterActivity : AppCompatActivity() {
             val text = input.text.toString()
             val mode = dictMode
             dictJob = lifecycleScope.launch {
-                lastResult = DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode, simplifyDiphthongs)
+                lastResult = DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode, simplifyDiphthongs, bookBuiltLetters)
                 applyOutput(script)
             }
             return
         }
-        lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script, simplifyDiphthongs)
+        lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script, simplifyDiphthongs, bookBuiltLetters)
         applyOutput(script)
     }
 
@@ -693,7 +733,18 @@ class ScriptConverterActivity : AppCompatActivity() {
              "فارسی و لاتین هر دو پشتیبانی می‌شوند. برای لاتین آوانویسی علمی بهتر است: a/i/u واکه‌اند؛ a کوتاه معمولاً در نشانهٔ همخوان نهفته است (k = ka). u واکه و v همخوان است. š/sh = ش، θ/th = ث، x/kh = خ، č/ch = چ. e و o واکهٔ مستقل پارسی باستان نیستند و در آوانویسی علمی معمولاً با i و u بازنمایی می‌شوند. املای انگلیسی مثل Cyrus دقیق نیست؛ kuūruūš یا kuūruūsh بنویسید. " +
              "یادتان باشد در پارسی باستان /h/ پیش از /u/ معمولاً نوشته نمی‌شود؛ یعنی به‌جای 𐏃𐎢 تنها 𐎢 می‌آید. این قاعده در فونت یا اپلیکیشن اعمال نشده است، پس برای راحتی در نوشتن نام‌هایتان، هنگام نوشتن واژگان پارسی باستان لازم است خودتان آن را اعمال کنید."
         } else if (script == AncientScript.BOOK_PAHLAVI) {
-            "ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند و فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند. sh و gh و ch یک حرف حساب می‌شوند. e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ g و d و j و y با گیمل نو، و و ر ن ع w v r n o u با واو نوشته می‌شوند. حرف‌هایی که نشانهٔ ✓ ندارند (مثل خ، ژ، ف، x، kh، zh، f) تغییری نمی‌کنند و همان‌طور که تایپ شده‌اند می‌مانند. حرف‌های ساخته‌شده از حرف + نشانه و نشانه‌های غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
+            "ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند. sh و gh و ch یک حرف حساب می‌شوند. " +
+            "e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ و و ر ن ع w v r n o u با واو نوشته می‌شوند (ر با لامِذ).\n" +
+            (if (bookBuiltLetters) {
+                "«استفاده از حروف ساخته‌شده» روشن است: به‌جای حرف هم‌ریخت، حرف ساخته‌شدهٔ جدول آموزشی (بخش «حرف‌های ساخته‌شده») نوشته می‌شود: " +
+                        "ی (y i)، گ (g)، خ (kh x)، ژ (zh ž)، ذ (th dh ð)، ه و ح (h)، د (d)، ج (j) و ف (f). " +
+                        "در لاتین، th و dh فقط در همین حالت یک حرف (ذ) حساب می‌شوند. باقی حرف‌ها مثل پیش نوشته می‌شوند."
+            } else {
+                "«استفاده از حروف ساخته‌شده» خاموش است: فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند و به‌جای حرف‌های ساخته‌شده، حرف هم‌ریخت می‌آید: " +
+                        "g و d و j و y و گ و د و ج و ی با گیمل نو، خ و ه و ح (x، kh، h) با الف، ژ و ذ با زَین و ف با پِ. " +
+                        "برای دیدن این حرف‌ها با شکل خودشان، گزینهٔ بالا را روشن کنید."
+            }) +
+            "\nحرف‌های ساخته‌شدهٔ دیگر و نشانه‌های دستی و غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
         } else if (script == AncientScript.IRANI) {
             "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود." +
             if (syncSettings.enabled) "\n«دبیره ایرانی (سینک)» دیجیتالی هفت‌قطعه‌ای است و حروف کمتری دارد؛ پس چند حرف روی یک نشانه می‌نشینند (مثلاً ذ، ز، ض، ظ همگی یک نشانه‌اند). ارقام هم به ارقام دیجیتالی می‌روند." else ""
