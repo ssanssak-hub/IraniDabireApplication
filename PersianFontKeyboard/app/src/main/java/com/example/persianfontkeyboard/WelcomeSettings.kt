@@ -41,7 +41,7 @@ object WelcomeSettings {
 
     const val TOKEN_NAME = "{name}"
     const val TOKEN_EMOJI = "{emoji}"
-    const val DEFAULT_TEXT_PERSIAN = "درود {emoji} {name} ، به جهانکده دبیره‌های باستانی خوش آمدید."
+    const val DEFAULT_TEXT_PERSIAN = "درود {name} {emoji} ، به جهانکده دبیره‌های باستانی خوش آمدید."
     const val DEFAULT_TEXT_DABIRE = "dUrud {name} {emoji} , bI jAhanKAdIP dAbirIhayP bastani xUo amAdid."
     const val DEFAULT_TEXT_LATIN = "Hello {name} {emoji} , Welcome to the universe of ancient scripts."
     const val DEFAULT_LINE_FX = true
