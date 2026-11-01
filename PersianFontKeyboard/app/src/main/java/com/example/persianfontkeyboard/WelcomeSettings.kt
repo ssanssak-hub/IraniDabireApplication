@@ -25,7 +25,26 @@ data class WelcomeConfig(
     /** آیا روی هر جمله افکت زیرنویسِ تصادفی اعمال شود؟ (false = بدون افکت) */
     val fxPersian: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
     val fxDabire: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
-    val fxLatin: Boolean = WelcomeSettings.DEFAULT_LINE_FX
+    val fxLatin: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
+    /** نام و جملهٔ پارسی باستان (خط میخی هخامنشی) و پهلوی کتابی. */
+    val nameOldPersian: String = WelcomeSettings.DEFAULT_NAME_OLD_PERSIAN,
+    val namePahlavi: String = WelcomeSettings.DEFAULT_NAME_PAHLAVI,
+    val textOldPersian: String = WelcomeSettings.DEFAULT_TEXT_OLD_PERSIAN,
+    val textPahlavi: String = WelcomeSettings.DEFAULT_TEXT_PAHLAVI,
+    val fxOldPersian: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
+    val fxPahlavi: Boolean = WelcomeSettings.DEFAULT_LINE_FX,
+    /** کدام خط‌ها هنگام نمایش پیام دیده شوند (از میان پنج خط). */
+    val showPersian: Boolean = true,
+    val showDabire: Boolean = true,
+    val showLatin: Boolean = true,
+    val showOldPersian: Boolean = WelcomeSettings.DEFAULT_SHOW_ANCIENT,
+    val showPahlavi: Boolean = WelcomeSettings.DEFAULT_SHOW_ANCIENT,
+    /** خط‌های دلخواهِ کاربر (زبان و خط از فرهنگ واژگان / تبدیل متن به دبیره‌های باستانی). */
+    val customLines: List<WelcomeCustomLine> = emptyList(),
+    /** برچسب کوچک نام خط بالای هر جمله. */
+    val showLabels: Boolean = WelcomeSettings.DEFAULT_SHOW_LABELS,
+    /** نوار پیشرفتِ زمان باقی‌ماندهٔ پیام. */
+    val showProgress: Boolean = WelcomeSettings.DEFAULT_SHOW_PROGRESS
 )
 
 object WelcomeSettings {
@@ -45,6 +64,19 @@ object WelcomeSettings {
     const val DEFAULT_TEXT_DABIRE = "dUrud {name} {emoji} , bI jAhanKAdIP dAbirIhayP bastani xUo amAdid."
     const val DEFAULT_TEXT_LATIN = "Hello {name} {emoji} , Welcome to the universe of ancient scripts."
     const val DEFAULT_LINE_FX = true
+    /** پیش‌فرض فقط همان سه خط اول (فارسی، دبیرهٔ ایرانی، انگلیسی) نمایش داده می‌شود. */
+    const val DEFAULT_SHOW_ANCIENT = false
+    const val DEFAULT_SHOW_LABELS = true
+    const val DEFAULT_SHOW_PROGRESS = true
+
+    // پارسی باستان (خط میخی هخامنشی) — برگردانِ جملهٔ فارسی؛ واژه‌ها با جداکنندهٔ U+103D0 جدا شده‌اند.
+    // «شادی باد بر تو، {name} | به خانهٔ دبیره‌های کهن بیا» (بازسازیِ تقریبی)
+    const val DEFAULT_NAME_OLD_PERSIAN = "𐎭𐎢𐏁𐎫𐎠"
+    const val DEFAULT_TEXT_OLD_PERSIAN = "𐏁𐎡𐎹𐎠𐎫𐎡𐏁𐏐𐎠𐏃𐎫𐎡𐎹 {name} {emoji} ، 𐎱𐎽𐎻𐎹𐎠𐎴𐎠𐎶𐏐𐎮𐎱𐎡𐎴𐎠𐎶𐏐𐎻𐎰𐎡𐎹𐏐𐎠𐎥𐎫"
+
+    // پهلوی کتابی (پارسی میانه): «drōd {name} ، ō gēhānkadag ī dibīrīhā ī pēšēnīg xwaš āmad»
+    const val DEFAULT_NAME_PAHLAVI = "ץהםח"
+    const val DEFAULT_TEXT_PAHLAVI = "ץךהץ {name} {emoji} ، ה ץ׃אאהיאץאץ ץ ץץבץךץאא ץ מ׃נ׃הץץ אהאנ אכאץ"
     const val MAX_EMOJI_LENGTH = 16
     const val MAX_TEXT_LENGTH = 300
 
@@ -71,6 +103,20 @@ object WelcomeSettings {
     private const val KEY_FX_PERSIAN = "fx_persian"
     private const val KEY_FX_DABIRE = "fx_dabire"
     private const val KEY_FX_LATIN = "fx_latin"
+    private const val KEY_NAME_OLD_PERSIAN = "name_old_persian"
+    private const val KEY_NAME_PAHLAVI = "name_pahlavi"
+    private const val KEY_TEXT_OLD_PERSIAN = "text_old_persian"
+    private const val KEY_TEXT_PAHLAVI = "text_pahlavi"
+    private const val KEY_FX_OLD_PERSIAN = "fx_old_persian"
+    private const val KEY_FX_PAHLAVI = "fx_pahlavi"
+    private const val KEY_SHOW_PERSIAN = "show_persian"
+    private const val KEY_SHOW_DABIRE = "show_dabire"
+    private const val KEY_SHOW_LATIN = "show_latin"
+    private const val KEY_SHOW_OLD_PERSIAN = "show_old_persian"
+    private const val KEY_SHOW_PAHLAVI = "show_pahlavi"
+    private const val KEY_SHOW_LABELS = "show_labels"
+    private const val KEY_CUSTOM_LINES = "custom_lines_json"
+    private const val KEY_SHOW_PROGRESS = "show_progress"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -100,7 +146,25 @@ object WelcomeSettings {
                 .ifBlank { DEFAULT_TEXT_LATIN },
             fxPersian = p.getBoolean(KEY_FX_PERSIAN, DEFAULT_LINE_FX),
             fxDabire = p.getBoolean(KEY_FX_DABIRE, DEFAULT_LINE_FX),
-            fxLatin = p.getBoolean(KEY_FX_LATIN, DEFAULT_LINE_FX)
+            fxLatin = p.getBoolean(KEY_FX_LATIN, DEFAULT_LINE_FX),
+            nameOldPersian = (p.getString(KEY_NAME_OLD_PERSIAN, null) ?: "").trim()
+                .ifBlank { DEFAULT_NAME_OLD_PERSIAN },
+            namePahlavi = (p.getString(KEY_NAME_PAHLAVI, null) ?: "").trim()
+                .ifBlank { DEFAULT_NAME_PAHLAVI },
+            textOldPersian = (p.getString(KEY_TEXT_OLD_PERSIAN, null) ?: "").trim()
+                .ifBlank { DEFAULT_TEXT_OLD_PERSIAN },
+            textPahlavi = (p.getString(KEY_TEXT_PAHLAVI, null) ?: "").trim()
+                .ifBlank { DEFAULT_TEXT_PAHLAVI },
+            fxOldPersian = p.getBoolean(KEY_FX_OLD_PERSIAN, DEFAULT_LINE_FX),
+            fxPahlavi = p.getBoolean(KEY_FX_PAHLAVI, DEFAULT_LINE_FX),
+            showPersian = p.getBoolean(KEY_SHOW_PERSIAN, true),
+            showDabire = p.getBoolean(KEY_SHOW_DABIRE, true),
+            showLatin = p.getBoolean(KEY_SHOW_LATIN, true),
+            showOldPersian = p.getBoolean(KEY_SHOW_OLD_PERSIAN, DEFAULT_SHOW_ANCIENT),
+            showPahlavi = p.getBoolean(KEY_SHOW_PAHLAVI, DEFAULT_SHOW_ANCIENT),
+            customLines = WelcomeCustomStore.fromJson(p.getString(KEY_CUSTOM_LINES, null)),
+            showLabels = p.getBoolean(KEY_SHOW_LABELS, DEFAULT_SHOW_LABELS),
+            showProgress = p.getBoolean(KEY_SHOW_PROGRESS, DEFAULT_SHOW_PROGRESS)
         )
     }
 
@@ -126,6 +190,20 @@ object WelcomeSettings {
             .putBoolean(KEY_FX_PERSIAN, cfg.fxPersian)
             .putBoolean(KEY_FX_DABIRE, cfg.fxDabire)
             .putBoolean(KEY_FX_LATIN, cfg.fxLatin)
+            .putString(KEY_NAME_OLD_PERSIAN, cfg.nameOldPersian.trim().take(MAX_NAME_LENGTH))
+            .putString(KEY_NAME_PAHLAVI, cfg.namePahlavi.trim().take(MAX_NAME_LENGTH))
+            .putString(KEY_TEXT_OLD_PERSIAN, cfg.textOldPersian.trim().take(MAX_TEXT_LENGTH))
+            .putString(KEY_TEXT_PAHLAVI, cfg.textPahlavi.trim().take(MAX_TEXT_LENGTH))
+            .putBoolean(KEY_FX_OLD_PERSIAN, cfg.fxOldPersian)
+            .putBoolean(KEY_FX_PAHLAVI, cfg.fxPahlavi)
+            .putBoolean(KEY_SHOW_PERSIAN, cfg.showPersian)
+            .putBoolean(KEY_SHOW_DABIRE, cfg.showDabire)
+            .putBoolean(KEY_SHOW_LATIN, cfg.showLatin)
+            .putBoolean(KEY_SHOW_OLD_PERSIAN, cfg.showOldPersian)
+            .putBoolean(KEY_SHOW_PAHLAVI, cfg.showPahlavi)
+            .putBoolean(KEY_SHOW_LABELS, cfg.showLabels)
+            .putString(KEY_CUSTOM_LINES, WelcomeCustomStore.toJson(cfg.customLines))
+            .putBoolean(KEY_SHOW_PROGRESS, cfg.showProgress)
         if ((!old.enabled && cfg.enabled) || old.repeatCount != cfg.repeatCount) {
             e.putInt(KEY_SHOWN_COUNT, 0)
         }
@@ -183,7 +261,7 @@ object WelcomeSettings {
  * فونت‌های پیام خوش‌آمدگویی و نام‌ها:
  *  - نام عربی/فارسی و لاتین (و جملهٔ فارسی و انگلیسی): فونت سیستم گوشی، یا اگر کاربر در
  *    «افزودن و انتخاب فونت» فونتی افزوده/انتخاب کرده، همان فونت.
- *  - نام و جملهٔ دبیرهٔ ایرانی: همیشه فونت پیش‌فرض خود برنامه (irani_dAbirI).
+ *  - نام و جملهٔ دبیرهٔ ایرانی، پارسی باستان و پهلوی کتابی: همیشه فونت پیش‌فرض خود برنامه (irani_dAbirI).
  */
 object WelcomeFonts {
 

@@ -21,7 +21,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 /**
  * پنجرهٔ «نام من و خوش‌آمدگویی» در منوی اصلی.
  *
- * ▪ سه نام: عربی/فارسی، دبیرهٔ ایرانی، لاتین.
+ * ▪ پنج نام: عربی/فارسی، دبیرهٔ ایرانی، لاتین، پارسی باستان، پهلوی کتابی.
  *   نام فارسی و لاتین با فونت گوشی (یا فونتی که در «افزودن و انتخاب فونت» انتخاب شده)
  *   و نام دبیره‌ای با فونت پیش‌فرض برنامه نمایش داده می‌شود.
  * ▪ فعال/غیرفعال بودن پیام، مدت نمایش (پیش‌فرض ۵ ثانیه)، تعداد دفعات (پیش‌فرض بی‌نهایت)
@@ -140,7 +140,7 @@ object WelcomeSettingsDialog {
         // ===================== نام من =====================
         section("👤 نام من")
         hint(
-            "نام شما در پیام خوش‌آمدگویی با همین سه شکل نمایش داده می‌شود. " +
+            "نام شما در پیام خوش‌آمدگویی با همین پنج شکل نمایش داده می‌شود. " +
                 "نام عربی/فارسی و لاتین با فونت گوشی (یا فونتی که در «افزودن و انتخاب فونت» افزوده‌اید) " +
                 "و نام دبیرهٔ ایرانی با فونت پیش‌فرض برنامه دیده می‌شود."
         )
@@ -157,7 +157,19 @@ object WelcomeSettingsDialog {
             "نام به لاتین", cfg.nameLatin, userTf, false,
             WelcomeSettings.DEFAULT_NAME_LATIN
         )
-        val nameFields = listOf(etPersian, etDabire, etLatin)
+        val etOldPersian = field(
+            "نام به پارسی باستان (خط میخی هخامنشی)", cfg.nameOldPersian, dabireTf, false,
+            WelcomeSettings.DEFAULT_NAME_OLD_PERSIAN
+        )
+        val etPahlavi = field(
+            "نام به پهلوی کتابی", cfg.namePahlavi, dabireTf, true,
+            WelcomeSettings.DEFAULT_NAME_PAHLAVI
+        )
+        hint(
+            "نام‌های پارسی باستان و پهلوی را با کیبورد اپلیکیشن (بخش دبیره‌های باستانی یا «تبدیل متن به دبیره‌های باستانی») " +
+                "بنویسید یا کپی کنید؛ هر دو با فونت پیش‌فرض برنامه دیده می‌شوند."
+        )
+        val nameFields = listOf(etPersian, etDabire, etLatin, etOldPersian, etPahlavi)
 
         // دکمه‌های انتخاب کیبورد برای نوشتن نام‌ها
         val btnAppKb = Button(activity).apply { isAllCaps = false; textSize = 12.5f }
@@ -208,9 +220,9 @@ object WelcomeSettingsDialog {
         // ===================== متن خوش‌آمدگویی =====================
         section("📝 متن خوش‌آمدگویی")
         hint(
-            "پیام از سه جمله ساخته می‌شود: عربی/فارسی، دبیرهٔ ایرانی و لاتین/انگلیسی. در هر جمله " +
+            "پیام از پنج جمله ساخته می‌شود: عربی/فارسی، دبیرهٔ ایرانی، لاتین/انگلیسی، پارسی باستان و پهلوی کتابی. در هر جمله " +
                 "${WelcomeSettings.TOKEN_NAME} جای نام شما (نامِ همان جمله) و ${WelcomeSettings.TOKEN_EMOJI} " +
-                "جای ایموجی می‌نشیند. جملهٔ دبیره‌ای با فونت پیش‌فرض برنامه نمایش داده می‌شود."
+                "جای ایموجی می‌نشیند. جمله‌های دبیره‌ای (ایرانی، پارسی باستان، پهلوی) با فونت پیش‌فرض برنامه نمایش داده می‌شوند."
         )
         val etTextPersian = field(
             "جملهٔ عربی / فارسی", cfg.textPersian, userTf, true,
@@ -227,7 +239,21 @@ object WelcomeSettingsDialog {
             WelcomeSettings.DEFAULT_TEXT_LATIN, multiline = true
         )
         tokenButtons(etTextLatin)
-        val textFields = listOf(etTextPersian, etTextDabire, etTextLatin)
+        val etTextOldPersian = field(
+            "جملهٔ پارسی باستان (خط میخی)", cfg.textOldPersian, dabireTf, false,
+            WelcomeSettings.DEFAULT_TEXT_OLD_PERSIAN, multiline = true
+        )
+        tokenButtons(etTextOldPersian)
+        val etTextPahlavi = field(
+            "جملهٔ پهلوی کتابی", cfg.textPahlavi, dabireTf, true,
+            WelcomeSettings.DEFAULT_TEXT_PAHLAVI, multiline = true
+        )
+        tokenButtons(etTextPahlavi)
+        hint(
+            "جملهٔ پارسی باستان و پهلوی برگردانِ جملهٔ فارسی‌اند (بازسازیِ تقریبی و نمایشی، نه متن تاریخی). " +
+                "می‌توانید آن‌ها را به دلخواه خودتان ویرایش کنید."
+        )
+        val textFields = listOf(etTextPersian, etTextDabire, etTextLatin, etTextOldPersian, etTextPahlavi)
 
         val btnResetTexts = Button(activity).apply {
             text = "بازگردانی متن‌ها و ایموجی به پیش‌فرض"
@@ -238,9 +264,110 @@ object WelcomeSettingsDialog {
                 etTextPersian.setText(WelcomeSettings.DEFAULT_TEXT_PERSIAN)
                 etTextDabire.setText(WelcomeSettings.DEFAULT_TEXT_DABIRE)
                 etTextLatin.setText(WelcomeSettings.DEFAULT_TEXT_LATIN)
+                etTextOldPersian.setText(WelcomeSettings.DEFAULT_TEXT_OLD_PERSIAN)
+                etTextPahlavi.setText(WelcomeSettings.DEFAULT_TEXT_PAHLAVI)
             }
         }
         col.addView(btnResetTexts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 8) })
+
+        // ===================== انتخاب خط‌های نمایش =====================
+        section("🔤 خط‌هایی که نمایش داده شوند")
+        hint("از میان پنج خط، هر کدام را که می‌خواهید هنگام پیام خوش‌آمدگویی دیده شود روشن کنید (پیش‌فرض: سه خط اول؛ دست‌کم یک خط باید روشن بماند).")
+
+        fun plainSwitch(label: String, checked: Boolean): SwitchMaterial {
+            val sw = SwitchMaterial(activity).apply {
+                text = label
+                textSize = 13f
+                setTextColor(textColor)
+                isChecked = checked
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                textDirection = View.TEXT_DIRECTION_RTL
+            }
+            col.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 2) })
+            return sw
+        }
+        val swShowPersian = plainSwitch("عربی / فارسی", cfg.showPersian)
+        val swShowDabire = plainSwitch("دبیرهٔ ایرانی", cfg.showDabire)
+        val swShowLatin = plainSwitch("لاتین / انگلیسی", cfg.showLatin)
+        val swShowOldPersian = plainSwitch("پارسی باستان (خط میخی هخامنشی)", cfg.showOldPersian)
+        val swShowPahlavi = plainSwitch("پهلوی کتابی", cfg.showPahlavi)
+        val showSwitches = listOf(swShowPersian, swShowDabire, swShowLatin, swShowOldPersian, swShowPahlavi)
+        // ===================== خط‌های دلخواه =====================
+        section("➕ خط‌های دلخواه (زبان و خط به انتخاب شما)")
+        hint(
+            "هر زبانی از فرهنگ واژگان و هر خطی از «تبدیل متن به دبیره‌های باستانی» را انتخاب کنید و متن خوش‌آمدگویی را " +
+                "خودتان بنویسید (با کیبورد اپلیکیشن یا کیبورد گوشی). این خط‌ها با فونت پیش‌فرض برنامه نمایش داده می‌شوند " +
+                "(حداکثر ${WelcomeCustomStore.MAX_LINES} خط)."
+        )
+        val customLines = cfg.customLines.toMutableList()
+        val customBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(customBox, LinearLayout.LayoutParams(-1, -2))
+        val btnAddCustom = Button(activity).apply {
+            text = "➕ افزودن خط دلخواه"
+            isAllCaps = false
+            textSize = 12.5f
+        }
+        fun refreshCustom() {
+            customBox.removeAllViews()
+            customLines.forEachIndexed { idx, cl ->
+                val sw = SwitchMaterial(activity).apply {
+                    text = WelcomeScripts.labelOf(cl) + "\n" + cl.text.take(40)
+                    textSize = 12.5f
+                    setTextColor(textColor)
+                    isChecked = cl.enabled
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    setOnCheckedChangeListener { _, checked -> customLines[idx] = customLines[idx].copy(enabled = checked) }
+                }
+                val btnEdit = Button(activity).apply {
+                    text = "ویرایش"; isAllCaps = false; textSize = 11.5f
+                    setOnClickListener {
+                        WelcomeCustomLineDialog.show(activity, customLines[idx]) { updated ->
+                            customLines[idx] = updated
+                            refreshCustom()
+                        }
+                    }
+                }
+                val btnDel = Button(activity).apply {
+                    text = "حذف"; isAllCaps = false; textSize = 11.5f
+                    setOnClickListener {
+                        customLines.removeAt(idx)
+                        refreshCustom()
+                    }
+                }
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(sw, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(btnEdit, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(activity, 4) })
+                    addView(btnDel, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ui.dp(activity, 4) })
+                }
+                customBox.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 4) })
+            }
+            btnAddCustom.isEnabled = customLines.size < WelcomeCustomStore.MAX_LINES
+        }
+        btnAddCustom.setOnClickListener {
+            WelcomeCustomLineDialog.show(activity, null) { created ->
+                customLines.add(created)
+                refreshCustom()
+            }
+        }
+        col.addView(btnAddCustom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 6) })
+        refreshCustom()
+
+        // دست‌کم یک خط باید روشن بماند
+        for (sw in showSwitches) {
+            sw.setOnCheckedChangeListener { _, checked ->
+                if (!checked && showSwitches.none { it.isChecked } && customLines.none { it.enabled }) {
+                    sw.isChecked = true
+                    Toast.makeText(activity, "دست‌کم یک خط باید نمایش داده شود.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        section("🎛️ نمایش")
+        val swLabels = plainSwitch("نمایش نام خط بالای هر جمله", cfg.showLabels)
+        val swProgress = plainSwitch("نوار زمان باقی‌ماندهٔ پیام", cfg.showProgress)
 
         // ===================== توضیح جلوه‌ها =====================
         section("✨ جلوه‌ها و افکت‌ها")
@@ -248,7 +375,7 @@ object WelcomeSettingsDialog {
             "در پیام خوش‌آمدگویی، آیکون برنامه به‌صورت کم‌شفاف حرکت می‌کند. این جلوه‌ها و افکت‌ها " +
                 "هر بار به‌صورت تصادفی از میان افکت‌ها و جلوه‌های موجود در خود اپلیکیشن " +
                 "(مانند لرزش، پرش، چرخش، ضربان، گلیچ، رنگین‌کمان و فیلترهای رنگی) انتخاب می‌شوند. " +
-                "هر سه جمله هم با یک افکت زیرنویسِ تصادفیِ متفاوت (مثل تایپ‌رایتر، کلمه‌به‌کلمه، کارائوکه، " +
+                "هر جمله هم با یک افکت زیرنویسِ تصادفیِ متفاوت (مثل تایپ‌رایتر، کلمه‌به‌کلمه، کارائوکه، " +
                 "موج، فنری و …) ظاهر می‌شوند. اگر نمی‌خواهید، افکت را برای هر جمله (یا همهٔ آن‌ها) خاموش کنید."
         )
 
@@ -264,14 +391,19 @@ object WelcomeSettingsDialog {
             col.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 2) })
             return sw
         }
-        val swFxAll = fxSwitch("افکت تصادفی روی هر سه جمله", cfg.fxPersian && cfg.fxDabire && cfg.fxLatin)
+        val swFxAll = fxSwitch(
+            "افکت تصادفی روی همهٔ جمله‌ها",
+            cfg.fxPersian && cfg.fxDabire && cfg.fxLatin && cfg.fxOldPersian && cfg.fxPahlavi
+        )
         val swFxPersian = fxSwitch("   افکت روی جملهٔ عربی / فارسی", cfg.fxPersian)
         val swFxDabire = fxSwitch("   افکت روی جملهٔ دبیرهٔ ایرانی", cfg.fxDabire)
         val swFxLatin = fxSwitch("   افکت روی جملهٔ لاتین / انگلیسی", cfg.fxLatin)
+        val swFxOldPersian = fxSwitch("   افکت روی جملهٔ پارسی باستان", cfg.fxOldPersian)
+        val swFxPahlavi = fxSwitch("   افکت روی جملهٔ پهلوی کتابی", cfg.fxPahlavi)
 
         // هماهنگی کلید «همه» با کلیدهای هر جمله
         var fxSyncing = false
-        val lineSwitches = listOf(swFxPersian, swFxDabire, swFxLatin)
+        val lineSwitches = listOf(swFxPersian, swFxDabire, swFxLatin, swFxOldPersian, swFxPahlavi)
         swFxAll.setOnCheckedChangeListener { _, checked ->
             if (fxSyncing) return@setOnCheckedChangeListener
             fxSyncing = true
@@ -381,7 +513,25 @@ object WelcomeSettingsDialog {
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_LATIN },
                 fxPersian = swFxPersian.isChecked,
                 fxDabire = swFxDabire.isChecked,
-                fxLatin = swFxLatin.isChecked
+                fxLatin = swFxLatin.isChecked,
+                nameOldPersian = etOldPersian.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_NAME_OLD_PERSIAN },
+                namePahlavi = etPahlavi.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_NAME_PAHLAVI },
+                textOldPersian = etTextOldPersian.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_OLD_PERSIAN },
+                textPahlavi = etTextPahlavi.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                    .ifBlank { WelcomeSettings.DEFAULT_TEXT_PAHLAVI },
+                fxOldPersian = swFxOldPersian.isChecked,
+                fxPahlavi = swFxPahlavi.isChecked,
+                showPersian = swShowPersian.isChecked,
+                showDabire = swShowDabire.isChecked,
+                showLatin = swShowLatin.isChecked,
+                showOldPersian = swShowOldPersian.isChecked,
+                showPahlavi = swShowPahlavi.isChecked,
+                showLabels = swLabels.isChecked,
+                showProgress = swProgress.isChecked,
+                customLines = customLines.toList()
             )
         }
 

@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 import android.animation.Animator
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
@@ -12,6 +13,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -62,8 +64,8 @@ internal object WelcomeUi {
 /**
  * پیام خوش‌آمدگویی هنگام باز شدن برنامه.
  *
- * آیکون برنامه با افکت‌های تصادفیِ خود اپلیکیشن (کم‌شفاف) حرکت می‌کند و زیرش سه جمله
- * (فارسی، دبیرهٔ ایرانی، انگلیسی) با نام کاربر نمایش داده می‌شود. بعد از [WelcomeConfig.durationSec]
+ * آیکون برنامه با افکت‌های تصادفیِ خود اپلیکیشن (کم‌شفاف) حرکت می‌کند و زیرش تا پنج جمله
+ * (فارسی، دبیرهٔ ایرانی، انگلیسی، پارسی باستان، پهلوی کتابی؛ به انتخاب کاربر) با نام کاربر نمایش داده می‌شود. بعد از [WelcomeConfig.durationSec]
  * ثانیه خودکار بسته می‌شود؛ با لمس بیرون از کارت هم بسته می‌شود.
  */
 object WelcomeOverlay {
@@ -142,15 +144,69 @@ object WelcomeOverlay {
             setPadding(0, ui.dp(activity, 5), 0, ui.dp(activity, 5))
         }
 
-        // جملهٔ فارسی و انگلیسی با فونت گوشی/فونت انتخابی کاربر؛ جملهٔ دبیره‌ای با فونت پیش‌فرض برنامه.
-        // متن‌ها قابل ویرایش‌اند و {name} و {emoji} در آن‌ها با نام و ایموجی کاربر جایگزین می‌شود.
-        val line1 = line(WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji), userTf, true)
-        val line2 = line(WelcomeSettings.render(cfg.textDabire, cfg.nameDabire, cfg.emoji), dabireTf, true)
-        val line3 = line(WelcomeSettings.render(cfg.textLatin, cfg.nameLatin, cfg.emoji), userTf, false)
+        fun tag(value: String): TextView = TextView(activity).apply {
+            text = value
+            textSize = 10.5f
+            setTextColor(ui.withAlpha(accent, 200))
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(ui.dp(activity, 10), ui.dp(activity, 1), ui.dp(activity, 10), ui.dp(activity, 1))
+            background = ui.rounded(activity, ui.withAlpha(accent, 28), 10)
+        }
 
-        val lines = listOf(line1, line2, line3)
-        for (t in lines) {
+        // پنج جمله: فارسی، دبیرهٔ ایرانی، لاتین، پارسی باستان، پهلوی کتابی.
+        // جمله‌های فارسی و انگلیسی با فونت گوشی/فونت انتخابی کاربر؛ جمله‌های دبیره‌ای (ایرانی، پارسی باستان،
+        // پهلوی) با فونت پیش‌فرض برنامه. {name} و {emoji} در هر جمله با نام و ایموجی جایگزین می‌شود.
+        class LineSpec(
+            val label: String, val text: String, val tf: Typeface, val rtl: Boolean,
+            val fx: Boolean, val visible: Boolean
+        )
+
+        val allSpecs = listOf(
+            LineSpec("فارسی", WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji),
+                userTf, true, cfg.fxPersian, cfg.showPersian),
+            LineSpec("دبیرهٔ ایرانی", WelcomeSettings.render(cfg.textDabire, cfg.nameDabire, cfg.emoji),
+                dabireTf, true, cfg.fxDabire, cfg.showDabire),
+            LineSpec("English", WelcomeSettings.render(cfg.textLatin, cfg.nameLatin, cfg.emoji),
+                userTf, false, cfg.fxLatin, cfg.showLatin),
+            LineSpec("پارسی باستان", WelcomeSettings.render(cfg.textOldPersian, cfg.nameOldPersian, cfg.emoji),
+                dabireTf, false, cfg.fxOldPersian, cfg.showOldPersian),
+            LineSpec("پهلوی کتابی", WelcomeSettings.render(cfg.textPahlavi, cfg.namePahlavi, cfg.emoji),
+                dabireTf, true, cfg.fxPahlavi, cfg.showPahlavi)
+        ).filter { it.visible } +
+            // خط‌های دلخواه (زبان و خط به انتخاب کاربر) همیشه با فونت پیش‌فرض برنامه
+            cfg.customLines.filter { it.enabled && it.text.isNotBlank() }.map { cl ->
+                val sc = WelcomeScripts.byKey(cl.scriptKey)
+                LineSpec(
+                    WelcomeScripts.labelOf(cl),
+                    WelcomeSettings.render(cl.text, cl.name.ifBlank { cfg.namePersian }, cfg.emoji),
+                    dabireTf, sc?.rtl ?: false, cl.fx, true
+                )
+            }
+        val specs = allSpecs
+            // اگر کاربر همهٔ خط‌ها را خاموش کرده باشد، دست‌کم جملهٔ فارسی نشان داده می‌شود.
+            .ifEmpty {
+                listOf(
+                    LineSpec("فارسی", WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji),
+                        userTf, true, cfg.fxPersian, true)
+                )
+            }
+
+        val lines = ArrayList<TextView>()
+        val tags = ArrayList<TextView>()
+        for (sp in specs) {
+            val t = line(sp.text, sp.tf, sp.rtl)
             t.visibility = View.INVISIBLE // تا لحظهٔ شروع افکتِ خودش دیده نمی‌شود
+            lines.add(t)
+            val lab = tag(sp.label)
+            lab.visibility = View.INVISIBLE
+            tags.add(lab)
+            if (cfg.showLabels) {
+                card.addView(lab, LinearLayout.LayoutParams(-2, -2).apply {
+                    topMargin = ui.dp(activity, 4)
+                    gravity = Gravity.CENTER_HORIZONTAL
+                })
+            }
             card.addView(t, LinearLayout.LayoutParams(-1, -2))
         }
 
@@ -208,6 +264,16 @@ object WelcomeOverlay {
         card.addView(checkBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, 4) })
         card.addView(note, LinearLayout.LayoutParams(-1, -2))
 
+        // ---------- نوار زمانِ باقی‌مانده ----------
+        val bar = View(activity).apply {
+            background = ui.rounded(activity, ui.withAlpha(accent, 170), 2)
+            pivotX = 0f
+            visibility = if (cfg.showProgress) View.VISIBLE else View.GONE
+        }
+        card.addView(bar, LinearLayout.LayoutParams(-1, ui.dp(activity, 3)).apply {
+            topMargin = ui.dp(activity, 8)
+        })
+
         val margin = ui.dp(activity, 24)
         root.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
             setMargins(margin, margin, margin, margin)
@@ -234,15 +300,16 @@ object WelcomeOverlay {
 
         // به هر جمله‌ای که افکتش روشن است یک افکت زیرنویسِ تصادفی (متفاوت از بقیه) داده می‌شود؛
         // جمله‌هایی که افکتشان خاموش است بدون افکت و بلافاصله نمایش داده می‌شوند.
-        val fxOn = listOf(cfg.fxPersian, cfg.fxDabire, cfg.fxLatin)
+        val fxOn = specs.map { it.fx }
         val effects = WelcomeTextEffects.pickDistinct(fxOn.count { it })
         var nextEffect = 0
         lines.forEachIndexed { i, t ->
-            if (!fxOn[i]) {
+            val fx = if (fxOn[i]) effects.getOrNull(nextEffect++) ?: effects.firstOrNull() else null
+            if (fx == null) {
                 t.visibility = View.VISIBLE
+                tags[i].visibility = View.VISIBLE
                 return@forEachIndexed
             }
-            val fx = effects[nextEffect++]
             handler.postDelayed({
                 if (dismissed) return@postDelayed
                 WelcomeIconEffects.reset(t, 1f)
@@ -250,7 +317,16 @@ object WelcomeOverlay {
                 lineAnimators.add(a)
                 a.start()
                 t.visibility = View.VISIBLE
+                tags[i].visibility = View.VISIBLE
             }, 250L + i * 300L)
+        }
+        if (cfg.showProgress) {
+            val pa = ObjectAnimator.ofFloat(bar, "scaleX", 1f, 0f).apply {
+                duration = cfg.durationSec * 1000L
+                interpolator = LinearInterpolator()
+            }
+            lineAnimators.add(pa)
+            pa.start()
         }
         animator.start()
 

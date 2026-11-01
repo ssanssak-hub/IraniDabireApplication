@@ -346,6 +346,8 @@ object ScriptConverter {
         bookBuiltLetters: Boolean = false
     ): String {
         if (text.isEmpty()) return ""
+        // پهلوی کتابی: اگر کاربر فقط کسره (ِ)، ī، e یا y/Y نوشته باشد، همان‌ها با نویسهٔ ׃ (U+05C3) نشان داده می‌شوند.
+        if (script == AncientScript.BOOK_PAHLAVI) bookOnlyKasraLike(text)?.let { return it }
         // حرف‌های دقیق دبیره ایرانی (yˠ ʌ d͡z t͡s ...) فقط در تبدیل لاتین ⇄ ایرانی کاربرد دارند؛
         // برای دبیره‌های دیگر همان حرف معمولی (y، ā، j، č) به کار می‌رود.
         val prepared = prep(if (script == AncientScript.IRANI) text else IraniDabireh.toPlainLatin(text))
@@ -381,6 +383,27 @@ object ScriptConverter {
                 other = { it.toString() }
             )
         }
+    }
+
+    /**
+     * اگر ورودی فقط از کسره (ِ U+0650)، ī، e، y یا Y (و فاصله) ساخته شده باشد، به‌جای هر یک از آن‌ها
+     * نویسهٔ عبری ׃ (U+05C3) برمی‌گردد؛ وگرنه null (تبدیل عادی انجام می‌شود).
+     */
+    private fun bookOnlyKasraLike(text: String): String? {
+        val nfc = Normalizer.normalize(text, Normalizer.Form.NFC)
+        var any = false
+        val sb = StringBuilder(nfc.length)
+        for (ch in nfc) {
+            when {
+                ch.isWhitespace() -> sb.append(ch)
+                ch == '\u0650' || ch == 'ī' || ch == 'Ī' || ch == 'e' || ch == 'E' || ch == 'y' || ch == 'Y' -> {
+                    any = true
+                    sb.append('\u05C3')
+                }
+                else -> return null
+            }
+        }
+        return if (any) sb.toString() else null
     }
 
     private fun convertMixed(
