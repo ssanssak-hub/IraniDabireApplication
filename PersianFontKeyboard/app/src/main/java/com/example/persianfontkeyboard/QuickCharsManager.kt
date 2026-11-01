@@ -12,8 +12,30 @@ object QuickCharsManager {
     private const val KEY_RECENT = "recent"
     private const val KEY_FAV = "favorites"
 
+    private const val KEY_RECENT_ENABLED = "recent_enabled"
+    private const val KEY_FAV_ENABLED = "favorites_enabled"
+
     const val MAX_RECENT = 7
     const val MAX_FAV = 7
+
+    /** مدت نگه داشتن انگشت روی کاراکترِ ردیف «اخیر» تا حذف شود (۳ ثانیه). */
+    const val RECENT_REMOVE_HOLD_MS = 3000L
+
+    /** تاریخچهٔ کاراکترهای اخیر روشن است؟ (پیش‌فرض: روشن) */
+    fun recentEnabled(c: Context): Boolean =
+        prefs(c).getBoolean(KEY_RECENT_ENABLED, true)
+
+    fun setRecentEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_RECENT_ENABLED, on).apply()
+    }
+
+    /** کاراکترهای محبوب روشن است؟ (پیش‌فرض: روشن) */
+    fun favoritesEnabled(c: Context): Boolean =
+        prefs(c).getBoolean(KEY_FAV_ENABLED, true)
+
+    fun setFavoritesEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_FAV_ENABLED, on).apply()
+    }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -37,11 +59,21 @@ object QuickCharsManager {
     private fun isSingleCodePoint(text: String): Boolean =
         text.isNotEmpty() && text.codePointCount(0, text.length) == 1
 
+    /** لیست ذخیره‌شدهٔ اخیر (صرف‌نظر از روشن/خاموش بودن؛ برای پنجرهٔ مدیریت). */
     fun recents(c: Context): List<String> = load(c, KEY_RECENT)
 
+    /** لیست ذخیره‌شدهٔ محبوب (صرف‌نظر از روشن/خاموش بودن؛ برای پنجرهٔ مدیریت). */
     fun favorites(c: Context): List<String> = load(c, KEY_FAV)
 
+    /** آنچه باید روی کیبورد نشان داده شود: اگر ویژگی خاموش باشد خالی است. */
+    fun visibleRecents(c: Context): List<String> =
+        if (recentEnabled(c)) load(c, KEY_RECENT) else emptyList()
+
+    fun visibleFavorites(c: Context): List<String> =
+        if (favoritesEnabled(c)) load(c, KEY_FAV) else emptyList()
+
     fun addRecent(c: Context, text: String) {
+        if (!recentEnabled(c)) return
         if (!isSingleCodePoint(text)) return
         // فاصله و کاراکترهای کنترلی در لیست اخیر فایده‌ای ندارند
         val cp = text.codePointAt(0)
@@ -55,6 +87,7 @@ object QuickCharsManager {
 
     /** اگر ستاره‌دار بود برمی‌دارد، وگرنه اضافه می‌کند. خروجی: وضعیت جدید (true یعنی ستاره‌دار شد). */
     fun toggleFavorite(c: Context, text: String): Boolean {
+        if (!favoritesEnabled(c)) return false
         if (!isSingleCodePoint(text)) return false
         val list = load(c, KEY_FAV)
         val nowFavorite: Boolean
@@ -82,7 +115,17 @@ object QuickCharsManager {
         save(c, KEY_FAV, load(c, KEY_FAV).filterNot { it in chars })
     }
 
-    /** پاک کردن کامل هر دو لیست. */
+    /** پاک کردن کامل فقط لیست اخیر. */
+    fun clearRecents(c: Context) {
+        prefs(c).edit().remove(KEY_RECENT).apply()
+    }
+
+    /** پاک کردن کامل فقط لیست محبوب. */
+    fun clearFavorites(c: Context) {
+        prefs(c).edit().remove(KEY_FAV).apply()
+    }
+
+    /** پاک کردن کامل هر دو لیست (تنظیمات روشن/خاموش دست‌نخورده می‌ماند). */
     fun clearAll(c: Context) {
         prefs(c).edit().remove(KEY_RECENT).remove(KEY_FAV).apply()
     }

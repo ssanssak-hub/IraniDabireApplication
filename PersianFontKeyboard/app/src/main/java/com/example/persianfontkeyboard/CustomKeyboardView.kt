@@ -33,8 +33,12 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         data class Character(
             val text: String,
-            val displayLabel: String = text
-        ) : KeyModel()
+            val displayLabel: String = text,
+            /** این کلید از کجا آمده: ردیف عادی، ردیف محبوب‌ها یا ردیف اخیر. */
+            val origin: Origin = Origin.NORMAL
+        ) : KeyModel() {
+            enum class Origin { NORMAL, FAVORITE, RECENT }
+        }
 
         /** برچسب ابتدای ردیف «محبوب‌ها / اخیر»؛ قابل لمس نیست. */
         data class Marker(val label: String) : KeyModel()
@@ -301,16 +305,34 @@ class CustomKeyboardView @JvmOverloads constructor(
     private val longPressRunnable = Runnable {
         val key = pressedKey ?: return@Runnable
         val model = key.model
-        if (model is KeyModel.Character) {
-            longPressConsumed = true
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            val nowFavorite = QuickCharsManager.toggleFavorite(context, model.text)
-            Toast.makeText(
-                context,
-                if (nowFavorite) "به محبوب‌ها اضافه شد" else "از محبوب‌ها برداشته شد",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshQuickRows()
+        if (model !is KeyModel.Character) return@Runnable
+
+        when (model.origin) {
+            // نگه داشتن ۳ ثانیه‌ای روی کاراکتر ردیف «اخیر» آن را از تاریخچه حذف می‌کند.
+            KeyModel.Character.Origin.RECENT -> {
+                longPressConsumed = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                QuickCharsManager.removeRecents(context, listOf(model.text))
+                pressedKey = null
+                Toast.makeText(context, "از تاریخچه کاراکترها حذف شد", Toast.LENGTH_SHORT).show()
+                refreshQuickRows()
+            }
+
+            // ردیف محبوب‌ها: نگه داشتن، کاراکتر را از محبوب‌ها برمی‌دارد.
+            // کلید عادی: نگه داشتن، کاراکتر را به محبوب‌ها اضافه می‌کند (اگر محبوب‌ها روشن باشد).
+            else -> {
+                if (!QuickCharsManager.favoritesEnabled(context)) return@Runnable
+                longPressConsumed = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val nowFavorite = QuickCharsManager.toggleFavorite(context, model.text)
+                if (model.origin == KeyModel.Character.Origin.FAVORITE) pressedKey = null
+                Toast.makeText(
+                    context,
+                    if (nowFavorite) "به محبوب‌ها اضافه شد" else "از محبوب‌ها برداشته شد",
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshQuickRows()
+            }
         }
     }
 
@@ -772,14 +794,18 @@ class CustomKeyboardView @JvmOverloads constructor(
         return rows
     }
 
-    private fun quickRow(marker: String, chars: List<String>): List<KeyModel>? {
+    private fun quickRow(
+        marker: String,
+        chars: List<String>,
+        origin: KeyModel.Character.Origin
+    ): List<KeyModel>? {
 
         if (chars.isEmpty()) return null
 
         val row = mutableListOf<KeyModel>(KeyModel.Marker(marker))
 
         for (text in chars.take(COLUMNS - 1)) {
-            row += KeyModel.Character(text = text, displayLabel = text)
+            row += KeyModel.Character(text = text, displayLabel = text, origin = origin)
         }
 
         while (row.size < COLUMNS) {
@@ -793,8 +819,10 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         val rows = mutableListOf<List<KeyModel>>()
 
-        quickRow("★", QuickCharsManager.favorites(context))?.let { rows += it }
-        quickRow("اخیر", QuickCharsManager.recents(context))?.let { rows += it }
+        quickRow("★", QuickCharsManager.visibleFavorites(context), KeyModel.Character.Origin.FAVORITE)
+            ?.let { rows += it }
+        quickRow("اخیر", QuickCharsManager.visibleRecents(context), KeyModel.Character.Origin.RECENT)
+            ?.let { rows += it }
 
         return rows
     }
@@ -1106,11 +1134,13 @@ class CustomKeyboardView @JvmOverloads constructor(
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
 
-                if (pressedKey?.model is KeyModel.Character) {
-                    postDelayed(
-                        longPressRunnable,
-                        ViewConfiguration.getLongPressTimeout().toLong()
-                    )
+                (pressedKey?.model as? KeyModel.Character)?.let { ch ->
+                    val delay =
+                        if (ch.origin == KeyModel.Character.Origin.RECENT)
+                            QuickCharsManager.RECENT_REMOVE_HOLD_MS
+                        else
+                            ViewConfiguration.getLongPressTimeout().toLong()
+                    postDelayed(longPressRunnable, delay)
                 }
 
                 invalidate()

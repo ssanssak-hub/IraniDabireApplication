@@ -27,10 +27,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.persianfontkeyboard.library.domain.model.Highlight
 import com.example.persianfontkeyboard.library.domain.model.PdfDocument
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMinimize: () -> Unit = {}) {
@@ -95,6 +102,7 @@ private fun ReaderContent(
     val highlights by vm.highlights.collectAsStateWithLifecycle()
     val highlightMode by vm.highlightMode.collectAsStateWithLifecycle()
     val color by vm.color.collectAsStateWithLifecycle()
+    val view by vm.view.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     // باز کردن مجدد: همان صفحه‌ای که آخرین بار بسته شده (rememberPagerState هنگام چرخش صفحه هم حفظش می‌کند)
@@ -142,7 +150,10 @@ private fun ReaderContent(
                 highlightMode = false,
                 color = color,
                 onNewHighlight = { _, _ -> },
-                onTapHighlight = { }
+                onTapHighlight = { },
+                // پنجرهٔ کوچک همان زوم و جای صفحه‌ای را نشان می‌دهد که در صفحهٔ کامل تنظیم شده
+                view = view,
+                interactive = false
             )
         }
         return
@@ -185,7 +196,26 @@ private fun ReaderContent(
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    ZoomBar(
+                        zoom = view.zoom,
+                        onSetZoom = vm::setZoom,
+                        onStep = vm::zoomStep,
+                        onPrevPage = {
+                            scope.launch {
+                                pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                            }
+                        },
+                        onNextPage = {
+                            scope.launch {
+                                pagerState.animateScrollToPage(
+                                    (pagerState.currentPage + 1).coerceAtMost((pdf.pageCount - 1).coerceAtLeast(0))
+                                )
+                            }
+                        },
+                        canPrev = pagerState.currentPage > 0,
+                        canNext = pagerState.currentPage < pdf.pageCount - 1
+                    )
                     Text(
                         "صفحهٔ ${pagerState.currentPage + 1} از ${pdf.pageCount}",
                         style = MaterialTheme.typography.labelMedium,
@@ -196,6 +226,7 @@ private fun ReaderContent(
                         progress = { (pagerState.currentPage + 1f) / pdf.pageCount.coerceAtLeast(1) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.size(2.dp))
                 }
             }
         }
@@ -209,7 +240,8 @@ private fun ReaderContent(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 // در حالت هایلایت کشیدن انگشت برای هایلایت است، نه ورق زدن
                 userScrollEnabled = !highlightMode,
-                beyondViewportPageCount = 1,
+                // وقتی بزرگ‌نمایی شده، صفحه‌های کناری رندر نمی‌شوند تا حافظه کم نیاید
+                beyondViewportPageCount = if (view.zoom > 1.01f) 0 else 1,
                 key = { it }
             ) { page ->
                 val pageHighlights = remember(highlights, page) { highlights.filter { it.page == page } }
@@ -220,7 +252,9 @@ private fun ReaderContent(
                     highlightMode = highlightMode,
                     color = color,
                     onNewHighlight = vm::addHighlight,
-                    onTapHighlight = { toDelete = it }
+                    onTapHighlight = { toDelete = it },
+                    view = view,
+                    onViewChange = vm::setView
                 )
             }
         }
@@ -277,6 +311,63 @@ private fun ReaderContent(
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("انصراف") } }
         )
+    }
+}
+
+/** نوار زوم: صفحهٔ قبل، کوچک‌تر، درصد (منوی ۲۵٪ تا ۱۵۰٪)، بزرگ‌تر، صفحهٔ بعد. */
+@Composable
+private fun ZoomBar(
+    zoom: Float,
+    onSetZoom: (Float) -> Unit,
+    onStep: (Int) -> Unit,
+    onPrevPage: () -> Unit,
+    onNextPage: () -> Unit,
+    canPrev: Boolean,
+    canNext: Boolean
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val percent = (zoom * 100f).roundToInt()
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        IconButton(onClick = onPrevPage, enabled = canPrev) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "صفحهٔ قبل")
+        }
+        IconButton(onClick = { onStep(-1) }, enabled = zoom > MIN_ZOOM + 0.01f) {
+            Text("−", style = MaterialTheme.typography.titleLarge)
+        }
+        Box {
+            TextButton(onClick = { menuOpen = true }) {
+                Text("$percent%")
+                Icon(Icons.Default.ArrowDropDown, contentDescription = "انتخاب اندازهٔ زوم")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                ZOOM_PRESETS.forEach { z ->
+                    val p = (z * 100f).roundToInt()
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (percent == p) "$p% ✓" else "$p%",
+                                color = if (percent == p) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onSetZoom(z)
+                        }
+                    )
+                }
+            }
+        }
+        IconButton(onClick = { onStep(+1) }, enabled = zoom < MAX_ZOOM - 0.01f) {
+            Icon(Icons.Default.Add, contentDescription = "بزرگ‌نمایی")
+        }
+        IconButton(onClick = onNextPage, enabled = canNext) {
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "صفحهٔ بعد")
+        }
     }
 }
 

@@ -32,6 +32,8 @@ import dagger.hilt.android.AndroidEntryPoint
  *  - مجوز اضافه لازم نیست و روی همهٔ صفحه‌ها و برنامه‌ها می‌ماند.
  *  - کاربر آن را با انگشت جابه‌جا می‌کند و با دو انگشت/گوشه‌ها اندازه‌اش را عوض می‌کند (پویا).
  *  - دکمه‌های «صفحهٔ قبل»، «صفحهٔ بعد» و «بستن» روی خود پنجره هستند؛ ضربدر سیستم هم آن را می‌بندد.
+ *    (روی دستگاه‌هایی که بیش از ۳ دکمه را می‌پذیرند، «بزرگ‌نمایی/کوچک‌نمایی» هم اضافه می‌شود.)
+ *  - زوم و جای صفحه که در صفحهٔ کامل تنظیم شده، در پنجرهٔ کوچک هم دیده می‌شود.
  *  - لمس خود پنجره آن را دوباره به صفحهٔ کامل برمی‌گرداند.
  */
 @AndroidEntryPoint
@@ -89,10 +91,12 @@ class PdfReaderActivity : ComponentActivity() {
         // نسبت پنجره از شکل صفحهٔ فعلی PDF؛ سیستم فقط نسبت‌های بین ۱:۲٫۳۹ و ۲٫۳۹:۱ را می‌پذیرد
         val aspect = viewModel.currentAspect.coerceIn(0.43f, 2.38f)
         val rational = Rational((aspect * 1000).toInt().coerceAtLeast(1), 1000)
-        return PictureInPictureParams.Builder()
+        val builder = PictureInPictureParams.Builder()
             .setAspectRatio(rational)
             .setActions(buildActions())
-            .build()
+        // PDF محتوای ثابت است، نه ویدیو؛ تغییر اندازهٔ بدون پرش/محو شدن، موقع کوچک و بزرگ کردن پنجره
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setSeamlessResizeEnabled(true)
+        return builder.build()
     }
 
     private fun buildActions(): List<RemoteAction> {
@@ -103,11 +107,22 @@ class PdfReaderActivity : ComponentActivity() {
             )
             return RemoteAction(Icon.createWithResource(this, iconRes), title, title, pi)
         }
-        return listOf(
+        val base = listOf(
             action(CMD_PREV, android.R.drawable.ic_media_previous, "صفحهٔ قبل"),
             action(CMD_NEXT, android.R.drawable.ic_media_next, "صفحهٔ بعد"),
             action(CMD_CLOSE, android.R.drawable.ic_menu_close_clear_cancel, "بستن")
         )
+        // لمس‌کردن داخل پنجرهٔ شناور سیستم به برنامه نمی‌رسد؛ پس زوم از طریق دکمه‌های همین پنجره است.
+        // فقط روی دستگاه‌هایی که سیستم بیش از ۳ دکمه را می‌پذیرد اضافه می‌شود.
+        return if (maxNumPictureInPictureActions >= 5) {
+            listOf(
+                action(CMD_ZOOM_OUT, com.example.persianfontkeyboard.R.drawable.ic_pdf_zoom_out, "کوچک‌نمایی"),
+                base[0],
+                base[1],
+                action(CMD_ZOOM_IN, com.example.persianfontkeyboard.R.drawable.ic_pdf_zoom_in, "بزرگ‌نمایی"),
+                base[2]
+            )
+        } else base
     }
 
     private fun registerActionReceiver() {
@@ -118,6 +133,8 @@ class PdfReaderActivity : ComponentActivity() {
                     CMD_PREV -> viewModel.requestPageDelta(-1)
                     CMD_NEXT -> viewModel.requestPageDelta(+1)
                     CMD_CLOSE -> closeMiniWindow()
+                    CMD_ZOOM_IN -> viewModel.zoomStep(+1)
+                    CMD_ZOOM_OUT -> viewModel.zoomStep(-1)
                 }
             }
         }
@@ -171,5 +188,7 @@ class PdfReaderActivity : ComponentActivity() {
         private const val CMD_PREV = 1
         private const val CMD_NEXT = 2
         private const val CMD_CLOSE = 3
+        private const val CMD_ZOOM_IN = 4
+        private const val CMD_ZOOM_OUT = 5
     }
 }

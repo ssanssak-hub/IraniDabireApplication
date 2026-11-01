@@ -1127,7 +1127,7 @@ class MainActivity : AppCompatActivity() {
                     exportTransparentImage()
 
                 R.id.nav_clear_quick_chars ->
-                    showClearQuickCharsDialog()
+                    showCharHistoryDialog()
 
                 R.id.nav_screenshot ->
                     takeScreenshot()
@@ -1307,7 +1307,155 @@ R.id.nav_backup ->
         }
     }
 
-    private fun showClearQuickCharsDialog() {
+    /**
+     * «تاریخچه کاراکترها»: روشن/خاموش کردن کاراکترهای اخیر و محبوب،
+     * و حذف همه یا انتخابی آن‌ها.
+     */
+    private fun showCharHistoryDialog() {
+
+        fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+        val col = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        val countView = TextView(this).apply {
+            textSize = 12f
+            setPadding(0, dp(4), 0, dp(8))
+        }
+
+        fun refreshCounts() {
+            countView.text =
+                "ذخیره‌شده: ${QuickCharsManager.recents(this@MainActivity).size} کاراکتر اخیر، " +
+                        "${QuickCharsManager.favorites(this@MainActivity).size} کاراکتر محبوب"
+        }
+        refreshCounts()
+
+        // ── کاراکترهای اخیر ──
+        col.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
+            text = "تاریخچهٔ کاراکترهای اخیر"
+            textSize = 14f
+            isChecked = QuickCharsManager.recentEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, on ->
+                QuickCharsManager.setRecentEnabled(this@MainActivity, on)
+                customKeyboard.refreshQuickRows()
+            }
+        })
+        col.addView(TextView(this).apply {
+            text = "ردیف «اخیر» پایین کیبورد، آخرین کاراکترهای تایپ‌شده را نشان می‌دهد. " +
+                    "اگر خاموش باشد کاراکتری ثبت و نمایش داده نمی‌شود (فهرست قبلی پاک نمی‌شود)."
+            textSize = 11.5f
+            setPadding(0, dp(2), 0, dp(10))
+        })
+
+        // ── کاراکترهای محبوب ──
+        col.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
+            text = "کاراکترهای محبوب ★"
+            textSize = 14f
+            isChecked = QuickCharsManager.favoritesEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, on ->
+                QuickCharsManager.setFavoritesEnabled(this@MainActivity, on)
+                customKeyboard.refreshQuickRows()
+            }
+        })
+        col.addView(TextView(this).apply {
+            text = "با نگه داشتن انگشت روی هر کاراکتر کیبورد، به محبوب‌ها اضافه می‌شود. " +
+                    "اگر خاموش باشد ردیف ★ پنهان می‌شود و افزودن به محبوب‌ها کار نمی‌کند."
+            textSize = 11.5f
+            setPadding(0, dp(2), 0, dp(10))
+        })
+
+        col.addView(TextView(this).apply {
+            text = "حذف سریع روی کیبورد: انگشت را روی کاراکتر ردیف «اخیر» ۳ ثانیه نگه دارید؛ " +
+                    "روی کاراکتر ردیف ★ هم نگه داشتن آن را برمی‌دارد."
+            textSize = 11.5f
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        col.addView(countView)
+
+        fun confirmClear(title: String, message: String, action: () -> Unit) {
+            AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("حذف") { _, _ ->
+                    action()
+                    customKeyboard.refreshQuickRows()
+                    refreshCounts()
+                    Toast.makeText(this, "حذف شد", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+
+        fun nothingToDelete(): Boolean {
+            val empty = QuickCharsManager.recents(this).isEmpty() &&
+                    QuickCharsManager.favorites(this).isEmpty()
+            if (empty) {
+                Toast.makeText(this, "تاریخچه‌ای برای حذف وجود ندارد", Toast.LENGTH_SHORT).show()
+            }
+            return empty
+        }
+
+        col.addView(Button(this).apply {
+            text = "انتخاب و حذف کاراکترها…"
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                if (!nothingToDelete()) showPickCharsToDeleteDialog { refreshCounts() }
+            }
+        })
+        col.addView(Button(this).apply {
+            text = "حذف همهٔ کاراکترهای اخیر"
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                if (QuickCharsManager.recents(this@MainActivity).isEmpty()) {
+                    Toast.makeText(this@MainActivity, "کاراکتر اخیری وجود ندارد", Toast.LENGTH_SHORT).show()
+                } else {
+                    confirmClear("حذف کاراکترهای اخیر", "همهٔ کاراکترهای اخیر پاک شوند؟") {
+                        QuickCharsManager.clearRecents(this@MainActivity)
+                    }
+                }
+            }
+        })
+        col.addView(Button(this).apply {
+            text = "حذف همهٔ کاراکترهای محبوب"
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                if (QuickCharsManager.favorites(this@MainActivity).isEmpty()) {
+                    Toast.makeText(this@MainActivity, "کاراکتر محبوبی وجود ندارد", Toast.LENGTH_SHORT).show()
+                } else {
+                    confirmClear("حذف کاراکترهای محبوب", "همهٔ کاراکترهای محبوب پاک شوند؟") {
+                        QuickCharsManager.clearFavorites(this@MainActivity)
+                    }
+                }
+            }
+        })
+        col.addView(Button(this).apply {
+            text = "حذف همه (اخیر و محبوب)"
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                if (!nothingToDelete()) {
+                    confirmClear("حذف همه", "همهٔ کاراکترهای اخیر و محبوب پاک شوند؟") {
+                        QuickCharsManager.clearAll(this@MainActivity)
+                    }
+                }
+            }
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("تاریخچه کاراکترها")
+            .setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton("بستن", null)
+            .show()
+    }
+
+    private fun showPickCharsToDeleteDialog(onChanged: () -> Unit = {}) {
 
         val recents = QuickCharsManager.recents(this)
         val favorites = QuickCharsManager.favorites(this)
@@ -1333,7 +1481,7 @@ R.id.nav_backup ->
         val checked = BooleanArray(entries.size)
 
         AlertDialog.Builder(this)
-            .setTitle("حذف تاریخچه کاراکترها")
+            .setTitle("حذف کاراکترهای انتخابی")
             .setMultiChoiceItems(
                 entries.map { label(it) }.toTypedArray(),
                 checked
@@ -1362,6 +1510,7 @@ R.id.nav_backup ->
                     QuickCharsManager.removeFavorites(this, favRemove)
                     QuickCharsManager.removeRecents(this, recentRemove)
                     customKeyboard.refreshQuickRows()
+                    onChanged()
                     Toast.makeText(
                         this,
                         "${favRemove.size + recentRemove.size} مورد حذف شد",
@@ -1376,6 +1525,7 @@ R.id.nav_backup ->
                     .setPositiveButton("حذف") { _, _ ->
                         QuickCharsManager.clearAll(this)
                         customKeyboard.refreshQuickRows()
+                    onChanged()
                         Toast.makeText(
                             this,
                             "همه حذف شد",

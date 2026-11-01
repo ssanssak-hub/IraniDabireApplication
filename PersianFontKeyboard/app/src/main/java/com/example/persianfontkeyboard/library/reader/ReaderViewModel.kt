@@ -32,6 +32,21 @@ sealed interface ReaderUiState {
     data class Ready(val pdf: PdfDocument, val renderer: PdfPageRenderer) : ReaderUiState
 }
 
+/**
+ * وضعیت زوم و جابه‌جایی صفحه. زوم ۱٫۰ یعنی «کل صفحه داخل قاب» (همان ۱۰۰٪).
+ * جابه‌جایی به‌صورت کسری از عرض/ارتفاع قاب ذخیره می‌شود تا بین صفحهٔ کامل و پنجرهٔ کوچک (که اندازه‌شان فرق دارد) یکسان بماند.
+ */
+data class ReaderView(val zoom: Float = 1f, val panX: Float = 0f, val panY: Float = 0f)
+
+const val MIN_ZOOM = 0.25f
+const val MAX_ZOOM = 5f
+
+/** گزینه‌های آمادهٔ زوم در منو. */
+val ZOOM_PRESETS: List<Float> = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f)
+
+/** پله‌های دکمه‌های «+» و «−» (و دکمه‌های پنجرهٔ کوچک). */
+private val ZOOM_STEPS: List<Float> = ZOOM_PRESETS + listOf(2f, 3f, 4f, 5f)
+
 /** رنگ‌های هایلایت (ARGB کدر؛ شفافیت هنگام رسم اعمال می‌شود). */
 val HIGHLIGHT_COLORS: List<Int> = listOf(
     0xFFFFEB3B.toInt(), // زرد
@@ -73,6 +88,42 @@ class ReaderViewModel @Inject constructor(
     private var currentPage: Int = -1
 
     private var renderer: PdfPageRenderer? = null
+
+    // ---------- زوم ----------
+    private val _view = MutableStateFlow(ReaderView())
+    val view: StateFlow<ReaderView> = _view.asStateFlow()
+
+    /** از ژست‌های لمسی صدا زده می‌شود (مقدار نهایی از قبل محدود شده است). */
+    fun setView(v: ReaderView) {
+        _view.value = v.copy(zoom = v.zoom.coerceIn(MIN_ZOOM, MAX_ZOOM))
+    }
+
+    /** زوم دقیق (مثلاً از منوی ۲۵٪ تا ۱۵۰٪)؛ نقطهٔ وسط قاب ثابت می‌ماند. */
+    fun setZoom(zoom: Float) {
+        val old = _view.value
+        val z = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        _view.value = if (z <= 1f || old.zoom <= 0f) {
+            ReaderView(z, 0f, 0f)
+        } else {
+            val k = z / old.zoom
+            ReaderView(z, old.panX * k, old.panY * k)
+        }
+    }
+
+    /** یک پله بزرگ‌تر (+۱) یا کوچک‌تر (−۱). */
+    fun zoomStep(direction: Int) {
+        val cur = _view.value.zoom
+        val next = if (direction > 0) {
+            ZOOM_STEPS.firstOrNull { it > cur + 0.01f } ?: MAX_ZOOM
+        } else {
+            ZOOM_STEPS.lastOrNull { it < cur - 0.01f } ?: MIN_ZOOM
+        }
+        setZoom(next)
+    }
+
+    fun resetZoom() {
+        _view.value = ReaderView()
+    }
 
     // ---------- پنجرهٔ کوچک (مینیمایز) ----------
     // دستور ورق‌زدن از دکمه‌های پنجرهٔ شناور (قبلی/بعدی): -۱ یا +۱
@@ -120,6 +171,9 @@ class ReaderViewModel @Inject constructor(
     /** وقتی ورق‌زدن تمام شد صفحه در دیتابیس ذخیره می‌شود. */
     fun onPageSettled(page: Int) {
         currentPage = page
+        // با رفتن به صفحهٔ دیگر، جابه‌جایی صفحه به وسط برمی‌گردد؛ سطح زوم می‌ماند
+        val v = _view.value
+        if (v.panX != 0f || v.panY != 0f) _view.value = v.copy(panX = 0f, panY = 0f)
         saveLastPageUseCase(pdfId, page)
     }
 

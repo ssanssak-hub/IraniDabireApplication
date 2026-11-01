@@ -111,7 +111,7 @@
 
         <item android:id="@+id/nav_clear_quick_chars"
             android:icon="@android:drawable/ic_menu_delete"
-            android:title="حذف تاریخچه کاراکترهای اخیر" />
+            android:title="تاریخچه کاراکترها" />
 
         <item android:id="@+id/nav_screenshot"
             android:icon="@android:drawable/ic_menu_crop"
