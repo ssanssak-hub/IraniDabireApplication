@@ -98,6 +98,8 @@ object ScriptReverse {
             if (!list.contains(candidate)) list.add(candidate)
         }
         for (c in latinCandidates(script)) add(c, false)
+        // پهلوی کتابی: ' و ´ و ` معادل لاتینِ ה (U+05D4) هستند
+        if (script == AncientScript.BOOK_PAHLAVI) for (c in listOf("'", "\u00B4", "`")) add(c, false)
         for (c in PERSIAN_LETTERS) add(c, true)
 
         // بعضی نشانه‌ها فقط در جدول آموزشی هستند و مبدل به آن‌ها نمی‌رسد؛ از جدول هم خوانش می‌گیریم

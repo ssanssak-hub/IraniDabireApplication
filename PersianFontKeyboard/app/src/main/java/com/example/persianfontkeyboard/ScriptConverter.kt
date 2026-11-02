@@ -518,7 +518,7 @@ object ScriptConverter {
         "J" to "\u05E5",   // ج j
         "Y" to "\u05E5",   // ی y i
         "E" to "\u05C3",   // هِ (هزوارش): e E
-        "W" to "\u05D4",   // wāw: و ن ع w v n ‘
+        "W" to "\u05D4",   // wāw: و ن ع w v n ‘ ' ´ `
         "Z" to "\u05D5",   // zayin: ز ژ ظ ذ ض z zh ž
         "T" to "\u05D7",   // taw: ت ط t
         "K" to "\u05D9",   // kāp: ک k
@@ -575,7 +575,7 @@ object ScriptConverter {
     )
 
     private val BOOK_LATIN: Map<Char, String> = mapOf(
-        'a' to "A", 'ā' to "A", 'ʾ' to "A", '\'' to "A", '’' to "A",
+        'a' to "A", 'ā' to "A", 'ʾ' to "A", '’' to "A",
         'b' to "B", 'c' to "C", 'ç' to "C", 'č' to "C", 'd' to "D",
         'e' to "E", 'ē' to "E", 'f' to "P", 'g' to "G",
         'γ' to "GH", 'ġ' to "GH", 'ğ' to "GH", 'q' to "GH",
@@ -583,12 +583,14 @@ object ScriptConverter {
         'j' to "J", 'ǰ' to "J", 'k' to "K", 'l' to "L", 'm' to "M",
         'n' to "W", 'o' to "W", 'ō' to "W", 'u' to "W", 'ū' to "W", 'v' to "W", 'w' to "W", 'r' to "L",
         'ʿ' to "W", '\u2018' to "W", 'ʻ' to "W",
+        // ' (U+0027)، ´ (U+00B4) و ` (U+0060) معادل لاتینِ ה (واو، U+05D4)اند
+        '\'' to "W", '\u00B4' to "W", '`' to "W",
         'p' to "P", 's' to "S", 'ṣ' to "S", 'θ' to "S", 'š' to "SH",
         't' to "T", 'ṭ' to "T", 'x' to "X", 'z' to "Z", 'ž' to "Z",
         'ẓ' to "Z", 'ż' to "Z", 'ḍ' to "Z", 'ḏ' to "Z", 'ð' to "Z", 'δ' to "Z"
     )
 
-    private const val BOOK_EXTRA_LATIN = "\u2018ʻġğḍẓżḏðĠĞḌẒŻḎÐ"
+    private const val BOOK_EXTRA_LATIN = "\u2018\u00B4`ʻġğḍẓżḏðĠĞḌẒŻḎÐ"
 
     private fun bookPersian(word: String, built: Boolean = false): String {
         val sb = StringBuilder()
@@ -955,11 +957,11 @@ object ScriptConverter {
 
         add(0x05C6, "—", "—", "گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no",
             "حرف‌های اصلی (بلوک عبری)")
-        add(0x05D0, "h ' ’ kh x", "ه ح ا ء خ", "اَلِف / aleph — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ه ح خ هم با همین حرف نوشته می‌شوند)")
+        add(0x05D0, "h ’ kh x", "ه ح ا ء خ", "اَلِف / aleph — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ه ح خ هم با همین حرف نوشته می‌شوند)")
         add(0x05D1, "b", "ب", "بِت / bet — $yes")
         add(0x05D2, "g d y j", "گ د ج ی", "گیمِل کهن / informal gimel — $no (برای g d y j گیمل کهن به کار می‌رود)")
         add(0x05D3, "e E", "—", "هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes")
-        add(0x05D4, "w v n ‘", "و ن ع", "واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل؛ «ر» دیگر با این حرف نوشته نمی‌شود، با لامِذ می‌آید)")
+        add(0x05D4, "w v n ‘ ' ´ `", "و ن ع", "واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل؛ «ر» دیگر با این حرف نوشته نمی‌شود، با لامِذ می‌آید؛ نویسه‌های لاتین ' و ´ و ` هم معادل این حرف‌اند)")
         add(0x05F3, "w v n ‘", "و ن ع", "واو / wāw — $yes (حالت خوش نویسی-هنری)")
         add(0x05D5, "z zh ž", "ز ژ ظ ذ ض", "زَین / zayin — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ژ و ذ هم با همین حرف نوشته می‌شوند)")
         add(0x05D6, "h", "ه ح", "الف ^ دار / aleph ^ — ویژهٔ ه ح h؛ هم‌ارز U+05D0 + U+059A؛ $no (ترکیب جایش می‌آید)")
