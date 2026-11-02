@@ -21,7 +21,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:background="?attr/appBackground"
-        android:hint="جستجو (لاتین، معنی یا خود واژهٔ دبیره)"
+        android:hint="جستجو (آوانویسی، واج‌نویسی، معنی یا واژهٔ دبیره)"
         android:inputType="text"
         android:maxLines="1"
         android:padding="8dp"
@@ -59,6 +59,18 @@
             android:backgroundTint="#2E7D32"/>
     </LinearLayout>
 
+    <Button
+        android:id="@+id/btnWordsFourScripts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:minHeight="0dp"
+        android:text="جدول ۱۰۰ واژه در چهار دبیره (آوانویسی و واج‌نویسی)"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:backgroundTint="#6A1B9A"
+        android:visibility="gone"/>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -72,7 +84,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="لاتین"
+            android:text="آوانویسی"
             android:textColor="?attr/appPrimary"
             android:textSize="11sp"
             android:textStyle="bold"/>

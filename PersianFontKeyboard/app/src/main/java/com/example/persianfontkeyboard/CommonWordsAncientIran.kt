@@ -1,9 +1,12 @@
 package com.example.persianfontkeyboard
 
 /**
- * واژگان کاربردی هشت دبیره که در فهرست اصلی واژه نداشتند:
- * پارسی باستان (میخی، ۱۰۰ واژه)، مانوی، پارتی سنگ‌نبشته‌ای، پهلوی سنگ‌نبشته‌ای (پارسی میانه/پارتی)
- * و چهار دبیرهٔ سامی‌تبار ایرانی (سغدی باستان، سغدی، خوارزمی و الیمایی).
+ * واژگان کاربردی دبیره‌هایی که در فهرست اصلی واژه نداشتند:
+ * پارسی باستان (میخی، ۱۰۰ واژه) و چهار دبیرهٔ سامی‌تبار ایرانی (سغدی باستان، سغدی، خوارزمی و الیمایی).
+ * واژه‌های پهلوی (پهلوی کتابی، مانوی، پارتی و پهلوی سنگ‌نبشته‌ای) از این پس در [CommonWordsPahlavi]
+ * نگهداری می‌شوند: ۱۰۰ واژهٔ پارسی میانه با آوانویسی، واج‌نویسی و املای هر چهار دبیره.
+ *
+ * (بندهای زیر دربارهٔ مانوی، پارتی و پهلوی سنگ‌نبشته‌ای برای همان فهرست پهلوی هم درست‌اند.)
  *
  * ▪ مانوی، پارتی و پهلوی سنگ‌نبشته‌ای: «input» نوشتار همخوانیِ لاتین با نشانه‌های ʾ، y، w است (بدون a و e و o؛
  *   مبدل a را الف می‌گیرد) و «latin» خوانش پارسی میانه یا پارتی. هزوارش‌ها (مثل MLKʾ) نیامده‌اند.
@@ -144,106 +147,6 @@ object CommonWordsAncientIran {
         Triple("daça", "daça", "ده")
     )
 
-    private val MANICHAEAN_WORDS: List<CommonWord> = list(
-        AncientScript.MANICHAEAN,
-        // ----- ایزدان و آیین مانوی -----
-        Triple("ʾwhrmyzd", "Ohrmizd", "اورمزد (انسان نخستین در آیین مانوی)"),
-        Triple("ʾhrmyn", "Ahrimen", "اهریمن"),
-        Triple("myhr", "Mihr", "مهر (ایزد)"),
-        Triple("zrwʾn", "Zurwān", "زروان"),
-        Triple("mʾny", "Mānī", "مانی"),
-        Triple("xwdʾy", "xwadāy", "خداوند، سرور"),
-        Triple("yzd", "yazd", "ایزد"),
-        Triple("bg", "bag", "خدا، ایزد"),
-        Triple("fryštg", "frēštag", "فرستاده، پیام‌آور"),
-        Triple("gyʾn", "gyān", "جان، زندگی"),
-        Triple("rwʾn", "ruwān", "روان"),
-        Triple("rwšn", "rōšn", "روشنی"),
-        Triple("dyn", "dēn", "دین"),
-        Triple("ʾnwšg", "anōšag", "جاودان، بی‌مرگ"),
-        Triple("ʾrdʾw", "ardāw", "پارسا، راستین"),
-        // ----- خانواده و جهان -----
-        Triple("nʾm", "nām", "نام"),
-        Triple("pydr", "pidar", "پدر"),
-        Triple("mʾdr", "mādar", "مادر"),
-        Triple("brʾd", "brād", "برادر"),
-        Triple("pws", "pus", "پسر"),
-        Triple("dwxt", "duxt", "دختر"),
-        Triple("zmyg", "zamīg", "زمین"),
-        Triple("ʾsmʾn", "asmān", "آسمان"),
-        Triple("šhr", "šahr", "شهر، کشور"),
-        // ----- ویژگی و گفتار -----
-        Triple("wzrg", "wuzurg", "بزرگ"),
-        Triple("nwg", "nōg", "نو"),
-        Triple("čyš", "čīš", "چیز، چه"),
-        Triple("wʾxš", "wāxš", "گفتار، آواز"),
-        Triple("rʾst", "rāst", "راست"),
-        Triple("drwg", "drōg", "دروغ")
-    )
-
-    private val INSCR_PARTHIAN_WORDS: List<CommonWord> = list(
-        AncientScript.INSCR_PARTHIAN,
-        // ----- مردم و ایزدان -----
-        Triple("ʾryʾn", "Aryān", "ایرانیان"),
-        Triple("ʾnʾryʾn", "Anaryān", "غیرایرانیان"),
-        Triple("xštr", "xšahr", "کشور، شهریاری"),
-        Triple("bg", "bag", "خدا، ایزد"),
-        Triple("yzd", "yazd", "ایزد"),
-        Triple("ʾrdʾw", "ardāw", "پارسا، راستین"),
-        // ----- خانواده و ضمیر -----
-        Triple("pwhr", "puhr", "پسر"),
-        Triple("dwxt", "duxt", "دختر"),
-        Triple("mʾd", "mād", "مادر"),
-        Triple("brʾd", "brād", "برادر"),
-        Triple("pyd", "pid", "پدر"),
-        Triple("ʾz", "az", "من"),
-        Triple("tw", "tu", "تو"),
-        Triple("ʾwd", "ud", "و"),
-        Triple("ʾw", "ō", "به"),
-        // ----- جهان و ویژگی -----
-        Triple("dyn", "dēn", "دین"),
-        Triple("nʾm", "nām", "نام"),
-        Triple("rwšn", "rōšn", "روشنی"),
-        Triple("zmyg", "zamīg", "زمین"),
-        Triple("ʾsmʾn", "asmān", "آسمان"),
-        Triple("wzrg", "wuzurg", "بزرگ"),
-        Triple("nwg", "nōg", "نو"),
-        Triple("rʾst", "rāst", "راست"),
-        Triple("dʾd", "dād", "داد، قانون"),
-        Triple("ʾsp", "asp", "اسب"),
-        Triple("mʾh", "māh", "ماه")
-    )
-
-    private val INSCR_PAHLAVI_WORDS: List<CommonWord> = list(
-        AncientScript.INSCR_PAHLAVI,
-        // ----- شاهان و سرزمین (سنگ‌نبشته‌های ساسانی) -----
-        Triple("ʾyrʾn", "Ērān", "ایران، ایرانیان"),
-        Triple("ʾnyrʾn", "Anērān", "انیران، غیرایرانیان"),
-        Triple("ʾyrʾnštr", "Ērānšahr", "ایرانشهر"),
-        Triple("bgy", "bay", "سرور، خدا"),
-        Triple("yzdʾn", "yazdān", "ایزدان"),
-        Triple("mzdysn", "mazdēsn", "مزداپرست"),
-        Triple("ʾwhrmzd", "Ohrmazd", "اورمزد"),
-        Triple("ʾrdšyr", "Ardašīr", "اردشیر"),
-        Triple("šʾpwhr", "Šābuhr", "شاپور"),
-        Triple("pʾpk", "Pābag", "پاپک"),
-        Triple("sʾsʾn", "Sāsān", "ساسان"),
-        Triple("wrhrʾn", "Warahrān", "بهرام"),
-        Triple("krtyr", "Kerdīr", "کرتیر (موبد)"),
-        Triple("mgwpt", "mowbed", "موبد"),
-        Triple("ʾtwr", "ādur", "آتش"),
-        // ----- واژه‌های عمومی -----
-        Triple("ʾsmʾn", "asmān", "آسمان"),
-        Triple("zmyg", "zamīg", "زمین"),
-        Triple("wzrg", "wuzurg", "بزرگ"),
-        Triple("nwg", "nōg", "نو"),
-        Triple("dyn", "dēn", "دین"),
-        Triple("rʾst", "rāst", "راست"),
-        Triple("drwg", "drōg", "دروغ"),
-        Triple("nʾm", "nām", "نام"),
-        Triple("pws", "pus", "پسر")
-    )
-
     private val OLD_SOGDIAN_WORDS: List<CommonWord> = list(
         AncientScript.OLD_SOGDIAN,
         Triple("swγδ", "Suγδ", "سغد"),
@@ -324,12 +227,14 @@ object CommonWordsAncientIran {
         Triple("wrwd", "Orōd", "اُرُد (نام شاه)")
     )
 
-    /** واژه‌های این هشت دبیره؛ برای دبیره‌های دیگر فهرست تهی برمی‌گردد. */
+    /** واژه‌های دبیره‌های این فایل و چهار دبیرهٔ پهلوی؛ برای دبیره‌های دیگر فهرست تهی برمی‌گردد. */
     fun forScript(script: AncientScript): List<CommonWord> = when (script) {
         AncientScript.OLD_PERSIAN -> OLD_PERSIAN_WORDS
-        AncientScript.MANICHAEAN -> MANICHAEAN_WORDS
-        AncientScript.INSCR_PARTHIAN -> INSCR_PARTHIAN_WORDS
-        AncientScript.INSCR_PAHLAVI -> INSCR_PAHLAVI_WORDS
+        // پهلوی کتابی، مانوی، پارتی و پهلوی سنگ‌نبشته‌ای: یک فهرست ۱۰۰ واژه‌ای مشترک (با آوانویسی و واج‌نویسی)
+        AncientScript.BOOK_PAHLAVI,
+        AncientScript.MANICHAEAN,
+        AncientScript.INSCR_PARTHIAN,
+        AncientScript.INSCR_PAHLAVI -> CommonWordsPahlavi.forScript(script)
         AncientScript.OLD_SOGDIAN -> OLD_SOGDIAN_WORDS
         AncientScript.SOGDIAN -> SOGDIAN_WORDS
         AncientScript.CHORASMIAN -> CHORASMIAN_WORDS

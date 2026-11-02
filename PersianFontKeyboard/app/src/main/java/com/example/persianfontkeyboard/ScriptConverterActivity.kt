@@ -61,6 +61,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val KEY_LAST_SCRIPT = "last_script_index"
         private const val KEY_SIMPLIFY_DIPHTHONGS = "irani_simplify_diphthongs"
         private const val KEY_BOOK_BUILT_LETTERS = "book_pahlavi_built_letters"
+        private const val KEY_BOOK_RULES = "book_pahlavi_apply_rules"
         private const val KEY_TEXT_SIZE = "converter_text_size_sp"
         private const val KEY_INPUT_APP_FONT = "input_use_app_font"
         private const val KEY_LIVE_ON = "live_translate_on"
@@ -92,6 +93,11 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var bookBuiltLetters = false
     private lateinit var bookBuiltBox: CheckBox
     private lateinit var bookBuiltHint: TextView
+
+    // گزینهٔ «اعمال قوانین خط پهلوی کتابی» (فقط وقتی دبیرهٔ مقصد پهلوی کتابی است؛ پیش‌فرض: خاموش)
+    private var bookRules = false
+    private lateinit var bookRulesBox: CheckBox
+    private lateinit var bookRulesHint: TextView
 
     // اتصال به فرهنگ واژگان: 0 = فقط قواعد، 1..3 = حالت‌های واژه‌نامه
     private var dictMode = 0
@@ -253,6 +259,35 @@ class ScriptConverterActivity : AppCompatActivity() {
             val at = parent.indexOfChild(simplifyBox) + 1
             parent.addView(bookBuiltBox, at)
             parent.addView(bookBuiltHint, at + 1)
+        }
+
+        // گزینهٔ «اعمال قوانین خط پهلوی کتابی»، زیر گزینهٔ حروف ساخته‌شده
+        bookRules = prefs.getBoolean(KEY_BOOK_RULES, false)
+        bookRulesBox = CheckBox(this).apply {
+            text = "اعمال قوانین خط پهلوی کتابی"
+            textSize = 12f
+            isChecked = bookRules
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            visibility = View.GONE
+            setOnCheckedChangeListener { _, checked ->
+                bookRules = checked
+                prefs.edit().putBoolean(KEY_BOOK_RULES, checked).apply()
+                updateOutput()
+            }
+        }
+        bookRulesHint = TextView(this).apply {
+            text = "اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف ה به‌طور خودکار به پایان همان واژه افزوده می‌شود."
+            textSize = 10.5f
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            val d = resources.displayMetrics.density
+            setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
+            textDirection = View.TEXT_DIRECTION_RTL
+            visibility = View.GONE
+        }
+        (bookBuiltHint.parent as? android.view.ViewGroup)?.let { parent ->
+            val at = parent.indexOfChild(bookBuiltHint) + 1
+            parent.addView(bookRulesBox, at)
+            parent.addView(bookRulesHint, at + 1)
         }
 
         // «نمایش با دبیره ایرانی (سینک)» و تنظیمات زیرش (فقط وقتی دبیرهٔ مقصد ایرانی است دیده می‌شود)
@@ -663,6 +698,11 @@ class ScriptConverterActivity : AppCompatActivity() {
             bookBuiltBox.visibility = show
             bookBuiltHint.visibility = show
         }
+        if (::bookRulesBox.isInitialized) {
+            val show = if (script == AncientScript.BOOK_PAHLAVI) View.VISIBLE else View.GONE
+            bookRulesBox.visibility = show
+            bookRulesHint.visibility = show
+        }
         if (::syncPanel.isInitialized) {
             syncPanel.root.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
         }
@@ -671,14 +711,19 @@ class ScriptConverterActivity : AppCompatActivity() {
             val text = input.text.toString()
             val mode = dictMode
             dictJob = lifecycleScope.launch {
-                lastResult = DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode, simplifyDiphthongs, bookBuiltLetters)
+                lastResult = withBookRules(script, DictionaryConnector.convert(this@ScriptConverterActivity, text, script, mode, simplifyDiphthongs, bookBuiltLetters))
                 applyOutput(script)
             }
             return
         }
-        lastResult = directResult ?: ScriptConverter.convert(input.text.toString(), script, simplifyDiphthongs, bookBuiltLetters)
+        lastResult = directResult
+            ?: withBookRules(script, ScriptConverter.convert(input.text.toString(), script, simplifyDiphthongs, bookBuiltLetters))
         applyOutput(script)
     }
+
+    /** اگر دبیرهٔ مقصد پهلوی کتابی و گزینهٔ «اعمال قوانین خط پهلوی کتابی» روشن باشد، قاعدهٔ ה پایانی را اعمال می‌کند. */
+    private fun withBookRules(script: AncientScript, text: String): String =
+        if (bookRules && script == AncientScript.BOOK_PAHLAVI) BookPahlavi.applyOrthographyRules(text) else text
 
     /** آیا نمایش با «دبیره ایرانی (سینک)» روشن است؟ */
     private fun syncActive(script: AncientScript = currentScript()): Boolean =
@@ -744,6 +789,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                         "g و d و j و y و گ و د و ج و ی با گیمل نو، خ و ه و ح (x، kh، h) با الف، ژ و ذ با زَین و ف با پِ. " +
                         "برای دیدن این حرف‌ها با شکل خودشان، گزینهٔ بالا را روشن کنید."
             }) +
+            (if (bookRules) "\n«اعمال قوانین خط پهلوی کتابی» روشن است: به واژه‌ای که به ח ה ׳ ختم شود و پس از آن فاصله بزنید، ה افزوده می‌شود." else "") +
             "\nحرف‌های ساخته‌شدهٔ دیگر و نشانه‌های دستی و غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
         } else if (script == AncientScript.IRANI) {
             "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود." +

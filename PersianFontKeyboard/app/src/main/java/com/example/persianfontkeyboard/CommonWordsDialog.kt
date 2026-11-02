@@ -28,7 +28,8 @@ import androidx.appcompat.app.AppCompatActivity
  * - لمس واژه: درج در کادر ورودی صفحهٔ تبدیل
  * - نگه‌داشتن واژه: کپی شکل دبیره
  * - ستاره: علاقه‌مندی (ذخیره برای هر دبیره)
- * - جستجو، فیلتر علاقه‌مندی‌ها و آزمون واژگان
+ * - جستجو (آوانویسی، واج‌نویسی، معنی)، فیلتر علاقه‌مندی‌ها و آزمون واژگان
+ * - برای چهار دبیرهٔ پهلوی: دکمهٔ «جدول ۱۰۰ واژه در چهار دبیره» ([PahlaviWordsActivity])
  */
 class CommonWordsDialog(
     private val activity: AppCompatActivity,
@@ -59,6 +60,16 @@ class CommonWordsDialog(
         emptyView = view.findViewById(R.id.wordsEmpty)
         favButton = view.findViewById(R.id.btnWordsFavorites)
         val quizButton = view.findViewById<Button>(R.id.btnWordsQuiz)
+        // پهلوی کتابی، مانوی، پارتی و پهلوی سنگ‌نبشته‌ای: جدول ۱۰۰ واژه در هر چهار دبیره
+        val fourButton = view.findViewById<Button>(R.id.btnWordsFourScripts)
+        if (CommonWordsPahlavi.supports(script)) {
+            fourButton.visibility = View.VISIBLE
+            fourButton.setOnClickListener {
+                activity.startActivity(
+                    android.content.Intent(activity, PahlaviWordsActivity::class.java)
+                )
+            }
+        }
 
         list.layoutParams = list.layoutParams.apply {
             height = (activity.resources.displayMetrics.heightPixels * 0.45f).toInt().coerceAtLeast(dp(220))
@@ -114,6 +125,7 @@ class CommonWordsDialog(
             (!onlyFavorites || favs.contains(w.key)) &&
                 (q.isEmpty() ||
                     w.latin.lowercase().contains(q) ||
+                    w.phonemic.lowercase().contains(q) ||
                     w.input.lowercase().contains(q) ||
                     w.meaning.contains(q) ||
                     rendered[w.key].orEmpty().contains(query.trim()))
@@ -234,6 +246,10 @@ class CommonWordsDialog(
             val word = items[position]
 
             row.findViewById<TextView>(R.id.wordLatin).text = word.latin
+            row.findViewById<TextView>(R.id.wordPhonemic).apply {
+                text = word.phonemic
+                visibility = if (word.phonemic.isEmpty()) View.GONE else View.VISIBLE
+            }
             row.findViewById<TextView>(R.id.wordMeaning).text = word.meaning
 
             val scriptView = row.findViewById<TextView>(R.id.wordScript)

@@ -235,6 +235,7 @@ object DailyWordExtras {
             term = try { word.converted() } catch (e: Exception) { "" },
             farsi = word.meaning,
             phonetic = word.latin,
+            phonemic = word.phonemic,
             script = word.script.title
         )
 

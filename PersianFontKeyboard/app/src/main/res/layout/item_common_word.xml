@@ -26,6 +26,15 @@
             android:textStyle="bold"/>
 
         <TextView
+            android:id="@+id/wordPhonemic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="?attr/appSecondaryText"
+            android:textDirection="ltr"
+            android:textSize="12sp"
+            android:visibility="gone"/>
+
+        <TextView
             android:id="@+id/wordMeaning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

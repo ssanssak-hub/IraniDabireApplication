@@ -5,10 +5,12 @@ data class CommonWord(
     val script: AncientScript,
     /** ورودی تبدیل (آوانویسی لاتین یا فارسی) */
     val input: String,
-    /** خوانش لاتین برای نمایش */
+    /** آوانویسی لاتین (transcription) برای نمایش */
     val latin: String,
     /** معنی فارسی */
-    val meaning: String
+    val meaning: String,
+    /** واج‌نویسی (phonemic) میان دو خط مورب با نمادهای IPA، مثلاً /maːdar/؛ برای دبیره‌هایی که ندارند خالی */
+    val phonemic: String = ""
 ) {
     /** شناسهٔ یکتا برای علاقه‌مندی‌ها و آزمون */
     val key: String get() = "${script.name}:$input"

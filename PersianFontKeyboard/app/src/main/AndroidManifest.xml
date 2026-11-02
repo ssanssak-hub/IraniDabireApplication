@@ -141,6 +141,11 @@
             android:label="مقایسهٔ دبیره‌ها" />
 
         <activity
+            android:name=".PahlaviWordsActivity"
+            android:exported="false"
+            android:label="۱۰۰ واژهٔ پهلوی در چهار دبیره" />
+
+        <activity
             android:name=".QuizActivity"
             android:exported="false"
             android:label="کوییز و تمرین دبیره‌ها" />

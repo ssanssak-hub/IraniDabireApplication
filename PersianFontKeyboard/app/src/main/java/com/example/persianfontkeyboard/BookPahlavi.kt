@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard
 
+import android.content.Context
+
 /**
  * پهلوی کتابی (Book Pahlavi) در فونت برنامه در سه بخش یونی‌کد ساخته شده است:
  *  - بخش یک: U+10BB0 تا U+10BDF (بلوک استاندارد، RTL ذاتی)
@@ -25,6 +27,32 @@ object BookPahlavi {
 
     /** یادداشت زیر نام خط در کیبورد. */
     const val NOTE = "دبیره پهلوی با دو نوع فونت نمایش داده می‌شود و دستورمند نیست."
+
+    /** واژه‌ای که به ח (U+05D7)، ה (U+05D4) یا ׳ (U+05F3) ختم شده و پس از آن فاصله آمده است. */
+    private val FINAL_LETTER_RULE = Regex("([\u05D7\u05D4\u05F3])(?= )")
+
+    /**
+     * «قوانین خط پهلوی کتابی» در تبدیل متن: وقتی واژه‌ای به یکی از سه نویسهٔ ח ה ׳ ختم شود و کاربر
+     * پس از آن فاصله بزند، در پایان همان واژه نویسهٔ ה به‌طور خودکار افزوده می‌شود.
+     * واژهٔ پایانیِ متن تا وقتی فاصله‌ای پس از آن نیامده دست‌نخورده می‌ماند.
+     * این تابع روی نتیجهٔ تازهٔ تبدیل اجرا می‌شود، پس با هر بار تبدیل دوباره افزوده نمی‌شود.
+     */
+    fun applyOrthographyRules(text: String): String =
+        FINAL_LETTER_RULE.replace(text, "\$1\u05D4")
+
+    /** همان تنظیمی که چک‌باکس «اعمال قوانین خط پهلوی کتابی» در صفحهٔ تبدیل متن ذخیره می‌کند. */
+    private const val RULES_PREFS = "converter_prefs"
+    private const val KEY_RULES = "book_pahlavi_apply_rules"
+
+    /** نویسه‌ای که پس از ח ה ׳ و زدن فاصله افزوده می‌شود. */
+    const val FINAL_LETTER = "\u05D4"
+
+    /** آیا گزینهٔ «اعمال قوانین خط پهلوی کتابی» روشن است؟ */
+    fun rulesEnabled(context: Context): Boolean =
+        context.getSharedPreferences(RULES_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RULES, false)
+
+    /** آیا این نویسه یکی از ח ה ׳ است (پایان واژه‌ای که با زدن فاصله ה می‌گیرد)؟ */
+    fun needsFinalLetter(ch: Char): Boolean = ch == '\u05D7' || ch == '\u05D4' || ch == '\u05F3'
 
     fun isPrivatePart(cp: Int): Boolean = cp in PRIVATE_RANGE
     fun isArabicPart(cp: Int): Boolean  = cp in ARABIC_RANGE

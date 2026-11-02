@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.CommonWords
+import com.example.persianfontkeyboard.CommonWordsPahlavi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -86,9 +87,12 @@ class DictionaryRepository private constructor(private val app: Context) {
          * نسخهٔ ۴: ۳۰ واژهٔ دیگر پارسی باستان (جمعاً ۷۰).
          * نسخهٔ ۵: ۳۰ واژهٔ دیگر پارسی باستان (جمعاً ۱۰۰).
          * نسخهٔ ۶: واژه‌های مانوی، پارتی سنگ‌نبشته‌ای و پهلوی سنگ‌نبشته‌ای.
+         * نسخهٔ ۷: ۱۰۰ واژهٔ پهلوی (پارسی میانه) در چهار دبیرهٔ پهلوی کتابی، مانوی، پارتی و پهلوی
+         *         سنگ‌نبشته‌ای، با آوانویسی (phonetic) و واج‌نویسی (phonemic)؛ واژه‌های رسمیِ قبلی هم
+         *         اگر واج‌نویسی نداشتند، فقط همین فیلدشان پر می‌شود.
          * بذردهی فقط واژه‌های «نبوده» را می‌افزاید؛ پس ضبط صدا یا ویرایش کاربر روی واژه‌های رسمیِ قبلی پاک نمی‌شود.
          */
-        private const val SEED_VERSION = 6
+        private const val SEED_VERSION = 7
 
         /** شناسهٔ واژه‌های رسمی که از فهرست برداشته شده‌اند و باید از دیتابیس هم بروند. */
         private val RETIRED_OFFICIAL_IDS = listOf("official:CHORASMIAN:sʾl")
@@ -150,7 +154,14 @@ class DictionaryRepository private constructor(private val app: Context) {
                             val glyph = try { cw.converted() } catch (e: Exception) { "" }
                             if (glyph.isBlank()) continue
                             val wordId = "official:${script.name}:${cw.input}"
-                            if (wordDao.byId(wordId) != null) continue   // قبلاً ریخته شده؛ دست نمی‌زنیم
+                            val existing = wordDao.byId(wordId)
+                            if (existing != null) {
+                                // قبلاً ریخته شده؛ فقط اگر واج‌نویسی نداشت همان را می‌افزاییم (بقیهٔ فیلدها و صدا دست‌نخورده)
+                                if (cw.phonemic.isNotBlank() && existing.phonemic.isBlank()) {
+                                    list.add(existing.copy(phonemic = cw.phonemic, updatedAt = now).reindexed())
+                                }
+                                continue
+                            }
                             list.add(
                                 WordEntity(
                                     id = wordId,
@@ -158,7 +169,9 @@ class DictionaryRepository private constructor(private val app: Context) {
                                     term = glyph,
                                     farsi = cw.meaning,
                                     phonetic = cw.latin,
-                                    language = languageIdFor(script),
+                                    phonemic = cw.phonemic,
+                                    // ۱۰۰ واژهٔ پهلوی در هر چهار دبیره واژهٔ پارسی میانه‌اند
+                                    language = if (CommonWordsPahlavi.supports(script)) "middle_persian" else languageIdFor(script),
                                     script = script.title,
                                     status = "approved",
                                     contributorId = "admin",

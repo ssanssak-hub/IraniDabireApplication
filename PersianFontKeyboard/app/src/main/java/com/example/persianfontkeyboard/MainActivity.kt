@@ -339,6 +339,45 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
+        // «اعمال قوانین خط پهلوی کتابی» (تنظیم صفحهٔ تبدیل متن): هر فاصله‌ای که پس از ח ה ׳ وارد شود،
+        // از هر راهی (کیبورد اپ، کیبورد گوشی یا چسباندن متن)، ה را پیش از خودش می‌گیرد.
+        // فقط بخش تازه‌وارد‌شدهٔ متن بررسی می‌شود، پس خودِ ה افزوده‌شده دوباره قاعده را راه نمی‌اندازد.
+        editText.addTextChangedListener(
+            object : TextWatcher {
+                private var pending: List<Int> = emptyList()
+                private var applying = false
+
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    pending = emptyList()
+                    if (applying || s == null || count <= 0) return
+                    if (!BookPahlavi.rulesEnabled(this@MainActivity)) return
+                    val found = ArrayList<Int>()
+                    val end = (start + count).coerceAtMost(s.length)
+                    for (i in start until end) {
+                        if (s[i] == ' ' && i > 0 && BookPahlavi.needsFinalLetter(s[i - 1])) found.add(i)
+                    }
+                    pending = found
+                }
+
+                override fun afterTextChanged(e: Editable?) {
+                    if (e == null || pending.isEmpty() || applying) return
+                    val positions = pending
+                    pending = emptyList()
+                    applying = true
+                    try {
+                        // از آخر به اول، تا جای فاصله‌های پیشین با افزودن ה جابه‌جا نشود
+                        for (i in positions.asReversed()) {
+                            if (i in 1 until e.length && e[i] == ' ') e.insert(i, BookPahlavi.FINAL_LETTER)
+                        }
+                    } finally {
+                        applying = false
+                    }
+                }
+            }
+        )
+
         isDarkMode = ThemeManager.isDark(this)
 
         // پیشنهاد واژه (با معنی) از فرهنگ‌ها هنگام تایپ با کیبورد اپ
