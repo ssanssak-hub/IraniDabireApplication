@@ -82,9 +82,13 @@ class DictionaryRepository private constructor(private val app: Context) {
         const val DEFAULT_PERSONAL_ID = "personal_default"
         /**
          * نسخهٔ ۲: واژه‌های سغدی باستان، سغدی، خوارزمی و الیمایی به دیکشنری کاربرانِ فعلی هم می‌رسند.
+         * نسخهٔ ۳: ۴۰ واژهٔ پارسی باستان (با آوانگاری علمی) هم افزوده می‌شود.
+         * نسخهٔ ۴: ۳۰ واژهٔ دیگر پارسی باستان (جمعاً ۷۰).
+         * نسخهٔ ۵: ۳۰ واژهٔ دیگر پارسی باستان (جمعاً ۱۰۰).
+         * نسخهٔ ۶: واژه‌های مانوی، پارتی سنگ‌نبشته‌ای و پهلوی سنگ‌نبشته‌ای.
          * بذردهی فقط واژه‌های «نبوده» را می‌افزاید؛ پس ضبط صدا یا ویرایش کاربر روی واژه‌های رسمیِ قبلی پاک نمی‌شود.
          */
-        private const val SEED_VERSION = 2
+        private const val SEED_VERSION = 6
 
         /** شناسهٔ واژه‌های رسمی که از فهرست برداشته شده‌اند و باید از دیتابیس هم بروند. */
         private val RETIRED_OFFICIAL_IDS = listOf("official:CHORASMIAN:sʾl")
