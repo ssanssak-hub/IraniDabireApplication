@@ -369,7 +369,7 @@ class MainActivity : AppCompatActivity() {
                     try {
                         // از آخر به اول، تا جای فاصله‌های پیشین با افزودن ה جابه‌جا نشود
                         for (i in positions.asReversed()) {
-                            if (i in 1 until e.length && e[i] == ' ') e.insert(i, BookPahlavi.FINAL_LETTER)
+                            if (i in 1 until e.length && e[i] == ' ') e.insert(i, BookPahlavi.finalLetter(this@MainActivity))
                         }
                     } finally {
                         applying = false

@@ -62,6 +62,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val KEY_SIMPLIFY_DIPHTHONGS = "irani_simplify_diphthongs"
         private const val KEY_BOOK_BUILT_LETTERS = "book_pahlavi_built_letters"
         private const val KEY_BOOK_RULES = "book_pahlavi_apply_rules"
+        private const val KEY_BOOK_ALT = "book_pahlavi_alt_letters"
         private const val KEY_TEXT_SIZE = "converter_text_size_sp"
         private const val KEY_INPUT_APP_FONT = "input_use_app_font"
         private const val KEY_LIVE_ON = "live_translate_on"
@@ -98,6 +99,11 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var bookRules = false
     private lateinit var bookRulesBox: CheckBox
     private lateinit var bookRulesHint: TextView
+
+    // گزینهٔ «استفاده از حروف جایگزین» (فقط وقتی دبیرهٔ مقصد پهلوی کتابی است؛ پیش‌فرض: خاموش)
+    private var bookAlt = false
+    private lateinit var bookAltBox: CheckBox
+    private lateinit var bookAltHint: TextView
 
     // اتصال به فرهنگ واژگان: 0 = فقط قواعد، 1..3 = حالت‌های واژه‌نامه
     private var dictMode = 0
@@ -276,7 +282,9 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookRulesHint = TextView(this).apply {
-            text = "اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف ה به‌طور خودکار به پایان همان واژه افزوده می‌شود."
+            // توضیحات با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شوند تا حرف‌های پهلوی با شکل خودشان دیده شوند
+            typeface = baseFace ?: this@ScriptConverterActivity.typeface
+            text = rulesHintText()
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
@@ -288,6 +296,37 @@ class ScriptConverterActivity : AppCompatActivity() {
             val at = parent.indexOfChild(bookBuiltHint) + 1
             parent.addView(bookRulesBox, at)
             parent.addView(bookRulesHint, at + 1)
+        }
+
+        // گزینهٔ «استفاده از حروف جایگزین»، زیر گزینهٔ اعمال قوانین
+        bookAlt = prefs.getBoolean(KEY_BOOK_ALT, false)
+        bookAltBox = CheckBox(this).apply {
+            text = "استفاده از حروف جایگزین"
+            textSize = 12f
+            isChecked = bookAlt
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            visibility = View.GONE
+            setOnCheckedChangeListener { _, checked ->
+                bookAlt = checked
+                prefs.edit().putBoolean(KEY_BOOK_ALT, checked).apply()
+                bookRulesHint.text = rulesHintText()
+                updateOutput()
+            }
+        }
+        bookAltHint = TextView(this).apply {
+            typeface = baseFace ?: this@ScriptConverterActivity.typeface
+            text = "به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود."
+            textSize = 10.5f
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            val d = resources.displayMetrics.density
+            setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
+            textDirection = View.TEXT_DIRECTION_RTL
+            visibility = View.GONE
+        }
+        (bookRulesHint.parent as? android.view.ViewGroup)?.let { parent ->
+            val at = parent.indexOfChild(bookRulesHint) + 1
+            parent.addView(bookAltBox, at)
+            parent.addView(bookAltHint, at + 1)
         }
 
         // «نمایش با دبیره ایرانی (سینک)» و تنظیمات زیرش (فقط وقتی دبیرهٔ مقصد ایرانی است دیده می‌شود)
@@ -673,7 +712,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val raw = input.text.toString().trim()
         val term = when {
             directResult != null -> directResult.orEmpty()
-            dictMode == DictionaryConnector.MODE_PHONETIC -> ScriptConverter.convert(raw, script, simplifyDiphthongs, bookBuiltLetters)
+            dictMode == DictionaryConnector.MODE_PHONETIC -> withBookRules(script, ScriptConverter.convert(raw, script, simplifyDiphthongs, bookBuiltLetters))
             else -> lastResult
         }.trim()
         if (term.isBlank()) {
@@ -703,6 +742,11 @@ class ScriptConverterActivity : AppCompatActivity() {
             bookRulesBox.visibility = show
             bookRulesHint.visibility = show
         }
+        if (::bookAltBox.isInitialized) {
+            val show = if (script == AncientScript.BOOK_PAHLAVI) View.VISIBLE else View.GONE
+            bookAltBox.visibility = show
+            bookAltHint.visibility = show
+        }
         if (::syncPanel.isInitialized) {
             syncPanel.root.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
         }
@@ -721,9 +765,23 @@ class ScriptConverterActivity : AppCompatActivity() {
         applyOutput(script)
     }
 
-    /** اگر دبیرهٔ مقصد پهلوی کتابی و گزینهٔ «اعمال قوانین خط پهلوی کتابی» روشن باشد، قاعدهٔ ה پایانی را اعمال می‌کند. */
-    private fun withBookRules(script: AncientScript, text: String): String =
-        if (bookRules && script == AncientScript.BOOK_PAHLAVI) BookPahlavi.applyOrthographyRules(text) else text
+    /** متن توضیح گزینهٔ «اعمال قوانین خط پهلوی کتابی»؛ با روشن بودن حروف جایگزین، به‌جای ה حرف ׳ افزوده می‌شود. */
+    private fun rulesHintText(): String {
+        val added = if (bookAlt) "׳" else "ה"
+        return "اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف $added به‌طور خودکار به پایان همان واژه افزوده می‌شود."
+    }
+
+    /**
+     * اگر دبیرهٔ مقصد پهلوی کتابی باشد: با «اعمال قوانین خط پهلوی کتابی» قاعدهٔ پایانی (ה، یا ׳ اگر حروف جایگزین
+     * روشن است) اعمال می‌شود و با «استفاده از حروف جایگزین» ג ה נ ן به ץ ׳ ף ״ بدل می‌شوند.
+     */
+    private fun withBookRules(script: AncientScript, text: String): String {
+        if (script != AncientScript.BOOK_PAHLAVI) return text
+        var out = text
+        if (bookRules) out = BookPahlavi.applyOrthographyRules(out, bookAlt)
+        if (bookAlt) out = BookPahlavi.applyAlternates(out)
+        return out
+    }
 
     /** آیا نمایش با «دبیره ایرانی (سینک)» روشن است؟ */
     private fun syncActive(script: AncientScript = currentScript()): Boolean =
@@ -789,7 +847,8 @@ class ScriptConverterActivity : AppCompatActivity() {
                         "g و d و j و y و گ و د و ج و ی با گیمل نو، خ و ه و ح (x، kh، h) با الف، ژ و ذ با زَین و ف با پِ. " +
                         "برای دیدن این حرف‌ها با شکل خودشان، گزینهٔ بالا را روشن کنید."
             }) +
-            (if (bookRules) "\n«اعمال قوانین خط پهلوی کتابی» روشن است: به واژه‌ای که به ח ה ׳ ختم شود و پس از آن فاصله بزنید، ה افزوده می‌شود." else "") +
+            (if (bookRules) "\n«اعمال قوانین خط پهلوی کتابی» روشن است: به واژه‌ای که به ח ה ׳ ختم شود و پس از آن فاصله بزنید، ${if (bookAlt) "׳" else "ה"} افزوده می‌شود." else "") +
+            (if (bookAlt) "\n«استفاده از حروف جایگزین» روشن است: به‌جای ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود." else "") +
             "\nحرف‌های ساخته‌شدهٔ دیگر و نشانه‌های دستی و غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
         } else if (script == AncientScript.IRANI) {
             "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود." +

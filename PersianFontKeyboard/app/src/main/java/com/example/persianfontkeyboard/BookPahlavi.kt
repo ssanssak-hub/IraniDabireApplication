@@ -37,8 +37,35 @@ object BookPahlavi {
      * واژهٔ پایانیِ متن تا وقتی فاصله‌ای پس از آن نیامده دست‌نخورده می‌ماند.
      * این تابع روی نتیجهٔ تازهٔ تبدیل اجرا می‌شود، پس با هر بار تبدیل دوباره افزوده نمی‌شود.
      */
-    fun applyOrthographyRules(text: String): String =
-        FINAL_LETTER_RULE.replace(text, "\$1\u05D4")
+    fun applyOrthographyRules(text: String, alternates: Boolean = false): String =
+        FINAL_LETTER_RULE.replace(text, "\$1" + (if (alternates) "\u05F3" else "\u05D4"))
+
+    /**
+     * «استفاده از حروف جایگزین»: در خروجی تبدیل به پهلوی کتابی، یک‌به‌یک (بدون زنجیره‌ای شدن)
+     *  ג ← ץ ، ה ← ׳ ، נ ← ף ، ן ← ״
+     */
+    private val ALTERNATES: Map<Char, Char> = mapOf(
+        '\u05D2' to '\u05E5',
+        '\u05D4' to '\u05F3',
+        '\u05E0' to '\u05E3',
+        '\u05DF' to '\u05F4'
+    )
+
+    fun applyAlternates(text: String): String {
+        if (text.none { it in ALTERNATES }) return text
+        val sb = StringBuilder(text.length)
+        for (ch in text) sb.append(ALTERNATES[ch] ?: ch)
+        return sb.toString()
+    }
+
+    /** تنظیم چک‌باکس «استفاده از حروف جایگزین» در صفحهٔ تبدیل متن (پیش‌فرض: خاموش). */
+    private const val KEY_ALTERNATES = "book_pahlavi_alt_letters"
+
+    fun alternatesEnabled(context: Context): Boolean =
+        context.getSharedPreferences(RULES_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ALTERNATES, false)
+
+    /** نویسه‌ای که پس از ח ה ׳ و زدن فاصله افزوده می‌شود: ה، یا اگر حروف جایگزین روشن باشد ׳. */
+    fun finalLetter(context: Context): String = if (alternatesEnabled(context)) "\u05F3" else FINAL_LETTER
 
     /** همان تنظیمی که چک‌باکس «اعمال قوانین خط پهلوی کتابی» در صفحهٔ تبدیل متن ذخیره می‌کند. */
     private const val RULES_PREFS = "converter_prefs"
