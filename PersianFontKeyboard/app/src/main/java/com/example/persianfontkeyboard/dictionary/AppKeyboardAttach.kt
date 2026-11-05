@@ -240,7 +240,7 @@ class AppKeyboardAttach(
             }
             else -> {
                 // میانبرهای درج نویسه: . , ' / () : {} [] | - +
-                ShortcutsManager.insertTextFor(key.removePrefix(ShortcutsManager.ACT_PREFIX))?.let { text ->
+                ShortcutsManager.insertTextFor(act, key.removePrefix(ShortcutsManager.ACT_PREFIX))?.let { text ->
                     EditActions.insertShortcutText(e, text)
                 }
             }

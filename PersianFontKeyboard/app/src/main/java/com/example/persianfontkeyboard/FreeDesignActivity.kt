@@ -258,6 +258,20 @@ class FreeDesignActivity : AppCompatActivity() {
 
         btnTopUndo.setOnClickListener { canvas.undo() }
         btnTopRedo.setOnClickListener { canvas.redo() }
+
+        // ★ نوار بالای پویا: آیکون‌هایی که در پهنای صفحه جا نشوند به منوی «گزینه‌ها» می‌روند
+        topBar = FreeDesignTopBar(this, findViewById(R.id.freeTopBar), findViewById(R.id.freeDesignTitle), PREFS)
+            .add(FreeDesignTopBar.Item("undo", "واگرد", btnTopUndo, 100))
+            .add(FreeDesignTopBar.Item("redo", "بازگرد", btnTopRedo, 90))
+            .add(FreeDesignTopBar.Item("send_handwriting", "ارسال دست‌خط به واژه با دست‌خط",
+                findViewById(R.id.btnSendHandwriting), 95) { handwritingMode })
+            .add(FreeDesignTopBar.Item("share", "اشتراک", findViewById(R.id.btnShare), 70))
+            .add(FreeDesignTopBar.Item("gallery", "طراحی‌های ذخیره‌شده", findViewById(R.id.btnGallery), 60))
+            .add(FreeDesignTopBar.Item("toggle_controls", "نمایش یا مخفی کردن ابزارهای طراحی",
+                findViewById(R.id.btnToggleFreeDesignControls), 50))
+            .add(FreeDesignTopBar.Item("pen_settings", "تنظیمات قلم متحرک",
+                findViewById(R.id.btnAnimatedPenSettings), 40))
+        topBar.refresh()
         
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -608,37 +622,40 @@ class FreeDesignActivity : AppCompatActivity() {
 
     // ---------- منوی گزینه‌ها ----------
 
+    private lateinit var topBar: FreeDesignTopBar
+
     private fun showMoreMenu() {
         val scaleLabel = if (exportScale == 2) "کیفیت خروجی: بالا (۲×)" else "کیفیت خروجی: معمولی (۱×)"
-        val items = arrayOf(
-            "طراحی جدید",
-            "ذخیرهٔ پروژه (قابل ویرایش بعدی)",
-            "ذخیرهٔ آخرین خروجی در گالری گوشی",
-            scaleLabel,
-            "حالت کتیبه (خروجی عمودی سنگی)",
-            "تنظیمات بیشتر (شفافیت قلم، فاصلهٔ حروف)"
-        )
+        // آیکون‌هایی که در نوار بالا جا نشده‌اند (یا کاربر به منو فرستاده) اول لیست می‌آیند
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        fun entry(label: String, action: () -> Unit) {
+            entries.add(Pair(label, action))
+        }
+        topBar.overflowItems().forEach { item ->
+            entry(item.label) { item.view.performClick() }
+        }
+        entry("طراحی جدید") { newDesign() }
+        entry("ذخیرهٔ پروژه (قابل ویرایش بعدی)") { saveProject() }
+        entry("ذخیرهٔ آخرین خروجی در گالری گوشی") {
+            lastSaved?.let { saveToPhone(it) }
+                ?: Toast.makeText(this, "هنوز خروجی‌ای ذخیره نکرده‌اید", Toast.LENGTH_SHORT).show()
+        }
+        entry(scaleLabel) {
+            exportScale = if (exportScale == 2) 1 else 2
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_SCALE, exportScale).apply()
+            Toast.makeText(
+                this,
+                if (exportScale == 2) "کیفیت بالا (۲×) فعال شد" else "کیفیت معمولی (۱×) فعال شد",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        entry("حالت کتیبه (خروجی عمودی سنگی)") { showInscriptionDialog() }
+        entry("تنظیمات بیشتر (شفافیت قلم، فاصلهٔ حروف)") { showAdvancedDialog() }
+        entry("چیدمان نوار بالا (انتخاب آیکون‌های نوار)") { topBar.showCustomizeDialog() }
+
         AlertDialog.Builder(this)
             .setTitle("گزینه‌ها")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> newDesign()
-                    1 -> saveProject()
-                    2 -> lastSaved?.let { saveToPhone(it) }
-                        ?: Toast.makeText(this, "هنوز خروجی‌ای ذخیره نکرده‌اید", Toast.LENGTH_SHORT).show()
-                    3 -> {
-                        exportScale = if (exportScale == 2) 1 else 2
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_SCALE, exportScale).apply()
-                        Toast.makeText(
-                            this,
-                            if (exportScale == 2) "کیفیت بالا (۲×) فعال شد" else "کیفیت معمولی (۱×) فعال شد",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    4 -> showInscriptionDialog()
-                    else -> showAdvancedDialog()
-                }
-            }
+            .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .show()
     }
 

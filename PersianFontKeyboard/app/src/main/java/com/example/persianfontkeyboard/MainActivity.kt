@@ -351,14 +351,15 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     pending = emptyList()
-                    if (applying || s == null || count <= 0) return
+                    // هر ویرایش دیگری، نشانهٔ «ה افزوده‌شدهٔ خودکار» را بی‌اعتبار می‌کند
+                    if (!applying) ruleMark = -1
+                    // مثل «تبدیل متن»، قاعده فقط هنگام تایپ فاصله اعمال می‌شود. متنی که یکجا درج یا چسبانده می‌شود
+                    // (مثلاً نتیجهٔ همان تبدیل متن) پیش‌تر قاعده را گرفته است و دوباره ה نمی‌گیرد.
+                    if (applying || s == null || count != 1 || before != 0) return
                     if (!BookPahlavi.rulesEnabled(this@MainActivity)) return
-                    val found = ArrayList<Int>()
-                    val end = (start + count).coerceAtMost(s.length)
-                    for (i in start until end) {
-                        if (s[i] == ' ' && i > 0 && BookPahlavi.needsFinalLetter(s[i - 1])) found.add(i)
+                    if (start in 1 until s.length && s[start] == ' ' && BookPahlavi.needsFinalLetter(s[start - 1])) {
+                        pending = listOf(start)
                     }
-                    pending = found
                 }
 
                 override fun afterTextChanged(e: Editable?) {
@@ -369,7 +370,15 @@ class MainActivity : AppCompatActivity() {
                     try {
                         // از آخر به اول، تا جای فاصله‌های پیشین با افزودن ה جابه‌جا نشود
                         for (i in positions.asReversed()) {
-                            if (i in 1 until e.length && e[i] == ' ') e.insert(i, BookPahlavi.finalLetter(this@MainActivity))
+                            if (i in 1 until e.length && e[i] == ' ') {
+                                val letter = BookPahlavi.finalLetter(this@MainActivity)
+                                // افزودن خودکار با فاصله یک مرحلهٔ واگردانی حساب شود
+                                editHistory.mergeNextChange()
+                                e.insert(i, letter)
+                                // جای ה افزوده‌شده را نگه می‌داریم تا بک‌اسپیس بلافاصله بتواند آن را برگرداند
+                                ruleMark = i
+                                ruleLetter = letter
+                            }
                         }
                     } finally {
                         applying = false
@@ -733,6 +742,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (key.startsWith(ShortcutsManager.VIEW_PREFIX)) {
+            val id = resources.getIdentifier(key.removePrefix(ShortcutsManager.VIEW_PREFIX), "id", packageName)
+            val v = if (id != 0) findViewById<View>(id) else null
+            if (v == null) {
+                Toast.makeText(this, "این دکمه دیگر در صفحهٔ اصلی نیست", Toast.LENGTH_SHORT).show()
+                refreshShortcutBars()
+            } else {
+                v.performClick()
+            }
+            return
+        }
+
         when (key.removePrefix(ShortcutsManager.ACT_PREFIX)) {
             "backspace" -> deleteBeforeCursor()
             "enter" -> insertAtCursor("\n")
@@ -764,6 +785,20 @@ class MainActivity : AppCompatActivity() {
             }
             "clear" -> confirmClearText()
             "apply_menu_look" -> MainMenuApply.pressApply(this, MenuTarget.TEXT_FRAME)
+            "export_pdf" -> exportPdf()
+            "export_image" -> exportImage()
+            "toggle_app_keyboard" -> findViewById<View>(R.id.btnToggleAppKeyboard).performClick()
+            "toggle_system_keyboard" -> findViewById<View>(R.id.btnSystemKeyboard).performClick()
+            "toggle_book_rules" -> {
+                val on = !BookPahlavi.rulesEnabled(this)
+                BookPahlavi.setRulesEnabled(this, on)
+                Toast.makeText(this, "اعمال قوانین خط پهلوی کتابی: " + if (on) "روشن" else "خاموش", Toast.LENGTH_SHORT).show()
+            }
+            "toggle_book_alt" -> {
+                val on = !BookPahlavi.alternatesEnabled(this)
+                BookPahlavi.setAlternatesEnabled(this, on)
+                Toast.makeText(this, "استفاده از حروف جایگزین: " + if (on) "روشن" else "خاموش", Toast.LENGTH_SHORT).show()
+            }
             "select_all" -> {
                 ensureEditorFocused()
                 editText.setSelection(0, editText.length())
@@ -784,7 +819,7 @@ class MainActivity : AppCompatActivity() {
             else -> {
                 // میانبرهای درج نویسه: . , ' / () : {} [] | - +
                 val id = key.removePrefix(ShortcutsManager.ACT_PREFIX)
-                ShortcutsManager.insertTextFor(id)?.let { text ->
+                ShortcutsManager.insertTextFor(this, id)?.let { text ->
                     ensureEditorFocused()
                     EditActions.insertShortcutText(editText, text)
                 }
@@ -1974,16 +2009,24 @@ R.id.nav_backup ->
         editText.requestLayout()
     }
 
+    /** جای ה/׳ ای که قانون پهلوی کتابی خودکار پیش از فاصله افزوده است (یا ‎-1). */
+    private var ruleMark = -1
+    private var ruleLetter = ""
+
     private fun insertAtCursor(text: String) {
 
         val editable: Editable =
             editText.text
 
         val (left, right) = editorSelection()
+        val expectedLen = editable.length - (right - left) + text.length
 
         editable.replace(left, right, text)
 
-        val pos = (left + text.length).coerceAtMost(editText.length())
+        // اگر ناظر متن (مثل «قوانین خط پهلوی کتابی») نویسه‌ای پیش از مکان‌نما افزوده باشد، مکان‌نما باید
+        // همچنان بعد از متن درج‌شده بماند، نه پیش از آن.
+        val extra = (editText.length() - expectedLen).coerceAtLeast(0)
+        val pos = (left + text.length + extra).coerceAtMost(editText.length())
         editText.setSelection(pos)
     }
 
@@ -2004,6 +2047,20 @@ R.id.nav_backup ->
         val start = left
 
         if (start <= 0) {
+            return
+        }
+
+        // برگرداندن قانون پهلوی کتابی: اگر درست پس از افزودن خودکار ה و فاصله بک‌اسپیس بزنیم،
+        // هر دو (فاصله و ה خودکار) با هم پاک می‌شوند؛ پس زدن دوبارهٔ فاصله، ה را دوباره می‌گذارد
+        // و واژه خراب (ה اضافه) نمی‌شود.
+        val mark = ruleMark
+        if (mark >= 0 && ruleLetter.isNotEmpty() && start == mark + ruleLetter.length + 1 &&
+            start <= editable.length && editable[start - 1] == ' ' &&
+            editable.subSequence(mark, mark + ruleLetter.length).toString() == ruleLetter
+        ) {
+            ruleMark = -1
+            editable.delete(mark, start)
+            editText.setSelection(mark.coerceIn(0, editText.length()))
             return
         }
 

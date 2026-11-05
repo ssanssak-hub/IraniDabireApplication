@@ -2,8 +2,11 @@ package com.example.persianfontkeyboard
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.content.ClipData
 import android.graphics.drawable.GradientDrawable
+import android.view.DragEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -38,6 +41,8 @@ object ShortcutSettingsDialog {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(6), dp(18), dp(10))
         }
+
+        val scroll = ScrollView(activity)
 
         lateinit var render: () -> Unit
 
@@ -119,11 +124,46 @@ object ShortcutSettingsDialog {
                 if (enabled) setOnClickListener { onClick() }
             }
 
+        fun showCustomDialog() {
+            val input = android.widget.EditText(activity).apply {
+                hint = "نویسه یا عبارت (برای جای مکان‌نما از | استفاده کنید)"
+                textSize = 14f
+                setTextColor(cText)
+                setHintTextColor(cSub)
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+            }
+            val box = LinearLayout(activity).apply {
+                setPadding(dp(20), dp(8), dp(20), 0)
+                addView(input, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            AlertDialog.Builder(activity)
+                .setTitle("ساخت میانبر سفارشی")
+                .setMessage("متنی که بنویسید با زدن این میانبر در جای مکان‌نما درج می‌شود.\n\n" +
+                    "برای تعیین جای مکان‌نما پس از درج، نشانهٔ | بگذارید؛ مثلاً «‹|›» مکان‌نما را بین دو نشانه می‌گذارد، " +
+                    "و اگر متنی انتخاب شده باشد، همان بین آن دو قرار می‌گیرد. برای خودِ نویسهٔ | دو بار بنویسید (||).")
+                .setView(box)
+                .setPositiveButton("ساخت و افزودن") { _, _ ->
+                    val text = input.text.toString()
+                    if (text.isEmpty()) {
+                        Toast.makeText(activity, "متنی وارد نشد", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val key = ShortcutsManager.addCustom(activity, text)
+                        commit(cfg.copy(keys = cfg.keys + key))
+                    }
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
+
         fun showAddPicker() {
             val have = cfg.keys.toSet()
             val builtins = ShortcutsManager.builtinShortcuts().filter { it.key !in have }
             val menus = ShortcutsManager.menuShortcuts(activity, forPicker = true).filter { it.key !in have }
-            if (builtins.isEmpty() && menus.isEmpty()) {
+            val views = ShortcutsManager.viewShortcuts(activity).filter { it.key !in have }
+            val customs = ShortcutsManager.customShortcuts(activity).filter { it.key !in have }
+            if (builtins.isEmpty() && menus.isEmpty() && views.isEmpty() && customs.isEmpty()) {
                 Toast.makeText(activity, "همهٔ میانبرها قبلاً اضافه شده‌اند", Toast.LENGTH_SHORT).show()
                 return
             }
@@ -146,6 +186,7 @@ object ShortcutSettingsDialog {
                 val box = CheckBox(activity).apply {
                     isClickable = false
                     isFocusable = false
+                    isChecked = s.key in chosen
                 }
                 return LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -174,25 +215,92 @@ object ShortcutSettingsDialog {
             }
 
             val insertPrefix = ShortcutsManager.ACT_PREFIX + ShortcutsManager.INS_PREFIX
-            val editBuiltins = builtins.filter { !it.key.startsWith(insertPrefix) }
+            val mainBuiltins = builtins.filter { it.key in ShortcutsManager.MAIN_ONLY_KEYS }
+            val editBuiltins = builtins.filter {
+                !it.key.startsWith(insertPrefix) && it.key !in ShortcutsManager.MAIN_ONLY_KEYS
+            }
             val charBuiltins = builtins.filter { it.key.startsWith(insertPrefix) }
-            if (editBuiltins.isNotEmpty()) {
-                list.addView(header("ویرایش و کیبورد"))
-                editBuiltins.forEach { list.addView(row(it)) }
-            }
-            if (charBuiltins.isNotEmpty()) {
-                list.addView(header("نویسه‌ها و علامت‌ها (درج در متن)"))
-                charBuiltins.forEach { list.addView(row(it)) }
-            }
-            if (menus.isNotEmpty()) {
-                list.addView(header("آیتم‌های منوی اصلی (خودکار با منو هماهنگ می‌شوند)"))
-                menus.forEach { list.addView(row(it)) }
-            }
 
-            val order = (editBuiltins + charBuiltins + menus).map { it.key }
+            // گروه‌بندی نویسه‌ها؛ هر نویسهٔ جدیدی که در گروه‌ها نباشد خودکار به «علامت‌های دیگر» می‌رود
+            val arrowIds = setOf("mod_left", "mod_right", "mod_up", "mod_down", "arrow_left", "arrow_up", "arrow_right", "arrow_down")
+            val quoteIds = setOf("apostrophe", "guil_left", "guil_right", "single_guil_left", "single_guil_right", "prime", "prime_rev")
+            val mathIds = setOf("plus", "hyphen", "equals", "times")
+            val bracketIds = setOf("parens", "braces", "brackets")
+            fun charGroup(sc: ShortcutsManager.Shortcut): Int {
+                val id = sc.key.removePrefix(insertPrefix)
+                return when (id) {
+                    in arrowIds -> 0
+                    in quoteIds -> 1
+                    in mathIds -> 2
+                    in bracketIds -> 3
+                    else -> 4
+                }
+            }
+            val charGroupNames = listOf("فلش‌ها و پیکان‌ها", "گیومه و نقل‌قول", "ریاضی و برابری", "پرانتز و کروشه", "علامت‌های دیگر")
+            val sortedChars = charBuiltins.sortedBy { charGroup(it) }
+
+            val order = (editBuiltins + mainBuiltins + sortedChars + customs + menus + views).map { it.key }
+
+            fun matches(sc: ShortcutsManager.Shortcut, q: String): Boolean =
+                q.isEmpty() || sc.label.contains(q, true) || sc.caption.contains(q, true) ||
+                    (sc.glyph?.contains(q) == true)
+
+            fun rebuild(query: String) {
+                val q = query.trim()
+                list.removeAllViews()
+                var shown = 0
+                fun section(title: String, items: List<ShortcutsManager.Shortcut>) {
+                    val f = items.filter { matches(it, q) }
+                    if (f.isEmpty()) return
+                    list.addView(header(title))
+                    f.forEach { list.addView(row(it)) }
+                    shown += f.size
+                }
+                section("ویرایش و کیبورد", editBuiltins)
+                section("دکمه‌ها و گزینه‌های صفحهٔ اصلی (فقط در صفحهٔ اصلی کار می‌کنند)", mainBuiltins)
+                for (g in charGroupNames.indices) {
+                    section("نویسه‌ها: ${charGroupNames[g]} (درج در متن)", sortedChars.filter { charGroup(it) == g })
+                }
+                section("میانبرهای سفارشی ساخته‌شده", customs)
+                section("آیتم‌های منوی اصلی (خودکار با منو هماهنگ می‌شوند)", menus)
+                section("دکمه‌های دیگر صفحهٔ اصلی (خودکار با صفحه هماهنگ می‌شوند)", views)
+                if (shown == 0) {
+                    list.addView(TextView(activity).apply {
+                        text = "موردی پیدا نشد."
+                        textSize = 12f
+                        setTextColor(cSub)
+                        setPadding(dp(4), dp(16), dp(4), dp(4))
+                    })
+                }
+            }
+            rebuild("")
+
+            val search = android.widget.EditText(activity).apply {
+                hint = "جستجو در میانبرها (نام یا نویسه)"
+                textSize = 13f
+                setSingleLine(true)
+                setTextColor(cText)
+                setHintTextColor(cSub)
+                textDirection = View.TEXT_DIRECTION_RTL
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(t: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(t: CharSequence?, st: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(e: android.text.Editable?) = rebuild(e?.toString().orEmpty())
+                })
+            }
+            val container = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(4), dp(14), 0)
+                addView(search, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                addView(ScrollView(activity).apply { addView(list) },
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (activity.resources.displayMetrics.heightPixels * 0.5f).toInt()))
+            }
             AlertDialog.Builder(activity)
                 .setTitle("افزودن میانبر")
-                .setView(ScrollView(activity).apply { addView(list) })
+                .setView(container)
                 .setPositiveButton("افزودن") { _, _ ->
                     val added = order.filter { it in chosen }
                     if (added.isNotEmpty()) commit(cfg.copy(keys = cfg.keys + added))
@@ -310,7 +418,7 @@ object ShortcutSettingsDialog {
             content.addView(
                 title(
                     "میانبرهای من (${current.size})",
-                    "ترتیب نمایش از چپ به راست است. با ▲ و ▼ جابه‌جا و با ✕ حذف کنید."
+                    "ترتیب نمایش از چپ به راست است. برای جابه‌جایی، ≡ را بگیرید و بکشید (یا از ▲ و ▼ استفاده کنید)؛ با ✕ حذف کنید."
                 )
             )
             current.forEachIndexed { index, s ->
@@ -318,6 +426,47 @@ object ShortcutSettingsDialog {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(2), 0, dp(2))
+                }
+                // دستگیرهٔ کشیدن: با گرفتن ≡ و کشیدن، ردیف به جای دیگر برده می‌شود
+                row.addView(TextView(activity).apply {
+                    text = "≡"
+                    textSize = 20f
+                    gravity = Gravity.CENTER
+                    setTextColor(cSub)
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    setOnTouchListener { _, e ->
+                        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                            val clip = ClipData.newPlainText("shortcut", index.toString())
+                            row.startDragAndDrop(clip, View.DragShadowBuilder(row), index, 0)
+                            true
+                        } else false
+                    }
+                })
+                row.setOnDragListener { v, ev ->
+                    when (ev.action) {
+                        DragEvent.ACTION_DRAG_STARTED -> true
+                        DragEvent.ACTION_DRAG_ENTERED -> { v.alpha = 0.45f; true }
+                        DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.alpha = 1f; true }
+                        DragEvent.ACTION_DRAG_LOCATION -> {
+                            // نزدیک لبهٔ بالا/پایین پنجره، فهرست خودش اسکرول می‌شود
+                            val y = v.top + ev.y - scroll.scrollY
+                            if (y < dp(70)) scroll.scrollBy(0, -dp(14))
+                            else if (y > scroll.height - dp(70)) scroll.scrollBy(0, dp(14))
+                            true
+                        }
+                        DragEvent.ACTION_DROP -> {
+                            v.alpha = 1f
+                            val from = (ev.localState as? Int) ?: -1
+                            if (from in current.indices && from != index) {
+                                val keys = current.map { it.key }.toMutableList()
+                                val moved = keys.removeAt(from)
+                                keys.add(index, moved)
+                                commit(cfg.copy(keys = keys))
+                            }
+                            true
+                        }
+                        else -> true
+                    }
                 }
                 row.addView(ShortcutKeyView(activity, s, ShortcutsManager.STYLE_ICON), LinearLayout.LayoutParams(dp(38), dp(38)))
                 row.addView(
@@ -340,6 +489,8 @@ object ShortcutSettingsDialog {
                 row.addView(smallButton("▲", index > 0) { move(-1) })
                 row.addView(smallButton("▼", index < current.size - 1) { move(1) })
                 row.addView(smallButton("✕", true) {
+                    // میانبر سفارشی با حذف از فهرست، برای همیشه پاک می‌شود
+                    ShortcutsManager.removeCustom(activity, s.key)
                     commit(cfg.copy(keys = current.map { it.key }.filter { it != s.key }))
                 })
                 content.addView(row)
@@ -351,6 +502,14 @@ object ShortcutSettingsDialog {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply { setMargins(dp(2), dp(10), dp(2), dp(2)) }
+                }
+            )
+            content.addView(
+                chip("＋  ساخت میانبر سفارشی (نویسه یا عبارت)", false) { showCustomDialog() }.also {
+                    it.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(dp(2), dp(4), dp(2), dp(2)) }
                 }
             )
             content.addView(
@@ -376,7 +535,7 @@ object ShortcutSettingsDialog {
 
         val dialog = AlertDialog.Builder(activity)
             .setTitle("تنظیمات میانبرها")
-            .setView(ScrollView(activity).apply { addView(content) })
+            .setView(scroll.apply { addView(content) })
             .setPositiveButton("بستن", null)
             .create()
         // اگر کاربر در «تنظیمات منو اصلی» این بخش را تیک زده باشد، ظاهر منو روی همین پنجره هم می‌نشیند

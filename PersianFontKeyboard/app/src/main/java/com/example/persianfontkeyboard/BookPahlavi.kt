@@ -78,6 +78,16 @@ object BookPahlavi {
     fun rulesEnabled(context: Context): Boolean =
         context.getSharedPreferences(RULES_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RULES, false)
 
+    /** روشن/خاموش‌کردن «اعمال قوانین خط پهلوی کتابی» (همان تنظیم چک‌باکس صفحهٔ تبدیل متن). */
+    fun setRulesEnabled(context: Context, on: Boolean) {
+        context.getSharedPreferences(RULES_PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RULES, on).apply()
+    }
+
+    /** روشن/خاموش‌کردن «استفاده از حروف جایگزین» (همان تنظیم چک‌باکس صفحهٔ تبدیل متن). */
+    fun setAlternatesEnabled(context: Context, on: Boolean) {
+        context.getSharedPreferences(RULES_PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ALTERNATES, on).apply()
+    }
+
     /** آیا این نویسه یکی از ח ה ׳ است (پایان واژه‌ای که با زدن فاصله ה می‌گیرد)؟ */
     fun needsFinalLetter(ch: Char): Boolean = ch == '\u05D7' || ch == '\u05D4' || ch == '\u05F3'
 

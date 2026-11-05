@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,6 +11,11 @@ import android.text.TextWatcher
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import org.json.JSONArray
+import org.json.JSONObject
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.PopupMenu
 import android.widget.Toast
@@ -40,8 +46,25 @@ object ShortcutsManager {
     const val ACT_PREFIX = "act:"
     const val MENU_PREFIX = "menu:"
 
+    /** پیشوند میانبرهای خودکارِ دکمه‌های صفحهٔ اصلی؛ مثلاً view:btnSomething */
+    const val VIEW_PREFIX = "view:"
+
     /** میانبر «اعمال ظاهر منو روی متن» (کادر اصلی صفحهٔ اول)؛ فقط در صفحهٔ اصلی کار می‌کند. */
     const val ACT_APPLY_LOOK = "act:apply_menu_look"
+
+    /**
+     * میانبرهایی که فقط در صفحهٔ اصلی کار می‌کنند (به دکمه‌ها و منوی صفحهٔ اصلی وابسته‌اند)؛
+     * در صفحه‌های فرهنگ واژگان و مانند آن نشان داده نمی‌شوند.
+     */
+    val MAIN_ONLY_KEYS: Set<String> = setOf(
+        ACT_APPLY_LOOK,
+        ACT_PREFIX + "export_pdf",
+        ACT_PREFIX + "export_image",
+        ACT_PREFIX + "toggle_app_keyboard",
+        ACT_PREFIX + "toggle_system_keyboard",
+        ACT_PREFIX + "toggle_book_rules",
+        ACT_PREFIX + "toggle_book_alt"
+    )
 
     const val LAYOUT_SCROLL = 0
     const val LAYOUT_GRID = 1
@@ -54,7 +77,7 @@ object ShortcutsManager {
     /** میانبرهای پیش‌فرض و ترتیبشان (کلیدهای کیبورد + چند مورد ضروری مثل چسباندن). */
     val DEFAULT_KEYS: List<String> = listOf(
         "backspace", "enter", "space", "script_next", "script_prev",
-        "undo", "redo", "copy", "cut", "paste", "clear", "select_all"
+        "undo", "redo", "copy", "cut", "paste", "clear", "select_all", "text_align"
     ).map { ACT_PREFIX + it }
 
     data class Config(
@@ -92,7 +115,9 @@ object ShortcutsManager {
         val glyphSp: Float,
         val iconRes: Int,
         val menuIcon: Drawable?,
-        val isMenu: Boolean
+        val isMenu: Boolean,
+        /** دکمه‌ای از خود صفحهٔ اصلی که خودکار پیدا شده است. */
+        val isView: Boolean = false
     )
 
     private class Builtin(
@@ -116,7 +141,9 @@ object ShortcutsManager {
         val text: String,
         val label: String,
         val caption: String,
-        val glyphSp: Float
+        val glyphSp: Float,
+        /** نمایش روی دکمه، اگر با خود نویسه فرق دارد (مثلاً برای نویسه‌های نامرئی مثل نیم‌فاصله). */
+        val glyph: String? = null
     )
 
     val INSERT_CHARS: List<InsertChar> = listOf(
@@ -130,14 +157,137 @@ object ShortcutsManager {
         InsertChar("brackets", "[]", "کروشه [ ]", "کروشه", 18f),
         InsertChar("pipe", "|", "خط عمودی ( | )", "خط عمودی", 22f),
         InsertChar("hyphen", "-", "خط تیره ( - )", "تیره", 24f),
-        InsertChar("plus", "+", "بعلاوه ( + )", "بعلاوه", 22f)
+        InsertChar("plus", "+", "بعلاوه ( + )", "بعلاوه", 22f),
+        InsertChar("mod_left", "˂", "پیکان کوچک چپ ( ˂ )", "˂", 24f),
+        InsertChar("mod_right", "˃", "پیکان کوچک راست ( ˃ )", "˃", 24f),
+        InsertChar("mod_up", "˄", "پیکان کوچک بالا ( ˄ )", "˄", 24f),
+        InsertChar("mod_down", "˅", "پیکان کوچک پایین ( ˅ )", "˅", 24f),
+        InsertChar("prime", "′", "پرایم ( ′ )", "پرایم", 24f),
+        InsertChar("prime_rev", "‵", "پرایم معکوس ( ‵ )", "پرایم معکوس", 24f),
+        InsertChar("single_guil_right", "›", "گیومهٔ تکی ( › )", "›", 24f),
+        InsertChar("single_guil_left", "‹", "گیومهٔ تکی ( ‹ )", "‹", 24f),
+        InsertChar("arrow_left", "←", "فلش چپ ( ← )", "←", 22f),
+        InsertChar("arrow_up", "↑", "فلش بالا ( ↑ )", "↑", 22f),
+        InsertChar("arrow_right", "→", "فلش راست ( → )", "→", 22f),
+        InsertChar("arrow_down", "↓", "فلش پایین ( ↓ )", "↓", 22f),
+        InsertChar("question", "?", "علامت سؤال انگلیسی ( ? )", "سؤال", 24f),
+        InsertChar("equals", "=", "مساوی ( = )", "مساوی", 24f),
+        InsertChar("guil_left", "«", "گیومهٔ باز ( « )", "«", 24f),
+        InsertChar("guil_right", "»", "گیومهٔ بسته ( » )", "»", 24f),
+        InsertChar("times", "×", "ضرب ( × )", "ضرب", 24f),
+        InsertChar("zwnj", "\u200C", "نیم‌فاصله (ZWNJ)", "نیم‌فاصله", 11f, "ZWNJ")
     )
 
-    /** متنی که میانبر [actionId] (مثل ins_dot) درج می‌کند؛ برای میانبرهای دیگر null. */
-    fun insertTextFor(actionId: String): String? =
-        if (actionId.startsWith(INS_PREFIX)) {
-            INSERT_CHARS.firstOrNull { INS_PREFIX + it.id == actionId }?.text
-        } else null
+    /** متنی که میانبر [actionId] (مثل ins_dot یا ins_custom_3) درج می‌کند؛ برای میانبرهای دیگر null. */
+    fun insertTextFor(ctx: Context, actionId: String): String? {
+        if (!actionId.startsWith(INS_PREFIX)) return null
+        val id = actionId.removePrefix(INS_PREFIX)
+        if (id.startsWith(CUSTOM_ID_PREFIX)) {
+            val n = id.removePrefix(CUSTOM_ID_PREFIX).toIntOrNull() ?: return null
+            return customChars(ctx).firstOrNull { it.first == n }?.second?.let { encodeCustom(it) }
+        }
+        return INSERT_CHARS.firstOrNull { it.id == id }?.text
+    }
+
+    // ---------------------------------------------------------------------------------
+    // میانبرهای سفارشی (نویسه یا عبارتی که خود کاربر می‌سازد)
+    // ---------------------------------------------------------------------------------
+
+    /** نشانهٔ داخلی «جای مکان‌نما» در متن میانبرهای سفارشی؛ کاربر آن را با | می‌نویسد. */
+    const val CURSOR_MARK = '\uE000'
+
+    /**
+     * متن خام میانبر سفارشی را برای درج آماده می‌کند: اولین | تکی جای مکان‌نما می‌شود،
+     * و || یعنی خودِ نویسهٔ | (پس نویسهٔ | هم قابل درج است).
+     */
+    private fun encodeCustom(raw: String): String {
+        val sb = StringBuilder()
+        var marked = false
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '|') {
+                if (i + 1 < raw.length && raw[i + 1] == '|') {
+                    sb.append('|')
+                    i += 2
+                    continue
+                }
+                if (!marked) {
+                    sb.append(CURSOR_MARK)
+                    marked = true
+                } else {
+                    sb.append('|')
+                }
+            } else {
+                sb.append(c)
+            }
+            i++
+        }
+        return sb.toString()
+    }
+
+    private const val K_CUSTOM = "custom_chars"
+    private const val K_CUSTOM_NEXT = "custom_chars_next"
+    private const val CUSTOM_ID_PREFIX = "custom_"
+
+    /** میانبرهای سفارشی ذخیره‌شده: جفت (شمارهٔ یکتا، متن). */
+    fun customChars(ctx: Context): List<Pair<Int, String>> {
+        val raw = prefs(ctx).getString(K_CUSTOM, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull {
+                val o = arr.optJSONObject(it) ?: return@mapNotNull null
+                val t = o.optString("t", "")
+                if (t.isEmpty()) null else o.optInt("i", -1) to t
+            }.filter { it.first >= 0 }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveCustom(ctx: Context, list: List<Pair<Int, String>>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("i", it.first).put("t", it.second)) }
+        prefs(ctx).edit().putString(K_CUSTOM, arr.toString()).apply()
+    }
+
+    /** یک میانبر سفارشی می‌سازد و کلید آن (مثل act:ins_custom_3) را برمی‌گرداند. شمارهٔ حذف‌شده‌ها دوباره به کار نمی‌رود. */
+    fun addCustom(ctx: Context, text: String): String {
+        val p = prefs(ctx)
+        val next = maxOf(p.getInt(K_CUSTOM_NEXT, 0), (customChars(ctx).maxOfOrNull { it.first } ?: -1) + 1)
+        saveCustom(ctx, customChars(ctx) + (next to text))
+        p.edit().putInt(K_CUSTOM_NEXT, next + 1).apply()
+        return ACT_PREFIX + INS_PREFIX + CUSTOM_ID_PREFIX + next
+    }
+
+    /** اگر [key] یک میانبر سفارشی باشد، آن را برای همیشه پاک می‌کند. */
+    fun removeCustom(ctx: Context, key: String) {
+        val prefix = ACT_PREFIX + INS_PREFIX + CUSTOM_ID_PREFIX
+        if (!key.startsWith(prefix)) return
+        val n = key.removePrefix(prefix).toIntOrNull() ?: return
+        saveCustom(ctx, customChars(ctx).filter { it.first != n })
+    }
+
+    fun customShortcuts(ctx: Context): List<Shortcut> = customChars(ctx).map { (n, text) ->
+        val invisible = text.all { it.isWhitespace() || it in "\u200C\u200D\u200E\u200F" }
+        val oneLine = text.replace("\n", " ")
+        Shortcut(
+            key = ACT_PREFIX + INS_PREFIX + CUSTOM_ID_PREFIX + n,
+            label = "سفارشی: " + (if (oneLine.length > 28) oneLine.take(28) + "…" else oneLine),
+            caption = if (invisible) "سفارشی" else oneLine.take(6),
+            glyph = when {
+                invisible -> "[ ]"
+                text.length <= 3 -> text
+                else -> text.take(2) + "…"
+            },
+            glyphSp = when {
+                invisible || text.length >= 3 -> 15f
+                text.length == 2 -> 20f
+                else -> 24f
+            },
+            iconRes = 0, menuIcon = null, isMenu = false
+        )
+    }
 
     // نویسه‌های ⌫ ⏎ ▶ ◀ همان‌هایی‌اند که روی خود کیبورد کشیده می‌شوند.
     private val BUILTINS = listOf(
@@ -159,8 +309,15 @@ object ShortcutsManager {
         Builtin("cursor_end", "رفتن به انتهای متن", "انتها", null, 0f, R.drawable.ic_sc_cursor_end),
         // همان «تراز متن» تنظیمات متن با چهار گزینه (راست / وسط / چپ / دوطرفه)
         Builtin("text_align", "تراز متن (راست / وسط / چپ / دوطرفه)", "تراز", null, 0f, R.drawable.ic_sc_text_align),
-        Builtin("apply_menu_look", "اعمال ظاهر منو روی متن (کادر اصلی)", "ظاهر منو", null, 0f, R.drawable.ic_sc_menu_look)
-    ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.text, it.glyphSp, 0) }
+        Builtin("apply_menu_look", "اعمال ظاهر منو روی متن (کادر اصلی)", "ظاهر منو", null, 0f, R.drawable.ic_sc_menu_look),
+        // دکمه‌ها و گزینه‌های صفحهٔ اصلی که تا پیش از این میانبر نبودند
+        Builtin("export_pdf", "ذخیره PDF (صفحهٔ اصلی)", "PDF", null, 0f, R.drawable.ic_btn_pdf),
+        Builtin("export_image", "ذخیره عکس (صفحهٔ اصلی)", "عکس", null, 0f, R.drawable.ic_btn_image),
+        Builtin("toggle_app_keyboard", "باز / بستن کیبورد اپلیکیشن (صفحهٔ اصلی)", "کیبورد اپ", null, 0f, 0),
+        Builtin("toggle_system_keyboard", "باز / بستن کیبورد گوشی (صفحهٔ اصلی)", "کیبورد گوشی", null, 0f, 0),
+        Builtin("toggle_book_rules", "روشن/خاموش: اعمال قوانین خط پهلوی کتابی (صفحهٔ اصلی)", "قوانین پهلوی", null, 0f, 0),
+        Builtin("toggle_book_alt", "روشن/خاموش: استفاده از حروف جایگزین پهلوی کتابی (صفحهٔ اصلی)", "حروف جایگزین", null, 0f, 0)
+    ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.glyph ?: it.text, it.glyphSp, 0) }
 
     /** این دو آیتم منو با میانبرهای «واگردانی» و «تکرار» یکی‌اند و در فهرست انتخاب تکراری نشان داده نمی‌شوند. */
     private val PICKER_HIDDEN_MENU_NAMES = setOf("nav_undo", "nav_redo")
@@ -277,6 +434,25 @@ object ShortcutsManager {
      * کلید هر آیتم نام منبع آن است (مثل nav_save_text) که بین نسخه‌ها پایدار می‌ماند.
      */
     fun menuShortcuts(ctx: Context, forPicker: Boolean): List<Shortcut> {
+        val all = menuShortcutsCached(ctx)
+        return if (forPicker) all.filter { it.key.removePrefix(MENU_PREFIX) !in PICKER_HIDDEN_MENU_NAMES } else all
+    }
+
+    // ساختن فهرست منو (باز کردن XML و ساخت PopupMenu) هر بار که نوار میانبرها به‌روز می‌شود هزینه دارد؛
+    // پس برای هر صفحه (Activity) یک بار ساخته و نگه داشته می‌شود. منوی برنامه در زمان اجرا عوض نمی‌شود.
+    private var menuCacheOwner: java.lang.ref.WeakReference<Context>? = null
+    private var menuCacheList: List<Shortcut>? = null
+
+    private fun menuShortcutsCached(ctx: Context): List<Shortcut> {
+        val cached = menuCacheList
+        if (cached != null && menuCacheOwner?.get() === ctx) return cached
+        val built = buildMenuShortcuts(ctx)
+        menuCacheOwner = java.lang.ref.WeakReference(ctx)
+        menuCacheList = built
+        return built
+    }
+
+    private fun buildMenuShortcuts(ctx: Context): List<Shortcut> {
         val popup = PopupMenu(ctx, View(ctx))
         popup.menuInflater.inflate(R.menu.drawer_menu, popup.menu)
         val menu = popup.menu
@@ -284,7 +460,6 @@ object ShortcutsManager {
         for (i in 0 until menu.size()) {
             val item = menu.getItem(i)
             val name = entryName(ctx, item.itemId) ?: continue
-            if (forPicker && name in PICKER_HIDDEN_MENU_NAMES) continue
             val title = item.title?.toString().orEmpty().trim()
             if (title.isEmpty()) continue
             out += Shortcut(
@@ -301,9 +476,44 @@ object ShortcutsManager {
         return out
     }
 
-    /** همهٔ میانبرهای شناخته‌شده (ویرایش + منو) با کلیدشان. */
+    /** دکمه‌هایی از صفحهٔ اصلی که با میانبرهای دیگر (ویرایش/منو) پوشش داده شده‌اند و دوباره فهرست نمی‌شوند. */
+    private val COVERED_VIEW_NAMES = setOf(
+        "btnMenu", "btnSearch", "btnClear", "btnTextColor", "btnApplyMenuLook",
+        "btnExportPdf", "btnExportImage", "btnToggleAppKeyboard", "btnSystemKeyboard"
+    )
+
+    /**
+     * هر دکمهٔ (Button / ImageButton) دارای شناسه در صفحهٔ اصلی که میانبر دیگری ندارد، خودکار پیدا می‌شود؛
+     * پس اگر دکمه‌ای به صفحهٔ اصلی اضافه شود، بدون تغییر دیگری در فهرست «افزودن میانبر» می‌آید.
+     * فقط وقتی [ctx] خودِ صفحهٔ اصلی باشد نتیجه دارد.
+     */
+    fun viewShortcuts(ctx: Context): List<Shortcut> {
+        val root = (ctx as? Activity)?.findViewById<View>(R.id.mainContent) as? ViewGroup ?: return emptyList()
+        val out = ArrayList<Shortcut>()
+        fun walk(v: View) {
+            if ((v is Button || v is ImageButton) && v.id != View.NO_ID) {
+                val name = entryName(ctx, v.id)
+                if (name != null && name !in COVERED_VIEW_NAMES) {
+                    val label = (v.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                        ?: (v as? Button)?.text?.toString()?.takeIf { it.isNotBlank() }
+                        ?: name).trim()
+                    val icon = (v as? ImageButton)?.drawable?.let { it.constantState?.newDrawable()?.mutate() }
+                    out += Shortcut(
+                        key = VIEW_PREFIX + name, label = label, caption = label,
+                        glyph = null, glyphSp = 0f, iconRes = 0, menuIcon = icon,
+                        isMenu = false, isView = true
+                    )
+                }
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out
+    }
+
+    /** همهٔ میانبرهای شناخته‌شده (ویرایش + منو + دکمه‌های صفحهٔ اصلی) با کلیدشان. */
     fun allKnown(ctx: Context): Map<String, Shortcut> =
-        (builtinShortcuts() + menuShortcuts(ctx, forPicker = false)).associateBy { it.key }
+        (builtinShortcuts() + customShortcuts(ctx) + menuShortcuts(ctx, forPicker = false) + viewShortcuts(ctx)).associateBy { it.key }
 
     /**
      * کلیدهای ذخیره‌شده را به میانبر واقعی تبدیل می‌کند و موارد نامعتبر (مثلاً آیتمی که از منو حذف شده)
@@ -311,14 +521,14 @@ object ShortcutsManager {
      * اصلی را ندارند) و چیزی از تنظیمات کاربر پاک نمی‌شود.
      */
     fun resolve(ctx: Context, cfg: Config, includeMenu: Boolean): List<Shortcut> {
-        val builtin = builtinShortcuts().associateBy { it.key }
+        val builtin = (builtinShortcuts() + customShortcuts(ctx)).associateBy { it.key }
         val menu: Map<String, Shortcut> =
-            if (includeMenu) menuShortcuts(ctx, forPicker = false).associateBy { it.key } else emptyMap()
+            if (includeMenu) (menuShortcuts(ctx, forPicker = false) + viewShortcuts(ctx)).associateBy { it.key } else emptyMap()
         val out = ArrayList<Shortcut>()
         val validKeys = ArrayList<String>()
         for (k in cfg.keys) {
-            // «اعمال ظاهر منو» فقط برای صفحهٔ اصلی است؛ در صفحه‌های بدون منوی اصلی (فرهنگ واژگان) دیده نمی‌شود
-            if (!includeMenu && k == ACT_APPLY_LOOK) continue
+            // میانبرهای ویژهٔ صفحهٔ اصلی (ظاهر منو، PDF، عکس، کیبورد‌ها) در صفحه‌های بدون منوی اصلی (فرهنگ واژگان) دیده نمی‌شوند
+            if (!includeMenu && k in MAIN_ONLY_KEYS) continue
             val s = builtin[k] ?: menu[k]
             if (s != null) {
                 out += s
@@ -409,6 +619,17 @@ object EditActions {
      * وگرنه جفت درج می‌شود و مکان‌نما بین دو نویسه می‌ماند.
      */
     fun insertShortcutText(e: EditText, text: String) {
+        // میانبر سفارشی با نشانهٔ جای مکان‌نما: متن انتخاب‌شده (اگر باشد) بین دو بخش می‌نشیند
+        val mark = text.indexOf(ShortcutsManager.CURSOR_MARK)
+        if (mark >= 0) {
+            val before = text.substring(0, mark)
+            val after = text.substring(mark + 1)
+            val (l, r) = selection(e)
+            val inner = if (r > l) e.text.subSequence(l, r).toString() else ""
+            e.text.replace(l, r, before + inner + after)
+            e.setSelection((l + before.length + inner.length).coerceAtMost(e.length()))
+            return
+        }
         val pair = text.length == 2 && (text == "()" || text == "{}" || text == "[]")
         if (!pair) {
             insert(e, text)
@@ -454,6 +675,15 @@ class EditHistory(private val edit: EditText) {
     private var restoring = false
     private var lastPushTime = 0L
     private var lastKind = 0 // 1 = درج، 2 = حذف، 0 = سایر
+    private var mergeNext = false
+
+    /**
+     * تغییر بعدی (که برنامه خودش می‌دهد، مثل افزودن خودکار ה) با تغییر پیشین یک مرحله حساب می‌شود،
+     * تا یک بار واگردانی هر دو را با هم برگرداند.
+     */
+    fun mergeNextChange() {
+        mergeNext = true
+    }
 
     init {
         edit.addTextChangedListener(object : TextWatcher {
@@ -463,6 +693,14 @@ class EditHistory(private val edit: EditText) {
                 if (restoring) return
                 val now = s?.toString() ?: ""
                 if (now == last) return
+                if (mergeNext) {
+                    mergeNext = false
+                    redoStack.clear()
+                    last = now
+                    lastKind = 0
+                    lastPushTime = System.currentTimeMillis()
+                    return
+                }
                 val kind = when {
                     now.length == last.length + 1 -> 1
                     now.length == last.length - 1 -> 2

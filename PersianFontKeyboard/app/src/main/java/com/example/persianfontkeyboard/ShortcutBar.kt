@@ -78,6 +78,9 @@ class ShortcutKeyView(
     init {
         isFocusable = false
         isFocusableInTouchMode = false
+        // این View سفارشی با Canvas کشیده می‌شود؛ بدون این، TalkBack نام میانبر را نمی‌خواند
+        contentDescription = item.label
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         look?.let { l ->
             if (l.typeface != null) {
                 captionPaint.typeface = Typeface.create(l.typeface, if (l.bold) Typeface.BOLD else Typeface.NORMAL)
