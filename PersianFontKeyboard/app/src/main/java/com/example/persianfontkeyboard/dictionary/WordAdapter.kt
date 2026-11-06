@@ -49,6 +49,9 @@ class WordAdapter(
     var showSpeaker = true
     var audio: AudioHelper? = null
     var onAudioError: (String) -> Unit = {}
+
+    /** آیکون 💬 «ارسال نظر» کنار هر واژه؛ null = پنهان. */
+    var onComment: ((WordEntity) -> Unit)? = null
     var mode = MODE_CARD
 
     /** شناسهٔ دیکشنری ← کلید فونت پیش‌فرض آن (از ویزارد ساخت دیکشنری). */
@@ -67,7 +70,8 @@ class WordAdapter(
         val meta: TextView,
         val iranian: TextView,
         val speaker: TextView,
-        val hw: HandwritingView
+        val hw: HandwritingView,
+        val comment: TextView
     ) : RecyclerView.ViewHolder(card)
 
     override fun getItemViewType(position: Int): Int = mode
@@ -112,6 +116,15 @@ class WordAdapter(
             contentDescription = "پخش تلفظ"
         }
 
+        /** آیکون ارسال نظر برای واژه. */
+        fun commentView() = TextView(ctx).apply {
+            text = "💬"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            contentDescription = "ارسال نظر برای این واژه"
+        }
+
         val lp = RecyclerView.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
@@ -140,7 +153,9 @@ class WordAdapter(
                 row.addView(extra, LinearLayout.LayoutParams(-2, -2))
                 row.addView(hw, LinearLayout.LayoutParams(dp(56), dp(32)))
                 row.addView(speaker, LinearLayout.LayoutParams(-2, -2))
-                return VH(row, term, farsi, extra, meta, iranian, speaker, hw)
+                val cm = commentView()
+                row.addView(cm, LinearLayout.LayoutParams(-2, -2))
+                return VH(row, term, farsi, extra, meta, iranian, speaker, hw, cm)
             }
             MODE_TABLE -> {
                 val row = LinearLayout(ctx).apply {
@@ -171,7 +186,11 @@ class WordAdapter(
                 val farsi = tv(13f, text, true).apply { gravity = Gravity.CENTER }
                 val meta = tv(12f, text).apply { gravity = Gravity.CENTER }        // انگلیسی
                 cell(termCell, 1.2f); cell(extra, 1f); cell(farsi, 1.6f); cell(meta, 1.2f)
-                return VH(row, term, farsi, extra, meta, iranian, speaker, hw)
+                val cm = commentView().apply {
+                    background = GradientDrawable().apply { setStroke(dp(1), secondary); setColor(surface) }
+                }
+                row.addView(cm, LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT))
+                return VH(row, term, farsi, extra, meta, iranian, speaker, hw, cm)
             }
             else -> {
                 val card = LinearLayout(ctx).apply {
@@ -191,6 +210,8 @@ class WordAdapter(
                 // دست‌خط درست کنار آیکون بلندگو
                 termRow.addView(hw, LinearLayout.LayoutParams(dp(96), dp(46)))
                 termRow.addView(speaker, LinearLayout.LayoutParams(-2, -2))
+                val cm = commentView().apply { textSize = 22f }
+                termRow.addView(cm, LinearLayout.LayoutParams(-2, -2))
                 val iranian = iranianView(20f)
                 val farsi = tv(15f, text, true)
                 val extra = tv(12.5f, secondary)
@@ -200,7 +221,7 @@ class WordAdapter(
                 card.addView(farsi, LinearLayout.LayoutParams(-1, -2))
                 card.addView(extra, LinearLayout.LayoutParams(-1, -2))
                 card.addView(meta, LinearLayout.LayoutParams(-1, -2))
-                return VH(card, term, farsi, extra, meta, iranian, speaker, hw)
+                return VH(card, term, farsi, extra, meta, iranian, speaker, hw, cm)
             }
         }
     }
@@ -272,6 +293,14 @@ class WordAdapter(
                 holder.meta.text = meta
                 holder.meta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
             }
+        }
+        val cb = onComment
+        if (cb != null) {
+            holder.comment.visibility = View.VISIBLE
+            holder.comment.setOnClickListener { cb(w) }
+        } else {
+            holder.comment.visibility = if (holder.itemViewType == MODE_TABLE) View.INVISIBLE else View.GONE
+            holder.comment.setOnClickListener(null)
         }
         holder.card.setOnClickListener { onClick(w) }
     }

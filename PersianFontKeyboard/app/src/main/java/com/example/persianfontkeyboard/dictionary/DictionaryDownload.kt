@@ -49,7 +49,15 @@ object RemoteDictionaries {
             language = d.getString("language") ?: "",
             script = d.getString("script") ?: "",
             direction = d.getString("direction") ?: "rtl",
-            author = d.getString("authorName") ?: "",
+            author = (d.getString("authorName") ?: "").let { n ->
+                val h = d.getString("authorHandle").orEmpty()
+                when {
+                    h.isBlank() -> n
+                    n.isBlank() || n.equals(h, ignoreCase = true) -> "@$h"
+                    n.contains("@$h") -> n
+                    else -> "$n (@$h)"
+                }
+            },
             wordCount = (d.getLong("wordCount") ?: 0L).toInt(),
             version = (d.getLong("version") ?: 1L).toInt(),
             sizeBytes = d.getLong("sizeBytes") ?: 0L,

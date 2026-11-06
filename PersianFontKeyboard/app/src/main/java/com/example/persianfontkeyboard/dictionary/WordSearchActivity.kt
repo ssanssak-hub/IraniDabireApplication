@@ -39,6 +39,8 @@ class WordSearchActivity : BaseDictActivity() {
         const val EXTRA_QUERY = "query"
         const val EXTRA_FAV_ONLY = "fav_only"
         const val EXTRA_VOICE_ONLY = "voice_only"
+        /** حالت «ارسال نظر»: با لمس هر واژه، گفتگوی نظرهای آن باز می‌شود. */
+        const val EXTRA_COMMENT_MODE = "comment_mode"
         private const val PREFS = "dictionary_prefs"
     }
 
@@ -70,7 +72,14 @@ class WordSearchActivity : BaseDictActivity() {
             pendingStart = null
         }
 
-    override fun screenTitle(): String = "جستجوی واژگان"
+    override fun screenTitle(): String =
+        if (intent.getBooleanExtra(EXTRA_COMMENT_MODE, false)) "ارسال نظر برای واژگان" else "جستجوی واژگان"
+
+    private val commentMode: Boolean get() = intent.getBooleanExtra(EXTRA_COMMENT_MODE, false)
+
+    private fun openComments(w: WordEntity) {
+        startActivity(WordCommentsActivity.intentForWord(this, w.id))
+    }
 
     /** دست‌خط واژه‌های نمایش‌داده‌شده را یکجا می‌گیرد تا کنار آیکون بلندگو نشان داده شود. */
     private fun loadHandwritings(list: List<WordEntity>) {
@@ -202,8 +211,13 @@ class WordSearchActivity : BaseDictActivity() {
             lifecycleScope.launch {
                 SearchRanker.get(this@WordSearchActivity).learn(vm.query, shown, idx, repo.favoriteIds())
             }
-            startActivity(Intent(this, WordDetailActivity::class.java).putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
+            if (commentMode) {
+                openComments(w)
+            } else {
+                startActivity(Intent(this, WordDetailActivity::class.java).putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
+            }
         }
+        adapter.onComment = { w -> openComments(w) }
         adapter.showEnglish = showEn
         adapter.showPhonetic = showPh
         adapter.mode = prefs.getInt("view_mode", 0)
@@ -287,6 +301,8 @@ class WordSearchActivity : BaseDictActivity() {
         listOf("واژه" to 1.2f, "آوانگاری" to 1f, "ترجمهٔ فارسی" to 1.6f, "انگلیسی" to 1.2f).forEach { (t, w) ->
             tableHeader.addView(label(t, 11.5f, bold = true, center = true), LinearLayout.LayoutParams(0, -2, w))
         }
+        // ستون آیکون نظر
+        tableHeader.addView(View(this), LinearLayout.LayoutParams(dp(36), 1))
         content.addView(tableHeader, lp(4))
         content.addView(rv, LinearLayout.LayoutParams(-1, 0, 1f))
 

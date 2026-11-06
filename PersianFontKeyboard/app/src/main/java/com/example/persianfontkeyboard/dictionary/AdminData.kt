@@ -94,6 +94,7 @@ object DictionaryPublisher {
                 "direction" to d.direction,
                 "authorId" to user.uid,
                 "authorName" to AuthRepository.displayName(),
+                "authorHandle" to ProfileRepository.currentHandle(),
                 "status" to status,
                 "wordCount" to words.size,
                 "version" to d.version,

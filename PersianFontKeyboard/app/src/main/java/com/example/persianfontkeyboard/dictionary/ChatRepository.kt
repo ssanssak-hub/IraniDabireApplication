@@ -1,0 +1,250 @@
+package com.example.persianfontkeyboard.dictionary
+
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
+import com.google.firebase.Timestamp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Date
+
+/** یک پیام تالار. type = text (کاربر) یا ai (Claude؛ فقط سرور می‌نویسد). */
+data class ChatMessage(
+    val id: String,
+    val text: String,
+    val senderId: String,
+    val senderName: String,
+    val senderHandle: String,
+    val senderEmoji: String,
+    val senderColor: Int,
+    val at: Long,
+    val editedAt: Long,
+    val replyToId: String?,
+    val replyToName: String?,
+    val replyToText: String?,
+    val type: String,
+    val askerId: String,
+    val reactions: Map<String, String>,
+    /** هنوز به سرور نرسیده (ارسال در جریان است). */
+    val pending: Boolean
+) {
+    val isAi: Boolean get() = type == "ai"
+}
+
+class SentMessage(val id: String, val askClaude: Boolean)
+
+/** تالار گفتگوی عمومی: chatRooms/public/messages/{id}. */
+object ChatRepository {
+    const val ROOM = "public"
+    const val MAX_LEN = 1000
+    const val PAGE = 60L
+    const val OLDER_PAGE = 40L
+    val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🙏", "👏")
+    val MENTION_RE = Regex("@([a-z][a-z0-9_]{2,19})")
+
+    private fun db() = FirebaseFirestore.getInstance()
+    private fun col(): CollectionReference = db().collection("chatRooms").document(ROOM).collection("messages")
+
+    @Volatile
+    private var meCache: Pair<String, UserProfile?>? = null
+
+    private fun ts(d: DocumentSnapshot, f: String): Long = try {
+        d.getTimestamp(f, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    fun parse(d: DocumentSnapshot): ChatMessage = ChatMessage(
+        id = d.id,
+        text = d.getString("text").orEmpty(),
+        senderId = d.getString("senderId").orEmpty(),
+        senderName = d.getString("senderName") ?: "—",
+        senderHandle = d.getString("senderHandle").orEmpty(),
+        senderEmoji = d.getString("senderEmoji").orEmpty(),
+        senderColor = (d.getLong("senderColor") ?: -1L).toInt(),
+        at = ts(d, "createdAt"),
+        editedAt = ts(d, "editedAt"),
+        replyToId = d.getString("replyToId")?.takeIf { it.isNotBlank() },
+        replyToName = d.getString("replyToName")?.takeIf { it.isNotBlank() },
+        replyToText = d.getString("replyToText")?.takeIf { it.isNotBlank() },
+        type = d.getString("type") ?: "text",
+        askerId = d.getString("askerId").orEmpty(),
+        reactions = (d.get("reactions") as? Map<*, *>)?.entries
+            ?.mapNotNull { e -> val k = e.key?.toString(); val v = e.value?.toString(); if (k == null || v == null) null else k to v }
+            ?.toMap() ?: emptyMap(),
+        pending = d.metadata.hasPendingWrites()
+    )
+
+    /** شنوندهٔ لحظه‌ای تازه‌ترین پیام‌ها (تازه‌ترین اول). */
+    fun listen(onData: (List<ChatMessage>) -> Unit, onError: (Throwable) -> Unit): ListenerRegistration =
+        col().orderBy("createdAt", Query.Direction.DESCENDING).limit(PAGE)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    onError(e)
+                    return@addSnapshotListener
+                }
+                if (snap != null) onData(snap.documents.map { parse(it) })
+            }
+
+    /** پیام‌های قدیمی‌تر از زمان داده‌شده (تازه‌ترین اول). */
+    suspend fun loadOlder(beforeMs: Long): List<ChatMessage> {
+        val snap = col().orderBy("createdAt", Query.Direction.DESCENDING)
+            .whereLessThan("createdAt", Timestamp(Date(beforeMs)))
+            .limit(OLDER_PAGE).get().await()
+        return snap.documents.map { parse(it) }
+    }
+
+    fun mentionsClaude(text: String): Boolean {
+        val t = text.lowercase()
+        return t.contains("@claude") || t.contains("@کلود")
+    }
+
+    private suspend fun me(uid: String): UserProfile? {
+        meCache?.let { if (it.first == uid) return it.second }
+        val p = runCatching { ProfileRepository.publicByUid(uid) }.getOrNull()
+        meCache = uid to p
+        return p
+    }
+
+    suspend fun isBanned(uid: String): Boolean =
+        runCatching { db().collection("chatBans").document(uid).get().await().exists() }.getOrDefault(false)
+
+    /**
+     * ارسال پیام (ممکن است پاسخ به یک پیام باشد). اگر Claude صدا زده شده (@claude، کلید 🤖 یا پاسخ به پیام Claude)
+     * askClaude = true برمی‌گردد و صفحه باید [ChatAi.ask] را صدا بزند.
+     */
+    suspend fun send(text: String, reply: ChatMessage?, askClaude: Boolean): SentMessage {
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val clean = text.trim().take(MAX_LEN)
+        if (clean.isEmpty()) throw IllegalArgumentException("پیام خالی است.")
+        val handle = ProfileRepository.currentHandle()
+        val profile = me(user.uid)
+        val ask = askClaude || mentionsClaude(clean) || reply?.isAi == true
+
+        val data = hashMapOf<String, Any>(
+            "text" to clean,
+            "senderId" to user.uid,
+            "senderName" to AuthRepository.displayName().take(60),
+            "senderHandle" to handle,
+            "type" to "text",
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        profile?.let {
+            if (it.emoji.isNotBlank()) data["senderEmoji"] = it.emoji
+            data["senderColor"] = it.color.toLong()
+        }
+        if (ask) data["askClaude"] = true
+        if (reply != null) {
+            data["replyToId"] = reply.id
+            data["replyToName"] = reply.senderName.take(60)
+            data["replyToText"] = reply.text.take(160)
+        }
+        val ref = col().document()
+        ref.set(data).await()
+        runCatching { notifyAfterSend(clean, reply, user.uid) }
+        return SentMessage(ref.id, ask)
+    }
+
+    private suspend fun notifyAfterSend(text: String, reply: ChatMessage?, myUid: String) {
+        val me = AuthRepository.displayName()
+        val snippet = if (text.length > 120) text.take(120) + "…" else text
+        val notified = HashSet<String>()
+        if (reply != null && !reply.isAi && reply.senderId.isNotBlank() && reply.senderId != myUid) {
+            notified += reply.senderId
+            NotificationRepository.create(
+                reply.senderId, NotificationRepository.TYPE_CHAT_REPLY,
+                "$me در تالار به پیام شما پاسخ داد", snippet, "chat:${reply.id}"
+            )
+        }
+        val handles = MENTION_RE.findAll(text).map { it.groupValues[1] }.filter { it != "claude" }.distinct().take(3).toList()
+        for (h in handles) {
+            val uid = runCatching { ProfileRepository.uidForHandle(h) }.getOrNull() ?: continue
+            if (uid == myUid || uid in notified) continue
+            notified += uid
+            NotificationRepository.create(
+                uid, NotificationRepository.TYPE_CHAT_MENTION,
+                "$me در تالار شما را نام برد", snippet, "chat:mention"
+            )
+        }
+    }
+
+    suspend fun edit(id: String, text: String) {
+        AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val clean = text.trim().take(MAX_LEN)
+        if (clean.isEmpty()) throw IllegalArgumentException("پیام خالی است.")
+        col().document(id).update(
+            hashMapOf<String, Any>("text" to clean, "editedAt" to FieldValue.serverTimestamp())
+        ).await()
+    }
+
+    suspend fun delete(id: String) {
+        col().document(id).delete().await()
+    }
+
+    /** واکنش: دوباره زدنِ همان ایموجی آن را برمی‌دارد. */
+    suspend fun react(m: ChatMessage, emoji: String) {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val ref = col().document(m.id)
+        if (m.reactions[uid] == emoji) ref.update("reactions.$uid", FieldValue.delete()).await()
+        else ref.update("reactions.$uid", emoji).await()
+    }
+
+    /** فقط ادمین (قوانین Firestore). */
+    suspend fun ban(uid: String, name: String) {
+        db().collection("chatBans").document(uid).set(
+            hashMapOf<String, Any>(
+                "uid" to uid,
+                "name" to name.take(60),
+                "by" to (AuthRepository.currentUser()?.uid ?: ""),
+                "at" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun unban(uid: String) {
+        db().collection("chatBans").document(uid).delete().await()
+    }
+}
+
+/**
+ * Claude در تالار: برنامه فقط شناسهٔ پیام را با توکن ورود به سرور می‌فرستد؛ سرور (کلید Anthropic پیش خودش است)
+ * پاسخ را با Admin SDK در همان تالار می‌نویسد و همه آن را لحظه‌ای می‌بینند. کلید هرگز داخل اپ نیست.
+ */
+object ChatAi {
+    private const val URL_AI = "https://dabire-email-server.vercel.app/api/chat-ai"
+
+    suspend fun ask(messageId: String) = withContext(Dispatchers.IO) {
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val token = user.getIdToken(false).await().token ?: throw IllegalStateException("توکن ورود در دسترس نیست.")
+        val conn = (URL(URL_AI).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 70_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            val body = JSONObject().put("roomId", ChatRepository.ROOM).put("messageId", messageId).toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code in 200..299) return@withContext
+            val err = (conn.errorStream ?: conn.inputStream)?.bufferedReader()?.use { it.readText() }
+            val msg = try {
+                JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+            } catch (_: Exception) {
+                "خطای سرور (کد $code)"
+            }
+            throw IllegalStateException(msg)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

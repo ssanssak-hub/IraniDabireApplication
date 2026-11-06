@@ -5,14 +5,16 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
 
 /**
- * یک نظر. ساختار تخت: همهٔ نظرها در یک کالکشن‌اند؛ پاسخ‌ها parentId نظر سطح اول را دارند
+ * یک نظر. ساختار تخت: همهٔ نظرهای یک واژه در یک کالکشن‌اند؛ پاسخ‌ها parentId نظر سطح اول را دارند
  * و replyToName نام کسی است که مستقیماً به او پاسخ داده شده.
  */
 data class WordComment(
@@ -24,18 +26,78 @@ data class WordComment(
     val parentId: String? = null,
     val replyToName: String? = null,
     val likeCount: Long = 0,
-    val mineLiked: Boolean = false
+    val mineLiked: Boolean = false,
+    /** زمان آخرین ویرایش (۰ = ویرایش نشده). */
+    val editedAt: Long = 0L,
+    /** آیدی اختصاصی نویسنده (بدون @)؛ خالی = ثبت نشده. */
+    val authorHandle: String = "",
+    /** واژه‌ای که نظر زیر آن است (برای فهرست‌های سراسری نظرها). */
+    val wordTerm: String = "",
+    val wordFarsi: String = ""
 )
 
-/** لایک/دیزلایک، نظرها، پاسخ و لایک نظرها روی واژه‌های عمومی (words/{id}/votes و comments). */
+/**
+ * «رشتهٔ گفتگوی» یک واژه.
+ *  - واژه‌های عمومی (remote:…) مثل قبل در words/{id}/comments می‌مانند (legacy = true).
+ *  - بقیهٔ واژه‌ها (دیکشنری برنامه، دیکشنری ساخته‌شده یا دانلودشده) کلید محتوایی دارند:
+ *    wordThreads/{t_<sha1>}/comments؛ کلید از زبان + دبیره + واژهٔ نرمال‌شده ساخته می‌شود،
+ *    پس یک واژه روی همهٔ دستگاه‌ها و در همهٔ دیکشنری‌ها یک گفتگوی مشترک دارد.
+ */
+data class WordThread(
+    val key: String,
+    val legacy: Boolean,
+    val term: String = "",
+    val farsi: String = "",
+    val language: String = "",
+    val script: String = ""
+)
+
+object WordThreads {
+    private val KEY_RE = Regex("^t_[0-9a-f]{24}$")
+
+    fun isThreadKey(k: String): Boolean = KEY_RE.matches(k)
+
+    fun keyFor(language: String, script: String, term: String): String {
+        val raw = language.trim().lowercase() + "|" + TextNormalizer.normalize(script) + "|" + TextNormalizer.normalize(term)
+        val bytes = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
+        val hex = bytes.joinToString("") { String.format("%02x", it.toInt() and 0xff) }
+        return "t_" + hex.take(24)
+    }
+
+    fun of(w: WordEntity): WordThread {
+        val remote = w.remoteDocId()
+        return if (remote != null) {
+            WordThread(remote, true, w.term, w.farsi, w.language, w.script)
+        } else {
+            WordThread(keyFor(w.language, w.script, w.term), false, w.term, w.farsi, w.language, w.script)
+        }
+    }
+
+    fun forKey(key: String, term: String = "", farsi: String = "", language: String = "", script: String = ""): WordThread =
+        WordThread(key, !isThreadKey(key), term, farsi, language, script)
+}
+
+/** نظر + رشته‌ای که به آن تعلق دارد (برای فهرست‌های سراسری). */
+data class FeedComment(val comment: WordComment, val thread: WordThread)
+
+/** لایک/دیزلایک واژه‌های عمومی و نظرها/پاسخ/لایک/ویرایش/حذف نظرها برای همهٔ واژه‌ها. */
 object WordSocial {
     /** حداکثر نظرهایی که (سطح اول + پاسخ‌ها) خوانده می‌شود. */
-    const val COMMENT_LIMIT = 50L
+    const val COMMENT_LIMIT = 80L
+    const val MAX_LEN = 500
 
     private fun db() = FirebaseFirestore.getInstance()
     private fun word(id: String) = db().collection("words").document(id)
-    private fun comment(wordId: String, id: String): DocumentReference =
-        word(wordId).collection("comments").document(id)
+
+    private fun commentsCol(t: WordThread): CollectionReference =
+        if (t.legacy) word(t.key).collection("comments")
+        else db().collection("wordThreads").document(t.key).collection("comments")
+
+    private fun comment(t: WordThread, id: String): DocumentReference = commentsCol(t).document(id)
+
+    // ─────────────────────────────────────────────────────────────
+    // رأی (فقط واژه‌های عمومی)
+    // ─────────────────────────────────────────────────────────────
 
     /** (لایک، دیزلایک، رأی من: 1 / -1 / 0) */
     suspend fun summary(wordId: String): Triple<Long, Long, Int> {
@@ -58,46 +120,67 @@ object WordSocial {
     // نظرها
     // ─────────────────────────────────────────────────────────────
 
-    /** تبدیل سند Firestore به WordComment (likeCount از فیلد denormalize شدهٔ سند؛ mineLiked جداگانه پر می‌شود). */
-    fun parse(d: DocumentSnapshot): WordComment {
-        // نظری که هنوز تأیید سرور نگرفته createdAt ندارد؛ ESTIMATE زمان تقریبی محلی می‌دهد.
-        val at = try {
-            d.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
-        } catch (e: Exception) {
-            0L
-        }
-        return WordComment(
-            id = d.id,
-            text = d.getString("text") ?: "",
-            author = d.getString("authorName") ?: "—",
-            authorId = d.getString("authorId") ?: "",
-            at = at,
-            parentId = d.getString("parentId")?.takeIf { it.isNotBlank() },
-            replyToName = d.getString("replyToName")?.takeIf { it.isNotBlank() },
-            likeCount = (d.getLong("likeCount") ?: 0L).coerceAtLeast(0L),
-            mineLiked = false
+    private fun ts(d: DocumentSnapshot, field: String): Long = try {
+        d.getTimestamp(field, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    /** تبدیل سند Firestore به WordComment (mineLiked جداگانه پر می‌شود). */
+    fun parse(d: DocumentSnapshot): WordComment = WordComment(
+        id = d.id,
+        text = d.getString("text") ?: "",
+        author = d.getString("authorName") ?: "—",
+        authorId = d.getString("authorId") ?: "",
+        at = ts(d, "createdAt"),
+        parentId = d.getString("parentId")?.takeIf { it.isNotBlank() },
+        replyToName = d.getString("replyToName")?.takeIf { it.isNotBlank() },
+        likeCount = (d.getLong("likeCount") ?: 0L).coerceAtLeast(0L),
+        mineLiked = false,
+        editedAt = ts(d, "editedAt"),
+        authorHandle = d.getString("authorHandle").orEmpty(),
+        wordTerm = d.getString("wordTerm").orEmpty(),
+        wordFarsi = d.getString("wordFarsi").orEmpty()
+    )
+
+    /** رشتهٔ یک سند نظر را از مسیرش می‌فهمد (words/{id}/comments یا wordThreads/{key}/comments). */
+    fun threadOf(d: DocumentSnapshot): WordThread? {
+        val owner = d.reference.parent.parent ?: return null
+        val rootName = owner.parent.id
+        return WordThread(
+            key = owner.id,
+            legacy = rootName == "words",
+            term = d.getString("wordTerm").orEmpty(),
+            farsi = d.getString("wordFarsi").orEmpty(),
+            language = d.getString("wordLanguage").orEmpty(),
+            script = d.getString("wordScript").orEmpty()
         )
     }
 
-    /** همهٔ نظرها (سطح اول + پاسخ‌ها)، ۵۰ نظر آخر، تازه‌ترین اول؛ mineLiked برای کاربر واردشده پر می‌شود. */
-    suspend fun comments(wordId: String): List<WordComment> {
-        val snap = word(wordId).collection("comments")
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(COMMENT_LIMIT).get().await()
-        val list = snap.documents.map { parse(it) }
-        val liked = likedAmong(wordId, list.map { it.id })
-        return list.map { it.copy(mineLiked = it.id in liked) }
+    /** اطلاعات رشته از سند wordThreads/{key} (برای بازکردن از اعلان). */
+    suspend fun loadThread(key: String): WordThread? {
+        val d = db().collection("wordThreads").document(key).get().await()
+        if (!d.exists()) return null
+        return WordThread(
+            key, false,
+            d.getString("term").orEmpty(), d.getString("farsi").orEmpty(),
+            d.getString("language").orEmpty(), d.getString("script").orEmpty()
+        )
     }
+
+    /** شمارش نظرهای یک واژه (Count query). */
+    suspend fun count(t: WordThread): Long = Counts.of(commentsCol(t))
 
     /**
      * شنونده‌ی لحظه‌ای نظرها (Real-time). با هر تغییر، فهرست تازه را روی نخ اصلی می‌دهد.
-     * ListenerRegistration را نگه دارید و در onDestroy با remove() ببندید.
+     * ListenerRegistration را نگه دارید و در onStop با remove() ببندید.
      */
     fun listenComments(
-        wordId: String,
+        t: WordThread,
         onData: (List<WordComment>) -> Unit,
         onError: (Throwable) -> Unit
     ): ListenerRegistration =
-        word(wordId).collection("comments")
+        commentsCol(t)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(COMMENT_LIMIT)
             .addSnapshotListener { snap, e ->
@@ -108,6 +191,41 @@ object WordSocial {
                 if (snap != null) onData(snap.documents.map { parse(it) })
             }
 
+    /** تازه‌ترین نظرهای همهٔ واژه‌ها (collection group). */
+    suspend fun recent(limit: Long = 60): List<FeedComment> {
+        val snap = db().collectionGroup("comments")
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit).get().await()
+        return snap.documents.mapNotNull { d -> threadOf(d)?.let { FeedComment(parse(d), it) } }
+    }
+
+    /** نظرهای خودم روی همهٔ واژه‌ها. */
+    suspend fun myComments(limit: Long = 100): List<FeedComment> {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val snap = db().collectionGroup("comments")
+            .whereEqualTo("authorId", uid)
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit).get().await()
+        return snap.documents.mapNotNull { d -> threadOf(d)?.let { FeedComment(parse(d), it) } }
+    }
+
+    /** سند رشته را (اگر نبود) می‌سازد تا اعلان‌ها و فهرست‌ها بتوانند واژه را بشناسند؛ شکستش مانع نظر نمی‌شود. */
+    private suspend fun ensureThreadDoc(t: WordThread) {
+        if (t.legacy) return
+        runCatching {
+            val ref = db().collection("wordThreads").document(t.key)
+            if (!ref.get().await().exists()) {
+                ref.set(
+                    hashMapOf<String, Any>(
+                        "term" to t.term.take(200),
+                        "farsi" to t.farsi.take(300),
+                        "language" to t.language.take(60),
+                        "script" to t.script.take(60),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        }
+    }
+
     /**
      * افزودن نظر یا پاسخ.
      * @param parentId شناسهٔ نظر سطح اول (برای پاسخ؛ ساختار تخت)
@@ -115,87 +233,106 @@ object WordSocial {
      * @param replyToId uid همان نویسنده (برای اعلان)؛ اگر null باشد نویسندهٔ نظر والد اعلان می‌گیرد
      */
     suspend fun addComment(
-        wordId: String,
+        t: WordThread,
         text: String,
         parentId: String? = null,
         replyToName: String? = null,
         replyToId: String? = null
     ) {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
-        val clean = text.trim().take(500)
+        val clean = text.trim().take(MAX_LEN)
         if (clean.isEmpty()) throw IllegalArgumentException("متن نظر خالی است.")
         val data = hashMapOf<String, Any>(
             "text" to clean,
             "authorId" to user.uid,
-            "authorName" to AuthRepository.displayName(),
+            "authorName" to AuthRepository.displayName().take(60),
             "likeCount" to 0L,
             "createdAt" to FieldValue.serverTimestamp()
         )
+        // آیدی اختصاصی نویسنده (اگر هنوز نداشته باشد خودکار ساخته می‌شود)
+        ProfileRepository.currentHandle().takeIf { it.isNotBlank() }?.let { data["authorHandle"] = it }
+        if (!t.legacy) {
+            ensureThreadDoc(t)
+            data["wordTerm"] = t.term.take(200)
+            if (t.farsi.isNotBlank()) data["wordFarsi"] = t.farsi.take(300)
+            if (t.language.isNotBlank()) data["wordLanguage"] = t.language.take(60)
+            if (t.script.isNotBlank()) data["wordScript"] = t.script.take(60)
+        }
         if (!parentId.isNullOrBlank()) {
             data["parentId"] = parentId
             if (!replyToName.isNullOrBlank()) data["replyToName"] = replyToName.take(60)
         }
-        word(wordId).collection("comments").add(data).await()
+        commentsCol(t).add(data).await()
 
         // اعلان‌ها هرگز نباید ارسال نظر را ناموفق کنند.
-        runCatching { notifyAfterComment(wordId, clean, parentId, replyToId, user.uid) }
+        runCatching { notifyAfterComment(t, clean, parentId, replyToId, user.uid) }
     }
 
     private suspend fun notifyAfterComment(
-        wordId: String,
+        t: WordThread,
         text: String,
         parentId: String?,
         replyToId: String?,
         myUid: String
     ) {
-        val term = word(wordId).get().await().getString("term").orEmpty()
+        val term = t.term.ifBlank { if (t.legacy) word(t.key).get().await().getString("term").orEmpty() else "" }
         val me = AuthRepository.displayName()
         val snippet = if (text.length > 120) text.take(120) + "…" else text
         if (!parentId.isNullOrBlank()) {
             // پاسخ → اعلان برای کسی که به او پاسخ داده‌اید (یا نویسندهٔ نظر والد)
             val target = replyToId?.takeIf { it.isNotBlank() }
-                ?: comment(wordId, parentId).get().await().getString("authorId").orEmpty()
+                ?: comment(t, parentId).get().await().getString("authorId").orEmpty()
             if (target.isNotBlank() && target != myUid) {
                 NotificationRepository.create(
                     target, NotificationRepository.TYPE_REPLY,
-                    "$me به نظر شما پاسخ داد", "زیر واژهٔ «$term»: $snippet", wordId
+                    "$me به نظر شما پاسخ داد", "زیر واژهٔ «$term»: $snippet", t.key
                 )
             }
-        } else {
-            // نظر تازهٔ سطح اول → اعلان برای سازندهٔ واژه
-            val owner = word(wordId).get().await().getString("contributorId").orEmpty()
+        } else if (t.legacy) {
+            // نظر تازهٔ سطح اول → اعلان برای سازندهٔ واژهٔ عمومی
+            val owner = word(t.key).get().await().getString("contributorId").orEmpty()
             if (owner.isNotBlank() && owner != myUid) {
                 NotificationRepository.create(
                     owner, NotificationRepository.TYPE_COMMENT,
-                    "نظر تازه زیر واژهٔ شما", "$me زیر «$term» نوشت: $snippet", wordId
+                    "نظر تازه زیر واژهٔ شما", "$me زیر «$term» نوشت: $snippet", t.key
                 )
             }
         }
     }
 
+    /** ویرایش متن نظر خودم (قوانین Firestore فقط نویسنده را اجازه می‌دهند). */
+    suspend fun editComment(t: WordThread, id: String, text: String) {
+        AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val clean = text.trim().take(MAX_LEN)
+        if (clean.isEmpty()) throw IllegalArgumentException("متن نظر خالی است.")
+        comment(t, id).update(
+            hashMapOf<String, Any>(
+                "text" to clean,
+                "editedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
     /** حذف نظر؛ ادمین پاسخ‌های آن را هم پاک می‌کند (نویسنده فقط نظر خودش را می‌تواند). */
-    suspend fun deleteComment(wordId: String, id: String) {
+    suspend fun deleteComment(t: WordThread, id: String) {
         val admin = AuthRepository.isAdmin()
-        comment(wordId, id).delete().await()
+        comment(t, id).delete().await()
         if (admin) {
             runCatching {
-                val replies = word(wordId).collection("comments").whereEqualTo("parentId", id).get().await()
+                val replies = commentsCol(t).whereEqualTo("parentId", id).get().await()
                 for (r in replies.documents) r.reference.delete().await()
             }
         }
     }
 
     // ─────────────────────────────────────────────────────────────
-    // لایک نظرها: words/{wordId}/comments/{commentId}/likes/{uid}
+    // لایک نظرها: …/comments/{commentId}/likes/{uid}
     // ─────────────────────────────────────────────────────────────
 
-    /**
-     * لایک؛ در یک تراکنش سند likes/{uid} ساخته و likeCount سند نظر یکی زیاد می‌شود.
-     * اگر قبلاً لایک شده باشد کاری نمی‌کند (پس شمارنده دوبار زیاد نمی‌شود).
-     */
-    suspend fun likeComment(wordId: String, commentId: String) {
+    /** لایک؛ در یک تراکنش سند likes/{uid} ساخته و likeCount سند نظر یکی زیاد می‌شود. */
+    suspend fun likeComment(t: WordThread, commentId: String) {
         val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
-        val cRef = comment(wordId, commentId)
+        val cRef = comment(t, commentId)
         val lRef = cRef.collection("likes").document(uid)
         db().runTransaction { tx ->
             if (!tx.get(lRef).exists()) {
@@ -207,9 +344,9 @@ object WordSocial {
     }
 
     /** برداشتن لایک (تراکنش؛ فقط اگر لایک وجود داشته باشد). */
-    suspend fun unlikeComment(wordId: String, commentId: String) {
+    suspend fun unlikeComment(t: WordThread, commentId: String) {
         val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
-        val cRef = comment(wordId, commentId)
+        val cRef = comment(t, commentId)
         val lRef = cRef.collection("likes").document(uid)
         db().runTransaction { tx ->
             if (tx.get(lRef).exists()) {
@@ -220,21 +357,17 @@ object WordSocial {
         }.await()
     }
 
-    /** شمارش دقیق لایک‌ها از زیرمجموعهٔ likes (Count query)؛ نمایش معمولاً از likeCount خود سند است. */
-    suspend fun commentLikeCount(wordId: String, commentId: String): Long =
-        Counts.of(comment(wordId, commentId).collection("likes"))
-
-    suspend fun hasLikedComment(wordId: String, commentId: String): Boolean {
+    suspend fun hasLikedComment(t: WordThread, commentId: String): Boolean {
         val uid = AuthRepository.currentUser()?.uid ?: return false
-        return comment(wordId, commentId).collection("likes").document(uid).get().await().exists()
+        return comment(t, commentId).collection("likes").document(uid).get().await().exists()
     }
 
     /** از بین این نظرها، کدام‌ها را من لایک کرده‌ام (چند خواندن موازی). */
-    suspend fun likedAmong(wordId: String, ids: Collection<String>): Set<String> {
+    suspend fun likedAmong(t: WordThread, ids: Collection<String>): Set<String> {
         if (ids.isEmpty() || !AuthRepository.isSignedIn()) return emptySet()
         return coroutineScope {
             ids.map { id ->
-                async { id to runSafely { hasLikedComment(wordId, id) }.getOrDefault(false) }
+                async { id to runSafely { hasLikedComment(t, id) }.getOrDefault(false) }
             }.awaitAll().filter { it.second }.map { it.first }.toSet()
         }
     }

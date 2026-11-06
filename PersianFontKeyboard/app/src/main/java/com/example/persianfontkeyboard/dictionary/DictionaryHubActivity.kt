@@ -62,6 +62,12 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🔍", "جستجوی واژگان", "جستجو با خط باستانی، فارسی، انگلیسی یا آوانگاری") {
             startActivity(Intent(this, WordSearchActivity::class.java))
         }
+        tile("💬", "ارسال نظر برای واژگان", "برای هر واژه نظر بنویسید، پاسخ دهید، ویرایش یا حذف کنید و تازه‌ترین نظرها را ببینید") {
+            startActivity(Intent(this, CommentsHubActivity::class.java))
+        }
+        tile("🗨", "تالار گفتگو", "چت عمومی لحظه‌ای با کاربران و Claude؛ پاسخ به پیام‌ها، واکنش، @منشن و نمایهٔ کاربران") {
+            startActivity(Intent(this, TalarActivity::class.java))
+        }
         tile("🗿", "جستجو با عکس کتیبه", "عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند") {
             startActivity(Intent(this, InscriptionSearchActivity::class.java))
         }
@@ -198,6 +204,15 @@ class DictionaryHubActivity : BaseDictActivity() {
         if (AuthRepository.isSignedIn()) {
             accountCard.addView(label("👤 ${AuthRepository.displayName()}", 14f, bold = true))
             accountCard.addView(label("برای مدیریت حساب لمس کنید", 11f, secondary = true), lp(2))
+            val handleLabel = label("", 12.5f, bold = true, secondary = true)
+            accountCard.addView(handleLabel, lp(2))
+            lifecycleScope.launch {
+                val h = runSafely { ProfileRepository.currentHandle() }.getOrDefault("")
+                if (h.isNotBlank()) handleLabel.text = "@$h"
+            }
+            accountCard.addView(button("👤 پروفایل و آیدی اختصاصی من", filled = false) {
+                startActivity(Intent(this@DictionaryHubActivity, ProfileEditActivity::class.java))
+            }, lp(6))
             lifecycleScope.launch {
                 // پیام‌های نخوانده‌ٔ صندوق ورودی
                 val uid = AuthRepository.currentUser()?.uid.orEmpty()

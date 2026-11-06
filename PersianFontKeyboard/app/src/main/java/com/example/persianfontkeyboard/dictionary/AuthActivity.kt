@@ -100,6 +100,17 @@ class AuthActivity : BaseDictActivity() {
             lp(10)
         )
 
+        // ─── آیدی اختصاصی و پروفایل ───
+        val handleLabel = label("", 13f, bold = true, center = true)
+        content.addView(handleLabel, lp(4))
+        lifecycleScope.launch {
+            val h = runSafely { ProfileRepository.currentHandle() }.getOrDefault("")
+            if (h.isNotBlank()) handleLabel.text = "آیدی شما: @$h"
+        }
+        content.addView(button("👤 پروفایل و آیدی اختصاصی من") {
+            startActivity(Intent(this, ProfileEditActivity::class.java))
+        }, lp(14))
+
         // ─── صندوق ورودی با شمارندهٔ نخوانده‌ها ───
         val uid = AuthRepository.currentUser()?.uid.orEmpty()
         val inboxBtn = button("📬 صندوق ورودی") {

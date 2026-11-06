@@ -40,6 +40,8 @@ object GithubUploader {
 
     /** نام عمومی کاربر در مسیر گیت‌هاب. ایمیل هرگز نشت نمی‌کند؛ فقط بخش پیش از @ استفاده می‌شود. */
     fun publicUserName(): String {
+        // آیدی اختصاصی یکتا (اگر ساخته شده) نام پوشهٔ کاربر در گیت‌هاب است
+        ProfileRepository.cachedHandle().takeIf { it.isNotBlank() }?.let { return GithubConfig.safeSegment(it, "user") }
         val u = AuthRepository.currentUser()
         val n = u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore('@').orEmpty()
         return GithubConfig.safeSegment(n, "user")

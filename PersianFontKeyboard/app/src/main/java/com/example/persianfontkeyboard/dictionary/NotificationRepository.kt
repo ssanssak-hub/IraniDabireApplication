@@ -31,6 +31,8 @@ object NotificationRepository {
     const val TYPE_WORD_REVIEW = "word_review"  // نتیجهٔ بررسی واژه
     const val TYPE_ADMIN_REPLY = "admin_reply"  // پاسخ ادمین به پیام شما
     const val TYPE_ADMIN_MESSAGE = "admin_message" // پیام مستقیم ادمین به شما
+    const val TYPE_CHAT_REPLY = "chat_reply"       // پاسخ به پیام شما در تالار
+    const val TYPE_CHAT_MENTION = "chat_mention"   // نام‌بردن شما (@آیدی) در تالار
 
     private fun items(userId: String) =
         FirebaseFirestore.getInstance().collection("notifications").document(userId).collection("items")

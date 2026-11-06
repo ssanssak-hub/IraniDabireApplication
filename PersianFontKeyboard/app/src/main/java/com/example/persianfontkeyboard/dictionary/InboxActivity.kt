@@ -71,9 +71,11 @@ class InboxActivity : AdminListActivityBase() {
             val canOpen = n.relatedId.isNotBlank() &&
                 (n.type == NotificationRepository.TYPE_REPLY ||
                     n.type == NotificationRepository.TYPE_COMMENT ||
-                    n.type == NotificationRepository.TYPE_WORD_REVIEW)
+                    n.type == NotificationRepository.TYPE_WORD_REVIEW ||
+                    n.type == NotificationRepository.TYPE_CHAT_REPLY ||
+                    n.type == NotificationRepository.TYPE_CHAT_MENTION)
             if (canOpen) {
-                row.addView(button("مشاهدهٔ واژه") { openWord(uid, n) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(if (n.type.startsWith("chat_")) "باز کردن تالار" else "مشاهدهٔ واژه") { openWord(uid, n) }, LinearLayout.LayoutParams(0, -2, 1f))
             }
             if (!n.read) {
                 row.addView(button("علامت خوانده‌شده", filled = false) {
@@ -98,6 +100,20 @@ class InboxActivity : AdminListActivityBase() {
 
     /** واژه را از Firestore می‌گیرد، در کش محلی می‌گذارد و صفحهٔ جزئیات را باز می‌کند. */
     private fun openWord(uid: String, n: NotificationItem) {
+        if (n.type.startsWith("chat_")) {
+            lifecycleScope.launch { runCatching { NotificationRepository.markRead(uid, n.id) } }
+            startActivity(Intent(this, TalarActivity::class.java))
+            return
+        }
+        // نظر زیر واژه‌های دیکشنری (رشتهٔ محتوایی) → صفحهٔ گفتگوی همان واژه
+        if (WordThreads.isThreadKey(n.relatedId)) {
+            lifecycleScope.launch { runCatching { NotificationRepository.markRead(uid, n.id) } }
+            startActivity(
+                Intent(this, WordCommentsActivity::class.java)
+                    .putExtra(WordCommentsActivity.EXTRA_THREAD_KEY, n.relatedId)
+            )
+            return
+        }
         lifecycleScope.launch {
             runSafely {
                 val w = DictionaryRemote.fetchById(n.relatedId)

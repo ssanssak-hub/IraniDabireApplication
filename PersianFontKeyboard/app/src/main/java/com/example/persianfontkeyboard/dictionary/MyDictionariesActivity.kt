@@ -810,7 +810,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             if (existing == null) {
                 val d = repo.createDictionary(
                     draft.name, draft.desc, draft.langId, draft.script, draft.dir,
-                    AuthRepository.displayName(), draft.font, fieldsJson
+                    ProfileRepository.authorLabel(), draft.font, fieldsJson
                 )
                 refresh()
                 // گام ۳: شروع افزودن واژه

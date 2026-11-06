@@ -194,6 +194,39 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".dictionary.WordCommentsActivity"
+            android:exported="false"
+            android:label="نظرات واژه"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.CommentsHubActivity"
+            android:exported="false"
+            android:label="ارسال نظر برای واژگان" />
+
+        <activity
+            android:name=".dictionary.CommentsFeedActivity"
+            android:exported="false"
+            android:label="فهرست نظرها" />
+
+        <activity
+            android:name=".dictionary.ProfileEditActivity"
+            android:exported="false"
+            android:label="پروفایل و آیدی من"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".dictionary.UserProfileActivity"
+            android:exported="false"
+            android:label="نمایهٔ کاربر" />
+
+        <activity
+            android:name=".dictionary.TalarActivity"
+            android:exported="false"
+            android:label="تالار گفتگو"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".dictionary.AddEditWordActivity"
             android:exported="false"
             android:label="افزودن واژه"

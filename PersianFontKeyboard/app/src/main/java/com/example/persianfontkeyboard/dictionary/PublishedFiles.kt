@@ -182,6 +182,9 @@ object GithubPublisher {
         val words = repo.wordsOf(d.id)
         if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
 
+        // آیدی اختصاصی پیش از آپلود تضمین می‌شود (نام پوشهٔ گیت‌هاب و فیلد authorHandle)
+        val handle = ProfileRepository.currentHandle()
+
         val fileId = FileIds.getOrCreate(ctx, d.id)
         val state = PublishedFiles.check(fileId)
         if (state is FileCheck.NotMine) throw FileOwnershipException(PublishedFiles.NOT_OWNER_MSG)
@@ -201,6 +204,7 @@ object GithubPublisher {
             put("direction", d.direction)
             put("authorId", user.uid)
             put("authorName", GithubUploader.publicUserName())
+            put("authorHandle", handle)
             put("wordCount", words.size)
             put("version", d.version)
             put("level", "")

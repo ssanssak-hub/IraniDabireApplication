@@ -410,6 +410,7 @@ object AuthRepository {
     suspend fun deleteAccount() {
         val user = auth().currentUser ?: return
         runCatching { CloudBackup.deleteAll(user.uid) }
+        runCatching { ProfileRepository.deleteMine() }
         runCatching { db().collection("users").document(user.uid).delete().await() }
         user.delete().await()
         adminCache = null
@@ -522,6 +523,7 @@ object DictionaryRemote {
             "cognates" to w.cognates,
             "status" to status,
             "contributorId" to uid,
+            "contributorHandle" to ProfileRepository.cachedHandle(),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
