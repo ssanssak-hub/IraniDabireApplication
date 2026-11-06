@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- ضبط تلفظ واژه در فرهنگ واژگان (فقط وقتی کاربر دکمهٔ ضبط را بزند) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- ترجمه با واقعیت افزوده (AR) و گرفتن عکس کتیبه: فقط وقتی کاربر آن بخش را باز کند درخواست می‌شود -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- فقط برای نمایش فونت‌های پوشهٔ Fonts گوشی در اندروید ۱۲ و پایین‌تر -->
     <uses-permission
@@ -185,7 +187,13 @@
         <activity
             android:name=".dictionary.InscriptionSearchActivity"
             android:exported="false"
-            android:label="جستجو با عکس کتیبه" />
+            android:label="عکس کتیبه و جستجو با عکس کتیبه" />
+
+        <activity
+            android:name=".dictionary.ArTranslateActivity"
+            android:exported="false"
+            android:label="ترجمه با واقعیت افزوده"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".dictionary.WordDetailActivity"

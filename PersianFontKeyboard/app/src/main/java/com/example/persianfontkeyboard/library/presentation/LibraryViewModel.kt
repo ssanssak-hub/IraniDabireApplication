@@ -11,6 +11,8 @@ import com.example.persianfontkeyboard.library.domain.usecase.DownloadPdfFromLin
 import com.example.persianfontkeyboard.library.domain.usecase.GetGithubBooksUseCase
 import com.example.persianfontkeyboard.library.domain.usecase.ImportPdfFromUriUseCase
 import com.example.persianfontkeyboard.library.domain.usecase.ObservePdfsUseCase
+import com.example.persianfontkeyboard.library.domain.usecase.RenamePdfUseCase
+import com.example.persianfontkeyboard.library.sync.PdfSync
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -49,8 +51,14 @@ class LibraryViewModel @Inject constructor(
     private val downloadLink: DownloadPdfFromLinkUseCase,
     private val downloadBookUseCase: DownloadGithubBookUseCase,
     private val getBooks: GetGithubBooksUseCase,
-    private val deletePdf: DeletePdfUseCase
+    private val deletePdf: DeletePdfUseCase,
+    private val renamePdf: RenamePdfUseCase
 ) : ViewModel() {
+
+    init {
+        // هر بار کتابخانه باز می‌شود، با «پی‌دی‌اف‌های ذخیره‌شده» تطبیق داده می‌شود
+        PdfSync.requestSync(delayMs = 0)
+    }
 
     val pdfs: StateFlow<List<PdfDocument>> =
         observePdfs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -148,7 +156,16 @@ class LibraryViewModel @Inject constructor(
     fun delete(id: Long) {
         viewModelScope.launch {
             deletePdf(id)
-            send("کتاب از حافظهٔ برنامه حذف شد.")
+            send("کتاب حذف شد (از «پی‌دی‌اف‌های ذخیره‌شده» هم برداشته شد).")
+        }
+    }
+
+    fun rename(id: Long, newName: String) {
+        viewModelScope.launch {
+            renamePdf(id, newName).fold(
+                onSuccess = { send("نام تغییر کرد (در «پی‌دی‌اف‌های ذخیره‌شده» هم).") },
+                onFailure = { send(it.message ?: "تغییر نام ناموفق بود.") }
+            )
         }
     }
 

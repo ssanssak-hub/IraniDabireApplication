@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
@@ -32,10 +33,16 @@ object InscriptionReader {
         val line: Int,
         /** بین این نشانه و نشانهٔ قبلیِ همان سطر فاصلهٔ واژه‌ای است */
         val gapBefore: Boolean,
-        val cands: List<Cand>
+        val cands: List<Cand>,
+        /** کادر نشانه روی تصویرِ تحلیل‌شده (برای رسم روی دوربین زنده) */
+        val box: Rect = Rect(),
+        /** ویژگی شکل نشانه (شبکهٔ ۱۰×۱۰) برای یادگیری از اصلاح‌های کاربر */
+        val grid: FloatArray = FloatArray(0),
+        val aspect: Float = 1f
     )
 
-    class Result(val preview: Bitmap, val items: List<Item>)
+    /** width/height = ابعاد تصویری که کادرهای Item روی آن‌اند (پیش‌نمایش ممکن است کوچک‌تر باشد). */
+    class Result(val preview: Bitmap, val items: List<Item>, val width: Int = 0, val height: Int = 0)
 
     private const val GRID = 10
     private const val MAX_DIM = 1400
@@ -47,11 +54,34 @@ object InscriptionReader {
     /** null = عکس خوانده نشد. روی نخ پس‌زمینه صدا بزنید. */
     fun read(ctx: Context, uri: Uri, typeface: Typeface, script: AncientScript, topK: Int = 8): Result? {
         val photo = decode(ctx, uri) ?: return null
+        val res = analyze(ctx, photo, typeface, script, topK, makePreview = true)
+        if (res.preview !== photo) photo.recycle()
+        return res
+    }
+
+    /**
+     * خواندن یک فریم (دوربین زنده / عکس ثابت). تصویر ورودی را مصرف نمی‌کند و recycle هم نمی‌کند؛
+     * اگر بزرگ‌تر از maxDim باشد، کوچک‌شدهٔ آن تحلیل می‌شود و کادرها روی همان اندازه‌اند (Result.width/height).
+     * روی نخ پس‌زمینه صدا بزنید.
+     */
+    fun readBitmap(
+        ctx: Context, bitmap: Bitmap, typeface: Typeface, script: AncientScript,
+        topK: Int = 6, maxDim: Int = 720
+    ): Result {
+        val photo = scaleDown(bitmap, maxDim)
+        return analyze(ctx, photo, typeface, script, topK, makePreview = false)
+    }
+
+    private fun analyze(
+        ctx: Context, photo: Bitmap, typeface: Typeface, script: AncientScript,
+        topK: Int, makePreview: Boolean
+    ): Result {
         val w = photo.width
         val h = photo.height
         val ink = binarize(photo, w, h)
         val boxes = segment(ink, w, h)
         val index = indexFor(script, typeface)
+        val learned = GlyphLearning.samplesFor(ctx, script)
 
         val items = ArrayList<Item>()
         for (b in boxes) {
@@ -60,13 +90,27 @@ object InscriptionReader {
             val mask = BooleanArray(bw * bh)
             for (y in 0 until bh) for (x in 0 until bw) mask[y * bw + x] = ink[(b.y0 + y) * w + (b.x0 + x)]
             val feat = featOf(mask, bw, bh) ?: continue
-            val cands = index.map { (e, f) -> Cand(e, similarity(feat, f)) }
-                .sortedByDescending { it.score }.take(topK)
-            items.add(Item(maskBitmap(mask, bw, bh), b.line, b.gapBefore, cands))
+            val cands = index.map { (e, f) ->
+                var sc = similarity(feat, f)
+                // نمونه‌هایی که کاربر پیش‌تر برای همین نشانه تأیید/اصلاح کرده، دقت را بالا می‌برند
+                val ls = learned[e.text]
+                if (ls != null) {
+                    for (smp in ls) {
+                        val s2 = similarityRaw(feat.grid, feat.aspect, smp.grid, smp.aspect) + GlyphLearning.bonus(smp.count)
+                        if (s2 > sc) sc = s2
+                    }
+                }
+                Cand(e, sc.coerceIn(0f, 1f))
+            }.sortedByDescending { it.score }.take(topK)
+            items.add(
+                Item(
+                    maskBitmap(mask, bw, bh), b.line, b.gapBefore, cands,
+                    Rect(b.x0, b.y0, b.x1 + 1, b.y1 + 1), feat.grid, feat.aspect
+                )
+            )
         }
-        val preview = scaleDown(photo, 900)
-        if (preview !== photo) photo.recycle()
-        return Result(preview, items)
+        val preview = if (makePreview) scaleDown(photo, 900) else photo
+        return Result(preview, items, w, h)
     }
 
     // ───────────────────────── خواندن و دودویی‌سازی ─────────────────────────
@@ -275,11 +319,15 @@ object InscriptionReader {
         return Feat(b, w.toFloat() / h.toFloat())
     }
 
-    private fun similarity(a: Feat, b: Feat): Float {
+    private fun similarity(a: Feat, b: Feat): Float = similarityRaw(a.grid, a.aspect, b.grid, b.aspect)
+
+    /** شباهت دو نشانه از روی شبکه و نسبت ابعاد (۰..۱)؛ برای نمونه‌های یادگرفته‌شده هم به‌کار می‌رود. */
+    fun similarityRaw(ga: FloatArray, aa: Float, gb: FloatArray, ab: Float): Float {
+        if (ga.isEmpty() || ga.size != gb.size) return 0f
         var sum = 0.0
-        for (i in a.grid.indices) { val d = (a.grid[i] - b.grid[i]).toDouble(); sum += d * d }
-        val gridDist = sqrt(sum / a.grid.size)
-        val ar = abs(ln((a.aspect / b.aspect).toDouble()))
+        for (i in ga.indices) { val d = (ga[i] - gb[i]).toDouble(); sum += d * d }
+        val gridDist = sqrt(sum / ga.size)
+        val ar = abs(ln((aa / ab).toDouble()))
         return (1.0 - (gridDist * 1.6 + ar * 0.22)).coerceIn(0.0, 1.0).toFloat()
     }
 

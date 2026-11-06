@@ -32,6 +32,10 @@ class DeletePdfUseCase @Inject constructor(private val repo: PdfRepository) {
     suspend operator fun invoke(id: Long) = repo.delete(id)
 }
 
+class RenamePdfUseCase @Inject constructor(private val repo: PdfRepository) {
+    suspend operator fun invoke(id: Long, newName: String): Result<Unit> = repo.rename(id, newName)
+}
+
 /**
  * ذخیرهٔ شمارهٔ صفحه. در scope برنامه اجرا می‌شود تا حتی وقتی ViewModel
  * در onCleared است (بستن خواننده) ذخیره‌سازی نیمه‌کاره لغو نشود.

@@ -1,0 +1,138 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * یادگیری روی دستگاه برای خواندن نشانه‌های کتیبه.
+ *
+ * هر بار که کاربر نشانه‌ای را اصلاح یا تأیید می‌کند، شکل همان نشانه (شبکهٔ ۱۰×۱۰ + نسبت ابعاد) به‌عنوان
+ * «نمونهٔ کاربر» برای همان حرف ذخیره می‌شود. [InscriptionReader] در خواندن‌های بعدی علاوه بر قالب فونت،
+ * با این نمونه‌ها هم مقایسه می‌کند؛ پس هرچه بیشتر استفاده شود، شکل واقعی کتیبه‌ها بهتر شناخته می‌شود.
+ * نمونه‌های نزدیک به‌هم ادغام (میانگین‌گیری) می‌شوند تا حافظه بزرگ نشود. هیچ داده‌ای از گوشی بیرون نمی‌رود.
+ */
+object GlyphLearning {
+
+    class Sample(val key: String, var grid: FloatArray, var aspect: Float, var count: Int)
+
+    private const val FILE = "glyph_learning.json"
+    private const val MAX_PER_GLYPH = 10
+    private const val MERGE_SIM = 0.90f
+    private const val UNLEARN_SIM = 0.93f
+
+    private val gson = Gson()
+    private val lock = Any()
+    private var loaded = false
+    private val data = HashMap<String, MutableList<Sample>>()   // نام دبیره → نمونه‌ها
+    private val cache = HashMap<String, Map<String, List<Sample>>>()
+
+    private fun file(ctx: Context) = File(ctx.applicationContext.filesDir, FILE)
+
+    private fun ensureLoaded(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        try {
+            val f = file(ctx)
+            if (!f.isFile) return
+            val type = object : TypeToken<Map<String, List<Sample>>>() {}.type
+            val m: Map<String, List<Sample>>? = gson.fromJson(f.readText(), type)
+            m?.forEach { (k, v) -> data[k] = v.filter { it.grid.size == 100 && it.count > 0 }.toMutableList() }
+        } catch (_: Throwable) {
+            data.clear()
+        }
+    }
+
+    private fun persist(ctx: Context) {
+        val snapshot = gson.toJson(data)
+        val f = file(ctx)
+        Thread {
+            try {
+                f.writeText(snapshot)
+            } catch (_: Throwable) {
+            }
+        }.start()
+    }
+
+    /** وزن اطمینانِ یک نمونه؛ هرچه بیشتر تأیید شده باشد بیشتر. */
+    fun bonus(count: Int): Float = 0.015f * min(count, 6)
+
+    /** نمونه‌های یادگرفتهٔ یک دبیره، گروه‌بندی‌شده با متن حرف (AlphaEntry.text). */
+    fun samplesFor(ctx: Context, script: AncientScript): Map<String, List<Sample>> = synchronized(lock) {
+        ensureLoaded(ctx)
+        cache[script.name]?.let { return it }
+        val m = (data[script.name] ?: emptyList<Sample>()).groupBy { it.key }
+        cache[script.name] = m
+        m
+    }
+
+    /** کاربر این نشانه را «همین حرف» دانسته (اصلاح یا تأیید). */
+    fun learn(ctx: Context, script: AncientScript, entryText: String, grid: FloatArray, aspect: Float, weight: Int = 1) {
+        if (grid.size != 100 || entryText.isEmpty()) return
+        synchronized(lock) {
+            ensureLoaded(ctx)
+            val list = data.getOrPut(script.name) { ArrayList() }
+            val same = list.filter { it.key == entryText }
+            var best: Sample? = null
+            var bestSim = 0f
+            for (s in same) {
+                val sim = InscriptionReader.similarityRaw(grid, aspect, s.grid, s.aspect)
+                if (sim > bestSim) { bestSim = sim; best = s }
+            }
+            if (best != null && bestSim >= MERGE_SIM) {
+                val n = best.count.toFloat()
+                val w = weight.toFloat()
+                for (i in best.grid.indices) best.grid[i] = (best.grid[i] * n + grid[i] * w) / (n + w)
+                best.aspect = (best.aspect * n + aspect * w) / (n + w)
+                best.count += weight
+            } else {
+                list.add(Sample(entryText, grid.copyOf(), aspect, max(1, weight)))
+                if (same.size + 1 > MAX_PER_GLYPH) {
+                    same.minByOrNull { it.count }?.let { list.remove(it) }
+                }
+            }
+            cache.remove(script.name)
+            persist(ctx)
+        }
+    }
+
+    /** کاربر گفته این نشانه «آن حرف» نبوده؛ اگر نمونهٔ یادگرفته‌شدهٔ خیلی شبیهی برای آن حرف داریم، کم‌اعتبارتر یا حذف می‌شود. */
+    fun unlearn(ctx: Context, script: AncientScript, wrongText: String, grid: FloatArray, aspect: Float) {
+        if (grid.size != 100) return
+        synchronized(lock) {
+            ensureLoaded(ctx)
+            val list = data[script.name] ?: return
+            var changed = false
+            val it = list.iterator()
+            while (it.hasNext()) {
+                val s = it.next()
+                if (s.key != wrongText) continue
+                if (InscriptionReader.similarityRaw(grid, aspect, s.grid, s.aspect) >= UNLEARN_SIM) {
+                    s.count -= 1
+                    if (s.count <= 0) it.remove()
+                    changed = true
+                }
+            }
+            if (changed) {
+                cache.remove(script.name)
+                persist(ctx)
+            }
+        }
+    }
+
+    /** (شمار نمونه‌ها، شمار دبیره‌هایی که نمونه دارند). */
+    fun stats(ctx: Context): Pair<Int, Int> = synchronized(lock) {
+        ensureLoaded(ctx)
+        data.values.sumOf { it.size } to data.count { it.value.isNotEmpty() }
+    }
+
+    fun reset(ctx: Context) = synchronized(lock) {
+        ensureLoaded(ctx)
+        data.clear()
+        cache.clear()
+        try { file(ctx).delete() } catch (_: Throwable) {}
+    }
+}

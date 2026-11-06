@@ -3,12 +3,16 @@ package com.example.persianfontkeyboard
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.library.sync.PdfSync
+import kotlinx.coroutines.launch
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.io.File
@@ -51,7 +55,8 @@ class SavedFilesActivity : AppCompatActivity() {
         adapter = SavedFileAdapter(
             onOpen = { file -> openFile(file) },
             onShare = { file -> shareFile(file) },
-            onDelete = { file -> confirmDelete(file) }
+            onDelete = { file -> confirmDelete(file) },
+            onRename = if (fileType == TYPE_PDF) { file -> promptRename(file) } else null
         )
 
         findViewById<RecyclerView>(R.id.recyclerFiles).apply {
@@ -65,6 +70,13 @@ class SavedFilesActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         loadFiles()
+        if (fileType == TYPE_PDF) {
+            // تطبیق با «فایل‌های من» (فرهنگ واژگان)؛ ممکن است فایل‌های قدیمیِ کتابخانه به این فهرست بیایند
+            lifecycleScope.launch {
+                PdfSync.reconcile(applicationContext)
+                loadFiles()
+            }
+        }
     }
 
     private fun loadFiles() {
@@ -128,12 +140,56 @@ class SavedFilesActivity : AppCompatActivity() {
         }
     }
 
+    /** تغییر نام PDF؛ نام همان فایل در «فایل‌های من» هم عوض می‌شود. */
+    private fun promptRename(file: File) {
+        val input = EditText(this).apply {
+            setText(file.nameWithoutExtension)
+            setSelectAllOnFocus(true)
+            setSingleLine()
+            setPadding(48, 24, 48, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تغییر نام")
+            .setMessage("نام در «فایل‌های من» (فرهنگ واژگان) هم عوض می‌شود.")
+            .setView(input)
+            .setPositiveButton("ثبت") { _, _ ->
+                val n = input.text.toString().trim()
+                if (n.isEmpty()) return@setPositiveButton
+                lifecycleScope.launch {
+                    PdfSync.renameSaved(this@SavedFilesActivity, file, n).fold(
+                        onSuccess = {
+                            Toast.makeText(this@SavedFilesActivity, "نام تغییر کرد", Toast.LENGTH_SHORT).show()
+                            loadFiles()
+                        },
+                        onFailure = {
+                            Toast.makeText(this@SavedFilesActivity, "تغییر نام ممکن نشد", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this)
             .setTitle("حذف فایل")
-            .setMessage("آیا از حذف «${file.name}» مطمئن هستید؟")
+            .setMessage(
+                "آیا از حذف «${file.name}» مطمئن هستید؟" +
+                    if (fileType == TYPE_PDF) "\nاز «فایل‌های من» در فرهنگ واژگان هم حذف می‌شود." else ""
+            )
             .setPositiveButton("حذف") { _, _ ->
-                if (file.delete()) {
+                if (fileType == TYPE_PDF) {
+                    lifecycleScope.launch {
+                        val ok = PdfSync.deleteSaved(this@SavedFilesActivity, file)
+                        Toast.makeText(
+                            this@SavedFilesActivity,
+                            if (ok) "فایل حذف شد" else "حذف فایل ناموفق بود",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        loadFiles()
+                    }
+                } else if (file.delete()) {
                     Toast.makeText(this, "فایل حذف شد", Toast.LENGTH_SHORT).show()
                     loadFiles()
                 } else {

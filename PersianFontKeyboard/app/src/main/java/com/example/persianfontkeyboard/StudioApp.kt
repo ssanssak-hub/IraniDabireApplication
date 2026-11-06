@@ -15,5 +15,7 @@ class StudioApp : Application() {
     override fun onCreate() {
         super.onCreate()
         StudioPlayback.install(this)
+        // همگام‌سازی خودکار «پی‌دی‌اف‌های ذخیره‌شده» با «فایل‌های من» (فرهنگ واژگان)
+        com.example.persianfontkeyboard.library.sync.PdfSync.start(this)
     }
 }

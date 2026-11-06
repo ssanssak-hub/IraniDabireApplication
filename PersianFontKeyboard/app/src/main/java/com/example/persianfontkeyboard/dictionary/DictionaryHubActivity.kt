@@ -68,8 +68,14 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🗨", "تالار گفتگو", "چت عمومی لحظه‌ای با کاربران و Claude؛ پاسخ به پیام‌ها، واکنش، @منشن و نمایهٔ کاربران") {
             startActivity(Intent(this, TalarActivity::class.java))
         }
-        tile("🗿", "جستجو با عکس کتیبه", "عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند") {
-            startActivity(Intent(this, InscriptionSearchActivity::class.java))
+        tile("📷", "ترجمه با واقعیت افزوده (AR)", "دوربین را روی حروف، واژه‌ها یا کتیبه بگیرید؛ ترجمه همان لحظه روی تصویر می‌آید") {
+            startActivity(Intent(this, ArTranslateActivity::class.java))
+        }
+        tile("🗿", "جستجو با عکس کتیبه", "عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند (با انتخاب منبع و یادگیری)") {
+            startActivity(
+                Intent(this, InscriptionSearchActivity::class.java)
+                    .putExtra(InscriptionSearchActivity.EXTRA_MODE, ScanFeature.INSCRIPTION_SEARCH.key)
+            )
         }
         tile("💡", "پیشنهاد واژه هنگام تایپ", "نوار پیشنهاد (همراه معنی) بالای کیبورد اپ؛ روشن یا خاموش") {
             val on = KeyboardSuggest.enabled(this)

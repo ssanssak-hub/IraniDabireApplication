@@ -29,6 +29,19 @@ interface PdfDao {
 
     @Query("DELETE FROM pdfs WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    // ── همگام‌سازی با «پی‌دی‌اف‌های ذخیره‌شده» ──
+    @Query("SELECT * FROM pdfs")
+    suspend fun all(): List<PdfEntity>
+
+    @Query("UPDATE pdfs SET filePath = :path, sizeBytes = :size WHERE id = :id")
+    suspend fun updatePath(id: Long, path: String, size: Long)
+
+    @Query("UPDATE pdfs SET name = :name, filePath = :path WHERE id = :id")
+    suspend fun updateNameAndPath(id: Long, name: String, path: String)
+
+    @Query("UPDATE pdfs SET sizeBytes = :size, pageCount = :pages, lastPage = :lastPage WHERE id = :id")
+    suspend fun updateMeta(id: Long, size: Long, pages: Int, lastPage: Int)
 }
 
 @Dao

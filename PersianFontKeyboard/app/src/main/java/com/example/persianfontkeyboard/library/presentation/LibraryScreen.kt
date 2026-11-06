@@ -89,7 +89,7 @@ fun LibraryScreen(
                 }
             }
             when (tab) {
-                TAB_MY_FILES -> MyFilesTab(pdfs, onOpen, onDelete = vm::delete)
+                TAB_MY_FILES -> MyFilesTab(pdfs, onOpen, onDelete = vm::delete, onRename = vm::rename)
                 TAB_PHONE -> AddFromPhoneTab(
                     importing = LibraryViewModel.LOCAL_KEY in transfers,
                     onPick = onPickPdf

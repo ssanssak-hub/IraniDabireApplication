@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,9 +54,12 @@ import com.example.persianfontkeyboard.library.domain.model.PdfDocument
 fun MyFilesTab(
     pdfs: List<PdfDocument>,
     onOpen: (Long) -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    onRename: (Long, String) -> Unit
 ) {
     var toDelete by remember { mutableStateOf<PdfDocument?>(null) }
+    var toRename by remember { mutableStateOf<PdfDocument?>(null) }
+    var newName by remember { mutableStateOf("") }
 
     if (pdfs.isEmpty()) {
         CenterMessage(
@@ -69,7 +73,12 @@ fun MyFilesTab(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(pdfs, key = { it.id }) { pdf ->
-                PdfCard(pdf, onClick = { onOpen(pdf.id) }, onDelete = { toDelete = pdf })
+                PdfCard(
+                    pdf,
+                    onClick = { onOpen(pdf.id) },
+                    onDelete = { toDelete = pdf },
+                    onRename = { toRename = pdf; newName = pdf.name }
+                )
             }
         }
     }
@@ -80,9 +89,9 @@ fun MyFilesTab(
             title = { Text("حذف کتاب") },
             text = {
                 Text(
-                    "«${pdf.name}» و هایلایت‌های آن از حافظهٔ برنامه حذف شود؟" +
-                        if (pdf.source == com.example.persianfontkeyboard.library.domain.model.PdfSource.LOCAL)
-                            "\nفایل اصلی روی گوشی شما دست‌نخورده می‌ماند."
+                    "«${pdf.name}» و هایلایت‌های آن حذف شود؟\n" +
+                        "این فایل از «پی‌دی‌اف‌های ذخیره‌شده» (منوی اصلی) هم حذف می‌شود." +
+                        if (pdf.source == com.example.persianfontkeyboard.library.domain.model.PdfSource.LOCAL) ""
                         else "\nبعداً می‌توانید دوباره دانلودش کنید."
                 )
             },
@@ -92,10 +101,36 @@ fun MyFilesTab(
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("انصراف") } }
         )
     }
+
+    toRename?.let { pdf ->
+        AlertDialog(
+            onDismissRequest = { toRename = null },
+            title = { Text("تغییر نام") },
+            text = {
+                Column {
+                    Text("نام فایل در «پی‌دی‌اف‌های ذخیره‌شده» هم عوض می‌شود.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.size(8.dp))
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        label = { Text("نام جدید") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = { onRename(pdf.id, newName); toRename = null }
+                ) { Text("ثبت") }
+            },
+            dismissButton = { TextButton(onClick = { toRename = null }) { Text("انصراف") } }
+        )
+    }
 }
 
 @Composable
-private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
@@ -128,6 +163,9 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit)
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+            IconButton(onClick = onRename) {
+                Icon(Icons.Default.Edit, contentDescription = "تغییر نام")
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.Delete, contentDescription = "حذف")

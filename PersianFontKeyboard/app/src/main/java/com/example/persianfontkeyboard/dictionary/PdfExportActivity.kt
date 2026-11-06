@@ -198,7 +198,11 @@ class PdfExportActivity : BaseDictActivity() {
                     val words = repo.wordsOf(item.dictionary.id)
                     val tmp = File(cacheDir, fileName)
                     val pages = FileOutputStream(tmp).use { PdfExporter(opts, FontResolver.byKey(this@PdfExportActivity, item.dictionary.defaultFont) ?: glyphTypeface, bodyTf, glyphTypeface).export(words, it) }
-                    val where = PdfSaver.saveToDocuments(this@PdfExportActivity, tmp, fileName)
+                    val where0 = PdfSaver.saveToDocuments(this@PdfExportActivity, tmp, fileName)
+                    // کپی در «پی‌دی‌اف‌های ذخیره‌شده»؛ خودکار در «فایل‌های من» هم می‌آید
+                    val inSaved = com.example.persianfontkeyboard.library.sync.PdfSync
+                        .saveCopy(this@PdfExportActivity, tmp, fileName) != null
+                    val where = if (inSaved) "$where0\nو در «پی‌دی‌اف‌های ذخیره‌شده» و «فایل‌های من»" else where0
                     Triple(tmp, pages, where)
                 }
             }

@@ -15,6 +15,7 @@ import com.example.persianfontkeyboard.library.domain.repository.DownloadProgres
 import com.example.persianfontkeyboard.library.domain.repository.DownloadRequest
 import com.example.persianfontkeyboard.library.domain.repository.PdfDownloader
 import com.example.persianfontkeyboard.library.domain.repository.PdfRepository
+import com.example.persianfontkeyboard.library.sync.PdfSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -118,21 +119,47 @@ class PdfRepositoryImpl @Inject constructor(
         dao.deleteById(id) // هایلایت‌ها با CASCADE پاک می‌شوند
     }
 
-    private suspend fun insertRecord(stored: StoredPdf, source: PdfSource, remoteKey: String?): PdfDocument {
-        val entity = PdfEntity(
-            name = stored.displayName,
-            source = source.name,
-            filePath = stored.file.absolutePath,
-            sizeBytes = stored.sizeBytes,
-            pageCount = stored.pageCount,
-            addedAt = System.currentTimeMillis(),
-            remoteKey = remoteKey
-        )
-        return try {
-            entity.copy(id = dao.insert(entity)).toDomain()
-        } catch (e: Exception) {
-            storage.delete(stored.file.absolutePath)
-            throw e
+    override suspend fun rename(id: Long, newName: String): Result<Unit> = withContext(Dispatchers.IO) {
+        PdfSync.withLock {
+            try {
+                val e = dao.get(id) ?: return@withLock Result.failure<Unit>(LibraryException("کتاب پیدا نشد."))
+                val dest = PdfSync.renameOnDisk(File(e.filePath), newName)
+                dao.updateNameAndPath(id, dest.nameWithoutExtension, dest.absolutePath)
+                Result.success(Unit)
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Result.failure<Unit>(LibraryException(ex.message ?: "تغییر نام ناموفق بود."))
+            }
         }
     }
+
+    /**
+     * فایل به پوشهٔ مشترک «پی‌دی‌اف‌های ذخیره‌شده» منتقل و رکورد ثبت می‌شود. زیر قفل PdfSync است تا
+     * دیده‌بان پوشه همان لحظه رکورد تکراری نسازد.
+     */
+    private suspend fun insertRecord(stored: StoredPdf, source: PdfSource, remoteKey: String?): PdfDocument =
+        PdfSync.withLock {
+            val published = try {
+                storage.publishToSaved(stored.file, stored.displayName)
+            } catch (e: Exception) {
+                storage.delete(stored.file.absolutePath)
+                throw e
+            }
+            val entity = PdfEntity(
+                name = published.nameWithoutExtension,
+                source = source.name,
+                filePath = published.absolutePath,
+                sizeBytes = published.length(),
+                pageCount = stored.pageCount,
+                addedAt = System.currentTimeMillis(),
+                remoteKey = remoteKey
+            )
+            try {
+                entity.copy(id = dao.insert(entity)).toDomain()
+            } catch (e: Exception) {
+                storage.delete(published.absolutePath)
+                throw e
+            }
+        }
 }

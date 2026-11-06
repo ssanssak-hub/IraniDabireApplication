@@ -21,8 +21,11 @@ interface PdfRepository {
 
     suspend fun saveLastPage(id: Long, page: Int)
 
-    /** حذف فایل از حافظهٔ اپ + رکورد + هایلایت‌های آن. */
+    /** حذف فایل از حافظهٔ اپ + رکورد + هایلایت‌های آن (از «پی‌دی‌اف‌های ذخیره‌شده» هم حذف می‌شود). */
     suspend fun delete(id: Long)
+
+    /** تغییر نام کتاب؛ نام همان فایل در «پی‌دی‌اف‌های ذخیره‌شده» هم عوض می‌شود. */
+    suspend fun rename(id: Long, newName: String): Result<Unit>
 }
 
 interface HighlightRepository {

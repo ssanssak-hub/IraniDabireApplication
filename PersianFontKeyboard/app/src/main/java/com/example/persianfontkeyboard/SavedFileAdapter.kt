@@ -15,7 +15,9 @@ import java.util.Locale
 class SavedFileAdapter(
     private val onOpen: (File) -> Unit,
     private val onShare: (File) -> Unit,
-    private val onDelete: (File) -> Unit
+    private val onDelete: (File) -> Unit,
+    /** فقط برای PDFها داده می‌شود؛ null یعنی دکمهٔ تغییر نام نمایش داده نشود. */
+    private val onRename: ((File) -> Unit)? = null
 ) : RecyclerView.Adapter<SavedFileAdapter.ViewHolder>() {
 
     private var items: List<File> = emptyList()
@@ -27,6 +29,7 @@ class SavedFileAdapter(
         val btnOpen: ImageButton = view.findViewById(R.id.btnOpenFile)
         val btnShare: ImageButton = view.findViewById(R.id.btnShareFile)
         val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteFile)
+        val btnRename: ImageButton = view.findViewById(R.id.btnRenameFile)
     }
 
     fun submitList(newItems: List<File>) {
@@ -59,6 +62,9 @@ class SavedFileAdapter(
         holder.btnOpen.setOnClickListener { onOpen(file) }
         holder.btnShare.setOnClickListener { onShare(file) }
         holder.btnDelete.setOnClickListener { onDelete(file) }
+        val rename = onRename
+        holder.btnRename.visibility = if (rename != null) View.VISIBLE else View.GONE
+        holder.btnRename.setOnClickListener { rename?.invoke(file) }
     }
 
     override fun getItemCount(): Int = items.size

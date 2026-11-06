@@ -427,6 +427,8 @@ object WordShare {
             val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
             val f = File(dir, "word_${safe(c.key)}.pdf")
             WordSheet.renderPdf(ctx, c, o, f)
+            // نسخه‌ای در «پی‌دی‌اف‌های ذخیره‌شده» (و خودکار «فایل‌های من») هم می‌ماند
+            com.example.persianfontkeyboard.library.sync.PdfSync.saveCopy(ctx, f, f.nameWithoutExtension)
             FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
         }
         val i = Intent(Intent.ACTION_SEND).apply {

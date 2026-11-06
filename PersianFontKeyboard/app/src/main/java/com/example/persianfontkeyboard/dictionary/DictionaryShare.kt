@@ -96,6 +96,8 @@ object DictionaryShare {
             )
             val f = File(dir(c), repo.suggestedFileName(d, "pdf"))
             FileOutputStream(f).use { PdfExporter(opts, glyph, glyph).export(repo.wordsOf(d.id), it) }
+            // نسخه‌ای در «پی‌دی‌اف‌های ذخیره‌شده» (و خودکار «فایل‌های من») هم می‌ماند
+            com.example.persianfontkeyboard.library.sync.PdfSync.saveCopy(c, f, f.nameWithoutExtension)
             uris.add(uriOf(f))
         }
         uris.addAll(0, audioFiles.map { uriOf(it) })

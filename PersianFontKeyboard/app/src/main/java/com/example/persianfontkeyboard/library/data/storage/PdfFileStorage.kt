@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.example.persianfontkeyboard.library.domain.model.LibraryException
+import com.example.persianfontkeyboard.library.sync.PdfSync
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.UUID
@@ -20,10 +21,10 @@ data class StoredPdf(
 )
 
 /**
- * همهٔ PDFها در حافظهٔ خصوصی برنامه (context.filesDir/pdfs/) نگهداری می‌شوند؛
- * پس با پاک شدن فایل از Downloads یا حافظهٔ گوشی هم در دسترس می‌مانند.
- * نام فایل روی دیسک UUID است (نام‌های فارسی/تکراری مشکلی ایجاد نمی‌کنند)؛
- * نام واقعی فقط در دیتابیس ذخیره می‌شود.
+ * فایل‌های ایمپورت/دانلود ابتدا با نام UUID در context.filesDir/pdfs/ ساخته می‌شوند (موقت)،
+ * سپس با [publishToSaved] به پوشهٔ مشترک «پی‌دی‌اف‌های ذخیره‌شده» (getExternalFilesDir) می‌روند.
+ * رکورد «فایل‌های من» و فهرست «پی‌دی‌اف‌های ذخیره‌شده» هر دو به همان یک فایل اشاره می‌کنند
+ * (نگاه کنید به PdfSync): حذف یا تغییر نام از هر طرف، روی هر دو اثر می‌گذارد.
  */
 @Singleton
 class PdfFileStorage @Inject constructor(
@@ -66,6 +67,17 @@ class PdfFileStorage @Inject constructor(
         }
         if (pages <= 0) throw LibraryException("این PDF صفحه‌ای ندارد.")
         return StoredPdf(file, cleanName(suggestedName), file.length(), pages)
+    }
+
+    /**
+     * فایل را از مسیر موقت به پوشهٔ مشترک «پی‌دی‌اف‌های ذخیره‌شده» می‌برد تا هم در «فایل‌های من»
+     * و هم در «پی‌دی‌اف‌های ذخیره‌شدهٔ» منوی اصلی دیده شود. نام خوانا و یکتا می‌گیرد.
+     */
+    fun publishToSaved(src: File, displayName: String): File {
+        val dest = PdfSync.uniqueFile(PdfSync.savedDir(context), PdfSync.safeName(displayName))
+        src.copyTo(dest, overwrite = false)
+        if (src.absolutePath != dest.absolutePath) src.delete()
+        return dest
     }
 
     fun delete(path: String) {

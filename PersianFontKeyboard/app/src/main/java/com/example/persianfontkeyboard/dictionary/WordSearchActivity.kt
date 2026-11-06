@@ -96,7 +96,13 @@ class WordSearchActivity : BaseDictActivity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         addBarAction("موتور گفتار") { startActivity(Intent(this, SpeechEngineActivity::class.java)) }
-        addBarAction("عکس کتیبه") { startActivity(Intent(this, InscriptionSearchActivity::class.java)) }
+        addBarAction("ترجمه AR") { startActivity(Intent(this, ArTranslateActivity::class.java)) }
+        addBarAction("عکس کتیبه") {
+            startActivity(
+                Intent(this, InscriptionSearchActivity::class.java)
+                    .putExtra(InscriptionSearchActivity.EXTRA_MODE, ScanFeature.INSCRIPTION_PHOTO.key)
+            )
+        }
 
         if (savedInstanceState == null) {
             vm.dictId = intent.getStringExtra(EXTRA_DICT_ID).orEmpty()
