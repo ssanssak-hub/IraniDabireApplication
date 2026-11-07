@@ -201,7 +201,7 @@ object UnicodeScripts {
         Range("هیرگانا", 0x3040, 0x309F),
         Range("کاتاکانا", 0x30A0, 0x30FF),
         Range("کره‌ای", 0xAC00, 0xD7AF),
-        Range("کاراکترهای خصوصی BMP", 0xE000, 0xF8FF),
+        //Range("کاراکترهای خصوصی BMP", 0xE000, 0xF8FF),
         Range("فرم‌های عرضه الفبایی", 0xFB00, 0xFB4F),
         
         // فرم‌های عرضه عربی (FB50..FDFF و FE70..FEFF) نمایش داده نمی‌شوند؛ HIDDEN_RANGES را ببینید.
