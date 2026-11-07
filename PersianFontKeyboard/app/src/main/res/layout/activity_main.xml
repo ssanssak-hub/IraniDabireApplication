@@ -222,7 +222,7 @@
                 android:inputType="textMultiLine|textNoSuggestions"
                 android:imeOptions="flagNoExtractUi|flagNoFullscreen"
                 android:importantForAutofill="no"
-                android:hint="نوشته شما با فونت پیش فرض اپلیکیشن نمایش داده می‌شود..." />
+                android:hint="نوشته شما با فونت پیش فرض نمایش داده می‌شود..." />
             </ScrollView>
 
             <TextView
