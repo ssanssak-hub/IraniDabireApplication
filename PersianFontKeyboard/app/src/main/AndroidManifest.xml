@@ -82,6 +82,11 @@
         </activity>
 
         <activity
+            android:name=".print.ScanEditorActivity"
+            android:exported="false"
+            android:label="اسکن و ویرایش سند" />
+
+        <activity
             android:name=".SavedFilesActivity"
             android:exported="false"
             android:label="فایل‌های ذخیره‌شده" />

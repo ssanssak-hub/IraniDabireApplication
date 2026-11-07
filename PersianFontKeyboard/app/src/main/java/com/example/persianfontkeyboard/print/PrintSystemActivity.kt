@@ -1,6 +1,12 @@
 package com.example.persianfontkeyboard.print
 
+import android.Manifest
+import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import java.util.Calendar
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -23,6 +29,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -69,6 +76,10 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private var previewImage: ImageView? = null
     private var previewInfo: TextView? = null
+    private var previewInk: TextView? = null
+    private var suggestBox: LinearLayout? = null
+    private var suggestKey = ""
+    private var suggestDismissed = ""
     private var sheetIndex = 0
     private var sheetTotal = 0
     private var gen = 0
@@ -79,14 +90,51 @@ class PrintSystemActivity : AppCompatActivity() {
     private var stats: MeshStats? = null
     private var meshView: MeshView? = null
     private var estimateText: TextView? = null
+    private var sliceResult: SliceResult? = null
+    private var sliceBox: LinearLayout? = null
+    @Volatile private var sliceCancel = false
     private var modelInfo: TextView? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val refreshRunnable = Runnable { refreshPreview() }
 
+    private var profileBtn: Button? = null
+    private val batchUris = ArrayList<Uri>()
+    private var batchLabel: TextView? = null
+    private var pendingReminder: (() -> Unit)? = null
+
+    private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val l = r.data?.getStringArrayListExtra(ScanEditorActivity.EXTRA_RESULT_URIS)
+        if (r.resultCode == RESULT_OK && !l.isNullOrEmpty()) {
+            imageUris = l.map { Uri.parse(it) }
+            source2d = Source2D.IMAGE
+            previewKey = ""
+            sheetIndex = 0
+            showKind()
+        }
+    }
+    private val pickBatch = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l ->
+        if (!l.isNullOrEmpty()) {
+            for (u in l) { persist(u); batchUris.add(u) }
+            batchLabel?.text = "${batchUris.size} فایل در فهرست دسته‌ای"
+        }
+    }
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pendingReminder?.invoke()
+        pendingReminder = null
+    }
+
+    private fun persist(u: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Exception) {
+        }
+    }
+
     private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) {
+            persist(u)
             pdfUri = u
             source2d = Source2D.PDF
             previewKey = ""
@@ -97,6 +145,7 @@ class PrintSystemActivity : AppCompatActivity() {
     }
     private val pickImages = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l ->
         if (!l.isNullOrEmpty()) {
+            for (u in l) persist(u)
             imageUris = l
             source2d = Source2D.IMAGE
             previewKey = ""
@@ -133,6 +182,7 @@ class PrintSystemActivity : AppCompatActivity() {
         }
         root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, -2))
         root.addView(buildTabs(), LinearLayout.LayoutParams(-1, -2))
+        root.addView(buildActionRow(), LinearLayout.LayoutParams(-1, -2))
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(6), dp(10), dp(16))
@@ -279,6 +329,108 @@ class PrintSystemActivity : AppCompatActivity() {
         return row
     }
 
+    private fun buildActionRow(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), 0, dp(8), dp(2))
+        }
+        val pb = accentBtn("", col(R.attr.appPrimary)) { showProfiles() }
+        profileBtn = pb
+        row.addView(pb, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(4) })
+        row.addView(accentBtn("صف چاپ و وضعیت", col(R.attr.appPrimary)) { PrintJobTracker.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
+        updateProfileLabel()
+        return row
+    }
+
+    private fun updateProfileLabel() {
+        profileBtn?.text = "چاپگر: " + (PrintProfiles.active(this) ?: "عمومی") + " ▾"
+    }
+
+    private fun showProfiles() {
+        val names = PrintProfiles.names(this)
+        val active = PrintProfiles.active(this)
+        val items = ArrayList<String>()
+        items.add("➕ ذخیرهٔ تنظیمات فعلی به‌عنوان چاپگر جدید…")
+        items.add("○ بدون چاپگر (تنظیمات عمومی)")
+        if (names.isNotEmpty()) items.add("✏ تغییر نام / 🗑 حذف…")
+        for (n in names) items.add((if (n == active) "✔ " else "● ") + n)
+        val base = if (names.isNotEmpty()) 3 else 2
+        AlertDialog.Builder(this)
+            .setTitle("چاپگرها (هر چاپگر تنظیمات خودش را نگه می‌دارد)")
+            .setItems(items.toTypedArray()) { _, i ->
+                when {
+                    i == 0 -> askProfileName()
+                    i == 1 -> { PrintProfiles.setActive(this, null); updateProfileLabel() }
+                    i == 2 && names.isNotEmpty() -> manageProfile(names)
+                    else -> applyProfile(names[i - base])
+                }
+            }
+            .setNegativeButton("بستن", null)
+            .show()
+    }
+
+    private fun applyProfile(name: String) {
+        PrintProfiles.load2D(this, name)?.let { s2d = it }
+        PrintProfiles.loadLabel(this, name)?.let { lbl = it }
+        PrintProfiles.setActive(this, name)
+        PrintStore.save2D(this, s2d)
+        PrintStore.saveLabel(this, lbl)
+        previewKey = ""
+        updateProfileLabel()
+        showKind()
+        Toast.makeText(this, "تنظیمات چاپگر «$name» اعمال شد", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun askProfileName() {
+        val e = EditText(this)
+        e.hint = "نام چاپگر (مثلاً چاپگر خانه، برچسب‌زن)"
+        AlertDialog.Builder(this)
+            .setTitle("چاپگر جدید")
+            .setView(e)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val n = e.text.toString().trim()
+                if (n.isNotEmpty()) {
+                    PrintProfiles.save(this, n, s2d, lbl)
+                    PrintProfiles.setActive(this, n)
+                    updateProfileLabel()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+    }
+
+    private fun manageProfile(names: List<String>) {
+        AlertDialog.Builder(this)
+            .setTitle("کدام چاپگر؟")
+            .setItems(names.toTypedArray()) { _, i ->
+                val n = names[i]
+                AlertDialog.Builder(this)
+                    .setTitle(n)
+                    .setItems(arrayOf("تغییر نام", "حذف")) { _, w ->
+                        if (w == 1) {
+                            PrintProfiles.delete(this, n)
+                            updateProfileLabel()
+                        } else {
+                            val e = EditText(this)
+                            e.setText(n)
+                            AlertDialog.Builder(this)
+                                .setTitle("نام جدید")
+                                .setView(e)
+                                .setPositiveButton("ذخیره") { _, _ ->
+                                    PrintProfiles.rename(this, n, e.text.toString().trim())
+                                    updateProfileLabel()
+                                }
+                                .setNegativeButton("انصراف", null)
+                                .show()
+                        }
+                    }
+                    .setNegativeButton("بستن", null)
+                    .show()
+            }
+            .setNegativeButton("بستن", null)
+            .show()
+    }
+
     private fun updateTabs() {
         val order = listOf(PrintKind.D1, PrintKind.D2, PrintKind.D3)
         for (i in tabs.indices) {
@@ -307,7 +459,7 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun showKind() {
         content.removeAllViews()
-        previewImage = null; previewInfo = null; meshView = null; estimateText = null; modelInfo = null; srcLabel = null
+        previewImage = null; previewInfo = null; previewInk = null; suggestBox = null; sliceBox = null; meshView = null; estimateText = null; modelInfo = null; srcLabel = null
         updateTabs()
         when (kind) {
             PrintKind.D2 -> { btnSave.text = "ذخیره PDF"; btnSave.visibility = View.VISIBLE; build2D() }
@@ -355,12 +507,37 @@ class PrintSystemActivity : AppCompatActivity() {
         setTextColor(col(if (secondary) R.attr.appSecondaryText else R.attr.appText))
     }
 
+    private fun helpBadge(label: String): View? {
+        val h = PrintHelp.find(label) ?: return null
+        return TextView(this).apply {
+            text = "؟"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(col(R.attr.appToolbarText))
+            background = roundBg(col(R.attr.appPrimary), col(R.attr.appPrimary), 13)
+            setOnClickListener {
+                AlertDialog.Builder(this@PrintSystemActivity)
+                    .setTitle(label.take(70))
+                    .setMessage(h)
+                    .setPositiveButton("فهمیدم", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun labelRow(label: String): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(tv(label), LinearLayout.LayoutParams(0, -2, 1f))
+        helpBadge(label)?.let { row.addView(it, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(6) }) }
+        return row
+    }
+
     private fun note(p: LinearLayout, text: String) {
         p.addView(tv(text, 11f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
 
     private fun <T> spin(p: LinearLayout, label: String, values: Array<T>, title: (T) -> String, cur: T, set: (T) -> Unit) {
-        p.addView(tv(label), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        p.addView(labelRow(label), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val sp = Spinner(this)
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, values.map(title))
             .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
@@ -380,7 +557,7 @@ class PrintSystemActivity : AppCompatActivity() {
     private fun seek(p: LinearLayout, label: String, min: Int, max: Int, value: Int, unit: String, set: (Int) -> Unit) {
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val vt = tv("", 12f, true)
-        head.addView(tv(label), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(labelRow(label), LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(vt)
         p.addView(head, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val sb = SeekBar(this)
@@ -402,7 +579,7 @@ class PrintSystemActivity : AppCompatActivity() {
         val steps = Math.round((max - min) / step)
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val vt = tv("", 12f, true)
-        head.addView(tv(label), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(labelRow(label), LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(vt)
         p.addView(head, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val sb = SeekBar(this)
@@ -427,11 +604,14 @@ class PrintSystemActivity : AppCompatActivity() {
         s.setTextColor(col(R.attr.appText))
         s.isChecked = checked
         s.setOnCheckedChangeListener { _, b -> set(b); changed() }
-        p.addView(s, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(s, LinearLayout.LayoutParams(0, -2, 1f))
+        helpBadge(label)?.let { row.addView(it, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(6) }) }
+        p.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
     private fun edit(p: LinearLayout, label: String, value: String, multi: Boolean, set: (String) -> Unit): EditText {
-        p.addView(tv(label), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        p.addView(labelRow(label), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val e = EditText(this)
         e.setText(value)
         e.setTextColor(col(R.attr.appText))
@@ -453,7 +633,7 @@ class PrintSystemActivity : AppCompatActivity() {
     }
 
     private fun num(p: LinearLayout, label: String, value: Float, set: (Float) -> Unit) {
-        p.addView(tv(label), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        p.addView(labelRow(label), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val e = EditText(this)
         e.setText(if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString())
         e.setTextColor(col(R.attr.appText))
@@ -475,8 +655,8 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun changed() {
         when (kind) {
-            PrintKind.D2 -> PrintStore.save2D(this, s2d)
-            PrintKind.D1 -> PrintStore.saveLabel(this, lbl)
+            PrintKind.D2 -> { PrintStore.save2D(this, s2d); PrintProfiles.updateActive(this, s2d, lbl) }
+            PrintKind.D1 -> { PrintStore.saveLabel(this, lbl); PrintProfiles.updateActive(this, s2d, lbl) }
             PrintKind.D3 -> { PrintStore.save3D(this, s3d); update3D() }
         }
         scheduleRefresh()
@@ -484,14 +664,44 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun scheduleRefresh() {
         handler.removeCallbacks(refreshRunnable)
-        handler.postDelayed(refreshRunnable, 350)
+        handler.postDelayed(refreshRunnable, 250)
     }
 
     // =============================================================================
     //  چاپ دوبعدی
     // =============================================================================
 
+    private fun showSuggestion(sug: Suggestion?, key: String) {
+        val box = suggestBox ?: return
+        box.removeAllViews()
+        if (sug == null || key == suggestDismissed) return
+        box.background = roundBg(col(R.attr.appSurface), col(R.attr.appAccent))
+        box.setPadding(dp(12), dp(8), dp(12), dp(8))
+        val t = tv("💡 " + sug.title, 13.5f)
+        t.setTypeface(Typeface.DEFAULT_BOLD)
+        box.addView(t)
+        for (l in sug.lines) box.addView(tv("• $l", 12f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(accentBtn("اعمال پیشنهاد") {
+            sug.apply(s2d)
+            changed()
+            suggestDismissed = key
+            previewKey = ""
+            showKind()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        row.addView(accentBtn("نادیده بگیر", col(R.attr.appPrimary)) {
+            suggestDismissed = key
+            box.removeAllViews()
+            box.setPadding(0, 0, 0, 0)
+            box.background = null
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+    }
+
     private fun build2D() {
+        val sbox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        suggestBox = sbox
+        content.addView(sbox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         card("۱) منبع چاپ", true) { p ->
             spin(p, "چه چیزی چاپ شود؟", Source2D.values(), { it.title }, source2d) {
                 source2d = it; previewKey = ""; sheetIndex = 0; showKind()
@@ -505,6 +715,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     p.addView(srcLabel)
                 }
                 Source2D.IMAGE -> {
+                    btn(p, "اسکن سند با دوربین / ویرایش و صاف‌کردن عکس سند") { scanLauncher.launch(Intent(this, ScanEditorActivity::class.java)) }
                     btn(p, "انتخاب عکس‌ها از گالری / فایل‌ها") { pickImages.launch(arrayOf("image/*")) }
                     btn(p, "انتخاب از عکس‌های ذخیره‌شده در برنامه") { pickSaved(".png") { u -> imageUris = listOf(u); previewKey = ""; srcLabel?.text = "۱ عکس انتخاب شد"; scheduleRefresh() } }
                     srcLabel?.text = if (imageUris.isEmpty()) "هنوز عکسی انتخاب نشده" else "${imageUris.size} عکس انتخاب شده"
@@ -536,13 +747,17 @@ class PrintSystemActivity : AppCompatActivity() {
             num(p, "ارتفاع دلخواه (mm)", s2d.customHmm) { s2d.customHmm = it; previewKey = "" }
             spin(p, "جهت کاغذ", OrientationMode.values(), { it.title }, s2d.orientation) { s2d.orientation = it }
             spin(p, "چاپ دورو", DuplexChoice.values(), { it.title }, s2d.duplex) { s2d.duplex = it }
+            btn(p, "چاپ دورو دستی (ویزارد دو مرحله‌ای برای چاپگرهای یک‌رو)") { doManualDuplex() }
+            sw(p, "چاپ برداری PDF (متن تیز و بدون سقف وضوح)", s2d.vectorPassThrough) { s2d.vectorPassThrough = it }
+            note(p, "در حالت برداری، PDF اصلی بدون تبدیل به تصویر فرستاده می‌شود. فقط وقتی فعال می‌شود که اندازهٔ صفحه‌های PDF با کاغذ بخواند و تنظیماتی مثل مقیاس، واترمارک، چند‌صفحه‌ای، محدودهٔ صفحه و اصلاح رنگ خاموش باشد؛ حاشیه و مقیاس سامانه در این حالت اعمال نمی‌شود.")
         }
         card("۳) رنگ و کیفیت", true) { p ->
             spin(p, "حالت رنگ", ColorMode.values(), { it.title }, s2d.colorMode) { s2d.colorMode = it }
             spin(p, "کیفیت (وضوح)", Quality.values(), { it.title }, s2d.quality) { s2d.quality = it }
             seek(p, "آستانهٔ سیاه‌وسفید / Dither", 20, 235, s2d.threshold, "") { s2d.threshold = it }
             seek(p, "شدت کم‌جوهر", 0, 70, s2d.inkSaverPct, "٪") { s2d.inkSaverPct = it }
-            note(p, "کیفیت ۶۰۰ در عمل تا سقف حافظهٔ گوشی اعمال می‌شود (برای A4 حدود ۴۴۰ dpi).")
+            note(p, "در سیاه‌وسفید و خاکستری تا ۶۰۰ dpi (روی A4) واقعی است. در رنگی به‌خاطر حافظهٔ گوشی حدود ۴۴۰ dpi؛ برای PDF از «چاپ برداری» استفاده کنید تا محدودیتی نباشد.")
+            num(p, "هزینهٔ تقریبی یک برگه با پوشش کامل (برای نمایش برآورد هزینه؛ ۰ = خاموش)", s2d.inkCostFullPage) { s2d.inkCostFullPage = it }
         }
         card("۴) اصلاح تصویر", false) { p ->
             seek(p, "روشنایی", -100, 100, s2d.brightness, "") { s2d.brightness = it }
@@ -551,6 +766,27 @@ class PrintSystemActivity : AppCompatActivity() {
             spin(p, "چرخش محتوا", arrayOf(0, 90, 180, 270), { "$it درجه" }, ((s2d.rotateDeg % 360) + 360) % 360) { s2d.rotateDeg = it }
             sw(p, "وارونه (منفی)", s2d.invert) { s2d.invert = it }
             sw(p, "آینه‌ای (برای کاغذ انتقال/اتو)", s2d.mirror) { s2d.mirror = it }
+        }
+        card("۴ب) تنظیم رنگ چاپگر (کالیبراسیون)", false) { p ->
+            note(p, "اگر رنگ خروجی چاپگر با صفحهٔ نمایش فرق دارد، با «صفحهٔ تست چاپگر» مقایسه کنید و اینجا اصلاح کنید.")
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun preset(name: String, r: Int, g: Int, b: Int, gm: Int) {
+                row.addView(accentBtn(name, col(R.attr.appPrimary)) {
+                    s2d.calR = r; s2d.calG = g; s2d.calB = b; s2d.calGamma = gm
+                    changed(); showKind()
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }
+            preset("بدون اصلاح (پیش‌فرض)", 0, 0, 0, 0)
+            preset("چاپ زرد می‌زند", 0, 0, 8, 0)
+            preset("چاپ سرخ می‌زند", -8, 0, 0, 0)
+            preset("چاپ سبز می‌زند", 0, -8, 0, 0)
+            preset("چاپ تیره است", 0, 0, 0, 20)
+            preset("چاپ کم‌رنگ است", 0, 0, 0, -20)
+            p.addView(row)
+            seek(p, "قرمز", -30, 30, s2d.calR, "٪") { s2d.calR = it }
+            seek(p, "سبز", -30, 30, s2d.calG, "٪") { s2d.calG = it }
+            seek(p, "آبی", -30, 30, s2d.calB, "٪") { s2d.calB = it }
+            seek(p, "گاما (روشنی نیمه‌تن‌ها)", -50, 50, s2d.calGamma, "") { s2d.calGamma = it }
         }
         card("۵) جانمایی و مقیاس", false) { p ->
             spin(p, "مقیاس", ScaleMode.values(), { it.title }, s2d.scaleMode) { s2d.scaleMode = it }
@@ -590,7 +826,9 @@ class PrintSystemActivity : AppCompatActivity() {
             note(p, "برای فعال‌شدن، ستون یا ردیف را بیشتر از ۱ بگذارید و «چند صفحه در برگه» را روی ۱ نگه دارید.")
         }
         card("۹) سرصفحه، پاصفحه و واترمارک", false) { p ->
-            edit(p, "سرصفحه (می‌تواند شامل {page} {pages} {date} {title} باشد)", s2d.headerText, false) { s2d.headerText = it }
+            note(p, "نشانه‌های قابل استفاده: {page} شمارهٔ برگه · {pages} تعداد برگه · {shamsi} تاریخ شمسی · {shamsi_long} تاریخ کامل شمسی · {time} ساعت (وقت تهران) · {date} تاریخ میلادی · {title} عنوان")
+            edit(p, "سرصفحه", s2d.headerText, false) { s2d.headerText = it }
+            sw(p, "تبدیل همهٔ ارقام به فارسی", s2d.persianDigits) { s2d.persianDigits = it }
             edit(p, "پاصفحه", s2d.footerText, false) { s2d.footerText = it }
             sw(p, "شمارهٔ صفحه", s2d.pageNumbers) { s2d.pageNumbers = it }
             edit(p, "متن واترمارک", s2d.watermarkText, false) { s2d.watermarkText = it }
@@ -600,8 +838,20 @@ class PrintSystemActivity : AppCompatActivity() {
             sw(p, "علامت برش گوشه‌ها", s2d.cropMarks) { s2d.cropMarks = it }
             sw(p, "کادر دور صفحه", s2d.pageBorder) { s2d.pageBorder = it }
         }
+        card("۱۰) چاپ دسته‌ای و زمان‌بندی", false) { p ->
+            note(p, "چند فایل (PDF و عکس) را در یک فهرست بگذارید و همه را با تنظیمات فعلی پشت‌سرهم چاپ کنید. بعد از هر فایل، پرسیده می‌شود ادامه بدهد یا نه.")
+            btn(p, "افزودن فایل‌ها به فهرست دسته‌ای") { pickBatch.launch(arrayOf("application/pdf", "image/*")) }
+            val bl = tv(if (batchUris.isEmpty()) "فهرست خالی است" else "${batchUris.size} فایل در فهرست دسته‌ای", 12f, true)
+            batchLabel = bl
+            p.addView(bl)
+            btn(p, "چاپ همهٔ فهرست (پشت‌سرهم)") { runBatch(0) }
+            btn(p, "پاک‌کردن فهرست") { batchUris.clear(); batchLabel?.text = "فهرست خالی است" }
+            note(p, "چاپ زمان‌بندی‌شده: اندروید اجازهٔ چاپ بی‌صدا نمی‌دهد؛ در ساعت دلخواه اعلانی می‌آید و با لمس آن، فایل فعلی (PDF یا عکس) آمادهٔ چاپ باز می‌شود.")
+            btn(p, "تنظیم یادآور چاپ برای فایل فعلی…") { askReminder() }
+            btn(p, "لغو همهٔ یادآورهای چاپ") { PrintReminder.cancelAll(this); Toast.makeText(this, "یادآورها لغو شد", Toast.LENGTH_SHORT).show() }
+        }
         if (source2d == Source2D.TEXT) {
-            card("۱۰) تنظیمات متن", true) { p ->
+            card("۱۱) تنظیمات متن", true) { p ->
                 seek(p, "اندازهٔ متن", 6, 40, s2d.textSizePt.toInt(), "pt") { s2d.textSizePt = it.toFloat(); previewKey = "" }
                 seekF(p, "فاصلهٔ خطوط", 0.9f, 2.5f, 0.05f, s2d.textLineSpacing, "×") { s2d.textLineSpacing = it }
                 spin(p, "جهت متن", TextDir.values(), { it.title }, s2d.textDir) { s2d.textDir = it }
@@ -612,10 +862,7 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun previewCard() {
         card("پیش‌نمایش", true) { p ->
-            val img = ImageView(this)
-            img.setBackgroundColor(Color.rgb(90, 90, 96))
-            img.scaleType = ImageView.ScaleType.FIT_CENTER
-            img.adjustViewBounds = true
+            val img = ZoomImageView(this)
             previewImage = img
             p.addView(img, LinearLayout.LayoutParams(-1, dp(340)).apply { topMargin = dp(6) })
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -630,6 +877,10 @@ class PrintSystemActivity : AppCompatActivity() {
                 if (sheetIndex < sheetTotal - 1) { sheetIndex++; refreshPreview() }
             })
             p.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            p.addView(tv("با دو انگشت زوم کنید، با یک انگشت جابه‌جا کنید، دو بار لمس = اندازهٔ اولیه", 10.5f, true))
+            val ink = tv("", 11.5f, true)
+            previewInk = ink
+            p.addView(ink, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
     }
 
@@ -687,6 +938,7 @@ class PrintSystemActivity : AppCompatActivity() {
             var bmp: Bitmap? = null
             var count = 0
             var err: String? = null
+            var inkText = ""
             try {
                 if (key != previewKey || previewSrc == null) {
                     try { previewSrc?.close() } catch (_: Exception) {}
@@ -695,6 +947,11 @@ class PrintSystemActivity : AppCompatActivity() {
                     previewKey = key
                 }
                 val src = previewSrc!!
+                if (key != suggestKey) {
+                    suggestKey = key
+                    val sug = try { AutoSuggest.forSource(src, source2d, s, textValue) } catch (_: Throwable) { null }
+                    handler.post { showSuggestion(sug, key) }
+                }
                 var aspect = PrintHelper.firstAspect(src)
                 val rot = ((s.rotateDeg % 360) + 360) % 360
                 if (rot == 90 || rot == 270) aspect = 1f / aspect
@@ -702,21 +959,33 @@ class PrintSystemActivity : AppCompatActivity() {
                 val pw = ms.widthMils * 72f / 1000f
                 val ph = ms.heightMils * 72f / 1000f
                 val r = RasterSheetRenderer(src, s, title)
-                bmp = PreviewRenderer.render(r, pw, ph, idx, 900)
+                bmp = PreviewRenderer.render(r, pw, ph, idx, 1500)
                 count = r.sheetCount
                 r.releaseBitmaps()
+                if (bmp != null) {
+                    val ink = InkEstimator.estimate(bmp)
+                    fun pc(v: Float): String = String.format(Locale.US, "%.1f", v * 100f)
+                    inkText = "پوشش تقریبی جوهر این برگه — C ${pc(ink[0])}٪ · M ${pc(ink[1])}٪ · Y ${pc(ink[2])}٪ · K ${pc(ink[3])}٪"
+                    if (s.inkCostFullPage > 0f) {
+                        val avg = (ink[0] + ink[1] + ink[2] + ink[3]) / 4f
+                        inkText += "\nهزینهٔ تخمینی همین برگه: ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage)} · کل ($count برگه، با فرض مشابه): ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage * count)}"
+                    }
+                    inkText += "\n" + (if (s.passThroughEligible() && source2d == Source2D.PDF) "حالت چاپ: PDF برداری (در صورت هم‌اندازه بودن صفحه‌ها با کاغذ)" else "حالت چاپ: تصویری (${s.quality.dpi} dpi)")
+                }
             } catch (e: Throwable) {
                 err = e.message ?: "پیش‌نمایش ساخته نشد"
             }
             val b = bmp
             val c = count
             val e = err
+            val inkMsg = inkText
             handler.post {
                 if (my != gen) return@post
                 sheetTotal = c
                 if (sheetIndex >= c && c > 0) sheetIndex = c - 1
                 previewImage?.setImageBitmap(b)
                 previewInfo?.text = if (e != null) e else "برگهٔ ${sheetIndex + 1} از $c"
+                previewInk?.text = inkMsg
             }
         }
     }
@@ -870,7 +1139,151 @@ class PrintSystemActivity : AppCompatActivity() {
             edit(p, "کلید API", s3d.octoKey, false) { s3d.octoKey = it }
             sw(p, "بعد از ارسال، چاپ را شروع کن", s3d.octoStartPrint) { s3d.octoStartPrint = it }
         }
+        card("۱۰) تعمیر مش و اسلایسر داخلی (ساخت G-code)", true) { p ->
+            note(p, "اسلایسر داخلی: دیواره، پرکننده، سقف و کف جامد، دورخط/لبه، پس‌کشی و Z-hop را می‌سازد و پیش‌نمایش لایه‌به‌لایه می‌دهد. ساپورت ندارد. اگر مدل سوراخ دارد اول «تعمیر مش» را بزنید.")
+            btn(p, "بررسی سلامت مش") { analyzeMesh() }
+            btn(p, "تعمیر خودکار مش (سوراخ، جهت وجه‌ها، مثلث خراب)") { repairMesh() }
+            seek(p, "جریان فیلامنت (Flow)", 80, 120, s3d.flowPct, "٪") { s3d.flowPct = it }
+            edit(p, "G-code شروع (متغیرها: {bed} {nozzle} {nozzle_first} {bedX} {bedY})", s3d.startGcode, true) { s3d.startGcode = it }
+            edit(p, "G-code پایان", s3d.endGcode, true) { s3d.endGcode = it }
+            btn(p, "برش و ساخت G-code") { startSlice() }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            sliceBox = box
+            p.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            sliceResult?.let { renderSliceResult(it) }
+        }
         mesh?.let { applyMeshToUi() }
+    }
+
+    private fun analyzeMesh() {
+        val m = mesh
+        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, "در حال بررسی مش…", Toast.LENGTH_SHORT).show()
+        executor.execute {
+            try {
+                val r = MeshRepair.analyze(m)
+                handler.post {
+                    val b = AlertDialog.Builder(this).setTitle("سلامت مش").setMessage(r.describe()).setNegativeButton("بستن", null)
+                    if (!r.watertight) b.setPositiveButton("تعمیر خودکار") { _, _ -> repairMesh() }
+                    b.show()
+                }
+            } catch (e: Throwable) {
+                handler.post { Toast.makeText(this, e.message ?: "بررسی ناموفق بود", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun repairMesh() {
+        val m = mesh
+        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, "در حال تعمیر مش…", Toast.LENGTH_SHORT).show()
+        executor.execute {
+            try {
+                val res = MeshRepair.repair(m, true)
+                val st = MeshIO.stats(res.mesh)
+                handler.post {
+                    mesh = res.mesh
+                    stats = st
+                    sliceResult = null
+                    renderSliceResult(null)
+                    applyMeshToUi()
+                    AlertDialog.Builder(this)
+                        .setTitle("نتیجهٔ تعمیر")
+                        .setMessage(res.log.joinToString("\n") { "• $it" } + "\n\n" + res.after.describe())
+                        .setPositiveButton("باشه", null)
+                        .show()
+                }
+            } catch (e: Throwable) {
+                handler.post { Toast.makeText(this, e.message ?: "تعمیر ناموفق بود", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun startSlice() {
+        val m = mesh
+        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        val st = s3d.copy()
+        sliceCancel = false
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 100
+        val msg = tv("آماده‌سازی…", 13f)
+        val holder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+            addView(msg)
+            addView(bar)
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("برش مدل")
+            .setView(holder)
+            .setCancelable(false)
+            .setNegativeButton("لغو") { _, _ -> sliceCancel = true }
+            .show()
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val base = m.name.substringBeforeLast('.').ifBlank { "model" }
+        val file = File(dir, "${base}_$stamp.gcode")
+        executor.execute {
+            try {
+                val r = Slicer3D.slice(m, st, file, { k, n, label ->
+                    if (k % 3 == 0 || k == n - 1) handler.post {
+                        msg.text = "$label: ${k + 1} از $n"
+                        bar.max = n
+                        bar.progress = k
+                    }
+                }, { sliceCancel })
+                handler.post {
+                    dlg.dismiss()
+                    sliceResult = r
+                    renderSliceResult(r)
+                    PrintStore.addHistory(this, jobTitle(), PrintKind.D3, "G-code · ${r.layers} لایه")
+                }
+            } catch (c: SliceCancelled) {
+                try { file.delete() } catch (_: Exception) {}
+                handler.post { dlg.dismiss(); Toast.makeText(this, "برش لغو شد", Toast.LENGTH_SHORT).show() }
+            } catch (e: Throwable) {
+                handler.post {
+                    dlg.dismiss()
+                    Toast.makeText(this, "برش ناموفق بود: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun renderSliceResult(r: SliceResult?) {
+        val box = sliceBox ?: return
+        box.removeAllViews()
+        if (r == null) return
+        val sb = StringBuilder()
+        sb.append("✔ ${r.layers} لایه · زمان تقریبی ${Estimator3D.formatDuration(r.seconds)}\n")
+        sb.append("فیلامنت: ${String.format(Locale.US, "%.2f", r.filamentMm / 1000.0)} متر ≈ ${fmt(r.grams)} گرم\n")
+        sb.append("فایل: ${r.file.absolutePath}")
+        for (w in r.warnings) sb.append("\n⚠ ").append(w)
+        box.addView(tv(sb.toString(), 12f))
+        val view = GcodePreviewView(this)
+        view.setData(r.preview, r.bedX, r.bedY)
+        box.addView(view, LinearLayout.LayoutParams(-1, dp(320)).apply { topMargin = dp(8) })
+        val zt = tv("", 11.5f, true)
+        val seek = SeekBar(this)
+        seek.max = Math.max(0, view.layerCount() - 1)
+        seek.progress = seek.max
+        fun label(i: Int) { zt.text = "ارتفاع ${String.format(Locale.US, "%.2f", view.layerZ(i))} mm — لایهٔ نمایشی ${i + 1} از ${view.layerCount()}" }
+        label(seek.progress)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) { view.setLayer(pr); label(pr) }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        box.addView(zt)
+        box.addView(seek)
+        box.addView(tv("رنگ‌ها: نارنجی دیوارهٔ بیرونی · زرد دیوارهٔ داخلی · آبی پرکنندهٔ جامد (سقف/کف) · سبز پرکنندهٔ کم‌تراکم · بنفش دورخط/لبه", 10.5f, true))
+        btn(box, "اشتراک فایل G-code") { shareFile(r.file, "text/plain") }
+        btn(box, "ارسال G-code به OctoPrint") {
+            executor.execute {
+                val err = OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, r.file, s3d.octoStartPrint)
+                handler.post { Toast.makeText(this, err ?: "✔ G-code به OctoPrint ارسال شد", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun loadModel(u: Uri) {
@@ -995,12 +1408,83 @@ class PrintSystemActivity : AppCompatActivity() {
                 try {
                     val s = s2d.copy()
                     val src = makeSource(s)
-                    PrintHelper.printSource(this, src, s, jobTitle(), source2d == Source2D.IMAGE)
+                    PrintHelper.printSource(this, src, s, jobTitle(), source2d == Source2D.IMAGE, { makeSource(s) })
                 } catch (e: Exception) {
                     Toast.makeText(this, e.message ?: "چاپ ممکن نشد", Toast.LENGTH_LONG).show()
                 }
             }
         }
+    }
+
+    private fun runBatch(i: Int) {
+        if (i >= batchUris.size) {
+            Toast.makeText(this, if (batchUris.isEmpty()) "فهرست خالی است" else "چاپ دسته‌ای تمام شد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val u = batchUris[i]
+        val s = s2d.copy()
+        val lowered = u.toString().lowercase(Locale.US)
+        val isPdf = (try { contentResolver.getType(u) } catch (_: Exception) { null } ?: "").contains("pdf") || lowered.endsWith(".pdf")
+        val make: () -> PageSource = { if (isPdf) PdfSource(this, u) else ImageSource(this, listOf(u)) }
+        val name = (FontManager.queryDisplayName(this, u) ?: "فایل ${i + 1}") + " (${i + 1}/${batchUris.size})"
+        val src = try { make() } catch (e: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("«$name» باز نشد")
+                .setMessage(e.message ?: "")
+                .setPositiveButton("رد شدن و ادامه") { _, _ -> runBatch(i + 1) }
+                .setNegativeButton("توقف", null)
+                .show()
+            return
+        }
+        PrintHelper.printSource(this, src, s, name, !isPdf, make) {
+            if (i + 1 < batchUris.size && !isFinishing && !isDestroyed) {
+                AlertDialog.Builder(this)
+                    .setTitle("فایل بعدی")
+                    .setMessage("«$name» تمام شد. فایل بعدی چاپ شود؟")
+                    .setPositiveButton("بله، ادامه") { _, _ -> runBatch(i + 1) }
+                    .setNegativeButton("توقف", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun askReminder() {
+        val uriStr: String
+        val isPdf: Boolean
+        if (source2d == Source2D.PDF && pdfUri != null) {
+            uriStr = pdfUri.toString(); isPdf = true
+        } else if (source2d == Source2D.IMAGE && imageUris.isNotEmpty()) {
+            uriStr = imageUris[0].toString(); isPdf = false
+        } else {
+            Toast.makeText(this, "یادآور فقط برای فایل PDF یا عکس انتخاب‌شده ممکن است", Toast.LENGTH_LONG).show()
+            return
+        }
+        val now = Calendar.getInstance()
+        TimePickerDialog(this, { _, h, m ->
+            val t = Calendar.getInstance()
+            t.set(Calendar.HOUR_OF_DAY, h)
+            t.set(Calendar.MINUTE, m)
+            t.set(Calendar.SECOND, 0)
+            if (t.timeInMillis <= System.currentTimeMillis()) t.add(Calendar.DAY_OF_YEAR, 1)
+            val delay = t.timeInMillis - System.currentTimeMillis()
+            val title = jobTitle()
+            val go = {
+                PrintReminder.schedule(this, delay, title, uriStr, isPdf)
+                Toast.makeText(this, "یادآور برای ساعت ${String.format(Locale.US, "%02d:%02d", h, m)} تنظیم شد", Toast.LENGTH_LONG).show()
+            }
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                pendingReminder = go
+                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                go()
+            }
+        }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
+    }
+
+    private fun doManualDuplex() {
+        if (kind != PrintKind.D2) return
+        val s = s2d.copy()
+        PrintHelper.printManualDuplex(this, { makeSource(s) }, s, jobTitle(), source2d == Source2D.IMAGE)
     }
 
     private fun doSave() {

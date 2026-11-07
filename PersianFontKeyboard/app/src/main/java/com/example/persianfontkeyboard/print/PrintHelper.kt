@@ -97,16 +97,33 @@ object PrintHelper {
         }
     }
 
-    fun printSource(activity: Activity, src: PageSource, s: PrintSettings, title: String, isPhoto: Boolean): Boolean {
+    fun printSource(
+        activity: Activity, src: PageSource, s: PrintSettings, title: String, isPhoto: Boolean,
+        remake: (() -> PageSource)? = null, onDone: (() -> Unit)? = null
+    ): Boolean {
         return try {
             var aspect = firstAspect(src)
             val rot = ((s.rotateDeg % 360) + 360) % 360
             if (rot == 90 || rot == 270) aspect = 1f / aspect
             val renderer = RasterSheetRenderer(src, s.copy(), title)
             val type = if (isPhoto) PrintDocumentInfo.CONTENT_TYPE_PHOTO else PrintDocumentInfo.CONTENT_TYPE_DOCUMENT
-            val adapter = SheetPrintAdapter(activity, title, renderer, type)
+            var passFile: File? = null
+            var passSizes: List<FloatArray>? = null
+            if (src is PdfSource && s.passThroughEligible()) {
+                passFile = src.asFile()
+                if (passFile != null) passSizes = src.pageSizes()
+            }
+            val adapter = SheetPrintAdapter(activity, title, renderer, type, onDone, passFile, passSizes)
             val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
-            pm.print(title, adapter, attributes2D(s, aspect))
+            val job = pm.print(title, adapter, attributes2D(s, aspect))
+            val retry: ((Activity) -> Unit)? = if (remake == null) null else { act ->
+                try {
+                    printSource(act, remake(), s, title, isPhoto, remake, null)
+                } catch (e: Exception) {
+                    Toast.makeText(act, e.message ?: "تلاش دوباره ممکن نشد", Toast.LENGTH_LONG).show()
+                }
+            }
+            PrintJobTracker.track(job, title, PrintKind.D2, retry)
             PrintStore.addHistory(activity, title, PrintKind.D2, "${s.paper.title} · ${s.colorMode.title} · ${s.quality.dpi}dpi")
             true
         } catch (e: Exception) {
@@ -126,7 +143,8 @@ object PrintHelper {
             }
             val adapter = SheetPrintAdapter(activity, title, r, PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
-            pm.print(title, adapter, attributesLabel(l))
+            val job = pm.print(title, adapter, attributesLabel(l))
+            PrintJobTracker.track(job, title, PrintKind.D1) { act -> printLabels(act, l, title) }
             PrintStore.addHistory(activity, title, PrintKind.D1, "${l.kind.title} · ${l.items().size} برچسب")
             true
         } catch (e: Exception) {
@@ -137,13 +155,13 @@ object PrintHelper {
 
     /** چاپ با تنظیمات ذخیره‌شدهٔ کاربر (چاپ سریع). */
     fun printPdf(activity: Activity, uri: Uri, title: String): Boolean = try {
-        printSource(activity, PdfSource(activity, uri), PrintStore.load2D(activity), title, false)
+        printSource(activity, PdfSource(activity, uri), PrintStore.load2D(activity), title, false, { PdfSource(activity, uri) })
     } catch (e: Exception) {
         Toast.makeText(activity, e.message ?: "PDF باز نشد", Toast.LENGTH_LONG).show(); false
     }
 
     fun printImages(activity: Activity, uris: List<Uri>, title: String): Boolean = try {
-        printSource(activity, ImageSource(activity, uris), PrintStore.load2D(activity), title, true)
+        printSource(activity, ImageSource(activity, uris), PrintStore.load2D(activity), title, true, { ImageSource(activity, uris) })
     } catch (e: Exception) {
         Toast.makeText(activity, e.message ?: "عکس باز نشد", Toast.LENGTH_LONG).show(); false
     }
@@ -285,6 +303,47 @@ object PrintHelper {
             }
             .setNegativeButton("بستن", null)
             .show()
+    }
+
+    /**
+     * ویزارد چاپ دورو دستی: اول صفحه‌های فرد، بعد راهنما برای برگرداندن برگه‌ها و چاپ صفحه‌های زوج.
+     */
+    fun printManualDuplex(activity: Activity, makeSrc: () -> PageSource, s: PrintSettings, title: String, isPhoto: Boolean) {
+        val s1 = s.copy()
+        s1.pageSel = PageSel.ODD
+        s1.reverse = false
+        s1.vectorPassThrough = false
+        s1.duplex = DuplexChoice.NONE
+        val src1 = try { makeSrc() } catch (e: Exception) {
+            Toast.makeText(activity, e.message ?: "منبع چاپ آماده نشد", Toast.LENGTH_LONG).show(); return
+        }
+        printSource(activity, src1, s1, "$title (مرحلهٔ ۱: صفحه‌های فرد)", isPhoto, makeSrc) {
+            if (activity.isFinishing || activity.isDestroyed) return@printSource
+            val items = arrayOf(
+                "لبهٔ بلند — ترتیب معکوس (معمول‌ترین)",
+                "لبهٔ بلند — ترتیب مستقیم",
+                "لبهٔ کوتاه (تقویم‌وار) — ترتیب معکوس",
+                "لبهٔ کوتاه (تقویم‌وار) — ترتیب مستقیم"
+            )
+            AlertDialog.Builder(activity)
+                .setTitle("مرحلهٔ ۲ از ۲ — صفحه‌های زوج")
+                .setMessage("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید. (اگر چاپگر برگه‌ها را وارونه خارج می‌کند، «معکوس» درست است.)")
+                .setItems(items) { _, which ->
+                    val s2 = s.copy()
+                    s2.pageSel = PageSel.EVEN
+                    s2.reverse = (which == 0 || which == 2)
+                    s2.vectorPassThrough = false
+                    s2.duplex = DuplexChoice.NONE
+                    if (which >= 2) s2.rotateDeg = (((s.rotateDeg % 360) + 360) % 360 + 180) % 360
+                    try {
+                        printSource(activity, makeSrc(), s2, "$title (مرحلهٔ ۲: صفحه‌های زوج)", isPhoto, makeSrc)
+                    } catch (e: Exception) {
+                        Toast.makeText(activity, e.message ?: "چاپ ممکن نشد", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("انصراف", null)
+                .show()
+        }
     }
 
     // ---------------- ذخیره به PDF ----------------

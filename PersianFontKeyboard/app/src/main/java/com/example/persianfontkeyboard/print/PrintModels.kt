@@ -192,10 +192,29 @@ class PrintSettings {
     var textDir: TextDir = TextDir.RTL
     var textAlign: TextAlignMode = TextAlignMode.START
 
+    // ----- چاپ برداری PDF، ارقام فارسی، تنظیم رنگ، هزینه -----
+    /** اگر شرایط مناسب باشد PDF اصلی (برداری) بدون تبدیل به تصویر فرستاده می‌شود: متن تیز و بدون سقف وضوح. */
+    var vectorPassThrough: Boolean = true
+    var persianDigits: Boolean = false
+    var calR: Int = 0       // -30..30 (٪)
+    var calG: Int = 0
+    var calB: Int = 0
+    var calGamma: Int = 0   // -50..50 (مثبت = روشن‌تر)
+    /** هزینهٔ تقریبی یک برگه با پوشش کامل (واحد پولی دلخواه)؛ ۰ = نمایش داده نشود */
+    var inkCostFullPage: Float = 0f
+
     // ----- کد دوبعدی (QR و …) -----
     var code2dText: String = ""
     var code2dKind: String = "QR_CODE"
     var code2dSizeMm: Float = 50f
+
+    /** آیا این تنظیمات اجازهٔ ارسال مستقیم PDF اصلی را می‌دهد؟ */
+    fun passThroughEligible(): Boolean =
+        vectorPassThrough && layout == SheetLayout.ONE && posterCols * posterRows == 1 &&
+            !PrintImageFx.hasPixelWork(this) && headerText.isBlank() && footerText.isBlank() &&
+            !pageNumbers && watermarkText.isBlank() && !cropMarks && !pageBorder &&
+            rangeText.isBlank() && pageSel == PageSel.ALL && !reverse &&
+            scaleMode == ScaleMode.FIT && gutterMm <= 0.01f
 
     fun copy(): PrintSettings = PrintStore.gson.fromJson(PrintStore.gson.toJson(this), PrintSettings::class.java)
 
@@ -372,6 +391,10 @@ class Print3DSettings {
     var octoUrl: String = ""
     var octoKey: String = ""
     var octoStartPrint: Boolean = false
+    /** جریان فیلامنت (٪) برای اسلایسر داخلی */
+    var flowPct: Int = 100
+    var startGcode: String = "M140 S{bed}\nM104 S{nozzle_first}\nG28\nM190 S{bed}\nM109 S{nozzle_first}\nM83\nG92 E0\nG1 Z2.0 F3000\nG1 X10 Y10 F5000\nG1 Z0.3 F1000\nG1 X70 Y10 E9 F1200\nG92 E0"
+    var endGcode: String = "M107\nM104 S0\nM140 S0\nG91\nG1 E-2 F2700\nG1 Z10 F3000\nG90\nG1 X0 Y{bedY} F4000\nM84"
 
     fun copy(): Print3DSettings = PrintStore.gson.fromJson(PrintStore.gson.toJson(this), Print3DSettings::class.java)
 

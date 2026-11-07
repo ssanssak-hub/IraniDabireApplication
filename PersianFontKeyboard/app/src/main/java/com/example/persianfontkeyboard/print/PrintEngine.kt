@@ -30,6 +30,11 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import androidx.exifinterface.media.ExifInterface
+import com.example.persianfontkeyboard.TehranTime
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import java.io.FileInputStream
+import kotlin.math.abs
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -60,6 +65,15 @@ interface PageSource {
 
     /** صفحه را در بیت‌مپ w×h پیکسل رسم می‌کند (نسبت w/h برابر نسبت طبیعی است). */
     fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap?
+
+    /** آیا می‌تواند صفحه را «نواری» رسم کند (برای وضوح خیلی بالا با حافظهٔ کم)؟ */
+    val supportsBands: Boolean get() = false
+
+    /** نوار [top, top+bandH) از صفحه‌ای که در w×h پیکسل رسم می‌شد؛ بیت‌مپ w×bandH. */
+    fun renderBand(index: Int, widthPx: Int, heightPx: Int, top: Int, bandH: Int): Bitmap? = null
+
+    /** اندازهٔ پیکسلی واقعی منبع (برای جلوگیری از بزرگ‌کردن بی‌فایدهٔ عکس) یا null. */
+    fun nativePixels(index: Int): IntArray? = null
 
     fun close()
 }
@@ -128,6 +142,46 @@ class PdfSource(private val ctx: Context, private val uri: Uri) : PageSource {
 
     override fun naturalSize(index: Int): FloatArray = sizes[index]
 
+    fun pageSizes(): List<FloatArray> = sizes
+
+    /** خود فایل PDF روی دیسک (برای چاپ برداری مستقیم)؛ در صورت نیاز یک نسخهٔ موقت می‌سازد. */
+    fun asFile(): File? {
+        try {
+            if (uri.scheme == "file") {
+                val p = uri.path
+                if (p != null) return File(p)
+            }
+            tmp?.let { return it }
+            val f = File(ctx.cacheDir, "print_pass_${System.currentTimeMillis()}.pdf")
+            ctx.contentResolver.openInputStream(uri)!!.use { i -> FileOutputStream(f).use { o -> i.copyTo(o) } }
+            tmp = f
+            return f
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
+    override val supportsBands: Boolean get() = true
+
+    override fun renderBand(index: Int, widthPx: Int, heightPx: Int, top: Int, bandH: Int): Bitmap? {
+        val r = renderer ?: return null
+        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, bandH), Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.WHITE)
+        val nat = sizes[index]
+        val m = Matrix()
+        m.setScale(widthPx / nat[0], heightPx / nat[1])
+        m.postTranslate(0f, -top.toFloat())
+        synchronized(lock) {
+            val p = r.openPage(index)
+            try {
+                p.render(bmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+            } finally {
+                p.close()
+            }
+        }
+        return bmp
+    }
+
     override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? {
         val r = renderer ?: return null
         val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, heightPx), Bitmap.Config.ARGB_8888)
@@ -179,6 +233,8 @@ class ImageSource(private val ctx: Context, private val uris: List<Uri>) : PageS
     }
 
     override val pageCount: Int get() = uris.size
+
+    override fun nativePixels(index: Int): IntArray? = pxSizes[index]
 
     /** فرض می‌کنیم عکس‌ها ۳۰۰ نقطه در اینچ هستند (برای «اندازهٔ واقعی»). */
     override fun naturalSize(index: Int): FloatArray {
@@ -269,20 +325,25 @@ class TextSource(
 
     override fun naturalSize(index: Int): FloatArray = floatArrayOf(pw, ph)
 
-    override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? {
+    override val supportsBands: Boolean get() = true
+
+    override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? = renderBand(index, widthPx, heightPx, 0, heightPx)
+
+    override fun renderBand(index: Int, widthPx: Int, heightPx: Int, top: Int, bandH: Int): Bitmap? {
         val l = layout ?: return null
-        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, heightPx), Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, bandH), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
+        c.translate(0f, -top.toFloat())
         c.scale(widthPx / pw, heightPx / ph)
         val first = starts[index.coerceIn(0, starts.size - 2)]
         val end = starts[(index + 1).coerceIn(1, starts.size - 1)]
         if (end > first) {
-            val top = l.getLineTop(first).toFloat()
-            val h = l.getLineBottom(end - 1) - top
+            val lineTop = l.getLineTop(first).toFloat()
+            val h = l.getLineBottom(end - 1) - lineTop
             c.save()
             c.clipRect(0f, 0f, pw, h)
-            c.translate(0f, -top)
+            c.translate(0f, -lineTop)
             l.draw(c)
             c.restore()
         }
@@ -304,10 +365,15 @@ class CodePageSource(
     private val matrix: CodeMatrix = CodeDrawer.encode(kind, text, ec)
     override val pageCount: Int get() = 1
     override fun naturalSize(index: Int): FloatArray = floatArrayOf(pageWpts, pageHpts)
-    override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? {
-        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, heightPx), Bitmap.Config.ARGB_8888)
+    override val supportsBands: Boolean get() = true
+
+    override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? = renderBand(index, widthPx, heightPx, 0, heightPx)
+
+    override fun renderBand(index: Int, widthPx: Int, heightPx: Int, top: Int, bandH: Int): Bitmap? {
+        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, bandH), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
+        c.translate(0f, -top.toFloat())
         c.scale(widthPx / pageWpts, heightPx / pageHpts)
         val side = sizeMm.coerceIn(10f, 400f) * 72f / 25.4f
         val w = if (kind.is2D && kind != CodeKind.PDF_417) side else side * 1.6f
@@ -328,10 +394,15 @@ class TestPageSource : PageSource {
     override fun naturalSize(index: Int): FloatArray = floatArrayOf(w, h)
     override fun close() {}
 
-    override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? {
-        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, heightPx), Bitmap.Config.ARGB_8888)
+    override val supportsBands: Boolean get() = true
+
+    override fun render(index: Int, widthPx: Int, heightPx: Int): Bitmap? = renderBand(index, widthPx, heightPx, 0, heightPx)
+
+    override fun renderBand(index: Int, widthPx: Int, heightPx: Int, top: Int, bandH: Int): Bitmap? {
+        val bmp = Bitmap.createBitmap(max(1, widthPx), max(1, bandH), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
+        c.translate(0f, -top.toFloat())
         c.scale(widthPx / w, heightPx / h)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         fill.style = Paint.Style.FILL
@@ -726,39 +797,108 @@ class RasterSheetRenderer(
         canvas.restore()
     }
 
+    private fun isMono(): Boolean =
+        s.colorMode == ColorMode.GRAY || s.colorMode == ColorMode.BW || s.colorMode == ColorMode.DITHER
+
+    /** سیاه‌وسفید با وضوح خیلی بالا: صفحه نوار‌نوار رسم می‌شود و در بیت‌مپ تک‌کاناله (۱ بایت/پیکسل) جمع می‌شود. */
+    private fun buildMonoBitmap(page: Int, wi: Int, hi: Int): Bitmap? {
+        return try {
+            val out = Bitmap.createBitmap(wi, hi, Bitmap.Config.ALPHA_8)
+            val oc = Canvas(out)
+            val lumToAlpha = ColorMatrix(
+                floatArrayOf(
+                    0f, 0f, 0f, 0f, 0f,
+                    0f, 0f, 0f, 0f, 0f,
+                    0f, 0f, 0f, 0f, 0f,
+                    -0.299f, -0.587f, -0.114f, 0f, 255f
+                )
+            )
+            val p = Paint()
+            p.colorFilter = ColorMatrixColorFilter(lumToAlpha)
+            val bandH = max(64, 2_500_000 / wi)
+            var top = 0
+            while (top < hi) {
+                val bh = min(bandH, hi - top)
+                val band = source.renderBand(page, wi, hi, top, bh)
+                if (band == null) {
+                    out.recycle()
+                    return null
+                }
+                val processed = PrintImageFx.process(band, s)
+                oc.drawBitmap(processed, 0f, top.toFloat(), p)
+                if (processed !== band) processed.recycle()
+                band.recycle()
+                top += bh
+            }
+            out
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun obtainBitmap(page: Int, dwPts: Float, dhPts: Float, swap: Boolean): Bitmap? {
         val dpi = s.quality.dpi.toFloat()
         var pxW = dwPts / 72f * dpi
         var pxH = dhPts / 72f * dpi
-        val maxPx = 14_000_000f
+        // عکس را بیشتر از وضوح واقعی خودش بزرگ نمی‌کنیم
+        val nat = source.nativePixels(page)
+        if (nat != null) {
+            val nw = (if (swap) nat[1] else nat[0]).toFloat()
+            if (pxW > nw && nw > 0f) {
+                val k = nw / pxW
+                pxW *= k
+                pxH *= k
+            }
+        }
+        val canBand = isMono() && source.supportsBands && !swap && ((s.rotateDeg % 360) + 360) % 360 == 0 && !s.mirror
+        val colorCap = 14_000_000f
+        val limit = if (canBand) 45_000_000f else colorCap
         val px = pxW * pxH
-        if (px > maxPx) {
-            val k = sqrt(maxPx / px)
+        if (px > limit) {
+            val k = sqrt(limit / px)
             pxW *= k
             pxH *= k
         }
-        val wi = max(1, pxW.roundToInt())
-        val hi = max(1, pxH.roundToInt())
+        var wi = max(1, pxW.roundToInt())
+        var hi = max(1, pxH.roundToInt())
         val key = "$page|$wi|$hi"
         val c = cache
         if (c != null && key == cacheKey && !c.isRecycled) return c
         if (c != null) toRecycle.add(c)
         cache = null
         cacheKey = ""
+        if (canBand && wi.toLong() * hi > colorCap.toLong()) {
+            val m = buildMonoBitmap(page, wi, hi)
+            if (m != null) {
+                cache = m
+                cacheKey = key
+                return m
+            }
+            // حافظه یا قابلیت کم بود؛ به حالت معمولی با سقف کمتر برمی‌گردیم
+            val k = sqrt(colorCap / (wi.toFloat() * hi))
+            wi = max(1, (wi * k).roundToInt())
+            hi = max(1, (hi * k).roundToInt())
+        }
         val raw = (if (swap) source.render(page, hi, wi) else source.render(page, wi, hi)) ?: return null
         val processed = PrintImageFx.process(raw, s)
         if (processed !== raw) raw.recycle()
         cache = processed
-        cacheKey = key
+        cacheKey = "$page|$wi|$hi"
         return processed
     }
 
     private fun tokens(t: String, idx: Int): String {
-        val date = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date())
-        return t.replace("{page}", (idx + 1).toString())
+        val now = System.currentTimeMillis()
+        val date = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(now))
+        var r = t.replace("{page}", (idx + 1).toString())
             .replace("{pages}", sheets.size.toString())
             .replace("{date}", date)
+            .replace("{shamsi}", TehranTime.jalaliDate(now))
+            .replace("{shamsi_long}", TehranTime.full(now))
+            .replace("{time}", TehranTime.time(now))
             .replace("{title}", title)
+        if (s.persianDigits) r = TehranTime.faDigits(r)
+        return r
     }
 
     private fun drawOverlays(canvas: Canvas, pw: Float, ph: Float, idx: Int, content: RectF) {
@@ -865,9 +1005,13 @@ class SheetPrintAdapter(
     private val jobName: String,
     private val renderer: SheetRenderer,
     private val contentType: Int,
-    private val onDone: (() -> Unit)? = null
+    private val onDone: (() -> Unit)? = null,
+    /** اگر داده شود و اندازهٔ صفحه‌ها با کاغذ بخواند، همین PDF خام (برداری) چاپ می‌شود. */
+    private val passFile: File? = null,
+    private val passSizes: List<FloatArray>? = null
 ) : PrintDocumentAdapter() {
 
+    @Volatile private var usePass = false
     @Volatile private var cancelled = false
     private var attrs: PrintAttributes? = null
     private var sheetCount = 0
@@ -898,6 +1042,19 @@ class SheetPrintAdapter(
             try {
                 renderer.prepare(pw, ph)
                 sheetCount = renderer.sheetCount
+                usePass = false
+                val pf = passFile
+                val ps = passSizes
+                if (pf != null && ps != null && ps.size == sheetCount && sheetCount > 0) {
+                    var ok = true
+                    for (sz in ps) {
+                        if (abs(sz[0] - pw) / pw > 0.02f || abs(sz[1] - ph) / ph > 0.02f) {
+                            ok = false
+                            break
+                        }
+                    }
+                    usePass = ok
+                }
                 handler.post {
                     if (sheetCount <= 0) {
                         callback.onLayoutFailed("هیچ صفحه‌ای برای چاپ انتخاب نشده است")
@@ -929,6 +1086,26 @@ class SheetPrintAdapter(
             return
         }
         val ranges = pages.map { PageRange(it.start, it.end) }
+        val pf = passFile
+        if (usePass && pf != null) {
+            var all = false
+            for (r in ranges) if (r.start <= 0 && r.end >= sheetCount - 1) all = true
+            if (all) {
+                executor.execute {
+                    try {
+                        FileInputStream(pf).use { input ->
+                            val out = FileOutputStream(destination.fileDescriptor)
+                            input.copyTo(out)
+                            out.flush()
+                        }
+                        handler.post { callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES)) }
+                    } catch (t: Throwable) {
+                        handler.post { callback.onWriteFailed("ارسال PDF ناموفق بود: ${t.message}") }
+                    }
+                }
+                return
+            }
+        }
         executor.execute {
             val doc = PrintedPdfDocument(ctx, a)
             try {

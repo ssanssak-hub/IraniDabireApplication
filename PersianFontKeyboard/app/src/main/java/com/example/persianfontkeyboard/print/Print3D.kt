@@ -31,8 +31,8 @@ import kotlin.math.sqrt
 //  مش سه‌بعدی
 // =====================================================================================
 
-class FloatList {
-    private var a = FloatArray(4096)
+class FloatList(initial: Int = 4096) {
+    private var a = FloatArray(if (initial < 4) 4 else initial)
     var n = 0
         private set
 
@@ -42,6 +42,8 @@ class FloatList {
     }
 
     fun toArray(): FloatArray = a.copyOf(n)
+
+    fun get(i: Int): Float = a[i]
 }
 
 /** مثلث‌ها پشت‌سرهم: برای هر مثلث ۹ عدد (x,y,z سه رأس). */
