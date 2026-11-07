@@ -119,6 +119,15 @@
             android:src="@android:drawable/ic_menu_share"
             android:contentDescription="اشتراک"
             android:tint="?attr/appToolbarText" />
+
+        <ImageButton
+            android:id="@+id/btnPrintDesign"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_print"
+            android:contentDescription="چاپ"
+            android:tint="?attr/appToolbarText" />
     </LinearLayout>
 
     <HorizontalScrollView

@@ -1477,7 +1477,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                 val file = StickerUtils.saveSticker(this, bitmap)
                 bitmap.recycle()
                 Toast.makeText(this, "استیکر WebP ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
-                startActivity(StickerUtils.shareIntent(this, file))
+                com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(this, file) { startActivity(StickerUtils.shareIntent(this, file)) }
                 return
             }
 
@@ -1515,7 +1515,28 @@ class ScriptConverterActivity : AppCompatActivity() {
                     val file = uniqueFile("namecard", "svg")
                     file.writeText(svg, Charsets.UTF_8)
                     Toast.makeText(this, "فایل SVG ذخیره شد", Toast.LENGTH_LONG).show()
-                    share(file, "image/svg+xml")
+                    // SVG مستقیم چاپ نمی‌شود؛ برای چاپ، همان کارت با همین تنظیمات به تصویر تبدیل و چاپ می‌شود
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("«${file.name}» آماده است")
+                        .setItems(arrayOf("اشتراک‌گذاری / ارسال", "چاپ (تبدیل به تصویر)")) { _, which ->
+                            if (which == 0) {
+                                share(file, "image/svg+xml")
+                            } else {
+                                try {
+                                    val printBmp = NameCardRenderer.render(
+                                        scriptTitle = script.title, ancientText = cardText, persianName = name,
+                                        ancientTypeface = cardTypeface, style = style, rtl = script.rtl,
+                                        sizeFraction = sizeFraction, scriptOnly = filterSource,
+                                        template = template, message = message
+                                    )
+                                    com.example.persianfontkeyboard.print.PrintHelper.onPrintBitmapClicked(this, printBmp, "کارت نام")
+                                } catch (e: Exception) {
+                                    Toast.makeText(this, "آماده‌سازی چاپ ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        .setNegativeButton("بستن", null)
+                        .show()
                 }
             }
         } catch (e: Exception) {
@@ -1537,6 +1558,14 @@ class ScriptConverterActivity : AppCompatActivity() {
     }
 
     private fun share(file: File, mime: String) {
+        if (mime == "application/pdf" || mime == "image/png") {
+            com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(this, file) { doShare(file, mime) }
+        } else {
+            doShare(file, mime)
+        }
+    }
+
+    private fun doShare(file: File, mime: String) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime

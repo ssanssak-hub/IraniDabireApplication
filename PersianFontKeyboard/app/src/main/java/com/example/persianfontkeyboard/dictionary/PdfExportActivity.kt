@@ -232,6 +232,9 @@ class PdfExportActivity : BaseDictActivity() {
                 toast("برنامه‌ای برای نمایش PDF روی گوشی نیست.")
             }
         }, lp(8))
+        resultBox.addView(button("چاپ", filled = false) {
+            com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file)
+        }, lp(6))
         resultBox.addView(button("اشتراک‌گذاری", filled = false) {
             startActivity(
                 Intent.createChooser(

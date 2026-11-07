@@ -1048,6 +1048,18 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
+                R.id.nav_print_system ->
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.print.PrintSystemActivity::class.java
+                        ).apply {
+                            // متن فعلی کادر اصلی برای چاپ آماده می‌شود
+                            val t = editText.text?.toString().orEmpty()
+                            if (t.isNotBlank()) putExtra(com.example.persianfontkeyboard.print.PrintHelper.EXTRA_TEXT, t)
+                        }
+                    )
+
                 R.id.nav_subtitle_burn ->
                     startActivity(
                         Intent(
@@ -2254,7 +2266,15 @@ R.id.nav_backup ->
         return file
     }
 
-    private fun sharePdfOrImage(
+    private fun sharePdfOrImage(file: File, mimeType: String) {
+        if (mimeType == "application/pdf" || mimeType.startsWith("image/")) {
+            com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(this, file) { doSharePdfOrImage(file, mimeType) }
+        } else {
+            doSharePdfOrImage(file, mimeType)
+        }
+    }
+
+    private fun doSharePdfOrImage(
         file: File,
         mimeType: String
     ) {

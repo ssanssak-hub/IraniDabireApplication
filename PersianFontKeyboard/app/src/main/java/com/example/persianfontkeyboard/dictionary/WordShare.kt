@@ -405,12 +405,14 @@ object WordShare {
     private fun safe(key: String) = (key.hashCode().toLong() and 0xffffffffL).toString(16)
 
     suspend fun shareCard(ctx: Context, c: ShareContent, o: ShareOptions) {
+        var outFile: File? = null
         val uri = withContext(Dispatchers.IO) {
             val bmp = WordSheet.renderCard(ctx, c, o)
             val dir = File(ctx.cacheDir, "word_cards").apply { mkdirs() }
             val f = File(dir, "word_card_${safe(c.key)}.png")
             FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bmp.recycle()
+            outFile = f
             FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
         }
         val i = Intent(Intent.ACTION_SEND).apply {
@@ -419,16 +421,21 @@ object WordShare {
             putExtra(Intent.EXTRA_TEXT, listOf(c.term, c.farsi).filter { it.isNotBlank() }.joinToString(" — ") + "\n(دبیره ایرانی)")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        ctx.startActivity(Intent.createChooser(i, "اشتراک کارت واژه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val go = { ctx.startActivity(Intent.createChooser(i, "اشتراک کارت واژه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val act = com.example.persianfontkeyboard.print.PrintHelper.hostActivity(ctx)
+        val of = outFile
+        if (act != null && of != null) com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(act, of) { go() } else go()
     }
 
     suspend fun sharePdf(ctx: Context, c: ShareContent, o: ShareOptions) {
+        var outFile: File? = null
         val uri = withContext(Dispatchers.IO) {
             val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
             val f = File(dir, "word_${safe(c.key)}.pdf")
             WordSheet.renderPdf(ctx, c, o, f)
             // نسخه‌ای در «پی‌دی‌اف‌های ذخیره‌شده» (و خودکار «فایل‌های من») هم می‌ماند
             com.example.persianfontkeyboard.library.sync.PdfSync.saveCopy(ctx, f, f.nameWithoutExtension)
+            outFile = f
             FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
         }
         val i = Intent(Intent.ACTION_SEND).apply {
@@ -437,7 +444,10 @@ object WordShare {
             putExtra(Intent.EXTRA_SUBJECT, c.term)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        ctx.startActivity(Intent.createChooser(i, "اشتراک PDF واژه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val go = { ctx.startActivity(Intent.createChooser(i, "اشتراک PDF واژه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val act = com.example.persianfontkeyboard.print.PrintHelper.hostActivity(ctx)
+        val of = outFile
+        if (act != null && of != null) com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(act, of) { go() } else go()
     }
 
     /**

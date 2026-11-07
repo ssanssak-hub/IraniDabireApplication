@@ -56,7 +56,8 @@ class SavedFilesActivity : AppCompatActivity() {
             onOpen = { file -> openFile(file) },
             onShare = { file -> shareFile(file) },
             onDelete = { file -> confirmDelete(file) },
-            onRename = if (fileType == TYPE_PDF) { file -> promptRename(file) } else null
+            onRename = if (fileType == TYPE_PDF) { file -> promptRename(file) } else null,
+            onPrint = { file -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file) }
         )
 
         findViewById<RecyclerView>(R.id.recyclerFiles).apply {

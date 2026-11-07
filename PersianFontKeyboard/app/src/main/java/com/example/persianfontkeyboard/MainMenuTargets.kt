@@ -29,6 +29,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     QUIZ("quiz", "کوییز و تمرین دبیره‌ها", GROUP_TOOLS),
     REVIEW_CARDS("review_cards", "کارت‌های مرور واژگان", GROUP_TOOLS),
     WORD_GAME("word_game", "بازی واژگان", GROUP_TOOLS),
+    PRINT_SYSTEM("print_system", "سامانه چاپگری", GROUP_TOOLS),
 
     // ---- زیرنویس و عکس ----
     SUBTITLE_LOOK("subtitle_look", "ظاهر زیرنویس (در ایجاد زیرنویس فیلم)", GROUP_MEDIA),

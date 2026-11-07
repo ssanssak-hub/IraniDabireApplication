@@ -28,6 +28,10 @@
             android:icon="@android:drawable/ic_menu_edit"
             android:title="طراحی آزاد" />
 
+        <item android:id="@+id/nav_print_system"
+            android:icon="@drawable/ic_print"
+            android:title="سامانه چاپگری" />
+
         <item android:id="@+id/nav_send_to_free_design"
             android:icon="@android:drawable/ic_menu_set_as"
             android:title="درج در طراحی آزاد" />

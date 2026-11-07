@@ -17,7 +17,9 @@ class SavedFileAdapter(
     private val onShare: (File) -> Unit,
     private val onDelete: (File) -> Unit,
     /** فقط برای PDFها داده می‌شود؛ null یعنی دکمهٔ تغییر نام نمایش داده نشود. */
-    private val onRename: ((File) -> Unit)? = null
+    private val onRename: ((File) -> Unit)? = null,
+    /** آیکون چاپ؛ null یعنی نمایش داده نشود. */
+    private val onPrint: ((File) -> Unit)? = null
 ) : RecyclerView.Adapter<SavedFileAdapter.ViewHolder>() {
 
     private var items: List<File> = emptyList()
@@ -30,6 +32,7 @@ class SavedFileAdapter(
         val btnShare: ImageButton = view.findViewById(R.id.btnShareFile)
         val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteFile)
         val btnRename: ImageButton = view.findViewById(R.id.btnRenameFile)
+        val btnPrint: ImageButton = view.findViewById(R.id.btnPrintFile)
     }
 
     fun submitList(newItems: List<File>) {
@@ -65,6 +68,9 @@ class SavedFileAdapter(
         val rename = onRename
         holder.btnRename.visibility = if (rename != null) View.VISIBLE else View.GONE
         holder.btnRename.setOnClickListener { rename?.invoke(file) }
+        val print = onPrint
+        holder.btnPrint.visibility = if (print != null) View.VISIBLE else View.GONE
+        holder.btnPrint.setOnClickListener { print?.invoke(file) }
     }
 
     override fun getItemCount(): Int = items.size

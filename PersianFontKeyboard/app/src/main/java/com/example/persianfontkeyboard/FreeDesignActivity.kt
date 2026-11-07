@@ -219,6 +219,7 @@ class FreeDesignActivity : AppCompatActivity() {
             galleryLauncher.launch(Intent(this, FreeDesignGalleryActivity::class.java))
         }
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareLastOrPrompt() }
+        findViewById<ImageButton>(R.id.btnPrintDesign).setOnClickListener { printDesign() }
 
         handwritingMode = intent.hasExtra(EXTRA_HANDWRITING_WORD)
         if (handwritingMode) {
@@ -266,6 +267,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .add(FreeDesignTopBar.Item("send_handwriting", "ارسال دست‌خط به واژه با دست‌خط",
                 findViewById(R.id.btnSendHandwriting), 95) { handwritingMode })
             .add(FreeDesignTopBar.Item("share", "اشتراک", findViewById(R.id.btnShare), 70))
+            .add(FreeDesignTopBar.Item("print", "چاپ", findViewById(R.id.btnPrintDesign), 75))
             .add(FreeDesignTopBar.Item("gallery", "طراحی‌های ذخیره‌شده", findViewById(R.id.btnGallery), 60))
             .add(FreeDesignTopBar.Item("toggle_controls", "نمایش یا مخفی کردن ابزارهای طراحی",
                 findViewById(R.id.btnToggleFreeDesignControls), 50))
@@ -2937,7 +2939,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setMessage("${file.name}\nدر $where هم دیده می‌شود.")
             .setPositiveButton("اشتراک‌گذاری") { _, _ -> shareFile(file) }
             .setNeutralButton("ذخیره در گالری گوشی") { _, _ -> saveToPhone(file) }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton("چاپ") { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file) }
             .show()
     }
 
@@ -2985,6 +2987,24 @@ class FreeDesignActivity : AppCompatActivity() {
             setTextColor(color(R.attr.appText))
         })
         return AlertDialog.Builder(this).setView(box).setCancelable(false).show()
+    }
+
+    /** چاپ طراحی فعلی (بدون نیاز به ذخیره‌کردن). */
+    private fun printDesign() {
+        if (!canvasReady()) return
+        stopPlay()
+        val loading = progress("در حال آماده‌سازی چاپ…")
+        thread {
+            try {
+                val b = canvas.renderFinal(1f)
+                runOnUiThread {
+                    loading.dismiss()
+                    if (!isFinishing && !isDestroyed) com.example.persianfontkeyboard.print.PrintHelper.onPrintBitmapClicked(this, b, "طراحی آزاد")
+                }
+            } catch (e: Exception) {
+                runOnUiThread { exportFailed(loading, e.message ?: "آماده‌سازی چاپ ناموفق بود") }
+            }
+        }
     }
 
     private fun shareLastOrPrompt() {

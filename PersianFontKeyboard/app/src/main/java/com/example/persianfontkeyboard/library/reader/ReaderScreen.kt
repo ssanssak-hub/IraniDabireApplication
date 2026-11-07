@@ -61,6 +61,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.print.PrintHelper
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,6 +108,7 @@ private fun ReaderContent(
     val color by vm.color.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val localCtx = LocalContext.current
 
     // باز کردن مجدد: همان صفحه‌ای که آخرین بار بسته شده (rememberPagerState هنگام چرخش صفحه هم حفظش می‌کند)
     val pagerState = rememberPagerState(
@@ -169,6 +174,13 @@ private fun ReaderContent(
                     }
                 },
                 actions = {
+                    // چاپ این PDF با «سامانه چاپگری» (چاپ سریع یا تنظیمات پیشرفته)
+                    IconButton(onClick = {
+                        val act = findHostActivity(localCtx)
+                        if (act != null) PrintHelper.onPrintFileClicked(act, java.io.File(pdf.filePath), pdf.name)
+                    }) {
+                        Icon(painterResource(R.drawable.ic_print), contentDescription = "چاپ")
+                    }
                     // کوچک‌کردن PDF به پنجرهٔ شناور و قابل جابه‌جایی؛ با ضربدر خود پنجره بسته می‌شود
                     IconButton(onClick = onMinimize) {
                         MiniWindowIcon(tint = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -418,4 +430,14 @@ private fun MiniWindowIcon(tint: Color) {
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx())
         )
     }
+}
+
+
+private fun findHostActivity(ctx: android.content.Context): android.app.Activity? {
+    var c: android.content.Context? = ctx
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

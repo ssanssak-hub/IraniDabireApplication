@@ -678,7 +678,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 val file = File(dir, "dabireh_${script.name.lowercase(Locale.US)}_$stamp.pdf")
                 // نشانه‌های باستانی داخل متن (مثلاً در راهنمای پارسی باستان) با فونت پایهٔ برنامه کشیده می‌شوند
                 TablePdfExporter.export(spec, glyphTf, file) { AncientGlyphs.style(appCtx, it) { false } }
-                runOnUiThread { if (!isFinishing) sharePdf(file) }
+                runOnUiThread { if (!isFinishing) com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(this, file) { sharePdf(file) } }
             } catch (e: Exception) {
                 runOnUiThread {
                     if (!isFinishing) Toast.makeText(this, "ساخت PDF ناموفق بود", Toast.LENGTH_LONG).show()

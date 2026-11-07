@@ -1058,8 +1058,9 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     private fun showSavedDialog(file: File, mime: String, isSticker: Boolean) {
-        val items = if (isSticker) arrayOf("ارسال به عکس‌های دریافتی من", "اشتراک‌گذاری", "بستن")
+        val baseItems = if (isSticker) arrayOf("ارسال به عکس‌های دریافتی من", "اشتراک‌گذاری", "بستن")
         else arrayOf("ارسال به عکس‌های دریافتی من", "اشتراک‌گذاری", "ذخیره در گالری گوشی", "بستن")
+        val items = if (mime.startsWith("image/") || mime.startsWith("video/")) baseItems.dropLast(1).toTypedArray() + arrayOf("چاپ", "بستن") else baseItems
         AlertDialog.Builder(this)
             .setTitle(if (isSticker) "استیکر ذخیره شد" else "عکس ذخیره شد")
             .setMessage(file.name)
@@ -1067,6 +1068,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 when (items[which]) {
                     "ارسال به عکس‌های دریافتی من" -> sendToReceived(file)
                     "اشتراک‌گذاری" -> share(file, mime)
+                    "چاپ" -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file)
                     "ذخیره در گالری گوشی" -> saveToGallery(file, mime)
                 }
             }.show()

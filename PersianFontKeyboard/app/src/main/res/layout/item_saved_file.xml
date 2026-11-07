@@ -53,6 +53,16 @@
         android:contentDescription="اشتراک‌گذاری"/>
 
     <ImageButton
+        android:id="@+id/btnPrintFile"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="4dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_print"
+        android:tint="?attr/appText"
+        android:contentDescription="چاپ"/>
+
+    <ImageButton
         android:id="@+id/btnRenameFile"
         android:layout_width="36dp"
         android:layout_height="36dp"
