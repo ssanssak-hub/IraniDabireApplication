@@ -1,5 +1,4 @@
 name: Unzip Archive
-
 on:
   push:
     paths:
@@ -8,20 +7,21 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 jobs:
   unzip:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
       
-      - name: Extract ZIP files
+      - name: Unzip all zip files recursively
         run: |
+          # پیدا کردن تمام فایل‌های زیپ در تمام پوشه‌ها
           find . -name "*.zip" -type f | while read file; do
             echo "Extracting $file..."
+            # استخراج در همان مسیری که فایل زیپ قرار دارد
             unzip -o "$file" -d "$(dirname "$file")"
+            # حذف فایل زیپ بعد از استخراج
             rm "$file"
           done
           
