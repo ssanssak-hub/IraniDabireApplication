@@ -1,0 +1,184 @@
+name: Sync fonts to download repos
+
+# ═══════════════════════════════════════════════════════════════════
+#  همگام‌سازی فونت‌های اپلیکیشن با مخزن‌های دانلود
+#
+#  مقصدها (پوشهٔ fonts در هر دو):
+#    1) https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/tree/main/fonts
+#         ← مخزن عمومی؛ تنها آدرسی که خود اپلیکیشن فونت‌ها را از آن لیست/دانلود/آپدیت می‌کند
+#    2) https://github.com/ssanssak-hub/WebIraniDabire/tree/main/fonts
+#         ← مخزن خصوصیِ سایت؛ فقط فونت‌ها در آن ریخته می‌شود و اپلیکیشن به آن دسترسی ندارد
+#
+#  این فایل جایگزین مرحلهٔ «Sync fonts to WebIraniDabire repo» است که قبلاً داخل build.yml بود.
+#
+#  اجرا می‌شود وقتی:
+#    • فایلی در PersianFontKeyboard/app/src/main/assets/fonts تغییر کند (push روی main/master)
+#    • دستی از تب Actions (Run workflow)
+#
+#  Secretهای لازم (Settings ← Secrets and variables ← Actions):
+#    • WEB_REPO_TOKEN       : همان توکن قبلی؛ دسترسی Contents: write به WebIraniDabire
+#    • DOWNLOAD_REPO_TOKEN  : (اختیاری) توکن با دسترسی Contents: write به
+#                             Ancient-Iranian-script-download- (مخزن عمومی دانلود). اگر تعریف نشود، از
+#                             WEB_REPO_TOKEN استفاده می‌شود (به شرط اینکه به هر دو مخزن دسترسی داشته باشد).
+# ═══════════════════════════════════════════════════════════════════
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'PersianFontKeyboard/app/src/main/assets/fonts/**'
+      - '.github/workflows/sync-fonts.yml'
+      - '.github/scripts/generate_fonts_manifest.py'
+  workflow_dispatch:
+    inputs:
+      prune:
+        description: 'فونت‌هایی که در اپلیکیشن نیستند از مخزن مقصد حذف شوند؟ (true/false)'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: read
+
+# دو اجرای هم‌زمان روی هم commit نزنند
+concurrency:
+  group: sync-fonts
+  cancel-in-progress: false
+
+env:
+  FONTS_DIR: PersianFontKeyboard/app/src/main/assets/fonts
+  # true  = مخزن مقصد دقیقاً آینهٔ پوشهٔ fonts اپلیکیشن می‌شود (رفتار قبلی build.yml)
+  # false = فونت‌های اضافهٔ مخزن مقصد دست‌نخورده می‌مانند؛ اگر می‌خواهید در مخزن، فونت‌های
+  #         «فقط-دانلودی» داشته باشید که داخل APK نیستند، این را false کنید.
+  PRUNE_REMOTE: ${{ github.event.inputs.prune || 'true' }}
+
+jobs:
+  sync:
+    name: Sync → ${{ matrix.repo }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false          # خطا در یک مخزن، مخزن دیگر را متوقف نکند
+      matrix:
+        include:
+          - repo: ssanssak-hub/WebIraniDabire
+            branch: main
+            secret_kind: web
+          - repo: ssanssak-hub/Ancient-Iranian-script-download-
+            branch: main
+            secret_kind: download
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Collect app fonts
+        id: collect
+        run: |
+          if [ ! -d "$FONTS_DIR" ]; then
+            echo "❌ پوشه فونت پیدا نشد: $FONTS_DIR"
+            exit 1
+          fi
+
+          COUNT=$(find "$FONTS_DIR" -maxdepth 1 -type f \
+            \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" -o -iname "*.woff" -o -iname "*.woff2" \) | wc -l)
+
+          # محافظ: اگر پوشه خالی باشد و prune روشن باشد، کل فونت‌های مخزن مقصد پاک می‌شد.
+          if [ "$COUNT" -eq 0 ]; then
+            echo "❌ هیچ فونتی در $FONTS_DIR نیست؛ برای جلوگیری از پاک‌شدن مخزن مقصد، همگام‌سازی متوقف شد."
+            exit 1
+          fi
+
+          echo "📁 فونت‌های اپلیکیشن ($COUNT):"
+          find "$FONTS_DIR" -maxdepth 1 -type f \
+            \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" -o -iname "*.woff" -o -iname "*.woff2" \) \
+            -printf '  - %f\n' | sort
+          echo "COUNT=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Sync fonts to ${{ matrix.repo }}
+        env:
+          TARGET_REPO: ${{ matrix.repo }}
+          TARGET_BRANCH: ${{ matrix.branch }}
+          SECRET_KIND: ${{ matrix.secret_kind }}
+          WEB_REPO_TOKEN: ${{ secrets.WEB_REPO_TOKEN }}
+          DOWNLOAD_REPO_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
+          SRC_SHA: ${{ github.sha }}
+          SRC_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # انتخاب توکن مناسب برای این مخزن
+          TOKEN=""
+          if [ "$SECRET_KIND" = "download" ] && [ -n "${DOWNLOAD_REPO_TOKEN:-}" ]; then
+            TOKEN="$DOWNLOAD_REPO_TOKEN"
+          else
+            TOKEN="${WEB_REPO_TOKEN:-}"
+          fi
+          if [ -z "$TOKEN" ]; then
+            echo "❌ توکنی برای $TARGET_REPO تنظیم نشده (WEB_REPO_TOKEN / DOWNLOAD_REPO_TOKEN)."
+            exit 1
+          fi
+
+          SRC="$GITHUB_WORKSPACE/$FONTS_DIR"
+          WORK="$(mktemp -d)"
+
+          echo "⬇️  کلون مخزن مقصد: $TARGET_REPO ($TARGET_BRANCH)"
+          git clone --quiet --depth 1 --branch "$TARGET_BRANCH" \
+            "https://x-access-token:${TOKEN}@github.com/${TARGET_REPO}.git" "$WORK/repo"
+
+          cd "$WORK/repo"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p fonts
+
+          # ── ۱) حذف فونت‌های اضافه (فقط فایل‌های فونت؛ به فایل‌های دیگر دست نمی‌زنیم) ──
+          if [ "$PRUNE_REMOTE" = "true" ]; then
+            while IFS= read -r REMOTE_FILE; do
+              [ -z "$REMOTE_FILE" ] && continue
+              if [ ! -f "$SRC/$REMOTE_FILE" ]; then
+                echo "🗑️  حذف فونت اضافی از مقصد: $REMOTE_FILE"
+                git rm -q -f -- "fonts/$REMOTE_FILE"
+              fi
+            done < <(find fonts -maxdepth 1 -type f \
+                \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" -o -iname "*.woff" -o -iname "*.woff2" \) \
+                -printf '%f\n' | sort)
+          else
+            echo "ℹ️  PRUNE_REMOTE=false → فونت‌های اضافه در مقصد حذف نمی‌شوند"
+          fi
+
+          # ── ۲) کپی فونت‌های اپلیکیشن (جایگزین نسخهٔ قبلی هم‌نام) ──
+          mkdir -p fonts   # اگر git rm پوشه را خالی و حذف کرده باشد
+          find "$SRC" -maxdepth 1 -type f \
+            \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" -o -iname "*.woff" -o -iname "*.woff2" \) \
+            -exec cp -f {} fonts/ \;
+
+          # ── ۳) ساخت fonts-manifest.json (نام، نسخه، SHA-256، حجم) و fonts.json ──
+          python3 "$GITHUB_WORKSPACE/.github/scripts/generate_fonts_manifest.py" fonts
+
+          # ── ۴) commit و push فقط اگر چیزی تغییر کرده باشد ──
+          git add -A fonts
+          if git diff --cached --quiet; then
+            echo "✅ تغییری نیست؛ $TARGET_REPO از قبل به‌روز است."
+            echo "### $TARGET_REPO — بدون تغییر" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "📝 تغییرات:"
+          git diff --cached --stat
+
+          git commit -q -m "fonts: sync from ${SRC_REPO}@${SRC_SHA:0:7}"
+
+          for ATTEMPT in 1 2 3; do
+            if git push --quiet origin "HEAD:${TARGET_BRANCH}"; then
+              echo "🎉 همگام‌سازی $TARGET_REPO کامل شد"
+              {
+                echo "### $TARGET_REPO — به‌روز شد"
+                git diff --stat HEAD~1 HEAD | sed 's/^/    /'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه و تلاش دوباره..."
+            git pull --quiet --rebase origin "$TARGET_BRANCH" || true
+            sleep $((ATTEMPT * 5))
+          done
+
+          echo "❌ push به $TARGET_REPO انجام نشد."
+          exit 1
