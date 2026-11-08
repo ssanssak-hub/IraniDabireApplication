@@ -159,7 +159,7 @@ object FontResolver {
         return when {
             key == "system" -> Typeface.DEFAULT
             key.startsWith("asset:") -> cache[key] ?: try {
-                Typeface.createFromAsset(c.assets, "fonts/" + key.removePrefix("asset:")).also { cache[key] = it }
+                (FontManager.createTypefaceOrNull(c, key.removePrefix("asset:")) ?: throw IllegalStateException("font")).also { cache[key] = it }
             } catch (e: Exception) {
                 null
             }

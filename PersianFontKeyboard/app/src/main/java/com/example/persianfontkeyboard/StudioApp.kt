@@ -15,6 +15,8 @@ class StudioApp : Application() {
     override fun onCreate() {
         super.onCreate()
         StudioPlayback.install(this)
+        // بررسی دوره‌ایِ نسخهٔ جدید فونت‌ها (فقط اگر کاربر اعلان/دانلود خودکار را روشن کرده باشد)
+        FontUpdateScheduler.ensureScheduled(this)
         // همگام‌سازی خودکار «پی‌دی‌اف‌های ذخیره‌شده» با «فایل‌های من» (فرهنگ واژگان)
         com.example.persianfontkeyboard.library.sync.PdfSync.start(this)
     }

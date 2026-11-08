@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fontTypeface: Typeface
 
     private var currentFontFile: String = ""
+    /** شمارهٔ نسخهٔ فونتِ اعمال‌شده؛ با آپدیت فونت عوض می‌شود تا onResume دوباره اعمالش کند. */
+    private var appliedFontStamp: Long = 0L
 
     private var currentTextSizeSp: Float = 24f
     /** حالت تمرکز: نوار ابزارها مخفی می‌شوند ولی حذف نمی‌گردند. */
@@ -623,6 +625,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // فونت ممکن است از صفحهٔ «دانلود و به‌روزرسانی فونت» (یا اعلان) عوض یا آپدیت شده باشد
+        try {
+            val sel = FontManager.getSelectedFontFile(this)
+            if (sel != null && currentFontFile.isNotEmpty() &&
+                (sel != currentFontFile || FontManager.fontStamp(this, sel) != appliedFontStamp)
+            ) {
+                applyFont(sel)
+            }
+        } catch (_: Exception) {
+        }
         // اگر تنظیمات میانبرها یا آیتم‌های منو عوض شده باشد، نوارها به‌روز می‌شوند
         if (::shortcutTopBar.isInitialized) refreshShortcutBars()
         // همگام با کیبورد دیالوگ زیرنویس: اگر آنجا خط عوض شده باشد، اینجا هم همان انتخاب می‌شود
@@ -1869,6 +1881,8 @@ R.id.nav_backup ->
             }
         }
 
+        appliedFontStamp = FontManager.fontStamp(this, currentFontFile)
+
         editText.typeface = fontTypeface
         TextSettingsApplier.apply(editText, TextSettings.load(this))
 
@@ -1895,11 +1909,10 @@ R.id.nav_backup ->
                     try {
 
                         val bytes =
-                            assets.open(
-                                "fonts/$fileName"
-                            ).use {
-                                it.readBytes()
-                            }
+                            FontManager.readFontBytes(
+                                this,
+                                fileName
+                            )
 
                         FontUnicodeReader
                             .getSupportedCodePoints(

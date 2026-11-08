@@ -56,6 +56,19 @@
         android:textColor="?attr/appSecondaryText" />
 
     <ImageButton
+        android:id="@+id/btnUpdateFont"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_font_refresh"
+        android:tint="?attr/appSecondaryText"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:contentDescription="بررسی نسخهٔ جدید فونت" />
+
+    <ImageButton
         android:id="@+id/btnDeleteFont"
         android:layout_width="40dp"
         android:layout_height="40dp"

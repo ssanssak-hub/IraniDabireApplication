@@ -182,6 +182,11 @@
             android:label="۱۰۰ واژهٔ پهلوی در چهار دبیره" />
 
         <activity
+            android:name=".FontDownloadActivity"
+            android:exported="false"
+            android:label="دانلود و به‌روزرسانی فونت" />
+
+        <activity
             android:name=".QuizActivity"
             android:exported="false"
             android:label="کوییز و تمرین دبیره‌ها" />

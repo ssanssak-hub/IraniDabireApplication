@@ -13,7 +13,7 @@ import android.widget.TextView
 /** یک ردیف در فهرست فونت‌ها: یا عنوان بخش، یا یک فونت. */
 sealed class FontRow {
     data class Header(val title: String) : FontRow()
-    data class Item(val file: String, val custom: Boolean) : FontRow()
+    data class Item(val file: String, val custom: Boolean, val downloaded: Boolean = false) : FontRow()
 }
 
 /**
@@ -24,7 +24,8 @@ class FontListAdapter(
     private val context: Context,
     private var rows: List<FontRow>,
     private var selectedFile: String,
-    private val onDelete: (String) -> Unit
+    private val onDelete: (String) -> Unit,
+    private val onUpdate: (String) -> Unit = {}
 ) : BaseAdapter() {
 
     private val typefaceCache = HashMap<String, Typeface>()
@@ -73,16 +74,35 @@ class FontListAdapter(
         val badge = view.findViewById<TextView>(R.id.fontBadge)
         val radio = view.findViewById<RadioButton>(R.id.radioSelected)
         val delete = view.findViewById<ImageButton>(R.id.btnDeleteFont)
+        val update = view.findViewById<ImageButton>(R.id.btnUpdateFont)
 
         val tf = typefaceCache.getOrPut(row.file) { FontManager.createTypeface(context, row.file) }
         nameText.text = FontManager.displayName(row.file)
         nameText.typeface = tf
         sampleText.text = "نمونه متن ۱۲۳ — Sample Abc"
         sampleText.typeface = tf
-        badge.text = if (row.custom) "فونت من" else "همراه برنامه"
+        badge.text = when {
+            row.custom -> "فونت من"
+            row.downloaded -> "دانلودشده 🔒"
+            FontManager.hasUpdatedBundledVersion(context, row.file) -> "همراه برنامه (به‌روز)"
+            else -> "همراه برنامه"
+        }
         radio.isChecked = (row.file == selectedFile)
 
+        // بررسی/نصب نسخهٔ جدید: برای فونت‌های همراه برنامه و دانلودشده (نه فونت‌هایی که کاربر از گوشی آورده)
         if (row.custom) {
+            update.visibility = View.GONE
+            update.setOnClickListener(null)
+        } else {
+            update.visibility = View.VISIBLE
+            update.setColorFilter(
+                if (FontUpdateManager.hasUpdate(context, row.file)) android.graphics.Color.parseColor("#EF6C00")
+                else ThemeManager.themeColor(context, R.attr.appSecondaryText)
+            )
+            update.setOnClickListener { onUpdate(row.file) }
+        }
+
+        if (row.custom || row.downloaded) {
             delete.visibility = View.VISIBLE
             delete.setOnClickListener { onDelete(row.file) }
         } else {

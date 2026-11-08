@@ -842,7 +842,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private fun ancientFamilyIfNeeded(): String? {
         if (style.secondScript == null) return null
         return try {
-            val b = assets.open("fonts/${AncientGlyphs.BASE_FONT}").use { it.readBytes() }
+            val b = FontManager.readFontBytes(this, AncientGlyphs.BASE_FONT)
             val dir = File(filesDir, "ffmpeg_fonts").apply { mkdirs() }
             File(dir, AncientGlyphs.BASE_FONT).writeBytes(b)
             FontNameReader.readFamilyName(b) ?: AncientGlyphs.BASE_FONT.substringBeforeLast('.')

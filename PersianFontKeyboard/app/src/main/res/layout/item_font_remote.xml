@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="4dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <CheckBox
+            android:id="@+id/remoteCheck"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:focusable="false"
+            android:focusableInTouchMode="false" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/remoteName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="19sp"
+                android:textColor="?attr/appPrimary"
+                android:textDirection="rtl"
+                android:gravity="start"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/remoteSample"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="14sp"
+                android:textColor="?attr/appSecondaryText"
+                android:textDirection="rtl"
+                android:gravity="start"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/remoteMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="11sp"
+                android:textColor="?attr/appSecondaryText"
+                android:textDirection="rtl"
+                android:gravity="start" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/remoteStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="2dp">
+        <ImageButton
+            android:id="@+id/btnCheck"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/appSecondaryText"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:contentDescription="بررسی نسخهٔ جدید" />
+        <ImageButton
+            android:id="@+id/btnGet"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/appSecondaryText"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:contentDescription="دانلود یا به‌روزرسانی" />
+        <ImageButton
+            android:id="@+id/btnDefault"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/appSecondaryText"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:contentDescription="فونت پیش‌فرض" />
+        <ImageButton
+            android:id="@+id/btnNotify"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/appSecondaryText"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:contentDescription="اعلان نسخهٔ جدید" />
+        <ImageButton
+            android:id="@+id/btnAuto"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/appSecondaryText"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:contentDescription="دانلود خودکار" />
+        <ImageButton
+            android:id="@+id/btnRemove"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/appSecondaryText"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:contentDescription="حذف" />
+    </LinearLayout>
+</LinearLayout>

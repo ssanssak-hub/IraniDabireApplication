@@ -488,11 +488,9 @@ class ScriptConverterActivity : AppCompatActivity() {
     private fun loadTypeface(): Typeface {
         val names = listOfNotNull(FontManager.getSelectedFontFile(this), FALLBACK_FONT)
         for (name in names) {
-            try {
-                return Typeface.createFromAsset(assets, "fonts/$name")
-            } catch (_: Exception) {
-                // فونت بعدی را امتحان می‌کنیم
-            }
+            val tf = FontManager.createTypefaceOrNull(this, name)
+            if (tf != null) return tf
+            // فونت بعدی را امتحان می‌کنیم
         }
         return Typeface.DEFAULT
     }
@@ -521,7 +519,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val fontFile = FontManager.getSelectedFontFile(this) ?: FALLBACK_FONT
         Thread {
             val blocks = try {
-                val bytes = assets.open("fonts/$fontFile").use { it.readBytes() }
+                val bytes = FontManager.readFontBytes(this, fontFile)
                 val supported = FontUnicodeReader.getSupportedCodePoints(bytes)
                 selectedCoverage = supported
                 UnicodeScripts.buildScripts(supported)

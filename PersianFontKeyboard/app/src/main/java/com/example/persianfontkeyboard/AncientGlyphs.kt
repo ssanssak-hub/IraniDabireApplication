@@ -26,7 +26,7 @@ object AncientGlyphs {
     }
 
     fun baseTypeface(context: Context): Typeface? = try {
-        Typeface.createFromAsset(context.assets, "fonts/$BASE_FONT")
+        FontManager.createTypefaceOrNull(context, BASE_FONT) // نسخهٔ به‌روزشدهٔ دانلودی، وگرنه فایل داخل APK
     } catch (_: Exception) {
         null
     }

@@ -14,13 +14,17 @@ import java.util.Locale
 /**
  * مدیریت فونت‌ها.
  *
- * دو دستهٔ مستقل وجود دارد:
+ * سه دستهٔ مستقل وجود دارد:
  *  1) فونت‌های همراه برنامه (پوشهٔ assets/fonts): فونت پیش‌فرض برنامه که در بخش‌های زیادی استفاده می‌شود.
- *  2) فونت‌های کاربر (user_fonts در حافظهٔ خصوصی برنامه): فقط در «نوشتن روی عکس» و
+ *     این فونت‌ها قابل حذف یا ویرایش نیستند. اگر نسخهٔ جدیدشان از مخزن دانلود شود، نسخهٔ رمزنگاری‌شده
+ *     (SecureFontStore) به‌جای فایل داخل APK استفاده می‌شود و کاربر می‌تواند به نسخهٔ داخلی برگردد.
+ *  2) فونت‌های دانلودشده از مخزن (SecureFontStore): همیشه رمزنگاری‌شده؛ کاربر نمی‌تواند ویرایش یا
+ *     استخراجشان کند، فقط می‌تواند حذف یا (مثل فونت‌های همراه برنامه) به‌عنوان فونت پیش‌فرض انتخاب کند.
+ *  3) فونت‌های کاربر (user_fonts در حافظهٔ خصوصی برنامه): فقط در «نوشتن روی عکس» و
  *     «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند و ظاهر بقیهٔ برنامه را تغییر نمی‌دهند.
  *
  * دو انتخاب جدا ذخیره می‌شود:
- *  - [getSelectedFontFile]: فونت عمومی برنامه (فقط از فونت‌های همراه برنامه). فقط از منوی اصلی
+ *  - [getSelectedFontFile]: فونت عمومی برنامه (از فونت‌های همراه برنامه یا دانلودشده). فقط از منوی اصلی
  *    «افزودن و انتخاب فونت» تغییر می‌کند.
  *  - [getSelectedDesignFontFile]: فونت استودیوی عکس و فیلم/زیرنویس (می‌تواند فونت کاربر باشد).
  *    انتخاب فونت در این دو استودیو هرگز فونت عمومی برنامه را عوض نمی‌کند.
@@ -63,9 +67,36 @@ object FontManager {
             ?.sortedBy { displayName(it).lowercase(Locale.ROOT) }
             ?: emptyList()
 
-    /** همهٔ فونت‌های قابل‌استفاده در استودیوها: ابتدا فونت‌های برنامه، بعد فونت‌های کاربر. */
+    /**
+     * فونت‌های دانلودشده از مخزن که در فونت‌های همراه برنامه نیستند (فونت‌هایی که فقط نسخهٔ جدیدِ
+     * یک فونت همراه برنامه‌اند، اینجا نمی‌آیند؛ آن‌ها جزو فونت‌های همراه برنامه می‌مانند).
+     */
+    fun listDownloadedFonts(context: Context): List<String> {
+        val bundled = listBundledFonts(context)
+        return SecureFontStore.list(context)
+            .map { it.name }
+            .filter { n -> isFontName(n) && bundled.none { b -> b.equals(n, ignoreCase = true) } }
+            .sortedBy { displayName(it).lowercase(Locale.ROOT) }
+    }
+
+    /** نام دقیق فونت همراه برنامه که با این نام (بدون حساسیت به بزرگی/کوچکی) یکی است؛ وگرنه null. */
+    fun bundledNameFor(context: Context, name: String): String? =
+        listBundledFonts(context).firstOrNull { it.equals(name, ignoreCase = true) }
+
+    fun isBundledName(context: Context, name: String): Boolean = bundledNameFor(context, name) != null
+
+    fun isDownloadedFont(context: Context, name: String): Boolean =
+        listDownloadedFonts(context).contains(name)
+
+    /** آیا برای این فونت همراه برنامه، نسخهٔ جدیدتری دانلود و جایگزین شده است؟ */
+    fun hasUpdatedBundledVersion(context: Context, name: String): Boolean {
+        val b = bundledNameFor(context, name) ?: return false
+        return SecureFontStore.has(context, b)
+    }
+
+    /** همهٔ فونت‌های قابل‌استفاده در استودیوها: ابتدا فونت‌های برنامه، بعد دانلودشده‌ها، بعد فونت‌های کاربر. */
     fun listAvailableFonts(context: Context): List<String> =
-        (listBundledFonts(context) + listCustomFonts(context)).distinct()
+        (listBundledFonts(context) + listDownloadedFonts(context) + listCustomFonts(context)).distinct()
 
     private fun customDir(context: Context): File =
         File(context.filesDir, CUSTOM_DIR).apply { mkdirs() }
@@ -80,13 +111,19 @@ object FontManager {
     // ---------------------------------------------------------------------------------
 
     fun getDefaultFontFile(context: Context): String? =
-        listBundledFonts(context).firstOrNull() ?: listCustomFonts(context).firstOrNull()
+        listBundledFonts(context).firstOrNull()
+            ?: listDownloadedFonts(context).firstOrNull()
+            ?: listCustomFonts(context).firstOrNull()
 
-    /** فونت عمومی کیبورد و بخش‌های اصلی برنامه: فقط فونت‌های همراه برنامه. */
+    /** فونت عمومی کیبورد و بخش‌های اصلی برنامه: فونت همراه برنامه یا فونت دانلودشده از مخزن. */
     fun getSelectedFontFile(context: Context): String? {
         val bundled = listBundledFonts(context)
         val saved = prefs(context).getString(KEY_SELECTED_FONT, null)
-        return if (saved != null && bundled.contains(saved)) saved else bundled.firstOrNull()
+        if (saved != null) {
+            if (bundled.contains(saved)) return saved
+            if (listDownloadedFonts(context).contains(saved)) return saved
+        }
+        return bundled.firstOrNull() ?: listDownloadedFonts(context).firstOrNull()
     }
 
     /** فونت مستقل برای استودیوی عکس و استودیوی فیلم/زیرنویس. اگر فونت ذخیره‌شده حذف شده باشد، فونت پیش‌فرض برمی‌گردد. */
@@ -105,9 +142,9 @@ object FontManager {
         prefs(context).edit().putString(KEY_SELECTED_DESIGN_FONT, fileName).apply()
     }
 
-    /** ذخیرهٔ فونت عمومی برنامه؛ فقط فونت‌های همراه برنامه مجازند. */
+    /** ذخیرهٔ فونت عمومی برنامه؛ فقط فونت‌های همراه برنامه یا دانلودشده از مخزن مجازند. */
     fun saveGlobalFontFile(context: Context, fileName: String) {
-        if (!listBundledFonts(context).contains(fileName)) return
+        if (!listBundledFonts(context).contains(fileName) && !listDownloadedFonts(context).contains(fileName)) return
         prefs(context).edit()
             .putString(KEY_SELECTED_FONT, fileName)
             .putString(KEY_SELECTED_DESIGN_FONT, fileName)
@@ -131,7 +168,9 @@ object FontManager {
     }
 
     private fun fontExists(context: Context, name: String): Boolean =
-        isCustomFont(context, name) || listBundledFonts(context).contains(name)
+        isCustomFont(context, name) ||
+            listBundledFonts(context).contains(name) ||
+            listDownloadedFonts(context).contains(name)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -139,24 +178,54 @@ object FontManager {
     // ساخت Typeface و خواندن بایت‌ها
     // ---------------------------------------------------------------------------------
 
-    fun createTypeface(context: Context, fileName: String?): Typeface {
-        if (fileName.isNullOrBlank()) return Typeface.DEFAULT
+    fun createTypeface(context: Context, fileName: String?): Typeface =
+        createTypefaceOrNull(context, fileName) ?: Typeface.DEFAULT
+
+    /**
+     * مثل [createTypeface] ولی در شکست null می‌دهد (برای حلقه‌های «فونت بعدی را امتحان کن»).
+     * ترتیب منبع: فونت کاربر ← فونت رمزنگاری‌شدهٔ دانلودی (یا نسخهٔ به‌روزشدهٔ فونت داخلی) ← فایل داخل APK.
+     */
+    fun createTypefaceOrNull(context: Context, fileName: String?): Typeface? {
+        if (fileName.isNullOrBlank()) return null
         synchronized(typefaceCache) {
             typefaceCache[fileName]?.let { return it }
         }
-        val created: Typeface = try {
-            if (isCustomFont(context, fileName)) Typeface.createFromFile(File(customDir(context), fileName))
-            else Typeface.createFromAsset(context.assets, "$FONTS_DIR/$fileName")
+        val created: Typeface? = try {
+            when {
+                isCustomFont(context, fileName) -> Typeface.createFromFile(File(customDir(context), fileName))
+                SecureFontStore.has(context, fileName) -> SecureFontStore.typeface(context, fileName)
+                else -> Typeface.createFromAsset(context.assets, "$FONTS_DIR/$fileName")
+            }
         } catch (_: Exception) {
-            return Typeface.DEFAULT
+            null
         }
+        if (created == null) return null
         synchronized(typefaceCache) { typefaceCache[fileName] = created }
         return created
     }
 
+    /** بایت‌های فونت (برای خواندن حروف پشتیبانی‌شده، FFmpeg و ...). فونت دانلودی فقط در حافظه رمزگشایی می‌شود. */
     fun readFontBytes(context: Context, fileName: String): ByteArray =
-        if (isCustomFont(context, fileName)) File(customDir(context), fileName).readBytes()
-        else context.assets.open("$FONTS_DIR/$fileName").use { it.readBytes() }
+        when {
+            isCustomFont(context, fileName) -> File(customDir(context), fileName).readBytes()
+            SecureFontStore.has(context, fileName) -> SecureFontStore.readBytes(context, fileName)
+            else -> context.assets.open("$FONTS_DIR/$fileName").use { it.readBytes() }
+        }
+
+    /** بعد از نصب/آپدیت/حذف فونت صدا زده می‌شود تا Typefaceٔ قدیمیِ درون حافظه دور ریخته شود. */
+    fun evictTypeface(fileName: String) {
+        synchronized(typefaceCache) {
+            val stale = typefaceCache.keys.filter { k -> k.equals(fileName, ignoreCase = true) }
+            for (k in stale) typefaceCache.remove(k)
+        }
+        SecureFontStore.evict(fileName)
+    }
+
+    /** با هر نصب/آپدیتِ فونت عوض می‌شود؛ صفحه‌ها با مقایسهٔ آن می‌فهمند فونت را دوباره بارگذاری کنند. */
+    fun fontStamp(context: Context, fileName: String?): Long {
+        if (fileName.isNullOrBlank()) return 0L
+        return SecureFontStore.get(context, fileName)?.installedAt ?: 0L
+    }
 
     // ---------------------------------------------------------------------------------
     // افزودن و حذف فونت کاربر
@@ -298,6 +367,35 @@ object FontManager {
             }
         }
         return ok
+    }
+
+    /**
+     * حذف فونت دانلودشده. فونت‌های همراه برنامه هرگز با این تابع حذف نمی‌شوند (false برمی‌گردد).
+     * اگر فونت حذف‌شده، فونت انتخابی بود، انتخاب خودکار به فونت پیش‌فرض برمی‌گردد.
+     */
+    fun deleteDownloadedFont(context: Context, fileName: String): Boolean {
+        if (isBundledName(context, fileName)) return false
+        val removed = SecureFontStore.delete(context, fileName)
+        if (removed) {
+            evictTypeface(fileName)
+            val p = prefs(context)
+            val e = p.edit()
+            if (p.getString(KEY_SELECTED_FONT, null).equals(fileName, ignoreCase = true)) e.remove(KEY_SELECTED_FONT)
+            if (p.getString(KEY_SELECTED_DESIGN_FONT, null).equals(fileName, ignoreCase = true)) e.remove(KEY_SELECTED_DESIGN_FONT)
+            e.apply()
+        }
+        return removed
+    }
+
+    /**
+     * برای فونت همراه برنامه: نسخهٔ دانلودشده را کنار می‌گذارد و به نسخهٔ داخل APK برمی‌گردد.
+     * خود فونت همراه برنامه حذف نمی‌شود (اصلاً قابل‌حذف نیست).
+     */
+    fun revertToBundledVersion(context: Context, fileName: String): Boolean {
+        val bundledName = bundledNameFor(context, fileName) ?: return false
+        val removed = SecureFontStore.delete(context, bundledName)
+        if (removed) evictTypeface(bundledName)
+        return removed
     }
 
     // ---------------------------------------------------------------------------------

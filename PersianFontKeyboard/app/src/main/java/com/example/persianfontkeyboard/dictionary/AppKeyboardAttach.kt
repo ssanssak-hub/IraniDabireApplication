@@ -105,7 +105,7 @@ class AppKeyboardAttach(
         val fontFile = FontManager.getSelectedFontFile(act) ?: FontManager.getDefaultFontFile(act)
         Thread {
             val scripts = try {
-                val bytes = if (fontFile != null) act.assets.open("fonts/$fontFile").use { it.readBytes() } else ByteArray(0)
+                val bytes = if (fontFile != null) FontManager.readFontBytes(act, fontFile) else ByteArray(0)
                 UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
             } catch (_: Exception) {
                 emptyList()

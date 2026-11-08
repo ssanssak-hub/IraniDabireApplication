@@ -1279,7 +1279,7 @@ class FreeDesignActivity : AppCompatActivity() {
             var blocks: List<ScriptBlock> = emptyList()
             for (name in fontNames) {
                 try {
-                    val bytes = assets.open("fonts/$name").use { it.readBytes() }
+                    val bytes = FontManager.readFontBytes(this, name)
                     blocks = UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
                     if (blocks.isNotEmpty()) break
                 } catch (_: Exception) {

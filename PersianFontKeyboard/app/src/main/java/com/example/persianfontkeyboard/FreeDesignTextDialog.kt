@@ -29,9 +29,8 @@ object FreeDesignTextDialog {
             FontManager.getDefaultFontFile(context)
         ).distinct()
         for (file in files) {
-            try {
-                return Typeface.createFromAsset(context.assets, "fonts/$file")
-            } catch (_: Exception) { }
+            val tf = FontManager.createTypefaceOrNull(context, file)
+            if (tf != null) return tf
         }
         return Typeface.DEFAULT
     }
@@ -163,7 +162,7 @@ object FreeDesignTextDialog {
         Thread {
             val scripts = try {
                 val bytes = if (fontFile != null) {
-                    activity.assets.open("fonts/$fontFile").use { it.readBytes() }
+                    FontManager.readFontBytes(activity, fontFile)
                 } else ByteArray(0)
                 UnicodeScripts.buildScripts(FontUnicodeReader.getSupportedCodePoints(bytes))
             } catch (_: Exception) {

@@ -67,7 +67,7 @@ class QuizActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         glyphTypeface = try {
-            Typeface.createFromAsset(assets, "fonts/${AncientGlyphs.BASE_FONT}")
+            FontManager.createTypefaceOrNull(this, AncientGlyphs.BASE_FONT) ?: Typeface.DEFAULT
         } catch (_: Exception) {
             Typeface.DEFAULT
         }

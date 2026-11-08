@@ -96,7 +96,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         glyphTypeface = try {
-            Typeface.createFromAsset(assets, "fonts/irani_dAbirI.ttf")
+            FontManager.createTypefaceOrNull(this, AncientGlyphs.BASE_FONT) ?: Typeface.DEFAULT
         } catch (_: Exception) {
             Typeface.DEFAULT
         }
