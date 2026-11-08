@@ -118,7 +118,7 @@ class WordAdapter(
 
         /** آیکون ارسال نظر برای واژه. */
         fun commentView() = TextView(ctx).apply {
-            text = "💬"
+            this.text = "💬"   // «this» لازم است؛ وگرنه به متغیر محلی text (رنگ، Int) اشاره می‌کند
             textSize = 18f
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(4), dp(6), dp(4))
