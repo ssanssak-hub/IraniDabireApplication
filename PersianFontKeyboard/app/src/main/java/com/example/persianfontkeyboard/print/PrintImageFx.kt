@@ -20,16 +20,39 @@ object PrintImageFx {
             s.brightness != 0 || s.contrast != 0 || s.saturation != 0 ||
             hasCal(s) || s.colorMode != ColorMode.COLOR
 
-    fun hasCal(s: PrintSettings): Boolean = s.calR != 0 || s.calG != 0 || s.calB != 0 || s.calGamma != 0
+    private val IDENTITY_CURVE = intArrayOf(0, 64, 128, 192, 255)
+
+    fun hasCurve(s: PrintSettings): Boolean {
+        val c = s.curvePts
+        return c != null && c.size == 5 && !c.contentEquals(IDENTITY_CURVE)
+    }
+
+    fun hasCal(s: PrintSettings): Boolean = s.calR != 0 || s.calG != 0 || s.calB != 0 || s.calGamma != 0 || hasCurve(s)
+
+    /** منحنی اصلی: درون‌یابی خطی بین ۵ نقطهٔ کنترل. */
+    private fun curveAt(c: IntArray, v255: Float): Float {
+        val xs = floatArrayOf(0f, 64f, 128f, 192f, 255f)
+        val x = v255.coerceIn(0f, 255f)
+        for (i in 0 until 4) {
+            if (x <= xs[i + 1]) {
+                val t = (x - xs[i]) / (xs[i + 1] - xs[i])
+                return c[i] + (c[i + 1] - c[i]) * t
+            }
+        }
+        return c[4].toFloat()
+    }
 
     /** منحنی رنگ: گاما + بهرهٔ هر کانال (برای اصلاح زردی/سرخی و … چاپگر). */
     private fun applyCurves(bmp: Bitmap, s: PrintSettings) {
         val ex = Math.pow(2.0, -s.calGamma / 50.0)
         val gains = floatArrayOf(1f + s.calR / 100f, 1f + s.calG / 100f, 1f + s.calB / 100f)
         val lut = Array(3) { IntArray(256) }
+        val curve = if (hasCurve(s)) s.curvePts else null
         for (ch in 0 until 3) {
             for (i in 0 until 256) {
-                val v = Math.pow(i / 255.0, ex).toFloat() * gains[ch]
+                var v = Math.pow(i / 255.0, ex).toFloat()
+                if (curve != null) v = curveAt(curve, v * 255f) / 255f
+                v *= gains[ch]
                 lut[ch][i] = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
             }
         }

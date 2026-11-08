@@ -42,7 +42,7 @@ object PrintHelper {
             OrientationMode.LANDSCAPE -> true
             OrientationMode.AUTO -> when {
                 s.layout == SheetLayout.BOOKLET || s.layout == SheetLayout.UP2 -> true
-                s.posterCols * s.posterRows > 1 -> false
+                s.posterCols * s.posterRows > 1 || s.layout == SheetLayout.FIXED -> false
                 else -> firstAspect > 1.02f
             }
         }
@@ -127,6 +127,7 @@ object PrintHelper {
             PrintStore.addHistory(activity, title, PrintKind.D2, "${s.paper.title} · ${s.colorMode.title} · ${s.quality.dpi}dpi")
             true
         } catch (e: Exception) {
+            PrintLog.e(activity, "printSource", e, null, s)
             Toast.makeText(activity, "چاپ شروع نشد: ${e.message}", Toast.LENGTH_LONG).show()
             try { src.close() } catch (_: Exception) {}
             false
@@ -148,6 +149,7 @@ object PrintHelper {
             PrintStore.addHistory(activity, title, PrintKind.D1, "${l.kind.title} · ${l.items().size} برچسب")
             true
         } catch (e: Exception) {
+            PrintLog.e(activity, "printLabels", e, null, null)
             Toast.makeText(activity, "چاپ شروع نشد: ${e.message}", Toast.LENGTH_LONG).show()
             false
         }
@@ -305,8 +307,43 @@ object PrintHelper {
             .show()
     }
 
+    private fun duplexKey(ctx: Context): String = "duplex_choice_" + (PrintProfiles.active(ctx) ?: "default")
+
+    /** ۰..۳ یا -۱ اگر هنوز یاد گرفته نشده. */
+    private fun savedDuplexChoice(ctx: Context): Int =
+        ctx.getSharedPreferences("print_system_prefs", Context.MODE_PRIVATE).getInt(duplexKey(ctx), -1)
+
+    private fun saveDuplexChoice(ctx: Context, v: Int) {
+        ctx.getSharedPreferences("print_system_prefs", Context.MODE_PRIVATE).edit().putInt(duplexKey(ctx), v).apply()
+    }
+
+    private val DUPLEX_ITEMS = arrayOf(
+        "لبهٔ بلند — ترتیب معکوس (معمول‌ترین)",
+        "لبهٔ بلند — ترتیب مستقیم",
+        "لبهٔ کوتاه (تقویم‌وار) — ترتیب معکوس",
+        "لبهٔ کوتاه (تقویم‌وار) — ترتیب مستقیم"
+    )
+
+    private fun askDuplexFeedback(activity: Activity, which: Int) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        AlertDialog.Builder(activity)
+            .setTitle("نتیجهٔ چاپ دورو چطور بود؟")
+            .setMessage("پاسخ شما ذخیره می‌شود تا دفعهٔ بعد برای همین چاپگر خودکار درست انتخاب شود.")
+            .setItems(arrayOf("درست بود", "ترتیب صفحه‌ها برعکس شد", "پشت برگه‌ها سر و ته (وارونه) شد", "هر دو مشکل بود")) { _, r ->
+                var rev = which % 2 == 0
+                var short = which >= 2
+                if (r == 1 || r == 3) rev = !rev
+                if (r == 2 || r == 3) short = !short
+                saveDuplexChoice(activity, (if (short) 2 else 0) + (if (rev) 0 else 1))
+                Toast.makeText(activity, "ذخیره شد؛ دفعهٔ بعد خودکار اعمال می‌شود", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("بی‌خیال", null)
+            .show()
+    }
+
     /**
      * ویزارد چاپ دورو دستی: اول صفحه‌های فرد، بعد راهنما برای برگرداندن برگه‌ها و چاپ صفحه‌های زوج.
+     * ترتیب و لبهٔ صحافی از دفعهٔ قبل یاد گرفته می‌شود (برای هر چاپگر جدا).
      */
     fun printManualDuplex(activity: Activity, makeSrc: () -> PageSource, s: PrintSettings, title: String, isPhoto: Boolean) {
         val s1 = s.copy()
@@ -319,30 +356,82 @@ object PrintHelper {
         }
         printSource(activity, src1, s1, "$title (مرحلهٔ ۱: صفحه‌های فرد)", isPhoto, makeSrc) {
             if (activity.isFinishing || activity.isDestroyed) return@printSource
-            val items = arrayOf(
-                "لبهٔ بلند — ترتیب معکوس (معمول‌ترین)",
-                "لبهٔ بلند — ترتیب مستقیم",
-                "لبهٔ کوتاه (تقویم‌وار) — ترتیب معکوس",
-                "لبهٔ کوتاه (تقویم‌وار) — ترتیب مستقیم"
-            )
-            AlertDialog.Builder(activity)
-                .setTitle("مرحلهٔ ۲ از ۲ — صفحه‌های زوج")
-                .setMessage("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید. (اگر چاپگر برگه‌ها را وارونه خارج می‌کند، «معکوس» درست است.)")
-                .setItems(items) { _, which ->
-                    val s2 = s.copy()
-                    s2.pageSel = PageSel.EVEN
-                    s2.reverse = (which == 0 || which == 2)
-                    s2.vectorPassThrough = false
-                    s2.duplex = DuplexChoice.NONE
-                    if (which >= 2) s2.rotateDeg = (((s.rotateDeg % 360) + 360) % 360 + 180) % 360
+            fun step2(which: Int) {
+                val s2 = s.copy()
+                s2.pageSel = PageSel.EVEN
+                s2.reverse = (which % 2 == 0)
+                s2.vectorPassThrough = false
+                s2.duplex = DuplexChoice.NONE
+                if (which >= 2) s2.rotateDeg = (((s.rotateDeg % 360) + 360) % 360 + 180) % 360
+                try {
+                    printSource(activity, makeSrc(), s2, "$title (مرحلهٔ ۲: صفحه‌های زوج)", isPhoto, makeSrc) { askDuplexFeedback(activity, which) }
+                } catch (e: Exception) {
+                    PrintLog.e(activity, "manualDuplex", e, null, s)
+                    Toast.makeText(activity, e.message ?: "چاپ ممکن نشد", Toast.LENGTH_LONG).show()
+                }
+            }
+            fun chooser() {
+                AlertDialog.Builder(activity)
+                    .setTitle("مرحلهٔ ۲ از ۲ — صفحه‌های زوج")
+                    .setMessage("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید.")
+                    .setItems(DUPLEX_ITEMS) { _, which -> step2(which) }
+                    .setNegativeButton("انصراف", null)
+                    .show()
+            }
+            val saved = savedDuplexChoice(activity)
+            if (saved in 0..3) {
+                AlertDialog.Builder(activity)
+                    .setTitle("مرحلهٔ ۲ از ۲ — صفحه‌های زوج")
+                    .setMessage("برگه‌ها را برگردانید و دوباره در سینی بگذارید.\n\nبر اساس تجربهٔ دفعهٔ قبل با این چاپگر: ${DUPLEX_ITEMS[saved]}")
+                    .setPositiveButton("ادامه با همین") { _, _ -> step2(saved) }
+                    .setNeutralButton("تغییر") { _, _ -> chooser() }
+                    .setNegativeButton("انصراف", null)
+                    .show()
+            } else {
+                chooser()
+            }
+        }
+    }
+
+    private var webHolder: android.webkit.WebView? = null
+
+    /** چاپ یک صفحهٔ وب با موتور چاپ خود WebView (متن و چیدمان صفحه حفظ می‌شود). */
+    fun printWeb(activity: Activity, urlIn: String, s: PrintSettings, title: String): Boolean {
+        var url = urlIn.trim()
+        if (url.isEmpty()) {
+            Toast.makeText(activity, "نشانی صفحه را وارد کنید", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
+        val finalUrl = url
+        return try {
+            val wv = android.webkit.WebView(activity)
+            webHolder = wv
+            wv.settings.javaScriptEnabled = true
+            wv.settings.domStorageEnabled = true
+            Toast.makeText(activity, "در حال بارگذاری صفحه…", Toast.LENGTH_SHORT).show()
+            var printed = false
+            wv.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(view: android.webkit.WebView, u: String?) {
+                    if (printed) return
+                    printed = true
                     try {
-                        printSource(activity, makeSrc(), s2, "$title (مرحلهٔ ۲: صفحه‌های زوج)", isPhoto, makeSrc)
+                        val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                        val job = pm.print(title, view.createPrintDocumentAdapter(title), attributes2D(s, 0.7f))
+                        PrintJobTracker.track(job, title, PrintKind.D2) { act -> printWeb(act, finalUrl, s, title) }
+                        PrintStore.addHistory(activity, title, PrintKind.D2, "صفحهٔ وب · ${s.paper.title}")
                     } catch (e: Exception) {
-                        Toast.makeText(activity, e.message ?: "چاپ ممکن نشد", Toast.LENGTH_LONG).show()
+                        PrintLog.e(activity, "printWeb", e, null, s)
+                        Toast.makeText(activity, "چاپ صفحهٔ وب شروع نشد: ${e.message}", Toast.LENGTH_LONG).show()
                     }
                 }
-                .setNegativeButton("انصراف", null)
-                .show()
+            }
+            wv.loadUrl(finalUrl)
+            true
+        } catch (e: Exception) {
+            PrintLog.e(activity, "printWeb", e, null, s)
+            Toast.makeText(activity, "صفحهٔ وب باز نشد", Toast.LENGTH_LONG).show()
+            false
         }
     }
 

@@ -43,6 +43,7 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -524,6 +525,34 @@ class TestPageSource : PageSource {
     }
 }
 
+/** تفسیر محدودهٔ صفحه‌ها («۱-۳، ۵، ۷-۹») — جدا نوشته شده تا قابل تست باشد. */
+object PageRanges {
+    fun parse(text: String, n: Int): List<Int> {
+        if (text.isBlank()) return (0 until n).toList()
+        val set = java.util.TreeSet<Int>()
+        val norm = text.replace('،', ',').replace('؛', ',').replace(';', ',').replace('–', '-').replace('—', '-')
+            .replace('۰', '0').replace('۱', '1').replace('۲', '2').replace('۳', '3').replace('۴', '4')
+            .replace('۵', '5').replace('۶', '6').replace('۷', '7').replace('۸', '8').replace('۹', '9')
+        for (tok in norm.split(',')) {
+            val t = tok.trim()
+            if (t.isEmpty()) continue
+            val dash = t.indexOf('-')
+            try {
+                if (dash > 0) {
+                    val a = t.substring(0, dash).trim().toInt()
+                    val b = t.substring(dash + 1).trim().toInt()
+                    for (p in min(a, b)..max(a, b)) if (p in 1..n) set.add(p - 1)
+                } else {
+                    val p = t.toInt()
+                    if (p in 1..n) set.add(p - 1)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return set.toList()
+    }
+}
+
 // =====================================================================================
 //  رندرر برگه‌ها
 // =====================================================================================
@@ -587,35 +616,10 @@ class RasterSheetRenderer(
         SheetLayout.UP9 -> intArrayOf(3, 3)
         SheetLayout.UP16 -> intArrayOf(4, 4)
         SheetLayout.BOOKLET -> intArrayOf(2, 1)
+        SheetLayout.FIXED -> intArrayOf(1, 1)
     }
 
-    /** «۱-۳، ۵، ۷-۹» → فهرست اندیس‌های صفر‌مبنا (مرتب و بدون تکرار). */
-    private fun parseRange(text: String, n: Int): List<Int> {
-        if (text.isBlank()) return (0 until n).toList()
-        val set = java.util.TreeSet<Int>()
-        val norm = text.replace('،', ',').replace('؛', ',').replace(';', ',').replace('–', '-').replace('—', '-')
-            .replace('۰', '0').replace('۱', '1').replace('۲', '2').replace('۳', '3').replace('۴', '4')
-            .replace('۵', '5').replace('۶', '6').replace('۷', '7').replace('۸', '8').replace('۹', '9')
-        for (tok in norm.split(',')) {
-            val t = tok.trim()
-            if (t.isEmpty()) continue
-            val dash = t.indexOf('-')
-            try {
-                if (dash > 0) {
-                    val a = t.substring(0, dash).trim().toInt()
-                    val b = t.substring(dash + 1).trim().toInt()
-                    val lo = min(a, b)
-                    val hi = max(a, b)
-                    for (p in lo..hi) if (p in 1..n) set.add(p - 1)
-                } else {
-                    val p = t.toInt()
-                    if (p in 1..n) set.add(p - 1)
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return set.toList()
-    }
+    private fun parseRange(text: String, n: Int): List<Int> = PageRanges.parse(text, n)
 
     private fun pageOrder(n: Int): List<Int> {
         var l = parseRange(s.rangeText, n)
@@ -625,6 +629,12 @@ class RasterSheetRenderer(
             PageSel.EVEN -> l.filter { (it + 1) % 2 == 0 }
         }
         if (s.reverse) l = l.reversed()
+        if (s.repeatEach > 1) {
+            val rep = s.repeatEach.coerceIn(1, 200)
+            val out = ArrayList<Int>(l.size * rep)
+            for (p in l) for (k in 0 until rep) out.add(p)
+            l = out
+        }
         return l
     }
 
@@ -636,6 +646,13 @@ class RasterSheetRenderer(
         val g = gridFor(landscape)
         gridCols = g[0]
         gridRows = g[1]
+        if (s.layout == SheetLayout.FIXED) {
+            val gp = mm(s.cellGapMm.coerceIn(0f, 30f))
+            val cwF = mm(s.fixedWmm.coerceIn(10f, 400f))
+            val chF = mm(s.fixedHmm.coerceIn(10f, 400f))
+            gridCols = max(1, floor((content.width() + gp) / (cwF + gp)).toInt())
+            gridRows = max(1, floor((content.height() + gp) / (chF + gp)).toInt())
+        }
         val out = ArrayList<Sheet>()
         when {
             s.layout == SheetLayout.BOOKLET -> {
@@ -663,7 +680,7 @@ class RasterSheetRenderer(
                 }
             }
             else -> {
-                val per = s.layout.perSheet
+                val per = if (s.layout == SheetLayout.FIXED) gridCols * gridRows else s.layout.perSheet
                 var i = 0
                 while (i < order.size) {
                     val cells = ArrayList<Cell?>()
@@ -686,9 +703,11 @@ class RasterSheetRenderer(
         val cols = gridCols
         val rows = gridRows
         val multi = cols * rows > 1
-        val gap = if (multi) mm(s.cellGapMm.coerceIn(0f, 30f)) else 0f
-        val cw = (content.width() - gap * (cols - 1)) / cols
-        val ch = (content.height() - gap * (rows - 1)) / rows
+        val fixed = s.layout == SheetLayout.FIXED
+        val gap = if (multi || fixed) mm(s.cellGapMm.coerceIn(0f, 30f)) else 0f
+        val cw = if (fixed) mm(s.fixedWmm.coerceIn(10f, 400f)) else (content.width() - gap * (cols - 1)) / cols
+        val ch = if (fixed) mm(s.fixedHmm.coerceIn(10f, 400f)) else (content.height() - gap * (rows - 1)) / rows
+        val blockLeft = if (fixed) content.left + (content.width() - (cols * cw + (cols - 1) * gap)) / 2f else content.left
         val border = Paint()
         border.style = Paint.Style.STROKE
         border.strokeWidth = 0.5f
@@ -698,7 +717,7 @@ class RasterSheetRenderer(
             if (cancelled()) return
             val c = i % cols
             val r = i / cols
-            val x = content.left + c * (cw + gap)
+            val x = blockLeft + c * (cw + gap)
             val y = content.top + r * (ch + gap)
             val rect = RectF(x, y, x + cw, y + ch)
             drawCell(canvas, cell, rect)
@@ -1067,6 +1086,7 @@ class SheetPrintAdapter(
                     }
                 }
             } catch (e: Throwable) {
+                PrintLog.e(ctx, "onLayout", e)
                 handler.post { callback.onLayoutFailed("آماده‌سازی چاپ ناموفق بود: ${e.message}") }
             }
         }
@@ -1141,6 +1161,7 @@ class SheetPrintAdapter(
                     handler.post { callback.onWriteFinished(out.toTypedArray()) }
                 }
             } catch (t: Throwable) {
+                PrintLog.e(ctx, "onWrite", t)
                 handler.post { callback.onWriteFailed("ساخت صفحه‌های چاپ ناموفق بود: ${t.message}") }
             } finally {
                 try { doc.close() } catch (_: Exception) {}

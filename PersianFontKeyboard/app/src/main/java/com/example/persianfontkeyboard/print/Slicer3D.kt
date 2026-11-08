@@ -30,18 +30,21 @@ class SliceResult(
     val preview: List<PreviewLayer>,
     val bedX: Float,
     val bedY: Float,
-    val warnings: List<String>
+    val warnings: List<String>,
+    /** زمان و فیلامنت تجمعی (mm) در پایان هر لایه — برای نمودار مصرف */
+    val layerSeconds: DoubleArray,
+    val layerFilamentMm: DoubleArray
 )
 
 class SliceCancelled : Exception("لغو شد")
 
 /**
  * اسلایسر داخلی (ساده و قابل‌اتکا): دیواره‌ها، پرکنندهٔ خطی/شبکه‌ای، سقف و کف جامد، دورخط/لبه، پس‌کشی و Z-hop.
- * محدودیت‌ها: ساپورت و رفت (Raft) ندارد؛ الگوهای gyroid/لانه‌زنبوری/لایتنینگ با نزدیک‌ترین الگوی خطی جایگزین می‌شوند.
+ * ساپورت ساده دارد (خطوط شبکه‌ای زیر بیرون‌زدگی)؛ رفت (Raft) ندارد؛ الگوهای gyroid/لانه‌زنبوری/لایتنینگ با نزدیک‌ترین الگوی خطی جایگزین می‌شوند.
  */
 object Slicer3D {
 
-    private class LayerGeo(val outlines: List<FloatArray>, val walls: List<List<FloatArray>>, val boundary: List<FloatArray>, val mask: BitSet?)
+    private class LayerGeo(val outlines: List<FloatArray>, val walls: List<List<FloatArray>>, val boundary: List<FloatArray>, val mask: BitSet?, val omask: BitSet?)
 
     // ---------------------------------------------------------------- هندسهٔ کمکی
 
@@ -401,6 +404,27 @@ object Slicer3D {
         val walls = s.walls.coerceIn(0, 12)
         val geos = arrayOfNulls<LayerGeo>(nL)
         val openCount = intArrayOf(0)
+        val supportOn = s.support != SupportMode.NONE
+
+        fun fillMask(loops: List<FloatArray>): BitSet {
+            val m = BitSet(mw * mh)
+            if (loops.isEmpty()) return m
+            val cr = crossings(loops, my0 + 0.5f * cell, cell, mh)
+            for (r in 0 until mh) {
+                val arr = cr[r].toArray()
+                arr.sort()
+                var q = 0
+                while (q + 1 < arr.size) {
+                    var c0 = ceil((arr[q] - mx0) / cell - 0.5f).toInt()
+                    var c1 = floor((arr[q + 1] - mx0) / cell - 0.5f).toInt()
+                    if (c0 < 0) c0 = 0
+                    if (c1 > mw - 1) c1 = mw - 1
+                    if (c1 >= c0) m.set(r * mw + c0, r * mw + c1 + 1)
+                    q += 2
+                }
+            }
+            return m
+        }
 
         // ---- مرحلهٔ ۱: برش، حلقه‌ها، دیواره‌ها، ماسک
         for (k in 0 until nL) {
@@ -461,25 +485,9 @@ object Slicer3D {
                 val b = if (walls == 0) o else offsetLoop(o, walls * lineW - 0.15f * lineW)
                 if (b != null) boundary.add(b)
             }
-            // ماسک ناحیهٔ داخلی
-            val mask = BitSet(mw * mh)
-            if (boundary.isNotEmpty()) {
-                val cr = crossings(boundary, my0 + 0.5f * cell, cell, mh)
-                for (r in 0 until mh) {
-                    val arr = cr[r].toArray()
-                    arr.sort()
-                    var q = 0
-                    while (q + 1 < arr.size) {
-                        var c0 = ceil((arr[q] - mx0) / cell - 0.5f).toInt()
-                        var c1 = floor((arr[q + 1] - mx0) / cell - 0.5f).toInt()
-                        if (c0 < 0) c0 = 0
-                        if (c1 > mw - 1) c1 = mw - 1
-                        if (c1 >= c0) mask.set(r * mw + c0, r * mw + c1 + 1)
-                        q += 2
-                    }
-                }
-            }
-            geos[k] = LayerGeo(outlines, wallSets, boundary, mask)
+            val mask = fillMask(boundary)
+            val omask = if (supportOn) fillMask(outlines) else null
+            geos[k] = LayerGeo(outlines, wallSets, boundary, mask, omask)
         }
         if (openCount[0] > 0) warnings.add("${openCount[0]} حلقهٔ باز در برش پیدا شد؛ مش بسته نیست. ابتدا «تعمیر مش» را بزنید.")
 
@@ -490,6 +498,127 @@ object Slicer3D {
             val r = ((y - my0) / cell).toInt()
             if (c < 0 || r < 0 || c >= mw || r >= mh) return false
             return m.get(r * mw + c)
+        }
+
+        // ---- ساپورت ساده (ستون‌ها/خطوط زیر بیرون‌زدگی‌ها)
+        val gapZ = 0.25f
+        val supTop = FloatArray(if (supportOn) mw * mh else 0)
+        val supIdx = ArrayList<Int>()
+        fun occ(k: Int, c: Int, r: Int): Boolean {
+            val m = geos[k]?.omask ?: return false
+            for (dr in -1..1) for (dc in -1..1) {
+                val cc = c + dc
+                val rr = r + dr
+                if (cc < 0 || rr < 0 || cc >= mw || rr >= mh) continue
+                if (m.get(rr * mw + cc)) return true
+            }
+            return false
+        }
+        if (supportOn) {
+            progress(0, nL, "تشخیص بیرون‌زدگی")
+            val lim = -sin(Math.toRadians(s.supportAngle.coerceIn(10, 80).toDouble())).toFloat()
+            for (t in 0 until T) {
+                val o = t * 9
+                val ax = tv[o]; val ay = tv[o + 1]; val az = tv[o + 2]
+                val bx = tv[o + 3]; val by = tv[o + 4]; val bz = tv[o + 5]
+                val cx = tv[o + 6]; val cy = tv[o + 7]; val cz = tv[o + 8]
+                val ux = bx - ax; val uy = by - ay; val uz = bz - az
+                val wx = cx - ax; val wy = cy - ay; val wz = cz - az
+                val nxn = uy * wz - uz * wy
+                val nyn = uz * wx - ux * wz
+                val nzn = ux * wy - uy * wx
+                val len = sqrt(nxn * nxn + nyn * nyn + nzn * nzn)
+                if (len < 1e-6f || nzn / len >= lim || len / 2f < 0.3f) continue
+                if (max(az, max(bz, cz)) < 0.4f) continue
+                val d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+                if (abs(d) < 1e-9f) continue
+                val c0 = max(0, floor((min(ax, min(bx, cx)) - mx0) / cell).toInt())
+                val c1 = min(mw - 1, ceil((max(ax, max(bx, cx)) - mx0) / cell).toInt())
+                val r0 = max(0, floor((min(ay, min(by, cy)) - my0) / cell).toInt())
+                val r1 = min(mh - 1, ceil((max(ay, max(by, cy)) - my0) / cell).toInt())
+                for (r in r0..r1) for (c in c0..c1) {
+                    val px = mx0 + (c + 0.5f) * cell
+                    val py = my0 + (r + 0.5f) * cell
+                    val l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / d
+                    val l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / d
+                    val l3 = 1f - l1 - l2
+                    if (l1 < 0f || l2 < 0f || l3 < 0f) continue
+                    val z = l1 * az + l2 * bz + l3 * cz
+                    if (z > supTop[r * mw + c]) supTop[r * mw + c] = z
+                }
+            }
+            if (s.support == SupportMode.BUILD_PLATE) {
+                for (idx in supTop.indices) {
+                    val zt = supTop[idx]
+                    if (zt <= 0f) continue
+                    val c = idx % mw
+                    val r = idx / mw
+                    val topK = min(nL - 1, kFor(zt - gapZ))
+                    var blocked = false
+                    for (k in 0..topK) if (occ(k, c, r)) { blocked = true; break }
+                    if (blocked) supTop[idx] = 0f
+                }
+            }
+            for (idx in supTop.indices) if (supTop[idx] > 0f) supIdx.add(idx)
+        }
+
+        fun runs(bits: BitSet, step: Int, rowsMode: Boolean, out: FloatList) {
+            if (rowsMode) {
+                var r = 0
+                while (r < mh) {
+                    var c = 0
+                    while (c < mw) {
+                        if (bits.get(r * mw + c)) {
+                            var c1 = c
+                            while (c1 + 1 < mw && bits.get(r * mw + c1 + 1)) c1++
+                            if (c1 > c) {
+                                val y = my0 + (r + 0.5f) * cell
+                                out.add(mx0 + c * cell + 0.1f); out.add(y); out.add(mx0 + (c1 + 1) * cell - 0.1f); out.add(y)
+                            }
+                            c = c1 + 1
+                        } else c++
+                    }
+                    r += step
+                }
+            } else {
+                var c = 0
+                while (c < mw) {
+                    var r = 0
+                    while (r < mh) {
+                        if (bits.get(r * mw + c)) {
+                            var r1 = r
+                            while (r1 + 1 < mh && bits.get((r1 + 1) * mw + c)) r1++
+                            if (r1 > r) {
+                                val x = mx0 + (c + 0.5f) * cell
+                                out.add(x); out.add(my0 + r * cell + 0.1f); out.add(x); out.add(my0 + (r1 + 1) * cell - 0.1f)
+                            }
+                            r = r1 + 1
+                        } else r++
+                    }
+                    c += step
+                }
+            }
+        }
+
+        fun supportSegs(k: Int, out: FloatList) {
+            if (supIdx.isEmpty()) return
+            val z = zTop(k)
+            val normal = BitSet(mw * mh)
+            val iface = BitSet(mw * mh)
+            var any = false
+            for (idx in supIdx) {
+                val zt = supTop[idx]
+                if (z >= zt - gapZ) continue
+                val c = idx % mw
+                val r = idx / mw
+                if (occ(k, c, r)) continue
+                if (zt - z < 0.7f) iface.set(idx) else normal.set(idx)
+                any = true
+            }
+            if (!any) return
+            val rowsMode = k % 2 == 0
+            runs(normal, 5, rowsMode, out)
+            runs(iface, 2, rowsMode, out)
         }
 
         val top = s.topLayers.coerceIn(0, 30)
@@ -526,6 +655,8 @@ object Slicer3D {
         val g = Gw(writer, s, lineW)
         val preview = ArrayList<PreviewLayer>()
         val previewStep = max(1, nL / 300)
+        val layerSec = DoubleArray(nL)
+        val layerFil = DoubleArray(nL)
         try {
             fun fill(t: String): String = t.replace("{bed}", s.bedTemp.toString())
                 .replace("{nozzle}", s.nozzleTemp.toString())
@@ -610,6 +741,13 @@ object Slicer3D {
                     printSegments(g, solidSeg.toArray(), 2, sp(solidSpeed))
                     printSegments(g, sparseSeg.toArray(), 3, sp(s.printSpeed.toFloat()))
                 }
+                if (supportOn) {
+                    val supSeg = FloatList(256)
+                    supportSegs(k, supSeg)
+                    printSegments(g, supSeg.toArray(), 5, sp(s.printSpeed * 0.8f))
+                }
+                layerSec[k] = g.seconds
+                layerFil[k] = g.eTotal / g.area
 
                 val rs = g.recSeg
                 if (rs != null && rs.n > 0) {
@@ -626,12 +764,13 @@ object Slicer3D {
         val mm3 = g.eTotal * g.area
         val grams = mm3 / 1000.0 * s.material.density
         val total = g.seconds + 360.0
-        warnings.add("ساپورت در اسلایسر داخلی نیست؛ برای مدل‌های با بیرون‌زدگی از اسلایسر کامل استفاده کنید.")
+        if (supportOn) warnings.add("ساپورت ساده ساخته شد (ستون‌های شبکه‌ای زیر بیرون‌زدگی‌ها)؛ برای مدل‌های پیچیده پیش‌نمایش لایه‌ها را با دقت ببینید.")
+        else warnings.add("ساپورت خاموش است؛ اگر مدل بیرون‌زدگی دارد، ساپورت را روشن کنید یا مدل را بچرخانید.")
         if (s.infillPattern != InfillPattern.GRID && s.infillPattern != InfillPattern.LINES &&
             s.infillPattern != InfillPattern.TRIANGLES && s.infillPattern != InfillPattern.CUBIC) {
             warnings.add("الگوی ${s.infillPattern.title} با الگوی خطی جایگزین شد.")
         }
-        return SliceResult(out, nL, total, mm3 / g.area, grams, preview, s.bedX.toFloat(), s.bedY.toFloat(), warnings)
+        return SliceResult(out, nL, total, mm3 / g.area, grams, preview, s.bedX.toFloat(), s.bedY.toFloat(), warnings, layerSec, layerFil)
     }
 
     private fun printLoop(g: Gw, lp: FloatArray, type: Int, speed: Float) {
@@ -678,7 +817,8 @@ class GcodePreviewView(ctx: Context) : View(ctx) {
         Color.rgb(255, 200, 60),   // دیوارهٔ داخلی
         Color.rgb(90, 170, 255),   // پرکنندهٔ جامد
         Color.rgb(120, 220, 140),  // پرکنندهٔ کم‌تراکم
-        Color.rgb(200, 120, 255)   // دورخط/لبه
+        Color.rgb(200, 120, 255),  // دورخط/لبه
+        Color.rgb(150, 150, 160)   // ساپورت
     )
 
     fun setData(l: List<PreviewLayer>, bx: Float, by: Float) {
@@ -724,7 +864,7 @@ class GcodePreviewView(ctx: Context) : View(ctx) {
         var q = 0
         var idx = 0
         while (q + 3 < l.seg.size) {
-            p.color = colors[l.type[idx].toInt().coerceIn(0, 4)]
+            p.color = colors[l.type[idx].toInt().coerceIn(0, 5)]
             c.drawLine(ox + l.seg[q] * sc, oy + (bedY - l.seg[q + 1]) * sc, ox + l.seg[q + 2] * sc, oy + (bedY - l.seg[q + 3]) * sc, p)
             q += 4
             idx++

@@ -2,7 +2,10 @@ package com.example.persianfontkeyboard.print
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.content.ClipboardManager
 import android.content.Intent
+import org.json.JSONArray
+import org.json.JSONObject
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -235,7 +238,17 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
         } else if (i.action == Intent.ACTION_SEND) {
-            i.getStringExtra(Intent.EXTRA_TEXT)?.let { textValue = it; source2d = Source2D.TEXT; kind = PrintKind.D2 }
+            i.getStringExtra(Intent.EXTRA_TEXT)?.let {
+                kind = PrintKind.D2
+                val t = it.trim()
+                if ((t.startsWith("http://") || t.startsWith("https://")) && !t.contains(' ') && !t.contains('\n')) {
+                    s2d.webUrl = t
+                    source2d = Source2D.WEB
+                } else {
+                    textValue = it
+                    source2d = Source2D.TEXT
+                }
+            }
         }
     }
 
@@ -339,7 +352,50 @@ class PrintSystemActivity : AppCompatActivity() {
         row.addView(pb, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(4) })
         row.addView(accentBtn("صف چاپ و وضعیت", col(R.attr.appPrimary)) { PrintJobTracker.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
         updateProfileLabel()
-        return row
+        val col2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col2.addView(row)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(2), dp(8), dp(2)) }
+        row2.addView(accentBtn("چاپ دوبارهٔ آخرین کار", col(R.attr.appPrimary)) { reprintLast() }, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(4) })
+        row2.addView(accentBtn("گزارش خطا", col(R.attr.appPrimary)) { PrintLog.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
+        col2.addView(row2)
+        return col2
+    }
+
+    private fun saveLastJob() {
+        try {
+            val o = JSONObject()
+            o.put("src", source2d.name)
+            pdfUri?.let { o.put("pdf", it.toString()) }
+            if (imageUris.isNotEmpty()) o.put("imgs", JSONArray(imageUris.map { it.toString() }))
+            o.put("text", textValue)
+            textFont?.let { o.put("font", it) }
+            o.put("s", PrintStore.gson.toJson(s2d))
+            getSharedPreferences("print_system_prefs", MODE_PRIVATE).edit().putString("last_job", o.toString()).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun reprintLast() {
+        val js = getSharedPreferences("print_system_prefs", MODE_PRIVATE).getString("last_job", null)
+        if (js == null) { Toast.makeText(this, "هنوز کاری چاپ نشده است", Toast.LENGTH_SHORT).show(); return }
+        try {
+            val o = JSONObject(js)
+            source2d = Source2D.valueOf(o.getString("src"))
+            pdfUri = o.optString("pdf").takeIf { it.isNotEmpty() }?.let { Uri.parse(it) }
+            val arr = o.optJSONArray("imgs")
+            imageUris = if (arr == null) emptyList() else (0 until arr.length()).map { Uri.parse(arr.getString(it)) }
+            textValue = o.optString("text")
+            textFont = o.optString("font").takeIf { it.isNotEmpty() }
+            s2d = PrintStore.gson.fromJson(o.getString("s"), PrintSettings::class.java)
+            kind = PrintKind.D2
+            PrintStore.saveKind(this, kind)
+            previewKey = ""
+            showKind()
+            doPrint()
+        } catch (e: Exception) {
+            PrintLog.e(this, "reprintLast", e)
+            Toast.makeText(this, "بازیابی آخرین کار ممکن نشد", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun updateProfileLabel() {
@@ -722,7 +778,12 @@ class PrintSystemActivity : AppCompatActivity() {
                     p.addView(srcLabel)
                 }
                 Source2D.TEXT -> {
-                    edit(p, "متن", textValue, true) { textValue = it; previewKey = "" }
+                    val te = edit(p, "متن", textValue, true) { textValue = it; previewKey = "" }
+                    btn(p, "چسباندن از کلیپ‌بورد") {
+                        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                        val t = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+                        if (!t.isNullOrBlank()) te.setText(t) else Toast.makeText(this, "کلیپ‌بورد خالی است", Toast.LENGTH_SHORT).show()
+                    }
                     btn(p, "انتخاب فونت متن") {
                         FontManager.showFontPickerDialog(this, false) { name ->
                             textFont = name
@@ -736,6 +797,11 @@ class PrintSystemActivity : AppCompatActivity() {
                     spin(p, "نوع کد", kinds, { it.title }, CodeDrawer.kindOf(s2d.code2dKind, CodeKind.QR_CODE)) { s2d.code2dKind = it.name; previewKey = "" }
                     edit(p, "متن / نشانی کد", s2d.code2dText, true) { s2d.code2dText = it; previewKey = "" }
                     seek(p, "اندازهٔ کد", 10, 180, s2d.code2dSizeMm.toInt(), "mm") { s2d.code2dSizeMm = it.toFloat(); previewKey = "" }
+                }
+                Source2D.FORM -> buildFormUi(p)
+                Source2D.WEB -> {
+                    edit(p, "نشانی صفحه (مثلاً https://example.com)", s2d.webUrl, false) { s2d.webUrl = it }
+                    note(p, "صفحهٔ وب با موتور چاپ خود مرورگر چاپ می‌شود تا متن و چیدمان حفظ شود. پیش‌نمایش و ذخیرهٔ PDF برای وب وجود ندارد؛ مستقیم چاپ کنید (در پنجرهٔ چاپ، «ذخیره به‌عنوان PDF» هم هست).")
                 }
                 Source2D.TEST -> note(p, "یک برگهٔ تست شامل رنگ‌های CMYK/RGB، طیف خاکستری، خطوط ریز، ستارهٔ وضوح و شبکهٔ هم‌ترازی چاپ می‌شود؛ برای بررسی سلامت چاپگر و تنظیمات.")
             }
@@ -787,12 +853,43 @@ class PrintSystemActivity : AppCompatActivity() {
             seek(p, "سبز", -30, 30, s2d.calG, "٪") { s2d.calG = it }
             seek(p, "آبی", -30, 30, s2d.calB, "٪") { s2d.calB = it }
             seek(p, "گاما (روشنی نیمه‌تن‌ها)", -50, 50, s2d.calGamma, "") { s2d.calGamma = it }
+            if (s2d.curvePts == null || s2d.curvePts.size != 5) s2d.curvePts = intArrayOf(0, 64, 128, 192, 255)
+            note(p, "منحنی رنگ: خروجی برای ورودی ۰٪، ۲۵٪، ۵۰٪، ۷۵٪ و ۱۰۰٪. حالت خطی = ۰، ۶۴، ۱۲۸، ۱۹۲، ۲۵۵.")
+            val curveNames = listOf("سایه‌ها (ورودی ۰٪)", "ورودی ۲۵٪", "ورودی ۵۰٪", "ورودی ۷۵٪", "هایلایت‌ها (ورودی ۱۰۰٪)")
+            for (i in 0 until 5) seek(p, "منحنی — ${curveNames[i]}", 0, 255, s2d.curvePts[i], "") { s2d.curvePts[i] = it }
+            val crow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((name, pts) in listOf("خطی" to intArrayOf(0, 64, 128, 192, 255), "کنتراست S" to intArrayOf(0, 40, 128, 215, 255), "روشن‌کردن سایه‌ها" to intArrayOf(20, 85, 140, 200, 255), "تخت" to intArrayOf(25, 80, 128, 176, 230))) {
+                crow.addView(accentBtn(name, col(R.attr.appPrimary)) { s2d.curvePts = pts.copyOf(); changed(); showKind() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
+            }
+            p.addView(crow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            btn(p, "ذخیرهٔ این تنظیم رنگ به‌عنوان پروفایل رنگ…") { askColorProfile() }
+            btn(p, "بارگذاری یا حذف پروفایل رنگ…") { pickColorProfile() }
         }
         card("۵) جانمایی و مقیاس", false) { p ->
             spin(p, "مقیاس", ScaleMode.values(), { it.title }, s2d.scaleMode) { s2d.scaleMode = it }
             seek(p, "درصد دلخواه", 10, 400, s2d.customScalePct, "٪") { s2d.customScalePct = it }
             spin(p, "ترازبندی", AlignMode.values(), { it.title }, s2d.align) { s2d.align = it }
             spin(p, "چند صفحه در یک برگه", SheetLayout.values(), { it.title }, s2d.layout) { s2d.layout = it; sheetIndex = 0 }
+            seek(p, "تکرار هر صفحه یا عکس (مثلاً برای عکس پاسپورتی)", 1, 60, s2d.repeatEach, "×") { s2d.repeatEach = it }
+            num(p, "عرض خانهٔ ثابت (mm) — برای «چیدمان با اندازهٔ ثابت»", s2d.fixedWmm) { s2d.fixedWmm = it }
+            num(p, "ارتفاع خانهٔ ثابت (mm)", s2d.fixedHmm) { s2d.fixedHmm = it }
+            val prow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((name, wh) in listOf("پاسپورتی ۳×۴" to (30f to 40f), "۳٫۵×۴٫۵" to (35f to 45f), "۴×۶" to (40f to 60f), "۲×۳" to (20f to 30f))) {
+                prow.addView(accentBtn(name, col(R.attr.appPrimary)) {
+                    s2d.layout = SheetLayout.FIXED
+                    s2d.fixedWmm = wh.first; s2d.fixedHmm = wh.second
+                    s2d.scaleMode = ScaleMode.FILL
+                    s2d.cellGapMm = 2f
+                    s2d.marginTopMm = 8f; s2d.marginBottomMm = 8f; s2d.marginLeftMm = 8f; s2d.marginRightMm = 8f
+                    val cols = Math.floor(((s2d.paperWmm() - 16f + 2f) / (wh.first + 2f)).toDouble()).toInt().coerceAtLeast(1)
+                    val rows = Math.floor(((s2d.paperHmm() - 16f + 2f) / (wh.second + 2f)).toDouble()).toInt().coerceAtLeast(1)
+                    s2d.repeatEach = (cols * rows).coerceIn(1, 60)
+                    s2d.colorMode = ColorMode.COLOR
+                    changed(); showKind()
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
+            }
+            p.addView(prow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            note(p, "دکمه‌های بالا عکس انتخاب‌شده را به تعداد جای موجود روی برگه تکرار می‌کنند (چیدمان ثابت + پر کردن خانه‌ها).")
             seek(p, "فاصلهٔ بین صفحه‌ها", 0, 20, s2d.cellGapMm.toInt(), "mm") { s2d.cellGapMm = it.toFloat() }
             sw(p, "کادر دور هر صفحه", s2d.cellBorder) { s2d.cellBorder = it }
             sw(p, "کتابچهٔ راست‌به‌چپ (فارسی)", s2d.bookletRtl) { s2d.bookletRtl = it }
@@ -884,6 +981,19 @@ class PrintSystemActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildFormUi(p: LinearLayout) {
+        val tpl = FormTemplates.byId(s2d.formTemplate)
+        spin(p, "قالب آماده", FormTemplates.all.toTypedArray(), { it.title }, tpl) { s2d.formTemplate = it.id; previewKey = ""; showKind() }
+        for (f in tpl.fields) {
+            edit(p, f.label, s2d.formValues[f.key] ?: f.def, f.multiline) { s2d.formValues[f.key] = it; previewKey = "" }
+        }
+        seek(p, "تعداد برگه با شماره‌گذاری خودکار", 1, 200, s2d.formCopies, "") { s2d.formCopies = it; previewKey = "" }
+        num(p, "شمارهٔ شروع", s2d.formStart.toFloat()) { s2d.formStart = it.toLong(); previewKey = "" }
+        seek(p, "گام افزایش شماره", 1, 20, s2d.formStep, "") { s2d.formStep = it; previewKey = "" }
+        seek(p, "تعداد ارقام شماره (با صفر پر می‌شود؛ ۰ = بدون)", 0, 8, s2d.formDigits, "") { s2d.formDigits = it; previewKey = "" }
+        note(p, "در متن‌ها می‌توانید {n} (شمارهٔ سریال) و {shamsi} (تاریخ امروز) بنویسید. بلیط، کارت و برچسب روی هر برگه چند عدد دارند و شماره‌ها در همهٔ خانه‌ها و برگه‌ها پشت‌سرهم ادامه پیدا می‌کنند.")
+    }
+
     private fun pageWh(s: PrintSettings): FloatArray = floatArrayOf(s.paperWmm() * 72f / 25.4f, s.paperHmm() * 72f / 25.4f)
 
     private fun makeSource(s: PrintSettings): PageSource = when (source2d) {
@@ -901,6 +1011,12 @@ class PrintSystemActivity : AppCompatActivity() {
             CodePageSource(s.code2dText, CodeDrawer.kindOf(s.code2dKind, CodeKind.QR_CODE), "M", s.code2dSizeMm, wh[0], wh[1])
         }
         Source2D.TEST -> TestPageSource()
+        Source2D.FORM -> {
+            val tpl = FormTemplates.byId(s.formTemplate)
+            val vals = tpl.fields.associate { it.key to (s.formValues[it.key] ?: it.def) }
+            FormSource(tpl, vals, s.formCopies, s.formStart, s.formStep, s.formDigits)
+        }
+        Source2D.WEB -> throw IllegalStateException("برای صفحهٔ وب پیش‌نمایش و ذخیرهٔ PDF وجود ندارد؛ با دکمهٔ «چاپ» مستقیم چاپ کنید.")
     }
 
     private fun jobTitle(): String = when (kind) {
@@ -912,6 +1028,8 @@ class PrintSystemActivity : AppCompatActivity() {
             Source2D.TEXT -> "متن"
             Source2D.CODE -> "کد ${s2d.code2dKind}"
             Source2D.TEST -> "صفحهٔ تست چاپگر"
+            Source2D.FORM -> FormTemplates.byId(s2d.formTemplate).title
+            Source2D.WEB -> "صفحهٔ وب"
         }
     }
 
@@ -932,7 +1050,7 @@ class PrintSystemActivity : AppCompatActivity() {
         val s = s2d.copy()
         val my = ++gen
         val idx = sheetIndex
-        val key = "$source2d|$pdfUri|${imageUris.joinToString()}|${textValue.hashCode()}|$textFont|${s.code2dText}|${s.code2dKind}|${s.code2dSizeMm}|${s.paper}|${s.customWmm}|${s.customHmm}"
+        val key = "$source2d|$pdfUri|${imageUris.joinToString()}|${textValue.hashCode()}|$textFont|${s.code2dText}|${s.code2dKind}|${s.code2dSizeMm}|${s.paper}|${s.customWmm}|${s.customHmm}|${s.formTemplate}|${s.formValues}|${s.formCopies}|${s.formStart}|${s.formStep}|${s.formDigits}|${s.webUrl}"
         val title = jobTitle()
         executor.execute {
             var bmp: Bitmap? = null
@@ -1138,11 +1256,13 @@ class PrintSystemActivity : AppCompatActivity() {
             edit(p, "نشانی (مثلاً http://192.168.1.50)", s3d.octoUrl, false) { s3d.octoUrl = it }
             edit(p, "کلید API", s3d.octoKey, false) { s3d.octoKey = it }
             sw(p, "بعد از ارسال، چاپ را شروع کن", s3d.octoStartPrint) { s3d.octoStartPrint = it }
+            btn(p, "نمایش وضعیت و کنترل چاپ (پیشرفت، دما، توقف، لغو)") { OctoMonitor.show(this, s3d.octoUrl, s3d.octoKey, sliceResult) }
         }
         card("۱۰) تعمیر مش و اسلایسر داخلی (ساخت G-code)", true) { p ->
-            note(p, "اسلایسر داخلی: دیواره، پرکننده، سقف و کف جامد، دورخط/لبه، پس‌کشی و Z-hop را می‌سازد و پیش‌نمایش لایه‌به‌لایه می‌دهد. ساپورت ندارد. اگر مدل سوراخ دارد اول «تعمیر مش» را بزنید.")
+            note(p, "اسلایسر داخلی: دیواره، پرکننده، سقف و کف جامد، دورخط/لبه، ساپورت ساده، پس‌کشی و Z-hop را می‌سازد و پیش‌نمایش لایه‌به‌لایه می‌دهد. اگر مدل سوراخ دارد اول «تعمیر مش» را بزنید. برای استفاده از ساپورت، در بخش ۷ آن را روشن کنید.")
             btn(p, "بررسی سلامت مش") { analyzeMesh() }
             btn(p, "تعمیر خودکار مش (سوراخ، جهت وجه‌ها، مثلث خراب)") { repairMesh() }
+            btn(p, "چرخاندن خودکار مدل برای کمترین ساپورت") { autoOrientMesh() }
             seek(p, "جریان فیلامنت (Flow)", 80, 120, s3d.flowPct, "٪") { s3d.flowPct = it }
             edit(p, "G-code شروع (متغیرها: {bed} {nozzle} {nozzle_first} {bedX} {bedY})", s3d.startGcode, true) { s3d.startGcode = it }
             edit(p, "G-code پایان", s3d.endGcode, true) { s3d.endGcode = it }
@@ -1153,6 +1273,30 @@ class PrintSystemActivity : AppCompatActivity() {
             sliceResult?.let { renderSliceResult(it) }
         }
         mesh?.let { applyMeshToUi() }
+    }
+
+    private fun autoOrientMesh() {
+        val m = mesh
+        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, "در حال ارزیابی جهت‌ها…", Toast.LENGTH_SHORT).show()
+        val angle = s3d.supportAngle
+        executor.execute {
+            try {
+                val r = AutoOrient.best(m, angle)
+                val st = MeshIO.stats(r.mesh)
+                handler.post {
+                    mesh = r.mesh
+                    stats = st
+                    sliceResult = null
+                    renderSliceResult(null)
+                    applyMeshToUi()
+                    AlertDialog.Builder(this).setTitle("جهت‌یابی خودکار").setMessage(r.text).setPositiveButton("باشه", null).show()
+                }
+            } catch (e: Throwable) {
+                PrintLog.e(this, "autoOrient", e)
+                handler.post { Toast.makeText(this, e.message ?: "جهت‌یابی ناموفق بود", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun analyzeMesh() {
@@ -1242,6 +1386,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 try { file.delete() } catch (_: Exception) {}
                 handler.post { dlg.dismiss(); Toast.makeText(this, "برش لغو شد", Toast.LENGTH_SHORT).show() }
             } catch (e: Throwable) {
+                PrintLog.e(this, "slice", e)
                 handler.post {
                     dlg.dismiss()
                     Toast.makeText(this, "برش ناموفق بود: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
@@ -1276,7 +1421,11 @@ class PrintSystemActivity : AppCompatActivity() {
         })
         box.addView(zt)
         box.addView(seek)
-        box.addView(tv("رنگ‌ها: نارنجی دیوارهٔ بیرونی · زرد دیوارهٔ داخلی · آبی پرکنندهٔ جامد (سقف/کف) · سبز پرکنندهٔ کم‌تراکم · بنفش دورخط/لبه", 10.5f, true))
+        box.addView(tv("رنگ‌ها: نارنجی دیوارهٔ بیرونی · زرد دیوارهٔ داخلی · آبی پرکنندهٔ جامد (سقف/کف) · سبز پرکنندهٔ کم‌تراکم · بنفش دورخط/لبه · خاکستری ساپورت", 10.5f, true))
+        box.addView(tv("نمودار مصرف تجمعی فیلامنت بر حسب زمان چاپ", 11.5f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val chart = MiniChartView(this)
+        chart.setData(r.layerSeconds, r.layerFilamentMm)
+        box.addView(chart, LinearLayout.LayoutParams(-1, dp(150)))
         btn(box, "اشتراک فایل G-code") { shareFile(r.file, "text/plain") }
         btn(box, "ارسال G-code به OctoPrint") {
             executor.execute {
@@ -1405,6 +1554,11 @@ class PrintSystemActivity : AppCompatActivity() {
             PrintKind.D3 -> send3D()
             PrintKind.D1 -> PrintHelper.printLabels(this, lbl.copy(), jobTitle())
             PrintKind.D2 -> {
+                saveLastJob()
+                if (source2d == Source2D.WEB) {
+                    PrintHelper.printWeb(this, s2d.webUrl, s2d.copy(), "صفحهٔ وب")
+                    return
+                }
                 try {
                     val s = s2d.copy()
                     val src = makeSource(s)
@@ -1414,6 +1568,30 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun askColorProfile() {
+        val e = EditText(this)
+        e.hint = "نام پروفایل رنگ (مثلاً کاغذ گلاسه)"
+        AlertDialog.Builder(this).setTitle("ذخیرهٔ پروفایل رنگ").setView(e)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val n = e.text.toString().trim()
+                if (n.isNotEmpty()) { ColorProfiles.save(this, n, s2d); Toast.makeText(this, "پروفایل رنگ ذخیره شد", Toast.LENGTH_SHORT).show() }
+            }
+            .setNegativeButton("انصراف", null).show()
+    }
+
+    private fun pickColorProfile() {
+        val names = ColorProfiles.names(this)
+        if (names.isEmpty()) { Toast.makeText(this, "هنوز پروفایل رنگی ذخیره نشده", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("پروفایل رنگ").setItems(names.toTypedArray()) { _, i ->
+            val n = names[i]
+            AlertDialog.Builder(this).setTitle(n)
+                .setItems(arrayOf("اعمال", "حذف")) { _, w ->
+                    if (w == 0) { if (ColorProfiles.load(this, n, s2d)) { changed(); showKind() } }
+                    else { ColorProfiles.delete(this, n) }
+                }.setNegativeButton("بستن", null).show()
+        }.setNegativeButton("بستن", null).show()
     }
 
     private fun runBatch(i: Int) {
@@ -1491,6 +1669,10 @@ class PrintSystemActivity : AppCompatActivity() {
         if (kind == PrintKind.D3) {
             if (mesh == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
             saveProfile()
+            return
+        }
+        if (kind == PrintKind.D2 && source2d == Source2D.WEB) {
+            Toast.makeText(this, "برای صفحهٔ وب ذخیرهٔ PDF از داخل پنجرهٔ چاپ ممکن است (ذخیره به‌عنوان PDF)", Toast.LENGTH_LONG).show()
             return
         }
         Toast.makeText(this, "در حال ساخت PDF…", Toast.LENGTH_SHORT).show()

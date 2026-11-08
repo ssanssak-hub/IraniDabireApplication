@@ -98,7 +98,8 @@ enum class SheetLayout(val title: String, val perSheet: Int) {
     UP6("۶ صفحه در هر برگه", 6),
     UP9("۹ صفحه در هر برگه", 9),
     UP16("۱۶ صفحه در هر برگه", 16),
-    BOOKLET("کتابچه (دورو، تاشو)", 2)
+    BOOKLET("کتابچه (دورو، تاشو)", 2),
+    FIXED("چیدمان با اندازهٔ ثابت (مثلاً عکس پاسپورتی)", 1)
 }
 
 enum class TextDir(val title: String) {
@@ -119,7 +120,9 @@ enum class Source2D(val title: String) {
     IMAGE("عکس (یک یا چند)"),
     TEXT("متن"),
     CODE("کد QR / دیتاماتریکس / PDF417 / Aztec"),
-    TEST("صفحهٔ تست چاپگر")
+    TEST("صفحهٔ تست چاپگر"),
+    FORM("قالب‌های آماده (رسید، فاکتور، برچسب، کارت، بلیط)"),
+    WEB("صفحهٔ وب (نشانی اینترنتی)")
 }
 
 /** تنظیمات چاپ دوبعدی (سند، عکس، PDF، متن). */
@@ -203,6 +206,23 @@ class PrintSettings {
     /** هزینهٔ تقریبی یک برگه با پوشش کامل (واحد پولی دلخواه)؛ ۰ = نمایش داده نشود */
     var inkCostFullPage: Float = 0f
 
+    // ----- منحنی رنگ، تکرار، چیدمان ثابت -----
+    /** خروجی برای ورودی ۰، ۲۵، ۵۰، ۷۵ و ۱۰۰٪ (۰..۲۵۵). مقدار پیش‌فرض = خطی */
+    var curvePts: IntArray = intArrayOf(0, 64, 128, 192, 255)
+    /** هر صفحه/عکس چند بار تکرار شود (مثلاً ۱۲ عکس پاسپورتی از یک عکس) */
+    var repeatEach: Int = 1
+    var fixedWmm: Float = 30f
+    var fixedHmm: Float = 40f
+
+    // ----- قالب‌های آماده و صفحهٔ وب -----
+    var formTemplate: String = "RECEIPT"
+    var formValues: HashMap<String, String> = HashMap()
+    var formCopies: Int = 1
+    var formStart: Long = 1
+    var formStep: Int = 1
+    var formDigits: Int = 4
+    var webUrl: String = ""
+
     // ----- کد دوبعدی (QR و …) -----
     var code2dText: String = ""
     var code2dKind: String = "QR_CODE"
@@ -211,7 +231,7 @@ class PrintSettings {
     /** آیا این تنظیمات اجازهٔ ارسال مستقیم PDF اصلی را می‌دهد؟ */
     fun passThroughEligible(): Boolean =
         vectorPassThrough && layout == SheetLayout.ONE && posterCols * posterRows == 1 &&
-            !PrintImageFx.hasPixelWork(this) && headerText.isBlank() && footerText.isBlank() &&
+            repeatEach == 1 && !PrintImageFx.hasPixelWork(this) && headerText.isBlank() && footerText.isBlank() &&
             !pageNumbers && watermarkText.isBlank() && !cropMarks && !pageBorder &&
             rangeText.isBlank() && pageSel == PageSel.ALL && !reverse &&
             scaleMode == ScaleMode.FIT && gutterMm <= 0.01f
