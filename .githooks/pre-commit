@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# هوک اختیاری: اگر فایل تور آموزشی در commit هست، قبل از commit نسخه و شناسهٔ یکتایش را bump می‌کند.
+# فعال‌سازی (یک بار):  git config core.hooksPath .githooks
+set -e
+FILE="PersianFontKeyboard/app/src/main/assets/onboarding/onboarding.json"
+if git diff --cached --name-only | grep -qx "$FILE"; then
+  python3 .github/scripts/onboarding_manifest.py bump --file "$FILE"
+  git add -- "$FILE"
+fi
