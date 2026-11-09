@@ -83,6 +83,11 @@ class CommentsFeedActivity : BaseDictActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(24))
         }
+        // نظرهای کاربران: پیش‌فرض با فونت اپلیکیشن؛ با این گزینه با فونت گوشی
+        root.addView(
+            DictFontPrefs.checkBox(this) { load() }.apply { setPadding(dp(12), dp(4), dp(12), dp(0)) },
+            LinearLayout.LayoutParams(-1, -2)
+        )
         val scroll = ScrollView(this)
         scroll.addView(listBox, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -130,7 +135,7 @@ class CommentsFeedActivity : BaseDictActivity() {
             if (!c.parentId.isNullOrBlank()) {
                 card.addView(label("↩ پاسخ" + if (!c.replyToName.isNullOrBlank()) " به ${c.replyToName}" else "", 11f, secondary = true), lp(2))
             }
-            card.addView(label(c.text, 13f), lp(4))
+            card.addView(label(c.text, 13f).apply { DictFontPrefs.apply(this, 13f, 15f) }, lp(4))
             val meta = listOf(
                 c.author,
                 if (c.at > 0) TehranTime.short(c.at) else "",

@@ -86,6 +86,7 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var box: EditText
     private lateinit var aiBtn: TextView
     private lateinit var sendBtn: TextView
+    private lateinit var kb: AppKeyboardAttach
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,6 +174,7 @@ class TalarActivity : BaseDictActivity() {
             minLines = 1
             maxLines = 5
         }
+        DictFontPrefs.apply(box, 14f, 16f)
         aiBtn = TextView(this).apply {
             text = "🤖"
             textSize = 20f
@@ -222,6 +224,17 @@ class TalarActivity : BaseDictActivity() {
         notice.addView(noticeText)
         notice.addView(noticeBtn, lp(6))
         root.addView(notice, LinearLayout.LayoutParams(-1, -2))
+
+        // کیبورد اپلیکیشن (اطلاعات خط بالای آن) یا کیبورد گوشی + گزینهٔ فونت پیش‌فرض گوشی
+        kb = AppKeyboardAttach(this, root, listOf(box))
+        composer.addView(kb.selector(), lp(4))
+        composer.addView(DictFontPrefs.checkBox(this) { applyChatFont() }, lp(0))
+    }
+
+    /** پس از تغییر گزینهٔ فونت: کادر نوشتن و پیام‌ها دوباره با فونت انتخاب‌شده نشان داده می‌شوند. */
+    private fun applyChatFont() {
+        DictFontPrefs.apply(box, 14f, 16f)
+        adapter.notifyDataSetChanged()
     }
 
     override fun onStart() {
@@ -421,6 +434,8 @@ class TalarActivity : BaseDictActivity() {
 
     private fun focusBox() {
         box.requestFocus()
+        // وقتی کیبورد اپلیکیشن باز است، کیبورد گوشی نباید باز شود
+        if (kb.isAppKeyboardVisible()) return
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT)
     }
 
@@ -738,6 +753,7 @@ class TalarActivity : BaseDictActivity() {
             qc.addView(TextView(this).apply {
                 text = m.replyToText.orEmpty()
                 textSize = 11.5f
+                DictFontPrefs.applyFace(this)
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(subCol)
@@ -750,7 +766,7 @@ class TalarActivity : BaseDictActivity() {
         bubble.addView(
             TextView(this).apply {
                 text = mentionSpans(m.text, textCol, mine)
-                textSize = 14.5f
+                DictFontPrefs.apply(this, 14.5f, 16f)
                 setTextColor(textCol)
                 setLineSpacing(0f, 1.2f)
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL

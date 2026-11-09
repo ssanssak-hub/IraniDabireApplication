@@ -5,7 +5,7 @@ import android.text.InputType
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import com.example.persianfontkeyboard.MaxHeightScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -61,12 +61,28 @@ object WordEditDialog {
         val synonyms = field("مترادف‌ها (با ویرگول)", w.synonyms.joinToString("، "))
         val antonyms = field("متضادها (با ویرگول)", w.antonyms.joinToString("، "))
         val tags = field("برچسب‌ها (با ویرگول)", w.tags.joinToString("، "))
+        val fields = listOf(term, farsi, english, phonetic, script, etymology, notes, examples, synonyms, antonyms, tags)
+
+        // ─── محفظهٔ پنجره: بالا فرم (اسکرول‌شونده)، پایین کیبورد اپلیکیشن ───
+        val outer = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = MaxHeightScrollView(act).apply {
+            maxHeightPx = (act.resources.displayMetrics.heightPixels * 0.42f).toInt()
+            addView(box)
+        }
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        val kb = AppKeyboardAttach(act, outer, fields)
+
+        // دو گزینهٔ کیبورد و گزینهٔ فونت، بالای فرم
+        fun applyFont() { for (f in fields) DictFontPrefs.applyFace(f) }
+        box.addView(kb.selector(), 0, LinearLayout.LayoutParams(-1, -2))
+        box.addView(DictFontPrefs.checkBox(act) { applyFont() }, 1)
+        applyFont()
 
         fun csv(e: EditText) = e.text.toString().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
 
         val builder = AlertDialog.Builder(act)
             .setTitle(title)
-            .setView(ScrollView(act).apply { addView(box) })
+            .setView(outer)
             .setPositiveButton("ذخیره", null)
             .setNegativeButton("انصراف", null)
         if (neutralLabel != null) builder.setNeutralButton(neutralLabel, null)

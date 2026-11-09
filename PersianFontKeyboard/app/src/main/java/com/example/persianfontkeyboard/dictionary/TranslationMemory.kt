@@ -159,6 +159,70 @@ object TranslationMemory {
         }
     }
 
+    // ───────────── خروجی و ورودی فایل (اشتراک یادگیری) ─────────────
+
+    class Snapshot(val entries: List<Entry>, val ocrFixes: Map<String, String>)
+
+    /** نسخهٔ کپی‌شدهٔ همهٔ ترجمه‌ها و اصلاح‌های OCR برای ذخیره در فایل (شناسهٔ واژه‌های دیکشنری همراهش نمی‌رود). */
+    fun snapshot(ctx: Context): Snapshot = synchronized(lock) {
+        val s = st(ctx)
+        Snapshot(
+            s.entries.values.map {
+                Entry(it.key, it.text, it.fa, it.en, it.phonetic, "", it.origin, it.uses, it.corrected, it.updatedAt)
+            },
+            HashMap(s.ocrFixes)
+        )
+    }
+
+    /**
+     * ادغام یادگیریِ فایل دیگران با یادگیری خودتان. قاعده‌ها:
+     *  • اصلاح‌های دستی خودتان هرگز عوض نمی‌شود؛
+     *  • ترجمهٔ تازه اضافه می‌شود؛ اصلاح دستیِ فایل جای ترجمهٔ خودکار شما را می‌گیرد؛
+     *  • اصلاح OCR فقط اگر برای آن متن اصلاحی نداشته باشید اضافه می‌شود.
+     * خروجی: (شمار ترجمه‌های اضافه/به‌روزشده، شمار اصلاح‌های OCR اضافه‌شده).
+     */
+    fun merge(ctx: Context, entries: List<Entry>, fixes: Map<String, String>): Pair<Int, Int> = synchronized(lock) {
+        val s = st(ctx)
+        var t = 0
+        var f = 0
+        val now = System.currentTimeMillis()
+        for (e in entries) {
+            if (e.text.isBlank() || e.fa.isBlank()) continue
+            val scriptKey = e.key.substringBefore('|', "")
+            if (scriptKey.isEmpty()) continue
+            val k = key(scriptKey, e.text)
+            val old = s.entries[k]
+            val uses = e.uses.coerceIn(1, 50)
+            when {
+                old == null -> {
+                    s.entries[k] = Entry(
+                        k, e.text, e.fa, e.en, e.phonetic, "",
+                        if (e.corrected) "USER" else "MEMORY", uses, e.corrected, now
+                    )
+                    t++
+                }
+                old.corrected -> Unit
+                e.corrected -> {
+                    old.fa = e.fa; old.en = e.en.ifBlank { old.en }; old.phonetic = e.phonetic.ifBlank { old.phonetic }
+                    old.origin = "USER"; old.corrected = true; old.uses += uses; old.updatedAt = now
+                    t++
+                }
+                else -> Unit
+            }
+        }
+        for ((w, r) in fixes) {
+            val kk = fixKey(w)
+            if (kk.isEmpty() || r.isBlank() || s.ocrFixes.containsKey(kk)) continue
+            s.ocrFixes[kk] = r.trim()
+            f++
+        }
+        if (t > 0 || f > 0) {
+            trim(s)
+            persist(ctx)
+        }
+        t to f
+    }
+
     // ───────────── آمار و مدیریت ─────────────
 
     fun count(stat: String, ctx: Context) {

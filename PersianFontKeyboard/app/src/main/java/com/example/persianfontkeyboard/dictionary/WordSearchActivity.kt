@@ -331,29 +331,14 @@ class WordSearchActivity : BaseDictActivity() {
         )
 
         val appKeyboard = AppKeyboardAttach(this, root, listOf(searchBox))
-        content.addView(appKeyboard.toggleButton(), 1, lp(4))
+        // دو گزینهٔ «کیبورد اپلیکیشن» و «کیبورد گوشی»؛ اطلاعات خط بالای کیبورد اپلیکیشن نشان داده می‌شود
+        content.addView(appKeyboard.selector(), 1, lp(4))
 
-        // نمایش متن تایپ‌شده در کادر جستجو با فونت پیش‌فرض برنامه
-        val normalSearchFace = searchBox.typeface
+        // متن کادر جستجو: پیش‌فرض با فونت پیش‌فرض اپلیکیشن؛ با چک‌باکس می‌شود فونت گوشی را خواست
         val normalSearchSize = searchBox.textSize / resources.displayMetrics.scaledDensity
-        fun applySearchFont(on: Boolean) {
-            val sel = searchBox.selectionStart
-            searchBox.typeface = if (on) glyphTypeface else normalSearchFace
-            searchBox.textSize = if (on) 20f else normalSearchSize
-            if (sel in 0..searchBox.length()) searchBox.setSelection(sel)
-        }
-        val fontCheck = CheckBox(this).apply {
-            text = "نمایش با فونت پیش‌فرض"
-            textSize = 12f
-            setTextColor(textColor())
-            isChecked = prefs.getBoolean("search_default_font", false)
-            setOnCheckedChangeListener { _, on ->
-                prefs.edit().putBoolean("search_default_font", on).apply()
-                applySearchFont(on)
-            }
-        }
-        content.addView(fontCheck, 2, lp(0))
-        if (fontCheck.isChecked) applySearchFont(true)
+        fun applySearchFont() = DictFontPrefs.apply(searchBox, phoneSp = normalSearchSize, appSp = 20f)
+        content.addView(DictFontPrefs.checkBox(this) { applySearchFont() }, 2, lp(0))
+        applySearchFont()
 
         // --- رویدادها
         searchBox.addTextChangedListener(object : TextWatcher {

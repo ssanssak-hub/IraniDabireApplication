@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Build
 import android.text.InputType
@@ -51,6 +52,11 @@ class AppKeyboardAttach(
     private val panel = LinearLayout(act)
     private val toggle = Button(act)
 
+    // انتخابگر دوگزینه‌ای «کیبورد اپلیکیشن / کیبورد گوشی»
+    private val selectorRow = LinearLayout(act)
+    private val appBtn = Button(act)
+    private val phoneBtn = Button(act)
+
     // خطی که باید هنگام باز شدن کیبورد اپ اول نشان داده شود (مثلاً خط انتخاب‌شدهٔ واژه)
     private var preferredScript: String? = null
     private var scriptNames: List<String> = emptyList()
@@ -99,6 +105,7 @@ class AppKeyboardAttach(
             textSize = 12.5f
             setOnClickListener { setVisible(!visible) }
         }
+        buildSelector()
         for (e in inputs) {
             e.setOnFocusChangeListener { _, has -> if (has) target = e }
         }
@@ -129,6 +136,7 @@ class AppKeyboardAttach(
                 }
                 // اگر کیبورد پیش از آماده‌شدن فونت باز شده بود، حالا خط مربوطه را نشان بده
                 if (visible) applyPreferredScript()
+                refreshInfo()
             }
         }.start()
     }
@@ -165,14 +173,83 @@ class AppKeyboardAttach(
     /** دکمهٔ جابه‌جایی کیبورد؛ خودتان در فرم جایش بدهید. */
     fun toggleButton(): Button = toggle
 
+    /**
+     * ردیف دو دکمه‌ای «استفاده از کیبورد اپلیکیشن» و «استفاده از کیبورد گوشی»؛ خودتان در فرم جایش بدهید.
+     * دکمهٔ فعال پررنگ است. با زدن هر دکمه همان کیبورد باز می‌شود.
+     */
+    fun selector(): View = selectorRow
+
+    /** آیا کیبورد اپلیکیشن هم‌اکنون باز است؟ (برای صفحه‌هایی که خودشان کیبورد گوشی را باز می‌کنند) */
+    fun isAppKeyboardVisible(): Boolean = visible
+
+    /** کیبورد اپلیکیشن را باز می‌کند (کیبورد گوشی بسته می‌شود). */
+    fun useAppKeyboard() {
+        if (!visible) setVisible(true)
+    }
+
+    /** کیبورد گوشی را باز می‌کند (کیبورد اپلیکیشن بسته می‌شود). */
+    fun usePhoneKeyboard() {
+        if (visible) {
+            setVisible(false)
+        } else {
+            val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            target.requestFocus()
+            imm.showSoftInput(target, 0)
+        }
+    }
+
+    private fun buildSelector() {
+        fun style(b: Button, label: String, onClick: () -> Unit) {
+            b.apply {
+                text = label
+                isAllCaps = false
+                textSize = 12f
+                setOnClickListener { onClick() }
+            }
+        }
+        style(appBtn, "استفاده از کیبورد اپلیکیشن") { useAppKeyboard() }
+        style(phoneBtn, "استفاده از کیبورد گوشی") { usePhoneKeyboard() }
+        selectorRow.apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(appBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(3) })
+            addView(phoneBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3) })
+        }
+        updateSelector()
+    }
+
+    private fun updateSelector() {
+        fun paint(b: Button, active: Boolean) {
+            b.backgroundTintList = ColorStateList.valueOf(
+                ThemeManager.themeColor(act, if (active) R.attr.appAccent else R.attr.appSurface)
+            )
+            b.setTextColor(
+                if (active) ThemeManager.themeColor(act, R.attr.appOnAccent) else TextColorManager.getColor(act)
+            )
+        }
+        paint(appBtn, visible)
+        paint(phoneBtn, !visible)
+    }
+
+    /** نام و توضیح خط فعلی کیبورد را بالای آن می‌نویسد (مثل کیبورد صفحهٔ اصلی). */
+    private fun refreshInfo() {
+        val s = keyboard.currentScript() ?: return
+        val idx = scriptNames.indexOf(s.name).coerceAtLeast(0)
+        val note = keyboard.currentScriptNote()
+        info.text = "خط: ${s.name}  (${idx + 1}/${scriptNames.size})" +
+            if (note.isNotEmpty()) "\n$note" else ""
+    }
+
     private fun setVisible(show: Boolean) {
         visible = show
         if (show) {
             refreshShortcuts()
             applyPreferredScript()
+            refreshInfo()
         }
         panel.visibility = if (show) View.VISIBLE else View.GONE
         toggle.text = if (show) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
+        updateSelector()
         val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         for (e in inputs) e.showSoftInputOnFocus = !show
         if (show) {

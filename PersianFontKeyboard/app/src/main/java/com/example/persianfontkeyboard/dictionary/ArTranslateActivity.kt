@@ -581,9 +581,11 @@ class ArTranslateActivity : ScanBaseActivity() {
         box.addView(label("اگر متن اشتباه خوانده شده یا ترجمه درست نیست، اصلاح کنید؛ دفعهٔ بعد خودکار اعمال می‌شود.", 12f, secondary = true))
         box.addView(o, lp(8))
         box.addView(t, lp(8))
+        // کیبورد اپلیکیشن / کیبورد گوشی و گزینهٔ فونت گوشی؛ اطلاعات خط بالای کیبورد اپلیکیشن
+        val dialogView = KeyboardDialogs.wrap(this, box, listOf(o, t), target.script?.title, listOf(o))
         AlertDialog.Builder(this)
             .setTitle("اصلاح و یادگیری")
-            .setView(box)
+            .setView(dialogView)
             .setPositiveButton("ثبت") { _, _ ->
                 val newO = o.text.toString().trim()
                 val newT = t.text.toString().trim()

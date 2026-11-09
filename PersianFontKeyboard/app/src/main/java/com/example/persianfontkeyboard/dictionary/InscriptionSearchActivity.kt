@@ -44,6 +44,8 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         const val EXTRA_IMAGE_URI = "scan_image_uri"
         const val EXTRA_SCRIPT = "scan_script"
         private const val PREF_SCRIPT = "insc_script"
+        /** علامت سطرهایی که کاربر خودش با کیبورد افزوده است. */
+        private const val CUSTOM_NOTE = "افزوده‌شده توسط کاربر"
     }
 
     override val feature: ScanFeature by lazy {
@@ -519,6 +521,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 }, LinearLayout.LayoutParams(dp(56), -2))
                 row.addView(TextView(parent.context).apply {
                     text = "${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}٪)" +
+                        (if (c.entry.note == CUSTOM_NOTE) "  ✎" else "") +
                         if (position == sel[i]) "  ✓" else ""
                     textSize = 14f
                     textDirection = View.TEXT_DIRECTION_RTL
@@ -529,6 +532,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         AlertDialog.Builder(this)
             .setTitle("این نشانه کدام است؟ (اصلاح شما یاد گرفته می‌شود)")
             .setAdapter(adapter) { _, which -> applyChoice(i, which) }
+            .setPositiveButton("➕ حرف دیگر") { _, _ -> addCustomGlyph(i) }
             .setNeutralButton("حذف این نشانه") { _, _ ->
                 removed.add(i)
                 confirmedSig = ""
@@ -537,5 +541,58 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             }
             .setNegativeButton("انصراف", null)
             .showStyled()
+    }
+
+    /**
+     * کاربر علاوه بر حرف‌های پیشنهادی، خودش با کیبورد اپلیکیشن (یا کیبورد گوشی) نشانه را می‌نویسد.
+     * حرف نوشته‌شده به ابتدای گزینه‌های همین نشانه اضافه و انتخاب می‌شود و شکل نشانه برای آن یاد گرفته می‌شود.
+     */
+    private fun addCustomGlyph(i: Int) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), 0)
+        }
+        val box = input("نشانه یا حرف را بنویسید (با کیبورد اپلیکیشن)")
+        form.addView(label("اگر حرف درست بین گزینه‌ها نبود، آن را اینجا بنویسید؛ دفعهٔ بعد برای این شکل پیشنهاد می‌شود.", 12f, secondary = true))
+        form.addView(box, lp(8))
+        val view = KeyboardDialogs.wrap(this, form, listOf(box), script.title, listOf(box))
+        AlertDialog.Builder(this)
+            .setTitle("افزودن حرف دیگر")
+            .setView(view)
+            .setPositiveButton("افزودن") { _, _ -> applyCustomGlyph(i, box.text.toString()) }
+            .setNegativeButton("انصراف", null)
+            .showStyled()
+    }
+
+    private fun applyCustomGlyph(i: Int, raw: String) {
+        val r = result ?: return
+        val typed = raw.trim().replace("\\s+".toRegex(), "")
+        if (typed.isEmpty()) { toast("حرفی نوشته نشد."); return }
+        val item = r.items[i]
+        val existing = item.cands.indexOfFirst { it.entry.text == typed || it.entry.display == typed }
+        if (existing >= 0) { applyChoice(i, existing); return }
+
+        // اگر در جدول الفبای این دبیره باشد همان سطر (با معادل لاتین و فارسی) برداشته می‌شود
+        val fromTable = com.example.persianfontkeyboard.ScriptConverter.alphabet(script)
+            .firstOrNull { it.text == typed || it.display == typed }
+        val entry = fromTable ?: run {
+            val rd = com.example.persianfontkeyboard.ScriptReverse.readingsOf(typed, script)
+            com.example.persianfontkeyboard.AlphaEntry(
+                cp = typed.codePointAt(0),
+                latin = rd?.first?.firstOrNull().orEmpty(),
+                persian = rd?.second?.firstOrNull().orEmpty(),
+                note = CUSTOM_NOTE,
+                seq = if (typed.codePointCount(0, typed.length) > 1) typed else null
+            )
+        }
+        val oldE = item.cands.getOrNull(sel[i])?.entry
+        item.cands = listOf(InscriptionReader.Cand(entry, 1f)) + item.cands
+        sel[i] = 0
+        GlyphLearning.learn(this, script, entry.text, item.grid, item.aspect, 2)
+        if (oldE != null && oldE.text != entry.text) GlyphLearning.unlearn(this, script, oldE.text, item.grid, item.aspect)
+        confirmedSig = ""
+        outcome = null; outcomeKey = ""
+        SmartTranslateEngine.invalidate()
+        render()
     }
 }

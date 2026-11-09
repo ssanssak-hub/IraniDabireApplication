@@ -222,7 +222,22 @@ class AddEditWordActivity : BaseDictActivity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun afterTextChanged(s: Editable?) = appKeyboard.preferScript(s?.toString()?.trim())
         })
-        content.addView(appKeyboard.toggleButton(), lp(0))
+        // دو گزینهٔ «کیبورد اپلیکیشن» و «کیبورد گوشی»؛ اطلاعات خط بالای کیبورد اپلیکیشن نشان داده می‌شود
+        content.addView(appKeyboard.selector(), lp(0))
+        // کادرهای ویرایش: پیش‌فرض با فونت اپلیکیشن؛ با این گزینه با فونت گوشی
+        // (کادرهای لاتین، عربی، واج‌نویسی و نشانی‌ها همیشه با فونت گوشی می‌مانند)
+        val fontBoxes = listOf(
+            termBox, farsiBox, englishBox, phoneticBox, scriptBox, etymologyBox, notesBox,
+            examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox, iranianBox
+        )
+        fun applyEditFont() {
+            for (b in fontBoxes) {
+                if (b === termBox || b === iranianBox) DictFontPrefs.apply(b, 16f, 22f)
+                else DictFontPrefs.apply(b, 14f, 15f)
+            }
+        }
+        content.addView(DictFontPrefs.checkBox(this) { applyEditFont() }, lp(0))
+        applyEditFont()
         field("ذخیره در دیکشنری", dictSpinner, 10)
         field("زبان *", langSpinner)
         field("واژه *", termBox)

@@ -10,7 +10,12 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.core.content.FileProvider
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.AncientScript
@@ -31,6 +36,16 @@ abstract class ScanBaseActivity : BaseDictActivity() {
     protected abstract val feature: ScanFeature
 
     private var appFontTf: Typeface? = null
+
+    // ذخیره و بارگذاری فایل یادگیری
+    private val exportLearning =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) writeLearningTo(uri)
+        }
+    private val importLearning =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) confirmImportLearning(uri)
+        }
 
     // ───────────────────────── ناوبری بین سه بخش ─────────────────────────
 
@@ -288,6 +303,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
             .setTitle("یادگیری موتور")
             .setMessage(TranslationMemory.summary(this))
             .setPositiveButton("بستن", null)
+            .setNeutralButton("فایل یادگیری") { _, _ -> showLearningFileMenu() }
             .setNegativeButton("پاک کردن یادگیری") { _, _ ->
                 AlertDialog.Builder(this)
                     .setTitle("پاک کردن یادگیری؟")
@@ -301,5 +317,116 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     .showStyled()
             }
             .showStyled()
+    }
+
+    // ───────────────────────── فایل یادگیری ─────────────────────────
+
+    private fun showLearningFileMenu() {
+        AlertDialog.Builder(this)
+            .setTitle("فایل یادگیری")
+            .setItems(
+                arrayOf(
+                    "💾 ذخیره یادگیری من در فایل",
+                    "📤 فرستادن فایل یادگیری به دیگران",
+                    "📥 استفاده از فایل یادگیری دیگران"
+                )
+            ) { _, i ->
+                when (i) {
+                    0 -> exportLearning.launch(LearningExchange.suggestedFileName())
+                    1 -> shareLearningFile()
+                    else -> importLearning.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .showStyled()
+    }
+
+    private fun writeLearningTo(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val json = LearningExchange.buildJson(this@ScanBaseActivity)
+                    contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+            toast(if (ok) "یادگیری در فایل ذخیره شد." else "ذخیرهٔ فایل انجام نشد.")
+        }
+    }
+
+    private fun shareLearningFile() {
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                try {
+                    File(cacheDir, LearningExchange.suggestedFileName()).also {
+                        it.writeText(LearningExchange.buildJson(this@ScanBaseActivity), Charsets.UTF_8)
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (file == null) { toast("ساخت فایل انجام نشد."); return@launch }
+            try {
+                val uri = FileProvider.getUriForFile(this@ScanBaseActivity, "$packageName.fileprovider", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, "فرستادن فایل یادگیری"))
+            } catch (_: Throwable) {
+                toast("اشتراک‌گذاری انجام نشد.")
+            }
+        }
+    }
+
+    private fun confirmImportLearning(uri: android.net.Uri) {
+        AlertDialog.Builder(this)
+            .setTitle("استفاده از فایل یادگیری")
+            .setMessage(
+                "ترجمه‌ها، اصلاح‌ها و شکل نشانه‌های این فایل با یادگیری شما ادغام می‌شود. " +
+                    "اصلاح‌های دستیِ خودتان تغییر نمی‌کند. فقط فایل‌های افراد مطمئن را بگیرید."
+            )
+            .setPositiveButton("ادغام کن") { _, _ -> importLearningFrom(uri) }
+            .setNegativeButton("انصراف", null)
+            .showStyled()
+    }
+
+    private fun importLearningFrom(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            val result = withContext<Result<LearningExchange.ImportResult>>(Dispatchers.IO) {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(LearningExchange.MAX_BYTES + 1) }
+                        ?: throw IllegalArgumentException("فایل باز نشد.")
+                    if (bytes.size > LearningExchange.MAX_BYTES) throw IllegalArgumentException("فایل خیلی بزرگ است.")
+                    Result.success(LearningExchange.importJson(this@ScanBaseActivity, String(bytes, Charsets.UTF_8)))
+                } catch (e: IllegalArgumentException) {
+                    Result.failure(e)
+                } catch (e: Throwable) {
+                    Result.failure(IllegalArgumentException("فایل خوانده نشد."))
+                }
+            }
+            result.onSuccess { r ->
+                toast(
+                    if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
+                    else "اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه."
+                )
+            }.onFailure { toast(it.message ?: "بارگذاری انجام نشد.") }
+        }
+    }
+
+    /** خواندن حداکثر [max] بایت از ورودی (readNBytes در همهٔ نسخه‌های اندروید نیست). */
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (total < max) {
+            val n = read(buf, 0, minOf(buf.size, max - total))
+            if (n < 0) break
+            out.write(buf, 0, n)
+            total += n
+        }
+        return out.toByteArray()
     }
 }

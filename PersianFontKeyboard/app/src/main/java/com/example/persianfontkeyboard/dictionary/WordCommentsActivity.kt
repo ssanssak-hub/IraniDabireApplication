@@ -81,6 +81,7 @@ class WordCommentsActivity : BaseDictActivity() {
     private lateinit var counter: TextView
     private lateinit var sendBtn: Button
     private lateinit var scroll: ScrollView
+    private lateinit var kb: AppKeyboardAttach
 
     override fun screenTitle(): String = "نظرات واژه"
 
@@ -95,6 +96,8 @@ class WordCommentsActivity : BaseDictActivity() {
         headerBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(headerBox, lp(0))
+        // نظرها و کادر نوشتن: پیش‌فرض با فونت اپلیکیشن؛ با این گزینه با فونت گوشی
+        content.addView(DictFontPrefs.checkBox(this) { applyCommentFont() }, lp(6))
         content.addView(listBox, lp(10))
         scroll = ScrollView(this)
         scroll.addView(content, -1, -2)
@@ -126,6 +129,7 @@ class WordCommentsActivity : BaseDictActivity() {
             minLines = 1
             maxLines = 5
         }
+        DictFontPrefs.apply(box, 14f, 16f)
         counter = label("0/${WordSocial.MAX_LEN}", 10.5f, secondary = true)
         sendBtn = button("ارسال") { submit() }
         val row = LinearLayout(this).apply {
@@ -155,6 +159,10 @@ class WordCommentsActivity : BaseDictActivity() {
         }, lp(6))
         root.addView(composer, LinearLayout.LayoutParams(-1, -2))
         root.addView(loginBar, LinearLayout.LayoutParams(-1, -2))
+
+        // کیبورد اپلیکیشن (اطلاعات خط بالای آن) یا کیبورد گوشی برای کادر نظر
+        kb = AppKeyboardAttach(this, root, listOf(box))
+        composer.addView(kb.selector(), lp(4))
 
         listBox.addView(label("در حال دریافت نظرها…", 12f, secondary = true))
         resolveThread()
@@ -386,7 +394,7 @@ class WordCommentsActivity : BaseDictActivity() {
         if (isReply && !c.replyToName.isNullOrBlank()) {
             col.addView(label("↩ در پاسخ به ${c.replyToName}", 11f, secondary = true), lp(2))
         }
-        col.addView(label(c.text, 13.5f), lp(4))
+        col.addView(label(c.text, 13.5f).apply { DictFontPrefs.apply(this, 13.5f, 15f) }, lp(4))
 
         val liked = likedCache[c.id] == true
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -462,7 +470,15 @@ class WordCommentsActivity : BaseDictActivity() {
 
     private fun focusBox() {
         box.requestFocus()
+        // وقتی کیبورد اپلیکیشن باز است، کیبورد گوشی نباید باز شود
+        if (kb.isAppKeyboardVisible()) return
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    /** پس از تغییر گزینهٔ فونت: کادر نوشتن و همهٔ نظرها دوباره با فونت انتخاب‌شده نشان داده می‌شوند. */
+    private fun applyCommentFont() {
+        DictFontPrefs.apply(box, 14f, 16f)
+        renderList()
     }
 
     private fun clearMode(clearText: Boolean) {
