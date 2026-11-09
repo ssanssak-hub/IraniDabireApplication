@@ -1018,6 +1018,9 @@ class MainActivity : AppCompatActivity() {
     /** اجرای یک آیتم منوی کناری؛ هم از خود منو و هم از آیکون‌های میانبر صدا زده می‌شود. */
     private fun handleNavItem(item: android.view.MenuItem) {
 
+        // تور آموزشی اولیه (اختیاری): اگر فعال باشد و برای این آیتم پیامی در فایل تور باشد، نشان داده می‌شود
+        com.example.persianfontkeyboard.onboarding.OnboardingTour.onMenuItem(this, item.itemId)
+
             when (item.itemId) {
 
                 R.id.nav_text_settings ->
@@ -1040,6 +1043,14 @@ class MainActivity : AppCompatActivity() {
 
                 R.id.nav_main_menu_settings ->
                     MainMenuSettingsDialog.show(this)
+
+                R.id.nav_onboarding ->
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.onboarding.OnboardingActivity::class.java
+                        )
+                    )
 
                 R.id.nav_audio_studio ->
                     startActivity(Intent(this, AudioStudioActivity::class.java))

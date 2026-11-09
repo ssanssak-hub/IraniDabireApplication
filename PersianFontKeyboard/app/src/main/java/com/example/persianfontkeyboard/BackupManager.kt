@@ -36,7 +36,9 @@ object BackupManager {
         "converter_prefs",
         "review_prefs",
         "quiz_prefs",
-        "daily_word_prefs"
+        "daily_word_prefs",
+        // تنظیمات و ویرایش‌های تور آموزشی اولیه (خود فایل تور دوباره دانلود می‌شود)
+        "onboarding_prefs"
     )
 
     /** این کلیدها مخصوص همین دستگاه‌اند و بازیابی‌شان فایده‌ای ندارد. */

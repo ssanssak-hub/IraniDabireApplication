@@ -41,6 +41,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     ABOUT_APP("about_app", "درباره اپلیکیشن", GROUP_INFO),
     UPDATE("update", "استعلام نسخه جدید", GROUP_INFO),
     CHANGELOG("changelog", "تغییرات نسخه", GROUP_INFO),
+    ONBOARDING("onboarding", "تور آموزشی اولیه", GROUP_INFO),
     ABOUT_DEV("about_dev", "اطلاعات سازنده و نرم‌افزار", GROUP_INFO),
     FEEDBACK("feedback", "انتقادات و پیشنهادات", GROUP_INFO);
 
