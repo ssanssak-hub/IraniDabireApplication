@@ -74,29 +74,65 @@ object GlyphLearning {
         if (grid.size != 100 || entryText.isEmpty()) return
         synchronized(lock) {
             ensureLoaded(ctx)
-            val list = data.getOrPut(script.name) { ArrayList() }
-            val same = list.filter { it.key == entryText }
-            var best: Sample? = null
-            var bestSim = 0f
-            for (s in same) {
-                val sim = InscriptionReader.similarityRaw(grid, aspect, s.grid, s.aspect)
-                if (sim > bestSim) { bestSim = sim; best = s }
-            }
-            if (best != null && bestSim >= MERGE_SIM) {
-                val n = best.count.toFloat()
-                val w = weight.toFloat()
-                for (i in best.grid.indices) best.grid[i] = (best.grid[i] * n + grid[i] * w) / (n + w)
-                best.aspect = (best.aspect * n + aspect * w) / (n + w)
-                best.count += weight
-            } else {
-                list.add(Sample(entryText, grid.copyOf(), aspect, max(1, weight)))
-                if (same.size + 1 > MAX_PER_GLYPH) {
-                    same.minByOrNull { it.count }?.let { list.remove(it) }
-                }
-            }
+            learnLocked(script.name, entryText, grid, aspect, weight)
             cache.remove(script.name)
             persist(ctx)
         }
+    }
+
+    /** بدنهٔ مشترک یادگیری (قفل باید گرفته شده باشد): نمونهٔ نزدیک ادغام می‌شود، وگرنه نمونهٔ تازه اضافه می‌شود. */
+    private fun learnLocked(scriptName: String, entryText: String, grid: FloatArray, aspect: Float, weight: Int) {
+        val list = data.getOrPut(scriptName) { ArrayList() }
+        val same = list.filter { it.key == entryText }
+        var best: Sample? = null
+        var bestSim = 0f
+        for (s in same) {
+            val sim = InscriptionReader.similarityRaw(grid, aspect, s.grid, s.aspect)
+            if (sim > bestSim) { bestSim = sim; best = s }
+        }
+        if (best != null && bestSim >= MERGE_SIM) {
+            val n = best.count.toFloat()
+            val w = weight.toFloat()
+            for (i in best.grid.indices) best.grid[i] = (best.grid[i] * n + grid[i] * w) / (n + w)
+            best.aspect = (best.aspect * n + aspect * w) / (n + w)
+            best.count += weight
+        } else {
+            list.add(Sample(entryText, grid.copyOf(), aspect, max(1, weight)))
+            if (same.size + 1 > MAX_PER_GLYPH) {
+                same.minByOrNull { it.count }?.let { list.remove(it) }
+            }
+        }
+    }
+
+    /** نسخهٔ کپی‌شدهٔ همهٔ نمونه‌ها (نام دبیره ← نمونه‌ها) برای ذخیره در فایل. */
+    fun snapshot(ctx: Context): Map<String, List<Sample>> = synchronized(lock) {
+        ensureLoaded(ctx)
+        data.filter { it.value.isNotEmpty() }
+            .mapValues { (_, v) -> v.map { Sample(it.key, it.grid.copyOf(), it.aspect, it.count) } }
+    }
+
+    /**
+     * نمونه‌های فایل دیگران را با نمونه‌های خودتان ادغام می‌کند. نمونه‌های نامعتبر نادیده گرفته می‌شوند
+     * و وزن هر نمونهٔ واردشده حداکثر ۳ است تا داده‌های بیرونی بر یادگیری خودتان غلبه نکنند.
+     * خروجی: شمار نمونه‌های پذیرفته‌شده.
+     */
+    fun merge(ctx: Context, incoming: Map<String, List<Sample>>): Int = synchronized(lock) {
+        ensureLoaded(ctx)
+        val valid = AncientScript.values().map { it.name }.toSet()
+        var n = 0
+        for ((scriptName, list) in incoming) {
+            if (scriptName !in valid) continue
+            for (s in list) {
+                if (s.grid.size != 100 || s.key.isEmpty() || s.key.length > 16) continue
+                if (!(s.aspect > 0f && s.aspect < 50f) || s.grid.any { !it.isFinite() }) continue
+                val g = FloatArray(100) { s.grid[it].coerceIn(0f, 1f) }
+                learnLocked(scriptName, s.key, g, s.aspect, s.count.coerceIn(1, 3))
+                n++
+            }
+            cache.remove(scriptName)
+        }
+        if (n > 0) persist(ctx)
+        n
     }
 
     /** کاربر گفته این نشانه «آن حرف» نبوده؛ اگر نمونهٔ یادگرفته‌شدهٔ خیلی شبیهی برای آن حرف داریم، کم‌اعتبارتر یا حذف می‌شود. */
