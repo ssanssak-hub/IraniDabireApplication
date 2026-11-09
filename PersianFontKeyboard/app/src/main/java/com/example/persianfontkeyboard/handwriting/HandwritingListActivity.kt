@@ -15,6 +15,7 @@ import com.example.persianfontkeyboard.dictionary.BaseDictActivity
 import com.example.persianfontkeyboard.dictionary.friendlyError
 import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** فهرست واژگان ساخته‌شده با دست‌خط: ساختهٔ من، دریافتی‌های آنلاین، و (برای ادمین) صف تأیید. */
 class HandwritingListActivity : BaseDictActivity() {
@@ -153,8 +154,8 @@ class HandwritingListActivity : BaseDictActivity() {
                 if (w == 0) startActivity(Intent(this, HandwritingWordActivity::class.java).putExtra(HandwritingWordActivity.EXTRA_ID, h.id))
                 else AlertDialog.Builder(this).setMessage("این دست‌خط حذف شود؟")
                     .setPositiveButton("حذف") { _, _ -> lifecycleScope.launch { repo.delete(h.id); reload() } }
-                    .setNegativeButton("انصراف", null).show()
-            }.show()
+                    .setNegativeButton("انصراف", null).showStyled()
+            }.showStyled()
     }
 
     private fun moderate(h: HandwritingEntity, status: String) {

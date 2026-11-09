@@ -18,6 +18,7 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.example.persianfontkeyboard.showStyled
 
 /** اسپن فونت: بخشی از متن را با فونتِ داده‌شده (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد. */
 class AppFontSpan(private val tf: Typeface) : android.text.style.MetricAffectingSpan() {
@@ -224,6 +225,6 @@ object HandwritingUi {
             .setTitle("تنظیمات واژه با دست‌خط")
             .setView(ScrollView(act).apply { addView(col) })
             .setPositiveButton("بستن", null)
-            .show()
+            .showStyled()
     }
 }

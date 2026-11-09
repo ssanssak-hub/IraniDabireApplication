@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import com.example.persianfontkeyboard.showStyled
 
 /** ساخت واژه با دست‌خط: املا را تایپ می‌کنی، با طراحی آزاد می‌نویسی، زیرش همهٔ نگارش‌ها نشان داده می‌شود. */
 class HandwritingWordActivity : BaseDictActivity() {
@@ -339,7 +340,7 @@ class HandwritingWordActivity : BaseDictActivity() {
             .setPositiveButton("ذخیره") { _, _ -> onSave(box.text.toString().trim()); refreshInfo() }
             .setNeutralButton("بازگشت به خودکار") { _, _ -> onSave(""); refreshInfo() }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun renderInfo(i: WordInfo) {
@@ -433,7 +434,7 @@ class HandwritingWordActivity : BaseDictActivity() {
                             startActivity(Intent(this@HandwritingWordActivity, WordDetailActivity::class.java)
                                 .putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
                         }
-                        .setNegativeButton("بستن", null).show()
+                        .setNegativeButton("بستن", null).showStyled()
                 }
                 .onFailure { toast("ثبت ناموفق بود: ${it.message}") }
         }
