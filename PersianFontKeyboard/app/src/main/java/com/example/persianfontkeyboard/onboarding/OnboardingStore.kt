@@ -5,6 +5,7 @@ import com.example.persianfontkeyboard.R
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
+import java.security.MessageDigest
 
 /** یک پیام تور برای یک آیتم (کلید = نام منبع آیتم مثل nav_text_settings، یا کلید دکمه‌های همین بخش). */
 data class TourEntry(
@@ -14,23 +15,44 @@ data class TourEntry(
     val icon: String = ""
 )
 
-/** فایل تور پس از خواندن؛ [raw] متن خام JSON است (برای مقایسهٔ نسخه). */
+/** فایل تور از کجا آمده: همراه برنامه (داخل APK) یا دانلودشده از مخزن. */
+enum class TourSource { BUNDLED, DOWNLOADED }
+
+/**
+ * فایل تور پس از خواندن؛ [raw] متن خام JSON است (برای مقایسه و نصب).
+ *
+ * [fileId] شناسهٔ ثابت فایل، [revisionId] شناسهٔ یکتای هر ویرایش (با هر تغییر عوض می‌شود) و
+ * [contentHash] هش محتوای معنایی است؛ هر سه را اسکریپت `onboarding_manifest.py` می‌سازد.
+ */
 class TourFile(
     val version: Int,
     val updated: String,
     val notes: String,
     val entries: Map<String, TourEntry>,
-    val raw: String
-)
+    val raw: String,
+    val fileId: String = "",
+    val revisionId: String = "",
+    val contentHash: String = "",
+    val source: TourSource = TourSource.DOWNLOADED
+) {
+    /** SHA-256 بایت‌های فایل (برای سنجش سلامت دانلود). */
+    val fileHash: String by lazy { OnboardingStore.sha256Hex(raw) }
+}
 
 /**
  * فایل تور آموزشی (onboarding.json).
  *
- * این فایل داخل APK نیست؛ از مخزن عمومی گیت‌هاب دانلود و در حافظهٔ خصوصی برنامه
- * (files/onboarding/onboarding.json) نگه داشته می‌شود. تا دانلود نشود، تور فعال نمی‌شود.
+ * دو منبع دارد:
+ *  ۱) **نسخهٔ داخلی** همراه خود برنامه (assets/onboarding/onboarding.json)؛ همیشه هست و تور بدون
+ *     هیچ دانلودی از همان لحظهٔ نصب کار می‌کند.
+ *  ۲) **نسخهٔ دانلودشده** از مخزن عمومی گیت‌هاب که در حافظهٔ خصوصی برنامه
+ *     (files/onboarding/onboarding.json) نگه داشته می‌شود.
+ * فایل فعال، نسخهٔ دانلودشده است اگر سالم باشد و شمارهٔ نسخه‌اش کمتر از نسخهٔ داخلی نباشد
+ * (بعد از بروزرسانی برنامه، نسخهٔ داخلیِ جدیدتر خودبه‌خود از دانلودیِ قدیمی جلو می‌افتد).
  *
  * ساختار فایل (هر پیام = یک آیتم با نام و متن):
- *   { "version": 1, "updated": "...", "notes": "...",
+ *   { "schema": 2, "file_id": "...", "revision_id": "...", "version": 3, "content_hash": "...",
+ *     "updated": "...", "notes": "...",
  *     "tours": [ { "item": "nav_text_settings", "title": "...", "icon": "🎨", "text": "..." } ] }
  * «item» می‌تواند نام منبع آیتم (nav_text_settings یا فقط text_settings) یا همان عنوانی باشد که
  * در منو دیده می‌شود (مثل «تنظیمات متن»).
@@ -39,6 +61,9 @@ object OnboardingStore {
 
     const val FILE_NAME = "onboarding.json"
     private const val DIR = "onboarding"
+
+    /** مسیر نسخهٔ داخلی در assets؛ همان فایلی که CI به مخزن دانلود هم می‌فرستد. */
+    private const val ASSET_PATH = "onboarding/onboarding.json"
     private const val MAX_TITLE = 80
     const val MAX_TEXT = 1000
     private const val MAX_ICON = 8
@@ -49,6 +74,9 @@ object OnboardingStore {
 
     @Volatile
     private var fileCache: Pair<String, TourFile>? = null
+
+    @Volatile
+    private var bundledCache: TourFile? = null
 
     // ------------------------------------------------------------ آیتم‌های منوی اصلی
 
@@ -119,8 +147,13 @@ object OnboardingStore {
 
     fun file(ctx: Context): File = File(File(ctx.applicationContext.filesDir, DIR), FILE_NAME)
 
+    /** SHA-256 متن (به‌صورت UTF-8) با رقم‌های کوچک هگز. */
+    fun sha256Hex(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     /** فایل را می‌خواند؛ اگر ساختارش نامعتبر باشد [IllegalArgumentException]. */
-    fun parse(ctx: Context, raw: String): TourFile {
+    fun parse(ctx: Context, raw: String, source: TourSource = TourSource.DOWNLOADED): TourFile {
         val text = raw.removePrefix("\uFEFF")
         val root = try {
             JSONObject(text)
@@ -152,12 +185,31 @@ object OnboardingStore {
             updated = root.optString("updated").trim(),
             notes = root.optString("notes").trim(),
             entries = map,
-            raw = text
+            raw = text,
+            fileId = root.optString("file_id").trim(),
+            revisionId = root.optString("revision_id").trim(),
+            contentHash = root.optString("content_hash").trim(),
+            source = source
         )
     }
 
-    /** فایل دانلودشده (یا null اگر نیست/خراب است). */
-    fun load(ctx: Context): TourFile? {
+    /** نسخهٔ داخلی همراه برنامه (یا null اگر به‌هر دلیل در APK نبود/خراب بود). */
+    fun loadBundled(ctx: Context): TourFile? {
+        bundledCache?.let { return it }
+        return try {
+            val text = ctx.applicationContext.assets.open(ASSET_PATH).use {
+                it.readBytes().toString(Charsets.UTF_8)
+            }
+            val tf = parse(ctx, text, TourSource.BUNDLED)
+            bundledCache = tf
+            tf
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** نسخهٔ دانلودشده (یا null اگر نیست/خراب است). */
+    fun loadDownloaded(ctx: Context): TourFile? {
         val f = file(ctx)
         if (!f.isFile) {
             fileCache = null
@@ -166,7 +218,7 @@ object OnboardingStore {
         val stamp = "${f.lastModified()}:${f.length()}"
         fileCache?.let { if (it.first == stamp) return it.second }
         return try {
-            val tf = parse(ctx, f.readText(Charsets.UTF_8))
+            val tf = parse(ctx, f.readText(Charsets.UTF_8), TourSource.DOWNLOADED)
             fileCache = stamp to tf
             tf
         } catch (_: Exception) {
@@ -174,11 +226,43 @@ object OnboardingStore {
         }
     }
 
+    /**
+     * فایل فعال تور: نسخهٔ دانلودشده اگر سالم و دست‌کم هم‌نسخهٔ نسخهٔ داخلی باشد، وگرنه نسخهٔ داخلی.
+     * (null فقط وقتی است که هر دو در دسترس نباشند.)
+     */
+    fun load(ctx: Context): TourFile? {
+        val bundled = loadBundled(ctx)
+        val downloaded = loadDownloaded(ctx)
+        return when {
+            downloaded == null -> bundled
+            bundled == null -> downloaded
+            downloaded.version >= bundled.version -> downloaded
+            else -> bundled
+        }
+    }
+
+    /** تور فایلی برای کار دارد؟ (با وجود نسخهٔ داخلی، عملاً همیشه بله.) */
     fun isInstalled(ctx: Context): Boolean = load(ctx) != null
 
-    /** متن خام را اعتبارسنجی و به‌صورت اتمی ذخیره می‌کند. */
-    fun install(ctx: Context, raw: String): TourFile {
-        val tf = parse(ctx, raw)
+    /** کاربر نسخه‌ای از مخزن دانلود کرده و در حال استفاده است؟ */
+    fun hasDownloaded(ctx: Context): Boolean = load(ctx)?.source == TourSource.DOWNLOADED
+
+    /** در مخزن نسخهٔ تازه‌تری (یا همان نسخه با شناسهٔ متفاوت) دیده شده که هنوز نصب نشده؟ */
+    fun updateAvailable(ctx: Context): Boolean {
+        val l = load(ctx) ?: return false
+        val rv = OnboardingSettings.remoteVersion(ctx)
+        if (rv == 0) return false
+        if (rv > l.version) return true
+        val rid = OnboardingSettings.remoteRevisionId(ctx)
+        return rv == l.version && rid.isNotEmpty() && l.revisionId.isNotEmpty() && rid != l.revisionId
+    }
+
+    /**
+     * متن خام را اعتبارسنجی و به‌صورت اتمی به‌عنوان نسخهٔ دانلودشده ذخیره می‌کند.
+     * [auto] یعنی نصب را بروزرسانی خودکار انجام داده (برای نمایش در «اطلاعات نسخه»).
+     */
+    fun install(ctx: Context, raw: String, auto: Boolean = false): TourFile {
+        val tf = parse(ctx, raw, TourSource.DOWNLOADED)
         val dir = File(ctx.applicationContext.filesDir, DIR)
         if (!dir.exists()) dir.mkdirs()
         val tmp = File(dir, "$FILE_NAME.tmp")
@@ -190,9 +274,11 @@ object OnboardingStore {
             tmp.delete()
         }
         fileCache = null
+        OnboardingSettings.noteInstalled(ctx, tf.version, auto)
         return tf
     }
 
+    /** نسخهٔ دانلودشده را پاک می‌کند؛ تور به نسخهٔ داخلی برمی‌گردد (خاموش نمی‌شود). */
     fun delete(ctx: Context) {
         try {
             file(ctx).delete()

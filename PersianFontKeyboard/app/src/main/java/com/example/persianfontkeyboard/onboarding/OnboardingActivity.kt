@@ -34,8 +34,9 @@ import com.example.persianfontkeyboard.ThemeManager
 /**
  * صفحهٔ «تور آموزشی اولیه» (آیتم منوی اصلی).
  *
- * تور اختیاری است و فایلش داخل برنامه نیست: ابتدا باید از مخزن عمومی گیت‌هاب دانلود شود؛
- * تا آن موقع تور غیرفعال می‌ماند و کاربر نمی‌تواند روشنش کند. توضیح هر دکمهٔ این صفحه هم
+ * فایل تور همراه خود برنامه است و بدون هیچ دانلودی از همان اول کار می‌کند. کاربر می‌تواند نسخهٔ
+ * جدیدتر را از مخزن عمومی گیت‌هاب دستی دانلود/بروزرسانی کند یا بروزرسانی خودکار را روشن کند
+ * (فقط اطلاع بده / نصب خودکار، روزانه یا هفتگی، فقط وای‌فای). توضیح هر دکمهٔ این صفحه هم
  * (مثل بقیهٔ دکمه‌های برنامه) از همان فایل تور خوانده و هنگام لمس نشان داده می‌شود.
  */
 class OnboardingActivity : AppCompatActivity() {
@@ -53,6 +54,9 @@ class OnboardingActivity : AppCompatActivity() {
         const val KEY_POSITION = "onboarding_position"
         const val KEY_PROGRESS = "onboarding_progress"
         const val KEY_AUTOCHECK = "onboarding_autocheck"
+        const val KEY_INTERVAL = "onboarding_interval"
+        const val KEY_WIFI = "onboarding_wifi"
+        const val KEY_INFO = "onboarding_info"
         const val KEY_EFFECTS = "onboarding_effects"
         const val KEY_TEXTSTYLE = "onboarding_textstyle"
         const val KEY_PREVIEW = "onboarding_preview"
@@ -138,6 +142,7 @@ class OnboardingActivity : AppCompatActivity() {
         val tf = OnboardingStore.load(this)
         val installed = tf != null
         val active = OnboardingSettings.isActive(this)
+        val hasDownloaded = tf?.source == TourSource.DOWNLOADED
 
         content.addView(headerCard(tf, active))
 
@@ -145,22 +150,21 @@ class OnboardingActivity : AppCompatActivity() {
         content.addView(
             switchRow("🧭", "فعال‌سازی تور آموزشی",
                 if (installed) "با لمس هر دکمه، توضیح همان دکمه نشان داده می‌شود"
-                else "بدون فایل تور نمی‌توان فعالش کرد؛ ابتدا دانلود کنید",
+                else "فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید",
                 active, KEY_ENABLE
             ) { onToggleEnabled(it) }
         )
 
-        content.addView(section("📥 فایل تور (از مخزن گیت‌هاب)"))
+        content.addView(section("📥 فایل تور (همراه برنامه + بروزرسانی از گیت‌هاب)"))
         content.addView(
-            actionRow("⬇️", "دانلود تور اولیه",
-                if (installed) "فایل دانلود شده؛ برای دریافت دوبارهٔ کامل بزنید"
-                else "حجم کم؛ فقط از مخزن عمومی گیت‌هاب دریافت می‌شود",
+            actionRow("⬇️", "دانلود تور از مخزن",
+                "دانلود لازم نیست؛ این دکمه آخرین نسخهٔ منتشرشده را همین حالا می‌گیرد",
                 null, KEY_DOWNLOAD
             ) { doDownload() }
         )
-        val newer = tf != null && OnboardingSettings.remoteVersion(this) > tf.version
+        val newer = OnboardingStore.updateAvailable(this)
         content.addView(
-            actionRow("🔄", "بروزرسانی تور اولیه", "دریافت و نصب تغییرات تازهٔ تور",
+            actionRow("🔄", "بروزرسانی تور اولیه", "فقط اگر نسخهٔ جدیدتری باشد دریافت و نصب می‌شود",
                 if (newer) "جدید" else null, KEY_UPDATE, dim = !installed
             ) { doUpdate() }
         )
@@ -170,9 +174,16 @@ class OnboardingActivity : AppCompatActivity() {
             ) { doCheck() }
         )
         content.addView(
-            actionRow("🗑️", "حذف فایل تور", "تور غیرفعال می‌شود؛ تنظیمات و ویرایش‌های شما می‌ماند",
-                null, KEY_DELETE, dim = !installed
+            actionRow("↩️", "بازگشت به نسخهٔ داخلی",
+                if (hasDownloaded) "نسخهٔ دانلودشده پاک می‌شود؛ تنظیمات و ویرایش‌های شما می‌ماند"
+                else "در حال استفاده از نسخهٔ داخلی برنامه هستید",
+                null, KEY_DELETE, dim = !hasDownloaded
             ) { doDelete() }
+        )
+        content.addView(
+            actionRow("🆔", "اطلاعات نسخه", "شمارهٔ نسخه، شناسهٔ یکتا، منبع و زمان آخرین بررسی",
+                null, KEY_INFO, dim = !installed
+            ) { needFile { showInfo() } }
         )
 
         content.addView(section("⏱️ نحوهٔ نمایش پیام"))
@@ -212,10 +223,27 @@ class OnboardingActivity : AppCompatActivity() {
                 render()
             }
         )
+
+        content.addView(section("🛰️ بروزرسانی خودکار"))
+        val autoMode = OnboardingSettings.autoMode(this)
         content.addView(
-            switchRow("🛰️", "بررسی خودکار نسخهٔ جدید", "روزی یک بار هنگام باز کردن همین صفحه",
-                OnboardingSettings.autoCheck(this), KEY_AUTOCHECK
-            ) { OnboardingSettings.setAutoCheck(this, it) }
+            actionRow("🛰️", "بروزرسانی خودکار تور", "خودش نسخهٔ جدید را بررسی یا نصب کند",
+                autoModeLabel(autoMode), KEY_AUTOCHECK
+            ) { pickAutoMode() }
+        )
+        content.addView(
+            actionRow("🗓️", "فاصلهٔ بررسی خودکار", "هر چند وقت یک بار بررسی شود",
+                if (OnboardingSettings.intervalDays(this) == OnboardingSettings.INTERVAL_WEEKLY) "هفتگی" else "روزانه",
+                KEY_INTERVAL, dim = autoMode == OnboardingSettings.AUTO_OFF
+            ) { pickInterval() }
+        )
+        content.addView(
+            switchRow("📶", "فقط با وای‌فای", "بررسی و دانلود خودکار اینترنت همراه مصرف نکند",
+                OnboardingSettings.wifiOnly(this), KEY_WIFI
+            ) {
+                OnboardingSettings.setWifiOnly(this, it)
+                OnboardingUpdateScheduler.onSettingsChanged(this)
+            }
         )
 
         content.addView(section("🛠️ ویرایش و آزمایش"))
@@ -274,14 +302,17 @@ class OnboardingActivity : AppCompatActivity() {
             12.5f, alpha = 0xE6, top = 6
         )
         if (tf == null) {
-            line("⛔ فایل تور دانلود نشده است؛ تور غیرفعال است.", 13f, bold = true, top = 12)
+            line("⛔ فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.", 13f, bold = true, top = 12)
         } else {
             var info = "✅ فایل تور: نسخهٔ " + OnboardingUi.fa(tf.version) + " • " +
                 OnboardingUi.fa(tf.entries.size) + " پیام"
             if (tf.updated.isNotEmpty()) info += " • " + com.example.persianfontkeyboard.TehranTime.faDigits(tf.updated)
             line(info, 13f, bold = true, top = 12)
-            line(if (active) "● تور فعال است" else "○ تور خاموش است", 12.5f, alpha = 0xE6, top = 4)
-            if (OnboardingSettings.remoteVersion(this) > tf.version) {
+            line(
+                (if (active) "● تور فعال است" else "○ تور خاموش است") + " • " + sourceLabel(tf),
+                12.5f, alpha = 0xE6, top = 4
+            )
+            if (OnboardingStore.updateAvailable(this)) {
                 line(
                     "🔔 نسخهٔ جدیدتر تور (" + OnboardingUi.fa(OnboardingSettings.remoteVersion(this)) +
                         ") در مخزن هست؛ «بروزرسانی تور اولیه» را بزنید.",
@@ -289,7 +320,7 @@ class OnboardingActivity : AppCompatActivity() {
                 )
             }
         }
-        line("فایل تور داخل برنامه نیست و فقط با اجازهٔ شما از مخزن عمومی گیت‌هاب دانلود می‌شود.", 11f, alpha = 0xBF, top = 10)
+        line("فایل تور همراه برنامه است و دانلود لازم ندارد؛ بروزرسانی از مخزن عمومی گیت‌هاب فقط با اجازهٔ شماست.", 11f, alpha = 0xBF, top = 10)
         return box
     }
 
@@ -403,7 +434,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun needFile(action: () -> Unit) {
         if (!OnboardingStore.isInstalled(this)) {
-            toast("ابتدا فایل تور را دانلود کنید.")
+            toast("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.")
             return
         }
         action()
@@ -411,7 +442,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun onToggleEnabled(want: Boolean) {
         if (want && !OnboardingStore.isInstalled(this)) {
-            toast("ابتدا فایل تور را دانلود کنید؛ بدون فایل، تور فعال نمی‌شود.")
+            toast("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.")
             render()
             return
         }
@@ -470,16 +501,28 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private fun doDownload() {
-        val had = OnboardingStore.isInstalled(this)
-        runRemote("در حال دانلود فایل تور…", { OnboardingRemote.download(applicationContext, force = true) }) { o ->
-            if (!had) OnboardingSettings.setEnabledFlag(this, true)
+        runRemote("در حال دریافت فایل تور…", { OnboardingRemote.download(applicationContext, force = true) }) { o ->
             render()
-            showMessage(
-                "✅ دانلود شد",
-                "فایل تور نصب شد: نسخهٔ " + OnboardingUi.fa(o.remote.version) + " با " +
-                    OnboardingUi.fa(o.remote.entries.size) + " پیام.\n\n" +
-                    "از این پس با لمس هر دکمهٔ منوی اصلی، توضیح همان دکمه چند ثانیه نشان داده می‌شود."
-            )
+            when {
+                o.installed ->
+                    showMessage(
+                        "✅ نصب شد",
+                        "نسخهٔ " + OnboardingUi.fa(o.remote.version) + " با " +
+                            OnboardingUi.fa(o.remote.entries.size) + " پیام نصب شد." +
+                            (if (o.remote.notes.isNotEmpty()) "\n\n" + o.remote.notes else "")
+                    )
+                o.kind == OnboardingRemote.Kind.REMOTE_OLDER ->
+                    showMessage(
+                        "✅ نسخهٔ شما جدیدتر است",
+                        "نسخهٔ فعلی (" + OnboardingUi.fa(o.local?.version ?: 0) + ") از نسخهٔ مخزن (" +
+                            OnboardingUi.fa(o.remote.version) + ") جدیدتر است؛ چیزی عوض نشد."
+                    )
+                else ->
+                    showMessage(
+                        "✅ به‌روز است",
+                        "تور شما همین حالا آخرین نسخه را دارد (نسخهٔ " + OnboardingUi.fa(o.remote.version) + ")."
+                    )
+            }
         }
     }
 
@@ -489,6 +532,12 @@ class OnboardingActivity : AppCompatActivity() {
                 render()
                 if (o.kind == OnboardingRemote.Kind.UP_TO_DATE) {
                     showMessage("✅ به‌روز است", "تور شما آخرین نسخه را دارد (نسخهٔ " + OnboardingUi.fa(o.remote.version) + ").")
+                } else if (o.kind == OnboardingRemote.Kind.REMOTE_OLDER) {
+                    showMessage(
+                        "✅ نسخهٔ شما جدیدتر است",
+                        "نسخهٔ فعلی (" + OnboardingUi.fa(o.local?.version ?: 0) + ") از نسخهٔ مخزن (" +
+                            OnboardingUi.fa(o.remote.version) + ") جدیدتر است؛ چیزی عوض نشد."
+                    )
                 } else {
                     var msg = "نسخهٔ " + OnboardingUi.fa(o.local?.version ?: 0) + " ← نسخهٔ " +
                         OnboardingUi.fa(o.remote.version) + "\n" + OnboardingUi.fa(o.remote.entries.size) + " پیام"
@@ -512,7 +561,7 @@ class OnboardingActivity : AppCompatActivity() {
         when (o.kind) {
             OnboardingRemote.Kind.NOT_INSTALLED ->
                 confirm(
-                    "فایل تور هنوز دانلود نشده",
+                    "فایل تور در دسترس نیست",
                     "در مخزن نسخهٔ $remoteV با ${OnboardingUi.fa(o.remote.entries.size)} پیام آماده است.$notes",
                     "دانلود"
                 ) { doDownload() }
@@ -528,22 +577,30 @@ class OnboardingActivity : AppCompatActivity() {
                     "شمارهٔ نسخه همان است ولی متن فایل در مخزن فرق دارد.$notes",
                     "بروزرسانی"
                 ) { doUpdate() }
+            OnboardingRemote.Kind.REMOTE_OLDER ->
+                showMessage(
+                    "✅ نسخهٔ شما جدیدتر است",
+                    "نسخهٔ فعلی: ${OnboardingUi.fa(o.local?.version ?: 0)}\nنسخهٔ مخزن: $remoteV\n\n" +
+                        "نیازی به بروزرسانی نیست."
+                )
             OnboardingRemote.Kind.UP_TO_DATE ->
                 showMessage("✅ به‌روز است", "تور شما آخرین نسخه را دارد (نسخهٔ $remoteV).")
         }
     }
 
     private fun doDelete() {
-        needFile {
-            confirm(
-                "حذف فایل تور؟",
-                "فایل تور از گوشی پاک و تور غیرفعال می‌شود. تنظیمات و ویرایش‌های شما می‌ماند و هر وقت خواستید دوباره دانلودش می‌کنید.",
-                "حذف"
-            ) {
-                OnboardingTour.dismissCurrent()
-                OnboardingStore.delete(this)
-                render()
-            }
+        if (!OnboardingStore.hasDownloaded(this)) {
+            toast("نسخهٔ دانلودشده‌ای نیست؛ همین حالا از نسخهٔ داخلی برنامه استفاده می‌شود.")
+            return
+        }
+        confirm(
+            "بازگشت به نسخهٔ داخلی؟",
+            "نسخهٔ دانلودشده پاک می‌شود و تور دوباره با نسخهٔ همراه برنامه کار می‌کند. تور خاموش نمی‌شود و تنظیمات و ویرایش‌های شما می‌ماند؛ هر وقت خواستید دوباره از مخزن می‌گیریدش.",
+            "بازگشت"
+        ) {
+            OnboardingTour.dismissCurrent()
+            OnboardingStore.delete(this)
+            render()
         }
     }
 
@@ -569,13 +626,108 @@ class OnboardingActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * وقتی صفحه باز می‌شود و بروزرسانی خودکار روشن است، اگر از آخرین بررسی به‌اندازهٔ «فاصلهٔ بررسی»
+     * گذشته باشد، بی‌صدا بررسی (یا طبق حالت انتخابی، نصب) می‌کند. کارگر پس‌زمینه هم همین کار را می‌کند.
+     */
     private fun maybeAutoCheck() {
-        if (!OnboardingSettings.autoCheck(this) || !OnboardingStore.isInstalled(this)) return
-        if (System.currentTimeMillis() - OnboardingSettings.lastCheckAt(this) < DAY_MS) return
+        if (OnboardingSettings.autoMode(this) == OnboardingSettings.AUTO_OFF) return
+        if (!OnboardingStore.isInstalled(this)) return
+        if (System.currentTimeMillis() - OnboardingSettings.lastCheckAt(this) < OnboardingSettings.intervalMs(this)) return
         val app = applicationContext
-        OnboardingRemote.async({ OnboardingRemote.check(app) }) { r ->
-            if (!isFinishing && !isDestroyed && r.isSuccess) render()
+        OnboardingRemote.async({ OnboardingRemote.runAuto(app) }) { r ->
+            if (isFinishing || isDestroyed || !r.isSuccess) return@async
+            val o = r.getOrNull()
+            render()
+            if (o != null && o.installed) {
+                toast("تور خودکار به نسخهٔ " + OnboardingUi.fa(o.remote.version) + " بروزرسانی شد.")
+            }
         }
+    }
+
+    // ------------------------------------------------------------ بروزرسانی خودکار
+
+    private fun autoModeLabel(mode: Int): String = when (mode) {
+        OnboardingSettings.AUTO_NOTIFY -> "فقط اطلاع بده"
+        OnboardingSettings.AUTO_INSTALL -> "نصب خودکار"
+        else -> "خاموش"
+    }
+
+    private fun sourceLabel(tf: TourFile): String =
+        if (tf.source == TourSource.BUNDLED) "نسخهٔ داخلی برنامه" else "نسخهٔ دانلودشده"
+
+    private fun pickAutoMode() {
+        val labels = arrayOf(
+            "خاموش (فقط دستی)",
+            "فقط اطلاع بده (نسخهٔ جدید را بررسی و نشان بده)",
+            "نصب خودکار (خودش دانلود و نصب کند)"
+        )
+        var sel = OnboardingSettings.autoMode(this)
+        showDialog(
+            AlertDialog.Builder(this)
+                .setTitle("بروزرسانی خودکار تور")
+                .setSingleChoiceItems(labels, sel) { _, which -> sel = which }
+                .setPositiveButton("ذخیره") { _, _ ->
+                    OnboardingSettings.setAutoMode(this, sel)
+                    OnboardingUpdateScheduler.onSettingsChanged(this)
+                    render()
+                }
+                .setNegativeButton("انصراف", null)
+        )
+    }
+
+    private fun pickInterval() {
+        var sel = if (OnboardingSettings.intervalDays(this) == OnboardingSettings.INTERVAL_WEEKLY) 1 else 0
+        showDialog(
+            AlertDialog.Builder(this)
+                .setTitle("فاصلهٔ بررسی خودکار")
+                .setSingleChoiceItems(arrayOf("روزانه", "هفتگی"), sel) { _, which -> sel = which }
+                .setPositiveButton("ذخیره") { _, _ ->
+                    OnboardingSettings.setIntervalDays(
+                        this,
+                        if (sel == 1) OnboardingSettings.INTERVAL_WEEKLY else OnboardingSettings.INTERVAL_DAILY
+                    )
+                    OnboardingUpdateScheduler.onSettingsChanged(this)
+                    render()
+                }
+                .setNegativeButton("انصراف", null)
+        )
+    }
+
+    private fun faDateTime(ms: Long): String {
+        if (ms <= 0L) return "هرگز"
+        val f = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
+        f.timeZone = java.util.TimeZone.getTimeZone("Asia/Tehran")
+        return com.example.persianfontkeyboard.TehranTime.faDigits(f.format(java.util.Date(ms)))
+    }
+
+    /** پنجرهٔ «اطلاعات نسخه»: شماره و شناسه‌های یکتا، منبع و زمان‌ها. */
+    private fun showInfo() {
+        val tf = OnboardingStore.load(this) ?: return
+        val dash = "—"
+        val sb = StringBuilder()
+        sb.append("منبع: ").append(sourceLabel(tf)).append('\n')
+        sb.append("نسخه: ").append(OnboardingUi.fa(tf.version)).append(" • ")
+            .append(OnboardingUi.fa(tf.entries.size)).append(" پیام\n")
+        if (tf.updated.isNotEmpty()) {
+            sb.append("تاریخ نسخه: ").append(com.example.persianfontkeyboard.TehranTime.faDigits(tf.updated)).append('\n')
+        }
+        sb.append("شناسهٔ نسخه: ").append(tf.revisionId.ifEmpty { dash }).append('\n')
+        sb.append("شناسهٔ فایل: ").append(tf.fileId.ifEmpty { dash }).append('\n')
+        sb.append("هش فایل: ").append(tf.fileHash.take(16)).append("…\n")
+        val rv = OnboardingSettings.remoteVersion(this)
+        sb.append("\nآخرین نسخهٔ دیده‌شده در مخزن: ")
+            .append(if (rv == 0) "هنوز بررسی نشده" else OnboardingUi.fa(rv)).append('\n')
+        sb.append("آخرین بررسی: ").append(faDateTime(OnboardingSettings.lastCheckAt(this))).append('\n')
+        val li = OnboardingSettings.lastInstallAt(this)
+        sb.append("آخرین نصب از مخزن: ").append(faDateTime(li))
+        if (li > 0L) {
+            sb.append(" (نسخهٔ ").append(OnboardingUi.fa(OnboardingSettings.lastInstallVersion(this))).append(")")
+            sb.append(if (OnboardingSettings.lastInstallWasAuto(this)) " • خودکار" else " • دستی")
+        }
+        sb.append("\nبروزرسانی خودکار: ").append(autoModeLabel(OnboardingSettings.autoMode(this)))
+        if (tf.notes.isNotEmpty()) sb.append("\n\nیادداشت نسخه:\n").append(tf.notes)
+        showMessage("🆔 اطلاعات نسخهٔ تور", sb.toString())
     }
 
     // ------------------------------------------------------------ انتخاب مقدارها

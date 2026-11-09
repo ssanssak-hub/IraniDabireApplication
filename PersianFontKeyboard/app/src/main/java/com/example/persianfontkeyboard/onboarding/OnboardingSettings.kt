@@ -10,8 +10,9 @@ data class TourOverride(val title: String, val text: String, val custom: Boolean
 /**
  * تنظیمات «تور آموزشی اولیه» (SharedPreferences: onboarding_prefs؛ در پشتیبان‌گیری هم می‌آید).
  *
- * تور فقط وقتی فعال است که هم کاربر آن را روشن گذاشته باشد و هم فایل تور دانلود شده باشد
- * ([isActive]). بدون فایل، کاربر نمی‌تواند تور را فعال کند.
+ * تور فقط وقتی فعال است که کاربر آن را روشن گذاشته باشد و فایل تور در دسترس باشد ([isActive]).
+ * فایل تور همراه خود برنامه است، پس نیازی به دانلود نیست؛ دانلود/بروزرسانی فقط برای گرفتن
+ * نسخهٔ جدیدتر است (دستی یا خودکار).
  */
 object OnboardingSettings {
 
@@ -25,12 +26,27 @@ object OnboardingSettings {
     const val POS_BOTTOM = 0
     const val POS_TOP = 1
 
+    /** بروزرسانی خودکار: خاموش (فقط دستی) / فقط اطلاع بده / نصب خودکار. */
+    const val AUTO_OFF = 0
+    const val AUTO_NOTIFY = 1
+    const val AUTO_INSTALL = 2
+
+    const val INTERVAL_DAILY = 1
+    const val INTERVAL_WEEKLY = 7
+
     private const val K_ENABLED = "enabled"
     private const val K_DURATION = "duration_sec"
     private const val K_MAX_SHOWS = "max_shows"
     private const val K_POSITION = "position"
     private const val K_PROGRESS = "show_progress"
-    private const val K_AUTO_CHECK = "auto_check"
+    private const val K_AUTO_CHECK = "auto_check"          // قدیمی؛ فقط برای مهاجرت به K_AUTO_MODE
+    private const val K_AUTO_MODE = "auto_mode"
+    private const val K_INTERVAL_DAYS = "interval_days"
+    private const val K_WIFI_ONLY = "wifi_only"
+    private const val K_REMOTE_ID = "remote_revision_id"
+    private const val K_LAST_INSTALL = "last_install_at"
+    private const val K_LAST_INSTALL_AUTO = "last_install_auto"
+    private const val K_LAST_INSTALL_VERSION = "last_install_version"
     private const val K_FANCY = "fancy_effects"
     private const val K_FOLLOW_TEXT = "follow_text_settings"
     private const val K_DISABLED = "disabled_keys"
@@ -51,7 +67,7 @@ object OnboardingSettings {
         sp(ctx).edit().putBoolean(K_ENABLED, on).apply()
     }
 
-    /** تور واقعاً فعال است: کاربر روشن گذاشته و فایل تور هم دانلود شده است. */
+    /** تور واقعاً فعال است: کاربر روشن گذاشته و فایل تور (داخلی یا دانلودشده) در دسترس است. */
     fun isActive(ctx: Context): Boolean = enabledFlag(ctx) && OnboardingStore.isInstalled(ctx)
 
     // ------------------------------------------------------------ نمایش
@@ -99,10 +115,45 @@ object OnboardingSettings {
         sp(ctx).edit().putBoolean(K_FOLLOW_TEXT, on).apply()
     }
 
-    fun autoCheck(ctx: Context): Boolean = sp(ctx).getBoolean(K_AUTO_CHECK, false)
+    // ------------------------------------------------------------ بروزرسانی خودکار
+
+    /**
+     * حالت بروزرسانی خودکار. پیش‌فرض «خاموش» است (بدون رضایت کاربر چیزی از شبکه نمی‌گیرد).
+     * کاربرانی که قبلاً «بررسی خودکار» را روشن کرده بودند، به «فقط اطلاع بده» مهاجرت می‌کنند.
+     */
+    fun autoMode(ctx: Context): Int {
+        val p = sp(ctx)
+        if (p.contains(K_AUTO_MODE)) return p.getInt(K_AUTO_MODE, AUTO_OFF).coerceIn(AUTO_OFF, AUTO_INSTALL)
+        return if (p.getBoolean(K_AUTO_CHECK, false)) AUTO_NOTIFY else AUTO_OFF
+    }
+
+    fun setAutoMode(ctx: Context, mode: Int) {
+        val m = mode.coerceIn(AUTO_OFF, AUTO_INSTALL)
+        sp(ctx).edit().putInt(K_AUTO_MODE, m).putBoolean(K_AUTO_CHECK, m != AUTO_OFF).apply()
+    }
+
+    /** سازگاری با کد قبلی: «بررسی خودکار» یعنی حالت غیر از خاموش. */
+    fun autoCheck(ctx: Context): Boolean = autoMode(ctx) != AUTO_OFF
 
     fun setAutoCheck(ctx: Context, on: Boolean) {
-        sp(ctx).edit().putBoolean(K_AUTO_CHECK, on).apply()
+        setAutoMode(ctx, if (on) AUTO_NOTIFY else AUTO_OFF)
+    }
+
+    /** فاصلهٔ بررسی خودکار به روز: ۱ (روزانه) یا ۷ (هفتگی). */
+    fun intervalDays(ctx: Context): Int =
+        if (sp(ctx).getInt(K_INTERVAL_DAYS, INTERVAL_DAILY) >= INTERVAL_WEEKLY) INTERVAL_WEEKLY else INTERVAL_DAILY
+
+    fun setIntervalDays(ctx: Context, days: Int) {
+        sp(ctx).edit().putInt(K_INTERVAL_DAYS, if (days >= INTERVAL_WEEKLY) INTERVAL_WEEKLY else INTERVAL_DAILY).apply()
+    }
+
+    fun intervalMs(ctx: Context): Long = intervalDays(ctx) * 24L * 60L * 60L * 1000L
+
+    /** بررسی/دانلود خودکار فقط روی وای‌فای (یا اینترنت نامحدود). پیش‌فرض: روشن. */
+    fun wifiOnly(ctx: Context): Boolean = sp(ctx).getBoolean(K_WIFI_ONLY, true)
+
+    fun setWifiOnly(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean(K_WIFI_ONLY, on).apply()
     }
 
     // ------------------------------------------------------------ شمارندهٔ نمایش‌ها
@@ -196,12 +247,35 @@ object OnboardingSettings {
     /** آخرین شمارهٔ نسخهٔ تور که در مخزن دیده شد (۰ = هنوز بررسی نشده). */
     fun remoteVersion(ctx: Context): Int = sp(ctx).getInt(K_REMOTE_VERSION, 0)
 
+    /** آخرین شناسهٔ یکتای نسخه (revision_id) که در مخزن دیده شد (خالی = نامعلوم). */
+    fun remoteRevisionId(ctx: Context): String = sp(ctx).getString(K_REMOTE_ID, "") ?: ""
+
     fun lastCheckAt(ctx: Context): Long = sp(ctx).getLong(K_LAST_CHECK, 0L)
 
-    fun rememberRemote(ctx: Context, version: Int) {
+    fun rememberRemote(ctx: Context, version: Int, revisionId: String = "") {
         sp(ctx).edit()
             .putInt(K_REMOTE_VERSION, version)
+            .putString(K_REMOTE_ID, revisionId)
             .putLong(K_LAST_CHECK, System.currentTimeMillis())
+            .apply()
+    }
+
+    // ------------------------------------------------------------ آخرین نصب
+
+    /** زمان آخرین نصب نسخهٔ دانلودشده (۰ = هرگز). */
+    fun lastInstallAt(ctx: Context): Long = sp(ctx).getLong(K_LAST_INSTALL, 0L)
+
+    fun lastInstallVersion(ctx: Context): Int = sp(ctx).getInt(K_LAST_INSTALL_VERSION, 0)
+
+    /** آخرین نصب را خود برنامه به‌صورت خودکار انجام داده یا کاربر دستی؟ */
+    fun lastInstallWasAuto(ctx: Context): Boolean = sp(ctx).getBoolean(K_LAST_INSTALL_AUTO, false)
+
+    /** با هر نصب موفق صدا زده می‌شود. [auto] را فقط کارگر/بررسی خودکار true می‌کند. */
+    fun noteInstalled(ctx: Context, version: Int, auto: Boolean = false) {
+        sp(ctx).edit()
+            .putLong(K_LAST_INSTALL, System.currentTimeMillis())
+            .putInt(K_LAST_INSTALL_VERSION, version)
+            .putBoolean(K_LAST_INSTALL_AUTO, auto)
             .apply()
     }
 }

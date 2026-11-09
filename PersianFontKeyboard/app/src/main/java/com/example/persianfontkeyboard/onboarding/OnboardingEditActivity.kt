@@ -168,7 +168,7 @@ class OnboardingEditActivity : AppCompatActivity() {
             q.isEmpty() || OnboardingStore.norm(it.title + it.key + it.text).contains(q)
         }
         if (!OnboardingStore.isInstalled(this)) {
-            list.addView(label("فایل تور دانلود نشده است؛ ابتدا از صفحهٔ «تور آموزشی اولیه» دانلودش کنید.", 13f, color = subColor()), rowParams(14))
+            list.addView(label("فایل تور در دسترس نیست؛ از صفحهٔ «تور آموزشی اولیه» «دانلود تور از مخزن» را بزنید.", 13f, color = subColor()), rowParams(14))
             return
         }
         list.addView(
