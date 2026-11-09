@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * «مدیریت فایل‌های PDF» (فقط ادمین): مرور پوشه‌های books/languages در گیت‌هاب با امکان
@@ -178,7 +179,7 @@ class AdminPdfManagerActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     // ───────────────────────── حذف ─────────────────────────
@@ -195,7 +196,7 @@ class AdminPdfManagerActivity : BaseDictActivity() {
                 runTask("در حال حذف پوشه…") { GithubAdminApi.delete("${GithubAdminApi.BOOKS_ROOT}/$rel", recursive = true) }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun askDeleteFile(f: BookNode) {
@@ -206,13 +207,13 @@ class AdminPdfManagerActivity : BaseDictActivity() {
                 runTask("در حال حذف فایل…") { GithubAdminApi.delete("${GithubAdminApi.BOOKS_ROOT}/${f.rel}", recursive = false) }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** اجرای یک عملیات با دیالوگ پیشرفت؛ در پایان فهرست دوباره گرفته می‌شود. */
     private fun runTask(title: String, block: suspend () -> Unit) {
         val msg = label(title, 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setView(msg).setCancelable(false).show()
+        val dlg = AlertDialog.Builder(this).setView(msg).setCancelable(false).showStyled()
         lifecycleScope.launch {
             runSafely { block() }
                 .onSuccess {
@@ -255,7 +256,7 @@ class AdminPdfManagerActivity : BaseDictActivity() {
     private fun uploadAll(uris: List<Uri>) {
         val folder = currentFolder()
         val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setTitle("آپلود PDF").setView(msg).setCancelable(false).show()
+        val dlg = AlertDialog.Builder(this).setTitle("آپلود PDF").setView(msg).setCancelable(false).showStyled()
         lifecycleScope.launch {
             var ok = 0
             val errors = ArrayList<String>()
@@ -283,7 +284,7 @@ class AdminPdfManagerActivity : BaseDictActivity() {
                 .setTitle("نتیجهٔ آپلود")
                 .setMessage(text + "\n\nکاربران با «تازه‌سازی» در کتابخانه فایل جدید را می‌بینند.")
                 .setPositiveButton("باشه", null)
-                .show()
+                .showStyled()
             reload()
         }
     }

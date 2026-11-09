@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** پیام‌های کاربران به ادمین + پاسخ. */
 class AdminMessagesActivity : AdminListActivity() {
@@ -96,6 +97,6 @@ class AdminMessagesActivity : AdminListActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

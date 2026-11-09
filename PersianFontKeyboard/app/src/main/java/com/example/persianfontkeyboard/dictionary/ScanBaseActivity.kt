@@ -20,6 +20,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * پایهٔ مشترک سه بخش «ترجمه با واقعیت افزوده»، «عکس کتیبه» و «جستجو با عکس کتیبه»:
@@ -81,7 +82,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     onChanged()
                 }
                 .setNegativeButton("بستن", null)
-                .show()
+                .showStyled()
         }
         return b
     }
@@ -207,7 +208,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     onUsed()
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
         }, lp(4))
         return col
     }
@@ -297,8 +298,8 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                         toast("یادگیری پاک شد.")
                     }
                     .setNegativeButton("انصراف", null)
-                    .show()
+                    .showStyled()
             }
-            .show()
+            .showStyled()
     }
 }

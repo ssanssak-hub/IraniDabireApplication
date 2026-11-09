@@ -8,6 +8,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.TehranTime
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** صفحهٔ «ارسال نظر برای واژگان» در فرهنگ واژگان: جستجوی واژه، تازه‌ترین نظرها و نظرهای من. */
 class CommentsHubActivity : BaseDictActivity() {
@@ -163,6 +164,6 @@ class CommentsFeedActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

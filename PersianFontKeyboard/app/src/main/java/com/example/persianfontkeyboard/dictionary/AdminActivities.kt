@@ -18,6 +18,7 @@ import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.showStyled
 
 /** پایهٔ صفحه‌های فهرستی: ScrollView + فهرست + برچسب وضعیت. */
 abstract class AdminListActivityBase : BaseDictActivity() {
@@ -161,7 +162,7 @@ abstract class AdminListActivityBase : BaseDictActivity() {
             .setMessage(message)
             .setPositiveButton(yes) { _, _ -> action() }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** اجرای یک کار ناهمگام، پیام موفقیت/خطا و تازه‌سازی فهرست. */
@@ -262,7 +263,7 @@ class PendingDictionariesActivity : AdminListActivity() {
                     AlertDialog.Builder(this@PendingDictionariesActivity)
                         .setTitle(d.name)
                         .setMessage(if (it.isEmpty()) "پیش‌نمایشی در دسترس نیست." else it.joinToString("\n"))
-                        .setPositiveButton("بستن", null).show()
+                        .setPositiveButton("بستن", null).showStyled()
                 }
                 .onFailure { toast(friendlyError(it)) }
         }
@@ -272,7 +273,7 @@ class PendingDictionariesActivity : AdminListActivity() {
         val box = EditText(this).apply { hint = "دلیل رد (اختیاری)" }
         AlertDialog.Builder(this).setTitle("رد دیکشنری").setView(box)
             .setPositiveButton("رد کن") { _, _ -> setStatus(d, "rejected", box.text.toString().trim()) }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton("انصراف", null).showStyled()
     }
 
     private fun setStatus(d: RemoteDictionary, status: String, reason: String) {
@@ -494,7 +495,7 @@ class UsersActivity : AdminListActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }
 

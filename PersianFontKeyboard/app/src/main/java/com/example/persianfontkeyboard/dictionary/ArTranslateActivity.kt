@@ -44,6 +44,7 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * «ترجمه با واقعیت افزوده»: دوربین را روی حروف، واژه‌ها یا کتیبه‌ها بگیرید؛ ترجمه همان لحظه روی تصویر می‌آید.
@@ -271,7 +272,7 @@ class ArTranslateActivity : ScanBaseActivity() {
                 updateTargetUi()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun updateTargetUi() {
@@ -594,6 +595,6 @@ class ArTranslateActivity : ScanBaseActivity() {
                 if (frozen) rerunForCurrent()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

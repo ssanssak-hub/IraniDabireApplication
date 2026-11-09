@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * «عکس کتیبه» و «جستجو با عکس کتیبه» (دو حالت یک صفحه، متصل به «ترجمه با واقعیت افزوده»).
@@ -159,7 +160,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 getSharedPreferences("dictionary_prefs", MODE_PRIVATE).edit().putString(PREF_SCRIPT, script.name).apply()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun captureClicked() {
@@ -535,6 +536,6 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 render()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

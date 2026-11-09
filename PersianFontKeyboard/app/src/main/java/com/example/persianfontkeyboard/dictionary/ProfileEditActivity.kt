@@ -14,6 +14,7 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.R
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** پروفایل من: نام، آیدی اختصاصی، درباره‌ام، آواتار و راه‌های ارتباطی با کنترل نمایش برای هرکدام. */
 class ProfileEditActivity : BaseDictActivity() {
@@ -180,7 +181,7 @@ class ProfileEditActivity : BaseDictActivity() {
             .setTitle("ایموجی آواتار")
             .setItems(labels) { _, i -> emoji = emojis[i]; refreshAvatar() }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun checkHandle() {

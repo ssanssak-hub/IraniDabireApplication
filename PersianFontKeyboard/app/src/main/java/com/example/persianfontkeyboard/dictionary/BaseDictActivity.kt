@@ -20,6 +20,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.AncientScript
+import com.example.persianfontkeyboard.MainMenuApply
+import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
@@ -112,7 +114,12 @@ abstract class BaseDictActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         setContentView(root)
+        MainMenuApply.attach(this, menuTarget())
     }
+
+    /** بخشی از «تنظیمات منو اصلی» که این صفحه به آن تعلق دارد: دست‌خط یا فرهنگ واژگان. */
+    protected open fun menuTarget(): MenuTarget =
+        if (javaClass.name.contains(".handwriting.")) MenuTarget.HANDWRITING else MenuTarget.DICTIONARY
 
     /** دکمهٔ متنی در نوار بالا (سمت چپ در حالت راست‌به‌چپ). */
     protected fun addBarAction(text: String, onClick: () -> Unit) {

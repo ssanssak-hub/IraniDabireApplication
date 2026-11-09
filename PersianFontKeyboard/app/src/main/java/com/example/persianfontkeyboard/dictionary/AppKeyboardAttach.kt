@@ -32,6 +32,7 @@ import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.TextSettings
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.UnicodeScripts
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * کیبورد داخلی اپ برای چند کادر متنی یک صفحه: کیبورد روی آخرین کادرِ فوکوس‌شده تایپ می‌کند،
@@ -223,7 +224,7 @@ class AppKeyboardAttach(
                     .setMessage("متن این کادر پاک شود؟")
                     .setPositiveButton("پاک کردن") { _, _ -> e.setText("") }
                     .setNegativeButton("انصراف", null)
-                    .show()
+                    .showStyled()
             }
             "select_all" -> e.setSelection(0, e.length())
             "cursor_start" -> e.setSelection(0)

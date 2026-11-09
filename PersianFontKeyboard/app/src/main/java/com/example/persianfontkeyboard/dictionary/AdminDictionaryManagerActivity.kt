@@ -6,6 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * «مدیریت دیکشنری» (فقط ادمین): همهٔ دیکشنری‌هایی که در گیت‌هاب منتشر شده‌اند (از خود ادمین یا کاربران)
@@ -129,12 +130,12 @@ class AdminDictionaryManagerActivity : AdminListActivity() {
             .setMessage(msg)
             .setPositiveButton("حذف") { _, _ -> runRemove(ids, deleteDoc) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun runRemove(ids: List<String>, deleteDoc: Boolean) {
         val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setTitle("در حال حذف").setView(msg).setCancelable(false).show()
+        val dlg = AlertDialog.Builder(this).setTitle("در حال حذف").setView(msg).setCancelable(false).showStyled()
         lifecycleScope.launch {
             var ok = 0
             val errors = ArrayList<String>()
@@ -157,7 +158,7 @@ class AdminDictionaryManagerActivity : AdminListActivity() {
                 .setTitle("نتیجه")
                 .setMessage(text + "\n\nکاربران با «تازه‌سازی» در کتابخانه/دانلود تغییر را می‌بینند.")
                 .setPositiveButton("باشه", null)
-                .show()
+                .showStyled()
             reloadNow()
         }
     }

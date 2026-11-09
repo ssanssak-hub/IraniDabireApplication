@@ -40,6 +40,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
 import kotlin.math.min
+import com.example.persianfontkeyboard.showStyled
 
 /** همهٔ آنچه برای ساختن کارت تصویری / PDF یک واژه لازم است. */
 class ShareContent(
@@ -554,6 +555,6 @@ object WordShare {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

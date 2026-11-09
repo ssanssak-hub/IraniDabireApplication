@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * ادغام دو دیکشنری و پیدا کردن واژه‌های تکراری بین دیکشنری‌های شخصی، با پیشنهاد «حذف» (وقتی محتوای
@@ -143,7 +144,7 @@ class DictionaryMergeActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     // ------------------------------------------------------------------ تکراری‌ها
@@ -266,7 +267,7 @@ class DictionaryMergeActivity : BaseDictActivity() {
             )
             .setPositiveButton("اعمال") { _, _ -> applyGroups(groups.map { it to !it.identical }) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** هر جفت: (گروه، آیا فیلدها ادغام شوند؟). */

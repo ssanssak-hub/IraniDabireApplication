@@ -38,6 +38,7 @@ import com.example.persianfontkeyboard.handwriting.WordForms
 import com.example.persianfontkeyboard.handwriting.WordOverrides
 import kotlinx.coroutines.launch
 import java.util.UUID
+import com.example.persianfontkeyboard.showStyled
 
 /** فرم افزودن / ویرایش واژه (فیلدهای اجباری و اختیاری مطابق سند). */
 class AddEditWordActivity : BaseDictActivity() {
@@ -626,7 +627,7 @@ class AddEditWordActivity : BaseDictActivity() {
                     updateSourceLabel()
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
         }
     }
 
@@ -658,7 +659,7 @@ class AddEditWordActivity : BaseDictActivity() {
             .setTitle("زبان")
             .setItems(all.map { it.fa }.toTypedArray()) { _, i -> target.setText(all[i].fa) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun readCognates(): List<Cognate> =
@@ -749,7 +750,7 @@ class AddEditWordActivity : BaseDictActivity() {
                     scriptBox.requestFocus()
                 }
             }
-            .show()
+            .showStyled()
     }
 
     private fun convertFromPhonetic() {
@@ -921,7 +922,7 @@ class AddEditWordActivity : BaseDictActivity() {
                     .setMessage("این واژه از قبل در این دیکشنری هست. باز هم ذخیره شود؟")
                     .setPositiveButton("ذخیره") { _, _ -> lifecycleScope.launch { commit(word, lang.id) } }
                     .setNegativeButton("انصراف", null)
-                    .show()
+                    .showStyled()
             } else {
                 commit(word, lang.id)
             }

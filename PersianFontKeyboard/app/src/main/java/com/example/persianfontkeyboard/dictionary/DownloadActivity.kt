@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.showStyled
 
 /** دانلود دیکشنری‌های آماده: فیلتر، نوار پیشرفت، توقف/ادامه، به‌روزرسانی و حذف. */
 class DownloadActivity : BaseDictActivity() {
@@ -136,7 +137,7 @@ class DownloadActivity : BaseDictActivity() {
                 .setMessage("«${found.name}» (${found.wordCount} واژه) دانلود شود؟")
                 .setPositiveButton("دانلود") { _, _ -> start(found) }
                 .setNegativeButton("بعداً", null)
-                .show()
+                .showStyled()
         }
     }
 
@@ -283,7 +284,7 @@ class DownloadActivity : BaseDictActivity() {
                 .setTitle("تاریخچهٔ دانلود")
                 .setMessage(text)
                 .setPositiveButton("بستن", null)
-                .show()
+                .showStyled()
         }
     }
 
@@ -306,6 +307,6 @@ class DownloadActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

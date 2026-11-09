@@ -26,6 +26,7 @@ import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TehranTime
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * گفتگوی یک واژه: نظر، پاسخ، لایک، ویرایش و حذف؛ برای همهٔ واژه‌ها
@@ -529,7 +530,7 @@ class WordCommentsActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** «۵ دقیقه پیش» و مانند آن؛ برای قدیمی‌ترها تاریخ شمسی. */

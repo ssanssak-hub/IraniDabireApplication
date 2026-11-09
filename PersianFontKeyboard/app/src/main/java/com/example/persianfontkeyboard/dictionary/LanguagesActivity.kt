@@ -15,6 +15,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * فهرست زبان‌ها: تعداد واژه‌ها، نشان‌کردن، دانلود فونت زبان (fontUrl) و رفتن به جستجو.
@@ -273,7 +274,7 @@ class LanguagesActivity : BaseDictActivity() {
                 }
             }
         }
-        dlg.show()
+        dlg.showStyled()
     }
 
     private fun neutralAction(l: Language, origin: String) {
@@ -293,6 +294,6 @@ class LanguagesActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

@@ -8,6 +8,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.google.gson.Gson
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * «ارسال‌های من»: صف ارسال آفلاین، وضعیت واژه‌های ارسالی (با دلیل رد) و وضعیت دیکشنری‌های منتشرشده.
@@ -157,6 +158,6 @@ class MySubmissionsActivity : AdminListActivityBase() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

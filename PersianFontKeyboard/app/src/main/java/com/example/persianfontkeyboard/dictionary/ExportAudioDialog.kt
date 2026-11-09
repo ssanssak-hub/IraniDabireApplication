@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * دیالوگ انتخاب یکی از سه حالت صدا هنگام خروجی.
@@ -62,6 +63,6 @@ object ExportAudioDialog {
             .setSingleChoiceItems(items, selected) { _, which -> selected = which }
             .setPositiveButton("ادامه") { _, _ -> onChosen(modes[selected]) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

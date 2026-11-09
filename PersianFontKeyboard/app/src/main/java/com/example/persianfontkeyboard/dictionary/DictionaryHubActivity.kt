@@ -6,6 +6,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** صفحهٔ اصلی «فرهنگ واژگان». */
 class DictionaryHubActivity : BaseDictActivity() {
@@ -87,7 +88,7 @@ class DictionaryHubActivity : BaseDictActivity() {
                     toast(if (i == 0) "پیشنهاد واژه روشن شد." else "پیشنهاد واژه خاموش شد.")
                 }
                 .setNegativeButton("بستن", null)
-                .show()
+                .showStyled()
         }
         tile("⬇️", "دانلود دیکشنری", "دریافت دیکشنری‌های آماده برای استفادهٔ آفلاین") {
             startActivity(Intent(this, DownloadActivity::class.java))

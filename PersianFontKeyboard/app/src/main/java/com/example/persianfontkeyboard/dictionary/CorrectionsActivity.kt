@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** «پیشنهادهای اصلاح واژه» (ادمین): تفاوت هر پیشنهاد را ببینید و اعمال، ویرایش یا رد کنید. */
 class CorrectionsActivity : AdminListActivity() {
@@ -75,6 +76,6 @@ class CorrectionsActivity : AdminListActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

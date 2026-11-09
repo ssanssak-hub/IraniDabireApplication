@@ -10,6 +10,7 @@ import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * مرور پوشه‌های گیت‌هاب داخل اپ: زبان‌ها ← کاربران ← فایل‌ها.
@@ -143,6 +144,6 @@ class GithubBrowserActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("بستن", null)
-            .show()
+            .showStyled()
     }
 }

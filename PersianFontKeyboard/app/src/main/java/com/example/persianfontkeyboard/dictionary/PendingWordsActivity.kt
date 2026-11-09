@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** پنل ساده‌ٔ ادمین: واژه‌های در انتظار را تأیید یا رد می‌کند. */
 class PendingWordsActivity : BaseDictActivity() {
@@ -109,7 +110,7 @@ class PendingWordsActivity : BaseDictActivity() {
             .setView(box)
             .setPositiveButton("رد کن") { _, _ -> setStatus(rw, "rejected", box.text.toString().trim()) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun setStatus(rw: RemoteWord, status: String, reason: String) {

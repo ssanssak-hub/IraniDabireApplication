@@ -14,6 +14,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** جعبهٔ لایتنر: هر پاسخ درست واژه را یک جعبه بالا می‌برد و فاصلهٔ مرور بعدی را بیشتر می‌کند. */
 object StudyStore {
@@ -175,7 +176,7 @@ class StudyActivity : BaseDictActivity() {
                     showSetup()
                 }
                 .setNegativeButton("بستن", null)
-                .show()
+                .showStyled()
         }, lp(6))
         return c
     }

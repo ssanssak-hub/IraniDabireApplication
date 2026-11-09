@@ -10,6 +10,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * «گزارش کیفیت و ویرایش گروهی» (ادمین) روی واژه‌های تأییدشدهٔ استخر مشترک:
@@ -106,7 +107,7 @@ class AdminQualityActivity : AdminListActivity() {
                 render()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun wordCard(rw: RemoteWord): LinearLayout {
@@ -148,7 +149,7 @@ class AdminQualityActivity : AdminListActivity() {
 
     private fun applyBulk(ids: List<String>, note: String, fields: Map<String, Any>) {
         val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setTitle("ویرایش گروهی").setView(msg).setCancelable(false).show()
+        val dlg = AlertDialog.Builder(this).setTitle("ویرایش گروهی").setView(msg).setCancelable(false).showStyled()
         lifecycleScope.launch {
             runSafely {
                 val byId = all.associateBy { it.docId }
@@ -175,7 +176,7 @@ class AdminQualityActivity : AdminListActivity() {
             .setMessage("$what\n\nنسخهٔ قبلی هر واژه در تاریخچه می‌ماند و قابل بازگردانی است.")
             .setPositiveButton("اعمال") { _, _ -> run() }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun editBox(hint: String, number: Boolean = false): EditText = EditText(this).apply {
@@ -202,7 +203,7 @@ class AdminQualityActivity : AdminListActivity() {
                             book.setText(choices[i].title)
                             key = choices[i].key
                         }
-                        .show()
+                        .showStyled()
                 }
             })
         }
@@ -218,7 +219,7 @@ class AdminQualityActivity : AdminListActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun askTag(ids: List<String>) {
@@ -240,7 +241,7 @@ class AdminQualityActivity : AdminListActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun askScript(ids: List<String>) {
@@ -256,6 +257,6 @@ class AdminQualityActivity : AdminListActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

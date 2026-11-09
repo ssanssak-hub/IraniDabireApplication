@@ -33,6 +33,7 @@ import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TehranTime
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * تالار گفتگوی عمومی: چت لحظه‌ای، پاسخ (ریپلای) به هر پیام، ویرایش/حذف، واکنش، @منشن،
@@ -561,7 +562,7 @@ class TalarActivity : BaseDictActivity() {
         AlertDialog.Builder(this)
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .setNegativeButton("بستن", null)
-            .show()
+            .showStyled()
     }
 
     private fun pickReaction(m: ChatMessage) {
@@ -570,7 +571,7 @@ class TalarActivity : BaseDictActivity() {
             .setTitle("واکنش")
             .setItems(ChatRepository.REACTIONS.toTypedArray()) { _, i -> react(m, ChatRepository.REACTIONS[i]) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun react(m: ChatMessage, emoji: String) {
@@ -595,7 +596,7 @@ class TalarActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun moderate(m: ChatMessage, ban: Boolean) {
@@ -617,7 +618,7 @@ class TalarActivity : BaseDictActivity() {
                     "• لطفاً محترمانه بنویسید؛ ادمین می‌تواند پیام‌ها را حذف یا نوشتن را محدود کند."
             )
             .setPositiveButton("باشه", null)
-            .show()
+            .showStyled()
     }
 
     // ─────────────────────────────────────────────────────────────

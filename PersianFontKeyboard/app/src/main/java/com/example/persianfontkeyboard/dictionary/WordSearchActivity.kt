@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** جستجوی واژگان: ساده + فیلتر زبان و نوع واژه + جستجوی آنلاین. */
 class WordSearchActivity : BaseDictActivity() {
@@ -534,7 +535,7 @@ class WordSearchActivity : BaseDictActivity() {
                 startPlaylist(longArrayOf(1000, 2000, 4000)[gapIdx], meaningCb.isChecked, loopCb.isChecked, realCb.isChecked)
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun startPlaylist(gapMs: Long, meaning: Boolean, loop: Boolean, realOnly: Boolean) {

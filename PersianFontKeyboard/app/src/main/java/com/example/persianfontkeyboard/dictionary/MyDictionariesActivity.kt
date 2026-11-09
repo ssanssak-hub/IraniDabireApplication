@@ -15,6 +15,7 @@ import com.example.persianfontkeyboard.R
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /** دیکشنری‌های من: مشاهده، ساخت، ویرایش، حذف، ورود از فایل JSON و خروجی JSON. */
 class MyDictionariesActivity : BaseDictActivity() {
@@ -252,7 +253,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         AlertDialog.Builder(this)
             .setTitle(d.name)
             .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
-            .show()
+            .showStyled()
     }
 
     /** انتخاب قالب‌ها (یک یا چند) و ارسال با Share Intent. */
@@ -275,7 +276,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             }
             .setNeutralButton("QR / لینک") { _, _ -> showQr(d) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     // ------------------------------------------------------------ گیت‌هاب (پارت ۲)
@@ -288,7 +289,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             .setView(msg)
             .setCancelable(false)
             .setNegativeButton("لغو") { _, _ -> onCancel() }
-            .show()
+            .showStyled()
         return dlg to msg
     }
 
@@ -323,7 +324,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 askAudioMode(d, listOf(format)) { mode -> confirmGithubUpload(d, format, mode) }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun confirmGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {
@@ -337,7 +338,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             )
             .setPositiveButton("آپلود") { _, _ -> doGithubUpload(d, format, mode) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun doGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {
@@ -379,7 +380,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 )
             }
             .setNegativeButton("بستن", null)
-            .show()
+            .showStyled()
     }
 
     /** وضعیت فایل در فضای عمومی + حذف (فقط برای سازنده). */
@@ -402,7 +403,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                                 .setMessage("وضعیت: $label")
                                 .setPositiveButton("حذف از گیت‌هاب") { _, _ -> confirmUnpublish(d, fileId) }
                                 .setNegativeButton("بستن", null)
-                                .show()
+                                .showStyled()
                         }
                         FileCheck.New -> {
                             FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
@@ -425,7 +426,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             )
             .setPositiveButton("حذف") { _, _ -> runUnpublish(d, fileId) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun runUnpublish(d: DictionaryEntity, fileId: String) {
@@ -515,7 +516,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         .setTitle("بازیابی از حساب")
                         .setItems(names) { _, i -> restoreOrDelete(list[i]) }
                         .setNegativeButton("بستن", null)
-                        .show()
+                        .showStyled()
                 }
                 .onFailure { toast(friendlyError(it)) }
         }
@@ -540,7 +541,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun confirmPublish(d: DictionaryEntity) {
@@ -564,7 +565,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun showPublishStatus(d: DictionaryEntity) {
@@ -591,7 +592,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                             }
                         }
                         .setNegativeButton("بستن", null)
-                        .show()
+                        .showStyled()
                 }
                 .onFailure { toast(friendlyError(it)) }
         }
@@ -607,7 +608,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private class DictDraft(
@@ -707,7 +708,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         showFieldsStep(draft, existing)
                     }
                 }
-                dlg.show()
+                dlg.showStyled()
             }
     }
 
@@ -801,7 +802,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             .setPositiveButton(if (existing == null) "ساخت دیکشنری" else "ذخیره") { _, _ -> finishWizard(draft, existing) }
             .setNeutralButton("بازگشت") { _, _ -> showInfoStep(draft, existing) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun finishWizard(draft: DictDraft, existing: DictionaryEntity?) {
@@ -824,7 +825,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         )
                     }
                     .setNegativeButton("بعداً", null)
-                    .show()
+                    .showStyled()
             } else {
                 repo.saveDictionary(
                     existing.copy(
@@ -893,7 +894,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         }
                     }
                 }
-                dlg.show()
+                dlg.showStyled()
             }
     }
 
@@ -914,7 +915,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun showQr(d: DictionaryEntity) {
@@ -945,7 +946,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("بستن", null)
-            .show()
+            .showStyled()
     }
 
     private fun showPasteDialog() {
@@ -960,7 +961,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             .setView(box)
             .setPositiveButton("ورود") { _, _ -> handleLink(box.text.toString()) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun decodeQrImage(uri: android.net.Uri) {
@@ -1036,7 +1037,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             b.setPositiveButton("وارد کن") { _, _ -> doImport(p, ImportMode.NEW) }
             b.setNegativeButton("انصراف", null)
         }
-        b.show()
+        b.showStyled()
     }
 
     private fun doImport(p: ImportPreview, mode: ImportMode) {

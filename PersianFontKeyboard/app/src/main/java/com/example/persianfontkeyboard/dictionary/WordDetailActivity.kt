@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.showStyled
 
 /** جزئیات کامل یک واژه + کپی، اشتراک، ذخیره در دیکشنری من، ویرایش، حذف و گزارش. */
 class WordDetailActivity : BaseDictActivity() {
@@ -445,7 +446,7 @@ class WordDetailActivity : BaseDictActivity() {
                     }
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
         }
     }
 
@@ -459,7 +460,7 @@ class WordDetailActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** کاربر اصلاح پیشنهاد می‌دهد؛ تا تأیید ادمین، واژه عوض نمی‌شود. */
@@ -483,7 +484,7 @@ class WordDetailActivity : BaseDictActivity() {
                     }
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
         }
     }
 
@@ -520,10 +521,10 @@ class WordDetailActivity : BaseDictActivity() {
                                 .onFailure { toast(it.message ?: friendlyError(it)) }
                         }
                     }
-                    b.show()
+                    b.showStyled()
                 }
                 .setNegativeButton("بستن", null)
-                .show()
+                .showStyled()
         }
     }
 
@@ -545,6 +546,6 @@ class WordDetailActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

@@ -9,6 +9,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import com.example.persianfontkeyboard.showStyled
 import androidx.appcompat.app.AppCompatActivity
 
 /** پنجرهٔ ویرایش یک واژه (برای ادمین پیش از تأیید و سازنده تا وقتی در انتظار است). */
@@ -98,6 +99,6 @@ object WordEditDialog {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { commit(false) }
             if (neutralLabel != null) dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { commit(true) }
         }
-        dlg.show()
+        dlg.showStyled()
     }
 }

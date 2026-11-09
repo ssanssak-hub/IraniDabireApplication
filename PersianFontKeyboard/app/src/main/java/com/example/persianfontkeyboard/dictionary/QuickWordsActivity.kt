@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.GlideSettings
 import com.example.persianfontkeyboard.GlideSettingsDialog
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.showStyled
 
 /**
  * واژگان سریع ذخیره‌شده: واژه‌هایی که با تایپ کشیدنی نوشته شده‌اند و فقط نوشتار، زبان و خط دارند.
@@ -104,6 +105,6 @@ class QuickWordsActivity : BaseDictActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }
