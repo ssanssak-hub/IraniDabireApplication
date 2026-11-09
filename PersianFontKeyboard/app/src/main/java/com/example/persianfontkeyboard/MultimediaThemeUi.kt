@@ -233,7 +233,7 @@ object MultimediaThemeUi {
                         refresh()
                     }
                     .setNegativeButton("انصراف", null)
-                    .show()
+                    .showStyled(MenuTarget.THEME_PICKER)
             }
         }
 
@@ -257,7 +257,7 @@ object MultimediaThemeUi {
             .setTitle("استیکرها و عکس‌های ساخته‌شده")
             .setItems(labels) { _, which -> onPick(shown[which]) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled(MenuTarget.THEME_PICKER)
     }
 
     /** پیش‌نمایش کوچک (فریم اول فیلم یا خود تصویر) در پس‌زمینه ساخته می‌شود. */
@@ -457,7 +457,7 @@ object MultimediaThemeUi {
                     dlg.dismiss()
                 }
                 .setNegativeButton("بستن", null)
-                .show()
+                .showStyled(MenuTarget.THEME_PICKER)
         }
         root.addView(fxButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -538,7 +538,7 @@ object MultimediaThemeUi {
             }
             .setNegativeButton("انصراف", null)
             .create()
-        dialog.show()
+        dialog.showStyled(MenuTarget.THEME_PICKER)
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             var trimStart = 0f

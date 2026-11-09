@@ -72,6 +72,6 @@ object TextAlignChooser {
             .setNegativeButton("بستن", null)
             .create()
         dialog = created
-        created.show()
+        created.showStyled(MenuTarget.TEXT_SETTINGS)
     }
 }

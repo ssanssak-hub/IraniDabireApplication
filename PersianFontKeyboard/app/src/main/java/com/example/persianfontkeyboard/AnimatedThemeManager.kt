@@ -292,6 +292,8 @@ object AnimatedThemeManager {
 
     private fun shouldShow(a: Activity, s: Settings, v: Variant): Boolean {
         if (!isEnabled(a, v)) return false
+        // کاربر در «تنظیمات منو اصلی ← اولویت در تداخل» برای این صفحه، ظاهر منو یا انیمیشن خود صفحه را برگزیده است
+        if (MenuLookPolicy.themeOverlayHidden(a)) return false
         // تم متحرک معمولی و سه‌بعدی هم‌زمان نمایش داده نمی‌شوند (ThemeManager فقط یکی را روشن می‌کند)
         if (v == Variant.THREE_D && isEnabled(a, Variant.NORMAL)) return false
         // تم چندرسانه‌ای (گیف / استیکر / فیلم) جای تم متحرک را می‌گیرد؛ هر دو هم‌زمان نمایش داده نمی‌شوند
@@ -634,7 +636,7 @@ object AnimatedThemeManager {
         dialogRef = dialog
         dialog.setOnShowListener { handler.post(tick) }
         dialog.setOnDismissListener { handler.removeCallbacks(tick) }
-        dialog.show()
+        dialog.showStyled(MenuTarget.THEME_PICKER)
     }
 
     // ------------------------------------------------------------------
@@ -770,6 +772,6 @@ object AnimatedThemeManager {
                 Toast.makeText(activity, "تنظیمات ${variant.themeName} به حالت پیش‌فرض برگشت", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled(MenuTarget.THEME_PICKER)
     }
 }

@@ -104,7 +104,7 @@ object MainMenuSettingsDialog {
         }
         val created = builder.create()
         dialog = created
-        created.show()
+        created.showStyled(MenuTarget.MAIN_MENU_SETTINGS)
     }
 
     // ------------------------------------------------------------------
@@ -313,7 +313,7 @@ object MainMenuSettingsDialog {
                 addView(list)
             }
             d = AlertDialog.Builder(activity).setTitle("انتخاب پالت رنگی").setView(sc)
-                .setNegativeButton("بستن", null).show()
+                .setNegativeButton("بستن", null).showStyled(MenuTarget.MAIN_MENU_SETTINGS)
         }
 
         rebuildColor = {
@@ -617,6 +617,27 @@ object MainMenuSettingsDialog {
 
         val targetBoxes = ArrayList<Pair<MenuTarget, CheckBox>>()
 
+        // «اولویت در تداخل» هر بخش؛ با دکمهٔ «اعمال» ذخیره می‌شود
+        val policies = HashMap<String, LookPriority>()
+        for (t in MenuTarget.values()) policies[t.key] = MenuLookPolicy.stored(activity, t)
+        val priorityViews = HashMap<String, TextView>()
+
+        fun priorityText(t: MenuTarget): String =
+            "⚖️ اولویت در تداخل: ${(policies[t.key] ?: LookPriority.BOTH).title}  ▾"
+
+        fun choosePriority(titleText: String, current: LookPriority, onPick: (LookPriority) -> Unit) {
+            val all = LookPriority.values()
+            val names = all.map { it.title + "\n" + it.description }.toTypedArray()
+            AlertDialog.Builder(activity)
+                .setTitle(titleText)
+                .setSingleChoiceItems(names, all.indexOf(current)) { d, which ->
+                    onPick(all[which])
+                    d.dismiss()
+                }
+                .setNegativeButton("بستن", null)
+                .showStyled(MenuTarget.MAIN_MENU_SETTINGS)
+        }
+
         fun updateTargets() {
             val chosen = HashSet<String>()
             for ((t, box) in targetBoxes) if (box.isChecked) chosen.add(t.key)
@@ -644,6 +665,20 @@ object MainMenuSettingsDialog {
         }
         col.addView(targetBulk, LinearLayout.LayoutParams(-1, -2))
 
+        hint("اگر یک بخش تیک خورده باشد، زیر آن «اولویت در تداخل» دیده می‌شود. اگر همان بخش انیمیشن خودش یا تم متحرک اپلیکیشن را هم دارد، همین‌جا تعیین می‌کنید کدام اجرا شود: ظاهر منو اصلی، تم اپلیکیشن، یا انیمیشن خود بخش. در «صفحه‌ها» لایهٔ زندهٔ تم هم بر همین اساس خاموش می‌شود؛ در «پنجره‌ها» فقط ظاهر منو اعمال یا کنار گذاشته می‌شود.")
+        val bulkPriority = android.widget.Button(activity).apply {
+            text = "تعیین اولویت برای همهٔ بخش‌های تیک‌خورده"; isAllCaps = false; textSize = 11.5f
+            setOnClickListener {
+                choosePriority("اولویت همهٔ بخش‌های تیک‌خورده", LookPriority.BOTH) { p ->
+                    for ((t, box) in targetBoxes) if (box.isChecked) {
+                        policies[t.key] = p
+                        priorityViews[t.key]?.text = priorityText(t)
+                    }
+                }
+            }
+        }
+        col.addView(bulkPriority, LinearLayout.LayoutParams(-1, -2))
+
         for (group in MenuTarget.groups()) {
             col.addView(
                 label(group, bold = true, color = secondary, sizeSp = 12f),
@@ -657,10 +692,25 @@ object MainMenuSettingsDialog {
                     isChecked = t.key in cfg.targets
                     layoutDirection = View.LAYOUT_DIRECTION_RTL
                     textDirection = View.TEXT_DIRECTION_RTL
-                    setOnCheckedChangeListener { _, _ -> updateTargets() }
+                }
+                val prio = label(priorityText(t), color = secondary, sizeSp = 11.5f).apply {
+                    setPadding(ui.dp(activity, 36), ui.dp(activity, 2), ui.dp(activity, 8), ui.dp(activity, 6))
+                    visibility = if (t.key in cfg.targets) View.VISIBLE else View.GONE
+                    setOnClickListener {
+                        choosePriority(t.title, policies[t.key] ?: LookPriority.BOTH) { p ->
+                            policies[t.key] = p
+                            text = priorityText(t)
+                        }
+                    }
+                }
+                priorityViews[t.key] = prio
+                box.setOnCheckedChangeListener { _, checked ->
+                    prio.visibility = if (checked) View.VISIBLE else View.GONE
+                    updateTargets()
                 }
                 targetBoxes.add(t to box)
                 col.addView(box, LinearLayout.LayoutParams(-1, -2))
+                col.addView(prio, LinearLayout.LayoutParams(-1, -2))
             }
         }
 
@@ -732,16 +782,30 @@ object MainMenuSettingsDialog {
             .setPositiveButton("اعمال") { _, _ ->
                 MainMenuSettings.save(activity, mode, cfg)
                 MainMenuSettings.setActiveMode(activity, mode)
+                for (t in MenuTarget.values()) MenuLookPolicy.set(activity, t, policies[t.key] ?: LookPriority.BOTH)
                 MainMenuStyler.refresh(activity)
+                MenuLookPolicy.refreshOverlays(activity)
                 Toast.makeText(activity, "«${mode.title}» اعمال شد", Toast.LENGTH_SHORT).show()
             }
             .setNeutralButton("بازنشانی") { _, _ ->
                 MainMenuSettings.reset(activity, mode)
+                MenuLookPolicy.resetAll(activity)
                 if (MainMenuSettings.activeMode(activity) == mode) MainMenuStyler.refresh(activity)
+                MenuLookPolicy.refreshOverlays(activity)
                 Toast.makeText(activity, "تنظیمات «${mode.title}» به حالت اولیه برگشت", Toast.LENGTH_SHORT).show()
                 showSettings(activity, mode)
             }
             .setNegativeButton("بستن", null)
-            .show()
+            .create()
+            .also { dlg ->
+                // راه برگشت همیشه خوانا بماند، حتی اگر ظاهر منو رنگ نامناسبی داشته باشد
+                // (شنونده پیش از اعمال ظاهر اجرا می‌شود)
+                dlg.setOnShowListener {
+                    for (b in intArrayOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE)) {
+                        MainMenuApply.keepColor(dlg.getButton(b))
+                    }
+                }
+                dlg.showStyled(MenuTarget.MAIN_MENU_SETTINGS)
+            }
     }
 }

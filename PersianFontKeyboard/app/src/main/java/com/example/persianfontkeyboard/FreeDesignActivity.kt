@@ -188,6 +188,7 @@ class FreeDesignActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_free_design)
+        MainMenuApply.attach(this, MenuTarget.FREE_DESIGN_UI)
         FreeDesignBrushAssets.init(this)
 
         // در حالت افقی بوم کنار ستون ابزارها می‌نشیند (به‌جای اینکه ابزارها کل ارتفاع را بخورند)
@@ -422,7 +423,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setPositiveButton("ذخیرهٔ پروژه و خروج") { _, _ -> saveProject { finishClean() } }
             .setNeutralButton("خروج بدون ذخیره") { _, _ -> finishClean() }
             .setNegativeButton("ادامهٔ طراحی", null)
-            .show()
+            .showStyled()
     }
 
     private fun confirmDiscardThen(action: () -> Unit) {
@@ -436,7 +437,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setPositiveButton("ذخیره و ادامه") { _, _ -> saveProject { action() } }
             .setNeutralButton("ادامه بدون ذخیره") { _, _ -> action() }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun snapshotStrokes(): List<DesignStroke> =
@@ -474,7 +475,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 FreeDesignStore.clearDraft(this)
                 after?.invoke()
             }
-            .show()
+            .showStyled()
     }
 
     // ---------- پروژه ----------
@@ -542,7 +543,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 after(name)
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun saveProjectNamed(name: String, afterSave: (() -> Unit)? = null) {
@@ -658,7 +659,7 @@ class FreeDesignActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("گزینه‌ها")
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
-            .show()
+            .showStyled()
     }
 
     private fun showInscriptionDialog() {
@@ -679,7 +680,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setPositiveButton("عمودی کلاسیک") { _, _ -> exportInscription(input.text.toString(), true) }
             .setNeutralButton("دوستونه") { _, _ -> exportInscription(input.text.toString(), false) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun exportInscription(raw: String, vertical: Boolean) {
@@ -751,7 +752,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setTitle("تنظیمات بیشتر")
             .setView(box)
             .setPositiveButton("بستن", null)
-            .show()
+            .showStyled()
     }
 
     // ---------- نوار مدل / دبیره / حروف ----------
@@ -913,11 +914,11 @@ class FreeDesignActivity : AppCompatActivity() {
                         .setMessage("با عوض‌کردن دبیره، حروف فعلی پاک می‌شوند. ادامه می‌دهید؟")
                         .setPositiveButton("ادامه") { _, _ -> doApply() }
                         .setNegativeButton("انصراف", null)
-                        .show()
+                        .showStyled()
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun showLetterPicker() {
@@ -1048,7 +1049,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 switchToAppKeyboard(letterMode = true)
             }
             .setOnCancelListener { restoreOriginal() }
-            .show()
+            .showStyled()
     }
 
     private fun isPlainText(text: String): Boolean {
@@ -1097,7 +1098,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setNegativeButton("انصراف", null)
             .setNeutralButton("کیبورد اپلیکیشن") { _, _ -> switchToAppKeyboard(letterMode = false) }
             .create()
-        dialog.show()
+        dialog.showStyled()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val raw = input.text.toString().trim()
             if (raw.isEmpty()) {
@@ -1850,7 +1851,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 Toast.makeText(this, "تنظیمات قلم متحرک ذخیره شد", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun refreshPenSelection() {
@@ -1970,7 +1971,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 onPicked(list[w])
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** افکت متن: روی متن مستقل انتخاب‌شده، متن نوشته‌شدهٔ بوم، یا همهٔ متن‌ها؛ فهرست خودکار از فهرست مرکزی است. */
@@ -1997,7 +1998,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 canvas.applyTextFx(fx, which, sel?.id)
                 markDirty()
             }
-        }.setNegativeButton("انصراف", null).show()
+        }.setNegativeButton("انصراف", null).showStyled()
     }
 
     private fun editStandaloneText() = pickStandaloneText { showEditTextDialog(it) }
@@ -2039,7 +2040,7 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             .setNeutralButton("حذف") { _, _ -> confirmDeleteText(obj) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun confirmDeleteText(obj: FreeDesignTextObject) {
@@ -2056,7 +2057,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 Toast.makeText(this, "متن حذف شد", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     /** لمس دوبارهٔ متنِ انتخاب‌شده: منوی ویرایش / کپی / حذف. */
@@ -2074,7 +2075,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
                 else -> confirmDeleteText(obj)
             }
-        }.show()
+        }.showStyled()
     }
 
     private fun updateEraserButton() {
@@ -2191,7 +2192,7 @@ class FreeDesignActivity : AppCompatActivity() {
                         .setPositiveButton("افزودن") { _, _ ->
                             val name = input.text.toString().trim().ifEmpty { "لایهٔ جدید" }
                             canvas.addLayer(name); markDirty(); buildActions()
-                        }.setNegativeButton("انصراف", null).show()
+                        }.setNegativeButton("انصراف", null).showStyled()
                 } else {
                     val layer = canvas.layers[which]
                     val opts = arrayOf(
@@ -2210,9 +2211,9 @@ class FreeDesignActivity : AppCompatActivity() {
                             4 -> canvas.moveLayer(layer.id, up = false)
                         }
                         markDirty(); buildActions()
-                    }.show()
+                    }.showStyled()
                 }
-            }.setNegativeButton("بستن", null).show()
+            }.setNegativeButton("بستن", null).showStyled()
     }
 
     private fun showShapeTools() {
@@ -2229,7 +2230,7 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             Toast.makeText(this, "شکل را روی بوم بکشید", Toast.LENGTH_SHORT).show()
             buildActions()
-        }.show()
+        }.showStyled()
     }
 
     /** زوم: با دو یا چند انگشت بزرگ/کوچک و جابه‌جا می‌شود؛ وقتی خاموش است چند انگشت همزمان نقاشی می‌کنند. */
@@ -2258,7 +2259,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 else -> canvas.resetZoom()
             }
             buildActions()
-        }.show()
+        }.showStyled()
     }
 
     /** ابزار برش: با کشیدن خط برش یا لمس، قلم‌های ثابت، متحرک و سه‌بعدی قطعه‌قطعه می‌شوند. */
@@ -2286,7 +2287,7 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             updateMoveButton()
             buildActions()
-        }.show()
+        }.showStyled()
     }
 
     private fun toggleGridGuides() {
@@ -2304,7 +2305,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 3 -> canvas.snapCurrentGuides()
             }
             markDirty(); buildActions()
-        }.show()
+        }.showStyled()
     }
 
     private fun showCanvasTemplates() {
@@ -2323,7 +2324,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 Toast.makeText(this, "حاشیه امن و راهنما برای استوری/پست روشن شد", Toast.LENGTH_SHORT).show()
             }
             markDirty()
-        }.show()
+        }.showStyled()
     }
 
     private fun showFavorites() {
@@ -2349,7 +2350,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 val set = prefs.getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
                 set.add(canvas.penStyle.color.toString())
                 prefs.edit().putStringSet("colors", set.toList().takeLast(16).toSet()).apply()
-            }.show()
+            }.showStyled()
     }
 
     private fun buildActions() {
@@ -2390,7 +2391,7 @@ class FreeDesignActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setTitle("آینه متن انتخاب‌شده").setItems(items) { _, w ->
                 canvas.mirrorSelectedText(horizontal = w == 0)
                 markDirty()
-            }.show()
+            }.showStyled()
         }
         iconBtn(FreeDesignIcons.Icon.CURVE, "قوس متن") {
             val obj = canvas.getSelectedTextObject()
@@ -2417,7 +2418,7 @@ class FreeDesignActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setTitle("متن منحنی").setView(box)
                 .setPositiveButton("تأیید") { _, _ -> markDirty() }
                 .setNeutralButton("صاف") { _, _ -> canvas.setSelectedTextCurve(0f); markDirty() }
-                .show()
+                .showStyled()
         }
         iconBtn(FreeDesignIcons.Icon.SELECT_ALL, "لایه‌ها") { showLayersDialog() }
         iconBtn(FreeDesignIcons.Icon.SHAPES, "شکل‌ها و خط صاف") { showShapeTools() }
@@ -2539,7 +2540,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setMessage("همهٔ ضربه‌های نقاشی پاک شود؟ حروف و پس‌زمینه می‌مانند.")
             .setPositiveButton("پاک کن") { _, _ -> canvas.clearInk(); markDirty() }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun togglePlay() {
@@ -2675,7 +2676,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     }
                 }
             }
-            .show()
+            .showStyled()
     }
 
     private fun loadBackground(uri: Uri) {
@@ -2779,7 +2780,7 @@ class FreeDesignActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("ذخیره ثابت")
             .setItems(formats) { _, which -> exportStatic(which) }
-            .show()
+            .showStyled()
     }
 
     private fun exportStatic(which: Int) {
@@ -2844,7 +2845,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
                 exportAnimated(kind)
             }
-            .show()
+            .showStyled()
     }
 
     private fun exportAnimated(kind: FreeDesignExporter.AnimFormat) {
@@ -2940,7 +2941,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setPositiveButton("اشتراک‌گذاری") { _, _ -> shareFile(file) }
             .setNeutralButton("ذخیره در گالری گوشی") { _, _ -> saveToPhone(file) }
             .setNegativeButton("چاپ") { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file) }
-            .show()
+            .showStyled()
     }
 
     private fun exportFailed(loading: AlertDialog, message: String) {
@@ -2986,7 +2987,7 @@ class FreeDesignActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, 0)
             setTextColor(color(R.attr.appText))
         })
-        return AlertDialog.Builder(this).setView(box).setCancelable(false).show()
+        return AlertDialog.Builder(this).setView(box).setCancelable(false).showStyled()
     }
 
     /** چاپ طراحی فعلی (بدون نیاز به ذخیره‌کردن). */
@@ -3018,7 +3019,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 .setPositiveButton("ذخیره ثابت") { _, _ -> saveStatic() }
                 .setNeutralButton("ذخیره متحرک") { _, _ -> saveAnimated() }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
         }
     }
 }

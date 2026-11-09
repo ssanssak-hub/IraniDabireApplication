@@ -46,6 +46,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_free_design_gallery)
+        MainMenuApply.attach(this, MenuTarget.FREE_DESIGN_UI)
 
         findViewById<ImageButton>(R.id.btnBackGallery).setOnClickListener {
             if (selectionMode) exitSelectionMode() else finish()
@@ -177,7 +178,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
                 if (ok) reload() else Toast.makeText(this, "حذف ناموفق بود", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun confirmDeleteSelected() {
@@ -198,7 +199,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
                 if (failed > 0) Toast.makeText(this, "$failed مورد حذف نشد", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun shareSelected() {
@@ -228,7 +229,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
                 else Toast.makeText(this, "تغییر نام انجام نشد", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun loadThumb(item: Item, view: ImageView) {

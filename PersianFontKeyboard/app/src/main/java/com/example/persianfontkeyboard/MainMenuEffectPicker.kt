@@ -155,6 +155,6 @@ object MainMenuEffectPicker {
             .create()
         dialog = created
         created.setOnDismissListener { TextEffectCatalog.markSeen(activity) }
-        created.show()
+        created.showStyled(MenuTarget.MAIN_MENU_SETTINGS)
     }
 }

@@ -42,6 +42,7 @@ class SavedFilesActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_saved_files)
+        MainMenuApply.attach(this, MenuTarget.SAVED_TEXTS)
 
         fileType = intent.getStringExtra(EXTRA_FILE_TYPE) ?: TYPE_PDF
         findViewById<TextView>(R.id.savedFilesTitle).text = when (fileType) {
@@ -169,7 +170,7 @@ class SavedFilesActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun confirmDelete(file: File) {
@@ -198,6 +199,6 @@ class SavedFilesActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

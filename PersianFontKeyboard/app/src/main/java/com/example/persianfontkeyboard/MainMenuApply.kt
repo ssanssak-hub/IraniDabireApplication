@@ -91,6 +91,20 @@ object MainMenuApply {
 
     private fun isKeepColor(v: View): Boolean = v.tag == KEEP_COLOR || keepColorViews.contains(v)
 
+    private val skipViews: MutableSet<View> =
+        java.util.Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+
+    /**
+     * این متن هیچ‌وقت توسط ظاهر منو دست نمی‌خورد (فونت، رنگ، اندازه، سایه و … همان که برنامه گذاشته می‌ماند).
+     * برای پیش‌نمایش‌هایی که خودشان نمایشگر یک تنظیم کاربرند (پیش‌نمایش «تنظیمات متن»، پیش‌نمایش زیرنویس)
+     * لازم است؛ وگرنه ظاهر منو پیش‌نمایش را عوض می‌کرد و پیش‌نمایش دیگر نتیجهٔ واقعی را نشان نمی‌داد.
+     */
+    fun skip(v: View?) {
+        if (v == null) return
+        skipViews.add(v)
+        if (v is TextView && saved.containsKey(v)) restore(v)
+    }
+
     // ------------------------------------------------------------------
     // ذخیرهٔ ظاهر اصلی
     // ------------------------------------------------------------------
@@ -197,9 +211,14 @@ object MainMenuApply {
      */
     fun pressApply(context: Context, target: MenuTarget): Boolean {
         if (!isOn(context, target)) {
+            val themeWins = MainMenuSettings.isTargetTicked(context, target) &&
+                MenuLookPolicy.stored(context, target) == LookPriority.THEME
             Toast.makeText(
                 context,
-                "ابتدا در «تنظیمات منو اصلی» یک منو را اعمال کنید و در بخش «محل‌های اعمال ظاهر منو»، «${target.title}» را تیک بزنید",
+                if (themeWins)
+                    "برای «${target.title}» اولویت روی «تم اپلیکیشن» است؛ آن را در «تنظیمات منو اصلی ← اولویت در تداخل» عوض کنید"
+                else
+                    "ابتدا در «تنظیمات منو اصلی» یک منو را اعمال کنید و در بخش «محل‌های اعمال ظاهر منو»، «${target.title}» را تیک بزنید",
                 Toast.LENGTH_LONG
             ).show()
             return false
@@ -458,8 +477,26 @@ object MainMenuApply {
     fun isOn(context: Context, target: MenuTarget): Boolean =
         MainMenuSettings.isTargetOn(context, target)
 
+    /** صفحه‌هایی که با [attach] به یک محل ([MenuTarget]) وصل شده‌اند؛ برای «اولویت در تداخل» و پنجره‌های درون آن صفحه. */
+    private val screenTargets = WeakHashMap<Activity, MenuTarget>()
+
+    /** محلی که [activity] با [attach] به آن وصل شده؛ null اگر وصل نشده باشد. */
+    fun screenTarget(activity: Activity): MenuTarget? = screenTargets[activity]
+
+    /** محل صفحه‌ای که [context] (یا Context پوشاننده‌اش) متعلق به آن است. */
+    fun screenTarget(context: Context): MenuTarget? {
+        var c: Context? = context
+        while (c is android.content.ContextWrapper) {
+            if (c is Activity) return screenTargets[c]
+            c = c.baseContext
+        }
+        return null
+    }
+
     /** ظاهر منو را روی کل صفحهٔ [activity] اعمال می‌کند (و با ساخته‌شدن نماهای تازه، روی آن‌ها هم). */
     fun attach(activity: Activity, target: MenuTarget) {
+        // حتی اگر الان تیک نخورده باشد، صفحه ثبت می‌شود تا با تیک‌زدن بعدی و پنجره‌های درونش درست کار کند
+        screenTargets[activity] = target
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         attachView(content, target)
     }
@@ -536,6 +573,8 @@ object MainMenuApply {
         walk(root) { tv ->
             // کادرهای ثبت‌شده را نگهبان خودشان استایل می‌کند
             if (boxes.containsKey(tv)) return@walk
+            // پیش‌نمایش‌هایی که با skip() کنار گذاشته شده‌اند
+            if (skipViews.contains(tv)) return@walk
             if (styledGen[tv] == gen) return@walk
             styledGen[tv] = gen
             val p = position++
@@ -996,7 +1035,11 @@ object MainMenuApply {
             style.boxEnabled = true
             style.boxColor = Color.argb((cfg.boxOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0)
         }
-        MainMenuEffects.subtitleOf(cfg.textEffectId)?.let { style.effect = it }
+        // افکت ورودِ زیرنویس را کاربر خودش در ساخت زیرنویس انتخاب کرده؛ افکت منو فقط وقتی جای آن
+        // می‌نشیند که اولویت روی «ظاهر منو اصلی» (یا هر سه) باشد، نه «خود این بخش».
+        if (MenuLookPolicy.menuMotionAllowed(context, MenuTarget.SUBTITLE_LOOK)) {
+            MainMenuEffects.subtitleOf(cfg.textEffectId)?.let { style.effect = it }
+        }
         return true
     }
 

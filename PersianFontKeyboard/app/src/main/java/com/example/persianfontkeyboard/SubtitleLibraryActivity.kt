@@ -22,6 +22,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_subtitle_library)
+        MainMenuApply.attach(this, MenuTarget.SUBTITLE_CREATE)
         list = findViewById(R.id.subtitleLibraryList)
         list.emptyView = findViewById<TextView>(R.id.libraryEmpty)
         // لمس خود ردیف: منوی همهٔ کارها (پخش، اشتراک‌گذاری، ذخیره در گالری، تغییر نام، حذف)
@@ -84,7 +85,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("بستن", null)
-            .show()
+            .showStyled()
     }
 
     /**
@@ -121,7 +122,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("ذخیره", null)
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             // نویسه‌هایی که در نام فایل مشکل می‌سازند حذف می‌شوند
             val clean = input.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "").take(80)
@@ -153,6 +154,6 @@ class SubtitleLibraryActivity : AppCompatActivity() {
                 refresh()
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 }

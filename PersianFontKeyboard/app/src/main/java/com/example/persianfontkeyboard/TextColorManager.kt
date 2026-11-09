@@ -217,6 +217,6 @@ object TextColorManager {
             dialog.dismiss()
         }
 
-        dialog.show()
+        dialog.showStyled(MenuTarget.TEXT_SETTINGS)
     }
 }

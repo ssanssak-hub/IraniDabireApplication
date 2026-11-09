@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 private const val GROUP_MAIN = "صفحهٔ اصلی"
+private const val GROUP_SECTIONS = "بخش‌های اصلی برنامه"
 private const val GROUP_TOOLS = "ابزارها و آموزش"
 private const val GROUP_MEDIA = "زیرنویس و عکس"
 private const val GROUP_INFO = "اطلاعات و بروزرسانی"
@@ -19,6 +20,18 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     SHORTCUT_BAR("shortcut_bar", "نوار میانبرها و دکمه‌های بالای صفحه (در سبک متن / هر دو)", GROUP_MAIN),
     SHORTCUT_SETTINGS("shortcut_settings", "تنظیمات میانبرها", GROUP_MAIN),
     WELCOME("welcome", "نام من و خوش‌آمدگویی (پنجرهٔ تنظیمات)", GROUP_MAIN),
+
+    // ---- بخش‌های اصلی برنامه (همهٔ آیتم‌ها و پنجره‌های درون هر بخش) ----
+    TEXT_SETTINGS("text_settings", "تنظیمات متن (همهٔ آیتم‌های درون آن)", GROUP_SECTIONS),
+    SWIPE_TYPING("swipe_typing", "تایپ کشیدنی (تنظیمات و آیتم‌های درون آن)", GROUP_SECTIONS),
+    HANDWRITING("handwriting", "واژه با دست‌خط (همهٔ صفحه‌ها و پنجره‌ها)", GROUP_SECTIONS),
+    DICTIONARY("dictionary", "فرهنگ واژگان (همهٔ صفحه‌ها و پنجره‌ها)", GROUP_SECTIONS),
+    FREE_DESIGN_UI("free_design_ui", "طراحی آزاد (کل صفحه، گالری و پنجره‌ها)", GROUP_SECTIONS),
+    SAVED_TEXTS("saved_texts", "متن‌های ذخیره‌شده", GROUP_SECTIONS),
+    SUBTITLE_CREATE("subtitle_create", "ایجاد زیرنویس فیلم (همهٔ آیتم‌ها، کتابخانه و زیرنویس خودکار)", GROUP_SECTIONS),
+    FONT_MANAGER("font_manager", "افزودن و انتخاب فونت", GROUP_SECTIONS),
+    THEME_PICKER("theme_picker", "انتخاب تم اپلیکیشن (پنجرهٔ تم و تنظیمات تم متحرک / چندرسانه‌ای)", GROUP_SECTIONS),
+    MAIN_MENU_SETTINGS("main_menu_settings", "تنظیمات منو اصلی (همین پنجره)", GROUP_SECTIONS),
 
     // ---- ابزارها و آموزش ----
     FREE_DESIGN_TEXT("free_design_text", "متن مستقل در طراحی آزاد", GROUP_TOOLS),
@@ -52,6 +65,18 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
         fun groups(): List<String> = values().map { it.group }.distinct()
 
         fun inGroup(group: String): List<MenuTarget> = values().filter { it.group == group }
+
+        /**
+         * محل‌هایی که یک «صفحهٔ کامل» (Activity) هستند و با [MainMenuApply.attach] ثبت می‌شوند؛ لایهٔ تم متحرک /
+         * چندرسانه‌ای فقط روی همین‌ها (نه پنجره‌ها) بر اساس «اولویت در تداخل» ([MenuLookPolicy]) خاموش می‌شود.
+         */
+        val SCREEN_LEVEL: Set<MenuTarget> by lazy {
+            setOf(
+                SCRIPT_CONVERTER, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, QUIZ, REVIEW_CARDS, WORD_GAME,
+                PRINT_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
+                SUBTITLE_CREATE, FONT_MANAGER
+            )
+        }
 
         /** فقط کلیدهای معتبر را نگه می‌دارد (برای سازگاری با نسخه‌های بعدی/قبلی). */
         fun sanitize(keys: Set<String>): Set<String> {

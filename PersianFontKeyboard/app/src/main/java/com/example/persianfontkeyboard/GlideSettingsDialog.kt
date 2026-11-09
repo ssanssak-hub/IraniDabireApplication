@@ -116,6 +116,6 @@ object GlideSettingsDialog {
             .setView(ScrollView(act).apply { addView(col) })
             .setPositiveButton("بستن", null)
             .setOnDismissListener { onClose() }
-            .show()
+            .showStyled(MenuTarget.SWIPE_TYPING)
     }
 }

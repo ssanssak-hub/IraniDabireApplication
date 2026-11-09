@@ -132,7 +132,7 @@ object TextEffectPickerDialog {
             .setNegativeButton("بستن", null)
             .create()
         dialog.setOnDismissListener { TextEffectCatalog.markSeen(activity) }
-        dialog.show()
+        dialog.showStyled(MenuTarget.TEXT_SETTINGS)
         dialog.window?.setLayout((dm.widthPixels * 0.94f).toInt(), (dm.heightPixels * 0.84f).toInt())
     }
 }

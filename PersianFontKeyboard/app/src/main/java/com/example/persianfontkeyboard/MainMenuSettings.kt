@@ -160,13 +160,32 @@ object MainMenuSettings {
     /**
      * نوع و تنظیمات منوی فعال، به شرطی که کاربر [target] را برای اعمال تیک زده باشد؛
      * در غیر این صورت null (یعنی آن بخش ظاهر پیش‌فرض خودش را دارد).
+     *
+     * «اولویت در تداخل» ([MenuLookPolicy]) هم همین‌جا اعمال می‌شود تا همهٔ بخش‌ها یک‌جا از آن پیروی کنند:
+     *  ▪ [LookPriority.THEME]: ظاهر منو اصلا اعمال نمی‌شود (null).
+     *  ▪ [LookPriority.OWN]: فقط ظاهر ثابت منو اعمال می‌شود؛ نوع منو «ثابت» گزارش می‌شود تا هیچ
+     *    حرکتی (افکت متحرک، قلم متحرک، حرکت رنگ) روی بخش اجرا نشود و انیمیشن خود بخش دست‌نخورده بماند.
      */
     fun targetConfig(c: Context, target: MenuTarget): Pair<MainMenuMode, MainMenuConfig>? {
         val active = activeConfig(c) ?: return null
-        return if (target.key in active.second.targets) active else null
+        if (target.key !in active.second.targets) return null
+        return when (MenuLookPolicy.stored(c, target)) {
+            LookPriority.THEME -> null
+            LookPriority.OWN -> MainMenuMode.FIXED to active.second
+            else -> active
+        }
     }
 
     fun isTargetOn(c: Context, target: MenuTarget): Boolean = targetConfig(c, target) != null
+
+    /**
+     * آیا کاربر [target] را در «محل‌های اعمال» تیک زده؟ (مستقل از «اولویت در تداخل»؛ یعنی حتی وقتی
+     * اولویت روی «تم اپلیکیشن» است و ظاهر منو عملاً اعمال نمی‌شود، مقدار true برمی‌گردد.)
+     */
+    fun isTargetTicked(c: Context, target: MenuTarget): Boolean {
+        val active = activeConfig(c) ?: return false
+        return target.key in active.second.targets
+    }
 
     // ------------------------------------------------------------------
     // خواندن و ذخیره

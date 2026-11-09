@@ -237,7 +237,7 @@ object ThemeManager {
                 }
             }
             .setNegativeButton("باشه", null)
-            .show()
+            .showStyled(MenuTarget.THEME_PICKER)
     }
 
     private fun nightModeFor(dark: Boolean) =
@@ -490,7 +490,7 @@ object ThemeManager {
         dialog.setOnDismissListener {
             if (!applied) MultimediaThemeManager.discardStaged(activity)
         }
-        dialog.show()
+        dialog.showStyled(MenuTarget.THEME_PICKER)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (themeType == 2 &&
                 MultimediaThemeManager.stagedMedia(activity) == null &&

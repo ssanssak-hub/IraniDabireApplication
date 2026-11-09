@@ -189,7 +189,7 @@ object FontPickerDialog {
                 .setView(root)
                 .setNegativeButton("بستن", null)
                 .create()
-            dialog?.show()
+            dialog?.showStyled(MenuTarget.FONT_MANAGER)
         }
 
         private fun select(file: String) {
@@ -227,7 +227,7 @@ object FontPickerDialog {
                     }
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled(MenuTarget.FONT_MANAGER)
         }
 
         // ---------------- دانلود و به‌روزرسانی از مخزن ----------------
@@ -291,7 +291,7 @@ object FontPickerDialog {
                 .setMessage("برای «${FontManager.displayName(file)}» نسخهٔ ${FontMeta.displayVersion(remote.revisionMilli)} منتشر شده است. دانلود و جایگزین نسخهٔ فعلی شود؟")
                 .setPositiveButton("به‌روزرسانی") { _, _ -> runUpdate(file, remote) }
                 .setNegativeButton("بعداً", null)
-                .show()
+                .showStyled(MenuTarget.FONT_MANAGER)
         }
 
         private fun runUpdate(file: String, remote: FontRemote.RemoteFont) {
@@ -416,7 +416,7 @@ object FontPickerDialog {
                 }
             }
             val phoneDialog = builder.create()
-            phoneDialog.show()
+            phoneDialog.showStyled(MenuTarget.FONT_MANAGER)
 
             search.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

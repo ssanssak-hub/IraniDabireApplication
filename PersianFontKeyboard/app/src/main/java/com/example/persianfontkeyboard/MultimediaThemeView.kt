@@ -696,6 +696,8 @@ object MultimediaThemeOverlay {
 
     private fun shouldShow(a: Activity): Boolean {
         if (!MultimediaThemeManager.isEnabled(a)) return false
+        // کاربر در «تنظیمات منو اصلی ← اولویت در تداخل» برای این صفحه، ظاهر منو یا انیمیشن خود صفحه را برگزیده است
+        if (MenuLookPolicy.themeOverlayHidden(a)) return false
         if (!MultimediaThemeManager.settings(a).showOnEditors && isEditorScreen(a)) return false
         return true
     }

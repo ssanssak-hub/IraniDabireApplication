@@ -132,6 +132,7 @@ class FontDownloadActivity : AppCompatActivity() {
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        MainMenuApply.attach(this, MenuTarget.FONT_MANAGER)
 
         loadRows(FontUpdateManager.cachedCatalog(this))
         refreshCatalog(null)
@@ -413,7 +414,7 @@ class FontDownloadActivity : AppCompatActivity() {
             .setMessage("فونت «${FontManager.displayName(row.name)}» دانلود و به‌عنوان فونت پیش‌فرض انتخاب شود؟")
             .setPositiveButton("دانلود و انتخاب") { _, _ -> install(listOf(remote), remote.file) }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
     }
 
     private fun onRemoveClick(row: Row) {
@@ -431,7 +432,7 @@ class FontDownloadActivity : AppCompatActivity() {
                     loadRows(catalog)
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
             FontUpdateManager.Kind.DOWNLOADED -> AlertDialog.Builder(this)
                 .setTitle("حذف فونت")
                 .setMessage("فونت دانلودشدهٔ «${FontManager.displayName(row.name)}» از گوشی حذف شود؟ هر زمان بخواهید می‌توانید دوباره دانلودش کنید.")
@@ -443,7 +444,7 @@ class FontDownloadActivity : AppCompatActivity() {
                     loadRows(catalog)
                 }
                 .setNegativeButton("انصراف", null)
-                .show()
+                .showStyled()
         }
     }
 

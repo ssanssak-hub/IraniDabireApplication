@@ -818,6 +818,8 @@ object TextSettingsApplier {
             setText(SAMPLE, TextView.BufferType.SPANNABLE)
         }
 
+        MainMenuApply.skip(preview)
+
         fun refreshPreview() {
             apply(preview, s)
             preview.textSize = s.textSizeSp
@@ -962,7 +964,7 @@ object TextSettingsApplier {
                                 render()
                             }
                             .setNegativeButton("انصراف", null)
-                            .show()
+                            .showStyled(MenuTarget.TEXT_SETTINGS)
                         true
                     }
                 }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(4), dp(2)) })
@@ -983,7 +985,7 @@ object TextSettingsApplier {
                     .setPositiveButton("ذخیره", null)
                     .setNegativeButton("انصراف", null)
                     .create()
-                d.show()
+                d.showStyled(MenuTarget.TEXT_SETTINGS)
                 d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     val name = nameInput.text.toString().trim()
                     if (name.isEmpty()) {
@@ -1323,6 +1325,6 @@ object TextSettingsApplier {
                 onApplied(s)
             }
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled(MenuTarget.TEXT_SETTINGS)
     }
 }

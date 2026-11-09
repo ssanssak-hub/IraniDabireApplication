@@ -205,7 +205,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                                 .setMessage(if (total > 1) "$faOk فیلم از $faTot ساخته شد و در «فیلم‌های ساخته شده» ذخیره شد." else "فیلم ساخته شد و در «فیلم‌های ساخته شده» ذخیره شد.")
                                 .setPositiveButton("دیدن فیلم‌های ساخته‌شده") { _, _ -> startActivity(Intent(this@SubtitleBurnActivity, SubtitleLibraryActivity::class.java)) }
                                 .setNegativeButton("بستن", null)
-                                .show()
+                                .showStyled()
                         }
                         i.getBooleanExtra("cancelled", false) -> toast(if (ok > 0) "پردازش لغو شد؛ $faOk فیلم از $faTot ساخته شده بود" else "پردازش لغو شد")
                         else -> {
@@ -214,7 +214,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                                 .setTitle("پردازش کامل نشد")
                                 .setMessage((if (total > 1) "$faOk فیلم از $faTot ساخته شد.\n\n" else "") + "یکی از تنظیمات یا فرمت فیلم قابل پردازش نبود. تنظیمات را ساده‌تر کنید (مثلاً بدون موسیقی/لوگو) و دوباره امتحان کنید." + (if (err.isNotBlank()) "\n\nجزئیات فنی:\n$err" else ""))
                                 .setPositiveButton("باشه", null)
-                                .show()
+                                .showStyled()
                         }
                     }
                 }
@@ -412,6 +412,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
             sideScrolls = false
         ).also { it.sync() }
         setContentView(outer)
+        MainMenuApply.attach(this, MenuTarget.SUBTITLE_CREATE)
+        MainMenuApply.skip(previewSubtitle) // پیش‌نمایش باید استایل واقعی زیرنویس را نشان دهد
 
         configurePreview()
         buildMediaCard()
@@ -978,8 +980,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
                             }
                         }
                     }
-                }.setNegativeButton("انصراف", null).show()
-            }.setPositiveButton("پایان", null).show()
+                }.setNegativeButton("انصراف", null).showStyled()
+            }.setPositiveButton("پایان", null).showStyled()
     }
 
     private fun moveVideo(from: Int, to: Int) {
@@ -1053,7 +1055,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         if (subtitleLines.isEmpty()) return
         AlertDialog.Builder(this).setMessage("همهٔ خط‌های زیرنویس پاک شود؟ (با «واگرد» برمی‌گردد)")
             .setPositiveButton("پاک شود") { _, _ -> pushUndo(); subtitleLines.clear(); refreshLines() }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton("انصراف", null).showStyled()
     }
 
     /** خط‌های واردشده (SRT/خودکار) را جایگزین یا به خط‌های فعلی اضافه می‌کند. */
@@ -1070,7 +1072,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             .setMessage("از قبل ${fa(subtitleLines.size)} خط زیرنویس داری. چه کنم؟")
             .setPositiveButton("جایگزین شود") { _, _ -> apply(true) }
             .setNeutralButton("به آن‌ها اضافه شود") { _, _ -> apply(false) }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton("انصراف", null).showStyled()
     }
 
     private fun applyAutoSrt(path: String) {
@@ -1109,7 +1111,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             .setItems(arrayOf("اشتراک‌گذاری (ارسال به برنامهٔ دیگر)", "ذخیره در پوشهٔ دانلودها")) { _, which ->
                 if (which == 0) shareSrt(file) else saveSrtToDownloads(file)
             }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showStyled()
     }
 
     private fun shareSrt(f: File) {
@@ -1173,7 +1175,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             .setView(v)
             .setPositiveButton("ذخیره", null)
             .setNegativeButton("انصراف", null)
-            .show()
+            .showStyled()
         // با ورودی نامعتبر دیالوگ باز می‌ماند؛ قبلاً دیالوگ بسته می‌شد و متن تایپ‌شده از بین می‌رفت
         dialog.onPositiveKeepOpen {
             val text = e.text.toString().trim()
@@ -1211,7 +1213,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         val input = EditText(this).apply { setSingleLine(true); setText("0.0") }
         box.addView(input)
         val dialog = AlertDialog.Builder(this).setTitle("جابه‌جایی زمان همهٔ خط‌ها").setView(box)
-            .setPositiveButton("اعمال", null).setNegativeButton("انصراف", null).show()
+            .setPositiveButton("اعمال", null).setNegativeButton("انصراف", null).showStyled()
         dialog.onPositiveKeepOpen {
             val shift = parseSignedSeconds(input.text.toString())
             if (shift == null || shift == 0.0) {
@@ -1248,7 +1250,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         val cs = CheckBox(this).apply { text = "حساس به حروف بزرگ و کوچک (انگلیسی)" }
         box.addView(cs)
         val dialog = AlertDialog.Builder(this).setTitle("جستجو و جایگزینی").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("جایگزین کن", null).setNegativeButton("انصراف", null).show()
+            .setPositiveButton("جایگزین کن", null).setNegativeButton("انصراف", null).showStyled()
         dialog.onPositiveKeepOpen {
             val f = find.text.toString()
             val r = rep.text.toString()
@@ -1469,7 +1471,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             .setPositiveButton("اعمال کد رنگ") { _, _ ->
                 try { onColor(Color.parseColor(input.text.toString().trim())) } catch (_: Exception) { toast("کد رنگ معتبر نیست") }
             }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton("انصراف", null).showStyled()
     }
 
     private fun promptSavePreset() {
@@ -1484,7 +1486,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     SubtitlePresetStore.save(this, SubtitlePreset.from(n, style))
                     toast("پریست «$n» ذخیره شد")
                 }
-            }.setNegativeButton("انصراف", null).show()
+            }.setNegativeButton("انصراف", null).showStyled()
     }
 
     private fun showPresetsDialog(onApply: (SubtitlePreset) -> Unit) {
@@ -1493,7 +1495,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("پریست‌های ذخیره‌شده")
             .setItems(list.map { "${it.name} — ${it.effect.displayName}" }.toTypedArray()) { _, i -> onApply(list[i]) }
             .setNeutralButton("حذف پریست") { _, _ -> showDeletePresetDialog() }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showStyled()
     }
 
     private fun showDeletePresetDialog() {
@@ -1503,7 +1505,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             .setItems(list.map { it.name }.toTypedArray()) { _, i ->
                 SubtitlePresetStore.delete(this, list[i].name)
                 toast("پریست حذف شد")
-            }.setNegativeButton("انصراف", null).show()
+            }.setNegativeButton("انصراف", null).showStyled()
     }
 
     // ---------------------------------------------------------------------------------
@@ -1519,7 +1521,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 fxText.text = "افکت رنگ: ${videoFx.title}"
                 d.dismiss()
             }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showStyled()
     }
 
     private fun showAdjustDialog() {
@@ -1531,7 +1533,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("روشنایی و رنگ").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("تمام") { _, _ -> refreshVideoSummary() }
             .setNeutralButton("بازنشانی") { _, _ -> brightness = 0; contrast = 100; saturation = 100; refreshVideoSummary() }
-            .show()
+            .showStyled()
     }
 
     private fun showTransformDialog() {
@@ -1546,7 +1548,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         vv.setOnCheckedChangeListener { _, on -> flipV = on }
         box.addView(vv)
         AlertDialog.Builder(this).setTitle("چرخش و آینه").setView(box)
-            .setPositiveButton("تمام") { _, _ -> refreshVideoSummary() }.show()
+            .setPositiveButton("تمام") { _, _ -> refreshVideoSummary() }.showStyled()
     }
 
     private fun showTrimSpeedDialog() {
@@ -1566,7 +1568,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         box.addView(fo)
         val dialog = AlertDialog.Builder(this).setTitle("برش، سرعت و محو").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("اعمال", null)
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton("انصراف", null).showStyled()
         dialog.onPositiveKeepOpen {
             val aText = st.text.toString().trim()
             val bText = en.text.toString().trim()
@@ -1652,7 +1654,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     setMusic(f.second.absolutePath, f.first)
                 }
             }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showStyled()
         if (files.isEmpty()) toast("آهنگی در استودیوی موسیقی نیست؛ می‌توانی از گوشی انتخاب کنی")
     }
 
@@ -1664,7 +1666,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         fo.setOnCheckedChangeListener { _, on -> musicFadeOut = on }
         box.addView(fo)
         AlertDialog.Builder(this).setTitle("بلندی صدا").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام", null).show()
+            .setPositiveButton("تمام", null).showStyled()
     }
 
     private fun showWatermarkSourceDialog() {
@@ -1688,7 +1690,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     try { f.copyTo(dst, overwrite = true); setWatermark(dst.absolutePath) } catch (_: Exception) { toast("کپی تصویر ناموفق بود") }
                 }
             }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showStyled()
     }
 
     private fun showWatermarkDialog() {
@@ -1699,7 +1701,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         seekRow(box, "اندازه (درصد پهنای فیلم)", 5, 80, wmScale, "٪") { wmScale = it }
         seekRow(box, "شفافیت", 10, 100, wmOpacity, "٪") { wmOpacity = it }
         AlertDialog.Builder(this).setTitle("لوگو").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام", null).show()
+            .setPositiveButton("تمام", null).showStyled()
     }
 
     // ---------------------------------------------------------------------------------
