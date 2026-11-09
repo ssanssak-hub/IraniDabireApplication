@@ -485,6 +485,17 @@
                 android:resource="@xml/dictionary_word_widget_info" />
         </receiver>
 
+        <!-- تور آموزشی اولیه (اختیاری) -->
+        <activity
+            android:name=".onboarding.OnboardingActivity"
+            android:exported="false"
+            android:label="تور آموزشی اولیه" />
+
+        <activity
+            android:name=".onboarding.OnboardingEditActivity"
+            android:exported="false"
+            android:label="ویرایش تور اولیه" />
+
         <activity
             android:name=".DailyWordActivity"
             android:exported="false"
