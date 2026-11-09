@@ -1,8 +1,9 @@
 name: Sync fonts to download repos
 
 # ═══════════════════════════════════════════════════════════════════
-#  همگام‌سازی فونت‌های اپلیکیشن با مخزن‌های دانلود
+#  همگام‌سازی فونت‌های اپلیکیشن + فایل تور آموزشی اولیه با مخزن‌های دانلود
 #
+#  ── بخش ۱: فونت‌ها ──────────────────────────────────────────────
 #  مقصدها (پوشهٔ fonts در هر دو):
 #    1) https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/tree/main/fonts
 #         ← مخزن عمومی؛ تنها آدرسی که خود اپلیکیشن فونت‌ها را از آن لیست/دانلود/آپدیت می‌کند
@@ -10,6 +11,22 @@ name: Sync fonts to download repos
 #         ← مخزن خصوصیِ سایت؛ فقط فونت‌ها در آن ریخته می‌شود و اپلیکیشن به آن دسترسی ندارد
 #
 #  این فایل جایگزین مرحلهٔ «Sync fonts to WebIraniDabire repo» است که قبلاً داخل build.yml بود.
+#
+#  ── بخش ۲: تور آموزشی اولیه (job: onboarding) ─────────────────────
+#  منبع : PersianFontKeyboard/app/src/main/assets/onboarding/onboarding.json
+#         (همین فایل داخل APK هم می‌رود؛ پس تور بدون دانلود کار می‌کند)
+#  مقصد : https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/tree/main/onboarding
+#         ← همان آدرسی که اپلیکیشن برای «دانلود / بروزرسانی / بررسی خودکار تور» از آن می‌خواند
+#  مراحل:
+#    ۱) اعتبارسنجی فایل (ساختار، حدّ طول‌ها، آیتم‌های تکراری)
+#    ۲) نسخه‌بندی خودکار: اگر محتوا تغییر کرده باشد version +۱ و یک revision_id یکتا (UUID) ساخته
+#       می‌شود و commit کوچکی با [skip ci] به همین مخزن برمی‌گردد (اگر قبلاً دستی bump شده، کاری نمی‌کند)
+#    ۳) ساخت onboarding.meta.json (شناسه، نسخه، SHA-256، حجم) برای بررسی سبک و سنجش سلامت در اپ
+#    ۴) ارسال onboarding.json و onboarding.meta.json به پوشهٔ onboarding مخزن دانلود
+#       (محافظ: اگر نسخهٔ مقصد از نسخهٔ این مخزن بالاتر باشد، بدون force ارسال نمی‌شود)
+#
+#  برای bump دستی پیش از commit:  python3 .github/scripts/onboarding_manifest.py bump
+#  (یا یک بار:  git config core.hooksPath .githooks  تا خودکار انجام شود)
 #
 #  اجرا می‌شود وقتی:
 #    • فایلی در PersianFontKeyboard/app/src/main/assets/fonts تغییر کند (push روی main/master)
@@ -20,6 +37,7 @@ name: Sync fonts to download repos
 #    • DOWNLOAD_REPO_TOKEN  : (اختیاری) توکن با دسترسی Contents: write به
 #                             Ancient-Iranian-script-download- (مخزن عمومی دانلود). اگر تعریف نشود، از
 #                             WEB_REPO_TOKEN استفاده می‌شود (به شرط اینکه به هر دو مخزن دسترسی داشته باشد).
+#                             فایل تور فقط به همین مخزن می‌رود (نه WebIraniDabire).
 # ═══════════════════════════════════════════════════════════════════
 
 on:
@@ -27,14 +45,25 @@ on:
     branches: [ main, master ]
     paths:
       - 'PersianFontKeyboard/app/src/main/assets/fonts/**'
+      - 'PersianFontKeyboard/app/src/main/assets/onboarding/**'
       - '.github/workflows/sync-fonts.yml'
       - '.github/scripts/generate_fonts_manifest.py'
+      - '.github/scripts/onboarding_manifest.py'
   workflow_dispatch:
     inputs:
+      target:
+        description: 'چه چیزی همگام شود؟'
+        type: choice
+        options: [ all, fonts, onboarding ]
+        default: 'all'
       prune:
         description: 'فونت‌هایی که در اپلیکیشن نیستند از مخزن مقصد حذف شوند؟ (true/false)'
         required: false
         default: 'true'
+      force_onboarding:
+        description: 'فایل تور حتی اگر نسخهٔ مقصد بالاتر است ارسال شود؟ (true/false)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -46,14 +75,61 @@ concurrency:
 
 env:
   FONTS_DIR: PersianFontKeyboard/app/src/main/assets/fonts
+  ONBOARDING_FILE: PersianFontKeyboard/app/src/main/assets/onboarding/onboarding.json
   # true  = مخزن مقصد دقیقاً آینهٔ پوشهٔ fonts اپلیکیشن می‌شود (رفتار قبلی build.yml)
   # false = فونت‌های اضافهٔ مخزن مقصد دست‌نخورده می‌مانند؛ اگر می‌خواهید در مخزن، فونت‌های
   #         «فقط-دانلودی» داشته باشید که داخل APK نیستند، این را false کنید.
   PRUNE_REMOTE: ${{ github.event.inputs.prune || 'true' }}
 
 jobs:
+  # تشخیص اینکه این اجرا برای فونت‌ها، تور آموزشی یا هر دو لازم است (فقط با git؛ بدون وابستگی خارجی)
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    outputs:
+      fonts: ${{ steps.detect.outputs.fonts }}
+      onboarding: ${{ steps.detect.outputs.onboarding }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect what changed
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ github.event.inputs.target || 'all' }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          fonts=false
+          onboarding=false
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            case "$TARGET" in
+              fonts) fonts=true ;;
+              onboarding) onboarding=true ;;
+              *) fonts=true; onboarding=true ;;
+            esac
+          elif [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+               || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "ℹ️ پایهٔ مقایسه پیدا نشد؛ هر دو بخش اجرا می‌شود."
+            fonts=true; onboarding=true
+          else
+            CHANGED="$(git diff --name-only "$BEFORE" "$SHA")"
+            echo "📄 فایل‌های تغییر‌کرده:"; echo "$CHANGED" | sed 's/^/  - /'
+            if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/fonts/|\.github/scripts/generate_fonts_manifest\.py$)'; then fonts=true; fi
+            if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/onboarding/|\.github/scripts/onboarding_manifest\.py$)'; then onboarding=true; fi
+            if echo "$CHANGED" | grep -qE '^\.github/workflows/sync-fonts\.yml$'; then fonts=true; onboarding=true; fi
+          fi
+          echo "fonts=$fonts" >> "$GITHUB_OUTPUT"
+          echo "onboarding=$onboarding" >> "$GITHUB_OUTPUT"
+          echo "🔎 fonts=$fonts onboarding=$onboarding"
+
   sync:
     name: Sync → ${{ matrix.repo }}
+    needs: changes
+    if: needs.changes.outputs.fonts == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false          # خطا در یک مخزن، مخزن دیگر را متوقف نکند
@@ -172,6 +248,143 @@ jobs:
               {
                 echo "### $TARGET_REPO — به‌روز شد"
                 git diff --stat HEAD~1 HEAD | sed 's/^/    /'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه و تلاش دوباره..."
+            git pull --quiet --rebase origin "$TARGET_BRANCH" || true
+            sleep $((ATTEMPT * 5))
+          done
+
+          echo "❌ push به $TARGET_REPO انجام نشد."
+          exit 1
+
+  # ═════════════════════════════════════════════════════════════════
+  #  تور آموزشی اولیه: اعتبارسنجی ← bump نسخه/شناسه ← ساخت meta ← ارسال به مخزن دانلود
+  # ═════════════════════════════════════════════════════════════════
+  onboarding:
+    name: Onboarding → Ancient-Iranian-script-download-
+    needs: changes
+    if: needs.changes.outputs.onboarding == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write          # برای برگرداندن commit مربوط به bump نسخه به همین مخزن
+    env:
+      TARGET_REPO: ssanssak-hub/Ancient-Iranian-script-download-
+      TARGET_BRANCH: main
+      TARGET_DIR: onboarding
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Validate and bump onboarding.json (version + unique revision id)
+        id: bump
+        run: |
+          if [ ! -f "$ONBOARDING_FILE" ]; then
+            echo "❌ فایل تور پیدا نشد: $ONBOARDING_FILE"
+            exit 1
+          fi
+          python3 .github/scripts/onboarding_manifest.py bump --file "$ONBOARDING_FILE"
+
+      - name: Commit the bumped version back to this repo
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+          NEW_REVISION: ${{ steps.bump.outputs.revision_id }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$ONBOARDING_FILE"
+          git commit -q -m "onboarding: version ${NEW_VERSION} (${NEW_REVISION}) [skip ci]"
+          for ATTEMPT in 1 2 3; do
+            if git push --quiet origin "HEAD:${BRANCH}"; then
+              echo "✅ نسخهٔ ${NEW_VERSION} در مخزن برنامه ثبت شد."
+              exit 0
+            fi
+            echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه و تلاش دوباره..."
+            git pull --quiet --rebase origin "$BRANCH" || true
+            sleep $((ATTEMPT * 5))
+          done
+          echo "❌ برگرداندن commit نسخه‌بندی به مخزن برنامه ممکن نشد (محافظت از شاخه؟)."
+          echo "   فایل تور را محلی bump کنید و commit بزنید:  python3 .github/scripts/onboarding_manifest.py bump"
+          exit 1
+
+      - name: Send onboarding.json to the download repo
+        env:
+          WEB_REPO_TOKEN: ${{ secrets.WEB_REPO_TOKEN }}
+          DOWNLOAD_REPO_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
+          FORCE: ${{ github.event.inputs.force_onboarding || 'false' }}
+          SRC_SHA: ${{ github.sha }}
+          SRC_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          TOKEN="${DOWNLOAD_REPO_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then TOKEN="${WEB_REPO_TOKEN:-}"; fi
+          if [ -z "$TOKEN" ]; then
+            echo "❌ توکنی برای $TARGET_REPO تنظیم نشده (DOWNLOAD_REPO_TOKEN / WEB_REPO_TOKEN)."
+            exit 1
+          fi
+
+          # فایل باید سالم و به‌روز (bump‌شده) باشد
+          python3 .github/scripts/onboarding_manifest.py check --file "$ONBOARDING_FILE"
+
+          SRC="$GITHUB_WORKSPACE/$ONBOARDING_FILE"
+          META_DIR="$(mktemp -d)"
+          python3 .github/scripts/onboarding_manifest.py meta "$SRC" "$META_DIR"
+          NEW_V="$(python3 .github/scripts/onboarding_manifest.py version "$SRC")"
+
+          WORK="$(mktemp -d)"
+          echo "⬇️  کلون مخزن مقصد: $TARGET_REPO ($TARGET_BRANCH)"
+          git clone --quiet --depth 1 --branch "$TARGET_BRANCH" \
+            "https://x-access-token:${TOKEN}@github.com/${TARGET_REPO}.git" "$WORK/repo"
+
+          cd "$WORK/repo"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p "$TARGET_DIR"
+
+          # محافظ: نسخهٔ پایین‌تر روی نسخهٔ بالاتر نشیند (مگر با force)
+          OLD_V=0
+          if [ -f "$TARGET_DIR/onboarding.json" ]; then
+            OLD_V="$(python3 "$GITHUB_WORKSPACE/.github/scripts/onboarding_manifest.py" version "$TARGET_DIR/onboarding.json")"
+          fi
+          echo "🔢 نسخهٔ مقصد: $OLD_V  ←  نسخهٔ جدید: $NEW_V"
+          if [ "$OLD_V" -gt "$NEW_V" ] && [ "$FORCE" != "true" ]; then
+            echo "❌ نسخهٔ مقصد ($OLD_V) از نسخهٔ این مخزن ($NEW_V) بالاتر است؛ ارسال متوقف شد."
+            echo "   اگر عمداً می‌خواهید جایگزین شود، workflow را دستی با force_onboarding=true اجرا کنید."
+            exit 1
+          fi
+
+          cp -f "$SRC" "$TARGET_DIR/onboarding.json"
+          cp -f "$META_DIR/onboarding.meta.json" "$TARGET_DIR/onboarding.meta.json"
+
+          git add -A "$TARGET_DIR"
+          if git diff --cached --quiet; then
+            echo "✅ تغییری نیست؛ $TARGET_REPO از قبل به‌روز است (نسخهٔ $NEW_V)."
+            echo "### onboarding → $TARGET_REPO — بدون تغییر (نسخهٔ $NEW_V)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "📝 تغییرات:"
+          git diff --cached --stat
+
+          git commit -q -m "onboarding: version ${NEW_V} from ${SRC_REPO}@${SRC_SHA:0:7}"
+
+          for ATTEMPT in 1 2 3; do
+            if git push --quiet origin "HEAD:${TARGET_BRANCH}"; then
+              echo "🎉 فایل تور (نسخهٔ $NEW_V) به $TARGET_REPO فرستاده شد"
+              {
+                echo "### onboarding → $TARGET_REPO — نسخهٔ $NEW_V ارسال شد"
+                git diff --stat HEAD~1 HEAD | sed 's/^/    /'
+                echo ""
+                echo "آدرس دانلود اپ: https://raw.githubusercontent.com/${TARGET_REPO}/${TARGET_BRANCH}/${TARGET_DIR}/onboarding.json"
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
