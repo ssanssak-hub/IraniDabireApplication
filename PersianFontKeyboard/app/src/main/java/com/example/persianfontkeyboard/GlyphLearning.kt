@@ -17,7 +17,11 @@ import kotlin.math.min
  */
 object GlyphLearning {
 
-    class Sample(val key: String, var grid: FloatArray, var aspect: Float, var count: Int)
+    class Sample(
+        val key: String, var grid: FloatArray, var aspect: Float, var count: Int,
+        /** شناسهٔ «ادغام» اگر این نمونه از فایل دیگران آمده؛ برای بازگردانی. نمونه‌های خودتان null است. */
+        var src: String? = null
+    )
 
     private const val FILE = "glyph_learning.json"
     private const val MAX_PER_GLYPH = 10
@@ -83,7 +87,7 @@ object GlyphLearning {
     /** بدنهٔ مشترک یادگیری (قفل باید گرفته شده باشد): نمونهٔ نزدیک ادغام می‌شود، وگرنه نمونهٔ تازه اضافه می‌شود. */
     private fun learnLocked(scriptName: String, entryText: String, grid: FloatArray, aspect: Float, weight: Int) {
         val list = data.getOrPut(scriptName) { ArrayList() }
-        val same = list.filter { it.key == entryText }
+        val same = list.filter { it.key == entryText && it.src == null }
         var best: Sample? = null
         var bestSim = 0f
         for (s in same) {
@@ -108,28 +112,49 @@ object GlyphLearning {
     fun snapshot(ctx: Context): Map<String, List<Sample>> = synchronized(lock) {
         ensureLoaded(ctx)
         data.filter { it.value.isNotEmpty() }
-            .mapValues { (_, v) -> v.map { Sample(it.key, it.grid.copyOf(), it.aspect, it.count) } }
+            .mapValues { (_, v) -> v.filter { it.src == null }.map { Sample(it.key, it.grid.copyOf(), it.aspect, it.count) } }
+            .filter { it.value.isNotEmpty() }
     }
 
+    private const val EXTRA_IMPORTED_PER_GLYPH = 4
+    private const val DUP_SIM = 0.97f
+
     /**
-     * نمونه‌های فایل دیگران را با نمونه‌های خودتان ادغام می‌کند. نمونه‌های نامعتبر نادیده گرفته می‌شوند
-     * و وزن هر نمونهٔ واردشده حداکثر ۳ است تا داده‌های بیرونی بر یادگیری خودتان غلبه نکنند.
+     * نمونه‌های فایل دیگران را «جدا» از نمونه‌های خودتان اضافه می‌کند (با برچسب [batchId]) تا بشود بازگرداند.
+     * نمونهٔ نامعتبر یا تقریباً تکراری نادیده گرفته می‌شود و وزن هر نمونه حداکثر ۲ است تا بر یادگیری خودتان غلبه نکند.
      * خروجی: شمار نمونه‌های پذیرفته‌شده.
      */
-    fun merge(ctx: Context, incoming: Map<String, List<Sample>>): Int = synchronized(lock) {
+    fun mergeTagged(ctx: Context, incoming: Map<String, List<Sample>>, batchId: String): Int = synchronized(lock) {
         ensureLoaded(ctx)
         val valid = AncientScript.values().map { it.name }.toSet()
         var n = 0
         for ((scriptName, list) in incoming) {
             if (scriptName !in valid) continue
+            val target = data.getOrPut(scriptName) { ArrayList() }
             for (s in list) {
                 if (s.grid.size != 100 || s.key.isEmpty() || s.key.length > 16) continue
                 if (!(s.aspect > 0f && s.aspect < 50f) || s.grid.any { !it.isFinite() }) continue
                 val g = FloatArray(100) { s.grid[it].coerceIn(0f, 1f) }
-                learnLocked(scriptName, s.key, g, s.aspect, s.count.coerceIn(1, 3))
+                val sameKey = target.filter { it.key == s.key }
+                if (sameKey.size >= MAX_PER_GLYPH + EXTRA_IMPORTED_PER_GLYPH) continue
+                if (sameKey.any { InscriptionReader.similarityRaw(g, s.aspect, it.grid, it.aspect) >= DUP_SIM }) continue
+                target.add(Sample(s.key, g, s.aspect, s.count.coerceIn(1, 2), batchId))
                 n++
             }
             cache.remove(scriptName)
+        }
+        if (n > 0) persist(ctx)
+        n
+    }
+
+    /** نمونه‌های یک ادغام را برمی‌گرداند (حذف می‌کند). خروجی: شمار نمونه‌های حذف‌شده. */
+    fun removeBatch(ctx: Context, batchId: String): Int = synchronized(lock) {
+        ensureLoaded(ctx)
+        var n = 0
+        for ((name, list) in data) {
+            val before = list.size
+            list.removeAll { it.src == batchId }
+            if (list.size != before) { n += before - list.size; cache.remove(name) }
         }
         if (n > 0) persist(ctx)
         n

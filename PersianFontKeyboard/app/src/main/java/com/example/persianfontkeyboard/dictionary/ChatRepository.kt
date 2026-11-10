@@ -197,13 +197,17 @@ object ChatRepository {
     }
 
     /** فقط ادمین (قوانین Firestore). */
-    suspend fun ban(uid: String, name: String) {
+    suspend fun ban(uid: String, name: String, mode: String = "mute", reason: String = "", handle: String = "") {
         db().collection("chatBans").document(uid).set(
             hashMapOf<String, Any>(
                 "uid" to uid,
                 "name" to name.take(60),
                 "by" to (AuthRepository.currentUser()?.uid ?: ""),
-                "at" to FieldValue.serverTimestamp()
+                "at" to FieldValue.serverTimestamp(),
+                // mute = فقط خواندن؛ block = تالار کاملاً غیرفعال
+                "mode" to (if (mode == "block") "block" else "mute"),
+                "reason" to reason.take(200),
+                "handle" to handle.take(20)
             )
         ).await()
     }
@@ -221,6 +225,7 @@ object ChatAi {
     private const val URL_AI = "https://dabire-email-server.vercel.app/api/chat-ai"
 
     suspend fun ask(messageId: String) = withContext(Dispatchers.IO) {
+        if (!AppFeatures.aiEnabled()) throw IllegalStateException("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.")
         val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
         val token = user.getIdToken(false).await().token ?: throw IllegalStateException("توکن ورود در دسترس نیست.")
         val conn = (URL(URL_AI).openConnection() as HttpURLConnection).apply {

@@ -346,6 +346,26 @@
             android:label="مدیریت دیکشنری (گیت‌هاب)" />
 
         <activity
+            android:name=".dictionary.AdminFeaturesActivity"
+            android:exported="false"
+            android:label="کنترل ویژگی‌ها" />
+
+        <activity
+            android:name=".dictionary.AdminLearningActivity"
+            android:exported="false"
+            android:label="فایل‌های یادگیری (ادمین)" />
+
+        <activity
+            android:name=".dictionary.LearningBrowseActivity"
+            android:exported="false"
+            android:label="یادگیری دیگران" />
+
+        <activity
+            android:name=".dictionary.LearningFilesActivity"
+            android:exported="false"
+            android:label="فایل‌های یادگیری من" />
+
+        <activity
             android:name=".dictionary.AdminPdfManagerActivity"
             android:exported="false"
             android:label="مدیریت فایل‌های PDF" />

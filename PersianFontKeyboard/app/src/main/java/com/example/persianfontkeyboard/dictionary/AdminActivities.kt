@@ -210,6 +210,7 @@ class AdminPanelActivity : BaseDictActivity() {
             val pd = runSafely { Counts.of(db.collection("dictionaries").whereEqualTo("status", "pending")) }.getOrNull()
             val rp = runSafely { Counts.of(db.collection("reports")) }.getOrNull()
             val om = runSafely { AdminMessages.openCount() }.getOrNull()
+            val lr = runSafely { Counts.of(db.collection("learningReports").whereEqualTo("status", "open")) }.getOrNull()
             fun n(v: Long?) = if (v == null) "" else "  ($v)"
             fun item(title: String, target: Class<*>) {
                 box.addView(button(title) { startActivity(Intent(this@AdminPanelActivity, target)) }, lp(8))
@@ -222,6 +223,8 @@ class AdminPanelActivity : BaseDictActivity() {
             item("🧰 گزارش کیفیت و ویرایش گروهی", AdminQualityActivity::class.java)
             item("🗂 مدیریت دیکشنری (حذف از گیت‌هاب)", AdminDictionaryManagerActivity::class.java)
             item("📚 مدیریت فایل‌های PDF (پوشه‌ها و کتاب‌ها)", AdminPdfManagerActivity::class.java)
+            item("🎛 کنترل ویژگی‌ها (هوش مصنوعی و تالار)", AdminFeaturesActivity::class.java)
+            item("🧠 فایل‌های یادگیری (گزارش‌ها)${n(lr)}", AdminLearningActivity::class.java)
             item("📢 ارسال اعلان همگانی", BroadcastActivity::class.java)
             item("مدیریت کاربران", UsersActivity::class.java)
             item("آمار و گزارش", StatsActivity::class.java)

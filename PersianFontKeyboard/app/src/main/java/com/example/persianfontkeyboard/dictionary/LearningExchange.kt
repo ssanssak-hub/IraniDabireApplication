@@ -33,22 +33,52 @@ object LearningExchange {
     private const val MAX_GLYPHS_PER_SCRIPT = 2000
     private const val MAX_TEXT = 300
 
-    class ImportResult(val translations: Int, val ocrFixes: Int, val glyphs: Int) {
+    class ImportResult(val translations: Int, val ocrFixes: Int, val glyphs: Int, val batchId: String = "") {
         val total: Int get() = translations + ocrFixes + glyphs
     }
 
     fun suggestedFileName(): String =
         "dabireh-learning-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) + ".json"
 
-    /** همهٔ یادگیری فعلی را به متن JSON درمی‌آورد. */
-    fun buildJson(ctx: Context): String {
-        val tm = TranslationMemory.snapshot(ctx)
-        val glyphs = GlyphLearning.snapshot(ctx)
+    /** یک «دامنه» از یادگیری: نام خط (AncientScript.name) یا «lang:شناسهٔ زبان» + شمار داده‌هایش. */
+    class ScopeInfo(val scope: String, val translations: Int, val glyphs: Int) {
+        val label: String get() = scopeLabel(scope)
+    }
+
+    /** نام خوانای یک دامنه برای نمایش به کاربر. */
+    fun scopeLabel(scope: String): String =
+        if (scope.startsWith("lang:")) LanguageCatalog.byId(scope.removePrefix("lang:"))?.fa ?: scope.removePrefix("lang:")
+        else try { com.example.persianfontkeyboard.AncientScript.valueOf(scope).title } catch (_: Throwable) { scope }
+
+    /** دامنه‌هایی که الان داده دارند (برای انتخاب هنگام آپلود در مخزن عمومی). */
+    fun scopes(ctx: Context): List<ScopeInfo> {
+        val t = TranslationMemory.snapshot(ctx).entries.groupingBy { it.key.substringBefore('|', "") }.eachCount()
+        val g = GlyphLearning.snapshot(ctx).mapValues { it.value.size }
+        return (t.keys + g.keys).filter { it.isNotEmpty() }.distinct().sorted()
+            .map { ScopeInfo(it, t[it] ?: 0, g[it] ?: 0) }
+    }
+
+    /**
+     * همهٔ یادگیری فعلی را به متن JSON درمی‌آورد.
+     * با [scope]: فقط ترجمه‌ها و نمونه‌های شکلِ همان دامنه (برای فایل عمومی)؛ اصلاح‌های OCR چون به دامنه وابسته نیستند
+     * در فایل عمومی نمی‌آیند. [lang] زبانِ برچسب‌خورده برای فایل است.
+     */
+    fun buildJson(ctx: Context, scope: String? = null, lang: String? = null): String {
+        val tm0 = TranslationMemory.snapshot(ctx)
+        val glyphs0 = GlyphLearning.snapshot(ctx)
+        val tm = if (scope == null) tm0 else TranslationMemory.Snapshot(
+            tm0.entries.filter { it.key.substringBefore('|', "") == scope }, emptyMap()
+        )
+        val glyphs = if (scope == null) glyphs0 else glyphs0.filterKeys { it == scope }
 
         val root = JsonObject()
         root.addProperty("format", FORMAT)
         root.addProperty("version", VERSION)
         root.addProperty("createdAt", System.currentTimeMillis())
+        if (scope != null) {
+            root.addProperty("scope", scope)
+            root.addProperty("lang", lang ?: "any")
+        }
 
         val translations = JsonArray()
         for (e in tm.entries) {
@@ -86,10 +116,12 @@ object LearningExchange {
     }
 
     /**
-     * محتوای یک فایل یادگیری را با یادگیری فعلی ادغام می‌کند.
+     * محتوای یک فایل یادگیری را با یادگیری فعلی ادغام می‌کند و مبدأ آن را ([label]) برای بازگردانی ثبت می‌کند.
+     * با [expectScope] (فایل عمومی): فایل باید دقیقاً مال همان خط باشد، وگرنه کامل رد می‌شود؛ اصلاح‌های OCR هم نادیده گرفته می‌شود.
      * اگر فایل معتبر نباشد IllegalArgumentException با پیام فارسی می‌دهد.
      */
-    fun importJson(ctx: Context, json: String): ImportResult {
+    fun importJson(ctx: Context, json: String, label: String = "فایل محلی", expectScope: String? = null): ImportResult {
+        val batchId = "b" + System.currentTimeMillis()
         val root = try {
             JsonParser.parseString(json).asJsonObject
         } catch (_: Throwable) {
@@ -102,6 +134,11 @@ object LearningExchange {
         val version = try { root.get("version").asInt } catch (_: Throwable) { 0 }
         if (version < 1 || version > VERSION) {
             throw IllegalArgumentException("نسخهٔ این فایل با برنامهٔ شما سازگار نیست؛ برنامه را به‌روز کنید.")
+        }
+
+        if (expectScope != null) {
+            val sc = try { root.get("scope").asString } catch (_: Throwable) { "" }
+            if (sc != expectScope) throw IllegalArgumentException("خطِ داخل فایل با خطِ ثبت‌شده نمی‌خواند؛ فایل رد شد.")
         }
 
         fun str(o: JsonObject, k: String): String = try {
@@ -127,10 +164,14 @@ object LearningExchange {
         } catch (_: Throwable) {
         }
 
-        // اصلاح‌های OCR
+        if (expectScope != null && entries.any { !it.key.startsWith("$expectScope|") }) {
+            throw IllegalArgumentException("فایل ترجمه‌ای از خط دیگری دارد؛ رد شد.")
+        }
+
+        // اصلاح‌های OCR (از فایل عمومی گرفته نمی‌شود)
         val fixes = LinkedHashMap<String, String>()
         try {
-            val fo = root.getAsJsonObject("ocrFixes")
+            val fo = if (expectScope == null) root.getAsJsonObject("ocrFixes") else null
             if (fo != null) {
                 for ((w, r) in fo.entrySet()) {
                     if (fixes.size >= MAX_FIXES) break
@@ -169,9 +210,27 @@ object LearningExchange {
         } catch (_: Throwable) {
         }
 
-        val (t, f) = TranslationMemory.merge(ctx, entries, fixes)
-        val g = GlyphLearning.merge(ctx, glyphs)
+        if (expectScope != null && glyphs.keys.any { it != expectScope }) {
+            throw IllegalArgumentException("فایل نمونهٔ شکلِ خط دیگری دارد؛ رد شد.")
+        }
+
+        val g = GlyphLearning.mergeTagged(ctx, glyphs, batchId)
+        val (t, f) = TranslationMemory.mergeBatch(ctx, batchId, label, entries, fixes, g)
         SmartTranslateEngine.invalidate()
-        return ImportResult(t, f, g)
+        return ImportResult(t, f, g, batchId)
+    }
+
+    class BatchView(val id: String, val label: String, val at: Long, val translations: Int, val ocrFixes: Int, val glyphs: Int)
+
+    /** ادغام‌هایی که می‌شود بازگرداند (تازه‌ترین اول). */
+    fun batches(ctx: Context): List<BatchView> =
+        TranslationMemory.batches(ctx).map { BatchView(it.id, it.label, it.at, it.translations, it.ocrFixes, it.glyphs) }
+
+    /** یک ادغام را کامل برمی‌گرداند (ترجمه‌ها، اصلاح‌های OCR و نمونه‌های شکل). */
+    fun rollback(ctx: Context, batchId: String): ImportResult {
+        val (t, f) = TranslationMemory.rollbackBatch(ctx, batchId)
+        val g = GlyphLearning.removeBatch(ctx, batchId)
+        SmartTranslateEngine.invalidate()
+        return ImportResult(t, f, g, batchId)
     }
 }

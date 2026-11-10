@@ -13,6 +13,22 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
+    // ادمین اصلی = سند admins/{uid} با فیلد super == true (فقط از کنسول Firebase ساخته می‌شود).
+    function isSuperAdmin() {
+      return isAdmin()
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('super', false) == true;
+    }
+    // کلیدهای سراسری برنامه (appConfig/features)؛ اگر سند یا فیلد نباشد، ویژگی روشن است.
+    function featureOn(k) {
+      return !exists(/databases/$(database)/documents/appConfig/features)
+        || get(/databases/$(database)/documents/appConfig/features).data.get(k, true) == true;
+    }
+    // محدودیت «غیرفعال کامل» تالار برای یک کاربر (chatBans/{uid}.mode == 'block')
+    function chatBlocked() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/chatBans/$(request.auth.uid))
+        && get(/databases/$(database)/documents/chatBans/$(request.auth.uid)).data.get('mode', 'mute') == 'block';
+    }
     // مشارکت‌کنندهٔ مورداعتماد = users/{uid}.role == 'contributor' (ادمین تعیین می‌کند)
     function isContributor() {
       return signedIn()
@@ -306,9 +322,25 @@ service cloud.firestore {
     }
 
     // 🗨 تالار گفتگوی عمومی. پیام‌های Claude (type = 'ai') فقط با Admin SDK در سرور نوشته می‌شوند.
+    // chatBans.mode: 'mute' (فقط خواندن؛ پیش‌فرض) یا 'block' (غیرفعال کامل)
     match /chatBans/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+                            && request.resource.data.keys().hasOnly(['uid', 'name', 'by', 'at', 'mode', 'reason', 'handle'])
+                            && (!('mode' in request.resource.data) || request.resource.data.mode in ['mute', 'block']);
+      allow delete: if isAdmin();
+    }
+
+    // 🎛 کلیدهای سراسری برنامه: همه می‌خوانند؛ فقط ادمین اصلی می‌نویسد.
+    match /appConfig/{docId} {
+      allow read: if signedIn();
+      allow create, update: if isSuperAdmin() && docId == 'features'
+                            && request.resource.data.keys().hasOnly(['aiEnabled', 'chatEnabled', 'updatedAt', 'updatedBy'])
+                            && (!('aiEnabled' in request.resource.data) || request.resource.data.aiEnabled is bool)
+                            && (!('chatEnabled' in request.resource.data) || request.resource.data.chatEnabled is bool)
+                            && request.resource.data.updatedAt == request.time
+                            && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
     }
 
     match /chatRooms/{roomId}/messages/{mid} {
@@ -333,11 +365,12 @@ service cloud.firestore {
         return !exists(/databases/$(database)/documents/chatBans/$(request.auth.uid));
       }
 
-      allow read: if signedIn() && roomId == 'public';
-      allow create: if isActive() && roomId == 'public' && notBanned() && validMsg();
+      // خواندن: ادمین همیشه؛ بقیه فقط وقتی تالار برای همه روشن و برای خودشان «غیرفعال کامل» نباشد
+      allow read: if signedIn() && roomId == 'public' && (isAdmin() || (featureOn('chatEnabled') && !chatBlocked()));
+      allow create: if isActive() && roomId == 'public' && notBanned() && (featureOn('chatEnabled') || isAdmin()) && validMsg();
 
       // ویرایش متن توسط فرستنده، یا واکنش (فقط کلید خودِ کاربر در نقشهٔ reactions)
-      allow update: if roomId == 'public' && isActive() && notBanned() && (
+      allow update: if roomId == 'public' && isActive() && notBanned() && (featureOn('chatEnabled') || isAdmin()) && (
         (resource.data.senderId == request.auth.uid
           && resource.data.type == 'text'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
@@ -485,6 +518,26 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow create: if isActive() && request.resource.data.reporterId == request.auth.uid;
       allow read, update, delete: if isAdmin();
+    }
+
+    // 🧠 فایل‌های یادگیری (متادیتا). فایل خودش در گیت‌هاب است؛ این سند فقط شناسه، مالک، هش و شمارش‌ها را نگه می‌دارد.
+    // نوشتن فقط با حساب سرویسِ Cloudflare Worker انجام می‌شود (Worker توکن ورود را تأیید و هش را خودش حساب می‌کند)،
+    // پس از اپ هیچ‌کس نمی‌تواند سند جعلی بسازد یا مالکیت را عوض کند.
+    match /learningFiles/{fileId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // 🚩 گزارش فایل‌های یادگیری: فقط Worker می‌نویسد (هر کاربر برای هر فایل یک گزارش) و فقط ادمین می‌خواند.
+    match /learningReports/{reportId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ⛔ مسدودشدگان اشتراک فایل یادگیری: خودِ کاربر و ادمین می‌خوانند؛ نوشتن فقط با Worker (دستور ادمین).
+    match /learningBans/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
     }
 
     // صندوق ورودی

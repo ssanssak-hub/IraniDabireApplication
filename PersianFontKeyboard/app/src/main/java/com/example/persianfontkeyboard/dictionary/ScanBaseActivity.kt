@@ -328,12 +328,18 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                 arrayOf(
                     "💾 ذخیره یادگیری من در فایل",
                     "📤 فرستادن فایل یادگیری به دیگران",
-                    "📥 استفاده از فایل یادگیری دیگران"
+                    "📥 استفاده از فایل یادگیری دیگران",
+                    "☁️ فایل‌های من در مخزن عمومی (گیت‌هاب)",
+                    "🌐 یادگیری دیگران در مخزن عمومی",
+                    "↩️ ادغام‌های من (بازگردانی)"
                 )
             ) { _, i ->
                 when (i) {
+                    4 -> startActivity(Intent(this, LearningBrowseActivity::class.java))
+                    5 -> showLearningImports(this)
                     0 -> exportLearning.launch(LearningExchange.suggestedFileName())
                     1 -> shareLearningFile()
+                    3 -> startActivity(Intent(this, LearningFilesActivity::class.java))
                     else -> importLearning.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                 }
             }

@@ -25,13 +25,29 @@ object TranslationMemory {
         var origin: String,      // MEMORY | OFFLINE | ONLINE | AI | USER
         var uses: Int,
         var corrected: Boolean,
-        var updatedAt: Long
+        var updatedAt: Long,
+        /** شناسهٔ «ادغام» اگر این ترجمه از فایل دیگران آمده؛ برای بازگردانی. اصلاح دستیِ خودتان آن را پاک می‌کند. */
+        var src: String? = null
     )
+
+    /** سابقهٔ یک ادغام از فایل دیگران، برای نمایش و بازگردانی. */
+    class Batch(
+        val id: String,
+        val label: String,
+        val at: Long,
+        val added: MutableList<String> = ArrayList(),
+        val replaced: MutableList<Entry> = ArrayList(),
+        val ocrAdded: MutableMap<String, String> = HashMap(),
+        val glyphs: Int = 0
+    )
+
+    class BatchInfo(val id: String, val label: String, val at: Long, val translations: Int, val ocrFixes: Int, val glyphs: Int)
 
     private class State {
         val entries = HashMap<String, Entry>()
         val ocrFixes = HashMap<String, String>()
         val stats = HashMap<String, Int>()
+        var batches: LinkedHashMap<String, Batch>? = LinkedHashMap()
     }
 
     private const val FILE = "translation_memory.json"
@@ -53,6 +69,7 @@ object TranslationMemory {
                     s.entries.putAll(loaded.entries)
                     s.ocrFixes.putAll(loaded.ocrFixes)
                     s.stats.putAll(loaded.stats)
+                    loaded.batches?.let { s.batches = LinkedHashMap(it) }
                 }
             }
         } catch (_: Throwable) {
@@ -174,18 +191,27 @@ object TranslationMemory {
         )
     }
 
+    private const val MAX_BATCHES = 10
+
     /**
-     * ادغام یادگیریِ فایل دیگران با یادگیری خودتان. قاعده‌ها:
+     * ادغام یادگیریِ فایل دیگران با یادگیری خودتان، با ثبت مبدأ تا بشود آن را بازگرداند. قاعده‌ها:
      *  • اصلاح‌های دستی خودتان هرگز عوض نمی‌شود؛
-     *  • ترجمهٔ تازه اضافه می‌شود؛ اصلاح دستیِ فایل جای ترجمهٔ خودکار شما را می‌گیرد؛
+     *  • ترجمهٔ تازه اضافه می‌شود (همیشه «اصلاح‌نشده» ثبت می‌شود؛ اصلاح دستی شما بعداً از آن بالاتر است)؛
+     *  • اگر فرستنده ترجمه‌ای را اصلاح کرده بود و شما فقط ترجمهٔ خودکار داشتید، ترجمهٔ او جایگزین می‌شود (قدیمی نگه داشته می‌شود)؛
+     *  • ترجمه‌ای که قبلاً از ادغام دیگری آمده بازنویسی نمی‌شود؛
      *  • اصلاح OCR فقط اگر برای آن متن اصلاحی نداشته باشید اضافه می‌شود.
-     * خروجی: (شمار ترجمه‌های اضافه/به‌روزشده، شمار اصلاح‌های OCR اضافه‌شده).
+     * [glyphs] شمار نمونه‌های شکلی است که همین ادغام (در GlyphLearning) افزوده است.
+     * خروجی: (شمار ترجمه‌های اضافه/جایگزین‌شده، شمار اصلاح‌های OCR اضافه‌شده).
      */
-    fun merge(ctx: Context, entries: List<Entry>, fixes: Map<String, String>): Pair<Int, Int> = synchronized(lock) {
+    fun mergeBatch(
+        ctx: Context, batchId: String, label: String,
+        entries: List<Entry>, fixes: Map<String, String>, glyphs: Int
+    ): Pair<Int, Int> = synchronized(lock) {
         val s = st(ctx)
-        var t = 0
-        var f = 0
         val now = System.currentTimeMillis()
+        val added = ArrayList<String>()
+        val replaced = ArrayList<Entry>()
+        val ocr = HashMap<String, String>()
         for (e in entries) {
             if (e.text.isBlank() || e.fa.isBlank()) continue
             val scriptKey = e.key.substringBefore('|', "")
@@ -195,17 +221,14 @@ object TranslationMemory {
             val uses = e.uses.coerceIn(1, 50)
             when {
                 old == null -> {
-                    s.entries[k] = Entry(
-                        k, e.text, e.fa, e.en, e.phonetic, "",
-                        if (e.corrected) "USER" else "MEMORY", uses, e.corrected, now
-                    )
-                    t++
+                    s.entries[k] = Entry(k, e.text, e.fa, e.en, e.phonetic, "", "MEMORY", uses, false, now, batchId)
+                    added.add(k)
                 }
-                old.corrected -> Unit
+                old.corrected || old.src != null -> Unit
                 e.corrected -> {
+                    replaced.add(Entry(old.key, old.text, old.fa, old.en, old.phonetic, old.wordId, old.origin, old.uses, old.corrected, old.updatedAt, old.src))
                     old.fa = e.fa; old.en = e.en.ifBlank { old.en }; old.phonetic = e.phonetic.ifBlank { old.phonetic }
-                    old.origin = "USER"; old.corrected = true; old.uses += uses; old.updatedAt = now
-                    t++
+                    old.origin = "MEMORY"; old.updatedAt = now; old.src = batchId
                 }
                 else -> Unit
             }
@@ -214,12 +237,45 @@ object TranslationMemory {
             val kk = fixKey(w)
             if (kk.isEmpty() || r.isBlank() || s.ocrFixes.containsKey(kk)) continue
             s.ocrFixes[kk] = r.trim()
-            f++
+            ocr[kk] = r.trim()
         }
-        if (t > 0 || f > 0) {
+        val t = added.size + replaced.size
+        if (t > 0 || ocr.isNotEmpty() || glyphs > 0) {
+            val map = s.batches ?: LinkedHashMap<String, Batch>().also { s.batches = it }
+            map[batchId] = Batch(batchId, label, now, added, replaced, ocr, glyphs)
+            while (map.size > MAX_BATCHES) map.remove(map.keys.first())
             trim(s)
             persist(ctx)
         }
+        t to ocr.size
+    }
+
+    /** ادغام‌های انجام‌شده، تازه‌ترین اول. */
+    fun batches(ctx: Context): List<BatchInfo> = synchronized(lock) {
+        (st(ctx).batches ?: emptyMap<String, Batch>()).values
+            .sortedByDescending { it.at }
+            .map { BatchInfo(it.id, it.label, it.at, it.added.size + it.replaced.size, it.ocrAdded.size, it.glyphs) }
+    }
+
+    /**
+     * ادغام را برمی‌گرداند: ترجمه‌های اضافه‌شده پاک و ترجمه‌های جایگزین‌شده به حالت قبل برمی‌گردند.
+     * مواردی که بعداً خودتان اصلاح کرده‌اید دست نمی‌خورد. خروجی: (شمار ترجمه‌های برگشته، شمار اصلاح‌های OCR برگشته).
+     */
+    fun rollbackBatch(ctx: Context, batchId: String): Pair<Int, Int> = synchronized(lock) {
+        val s = st(ctx)
+        val b = s.batches?.remove(batchId) ?: return Pair(0, 0)
+        var t = 0
+        var f = 0
+        for (k in b.added) {
+            if (s.entries[k]?.src == batchId) { s.entries.remove(k); t++ }
+        }
+        for (old in b.replaced) {
+            if (s.entries[old.key]?.src == batchId) { s.entries[old.key] = old; t++ }
+        }
+        for ((k, v) in b.ocrAdded) {
+            if (s.ocrFixes[k] == v) { s.ocrFixes.remove(k); f++ }
+        }
+        persist(ctx)
         t to f
     }
 

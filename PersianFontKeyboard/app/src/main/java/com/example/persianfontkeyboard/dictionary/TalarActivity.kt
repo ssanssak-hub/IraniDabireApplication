@@ -270,8 +270,21 @@ class TalarActivity : BaseDictActivity() {
         val g = ++gen
         lifecycleScope.launch {
             admin = AuthRepository.isAdmin()
-            banned = ChatRepository.isBanned(myUid)
+            // ادمین همیشه دسترسی دارد؛ بقیه بسته به «تالار برای همه» و محدودیت شخصی
+            val access = if (admin) AppFeatures.ChatAccess.OPEN else AppFeatures.chatAccess(myUid)
+            banned = access == AppFeatures.ChatAccess.MUTED
             if (g != gen) return@launch
+            if (access == AppFeatures.ChatAccess.ALL_OFF || access == AppFeatures.ChatAccess.BLOCKED) {
+                composer.visibility = View.GONE
+                rv.visibility = View.GONE
+                notice.visibility = View.VISIBLE
+                noticeText.text = if (access == AppFeatures.ChatAccess.ALL_OFF)
+                    "تالار گفتگو موقتاً توسط مدیر برنامه برای همه غیرفعال شده است."
+                else "دسترسی شما به تالار گفتگو توسط ادمین غیرفعال شده است."
+                noticeBtn.visibility = View.GONE
+                return@launch
+            }
+            rv.visibility = View.VISIBLE
             if (banned) {
                 composer.visibility = View.GONE
                 notice.visibility = View.VISIBLE

@@ -44,6 +44,7 @@ object AiTranslateClient {
     }
 
     private suspend fun call(body: JSONObject): AiResult = withContext(Dispatchers.IO) {
+        if (!AppFeatures.aiEnabled()) throw IllegalStateException("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.")
         val user = AuthRepository.currentUser()
             ?: throw IllegalStateException("برای استفاده از هوش مصنوعی ابتدا وارد حساب شوید.")
         val token = user.getIdToken(false).await().token
