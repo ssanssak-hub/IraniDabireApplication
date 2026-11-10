@@ -187,6 +187,9 @@ object Mini3D {
         return Mesh(v, faces, IntArray(faces.size))
     }
 
+    /** چرخش دستیِ کاربر (ماتریس ۳×۳)؛ فقط هنگام کشیدن ضربه‌های بوم ست می‌شود، نه برای پیش‌نمایش‌ها. */
+    val userRot = ThreadLocal<FloatArray?>()
+
     // نور از بالا-چپ-جلو
     private const val LX = -0.45f
     private const val LY = 0.65f
@@ -210,6 +213,7 @@ object Mini3D {
         val cs = cos(spin); val ss = sin(spin)
         val ct = cos(tilt); val st = sin(tilt)
         val cr = cos(roll); val sr = sin(roll)
+        val ur = userRot.get()
         for (i in 0 until n) {
             val x = m.verts[i * 3]
             val y = m.verts[i * 3 + 1]
@@ -220,10 +224,16 @@ object Mini3D {
             val z2 = y * st + z1 * ct
             val x3 = x1 * cr - y2 * sr
             val y3 = x1 * sr + y2 * cr
-            tx[i] = x3; ty[i] = y3; tz[i] = z2
-            val persp = 1f / (1f - z2 * 0.16f).coerceAtLeast(0.35f)
-            px[i] = cx + x3 * scale * persp
-            py[i] = cy - y3 * scale * persp
+            var fx = x3; var fy = y3; var fz = z2
+            if (ur != null) {
+                fx = ur[0] * x3 + ur[1] * y3 + ur[2] * z2
+                fy = ur[3] * x3 + ur[4] * y3 + ur[5] * z2
+                fz = ur[6] * x3 + ur[7] * y3 + ur[8] * z2
+            }
+            tx[i] = fx; ty[i] = fy; tz[i] = fz
+            val persp = 1f / (1f - fz * 0.16f).coerceAtLeast(0.35f)
+            px[i] = cx + fx * scale * persp
+            py[i] = cy - fy * scale * persp
         }
         val nf = m.faces.size
         val zAvg = FloatArray(nf)

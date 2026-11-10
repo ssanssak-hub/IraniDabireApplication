@@ -100,6 +100,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private var playBtn: ImageButton? = null
     private var moveBtn: ImageButton? = null
     private var moveDrawBtn: ImageButton? = null
+    private var rotate3dBtn: ImageButton? = null
     private var eraserBtn: ImageButton? = null
     private var penBeforeEraser: DesignPen? = null
 
@@ -166,6 +167,12 @@ class FreeDesignActivity : AppCompatActivity() {
     private var pen3dRunnable: Runnable? = null
     private val pen3dBitmaps = HashMap<String, Bitmap>()
 
+    private var materialDialog: FreeDesignMaterialDialog? = null
+
+    private val pickMaterialFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) materialDialog?.onPicked(uris)
+    }
+
     private val pickBg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) loadBackground(uri)
     }
@@ -205,6 +212,7 @@ class FreeDesignActivity : AppCompatActivity() {
         ).also { it.sync() }
 
         canvas = findViewById(R.id.designCanvas)
+        FreeDesignMaterials.loadSettings(this).let { canvas.materialEnabled = it.enabled; canvas.materialSpec = it.spec }
         scriptStrip = findViewById(R.id.scriptStripInner)
         penRow = findViewById(R.id.penRow)
         sliderCol = findViewById(R.id.sliderCol)
@@ -1928,6 +1936,20 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun updateMoveButton() {
         setActive(moveBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS || canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT)
         setActive(moveDrawBtn, canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING)
+        setActive(rotate3dBtn, canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D)
+    }
+
+    private fun toggleRotate3d() {
+        canvas.tool = if (canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D) FreeDesignCanvasView.Tool.DRAW
+        else FreeDesignCanvasView.Tool.ROTATE_3D
+        updateMoveButton()
+        Toast.makeText(
+            this,
+            if (canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D)
+                "با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی"
+            else "حالت نقاشی",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun toggleMoveDrawing() {
@@ -2489,11 +2511,28 @@ class FreeDesignActivity : AppCompatActivity() {
             FreeDesignIcons.Icon.MOVE_ART, "جابه‌جایی نقاشی",
             active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING
         ) { toggleMoveDrawing() }
+        rotate3dBtn = iconBtn(
+            FreeDesignIcons.Icon.ROTATE_3D, "چرخش قلم‌های سه‌بعدی با لمس",
+            active = canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D
+        ) { toggleRotate3d() }
+        rotate3dBtn?.setOnLongClickListener {
+            AlertDialog.Builder(this)
+                .setMessage("چرخش همهٔ قلم‌های سه‌بعدی به حالت اول برگردد؟")
+                .setPositiveButton("بازنشانی") { _, _ -> canvas.resetRotate3d() }
+                .setNegativeButton("انصراف", null)
+                .showStyled()
+            true
+        }
         iconBtn(symmetryIcon(), symmetryLabel()) { cycleSymmetry() }
         iconBtn(
             FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
             fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle
         ) { pickPenColor() }
+        iconBtn(
+            FreeDesignIcons.Icon.MATERIAL,
+            "متریال قلم (${if (canvas.materialEnabled) "روشن" else "خاموش"})",
+            active = canvas.materialEnabled
+        ) { showMaterialDialog() }
         iconBtn(FreeDesignIcons.Icon.EYEDROPPER, "قطره‌چکان") {
             canvas.tool = FreeDesignCanvasView.Tool.EYEDROPPER
             Toast.makeText(this, "یک نقطه از بوم را لمس کنید", Toast.LENGTH_SHORT).show()
@@ -2609,6 +2648,16 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.invalidate()
             buildActions()
         }
+    }
+
+    private fun showMaterialDialog() {
+        val d = FreeDesignMaterialDialog(
+            this, canvas,
+            requestPick = { pickMaterialFiles.launch(arrayOf("image/*")) },
+            onApplied = { buildActions() }
+        )
+        materialDialog = d
+        d.show()
     }
 
     private fun pickLetterColor() {

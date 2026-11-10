@@ -39,7 +39,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    enum class Tool { DRAW, MOVE_LETTERS, SELECT_TEXT, MOVE_DRAWING, LINE, RECTANGLE, OVAL, ARROW, EYEDROPPER, FILL, SHAPE, CUT, JOIN }
+    enum class Tool { DRAW, MOVE_LETTERS, SELECT_TEXT, MOVE_DRAWING, LINE, RECTANGLE, OVAL, ARROW, EYEDROPPER, FILL, SHAPE, CUT, JOIN, ROTATE_3D }
     enum class Symmetry { OFF, HORIZONTAL, VERTICAL, QUAD }
 
     var tool: Tool = Tool.DRAW
@@ -135,6 +135,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             useDefaultPenStyle = false
             penStyle = PenColorStyle.solid(value)
         }
+
+    /** متریال: روشن = ضربه‌های تازه با متریال انتخابی کشیده می‌شوند؛ خاموش = تنظیمات رنگ فعلی قلم. */
+    var materialEnabled: Boolean = false
+    var materialSpec: MaterialSpec? = null
+
+    /** چرخش پیش‌فرضِ قلم‌های سه‌بعدیِ تازه (ماتریس ۳×۳)؛ با چرخاندنِ «همه» ست می‌شود. */
+    var rot3dDefault: FloatArray? = null
 
     var useDefaultPenStyle: Boolean = true
     var penStyle: PenColorStyle = PenColorStyle.solid(Color.RED)
@@ -552,8 +559,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return DesignStroke(
             points = pts, penId = src.penId, color = src.color, size = src.size, alpha = src.alpha,
             seed = src.seed, startTime = pts.first().t, group = src.group, layerId = src.layerId,
-            style = style, link = src.link
-        )
+            style = style, link = src.link, material = src.material
+        ).also { it.rot3d = src.rot3d?.copyOf() }
     }
 
     private fun splitStroke(s: DesignStroke, cuts: List<Pair<Int, Float>>): List<DesignStroke> {
@@ -715,7 +722,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun sameLook(a: DesignStroke, b: DesignStroke): Boolean =
         a.penId == b.penId && a.size == b.size && a.alpha == b.alpha && a.layerId == b.layerId &&
-            a.style.kind == b.style.kind && a.style.color == b.style.color && a.style.palette == b.style.palette
+            a.style.kind == b.style.kind && a.style.color == b.style.color && a.style.palette == b.style.palette &&
+            a.material == b.material
 
     private fun reversedRebased(pts: List<StrokePoint>): List<StrokePoint> {
         val t0 = pts.first().t
@@ -781,8 +789,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val m = DesignStroke(
                 points = all, penId = a.penId, color = a.color, size = a.size, alpha = a.alpha,
                 seed = a.seed, startTime = all.first().t, group = a.group, layerId = a.layerId,
-                style = a.style, link = id
-            )
+                style = a.style, link = id, material = a.material
+            ).also { it.rot3d = a.rot3d?.copyOf() }
             val idx = strokes.indexOfFirst { it === a }
             if (idx >= 0) {
                 strokes[idx] = m
@@ -1904,6 +1912,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     private fun drawStroke(canvas: Canvas, stroke: DesignStroke, cutoff: Long?) {
+        val rot = stroke.rot3d
+        if (rot == null) { drawStrokeInner(canvas, stroke, cutoff); return }
+        Mini3D.userRot.set(rot)
+        try { drawStrokeInner(canvas, stroke, cutoff) } finally { Mini3D.userRot.set(null) }
+    }
+
+    private fun drawStrokeInner(canvas: Canvas, stroke: DesignStroke, cutoff: Long?) {
         val pts = if (cutoff == null) stroke.points
         else {
             val base = norm[stroke] ?: 0L
@@ -1971,6 +1986,22 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             // قلم‌های آرام کندتر و پرانرژی تندتر تازه می‌شوند؛ قلم‌های زمان‌محور دانهٔ ثابت دارند
             stroke.seed xor (clockTime / FreeDesignPens.animSeedStep(strokePen)).toInt()
         } else stroke.seed
+
+        val mat = stroke.material
+        if (mat != null && strokePen.kind != PenKind.ERASER) {
+            val ok = FreeDesignMaterials.drawWithMaterial(
+                context, canvas, width, height, pts, stroke.size, mat,
+                if (isAnimated) clockTime else -1L, stroke.style
+            ) { c, st ->
+                FreeDesignPens.animClockMs = clockTime
+                try {
+                    FreeDesignPens.drawStyled(c, pts, strokePen, st, stroke.size, drawAlpha.coerceIn(0, 255), Random(drawSeed))
+                } finally {
+                    FreeDesignPens.animClockMs = -1L
+                }
+            }
+            if (ok) return
+        }
 
         FreeDesignPens.animClockMs = clockTime
         try {
@@ -2101,7 +2132,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     override fun onTouchEvent(raw: MotionEvent): Boolean {
         val selectingText = tool == Tool.SELECT_TEXT && selectedTextId != null
-        if (zoomEnabled && !playing && !selectingText && (raw.pointerCount >= 2 || zoomGestureActive)) {
+        if (zoomEnabled && !playing && !selectingText && tool != Tool.ROTATE_3D && (raw.pointerCount >= 2 || zoomGestureActive)) {
             parent?.requestDisallowInterceptTouchEvent(true)
             return handleZoomGesture(raw)
         }
@@ -2133,7 +2164,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 // دانهٔ هر انگشت جدا است تا ضربه‌های همزمان یک‌شکل نشوند
                 penId = pen.id, color = style.firstColor(), size = penSize, alpha = penAlpha,
                 seed = now.toInt() + i * 7919 + pid * 104729, startTime = now, group = gid,
-                layerId = activeLayerId, style = style))
+                layerId = activeLayerId, style = style,
+                material = if (materialEnabled && pen.kind != PenKind.ERASER) materialSpec else null).also { s ->
+                    if (FreeDesign3DRotate.is3D(pen)) s.rot3d = rot3dDefault?.copyOf()
+                })
         }
         live.addAll(list)
         liveByPointer[pid] = list
@@ -2158,8 +2192,97 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         onStrokesChanged?.invoke()
     }
 
+    // ======================= چرخش قلم‌های سه‌بعدی با لمس =======================
+
+    private var rotTargets: List<DesignStroke> = emptyList()
+    private var rotAll = false
+    private var rotLastX = 0f
+    private var rotLastY = 0f
+    private var rotLastAngle = 0f
+
+    private fun hit3D(x: Float, y: Float): DesignStroke? {
+        val tolMin = 24f * resources.displayMetrics.density
+        for (s in strokes.asReversed()) {
+            if (!isLayerVisible(s.layerId) || isLayerLocked(s.layerId)) continue
+            if (!FreeDesign3DRotate.is3D(FreeDesignPens.byId(s.penId))) continue
+            if (distToPolyline(s.points, x, y) <= max(s.size * 1.4f, tolMin)) return s
+        }
+        return null
+    }
+
+    private fun pairAngle(e: MotionEvent): Float =
+        atan2((e.getY(1) - e.getY(0)).toDouble(), (e.getX(1) - e.getX(0)).toDouble()).toFloat()
+
+    private fun applyRot3d(yaw: Float, pitch: Float, roll: Float) {
+        for (s in rotTargets) s.rot3d = FreeDesign3DRotate.rotated(s.rot3d, yaw, pitch, roll)
+        if (rotAll) rot3dDefault = FreeDesign3DRotate.rotated(rot3dDefault, yaw, pitch, roll)
+        cacheDirty = true
+        invalidate()
+    }
+
+    /**
+     * یک انگشت: کشیدن در هر جهت، قلم را مثل ترک‌بال می‌چرخاند. دو انگشت: چرخش در صفحه (محور Z).
+     * شروع لمس روی یک قلم سه‌بعدی = فقط همان؛ لمس جای خالی = همهٔ قلم‌های سه‌بعدی (و پیش‌فرضِ قلم‌های تازه).
+     */
+    private fun handleRotate3d(e: MotionEvent): Boolean {
+        parent?.requestDisallowInterceptTouchEvent(true)
+        val k = 0.010f
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = hit3D(e.x, e.y)
+                rotAll = hit == null
+                rotTargets = if (hit != null) {
+                    strokes.filter { it === hit || (it.group != 0 && it.group == hit.group) }
+                } else {
+                    strokes.filter {
+                        isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) &&
+                            FreeDesign3DRotate.is3D(FreeDesignPens.byId(it.penId))
+                    }
+                }
+                rotLastX = e.x; rotLastY = e.y
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2) rotLastAngle = pairAngle(e)
+            MotionEvent.ACTION_MOVE -> {
+                if (e.pointerCount >= 2) {
+                    val a = pairAngle(e)
+                    var d = a - rotLastAngle
+                    val pi = Math.PI.toFloat()
+                    while (d > pi) d -= 2f * pi
+                    while (d < -pi) d += 2f * pi
+                    rotLastAngle = a
+                    applyRot3d(0f, 0f, -d)
+                } else {
+                    val dx = e.x - rotLastX
+                    val dy = e.y - rotLastY
+                    rotLastX = e.x; rotLastY = e.y
+                    if (abs(dx) > 0f || abs(dy) > 0f) applyRot3d(dx * k, dy * k, 0f)
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val i = if (e.actionIndex == 0) 1 else 0
+                if (i < e.pointerCount) { rotLastX = e.getX(i); rotLastY = e.getY(i) }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (rotTargets.isNotEmpty() || rotAll) onStrokesChanged?.invoke()
+                rotTargets = emptyList()
+            }
+        }
+        return true
+    }
+
+    /** چرخش همهٔ قلم‌های سه‌بعدی و پیش‌فرض را به حالت اول برمی‌گرداند. */
+    fun resetRotate3d() {
+        for (s in strokes) s.rot3d = null
+        rot3dDefault = null
+        cacheDirty = true
+        onStrokesChanged?.invoke()
+        invalidate()
+    }
+
     private fun handleTouch(event: MotionEvent): Boolean {
         if (playing) return true
+        if (tool == Tool.ROTATE_3D) return handleRotate3d(event)
         val x0 = event.x
         val y0 = event.y
 

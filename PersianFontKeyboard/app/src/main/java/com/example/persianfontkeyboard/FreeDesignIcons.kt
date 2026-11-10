@@ -42,7 +42,9 @@ object FreeDesignIcons {
         ZOOM,         // ★ زوم با چند انگشت
         TEXT_EDIT,    // ★ ویرایش متن مستقل
         TEXT_DELETE,  // ★ حذف متن مستقل
-        TEXT_FX       // ★ افکت روی متن
+        TEXT_FX,      // ★ افکت روی متن
+        MATERIAL,     // ★ متریال قلم
+        ROTATE_3D     // ★ چرخش قلم‌های سه‌بعدی با لمس
     }
 
     fun icon(
@@ -505,6 +507,39 @@ object FreeDesignIcons {
                     val f = solid()
                     sparkle(c, 4.5f, 5f, 2.1f, f)
                     sparkle(c, 21f, 18.5f, 1.6f, f)
+                }
+                Icon.MATERIAL -> {
+                    // ★ متریال: کاشی بافت‌دار + کرهٔ براق
+                    val p = line(1.6f)
+                    c.drawRoundRect(RectF(3f, 3f, 21f, 21f), 3.5f, 3.5f, p)
+                    val t = line(1.1f)
+                    t.alpha = (t.alpha * 0.55f).toInt()
+                    c.drawLine(3.8f, 11f, 11f, 3.8f, t)
+                    c.drawLine(3.8f, 17f, 17f, 3.8f, t)
+                    c.drawLine(7f, 20.2f, 20.2f, 7f, t)
+                    c.drawLine(13f, 20.2f, 20.2f, 13f, t)
+                    c.drawCircle(13f, 13f, 5f, solid(0.9f))
+                    val g = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1.2f
+                        strokeCap = Paint.Cap.ROUND
+                        color = Color.WHITE
+                        alpha = alphaValue
+                    }
+                    c.drawArc(RectF(9.8f, 9.8f, 16.2f, 16.2f), 200f, 70f, false, g)
+                }
+                Icon.ROTATE_3D -> {
+                    // ★ مکعب با پیکان چرخش دور آن
+                    val p = line(1.5f)
+                    poly(c, p, true, 12f, 7.5f, 16.3f, 10f, 16.3f, 15f, 12f, 17.5f, 7.7f, 15f, 7.7f, 10f)
+                    poly(c, p, false, 7.7f, 10f, 12f, 12.5f, 16.3f, 10f)
+                    c.drawLine(12f, 12.5f, 12f, 17.5f, p)
+                    poly(c, solid(0.35f), true, 12f, 7.5f, 16.3f, 10f, 12f, 12.5f, 7.7f, 10f)
+                    val q = line(1.6f)
+                    c.drawArc(RectF(2.5f, 2.5f, 21.5f, 21.5f), 200f, 130f, false, q)
+                    poly(c, q, false, 19.6f, 4.6f, 21f, 7.4f, 17.9f, 7.6f)
+                    c.drawArc(RectF(2.5f, 2.5f, 21.5f, 21.5f), 20f, 130f, false, q)
+                    poly(c, q, false, 4.4f, 19.4f, 3f, 16.6f, 6.1f, 16.4f)
                 }
                 Icon.MOVE_ART -> {
                     // ★ جابه‌جایی نقاشی: خط قلم‌مو + پیکان‌های چهارجهته

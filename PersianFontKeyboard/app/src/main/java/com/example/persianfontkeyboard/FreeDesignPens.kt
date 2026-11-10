@@ -1295,7 +1295,12 @@ data class DesignStroke(
     val layerId: Int = 0,
     val style: PenColorStyle = PenColorStyle.solid(color),
     /** شناسهٔ گروه اتصال؛ قطعه‌های هم‌گروه (با قلم‌های مختلف) با هم جابه‌جا می‌شوند. ۰ = متصل نیست. */
-    var link: Int = 0
+    var link: Int = 0,
+    /** متریالِ اعمال‌شده روی این ضربه؛ null = قلم عادی. */
+    val material: MaterialSpec? = null
 ) {
+    /** چرخش دستیِ قلم سه‌بعدی (ماتریس ۳×۳)؛ null = بدون چرخش اضافه. */
+    var rot3d: FloatArray? = null
+
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
 }

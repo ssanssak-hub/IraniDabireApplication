@@ -208,8 +208,11 @@ object FreeDesignProject {
 
         val base = strokesSnapshot.firstOrNull()?.startTime ?: 0L
         val arr = JSONArray()
+        val usedMaterials = HashSet<String>()
         for (s in strokesSnapshot) {
             val o = JSONObject()
+            s.material?.let { o.put("mat", it.toJson()); usedMaterials.add(it.id) }
+            s.rot3d?.let { o.put("rm", FreeDesign3DRotate.toJson(it)) }
             o.put("g", s.group)
             o.put("layer", s.layerId)
             o.put("pen", s.penId)
@@ -233,6 +236,7 @@ object FreeDesignProject {
             arr.put(o)
         }
         root.put("strokes", arr)
+        canvas.rot3dDefault?.let { root.put("rot3dDef", FreeDesign3DRotate.toJson(it)) }
 
         val tmp = File(dir, "$JSON_NAME.tmp")
         tmp.writeText(root.toString(), Charsets.UTF_8)
@@ -253,6 +257,8 @@ object FreeDesignProject {
             else Bitmap.CompressFormat.JPEG
             FileOutputStream(bgFile).use { bgSnapshot.compress(fmt, 90, it) }
         }
+
+        if (usedMaterials.isNotEmpty()) FreeDesignMaterials.bundleInto(canvas.context, dir, usedMaterials)
 
         val fillFile = File(dir, FILL_NAME)
         val fill = canvas.fillBitmap
@@ -333,6 +339,8 @@ object FreeDesignProject {
         } catch (_: Exception) {
             return false
         }
+
+        try { FreeDesignMaterials.restoreFrom(canvas.context, dir) } catch (_: Exception) {}
 
         val script = try {
             AncientScript.valueOf(root.optString("script", AncientScript.OLD_PERSIAN.name))
@@ -527,11 +535,13 @@ object FreeDesignProject {
                             group = o.optInt("g", 0),
                             layerId = o.optInt("layer", 0),
                             style = style,
-                            link = o.optInt("lk", 0)
-                        )
+                            link = o.optInt("lk", 0),
+                            material = o.optJSONObject("mat")?.let { MaterialSpec.fromJson(it) }
+                        ).also { it.rot3d = FreeDesign3DRotate.fromJson(o.optJSONArray("rm")) }
                     )
                 }
             }
+            canvas.rot3dDefault = FreeDesign3DRotate.fromJson(root.optJSONArray("rot3dDef"))
             canvas.replaceStrokes(list)
             onApplied(loaded)
         }
