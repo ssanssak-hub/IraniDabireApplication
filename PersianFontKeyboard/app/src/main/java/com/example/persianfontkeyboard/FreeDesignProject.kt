@@ -213,6 +213,7 @@ object FreeDesignProject {
             val o = JSONObject()
             s.material?.let { o.put("mat", it.toJson()); usedMaterials.add(it.id) }
             s.rot3d?.let { o.put("rm", FreeDesign3DRotate.toJson(it)) }
+            s.relief?.let { o.put("rl", it.toJson()) }
             o.put("g", s.group)
             o.put("layer", s.layerId)
             o.put("pen", s.penId)
@@ -537,7 +538,10 @@ object FreeDesignProject {
                             style = style,
                             link = o.optInt("lk", 0),
                             material = o.optJSONObject("mat")?.let { MaterialSpec.fromJson(it) }
-                        ).also { it.rot3d = FreeDesign3DRotate.fromJson(o.optJSONArray("rm")) }
+                        ).also {
+                            it.rot3d = FreeDesign3DRotate.fromJson(o.optJSONArray("rm"))
+                            it.relief = o.optJSONObject("rl")?.let { r -> ReliefSpec.fromJson(r) }
+                        }
                     )
                 }
             }

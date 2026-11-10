@@ -55,6 +55,15 @@ object FreeDesign3DRotate {
         pen.id.startsWith("anim_3d_") || pen.id.startsWith("3d_") || pen.id.contains("_3d_") ||
             FreeDesignPens3D.isPen3D(pen.kind)
 
+    /**
+     * آیا این ضربه با ابزار چرخش لمسی می‌چرخد؟ قلم سه‌بعدی (مش) یا هر ضربه‌ای که «سه‌بعدی‌سازی» دارد
+     * ([DesignStroke.relief])؛ پس قلم‌های معمولی هم مثل یک ورق می‌چرخند.
+     */
+    fun canRotate(s: DesignStroke): Boolean = s.relief != null || is3D(FreeDesignPens.byId(s.penId))
+
+    /** چرخش ورق (نه مش): فقط برای ضربه‌ای که سه‌بعدی‌سازی دارد و قلمش مش سه‌بعدیِ خودش را ندارد. */
+    fun usesSheet(s: DesignStroke): Boolean = s.relief != null && !is3D(FreeDesignPens.byId(s.penId))
+
     fun toJson(m: FloatArray): JSONArray = JSONArray().also { a -> m.forEach { a.put(it.toDouble()) } }
 
     fun fromJson(a: JSONArray?): FloatArray? {

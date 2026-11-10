@@ -44,7 +44,8 @@ object FreeDesignIcons {
         TEXT_DELETE,  // ★ حذف متن مستقل
         TEXT_FX,      // ★ افکت روی متن
         MATERIAL,     // ★ متریال قلم
-        ROTATE_3D     // ★ چرخش قلم‌های سه‌بعدی با لمس
+        ROTATE_3D,    // ★ چرخش قلم‌های سه‌بعدی با لمس
+        RELIEF        // ★ سه‌بعدی‌سازی قلم‌ها (برجستگی + ضخامت)
     }
 
     fun icon(
@@ -540,6 +541,26 @@ object FreeDesignIcons {
                     poly(c, q, false, 19.6f, 4.6f, 21f, 7.4f, 17.9f, 7.6f)
                     c.drawArc(RectF(2.5f, 2.5f, 21.5f, 21.5f), 20f, 130f, false, q)
                     poly(c, q, false, 4.4f, 19.4f, 3f, 16.6f, 6.1f, 16.4f)
+                }
+                Icon.RELIEF -> {
+                    // ★ سه‌بعدی‌سازی: خط برجسته با ضخامت (سایهٔ پشت) و برق
+                    val back = line(3.6f)
+                    back.alpha = (back.alpha * 0.45f).toInt()
+                    val wave = Path().apply {
+                        moveTo(3.5f, 14f)
+                        cubicTo(7f, 5f, 11f, 5f, 12f, 11f)
+                        cubicTo(13f, 17f, 17f, 17f, 20.5f, 8f)
+                    }
+                    c.save(); c.translate(1.2f, 2.2f); c.drawPath(wave, back); c.restore()
+                    c.drawPath(wave, line(3.6f))
+                    val g = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1.1f
+                        strokeCap = Paint.Cap.ROUND
+                        color = Color.WHITE
+                        alpha = alphaValue
+                    }
+                    c.save(); c.translate(-0.7f, -0.8f); c.drawPath(wave, g); c.restore()
                 }
                 Icon.MOVE_ART -> {
                     // ★ جابه‌جایی نقاشی: خط قلم‌مو + پیکان‌های چهارجهته

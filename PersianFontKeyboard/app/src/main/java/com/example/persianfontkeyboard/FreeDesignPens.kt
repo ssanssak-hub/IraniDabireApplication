@@ -1302,5 +1302,8 @@ data class DesignStroke(
     /** چرخش دستیِ قلم سه‌بعدی (ماتریس ۳×۳)؛ null = بدون چرخش اضافه. */
     var rot3d: FloatArray? = null
 
+    /** سه‌بعدی‌سازیِ اعمال‌شده روی این ضربه (برجستگی، ضخامت، چرخش ورق)؛ null = همان حالت عادی. */
+    var relief: ReliefSpec? = null
+
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
 }

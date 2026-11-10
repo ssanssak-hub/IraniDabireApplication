@@ -213,6 +213,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
         canvas = findViewById(R.id.designCanvas)
         FreeDesignMaterials.loadSettings(this).let { canvas.materialEnabled = it.enabled; canvas.materialSpec = it.spec }
+        FreeDesignRelief.loadSettings(this).let { canvas.reliefEnabled = it.enabled; canvas.reliefSpec = it.spec }
         scriptStrip = findViewById(R.id.scriptStripInner)
         penRow = findViewById(R.id.penRow)
         sliderCol = findViewById(R.id.sliderCol)
@@ -1946,7 +1947,7 @@ class FreeDesignActivity : AppCompatActivity() {
         Toast.makeText(
             this,
             if (canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D)
-                "با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی"
+                "با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی و قلم‌هایی که «سه‌بعدی‌سازی» دارند مثل یک ورق بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی"
             else "حالت نقاشی",
             Toast.LENGTH_LONG
         ).show()
@@ -2517,7 +2518,7 @@ class FreeDesignActivity : AppCompatActivity() {
         ) { toggleRotate3d() }
         rotate3dBtn?.setOnLongClickListener {
             AlertDialog.Builder(this)
-                .setMessage("چرخش همهٔ قلم‌های سه‌بعدی به حالت اول برگردد؟")
+                .setMessage("چرخش همهٔ قلم‌های سه‌بعدی و سه‌بعدی‌شده به حالت اول برگردد؟")
                 .setPositiveButton("بازنشانی") { _, _ -> canvas.resetRotate3d() }
                 .setNegativeButton("انصراف", null)
                 .showStyled()
@@ -2533,6 +2534,11 @@ class FreeDesignActivity : AppCompatActivity() {
             "متریال قلم (${if (canvas.materialEnabled) "روشن" else "خاموش"})",
             active = canvas.materialEnabled
         ) { showMaterialDialog() }
+        iconBtn(
+            FreeDesignIcons.Icon.RELIEF,
+            "سه‌بعدی‌سازی قلم‌ها (${if (canvas.reliefEnabled) "روشن" else "خاموش"})",
+            active = canvas.reliefEnabled
+        ) { showReliefDialog() }
         iconBtn(FreeDesignIcons.Icon.EYEDROPPER, "قطره‌چکان") {
             canvas.tool = FreeDesignCanvasView.Tool.EYEDROPPER
             Toast.makeText(this, "یک نقطه از بوم را لمس کنید", Toast.LENGTH_SHORT).show()
@@ -2648,6 +2654,10 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.invalidate()
             buildActions()
         }
+    }
+
+    private fun showReliefDialog() {
+        FreeDesignReliefDialog(this, canvas, onApplied = { markDirty(); buildActions() }).show()
     }
 
     private fun showMaterialDialog() {
