@@ -210,7 +210,9 @@ object AnimatedThemeManager {
         return when (v) {
             Variant.NORMAL -> pen.id.startsWith("anim_")
             // هر قلمی که نوعش سه‌بعدی است (حتی قلمِ تازه‌ای که بعداً اضافه شود) یا شناسهٔ anim_3d_ دارد
-            Variant.THREE_D -> FreeDesignPens3D.isPen3D(pen.kind) || pen.id.startsWith("anim_3d_")
+            // قلم‌های سه‌بعدیِ ثابت (3d_) متحرک نیستند و به فهرست تم‌های متحرک نمی‌آیند
+            Variant.THREE_D -> !pen.id.startsWith(FreeDesignPens3DStatic.PREFIX) &&
+                (FreeDesignPens3D.isPen3D(pen.kind) || pen.id.startsWith("anim_3d_"))
         }
     }
 

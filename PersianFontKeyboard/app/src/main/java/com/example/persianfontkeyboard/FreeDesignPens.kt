@@ -468,7 +468,8 @@ object FreeDesignPens {
         DesignPen("anim_3d_beads", "سه‌بعدی: مهرهٔ کروی", PenKind.P3D_BEADS, 0xFFFF6D00.toInt()),
         DesignPen("anim_3d_cubes", "سه‌بعدی: مکعب چرخان", PenKind.P3D_CUBES, 0xFF29B6F6.toInt())
     ) + FreeDesignPensPro.pens + FreeDesignPensProLegacy.pens + FreeDesignPens3DMore.pens + FreeDesignPens3DPro.pens +
-        FreeDesignPensElite.pens + FreeDesignPens3DElite.pens + FreeDesignPens3DUltra.pens + FreeDesignPens3DNature.pens
+        FreeDesignPensElite.pens + FreeDesignPens3DElite.pens + FreeDesignPens3DUltra.pens + FreeDesignPens3DNature.pens +
+        FreeDesignPens3DStatic.pens
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
     private const val CATALOG_PREFS = "free_design_pen_catalog"
@@ -1056,6 +1057,37 @@ object FreeDesignPens {
     }
 
     fun drawStyled(
+        canvas: Canvas,
+        points: List<StrokePoint>,
+        pen: DesignPen,
+        baseStyle: PenColorStyle,
+        size: Float,
+        alpha: Int,
+        rng: Random
+    ) {
+        if (points.isEmpty()) return
+        // مرکز کل ضربه برای چرخش لمسی قلم‌های سه‌بعدی؛ رنگ‌های گرادیان ضربه را تکه‌تکه می‌کشند
+        // و هر تکه باید دور همان مرکز بچرخد.
+        var x0 = Float.MAX_VALUE
+        var y0 = Float.MAX_VALUE
+        var x1 = -Float.MAX_VALUE
+        var y1 = -Float.MAX_VALUE
+        for (p in points) {
+            if (p.x < x0) x0 = p.x
+            if (p.x > x1) x1 = p.x
+            if (p.y < y0) y0 = p.y
+            if (p.y > y1) y1 = p.y
+        }
+        val prevCenter = Mini3D.rotCenter.get()
+        Mini3D.rotCenter.set(floatArrayOf((x0 + x1) / 2f, (y0 + y1) / 2f))
+        try {
+            drawStyledImpl(canvas, points, pen, baseStyle, size, alpha, rng)
+        } finally {
+            Mini3D.rotCenter.set(prevCenter)
+        }
+    }
+
+    private fun drawStyledImpl(
         canvas: Canvas,
         points: List<StrokePoint>,
         pen: DesignPen,

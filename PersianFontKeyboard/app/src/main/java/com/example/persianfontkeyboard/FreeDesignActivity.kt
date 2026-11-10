@@ -74,6 +74,7 @@ class FreeDesignActivity : AppCompatActivity() {
         private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()
         private const val ANIM_BG_COLOR = 0x332D1052
         private const val PEN3D_FRAME_COLOR = 0xFF29B6F6.toInt()
+        private const val PEN3D_STATIC_FRAME_COLOR = 0xFFAB47BC.toInt()
     }
 
     private lateinit var canvas: FreeDesignCanvasView
@@ -137,7 +138,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private val penPreviews = HashMap<String, Bitmap>()
 
     /** ★ فیلتر نوار قلم: NONE بسته، FIXED قلم‌های ثابت، ANIMATED قلم‌های متحرک. */
-    private enum class PenStripFilter { NONE, FIXED, ANIMATED, PEN3D }
+    private enum class PenStripFilter { NONE, FIXED, ANIMATED, PEN3D, PEN3D_STATIC }
     private var penStripFilter = PenStripFilter.NONE
     private val penCatalogChangedListener: () -> Unit = {
         runOnUiThread {
@@ -1650,12 +1651,14 @@ class FreeDesignActivity : AppCompatActivity() {
     /** ★ فهرست قلم‌های هر آیکون؛ هم برای ساخت نوار و هم برای نمایش تعداد استفاده می‌شود. */
     private fun pensForFilter(filter: PenStripFilter): List<DesignPen> = when (filter) {
         PenStripFilter.FIXED -> FreeDesignPens.all.filter {
-            it.kind != PenKind.ERASER && !it.id.startsWith("anim_")
+            it.kind != PenKind.ERASER && !it.id.startsWith("anim_") && !FreeDesignPens3DStatic.has(it.id)
         }
         PenStripFilter.ANIMATED -> FreeDesignPens.all.filter {
             it.kind != PenKind.ERASER && it.id.startsWith("anim_") && !it.id.startsWith("anim_3d_")
         }
         PenStripFilter.PEN3D -> FreeDesignPens.all.filter { it.id.startsWith("anim_3d_") }
+        // ★ ده قلم سه‌بعدیِ ثابت (ماژیک، خوشنویسی، روغنی، آبرنگ، پیکسلی، مداد، مدادشمعی، اسپری، دودل‌ها)
+        PenStripFilter.PEN3D_STATIC -> FreeDesignPens.all.filter { FreeDesignPens3DStatic.has(it.id) }
         PenStripFilter.NONE -> emptyList()
     }
 
@@ -1666,6 +1669,7 @@ class FreeDesignActivity : AppCompatActivity() {
             PenStripFilter.FIXED -> "قلم ثابت"
             PenStripFilter.ANIMATED -> "قلم متحرک"
             PenStripFilter.PEN3D -> "قلم سه‌بعدی متحرک"
+            PenStripFilter.PEN3D_STATIC -> "قلم سه‌بعدی ثابت"
             PenStripFilter.NONE -> return
         }
         Toast.makeText(this, "${faCount(n)} $label", Toast.LENGTH_SHORT).show()
@@ -1686,10 +1690,12 @@ class FreeDesignActivity : AppCompatActivity() {
                 setPadding(dp(4), 0, dp(4), 0)
             }
             val isAnimatedPen = pen.id.startsWith("anim_")
-            val is3d = pen.id.startsWith("anim_3d_")
+            val isStatic3d = FreeDesignPens3DStatic.has(pen.id)
+            val is3d = pen.id.startsWith("anim_3d_") || isStatic3d
             val img = ImageView(this).apply {
                 setImageBitmap(
-                    if (is3d) render3DPreview(pen, SystemClock.uptimeMillis())
+                    if (isStatic3d) renderStatic3DPreview(pen)
+                    else if (is3d) render3DPreview(pen, SystemClock.uptimeMillis())
                     else if (isAnimatedPen) renderAnimatedPreview(pen, SystemClock.uptimeMillis())
                     else penPreview(pen)
                 )
@@ -1720,6 +1726,48 @@ class FreeDesignActivity : AppCompatActivity() {
             penRow.addView(wrap)
         }
         refreshPenSelection()
+    }
+
+    // ---------- ★ قلم‌های سه‌بعدی ثابت ----------
+
+    /** پیش‌نمایش بدون حرکت برای ده قلم سه‌بعدیِ ثابت (یک‌بار رسم می‌شود). */
+    private fun renderStatic3DPreview(pen: DesignPen): Bitmap {
+        val w = dp(72)
+        val h = dp(64)
+        var bmp = pen3dBitmaps[pen.id]
+        if (bmp == null || bmp.isRecycled || bmp.width != w || bmp.height != h) {
+            bmp?.recycle()
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            pen3dBitmaps[pen.id] = bmp
+        }
+        val c = Canvas(bmp)
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        val r = dp(10).toFloat()
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        c.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x55101830
+            style = Paint.Style.FILL
+        })
+        c.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            color = PEN3D_STATIC_FRAME_COLOR
+        })
+        FreeDesignPens3DStatic.renderPreview(c, pen, w.toFloat(), h.toFloat())
+        val badgeR = dp(7).toFloat()
+        val bx = w - badgeR - dp(3).toFloat()
+        val by = badgeR + dp(3).toFloat()
+        c.drawCircle(bx, by, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = PEN3D_STATIC_FRAME_COLOR
+            style = Paint.Style.FILL
+        })
+        c.drawText("3D", bx, by + dp(3).toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = dp(8).toFloat()
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        })
+        return bmp
     }
 
     // ---------- ★ قلم‌های سه‌بعدی ----------
@@ -2480,6 +2528,13 @@ class FreeDesignActivity : AppCompatActivity() {
             "قلم‌های سه‌بعدی متحرک",
             active = penStripFilter == PenStripFilter.PEN3D
         ) { togglePenStrip(PenStripFilter.PEN3D) }
+
+        // ★ دکمهٔ قلم‌های سه‌بعدیِ ثابت (ده قلم Paint 3D؛ بدون حرکت، با رنگ، متریال و چرخش لمسی)
+        iconBtn(
+            FreeDesignIcons.Icon.PEN_3D_STATIC,
+            "قلم‌های سه‌بعدی ثابت",
+            active = penStripFilter == PenStripFilter.PEN3D_STATIC
+        ) { togglePenStrip(PenStripFilter.PEN3D_STATIC) }
 
         eraserBtn = iconBtn(
             FreeDesignIcons.Icon.ERASER, "پاک‌کن",

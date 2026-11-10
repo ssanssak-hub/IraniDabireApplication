@@ -36,6 +36,7 @@ object FreeDesignIcons {
         SHAPES, GRID, TEMPLATE, FAVORITES, EYEDROPPER, FILL,
         COPY, MIRROR, CURVE,
         PEN_3D,       // ★ قلم‌های سه‌بعدی متحرک (قلم + مکعب)
+        PEN_3D_STATIC, // ★ قلم‌های سه‌بعدیِ ثابت (قلم + مکعب پُر، بدون جرقه)
         MOVE_ART,     // ★ جابه‌جایی نقاشی
         CUT_PEN,      // ★ برش قلم‌ها
         JOIN_PEN,     // ★ اتصال قطعه‌ها
@@ -508,6 +509,22 @@ object FreeDesignIcons {
                     val f = solid()
                     sparkle(c, 4.5f, 5f, 2.1f, f)
                     sparkle(c, 21f, 18.5f, 1.6f, f)
+                }
+                Icon.PEN_3D_STATIC -> {
+                    // ★ قلم سه‌بعدی ثابت: مکعب ایزومتریک با وجه‌های پُر + قلم کج (بدون جرقهٔ متحرک)
+                    val p = line(1.5f)
+                    poly(c, p, true, 8.5f, 10f, 13.3f, 12.75f, 13.3f, 18.25f, 8.5f, 21f, 3.7f, 18.25f, 3.7f, 12.75f)
+                    poly(c, p, false, 3.7f, 12.75f, 8.5f, 15.5f, 13.3f, 12.75f)
+                    c.drawLine(8.5f, 15.5f, 8.5f, 21f, p)
+                    poly(c, solid(0.35f), true, 8.5f, 10f, 13.3f, 12.75f, 8.5f, 15.5f, 3.7f, 12.75f)
+                    poly(c, solid(0.6f), true, 8.5f, 15.5f, 13.3f, 12.75f, 13.3f, 18.25f, 8.5f, 21f)
+                    val pp = line(1.6f)
+                    c.save()
+                    c.rotate(35f, 16f, 8f)
+                    c.drawRoundRect(RectF(14f, 1.5f, 18f, 11.5f), 1.2f, 1.2f, pp)
+                    c.drawLine(14f, 5f, 18f, 5f, pp)
+                    poly(c, solid(0.9f), true, 14f, 11.5f, 18f, 11.5f, 16f, 15f)
+                    c.restore()
                 }
                 Icon.MATERIAL -> {
                     // ★ متریال: کاشی بافت‌دار + کرهٔ براق

@@ -190,6 +190,9 @@ object Mini3D {
     /** چرخش دستیِ کاربر (ماتریس ۳×۳)؛ فقط هنگام کشیدن ضربه‌های بوم ست می‌شود، نه برای پیش‌نمایش‌ها. */
     val userRot = ThreadLocal<FloatArray?>()
 
+    /** مرکز (x، y) کل ضربه هنگام چرخش؛ تا تکه‌های رنگیِ یک ضربه (گرادیان/پالت) دور یک مرکز بچرخند. */
+    val rotCenter = ThreadLocal<FloatArray?>()
+
     // نور از بالا-چپ-جلو
     private const val LX = -0.45f
     private const val LY = 0.65f
