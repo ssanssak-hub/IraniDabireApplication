@@ -90,6 +90,8 @@ class PrintSystemActivity : AppCompatActivity() {
     private var previewKey = ""
 
     private var mesh: Mesh? = null
+    /** مسیر مدل STL که از بیرون (مثلاً طراحی آزاد) فرستاده شده و بعد از ساخت صفحه بارگذاری می‌شود. */
+    private var pendingModelPath: String? = null
     private var stats: MeshStats? = null
     private var meshView: MeshView? = null
     private var estimateText: TextView? = null
@@ -197,6 +199,11 @@ class PrintSystemActivity : AppCompatActivity() {
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.PRINT_SYSTEM)
         showKind()
+        pendingModelPath?.let { path ->
+            pendingModelPath = null
+            val f = java.io.File(path)
+            if (f.exists()) loadModel(Uri.fromFile(f))
+        }
     }
 
     override fun onDestroy() {
@@ -210,6 +217,9 @@ class PrintSystemActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun readIncomingIntent() {
         val i = intent ?: return
+        i.getStringExtra(PrintHelper.EXTRA_MODEL)?.let {
+            pendingModelPath = it; kind = PrintKind.D3
+        }
         i.getStringExtra(PrintHelper.EXTRA_PDF)?.let {
             pdfUri = Uri.parse(it); source2d = Source2D.PDF; kind = PrintKind.D2
         }

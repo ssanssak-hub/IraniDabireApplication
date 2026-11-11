@@ -33,6 +33,7 @@ object PrintHelper {
     const val EXTRA_TEXT = "print_text"
     const val EXTRA_TITLE = "print_title"
     const val EXTRA_KIND = "print_kind"
+    const val EXTRA_MODEL = "print_model_path"
 
     // ---------------- ساخت ویژگی‌های چاپ ----------------
 
@@ -245,6 +246,14 @@ object PrintHelper {
         if (pdf != null) i.putExtra(EXTRA_PDF, pdf.toString())
         if (images != null) i.putStringArrayListExtra(EXTRA_IMAGES, ArrayList(images.map { it.toString() }))
         if (text != null) i.putExtra(EXTRA_TEXT, text)
+        if (title != null) i.putExtra(EXTRA_TITLE, title)
+        activity.startActivity(i)
+    }
+
+    /** باز کردن سامانه روی تب «سه‌بعدی» با یک فایل STL/OBJ که از قبل ساخته شده (مثلاً خروجی طراحی آزاد). */
+    fun openModel3D(activity: Activity, file: File, title: String? = null) {
+        val i = Intent(activity, PrintSystemActivity::class.java)
+        i.putExtra(EXTRA_MODEL, file.absolutePath)
         if (title != null) i.putExtra(EXTRA_TITLE, title)
         activity.startActivity(i)
     }
