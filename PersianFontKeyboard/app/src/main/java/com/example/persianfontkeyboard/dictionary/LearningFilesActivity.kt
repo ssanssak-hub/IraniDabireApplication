@@ -15,7 +15,7 @@ import java.util.Locale
 
 /**
  * «فایل‌های یادگیری من» در مخزن عمومی گیت‌هاب: آپلود فایل تازه، دانلود روی گوشی، به‌روزرسانی با یادگیری فعلی، حذف و کپی لینک.
- * مسیر فایل: learningddatafiles/{آیدی-اختصاصی}-{uid8}/{خط}_{زبان}_{تاریخ-ساعت}.json
+ * مسیر فایل: learningdatafiles/{آیدی-اختصاصی}-{uid8}/{خط}_{زبان}_{تاریخ-ساعت}.json
  */
 class LearningFilesActivity : BaseDictActivity() {
 
@@ -24,6 +24,9 @@ class LearningFilesActivity : BaseDictActivity() {
     private lateinit var listBox: LinearLayout
     private lateinit var uploadBtn: android.widget.Button
     private var busy = false
+
+    /** فایل‌هایی که همین حالا در فهرست دیده می‌شوند (برای «دانلود همه»). */
+    private var shown: List<LearningFile> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +50,10 @@ class LearningFilesActivity : BaseDictActivity() {
         uploadBtn = button("⬆️ آپلود فایل یادگیری جدید") { chooseScopeAndUpload() }
         content.addView(uploadBtn, lp(10))
         content.addView(
+            button("⬇️ دانلود همهٔ فایل‌های من", filled = false) { LearningDownloads.downloadAll(this, shown) },
+            lp(6)
+        )
+        content.addView(
             button("📥 یادگیری دیگران (دانلود و ادغام)", filled = false) {
                 startActivity(android.content.Intent(this, LearningBrowseActivity::class.java))
             },
@@ -65,6 +72,7 @@ class LearningFilesActivity : BaseDictActivity() {
     }
 
     private fun load() {
+        shown = emptyList()
         listBox.removeAllViews()
         if (AuthRepository.currentUser() == null) {
             listBox.addView(label("برای دیدن و مدیریت فایل‌هایتان ابتدا وارد حساب شوید.", 13f, secondary = true))
@@ -80,6 +88,7 @@ class LearningFilesActivity : BaseDictActivity() {
                 return@launch
             }
             listBox.removeAllViews()
+            shown = files
             if (files.isEmpty()) {
                 listBox.addView(label("هنوز فایلی در مخزن عمومی ندارید.", 13f, secondary = true))
             } else {
@@ -139,7 +148,7 @@ class LearningFilesActivity : BaseDictActivity() {
         toast("در حال دانلود…")
         lifecycleScope.launch {
             try {
-                toast(LearningDownloads.saveToDevice(this@LearningFilesActivity, f))
+                toast(LearningDownloads.saveToDevice(this@LearningFilesActivity, f).message)
             } catch (e: Throwable) {
                 toast(e.message ?: "دانلود انجام نشد.")
             } finally {

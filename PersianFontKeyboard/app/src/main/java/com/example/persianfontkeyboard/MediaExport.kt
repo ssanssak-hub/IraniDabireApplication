@@ -28,21 +28,26 @@ object MediaExport {
         return saveQ(context, src, src.name, "video/mp4", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_MOVIES)
     }
 
-    /** فایل را در پوشهٔ عمومی «دانلودها» ذخیره می‌کند. */
-    fun saveToDownloads(context: Context, src: File, mime: String): Boolean {
+    /** فایل را در پوشهٔ عمومی «دانلودها» ذخیره می‌کند؛ با [subFolder] داخل زیرپوشهٔ آن (Download/DabireIrani/[subFolder]). */
+    fun saveToDownloads(context: Context, src: File, mime: String, subFolder: String? = null): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-        return saveQ(context, src, src.name, mime, MediaStore.Downloads.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_DOWNLOADS)
+        return saveQ(context, src, src.name, mime, MediaStore.Downloads.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_DOWNLOADS, subFolder)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun saveQ(context: Context, src: File, name: String, mime: String, collection: Uri, baseDir: String): Boolean {
+    private fun saveQ(
+        context: Context, src: File, name: String, mime: String, collection: Uri, baseDir: String, subFolder: String? = null
+    ): Boolean {
         val resolver = context.contentResolver
         var uri: Uri? = null
         return try {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$baseDir/$FOLDER")
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    if (subFolder.isNullOrBlank()) "$baseDir/$FOLDER" else "$baseDir/$FOLDER/$subFolder"
+                )
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             uri = resolver.insert(collection, values) ?: return false

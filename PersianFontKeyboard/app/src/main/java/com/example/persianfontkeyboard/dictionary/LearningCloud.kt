@@ -108,9 +108,25 @@ object LearningCloud {
     private fun b64(json: String): String =
         Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
 
+    /**
+     * پیش از ارسال به سرور حجم فایل را می‌سنجد (سقف: [LearningExchange.MAX_BYTES] = ۸ مگابایت)
+     * تا کاربر پیام روشن بگیرد، نه خطای کلیِ سرور.
+     */
+    private fun checkSize(json: String) {
+        val n = json.toByteArray(Charsets.UTF_8).size
+        if (n > LearningExchange.MAX_BYTES) {
+            val mb = LearningExchange.MAX_BYTES / (1024 * 1024)
+            throw IllegalStateException(
+                "حجم فایل یادگیری ${"%.1f".format(n / (1024.0 * 1024.0))} مگابایت است و از سقف $mb مگابایت بیشتر است. " +
+                    "برای کم‌کردن حجم، بخشی از ترجمه‌ها یا نمونه‌های این خط را پاک کنید و دوباره تلاش کنید."
+            )
+        }
+    }
+
     /** فایل یادگیریِ دامنهٔ [scope] را با برچسب زبان [lang] می‌سازد و آپلود می‌کند. شناسهٔ فایل را برمی‌گرداند. */
     suspend fun upload(ctx: Context, scope: String, lang: String): String {
         val json = withContext(Dispatchers.Default) { LearningExchange.buildJson(ctx, scope, lang) }
+        checkSize(json)
         val r = call("learning-upload") {
             addProperty("scope", scope)
             addProperty("lang", lang)
@@ -122,6 +138,7 @@ object LearningCloud {
     /** محتوای فایلِ موجود را با یادگیری فعلی (همان دامنه) جایگزین می‌کند. */
     suspend fun update(ctx: Context, f: LearningFile) {
         val json = withContext(Dispatchers.Default) { LearningExchange.buildJson(ctx, f.scope, f.lang) }
+        checkSize(json)
         call("learning-update") {
             addProperty("fileId", f.id)
             addProperty("contentBase64", b64(json))
@@ -235,7 +252,10 @@ object LearningCloud {
      * اگر نخواند، فایل رد می‌شود (دستکاری یا کشِ قدیمیِ CDN).
      */
     suspend fun download(f: LearningFile): String = withContext(Dispatchers.IO) {
-        if (!f.path.startsWith("learningddatafiles/")) throw IllegalStateException("مسیر فایل نامعتبر است.")
+        // نام درست پوشه learningdatafiles است؛ پوشهٔ قدیمیِ (غلط‌املایی) learningddatafiles فقط برای فایل‌هایی که پیشتر آپلود شده‌اند پذیرفته می‌شود.
+        if (!f.path.startsWith("learningdatafiles/") && !f.path.startsWith("learningddatafiles/")) {
+            throw IllegalStateException("مسیر فایل نامعتبر است.")
+        }
         // پارامتر نسخه/هش: کش قدیمیِ CDN گیت‌هاب را دور می‌زند
         val url = f.rawUrl + "?v=${f.version}-${f.sha256.take(8)}"
         val conn = URL(url).openConnection() as HttpURLConnection

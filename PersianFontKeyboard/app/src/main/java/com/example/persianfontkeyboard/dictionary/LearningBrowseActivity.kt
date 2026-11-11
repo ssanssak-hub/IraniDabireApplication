@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.AdapterView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -9,7 +10,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.showStyled
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,6 +30,15 @@ class LearningBrowseActivity : BaseDictActivity() {
     private var scopeFilter: String? = null
     private var busy = false
     private var isAdminUser = false
+
+    /** فایل‌هایی که همین حالا در فهرست دیده می‌شوند (برای «دانلود همه»). */
+    private var shown: List<LearningFile> = emptyList()
+
+    /** انتخاب فایل یادگیریِ دانلودشده از گوشی برای ادغام. */
+    private val openLocal =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) confirmLocalImport(uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +70,17 @@ class LearningBrowseActivity : BaseDictActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
 
+        content.addView(
+            button("⬇️ دانلود همهٔ فایل‌های این فهرست", filled = false) { LearningDownloads.downloadAll(this, shown) },
+            lp(8)
+        )
+        content.addView(
+            button("📂 ادغام از فایل دانلودشده روی گوشی", filled = false) {
+                openLocal.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+            },
+            lp(4)
+        )
+
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(listBox, lp(10))
 
@@ -66,6 +89,7 @@ class LearningBrowseActivity : BaseDictActivity() {
     }
 
     private fun load() {
+        shown = emptyList()
         listBox.removeAllViews()
         if (AuthRepository.currentUser() == null) {
             listBox.addView(label("برای دیدن فایل‌های دیگران ابتدا وارد حساب شوید.", 13f, secondary = true))
@@ -84,6 +108,7 @@ class LearningBrowseActivity : BaseDictActivity() {
             }
             if (filter != scopeFilter) return@launch   // فیلتر در این میان عوض شده
             listBox.removeAllViews()
+            shown = files
             if (files.isEmpty()) {
                 listBox.addView(label("فایلی پیدا نشد.", 13f, secondary = true))
             } else {
@@ -178,15 +203,20 @@ class LearningBrowseActivity : BaseDictActivity() {
             .showStyled()
     }
 
-    /** فایل را از گیت‌هاب می‌گیرد (با سنجش هش) و در «Download/DabireIrani» گوشی ذخیره می‌کند؛ ادغام نمی‌کند. */
+    /**
+     * فایل را از گیت‌هاب می‌گیرد (با سنجش هش) و در «Download/DabireIrani» گوشی ذخیره می‌کند.
+     * برای فایل دیگران بعد از ذخیره می‌پرسد که همین حالا با یادگیری کاربر ادغام شود یا نه.
+     */
     private fun downloadFile(f: LearningFile) {
         if (busy) return
         busy = true
         toast("در حال دانلود…")
         lifecycleScope.launch {
             try {
-                toast(LearningDownloads.saveToDevice(this@LearningBrowseActivity, f))
+                val saved = LearningDownloads.saveToDevice(this@LearningBrowseActivity, f)
+                toast(saved.message)
                 LearningDownloads.countOnce(this@LearningBrowseActivity, f)
+                if (f.ownerUid != AuthRepository.currentUser()?.uid) offerMerge(f, saved.json)
             } catch (e: Throwable) {
                 toast(e.message ?: "دانلود انجام نشد.")
             } finally {
@@ -195,30 +225,100 @@ class LearningBrowseActivity : BaseDictActivity() {
         }
     }
 
+    private fun offerMerge(f: LearningFile, json: String) {
+        AlertDialog.Builder(this)
+            .setTitle("ادغام با یادگیری من؟")
+            .setMessage(
+                "فایل روی گوشی ذخیره شد. می‌خواهید همین حالا ${f.translations} ترجمه و ${f.glyphs} نمونه شکل نشانهٔ آن " +
+                    "به یادگیری شما اضافه شود؟\nبعداً هم از «ادغام‌های من» می‌توانید آن را برگردانید."
+            )
+            .setPositiveButton("ادغام کن") { _, _ ->
+                lifecycleScope.launch {
+                    try { importDownloaded(f, json) } catch (e: Throwable) { toast(e.message ?: "ادغام انجام نشد.") }
+                }
+            }
+            .setNegativeButton("فقط ذخیره", null)
+            .showStyled()
+    }
+
     private fun merge(f: LearningFile) {
         busy = true
         toast("در حال دانلود…")
         lifecycleScope.launch {
             try {
-                val json = LearningCloud.download(f)
-                val label = "از @${f.ownerHandle} • ${LearningExchange.scopeLabel(f.scope)} • نسخهٔ ${f.version}"
-                val r = LearningExchange.importJson(this@LearningBrowseActivity, json, label, f.scope)
-                toast(
-                    if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
-                    else "اضافه شد: ${r.translations} ترجمه، ${r.glyphs} نمونه شکل نشانه."
-                )
-                val key = "${f.id}:${f.version}"
-                val prefs = getSharedPreferences("learning_downloads", MODE_PRIVATE)
-                if (!prefs.getBoolean(key, false)) {
-                    LearningCloud.markDownloaded(f)
-                    prefs.edit().putBoolean(key, true).apply()
-                }
+                importDownloaded(f, LearningCloud.download(f))
             } catch (e: Throwable) {
                 toast(e.message ?: "ادغام انجام نشد.")
             } finally {
                 busy = false
             }
         }
+    }
+
+    /** متن دانلودشدهٔ [f] را (با ثبت مبدأ، قابل‌بازگردانی) ادغام می‌کند و شمارندهٔ دانلود را می‌زند. */
+    private suspend fun importDownloaded(f: LearningFile, json: String) {
+        val label = "از @${f.ownerHandle} • ${LearningExchange.scopeLabel(f.scope)} • نسخهٔ ${f.version}"
+        val r = LearningExchange.importJson(this, json, label, f.scope)
+        toast(
+            if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
+            else "اضافه شد: ${r.translations} ترجمه، ${r.glyphs} نمونه شکل نشانه."
+        )
+        LearningDownloads.countOnce(this, f)
+    }
+
+    // ───────────────────────── ادغام از فایل دانلودشده روی گوشی ─────────────────────────
+
+    private fun confirmLocalImport(uri: android.net.Uri) {
+        AlertDialog.Builder(this)
+            .setTitle("ادغام فایل از گوشی")
+            .setMessage(
+                "ترجمه‌ها و شکل نشانه‌های این فایل با یادگیری شما ادغام می‌شود. اصلاح‌های دستیِ شما تغییر نمی‌کند و " +
+                    "هر ادغام از «ادغام‌های من» قابل بازگردانی است. فقط فایل افراد مطمئن را بگیرید."
+            )
+            .setPositiveButton("ادغام کن") { _, _ -> importLocal(uri) }
+            .setNegativeButton("انصراف", null)
+            .showStyled()
+    }
+
+    private fun importLocal(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            val result = withContext<Result<LearningExchange.ImportResult>>(Dispatchers.IO) {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readUpTo(LearningExchange.MAX_BYTES + 1) }
+                        ?: throw IllegalArgumentException("فایل باز نشد.")
+                    if (bytes.size > LearningExchange.MAX_BYTES) {
+                        throw IllegalArgumentException("فایل بزرگ‌تر از ${LearningExchange.MAX_BYTES / (1024 * 1024)} مگابایت است.")
+                    }
+                    Result.success(
+                        LearningExchange.importJson(this@LearningBrowseActivity, String(bytes, Charsets.UTF_8), "فایل دانلودشده روی گوشی")
+                    )
+                } catch (e: IllegalArgumentException) {
+                    Result.failure(e)
+                } catch (e: Throwable) {
+                    Result.failure(IllegalArgumentException("فایل خوانده نشد."))
+                }
+            }
+            result.onSuccess { r ->
+                toast(
+                    if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
+                    else "اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه."
+                )
+            }.onFailure { toast(it.message ?: "ادغام انجام نشد.") }
+        }
+    }
+
+    /** خواندن حداکثر [max] بایت از ورودی. */
+    private fun java.io.InputStream.readUpTo(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (total < max) {
+            val n = read(buf, 0, minOf(buf.size, max - total))
+            if (n < 0) break
+            out.write(buf, 0, n)
+            total += n
+        }
+        return out.toByteArray()
     }
 }
 

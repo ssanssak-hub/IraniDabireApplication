@@ -3,75 +3,207 @@ package com.example.persianfontkeyboard.dictionary
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.MediaExport
+import com.example.persianfontkeyboard.showStyled
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * دانلودِ واقعیِ فایل‌های یادگیری روی گوشی، برای هر ردیفی که در «فایل‌های من در مخزن عمومی» و
- * «یادگیری دیگران در مخزن عمومی» نشان داده می‌شود.
+ * «یادگیری دیگران در مخزن عمومی» نشان داده می‌شود (تکی یا «دانلود همهٔ فهرست»).
  *
  * فایل از گیت‌هاب گرفته می‌شود و پیش از ذخیره، هش SHA-256 آن با هشِ ثبت‌شده در سرور سنجیده می‌شود
- * ([LearningCloud.download])؛ یعنی فایل دستکاری‌شده یا قدیمی ذخیره نمی‌شود.
+ * ([LearningCloud.download])؛ یعنی فایل دستکاری‌شده یا قدیمی ذخیره نمی‌شود. سقف حجم هر فایل ۸ مگابایت است.
  *
  * محل ذخیره:
- *  • اندروید ۱۰ به بالا: پوشهٔ عمومی «Download/DabireIrani» (بدون نیاز به مجوز)،
+ *  • اندروید ۱۰ به بالا: پوشهٔ عمومی «Download/DabireIrani» (دانلود همه: «Download/DabireIrani/Learning»)،
+ *    بدون نیاز به مجوز،
  *  • اندروید ۹ و پایین‌تر (یا اگر ذخیره در پوشهٔ دانلودها نشد): منوی اشتراک‌گذاری باز می‌شود
  *    تا کاربر فایل را در «فایل‌ها»، درایو یا هر برنامهٔ دیگری ذخیره کند.
  *
- * این کار فقط فایل را روی گوشی می‌گذارد و چیزی را با یادگیری کاربر ادغام نمی‌کند؛
- * برای ادغام همچنان دکمهٔ «دانلود و ادغام» هست.
+ * این کار فقط فایل را روی گوشی می‌گذارد؛ ادغام با یادگیری کاربر جداست
+ * (دکمهٔ «دانلود و ادغام»، یا «ادغام از فایل دانلودشده» در صفحهٔ یادگیری دیگران).
  */
 object LearningDownloads {
 
     private const val PREFS = "learning_downloads"
 
-    /** نام فایل خوانا و امن برای ذخیره: dabireh-learning-{دامنه}-{زبان}-{کاربر}-v{نسخه}.json */
+    /** سقف تعداد فایل در یک «دانلود همه»، تا گیت‌هاب و شبکهٔ کاربر زیر فشار نروند. */
+    const val MAX_BATCH = 30
+
+    private const val BATCH_FOLDER = "Learning"
+
+    @Volatile
+    private var batchRunning = false
+
+    /** نتیجهٔ دانلود تکی: پیام آمادهٔ نمایش + متن JSON (برای ادغام فوری در صورت تمایل کاربر). */
+    class Saved(val message: String, val json: String)
+
+    /** نام فایل خوانا، امن و یکتا: dabireh-learning-{دامنه}-{زبان}-{کاربر}-v{نسخه}-{۶ نویسهٔ شناسه}.json */
     fun fileName(f: LearningFile): String {
         fun ascii(s: String) = s.replace(Regex("[^A-Za-z0-9_-]+"), "_").trim('_').ifEmpty { "x" }
         val owner = GithubConfig.safeSegment(f.ownerHandle, "user").replace(' ', '_')
-        return "dabireh-learning-${ascii(f.scope)}-${ascii(f.lang)}-$owner-v${f.version}.json"
+        return "dabireh-learning-${ascii(f.scope)}-${ascii(f.lang)}-$owner-v${f.version}-${ascii(f.id).take(6)}.json"
     }
 
+    // ───────────────────────── دانلود تکی ─────────────────────────
+
     /**
-     * فایل را دانلود و ذخیره می‌کند و پیام آمادهٔ نمایش به کاربر را برمی‌گرداند.
+     * فایل را دانلود و ذخیره می‌کند.
      * در صورت خطا (نبود اینترنت، هش نامعتبر، ...) استثنا پرتاب می‌شود و [Throwable.message] فارسی است.
      * باید از یک coroutine روی ترد اصلی (مثل lifecycleScope) صدا زده شود.
      */
-    suspend fun saveToDevice(act: Activity, f: LearningFile): String {
+    suspend fun saveToDevice(act: Activity, f: LearningFile): Saved {
         val json = LearningCloud.download(f)
         val name = fileName(f)
+        val keep = persist(act, name, json, null)
+        if (keep == null) {
+            return Saved("فایل دانلود شد و در پوشهٔ «Download/DabireIrani» گوشی ذخیره شد:\n$name", json)
+        }
+        if (!share(act, listOf(keep), "ذخیرهٔ فایل یادگیری")) {
+            throw IllegalStateException("ذخیرهٔ فایل روی گوشی انجام نشد.")
+        }
+        return Saved("فایل آماده شد؛ جای ذخیره‌اش را از منوی باز‌شده انتخاب کنید.", json)
+    }
+
+    // ───────────────────────── دانلود همهٔ فهرست ─────────────────────────
+
+    /**
+     * همهٔ فایل‌های [files] (حداکثر [MAX_BATCH] تا) را پشت‌سرهم دانلود می‌کند؛ با پرسش پیش از شروع،
+     * نوار پیشرفت و دکمهٔ لغو. فایلی که خطا بدهد رد می‌شود و بقیه ادامه می‌یابند.
+     */
+    fun downloadAll(act: AppCompatActivity, files: List<LearningFile>) {
+        if (files.isEmpty()) {
+            android.widget.Toast.makeText(act, "فهرست خالی است؛ فایلی برای دانلود نیست.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        if (batchRunning) {
+            android.widget.Toast.makeText(act, "یک دانلود گروهی در جریان است.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val list = files.take(MAX_BATCH)
+        val mb = list.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
+        val cut = if (files.size > list.size) "\n(فقط ${list.size} فایل اول از ${files.size} فایل دانلود می‌شود.)" else ""
+        AlertDialog.Builder(act)
+            .setTitle("دانلود همهٔ فایل‌ها")
+            .setMessage(
+                "${list.size} فایل (حدود ${"%.1f".format(mb)} مگابایت) دانلود و در پوشهٔ «Download/DabireIrani/$BATCH_FOLDER» " +
+                    "گوشی ذخیره شود؟$cut"
+            )
+            .setPositiveButton("دانلود") { _, _ -> runBatch(act, list) }
+            .setNegativeButton("انصراف", null)
+            .showStyled()
+    }
+
+    private fun runBatch(act: AppCompatActivity, list: List<LearningFile>) {
+        batchRunning = true
+        var job: Job? = null
+        val dlg = AlertDialog.Builder(act)
+            .setTitle("دانلود فایل‌ها")
+            .setMessage("در حال آماده‌سازی…")
+            .setCancelable(false)
+            .setNegativeButton("لغو") { _, _ -> job?.cancel() }
+            .showStyled()
+        job = act.lifecycleScope.launch {
+            var ok = 0
+            var fail = 0
+            var lastErr: String? = null
+            val toShare = ArrayList<File>()
+            try {
+                for ((i, f) in list.withIndex()) {
+                    ensureActive()
+                    dlg.setMessage("در حال دانلود ${i + 1} از ${list.size}…\n${fileName(f)}")
+                    try {
+                        val json = LearningCloud.download(f)
+                        val keep = persist(act, fileName(f), json, BATCH_FOLDER)
+                        if (keep != null) toShare.add(keep)
+                        ok++
+                        LearningDownloads.countOnce(act, f)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        fail++
+                        lastErr = e.message
+                    }
+                }
+            } catch (_: CancellationException) {
+                // کاربر لغو کرد؛ آنچه تا اینجا ذخیره شده می‌ماند
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { dlg.dismiss() }
+                    batchRunning = false
+                    val sb = StringBuilder()
+                    if (ok > 0) {
+                        sb.append(
+                            if (toShare.isEmpty()) "$ok فایل دانلود شد و در «Download/DabireIrani/$BATCH_FOLDER» ذخیره شد."
+                            else "$ok فایل آماده شد؛ جای ذخیره‌شان را از منوی باز‌شده انتخاب کنید."
+                        )
+                    } else sb.append("هیچ فایلی دانلود نشد.")
+                    if (fail > 0) sb.append("\n$fail فایل ناموفق بود").append(lastErr?.let { ": $it" } ?: ".")
+                    android.widget.Toast.makeText(act, sb.toString(), android.widget.Toast.LENGTH_LONG).show()
+                    if (toShare.isNotEmpty() && !share(act, toShare, "ذخیرهٔ فایل‌های یادگیری")) {
+                        android.widget.Toast.makeText(act, "ذخیرهٔ فایل‌ها روی گوشی انجام نشد.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    // ───────────────────────── ذخیره و اشتراک ─────────────────────────
+
+    /**
+     * متن را در پوشهٔ عمومی دانلودها می‌نویسد. اگر ذخیره شد null برمی‌گرداند؛
+     * وگرنه فایل موقتِ آمادهٔ اشتراک‌گذاری را (اندروید ۹ و پایین‌تر).
+     */
+    private suspend fun persist(ctx: Context, name: String, json: String, subFolder: String?): File? {
         val tmp = withContext(Dispatchers.IO) {
-            File(act.cacheDir, name).also { it.writeText(json, Charsets.UTF_8) }
+            val dir = File(ctx.cacheDir, "learning_dl").apply { mkdirs() }
+            File(dir, name).also { it.writeText(json, Charsets.UTF_8) }
         }
         val saved = withContext(Dispatchers.IO) {
             try {
-                MediaExport.saveToDownloads(act, tmp, "application/json")
+                MediaExport.saveToDownloads(ctx, tmp, "application/json", subFolder)
             } catch (_: Throwable) {
                 false
             }
         }
         if (saved) {
             withContext(Dispatchers.IO) { tmp.delete() }
-            return "فایل دانلود شد و در پوشهٔ «Download/DabireIrani» گوشی ذخیره شد:\n$name"
+            return null
         }
-        // اندروید ۹ و پایین‌تر: از راه منوی اشتراک‌گذاری
-        return try {
-            val uri = FileProvider.getUriForFile(act, "${act.packageName}.fileprovider", tmp)
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "application/json"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, name)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            act.startActivity(Intent.createChooser(send, "ذخیرهٔ فایل یادگیری"))
-            "فایل آماده شد؛ جای ذخیره‌اش را از منوی باز‌شده انتخاب کنید."
-        } catch (_: Throwable) {
-            throw IllegalStateException("ذخیرهٔ فایل روی گوشی انجام نشد.")
-        }
+        return tmp
     }
+
+    /** منوی اشتراک‌گذاری برای یک یا چند فایل. */
+    private fun share(act: Activity, files: List<File>, title: String): Boolean =
+        try {
+            val uris = ArrayList(files.map { FileProvider.getUriForFile(act, "${act.packageName}.fileprovider", it) })
+            val send = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uris[0])
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "application/json"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                }
+            }
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            act.startActivity(Intent.createChooser(send, title))
+            true
+        } catch (_: Throwable) {
+            false
+        }
 
     /** شمارندهٔ دانلودِ یکتا (هر کاربر برای هر نسخهٔ هر فایل یک بار)؛ برای فایل خودِ کاربر شمرده نمی‌شود. */
     suspend fun countOnce(ctx: Context, f: LearningFile) {

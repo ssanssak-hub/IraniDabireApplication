@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -114,12 +115,22 @@ object GithubUploader {
         UploadResult(uploaded.last().downloadUrl, uploaded, export, language, user, mainSize)
     }
 
+    /** توکن ورود Firebase برای احراز هویت آپلود در Worker؛ اگر گرفته نشد null (Worker خودش تصمیم می‌گیرد). */
+    private suspend fun idTokenOrNull(): String? =
+        try {
+            AuthRepository.currentUser()?.getIdToken(false)?.await()?.token
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+
     /** یک بار تلاش مجدد فقط برای خطای شبکه (نه برای خطاهایی که خود سرور اعلام کرده). */
     private suspend fun postWithRetry(language: String, user: String, fileName: String, file: File): String {
         var last: IOException? = null
         repeat(2) { attempt ->
             try {
-                return post(language, user, fileName, file)
+                return post(language, user, fileName, file, idTokenOrNull())
             } catch (e: ServerRejected) {
                 throw e
             } catch (e: IOException) {
@@ -133,8 +144,9 @@ object GithubUploader {
     /** خطایی که سرور (Worker/گیت‌هاب) صریحاً اعلام کرده؛ تلاش دوباره فایده ندارد. */
     private class ServerRejected(msg: String) : IOException(msg)
 
-    private fun post(language: String, user: String, fileName: String, file: File): String {
+    private fun post(language: String, user: String, fileName: String, file: File, idToken: String?): String {
         val body = JsonObject().apply {
+            if (idToken != null) addProperty("idToken", idToken)
             addProperty("languageName", language)
             addProperty("userName", user)
             addProperty("fileName", fileName)
