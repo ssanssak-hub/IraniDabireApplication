@@ -15,7 +15,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * فایل‌های یادگیریِ دیگران در مخزن عمومی: فهرست (با فیلتر خط)، دانلود با سنجش هش و ادغام ایمن.
+ * فایل‌های یادگیریِ دیگران در مخزن عمومی: فهرست (با فیلتر خط)، دانلود روی گوشی، دانلود با سنجش هش و ادغام ایمن.
  * ادغام همیشه مبدأ را ثبت می‌کند و از «ادغام‌های من» قابل بازگردانی است.
  */
 class LearningBrowseActivity : BaseDictActivity() {
@@ -107,8 +107,10 @@ class LearningBrowseActivity : BaseDictActivity() {
             ),
             lp(3)
         )
+        // دانلود روی گوشی برای همهٔ فایل‌های فهرست (از جمله فایل خودِ کاربر)
+        c.addView(button("⬇️ دانلود فایل (ذخیره روی گوشی)", filled = !mine) { downloadFile(f) }, lp(8))
         if (!mine) {
-            c.addView(button("دانلود و ادغام", filled = true) { confirmMerge(f) }, lp(8))
+            c.addView(button("دانلود و ادغام در یادگیری من", filled = true) { confirmMerge(f) }, lp(4))
             c.addView(button("🚩 گزارش این فایل", filled = false) { reportDialog(f) }, lp(4))
         }
         if (isAdminUser) {
@@ -174,6 +176,23 @@ class LearningBrowseActivity : BaseDictActivity() {
             .setPositiveButton("ادغام کن") { _, _ -> merge(f) }
             .setNegativeButton("انصراف", null)
             .showStyled()
+    }
+
+    /** فایل را از گیت‌هاب می‌گیرد (با سنجش هش) و در «Download/DabireIrani» گوشی ذخیره می‌کند؛ ادغام نمی‌کند. */
+    private fun downloadFile(f: LearningFile) {
+        if (busy) return
+        busy = true
+        toast("در حال دانلود…")
+        lifecycleScope.launch {
+            try {
+                toast(LearningDownloads.saveToDevice(this@LearningBrowseActivity, f))
+                LearningDownloads.countOnce(this@LearningBrowseActivity, f)
+            } catch (e: Throwable) {
+                toast(e.message ?: "دانلود انجام نشد.")
+            } finally {
+                busy = false
+            }
+        }
     }
 
     private fun merge(f: LearningFile) {

@@ -14,7 +14,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * «فایل‌های یادگیری من» در مخزن عمومی گیت‌هاب: آپلود فایل تازه، به‌روزرسانی با یادگیری فعلی، حذف و کپی لینک.
+ * «فایل‌های یادگیری من» در مخزن عمومی گیت‌هاب: آپلود فایل تازه، دانلود روی گوشی، به‌روزرسانی با یادگیری فعلی، حذف و کپی لینک.
  * مسیر فایل: learningddatafiles/{آیدی-اختصاصی}-{uid8}/{خط}_{زبان}_{تاریخ-ساعت}.json
  */
 class LearningFilesActivity : BaseDictActivity() {
@@ -106,22 +106,46 @@ class LearningFilesActivity : BaseDictActivity() {
             c.addView(label("⚠️ این فایل به‌خاطر گزارش‌ها موقتاً پنهان است و ادمین بررسی می‌کند.", 12f), lp(4))
         }
 
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun add(b: android.widget.Button) {
+        fun newRow() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun LinearLayout.add(b: android.widget.Button) {
             b.textSize = 11.5f
             b.minWidth = 0; b.minimumWidth = 0
-            row.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(2); marginEnd = dp(2)
             })
         }
-        if (f.status == "active") add(button("به‌روزرسانی", filled = true) { confirmUpdate(f) })
-        add(button("کپی لینک", filled = false) {
+        // ردیف اول: دانلود روی گوشی + کپی لینک
+        val row1 = newRow()
+        row1.add(button("⬇️ دانلود", filled = true) { download(f) })
+        row1.add(button("کپی لینک", filled = false) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", f.rawUrl))
             toast("لینک فایل کپی شد.")
         })
-        add(button("حذف", filled = false) { confirmDelete(f) })
-        c.addView(row, lp(8))
+        c.addView(row1, lp(8))
+        // ردیف دوم: به‌روزرسانی و حذف
+        val row2 = newRow()
+        if (f.status == "active") row2.add(button("به‌روزرسانی", filled = false) { confirmUpdate(f) })
+        row2.add(button("حذف", filled = false) { confirmDelete(f) })
+        c.addView(row2, lp(2))
         return c
+    }
+
+    // ───────────────────────── دانلود روی گوشی ─────────────────────────
+
+    /** فایل را از گیت‌هاب می‌گیرد (با سنجش هش) و در «Download/DabireIrani» گوشی ذخیره می‌کند. */
+    private fun download(f: LearningFile) {
+        if (busy) return
+        setBusy(true)
+        toast("در حال دانلود…")
+        lifecycleScope.launch {
+            try {
+                toast(LearningDownloads.saveToDevice(this@LearningFilesActivity, f))
+            } catch (e: Throwable) {
+                toast(e.message ?: "دانلود انجام نشد.")
+            } finally {
+                setBusy(false)
+            }
+        }
     }
 
     // ───────────────────────── آپلود ─────────────────────────

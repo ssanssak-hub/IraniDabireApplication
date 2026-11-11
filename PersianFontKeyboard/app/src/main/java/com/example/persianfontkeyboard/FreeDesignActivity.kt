@@ -1657,7 +1657,7 @@ class FreeDesignActivity : AppCompatActivity() {
             it.kind != PenKind.ERASER && it.id.startsWith("anim_") && !it.id.startsWith("anim_3d_")
         }
         PenStripFilter.PEN3D -> FreeDesignPens.all.filter { it.id.startsWith("anim_3d_") }
-        // ★ ده قلم سه‌بعدیِ ثابت (ماژیک، خوشنویسی، روغنی، آبرنگ، پیکسلی، مداد، مدادشمعی، اسپری، دودل‌ها)
+        // ★ قلم‌های سه‌بعدیِ ثابت (قلم‌های Paint 3D و دوازده قلم طراحی و نقاشی: ذغال، پاستل، مرکب، کاردک، ...)
         PenStripFilter.PEN3D_STATIC -> FreeDesignPens.all.filter { FreeDesignPens3DStatic.has(it.id) }
         PenStripFilter.NONE -> emptyList()
     }
@@ -1672,7 +1672,8 @@ class FreeDesignActivity : AppCompatActivity() {
             PenStripFilter.PEN3D_STATIC -> "قلم سه‌بعدی ثابت"
             PenStripFilter.NONE -> return
         }
-        Toast.makeText(this, "${faCount(n)} $label", Toast.LENGTH_SHORT).show()
+        val hint = if (filter == PenStripFilter.PEN3D_STATIC) "\nاگر خواستید، رنگ را از آیکون «رنگ قلم» تعیین کنید" else ""
+        Toast.makeText(this, "${faCount(n)} $label$hint", Toast.LENGTH_SHORT).show()
     }
 
     /** ★ نوار قلم را بر اساس فیلتر جاری می‌سازد. */
@@ -1730,8 +1731,35 @@ class FreeDesignActivity : AppCompatActivity() {
 
     // ---------- ★ قلم‌های سه‌بعدی ثابت ----------
 
-    /** پیش‌نمایش بدون حرکت برای ده قلم سه‌بعدیِ ثابت (یک‌بار رسم می‌شود). */
+    /**
+     * ★ رنگ پیش‌نمایش قلم‌های سه‌بعدیِ ثابت: اگر کاربر از آیکون «رنگ قلم» رنگی انتخاب کرده باشد
+     * همان رنگ (برای گرادیان/پالت، رنگ اول)، وگرنه null = رنگ پیش‌فرضِ خود هر قلم.
+     */
+    private fun staticPreviewColor(): Int? =
+        if (canvas.useDefaultPenStyle) null else canvas.penStyle.firstColor()
+
+    /** کلید رنگِ آخرین پیش‌نمایش‌های رسم‌شده؛ برای اینکه فقط وقتی رنگ عوض شد دوباره رسم کنیم. */
+    private var staticPreviewKey: Long = -1L
+
+    private fun staticPreviewKeyNow(): Long {
+        val c = staticPreviewColor() ?: return 0L
+        return (1L shl 32) or (c.toLong() and 0xFFFFFFFFL)
+    }
+
+    /** ★ با تغییر «رنگ قلم»، پیش‌نمایش قلم‌های سه‌بعدیِ ثابت در نوار قلم هم با رنگ تازه رسم می‌شود. */
+    private fun refreshStaticPenPreviews() {
+        if (penStripFilter != PenStripFilter.PEN3D_STATIC) return
+        if (staticPreviewKeyNow() == staticPreviewKey) return
+        for ((id, pair) in penViews) {
+            if (!FreeDesignPens3DStatic.has(id)) continue
+            pair.second.setImageBitmap(renderStatic3DPreview(FreeDesignPens.byId(id)))
+            pair.second.invalidate()
+        }
+    }
+
+    /** پیش‌نمایش بدون حرکت برای قلم‌های سه‌بعدیِ ثابت (یک‌بار رسم می‌شود). */
     private fun renderStatic3DPreview(pen: DesignPen): Bitmap {
+        staticPreviewKey = staticPreviewKeyNow()
         val w = dp(72)
         val h = dp(64)
         var bmp = pen3dBitmaps[pen.id]
@@ -1753,7 +1781,7 @@ class FreeDesignActivity : AppCompatActivity() {
             strokeWidth = dp(2).toFloat()
             color = PEN3D_STATIC_FRAME_COLOR
         })
-        FreeDesignPens3DStatic.renderPreview(c, pen, w.toFloat(), h.toFloat())
+        FreeDesignPens3DStatic.renderPreview(c, pen, w.toFloat(), h.toFloat(), staticPreviewColor())
         val badgeR = dp(7).toFloat()
         val bx = w - badgeR - dp(3).toFloat()
         val by = badgeR + dp(3).toFloat()
@@ -2613,6 +2641,8 @@ class FreeDesignActivity : AppCompatActivity() {
         ) { pickBackground() }
         iconBtn(FreeDesignIcons.Icon.SAVE_IMAGE, "ذخیرهٔ ثابت (تصویر)") { saveStatic() }
         iconBtn(FreeDesignIcons.Icon.SAVE_ANIM, "ذخیرهٔ متحرک") { saveAnimated() }
+        // ★ اگر رنگ قلم عوض شده باشد، پیش‌نمایش قلم‌های سه‌بعدیِ ثابت هم با همان رنگ تازه می‌شود
+        refreshStaticPenPreviews()
     }
 
     private fun speedLabel(): String = when {
