@@ -70,7 +70,8 @@ object FreeDesignBackgroundPresets {
         Preset("nebula_gold", "سحابی طلایی"),
         Preset("rose_constellation", "صورت فلکی رز"),
         Preset("turquoise_sunrise", "طلوع فیروزه‌ای")
-    ) + FreeDesignBackgroundPresetsMore.presets + FreeDesignBackgroundPresetsExtra.presets
+    ) + FreeDesignBackgroundPresetsMore.presets + FreeDesignBackgroundPresetsExtra.presets +
+        FreeDesignBackgroundPresetsArt.presets
 
     fun title(id: String?): String =
         all.firstOrNull { it.id == id }?.title ?: "پس‌زمینه"
@@ -124,7 +125,8 @@ object FreeDesignBackgroundPresets {
             "pearl_wave" -> pearlWave(canvas, w, h, a)
             "terracotta" -> terracotta(canvas, w, h, a)
             else -> return FreeDesignBackgroundPresetsMore.draw(canvas, w, h, id, a) ||
-                FreeDesignBackgroundPresetsExtra.draw(canvas, w, h, id, a)
+                FreeDesignBackgroundPresetsExtra.draw(canvas, w, h, id, a) ||
+                FreeDesignBackgroundPresetsArt.draw(canvas, w, h, id, a)
         }
         return true
     }
