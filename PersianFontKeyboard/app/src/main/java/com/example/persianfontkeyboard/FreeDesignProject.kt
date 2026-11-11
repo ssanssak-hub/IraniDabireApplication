@@ -203,6 +203,7 @@ object FreeDesignProject {
             put("color", s.color); put("stroke", r4(s.strokeWidth / w))
             put("alpha", s.alpha); put("layer", s.layerId); put("filled", s.filled)
             put("visible", s.visible); put("locked", s.locked); put("link", s.link)
+            put("relief3d", s.relief3d)
         })
         root.put("shapes", shapes)
 
@@ -471,7 +472,7 @@ object FreeDesignProject {
                     o.optInt("color", Color.BLACK), (o.optDouble("stroke", .02) * savedW).toFloat(),
                     o.optInt("alpha", 255), o.optInt("layer", 0), o.optBoolean("filled", false),
                     o.optBoolean("visible", true), o.optBoolean("locked", false),
-                    o.optInt("link", 0)))
+                    o.optInt("link", 0), relief3d = o.optBoolean("relief3d", false)))
             }
         }
         // شمارندهٔ شناسه برای اشیای جدید

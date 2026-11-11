@@ -2315,11 +2315,26 @@ class FreeDesignActivity : AppCompatActivity() {
             }.setNegativeButton("بستن", null).showStyled()
     }
 
-    private fun showShapeTools() {
+    /**
+     * فهرست شکل و خط. هر ۳۰ شکل دو نسخه دارد: تخت و سه‌بعدی؛ اولین آیتم فهرست بین این دو جابه‌جا می‌شود.
+     * شکل سه‌بعدی همان مسیر شکل تخت را دارد ولی حجم می‌گیرد ([FreeDesignShapes3D]).
+     */
+    private fun showShapeTools(threeD: Boolean = canvas.shape3d) {
         val menu = FreeDesignShapePaths.menu
-        val items = menu.map { it.second }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("شکل و خط (${menu.size} شکل)").setItems(items) { _, which ->
-            val type = menu[which].first
+        val items = ArrayList<String>(menu.size + 1)
+        items.add(
+            if (threeD) "◀ شکل‌های تخت (${faCount(menu.size)} شکل)"
+            else "▶ شکل‌های سه‌بعدی (${faCount(menu.size)} شکل)"
+        )
+        for (m in menu) items.add(if (threeD) "سه‌بعدی: ${m.second}" else m.second)
+        val title = if (threeD) "شکل و خط سه‌بعدی (${faCount(menu.size)} شکل)" else "شکل و خط (${faCount(menu.size)} شکل)"
+        AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, which ->
+            if (which == 0) {
+                showShapeTools(!threeD)
+                return@setItems
+            }
+            val type = menu[which - 1].first
+            canvas.shape3d = threeD
             canvas.tool = when (type) {
                 FreeDesignShapeType.LINE -> FreeDesignCanvasView.Tool.LINE
                 FreeDesignShapeType.RECTANGLE -> FreeDesignCanvasView.Tool.RECTANGLE
@@ -2327,7 +2342,11 @@ class FreeDesignActivity : AppCompatActivity() {
                 FreeDesignShapeType.ARROW -> FreeDesignCanvasView.Tool.ARROW
                 else -> { canvas.shapeType = type; FreeDesignCanvasView.Tool.SHAPE }
             }
-            Toast.makeText(this, "شکل را روی بوم بکشید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                if (threeD) "شکل سه‌بعدی را روی بوم بکشید" else "شکل را روی بوم بکشید",
+                Toast.LENGTH_SHORT
+            ).show()
             buildActions()
         }.showStyled()
     }

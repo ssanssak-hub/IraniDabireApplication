@@ -19,6 +19,7 @@ data class MenuEffect(val id: String, val title: String, val group: String)
  *
  *  ▪ «جلوه‌های متنی ثابت»  → سایه، درخشش، برجسته و … روی خود حروف.
  *  ▪ «قلم‌های ثابت طراحی آزاد» → قلم انتخابی زیر هر آیتم کشیده می‌شود.
+ *  ▪ «قلم‌های سه‌بعدی ثابت» → قلم‌های سه‌بعدیِ بدون حرکت (۴۰ قلم)، در گروه جدا زیر قلم‌های ثابت.
  *
  *  ▪ «قلم‌های متحرک طراحی آزاد» → قلم متحرک زیر هر آیتم (فقط منوی متحرک).
  *  ▪ «افکت‌های زیرنویس فیلم» → همان افکت‌های ساخت زیرنویس و نوشتن متن روی فیلم، روی متن آیتم‌ها (فقط منوی متحرک).
@@ -27,6 +28,7 @@ object MainMenuEffects {
 
     const val GROUP_TEXT = "جلوه‌های متنی ثابت"
     const val GROUP_STATIC_PEN = "قلم‌های ثابت طراحی آزاد"
+    const val GROUP_STATIC_3D_PEN = "قلم‌های سه‌بعدی ثابت طراحی آزاد"
     const val GROUP_ANIM_PEN = "قلم‌های متحرک طراحی آزاد"
     const val GROUP_SUBTITLE = "افکت‌های زیرنویس و متن روی فیلم"
 
@@ -56,10 +58,18 @@ object MainMenuEffects {
         return FreeDesignPens.all.filter { it.kind != PenKind.ERASER && !it.id.startsWith("anim_") }
     }
 
-    fun penEffects(context: Context): List<MenuEffect> =
-        staticPens(context).map {
+    /**
+     * قلم‌های ثابت منو: اول قلم‌های ثابت معمولی، بعد قلم‌های سه‌بعدیِ ثابت (شناسهٔ 3d_) در گروه جدا.
+     * قلم سه‌بعدیِ تازه‌ای که به [FreeDesignPens3DStatic] اضافه شود خودکار اینجا هم می‌آید.
+     */
+    fun penEffects(context: Context): List<MenuEffect> {
+        val (solid3d, flat) = staticPens(context).partition { FreeDesignPens3DStatic.has(it.id) }
+        return flat.map {
             MenuEffect(MainMenuSettings.PREFIX_PEN + it.id, it.title, GROUP_STATIC_PEN)
+        } + solid3d.map {
+            MenuEffect(MainMenuSettings.PREFIX_PEN + it.id, it.title, GROUP_STATIC_3D_PEN)
         }
+    }
 
     fun animatedPenEffects(context: Context): List<MenuEffect> {
         FreeDesignPens.initialize(context)

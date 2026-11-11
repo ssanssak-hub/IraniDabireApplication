@@ -47,6 +47,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     /** شکلِ انتخاب‌شده وقتی ابزار SHAPE فعال است (مثلث، ستاره، سهمی و...). */
     var shapeType: FreeDesignShapeType = FreeDesignShapeType.TRIANGLE
 
+    /** اگر true باشد شکل/خطِ بعدی که کشیده می‌شود سه‌بعدی است (خط، مستطیل، بیضی، پیکان و همهٔ شکل‌های SHAPE). */
+    var shape3d: Boolean = false
+
     /** پیام کوتاه برای کاربر (از ابزار برش و اتصال). */
     var onMessage: ((String) -> Unit)? = null
 
@@ -915,7 +918,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         shapes.add(FreeDesignShape(
             id, type, x1, y1, x2, y2,
             if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor(),
-            penSize, penAlpha, activeLayerId
+            penSize, penAlpha, activeLayerId, relief3d = shape3d
         ))
         invalidate()
         onStrokesChanged?.invoke()
@@ -1399,7 +1402,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val color = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor()
         val tmp = FreeDesignShape(
             -1L, type, shapeStartX, shapeStartY, shapeCurX, shapeCurY,
-            color, penSize, (penAlpha * 0.7f).toInt().coerceIn(40, 255), activeLayerId
+            color, penSize, (penAlpha * 0.7f).toInt().coerceIn(40, 255), activeLayerId, relief3d = shape3d
         )
         drawShapes(canvas, width, height, listOf(tmp))
     }
@@ -1872,6 +1875,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun drawShapes(canvas: Canvas, w: Int, h: Int, list: List<FreeDesignShape> = shapes) {
         for (s in list) {
             if (!s.visible || !isLayerVisible(s.layerId)) continue
+            if (s.relief3d) { FreeDesignShapes3D.draw(canvas, s); continue }
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = s.color; alpha = s.alpha
                 style = if (s.filled) Paint.Style.FILL else Paint.Style.STROKE

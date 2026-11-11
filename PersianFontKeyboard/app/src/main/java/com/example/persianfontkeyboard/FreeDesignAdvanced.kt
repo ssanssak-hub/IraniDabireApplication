@@ -52,7 +52,9 @@ data class FreeDesignShape(
     var filled: Boolean = false,
     var visible: Boolean = true,
     var locked: Boolean = false,
-    var link: Int = 0
+    var link: Int = 0,
+    /** اگر true باشد شکل به‌صورت سه‌بعدی (جسم اکسترودشده یا لولهٔ براق) رسم می‌شود ([FreeDesignShapes3D]). */
+    var relief3d: Boolean = false
 )
 
 data class FreeDesignLayer(
