@@ -193,6 +193,16 @@ object Mini3D {
     /** مرکز (x، y) کل ضربه هنگام چرخش؛ تا تکه‌های رنگیِ یک ضربه (گرادیان/پالت) دور یک مرکز بچرخند. */
     val rotCenter = ThreadLocal<FloatArray?>()
 
+    /**
+     * دریافت‌کنندهٔ وجه‌های مش هنگام ساخت مدل چاپ سه‌بعدی ([FreeDesign3DPrint]).
+     * رسم معمولی هیچ تغییری نمی‌کند؛ فقط اگر در همان نخ ست شده باشد، هر وجه (مختصات صفحه، عمق، مقیاس) را هم گزارش می‌دهد.
+     */
+    interface MeshRecorder {
+        fun onFace(px: FloatArray, py: FloatArray, tz: FloatArray, scale: Float, face: IntArray)
+    }
+
+    val recorder = ThreadLocal<MeshRecorder?>()
+
     // نور از بالا-چپ-جلو
     private const val LX = -0.45f
     private const val LY = 0.65f
@@ -237,6 +247,10 @@ object Mini3D {
             val persp = 1f / (1f - fz * 0.16f).coerceAtLeast(0.35f)
             px[i] = cx + fx * scale * persp
             py[i] = cy - fy * scale * persp
+        }
+        val rec = recorder.get()
+        if (rec != null && alpha >= 20) {
+            for (f in m.faces) if (f.size >= 3) rec.onFace(px, py, tz, scale, f)
         }
         val nf = m.faces.size
         val zAvg = FloatArray(nf)

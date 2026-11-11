@@ -3157,6 +3157,42 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun printDesign() {
         if (!canvasReady()) return
         stopPlay()
+        AlertDialog.Builder(this)
+            .setTitle("چاپ طراحی")
+            .setItems(arrayOf("چاپ روی کاغذ (دوبعدی)", "چاپ سه‌بعدی (ساخت مدل STL و ارسال به سامانهٔ چاپ)")) { _, which ->
+                if (which == 0) printDesign2D() else printDesign3D()
+            }
+            .showStyled()
+    }
+
+    /** مدل STL قابل‌چاپ از همین طراحی (قلم‌های سه‌بعدی ثابت و متحرک) می‌سازد و سامانهٔ چاپ سه‌بعدی را باز می‌کند. */
+    private fun printDesign3D() {
+        if (!canvasReady()) return
+        val loading = progress("در حال ساخت مدل سه‌بعدی…")
+        thread {
+            try {
+                val r = FreeDesign3DPrint.export(this, canvas)
+                runOnUiThread {
+                    loading.dismiss()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val size = String.format(java.util.Locale.US, "%.0f×%.0f×%.1f", r.widthMm, r.depthMm, r.heightMm)
+                    Toast.makeText(
+                        this,
+                        (if (r.watertight) "مدل سالم و قابل‌چاپ ساخته شد" else "مدل ساخته شد؛ پیش از چاپ در سامانه «تعمیر مش» را بزنید") +
+                            " ($size mm)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    com.example.persianfontkeyboard.print.PrintHelper.openModel3D(this, r.file, "طراحی آزاد")
+                }
+            } catch (e: Throwable) {
+                runOnUiThread { exportFailed(loading, e.message ?: "ساخت مدل سه‌بعدی ناموفق بود") }
+            }
+        }
+    }
+
+    private fun printDesign2D() {
+        if (!canvasReady()) return
+        stopPlay()
         val loading = progress("در حال آماده‌سازی چاپ…")
         thread {
             try {

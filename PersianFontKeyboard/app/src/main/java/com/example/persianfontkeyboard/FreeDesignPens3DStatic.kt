@@ -14,7 +14,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * ۴۰ قلم سه‌بعدیِ «ثابت» (شناسه‌ها با 3d_ شروع می‌شوند و نوع آن‌ها PenKind.P3D_GEN است).
+ * ۵۰ قلم سه‌بعدیِ «ثابت» (شناسه‌ها با 3d_ شروع می‌شوند و نوع آن‌ها PenKind.P3D_GEN است).
  *
  * مجموعهٔ قلم‌های Paint 3D قدیمی:
  *  ماژیک، قلم خوشنویسی، قلم‌موی روغنی، آبرنگ، قلم پیکسلی، مداد، مدادشمعی، اسپری
@@ -28,6 +28,10 @@ import kotlin.math.sqrt
  * ده قلم تازهٔ دیگر برای طراحی و نقاشی:
  *  کنته سپیا، گواش مات، قلم‌موی بادبزنی، غلتک نقاشی، مداد رنگی چوبی، رنگ چکه‌ای،
  *  رنگ روغن ضخیم (امپاستو)، ورق طلا، اسفنج رنگ و قلم نی.
+ *
+ * ده قلم تازهٔ دیگر:
+ *  پنج قلم طراحی و نقاشی: قلم‌موی چینی (سومی‌ای)، گرافیت نرم، موزاییک نقاشی، کلاژ کاغذی و شیشهٔ رنگی؛
+ *  پنج قلم سه‌بعدیِ معروف: 3Doodler (قلم چاپ سه‌بعدی)، خاک رس زی‌براش (Clay)، مار و سیم‌ومهرهٔ تیلت‌براش و لوپلی (Low Poly).
  *
  * هر قلم از مش‌های واقعی [Mini3D] ساخته می‌شود (نورپردازی، براقیت و عمق)، ولی هیچ حرکتی ندارد:
  * همهٔ شکل‌ها قطعی‌اند (بدون Random و بدون ساعت انیمیشن)، پس هر بار که ضربه دوباره کشیده شود
@@ -93,6 +97,18 @@ object FreeDesignPens3DStatic {
     private const val V_SPONGE = 38
     private const val V_REED = 39
 
+    // ---- ده قلم تازه: ۵ قلم طراحی و نقاشی + ۵ قلم سه‌بعدیِ معروف
+    private const val V_SUMI = 40
+    private const val V_GRAPHITE = 41
+    private const val V_MOSAIC = 42
+    private const val V_COLLAGE = 43
+    private const val V_STAINED = 44
+    private const val V_DOODLER = 45
+    private const val V_CLAY = 46
+    private const val V_SNAKE = 47
+    private const val V_WIREBEAD = 48
+    private const val V_LOWPOLY = 49
+
     /** مش کمکی (فقط داخلی): دستهٔ باریک قلم برداری؛ در فهرست قلم‌ها نیست. */
     private const val V_HANDLE = 100
 
@@ -145,7 +161,19 @@ object FreeDesignPens3DStatic {
         sp("impasto", "رنگ روغن ضخیم", 0xFFAD1457, V_IMPASTO),
         sp("goldleaf", "ورق طلا", 0xFFFFC107, V_GOLDLEAF),
         sp("sponge", "اسفنج رنگ", 0xFF7986CB, V_SPONGE),
-        sp("reed", "قلم نی", 0xFF8D6E63, V_REED)
+        sp("reed", "قلم نی", 0xFF8D6E63, V_REED),
+        // ---- پنج قلم تازهٔ طراحی و نقاشی
+        sp("sumi", "قلم‌موی چینی (سومی‌ای)", 0xFF212121, V_SUMI),
+        sp("graphite", "گرافیت نرم 6B", 0xFF455A64, V_GRAPHITE),
+        sp("mosaic", "موزاییک نقاشی", 0xFF00838F, V_MOSAIC),
+        sp("collage", "کلاژ کاغذی", 0xFFEF5350, V_COLLAGE),
+        sp("stainedglass", "شیشهٔ رنگی (ویترای)", 0xFF7B1FA2, V_STAINED),
+        // ---- پنج قلم سه‌بعدیِ معروف
+        sp("doodler3d", "قلم 3Doodler (چاپ سه‌بعدی)", 0xFF00C853, V_DOODLER),
+        sp("claybuild", "خاک رس زی‌براش (ZBrush Clay)", 0xFFB5651D, V_CLAY),
+        sp("snake", "مار تیلت‌براش (Tilt Brush Snake)", 0xFF26A69A, V_SNAKE),
+        sp("wirebead", "سیم و مهره تیلت‌براش (Wire)", 0xFFFFA000, V_WIREBEAD),
+        sp("lowpoly", "لوپلی (Low Poly)", 0xFF42A5F5, V_LOWPOLY)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -276,6 +304,31 @@ object FreeDesignPens3DStatic {
             intArrayOf(0, 0, 0xFF4E342E.toInt(), 0xFF4E342E.toInt(), 0xFF4E342E.toInt(), 0,
                 0xFF4E342E.toInt(), 0xFF4E342E.toInt(), 0xFF4E342E.toInt(), 0, 0), 8
         )
+        // ---- ده قلم تازه
+        // سر قلم‌موی چینی: قطرهٔ کشیده با شکم پهن
+        V_SUMI -> Mini3D.lathe(
+            floatArrayOf(0f, -0.62f, 0.1f, -0.5f, 0.3f, -0.15f, 0.3f, 0.1f, 0.14f, 0.4f, 0f, 0.62f), NO, 8
+        )
+        // لکهٔ گرافیت: تختهٔ بسیار نازک
+        V_GRAPHITE -> Mini3D.box(1f, 0.05f, 0.55f)
+        // کاشی موزاییک: مکعب‌مستطیل کم‌ضخامت
+        V_MOSAIC -> Mini3D.box(1f, 1f, 0.3f)
+        // تکهٔ کاغذ: قرص پنج‌ضلعی نازک
+        V_COLLAGE -> Mini3D.lathe(floatArrayOf(0f, 0.03f, 0.55f, 0.03f, 0.55f, -0.03f, 0f, -0.03f), NO, 5)
+        // تکهٔ شیشه: عدسی شش‌ضلعی
+        V_STAINED -> Mini3D.lathe(floatArrayOf(0f, 0.12f, 0.55f, 0.06f, 0.55f, -0.06f, 0f, -0.12f), NO, 6)
+        // قطعهٔ رشتهٔ پلاستیکی 3Doodler: استوانهٔ سر گرد
+        V_DOODLER -> Mini3D.lathe(
+            floatArrayOf(0f, -0.55f, 0.2f, -0.5f, 0.26f, -0.3f, 0.26f, 0.3f, 0.2f, 0.5f, 0f, 0.55f), NO, 8
+        )
+        // رشتهٔ خاک رس: کرهٔ کشیده و له‌شده
+        V_CLAY -> Mini3D.sphere(1f, 0f, 8).moved(sx = 1.5f, sy = 0.55f, sz = 0.9f)
+        // فلس مار: سپر شش‌ضلعی کم‌ارتفاع
+        V_SNAKE -> Mini3D.lathe(floatArrayOf(0f, 0.22f, 0.5f, 0.05f, 0.5f, -0.05f, 0f, -0.05f), NO, 6)
+        // قطعهٔ سیم: میلهٔ باریک
+        V_WIREBEAD -> Mini3D.lathe(floatArrayOf(0f, -0.5f, 0.07f, -0.5f, 0.07f, 0.5f, 0f, 0.5f), NO, 6)
+        // بلور لوپلی: منشور پنج‌وجهی تیز
+        V_LOWPOLY -> Mini3D.lathe(floatArrayOf(0f, -0.75f, 0.5f, -0.15f, 0.4f, 0.3f, 0f, 0.75f), NO, 5)
         // دستهٔ باریک نقطهٔ لنگر
         V_HANDLE -> Mini3D.lathe(floatArrayOf(0f, -0.5f, 0.025f, -0.5f, 0.025f, 0.5f, 0f, 0.5f), NO, 5)
         // گوی باد‌کرده
@@ -424,6 +477,16 @@ object FreeDesignPens3DStatic {
             V_GOLDLEAF -> goldLeaf(out, pts, color, s, alpha)
             V_SPONGE -> sponge(out, pts, color, s, alpha)
             V_REED -> reed(out, pts, color, s, alpha)
+            V_SUMI -> sumi(out, pts, color, s, alpha)
+            V_GRAPHITE -> graphite(out, pts, color, s, alpha)
+            V_MOSAIC -> mosaic(out, pts, color, s, alpha)
+            V_COLLAGE -> collage(out, pts, color, s, alpha)
+            V_STAINED -> stainedGlass(out, pts, color, s, alpha)
+            V_DOODLER -> doodler3d(out, pts, color, s, alpha)
+            V_CLAY -> clayBuild(out, pts, color, s, alpha)
+            V_SNAKE -> snakeScales(out, pts, color, s, alpha)
+            V_WIREBEAD -> wireBead(out, pts, color, s, alpha)
+            V_LOWPOLY -> lowPoly(out, pts, color, s, alpha)
             else -> soft(out, pts, color, s, alpha)
         }
         render(canvas, pts, out, shadow)
@@ -1251,6 +1314,238 @@ object FreeDesignPens3DStatic {
         return (a * 0.08f).toInt()
     }
 
+    // ---------------------------------------------------------------- ده قلم تازه
+
+    /** قلم‌موی چینی (سومی‌ای): ضربهٔ مرکبی که وسطش پهن و دو سرش باریک است، با دو رشتهٔ مو. */
+    private fun sumi(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_SUMI)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.3f, 190))
+        val pi = PI.toFloat()
+        val n = fr.size
+        for ((i, f) in fr.withIndex()) {
+            val u = if (n <= 1) 0.5f else i / (n - 1).toFloat()
+            val taper = sin(u * pi).coerceAtLeast(0.18f)
+            val nx = -sin(f.ang)
+            val ny = cos(f.ang)
+            for (k in 0..1) {
+                val idx = i * 2 + k
+                val off = (if (k == 0) 0f else (hr(idx, 1) - 0.5f) * s * 0.5f * taper)
+                val sc = s * 1.25f * taper * (if (k == 0) 1f else 0.6f) * (0.88f + 0.24f * hr(idx, 2))
+                out.add(
+                    Stamp(
+                        f.x + nx * off, f.y + ny * off, 0f, m,
+                        0f, 0.35f, -f.ang - pi / 2f,
+                        sc, shade(color, 0.72f + 0.28f * hr(idx, 3)), a, 0.5f, if (k == 0) s * 0.4f else 0f
+                    )
+                )
+            }
+        }
+        return (a * 0.04f).toInt()
+    }
+
+    /** گرافیت نرم 6B: لکه‌های نازک و کم‌رنگ که روی هم سایه‌روشن می‌سازند. */
+    private fun graphite(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_GRAPHITE)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.3f, 160))
+        for ((i, f) in fr.withIndex()) {
+            val nx = -sin(f.ang)
+            val ny = cos(f.ang)
+            for (k in 0..2) {
+                val idx = i * 3 + k
+                val off = (hr(idx, 1) - 0.5f) * s * 1.1f
+                out.add(
+                    Stamp(
+                        f.x + nx * off, f.y + ny * off, 0f, m,
+                        0f, 1.25f, -f.ang + (hr(idx, 2) - 0.5f) * 0.4f,
+                        s * (0.6f + 0.5f * hr(idx, 3)), shade(color, 0.75f + 0.35f * hr(idx, 4), 0.9f),
+                        (a * (0.25f + 0.25f * hr(idx, 5))).toInt(), 0.2f, 0f
+                    )
+                )
+            }
+        }
+        return 0
+    }
+
+    /** موزاییک نقاشی: کاشی‌های کوچک روی شبکه، با لرزش و تغییر رنگ کم؛ فاصلهٔ بین کاشی‌ها دیده می‌شود. */
+    private fun mosaic(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_MOSAIC)
+        val cell = max(s * 0.9f, 7f)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, cell * 0.5f, 400))
+        val seen = HashSet<Long>()
+        for (f in fr) {
+            val gx = floor(f.x / cell + 0.5f).toInt()
+            val gy = floor(f.y / cell + 0.5f).toInt()
+            val key = gx.toLong() * 100003L + gy.toLong()
+            if (!seen.add(key)) continue
+            val kk = gx * 31 + gy
+            val px = gx * cell + (hr(kk, 1) - 0.5f) * cell * 0.12f
+            val py = gy * cell + (hr(kk, 2) - 0.5f) * cell * 0.12f
+            val c = hueShift(shade(color, 0.8f + 0.35f * hr(kk, 3)), (hr(kk, 4) - 0.5f) * 30f)
+            out.add(Stamp(px, py, py * 0.001f, m, 0f, 0.35f, (hr(kk, 5) - 0.5f) * 0.3f, cell * 0.9f, c, a, 0.55f, cell * 0.35f))
+        }
+        return (a * 0.1f).toInt()
+    }
+
+    /** کلاژ کاغذی: تکه‌کاغذ‌های پنج‌ضلعی با رنگ‌های نزدیک که روی هم ریخته‌اند. */
+    private fun collage(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_COLLAGE)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.45f, 120))
+        val twoPi = 2f * PI.toFloat()
+        for ((i, f) in fr.withIndex()) {
+            for (k in 0..1) {
+                val idx = i * 2 + k
+                val ang = hr(idx, 1) * twoPi
+                val rr = s * 0.5f * sqrt(hr(idx, 2))
+                out.add(
+                    Stamp(
+                        f.x + cos(ang) * rr, f.y + sin(ang) * rr, idx * 0.001f, m,
+                        hr(idx, 3) * twoPi, 1.35f + (hr(idx, 4) - 0.5f) * 0.2f, hr(idx, 5) * twoPi,
+                        s * (0.55f + 0.5f * hr(idx, 6)),
+                        hueShift(shade(color, 0.85f + 0.3f * hr(idx, 7)), (hr(idx, 8) - 0.5f) * 70f),
+                        a, 0.1f, s * 0.3f
+                    )
+                )
+            }
+        }
+        return (a * 0.05f).toInt()
+    }
+
+    /** شیشهٔ رنگی (ویترای): عدسی‌های شش‌ضلعیِ براق با حاشیهٔ تیرهٔ سرب. */
+    private fun stainedGlass(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_STAINED)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.55f, 130))
+        val pi = PI.toFloat()
+        val lead = 0xFF263238.toInt()
+        for ((i, f) in fr.withIndex()) {
+            val spin = hr(i, 1) * pi / 3f
+            val roll = hr(i, 2) * pi
+            out.add(Stamp(f.x, f.y, -0.01f, m, spin, 1.1f, roll, s * 0.8f, lead, a, 0.4f, s * 0.35f))
+            out.add(
+                Stamp(
+                    f.x, f.y, 0.01f, m, spin, 1.1f, roll, s * 0.66f,
+                    hueShift(shade(color, 0.9f + 0.2f * hr(i, 3)), ((i % 5) - 2) * 18f),
+                    (a * 0.85f).toInt(), 0.95f, 0f
+                )
+            )
+        }
+        return (a * 0.05f).toInt()
+    }
+
+    /** قلم 3Doodler: یک رشتهٔ پلاستیکیِ موج‌دار که از نازل بیرون می‌آید و لایه‌لایه روی هم می‌نشیند. */
+    private fun doodler3d(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_DOODLER)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.34f, 170))
+        val pi = PI.toFloat()
+        for (f in fr) {
+            val nx = -sin(f.ang)
+            val ny = cos(f.ang)
+            val w = f.dist / (s * 1.6f)
+            val off = sin(w) * s * 0.28f
+            out.add(
+                Stamp(
+                    f.x + nx * off, f.y + ny * off, 0f, m,
+                    0f, 0.3f, -f.ang - pi / 2f + cos(w) * 0.45f,
+                    s * 0.95f, shade(color, 0.92f + 0.12f * sin(f.dist / (s * 0.7f))), a, 0.8f, s * 0.4f
+                )
+            )
+        }
+        return (a * 0.08f).toInt()
+    }
+
+    /** خاک رس زی‌براش (Clay Buildup): نوارهای پهن و مات خاک رس که دو ردیف روی هم انباشته می‌شوند. */
+    private fun clayBuild(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_CLAY)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.4f, 150))
+        for ((i, f) in fr.withIndex()) {
+            val nx = -sin(f.ang)
+            val ny = cos(f.ang)
+            for (k in 0..1) {
+                val idx = i * 2 + k
+                val off = (k - 0.5f) * s * 0.5f + (hr(idx, 1) - 0.5f) * s * 0.15f
+                out.add(
+                    Stamp(
+                        f.x + nx * off, f.y + ny * off, 0f, m,
+                        0f, 0.4f, -f.ang + (hr(idx, 2) - 0.5f) * 0.25f,
+                        s * 0.62f, shade(color, 0.82f + 0.3f * hr(idx, 3), 0.9f), a, 0.15f, s * 0.5f
+                    )
+                )
+            }
+        }
+        return (a * 0.06f).toInt()
+    }
+
+    /** مار تیلت‌براش: سه ردیف فلس شش‌ضلعیِ براق که نیم‌گام جابه‌جا شده‌اند و رنگشان کمی می‌چرخد. */
+    private fun snakeScales(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_SNAKE)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.5f, 120))
+        val pi = PI.toFloat()
+        for ((i, f) in fr.withIndex()) {
+            val nx = -sin(f.ang)
+            val ny = cos(f.ang)
+            for (k in -1..1) {
+                val off = k * s * 0.55f + (if (i % 2 == 0) 0f else s * 0.27f)
+                val idx = i * 3 + (k + 1)
+                out.add(
+                    Stamp(
+                        f.x + nx * off, f.y + ny * off, i * 0.01f, m,
+                        0f, 0.95f, -f.ang - pi / 2f,
+                        s * 0.62f, hueShift(shade(color, 0.8f + 0.3f * hr(idx, 1)), k * 14f), a, 0.8f, s * 0.3f
+                    )
+                )
+            }
+        }
+        return (a * 0.05f).toInt()
+    }
+
+    /** سیم و مهرهٔ تیلت‌براش: سیم نازکِ پیوسته و مهره‌های درشت و براق در فاصله‌های منظم. */
+    private fun wireBead(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val wire = mesh(V_WIREBEAD)
+        val bead = mesh(V_BEADS)
+        val pi = PI.toFloat()
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.45f, 200))
+        for ((i, f) in fr.withIndex()) {
+            out.add(
+                Stamp(
+                    f.x, f.y, 0f, wire, 0f, 0.3f, -f.ang - pi / 2f,
+                    s * 1.25f, shade(color, 0.85f + 0.15f * sin(i * 0.9f)), a, 0.9f, 0f
+                )
+            )
+        }
+        val fb = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 2.4f, 40))
+        for ((i, f) in fb.withIndex()) {
+            out.add(
+                Stamp(
+                    f.x, f.y, 1f, bead, 0f, 0.3f, 0f,
+                    s * 0.5f, hueShift(color, 40f + i * 20f), a, 0.95f, s * 0.4f
+                )
+            )
+        }
+        return (a * 0.05f).toInt()
+    }
+
+    /** لوپلی: بلورهای پنج‌وجهیِ تیز با زاویه‌های مختلف و سایه‌روشن تخت. */
+    private fun lowPoly(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = mesh(V_LOWPOLY)
+        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.5f, 120))
+        val twoPi = 2f * PI.toFloat()
+        for ((i, f) in fr.withIndex()) {
+            for (k in 0..1) {
+                val idx = i * 2 + k
+                val ang = hr(idx, 1) * twoPi
+                val rr = s * 0.55f * sqrt(hr(idx, 2))
+                out.add(
+                    Stamp(
+                        f.x + cos(ang) * rr, f.y + sin(ang) * rr, 0f, m,
+                        hr(idx, 3) * twoPi, 0.5f + hr(idx, 4), hr(idx, 5) * twoPi,
+                        s * (0.55f + 0.45f * hr(idx, 6)), shade(color, 0.75f + 0.5f * hr(idx, 7), 0.95f),
+                        a, 0.25f, s * 0.4f
+                    )
+                )
+            }
+        }
+        return (a * 0.05f).toInt()
+    }
+
     // ---------------------------------------------------------------- پیش‌نمایش نوار قلم
 
     /**
@@ -1269,7 +1564,7 @@ object FreeDesignPens3DStatic {
         canvas.save()
         canvas.clipRect(RectF(2f, 2f, w - 2f, h - 2f))
         val size = when (spec.variant) {
-            V_PIXEL, V_STIPPLE -> h * 0.17f
+            V_PIXEL, V_STIPPLE, V_MOSAIC -> h * 0.17f
             V_SPLATTER, V_DRIP, V_ROLLER, V_CPENCIL, V_REED -> h * 0.15f
             else -> h * 0.19f
         }

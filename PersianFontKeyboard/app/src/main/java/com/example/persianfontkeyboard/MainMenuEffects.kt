@@ -19,7 +19,7 @@ data class MenuEffect(val id: String, val title: String, val group: String)
  *
  *  ▪ «جلوه‌های متنی ثابت»  → سایه، درخشش، برجسته و … روی خود حروف.
  *  ▪ «قلم‌های ثابت طراحی آزاد» → قلم انتخابی زیر هر آیتم کشیده می‌شود.
- *  ▪ «قلم‌های سه‌بعدی ثابت» → قلم‌های سه‌بعدیِ بدون حرکت (۴۰ قلم)، در گروه جدا زیر قلم‌های ثابت.
+ *  ▪ «قلم‌های سه‌بعدی ثابت» → قلم‌های سه‌بعدیِ بدون حرکت (۵۰ قلم؛ تعداد از [FreeDesignPens3DStatic.specs] خوانده می‌شود)، در گروه جدا زیر قلم‌های ثابت.
  *
  *  ▪ «قلم‌های متحرک طراحی آزاد» → قلم متحرک زیر هر آیتم (فقط منوی متحرک).
  *  ▪ «افکت‌های زیرنویس فیلم» → همان افکت‌های ساخت زیرنویس و نوشتن متن روی فیلم، روی متن آیتم‌ها (فقط منوی متحرک).
@@ -50,6 +50,20 @@ object MainMenuEffects {
         id.startsWith(MainMenuSettings.PREFIX_SUBTITLE) ->
             if (subtitleOf(id) != null) id else MainMenuSettings.EFFECT_NONE
         else -> id
+    }
+
+    /**
+     * شناسهٔ قلمِ ذخیره‌شده‌ای که دیگر در فهرست قلم‌ها نیست (مثلاً از قلم‌های سه‌بعدی ثابت حذف شده)
+     * به «بدون جلوه» برمی‌گردد؛ پس با کم‌شدن هر قلم، تنظیمات منوی اصلی هم خودکار درست می‌ماند.
+     */
+    fun sanitizePen(context: Context, id: String): String {
+        if (!id.startsWith(MainMenuSettings.PREFIX_PEN)) return id
+        FreeDesignPens.initialize(context)
+        val penId = id.removePrefix(MainMenuSettings.PREFIX_PEN)
+        val found = FreeDesignPens.byId(penId)
+        // byId برای شناسهٔ ناشناخته قلم پیش‌فرض را برمی‌گرداند؛ نام‌های جایگزینِ معتبر (alias) دست‌نخورده می‌مانند
+        val missing = found.id != penId && found.id == FreeDesignPens.byId("").id
+        return if (missing) MainMenuSettings.EFFECT_NONE else id
     }
 
     /** قلم‌های ثابتِ طراحی آزاد (بدون پاک‌کن و بدون قلم‌های متحرک). */
