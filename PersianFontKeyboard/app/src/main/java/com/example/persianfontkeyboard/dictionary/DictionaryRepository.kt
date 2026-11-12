@@ -355,8 +355,11 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     // ---- متن خروجی (برای اشتراک‌گذاری بدون فایل انتخابی)
     suspend fun jsonText(dictId: String): String = withContext(Dispatchers.IO) {
-        val d = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
-        val words = wordDao.allIn(dictId)
+        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val words0 = wordDao.allIn(dictId)
+        // زبان و خطِ درست از روی واژه‌ها؛ واژه‌های بی‌زبان/بی‌خط از دیکشنری پر می‌شوند
+        val d = DictionaryIdentity.effective(d0, words0)
+        val words = DictionaryIdentity.fillBlanks(words0, d)
         val df = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
         DictionaryJson.toJson(
             DictFile(
@@ -673,8 +676,10 @@ class DictionaryRepository private constructor(private val app: Context) {
     }
 
     suspend fun exportJson(dictId: String, uri: Uri): Int = withContext(Dispatchers.IO) {
-        val d = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
-        val words = wordDao.allIn(dictId)
+        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val words0 = wordDao.allIn(dictId)
+        val d = DictionaryIdentity.effective(d0, words0)
+        val words = DictionaryIdentity.fillBlanks(words0, d)
         val df = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
         val file = DictFile(
             dictionary = DictMeta(
@@ -708,8 +713,10 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     /** خروجی SQLite (یک فایل .sqlite با جدول‌های dictionary و words) در یک فایل محلی. */
     suspend fun exportSqliteFile(dictId: String, target: java.io.File): Int = withContext(Dispatchers.IO) {
-        val d = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
-        val words = wordDao.allIn(dictId)
+        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val words0 = wordDao.allIn(dictId)
+        val d = DictionaryIdentity.effective(d0, words0)
+        val words = DictionaryIdentity.fillBlanks(words0, d)
         DictionarySqlite.write(target, d, words)
         words.size
     }

@@ -204,12 +204,19 @@ object FreeDesignProject {
             put("alpha", s.alpha); put("layer", s.layerId); put("filled", s.filled)
             put("visible", s.visible); put("locked", s.locked); put("link", s.link)
             put("relief3d", s.relief3d)
+            s.rot3d?.let { put("rm", FreeDesign3DRotate.toJson(it)) }
+            s.material?.let { put("mat", it.toJson()) }
+            s.style?.takeIf { !it.isSolid() }?.let {
+                put("k", it.kind.ordinal); put("sc", it.color)
+                put("pal", it.palette); put("ph", it.phase.toDouble())
+            }
         })
         root.put("shapes", shapes)
 
         val base = strokesSnapshot.firstOrNull()?.startTime ?: 0L
         val arr = JSONArray()
         val usedMaterials = HashSet<String>()
+        for (sh in shapesCopy) sh.material?.let { usedMaterials.add(it.id) }
         for (s in strokesSnapshot) {
             val o = JSONObject()
             s.material?.let { o.put("mat", it.toJson()); usedMaterials.add(it.id) }
@@ -472,7 +479,13 @@ object FreeDesignProject {
                     o.optInt("color", Color.BLACK), (o.optDouble("stroke", .02) * savedW).toFloat(),
                     o.optInt("alpha", 255), o.optInt("layer", 0), o.optBoolean("filled", false),
                     o.optBoolean("visible", true), o.optBoolean("locked", false),
-                    o.optInt("link", 0), relief3d = o.optBoolean("relief3d", false)))
+                    o.optInt("link", 0), relief3d = o.optBoolean("relief3d", false),
+                    style = if (o.has("k")) PenColorStyle(
+                        kindOf(o.optInt("k", 0)), o.optInt("sc", Color.WHITE),
+                        o.optString("pal", ""), o.optDouble("ph", 0.0).toFloat()
+                    ).takeIf { !it.isSolid() } else null,
+                    rot3d = FreeDesign3DRotate.fromJson(o.optJSONArray("rm")),
+                    material = o.optJSONObject("mat")?.let { MaterialSpec.fromJson(it) }))
             }
         }
         // شمارندهٔ شناسه برای اشیای جدید

@@ -194,13 +194,15 @@ object GithubPublisher {
         val created = state !is FileCheck.Mine
         val ref = FirebaseFirestore.getInstance().collection(PublishedFiles.COLLECTION).document(fileId)
 
+        // زبان و خط از روی واژه‌ها (نه فقط «چندزبانه» پیش‌فرضِ دیکشنری)
+        val eff = DictionaryIdentity.effective(d, words)
         val fields = HashMap<String, Any>().apply {
             put("fileId", fileId)
             put("source", PublishedFiles.SOURCE)
             put("name", d.name)
             put("description", d.description)
-            put("language", if (d.language == "multi") "multi" else LanguageCatalog.label(d.language))
-            put("script", d.script)
+            put("language", DictionaryIdentity.label(eff.language))
+            put("script", eff.script)
             put("direction", d.direction)
             put("authorId", user.uid)
             put("authorName", GithubUploader.publicUserName())

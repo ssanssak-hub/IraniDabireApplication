@@ -328,17 +328,22 @@ class MyDictionariesActivity : BaseDictActivity() {
     }
 
     private fun confirmGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {
-        AlertDialog.Builder(this)
-            .setTitle("آپلود در گیت‌هاب")
-            .setMessage(
-                "فایل در مخزن عمومی گیت‌هاب ذخیره می‌شود و نام شما در مسیر دیده می‌شود:\n" +
-                    "${GithubUploader.targetFolder(d)}\n\n" +
-                    "تا تأیید ادمین، فایل در فهرست اپ فقط برای خودتان نمایش داده می‌شود. " +
-                    "توجه: مخزن گیت‌هاب عمومی است و هر کس لینک مستقیم را داشته باشد به فایل دسترسی دارد."
-            )
-            .setPositiveButton("آپلود") { _, _ -> doGithubUpload(d, format, mode) }
-            .setNegativeButton("انصراف", null)
-            .showStyled()
+        lifecycleScope.launch {
+            // پوشهٔ واقعی (بر پایهٔ زبان واژه‌ها)؛ اگر خواندن واژه‌ها نشد، از روی خودِ دیکشنری
+            val folder = runSafely { GithubUploader.targetFolder(repo, d) }
+                .getOrElse { GithubUploader.targetFolder(d) }
+            AlertDialog.Builder(this@MyDictionariesActivity)
+                .setTitle("آپلود در گیت‌هاب")
+                .setMessage(
+                    "فایل در مخزن عمومی گیت‌هاب ذخیره می‌شود و نام شما در مسیر دیده می‌شود:\n" +
+                        "$folder\n\n" +
+                        "تا تأیید ادمین، فایل در فهرست اپ فقط برای خودتان نمایش داده می‌شود. " +
+                        "توجه: مخزن گیت‌هاب عمومی است و هر کس لینک مستقیم را داشته باشد به فایل دسترسی دارد."
+                )
+                .setPositiveButton("آپلود") { _, _ -> doGithubUpload(d, format, mode) }
+                .setNegativeButton("انصراف", null)
+                .showStyled()
+        }
     }
 
     private fun doGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {

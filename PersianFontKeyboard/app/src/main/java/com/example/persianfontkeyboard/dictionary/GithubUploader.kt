@@ -34,7 +34,8 @@ class UploadResult(
 
 /**
  * آپلود دیکشنری در گیت‌هاب از راه Cloudflare Worker، در مسیر
- *   dictionaries/Languages/[نام زبان]/[نام کاربر]/[نام فایل]
+ *   dictionaries/Languages/[نام زبانِ واژه‌های دیکشنری]/[نام کاربر]/[نام فایل]
+ *   (نام زبان «Multilingual» فقط وقتی است که واژه‌ها بیش از یک زبان داشته باشند)
  * ترتیب: اول فایل‌های صوتی مجزا (اگر باشد) و آخر فایل اصلی؛ تا فایل اصلیِ دیده‌شده همیشه صدایش را داشته باشد.
  */
 object GithubUploader {
@@ -48,9 +49,13 @@ object GithubUploader {
         return GithubConfig.safeSegment(n, "user")
     }
 
-    /** مسیر پوشهٔ مقصد (برای نمایش به کاربر پیش از آپلود). */
+    /** مسیر پوشهٔ مقصد (برای نمایش به کاربر پیش از آپلود)؛ فقط از روی خودِ دیکشنری. */
     fun targetFolder(d: DictionaryEntity): String =
         "${GithubConfig.ROOT}/${GithubConfig.languageFolder(d)}/${publicUserName()}/"
+
+    /** همان مسیر، ولی با زبان واقعی واژه‌ها (همان پوشه‌ای که آپلود واقعاً در آن انجام می‌شود). */
+    suspend fun targetFolder(repo: DictionaryRepository, d: DictionaryEntity): String =
+        "${GithubConfig.ROOT}/${GithubConfig.languageFolder(d, repo.wordsOf(d.id))}/${publicUserName()}/"
 
     /**
      * @param onProgress (انجام‌شده، کل، نام فایل جاری) روی نخ پس‌زمینه صدا زده می‌شود.
@@ -64,9 +69,11 @@ object GithubUploader {
         onProgress: (done: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }
     ): UploadResult = withContext(Dispatchers.IO) {
         require(format == ExportFormat.JSON || format == ExportFormat.SQLITE) { "فقط JSON و SQLite قابل آپلود است." }
-        if (repo.wordsOf(d.id).isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
+        val allWords = repo.wordsOf(d.id)
+        if (allWords.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
 
-        val language = GithubConfig.languageFolder(d)
+        // پوشهٔ زبان از روی زبان واقعی واژه‌ها؛ فقط وقتی چند زبان در دیکشنری باشد «Multilingual»
+        val language = GithubConfig.languageFolder(d, allWords)
         val user = publicUserName()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val mainName = "${GithubConfig.safeSegment(d.name, "dictionary")}_$stamp.${format.ext}"

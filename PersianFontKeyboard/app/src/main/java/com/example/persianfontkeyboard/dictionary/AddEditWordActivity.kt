@@ -11,6 +11,7 @@ import android.os.Looper
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -179,7 +180,7 @@ class AddEditWordActivity : BaseDictActivity() {
         farsiBox = input("ترجمهٔ فارسی (اجباری)")
         englishBox = input("ترجمهٔ انگلیسی")
         phoneticBox = input("آوانگاری (مثلاً adam)")
-        scriptBox = input("دبیره (خط) — مثلاً میخی پارسی باستان")
+        scriptBox = scriptCombo("دبیره (خط) — از فهرست انتخاب کنید یا خط تازه بنویسید")
         etymologyBox = input("ریشه‌شناسی")
         notesBox = input("یادداشت", 2)
         examplesBox = input("مثال‌ها (هر مثال در یک خط)", 3)
@@ -225,15 +226,23 @@ class AddEditWordActivity : BaseDictActivity() {
         // دو گزینهٔ «کیبورد اپلیکیشن» و «کیبورد گوشی»؛ اطلاعات خط بالای کیبورد اپلیکیشن نشان داده می‌شود
         content.addView(appKeyboard.selector(), lp(0))
         // کادرهای ویرایش: پیش‌فرض با فونت اپلیکیشن؛ با این گزینه با فونت گوشی
-        // (کادرهای لاتین، عربی، واج‌نویسی و نشانی‌ها همیشه با فونت گوشی می‌مانند)
+        // (کادرهای لاتین، عربی، واج‌نویسی و نشانی‌ها همیشه با فونت گوشی می‌مانند؛
+        //  آوانگاری، ترجمهٔ انگلیسی و ریشه‌شناسی هم همیشه فونت گوشی؛ نگارش دبیرهٔ ایرانی همیشه فونت اپلیکیشن)
         val fontBoxes = listOf(
             termBox, farsiBox, englishBox, phoneticBox, scriptBox, etymologyBox, notesBox,
             examplesBox, synonymsBox, antonymsBox, tagsBox, keywordsBox, iranianBox
         )
         fun applyEditFont() {
             for (b in fontBoxes) {
-                if (b === termBox || b === iranianBox) DictFontPrefs.apply(b, 16f, 22f)
-                else DictFontPrefs.apply(b, 14f, 15f)
+                when {
+                    // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض اپلیکیشن (مستقل از انتخاب کاربر)
+                    b === iranianBox -> lockFace(b, glyphTypeface, 22f)
+                    // آوانگاری، ترجمهٔ انگلیسی و ریشه‌شناسی: همیشه با فونت پیش‌فرض گوشی
+                    b === phoneticBox || b === englishBox || b === etymologyBox ->
+                        lockFace(b, Typeface.DEFAULT, 15f)
+                    b === termBox -> DictFontPrefs.apply(b, 16f, 22f)
+                    else -> DictFontPrefs.apply(b, 14f, 15f)
+                }
             }
         }
         content.addView(DictFontPrefs.checkBox(this) { applyEditFont() }, lp(0))
@@ -490,6 +499,7 @@ class AddEditWordActivity : BaseDictActivity() {
         }
         rebuildCustom()
         updateVoiceStatus()
+        loadScriptChoices()
     }
 
     // ------------------------------------------------------------------ صدای دستی
@@ -749,6 +759,75 @@ class AddEditWordActivity : BaseDictActivity() {
                 }
                 .onFailure { toast("فهرست دیکشنری‌های عمومی دریافت نشد: ${friendlyError(it)}") }
         }
+    }
+
+    /** فونت و اندازهٔ یک کادر را قفل می‌کند؛ انتخاب «فونت گوشی» روی آن اثر ندارد. */
+    private fun lockFace(b: EditText, face: Typeface, sp: Float) {
+        val sel = b.selectionStart
+        b.typeface = face
+        b.textSize = sp
+        if (sel in 0..b.length()) b.setSelection(sel)
+    }
+
+    /**
+     * کادر دبیره (خط): با لمس، فهرست دبیره‌های موجود باز می‌شود تا کاربر یکی را بردارد
+     * (با تایپ هم فهرست فیلتر می‌شود)؛ و اگر خط تازه‌ای می‌خواهد، همان را در کادر می‌نویسد.
+     */
+    private fun scriptCombo(hint: String): AutoCompleteTextView = AutoCompleteTextView(this).apply {
+        this.hint = hint
+        setHintTextColor(color(com.example.persianfontkeyboard.R.attr.appSecondaryText))
+        setTextColor(textColor())
+        textSize = 14f
+        textDirection = android.view.View.TEXT_DIRECTION_FIRST_STRONG_RTL
+        gravity = android.view.Gravity.START or android.view.Gravity.TOP
+        background = roundBg(
+            color(com.example.persianfontkeyboard.R.attr.appSurface),
+            color(com.example.persianfontkeyboard.R.attr.appSecondaryText), 10
+        )
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        inputType = InputType.TYPE_CLASS_TEXT
+        setSingleLine(true)
+        threshold = 0
+        setDropDownBackgroundDrawable(roundBg(color(com.example.persianfontkeyboard.R.attr.appSurface), 0, 8))
+        // پیکان کوچک که نشان بدهد کادر فهرست دارد
+        val arrow = androidx.core.content.ContextCompat.getDrawable(context, android.R.drawable.arrow_down_float)?.mutate()
+        arrow?.setTint(textColor())
+        setCompoundDrawablesRelativeWithIntrinsicBounds(arrow, null, null, null)
+        compoundDrawablePadding = dp(6)
+        fun openAll() {
+            val a = adapter ?: return
+            // با متن فعلی فیلتر نشود: همهٔ دبیره‌ها دیده شوند
+            (a as? android.widget.Filterable)?.filter?.filter(null) { if (isAttachedToWindow) showDropDown() }
+        }
+        setOnClickListener { openAll() }
+        setOnItemClickListener { _, _, pos, _ ->
+            val t = adapter.getItem(pos)?.toString().orEmpty()
+            selectedScript = AncientScript.values().firstOrNull { it.title == t }
+        }
+    }
+
+    /** فهرست دبیره‌های قابل‌انتخاب: دبیره‌های برنامه + دبیرهٔ زبان‌ها + دبیره‌هایی که کاربر قبلاً نوشته. */
+    private suspend fun loadScriptChoices() {
+        val out = LinkedHashSet<String>()
+        AncientScript.values().forEach { out.add(it.title) }
+        LanguageCatalog.all.forEach { l ->
+            if (l.script.isNotBlank()) out.add(l.script)
+            l.scripts.forEach { if (it.isNotBlank()) out.add(it) }
+        }
+        runSafely { repo.scripts() }.getOrNull()?.forEach { if (it.isNotBlank()) out.add(it.trim()) }
+        dicts.forEach { if (it.script.isNotBlank()) out.add(it.script.trim()) }
+        val fg = textColor()
+        val bg = color(com.example.persianfontkeyboard.R.attr.appSurface)
+        val ad = object : android.widget.ArrayAdapter<String>(
+            this, android.R.layout.simple_dropdown_item_1line, out.toList()
+        ) {
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View =
+                (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(fg); setBackgroundColor(bg); textSize = 13f
+                    textDirection = android.view.View.TEXT_DIRECTION_FIRST_STRONG_RTL
+                }
+        }
+        (scriptBox as AutoCompleteTextView).setAdapter(ad)
     }
 
     private fun pickScript() {

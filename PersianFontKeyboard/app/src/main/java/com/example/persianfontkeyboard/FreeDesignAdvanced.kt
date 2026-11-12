@@ -54,7 +54,13 @@ data class FreeDesignShape(
     var locked: Boolean = false,
     var link: Int = 0,
     /** اگر true باشد شکل به‌صورت سه‌بعدی (جسم اکسترودشده یا لولهٔ براق) رسم می‌شود ([FreeDesignShapes3D]). */
-    var relief3d: Boolean = false
+    var relief3d: Boolean = false,
+    /** رنگ‌بندی کامل قلم هنگام کشیدن (رنگین‌کمان/پالت)؛ null یا ساده یعنی فقط [color]. */
+    var style: PenColorStyle? = null,
+    /** چرخش سه‌بعدی (ماتریس ۳×۳ ردیفی) برای شکل‌های سه‌بعدی؛ null = بدون چرخش ([FreeDesign3DRotate]). */
+    var rot3d: FloatArray? = null,
+    /** متریال انتخاب‌شده هنگام کشیدن شکل سه‌بعدی؛ null = بدون متریال. */
+    var material: MaterialSpec? = null
 )
 
 data class FreeDesignLayer(

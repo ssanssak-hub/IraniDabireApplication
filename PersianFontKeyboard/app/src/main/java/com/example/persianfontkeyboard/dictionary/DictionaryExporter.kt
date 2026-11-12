@@ -238,6 +238,9 @@ object DictionaryExporter {
         audioNamePrefix: String? = null
     ): Plan {
         val mode = AudioSupport.resolve(format, requested)
+        // زبان و خطِ درست دیکشنری از روی واژه‌هایش (برای «چندزبانه/نامشخص» با واژه‌های یک‌زبانه)
+        val eff = DictionaryIdentity.effective(d, words)
+        val filled = DictionaryIdentity.fillBlanks(words, eff)
         val separate = LinkedHashMap<Int, SeparateAudio>()
         if (mode == AudioMode.SEPARATE) {
             val prefix = audioNamePrefix ?: audioPrefix(d)
@@ -248,7 +251,7 @@ object DictionaryExporter {
             }
         }
         return Plan(
-            d, words, format, mode, separate, if (separate.isEmpty()) null else audioFolder,
+            eff, filled, format, mode, separate, if (separate.isEmpty()) null else audioFolder,
             FileIds.getOrCreate(ctx, d.id)
         )
     }
@@ -307,7 +310,7 @@ object DictionaryExporter {
         val df = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
         return DictMeta(
             name = d.name, description = d.description,
-            language = if (d.language == "multi") "multi" else LanguageCatalog.label(d.language),
+            language = DictionaryIdentity.label(d.language),
             script = d.script, direction = d.direction, version = d.version,
             createdAt = df.format(Date(d.createdAt)), author = d.authorName, wordCount = plan.words.size,
             defaultFont = d.defaultFont,

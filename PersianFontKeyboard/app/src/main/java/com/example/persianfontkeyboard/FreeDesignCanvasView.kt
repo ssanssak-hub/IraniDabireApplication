@@ -915,10 +915,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun addShape(type: FreeDesignShapeType, x1: Float, y1: Float, x2: Float, y2: Float) {
         pushObjectHistory()
         val id = nextObjectId()
+        val look = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
         shapes.add(FreeDesignShape(
             id, type, x1, y1, x2, y2,
-            if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor(),
-            penSize, penAlpha, activeLayerId, relief3d = shape3d
+            look.firstColor(),
+            penSize, penAlpha, activeLayerId, relief3d = shape3d,
+            // رنگ‌بندی چندرنگ، چرخشِ پیش‌فرض و متریالِ فعال همراه شکل سه‌بعدی ذخیره می‌شوند
+            style = if (shape3d && !look.isSolid()) look else null,
+            rot3d = if (shape3d) rot3dDefault?.copyOf() else null,
+            material = if (shape3d && materialEnabled) materialSpec else null
         ))
         invalidate()
         onStrokesChanged?.invoke()
@@ -1399,10 +1404,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         if (!shapeDragging) return
         if (!isShapeTool()) return
         val type = activeShapeType()
-        val color = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen).firstColor() else penStyle.firstColor()
+        val look = if (useDefaultPenStyle) FreeDesignColors.defaultFor(pen) else penStyle
+        val color = look.firstColor()
         val tmp = FreeDesignShape(
             -1L, type, shapeStartX, shapeStartY, shapeCurX, shapeCurY,
-            color, penSize, (penAlpha * 0.7f).toInt().coerceIn(40, 255), activeLayerId, relief3d = shape3d
+            color, penSize, (penAlpha * 0.7f).toInt().coerceIn(40, 255), activeLayerId, relief3d = shape3d,
+            style = if (shape3d && !look.isSolid()) look else null,
+            rot3d = if (shape3d) rot3dDefault?.copyOf() else null
         )
         drawShapes(canvas, width, height, listOf(tmp))
     }
@@ -1875,7 +1883,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun drawShapes(canvas: Canvas, w: Int, h: Int, list: List<FreeDesignShape> = shapes) {
         for (s in list) {
             if (!s.visible || !isLayerVisible(s.layerId)) continue
-            if (s.relief3d) { FreeDesignShapes3D.draw(canvas, s); continue }
+            if (s.relief3d) { FreeDesignShapes3D.draw(canvas, s, context, w, h); continue }
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = s.color; alpha = s.alpha
                 style = if (s.filled) Paint.Style.FILL else Paint.Style.STROKE
@@ -2244,6 +2252,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     // ======================= چرخش قلم‌های سه‌بعدی با لمس =======================
 
     private var rotTargets: List<DesignStroke> = emptyList()
+    /** شکل‌های سه‌بعدی‌ای که همین حالا با لمس می‌چرخند. */
+    private var rotShapeTargets: List<FreeDesignShape> = emptyList()
     private var rotAll = false
     private var rotLastX = 0f
     private var rotLastY = 0f
@@ -2259,11 +2269,35 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return null
     }
 
+    /** نزدیک‌ترین شکل سه‌بعدی زیر انگشت (از رو به زیر)؛ شکل تخت چرخش‌پذیر نیست. */
+    private fun hitShape3D(x: Float, y: Float): FreeDesignShape? {
+        val tol = 18f * resources.displayMetrics.density
+        for (sh in shapes.asReversed()) {
+            if (!sh.relief3d || !sh.visible || sh.locked || !isLayerVisible(sh.layerId) || isLayerLocked(sh.layerId)) continue
+            val hit = when (sh.type) {
+                FreeDesignShapeType.LINE, FreeDesignShapeType.ARROW -> {
+                    val pts = listOf(StrokePoint(sh.x1, sh.y1, 0L), StrokePoint(sh.x2, sh.y2, 0L))
+                    distToPolyline(pts, x, y) <= tol
+                }
+                else -> {
+                    // مرکز و شعاع شکل (بعد از چرخش هم داخل همین دایره می‌ماند)
+                    val cx = (sh.x1 + sh.x2) / 2f
+                    val cy = (sh.y1 + sh.y2) / 2f
+                    val rad = hypot(abs(sh.x2 - sh.x1), abs(sh.y2 - sh.y1)) / 2f + tol
+                    hypot(x - cx, y - cy) <= rad
+                }
+            }
+            if (hit) return sh
+        }
+        return null
+    }
+
     private fun pairAngle(e: MotionEvent): Float =
         atan2((e.getY(1) - e.getY(0)).toDouble(), (e.getX(1) - e.getX(0)).toDouble()).toFloat()
 
     private fun applyRot3d(yaw: Float, pitch: Float, roll: Float) {
         for (s in rotTargets) s.rot3d = FreeDesign3DRotate.rotated(s.rot3d, yaw, pitch, roll)
+        for (sh in rotShapeTargets) sh.rot3d = FreeDesign3DRotate.rotated(sh.rot3d, yaw, pitch, roll)
         if (rotAll) rot3dDefault = FreeDesign3DRotate.rotated(rot3dDefault, yaw, pitch, roll)
         cacheDirty = true
         invalidate()
@@ -2279,13 +2313,29 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val hit = hit3D(e.x, e.y)
-                rotAll = hit == null
+                // اگر روی قلم نبود، شاید روی یک شکل سه‌بعدی باشد
+                val hitSh = if (hit == null) hitShape3D(e.x, e.y) else null
+                rotAll = hit == null && hitSh == null
                 rotTargets = if (hit != null) {
                     strokes.filter { it === hit || (it.group != 0 && it.group == hit.group) }
+                } else if (hitSh != null) {
+                    emptyList()
                 } else {
                     strokes.filter {
                         isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) &&
                             FreeDesign3DRotate.canRotate(it)
+                    }
+                }
+                rotShapeTargets = when {
+                    hitSh != null -> shapes.filter {
+                        it.relief3d && (it === hitSh || (hitSh.link != 0 && it.link == hitSh.link))
+                    }
+                    hit != null -> shapes.filter {
+                        it.relief3d && hit.link != 0 && it.link == hit.link
+                    }
+                    else -> shapes.filter {
+                        it.relief3d && it.visible && !it.locked &&
+                            isLayerVisible(it.layerId) && !isLayerLocked(it.layerId)
                     }
                 }
                 rotLastX = e.x; rotLastY = e.y
@@ -2314,8 +2364,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (rotTargets.isNotEmpty() || rotAll) onStrokesChanged?.invoke()
+                if (rotTargets.isNotEmpty() || rotShapeTargets.isNotEmpty() || rotAll) onStrokesChanged?.invoke()
                 rotTargets = emptyList()
+                rotShapeTargets = emptyList()
                 // با رها شدن انگشت، کیفیت کامل دوباره ساخته می‌شود
                 rotatingNow = false
                 cacheDirty = true
@@ -2328,6 +2379,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     /** چرخش همهٔ قلم‌های سه‌بعدی و پیش‌فرض را به حالت اول برمی‌گرداند. */
     fun resetRotate3d() {
         for (s in strokes) s.rot3d = null
+        for (sh in shapes) sh.rot3d = null
         rot3dDefault = null
         cacheDirty = true
         onStrokesChanged?.invoke()

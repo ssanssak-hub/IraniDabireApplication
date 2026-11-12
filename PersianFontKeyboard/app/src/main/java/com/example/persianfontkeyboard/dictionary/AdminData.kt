@@ -85,12 +85,13 @@ object DictionaryPublisher {
         val status = if (admin) "approved" else "pending"
         val rid = UUID.randomUUID().toString()
         val parent = db().collection("dictionaries").document(rid)
+        val eff = DictionaryIdentity.effective(d, words)
         parent.set(
             hashMapOf<String, Any>(
                 "name" to d.name,
                 "description" to d.description,
-                "language" to (if (d.language == "multi") "multi" else LanguageCatalog.label(d.language)),
-                "script" to d.script,
+                "language" to DictionaryIdentity.label(eff.language),
+                "script" to eff.script,
                 "direction" to d.direction,
                 "authorId" to user.uid,
                 "authorName" to AuthRepository.displayName(),

@@ -155,10 +155,10 @@ class WordDetailActivity : BaseDictActivity() {
             lp(0)
         )
         content.addView(label(w.farsi, 20f, bold = true, center = true), lp(14))
-        if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true), lp(4))
+        if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true).apply { typeface = android.graphics.Typeface.DEFAULT }, lp(4))
         // واج‌نویسی (لاتین) کنار آوانگاری، با فونت پیش‌فرض گوشی
         if (w.phonemic.isNotBlank()) content.addView(label("واج‌نویسی: " + w.phonemic, 16f, center = true, secondary = true), lp(2))
-        if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true), lp(2))
+        if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true).apply { typeface = android.graphics.Typeface.DEFAULT }, lp(2))
         com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DICT, w.script, w.term)?.let { content.addView(it, lp(8)) }
 
         // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه

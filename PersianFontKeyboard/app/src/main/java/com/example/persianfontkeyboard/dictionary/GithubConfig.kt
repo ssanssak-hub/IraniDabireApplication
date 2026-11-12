@@ -30,12 +30,22 @@ object GithubConfig {
         return s.ifEmpty { fallback }
     }
 
-    /** نام پوشهٔ زبان برای یک دیکشنری (انگلیسی؛ پایدار و بدون مشکل URL). */
-    fun languageFolder(d: DictionaryEntity): String {
-        val name = if (d.language == "multi") "Multilingual"
-        else LanguageCatalog.byId(d.language)?.en ?: d.language.ifBlank { "Other" }
+    /** نام پوشهٔ زبان بر پایهٔ شناسهٔ زبان (انگلیسی؛ پایدار و بدون مشکل URL). */
+    fun folderForLanguage(languageId: String): String {
+        val name = if (languageId == "multi") "Multilingual"
+        else LanguageCatalog.byId(languageId)?.en ?: languageId.ifBlank { "Other" }
         return safeSegment(name, "Other")
     }
+
+    /**
+     * نام پوشهٔ زبان برای یک دیکشنری. فقط از روی خودِ دیکشنری؛ اگر واژه‌ها در دسترس‌اند
+     * از [languageFolder] نسخهٔ دوم (با واژه‌ها) استفاده کنید تا «چندزبانه» اشتباهی نیاید.
+     */
+    fun languageFolder(d: DictionaryEntity): String = folderForLanguage(d.language)
+
+    /** نام پوشهٔ زبان با نگاه به زبان واقعی واژه‌ها؛ فقط وقتی چند زبان هست «Multilingual». */
+    fun languageFolder(d: DictionaryEntity, words: List<WordEntity>): String =
+        DictionaryIdentity.folder(d, words)
 }
 
 /** یک ردیف از فهرست پوشهٔ گیت‌هاب. */
