@@ -18,6 +18,10 @@
             android:icon="@android:drawable/ic_menu_manage"
             android:title="تنظیمات منو اصلی" />
 
+        <item android:id="@+id/nav_speaking_app"
+            android:icon="@android:drawable/ic_lock_silent_mode_off"
+            android:title="اپلیکیشن سخنگو (TalkBack)" />
+
         <item android:id="@+id/nav_onboarding"
             android:icon="@android:drawable/ic_menu_directions"
             android:title="تور آموزشی اولیه (onboarding)" />

@@ -24,6 +24,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     // ---- بخش‌های اصلی برنامه (همهٔ آیتم‌ها و پنجره‌های درون هر بخش) ----
     TEXT_SETTINGS("text_settings", "تنظیمات متن (همهٔ آیتم‌های درون آن)", GROUP_SECTIONS),
     SWIPE_TYPING("swipe_typing", "تایپ کشیدنی (تنظیمات و آیتم‌های درون آن)", GROUP_SECTIONS),
+    SPEAKING_APP("speaking_app", "اپلیکیشن سخنگو (TalkBack)", GROUP_SECTIONS),
     HANDWRITING("handwriting", "واژه با دست‌خط (همهٔ صفحه‌ها و پنجره‌ها)", GROUP_SECTIONS),
     DICTIONARY("dictionary", "فرهنگ واژگان (همهٔ صفحه‌ها و پنجره‌ها)", GROUP_SECTIONS),
     FREE_DESIGN_UI("free_design_ui", "طراحی آزاد (کل صفحه، گالری و پنجره‌ها)", GROUP_SECTIONS),

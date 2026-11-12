@@ -1021,6 +1021,9 @@ class MainActivity : AppCompatActivity() {
         // تور آموزشی اولیه (اختیاری): اگر فعال باشد و برای این آیتم پیامی در فایل تور باشد، نشان داده می‌شود
         com.example.persianfontkeyboard.onboarding.OnboardingTour.onMenuItem(this, item.itemId)
 
+        // سخنگو: نام آیتم انتخاب‌شده با TalkBack اعلام می‌شود (اگر کاربر روشن گذاشته باشد)
+        SpeakingApp.onMenuItem(editText, item.title ?: "")
+
             when (item.itemId) {
 
                 R.id.nav_text_settings ->
@@ -1043,6 +1046,9 @@ class MainActivity : AppCompatActivity() {
 
                 R.id.nav_main_menu_settings ->
                     MainMenuSettingsDialog.show(this)
+
+                R.id.nav_speaking_app ->
+                    SpeakingAppDialog.show(this) { editText.text?.toString().orEmpty() }
 
                 R.id.nav_onboarding ->
                     startActivity(

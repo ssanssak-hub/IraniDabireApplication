@@ -11,12 +11,16 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewConfiguration
@@ -75,6 +79,72 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     var listener: KeyboardListener? = null
+
+    // ---------------------------------------------------------------- دسترسی‌پذیری (TalkBack)
+
+    /**
+     * کیبورد با Canvas کشیده می‌شود، پس TalkBack به‌تنهایی کلیدها را نمی‌بیند. این کمک‌کننده هر کلید را
+     * یک «نمای مجازی» می‌کند: با کشیدن انگشت، نام کلید خوانده می‌شود و با دو بار ضربه کلید زده می‌شود.
+     * وقتی TalkBack خاموش است هیچ اثری ندارد.
+     */
+    private val a11y = object : ExploreByTouchHelper(this) {
+
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            val i = keyRects.indexOfFirst { it.model !is KeyModel.Blank && it.rect.contains(x, y) }
+            return if (i >= 0) i else ExploreByTouchHelper.INVALID_ID
+        }
+
+        override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
+            val vis = Rect()
+            if (!getLocalVisibleRect(vis)) return
+            for ((i, k) in keyRects.withIndex()) {
+                if (k.model is KeyModel.Blank) continue
+                if (k.rect.bottom < vis.top || k.rect.top > vis.bottom) continue
+                virtualViewIds.add(i)
+            }
+        }
+
+        override fun onPopulateNodeForVirtualView(
+            virtualViewId: Int,
+            node: AccessibilityNodeInfoCompat
+        ) {
+            val key = keyRects.getOrNull(virtualViewId)
+            if (key == null) {
+                node.contentDescription = ""
+                node.setBoundsInParent(Rect(0, 0, 1, 1))
+                return
+            }
+            node.contentDescription = SpeakingApp.describeKey(key.model)
+            node.className = "android.widget.Button"
+            val r = Rect()
+            key.rect.roundOut(r)
+            if (r.isEmpty) r.set(0, 0, 1, 1)
+            node.setBoundsInParent(r)
+            if (key.model !is KeyModel.Marker) {
+                node.isClickable = true
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            }
+        }
+
+        override fun onPerformActionForVirtualView(
+            virtualViewId: Int,
+            action: Int,
+            arguments: android.os.Bundle?
+        ): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            val key = keyRects.getOrNull(virtualViewId) ?: return false
+            if (key.model is KeyModel.Marker || key.model is KeyModel.Blank) return false
+            handleKeyPress(key.model)
+            return true
+        }
+    }
+
+    init {
+        ViewCompat.setAccessibilityDelegate(this, a11y)
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        a11y.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
     // ---------------------------------------------------------------- تایپ کشیدنی (Swipe / Glide)
 
@@ -951,6 +1021,7 @@ class CustomKeyboardView @JvmOverloads constructor(
         controlPaint.textSize =
             keyHeightPx * 0.24f
 
+        a11y.invalidateRoot()
         invalidate()
     }
 
@@ -1237,6 +1308,13 @@ class CustomKeyboardView @JvmOverloads constructor(
     private fun handleKeyPress(model: KeyModel) {
         lastGlideLen = 0
         handleKeyPressInner(model)
+        // سخنگو: نتیجهٔ کلید با TalkBack اعلام می‌شود (فقط اگر TalkBack روشن باشد)
+        if (model is KeyModel.SwitchScriptNext || model is KeyModel.SwitchScriptPrev) {
+            val sc = scripts.getOrNull(currentScriptIndex)
+            if (sc != null) SpeakingApp.onScriptChanged(this, sc.name, currentScriptIndex, scripts.size)
+        } else {
+            SpeakingApp.onKey(this, model)
+        }
         if (model !is KeyModel.SwitchScriptNext && model !is KeyModel.SwitchScriptPrev) onTyped?.invoke()
     }
 
