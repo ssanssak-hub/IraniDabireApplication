@@ -216,9 +216,9 @@ object MainMenuApply {
             Toast.makeText(
                 context,
                 if (themeWins)
-                    "برای «${target.title}» اولویت روی «تم اپلیکیشن» است؛ آن را در «تنظیمات منو اصلی ← اولویت در تداخل» عوض کنید"
+                    AppLang.t("برای «${target.title}» اولویت روی «تم اپلیکیشن» است؛ آن را در «تنظیمات منو اصلی ← اولویت در تداخل» عوض کنید", "For “${target.title}” the priority is on “App theme”; change it in “Main menu settings → Conflict priority”")
                 else
-                    "ابتدا در «تنظیمات منو اصلی» یک منو را اعمال کنید و در بخش «محل‌های اعمال ظاهر منو»، «${target.title}» را تیک بزنید",
+                    AppLang.t("ابتدا در «تنظیمات منو اصلی» یک منو را اعمال کنید و در بخش «محل‌های اعمال ظاهر منو»، «${target.title}» را تیک بزنید", "First apply a menu in “Main menu settings” and tick “${target.title}” in the “Where the menu look applies” section"),
                 Toast.LENGTH_LONG
             ).show()
             return false
@@ -226,7 +226,7 @@ object MainMenuApply {
         toggleForce(target)
         Toast.makeText(
             context,
-            if (isForced(target)) "ظاهر منو روی متن اعمال شد" else "اعمال ظاهر منو متوقف و برداشته شد",
+            if (isForced(target)) AppLang.t("ظاهر منو روی متن اعمال شد", "The menu look was applied to the text") else AppLang.t("اعمال ظاهر منو متوقف و برداشته شد", "Applying the menu look was stopped and removed"),
             Toast.LENGTH_SHORT
         ).show()
         return true
@@ -386,7 +386,7 @@ object MainMenuApply {
         keepColor(btn)
         // کلیک: اعمال / توقف؛ نگه‌داشتن دکمه: افکت حرکتی دوباره روی متن اجرا می‌شود
         bindApplyView(btn, target, hideWhenOff = true) { v, forced ->
-            (v as Button).text = if (forced) "برداشتن ظاهر کامل منو از متن" else "اعمال ظاهر منو روی متن"
+            (v as Button).text = if (forced) AppLang.t("برداشتن ظاهر کامل منو از متن", "Remove the whole menu look from the text") else AppLang.t("اعمال ظاهر منو روی متن", "Apply the menu look to text")
         }
         val horizontal = container is android.widget.LinearLayout &&
             container.orientation == android.widget.LinearLayout.HORIZONTAL

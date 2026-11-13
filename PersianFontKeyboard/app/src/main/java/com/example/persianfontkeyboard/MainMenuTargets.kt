@@ -1,10 +1,10 @@
 package com.example.persianfontkeyboard
 
-private const val GROUP_MAIN = "صفحهٔ اصلی"
-private const val GROUP_SECTIONS = "بخش‌های اصلی برنامه"
-private const val GROUP_TOOLS = "ابزارها و آموزش"
-private const val GROUP_MEDIA = "زیرنویس و عکس"
-private const val GROUP_INFO = "اطلاعات و بروزرسانی"
+private const val GROUP_MAIN = AppLang.t("صفحهٔ اصلی", "Main page")
+private const val GROUP_SECTIONS = AppLang.t("بخش‌های اصلی برنامه", "Main sections of the app")
+private const val GROUP_TOOLS = AppLang.t("ابزارها و آموزش", "Tools and learning")
+private const val GROUP_MEDIA = AppLang.t("زیرنویس و عکس", "Subtitles and photos")
+private const val GROUP_INFO = AppLang.t("اطلاعات و بروزرسانی", "Info and updates")
 
 /**
  * جاهایی از برنامه که کاربر می‌تواند «ظاهر منو اصلی» (فونت، رنگ، افکت، سایه، جعبه، حرکت و …) را
@@ -15,49 +15,49 @@ private const val GROUP_INFO = "اطلاعات و بروزرسانی"
  */
 enum class MenuTarget(val key: String, val title: String, val group: String) {
     // ---- صفحهٔ اصلی ----
-    TEXT_FRAME("text_frame", "کادر متن صفحهٔ اصلی (بالای برنامه)", GROUP_MAIN),
+    TEXT_FRAME("text_frame", AppLang.t("کادر متن صفحهٔ اصلی (بالای برنامه)", "Main page text box (top of the app)"), GROUP_MAIN),
 
-    SHORTCUT_BAR("shortcut_bar", "نوار میانبرها و دکمه‌های بالای صفحه (در سبک متن / هر دو)", GROUP_MAIN),
-    SHORTCUT_SETTINGS("shortcut_settings", "تنظیمات میانبرها", GROUP_MAIN),
-    WELCOME("welcome", "نام من و خوش‌آمدگویی (پنجرهٔ تنظیمات)", GROUP_MAIN),
+    SHORTCUT_BAR("shortcut_bar", AppLang.t("نوار میانبرها و دکمه‌های بالای صفحه (در سبک متن / هر دو)", "Shortcut bar and top page buttons (in text / both style)"), GROUP_MAIN),
+    SHORTCUT_SETTINGS("shortcut_settings", AppLang.t("تنظیمات میانبرها", "Shortcut settings"), GROUP_MAIN),
+    WELCOME("welcome", AppLang.t("نام من و خوش‌آمدگویی (پنجرهٔ تنظیمات)", "My name and welcome (settings window)"), GROUP_MAIN),
 
     // ---- بخش‌های اصلی برنامه (همهٔ آیتم‌ها و پنجره‌های درون هر بخش) ----
-    TEXT_SETTINGS("text_settings", "تنظیمات متن (همهٔ آیتم‌های درون آن)", GROUP_SECTIONS),
-    SWIPE_TYPING("swipe_typing", "تایپ کشیدنی (تنظیمات و آیتم‌های درون آن)", GROUP_SECTIONS),
-    SPEAKING_APP("speaking_app", "اپلیکیشن سخنگو (TalkBack)", GROUP_SECTIONS),
-    HANDWRITING("handwriting", "واژه با دست‌خط (همهٔ صفحه‌ها و پنجره‌ها)", GROUP_SECTIONS),
-    DICTIONARY("dictionary", "فرهنگ واژگان (همهٔ صفحه‌ها و پنجره‌ها)", GROUP_SECTIONS),
-    FREE_DESIGN_UI("free_design_ui", "طراحی آزاد (کل صفحه، گالری و پنجره‌ها)", GROUP_SECTIONS),
-    SAVED_TEXTS("saved_texts", "متن‌های ذخیره‌شده", GROUP_SECTIONS),
-    SUBTITLE_CREATE("subtitle_create", "ایجاد زیرنویس فیلم (همهٔ آیتم‌ها، کتابخانه و زیرنویس خودکار)", GROUP_SECTIONS),
-    FONT_MANAGER("font_manager", "افزودن و انتخاب فونت", GROUP_SECTIONS),
-    THEME_PICKER("theme_picker", "انتخاب تم اپلیکیشن (پنجرهٔ تم و تنظیمات تم متحرک / چندرسانه‌ای)", GROUP_SECTIONS),
-    MAIN_MENU_SETTINGS("main_menu_settings", "تنظیمات منو اصلی (همین پنجره)", GROUP_SECTIONS),
+    TEXT_SETTINGS("text_settings", AppLang.t("تنظیمات متن (همهٔ آیتم‌های درون آن)", "Text settings (all items inside it)"), GROUP_SECTIONS),
+    SWIPE_TYPING("swipe_typing", AppLang.t("تایپ کشیدنی (تنظیمات و آیتم‌های درون آن)", "Swipe typing (settings and items inside it)"), GROUP_SECTIONS),
+    SPEAKING_APP("speaking_app", AppLang.t("اپلیکیشن سخنگو (TalkBack)", "Talking app (TalkBack)"), GROUP_SECTIONS),
+    HANDWRITING("handwriting", AppLang.t("واژه با دست‌خط (همهٔ صفحه‌ها و پنجره‌ها)", "Word in handwriting (all pages and windows)"), GROUP_SECTIONS),
+    DICTIONARY("dictionary", AppLang.t("فرهنگ واژگان (همهٔ صفحه‌ها و پنجره‌ها)", "Dictionary (all pages and windows)"), GROUP_SECTIONS),
+    FREE_DESIGN_UI("free_design_ui", AppLang.t("طراحی آزاد (کل صفحه، گالری و پنجره‌ها)", "Free Design (whole page, gallery and windows)"), GROUP_SECTIONS),
+    SAVED_TEXTS("saved_texts", AppLang.t("متن‌های ذخیره‌شده", "Saved texts"), GROUP_SECTIONS),
+    SUBTITLE_CREATE("subtitle_create", AppLang.t("ایجاد زیرنویس فیلم (همهٔ آیتم‌ها، کتابخانه و زیرنویس خودکار)", "Add subtitles to video (all items, library and auto subtitles)"), GROUP_SECTIONS),
+    FONT_MANAGER("font_manager", AppLang.t("افزودن و انتخاب فونت", "Add and choose font"), GROUP_SECTIONS),
+    THEME_PICKER("theme_picker", AppLang.t("انتخاب تم اپلیکیشن (پنجرهٔ تم و تنظیمات تم متحرک / چندرسانه‌ای)", "Choose app theme (theme window and animated / multimedia theme settings)"), GROUP_SECTIONS),
+    MAIN_MENU_SETTINGS("main_menu_settings", AppLang.t("تنظیمات منو اصلی (همین پنجره)", "Main menu settings (this window)"), GROUP_SECTIONS),
 
     // ---- ابزارها و آموزش ----
-    FREE_DESIGN_TEXT("free_design_text", "متن مستقل در طراحی آزاد", GROUP_TOOLS),
-    SCRIPT_CONVERTER("script_converter", "تبدیل متن به دبیره‌های باستانی", GROUP_TOOLS),
-    ALPHABET_TABLE("alphabet_table", "جدول آموزشی دبیره‌ها", GROUP_TOOLS),
-    COMPARE_SCRIPTS("compare_scripts", "مقایسهٔ دبیره‌ها", GROUP_TOOLS),
-    DAILY_WORD("daily_word", "واژهٔ روز", GROUP_TOOLS),
-    QUIZ("quiz", "کوییز و تمرین دبیره‌ها", GROUP_TOOLS),
-    REVIEW_CARDS("review_cards", "کارت‌های مرور واژگان", GROUP_TOOLS),
-    WORD_GAME("word_game", "بازی واژگان", GROUP_TOOLS),
-    PRINT_SYSTEM("print_system", "سامانه چاپگری", GROUP_TOOLS),
+    FREE_DESIGN_TEXT("free_design_text", AppLang.t("متن مستقل در طراحی آزاد", "Standalone text in Free Design"), GROUP_TOOLS),
+    SCRIPT_CONVERTER("script_converter", AppLang.t("تبدیل متن به دبیره‌های باستانی", "Convert text to ancient scripts"), GROUP_TOOLS),
+    ALPHABET_TABLE("alphabet_table", AppLang.t("جدول آموزشی دبیره‌ها", "Script learning table"), GROUP_TOOLS),
+    COMPARE_SCRIPTS("compare_scripts", AppLang.t("مقایسهٔ دبیره‌ها", "Compare scripts"), GROUP_TOOLS),
+    DAILY_WORD("daily_word", AppLang.t("واژهٔ روز", "Word of the day"), GROUP_TOOLS),
+    QUIZ("quiz", AppLang.t("کوییز و تمرین دبیره‌ها", "Quiz and script practice"), GROUP_TOOLS),
+    REVIEW_CARDS("review_cards", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), GROUP_TOOLS),
+    WORD_GAME("word_game", AppLang.t("بازی واژگان", "Word game"), GROUP_TOOLS),
+    PRINT_SYSTEM("print_system", AppLang.t("سامانه چاپگری", "Printing system"), GROUP_TOOLS),
 
     // ---- زیرنویس و عکس ----
-    SUBTITLE_LOOK("subtitle_look", "ظاهر زیرنویس (در ایجاد زیرنویس فیلم)", GROUP_MEDIA),
-    WRITE_ON_IMAGE("write_on_image", "نوشتن روی عکس", GROUP_MEDIA),
+    SUBTITLE_LOOK("subtitle_look", AppLang.t("ظاهر زیرنویس (در ایجاد زیرنویس فیلم)", "Subtitle look (in Add subtitles to video)"), GROUP_MEDIA),
+    WRITE_ON_IMAGE("write_on_image", AppLang.t("نوشتن روی عکس", "Write on image"), GROUP_MEDIA),
 
     // ---- اطلاعات و بروزرسانی ----
-    WEB_VERSION("web_version", "نسخه وب اپلیکیشن", GROUP_INFO),
-    WEBSITE("website", "سازندگان و مخلفات", GROUP_INFO),
-    ABOUT_APP("about_app", "درباره اپلیکیشن", GROUP_INFO),
-    UPDATE("update", "استعلام نسخه جدید", GROUP_INFO),
-    CHANGELOG("changelog", "تغییرات نسخه", GROUP_INFO),
-    ONBOARDING("onboarding", "تور آموزشی اولیه", GROUP_INFO),
-    ABOUT_DEV("about_dev", "اطلاعات سازنده و نرم‌افزار", GROUP_INFO),
-    FEEDBACK("feedback", "انتقادات و پیشنهادات", GROUP_INFO);
+    WEB_VERSION("web_version", AppLang.t("نسخه وب اپلیکیشن", "Web version of the app"), GROUP_INFO),
+    WEBSITE("website", AppLang.t("سازندگان و مخلفات", "Creators and credits"), GROUP_INFO),
+    ABOUT_APP("about_app", AppLang.t("درباره اپلیکیشن", "About the app"), GROUP_INFO),
+    UPDATE("update", AppLang.t("استعلام نسخه جدید", "Check for a new version"), GROUP_INFO),
+    CHANGELOG("changelog", AppLang.t("تغییرات نسخه", "Version changes"), GROUP_INFO),
+    ONBOARDING("onboarding", AppLang.t("تور آموزشی اولیه", "Intro tour"), GROUP_INFO),
+    ABOUT_DEV("about_dev", AppLang.t("اطلاعات سازنده و نرم‌افزار", "Developer and software info"), GROUP_INFO),
+    FEEDBACK("feedback", AppLang.t("انتقادات و پیشنهادات", "Feedback and suggestions"), GROUP_INFO);
 
     companion object {
         fun fromKey(key: String): MenuTarget? = values().firstOrNull { it.key == key }

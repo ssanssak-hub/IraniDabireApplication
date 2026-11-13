@@ -15,21 +15,21 @@ import android.content.Context
  */
 enum class LookPriority(val key: String, val title: String, val description: String) {
     BOTH(
-        "both", "هر سه با هم (پیش‌فرض)",
-        "ظاهر منو اصلی، لایهٔ تم اپلیکیشن و انیمیشن خود این بخش هر سه اجرا می‌شوند؛ مثل همیشه."
+        "both", AppLang.t("هر سه با هم (پیش‌فرض)", "All three together (default)"),
+        AppLang.t("ظاهر منو اصلی، لایهٔ تم اپلیکیشن و انیمیشن خود این بخش هر سه اجرا می‌شوند؛ مثل همیشه.", "The main menu look, the app theme layer and this section's own animation all run, as always.")
     ),
     MENU(
-        "menu", "ظاهر منو اصلی",
-        "ظاهر منو اصلی (با حرکت‌هایش) اجرا می‌شود. لایهٔ زندهٔ تم و انیمیشن خود این بخش در این بخش اجرا نمی‌شوند."
+        "menu", AppLang.t("ظاهر منو اصلی", "Main menu look"),
+        AppLang.t("ظاهر منو اصلی (با حرکت‌هایش) اجرا می‌شود. لایهٔ زندهٔ تم و انیمیشن خود این بخش در این بخش اجرا نمی‌شوند.", "The main menu look (with its motions) runs. The live theme layer and this section's own animation don't run in this section.")
     ),
     THEME(
-        "theme", "تم اپلیکیشن",
-        "فقط تم اپلیکیشن اجرا می‌شود. ظاهر منو اصلی روی این بخش اعمال نمی‌شود و انیمیشن خود بخش هم کنار می‌رود."
+        "theme", AppLang.t("تم اپلیکیشن", "App theme"),
+        AppLang.t("فقط تم اپلیکیشن اجرا می‌شود. ظاهر منو اصلی روی این بخش اعمال نمی‌شود و انیمیشن خود بخش هم کنار می‌رود.", "Only the app theme runs. The main menu look isn't applied to this section and the section's own animation is set aside.")
     ),
     OWN(
-        "own", "انیمیشن و ظاهر خود این بخش",
-        "انیمیشن و افکت‌های خود این بخش دست‌نخورده اجرا می‌شوند. فقط ظاهر ثابت منو (فونت، رنگ، اندازه، سایه) " +
-            "اعمال می‌شود؛ حرکت‌های منو و لایهٔ زندهٔ تم در این بخش اجرا نمی‌شوند."
+        "own", AppLang.t("انیمیشن و ظاهر خود این بخش", "This section's own animation and look"),
+        AppLang.t("انیمیشن و افکت‌های خود این بخش دست‌نخورده اجرا می‌شوند. فقط ظاهر ثابت منو (فونت، رنگ، اندازه، سایه) ", "This section's own animations and effects run untouched. Only the menu's fixed look (font, color, size, shadow) ") +
+            AppLang.t("اعمال می‌شود؛ حرکت‌های منو و لایهٔ زندهٔ تم در این بخش اجرا نمی‌شوند.", "is applied; the menu's motions and the theme's live layer don't run in this section.")
     );
 
     companion object {

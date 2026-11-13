@@ -7,27 +7,27 @@
         android:gravity="center_vertical" android:padding="6dp" android:background="?attr/appToolbar">
         <ImageButton android:id="@+id/btnBackGallery" android:layout_width="42dp" android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:contentDescription="بازگشت" android:tint="?attr/appToolbarText"/>
+            android:contentDescription="@string/free_design_btn_back_free" android:tint="?attr/appToolbarText"/>
         <TextView android:id="@+id/galleryTitle" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:text="طراحی‌های ذخیره‌شده" android:textStyle="bold"
+            android:layout_weight="1" android:text="@string/free_design_btn_gallery" android:textStyle="bold"
             android:textSize="16sp" android:textColor="?attr/appToolbarText" android:paddingStart="8dp"/>
         <TextView android:id="@+id/gallerySelectionCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="?attr/appToolbarText" android:textStyle="bold" android:visibility="gone" android:paddingEnd="8dp"/>
         <ImageButton android:id="@+id/btnStartSelectionGallery" android:layout_width="42dp" android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_add"
-            android:contentDescription="انتخاب چندتایی" android:tint="?attr/appToolbarText"/>
+            android:contentDescription="@string/free_design_gallery_btn_start_selection_gallery" android:tint="?attr/appToolbarText"/>
         <ImageButton android:id="@+id/btnSelectAllGallery" android:layout_width="42dp" android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_sort_by_size"
-            android:contentDescription="انتخاب همه" android:tint="?attr/appToolbarText" android:visibility="gone"/>
+            android:contentDescription="@string/free_design_gallery_btn_select_all_gallery" android:tint="?attr/appToolbarText" android:visibility="gone"/>
         <ImageButton android:id="@+id/btnShareSelectedGallery" android:layout_width="42dp" android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_share"
-            android:contentDescription="اشتراک انتخاب‌شده‌ها" android:tint="?attr/appToolbarText" android:visibility="gone"/>
+            android:contentDescription="@string/free_design_gallery_btn_share_selected_gallery" android:tint="?attr/appToolbarText" android:visibility="gone"/>
         <ImageButton android:id="@+id/btnDeleteSelectedGallery" android:layout_width="42dp" android:layout_height="42dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_delete"
-            android:contentDescription="حذف انتخاب‌شده‌ها" android:tint="?attr/appToolbarText" android:visibility="gone"/>
+            android:contentDescription="@string/free_design_gallery_btn_delete_selected_gallery" android:tint="?attr/appToolbarText" android:visibility="gone"/>
     </LinearLayout>
     <TextView android:id="@+id/galleryEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:text="هنوز طراحی ذخیره‌شده‌ای ندارید." android:textColor="?attr/appSecondaryText"
+        android:gravity="center" android:text="@string/free_design_gallery_gallery_empty" android:textColor="?attr/appSecondaryText"
         android:padding="32dp" android:visibility="gone"/>
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerDesigns"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"

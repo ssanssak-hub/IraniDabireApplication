@@ -8,6 +8,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.wordgame.data.GameStats
 import com.example.persianfontkeyboard.wordgame.domain.Achievements
+import com.example.persianfontkeyboard.AppLang
 
 /** پنجرهٔ «آمار و دستاوردها»: رتبه، XP، شمارنده‌ها و فهرست دستاوردها (باز/قفل). */
 object GameStatsDialog {
@@ -17,31 +18,31 @@ object GameStatsDialog {
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(st.dp(18), st.dp(12), st.dp(18), st.dp(8))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setBackgroundColor(st.surface)
         }
-        box.addView(st.label("${s.rankTitle} · سطح ${s.level}", 17f, bold = true))
+        box.addView(st.label(AppLang.t("${s.rankTitle} · سطح ${s.level}", "${s.rankTitle} · Level ${s.level}"), 17f, bold = true))
         box.addView(ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progress = (s.levelProgress * 1000).toInt()
             progressTintList = android.content.res.ColorStateList.valueOf(st.accent)
-            contentDescription = "پیشرفت سطح"
+            contentDescription = AppLang.t("پیشرفت سطح", "Level progress")
         }, st.lp(8))
-        box.addView(st.label("${s.xp} XP  ·  ${s.xpToNext} تا سطح بعد", 12f, dim = true), st.lp(2))
+        box.addView(st.label(AppLang.t("${s.xp} XP  ·  ${s.xpToNext} تا سطح بعد", "${s.xp} XP  ·  ${s.xpToNext} to the next level"), 12f, dim = true), st.lp(2))
 
         val lines = listOf(
-            "مرحله‌های حل‌شده (متفاوت)" to s.solvedTotal,
-            "مرحله‌های بی‌خطا" to s.flawlessTotal,
-            "مرحله‌های سه‌ستاره" to s.threeStarTotal,
-            "زنجیرهٔ بی‌خطای فعلی / بهترین" to -1,
-            "روزهای پیاپی فعلی / بهترین" to -1,
-            "چالش‌های روزانهٔ کامل‌شده" to s.dailyTotal
+            AppLang.t("مرحله‌های حل‌شده (متفاوت)", "Levels solved (distinct)") to s.solvedTotal,
+            AppLang.t("مرحله‌های بی‌خطا", "Flawless levels") to s.flawlessTotal,
+            AppLang.t("مرحله‌های سه‌ستاره", "Three-star levels") to s.threeStarTotal,
+            AppLang.t("زنجیرهٔ بی‌خطای فعلی / بهترین", "Current / best flawless streak") to -1,
+            AppLang.t("روزهای پیاپی فعلی / بهترین", "Current / best days in a row") to -1,
+            AppLang.t("چالش‌های روزانهٔ کامل‌شده", "Daily challenges completed") to s.dailyTotal
         )
         val card = st.card()
         for ((title, v) in lines) {
             val value = when (title) {
-                "زنجیرهٔ بی‌خطای فعلی / بهترین" -> "${s.combo} / ${s.bestCombo}"
-                "روزهای پیاپی فعلی / بهترین" -> "${s.streak} / ${s.bestStreak}"
+                AppLang.t("زنجیرهٔ بی‌خطای فعلی / بهترین", "Current / best flawless streak") -> "${s.combo} / ${s.bestCombo}"
+                AppLang.t("روزهای پیاپی فعلی / بهترین", "Current / best days in a row") -> "${s.streak} / ${s.bestStreak}"
                 else -> v.toString()
             }
             val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
@@ -51,20 +52,20 @@ object GameStatsDialog {
         }
         box.addView(card, st.lp(12))
 
-        box.addView(st.label("دستاوردها (${s.achievements.size}/${Achievements.all.size})", 14f, bold = true), st.lp(14))
+        box.addView(st.label(AppLang.t("دستاوردها (${s.achievements.size}/${Achievements.all.size})", "Achievements (${s.achievements.size}/${Achievements.all.size})"), 14f, bold = true), st.lp(14))
         for (ach in Achievements.all) {
             val got = ach.id in s.achievements
             val row = st.card()
             row.alpha = if (got) 1f else 0.55f
             row.addView(st.label((if (got) ach.icon else "🔒") + " " + ach.title, 13f, bold = true))
             row.addView(st.label(ach.description, 11.5f, dim = true), st.lp(2))
-            row.contentDescription = ach.title + "، " + ach.description + if (got) "، به‌دست‌آمده" else "، قفل"
+            row.contentDescription = ach.title + "، " + ach.description + if (got) AppLang.t("، به‌دست‌آمده", ", earned") else AppLang.t("، قفل", ", locked")
             box.addView(row, st.lp(6))
         }
         AlertDialog.Builder(a)
-            .setTitle("آمار و دستاوردها")
+            .setTitle(AppLang.t("آمار و دستاوردها", "Stats and achievements"))
             .setView(ScrollView(a).apply { addView(box) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 }

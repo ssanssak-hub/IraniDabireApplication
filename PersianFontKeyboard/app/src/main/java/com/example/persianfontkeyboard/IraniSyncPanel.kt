@@ -241,7 +241,7 @@ class IraniSyncPanel(
             textSize = sizeSp
             setTextColor(color)
             typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setLineSpacing(0f, 1.2f)
         }
@@ -274,12 +274,12 @@ class IraniSyncPanel(
     }
 
     private fun secondsText(sec: Float): String =
-        if (sec % 1f == 0f) "${sec.toInt()} ثانیه" else "$sec ثانیه"
+        if (sec % 1f == 0f) AppLang.t("${sec.toInt()} ثانیه", "${sec.toInt()} seconds") else AppLang.t("$sec ثانیه", "$sec seconds")
 
     init {
         // ---------- گزینهٔ اصلی ----------
         val enableBox = CheckBox(activity).apply {
-            text = "نمایش با دبیره ایرانی (سینک)"
+            text = AppLang.t("نمایش با دبیره ایرانی (سینک)", "Show with Iranian script (Sync)")
             textSize = 12f
             setTextColor(textColor)
             isChecked = s.enabled
@@ -296,16 +296,16 @@ class IraniSyncPanel(
             textSize = 12f
             setTextColor(textColor)
         }
-        val rbDefault = radio("استفاده از تنظیمات پیش‌فرض")
-        val rbCustom = radio("تنظیم سفارشی")
+        val rbDefault = radio(AppLang.t("استفاده از تنظیمات پیش‌فرض", "Use default settings"))
+        val rbCustom = radio(AppLang.t("تنظیم سفارشی", "Custom settings"))
         group.addView(rbDefault)
         group.addView(rbCustom)
         group.check(if (s.useDefault) rbDefault.id else rbCustom.id)
         body.addView(group)
 
         defaultHint = label(
-            "همان تنظیمات پیش‌فرض اپلیکیشن اعمال می‌شود: رنگ و اندازهٔ متن، تنظیمات متن و ظاهر «تنظیمات منو اصلی» " +
-                "(اگر «تبدیل متن به دبیره‌های باستانی» را در محل‌های اعمال تیک زده باشید).",
+            AppLang.t("همان تنظیمات پیش‌فرض اپلیکیشن اعمال می‌شود: رنگ و اندازهٔ متن، تنظیمات متن و ظاهر «تنظیمات منو اصلی» ", "The app's default settings are applied: text color and size, text settings and the look of “Main menu settings” ") +
+                AppLang.t("(اگر «تبدیل متن به دبیره‌های باستانی» را در محل‌های اعمال تیک زده باشید).", "(if you've ticked “Convert text to ancient scripts” in the places to apply)."),
             color = secondary, sizeSp = 10.5f
         )
         body.addView(defaultHint)
@@ -336,7 +336,7 @@ class IraniSyncPanel(
 
     private fun buildCustom() {
         // ===================== رنگ (کپی از رنگ آیتم‌ها در تنظیمات منو اصلی) =====================
-        custom.addView(label("🎨 رنگ", bold = true, color = primary, sizeSp = 12.5f).apply { setPadding(0, dp(8), 0, dp(2)) })
+        custom.addView(label(AppLang.t("🎨 رنگ", "🎨 Color"), bold = true, color = primary, sizeSp = 12.5f).apply { setPadding(0, dp(8), 0, dp(2)) })
         val colorChips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val colorBody = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         custom.addView(colorChips, LinearLayout.LayoutParams(-1, -2))
@@ -368,8 +368,8 @@ class IraniSyncPanel(
                 maxHeightPx = (activity.resources.displayMetrics.heightPixels * 0.6f).toInt()
                 addView(list)
             }
-            d = AlertDialog.Builder(activity).setTitle("انتخاب پالت رنگی").setView(sc)
-                .setNegativeButton("بستن", null).show()
+            d = AlertDialog.Builder(activity).setTitle(AppLang.t("انتخاب پالت رنگی", "Choose a color palette")).setView(sc)
+                .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
         }
 
         rebuildColor = {
@@ -377,10 +377,10 @@ class IraniSyncPanel(
             for (m in MenuColorMode.values()) {
                 val c = chip(
                     when (m) {
-                        MenuColorMode.THEME_SYNC -> "همگام با تم"
-                        MenuColorMode.SOLID -> "تک‌رنگ"
-                        MenuColorMode.RAINBOW -> "رنگین‌کمان"
-                        MenuColorMode.PALETTE -> "پالت"
+                        MenuColorMode.THEME_SYNC -> AppLang.t("همگام با تم", "Sync with theme")
+                        MenuColorMode.SOLID -> AppLang.t("تک‌رنگ", "Single color")
+                        MenuColorMode.RAINBOW -> AppLang.t("رنگین‌کمان", "Rainbow")
+                        MenuColorMode.PALETTE -> AppLang.t("پالت", "Palette")
                     }, m == s.colorMode
                 ) {
                     setS(s.copy(colorMode = m))
@@ -391,14 +391,14 @@ class IraniSyncPanel(
             colorBody.removeAllViews()
             when (s.colorMode) {
                 MenuColorMode.THEME_SYNC -> {
-                    colorBody.addView(label("رنگ متن از تمِ انتخاب‌شدهٔ برنامه گرفته می‌شود و با عوض شدن تم، خودکار عوض می‌شود.", color = secondary, sizeSp = 11f))
+                    colorBody.addView(label(AppLang.t("رنگ متن از تمِ انتخاب‌شدهٔ برنامه گرفته می‌شود و با عوض شدن تم، خودکار عوض می‌شود.", "The text color is taken from the app's chosen theme and changes automatically when the theme changes."), color = secondary, sizeSp = 11f))
                     val t = ThemeManager.currentTheme(activity)
                     val sw = if (ThemeManager.isDark(activity)) t.darkSwatch else t.lightSwatch
-                    colorBody.addView(label("تم فعلی: ${t.title}"))
+                    colorBody.addView(label(AppLang.t("تم فعلی: ${t.title}", "Current theme: ${t.title}")))
                     colorBody.addView(stripView(sw, 22))
                 }
                 MenuColorMode.SOLID -> {
-                    colorBody.addView(label("رنگ‌های تنظیمات متن:"))
+                    colorBody.addView(label(AppLang.t("رنگ‌های تنظیمات متن:", "Text settings colors:")))
                     val grid = GridLayout(activity).apply { columnCount = 6 }
                     for (opt in TextColorManager.namedColors()) {
                         val col0 = opt.color ?: continue
@@ -415,7 +415,7 @@ class IraniSyncPanel(
                     }
                     colorBody.addView(grid)
                     colorBody.addView(Button(activity).apply {
-                        text = "رنگ‌های طراحی آزاد و رنگ دلخواه…"; isAllCaps = false; textSize = 12f
+                        text = AppLang.t("رنگ‌های طراحی آزاد و رنگ دلخواه…", "Free Design colors and a custom color…"); isAllCaps = false; textSize = 12f
                         setOnClickListener {
                             FreeDesignColorDialog.show(
                                 activity, FreeDesignColorDialog.Mode.LETTER,
@@ -430,15 +430,15 @@ class IraniSyncPanel(
                     })
                 }
                 MenuColorMode.RAINBOW -> {
-                    colorBody.addView(label("متن با طیف رنگین‌کمان رنگ می‌شود.", color = secondary, sizeSp = 11f))
+                    colorBody.addView(label(AppLang.t("متن با طیف رنگین‌کمان رنگ می‌شود.", "The text is colored with the rainbow spectrum."), color = secondary, sizeSp = 11f))
                     colorBody.addView(stripView(FreeDesignColors.rainbowStops(), 22))
                 }
                 MenuColorMode.PALETTE -> {
                     val pal = FreeDesignColors.palette(s.paletteId)
-                    colorBody.addView(label("پالت فعلی: ${pal.title}"))
+                    colorBody.addView(label(AppLang.t("پالت فعلی: ${pal.title}", "Current palette: ${pal.title}")))
                     colorBody.addView(stripView(pal.colors, 22))
                     colorBody.addView(Button(activity).apply {
-                        text = "انتخاب پالت…"; isAllCaps = false; textSize = 12f
+                        text = AppLang.t("انتخاب پالت…", "Choose a palette…"); isAllCaps = false; textSize = 12f
                         setOnClickListener { pickPalette() }
                     })
                 }
@@ -447,9 +447,9 @@ class IraniSyncPanel(
         rebuildColor()
 
         // ===================== افکت خاموش و روشن =====================
-        custom.addView(label("✨ افکت متن", bold = true, color = primary, sizeSp = 12.5f).apply { setPadding(0, dp(12), 0, dp(2)) })
+        custom.addView(label(AppLang.t("✨ افکت متن", "✨ Text effect"), bold = true, color = primary, sizeSp = 12.5f).apply { setPadding(0, dp(12), 0, dp(2)) })
 
-        val seekHeader = label("مدت خاموش و روشن شدن: ${secondsText(s.blinkSeconds)}").apply { setPadding(0, dp(6), 0, 0) }
+        val seekHeader = label(AppLang.t("مدت خاموش و روشن شدن: ${secondsText(s.blinkSeconds)}", "Blink duration: ${secondsText(s.blinkSeconds)}")).apply { setPadding(0, dp(6), 0, 0) }
         val seekBar = SeekBar(activity).apply {
             // هر پله نیم ثانیه: ۰٫۵ تا ۳۰ ثانیه
             max = ((IraniSyncSettings.MAX_BLINK_SECONDS - IraniSyncSettings.MIN_BLINK_SECONDS) * 2).toInt()
@@ -457,7 +457,7 @@ class IraniSyncPanel(
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     val sec = IraniSyncSettings.MIN_BLINK_SECONDS + p / 2f
-                    seekHeader.text = "مدت خاموش و روشن شدن: ${secondsText(sec)}"
+                    seekHeader.text = AppLang.t("مدت خاموش و روشن شدن: ${secondsText(sec)}", "Blink duration: ${secondsText(sec)}")
                     if (fromUser) setS(s.copy(blinkSeconds = sec))
                 }
 
@@ -467,12 +467,12 @@ class IraniSyncPanel(
         }
 
         val blinkSwitch = SwitchMaterial(activity).apply {
-            text = "افکت خاموش و روشن شدن (مثل ارقام دیجیتالی یخچال)"
+            text = AppLang.t("افکت خاموش و روشن شدن (مثل ارقام دیجیتالی یخچال)", "Blink effect (like a fridge's digital digits)")
             textSize = 12f
             setTextColor(textColor)
             isChecked = s.blink
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            textDirection = View.TEXT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
+            textDirection = AppLang.textDirection
             setOnCheckedChangeListener { _, checked ->
                 setS(s.copy(blink = checked))
                 val vis = if (checked) View.VISIBLE else View.GONE
@@ -486,20 +486,20 @@ class IraniSyncPanel(
         custom.addView(seekHeader, LinearLayout.LayoutParams(-1, -2))
         custom.addView(seekBar, LinearLayout.LayoutParams(-1, -2))
         custom.addView(
-            label("متن به‌اندازهٔ این مدت روشن می‌ماند و به‌اندازهٔ همین مدت خاموش می‌شود. پیش‌فرض ۳ ثانیه است.", color = secondary, sizeSp = 10.5f)
+            label(AppLang.t("متن به‌اندازهٔ این مدت روشن می‌ماند و به‌اندازهٔ همین مدت خاموش می‌شود. پیش‌فرض ۳ ثانیه است.", "The text stays on for this duration and goes off for the same duration. The default is 3 seconds."), color = secondary, sizeSp = 10.5f)
         )
 
         // ===================== افکت متن آیتم‌های منو اصلی =====================
-        custom.addView(label("افکت متن آیتم‌های «تنظیمات منو اصلی»", bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
+        custom.addView(label(AppLang.t("افکت متن آیتم‌های «تنظیمات منو اصلی»", "Text effect of the “Main menu settings” items"), bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
         effectName = label(effectTitle(), color = secondary, sizeSp = 11.5f)
         custom.addView(effectName)
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         btnRow.addView(Button(activity).apply {
-            text = "انتخاب افکت…"; isAllCaps = false; textSize = 12f
+            text = AppLang.t("انتخاب افکت…", "Choose effect…"); isAllCaps = false; textSize = 12f
             setOnClickListener { pickMenuEffect() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         btnRow.addView(Button(activity).apply {
-            text = "بدون افکت اضافه"; isAllCaps = false; textSize = 12f
+            text = AppLang.t("بدون افکت اضافه", "No extra effect"); isAllCaps = false; textSize = 12f
             setOnClickListener {
                 setS(s.copy(textEffectId = MainMenuSettings.EFFECT_NONE))
                 effectName.text = effectTitle()
@@ -509,7 +509,7 @@ class IraniSyncPanel(
     }
 
     private fun effectTitle(): String =
-        "افکت فعلی: " + MainMenuEffects.titleOf(activity, s.textEffectId)
+        AppLang.t("افکت فعلی: ", "Current effect: ") + MainMenuEffects.titleOf(activity, s.textEffectId)
 
     /** همان پنجرهٔ «افکت متن آیتم‌ها» در تنظیمات منو اصلی، با همهٔ افکت‌های ثابت و متحرک. */
     private fun pickMenuEffect() {

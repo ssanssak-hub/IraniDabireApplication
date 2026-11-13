@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
+import com.example.persianfontkeyboard.AppLang
 
 /** یک ردیف جدول رتبه‌بندی. */
 data class LeaderEntry(
@@ -60,10 +61,10 @@ object GameLeaderboard {
 
     /** نام نمایشی = همان نام ورود (نام حساب). ایمیل کامل هرگز عمومی نمی‌شود. */
     private fun publicName(): String {
-        val u = AuthRepository.currentUser() ?: return "کاربر"
+        val u = AuthRepository.currentUser() ?: return AppLang.t("کاربر", "User")
         return u.displayName?.takeIf { it.isNotBlank() }
             ?: u.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
-            ?: "کاربر"
+            ?: AppLang.t("کاربر", "User")
     }
 
     /** ثبت در پس‌زمینه (از رشتهٔ اصلی صدا زده می‌شود؛ خطا بی‌صدا نادیده گرفته می‌شود). */
@@ -127,7 +128,7 @@ object GameLeaderboard {
         val score = d.getLong("score")?.toInt() ?: return null
         return LeaderEntry(
             uid = d.id,
-            username = d.getString("username").orEmpty().ifBlank { "کاربر" },
+            username = d.getString("username").orEmpty().ifBlank { AppLang.t("کاربر", "User") },
             score = score,
             language = d.getString("language").orEmpty(),
             languageName = d.getString("languageName").orEmpty(),

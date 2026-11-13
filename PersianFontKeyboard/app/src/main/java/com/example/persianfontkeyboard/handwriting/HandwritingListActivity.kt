@@ -16,6 +16,7 @@ import com.example.persianfontkeyboard.dictionary.friendlyError
 import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** فهرست واژگان ساخته‌شده با دست‌خط: ساختهٔ من، دریافتی‌های آنلاین، و (برای ادمین) صف تأیید. */
 class HandwritingListActivity : BaseDictActivity() {
@@ -29,12 +30,12 @@ class HandwritingListActivity : BaseDictActivity() {
     private var isAdmin = false
     private lateinit var tabRow: LinearLayout
 
-    override fun screenTitle(): String = "واژگان با دست‌خط"
+    override fun screenTitle(): String = AppLang.t("واژگان با دست‌خط", "Words in handwriting")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = HandwritingRepository.get(this)
-        addBarAction("➕ جدید") { startActivity(Intent(this, HandwritingWordActivity::class.java)) }
+        addBarAction(AppLang.t("➕ جدید", "➕ New")) { startActivity(Intent(this, HandwritingWordActivity::class.java)) }
 
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -42,7 +43,7 @@ class HandwritingListActivity : BaseDictActivity() {
         }
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         top.addView(tabRow, lp(0))
-        search = input("جستجو در واژه‌ها…")
+        search = input(AppLang.t("جستجو در واژه‌ها…", "Search words…"))
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -75,9 +76,9 @@ class HandwritingListActivity : BaseDictActivity() {
         tabRow.removeAllViews()
         fun t(title: String, v: Tab) =
             tabRow.addView(button(title, filled = tab == v) { tab = v; buildTabs(); reload() }, lp(0, 1f))
-        t("من", Tab.MINE)
-        t("دریافتی‌ها", Tab.CLOUD)
-        if (isAdmin) t("در انتظار تأیید", Tab.PENDING)
+        t(AppLang.t("من", "Mine"), Tab.MINE)
+        t(AppLang.t("دریافتی‌ها", "Received"), Tab.CLOUD)
+        if (isAdmin) t(AppLang.t("در انتظار تأیید", "Pending approval"), Tab.PENDING)
     }
 
     private fun reload() {
@@ -103,16 +104,16 @@ class HandwritingListActivity : BaseDictActivity() {
     }
 
     private fun statusText(h: HandwritingEntity): String = when (h.cloudStatus) {
-        HwCloud.PENDING -> "⏳ در انتظار تأیید"
-        HwCloud.APPROVED -> "☁ منتشر شده"
-        HwCloud.REJECTED -> "✖ ردشده"
-        else -> if (h.origin == HwOrigin.MINE) "فقط روی این گوشی" else ""
+        HwCloud.PENDING -> AppLang.t("⏳ در انتظار تأیید", "⏳ Pending approval")
+        HwCloud.APPROVED -> AppLang.t("☁ منتشر شده", "☁ Published")
+        HwCloud.REJECTED -> AppLang.t("✖ ردشده", "✖ Rejected")
+        else -> if (h.origin == HwOrigin.MINE) AppLang.t("فقط روی این گوشی", "Only on this phone") else ""
     }
 
     private fun render(items: List<HandwritingEntity>) {
         list.removeAllViews()
         if (items.isEmpty()) {
-            list.addView(label("موردی نیست.", 13f, secondary = true, center = true), lp(24))
+            list.addView(label(AppLang.t("موردی نیست.", "Nothing here."), 13f, secondary = true, center = true), lp(24))
             return
         }
         for (h in items) {
@@ -134,8 +135,8 @@ class HandwritingListActivity : BaseDictActivity() {
             card.addView(label(statusText(h), 11f, secondary = true), lp(2))
             if (tab == Tab.PENDING) {
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                r.addView(button("✔ تأیید") { moderate(h, "approved") }, lp(0, 1f))
-                r.addView(button("✖ رد", filled = false) { moderate(h, "rejected") }, lp(0, 1f))
+                r.addView(button(AppLang.t("✔ تأیید", "✔ Approve")) { moderate(h, "approved") }, lp(0, 1f))
+                r.addView(button(AppLang.t("✖ رد", "✖ Reject"), filled = false) { moderate(h, "rejected") }, lp(0, 1f))
                 card.addView(r, lp(4))
             } else {
                 card.setOnClickListener {
@@ -150,18 +151,18 @@ class HandwritingListActivity : BaseDictActivity() {
     private fun menu(h: HandwritingEntity) {
         AlertDialog.Builder(this)
             .setTitle(h.term)
-            .setItems(arrayOf("ویرایش", "حذف از این گوشی")) { _, w ->
+            .setItems(arrayOf(AppLang.t("ویرایش", "Edit"), AppLang.t("حذف از این گوشی", "Delete from this phone"))) { _, w ->
                 if (w == 0) startActivity(Intent(this, HandwritingWordActivity::class.java).putExtra(HandwritingWordActivity.EXTRA_ID, h.id))
-                else AlertDialog.Builder(this).setMessage("این دست‌خط حذف شود؟")
-                    .setPositiveButton("حذف") { _, _ -> lifecycleScope.launch { repo.delete(h.id); reload() } }
-                    .setNegativeButton("انصراف", null).showStyled()
+                else AlertDialog.Builder(this).setMessage(AppLang.t("این دست‌خط حذف شود؟", "Delete this handwriting?"))
+                    .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> lifecycleScope.launch { repo.delete(h.id); reload() } }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
             }.showStyled()
     }
 
     private fun moderate(h: HandwritingEntity, status: String) {
         lifecycleScope.launch {
             runSafely { HandwritingRemote.setStatus(h.cloudId.ifBlank { h.id }, status) }
-                .onSuccess { toast(if (status == "approved") "تأیید شد." else "رد شد."); reload() }
+                .onSuccess { toast(if (status == "approved") AppLang.t("تأیید شد.", "Approved.") else AppLang.t("رد شد.", "Rejected.")); reload() }
                 .onFailure { toast(friendlyError(it)) }
         }
     }

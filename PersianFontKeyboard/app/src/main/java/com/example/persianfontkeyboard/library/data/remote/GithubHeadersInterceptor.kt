@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.library.data.remote
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * هدرهای لازم GitHub روی همهٔ درخواست‌ها:
@@ -16,7 +17,7 @@ class GithubHeadersInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (request.method != "GET") throw IOException("فقط درخواست GET مجاز است.")
+        if (request.method != "GET") throw IOException(AppLang.t("فقط درخواست GET مجاز است.", "Only GET requests are allowed."))
 
         val builder = request.newBuilder()
             .header("User-Agent", config.userAgent)

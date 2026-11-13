@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * دست‌خط‌ها در فایربیس (مجموعهٔ handwritings).
@@ -53,7 +54,7 @@ object HandwritingRemote {
 
     /** ارسال دست‌خط؛ وضعیت نهایی (pending / approved) را برمی‌گرداند. */
     suspend fun submit(h: HandwritingEntity): String {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val admin = AuthRepository.isAdmin()
         val trusted = admin || AuthRepository.role() == "contributor"
         val status = if (trusted) "approved" else "pending"
@@ -81,7 +82,7 @@ object HandwritingRemote {
             ref.set(map).await()
             true
         }
-        if (ok == null) throw IOException("اتصال اینترنت ضعیف یا قطع است.")
+        if (ok == null) throw IOException(AppLang.t("اتصال اینترنت ضعیف یا قطع است.", "The internet connection is weak or lost."))
         return status
     }
 

@@ -177,7 +177,7 @@ object DailyWord {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "واژهٔ روز", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, AppLang.t("واژهٔ روز", "Word of the day"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
 
@@ -191,10 +191,10 @@ object DailyWord {
             context, 0, openIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val line = "${word.latin} — ${word.meaning}"
+        val line = "${word.latin} — ${word.localMeaning}"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("واژهٔ روز · ${word.script.title}")
+            .setContentTitle(AppLang.t("واژهٔ روز · ${word.script.title}", "Word of the day · ${word.script.title}"))
             .setContentText(line)
             .setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture).setSummaryText(line))
             .setContentIntent(pending)
@@ -312,12 +312,16 @@ class DailyWordWidget : AppWidgetProvider() {
             try {
                 val word = DailyWord.today()
                 val views = RemoteViews(context.packageName, R.layout.widget_daily_word)
+                // متن‌های ثابت ویجت را از زبان برنامه می‌گیریم (نه زبان سیستم گوشی)
+                views.setContentDescription(R.id.widgetGlyph, AppLang.t("واژهٔ روز", "Word of the day"))
+                views.setContentDescription(R.id.widgetIranian, AppLang.t("نگارش با دبیرهٔ ایرانی", "Write with Iranian script"))
+                views.setContentDescription(R.id.widgetSpeak, AppLang.t("پخش تلفظ", "Play pronunciation"))
                 val bitmap = DailyWord.renderBitmap(
                     context, word.converted(), word.script.rtl, 480, 190, Color.parseColor("#2B2B2B")
                 )
                 views.setImageViewBitmap(R.id.widgetGlyph, bitmap)
                 views.setTextViewText(R.id.widgetLatin, word.latin)
-                views.setTextViewText(R.id.widgetMeaning, "${word.meaning}  ·  ${word.script.title}")
+                views.setTextViewText(R.id.widgetMeaning, "${word.localMeaning}  ·  ${word.script.title}")
 
                 // نگارش دبیرهٔ ایرانی (اگر در دیکشنری‌ها برای این واژه ثبت شده باشد)؛ با فونت پیش‌فرض برنامه
                 val entity = try { DailyWordExtras.load(context, word) } catch (e: Exception) { null }

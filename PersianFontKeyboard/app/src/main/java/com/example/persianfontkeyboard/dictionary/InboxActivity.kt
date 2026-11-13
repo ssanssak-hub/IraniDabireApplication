@@ -5,18 +5,19 @@ import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 /** «صندوق ورودی»: پاسخ به نظرها، نتیجهٔ بررسی واژه‌ها و پیام‌های ادمین. */
 class InboxActivity : AdminListActivityBase() {
 
-    override fun screenTitle(): String = "صندوق ورودی"
+    override fun screenTitle(): String = AppLang.t("صندوق ورودی", "Inbox")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        addBarAction("علامت همه خوانده‌شده") {
+        addBarAction(AppLang.t("علامت همه خوانده‌شده", "Mark all as read")) {
             val uid = AuthRepository.currentUser()?.uid
             if (uid == null) {
-                toast("ابتدا وارد حساب شوید.")
+                toast(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
             } else {
                 lifecycleScope.launch {
                     runSafely { NotificationRepository.markAllRead(uid) }
@@ -29,8 +30,8 @@ class InboxActivity : AdminListActivityBase() {
 
     override suspend fun load() {
         if (!AuthRepository.isSignedIn()) {
-            status.text = "برای دیدن صندوق ورودی وارد حساب شوید."
-            list.addView(button("ورود / ثبت‌نام") {
+            status.text = AppLang.t("برای دیدن صندوق ورودی وارد حساب شوید.", "To see the inbox, sign in.")
+            list.addView(button(AppLang.t("ورود / ثبت‌نام", "Sign in / Sign up")) {
                 startActivity(Intent(this, AuthActivity::class.java))
             }, lp(10))
             return
@@ -38,20 +39,20 @@ class InboxActivity : AdminListActivityBase() {
         val uid = AuthRepository.currentUser()!!.uid
         val items = NotificationRepository.list(uid)
         val unread = items.count { !it.read }
-        status.text = if (items.isEmpty()) "پیامی ندارید." else "${items.size} پیام  ·  $unread نخوانده"
+        status.text = if (items.isEmpty()) AppLang.t("پیامی ندارید.", "You have no messages.") else AppLang.t("${items.size} پیام  ·  $unread نخوانده", "${items.size} messages  ·  $unread unread")
         if (items.isNotEmpty()) {
             list.addView(
                 bulkBar(
                     items.map { it.id },
                     listOf(
-                        BulkAction("حذف انتخاب‌شده‌ها") { ids ->
-                            confirmThen("حذف ${ids.size} پیام", "پیام‌های انتخاب‌شده از صندوق ورودی حذف می‌شوند.") {
-                                runBulk("${ids.size} پیام حذف شد") { NotificationRepository.deleteMany(uid, ids) }
+                        BulkAction(AppLang.t("حذف انتخاب‌شده‌ها", "Delete selected")) { ids ->
+                            confirmThen(AppLang.t("حذف ${ids.size} پیام", "Delete ${ids.size} messages"), AppLang.t("پیام‌های انتخاب‌شده از صندوق ورودی حذف می‌شوند.", "The selected messages are deleted from the inbox.")) {
+                                runBulk(AppLang.t("${ids.size} پیام حذف شد", "${ids.size} messages deleted")) { NotificationRepository.deleteMany(uid, ids) }
                             }
                         },
-                        BulkAction("حذف همهٔ پیام‌ها", all = true) {
-                            confirmThen("حذف همهٔ پیام‌ها", "همهٔ پیام‌های صندوق ورودی شما حذف می‌شود. مطمئن هستید؟") {
-                                runBulk("صندوق ورودی خالی شد") { NotificationRepository.deleteAll(uid) }
+                        BulkAction(AppLang.t("حذف همهٔ پیام‌ها", "Delete all messages"), all = true) {
+                            confirmThen(AppLang.t("حذف همهٔ پیام‌ها", "Delete all messages"), AppLang.t("همهٔ پیام‌های صندوق ورودی شما حذف می‌شود. مطمئن هستید؟", "All the messages in your inbox will be deleted. Are you sure?")) {
+                                runBulk(AppLang.t("صندوق ورودی خالی شد", "The inbox is now empty")) { NotificationRepository.deleteAll(uid) }
                             }
                         }
                     )
@@ -75,10 +76,10 @@ class InboxActivity : AdminListActivityBase() {
                     n.type == NotificationRepository.TYPE_CHAT_REPLY ||
                     n.type == NotificationRepository.TYPE_CHAT_MENTION)
             if (canOpen) {
-                row.addView(button(if (n.type.startsWith("chat_")) "باز کردن تالار" else "مشاهدهٔ واژه") { openWord(uid, n) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(if (n.type.startsWith("chat_")) AppLang.t("باز کردن تالار", "Open the forum") else AppLang.t("مشاهدهٔ واژه", "View the word")) { openWord(uid, n) }, LinearLayout.LayoutParams(0, -2, 1f))
             }
             if (!n.read) {
-                row.addView(button("علامت خوانده‌شده", filled = false) {
+                row.addView(button(AppLang.t("علامت خوانده‌شده", "Mark as read"), filled = false) {
                     lifecycleScope.launch {
                         runSafely { NotificationRepository.markRead(uid, n.id) }
                             .onSuccess { reloadNow() }
@@ -86,7 +87,7 @@ class InboxActivity : AdminListActivityBase() {
                     }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            row.addView(button("حذف", filled = false) {
+            row.addView(button(AppLang.t("حذف", "Delete"), filled = false) {
                 lifecycleScope.launch {
                     runSafely { NotificationRepository.delete(uid, n.id) }
                         .onSuccess { reloadNow() }
@@ -117,7 +118,7 @@ class InboxActivity : AdminListActivityBase() {
         lifecycleScope.launch {
             runSafely {
                 val w = DictionaryRemote.fetchById(n.relatedId)
-                    ?: throw IllegalStateException("این واژه دیگر در دسترس نیست.")
+                    ?: throw IllegalStateException(AppLang.t("این واژه دیگر در دسترس نیست.", "This word is no longer available."))
                 DictionaryRepository.get(this@InboxActivity).cacheRemote(listOf(w))
                 runCatching { NotificationRepository.markRead(uid, n.id) }
                 w

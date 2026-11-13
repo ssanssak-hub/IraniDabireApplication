@@ -154,7 +154,7 @@ object FreeDesignMaterials {
 
     fun titleOf(ctx: Context, id: String): String =
         builtIns.firstOrNull { it.id == id }?.title
-            ?: userMaterials(ctx).firstOrNull { it.id == id }?.title ?: "متریال"
+            ?: userMaterials(ctx).firstOrNull { it.id == id }?.title ?: AppLang.t("متریال", "Material")
 
     // ======================= تصویر متریال =======================
 
@@ -211,7 +211,7 @@ object FreeDesignMaterials {
                 bmp.compress(if (bmp.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, it)
             }
             var name = displayName(ctx, uri)?.substringBeforeLast('.')?.trim().orEmpty()
-            if (name.isEmpty()) name = "متریال ${faCount(userMaterials(ctx).size + 1)}"
+            if (name.isEmpty()) name = AppLang.t("متریال ${faCount(userMaterials(ctx).size + 1)}", "Material ${faCount(userMaterials(ctx).size + 1)}")
             val item = DesignMaterial(id, name.take(40), false)
             synchronized(this) { writeIndex(ctx, userMaterials(ctx) + item) }
             item
@@ -267,7 +267,7 @@ object FreeDesignMaterials {
                 if (dst.exists()) continue
                 f.copyTo(dst)
                 val title = File(projectDir, "mat_$id.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
-                    ?.trim().orEmpty().ifEmpty { "متریال واردشده" }
+                    ?.trim().orEmpty().ifEmpty { AppLang.t("متریال واردشده", "Imported material") }
                 synchronized(this) { writeIndex(ctx, userMaterials(ctx) + DesignMaterial(id, title, false)) }
             } catch (_: Exception) {
             }
@@ -487,16 +487,16 @@ object FreeDesignMaterials {
         val list = ArrayList<Builtin>()
         fun add(id: String, title: String, b: (TileGen) -> Bitmap) { list.add(Builtin("m_$id", title, b)) }
 
-        add("gold", "طلا") { g -> metal(g, intArrayOf(0xFF6B4700.toInt(), 0xFFC8901A.toInt(), 0xFFFFD54F.toInt(), 0xFFFFF3B0.toInt(), 0xFFB8860B.toInt())) }
-        add("silver", "نقره") { g -> metal(g, intArrayOf(0xFF5E636A.toInt(), 0xFFB5BBC2.toInt(), 0xFFF4F6F8.toInt(), 0xFF9AA1A9.toInt())) }
-        add("copper", "مس") { g -> metal(g, intArrayOf(0xFF4A200F.toInt(), 0xFFB8683A.toInt(), 0xFFF0A878.toInt(), 0xFF8A4A28.toInt())) }
-        add("bronze", "برنز") { g -> metal(g, intArrayOf(0xFF3D2410.toInt(), 0xFF8C5A2B.toInt(), 0xFFCD9B5A.toInt(), 0xFF6E4520.toInt())) }
-        add("chrome", "کروم") { g ->
+        add("gold", AppLang.t("طلا", "Gold")) { g -> metal(g, intArrayOf(0xFF6B4700.toInt(), 0xFFC8901A.toInt(), 0xFFFFD54F.toInt(), 0xFFFFF3B0.toInt(), 0xFFB8860B.toInt())) }
+        add("silver", AppLang.t("نقره", "Silver")) { g -> metal(g, intArrayOf(0xFF5E636A.toInt(), 0xFFB5BBC2.toInt(), 0xFFF4F6F8.toInt(), 0xFF9AA1A9.toInt())) }
+        add("copper", AppLang.t("مس", "Copper")) { g -> metal(g, intArrayOf(0xFF4A200F.toInt(), 0xFFB8683A.toInt(), 0xFFF0A878.toInt(), 0xFF8A4A28.toInt())) }
+        add("bronze", AppLang.t("برنز", "Bronze")) { g -> metal(g, intArrayOf(0xFF3D2410.toInt(), 0xFF8C5A2B.toInt(), 0xFFCD9B5A.toInt(), 0xFF6E4520.toInt())) }
+        add("chrome", AppLang.t("کروم", "Chrome")) { g ->
             val w = g.fbm(2, 2, 2)
             val stops = intArrayOf(0xFF2B3036.toInt(), 0xFF8C96A0.toInt(), 0xFFFFFFFF.toInt(), 0xFF5C6670.toInt(), 0xFFD6DEE6.toInt())
             g.px { x, y -> ramp(stops, sin(y.toFloat() / n * tau * 3f + w[y * n + x] * 3f) * 0.5f + 0.5f) }
         }
-        add("wood", "چوب") { g ->
+        add("wood", AppLang.t("چوب", "Wood")) { g ->
             val warp = g.fbm(3, 3, 3)
             val grain = g.fbm(2, 60, 2)
             val stops = intArrayOf(0xFF4A2A12.toInt(), 0xFF7A4A24.toInt(), 0xFFA9703A.toInt(), 0xFFC99A60.toInt())
@@ -506,7 +506,7 @@ object FreeDesignMaterials {
                 ramp(stops, 0.65f * r + 0.35f * grain[i])
             }
         }
-        add("marble", "مرمر") { g ->
+        add("marble", AppLang.t("مرمر", "Marble")) { g ->
             val t = g.fbm(3, 3, 5)
             val base = g.fbm(4, 4, 3)
             g.px { x, y ->
@@ -517,7 +517,7 @@ object FreeDesignMaterials {
                 FreeDesignColors.blend(bg, 0xFF5A5F66.toInt(), v * 0.85f)
             }
         }
-        add("granite", "گرانیت") { g ->
+        add("granite", AppLang.t("گرانیت", "Granite")) { g ->
             val f = g.fbm(24, 24, 3)
             val stops = intArrayOf(0xFF3A3A3F.toInt(), 0xFF8E8A8A.toInt(), 0xFFC8C0C0.toInt(), 0xFFE8E2E2.toInt())
             g.px { x, y ->
@@ -526,7 +526,7 @@ object FreeDesignMaterials {
                 ramp(stops, v)
             }
         }
-        add("parchment", "کاغذ کهنه") { g ->
+        add("parchment", AppLang.t("کاغذ کهنه", "Old paper")) { g ->
             val f = g.fbm(4, 4, 5)
             val st = g.fbm(2, 2, 2)
             g.px { x, y ->
@@ -535,7 +535,7 @@ object FreeDesignMaterials {
                 FreeDesignColors.blend(c, 0xFF8A5A2B.toInt(), (st[i] - 0.5f).coerceAtLeast(0f) * 1.2f)
             }
         }
-        add("leather", "چرم") { g ->
+        add("leather", AppLang.t("چرم", "Leather")) { g ->
             val (f1, f2) = g.worley(12)
             val f = g.fbm(16, 16, 2)
             val stops = intArrayOf(0xFF2E170B.toInt(), 0xFF6B3A1E.toInt(), 0xFF8F552C.toInt())
@@ -545,7 +545,7 @@ object FreeDesignMaterials {
                 ramp(stops, (0.35f + 0.4f * (1f - f1[i]) + 0.25f * f[i]) * (0.55f + 0.45f * crease))
             }
         }
-        add("stone", "سنگ") { g ->
+        add("stone", AppLang.t("سنگ", "Stone")) { g ->
             val (f1, f2) = g.worley(6)
             val f = g.fbm(10, 10, 4)
             val stops = intArrayOf(0xFF4C4A47.toInt(), 0xFF84807A.toInt(), 0xFFB4AFA6.toInt())
@@ -555,7 +555,7 @@ object FreeDesignMaterials {
                 ramp(stops, (0.55f * f[i] + 0.45f * f1[i]) * (0.6f + 0.4f * edge) + 0.1f)
             }
         }
-        add("brick", "آجر") { g ->
+        add("brick", AppLang.t("آجر", "Brick")) { g ->
             val f = g.fbm(32, 32, 3)
             val stops = intArrayOf(0xFF7A2E20.toInt(), 0xFFA64B32.toInt(), 0xFFC2704B.toInt())
             g.px { x, y ->
@@ -572,7 +572,7 @@ object FreeDesignMaterials {
                 }
             }
         }
-        add("carpet", "فرش ایرانی") { g ->
+        add("carpet", AppLang.t("فرش ایرانی", "Persian carpet")) { g ->
             val wool = g.fbm(64, 64, 1)
             val red = 0xFFA3231F.toInt(); val navy = 0xFF1B2A5C.toInt()
             val cream = 0xFFE8D8B0.toInt(); val gold = 0xFFC9A227.toInt()
@@ -598,7 +598,7 @@ object FreeDesignMaterials {
                 c
             }
         }
-        add("tile", "کاشی فیروزه‌ای") { g ->
+        add("tile", AppLang.t("کاشی فیروزه‌ای", "Turquoise tile")) { g ->
             val f = g.fbm(8, 8, 3)
             g.px { x, y ->
                 val u = (x % 64) / 64f - 0.5f
@@ -613,7 +613,7 @@ object FreeDesignMaterials {
                 c
             }
         }
-        add("linen", "کتان") { g ->
+        add("linen", AppLang.t("کتان", "Linen")) { g ->
             val f = g.fbm(2, 128, 1)
             val stops = intArrayOf(0xFF9C8D74.toInt(), 0xFFD8CBB0.toInt(), 0xFFF1E8D3.toInt())
             g.px { x, y ->
@@ -623,7 +623,7 @@ object FreeDesignMaterials {
                 ramp(stops, 0.6f * v + 0.4f * f[y * n + x])
             }
         }
-        add("denim", "جین") { g ->
+        add("denim", AppLang.t("جین", "Denim")) { g ->
             val f = g.fbm(4, 100, 2)
             val stops = intArrayOf(0xFF14264A.toInt(), 0xFF2C4A7E.toInt(), 0xFF5B7AAE.toInt())
             g.px { x, y ->
@@ -631,7 +631,7 @@ object FreeDesignMaterials {
                 ramp(stops, 0.55f * v + 0.45f * f[y * n + x])
             }
         }
-        add("carbon", "کربن فایبر") { g ->
+        add("carbon", AppLang.t("کربن فایبر", "Carbon fiber")) { g ->
             val stops = intArrayOf(0xFF0E0E12.toInt(), 0xFF2A2A30.toInt(), 0xFF5A5A64.toInt())
             g.px { x, y ->
                 val v = if (((x / 8) + (y / 8)) % 2 == 0) sin(tau * (x + y) / 8f) * 0.5f + 0.5f
@@ -640,7 +640,7 @@ object FreeDesignMaterials {
                 ramp(stops, 0.55f * v + gloss)
             }
         }
-        add("ice", "یخ") { g ->
+        add("ice", AppLang.t("یخ", "Ice")) { g ->
             val (f1, f2) = g.worley(5)
             val f = g.fbm(4, 4, 4)
             val stops = intArrayOf(0xFFA9D8F0.toInt(), 0xFFDFF4FF.toInt(), 0xFFFFFFFF.toInt())
@@ -650,7 +650,7 @@ object FreeDesignMaterials {
                 ramp(stops, f[i] * 0.9f + crack)
             }
         }
-        add("water", "آب") { g ->
+        add("water", AppLang.t("آب", "Water")) { g ->
             val w1 = g.fbm(3, 3, 3)
             val w2 = g.fbm(3, 3, 3)
             val stops = intArrayOf(0xFF0B4F8F.toInt(), 0xFF1E90D0.toInt(), 0xFF8FE3FF.toInt(), 0xFFFFFFFF.toInt())
@@ -662,7 +662,7 @@ object FreeDesignMaterials {
                 ramp(stops, c.pow(3f))
             }
         }
-        add("lava", "گدازه") { g ->
+        add("lava", AppLang.t("گدازه", "Lava")) { g ->
             val (f1, f2) = g.worley(7)
             val f = g.fbm(8, 8, 4)
             val crust = intArrayOf(0xFF1A0A08.toInt(), 0xFF3A1A10.toInt(), 0xFF5A2A18.toInt())
@@ -674,12 +674,12 @@ object FreeDesignMaterials {
                 FreeDesignColors.blend(ramp(crust, f[i]), ramp(glow, gl * (0.6f + 0.6f * f[i])), gl.pow(0.8f))
             }
         }
-        add("grass", "چمن") { g ->
+        add("grass", AppLang.t("چمن", "Grass")) { g ->
             val f = g.fbm(48, 3, 3)
             val stops = intArrayOf(0xFF1B5E20.toInt(), 0xFF43A047.toInt(), 0xFF9CCC65.toInt())
             g.px { x, y -> ramp(stops, f[y * n + x]) }
         }
-        add("sand", "ماسه") { g ->
+        add("sand", AppLang.t("ماسه", "Sand")) { g ->
             val f = g.fbm(64, 64, 3)
             val w = g.fbm(3, 3, 2)
             val stops = intArrayOf(0xFFB98B54.toInt(), 0xFFD9B27C.toInt(), 0xFFF0D7A7.toInt())
@@ -689,7 +689,7 @@ object FreeDesignMaterials {
                 ramp(stops, 0.55f * f[i] + 0.45f * rip)
             }
         }
-        add("turquoise", "سنگ فیروزه") { g ->
+        add("turquoise", AppLang.t("سنگ فیروزه", "Turquoise stone")) { g ->
             val f = g.fbm(5, 5, 4)
             val t = g.fbm(3, 3, 5)
             val stops = intArrayOf(0xFF138D90.toInt(), 0xFF28B5B0.toInt(), 0xFF7FE0D4.toInt())
@@ -699,7 +699,7 @@ object FreeDesignMaterials {
                 FreeDesignColors.blend(ramp(stops, f[i]), 0xFF5A3A22.toInt(), (1f - vein).pow(9f) * 0.8f)
             }
         }
-        add("holo", "هولوگرام") { g ->
+        add("holo", AppLang.t("هولوگرام", "Hologram")) { g ->
             val f = g.fbm(4, 4, 3)
             g.px { x, y ->
                 val i = y * n + x
@@ -708,20 +708,20 @@ object FreeDesignMaterials {
                 if (g.hash(x, y, 3) > 0.995f) Color.WHITE else c
             }
         }
-        add("galaxy", "کهکشان") { g ->
+        add("galaxy", AppLang.t("کهکشان", "Galaxy")) { g ->
             val f = g.fbm(4, 4, 5)
             val stops = intArrayOf(0xFF05031A.toInt(), 0xFF2A1458.toInt(), 0xFF6A2FA8.toInt(), 0xFFC25CD0.toInt())
             g.px { x, y ->
                 if (g.hash(x, y, 7) > 0.9975f) Color.WHITE else ramp(stops, f[y * n + x].pow(1.4f) * 1.4f)
             }
         }
-        add("concrete", "بتن") { g ->
+        add("concrete", AppLang.t("بتن", "Concrete")) { g ->
             val f = g.fbm(8, 8, 4)
             val s = g.noise(128, 128)
             val stops = intArrayOf(0xFF6F6F6F.toInt(), 0xFF9A9A9A.toInt(), 0xFFBDBDBD.toInt())
             g.px { x, y -> ramp(stops, f[y * n + x] * 0.7f + s[y * n + x] * 0.3f) }
         }
-        add("camo", "استتار") { g ->
+        add("camo", AppLang.t("استتار", "Camouflage")) { g ->
             val f = g.fbm(3, 3, 3)
             g.px { x, y ->
                 val v = f[y * n + x]

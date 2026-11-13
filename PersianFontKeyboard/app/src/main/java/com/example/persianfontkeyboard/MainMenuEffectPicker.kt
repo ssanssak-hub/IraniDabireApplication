@@ -71,7 +71,7 @@ object MainMenuEffectPicker {
                         textSize = 13.5f
                         setTextColor(primary)
                         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                        textDirection = View.TEXT_DIRECTION_RTL
+                        textDirection = AppLang.textDirection
                         textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                         setPadding(ui.dp(activity, 6), ui.dp(activity, 12), ui.dp(activity, 6), ui.dp(activity, 4))
                         layoutParams = RecyclerView.LayoutParams(
@@ -91,7 +91,7 @@ object MainMenuEffectPicker {
                 val title = TextView(activity).apply {
                     textSize = 12.5f
                     setTextColor(textColor)
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 }
                 val preview = MainMenuPreviewView(activity)
@@ -149,9 +149,9 @@ object MainMenuEffectPicker {
         }
 
         val created = AlertDialog.Builder(activity)
-            .setTitle(if (forText) "افکت متن آیتم‌ها" else "قلم زیر آیتم‌ها")
+            .setTitle(if (forText) AppLang.t("افکت متن آیتم‌ها", "Item text effect") else AppLang.t("قلم زیر آیتم‌ها", "Pen under items"))
             .setView(box)
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
         dialog = created
         created.setOnDismissListener { TextEffectCatalog.markSeen(activity) }

@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * دانلود و بررسی نسخهٔ فایل تور از مخزن عمومی (فقط خواندن):
@@ -69,9 +70,9 @@ object OnboardingRemote {
             }
             val code = conn.responseCode
             if (code == 404) {
-                throw FetchException("فایل تور در مخزن پیدا نشد؛ هنوز منتشر نشده یا نامش عوض شده است.")
+                throw FetchException(AppLang.t("فایل تور در مخزن پیدا نشد؛ هنوز منتشر نشده یا نامش عوض شده است.", "The tour file wasn't found in the repository; it isn't published yet or has been renamed."))
             }
-            if (code !in 200..299) throw FetchException("پاسخ نامعتبر از سرور (کد $code)")
+            if (code !in 200..299) throw FetchException(AppLang.t("پاسخ نامعتبر از سرور (کد $code)", "Invalid response from the server (code $code)"))
             val out = ByteArrayOutputStream()
             conn.inputStream.use { input ->
                 val buf = ByteArray(8192)
@@ -79,14 +80,14 @@ object OnboardingRemote {
                     val n = input.read(buf)
                     if (n < 0) break
                     out.write(buf, 0, n)
-                    if (out.size() > maxBytes) throw FetchException("فایل دریافتی بیش از حد بزرگ است.")
+                    if (out.size() > maxBytes) throw FetchException(AppLang.t("فایل دریافتی بیش از حد بزرگ است.", "The received file is too large."))
                 }
             }
             return out.toByteArray()
         } catch (e: FetchException) {
             throw e
         } catch (e: Exception) {
-            throw FetchException("اتصال به مخزن برقرار نشد. اینترنت خود را بررسی کنید.")
+            throw FetchException(AppLang.t("اتصال به مخزن برقرار نشد. اینترنت خود را بررسی کنید.", "Couldn't connect to the repository. Check your internet."))
         } finally {
             conn?.disconnect()
         }
@@ -147,7 +148,7 @@ object OnboardingRemote {
         val remote = try {
             OnboardingStore.parse(ctx, raw, TourSource.DOWNLOADED)
         } catch (e: Exception) {
-            throw FetchException("فایل تور در مخزن معتبر نیست: ${e.message}")
+            throw FetchException(AppLang.t("فایل تور در مخزن معتبر نیست: ${e.message}", "The tour file in the repository is not valid: ${e.message}"))
         }
 
         // سلامت دانلود: SHA-256 فایل باید با فهرست مخزن بخواند (اگر فهرست بود)
@@ -155,7 +156,7 @@ object OnboardingRemote {
         if (m != null && m.sha256.isNotEmpty() && m.version == remote.version &&
             m.sha256 != OnboardingStore.sha256Hex(raw)
         ) {
-            throw FetchException("فایل دریافتی با فهرست نسخه هم‌خوان نیست (شاید در حال انتشار است). چند دقیقهٔ دیگر دوباره تلاش کنید.")
+            throw FetchException(AppLang.t("فایل دریافتی با فهرست نسخه هم‌خوان نیست (شاید در حال انتشار است). چند دقیقهٔ دیگر دوباره تلاش کنید.", "The received file doesn't match the version index (it may be being published). Try again in a few minutes."))
         }
 
         OnboardingSettings.rememberRemote(ctx, remote.version, remote.revisionId)

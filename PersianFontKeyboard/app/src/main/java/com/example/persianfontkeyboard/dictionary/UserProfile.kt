@@ -15,6 +15,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import kotlin.random.Random
+import com.example.persianfontkeyboard.AppLang
 
 /** نمایهٔ عمومی کاربر؛ contacts فقط شامل مواردی است که خود کاربر «نمایش برای همه» کرده است. */
 data class UserProfile(
@@ -108,12 +109,12 @@ object ContactFields {
     fun validate(f: ContactField, normalized: String): String? {
         if (normalized.isEmpty()) return null
         return when (f.kind) {
-            PHONE -> if (PHONE_RE.matches(normalized)) null else "«${f.title}» درست نیست (فقط رقم، با + اختیاری در ابتدا)."
-            EMAIL -> if (android.util.Patterns.EMAIL_ADDRESS.matcher(normalized).matches()) null else "قالب ایمیل درست نیست."
-            HANDLE -> if (HANDLE_RE.matches(normalized)) null else "«${f.title}» باید ۳ تا ۴۰ نویسهٔ انگلیسی، رقم، _ یا . باشد."
+            PHONE -> if (PHONE_RE.matches(normalized)) null else AppLang.t("«${f.title}» درست نیست (فقط رقم، با + اختیاری در ابتدا).", "“${f.title}” isn't valid (digits only, with an optional + at the start).")
+            EMAIL -> if (android.util.Patterns.EMAIL_ADDRESS.matcher(normalized).matches()) null else AppLang.t("قالب ایمیل درست نیست.", "The email format isn't correct.")
+            HANDLE -> if (HANDLE_RE.matches(normalized)) null else AppLang.t("«${f.title}» باید ۳ تا ۴۰ نویسهٔ انگلیسی، رقم، _ یا . باشد.", "“${f.title}” must be 3 to 40 English letters, digits, _ or .")
             URL -> if (normalized.length <= 100 && android.util.Patterns.WEB_URL.matcher(normalized).matches()) null
-            else "آدرس وب‌سایت درست نیست."
-            else -> if (normalized.length <= 100) null else "حداکثر ۱۰۰ نویسه."
+            else AppLang.t("آدرس وب‌سایت درست نیست.", "The website address isn't valid.")
+            else -> if (normalized.length <= 100) null else AppLang.t("حداکثر ۱۰۰ نویسه.", "At most 100 characters.")
         }
     }
 
@@ -196,8 +197,8 @@ object ProfileRepository {
 
     /** پیام خطا یا null اگر آیدی مجاز است. */
     fun validateHandle(h: String): String? = when {
-        !HANDLE_RE.matches(h) -> "آیدی باید ۳ تا ۲۰ نویسه، فقط حروف کوچک انگلیسی، رقم و _ باشد و با حرف شروع شود."
-        h in RESERVED -> "این آیدی رزرو شده است."
+        !HANDLE_RE.matches(h) -> AppLang.t("آیدی باید ۳ تا ۲۰ نویسه، فقط حروف کوچک انگلیسی، رقم و _ باشد و با حرف شروع شود.", "The ID must be 3 to 20 characters, only lowercase English letters, digits and _, and start with a letter.")
+        h in RESERVED -> AppLang.t("این آیدی رزرو شده است.", "This ID is reserved.")
         else -> null
     }
 
@@ -259,7 +260,7 @@ object ProfileRepository {
 
     /** نمایهٔ خودم با مقدارهای پنهان؛ profile = null یعنی هنوز ساخته نشده. */
     suspend fun loadMine(): MyProfileData {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val p = publicByUid(uid)
         val priv = db().collection("profilePrivate").document(uid).get().await()
         val values = (priv.get("values") as? Map<*, *>)?.entries
@@ -275,13 +276,13 @@ object ProfileRepository {
      * اگر آیدی عوض شود، آیدی قبلی آزاد می‌شود.
      */
     suspend fun save(input: ProfileInput) {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val uid = user.uid
         val handle = normalizeHandle(input.handle)
         validateHandle(handle)?.let { throw IllegalArgumentException(it) }
         val name = input.name.trim()
-        if (name.isEmpty() || name.length > 40) throw IllegalArgumentException("نام نمایشی باید ۱ تا ۴۰ نویسه باشد.")
-        if (input.bio.length > 200) throw IllegalArgumentException("درباره‌ام حداکثر ۲۰۰ نویسه است.")
+        if (name.isEmpty() || name.length > 40) throw IllegalArgumentException(AppLang.t("نام نمایشی باید ۱ تا ۴۰ نویسه باشد.", "The display name must be 1 to 40 characters."))
+        if (input.bio.length > 200) throw IllegalArgumentException(AppLang.t("درباره‌ام حداکثر ۲۰۰ نویسه است.", "About me is at most 200 characters."))
 
         val publicContacts = HashMap<String, Any>()
         val privValues = HashMap<String, Any>()
@@ -298,7 +299,7 @@ object ProfileRepository {
             if (publicContacts.containsKey("other")) publicContacts[ContactFields.OTHER_LABEL] = it
         }
 
-        if (!isHandleFree(handle)) throw IllegalStateException("این آیدی قبلاً گرفته شده است؛ آیدی دیگری انتخاب کنید.")
+        if (!isHandleFree(handle)) throw IllegalStateException(AppLang.t("این آیدی قبلاً گرفته شده است؛ آیدی دیگری انتخاب کنید.", "This ID has already been taken; choose another ID."))
 
         val handles = db().collection("handles")
         val pRef = db().collection("profiles").document(uid)
@@ -307,7 +308,7 @@ object ProfileRepository {
             val hSnap = tx.get(handles.document(handle))
             val pSnap = tx.get(pRef)
             if (hSnap.exists() && hSnap.getString("uid") != uid) {
-                throw IllegalStateException("این آیدی قبلاً گرفته شده است؛ آیدی دیگری انتخاب کنید.")
+                throw IllegalStateException(AppLang.t("این آیدی قبلاً گرفته شده است؛ آیدی دیگری انتخاب کنید.", "This ID has already been taken; choose another ID."))
             }
             val oldHandle = pSnap.getString("handle")
             if (!hSnap.exists()) {
@@ -365,7 +366,7 @@ object ProfileRepository {
                 remember(user.uid, existing.handle)
                 return existing.handle
             }
-            val name = user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore('@').orEmpty().ifBlank { "کاربر" }
+            val name = user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore('@').orEmpty().ifBlank { AppLang.t("کاربر", "User") }
             var base = (user.email?.substringBefore('@') ?: "user").lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }
             if (base.isEmpty() || !base[0].isLetter()) base = "user$base"
             base = base.take(12)

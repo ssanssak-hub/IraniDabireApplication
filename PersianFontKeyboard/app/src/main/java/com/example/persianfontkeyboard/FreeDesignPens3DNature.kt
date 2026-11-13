@@ -35,16 +35,16 @@ object FreeDesignPens3DNature {
         Spec("anim_3d_n_$id", title, c1.toInt(), c2.toInt(), v)
 
     val specs: List<Spec> = listOf(
-        sp("lightning", "رعد و برق", 0xFF82B1FF, 0xFFFFFFFF, 0),
-        sp("dust", "غبار", 0xFFD7B98E, 0xFFFFF3D6, 1),
-        sp("galaxy", "کهکشان", 0xFF536DFE, 0xFFFFD180, 2),
-        sp("fog", "مه", 0xFF90A4AE, 0xFFECEFF1, 3),
-        sp("fire", "آتش", 0xFFFF3D00, 0xFFFFEA00, 4),
-        sp("sparks", "جرقه", 0xFFFF9100, 0xFFFFEE58, 5),
-        sp("rain", "باران", 0xFF4FC3F7, 0xFFB0BEC5, 6),
-        sp("snow", "برف", 0xFFE1F5FE, 0xFF81D4FA, 7),
-        sp("fireworks", "فشفشه", 0xFFFF4081, 0xFFFFD740, 8),
-        sp("bubbles", "حباب", 0xFF80DEEA, 0xFFB388FF, 9)
+        sp("lightning", AppLang.t("رعد و برق", "Thunder and lightning"), 0xFF82B1FF, 0xFFFFFFFF, 0),
+        sp("dust", AppLang.t("غبار", "Dust"), 0xFFD7B98E, 0xFFFFF3D6, 1),
+        sp("galaxy", AppLang.t("کهکشان", "Galaxy"), 0xFF536DFE, 0xFFFFD180, 2),
+        sp("fog", AppLang.t("مه", "Fog"), 0xFF90A4AE, 0xFFECEFF1, 3),
+        sp("fire", AppLang.t("آتش", "Fire"), 0xFFFF3D00, 0xFFFFEA00, 4),
+        sp("sparks", AppLang.t("جرقه", "Spark"), 0xFFFF9100, 0xFFFFEE58, 5),
+        sp("rain", AppLang.t("باران", "Rain"), 0xFF4FC3F7, 0xFFB0BEC5, 6),
+        sp("snow", AppLang.t("برف", "Snow"), 0xFFE1F5FE, 0xFF81D4FA, 7),
+        sp("fireworks", AppLang.t("فشفشه", "Sparkler"), 0xFFFF4081, 0xFFFFD740, 8),
+        sp("bubbles", AppLang.t("حباب", "Bubble"), 0xFF80DEEA, 0xFFB388FF, 9)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -52,7 +52,7 @@ object FreeDesignPens3DNature {
     fun has(id: String): Boolean = byId.containsKey(id)
 
     val pens: List<DesignPen> = specs.map {
-        DesignPen(it.id, "سه‌بعدی: ${it.title}", PenKind.P3D_GEN, it.color)
+        DesignPen(it.id, AppLang.t("سه‌بعدی: ${it.title}", "3D: ${it.title}"), PenKind.P3D_GEN, it.color)
     }
 
     // ---------------------------------------------------------------- ابزارها

@@ -12,6 +12,7 @@ import android.widget.ImageView
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import com.example.persianfontkeyboard.AppLang
 
 // =====================================================================================
 //  پیش‌نمایش با زوم و جابه‌جایی (دو انگشت = زوم، یک انگشت = جابه‌جایی، دو بار لمس = اندازهٔ اولیه / زوم)
@@ -130,85 +131,85 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
 
 object PrintHelp {
     private val entries: List<Pair<String, String>> = listOf(
-        "Dither" to "Dither یعنی ساختن سایه‌روشن با نقطه‌های ریز سیاه و سفید. چاپگر یا حالت «سیاه‌وسفید» فقط سیاه و سفید می‌گذارد؛ اگر عکس را با Dither چاپ کنید، تیرگی‌های مختلف به‌صورت تراکم نقطه‌ها دیده می‌شود و عکس طبیعی‌تر از حالت «آستانه‌ای» می‌شود. برای متن و نقشه، «آستانه‌ای» تمیزتر است.",
-        "آستانهٔ سیاه" to "هر نقطه‌ای که روشن‌تر از این مقدار باشد سفید و تیره‌تر باشد سیاه چاپ می‌شود. عدد بالاتر = سیاهی بیشتر؛ عدد پایین‌تر = سفیدی بیشتر. فقط در «سیاه‌وسفید» و «Dither» اثر دارد.",
-        "شدت کم‌جوهر" to "در حالت «رنگی کم‌جوهر» تصویر روشن‌تر می‌شود تا جوهر یا تونر کمتری مصرف شود. برای پیش‌نویس مناسب است.",
-        "آینه‌کردن فضای صحافی" to "در چاپ دورو، فضای صحافی یک برگه سمت چپ و برگهٔ پشت آن سمت راست قرار می‌گیرد تا صحافی همیشه سمت داخل بماند.",
-        "فضای صحافی" to "فضای خالی اضافه در سمت داخلی برگه (جایی که سوراخ یا منگنه می‌شود) تا نوشته‌ها زیر صحافی نروند.",
-        "حاشیه" to "فاصلهٔ محتوا تا لبهٔ کاغذ. بیشتر چاپگرها در ۳ تا ۵ میلی‌متر لبه چاپ نمی‌کنند؛ حاشیهٔ بسیار کم ممکن است برش بخورد.",
-        "کتابچه" to "صفحه‌ها طوری چیده می‌شوند که پس از چاپ دورو، تا کردن برگه‌ها وسط و منگنه، یک کتابچه با ترتیب درست بدهد. «راست‌به‌چپ» برای کتاب‌های فارسی است. چاپ دورو با لبهٔ کوتاه لازم است.",
-        "پوستر" to "یک تصویر بزرگ روی چند برگه تقسیم و چاپ می‌شود تا بعد کنار هم بچسبانید. تعداد ستون و ردیف را بیشتر از ۱ بگذارید.",
-        "هم‌پوشانی" to "مقدار هم‌پوشانی برگه‌های پوستر برای چسباندن راحت‌تر و بدون فاصلهٔ سفید.",
-        "علامت برش" to "خط‌های کوچک در گوشه‌ها که نشان می‌دهند کاغذ را کجا ببرید.",
-        "واترمارک" to "نوشتهٔ کم‌رنگ و مورب روی صفحه، مثل «پیش‌نویس» یا نام شما.",
-        "چاپ برداری" to "PDF اصلی بدون تبدیل به تصویر فرستاده می‌شود: متن تیز می‌ماند و محدودیت وضوح ندارد. فقط وقتی کار می‌کند که اندازهٔ صفحه‌های PDF با کاغذ یکی باشد و تنظیمات دیگری مثل مقیاس، واترمارک و اصلاح رنگ خاموش باشد.",
-        "گاما" to "روشنی نیمه‌تن‌ها را عوض می‌کند بدون اینکه سفید و سیاه خالص تغییر کنند. مثبت = روشن‌تر، منفی = تیره‌تر.",
-        "اشباع" to "شدت رنگ‌ها. منفی = بی‌رنگ‌تر، مثبت = پررنگ‌تر.",
-        "کنتراست" to "اختلاف روشن و تیره. بالاتر = تصویر تندتر.",
-        "وارونه" to "رنگ‌ها منفی می‌شوند (سفید ↔ سیاه).",
-        "آینه‌ای" to "تصویر برعکس چپ‌وراست چاپ می‌شود؛ برای کاغذ انتقال (اتو) لازم است تا بعد از انتقال درست خوانده شود.",
-        "جا شدن در صفحه" to "کل تصویر دیده می‌شود و ممکن است کنار صفحه فضای خالی بماند.",
-        "پر کردن صفحه" to "تمام صفحه پر می‌شود؛ اگر نسبت‌ها نخواند، قسمتی از لبه‌ها بریده می‌شود.",
-        "مقیاس" to "اندازهٔ محتوا نسبت به کاغذ: «جا شدن» بدون برش، «پر کردن» با برش، «اندازهٔ واقعی» ۱۰۰٪، «کشیدن» با تغییر نسبت.",
-        "ترازبندی" to "محل قرارگرفتن محتوا وقتی از کاغذ کوچک‌تر است.",
-        "کیفیت" to "وضوح چاپ بر حسب dpi. بالاتر = دقیق‌تر ولی کندتر و حجیم‌تر. ۳۰۰ برای اغلب کارها کافی است؛ پیش‌نویس ۱۵۰ سریع است.",
-        "حالت رنگ" to "رنگی، خاکستری، یا سیاه‌وسفید. سیاه‌وسفید جوهر رنگی مصرف نمی‌کند.",
-        "چاپ دورو" to "دو طرف برگه چاپ می‌شود. «لبهٔ بلند» مثل کتاب است؛ «لبهٔ کوتاه» مثل تقویم رومیزی. اگر چاپگر دورو ندارد از «چاپ دورو دستی» استفاده کنید.",
-        "محدودهٔ صفحه" to "مثلاً 1-3, 5, 7-9 یعنی صفحه‌های ۱ تا ۳ و ۵ و ۷ تا ۹. خالی = همه.",
-        "فرد / زوج" to "فقط صفحه‌های فرد یا فقط زوج چاپ می‌شوند (برای چاپ دورو دستی).",
-        "معکوس" to "ترتیب چاپ از آخرین صفحه به اولین.",
-        "نشانه‌های" to "نشانه‌ها هنگام چاپ جایگزین می‌شوند: {page} شمارهٔ برگه، {pages} تعداد کل، {shamsi} تاریخ شمسی، {time} ساعت، {title} عنوان.",
-        "سرصفحه" to "متنی که بالای هر برگه چاپ می‌شود. می‌تواند شامل {shamsi}، {page} و مانند آن باشد.",
-        "پاصفحه" to "متنی که پایین هر برگه چاپ می‌شود.",
-        "ارقام" to "همهٔ ارقام لاتین در سرصفحه و پاصفحه به ارقام فارسی تبدیل می‌شوند.",
-        "تنظیم رنگ" to "اگر رنگ خروجی با صفحهٔ نمایش فرق دارد، با صفحهٔ تست مقایسه کنید و سه کانال یا گاما را کم و زیاد کنید.",
-        "قرمز" to "افزودن یا کم‌کردن قرمز کل تصویر؛ مثلاً اگر چاپ سرخ می‌زند عدد را منفی کنید.",
-        "سبز" to "افزودن یا کم‌کردن سبز کل تصویر.",
-        "آبی" to "افزودن یا کم‌کردن آبی؛ اگر چاپ زرد می‌زند عدد را مثبت کنید.",
-        "هزینهٔ تقریبی" to "اگر هزینهٔ یک برگه با پوشش کامل را بدانید اینجا بنویسید؛ برنامه هزینهٔ تقریبی هر برگه را از روی میزان پوشش جوهر نشان می‌دهد.",
-        "نوع بارکد" to "Code 128 همه‌کاره است. EAN-13 برای کالاهای فروشگاهی و UPC برای آمریکا. QR و Data Matrix کدهای دوبعدی‌اند.",
-        "سریال" to "به‌جای نوشتن دستی، برچسب‌های پشت‌سرهم با شماره ساخته می‌شود (مثلاً A-0001 تا A-0100).",
-        "حاشیهٔ خالی دو طرف" to "فضای سفید لازم کنار بارکد برای خوانده‌شدن بهتر توسط اسکنر؛ معمولاً ۶ تا ۱۰ ماژول.",
-        "ارتفاع میله" to "درصدی از ارتفاع برچسب که میله‌ها می‌گیرند؛ بقیه برای متن زیر بارکد است.",
-        "ارتفاع لایه" to "ضخامت هر لایهٔ چاپ. کمتر = سطح صاف‌تر و دقیق‌تر ولی زمان بیشتر. معمولاً بین ۲۵٪ تا ۷۵٪ قطر نازل؛ برای نازل ۰٫۴ حدود ۰٫۱۲ تا ۰٫۳ میلی‌متر.",
-        "لایهٔ اول" to "لایهٔ اول کمی ضخیم‌تر چاپ می‌شود تا بهتر به صفحه بچسبد.",
-        "قطر نازل" to "قطر سوراخ نازل چاپگر (معمولاً ۰٫۴ میلی‌متر).",
-        "دیواره" to "تعداد خطوط دور مدل. بیشتر = محکم‌تر. معمولاً ۲ تا ۴.",
-        "لایه‌های بالا" to "تعداد لایه‌های کاملاً پر در سقف مدل برای پوشاندن پرکننده.",
-        "لایه‌های پایین" to "تعداد لایه‌های کاملاً پر در کف مدل.",
-        "درصد پرکننده" to "چگالی داخل مدل. ۱۵ تا ۲۰ برای ظاهری؛ ۴۰ به بالا برای قطعات مکانیکی؛ ۱۰۰ توپر.",
-        "الگوی پرکننده" to "شکل ساختار داخلی. در اسلایسر داخلی «شبکه‌ای»، «خطی»، «مثلثی» و «مکعبی» پشتیبانی می‌شود و بقیه با خطی جایگزین می‌شوند.",
-        "سرعت چاپ" to "سرعت حرکت هد هنگام اکسترود. سرعت کمتر = کیفیت بهتر. دیوارهٔ بیرونی کندتر از پرکننده چاپ می‌شود.",
-        "سرعت لایهٔ اول" to "لایهٔ اول آهسته چاپ می‌شود تا خوب بچسبد.",
-        "سرعت حرکت" to "سرعت جابه‌جایی هد بدون اکسترود.",
-        "دمای نازل" to "دمای ذوب فیلامنت. برای PLA حدود ۲۰۰ تا ۲۱۰ و برای PETG حدود ۲۳۵ تا ۲۴۵ درجه.",
-        "دمای صفحه" to "دمای صفحهٔ گرم برای چسبندگی. PLA حدود ۶۰ و PETG حدود ۸۰ درجه.",
-        "سرعت فن" to "خنک‌کننده‌ی قطعه. PLA معمولاً ۱۰۰٪؛ ABS و ASA کم یا خاموش تا ترک نخورد.",
-        "پس‌کشی" to "فیلامنت کمی به عقب کشیده می‌شود تا هنگام حرکت بدون چاپ از نازل نچکد و نخ نکشد.",
-        "Z-hop" to "نازل هنگام جابه‌جایی کمی بالا می‌رود تا به قطعه نخورد؛ چاپ را کمی کندتر می‌کند.",
-        "اتوکشی" to "نازل داغ روی سطح بالایی دوباره حرکت می‌کند تا صاف‌تر شود؛ زمان چاپ زیاد می‌شود.",
-        "ساپورت" to "پایه‌های موقت زیر قسمت‌های معلق. اسلایسر داخلی ساپورت نمی‌سازد؛ برای چنین مدل‌هایی اسلایسر کامل لازم است.",
-        "چسبندگی" to "دورخط فقط خط دور مدل است؛ لبه (Brim) چند خط چسبیده به مدل برای چسبندگی بیشتر؛ رفت (Raft) زیرلایه است.",
-        "عرض لبه" to "پهنای Brim؛ برای قطعات باریک و بلند ۵ تا ۱۰ میلی‌متر مفید است.",
-        "جریان" to "ضریب مقدار فیلامنت خروجی. اگر چاپ کم‌پر یا زیادپر است ۹۵ تا ۱۰۵ را امتحان کنید.",
-        "قطر فیلامنت" to "معمولاً ۱٫۷۵ میلی‌متر؛ بعضی چاپگرها ۲٫۸۵.",
-        "تعمیر مش" to "سوراخ‌ها بسته، جهت وجه‌ها یکسان و مثلث‌های خراب حذف می‌شود تا برش درست انجام شود.",
-        "کلید API" to "در OctoPrint: Settings ← API ← Application Keys. این کلید فقط روی همین گوشی ذخیره می‌شود.",
-        "G-code شروع" to "دستورهایی که قبل از چاپ اجرا می‌شوند. می‌توانید {bed} {nozzle} {nozzle_first} {bedX} {bedY} را استفاده کنید.",
-        "G-code پایان" to "دستورهایی که بعد از چاپ اجرا می‌شوند (خاموش‌کردن گرمکن‌ها و …).",
-        "قالب آماده" to "قالب‌های رایج (رسید، فاکتور، برچسب پستی، کارت ویزیت، دعوت‌نامه، بلیط) با فیلدهای قابل‌پر‌کردن. هر قالب روی A4 چاپ می‌شود و برای شماره‌گذاری خودکار آماده است.",
-        "شماره‌گذاری" to "هر برگه (و هر خانه روی برگه) شمارهٔ بعدی را می‌گیرد؛ مثلاً ۵۰ بلیط با شماره‌های ۱۰۰۱ تا ۱۰۵۰.",
-        "شمارهٔ شروع" to "اولین شماره‌ای که چاپ می‌شود.",
-        "تکرار هر صفحه" to "هر صفحه یا عکس چند بار پشت‌سرهم قرار بگیرد؛ با چیدمان ثابت برای چاپ ۸ یا ۱۲ عکس پاسپورتی از یک عکس.",
-        "عرض خانهٔ ثابت" to "اندازهٔ دقیق هر خانه بر حسب میلی‌متر؛ برنامه می‌شمارد چند خانه روی برگه جا می‌شود و وسط‌چین می‌کند.",
-        "چیدمان با اندازهٔ ثابت" to "هر صفحه یا عکس در خانه‌ای با اندازهٔ ثابت (مثل ۳×۴ سانتی‌متر) چاپ می‌شود و خانه‌ها کنار هم چیده می‌شوند.",
-        "منحنی" to "منحنی رنگ: برای هر سطح روشنایی مشخص می‌کنید خروجی چقدر باشد. بالابردن نقطهٔ سایه‌ها تاریکی‌ها را روشن می‌کند؛ حالت S کنتراست را بیشتر می‌کند.",
-        "پروفایل رنگ" to "ترکیب منحنی، گاما و کانال‌های رنگ را با یک نام ذخیره می‌کنید (مثلاً برای کاغذ گلاسه) و بعداً با یک لمس برمی‌گردانید.",
-        "نشانی صفحه" to "آدرس صفحهٔ وب. با موتور چاپ مرورگر چاپ می‌شود، پس متن و چیدمان صفحه حفظ می‌شود.",
-        "چرخاندن خودکار" to "مدل را روی وجهی می‌گذارد که کمترین بیرون‌زدگی (نیاز به ساپورت) را دارد؛ جهت‌های اصلی و بزرگ‌ترین وجه‌های تخت بررسی می‌شوند.",
-        "وضعیت و کنترل" to "پیشرفت زندهٔ چاپ در OctoPrint، دمای نازل و صفحه، نمودار مصرف فیلامنت و دکمه‌های توقف و لغو.",
-        "پریست" to "مجموعه‌ای از تنظیمات آماده یا ذخیره‌شدهٔ شما؛ با یک لمس همه اعمال می‌شود.",
-        "چاپگر:" to "هر چاپگر تنظیمات خودش را نگه می‌دارد (مثلاً چاپگر خانه رنگی و چاپگر برچسب‌زن سیاه‌وسفید)."
+        "Dither" to AppLang.t("Dither یعنی ساختن سایه‌روشن با نقطه‌های ریز سیاه و سفید. چاپگر یا حالت «سیاه‌وسفید» فقط سیاه و سفید می‌گذارد؛ اگر عکس را با Dither چاپ کنید، تیرگی‌های مختلف به‌صورت تراکم نقطه‌ها دیده می‌شود و عکس طبیعی‌تر از حالت «آستانه‌ای» می‌شود. برای متن و نقشه، «آستانه‌ای» تمیزتر است.", "Dither means creating shades with tiny black and white dots. A printer or “black and white” mode can only lay down black and white; if you print a photo with Dither, different darknesses appear as dot density and the photo looks more natural than in “threshold” mode. For text and maps, “threshold” is cleaner."),
+        AppLang.t("آستانهٔ سیاه", "Black threshold") to AppLang.t("هر نقطه‌ای که روشن‌تر از این مقدار باشد سفید و تیره‌تر باشد سیاه چاپ می‌شود. عدد بالاتر = سیاهی بیشتر؛ عدد پایین‌تر = سفیدی بیشتر. فقط در «سیاه‌وسفید» و «Dither» اثر دارد.", "Any point lighter than this value prints white and darker prints black. Higher number = more black; lower = more white. It only affects “black and white” and “Dither”."),
+        AppLang.t("شدت کم‌جوهر", "Low-ink strength") to AppLang.t("در حالت «رنگی کم‌جوهر» تصویر روشن‌تر می‌شود تا جوهر یا تونر کمتری مصرف شود. برای پیش‌نویس مناسب است.", "In “low-ink color” mode the image is lightened so less ink or toner is used. Good for drafts."),
+        AppLang.t("آینه‌کردن فضای صحافی", "Mirror the binding space") to AppLang.t("در چاپ دورو، فضای صحافی یک برگه سمت چپ و برگهٔ پشت آن سمت راست قرار می‌گیرد تا صحافی همیشه سمت داخل بماند.", "In duplex printing the binding space of one sheet is on the left and the back of that sheet on the right, so the binding always stays on the inside."),
+        AppLang.t("فضای صحافی", "Binding space") to AppLang.t("فضای خالی اضافه در سمت داخلی برگه (جایی که سوراخ یا منگنه می‌شود) تا نوشته‌ها زیر صحافی نروند.", "Extra blank space on the inner side of the sheet (where it's punched or stapled) so the writing doesn't go under the binding."),
+        AppLang.t("حاشیه", "Margin") to AppLang.t("فاصلهٔ محتوا تا لبهٔ کاغذ. بیشتر چاپگرها در ۳ تا ۵ میلی‌متر لبه چاپ نمی‌کنند؛ حاشیهٔ بسیار کم ممکن است برش بخورد.", "Distance from the content to the paper edge. Most printers don't print on the 3 to 5 mm edge; a very small margin may get cut off."),
+        AppLang.t("کتابچه", "Booklet") to AppLang.t("صفحه‌ها طوری چیده می‌شوند که پس از چاپ دورو، تا کردن برگه‌ها وسط و منگنه، یک کتابچه با ترتیب درست بدهد. «راست‌به‌چپ» برای کتاب‌های فارسی است. چاپ دورو با لبهٔ کوتاه لازم است.", "Pages are arranged so that after duplex printing, folding the sheets in the middle and stapling gives a booklet in the right order. “Right to left” is for Persian books. Short-edge duplex is needed."),
+        AppLang.t("پوستر", "Poster") to AppLang.t("یک تصویر بزرگ روی چند برگه تقسیم و چاپ می‌شود تا بعد کنار هم بچسبانید. تعداد ستون و ردیف را بیشتر از ۱ بگذارید.", "One large image is divided over several sheets and printed so you can glue them together later. Set columns and rows above 1."),
+        AppLang.t("هم‌پوشانی", "Overlap") to AppLang.t("مقدار هم‌پوشانی برگه‌های پوستر برای چسباندن راحت‌تر و بدون فاصلهٔ سفید.", "The amount of overlap of poster sheets for easier gluing without white gaps."),
+        AppLang.t("علامت برش", "Crop marks") to AppLang.t("خط‌های کوچک در گوشه‌ها که نشان می‌دهند کاغذ را کجا ببرید.", "Small lines at the corners showing where to cut the paper."),
+        AppLang.t("واترمارک", "Watermark") to AppLang.t("نوشتهٔ کم‌رنگ و مورب روی صفحه، مثل «پیش‌نویس» یا نام شما.", "Faint diagonal writing over the page, like “Draft” or your name."),
+        AppLang.t("چاپ برداری", "Vector printing") to AppLang.t("PDF اصلی بدون تبدیل به تصویر فرستاده می‌شود: متن تیز می‌ماند و محدودیت وضوح ندارد. فقط وقتی کار می‌کند که اندازهٔ صفحه‌های PDF با کاغذ یکی باشد و تنظیمات دیگری مثل مقیاس، واترمارک و اصلاح رنگ خاموش باشد.", "The original PDF is sent without converting to an image: text stays sharp and there is no resolution limit. It only works when the PDF pages' size equals the paper and other settings like scale, watermark and color correction are off."),
+        AppLang.t("گاما", "Gamma") to AppLang.t("روشنی نیمه‌تن‌ها را عوض می‌کند بدون اینکه سفید و سیاه خالص تغییر کنند. مثبت = روشن‌تر، منفی = تیره‌تر.", "Changes the brightness of midtones without changing pure white and black. Positive = lighter, negative = darker."),
+        AppLang.t("اشباع", "Saturation") to AppLang.t("شدت رنگ‌ها. منفی = بی‌رنگ‌تر، مثبت = پررنگ‌تر.", "Color intensity. Negative = less colorful, positive = more vivid."),
+        AppLang.t("کنتراست", "Contrast") to AppLang.t("اختلاف روشن و تیره. بالاتر = تصویر تندتر.", "Difference between light and dark. Higher = harsher image."),
+        AppLang.t("وارونه", "Inverted") to AppLang.t("رنگ‌ها منفی می‌شوند (سفید ↔ سیاه).", "Colors become negative (white ↔ black)."),
+        AppLang.t("آینه‌ای", "Mirrored") to AppLang.t("تصویر برعکس چپ‌وراست چاپ می‌شود؛ برای کاغذ انتقال (اتو) لازم است تا بعد از انتقال درست خوانده شود.", "The image is printed flipped left-right; needed for transfer (iron-on) paper so it reads correctly after transfer."),
+        AppLang.t("جا شدن در صفحه", "Fit to page") to AppLang.t("کل تصویر دیده می‌شود و ممکن است کنار صفحه فضای خالی بماند.", "The whole image is visible and there may be blank space at the sides."),
+        AppLang.t("پر کردن صفحه", "Fill the page") to AppLang.t("تمام صفحه پر می‌شود؛ اگر نسبت‌ها نخواند، قسمتی از لبه‌ها بریده می‌شود.", "The whole page is filled; if the proportions don't match, part of the edges is cropped."),
+        AppLang.t("مقیاس", "Scale") to AppLang.t("اندازهٔ محتوا نسبت به کاغذ: «جا شدن» بدون برش، «پر کردن» با برش، «اندازهٔ واقعی» ۱۰۰٪، «کشیدن» با تغییر نسبت.", "Content size relative to the paper: “Fit” without cropping, “Fill” with cropping, “Actual size” 100%, “Stretch” changes the proportions."),
+        AppLang.t("ترازبندی", "Alignment") to AppLang.t("محل قرارگرفتن محتوا وقتی از کاغذ کوچک‌تر است.", "Where the content sits when it's smaller than the paper."),
+        AppLang.t("کیفیت", "Quality") to AppLang.t("وضوح چاپ بر حسب dpi. بالاتر = دقیق‌تر ولی کندتر و حجیم‌تر. ۳۰۰ برای اغلب کارها کافی است؛ پیش‌نویس ۱۵۰ سریع است.", "Print resolution in dpi. Higher = more precise but slower and larger. 300 is enough for most jobs; draft 150 is fast."),
+        AppLang.t("حالت رنگ", "Color mode") to AppLang.t("رنگی، خاکستری، یا سیاه‌وسفید. سیاه‌وسفید جوهر رنگی مصرف نمی‌کند.", "Color, grayscale or black and white. Black and white uses no color ink."),
+        AppLang.t("چاپ دورو", "Duplex printing") to AppLang.t("دو طرف برگه چاپ می‌شود. «لبهٔ بلند» مثل کتاب است؛ «لبهٔ کوتاه» مثل تقویم رومیزی. اگر چاپگر دورو ندارد از «چاپ دورو دستی» استفاده کنید.", "Both sides of the sheet are printed. “Long edge” is like a book; “short edge” is like a desk calendar. If the printer has no duplex, use “Manual duplex printing”."),
+        AppLang.t("محدودهٔ صفحه", "Page range") to AppLang.t("مثلاً 1-3, 5, 7-9 یعنی صفحه‌های ۱ تا ۳ و ۵ و ۷ تا ۹. خالی = همه.", "For example 1-3, 5, 7-9 means pages 1 to 3, 5 and 7 to 9. Empty = all."),
+        AppLang.t("فرد / زوج", "Odd / even") to AppLang.t("فقط صفحه‌های فرد یا فقط زوج چاپ می‌شوند (برای چاپ دورو دستی).", "Only odd or only even pages are printed (for manual duplex printing)."),
+        AppLang.t("معکوس", "Reverse") to AppLang.t("ترتیب چاپ از آخرین صفحه به اولین.", "Print order from the last page to the first."),
+        AppLang.t("نشانه‌های", "Tokens") to AppLang.t("نشانه‌ها هنگام چاپ جایگزین می‌شوند: {page} شمارهٔ برگه، {pages} تعداد کل، {shamsi} تاریخ شمسی، {time} ساعت، {title} عنوان.", "Tokens are replaced when printing: {page} sheet number, {pages} total, {shamsi} Solar Hijri date, {time} time, {title} title."),
+        AppLang.t("سرصفحه", "Header") to AppLang.t("متنی که بالای هر برگه چاپ می‌شود. می‌تواند شامل {shamsi}، {page} و مانند آن باشد.", "Text printed at the top of each sheet. It can include {shamsi}, {page} and the like."),
+        AppLang.t("پاصفحه", "Footer") to AppLang.t("متنی که پایین هر برگه چاپ می‌شود.", "Text printed at the bottom of each sheet."),
+        AppLang.t("ارقام", "Digits") to AppLang.t("همهٔ ارقام لاتین در سرصفحه و پاصفحه به ارقام فارسی تبدیل می‌شوند.", "All Latin digits in the header and footer are converted to Persian digits."),
+        AppLang.t("تنظیم رنگ", "Color adjustment") to AppLang.t("اگر رنگ خروجی با صفحهٔ نمایش فرق دارد، با صفحهٔ تست مقایسه کنید و سه کانال یا گاما را کم و زیاد کنید.", "If the output color differs from the screen, compare with the test page and raise or lower the three channels or gamma."),
+        AppLang.t("قرمز", "Red") to AppLang.t("افزودن یا کم‌کردن قرمز کل تصویر؛ مثلاً اگر چاپ سرخ می‌زند عدد را منفی کنید.", "Add or reduce red across the whole image; for example if the print looks reddish, make the number negative."),
+        AppLang.t("سبز", "Green") to AppLang.t("افزودن یا کم‌کردن سبز کل تصویر.", "Add or reduce green across the whole image."),
+        AppLang.t("آبی", "Blue") to AppLang.t("افزودن یا کم‌کردن آبی؛ اگر چاپ زرد می‌زند عدد را مثبت کنید.", "Add or reduce blue; if the print looks yellowish, make the number positive."),
+        AppLang.t("هزینهٔ تقریبی", "Approximate cost") to AppLang.t("اگر هزینهٔ یک برگه با پوشش کامل را بدانید اینجا بنویسید؛ برنامه هزینهٔ تقریبی هر برگه را از روی میزان پوشش جوهر نشان می‌دهد.", "If you know the cost of one sheet with full coverage, enter it here; the app shows the approximate cost of each sheet from the ink coverage."),
+        AppLang.t("نوع بارکد", "Barcode type") to AppLang.t("Code 128 همه‌کاره است. EAN-13 برای کالاهای فروشگاهی و UPC برای آمریکا. QR و Data Matrix کدهای دوبعدی‌اند.", "Code 128 is general purpose. EAN-13 is for store products and UPC for America. QR and Data Matrix are 2D codes."),
+        AppLang.t("سریال", "Serial") to AppLang.t("به‌جای نوشتن دستی، برچسب‌های پشت‌سرهم با شماره ساخته می‌شود (مثلاً A-0001 تا A-0100).", "Instead of typing by hand, consecutive numbered labels are made (for example A-0001 to A-0100)."),
+        AppLang.t("حاشیهٔ خالی دو طرف", "Quiet zone on both sides") to AppLang.t("فضای سفید لازم کنار بارکد برای خوانده‌شدن بهتر توسط اسکنر؛ معمولاً ۶ تا ۱۰ ماژول.", "The white space needed beside the barcode for better scanning; usually 6 to 10 modules."),
+        AppLang.t("ارتفاع میله", "Bar height") to AppLang.t("درصدی از ارتفاع برچسب که میله‌ها می‌گیرند؛ بقیه برای متن زیر بارکد است.", "The percentage of the label height taken by the bars; the rest is for the text under the barcode."),
+        AppLang.t("ارتفاع لایه", "Layer height") to AppLang.t("ضخامت هر لایهٔ چاپ. کمتر = سطح صاف‌تر و دقیق‌تر ولی زمان بیشتر. معمولاً بین ۲۵٪ تا ۷۵٪ قطر نازل؛ برای نازل ۰٫۴ حدود ۰٫۱۲ تا ۰٫۳ میلی‌متر.", "Thickness of each printed layer. Lower = smoother and more precise but takes longer. Usually 25% to 75% of the nozzle diameter; for a 0.4 nozzle about 0.12 to 0.3 mm."),
+        AppLang.t("لایهٔ اول", "First layer") to AppLang.t("لایهٔ اول کمی ضخیم‌تر چاپ می‌شود تا بهتر به صفحه بچسبد.", "The first layer is printed a bit thicker so it sticks to the bed better."),
+        AppLang.t("قطر نازل", "Nozzle diameter") to AppLang.t("قطر سوراخ نازل چاپگر (معمولاً ۰٫۴ میلی‌متر).", "Diameter of the printer's nozzle hole (usually 0.4 mm)."),
+        AppLang.t("دیواره", "Walls") to AppLang.t("تعداد خطوط دور مدل. بیشتر = محکم‌تر. معمولاً ۲ تا ۴.", "Number of outlines around the model. More = stronger. Usually 2 to 4."),
+        AppLang.t("لایه‌های بالا", "Top layers") to AppLang.t("تعداد لایه‌های کاملاً پر در سقف مدل برای پوشاندن پرکننده.", "Number of fully solid layers on the model's top to cover the infill."),
+        AppLang.t("لایه‌های پایین", "Bottom layers") to AppLang.t("تعداد لایه‌های کاملاً پر در کف مدل.", "Number of fully solid layers on the model's bottom."),
+        AppLang.t("درصد پرکننده", "Infill percent") to AppLang.t("چگالی داخل مدل. ۱۵ تا ۲۰ برای ظاهری؛ ۴۰ به بالا برای قطعات مکانیکی؛ ۱۰۰ توپر.", "Density inside the model. 15 to 20 for looks; 40 and above for mechanical parts; 100 solid."),
+        AppLang.t("الگوی پرکننده", "Infill pattern") to AppLang.t("شکل ساختار داخلی. در اسلایسر داخلی «شبکه‌ای»، «خطی»، «مثلثی» و «مکعبی» پشتیبانی می‌شود و بقیه با خطی جایگزین می‌شوند.", "Shape of the internal structure. The built-in slicer supports “Grid”, “Lines”, “Triangles” and “Cubic”, and the rest are replaced with lines."),
+        AppLang.t("سرعت چاپ", "Print speed") to AppLang.t("سرعت حرکت هد هنگام اکسترود. سرعت کمتر = کیفیت بهتر. دیوارهٔ بیرونی کندتر از پرکننده چاپ می‌شود.", "Head movement speed while extruding. Lower speed = better quality. The outer wall prints slower than the infill."),
+        AppLang.t("سرعت لایهٔ اول", "First layer speed") to AppLang.t("لایهٔ اول آهسته چاپ می‌شود تا خوب بچسبد.", "The first layer is printed slowly so it sticks well."),
+        AppLang.t("سرعت حرکت", "Travel speed") to AppLang.t("سرعت جابه‌جایی هد بدون اکسترود.", "Head movement speed without extruding."),
+        AppLang.t("دمای نازل", "Nozzle temperature") to AppLang.t("دمای ذوب فیلامنت. برای PLA حدود ۲۰۰ تا ۲۱۰ و برای PETG حدود ۲۳۵ تا ۲۴۵ درجه.", "Filament melting temperature. About 200 to 210 for PLA and about 235 to 245 degrees for PETG."),
+        AppLang.t("دمای صفحه", "Bed temperature") to AppLang.t("دمای صفحهٔ گرم برای چسبندگی. PLA حدود ۶۰ و PETG حدود ۸۰ درجه.", "Heated bed temperature for adhesion. About 60 for PLA and about 80 degrees for PETG."),
+        AppLang.t("سرعت فن", "Fan speed") to AppLang.t("خنک‌کننده‌ی قطعه. PLA معمولاً ۱۰۰٪؛ ABS و ASA کم یا خاموش تا ترک نخورد.", "Part cooling. PLA is usually 100%; ABS and ASA low or off to prevent cracking."),
+        AppLang.t("پس‌کشی", "Retraction") to AppLang.t("فیلامنت کمی به عقب کشیده می‌شود تا هنگام حرکت بدون چاپ از نازل نچکد و نخ نکشد.", "The filament is pulled back a little so it doesn't ooze from the nozzle or string while traveling without printing."),
+        "Z-hop" to AppLang.t("نازل هنگام جابه‌جایی کمی بالا می‌رود تا به قطعه نخورد؛ چاپ را کمی کندتر می‌کند.", "The nozzle lifts a little while traveling so it doesn't hit the part; this makes printing a bit slower."),
+        AppLang.t("اتوکشی", "Ironing") to AppLang.t("نازل داغ روی سطح بالایی دوباره حرکت می‌کند تا صاف‌تر شود؛ زمان چاپ زیاد می‌شود.", "The hot nozzle passes over the top surface again to smooth it; print time increases."),
+        AppLang.t("ساپورت", "Support") to AppLang.t("پایه‌های موقت زیر قسمت‌های معلق. اسلایسر داخلی ساپورت نمی‌سازد؛ برای چنین مدل‌هایی اسلایسر کامل لازم است.", "Temporary supports under overhanging parts. The built-in slicer doesn't build support; for such models a full slicer is needed."),
+        AppLang.t("چسبندگی", "Adhesion") to AppLang.t("دورخط فقط خط دور مدل است؛ لبه (Brim) چند خط چسبیده به مدل برای چسبندگی بیشتر؛ رفت (Raft) زیرلایه است.", "Skirt is only a line around the model; Brim is several lines attached to the model for more adhesion; Raft is a base layer."),
+        AppLang.t("عرض لبه", "Brim width") to AppLang.t("پهنای Brim؛ برای قطعات باریک و بلند ۵ تا ۱۰ میلی‌متر مفید است.", "Width of the brim; 5 to 10 mm helps for thin, tall parts."),
+        AppLang.t("جریان", "Flow") to AppLang.t("ضریب مقدار فیلامنت خروجی. اگر چاپ کم‌پر یا زیادپر است ۹۵ تا ۱۰۵ را امتحان کنید.", "Multiplier of the extruded filament amount. If the print is under- or over-extruded, try 95 to 105."),
+        AppLang.t("قطر فیلامنت", "Filament diameter") to AppLang.t("معمولاً ۱٫۷۵ میلی‌متر؛ بعضی چاپگرها ۲٫۸۵.", "Usually 1.75 mm; some printers use 2.85."),
+        AppLang.t("تعمیر مش", "Mesh repair") to AppLang.t("سوراخ‌ها بسته، جهت وجه‌ها یکسان و مثلث‌های خراب حذف می‌شود تا برش درست انجام شود.", "Holes are closed, face directions made consistent and broken triangles removed so slicing works correctly."),
+        AppLang.t("کلید API", "API key") to AppLang.t("در OctoPrint: Settings ← API ← Application Keys. این کلید فقط روی همین گوشی ذخیره می‌شود.", "In OctoPrint: Settings → API → Application Keys. This key is saved only on this phone."),
+        AppLang.t("G-code شروع", "Start G-code") to AppLang.t("دستورهایی که قبل از چاپ اجرا می‌شوند. می‌توانید {bed} {nozzle} {nozzle_first} {bedX} {bedY} را استفاده کنید.", "Commands run before printing. You can use {bed} {nozzle} {nozzle_first} {bedX} {bedY}."),
+        AppLang.t("G-code پایان", "End G-code") to AppLang.t("دستورهایی که بعد از چاپ اجرا می‌شوند (خاموش‌کردن گرمکن‌ها و …).", "Commands run after printing (turning off heaters and so on)."),
+        AppLang.t("قالب آماده", "Ready-made template") to AppLang.t("قالب‌های رایج (رسید، فاکتور، برچسب پستی، کارت ویزیت، دعوت‌نامه، بلیط) با فیلدهای قابل‌پر‌کردن. هر قالب روی A4 چاپ می‌شود و برای شماره‌گذاری خودکار آماده است.", "Common templates (receipt, invoice, shipping label, business card, invitation, ticket) with fillable fields. Each template prints on A4 and is ready for automatic numbering."),
+        AppLang.t("شماره‌گذاری", "Numbering") to AppLang.t("هر برگه (و هر خانه روی برگه) شمارهٔ بعدی را می‌گیرد؛ مثلاً ۵۰ بلیط با شماره‌های ۱۰۰۱ تا ۱۰۵۰.", "Each sheet (and each cell on the sheet) gets the next number; for example 50 tickets numbered 1001 to 1050."),
+        AppLang.t("شمارهٔ شروع", "Start number") to AppLang.t("اولین شماره‌ای که چاپ می‌شود.", "The first number that is printed."),
+        AppLang.t("تکرار هر صفحه", "Repeat each page") to AppLang.t("هر صفحه یا عکس چند بار پشت‌سرهم قرار بگیرد؛ با چیدمان ثابت برای چاپ ۸ یا ۱۲ عکس پاسپورتی از یک عکس.", "How many times each page or photo is placed in a row; with a fixed layout, to print 8 or 12 passport photos from one photo."),
+        AppLang.t("عرض خانهٔ ثابت", "Fixed cell width") to AppLang.t("اندازهٔ دقیق هر خانه بر حسب میلی‌متر؛ برنامه می‌شمارد چند خانه روی برگه جا می‌شود و وسط‌چین می‌کند.", "The exact size of each cell in millimeters; the app counts how many cells fit on the sheet and centers them."),
+        AppLang.t("چیدمان با اندازهٔ ثابت", "Fixed-size layout") to AppLang.t("هر صفحه یا عکس در خانه‌ای با اندازهٔ ثابت (مثل ۳×۴ سانتی‌متر) چاپ می‌شود و خانه‌ها کنار هم چیده می‌شوند.", "Each page or photo is printed in a cell of fixed size (like 3×4 cm) and the cells are laid side by side."),
+        AppLang.t("منحنی", "Curve") to AppLang.t("منحنی رنگ: برای هر سطح روشنایی مشخص می‌کنید خروجی چقدر باشد. بالابردن نقطهٔ سایه‌ها تاریکی‌ها را روشن می‌کند؛ حالت S کنتراست را بیشتر می‌کند.", "Color curve: for each brightness level you decide what the output is. Raising the shadows point lightens the dark areas; the S mode increases contrast."),
+        AppLang.t("پروفایل رنگ", "Color profile") to AppLang.t("ترکیب منحنی، گاما و کانال‌های رنگ را با یک نام ذخیره می‌کنید (مثلاً برای کاغذ گلاسه) و بعداً با یک لمس برمی‌گردانید.", "You save the combination of curve, gamma and color channels under a name (for example for glossy paper) and restore it later with one tap."),
+        AppLang.t("نشانی صفحه", "Page address") to AppLang.t("آدرس صفحهٔ وب. با موتور چاپ مرورگر چاپ می‌شود، پس متن و چیدمان صفحه حفظ می‌شود.", "The web page address. It's printed with the browser's print engine, so the text and layout of the page are kept."),
+        AppLang.t("چرخاندن خودکار", "Auto-rotate") to AppLang.t("مدل را روی وجهی می‌گذارد که کمترین بیرون‌زدگی (نیاز به ساپورت) را دارد؛ جهت‌های اصلی و بزرگ‌ترین وجه‌های تخت بررسی می‌شوند.", "Places the model on the face with the least overhang (need for support); the main directions and the largest flat faces are checked."),
+        AppLang.t("وضعیت و کنترل", "Status and control") to AppLang.t("پیشرفت زندهٔ چاپ در OctoPrint، دمای نازل و صفحه، نمودار مصرف فیلامنت و دکمه‌های توقف و لغو.", "Live print progress in OctoPrint, nozzle and bed temperature, filament usage chart, and pause and cancel buttons."),
+        AppLang.t("پریست", "Preset") to AppLang.t("مجموعه‌ای از تنظیمات آماده یا ذخیره‌شدهٔ شما؛ با یک لمس همه اعمال می‌شود.", "A set of ready-made or your saved settings; everything is applied with one tap."),
+        AppLang.t("چاپگر:", "Printer:") to AppLang.t("هر چاپگر تنظیمات خودش را نگه می‌دارد (مثلاً چاپگر خانه رنگی و چاپگر برچسب‌زن سیاه‌وسفید).", "Each printer keeps its own settings (for example a home printer in color and a label printer in black and white).")
     )
 
     fun find(label: String): String? {
@@ -281,17 +282,17 @@ object AutoSuggest {
     /** منبع را بررسی می‌کند و در صورت وجود پیشنهاد بهتر، آن را برمی‌گرداند؛ وگرنه null. */
     fun forSource(src: PageSource, kind: Source2D, cur: PrintSettings, text: String): Suggestion? {
         val changes = ArrayList<Pair<String, (PrintSettings) -> Unit>>()
-        var title = "پیشنهاد هوشمند"
+        var title = AppLang.t("پیشنهاد هوشمند", "Smart suggestion")
         try {
             when (kind) {
                 Source2D.TEXT -> {
                     val fa = persianRatio(text)
-                    if (fa > 0.4f && cur.textDir != TextDir.RTL) changes.add("متن فارسی است ← جهت راست‌به‌چپ" to { s -> s.textDir = TextDir.RTL })
-                    if (fa < 0.1f && text.length > 20 && cur.textDir == TextDir.RTL) changes.add("متن لاتین است ← جهت چپ‌به‌راست" to { s -> s.textDir = TextDir.LTR })
+                    if (fa > 0.4f && cur.textDir != TextDir.RTL) changes.add(AppLang.t("متن فارسی است ← جهت راست‌به‌چپ", "The text is Persian ← right-to-left direction") to { s -> s.textDir = TextDir.RTL })
+                    if (fa < 0.1f && text.length > 20 && cur.textDir == TextDir.RTL) changes.add(AppLang.t("متن لاتین است ← جهت چپ‌به‌راست", "The text is Latin ← left-to-right direction") to { s -> s.textDir = TextDir.LTR })
                     if (text.length > 6000 && cur.layout == SheetLayout.ONE && cur.colorMode == ColorMode.COLOR) {
-                        changes.add("متن بلند است ← چاپ خاکستری و کم‌مصرف" to { s -> s.colorMode = ColorMode.GRAY })
+                        changes.add(AppLang.t("متن بلند است ← چاپ خاکستری و کم‌مصرف", "The text is long ← grayscale, low-usage printing") to { s -> s.colorMode = ColorMode.GRAY })
                     }
-                    title = "پیشنهاد برای متن"
+                    title = AppLang.t("پیشنهاد برای متن", "Suggestion for the text")
                 }
                 Source2D.PDF, Source2D.IMAGE -> {
                     if (src.pageCount <= 0) return null
@@ -306,34 +307,34 @@ object AutoSuggest {
                     val isPhoto = kind == Source2D.IMAGE && st.white < 0.55f
                     val isScanDoc = st.white >= 0.78f && st.sat < 0.12f
                     if (isPhoto) {
-                        title = "این یک عکس است"
-                        if (cur.quality.dpi < 450) changes.add("کیفیت بالا (۴۵۰ dpi)" to { s -> s.quality = Quality.HIGH })
+                        title = AppLang.t("این یک عکس است", "This is a photo")
+                        if (cur.quality.dpi < 450) changes.add(AppLang.t("کیفیت بالا (۴۵۰ dpi)", "High quality (450 dpi)") to { s -> s.quality = Quality.HIGH })
                         val close = abs(aspect - paperAspect) < 0.15f || abs(1f / aspect - paperAspect) < 0.15f
                         if (close && (cur.scaleMode != ScaleMode.FILL || cur.marginTopMm > 0f)) {
-                            changes.add("نسبت عکس به کاغذ نزدیک است ← پر کردن صفحه و بدون حاشیه" to { s ->
+                            changes.add(AppLang.t("نسبت عکس به کاغذ نزدیک است ← پر کردن صفحه و بدون حاشیه", "The photo's ratio is close to the paper ← fill the page without margins") to { s ->
                                 s.scaleMode = ScaleMode.FILL
                                 s.marginTopMm = 0f; s.marginBottomMm = 0f; s.marginLeftMm = 0f; s.marginRightMm = 0f
                             })
                         }
-                        if (cur.colorMode != ColorMode.COLOR) changes.add("حالت رنگی" to { s -> s.colorMode = ColorMode.COLOR })
+                        if (cur.colorMode != ColorMode.COLOR) changes.add(AppLang.t("حالت رنگی", "Color mode") to { s -> s.colorMode = ColorMode.COLOR })
                     } else if (isScanDoc) {
-                        title = if (kind == Source2D.IMAGE) "این شبیه سند اسکن‌شده است" else "این یک سند متنی است"
+                        title = if (kind == Source2D.IMAGE) AppLang.t("این شبیه سند اسکن‌شده است", "This looks like a scanned document") else AppLang.t("این یک سند متنی است", "This is a text document")
                         if (cur.colorMode == ColorMode.COLOR) {
                             val bw = st.sat < 0.04f && st.white > 0.9f
-                            changes.add((if (bw) "حالت سیاه‌وسفید برای متن تیزتر" else "حالت خاکستری برای صرفه‌جویی در جوهر رنگی") to { s ->
+                            changes.add((if (bw) AppLang.t("حالت سیاه‌وسفید برای متن تیزتر", "Black-and-white mode for sharper text") else AppLang.t("حالت خاکستری برای صرفه‌جویی در جوهر رنگی", "Grayscale mode to save color ink")) to { s ->
                                 s.colorMode = if (bw && kind == Source2D.IMAGE) ColorMode.BW else ColorMode.GRAY
                             })
                         }
                     }
                     val n = src.pageCount
                     if (kind == Source2D.PDF) {
-                        if (n >= 6 && cur.duplex == DuplexChoice.NONE) changes.add("فایل $n صفحه است ← چاپ دورو (لبهٔ بلند) کاغذ کمتری مصرف می‌کند" to { s -> s.duplex = DuplexChoice.LONG })
-                        if (aspect > 1.3f && n >= 4 && cur.layout == SheetLayout.ONE) changes.add("صفحه‌ها افقی (مثل اسلاید) است ← ۴ صفحه در هر برگه" to { s -> s.layout = SheetLayout.UP4; s.cellBorder = true })
+                        if (n >= 6 && cur.duplex == DuplexChoice.NONE) changes.add(AppLang.t("فایل $n صفحه است ← چاپ دورو (لبهٔ بلند) کاغذ کمتری مصرف می‌کند", "The file has $n pages ← duplex printing (long edge) uses less paper") to { s -> s.duplex = DuplexChoice.LONG })
+                        if (aspect > 1.3f && n >= 4 && cur.layout == SheetLayout.ONE) changes.add(AppLang.t("صفحه‌ها افقی (مثل اسلاید) است ← ۴ صفحه در هر برگه", "The pages are landscape (like slides) ← 4 pages per sheet") to { s -> s.layout = SheetLayout.UP4; s.cellBorder = true })
                         val p = nearestPaper(nat[0], nat[1])
                         if (p != null && p != cur.paper && cur.paper != PaperSize.CUSTOM) {
-                            changes.add("اندازهٔ صفحه‌های PDF ${p.title} است ← کاغذ را هم‌اندازه کن" to { s -> s.paper = p })
+                            changes.add(AppLang.t("اندازهٔ صفحه‌های PDF ${p.title} است ← کاغذ را هم‌اندازه کن", "The PDF pages' size is ${p.title} ← match the paper size") to { s -> s.paper = p })
                         }
-                        if (cur.vectorPassThrough.not() && p != null) changes.add("چاپ برداری برای متن تیزتر" to { s -> s.vectorPassThrough = true })
+                        if (cur.vectorPassThrough.not() && p != null) changes.add(AppLang.t("چاپ برداری برای متن تیزتر", "Vector printing for sharper text") to { s -> s.vectorPassThrough = true })
                     }
                 }
                 else -> return null

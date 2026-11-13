@@ -17,9 +17,9 @@ object StoreLinks {
     const val PACKAGE_ID = "irani.script.keyboards"
 
     enum class Store(val installer: String?, val faName: String) {
-        MYKET("ir.mservices.market", "مایکت"),
-        BAZAAR("com.farsitel.bazaar", "کافه‌بازار"),
-        PLAY("com.android.vending", "گوگل‌پلی"),
+        MYKET("ir.mservices.market", AppLang.t("مایکت", "Myket")),
+        BAZAAR("com.farsitel.bazaar", AppLang.t("کافه‌بازار", "Cafe Bazaar")),
+        PLAY("com.android.vending", AppLang.t("گوگل‌پلی", "Google Play")),
         /** نصب دستی (APK)، مرورگر، ابزار توسعه یا هر منبع ناشناس دیگر. */
         OTHER(null, "")
     }

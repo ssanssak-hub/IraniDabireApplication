@@ -26,6 +26,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.example.persianfontkeyboard.AppLang
 
 // =====================================================================================
 //  مش سه‌بعدی
@@ -107,11 +108,11 @@ object MeshIO {
             null
         } ?: (uri.lastPathSegment ?: "model")
         val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException("فایل مدل خوانده نشد")
-        if (bytes.size < 16) throw IllegalStateException("فایل مدل خالی یا خراب است")
+            ?: throw IllegalStateException(AppLang.t("فایل مدل خوانده نشد", "The model file couldn't be read"))
+        if (bytes.size < 16) throw IllegalStateException(AppLang.t("فایل مدل خالی یا خراب است", "The model file is empty or corrupt"))
         val lower = name.lowercase(Locale.US)
         val tris: FloatArray = if (lower.endsWith(".obj")) parseObj(bytes) else parseStl(bytes)
-        if (tris.isEmpty()) throw IllegalStateException("هیچ مثلثی در فایل پیدا نشد (فقط STL و OBJ پشتیبانی می‌شود)")
+        if (tris.isEmpty()) throw IllegalStateException(AppLang.t("هیچ مثلثی در فایل پیدا نشد (فقط STL و OBJ پشتیبانی می‌شود)", "No triangle was found in the file (only STL and OBJ are supported)"))
         return Mesh(tris, name)
     }
 
@@ -123,7 +124,7 @@ object MeshIO {
             val head = String(b, 0, min(5, b.size), Charsets.US_ASCII).lowercase(Locale.US)
             val looksAscii = head == "solid" && String(b, 0, min(b.size, 600), Charsets.US_ASCII).contains("facet")
             if (expected == b.size.toLong() || (!looksAscii && expected <= b.size.toLong() && n > 0)) {
-                if (n > MAX_TRIS) throw IllegalStateException("مدل خیلی سنگین است (بیش از ۱٫۵ میلیون مثلث)")
+                if (n > MAX_TRIS) throw IllegalStateException(AppLang.t("مدل خیلی سنگین است (بیش از ۱٫۵ میلیون مثلث)", "The model is too heavy (over 1.5 million triangles)"))
                 val out = FloatArray((n * 9).toInt())
                 var p = 84
                 for (t in 0 until n.toInt()) {
@@ -151,7 +152,7 @@ object MeshIO {
                     } catch (_: Exception) {
                     }
                 }
-                if (fl.n / 9 > MAX_TRIS) throw IllegalStateException("مدل خیلی سنگین است")
+                if (fl.n / 9 > MAX_TRIS) throw IllegalStateException(AppLang.t("مدل خیلی سنگین است", "The model is too heavy"))
             }
         }
         val arr = fl.toArray()
@@ -195,7 +196,7 @@ object MeshIO {
                     out.add(verts[id * 3]); out.add(verts[id * 3 + 1]); out.add(verts[id * 3 + 2])
                 }
             }
-            if (out.n / 9 > MAX_TRIS) throw IllegalStateException("مدل خیلی سنگین است")
+            if (out.n / 9 > MAX_TRIS) throw IllegalStateException(AppLang.t("مدل خیلی سنگین است", "The model is too heavy"))
         }
         return out.toArray()
     }
@@ -345,19 +346,19 @@ object Estimator3D {
         val fits = sx <= s.bedX && sy <= s.bedY && sz <= s.bedZ
         val w = ArrayList<String>()
         if (!fits) {
-            w.add("ابعاد مدل (${fmt(sx)}×${fmt(sy)}×${fmt(sz)} mm) از صفحهٔ چاپگر (${s.bedX}×${s.bedY}×${s.bedZ}) بزرگ‌تر است؛ مقیاس را کم کنید یا مدل را بچرخانید.")
+            w.add(AppLang.t("ابعاد مدل (${fmt(sx)}×${fmt(sy)}×${fmt(sz)} mm) از صفحهٔ چاپگر (${s.bedX}×${s.bedY}×${s.bedZ}) بزرگ‌تر است؛ مقیاس را کم کنید یا مدل را بچرخانید.", "The model's size (${fmt(sx)}×${fmt(sy)}×${fmt(sz)} mm) is larger than the printer bed (${s.bedX}×${s.bedY}×${s.bedZ}); reduce the scale or rotate the model."))
         }
-        if (layerH > s.nozzle * 0.8) w.add("ارتفاع لایه از ۸۰٪ قطر نازل بیشتر است؛ چسبندگی لایه‌ها ضعیف می‌شود.")
-        if (layerH < 0.06) w.add("لایهٔ بسیار نازک زمان چاپ را خیلی بالا می‌برد.")
-        if (s.material == Material3D.TPU && s.printSpeed > 35) w.add("برای TPU سرعت زیر ۳۵ mm/s توصیه می‌شود.")
+        if (layerH > s.nozzle * 0.8) w.add(AppLang.t("ارتفاع لایه از ۸۰٪ قطر نازل بیشتر است؛ چسبندگی لایه‌ها ضعیف می‌شود.", "The layer height is more than 80% of the nozzle diameter; layer adhesion becomes weak."))
+        if (layerH < 0.06) w.add(AppLang.t("لایهٔ بسیار نازک زمان چاپ را خیلی بالا می‌برد.", "A very thin layer raises the print time a lot."))
+        if (s.material == Material3D.TPU && s.printSpeed > 35) w.add(AppLang.t("برای TPU سرعت زیر ۳۵ mm/s توصیه می‌شود.", "For TPU a speed under 35 mm/s is recommended."))
         if ((s.material == Material3D.ABS || s.material == Material3D.ASA || s.material == Material3D.PC || s.material == Material3D.NYLON) && s.fanPct > 40) {
-            w.add("برای ${s.material.title} فن زیاد باعث ترک‌خوردن و جداشدن لایه‌ها می‌شود؛ و محفظهٔ بسته توصیه می‌شود.")
+            w.add(AppLang.t("برای ${s.material.title} فن زیاد باعث ترک‌خوردن و جداشدن لایه‌ها می‌شود؛ و محفظهٔ بسته توصیه می‌شود.", "For ${s.material.title} a high fan causes cracking and layer separation; an enclosed chamber is recommended."))
         }
         if (s.nozzleTemp < s.material.nozzle - 30 || s.nozzleTemp > s.material.nozzle + 40) {
-            w.add("دمای نازل با محدودهٔ معمول ${s.material.title} (حدود ${s.material.nozzle}°C) فاصله دارد.")
+            w.add(AppLang.t("دمای نازل با محدودهٔ معمول ${s.material.title} (حدود ${s.material.nozzle}°C) فاصله دارد.", "The nozzle temperature is far from the usual range of ${s.material.title} (about ${s.material.nozzle}°C)."))
         }
-        if (s.support == SupportMode.NONE && st.sizeZ > 0 && sx < sz * 0.15) w.add("مدل باریک و بلند است؛ دورخط/لبه برای چسبندگی بهتر مفید است.")
-        if (vol <= 0.0) w.add("حجم مدل صفر محاسبه شد؛ احتمالاً مش بسته نیست (سوراخ دارد).")
+        if (s.support == SupportMode.NONE && st.sizeZ > 0 && sx < sz * 0.15) w.add(AppLang.t("مدل باریک و بلند است؛ دورخط/لبه برای چسبندگی بهتر مفید است.", "The model is thin and tall; a skirt/brim helps for better adhesion."))
+        if (vol <= 0.0) w.add(AppLang.t("حجم مدل صفر محاسبه شد؛ احتمالاً مش بسته نیست (سوراخ دارد).", "The model volume was calculated as zero; the mesh is probably not closed (it has holes)."))
         return PrintEstimate(sx, sy, sz, layers, grams, meters, cost, seconds, fits, w)
     }
 
@@ -367,7 +368,7 @@ object Estimator3D {
         val total = sec.toLong()
         val h = total / 3600
         val m = (total % 3600) / 60
-        return if (h > 0) "$h ساعت و $m دقیقه" else "$m دقیقه"
+        return if (h > 0) AppLang.t("$h ساعت و $m دقیقه", "$h hours and $m minutes") else AppLang.t("$m دقیقه", "$m minutes")
     }
 }
 
@@ -381,8 +382,8 @@ object SlicerProfile {
     fun toIni(s: Print3DSettings): String {
         fun b(v: Boolean): Int = if (v) 1 else 0
         val sb = StringBuilder()
-        sb.append("; پروفایل ساخته‌شده توسط سامانه چاپگری دبیره ایرانی\n")
-        sb.append("; چاپگر: ${s.printerName}\n")
+        sb.append(AppLang.t("; پروفایل ساخته‌شده توسط سامانه چاپگری دبیره ایرانی\n", "; profile made by the Iranian Script printing system\n"))
+        sb.append(AppLang.t("; چاپگر: ${s.printerName}\n", "; Printer: ${s.printerName}\n"))
         sb.append("layer_height = ${s.layerHeight}\n")
         sb.append("first_layer_height = ${s.firstLayerHeight}\n")
         sb.append("perimeters = ${s.walls}\n")
@@ -435,8 +436,8 @@ object OctoPrintClient {
     /** فایل را به OctoPrint می‌فرستد. در صورت موفقیت null، وگرنه پیام خطا برمی‌گرداند. بر روی ریسمان پس‌زمینه صدا بزنید. */
     fun upload(baseUrl: String, apiKey: String, file: File, startPrint: Boolean): String? {
         var base = baseUrl.trim().trimEnd('/')
-        if (base.isEmpty()) return "نشانی OctoPrint وارد نشده است"
-        if (apiKey.isBlank()) return "کلید API وارد نشده است"
+        if (base.isEmpty()) return AppLang.t("نشانی OctoPrint وارد نشده است", "The OctoPrint address hasn't been entered")
+        if (apiKey.isBlank()) return AppLang.t("کلید API وارد نشده است", "The API key hasn't been entered")
         if (!base.startsWith("http://") && !base.startsWith("https://")) base = "http://$base"
         return try {
             val client = OkHttpClient.Builder()
@@ -458,13 +459,13 @@ object OctoPrintClient {
             client.newCall(req).execute().use { resp ->
                 when {
                     resp.isSuccessful -> null
-                    resp.code == 401 || resp.code == 403 -> "کلید API نادرست است (${resp.code})"
-                    resp.code == 409 -> "چاپگر مشغول است یا فایل هم‌نام در حال چاپ است (409)"
-                    else -> "OctoPrint خطا داد: ${resp.code}"
+                    resp.code == 401 || resp.code == 403 -> AppLang.t("کلید API نادرست است (${resp.code})", "The API key is wrong (${resp.code})")
+                    resp.code == 409 -> AppLang.t("چاپگر مشغول است یا فایل هم‌نام در حال چاپ است (409)", "The printer is busy or a file with the same name is printing (409)")
+                    else -> AppLang.t("OctoPrint خطا داد: ${resp.code}", "OctoPrint returned an error: ${resp.code}")
                 }
             }
         } catch (e: Exception) {
-            "اتصال به OctoPrint ممکن نشد: ${e.message ?: e.javaClass.simpleName}"
+            AppLang.t("اتصال به OctoPrint ممکن نشد: ${e.message ?: e.javaClass.simpleName}", "Connecting to OctoPrint wasn't possible: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 }
@@ -572,7 +573,7 @@ class MeshView(ctx: Context) : View(ctx) {
         val m = mesh
         if (m == null) {
             text.color = Color.LTGRAY
-            canvas.drawText("یک فایل STL یا OBJ انتخاب کنید", w / 2f, h / 2f, text)
+            canvas.drawText(AppLang.t("یک فایل STL یا OBJ انتخاب کنید", "Choose an STL or OBJ file"), w / 2f, h / 2f, text)
             return
         }
         val cx0 = (m.minX + m.maxX) / 2f
@@ -696,6 +697,6 @@ class MeshView(ctx: Context) : View(ctx) {
         }
         text.color = Color.LTGRAY
         text.textSize = 11f * resources.displayMetrics.density
-        canvas.drawText("چرخش: یک انگشت · بزرگ‌نمایی: دو انگشت", w / 2f, h - 8f * resources.displayMetrics.density, text)
+        canvas.drawText(AppLang.t("چرخش: یک انگشت · بزرگ‌نمایی: دو انگشت", "Rotate: one finger · Zoom: two fingers"), w / 2f, h - 8f * resources.displayMetrics.density, text)
     }
 }

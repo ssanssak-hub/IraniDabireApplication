@@ -25,9 +25,9 @@ object OnlineTranslator {
 
     suspend fun translate(text: String, script: AncientScript, languageName: String): Result {
         val user = AuthRepository.currentUser()
-            ?: throw IllegalStateException("برای ترجمهٔ آنلاین ابتدا وارد حساب شوید.")
+            ?: throw IllegalStateException(AppLang.t("برای ترجمهٔ آنلاین ابتدا وارد حساب شوید.", "For online translation, first sign in."))
         val token = user.getIdToken(false).await().token
-            ?: throw IllegalStateException("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.")
+            ?: throw IllegalStateException(AppLang.t("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.", "The sign-in token wasn't received; sign in again."))
         val translit = try {
             ScriptReverse.reverse(text, script).latin.let {
                 // حرف‌های دقیق دبیره ایرانی (yˠ ʌ d͡z ...) برای ترجمه به حرف معمولی برمی‌گردند
@@ -72,8 +72,8 @@ object OnlineTranslator {
                 )
             }
             val msg = json?.optString("message").orEmpty()
-            val hint = if (msg.contains("عملیات ناشناخته")) "\n(Worker هنوز به‌روز نشده است.)" else ""
-            throw IOException((if (msg.isNotBlank()) msg else "پاسخ سرور: $code") + hint)
+            val hint = if (msg.contains(AppLang.t("عملیات ناشناخته", "Unknown operation"))) AppLang.t("\n(Worker هنوز به‌روز نشده است.)", "\n(The Worker hasn't been updated yet.)") else ""
+            throw IOException((if (msg.isNotBlank()) msg else AppLang.t("پاسخ سرور: $code", "Server response: $code")) + hint)
         } finally {
             conn.disconnect()
         }

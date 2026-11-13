@@ -24,6 +24,7 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.library.presentation.LibraryTheme
 import dagger.hilt.android.AndroidEntryPoint
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * صفحهٔ خواننده: PdfRenderer + VerticalPager + هایلایت مجازی + ذخیرهٔ خودکار آخرین صفحه.
@@ -38,6 +39,11 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class PdfReaderActivity : ComponentActivity() {
+
+    // زبان و جهت انتخاب‌شدهٔ برنامه (فارسی/English) برای این صفحه هم اعمال شود
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.example.persianfontkeyboard.AppLang.wrap(newBase))
+    }
 
     private val viewModel: ReaderViewModel by viewModels()
 
@@ -70,7 +76,7 @@ class PdfReaderActivity : ComponentActivity() {
         val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         if (!supported) {
-            Toast.makeText(this, "این دستگاه پنجرهٔ شناور را پشتیبانی نمی‌کند", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("این دستگاه پنجرهٔ شناور را پشتیبانی نمی‌کند", "This device doesn't support the floating window"), Toast.LENGTH_LONG).show()
             return
         }
         viewModel.saveNow()
@@ -81,7 +87,7 @@ class PdfReaderActivity : ComponentActivity() {
             viewModel.setMini(false)
             Toast.makeText(
                 this,
-                "پنجرهٔ شناور فعال نیست؛ در تنظیمات گوشی برای این برنامه «تصویر در تصویر» را روشن کنید",
+                AppLang.t("پنجرهٔ شناور فعال نیست؛ در تنظیمات گوشی برای این برنامه «تصویر در تصویر» را روشن کنید", "The floating window isn't active; in the phone settings turn on “Picture-in-picture” for this app"),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -108,18 +114,18 @@ class PdfReaderActivity : ComponentActivity() {
             return RemoteAction(Icon.createWithResource(this, iconRes), title, title, pi)
         }
         val base = listOf(
-            action(CMD_PREV, android.R.drawable.ic_media_previous, "صفحهٔ قبل"),
-            action(CMD_NEXT, android.R.drawable.ic_media_next, "صفحهٔ بعد"),
-            action(CMD_CLOSE, android.R.drawable.ic_menu_close_clear_cancel, "بستن")
+            action(CMD_PREV, android.R.drawable.ic_media_previous, AppLang.t("صفحهٔ قبل", "Previous page")),
+            action(CMD_NEXT, android.R.drawable.ic_media_next, AppLang.t("صفحهٔ بعد", "Next page")),
+            action(CMD_CLOSE, android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("بستن", "Close"))
         )
         // لمس‌کردن داخل پنجرهٔ شناور سیستم به برنامه نمی‌رسد؛ پس زوم از طریق دکمه‌های همین پنجره است.
         // فقط روی دستگاه‌هایی که سیستم بیش از ۳ دکمه را می‌پذیرد اضافه می‌شود.
         return if (maxNumPictureInPictureActions >= 5) {
             listOf(
-                action(CMD_ZOOM_OUT, com.example.persianfontkeyboard.R.drawable.ic_pdf_zoom_out, "کوچک‌نمایی"),
+                action(CMD_ZOOM_OUT, com.example.persianfontkeyboard.R.drawable.ic_pdf_zoom_out, AppLang.t("کوچک‌نمایی", "Zoom out")),
                 base[0],
                 base[1],
-                action(CMD_ZOOM_IN, com.example.persianfontkeyboard.R.drawable.ic_pdf_zoom_in, "بزرگ‌نمایی"),
+                action(CMD_ZOOM_IN, com.example.persianfontkeyboard.R.drawable.ic_pdf_zoom_in, AppLang.t("بزرگ‌نمایی", "Zoom in")),
                 base[2]
             )
         } else base

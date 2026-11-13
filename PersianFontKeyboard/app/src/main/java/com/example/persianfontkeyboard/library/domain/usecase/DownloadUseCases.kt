@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import java.net.URI
 import java.net.URLDecoder
 import javax.inject.Inject
+import com.example.persianfontkeyboard.AppLang
 
 /** دانلود از لینک مستقیمی که کاربر وارد کرده. */
 class DownloadPdfFromLinkUseCase @Inject constructor(private val repo: PdfRepository) {
@@ -20,7 +21,7 @@ class DownloadPdfFromLinkUseCase @Inject constructor(private val repo: PdfReposi
         val scheme = uri?.scheme?.lowercase()
         val host = uri?.host
         if (uri == null || (scheme != "http" && scheme != "https") || host.isNullOrBlank()) {
-            return flowOf(ImportProgress.Failed("آدرس معتبر نیست؛ باید با https:// شروع شود."))
+            return flowOf(ImportProgress.Failed(AppLang.t("آدرس معتبر نیست؛ باید با https:// شروع شود.", "The address isn't valid; it must start with https://.")))
         }
         val fileName = uri.path.orEmpty().substringAfterLast('/')
             .let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }

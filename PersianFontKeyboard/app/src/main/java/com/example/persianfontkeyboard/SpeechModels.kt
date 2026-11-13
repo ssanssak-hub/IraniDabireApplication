@@ -46,33 +46,33 @@ object SpeechModels {
 
     val all: List<Model> = listOf(
         vosk(
-            "vosk-fa-small", "Vosk فارسی (کوچک)",
-            "سبک و سریع؛ دقت متوسط، بدون نقطه‌گذاری",
+            "vosk-fa-small", AppLang.t("Vosk فارسی (کوچک)", "Vosk Persian (small)"),
+            AppLang.t("سبک و سریع؛ دقت متوسط، بدون نقطه‌گذاری", "Light and fast; medium accuracy, no punctuation"),
             "vosk-model-small-fa-0.42.zip", 53
         ),
         vosk(
-            "vosk-en-small", "Vosk انگلیسی (کوچک)",
-            "سبک و سریع برای گفتار انگلیسی",
+            "vosk-en-small", AppLang.t("Vosk انگلیسی (کوچک)", "Vosk English (small)"),
+            AppLang.t("سبک و سریع برای گفتار انگلیسی", "Light and fast for English speech"),
             "vosk-model-small-en-us-0.15.zip", 40
         ),
         whisper(
-            "whisper-tiny", "Whisper tiny (چندزبانه)",
-            "بسیار سریع؛ برای فارسی دقت پایین است",
+            "whisper-tiny", AppLang.t("Whisper tiny (چندزبانه)", "Whisper tiny (multilingual)"),
+            AppLang.t("بسیار سریع؛ برای فارسی دقت پایین است", "Very fast; low accuracy for Persian"),
             "ggml-tiny-q5_1.bin", 32
         ),
         whisper(
-            "whisper-base", "Whisper base (چندزبانه)",
-            "سریع؛ برای فارسی دقت متوسط",
+            "whisper-base", AppLang.t("Whisper base (چندزبانه)", "Whisper base (multilingual)"),
+            AppLang.t("سریع؛ برای فارسی دقت متوسط", "Fast; medium accuracy for Persian"),
             "ggml-base-q5_1.bin", 60
         ),
         whisper(
-            "whisper-small", "Whisper small (چندزبانه)",
-            "تعادل خوب؛ پیشنهادی برای فارسی روی گوشی معمولی",
+            "whisper-small", AppLang.t("Whisper small (چندزبانه)", "Whisper small (multilingual)"),
+            AppLang.t("تعادل خوب؛ پیشنهادی برای فارسی روی گوشی معمولی", "Good balance; recommended for Persian on an ordinary phone"),
             "ggml-small-q5_1.bin", 190
         ),
         whisper(
-            "whisper-turbo", "Whisper large-v3-turbo (چندزبانه)",
-            "بهترین دقت؛ سنگین و کند (دست‌کم ۶ گیگابایت رم)",
+            "whisper-turbo", AppLang.t("Whisper large-v3-turbo (چندزبانه)", "Whisper large-v3-turbo (multilingual)"),
+            AppLang.t("بهترین دقت؛ سنگین و کند (دست‌کم ۶ گیگابایت رم)", "Best accuracy; heavy and slow (at least 6 GB of RAM)"),
             "ggml-large-v3-turbo-q5_0.bin", 574
         )
     )
@@ -118,9 +118,9 @@ object SpeechModels {
         cancelled: () -> Boolean
     ): String? {
         val part = File(root(context), model.fileName + ".part")
-        var lastError = "دانلود ناموفق بود"
+        var lastError = AppLang.t("دانلود ناموفق بود", "Download failed")
         for (url in model.urls) {
-            if (cancelled()) return "لغو شد"
+            if (cancelled()) return AppLang.t("لغو شد", "Canceled")
             try {
                 downloadFrom(url, part, onProgress, cancelled)
                 return install(context, model, part)
@@ -128,10 +128,10 @@ object SpeechModels {
                 lastError = e.message ?: lastError
             } catch (e: IOException) {
                 lastError = e.message ?: lastError
-                if (cancelled()) return "لغو شد"
+                if (cancelled()) return AppLang.t("لغو شد", "Canceled")
             }
         }
-        return "$lastError\nاگر اینترنت شما به این منبع‌ها دسترسی ندارد، فایل مدل را دستی دانلود کنید و با «انتخاب فایل مدل» وارد کنید."
+        return AppLang.t("$lastError\nاگر اینترنت شما به این منبع‌ها دسترسی ندارد، فایل مدل را دستی دانلود کنید و با «انتخاب فایل مدل» وارد کنید.", "$lastError\nIf your internet can't reach these sources, download the model file manually and import it with “Choose model file”.")
     }
 
     private fun open(url: String, offset: Long): HttpURLConnection {
@@ -145,15 +145,15 @@ object SpeechModels {
             if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
             val code = conn.responseCode
             if (code in intArrayOf(301, 302, 303, 307, 308)) {
-                val loc = conn.getHeaderField("Location") ?: throw HttpFailure("تغییر مسیر نامعتبر")
+                val loc = conn.getHeaderField("Location") ?: throw HttpFailure(AppLang.t("تغییر مسیر نامعتبر", "Invalid redirect"))
                 conn.disconnect()
                 current = URL(URL(current), loc).toString()
-                if (!current.startsWith("https://")) throw HttpFailure("پیوند ناامن")
+                if (!current.startsWith("https://")) throw HttpFailure(AppLang.t("پیوند ناامن", "Unsafe link"))
                 continue
             }
             return conn
         }
-        throw HttpFailure("تغییر مسیر بیش از حد")
+        throw HttpFailure(AppLang.t("تغییر مسیر بیش از حد", "Too many redirects"))
     }
 
     private fun downloadFrom(
@@ -174,7 +174,7 @@ object SpeechModels {
         }
         if (code != 200 && code != 206) {
             conn.disconnect()
-            throw HttpFailure("پاسخ سرور $code")
+            throw HttpFailure(AppLang.t("پاسخ سرور $code", "Server response $code"))
         }
         val append = code == 206 && offset > 0
         if (!append) offset = 0
@@ -191,7 +191,7 @@ object SpeechModels {
                 FileOutputStream(part, append).use { out ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        if (cancelled()) throw IOException("لغو شد")
+                        if (cancelled()) throw IOException(AppLang.t("لغو شد", "Canceled"))
                         val n = input.read(buffer)
                         if (n < 0) break
                         out.write(buffer, 0, n)
@@ -208,7 +208,7 @@ object SpeechModels {
             conn.disconnect()
         }
         onProgress(done, total)
-        if (total > 0 && done != total) throw IOException("دانلود ناقص ماند؛ دوباره امتحان کنید (ادامه می‌یابد)")
+        if (total > 0 && done != total) throw IOException(AppLang.t("دانلود ناقص ماند؛ دوباره امتحان کنید (ادامه می‌یابد)", "The download stayed incomplete; try again (it resumes)"))
     }
 
     // ---------------------------------------------------------------------------------
@@ -220,7 +220,7 @@ object SpeechModels {
         return try {
             if (!file.isFile || file.length() < 1_000_000) {
                 file.delete()
-                return "فایل دانلودشده خراب یا ناقص است"
+                return AppLang.t("فایل دانلودشده خراب یا ناقص است", "The downloaded file is corrupt or incomplete")
             }
             val head = ByteArray(4)
             RandomAccessFile(file, "r").use { it.readFully(head) }
@@ -228,7 +228,7 @@ object SpeechModels {
                 // نشانهٔ فایل‌های ggml: «lmgg»
                 if (String(head, Charsets.ISO_8859_1) != "lmgg") {
                     file.delete()
-                    return "این فایل مدل Whisper (ggml) نیست"
+                    return AppLang.t("این فایل مدل Whisper (ggml) نیست", "This isn't a Whisper (ggml) model file")
                 }
                 val dest = target(context, model)
                 dest.delete()
@@ -239,14 +239,14 @@ object SpeechModels {
             } else {
                 if (head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) {
                     file.delete()
-                    return "این فایل zip مدل Vosk نیست"
+                    return AppLang.t("این فایل zip مدل Vosk نیست", "This isn't a Vosk model zip file")
                 }
                 unzipVosk(file, target(context, model))
                 file.delete()
             }
             null
         } catch (e: Exception) {
-            "نصب مدل ناموفق بود: ${e.message}"
+            AppLang.t("نصب مدل ناموفق بود: ${e.message}", "Installing the model failed: ${e.message}")
         }
     }
 
@@ -268,7 +268,7 @@ object SpeechModels {
             var entry = zin.nextEntry
             while (entry != null) {
                 val out = File(tmp, entry.name)
-                if (!out.canonicalPath.startsWith(base)) throw IOException("مسیر نامعتبر در فایل zip")
+                if (!out.canonicalPath.startsWith(base)) throw IOException(AppLang.t("مسیر نامعتبر در فایل zip", "Invalid path in the zip file"))
                 if (entry.isDirectory) {
                     out.mkdirs()
                 } else {
@@ -281,7 +281,7 @@ object SpeechModels {
         }
         val root = findModelRoot(tmp) ?: run {
             tmp.deleteRecursively()
-            throw IOException("ساختار مدل Vosk نامعتبر است")
+            throw IOException(AppLang.t("ساختار مدل Vosk نامعتبر است", "The Vosk model structure is invalid"))
         }
         dest.deleteRecursively()
         if (!root.renameTo(dest)) {
@@ -298,7 +298,7 @@ object SpeechModels {
             install(context, model, part)
         } catch (e: Exception) {
             part.delete()
-            "وارد کردن مدل ناموفق بود: ${e.message}"
+            AppLang.t("وارد کردن مدل ناموفق بود: ${e.message}", "Importing the model failed: ${e.message}")
         }
     }
 }

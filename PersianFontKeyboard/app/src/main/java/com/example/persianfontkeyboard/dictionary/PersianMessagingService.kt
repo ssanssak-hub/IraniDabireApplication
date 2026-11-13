@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard.dictionary
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * دریافت اعلان‌های FCM (همگانی از تاپیک all_users یا هدفمند با توکن، هر دو از کنسول Firebase).
@@ -24,7 +25,7 @@ class PersianMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         if (!AuthRepository.pushEnabled(this)) return
-        val title = message.notification?.title ?: message.data["title"] ?: "فرهنگ واژگان"
+        val title = message.notification?.title ?: message.data["title"] ?: AppLang.t("فرهنگ واژگان", "Dictionary")
         val body = message.notification?.body ?: message.data["body"] ?: return
         val id = message.messageId?.hashCode() ?: System.currentTimeMillis().toInt()
         DictionaryNotifications.notify(this, id, title, body)

@@ -24,15 +24,15 @@ data class SubtitleStyle(
 )
 
 enum class SubtitlePosition(val displayName: String, val assAlignment: Int) {
-    TOP_LEFT("بالا - چپ", 7),
-    TOP_CENTER("بالا - وسط", 8),
-    TOP_RIGHT("بالا - راست", 9),
-    MIDDLE_LEFT("وسط - چپ", 4),
-    CENTER("وسط", 5),
-    MIDDLE_RIGHT("وسط - راست", 6),
-    BOTTOM_LEFT("پایین - چپ", 1),
-    BOTTOM_CENTER("پایین - وسط", 2),
-    BOTTOM_RIGHT("پایین - راست", 3)
+    TOP_LEFT(AppLang.t("بالا - چپ", "Top - left"), 7),
+    TOP_CENTER(AppLang.t("بالا - وسط", "Top - center"), 8),
+    TOP_RIGHT(AppLang.t("بالا - راست", "Top - right"), 9),
+    MIDDLE_LEFT(AppLang.t("وسط - چپ", "Middle - left"), 4),
+    CENTER(AppLang.t("وسط", "Middle"), 5),
+    MIDDLE_RIGHT(AppLang.t("وسط - راست", "Middle - right"), 6),
+    BOTTOM_LEFT(AppLang.t("پایین - چپ", "Bottom - left"), 1),
+    BOTTOM_CENTER(AppLang.t("پایین - وسط", "Bottom - center"), 2),
+    BOTTOM_RIGHT(AppLang.t("پایین - راست", "Bottom - right"), 3)
 }
 
 object PersianDigits {

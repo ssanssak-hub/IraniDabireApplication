@@ -98,7 +98,7 @@ object ReviewReminder {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "یادآور مرور کارت‌ها", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, AppLang.t("یادآور مرور کارت‌ها", "Card review reminder"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val open = Intent(context, ReviewCardsActivity::class.java).apply {
@@ -109,8 +109,8 @@ object ReviewReminder {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("وقت مرور واژه‌هاست")
-            .setContentText("$due کارت برای مرور امروز آماده است")
+            .setContentTitle(AppLang.t("وقت مرور واژه‌هاست", "Time to review words"))
+            .setContentText(AppLang.t("$due کارت برای مرور امروز آماده است", "$due cards are ready for today's review"))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

@@ -13,6 +13,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.persianfontkeyboard.AppLang
 
 /** نتیجهٔ دریافت از گیت‌هاب: پیش‌نمایش ورود + تعداد صدا‌های مجزای دریافت‌شده/نشده. */
 class GithubImportResult(val preview: ImportPreview, val audioFound: Int, val audioMissing: Int)
@@ -31,15 +32,15 @@ object GithubImporter {
         link: String,
         onStatus: (String) -> Unit = {}
     ): GithubImportResult = withContext(Dispatchers.IO) {
-        val url = GithubLinks.normalize(link) ?: throw IllegalArgumentException("لینک گیت‌هاب معتبر نیست.")
+        val url = GithubLinks.normalize(link) ?: throw IllegalArgumentException(AppLang.t("لینک گیت‌هاب معتبر نیست.", "The GitHub link isn't valid."))
         val id = "gh_" + Integer.toHexString(url.hashCode())
         Downloader.clearPartial(ctx, id) // فایل نیمه‌کاره‌ای از نسخهٔ قدیمی لینک ادامه داده نشود
         val audioDir = File(ctx.cacheDir, "gh_audio_$id")
         var downloaded: File? = null
         try {
-            onStatus("در حال دریافت فایل…")
+            onStatus(AppLang.t("در حال دریافت فایل…", "Receiving the file…"))
             val file = Downloader.download(ctx, id, url, 0L) { done, total ->
-                if (total > 0) onStatus("در حال دریافت فایل… ${done * 100 / total}٪")
+                if (total > 0) onStatus(AppLang.t("در حال دریافت فایل… ${done * 100 / total}٪", "Receiving the file… ${done * 100 / total}%"))
             }
             downloaded = file
 
@@ -56,8 +57,8 @@ object GithubImporter {
                 found = fetchAudio(url.substringBeforeLast('/') + "/", wanted, audioDir, onStatus)
             }
 
-            onStatus("در حال آماده‌سازی پیش‌نمایش…")
-            val fallback = Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.').ifBlank { "دیکشنری گیت‌هاب" }
+            onStatus(AppLang.t("در حال آماده‌سازی پیش‌نمایش…", "Preparing the preview…"))
+            val fallback = Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.').ifBlank { AppLang.t("دیکشنری گیت‌هاب", "GitHub dictionary") }
             val preview = repo.buildPreview(dictFile, fallback) { w -> w.audioFile?.trim()?.let { found[it] } }
             GithubImportResult(preview, found.size, wanted.size - found.size)
         } finally {
@@ -71,7 +72,7 @@ object GithubImporter {
         if (DictionarySqlite.looksLikeSqlite(ctx, uri)) DictionarySqlite.read(ctx, uri)
         else DictionaryJson.parse(file.readText(Charsets.UTF_8))
     } catch (e: Exception) {
-        throw IllegalArgumentException("فایل دیکشنری معتبر نیست (JSON، CSV یا SQLite).")
+        throw IllegalArgumentException(AppLang.t("فایل دیکشنری معتبر نیست (JSON، CSV یا SQLite).", "The dictionary file isn't valid (JSON, CSV or SQLite)."))
     }
 
     /** نام فایل صوتی از داخل فایل غیرقابل‌اعتماد می‌آید؛ هر نامی که بتواند از پوشه خارج شود رد می‌شود. */
@@ -88,7 +89,7 @@ object GithubImporter {
             async(Dispatchers.IO) {
                 sem.withPermit {
                     val f = downloadOne(baseDir + Uri.encode(name), File(dir, "a$i.${name.substringAfterLast('.', "m4a").take(5)}"))
-                    synchronized(this@coroutineScope) { done++; onStatus("در حال دریافت صدا‌ها… $done از ${names.size}") }
+                    synchronized(this@coroutineScope) { done++; onStatus(AppLang.t("در حال دریافت صدا‌ها… $done از ${names.size}", "Receiving audio… $done of ${names.size}")) }
                     if (f != null) name to f else null
                 }
             }

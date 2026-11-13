@@ -21,14 +21,14 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:contentDescription="بازگشت"/>
+            android:contentDescription="@string/free_design_btn_back_free"/>
 
         <TextView
             android:id="@+id/savedFilesTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="فایل‌های ذخیره‌شده"
+            android:text="@string/saved_files_saved_files_title"
             android:textSize="16sp"
             android:textStyle="bold"
             android:textColor="?attr/appToolbarText"
@@ -42,7 +42,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="40dp"
         android:gravity="center"
-        android:text="هنوز فایلی ذخیره نشده است"
+        android:text="@string/saved_files_empty_text"
         android:textSize="14sp"
         android:textColor="?attr/appSecondaryText"
         android:visibility="gone"/>

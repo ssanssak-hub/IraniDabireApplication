@@ -223,9 +223,9 @@ class CustomKeyboardView @JvmOverloads constructor(
             if (now - lastGlideToastAt > 4000L) {
                 lastGlideToastAt = now
                 val msg = when {
-                    src == GlideSettings.SRC_FREE -> "حرفی روی مسیر پیدا نشد؛ انگشت را روی حرف‌ها بکشید."
-                    !SwipeLexicon.isReady() -> "واژگان تایپ کشیدنی در حال آماده‌شدن است…"
-                    else -> "واژه‌ای با این مسیر در منبع تایپ کشیدنی پیدا نشد؛ دقیق‌تر از روی حرف‌ها بکشید یا حرف‌به‌حرف بنویسید."
+                    src == GlideSettings.SRC_FREE -> AppLang.t("حرفی روی مسیر پیدا نشد؛ انگشت را روی حرف‌ها بکشید.", "No letter was found on the path; drag your finger over the letters.")
+                    !SwipeLexicon.isReady() -> AppLang.t("واژگان تایپ کشیدنی در حال آماده‌شدن است…", "Swipe-typing words are being prepared…")
+                    else -> AppLang.t("واژه‌ای با این مسیر در منبع تایپ کشیدنی پیدا نشد؛ دقیق‌تر از روی حرف‌ها بکشید یا حرف‌به‌حرف بنویسید.", "No word matching this path was found in the swipe typing source; swipe over the letters more precisely or type letter by letter.")
                 }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
@@ -384,7 +384,7 @@ class CustomKeyboardView @JvmOverloads constructor(
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 QuickCharsManager.removeRecents(context, listOf(model.text))
                 pressedKey = null
-                Toast.makeText(context, "از تاریخچه کاراکترها حذف شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppLang.t("از تاریخچه کاراکترها حذف شد", "Removed from character history"), Toast.LENGTH_SHORT).show()
                 refreshQuickRows()
             }
 
@@ -398,7 +398,7 @@ class CustomKeyboardView @JvmOverloads constructor(
                 if (model.origin == KeyModel.Character.Origin.FAVORITE) pressedKey = null
                 Toast.makeText(
                     context,
-                    if (nowFavorite) "به محبوب‌ها اضافه شد" else "از محبوب‌ها برداشته شد",
+                    if (nowFavorite) AppLang.t("به محبوب‌ها اضافه شد", "Added to favorites") else AppLang.t("از محبوب‌ها برداشته شد", "Removed from favorites"),
                     Toast.LENGTH_SHORT
                 ).show()
                 refreshQuickRows()
@@ -891,7 +891,7 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         quickRow("★", QuickCharsManager.visibleFavorites(context), KeyModel.Character.Origin.FAVORITE)
             ?.let { rows += it }
-        quickRow("اخیر", QuickCharsManager.visibleRecents(context), KeyModel.Character.Origin.RECENT)
+        quickRow(AppLang.t("اخیر", "Recent"), QuickCharsManager.visibleRecents(context), KeyModel.Character.Origin.RECENT)
             ?.let { rows += it }
 
         return rows
@@ -1136,7 +1136,7 @@ class CustomKeyboardView @JvmOverloads constructor(
                 "" to controlPaint
 
             KeyModel.Space ->
-                "فاصله" to controlPaint
+                AppLang.t("فاصله", "Space") to controlPaint
 
             KeyModel.Backspace ->
                 "⌫" to controlPaint
@@ -1145,10 +1145,10 @@ class CustomKeyboardView @JvmOverloads constructor(
                 "⏎" to controlPaint
 
             KeyModel.SwitchScriptNext ->
-                "خط ▶" to controlPaint
+                AppLang.t("خط ▶", "Script ▶") to controlPaint
 
             KeyModel.SwitchScriptPrev ->
-                "◀ خط" to controlPaint
+                AppLang.t("◀ خط", "◀ Script") to controlPaint
         }
     }
 
@@ -1164,11 +1164,11 @@ class CustomKeyboardView @JvmOverloads constructor(
         info.contentDescription =
             if (scripts.isNotEmpty()) {
 
-                "کیبورد Unicode، خط ${scripts[currentScriptIndex].name}. دکمه‌های عملیاتی در ابتدای کیبورد قرار دارند."
+                AppLang.t("کیبورد Unicode، خط ${scripts[currentScriptIndex].name}. دکمه‌های عملیاتی در ابتدای کیبورد قرار دارند.", "Unicode keyboard, script ${scripts[currentScriptIndex].name}. The action buttons are at the start of the keyboard.")
 
             } else {
 
-                "کیبورد Unicode"
+                AppLang.t("کیبورد Unicode", "Unicode keyboard")
             }
     }
 

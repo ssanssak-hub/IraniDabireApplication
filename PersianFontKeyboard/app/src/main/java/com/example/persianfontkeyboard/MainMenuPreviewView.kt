@@ -37,7 +37,7 @@ class MainMenuPreviewView(context: Context, sample: String = "نمونهٔ آی�
         label.apply {
             text = sample
             gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setSingleLine(true)
             setTextColor(WelcomeUi.text(context))
         }

@@ -147,7 +147,7 @@ object FreeDesignColorDialog {
             }
             fun rebuild() {
                 row.removeAllViews()
-                val names = arrayOf("عمودی", "افقی", "مورب")
+                val names = arrayOf(AppLang.t("عمودی", "Vertical"), AppLang.t("افقی", "Horizontal"), AppLang.t("مورب", "Diagonal"))
                 for (i in names.indices) {
                     val ch = chip(names[i], dir == i) {
                         dir = i
@@ -166,10 +166,10 @@ object FreeDesignColorDialog {
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }
             val selected = current?.takeIf { it.isSolid() }?.color
-            box.addView(title("رنگ‌های آماده"))
+            box.addView(title(AppLang.t("رنگ‌های آماده", "Ready colors")))
             box.addView(swatchGrid(FreeDesignColors.swatches.toList(), selected, null) { apply(PenColorStyle.solid(it)) })
 
-            box.addView(title("رنگ‌های دلخواه من"))
+            box.addView(title(AppLang.t("رنگ‌های دلخواه من", "My custom colors")))
             val custom = FreeDesignColors.customColors(activity)
             box.addView(
                 swatchGrid(custom, selected, {
@@ -183,7 +183,7 @@ object FreeDesignColorDialog {
                 }) { apply(PenColorStyle.solid(it)) }
             )
 
-            box.addView(title("کد رنگ (مثلاً #FF8800)"))
+            box.addView(title(AppLang.t("کد رنگ (مثلاً #FF8800)", "Color code (for example #FF8800)")))
             val hexRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             val hex = EditText(activity).apply {
                 hint = "#RRGGBB"
@@ -192,14 +192,14 @@ object FreeDesignColorDialog {
             }
             hexRow.addView(hex, LinearLayout.LayoutParams(0, -2, 1f))
             hexRow.addView(Button(activity).apply {
-                text = "افزودن"
+                text = AppLang.t("افزودن", "Add")
                 isAllCaps = false
                 setOnClickListener {
                     var raw = hex.text.toString().trim()
                     if (raw.isNotEmpty() && !raw.startsWith("#")) raw = "#$raw"
                     val parsed = try { Color.parseColor(raw) } catch (_: Exception) { null }
                     if (parsed == null) {
-                        Toast.makeText(activity, "کد رنگ درست نیست", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, AppLang.t("کد رنگ درست نیست", "The color code isn't valid"), Toast.LENGTH_SHORT).show()
                     } else {
                         val c = parsed or 0xFF000000.toInt()
                         FreeDesignColors.addCustomColor(activity, c)
@@ -219,20 +219,20 @@ object FreeDesignColorDialog {
             box.addView(strip(FreeDesignColors.rainbowStops(), 56))
             box.addView(TextView(activity).apply {
                 text = when (mode) {
-                    Mode.BACKGROUND -> "پس‌زمینه با طیف رنگین‌کمان پر می‌شود."
-                    Mode.LETTER -> "رنگ حروف از نویسه‌ای به نویسهٔ بعد به‌صورت رنگین‌کمان عوض می‌شود."
-                    else -> "رنگ در طول خط به‌صورت رنگین‌کمان عوض می‌شود."
+                    Mode.BACKGROUND -> AppLang.t("پس‌زمینه با طیف رنگین‌کمان پر می‌شود.", "The background is filled with the rainbow spectrum.")
+                    Mode.LETTER -> AppLang.t("رنگ حروف از نویسه‌ای به نویسهٔ بعد به‌صورت رنگین‌کمان عوض می‌شود.", "The letter color changes like a rainbow from one character to the next.")
+                    else -> AppLang.t("رنگ در طول خط به‌صورت رنگین‌کمان عوض می‌شود.", "The color changes like a rainbow along the line.")
                 }
                 textSize = 12f
                 setTextColor(themed(R.attr.appSecondaryText))
                 setPadding(dp(4), dp(8), dp(4), dp(4))
             })
             if (mode == Mode.BACKGROUND) {
-                box.addView(title("جهت رنگ‌ها"))
+                box.addView(title(AppLang.t("جهت رنگ‌ها", "Color direction")))
                 box.addView(directionRow())
             }
             box.addView(Button(activity).apply {
-                text = "استفاده از رنگین‌کمان"
+                text = AppLang.t("استفاده از رنگین‌کمان", "Use rainbow")
                 isAllCaps = false
                 setOnClickListener { apply(PenColorStyle.rainbow()) }
             })
@@ -245,13 +245,13 @@ object FreeDesignColorDialog {
             setPadding(dp(16), dp(18), dp(16), dp(18))
         }
         box.addView(TextView(activity).apply {
-            text = if (mode == Mode.LETTER) "هر نویسه یک رنگ تصادفی و متفاوت می‌گیرد."
-            else "با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند."
+            text = if (mode == Mode.LETTER) AppLang.t("هر نویسه یک رنگ تصادفی و متفاوت می‌گیرد.", "Each character gets a different random color.")
+            else AppLang.t("با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند.", "With every pen movement the color changes automatically.")
             textSize = 15f
             setTextColor(themed(R.attr.appText))
         })
         box.addView(Button(activity).apply {
-            text = "استفاده از رنگ تصادفی"
+            text = AppLang.t("استفاده از رنگ تصادفی", "Use random color")
             isAllCaps = false
             setOnClickListener { apply(PenColorStyle.random()) }
         })
@@ -264,7 +264,7 @@ object FreeDesignColorDialog {
                 setPadding(dp(2), dp(4), dp(2), dp(2))
             }
             if (mode == Mode.BACKGROUND) {
-                box.addView(title("جهت رنگ‌ها"))
+                box.addView(title(AppLang.t("جهت رنگ‌ها", "Color direction")))
                 box.addView(directionRow())
             }
             val selectedId = current?.takeIf { it.kind == PenColorStyle.Kind.PALETTE }?.palette
@@ -300,14 +300,14 @@ object FreeDesignColorDialog {
                 setPadding(dp(4), dp(10), dp(4), dp(4))
             }
             box.addView(TextView(activity).apply {
-                text = "هر قلم رنگ‌بندی ویژهٔ خودش را دارد. با این گزینه، قلم با همان رنگ‌های اصلی‌اش می‌کشد؛ " +
-                    "با عوض‌کردن قلم هم رنگ‌بندی عوض می‌شود."
+                text = AppLang.t("هر قلم رنگ‌بندی ویژهٔ خودش را دارد. با این گزینه، قلم با همان رنگ‌های اصلی‌اش می‌کشد؛ ", "Each pen has its own special coloring. With this option the pen draws with its original colors; ") +
+                    AppLang.t("با عوض‌کردن قلم هم رنگ‌بندی عوض می‌شود.", "changing the pen changes the coloring too.")
                 textSize = 13f
                 setTextColor(themed(R.attr.appText))
                 setPadding(0, 0, 0, dp(10))
             })
             box.addView(Button(activity).apply {
-                text = "رنگ‌بندی پیش‌فرض قلم"
+                text = AppLang.t("رنگ‌بندی پیش‌فرض قلم", "The pen's default coloring")
                 isAllCaps = false
                 setOnClickListener { apply(null) }
             })
@@ -318,13 +318,13 @@ object FreeDesignColorDialog {
         val names = ArrayList<String>()
         val pages = ArrayList<() -> View>()
         if (mode == Mode.PEN) {
-            names.add("پیش‌فرض"); pages.add { defaultPage() }
+            names.add(AppLang.t("پیش‌فرض", "Default")); pages.add { defaultPage() }
         }
-        names.add("تک‌رنگ"); pages.add { solidPage() }
+        names.add(AppLang.t("تک‌رنگ", "Solid color")); pages.add { solidPage() }
         // رنگین‌کمان، چندرنگی و تصادفی برای قلم، حروف و پس‌زمینه یکسان در دسترس است
-        names.add("رنگین‌کمان"); pages.add { rainbowPage() }
-        names.add("چندرنگی"); pages.add { palettePage() }
-        names.add("تصادفی"); pages.add { randomPage() }
+        names.add(AppLang.t("رنگین‌کمان", "Rainbow")); pages.add { rainbowPage() }
+        names.add(AppLang.t("چندرنگی", "Multicolor")); pages.add { palettePage() }
+        names.add(AppLang.t("تصادفی", "Random")); pages.add { randomPage() }
 
         var startTab = 0
         val cur = current
@@ -369,14 +369,14 @@ object FreeDesignColorDialog {
         select(startTab)
 
         val titleText = when (mode) {
-            Mode.PEN -> "رنگ قلم"
-            Mode.LETTER -> "رنگ حروف"
-            Mode.BACKGROUND -> "رنگ پس‌زمینه"
+            Mode.PEN -> AppLang.t("رنگ قلم", "Pen color")
+            Mode.LETTER -> AppLang.t("رنگ حروف", "Letter color")
+            Mode.BACKGROUND -> AppLang.t("رنگ پس‌زمینه", "Background color")
         }
         dialog = AlertDialog.Builder(activity)
             .setTitle(titleText)
             .setView(root)
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 }

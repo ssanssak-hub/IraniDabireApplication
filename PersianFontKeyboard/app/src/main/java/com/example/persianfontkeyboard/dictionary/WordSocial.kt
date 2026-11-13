@@ -12,6 +12,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * یک نظر. ساختار تخت: همهٔ نظرهای یک واژه در یک کالکشن‌اند؛ پاسخ‌ها parentId نظر سطح اول را دارند
@@ -111,7 +112,7 @@ object WordSocial {
 
     /** رأی دوباره‌زدنِ همان مقدار آن را برمی‌دارد. */
     suspend fun vote(wordId: String, v: Int, current: Int) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val doc = word(wordId).collection("votes").document(uid)
         if (current == v) doc.delete().await() else doc.set(hashMapOf<String, Any>("v" to v)).await()
     }
@@ -200,7 +201,7 @@ object WordSocial {
 
     /** نظرهای خودم روی همهٔ واژه‌ها. */
     suspend fun myComments(limit: Long = 100): List<FeedComment> {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val snap = db().collectionGroup("comments")
             .whereEqualTo("authorId", uid)
             .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit).get().await()
@@ -239,9 +240,9 @@ object WordSocial {
         replyToName: String? = null,
         replyToId: String? = null
     ) {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(MAX_LEN)
-        if (clean.isEmpty()) throw IllegalArgumentException("متن نظر خالی است.")
+        if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("متن نظر خالی است.", "The comment text is empty."))
         val data = hashMapOf<String, Any>(
             "text" to clean,
             "authorId" to user.uid,
@@ -285,7 +286,7 @@ object WordSocial {
             if (target.isNotBlank() && target != myUid) {
                 NotificationRepository.create(
                     target, NotificationRepository.TYPE_REPLY,
-                    "$me به نظر شما پاسخ داد", "زیر واژهٔ «$term»: $snippet", t.key
+                    AppLang.t("$me به نظر شما پاسخ داد", "$me replied to your comment"), AppLang.t("زیر واژهٔ «$term»: $snippet", "Under the word “$term”: $snippet"), t.key
                 )
             }
         } else if (t.legacy) {
@@ -294,7 +295,7 @@ object WordSocial {
             if (owner.isNotBlank() && owner != myUid) {
                 NotificationRepository.create(
                     owner, NotificationRepository.TYPE_COMMENT,
-                    "نظر تازه زیر واژهٔ شما", "$me زیر «$term» نوشت: $snippet", t.key
+                    AppLang.t("نظر تازه زیر واژهٔ شما", "A new comment under your word"), AppLang.t("$me زیر «$term» نوشت: $snippet", "$me wrote under “$term”: $snippet"), t.key
                 )
             }
         }
@@ -302,9 +303,9 @@ object WordSocial {
 
     /** ویرایش متن نظر خودم (قوانین Firestore فقط نویسنده را اجازه می‌دهند). */
     suspend fun editComment(t: WordThread, id: String, text: String) {
-        AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(MAX_LEN)
-        if (clean.isEmpty()) throw IllegalArgumentException("متن نظر خالی است.")
+        if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("متن نظر خالی است.", "The comment text is empty."))
         comment(t, id).update(
             hashMapOf<String, Any>(
                 "text" to clean,
@@ -331,7 +332,7 @@ object WordSocial {
 
     /** لایک؛ در یک تراکنش سند likes/{uid} ساخته و likeCount سند نظر یکی زیاد می‌شود. */
     suspend fun likeComment(t: WordThread, commentId: String) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val cRef = comment(t, commentId)
         val lRef = cRef.collection("likes").document(uid)
         db().runTransaction { tx ->
@@ -345,7 +346,7 @@ object WordSocial {
 
     /** برداشتن لایک (تراکنش؛ فقط اگر لایک وجود داشته باشد). */
     suspend fun unlikeComment(t: WordThread, commentId: String) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val cRef = comment(t, commentId)
         val lRef = cRef.collection("likes").document(uid)
         db().runTransaction { tx ->

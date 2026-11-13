@@ -223,7 +223,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         // گزینهٔ «ساده‌سازی مصوت‌های مرکب» درست زیر انتخاب دبیرهٔ مقصد
         simplifyDiphthongs = prefs.getBoolean(KEY_SIMPLIFY_DIPHTHONGS, true)
         simplifyBox = CheckBox(this).apply {
-            text = "ساده‌سازی مصوت‌های مرکب"
+            text = AppLang.t("ساده‌سازی مصوت‌های مرکب", "Simplify diphthongs")
             textSize = 12f
             isChecked = simplifyDiphthongs
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -241,7 +241,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         // گزینهٔ «استفاده از حروف ساخته‌شده» برای پهلوی کتابی، درست زیر انتخاب دبیرهٔ مقصد
         bookBuiltLetters = prefs.getBoolean(KEY_BOOK_BUILT_LETTERS, false)
         bookBuiltBox = CheckBox(this).apply {
-            text = "استفاده از حروف ساخته‌شده"
+            text = AppLang.t("استفاده از حروف ساخته‌شده", "Use constructed letters")
             textSize = 12f
             isChecked = bookBuiltLetters
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -253,12 +253,12 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookBuiltHint = TextView(this).apply {
-            text = "به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود."
+            text = AppLang.t("به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود.", "Instead of the merged (homograph) letters, for ی، گ، خ، ژ، ذ، ه، ح، د، ج and ف the constructed letter from the learning table is written.")
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
             setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             visibility = View.GONE
         }
         (simplifyBox.parent as? android.view.ViewGroup)?.let { parent ->
@@ -270,7 +270,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         // گزینهٔ «اعمال قوانین خط پهلوی کتابی»، زیر گزینهٔ حروف ساخته‌شده
         bookRules = prefs.getBoolean(KEY_BOOK_RULES, false)
         bookRulesBox = CheckBox(this).apply {
-            text = "اعمال قوانین خط پهلوی کتابی"
+            text = AppLang.t("اعمال قوانین خط پهلوی کتابی", "Apply Book Pahlavi script rules")
             textSize = 12f
             isChecked = bookRules
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -289,7 +289,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
             setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             visibility = View.GONE
         }
         (bookBuiltHint.parent as? android.view.ViewGroup)?.let { parent ->
@@ -301,7 +301,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         // گزینهٔ «استفاده از حروف جایگزین»، زیر گزینهٔ اعمال قوانین
         bookAlt = prefs.getBoolean(KEY_BOOK_ALT, false)
         bookAltBox = CheckBox(this).apply {
-            text = "استفاده از حروف جایگزین"
+            text = AppLang.t("استفاده از حروف جایگزین", "Use alternative letters")
             textSize = 12f
             isChecked = bookAlt
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -315,12 +315,12 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         bookAltHint = TextView(this).apply {
             typeface = baseFace ?: this@ScriptConverterActivity.typeface
-            text = "به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود."
+            text = AppLang.t("به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود.", "Instead of the letter ג, ץ is used; instead of ה, ׳; instead of נ, ף; and instead of ן, ״.")
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
             setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             visibility = View.GONE
         }
         (bookRulesHint.parent as? android.view.ViewGroup)?.let { parent ->
@@ -385,8 +385,8 @@ class ScriptConverterActivity : AppCompatActivity() {
             applyFilterButtonStyle()
             Toast.makeText(
                 this,
-                if (filterSource) "فیلتر روشن شد: در کارت فقط متن دبیره دیده می‌شود"
-                else "فیلتر خاموش شد: نام فارسی/لاتین هم در کارت می‌آید",
+                if (filterSource) AppLang.t("فیلتر روشن شد: در کارت فقط متن دبیره دیده می‌شود", "Filter on: the card shows only the script text")
+                else AppLang.t("فیلتر خاموش شد: نام فارسی/لاتین هم در کارت می‌آید", "Filter off: the Persian/Latin name also appears on the card"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -500,7 +500,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         appKeyboardVisible = !appKeyboardVisible
         appKeyboardContainer.visibility = if (appKeyboardVisible) View.VISIBLE else View.GONE
         input.showSoftInputOnFocus = !appKeyboardVisible
-        appKeyboardButton.text = if (appKeyboardVisible) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
+        appKeyboardButton.text = if (appKeyboardVisible) AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard") else AppLang.t("استفاده از کیبورد اپلیکیشن", "Use app keyboard")
         if (appKeyboardVisible) {
             input.requestFocus()
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
@@ -547,12 +547,12 @@ class ScriptConverterActivity : AppCompatActivity() {
                         input.text.insert(at, "\n")
                     }
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
-                        appKeyboardInfo.text = "خط: $scriptName (${scriptIndex + 1}/$totalScripts)" +
+                        appKeyboardInfo.text = AppLang.t("خط: $scriptName (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName (${scriptIndex + 1}/$totalScripts)") +
                             appKeyboard.currentScriptNote().let { if (it.isNotEmpty()) "\n$it" else "" }
                     }
                 }
                 if (blocks.isEmpty()) {
-                    Toast.makeText(this, "حروف فونت انتخاب‌شده خوانده نشد؛ فونت برنامه را بررسی کنید", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("حروف فونت انتخاب‌شده خوانده نشد؛ فونت برنامه را بررسی کنید", "The letters of the selected font couldn't be read; check the app's font"), Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -596,7 +596,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     private fun insertEditorText() {
         val source = intent.getStringExtra(EXTRA_EDITOR_TEXT).orEmpty()
         if (source.isBlank()) {
-            Toast.makeText(this, "متنی در ویرایشگر اصلی نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("متنی در ویرایشگر اصلی نیست", "There is no text in the main editor"), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -648,9 +648,9 @@ class ScriptConverterActivity : AppCompatActivity() {
             this,
             when {
                 ancientLines.isNotEmpty() && otherLines.isNotEmpty() ->
-                    "متن فارسی/لاتین به کادر ورودی و متن دبیره به «نتیجه» رفت"
-                ancientLines.isNotEmpty() -> "متن دبیره در «نتیجه» درج شد"
-                else -> "متن در کادر ورودی درج شد"
+                    AppLang.t("متن فارسی/لاتین به کادر ورودی و متن دبیره به «نتیجه» رفت", "The Persian/Latin text went to the input box and the script text to “Result”")
+                ancientLines.isNotEmpty() -> AppLang.t("متن دبیره در «نتیجه» درج شد", "The script text was inserted into “Result”")
+                else -> AppLang.t("متن در کادر ورودی درج شد", "The text was inserted into the input box")
             },
             Toast.LENGTH_SHORT
         ).show()
@@ -674,7 +674,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val idx = parent.indexOfChild(note)
         dictMode = prefs.getInt("dict_mode", 0).coerceIn(0, DictionaryConnector.MODE_TITLES.size - 1)
         val label = TextView(this).apply {
-            text = "منبع تبدیل (فرهنگ واژگان)"
+            text = AppLang.t("منبع تبدیل (فرهنگ واژگان)", "Conversion source (dictionary)")
             textSize = 11f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appSecondaryText))
             setPadding(0, 16, 0, 2)
@@ -696,7 +696,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         val addButton = Button(this).apply {
-            text = "ثبت این واژه در فرهنگ واژگان"
+            text = AppLang.t("ثبت این واژه در فرهنگ واژگان", "Add this word to the dictionary")
             isAllCaps = false
             setOnClickListener { addToDictionary() }
         }
@@ -714,7 +714,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             else -> lastResult
         }.trim()
         if (term.isBlank()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
         startActivity(
@@ -766,7 +766,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     /** متن توضیح گزینهٔ «اعمال قوانین خط پهلوی کتابی»؛ با روشن بودن حروف جایگزین، به‌جای ה حرف ׳ افزوده می‌شود. */
     private fun rulesHintText(): String {
         val added = if (bookAlt) "׳" else "ה"
-        return "اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف $added به‌طور خودکار به پایان همان واژه افزوده می‌شود."
+        return AppLang.t("اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف $added به‌طور خودکار به پایان همان واژه افزوده می‌شود.", "If a word ends in ח ה ׳ and you press space after it, the letter $added is automatically added to the end of that word.")
     }
 
     /**
@@ -829,32 +829,32 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
 
         note.text = if (directResult != null) {
-            "این متن دبیره مستقیم از ویرایشگر اصلی درج شده و تبدیل نشده است. برای تبدیل دوباره، در کادر ورودی بنویسید یا دبیره‌ی مقصد را عوض کنید."
+            AppLang.t("این متن دبیره مستقیم از ویرایشگر اصلی درج شده و تبدیل نشده است. برای تبدیل دوباره، در کادر ورودی بنویسید یا دبیره‌ی مقصد را عوض کنید.", "This script text was inserted directly from the main editor and hasn't been converted. To convert again, write in the input box or change the target script.")
         } else if (script == AncientScript.OLD_PERSIAN) {
-             "فارسی و لاتین هر دو پشتیبانی می‌شوند. برای لاتین آوانویسی علمی بهتر است: a/i/u واکه‌اند؛ a کوتاه معمولاً در نشانهٔ همخوان نهفته است (k = ka). u واکه و v همخوان است. š/sh = ش، θ/th = ث، x/kh = خ، č/ch = چ. e و o واکهٔ مستقل پارسی باستان نیستند و در آوانویسی علمی معمولاً با i و u بازنمایی می‌شوند. املای انگلیسی مثل Cyrus دقیق نیست؛ kuūruūš یا kuūruūsh بنویسید. " +
-             "یادتان باشد در پارسی باستان /h/ پیش از /u/ معمولاً نوشته نمی‌شود؛ یعنی به‌جای 𐏃𐎢 تنها 𐎢 می‌آید. این قاعده در فونت یا اپلیکیشن اعمال نشده است، پس برای راحتی در نوشتن نام‌هایتان، هنگام نوشتن واژگان پارسی باستان لازم است خودتان آن را اعمال کنید."
+             AppLang.t("فارسی و لاتین هر دو پشتیبانی می‌شوند. برای لاتین آوانویسی علمی بهتر است: a/i/u واکه‌اند؛ a کوتاه معمولاً در نشانهٔ همخوان نهفته است (k = ka). u واکه و v همخوان است. š/sh = ش، θ/th = ث، x/kh = خ، č/ch = چ. e و o واکهٔ مستقل پارسی باستان نیستند و در آوانویسی علمی معمولاً با i و u بازنمایی می‌شوند. املای انگلیسی مثل Cyrus دقیق نیست؛ kuūruūš یا kuūruūsh بنویسید. ", "Both Persian and Latin are supported. For Latin, scholarly transliteration is better: a/i/u are vowels; a short a is usually inherent in the consonant sign (k = ka). u is a vowel and v a consonant. š/sh = ش، θ/th = ث، x/kh = خ، č/ch = چ. e and o are not independent Old Persian vowels and are usually represented by i and u in scholarly transliteration. English spellings like Cyrus are not accurate; write kuūruūš or kuūruūsh. ") +
+             AppLang.t("یادتان باشد در پارسی باستان /h/ پیش از /u/ معمولاً نوشته نمی‌شود؛ یعنی به‌جای 𐏃𐎢 تنها 𐎢 می‌آید. این قاعده در فونت یا اپلیکیشن اعمال نشده است، پس برای راحتی در نوشتن نام‌هایتان، هنگام نوشتن واژگان پارسی باستان لازم است خودتان آن را اعمال کنید.", "Remember that in Old Persian /h/ before /u/ is usually not written; that is, instead of 𐏃𐎢 only 𐎢 appears. This rule isn't applied in the font or the app, so to make writing your names easier you need to apply it yourself when writing Old Persian words.")
         } else if (script == AncientScript.BOOK_PAHLAVI) {
-            "ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند. sh و gh و ch یک حرف حساب می‌شوند. " +
-            "e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ و و ر ن ع w v r n o u با واو نوشته می‌شوند (ر با لامِذ).\n" +
+            AppLang.t("ورودی فارسی و لاتین هر دو حرف‌به‌حرف به پهلوی کتابی (از راست به چپ) تبدیل می‌شوند. sh و gh و ch یک حرف حساب می‌شوند. ", "Persian and Latin input are both converted letter by letter into Book Pahlavi (right to left). sh, gh and ch count as one letter. ") +
+            AppLang.t("e و E به حرف «هِ» (هزوارش)، q به غیمِل و c به چ می‌روند؛ و و ر ن ع w v r n o u با واو نوشته می‌شوند (ر با لامِذ).\n", "e and E go to the letter “He” (heterogram), q to Gimel and c to چ; و و ر ن ع w v r n o u are written with Waw (r with Lamed).\n") +
             (if (bookBuiltLetters) {
-                "«استفاده از حروف ساخته‌شده» روشن است: به‌جای حرف هم‌ریخت، حرف ساخته‌شدهٔ جدول آموزشی (بخش «حرف‌های ساخته‌شده») نوشته می‌شود: " +
-                        "ی (y i)، گ (g)، خ (kh x)، ژ (zh ž)، ذ (th dh ð)، ه و ح (h)، د (d)، ج (j) و ف (f). " +
-                        "در لاتین، th و dh فقط در همین حالت یک حرف (ذ) حساب می‌شوند. باقی حرف‌ها مثل پیش نوشته می‌شوند."
+                AppLang.t("«استفاده از حروف ساخته‌شده» روشن است: به‌جای حرف هم‌ریخت، حرف ساخته‌شدهٔ جدول آموزشی (بخش «حرف‌های ساخته‌شده») نوشته می‌شود: ", "“Use constructed letters” is on: instead of the merged letter, the constructed letter from the learning table (“Constructed letters” section) is written: ") +
+                        AppLang.t("ی (y i)، گ (g)، خ (kh x)، ژ (zh ž)، ذ (th dh ð)، ه و ح (h)، د (d)، ج (j) و ف (f). ", "ی (y i)، گ (g)، خ (kh x)، ژ (zh ž)، ذ (th dh ð)، ه and ح (h)، د (d)، ج (j) and ف (f). ") +
+                        AppLang.t("در لاتین، th و dh فقط در همین حالت یک حرف (ذ) حساب می‌شوند. باقی حرف‌ها مثل پیش نوشته می‌شوند.", "In Latin, th and dh count as one letter (ذ) only in this mode. The other letters are written as before.")
             } else {
-                "«استفاده از حروف ساخته‌شده» خاموش است: فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند و به‌جای حرف‌های ساخته‌شده، حرف هم‌ریخت می‌آید: " +
-                        "g و d و j و y و گ و د و ج و ی با گیمل نو، خ و ه و ح (x، kh، h) با الف، ژ و ذ با زَین و ف با پِ. " +
-                        "برای دیدن این حرف‌ها با شکل خودشان، گزینهٔ بالا را روشن کنید."
+                AppLang.t("«استفاده از حروف ساخته‌شده» خاموش است: فقط حرف‌هایی به کار می‌روند که در جدول آموزشی «✓ در تبدیل» دارند و به‌جای حرف‌های ساخته‌شده، حرف هم‌ریخت می‌آید: ", "“Use constructed letters” is off: only letters that have “✓ in conversion” in the learning table are used, and the merged letter appears instead of the constructed ones: ") +
+                        AppLang.t("g و d و j و y و گ و د و ج و ی با گیمل نو، خ و ه و ح (x، kh، h) با الف، ژ و ذ با زَین و ف با پِ. ", "g, d, j, y and گ، د، ج، ی with the new Gimel, خ، ه، ح (x, kh, h) with Alef, ژ and ذ with Zayin and ف with Pe. ") +
+                        AppLang.t("برای دیدن این حرف‌ها با شکل خودشان، گزینهٔ بالا را روشن کنید.", "To see these letters in their own form, turn on the option above.")
             }) +
-            (if (bookRules) "\n«اعمال قوانین خط پهلوی کتابی» روشن است: به واژه‌ای که به ח ה ׳ ختم شود و پس از آن فاصله بزنید، ${if (bookAlt) "׳" else "ה"} افزوده می‌شود." else "") +
-            (if (bookAlt) "\n«استفاده از حروف جایگزین» روشن است: به‌جای ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود." else "") +
-            "\nحرف‌های ساخته‌شدهٔ دیگر و نشانه‌های دستی و غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است."
+            (if (bookRules) AppLang.t("\n«اعمال قوانین خط پهلوی کتابی» روشن است: به واژه‌ای که به ח ה ׳ ختم شود و پس از آن فاصله بزنید، ${if (bookAlt) "׳" else "ה"} افزوده می‌شود.", "\n“Apply Book Pahlavi script rules” is on: if a word ends in ח ה ׳ and you press space after it, ${if (bookAlt) "׳" else "ה"} is added.") else "") +
+            (if (bookAlt) AppLang.t("\n«استفاده از حروف جایگزین» روشن است: به‌جای ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود.", "\n“Use alternative letters” is on: instead of ג, ץ is used; instead of ה, ׳; instead of נ, ף; and instead of ן, ״.") else "") +
+            AppLang.t("\nحرف‌های ساخته‌شدهٔ دیگر و نشانه‌های دستی و غیررسمی در تبدیل نمی‌آیند. نتیجه تقریبی و غیردستورمند است.", "\nOther constructed letters and manual or unofficial signs don't appear in the conversion. The result is approximate and not rule-based.")
         } else if (script == AncientScript.IRANI) {
-            "ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود." +
-            if (syncSettings.enabled) "\n«دبیره ایرانی (سینک)» دیجیتالی هفت‌قطعه‌ای است و حروف کمتری دارد؛ پس چند حرف روی یک نشانه می‌نشینند (مثلاً ذ، ز، ض، ظ همگی یک نشانه‌اند). ارقام هم به ارقام دیجیتالی می‌روند." else ""
+            AppLang.t("ورودی فارسی و لاتین هر دو به دبیره ایرانی (از چپ به راست) تبدیل می‌شوند. در لاتین: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v و w جدا هستند)؛ a و e و o واکه‌های کوتاه‌اند و ā ī ū ē ö ü š ž č θ ð ŋ β ə و … هم پذیرفته می‌شوند. در فارسی اگر اعراب (َ ِ ُ) نوشته شده باشد تبدیل می‌شود و «و» و «ی» بر پایهٔ جایگاهشان در واژه واکه یا همخوان گرفته می‌شوند؛ پس نتیجه تقریبی است. اعداد به اعداد رسمی دبیره ایرانی می‌روند. اگر «ساده‌سازی مصوت‌های مرکب» تیک داشته باشد، مصوت‌های مرکب (ei/ey، ai/ay، aw، əw) با همان حالتی که نوشته‌اید می‌آیند (مثلاً ei ← e + i)؛ اگر تیک نداشته باشد هر کدام به کاراکتر یگانهٔ خودش می‌روند (مثلاً ei ← E). متن خروجی فقط با فونت پیش‌فرض اپلیکیشن درست دیده می‌شود و هنگام کپی به بیرون از برنامه، به شکل نویسه‌های معمولی (لاتین و …) دیده می‌شود.", "Persian and Latin input are both converted into Iranian script (left to right). In Latin: sh=ش، ch=چ، zh=ژ، kh=خ، gh=غ، th=ث، dh=ذ، aa=ā، w=و (v and w are separate); a, e and o are short vowels, and ā ī ū ē ö ü š ž č θ ð ŋ β ə and so on are accepted too. In Persian, if diacritics (َ ِ ُ) are written they are converted, and “و” and “ی” are taken as vowel or consonant based on their position in the word; so the result is approximate. Numbers go to the official Iranian-script numbers. If “Simplify diphthongs” is ticked, diphthongs (ei/ey, ai/ay, aw, əw) appear the way you wrote them (for example ei → e + i); if not ticked each goes to its own single character (for example ei → E). The output text is only displayed correctly with the app's default font, and when copied outside the app it appears as ordinary characters (Latin and so on).") +
+            if (syncSettings.enabled) AppLang.t("\n«دبیره ایرانی (سینک)» دیجیتالی هفت‌قطعه‌ای است و حروف کمتری دارد؛ پس چند حرف روی یک نشانه می‌نشینند (مثلاً ذ، ز، ض، ظ همگی یک نشانه‌اند). ارقام هم به ارقام دیجیتالی می‌روند.", "\n“Iranian script (Sync)” is a seven-segment digital script and has fewer letters; so several letters sit on one sign (for example ذ، ز، ض، ظ are all one sign). Digits also go to digital digits.") else ""
         } else if (script.isPhonemic) {
-            "فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها."
+            AppLang.t("فارسی و لاتین هر دو به آوا تبدیل می‌شوند. برای لاتین می‌توانید آوانویسی علمی اوستایی بنویسید (ā ī ū š ž č θ γ) یا حرف‌های ساده مثل ahura mazda. نتیجه تقریبی است، نه تصحیح تاریخی واژه‌ها.", "Persian and Latin are both converted to sounds. For Latin you can write the scholarly Avestan transliteration (ā ī ū š ž č θ γ) or simple letters like ahura mazda. The result is approximate, not a historical correction of the words.")
         } else {
-            "فارسی و لاتین هر دو حرف‌به‌حرف به این دبیره آبجدی برمی‌گردند. در لاتین sh=ش، kh=خ، gh=غ، zh=ژ، ch=چ، و واکه‌ها با ا/ی/و نوشته می‌شوند. نتیجه تقریبی است."
+            AppLang.t("فارسی و لاتین هر دو حرف‌به‌حرف به این دبیره آبجدی برمی‌گردند. در لاتین sh=ش، kh=خ، gh=غ، zh=ژ، ch=چ، و واکه‌ها با ا/ی/و نوشته می‌شوند. نتیجه تقریبی است.", "Persian and Latin are both converted letter by letter into this abjad script. In Latin sh=ش، kh=خ، gh=غ، zh=ژ، ch=چ, and vowels are written with ا/ی/و. The result is approximate.")
         }
         updateLivePanel()
     }
@@ -978,13 +978,13 @@ class ScriptConverterActivity : AppCompatActivity() {
         val btn = liveOnlineBtn ?: return
         val text = lastResult
         if (text.isBlank()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
         val d = LiveTranslator.detect(text, currentScript())
         liveOnlineJob?.cancel()
         btn.isEnabled = false
-        btn.text = "در حال ترجمه…"
+        btn.text = AppLang.t("در حال ترجمه…", "Translating…")
         liveOnlineJob = lifecycleScope.launch {
             try {
                 val r = OnlineTranslator.translate(text, d.script, d.languageName)
@@ -996,12 +996,12 @@ class ScriptConverterActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 Toast.makeText(
                     this@ScriptConverterActivity,
-                    "ترجمهٔ آنلاین انجام نشد: " + (e.message ?: "خطای نامشخص"),
+                    AppLang.t("ترجمهٔ آنلاین انجام نشد: ", "Online translation failed: ") + (e.message ?: AppLang.t("خطای نامشخص", "Unknown error")),
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
                 btn.isEnabled = true
-                btn.text = "ترجمهٔ آنلاین تقریبی (هوش مصنوعی)"
+                btn.text = AppLang.t("ترجمهٔ آنلاین تقریبی (هوش مصنوعی)", "Approximate online translation (AI)")
             }
         }
     }
@@ -1016,15 +1016,15 @@ class ScriptConverterActivity : AppCompatActivity() {
             return
         }
         val parts = ArrayList<String>()
-        if (liveLang != 2) parts.add("فارسی: " + r.persian.ifBlank { "—" })
+        if (liveLang != 2) parts.add(AppLang.t("فارسی: ", "Persian: ") + r.persian.ifBlank { "—" })
         if (liveLang != 1) parts.add("English: " + r.english.ifBlank { "—" })
         val conf = when (r.confidence) {
-            "high" -> "زیاد"
-            "medium" -> "متوسط"
-            "low" -> "کم"
+            "high" -> AppLang.t("زیاد", "High")
+            "medium" -> AppLang.t("متوسط", "Medium")
+            "low" -> AppLang.t("کم", "Low")
             else -> ""
         }
-        if (conf.isNotEmpty()) parts.add("اطمینان مدل (خودگزارش): $conf")
+        if (conf.isNotEmpty()) parts.add(AppLang.t("اطمینان مدل (خودگزارش): $conf", "Model confidence (self-reported): $conf"))
         tv.text = parts.joinToString("\n\n")
         box.visibility = View.VISIBLE
     }
@@ -1034,11 +1034,11 @@ class ScriptConverterActivity : AppCompatActivity() {
         if (liveOn) {
             b.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E7D32"))
             b.setTextColor(Color.WHITE)
-            b.text = "ترجمه زنده ✓"
+            b.text = AppLang.t("ترجمه زنده ✓", "Live translation ✓")
         } else {
             b.backgroundTintList = liveDefaultTint
             liveDefaultTextColors?.let { b.setTextColor(it) }
-            b.text = "ترجمه زنده"
+            b.text = AppLang.t("ترجمه زنده", "Live translation")
         }
     }
 
@@ -1068,14 +1068,14 @@ class ScriptConverterActivity : AppCompatActivity() {
         // ۲) تشخیص خط و زبان + ترجمهٔ فارسی/انگلیسی (فونت پیش‌فرض گوشی)
         liveJob?.cancel()
         if (lastResult.isBlank()) {
-            v.info.text = "برای ترجمه، متنی بنویسید."
+            v.info.text = AppLang.t("برای ترجمه، متنی بنویسید.", "Write some text to translate.")
             v.fa.text = ""
             v.en.text = ""
             v.note.text = ""
             hwHolder?.let { it.removeAllViews(); it.visibility = View.GONE }
             return
         }
-        if (v.info.text.isNullOrEmpty()) v.info.text = "در حال تشخیص و ترجمه…"
+        if (v.info.text.isNullOrEmpty()) v.info.text = AppLang.t("در حال تشخیص و ترجمه…", "Detecting and translating…")
         val text = lastResult
         val source = if (directResult == null) input.text.toString() else null
         liveJob = lifecycleScope.launch {
@@ -1101,7 +1101,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             this, holder, listOf(lastResult, input.text.toString()),
             com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.TRANSLATION,
             120,
-            "دست‌خط ثبت‌شدهٔ این واژه؛ به‌صورت شکل برداری (نه عکس) ذخیره شده است. برای دیدن نوشتن زنده، آن را لمس کنید."
+            AppLang.t("دست‌خط ثبت‌شدهٔ این واژه؛ به‌صورت شکل برداری (نه عکس) ذخیره شده است. برای دیدن نوشتن زنده، آن را لمس کنید.", "The saved handwriting of this word; it is stored as a vector shape (not a photo). Tap it to see the live writing.")
         )
     }
 
@@ -1109,25 +1109,25 @@ class ScriptConverterActivity : AppCompatActivity() {
         val v = live ?: return
         val d = r.detection
         val how = when {
-            d.auto -> "(تشخیص خودکار)"
+            d.auto -> AppLang.t("(تشخیص خودکار)", "(automatic detection)")
             d.script == AncientScript.BOOK_PAHLAVI || d.script == AncientScript.IRANI ->
-                "(این دبیره یونی‌کد اختصاصی ندارد؛ بر پایهٔ دبیرهٔ مقصد و دیکشنری‌های برنامه)"
-            else -> "(بر پایهٔ دبیرهٔ مقصد انتخاب‌شده)"
+                AppLang.t("(این دبیره یونی‌کد اختصاصی ندارد؛ بر پایهٔ دبیرهٔ مقصد و دیکشنری‌های برنامه)", "(this script has no dedicated Unicode; based on the target script and the app's dictionaries)")
+            else -> AppLang.t("(بر پایهٔ دبیرهٔ مقصد انتخاب‌شده)", "(based on the chosen target script)")
         }
-        v.info.text = "خط: ${d.script.title} $how\nزبان: ${d.languageName}"
+        v.info.text = AppLang.t("خط: ${d.script.title} $how\nزبان: ${d.languageName}", "Script: ${d.script.title} $how\nLanguage: ${d.languageName}")
         v.fa.text = r.persian
         v.en.text = r.english
         showHandwritingUnderTranslation(v)
         v.note.text = when {
-            r.error != null -> "ترجمه انجام نشد: ${r.error}"
+            r.error != null -> AppLang.t("ترجمه انجام نشد: ${r.error}", "Translation failed: ${r.error}")
             r.total == 0 -> ""
             r.found == 0 ->
-                "هیچ‌یک از واژه‌ها در دیکشنری‌های برنامه پیدا نشد؛ آوانویسی آن‌ها داخل ‹ › آمده است. " +
-                    "با «ثبت این واژه در فرهنگ واژگان» می‌توانید واژه را اضافه کنید."
+                AppLang.t("هیچ‌یک از واژه‌ها در دیکشنری‌های برنامه پیدا نشد؛ آوانویسی آن‌ها داخل ‹ › آمده است. ", "None of the words were found in the app's dictionaries; their transcription is shown inside ‹ ›. ") +
+                    AppLang.t("با «ثبت این واژه در فرهنگ واژگان» می‌توانید واژه را اضافه کنید.", "With “Add this word to the dictionary” you can add the word.")
             else ->
-                "${r.found} از ${r.total} واژه در فرهنگ واژگان پیدا شد. ترجمه واژه‌به‌واژه و از روی دیکشنری‌های " +
-                    "برنامه است (برای این زبان‌های باستانی مترجم ماشینی وجود ندارد)؛ واژه‌های نایافته به‌صورت " +
-                    "آوانویسی داخل ‹ › آمده‌اند."
+                AppLang.t("${r.found} از ${r.total} واژه در فرهنگ واژگان پیدا شد. ترجمه واژه‌به‌واژه و از روی دیکشنری‌های ", "${r.found} of ${r.total} words were found in the dictionary. The translation is word by word and from the app's dictionaries ") +
+                    AppLang.t("برنامه است (برای این زبان‌های باستانی مترجم ماشینی وجود ندارد)؛ واژه‌های نایافته به‌صورت ", "(there is no machine translator for these ancient languages); words not found are shown as ") +
+                    AppLang.t("آوانویسی داخل ‹ › آمده‌اند.", "transcription inside ‹ ›.")
         }
     }
 
@@ -1135,11 +1135,11 @@ class ScriptConverterActivity : AppCompatActivity() {
         if (filterSource) {
             filterButton.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E7D32"))
             filterButton.setTextColor(Color.WHITE)
-            filterButton.text = "فیلتر متن اولیه ✓"
+            filterButton.text = AppLang.t("فیلتر متن اولیه ✓", "Source text filter ✓")
         } else {
             filterButton.backgroundTintList = filterDefaultTint
             filterDefaultTextColors?.let { filterButton.setTextColor(it) }
-            filterButton.text = "فیلتر متن اولیه"
+            filterButton.text = AppLang.t("فیلتر متن اولیه", "Source text filter")
         }
     }
 
@@ -1162,29 +1162,29 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private fun shareResultText() {
         if (lastResult.isBlank()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shownText())
         }
-        startActivity(Intent.createChooser(send, "اشتراک‌گذاری متن"))
+        startActivity(Intent.createChooser(send, AppLang.t("اشتراک‌گذاری متن", "Share text")))
     }
 
     private fun copyResult() {
         if (lastResult.isBlank()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
         val clip = ClipData.newPlainText("dabireh", shownText())
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-        Toast.makeText(this, "نتیجه کپی شد", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("نتیجه کپی شد", "Result copied"), Toast.LENGTH_SHORT).show()
     }
 
     private fun insertIntoEditor() {
         if (lastResult.isBlank()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
         setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_TEXT, shownText()))
@@ -1194,7 +1194,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     /** نتیجهٔ تبدیل (متن دبیرهٔ مقصد) را همراه با دبیرهٔ انتخاب‌شده به طراحی آزاد می‌فرستد. */
     private fun sendToFreeDesign() {
         if (lastResult.isBlank()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
         startActivity(
@@ -1223,29 +1223,29 @@ class ScriptConverterActivity : AppCompatActivity() {
             this.text = text
             textSize = 12f
             setTypeface(Typeface.DEFAULT_BOLD)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(title("متن دبیره (${script.title})"))
+        root.addView(title(AppLang.t("متن دبیره (${script.title})", "Script text (${script.title})")))
         val src = EditText(this).apply {
             typeface = glyphFace
             textSize = 20f
             minLines = 2
             gravity = Gravity.TOP
             textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-            hint = "متن دبیره را اینجا بچسبانید"
+            hint = AppLang.t("متن دبیره را اینجا بچسبانید", "Paste the script text here")
             setText(lastResult)
         }
         root.addView(src, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val allBox = CheckBox(this).apply { text = "نمایش همهٔ خوانش‌ها (برای نشانه‌های چندخوانشی)" }
+        val allBox = CheckBox(this).apply { text = AppLang.t("نمایش همهٔ خوانش‌ها (برای نشانه‌های چندخوانشی)", "Show all readings (for multi-reading signs)") }
         root.addView(allBox)
 
-        root.addView(title("آوانویسی لاتین").apply { setPadding(0, gap, 0, 0) })
+        root.addView(title(AppLang.t("آوانویسی لاتین", "Latin transcription")).apply { setPadding(0, gap, 0, 0) })
         val latinOut = TextView(this).apply {
             textSize = 16f
             setTextIsSelectable(true)
@@ -1253,16 +1253,16 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         root.addView(latinOut)
 
-        root.addView(title("آوانویسی فارسی").apply { setPadding(0, gap, 0, 0) })
+        root.addView(title(AppLang.t("آوانویسی فارسی", "Persian transcription")).apply { setPadding(0, gap, 0, 0) })
         val persianOut = TextView(this).apply {
             textSize = 16f
             setTextIsSelectable(true)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
         }
         root.addView(persianOut)
 
         // دبیره ایرانی: با فونت پیش‌فرض اپلیکیشن (همان فونت کادر بالا) کشیده می‌شود
-        root.addView(title("دبیره ایرانی").apply { setPadding(0, gap, 0, 0) })
+        root.addView(title(AppLang.t("دبیره ایرانی", "Iranian script")).apply { setPadding(0, gap, 0, 0) })
         val iraniOut = TextView(this).apply {
             typeface = glyphFace
             textSize = 20f
@@ -1271,7 +1271,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         root.addView(iraniOut)
         val copyIraniBtn = Button(this).apply {
-            text = "کپی دبیره ایرانی"
+            text = AppLang.t("کپی دبیره ایرانی", "Copy Iranian script")
             textSize = 11f
             minHeight = 0
         }
@@ -1280,7 +1280,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val infoOut = TextView(this).apply {
             textSize = 11.5f
             setPadding(0, gap, 0, 0)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
         }
         root.addView(infoOut)
 
@@ -1291,9 +1291,9 @@ class ScriptConverterActivity : AppCompatActivity() {
             persianOut.text = if (allBox.isChecked) latest.persianAll else latest.persian
             iraniOut.text = latest.irani
             infoOut.text = buildString {
-                append("آوانویسی تقریبی است و املای تاریخی واژه را تضمین نمی‌کند.")
-                if (latest.ambiguous && !allBox.isChecked) append("\nبعضی نشانه‌ها چند خوانش دارند؛ «همهٔ خوانش‌ها» را روشن کنید.")
-                if (latest.unknown > 0) append("\n${latest.unknown} نشانه شناخته نشد و با «؟» آمده است.")
+                append(AppLang.t("آوانویسی تقریبی است و املای تاریخی واژه را تضمین نمی‌کند.", "Transcription is approximate and doesn't guarantee the word's historical spelling."))
+                if (latest.ambiguous && !allBox.isChecked) append(AppLang.t("\nبعضی نشانه‌ها چند خوانش دارند؛ «همهٔ خوانش‌ها» را روشن کنید.", "\nSome signs have several readings; turn on “All readings”."))
+                if (latest.unknown > 0) append(AppLang.t("\n${latest.unknown} نشانه شناخته نشد و با «؟» آمده است.", "\n${latest.unknown} signs weren't recognized and are shown with “?”."))
             }
         }
         src.addTextChangedListener(object : TextWatcher {
@@ -1306,33 +1306,33 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         fun copy(text: String, what: String) {
             if (text.isBlank()) {
-                Toast.makeText(this, "چیزی برای کپی نیست", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("چیزی برای کپی نیست", "There is nothing to copy"), Toast.LENGTH_SHORT).show()
                 return
             }
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("dabireh", text))
-            Toast.makeText(this, "$what کپی شد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("$what کپی شد", "$what copied"), Toast.LENGTH_SHORT).show()
         }
 
-        copyIraniBtn.setOnClickListener { copy(latest.irani, "متن دبیره ایرانی") }
+        copyIraniBtn.setOnClickListener { copy(latest.irani, AppLang.t("متن دبیره ایرانی", "Iranian script text")) }
 
         val scroll = ScrollView(this)
         scroll.addView(root)
         AlertDialog.Builder(this)
-            .setTitle("تبدیل معکوس")
+            .setTitle(AppLang.t("تبدیل معکوس", "Reverse conversion"))
             .setView(scroll)
-            .setPositiveButton("کپی لاتین", null)
-            .setNeutralButton("کپی فارسی", null)
-            .setNegativeButton("بستن", null)
+            .setPositiveButton(AppLang.t("کپی لاتین", "Copy Latin"), null)
+            .setNeutralButton(AppLang.t("کپی فارسی", "Copy Persian"), null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
             .also { dialog ->
                 dialog.setOnShowListener {
                     // دکمه‌ها دیالوگ را نمی‌بندند تا بشود هر دو را کپی کرد
                     dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        copy(if (allBox.isChecked) latest.latinAll else latest.latin, "آوانویسی لاتین")
+                        copy(if (allBox.isChecked) latest.latinAll else latest.latin, AppLang.t("آوانویسی لاتین", "Latin transcription"))
                     }
                     dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                        copy(if (allBox.isChecked) latest.persianAll else latest.persian, "آوانویسی فارسی")
+                        copy(if (allBox.isChecked) latest.persianAll else latest.persian, AppLang.t("آوانویسی فارسی", "Persian transcription"))
                     }
 
                 }
@@ -1347,7 +1347,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     private fun chooseNameCardStyle() {
         val persianName = input.text.toString().trim()
         if (lastResult.isBlank() || (persianName.isEmpty() && directResult == null)) {
-            Toast.makeText(this, "ابتدا نام را بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا نام را بنویسید", "First write the name"), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -1365,25 +1365,25 @@ class ScriptConverterActivity : AppCompatActivity() {
             this.text = text
             textSize = 12f
             setTypeface(Typeface.DEFAULT_BOLD)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setPadding(0, gap * 2, 0, 0)
         }
 
         val templateSpinner = spinnerOf(templates.map { it.title })
         val styleSpinner = spinnerOf(styles.map { it.title })
         val formatSpinner = spinnerOf(formats.map { it.title })
-        val messageTitle = title("متن پیام (اختیاری)")
+        val messageTitle = title(AppLang.t("متن پیام (اختیاری)", "Message text (optional)"))
         val messageInput = EditText(this).apply {
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             textSize = 14f
             minLines = 2
             gravity = Gravity.TOP
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val stickerNote = TextView(this).apply {
-            text = "سبک استیکر همیشه تصویر WebP شفاف ۵۱۲×۵۱۲ می‌سازد؛ قالب و فرمت را نادیده می‌گیرد."
+            text = AppLang.t("سبک استیکر همیشه تصویر WebP شفاف ۵۱۲×۵۱۲ می‌سازد؛ قالب و فرمت را نادیده می‌گیرد.", "The sticker style always makes a transparent 512×512 WebP image; it ignores the template and format.")
             textSize = 11.5f
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setPadding(0, gap * 2, 0, 0)
             visibility = View.GONE
         }
@@ -1413,11 +1413,11 @@ class ScriptConverterActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            addView(title("قالب").apply { setPadding(0, 0, 0, 0) })
+            addView(title(AppLang.t("قالب", "Template")).apply { setPadding(0, 0, 0, 0) })
             addView(templateSpinner)
-            addView(title("سبک رنگ"))
+            addView(title(AppLang.t("سبک رنگ", "Color style")))
             addView(styleSpinner)
-            addView(title("فرمت خروجی"))
+            addView(title(AppLang.t("فرمت خروجی", "Output format")))
             addView(formatSpinner)
             addView(messageTitle)
             addView(messageInput)
@@ -1428,9 +1428,9 @@ class ScriptConverterActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         scroll.addView(root)
         AlertDialog.Builder(this)
-            .setTitle("ساخت کارت")
+            .setTitle(AppLang.t("ساخت کارت", "Create card"))
             .setView(scroll)
-            .setPositiveButton("ساخت") { _, _ ->
+            .setPositiveButton(AppLang.t("ساخت", "Create")) { _, _ ->
                 createNameCard(
                     style = styles[styleSpinner.selectedItemPosition.coerceAtLeast(0)],
                     persianName = persianName,
@@ -1439,7 +1439,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                     message = messageInput.text.toString().trim().take(200)
                 )
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -1474,7 +1474,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                 )
                 val file = StickerUtils.saveSticker(this, bitmap)
                 bitmap.recycle()
-                Toast.makeText(this, "استیکر WebP ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, AppLang.t("استیکر WebP ذخیره شد و در «عکس‌های ذخیره‌شده» هست", "WebP sticker saved and is in “Saved images”"), Toast.LENGTH_LONG).show()
                 com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(this, file) { startActivity(StickerUtils.shareIntent(this, file)) }
                 return
             }
@@ -1493,7 +1493,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
                     }
                     bitmap.recycle()
-                    Toast.makeText(this, "عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("عکس ذخیره شد و در «عکس‌های ذخیره‌شده» هست", "Image saved and is in “Saved images”"), Toast.LENGTH_LONG).show()
                     share(file, "image/png")
                 }
                 NameCardRenderer.Format.PDF -> {
@@ -1502,7 +1502,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                         file, script.title, cardText, name, cardTypeface, style, script.rtl,
                         sizeFraction, filterSource, template, message
                     )
-                    Toast.makeText(this, "پی‌دی‌اف ذخیره شد و در «پی‌دی‌اف‌های ذخیره‌شده» هست", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("پی‌دی‌اف ذخیره شد و در «پی‌دی‌اف‌های ذخیره‌شده» هست", "PDF saved and is in “Saved PDFs”"), Toast.LENGTH_LONG).show()
                     share(file, "application/pdf")
                 }
                 NameCardRenderer.Format.SVG -> {
@@ -1512,11 +1512,11 @@ class ScriptConverterActivity : AppCompatActivity() {
                     )
                     val file = uniqueFile("namecard", "svg")
                     file.writeText(svg, Charsets.UTF_8)
-                    Toast.makeText(this, "فایل SVG ذخیره شد", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("فایل SVG ذخیره شد", "SVG file saved"), Toast.LENGTH_LONG).show()
                     // SVG مستقیم چاپ نمی‌شود؛ برای چاپ، همان کارت با همین تنظیمات به تصویر تبدیل و چاپ می‌شود
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("«${file.name}» آماده است")
-                        .setItems(arrayOf("اشتراک‌گذاری / ارسال", "چاپ (تبدیل به تصویر)")) { _, which ->
+                        .setTitle(AppLang.t("«${file.name}» آماده است", "“${file.name}” is ready"))
+                        .setItems(arrayOf(AppLang.t("اشتراک‌گذاری / ارسال", "Share / send"), AppLang.t("چاپ (تبدیل به تصویر)", "Print (convert to image)"))) { _, which ->
                             if (which == 0) {
                                 share(file, "image/svg+xml")
                             } else {
@@ -1527,18 +1527,18 @@ class ScriptConverterActivity : AppCompatActivity() {
                                         sizeFraction = sizeFraction, scriptOnly = filterSource,
                                         template = template, message = message
                                     )
-                                    com.example.persianfontkeyboard.print.PrintHelper.onPrintBitmapClicked(this, printBmp, "کارت نام")
+                                    com.example.persianfontkeyboard.print.PrintHelper.onPrintBitmapClicked(this, printBmp, AppLang.t("کارت نام", "Name card"))
                                 } catch (e: Exception) {
-                                    Toast.makeText(this, "آماده‌سازی چاپ ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(this, AppLang.t("آماده‌سازی چاپ ناموفق بود: ${e.message}", "Preparing the print failed: ${e.message}"), Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
-                        .setNegativeButton("بستن", null)
+                        .setNegativeButton(AppLang.t("بستن", "Close"), null)
                         .show()
                 }
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "ساخت کارت ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("ساخت کارت ناموفق بود: ${e.message}", "Creating the card failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1570,6 +1570,6 @@ class ScriptConverterActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(send, "اشتراک‌گذاری"))
+        startActivity(Intent.createChooser(send, AppLang.t("اشتراک‌گذاری", "Share")))
     }
 }

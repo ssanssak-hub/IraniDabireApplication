@@ -1,18 +1,20 @@
 package com.example.persianfontkeyboard.wordgame.domain
 
+import com.example.persianfontkeyboard.AppLang
+
 /** انواع راهنما و بهای هر کدام (درصدی از امتیاز پایهٔ مرحله). */
 enum class HintType(val id: String, val penaltyPercent: Int, val titleFa: String) {
     /** حرف بعدی را روی مهره‌ها روشن می‌کند. */
-    HIGHLIGHT_NEXT("highlight", 5, "نشان‌دادن حرف بعدی"),
+    HIGHLIGHT_NEXT("highlight", 5, AppLang.t("نشان‌دادن حرف بعدی", "Show the next letter")),
 
     /** حرف بعدیِ درست را خودش می‌گذارد. */
-    REVEAL_LETTER("reveal", 15, "گذاشتن یک حرف درست"),
+    REVEAL_LETTER("reveal", 15, AppLang.t("گذاشتن یک حرف درست", "Place one correct letter")),
 
     /** مهره‌های انحرافی (حرف‌های اضافه) را از صفحه برمی‌دارد. */
-    REMOVE_EXTRAS("extras", 10, "حذف حرف‌های اضافه"),
+    REMOVE_EXTRAS("extras", 10, AppLang.t("حذف حرف‌های اضافه", "Remove extra letters")),
 
     /** سرنخِ دیگر را نشان می‌دهد (اگر سرنخ آوانگاری است معنی، و برعکس). */
-    SHOW_CLUE("clue", 10, "نمایش معنی / آوانگاری");
+    SHOW_CLUE("clue", 10, AppLang.t("نمایش معنی / آوانگاری", "Show meaning / transcription"));
 
     companion object {
         fun fromId(id: String): HintType? = values().firstOrNull { it.id == id }

@@ -52,9 +52,9 @@ class StudioPlaybackService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL_ID, "پخش آهنگ", NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel(CHANNEL_ID, AppLang.t("پخش آهنگ", "Song playback"), NotificationManager.IMPORTANCE_LOW)
             ch.setSound(null, null)
-            ch.description = "کنترل آهنگی که از تنظیم آهنگ پخش شده است"
+            ch.description = AppLang.t("کنترل آهنگی که از تنظیم آهنگ پخش شده است", "Control of the song played from the audio studio")
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
     }
@@ -85,11 +85,11 @@ class StudioPlaybackService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val playing = StudioPlayback.isPlaying()
-        val title = StudioPlayback.currentTitle() ?: "تنظیم آهنگ"
+        val title = StudioPlayback.currentTitle() ?: AppLang.t("تنظیم آهنگ", "Audio studio")
         val b = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this))
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
-            .setContentText(StudioPlayback.policyTitle() + if (playing) "" else "  ·  مکث")
+            .setContentText(StudioPlayback.policyTitle() + if (playing) "" else AppLang.t("  ·  مکث", "  ·  paused"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -112,13 +112,13 @@ class StudioPlaybackService : Service() {
                     .setShowActionsInCompactView(0, 1, 2)
             )
         }
-        b.addAction(action(android.R.drawable.ic_media_previous, "قبلی", ACTION_PREV, 1))
+        b.addAction(action(android.R.drawable.ic_media_previous, AppLang.t("قبلی", "Previous"), ACTION_PREV, 1))
         b.addAction(
-            if (playing) action(android.R.drawable.ic_media_pause, "مکث", ACTION_TOGGLE, 2)
-            else action(android.R.drawable.ic_media_play, "پخش", ACTION_TOGGLE, 2)
+            if (playing) action(android.R.drawable.ic_media_pause, AppLang.t("مکث", "Pause"), ACTION_TOGGLE, 2)
+            else action(android.R.drawable.ic_media_play, AppLang.t("پخش", "Play"), ACTION_TOGGLE, 2)
         )
-        b.addAction(action(android.R.drawable.ic_media_next, "بعدی", ACTION_NEXT, 3))
-        b.addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "توقف", ACTION_STOP, 4))
+        b.addAction(action(android.R.drawable.ic_media_next, AppLang.t("بعدی", "Next"), ACTION_NEXT, 3))
+        b.addAction(action(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("توقف", "Stop"), ACTION_STOP, 4))
         return b.build()
     }
 

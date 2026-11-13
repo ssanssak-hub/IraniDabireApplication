@@ -25,6 +25,7 @@ import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.AppLang
 
 /** آداپتر اسپینر هم‌رنگ با تم برنامه (متن و پس‌زمینهٔ لیست باز‌شو). */
 class ThemedSpinnerAdapter(
@@ -81,7 +82,7 @@ abstract class BaseDictActivity : AppCompatActivity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setBackgroundColor(color(R.attr.appBackground))
         }
         bar = LinearLayout(this).apply {

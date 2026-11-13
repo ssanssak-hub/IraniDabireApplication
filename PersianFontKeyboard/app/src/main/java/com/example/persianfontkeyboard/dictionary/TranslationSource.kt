@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
 import android.content.Context
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * منبع ترجمه برای سه بخش «ترجمه با واقعیت افزوده»، «عکس کتیبه» و «جستجو با عکس کتیبه».
@@ -13,11 +14,11 @@ enum class TranslationSource(
     val online: Boolean,
     val ai: Boolean
 ) {
-    OFFLINE("offline", "دیکشنری‌های آفلاین", true, false, false),
-    ONLINE("online", "دیکشنری‌های آنلاین", false, true, false),
-    OFFLINE_ONLINE("offline_online", "دیکشنری‌های آنلاین و آفلاین", true, true, false),
-    AI("ai", "هوش مصنوعی", false, false, true),
-    ALL("all", "همهٔ منابع (آفلاین، آنلاین و هوش مصنوعی)", true, true, true);
+    OFFLINE("offline", AppLang.t("دیکشنری‌های آفلاین", "Offline dictionaries"), true, false, false),
+    ONLINE("online", AppLang.t("دیکشنری‌های آنلاین", "Online dictionaries"), false, true, false),
+    OFFLINE_ONLINE("offline_online", AppLang.t("دیکشنری‌های آنلاین و آفلاین", "Online and offline dictionaries"), true, true, false),
+    AI("ai", AppLang.t("هوش مصنوعی", "AI"), false, false, true),
+    ALL("all", AppLang.t("همهٔ منابع (آفلاین، آنلاین و هوش مصنوعی)", "All sources (offline, online and AI)"), true, true, true);
 
     companion object {
         fun byId(id: String?): TranslationSource = values().firstOrNull { it.id == id } ?: ALL
@@ -26,9 +27,9 @@ enum class TranslationSource(
 
 /** سه بخشی که با هم یک موتور تشخیص و ترجمه و یک حافظهٔ یادگیرنده دارند. */
 enum class ScanFeature(val key: String, val title: String) {
-    AR_LIVE("ar_live", "ترجمه با واقعیت افزوده"),
-    INSCRIPTION_PHOTO("insc_photo", "عکس کتیبه"),
-    INSCRIPTION_SEARCH("insc_search", "جستجو با عکس کتیبه")
+    AR_LIVE("ar_live", AppLang.t("ترجمه با واقعیت افزوده", "AR translation")),
+    INSCRIPTION_PHOTO("insc_photo", AppLang.t("عکس کتیبه", "Inscription photo")),
+    INSCRIPTION_SEARCH("insc_search", AppLang.t("جستجو با عکس کتیبه", "Search by inscription photo"))
 }
 
 /** تنظیمات مشترک بخش‌های اسکن. */

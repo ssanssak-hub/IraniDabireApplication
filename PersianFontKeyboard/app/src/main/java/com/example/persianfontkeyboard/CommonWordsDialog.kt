@@ -79,7 +79,7 @@ class CommonWordsDialog(
         list.setOnItemClickListener { _, _, position, _ ->
             val word = adapter.items.getOrNull(position) ?: return@setOnItemClickListener
             onInsert(word.input)
-            Toast.makeText(activity, "درج شد: ${word.latin}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("درج شد: ${word.latin}", "Inserted: ${word.latin}"), Toast.LENGTH_SHORT).show()
         }
         list.setOnItemLongClickListener { _, _, position, _ ->
             val word = adapter.items.getOrNull(position) ?: return@setOnItemLongClickListener true
@@ -87,7 +87,7 @@ class CommonWordsDialog(
             if (text.isNotBlank()) {
                 val clip = ClipData.newPlainText("dabireh", text)
                 (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-                Toast.makeText(activity, "شکل دبیره کپی شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("شکل دبیره کپی شد", "Script form copied"), Toast.LENGTH_SHORT).show()
             }
             true
         }
@@ -103,7 +103,7 @@ class CommonWordsDialog(
 
         favButton.setOnClickListener {
             onlyFavorites = !onlyFavorites
-            favButton.text = if (onlyFavorites) "★ نمایش همهٔ واژه‌ها" else "☆ فقط علاقه‌مندی‌ها"
+            favButton.text = if (onlyFavorites) AppLang.t("★ نمایش همهٔ واژه‌ها", "★ Show all words") else AppLang.t("☆ فقط علاقه‌مندی‌ها", "☆ Favorites only")
             refresh()
         }
         quizButton.setOnClickListener { startQuiz() }
@@ -111,9 +111,9 @@ class CommonWordsDialog(
         refresh()
 
         AlertDialog.Builder(activity)
-            .setTitle("واژگان کاربردی و معروف — ${script.title}")
+            .setTitle(AppLang.t("واژگان کاربردی و معروف — ${script.title}", "Common and famous words — ${script.title}"))
             .setView(view)
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -127,15 +127,15 @@ class CommonWordsDialog(
                     w.latin.lowercase().contains(q) ||
                     w.phonemic.lowercase().contains(q) ||
                     w.input.lowercase().contains(q) ||
-                    w.meaning.contains(q) ||
+                    w.meaning.contains(q) || w.localMeaning.contains(q) ||
                     rendered[w.key].orEmpty().contains(query.trim()))
         }
         adapter.notifyDataSetChanged()
         hint.visibility = if (adapter.items.isEmpty()) View.GONE else View.VISIBLE
         emptyView.text = if (onlyFavorites && q.isEmpty()) {
-            "هنوز واژه‌ای را ستاره‌دار نکرده‌اید"
+            AppLang.t("هنوز واژه‌ای را ستاره‌دار نکرده‌اید", "You haven't starred any word yet")
         } else {
-            "واژه‌ای پیدا نشد"
+            AppLang.t("واژه‌ای پیدا نشد", "No word found")
         }
         emptyView.visibility = if (adapter.items.isEmpty()) View.VISIBLE else View.GONE
     }
@@ -146,7 +146,7 @@ class CommonWordsDialog(
 
     private fun startQuiz() {
         if (all.distinctBy { it.latin }.size < 4) {
-            Toast.makeText(activity, "برای آزمون واژه‌های کافی نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("برای آزمون واژه‌های کافی نیست", "There aren't enough words for the quiz"), Toast.LENGTH_SHORT).show()
             return
         }
         quizRound(asked = 0, score = 0, total = 10)
@@ -155,10 +155,10 @@ class CommonWordsDialog(
     private fun quizRound(asked: Int, score: Int, total: Int) {
         if (asked >= total) {
             AlertDialog.Builder(activity)
-                .setTitle("نتیجهٔ آزمون")
-                .setMessage("$score پاسخ درست از $total")
-                .setPositiveButton("دوباره") { _, _ -> quizRound(0, 0, total) }
-                .setNegativeButton("بستن", null)
+                .setTitle(AppLang.t("نتیجهٔ آزمون", "Quiz result"))
+                .setMessage(AppLang.t("$score پاسخ درست از $total", "$score correct answers out of $total"))
+                .setPositiveButton(AppLang.t("دوباره", "Again")) { _, _ -> quizRound(0, 0, total) }
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .show()
             return
         }
@@ -172,10 +172,10 @@ class CommonWordsDialog(
             setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         box.addView(TextView(activity).apply {
-            text = "این واژه به لاتین کدام است؟"
+            text = AppLang.t("این واژه به لاتین کدام است؟", "Which of these is the Latin form of this word?")
             gravity = Gravity.CENTER
             textSize = 12f
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setTextColor(themeColor(R.attr.appSecondaryText, 0xFF888888.toInt()))
         })
         box.addView(TextView(activity).apply {
@@ -189,9 +189,9 @@ class CommonWordsDialog(
         })
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("آزمون واژگان (${asked + 1}/$total)")
+            .setTitle(AppLang.t("آزمون واژگان (${asked + 1}/$total)", "Word quiz (${asked + 1}/$total)"))
             .setView(box)
-            .setNegativeButton("پایان", null)
+            .setNegativeButton(AppLang.t("پایان", "End"), null)
             .create()
 
         options.forEach { option ->
@@ -203,7 +203,7 @@ class CommonWordsDialog(
                     val ok = option.latin == correct.latin
                     Toast.makeText(
                         activity,
-                        if (ok) "درست ✅ — ${correct.meaning}" else "نادرست ❌ — پاسخ: ${correct.latin} (${correct.meaning})",
+                        if (ok) AppLang.t("درست ✅ — ${correct.localMeaning}", "Correct ✅ — ${correct.localMeaning}") else AppLang.t("نادرست ❌ — پاسخ: ${correct.latin} (${correct.localMeaning})", "Wrong ❌ — answer: ${correct.latin} (${correct.localMeaning})"),
                         Toast.LENGTH_SHORT
                     ).show()
                     dialog.dismiss()
@@ -250,7 +250,7 @@ class CommonWordsDialog(
                 text = word.phonemic
                 visibility = if (word.phonemic.isEmpty()) View.GONE else View.VISIBLE
             }
-            row.findViewById<TextView>(R.id.wordMeaning).text = word.meaning
+            row.findViewById<TextView>(R.id.wordMeaning).text = word.localMeaning
 
             val scriptView = row.findViewById<TextView>(R.id.wordScript)
             scriptView.typeface = typeface

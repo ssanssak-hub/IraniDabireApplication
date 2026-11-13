@@ -13,6 +13,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import com.example.persianfontkeyboard.AppLang
 
 /** ماتریس کد (بدون حاشیهٔ خالی) برای رسم برداری. */
 class CodeMatrix(val w: Int, val h: Int, private val bits: BooleanArray) {
@@ -46,7 +47,7 @@ object CodeDrawer {
 
     /** در صورت نامعتبر بودن داده، Exception با پیام فارسی می‌اندازد. */
     fun encode(kind: CodeKind, text: String, ec: String): CodeMatrix {
-        if (text.isEmpty()) throw IllegalArgumentException("متن کد خالی است")
+        if (text.isEmpty()) throw IllegalArgumentException(AppLang.t("متن کد خالی است", "The code text is empty"))
         val hints = HashMap<EncodeHintType, Any>()
         hints[EncodeHintType.MARGIN] = 0
         if (kind == CodeKind.QR_CODE) {
@@ -63,7 +64,7 @@ object CodeDrawer {
         val bm: BitMatrix = try {
             MultiFormatWriter().encode(text, format(kind), 1, 1, hints)
         } catch (e: Exception) {
-            throw IllegalArgumentException("داده برای ${kind.title} معتبر نیست (${kind.hint})")
+            throw IllegalArgumentException(AppLang.t("داده برای ${kind.title} معتبر نیست (${kind.hint})", "The data isn't valid for ${kind.title} (${kind.hint})"))
         }
         return trim(bm)
     }
@@ -83,7 +84,7 @@ object CodeDrawer {
                 }
             }
         }
-        if (maxX < 0) throw IllegalArgumentException("کد خالی ساخته شد")
+        if (maxX < 0) throw IllegalArgumentException(AppLang.t("کد خالی ساخته شد", "An empty code was created"))
         val w = maxX - minX + 1
         val h = maxY - minY + 1
         val bits = BooleanArray(w * h)
@@ -177,7 +178,7 @@ class LabelSheetRenderer(private val L: LabelSettings) : SheetRenderer {
 
     /** اولین خطای داده‌ها (برای هشدار پیش از چاپ) یا null اگر همه درست است. */
     fun firstError(): String? {
-        if (items.isEmpty()) return "متنی برای ساخت برچسب وارد نشده است"
+        if (items.isEmpty()) return AppLang.t("متنی برای ساخت برچسب وارد نشده است", "No text was entered to make labels")
         for (t in items) {
             try {
                 CodeDrawer.encode(kind, t, L.ecLevel)
@@ -282,7 +283,7 @@ class LabelSheetRenderer(private val L: LabelSettings) : SheetRenderer {
         val m = matrixFor(text)
         if (m == null) {
             tp.color = Color.RED
-            CodeDrawer.drawFitted(canvas, "✗ داده نامعتبر", w / 2f, (top + bottom) / 2f, inner.width(), tp)
+            CodeDrawer.drawFitted(canvas, AppLang.t("✗ داده نامعتبر", "✗ Invalid data"), w / 2f, (top + bottom) / 2f, inner.width(), tp)
         } else if (bottom - top > 4f) {
             val area = RectF(inner.left, top, inner.right, bottom)
             if (!kind.is2D) {

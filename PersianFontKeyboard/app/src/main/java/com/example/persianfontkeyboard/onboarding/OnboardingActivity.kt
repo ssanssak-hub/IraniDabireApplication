@@ -30,6 +30,7 @@ import com.example.persianfontkeyboard.MainMenuApply
 import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * صفحهٔ «تور آموزشی اولیه» (آیتم منوی اصلی).
@@ -98,14 +99,14 @@ class OnboardingActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
         )
         bar.addView(
             TextView(this).apply {
-                text = "تور آموزشی اولیه"
+                text = AppLang.t("تور آموزشی اولیه", "Intro tour")
                 setTextColor(themed(R.attr.appToolbarText, Color.WHITE))
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -117,7 +118,7 @@ class OnboardingActivity : AppCompatActivity() {
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setPadding(dp(14), dp(12), dp(14), dp(24))
         }
         val scroll = ScrollView(this)
@@ -146,77 +147,77 @@ class OnboardingActivity : AppCompatActivity() {
 
         content.addView(headerCard(tf, active))
 
-        content.addView(section("🎚️ وضعیت"))
+        content.addView(section(AppLang.t("🎚️ وضعیت", "🎚️ Status")))
         content.addView(
-            switchRow("🧭", "فعال‌سازی تور آموزشی",
-                if (installed) "با لمس هر دکمه، توضیح همان دکمه نشان داده می‌شود"
-                else "فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید",
+            switchRow("🧭", AppLang.t("فعال‌سازی تور آموزشی", "Enable the intro tour"),
+                if (installed) AppLang.t("با لمس هر دکمه، توضیح همان دکمه نشان داده می‌شود", "Tapping any button shows that button's explanation")
+                else AppLang.t("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید", "The tour file isn't available; tap “Download tour from repository”"),
                 active, KEY_ENABLE
             ) { onToggleEnabled(it) }
         )
 
-        content.addView(section("📥 فایل تور (همراه برنامه + بروزرسانی از گیت‌هاب)"))
+        content.addView(section(AppLang.t("📥 فایل تور (همراه برنامه + بروزرسانی از گیت‌هاب)", "📥 Tour file (bundled with the app + updates from GitHub)")))
         content.addView(
-            actionRow("⬇️", "دانلود تور از مخزن",
-                "دانلود لازم نیست؛ این دکمه آخرین نسخهٔ منتشرشده را همین حالا می‌گیرد",
+            actionRow("⬇️", AppLang.t("دانلود تور از مخزن", "Download tour from repository"),
+                AppLang.t("دانلود لازم نیست؛ این دکمه آخرین نسخهٔ منتشرشده را همین حالا می‌گیرد", "No download is required; this button fetches the latest published version right now"),
                 null, KEY_DOWNLOAD
             ) { doDownload() }
         )
         val newer = OnboardingStore.updateAvailable(this)
         content.addView(
-            actionRow("🔄", "بروزرسانی تور اولیه", "فقط اگر نسخهٔ جدیدتری باشد دریافت و نصب می‌شود",
-                if (newer) "جدید" else null, KEY_UPDATE, dim = !installed
+            actionRow("🔄", AppLang.t("بروزرسانی تور اولیه", "Update the intro tour"), AppLang.t("فقط اگر نسخهٔ جدیدتری باشد دریافت و نصب می‌شود", "Only downloads and installs if there is a newer version"),
+                if (newer) AppLang.t("جدید", "New") else null, KEY_UPDATE, dim = !installed
             ) { doUpdate() }
         )
         content.addView(
-            actionRow("🔎", "بررسی نسخهٔ جدید تور اولیه", "فقط مقایسه می‌کند و چیزی نصب نمی‌کند",
+            actionRow("🔎", AppLang.t("بررسی نسخهٔ جدید تور اولیه", "Check for a new tour version"), AppLang.t("فقط مقایسه می‌کند و چیزی نصب نمی‌کند", "Only compares; installs nothing"),
                 null, KEY_CHECK
             ) { doCheck() }
         )
         content.addView(
-            actionRow("↩️", "بازگشت به نسخهٔ داخلی",
-                if (hasDownloaded) "نسخهٔ دانلودشده پاک می‌شود؛ تنظیمات و ویرایش‌های شما می‌ماند"
-                else "در حال استفاده از نسخهٔ داخلی برنامه هستید",
+            actionRow("↩️", AppLang.t("بازگشت به نسخهٔ داخلی", "Back to the built-in version"),
+                if (hasDownloaded) AppLang.t("نسخهٔ دانلودشده پاک می‌شود؛ تنظیمات و ویرایش‌های شما می‌ماند", "The downloaded version is deleted; your settings and edits stay")
+                else AppLang.t("در حال استفاده از نسخهٔ داخلی برنامه هستید", "You are using the app's built-in version"),
                 null, KEY_DELETE, dim = !hasDownloaded
             ) { doDelete() }
         )
         content.addView(
-            actionRow("🆔", "اطلاعات نسخه", "شمارهٔ نسخه، شناسهٔ یکتا، منبع و زمان آخرین بررسی",
+            actionRow("🆔", AppLang.t("اطلاعات نسخه", "Version info"), AppLang.t("شمارهٔ نسخه، شناسهٔ یکتا، منبع و زمان آخرین بررسی", "Version number, unique ID, source and last check time"),
                 null, KEY_INFO, dim = !installed
             ) { needFile { showInfo() } }
         )
 
-        content.addView(section("⏱️ نحوهٔ نمایش پیام"))
+        content.addView(section(AppLang.t("⏱️ نحوهٔ نمایش پیام", "⏱️ How messages are shown")))
         val sec = OnboardingSettings.durationSec(this)
         content.addView(
-            actionRow("⏳", "مدت نمایش پیام", "با لغزنده یا عدد دلخواه؛ بی‌نهایت = تا وقتی خودتان ببندید",
-                if (sec == 0) "بی‌نهایت" else OnboardingUi.fa(sec) + " ثانیه", KEY_DURATION
+            actionRow("⏳", AppLang.t("مدت نمایش پیام", "Message display time"), AppLang.t("با لغزنده یا عدد دلخواه؛ بی‌نهایت = تا وقتی خودتان ببندید", "With the slider or any number; infinite = until you close it yourself"),
+                if (sec == 0) AppLang.t("بی‌نهایت", "Infinite") else OnboardingUi.fa(sec) + AppLang.t(" ثانیه", " seconds"), KEY_DURATION
             ) { pickDuration() }
         )
         val maxShows = OnboardingSettings.maxShows(this)
         content.addView(
-            actionRow("🔢", "تعداد دفعات نمایش", "هر پیام حداکثر چند بار نشان داده شود (پیش‌فرض ۱ بار)",
-                if (maxShows == 0) "نامحدود" else OnboardingUi.fa(maxShows) + " بار", KEY_COUNT
+            actionRow("🔢", AppLang.t("تعداد دفعات نمایش", "Number of times shown"), AppLang.t("هر پیام حداکثر چند بار نشان داده شود (پیش‌فرض ۱ بار)", "How many times each message may be shown at most (default 1 time)"),
+                if (maxShows == 0) AppLang.t("نامحدود", "Unlimited") else OnboardingUi.fa(maxShows) + AppLang.t(" بار", " times"), KEY_COUNT
             ) { pickCount() }
         )
         content.addView(
-            actionRow("📍", "جایگاه پیام", "بالا یا پایین صفحه",
-                if (OnboardingSettings.position(this) == OnboardingSettings.POS_TOP) "بالا" else "پایین",
+            actionRow("📍", AppLang.t("جایگاه پیام", "Message position"), AppLang.t("بالا یا پایین صفحه", "Top or bottom of the screen"),
+                if (OnboardingSettings.position(this) == OnboardingSettings.POS_TOP) AppLang.t("بالا", "Top") else AppLang.t("پایین", "Bottom"),
                 KEY_POSITION
             ) { pickPosition() }
         )
         content.addView(
-            switchRow("📉", "نوار شمارش معکوس", "نوار باریکی که زمان باقی‌ماندهٔ پیام را نشان می‌دهد",
+            switchRow("📉", AppLang.t("نوار شمارش معکوس", "Countdown bar"), AppLang.t("نوار باریکی که زمان باقی‌ماندهٔ پیام را نشان می‌دهد", "A thin bar showing the message's remaining time"),
                 OnboardingSettings.showProgress(this), KEY_PROGRESS
             ) { OnboardingSettings.setShowProgress(this, it) }
         )
         content.addView(
-            switchRow("✨", "جلوه‌های متحرک و گرافیکی", "حاشیهٔ درخشان، ذره‌ها، نشان ضربان‌دار و ظاهر شدن کلمه‌به‌کلمه",
+            switchRow("✨", AppLang.t("جلوه‌های متحرک و گرافیکی", "Animated and graphic effects"), AppLang.t("حاشیهٔ درخشان، ذره‌ها، نشان ضربان‌دار و ظاهر شدن کلمه‌به‌کلمه", "Glowing border, particles, pulsing badge and word-by-word reveal"),
                 OnboardingSettings.fancy(this), KEY_EFFECTS
             ) { OnboardingSettings.setFancy(this, it) }
         )
         content.addView(
-            switchRow("🔤", "هماهنگی با تنظیمات متن و تم", "فونت، رنگ، اندازه و سبک «تنظیمات متن» و رنگ‌های «تم اپلیکیشن»",
+            switchRow("🔤", AppLang.t("هماهنگی با تنظیمات متن و تم", "Match text settings and theme"), AppLang.t("فونت، رنگ، اندازه و سبک «تنظیمات متن» و رنگ‌های «تم اپلیکیشن»", "Font, color, size and style of “Text settings” and the colors of “App theme”"),
                 OnboardingSettings.followText(this), KEY_TEXTSTYLE
             ) {
                 OnboardingSettings.setFollowText(this, it)
@@ -224,21 +225,21 @@ class OnboardingActivity : AppCompatActivity() {
             }
         )
 
-        content.addView(section("🛰️ بروزرسانی خودکار"))
+        content.addView(section(AppLang.t("🛰️ بروزرسانی خودکار", "🛰️ Automatic updates")))
         val autoMode = OnboardingSettings.autoMode(this)
         content.addView(
-            actionRow("🛰️", "بروزرسانی خودکار تور", "خودش نسخهٔ جدید را بررسی یا نصب کند",
+            actionRow("🛰️", AppLang.t("بروزرسانی خودکار تور", "Automatic tour updates"), AppLang.t("خودش نسخهٔ جدید را بررسی یا نصب کند", "Checks for or installs a new version by itself"),
                 autoModeLabel(autoMode), KEY_AUTOCHECK
             ) { pickAutoMode() }
         )
         content.addView(
-            actionRow("🗓️", "فاصلهٔ بررسی خودکار", "هر چند وقت یک بار بررسی شود",
-                if (OnboardingSettings.intervalDays(this) == OnboardingSettings.INTERVAL_WEEKLY) "هفتگی" else "روزانه",
+            actionRow("🗓️", AppLang.t("فاصلهٔ بررسی خودکار", "Automatic check interval"), AppLang.t("هر چند وقت یک بار بررسی شود", "How often to check"),
+                if (OnboardingSettings.intervalDays(this) == OnboardingSettings.INTERVAL_WEEKLY) AppLang.t("هفتگی", "Weekly") else AppLang.t("روزانه", "Daily"),
                 KEY_INTERVAL, dim = autoMode == OnboardingSettings.AUTO_OFF
             ) { pickInterval() }
         )
         content.addView(
-            switchRow("📶", "فقط با وای‌فای", "بررسی و دانلود خودکار اینترنت همراه مصرف نکند",
+            switchRow("📶", AppLang.t("فقط با وای‌فای", "Wi-Fi only"), AppLang.t("بررسی و دانلود خودکار اینترنت همراه مصرف نکند", "Automatic check and download don't use mobile data"),
                 OnboardingSettings.wifiOnly(this), KEY_WIFI
             ) {
                 OnboardingSettings.setWifiOnly(this, it)
@@ -246,24 +247,24 @@ class OnboardingActivity : AppCompatActivity() {
             }
         )
 
-        content.addView(section("🛠️ ویرایش و آزمایش"))
+        content.addView(section(AppLang.t("🛠️ ویرایش و آزمایش", "🛠️ Edit and test")))
         content.addView(
-            actionRow("✏️", "ویرایش تور اولیه", "متن پیام‌ها را عوض کنید، پیام خاموش یا اضافه کنید",
+            actionRow("✏️", AppLang.t("ویرایش تور اولیه", "Edit the intro tour"), AppLang.t("متن پیام‌ها را عوض کنید، پیام خاموش یا اضافه کنید", "Change message texts, turn a message off or add new ones"),
                 null, KEY_EDIT, dim = !installed
             ) { needFile { startActivity(Intent(this, OnboardingEditActivity::class.java)) } }
         )
         content.addView(
-            actionRow("👁️", "پیش‌نمایش پیام", "نمونه‌ای از پیام با تنظیمات فعلی",
+            actionRow("👁️", AppLang.t("پیش‌نمایش پیام", "Preview message"), AppLang.t("نمونه‌ای از پیام با تنظیمات فعلی", "A sample message with the current settings"),
                 null, null, dim = !installed
             ) { needFile { doPreview() } }
         )
         content.addView(
-            actionRow("🔁", "شروع دوبارهٔ تور", "شمارندهٔ نمایش‌ها و «دیگر نشان نده»ها پاک شود",
+            actionRow("🔁", AppLang.t("شروع دوبارهٔ تور", "Restart the tour"), AppLang.t("شمارندهٔ نمایش‌ها و «دیگر نشان نده»ها پاک شود", "Clears the display counters and the “Don't show again” choices"),
                 null, KEY_RESET, dim = !installed
             ) { needFile { doResetCounts() } }
         )
         content.addView(
-            actionRow("♻️", "بازنشانی ویرایش‌ها", "متن همهٔ پیام‌ها به فایل تور برگردد",
+            actionRow("♻️", AppLang.t("بازنشانی ویرایش‌ها", "Reset edits"), AppLang.t("متن همهٔ پیام‌ها به فایل تور برگردد", "The text of all messages goes back to the tour file"),
                 null, KEY_RESET_EDITS, dim = !installed
             ) { needFile { doResetEdits() } }
         )
@@ -286,7 +287,7 @@ class OnboardingActivity : AppCompatActivity() {
                     this.text = text
                     textSize = size
                     setTextColor(ColorUtils.setAlphaComponent(on, alpha))
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     gravity = Gravity.START
                     setLineSpacing(0f, 1.25f)
                     if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -296,31 +297,31 @@ class OnboardingActivity : AppCompatActivity() {
                     .apply { topMargin = dp(top) }
             )
         }
-        line("🧭 تور آموزشی اولیه", 18f, bold = true)
+        line(AppLang.t("🧭 تور آموزشی اولیه", "🧭 Intro tour"), 18f, bold = true)
         line(
-            "راهنمای کوتاه و اختیاری: با لمس هر دکمهٔ منوی اصلی، توضیح همان دکمه چند ثانیه نشان داده می‌شود.",
+            AppLang.t("راهنمای کوتاه و اختیاری: با لمس هر دکمهٔ منوی اصلی، توضیح همان دکمه چند ثانیه نشان داده می‌شود.", "A short, optional guide: tapping any main-menu button shows that button's explanation for a few seconds."),
             12.5f, alpha = 0xE6, top = 6
         )
         if (tf == null) {
-            line("⛔ فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.", 13f, bold = true, top = 12)
+            line(AppLang.t("⛔ فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.", "⛔ The tour file isn't available; tap “Download tour from repository”."), 13f, bold = true, top = 12)
         } else {
-            var info = "✅ فایل تور: نسخهٔ " + OnboardingUi.fa(tf.version) + " • " +
-                OnboardingUi.fa(tf.entries.size) + " پیام"
+            var info = AppLang.t("✅ فایل تور: نسخهٔ ", "✅ Tour file: version ") + OnboardingUi.fa(tf.version) + " • " +
+                OnboardingUi.fa(tf.entries.size) + AppLang.t(" پیام", " messages")
             if (tf.updated.isNotEmpty()) info += " • " + com.example.persianfontkeyboard.TehranTime.faDigits(tf.updated)
             line(info, 13f, bold = true, top = 12)
             line(
-                (if (active) "● تور فعال است" else "○ تور خاموش است") + " • " + sourceLabel(tf),
+                (if (active) AppLang.t("● تور فعال است", "● The tour is on") else AppLang.t("○ تور خاموش است", "○ The tour is off")) + " • " + sourceLabel(tf),
                 12.5f, alpha = 0xE6, top = 4
             )
             if (OnboardingStore.updateAvailable(this)) {
                 line(
-                    "🔔 نسخهٔ جدیدتر تور (" + OnboardingUi.fa(OnboardingSettings.remoteVersion(this)) +
-                        ") در مخزن هست؛ «بروزرسانی تور اولیه» را بزنید.",
+                    AppLang.t("🔔 نسخهٔ جدیدتر تور (", "🔔 A newer tour version (") + OnboardingUi.fa(OnboardingSettings.remoteVersion(this)) +
+                        AppLang.t(") در مخزن هست؛ «بروزرسانی تور اولیه» را بزنید.", ") is in the repository; tap “Update the intro tour”."),
                     12.5f, bold = true, top = 6
                 )
             }
         }
-        line("فایل تور همراه برنامه است و دانلود لازم ندارد؛ بروزرسانی از مخزن عمومی گیت‌هاب فقط با اجازهٔ شماست.", 11f, alpha = 0xBF, top = 10)
+        line(AppLang.t("فایل تور همراه برنامه است و دانلود لازم ندارد؛ بروزرسانی از مخزن عمومی گیت‌هاب فقط با اجازهٔ شماست.", "The tour file comes with the app and needs no download; updating from the public GitHub repository only happens with your permission."), 11f, alpha = 0xBF, top = 10)
         return box
     }
 
@@ -338,7 +339,7 @@ class OnboardingActivity : AppCompatActivity() {
         TextView(this).apply {
             this.text = text
             setTextColor(color)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
             setLineSpacing(0f, 1.2f)
             OnboardingTextStyle.apply(this, textStyle, sizeSp, bold)
@@ -434,7 +435,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun needFile(action: () -> Unit) {
         if (!OnboardingStore.isInstalled(this)) {
-            toast("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.")
+            toast(AppLang.t("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.", "The tour file isn't available; tap “Download tour from repository”."))
             return
         }
         action()
@@ -442,7 +443,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun onToggleEnabled(want: Boolean) {
         if (want && !OnboardingStore.isInstalled(this)) {
-            toast("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.")
+            toast(AppLang.t("فایل تور در دسترس نیست؛ «دانلود تور از مخزن» را بزنید.", "The tour file isn't available; tap “Download tour from repository”."))
             render()
             return
         }
@@ -459,14 +460,14 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun showMessage(title: String, msg: String) {
         if (isFinishing || isDestroyed) return
-        showDialog(AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("باشه", null))
+        showDialog(AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton(AppLang.t("باشه", "OK"), null))
     }
 
     private fun confirm(title: String, msg: String, positive: String, onYes: () -> Unit) {
         showDialog(
             AlertDialog.Builder(this).setTitle(title).setMessage(msg)
                 .setPositiveButton(positive) { _, _ -> onYes() }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         )
     }
 
@@ -474,7 +475,7 @@ class OnboardingActivity : AppCompatActivity() {
         val lay = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setPadding(dp(20), dp(18), dp(20), dp(18))
         }
         lay.addView(ProgressBar(this), LinearLayout.LayoutParams(dp(32), dp(32)))
@@ -496,31 +497,31 @@ class OnboardingActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@async
             r.onSuccess { onOk(it) }
-            r.onFailure { e -> showMessage("خطا", e.message ?: "خطای نامشخص") }
+            r.onFailure { e -> showMessage(AppLang.t("خطا", "Error"), e.message ?: AppLang.t("خطای نامشخص", "Unknown error")) }
         }
     }
 
     private fun doDownload() {
-        runRemote("در حال دریافت فایل تور…", { OnboardingRemote.download(applicationContext, force = true) }) { o ->
+        runRemote(AppLang.t("در حال دریافت فایل تور…", "Fetching the tour file…"), { OnboardingRemote.download(applicationContext, force = true) }) { o ->
             render()
             when {
                 o.installed ->
                     showMessage(
-                        "✅ نصب شد",
-                        "نسخهٔ " + OnboardingUi.fa(o.remote.version) + " با " +
-                            OnboardingUi.fa(o.remote.entries.size) + " پیام نصب شد." +
+                        AppLang.t("✅ نصب شد", "✅ Installed"),
+                        AppLang.t("نسخهٔ ", "Version ") + OnboardingUi.fa(o.remote.version) + AppLang.t(" با ", " with ") +
+                            OnboardingUi.fa(o.remote.entries.size) + AppLang.t(" پیام نصب شد.", " messages installed.") +
                             (if (o.remote.notes.isNotEmpty()) "\n\n" + o.remote.notes else "")
                     )
                 o.kind == OnboardingRemote.Kind.REMOTE_OLDER ->
                     showMessage(
-                        "✅ نسخهٔ شما جدیدتر است",
-                        "نسخهٔ فعلی (" + OnboardingUi.fa(o.local?.version ?: 0) + ") از نسخهٔ مخزن (" +
-                            OnboardingUi.fa(o.remote.version) + ") جدیدتر است؛ چیزی عوض نشد."
+                        AppLang.t("✅ نسخهٔ شما جدیدتر است", "✅ Your version is newer"),
+                        AppLang.t("نسخهٔ فعلی (", "The current version (") + OnboardingUi.fa(o.local?.version ?: 0) + AppLang.t(") از نسخهٔ مخزن (", ") is newer than the repository version (") +
+                            OnboardingUi.fa(o.remote.version) + AppLang.t(") جدیدتر است؛ چیزی عوض نشد.", "); nothing changed.")
                     )
                 else ->
                     showMessage(
-                        "✅ به‌روز است",
-                        "تور شما همین حالا آخرین نسخه را دارد (نسخهٔ " + OnboardingUi.fa(o.remote.version) + ")."
+                        AppLang.t("✅ به‌روز است", "✅ Up to date"),
+                        AppLang.t("تور شما همین حالا آخرین نسخه را دارد (نسخهٔ ", "Your tour already has the latest version (version ") + OnboardingUi.fa(o.remote.version) + ")."
                     )
             }
         }
@@ -528,28 +529,28 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun doUpdate() {
         needFile {
-            runRemote("در حال بروزرسانی…", { OnboardingRemote.download(applicationContext, force = false) }) { o ->
+            runRemote(AppLang.t("در حال بروزرسانی…", "Updating…"), { OnboardingRemote.download(applicationContext, force = false) }) { o ->
                 render()
                 if (o.kind == OnboardingRemote.Kind.UP_TO_DATE) {
-                    showMessage("✅ به‌روز است", "تور شما آخرین نسخه را دارد (نسخهٔ " + OnboardingUi.fa(o.remote.version) + ").")
+                    showMessage(AppLang.t("✅ به‌روز است", "✅ Up to date"), AppLang.t("تور شما آخرین نسخه را دارد (نسخهٔ ", "Your tour has the latest version (version ") + OnboardingUi.fa(o.remote.version) + ").")
                 } else if (o.kind == OnboardingRemote.Kind.REMOTE_OLDER) {
                     showMessage(
-                        "✅ نسخهٔ شما جدیدتر است",
-                        "نسخهٔ فعلی (" + OnboardingUi.fa(o.local?.version ?: 0) + ") از نسخهٔ مخزن (" +
-                            OnboardingUi.fa(o.remote.version) + ") جدیدتر است؛ چیزی عوض نشد."
+                        AppLang.t("✅ نسخهٔ شما جدیدتر است", "✅ Your version is newer"),
+                        AppLang.t("نسخهٔ فعلی (", "The current version (") + OnboardingUi.fa(o.local?.version ?: 0) + AppLang.t(") از نسخهٔ مخزن (", ") is newer than the repository version (") +
+                            OnboardingUi.fa(o.remote.version) + AppLang.t(") جدیدتر است؛ چیزی عوض نشد.", "); nothing changed.")
                     )
                 } else {
-                    var msg = "نسخهٔ " + OnboardingUi.fa(o.local?.version ?: 0) + " ← نسخهٔ " +
-                        OnboardingUi.fa(o.remote.version) + "\n" + OnboardingUi.fa(o.remote.entries.size) + " پیام"
+                    var msg = AppLang.t("نسخهٔ ", "Version ") + OnboardingUi.fa(o.local?.version ?: 0) + AppLang.t(" ← نسخهٔ ", " → version ") +
+                        OnboardingUi.fa(o.remote.version) + "\n" + OnboardingUi.fa(o.remote.entries.size) + AppLang.t(" پیام", " messages")
                     if (o.remote.notes.isNotEmpty()) msg += "\n\n" + o.remote.notes
-                    showMessage("✅ بروزرسانی شد", msg)
+                    showMessage(AppLang.t("✅ بروزرسانی شد", "✅ Updated"), msg)
                 }
             }
         }
     }
 
     private fun doCheck() {
-        runRemote("در حال بررسی نسخهٔ جدید…", { OnboardingRemote.check(applicationContext) }) { o ->
+        runRemote(AppLang.t("در حال بررسی نسخهٔ جدید…", "Checking for a new version…"), { OnboardingRemote.check(applicationContext) }) { o ->
             render()
             showCheckResult(o)
         }
@@ -561,42 +562,42 @@ class OnboardingActivity : AppCompatActivity() {
         when (o.kind) {
             OnboardingRemote.Kind.NOT_INSTALLED ->
                 confirm(
-                    "فایل تور در دسترس نیست",
-                    "در مخزن نسخهٔ $remoteV با ${OnboardingUi.fa(o.remote.entries.size)} پیام آماده است.$notes",
-                    "دانلود"
+                    AppLang.t("فایل تور در دسترس نیست", "The tour file isn't available"),
+                    AppLang.t("در مخزن نسخهٔ $remoteV با ${OnboardingUi.fa(o.remote.entries.size)} پیام آماده است.$notes", "Version $remoteV with ${OnboardingUi.fa(o.remote.entries.size)} messages is ready in the repository.$notes"),
+                    AppLang.t("دانلود", "Download")
                 ) { doDownload() }
             OnboardingRemote.Kind.NEW_VERSION ->
                 confirm(
-                    "🔔 نسخهٔ جدید آماده است",
-                    "نسخهٔ نصب‌شده: ${OnboardingUi.fa(o.local?.version ?: 0)}\nنسخهٔ مخزن: $remoteV$notes",
-                    "بروزرسانی"
+                    AppLang.t("🔔 نسخهٔ جدید آماده است", "🔔 A new version is ready"),
+                    AppLang.t("نسخهٔ نصب‌شده: ${OnboardingUi.fa(o.local?.version ?: 0)}\nنسخهٔ مخزن: $remoteV$notes", "Installed version: ${OnboardingUi.fa(o.local?.version ?: 0)}\nRepository version: $remoteV$notes"),
+                    AppLang.t("بروزرسانی", "Update")
                 ) { doUpdate() }
             OnboardingRemote.Kind.CHANGED ->
                 confirm(
-                    "🔔 محتوای فایل تغییر کرده",
-                    "شمارهٔ نسخه همان است ولی متن فایل در مخزن فرق دارد.$notes",
-                    "بروزرسانی"
+                    AppLang.t("🔔 محتوای فایل تغییر کرده", "🔔 The file content has changed"),
+                    AppLang.t("شمارهٔ نسخه همان است ولی متن فایل در مخزن فرق دارد.$notes", "The version number is the same but the file's text differs in the repository.$notes"),
+                    AppLang.t("بروزرسانی", "Update")
                 ) { doUpdate() }
             OnboardingRemote.Kind.REMOTE_OLDER ->
                 showMessage(
-                    "✅ نسخهٔ شما جدیدتر است",
-                    "نسخهٔ فعلی: ${OnboardingUi.fa(o.local?.version ?: 0)}\nنسخهٔ مخزن: $remoteV\n\n" +
-                        "نیازی به بروزرسانی نیست."
+                    AppLang.t("✅ نسخهٔ شما جدیدتر است", "✅ Your version is newer"),
+                    AppLang.t("نسخهٔ فعلی: ${OnboardingUi.fa(o.local?.version ?: 0)}\nنسخهٔ مخزن: $remoteV\n\n", "Current version: ${OnboardingUi.fa(o.local?.version ?: 0)}\nRepository version: $remoteV\n\n") +
+                        AppLang.t("نیازی به بروزرسانی نیست.", "No update needed.")
                 )
             OnboardingRemote.Kind.UP_TO_DATE ->
-                showMessage("✅ به‌روز است", "تور شما آخرین نسخه را دارد (نسخهٔ $remoteV).")
+                showMessage(AppLang.t("✅ به‌روز است", "✅ Up to date"), AppLang.t("تور شما آخرین نسخه را دارد (نسخهٔ $remoteV).", "Your tour has the latest version (version $remoteV)."))
         }
     }
 
     private fun doDelete() {
         if (!OnboardingStore.hasDownloaded(this)) {
-            toast("نسخهٔ دانلودشده‌ای نیست؛ همین حالا از نسخهٔ داخلی برنامه استفاده می‌شود.")
+            toast(AppLang.t("نسخهٔ دانلودشده‌ای نیست؛ همین حالا از نسخهٔ داخلی برنامه استفاده می‌شود.", "There is no downloaded version; the app's built-in version is being used right now."))
             return
         }
         confirm(
-            "بازگشت به نسخهٔ داخلی؟",
-            "نسخهٔ دانلودشده پاک می‌شود و تور دوباره با نسخهٔ همراه برنامه کار می‌کند. تور خاموش نمی‌شود و تنظیمات و ویرایش‌های شما می‌ماند؛ هر وقت خواستید دوباره از مخزن می‌گیریدش.",
-            "بازگشت"
+            AppLang.t("بازگشت به نسخهٔ داخلی؟", "Back to the built-in version?"),
+            AppLang.t("نسخهٔ دانلودشده پاک می‌شود و تور دوباره با نسخهٔ همراه برنامه کار می‌کند. تور خاموش نمی‌شود و تنظیمات و ویرایش‌های شما می‌ماند؛ هر وقت خواستید دوباره از مخزن می‌گیریدش.", "The downloaded version is deleted and the tour works again with the version bundled in the app. The tour isn't turned off, and your settings and edits stay; you can download it again from the repository any time."),
+            AppLang.t("بازگشت", "Back")
         ) {
             OnboardingTour.dismissCurrent()
             OnboardingStore.delete(this)
@@ -608,7 +609,7 @@ class OnboardingActivity : AppCompatActivity() {
         val entry = OnboardingStore.effectiveEntry(this, KEY_PREVIEW)
             ?: OnboardingStore.allEntries(this).firstOrNull()
         if (entry == null) {
-            toast("پیامی برای پیش‌نمایش نیست.")
+            toast(AppLang.t("پیامی برای پیش‌نمایش نیست.", "There is no message to preview."))
             return
         }
         OnboardingTour.preview(this, entry)
@@ -616,13 +617,13 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun doResetCounts() {
         OnboardingSettings.resetAllCounts(this)
-        toast("تور از اول شروع می‌شود؛ همهٔ پیام‌ها دوباره نشان داده می‌شوند.")
+        toast(AppLang.t("تور از اول شروع می‌شود؛ همهٔ پیام‌ها دوباره نشان داده می‌شوند.", "The tour starts from the beginning; all messages will be shown again."))
     }
 
     private fun doResetEdits() {
-        confirm("بازنشانی ویرایش‌ها؟", "همهٔ ویرایش‌ها و پیام‌های ساختهٔ خودتان پاک می‌شود و متن‌ها به فایل تور برمی‌گردد.", "بازنشانی") {
+        confirm(AppLang.t("بازنشانی ویرایش‌ها؟", "Reset edits?"), AppLang.t("همهٔ ویرایش‌ها و پیام‌های ساختهٔ خودتان پاک می‌شود و متن‌ها به فایل تور برمی‌گردد.", "All your edits and custom messages are deleted and the texts go back to the tour file."), AppLang.t("بازنشانی", "Reset")) {
             OnboardingSettings.clearAllOverrides(this)
-            toast("ویرایش‌ها پاک شد.")
+            toast(AppLang.t("ویرایش‌ها پاک شد.", "Edits were cleared."))
         }
     }
 
@@ -640,7 +641,7 @@ class OnboardingActivity : AppCompatActivity() {
             val o = r.getOrNull()
             render()
             if (o != null && o.installed) {
-                toast("تور خودکار به نسخهٔ " + OnboardingUi.fa(o.remote.version) + " بروزرسانی شد.")
+                toast(AppLang.t("تور خودکار به نسخهٔ ", "The tour was automatically updated to version ") + OnboardingUi.fa(o.remote.version) + AppLang.t(" بروزرسانی شد.", "."))
             }
         }
     }
@@ -648,31 +649,31 @@ class OnboardingActivity : AppCompatActivity() {
     // ------------------------------------------------------------ بروزرسانی خودکار
 
     private fun autoModeLabel(mode: Int): String = when (mode) {
-        OnboardingSettings.AUTO_NOTIFY -> "فقط اطلاع بده"
-        OnboardingSettings.AUTO_INSTALL -> "نصب خودکار"
-        else -> "خاموش"
+        OnboardingSettings.AUTO_NOTIFY -> AppLang.t("فقط اطلاع بده", "Notify only")
+        OnboardingSettings.AUTO_INSTALL -> AppLang.t("نصب خودکار", "Auto install")
+        else -> AppLang.t("خاموش", "Off")
     }
 
     private fun sourceLabel(tf: TourFile): String =
-        if (tf.source == TourSource.BUNDLED) "نسخهٔ داخلی برنامه" else "نسخهٔ دانلودشده"
+        if (tf.source == TourSource.BUNDLED) AppLang.t("نسخهٔ داخلی برنامه", "The app's built-in version") else AppLang.t("نسخهٔ دانلودشده", "The downloaded version")
 
     private fun pickAutoMode() {
         val labels = arrayOf(
-            "خاموش (فقط دستی)",
-            "فقط اطلاع بده (نسخهٔ جدید را بررسی و نشان بده)",
-            "نصب خودکار (خودش دانلود و نصب کند)"
+            AppLang.t("خاموش (فقط دستی)", "Off (manual only)"),
+            AppLang.t("فقط اطلاع بده (نسخهٔ جدید را بررسی و نشان بده)", "Notify only (check for a new version and show it)"),
+            AppLang.t("نصب خودکار (خودش دانلود و نصب کند)", "Auto install (downloads and installs by itself)")
         )
         var sel = OnboardingSettings.autoMode(this)
         showDialog(
             AlertDialog.Builder(this)
-                .setTitle("بروزرسانی خودکار تور")
+                .setTitle(AppLang.t("بروزرسانی خودکار تور", "Automatic tour updates"))
                 .setSingleChoiceItems(labels, sel) { _, which -> sel = which }
-                .setPositiveButton("ذخیره") { _, _ ->
+                .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                     OnboardingSettings.setAutoMode(this, sel)
                     OnboardingUpdateScheduler.onSettingsChanged(this)
                     render()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         )
     }
 
@@ -680,9 +681,9 @@ class OnboardingActivity : AppCompatActivity() {
         var sel = if (OnboardingSettings.intervalDays(this) == OnboardingSettings.INTERVAL_WEEKLY) 1 else 0
         showDialog(
             AlertDialog.Builder(this)
-                .setTitle("فاصلهٔ بررسی خودکار")
-                .setSingleChoiceItems(arrayOf("روزانه", "هفتگی"), sel) { _, which -> sel = which }
-                .setPositiveButton("ذخیره") { _, _ ->
+                .setTitle(AppLang.t("فاصلهٔ بررسی خودکار", "Automatic check interval"))
+                .setSingleChoiceItems(arrayOf(AppLang.t("روزانه", "Daily"), AppLang.t("هفتگی", "Weekly")), sel) { _, which -> sel = which }
+                .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                     OnboardingSettings.setIntervalDays(
                         this,
                         if (sel == 1) OnboardingSettings.INTERVAL_WEEKLY else OnboardingSettings.INTERVAL_DAILY
@@ -690,12 +691,12 @@ class OnboardingActivity : AppCompatActivity() {
                     OnboardingUpdateScheduler.onSettingsChanged(this)
                     render()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         )
     }
 
     private fun faDateTime(ms: Long): String {
-        if (ms <= 0L) return "هرگز"
+        if (ms <= 0L) return AppLang.t("هرگز", "Never")
         val f = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
         f.timeZone = java.util.TimeZone.getTimeZone("Asia/Tehran")
         return com.example.persianfontkeyboard.TehranTime.faDigits(f.format(java.util.Date(ms)))
@@ -706,36 +707,36 @@ class OnboardingActivity : AppCompatActivity() {
         val tf = OnboardingStore.load(this) ?: return
         val dash = "—"
         val sb = StringBuilder()
-        sb.append("منبع: ").append(sourceLabel(tf)).append('\n')
-        sb.append("نسخه: ").append(OnboardingUi.fa(tf.version)).append(" • ")
-            .append(OnboardingUi.fa(tf.entries.size)).append(" پیام\n")
+        sb.append(AppLang.t("منبع: ", "Source: ")).append(sourceLabel(tf)).append('\n')
+        sb.append(AppLang.t("نسخه: ", "Version: ")).append(OnboardingUi.fa(tf.version)).append(" • ")
+            .append(OnboardingUi.fa(tf.entries.size)).append(AppLang.t(" پیام\n", " messages\n"))
         if (tf.updated.isNotEmpty()) {
-            sb.append("تاریخ نسخه: ").append(com.example.persianfontkeyboard.TehranTime.faDigits(tf.updated)).append('\n')
+            sb.append(AppLang.t("تاریخ نسخه: ", "Version date: ")).append(com.example.persianfontkeyboard.TehranTime.faDigits(tf.updated)).append('\n')
         }
-        sb.append("شناسهٔ نسخه: ").append(tf.revisionId.ifEmpty { dash }).append('\n')
-        sb.append("شناسهٔ فایل: ").append(tf.fileId.ifEmpty { dash }).append('\n')
-        sb.append("هش فایل: ").append(tf.fileHash.take(16)).append("…\n")
+        sb.append(AppLang.t("شناسهٔ نسخه: ", "Version ID: ")).append(tf.revisionId.ifEmpty { dash }).append('\n')
+        sb.append(AppLang.t("شناسهٔ فایل: ", "File ID: ")).append(tf.fileId.ifEmpty { dash }).append('\n')
+        sb.append(AppLang.t("هش فایل: ", "File hash: ")).append(tf.fileHash.take(16)).append("…\n")
         val rv = OnboardingSettings.remoteVersion(this)
-        sb.append("\nآخرین نسخهٔ دیده‌شده در مخزن: ")
-            .append(if (rv == 0) "هنوز بررسی نشده" else OnboardingUi.fa(rv)).append('\n')
-        sb.append("آخرین بررسی: ").append(faDateTime(OnboardingSettings.lastCheckAt(this))).append('\n')
+        sb.append(AppLang.t("\nآخرین نسخهٔ دیده‌شده در مخزن: ", "\nLatest version seen in the repository: "))
+            .append(if (rv == 0) AppLang.t("هنوز بررسی نشده", "Not checked yet") else OnboardingUi.fa(rv)).append('\n')
+        sb.append(AppLang.t("آخرین بررسی: ", "Last check: ")).append(faDateTime(OnboardingSettings.lastCheckAt(this))).append('\n')
         val li = OnboardingSettings.lastInstallAt(this)
-        sb.append("آخرین نصب از مخزن: ").append(faDateTime(li))
+        sb.append(AppLang.t("آخرین نصب از مخزن: ", "Last install from the repository: ")).append(faDateTime(li))
         if (li > 0L) {
-            sb.append(" (نسخهٔ ").append(OnboardingUi.fa(OnboardingSettings.lastInstallVersion(this))).append(")")
-            sb.append(if (OnboardingSettings.lastInstallWasAuto(this)) " • خودکار" else " • دستی")
+            sb.append(AppLang.t(" (نسخهٔ ", " (version ")).append(OnboardingUi.fa(OnboardingSettings.lastInstallVersion(this))).append(")")
+            sb.append(if (OnboardingSettings.lastInstallWasAuto(this)) AppLang.t(" • خودکار", " • automatic") else AppLang.t(" • دستی", " • manual"))
         }
-        sb.append("\nبروزرسانی خودکار: ").append(autoModeLabel(OnboardingSettings.autoMode(this)))
-        if (tf.notes.isNotEmpty()) sb.append("\n\nیادداشت نسخه:\n").append(tf.notes)
-        showMessage("🆔 اطلاعات نسخهٔ تور", sb.toString())
+        sb.append(AppLang.t("\nبروزرسانی خودکار: ", "\nAutomatic updates: ")).append(autoModeLabel(OnboardingSettings.autoMode(this)))
+        if (tf.notes.isNotEmpty()) sb.append(AppLang.t("\n\nیادداشت نسخه:\n", "\n\nVersion notes:\n")).append(tf.notes)
+        showMessage(AppLang.t("🆔 اطلاعات نسخهٔ تور", "🆔 Tour version info"), sb.toString())
     }
 
     // ------------------------------------------------------------ انتخاب مقدارها
 
     private fun pickDuration() {
         pickNumber(
-            "مدت نمایش پیام", 1, 30, OnboardingSettings.MAX_DURATION_SEC,
-            OnboardingSettings.durationSec(this), "بی‌نهایت (تا وقتی خودم ببندم)", "ثانیه"
+            AppLang.t("مدت نمایش پیام", "Message display time"), 1, 30, OnboardingSettings.MAX_DURATION_SEC,
+            OnboardingSettings.durationSec(this), AppLang.t("بی‌نهایت (تا وقتی خودم ببندم)", "Infinite (until I close it myself)"), AppLang.t("ثانیه", "seconds")
         ) {
             OnboardingSettings.setDurationSec(this, it)
             render()
@@ -744,8 +745,8 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun pickCount() {
         pickNumber(
-            "تعداد دفعات نمایش هر پیام", 1, 10, OnboardingSettings.MAX_SHOWS_LIMIT,
-            OnboardingSettings.maxShows(this), "نامحدود", "بار"
+            AppLang.t("تعداد دفعات نمایش هر پیام", "Number of times each message is shown"), 1, 10, OnboardingSettings.MAX_SHOWS_LIMIT,
+            OnboardingSettings.maxShows(this), AppLang.t("نامحدود", "Unlimited"), AppLang.t("بار", "times")
         ) {
             OnboardingSettings.setMaxShows(this, it)
             render()
@@ -756,13 +757,13 @@ class OnboardingActivity : AppCompatActivity() {
         var sel = OnboardingSettings.position(this)
         showDialog(
             AlertDialog.Builder(this)
-                .setTitle("جایگاه پیام")
-                .setSingleChoiceItems(arrayOf("پایین صفحه", "بالای صفحه"), sel) { _, which -> sel = which }
-                .setPositiveButton("ذخیره") { _, _ ->
+                .setTitle(AppLang.t("جایگاه پیام", "Message position"))
+                .setSingleChoiceItems(arrayOf(AppLang.t("پایین صفحه", "Bottom of the screen"), AppLang.t("بالای صفحه", "Top of the screen")), sel) { _, which -> sel = which }
+                .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                     OnboardingSettings.setPosition(this, sel)
                     render()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         )
     }
 
@@ -782,7 +783,7 @@ class OnboardingActivity : AppCompatActivity() {
     ) {
         val lay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setPadding(dp(22), dp(14), dp(22), dp(4))
         }
         var infinite = current == 0
@@ -795,10 +796,10 @@ class OnboardingActivity : AppCompatActivity() {
             progress = value.coerceIn(min, seekMax) - min
         }
         val edit = EditText(this).apply {
-            hint = "یا عدد دلخواه را بنویسید (" + OnboardingUi.fa(min) + " تا " + OnboardingUi.fa(absMax) + ")"
+            hint = AppLang.t("یا عدد دلخواه را بنویسید (", "or type any number (") + OnboardingUi.fa(min) + AppLang.t(" تا ", " to ") + OnboardingUi.fa(absMax) + ")"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine()
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.CENTER_HORIZONTAL
             filters = arrayOf(InputFilter.LengthFilter(6))
             setText(if (infinite) "" else value.toString())
@@ -850,12 +851,12 @@ class OnboardingActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(lay)
-                .setPositiveButton("ذخیره") { _, _ ->
+                .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                     val typed = OnboardingUi.parseInt(edit.text.toString())
                     val v = typed?.coerceIn(min, absMax) ?: value
                     onPick(if (infinite) 0 else v)
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         )
     }
 }

@@ -107,18 +107,18 @@ object SpeakingApp {
         is CustomKeyboardView.KeyModel.Character -> {
             val base = describeChar(model.text)
             when (model.origin) {
-                CustomKeyboardView.KeyModel.Character.Origin.FAVORITE -> "$base، از محبوب‌ها"
-                CustomKeyboardView.KeyModel.Character.Origin.RECENT -> "$base، از اخیر"
+                CustomKeyboardView.KeyModel.Character.Origin.FAVORITE -> AppLang.t("$base، از محبوب‌ها", "$base, from favorites")
+                CustomKeyboardView.KeyModel.Character.Origin.RECENT -> AppLang.t("$base، از اخیر", "$base, from recent")
                 else -> base
             }
         }
         is CustomKeyboardView.KeyModel.Marker -> model.label
         CustomKeyboardView.KeyModel.Blank -> ""
-        CustomKeyboardView.KeyModel.Space -> "فاصله"
-        CustomKeyboardView.KeyModel.Backspace -> "حذف"
-        CustomKeyboardView.KeyModel.Enter -> "خط جدید"
-        CustomKeyboardView.KeyModel.SwitchScriptNext -> "رفتن به دبیرهٔ بعدی"
-        CustomKeyboardView.KeyModel.SwitchScriptPrev -> "رفتن به دبیرهٔ قبلی"
+        CustomKeyboardView.KeyModel.Space -> AppLang.t("فاصله", "Space")
+        CustomKeyboardView.KeyModel.Backspace -> AppLang.t("حذف", "Delete")
+        CustomKeyboardView.KeyModel.Enter -> AppLang.t("خط جدید", "New line")
+        CustomKeyboardView.KeyModel.SwitchScriptNext -> AppLang.t("رفتن به دبیرهٔ بعدی", "Go to the next script")
+        CustomKeyboardView.KeyModel.SwitchScriptPrev -> AppLang.t("رفتن به دبیرهٔ قبلی", "Go to the previous script")
     }
 
     /**
@@ -158,10 +158,10 @@ object SpeakingApp {
                 wordBuffer.setLength(0)
                 if (model === CustomKeyboardView.KeyModel.Space) {
                     if (speakWords(ctx) && word.isNotBlank()) speak(view, word)
-                    else if (speakKeys(ctx)) speak(view, "فاصله")
+                    else if (speakKeys(ctx)) speak(view, AppLang.t("فاصله", "Space"))
                 } else {
-                    if (speakWords(ctx) && word.isNotBlank()) speak(view, "$word، خط جدید")
-                    else if (speakKeys(ctx)) speak(view, "خط جدید")
+                    if (speakWords(ctx) && word.isNotBlank()) speak(view, AppLang.t("$word، خط جدید", "$word, new line"))
+                    else if (speakKeys(ctx)) speak(view, AppLang.t("خط جدید", "New line"))
                 }
             }
             CustomKeyboardView.KeyModel.Backspace -> {
@@ -170,7 +170,7 @@ object SpeakingApp {
                     val cut = wordBuffer.codePointBefore(last)
                     wordBuffer.setLength(last - Character.charCount(cut))
                 }
-                if (speakKeys(ctx)) speak(view, "حذف شد")
+                if (speakKeys(ctx)) speak(view, AppLang.t("حذف شد", "Deleted"))
             }
             else -> Unit
         }
@@ -180,7 +180,7 @@ object SpeakingApp {
     fun onScriptChanged(view: View, scriptName: String, index: Int, total: Int) {
         wordBuffer.setLength(0)
         if (!speakScript(view.context)) return
-        speak(view, "دبیرهٔ $scriptName، ${index + 1} از $total")
+        speak(view, AppLang.t("دبیرهٔ $scriptName، ${index + 1} از $total", "Script $scriptName, ${index + 1} of $total"))
     }
 
     // ───────────────────────── منو ─────────────────────────

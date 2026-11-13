@@ -51,10 +51,10 @@ object AudioExtractor {
             currentSessionId = null
         }
         val rc = session.returnCode
-        if (ReturnCode.isCancel(rc)) throw ExtractException("لغو شد")
+        if (ReturnCode.isCancel(rc)) throw ExtractException(AppLang.t("لغو شد", "Canceled"))
         if (!ReturnCode.isSuccess(rc) || !out.exists() || out.length() < 3200) {
             out.delete()
-            throw ExtractException("از این فیلم صدایی استخراج نشد (فیلم صدا ندارد یا قالبش پشتیبانی نمی‌شود)")
+            throw ExtractException(AppLang.t("از این فیلم صدایی استخراج نشد (فیلم صدا ندارد یا قالبش پشتیبانی نمی‌شود)", "No audio was extracted from this video (it has no sound or its format isn't supported)"))
         }
     }
 

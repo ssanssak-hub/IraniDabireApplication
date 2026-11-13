@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * حافظهٔ یادگیرندهٔ ترجمه (روی دستگاه).
@@ -294,15 +295,15 @@ object TranslationMemory {
         val corrected = s.entries.values.count { it.corrected }
         val glyphs = com.example.persianfontkeyboard.GlyphLearning.stats(ctx)
         fun n(k: String) = s.stats[k] ?: 0
-        "ترجمه‌های ذخیره‌شده: ${s.entries.size}\n" +
-            "اصلاح‌های دستی شما: $corrected\n" +
-            "اصلاح‌های متن تشخیص‌داده‌شده: ${s.ocrFixes.size}\n" +
-            "نمونه‌های شکل نشانه (کتیبه): ${glyphs.first} در ${glyphs.second} دبیره\n\n" +
-            "یافته‌ها به تفکیک منبع:\n" +
-            "• حافظهٔ یادگیرنده: ${n("MEMORY")}\n" +
-            "• دیکشنری آفلاین: ${n("OFFLINE")}\n" +
-            "• دیکشنری آنلاین: ${n("ONLINE")}\n" +
-            "• هوش مصنوعی: ${n("AI")}"
+        AppLang.t("ترجمه‌های ذخیره‌شده: ${s.entries.size}\n", "Saved translations: ${s.entries.size}\n") +
+            AppLang.t("اصلاح‌های دستی شما: $corrected\n", "Your manual corrections: $corrected\n") +
+            AppLang.t("اصلاح‌های متن تشخیص‌داده‌شده: ${s.ocrFixes.size}\n", "Corrections of recognized text: ${s.ocrFixes.size}\n") +
+            AppLang.t("نمونه‌های شکل نشانه (کتیبه): ${glyphs.first} در ${glyphs.second} دبیره\n\n", "Sign-shape samples (inscription): ${glyphs.first} in ${glyphs.second} scripts\n\n") +
+            AppLang.t("یافته‌ها به تفکیک منبع:\n", "Findings by source:\n") +
+            AppLang.t("• حافظهٔ یادگیرنده: ${n("MEMORY")}\n", "• Learning memory: ${n("MEMORY")}\n") +
+            AppLang.t("• دیکشنری آفلاین: ${n("OFFLINE")}\n", "• Offline dictionary: ${n("OFFLINE")}\n") +
+            AppLang.t("• دیکشنری آنلاین: ${n("ONLINE")}\n", "• Online dictionary: ${n("ONLINE")}\n") +
+            AppLang.t("• هوش مصنوعی: ${n("AI")}", "• AI: ${n("AI")}")
     }
 
     fun reset(ctx: Context) {

@@ -7,6 +7,7 @@ import android.util.Base64
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * ذخیرهٔ فایل‌های صوتی دستی واژه‌ها (ضبط‌شده، انتخاب‌شده از حافظه یا ساخته‌شده با موتور گفتار)
@@ -74,7 +75,7 @@ object AudioStore {
             ?: "m4a"
         val tmp = tempFile(c, ext)
         var total = 0L
-        val input = c.contentResolver.openInputStream(uri) ?: throw IOException("فایل خوانده نشد.")
+        val input = c.contentResolver.openInputStream(uri) ?: throw IOException(AppLang.t("فایل خوانده نشد.", "The file couldn't be read."))
         input.use { ins ->
             tmp.outputStream().use { out ->
                 val buf = ByteArray(16 * 1024)
@@ -85,7 +86,7 @@ object AudioStore {
                     if (total > MAX_LOCAL_BYTES) {
                         out.close()
                         tmp.delete()
-                        throw IOException("حجم فایل صوتی بیش از ۳ مگابایت است.")
+                        throw IOException(AppLang.t("حجم فایل صوتی بیش از ۳ مگابایت است.", "The audio file is larger than 3 MB."))
                     }
                     out.write(buf, 0, n)
                 }
@@ -93,7 +94,7 @@ object AudioStore {
         }
         if (durationMs(tmp) <= 0L) {
             tmp.delete()
-            throw IOException("این فایل، صوت معتبری نیست.")
+            throw IOException(AppLang.t("این فایل، صوت معتبری نیست.", "This file isn't valid audio."))
         }
         return tmp
     }

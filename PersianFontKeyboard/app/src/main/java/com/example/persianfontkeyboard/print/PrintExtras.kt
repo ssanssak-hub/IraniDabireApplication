@@ -32,6 +32,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.example.persianfontkeyboard.AppLang
 
 // =====================================================================================
 //  گزارش خطای داخلی (بدون محتوای فایل‌ها)
@@ -55,9 +56,9 @@ object PrintLog {
             sb.append(where)
             if (msg != null) sb.append(" — ").append(msg)
             if (err != null) sb.append(" — ").append(err.javaClass.simpleName).append(": ").append(err.message ?: "")
-            sb.append("\n   دستگاه: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append(" / Android ").append(Build.VERSION.SDK_INT)
+            sb.append(AppLang.t("\n   دستگاه: ", "\n   Device: ")).append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append(" / Android ").append(Build.VERSION.SDK_INT)
             val su = summary(s)
-            if (su.isNotEmpty()) sb.append("\n   تنظیمات: ").append(su)
+            if (su.isNotEmpty()) sb.append(AppLang.t("\n   تنظیمات: ", "\n   Settings: ")).append(su)
             sb.append("\n")
             val f = file(ctx)
             var old = if (f.exists()) f.readText() else ""
@@ -81,13 +82,13 @@ object PrintLog {
 
     fun show(activity: Activity) {
         val text = read(activity)
-        val shown = if (text.isBlank()) "تا حالا خطایی ثبت نشده است." else text.takeLast(3500)
+        val shown = if (text.isBlank()) AppLang.t("تا حالا خطایی ثبت نشده است.", "No error has been recorded so far.") else text.takeLast(3500)
         val b = AlertDialog.Builder(activity)
-            .setTitle("گزارش خطای چاپ")
+            .setTitle(AppLang.t("گزارش خطای چاپ", "Print error report"))
             .setMessage(shown)
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
         if (text.isNotBlank()) {
-            b.setNeutralButton("اشتراک") { _, _ ->
+            b.setNeutralButton(AppLang.t("اشتراک", "Share")) { _, _ ->
                 try {
                     val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file(activity))
                     val i = Intent(Intent.ACTION_SEND).apply {
@@ -95,11 +96,11 @@ object PrintLog {
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    activity.startActivity(Intent.createChooser(i, "اشتراک گزارش خطا"))
+                    activity.startActivity(Intent.createChooser(i, AppLang.t("اشتراک گزارش خطا", "Share error report")))
                 } catch (_: Exception) {
                 }
             }
-            b.setNegativeButton("پاک کردن") { _, _ -> clear(activity) }
+            b.setNegativeButton(AppLang.t("پاک کردن", "Clear")) { _, _ -> clear(activity) }
         }
         b.show()
     }
@@ -249,7 +250,7 @@ object AutoOrient {
             }
         }
         if (bestUp[0] == 0.0 && bestUp[1] == 0.0 && bestUp[2] == 1.0) {
-            return Result(m, "جهت فعلی از نظر بیرون‌زدگی بهترین گزینه است (حدود ${String.format(Locale.US, "%.0f", before[0])} mm² بیرون‌زدگی).")
+            return Result(m, AppLang.t("جهت فعلی از نظر بیرون‌زدگی بهترین گزینه است (حدود ${String.format(Locale.US, "%.0f", before[0])} mm² بیرون‌زدگی).", "The current orientation is the best option in terms of overhang (about ${String.format(Locale.US, "%.0f", before[0])} mm² of overhang)."))
         }
         // پایهٔ راست‌گرد (ex, ey, up)
         val up = bestUp
@@ -268,7 +269,7 @@ object AutoOrient {
             out[i + 2] = (x * up[0] + y * up[1] + z * up[2]).toFloat()
             i += 3
         }
-        val txt = "مدل چرخانده شد: بیرون‌زدگی نیازمند ساپورت از ${String.format(Locale.US, "%.0f", before[0])} به ${String.format(Locale.US, "%.0f", bestOver)} mm² کم شد."
+        val txt = AppLang.t("مدل چرخانده شد: بیرون‌زدگی نیازمند ساپورت از ${String.format(Locale.US, "%.0f", before[0])} به ${String.format(Locale.US, "%.0f", bestOver)} mm² کم شد.", "The model was rotated: overhang needing support dropped from ${String.format(Locale.US, "%.0f", before[0])} to ${String.format(Locale.US, "%.0f", bestOver)} mm².")
         return Result(Mesh(out, m.name), txt)
     }
 }
@@ -307,11 +308,11 @@ object OctoPrintApi {
     }
 
     fun status(url: String, key: String): Pair<OctoStatus?, String?> {
-        if (url.isBlank() || key.isBlank()) return Pair(null, "نشانی یا کلید API وارد نشده است")
+        if (url.isBlank() || key.isBlank()) return Pair(null, AppLang.t("نشانی یا کلید API وارد نشده است", "The address or API key hasn't been entered"))
         return try {
             val (code, body) = get(url, key, "/api/job")
-            if (code == 401 || code == 403) return Pair(null, "کلید API نادرست است")
-            if (code != 200) return Pair(null, "OctoPrint خطا داد: $code")
+            if (code == 401 || code == 403) return Pair(null, AppLang.t("کلید API نادرست است", "The API key is wrong"))
+            if (code != 200) return Pair(null, AppLang.t("OctoPrint خطا داد: $code", "OctoPrint returned an error: $code"))
             val j = JSONObject(body)
             val prog = j.optJSONObject("progress")
             val file = j.optJSONObject("job")?.optJSONObject("file")?.optString("name", "") ?: ""
@@ -336,7 +337,7 @@ object OctoPrintApi {
                 ), null
             )
         } catch (e: Exception) {
-            Pair(null, "اتصال ممکن نشد: ${e.message ?: e.javaClass.simpleName}")
+            Pair(null, AppLang.t("اتصال ممکن نشد: ${e.message ?: e.javaClass.simpleName}", "Connecting wasn't possible: ${e.message ?: e.javaClass.simpleName}"))
         }
     }
 
@@ -346,9 +347,9 @@ object OctoPrintApi {
             val json = if (cmd == "pause") "{\"command\":\"pause\",\"action\":\"toggle\"}" else "{\"command\":\"$cmd\"}"
             val req = Request.Builder().url(base(url) + "/api/job").header("X-Api-Key", key.trim())
                 .post(json.toRequestBody("application/json".toMediaType())).build()
-            client.newCall(req).execute().use { r -> if (r.isSuccessful) null else "OctoPrint خطا داد: ${r.code}" }
+            client.newCall(req).execute().use { r -> if (r.isSuccessful) null else AppLang.t("OctoPrint خطا داد: ${r.code}", "OctoPrint returned an error: ${r.code}") }
         } catch (e: Exception) {
-            "ارسال فرمان ممکن نشد: ${e.message ?: ""}"
+            AppLang.t("ارسال فرمان ممکن نشد: ${e.message ?: ""}", "Sending the command wasn't possible: ${e.message ?: ""}")
         }
     }
 }
@@ -394,7 +395,7 @@ class MiniChartView(ctx: Context) : View(ctx) {
         p.textSize = 11f * resources.displayMetrics.density
         p.color = Color.LTGRAY
         c.drawText(String.format(Locale.US, "%.1f m", fMax / 1000.0), 4f, 22f, p)
-        c.drawText("زمان ←", padL, height - 4f, p)
+        c.drawText(AppLang.t("زمان ←", "Time →"), padL, height - 4f, p)
     }
 }
 
@@ -404,7 +405,7 @@ object OctoMonitor {
         val exec = Executors.newSingleThreadExecutor()
         var running = true
         val d = activity.resources.displayMetrics.density
-        val info = TextView(activity).apply { textSize = 13f; text = "در حال اتصال…" }
+        val info = TextView(activity).apply { textSize = 13f; text = AppLang.t("در حال اتصال…", "Connecting…") }
         val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
         val chart = MiniChartView(activity)
         if (res != null) {
@@ -419,11 +420,11 @@ object OctoMonitor {
             if (res != null) addView(chart, LinearLayout.LayoutParams(-1, (150 * d).toInt()).apply { topMargin = (8 * d).toInt() })
         }
         val dlg = AlertDialog.Builder(activity)
-            .setTitle("وضعیت چاپ OctoPrint")
+            .setTitle(AppLang.t("وضعیت چاپ OctoPrint", "OctoPrint print status"))
             .setView(box)
-            .setPositiveButton("توقف / ادامه", null)
-            .setNeutralButton("لغو چاپ", null)
-            .setNegativeButton("بستن", null)
+            .setPositiveButton(AppLang.t("توقف / ادامه", "Pause / Resume"), null)
+            .setNeutralButton(AppLang.t("لغو چاپ", "Cancel print"), null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
         dlg.setOnDismissListener {
             running = false
@@ -434,9 +435,9 @@ object OctoMonitor {
             exec.execute { val e = OctoPrintApi.command(url, key, "pause"); if (e != null) handler.post { info.text = e } }
         }
         dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            AlertDialog.Builder(activity).setTitle("لغو چاپ؟").setMessage("چاپ در حال انجام متوقف و رها می‌شود.")
-                .setPositiveButton("بله، لغو") { _, _ -> exec.execute { OctoPrintApi.command(url, key, "cancel") } }
-                .setNegativeButton("نه", null).show()
+            AlertDialog.Builder(activity).setTitle(AppLang.t("لغو چاپ؟", "Cancel the print?")).setMessage(AppLang.t("چاپ در حال انجام متوقف و رها می‌شود.", "The print in progress is stopped and abandoned."))
+                .setPositiveButton(AppLang.t("بله، لغو", "Yes, cancel")) { _, _ -> exec.execute { OctoPrintApi.command(url, key, "cancel") } }
+                .setNegativeButton(AppLang.t("نه", "No"), null).show()
         }
         fun fmt(sec: Long): String = String.format(Locale.US, "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
         fun poll() {
@@ -447,16 +448,16 @@ object OctoMonitor {
                     handler.post {
                         if (!running) return@post
                         if (st == null) {
-                            info.text = err ?: "نامشخص"
+                            info.text = err ?: AppLang.t("نامشخص", "Unknown")
                         } else {
                             val sb = StringBuilder()
-                            sb.append("وضعیت: ${st.state}\n")
-                            if (st.file.isNotEmpty()) sb.append("فایل: ${st.file}\n")
-                            sb.append("پیشرفت: ${String.format(Locale.US, "%.1f", st.completion)}٪  ·  گذشته ${fmt(st.elapsedSec)}  ·  مانده ${fmt(st.leftSec)}\n")
-                            if (st.nozzle != null) sb.append("نازل: ${String.format(Locale.US, "%.0f", st.nozzle)}/${String.format(Locale.US, "%.0f", st.nozzleTarget ?: 0.0)}°C")
-                            if (st.bed != null) sb.append("  ·  صفحه: ${String.format(Locale.US, "%.0f", st.bed)}/${String.format(Locale.US, "%.0f", st.bedTarget ?: 0.0)}°C")
-                            if (res != null) sb.append("\nفیلامنت مصرف‌شده تا اینجا: ${String.format(Locale.US, "%.2f", res.filamentMm * st.completion / 100.0 / 1000.0)} از ${String.format(Locale.US, "%.2f", res.filamentMm / 1000.0)} متر")
-                            else if (st.filamentMm > 0.0) sb.append("\nفیلامنت کل: ${String.format(Locale.US, "%.2f", st.filamentMm / 1000.0)} متر")
+                            sb.append(AppLang.t("وضعیت: ${st.state}\n", "Status: ${st.state}\n"))
+                            if (st.file.isNotEmpty()) sb.append(AppLang.t("فایل: ${st.file}\n", "File: ${st.file}\n"))
+                            sb.append(AppLang.t("پیشرفت: ${String.format(Locale.US, "%.1f", st.completion)}٪  ·  گذشته ${fmt(st.elapsedSec)}  ·  مانده ${fmt(st.leftSec)}\n", "Progress: ${String.format(Locale.US, "%.1f", st.completion)}%  ·  elapsed ${fmt(st.elapsedSec)}  ·  remaining ${fmt(st.leftSec)}\n"))
+                            if (st.nozzle != null) sb.append(AppLang.t("نازل: ${String.format(Locale.US, "%.0f", st.nozzle)}/${String.format(Locale.US, "%.0f", st.nozzleTarget ?: 0.0)}°C", "Nozzle: ${String.format(Locale.US, "%.0f", st.nozzle)}/${String.format(Locale.US, "%.0f", st.nozzleTarget ?: 0.0)}°C"))
+                            if (st.bed != null) sb.append(AppLang.t("  ·  صفحه: ${String.format(Locale.US, "%.0f", st.bed)}/${String.format(Locale.US, "%.0f", st.bedTarget ?: 0.0)}°C", "  ·  Bed: ${String.format(Locale.US, "%.0f", st.bed)}/${String.format(Locale.US, "%.0f", st.bedTarget ?: 0.0)}°C"))
+                            if (res != null) sb.append(AppLang.t("\nفیلامنت مصرف‌شده تا اینجا: ${String.format(Locale.US, "%.2f", res.filamentMm * st.completion / 100.0 / 1000.0)} از ${String.format(Locale.US, "%.2f", res.filamentMm / 1000.0)} متر", "\nFilament used so far: ${String.format(Locale.US, "%.2f", res.filamentMm * st.completion / 100.0 / 1000.0)} of ${String.format(Locale.US, "%.2f", res.filamentMm / 1000.0)} m"))
+                            else if (st.filamentMm > 0.0) sb.append(AppLang.t("\nفیلامنت کل: ${String.format(Locale.US, "%.2f", st.filamentMm / 1000.0)} متر", "\nTotal filament: ${String.format(Locale.US, "%.2f", st.filamentMm / 1000.0)} m"))
                             info.text = sb.toString()
                             bar.progress = (st.completion * 10).toInt().coerceIn(0, 1000)
                             chart.setMarker(st.completion / 100.0)

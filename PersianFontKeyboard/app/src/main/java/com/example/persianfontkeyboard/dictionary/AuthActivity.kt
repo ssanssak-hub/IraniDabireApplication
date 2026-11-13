@@ -28,6 +28,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
 import com.google.android.gms.common.api.ApiException
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** ورود (ایمیل/گذرواژه یا گوگل)، ثبت‌نام، بازیابی گذرواژه، صندوق ورودی، پیام به ادمین، خروج و حذف حساب. */
 class AuthActivity : BaseDictActivity() {
@@ -46,7 +47,7 @@ class AuthActivity : BaseDictActivity() {
     private val notifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    override fun screenTitle(): String = "حساب کاربری"
+    override fun screenTitle(): String = AppLang.t("حساب کاربری", "User account")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +70,7 @@ class AuthActivity : BaseDictActivity() {
     // حالت کاربر وارد شده
     // ─────────────────────────────────────────────────────────────
     private fun renderSignedIn() {
-        content.addView(label("وارد شده‌اید", 12f, secondary = true, center = true))
+        content.addView(label(AppLang.t("وارد شده‌اید", "You're signed in"), 12f, secondary = true, center = true))
         content.addView(
             label(AuthRepository.displayName(), 17f, bold = true, center = true),
             lp(6)
@@ -88,14 +89,14 @@ class AuthActivity : BaseDictActivity() {
             }
             if (AuthRepository.isAdmin()) {
                 content.addView(
-                    label("نقش: ادمین", 12.5f, center = true),
+                    label(AppLang.t("نقش: ادمین", "Role: admin"), 12.5f, center = true),
                     lp(8)
                 )
             }
         }
         content.addView(
             label(
-                "واژه‌هایی که برای نمایش عمومی می‌فرستید پس از بررسی ادمین منتشر می‌شوند.",
+                AppLang.t("واژه‌هایی که برای نمایش عمومی می‌فرستید پس از بررسی ادمین منتشر می‌شوند.", "Words you send for public display are published after admin review."),
                 11.5f, secondary = true, center = true
             ),
             lp(10)
@@ -106,26 +107,26 @@ class AuthActivity : BaseDictActivity() {
         content.addView(handleLabel, lp(4))
         lifecycleScope.launch {
             val h = runSafely { ProfileRepository.currentHandle() }.getOrDefault("")
-            if (h.isNotBlank()) handleLabel.text = "آیدی شما: @$h"
+            if (h.isNotBlank()) handleLabel.text = AppLang.t("آیدی شما: @$h", "Your ID: @$h")
         }
-        content.addView(button("👤 پروفایل و آیدی اختصاصی من") {
+        content.addView(button(AppLang.t("👤 پروفایل و آیدی اختصاصی من", "👤 My profile and personal ID")) {
             startActivity(Intent(this, ProfileEditActivity::class.java))
         }, lp(14))
 
         // ─── صندوق ورودی با شمارندهٔ نخوانده‌ها ───
         val uid = AuthRepository.currentUser()?.uid.orEmpty()
-        val inboxBtn = button("📬 صندوق ورودی") {
+        val inboxBtn = button(AppLang.t("📬 صندوق ورودی", "📬 Inbox")) {
             startActivity(Intent(this, InboxActivity::class.java))
         }
         content.addView(inboxBtn, lp(16))
         lifecycleScope.launch {
             val n = runSafely { NotificationRepository.unreadCount(uid) }.getOrNull()
-            if (n != null && n > 0) inboxBtn.text = "📬 صندوق ورودی ($n نخوانده)"
+            if (n != null && n > 0) inboxBtn.text = AppLang.t("📬 صندوق ورودی ($n نخوانده)", "📬 Inbox ($n unread)")
         }
 
         // [[ADMINMSG-BEGIN]]
-        content.addView(button("✉ ارسال پیام به ادمین", filled = false) { composeAdminMessage() }, lp(8))
-        content.addView(button("پیام‌های من به ادمین", filled = false) {
+        content.addView(button(AppLang.t("✉ ارسال پیام به ادمین", "✉ Send a message to admin"), filled = false) { composeAdminMessage() }, lp(8))
+        content.addView(button(AppLang.t("پیام‌های من به ادمین", "My messages to admin"), filled = false) {
             startActivity(Intent(this, MyAdminMessagesActivity::class.java))
         }, lp(8))
         // [[ADMINMSG-END]]
@@ -133,7 +134,7 @@ class AuthActivity : BaseDictActivity() {
         // ─── اعلان‌های همگانی (FCM) ───
         content.addView(
             SwitchCompat(this).apply {
-                text = "دریافت اعلان‌های همگانی برنامه"
+                text = AppLang.t("دریافت اعلان‌های همگانی برنامه", "Receive the app's public notifications")
                 textSize = 12.5f
                 setTextColor(textColor())
                 isChecked = AuthRepository.pushEnabled(this@AuthActivity)
@@ -145,18 +146,18 @@ class AuthActivity : BaseDictActivity() {
             lp(14)
         )
 
-        content.addView(button("خروج از حساب") {
+        content.addView(button(AppLang.t("خروج از حساب", "Sign out")) {
             lifecycleScope.launch {
                 AuthRepository.logout(this@AuthActivity)
                 render()
             }
         }, lp(18))
 
-        content.addView(button("حذف حساب کاربری", filled = false) {
+        content.addView(button(AppLang.t("حذف حساب کاربری", "Delete account"), filled = false) {
             confirmDelete()
         }, lp(8))
 
-        content.addView(button("سیاست حریم خصوصی", filled = false) {
+        content.addView(button(AppLang.t("سیاست حریم خصوصی", "Privacy policy"), filled = false) {
             startActivity(Intent(this, PrivacyPolicyActivity::class.java))
         }, lp(8))
     }
@@ -166,14 +167,14 @@ class AuthActivity : BaseDictActivity() {
     // ─────────────────────────────────────────────────────────────
     private fun renderForm() {
         content.addView(
-            label(if (registerMode) "ثبت‌نام" else "ورود", 18f, bold = true, center = true)
+            label(if (registerMode) AppLang.t("ثبت‌نام", "Sign up") else AppLang.t("ورود", "Sign in"), 18f, bold = true, center = true)
         )
 
-        val nameBox = input("نام نمایشی")
-        val emailBox = input("ایمیل").apply {
+        val nameBox = input(AppLang.t("نام نمایشی", "Display name"))
+        val emailBox = input(AppLang.t("ایمیل", "Email")).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         }
-        val passBox = input("گذرواژه (دست‌کم ۶ نویسه)").apply {
+        val passBox = input(AppLang.t("گذرواژه (دست‌کم ۶ نویسه)", "Password (at least 6 characters)")).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
 
@@ -187,9 +188,9 @@ class AuthActivity : BaseDictActivity() {
             setTextColor(textColor())
             movementMethod = LinkMovementMethod.getInstance()
 
-            val full = "با سیاست حریم خصوصی موافقم"
+            val full = AppLang.t("با سیاست حریم خصوصی موافقم", "I agree to the privacy policy")
             val sp = SpannableString(full)
-            val target = "سیاست حریم خصوصی"
+            val target = AppLang.t("سیاست حریم خصوصی", "Privacy policy")
             val start = full.indexOf(target)
             if (start >= 0) {
                 val end = start + target.length
@@ -212,28 +213,28 @@ class AuthActivity : BaseDictActivity() {
         }
         if (registerMode) content.addView(agree, lp(10))
 
-        content.addView(button("سیاست حریم خصوصی را بخوانید", filled = false) {
+        content.addView(button(AppLang.t("سیاست حریم خصوصی را بخوانید", "Read the privacy policy"), filled = false) {
             startActivity(Intent(this, PrivacyPolicyActivity::class.java))
         }, lp(4))
 
-        content.addView(button(if (registerMode) "ساخت حساب" else "ورود") {
+        content.addView(button(if (registerMode) AppLang.t("ساخت حساب", "Create account") else AppLang.t("ورود", "Sign in")) {
             if (registerMode && !agree.isChecked) {
-                toast("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.")
+                toast(AppLang.t("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.", "To create an account you must accept the privacy policy."))
             } else {
                 submit(nameBox, emailBox, passBox)
             }
         }, lp(14))
 
-        content.addView(button("ورود با گوگل", filled = false) {
+        content.addView(button(AppLang.t("ورود با گوگل", "Sign in with Google"), filled = false) {
             if (registerMode && !agree.isChecked) {
-                toast("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.")
+                toast(AppLang.t("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.", "To create an account you must accept the privacy policy."))
             } else {
                 startGoogleSignIn()
             }
         }, lp(8))
 
         content.addView(
-            button(if (registerMode) "حساب دارم؛ ورود" else "حساب ندارم؛ ثبت‌نام", filled = false) {
+            button(if (registerMode) AppLang.t("حساب دارم؛ ورود", "I have an account; sign in") else AppLang.t("حساب ندارم؛ ثبت‌نام", "I don't have an account; sign up"), filled = false) {
                 registerMode = !registerMode
                 render()
             },
@@ -241,15 +242,15 @@ class AuthActivity : BaseDictActivity() {
         )
 
         if (!registerMode) {
-            content.addView(button("فراموشی گذرواژه", filled = false) {
+            content.addView(button(AppLang.t("فراموشی گذرواژه", "Forgot password"), filled = false) {
                 val email = emailBox.text.toString().trim()
                 if (email.isEmpty()) {
-                    emailBox.error = "ایمیل را بنویسید"
+                    emailBox.error = AppLang.t("ایمیل را بنویسید", "Write the email")
                 } else {
                     lifecycleScope.launch {
                         runSafely { AuthRepository.resetPassword(email) }
                             .onSuccess {
-                                toast("اگر حسابی با این ایمیل ثبت کرده باشید، پیوند بازیابی گذرواژه برایتان ارسال شد .")
+                                toast(AppLang.t("اگر حسابی با این ایمیل ثبت کرده باشید، پیوند بازیابی گذرواژه برایتان ارسال شد .", "If you've registered an account with this email, a password recovery link has been sent."))
                             }
                             .onFailure { toast(friendlyError(it)) }
                     }
@@ -260,8 +261,8 @@ class AuthActivity : BaseDictActivity() {
         // ─── توضیح: بدون ورود هم می‌توان از واژگان استفاده کرد ───
         content.addView(
             label(
-                "برای جستجو و استفاده از واژگان لازم نیست وارد شوید؛ " +
-                "ورود فقط برای ارسال واژه به فضای عمومی است.",
+                AppLang.t("برای جستجو و استفاده از واژگان لازم نیست وارد شوید؛ ", "You don't need to sign in to search and use words; ") +
+                AppLang.t("ورود فقط برای ارسال واژه به فضای عمومی است.", "signing in is only for sending words to the public space."),
                 11f, secondary = true, center = true
             ),
             lp(14)
@@ -270,14 +271,14 @@ class AuthActivity : BaseDictActivity() {
         // ─── توضیح جداگانه: نیاز به فیلترشکن برای ثبت گذرواژه نو ───
         content.addView(
             label(
-                "ممکن است برای ثبت گذرواژه جدید در فراموشی گذرواژه نیاز به روشن بودن فیلترشکن داشته باشید.",
+                AppLang.t("ممکن است برای ثبت گذرواژه جدید در فراموشی گذرواژه نیاز به روشن بودن فیلترشکن داشته باشید.", "You may need a VPN to be on to set a new password in “Forgot password”."),
                 11f, secondary = true, center = true
             ),
             lp(4)
         )
         content.addView(
             label(
-                "برای ورود با گوگل ، ورود دستی / حساب ندارم، ثبت نام و فراموشی رمز و ارسال دیکشنری به مخزن اپلیکیشن و ... نیاز به روشن بودن فیلترشکن دارید.",
+                AppLang.t("برای ورود با گوگل ، ورود دستی / حساب ندارم، ثبت نام و فراموشی رمز و ارسال دیکشنری به مخزن اپلیکیشن و ... نیاز به روشن بودن فیلترشکن دارید.", "For signing in with Google, manual sign-in / sign-up, password reset, and sending a dictionary to the app repository and so on, a VPN must be on."),
                 11f, secondary = true, center = true
             ),
             lp(4)
@@ -293,9 +294,9 @@ class AuthActivity : BaseDictActivity() {
         val pass = passBox.text.toString()
         val name = nameBox.text.toString().trim()
 
-        if (email.isEmpty()) { emailBox.error = "ایمیل را بنویسید"; return }
-        if (pass.length < 6) { passBox.error = "دست‌کم ۶ نویسه"; return }
-        if (registerMode && name.isEmpty()) { nameBox.error = "نام را بنویسید"; return }
+        if (email.isEmpty()) { emailBox.error = AppLang.t("ایمیل را بنویسید", "Write the email"); return }
+        if (pass.length < 6) { passBox.error = AppLang.t("دست‌کم ۶ نویسه", "At least 6 characters"); return }
+        if (registerMode && name.isEmpty()) { nameBox.error = AppLang.t("نام را بنویسید", "Write the name"); return }
 
         busy = true
         lifecycleScope.launch {
@@ -305,7 +306,7 @@ class AuthActivity : BaseDictActivity() {
             }
             busy = false
             r.onSuccess {
-                afterLogin(if (registerMode) "حساب ساخته شد" else "وارد شدید")
+                afterLogin(if (registerMode) AppLang.t("حساب ساخته شد", "Account created") else AppLang.t("وارد شدید", "You're signed in"))
             }.onFailure { toast(friendlyError(it)) }
         }
     }
@@ -350,7 +351,7 @@ class AuthActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val r = runSafely { AuthRepository.signInWithGoogle(account) }
             busy = false
-            r.onSuccess { afterLogin("با حساب گوگل وارد شدید") }
+            r.onSuccess { afterLogin(AppLang.t("با حساب گوگل وارد شدید", "You signed in with a Google account")) }
                 .onFailure { toast(friendlyError(it)) }
         }
     }
@@ -360,32 +361,32 @@ class AuthActivity : BaseDictActivity() {
     // پیام مستقیم به ادمین
     // ─────────────────────────────────────────────────────────────
     private fun composeAdminMessage() {
-        val box = input("پیام شما به ادمین (حداکثر ۱۰۰۰ نویسه)", 3)
+        val box = input(AppLang.t("پیام شما به ادمین (حداکثر ۱۰۰۰ نویسه)", "Your message to admin (at most 1000 characters)"), 3)
         val wrap = FrameLayout(this).apply {
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(box)
         }
         AlertDialog.Builder(this)
-            .setTitle("پیام به ادمین")
+            .setTitle(AppLang.t("پیام به ادمین", "Message to admin"))
             .setView(wrap)
-            .setPositiveButton("ارسال") { _, _ ->
+            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
                 val t = box.text.toString().trim()
                 if (t.isEmpty()) {
-                    toast("متن پیام خالی است.")
+                    toast(AppLang.t("متن پیام خالی است.", "The message text is empty."))
                 } else {
                     lifecycleScope.launch {
                         runSafely { AdminMessages.send(t) }
                             .onSuccess {
                                 toast(
-                                    if (it) "پیام شما برای ادمین ارسال شد."
-                                    else "اینترنت ضعیف است؛ پیام با برقراری اینترنت خودکار ارسال می‌شود."
+                                    if (it) AppLang.t("پیام شما برای ادمین ارسال شد.", "Your message was sent to the admin.")
+                                    else AppLang.t("اینترنت ضعیف است؛ پیام با برقراری اینترنت خودکار ارسال می‌شود.", "The internet is weak; the message is sent automatically when the internet is connected.")
                                 )
                             }
                             .onFailure { toast(friendlyError(it)) }
                     }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -396,21 +397,21 @@ class AuthActivity : BaseDictActivity() {
     // ─────────────────────────────────────────────────────────────
     private fun confirmDelete() {
         AlertDialog.Builder(this)
-            .setTitle("حذف حساب")
+            .setTitle(AppLang.t("حذف حساب", "Delete account"))
             .setMessage(
-                "حساب و اطلاعات کاربری شما حذف می‌شود. این کار برگشت‌پذیر نیست. ادامه می‌دهید؟"
+                AppLang.t("حساب و اطلاعات کاربری شما حذف می‌شود. این کار برگشت‌پذیر نیست. ادامه می‌دهید؟", "Your account and user information will be deleted. This can't be undone. Continue?")
             )
-            .setPositiveButton("حذف") { _, _ ->
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { AuthRepository.deleteAccount() }
                         .onSuccess {
-                            toast("حساب حذف شد")
+                            toast(AppLang.t("حساب حذف شد", "Account deleted"))
                             render()
                         }
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

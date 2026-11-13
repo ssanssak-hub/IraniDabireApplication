@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import com.example.persianfontkeyboard.AppLang
 
 /** متادیتای یک فایل یادگیری در مخزن عمومی (سند Firestore: learningFiles/{id}). */
 data class LearningFile(
@@ -63,12 +64,12 @@ object LearningCloud {
     const val WORKER_URL: String = GithubConfig.WORKER_URL
 
     private const val WORKER_HINT =
-        "\n(اگر Worker یادگیری را هنوز منتشر نکرده‌اید، فایل cloudflare-worker/learning-worker.js را در Cloudflare منتشر کنید.)"
+        AppLang.t("\n(اگر Worker یادگیری را هنوز منتشر نکرده‌اید، فایل cloudflare-worker/learning-worker.js را در Cloudflare منتشر کنید.)", "\n(If you haven't published the learning Worker yet, publish the file cloudflare-worker/learning-worker.js on Cloudflare.)")
 
     private suspend fun idToken(): String {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         return user.getIdToken(false).await().token
-            ?: throw IllegalStateException("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.")
+            ?: throw IllegalStateException(AppLang.t("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.", "The sign-in token wasn't received; sign in again."))
     }
 
     private suspend fun call(action: String, fill: JsonObject.() -> Unit): JsonObject {
@@ -97,8 +98,8 @@ object LearningCloud {
                 if (json != null && code in 200..299 && json.get("success")?.asBoolean == true) return@withContext json
 
                 val msg = json?.get("message")?.takeIf { !it.isJsonNull }?.asString
-                val outdated = json == null || msg == null || msg.contains("عملیات ناشناخته")
-                throw WorkerException((msg ?: "پاسخ سرور: $code") + if (outdated) WORKER_HINT else "", code)
+                val outdated = json == null || msg == null || msg.contains(AppLang.t("عملیات ناشناخته", "Unknown operation"))
+                throw WorkerException((msg ?: AppLang.t("پاسخ سرور: $code", "Server response: $code")) + if (outdated) WORKER_HINT else "", code)
             } finally {
                 conn.disconnect()
             }
@@ -117,8 +118,8 @@ object LearningCloud {
         if (n > LearningExchange.MAX_BYTES) {
             val mb = LearningExchange.MAX_BYTES / (1024 * 1024)
             throw IllegalStateException(
-                "حجم فایل یادگیری ${"%.1f".format(n / (1024.0 * 1024.0))} مگابایت است و از سقف $mb مگابایت بیشتر است. " +
-                    "برای کم‌کردن حجم، بخشی از ترجمه‌ها یا نمونه‌های این خط را پاک کنید و دوباره تلاش کنید."
+                AppLang.t("حجم فایل یادگیری ${"%.1f".format(n / (1024.0 * 1024.0))} مگابایت است و از سقف $mb مگابایت بیشتر است. ", "The learning file is ${"%.1f".format(n / (1024.0 * 1024.0))} MB and exceeds the $mb MB limit. ") +
+                    AppLang.t("برای کم‌کردن حجم، بخشی از ترجمه‌ها یا نمونه‌های این خط را پاک کنید و دوباره تلاش کنید.", "To reduce the size, delete some of this script's translations or samples and try again.")
             )
         }
     }
@@ -254,7 +255,7 @@ object LearningCloud {
     suspend fun download(f: LearningFile): String = withContext(Dispatchers.IO) {
         // نام درست پوشه learningdatafiles است؛ پوشهٔ قدیمیِ (غلط‌املایی) learningddatafiles فقط برای فایل‌هایی که پیشتر آپلود شده‌اند پذیرفته می‌شود.
         if (!f.path.startsWith("learningdatafiles/") && !f.path.startsWith("learningddatafiles/")) {
-            throw IllegalStateException("مسیر فایل نامعتبر است.")
+            throw IllegalStateException(AppLang.t("مسیر فایل نامعتبر است.", "The file path isn't valid."))
         }
         // پارامتر نسخه/هش: کش قدیمیِ CDN گیت‌هاب را دور می‌زند
         val url = f.rawUrl + "?v=${f.version}-${f.sha256.take(8)}"
@@ -262,7 +263,7 @@ object LearningCloud {
         val bytes = try {
             conn.connectTimeout = 20000
             conn.readTimeout = 60000
-            if (conn.responseCode != 200) throw java.io.IOException("دانلود ناموفق بود (کد ${conn.responseCode}).")
+            if (conn.responseCode != 200) throw java.io.IOException(AppLang.t("دانلود ناموفق بود (کد ${conn.responseCode}).", "Download failed (code ${conn.responseCode})."))
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(16 * 1024)
             conn.inputStream.use { input ->
@@ -270,7 +271,7 @@ object LearningCloud {
                     val n = input.read(buf)
                     if (n < 0) break
                     out.write(buf, 0, n)
-                    if (out.size() > MAX_DOWNLOAD_BYTES) throw java.io.IOException("فایل بزرگ‌تر از حد مجاز است.")
+                    if (out.size() > MAX_DOWNLOAD_BYTES) throw java.io.IOException(AppLang.t("فایل بزرگ‌تر از حد مجاز است.", "The file is larger than allowed."))
                 }
             }
             out.toByteArray()
@@ -280,7 +281,7 @@ object LearningCloud {
         val hex = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         if (!hex.equals(f.sha256, ignoreCase = true)) {
             throw IllegalStateException(
-                "محتوای فایل با هشِ ثبت‌شده نمی‌خواند؛ رد شد. اگر مالک تازه آن را به‌روز کرده، چند دقیقه بعد دوباره تلاش کنید."
+                AppLang.t("محتوای فایل با هشِ ثبت‌شده نمی‌خواند؛ رد شد. اگر مالک تازه آن را به‌روز کرده، چند دقیقه بعد دوباره تلاش کنید.", "The file content doesn't match the recorded hash; rejected. If the owner has just updated it, try again in a few minutes.")
             )
         }
         String(bytes, Charsets.UTF_8)

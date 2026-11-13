@@ -42,21 +42,21 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
             setPadding(16, 12, 16, 12)
         }
         val title = TextView(this).apply {
-            text = if (receivedOnly) "عکس‌های دریافتی من" else "عکس‌ها و استیکرهای ساخته‌شده"
+            text = if (receivedOnly) AppLang.t("عکس‌های دریافتی من", "My received images") else AppLang.t("عکس‌ها و استیکرهای ساخته‌شده", "Created images and stickers")
             textSize = 20f
             setPadding(0, 8, 0, 12)
         }
         root.addView(title)
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         nav.addView(Button(this).apply {
-            text = "ساخته‌شده‌های من"
+            text = AppLang.t("ساخته‌شده‌های من", "My creations")
             setOnClickListener {
                 startActivity(Intent(this@ImageStudioLibraryActivity, ImageStudioLibraryActivity::class.java))
                 finish()
             }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         nav.addView(Button(this).apply {
-            text = "دریافتی‌های من"
+            text = AppLang.t("دریافتی‌های من", "My received")
             setOnClickListener {
                 startActivity(Intent(this@ImageStudioLibraryActivity, ImageStudioLibraryActivity::class.java)
                     .putExtra(EXTRA_RECEIVED, true))
@@ -105,7 +105,7 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
         val files = outputFiles()
         if (files.isEmpty()) {
             listRoot.addView(TextView(this).apply {
-                text = if (receivedOnly) "هنوز عکسی دریافت نکرده‌اید." else "هنوز عکس یا استیکری نساخته‌اید."
+                text = if (receivedOnly) AppLang.t("هنوز عکسی دریافت نکرده‌اید.", "You haven't received any image yet.") else AppLang.t("هنوز عکس یا استیکری نساخته‌اید.", "You haven't made any image or sticker yet.")
                 textSize = 16f
                 gravity = Gravity.CENTER
                 setPadding(12, 36, 12, 36)
@@ -128,26 +128,26 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
             column.addView(TextView(this).apply { text = file.name; textSize = 12f })
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(Button(this@ImageStudioLibraryActivity).apply {
-                text = "مشاهده"
+                text = AppLang.t("مشاهده", "View")
                 setOnClickListener { openFile(file) }
             })
             actions.addView(Button(this@ImageStudioLibraryActivity).apply {
-                text = "اشتراک"
+                text = AppLang.t("اشتراک", "Share")
                 setOnClickListener { shareFile(file) }
             })
             if (!receivedOnly) actions.addView(Button(this@ImageStudioLibraryActivity).apply {
-                text = "ارسال"
+                text = AppLang.t("ارسال", "Send")
                 setOnClickListener { sendToReceived(file) }
             })
             actions.addView(Button(this@ImageStudioLibraryActivity).apply {
-                text = "حذف"
+                text = AppLang.t("حذف", "Delete")
                 setOnClickListener {
                     AlertDialog.Builder(this@ImageStudioLibraryActivity)
-                        .setMessage("این فایل حذف شود؟")
-                        .setNegativeButton("انصراف", null)
-                        .setPositiveButton("حذف") { _, _ ->
+                        .setMessage(AppLang.t("این فایل حذف شود؟", "Delete this file?"))
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                        .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                             if (file.delete()) refreshList()
-                            else Toast.makeText(this@ImageStudioLibraryActivity, "حذف فایل ناموفق بود", Toast.LENGTH_SHORT).show()
+                            else Toast.makeText(this@ImageStudioLibraryActivity, AppLang.t("حذف فایل ناموفق بود", "Deleting the file failed"), Toast.LENGTH_SHORT).show()
                         }.show()
                 }
             })
@@ -167,7 +167,7 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } catch (e: Exception) {
-            Toast.makeText(this, "نمایشگر مناسبی پیدا نشد: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("نمایشگر مناسبی پیدا نشد: ${e.message}", "No suitable viewer was found: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -178,16 +178,16 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
                 type = if (file.extension.equals("webp", true)) "image/webp" else "image/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }, "اشتراک‌گذاری تصویر"))
+            }, AppLang.t("اشتراک‌گذاری تصویر", "Share image")))
         } catch (e: Exception) {
-            Toast.makeText(this, "اشتراک‌گذاری ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("اشتراک‌گذاری ناموفق بود: ${e.message}", "Sharing failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun sendToReceived(source: File) {
         try {
             val dir = receivedDir(this)
-            if (!dir.exists() && !dir.mkdirs()) error("ساخت پوشه ناموفق بود")
+            if (!dir.exists() && !dir.mkdirs()) error(AppLang.t("ساخت پوشه ناموفق بود", "Creating the folder failed"))
             var target = File(dir, source.name)
             var i = 1
             while (target.exists()) {
@@ -197,9 +197,9 @@ class ImageStudioLibraryActivity : AppCompatActivity() {
             FileInputStream(source).use { input ->
                 FileOutputStream(target).use { output -> input.copyTo(output) }
             }
-            Toast.makeText(this, "به عکس‌های دریافتی من ارسال شد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("به عکس‌های دریافتی من ارسال شد", "Sent to my received images"), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "ارسال ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("ارسال ناموفق بود: ${e.message}", "Sending failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 

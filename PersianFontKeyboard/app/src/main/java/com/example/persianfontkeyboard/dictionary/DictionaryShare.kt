@@ -14,6 +14,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * اشتراک‌گذاری پیشرفتهٔ یک دیکشنری با Share Intent: فایل JSON (قابل ورود مستقیم در اپ گیرنده)،
@@ -27,11 +28,11 @@ object DictionaryShare {
     const val FMT_SQLITE = "sqlite"
 
     val FORMAT_TITLES = listOf(
-        FMT_JSON to "فایل JSON (کامل؛ با «باز کردن با» در اپ گیرنده وارد می‌شود)",
-        FMT_CSV to "فایل CSV (اکسل و Google Sheets)",
-        FMT_PDF to "فایل PDF (برای چاپ و مطالعه)",
-        FMT_SQLITE to "فایل SQLite (برای ابزارهای پایگاه‌داده)",
-        FMT_TEXT to "متن ساده (فهرست واژه‌ها در پیام)"
+        FMT_JSON to AppLang.t("فایل JSON (کامل؛ با «باز کردن با» در اپ گیرنده وارد می‌شود)", "JSON file (complete; imported with “Open with” in the receiving app)"),
+        FMT_CSV to AppLang.t("فایل CSV (اکسل و Google Sheets)", "CSV file (Excel and Google Sheets)"),
+        FMT_PDF to AppLang.t("فایل PDF (برای چاپ و مطالعه)", "PDF file (for printing and reading)"),
+        FMT_SQLITE to AppLang.t("فایل SQLite (برای ابزارهای پایگاه‌داده)", "SQLite file (for database tools)"),
+        FMT_TEXT to AppLang.t("متن ساده (فهرست واژه‌ها در پیام)", "Plain text (word list in the message)")
     )
 
     private const val MAX_TEXT_WORDS = 150
@@ -41,8 +42,8 @@ object DictionaryShare {
 
     fun textSummary(d: DictionaryEntity, words: List<WordEntity>): String {
         val sb = StringBuilder()
-        val lang = if (d.language == "multi") "چندزبانه" else LanguageCatalog.displayName(d.language)
-        sb.append("📚 «${d.name}» — ${words.size} واژه")
+        val lang = if (d.language == "multi") AppLang.t("چندزبانه", "Multilingual") else LanguageCatalog.displayName(d.language)
+        sb.append(AppLang.t("📚 «${d.name}» — ${words.size} واژه", "📚 “${d.name}” — ${words.size} words"))
         if (lang.isNotBlank()) sb.append(" ($lang)")
         sb.append('\n')
         if (d.description.isNotBlank()) sb.append(d.description).append('\n')
@@ -59,8 +60,8 @@ object DictionaryShare {
             sb.append(line)
             shown++
         }
-        if (shown < words.size) sb.append("\n… و ${words.size - shown} واژهٔ دیگر (برای فهرست کامل فایل JSON یا PDF را بفرستید)\n")
-        sb.append("\nساخته‌شده با اپ «دبیره ایرانی» — فرهنگ واژگان")
+        if (shown < words.size) sb.append(AppLang.t("\n… و ${words.size - shown} واژهٔ دیگر (برای فهرست کامل فایل JSON یا PDF را بفرستید)\n", "\n… and ${words.size - shown} more words (send the JSON or PDF file for the full list)\n"))
+        sb.append(AppLang.t("\nساخته‌شده با اپ «دبیره ایرانی» — فرهنگ واژگان", "\nMade with the “Iranian Script” app — Dictionary"))
         return sb.toString()
     }
 
@@ -110,7 +111,7 @@ object DictionaryShare {
         audioMode: AudioMode = AudioMode.EMBEDDED
     ): Intent {
         val words = repo.wordsOf(d.id)
-        if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
+        if (words.isEmpty()) throw IllegalStateException(AppLang.t("دیکشنری خالی است.", "The dictionary is empty."))
         val uris = makeFiles(c, repo, d, formats - FMT_TEXT, audioMode)
         val text = if (FMT_TEXT in formats) textSummary(d, words) else null
 
@@ -131,13 +132,13 @@ object DictionaryShare {
             }
         }
         if (text != null) intent.putExtra(Intent.EXTRA_TEXT, text)
-        intent.putExtra(Intent.EXTRA_SUBJECT, "دیکشنری «${d.name}»")
+        intent.putExtra(Intent.EXTRA_SUBJECT, AppLang.t("دیکشنری «${d.name}»", "Dictionary “${d.name}”"))
         if (uris.isNotEmpty()) {
             val clip = ClipData.newRawUri("dictionary", uris[0])
             for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
             intent.clipData = clip
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Intent.createChooser(intent, "اشتراک‌گذاری «${d.name}»")
+        return Intent.createChooser(intent, AppLang.t("اشتراک‌گذاری «${d.name}»", "Share “${d.name}”"))
     }
 }

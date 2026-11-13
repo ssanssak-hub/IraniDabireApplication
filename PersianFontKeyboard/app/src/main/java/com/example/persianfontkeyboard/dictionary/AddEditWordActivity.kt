@@ -40,6 +40,7 @@ import com.example.persianfontkeyboard.handwriting.WordOverrides
 import kotlinx.coroutines.launch
 import java.util.UUID
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** فرم افزودن / ویرایش واژه (فیلدهای اجباری و اختیاری مطابق سند). */
 class AddEditWordActivity : BaseDictActivity() {
@@ -98,7 +99,7 @@ class AddEditWordActivity : BaseDictActivity() {
             val path = r.data?.getStringExtra(FreeDesignActivity.EXTRA_PROJECT)
             if (r.resultCode == RESULT_OK && path != null) {
                 val s = HandwritingCodec.fromProjectDir(File(path))
-                if (s == null) toast("در این طراحی ضربهٔ قلمی پیدا نشد.") else setHandwriting(s)
+                if (s == null) toast(AppLang.t("در این طراحی ضربهٔ قلمی پیدا نشد.", "No pen stroke was found in this design.")) else setHandwriting(s)
             }
         }
 
@@ -131,7 +132,7 @@ class AddEditWordActivity : BaseDictActivity() {
     private val micPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) startRecording()
-            else toast("بدون اجازهٔ میکروفون نمی‌توان ضبط کرد؛ می‌توانید فایل صوتی انتخاب کنید.")
+            else toast(AppLang.t("بدون اجازهٔ میکروفون نمی‌توان ضبط کرد؛ می‌توانید فایل صوتی انتخاب کنید.", "Recording isn't possible without microphone permission; you can choose an audio file."))
         }
     private val pickAudio =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -152,7 +153,7 @@ class AddEditWordActivity : BaseDictActivity() {
     private var selectedScript: AncientScript? = null
 
     override fun screenTitle(): String =
-        if (intent.hasExtra(EXTRA_WORD_ID)) "ویرایش واژه" else "افزودن واژه"
+        if (intent.hasExtra(EXTRA_WORD_ID)) AppLang.t("ویرایش واژه", "Edit word") else AppLang.t("افزودن واژه", "Add word")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -174,36 +175,36 @@ class AddEditWordActivity : BaseDictActivity() {
 
         dictSpinner = spinner(listOf("…"))
         langSpinner = spinner(languageLabels())
-        posSpinner = spinner(listOf("— نامشخص —") + PartsOfSpeech.all)
+        posSpinner = spinner(listOf(AppLang.t("— نامشخص —", "— Unknown —")) + PartsOfSpeech.all)
 
-        termBox = input("واژه به خط اصلی (اجباری)").apply { textSize = 22f; typeface = glyphTypeface }
-        farsiBox = input("ترجمهٔ فارسی (اجباری)")
-        englishBox = input("ترجمهٔ انگلیسی")
-        phoneticBox = input("آوانگاری (مثلاً adam)")
-        scriptBox = scriptCombo("دبیره (خط) — از فهرست انتخاب کنید یا خط تازه بنویسید")
-        etymologyBox = input("ریشه‌شناسی")
-        notesBox = input("یادداشت", 2)
-        examplesBox = input("مثال‌ها (هر مثال در یک خط)", 3)
-        synonymsBox = input("مترادف‌ها (با ویرگول جدا کنید)")
-        antonymsBox = input("متضادها (با ویرگول جدا کنید)")
-        tagsBox = input("برچسب‌ها (با ویرگول جدا کنید)")
-        keywordsBox = input("کلمات کلیدی اضافهٔ جستجو (اختیاری)")
-        audioBox = input("نشانی فایل صوتی تلفظ (https، اختیاری)")
-        imageBox = input("نشانی تصویر مرتبط (https، اختیاری)")
+        termBox = input(AppLang.t("واژه به خط اصلی (اجباری)", "Word in the original script (required)")).apply { textSize = 22f; typeface = glyphTypeface }
+        farsiBox = input(AppLang.t("ترجمهٔ فارسی (اجباری)", "Persian translation (required)"))
+        englishBox = input(AppLang.t("ترجمهٔ انگلیسی", "English translation"))
+        phoneticBox = input(AppLang.t("آوانگاری (مثلاً adam)", "Transcription (for example adam)"))
+        scriptBox = scriptCombo(AppLang.t("دبیره (خط) — از فهرست انتخاب کنید یا خط تازه بنویسید", "Script — choose from the list or write a new one"))
+        etymologyBox = input(AppLang.t("ریشه‌شناسی", "Etymology"))
+        notesBox = input(AppLang.t("یادداشت", "Note"), 2)
+        examplesBox = input(AppLang.t("مثال‌ها (هر مثال در یک خط)", "Examples (one example per line)"), 3)
+        synonymsBox = input(AppLang.t("مترادف‌ها (با ویرگول جدا کنید)", "Synonyms (separate with commas)"))
+        antonymsBox = input(AppLang.t("متضادها (با ویرگول جدا کنید)", "Antonyms (separate with commas)"))
+        tagsBox = input(AppLang.t("برچسب‌ها (با ویرگول جدا کنید)", "Tags (separate with commas)"))
+        keywordsBox = input(AppLang.t("کلمات کلیدی اضافهٔ جستجو (اختیاری)", "Extra search keywords (optional)"))
+        audioBox = input(AppLang.t("نشانی فایل صوتی تلفظ (https، اختیاری)", "Pronunciation audio file address (https, optional)"))
+        imageBox = input(AppLang.t("نشانی تصویر مرتبط (https، اختیاری)", "Related image address (https, optional)"))
         // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه نمایش داده می‌شود
-        iranianBox = input("نگارش با دبیرهٔ ایرانی (اختیاری)").apply { textSize = 22f; typeface = glyphTypeface }
+        iranianBox = input(AppLang.t("نگارش با دبیرهٔ ایرانی (اختیاری)", "Writing in Iranian script (optional)")).apply { textSize = 22f; typeface = glyphTypeface }
         // لاتین، عربی و واج‌نویسی: با فونت پیش‌فرض گوشی
-        latinBox = input("نگارش به خط لاتین (اختیاری؛ خالی = خودکار)").apply { typeface = Typeface.DEFAULT }
-        arabicBox = input("نگارش به خط عربی (اختیاری؛ خالی = خودکار)").apply { typeface = Typeface.DEFAULT }
-        phonemicBox = input("واج‌نویسی با خط لاتین (اختیاری)").apply { typeface = Typeface.DEFAULT }
+        latinBox = input(AppLang.t("نگارش به خط لاتین (اختیاری؛ خالی = خودکار)", "Writing in Latin script (optional; empty = automatic)")).apply { typeface = Typeface.DEFAULT }
+        arabicBox = input(AppLang.t("نگارش به خط عربی (اختیاری؛ خالی = خودکار)", "Writing in Arabic script (optional; empty = automatic)")).apply { typeface = Typeface.DEFAULT }
+        phonemicBox = input(AppLang.t("واج‌نویسی با خط لاتین (اختیاری)", "Phonemic spelling in Latin (optional)")).apply { typeface = Typeface.DEFAULT }
         showHandwritingCheck = CheckBox(this).apply {
-            text = "نمایش دست‌خط کنار آیکون بلندگو در کادر این واژه"
+            text = AppLang.t("نمایش دست‌خط کنار آیکون بلندگو در کادر این واژه", "Show the handwriting beside the speaker icon in this word's box")
             textSize = 12.5f
             setTextColor(textColor())
             isChecked = true
         }
         showIranianCheck = CheckBox(this).apply {
-            text = "نمایش نگارش دبیرهٔ ایرانی همراه این واژه"
+            text = AppLang.t("نمایش نگارش دبیرهٔ ایرانی همراه این واژه", "Show the Iranian-script writing with this word")
             textSize = 12.5f
             setTextColor(textColor())
             isChecked = true
@@ -247,89 +248,89 @@ class AddEditWordActivity : BaseDictActivity() {
         }
         content.addView(DictFontPrefs.checkBox(this) { applyEditFont() }, lp(0))
         applyEditFont()
-        field("ذخیره در دیکشنری", dictSpinner, 10)
-        field("زبان *", langSpinner)
-        field("واژه *", termBox)
+        field(AppLang.t("ذخیره در دیکشنری", "Save in the dictionary"), dictSpinner, 10)
+        field(AppLang.t("زبان *", "Language *"), langSpinner)
+        field(AppLang.t("واژه *", "Word *"), termBox)
 
         val scriptRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        scriptRow.addView(button("انتخاب دبیره", filled = false) { pickScript() }, LinearLayout.LayoutParams(0, -2, 1f))
+        scriptRow.addView(button(AppLang.t("انتخاب دبیره", "Choose script"), filled = false) { pickScript() }, LinearLayout.LayoutParams(0, -2, 1f))
         scriptRow.addView(
-            button("ساخت خط از آوانگاری", filled = false) { convertFromPhonetic() },
+            button(AppLang.t("ساخت خط از آوانگاری", "Build the writing from the transcription"), filled = false) { convertFromPhonetic() },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(scriptRow, lp(4))
         content.addView(
             label(
-                "متن باستانی را می‌توانید از ویرایشگر اصلی یا مبدل برنامه کپی و اینجا بچسبانید. " +
-                    "در دبیره‌های آبجدی (پهلوی، آرامی…) ممکن است «ساخت خط» به اسکلت همخوانی نیاز داشته باشد.",
+                AppLang.t("متن باستانی را می‌توانید از ویرایشگر اصلی یا مبدل برنامه کپی و اینجا بچسبانید. ", "You can copy ancient text from the main editor or the app's converter and paste it here. ") +
+                    AppLang.t("در دبیره‌های آبجدی (پهلوی، آرامی…) ممکن است «ساخت خط» به اسکلت همخوانی نیاز داشته باشد.", "In abjad scripts (Pahlavi, Aramaic…), “Build writing” may need a consonant skeleton."),
                 10.5f, secondary = true
             ),
             lp(2)
         )
 
-        field("ترجمهٔ فارسی *", farsiBox)
-        field("دبیره (خط) *", scriptBox)
-        field("آوانگاری", phoneticBox)
-        field("نگارش با دبیرهٔ ایرانی", iranianBox)
-        content.addView(button("کپی از آوانگاری", filled = false) { iranianBox.setText(phoneticBox.text) }, lp(4))
+        field(AppLang.t("ترجمهٔ فارسی *", "Persian translation *"), farsiBox)
+        field(AppLang.t("دبیره (خط) *", "Script *"), scriptBox)
+        field(AppLang.t("آوانگاری", "Transcription"), phoneticBox)
+        field(AppLang.t("نگارش با دبیرهٔ ایرانی", "Writing in Iranian script"), iranianBox)
+        content.addView(button(AppLang.t("کپی از آوانگاری", "Copy from transcription"), filled = false) { iranianBox.setText(phoneticBox.text) }, lp(4))
         content.addView(showIranianCheck, lp(2))
-        field("نگارش به خط لاتین", latinBox)
-        field("نگارش به خط عربی", arabicBox)
-        content.addView(button("پر کردن خودکار نگارش‌های خالی از روی واژه", filled = false) { fillWritingsAuto() }, lp(4))
-        field("واج‌نویسی (با خط لاتین)", phonemicBox)
+        field(AppLang.t("نگارش به خط لاتین", "Writing in Latin script"), latinBox)
+        field(AppLang.t("نگارش به خط عربی", "Writing in Arabic script"), arabicBox)
+        content.addView(button(AppLang.t("پر کردن خودکار نگارش‌های خالی از روی واژه", "Auto-fill the empty writings from the word"), filled = false) { fillWritingsAuto() }, lp(4))
+        field(AppLang.t("واج‌نویسی (با خط لاتین)", "Phonemic spelling (in Latin)"), phonemicBox)
 
         // ─── دست‌خط واژه (برای واژهٔ تازه و واژه‌های ساخته‌شده) ───
-        content.addView(label("دست‌خط واژه", 11.5f, secondary = true), lp(12))
+        content.addView(label(AppLang.t("دست‌خط واژه", "Word handwriting"), 11.5f, secondary = true), lp(12))
         hwView = HandwritingView(this).apply {
-            placeholder = "هنوز دست‌خطی نیست؛ «نوشتن با طراحی آزاد» را بزنید"
+            placeholder = AppLang.t("هنوز دست‌خطی نیست؛ «نوشتن با طراحی آزاد» را بزنید", "There is no handwriting yet; tap “Write with Free Design”")
             useOriginalColors = HandwritingSettings.originalColors(this@AddEditWordActivity)
             background = roundBg(color(com.example.persianfontkeyboard.R.attr.appSurface), color(com.example.persianfontkeyboard.R.attr.appSecondaryText), 12)
             setOnClickListener { play() }
         }
         content.addView(hwView, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(3) })
         val hwRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        hwRow1.addView(button("✍ نوشتن با طراحی آزاد") { openFreeDesign() }, LinearLayout.LayoutParams(0, -2, 1f))
-        hwRow1.addView(button("▶ پخش", filled = false) { hwView.play() }, LinearLayout.LayoutParams(0, -2, 1f))
+        hwRow1.addView(button(AppLang.t("✍ نوشتن با طراحی آزاد", "✍ Write with Free Design")) { openFreeDesign() }, LinearLayout.LayoutParams(0, -2, 1f))
+        hwRow1.addView(button(AppLang.t("▶ پخش", "▶ Play"), filled = false) { hwView.play() }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hwRow1, lp(4))
         val hwRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        hwRow2.addView(button("📂 از طراحی ذخیره‌شده", filled = false) { pickFromGallery() }, LinearLayout.LayoutParams(0, -2, 1f))
-        hwRow2.addView(button("🗑 پاک کردن", filled = false) { setHandwriting(null) }, LinearLayout.LayoutParams(0, -2, 1f))
+        hwRow2.addView(button(AppLang.t("📂 از طراحی ذخیره‌شده", "📂 From a saved design"), filled = false) { pickFromGallery() }, LinearLayout.LayoutParams(0, -2, 1f))
+        hwRow2.addView(button(AppLang.t("🗑 پاک کردن", "🗑 Clear"), filled = false) { setHandwriting(null) }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hwRow2, lp(0))
         content.addView(showHandwritingCheck, lp(2))
         content.addView(
             label(
-                "دست‌خط اسکن و به‌صورت شکل برداری ذخیره می‌شود (نه عکس) و با رنگ تم برنامه نمایش داده می‌شود.",
+                AppLang.t("دست‌خط اسکن و به‌صورت شکل برداری ذخیره می‌شود (نه عکس) و با رنگ تم برنامه نمایش داده می‌شود.", "The handwriting is scanned and saved as a vector shape (not a photo) and shown in the app theme's color."),
                 10.5f, secondary = true
             ),
             lp(2)
         )
-        field("ترجمهٔ انگلیسی", englishBox)
-        field("نوع واژه", posSpinner)
-        field("ریشه‌شناسی", etymologyBox)
+        field(AppLang.t("ترجمهٔ انگلیسی", "English translation"), englishBox)
+        field(AppLang.t("نوع واژه", "Word type"), posSpinner)
+        field(AppLang.t("ریشه‌شناسی", "Etymology"), etymologyBox)
 
         // ─── هم‌ریشه‌ها (سیر تاریخی واژه در زبان‌ها و دوره‌ها) ───
-        content.addView(label("هم‌ریشه‌ها در زبان‌ها و دوره‌های دیگر", 11.5f, secondary = true), lp(10))
+        content.addView(label(AppLang.t("هم‌ریشه‌ها در زبان‌ها و دوره‌های دیگر", "Cognates in other languages and periods"), 11.5f, secondary = true), lp(10))
         cognateBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(cognateBox, lp(3))
-        content.addView(button("➕ افزودن شکل هم‌ریشه", filled = false) { addCognateRow(null) }, lp(4))
+        content.addView(button(AppLang.t("➕ افزودن شکل هم‌ریشه", "➕ Add a cognate form"), filled = false) { addCognateRow(null) }, lp(4))
         content.addView(
             label(
-                "مثلاً برای «اسب»: پارسی باستان aspa ← پارسی میانه asp ← فارسی نو اسب. " +
-                    "اگر هر شکل خودش در دیکشنری باشد، در جزئیات واژه با یک لمس باز می‌شود و با جستجوی آن شکل، این واژه هم پیدا می‌شود.",
+                AppLang.t("مثلاً برای «اسب»: پارسی باستان aspa ← پارسی میانه asp ← فارسی نو اسب. ", "For example for “horse”: Old Persian aspa → Middle Persian asp → New Persian اسب. ") +
+                    AppLang.t("اگر هر شکل خودش در دیکشنری باشد، در جزئیات واژه با یک لمس باز می‌شود و با جستجوی آن شکل، این واژه هم پیدا می‌شود.", "If each form is itself in the dictionary, it opens with one tap in the word's details, and searching that form finds this word too."),
                 10.5f, secondary = true
             ),
             lp(2)
         )
 
         // ─── منبع واژه ───
-        content.addView(label("منبع واژه", 11.5f, secondary = true), lp(12))
-        sourceBookBox = input("نام کتاب یا منبع")
+        content.addView(label(AppLang.t("منبع واژه", "Word source"), 11.5f, secondary = true), lp(12))
+        sourceBookBox = input(AppLang.t("نام کتاب یا منبع", "Book or source name"))
         content.addView(sourceBookBox, lp(3))
-        sourcePageBox = input("شمارهٔ صفحه (اختیاری)").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        sourcePageBox = input(AppLang.t("شمارهٔ صفحه (اختیاری)", "Page number (optional)")).apply { inputType = InputType.TYPE_CLASS_NUMBER }
         content.addView(sourcePageBox, lp(6))
         sourceLinkLabel = label("", 10.5f, secondary = true)
         content.addView(sourceLinkLabel, lp(4))
-        content.addView(button("📚 انتخاب کتاب از کتابخانه", filled = false) { pickSource() }, lp(4))
+        content.addView(button(AppLang.t("📚 انتخاب کتاب از کتابخانه", "📚 Choose a book from the library"), filled = false) { pickSource() }, lp(4))
         sourceBookBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -339,43 +340,43 @@ class AddEditWordActivity : BaseDictActivity() {
                 updateSourceLabel()
             }
         })
-        field("یادداشت", notesBox)
-        field("مثال‌ها", examplesBox)
-        field("مترادف‌ها", synonymsBox)
-        field("متضادها", antonymsBox)
-        field("برچسب‌ها", tagsBox)
+        field(AppLang.t("یادداشت", "Note"), notesBox)
+        field(AppLang.t("مثال‌ها", "Examples"), examplesBox)
+        field(AppLang.t("مترادف‌ها", "Synonyms"), synonymsBox)
+        field(AppLang.t("متضادها", "Antonyms"), antonymsBox)
+        field(AppLang.t("برچسب‌ها", "Tags"), tagsBox)
         customBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(customBox, lp(10))
-        field("کلمات کلیدی جستجو", keywordsBox)
-        content.addView(label("صدای تلفظ", 11.5f, secondary = true), lp(10))
+        field(AppLang.t("کلمات کلیدی جستجو", "Search keywords"), keywordsBox)
+        content.addView(label(AppLang.t("صدای تلفظ", "Pronunciation audio"), 11.5f, secondary = true), lp(10))
         content.addView(audioBox, lp(3))
         voiceStatus = label("", 11.5f, secondary = true)
         content.addView(voiceStatus, lp(6))
-        recordBtn = button("⏺ ضبط صدا") { toggleRecord() }
+        recordBtn = button(AppLang.t("⏺ ضبط صدا", "⏺ Record audio")) { toggleRecord() }
         val voiceRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         voiceRow1.addView(recordBtn, LinearLayout.LayoutParams(0, -2, 1f))
         voiceRow1.addView(
-            button("انتخاب فایل صوتی", filled = false) { pickAudio.launch(arrayOf("audio/*")) },
+            button(AppLang.t("انتخاب فایل صوتی", "Choose audio file"), filled = false) { pickAudio.launch(arrayOf("audio/*")) },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(voiceRow1, lp(2))
         val voiceRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        voiceRow2.addView(button("▶ پخش", filled = false) { playVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
-        voiceRow2.addView(button("🗑 حذف صدای دستی", filled = false) { deleteVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
+        voiceRow2.addView(button(AppLang.t("▶ پخش", "▶ Play"), filled = false) { playVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
+        voiceRow2.addView(button(AppLang.t("🗑 حذف صدای دستی", "🗑 Remove manual audio"), filled = false) { deleteVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(voiceRow2, lp(0))
-        content.addView(button("🗣 ساخت صدا با موتور گفتار (از آوانگاری)", filled = false) { makeMachineVoice() }, lp(0))
+        content.addView(button(AppLang.t("🗣 ساخت صدا با موتور گفتار (از آوانگاری)", "🗣 Create audio with the speech engine (from the transcription)"), filled = false) { makeMachineVoice() }, lp(0))
         content.addView(
             label(
-                "صدای دستی همراه واژه ذخیره می‌شود و در جستجو و جزئیات با نماد 🔊 پخش می‌شود. " +
-                    "اگر هم لینک و هم صدای دستی باشد، صدای دستی اول پخش می‌شود.",
+                AppLang.t("صدای دستی همراه واژه ذخیره می‌شود و در جستجو و جزئیات با نماد 🔊 پخش می‌شود. ", "The manual audio is saved with the word and played with the 🔊 icon in search and details. ") +
+                    AppLang.t("اگر هم لینک و هم صدای دستی باشد، صدای دستی اول پخش می‌شود.", "If there's both a link and manual audio, the manual audio plays first."),
                 10.5f, secondary = true
             ),
             lp(2)
         )
-        field("تصویر", imageBox)
+        field(AppLang.t("تصویر", "Image"), imageBox)
 
         submitCheck = CheckBox(this).apply {
-            text = "ارسال برای نمایش عمومی (پس از بررسی ادمین)"
+            text = AppLang.t("ارسال برای نمایش عمومی (پس از بررسی ادمین)", "Send for public display (after admin review)")
             textSize = 12.5f
             setTextColor(textColor())
         }
@@ -385,11 +386,11 @@ class AddEditWordActivity : BaseDictActivity() {
             visibility = android.view.View.GONE
         }
         targetModeSpinner = spinner(
-            listOf("استخر مشترک (واژگان عمومی برنامه)", "یک دیکشنری عمومی مشخص", "هر دو: استخر مشترک + دیکشنری مشخص")
+            listOf(AppLang.t("استخر مشترک (واژگان عمومی برنامه)", "Shared pool (the app's public words)"), AppLang.t("یک دیکشنری عمومی مشخص", "A specific public dictionary"), AppLang.t("هر دو: استخر مشترک + دیکشنری مشخص", "Both: shared pool + specific dictionary"))
         )
-        pubDictSpinner = spinner(listOf("— دیکشنری عمومی —"))
+        pubDictSpinner = spinner(listOf(AppLang.t("— دیکشنری عمومی —", "— Public dictionary —")))
         pubDictSpinner.visibility = android.view.View.GONE
-        targetBox.addView(label("ارسال به", 11.5f, secondary = true), lp(4))
+        targetBox.addView(label(AppLang.t("ارسال به", "Send to"), 11.5f, secondary = true), lp(4))
         targetBox.addView(targetModeSpinner, lp(3))
         targetBox.addView(pubDictSpinner, lp(6))
         content.addView(targetBox, lp(4))
@@ -405,10 +406,10 @@ class AddEditWordActivity : BaseDictActivity() {
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) = Unit
         }
         content.addView(
-            label("ارسال نیاز به ورود به حساب دارد. واژهٔ شما همیشه در دیکشنری محلی خودتان هم ذخیره می‌شود.", 10.5f, secondary = true),
+            label(AppLang.t("ارسال نیاز به ورود به حساب دارد. واژهٔ شما همیشه در دیکشنری محلی خودتان هم ذخیره می‌شود.", "Sending needs you to sign in. Your word is always saved in your own local dictionary too."), 10.5f, secondary = true),
             lp(0)
         )
-        content.addView(button("ذخیره") { save() }, lp(14))
+        content.addView(button(AppLang.t("ذخیره", "Save")) { save() }, lp(14))
 
         lifecycleScope.launch { loadData() }
     }
@@ -436,9 +437,9 @@ class AddEditWordActivity : BaseDictActivity() {
             etymologyBox.setText(w.etymology)
             notesBox.setText(w.notes)
             examplesBox.setText(w.examples.joinToString("\n"))
-            synonymsBox.setText(w.synonyms.joinToString("، "))
-            antonymsBox.setText(w.antonyms.joinToString("، "))
-            tagsBox.setText(w.tags.joinToString("، "))
+            synonymsBox.setText(w.synonyms.joinToString(AppLang.t("، ", ", ")))
+            antonymsBox.setText(w.antonyms.joinToString(AppLang.t("، ", ", ")))
+            tagsBox.setText(w.tags.joinToString(AppLang.t("، ", ", ")))
             audioBox.setText(w.audioUrl)
             imageBox.setText(w.imageUrl)
             iranianBox.setText(w.iranianWriting)
@@ -454,11 +455,11 @@ class AddEditWordActivity : BaseDictActivity() {
             }
             fillSourceAndCognates(w)
             val auto = TextNormalizer.autoTerms(w).toSet()
-            keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString("، "))
+            keywordsBox.setText(w.searchTerms.filter { it !in auto }.joinToString(AppLang.t("، ", ", ")))
             selectedScript = AncientScript.values().firstOrNull { it.title == w.script }
             pendingCustom = w.customValues()
             submitCheck.isEnabled = false
-            submitCheck.text = "ارسال عمومی فقط هنگام افزودن واژهٔ جدید ممکن است"
+            submitCheck.text = AppLang.t("ارسال عمومی فقط هنگام افزودن واژهٔ جدید ممکن است", "Public sending is only possible when adding a new word")
         } else {
             val wantedDict = intent.getStringExtra(EXTRA_DICT_ID).orEmpty()
             val di = dicts.indexOfFirst { it.id == wantedDict }
@@ -511,10 +512,10 @@ class AddEditWordActivity : BaseDictActivity() {
 
     private fun updateVoiceStatus() {
         voiceStatus.text = when {
-            recorder.isRecording -> "در حال ضبط… ${secs(recorder.elapsedMs())} از ${VoiceRecorder.MAX_MS / 1000} ثانیه"
-            newVoiceFile != null -> "صدای جدید (با «ذخیره» نگه داشته می‌شود): ${secs(AudioStore.durationMs(newVoiceFile!!))} ثانیه"
-            currentVoiceFile() != null -> "صدای ذخیره‌شده: ${secs(AudioStore.durationMs(currentVoiceFile()!!))} ثانیه"
-            else -> "صدای دستی ندارد؛ می‌توانید ضبط کنید، فایل انتخاب کنید، با موتور گفتار بسازید یا لینک بنویسید."
+            recorder.isRecording -> AppLang.t("در حال ضبط… ${secs(recorder.elapsedMs())} از ${VoiceRecorder.MAX_MS / 1000} ثانیه", "Recording… ${secs(recorder.elapsedMs())} of ${VoiceRecorder.MAX_MS / 1000} seconds")
+            newVoiceFile != null -> AppLang.t("صدای جدید (با «ذخیره» نگه داشته می‌شود): ${secs(AudioStore.durationMs(newVoiceFile!!))} ثانیه", "New audio (kept with “Save”): ${secs(AudioStore.durationMs(newVoiceFile!!))} seconds")
+            currentVoiceFile() != null -> AppLang.t("صدای ذخیره‌شده: ${secs(AudioStore.durationMs(currentVoiceFile()!!))} ثانیه", "Saved audio: ${secs(AudioStore.durationMs(currentVoiceFile()!!))} seconds")
+            else -> AppLang.t("صدای دستی ندارد؛ می‌توانید ضبط کنید، فایل انتخاب کنید، با موتور گفتار بسازید یا لینک بنویسید.", "There is no manual audio; you can record, choose a file, create it with the speech engine or write a link.")
         }
     }
 
@@ -535,20 +536,20 @@ class AddEditWordActivity : BaseDictActivity() {
         try {
             recorder.onAutoStop = { stopRecording() }
             recorder.start()
-            recordBtn.text = "⏹ توقف ضبط"
+            recordBtn.text = AppLang.t("⏹ توقف ضبط", "⏹ Stop recording")
             ticker.post(tick)
             updateVoiceStatus()
         } catch (e: Exception) {
-            toast("ضبط شروع نشد؛ شاید برنامهٔ دیگری از میکروفون استفاده می‌کند.")
+            toast(AppLang.t("ضبط شروع نشد؛ شاید برنامهٔ دیگری از میکروفون استفاده می‌کند.", "Recording didn't start; maybe another app is using the microphone."))
         }
     }
 
     private fun stopRecording() {
         ticker.removeCallbacks(tick)
         val f = recorder.stop()
-        recordBtn.text = "⏺ ضبط صدا"
+        recordBtn.text = AppLang.t("⏺ ضبط صدا", "⏺ Record audio")
         if (f == null) {
-            toast("ضبط خیلی کوتاه بود یا ناموفق شد.")
+            toast(AppLang.t("ضبط خیلی کوتاه بود یا ناموفق شد.", "The recording was too short or failed."))
             updateVoiceStatus()
         } else {
             setNewVoice(f)
@@ -566,7 +567,7 @@ class AddEditWordActivity : BaseDictActivity() {
         lifecycleScope.launch {
             runSafely { withContext(Dispatchers.IO) { AudioStore.importUri(this@AddEditWordActivity, uri) } }
                 .onSuccess { setNewVoice(it) }
-                .onFailure { toast(it.message ?: "فایل صوتی خوانده نشد.") }
+                .onFailure { toast(it.message ?: AppLang.t("فایل صوتی خوانده نشد.", "The audio file couldn't be read.")) }
         }
     }
 
@@ -576,7 +577,7 @@ class AddEditWordActivity : BaseDictActivity() {
         when {
             f != null -> audio.playFile(f, { toast(it) })
             url.startsWith("https://") -> audio.playUrl(url, { toast(it) })
-            else -> toast("صدایی برای پخش نیست.")
+            else -> toast(AppLang.t("صدایی برای پخش نیست.", "There is no audio to play."))
         }
     }
 
@@ -591,13 +592,13 @@ class AddEditWordActivity : BaseDictActivity() {
     private fun makeMachineVoice() {
         val plan = SpeechSettings.plan(this, phoneticBox.text.toString(), farsiBox.text.toString())
         val tmp = AudioStore.tempFile(this, "wav")
-        toast("در حال ساخت صدا…")
+        toast(AppLang.t("در حال ساخت صدا…", "Creating the audio…"))
         audio.synthesizeToFile(plan, tmp) { ok, err ->
             if (ok && tmp.exists() && tmp.length() > 0 && tmp.length() <= AudioStore.MAX_LOCAL_BYTES) {
                 setNewVoice(tmp)
             } else {
                 tmp.delete()
-                toast(err ?: "صدا ساخته نشد.")
+                toast(err ?: AppLang.t("صدا ساخته نشد.", "The audio couldn't be created."))
             }
         }
     }
@@ -627,9 +628,9 @@ class AddEditWordActivity : BaseDictActivity() {
     private fun updateSourceLabel() {
         sourceLinkLabel.text = when {
             sourceKey.isNotEmpty() ->
-                "🔗 به کتاب کتابخانه وصل است؛ در جزئیات واژه با یک لمس همان صفحه باز می‌شود."
+                AppLang.t("🔗 به کتاب کتابخانه وصل است؛ در جزئیات واژه با یک لمس همان صفحه باز می‌شود.", "🔗 It's linked to a library book; in the word's details, one tap opens that page.")
             !sourceBookBox.text.isNullOrBlank() ->
-                "فقط متن است. با «انتخاب کتاب از کتابخانه» می‌توانید آن را به کتاب وصل کنید."
+                AppLang.t("فقط متن است. با «انتخاب کتاب از کتابخانه» می‌توانید آن را به کتاب وصل کنید.", "Text only. With “Choose a book from the library” you can link it to a book.")
             else -> ""
         }
     }
@@ -638,12 +639,12 @@ class AddEditWordActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val list = runSafely { LibraryBridge.choices(this@AddEditWordActivity) }.getOrDefault(emptyList())
             if (list.isEmpty()) {
-                toast("کتابخانه خالی است؛ ابتدا از «کتابخانه» کتاب اضافه یا از مخزن گیت‌هاب دانلود کنید.")
+                toast(AppLang.t("کتابخانه خالی است؛ ابتدا از «کتابخانه» کتاب اضافه یا از مخزن گیت‌هاب دانلود کنید.", "The library is empty; first add a book from the “Library” or download one from the GitHub repository."))
                 return@launch
             }
             val labels = list.map { (if (it.downloaded) "📗 " else "☁ ") + it.title }.toTypedArray()
             AlertDialog.Builder(this@AddEditWordActivity)
-                .setTitle("کتاب منبع")
+                .setTitle(AppLang.t("کتاب منبع", "Source book"))
                 .setItems(labels) { _, i ->
                     settingSource = true
                     sourceBookBox.setText(list[i].title)
@@ -651,26 +652,26 @@ class AddEditWordActivity : BaseDictActivity() {
                     settingSource = false
                     updateSourceLabel()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }
     }
 
     private fun addCognateRow(c: Cognate?) {
-        val lang = input("زبان / دوره (مثلاً پارسی میانه)")
-        val form = input("شکل واژه (مثلاً asp)")
-        val note = input("توضیح (اختیاری)")
+        val lang = input(AppLang.t("زبان / دوره (مثلاً پارسی میانه)", "Language / period (for example Middle Persian)"))
+        val form = input(AppLang.t("شکل واژه (مثلاً asp)", "Word form (for example asp)"))
+        val note = input(AppLang.t("توضیح (اختیاری)", "Description (optional)"))
         lang.setText(c?.language.orEmpty())
         form.setText(c?.form.orEmpty())
         note.setText(c?.note.orEmpty())
         val row = card()
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         top.addView(lang, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(button("زبان‌ها", filled = false) { pickCognateLanguage(lang) }, LinearLayout.LayoutParams(-2, -2))
+        top.addView(button(AppLang.t("زبان‌ها", "Languages"), filled = false) { pickCognateLanguage(lang) }, LinearLayout.LayoutParams(-2, -2))
         row.addView(top, lp(0))
         row.addView(form, lp(4))
         row.addView(note, lp(4))
-        row.addView(button("🗑 حذف این مورد", filled = false) {
+        row.addView(button(AppLang.t("🗑 حذف این مورد", "🗑 Remove this item"), filled = false) {
             cognateBox.removeView(row)
             cognateRows.removeAll { it.view === row }
         }, lp(4))
@@ -681,9 +682,9 @@ class AddEditWordActivity : BaseDictActivity() {
     private fun pickCognateLanguage(target: EditText) {
         val all = LanguageCatalog.all
         AlertDialog.Builder(this)
-            .setTitle("زبان")
+            .setTitle(AppLang.t("زبان", "Language"))
             .setItems(all.map { it.fa }.toTypedArray()) { _, i -> target.setText(all[i].fa) }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -704,9 +705,9 @@ class AddEditWordActivity : BaseDictActivity() {
         etymologyBox.setText(w.etymology)
         notesBox.setText(w.notes)
         examplesBox.setText(w.examples.joinToString("\n"))
-        synonymsBox.setText(w.synonyms.joinToString("، "))
-        antonymsBox.setText(w.antonyms.joinToString("، "))
-        tagsBox.setText(w.tags.joinToString("، "))
+        synonymsBox.setText(w.synonyms.joinToString(AppLang.t("، ", ", ")))
+        antonymsBox.setText(w.antonyms.joinToString(AppLang.t("، ", ", ")))
+        tagsBox.setText(w.tags.joinToString(AppLang.t("، ", ", ")))
         audioBox.setText(w.audioUrl)
         imageBox.setText(w.imageUrl)
         iranianBox.setText(w.iranianWriting)
@@ -730,7 +731,7 @@ class AddEditWordActivity : BaseDictActivity() {
         val d = dicts.getOrNull(dictSpinner.selectedItemPosition) ?: return
         val fields = CustomFieldsJson.parseFields(d.customFields)
         if (fields.isEmpty()) return
-        customBox.addView(label("فیلدهای سفارشی این دیکشنری", 12.5f, bold = true))
+        customBox.addView(label(AppLang.t("فیلدهای سفارشی این دیکشنری", "This dictionary's custom fields"), 12.5f, bold = true))
         for (f in fields) {
             val e = input("${f.name} (${CustomFieldsJson.typeTitle(f.type)})").apply {
                 if (f.type == "number") {
@@ -753,11 +754,11 @@ class AddEditWordActivity : BaseDictActivity() {
                     pubLoaded = true
                     pubDictSpinner.adapter = ThemedSpinnerAdapter(
                         this@AddEditWordActivity,
-                        if (it.isEmpty()) listOf("هنوز دیکشنری عمومی‌ای منتشر نشده") else it.map { d -> d.name },
+                        if (it.isEmpty()) listOf(AppLang.t("هنوز دیکشنری عمومی‌ای منتشر نشده", "No public dictionary has been published yet")) else it.map { d -> d.name },
                         textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
                     )
                 }
-                .onFailure { toast("فهرست دیکشنری‌های عمومی دریافت نشد: ${friendlyError(it)}") }
+                .onFailure { toast(AppLang.t("فهرست دیکشنری‌های عمومی دریافت نشد: ${friendlyError(it)}", "The list of public dictionaries couldn't be received: ${friendlyError(it)}")) }
         }
     }
 
@@ -832,9 +833,9 @@ class AddEditWordActivity : BaseDictActivity() {
 
     private fun pickScript() {
         val scripts = AncientScript.values()
-        val names = (scripts.map { it.title } + "سایر (خودم می‌نویسم)").toTypedArray()
+        val names = (scripts.map { it.title } + AppLang.t("سایر (خودم می‌نویسم)", "Other (I'll write it)")).toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("انتخاب دبیره")
+            .setTitle(AppLang.t("انتخاب دبیره", "Choose script"))
             .setItems(names) { _, i ->
                 if (i < scripts.size) {
                     selectedScript = scripts[i]
@@ -851,11 +852,11 @@ class AddEditWordActivity : BaseDictActivity() {
         val s = selectedScript
         val ph = phoneticBox.text.toString().trim()
         when {
-            s == null -> toast("اول «انتخاب دبیره» را بزنید و یکی از دبیره‌های برنامه را برگزینید.")
-            ph.isEmpty() -> toast("اول آوانگاری (لاتین) را بنویسید.")
+            s == null -> toast(AppLang.t("اول «انتخاب دبیره» را بزنید و یکی از دبیره‌های برنامه را برگزینید.", "First tap “Choose script” and pick one of the app's scripts."))
+            ph.isEmpty() -> toast(AppLang.t("اول آوانگاری (لاتین) را بنویسید.", "First write the transcription (Latin)."))
             else -> {
                 val out = try { ScriptConverter.convert(ph, s) } catch (e: Exception) { "" }
-                if (out.isBlank()) toast("تبدیل ممکن نشد.") else termBox.setText(out)
+                if (out.isBlank()) toast(AppLang.t("تبدیل ممکن نشد.", "The conversion wasn't possible.")) else termBox.setText(out)
             }
         }
     }
@@ -870,12 +871,12 @@ class AddEditWordActivity : BaseDictActivity() {
 
     private fun openFreeDesign() {
         if (!HandwritingSettings.allowFreeDesign(this)) {
-            toast("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.")
+            toast(AppLang.t("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.", "Taking handwriting from Free Design is off in settings."))
             return
         }
         val term = termBox.text.toString().trim()
         if (term.isEmpty()) {
-            toast("اول واژه را بنویسید.")
+            toast(AppLang.t("اول واژه را بنویسید.", "First write the word."))
             return
         }
         val i = Intent(this, FreeDesignActivity::class.java)
@@ -886,7 +887,7 @@ class AddEditWordActivity : BaseDictActivity() {
 
     private fun pickFromGallery() {
         if (!HandwritingSettings.allowFreeDesign(this)) {
-            toast("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.")
+            toast(AppLang.t("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.", "Taking handwriting from Free Design is off in settings."))
             return
         }
         galleryLauncher.launch(Intent(this, FreeDesignGalleryActivity::class.java))
@@ -926,15 +927,15 @@ class AddEditWordActivity : BaseDictActivity() {
     /** نگارش‌های خالی (لاتین، عربی، دبیرهٔ ایرانی) را از روی واژه و خط آن پر می‌کند؛ پس از آن قابل ویرایش‌اند. */
     private fun fillWritingsAuto() {
         val term = termBox.text.toString().trim()
-        if (term.isEmpty()) { toast("اول واژه را بنویسید."); return }
+        if (term.isEmpty()) { toast(AppLang.t("اول واژه را بنویسید.", "First write the word.")); return }
         val langId = LanguageCatalog.all.getOrNull(langSpinner.selectedItemPosition)?.id.orEmpty()
         lifecycleScope.launch {
             val info = runSafely { WordForms.resolve(this@AddEditWordActivity, term, scriptBox.text.toString().trim(), langId) }
-                .getOrElse { toast("تبدیل ممکن نشد."); return@launch }
+                .getOrElse { toast(AppLang.t("تبدیل ممکن نشد.", "The conversion wasn't possible.")); return@launch }
             if (latinBox.text.isBlank()) latinBox.setText(info.latin)
             if (arabicBox.text.isBlank()) arabicBox.setText(info.arabic)
             if (iranianBox.text.isBlank()) iranianBox.setText(info.irani)
-            toast("نگارش‌های خالی پر شد؛ اگر اشتباه بود خودتان تصحیح کنید.")
+            toast(AppLang.t("نگارش‌های خالی پر شد؛ اگر اشتباه بود خودتان تصحیح کنید.", "The empty writings were filled; correct them yourself if they're wrong."))
         }
     }
 
@@ -945,23 +946,23 @@ class AddEditWordActivity : BaseDictActivity() {
         val term = termBox.text.toString().trim()
         val farsi = farsiBox.text.toString().trim()
         val script = scriptBox.text.toString().trim()
-        if (term.isEmpty()) { termBox.error = "واژه را بنویسید"; return }
-        if (farsi.isEmpty()) { farsiBox.error = "ترجمهٔ فارسی را بنویسید"; return }
-        if (script.isEmpty()) { scriptBox.error = "دبیره را مشخص کنید"; return }
+        if (term.isEmpty()) { termBox.error = AppLang.t("واژه را بنویسید", "Write the word"); return }
+        if (farsi.isEmpty()) { farsiBox.error = AppLang.t("ترجمهٔ فارسی را بنویسید", "Write the Persian translation"); return }
+        if (script.isEmpty()) { scriptBox.error = AppLang.t("دبیره را مشخص کنید", "Specify the script"); return }
         val dict = dicts.getOrNull(dictSpinner.selectedItemPosition)
-        if (dict == null) { toast("دیکشنری انتخاب نشده است."); return }
+        if (dict == null) { toast(AppLang.t("دیکشنری انتخاب نشده است.", "No dictionary is selected.")); return }
         val audio = audioBox.text.toString().trim()
         val image = imageBox.text.toString().trim()
-        if (audio.isNotEmpty() && !audio.startsWith("https://")) { audioBox.error = "نشانی باید با https:// شروع شود"; return }
-        if (image.isNotEmpty() && !image.startsWith("https://")) { imageBox.error = "نشانی باید با https:// شروع شود"; return }
+        if (audio.isNotEmpty() && !audio.startsWith("https://")) { audioBox.error = AppLang.t("نشانی باید با https:// شروع شود", "The address must start with https://"); return }
+        if (image.isNotEmpty() && !image.startsWith("https://")) { imageBox.error = AppLang.t("نشانی باید با https:// شروع شود", "The address must start with https://"); return }
         if (submitCheck.isChecked && submitCheck.isEnabled && targetModeSpinner.selectedItemPosition != 0 &&
             pubDicts.isEmpty()
         ) {
-            toast("دیکشنری عمومی‌ای برای انتخاب نیست؛ فقط «استخر مشترک» را برگزینید.")
+            toast(AppLang.t("دیکشنری عمومی‌ای برای انتخاب نیست؛ فقط «استخر مشترک» را برگزینید.", "There is no public dictionary to choose; choose only the “Shared pool”."))
             return
         }
         if (submitCheck.isChecked && submitCheck.isEnabled && !AuthRepository.isSignedIn()) {
-            toast("برای ارسال عمومی باید وارد حساب شوید.")
+            toast(AppLang.t("برای ارسال عمومی باید وارد حساب شوید.", "You must sign in for public sending."))
             startActivity(Intent(this, AuthActivity::class.java))
             return
         }
@@ -1013,9 +1014,9 @@ class AddEditWordActivity : BaseDictActivity() {
             val isDup = repo.hasDuplicate(dict.id, word.termKey, word.id)
             if (isDup) {
                 AlertDialog.Builder(this@AddEditWordActivity)
-                    .setMessage("این واژه از قبل در این دیکشنری هست. باز هم ذخیره شود؟")
-                    .setPositiveButton("ذخیره") { _, _ -> lifecycleScope.launch { commit(word, lang.id) } }
-                    .setNegativeButton("انصراف", null)
+                    .setMessage(AppLang.t("این واژه از قبل در این دیکشنری هست. باز هم ذخیره شود؟", "This word already exists in this dictionary. Save anyway?"))
+                    .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ -> lifecycleScope.launch { commit(word, lang.id) } }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .showStyled()
             } else {
                 commit(word, lang.id)
@@ -1067,19 +1068,19 @@ class AddEditWordActivity : BaseDictActivity() {
             }
             val err = failure
             if (err == null) {
-                toast(if (status == "approved") "واژه منتشر شد" else "واژه برای بررسی ارسال شد")
+                toast(if (status == "approved") AppLang.t("واژه منتشر شد", "The word was published") else AppLang.t("واژه برای بررسی ارسال شد", "The word was sent for review"))
             } else {
                 val uid = AuthRepository.currentUser()?.uid
                 if (uid != null && DictionaryRemote.isOffline(err)) {
                     SyncQueue.add(this, word, uid, remaining)
                     SyncQueue.schedule(this)
-                    toast("اینترنت نبود؛ واژه در دیکشنری شما ذخیره شد و در صف ارسال ماند. با وصل‌شدن اینترنت خودکار ارسال می‌شود.")
+                    toast(AppLang.t("اینترنت نبود؛ واژه در دیکشنری شما ذخیره شد و در صف ارسال ماند. با وصل‌شدن اینترنت خودکار ارسال می‌شود.", "There was no internet; the word was saved in your dictionary and stays in the sending queue. It's sent automatically when the internet returns."))
                 } else {
-                    toast("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(err)}")
+                    toast(AppLang.t("در دیکشنری شما ذخیره شد، اما ارسال عمومی نشد: ${friendlyError(err)}", "Saved in your dictionary, but public sending failed: ${friendlyError(err)}"))
                 }
             }
         } else {
-            toast("ذخیره شد")
+            toast(AppLang.t("ذخیره شد", "Saved"))
         }
         finish()
     }

@@ -12,7 +12,7 @@
         android:id="@+id/widget_title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="واژهٔ روز · فرهنگ واژگان"
+        android:text="@string/widget_dictionary_word_widget_title"
         android:textColor="#B3FFFFFF"
         android:textSize="11sp" />
 
@@ -22,7 +22,7 @@
         android:layout_height="0dp"
         android:layout_marginTop="4dp"
         android:layout_weight="1"
-        android:contentDescription="واژه"
+        android:contentDescription="@string/widget_dictionary_word_widget_term"
         android:scaleType="fitCenter" />
 
     <!-- نگارش با دبیرهٔ ایرانی (فقط اگر برای واژه ثبت شده باشد) -->
@@ -30,7 +30,7 @@
         android:id="@+id/widget_iranian"
         android:layout_width="match_parent"
         android:layout_height="28dp"
-        android:contentDescription="نگارش با دبیرهٔ ایرانی"
+        android:contentDescription="@string/widget_daily_word_widget_iranian"
         android:scaleType="fitCenter"
         android:visibility="gone" />
 
@@ -52,7 +52,7 @@
             android:id="@+id/widget_speak"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:contentDescription="پخش تلفظ"
+            android:contentDescription="@string/widget_daily_word_widget_speak"
             android:paddingStart="10dp"
             android:paddingTop="2dp"
             android:paddingEnd="4dp"

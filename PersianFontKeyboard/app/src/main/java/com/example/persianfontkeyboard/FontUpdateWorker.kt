@@ -96,10 +96,10 @@ object FontUpdateNotifications {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = c.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CH_AVAILABLE, "نسخهٔ جدید فونت‌ها", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CH_AVAILABLE, AppLang.t("نسخهٔ جدید فونت‌ها", "New font versions"), NotificationManager.IMPORTANCE_DEFAULT)
             )
             nm.createNotificationChannel(
-                NotificationChannel(CH_APPLIED, "به‌روزرسانی خودکار فونت‌ها", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CH_APPLIED, AppLang.t("به‌روزرسانی خودکار فونت‌ها", "Automatic font updates"), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -122,12 +122,12 @@ object FontUpdateNotifications {
         ensureChannels(c)
 
         fun line(f: FontRemote.RemoteFont): String =
-            if (f.revisionMilli > 0L) "${f.family} ← نسخهٔ ${FontMeta.displayVersion(f.revisionMilli)}" else f.family
+            if (f.revisionMilli > 0L) AppLang.t("${f.family} ← نسخهٔ ${FontMeta.displayVersion(f.revisionMilli)}", "${f.family} ← version ${FontMeta.displayVersion(f.revisionMilli)}") else f.family
 
         val title = if (fonts.size == 1) {
-            "نسخهٔ جدید فونت «${fonts[0].family}» منتشر شد"
+            AppLang.t("نسخهٔ جدید فونت «${fonts[0].family}» منتشر شد", "A new version of the font “${fonts[0].family}” was released")
         } else {
-            "نسخهٔ جدید برای ${TehranTime.faDigits(fonts.size.toString())} فونت منتشر شد"
+            AppLang.t("نسخهٔ جدید برای ${TehranTime.faDigits(fonts.size.toString())} فونت منتشر شد", "A new version was released for ${TehranTime.faDigits(fonts.size.toString())} fonts")
         }
         val big = fonts.take(8).joinToString("\n") { line(it) } +
             (if (fonts.size > 8) "\n…" else "")
@@ -154,9 +154,9 @@ object FontUpdateNotifications {
         if (!mgr.areNotificationsEnabled()) return
         ensureChannels(c)
         val title = if (families.size == 1) {
-            "فونت «${families[0]}» به‌روزرسانی شد"
+            AppLang.t("فونت «${families[0]}» به‌روزرسانی شد", "The font “${families[0]}” was updated")
         } else {
-            "${TehranTime.faDigits(families.size.toString())} فونت به‌صورت خودکار به‌روزرسانی شد"
+            AppLang.t("${TehranTime.faDigits(families.size.toString())} فونت به‌صورت خودکار به‌روزرسانی شد", "${TehranTime.faDigits(families.size.toString())} fonts were updated automatically")
         }
         val n = NotificationCompat.Builder(c, CH_APPLIED)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)

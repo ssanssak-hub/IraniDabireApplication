@@ -81,7 +81,7 @@ object MenuActionsHelper {
         typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
         setTextColor(color)
         if (rtl) {
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         }
         setLineSpacing(0f, 1.2f)
@@ -149,7 +149,7 @@ object MenuActionsHelper {
             )
             addView(
                 text(context, value, 12.5f).apply {
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 },
                 LinearLayout.LayoutParams(0, -2, 1f)
@@ -178,7 +178,7 @@ object MenuActionsHelper {
     ): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layoutDirection = AppLang.layoutDirection
         setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
         background = GradientDrawable().apply {
             setColor(ColorUtils.setAlphaComponent(primary(context), 20))
@@ -390,23 +390,23 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "👤",
-            title = "اطلاعات سازنده و نرم‌افزار",
+            title = AppLang.t("اطلاعات سازنده و نرم‌افزار", "Developer and software info"),
             subtitle = activity.getString(R.string.app_name)
         )
         // همهٔ محتوای این کارت راست‌چین است
-        shell.body.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        shell.body.layoutDirection = AppLang.layoutDirection
 
         // ─── چیپ‌های کوتاه ───
         shell.body.addView(
             LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                layoutDirection = AppLang.layoutDirection
                 val gap = dp(activity, 4)
                 listOf(
-                    "نسخه ${TehranTime.faDigits(AppInfo.fullVersion)}",
-                    "رایگان",
-                    "بدون تبلیغ"
+                    AppLang.t("نسخه ${TehranTime.faDigits(AppInfo.fullVersion)}", "Version ${TehranTime.faDigits(AppInfo.fullVersion)}"),
+                    AppLang.t("رایگان", "Free"),
+                    AppLang.t("بدون تبلیغ", "No ads")
                 ).forEach { label ->
                     addView(
                         scriptChip(activity, label),
@@ -418,31 +418,31 @@ object MenuActionsHelper {
         )
 
         // ─── کارت ۱: سازنده ───
-        shell.body.addView(sectionHeader(activity, "🧑‍💻", "سازنده"))
+        shell.body.addView(sectionHeader(activity, "🧑‍💻", AppLang.t("سازنده", "Developer")))
         val creatorCard = cardContainer(activity)
-        creatorCard.addView(infoRow(activity, "نام سازنده", DEVELOPER_NAME))
+        creatorCard.addView(infoRow(activity, AppLang.t("نام سازنده", "Developer name"), DEVELOPER_NAME))
         creatorCard.addView(thinDivider(activity))
-        creatorCard.addView(infoRow(activity, "ایمیل پشتیبانی", FEEDBACK_EMAIL, ltr = true))
+        creatorCard.addView(infoRow(activity, AppLang.t("ایمیل پشتیبانی", "Support email"), FEEDBACK_EMAIL, ltr = true))
         shell.body.addView(creatorCard, LinearLayout.LayoutParams(-1, -2))
 
         // ─── کارت ۲: نرم‌افزار ───
-        shell.body.addView(sectionHeader(activity, "📱", "نرم‌افزار"))
+        shell.body.addView(sectionHeader(activity, "📱", AppLang.t("نرم‌افزار", "Software")))
         val appCard = cardContainer(activity)
-        appCard.addView(infoRow(activity, "نام نرم‌افزار", activity.getString(R.string.app_name)))
+        appCard.addView(infoRow(activity, AppLang.t("نام نرم‌افزار", "Software name"), activity.getString(R.string.app_name)))
         appCard.addView(thinDivider(activity))
-        appCard.addView(infoRow(activity, "نسخه", TehranTime.faDigits(AppInfo.fullVersion)))
+        appCard.addView(infoRow(activity, AppLang.t("نسخه", "Version"), TehranTime.faDigits(AppInfo.fullVersion)))
         appCard.addView(thinDivider(activity))
-        appCard.addView(infoRow(activity, "شناسهٔ بسته", StoreLinks.PACKAGE_ID, ltr = true))
+        appCard.addView(infoRow(activity, AppLang.t("شناسهٔ بسته", "Package ID"), StoreLinks.PACKAGE_ID, ltr = true))
         appCard.addView(thinDivider(activity))
-        appCard.addView(infoRow(activity, "پلتفرم", "اندروید ۷ و بالاتر"))
+        appCard.addView(infoRow(activity, AppLang.t("پلتفرم", "Platform"), AppLang.t("اندروید ۷ و بالاتر", "Android 7 and above")))
         shell.body.addView(appCard, LinearLayout.LayoutParams(-1, -2))
 
         // ─── حق نشر ───
         shell.body.addView(
             text(
                 activity,
-                "این نرم‌افزار توسط $DEVELOPER_NAME ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است. " +
-                    "هرگونه کپی‌برداری، بازنشر یا استفادهٔ تجاری بدون اجازهٔ کتبی سازنده ممنوع است.",
+                AppLang.t("این نرم‌افزار توسط $DEVELOPER_NAME ساخته شده و تمامی حقوق مادی و معنوی آن متعلق به مؤلف اثر است. ", "This software was made by $DEVELOPER_NAME and all financial and moral rights belong to the author. ") +
+                    AppLang.t("هرگونه کپی‌برداری، بازنشر یا استفادهٔ تجاری بدون اجازهٔ کتبی سازنده ممنوع است.", "Any copying, redistribution or commercial use without the developer's written permission is prohibited."),
                 11.5f,
                 color = secondary(activity)
             ).apply {
@@ -466,13 +466,13 @@ object MenuActionsHelper {
             LinearLayout.LayoutParams(-1, -2)
         )
         shell.body.addView(
-            text(activity, "کلیهٔ حقوق محفوظ است.", 11f, color = secondary(activity)).apply {
+            text(activity, AppLang.t("کلیهٔ حقوق محفوظ است.", "All rights reserved."), 11f, color = secondary(activity)).apply {
                 gravity = Gravity.CENTER
             },
             LinearLayout.LayoutParams(-1, -2)
         )
 
-        shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
+        shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("باشه", "OK"), onPrimary = { shell.dialog.dismiss() }))
 
         MainMenuApply.show(shell.dialog, MenuTarget.ABOUT_DEV)
     }
@@ -487,7 +487,7 @@ object MenuActionsHelper {
             title = activity.getString(R.string.menu_creators_title),
             subtitle = activity.getString(R.string.website_dialog_subtitle)
         )
-        shell.body.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        shell.body.layoutDirection = AppLang.layoutDirection
 
         // ─────────────── متن معرفی ───────────────
         shell.body.addView(
@@ -563,7 +563,7 @@ object MenuActionsHelper {
             activity = activity,
             emoji = "📜",
             title = activity.getString(R.string.about_app_title),
-            subtitle = "نسخه ${AppInfo.fullVersion}"
+            subtitle = AppLang.t("نسخه ${AppInfo.fullVersion}", "Version ${AppInfo.fullVersion}")
         )
 
         // ─────────────── معرفی ───────────────
@@ -633,10 +633,10 @@ object MenuActionsHelper {
         )
 
         val scripts = listOf(
-            "پارسی باستان", "پهلوی کتابی", "پهلوی زبوری",
-            "پهلوی سنگ‌نبشته‌ای", "اوستایی", "مانوی",
-            "پارتی", "آرامی", "سغدی باستان", "سغدی",
-            "خوارزمی", "الیمایی", "عربی"
+            AppLang.t("پارسی باستان", "Old Persian"), AppLang.t("پهلوی کتابی", "Book Pahlavi"), AppLang.t("پهلوی زبوری", "Psalter Pahlavi"),
+            AppLang.t("پهلوی سنگ‌نبشته‌ای", "Inscriptional Pahlavi"), AppLang.t("اوستایی", "Avestan"), AppLang.t("مانوی", "Manichaean"),
+            AppLang.t("پارتی", "Parthian"), AppLang.t("آرامی", "Aramaic"), AppLang.t("سغدی باستان", "Old Sogdian"), AppLang.t("سغدی", "Sogdian"),
+            AppLang.t("خوارزمی", "Khwarezmian"), AppLang.t("الیمایی", "Elymaic"), AppLang.t("عربی", "Arabic")
         )
         val chipFlow = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -699,20 +699,20 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "🔄",
-            title = "استعلام نسخهٔ جدید",
-            subtitle = "نسخهٔ نصب‌شده: ${TehranTime.faDigits(AppInfo.fullVersion)}"
+            title = AppLang.t("استعلام نسخهٔ جدید", "Check for a new version"),
+            subtitle = AppLang.t("نسخهٔ نصب‌شده: ${TehranTime.faDigits(AppInfo.fullVersion)}", "Installed version: ${TehranTime.faDigits(AppInfo.fullVersion)}")
         )
 
         // ─── ۱) استعلام دستی ───
-        shell.body.addView(sectionHeader(activity, "🔎", "استعلام دستی وجود نسخهٔ جدید"))
+        shell.body.addView(sectionHeader(activity, "🔎", AppLang.t("استعلام دستی وجود نسخهٔ جدید", "Manual check for a new version")))
         shell.body.addView(
             paragraph(
                 activity,
-                "همین الان بررسی می‌کند نسخهٔ تازه‌تری منتشر شده یا نه، و تاریخ و ساعت (وقت تهران) نسخهٔ جدید و نسخهٔ نصب‌شده را نشان می‌دهد."
+                AppLang.t("همین الان بررسی می‌کند نسخهٔ تازه‌تری منتشر شده یا نه، و تاریخ و ساعت (وقت تهران) نسخهٔ جدید و نسخهٔ نصب‌شده را نشان می‌دهد.", "Checks right now whether a newer version has been released, and shows the date and time (Tehran time) of the new version and of the installed version.")
             )
         )
         shell.body.addView(
-            primaryButton(activity, "بررسی همین الان") {
+            primaryButton(activity, AppLang.t("بررسی همین الان", "Check now")) {
                 shell.dialog.dismiss()
                 showCheckingDialog(activity)
             },
@@ -720,15 +720,15 @@ object MenuActionsHelper {
         )
 
         // ─── ۲) استعلام خودکار ───
-        shell.body.addView(sectionHeader(activity, "🔔", "استعلام خودکار وجود نسخهٔ جدید"))
+        shell.body.addView(sectionHeader(activity, "🔔", AppLang.t("استعلام خودکار وجود نسخهٔ جدید", "Automatic check for a new version")))
         shell.body.addView(
             paragraph(
                 activity,
-                "اگر فعال باشد، هر وقت نسخهٔ جدید منتشر شود با اعلان خبرتان می‌کنم و شمارهٔ نسخه، تاریخ هجری شمسی و ساعت انتشار (به وقت تهران) را اعلام می‌کنم."
+                AppLang.t("اگر فعال باشد، هر وقت نسخهٔ جدید منتشر شود با اعلان خبرتان می‌کنم و شمارهٔ نسخه، تاریخ هجری شمسی و ساعت انتشار (به وقت تهران) را اعلام می‌کنم.", "If enabled, whenever a new version is released I'll notify you and announce the version number, the Solar Hijri date and the release time (Tehran time).")
             )
         )
         val autoSwitch = androidx.appcompat.widget.SwitchCompat(activity).apply {
-            text = "استعلام خودکار فعال باشد"
+            text = AppLang.t("استعلام خودکار فعال باشد", "Automatic check enabled")
             textSize = 13f
             setTextColor(onSurface(activity))
             isChecked = UpdateAutoCheck.isEnabled(activity)
@@ -738,17 +738,17 @@ object MenuActionsHelper {
                     requestNotificationPermissionIfNeeded(activity)
                     Toast.makeText(
                         activity,
-                        "استعلام خودکار فعال شد؛ با انتشار نسخهٔ جدید اعلان می‌گیرید",
+                        AppLang.t("استعلام خودکار فعال شد؛ با انتشار نسخهٔ جدید اعلان می‌گیرید", "Automatic check enabled; you'll get a notification when a new version is released"),
                         Toast.LENGTH_LONG
                     ).show()
                 } else {
-                    Toast.makeText(activity, "استعلام خودکار غیرفعال شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, AppLang.t("استعلام خودکار غیرفعال شد", "Automatic check disabled"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
         shell.body.addView(autoSwitch, LinearLayout.LayoutParams(-1, -2))
 
-        shell.body.addView(buttonRow(activity, primaryLabel = "بستن", onPrimary = { shell.dialog.dismiss() }))
+        shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("بستن", "Close"), onPrimary = { shell.dialog.dismiss() }))
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
@@ -770,8 +770,8 @@ object MenuActionsHelper {
         publishedAt: Long,
         installedAt: Long
     ) {
-        body.addView(infoRow(activity, "زمان انتشار نسخهٔ جدید", TehranTime.full(publishedAt)))
-        body.addView(infoRow(activity, "تاریخ نسخهٔ نصب‌شده", TehranTime.full(installedAt)))
+        body.addView(infoRow(activity, AppLang.t("زمان انتشار نسخهٔ جدید", "New version release time"), TehranTime.full(publishedAt)))
+        body.addView(infoRow(activity, AppLang.t("تاریخ نسخهٔ نصب‌شده", "Installed version date"), TehranTime.full(installedAt)))
     }
 
     private fun Activity.isAlive(): Boolean = !isFinishing && !isDestroyed
@@ -788,14 +788,14 @@ object MenuActionsHelper {
             }
             box.addView(ProgressBar(activity), LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)))
             box.addView(
-                text(activity, "در حال بررسی آخرین نسخه…", 14f, bold = true).apply {
+                text(activity, AppLang.t("در حال بررسی آخرین نسخه…", "Checking for the latest version…"), 14f, bold = true).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(activity, 14), 0, 0)
                 },
                 LinearLayout.LayoutParams(-1, -2)
             )
             box.addView(
-                text(activity, "اتصال به سرور بروزرسانی", 11f, color = secondary(activity)).apply {
+                text(activity, AppLang.t("اتصال به سرور بروزرسانی", "Connecting to the update server"), 11f, color = secondary(activity)).apply {
                     gravity = Gravity.CENTER
                 },
                 LinearLayout.LayoutParams(-1, -2)
@@ -829,18 +829,18 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "✅",
-            title = "بروزرسانی",
-            subtitle = "شما به‌روز هستید",
+            title = AppLang.t("بروزرسانی", "Update"),
+            subtitle = AppLang.t("شما به‌روز هستید", "You're up to date"),
             headerStart = 0xFF2E7D32.toInt(),
             headerEnd = 0xFF388E3C.toInt()
         )
-        shell.body.addView(paragraph(activity, "شما از آخرین نسخه استفاده می‌کنید."))
-        shell.body.addView(infoRow(activity, "نسخه فعلی", TehranTime.faDigits(AppInfo.fullVersion)))
+        shell.body.addView(paragraph(activity, AppLang.t("شما از آخرین نسخه استفاده می‌کنید.", "You are using the latest version.")))
+        shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), TehranTime.faDigits(AppInfo.fullVersion)))
         if (info.latestVersion.isNotEmpty()) {
-            shell.body.addView(infoRow(activity, "آخرین نسخهٔ منتشرشده", TehranTime.faDigits(info.latestVersion)))
+            shell.body.addView(infoRow(activity, AppLang.t("آخرین نسخهٔ منتشرشده", "Latest published version"), TehranTime.faDigits(info.latestVersion)))
         }
         addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
-        shell.body.addView(buttonRow(activity, primaryLabel = "باشه", onPrimary = { shell.dialog.dismiss() }))
+        shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("باشه", "OK"), onPrimary = { shell.dialog.dismiss() }))
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
@@ -849,7 +849,7 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "⚠️",
-            title = "خطا در بررسی بروزرسانی",
+            title = AppLang.t("خطا در بررسی بروزرسانی", "Error checking for updates"),
             subtitle = null,
             headerStart = 0xFFC62828.toInt(),
             headerEnd = 0xFFE53935.toInt()
@@ -857,9 +857,9 @@ object MenuActionsHelper {
         shell.body.addView(paragraph(activity, message))
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = "باشه",
+            primaryLabel = AppLang.t("باشه", "OK"),
             onPrimary = { shell.dialog.dismiss() },
-            secondaryLabel = "سایت",
+            secondaryLabel = AppLang.t("سایت", "Website"),
             onSecondary = { openUrl(activity, WEBSITE_URL) }
         ))
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
@@ -873,17 +873,17 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "🚀",
-            title = "بروزرسانی موجود است",
-            subtitle = "نسخه ${info.latestVersion}",
+            title = AppLang.t("بروزرسانی موجود است", "Update available"),
+            subtitle = AppLang.t("نسخه ${info.latestVersion}", "Version ${info.latestVersion}"),
             headerStart = 0xFF1565C0.toInt(),
             headerEnd = 0xFF1E88E5.toInt()
         )
 
-        shell.body.addView(infoRow(activity, "نسخه فعلی", TehranTime.faDigits(AppInfo.fullVersion)))
-        shell.body.addView(infoRow(activity, "نسخه جدید", TehranTime.faDigits(info.latestVersion)))
+        shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), TehranTime.faDigits(AppInfo.fullVersion)))
+        shell.body.addView(infoRow(activity, AppLang.t("نسخه جدید", "New version"), TehranTime.faDigits(info.latestVersion)))
         addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         if (info.fileSize > 0) {
-            shell.body.addView(infoRow(activity, "حجم فایل", UpdateChecker.formatFileSize(info.fileSize)))
+            shell.body.addView(infoRow(activity, AppLang.t("حجم فایل", "File size"), UpdateChecker.formatFileSize(info.fileSize)))
         }
         val store = StoreLinks.detect(activity)
         val storeUrl = StoreLinks.pageUrl(store)
@@ -891,25 +891,25 @@ object MenuActionsHelper {
             paragraph(
                 activity,
                 if (storeUrl != null)
-                    "نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ برای بروزرسانی، صفحهٔ برنامه را در ${store.faName} باز کنید."
+                    AppLang.t("نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ برای بروزرسانی، صفحهٔ برنامه را در ${store.faName} باز کنید.", "A new version has been released. The app doesn't download or install anything by itself; to update, open the app's page in ${store.faName}.")
                 else
-                    "نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ نسخهٔ جدید را از فروشگاهی که برنامه را از آن گرفته‌اید یا از صفحهٔ دانلود دریافت کنید."
+                    AppLang.t("نسخهٔ جدیدی منتشر شده است. برنامه خودش چیزی دانلود یا نصب نمی‌کند؛ نسخهٔ جدید را از فروشگاهی که برنامه را از آن گرفته‌اید یا از صفحهٔ دانلود دریافت کنید.", "A new version has been released. The app doesn't download or install anything by itself; get the new version from the store you installed the app from, or from the download page.")
             )
         )
 
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = if (storeUrl != null) "باز کردن صفحهٔ برنامه در ${store.faName}" else "باز کردن صفحهٔ دانلود",
+            primaryLabel = if (storeUrl != null) AppLang.t("باز کردن صفحهٔ برنامه در ${store.faName}", "Open the app page in ${store.faName}") else AppLang.t("باز کردن صفحهٔ دانلود", "Open the download page"),
             onPrimary = {
                 shell.dialog.dismiss()
                 openUrl(activity, storeUrl ?: info.releaseUrl.ifEmpty { WEBSITE_URL })
             },
-            secondaryLabel = "بعداً",
+            secondaryLabel = AppLang.t("بعداً", "Later"),
             onSecondary = { shell.dialog.dismiss() }
         ))
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = "مشاهده تغییرات",
+            primaryLabel = AppLang.t("مشاهده تغییرات", "View changes"),
             onPrimary = {
                 shell.dialog.dismiss()
                 ChangelogHelper.show(activity, "v${info.latestVersion}")
@@ -927,26 +927,26 @@ object MenuActionsHelper {
      * در متن نیست؛ برای نصب‌های دیگر هم فقط «نسخه وب اپلیکیشن» معرفی می‌شود.
      */
     private fun buildShareText(activity: Activity): String {
-        val intro = "دبیره ایرانی؛ کیبورد و واژه‌پرداز دبیره‌های باستانی و نوین ایرانی"
+        val intro = AppLang.t("دبیره ایرانی؛ کیبورد و واژه‌پرداز دبیره‌های باستانی و نوین ایرانی", "Iranian Script; a keyboard and word processor for ancient and modern Iranian scripts")
         val store = StoreLinks.detect(activity)
         val storeUrl = StoreLinks.pageUrl(store)
         return if (storeUrl != null) {
-            "$intro\n\nدریافت از ${store.faName}:\n$storeUrl"
+            AppLang.t("$intro\n\nدریافت از ${store.faName}:\n$storeUrl", "$intro\n\nGet it from ${store.faName}:\n$storeUrl")
         } else {
-            "$intro\n\nنسخه وب اپلیکیشن:\n$WEBSITE_URL"
+            AppLang.t("$intro\n\nنسخه وب اپلیکیشن:\n$WEBSITE_URL", "$intro\n\nWeb version of the app:\n$WEBSITE_URL")
         }
     }
 
     fun shareApp(activity: Activity) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "دبیره ایرانی")
+            putExtra(Intent.EXTRA_SUBJECT, AppLang.t("دبیره ایرانی", "Iranian Script"))
             putExtra(Intent.EXTRA_TEXT, buildShareText(activity))
         }
         try {
-            activity.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری برنامه"))
+            activity.startActivity(Intent.createChooser(intent, AppLang.t("اشتراک‌گذاری برنامه", "Share the app")))
         } catch (e: Exception) {
-            Toast.makeText(activity, "اشتراک‌گذاری ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("اشتراک‌گذاری ممکن نشد", "Sharing wasn't possible"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -957,8 +957,8 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "✉️",
-            title = "انتقادات و پیشنهادات",
-            subtitle = "پیام شما مستقیم به سازنده می‌رسد"
+            title = AppLang.t("انتقادات و پیشنهادات", "Feedback and suggestions"),
+            subtitle = AppLang.t("پیام شما مستقیم به سازنده می‌رسد", "Your message goes directly to the developer")
         )
 
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_feedback, null)
@@ -968,23 +968,23 @@ object MenuActionsHelper {
 
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = "ارسال",
+            primaryLabel = AppLang.t("ارسال", "Send"),
             onPrimary = {
                 val typeLabel = when (radioGroup.checkedRadioButtonId) {
-                    R.id.radioSuggestion -> "پیشنهاد"
-                    R.id.radioComplaint -> "انتقاد"
-                    R.id.radioBug -> "اعلام مشکل / باگ"
-                    else -> "سایر"
+                    R.id.radioSuggestion -> AppLang.t("پیشنهاد", "Suggestion")
+                    R.id.radioComplaint -> AppLang.t("انتقاد", "Criticism")
+                    R.id.radioBug -> AppLang.t("اعلام مشکل / باگ", "Report a problem / bug")
+                    else -> AppLang.t("سایر", "Other")
                 }
                 val text = editText.text.toString().trim()
                 if (text.isEmpty()) {
-                    Toast.makeText(activity, "لطفاً متن پیام را وارد کنید", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, AppLang.t("لطفاً متن پیام را وارد کنید", "Please enter the message text"), Toast.LENGTH_SHORT).show()
                 } else {
                     sendFeedbackEmail(activity, typeLabel, text)
                     shell.dialog.dismiss()
                 }
             },
-            secondaryLabel = "انصراف",
+            secondaryLabel = AppLang.t("انصراف", "Cancel"),
             onSecondary = { shell.dialog.dismiss() }
         ))
 
@@ -995,13 +995,13 @@ object MenuActionsHelper {
         val intent = Intent(Intent.ACTION_SENDTO).apply {
             data = Uri.parse("mailto:")
             putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
-            putExtra(Intent.EXTRA_SUBJECT, "بازخورد دبیره ایرانی - $type")
+            putExtra(Intent.EXTRA_SUBJECT, AppLang.t("بازخورد دبیره ایرانی - $type", "Iranian Script feedback - $type"))
             putExtra(Intent.EXTRA_TEXT, body)
         }
         try {
-            activity.startActivity(Intent.createChooser(intent, "ارسال بازخورد از طریق ایمیل"))
+            activity.startActivity(Intent.createChooser(intent, AppLang.t("ارسال بازخورد از طریق ایمیل", "Send feedback by email")))
         } catch (e: Exception) {
-            Toast.makeText(activity, "برنامه‌ی ایمیل روی دستگاه پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("برنامه‌ی ایمیل روی دستگاه پیدا نشد", "No email app was found on the device"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1021,22 +1021,22 @@ object MenuActionsHelper {
         shell = buildShell(
             activity = activity,
             emoji = "🖥",
-            title = "نسخه وب اپلیکیشن",
-            subtitle = "بدون نصب، مستقیم در مرورگر"
+            title = AppLang.t("نسخه وب اپلیکیشن", "Web version of the app"),
+            subtitle = AppLang.t("بدون نصب، مستقیم در مرورگر", "No install needed, right in the browser")
         )
         shell.body.addView(
             linkCard(
                 activity,
                 emoji = "🌐",
-                title = "باز کردن نسخه وب",
+                title = AppLang.t("باز کردن نسخه وب", "Open the web version"),
                 url = WEBSITE_URL,
-                description = "با لمس این کارت، نسخه وب در مرورگر گوشی باز می‌شود."
+                description = AppLang.t("با لمس این کارت، نسخه وب در مرورگر گوشی باز می‌شود.", "Tapping this card opens the web version in your phone's browser.")
             ) {
                 shell.dialog.dismiss()
                 openUrl(activity, WEBSITE_URL)
             }
         )
-        shell.body.addView(buttonRow(activity, primaryLabel = "بستن", onPrimary = { shell.dialog.dismiss() }))
+        shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("بستن", "Close"), onPrimary = { shell.dialog.dismiss() }))
         MainMenuApply.show(shell.dialog, MenuTarget.WEB_VERSION)
     }
 
@@ -1044,7 +1044,7 @@ object MenuActionsHelper {
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            Toast.makeText(activity, "امکان باز کردن مرورگر وجود ندارد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("امکان باز کردن مرورگر وجود ندارد", "Couldn't open the browser"), Toast.LENGTH_SHORT).show()
         }
     }
 }

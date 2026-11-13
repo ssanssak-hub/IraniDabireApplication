@@ -80,13 +80,13 @@ object TextEffectPickerDialog {
         fun dp(v: Int) = (v * dm.density).toInt()
         val fg = ThemeManager.themeColor(activity, R.attr.appText)
         val primary = Color.rgb(66, 165, 245)
-        val sample = sampleText.replace("\n", " ").trim().take(14).ifEmpty { "متن نمونه" }
+        val sample = sampleText.replace("\n", " ").trim().take(14).ifEmpty { AppLang.t("متن نمونه", "Sample text") }
 
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(4), dp(10), dp(8))
         }
-        val applyAll = CheckBox(activity).apply { text = "اعمال روی همهٔ متن‌ها"; setTextColor(fg) }
+        val applyAll = CheckBox(activity).apply { text = AppLang.t("اعمال روی همهٔ متن‌ها", "Apply to all texts"); setTextColor(fg) }
         if (offerApplyAll) box.addView(applyAll)
 
         var dialog: AlertDialog? = null
@@ -106,7 +106,7 @@ object TextEffectPickerDialog {
                 setOnClickListener { onPick(fx, offerApplyAll && applyAll.isChecked); dialog?.dismiss() }
             }
             r.addView(TextView(activity).apply {
-                text = if (fx == SubtitleEffect.NONE) "بدون افکت" else TextEffectCatalog.label(activity, fx)
+                text = if (fx == SubtitleEffect.NONE) AppLang.t("بدون افکت", "No effect") else TextEffectCatalog.label(activity, fx)
                 textSize = 12.5f; setTextColor(fg)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             r.addView(
@@ -117,19 +117,19 @@ object TextEffectPickerDialog {
         }
 
         row(SubtitleEffect.NONE)
-        header("افکت‌های متحرک و ویژه")
+        header(AppLang.t("افکت‌های متحرک و ویژه", "Animated and special effects"))
         TextEffectCatalog.motion().forEach { row(it) }
         val styles = TextEffectCatalog.styles()
         if (styles.isNotEmpty()) {
-            header("جلوه‌های ثابت روی حروف")
+            header(AppLang.t("جلوه‌های ثابت روی حروف", "Fixed effects on letters"))
             styles.forEach { row(it) }
         }
 
         val scroll = ScrollView(activity).apply { addView(box) }
         dialog = AlertDialog.Builder(activity)
-            .setTitle("افزودن افکت")
+            .setTitle(AppLang.t("افزودن افکت", "Add effect"))
             .setView(scroll)
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
         dialog.setOnDismissListener { TextEffectCatalog.markSeen(activity) }
         dialog.showStyled(MenuTarget.TEXT_SETTINGS)

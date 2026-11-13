@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.dictionary
 import android.content.Context
 import java.text.Normalizer
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /** تنظیمات «موتور گفتار» (تلفظ ماشینی واژه‌ها) که در صفحهٔ «موتور گفتار» عوض می‌شود. */
 object SpeechSettings {
@@ -12,17 +13,17 @@ object SpeechSettings {
     const val MODE_PHONETIC = 1
     const val MODE_FARSI = 2
     val MODE_TITLES = listOf(
-        "خودکار (آوانگاری؛ اگر نبود متن فارسی)",
-        "همیشه آوانگاری لاتین",
-        "همیشه متن فارسی"
+        AppLang.t("خودکار (آوانگاری؛ اگر نبود متن فارسی)", "Automatic (transcription; Persian text if none)"),
+        AppLang.t("همیشه آوانگاری لاتین", "Always Latin transcription"),
+        AppLang.t("همیشه متن فارسی", "Always Persian text")
     )
 
     /** زبان‌های ممکن برای خواندن آوانگاری لاتین: (برچسب زبان، عنوان). */
     val READ_LANGS = listOf(
-        "en" to "انگلیسی",
-        "de" to "آلمانی (واکه‌های ساده‌تر)",
-        "it" to "ایتالیایی (واکه‌های ساده‌تر)",
-        "es" to "اسپانیایی (واکه‌های ساده‌تر)"
+        "en" to AppLang.t("انگلیسی", "English"),
+        "de" to AppLang.t("آلمانی (واکه‌های ساده‌تر)", "German (simpler vowels)"),
+        "it" to AppLang.t("ایتالیایی (واکه‌های ساده‌تر)", "Italian (simpler vowels)"),
+        "es" to AppLang.t("اسپانیایی (واکه‌های ساده‌تر)", "Spanish (simpler vowels)")
     )
 
     class Plan(val text: String, val langTag: String, val farsi: Boolean)

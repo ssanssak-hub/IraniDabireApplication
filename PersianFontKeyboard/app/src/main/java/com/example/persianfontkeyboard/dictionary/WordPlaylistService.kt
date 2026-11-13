@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * پخش پشت‌سرهم فهرست واژه‌ها (مثلاً همهٔ علاقه‌مندی‌ها یا نتایج یک جستجو) برای گوش‌دادن موقع
@@ -196,7 +197,7 @@ class WordPlaylistService : Service() {
             if (failStreak >= MAX_FAIL_STREAK) {
                 Toast.makeText(
                     this,
-                    "پخش متوقف شد: واژه‌های پیاپی صدا یا آوانگاری ندارند یا موتور گفتار کار نمی‌کند.",
+                    AppLang.t("پخش متوقف شد: واژه‌های پیاپی صدا یا آوانگاری ندارند یا موتور گفتار کار نمی‌کند.", "Playback stopped: consecutive words have no audio or transcription, or the speech engine isn't working."),
                     Toast.LENGTH_LONG
                 ).show()
                 stopSelf()
@@ -258,7 +259,7 @@ class WordPlaylistService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "پخش پشت‌سرهم واژه‌ها", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, AppLang.t("پخش پشت‌سرهم واژه‌ها", "Continuous word playback"), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -275,7 +276,7 @@ class WordPlaylistService : Service() {
     private fun buildNotification(): Notification {
         val total = ids.size
         val w = current
-        val line = if (w == null) "در حال آماده‌سازی…"
+        val line = if (w == null) AppLang.t("در حال آماده‌سازی…", "Preparing…")
         else listOf(w.phonetic, w.farsi).filter { it.isNotBlank() }.joinToString("  —  ").ifBlank { w.term }
         val open = PendingIntent.getActivity(
             this, 0,
@@ -285,9 +286,9 @@ class WordPlaylistService : Service() {
         )
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("پخش پشت‌سرهم · $title")
+            .setContentTitle(AppLang.t("پخش پشت‌سرهم · $title", "Continuous playback · $title"))
             .setContentText(line)
-            .setSubText(if (total == 0) null else "${index + 1} از $total" + if (paused) "  ·  مکث" else "")
+            .setSubText(if (total == 0) null else AppLang.t("${index + 1} از $total", "${index + 1} of $total") + if (paused) AppLang.t("  ·  مکث", "  ·  paused") else "")
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -295,13 +296,13 @@ class WordPlaylistService : Service() {
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         if (total > 0) b.setProgress(total, (index + 1).coerceAtMost(total), false)
-        b.addAction(action(android.R.drawable.ic_media_previous, "قبلی", ACTION_PREV, 1))
+        b.addAction(action(android.R.drawable.ic_media_previous, AppLang.t("قبلی", "Previous"), ACTION_PREV, 1))
         b.addAction(
-            if (paused) action(android.R.drawable.ic_media_play, "ادامه", ACTION_TOGGLE, 2)
-            else action(android.R.drawable.ic_media_pause, "مکث", ACTION_TOGGLE, 2)
+            if (paused) action(android.R.drawable.ic_media_play, AppLang.t("ادامه", "Resume"), ACTION_TOGGLE, 2)
+            else action(android.R.drawable.ic_media_pause, AppLang.t("مکث", "Pause"), ACTION_TOGGLE, 2)
         )
-        b.addAction(action(android.R.drawable.ic_media_next, "بعدی", ACTION_NEXT, 3))
-        b.addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "توقف", ACTION_STOP, 4))
+        b.addAction(action(android.R.drawable.ic_media_next, AppLang.t("بعدی", "Next"), ACTION_NEXT, 3))
+        b.addAction(action(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("توقف", "Stop"), ACTION_STOP, 4))
         return b.build()
     }
 

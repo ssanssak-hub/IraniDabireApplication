@@ -41,7 +41,7 @@
         android:layout_height="36dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@android:drawable/ic_menu_view"
-        android:contentDescription="باز کردن"/>
+        android:contentDescription="@string/item_free_design_btn_open"/>
 
     <ImageButton
         android:id="@+id/btnShareFile"
@@ -50,7 +50,7 @@
         android:layout_marginStart="4dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@android:drawable/ic_menu_share"
-        android:contentDescription="اشتراک‌گذاری"/>
+        android:contentDescription="@string/item_saved_file_btn_share_file"/>
 
     <ImageButton
         android:id="@+id/btnPrintFile"
@@ -60,7 +60,7 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@drawable/ic_print"
         android:tint="?attr/appText"
-        android:contentDescription="چاپ"/>
+        android:contentDescription="@string/free_design_btn_print_design"/>
 
     <ImageButton
         android:id="@+id/btnRenameFile"
@@ -70,7 +70,7 @@
         android:visibility="gone"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@android:drawable/ic_menu_edit"
-        android:contentDescription="تغییر نام"/>
+        android:contentDescription="@string/item_free_design_btn_rename"/>
 
     <ImageButton
         android:id="@+id/btnDeleteFile"
@@ -79,6 +79,6 @@
         android:layout_marginStart="4dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@android:drawable/ic_menu_delete"
-        android:contentDescription="حذف"/>
+        android:contentDescription="@string/item_font_remote_btn_remove"/>
 
 </LinearLayout>

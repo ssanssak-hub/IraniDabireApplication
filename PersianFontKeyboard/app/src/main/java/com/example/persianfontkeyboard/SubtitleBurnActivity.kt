@@ -189,31 +189,31 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     val total = i.getIntExtra("total", 1)
                     val percent = i.getIntExtra("percent", 0)
                     progressBar.progress = percent
-                    val prefix = if (total > 1) "فیلم ${PersianDigits.toPersian(i.getIntExtra("index", 1).toString())} از ${PersianDigits.toPersian(total.toString())} — " else ""
-                    statusText.text = prefix + "در حال پردازش… ${PersianDigits.toPersian(percent.toString())}٪"
+                    val prefix = if (total > 1) AppLang.t("فیلم ${TehranTime.faDigits(i.getIntExtra("index", 1).toString())} از ${TehranTime.faDigits(total.toString())} — ", "Video ${TehranTime.faDigits(i.getIntExtra("index", 1).toString())} of ${TehranTime.faDigits(total.toString())} — ") else ""
+                    statusText.text = prefix + AppLang.t("در حال پردازش… ${TehranTime.faDigits(percent.toString())}٪", "Processing… ${TehranTime.faDigits(percent.toString())}%")
                 }
                 SubtitleProcessingService.ACTION_FINISHED -> {
                     setProcessingUiState(false)
                     val total = i.getIntExtra("total", 1)
                     val ok = i.getIntExtra("okCount", 0)
-                    val faTot = PersianDigits.toPersian(total.toString())
-                    val faOk = PersianDigits.toPersian(ok.toString())
+                    val faTot = TehranTime.faDigits(total.toString())
+                    val faOk = TehranTime.faDigits(ok.toString())
                     when {
                         i.getBooleanExtra("success", false) -> {
                             AlertDialog.Builder(this@SubtitleBurnActivity)
-                                .setTitle("پردازش تمام شد")
-                                .setMessage(if (total > 1) "$faOk فیلم از $faTot ساخته شد و در «فیلم‌های ساخته شده» ذخیره شد." else "فیلم ساخته شد و در «فیلم‌های ساخته شده» ذخیره شد.")
-                                .setPositiveButton("دیدن فیلم‌های ساخته‌شده") { _, _ -> startActivity(Intent(this@SubtitleBurnActivity, SubtitleLibraryActivity::class.java)) }
-                                .setNegativeButton("بستن", null)
+                                .setTitle(AppLang.t("پردازش تمام شد", "Processing finished"))
+                                .setMessage(if (total > 1) AppLang.t("$faOk فیلم از $faTot ساخته شد و در «فیلم‌های ساخته شده» ذخیره شد.", "$faOk of $faTot videos were made and saved in “Videos created”.") else AppLang.t("فیلم ساخته شد و در «فیلم‌های ساخته شده» ذخیره شد.", "The video was made and saved in “Videos created”."))
+                                .setPositiveButton(AppLang.t("دیدن فیلم‌های ساخته‌شده", "View created videos")) { _, _ -> startActivity(Intent(this@SubtitleBurnActivity, SubtitleLibraryActivity::class.java)) }
+                                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                                 .showStyled()
                         }
-                        i.getBooleanExtra("cancelled", false) -> toast(if (ok > 0) "پردازش لغو شد؛ $faOk فیلم از $faTot ساخته شده بود" else "پردازش لغو شد")
+                        i.getBooleanExtra("cancelled", false) -> toast(if (ok > 0) AppLang.t("پردازش لغو شد؛ $faOk فیلم از $faTot ساخته شده بود", "Processing was canceled; $faOk of $faTot videos had been made") else AppLang.t("پردازش لغو شد", "Processing was canceled"))
                         else -> {
                             val err = i.getStringExtra("error").orEmpty()
                             AlertDialog.Builder(this@SubtitleBurnActivity)
-                                .setTitle("پردازش کامل نشد")
-                                .setMessage((if (total > 1) "$faOk فیلم از $faTot ساخته شد.\n\n" else "") + "یکی از تنظیمات یا فرمت فیلم قابل پردازش نبود. تنظیمات را ساده‌تر کنید (مثلاً بدون موسیقی/لوگو) و دوباره امتحان کنید." + (if (err.isNotBlank()) "\n\nجزئیات فنی:\n$err" else ""))
-                                .setPositiveButton("باشه", null)
+                                .setTitle(AppLang.t("پردازش کامل نشد", "Processing didn't complete"))
+                                .setMessage((if (total > 1) AppLang.t("$faOk فیلم از $faTot ساخته شد.\n\n", "$faOk of $faTot videos were made.\n\n") else "") + AppLang.t("یکی از تنظیمات یا فرمت فیلم قابل پردازش نبود. تنظیمات را ساده‌تر کنید (مثلاً بدون موسیقی/لوگو) و دوباره امتحان کنید.", "One of the settings or the video format couldn't be processed. Simplify the settings (for example without music/logo) and try again.") + (if (err.isNotBlank()) AppLang.t("\n\nجزئیات فنی:\n$err", "\n\nTechnical details:\n$err") else ""))
+                                .setPositiveButton(AppLang.t("باشه", "OK"), null)
                                 .showStyled()
                         }
                     }
@@ -355,18 +355,18 @@ class SubtitleBurnActivity : AppCompatActivity() {
         bar.addView(ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "بازگشت"
+            contentDescription = AppLang.t("بازگشت", "Back")
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         bar.addView(TextView(this).apply {
-            text = "استودیوی ساخت فیلم و زیرنویس"
+            text = AppLang.t("استودیوی ساخت فیلم و زیرنویس", "Video and subtitle studio")
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(R.attr.appToolbarText, Color.WHITE))
             setPadding(dp(8), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(Button(this).apply {
-            text = "فیلم‌های ساخته‌شده"
+            text = AppLang.t("فیلم‌های ساخته‌شده", "Videos created")
             textSize = 11f
             setOnClickListener { startActivity(Intent(this@SubtitleBurnActivity, SubtitleLibraryActivity::class.java)) }
         })
@@ -379,19 +379,19 @@ class SubtitleBurnActivity : AppCompatActivity() {
         previewSubtitle = TextView(this).apply {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
         }
         previewFrame.addView(previewSubtitle, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         outer.addView(previewFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(215)))
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0) }
         playButton = Button(this).apply {
-            text = "پخش / مکث"
+            text = AppLang.t("پخش / مکث", "Play / Pause")
             textSize = 12f
             setOnClickListener { try { if (videoPreview.isPlaying) videoPreview.pause() else videoPreview.start() } catch (_: Exception) {} }
         }
         controls.addView(playButton)
-        timeText = TextView(this).apply { text = "۰:۰۰"; setTextColor(textColorAttr()); setPadding(dp(8), 0, dp(8), 0) }
+        timeText = TextView(this).apply { text = AppLang.t("۰:۰۰", "0:00"); setTextColor(textColorAttr()); setPadding(dp(8), 0, dp(8), 0) }
         controls.addView(timeText)
         timeline = SeekBar(this)
         controls.addView(timeline, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -426,34 +426,34 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun buildMediaCard() {
-        val c = card("۱) فیلم‌ها")
-        videoInfoText = label(c, "هنوز فیلمی انتخاب نشده است", 13f)
+        val c = card(AppLang.t("۱) فیلم‌ها", "1) Videos"))
+        videoInfoText = label(c, AppLang.t("هنوز فیلمی انتخاب نشده است", "No video has been chosen yet"), 13f)
         videoInfoText.setOnClickListener { showVideoListDialog() }
         val r = rowOf(c)
-        smallButton(r, "انتخاب فیلم (یک یا چند)") { pickVideo.launch("video/*") }
-        smallButton(r, "ترتیب و پیش‌نمایش") { showVideoListDialog() }
-        label(c, "اگر چند فیلم انتخاب کنی، با همین تنظیمات به‌صورت صف و یکی‌یکی ساخته می‌شوند.", 11f).setTextColor(secondaryAttr())
+        smallButton(r, AppLang.t("انتخاب فیلم (یک یا چند)", "Choose video (one or more)")) { pickVideo.launch("video/*") }
+        smallButton(r, AppLang.t("ترتیب و پیش‌نمایش", "Order and preview")) { showVideoListDialog() }
+        label(c, AppLang.t("اگر چند فیلم انتخاب کنی، با همین تنظیمات به‌صورت صف و یکی‌یکی ساخته می‌شوند.", "If you choose several videos, they're made one by one in a queue with these same settings."), 11f).setTextColor(secondaryAttr())
     }
 
     private fun buildSubtitleCard() {
-        val c = card("۲) زیرنویس")
-        linesCountText = label(c, "هنوز خطی نیست", 12f)
+        val c = card(AppLang.t("۲) زیرنویس", "2) Subtitles"))
+        linesCountText = label(c, AppLang.t("هنوز خطی نیست", "There is no line yet"), 12f)
         linesCountText.setTextColor(secondaryAttr())
         val r1 = rowOf(c)
-        smallButton(r1, "افزودن خط") { showLineDialog(null) }
-        smallButton(r1, "استخراج خودکار") {
+        smallButton(r1, AppLang.t("افزودن خط", "Add a line")) { showLineDialog(null) }
+        smallButton(r1, AppLang.t("استخراج خودکار", "Auto-extract")) {
             val vp = videos.getOrNull(previewIndex)?.path
-            if (vp == null) toast("ابتدا یک فیلم انتخاب کن")
+            if (vp == null) toast(AppLang.t("ابتدا یک فیلم انتخاب کن", "First choose a video"))
             else pickAuto.launch(Intent(this, AutoSubtitleActivity::class.java).putExtra(AutoSubtitleActivity.EXTRA_VIDEO, vp))
         }
         val r2 = rowOf(c)
-        smallButton(r2, "ورود SRT") { pickSrt.launch(arrayOf("*/*")) }
-        smallButton(r2, "خروجی SRT") { exportSrt() }
-        smallButton(r2, "پاک‌کردن همه") { confirmClearLines() }
+        smallButton(r2, AppLang.t("ورود SRT", "Import SRT")) { pickSrt.launch(arrayOf("*/*")) }
+        smallButton(r2, AppLang.t("خروجی SRT", "Export SRT")) { exportSrt() }
+        smallButton(r2, AppLang.t("پاک‌کردن همه", "Clear all")) { confirmClearLines() }
         val r3 = rowOf(c)
-        undoButton = smallButton(r3, "واگرد") { undoLast() }.also { it.isEnabled = false }
-        smallButton(r3, "جابه‌جایی زمان") { showShiftDialog() }
-        smallButton(r3, "جستجو و جایگزینی") { showReplaceDialog() }
+        undoButton = smallButton(r3, AppLang.t("واگرد", "Undo")) { undoLast() }.also { it.isEnabled = false }
+        smallButton(r3, AppLang.t("جابه‌جایی زمان", "Shift time")) { showShiftDialog() }
+        smallButton(r3, AppLang.t("جستجو و جایگزینی", "Find and replace")) { showReplaceDialog() }
         val list = RecyclerView(this)
         adapter = SubtitleLineAdapter({ currentAppTypeface() }, { i -> showLineDialog(i) }, { i ->
             if (i in subtitleLines.indices) {
@@ -469,18 +469,18 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun buildLookCard() {
-        val c = card("۳) ظاهر زیرنویس")
-        fontText = label(c, "فونت: —", 13f)
+        val c = card(AppLang.t("۳) ظاهر زیرنویس", "3) Subtitle look"))
+        fontText = label(c, AppLang.t("فونت: —", "Font: —"), 13f)
         val r = rowOf(c)
-        smallButton(r, "انتخاب فونت") {
+        smallButton(r, AppLang.t("انتخاب فونت", "Choose font")) {
             FontManager.showFontPickerDialog(this) {
                 selectedFontFile = it
                 prepareSelectedFontForFfmpeg()
                 adapter.notifyDataSetChanged()
             }
         }
-        smallButton(r, "استایل کامل") { showStyleDialog() }
-        label(c, "افکت ورود زیرنویس")
+        smallButton(r, AppLang.t("استایل کامل", "Full style")) { showStyleDialog() }
+        label(c, AppLang.t("افکت ورود زیرنویس", "Subtitle entry effect"))
         // فهرست افکت‌ها از فهرست مرکزی ([TextEffectCatalog]) می‌آید: هر افکتی که اضافه یا کم شود خودکار اینجا هم اعمال می‌شود
         TextEffectCatalog.sync(this)
         val effects = TextEffectCatalog.allWithNone()
@@ -490,14 +490,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
             updatePreviewSubtitle(currentPreviewSec())
         }
         val r2 = rowOf(c)
-        smallButton(r2, "ذخیرهٔ این استایل") { promptSavePreset() }
-        smallButton(r2, "پریست‌های من") {
+        smallButton(r2, AppLang.t("ذخیرهٔ این استایل", "Save this style")) { promptSavePreset() }
+        smallButton(r2, AppLang.t("پریست‌های من", "My presets")) {
             showPresetsDialog { p ->
                 p.applyTo(style)
                 lastCueIndex = -1
                 applyPreviewStyle()
                 updatePreviewSubtitle(currentPreviewSec())
-                toast("پریست «${p.name}» اعمال شد")
+                toast(AppLang.t("پریست «${p.name}» اعمال شد", "Preset “${p.name}” applied"))
             }
         }
         // اگر کاربر در «تنظیمات منو اصلی» این بخش را تیک زده باشد، ظاهر منو روی این کارت هم می‌نشیند
@@ -505,53 +505,53 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun buildVideoCard() {
-        val c = card("۴) تصویر و ویرایش فیلم")
-        fxText = label(c, "افکت رنگ: بدون افکت", 13f)
-        button(c, "انتخاب افکت رنگ و تصویر (۳۷ حالت)") { showVideoFxDialog() }
-        button(c, "روشنایی، کنتراست و اشباع رنگ") { showAdjustDialog() }
+        val c = card(AppLang.t("۴) تصویر و ویرایش فیلم", "4) Image and video editing"))
+        fxText = label(c, AppLang.t("افکت رنگ: بدون افکت", "Color effect: none"), 13f)
+        button(c, AppLang.t("انتخاب افکت رنگ و تصویر (۳۷ حالت)", "Choose color and image effect (37 modes)")) { showVideoFxDialog() }
+        button(c, AppLang.t("روشنایی، کنتراست و اشباع رنگ", "Brightness, contrast and saturation")) { showAdjustDialog() }
         transformText = label(c, "", 12f)
         transformText.setTextColor(secondaryAttr())
-        button(c, "چرخش و آینه") { showTransformDialog() }
-        button(c, "برش ابتدا/انتها، سرعت و محو") { showTrimSpeedDialog() }
+        button(c, AppLang.t("چرخش و آینه", "Rotate and mirror")) { showTransformDialog() }
+        button(c, AppLang.t("برش ابتدا/انتها، سرعت و محو", "Trim start/end, speed and fade")) { showTrimSpeedDialog() }
         refreshVideoSummary()
     }
 
     private fun buildAudioCard() {
-        val c = card("۵) صدا و موسیقی")
-        musicText = label(c, "موسیقی پس‌زمینه: ندارد", 13f)
-        button(c, "انتخاب موسیقی (از استودیوی موسیقی یا گوشی)") { showMusicSourceDialog() }
-        button(c, "بلندی صدای موسیقی و صدای اصلی") { showVolumeDialog() }
-        val removeBtn = button(c, "حذف صدای اصلی فیلم: خاموش") { }
+        val c = card(AppLang.t("۵) صدا و موسیقی", "5) Sound and music"))
+        musicText = label(c, AppLang.t("موسیقی پس‌زمینه: ندارد", "Background music: none"), 13f)
+        button(c, AppLang.t("انتخاب موسیقی (از استودیوی موسیقی یا گوشی)", "Choose music (from the music studio or the phone)")) { showMusicSourceDialog() }
+        button(c, AppLang.t("بلندی صدای موسیقی و صدای اصلی", "Volume of the music and the original sound")) { showVolumeDialog() }
+        val removeBtn = button(c, AppLang.t("حذف صدای اصلی فیلم: خاموش", "Remove the video's original sound: off")) { }
         removeBtn.setOnClickListener {
             removeOriginalAudio = !removeOriginalAudio
-            removeBtn.text = if (removeOriginalAudio) "✓ صدای اصلی فیلم حذف می‌شود" else "حذف صدای اصلی فیلم: خاموش"
+            removeBtn.text = if (removeOriginalAudio) AppLang.t("✓ صدای اصلی فیلم حذف می‌شود", "✓ The video's original sound is removed") else AppLang.t("حذف صدای اصلی فیلم: خاموش", "Remove the video's original sound: off")
         }
-        button(c, "حذف موسیقی انتخاب‌شده") { setMusic(null, "") }
+        button(c, AppLang.t("حذف موسیقی انتخاب‌شده", "Remove the chosen music")) { setMusic(null, "") }
     }
 
     private fun buildOverlayCard() {
-        val c = card("۶) لوگو / واترمارک")
-        wmText = label(c, "لوگو: ندارد", 13f)
-        button(c, "انتخاب تصویر لوگو") { showWatermarkSourceDialog() }
-        button(c, "مکان، اندازه و شفافیت لوگو") { showWatermarkDialog() }
-        button(c, "حذف لوگو") { setWatermark(null) }
+        val c = card(AppLang.t("۶) لوگو / واترمارک", "6) Logo / watermark"))
+        wmText = label(c, AppLang.t("لوگو: ندارد", "Logo: none"), 13f)
+        button(c, AppLang.t("انتخاب تصویر لوگو", "Choose logo image")) { showWatermarkSourceDialog() }
+        button(c, AppLang.t("مکان، اندازه و شفافیت لوگو", "Logo position, size and opacity")) { showWatermarkDialog() }
+        button(c, AppLang.t("حذف لوگو", "Remove logo")) { setWatermark(null) }
     }
 
     private fun buildOutputCard() {
-        val c = card("۷) خروجی")
-        label(c, "کیفیت و حجم")
-        spinner(c, listOf("بالا (حجم زیاد)", "معمولی", "کم‌حجم"), qualityIndex) { qualityIndex = it }
-        label(c, "اندازهٔ فیلم (فقط کوچک می‌شود، هرگز بزرگ نمی‌شود)")
-        spinner(c, listOf("اندازهٔ اصلی", "۴۸۰p", "۷۲۰p", "۱۰۸۰p"), resolutionIndex) { resolutionIndex = it }
-        label(c, "فریم‌ریت")
-        spinner(c, listOf("مثل فیلم اصلی", "۲۴", "۲۵", "۳۰", "۶۰"), fpsIndex) { fpsIndex = it }
+        val c = card(AppLang.t("۷) خروجی", "7) Output"))
+        label(c, AppLang.t("کیفیت و حجم", "Quality and size"))
+        spinner(c, listOf(AppLang.t("بالا (حجم زیاد)", "High (large size)"), AppLang.t("معمولی", "Normal"), AppLang.t("کم‌حجم", "Small size")), qualityIndex) { qualityIndex = it }
+        label(c, AppLang.t("اندازهٔ فیلم (فقط کوچک می‌شود، هرگز بزرگ نمی‌شود)", "Video size (it only shrinks, never enlarges)"))
+        spinner(c, listOf(AppLang.t("اندازهٔ اصلی", "Original size"), AppLang.t("۴۸۰p", "480p"), AppLang.t("۷۲۰p", "720p"), AppLang.t("۱۰۸۰p", "1080p")), resolutionIndex) { resolutionIndex = it }
+        label(c, AppLang.t("فریم‌ریت", "Frame rate"))
+        spinner(c, listOf(AppLang.t("مثل فیلم اصلی", "Same as the original video"), AppLang.t("۲۴", "24"), AppLang.t("۲۵", "25"), AppLang.t("۳۰", "30"), AppLang.t("۶۰", "60")), fpsIndex) { fpsIndex = it }
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE }
         c.addView(progressBar)
         statusText = label(c, "", 13f)
         statusText.visibility = View.GONE
-        startButton = button(c, "ساخت فیلم (همین‌جا)") { startBurning(false) }
-        backgroundButton = button(c, "ساخت در پس‌زمینه (می‌توانی از صفحه بیرون بروی)") { startBurning(true) }
-        cancelButton = button(c, "لغو پردازش") {
+        startButton = button(c, AppLang.t("ساخت فیلم (همین‌جا)", "Make the video (here)")) { startBurning(false) }
+        backgroundButton = button(c, AppLang.t("ساخت در پس‌زمینه (می‌توانی از صفحه بیرون بروی)", "Make in the background (you can leave the page)")) { startBurning(true) }
+        cancelButton = button(c, AppLang.t("لغو پردازش", "Cancel processing")) {
             startService(Intent(this, SubtitleProcessingService::class.java).setAction(SubtitleProcessingService.ACTION_CANCEL))
         }
         cancelButton.visibility = View.GONE
@@ -561,7 +561,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private fun fmt(sec: Double): String {
         val s = max(0.0, sec)
-        return PersianDigits.toPersian(String.format(Locale.US, "%d:%02d", (s / 60).toInt(), (s % 60).toInt()))
+        return TehranTime.faDigits(String.format(Locale.US, "%d:%02d", (s / 60).toInt(), (s % 60).toInt()))
     }
 
     private fun fixDigits(s: String): String {
@@ -833,10 +833,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
             val target = File(dir, f)
             if (!target.isFile || target.length() != bytes.size.toLong()) target.writeBytes(bytes)
             fontFamilyName = FontNameReader.readFamilyName(bytes) ?: f.substringBeforeLast('.')
-            if (::fontText.isInitialized) fontText.text = "فونت: ${FontManager.displayName(f)}"
+            if (::fontText.isInitialized) fontText.text = AppLang.t("فونت: ${FontManager.displayName(f)}", "Font: ${FontManager.displayName(f)}")
             updatePreviewTypeface()
         } catch (e: Exception) {
-            toast("خطا در آماده‌سازی فونت: ${e.message}")
+            toast(AppLang.t("خطا در آماده‌سازی فونت: ${e.message}", "Error preparing the font: ${e.message}"))
         }
     }
 
@@ -883,7 +883,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun loadVideos(uris: List<Uri>) {
-        toast("در حال آماده‌سازی ${PersianDigits.toPersian(uris.size.toString())} فیلم…")
+        toast(AppLang.t("در حال آماده‌سازی ${TehranTime.faDigits(uris.size.toString())} فیلم…", "Preparing ${TehranTime.faDigits(uris.size.toString())} videos…"))
         Thread {
             val found = mutableListOf<VideoItem>()
             var failed = 0
@@ -906,7 +906,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                         val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                         if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
                         val hasAudio = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
-                        if (d <= 0.0) throw IllegalStateException("فایل فیلم معتبر نیست")
+                        if (d <= 0.0) throw IllegalStateException(AppLang.t("فایل فیلم معتبر نیست", "The video file isn't valid"))
                         found.add(VideoItem(f.absolutePath, displayNameOf(u), d, w, h, hasAudio))
                     } finally {
                         try { r.release() } catch (_: Exception) {}
@@ -919,11 +919,11 @@ class SubtitleBurnActivity : AppCompatActivity() {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (found.isEmpty()) {
-                    toast("بارگذاری فیلم ناموفق بود: $lastError")
+                    toast(AppLang.t("بارگذاری فیلم ناموفق بود: $lastError", "Loading the video failed: $lastError"))
                 } else {
                     videos.clear()
                     videos.addAll(found)
-                    if (failed > 0) toast("${PersianDigits.toPersian(failed.toString())} فیلم بارگذاری نشد")
+                    if (failed > 0) toast(AppLang.t("${TehranTime.faDigits(failed.toString())} فیلم بارگذاری نشد", "${TehranTime.faDigits(failed.toString())} videos couldn't be loaded"))
                     previewVideo(0)
                 }
             }
@@ -942,20 +942,20 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun refreshVideoInfo() {
-        if (videos.isEmpty()) { videoInfoText.text = "هنوز فیلمی انتخاب نشده است"; return }
+        if (videos.isEmpty()) { videoInfoText.text = AppLang.t("هنوز فیلمی انتخاب نشده است", "No video has been chosen yet"); return }
         val v = videos[previewIndex]
         videoInfoText.text = if (videos.size == 1)
-            "فیلم: ${v.name}  (${fmt(v.duration)} — ${PersianDigits.toPersian(v.width.toString())}×${PersianDigits.toPersian(v.height.toString())})"
+            AppLang.t("فیلم: ${v.name}  (${fmt(v.duration)} — ${TehranTime.faDigits(v.width.toString())}×${TehranTime.faDigits(v.height.toString())})", "Video: ${v.name}  (${fmt(v.duration)} — ${TehranTime.faDigits(v.width.toString())}×${TehranTime.faDigits(v.height.toString())})")
         else
-            "${PersianDigits.toPersian(videos.size.toString())} فیلم در صف؛ پیش‌نمایش: ${v.name} (برای ترتیب لمس کن)"
+            AppLang.t("${TehranTime.faDigits(videos.size.toString())} فیلم در صف؛ پیش‌نمایش: ${v.name} (برای ترتیب لمس کن)", "${TehranTime.faDigits(videos.size.toString())} videos in the queue; preview: ${v.name} (tap to reorder)")
     }
 
     private fun showVideoListDialog() {
-        if (videos.isEmpty()) { toast("ابتدا فیلم انتخاب کن"); return }
-        val labels = videos.mapIndexed { i, v -> "${PersianDigits.toPersian((i + 1).toString())}. ${v.name}" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("ترتیب فیلم‌ها (یکی را انتخاب کن)")
+        if (videos.isEmpty()) { toast(AppLang.t("ابتدا فیلم انتخاب کن", "First choose a video")); return }
+        val labels = videos.mapIndexed { i, v -> "${TehranTime.faDigits((i + 1).toString())}. ${v.name}" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(AppLang.t("ترتیب فیلم‌ها (یکی را انتخاب کن)", "Video order (choose one)"))
             .setItems(labels) { _, which ->
-                val actions = arrayOf("پیش‌نمایش", "انتقال به ابتدای صف", "یک خانه بالا", "یک خانه پایین", "انتقال به انتهای صف", "حذف از صف")
+                val actions = arrayOf(AppLang.t("پیش‌نمایش", "Preview"), AppLang.t("انتقال به ابتدای صف", "Move to the start of the queue"), AppLang.t("یک خانه بالا", "Move up one place"), AppLang.t("یک خانه پایین", "Move down one place"), AppLang.t("انتقال به انتهای صف", "Move to the end of the queue"), AppLang.t("حذف از صف", "Remove from the queue"))
                 AlertDialog.Builder(this).setTitle(videos[which].name).setItems(actions) { _, action ->
                     when (action) {
                         0 -> previewVideo(which)
@@ -980,8 +980,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
                             }
                         }
                     }
-                }.setNegativeButton("انصراف", null).showStyled()
-            }.setPositiveButton("پایان", null).showStyled()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
+            }.setPositiveButton(AppLang.t("پایان", "End"), null).showStyled()
     }
 
     private fun moveVideo(from: Int, to: Int) {
@@ -1003,12 +1003,12 @@ class SubtitleBurnActivity : AppCompatActivity() {
     // زیرنویس‌ها
     // ---------------------------------------------------------------------------------
 
-    private fun fa(n: Int): String = PersianDigits.toPersian(n.toString())
+    private fun fa(n: Int): String = TehranTime.faDigits(n.toString())
 
     private fun refreshLines() {
         subtitleLines.sortBy { it.startSeconds }
         adapter.submitList(subtitleLines.toList())
-        linesCountText.text = if (subtitleLines.isEmpty()) "هنوز خطی نیست" else "${fa(subtitleLines.size)} خط زیرنویس"
+        linesCountText.text = if (subtitleLines.isEmpty()) AppLang.t("هنوز خطی نیست", "There is no line yet") else AppLang.t("${fa(subtitleLines.size)} خط زیرنویس", "${fa(subtitleLines.size)} subtitle lines")
         undoButton?.isEnabled = undoStack.isNotEmpty()
         saveDraft()
         lastCueIndex = -1
@@ -1025,12 +1025,12 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun undoLast() {
-        if (undoStack.isEmpty()) { toast("چیزی برای واگرد نیست"); return }
+        if (undoStack.isEmpty()) { toast(AppLang.t("چیزی برای واگرد نیست", "There is nothing to undo")); return }
         val prev = undoStack.removeAt(undoStack.lastIndex)
         subtitleLines.clear()
         subtitleLines.addAll(prev)
         refreshLines()
-        toast("به حالت قبل برگشت")
+        toast(AppLang.t("به حالت قبل برگشت", "Went back to the previous state"))
     }
 
     private fun saveDraft() {
@@ -1043,7 +1043,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         if (saved.isEmpty()) return
         subtitleLines.addAll(saved)
         refreshLines()
-        toast("${fa(saved.size)} خط زیرنویس از جلسهٔ قبل بازیابی شد (با «پاک‌کردن همه» پاک می‌شوند)")
+        toast(AppLang.t("${fa(saved.size)} خط زیرنویس از جلسهٔ قبل بازیابی شد (با «پاک‌کردن همه» پاک می‌شوند)", "${fa(saved.size)} subtitle lines were restored from the previous session (they're cleared with “Clear all”)"))
     }
 
     /** دکمهٔ مثبت را طوری تنظیم می‌کند که با ورودی نامعتبر دیالوگ بسته نشود و متنی که کاربر تایپ کرده از بین نرود. */
@@ -1053,9 +1053,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private fun confirmClearLines() {
         if (subtitleLines.isEmpty()) return
-        AlertDialog.Builder(this).setMessage("همهٔ خط‌های زیرنویس پاک شود؟ (با «واگرد» برمی‌گردد)")
-            .setPositiveButton("پاک شود") { _, _ -> pushUndo(); subtitleLines.clear(); refreshLines() }
-            .setNegativeButton("انصراف", null).showStyled()
+        AlertDialog.Builder(this).setMessage(AppLang.t("همهٔ خط‌های زیرنویس پاک شود؟ (با «واگرد» برمی‌گردد)", "Clear all subtitle lines? (“Undo” brings them back)"))
+            .setPositiveButton(AppLang.t("پاک شود", "Clear")) { _, _ -> pushUndo(); subtitleLines.clear(); refreshLines() }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     /** خط‌های واردشده (SRT/خودکار) را جایگزین یا به خط‌های فعلی اضافه می‌کند. */
@@ -1065,36 +1065,36 @@ class SubtitleBurnActivity : AppCompatActivity() {
             if (replace) subtitleLines.clear()
             subtitleLines.addAll(parsed)
             refreshLines()
-            toast("${fa(parsed.size)} خط زیرنویس ${if (replace) "جایگزین شد" else "افزوده شد"}؛ می‌توانی ویرایششان کنی")
+            toast(AppLang.t("${fa(parsed.size)} خط زیرنویس ${if (replace) "جایگزین شد" else "افزوده شد"}؛ می‌توانی ویرایششان کنی", "${fa(parsed.size)} subtitle lines ${if (replace) "replaced" else "added"}; you can edit them"))
         }
         if (subtitleLines.isEmpty()) { apply(true); return }
         AlertDialog.Builder(this).setTitle(title)
-            .setMessage("از قبل ${fa(subtitleLines.size)} خط زیرنویس داری. چه کنم؟")
-            .setPositiveButton("جایگزین شود") { _, _ -> apply(true) }
-            .setNeutralButton("به آن‌ها اضافه شود") { _, _ -> apply(false) }
-            .setNegativeButton("انصراف", null).showStyled()
+            .setMessage(AppLang.t("از قبل ${fa(subtitleLines.size)} خط زیرنویس داری. چه کنم؟", "You already have ${fa(subtitleLines.size)} subtitle lines. What should I do?"))
+            .setPositiveButton(AppLang.t("جایگزین شود", "Replace them")) { _, _ -> apply(true) }
+            .setNeutralButton(AppLang.t("به آن‌ها اضافه شود", "Add to them")) { _, _ -> apply(false) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     private fun applyAutoSrt(path: String) {
         val parsed = try { SrtSubtitleParser.parse(SrtSubtitleParser.decode(File(path).readBytes())) } catch (_: Exception) { emptyList() }
-        if (parsed.isEmpty()) { toast("فایل زیرنویس خودکار خوانده نشد"); return }
-        applyParsedLines(parsed, "زیرنویس خودکار آماده است")
+        if (parsed.isEmpty()) { toast(AppLang.t("فایل زیرنویس خودکار خوانده نشد", "The auto subtitle file couldn't be read")); return }
+        applyParsedLines(parsed, AppLang.t("زیرنویس خودکار آماده است", "The auto subtitles are ready"))
     }
 
     private fun importSrt(uri: Uri) {
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-            if (bytes.size > 8 * 1024 * 1024) { toast("این فایل خیلی بزرگ‌تر از یک فایل زیرنویس است"); return }
+            if (bytes.size > 8 * 1024 * 1024) { toast(AppLang.t("این فایل خیلی بزرگ‌تر از یک فایل زیرنویس است", "This file is much larger than a subtitle file")); return }
             val parsed = SrtSubtitleParser.parse(SrtSubtitleParser.decode(bytes))
-            if (parsed.isEmpty()) { toast("فایل قابل خواندن نیست؛ باید زیرنویس SRT یا VTT باشد"); return }
-            applyParsedLines(parsed, "ورود زیرنویس")
+            if (parsed.isEmpty()) { toast(AppLang.t("فایل قابل خواندن نیست؛ باید زیرنویس SRT یا VTT باشد", "The file can't be read; it must be an SRT or VTT subtitle")); return }
+            applyParsedLines(parsed, AppLang.t("ورود زیرنویس", "Import subtitles"))
         } catch (e: Exception) {
-            toast("خطا در ورود SRT: ${e.message}")
+            toast(AppLang.t("خطا در ورود SRT: ${e.message}", "Error importing SRT: ${e.message}"))
         }
     }
 
     private fun exportSrt() {
-        if (subtitleLines.isEmpty()) { toast("خطی برای خروجی گرفتن نیست"); return }
+        if (subtitleLines.isEmpty()) { toast(AppLang.t("خطی برای خروجی گرفتن نیست", "There are no lines to export")); return }
         val file = try {
             val dir = (getExternalFilesDir("subtitles") ?: filesDir).apply { mkdirs() }
             val base = (videos.getOrNull(previewIndex)?.name?.substringBeforeLast('.')
@@ -1104,14 +1104,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
             f.writeText("\uFEFF" + AssSubtitleBuilder.toSrt(subtitleLines), Charsets.UTF_8)
             f
         } catch (e: Exception) {
-            toast("ساخت فایل SRT ناموفق بود")
+            toast(AppLang.t("ساخت فایل SRT ناموفق بود", "Creating the SRT file failed"))
             return
         }
-        AlertDialog.Builder(this).setTitle("خروجی SRT")
-            .setItems(arrayOf("اشتراک‌گذاری (ارسال به برنامهٔ دیگر)", "ذخیره در پوشهٔ دانلودها")) { _, which ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("خروجی SRT", "Export SRT"))
+            .setItems(arrayOf(AppLang.t("اشتراک‌گذاری (ارسال به برنامهٔ دیگر)", "Share (send to another app)"), AppLang.t("ذخیره در پوشهٔ دانلودها", "Save to the Downloads folder"))) { _, which ->
                 if (which == 0) shareSrt(file) else saveSrtToDownloads(file)
             }
-            .setNegativeButton("بستن", null).showStyled()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     private fun shareSrt(f: File) {
@@ -1122,19 +1122,19 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "خروجی SRT"))
+            startActivity(Intent.createChooser(send, AppLang.t("خروجی SRT", "Export SRT")))
         } catch (e: Exception) {
-            toast("اشتراک‌گذاری ناموفق بود: ${e.message}")
+            toast(AppLang.t("اشتراک‌گذاری ناموفق بود: ${e.message}", "Sharing failed: ${e.message}"))
         }
     }
 
     private fun saveSrtToDownloads(f: File) {
         if (!MediaExport.isSupported()) {
-            toast("ذخیرهٔ مستقیم از اندروید ۱۰ به بالا ممکن است؛ از «اشتراک‌گذاری» استفاده کن")
+            toast(AppLang.t("ذخیرهٔ مستقیم از اندروید ۱۰ به بالا ممکن است؛ از «اشتراک‌گذاری» استفاده کن", "Direct saving is possible on Android 10 and above; use “Share”"))
             return
         }
         val ok = MediaExport.saveToDownloads(this, f, "application/x-subrip")
-        toast(if (ok) "فایل در پوشهٔ Download/DabireIrani ذخیره شد" else "ذخیره ناموفق بود")
+        toast(if (ok) AppLang.t("فایل در پوشهٔ Download/DabireIrani ذخیره شد", "The file was saved in Download/DabireIrani") else AppLang.t("ذخیره ناموفق بود", "Saving failed"))
     }
 
     private fun pauseIfPlaying() {
@@ -1171,10 +1171,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
             end.setText(AssSubtitleBuilder.formatForDisplay(defEnd))
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(if (editIndex == null) "خط زیرنویس جدید" else "ویرایش خط زیرنویس")
+            .setTitle(if (editIndex == null) AppLang.t("خط زیرنویس جدید", "New subtitle line") else AppLang.t("ویرایش خط زیرنویس", "Edit subtitle line"))
             .setView(v)
-            .setPositiveButton("ذخیره", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
         // با ورودی نامعتبر دیالوگ باز می‌ماند؛ قبلاً دیالوگ بسته می‌شد و متن تایپ‌شده از بین می‌رفت
         dialog.onPositiveKeepOpen {
@@ -1182,9 +1182,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
             val st = AssSubtitleBuilder.parseTimeInput(s.text.toString())
             val en = AssSubtitleBuilder.parseTimeInput(end.text.toString())
             when {
-                text.isEmpty() -> { toast("متن زیرنویس را بنویس"); false }
-                st == null || en == null -> { toast("زمان معتبر وارد کن؛ مثال: ۱:۰۵٫۵ یا ۶۵٫۵"); false }
-                en <= st -> { toast("زمان پایان باید بعد از شروع باشد"); false }
+                text.isEmpty() -> { toast(AppLang.t("متن زیرنویس را بنویس", "Write the subtitle text")); false }
+                st == null || en == null -> { toast(AppLang.t("زمان معتبر وارد کن؛ مثال: ۱:۰۵٫۵ یا ۶۵٫۵", "Enter a valid time; example: 1:05.5 or 65.5")); false }
+                en <= st -> { toast(AppLang.t("زمان پایان باید بعد از شروع باشد", "The end time must be after the start")); false }
                 else -> {
                     pushUndo()
                     if (editIndex != null && editIndex in subtitleLines.indices) subtitleLines[editIndex] = SubtitleLine(text, st, en)
@@ -1207,17 +1207,17 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     /** همگام‌سازی: همهٔ خط‌ها را جلو یا عقب می‌برد (برای SRTهایی که با نسخهٔ دیگری از فیلم ساخته شده‌اند). */
     private fun showShiftDialog() {
-        if (subtitleLines.isEmpty()) { toast("خطی برای جابه‌جایی نیست"); return }
+        if (subtitleLines.isEmpty()) { toast(AppLang.t("خطی برای جابه‌جایی نیست", "There are no lines to shift")); return }
         val box = dialogBox()
-        addLabel(box, "همهٔ خط‌ها به‌اندازهٔ این مقدار (ثانیه) جابه‌جا می‌شوند. عدد مثبت = دیرتر نمایش داده شود، منفی = زودتر. مثال: 2.5 یا -1.2")
+        addLabel(box, AppLang.t("همهٔ خط‌ها به‌اندازهٔ این مقدار (ثانیه) جابه‌جا می‌شوند. عدد مثبت = دیرتر نمایش داده شود، منفی = زودتر. مثال: 2.5 یا -1.2", "All lines are shifted by this amount (seconds). Positive = shown later, negative = shown earlier. Example: 2.5 or -1.2"))
         val input = EditText(this).apply { setSingleLine(true); setText("0.0") }
         box.addView(input)
-        val dialog = AlertDialog.Builder(this).setTitle("جابه‌جایی زمان همهٔ خط‌ها").setView(box)
-            .setPositiveButton("اعمال", null).setNegativeButton("انصراف", null).showStyled()
+        val dialog = AlertDialog.Builder(this).setTitle(AppLang.t("جابه‌جایی زمان همهٔ خط‌ها", "Shift the time of all lines")).setView(box)
+            .setPositiveButton(AppLang.t("اعمال", "Apply"), null).setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
         dialog.onPositiveKeepOpen {
             val shift = parseSignedSeconds(input.text.toString())
             if (shift == null || shift == 0.0) {
-                toast("عدد معتبر و غیر از صفر وارد کن؛ مثال: 2.5 یا -1.2")
+                toast(AppLang.t("عدد معتبر و غیر از صفر وارد کن؛ مثال: 2.5 یا -1.2", "Enter a valid non-zero number; example: 2.5 or -1.2"))
                 false
             } else {
                 pushUndo()
@@ -1231,7 +1231,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 subtitleLines.clear()
                 subtitleLines.addAll(moved)
                 refreshLines()
-                toast("زمان ${fa(moved.size)} خط جابه‌جا شد" + (if (dropped > 0) "؛ ${fa(dropped)} خط که پیش از آغاز فیلم می‌افتاد حذف شد" else ""))
+                toast(AppLang.t("زمان ${fa(moved.size)} خط جابه‌جا شد", "The time of ${fa(moved.size)} lines was shifted") + (if (dropped > 0) AppLang.t("؛ ${fa(dropped)} خط که پیش از آغاز فیلم می‌افتاد حذف شد", "; ${fa(dropped)} lines that fell before the start of the video were removed") else ""))
                 true
             }
         }
@@ -1239,23 +1239,23 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     /** جستجو و جایگزینی در متن همهٔ خط‌ها (برای اصلاح یک غلط تکراریِ تشخیص خودکار گفتار). */
     private fun showReplaceDialog() {
-        if (subtitleLines.isEmpty()) { toast("خطی برای ویرایش نیست"); return }
+        if (subtitleLines.isEmpty()) { toast(AppLang.t("خطی برای ویرایش نیست", "There are no lines to edit")); return }
         val box = dialogBox()
-        addLabel(box, "متنی که باید پیدا شود")
-        val find = EditText(this).apply { setSingleLine(true); textDirection = View.TEXT_DIRECTION_RTL }
+        addLabel(box, AppLang.t("متنی که باید پیدا شود", "Text to find"))
+        val find = EditText(this).apply { setSingleLine(true); textDirection = AppLang.textDirection }
         box.addView(find)
-        addLabel(box, "جایگزین (خالی = حذف آن متن)")
-        val rep = EditText(this).apply { setSingleLine(true); textDirection = View.TEXT_DIRECTION_RTL }
+        addLabel(box, AppLang.t("جایگزین (خالی = حذف آن متن)", "Replace with (empty = delete that text)"))
+        val rep = EditText(this).apply { setSingleLine(true); textDirection = AppLang.textDirection }
         box.addView(rep)
-        val cs = CheckBox(this).apply { text = "حساس به حروف بزرگ و کوچک (انگلیسی)" }
+        val cs = CheckBox(this).apply { text = AppLang.t("حساس به حروف بزرگ و کوچک (انگلیسی)", "Case sensitive (English)") }
         box.addView(cs)
-        val dialog = AlertDialog.Builder(this).setTitle("جستجو و جایگزینی").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("جایگزین کن", null).setNegativeButton("انصراف", null).showStyled()
+        val dialog = AlertDialog.Builder(this).setTitle(AppLang.t("جستجو و جایگزینی", "Find and replace")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("جایگزین کن", "Replace"), null).setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
         dialog.onPositiveKeepOpen {
             val f = find.text.toString()
             val r = rep.text.toString()
             if (f.isEmpty()) {
-                toast("متن جستجو را بنویس")
+                toast(AppLang.t("متن جستجو را بنویس", "Write the search text"))
                 false
             } else {
                 var changed = 0
@@ -1266,14 +1266,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     if (nt.isNotBlank()) result.add(SubtitleLine(nt.trim(), l.startSeconds, l.endSeconds))
                 }
                 if (changed == 0) {
-                    toast("موردی پیدا نشد")
+                    toast(AppLang.t("موردی پیدا نشد", "Nothing found"))
                     false
                 } else {
                     pushUndo()
                     subtitleLines.clear()
                     subtitleLines.addAll(result)
                     refreshLines()
-                    toast("در ${fa(changed)} خط جایگزین شد")
+                    toast(AppLang.t("در ${fa(changed)} خط جایگزین شد", "Replaced in ${fa(changed)} lines"))
                     true
                 }
             }
@@ -1337,7 +1337,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     override fun onEnter() { target.text.insert(target.selectionStart.coerceAtLeast(0), "\n") }
                     override fun onScriptChanged(n: String, i: Int, t: Int) {
                         val note = kb.currentScriptNote()
-                        scriptLabel?.text = "خط: $n  (${i + 1}/$t)" + if (note.isNotEmpty()) "\n$note" else ""
+                        scriptLabel?.text = AppLang.t("خط: $n  (${i + 1}/$t)", "Line: $n  (${i + 1}/$t)") + if (note.isNotEmpty()) "\n$note" else ""
                         getSharedPreferences("app_prefs", MODE_PRIVATE).edit().putString("last_script_name", n).apply()
                     }
                 }
@@ -1363,12 +1363,12 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     /** نوار لغزنده با برچسب زنده؛ مقدار واقعی = min + progress. */
     private fun seekRow(box: LinearLayout, title: String, min: Int, max: Int, init: Int, unit: String = "", onChange: (Int) -> Unit): SeekBar {
-        val l = addLabel(box, "$title: ${PersianDigits.toPersian(init.toString())}$unit")
+        val l = addLabel(box, "$title: ${TehranTime.faDigits(init.toString())}$unit")
         val sb = SeekBar(this).apply { this.max = max - min; progress = (init - min).coerceIn(0, max - min) }
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                 val value = p + min
-                l.text = "$title: ${PersianDigits.toPersian(value.toString())}$unit"
+                l.text = "$title: ${TehranTime.faDigits(value.toString())}$unit"
                 onChange(value)
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -1380,46 +1380,46 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private fun showStyleDialog() {
         val box = dialogBox()
-        seekRow(box, "اندازهٔ متن", 12, 96, style.fontSizeSp, "") { style.fontSizeSp = it; applyPreviewStyle() }
-        addLabel(box, "مکان زیرنویس")
+        seekRow(box, AppLang.t("اندازهٔ متن", "Text size"), 12, 96, style.fontSizeSp, "") { style.fontSizeSp = it; applyPreviewStyle() }
+        addLabel(box, AppLang.t("مکان زیرنویس", "Subtitle position"))
         val positions = SubtitlePosition.values()
         spinner(box, positions.map { it.displayName }, positions.indexOf(style.position)) { style.position = positions[it]; applyPreviewPosition() }
-        seekRow(box, "فاصله از لبهٔ بالا/پایین (درصد)", 0, 30, style.marginPercent, "٪") { style.marginPercent = it; applyPreviewPosition() }
-        val boldBox = CheckBox(this).apply { text = "متن ضخیم (Bold)"; isChecked = style.bold }
+        seekRow(box, AppLang.t("فاصله از لبهٔ بالا/پایین (درصد)", "Distance from the top/bottom edge (percent)"), 0, 30, style.marginPercent, AppLang.t("٪", "%")) { style.marginPercent = it; applyPreviewPosition() }
+        val boldBox = CheckBox(this).apply { text = AppLang.t("متن ضخیم (Bold)", "Bold text"); isChecked = style.bold }
         boldBox.setOnCheckedChangeListener { _, on -> style.bold = on; applyPreviewStyle() }
         box.addView(boldBox)
-        val colorBtn = Button(this).apply { text = "رنگ متن" }
+        val colorBtn = Button(this).apply { text = AppLang.t("رنگ متن", "Text color") }
         fun paint(b: Button, c: Int) { b.setBackgroundColor(c); b.setTextColor(if (Color.red(c) + Color.green(c) + Color.blue(c) > 380) Color.BLACK else Color.WHITE) }
         paint(colorBtn, style.textColor)
-        colorBtn.setOnClickListener { showColorDialog("رنگ متن", style.textColor) { style.textColor = it; paint(colorBtn, it); applyPreviewStyle() } }
+        colorBtn.setOnClickListener { showColorDialog(AppLang.t("رنگ متن", "Text color"), style.textColor) { style.textColor = it; paint(colorBtn, it); applyPreviewStyle() } }
         box.addView(colorBtn)
-        seekRow(box, "ضخامت حاشیهٔ دور حروف", 0, 10, style.outlineSize, "") { style.outlineSize = it; applyPreviewStyle() }
-        val outBtn = Button(this).apply { text = "رنگ حاشیه" }
+        seekRow(box, AppLang.t("ضخامت حاشیهٔ دور حروف", "Outline thickness"), 0, 10, style.outlineSize, "") { style.outlineSize = it; applyPreviewStyle() }
+        val outBtn = Button(this).apply { text = AppLang.t("رنگ حاشیه", "Outline color") }
         paint(outBtn, style.outlineColor)
-        outBtn.setOnClickListener { showColorDialog("رنگ حاشیه", style.outlineColor) { style.outlineColor = it; paint(outBtn, it); applyPreviewStyle() } }
+        outBtn.setOnClickListener { showColorDialog(AppLang.t("رنگ حاشیه", "Outline color"), style.outlineColor) { style.outlineColor = it; paint(outBtn, it); applyPreviewStyle() } }
         box.addView(outBtn)
-        seekRow(box, "سایه", 0, 8, style.shadowSize, "") { style.shadowSize = it; applyPreviewStyle() }
-        val boxCheck = CheckBox(this).apply { text = "پس‌زمینهٔ جعبه‌ای پشت متن"; isChecked = style.boxEnabled }
+        seekRow(box, AppLang.t("سایه", "Shadow"), 0, 8, style.shadowSize, "") { style.shadowSize = it; applyPreviewStyle() }
+        val boxCheck = CheckBox(this).apply { text = AppLang.t("پس‌زمینهٔ جعبه‌ای پشت متن", "Box background behind the text"); isChecked = style.boxEnabled }
         boxCheck.setOnCheckedChangeListener { _, on -> style.boxEnabled = on; applyPreviewStyle() }
         box.addView(boxCheck)
-        val boxBtn = Button(this).apply { text = "رنگ جعبه" }
+        val boxBtn = Button(this).apply { text = AppLang.t("رنگ جعبه", "Box color") }
         paint(boxBtn, Color.rgb(Color.red(style.boxColor), Color.green(style.boxColor), Color.blue(style.boxColor)))
         boxBtn.setOnClickListener {
             val cur = Color.rgb(Color.red(style.boxColor), Color.green(style.boxColor), Color.blue(style.boxColor))
-            showColorDialog("رنگ جعبه", cur) { c ->
+            showColorDialog(AppLang.t("رنگ جعبه", "Box color"), cur) { c ->
                 style.boxColor = Color.argb(Color.alpha(style.boxColor), Color.red(c), Color.green(c), Color.blue(c))
                 paint(boxBtn, c)
                 applyPreviewStyle()
             }
         }
         box.addView(boxBtn)
-        seekRow(box, "شفافیت جعبه (۰ = نامرئی)", 0, 100, Color.alpha(style.boxColor) * 100 / 255, "٪") { p ->
+        seekRow(box, AppLang.t("شفافیت جعبه (۰ = نامرئی)", "Box opacity (0 = invisible)"), 0, 100, Color.alpha(style.boxColor) * 100 / 255, AppLang.t("٪", "%")) { p ->
             style.boxColor = Color.argb(p * 255 / 100, Color.red(style.boxColor), Color.green(style.boxColor), Color.blue(style.boxColor))
             applyPreviewStyle()
         }
-        addLabel(box, "زیرنویس دوزبانه: خط دوم با دبیرهٔ باستانی")
+        addLabel(box, AppLang.t("زیرنویس دوزبانه: خط دوم با دبیرهٔ باستانی", "Bilingual subtitles: second line in an ancient script"))
         val scripts = AncientScript.values()
-        spinner(box, listOf("بدون خط دوم") + scripts.map { it.title }, if (style.secondScript == null) 0 else scripts.indexOf(style.secondScript) + 1) { pos ->
+        spinner(box, listOf(AppLang.t("بدون خط دوم", "No second line")) + scripts.map { it.title }, if (style.secondScript == null) 0 else scripts.indexOf(style.secondScript) + 1) { pos ->
             style.secondScript = if (pos == 0) null else scripts[pos - 1]
             lastCueIndex = -1
             updatePreviewSubtitle(currentPreviewSec())
@@ -1428,7 +1428,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         if (MainMenuApply.isOn(this, MenuTarget.SUBTITLE_LOOK)) {
             // ظاهر منو اصلی (رنگ، ضخامت، سایه، جعبه، افکت و فونت) را مستقیم به استایل زیرنویس می‌دهد
             box.addView(Button(this).apply {
-                text = "گرفتن ظاهر از تنظیمات منو اصلی"
+                text = AppLang.t("گرفتن ظاهر از تنظیمات منو اصلی", "Take the look from the main menu settings")
                 setOnClickListener {
                     MainMenuApply.applyToSubtitleStyle(this@SubtitleBurnActivity, style)
                     MainMenuApply.menuFontFile(this@SubtitleBurnActivity, MenuTarget.SUBTITLE_LOOK)?.let {
@@ -1445,9 +1445,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 }
             })
         }
-        val builtDialog = AlertDialog.Builder(this).setTitle("استایل زیرنویس").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام") { _, _ -> applyPreviewStyle(); applyPreviewPosition() }
-            .setNeutralButton("ذخیره به‌عنوان پریست") { _, _ -> promptSavePreset() }
+        val builtDialog = AlertDialog.Builder(this).setTitle(AppLang.t("استایل زیرنویس", "Subtitle style")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("تمام", "Done")) { _, _ -> applyPreviewStyle(); applyPreviewPosition() }
+            .setNeutralButton(AppLang.t("ذخیره به‌عنوان پریست", "Save as preset")) { _, _ -> promptSavePreset() }
             .create()
         styleDialog = builtDialog
         MainMenuApply.show(builtDialog, MenuTarget.SUBTITLE_LOOK)
@@ -1455,9 +1455,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     private fun showColorDialog(title: String, current: Int, onColor: (Int) -> Unit) {
         val names = listOf(
-            "سفید" to Color.WHITE, "زرد" to Color.YELLOW, "قرمز" to Color.RED, "سبز" to Color.GREEN,
-            "آبی روشن" to Color.CYAN, "نارنجی" to Color.rgb(255, 165, 0), "صورتی" to Color.MAGENTA,
-            "مشکی" to Color.BLACK, "خاکستری" to Color.GRAY, "آبی" to Color.rgb(30, 100, 255), "طلایی" to Color.rgb(255, 200, 40)
+            AppLang.t("سفید", "White") to Color.WHITE, AppLang.t("زرد", "Yellow") to Color.YELLOW, AppLang.t("قرمز", "Red") to Color.RED, AppLang.t("سبز", "Green") to Color.GREEN,
+            AppLang.t("آبی روشن", "Light blue") to Color.CYAN, AppLang.t("نارنجی", "Orange") to Color.rgb(255, 165, 0), AppLang.t("صورتی", "Pink") to Color.MAGENTA,
+            AppLang.t("مشکی", "Black") to Color.BLACK, AppLang.t("خاکستری", "Gray") to Color.GRAY, AppLang.t("آبی", "Blue") to Color.rgb(30, 100, 255), AppLang.t("طلایی", "Gold") to Color.rgb(255, 200, 40)
         )
         val input = EditText(this).apply {
             hint = "#FFFFFF"
@@ -1468,44 +1468,44 @@ class SubtitleBurnActivity : AppCompatActivity() {
         box.addView(input)
         AlertDialog.Builder(this).setTitle(title).setView(box)
             .setItems(names.map { it.first }.toTypedArray()) { _, which -> onColor(names[which].second) }
-            .setPositiveButton("اعمال کد رنگ") { _, _ ->
-                try { onColor(Color.parseColor(input.text.toString().trim())) } catch (_: Exception) { toast("کد رنگ معتبر نیست") }
+            .setPositiveButton(AppLang.t("اعمال کد رنگ", "Apply color code")) { _, _ ->
+                try { onColor(Color.parseColor(input.text.toString().trim())) } catch (_: Exception) { toast(AppLang.t("کد رنگ معتبر نیست", "The color code isn't valid")) }
             }
-            .setNegativeButton("انصراف", null).showStyled()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     private fun promptSavePreset() {
         val e = EditText(this)
-        e.hint = "نام پریست"
-        e.textDirection = View.TEXT_DIRECTION_RTL
-        AlertDialog.Builder(this).setTitle("ذخیره به‌عنوان پریست").setView(e)
-            .setPositiveButton("ذخیره") { _, _ ->
+        e.hint = AppLang.t("نام پریست", "Preset name")
+        e.textDirection = AppLang.textDirection
+        AlertDialog.Builder(this).setTitle(AppLang.t("ذخیره به‌عنوان پریست", "Save as preset")).setView(e)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val n = e.text.toString().trim().take(40)
-                if (n.isEmpty()) toast("نام پریست را بنویس")
+                if (n.isEmpty()) toast(AppLang.t("نام پریست را بنویس", "Write the preset name"))
                 else {
                     SubtitlePresetStore.save(this, SubtitlePreset.from(n, style))
-                    toast("پریست «$n» ذخیره شد")
+                    toast(AppLang.t("پریست «$n» ذخیره شد", "Preset “$n” saved"))
                 }
-            }.setNegativeButton("انصراف", null).showStyled()
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     private fun showPresetsDialog(onApply: (SubtitlePreset) -> Unit) {
         val list = SubtitlePresetStore.list(this)
-        if (list.isEmpty()) { toast("هنوز پریستی ذخیره نشده است"); return }
-        AlertDialog.Builder(this).setTitle("پریست‌های ذخیره‌شده")
+        if (list.isEmpty()) { toast(AppLang.t("هنوز پریستی ذخیره نشده است", "No preset has been saved yet")); return }
+        AlertDialog.Builder(this).setTitle(AppLang.t("پریست‌های ذخیره‌شده", "Saved presets"))
             .setItems(list.map { "${it.name} — ${it.effect.displayName}" }.toTypedArray()) { _, i -> onApply(list[i]) }
-            .setNeutralButton("حذف پریست") { _, _ -> showDeletePresetDialog() }
-            .setNegativeButton("بستن", null).showStyled()
+            .setNeutralButton(AppLang.t("حذف پریست", "Delete preset")) { _, _ -> showDeletePresetDialog() }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     private fun showDeletePresetDialog() {
         val list = SubtitlePresetStore.list(this)
         if (list.isEmpty()) return
-        AlertDialog.Builder(this).setTitle("حذف کدام پریست؟")
+        AlertDialog.Builder(this).setTitle(AppLang.t("حذف کدام پریست؟", "Which preset to delete?"))
             .setItems(list.map { it.name }.toTypedArray()) { _, i ->
                 SubtitlePresetStore.delete(this, list[i].name)
-                toast("پریست حذف شد")
-            }.setNegativeButton("انصراف", null).showStyled()
+                toast(AppLang.t("پریست حذف شد", "Preset deleted"))
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     // ---------------------------------------------------------------------------------
@@ -1515,60 +1515,60 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private fun showVideoFxDialog() {
         val all = VideoFxLibrary.all
         val current = all.indexOfFirst { it.id == videoFx.id }.coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("افکت رنگ و تصویر")
+        AlertDialog.Builder(this).setTitle(AppLang.t("افکت رنگ و تصویر", "Color and image effect"))
             .setSingleChoiceItems(all.map { it.title }.toTypedArray(), current) { d, which ->
                 videoFx = all[which]
-                fxText.text = "افکت رنگ: ${videoFx.title}"
+                fxText.text = AppLang.t("افکت رنگ: ${videoFx.title}", "Color effect: ${videoFx.title}")
                 d.dismiss()
             }
-            .setNegativeButton("بستن", null).showStyled()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     private fun showAdjustDialog() {
         val box = dialogBox()
-        seekRow(box, "روشنایی", -100, 100, brightness) { brightness = it }
-        seekRow(box, "کنتراست", 50, 200, contrast, "٪") { contrast = it }
-        seekRow(box, "اشباع رنگ", 0, 300, saturation, "٪") { saturation = it }
-        addLabel(box, "این تنظیمات روی خروجی نهایی اعمال می‌شوند (در پیش‌نمایش دیده نمی‌شوند).")
-        AlertDialog.Builder(this).setTitle("روشنایی و رنگ").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام") { _, _ -> refreshVideoSummary() }
-            .setNeutralButton("بازنشانی") { _, _ -> brightness = 0; contrast = 100; saturation = 100; refreshVideoSummary() }
+        seekRow(box, AppLang.t("روشنایی", "Brightness"), -100, 100, brightness) { brightness = it }
+        seekRow(box, AppLang.t("کنتراست", "Contrast"), 50, 200, contrast, AppLang.t("٪", "%")) { contrast = it }
+        seekRow(box, AppLang.t("اشباع رنگ", "Saturation"), 0, 300, saturation, AppLang.t("٪", "%")) { saturation = it }
+        addLabel(box, AppLang.t("این تنظیمات روی خروجی نهایی اعمال می‌شوند (در پیش‌نمایش دیده نمی‌شوند).", "These settings apply to the final output (they aren't visible in the preview)."))
+        AlertDialog.Builder(this).setTitle(AppLang.t("روشنایی و رنگ", "Brightness and color")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("تمام", "Done")) { _, _ -> refreshVideoSummary() }
+            .setNeutralButton(AppLang.t("بازنشانی", "Reset")) { _, _ -> brightness = 0; contrast = 100; saturation = 100; refreshVideoSummary() }
             .showStyled()
     }
 
     private fun showTransformDialog() {
         val box = dialogBox()
-        addLabel(box, "چرخش")
-        val rotations = listOf("بدون چرخش", "۹۰ درجه ساعت‌گرد", "۱۸۰ درجه", "۹۰ درجه پادساعت‌گرد")
+        addLabel(box, AppLang.t("چرخش", "Rotation"))
+        val rotations = listOf(AppLang.t("بدون چرخش", "No rotation"), AppLang.t("۹۰ درجه ساعت‌گرد", "90° clockwise"), AppLang.t("۱۸۰ درجه", "180°"), AppLang.t("۹۰ درجه پادساعت‌گرد", "90° counterclockwise"))
         spinner(box, rotations, when (rotate) { 90 -> 1; 180 -> 2; 270 -> 3; else -> 0 }) { rotate = when (it) { 1 -> 90; 2 -> 180; 3 -> 270; else -> 0 } }
-        val h = CheckBox(this).apply { text = "آینهٔ افقی"; isChecked = flipH }
+        val h = CheckBox(this).apply { text = AppLang.t("آینهٔ افقی", "Horizontal mirror"); isChecked = flipH }
         h.setOnCheckedChangeListener { _, on -> flipH = on }
         box.addView(h)
-        val vv = CheckBox(this).apply { text = "آینهٔ عمودی"; isChecked = flipV }
+        val vv = CheckBox(this).apply { text = AppLang.t("آینهٔ عمودی", "Vertical mirror"); isChecked = flipV }
         vv.setOnCheckedChangeListener { _, on -> flipV = on }
         box.addView(vv)
-        AlertDialog.Builder(this).setTitle("چرخش و آینه").setView(box)
-            .setPositiveButton("تمام") { _, _ -> refreshVideoSummary() }.showStyled()
+        AlertDialog.Builder(this).setTitle(AppLang.t("چرخش و آینه", "Rotate and mirror")).setView(box)
+            .setPositiveButton(AppLang.t("تمام", "Done")) { _, _ -> refreshVideoSummary() }.showStyled()
     }
 
     private fun showTrimSpeedDialog() {
         val box = dialogBox()
         val minDur = videos.minOfOrNull { it.duration } ?: 0.0
-        addLabel(box, "برای همهٔ فیلم‌های صف اعمال می‌شود. زمان را به ثانیه یا دقیقه:ثانیه بنویس." + (if (minDur > 0) " (کوتاه‌ترین فیلم: ${fmt(minDur)})" else ""))
-        addLabel(box, "حذف از ابتدای فیلم")
+        addLabel(box, AppLang.t("برای همهٔ فیلم‌های صف اعمال می‌شود. زمان را به ثانیه یا دقیقه:ثانیه بنویس.", "Applies to all videos in the queue. Write the time in seconds or minutes:seconds.") + (if (minDur > 0) AppLang.t(" (کوتاه‌ترین فیلم: ${fmt(minDur)})", " (shortest video: ${fmt(minDur)})") else ""))
+        addLabel(box, AppLang.t("حذف از ابتدای فیلم", "Trim from the start of the video"))
         val st = EditText(this).apply { setText(String.format(Locale.US, "%.1f", trimStart)); setSingleLine(true) }
         box.addView(st)
-        addLabel(box, "حذف از انتهای فیلم")
+        addLabel(box, AppLang.t("حذف از انتهای فیلم", "Trim from the end of the video"))
         val en = EditText(this).apply { setText(String.format(Locale.US, "%.1f", trimEnd)); setSingleLine(true) }
         box.addView(en)
-        val sp = seekRow(box, "سرعت پخش (درصد)", 50, 200, (speed * 100).toInt(), "٪") { }
-        val fi = CheckBox(this).apply { text = "محو شدن ابتدای فیلم (تصویر و صدا)"; isChecked = fadeIn }
-        val fo = CheckBox(this).apply { text = "محو شدن انتهای فیلم (تصویر و صدا)"; isChecked = fadeOut }
+        val sp = seekRow(box, AppLang.t("سرعت پخش (درصد)", "Playback speed (percent)"), 50, 200, (speed * 100).toInt(), AppLang.t("٪", "%")) { }
+        val fi = CheckBox(this).apply { text = AppLang.t("محو شدن ابتدای فیلم (تصویر و صدا)", "Fade at the start of the video (picture and sound)"); isChecked = fadeIn }
+        val fo = CheckBox(this).apply { text = AppLang.t("محو شدن انتهای فیلم (تصویر و صدا)", "Fade at the end of the video (picture and sound)"); isChecked = fadeOut }
         box.addView(fi)
         box.addView(fo)
-        val dialog = AlertDialog.Builder(this).setTitle("برش، سرعت و محو").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("اعمال", null)
-            .setNegativeButton("انصراف", null).showStyled()
+        val dialog = AlertDialog.Builder(this).setTitle(AppLang.t("برش، سرعت و محو", "Trim, speed and fade")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("اعمال", "Apply"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
         dialog.onPositiveKeepOpen {
             val aText = st.text.toString().trim()
             val bText = en.text.toString().trim()
@@ -1576,10 +1576,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
             val a = if (aText.isEmpty()) 0.0 else AssSubtitleBuilder.parseTimeInput(aText)
             val b = if (bText.isEmpty()) 0.0 else AssSubtitleBuilder.parseTimeInput(bText)
             if (a == null || b == null) {
-                toast("زمان برش معتبر نیست؛ مثال: 2.5 یا 0:30")
+                toast(AppLang.t("زمان برش معتبر نیست؛ مثال: 2.5 یا 0:30", "The trim time isn't valid; example: 2.5 or 0:30"))
                 false
             } else if (minDur > 0 && a + b >= minDur - 0.5) {
-                toast("مقدار برش خیلی زیاد است؛ فیلم کوتاه‌تر از آن است")
+                toast(AppLang.t("مقدار برش خیلی زیاد است؛ فیلم کوتاه‌تر از آن است", "The trim value is too large; the video is shorter than that"))
                 false
             } else {
                 trimStart = a
@@ -1596,14 +1596,14 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private fun refreshVideoSummary() {
         if (!::transformText.isInitialized) return
         val parts = ArrayList<String>()
-        if (brightness != 0 || contrast != 100 || saturation != 100) parts.add("تنظیم رنگ")
-        if (rotate != 0) parts.add("چرخش ${PersianDigits.toPersian(rotate.toString())}°")
-        if (flipH) parts.add("آینهٔ افقی")
-        if (flipV) parts.add("آینهٔ عمودی")
-        if (trimStart > 0 || trimEnd > 0) parts.add("برش")
-        if (Math.abs(speed - 1.0) > 0.001) parts.add("سرعت ${PersianDigits.toPersian(String.format(Locale.US, "%.2f", speed))}×")
-        if (fadeIn || fadeOut) parts.add("محو")
-        transformText.text = if (parts.isEmpty()) "ویرایش‌های فعال: هیچ" else "ویرایش‌های فعال: " + parts.joinToString("، ")
+        if (brightness != 0 || contrast != 100 || saturation != 100) parts.add(AppLang.t("تنظیم رنگ", "Color adjustment"))
+        if (rotate != 0) parts.add(AppLang.t("چرخش ${TehranTime.faDigits(rotate.toString())}°", "Rotation ${TehranTime.faDigits(rotate.toString())}°"))
+        if (flipH) parts.add(AppLang.t("آینهٔ افقی", "Horizontal mirror"))
+        if (flipV) parts.add(AppLang.t("آینهٔ عمودی", "Vertical mirror"))
+        if (trimStart > 0 || trimEnd > 0) parts.add(AppLang.t("برش", "Trim"))
+        if (Math.abs(speed - 1.0) > 0.001) parts.add(AppLang.t("سرعت ${TehranTime.faDigits(String.format(Locale.US, "%.2f", speed))}×", "Speed ${TehranTime.faDigits(String.format(Locale.US, "%.2f", speed))}×"))
+        if (fadeIn || fadeOut) parts.add(AppLang.t("محو", "Fade"))
+        transformText.text = if (parts.isEmpty()) AppLang.t("ویرایش‌های فعال: هیچ", "Active edits: none") else AppLang.t("ویرایش‌های فعال: ", "Active edits: ") + parts.joinToString(AppLang.t("، ", ", "))
     }
 
     // ---------------------------------------------------------------------------------
@@ -1613,12 +1613,12 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private fun setMusic(path: String?, name: String) {
         musicPath = path
         musicName = name
-        musicText.text = if (path == null) "موسیقی پس‌زمینه: ندارد" else "موسیقی پس‌زمینه: $name"
+        musicText.text = if (path == null) AppLang.t("موسیقی پس‌زمینه: ندارد", "Background music: none") else AppLang.t("موسیقی پس‌زمینه: $name", "Background music: $name")
     }
 
     private fun setWatermark(path: String?) {
         watermarkPath = path
-        wmText.text = if (path == null) "لوگو: ندارد" else "لوگو: انتخاب شد"
+        wmText.text = if (path == null) AppLang.t("لوگو: ندارد", "Logo: none") else AppLang.t("لوگو: انتخاب شد", "Logo: chosen")
     }
 
     /** فایل‌های موسیقی‌ای که استودیوی موسیقی ساخته یا نگه می‌دارد. */
@@ -1632,7 +1632,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             out.add(it.nameWithoutExtension.replace('_', ' ') to it)
         }
         File(ext, "my_music").listFiles()?.filter { it.isFile && it.length() > 0 }?.sortedByDescending { it.lastModified() }?.forEach {
-            out.add("ساخته‌شده: ${it.nameWithoutExtension}" to it)
+            out.add(AppLang.t("ساخته‌شده: ${it.nameWithoutExtension}", "Created: ${it.nameWithoutExtension}") to it)
         }
         File(ext, "audio_sources").listFiles()?.filter { it.isFile && it.length() > 0 }?.sortedBy { it.name }?.forEach {
             val n = if (it.name.contains("__")) it.name.substringAfter("__") else it.name
@@ -1644,9 +1644,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private fun showMusicSourceDialog() {
         val files = appMusicFiles()
         val items = ArrayList<String>()
-        items.add("انتخاب فایل از گوشی…")
+        items.add(AppLang.t("انتخاب فایل از گوشی…", "Choose a file from the phone…"))
         files.forEach { items.add(it.first) }
-        AlertDialog.Builder(this).setTitle("موسیقی پس‌زمینه")
+        AlertDialog.Builder(this).setTitle(AppLang.t("موسیقی پس‌زمینه", "Background music"))
             .setItems(items.toTypedArray()) { _, which ->
                 if (which == 0) pickMusic.launch("audio/*")
                 else {
@@ -1654,19 +1654,19 @@ class SubtitleBurnActivity : AppCompatActivity() {
                     setMusic(f.second.absolutePath, f.first)
                 }
             }
-            .setNegativeButton("بستن", null).showStyled()
-        if (files.isEmpty()) toast("آهنگی در استودیوی موسیقی نیست؛ می‌توانی از گوشی انتخاب کنی")
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
+        if (files.isEmpty()) toast(AppLang.t("آهنگی در استودیوی موسیقی نیست؛ می‌توانی از گوشی انتخاب کنی", "There is no song in the music studio; you can choose one from the phone"))
     }
 
     private fun showVolumeDialog() {
         val box = dialogBox()
-        seekRow(box, "بلندی موسیقی", 0, 200, musicVolume, "٪") { musicVolume = it }
-        seekRow(box, "بلندی صدای اصلی فیلم", 0, 200, origVolume, "٪") { origVolume = it }
-        val fo = CheckBox(this).apply { text = "کم‌شدن تدریجی موسیقی در انتها"; isChecked = musicFadeOut }
+        seekRow(box, AppLang.t("بلندی موسیقی", "Music volume"), 0, 200, musicVolume, AppLang.t("٪", "%")) { musicVolume = it }
+        seekRow(box, AppLang.t("بلندی صدای اصلی فیلم", "Volume of the video's original sound"), 0, 200, origVolume, AppLang.t("٪", "%")) { origVolume = it }
+        val fo = CheckBox(this).apply { text = AppLang.t("کم‌شدن تدریجی موسیقی در انتها", "Gradually lower the music at the end"); isChecked = musicFadeOut }
         fo.setOnCheckedChangeListener { _, on -> musicFadeOut = on }
         box.addView(fo)
-        AlertDialog.Builder(this).setTitle("بلندی صدا").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام", null).showStyled()
+        AlertDialog.Builder(this).setTitle(AppLang.t("بلندی صدا", "Volume")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("تمام", "Done"), null).showStyled()
     }
 
     private fun showWatermarkSourceDialog() {
@@ -1679,29 +1679,29 @@ class SubtitleBurnActivity : AppCompatActivity() {
         File(filesDir, "ReceivedImages").listFiles()?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in exts }?.let { made.addAll(it) }
         made.sortByDescending { it.lastModified() }
         val items = ArrayList<String>()
-        items.add("انتخاب تصویر از گالری…")
-        made.forEach { items.add("ساخته‌شده: ${it.name}") }
-        AlertDialog.Builder(this).setTitle("تصویر لوگو (بهتر است PNG شفاف باشد)")
+        items.add(AppLang.t("انتخاب تصویر از گالری…", "Choose an image from the gallery…"))
+        made.forEach { items.add(AppLang.t("ساخته‌شده: ${it.name}", "Created: ${it.name}")) }
+        AlertDialog.Builder(this).setTitle(AppLang.t("تصویر لوگو (بهتر است PNG شفاف باشد)", "Logo image (a transparent PNG is best)"))
             .setItems(items.toTypedArray()) { _, which ->
                 if (which == 0) pickWatermark.launch("image/*")
                 else {
                     val f = made[which - 1]
                     val dst = File(File(cacheDir, "studio_inputs").apply { mkdirs() }, "wm_${System.currentTimeMillis()}.${f.extension}")
-                    try { f.copyTo(dst, overwrite = true); setWatermark(dst.absolutePath) } catch (_: Exception) { toast("کپی تصویر ناموفق بود") }
+                    try { f.copyTo(dst, overwrite = true); setWatermark(dst.absolutePath) } catch (_: Exception) { toast(AppLang.t("کپی تصویر ناموفق بود", "Copying the image failed")) }
                 }
             }
-            .setNegativeButton("بستن", null).showStyled()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     private fun showWatermarkDialog() {
         val box = dialogBox()
-        addLabel(box, "مکان لوگو")
-        val names = listOf("بالا - چپ", "بالا - وسط", "بالا - راست", "وسط - چپ", "مرکز", "وسط - راست", "پایین - چپ", "پایین - وسط", "پایین - راست")
+        addLabel(box, AppLang.t("مکان لوگو", "Logo position"))
+        val names = listOf(AppLang.t("بالا - چپ", "Top - left"), AppLang.t("بالا - وسط", "Top - center"), AppLang.t("بالا - راست", "Top - right"), AppLang.t("وسط - چپ", "Middle - left"), AppLang.t("مرکز", "Center"), AppLang.t("وسط - راست", "Middle - right"), AppLang.t("پایین - چپ", "Bottom - left"), AppLang.t("پایین - وسط", "Bottom - center"), AppLang.t("پایین - راست", "Bottom - right"))
         spinner(box, names, wmPosition) { wmPosition = it }
-        seekRow(box, "اندازه (درصد پهنای فیلم)", 5, 80, wmScale, "٪") { wmScale = it }
-        seekRow(box, "شفافیت", 10, 100, wmOpacity, "٪") { wmOpacity = it }
-        AlertDialog.Builder(this).setTitle("لوگو").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام", null).showStyled()
+        seekRow(box, AppLang.t("اندازه (درصد پهنای فیلم)", "Size (percent of the video's width)"), 5, 80, wmScale, AppLang.t("٪", "%")) { wmScale = it }
+        seekRow(box, AppLang.t("شفافیت", "Opacity"), 10, 100, wmOpacity, AppLang.t("٪", "%")) { wmOpacity = it }
+        AlertDialog.Builder(this).setTitle(AppLang.t("لوگو", "Logo")).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("تمام", "Done"), null).showStyled()
     }
 
     // ---------------------------------------------------------------------------------
@@ -1715,7 +1715,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         cancelButton.visibility = if (p) View.VISIBLE else View.GONE
         startButton.isEnabled = !p
         backgroundButton.isEnabled = !p
-        if (p) { progressBar.progress = 0; statusText.text = "در حال آماده‌سازی…" }
+        if (p) { progressBar.progress = 0; statusText.text = AppLang.t("در حال آماده‌سازی…", "Preparing…") }
     }
 
     private fun baseOptions(): VideoCommandBuilder.Options {
@@ -1750,10 +1750,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
     }
 
     private fun startBurning(background: Boolean) {
-        if (videos.isEmpty()) { toast("ابتدا فیلم انتخاب کن"); return }
+        if (videos.isEmpty()) { toast(AppLang.t("ابتدا فیلم انتخاب کن", "First choose a video")); return }
         if (SubtitleProcessingService.isRunning) {
             // قبلاً درخواست دوم بی‌صدا نادیده گرفته می‌شد و صفحه برای همیشه «در حال پردازش» می‌ماند
-            toast("یک پردازش دیگر هنوز در جریان است؛ تا پایانش صبر کن یا لغوش کن")
+            toast(AppLang.t("یک پردازش دیگر هنوز در جریان است؛ تا پایانش صبر کن یا لغوش کن", "Another process is still running; wait for it to finish or cancel it"))
             setProcessingUiState(true)
             return
         }
@@ -1761,7 +1761,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             saturation != 100 || rotate != 0 || flipH || flipV || speed != 1.0 || trimStart > 0 || trimEnd > 0 ||
             fadeIn || fadeOut || musicPath != null || watermarkPath != null || removeOriginalAudio ||
             resolutionIndex != 0 || fpsIndex != 0
-        if (!hasAnyEdit) { toast("حداقل یک زیرنویس یا یک ویرایش (افکت، موسیقی، لوگو، ...) اضافه کن"); return }
+        if (!hasAnyEdit) { toast(AppLang.t("حداقل یک زیرنویس یا یک ویرایش (افکت، موسیقی، لوگو، ...) اضافه کن", "Add at least one subtitle or one edit (effect, music, logo, ...)")); return }
         try {
             prepareSelectedFontForFfmpeg()
             val ancient = ancientFamilyIfNeeded()
@@ -1769,7 +1769,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             // اگر جای خالی کم باشد، FFmpeg وسط کار با خطای مبهم متوقف می‌شد
             val needBytes = videos.sumOf { File(it.path).length() } * 2L + 50L * 1024 * 1024
             if (outDir.usableSpace < needBytes) {
-                toast("فضای خالی گوشی کافی نیست (حدود ${fa((needBytes / 1048576L).toInt())} مگابایت لازم است)")
+                toast(AppLang.t("فضای خالی گوشی کافی نیست (حدود ${fa((needBytes / 1048576L).toInt())} مگابایت لازم است)", "The phone doesn't have enough free space (about ${fa((needBytes / 1048576L).toInt())} MB is needed)"))
                 return
             }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -1801,11 +1801,11 @@ class SubtitleBurnActivity : AppCompatActivity() {
             ContextCompat.startForegroundService(this, intent)
             setProcessingUiState(true)
             if (background) {
-                toast("پردازش در پس‌زمینه شروع شد؛ پیشرفت را در اعلان ببین")
+                toast(AppLang.t("پردازش در پس‌زمینه شروع شد؛ پیشرفت را در اعلان ببین", "Processing started in the background; see the progress in the notification"))
                 finish()
             }
         } catch (e: Exception) {
-            toast("شروع پردازش ناموفق بود: ${e.message}")
+            toast(AppLang.t("شروع پردازش ناموفق بود: ${e.message}", "Starting the process failed: ${e.message}"))
             setProcessingUiState(false)
         }
     }
@@ -1821,7 +1821,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         val running = SubtitleProcessingService.isRunning
         if (running != processingShown) {
             setProcessingUiState(running)
-            if (running) statusText.text = "پردازش در جریان است…"
+            if (running) statusText.text = AppLang.t("پردازش در جریان است…", "Processing is in progress…")
         }
     }
 

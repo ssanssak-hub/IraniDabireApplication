@@ -45,6 +45,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.PersianFontKeyboard">
 
@@ -58,11 +59,21 @@
             </intent-filter>
         </activity>
 
+        <!-- ری‌استارت پس از تغییر زبان (فرایند جدا؛ فقط چند لحظه زنده است) -->
+        <activity
+            android:name=".LanguageRestartActivity"
+            android:exported="false"
+            android:process=":lang_restart"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- سامانه چاپگری (چاپ تک‌بعدی، دوبعدی و سه‌بعدی) -->
         <activity
             android:name=".print.PrintSystemActivity"
             android:exported="true"
-            android:label="چاپ با سامانه چاپگری">
+            android:label="@string/label_print_system_activity">
             <!-- از برنامه‌های دیگر: «اشتراک» یا «باز کردن با» ← چاپ با دبیره ایرانی -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -89,73 +100,73 @@
         <activity
             android:name=".print.ScanEditorActivity"
             android:exported="false"
-            android:label="اسکن و ویرایش سند" />
+            android:label="@string/label_scan_editor_activity" />
 
         <activity
             android:name=".SavedFilesActivity"
             android:exported="false"
-            android:label="فایل‌های ذخیره‌شده" />
+            android:label="@string/saved_files_saved_files_title" />
 
         <activity
             android:name=".ImageTextEditorActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="false"
-            android:label="نوشتن روی عکس" />
+            android:label="@string/menu_write_on_image" />
 
         <activity
             android:name=".ImageStudioLibraryActivity"
             android:exported="false"
-            android:label="کتابخانه استودیوی عکس" />
+            android:label="@string/label_image_studio_library_activity" />
 
         <activity
             android:name=".FreeDesignActivity"
             android:exported="false"
-            android:label="طراحی آزاد"
+            android:label="@string/free_design_free_design_title"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
         <activity
             android:name=".FreeDesignGalleryActivity"
             android:exported="false"
-            android:label="طراحی‌های ذخیره‌شده" />
+            android:label="@string/free_design_btn_gallery" />
 
         <activity
             android:name=".ScriptConverterActivity"
             android:exported="false"
-            android:label="تبدیل به دبیره‌های باستانی" />
+            android:label="@string/label_script_converter_activity" />
 
         <activity
             android:name=".AlphabetTableActivity"
             android:exported="false"
-            android:label="جدول آموزشی دبیره‌ها" />
+            android:label="@string/menu_alphabet_table" />
 
         <activity
             android:name=".handwriting.HandwritingHubActivity"
             android:exported="false"
-            android:label="واژه با دست‌خط" />
+            android:label="@string/menu_handwriting_word" />
 
         <activity
             android:name=".handwriting.HandwritingWordActivity"
             android:exported="false"
-            android:label="ساخت واژه با دست‌خط"
+            android:label="@string/label_handwriting_word_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".handwriting.HandwritingListActivity"
             android:exported="false"
-            android:label="واژگان با دست‌خط"
+            android:label="@string/label_handwriting_list_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <!-- کتابخانهٔ PDF (Compose + Hilt) -->
         <activity
             android:name=".library.presentation.LibraryActivity"
             android:exported="false"
-            android:label="کتابخانه اپلیکیشن"
+            android:label="@string/label_library_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".library.reader.PdfReaderActivity"
             android:exported="false"
-            android:label="خواندن PDF"
+            android:label="@string/label_pdf_reader_activity"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
@@ -163,252 +174,252 @@
         <activity
             android:name=".SubtitleLibraryActivity"
             android:exported="false"
-            android:label="فیلم‌های ساخته شده" />
+            android:label="@string/subtitle_burn_btn_library" />
 
         <activity
             android:name=".SubtitleBurnActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="false"
-            android:label="زیرنویس روی فیلم" />
+            android:label="@string/label_subtitle_burn_activity" />
 
         <activity
             android:name=".ScriptCompareActivity"
             android:exported="false"
-            android:label="مقایسهٔ دبیره‌ها" />
+            android:label="@string/script_converter_btn_converter_compare" />
 
         <activity
             android:name=".PahlaviWordsActivity"
             android:exported="false"
-            android:label="۱۰۰ واژهٔ پهلوی در چهار دبیره" />
+            android:label="@string/label_pahlavi_words_activity" />
 
         <activity
             android:name=".FontDownloadActivity"
             android:exported="false"
-            android:label="دانلود و به‌روزرسانی فونت" />
+            android:label="@string/label_font_download_activity" />
 
         <activity
             android:name=".QuizActivity"
             android:exported="false"
-            android:label="کوییز و تمرین دبیره‌ها" />
+            android:label="@string/menu_quiz" />
 
         <activity
             android:name=".ReviewCardsActivity"
             android:exported="false"
-            android:label="کارت‌های مرور واژگان" />
+            android:label="@string/menu_review_cards" />
 
         <activity
             android:name=".wordgame.ui.WordGameActivity"
             android:exported="false"
-            android:label="بازی واژگان" />
+            android:label="@string/menu_word_game" />
 
         <activity
             android:name=".dictionary.DictionaryHubActivity"
             android:exported="false"
-            android:label="فرهنگ واژگان"
+            android:label="@string/menu_dictionary_hub"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.WordSearchActivity"
             android:exported="false"
-            android:label="جستجوی واژگان"
+            android:label="@string/label_word_search_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.CorrectionsActivity"
             android:exported="false"
-            android:label="پیشنهادهای اصلاح واژه" />
+            android:label="@string/label_corrections_activity" />
 
         <activity
             android:name=".dictionary.AdminQualityActivity"
             android:exported="false"
-            android:label="گزارش کیفیت و ویرایش گروهی" />
+            android:label="@string/label_admin_quality_activity" />
 
         <activity
             android:name=".dictionary.InscriptionSearchActivity"
             android:exported="false"
-            android:label="عکس کتیبه و جستجو با عکس کتیبه" />
+            android:label="@string/label_inscription_search_activity" />
 
         <activity
             android:name=".dictionary.ArTranslateActivity"
             android:exported="false"
-            android:label="ترجمه با واقعیت افزوده"
+            android:label="@string/label_ar_translate_activity"
             android:screenOrientation="portrait" />
 
         <activity
             android:name=".dictionary.WordDetailActivity"
             android:exported="false"
-            android:label="جزئیات واژه"
+            android:label="@string/label_word_detail_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.WordCommentsActivity"
             android:exported="false"
-            android:label="نظرات واژه"
+            android:label="@string/label_word_comments_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.CommentsHubActivity"
             android:exported="false"
-            android:label="ارسال نظر برای واژگان" />
+            android:label="@string/label_comments_hub_activity" />
 
         <activity
             android:name=".dictionary.CommentsFeedActivity"
             android:exported="false"
-            android:label="فهرست نظرها" />
+            android:label="@string/label_comments_feed_activity" />
 
         <activity
             android:name=".dictionary.ProfileEditActivity"
             android:exported="false"
-            android:label="پروفایل و آیدی من"
+            android:label="@string/label_profile_edit_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.UserProfileActivity"
             android:exported="false"
-            android:label="نمایهٔ کاربر" />
+            android:label="@string/label_user_profile_activity" />
 
         <activity
             android:name=".dictionary.TalarActivity"
             android:exported="false"
-            android:label="تالار گفتگو"
+            android:label="@string/label_talar_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.AddEditWordActivity"
             android:exported="false"
-            android:label="افزودن واژه"
+            android:label="@string/label_add_edit_word_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.MyDictionariesActivity"
             android:exported="false"
-            android:label="دیکشنری‌های من"
+            android:label="@string/label_my_dictionaries_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.LanguagesActivity"
             android:exported="false"
-            android:label="لیست زبان‌ها"
+            android:label="@string/label_languages_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.AuthActivity"
             android:exported="false"
-            android:label="حساب کاربری"
+            android:label="@string/label_auth_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.InboxActivity"
             android:exported="false"
-            android:label="صندوق ورودی" />
+            android:label="@string/label_inbox_activity" />
 
         <!-- [[ADMINMSG-BEGIN]] -->
         <activity
             android:name=".dictionary.AdminMessagesActivity"
             android:exported="false"
-            android:label="پیام‌های کاربران" />
+            android:label="@string/label_admin_messages_activity" />
         <!-- [[ADMINMSG-END]] -->
 
         <activity
             android:name=".dictionary.BroadcastActivity"
             android:exported="false"
-            android:label="ارسال اعلان همگانی" />
+            android:label="@string/label_broadcast_activity" />
 
         <activity
             android:name=".dictionary.PendingWordsActivity"
             android:exported="false"
-            android:label="پنل ادمین"
+            android:label="@string/label_pending_words_activity"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".dictionary.DownloadActivity"
             android:exported="false"
-            android:label="دانلود دیکشنری" />
+            android:label="@string/label_download_activity" />
 
         <activity
             android:name=".dictionary.GithubBrowserActivity"
             android:exported="false"
-            android:label="دیکشنری‌های گیت‌هاب" />
+            android:label="@string/label_github_browser_activity" />
 
         <activity
             android:name=".dictionary.PdfExportActivity"
             android:exported="false"
-            android:label="ساخت PDF" />
+            android:label="@string/label_pdf_export_activity" />
 
         <activity
             android:name=".dictionary.AdminPanelActivity"
             android:exported="false"
-            android:label="پنل ادمین" />
+            android:label="@string/label_pending_words_activity" />
 
         <activity
             android:name=".dictionary.AdminDictionaryManagerActivity"
             android:exported="false"
-            android:label="مدیریت دیکشنری (گیت‌هاب)" />
+            android:label="@string/label_admin_dictionary_manager_activity" />
 
         <activity
             android:name=".dictionary.AdminFeaturesActivity"
             android:exported="false"
-            android:label="کنترل ویژگی‌ها" />
+            android:label="@string/label_admin_features_activity" />
 
         <activity
             android:name=".dictionary.AdminLearningActivity"
             android:exported="false"
-            android:label="فایل‌های یادگیری (ادمین)" />
+            android:label="@string/label_admin_learning_activity" />
 
         <activity
             android:name=".dictionary.LearningBrowseActivity"
             android:exported="false"
-            android:label="یادگیری دیگران" />
+            android:label="@string/label_learning_browse_activity" />
 
         <activity
             android:name=".dictionary.LearningFilesActivity"
             android:exported="false"
-            android:label="فایل‌های یادگیری من" />
+            android:label="@string/label_learning_files_activity" />
 
         <activity
             android:name=".dictionary.AdminPdfManagerActivity"
             android:exported="false"
-            android:label="مدیریت فایل‌های PDF" />
+            android:label="@string/label_admin_pdf_manager_activity" />
 
         <activity
             android:name=".dictionary.PendingDictionariesActivity"
             android:exported="false"
-            android:label="دیکشنری‌های در انتظار" />
+            android:label="@string/label_pending_dictionaries_activity" />
 
         <activity
             android:name=".dictionary.ReportsActivity"
             android:exported="false"
-            android:label="گزارش‌ها" />
+            android:label="@string/label_reports_activity" />
 
         <activity
             android:name=".dictionary.UsersActivity"
             android:exported="false"
-            android:label="کاربران" />
+            android:label="@string/label_users_activity" />
 
         <activity
             android:name=".dictionary.StatsActivity"
             android:exported="false"
-            android:label="آمار" />
+            android:label="@string/label_stats_activity" />
 
         <activity
             android:name=".dictionary.QuickWordsActivity"
             android:exported="false"
-            android:label="واژگان سریع ذخیره‌شده" />
+            android:label="@string/label_quick_words_activity" />
 
         <activity
             android:name=".dictionary.MyStatsActivity"
             android:exported="false"
-            android:label="آمار من" />
+            android:label="@string/label_my_stats_activity" />
 
         <activity
             android:name=".dictionary.StudyActivity"
             android:exported="false"
-            android:label="تمرین و یادگیری" />
+            android:label="@string/label_study_activity" />
 
         <activity
             android:name=".dictionary.MySubmissionsActivity"
             android:exported="false"
-            android:label="ارسال‌های من" />
+            android:label="@string/label_my_submissions_activity" />
 
         <activity
             android:name=".dictionary.ImportReceiverActivity"
@@ -445,17 +456,17 @@
         <activity
             android:name=".dictionary.MyAdminMessagesActivity"
             android:exported="false"
-            android:label="پیام‌های من به ادمین" />
+            android:label="@string/label_my_admin_messages_activity" />
 
         <activity
             android:name=".dictionary.BatchRecordActivity"
             android:exported="false"
-            android:label="ضبط گروهی صدا" />
+            android:label="@string/label_batch_record_activity" />
 
         <activity
             android:name=".dictionary.DictionaryMergeActivity"
             android:exported="false"
-            android:label="ادغام و واژه‌های تکراری" />
+            android:label="@string/label_dictionary_merge_activity" />
 
         <!-- [[FCM-BEGIN]] -->
         <service
@@ -481,22 +492,22 @@
         <activity
             android:name=".dictionary.SpeechEngineActivity"
             android:exported="false"
-            android:label="موتور گفتار" />
+            android:label="@string/label_speech_engine_activity" />
 
         <activity
             android:name=".dictionary.DictionaryQrActivity"
             android:exported="false"
-            android:label="QR و لینک مستقیم" />
+            android:label="@string/label_dictionary_qr_activity" />
 
         <activity
             android:name=".dictionary.PrivacyPolicyActivity"
             android:exported="false"
-            android:label="سیاست حریم خصوصی" />
+            android:label="@string/label_privacy_policy_activity" />
 
         <receiver
             android:name=".dictionary.DictionaryWordWidget"
             android:exported="false"
-            android:label="واژهٔ روز (فرهنگ واژگان)">
+            android:label="@string/label_dictionary_word_widget">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -509,22 +520,22 @@
         <activity
             android:name=".onboarding.OnboardingActivity"
             android:exported="false"
-            android:label="تور آموزشی اولیه" />
+            android:label="@string/label_onboarding_activity" />
 
         <activity
             android:name=".onboarding.OnboardingEditActivity"
             android:exported="false"
-            android:label="ویرایش تور اولیه" />
+            android:label="@string/label_onboarding_edit_activity" />
 
         <activity
             android:name=".DailyWordActivity"
             android:exported="false"
-            android:label="واژهٔ روز" />
+            android:label="@string/script_converter_btn_converter_daily_word" />
 
         <receiver
             android:name=".DailyWordWidget"
             android:exported="true"
-            android:label="واژهٔ روز دبیره">
+            android:label="@string/label_daily_word_widget">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -536,7 +547,7 @@
         <activity
             android:name=".AutoSubtitleActivity"
             android:exported="false"
-            android:label="استخراج خودکار زیرنویس" />
+            android:label="@string/label_auto_subtitle_activity" />
 
         <service
             android:name=".AutoSubtitleService"
@@ -568,7 +579,7 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="false"
             android:launchMode="singleTop"
-            android:label="تنظیم آهنگ" />
+            android:label="@string/menu_audio_studio" />
     </application>
 
 </manifest>

@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:textSize="14sp"
             android:textColor="?attr/appText"
-            android:textDirection="rtl"
+            android:textDirection="locale"
             android:maxLines="2"
             android:ellipsize="end"/>
     </LinearLayout>
@@ -40,6 +40,6 @@
         android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@android:drawable/ic_menu_delete"
-        android:contentDescription="حذف"/>
+        android:contentDescription="@string/item_font_remote_btn_remove"/>
 
 </LinearLayout>

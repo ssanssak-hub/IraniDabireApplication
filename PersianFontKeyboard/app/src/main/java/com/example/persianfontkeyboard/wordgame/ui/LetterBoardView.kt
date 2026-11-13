@@ -23,6 +23,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * صفحهٔ مهره‌ها. هر مهره با لمس انتخاب می‌شود یا (در حالت «وصل‌کردن») انگشت از روی مهره‌ها به‌ترتیب
@@ -110,7 +111,7 @@ class LetterBoardView(context: Context) : View(context) {
                 return
             }
             val pos = chosen.indexOf(t.id)
-            node.contentDescription = t.label + if (pos >= 0) "، انتخاب‌شده، شمارهٔ ${pos + 1}" else ""
+            node.contentDescription = t.label + if (pos >= 0) AppLang.t("، انتخاب‌شده، شمارهٔ ${pos + 1}", ", selected, number ${pos + 1}") else ""
             node.setBoundsInParent(Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()))
             node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
         }

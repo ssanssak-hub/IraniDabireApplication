@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.wordgame.domain
 
+import com.example.persianfontkeyboard.AppLang
+
 /**
  * شناسهٔ یک «بازی» = یک زبان + یک خط. هر دو از خودِ دادهٔ دیکشنری می‌آیند (نه از فهرست ثابت).
  * language همان شناسهٔ زبان در LanguageCatalog است (مثلاً old_persian) و script نام خطِ ذخیره‌شده در واژه‌ها.
@@ -37,9 +39,9 @@ enum class Difficulty {
 
 /** شیوهٔ بازی: مرحله‌ای، چالش روزانه (یک واژهٔ ویژه) یا مرور واژه‌های سخت. */
 enum class GameMode(val titleFa: String) {
-    CLASSIC("مرحله‌ای"),
-    DAILY("چالش روزانه"),
-    REVIEW("مرور واژه‌های سخت")
+    CLASSIC(AppLang.t("مرحله‌ای", "Levels")),
+    DAILY(AppLang.t("چالش روزانه", "Daily challenge")),
+    REVIEW(AppLang.t("مرور واژه‌های سخت", "Hard words review"))
 }
 
 /** یک واژهٔ آمادهٔ بازی (هر واژه = یک مرحله). */

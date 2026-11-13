@@ -17,6 +17,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.persianfontkeyboard.AppLang
 
 /** خطایی که Worker (یا گیت‌هاب از طریق Worker) صریحاً اعلام کرده است. */
 class WorkerException(message: String, val httpCode: Int) : IOException(message)
@@ -39,12 +40,12 @@ object GithubAdminApi {
     const val MAX_PDF_BYTES = 25L * 1024 * 1024
 
     private const val WORKER_HINT =
-        "\n(اگر Worker را هنوز به‌روز نکرده‌اید، فایل cloudflare-worker/worker.js را در Cloudflare منتشر کنید.)"
+        AppLang.t("\n(اگر Worker را هنوز به‌روز نکرده‌اید، فایل cloudflare-worker/worker.js را در Cloudflare منتشر کنید.)", "\n(If you haven't updated the Worker yet, publish the file cloudflare-worker/worker.js on Cloudflare.)")
 
     private suspend fun idToken(): String {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         return user.getIdToken(false).await().token
-            ?: throw IllegalStateException("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.")
+            ?: throw IllegalStateException(AppLang.t("توکن ورود دریافت نشد؛ دوباره وارد حساب شوید.", "The sign-in token wasn't received; sign in again."))
     }
 
     // ───────────────────────── درخواست به Worker ─────────────────────────
@@ -70,9 +71,9 @@ object GithubAdminApi {
             val msg = json?.get("message")?.takeIf { !it.isJsonNull }?.asString
                 ?: json?.get("error")?.takeIf { !it.isJsonNull }?.asString
             val outdated = json == null || msg == null ||
-                msg.contains("languageName") || msg.contains("نام زبان") || msg.contains("عملیات ناشناخته")
+                msg.contains("languageName") || msg.contains(AppLang.t("نام زبان", "Language name")) || msg.contains(AppLang.t("عملیات ناشناخته", "Unknown operation"))
             throw WorkerException(
-                (msg ?: "پاسخ سرور: $code") + if (outdated) WORKER_HINT else "",
+                (msg ?: AppLang.t("پاسخ سرور: $code", "Server response: $code")) + if (outdated) WORKER_HINT else "",
                 code
             )
         } finally {
@@ -153,7 +154,7 @@ object GithubAdminApi {
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if ((code == 403 || code == 429) && conn.getHeaderField("X-RateLimit-Remaining") == "0") {
-                throw IOException("محدودیت تعداد درخواست گیت‌هاب پر شده است؛ کمی بعد دوباره امتحان کنید.")
+                throw IOException(AppLang.t("محدودیت تعداد درخواست گیت‌هاب پر شده است؛ کمی بعد دوباره امتحان کنید.", "The GitHub request rate limit is reached; try again a little later."))
             }
             return code to text
         } finally {
@@ -176,7 +177,7 @@ object GithubAdminApi {
                 text = again.second
             }
         }
-        if (code !in 200..299) throw IOException("دریافت فهرست مخزن ناموفق بود (کد $code).")
+        if (code !in 200..299) throw IOException(AppLang.t("دریافت فهرست مخزن ناموفق بود (کد $code).", "Getting the repository list failed (code $code)."))
 
         val prefix = "$BOOKS_ROOT/"
         val tree = JsonParser.parseString(text).asJsonObject.getAsJsonArray("tree")
@@ -210,7 +211,7 @@ object GithubAdminApi {
  */
 object GithubRemoval {
     const val RULES_MSG =
-        "قوانین Firestore به‌روز نیستند؛ فایل firebase/firestore.rules را در کنسول Firebase منتشر (Publish) کنید."
+        AppLang.t("قوانین Firestore به‌روز نیستند؛ فایل firebase/firestore.rules را در کنسول Firebase منتشر (Publish) کنید.", "The Firestore rules aren't up to date; publish the file firebase/firestore.rules in the Firebase console.")
 
     private fun isDenied(e: Exception) =
         e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
@@ -226,7 +227,7 @@ object GithubRemoval {
             if (isDenied(e)) throw FileOwnershipException(PublishedFiles.NOT_OWNER_MSG)
             throw e
         }
-        if (!snap.exists()) throw IllegalStateException("این فایل در فضای عمومی ثبت نشده است.")
+        if (!snap.exists()) throw IllegalStateException(AppLang.t("این فایل در فضای عمومی ثبت نشده است.", "This file isn't registered in the public space."))
 
         val path = snap.getString("githubPath").orEmpty()
         val prevStatus = snap.getString("status") ?: "pending"

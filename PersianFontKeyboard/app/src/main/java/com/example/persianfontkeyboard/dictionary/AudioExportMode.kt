@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.AppLang
+
 /**
  * حالت‌های مدیریت صدا هنگام خروجی گرفتن از دیکشنری (پارت ۱).
  * فقط قالب‌هایی که از صدا پشتیبانی می‌کنند (JSON و SQLite) این گزینه‌ها را به کاربر نشان می‌دهند.
@@ -7,20 +9,20 @@ package com.example.persianfontkeyboard.dictionary
 enum class AudioMode(val title: String, val description: String) {
     /** تلفظ هر واژه (Base64 / BLOB) داخل خود فایل خروجی قرار می‌گیرد. */
     EMBEDDED(
-        "افزودن تلفظ واژگان به فایل خروجی",
-        "یک فایل کامل و مستقل؛ صدای هر واژه داخل همان فایل ذخیره می‌شود."
+        AppLang.t("افزودن تلفظ واژگان به فایل خروجی", "Add word pronunciations to the output file"),
+        AppLang.t("یک فایل کامل و مستقل؛ صدای هر واژه داخل همان فایل ذخیره می‌شود.", "One complete, standalone file; each word's audio is saved inside the same file.")
     ),
 
     /** فایل خروجی بدون صدا ساخته می‌شود و فایل‌های صوتی جداگانه کنارش ذخیره/ارسال می‌شوند. */
     SEPARATE(
-        "فایل بدون تلفظ + فایل‌های صوتی مجزا",
-        "فایل دیکشنری سبک می‌ماند و صدای واژه‌ها به‌صورت فایل‌های جدا ساخته می‌شود."
+        AppLang.t("فایل بدون تلفظ + فایل‌های صوتی مجزا", "File without pronunciation + separate audio files"),
+        AppLang.t("فایل دیکشنری سبک می‌ماند و صدای واژه‌ها به‌صورت فایل‌های جدا ساخته می‌شود.", "The dictionary file stays light and the words' audio is made as separate files.")
     ),
 
     /** هیچ داده یا اشاره‌ای به صدا در خروجی نیست. */
     NONE(
-        "کاملاً بدون صدا",
-        "فقط متن واژه‌ها؛ هیچ صدا و لینک صوتی در خروجی نمی‌آید."
+        AppLang.t("کاملاً بدون صدا", "Completely without audio"),
+        AppLang.t("فقط متن واژه‌ها؛ هیچ صدا و لینک صوتی در خروجی نمی‌آید.", "Only the words' text; no audio or audio link is in the output.")
     )
 }
 

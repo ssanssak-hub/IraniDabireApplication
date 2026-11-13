@@ -17,6 +17,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /** یک فایل آپلودشده در گیت‌هاب. */
 data class UploadedFile(val fileName: String, val downloadUrl: String)
@@ -68,9 +69,9 @@ object GithubUploader {
         audioMode: AudioMode,
         onProgress: (done: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }
     ): UploadResult = withContext(Dispatchers.IO) {
-        require(format == ExportFormat.JSON || format == ExportFormat.SQLITE) { "فقط JSON و SQLite قابل آپلود است." }
+        require(format == ExportFormat.JSON || format == ExportFormat.SQLITE) { AppLang.t("فقط JSON و SQLite قابل آپلود است.", "Only JSON and SQLite can be uploaded.") }
         val allWords = repo.wordsOf(d.id)
-        if (allWords.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
+        if (allWords.isEmpty()) throw IllegalStateException(AppLang.t("دیکشنری خالی است.", "The dictionary is empty."))
 
         // پوشهٔ زبان از روی زبان واقعی واژه‌ها؛ فقط وقتی چند زبان در دیکشنری باشد «Multilingual»
         val language = GithubConfig.languageFolder(d, allWords)
@@ -94,8 +95,8 @@ object GithubUploader {
         queue.forEach { (f, _) ->
             if (f.length() > GithubConfig.MAX_UPLOAD_FILE_BYTES) {
                 throw IllegalStateException(
-                    "فایل «${f.name}» بزرگ‌تر از ${GithubConfig.MAX_UPLOAD_FILE_BYTES / (1024 * 1024)} مگابایت است؛ " +
-                        "حالت «بدون صدا» یا «صدای مجزا» را انتخاب کنید."
+                    AppLang.t("فایل «${f.name}» بزرگ‌تر از ${GithubConfig.MAX_UPLOAD_FILE_BYTES / (1024 * 1024)} مگابایت است؛ ", "The file “${f.name}” is larger than ${GithubConfig.MAX_UPLOAD_FILE_BYTES / (1024 * 1024)} MB; ") +
+                        AppLang.t("حالت «بدون صدا» یا «صدای مجزا» را انتخاب کنید.", "choose “No audio” or “Separate audio” mode.")
                 )
             }
         }
@@ -112,7 +113,7 @@ object GithubUploader {
             onProgress(queue.size, queue.size, mainName)
         } catch (t: Throwable) {
             if (uploaded.isNotEmpty() && t !is kotlin.coroutines.cancellation.CancellationException) {
-                throw IOException("${t.message}\n(${uploaded.size} از ${queue.size} فایل پیش از خطا آپلود شده بود.)", t)
+                throw IOException(AppLang.t("${t.message}\n(${uploaded.size} از ${queue.size} فایل پیش از خطا آپلود شده بود.)", "${t.message}\n(${uploaded.size} of ${queue.size} files had been uploaded before the error.)"), t)
             }
             throw t
         } finally {
@@ -145,7 +146,7 @@ object GithubUploader {
                 if (attempt == 0) delay(1500)
             }
         }
-        throw last ?: IOException("آپلود ناموفق بود.")
+        throw last ?: IOException(AppLang.t("آپلود ناموفق بود.", "The upload failed."))
     }
 
     /** خطایی که سرور (Worker/گیت‌هاب) صریحاً اعلام کرده؛ تلاش دوباره فایده ندارد. */
@@ -177,7 +178,7 @@ object GithubUploader {
 
             if (json != null && code in 200..299 && json.get("success")?.asBoolean == true) {
                 return json.get("downloadUrl")?.takeIf { !it.isJsonNull }?.asString
-                    ?: throw ServerRejected("سرور لینک فایل را برنگرداند.")
+                    ?: throw ServerRejected(AppLang.t("سرور لینک فایل را برنگرداند.", "The server didn't return the file link."))
             }
             throw ServerRejected(explain(code, json))
         } finally {
@@ -190,10 +191,10 @@ object GithubUploader {
             ?: json?.get("error")?.takeIf { !it.isJsonNull }?.asString
         return when {
             // گیت‌هاب برای فایل موجود بدون sha همین پیام را می‌دهد.
-            msg != null && msg.contains("sha", ignoreCase = true) -> "فایلی با همین نام در گیت‌هاب وجود دارد."
-            msg != null && msg.contains("rate limit", ignoreCase = true) -> "محدودیت درخواست گیت‌هاب؛ کمی بعد تلاش کنید."
-            msg != null -> "خطای سرور: $msg"
-            else -> "پاسخ سرور: $code"
+            msg != null && msg.contains("sha", ignoreCase = true) -> AppLang.t("فایلی با همین نام در گیت‌هاب وجود دارد.", "A file with the same name exists on GitHub.")
+            msg != null && msg.contains("rate limit", ignoreCase = true) -> AppLang.t("محدودیت درخواست گیت‌هاب؛ کمی بعد تلاش کنید.", "GitHub rate limit; try again a little later.")
+            msg != null -> AppLang.t("خطای سرور: $msg", "Server error: $msg")
+            else -> AppLang.t("پاسخ سرور: $code", "Server response: $code")
         }
     }
 }

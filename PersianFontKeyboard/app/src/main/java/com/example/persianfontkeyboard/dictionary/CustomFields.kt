@@ -12,6 +12,7 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import com.example.persianfontkeyboard.AppLang
 
 /** تعریف یک فیلد سفارشی دیکشنری: نام + نوع (text / number / list). */
 data class CustomField(val name: String, val type: String = "text")
@@ -21,15 +22,15 @@ object CustomFieldsJson {
     private val listType = object : TypeToken<List<CustomField>>() {}.type
     private val mapType = object : TypeToken<Map<String, String>>() {}.type
 
-    val TYPES = listOf("text" to "متن", "number" to "عدد", "list" to "آرایه (با ویرگول)")
+    val TYPES = listOf("text" to AppLang.t("متن", "Text"), "number" to AppLang.t("عدد", "Number"), "list" to AppLang.t("آرایه (با ویرگول)", "List (comma-separated)"))
     val PRESETS = listOf(
-        CustomField("ریشهٔ واژه", "text"),
-        CustomField("مترادف", "list"),
-        CustomField("متضاد", "list"),
-        CustomField("مثال در جمله", "list")
+        CustomField(AppLang.t("ریشهٔ واژه", "Word root"), "text"),
+        CustomField(AppLang.t("مترادف", "Synonym"), "list"),
+        CustomField(AppLang.t("متضاد", "Antonym"), "list"),
+        CustomField(AppLang.t("مثال در جمله", "Example sentence"), "list")
     )
 
-    fun typeTitle(t: String) = TYPES.firstOrNull { it.first == t }?.second ?: "متن"
+    fun typeTitle(t: String) = TYPES.firstOrNull { it.first == t }?.second ?: AppLang.t("متن", "Text")
 
     fun parseFields(s: String?): List<CustomField> {
         if (s.isNullOrBlank()) return emptyList()
@@ -94,16 +95,16 @@ object LanguageFonts {
 
     suspend fun download(c: Context, id: String, url: String, onProgress: (Long, Long) -> Unit) =
         withContext(Dispatchers.IO) {
-            if (!url.startsWith("https://")) throw IOException("فقط نشانی امن (https) پذیرفته می‌شود.")
+            if (!url.startsWith("https://")) throw IOException(AppLang.t("فقط نشانی امن (https) پذیرفته می‌شود.", "Only secure (https) addresses are accepted."))
             val tmp = File(dir(c), "$id.tmp")
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 15000
             conn.readTimeout = 20000
             conn.instanceFollowRedirects = true
             try {
-                if (conn.responseCode != 200) throw IOException("پاسخ سرور: ${conn.responseCode}")
+                if (conn.responseCode != 200) throw IOException(AppLang.t("پاسخ سرور: ${conn.responseCode}", "Server response: ${conn.responseCode}"))
                 val total = conn.contentLengthLong
-                if (total > MAX_BYTES) throw IOException("حجم فونت بیش از حد مجاز است.")
+                if (total > MAX_BYTES) throw IOException(AppLang.t("حجم فونت بیش از حد مجاز است.", "The font is larger than allowed."))
                 conn.inputStream.use { input ->
                     java.io.FileOutputStream(tmp).use { out ->
                         val buf = ByteArray(32 * 1024)
@@ -114,7 +115,7 @@ object LanguageFonts {
                             if (n < 0) break
                             out.write(buf, 0, n)
                             sum += n
-                            if (sum > MAX_BYTES) throw IOException("حجم فونت بیش از حد مجاز است.")
+                            if (sum > MAX_BYTES) throw IOException(AppLang.t("حجم فونت بیش از حد مجاز است.", "The font is larger than allowed."))
                             onProgress(sum, total)
                         }
                     }
@@ -123,11 +124,11 @@ object LanguageFonts {
                 try {
                     Typeface.createFromFile(tmp)
                 } catch (e: Exception) {
-                    throw IOException("فایل دانلودشده فونت معتبر نیست.")
+                    throw IOException(AppLang.t("فایل دانلودشده فونت معتبر نیست.", "The downloaded font file isn't valid."))
                 }
                 val dst = file(c, id)
                 if (dst.exists()) dst.delete()
-                if (!tmp.renameTo(dst)) throw IOException("ذخیرهٔ فونت ناموفق بود.")
+                if (!tmp.renameTo(dst)) throw IOException(AppLang.t("ذخیرهٔ فونت ناموفق بود.", "Saving the font failed."))
                 cache.remove(id)
             } finally {
                 conn.disconnect()
@@ -143,13 +144,13 @@ object FontResolver {
     /** (کلید، عنوان) گزینه‌های «فونت پیش‌فرض دیکشنری». */
     fun options(c: Context): List<Pair<String, String>> {
         val list = ArrayList<Pair<String, String>>()
-        list.add("" to "فونت پیش‌فرض برنامه")
-        list.add("system" to "فونت سیستم")
+        list.add("" to AppLang.t("فونت پیش‌فرض برنامه", "The app's default font"))
+        list.add("system" to AppLang.t("فونت سیستم", "System font"))
         for (f in try { FontManager.listBundledFonts(c) } catch (e: Exception) { emptyList() }) {
-            list.add("asset:$f" to "فونت: ${FontManager.displayName(f)}")
+            list.add("asset:$f" to AppLang.t("فونت: ${FontManager.displayName(f)}", "Font: ${FontManager.displayName(f)}"))
         }
         for (id in LanguageFonts.downloaded(c)) {
-            list.add("lang:$id" to "فونت زبان: ${LanguageCatalog.byId(id)?.fa ?: id}")
+            list.add("lang:$id" to AppLang.t("فونت زبان: ${LanguageCatalog.byId(id)?.fa ?: id}", "Language font: ${LanguageCatalog.byId(id)?.fa ?: id}"))
         }
         return list
     }

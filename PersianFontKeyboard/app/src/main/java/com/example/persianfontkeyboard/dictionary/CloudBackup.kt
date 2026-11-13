@@ -8,6 +8,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
 import kotlinx.coroutines.tasks.await
+import com.example.persianfontkeyboard.AppLang
 
 data class BackupInfo(
     val id: String, val name: String, val description: String, val language: String,
@@ -25,7 +26,7 @@ object CloudBackup {
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("backups")
 
     private fun uid(): String =
-        AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
 
     private suspend fun deleteChunks(uid: String, id: String) {
         val chunks = col(uid).document(id).collection("chunks").get().await()
@@ -34,8 +35,8 @@ object CloudBackup {
 
     suspend fun backup(c: Context, d: DictionaryEntity, words: List<WordEntity>): Int {
         val u = uid()
-        if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
-        if (words.size > MAX_WORDS) throw IllegalStateException("حداکثر $MAX_WORDS واژه قابل پشتیبان‌گیری است.")
+        if (words.isEmpty()) throw IllegalStateException(AppLang.t("دیکشنری خالی است.", "The dictionary is empty."))
+        if (words.size > MAX_WORDS) throw IllegalStateException(AppLang.t("حداکثر $MAX_WORDS واژه قابل پشتیبان‌گیری است.", "At most $MAX_WORDS words can be backed up."))
         val gson = Gson()
         val chunks = ArrayList<String>()
         val cur = JsonArray()
@@ -90,7 +91,7 @@ object CloudBackup {
         val all = JsonArray()
         for (i in 0 until info.chunkCount) {
             val doc = col(u).document(info.id).collection("chunks").document(i.toString()).get().await()
-            val data = doc.getString("data") ?: throw IllegalStateException("بخش $i پشتیبان ناقص است.")
+            val data = doc.getString("data") ?: throw IllegalStateException(AppLang.t("بخش $i پشتیبان ناقص است.", "Backup part $i is incomplete."))
             JsonParser.parseString(data).asJsonArray.forEach { all.add(it) }
         }
         val tmp = java.io.File(c.cacheDir, "restore_${info.id}.json")

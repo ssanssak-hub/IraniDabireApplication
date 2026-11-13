@@ -67,14 +67,14 @@ class ScriptCompareActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
         )
         bar.addView(
             TextView(this).apply {
-                text = "مقایسهٔ دبیره‌ها"
+                text = AppLang.t("مقایسهٔ دبیره‌ها", "Compare scripts")
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -85,8 +85,8 @@ class ScriptCompareActivity : AppCompatActivity() {
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         input = EditText(this).apply {
-            hint = "یک نام یا واژه (فارسی یا لاتین)"
-            textDirection = View.TEXT_DIRECTION_RTL
+            hint = AppLang.t("یک نام یا واژه (فارسی یا لاتین)", "A name or word (Persian or Latin)")
+            textDirection = AppLang.textDirection
             textSize = 16f
             maxLines = 3
             setTextColor(textColor())
@@ -106,7 +106,7 @@ class ScriptCompareActivity : AppCompatActivity() {
         }
         btnRow.addView(
             Button(this).apply {
-                text = "کپی همه"
+                text = AppLang.t("کپی همه", "Copy all")
                 textSize = 12f
                 setTextColor(color(R.attr.appOnAccent))
                 backgroundTintList = ColorStateList.valueOf(color(R.attr.appAccent))
@@ -116,7 +116,7 @@ class ScriptCompareActivity : AppCompatActivity() {
         )
         btnRow.addView(
             Button(this).apply {
-                text = "کارت اشتراک"
+                text = AppLang.t("کارت اشتراک", "Share card")
                 textSize = 12f
                 setTextColor(color(R.attr.appOnAccent))
                 backgroundTintList = ColorStateList.valueOf(color(R.attr.appPrimary))
@@ -147,7 +147,7 @@ class ScriptCompareActivity : AppCompatActivity() {
     private fun clip(text: String, what: String) {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("dabireh", text))
-        Toast.makeText(this, "$what کپی شد", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("$what کپی شد", "$what copied"), Toast.LENGTH_SHORT).show()
     }
 
 
@@ -155,7 +155,7 @@ class ScriptCompareActivity : AppCompatActivity() {
     private fun shareCompareCard() {
         val word = input.text.toString().trim()
         if (word.isEmpty() || lastAll.isEmpty()) {
-            Toast.makeText(this, "ابتدا یک واژه بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا یک واژه بنویسید", "First write a word"), Toast.LENGTH_SHORT).show()
             return
         }
         val density = resources.displayMetrics.density
@@ -165,7 +165,7 @@ class ScriptCompareActivity : AppCompatActivity() {
         val titleH = (40 * density).toInt()
         val rows = lastAll.filter { it.second.isNotBlank() }
         if (rows.isEmpty()) {
-            Toast.makeText(this, "نتیجهٔ قابل‌نمایش نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("نتیجهٔ قابل‌نمایش نیست", "The result can't be displayed"), Toast.LENGTH_SHORT).show()
             return
         }
         val height = pad * 2 + titleH + rows.size * lineH + pad
@@ -178,7 +178,7 @@ class ScriptCompareActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        c.drawText("مقایسهٔ دبیره: $word", width / 2f, pad + 28 * density, titlePaint)
+        c.drawText(AppLang.t("مقایسهٔ دبیره: $word", "Script comparison: $word"), width / 2f, pad + 28 * density, titlePaint)
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF455A64.toInt()
             textSize = 12 * density
@@ -212,12 +212,12 @@ class ScriptCompareActivity : AppCompatActivity() {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, "مقایسهٔ دبیره برای «$word»")
+                putExtra(Intent.EXTRA_TEXT, AppLang.t("مقایسهٔ دبیره برای «$word»", "Script comparison for “$word”"))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "اشتراک کارت مقایسه"))
+            startActivity(Intent.createChooser(intent, AppLang.t("اشتراک کارت مقایسه", "Share comparison card")))
         } catch (e: Exception) {
-            Toast.makeText(this, "خطا در ساخت کارت", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("خطا در ساخت کارت", "Error creating the card"), Toast.LENGTH_SHORT).show()
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
         }
@@ -225,10 +225,10 @@ class ScriptCompareActivity : AppCompatActivity() {
 
     private fun copyAll() {
         if (lastAll.isEmpty()) {
-            Toast.makeText(this, "ابتدا متنی بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
             return
         }
-        clip(lastAll.joinToString("\n") { (s, t) -> "${s.title}: $t" }, "همهٔ نتیجه‌ها")
+        clip(lastAll.joinToString("\n") { (s, t) -> "${s.title}: $t" }, AppLang.t("همهٔ نتیجه‌ها", "All results"))
     }
 
     private fun refresh() {
@@ -237,10 +237,10 @@ class ScriptCompareActivity : AppCompatActivity() {
         lastAll = emptyList()
         if (text.isEmpty()) {
             results.addView(TextView(this).apply {
-                this.text = "یک نام یا واژه بنویسید تا در همهٔ دبیره‌ها کنار هم دیده شود."
+                this.text = AppLang.t("یک نام یا واژه بنویسید تا در همهٔ دبیره‌ها کنار هم دیده شود.", "Write a name or word to see it in all scripts side by side.")
                 textSize = 12.5f
                 setTextColor(textColor())
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(0, dp(12), 0, 0)
             })
             return
@@ -255,7 +255,7 @@ class ScriptCompareActivity : AppCompatActivity() {
         com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
             this, hwHolder, listOf(text),
             com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.COMPARE,
-            110, "دست‌خط واژه «$text»"
+            110, AppLang.t("دست‌خط واژه «$text»", "Handwriting of the word “$text”")
         )
         val list = ArrayList<Pair<AncientScript, String>>()
         for (script in scripts) {
@@ -276,7 +276,7 @@ class ScriptCompareActivity : AppCompatActivity() {
                 textSize = 12f
                 setTypeface(Typeface.DEFAULT_BOLD)
                 setTextColor(textColor())
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
             })
             card.addView(TextView(this).apply {
                 this.text = if (converted.isBlank()) "—" else AncientGlyphs.style(this@ScriptCompareActivity, converted) { false }
@@ -290,16 +290,16 @@ class ScriptCompareActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(
                 Button(this).apply {
-                    this.text = "کپی"
+                    this.text = AppLang.t("کپی", "Copy")
                     textSize = 11f
                     minHeight = 0
-                    setOnClickListener { if (converted.isNotBlank()) clip(converted, "نتیجه") }
+                    setOnClickListener { if (converted.isNotBlank()) clip(converted, AppLang.t("نتیجه", "Result")) }
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
             row.addView(
                 Button(this).apply {
-                    this.text = "جدول این دبیره"
+                    this.text = AppLang.t("جدول این دبیره", "Table of this script")
                     textSize = 11f
                     minHeight = 0
                     setOnClickListener {

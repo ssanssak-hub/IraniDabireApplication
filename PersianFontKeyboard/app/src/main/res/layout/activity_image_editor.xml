@@ -23,13 +23,13 @@
             android:padding="6dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:contentDescription="بازگشت"/>
+            android:contentDescription="@string/free_design_btn_back_free"/>
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="استودیوی پیشرفته ساخت عکس"
+            android:text="@string/activity_image_editor_text"
             android:textColor="?attr/appToolbarText"
             android:textStyle="bold"
             android:textSize="13sp"
@@ -45,7 +45,7 @@
             android:paddingEnd="10dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
-            android:text="ذخیره"
+            android:text="@string/image_editor_btn_save_image"
             android:textSize="11sp"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="#2E7D32"/>
@@ -57,7 +57,7 @@
             android:padding="6dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_gallery"
-            android:contentDescription="عکس‌های ذخیره‌شده و ارسال به دریافتی‌ها"
+            android:contentDescription="@string/image_editor_btn_image_library"
             android:tint="?attr/appToolbarText"/>
     </LinearLayout>
 
@@ -82,7 +82,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="انتخاب عکس"
+            android:text="@string/image_editor_btn_pick_image"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appAccent"
             android:layout_marginEnd="4dp"/>
@@ -94,7 +94,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="افزودن / ویرایش متن"
+            android:text="@string/image_editor_btn_add_text"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appAccent"/>
     </LinearLayout>
@@ -114,7 +114,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="افزودن و انتخاب فونت"
+            android:text="@string/image_editor_btn_choose_image_font"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appAccent"
             android:layout_marginEnd="4dp"/>
@@ -125,7 +125,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="افکت عکس"
+            android:text="@string/image_editor_btn_photo_effects"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appAccent"/>
     </LinearLayout>
@@ -138,7 +138,7 @@
         android:layout_marginEnd="8dp"
         android:minHeight="0dp"
         android:textSize="11sp"
-        android:text="تنظیمات پیشرفته عکس: روشنایی، کنتراست و اشباع"
+        android:text="@string/image_editor_btn_photo_adjustments"
         android:textColor="?attr/appToolbarText"
         android:backgroundTint="?attr/appAccent"/>
 
@@ -158,7 +158,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="قالب‌های آماده"
+            android:text="@string/image_editor_btn_templates"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appPrimary"
             android:layout_marginEnd="4dp"/>
@@ -170,7 +170,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="استیکر شفاف"
+            android:text="@string/image_editor_btn_transparent_sticker"
             android:textColor="?attr/appToolbarText"
             android:backgroundTint="?attr/appPrimary"/>
     </LinearLayout>
@@ -186,7 +186,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="سایز متن:"
+            android:text="@string/activity_image_editor_text_2"
             android:textColor="?attr/appToolbarText"
             android:textSize="11sp"/>
 

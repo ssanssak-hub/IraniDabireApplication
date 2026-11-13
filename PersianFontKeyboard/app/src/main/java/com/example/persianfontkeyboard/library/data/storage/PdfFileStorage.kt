@@ -12,6 +12,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.example.persianfontkeyboard.AppLang
 
 data class StoredPdf(
     val file: File,
@@ -40,7 +41,7 @@ class PdfFileStorage @Inject constructor(
         val dest = newPdfFile()
         try {
             val input = context.contentResolver.openInputStream(uri)
-                ?: throw LibraryException("امکان خواندن فایل انتخاب‌شده نیست.")
+                ?: throw LibraryException(AppLang.t("امکان خواندن فایل انتخاب‌شده نیست.", "The chosen file can't be read."))
             input.use { src -> dest.outputStream().use { out -> src.copyTo(out) } }
             return inspect(dest, name)
         } catch (e: Exception) {
@@ -61,11 +62,11 @@ class PdfFileStorage @Inject constructor(
                 }
             }
         } catch (e: SecurityException) {
-            throw LibraryException("این PDF رمزدار است و پشتیبانی نمی‌شود.")
+            throw LibraryException(AppLang.t("این PDF رمزدار است و پشتیبانی نمی‌شود.", "This PDF is password-protected and isn't supported."))
         } catch (e: Exception) {
-            throw LibraryException("فایل انتخاب‌شده یک PDF معتبر نیست.")
+            throw LibraryException(AppLang.t("فایل انتخاب‌شده یک PDF معتبر نیست.", "The chosen file isn't a valid PDF."))
         }
-        if (pages <= 0) throw LibraryException("این PDF صفحه‌ای ندارد.")
+        if (pages <= 0) throw LibraryException(AppLang.t("این PDF صفحه‌ای ندارد.", "This PDF has no pages."))
         return StoredPdf(file, cleanName(suggestedName), file.length(), pages)
     }
 

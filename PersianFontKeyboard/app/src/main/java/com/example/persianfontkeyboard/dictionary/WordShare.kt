@@ -41,6 +41,7 @@ import java.io.FileOutputStream
 import kotlin.math.max
 import kotlin.math.min
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** همهٔ آنچه برای ساختن کارت تصویری / PDF یک واژه لازم است. */
 class ShareContent(
@@ -115,27 +116,27 @@ object ShareFields {
     val DEFAULTS = setOf(TERM, HANDWRITING, LATIN, ARABIC, IRANI, PHONEMIC, PHONETIC, FARSI, ENGLISH)
 
     fun title(k: String): String = when (k) {
-        META -> "زبان و دبیره"
-        TERM -> "واژه (با فونت پیش‌فرض اپلیکیشن)"
-        HANDWRITING -> "دست‌خط واژه"
-        LATIN -> "معادل به خط لاتین"
-        ARABIC -> "معادل به خط عربی"
-        IRANI -> "معادل به دبیرهٔ ایرانی (با فونت اپلیکیشن)"
-        PHONEMIC -> "واج‌نویسی"
-        PHONETIC -> "آوانگاری"
-        FARSI -> "ترجمهٔ فارسی"
-        ENGLISH -> "ترجمهٔ انگلیسی"
-        ETYMOLOGY -> "ریشه‌شناسی"
+        META -> AppLang.t("زبان و دبیره", "Language and script")
+        TERM -> AppLang.t("واژه (با فونت پیش‌فرض اپلیکیشن)", "Word (with the app's default font)")
+        HANDWRITING -> AppLang.t("دست‌خط واژه", "Word handwriting")
+        LATIN -> AppLang.t("معادل به خط لاتین", "Latin script equivalent")
+        ARABIC -> AppLang.t("معادل به خط عربی", "Arabic script equivalent")
+        IRANI -> AppLang.t("معادل به دبیرهٔ ایرانی (با فونت اپلیکیشن)", "Iranian script equivalent (with the app font)")
+        PHONEMIC -> AppLang.t("واج‌نویسی", "Phonetic spelling")
+        PHONETIC -> AppLang.t("آوانگاری", "Transcription")
+        FARSI -> AppLang.t("ترجمهٔ فارسی", "Persian translation")
+        ENGLISH -> AppLang.t("ترجمهٔ انگلیسی", "English translation")
+        ETYMOLOGY -> AppLang.t("ریشه‌شناسی", "Etymology")
         else -> k
     }
 
     fun label(k: String): String = when (k) {
-        LATIN -> "لاتین"
-        ARABIC -> "عربی"
-        IRANI -> "دبیرهٔ ایرانی"
-        PHONEMIC -> "واج‌نویسی"
-        PHONETIC -> "آوانگاری"
-        ETYMOLOGY -> "ریشه"
+        LATIN -> AppLang.t("لاتین", "Latin")
+        ARABIC -> AppLang.t("عربی", "Arabic")
+        IRANI -> AppLang.t("دبیرهٔ ایرانی", "Iranian script")
+        PHONEMIC -> AppLang.t("واج‌نویسی", "Phonetic spelling")
+        PHONETIC -> AppLang.t("آوانگاری", "Transcription")
+        ETYMOLOGY -> AppLang.t("ریشه", "Root")
         else -> ""
     }
 }
@@ -325,7 +326,7 @@ object WordSheet {
             gap(14f)
         }
         if (ShareFields.ETYMOLOGY in f && c.etymology.isNotBlank()) {
-            text("ریشه: " + c.etymology, 38f, pal.sub, Typeface.DEFAULT, 3)
+            text(AppLang.t("ریشه: ", "Root: ") + c.etymology, 38f, pal.sub, Typeface.DEFAULT, 3)
             gap(10f)
         }
         return y
@@ -364,7 +365,7 @@ object WordSheet {
         val foot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = CARD.accent; textSize = 36f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT
         }
-        cv.drawText("دبیره ایرانی  ·  فرهنگ واژگان", W / 2f, H - 80f, foot)
+        cv.drawText(AppLang.t("دبیره ایرانی  ·  فرهنگ واژگان", "Iranian Script  ·  Dictionary"), W / 2f, H - 80f, foot)
         return bmp
     }
 
@@ -391,7 +392,7 @@ object WordSheet {
             val foot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.DKGRAY; textSize = 10f; textAlign = Paint.Align.CENTER
             }
-            cv.drawText("دبیره ایرانی  ·  فرهنگ واژگان", pw / 2f, ph - 36f, foot)
+            cv.drawText(AppLang.t("دبیره ایرانی  ·  فرهنگ واژگان", "Iranian Script  ·  Dictionary"), pw / 2f, ph - 36f, foot)
             doc.finishPage(page)
             FileOutputStream(out).use { doc.writeTo(it) }
         } finally {
@@ -419,10 +420,10 @@ object WordShare {
         val i = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, listOf(c.term, c.farsi).filter { it.isNotBlank() }.joinToString(" — ") + "\n(دبیره ایرانی)")
+            putExtra(Intent.EXTRA_TEXT, listOf(c.term, c.farsi).filter { it.isNotBlank() }.joinToString(" — ") + AppLang.t("\n(دبیره ایرانی)", "\n(Iranian Script)"))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val go = { ctx.startActivity(Intent.createChooser(i, "اشتراک کارت واژه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val go = { ctx.startActivity(Intent.createChooser(i, AppLang.t("اشتراک کارت واژه", "Share word card")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         val act = com.example.persianfontkeyboard.print.PrintHelper.hostActivity(ctx)
         val of = outFile
         if (act != null && of != null) com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(act, of) { go() } else go()
@@ -445,7 +446,7 @@ object WordShare {
             putExtra(Intent.EXTRA_SUBJECT, c.term)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val go = { ctx.startActivity(Intent.createChooser(i, "اشتراک PDF واژه").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val go = { ctx.startActivity(Intent.createChooser(i, AppLang.t("اشتراک PDF واژه", "Share word PDF")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         val act = com.example.persianfontkeyboard.print.PrintHelper.hostActivity(ctx)
         val of = outFile
         if (act != null && of != null) com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(act, of) { go() } else go()
@@ -467,10 +468,10 @@ object WordShare {
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
         }
         col.addView(TextView(act).apply {
-            text = "کدام بخش‌ها نمایش داده شود؟"
+            text = AppLang.t("کدام بخش‌ها نمایش داده شود؟", "Which parts should be shown?")
             textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
         })
@@ -485,14 +486,14 @@ object WordShare {
             col.addView(cb)
         }
         val labelsCb = CheckBox(act).apply {
-            text = "عنوان کوچک بالای هر معادل (لاتین، عربی، …)"
+            text = AppLang.t("عنوان کوچک بالای هر معادل (لاتین، عربی، …)", "Small heading above each equivalent (Latin, Arabic, …)")
             textSize = 12.5f
             isChecked = saved.labels
         }
         col.addView(labelsCb)
 
         col.addView(TextView(act).apply {
-            text = "اندازه‌ها"
+            text = AppLang.t("اندازه‌ها", "Sizes")
             textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, dp(12), 0, 0)
@@ -507,7 +508,7 @@ object WordShare {
                 max = 150
                 progress = (start - 50).coerceIn(0, 150)
             }
-            fun refresh() { label.text = "$title: ${bar.progress + 50}٪" }
+            fun refresh() { label.text = AppLang.t("$title: ${bar.progress + 50}٪", "$title: ${bar.progress + 50}%") }
             refresh()
             bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) = refresh()
@@ -518,15 +519,15 @@ object WordShare {
             col.addView(bar)
             return { bar.progress + 50 }
         }
-        val termScale = slider("اندازهٔ واژه", saved.termScale)
-        val hwScale = slider("اندازهٔ دست‌خط", saved.handwritingScale)
-        val equivScale = slider("اندازهٔ معادل‌ها (لاتین، عربی، دبیرهٔ ایرانی)", saved.equivScale)
+        val termScale = slider(AppLang.t("اندازهٔ واژه", "Word size"), saved.termScale)
+        val hwScale = slider(AppLang.t("اندازهٔ دست‌خط", "Handwriting size"), saved.handwritingScale)
+        val equivScale = slider(AppLang.t("اندازهٔ معادل‌ها (لاتین، عربی، دبیرهٔ ایرانی)", "Equivalents size (Latin, Arabic, Iranian script)"), saved.equivScale)
 
-        val title = if (kind == ShareOptionsStore.KIND_PDF) "PDF برای اشتراک" else "کارت تصویری برای اشتراک"
+        val title = if (kind == ShareOptionsStore.KIND_PDF) AppLang.t("PDF برای اشتراک", "PDF to share") else AppLang.t("کارت تصویری برای اشتراک", "Image card to share")
         AlertDialog.Builder(act)
             .setTitle(title)
             .setView(ScrollView(act).apply { addView(col) })
-            .setPositiveButton("ساخت و اشتراک") { _, _ ->
+            .setPositiveButton(AppLang.t("ساخت و اشتراک", "Create and share")) { _, _ ->
                 val o = ShareOptions(
                     fields = checks.filterValues { it.isChecked }.keys.toSet(),
                     termScale = termScale(),
@@ -535,26 +536,26 @@ object WordShare {
                     labels = labelsCb.isChecked
                 )
                 if (o.fields.isEmpty()) {
-                    android.widget.Toast.makeText(act, "دست‌کم یک بخش را روشن کنید.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(act, AppLang.t("دست‌کم یک بخش را روشن کنید.", "Turn on at least one part."), android.widget.Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 ShareOptionsStore.save(act, kind, o)
                 act.lifecycleScope.launch {
                     val c = runCatching { content() }.getOrNull()
                     if (c == null) {
-                        android.widget.Toast.makeText(act, "اطلاعات واژه آماده نیست.", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(act, AppLang.t("اطلاعات واژه آماده نیست.", "The word information isn't ready."), android.widget.Toast.LENGTH_LONG).show()
                         return@launch
                     }
                     runCatching {
                         if (kind == ShareOptionsStore.KIND_PDF) sharePdf(act, c, o) else shareCard(act, c, o)
                     }.onFailure {
                         android.widget.Toast.makeText(
-                            act, "ساخت ممکن نشد: ${it.message ?: it.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG
+                            act, AppLang.t("ساخت ممکن نشد: ${it.message ?: it.javaClass.simpleName}", "Creating wasn't possible: ${it.message ?: it.javaClass.simpleName}"), android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

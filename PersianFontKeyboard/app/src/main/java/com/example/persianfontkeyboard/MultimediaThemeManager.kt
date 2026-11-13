@@ -34,25 +34,25 @@ import java.util.Locale
 object MultimediaThemeManager {
 
     enum class MediaKind(val title: String) {
-        NONE("بدون رسانه"),
-        ANIMATED_IMAGE("استیکر متحرک / گیف"),
-        STATIC_IMAGE("تصویر ثابت"),
-        VIDEO("فیلم")
+        NONE(AppLang.t("بدون رسانه", "No media")),
+        ANIMATED_IMAGE(AppLang.t("استیکر متحرک / گیف", "Animated sticker / GIF")),
+        STATIC_IMAGE(AppLang.t("تصویر ثابت", "Still image")),
+        VIDEO(AppLang.t("فیلم", "Video"))
     }
 
     enum class FitMode(val title: String) {
-        COVER("پر کردن صفحه (برش حاشیه‌ها)"),
-        CONTAIN("کامل در صفحه (بدون برش)"),
-        STRETCH("کشیده تا لبه‌ها")
+        COVER(AppLang.t("پر کردن صفحه (برش حاشیه‌ها)", "Fill the page (crop edges)")),
+        CONTAIN(AppLang.t("کامل در صفحه (بدون برش)", "Fit in page (no crop)")),
+        STRETCH(AppLang.t("کشیده تا لبه‌ها", "Stretch to the edges"))
     }
 
     enum class DisplayMode(val title: String) {
-        ORIGINAL("اصلی"),
-        BLURRED("بلور (اندروید ۱۲ به بالا)"),
-        FADED("محو"),
-        DARK("تیره"),
-        LIGHT("روشن"),
-        GRAYSCALE("سیاه‌وسفید")
+        ORIGINAL(AppLang.t("اصلی", "Original")),
+        BLURRED(AppLang.t("بلور (اندروید ۱۲ به بالا)", "Blur (Android 12 and above)")),
+        FADED(AppLang.t("محو", "Fade")),
+        DARK(AppLang.t("تیره", "Dark")),
+        LIGHT(AppLang.t("روشن", "Light")),
+        GRAYSCALE(AppLang.t("سیاه‌وسفید", "Black and white"))
     }
 
     /** اطلاعات یک فایل رسانهٔ ذخیره‌شده. */
@@ -208,7 +208,7 @@ object MultimediaThemeManager {
         runAsync(onDone) {
             val name = displayName(app, uri)
             val input = app.contentResolver.openInputStream(uri)
-            if (input == null) ImportResult(false, "فایل باز نشد")
+            if (input == null) ImportResult(false, AppLang.t("فایل باز نشد", "The file couldn't be opened"))
             else input.use { stageStream(app, name, it) }
         }
     }
@@ -217,7 +217,7 @@ object MultimediaThemeManager {
     fun stageFromFile(context: Context, file: File, onDone: (ImportResult) -> Unit) {
         val app = context.applicationContext
         runAsync(onDone) {
-            if (!file.exists()) ImportResult(false, "فایل پیدا نشد")
+            if (!file.exists()) ImportResult(false, AppLang.t("فایل پیدا نشد", "File not found"))
             else file.inputStream().use { stageStream(app, file.name, it) }
         }
     }
@@ -228,9 +228,9 @@ object MultimediaThemeManager {
             val result = try {
                 work()
             } catch (e: Exception) {
-                ImportResult(false, "خواندن فایل ممکن نشد")
+                ImportResult(false, AppLang.t("خواندن فایل ممکن نشد", "Reading the file wasn't possible"))
             } catch (e: OutOfMemoryError) {
-                ImportResult(false, "حافظهٔ گوشی برای این فایل کافی نیست")
+                ImportResult(false, AppLang.t("حافظهٔ گوشی برای این فایل کافی نیست", "The phone's storage isn't enough for this file"))
             }
             main.post { onDone(result) }
         }.start()
@@ -243,17 +243,17 @@ object MultimediaThemeManager {
         try {
             if (!copyLimited(input, tmp, MAX_VIDEO_BYTES)) {
                 tmp.delete()
-                return ImportResult(false, "حجم فایل زیاد است (حداکثر ۳۰۰ مگابایت برای فیلم و ۴۰ مگابایت برای تصویر)")
+                return ImportResult(false, AppLang.t("حجم فایل زیاد است (حداکثر ۳۰۰ مگابایت برای فیلم و ۴۰ مگابایت برای تصویر)", "The file is too large (at most 300 MB for video and 40 MB for images)"))
             }
             val sniffed = sniff(tmp)
             if (sniffed == null) {
                 tmp.delete()
-                return ImportResult(false, "این فرمت پشتیبانی نمی‌شود؛ گیف، WebP، PNG، JPG یا فیلم انتخاب کنید")
+                return ImportResult(false, AppLang.t("این فرمت پشتیبانی نمی‌شود؛ گیف، WebP، PNG، JPG یا فیلم انتخاب کنید", "This format isn't supported; choose a GIF, WebP, PNG, JPG or video"))
             }
             val (kind, ext) = sniffed
             if (kind != MediaKind.VIDEO && tmp.length() > MAX_IMAGE_BYTES) {
                 tmp.delete()
-                return ImportResult(false, "حجم تصویر زیاد است (حداکثر ۴۰ مگابایت)")
+                return ImportResult(false, AppLang.t("حجم تصویر زیاد است (حداکثر ۴۰ مگابایت)", "The image is too large (at most 40 MB)"))
             }
             val target = File(mediaDir(c), "stage_${System.currentTimeMillis()}.$ext")
             if (!tmp.renameTo(target)) {
@@ -268,7 +268,7 @@ object MultimediaThemeManager {
                 val meta = probeVideo(target)
                 if (meta == null) {
                     target.delete()
-                    return ImportResult(false, "این فیلم قابل پخش نیست")
+                    return ImportResult(false, AppLang.t("این فیلم قابل پخش نیست", "This video can't be played"))
                 }
                 duration = meta[0]
                 w = meta[1].toInt()
@@ -278,7 +278,7 @@ object MultimediaThemeManager {
                 BitmapFactory.decodeFile(target.absolutePath, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                     target.delete()
-                    return ImportResult(false, "تصویر خوانده نشد")
+                    return ImportResult(false, AppLang.t("تصویر خوانده نشد", "The image couldn't be read"))
                 }
                 w = bounds.outWidth
                 h = bounds.outHeight
@@ -294,7 +294,7 @@ object MultimediaThemeManager {
                 .putInt(S_H, h)
                 .apply()
             val info = MediaInfo(target.absolutePath, kind, shownName, duration, w, h)
-            return ImportResult(true, "فایل آماده شد", info)
+            return ImportResult(true, AppLang.t("فایل آماده شد", "The file is ready"), info)
         } finally {
             if (tmp.exists()) tmp.delete()
         }
@@ -515,7 +515,7 @@ object MultimediaThemeManager {
 
     /** خلاصهٔ کوتاه برای نمایش در دیالوگ تم. */
     fun summary(c: Context): String {
-        val m = activeMedia(c) ?: return "رسانه‌ای انتخاب نشده"
+        val m = activeMedia(c) ?: return AppLang.t("رسانه‌ای انتخاب نشده", "No media selected")
         return "${m.kind.title}: ${m.name}"
     }
 
@@ -614,7 +614,7 @@ object MultimediaThemeManager {
         VideoFxLibrary.all.filter { it.id == "none" || fxBuilders.containsKey(it.id) }
 
     fun fxTitle(id: String): String =
-        availableFx().firstOrNull { it.id == id }?.title ?: "بدون افکت"
+        availableFx().firstOrNull { it.id == id }?.title ?: AppLang.t("بدون افکت", "No effect")
 
     /** ماتریس نهایی: افکت رنگ ← روشنایی/کنتراست/اشباع ← حالت نمایش (محو/تیره/روشن/سیاه‌وسفید). */
     fun buildColorMatrix(s: Settings): ColorMatrix {

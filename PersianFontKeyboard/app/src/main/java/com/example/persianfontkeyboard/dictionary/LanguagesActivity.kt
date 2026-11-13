@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * فهرست زبان‌ها: تعداد واژه‌ها، نشان‌کردن، دانلود فونت زبان (fontUrl) و رفتن به جستجو.
@@ -29,7 +30,7 @@ class LanguagesActivity : BaseDictActivity() {
     private val fontJobs = HashMap<String, Job>()
     private val prefs by lazy { getSharedPreferences("dictionary_prefs", Context.MODE_PRIVATE) }
 
-    override fun screenTitle(): String = "لیست زبان‌ها"
+    override fun screenTitle(): String = AppLang.t("لیست زبان‌ها", "Language list")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,9 +42,9 @@ class LanguagesActivity : BaseDictActivity() {
         val scroll = ScrollView(this)
         scroll.addView(list, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        addBarAction("تازه‌سازی") { refreshRemote(force = true) }
-        addBarAction("＋ زبان") {
-            if (isAdmin) showLanguageDialog(null) else toast("افزودن زبان فقط برای ادمین است.")
+        addBarAction(AppLang.t("تازه‌سازی", "Refresh")) { refreshRemote(force = true) }
+        addBarAction(AppLang.t("＋ زبان", "＋ Language")) {
+            if (isAdmin) showLanguageDialog(null) else toast(AppLang.t("افزودن زبان فقط برای ادمین است.", "Adding a language is only for the admin."))
         }
     }
 
@@ -61,9 +62,9 @@ class LanguagesActivity : BaseDictActivity() {
             val r = runSafely { LanguageCatalog.refresh(this@LanguagesActivity, force) }
             r.onSuccess {
                 if (it) render()
-                if (force) toast("فهرست زبان‌ها به‌روز شد")
+                if (force) toast(AppLang.t("فهرست زبان‌ها به‌روز شد", "The language list was updated"))
             }
-            if (force) r.onFailure { toast("دریافت فهرست زبان‌ها ناموفق بود: ${friendlyError(it)}") }
+            if (force) r.onFailure { toast(AppLang.t("دریافت فهرست زبان‌ها ناموفق بود: ${friendlyError(it)}", "Receiving the language list failed: ${friendlyError(it)}")) }
         }
     }
 
@@ -85,17 +86,17 @@ class LanguagesActivity : BaseDictActivity() {
                 }
                 val names = LinearLayout(this@LanguagesActivity).apply { orientation = LinearLayout.VERTICAL }
                 val origin = if (isAdmin) when (LanguageCatalog.origin(lang.id)) {
-                    "custom" -> "  (سفارشی)"
-                    "override" -> "  (ویرایش‌شده)"
+                    "custom" -> AppLang.t("  (سفارشی)", "  (custom)")
+                    "override" -> AppLang.t("  (ویرایش‌شده)", "  (edited)")
                     else -> ""
                 } else ""
                 names.addView(label(lang.fa + origin, 14.5f, bold = true))
                 val n = counts[lang.id] ?: 0
                 val sub = listOf(
                     lang.en,
-                    if (lang.rtl) "راست‌به‌چپ" else "چپ‌به‌راست",
+                    if (lang.rtl) AppLang.t("راست‌به‌چپ", "Right-to-left") else AppLang.t("چپ‌به‌راست", "Left-to-right"),
                     lang.script,
-                    "$n واژه"
+                    AppLang.t("$n واژه", "$n words")
                 ).filter { it.isNotBlank() }.joinToString("  ·  ")
                 names.addView(label(sub, 11f, secondary = true), lp(2))
                 val info = listOf(lang.family, lang.period).filter { it.isNotBlank() }.joinToString("  ·  ")
@@ -122,9 +123,9 @@ class LanguagesActivity : BaseDictActivity() {
                     c.addView(
                         button(
                             when {
-                                running -> "در حال دانلود فونت…"
-                                has -> "حذف فونت این زبان"
-                                else -> "دانلود فونت این زبان"
+                                running -> AppLang.t("در حال دانلود فونت…", "Downloading the font…")
+                                has -> AppLang.t("حذف فونت این زبان", "Delete this language's font")
+                                else -> AppLang.t("دانلود فونت این زبان", "Download this language's font")
                             },
                             filled = !has
                         ) {
@@ -140,7 +141,7 @@ class LanguagesActivity : BaseDictActivity() {
                     )
                 }
                 if (isAdmin) {
-                    c.addView(button("ویرایش زبان", filled = false) { showLanguageDialog(lang) }, lp(4))
+                    c.addView(button(AppLang.t("ویرایش زبان", "Edit language"), filled = false) { showLanguageDialog(lang) }, lp(4))
                 }
                 c.setOnClickListener {
                     startActivity(
@@ -153,7 +154,7 @@ class LanguagesActivity : BaseDictActivity() {
 
             val favs = LanguageCatalog.all.filter { it.id in marked }
             if (favs.isNotEmpty()) {
-                list.addView(label("★ نشان‌شده‌ها", 13f, bold = true), lp(8))
+                list.addView(label(AppLang.t("★ نشان‌شده‌ها", "★ Starred"), 13f, bold = true), lp(8))
                 favs.forEach { row(it) }
             }
             for (g in LanguageCatalog.groups) {
@@ -163,11 +164,11 @@ class LanguagesActivity : BaseDictActivity() {
             if (isAdmin) {
                 val hidden = LanguageCatalog.hiddenLanguages()
                 if (hidden.isNotEmpty()) {
-                    list.addView(label("زبان‌های مخفی‌شده", 13f, bold = true), lp(18))
+                    list.addView(label(AppLang.t("زبان‌های مخفی‌شده", "Hidden languages"), 13f, bold = true), lp(18))
                     for (h in hidden) {
                         val c = card()
                         c.addView(label("${h.fa} (${h.en})", 14f, bold = true))
-                        c.addView(button("نمایش دوباره") {
+                        c.addView(button(AppLang.t("نمایش دوباره", "Show again")) {
                             lifecycleScope.launch {
                                 runSafely { LanguageCatalog.deleteDoc(this@LanguagesActivity, h.id) }
                                     .onSuccess { render() }
@@ -183,10 +184,10 @@ class LanguagesActivity : BaseDictActivity() {
 
     private fun downloadFont(lang: Language) {
         fontJobs[lang.id] = lifecycleScope.launch {
-            toast("دانلود فونت «${lang.fa}» شروع شد")
+            toast(AppLang.t("دانلود فونت «${lang.fa}» شروع شد", "Downloading the font of “${lang.fa}” started"))
             runSafely { LanguageFonts.download(this@LanguagesActivity, lang.id, lang.fontUrl) { _, _ -> } }
-                .onSuccess { toast("فونت «${lang.fa}» نصب شد و برای نمایش واژه‌های این زبان استفاده می‌شود") }
-                .onFailure { toast("دانلود فونت ناموفق بود: ${it.message}") }
+                .onSuccess { toast(AppLang.t("فونت «${lang.fa}» نصب شد و برای نمایش واژه‌های این زبان استفاده می‌شود", "The font of “${lang.fa}” was installed and is used to show this language's words")) }
+                .onFailure { toast(AppLang.t("دانلود فونت ناموفق بود: ${it.message}", "The font download failed: ${it.message}")) }
             fontJobs.remove(lang.id)
             render()
         }
@@ -209,35 +210,35 @@ class LanguagesActivity : BaseDictActivity() {
             }
             box.addView(this)
         }
-        val idBox = field("شناسهٔ یکتا (لاتین، بدون فاصله؛ مثلاً mitanni)", existing?.id.orEmpty())
+        val idBox = field(AppLang.t("شناسهٔ یکتا (لاتین، بدون فاصله؛ مثلاً mitanni)", "Unique ID (Latin, no spaces; for example mitanni)"), existing?.id.orEmpty())
         if (existing != null) idBox.isEnabled = false
-        val fa = field("نام فارسی (اجباری)", existing?.fa.orEmpty())
-        val en = field("نام انگلیسی (اجباری)", existing?.en.orEmpty())
-        val group = field("گروه (مثلاً ${LanguageCatalog.G_ANCIENT_IRAN})", existing?.group.orEmpty())
-        box.addView(TextView(this).apply { text = "جهت نوشتار" })
+        val fa = field(AppLang.t("نام فارسی (اجباری)", "Persian name (required)"), existing?.fa.orEmpty())
+        val en = field(AppLang.t("نام انگلیسی (اجباری)", "English name (required)"), existing?.en.orEmpty())
+        val group = field(AppLang.t("گروه (مثلاً ${LanguageCatalog.G_ANCIENT_IRAN})", "Group (for example ${LanguageCatalog.G_ANCIENT_IRAN})"), existing?.group.orEmpty())
+        box.addView(TextView(this).apply { text = AppLang.t("جهت نوشتار", "Writing direction") })
         val dir = Spinner(this).apply {
-            adapter = ArrayAdapter(this@LanguagesActivity, android.R.layout.simple_spinner_dropdown_item, listOf("راست به چپ (RTL)", "چپ به راست (LTR)"))
+            adapter = ArrayAdapter(this@LanguagesActivity, android.R.layout.simple_spinner_dropdown_item, listOf(AppLang.t("راست به چپ (RTL)", "Right to left (RTL)"), AppLang.t("چپ به راست (LTR)", "Left to right (LTR)")))
             setSelection(if (existing?.rtl == false) 1 else 0)
         }
         box.addView(dir)
-        val script = field("دبیرهٔ پیش‌فرض", existing?.script.orEmpty())
-        val family = field("خانوادهٔ زبانی (مثلاً هندواروپایی – ایرانی)", existing?.family.orEmpty())
-        val period = field("دوره (مثلاً ۵۵۰–۳۳۰ پیش از میلاد)", existing?.period.orEmpty())
-        val desc = field("توضیح", existing?.description.orEmpty(), 2)
-        val font = field("نشانی فونت (https، فایل ttf/otf؛ اختیاری)", existing?.fontUrl.orEmpty())
+        val script = field(AppLang.t("دبیرهٔ پیش‌فرض", "Default script"), existing?.script.orEmpty())
+        val family = field(AppLang.t("خانوادهٔ زبانی (مثلاً هندواروپایی – ایرانی)", "Language family (for example Indo-European – Iranian)"), existing?.family.orEmpty())
+        val period = field(AppLang.t("دوره (مثلاً ۵۵۰–۳۳۰ پیش از میلاد)", "Period (for example 550–330 BCE)"), existing?.period.orEmpty())
+        val desc = field(AppLang.t("توضیح", "Description"), existing?.description.orEmpty(), 2)
+        val font = field(AppLang.t("نشانی فونت (https، فایل ttf/otf؛ اختیاری)", "Font address (https, ttf/otf file; optional)"), existing?.fontUrl.orEmpty())
 
         val origin = existing?.let { LanguageCatalog.origin(it.id) }
         val neutral = when (origin) {
-            "custom" -> "حذف زبان"
-            "override" -> "بازنشانی به پیش‌فرض"
-            "base" -> "مخفی‌کردن"
+            "custom" -> AppLang.t("حذف زبان", "Delete language")
+            "override" -> AppLang.t("بازنشانی به پیش‌فرض", "Reset to default")
+            "base" -> AppLang.t("مخفی‌کردن", "Hide")
             else -> null
         }
         val builder = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "زبان جدید" else "ویرایش «${existing.fa}»")
+            .setTitle(if (existing == null) AppLang.t("زبان جدید", "New language") else AppLang.t("ویرایش «${existing.fa}»", "Edit “${existing.fa}”"))
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("ذخیره", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         if (neutral != null) builder.setNeutralButton(neutral) { _, _ -> neutralAction(existing!!, origin!!) }
         val dlg = builder.create()
         dlg.setOnShowListener {
@@ -247,15 +248,15 @@ class LanguagesActivity : BaseDictActivity() {
                 val enT = en.text.toString().trim()
                 val url = font.text.toString().trim()
                 when {
-                    !Regex("[a-z0-9_]{2,40}").matches(id) -> idBox.error = "فقط حرف کوچک لاتین، رقم و _ (۲ تا ۴۰ نویسه)"
-                    existing == null && LanguageCatalog.byId(id) != null -> idBox.error = "این شناسه از قبل هست"
-                    faT.isEmpty() -> fa.error = "نام فارسی را بنویسید"
-                    enT.isEmpty() -> en.error = "نام انگلیسی را بنویسید"
-                    url.isNotEmpty() && !url.startsWith("https://") -> font.error = "نشانی باید با https:// شروع شود"
+                    !Regex("[a-z0-9_]{2,40}").matches(id) -> idBox.error = AppLang.t("فقط حرف کوچک لاتین، رقم و _ (۲ تا ۴۰ نویسه)", "Only lowercase Latin letters, digits and _ (2 to 40 characters)")
+                    existing == null && LanguageCatalog.byId(id) != null -> idBox.error = AppLang.t("این شناسه از قبل هست", "This ID already exists")
+                    faT.isEmpty() -> fa.error = AppLang.t("نام فارسی را بنویسید", "Write the Persian name")
+                    enT.isEmpty() -> en.error = AppLang.t("نام انگلیسی را بنویسید", "Write the English name")
+                    url.isNotEmpty() && !url.startsWith("https://") -> font.error = AppLang.t("نشانی باید با https:// شروع شود", "The address must start with https://")
                     else -> {
                         val lang = Language(
                             id = id, fa = faT, en = enT,
-                            group = group.text.toString().trim().ifEmpty { "سایر زبان‌ها" },
+                            group = group.text.toString().trim().ifEmpty { AppLang.t("سایر زبان‌ها", "Other languages") },
                             rtl = dir.selectedItemPosition == 0,
                             script = script.text.toString().trim(),
                             family = family.text.toString().trim(),
@@ -267,7 +268,7 @@ class LanguagesActivity : BaseDictActivity() {
                         dlg.dismiss()
                         lifecycleScope.launch {
                             runSafely { LanguageCatalog.save(this@LanguagesActivity, lang) }
-                                .onSuccess { toast("زبان ذخیره شد"); render() }
+                                .onSuccess { toast(AppLang.t("زبان ذخیره شد", "The language was saved")); render() }
                                 .onFailure { toast(friendlyError(it)) }
                         }
                     }
@@ -279,13 +280,13 @@ class LanguagesActivity : BaseDictActivity() {
 
     private fun neutralAction(l: Language, origin: String) {
         val msg = when (origin) {
-            "custom" -> "زبان «${l.fa}» حذف شود؟ (واژه‌های ثبت‌شده با این زبان پاک نمی‌شوند.)"
-            "override" -> "ویرایش‌های «${l.fa}» برگردد به حالت پیش‌فرض برنامه؟"
-            else -> "«${l.fa}» از فهرست مخفی شود؟ (بعداً می‌توانید دوباره نشانش دهید.)"
+            "custom" -> AppLang.t("زبان «${l.fa}» حذف شود؟ (واژه‌های ثبت‌شده با این زبان پاک نمی‌شوند.)", "Delete the language “${l.fa}”? (Words recorded with this language aren't deleted.)")
+            "override" -> AppLang.t("ویرایش‌های «${l.fa}» برگردد به حالت پیش‌فرض برنامه؟", "Reset the edits of “${l.fa}” to the app's default?")
+            else -> AppLang.t("«${l.fa}» از فهرست مخفی شود؟ (بعداً می‌توانید دوباره نشانش دهید.)", "Hide “${l.fa}” from the list? (You can show it again later.)")
         }
         AlertDialog.Builder(this)
             .setMessage(msg)
-            .setPositiveButton("بله") { _, _ ->
+            .setPositiveButton(AppLang.t("بله", "Yes")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely {
                         if (origin == "base") LanguageCatalog.hide(this@LanguagesActivity, l)
@@ -293,7 +294,7 @@ class LanguagesActivity : BaseDictActivity() {
                     }.onSuccess { render() }.onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

@@ -11,6 +11,7 @@ import com.example.persianfontkeyboard.GlideSettings
 import com.example.persianfontkeyboard.GlideSettingsDialog
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * واژگان سریع ذخیره‌شده: واژه‌هایی که با تایپ کشیدنی نوشته شده‌اند و فقط نوشتار، زبان و خط دارند.
@@ -21,12 +22,12 @@ class QuickWordsActivity : BaseDictActivity() {
     private lateinit var list: LinearLayout
     private lateinit var info: android.widget.TextView
 
-    override fun screenTitle(): String = "واژگان سریع ذخیره‌شده"
+    override fun screenTitle(): String = AppLang.t("واژگان سریع ذخیره‌شده", "Saved quick words")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        addBarAction("تنظیمات") { GlideSettingsDialog.show(this) { render() } }
-        addBarAction("حذف همه") { confirmClear() }
+        addBarAction(AppLang.t("تنظیمات", "Settings")) { GlideSettingsDialog.show(this) { render() } }
+        addBarAction(AppLang.t("حذف همه", "Delete all")) { confirmClear() }
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -50,13 +51,13 @@ class QuickWordsActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val items = runSafely { QuickWords.all(this@QuickWordsActivity) }.getOrDefault(emptyList())
             val on = GlideSettings.quickSave(this@QuickWordsActivity)
-            info.text = "ذخیره‌سازی سریع هنگام تایپ کشیدنی: " + (if (on) "روشن" else "خاموش") +
-                "\nاین واژه‌ها فقط نوشتار، زبان و خط دارند. برای اینکه کامل ثبت شوند و به «دیکشنری من»، ارسال واژه، " +
-                "استخر مشترک و… برسند، «تکمیل و ثبت» را بزنید و فیلدهای ضروری را پر کنید. " +
-                "تا آن زمان فقط منبعی برای تایپ کشیدنی هستند."
+            info.text = AppLang.t("ذخیره‌سازی سریع هنگام تایپ کشیدنی: ", "Quick saving while swipe typing: ") + (if (on) AppLang.t("روشن", "On") else AppLang.t("خاموش", "Off")) +
+                AppLang.t("\nاین واژه‌ها فقط نوشتار، زبان و خط دارند. برای اینکه کامل ثبت شوند و به «دیکشنری من»، ارسال واژه، ", "\nThese words only have writing, language and script. To record them completely and send them to “My dictionary”, word submission, ") +
+                AppLang.t("استخر مشترک و… برسند، «تکمیل و ثبت» را بزنید و فیلدهای ضروری را پر کنید. ", "the shared pool and so on, tap “Complete and record” and fill in the required fields. ") +
+                AppLang.t("تا آن زمان فقط منبعی برای تایپ کشیدنی هستند.", "Until then they're only a source for swipe typing.")
             list.removeAllViews()
             if (items.isEmpty()) {
-                list.addView(label("هنوز واژه‌ای ذخیره نشده است.", 13f, secondary = true, center = true), lp(24))
+                list.addView(label(AppLang.t("هنوز واژه‌ای ذخیره نشده است.", "No word has been saved yet."), 13f, secondary = true, center = true), lp(24))
                 return@launch
             }
             for (q in items) {
@@ -66,12 +67,12 @@ class QuickWordsActivity : BaseDictActivity() {
                     typeface = glyphTypeface
                     textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 })
-                val lang = if (q.language.isBlank()) "نامشخص" else LanguageCatalog.displayName(q.language)
-                c.addView(label("زبان: $lang   ·   خط: ${q.script.ifBlank { "نامشخص" }}", 12f, secondary = true), lp(2))
-                c.addView(label("ناقص — فقط منبع تایپ کشیدنی", 11f, secondary = true), lp(2))
+                val lang = if (q.language.isBlank()) AppLang.t("نامشخص", "Unknown") else LanguageCatalog.displayName(q.language)
+                c.addView(label(AppLang.t("زبان: $lang   ·   خط: ${q.script.ifBlank { "نامشخص" }}", "Language: $lang   ·   Script: ${q.script.ifBlank { "Unknown" }}"), 12f, secondary = true), lp(2))
+                c.addView(label(AppLang.t("ناقص — فقط منبع تایپ کشیدنی", "Incomplete — swipe typing source only"), 11f, secondary = true), lp(2))
                 val row = LinearLayout(this@QuickWordsActivity).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(button("تکمیل و ثبت") { complete(q) }, lp(0, 1f))
-                row.addView(button("🗑 حذف", filled = false) { remove(q) }, lp(0, 1f))
+                row.addView(button(AppLang.t("تکمیل و ثبت", "Complete and record")) { complete(q) }, lp(0, 1f))
+                row.addView(button(AppLang.t("🗑 حذف", "🗑 Delete"), filled = false) { remove(q) }, lp(0, 1f))
                 c.addView(row, lp(6))
                 list.addView(c, lp(8))
             }
@@ -97,14 +98,14 @@ class QuickWordsActivity : BaseDictActivity() {
 
     private fun confirmClear() {
         AlertDialog.Builder(this)
-            .setMessage("همهٔ واژگان سریع ذخیره‌شده حذف شوند؟ (واژه‌های دیکشنری‌ها دست نمی‌خورند)")
-            .setPositiveButton("حذف همه") { _, _ ->
+            .setMessage(AppLang.t("همهٔ واژگان سریع ذخیره‌شده حذف شوند؟ (واژه‌های دیکشنری‌ها دست نمی‌خورند)", "Delete all saved quick words? (Dictionary words aren't touched)"))
+            .setPositiveButton(AppLang.t("حذف همه", "Delete all")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { QuickWords.clear(this@QuickWordsActivity) }
                     render()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

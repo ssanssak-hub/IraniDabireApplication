@@ -137,7 +137,7 @@ object FreeDesignStore {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Intent.createChooser(send, "اشتراک‌گذاری طراحی")
+        return Intent.createChooser(send, AppLang.t("اشتراک‌گذاری طراحی", "Share design"))
     }
 
     /** اشتراک چند فایل خروجی با هم (پروژه‌ها شامل نمی‌شوند). */
@@ -152,7 +152,7 @@ object FreeDesignStore {
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Intent.createChooser(send, "اشتراک‌گذاری طراحی‌ها")
+        return Intent.createChooser(send, AppLang.t("اشتراک‌گذاری طراحی‌ها", "Share designs"))
     }
 
     /** حذف نویسه‌های ممنوع در نام فایل. */
@@ -185,7 +185,7 @@ object FreeDesignStore {
      * @throws Exception اگر ساخت ZIP ناموفق باشد.
      */
     fun createShareArchive(context: Context, files: List<File>): File {
-        require(files.isNotEmpty()) { "فهرست فایل‌ها خالی است" }
+        require(files.isNotEmpty()) { AppLang.t("فهرست فایل‌ها خالی است", "The file list is empty") }
 
         val shareDir = File(context.cacheDir, "share").apply {
             if (!exists()) mkdirs()

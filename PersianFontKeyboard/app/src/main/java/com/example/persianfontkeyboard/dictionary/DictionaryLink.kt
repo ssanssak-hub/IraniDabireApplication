@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * لینک مستقیم و QR دیکشنری.
@@ -93,28 +94,28 @@ object DictionaryLink {
         if (remote != null) {
             return LinkInfo(
                 remoteLink(remote),
-                "با اسکن این QR یا بازکردن لینک، دیکشنری در برنامهٔ گیرنده برای دانلود باز می‌شود. " +
-                    "اگر دیکشنری تازه منتشر شده، تا تأیید ادمین دیگران نمی‌توانند آن را دانلود کنند."
+                AppLang.t("با اسکن این QR یا بازکردن لینک، دیکشنری در برنامهٔ گیرنده برای دانلود باز می‌شود. ", "By scanning this QR or opening the link, the dictionary opens for download in the receiving app. ") +
+                    AppLang.t("اگر دیکشنری تازه منتشر شده، تا تأیید ادمین دیگران نمی‌توانند آن را دانلود کنند.", "If the dictionary was just published, others can't download it until the admin approves it.")
             )
         }
         val words = repo.wordsOf(d.id)
-        if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
+        if (words.isEmpty()) throw IllegalStateException(AppLang.t("دیکشنری خالی است.", "The dictionary is empty."))
         val link = inlineLink(d.name, d.description, d.language, d.script, d.direction, words)
             ?: throw IllegalStateException(
-                "این دیکشنری (${words.size} واژه) برای QR بزرگ است. یا آن را «انتشار عمومی» کنید تا لینک آنلاین بگیرد، " +
-                    "یا فایل JSON بفرستید."
+                AppLang.t("این دیکشنری (${words.size} واژه) برای QR بزرگ است. یا آن را «انتشار عمومی» کنید تا لینک آنلاین بگیرد، ", "This dictionary (${words.size} words) is too big for a QR. Either “publish publicly” to get an online link, ") +
+                    AppLang.t("یا فایل JSON بفرستید.", "or send the JSON file.")
             )
         return LinkInfo(
             link,
-            "واژه‌های این دیکشنری مستقیم داخل QR هستند و بدون اینترنت هم وارد برنامهٔ گیرنده می‌شوند. " +
-                "(توجه: صدا و تصویر در QR نیست؛ برای آن‌ها فایل JSON را بفرستید.)"
+            AppLang.t("واژه‌های این دیکشنری مستقیم داخل QR هستند و بدون اینترنت هم وارد برنامهٔ گیرنده می‌شوند. ", "This dictionary's words are directly inside the QR and are imported into the receiving app even without internet. ") +
+                AppLang.t("(توجه: صدا و تصویر در QR نیست؛ برای آن‌ها فایل JSON را بفرستید.)", "(Note: audio and images aren't in the QR; send the JSON file for them.)")
         )
     }
 
     fun forWord(w: WordEntity): LinkInfo {
-        val link = inlineLink("واژهٔ دریافتی", "", "multi", "", "rtl", listOf(w))
-            ?: throw IllegalStateException("این واژه برای QR بیش از حد بلند است.")
-        return LinkInfo(link, "با اسکن این QR، واژه در یک دیکشنری تازه در برنامهٔ گیرنده ذخیره می‌شود.")
+        val link = inlineLink(AppLang.t("واژهٔ دریافتی", "Received word"), "", "multi", "", "rtl", listOf(w))
+            ?: throw IllegalStateException(AppLang.t("این واژه برای QR بیش از حد بلند است.", "This word is too long for a QR."))
+        return LinkInfo(link, AppLang.t("با اسکن این QR، واژه در یک دیکشنری تازه در برنامهٔ گیرنده ذخیره می‌شود.", "By scanning this QR, the word is saved in a new dictionary in the receiving app."))
     }
 
     // ------------------------------------------------------------------ خواندن
@@ -143,7 +144,7 @@ object DictionaryLink {
             val n = ins.read(buf)
             if (n < 0) break
             out.write(buf, 0, n)
-            if (out.size() > max) throw IllegalArgumentException("داده بیش از حد بزرگ است.")
+            if (out.size() > max) throw IllegalArgumentException(AppLang.t("داده بیش از حد بزرگ است.", "The data is too large."))
         }
         return out.toByteArray()
     }

@@ -24,6 +24,7 @@ import com.example.persianfontkeyboard.MainMenuApply
 import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «ویرایش تور اولیه»: فهرست همهٔ پیام‌های تور؛ با لمس هر پیام می‌توان عنوان و متنش را عوض کرد،
@@ -69,14 +70,14 @@ class OnboardingEditActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
         )
         bar.addView(
             TextView(this).apply {
-                text = "ویرایش تور اولیه"
+                text = AppLang.t("ویرایش تور اولیه", "Edit the intro tour")
                 setTextColor(themed(R.attr.appToolbarText, Color.WHITE))
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -86,7 +87,7 @@ class OnboardingEditActivity : AppCompatActivity() {
         )
         bar.addView(
             TextView(this).apply {
-                text = "＋ پیام تازه"
+                text = AppLang.t("＋ پیام تازه", "＋ New message")
                 setTextColor(themed(R.attr.appToolbarText, Color.WHITE))
                 textSize = 12.5f
                 typeface = Typeface.DEFAULT_BOLD
@@ -102,10 +103,10 @@ class OnboardingEditActivity : AppCompatActivity() {
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val search = EditText(this).apply {
-            hint = "جستجو در پیام‌ها…"
+            hint = AppLang.t("جستجو در پیام‌ها…", "Search messages…")
             setSingleLine()
             textSize = 13f
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
             setTextColor(textColor())
             setHintTextColor(subColor())
@@ -127,7 +128,7 @@ class OnboardingEditActivity : AppCompatActivity() {
 
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setPadding(dp(14), dp(6), dp(14), dp(24))
         }
         val scroll = ScrollView(this)
@@ -148,7 +149,7 @@ class OnboardingEditActivity : AppCompatActivity() {
         TextView(this).apply {
             this.text = text
             setTextColor(color)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
             setLineSpacing(0f, 1.2f)
             OnboardingTextStyle.apply(this, textStyle, sizeSp, bold)
@@ -168,15 +169,15 @@ class OnboardingEditActivity : AppCompatActivity() {
             q.isEmpty() || OnboardingStore.norm(it.title + it.key + it.text).contains(q)
         }
         if (!OnboardingStore.isInstalled(this)) {
-            list.addView(label("فایل تور در دسترس نیست؛ از صفحهٔ «تور آموزشی اولیه» «دانلود تور از مخزن» را بزنید.", 13f, color = subColor()), rowParams(14))
+            list.addView(label(AppLang.t("فایل تور در دسترس نیست؛ از صفحهٔ «تور آموزشی اولیه» «دانلود تور از مخزن» را بزنید.", "The tour file isn't available; on the “Intro tour” page tap “Download tour from repository”."), 13f, color = subColor()), rowParams(14))
             return
         }
         list.addView(
-            label(OnboardingUi.fa(shown.size) + " پیام" + (if (q.isNotEmpty()) " (نتیجهٔ جستجو)" else ""), 11.5f, color = subColor()),
+            label(OnboardingUi.fa(shown.size) + AppLang.t(" پیام", " messages") + (if (q.isNotEmpty()) AppLang.t(" (نتیجهٔ جستجو)", " (search results)") else ""), 11.5f, color = subColor()),
             rowParams(4)
         )
         if (shown.isEmpty()) {
-            list.addView(label("پیامی پیدا نشد.", 13f, color = subColor()), rowParams(12))
+            list.addView(label(AppLang.t("پیامی پیدا نشد.", "No message found."), 13f, color = subColor()), rowParams(12))
             return
         }
         for (e in shown) list.addView(row(e))
@@ -185,10 +186,10 @@ class OnboardingEditActivity : AppCompatActivity() {
     private fun row(e: TourEntry): View {
         val ov = OnboardingSettings.override(this, e.key)
         val tags = ArrayList<String>()
-        if (ov != null && ov.custom) tags.add("➕ سفارشی") else if (ov != null) tags.add("✏️ ویرایش‌شده")
-        if (OnboardingSettings.isKeyDisabled(this, e.key)) tags.add("🚫 خاموش")
+        if (ov != null && ov.custom) tags.add(AppLang.t("➕ سفارشی", "➕ Custom")) else if (ov != null) tags.add(AppLang.t("✏️ ویرایش‌شده", "✏️ Edited"))
+        if (OnboardingSettings.isKeyDisabled(this, e.key)) tags.add(AppLang.t("🚫 خاموش", "🚫 Off"))
         val n = OnboardingSettings.shownCount(this, e.key)
-        if (n > 0) tags.add("نمایش: " + OnboardingUi.fa(n))
+        if (n > 0) tags.add(AppLang.t("نمایش: ", "Shown: ") + OnboardingUi.fa(n))
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -239,15 +240,15 @@ class OnboardingEditActivity : AppCompatActivity() {
         val have = OnboardingStore.allEntries(this).map { it.key }.toSet()
         val keys = titles.keys.filter { k -> k !in have }
         if (keys.isEmpty()) {
-            toast("برای همهٔ آیتم‌های منو پیام هست؛ پیام‌ها را از فهرست ویرایش کنید.")
+            toast(AppLang.t("برای همهٔ آیتم‌های منو پیام هست؛ پیام‌ها را از فهرست ویرایش کنید.", "Every menu item already has a message; edit the messages from the list."))
             return
         }
         val names = keys.map { k -> titles[k].orEmpty().ifEmpty { k } }.toTypedArray()
         showDialog(
             AlertDialog.Builder(this)
-                .setTitle("پیام برای کدام آیتم منو؟")
+                .setTitle(AppLang.t("پیام برای کدام آیتم منو؟", "Which menu item is the message for?"))
                 .setItems(names) { _, i -> editDialog(TourEntry(keys[i], names[i], "", "")) }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         )
     }
 
@@ -258,29 +259,29 @@ class OnboardingEditActivity : AppCompatActivity() {
 
         val lay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setPadding(dp(20), dp(10), dp(20), dp(4))
         }
         val etTitle = EditText(this).apply {
             setText(entry.title)
-            hint = "عنوان پیام"
+            hint = AppLang.t("عنوان پیام", "Message title")
             setSingleLine()
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
             filters = arrayOf(InputFilter.LengthFilter(MAX_TITLE))
         }
         val etText = EditText(this).apply {
             setText(entry.text)
-            hint = "متن پیام (کوتاه و روشن بنویسید)"
+            hint = AppLang.t("متن پیام (کوتاه و روشن بنویسید)", "Message text (write it short and clear)")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 4
             maxLines = 9
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.TOP or Gravity.START
             filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
         }
         val sw = SwitchCompat(this).apply {
-            text = "نمایش این پیام"
+            text = AppLang.t("نمایش این پیام", "Show this message")
             isChecked = !OnboardingSettings.isKeyDisabled(this@OnboardingEditActivity, key)
         }
         lay.addView(etTitle, rowParams(0))
@@ -288,7 +289,7 @@ class OnboardingEditActivity : AppCompatActivity() {
         lay.addView(sw, rowParams(8))
         lay.addView(
             label(
-                "نام آیتم: " + key + "  •  نمایش‌های انجام‌شده: " +
+                AppLang.t("نام آیتم: ", "Item name: ") + key + AppLang.t("  •  نمایش‌های انجام‌شده: ", "  •  Times shown: ") +
                     OnboardingUi.fa(OnboardingSettings.shownCount(this, key)),
                 10.5f, color = subColor()
             ).apply { setTextIsSelectable(true) },
@@ -307,21 +308,21 @@ class OnboardingEditActivity : AppCompatActivity() {
             )
         }
         if (ov != null && base != null) {
-            link("↩️ بازگشت به متن فایل تور") {
+            link(AppLang.t("↩️ بازگشت به متن فایل تور", "↩️ Back to the tour file's text")) {
                 etTitle.setText(base.title)
                 etText.setText(base.text)
             }
         }
-        link("🔁 صفر کردن شمارندهٔ نمایش این پیام") {
+        link(AppLang.t("🔁 صفر کردن شمارندهٔ نمایش این پیام", "🔁 Reset this message's display counter")) {
             OnboardingSettings.resetCount(this, key)
-            toast("شمارنده صفر شد.")
+            toast(AppLang.t("شمارنده صفر شد.", "Counter reset."))
         }
         if (ov != null && ov.custom) {
-            link("🗑️ حذف این پیام سفارشی") {
+            link(AppLang.t("🗑️ حذف این پیام سفارشی", "🗑️ Delete this custom message")) {
                 OnboardingSettings.clearOverride(this, key)
                 OnboardingSettings.setKeyDisabled(this, key, false)
                 renderList()
-                toast("پیام حذف شد.")
+                toast(AppLang.t("پیام حذف شد.", "Message deleted."))
             }
         }
 
@@ -330,20 +331,20 @@ class OnboardingEditActivity : AppCompatActivity() {
 
         val d = showDialog(
             AlertDialog.Builder(this)
-                .setTitle("ویرایش پیام")
+                .setTitle(AppLang.t("ویرایش پیام", "Edit message"))
                 .setView(scroll)
-                .setPositiveButton("ذخیره") { _, _ ->
+                .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                     save(key, etTitle.text.toString().trim(), etText.text.toString().trim(), base, sw.isChecked)
                 }
-                .setNeutralButton("پیش‌نمایش", null)
-                .setNegativeButton("بستن", null)
+                .setNeutralButton(AppLang.t("پیش‌نمایش", "Preview"), null)
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
         )
         // پیش‌نمایش پنجره را نمی‌بندد
         d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
             val t = etTitle.text.toString().trim().ifEmpty { OnboardingStore.titleOfKey(this, key) }
             val x = etText.text.toString().trim()
             if (x.isEmpty()) {
-                toast("ابتدا متن پیام را بنویسید.")
+                toast(AppLang.t("ابتدا متن پیام را بنویسید.", "First write the message text."))
             } else {
                 OnboardingTour.preview(this, TourEntry(key, t, x, entry.icon))
             }
@@ -363,7 +364,7 @@ class OnboardingEditActivity : AppCompatActivity() {
         } else {
             if (text.isEmpty()) {
                 OnboardingSettings.clearOverride(this, key)
-                toast("پیام خالی ذخیره نمی‌شود.")
+                toast(AppLang.t("پیام خالی ذخیره نمی‌شود.", "An empty message can't be saved."))
             } else {
                 OnboardingSettings.setOverride(
                     this, key,

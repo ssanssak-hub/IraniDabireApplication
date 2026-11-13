@@ -47,24 +47,24 @@ object FreeDesignColors {
     private const val MAX_CUSTOM = 18
 
     val palettes: List<ColorPalette> = listOf(
-        ColorPalette("neon", "نئون", intArrayOf(0xFF39FF14.toInt(), 0xFF00F0FF.toInt(), 0xFFFF10F0.toInt(), 0xFFFFF01F.toInt())),
-        ColorPalette("sunset", "غروب", intArrayOf(0xFFFF4E50.toInt(), 0xFFF9D423.toInt(), 0xFFFF6A00.toInt(), 0xFFDD2476.toInt())),
-        ColorPalette("ocean", "اقیانوس", intArrayOf(0xFF00C6FF.toInt(), 0xFF0072FF.toInt(), 0xFF00E5C0.toInt(), 0xFF1A5BD6.toInt())),
-        ColorPalette("candy", "آبنبات", intArrayOf(0xFFFF6FB5.toInt(), 0xFF7EE8FA.toInt(), 0xFFFFE066.toInt(), 0xFFB388FF.toInt(), 0xFF6EE7B7.toInt())),
-        ColorPalette("fire", "آتش", intArrayOf(0xFFFFE259.toInt(), 0xFFFFA751.toInt(), 0xFFFF3D00.toInt(), 0xFFD50000.toInt())),
-        ColorPalette("forest", "جنگل", intArrayOf(0xFF76FF03.toInt(), 0xFF2E9D3A.toInt(), 0xFF00C853.toInt(), 0xFFC0CA33.toInt())),
-        ColorPalette("aurora", "شفق", intArrayOf(0xFF00FFA3.toInt(), 0xFF03E1FF.toInt(), 0xFFB44CFF.toInt(), 0xFFDC1FFF.toInt())),
-        ColorPalette("gold", "طلایی", intArrayOf(0xFFFFF3B0.toInt(), 0xFFFFD700.toInt(), 0xFFFFA000.toInt(), 0xFFE6A800.toInt())),
-        ColorPalette("pastel", "پاستلی", intArrayOf(0xFFFFB3C6.toInt(), 0xFFFFE5A0.toInt(), 0xFFB5EAD7.toInt(), 0xFFC7CEEA.toInt(), 0xFFFFDAC1.toInt())),
-        ColorPalette("galaxy", "کهکشان", intArrayOf(0xFF7F00FF.toInt(), 0xFFE100FF.toInt(), 0xFF4A6BFF.toInt(), 0xFF00D4FF.toInt())),
-        ColorPalette("berry", "توت", intArrayOf(0xFFFF2D75.toInt(), 0xFF9B0DBF.toInt(), 0xFF5B2EFF.toInt(), 0xFFFF6EC7.toInt())),
-        ColorPalette("spring", "بهاری", intArrayOf(0xFFFF80AB.toInt(), 0xFFFFEB3B.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt())),
-        ColorPalette("ice", "یخی", intArrayOf(0xFF80D8FF.toInt(), 0xFF18FFFF.toInt(), 0xFF82B1FF.toInt(), 0xFFB2EBF2.toInt())),
-        ColorPalette("persian", "پارسی", intArrayOf(0xFF14B8A6.toInt(), 0xFF2563EB.toInt(), 0xFFFACC15.toInt(), 0xFFDC2626.toInt())),
-        ColorPalette("oceanDeep", "اعماق دریا", intArrayOf(0xFF00E5FF.toInt(), 0xFF00B0FF.toInt(), 0xFF00838F.toInt(), 0xFF004D40.toInt())),
-        ColorPalette("cosmic", "کیهانی", intArrayOf(0xFF7C4DFF.toInt(), 0xFF00E5FF.toInt(), 0xFFF06292.toInt(), 0xFFFFD54F.toInt())),
-        ColorPalette("magic", "جادویی", intArrayOf(0xFFB388FF.toInt(), 0xFFF8BBD0.toInt(), 0xFF9D4EDD.toInt(), 0xFFE040FB.toInt())),
-        ColorPalette("nature", "طبیعت", intArrayOf(0xFF66BB6A.toInt(), 0xFF9CCC65.toInt(), 0xFFFFD54F.toInt(), 0xFFFF7043.toInt()))
+        ColorPalette("neon", AppLang.t("نئون", "Neon"), intArrayOf(0xFF39FF14.toInt(), 0xFF00F0FF.toInt(), 0xFFFF10F0.toInt(), 0xFFFFF01F.toInt())),
+        ColorPalette("sunset", AppLang.t("غروب", "Sunset"), intArrayOf(0xFFFF4E50.toInt(), 0xFFF9D423.toInt(), 0xFFFF6A00.toInt(), 0xFFDD2476.toInt())),
+        ColorPalette("ocean", AppLang.t("اقیانوس", "Ocean"), intArrayOf(0xFF00C6FF.toInt(), 0xFF0072FF.toInt(), 0xFF00E5C0.toInt(), 0xFF1A5BD6.toInt())),
+        ColorPalette("candy", AppLang.t("آبنبات", "Candy"), intArrayOf(0xFFFF6FB5.toInt(), 0xFF7EE8FA.toInt(), 0xFFFFE066.toInt(), 0xFFB388FF.toInt(), 0xFF6EE7B7.toInt())),
+        ColorPalette("fire", AppLang.t("آتش", "Fire"), intArrayOf(0xFFFFE259.toInt(), 0xFFFFA751.toInt(), 0xFFFF3D00.toInt(), 0xFFD50000.toInt())),
+        ColorPalette("forest", AppLang.t("جنگل", "Forest"), intArrayOf(0xFF76FF03.toInt(), 0xFF2E9D3A.toInt(), 0xFF00C853.toInt(), 0xFFC0CA33.toInt())),
+        ColorPalette("aurora", AppLang.t("شفق", "Aurora"), intArrayOf(0xFF00FFA3.toInt(), 0xFF03E1FF.toInt(), 0xFFB44CFF.toInt(), 0xFFDC1FFF.toInt())),
+        ColorPalette("gold", AppLang.t("طلایی", "Golden"), intArrayOf(0xFFFFF3B0.toInt(), 0xFFFFD700.toInt(), 0xFFFFA000.toInt(), 0xFFE6A800.toInt())),
+        ColorPalette("pastel", AppLang.t("پاستلی", "Pastel"), intArrayOf(0xFFFFB3C6.toInt(), 0xFFFFE5A0.toInt(), 0xFFB5EAD7.toInt(), 0xFFC7CEEA.toInt(), 0xFFFFDAC1.toInt())),
+        ColorPalette("galaxy", AppLang.t("کهکشان", "Galaxy"), intArrayOf(0xFF7F00FF.toInt(), 0xFFE100FF.toInt(), 0xFF4A6BFF.toInt(), 0xFF00D4FF.toInt())),
+        ColorPalette("berry", AppLang.t("توت", "Berry"), intArrayOf(0xFFFF2D75.toInt(), 0xFF9B0DBF.toInt(), 0xFF5B2EFF.toInt(), 0xFFFF6EC7.toInt())),
+        ColorPalette("spring", AppLang.t("بهاری", "Spring"), intArrayOf(0xFFFF80AB.toInt(), 0xFFFFEB3B.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt())),
+        ColorPalette("ice", AppLang.t("یخی", "Icy"), intArrayOf(0xFF80D8FF.toInt(), 0xFF18FFFF.toInt(), 0xFF82B1FF.toInt(), 0xFFB2EBF2.toInt())),
+        ColorPalette("persian", AppLang.t("پارسی", "Persian"), intArrayOf(0xFF14B8A6.toInt(), 0xFF2563EB.toInt(), 0xFFFACC15.toInt(), 0xFFDC2626.toInt())),
+        ColorPalette("oceanDeep", AppLang.t("اعماق دریا", "Deep sea"), intArrayOf(0xFF00E5FF.toInt(), 0xFF00B0FF.toInt(), 0xFF00838F.toInt(), 0xFF004D40.toInt())),
+        ColorPalette("cosmic", AppLang.t("کیهانی", "Cosmic"), intArrayOf(0xFF7C4DFF.toInt(), 0xFF00E5FF.toInt(), 0xFFF06292.toInt(), 0xFFFFD54F.toInt())),
+        ColorPalette("magic", AppLang.t("جادویی", "Magical"), intArrayOf(0xFFB388FF.toInt(), 0xFFF8BBD0.toInt(), 0xFF9D4EDD.toInt(), 0xFFE040FB.toInt())),
+        ColorPalette("nature", AppLang.t("طبیعت", "Nature"), intArrayOf(0xFF66BB6A.toInt(), 0xFF9CCC65.toInt(), 0xFFFFD54F.toInt(), 0xFFFF7043.toInt()))
     )
 
     fun palette(id: String): ColorPalette = palettes.firstOrNull { it.id == id } ?: palettes.first()

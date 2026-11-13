@@ -1,10 +1,12 @@
 package com.example.persianfontkeyboard.wordgame.domain
 
+import com.example.persianfontkeyboard.AppLang
+
 /** رتبهٔ بازیکن بر پایهٔ تجربه (XP). */
 object Rank {
     private val titles = listOf(
-        "نوآموز", "دبیرشاگرد", "واژه‌جو", "خوشه‌چین", "دبیر",
-        "واژه‌شناس", "نویسندهٔ چیره", "استاد دبیره", "سالار دبیره"
+        AppLang.t("نوآموز", "Novice"), AppLang.t("دبیرشاگرد", "Apprentice"), AppLang.t("واژه‌جو", "Word seeker"), AppLang.t("خوشه‌چین", "Gleaner"), AppLang.t("دبیر", "Scribe"),
+        AppLang.t("واژه‌شناس", "Lexicon expert"), AppLang.t("نویسندهٔ چیره", "Master writer"), AppLang.t("استاد دبیره", "Script master"), AppLang.t("سالار دبیره", "Grand master of scripts")
     )
 
     /** کمینهٔ XP لازم برای رسیدن به یک سطح (سطح ۱ = ۰). */
@@ -64,20 +66,20 @@ class Achievement(
 /** دستاوردها؛ همه از شمارنده‌های بازیکن ساخته می‌شوند (هیچ واژه یا زبانی ثابت نیست). */
 object Achievements {
     val all: List<Achievement> = listOf(
-        Achievement("first", "🌱", "نخستین گام", "نخستین مرحله را حل کنید") { it.solvedTotal >= 1 },
-        Achievement("solve10", "📘", "ده واژه", "۱۰ مرحلهٔ متفاوت را حل کنید") { it.solvedTotal >= 10 },
-        Achievement("solve50", "📚", "پنجاه واژه", "۵۰ مرحلهٔ متفاوت را حل کنید") { it.solvedTotal >= 50 },
-        Achievement("solve200", "🏛️", "گنجینهٔ واژگان", "۲۰۰ مرحلهٔ متفاوت را حل کنید") { it.solvedTotal >= 200 },
-        Achievement("combo3", "🔥", "زنجیرهٔ ۳", "۳ مرحلهٔ بی‌خطا پشت‌سرهم") { it.bestCombo >= 3 },
-        Achievement("combo5", "⚡", "زنجیرهٔ ۵", "۵ مرحلهٔ بی‌خطا پشت‌سرهم") { it.bestCombo >= 5 },
-        Achievement("combo10", "💎", "بی‌نقص", "۱۰ مرحلهٔ بی‌خطا پشت‌سرهم") { it.bestCombo >= 10 },
-        Achievement("stars25", "⭐", "ستارهٔ درخشان", "در ۲۵ مرحله سه ستاره بگیرید") { it.threeStarTotal >= 25 },
-        Achievement("streak3", "📅", "سه روز پیاپی", "۳ روز پشت‌سرهم بازی کنید") { it.bestStreak >= 3 },
-        Achievement("streak7", "🗓️", "یک هفته", "۷ روز پشت‌سرهم بازی کنید") { it.bestStreak >= 7 },
-        Achievement("streak30", "🏅", "یک ماه", "۳۰ روز پشت‌سرهم بازی کنید") { it.bestStreak >= 30 },
-        Achievement("daily1", "🎯", "چالش‌پذیر", "یک چالش روزانه را کامل کنید") { it.dailyTotal >= 1 },
-        Achievement("daily7", "🎖️", "چالش‌باز", "۷ چالش روزانه را کامل کنید") { it.dailyTotal >= 7 },
-        Achievement("rank5", "👑", "دبیر شدید", "به سطح ۵ برسید") { it.level >= 5 }
+        Achievement("first", "🌱", AppLang.t("نخستین گام", "First step"), AppLang.t("نخستین مرحله را حل کنید", "Solve the first level")) { it.solvedTotal >= 1 },
+        Achievement("solve10", "📘", AppLang.t("ده واژه", "Ten words"), AppLang.t("۱۰ مرحلهٔ متفاوت را حل کنید", "Solve 10 different levels")) { it.solvedTotal >= 10 },
+        Achievement("solve50", "📚", AppLang.t("پنجاه واژه", "Fifty words"), AppLang.t("۵۰ مرحلهٔ متفاوت را حل کنید", "Solve 50 different levels")) { it.solvedTotal >= 50 },
+        Achievement("solve200", "🏛️", AppLang.t("گنجینهٔ واژگان", "Treasury of words"), AppLang.t("۲۰۰ مرحلهٔ متفاوت را حل کنید", "Solve 200 different levels")) { it.solvedTotal >= 200 },
+        Achievement("combo3", "🔥", AppLang.t("زنجیرهٔ ۳", "Chain of 3"), AppLang.t("۳ مرحلهٔ بی‌خطا پشت‌سرهم", "3 flawless levels in a row")) { it.bestCombo >= 3 },
+        Achievement("combo5", "⚡", AppLang.t("زنجیرهٔ ۵", "Chain of 5"), AppLang.t("۵ مرحلهٔ بی‌خطا پشت‌سرهم", "5 flawless levels in a row")) { it.bestCombo >= 5 },
+        Achievement("combo10", "💎", AppLang.t("بی‌نقص", "Flawless"), AppLang.t("۱۰ مرحلهٔ بی‌خطا پشت‌سرهم", "10 flawless levels in a row")) { it.bestCombo >= 10 },
+        Achievement("stars25", "⭐", AppLang.t("ستارهٔ درخشان", "Shining star"), AppLang.t("در ۲۵ مرحله سه ستاره بگیرید", "Get three stars in 25 levels")) { it.threeStarTotal >= 25 },
+        Achievement("streak3", "📅", AppLang.t("سه روز پیاپی", "Three days in a row"), AppLang.t("۳ روز پشت‌سرهم بازی کنید", "Play 3 days in a row")) { it.bestStreak >= 3 },
+        Achievement("streak7", "🗓️", AppLang.t("یک هفته", "One week"), AppLang.t("۷ روز پشت‌سرهم بازی کنید", "Play 7 days in a row")) { it.bestStreak >= 7 },
+        Achievement("streak30", "🏅", AppLang.t("یک ماه", "One month"), AppLang.t("۳۰ روز پشت‌سرهم بازی کنید", "Play 30 days in a row")) { it.bestStreak >= 30 },
+        Achievement("daily1", "🎯", AppLang.t("چالش‌پذیر", "Challenger"), AppLang.t("یک چالش روزانه را کامل کنید", "Complete one daily challenge")) { it.dailyTotal >= 1 },
+        Achievement("daily7", "🎖️", AppLang.t("چالش‌باز", "Challenge seeker"), AppLang.t("۷ چالش روزانه را کامل کنید", "Complete 7 daily challenges")) { it.dailyTotal >= 7 },
+        Achievement("rank5", "👑", AppLang.t("دبیر شدید", "You became a scribe"), AppLang.t("به سطح ۵ برسید", "Reach level 5")) { it.level >= 5 }
     )
 
     fun byId(id: String): Achievement? = all.firstOrNull { it.id == id }

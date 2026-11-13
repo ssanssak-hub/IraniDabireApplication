@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.example.persianfontkeyboard.AppLang
 
 /** وضعیت لیست مخزن گیت‌هاب. */
 sealed interface GithubUiState {
@@ -100,7 +101,7 @@ class LibraryViewModel @Inject constructor(
                     if (old is GithubUiState.Content) {
                         _github.value = old.copy(warning = it.message)
                     } else {
-                        _github.value = GithubUiState.Error(it.message ?: "دریافت لیست ناموفق بود.")
+                        _github.value = GithubUiState.Error(it.message ?: AppLang.t("دریافت لیست ناموفق بود.", "Getting the list failed."))
                     }
                 }
             )
@@ -114,8 +115,8 @@ class LibraryViewModel @Inject constructor(
         setTransfer(LOCAL_KEY, Transfer(null))
         viewModelScope.launch {
             importPdf(uri).fold(
-                onSuccess = { send("«${it.name}» به فایل‌های من اضافه شد.", it.id) },
-                onFailure = { send(it.message ?: "ایمپورت ناموفق بود.") }
+                onSuccess = { send(AppLang.t("«${it.name}» به فایل‌های من اضافه شد.", "“${it.name}” was added to my files."), it.id) },
+                onFailure = { send(it.message ?: AppLang.t("ایمپورت ناموفق بود.", "Import failed.")) }
             )
             clearTransfer(LOCAL_KEY)
         }
@@ -139,8 +140,8 @@ class LibraryViewModel @Inject constructor(
                     when (p) {
                         is ImportProgress.Downloading -> setTransfer(key, Transfer(p.fraction))
                         is ImportProgress.Done -> send(
-                            if (p.alreadyExisted) "«${p.pdf.name}» قبلاً دانلود شده بود."
-                            else "«${p.pdf.name}» به فایل‌های من اضافه شد.",
+                            if (p.alreadyExisted) AppLang.t("«${p.pdf.name}» قبلاً دانلود شده بود.", "“${p.pdf.name}” had already been downloaded.")
+                            else AppLang.t("«${p.pdf.name}» به فایل‌های من اضافه شد.", "“${p.pdf.name}” was added to my files."),
                             p.pdf.id
                         )
                         is ImportProgress.Failed -> send(p.message)
@@ -156,15 +157,15 @@ class LibraryViewModel @Inject constructor(
     fun delete(id: Long) {
         viewModelScope.launch {
             deletePdf(id)
-            send("کتاب حذف شد (از «پی‌دی‌اف‌های ذخیره‌شده» هم برداشته شد).")
+            send(AppLang.t("کتاب حذف شد (از «پی‌دی‌اف‌های ذخیره‌شده» هم برداشته شد).", "The book was deleted (also removed from “Saved PDFs”)."))
         }
     }
 
     fun rename(id: Long, newName: String) {
         viewModelScope.launch {
             renamePdf(id, newName).fold(
-                onSuccess = { send("نام تغییر کرد (در «پی‌دی‌اف‌های ذخیره‌شده» هم).") },
-                onFailure = { send(it.message ?: "تغییر نام ناموفق بود.") }
+                onSuccess = { send(AppLang.t("نام تغییر کرد (در «پی‌دی‌اف‌های ذخیره‌شده» هم).", "The name was changed (in “Saved PDFs” too).")) },
+                onFailure = { send(it.message ?: AppLang.t("تغییر نام ناموفق بود.", "Renaming failed.")) }
             )
         }
     }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * دانلودِ واقعیِ فایل‌های یادگیری روی گوشی، برای هر ردیفی که در «فایل‌های من در مخزن عمومی» و
@@ -67,12 +68,12 @@ object LearningDownloads {
         val name = fileName(f)
         val keep = persist(act, name, json, null)
         if (keep == null) {
-            return Saved("فایل دانلود شد و در پوشهٔ «Download/DabireIrani» گوشی ذخیره شد:\n$name", json)
+            return Saved(AppLang.t("فایل دانلود شد و در پوشهٔ «Download/DabireIrani» گوشی ذخیره شد:\n$name", "The file was downloaded and saved in the phone's “Download/DabireIrani” folder:\n$name"), json)
         }
-        if (!share(act, listOf(keep), "ذخیرهٔ فایل یادگیری")) {
-            throw IllegalStateException("ذخیرهٔ فایل روی گوشی انجام نشد.")
+        if (!share(act, listOf(keep), AppLang.t("ذخیرهٔ فایل یادگیری", "Save learning file"))) {
+            throw IllegalStateException(AppLang.t("ذخیرهٔ فایل روی گوشی انجام نشد.", "Saving the file on the phone failed."))
         }
-        return Saved("فایل آماده شد؛ جای ذخیره‌اش را از منوی باز‌شده انتخاب کنید.", json)
+        return Saved(AppLang.t("فایل آماده شد؛ جای ذخیره‌اش را از منوی باز‌شده انتخاب کنید.", "The file is ready; choose where to save it from the menu that opened."), json)
     }
 
     // ───────────────────────── دانلود همهٔ فهرست ─────────────────────────
@@ -83,24 +84,24 @@ object LearningDownloads {
      */
     fun downloadAll(act: AppCompatActivity, files: List<LearningFile>) {
         if (files.isEmpty()) {
-            android.widget.Toast.makeText(act, "فهرست خالی است؛ فایلی برای دانلود نیست.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(act, AppLang.t("فهرست خالی است؛ فایلی برای دانلود نیست.", "The list is empty; there is no file to download."), android.widget.Toast.LENGTH_LONG).show()
             return
         }
         if (batchRunning) {
-            android.widget.Toast.makeText(act, "یک دانلود گروهی در جریان است.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(act, AppLang.t("یک دانلود گروهی در جریان است.", "A batch download is in progress."), android.widget.Toast.LENGTH_LONG).show()
             return
         }
         val list = files.take(MAX_BATCH)
         val mb = list.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
-        val cut = if (files.size > list.size) "\n(فقط ${list.size} فایل اول از ${files.size} فایل دانلود می‌شود.)" else ""
+        val cut = if (files.size > list.size) AppLang.t("\n(فقط ${list.size} فایل اول از ${files.size} فایل دانلود می‌شود.)", "\n(Only the first ${list.size} of ${files.size} files will be downloaded.)") else ""
         AlertDialog.Builder(act)
-            .setTitle("دانلود همهٔ فایل‌ها")
+            .setTitle(AppLang.t("دانلود همهٔ فایل‌ها", "Download all files"))
             .setMessage(
-                "${list.size} فایل (حدود ${"%.1f".format(mb)} مگابایت) دانلود و در پوشهٔ «Download/DabireIrani/$BATCH_FOLDER» " +
-                    "گوشی ذخیره شود؟$cut"
+                AppLang.t("${list.size} فایل (حدود ${"%.1f".format(mb)} مگابایت) دانلود و در پوشهٔ «Download/DabireIrani/$BATCH_FOLDER» ", "Download ${list.size} files (about ${"%.1f".format(mb)} MB) and save them in the phone's “Download/DabireIrani/$BATCH_FOLDER” ") +
+                    AppLang.t("گوشی ذخیره شود؟$cut", "folder?$cut")
             )
-            .setPositiveButton("دانلود") { _, _ -> runBatch(act, list) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ -> runBatch(act, list) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -108,10 +109,10 @@ object LearningDownloads {
         batchRunning = true
         var job: Job? = null
         val dlg = AlertDialog.Builder(act)
-            .setTitle("دانلود فایل‌ها")
-            .setMessage("در حال آماده‌سازی…")
+            .setTitle(AppLang.t("دانلود فایل‌ها", "Download files"))
+            .setMessage(AppLang.t("در حال آماده‌سازی…", "Preparing…"))
             .setCancelable(false)
-            .setNegativeButton("لغو") { _, _ -> job?.cancel() }
+            .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ -> job?.cancel() }
             .showStyled()
         job = act.lifecycleScope.launch {
             var ok = 0
@@ -121,7 +122,7 @@ object LearningDownloads {
             try {
                 for ((i, f) in list.withIndex()) {
                     ensureActive()
-                    dlg.setMessage("در حال دانلود ${i + 1} از ${list.size}…\n${fileName(f)}")
+                    dlg.setMessage(AppLang.t("در حال دانلود ${i + 1} از ${list.size}…\n${fileName(f)}", "Downloading ${i + 1} of ${list.size}…\n${fileName(f)}"))
                     try {
                         val json = LearningCloud.download(f)
                         val keep = persist(act, fileName(f), json, BATCH_FOLDER)
@@ -144,14 +145,14 @@ object LearningDownloads {
                     val sb = StringBuilder()
                     if (ok > 0) {
                         sb.append(
-                            if (toShare.isEmpty()) "$ok فایل دانلود شد و در «Download/DabireIrani/$BATCH_FOLDER» ذخیره شد."
-                            else "$ok فایل آماده شد؛ جای ذخیره‌شان را از منوی باز‌شده انتخاب کنید."
+                            if (toShare.isEmpty()) AppLang.t("$ok فایل دانلود شد و در «Download/DabireIrani/$BATCH_FOLDER» ذخیره شد.", "$ok files were downloaded and saved in “Download/DabireIrani/$BATCH_FOLDER”.")
+                            else AppLang.t("$ok فایل آماده شد؛ جای ذخیره‌شان را از منوی باز‌شده انتخاب کنید.", "$ok files are ready; choose where to save them from the menu that opened.")
                         )
-                    } else sb.append("هیچ فایلی دانلود نشد.")
-                    if (fail > 0) sb.append("\n$fail فایل ناموفق بود").append(lastErr?.let { ": $it" } ?: ".")
+                    } else sb.append(AppLang.t("هیچ فایلی دانلود نشد.", "No file was downloaded."))
+                    if (fail > 0) sb.append(AppLang.t("\n$fail فایل ناموفق بود", "\n$fail files failed")).append(lastErr?.let { ": $it" } ?: ".")
                     android.widget.Toast.makeText(act, sb.toString(), android.widget.Toast.LENGTH_LONG).show()
-                    if (toShare.isNotEmpty() && !share(act, toShare, "ذخیرهٔ فایل‌های یادگیری")) {
-                        android.widget.Toast.makeText(act, "ذخیرهٔ فایل‌ها روی گوشی انجام نشد.", android.widget.Toast.LENGTH_LONG).show()
+                    if (toShare.isNotEmpty() && !share(act, toShare, AppLang.t("ذخیرهٔ فایل‌های یادگیری", "Save learning files"))) {
+                        android.widget.Toast.makeText(act, AppLang.t("ذخیرهٔ فایل‌ها روی گوشی انجام نشد.", "Saving the files on the phone failed."), android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             }

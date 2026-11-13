@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «گزارش کیفیت و ویرایش گروهی» (ادمین) روی واژه‌های تأییدشدهٔ استخر مشترک:
@@ -21,7 +22,7 @@ import com.example.persianfontkeyboard.showStyled
  */
 class AdminQualityActivity : AdminListActivity() {
 
-    override fun screenTitle(): String = "گزارش کیفیت و ویرایش گروهی"
+    override fun screenTitle(): String = AppLang.t("گزارش کیفیت و ویرایش گروهی", "Quality report and bulk editing")
 
     private var all: List<RemoteWord> = emptyList()
     private var needAudio = true
@@ -36,10 +37,10 @@ class AdminQualityActivity : AdminListActivity() {
     }
 
     private fun missing(w: WordEntity): List<String> = buildList {
-        if (w.audioUrl.isBlank()) add("🔇 بی‌صدا")
-        if (w.sourceBook.isBlank()) add("📖 بی‌منبع")
-        if (w.etymology.isBlank()) add("🌿 بی‌ریشه‌شناسی")
-        if (w.phonetic.isBlank()) add("🔤 بی‌آوانگاری")
+        if (w.audioUrl.isBlank()) add(AppLang.t("🔇 بی‌صدا", "🔇 No audio"))
+        if (w.sourceBook.isBlank()) add(AppLang.t("📖 بی‌منبع", "📖 No source"))
+        if (w.etymology.isBlank()) add(AppLang.t("🌿 بی‌ریشه‌شناسی", "🌿 No etymology"))
+        if (w.phonetic.isBlank()) add(AppLang.t("🔤 بی‌آوانگاری", "🔤 No transcription"))
     }
 
     private fun render() {
@@ -51,12 +52,12 @@ class AdminQualityActivity : AdminListActivity() {
         val noPhon = all.count { it.word.phonetic.isBlank() }
 
         val summary = card()
-        summary.addView(label("خلاصهٔ ${total} واژهٔ تأییدشده (حداکثر ۵۰۰ واژهٔ اخیر)", 13.5f, bold = true))
-        summary.addView(label("بی‌صدا: $noAudio  ·  بی‌منبع: $noSource  ·  بی‌ریشه‌شناسی: $noEtym  ·  بی‌آوانگاری: $noPhon", 12f, secondary = true), lp(4))
+        summary.addView(label(AppLang.t("خلاصهٔ ${total} واژهٔ تأییدشده (حداکثر ۵۰۰ واژهٔ اخیر)", "Summary of ${total} approved words (at most the latest 500 words)"), 13.5f, bold = true))
+        summary.addView(label(AppLang.t("بی‌صدا: $noAudio  ·  بی‌منبع: $noSource  ·  بی‌ریشه‌شناسی: $noEtym  ·  بی‌آوانگاری: $noPhon", "No audio: $noAudio  ·  No source: $noSource  ·  No etymology: $noEtym  ·  No transcription: $noPhon"), 12f, secondary = true), lp(4))
         list.addView(summary, lp(0))
 
         val filters = card()
-        filters.addView(label("نمایش واژه‌هایی که یکی از موارد زیر را ندارند:", 12f, secondary = true))
+        filters.addView(label(AppLang.t("نمایش واژه‌هایی که یکی از موارد زیر را ندارند:", "Show words that lack any of the following:"), 12f, secondary = true))
         fun check(text: String, on: Boolean, set: (Boolean) -> Unit): CheckBox = CheckBox(this).apply {
             this.text = text
             textSize = 13f
@@ -64,11 +65,11 @@ class AdminQualityActivity : AdminListActivity() {
             isChecked = on
             setOnCheckedChangeListener { _, v -> set(v); render() }
         }
-        filters.addView(check("بدون صدا", needAudio) { needAudio = it })
-        filters.addView(check("بدون منبع", needSource) { needSource = it })
-        filters.addView(check("بدون ریشه‌شناسی", needEtym) { needEtym = it })
-        filters.addView(check("بدون آوانگاری", needPhonetic) { needPhonetic = it })
-        filters.addView(button(if (langFilter.isBlank()) "زبان: همه" else "زبان: ${LanguageCatalog.displayName(langFilter)}", filled = false) { pickLanguage() }, lp(4))
+        filters.addView(check(AppLang.t("بدون صدا", "Without audio"), needAudio) { needAudio = it })
+        filters.addView(check(AppLang.t("بدون منبع", "Without source"), needSource) { needSource = it })
+        filters.addView(check(AppLang.t("بدون ریشه‌شناسی", "Without etymology"), needEtym) { needEtym = it })
+        filters.addView(check(AppLang.t("بدون آوانگاری", "Without transcription"), needPhonetic) { needPhonetic = it })
+        filters.addView(button(if (langFilter.isBlank()) AppLang.t("زبان: همه", "Language: all") else AppLang.t("زبان: ${LanguageCatalog.displayName(langFilter)}", "Language: ${LanguageCatalog.displayName(langFilter)}"), filled = false) { pickLanguage() }, lp(4))
         list.addView(filters, lp(8))
 
         val anyCriterion = needAudio || needSource || needEtym || needPhonetic
@@ -81,16 +82,16 @@ class AdminQualityActivity : AdminListActivity() {
             byLang && byMissing
         }
         val shown = filtered.take(150)
-        status.text = "${filtered.size} واژه با این شرط" + if (filtered.size > shown.size) " (۱۵۰ مورد نشان داده می‌شود)" else ""
+        status.text = AppLang.t("${filtered.size} واژه با این شرط", "${filtered.size} words match") + if (filtered.size > shown.size) AppLang.t(" (۱۵۰ مورد نشان داده می‌شود)", " (150 items shown)") else ""
         if (shown.isEmpty()) return
 
         list.addView(
             bulkBar(
                 shown.map { it.docId },
                 listOf(
-                    BulkAction("تعیین منبع (کتاب و صفحه)") { askSource(it) },
-                    BulkAction("افزودن برچسب") { askTag(it) },
-                    BulkAction("تعیین دبیره") { askScript(it) }
+                    BulkAction(AppLang.t("تعیین منبع (کتاب و صفحه)", "Set source (book and page)")) { askSource(it) },
+                    BulkAction(AppLang.t("افزودن برچسب", "Add tag")) { askTag(it) },
+                    BulkAction(AppLang.t("تعیین دبیره", "Set script")) { askScript(it) }
                 )
             ),
             lp(8)
@@ -101,12 +102,12 @@ class AdminQualityActivity : AdminListActivity() {
     private fun pickLanguage() {
         val langs = LanguageCatalog.all
         AlertDialog.Builder(this)
-            .setTitle("زبان")
-            .setItems((listOf("همه") + langs.map { it.fa }).toTypedArray()) { _, i ->
+            .setTitle(AppLang.t("زبان", "Language"))
+            .setItems((listOf(AppLang.t("همه", "All")) + langs.map { it.fa }).toTypedArray()) { _, i ->
                 langFilter = if (i == 0) "" else langs[i - 1].id
                 render()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -125,21 +126,21 @@ class AdminQualityActivity : AdminListActivity() {
         c.addView(label(LanguageCatalog.displayName(w.language) + if (w.script.isNotBlank()) "  ·  ${w.script}" else "", 11.5f, secondary = true), lp(2))
         val m = missing(w)
         if (m.isNotEmpty()) c.addView(label(m.joinToString("   "), 11.5f), lp(4))
-        c.addView(button("ویرایش این واژه", filled = false) { editOne(rw) }, lp(6))
+        c.addView(button(AppLang.t("ویرایش این واژه", "Edit this word"), filled = false) { editOne(rw) }, lp(6))
         return c
     }
 
     // ───────────────────────── ویرایش تک‌واژه ─────────────────────────
 
     private fun editOne(rw: RemoteWord) {
-        WordEditDialog.show(this, rw.word, "ویرایش واژه", null) { edited, _ ->
+        WordEditDialog.show(this, rw.word, AppLang.t("ویرایش واژه", "Edit word"), null) { edited, _ ->
             lifecycleScope.launch {
                 runSafely {
                     val changed = Corrections.diff(rw.word, edited).map { it.first }
-                    if (changed.isEmpty()) throw IllegalStateException("تغییری نداده‌اید.")
-                    Corrections.writeHistory(rw.docId, rw.word, "admin-edit", "ویرایش ادمین", changed)
+                    if (changed.isEmpty()) throw IllegalStateException(AppLang.t("تغییری نداده‌اید.", "You haven't changed anything."))
+                    Corrections.writeHistory(rw.docId, rw.word, "admin-edit", AppLang.t("ویرایش ادمین", "Admin edit"), changed)
                     DictionaryRemote.updateWord(rw.docId, edited)
-                }.onSuccess { toast("ذخیره شد؛ نسخهٔ قبلی در تاریخچه ماند."); reloadNow() }
+                }.onSuccess { toast(AppLang.t("ذخیره شد؛ نسخهٔ قبلی در تاریخچه ماند.", "Saved; the previous version stays in history.")); reloadNow() }
                     .onFailure { toast(it.message ?: friendlyError(it)) }
             }
         }
@@ -148,20 +149,20 @@ class AdminQualityActivity : AdminListActivity() {
     // ───────────────────────── ویرایش گروهی ─────────────────────────
 
     private fun applyBulk(ids: List<String>, note: String, fields: Map<String, Any>) {
-        val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setTitle("ویرایش گروهی").setView(msg).setCancelable(false).showStyled()
+        val msg = label(AppLang.t("در حال آماده‌سازی…", "Preparing…"), 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
+        val dlg = AlertDialog.Builder(this).setTitle(AppLang.t("ویرایش گروهی", "Bulk edit")).setView(msg).setCancelable(false).showStyled()
         lifecycleScope.launch {
             runSafely {
                 val byId = all.associateBy { it.docId }
                 for ((n, id) in ids.withIndex()) {
-                    msg.text = "ثبت نسخهٔ قبلی (${n + 1} از ${ids.size})…"
+                    msg.text = AppLang.t("ثبت نسخهٔ قبلی (${n + 1} از ${ids.size})…", "Recording the previous version (${n + 1} of ${ids.size})…")
                     byId[id]?.let { Corrections.writeHistory(id, it.word, "bulk", note) }
                 }
-                msg.text = "در حال اعمال تغییر…"
+                msg.text = AppLang.t("در حال اعمال تغییر…", "Applying the change…")
                 DictionaryRemote.bulkUpdate(ids, fields)
             }.onSuccess {
                 dlg.dismiss()
-                toast("روی ${ids.size} واژه اعمال شد.")
+                toast(AppLang.t("روی ${ids.size} واژه اعمال شد.", "Applied to ${ids.size} words."))
                 reloadNow()
             }.onFailure {
                 dlg.dismiss()
@@ -172,10 +173,10 @@ class AdminQualityActivity : AdminListActivity() {
 
     private fun confirmBulk(ids: List<String>, what: String, run: () -> Unit) {
         AlertDialog.Builder(this)
-            .setTitle("اعمال روی ${ids.size} واژه")
-            .setMessage("$what\n\nنسخهٔ قبلی هر واژه در تاریخچه می‌ماند و قابل بازگردانی است.")
-            .setPositiveButton("اعمال") { _, _ -> run() }
-            .setNegativeButton("انصراف", null)
+            .setTitle(AppLang.t("اعمال روی ${ids.size} واژه", "Apply to ${ids.size} words"))
+            .setMessage(AppLang.t("$what\n\nنسخهٔ قبلی هر واژه در تاریخچه می‌ماند و قابل بازگردانی است.", "$what\n\nThe previous version of each word stays in history and can be restored."))
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ -> run() }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -185,20 +186,20 @@ class AdminQualityActivity : AdminListActivity() {
     }
 
     private fun askSource(ids: List<String>) {
-        val book = editBox("نام کتاب یا منبع")
-        val page = editBox("شمارهٔ صفحه (اختیاری)", number = true)
+        val book = editBox(AppLang.t("نام کتاب یا منبع", "Book or source name"))
+        val page = editBox(AppLang.t("شمارهٔ صفحه (اختیاری)", "Page number (optional)"), number = true)
         var key = ""
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(book)
             addView(page)
-            addView(button("📚 انتخاب از کتابخانه", filled = false) {
+            addView(button(AppLang.t("📚 انتخاب از کتابخانه", "📚 Choose from the library"), filled = false) {
                 lifecycleScope.launch {
                     val choices = runSafely { LibraryBridge.choices(this@AdminQualityActivity) }.getOrDefault(emptyList())
-                    if (choices.isEmpty()) { toast("کتابخانه خالی است."); return@launch }
+                    if (choices.isEmpty()) { toast(AppLang.t("کتابخانه خالی است.", "The library is empty.")); return@launch }
                     AlertDialog.Builder(this@AdminQualityActivity)
-                        .setTitle("کتاب منبع")
+                        .setTitle(AppLang.t("کتاب منبع", "Source book"))
                         .setItems(choices.map { (if (it.downloaded) "📗 " else "☁ ") + it.title }.toTypedArray()) { _, i ->
                             book.setText(choices[i].title)
                             key = choices[i].key
@@ -208,31 +209,31 @@ class AdminQualityActivity : AdminListActivity() {
             })
         }
         AlertDialog.Builder(this)
-            .setTitle("تعیین منبع برای ${ids.size} واژه")
+            .setTitle(AppLang.t("تعیین منبع برای ${ids.size} واژه", "Set the source for ${ids.size} words"))
             .setView(box)
-            .setPositiveButton("ادامه") { _, _ ->
+            .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ ->
                 val name = book.text.toString().trim()
-                if (name.isEmpty()) { toast("نام کتاب را بنویسید."); return@setPositiveButton }
+                if (name.isEmpty()) { toast(AppLang.t("نام کتاب را بنویسید.", "Write the book name.")); return@setPositiveButton }
                 val pg = page.text.toString().trim().toIntOrNull()?.coerceIn(0, 100000) ?: 0
-                confirmBulk(ids, "منبع «$name»" + if (pg > 0) "، صفحهٔ $pg" else "") {
-                    applyBulk(ids, "تعیین منبع: $name", mapOf("sourceBook" to name, "sourceKey" to key, "sourcePage" to pg))
+                confirmBulk(ids, AppLang.t("منبع «$name»", "Source “$name”") + if (pg > 0) AppLang.t("، صفحهٔ $pg", ", page $pg") else "") {
+                    applyBulk(ids, AppLang.t("تعیین منبع: $name", "Set source: $name"), mapOf("sourceBook" to name, "sourceKey" to key, "sourcePage" to pg))
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun askTag(ids: List<String>) {
-        val tag = editBox("برچسب (مثلاً هخامنشی)")
+        val tag = editBox(AppLang.t("برچسب (مثلاً هخامنشی)", "Tag (for example Achaemenid)"))
         AlertDialog.Builder(this)
-            .setTitle("افزودن برچسب به ${ids.size} واژه")
+            .setTitle(AppLang.t("افزودن برچسب به ${ids.size} واژه", "Add a tag to ${ids.size} words"))
             .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(tag, LinearLayout.LayoutParams(-1, -2)) })
-            .setPositiveButton("ادامه") { _, _ ->
+            .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ ->
                 val t = tag.text.toString().trim()
-                if (t.isEmpty()) { toast("برچسب را بنویسید."); return@setPositiveButton }
-                confirmBulk(ids, "برچسب «$t» اضافه می‌شود.") {
+                if (t.isEmpty()) { toast(AppLang.t("برچسب را بنویسید.", "Write the tag.")); return@setPositiveButton }
+                confirmBulk(ids, AppLang.t("برچسب «$t» اضافه می‌شود.", "The tag “$t” is added.")) {
                     applyBulk(
-                        ids, "افزودن برچسب: $t",
+                        ids, AppLang.t("افزودن برچسب: $t", "Add tag: $t"),
                         mapOf(
                             "tags" to FieldValue.arrayUnion(t),
                             "searchTerms" to FieldValue.arrayUnion(TextNormalizer.normalize(t))
@@ -240,23 +241,23 @@ class AdminQualityActivity : AdminListActivity() {
                     )
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun askScript(ids: List<String>) {
-        val script = editBox("نام دبیره (مثلاً پارسی باستان (میخی هخامنشی))")
+        val script = editBox(AppLang.t("نام دبیره (مثلاً پارسی باستان (میخی هخامنشی))", "Script name (for example Old Persian (Achaemenid cuneiform))"))
         AlertDialog.Builder(this)
-            .setTitle("تعیین دبیره برای ${ids.size} واژه")
+            .setTitle(AppLang.t("تعیین دبیره برای ${ids.size} واژه", "Set the script for ${ids.size} words"))
             .setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(script, LinearLayout.LayoutParams(-1, -2)) })
-            .setPositiveButton("ادامه") { _, _ ->
+            .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ ->
                 val s = script.text.toString().trim()
-                if (s.isEmpty()) { toast("نام دبیره را بنویسید."); return@setPositiveButton }
-                confirmBulk(ids, "دبیرهٔ این واژه‌ها «$s» می‌شود.") {
-                    applyBulk(ids, "تعیین دبیره: $s", mapOf("script" to s))
+                if (s.isEmpty()) { toast(AppLang.t("نام دبیره را بنویسید.", "Write the script name.")); return@setPositiveButton }
+                confirmBulk(ids, AppLang.t("دبیرهٔ این واژه‌ها «$s» می‌شود.", "The script of these words becomes “$s”.")) {
+                    applyBulk(ids, AppLang.t("تعیین دبیره: $s", "Set script: $s"), mapOf("script" to s))
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

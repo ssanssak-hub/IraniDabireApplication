@@ -94,11 +94,11 @@ class FreeDesignTopBar(
         val hidden = userHidden().toMutableSet()
         val checked = BooleanArray(list.size) { list[it].id !in hidden }
         AlertDialog.Builder(activity)
-            .setTitle("چیدمان نوار بالا")
+            .setTitle(AppLang.t("چیدمان نوار بالا", "Top bar layout"))
             .setMultiChoiceItems(list.map { it.label }.toTypedArray(), checked) { _, which, isChecked ->
                 checked[which] = isChecked
             }
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val newHidden = HashSet(hidden)
                 list.forEachIndexed { i, it ->
                     if (checked[i]) newHidden.remove(it.id) else newHidden.add(it.id)
@@ -107,14 +107,14 @@ class FreeDesignTopBar(
                     .edit().putStringSet(KEY_HIDDEN, newHidden).apply()
                 relayout()
             }
-            .setNeutralButton("همه در نوار") { _, _ ->
+            .setNeutralButton(AppLang.t("همه در نوار", "All in the bar")) { _, _ ->
                 val newHidden = HashSet(hidden)
                 list.forEach { newHidden.remove(it.id) }
                 activity.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
                     .edit().putStringSet(KEY_HIDDEN, newHidden).apply()
                 relayout()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 

@@ -147,35 +147,35 @@ object ShortcutsManager {
     )
 
     val INSERT_CHARS: List<InsertChar> = listOf(
-        InsertChar("dot", ".", "نقطه ( . )", "نقطه", 26f),
-        InsertChar("comma", ",", "ویرگول انگلیسی ( , )", "ویرگول", 26f),
-        InsertChar("apostrophe", "'", "آپوستروف ( ' )", "آپوستروف", 24f),
-        InsertChar("slash", "/", "اسلش ( / )", "اسلش", 22f),
-        InsertChar("parens", "()", "پرانتز ( )", "پرانتز", 18f),
-        InsertChar("colon", ":", "دونقطه ( : )", "دونقطه", 24f),
-        InsertChar("braces", "{}", "آکولاد { }", "آکولاد", 18f),
-        InsertChar("brackets", "[]", "کروشه [ ]", "کروشه", 18f),
-        InsertChar("pipe", "|", "خط عمودی ( | )", "خط عمودی", 22f),
-        InsertChar("hyphen", "-", "خط تیره ( - )", "تیره", 24f),
-        InsertChar("plus", "+", "بعلاوه ( + )", "بعلاوه", 22f),
-        InsertChar("mod_left", "˂", "پیکان کوچک چپ ( ˂ )", "˂", 24f),
-        InsertChar("mod_right", "˃", "پیکان کوچک راست ( ˃ )", "˃", 24f),
-        InsertChar("mod_up", "˄", "پیکان کوچک بالا ( ˄ )", "˄", 24f),
-        InsertChar("mod_down", "˅", "پیکان کوچک پایین ( ˅ )", "˅", 24f),
-        InsertChar("prime", "′", "پرایم ( ′ )", "پرایم", 24f),
-        InsertChar("prime_rev", "‵", "پرایم معکوس ( ‵ )", "پرایم معکوس", 24f),
-        InsertChar("single_guil_right", "›", "گیومهٔ تکی ( › )", "›", 24f),
-        InsertChar("single_guil_left", "‹", "گیومهٔ تکی ( ‹ )", "‹", 24f),
-        InsertChar("arrow_left", "←", "فلش چپ ( ← )", "←", 22f),
-        InsertChar("arrow_up", "↑", "فلش بالا ( ↑ )", "↑", 22f),
-        InsertChar("arrow_right", "→", "فلش راست ( → )", "→", 22f),
-        InsertChar("arrow_down", "↓", "فلش پایین ( ↓ )", "↓", 22f),
-        InsertChar("question", "?", "علامت سؤال انگلیسی ( ? )", "سؤال", 24f),
-        InsertChar("equals", "=", "مساوی ( = )", "مساوی", 24f),
-        InsertChar("guil_left", "«", "گیومهٔ باز ( « )", "«", 24f),
-        InsertChar("guil_right", "»", "گیومهٔ بسته ( » )", "»", 24f),
-        InsertChar("times", "×", "ضرب ( × )", "ضرب", 24f),
-        InsertChar("zwnj", "\u200C", "نیم‌فاصله (ZWNJ)", "نیم‌فاصله", 11f, "ZWNJ")
+        InsertChar("dot", ".", AppLang.t("نقطه ( . )", "Period ( . )"), AppLang.t("نقطه", "Period"), 26f),
+        InsertChar("comma", ",", AppLang.t("ویرگول انگلیسی ( , )", "Comma ( , )"), AppLang.t("ویرگول", "Comma"), 26f),
+        InsertChar("apostrophe", "'", AppLang.t("آپوستروف ( ' )", "Apostrophe ( ' )"), AppLang.t("آپوستروف", "Apostrophe"), 24f),
+        InsertChar("slash", "/", AppLang.t("اسلش ( / )", "Slash ( / )"), AppLang.t("اسلش", "Slash"), 22f),
+        InsertChar("parens", "()", AppLang.t("پرانتز ( )", "Parentheses ( )"), AppLang.t("پرانتز", "Parentheses"), 18f),
+        InsertChar("colon", ":", AppLang.t("دونقطه ( : )", "Colon ( : )"), AppLang.t("دونقطه", "Colon"), 24f),
+        InsertChar("braces", "{}", AppLang.t("آکولاد { }", "Braces { }"), AppLang.t("آکولاد", "Braces"), 18f),
+        InsertChar("brackets", "[]", AppLang.t("کروشه [ ]", "Brackets [ ]"), AppLang.t("کروشه", "Brackets"), 18f),
+        InsertChar("pipe", "|", AppLang.t("خط عمودی ( | )", "Vertical bar ( | )"), AppLang.t("خط عمودی", "Vertical bar"), 22f),
+        InsertChar("hyphen", "-", AppLang.t("خط تیره ( - )", "Hyphen ( - )"), AppLang.t("تیره", "Hyphen"), 24f),
+        InsertChar("plus", "+", AppLang.t("بعلاوه ( + )", "Plus ( + )"), AppLang.t("بعلاوه", "Plus"), 22f),
+        InsertChar("mod_left", "˂", AppLang.t("پیکان کوچک چپ ( ˂ )", "Small left arrow ( ˂ )"), "˂", 24f),
+        InsertChar("mod_right", "˃", AppLang.t("پیکان کوچک راست ( ˃ )", "Small right arrow ( ˃ )"), "˃", 24f),
+        InsertChar("mod_up", "˄", AppLang.t("پیکان کوچک بالا ( ˄ )", "Small up arrow ( ˄ )"), "˄", 24f),
+        InsertChar("mod_down", "˅", AppLang.t("پیکان کوچک پایین ( ˅ )", "Small down arrow ( ˅ )"), "˅", 24f),
+        InsertChar("prime", "′", AppLang.t("پرایم ( ′ )", "Prime ( ′ )"), AppLang.t("پرایم", "Prime"), 24f),
+        InsertChar("prime_rev", "‵", AppLang.t("پرایم معکوس ( ‵ )", "Reversed prime ( ‵ )"), AppLang.t("پرایم معکوس", "Reversed prime"), 24f),
+        InsertChar("single_guil_right", "›", AppLang.t("گیومهٔ تکی ( › )", "Single quote ( › )"), "›", 24f),
+        InsertChar("single_guil_left", "‹", AppLang.t("گیومهٔ تکی ( ‹ )", "Single quote ( ‹ )"), "‹", 24f),
+        InsertChar("arrow_left", "←", AppLang.t("فلش چپ ( ← )", "Left arrow ( ← )"), "←", 22f),
+        InsertChar("arrow_up", "↑", AppLang.t("فلش بالا ( ↑ )", "Up arrow ( ↑ )"), "↑", 22f),
+        InsertChar("arrow_right", "→", AppLang.t("فلش راست ( → )", "Right arrow ( → )"), "→", 22f),
+        InsertChar("arrow_down", "↓", AppLang.t("فلش پایین ( ↓ )", "Down arrow ( ↓ )"), "↓", 22f),
+        InsertChar("question", "?", AppLang.t("علامت سؤال انگلیسی ( ? )", "Question mark ( ? )"), AppLang.t("سؤال", "Question"), 24f),
+        InsertChar("equals", "=", AppLang.t("مساوی ( = )", "Equals ( = )"), AppLang.t("مساوی", "Equals"), 24f),
+        InsertChar("guil_left", "«", AppLang.t("گیومهٔ باز ( « )", "Opening quote ( « )"), "«", 24f),
+        InsertChar("guil_right", "»", AppLang.t("گیومهٔ بسته ( » )", "Closing quote ( » )"), "»", 24f),
+        InsertChar("times", "×", AppLang.t("ضرب ( × )", "Multiply ( × )"), AppLang.t("ضرب", "Multiply"), 24f),
+        InsertChar("zwnj", "\u200C", AppLang.t("نیم‌فاصله (ZWNJ)", "Zero-width non-joiner (ZWNJ)"), AppLang.t("نیم‌فاصله", "ZWNJ"), 11f, "ZWNJ")
     )
 
     /** متنی که میانبر [actionId] (مثل ins_dot یا ins_custom_3) درج می‌کند؛ برای میانبرهای دیگر null. */
@@ -273,8 +273,8 @@ object ShortcutsManager {
         val oneLine = text.replace("\n", " ")
         Shortcut(
             key = ACT_PREFIX + INS_PREFIX + CUSTOM_ID_PREFIX + n,
-            label = "سفارشی: " + (if (oneLine.length > 28) oneLine.take(28) + "…" else oneLine),
-            caption = if (invisible) "سفارشی" else oneLine.take(6),
+            label = AppLang.t("سفارشی: ", "Custom: ") + (if (oneLine.length > 28) oneLine.take(28) + "…" else oneLine),
+            caption = if (invisible) AppLang.t("سفارشی", "Custom") else oneLine.take(6),
             glyph = when {
                 invisible -> "[ ]"
                 text.length <= 3 -> text
@@ -291,32 +291,32 @@ object ShortcutsManager {
 
     // نویسه‌های ⌫ ⏎ ▶ ◀ همان‌هایی‌اند که روی خود کیبورد کشیده می‌شوند.
     private val BUILTINS = listOf(
-        Builtin("backspace", "حذف (پاک‌کردن نویسهٔ قبلی)", "حذف", "⌫", 20f, 0),
-        Builtin("enter", "اینتر (سطر جدید)", "اینتر", "⏎", 20f, 0),
-        Builtin("space", "فاصله", "فاصله", null, 0f, R.drawable.ic_sc_space),
+        Builtin("backspace", AppLang.t("حذف (پاک‌کردن نویسهٔ قبلی)", "Delete (erase the previous character)"), AppLang.t("حذف", "Delete"), "⌫", 20f, 0),
+        Builtin("enter", AppLang.t("اینتر (سطر جدید)", "Enter (new line)"), AppLang.t("اینتر", "Enter"), "⏎", 20f, 0),
+        Builtin("space", AppLang.t("فاصله", "Space"), AppLang.t("فاصله", "Space"), null, 0f, R.drawable.ic_sc_space),
         // در سبک آیکون فقط مثلث دیده می‌شود (بدون واژهٔ «خط»)؛ نام فقط در سبک متن / هر دو می‌آید
-        Builtin("script_next", "خط بعدی", "خط بعد", "▶", 18f, 0),
-        Builtin("script_prev", "خط قبلی", "خط قبل", "◀", 18f, 0),
-        Builtin("undo", "واگردانی (Undo)", "واگرد", null, 0f, R.drawable.ic_sc_undo),
-        Builtin("redo", "تکرار (Redo)", "تکرار", null, 0f, R.drawable.ic_sc_redo),
-        Builtin("copy", "کپی", "کپی", null, 0f, R.drawable.ic_sc_copy),
-        Builtin("cut", "برش (Cut)", "برش", null, 0f, R.drawable.ic_sc_cut),
-        Builtin("paste", "چسباندن (Paste)", "چسباندن", null, 0f, R.drawable.ic_sc_paste),
-        Builtin("clipboard", "تاریخچهٔ کلیپ‌بورد", "کلیپ‌بورد", null, 0f, R.drawable.ic_sc_clipboard),
-        Builtin("clear", "پاک کردن همهٔ متن", "پاک", null, 0f, R.drawable.ic_sc_clear),
-        Builtin("select_all", "انتخاب همه", "همه", null, 0f, R.drawable.ic_sc_select_all),
-        Builtin("cursor_start", "رفتن به ابتدای متن", "ابتدا", null, 0f, R.drawable.ic_sc_cursor_start),
-        Builtin("cursor_end", "رفتن به انتهای متن", "انتها", null, 0f, R.drawable.ic_sc_cursor_end),
+        Builtin("script_next", AppLang.t("خط بعدی", "Next line"), AppLang.t("خط بعد", "Next line"), "▶", 18f, 0),
+        Builtin("script_prev", AppLang.t("خط قبلی", "Previous line"), AppLang.t("خط قبل", "Previous line"), "◀", 18f, 0),
+        Builtin("undo", AppLang.t("واگردانی (Undo)", "Undo"), AppLang.t("واگرد", "Undo"), null, 0f, R.drawable.ic_sc_undo),
+        Builtin("redo", AppLang.t("تکرار (Redo)", "Redo"), AppLang.t("تکرار", "Redo"), null, 0f, R.drawable.ic_sc_redo),
+        Builtin("copy", AppLang.t("کپی", "Copy"), AppLang.t("کپی", "Copy"), null, 0f, R.drawable.ic_sc_copy),
+        Builtin("cut", AppLang.t("برش (Cut)", "Cut"), AppLang.t("برش", "Cut"), null, 0f, R.drawable.ic_sc_cut),
+        Builtin("paste", AppLang.t("چسباندن (Paste)", "Paste"), AppLang.t("چسباندن", "Paste"), null, 0f, R.drawable.ic_sc_paste),
+        Builtin("clipboard", AppLang.t("تاریخچهٔ کلیپ‌بورد", "Clipboard history"), AppLang.t("کلیپ‌بورد", "Clipboard"), null, 0f, R.drawable.ic_sc_clipboard),
+        Builtin("clear", AppLang.t("پاک کردن همهٔ متن", "Clear all text"), AppLang.t("پاک", "Clear"), null, 0f, R.drawable.ic_sc_clear),
+        Builtin("select_all", AppLang.t("انتخاب همه", "Select all"), AppLang.t("همه", "All"), null, 0f, R.drawable.ic_sc_select_all),
+        Builtin("cursor_start", AppLang.t("رفتن به ابتدای متن", "Go to the start of the text"), AppLang.t("ابتدا", "Start"), null, 0f, R.drawable.ic_sc_cursor_start),
+        Builtin("cursor_end", AppLang.t("رفتن به انتهای متن", "Go to the end of the text"), AppLang.t("انتها", "End"), null, 0f, R.drawable.ic_sc_cursor_end),
         // همان «تراز متن» تنظیمات متن با چهار گزینه (راست / وسط / چپ / دوطرفه)
-        Builtin("text_align", "تراز متن (راست / وسط / چپ / دوطرفه)", "تراز", null, 0f, R.drawable.ic_sc_text_align),
-        Builtin("apply_menu_look", "اعمال ظاهر منو روی متن (کادر اصلی)", "ظاهر منو", null, 0f, R.drawable.ic_sc_menu_look),
+        Builtin("text_align", AppLang.t("تراز متن (راست / وسط / چپ / دوطرفه)", "Text alignment (right / center / left / justify)"), AppLang.t("تراز", "Align"), null, 0f, R.drawable.ic_sc_text_align),
+        Builtin("apply_menu_look", AppLang.t("اعمال ظاهر منو روی متن (کادر اصلی)", "Apply the menu look to text (main box)"), AppLang.t("ظاهر منو", "Menu look"), null, 0f, R.drawable.ic_sc_menu_look),
         // دکمه‌ها و گزینه‌های صفحهٔ اصلی که تا پیش از این میانبر نبودند
-        Builtin("export_pdf", "ذخیره PDF (صفحهٔ اصلی)", "PDF", null, 0f, R.drawable.ic_btn_pdf),
-        Builtin("export_image", "ذخیره عکس (صفحهٔ اصلی)", "عکس", null, 0f, R.drawable.ic_btn_image),
-        Builtin("toggle_app_keyboard", "باز / بستن کیبورد اپلیکیشن (صفحهٔ اصلی)", "کیبورد اپ", null, 0f, 0),
-        Builtin("toggle_system_keyboard", "باز / بستن کیبورد گوشی (صفحهٔ اصلی)", "کیبورد گوشی", null, 0f, 0),
-        Builtin("toggle_book_rules", "روشن/خاموش: اعمال قوانین خط پهلوی کتابی (صفحهٔ اصلی)", "قوانین پهلوی", null, 0f, 0),
-        Builtin("toggle_book_alt", "روشن/خاموش: استفاده از حروف جایگزین پهلوی کتابی (صفحهٔ اصلی)", "حروف جایگزین", null, 0f, 0)
+        Builtin("export_pdf", AppLang.t("ذخیره PDF (صفحهٔ اصلی)", "Save PDF (main screen)"), "PDF", null, 0f, R.drawable.ic_btn_pdf),
+        Builtin("export_image", AppLang.t("ذخیره عکس (صفحهٔ اصلی)", "Save image (main screen)"), AppLang.t("عکس", "Image"), null, 0f, R.drawable.ic_btn_image),
+        Builtin("toggle_app_keyboard", AppLang.t("باز / بستن کیبورد اپلیکیشن (صفحهٔ اصلی)", "Open / close the app keyboard (main screen)"), AppLang.t("کیبورد اپ", "App keyboard"), null, 0f, 0),
+        Builtin("toggle_system_keyboard", AppLang.t("باز / بستن کیبورد گوشی (صفحهٔ اصلی)", "Open / close the phone keyboard (main screen)"), AppLang.t("کیبورد گوشی", "Phone keyboard"), null, 0f, 0),
+        Builtin("toggle_book_rules", AppLang.t("روشن/خاموش: اعمال قوانین خط پهلوی کتابی (صفحهٔ اصلی)", "On/Off: apply Book Pahlavi script rules (main screen)"), AppLang.t("قوانین پهلوی", "Pahlavi rules"), null, 0f, 0),
+        Builtin("toggle_book_alt", AppLang.t("روشن/خاموش: استفاده از حروف جایگزین پهلوی کتابی (صفحهٔ اصلی)", "On/Off: use Book Pahlavi alternative letters (main screen)"), AppLang.t("حروف جایگزین", "Alt. letters"), null, 0f, 0)
     ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.glyph ?: it.text, it.glyphSp, 0) }
 
     /** این دو آیتم منو با میانبرهای «واگردانی» و «تکرار» یکی‌اند و در فهرست انتخاب تکراری نشان داده نمی‌شوند. */
@@ -577,13 +577,13 @@ object EditActions {
         val hasSelection = r > l
         val text = if (hasSelection) e.text.subSequence(l, r).toString() else e.text.toString()
         if (text.isEmpty()) {
-            Toast.makeText(ctx, "متنی برای کپی وجود ندارد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, AppLang.t("متنی برای کپی وجود ندارد", "There is no text to copy"), Toast.LENGTH_SHORT).show()
             return
         }
         put(ctx, text)
         Toast.makeText(
             ctx,
-            if (hasSelection) "کپی شد" else "کل متن کپی شد",
+            if (hasSelection) AppLang.t("کپی شد", "Copied") else AppLang.t("کل متن کپی شد", "The whole text was copied"),
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -592,7 +592,7 @@ object EditActions {
     fun cut(ctx: Context, e: EditText) {
         val (l, r) = selection(e)
         if (r <= l) {
-            Toast.makeText(ctx, "ابتدا بخشی از متن را انتخاب کنید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, AppLang.t("ابتدا بخشی از متن را انتخاب کنید", "First select part of the text"), Toast.LENGTH_SHORT).show()
             return
         }
         put(ctx, e.text.subSequence(l, r).toString())
@@ -651,7 +651,7 @@ object EditActions {
     fun paste(ctx: Context, e: EditText) {
         val text = clipboardText(ctx)
         if (text == null) {
-            Toast.makeText(ctx, "چیزی برای چسباندن در کلیپ‌بورد نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, AppLang.t("چیزی برای چسباندن در کلیپ‌بورد نیست", "There is nothing on the clipboard to paste"), Toast.LENGTH_SHORT).show()
             return
         }
         ClipboardHistory.record(ctx, text)

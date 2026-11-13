@@ -29,6 +29,7 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.withContext
+import com.example.persianfontkeyboard.AppLang
 
 /** اجرای امن: خطا را در Result برمی‌گرداند ولی لغو coroutine را قورت نمی‌دهد. */
 suspend fun <T> runSafely(block: suspend () -> T): Result<T> =
@@ -42,33 +43,33 @@ suspend fun <T> runSafely(block: suspend () -> T): Result<T> =
 
 /** پیام فارسی قابل‌فهم برای خطاهای Firebase. */
 fun friendlyError(e: Throwable): String = when {
-    e is FirebaseNetworkException -> "اتصال اینترنت برقرار نیست."
+    e is FirebaseNetworkException -> AppLang.t("اتصال اینترنت برقرار نیست.", "There is no internet connection.")
     e is FirebaseAuthException -> when (e.errorCode) {
-        "ERROR_INVALID_EMAIL" -> "قالب ایمیل درست نیست."
-        "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "ایمیل یا گذرواژه درست نیست."
-        "ERROR_USER_NOT_FOUND" -> "حسابی با این ایمیل پیدا نشد."
-        "ERROR_EMAIL_ALREADY_IN_USE" -> "این ایمیل قبلاً ثبت‌نام کرده است."
-        "ERROR_WEAK_PASSWORD" -> "گذرواژه باید دست‌کم ۶ نویسه باشد."
-        "ERROR_USER_DISABLED" -> "این حساب غیرفعال شده است."
-        "ERROR_TOO_MANY_REQUESTS" -> "تلاش‌های زیاد؛ کمی بعد دوباره امتحان کنید."
-        "ERROR_REQUIRES_RECENT_LOGIN" -> "برای این کار باید دوباره وارد شوید."
+        "ERROR_INVALID_EMAIL" -> AppLang.t("قالب ایمیل درست نیست.", "The email format isn't correct.")
+        "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> AppLang.t("ایمیل یا گذرواژه درست نیست.", "The email or password isn't correct.")
+        "ERROR_USER_NOT_FOUND" -> AppLang.t("حسابی با این ایمیل پیدا نشد.", "No account was found with this email.")
+        "ERROR_EMAIL_ALREADY_IN_USE" -> AppLang.t("این ایمیل قبلاً ثبت‌نام کرده است.", "This email has already been registered.")
+        "ERROR_WEAK_PASSWORD" -> AppLang.t("گذرواژه باید دست‌کم ۶ نویسه باشد.", "The password must be at least 6 characters.")
+        "ERROR_USER_DISABLED" -> AppLang.t("این حساب غیرفعال شده است.", "This account has been disabled.")
+        "ERROR_TOO_MANY_REQUESTS" -> AppLang.t("تلاش‌های زیاد؛ کمی بعد دوباره امتحان کنید.", "Too many attempts; try again a little later.")
+        "ERROR_REQUIRES_RECENT_LOGIN" -> AppLang.t("برای این کار باید دوباره وارد شوید.", "You need to sign in again for this.")
         "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" ->
-            "با این ایمیل قبلاً به روش دیگری ثبت‌نام شده؛ با ایمیل و گذرواژه وارد شوید."
-        else -> "خطای احراز هویت: ${e.errorCode}"
+            AppLang.t("با این ایمیل قبلاً به روش دیگری ثبت‌نام شده؛ با ایمیل و گذرواژه وارد شوید.", "This email was registered another way before; sign in with email and password.")
+        else -> AppLang.t("خطای احراز هویت: ${e.errorCode}", "Authentication error: ${e.errorCode}")
     }
     e is ApiException -> when (e.statusCode) {
-        12501 -> "ورود با گوگل لغو شد."
-        10 -> "پیکربندی ورود با گوگل کامل نیست (اثرانگشت SHA-1 را در Firebase ثبت و google-services.json را دوباره دانلود کنید)."
-        7 -> "اتصال اینترنت برقرار نیست."
-        else -> "خطای ورود با گوگل (کد ${e.statusCode})"
+        12501 -> AppLang.t("ورود با گوگل لغو شد.", "Google sign-in was canceled.")
+        10 -> AppLang.t("پیکربندی ورود با گوگل کامل نیست (اثرانگشت SHA-1 را در Firebase ثبت و google-services.json را دوباره دانلود کنید).", "Google sign-in configuration isn't complete (register the SHA-1 fingerprint in Firebase and download google-services.json again).")
+        7 -> AppLang.t("اتصال اینترنت برقرار نیست.", "There is no internet connection.")
+        else -> AppLang.t("خطای ورود با گوگل (کد ${e.statusCode})", "Google sign-in error (code ${e.statusCode})")
     }
     e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-        "دسترسی مجاز نیست. (قوانین Firestore را منتشر کرده‌اید؟)"
+        AppLang.t("دسترسی مجاز نیست. (قوانین Firestore را منتشر کرده‌اید؟)", "Access isn't allowed. (Have you published the Firestore rules?)")
     e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
-        "ایندکس Firestore ساخته نشده؛ فایل firestore.indexes.json را منتشر کنید."
+        AppLang.t("ایندکس Firestore ساخته نشده؛ فایل firestore.indexes.json را منتشر کنید.", "The Firestore index hasn't been built; publish the firestore.indexes.json file.")
     e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE ->
-        "سرور در دسترس نیست؛ اینترنت را بررسی کنید."
-    else -> e.message ?: "خطای نامشخص"
+        AppLang.t("سرور در دسترس نیست؛ اینترنت را بررسی کنید.", "The server isn't reachable; check the internet.")
+    else -> e.message ?: AppLang.t("خطای نامشخص", "Unknown error")
 }
 
 object AuthRepository {
@@ -171,10 +172,10 @@ object AuthRepository {
 
     /** ورود به Firebase با حساب گوگل؛ اگر سند users/{uid} نبود، می‌سازد. */
     suspend fun signInWithGoogle(account: GoogleSignInAccount): FirebaseUser {
-        val idToken = account.idToken ?: throw IllegalStateException("توکن گوگل دریافت نشد؛ دوباره امتحان کنید.")
+        val idToken = account.idToken ?: throw IllegalStateException(AppLang.t("توکن گوگل دریافت نشد؛ دوباره امتحان کنید.", "The Google token wasn't received; try again."))
         val credential = GoogleAuthProvider.getCredential(idToken, null)
         val result = auth().signInWithCredential(credential).await()
-        val user = result.user ?: throw IllegalStateException("ورود با گوگل ناموفق بود.")
+        val user = result.user ?: throw IllegalStateException(AppLang.t("ورود با گوگل ناموفق بود.", "Google sign-in failed."))
         adminCache = null
         roleCache = null
         enforceAccountState(null)   // قبل از ensureUserDoc تا سند حذف‌شده دوباره ساخته نشود
@@ -292,9 +293,9 @@ object AuthRepository {
      */
     suspend fun sendEmailVerification() {
         val user = auth().currentUser
-            ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+            ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val email = user.email
-            ?: throw IllegalStateException("ایمیلی ثبت نشده است.")
+            ?: throw IllegalStateException(AppLang.t("ایمیلی ثبت نشده است.", "No email is registered."))
         try {
             EmailServer.sendVerifyEmail(email)
         } catch (e: Exception) {
@@ -332,9 +333,9 @@ object AuthRepository {
                 val err = (conn.errorStream ?: conn.inputStream)
                     ?.bufferedReader()?.use { it.readText() }
                 val msg = try {
-                    org.json.JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+                    org.json.JSONObject(err ?: "").optString("error").ifBlank { AppLang.t("خطای سرور (کد $code)", "Server error (code $code)") }
                 } catch (_: Exception) {
-                    "خطای سرور (کد $code)"
+                    AppLang.t("خطای سرور (کد $code)", "Server error (code $code)")
                 }
                 throw IllegalStateException(msg)
             } finally {
@@ -391,7 +392,7 @@ object AuthRepository {
             AccountState.OK -> Unit
             AccountState.DISABLED -> {
                 if (context != null) logout(context) else { auth().signOut(); adminCache = null; roleCache = null }
-                throw IllegalStateException("این حساب توسط ادمین غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.")
+                throw IllegalStateException(AppLang.t("این حساب توسط ادمین غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.", "This account has been disabled by the admin. Contact support for follow-up."))
             }
             AccountState.DELETED -> {
                 val uid = auth().currentUser?.uid
@@ -401,7 +402,7 @@ object AuthRepository {
                 auth().signOut()
                 adminCache = null
                 roleCache = null
-                throw IllegalStateException("این حساب توسط ادمین حذف شده است.")
+                throw IllegalStateException(AppLang.t("این حساب توسط ادمین حذف شده است.", "This account has been deleted by the admin."))
             }
         }
     }
@@ -563,7 +564,7 @@ object DictionaryRemote {
 
     /** تغییر دسته‌جمعی چند فیلد روی چند واژه (فقط ادمین؛ قوانین Firestore بررسی می‌کنند). */
     suspend fun bulkUpdate(docIds: List<String>, fields: Map<String, Any>) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         for (chunk in docIds.chunked(400)) {
             val batch = db().batch()
             for (id in chunk) {
@@ -581,7 +582,7 @@ object DictionaryRemote {
      * وضعیت و سازنده تغییر نمی‌کنند.
      */
     suspend fun updateWord(docId: String, w: WordEntity) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         db().collection(WORDS).document(docId).update(
             hashMapOf<String, Any>(
                 "term" to w.term, "farsi" to w.farsi, "english" to w.english, "phonetic" to w.phonetic,
@@ -601,7 +602,7 @@ object DictionaryRemote {
 
     /** ارسال واژه؛ کاربر عادی → pending، ادمین → approved. وضعیت نهایی را برمی‌گرداند. */
     suspend fun submitWord(w: WordEntity, admin: Boolean, target: String = ""): String {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val trusted = admin || AuthRepository.role() == "contributor"
         val status = if (trusted) "approved" else "pending"
         // شناسهٔ سند = شناسهٔ واژه؛ پس ارسال دوباره (از صف آفلاین) هیچ‌وقت تکراری نمی‌سازد.
@@ -611,7 +612,7 @@ object DictionaryRemote {
             ref.set(toMap(w, status, user.uid, target)).await()
             true
         }
-        if (ok == null) throw IOException("اتصال اینترنت ضعیف یا قطع است.")
+        if (ok == null) throw IOException(AppLang.t("اتصال اینترنت ضعیف یا قطع است.", "The internet connection is weak or lost."))
         if (trusted) runCatching { Leaderboard.bump(user.uid, AuthRepository.displayName()) }
         return status
     }
@@ -625,7 +626,7 @@ object DictionaryRemote {
 
     /** واژه‌های ارسال‌شدهٔ کاربر فعلی (تازه‌ترین اول). */
     suspend fun mine(limit: Long = 100): List<MineWord> {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val snap = db().collection(WORDS).whereEqualTo("contributorId", uid).limit(limit).get().await()
         return snap.documents.mapNotNull { d ->
             fromDoc(d)?.let {
@@ -649,7 +650,7 @@ object DictionaryRemote {
     }
 
     suspend fun setStatus(docId: String, status: String, reason: String = "", contributorId: String = "") {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         db().collection(WORDS).document(docId).update(
             mapOf<String, Any>(
                 "status" to status,
@@ -672,13 +673,13 @@ object DictionaryRemote {
                 if (status == "approved") {
                     NotificationRepository.create(
                         contributorId, NotificationRepository.TYPE_WORD_REVIEW,
-                        "واژهٔ شما تأیید شد", "واژهٔ «$term» تأیید و منتشر شد.", docId
+                        AppLang.t("واژهٔ شما تأیید شد", "Your word was approved"), AppLang.t("واژهٔ «$term» تأیید و منتشر شد.", "The word “$term” was approved and published."), docId
                     )
                 } else {
                     NotificationRepository.create(
                         contributorId, NotificationRepository.TYPE_WORD_REVIEW,
-                        "واژهٔ شما رد شد",
-                        "واژهٔ «$term» رد شد." + if (reason.isNotBlank()) " دلیل: $reason" else "",
+                        AppLang.t("واژهٔ شما رد شد", "Your word was rejected"),
+                        AppLang.t("واژهٔ «$term» رد شد.", "The word “$term” was rejected.") + if (reason.isNotBlank()) AppLang.t(" دلیل: $reason", " Reason: $reason") else "",
                         ""
                     )
                 }
@@ -693,7 +694,7 @@ object DictionaryRemote {
     }
 
     suspend fun report(wordDocId: String, reason: String) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         db().collection("reports").add(
             hashMapOf<String, Any>(
                 "wordId" to wordDocId,

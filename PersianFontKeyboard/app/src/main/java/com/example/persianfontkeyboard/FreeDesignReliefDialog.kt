@@ -52,15 +52,15 @@ class FreeDesignReliefDialog(
         }
 
         root.addView(SwitchCompat(activity).apply {
-            text = "سه‌بعدی‌کردن قلم‌ها"
+            text = AppLang.t("سه‌بعدی‌کردن قلم‌ها", "3D-ify pens")
             textSize = 15f
             setTextColor(txt())
             isChecked = enabled
             setOnCheckedChangeListener { _, on -> enabled = on; renderPreview() }
         })
         root.addView(TextView(activity).apply {
-            text = "روشن: ضربه‌های تازه با برجستگی و ضخامت کشیده می‌شوند و مثل یک ورق با ابزار چرخش لمسی می‌چرخند " +
-                "(قلم ثابت، متحرک و سه‌بعدی). خاموش: همان حالت فعلی قلم‌ها. ضربه‌های قبلی تغییر نمی‌کنند، مگر با دکمه‌های پایین."
+            text = AppLang.t("روشن: ضربه‌های تازه با برجستگی و ضخامت کشیده می‌شوند و مثل یک ورق با ابزار چرخش لمسی می‌چرخند ", "On: new strokes are drawn with relief and thickness and rotate like a sheet with the touch rotation tool ") +
+                AppLang.t("(قلم ثابت، متحرک و سه‌بعدی). خاموش: همان حالت فعلی قلم‌ها. ضربه‌های قبلی تغییر نمی‌کنند، مگر با دکمه‌های پایین.", "(fixed, animated and 3D pens). Off: the current pen behavior. Earlier strokes don't change, except with the buttons below.")
             textSize = 11f
             setTextColor(sub())
             setPadding(0, dp(2), 0, dp(8))
@@ -72,48 +72,48 @@ class FreeDesignReliefDialog(
         }
         root.addView(preview, LinearLayout.LayoutParams(-1, dp(110)))
 
-        root.addView(section("برجستگی و ضخامت"))
-        slider(root, "برجستگی (باد‌شدگی)", 0, 100, spec.inflatePct, { "${faCount(it)}٪" }) { spec = spec.copy(inflatePct = it) }
-        slider(root, "گردی و نرمی", 0, 100, spec.roundPct, { "${faCount(it)}٪" }) { spec = spec.copy(roundPct = it) }
-        slider(root, "ضخامت", 0, 100, spec.depthPct, { if (it == 0) "بدون ضخامت" else "${faCount(it)}٪" }) { spec = spec.copy(depthPct = it) }
+        root.addView(section(AppLang.t("برجستگی و ضخامت", "Relief and thickness")))
+        slider(root, AppLang.t("برجستگی (باد‌شدگی)", "Relief (puffiness)"), 0, 100, spec.inflatePct, { AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(inflatePct = it) }
+        slider(root, AppLang.t("گردی و نرمی", "Roundness and softness"), 0, 100, spec.roundPct, { AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(roundPct = it) }
+        slider(root, AppLang.t("ضخامت", "Thickness"), 0, 100, spec.depthPct, { if (it == 0) AppLang.t("بدون ضخامت", "No thickness") else AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(depthPct = it) }
 
-        root.addView(section("نور و سایه"))
-        slider(root, "جهت نور", 0, 359, spec.lightDeg, { "${faCount(it)}°" }) { spec = spec.copy(lightDeg = it) }
-        slider(root, "براقی", 0, 100, spec.glossPct, { "${faCount(it)}٪" }) { spec = spec.copy(glossPct = it) }
-        slider(root, "سایهٔ زمین", 0, 100, spec.shadowPct, { if (it == 0) "بدون سایه" else "${faCount(it)}٪" }) { spec = spec.copy(shadowPct = it) }
+        root.addView(section(AppLang.t("نور و سایه", "Light and shadow")))
+        slider(root, AppLang.t("جهت نور", "Light direction"), 0, 359, spec.lightDeg, { "${faCount(it)}°" }) { spec = spec.copy(lightDeg = it) }
+        slider(root, AppLang.t("براقی", "Glossiness"), 0, 100, spec.glossPct, { AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(glossPct = it) }
+        slider(root, AppLang.t("سایهٔ زمین", "Ground shadow"), 0, 100, spec.shadowPct, { if (it == 0) AppLang.t("بدون سایه", "No shadow") else AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(shadowPct = it) }
 
-        root.addView(section("روی ضربه‌های موجود"))
+        root.addView(section(AppLang.t("روی ضربه‌های موجود", "On existing strokes")))
         root.addView(Button(activity).apply {
-            text = "اعمال روی همهٔ ضربه‌های موجود"
+            text = AppLang.t("اعمال روی همهٔ ضربه‌های موجود", "Apply to all existing strokes")
             setOnClickListener {
                 canvas.applyReliefToAll(spec)
-                Toast.makeText(activity, "روی همهٔ ضربه‌ها اعمال شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("روی همهٔ ضربه‌ها اعمال شد", "Applied to all strokes"), Toast.LENGTH_SHORT).show()
                 onApplied()
             }
         })
         root.addView(Button(activity).apply {
-            text = "برداشتن از همهٔ ضربه‌ها (برگشت به حالت قبل)"
+            text = AppLang.t("برداشتن از همهٔ ضربه‌ها (برگشت به حالت قبل)", "Remove from all strokes (back to the previous state)")
             setOnClickListener {
                 canvas.applyReliefToAll(null)
-                Toast.makeText(activity, "سه‌بعدی‌سازی از همهٔ ضربه‌ها برداشته شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("سه‌بعدی‌سازی از همهٔ ضربه‌ها برداشته شد", "3D-ification was removed from all strokes"), Toast.LENGTH_SHORT).show()
                 onApplied()
             }
         })
         root.addView(TextView(activity).apply {
-            text = "محدودیت: این توهم سه‌بعدی است، نه هندسهٔ واقعی؛ با چرخش زیاد، خط مثل یک ورق دیده می‌شود. " +
-                "روی قلم‌های متحرک و طولانی رندر سنگین‌تر است و کیفیت خودکار محدود می‌شود. " +
-                "قلم‌های سه‌بعدیِ مش‌دار چرخش را همان‌طور که بودند حفظ می‌کنند و فقط برجستگی و ضخامت می‌گیرند."
+            text = AppLang.t("محدودیت: این توهم سه‌بعدی است، نه هندسهٔ واقعی؛ با چرخش زیاد، خط مثل یک ورق دیده می‌شود. ", "Limitation: this is a 3D illusion, not real geometry; with a lot of rotation the line looks like a sheet. ") +
+                AppLang.t("روی قلم‌های متحرک و طولانی رندر سنگین‌تر است و کیفیت خودکار محدود می‌شود. ", "Rendering is heavier on long animated pens and the automatic quality is limited. ") +
+                AppLang.t("قلم‌های سه‌بعدیِ مش‌دار چرخش را همان‌طور که بودند حفظ می‌کنند و فقط برجستگی و ضخامت می‌گیرند.", "Meshed 3D pens keep their rotation as they were and only get relief and thickness.")
             textSize = 11f
             setTextColor(sub())
             setPadding(0, dp(8), 0, 0)
         })
 
         val d = AlertDialog.Builder(activity)
-            .setTitle("سه‌بعدی‌سازی قلم‌ها")
+            .setTitle(AppLang.t("سه‌بعدی‌سازی قلم‌ها", "3D-ification of pens"))
             .setView(ScrollView(activity).apply { addView(root) })
-            .setPositiveButton("اعمال") { _, _ -> commit() }
-            .setNeutralButton("تنظیم مجدد", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ -> commit() }
+            .setNeutralButton(AppLang.t("تنظیم مجدد", "Reset"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         dialog = d
         d.showStyled()

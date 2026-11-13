@@ -28,12 +28,12 @@ object FreeDesignExporter {
                     bitmap.compress(fmt, 90, out)
                 }
             }
-            if (!ok) throw IllegalStateException("فشرده‌سازی تصویر ناموفق بود")
+            if (!ok) throw IllegalStateException(AppLang.t("فشرده‌سازی تصویر ناموفق بود", "Compressing the image failed"))
         }
     }
 
     fun saveAnimatedGif(frames: List<Bitmap>, fps: Int, file: File) {
-        if (frames.isEmpty()) throw IllegalStateException("فریمی برای ذخیره نیست")
+        if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی برای ذخیره نیست", "There is no frame to save"))
         val w = frames[0].width
         val h = frames[0].height
         val enc = FreeDesignGifEncoder()
@@ -53,7 +53,7 @@ object FreeDesignExporter {
         file: File,
         format: AnimFormat
     ) {
-        if (frames.isEmpty()) throw IllegalStateException("فریمی برای ذخیره نیست")
+        if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی برای ذخیره نیست", "There is no frame to save"))
         val tmp = File(context.cacheDir, "free_design_frames_${System.currentTimeMillis()}")
         tmp.mkdirs()
         try {
@@ -81,7 +81,7 @@ object FreeDesignExporter {
                     saveMp4(frames, fps, file)
                 } else {
                     android.util.Log.w("FreeDesignExporter", session.failStackTrace ?: "ffmpeg failed")
-                    throw IllegalStateException("ساخت فایل متحرک ناموفق بود؛ قالب دیگری را امتحان کنید")
+                    throw IllegalStateException(AppLang.t("ساخت فایل متحرک ناموفق بود؛ قالب دیگری را امتحان کنید", "Creating the animated file failed; try another format"))
                 }
             }
         } finally {
@@ -96,7 +96,7 @@ object FreeDesignExporter {
 
     /** پشتیبان MP4 بدون FFmpeg (کدک سخت‌افزاری). */
     fun saveMp4(frames: List<Bitmap>, fps: Int, file: File) {
-        if (frames.isEmpty()) throw IllegalStateException("فریمی برای ذخیره نیست")
+        if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی برای ذخیره نیست", "There is no frame to save"))
         val w = frames[0].width and 1.inv()
         val h = frames[0].height and 1.inv()
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {

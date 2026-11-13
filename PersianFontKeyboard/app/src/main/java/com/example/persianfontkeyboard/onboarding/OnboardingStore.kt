@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.onboarding
 
 import android.content.Context
+import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.R
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -63,7 +64,10 @@ object OnboardingStore {
     private const val DIR = "onboarding"
 
     /** مسیر نسخهٔ داخلی در assets؛ همان فایلی که CI به مخزن دانلود هم می‌فرستد. */
-    private const val ASSET_PATH = "onboarding/onboarding.json"
+    private const val ASSET_PATH_FA = "onboarding/onboarding.json"
+    private const val ASSET_PATH_EN = "onboarding/onboarding_en.json"
+    private val ASSET_PATH: String
+        get() = if (AppLang.isEnglish) ASSET_PATH_EN else ASSET_PATH_FA
     private const val MAX_TITLE = 80
     const val MAX_TEXT = 1000
     private const val MAX_ICON = 8
@@ -85,7 +89,7 @@ object OnboardingStore {
         menuCache?.let { return it }
         val out = LinkedHashMap<String, String>()
         try {
-            val res = ctx.applicationContext.resources
+            val res = AppLang.wrap(ctx.applicationContext).resources
             val p = res.getXml(R.menu.drawer_menu)
             try {
                 var ev = p.eventType
@@ -232,6 +236,8 @@ object OnboardingStore {
      */
     fun load(ctx: Context): TourFile? {
         val bundled = loadBundled(ctx)
+        // نسخهٔ انگلیسی فقط از فایل داخلی برنامه می‌آید (فایل مخزن فارسی است)
+        if (AppLang.isEnglish) return bundled
         val downloaded = loadDownloaded(ctx)
         return when {
             downloaded == null -> bundled

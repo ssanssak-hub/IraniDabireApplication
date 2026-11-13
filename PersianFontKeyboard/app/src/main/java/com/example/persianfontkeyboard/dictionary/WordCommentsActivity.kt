@@ -27,6 +27,7 @@ import com.example.persianfontkeyboard.TehranTime
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * گفتگوی یک واژه: نظر، پاسخ، لایک، ویرایش و حذف؛ برای همهٔ واژه‌ها
@@ -83,7 +84,7 @@ class WordCommentsActivity : BaseDictActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var kb: AppKeyboardAttach
 
-    override fun screenTitle(): String = "نظرات واژه"
+    override fun screenTitle(): String = AppLang.t("نظرات واژه", "Word comments")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,19 +120,19 @@ class WordCommentsActivity : BaseDictActivity() {
         modeLabel = label("", 12f, bold = true)
         modeBar.addView(modeLabel, LinearLayout.LayoutParams(0, -2, 1f))
         modeBar.addView(
-            label("✕ لغو", 12f, secondary = true).apply { setOnClickListener { clearMode(clearText = true) } },
+            label(AppLang.t("✕ لغو", "✕ Cancel"), 12f, secondary = true).apply { setOnClickListener { clearMode(clearText = true) } },
             LinearLayout.LayoutParams(-2, -2)
         )
         composer.addView(modeBar, lp(0))
 
-        box = input("نظر شما…", 1).apply {
+        box = input(AppLang.t("نظر شما…", "Your comment…"), 1).apply {
             filters = arrayOf(InputFilter.LengthFilter(WordSocial.MAX_LEN))
             minLines = 1
             maxLines = 5
         }
         DictFontPrefs.apply(box, 14f, 16f)
         counter = label("0/${WordSocial.MAX_LEN}", 10.5f, secondary = true)
-        sendBtn = button("ارسال") { submit() }
+        sendBtn = button(AppLang.t("ارسال", "Send")) { submit() }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -153,8 +154,8 @@ class WordCommentsActivity : BaseDictActivity() {
             setBackgroundColor(color(R.attr.appSurface))
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        loginBar.addView(label("برای نوشتن نظر، پاسخ یا لایک باید وارد حساب شوید.", 12f, secondary = true))
-        loginBar.addView(button("ورود / ثبت‌نام") {
+        loginBar.addView(label(AppLang.t("برای نوشتن نظر، پاسخ یا لایک باید وارد حساب شوید.", "To write a comment, reply or like, you must sign in."), 12f, secondary = true))
+        loginBar.addView(button(AppLang.t("ورود / ثبت‌نام", "Sign in / Sign up")) {
             startActivity(Intent(this, AuthActivity::class.java))
         }, lp(6))
         root.addView(composer, LinearLayout.LayoutParams(-1, -2))
@@ -164,7 +165,7 @@ class WordCommentsActivity : BaseDictActivity() {
         kb = AppKeyboardAttach(this, root, listOf(box))
         composer.addView(kb.selector(), lp(4))
 
-        listBox.addView(label("در حال دریافت نظرها…", 12f, secondary = true))
+        listBox.addView(label(AppLang.t("در حال دریافت نظرها…", "Receiving comments…"), 12f, secondary = true))
         resolveThread()
     }
 
@@ -191,7 +192,7 @@ class WordCommentsActivity : BaseDictActivity() {
                 t = th
             }
             if (t == null) {
-                toast("واژه پیدا نشد.")
+                toast(AppLang.t("واژه پیدا نشد.", "The word wasn't found."))
                 finish()
                 return@launch
             }
@@ -232,7 +233,7 @@ class WordCommentsActivity : BaseDictActivity() {
         val w = word
         c.addView(
             TextView(this).apply {
-                text = t.term.ifBlank { "واژه" }
+                text = t.term.ifBlank { AppLang.t("واژه", "Word") }
                 textSize = 26f
                 gravity = Gravity.CENTER
                 setTextColor(textColor())
@@ -247,7 +248,7 @@ class WordCommentsActivity : BaseDictActivity() {
         ).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (meta.isNotBlank()) c.addView(label(meta, 11.5f, secondary = true, center = true), lp(2))
         if (w != null) {
-            c.addView(button("جزئیات کامل واژه", filled = false) {
+            c.addView(button(AppLang.t("جزئیات کامل واژه", "Full word details"), filled = false) {
                 startActivity(
                     Intent(this, WordDetailActivity::class.java).putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id)
                 )
@@ -303,13 +304,13 @@ class WordCommentsActivity : BaseDictActivity() {
         listBox.removeAllViews()
         val list = last
         listBox.addView(
-            label(if (list.isEmpty()) "" else "${list.size} نظر", 12f, bold = true, secondary = true)
+            label(if (list.isEmpty()) "" else AppLang.t("${list.size} نظر", "${list.size} comments"), 12f, bold = true, secondary = true)
                 .apply { if (list.isEmpty()) visibility = View.GONE }
         )
         if (list.isEmpty()) {
             listBox.addView(
                 label(
-                    if (loaded) "هنوز نظری ثبت نشده؛ اولین نفر باشید ✍" else "در حال دریافت نظرها…",
+                    if (loaded) AppLang.t("هنوز نظری ثبت نشده؛ اولین نفر باشید ✍", "No comment has been recorded yet; be the first ✍") else AppLang.t("در حال دریافت نظرها…", "Receiving comments…"),
                     13f, center = true, secondary = true
                 ),
                 lp(24)
@@ -334,7 +335,7 @@ class WordCommentsActivity : BaseDictActivity() {
     }
 
     private fun avatar(name: String, seed: String): TextView = TextView(this).apply {
-        text = name.trim().firstOrNull()?.toString() ?: "؟"
+        text = name.trim().firstOrNull()?.toString() ?: AppLang.t("؟", "?")
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         textSize = 14f
@@ -388,11 +389,11 @@ class WordCommentsActivity : BaseDictActivity() {
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }
             )
         }
-        val meta = listOf(ago(c.at), if (c.editedAt > 0L) "ویرایش‌شده" else "").filter { it.isNotBlank() }.joinToString("  ·  ")
+        val meta = listOf(ago(c.at), if (c.editedAt > 0L) AppLang.t("ویرایش‌شده", "edited") else "").filter { it.isNotBlank() }.joinToString("  ·  ")
         nameRow.addView(label(meta, 10.5f, secondary = true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         col.addView(nameRow)
         if (isReply && !c.replyToName.isNullOrBlank()) {
-            col.addView(label("↩ در پاسخ به ${c.replyToName}", 11f, secondary = true), lp(2))
+            col.addView(label(AppLang.t("↩ در پاسخ به ${c.replyToName}", "↩ In reply to ${c.replyToName}"), 11f, secondary = true), lp(2))
         }
         col.addView(label(c.text, 13.5f).apply { DictFontPrefs.apply(this, 13.5f, 15f) }, lp(4))
 
@@ -400,19 +401,19 @@ class WordCommentsActivity : BaseDictActivity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val m = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
         actions.addView(chip("👍 ${c.likeCount}", liked) { toggleLike(c) }, m)
-        actions.addView(chip("↩ پاسخ") { startReply(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        actions.addView(chip(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         if (mine) {
-            actions.addView(chip("✏️ ویرایش") { startEdit(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+            actions.addView(chip(AppLang.t("✏️ ویرایش", "✏️ Edit")) { startEdit(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         }
         if (mine || admin) {
-            actions.addView(chip("🗑 حذف") { confirmDelete(c) }, LinearLayout.LayoutParams(-2, -2))
+            actions.addView(chip(AppLang.t("🗑 حذف", "🗑 Delete")) { confirmDelete(c) }, LinearLayout.LayoutParams(-2, -2))
         }
         col.addView(actions, lp(8))
         card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         card.setOnLongClickListener {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("comment", c.text))
-            toast("متن نظر کپی شد")
+            toast(AppLang.t("متن نظر کپی شد", "Comment text copied"))
             true
         }
         return card
@@ -426,7 +427,7 @@ class WordCommentsActivity : BaseDictActivity() {
     }
 
     private fun toggleLike(c: WordComment) {
-        if (!requireLogin("برای لایک‌کردن باید وارد حساب شوید.")) return
+        if (!requireLogin(AppLang.t("برای لایک‌کردن باید وارد حساب شوید.", "To like you must sign in."))) return
         val t = thread ?: return
         val was = likedCache[c.id] == true
         likedCache[c.id] = !was
@@ -443,14 +444,14 @@ class WordCommentsActivity : BaseDictActivity() {
     }
 
     private fun startReply(c: WordComment) {
-        if (!requireLogin("برای پاسخ‌دادن باید وارد حساب شوید.")) return
+        if (!requireLogin(AppLang.t("برای پاسخ‌دادن باید وارد حساب شوید.", "To reply you must sign in."))) return
         if (editTarget != null) box.setText("")
         editTarget = null
         replyTarget = c
-        modeLabel.text = "↩ در پاسخ به ${c.author}"
+        modeLabel.text = AppLang.t("↩ در پاسخ به ${c.author}", "↩ In reply to ${c.author}")
         modeBar.visibility = View.VISIBLE
-        sendBtn.text = "ارسال پاسخ"
-        box.hint = "پاسخ شما…"
+        sendBtn.text = AppLang.t("ارسال پاسخ", "Send reply")
+        box.hint = AppLang.t("پاسخ شما…", "Your reply…")
         focusBox()
         renderList()
     }
@@ -458,10 +459,10 @@ class WordCommentsActivity : BaseDictActivity() {
     private fun startEdit(c: WordComment) {
         replyTarget = null
         editTarget = c
-        modeLabel.text = "✏️ ویرایش نظر شما"
+        modeLabel.text = AppLang.t("✏️ ویرایش نظر شما", "✏️ Edit your comment")
         modeBar.visibility = View.VISIBLE
-        sendBtn.text = "ذخیره ویرایش"
-        box.hint = "متن جدید نظر…"
+        sendBtn.text = AppLang.t("ذخیره ویرایش", "Save edit")
+        box.hint = AppLang.t("متن جدید نظر…", "New comment text…")
         box.setText(c.text)
         box.setSelection(box.text.length)
         focusBox()
@@ -486,8 +487,8 @@ class WordCommentsActivity : BaseDictActivity() {
         replyTarget = null
         editTarget = null
         modeBar.visibility = View.GONE
-        sendBtn.text = "ارسال"
-        box.hint = "نظر شما…"
+        sendBtn.text = AppLang.t("ارسال", "Send")
+        box.hint = AppLang.t("نظر شما…", "Your comment…")
         if (clearText && wasEdit) box.setText("")
         renderList()
     }
@@ -496,10 +497,10 @@ class WordCommentsActivity : BaseDictActivity() {
         val t = thread ?: return
         val text = box.text.toString().trim()
         if (text.isEmpty()) return
-        if (!requireLogin("برای ارسال نظر باید وارد حساب شوید.")) return
+        if (!requireLogin(AppLang.t("برای ارسال نظر باید وارد حساب شوید.", "To send a comment you must sign in."))) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastSentAt < 3_000L) {
-            toast("کمی صبر کنید و دوباره بفرستید.")
+            toast(AppLang.t("کمی صبر کنید و دوباره بفرستید.", "Wait a moment and send again."))
             return
         }
         lastSentAt = now
@@ -526,7 +527,7 @@ class WordCommentsActivity : BaseDictActivity() {
                     )
                 }
             }.onSuccess {
-                if (edit != null) toast("نظر ویرایش شد.")
+                if (edit != null) toast(AppLang.t("نظر ویرایش شد.", "The comment was edited."))
             }.onFailure {
                 if (box.text.isNullOrEmpty()) box.setText(text)
                 toast(friendlyError(it))
@@ -537,15 +538,15 @@ class WordCommentsActivity : BaseDictActivity() {
     private fun confirmDelete(c: WordComment) {
         val t = thread ?: return
         AlertDialog.Builder(this)
-            .setMessage("این نظر حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
+            .setMessage(AppLang.t("این نظر حذف شود؟", "Delete this comment?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { WordSocial.deleteComment(t, c.id) }
                         .onSuccess { if (editTarget?.id == c.id) clearMode(clearText = true) }
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -554,10 +555,10 @@ class WordCommentsActivity : BaseDictActivity() {
         if (ms <= 0L) return ""
         val m = (System.currentTimeMillis() - ms) / 60_000L
         return when {
-            m < 1 -> "اکنون"
-            m < 60 -> "$m دقیقه پیش"
-            m < 1440 -> "${m / 60} ساعت پیش"
-            m < 43_200 -> "${m / 1440} روز پیش"
+            m < 1 -> AppLang.t("اکنون", "Now")
+            m < 60 -> AppLang.t("$m دقیقه پیش", "$m minutes ago")
+            m < 1440 -> AppLang.t("${m / 60} ساعت پیش", "${m / 60} hours ago")
+            m < 43_200 -> AppLang.t("${m / 1440} روز پیش", "${m / 1440} days ago")
             else -> TehranTime.jalaliDate(ms)
         }
     }

@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import com.example.persianfontkeyboard.AppLang
 
 /** یک پیام مستقیم کاربر به ادمین (adminMessages/{id}). status: open | replied */
 data class AdminMessage(
@@ -52,9 +53,9 @@ object AdminMessages {
      * و خودش با برقراری اینترنت می‌فرستد (دوباره نفرستید).
      */
     suspend fun send(text: String): Boolean {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(1000)
-        if (clean.isEmpty()) throw IllegalArgumentException("متن پیام خالی است.")
+        if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("متن پیام خالی است.", "The message text is empty."))
         val task = col().add(
             hashMapOf<String, Any>(
                 "fromUid" to user.uid,
@@ -71,7 +72,7 @@ object AdminMessages {
 
     /** پیام‌های ارسالیِ خودِ کاربر (تازه‌ترین اول؛ مرتب‌سازی سمت کلاینت تا ایندکس ترکیبی لازم نشود). */
     suspend fun mine(): List<AdminMessage> {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val snap = col().whereEqualTo("fromUid", uid).limit(100).get().await()
         return snap.documents.map { parse(it) }.sortedByDescending { it.createdAt }
     }
@@ -84,9 +85,9 @@ object AdminMessages {
 
     /** پاسخ ادمین؛ به فرستنده هم در صندوق ورودی اعلان می‌رود. */
     suspend fun reply(id: String, text: String) {
-        val admin = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val admin = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(1000)
-        if (clean.isEmpty()) throw IllegalArgumentException("متن پاسخ خالی است.")
+        if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("متن پاسخ خالی است.", "The reply text is empty."))
         val ref = col().document(id)
         val toUid = ref.get().await().getString("fromUid").orEmpty()
         ref.update(
@@ -101,7 +102,7 @@ object AdminMessages {
             runCatching {
                 NotificationRepository.create(
                     toUid, NotificationRepository.TYPE_ADMIN_REPLY,
-                    "ادمین به پیام شما پاسخ داد", clean, id
+                    AppLang.t("ادمین به پیام شما پاسخ داد", "The admin replied to your message"), clean, id
                 )
             }
         }
@@ -134,7 +135,7 @@ object AdminMessages {
 
     /** حذف همهٔ پیام‌هایی که خودِ کاربر به ادمین فرستاده. */
     suspend fun deleteAllMine(): Int {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         return deleteWhile { col().whereEqualTo("fromUid", uid).limit(BATCH.toLong()) }
     }
 

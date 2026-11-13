@@ -8,7 +8,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="نوع درخواست:"
+        android:text="@string/dialog_feedback_text"
         android:textSize="14sp"
         android:textStyle="bold"
         android:textColor="?attr/appPrimary"
@@ -24,27 +24,27 @@
             android:id="@+id/radioSuggestion"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="پیشنهاد"
+            android:text="@string/dialog_feedback_radio_suggestion"
             android:checked="true"/>
 
         <RadioButton
             android:id="@+id/radioComplaint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="انتقاد"/>
+            android:text="@string/dialog_feedback_radio_complaint"/>
 
         <RadioButton
             android:id="@+id/radioBug"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="اعلام مشکل / باگ"/>
+            android:text="@string/dialog_feedback_radio_bug"/>
 
     </RadioGroup>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="متن پیام:"
+        android:text="@string/dialog_feedback_text_2"
         android:textSize="14sp"
         android:textStyle="bold"
         android:textColor="?attr/appPrimary"
@@ -56,11 +56,11 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minLines="4"
-        android:gravity="top|right"
-        android:textDirection="rtl"
+        android:gravity="top|end"
+        android:textDirection="firstStrong"
         android:inputType="textMultiLine"
         android:background="?attr/appBackground"
         android:padding="10dp"
-        android:hint="پیام خود را اینجا بنویسید..." />
+        android:hint="@string/dialog_feedback_edit_feedback_text" />
 
 </LinearLayout>

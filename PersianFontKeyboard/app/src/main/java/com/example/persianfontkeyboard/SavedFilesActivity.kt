@@ -46,9 +46,9 @@ class SavedFilesActivity : AppCompatActivity() {
 
         fileType = intent.getStringExtra(EXTRA_FILE_TYPE) ?: TYPE_PDF
         findViewById<TextView>(R.id.savedFilesTitle).text = when (fileType) {
-            TYPE_PDF -> "پی‌دی‌اف‌های ذخیره‌شده"
-            TYPE_TEXT -> "متن‌های ذخیره‌شده"
-            else -> "عکس‌های ذخیره‌شده"
+            TYPE_PDF -> AppLang.t("پی‌دی‌اف‌های ذخیره‌شده", "Saved PDFs")
+            TYPE_TEXT -> AppLang.t("متن‌های ذخیره‌شده", "Saved texts")
+            else -> AppLang.t("عکس‌های ذخیره‌شده", "Saved images")
         }
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
@@ -124,7 +124,7 @@ class SavedFilesActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "برنامه‌ای برای بازکردن این فایل پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("برنامه‌ای برای بازکردن این فایل پیدا نشد", "No app was found to open this file"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -136,9 +136,9 @@ class SavedFilesActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "اشتراک‌گذاری فایل"))
+            startActivity(Intent.createChooser(intent, AppLang.t("اشتراک‌گذاری فایل", "Share file")))
         } catch (e: Exception) {
-            Toast.makeText(this, "اشتراک‌گذاری ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("اشتراک‌گذاری ممکن نشد", "Sharing wasn't possible"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -151,54 +151,54 @@ class SavedFilesActivity : AppCompatActivity() {
             setPadding(48, 24, 48, 24)
         }
         AlertDialog.Builder(this)
-            .setTitle("تغییر نام")
-            .setMessage("نام در «فایل‌های من» (فرهنگ واژگان) هم عوض می‌شود.")
+            .setTitle(AppLang.t("تغییر نام", "Rename"))
+            .setMessage(AppLang.t("نام در «فایل‌های من» (فرهنگ واژگان) هم عوض می‌شود.", "The name also changes in “My files” (Dictionary)."))
             .setView(input)
-            .setPositiveButton("ثبت") { _, _ ->
+            .setPositiveButton(AppLang.t("ثبت", "Save")) { _, _ ->
                 val n = input.text.toString().trim()
                 if (n.isEmpty()) return@setPositiveButton
                 lifecycleScope.launch {
                     PdfSync.renameSaved(this@SavedFilesActivity, file, n).fold(
                         onSuccess = {
-                            Toast.makeText(this@SavedFilesActivity, "نام تغییر کرد", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@SavedFilesActivity, AppLang.t("نام تغییر کرد", "The name was changed"), Toast.LENGTH_SHORT).show()
                             loadFiles()
                         },
                         onFailure = {
-                            Toast.makeText(this@SavedFilesActivity, "تغییر نام ممکن نشد", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@SavedFilesActivity, AppLang.t("تغییر نام ممکن نشد", "Renaming wasn't possible"), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this)
-            .setTitle("حذف فایل")
+            .setTitle(AppLang.t("حذف فایل", "Delete file"))
             .setMessage(
-                "آیا از حذف «${file.name}» مطمئن هستید؟" +
-                    if (fileType == TYPE_PDF) "\nاز «فایل‌های من» در فرهنگ واژگان هم حذف می‌شود." else ""
+                AppLang.t("آیا از حذف «${file.name}» مطمئن هستید؟", "Are you sure you want to delete “${file.name}”?") +
+                    if (fileType == TYPE_PDF) AppLang.t("\nاز «فایل‌های من» در فرهنگ واژگان هم حذف می‌شود.", "\nIt's also deleted from “My files” in the Dictionary.") else ""
             )
-            .setPositiveButton("حذف") { _, _ ->
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 if (fileType == TYPE_PDF) {
                     lifecycleScope.launch {
                         val ok = PdfSync.deleteSaved(this@SavedFilesActivity, file)
                         Toast.makeText(
                             this@SavedFilesActivity,
-                            if (ok) "فایل حذف شد" else "حذف فایل ناموفق بود",
+                            if (ok) AppLang.t("فایل حذف شد", "The file was deleted") else AppLang.t("حذف فایل ناموفق بود", "Deleting the file failed"),
                             Toast.LENGTH_SHORT
                         ).show()
                         loadFiles()
                     }
                 } else if (file.delete()) {
-                    Toast.makeText(this, "فایل حذف شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("فایل حذف شد", "The file was deleted"), Toast.LENGTH_SHORT).show()
                     loadFiles()
                 } else {
-                    Toast.makeText(this, "حذف فایل ناموفق بود", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("حذف فایل ناموفق بود", "Deleting the file failed"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

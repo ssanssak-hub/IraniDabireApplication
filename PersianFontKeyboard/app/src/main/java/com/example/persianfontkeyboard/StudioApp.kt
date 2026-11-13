@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 import android.app.Application
+import android.content.Context
 import dagger.hilt.android.HiltAndroidApp
 
 /**
@@ -12,8 +13,20 @@ import dagger.hilt.android.HiltAndroidApp
 /** @HiltAndroidApp: ریشهٔ تزریق وابستگی (Hilt) برای کتابخانهٔ PDF. */
 @HiltAndroidApp
 class StudioApp : Application() {
+
+    override fun attachBaseContext(base: Context) {
+        // زبان ذخیره‌شده را پیش از هر چیز می‌خوانیم تا همهٔ متن‌های ثابت با همان زبان ساخته شوند،
+        // و Context برنامه هم (حتی در اندروید ۱۲ به پایین) منابع را به زبان انتخابی بدهد.
+        AppLang.preload(base)
+        super.attachBaseContext(AppLang.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
+        // فرایند کمکیِ ری‌استارت زبان (:lang_restart) فقط چند لحظه زنده است؛ کار سنگینی نکند
+        if (isLangRestartProcess()) return
+        // زبان اپلیکیشن (فارسی/English) باید پیش از هر چیز دیگری اعمال شود
+        AppLang.init(this)
         StudioPlayback.install(this)
         // تور آموزشی اولیه (فایلش همراه برنامه است و بدون دانلود کار می‌کند)
         com.example.persianfontkeyboard.onboarding.OnboardingTour.install(this)
@@ -23,5 +36,12 @@ class StudioApp : Application() {
         FontUpdateScheduler.ensureScheduled(this)
         // همگام‌سازی خودکار «پی‌دی‌اف‌های ذخیره‌شده» با «فایل‌های من» (فرهنگ واژگان)
         com.example.persianfontkeyboard.library.sync.PdfSync.start(this)
+    }
+
+    private fun isLangRestartProcess(): Boolean = try {
+        val name = if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName() else null
+        name != null && name.endsWith(":lang_restart")
+    } catch (_: Exception) {
+        false
     }
 }

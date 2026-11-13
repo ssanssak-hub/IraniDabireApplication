@@ -19,6 +19,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** پایهٔ صفحه‌های فهرستی: ScrollView + فهرست + برچسب وضعیت. */
 abstract class AdminListActivityBase : BaseDictActivity() {
@@ -42,7 +43,7 @@ abstract class AdminListActivityBase : BaseDictActivity() {
         val scroll = ScrollView(this)
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        addBarAction("تازه‌سازی") { reload() }
+        addBarAction(AppLang.t("تازه‌سازی", "Refresh")) { reload() }
     }
 
     override fun onResume() {
@@ -51,14 +52,14 @@ abstract class AdminListActivityBase : BaseDictActivity() {
     }
 
     protected fun reload() {
-        status.text = "در حال دریافت…"
+        status.text = AppLang.t("در حال دریافت…", "Receiving…")
         list.removeAllViews()
         selectedIds.clear()
         boxes.clear()
         bulkRefresh = null
         lifecycleScope.launch {
             if (requiresAdmin() && !AuthRepository.isAdmin()) {
-                status.text = "این بخش فقط برای ادمین است."
+                status.text = AppLang.t("این بخش فقط برای ادمین است.", "This section is for admins only.")
                 return@launch
             }
             runSafely { load() }.onFailure { status.text = friendlyError(it) }
@@ -91,7 +92,7 @@ abstract class AdminListActivityBase : BaseDictActivity() {
 
     /** چک‌باکس «انتخاب» برای یک کارت. */
     protected fun selectBox(id: String): CheckBox = CheckBox(this).apply {
-        text = "انتخاب"
+        text = AppLang.t("انتخاب", "Select")
         textSize = 12f
         setTextColor(textColor())
         isChecked = id in selectedIds
@@ -109,13 +110,13 @@ abstract class AdminListActivityBase : BaseDictActivity() {
     protected fun bulkBar(visibleIds: List<String>, actions: List<BulkAction>): View {
         val c = card()
         val counter = label("", 12.5f, bold = true)
-        val toggleAll = button("انتخاب همه", filled = false) {}
+        val toggleAll = button(AppLang.t("انتخاب همه", "Select all"), filled = false) {}
         val actionButtons = mutableListOf<Pair<BulkAction, Button>>()
 
         fun refresh() {
             val n = selectedIds.size
-            counter.text = "$n از ${visibleIds.size} مورد انتخاب شده"
-            toggleAll.text = if (n >= visibleIds.size && visibleIds.isNotEmpty()) "برداشتن انتخاب همه" else "انتخاب همه"
+            counter.text = AppLang.t("$n از ${visibleIds.size} مورد انتخاب شده", "$n of ${visibleIds.size} items selected")
+            toggleAll.text = if (n >= visibleIds.size && visibleIds.isNotEmpty()) AppLang.t("برداشتن انتخاب همه", "Deselect all") else AppLang.t("انتخاب همه", "Select all")
             for ((a, b) in actionButtons) {
                 if (a.all) {
                     b.isEnabled = visibleIds.isNotEmpty()
@@ -156,12 +157,12 @@ abstract class AdminListActivityBase : BaseDictActivity() {
     }
 
     /** پرسش تأیید پیش از کار مخرب. */
-    protected fun confirmThen(title: String, message: String, yes: String = "حذف", action: () -> Unit) {
+    protected fun confirmThen(title: String, message: String, yes: String = AppLang.t("حذف", "Delete"), action: () -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton(yes) { _, _ -> action() }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -184,7 +185,7 @@ abstract class AdminListActivity : AdminListActivityBase() {
 class AdminPanelActivity : BaseDictActivity() {
     private lateinit var box: LinearLayout
 
-    override fun screenTitle(): String = "پنل ادمین"
+    override fun screenTitle(): String = AppLang.t("پنل ادمین", "Admin panel")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -202,7 +203,7 @@ class AdminPanelActivity : BaseDictActivity() {
         lifecycleScope.launch {
             box.removeAllViews()
             if (!AuthRepository.isAdmin()) {
-                box.addView(label("این بخش فقط برای ادمین است.", 13f, center = true))
+                box.addView(label(AppLang.t("این بخش فقط برای ادمین است.", "This section is for admins only."), 13f, center = true))
                 return@launch
             }
             val db = FirebaseFirestore.getInstance()
@@ -215,21 +216,21 @@ class AdminPanelActivity : BaseDictActivity() {
             fun item(title: String, target: Class<*>) {
                 box.addView(button(title) { startActivity(Intent(this@AdminPanelActivity, target)) }, lp(8))
             }
-            item("واژه‌های در انتظار${n(pw)}", PendingWordsActivity::class.java)
-            item("دیکشنری‌های در انتظار${n(pd)}", PendingDictionariesActivity::class.java)
-            item("گزارش‌های کاربران${n(rp)}", ReportsActivity::class.java)
-            item("پیام‌های کاربران${n(om)}", AdminMessagesActivity::class.java)
-            item("✏️ پیشنهادهای اصلاح واژه", CorrectionsActivity::class.java)
-            item("🧰 گزارش کیفیت و ویرایش گروهی", AdminQualityActivity::class.java)
-            item("🗂 مدیریت دیکشنری (حذف از گیت‌هاب)", AdminDictionaryManagerActivity::class.java)
-            item("📚 مدیریت فایل‌های PDF (پوشه‌ها و کتاب‌ها)", AdminPdfManagerActivity::class.java)
-            item("🎛 کنترل ویژگی‌ها (هوش مصنوعی و تالار)", AdminFeaturesActivity::class.java)
-            item("🧠 فایل‌های یادگیری (گزارش‌ها)${n(lr)}", AdminLearningActivity::class.java)
-            item("📢 ارسال اعلان همگانی", BroadcastActivity::class.java)
-            item("مدیریت کاربران", UsersActivity::class.java)
-            item("آمار و گزارش", StatsActivity::class.java)
+            item(AppLang.t("واژه‌های در انتظار${n(pw)}", "Pending words${n(pw)}"), PendingWordsActivity::class.java)
+            item(AppLang.t("دیکشنری‌های در انتظار${n(pd)}", "Pending dictionaries${n(pd)}"), PendingDictionariesActivity::class.java)
+            item(AppLang.t("گزارش‌های کاربران${n(rp)}", "User reports${n(rp)}"), ReportsActivity::class.java)
+            item(AppLang.t("پیام‌های کاربران${n(om)}", "User messages${n(om)}"), AdminMessagesActivity::class.java)
+            item(AppLang.t("✏️ پیشنهادهای اصلاح واژه", "✏️ Word correction suggestions"), CorrectionsActivity::class.java)
+            item(AppLang.t("🧰 گزارش کیفیت و ویرایش گروهی", "🧰 Quality report and bulk editing"), AdminQualityActivity::class.java)
+            item(AppLang.t("🗂 مدیریت دیکشنری (حذف از گیت‌هاب)", "🗂 Dictionary management (delete from GitHub)"), AdminDictionaryManagerActivity::class.java)
+            item(AppLang.t("📚 مدیریت فایل‌های PDF (پوشه‌ها و کتاب‌ها)", "📚 PDF file management (folders and books)"), AdminPdfManagerActivity::class.java)
+            item(AppLang.t("🎛 کنترل ویژگی‌ها (هوش مصنوعی و تالار)", "🎛 Feature control (AI and forum)"), AdminFeaturesActivity::class.java)
+            item(AppLang.t("🧠 فایل‌های یادگیری (گزارش‌ها)${n(lr)}", "🧠 Learning files (reports)${n(lr)}"), AdminLearningActivity::class.java)
+            item(AppLang.t("📢 ارسال اعلان همگانی", "📢 Send public notification"), BroadcastActivity::class.java)
+            item(AppLang.t("مدیریت کاربران", "User management"), UsersActivity::class.java)
+            item(AppLang.t("آمار و گزارش", "Statistics and reports"), StatsActivity::class.java)
             box.addView(
-                label("ادمین جدید: سند admins/UID را در کنسول Firebase بسازید (راهنما: DICTIONARY_SETUP.md).", 11f, secondary = true, center = true),
+                label(AppLang.t("ادمین جدید: سند admins/UID را در کنسول Firebase بسازید (راهنما: DICTIONARY_SETUP.md).", "New admin: create the document admins/UID in the Firebase console (guide: DICTIONARY_SETUP.md)."), 11f, secondary = true, center = true),
                 lp(16)
             )
         }
@@ -237,23 +238,23 @@ class AdminPanelActivity : BaseDictActivity() {
 }
 
 class PendingDictionariesActivity : AdminListActivity() {
-    override fun screenTitle(): String = "دیکشنری‌های در انتظار"
+    override fun screenTitle(): String = AppLang.t("دیکشنری‌های در انتظار", "Pending dictionaries")
 
     override suspend fun load() {
         val items = RemoteDictionaries.list(50, "pending")
-        status.text = if (items.isEmpty()) "دیکشنری در انتظاری نیست." else "${items.size} دیکشنری در انتظار"
+        status.text = if (items.isEmpty()) AppLang.t("دیکشنری در انتظاری نیست.", "There is no pending dictionary.") else AppLang.t("${items.size} دیکشنری در انتظار", "${items.size} pending dictionaries")
         for (d in items) {
             val c = card()
             c.addView(label(d.name, 15f, bold = true))
             c.addView(
-                label("${d.wordCount} واژه  ·  ${d.author}  ·  ${LanguageCatalog.displayName(d.language)}  ·  ${d.script}", 11.5f, secondary = true),
+                label(AppLang.t("${d.wordCount} واژه  ·  ${d.author}  ·  ${LanguageCatalog.displayName(d.language)}  ·  ${d.script}", "${d.wordCount} words  ·  ${d.author}  ·  ${LanguageCatalog.displayName(d.language)}  ·  ${d.script}"), 11.5f, secondary = true),
                 lp(2)
             )
             if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("پیش‌نمایش", filled = false) { preview(d) }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("تأیید") { setStatus(d, "approved", "") }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("رد", filled = false) { askReason(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("پیش‌نمایش", "Preview"), filled = false) { preview(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("تأیید", "Approve")) { setStatus(d, "approved", "") }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("رد", "Reject"), filled = false) { askReason(d) }, LinearLayout.LayoutParams(0, -2, 1f))
             c.addView(row, lp(6))
             list.addView(c, lp(8))
         }
@@ -265,18 +266,18 @@ class PendingDictionariesActivity : AdminListActivity() {
                 .onSuccess {
                     AlertDialog.Builder(this@PendingDictionariesActivity)
                         .setTitle(d.name)
-                        .setMessage(if (it.isEmpty()) "پیش‌نمایشی در دسترس نیست." else it.joinToString("\n"))
-                        .setPositiveButton("بستن", null).showStyled()
+                        .setMessage(if (it.isEmpty()) AppLang.t("پیش‌نمایشی در دسترس نیست.", "No preview is available.") else it.joinToString("\n"))
+                        .setPositiveButton(AppLang.t("بستن", "Close"), null).showStyled()
                 }
                 .onFailure { toast(friendlyError(it)) }
         }
     }
 
     private fun askReason(d: RemoteDictionary) {
-        val box = EditText(this).apply { hint = "دلیل رد (اختیاری)" }
-        AlertDialog.Builder(this).setTitle("رد دیکشنری").setView(box)
-            .setPositiveButton("رد کن") { _, _ -> setStatus(d, "rejected", box.text.toString().trim()) }
-            .setNegativeButton("انصراف", null).showStyled()
+        val box = EditText(this).apply { hint = AppLang.t("دلیل رد (اختیاری)", "Rejection reason (optional)") }
+        AlertDialog.Builder(this).setTitle(AppLang.t("رد دیکشنری", "Reject dictionary")).setView(box)
+            .setPositiveButton(AppLang.t("رد کن", "Reject")) { _, _ -> setStatus(d, "rejected", box.text.toString().trim()) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     private fun setStatus(d: RemoteDictionary, status: String, reason: String) {
@@ -296,12 +297,12 @@ class PendingDictionariesActivity : AdminListActivity() {
 }
 
 class ReportsActivity : AdminListActivity() {
-    override fun screenTitle(): String = "گزارش‌های کاربران"
+    override fun screenTitle(): String = AppLang.t("گزارش‌های کاربران", "User reports")
 
     override suspend fun load() {
         val db = FirebaseFirestore.getInstance()
         val snap = db.collection("reports").limit(50).get().await()
-        status.text = if (snap.isEmpty) "گزارشی نیست." else "${snap.size()} گزارش"
+        status.text = if (snap.isEmpty) AppLang.t("گزارشی نیست.", "There is no report.") else AppLang.t("${snap.size()} گزارش", "${snap.size()} reports")
         for (r in snap.documents) {
             val wordId = r.getString("wordId") ?: continue
             val reason = r.getString("reason") ?: ""
@@ -309,21 +310,21 @@ class ReportsActivity : AdminListActivity() {
             val c = card()
             if (wordDoc != null && wordDoc.exists()) {
                 c.addView(label("${wordDoc.getString("term") ?: ""}  =  ${wordDoc.getString("farsi") ?: ""}", 15f, bold = true))
-                c.addView(label("وضعیت واژه: ${wordDoc.getString("status") ?: ""}", 11f, secondary = true), lp(2))
+                c.addView(label(AppLang.t("وضعیت واژه: ${wordDoc.getString("status") ?: ""}", "Word status: ${wordDoc.getString("status") ?: ""}"), 11f, secondary = true), lp(2))
             } else {
-                c.addView(label("واژه دیگر وجود ندارد", 13f, secondary = true))
+                c.addView(label(AppLang.t("واژه دیگر وجود ندارد", "The word no longer exists"), 13f, secondary = true))
             }
-            c.addView(label("دلیل گزارش: $reason", 12.5f), lp(4))
+            c.addView(label(AppLang.t("دلیل گزارش: $reason", "Report reason: $reason"), 12.5f), lp(4))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("رد واژه") {
+            row.addView(button(AppLang.t("رد واژه", "Reject word")) {
                 lifecycleScope.launch {
                     runSafely {
-                        DictionaryRemote.setStatus(wordId, "rejected", "گزارش کاربران: $reason")
+                        DictionaryRemote.setStatus(wordId, "rejected", AppLang.t("گزارش کاربران: $reason", "User report: $reason"))
                         r.reference.delete().await()
                     }.onSuccess { reload() }.onFailure { toast(friendlyError(it)) }
                 }
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("نادیده", filled = false) {
+            row.addView(button(AppLang.t("نادیده", "Ignore"), filled = false) {
                 lifecycleScope.launch {
                     runSafely { r.reference.delete().await() }
                         .onSuccess { reload() }.onFailure { toast(friendlyError(it)) }
@@ -336,7 +337,7 @@ class ReportsActivity : AdminListActivity() {
 }
 
 class UsersActivity : AdminListActivity() {
-    override fun screenTitle(): String = "مدیریت کاربران"
+    override fun screenTitle(): String = AppLang.t("مدیریت کاربران", "User management")
 
     /** برای حذف حساب: uid ← (username, email) کاربران نمایش‌داده‌شده. */
     private val infoByUid = mutableMapOf<String, Map<String, Any>>()
@@ -347,7 +348,7 @@ class UsersActivity : AdminListActivity() {
         val me = AuthRepository.currentUser()?.uid
         val snap = db.collection("users").limit(500).get().await()
         val disabledCount = snap.documents.count { it.getBoolean("disabled") == true }
-        status.text = "${snap.size()} کاربر" + if (disabledCount > 0) "  ·  $disabledCount غیرفعال" else ""
+        status.text = AppLang.t("${snap.size()} کاربر", "${snap.size()} users") + if (disabledCount > 0) AppLang.t("  ·  $disabledCount غیرفعال", "  ·  $disabledCount disabled") else ""
 
         // حساب خودِ ادمین قابل انتخاب/حذف/غیرفعال‌سازی نیست
         val manageable = snap.documents.filter { it.id != me }
@@ -363,11 +364,11 @@ class UsersActivity : AdminListActivity() {
                 bulkBar(
                     ids,
                     listOf(
-                        BulkAction("غیرفعال کردن انتخاب‌شده‌ها") { askDisable(it, true) },
-                        BulkAction("فعال کردن انتخاب‌شده‌ها") { askDisable(it, false) },
-                        BulkAction("حذف اکانت انتخاب‌شده‌ها") { askDelete(it) },
-                        BulkAction("غیرفعال کردن همه", all = true) { askDisable(it, true) },
-                        BulkAction("حذف همهٔ اکانت‌ها", all = true) { askDeleteAll(it) }
+                        BulkAction(AppLang.t("غیرفعال کردن انتخاب‌شده‌ها", "Disable selected")) { askDisable(it, true) },
+                        BulkAction(AppLang.t("فعال کردن انتخاب‌شده‌ها", "Enable selected")) { askDisable(it, false) },
+                        BulkAction(AppLang.t("حذف اکانت انتخاب‌شده‌ها", "Delete selected accounts")) { askDelete(it) },
+                        BulkAction(AppLang.t("غیرفعال کردن همه", "Disable all"), all = true) { askDisable(it, true) },
+                        BulkAction(AppLang.t("حذف همهٔ اکانت‌ها", "Delete all accounts"), all = true) { askDeleteAll(it) }
                     )
                 ),
                 lp()
@@ -382,12 +383,12 @@ class UsersActivity : AdminListActivity() {
             val name = u.getString("username") ?: "—"
             val c = card()
             if (!isMe) c.addView(selectBox(u.id))
-            c.addView(label(if (isMe) "$name  (شما)" else name, 14.5f, bold = true))
+            c.addView(label(if (isMe) AppLang.t("$name  (شما)", "$name  (you)") else name, 14.5f, bold = true))
             c.addView(label("${u.getString("email") ?: ""}  ·  ${fmtDate(created)}", 11f, secondary = true), lp(2))
-            val roleTitle = if (role == "contributor") "مشارکت‌کنندهٔ مورداعتماد (واژه‌هایش خودکار تأیید می‌شود)" else "کاربر عادی"
-            c.addView(label("نقش: $roleTitle", 12f), lp(4))
+            val roleTitle = if (role == "contributor") AppLang.t("مشارکت‌کنندهٔ مورداعتماد (واژه‌هایش خودکار تأیید می‌شود)", "Trusted contributor (their words are approved automatically)") else AppLang.t("کاربر عادی", "Regular user")
+            c.addView(label(AppLang.t("نقش: $roleTitle", "Role: $roleTitle"), 12f), lp(4))
             c.addView(
-                label(if (disabled) "⛔ حساب غیرفعال است" else "🟢 حساب فعال است", 12f, bold = true),
+                label(if (disabled) AppLang.t("⛔ حساب غیرفعال است", "⛔ The account is disabled") else AppLang.t("🟢 حساب فعال است", "🟢 The account is active"), 12f, bold = true),
                 lp(4)
             )
             if (isMe) {
@@ -396,7 +397,7 @@ class UsersActivity : AdminListActivity() {
             }
             val next = if (role == "contributor") "user" else "contributor"
             c.addView(
-                button(if (role == "contributor") "برگرداندن به کاربر عادی" else "ارتقا به مشارکت‌کننده", filled = false) {
+                button(if (role == "contributor") AppLang.t("برگرداندن به کاربر عادی", "Back to regular user") else AppLang.t("ارتقا به مشارکت‌کننده", "Promote to contributor"), filled = false) {
                     lifecycleScope.launch {
                         runSafely { u.reference.update("role", next).await() }
                             .onSuccess { reload() }.onFailure { toast(friendlyError(it)) }
@@ -405,20 +406,20 @@ class UsersActivity : AdminListActivity() {
                 lp(6)
             )
             c.addView(
-                button("ارسال پیام به این کاربر (صندوق ورودی)", filled = false) {
+                button(AppLang.t("ارسال پیام به این کاربر (صندوق ورودی)", "Send a message to this user (inbox)"), filled = false) {
                     askMessage(u.id, name)
                 },
                 lp(4)
             )
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(
-                button(if (disabled) "فعال کردن اکانت" else "غیرفعال کردن اکانت", filled = false) {
+                button(if (disabled) AppLang.t("فعال کردن اکانت", "Enable account") else AppLang.t("غیرفعال کردن اکانت", "Disable account"), filled = false) {
                     askDisable(listOf(u.id), !disabled)
                 },
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
             row.addView(
-                button("حذف اکانت", filled = false) { askDelete(listOf(u.id)) },
+                button(AppLang.t("حذف اکانت", "Delete account"), filled = false) { askDelete(listOf(u.id)) },
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
             c.addView(row, lp(4))
@@ -428,26 +429,26 @@ class UsersActivity : AdminListActivity() {
 
     private fun askDisable(ids: List<String>, disable: Boolean) {
         if (ids.isEmpty()) return
-        val verb = if (disable) "غیرفعال" else "فعال"
+        val verb = if (disable) AppLang.t("غیرفعال", "Disabled") else AppLang.t("فعال", "Enabled")
         val extra = if (disable)
-            "کاربر غیرفعال نمی‌تواند وارد شود و نمی‌تواند واژه، نظر یا پیام تازه بفرستد. هر وقت خواستید دوباره فعالش کنید."
+            AppLang.t("کاربر غیرفعال نمی‌تواند وارد شود و نمی‌تواند واژه، نظر یا پیام تازه بفرستد. هر وقت خواستید دوباره فعالش کنید.", "A disabled user can't sign in and can't send new words, comments or messages. You can enable them again any time.")
         else
-            "کاربر دوباره می‌تواند از حسابش استفاده کند."
+            AppLang.t("کاربر دوباره می‌تواند از حسابش استفاده کند.", "The user can use their account again.")
         confirmThen(
-            "$verb کردن ${ids.size} اکانت",
+            AppLang.t("$verb کردن ${ids.size} اکانت", "$verb ${ids.size} accounts"),
             extra,
-            yes = if (disable) "غیرفعال کن" else "فعال کن"
+            yes = if (disable) AppLang.t("غیرفعال کن", "Disable") else AppLang.t("فعال کن", "Enable")
         ) {
-            runBulk("${ids.size} اکانت $verb شد") { AdminUsers.setDisabled(ids, disable) }
+            runBulk(AppLang.t("${ids.size} اکانت $verb شد", "${ids.size} accounts processed: $verb")) { AdminUsers.setDisabled(ids, disable) }
         }
     }
 
     private fun askDelete(ids: List<String>) {
         if (ids.isEmpty()) return
         confirmThen(
-            "حذف ${ids.size} اکانت",
-            "اکانت‌های انتخاب‌شده کامل حذف می‌شوند: ورود، پروفایل، پشتیبان‌ها، صندوق ورودی و جایگاهشان در جدول مشارکت‌کنندگان. " +
-                "این کار برگشت‌پذیر نیست."
+            AppLang.t("حذف ${ids.size} اکانت", "Delete ${ids.size} accounts"),
+            AppLang.t("اکانت‌های انتخاب‌شده کامل حذف می‌شوند: ورود، پروفایل، پشتیبان‌ها، صندوق ورودی و جایگاهشان در جدول مشارکت‌کنندگان. ", "The selected accounts are deleted completely: sign-in, profile, backups, inbox and their place in the contributors table. ") +
+                AppLang.t("این کار برگشت‌پذیر نیست.", "This can't be undone.")
         ) { doDelete(ids) }
     }
 
@@ -455,70 +456,70 @@ class UsersActivity : AdminListActivity() {
     private fun askDeleteAll(ids: List<String>) {
         if (ids.isEmpty()) return
         confirmThen(
-            "حذف همهٔ اکانت‌ها",
-            "${ids.size} اکانت نمایش‌داده‌شده (به‌جز حساب خودتان) حذف می‌شود. مطمئن هستید؟",
-            yes = "ادامه"
+            AppLang.t("حذف همهٔ اکانت‌ها", "Delete all accounts"),
+            AppLang.t("${ids.size} اکانت نمایش‌داده‌شده (به‌جز حساب خودتان) حذف می‌شود. مطمئن هستید؟", "${ids.size} displayed accounts (except your own) will be deleted. Are you sure?"),
+            yes = AppLang.t("ادامه", "Continue")
         ) {
             confirmThen(
-                "تأیید نهایی",
-                "حذف ${ids.size} اکانت برگشت‌پذیر نیست. واقعاً همه حذف شوند؟",
-                yes = "بله، همه را حذف کن"
+                AppLang.t("تأیید نهایی", "Final confirmation"),
+                AppLang.t("حذف ${ids.size} اکانت برگشت‌پذیر نیست. واقعاً همه حذف شوند؟", "Deleting ${ids.size} accounts can't be undone. Really delete them all?"),
+                yes = AppLang.t("بله، همه را حذف کن", "Yes, delete all")
             ) { doDelete(ids) }
         }
     }
 
     private fun doDelete(ids: List<String>) {
         val users = ids.map { it to (infoByUid[it] ?: emptyMap()) }
-        runBulk("${ids.size} اکانت حذف شد") { AdminUsers.deleteAccounts(users) }
+        runBulk(AppLang.t("${ids.size} اکانت حذف شد", "${ids.size} accounts deleted")) { AdminUsers.deleteAccounts(users) }
     }
 
     /** پیام هدفمند به یک کاربر؛ در صندوق ورودی خودش می‌نشیند (بدون Cloud Functions). */
     private fun askMessage(uid: String, name: String) {
-        val box = input("متن پیام برای $name", 3)
+        val box = input(AppLang.t("متن پیام برای $name", "Message text for $name"), 3)
         val wrap = android.widget.FrameLayout(this).apply {
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(box)
         }
         AlertDialog.Builder(this)
-            .setTitle("پیام به $name")
+            .setTitle(AppLang.t("پیام به $name", "Message to $name"))
             .setView(wrap)
-            .setPositiveButton("ارسال") { _, _ ->
+            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
                 val t = box.text.toString().trim()
                 if (t.isEmpty()) {
-                    toast("متن پیام خالی است.")
+                    toast(AppLang.t("متن پیام خالی است.", "The message text is empty."))
                 } else {
                     lifecycleScope.launch {
                         runSafely {
                             NotificationRepository.create(
-                                uid, NotificationRepository.TYPE_ADMIN_MESSAGE, "پیام از ادمین", t, ""
+                                uid, NotificationRepository.TYPE_ADMIN_MESSAGE, AppLang.t("پیام از ادمین", "Message from admin"), t, ""
                             )
-                        }.onSuccess { toast("پیام ارسال شد") }
+                        }.onSuccess { toast(AppLang.t("پیام ارسال شد", "Message sent")) }
                             .onFailure { toast(friendlyError(it)) }
                     }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }
 
 class StatsActivity : AdminListActivity() {
-    override fun screenTitle(): String = "آمار و گزارش"
+    override fun screenTitle(): String = AppLang.t("آمار و گزارش", "Statistics and reports")
 
     override suspend fun load() {
         val db = FirebaseFirestore.getInstance()
         suspend fun cnt(name: String, q: com.google.firebase.firestore.Query): String =
-            runSafely { Counts.of(q) }.getOrNull()?.toString() ?: "؟"
+            runSafely { Counts.of(q) }.getOrNull()?.toString() ?: AppLang.t("؟", "?")
         val words = db.collection("words")
         val dicts = db.collection("dictionaries")
         val rows = listOf(
-            "واژه‌های تأییدشده" to cnt("a", words.whereEqualTo("status", "approved")),
-            "واژه‌های در انتظار" to cnt("b", words.whereEqualTo("status", "pending")),
-            "واژه‌های ردشده" to cnt("c", words.whereEqualTo("status", "rejected")),
-            "دیکشنری‌های منتشرشده" to cnt("d", dicts.whereEqualTo("status", "approved")),
-            "دیکشنری‌های در انتظار" to cnt("e", dicts.whereEqualTo("status", "pending")),
-            "کاربران" to cnt("f", db.collection("users")),
-            "گزارش‌های باز" to cnt("g", db.collection("reports"))
+            AppLang.t("واژه‌های تأییدشده", "Approved words") to cnt("a", words.whereEqualTo("status", "approved")),
+            AppLang.t("واژه‌های در انتظار", "Pending words") to cnt("b", words.whereEqualTo("status", "pending")),
+            AppLang.t("واژه‌های ردشده", "Rejected words") to cnt("c", words.whereEqualTo("status", "rejected")),
+            AppLang.t("دیکشنری‌های منتشرشده", "Published dictionaries") to cnt("d", dicts.whereEqualTo("status", "approved")),
+            AppLang.t("دیکشنری‌های در انتظار", "Pending dictionaries") to cnt("e", dicts.whereEqualTo("status", "pending")),
+            AppLang.t("کاربران", "Users") to cnt("f", db.collection("users")),
+            AppLang.t("گزارش‌های باز", "Open reports") to cnt("g", db.collection("reports"))
         )
         status.text = ""
         val c = card()
@@ -531,9 +532,9 @@ class StatsActivity : AdminListActivity() {
         list.addView(c, lp())
         val top = runSafely { Leaderboard.top(10) }.getOrNull().orEmpty()
         val c2 = card()
-        c2.addView(label("برترین مشارکت‌کنندگان", 14f, bold = true))
-        if (top.isEmpty()) c2.addView(label("هنوز دادهٔ کافی نیست.", 12f, secondary = true), lp(4))
-        top.forEachIndexed { i, (name, n) -> c2.addView(label("${i + 1}. $name — $n واژه", 13f), lp(4)) }
+        c2.addView(label(AppLang.t("برترین مشارکت‌کنندگان", "Top contributors"), 14f, bold = true))
+        if (top.isEmpty()) c2.addView(label(AppLang.t("هنوز دادهٔ کافی نیست.", "There isn't enough data yet."), 12f, secondary = true), lp(4))
+        top.forEachIndexed { i, (name, n) -> c2.addView(label(AppLang.t("${i + 1}. $name — $n واژه", "${i + 1}. $name — $n words"), 13f), lp(4)) }
         list.addView(c2, lp(10))
     }
 }

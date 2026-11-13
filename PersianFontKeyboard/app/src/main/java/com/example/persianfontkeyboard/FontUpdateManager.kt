@@ -163,10 +163,10 @@ object FontUpdateManager {
         val bytes = try {
             FontRemote.download(remote, onProgress)
         } catch (e: Exception) {
-            return InstallResult.Fail(e.message ?: "دانلود ناموفق بود")
+            return InstallResult.Fail(e.message ?: AppLang.t("دانلود ناموفق بود", "The download failed"))
         }
         if (!SecureFontStore.canLoad(app, bytes)) {
-            return InstallResult.Fail("اندروید نتوانست این فونت را باز کند")
+            return InstallResult.Fail(AppLang.t("اندروید نتوانست این فونت را باز کند", "Android couldn't open this font"))
         }
         val storeName = FontManager.bundledNameFor(app, remote.file) ?: remote.file
         val info = FontMeta.read(bytes, remote.file)
@@ -174,7 +174,7 @@ object FontUpdateManager {
             SecureFontStore.install(app, storeName, bytes, info)
         } catch (e: Exception) {
             Log.w(TAG, "install failed", e)
-            return InstallResult.Fail("ذخیرهٔ رمزنگاری‌شدهٔ فونت ناموفق بود")
+            return InstallResult.Fail(AppLang.t("ذخیرهٔ رمزنگاری‌شدهٔ فونت ناموفق بود", "Saving the encrypted font failed"))
         }
         FontManager.evictTypeface(storeName)
         clearUpdateFlag(app, remote.file)

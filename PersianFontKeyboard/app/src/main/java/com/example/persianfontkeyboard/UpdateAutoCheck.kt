@@ -87,7 +87,7 @@ object UpdateAutoCheck {
     private fun ensureChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             c.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "نسخهٔ جدید برنامه", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, AppLang.t("نسخهٔ جدید برنامه", "New app version"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }
@@ -101,14 +101,14 @@ object UpdateAutoCheck {
 
         val published = TehranTime.full(info.publishedAt)
         val big = buildString {
-            append("نسخهٔ ").append(TehranTime.faDigits(info.latestVersion)).append(" منتشر شد.\n")
-            if (info.publishedAt > 0L) append("زمان انتشار: ").append(published).append('\n')
-            append("نسخهٔ نصب‌شده: ").append(TehranTime.faDigits(AppInfo.fullVersion))
+            append(AppLang.t("نسخهٔ ", "Version ")).append(TehranTime.faDigits(info.latestVersion)).append(AppLang.t(" منتشر شد.\n", "  was released.\n"))
+            if (info.publishedAt > 0L) append(AppLang.t("زمان انتشار: ", "Release time: ")).append(published).append('\n')
+            append(AppLang.t("نسخهٔ نصب‌شده: ", "Installed version: ")).append(TehranTime.faDigits(AppInfo.fullVersion))
         }
         val shortText = if (info.publishedAt > 0L)
-            "نسخهٔ ${TehranTime.faDigits(info.latestVersion)} — ${TehranTime.short(info.publishedAt)} (وقت تهران)"
+            AppLang.t("نسخهٔ ${TehranTime.faDigits(info.latestVersion)} — ${TehranTime.short(info.publishedAt)} (وقت تهران)", "Version ${TehranTime.faDigits(info.latestVersion)} — ${TehranTime.short(info.publishedAt)} (Tehran time)")
         else
-            "نسخهٔ ${TehranTime.faDigits(info.latestVersion)} در دسترس است"
+            AppLang.t("نسخهٔ ${TehranTime.faDigits(info.latestVersion)} در دسترس است", "Version ${TehranTime.faDigits(info.latestVersion)} is available")
 
         // اگر برنامه از فروشگاه نصب شده، اعلان به صفحهٔ برنامه در همان فروشگاه می‌رود (نه APK مستقیم)
         val url = StoreLinks.pageUrl(c) ?: info.releaseUrl.ifBlank { "https://ssanssak.ir" }
@@ -119,7 +119,7 @@ object UpdateAutoCheck {
         )
         val n = NotificationCompat.Builder(c, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("نسخهٔ جدید دبیره ایرانی در دسترس است")
+            .setContentTitle(AppLang.t("نسخهٔ جدید دبیره ایرانی در دسترس است", "A new version of Iranian Script is available"))
             .setContentText(shortText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setContentIntent(open)

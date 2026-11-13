@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.persianfontkeyboard.library.domain.model.GithubBook
 import com.example.persianfontkeyboard.library.domain.model.PdfDocument
+import com.example.persianfontkeyboard.AppLang
 
 // ───────────────────────── فایل‌های من ─────────────────────────
 
@@ -63,8 +64,8 @@ fun MyFilesTab(
 
     if (pdfs.isEmpty()) {
         CenterMessage(
-            title = "هنوز کتابی اضافه نکرده‌اید",
-            body = "از تب‌های بالا، PDF را از گوشی، با لینک یا از مخزن گیت‌هاب اضافه کنید."
+            title = AppLang.t("هنوز کتابی اضافه نکرده‌اید", "You haven't added a book yet"),
+            body = AppLang.t("از تب‌های بالا، PDF را از گوشی، با لینک یا از مخزن گیت‌هاب اضافه کنید.", "From the tabs above, add a PDF from the phone, by link, or from the GitHub repository.")
         )
     } else {
         LazyColumn(
@@ -86,35 +87,35 @@ fun MyFilesTab(
     toDelete?.let { pdf ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("حذف کتاب") },
+            title = { Text(AppLang.t("حذف کتاب", "Delete book")) },
             text = {
                 Text(
-                    "«${pdf.name}» و هایلایت‌های آن حذف شود؟\n" +
-                        "این فایل از «پی‌دی‌اف‌های ذخیره‌شده» (منوی اصلی) هم حذف می‌شود." +
+                    AppLang.t("«${pdf.name}» و هایلایت‌های آن حذف شود؟\n", "Delete “${pdf.name}” and its highlights?\n") +
+                        AppLang.t("این فایل از «پی‌دی‌اف‌های ذخیره‌شده» (منوی اصلی) هم حذف می‌شود.", "This file is also removed from “Saved PDFs” (main menu).") +
                         if (pdf.source == com.example.persianfontkeyboard.library.domain.model.PdfSource.LOCAL) ""
-                        else "\nبعداً می‌توانید دوباره دانلودش کنید."
+                        else AppLang.t("\nبعداً می‌توانید دوباره دانلودش کنید.", "\nYou can download it again later.")
                 )
             },
             confirmButton = {
-                TextButton(onClick = { onDelete(pdf.id); toDelete = null }) { Text("حذف") }
+                TextButton(onClick = { onDelete(pdf.id); toDelete = null }) { Text(AppLang.t("حذف", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("انصراف") } }
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(AppLang.t("انصراف", "Cancel")) } }
         )
     }
 
     toRename?.let { pdf ->
         AlertDialog(
             onDismissRequest = { toRename = null },
-            title = { Text("تغییر نام") },
+            title = { Text(AppLang.t("تغییر نام", "Rename")) },
             text = {
                 Column {
-                    Text("نام فایل در «پی‌دی‌اف‌های ذخیره‌شده» هم عوض می‌شود.", style = MaterialTheme.typography.bodySmall)
+                    Text(AppLang.t("نام فایل در «پی‌دی‌اف‌های ذخیره‌شده» هم عوض می‌شود.", "The file name in “Saved PDFs” changes too."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.size(8.dp))
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
                         singleLine = true,
-                        label = { Text("نام جدید") }
+                        label = { Text(AppLang.t("نام جدید", "New name")) }
                     )
                 }
             },
@@ -122,9 +123,9 @@ fun MyFilesTab(
                 TextButton(
                     enabled = newName.isNotBlank(),
                     onClick = { onRename(pdf.id, newName); toRename = null }
-                ) { Text("ثبت") }
+                ) { Text(AppLang.t("ثبت", "Save")) }
             },
-            dismissButton = { TextButton(onClick = { toRename = null }) { Text("انصراف") } }
+            dismissButton = { TextButton(onClick = { toRename = null }) { Text(AppLang.t("انصراف", "Cancel")) } }
         )
     }
 }
@@ -141,7 +142,7 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
             Column(Modifier.weight(1f)) {
                 Text(pdf.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                 Text(
-                    "${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} صفحه",
+                    AppLang.t("${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} صفحه", "${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} pages"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -152,11 +153,11 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("${pdf.progressPercent}٪", style = MaterialTheme.typography.labelSmall)
+                    Text(AppLang.t("${pdf.progressPercent}٪", "${pdf.progressPercent}%"), style = MaterialTheme.typography.labelSmall)
                 }
                 pdf.lastReadAt?.let {
                     Text(
-                        "آخرین مطالعه: " + DateUtils.getRelativeTimeSpanString(
+                        AppLang.t("آخرین مطالعه: ", "Last read: ") + DateUtils.getRelativeTimeSpanString(
                             it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
                         ),
                         style = MaterialTheme.typography.labelSmall,
@@ -165,10 +166,10 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
                 }
             }
             IconButton(onClick = onRename) {
-                Icon(Icons.Default.Edit, contentDescription = "تغییر نام")
+                Icon(Icons.Default.Edit, contentDescription = AppLang.t("تغییر نام", "Rename"))
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "حذف")
+                Icon(Icons.Default.Delete, contentDescription = AppLang.t("حذف", "Delete"))
             }
         }
     }
@@ -186,7 +187,7 @@ fun AddFromPhoneTab(importing: Boolean, onPick: () -> Unit) {
         Text("📂", style = MaterialTheme.typography.displayMedium)
         Spacer(Modifier.size(12.dp))
         Text(
-            "فایل PDF را از حافظهٔ گوشی انتخاب کنید. یک نسخه در حافظهٔ خصوصی برنامه ذخیره می‌شود تا همیشه در دسترس باشد؛ فایل اصلی تغییر نمی‌کند.",
+            AppLang.t("فایل PDF را از حافظهٔ گوشی انتخاب کنید. یک نسخه در حافظهٔ خصوصی برنامه ذخیره می‌شود تا همیشه در دسترس باشد؛ فایل اصلی تغییر نمی‌کند.", "Choose a PDF file from the phone's storage. A copy is saved in the app's private storage so it's always available; the original file doesn't change."),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -194,7 +195,7 @@ fun AddFromPhoneTab(importing: Boolean, onPick: () -> Unit) {
         if (importing) {
             CircularProgressIndicator()
         } else {
-            Button(onClick = onPick) { Text("انتخاب PDF از گوشی") }
+            Button(onClick = onPick) { Text(AppLang.t("انتخاب PDF از گوشی", "Choose PDF from phone")) }
         }
     }
 }
@@ -215,7 +216,7 @@ fun AddByLinkTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "آدرس مستقیم یک فایل PDF را وارد کنید (مثلاً از یک وب‌سایت آموزشی).",
+            AppLang.t("آدرس مستقیم یک فایل PDF را وارد کنید (مثلاً از یک وب‌سایت آموزشی).", "Enter the direct address of a PDF file (for example from an educational website)."),
             style = MaterialTheme.typography.bodyMedium
         )
         OutlinedTextField(
@@ -223,7 +224,7 @@ fun AddByLinkTab(
             onValueChange = { url = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("آدرس PDF") },
+            label = { Text(AppLang.t("آدرس PDF", "PDF address")) },
             placeholder = { Text("https://example.com/book.pdf") },
             // آدرس همیشه چپ‌به‌راست نوشته و نمایش داده شود
             textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
@@ -234,15 +235,15 @@ fun AddByLinkTab(
             if (f != null) LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Text(
-                if (f != null) "در حال دانلود… ${(f * 100).toInt()}٪" else "در حال دانلود…",
+                if (f != null) AppLang.t("در حال دانلود… ${(f * 100).toInt()}٪", "Downloading… ${(f * 100).toInt()}%") else AppLang.t("در حال دانلود…", "Downloading…"),
                 style = MaterialTheme.typography.bodySmall
             )
-            OutlinedButton(onClick = { onCancel(LibraryViewModel.linkKey(url)) }) { Text("لغو دانلود") }
+            OutlinedButton(onClick = { onCancel(LibraryViewModel.linkKey(url)) }) { Text(AppLang.t("لغو دانلود", "Cancel download")) }
         } else {
-            Button(onClick = { onDownload(url) }, enabled = url.isNotBlank()) { Text("دانلود و افزودن") }
+            Button(onClick = { onDownload(url) }, enabled = url.isNotBlank()) { Text(AppLang.t("دانلود و افزودن", "Download and add")) }
         }
         Text(
-            "پیشنهاد: لینک‌های https. فایل در حافظهٔ خصوصی برنامه ذخیره می‌شود و بعداً می‌توانید حذفش کنید.",
+            AppLang.t("پیشنهاد: لینک‌های https. فایل در حافظهٔ خصوصی برنامه ذخیره می‌شود و بعداً می‌توانید حذفش کنید.", "Tip: use https links. The file is saved in the app's private storage and you can delete it later."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -272,7 +273,7 @@ fun GithubTab(
         ) {
             Text(state.message, textAlign = TextAlign.Center)
             Spacer(Modifier.size(12.dp))
-            Button(onClick = onRefresh) { Text("تلاش دوباره") }
+            Button(onClick = onRefresh) { Text(AppLang.t("تلاش دوباره", "Try again")) }
         }
         is GithubUiState.Content -> {
             val downloaded = remember(pdfs) {
@@ -285,7 +286,7 @@ fun GithubTab(
             Column(Modifier.fillMaxSize()) {
                 state.warning?.let {
                     Text(
-                        it + " (لیست قبلی نمایش داده می‌شود)",
+                        it + AppLang.t(" (لیست قبلی نمایش داده می‌شود)", " (the previous list is shown)"),
                         modifier = Modifier.fillMaxWidth().padding(12.dp, 8.dp),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
@@ -296,23 +297,23 @@ fun GithubTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${state.books.size} کتاب · به‌روزرسانی " + DateUtils.getRelativeTimeSpanString(
+                        AppLang.t("${state.books.size} کتاب · به‌روزرسانی ", "${state.books.size} books · updated ") + DateUtils.getRelativeTimeSpanString(
                             state.fetchedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
                         ),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium
                     )
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "تازه‌سازی")
+                        Icon(Icons.Default.Refresh, contentDescription = AppLang.t("تازه‌سازی", "Refresh"))
                     }
                 }
                 if (folder.isNotEmpty()) {
                     FolderHeader(folder = folder, onUp = { folder = folder.substringBeforeLast('/', "") })
                 }
                 if (state.books.isEmpty()) {
-                    CenterMessage("کتابی پیدا نشد", "در مسیر books/languages هنوز PDF‌ای وجود ندارد.")
+                    CenterMessage(AppLang.t("کتابی پیدا نشد", "No book found"), AppLang.t("در مسیر books/languages هنوز PDF‌ای وجود ندارد.", "There is no PDF in books/languages yet."))
                 } else if (view.folders.isEmpty() && view.books.isEmpty()) {
-                    CenterMessage("این پوشه خالی است", "هنوز PDF‌ای در این پوشه نیست.")
+                    CenterMessage(AppLang.t("این پوشه خالی است", "This folder is empty"), AppLang.t("هنوز PDF‌ای در این پوشه نیست.", "There is no PDF in this folder yet."))
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(12.dp),
@@ -370,7 +371,7 @@ private fun FolderHeader(folder: String, onUp: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onUp) { Text("بازگشت") }
+        TextButton(onClick = onUp) { Text(AppLang.t("بازگشت", "Back")) }
         Text(
             "languages / " + folder.replace("/", " / "),
             modifier = Modifier.weight(1f),
@@ -389,7 +390,7 @@ private fun FolderRow(dir: FolderEntry, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(dir.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                 Text(
-                    "${dir.count} فایل PDF",
+                    AppLang.t("${dir.count} فایل PDF", "${dir.count} PDF files"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -425,16 +426,16 @@ private fun BookRow(
             }
             Spacer(Modifier.width(8.dp))
             when {
-                saved != null -> Text("✓ دانلود شده", style = MaterialTheme.typography.labelMedium)
+                saved != null -> Text(AppLang.t("✓ دانلود شده", "✓ Downloaded"), style = MaterialTheme.typography.labelMedium)
                 transfer != null -> {
                     val f = transfer.fraction
                     Box(contentAlignment = Alignment.Center) {
                         if (f != null) CircularProgressIndicator(progress = { f }, modifier = Modifier.size(32.dp))
                         else CircularProgressIndicator(modifier = Modifier.size(32.dp))
                     }
-                    TextButton(onClick = onCancel) { Text("لغو") }
+                    TextButton(onClick = onCancel) { Text(AppLang.t("لغو", "Cancel")) }
                 }
-                else -> OutlinedButton(onClick = onDownload) { Text("دانلود") }
+                else -> OutlinedButton(onClick = onDownload) { Text(AppLang.t("دانلود", "Download")) }
             }
         }
     }

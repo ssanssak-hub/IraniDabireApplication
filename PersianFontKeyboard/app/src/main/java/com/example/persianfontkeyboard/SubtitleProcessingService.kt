@@ -76,7 +76,7 @@ class SubtitleProcessingService : Service() {
         }
         if (intent?.action == ACTION_START) {
             // startForegroundService همیشه باید به startForeground برسد، حتی وقتی پردازش دیگری در جریان است.
-            startForeground(NOTIFICATION_ID, notification(0, "در حال پردازش فیلم…"))
+            startForeground(NOTIFICATION_ID, notification(0, AppLang.t("در حال پردازش فیلم…", "Processing the video…")))
             if (!running) {
                 running = true
                 cancelRequested = false
@@ -91,7 +91,7 @@ class SubtitleProcessingService : Service() {
         val raw = i.getSerializableExtra(EXTRA_JOBS) as? ArrayList<*>
         val jobs = raw?.filterIsInstance<VideoJob>() ?: emptyList()
         if (jobs.isEmpty()) {
-            finishAll(0, 0, false, null, "فهرست پردازش خالی بود")
+            finishAll(0, 0, false, null, AppLang.t("فهرست پردازش خالی بود", "The processing list was empty"))
             return
         }
         val fontsDir = File(filesDir, "ffmpeg_fonts")
@@ -110,15 +110,15 @@ class SubtitleProcessingService : Service() {
         val job = jobs[index]
         val outLen = VideoCommandBuilder.outputLength(job.durationSec, job.options)
         val label = if (total > 1) {
-            "فیلم ${PersianDigits.toPersian((index + 1).toString())} از ${PersianDigits.toPersian(total.toString())} — "
+            AppLang.t("فیلم ${TehranTime.faDigits((index + 1).toString())} از ${TehranTime.faDigits(total.toString())} — ", "Video ${TehranTime.faDigits((index + 1).toString())} of ${TehranTime.faDigits(total.toString())} — ")
         } else ""
         getSystemService(NotificationManager::class.java)
-            ?.notify(NOTIFICATION_ID, notification(overallPercent(index, 0.0, total), label + "در حال پردازش…"))
+            ?.notify(NOTIFICATION_ID, notification(overallPercent(index, 0.0, total), label + AppLang.t("در حال پردازش…", "Processing…")))
 
         val command = try {
             VideoCommandBuilder.build(job.input, job.output, job.durationSec, job.hasAudio, job.width, job.height, job.options)
         } catch (e: Exception) {
-            runNext(jobs, index + 1, okCount, "ساخت دستور ناموفق بود")
+            runNext(jobs, index + 1, okCount, AppLang.t("ساخت دستور ناموفق بود", "Building the command failed"))
             return
         }
         val done = AtomicBoolean(false)
@@ -148,7 +148,7 @@ class SubtitleProcessingService : Service() {
             )
             val overall = overallPercent(index, fraction, total)
             getSystemService(NotificationManager::class.java)
-                ?.notify(NOTIFICATION_ID, notification(overall, label + "در حال پردازش… ${PersianDigits.toPersian(percent.toString())}٪"))
+                ?.notify(NOTIFICATION_ID, notification(overall, label + AppLang.t("در حال پردازش… ${TehranTime.faDigits(percent.toString())}٪", "Processing… ${TehranTime.faDigits(percent.toString())}%")))
         })
 
         if (!done.get()) {
@@ -188,10 +188,10 @@ class SubtitleProcessingService : Service() {
         try {
             val allOk = total > 0 && okCount == total
             val text = when {
-                allOk && total > 1 -> "${PersianDigits.toPersian(okCount.toString())} فیلم ساخته شد؛ برای دیدن لمس کنید"
-                allOk -> "فیلم ساخته شد؛ برای دیدن لمس کنید"
-                okCount > 0 -> "${PersianDigits.toPersian(okCount.toString())} فیلم از ${PersianDigits.toPersian(total.toString())} ساخته شد"
-                else -> "ساخت فیلم کامل نشد؛ تنظیمات را ساده‌تر کنید و دوباره امتحان کنید"
+                allOk && total > 1 -> AppLang.t("${TehranTime.faDigits(okCount.toString())} فیلم ساخته شد؛ برای دیدن لمس کنید", "${TehranTime.faDigits(okCount.toString())} videos were made; tap to view")
+                allOk -> AppLang.t("فیلم ساخته شد؛ برای دیدن لمس کنید", "The video was made; tap to view")
+                okCount > 0 -> AppLang.t("${TehranTime.faDigits(okCount.toString())} فیلم از ${TehranTime.faDigits(total.toString())} ساخته شد", "${TehranTime.faDigits(okCount.toString())} of ${TehranTime.faDigits(total.toString())} videos were made")
+                else -> AppLang.t("ساخت فیلم کامل نشد؛ تنظیمات را ساده‌تر کنید و دوباره امتحان کنید", "Making the video didn't complete; simplify the settings and try again")
             }
             val open = PendingIntent.getActivity(
                 this, 0,
@@ -200,7 +200,7 @@ class SubtitleProcessingService : Service() {
             )
             val n = NotificationCompat.Builder(this, CHANNEL_DONE)
                 .setSmallIcon(if (allOk) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
-                .setContentTitle("استودیوی فیلم و زیرنویس")
+                .setContentTitle(AppLang.t("استودیوی فیلم و زیرنویس", "Video and subtitle studio"))
                 .setContentText(text)
                 .setAutoCancel(true)
                 .setContentIntent(open)
@@ -237,11 +237,11 @@ class SubtitleProcessingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("استودیوی فیلم و زیرنویس")
+            .setContentTitle(AppLang.t("استودیوی فیلم و زیرنویس", "Video and subtitle studio"))
             .setContentText(text)
             .setProgress(100, percent, false)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "لغو پردازش", cancel)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("لغو پردازش", "Cancel processing"), cancel)
             .build()
     }
 
@@ -249,10 +249,10 @@ class SubtitleProcessingService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "پردازش فیلم و زیرنویس", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, AppLang.t("پردازش فیلم و زیرنویس", "Video and subtitle processing"), NotificationManager.IMPORTANCE_LOW)
             )
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_DONE, "پایان ساخت فیلم", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_DONE, AppLang.t("پایان ساخت فیلم", "Video making finished"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }

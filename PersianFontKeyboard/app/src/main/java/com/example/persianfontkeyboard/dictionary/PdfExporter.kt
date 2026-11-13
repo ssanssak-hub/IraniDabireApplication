@@ -20,6 +20,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import kotlin.math.max
+import com.example.persianfontkeyboard.AppLang
 
 data class PdfOptions(
     val title: String,
@@ -41,15 +42,15 @@ data class PdfOptions(
         const val LAYOUT_COMPACT = "compact"
         val FIELD_ORDER = listOf("term", "iranianWriting", "phonetic", "farsi", "english", "partOfSpeech", "notes", "examples", "custom")
         fun fieldTitle(k: String): String = when (k) {
-            "term" -> "واژه"
-            "iranianWriting" -> "دبیرهٔ ایرانی"
-            "phonetic" -> "آوانگاری"
-            "farsi" -> "ترجمهٔ فارسی"
-            "english" -> "ترجمهٔ انگلیسی"
-            "partOfSpeech" -> "نوع واژه"
-            "notes" -> "یادداشت"
-            "examples" -> "مثال‌ها"
-            "custom" -> "فیلدهای سفارشی"
+            "term" -> AppLang.t("واژه", "Word")
+            "iranianWriting" -> AppLang.t("دبیرهٔ ایرانی", "Iranian script")
+            "phonetic" -> AppLang.t("آوانگاری", "Transcription")
+            "farsi" -> AppLang.t("ترجمهٔ فارسی", "Persian translation")
+            "english" -> AppLang.t("ترجمهٔ انگلیسی", "English translation")
+            "partOfSpeech" -> AppLang.t("نوع واژه", "Word type")
+            "notes" -> AppLang.t("یادداشت", "Note")
+            "examples" -> AppLang.t("مثال‌ها", "Examples")
+            "custom" -> AppLang.t("فیلدهای سفارشی", "Custom fields")
             else -> k
         }
     }
@@ -250,7 +251,7 @@ class PdfExporter(
             val ls = cols.mapIndexed { i, c ->
                 layoutOf(
                     when (c.key) {
-                        "details" -> "جزئیات"
+                        "details" -> AppLang.t("جزئیات", "Details")
                         "iranian" -> PdfOptions.fieldTitle("iranianWriting")
                         else -> PdfOptions.fieldTitle(c.key)
                     }, headPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER, rtl)
@@ -375,7 +376,7 @@ class PdfExporter(
         }
         center(opts.title, base * 2.6f, true)
         if (opts.subtitle.isNotBlank()) center(opts.subtitle, base * 1.2f, false, Color.DKGRAY)
-        center("${faDigits(total)} واژه", base * 1.1f, false, Color.DKGRAY)
+        center(AppLang.t("${faDigits(total)} واژه", "${faDigits(total)} words"), base * 1.1f, false, Color.DKGRAY)
 
         // QR لینک دیکشنری، پایین صفحهٔ اول؛ فهرست مطالب بالاتر از آن می‌ماند
         var reserved = 0f
@@ -384,7 +385,7 @@ class PdfExporter(
                 val side = minOf(150f, contentW / 3f)
                 val bmp = DictionaryLink.qrBitmap(opts.qrLink, 480)
                 val capL = layoutOf(
-                    "برای گرفتن نسخهٔ زندهٔ این دیکشنری، QR را در برنامهٔ «دبیره ایرانی» اسکن کنید",
+                    AppLang.t("برای گرفتن نسخهٔ زندهٔ این دیکشنری، QR را در برنامهٔ «دبیره ایرانی» اسکن کنید", "To get the live version of this dictionary, scan the QR in the “Iranian Script” app"),
                     paint(body, base * 0.9f, false, Color.DKGRAY), contentW, Layout.Alignment.ALIGN_CENTER, rtl
                 )
                 val top = ph - bottom - side - capL.height - 14f
@@ -400,7 +401,7 @@ class PdfExporter(
         }
         if (opts.toc && groups.isNotEmpty()) {
             y += 18f
-            center("فهرست مطالب", base * 1.5f, true)
+            center(AppLang.t("فهرست مطالب", "Table of contents"), base * 1.5f, true)
             val tp = paint(body, base * 1.1f)
             val numP = paint(body, base * 1.1f).apply { textAlign = Paint.Align.LEFT }
             for ((g, p) in groups) {
@@ -442,9 +443,9 @@ object PdfSaver {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/فرهنگ‌واژگان")
             }
             val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
-                ?: throw IOException("ساخت فایل در Documents ممکن نشد.")
+                ?: throw IOException(AppLang.t("ساخت فایل در Documents ممکن نشد.", "Creating the file in Documents wasn't possible."))
             ctx.contentResolver.openOutputStream(uri)?.use { o -> src.inputStream().use { it.copyTo(o) } }
-                ?: throw IOException("نوشتن فایل ممکن نشد.")
+                ?: throw IOException(AppLang.t("نوشتن فایل ممکن نشد.", "Writing the file wasn't possible."))
             return "Documents/فرهنگ‌واژگان/$name"
         }
         val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "فرهنگ‌واژگان")

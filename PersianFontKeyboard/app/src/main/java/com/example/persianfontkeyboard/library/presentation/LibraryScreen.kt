@@ -28,13 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.persianfontkeyboard.AppLang
 
 const val TAB_MY_FILES = 0
 const val TAB_PHONE = 1
 const val TAB_LINK = 2
 const val TAB_GITHUB = 3
 
-private val tabTitles = listOf("فایل‌های من", "افزودن از گوشی", "افزودن با لینک", "از مخزن گیت‌هاب")
+private val tabTitles = listOf(AppLang.t("فایل‌های من", "My files"), AppLang.t("افزودن از گوشی", "Add from phone"), AppLang.t("افزودن با لینک", "Add by link"), AppLang.t("از مخزن گیت‌هاب", "From the GitHub repository"))
 
 /** صفحهٔ «کتابخانه»: چهار تب. نمایش خواننده در پارت ۳ می‌آید؛ اینجا فقط onOpen صدا زده می‌شود. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,7 +57,7 @@ fun LibraryScreen(
         vm.events.collect { e ->
             val result = snackbar.showSnackbar(
                 message = e.message,
-                actionLabel = if (e.openPdfId != null) "باز کردن" else null,
+                actionLabel = if (e.openPdfId != null) AppLang.t("باز کردن", "Open") else null,
                 duration = SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed && e.openPdfId != null) onOpen(e.openPdfId)
@@ -67,10 +68,10 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("کتابخانه اپلیکیشن") },
+                title = { Text(AppLang.t("کتابخانه اپلیکیشن", "App library")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppLang.t("بازگشت", "Back"))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.example.persianfontkeyboard.AppLang
 
 @Singleton
 class PdfRepositoryImpl @Inject constructor(
@@ -53,7 +54,7 @@ class PdfRepositoryImpl @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(LibraryException(e.message ?: "ایمپورت فایل ناموفق بود."))
+            Result.failure(LibraryException(e.message ?: AppLang.t("ایمپورت فایل ناموفق بود.", "Importing the file failed.")))
         }
     }
 
@@ -85,7 +86,7 @@ class PdfRepositoryImpl @Inject constructor(
         }
         val path = finalPath
         if (path == null) {
-            emit(ImportProgress.Failed("دانلود ناتمام ماند."))
+            emit(ImportProgress.Failed(AppLang.t("دانلود ناتمام ماند.", "The download stayed incomplete.")))
             return@flow
         }
 
@@ -103,8 +104,8 @@ class PdfRepositoryImpl @Inject constructor(
         result.fold(
             onSuccess = { emit(ImportProgress.Done(it, alreadyExisted = false)) },
             onFailure = {
-                val msg = if (it is LibraryException) it.message else "فایل دانلودشده PDF معتبر نیست."
-                emit(ImportProgress.Failed(msg ?: "دانلود ناموفق بود."))
+                val msg = if (it is LibraryException) it.message else AppLang.t("فایل دانلودشده PDF معتبر نیست.", "The downloaded file isn't a valid PDF.")
+                emit(ImportProgress.Failed(msg ?: AppLang.t("دانلود ناموفق بود.", "The download failed.")))
             }
         )
     }.flowOn(Dispatchers.IO)
@@ -122,14 +123,14 @@ class PdfRepositoryImpl @Inject constructor(
     override suspend fun rename(id: Long, newName: String): Result<Unit> = withContext(Dispatchers.IO) {
         PdfSync.withLock {
             try {
-                val e = dao.get(id) ?: return@withLock Result.failure<Unit>(LibraryException("کتاب پیدا نشد."))
+                val e = dao.get(id) ?: return@withLock Result.failure<Unit>(LibraryException(AppLang.t("کتاب پیدا نشد.", "The book wasn't found.")))
                 val dest = PdfSync.renameOnDisk(File(e.filePath), newName)
                 dao.updateNameAndPath(id, dest.nameWithoutExtension, dest.absolutePath)
                 Result.success(Unit)
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                Result.failure<Unit>(LibraryException(ex.message ?: "تغییر نام ناموفق بود."))
+                Result.failure<Unit>(LibraryException(ex.message ?: AppLang.t("تغییر نام ناموفق بود.", "Renaming failed.")))
             }
         }
     }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
+import com.example.persianfontkeyboard.AppLang
 
 sealed interface ReaderUiState {
     data object Loading : ReaderUiState
@@ -147,7 +148,7 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             val pdf = getPdf(pdfId)
             if (pdf == null) {
-                _state.value = ReaderUiState.Error("این کتاب در کتابخانه پیدا نشد.")
+                _state.value = ReaderUiState.Error(AppLang.t("این کتاب در کتابخانه پیدا نشد.", "This book wasn't found in the library."))
                 return@launch
             }
             try {
@@ -159,7 +160,7 @@ class ReaderViewModel @Inject constructor(
                 currentPage = shown.lastPage
                 _state.value = ReaderUiState.Ready(shown, r)
             } catch (e: Exception) {
-                _state.value = ReaderUiState.Error("باز کردن فایل ممکن نشد؛ ممکن است فایل حذف یا خراب شده باشد.")
+                _state.value = ReaderUiState.Error(AppLang.t("باز کردن فایل ممکن نشد؛ ممکن است فایل حذف یا خراب شده باشد.", "Opening the file wasn't possible; it may have been deleted or corrupted."))
             }
         }
     }

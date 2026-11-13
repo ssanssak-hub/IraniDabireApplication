@@ -9,11 +9,12 @@ import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.TehranTime
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** صفحهٔ «ارسال نظر برای واژگان» در فرهنگ واژگان: جستجوی واژه، تازه‌ترین نظرها و نظرهای من. */
 class CommentsHubActivity : BaseDictActivity() {
 
-    override fun screenTitle(): String = "ارسال نظر برای واژگان"
+    override fun screenTitle(): String = AppLang.t("ارسال نظر برای واژگان", "Send a comment on words")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,8 +28,8 @@ class CommentsHubActivity : BaseDictActivity() {
 
         content.addView(
             label(
-                "برای هر واژه (دیکشنری برنامه، دیکشنری‌های ساخته‌شده یا دانلودشده و واژه‌های عمومی) می‌توانید " +
-                    "نظر بنویسید، به نظر دیگران پاسخ دهید، لایک کنید و نظر خودتان را ویرایش یا حذف کنید.",
+                AppLang.t("برای هر واژه (دیکشنری برنامه، دیکشنری‌های ساخته‌شده یا دانلودشده و واژه‌های عمومی) می‌توانید ", "For each word (the app's dictionary, created or downloaded dictionaries and public words) you can ") +
+                    AppLang.t("نظر بنویسید، به نظر دیگران پاسخ دهید، لایک کنید و نظر خودتان را ویرایش یا حذف کنید.", "write a comment, reply to others, like, and edit or delete your own comment."),
                 12.5f, secondary = true
             ),
             lp(0)
@@ -50,15 +51,15 @@ class CommentsHubActivity : BaseDictActivity() {
             content.addView(c, lp(10))
         }
 
-        tile("🔍", "جستجوی واژه و ارسال نظر", "واژه را پیدا کنید و روی آن بزنید تا گفتگوی واژه باز شود") {
+        tile("🔍", AppLang.t("جستجوی واژه و ارسال نظر", "Search a word and send a comment"), AppLang.t("واژه را پیدا کنید و روی آن بزنید تا گفتگوی واژه باز شود", "Find the word and tap it to open the word's discussion")) {
             startActivity(
                 Intent(this, WordSearchActivity::class.java).putExtra(WordSearchActivity.EXTRA_COMMENT_MODE, true)
             )
         }
-        tile("🆕", "تازه‌ترین نظرها", "آخرین نظرهایی که کاربران زیر واژه‌ها نوشته‌اند") {
+        tile("🆕", AppLang.t("تازه‌ترین نظرها", "Latest comments"), AppLang.t("آخرین نظرهایی که کاربران زیر واژه‌ها نوشته‌اند", "The latest comments users wrote under words")) {
             startActivity(Intent(this, CommentsFeedActivity::class.java))
         }
-        tile("✏️", "نظرهای من", "نظرهای خودتان را ببینید، ویرایش یا حذف کنید") {
+        tile("✏️", AppLang.t("نظرهای من", "My comments"), AppLang.t("نظرهای خودتان را ببینید، ویرایش یا حذف کنید", "See, edit or delete your own comments")) {
             startActivity(Intent(this, CommentsFeedActivity::class.java).putExtra(CommentsFeedActivity.EXTRA_MINE, true))
         }
     }
@@ -75,7 +76,7 @@ class CommentsFeedActivity : BaseDictActivity() {
     private val mine: Boolean get() = intent.getBooleanExtra(EXTRA_MINE, false)
 
     override fun screenTitle(): String =
-        if (intent.getBooleanExtra(EXTRA_MINE, false)) "نظرهای من" else "تازه‌ترین نظرها"
+        if (intent.getBooleanExtra(EXTRA_MINE, false)) AppLang.t("نظرهای من", "My comments") else AppLang.t("تازه‌ترین نظرها", "Latest comments")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,7 +92,7 @@ class CommentsFeedActivity : BaseDictActivity() {
         val scroll = ScrollView(this)
         scroll.addView(listBox, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        addBarAction("بازخوانی") { load() }
+        addBarAction(AppLang.t("بازخوانی", "Reload")) { load() }
     }
 
     override fun onResume() {
@@ -102,11 +103,11 @@ class CommentsFeedActivity : BaseDictActivity() {
     private fun load() {
         listBox.removeAllViews()
         if (mine && !AuthRepository.isSignedIn()) {
-            listBox.addView(label("برای دیدن نظرهای خودتان باید وارد حساب شوید.", 13f, center = true, secondary = true), lp(24))
-            listBox.addView(button("ورود / ثبت‌نام") { startActivity(Intent(this, AuthActivity::class.java)) }, lp(10))
+            listBox.addView(label(AppLang.t("برای دیدن نظرهای خودتان باید وارد حساب شوید.", "To see your own comments you must sign in."), 13f, center = true, secondary = true), lp(24))
+            listBox.addView(button(AppLang.t("ورود / ثبت‌نام", "Sign in / Sign up")) { startActivity(Intent(this, AuthActivity::class.java)) }, lp(10))
             return
         }
-        listBox.addView(label("در حال دریافت…", 12f, center = true, secondary = true), lp(24))
+        listBox.addView(label(AppLang.t("در حال دریافت…", "Receiving…"), 12f, center = true, secondary = true), lp(24))
         lifecycleScope.launch {
             runSafely { if (mine) WordSocial.myComments() else WordSocial.recent() }
                 .onSuccess { render(it) }
@@ -121,7 +122,7 @@ class CommentsFeedActivity : BaseDictActivity() {
         listBox.removeAllViews()
         if (items.isEmpty()) {
             listBox.addView(
-                label(if (mine) "هنوز نظری نفرستاده‌اید." else "هنوز نظری ثبت نشده است.", 13f, center = true, secondary = true),
+                label(if (mine) AppLang.t("هنوز نظری نفرستاده‌اید.", "You haven't sent any comment yet.") else AppLang.t("هنوز نظری ثبت نشده است.", "No comment has been recorded yet."), 13f, center = true, secondary = true),
                 lp(24)
             )
             return
@@ -130,28 +131,28 @@ class CommentsFeedActivity : BaseDictActivity() {
             val c = f.comment
             val t = f.thread
             val card = card()
-            val title = t.term.ifBlank { "واژهٔ عمومی" }
+            val title = t.term.ifBlank { AppLang.t("واژهٔ عمومی", "Public word") }
             card.addView(label("💬 $title" + if (t.farsi.isNotBlank()) "   ·   ${t.farsi}" else "", 13.5f, bold = true))
             if (!c.parentId.isNullOrBlank()) {
-                card.addView(label("↩ پاسخ" + if (!c.replyToName.isNullOrBlank()) " به ${c.replyToName}" else "", 11f, secondary = true), lp(2))
+                card.addView(label(AppLang.t("↩ پاسخ", "↩ Reply") + if (!c.replyToName.isNullOrBlank()) AppLang.t(" به ${c.replyToName}", " to ${c.replyToName}") else "", 11f, secondary = true), lp(2))
             }
             card.addView(label(c.text, 13f).apply { DictFontPrefs.apply(this, 13f, 15f) }, lp(4))
             val meta = listOf(
                 c.author,
                 if (c.at > 0) TehranTime.short(c.at) else "",
-                if (c.editedAt > 0) "ویرایش‌شده" else "",
+                if (c.editedAt > 0) AppLang.t("ویرایش‌شده", "edited") else "",
                 "👍 ${c.likeCount}"
             ).filter { it.isNotBlank() }.joinToString("  ·  ")
             card.addView(label(meta, 11f, secondary = true), lp(4))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("مشاهدهٔ گفتگو") {
+            row.addView(button(AppLang.t("مشاهدهٔ گفتگو", "View discussion")) {
                 startActivity(WordCommentsActivity.intentForThread(this, t))
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (mine) {
-                row.addView(button("✏️ ویرایش", filled = false) {
+                row.addView(button(AppLang.t("✏️ ویرایش", "✏️ Edit"), filled = false) {
                     startActivity(WordCommentsActivity.intentForThread(this, t, c.id))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(button("🗑 حذف", filled = false) { confirmDelete(f) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(AppLang.t("🗑 حذف", "🗑 Delete"), filled = false) { confirmDelete(f) }, LinearLayout.LayoutParams(0, -2, 1f))
             }
             card.addView(row, lp(6))
             listBox.addView(card, lp(8))
@@ -160,15 +161,15 @@ class CommentsFeedActivity : BaseDictActivity() {
 
     private fun confirmDelete(f: FeedComment) {
         AlertDialog.Builder(this)
-            .setMessage("این نظر حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
+            .setMessage(AppLang.t("این نظر حذف شود؟", "Delete this comment?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { WordSocial.deleteComment(f.thread, f.comment.id) }
                         .onSuccess { load() }
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

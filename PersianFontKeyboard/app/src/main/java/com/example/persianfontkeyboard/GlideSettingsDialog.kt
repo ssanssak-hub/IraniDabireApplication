@@ -20,10 +20,10 @@ import com.example.persianfontkeyboard.dictionary.QuickWordsActivity
 object GlideSettingsDialog {
 
     private val SOURCES = listOf(
-        Triple(GlideSettings.SRC_DICT, "دیکشنری‌ها", "فقط با واژه‌های دیکشنری‌ها مطابقت داده می‌شود."),
-        Triple(GlideSettings.SRC_FREE, "حالت آزاد", "هر حرفی که انگشت رویش کشیده شود نوشته می‌شود؛ بدون تطبیق با واژگان."),
-        Triple(GlideSettings.SRC_QUICK, "حالت سریع", "فقط با واژگان سریع ذخیره‌شده مطابقت داده می‌شود."),
-        Triple(GlideSettings.SRC_ALL, "همه موارد (پیش‌فرض)", "دیکشنری‌ها، واژگان سریع و حالت آزاد هم‌زمان؛ اگر واژه‌ای پیدا نشد حرف‌های کشیده‌شده نوشته می‌شود.")
+        Triple(GlideSettings.SRC_DICT, AppLang.t("دیکشنری‌ها", "Dictionaries"), AppLang.t("فقط با واژه‌های دیکشنری‌ها مطابقت داده می‌شود.", "Matched only against dictionary words.")),
+        Triple(GlideSettings.SRC_FREE, AppLang.t("حالت آزاد", "Free mode"), AppLang.t("هر حرفی که انگشت رویش کشیده شود نوشته می‌شود؛ بدون تطبیق با واژگان.", "Every letter the finger passes over is written; no matching against words.")),
+        Triple(GlideSettings.SRC_QUICK, AppLang.t("حالت سریع", "Fast mode"), AppLang.t("فقط با واژگان سریع ذخیره‌شده مطابقت داده می‌شود.", "Matched only against saved quick words.")),
+        Triple(GlideSettings.SRC_ALL, AppLang.t("همه موارد (پیش‌فرض)", "All (default)"), AppLang.t("دیکشنری‌ها، واژگان سریع و حالت آزاد هم‌زمان؛ اگر واژه‌ای پیدا نشد حرف‌های کشیده‌شده نوشته می‌شود.", "Dictionaries, quick words and free mode together; if no word is found, the swiped letters are written."))
     )
 
     fun show(act: AppCompatActivity, onClose: () -> Unit = {}) {
@@ -32,18 +32,18 @@ object GlideSettingsDialog {
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
-            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
         }
         val options = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
 
         val sw = SwitchCompat(act).apply {
-            text = "تایپ کشیدنی (Swipe)"
+            text = AppLang.t("تایپ کشیدنی (Swipe)", "Swipe typing")
             textSize = 14f
             isChecked = GlideSettings.enabled(act)
         }
         col.addView(sw)
         col.addView(TextView(act).apply {
-            text = "با کشیدن انگشت روی حرف‌های کیبورد اپلیکیشن، واژه نوشته می‌شود."
+            text = AppLang.t("با کشیدن انگشت روی حرف‌های کیبورد اپلیکیشن، واژه نوشته می‌شود.", "By swiping a finger over the app keyboard's letters, a word is written.")
             textSize = 11.5f
             setPadding(0, dp(2), 0, dp(6))
         })
@@ -51,7 +51,7 @@ object GlideSettingsDialog {
 
         // ── منبع تایپ کشیدنی ──
         options.addView(TextView(act).apply {
-            text = "منبع تایپ کشیدنی"
+            text = AppLang.t("منبع تایپ کشیدنی", "Swipe typing source")
             textSize = 13f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, dp(10), 0, dp(2))
@@ -81,19 +81,19 @@ object GlideSettingsDialog {
 
         // ── ذخیره‌سازی سریع ──
         options.addView(CheckBox(act).apply {
-            text = "ذخیره‌سازی سریع واژگان"
+            text = AppLang.t("ذخیره‌سازی سریع واژگان", "Quick word saving")
             textSize = 13f
             isChecked = GlideSettings.quickSave(act)
             setOnCheckedChangeListener { _, v -> GlideSettings.setQuickSave(act, v) }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         options.addView(TextView(act).apply {
-            text = "هر واژه‌ای که با تایپ کشیدنی نوشته شود، با نوشتار، زبان و خط در «واژگان سریع» فرهنگ واژگان ذخیره می‌شود. " +
-                "تا اطلاعات واژه کامل و در «دیکشنری من» ثبت نشود، فقط منبعی برای تایپ کشیدنی است و به هیچ‌جا ارسال نمی‌شود."
+            text = AppLang.t("هر واژه‌ای که با تایپ کشیدنی نوشته شود، با نوشتار، زبان و خط در «واژگان سریع» فرهنگ واژگان ذخیره می‌شود. ", "Every word written by swipe typing is saved with its writing, language and script in the dictionary's “Quick words”. ") +
+                AppLang.t("تا اطلاعات واژه کامل و در «دیکشنری من» ثبت نشود، فقط منبعی برای تایپ کشیدنی است و به هیچ‌جا ارسال نمی‌شود.", "Until the word's information is complete and recorded in “My dictionary”, it is only a source for swipe typing and is sent nowhere.")
             textSize = 10.5f
             setPadding(dp(32), 0, 0, dp(4))
         })
         options.addView(Button(act).apply {
-            text = "باز کردن واژگان سریع ذخیره‌شده"
+            text = AppLang.t("باز کردن واژگان سریع ذخیره‌شده", "Open saved quick words")
             isAllCaps = false
             textSize = 12.5f
             setOnClickListener { act.startActivity(Intent(act, QuickWordsActivity::class.java)) }
@@ -106,15 +106,15 @@ object GlideSettingsDialog {
             refresh()
             Toast.makeText(
                 act,
-                if (on) "تایپ کشیدنی روشن شد: انگشت را روی حرف‌های واژه بکشید" else "تایپ کشیدنی خاموش شد",
+                if (on) AppLang.t("تایپ کشیدنی روشن شد: انگشت را روی حرف‌های واژه بکشید", "Swipe typing turned on: drag a finger over the word's letters") else AppLang.t("تایپ کشیدنی خاموش شد", "Swipe typing turned off"),
                 Toast.LENGTH_SHORT
             ).show()
         }
 
         AlertDialog.Builder(act)
-            .setTitle("تایپ کشیدنی (Swipe)")
+            .setTitle(AppLang.t("تایپ کشیدنی (Swipe)", "Swipe typing"))
             .setView(ScrollView(act).apply { addView(col) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .setOnDismissListener { onClose() }
             .showStyled(MenuTarget.SWIPE_TYPING)
     }

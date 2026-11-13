@@ -12,6 +12,7 @@ import com.example.persianfontkeyboard.dictionary.reindexed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.example.persianfontkeyboard.AppLang
 
 /** دسترسی محلی به دست‌خط‌ها (Room) + پیوند با دیکشنری. */
 class HandwritingRepository private constructor(private val app: Context) {
@@ -223,8 +224,8 @@ class HandwritingRepository private constructor(private val app: Context) {
             repo.saveDictionary(
                 DictionaryEntity(
                     id = HANDWRITING_DICT_ID,
-                    name = "واژه‌های با دست‌خط من",
-                    description = "واژه‌هایی که با دست‌خط خودم ساخته‌ام",
+                    name = AppLang.t("واژه‌های با دست‌خط من", "Words with my handwriting"),
+                    description = AppLang.t("واژه‌هایی که با دست‌خط خودم ساخته‌ام", "Words I made in my own handwriting"),
                     language = "multi",
                     kind = DictKind.PERSONAL
                 )

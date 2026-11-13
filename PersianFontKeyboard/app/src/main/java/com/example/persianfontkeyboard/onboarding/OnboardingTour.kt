@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import java.lang.ref.WeakReference
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * موتور «تور آموزشی اولیه».
@@ -144,9 +145,9 @@ object OnboardingTour {
         val max = OnboardingSettings.maxShows(activity)
         val shown = OnboardingSettings.shownCount(activity, entry.key)
         val counter = when {
-            preview -> "پیش‌نمایش"
-            max == 0 -> "نمایش " + OnboardingUi.fa(shown + 1)
-            else -> "نمایش " + OnboardingUi.fa(shown + 1) + " از " + OnboardingUi.fa(max)
+            preview -> AppLang.t("پیش‌نمایش", "Preview")
+            max == 0 -> AppLang.t("نمایش ", "Shown ") + OnboardingUi.fa(shown + 1)
+            else -> AppLang.t("نمایش ", "Shown ") + OnboardingUi.fa(shown + 1) + AppLang.t(" از ", " of ") + OnboardingUi.fa(max)
         }
 
         var self: TourCard? = null
@@ -166,7 +167,7 @@ object OnboardingTour {
                     OnboardingSettings.setKeyDisabled(activity, entry.key, true)
                     Toast.makeText(
                         activity,
-                        "این پیام دیگر نشان داده نمی‌شود؛ از «ویرایش تور اولیه» می‌توانید دوباره روشنش کنید.",
+                        AppLang.t("این پیام دیگر نشان داده نمی‌شود؛ از «ویرایش تور اولیه» می‌توانید دوباره روشنش کنید.", "This message won't be shown anymore; you can turn it back on from “Edit the intro tour”."),
                         Toast.LENGTH_LONG
                     ).show()
                 }

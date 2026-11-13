@@ -61,7 +61,7 @@ class FontListAdapter(
             textSize = 12f
             setPadding(24, 18, 24, 6)
             setTypeface(null, Typeface.BOLD)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
         }
         tv.text = row.title
         return tv
@@ -79,13 +79,13 @@ class FontListAdapter(
         val tf = typefaceCache.getOrPut(row.file) { FontManager.createTypeface(context, row.file) }
         nameText.text = FontManager.displayName(row.file)
         nameText.typeface = tf
-        sampleText.text = "نمونه متن ۱۲۳ — Sample Abc"
+        sampleText.text = AppLang.t("نمونه متن ۱۲۳ — Sample Abc", "Sample text 123 — Sample Abc")
         sampleText.typeface = tf
         badge.text = when {
-            row.custom -> "فونت من"
-            row.downloaded -> "دانلودشده 🔒"
-            FontManager.hasUpdatedBundledVersion(context, row.file) -> "همراه برنامه (به‌روز)"
-            else -> "همراه برنامه"
+            row.custom -> AppLang.t("فونت من", "My font")
+            row.downloaded -> AppLang.t("دانلودشده 🔒", "Downloaded 🔒")
+            FontManager.hasUpdatedBundledVersion(context, row.file) -> AppLang.t("همراه برنامه (به‌روز)", "Bundled with the app (updated)")
+            else -> AppLang.t("همراه برنامه", "Bundled with the app")
         }
         radio.isChecked = (row.file == selectedFile)
 

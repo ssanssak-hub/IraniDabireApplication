@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import com.example.persianfontkeyboard.AppLang
 
 /** گزارش سلامت مش. */
 class MeshReport(
@@ -22,14 +23,14 @@ class MeshReport(
 
     fun describe(): String {
         val sb = StringBuilder()
-        sb.append("مثلث‌ها: $triangles · رأس‌ها: $vertices · تکه‌های جدا: $shells\n")
-        sb.append("لبه‌های باز (سوراخ): $openEdges\n")
-        sb.append("لبه‌های ناهنجار (بیش از دو وجه): $nonManifoldEdges\n")
-        sb.append("لبه‌های با جهت نادرست: $flippedEdges\n")
-        sb.append("مثلث‌های تباهیده: $degenerate · تکراری: $duplicates\n")
-        sb.append("حجم: ${String.format(Locale.US, "%.1f", volume / 1000.0)} cm³" + (if (volume < 0) " (منفی: جهت وجه‌ها وارونه است)" else ""))
+        sb.append(AppLang.t("مثلث‌ها: $triangles · رأس‌ها: $vertices · تکه‌های جدا: $shells\n", "Triangles: $triangles · Vertices: $vertices · Separate shells: $shells\n"))
+        sb.append(AppLang.t("لبه‌های باز (سوراخ): $openEdges\n", "Open edges (holes): $openEdges\n"))
+        sb.append(AppLang.t("لبه‌های ناهنجار (بیش از دو وجه): $nonManifoldEdges\n", "Non-manifold edges (more than two faces): $nonManifoldEdges\n"))
+        sb.append(AppLang.t("لبه‌های با جهت نادرست: $flippedEdges\n", "Edges with wrong direction: $flippedEdges\n"))
+        sb.append(AppLang.t("مثلث‌های تباهیده: $degenerate · تکراری: $duplicates\n", "Degenerate triangles: $degenerate · duplicates: $duplicates\n"))
+        sb.append(AppLang.t("حجم: ${String.format(Locale.US, "%.1f", volume / 1000.0)} cm³", "Volume: ${String.format(Locale.US, "%.1f", volume / 1000.0)} cm³") + (if (volume < 0) AppLang.t(" (منفی: جهت وجه‌ها وارونه است)", " (negative: face directions are inverted)") else ""))
         sb.append("\n")
-        sb.append(if (watertight) "✔ مش بسته و سالم است." else "⚠ مش بسته نیست؛ ممکن است اسلایسر خروجی ناقص بدهد.")
+        sb.append(if (watertight) AppLang.t("✔ مش بسته و سالم است.", "✔ The mesh is closed and healthy.") else AppLang.t("⚠ مش بسته نیست؛ ممکن است اسلایسر خروجی ناقص بدهد.", "⚠ The mesh isn't closed; the slicer may give incomplete output."))
         return sb.toString()
     }
 }
@@ -206,7 +207,7 @@ object MeshRepair {
     }
 
     fun analyze(m: Mesh): MeshReport {
-        if (m.count > MAX_TRIS) throw IllegalStateException("مدل برای تحلیل خیلی سنگین است (بیش از ${MAX_TRIS / 1000} هزار مثلث)")
+        if (m.count > MAX_TRIS) throw IllegalStateException(AppLang.t("مدل برای تحلیل خیلی سنگین است (بیش از ${MAX_TRIS / 1000} هزار مثلث)", "The model is too heavy to analyze (over ${MAX_TRIS / 1000} thousand triangles)"))
         val ind = weld(m)
         val vc = ind.verts.size / 3
         var degen = 0
@@ -417,30 +418,30 @@ object MeshRepair {
     }
 
     fun repair(m: Mesh, removeTinyShells: Boolean): RepairResult {
-        if (m.count > MAX_TRIS) throw IllegalStateException("مدل برای تعمیر خیلی سنگین است (بیش از ${MAX_TRIS / 1000} هزار مثلث)")
+        if (m.count > MAX_TRIS) throw IllegalStateException(AppLang.t("مدل برای تعمیر خیلی سنگین است (بیش از ${MAX_TRIS / 1000} هزار مثلث)", "The model is too heavy to repair (over ${MAX_TRIS / 1000} thousand triangles)"))
         val log = ArrayList<String>()
         val ind = weld(m)
         val before = analyze(m)
         val cl = clean(ind)
         var tris = cl.first
-        if (cl.second > 0) log.add("${cl.second} مثلث تباهیده حذف شد")
-        if (cl.third > 0) log.add("${cl.third} مثلث تکراری حذف شد")
+        if (cl.second > 0) log.add(AppLang.t("${cl.second} مثلث تباهیده حذف شد", "${cl.second} degenerate triangles removed"))
+        if (cl.third > 0) log.add(AppLang.t("${cl.third} مثلث تکراری حذف شد", "${cl.third} duplicate triangles removed"))
         val vl = FloatList()
         for (x in ind.verts) vl.add(x)
         val flips = fixOrientation(vl.n / 3, vl.toArray(), tris)
-        if (flips > 0) log.add("جهت $flips مثلث اصلاح شد")
+        if (flips > 0) log.add(AppLang.t("جهت $flips مثلث اصلاح شد", "The direction of $flips triangles was fixed"))
         val filled = fillHoles(vl, tris)
         tris = filled.first
-        if (filled.second > 0) log.add("${filled.second} سوراخ پر شد")
+        if (filled.second > 0) log.add(AppLang.t("${filled.second} سوراخ پر شد", "${filled.second} holes filled"))
         // بعد از پر کردن دوباره جهت‌ها را یکدست می‌کنیم
         val verts = vl.toArray()
         fixOrientation(verts.size / 3, verts, tris)
         if (removeTinyShells) {
             val rs = removeSmallShells(verts.size / 3, tris)
             tris = rs.first
-            if (rs.second > 0) log.add("${rs.second} تکهٔ ریز و جدا حذف شد")
+            if (rs.second > 0) log.add(AppLang.t("${rs.second} تکهٔ ریز و جدا حذف شد", "${rs.second} tiny separate pieces removed"))
         }
-        if (log.isEmpty()) log.add("نیازی به تعمیر نبود")
+        if (log.isEmpty()) log.add(AppLang.t("نیازی به تعمیر نبود", "No repair was needed"))
         val out = toMesh(verts, tris, m.name)
         return RepairResult(out, before, analyze(out), log)
     }

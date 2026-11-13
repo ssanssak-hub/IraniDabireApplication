@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English texts for values/strings.xml -->
+    <string name="app_name">Iranian Script</string>
+    <string name="about_app_title">About the app</string>
+    <string name="about_app_intro">A comprehensive keyboard and word processor for ancient and modern Iranian scripts</string>
+    <string name="about_app_features_header">Key features</string>
+    <string name="about_app_feature_1">Support for dozens of ancient Iranian scripts</string>
+    <string name="about_app_feature_2">Modern Iranian script (Persian) and Arabic script</string>
+    <string name="about_app_feature_3">Old Persian (Achaemenid cuneiform)</string>
+    <string name="about_app_feature_4">Book, Psalter and Inscriptional Pahlavi</string>
+    <string name="about_app_feature_5">Avestan, Manichaean, Parthian, Sogdian, Khwarezmian, Elymaic and Aramaic</string>
+    <string name="about_app_guide_header">How to use</string>
+    <string name="about_app_guide_text">To write in ancient scripts, tap the “Script ▶” button on the keyboard to switch to the other scripts and the Arabic script.</string>
+    <string name="about_app_scripts_header">Supported scripts</string>
+    <string name="about_app_made_with_love">Made with ❤️ for the culture and history of Iranshahr</string>
+    <string name="about_app_ok">OK</string>
+    <string name="menu_creators_title">Creators and credits</string>
+    <string name="website_dialog_subtitle">App website and repository</string>
+    <string name="website_dialog_intro">Official links from the creator; to use the app online, view the source code and join the project:</string>
+    <string name="website_dialog_website_title">Web version of the app</string>
+    <string name="website_dialog_website_desc">Use Iranian Script without installing it, directly in your browser</string>
+    <string name="website_dialog_github_title">App repository on GitHub</string>
+    <string name="website_dialog_github_desc">Source code, documentation and project progress</string>
+    <string name="website_dialog_footer">✨ Free • No ads</string>
+    <string name="website_dialog_close">Close</string>
+</resources>

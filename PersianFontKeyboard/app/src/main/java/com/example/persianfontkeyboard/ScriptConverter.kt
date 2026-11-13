@@ -30,77 +30,77 @@ enum class AncientScript(
     val history: String
 ) {
     OLD_PERSIAN(
-        "پارسی باستان (میخی هخامنشی)", false,
-        "خط میخی پارسی باستان را معمولاً به زمان داریوش یکم هخامنشی (حدود ۵۲۰ پیش از میلاد) نسبت می‌دهند و بیشتر در سنگ‌نبشته‌های شاهی به کار رفته است. " +
-                "شبه‌هجایی است: ۳۶ نشانه‌ی آوایی، ۸ واژه‌نگار، یک جداکننده‌ی واژه و چند نشانه‌ی عدد دارد و از چپ به راست نوشته می‌شود. " +
-                "واکه‌ی کوتاه a معمولاً در نشانه‌ی همخوان نهفته است: k به‌صورت ka، d به‌صورت da خوانده می‌شود؛ برای همین پس از همخوان، a معمولاً نشانه‌ی جدا نمی‌خواهد. برای i و u فقط بعضی همخوان‌ها نشانه‌ی ویژه دارند: da/di/du، ja/ji، ma/mi/mu، va/vi، ka/ku، ga/gu، ta/tu، na/nu و ra/ru. در دیگر همخوان‌ها، i یا u پس از همخوان با نشانه‌ی واکه‌ی جدا نوشته می‌شود. واکه‌های مستقل a، i و u نشانه‌های جداگانه دارند. این خط املای آواییِ یک‌به‌یک نیست؛ برای لاتین از آوانویسی علمی (مانند š، θ، ç و v) استفاده کنید؛ w، e، o، gh و zh نشانه‌ی مستقل پارسی باستان نیستند."
+        AppLang.t("پارسی باستان (میخی هخامنشی)", "Old Persian (Achaemenid cuneiform)"), false,
+        AppLang.t("خط میخی پارسی باستان را معمولاً به زمان داریوش یکم هخامنشی (حدود ۵۲۰ پیش از میلاد) نسبت می‌دهند و بیشتر در سنگ‌نبشته‌های شاهی به کار رفته است. ", "Old Persian cuneiform is usually attributed to the time of Darius I the Achaemenid (about 520 BCE) and was used mostly in royal inscriptions. ") +
+                AppLang.t("شبه‌هجایی است: ۳۶ نشانه‌ی آوایی، ۸ واژه‌نگار، یک جداکننده‌ی واژه و چند نشانه‌ی عدد دارد و از چپ به راست نوشته می‌شود. ", "It is semi-syllabic: 36 phonetic signs, 8 logograms, one word divider and several number signs, and it is written left to right.") +
+                AppLang.t("واکه‌ی کوتاه a معمولاً در نشانه‌ی همخوان نهفته است: k به‌صورت ka، d به‌صورت da خوانده می‌شود؛ برای همین پس از همخوان، a معمولاً نشانه‌ی جدا نمی‌خواهد. برای i و u فقط بعضی همخوان‌ها نشانه‌ی ویژه دارند: da/di/du، ja/ji، ma/mi/mu، va/vi، ka/ku، ga/gu، ta/tu، na/nu و ra/ru. در دیگر همخوان‌ها، i یا u پس از همخوان با نشانه‌ی واکه‌ی جدا نوشته می‌شود. واکه‌های مستقل a، i و u نشانه‌های جداگانه دارند. این خط املای آواییِ یک‌به‌یک نیست؛ برای لاتین از آوانویسی علمی (مانند š، θ، ç و v) استفاده کنید؛ w، e، o، gh و zh نشانه‌ی مستقل پارسی باستان نیستند.", "The short vowel a is usually inherent in the consonant sign: k is read ka and d is read da; so after a consonant, a usually needs no separate sign. For i and u only some consonants have special signs: da/di/du, ja/ji, ma/mi/mu, va/vi, ka/ku, ga/gu, ta/tu, na/nu and ra/ru. For other consonants, i or u after a consonant is written with a separate vowel sign. The independent vowels a, i and u have their own signs. This script isn't a one-to-one phonetic spelling; for Latin use scholarly transliteration (like š, θ, ç and v); w, e, o, gh and zh are not independent Old Persian signs.")
     ),
     AVESTAN(
         "اوستایی", true,
-        "خط اوستایی را در دوره‌ی ساسانی (تقریباً سده‌ی چهارم تا ششم میلادی) برای ثبت دقیق تلفظ متن‌های اوستا ساختند. " +
-                "حرف‌های جداگانه‌ی فراوانی برای واکه‌ها و همخوان‌ها دارد (بیش از پنجاه نشانه) و از راست به چپ نوشته می‌شود."
+        AppLang.t("خط اوستایی را در دوره‌ی ساسانی (تقریباً سده‌ی چهارم تا ششم میلادی) برای ثبت دقیق تلفظ متن‌های اوستا ساختند. ", "The Avestan script was created in the Sasanian period (roughly the 4th to 6th century CE) to record the pronunciation of Avestan texts precisely. ") +
+                AppLang.t("حرف‌های جداگانه‌ی فراوانی برای واکه‌ها و همخوان‌ها دارد (بیش از پنجاه نشانه) و از راست به چپ نوشته می‌شود.", "It has many separate letters for vowels and consonants (more than fifty signs) and is written right to left.")
     ),
     INSCR_PARTHIAN(
         "پارتی سنگ‌نبشته‌ای", true,
-        "پارتی سنگ‌نبشته‌ای از خط‌های برآمده از آرامی است و در دوره‌ی اشکانی و آغاز دوره‌ی ساسانی (برای نمونه سنگ‌نبشته‌ی سه‌زبانه‌ی شاپور یکم) دیده می‌شود. " +
-                "از راست به چپ نوشته می‌شود و بیشتر همخوان‌ها و چند حرف واکه‌نما را می‌نویسد."
+        AppLang.t("پارتی سنگ‌نبشته‌ای از خط‌های برآمده از آرامی است و در دوره‌ی اشکانی و آغاز دوره‌ی ساسانی (برای نمونه سنگ‌نبشته‌ی سه‌زبانه‌ی شاپور یکم) دیده می‌شود. ", "Inscriptional Parthian is a script derived from Aramaic and is seen in the Arsacid period and the beginning of the Sasanian period (for example the trilingual inscription of Shapur I). ") +
+                AppLang.t("از راست به چپ نوشته می‌شود و بیشتر همخوان‌ها و چند حرف واکه‌نما را می‌نویسد.", "It is written right to left and writes most consonants and a few vowel-like letters.")
     ),
     INSCR_PAHLAVI(
         "پهلوی سنگ‌نبشته‌ای", true,
-        "پهلوی سنگ‌نبشته‌ای (پارسی میانه) در سنگ‌نبشته‌ها و سکه‌های آغاز دوره‌ی ساسانی دیده می‌شود. از آرامی برآمده و از راست به چپ نوشته می‌شود. " +
-                "در آن چند حرف در نوشتار یکی شده‌اند، ولی این ادغام‌ها در پهلوی زبوری آشکارترند."
+        AppLang.t("پهلوی سنگ‌نبشته‌ای (پارسی میانه) در سنگ‌نبشته‌ها و سکه‌های آغاز دوره‌ی ساسانی دیده می‌شود. از آرامی برآمده و از راست به چپ نوشته می‌شود. ", "Inscriptional Pahlavi (Middle Persian) is seen in inscriptions and coins of the early Sasanian period. It derives from Aramaic and is written right to left. ") +
+                AppLang.t("در آن چند حرف در نوشتار یکی شده‌اند، ولی این ادغام‌ها در پهلوی زبوری آشکارترند.", "In it several letters have merged in writing, but these mergers are clearer in Psalter Pahlavi.")
     ),
     PSALTER_PAHLAVI(
         "پهلوی زبوری", true,
-        "پهلوی زبوری نام خطی است که در بخشی از یک زبور پهلوی کهن (یافت‌شده در تورفان) دیده می‌شود و مسیحیان شرق آن را به کار می‌بردند. " +
-                "شکلش به سریانی نزدیک است و از راست به چپ نوشته می‌شود. «و، ع، ر» و «م، ق» در آن یکی‌اند و برای «ط» نشانه‌ی جدا ندارد."
+        AppLang.t("پهلوی زبوری نام خطی است که در بخشی از یک زبور پهلوی کهن (یافت‌شده در تورفان) دیده می‌شود و مسیحیان شرق آن را به کار می‌بردند. ", "Psalter Pahlavi is the name of a script seen in part of an old Pahlavi Psalter (found in Turfan) and used by Eastern Christians. ") +
+                AppLang.t("شکلش به سریانی نزدیک است و از راست به چپ نوشته می‌شود. «و، ع، ر» و «م، ق» در آن یکی‌اند و برای «ط» نشانه‌ی جدا ندارد.", "Its shape is close to Syriac and it is written right to left. “w, ʿ, r” and “m, q” are the same in it, and it has no separate sign for “ṭ”.")
     ),
     MANICHAEAN(
         "مانوی", true,
-        "مانی (سده‌ی سوم میلادی) این خط را با الهام از خط سریانی برای نوشتن متن‌های دینی مانوی ساخت. " +
-                "متن‌های مانوی به پارسی میانه، پارتی و سغدی در آن نوشته شده‌اند. از راست به چپ نوشته می‌شود و برای آواهایی مانند β، γ و ž حرف‌های جداگانه دارد."
+        AppLang.t("مانی (سده‌ی سوم میلادی) این خط را با الهام از خط سریانی برای نوشتن متن‌های دینی مانوی ساخت. ", "Mani (3rd century CE) created this script, inspired by the Syriac script, to write Manichaean religious texts. ") +
+                AppLang.t("متن‌های مانوی به پارسی میانه، پارتی و سغدی در آن نوشته شده‌اند. از راست به چپ نوشته می‌شود و برای آواهایی مانند β، γ و ž حرف‌های جداگانه دارد.", "Manichaean texts in Middle Persian, Parthian and Sogdian are written in it. It is written right to left and has separate letters for sounds like β, γ and ž.")
     ),
     IMPERIAL_ARAMAIC(
-        "آرامی (امپراتوری)", true,
-        "آرامی امپراتوری زبان و خط دیوانی هخامنشیان بود و در سراسر شاهنشاهی به کار می‌رفت؛ خط‌های پارتی و پهلوی از آن برآمده‌اند. " +
-                "۲۲ حرف دارد، فقط همخوان‌ها را می‌نویسد و از راست به چپ است."
+        AppLang.t("آرامی (امپراتوری)", "Aramaic (Imperial)"), true,
+        AppLang.t("آرامی امپراتوری زبان و خط دیوانی هخامنشیان بود و در سراسر شاهنشاهی به کار می‌رفت؛ خط‌های پارتی و پهلوی از آن برآمده‌اند. ", "Imperial Aramaic was the official language and script of the Achaemenids and was used throughout the empire; the Parthian and Pahlavi scripts derive from it. ") +
+                AppLang.t("۲۲ حرف دارد، فقط همخوان‌ها را می‌نویسد و از راست به چپ است.", "It has 22 letters, writes only consonants and is right to left.")
     ),
     BOOK_PAHLAVI(
         "پهلوی کتابی", true,
-        "پهلوی کتابی خطی پیوسته و برآمده از آرامی است که پارسی میانه را در کتاب‌های دینی و ادبی (بیشتر زرتشتی) با آن می‌نوشتند. " +
-                "از راست به چپ نوشته می‌شود و چون چند حرف در آن هم‌ریخت شده‌اند (مثلاً یک شکل برای g و d و y و j)، خواندنش دشوار است. " +
-                "در این برنامه علاوه بر حرف‌های اصلی، چند حرف ساخته‌شده برای فارسی (ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) هم از ترکیب یک حرف با یک نشانهٔ نقطه‌ای (یا یک نویسهٔ ویژه) ساخته شده است. " +
-                "در «تبدیل متن» به‌طور پیش‌فرض فقط حرف‌های اصلی به کار می‌روند: «خ» با همان حرفی نوشته می‌شود که برای «ء، ا، ه، ح» به کار می‌رود، «ف» با حرف «پ»، «ژ» و «ذ» با حرف «ز» و «ر» با حرف «ل». " +
-                "اگر در «تبدیل متن» گزینهٔ «استفاده از حروف ساخته‌شده» را روشن کنید، به‌جای آن‌ها برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف همان حرف‌های ساخته‌شدهٔ جدول (بخش «حرف‌های ساخته‌شده») نوشته می‌شود؛ «ر» همچنان با لامِذ می‌آید. " +
-                "نشانه‌های این دبیره در فونت برنامه روی جای حرف‌های عبری (و نشانه‌های ترکیبی عبری) ساخته شده‌اند؛ پس نویسهٔ عبری واقعی نیستند." +
-                "در این اپلیکیشن تلاش شده هم پهلوی نسخی/کتابی بصورت دستورمند و هم به گونه آزاد پشتیبانی شود گرچه گونه دیتور من. بصورت کامل همه نگاره های نویسه پهلوی نسخی را پشتیبانی نمیکند برای این کار از نشانه های دستی و حالت بی دستور بکار ببرید. در این اپلیکشین پهلوی نسخی با دو گونه نگاره نمایش پاده شده است."
+        AppLang.t("پهلوی کتابی خطی پیوسته و برآمده از آرامی است که پارسی میانه را در کتاب‌های دینی و ادبی (بیشتر زرتشتی) با آن می‌نوشتند. ", "Book Pahlavi is a cursive script derived from Aramaic in which Middle Persian was written in religious and literary (mostly Zoroastrian) books. ") +
+                AppLang.t("از راست به چپ نوشته می‌شود و چون چند حرف در آن هم‌ریخت شده‌اند (مثلاً یک شکل برای g و d و y و j)، خواندنش دشوار است. ", "It is written right to left and, because several letters have become identical in shape (for example one shape for g, d, y and j), it is hard to read. ") +
+                AppLang.t("در این برنامه علاوه بر حرف‌های اصلی، چند حرف ساخته‌شده برای فارسی (ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) هم از ترکیب یک حرف با یک نشانهٔ نقطه‌ای (یا یک نویسهٔ ویژه) ساخته شده است. ", "In this app, besides the main letters, several constructed letters for Persian (ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) are also made by combining a letter with a dot mark (or a special character). ") +
+                AppLang.t("در «تبدیل متن» به‌طور پیش‌فرض فقط حرف‌های اصلی به کار می‌روند: «خ» با همان حرفی نوشته می‌شود که برای «ء، ا، ه، ح» به کار می‌رود، «ف» با حرف «پ»، «ژ» و «ذ» با حرف «ز» و «ر» با حرف «ل». ", "In “Convert text” by default only the main letters are used: “خ” is written with the same letter used for “ء، ا، ه، ح”, “ف” with the letter “پ”, “ژ” and “ذ” with the letter “ز” and “ر” with the letter “ل”. ") +
+                AppLang.t("اگر در «تبدیل متن» گزینهٔ «استفاده از حروف ساخته‌شده» را روشن کنید، به‌جای آن‌ها برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف همان حرف‌های ساخته‌شدهٔ جدول (بخش «حرف‌های ساخته‌شده») نوشته می‌شود؛ «ر» همچنان با لامِذ می‌آید. ", "If you turn on the “Use constructed letters” option in “Convert text”, the table's constructed letters (section “Constructed letters”) are written instead for ی، گ، خ، ژ، ذ، ه، ح، د، ج and ف; “ر” still comes with Lamedh. ") +
+                AppLang.t("نشانه‌های این دبیره در فونت برنامه روی جای حرف‌های عبری (و نشانه‌های ترکیبی عبری) ساخته شده‌اند؛ پس نویسهٔ عبری واقعی نیستند.", "The signs of this script are built in the app's font on the places of Hebrew letters (and Hebrew combining marks); so they are not real Hebrew characters.") +
+                AppLang.t("در این اپلیکیشن تلاش شده هم پهلوی نسخی/کتابی بصورت دستورمند و هم به گونه آزاد پشتیبانی شود گرچه گونه دیتور من. بصورت کامل همه نگاره های نویسه پهلوی نسخی را پشتیبانی نمیکند برای این کار از نشانه های دستی و حالت بی دستور بکار ببرید. در این اپلیکشین پهلوی نسخی با دو گونه نگاره نمایش پاده شده است.", "This app tries to support both Book Pahlavi in a rule-based way and in a free form, although the editor's variant isn't complete. It doesn't fully support every Book Pahlavi glyph; for that, use the manual signs and the rule-free mode. In this app Book Pahlavi is shown with two glyph variants.")
     ),
     OLD_SOGDIAN(
         "سغدی باستان", true,
-        "سغدی باستان کهن‌ترین گونهٔ خط سغدی است و در «نامه‌های کهن» (حدود ۳۱۲ تا ۳۱۳ میلادی؛ یافته‌ی اورل استاین نزدیک دون‌هوانگ) و نیز سنگ‌نبشته‌هایی مانند کولتوبه در قزاقستان و دره‌ی سند بالایی دیده می‌شود. " +
-                "از آرامی برآمده و مانند عبری یک آبجد «جدانویس» است: حرف‌ها به هم نمی‌چسبند و از راست به چپ نوشته می‌شود. " +
-                "چند حرف (الف، بِت، هِ، نون، صادِ، تاو) شکل پایانیِ ویژه دارند. در یونی‌کد ۲۹ حرف، ۱۰ نشانه‌ی عدد و کسر و یک هزوارش دارد و حروف دال، قاف و طِت در آن نیامده‌اند."
+        AppLang.t("سغدی باستان کهن‌ترین گونهٔ خط سغدی است و در «نامه‌های کهن» (حدود ۳۱۲ تا ۳۱۳ میلادی؛ یافته‌ی اورل استاین نزدیک دون‌هوانگ) و نیز سنگ‌نبشته‌هایی مانند کولتوبه در قزاقستان و دره‌ی سند بالایی دیده می‌شود. ", "Old Sogdian is the oldest variety of the Sogdian script and is seen in the “Ancient Letters” (about 312 to 313 CE; found by Aurel Stein near Dunhuang) and also in inscriptions such as Kultobe in Kazakhstan and the upper Indus valley. ") +
+                AppLang.t("از آرامی برآمده و مانند عبری یک آبجد «جدانویس» است: حرف‌ها به هم نمی‌چسبند و از راست به چپ نوشته می‌شود. ", "It derives from Aramaic and, like Hebrew, is a “separate-letter” abjad: letters don't join and it is written right to left. ") +
+                AppLang.t("چند حرف (الف، بِت، هِ، نون، صادِ، تاو) شکل پایانیِ ویژه دارند. در یونی‌کد ۲۹ حرف، ۱۰ نشانه‌ی عدد و کسر و یک هزوارش دارد و حروف دال، قاف و طِت در آن نیامده‌اند.", "Several letters (Aleph, Beth, He, Nun, Sadhe, Taw) have a special final form. In Unicode it has 29 letters, 10 number and fraction signs and one heterogram, and the letters Daleth, Qoph and Teth don't appear in it.")
     ),
     SOGDIAN(
         "سغدی", true,
-        "خط سغدی از سریانی (و در پایان از آرامی) برآمده و از حدود سده‌ی دوم تا دوازدهم میلادی در آسیای میانه، از مرز ایران تا چین، برای نوشتن زبان سغدی به کار می‌رفت. " +
-                "از راست به چپ نوشته می‌شود؛ حرف‌های اصلی‌اش (۱۷ همخوان) در آغاز، میان و پایان واژه شکل‌های دیگر می‌گیرند و واکه‌ها را با الف، یاء و واو می‌نویسد. " +
-                "بیشتر نشانه‌ها برای واج‌های واکدار و بی‌واک یک حرف‌اند (مثلاً «δ» و «θ» هر دو با لامِذ). " +
-                "سه گونهٔ اصلی دارد: سغدی کهن، خط سوترا (متن‌های بودایی) و خط شتاب‌نویس. متن‌های بودایی، مانوی و مسیحی، نامه‌ها، سکه‌ها و اسناد (مانند اسناد کوه مُغ) با آن نوشته شده‌اند و دبیره‌ی اویغوری و از آن مغولی از آن برآمده‌اند. " +
-                "در یونی‌کد هر حرف یک بار و به شکل جدا ثبت شده و چسباندن حرف‌ها به فونت و موتور نمایش بستگی دارد."
+        AppLang.t("خط سغدی از سریانی (و در پایان از آرامی) برآمده و از حدود سده‌ی دوم تا دوازدهم میلادی در آسیای میانه، از مرز ایران تا چین، برای نوشتن زبان سغدی به کار می‌رفت. ", "The Sogdian script derives from Syriac (and ultimately from Aramaic) and from about the 2nd to the 12th century CE was used in Central Asia, from the Iranian border to China, to write the Sogdian language. ") +
+                AppLang.t("از راست به چپ نوشته می‌شود؛ حرف‌های اصلی‌اش (۱۷ همخوان) در آغاز، میان و پایان واژه شکل‌های دیگر می‌گیرند و واکه‌ها را با الف، یاء و واو می‌نویسد. ", "It is written right to left; its 17 main consonants take different shapes at the start, middle and end of a word, and it writes vowels with Aleph, Yodh and Waw. ") +
+                AppLang.t("بیشتر نشانه‌ها برای واج‌های واکدار و بی‌واک یک حرف‌اند (مثلاً «δ» و «θ» هر دو با لامِذ). ", "Most signs are one letter for voiced and voiceless sounds (for example “δ” and “θ” both with Lamedh). ") +
+                AppLang.t("سه گونهٔ اصلی دارد: سغدی کهن، خط سوترا (متن‌های بودایی) و خط شتاب‌نویس. متن‌های بودایی، مانوی و مسیحی، نامه‌ها، سکه‌ها و اسناد (مانند اسناد کوه مُغ) با آن نوشته شده‌اند و دبیره‌ی اویغوری و از آن مغولی از آن برآمده‌اند. ", "It has three main varieties: Old Sogdian, the Sutra script (Buddhist texts) and the cursive script. Buddhist, Manichaean and Christian texts, letters, coins and documents (such as the Mount Mug documents) are written in it, and the Uyghur script and, from it, the Mongolian script derive from it. ") +
+                AppLang.t("در یونی‌کد هر حرف یک بار و به شکل جدا ثبت شده و چسباندن حرف‌ها به فونت و موتور نمایش بستگی دارد.", "In Unicode each letter is registered once in separate form, and joining the letters depends on the font and the rendering engine.")
     ),
     CHORASMIAN(
         "خوارزمی", true,
-        "خط خوارزمی (کوراسمی) خطی راست‌به‌چپ و برآمده از آرامی امپراتوری است که زبان خوارزمی را در خوارزم (بخش‌هایی از ازبکستان و ترکمنستان امروزی) با آن می‌نوشتند. " +
-                "نمونه‌های آن بر سکه‌ها، استخوان‌دان‌ها و اسناد چوبی و چرمی (مانند توک‌قلعه) دیده می‌شود و تا سده‌ی هشتم میلادی، تا آمدن خط تازی، به کار می‌رفت. " +
-                "۲۱ حرف و ۷ نشانه‌ی عدد دارد: از ۲۲ حرف آرامی، «طِت، صادِ و قاف» همتایی ندارند و الف و واو هر کدام یک شکل دوم هم دارند. " +
-                "نام سنتی حرف‌های خوارزمی ثبت نشده است؛ نام‌ها در این جدول از همتای آرامی‌شان گرفته شده‌اند."
+        AppLang.t("خط خوارزمی (کوراسمی) خطی راست‌به‌چپ و برآمده از آرامی امپراتوری است که زبان خوارزمی را در خوارزم (بخش‌هایی از ازبکستان و ترکمنستان امروزی) با آن می‌نوشتند. ", "The Khwarezmian (Chorasmian) script is a right-to-left script derived from Imperial Aramaic in which the Khwarezmian language was written in Khwarezm (parts of today's Uzbekistan and Turkmenistan). ") +
+                AppLang.t("نمونه‌های آن بر سکه‌ها، استخوان‌دان‌ها و اسناد چوبی و چرمی (مانند توک‌قلعه) دیده می‌شود و تا سده‌ی هشتم میلادی، تا آمدن خط تازی، به کار می‌رفت. ", "Examples are seen on coins, ossuaries and wooden and leather documents (such as Toprak-Kala) and it was used until the 8th century CE, until the Arabic script arrived. ") +
+                AppLang.t("۲۱ حرف و ۷ نشانه‌ی عدد دارد: از ۲۲ حرف آرامی، «طِت، صادِ و قاف» همتایی ندارند و الف و واو هر کدام یک شکل دوم هم دارند. ", "It has 21 letters and 7 number signs: of the 22 Aramaic letters, “Teth, Sadhe and Qoph” have no counterpart, and Aleph and Waw each have a second form. ") +
+                AppLang.t("نام سنتی حرف‌های خوارزمی ثبت نشده است؛ نام‌ها در این جدول از همتای آرامی‌شان گرفته شده‌اند.", "The traditional names of the Khwarezmian letters aren't recorded; the names in this table are taken from their Aramaic counterparts.")
     ),
     ELYMAIC(
         "الیمایی", true,
-        "خط الیمایی گونه‌ای از خط آرامی است که در شاهک‌نشین الیمایس (خوزستان امروزی) از سده‌ی دوم پیش از میلاد تا آغاز سده‌ی سوم میلادی بر سکه‌ها و سنگ‌نبشته‌ها (مانند تنگ سروک) به کار رفته است. " +
-                "از آرامی برآمده، یک آبجد راست‌به‌چپ و جدانویس است (حرف‌ها به هم نمی‌چسبند) و هر ۲۲ حرف آرامی را دارد. " +
-                "نام اصلی این خط معلوم نیست؛ نام‌های حرف‌ها در این جدول همان نام‌های آرامی‌اند. پیوندواژه‌ی «زین-یود» برای هزوارش در یونی‌کد جدا ثبت شده است."
+        AppLang.t("خط الیمایی گونه‌ای از خط آرامی است که در شاهک‌نشین الیمایس (خوزستان امروزی) از سده‌ی دوم پیش از میلاد تا آغاز سده‌ی سوم میلادی بر سکه‌ها و سنگ‌نبشته‌ها (مانند تنگ سروک) به کار رفته است. ", "The Elymaic script is a variety of the Aramaic script used on coins and inscriptions (such as Tang-e Sarvak) in the Elymais kingdom (today's Khuzestan) from the 2nd century BCE to the beginning of the 3rd century CE. ") +
+                AppLang.t("از آرامی برآمده، یک آبجد راست‌به‌چپ و جدانویس است (حرف‌ها به هم نمی‌چسبند) و هر ۲۲ حرف آرامی را دارد. ", "It derives from Aramaic, is a right-to-left, separate-letter abjad (letters don't join) and has all 22 Aramaic letters. ") +
+                AppLang.t("نام اصلی این خط معلوم نیست؛ نام‌های حرف‌ها در این جدول همان نام‌های آرامی‌اند. پیوندواژه‌ی «زین-یود» برای هزوارش در یونی‌کد جدا ثبت شده است.", "The original name of this script is unknown; the letter names in this table are the Aramaic names. The joiner “Zayin-Yodh” for the heterogram is registered separately in Unicode.")
     ),
     IRANI(
         "دبیره ایرانی", false,
@@ -929,7 +929,7 @@ object ScriptConverter {
             val latin = group.joinToString(" / ") { SEM_LATIN[it] ?: it }
             val persian = group.joinToString(" / ") { SEM_PERSIAN[it] ?: it }
             val note = if (group.size > 1) {
-                "یک نشانه برای چند حرف"
+                AppLang.t("یک نشانه برای چند حرف", "One sign for several letters")
             } else {
                 SEM_NAME[group[0]] ?: ""
             }
@@ -952,88 +952,88 @@ object ScriptConverter {
         fun mark(code: Int, note: String, section: String? = null) {
             e.add(AlphaEntry(code, "—", "—", note, show = "\u25CC" + String(Character.toChars(code)), section = section))
         }
-        val yes = "✓ در تبدیل"
-        val no = "در تبدیل نیست"
+        val yes = AppLang.t("✓ در تبدیل", "✓ in conversion")
+        val no = AppLang.t("در تبدیل نیست", "Not in conversion")
 
-        add(0x05C6, "—", "—", "گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no",
-            "حرف‌های اصلی (بلوک عبری)")
-        add(0x05D0, "h ’ kh x", "ه ح ا ء خ", "اَلِف / aleph — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ه ح خ هم با همین حرف نوشته می‌شوند)")
-        add(0x05D1, "b", "ب", "بِت / bet — $yes")
-        add(0x05D2, "g d y j", "گ د ج ی", "گیمِل / gimel — $yes (برای گ د ج ی؛ با گزینهٔ «استفاده از حروف ساخته‌شده»، این چهار حرف به‌جایش حرف ساخته‌شدهٔ خودشان را می‌گیرند؛ با گزینهٔ «استفاده از حروف جایگزین» به‌جای آن ץ نوشته می‌شود)")
-        add(0x05D3, "e E", "—", "هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes")
-        add(0x05D4, "w v n ‘ ' ´ `", "و ن ع", "واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل؛ «ر» دیگر با این حرف نوشته نمی‌شود، با لامِذ می‌آید؛ نویسه‌های لاتین ' و ´ و ` هم معادل این حرف‌اند)")
-        add(0x05F3, "w v n ‘", "و ن ع", "واو / wāw — شکل جایگزین U+05D4 (حالت خوش‌نویسی-هنری)؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید")
-        add(0x05D5, "z zh ž", "ز ژ ظ ذ ض", "زَین / zayin — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ژ و ذ هم با همین حرف نوشته می‌شوند)")
-        add(0x05D6, "h", "ه ح", "الف ^ دار / aleph ^ — ویژهٔ ه ح h؛ هم‌ارز U+05D0 + U+059A؛ $no (ترکیب جایش می‌آید)")
-        add(0x05D7, "t", "ت ط", "تاو / taw — $yes (نخستینِ دو نشانهٔ هم‌شکل)")
-        add(0x05D8, "y i", "ی", "گیمل دو نقطه / gimel double dots — هم‌ارز U+05D2 + U+05C5؛ $no (ترکیب جایش می‌آید)")
-        add(0x05D9, "k", "ک", "کاپ / kāp — $yes")
-        add(0x05DA, "l r", "ل ر", "لامِذ / lāmedh — $yes (ر هم با همین حرف نوشته می‌شود)")
-        add(0x05DB, "m q", "م ق", "مِم / mēm — $yes (برای م؛ ق و q با غیمِل نوشته می‌شود)")
-        add(0x05DC, "w v n ‘", "و ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
-        add(0x05DD, "s θ", "س ص ث", "سامِخ / sāmekh — $yes (نخستینِ دو نشانهٔ هم‌شکل)")
-        add(0x05DE, "p f", "پ ف", "پِ / pē — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ف هم با همین حرف نوشته می‌شود)")
-        add(0x05DF, "c ç", "چ", "صادِ / ṣādē — $yes")
-        add(0x05F4, "c ç", "چ", "صادِ / ṣādē — شکل جایگزین U+05DF؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید")
-        add(0x05E0, "sh š", " ش", "شین کهن / šīn — $yes")
-        add(0x05E1, "t", "ت ط", "تاو / taw — هم‌شکل U+05D7؛ $no")
-        add(0x05E2, "w v n ‘", "و ن ع", "واو / wāw — هم‌شکل U+05D4؛ $no")
-        add(0x05E3, "sh š", "ش", "شین نو / informal šīn — شکل جایگزین U+05E0؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید")
-        add(0x05E4, "gh q g", "غ ق", "غیمِل / ghīmēl — همان ک / k کهن هم هست؛ $yes (برای غ ق gh q)")
-        add(0x05E5, "g d y j", "گ د ج ی", "گیمِل نو / new gimel — شکل جایگزین U+05D2؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید")
-        add(0x05E6, "l", "ل", "لامِذ فرعی ۱ / stroked lāmedh — غیررسمی؛ $no")
-        add(0x05E7, "s θ", "س ص ث", "سامِخ فرعی / second sāmekh — هم‌شکل سامِخ؛ $no")
-        add(0x05E8, "—", "—", "بی‌نام / unnamed — بدون کاربرد؛ $no")
-        add(0x05E9, "l", "ل", "لامِذ گرده / curled lāmedh — شبیه ل اوستایی؛ غیررسمی؛ $no")
-        add(0x05EA, "l", "ل", "لامِذ خوش‌نویسی / calligraphic lāmedh — غیررسمی؛ $no")
-        add(0x05F0, "l", "ل", "لامِذ فرعی ۲ / stroking lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
-        add(0x05C0, "l", "ل", "لامِذ فرعی ۳ / stroked-curled lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no")
-        add(0x05F1, "l", "ل", "لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no")
-        add(0x05C3, "Y", "إ(ـِ)", "گیمل جدا / separated gimel— کاربرد برای حرف ī؛ همان کسره نقش نمای اضافه است؛ $no")
-        e.add(AlphaEntry(0x05F2, "d", "د", "گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ فقط با گزینهٔ «استفاده از حروف ساخته‌شده» در تبدیل می‌آید"))
+        add(0x05C6, "—", "—", AppLang.t("گیمل ^ دار دوتایی / double gimel ^ — ترکیب دو گیمل ^؛ $no", "Double gimel ^ / double gimel ^ — a combination of two gimel ^; $no"),
+            AppLang.t("حرف‌های اصلی (بلوک عبری)", "Main letters (Hebrew block)"))
+        add(0x05D0, "h ’ kh x", "ه ح ا ء خ", AppLang.t("اَلِف / aleph — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ه ح خ هم با همین حرف نوشته می‌شوند)", "Aleph / aleph — $yes (without the “Use constructed letters” option, ه ح خ are also written with this letter)"))
+        add(0x05D1, "b", "ب", AppLang.t("بِت / bet — $yes", "Bet / bet — $yes"))
+        add(0x05D2, "g d y j", "گ د ج ی", AppLang.t("گیمِل / gimel — $yes (برای گ د ج ی؛ با گزینهٔ «استفاده از حروف ساخته‌شده»، این چهار حرف به‌جایش حرف ساخته‌شدهٔ خودشان را می‌گیرند؛ با گزینهٔ «استفاده از حروف جایگزین» به‌جای آن ץ نوشته می‌شود)", "Gimel / gimel — $yes (for گ د ج ی; with the “Use constructed letters” option these four letters take their own constructed letter instead; with the “Use alternative letters” option ץ is written instead)"))
+        add(0x05D3, "e E", "—", AppLang.t("هِ / hē — فقط در هزوارش‌نویسی؛ ترکیب mn؛ با e/E نشان داده می‌شود؛ $yes", "He / hē — only in heterogram writing; combination mn; shown with e/E; $yes"))
+        add(0x05D4, "w v n ‘ ' ´ `", "و ن ع", AppLang.t("واو / wāw — $yes (نخستینِ سه نشانهٔ هم‌شکل؛ «ر» دیگر با این حرف نوشته نمی‌شود، با لامِذ می‌آید؛ نویسه‌های لاتین ' و ´ و ` هم معادل این حرف‌اند)", "Waw / wāw — $yes (the first of three look-alike signs; “ر” is no longer written with this letter, it comes with Lamedh; the Latin characters ' and ´ and ` are equivalent to this letter)"))
+        add(0x05F3, "w v n ‘", "و ن ع", AppLang.t("واو / wāw — شکل جایگزین U+05D4 (حالت خوش‌نویسی-هنری)؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید", "Waw / wāw — alternate form U+05D4 (calligraphic-artistic mode); only comes in conversion with the “Use alternative letters” option"))
+        add(0x05D5, "z zh ž", "ز ژ ظ ذ ض", AppLang.t("زَین / zayin — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ژ و ذ هم با همین حرف نوشته می‌شوند)", "Zayin / zayin — $yes (without the “Use constructed letters” option, ژ and ذ are also written with this letter)"))
+        add(0x05D6, "h", "ه ح", AppLang.t("الف ^ دار / aleph ^ — ویژهٔ ه ح h؛ هم‌ارز U+05D0 + U+059A؛ $no (ترکیب جایش می‌آید)", "Aleph with ^ / aleph ^ — for ه ح h; equivalent to U+05D0 + U+059A; $no (the combination comes in its place)"))
+        add(0x05D7, "t", "ت ط", AppLang.t("تاو / taw — $yes (نخستینِ دو نشانهٔ هم‌شکل)", "Taw / taw — $yes (the first of two look-alike signs)"))
+        add(0x05D8, "y i", "ی", AppLang.t("گیمل دو نقطه / gimel double dots — هم‌ارز U+05D2 + U+05C5؛ $no (ترکیب جایش می‌آید)", "Gimel with two dots / gimel double dots — equivalent to U+05D2 + U+05C5; $no (the combination comes in its place)"))
+        add(0x05D9, "k", "ک", AppLang.t("کاپ / kāp — $yes", "Kap / kāp — $yes"))
+        add(0x05DA, "l r", "ل ر", AppLang.t("لامِذ / lāmedh — $yes (ر هم با همین حرف نوشته می‌شود)", "Lamedh / lāmedh — $yes (ر is also written with this letter)"))
+        add(0x05DB, "m q", "م ق", AppLang.t("مِم / mēm — $yes (برای م؛ ق و q با غیمِل نوشته می‌شود)", "Mem / mēm — $yes (for م; ق and q are written with Ghimel)"))
+        add(0x05DC, "w v n ‘", "و ن ع", AppLang.t("واو / wāw — هم‌شکل U+05D4؛ $no", "Waw / wāw — look-alike of U+05D4; $no"))
+        add(0x05DD, "s θ", "س ص ث", AppLang.t("سامِخ / sāmekh — $yes (نخستینِ دو نشانهٔ هم‌شکل)", "Samekh / sāmekh — $yes (the first of two look-alike signs)"))
+        add(0x05DE, "p f", "پ ف", AppLang.t("پِ / pē — $yes (بدون گزینهٔ «استفاده از حروف ساخته‌شده»، ف هم با همین حرف نوشته می‌شود)", "Pe / pē — $yes (without the “Use constructed letters” option, ف is also written with this letter)"))
+        add(0x05DF, "c ç", "چ", AppLang.t("صادِ / ṣādē — $yes", "Sadhe / ṣādē — $yes"))
+        add(0x05F4, "c ç", "چ", AppLang.t("صادِ / ṣādē — شکل جایگزین U+05DF؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید", "Sadhe / ṣādē — alternate form U+05DF; only comes in conversion with the “Use alternative letters” option"))
+        add(0x05E0, "sh š", " ش", AppLang.t("شین کهن / šīn — $yes", "Old Shin / šīn — $yes"))
+        add(0x05E1, "t", "ت ط", AppLang.t("تاو / taw — هم‌شکل U+05D7؛ $no", "Taw / taw — look-alike of U+05D7; $no"))
+        add(0x05E2, "w v n ‘", "و ن ع", AppLang.t("واو / wāw — هم‌شکل U+05D4؛ $no", "Waw / wāw — look-alike of U+05D4; $no"))
+        add(0x05E3, "sh š", "ش", AppLang.t("شین نو / informal šīn — شکل جایگزین U+05E0؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید", "New Shin / informal šīn — alternate form U+05E0; only comes in conversion with the “Use alternative letters” option"))
+        add(0x05E4, "gh q g", "غ ق", AppLang.t("غیمِل / ghīmēl — همان ک / k کهن هم هست؛ $yes (برای غ ق gh q)", "Ghimel / ghīmēl — also the old ک / k; $yes (for غ ق gh q)"))
+        add(0x05E5, "g d y j", "گ د ج ی", AppLang.t("گیمِل نو / new gimel — شکل جایگزین U+05D2؛ فقط با گزینهٔ «استفاده از حروف جایگزین» در تبدیل می‌آید", "New Gimel / new gimel — alternate form U+05D2; only comes in conversion with the “Use alternative letters” option"))
+        add(0x05E6, "l", "ل", AppLang.t("لامِذ فرعی ۱ / stroked lāmedh — غیررسمی؛ $no", "Secondary Lamedh 1 / stroked lāmedh — informal; $no"))
+        add(0x05E7, "s θ", "س ص ث", AppLang.t("سامِخ فرعی / second sāmekh — هم‌شکل سامِخ؛ $no", "Secondary Samekh / second sāmekh — look-alike of Samekh; $no"))
+        add(0x05E8, "—", "—", AppLang.t("بی‌نام / unnamed — بدون کاربرد؛ $no", "Unnamed / unnamed — unused; $no"))
+        add(0x05E9, "l", "ل", AppLang.t("لامِذ گرده / curled lāmedh — شبیه ل اوستایی؛ غیررسمی؛ $no", "Curled Lamedh / curled lāmedh — like the Avestan ل; informal; $no"))
+        add(0x05EA, "l", "ل", AppLang.t("لامِذ خوش‌نویسی / calligraphic lāmedh — غیررسمی؛ $no", "Calligraphic Lamedh / calligraphic lāmedh — informal; $no"))
+        add(0x05F0, "l", "ل", AppLang.t("لامِذ فرعی ۲ / stroking lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no", "Secondary Lamedh 2 / stroking lāmedh — informal, calligraphic-style; $no"))
+        add(0x05C0, "l", "ل", AppLang.t("لامِذ فرعی ۳ / stroked-curled lāmedh — غیررسمی، خوش‌نویسی‌گونه؛ $no", "Secondary Lamedh 3 / stroked-curled lāmedh — informal, calligraphic-style; $no"))
+        add(0x05F1, "l", "ل", AppLang.t("لامِذ کهن / old lāmedh — غیررسمی؛ در هزوارش؛ $no", "Old Lamedh / old lāmedh — informal; in heterograms; $no"))
+        add(0x05C3, "Y", "إ(ـِ)", AppLang.t("گیمل جدا / separated gimel— کاربرد برای حرف ī؛ همان کسره نقش نمای اضافه است؛ $no", "Separated Gimel / separated gimel— used for the letter ī; the same ezafe marker kasra; $no"))
+        e.add(AlphaEntry(0x05F2, "d", "د", AppLang.t("گیمل نو ^ دار / diacritic new gimel — ویژهٔ د d؛ فقط با گزینهٔ «استفاده از حروف ساخته‌شده» در تبدیل می‌آید", "New Gimel with ^ / diacritic new gimel — for د d; only comes in conversion with the “Use constructed letters” option")))
 
-        val opt = "✓ در تبدیل، فقط با گزینهٔ «استفاده از حروف ساخته‌شده»"
+        val opt = AppLang.t("✓ در تبدیل، فقط با گزینهٔ «استفاده از حروف ساخته‌شده»", "✓ in conversion, only with the “Use constructed letters” option")
         fun built(base: Int, mk: Int, latin: String, fa: String, note: String, section: String? = null) {
             val seq = String(Character.toChars(base)) + String(Character.toChars(mk))
             e.add(AlphaEntry(base, latin, fa, note, seq = seq, section = section))
         }
-        built(0x05D2, 0x05C5, "y i", "ی", "ی — U+05D2 + U+05C5 (هم‌ارز U+05D8)؛ $opt؛ بدون گزینه، ی با U+05D2 نوشته می‌شود",
-            "حرف‌های ساخته‌شده (حرف + نشانه) — فقط با گزینهٔ «استفاده از حروف ساخته‌شده» در تبدیل متن می‌آیند")
-        built(0x05D0, 0x059B, "h", "ه ح", "ه و ح — U+05D0 + U+059B (هم‌ارز U+05D6)؛ $opt؛ بدون گزینه، با U+05D0 نوشته می‌شوند")
-        e.add(AlphaEntry(0x05F2, "d", "د", "د — U+05F2 (یک نویسهٔ یگانه)؛ $opt؛ بدون گزینه، د با U+05D2 نوشته می‌شود"))
-        built(0x05D0, 0x0597, "kh x", "خ", "خ — U+05D0 + U+0597؛ $opt؛ بدون گزینه، با U+05D0 نوشته می‌شود")
-        built(0x05D2, 0x05B4, "j", "ج", "ج — U+05D2 + U+05B4؛ $opt؛ بدون گزینه، با U+05D2 نوشته می‌شود")
-        built(0x05D5, 0x0592, "zh ž", "ژ", "ژ — U+05D5 + U+0592؛ $opt؛ بدون گزینه، با «ز» (U+05D5) نوشته می‌شود")
-        built(0x05D2, 0x0594, "g", "گ", "گ — U+05D2 + U+0594؛ $opt؛ بدون گزینه، با U+05D2 نوشته می‌شود")
-        built(0x05DE, 0x0597, "f", "ف", "ف — U+05DE + U+0597؛ $opt؛ بدون گزینه، با «پ» (U+05DE) نوشته می‌شود")
-        built(0x05D2, 0x0597, "th dh ð", "ذ", "ذ — U+05D2 + U+0597؛ $opt (در لاتین th و dh و ð)؛ بدون گزینه، با «ز» (U+05D5) نوشته می‌شود")
+        built(0x05D2, 0x05C5, "y i", "ی", AppLang.t("ی — U+05D2 + U+05C5 (هم‌ارز U+05D8)؛ $opt؛ بدون گزینه، ی با U+05D2 نوشته می‌شود", "ی — U+05D2 + U+05C5 (equivalent to U+05D8); $opt; without the option, ی is written with U+05D2"),
+            AppLang.t("حرف‌های ساخته‌شده (حرف + نشانه) — فقط با گزینهٔ «استفاده از حروف ساخته‌شده» در تبدیل متن می‌آیند", "Constructed letters (letter + mark) — only come in text conversion with the “Use constructed letters” option"))
+        built(0x05D0, 0x059B, "h", "ه ح", AppLang.t("ه و ح — U+05D0 + U+059B (هم‌ارز U+05D6)؛ $opt؛ بدون گزینه، با U+05D0 نوشته می‌شوند", "ه and ح — U+05D0 + U+059B (equivalent to U+05D6); $opt; without the option, they are written with U+05D0"))
+        e.add(AlphaEntry(0x05F2, "d", "د", AppLang.t("د — U+05F2 (یک نویسهٔ یگانه)؛ $opt؛ بدون گزینه، د با U+05D2 نوشته می‌شود", "د — U+05F2 (a single character); $opt; without the option, د is written with U+05D2")))
+        built(0x05D0, 0x0597, "kh x", "خ", AppLang.t("خ — U+05D0 + U+0597؛ $opt؛ بدون گزینه، با U+05D0 نوشته می‌شود", "خ — U+05D0 + U+0597; $opt; without the option, it is written with U+05D0"))
+        built(0x05D2, 0x05B4, "j", "ج", AppLang.t("ج — U+05D2 + U+05B4؛ $opt؛ بدون گزینه، با U+05D2 نوشته می‌شود", "ج — U+05D2 + U+05B4; $opt; without the option, it is written with U+05D2"))
+        built(0x05D5, 0x0592, "zh ž", "ژ", AppLang.t("ژ — U+05D5 + U+0592؛ $opt؛ بدون گزینه، با «ز» (U+05D5) نوشته می‌شود", "ژ — U+05D5 + U+0592; $opt; without the option, it is written with “ز” (U+05D5)"))
+        built(0x05D2, 0x0594, "g", "گ", AppLang.t("گ — U+05D2 + U+0594؛ $opt؛ بدون گزینه، با U+05D2 نوشته می‌شود", "گ — U+05D2 + U+0594; $opt; without the option, it is written with U+05D2"))
+        built(0x05DE, 0x0597, "f", "ف", AppLang.t("ف — U+05DE + U+0597؛ $opt؛ بدون گزینه، با «پ» (U+05DE) نوشته می‌شود", "ف — U+05DE + U+0597; $opt; without the option, it is written with “پ” (U+05DE)"))
+        built(0x05D2, 0x0597, "th dh ð", "ذ", AppLang.t("ذ — U+05D2 + U+0597؛ $opt (در لاتین th و dh و ð)؛ بدون گزینه، با «ز» (U+05D5) نوشته می‌شود", "ذ — U+05D2 + U+0597; $opt (in Latin th and dh and ð); without the option, it is written with “ز” (U+05D5)"))
         // حرف ساخته‌شدهٔ دستی: برای نوشتن آن باید دو حرف ק + מ پشت‌سر هم نوشته شود (با فونت پیش‌فرض اپلیکیشن دیده می‌شود)
         e.add(
             AlphaEntry(
                 0x05E7, "—", "—",
-                "برای نوشتن این حرف باید این دو حرف را بنویسید: \u05E7 + \u05DE (U+05E7 + U+05DE)؛ $no",
+                AppLang.t("برای نوشتن این حرف باید این دو حرف را بنویسید: \u05E7 + \u05DE (U+05E7 + U+05DE)؛ $no", "To write this letter you must write these two letters: \u05E7 + \u05DE (U+05E7 + U+05DE); $no"),
                 seq = "\u05E7\u05DE"
             )
         )
 
-        mark(0x05BA, "تک نقطه بالا (۱) — U+05BA؛ نشانهٔ ساخت دستی؛ $no", "نشانه‌های دستی برای ساخت حرف‌های نو")
-        mark(0x0597, "تک نقطه بالا (۲) — U+0597؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05B9, "دو نقطه بالا (۱) — U+05B9؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x0594, "دو نقطه بالا (۲) — U+0594؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05A8, "سه نقطه بالا (۱) — U+05A8؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x0592, "سه نقطه بالا (۲) — U+0592؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05BB, "سه نقطه پایین (۱) — U+05BB؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05A2, "سه نقطه پایین (۲) — U+05A2؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x059A, "کامای پایین (۱) — U+059A؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x059B, "کامای پایین (۲) — U+059B؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05B4, "تک نقطه پایین (۱) — U+05B4؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05C7, "تک نقطه پایین (۲) — U+05C7؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05AB, "تک ^ بالا (۱) — U+05AB؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05C4, "تک ^ بالا (۲) — U+05C4؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05AC, "دو ^ بالا (۱) — U+05AC؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05BF, "دو ^ بالا (۲) — U+05BF؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05BE, "پیوند کمکی روی خطی— U+05BE؛ نشانهٔ ساخت دستی؛ $no")
-        mark(0x05B7, "پیوند کمکی زیر خطی— U+05B7؛ نشانهٔ ساخت دستی؛ $no")
+        mark(0x05BA, AppLang.t("تک نقطه بالا (۱) — U+05BA؛ نشانهٔ ساخت دستی؛ $no", "Single dot above (1) — U+05BA; manual construction mark; $no"), AppLang.t("نشانه‌های دستی برای ساخت حرف‌های نو", "Manual marks for building new letters"))
+        mark(0x0597, AppLang.t("تک نقطه بالا (۲) — U+0597؛ نشانهٔ ساخت دستی؛ $no", "Single dot above (2) — U+0597; manual construction mark; $no"))
+        mark(0x05B9, AppLang.t("دو نقطه بالا (۱) — U+05B9؛ نشانهٔ ساخت دستی؛ $no", "Two dots above (1) — U+05B9; manual construction mark; $no"))
+        mark(0x0594, AppLang.t("دو نقطه بالا (۲) — U+0594؛ نشانهٔ ساخت دستی؛ $no", "Two dots above (2) — U+0594; manual construction mark; $no"))
+        mark(0x05A8, AppLang.t("سه نقطه بالا (۱) — U+05A8؛ نشانهٔ ساخت دستی؛ $no", "Three dots above (1) — U+05A8; manual construction mark; $no"))
+        mark(0x0592, AppLang.t("سه نقطه بالا (۲) — U+0592؛ نشانهٔ ساخت دستی؛ $no", "Three dots above (2) — U+0592; manual construction mark; $no"))
+        mark(0x05BB, AppLang.t("سه نقطه پایین (۱) — U+05BB؛ نشانهٔ ساخت دستی؛ $no", "Three dots below (1) — U+05BB; manual construction mark; $no"))
+        mark(0x05A2, AppLang.t("سه نقطه پایین (۲) — U+05A2؛ نشانهٔ ساخت دستی؛ $no", "Three dots below (2) — U+05A2; manual construction mark; $no"))
+        mark(0x059A, AppLang.t("کامای پایین (۱) — U+059A؛ نشانهٔ ساخت دستی؛ $no", "Comma below (1) — U+059A; manual construction mark; $no"))
+        mark(0x059B, AppLang.t("کامای پایین (۲) — U+059B؛ نشانهٔ ساخت دستی؛ $no", "Comma below (2) — U+059B; manual construction mark; $no"))
+        mark(0x05B4, AppLang.t("تک نقطه پایین (۱) — U+05B4؛ نشانهٔ ساخت دستی؛ $no", "Single dot below (1) — U+05B4; manual construction mark; $no"))
+        mark(0x05C7, AppLang.t("تک نقطه پایین (۲) — U+05C7؛ نشانهٔ ساخت دستی؛ $no", "Single dot below (2) — U+05C7; manual construction mark; $no"))
+        mark(0x05AB, AppLang.t("تک ^ بالا (۱) — U+05AB؛ نشانهٔ ساخت دستی؛ $no", "Single ^ above (1) — U+05AB; manual construction mark; $no"))
+        mark(0x05C4, AppLang.t("تک ^ بالا (۲) — U+05C4؛ نشانهٔ ساخت دستی؛ $no", "Single ^ above (2) — U+05C4; manual construction mark; $no"))
+        mark(0x05AC, AppLang.t("دو ^ بالا (۱) — U+05AC؛ نشانهٔ ساخت دستی؛ $no", "Double ^ above (1) — U+05AC; manual construction mark; $no"))
+        mark(0x05BF, AppLang.t("دو ^ بالا (۲) — U+05BF؛ نشانهٔ ساخت دستی؛ $no", "Double ^ above (2) — U+05BF; manual construction mark; $no"))
+        mark(0x05BE, AppLang.t("پیوند کمکی روی خطی— U+05BE؛ نشانهٔ ساخت دستی؛ $no", "Helper link above the line — U+05BE; manual construction mark; $no"))
+        mark(0x05B7, AppLang.t("پیوند کمکی زیر خطی— U+05B7؛ نشانهٔ ساخت دستی؛ $no", "Helper link below the line — U+05B7; manual construction mark; $no"))
         return e
     }
 
@@ -1045,11 +1045,11 @@ object ScriptConverter {
 
     private fun cpStr(code: Int): String = String(Character.toChars(code))
 
-    private const val SEC_LETTERS = "حرف‌ها"
-    private const val SEC_FINAL_NOTE = "شکل پایانی"
-    private const val SEC_MARKS = "نشانه‌های ترکیبی (روی حرف یا زیر آن می‌نشینند)"
-    private const val SEC_NUMBERS = "عددها"
-    private const val SEC_PUNCT = "نشانه‌های نگارشی"
+    private const val SEC_LETTERS = AppLang.t("حرف‌ها", "Letters")
+    private const val SEC_FINAL_NOTE = AppLang.t("شکل پایانی", "Final form")
+    private const val SEC_MARKS = AppLang.t("نشانه‌های ترکیبی (روی حرف یا زیر آن می‌نشینند)", "Combining marks (placed on or under a letter)")
+    private const val SEC_NUMBERS = AppLang.t("عددها", "Numbers")
+    private const val SEC_PUNCT = AppLang.t("نشانه‌های نگارشی", "Punctuation marks")
 
     private fun oldSogdianAlphabet(): List<AlphaEntry> {
         val e = ArrayList<AlphaEntry>()
@@ -1062,12 +1062,12 @@ object ScriptConverter {
             first = false
         }
         letter(0x10F00, "ʾ a ā", "ا آ", "اَلِف / aleph")
-        letter(0x10F01, "ʾ a ā", "ا آ", "اَلِف پایانی / final aleph — $SEC_FINAL_NOTE")
+        letter(0x10F01, "ʾ a ā", "ا آ", AppLang.t("اَلِف پایانی / final aleph — $SEC_FINAL_NOTE", "Final aleph / final aleph — $SEC_FINAL_NOTE"))
         letter(0x10F02, "β b", "ب و", "بِت / beth")
-        letter(0x10F03, "β b", "ب و", "بِت پایانی / final beth — $SEC_FINAL_NOTE")
+        letter(0x10F03, "β b", "ب و", AppLang.t("بِت پایانی / final beth — $SEC_FINAL_NOTE", "Final beth / final beth — $SEC_FINAL_NOTE"))
         letter(0x10F04, "γ g", "غ گ", "گیمِل / gimel")
         letter(0x10F05, "h", "ه", "هِ / he")
-        letter(0x10F06, "h", "ه", "هِ پایانی / final he — $SEC_FINAL_NOTE")
+        letter(0x10F06, "h", "ه", AppLang.t("هِ پایانی / final he — $SEC_FINAL_NOTE", "Final he / final he — $SEC_FINAL_NOTE"))
         letter(0x10F07, "w u ū o ō", "و او", "واو / waw")
         letter(0x10F08, "z", "ز", "زَین / zayin")
         letter(0x10F09, "x", "خ", "حِت / heth")
@@ -1076,16 +1076,16 @@ object ScriptConverter {
         letter(0x10F0C, "δ θ", "ذ ث", "لامِذ / lamedh")
         letter(0x10F0D, "m", "م", "مِم / mem")
         letter(0x10F0E, "n", "ن", "نون / nun")
-        letter(0x10F0F, "n", "ن", "نون پایانی / final nun — $SEC_FINAL_NOTE")
-        letter(0x10F10, "n", "ن", "نون پایانی با دُم راست / final nun with vertical tail — $SEC_FINAL_NOTE")
+        letter(0x10F0F, "n", "ن", AppLang.t("نون پایانی / final nun — $SEC_FINAL_NOTE", "Final nun / final nun — $SEC_FINAL_NOTE"))
+        letter(0x10F10, "n", "ن", AppLang.t("نون پایانی با دُم راست / final nun with vertical tail — $SEC_FINAL_NOTE", "Final nun with vertical tail / final nun with vertical tail — $SEC_FINAL_NOTE"))
         letter(0x10F11, "s", "س", "سامِخ / samekh")
-        letter(0x10F12, "ʿ", "ع", "عین / ayin — فقط در هزوارش‌های آرامی")
-        letter(0x10F13, "ʿ", "ع", "عین دیگر / alternate ayin — فقط در هزوارش ʿD")
+        letter(0x10F12, "ʿ", "ع", AppLang.t("عین / ayin — فقط در هزوارش‌های آرامی", "Ayin / ayin — only in Aramaic heterograms"))
+        letter(0x10F13, "ʿ", "ع", AppLang.t("عین دیگر / alternate ayin — فقط در هزوارش ʿD", "Alternate ayin / alternate ayin — only in the heterogram ʿD"))
         letter(0x10F14, "p", "پ", "پِ / pe")
         letter(0x10F15, "c", "چ", "صادِ / sadhe")
-        letter(0x10F16, "c", "چ", "صادِ پایانی / final sadhe — $SEC_FINAL_NOTE")
-        letter(0x10F17, "c", "چ", "صادِ پایانی با دُم راست / final sadhe with vertical tail — $SEC_FINAL_NOTE")
-        letter(0x10F18, "r", "ر", "رِش-عین-دالِت / resh-ayin-daleth — یک نشانه برای r و ʿ و d (هزوارش)")
+        letter(0x10F16, "c", "چ", AppLang.t("صادِ پایانی / final sadhe — $SEC_FINAL_NOTE", "Final sadhe / final sadhe — $SEC_FINAL_NOTE"))
+        letter(0x10F17, "c", "چ", AppLang.t("صادِ پایانی با دُم راست / final sadhe with vertical tail — $SEC_FINAL_NOTE", "Final sadhe with vertical tail / final sadhe with vertical tail — $SEC_FINAL_NOTE"))
+        letter(0x10F18, "r", "ر", AppLang.t("رِش-عین-دالِت / resh-ayin-daleth — یک نشانه برای r و ʿ و d (هزوارش)", "Resh-ayin-daleth / resh-ayin-daleth — one sign for r and ʿ and d (heterogram)"))
         letter(0x10F19, "š sh", "ش", "شین / shin")
         letter(0x10F1A, "t", "ت", "تاو / taw")
         letter(0x10F1B, "t", "ت", "تاو پایانی / final taw — $SEC_FINAL_NOTE")
@@ -1131,7 +1131,7 @@ object ScriptConverter {
         letter(0x10F3A, "m", "م", "مِم / mem")
         letter(0x10F3B, "n", "ن", "نون / nun")
         letter(0x10F3C, "s", "س", "سامِخ / samekh")
-        letter(0x10F3D, "ʿ", "ع", "عین / ayin — فقط در هزوارش‌های آرامی")
+        letter(0x10F3D, "ʿ", "ع", AppLang.t("عین / ayin — فقط در هزوارش‌های آرامی", "Ayin / ayin — only in Aramaic heterograms"))
         letter(0x10F3E, "p b", "پ ب", "پِ / pe")
         letter(0x10F3F, "c č ǰ", "چ ج", "صادِ / sadhe")
         letter(0x10F40, "r", "ر", "رِش-عین / resh-ayin")

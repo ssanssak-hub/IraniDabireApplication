@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.handwriting
 
 import android.content.Context
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * اجازه‌های کاربر برای «واژه با دست‌خط»: دست‌خط در کدام بخش‌های برنامه نمایش داده شود،
@@ -17,14 +18,14 @@ object HandwritingSettings {
 
     /** بخش‌هایی از برنامه که دست‌خط (در صورت وجود) زیر واژه نشان داده می‌شود. */
     enum class Place(val key: String, val title: String, val hint: String) {
-        DETAIL("detail", "جزئیات واژه در فرهنگ واژگان", "زیر خود واژه"),
-        LIST("list", "کادر هر واژه در فهرست فرهنگ واژگان", "کنار آیکون بلندگو"),
-        TRANSLATION("translation", "تبدیل متن به دبیره‌های باستانی", "زیر کادر ترجمهٔ انگلیسی، همراه توضیح"),
-        COMPARE("compare", "مقایسهٔ دبیره‌ها", "وقتی در جستجو واژه‌ای با دست‌خط نوشته شود، کنار خود واژه"),
-        DAILY("daily", "واژهٔ امروز", "زیر خود واژه"),
-        QUIZ("quiz", "کوییز و تمرین دبیره‌ها", "زیر املای واژه"),
-        REVIEW("review", "کارت‌های مرور واژگان", "زیر خود واژه"),
-        GAME("game", "بازی واژگان", "پس از حل درست واژه، زیر واژه")
+        DETAIL("detail", AppLang.t("جزئیات واژه در فرهنگ واژگان", "Word details in the Dictionary"), AppLang.t("زیر خود واژه", "Under the word itself")),
+        LIST("list", AppLang.t("کادر هر واژه در فهرست فرهنگ واژگان", "Each word's box in the Dictionary list"), AppLang.t("کنار آیکون بلندگو", "Beside the speaker icon")),
+        TRANSLATION("translation", AppLang.t("تبدیل متن به دبیره‌های باستانی", "Convert text to ancient scripts"), AppLang.t("زیر کادر ترجمهٔ انگلیسی، همراه توضیح", "Under the English translation box, with a description")),
+        COMPARE("compare", AppLang.t("مقایسهٔ دبیره‌ها", "Script comparison"), AppLang.t("وقتی در جستجو واژه‌ای با دست‌خط نوشته شود، کنار خود واژه", "When a word with handwriting is written in search, beside the word itself")),
+        DAILY("daily", AppLang.t("واژهٔ امروز", "Word of the day"), AppLang.t("زیر خود واژه", "Under the word itself")),
+        QUIZ("quiz", AppLang.t("کوییز و تمرین دبیره‌ها", "Script quiz and practice"), AppLang.t("زیر املای واژه", "Under the word's spelling")),
+        REVIEW("review", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), AppLang.t("زیر خود واژه", "Under the word itself")),
+        GAME("game", AppLang.t("بازی واژگان", "Word game"), AppLang.t("پس از حل درست واژه، زیر واژه", "After correctly solving a word, under the word"))
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

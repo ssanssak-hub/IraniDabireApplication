@@ -22,14 +22,14 @@
             android:padding="6dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:contentDescription="بازگشت"/>
+            android:contentDescription="@string/free_design_btn_back_free"/>
 
         <TextView
             android:id="@+id/converterTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="تبدیل متن به دبیره‌های باستانی"
+            android:text="@string/script_converter_converter_title"
             android:textColor="?attr/appToolbarText"
             android:textStyle="bold"
             android:textSize="13sp"
@@ -51,7 +51,7 @@
                 android:id="@+id/converterInputLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="متن فارسی / لاتین (انگلیسی)"
+                android:text="@string/script_converter_converter_input_label"
                 android:textColor="?attr/appText"
                 android:textSize="12sp"/>
 
@@ -63,7 +63,7 @@
                 android:gravity="top|start"
                 android:textDirection="firstStrong"
                 android:inputType="textMultiLine"
-                android:hint="متن یا نام را به فارسی یا لاتین بنویسید. لاتین هم برای همهٔ دبیره‌ها کار می‌کند؛ برای دقت بیشتر آوانویسی علمی (š، ā، x) بهتر از املای انگلیسی است."
+                android:hint="@string/script_converter_converter_input"
                 android:textColor="?attr/appText"
                 android:textColorHint="?attr/appSecondaryText"
                 android:textSize="16sp"/>
@@ -72,7 +72,7 @@
                 android:id="@+id/converterInputAppFont"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="نمایش با فونت پیش‌فرض اپلیکیشن"
+                android:text="@string/script_converter_converter_input_app_font"
                 android:textColor="?attr/appText"
                 android:textSize="12sp" />
 
@@ -83,7 +83,7 @@
                 android:layout_marginTop="6dp"
                 android:minHeight="0dp"
                 android:textSize="11sp"
-                android:text="استفاده از کیبورد اپلیکیشن"
+                android:text="@string/script_converter_btn_converter_app_keyboard"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent" />
 
@@ -98,7 +98,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="سایز فونت:"
+                    android:text="@string/activity_main_text"
                     android:textSize="12sp"
                     android:textColor="?attr/appSecondaryText" />
 
@@ -132,7 +132,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="کیبورد اختصاصی اپلیکیشن؛ لمس هر نشانه آن را در کادر متن درج می‌کند."
+                    android:text="@string/activity_script_converter_text"
                     android:textColor="?attr/appSecondaryText"
                     android:textSize="10sp" />
 
@@ -142,11 +142,11 @@
                     android:layout_height="wrap_content"
                     android:paddingTop="3dp"
                     android:paddingBottom="5dp"
-                    android:text="خط: لاتین پایه (1/1)"
+                    android:text="@string/script_converter_converter_keyboard_info"
                     android:textColor="?attr/appText"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    android:textDirection="rtl" />
+                    android:textDirection="locale" />
 
                 <com.example.persianfontkeyboard.NestedKeyboardScrollView
                     android:id="@+id/converterKeyboardScroll"
@@ -167,7 +167,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="دبیره‌ی مقصد"
+                android:text="@string/activity_script_converter_text_2"
                 android:textColor="?attr/appText"
                 android:textSize="12sp"
                 android:paddingTop="10dp"/>
@@ -183,13 +183,13 @@
                 android:layout_height="wrap_content"
                 android:textColor="?attr/appSecondaryText"
                 android:textSize="10sp"
-                android:textDirection="rtl"
+                android:textDirection="locale"
                 android:paddingTop="4dp"/>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="نمایش متن به دبیره خواسته شده"
+                android:text="@string/activity_script_converter_text_3"
                 android:textColor="?attr/appText"
                 android:textSize="12sp"
                 android:paddingTop="12dp"/>
@@ -213,7 +213,7 @@
                 android:layout_marginTop="8dp"
                 android:minHeight="0dp"
                 android:textSize="11sp"
-                android:text="ترجمه زنده"
+                android:text="@string/script_converter_btn_live_translate"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent" />
 
@@ -228,10 +228,10 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="متن تبدیل‌شده (با فونت پیش‌فرض اپلیکیشن)"
+                    android:text="@string/activity_script_converter_text_4"
                     android:textColor="?attr/appSecondaryText"
                     android:textSize="11sp"
-                    android:textDirection="rtl" />
+                    android:textDirection="locale" />
 
                 <TextView
                     android:id="@+id/liveConvertedText"
@@ -251,16 +251,16 @@
                     android:paddingTop="6dp"
                     android:textColor="?attr/appSecondaryText"
                     android:textSize="11sp"
-                    android:textDirection="rtl" />
+                    android:textDirection="locale" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:paddingTop="8dp"
-                    android:text="نمایش ترجمه:"
+                    android:text="@string/activity_script_converter_text_5"
                     android:textColor="?attr/appText"
                     android:textSize="12sp"
-                    android:textDirection="rtl" />
+                    android:textDirection="locale" />
 
                 <RadioGroup
                     android:id="@+id/liveLangGroup"
@@ -274,7 +274,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:checked="true"
-                        android:text="هر دو"
+                        android:text="@string/script_converter_live_lang_both"
                         android:textColor="?attr/appText"
                         android:textSize="12sp" />
 
@@ -283,7 +283,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="فارسی"
+                        android:text="@string/script_converter_live_lang_fa"
                         android:textColor="?attr/appText"
                         android:textSize="12sp" />
 
@@ -292,7 +292,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="انگلیسی"
+                        android:text="@string/script_converter_live_lang_en"
                         android:textColor="?attr/appText"
                         android:textSize="12sp" />
                 </RadioGroup>
@@ -307,10 +307,10 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="ترجمهٔ فارسی (با فونت پیش‌فرض گوشی)"
+                        android:text="@string/activity_script_converter_text_6"
                         android:textColor="?attr/appSecondaryText"
                         android:textSize="11sp"
-                        android:textDirection="rtl" />
+                        android:textDirection="locale" />
 
                     <TextView
                         android:id="@+id/liveFaText"
@@ -321,7 +321,7 @@
                         android:background="?attr/appSurface"
                         android:textColor="?attr/appText"
                         android:textSize="16sp"
-                        android:textDirection="rtl"
+                        android:textDirection="locale"
                         android:textIsSelectable="true" />
                 </LinearLayout>
 
@@ -335,10 +335,10 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="ترجمهٔ انگلیسی (با فونت پیش‌فرض گوشی)"
+                        android:text="@string/activity_script_converter_text_7"
                         android:textColor="?attr/appSecondaryText"
                         android:textSize="11sp"
-                        android:textDirection="rtl" />
+                        android:textDirection="locale" />
 
                     <TextView
                         android:id="@+id/liveEnText"
@@ -360,7 +360,7 @@
                     android:layout_marginTop="8dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="ترجمهٔ آنلاین تقریبی (هوش مصنوعی)"
+                    android:text="@string/script_converter_btn_live_online"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent" />
 
@@ -375,11 +375,11 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="ترجمهٔ ماشینی تقریبی و بدون منبع؛ ممکن است غلط باشد. متن برای ترجمه به سرور فرستاده می‌شود."
+                        android:text="@string/activity_script_converter_text_8"
                         android:textColor="?attr/appSecondaryText"
                         android:textSize="11sp"
                         android:textStyle="bold"
-                        android:textDirection="rtl" />
+                        android:textDirection="locale" />
 
                     <TextView
                         android:id="@+id/liveOnlineText"
@@ -401,7 +401,7 @@
                     android:paddingTop="6dp"
                     android:textColor="?attr/appSecondaryText"
                     android:textSize="10sp"
-                    android:textDirection="rtl" />
+                    android:textDirection="locale" />
             </LinearLayout>
 
             <LinearLayout
@@ -417,7 +417,7 @@
                     android:layout_weight="1"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="کپی"
+                    android:text="@string/script_converter_btn_converter_copy"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
 
@@ -429,7 +429,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="اشتراک متن"
+                    android:text="@string/script_converter_btn_converter_share"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
 
@@ -441,7 +441,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="درج در ویرایشگر اصلی"
+                    android:text="@string/script_converter_btn_converter_insert"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
@@ -453,7 +453,7 @@
                 android:layout_marginTop="6dp"
                 android:minHeight="0dp"
                 android:textSize="11sp"
-                android:text="درج در طراحی آزاد"
+                android:text="@string/script_converter_btn_converter_to_free_design"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent"/>
 
@@ -470,7 +470,7 @@
                     android:layout_weight="1"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="فیلتر متن اولیه"
+                    android:text="@string/script_converter_btn_filter_source"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
 
@@ -482,7 +482,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="واژگان کاربردی و معروف"
+                    android:text="@string/script_converter_btn_common_words"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
@@ -500,7 +500,7 @@
                     android:layout_weight="1"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="ساخت کارت اسم"
+                    android:text="@string/script_converter_btn_name_card"
                     android:textColor="#FFFFFF"
                     android:backgroundTint="#2E7D32"/>
 
@@ -512,7 +512,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="جدول الفبای این دبیره"/>
+                    android:text="@string/script_converter_btn_converter_alphabet"/>
             </LinearLayout>
 
             <LinearLayout
@@ -528,7 +528,7 @@
                     android:layout_weight="1"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="تبدیل معکوس (خواندن دبیره)"
+                    android:text="@string/script_converter_btn_converter_reverse"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
 
@@ -540,7 +540,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="کوییز و تمرین"
+                    android:text="@string/script_converter_btn_converter_quiz"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
@@ -558,7 +558,7 @@
                     android:layout_weight="1"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="واژهٔ روز"
+                    android:text="@string/script_converter_btn_converter_daily_word"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
 
@@ -570,7 +570,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="کارت‌های مرور"
+                    android:text="@string/script_converter_btn_converter_review"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
@@ -588,7 +588,7 @@
                     android:layout_weight="1"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="مقایسهٔ دبیره‌ها"
+                    android:text="@string/script_converter_btn_converter_compare"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
 
@@ -600,7 +600,7 @@
                     android:layout_marginStart="5dp"
                     android:minHeight="0dp"
                     android:textSize="11sp"
-                    android:text="جست‌وجوی نشانه‌ها و واژه‌ها"
+                    android:text="@string/script_converter_btn_converter_search"
                     android:textColor="?attr/appOnAccent"
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
@@ -612,7 +612,7 @@
                 android:layout_marginTop="6dp"
                 android:minHeight="0dp"
                 android:textSize="11sp"
-                android:text="عکس‌های ذخیره‌شده"
+                android:text="@string/script_converter_btn_converter_saved_images"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent"/>
         </LinearLayout>

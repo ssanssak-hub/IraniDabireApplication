@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** جزئیات کامل یک واژه + کپی، اشتراک، ذخیره در دیکشنری من، ویرایش، حذف و گزارش. */
 class WordDetailActivity : BaseDictActivity() {
@@ -36,7 +37,7 @@ class WordDetailActivity : BaseDictActivity() {
     private var autoPlayed = false
     private var revealIranian = false
 
-    override fun screenTitle(): String = "جزئیات واژه"
+    override fun screenTitle(): String = AppLang.t("جزئیات واژه", "Word details")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,10 +78,10 @@ class WordDetailActivity : BaseDictActivity() {
     /** منبع واژه: نام کتاب + صفحه + دکمهٔ باز کردن مستقیم در کتابخانه. */
     private fun addSourceSection(w: WordEntity) {
         if (w.sourceBook.isBlank()) return
-        content.addView(label("منبع", 11.5f, secondary = true), lp(12))
-        val page = if (w.sourcePage > 0) "  ·  صفحهٔ ${w.sourcePage}" else ""
+        content.addView(label(AppLang.t("منبع", "Source"), 11.5f, secondary = true), lp(12))
+        val page = if (w.sourcePage > 0) AppLang.t("  ·  صفحهٔ ${w.sourcePage}", "  ·  page ${w.sourcePage}") else ""
         content.addView(label("📖 ${w.sourceBook}$page", 14.5f), lp(2))
-        val text = if (w.sourcePage > 0) "باز کردن در کتابخانه (صفحهٔ ${w.sourcePage})" else "باز کردن در کتابخانه"
+        val text = if (w.sourcePage > 0) AppLang.t("باز کردن در کتابخانه (صفحهٔ ${w.sourcePage})", "Open in the library (page ${w.sourcePage})") else AppLang.t("باز کردن در کتابخانه", "Open in the library")
         content.addView(button(text, filled = false) { openSource(w) }, lp(4))
     }
 
@@ -88,9 +89,9 @@ class WordDetailActivity : BaseDictActivity() {
         lifecycleScope.launch {
             runSafely { LibraryBridge.open(this@WordDetailActivity, w.sourceBook, w.sourceKey, w.sourcePage) }
                 .onSuccess { opened ->
-                    if (!opened) toast("این کتاب هنوز در کتابخانهٔ شما نیست؛ از تب «مخزن گیت‌هاب» دانلودش کنید: «${w.sourceBook}»")
+                    if (!opened) toast(AppLang.t("این کتاب هنوز در کتابخانهٔ شما نیست؛ از تب «مخزن گیت‌هاب» دانلودش کنید: «${w.sourceBook}»", "This book isn't in your library yet; download it from the “GitHub repository” tab: “${w.sourceBook}”"))
                 }
-                .onFailure { toast("باز کردن کتاب ممکن نشد: ${it.message ?: friendlyError(it)}") }
+                .onFailure { toast(AppLang.t("باز کردن کتاب ممکن نشد: ${it.message ?: friendlyError(it)}", "Opening the book wasn't possible: ${it.message ?: friendlyError(it)}")) }
         }
     }
 
@@ -111,7 +112,7 @@ class WordDetailActivity : BaseDictActivity() {
             if (manual.isEmpty() && same.isEmpty()) return@launch
 
             if (manual.isNotEmpty()) {
-                box.addView(label("هم‌ریشه‌ها و سیر تاریخی", 11.5f, secondary = true), lp(12))
+                box.addView(label(AppLang.t("هم‌ریشه‌ها و سیر تاریخی", "Cognates and historical development"), 11.5f, secondary = true), lp(12))
                 box.addView(
                     label("${LanguageCatalog.displayName(w.language)}: ${w.term}", 13.5f, bold = true),
                     lp(4)
@@ -128,7 +129,7 @@ class WordDetailActivity : BaseDictActivity() {
                 }
             }
             if (same.isNotEmpty()) {
-                box.addView(label("هم‌معنی در زبان‌های دیگر (پیشنهاد خودکار)", 11.5f, secondary = true), lp(12))
+                box.addView(label(AppLang.t("هم‌معنی در زبان‌های دیگر (پیشنهاد خودکار)", "Equivalents in other languages (automatic suggestion)"), 11.5f, secondary = true), lp(12))
                 for (s in same.take(12)) {
                     val t = "${LanguageCatalog.displayName(s.language)}: ${s.term}" +
                         if (s.phonetic.isNotBlank()) "   ${s.phonetic}" else ""
@@ -157,14 +158,14 @@ class WordDetailActivity : BaseDictActivity() {
         content.addView(label(w.farsi, 20f, bold = true, center = true), lp(14))
         if (w.phonetic.isNotBlank()) content.addView(label(w.phonetic, 16f, center = true, secondary = true).apply { typeface = android.graphics.Typeface.DEFAULT }, lp(4))
         // واج‌نویسی (لاتین) کنار آوانگاری، با فونت پیش‌فرض گوشی
-        if (w.phonemic.isNotBlank()) content.addView(label("واج‌نویسی: " + w.phonemic, 16f, center = true, secondary = true), lp(2))
+        if (w.phonemic.isNotBlank()) content.addView(label(AppLang.t("واج‌نویسی: ", "Phonemic spelling: ") + w.phonemic, 16f, center = true, secondary = true), lp(2))
         if (w.english.isNotBlank()) content.addView(label(w.english, 14f, center = true, secondary = true).apply { typeface = android.graphics.Typeface.DEFAULT }, lp(2))
         com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_DICT, w.script, w.term)?.let { content.addView(it, lp(8)) }
 
         // نگارش با دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه
         if (w.iranianWriting.isNotBlank()) {
             if (w.showIranian || revealIranian) {
-                content.addView(label("نگارش با دبیرهٔ ایرانی", 11.5f, secondary = true, center = true), lp(12))
+                content.addView(label(AppLang.t("نگارش با دبیرهٔ ایرانی", "Writing in Iranian script"), 11.5f, secondary = true, center = true), lp(12))
                 content.addView(
                     TextView(this).apply {
                         text = w.iranianWriting
@@ -179,7 +180,7 @@ class WordDetailActivity : BaseDictActivity() {
                     lp(4)
                 )
             } else {
-                content.addView(button("نمایش نگارش با دبیرهٔ ایرانی", filled = false) {
+                content.addView(button(AppLang.t("نمایش نگارش با دبیرهٔ ایرانی", "Show writing in Iranian script"), filled = false) {
                     revealIranian = true
                     render(w, dict)
                 }, lp(12))
@@ -187,7 +188,7 @@ class WordDetailActivity : BaseDictActivity() {
         }
 
         // نگارش به خط لاتین و عربی (اگر ثبت یا تصحیح شده)، با فونت پیش‌فرض گوشی
-        for ((title, value) in listOf("نگارش به خط لاتین" to w.latinWriting, "نگارش به خط عربی" to w.arabicWriting)) {
+        for ((title, value) in listOf(AppLang.t("نگارش به خط لاتین", "Writing in Latin script") to w.latinWriting, AppLang.t("نگارش به خط عربی", "Writing in Arabic script") to w.arabicWriting)) {
             if (value.isBlank()) continue
             content.addView(label(title, 11.5f, secondary = true, center = true), lp(12))
             content.addView(
@@ -209,18 +210,18 @@ class WordDetailActivity : BaseDictActivity() {
         val hasVoice = audio.hasVoice(w)
         if (hasVoice) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("🔊 پخش تلفظ") { audio.playWord(w, { toast(it) }) }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("🐢 پخش آهسته", filled = false) { audio.playWord(w, { toast(it) }, slow = true) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("🔊 پخش تلفظ", "🔊 Play pronunciation")) { audio.playWord(w, { toast(it) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("🐢 پخش آهسته", "🐢 Play slowly"), filled = false) { audio.playWord(w, { toast(it) }, slow = true) }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(row, lp(12))
         }
         if (w.phonetic.isNotBlank() || w.farsi.isNotBlank()) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(
-                button("🔈 تلفظ تقریبی (موتور گفتار)", filled = false) { audio.speakWord(w, { toast(it) }) },
+                button(AppLang.t("🔈 تلفظ تقریبی (موتور گفتار)", "🔈 Approximate pronunciation (speech engine)"), filled = false) { audio.speakWord(w, { toast(it) }) },
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
             row.addView(
-                button("⚙ موتور گفتار", filled = false) {
+                button(AppLang.t("⚙ موتور گفتار", "⚙ Speech engine"), filled = false) {
                     startActivity(Intent(this, SpeechEngineActivity::class.java))
                 },
                 LinearLayout.LayoutParams(0, -2, 1f)
@@ -255,7 +256,7 @@ class WordDetailActivity : BaseDictActivity() {
             com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.DETAIL, 130
         )
         content.addView(
-            button("✍ دست‌خط من برای این واژه", filled = false) {
+            button(AppLang.t("✍ دست‌خط من برای این واژه", "✍ My handwriting for this word"), filled = false) {
                 startActivity(
                     Intent(this, com.example.persianfontkeyboard.handwriting.HandwritingWordActivity::class.java)
                         .putExtra(com.example.persianfontkeyboard.handwriting.HandwritingWordActivity.EXTRA_WORD_ID, w.id)
@@ -264,32 +265,32 @@ class WordDetailActivity : BaseDictActivity() {
             lp(4)
         )
 
-        section("زبان", LanguageCatalog.displayName(w.language))
-        section("دبیره (خط)", w.script)
-        section("نوع واژه", w.partOfSpeech)
-        section("ریشه‌شناسی", w.etymology)
+        section(AppLang.t("زبان", "Language"), LanguageCatalog.displayName(w.language))
+        section(AppLang.t("دبیره (خط)", "Script"), w.script)
+        section(AppLang.t("نوع واژه", "Word type"), w.partOfSpeech)
+        section(AppLang.t("ریشه‌شناسی", "Etymology"), w.etymology)
         addCognateSection(w)
         addSourceSection(w)
-        section("یادداشت", w.notes)
-        section("مثال‌ها", w.examples.joinToString("\n") { "• $it" })
-        section("مترادف‌ها", w.synonyms.joinToString("، "))
-        section("متضادها", w.antonyms.joinToString("، "))
-        section("برچسب‌ها", w.tags.joinToString("، "))
+        section(AppLang.t("یادداشت", "Note"), w.notes)
+        section(AppLang.t("مثال‌ها", "Examples"), w.examples.joinToString("\n") { "• $it" })
+        section(AppLang.t("مترادف‌ها", "Synonyms"), w.synonyms.joinToString(AppLang.t("، ", ", ")))
+        section(AppLang.t("متضادها", "Antonyms"), w.antonyms.joinToString(AppLang.t("، ", ", ")))
+        section(AppLang.t("برچسب‌ها", "Tags"), w.tags.joinToString(AppLang.t("، ", ", ")))
         for (f in CustomFieldsJson.parseFields(dict?.customFields)) {
             section(f.name, w.customValues()[f.name].orEmpty())
         }
         // مقدارهایی که تعریف فیلدشان در دیکشنری نیست (مثلاً از فایل وارد شده)
         val declared = CustomFieldsJson.parseFields(dict?.customFields).map { it.name }.toSet()
         for ((k, v) in w.customValues()) if (k !in declared) section(k, v)
-        section("دیکشنری", dict?.name.orEmpty())
+        section(AppLang.t("دیکشنری", "Dictionary"), dict?.name.orEmpty())
         when (w.status) {
-            "pending" -> section("وضعیت", "در انتظار بررسی")
-            "rejected" -> section("وضعیت", "ردشده")
+            "pending" -> section(AppLang.t("وضعیت", "Status"), "در انتظار بررسی")
+            "rejected" -> section(AppLang.t("وضعیت", "Status"), "ردشده")
         }
 
         lifecycleScope.launch {
             val fav = repo.isFavorite(w.id)
-            val b = button(if (fav) "★ حذف از علاقه‌مندی‌ها" else "☆ افزودن به علاقه‌مندی‌ها", filled = !fav) {
+            val b = button(if (fav) AppLang.t("★ حذف از علاقه‌مندی‌ها", "★ Remove from favorites") else AppLang.t("☆ افزودن به علاقه‌مندی‌ها", "☆ Add to favorites"), filled = !fav) {
                 lifecycleScope.launch {
                     repo.setFavorite(w.id, !fav)
                     load()
@@ -298,28 +299,28 @@ class WordDetailActivity : BaseDictActivity() {
             content.addView(b, 5)
         }
         // نظرها: برای همهٔ واژه‌ها (دیکشنری برنامه، ساخته‌شده، دانلودشده و عمومی)
-        val commentsBtn = button("💬 ارسال نظر و مشاهدهٔ نظرها") {
+        val commentsBtn = button(AppLang.t("💬 ارسال نظر و مشاهدهٔ نظرها", "💬 Send a comment and see comments")) {
             startActivity(WordCommentsActivity.intentForWord(this, w.id))
         }
         content.addView(commentsBtn, lp(18))
         lifecycleScope.launch {
             val n = runSafely { WordSocial.count(WordThreads.of(w)) }.getOrNull() ?: 0L
-            if (n > 0L) commentsBtn.text = "💬 نظرها ($n) و ارسال نظر"
+            if (n > 0L) commentsBtn.text = AppLang.t("💬 نظرها ($n) و ارسال نظر", "💬 Comments ($n) and send a comment")
         }
-        content.addView(button("کپی واژه") { copyTerm(w) }, lp(6))
-        content.addView(button("اشتراک‌گذاری", filled = false) { share(w) }, lp(6))
-        content.addView(button("QR / لینک این واژه", filled = false) {
+        content.addView(button(AppLang.t("کپی واژه", "Copy word")) { copyTerm(w) }, lp(6))
+        content.addView(button(AppLang.t("اشتراک‌گذاری", "Share"), filled = false) { share(w) }, lp(6))
+        content.addView(button(AppLang.t("QR / لینک این واژه", "QR / link of this word"), filled = false) {
             runCatching { DictionaryLink.forWord(w) }
                 .onSuccess { startActivity(DictionaryQrActivity.intent(this, w.term, it.link, it.note)) }
-                .onFailure { toast(it.message ?: "ساخت QR ممکن نشد.") }
+                .onFailure { toast(it.message ?: AppLang.t("ساخت QR ممکن نشد.", "Creating the QR wasn't possible.")) }
         }, lp(6))
 
         val editable = dict?.canEdit() == true
         if (!editable) {
-            content.addView(button("ذخیره در دیکشنری من") { saveToMine(w) }, lp(6))
+            content.addView(button(AppLang.t("ذخیره در دیکشنری من", "Save in my dictionary")) { saveToMine(w) }, lp(6))
         } else {
             content.addView(
-                button("ویرایش واژه") {
+                button(AppLang.t("ویرایش واژه", "Edit word")) {
                     startActivity(
                         Intent(this, AddEditWordActivity::class.java)
                             .putExtra(AddEditWordActivity.EXTRA_WORD_ID, w.id)
@@ -327,14 +328,14 @@ class WordDetailActivity : BaseDictActivity() {
                 },
                 lp(6)
             )
-            content.addView(button("حذف واژه", filled = false) { confirmDelete(w) }, lp(6))
+            content.addView(button(AppLang.t("حذف واژه", "Delete word"), filled = false) { confirmDelete(w) }, lp(6))
         }
         val similarBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(similarBox, lp(16))
         lifecycleScope.launch {
             val sims = runSafely { SimilarWords.find(repo, w) }.getOrNull().orEmpty()
             if (sims.isNotEmpty()) {
-                similarBox.addView(label("واژه‌های مشابه (شباهت متنی)", 14f, bold = true))
+                similarBox.addView(label(AppLang.t("واژه‌های مشابه (شباهت متنی)", "Similar words (text similarity)"), 14f, bold = true))
                 for (s in sims) {
                     similarBox.addView(
                         button("${s.term}   ${s.farsi.ifBlank { s.english }}", filled = false) {
@@ -349,17 +350,17 @@ class WordDetailActivity : BaseDictActivity() {
             }
         }
         // کارت تصویری و PDF: کاربر فیلدها و اندازه‌ها را خودش انتخاب می‌کند
-        content.addView(button("🖼 کارت تصویری برای اشتراک", filled = false) {
+        content.addView(button(AppLang.t("🖼 کارت تصویری برای اشتراک", "🖼 Image card to share"), filled = false) {
             WordShare.showDialog(this, ShareOptionsStore.KIND_CARD) { ShareContent.fromWord(this@WordDetailActivity, w) }
         }, lp(6))
-        content.addView(button("📄 PDF برای اشتراک", filled = false) {
+        content.addView(button(AppLang.t("📄 PDF برای اشتراک", "📄 PDF to share"), filled = false) {
             WordShare.showDialog(this, ShareOptionsStore.KIND_PDF) { ShareContent.fromWord(this@WordDetailActivity, w) }
         }, lp(6))
         val remote = w.remoteDocId()
         if (remote != null) {
-            content.addView(button("✏️ پیشنهاد اصلاح این واژه", filled = false) { proposeCorrection(w, remote) }, lp(6))
-            content.addView(button("🕘 تاریخچهٔ تغییرات", filled = false) { showHistory(remote) }, lp(4))
-            content.addView(button("گزارش مشکل این واژه", filled = false) { report(w) }, lp(4))
+            content.addView(button(AppLang.t("✏️ پیشنهاد اصلاح این واژه", "✏️ Suggest a correction for this word"), filled = false) { proposeCorrection(w, remote) }, lp(6))
+            content.addView(button(AppLang.t("🕘 تاریخچهٔ تغییرات", "🕘 Change history"), filled = false) { showHistory(remote) }, lp(4))
+            content.addView(button(AppLang.t("گزارش مشکل این واژه", "Report a problem with this word"), filled = false) { report(w) }, lp(4))
             val social = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(social, lp(18))
             loadSocial(social, remote)
@@ -374,7 +375,7 @@ class WordDetailActivity : BaseDictActivity() {
     /** امتیاز (👍/👎) واژهٔ عمومی؛ نظرها برای همهٔ واژه‌ها در صفحهٔ جداگانهٔ «نظرات واژه» است. */
     private fun loadSocial(box: LinearLayout, docId: String) {
         box.removeAllViews()
-        box.addView(label("امتیاز واژه", 14f, bold = true))
+        box.addView(label(AppLang.t("امتیاز واژه", "Word rating"), 14f, bold = true))
         val votesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(votesBox, lp(6))
         loadVotes(votesBox, docId)
@@ -389,7 +390,7 @@ class WordDetailActivity : BaseDictActivity() {
                     val row = LinearLayout(this@WordDetailActivity).apply { orientation = LinearLayout.HORIZONTAL }
                     fun voteBtn(title: String, v: Int, active: Boolean) = button(title, filled = active) {
                         if (!AuthRepository.isSignedIn()) {
-                            toast("برای رأی‌دادن باید وارد حساب شوید.")
+                            toast(AppLang.t("برای رأی‌دادن باید وارد حساب شوید.", "You must sign in to vote."))
                             startActivity(Intent(this@WordDetailActivity, AuthActivity::class.java))
                         } else {
                             lifecycleScope.launch {
@@ -410,7 +411,7 @@ class WordDetailActivity : BaseDictActivity() {
     private fun copyTerm(w: WordEntity) {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("term", w.term))
-        toast("واژه کپی شد")
+        toast(AppLang.t("واژه کپی شد", "Word copied"))
     }
 
     private fun share(w: WordEntity) {
@@ -428,7 +429,7 @@ class WordDetailActivity : BaseDictActivity() {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, body)
                 },
-                "اشتراک‌گذاری واژه"
+                AppLang.t("اشتراک‌گذاری واژه", "Share word")
             )
         )
     }
@@ -438,52 +439,52 @@ class WordDetailActivity : BaseDictActivity() {
             val dicts = repo.editableDictionaries()
             val names = dicts.map { it.name }.toTypedArray()
             AlertDialog.Builder(this@WordDetailActivity)
-                .setTitle("ذخیره در کدام دیکشنری؟")
+                .setTitle(AppLang.t("ذخیره در کدام دیکشنری؟", "Save in which dictionary?"))
                 .setItems(names) { _, i ->
                     lifecycleScope.launch {
                         val ok = repo.copyWordTo(w, dicts[i].id)
-                        toast(if (ok) "ذخیره شد" else "این واژه از قبل در آن دیکشنری هست")
+                        toast(if (ok) AppLang.t("ذخیره شد", "Saved") else AppLang.t("این واژه از قبل در آن دیکشنری هست", "This word is already in that dictionary"))
                     }
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }
     }
 
     private fun confirmDelete(w: WordEntity) {
         AlertDialog.Builder(this)
-            .setMessage("این واژه حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
+            .setMessage(AppLang.t("این واژه حذف شود؟", "Delete this word?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     repo.deleteWord(w.id)
                     finish()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     /** کاربر اصلاح پیشنهاد می‌دهد؛ تا تأیید ادمین، واژه عوض نمی‌شود. */
     private fun proposeCorrection(w: WordEntity, docId: String) {
         if (!AuthRepository.isSignedIn()) {
-            toast("برای پیشنهاد اصلاح باید وارد حساب شوید.")
+            toast(AppLang.t("برای پیشنهاد اصلاح باید وارد حساب شوید.", "You must sign in to suggest a correction."))
             startActivity(Intent(this, AuthActivity::class.java))
             return
         }
-        WordEditDialog.show(this, w, "پیشنهاد اصلاح", null) { edited, _ ->
-            val note = android.widget.EditText(this).apply { hint = "دلیل اصلاح یا منبع (اختیاری)" }
+        WordEditDialog.show(this, w, AppLang.t("پیشنهاد اصلاح", "Suggest a correction"), null) { edited, _ ->
+            val note = android.widget.EditText(this).apply { hint = AppLang.t("دلیل اصلاح یا منبع (اختیاری)", "Reason for the correction or source (optional)") }
             AlertDialog.Builder(this)
-                .setTitle("ارسال پیشنهاد")
-                .setMessage("تغییر شما برای بازبینی ادمین فرستاده می‌شود و پس از تأیید اعمال می‌شود.")
+                .setTitle(AppLang.t("ارسال پیشنهاد", "Send suggestion"))
+                .setMessage(AppLang.t("تغییر شما برای بازبینی ادمین فرستاده می‌شود و پس از تأیید اعمال می‌شود.", "Your change is sent to the admin for review and applied after approval."))
                 .setView(note)
-                .setPositiveButton("ارسال") { _, _ ->
+                .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
                     lifecycleScope.launch {
                         runSafely { Corrections.submit(docId, w, edited, note.text.toString()) }
-                            .onSuccess { toast("پیشنهاد ثبت شد. سپاس!") }
+                            .onSuccess { toast(AppLang.t("پیشنهاد ثبت شد. سپاس!", "Suggestion recorded. Thank you!")) }
                             .onFailure { toast(it.message ?: friendlyError(it)) }
                     }
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }
     }
@@ -495,57 +496,57 @@ class WordDetailActivity : BaseDictActivity() {
                 toast(friendlyError(it)); return@launch
             }
             if (items.isEmpty()) {
-                toast("هنوز تغییری در تاریخچهٔ این واژه ثبت نشده است.")
+                toast(AppLang.t("هنوز تغییری در تاریخچهٔ این واژه ثبت نشده است.", "No change has been recorded in this word's history yet."))
                 return@launch
             }
             val admin = AuthRepository.isAdmin()
             val labels = items.map { e ->
                 val time = if (e.at > 0) Corrections.formatTime(e.at) else "—"
                 "$time  ·  ${e.kindLabel}  ·  ${e.byName}\n" +
-                    (if (e.changed.isNotEmpty()) "تغییر: " + e.changed.joinToString("، ") else e.note)
+                    (if (e.changed.isNotEmpty()) AppLang.t("تغییر: ", "Change: ") + e.changed.joinToString(AppLang.t("، ", ", ")) else e.note)
             }.toTypedArray()
             AlertDialog.Builder(this@WordDetailActivity)
-                .setTitle("تاریخچهٔ تغییرات (نسخه‌های قبلی)")
+                .setTitle(AppLang.t("تاریخچهٔ تغییرات (نسخه‌های قبلی)", "Change history (previous versions)"))
                 .setItems(labels) { _, i ->
                     val e = items[i]
-                    val body = "واژه: ${e.word.term}\nفارسی: ${e.word.farsi}\nآوانگاری: ${e.word.phonetic}" +
-                        (if (e.word.etymology.isNotBlank()) "\nریشه: ${e.word.etymology}" else "")
+                    val body = AppLang.t("واژه: ${e.word.term}\nفارسی: ${e.word.farsi}\nآوانگاری: ${e.word.phonetic}", "Word: ${e.word.term}\nPersian: ${e.word.farsi}\nPhonetic: ${e.word.phonetic}") +
+                        (if (e.word.etymology.isNotBlank()) AppLang.t("\nریشه: ${e.word.etymology}", "\nRoot: ${e.word.etymology}") else "")
                     val b = AlertDialog.Builder(this@WordDetailActivity)
-                        .setTitle("نسخهٔ ${if (e.at > 0) Corrections.formatTime(e.at) else ""}")
+                        .setTitle(AppLang.t("نسخهٔ ${if (e.at > 0) Corrections.formatTime(e.at) else ""}", "Version ${if (e.at > 0) Corrections.formatTime(e.at) else ""}"))
                         .setMessage(body)
-                        .setNegativeButton("بستن", null)
-                    if (admin) b.setPositiveButton("بازگردانی به این نسخه") { _, _ ->
+                        .setNegativeButton(AppLang.t("بستن", "Close"), null)
+                    if (admin) b.setPositiveButton(AppLang.t("بازگردانی به این نسخه", "Restore this version")) { _, _ ->
                         lifecycleScope.launch {
                             runSafely { Corrections.revert(docId, e) }
-                                .onSuccess { toast("بازگردانی شد؛ واژه را دوباره باز کنید."); finish() }
+                                .onSuccess { toast(AppLang.t("بازگردانی شد؛ واژه را دوباره باز کنید.", "Restored; open the word again.")); finish() }
                                 .onFailure { toast(it.message ?: friendlyError(it)) }
                         }
                     }
                     b.showStyled()
                 }
-                .setNegativeButton("بستن", null)
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .showStyled()
         }
     }
 
     private fun report(w: WordEntity) {
         if (!AuthRepository.isSignedIn()) {
-            toast("برای گزارش باید وارد حساب شوید.")
+            toast(AppLang.t("برای گزارش باید وارد حساب شوید.", "You must sign in to report."))
             startActivity(Intent(this, AuthActivity::class.java))
             return
         }
         val reasons = arrayOf("اشتباه در معنی", "اشتباه در خط یا نگارش", "محتوای نامناسب", "واژهٔ تکراری", "سایر")
         AlertDialog.Builder(this)
-            .setTitle("دلیل گزارش")
+            .setTitle(AppLang.t("دلیل گزارش", "Reason for the report"))
             .setItems(reasons) { _, i ->
                 lifecycleScope.launch {
                     val docId = w.remoteDocId() ?: return@launch
                     runSafely { DictionaryRemote.report(docId, reasons[i]) }
-                        .onSuccess { toast("گزارش ثبت شد. سپاس!") }
+                        .onSuccess { toast(AppLang.t("گزارش ثبت شد. سپاس!", "Report recorded. Thank you!")) }
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

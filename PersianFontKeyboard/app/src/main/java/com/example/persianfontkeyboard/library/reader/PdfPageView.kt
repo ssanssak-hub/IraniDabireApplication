@@ -46,6 +46,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import com.example.persianfontkeyboard.AppLang
 
 private const val MIN_THICKNESS = 0.025f // کمینهٔ ضخامت هایلایت نسبت به صفحه، تا یک خط متن را بپوشاند
 
@@ -178,7 +179,7 @@ fun PdfPageView(
         ) {
             val img = bitmap
             if (img != null) {
-                Image(bitmap = img, contentDescription = "صفحهٔ ${index + 1}", modifier = Modifier.fillMaxSize())
+                Image(bitmap = img, contentDescription = AppLang.t("صفحهٔ ${index + 1}", "Page ${index + 1}"), modifier = Modifier.fillMaxSize())
             } else {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             }

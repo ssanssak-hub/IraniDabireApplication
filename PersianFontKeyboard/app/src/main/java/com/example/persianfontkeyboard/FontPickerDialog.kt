@@ -91,15 +91,15 @@ object FontPickerDialog {
             val custom = FontManager.listCustomFonts(activity).filter { matches(it) }
             val rows = ArrayList<FontRow>()
             if (bundled.isNotEmpty()) {
-                rows.add(FontRow.Header("فونت‌های همراه برنامه"))
+                rows.add(FontRow.Header(AppLang.t("فونت‌های همراه برنامه", "Fonts bundled with the app")))
                 bundled.forEach { rows.add(FontRow.Item(it, false)) }
             }
             if (downloaded.isNotEmpty()) {
-                rows.add(FontRow.Header("فونت‌های دانلودشده 🔒 (رمزنگاری‌شده؛ قابل‌انتخاب به‌عنوان فونت پیش‌فرض)"))
+                rows.add(FontRow.Header(AppLang.t("فونت‌های دانلودشده 🔒 (رمزنگاری‌شده؛ قابل‌انتخاب به‌عنوان فونت پیش‌فرض)", "Downloaded fonts 🔒 (encrypted; can be chosen as the default font)")))
                 downloaded.forEach { rows.add(FontRow.Item(it, false, true)) }
             }
             if (custom.isNotEmpty()) {
-                rows.add(FontRow.Header("فونت‌های من (فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس)"))
+                rows.add(FontRow.Header(AppLang.t("فونت‌های من (فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس)", "My fonts (only in Write on Image and making video/subtitles)")))
                 custom.forEach { rows.add(FontRow.Item(it, true)) }
             }
             return rows
@@ -117,15 +117,15 @@ object FontPickerDialog {
                 setPadding(dp(12), dp(6), dp(12), 0)
             }
             val info = TextView(activity).apply {
-                text = "فونت‌های «من» (از گوشی) فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند. فونت‌های همراه برنامه و دانلودشده را می‌توان فونت پیش‌فرض برنامه کرد. آیکون ⟳ هر فونت، نسخهٔ جدید را بررسی می‌کند."
+                text = AppLang.t("فونت‌های «من» (از گوشی) فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند. فونت‌های همراه برنامه و دانلودشده را می‌توان فونت پیش‌فرض برنامه کرد. آیکون ⟳ هر فونت، نسخهٔ جدید را بررسی می‌کند.", "“My” fonts (from the phone) only apply in “Write on Image” and “Video and subtitle making”. Bundled and downloaded fonts can be made the app's default font. The ⟳ icon on each font checks for a new version.")
                 textSize = 12f
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(dp(4), dp(2), dp(4), dp(6))
             }
             val search = EditText(activity).apply {
-                hint = "جستجوی فونت…"
+                hint = AppLang.t("جستجوی فونت…", "Search fonts…")
                 setSingleLine(true)
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
             }
             val list = ListView(activity)
             val ad = FontListAdapter(activity, buildRows(), current, { file -> confirmDelete(file) }, { file -> checkOne(file) })
@@ -134,7 +134,7 @@ object FontPickerDialog {
             list.divider = null
 
             val empty = TextView(activity).apply {
-                text = "فونتی پیدا نشد."
+                text = AppLang.t("فونتی پیدا نشد.", "No font found.")
                 textSize = 13f
                 visibility = View.GONE
                 setPadding(dp(8), dp(12), dp(8), dp(12))
@@ -145,11 +145,11 @@ object FontPickerDialog {
             val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.42f).toInt().coerceIn(dp(180), dp(380))
 
             val btnAdd = Button(activity).apply {
-                text = "افزودن فونت از گوشی"
+                text = AppLang.t("افزودن فونت از گوشی", "Add a font from the phone")
                 setOnClickListener { addFromPhone() }
             }
             val btnPhone = Button(activity).apply {
-                text = "لیست فونت گوشی"
+                text = AppLang.t("لیست فونت گوشی", "Phone font list")
                 setOnClickListener { showPhoneFonts() }
             }
             val buttons = LinearLayout(activity).apply {
@@ -163,7 +163,7 @@ object FontPickerDialog {
             root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxHeight))
             root.addView(empty)
             val btnDownload = Button(activity).apply {
-                text = "دانلود و به‌روزرسانی فونت‌ها"
+                text = AppLang.t("دانلود و به‌روزرسانی فونت‌ها", "Download and update fonts")
                 setOnClickListener { openDownloadScreen() }
             }
             root.addView(buttons)
@@ -185,9 +185,9 @@ object FontPickerDialog {
             }
 
             dialog = AlertDialog.Builder(activity)
-                .setTitle("افزودن و انتخاب فونت")
+                .setTitle(AppLang.t("افزودن و انتخاب فونت", "Add and choose font"))
                 .setView(root)
-                .setNegativeButton("بستن", null)
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .create()
             dialog?.showStyled(MenuTarget.FONT_MANAGER)
         }
@@ -207,26 +207,26 @@ object FontPickerDialog {
         private fun confirmDelete(file: String) {
             val isDownloaded = FontManager.isDownloadedFont(activity, file)
             AlertDialog.Builder(activity)
-                .setTitle("حذف فونت")
+                .setTitle(AppLang.t("حذف فونت", "Delete font"))
                 .setMessage(
-                    if (isDownloaded) "فونت دانلودشدهٔ «${FontManager.displayName(file)}» حذف شود؟ هر زمان بخواهید می‌توانید دوباره دانلودش کنید."
-                    else "فونت «${FontManager.displayName(file)}» از برنامه حذف شود؟ (فایل اصلی روی گوشی شما دست‌نخورده می‌ماند)"
+                    if (isDownloaded) AppLang.t("فونت دانلودشدهٔ «${FontManager.displayName(file)}» حذف شود؟ هر زمان بخواهید می‌توانید دوباره دانلودش کنید.", "Delete the downloaded font “${FontManager.displayName(file)}”? You can download it again any time.")
+                    else AppLang.t("فونت «${FontManager.displayName(file)}» از برنامه حذف شود؟ (فایل اصلی روی گوشی شما دست‌نخورده می‌ماند)", "Remove the font “${FontManager.displayName(file)}” from the app? (The original file on your phone stays untouched)")
                 )
-                .setPositiveButton("حذف") { _, _ ->
+                .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                     val wasSelected = FontManager.getSelectedDesignFontFile(activity) == file ||
                         FontManager.getSelectedFontFile(activity) == file
                     val deleted = if (isDownloaded) FontManager.deleteDownloadedFont(activity, file)
                     else FontManager.deleteCustomFont(activity, file)
                     if (deleted) {
-                        Toast.makeText(activity, "فونت حذف شد", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, AppLang.t("فونت حذف شد", "Font deleted"), Toast.LENGTH_SHORT).show()
                         current = FontManager.getSelectedDesignFontFile(activity) ?: ""
                         refresh()
                         if (wasSelected && current.isNotEmpty()) onFontSelected(current)
                     } else {
-                        Toast.makeText(activity, "حذف فونت ناموفق بود", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, AppLang.t("حذف فونت ناموفق بود", "Deleting the font failed"), Toast.LENGTH_SHORT).show()
                     }
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled(MenuTarget.FONT_MANAGER)
         }
 
@@ -235,7 +235,7 @@ object FontPickerDialog {
         private fun openDownloadScreen() {
             val comp = activity as? ComponentActivity
             if (comp == null) {
-                Toast.makeText(activity, "این صفحه از دانلود فونت پشتیبانی نمی‌کند", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, AppLang.t("این صفحه از دانلود فونت پشتیبانی نمی‌کند", "This page doesn't support downloading fonts"), Toast.LENGTH_LONG).show()
                 return
             }
             val before = current
@@ -256,7 +256,7 @@ object FontPickerDialog {
 
         /** بررسی نسخهٔ جدیدِ یک فونت (همان نام در مخزن) و پیشنهاد به‌روزرسانی. */
         private fun checkOne(file: String) {
-            Toast.makeText(activity, "در حال بررسی نسخهٔ جدید…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("در حال بررسی نسخهٔ جدید…", "Checking for a new version…"), Toast.LENGTH_SHORT).show()
             val app = activity.applicationContext
             Thread {
                 var report: FontUpdateManager.CheckReport? = null
@@ -264,7 +264,7 @@ object FontPickerDialog {
                 try {
                     report = FontUpdateManager.check(app)
                 } catch (e: Exception) {
-                    error = e.message ?: "بررسی ناموفق بود"
+                    error = e.message ?: AppLang.t("بررسی ناموفق بود", "The check failed")
                 }
                 val rep = report
                 main.post {
@@ -278,8 +278,8 @@ object FontPickerDialog {
                     when {
                         remote != null -> confirmUpdate(file, remote)
                         rep.catalog.any { it.file.equals(file, ignoreCase = true) } ->
-                            Toast.makeText(activity, "این فونت به‌روز است", Toast.LENGTH_SHORT).show()
-                        else -> Toast.makeText(activity, "این فونت در مخزن فونت‌ها نیست", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, AppLang.t("این فونت به‌روز است", "This font is up to date"), Toast.LENGTH_SHORT).show()
+                        else -> Toast.makeText(activity, AppLang.t("این فونت در مخزن فونت‌ها نیست", "This font isn't in the fonts repository"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }.start()
@@ -287,15 +287,15 @@ object FontPickerDialog {
 
         private fun confirmUpdate(file: String, remote: FontRemote.RemoteFont) {
             AlertDialog.Builder(activity)
-                .setTitle("نسخهٔ جدید فونت")
-                .setMessage("برای «${FontManager.displayName(file)}» نسخهٔ ${FontMeta.displayVersion(remote.revisionMilli)} منتشر شده است. دانلود و جایگزین نسخهٔ فعلی شود؟")
-                .setPositiveButton("به‌روزرسانی") { _, _ -> runUpdate(file, remote) }
-                .setNegativeButton("بعداً", null)
+                .setTitle(AppLang.t("نسخهٔ جدید فونت", "New font version"))
+                .setMessage(AppLang.t("برای «${FontManager.displayName(file)}» نسخهٔ ${FontMeta.displayVersion(remote.revisionMilli)} منتشر شده است. دانلود و جایگزین نسخهٔ فعلی شود؟", "Version ${FontMeta.displayVersion(remote.revisionMilli)} has been released for “${FontManager.displayName(file)}”. Download and replace the current version?"))
+                .setPositiveButton(AppLang.t("به‌روزرسانی", "Update")) { _, _ -> runUpdate(file, remote) }
+                .setNegativeButton(AppLang.t("بعداً", "Later"), null)
                 .showStyled(MenuTarget.FONT_MANAGER)
         }
 
         private fun runUpdate(file: String, remote: FontRemote.RemoteFont) {
-            Toast.makeText(activity, "در حال دانلود…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("در حال دانلود…", "Downloading…"), Toast.LENGTH_SHORT).show()
             val app = activity.applicationContext
             Thread {
                 val res = FontUpdateManager.downloadAndInstall(app, remote) { _, _ -> }
@@ -304,7 +304,7 @@ object FontPickerDialog {
                     refresh()
                     when (res) {
                         is FontUpdateManager.InstallResult.Ok -> {
-                            Toast.makeText(activity, "فونت به‌روزرسانی شد", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, AppLang.t("فونت به‌روزرسانی شد", "Font updated"), Toast.LENGTH_SHORT).show()
                             // اگر همین فونت در حال استفاده است، با نسخهٔ جدید دوباره اعمال شود
                             if (current.equals(file, ignoreCase = true)) onFontSelected(current)
                         }
@@ -320,7 +320,7 @@ object FontPickerDialog {
         private fun addFromPhone() {
             val comp = activity as? ComponentActivity
             if (comp == null) {
-                Toast.makeText(activity, "این صفحه از افزودن فونت پشتیبانی نمی‌کند", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, AppLang.t("این صفحه از افزودن فونت پشتیبانی نمی‌کند", "This page doesn't support adding fonts"), Toast.LENGTH_LONG).show()
                 return
             }
             launchOnce(comp, ActivityResultContracts.OpenMultipleDocuments(), arrayOf("*/*")) { uris ->
@@ -331,7 +331,7 @@ object FontPickerDialog {
         private fun importUris(uris: List<Uri>) {
             if (uris.isEmpty()) return
             val appCtx = activity.applicationContext
-            Toast.makeText(activity, "در حال افزودن فونت…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("در حال افزودن فونت…", "Adding the font…"), Toast.LENGTH_SHORT).show()
             Thread {
                 var last: String? = null
                 var added = 0
@@ -355,9 +355,9 @@ object FontPickerDialog {
                 onFontSelected(last)
             }
             val msg = when {
-                added > 0 && failed == 0 -> "$added فونت اضافه شد و انتخاب شد. این فونت‌ها فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شوند."
-                added > 0 -> "$added فونت اضافه شد؛ $failed فایل معتبر نبود ($firstError)"
-                else -> firstError.ifEmpty { "افزودن فونت ناموفق بود" }
+                added > 0 && failed == 0 -> AppLang.t("$added فونت اضافه شد و انتخاب شد. این فونت‌ها فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شوند.", "$added fonts were added and selected. These fonts are only used in Write on Image and making video/subtitles.")
+                added > 0 -> AppLang.t("$added فونت اضافه شد؛ $failed فایل معتبر نبود ($firstError)", "$added fonts were added; $failed files weren't valid ($firstError)")
+                else -> firstError.ifEmpty { AppLang.t("افزودن فونت ناموفق بود", "Adding the font failed") }
             }
             Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
         }
@@ -385,15 +385,15 @@ object FontPickerDialog {
                 setPadding(dp(12), dp(6), dp(12), 0)
             }
             val status = TextView(activity).apply {
-                text = "در حال جست‌وجوی فونت‌های گوشی…"
+                text = AppLang.t("در حال جست‌وجوی فونت‌های گوشی…", "Searching for phone fonts…")
                 textSize = 12f
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(dp(4), dp(2), dp(4), dp(6))
             }
             val search = EditText(activity).apply {
-                hint = "جستجو در فونت‌های گوشی…"
+                hint = AppLang.t("جستجو در فونت‌های گوشی…", "Search in phone fonts…")
                 setSingleLine(true)
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
             }
             val list = ListView(activity)
             val phoneAdapter = PhoneFontAdapter(activity)
@@ -405,14 +405,14 @@ object FontPickerDialog {
 
             val hasFolder = PhoneFonts.savedTreeUri(activity) != null
             val builder = AlertDialog.Builder(activity)
-                .setTitle("لیست فونت گوشی")
+                .setTitle(AppLang.t("لیست فونت گوشی", "Phone font list"))
                 .setView(box)
-                .setPositiveButton("انتخاب پوشهٔ فونت") { _, _ -> chooseFolder() }
-                .setNegativeButton("بستن", null)
+                .setPositiveButton(AppLang.t("انتخاب پوشهٔ فونت", "Choose the fonts folder")) { _, _ -> chooseFolder() }
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
             if (hasFolder) {
-                builder.setNeutralButton("فراموش‌کردن پوشه") { _, _ ->
+                builder.setNeutralButton(AppLang.t("فراموش‌کردن پوشه", "Forget the folder")) { _, _ ->
                     PhoneFonts.saveTreeUri(activity, null)
-                    Toast.makeText(activity, "پوشهٔ ذخیره‌شده فراموش شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, AppLang.t("پوشهٔ ذخیره‌شده فراموش شد", "The saved folder was forgotten"), Toast.LENGTH_SHORT).show()
                 }
             }
             val phoneDialog = builder.create()
@@ -429,7 +429,7 @@ object FontPickerDialog {
             list.setOnItemClickListener { _, _, position, _ ->
                 val font = phoneAdapter.getItem(position) as? PhoneFont ?: return@setOnItemClickListener
                 val appCtx = activity.applicationContext
-                status.text = "در حال افزودن «${font.name}»…"
+                status.text = AppLang.t("در حال افزودن «${font.name}»…", "Adding “${font.name}”…")
                 Thread {
                     val r = PhoneFonts.importFont(appCtx, font)
                     main.post {
@@ -440,7 +440,7 @@ object FontPickerDialog {
                                 current = r.fileName
                                 refresh()
                                 onFontSelected(r.fileName)
-                                Toast.makeText(activity, "فونت «${FontManager.displayName(r.fileName)}» اضافه و انتخاب شد", Toast.LENGTH_LONG).show()
+                                Toast.makeText(activity, AppLang.t("فونت «${FontManager.displayName(r.fileName)}» اضافه و انتخاب شد", "The font “${FontManager.displayName(r.fileName)}” was added and selected"), Toast.LENGTH_LONG).show()
                             }
                             is FontManager.ImportResult.Failure -> {
                                 status.text = r.message
@@ -457,9 +457,9 @@ object FontPickerDialog {
                     if (activity.isFinishing || !phoneDialog.isShowing) return@post
                     phoneAdapter.submit(fonts)
                     status.text = if (fonts.isEmpty()) {
-                        "فونتی پیدا نشد. روی «انتخاب پوشهٔ فونت» بزنید و پوشهٔ Fonts گوشی خود را انتخاب کنید؛ بعد از آن همهٔ فونت‌های داخلش اینجا دیده می‌شوند."
+                        AppLang.t("فونتی پیدا نشد. روی «انتخاب پوشهٔ فونت» بزنید و پوشهٔ Fonts گوشی خود را انتخاب کنید؛ بعد از آن همهٔ فونت‌های داخلش اینجا دیده می‌شوند.", "No font found. Tap “Choose the fonts folder” and select your phone's Fonts folder; after that all the fonts inside it appear here.")
                     } else {
-                        "${fonts.size} فونت پیدا شد. برای استفاده، روی فونت بزنید."
+                        AppLang.t("${fonts.size} فونت پیدا شد. برای استفاده، روی فونت بزنید.", "${fonts.size} fonts found. Tap a font to use it.")
                     }
                 }
             }.start()
@@ -528,7 +528,7 @@ object FontPickerDialog {
                 val tv = (convertView as? TextView) ?: TextView(activity).apply {
                     textSize = 12f
                     setTypeface(null, Typeface.BOLD)
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding((8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
                 }
                 tv.text = item
@@ -537,7 +537,7 @@ object FontPickerDialog {
             val font = item as PhoneFont
             val tv = (convertView as? TextView) ?: TextView(activity).apply {
                 textSize = 17f
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END

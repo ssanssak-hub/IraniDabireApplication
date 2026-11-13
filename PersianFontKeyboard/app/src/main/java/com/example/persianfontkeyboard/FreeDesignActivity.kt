@@ -68,7 +68,7 @@ class FreeDesignActivity : AppCompatActivity() {
         private const val PREFS = "free_design_prefs"
         private const val KEY_SCALE = "export_scale"
         private const val KEY_KB_SCRIPT = "keyboard_last_script"
-        private const val APP_KEYBOARD_TITLE = "کیبورد اپلیکیشن"
+        private const val APP_KEYBOARD_TITLE = AppLang.t("کیبورد اپلیکیشن", "App keyboard")
         private const val MAX_LETTERS = 200
 
         private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()
@@ -237,9 +237,9 @@ class FreeDesignActivity : AppCompatActivity() {
             val hwWord = intent.getStringExtra(EXTRA_HANDWRITING_WORD).orEmpty()
             // خودِ واژه با فونت پیش‌فرض اپلیکیشن نوشته می‌شود، نه فونت گوشی
             findViewById<TextView>(R.id.freeDesignTitle).text =
-                if (hwWord.isBlank()) "دست‌خط واژه"
+                if (hwWord.isBlank()) AppLang.t("دست‌خط واژه", "Word handwriting")
                 else com.example.persianfontkeyboard.handwriting.HandwritingUi
-                    .labelWithAppFontWord(this, "دست‌خط: ", hwWord)
+                    .labelWithAppFontWord(this, AppLang.t("دست‌خط: ", "Handwriting: "), hwWord)
             findViewById<ImageButton>(R.id.btnSendHandwriting).apply {
                 visibility = View.VISIBLE
                 setOnClickListener { sendHandwriting() }
@@ -273,16 +273,16 @@ class FreeDesignActivity : AppCompatActivity() {
 
         // ★ نوار بالای پویا: آیکون‌هایی که در پهنای صفحه جا نشوند به منوی «گزینه‌ها» می‌روند
         topBar = FreeDesignTopBar(this, findViewById(R.id.freeTopBar), findViewById(R.id.freeDesignTitle), PREFS)
-            .add(FreeDesignTopBar.Item("undo", "واگرد", btnTopUndo, 100))
-            .add(FreeDesignTopBar.Item("redo", "بازگرد", btnTopRedo, 90))
-            .add(FreeDesignTopBar.Item("send_handwriting", "ارسال دست‌خط به واژه با دست‌خط",
+            .add(FreeDesignTopBar.Item("undo", AppLang.t("واگرد", "Undo"), btnTopUndo, 100))
+            .add(FreeDesignTopBar.Item("redo", AppLang.t("بازگرد", "Redo"), btnTopRedo, 90))
+            .add(FreeDesignTopBar.Item("send_handwriting", AppLang.t("ارسال دست‌خط به واژه با دست‌خط", "Send handwriting to Word in Handwriting"),
                 findViewById(R.id.btnSendHandwriting), 95) { handwritingMode })
-            .add(FreeDesignTopBar.Item("share", "اشتراک", findViewById(R.id.btnShare), 70))
-            .add(FreeDesignTopBar.Item("print", "چاپ", findViewById(R.id.btnPrintDesign), 75))
-            .add(FreeDesignTopBar.Item("gallery", "طراحی‌های ذخیره‌شده", findViewById(R.id.btnGallery), 60))
-            .add(FreeDesignTopBar.Item("toggle_controls", "نمایش یا مخفی کردن ابزارهای طراحی",
+            .add(FreeDesignTopBar.Item("share", AppLang.t("اشتراک", "Share"), findViewById(R.id.btnShare), 70))
+            .add(FreeDesignTopBar.Item("print", AppLang.t("چاپ", "Print"), findViewById(R.id.btnPrintDesign), 75))
+            .add(FreeDesignTopBar.Item("gallery", AppLang.t("طراحی‌های ذخیره‌شده", "Saved designs"), findViewById(R.id.btnGallery), 60))
+            .add(FreeDesignTopBar.Item("toggle_controls", AppLang.t("نمایش یا مخفی کردن ابزارهای طراحی", "Show or hide design tools"),
                 findViewById(R.id.btnToggleFreeDesignControls), 50))
-            .add(FreeDesignTopBar.Item("pen_settings", "تنظیمات قلم متحرک",
+            .add(FreeDesignTopBar.Item("pen_settings", AppLang.t("تنظیمات قلم متحرک", "Animated pen settings"),
                 findViewById(R.id.btnAnimatedPenSettings), 40))
         topBar.refresh()
         
@@ -380,7 +380,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun sendHandwriting() {
         val shape = HandwritingCodec.fromDesignStrokes(snapshotStrokes())
         if (shape == null) {
-            Toast.makeText(this, "هنوز چیزی ننوشته‌اید.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("هنوز چیزی ننوشته‌اید.", "You haven't written anything yet."), Toast.LENGTH_SHORT).show()
             return
         }
         setResult(RESULT_OK, Intent().putExtra(EXTRA_HANDWRITING_DATA, HandwritingCodec.encode(shape)))
@@ -428,11 +428,11 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("خروج از طراحی")
-            .setMessage("تغییرات ذخیره‌نشده دارید. چه کنیم؟")
-            .setPositiveButton("ذخیرهٔ پروژه و خروج") { _, _ -> saveProject { finishClean() } }
-            .setNeutralButton("خروج بدون ذخیره") { _, _ -> finishClean() }
-            .setNegativeButton("ادامهٔ طراحی", null)
+            .setTitle(AppLang.t("خروج از طراحی", "Exit design"))
+            .setMessage(AppLang.t("تغییرات ذخیره‌نشده دارید. چه کنیم؟", "You have unsaved changes. What should we do?"))
+            .setPositiveButton(AppLang.t("ذخیرهٔ پروژه و خروج", "Save project and exit")) { _, _ -> saveProject { finishClean() } }
+            .setNeutralButton(AppLang.t("خروج بدون ذخیره", "Exit without saving")) { _, _ -> finishClean() }
+            .setNegativeButton(AppLang.t("ادامهٔ طراحی", "Continue designing"), null)
             .showStyled()
     }
 
@@ -442,11 +442,11 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("طراحی فعلی")
-            .setMessage("طراحی فعلی ذخیره نشده است.")
-            .setPositiveButton("ذخیره و ادامه") { _, _ -> saveProject { action() } }
-            .setNeutralButton("ادامه بدون ذخیره") { _, _ -> action() }
-            .setNegativeButton("انصراف", null)
+            .setTitle(AppLang.t("طراحی فعلی", "Current design"))
+            .setMessage(AppLang.t("طراحی فعلی ذخیره نشده است.", "The current design isn't saved."))
+            .setPositiveButton(AppLang.t("ذخیره و ادامه", "Save and continue")) { _, _ -> saveProject { action() } }
+            .setNeutralButton(AppLang.t("ادامه بدون ذخیره", "Continue without saving")) { _, _ -> action() }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -467,7 +467,7 @@ class FreeDesignActivity : AppCompatActivity() {
         thread {
             try {
                 FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, null, appKb)
-                FreeDesignProject.writeName(dir, "پیش‌نویس")
+                FreeDesignProject.writeName(dir, AppLang.t("پیش‌نویس", "Draft"))
             } catch (_: Exception) {
             }
         }
@@ -475,13 +475,13 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun askRestoreDraft(after: (() -> Unit)? = null) {
         AlertDialog.Builder(this)
-            .setTitle("پیش‌نویس ذخیره‌نشده")
-            .setMessage("طراحی قبلی شما ذخیره نشده بود. ادامه می‌دهید؟")
+            .setTitle(AppLang.t("پیش‌نویس ذخیره‌نشده", "Unsaved draft"))
+            .setMessage(AppLang.t("طراحی قبلی شما ذخیره نشده بود. ادامه می‌دهید؟", "Your previous design wasn't saved. Continue it?"))
             .setCancelable(false)
-            .setPositiveButton("ادامهٔ طراحی قبلی") { _, _ ->
+            .setPositiveButton(AppLang.t("ادامهٔ طراحی قبلی", "Continue the previous design")) { _, _ ->
                 openProject(FreeDesignStore.draftDir(this), isDraft = true, after = after)
             }
-            .setNegativeButton("طراحی جدید") { _, _ ->
+            .setNegativeButton(AppLang.t("طراحی جدید", "New design")) { _, _ ->
                 FreeDesignStore.clearDraft(this)
                 after?.invoke()
             }
@@ -510,20 +510,20 @@ class FreeDesignActivity : AppCompatActivity() {
             after?.invoke()
         }
         if (!ok) {
-            Toast.makeText(this, "باز کردن پروژه ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("باز کردن پروژه ممکن نشد", "The project couldn't be opened"), Toast.LENGTH_SHORT).show()
             return
         }
         projectDir = if (isDraft) null else dir
-        projectName = if (isDraft) "پیش‌نویس" else (FreeDesignProject.readName(dir) ?: "طراحی بدون نام")
+        projectName = if (isDraft) AppLang.t("پیش‌نویس", "Draft") else (FreeDesignProject.readName(dir) ?: "طراحی بدون نام")
     }
 
     private fun saveProject(afterSave: (() -> Unit)? = null) {
         if (canvas.width <= 0 || canvas.height <= 0) {
-            Toast.makeText(this, "بوم هنوز آماده نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("بوم هنوز آماده نیست", "The canvas isn't ready yet"), Toast.LENGTH_SHORT).show()
             return
         }
         if (!hasContent()) {
-            Toast.makeText(this, "چیزی برای ذخیره نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("چیزی برای ذخیره نیست", "There is nothing to save"), Toast.LENGTH_SHORT).show()
             return
         }
         stopPlay()
@@ -539,20 +539,20 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun askProjectName(after: (String) -> Unit) {
         val input = EditText(this).apply {
             setSingleLine(true)
-            hint = "مثلاً طراحی نوروزی"
+            hint = AppLang.t("مثلاً طراحی نوروزی", "For example a Nowruz design")
             setText(projectName.takeUnless { it == "طراحی بدون نام" } ?: "")
             setSelection(text.length)
             setPadding(dp(16), dp(4), dp(16), dp(4))
         }
         AlertDialog.Builder(this)
-            .setTitle("نام پروژه")
-            .setMessage("یک نام برای طراحی ذخیره‌شده انتخاب کنید.")
+            .setTitle(AppLang.t("نام پروژه", "Project name"))
+            .setMessage(AppLang.t("یک نام برای طراحی ذخیره‌شده انتخاب کنید.", "Choose a name for the saved design."))
             .setView(input)
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val name = input.text.toString().trim().ifEmpty { "طراحی بدون نام" }
                 after(name)
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -571,7 +571,7 @@ class FreeDesignActivity : AppCompatActivity() {
             null
         }
         val appKb = appKeyboardMode
-        val loading = progress("در حال ذخیرهٔ پروژه…")
+        val loading = progress(AppLang.t("در حال ذخیرهٔ پروژه…", "Saving the project…"))
         thread {
             val ok = try {
                 FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, writeBg, thumb, appKb).also { ok ->
@@ -589,10 +589,10 @@ class FreeDesignActivity : AppCompatActivity() {
                     bgChanged = false
                     dirty = false
                     FreeDesignStore.clearDraft(this)
-                    Toast.makeText(this, "پروژه ذخیره شد؛ از «طراحی‌های ذخیره‌شده» قابل ویرایش است", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("پروژه ذخیره شد؛ از «طراحی‌های ذخیره‌شده» قابل ویرایش است", "Project saved; you can edit it from “Saved designs”"), Toast.LENGTH_LONG).show()
                     afterSave?.invoke()
                 } else {
-                    Toast.makeText(this, "ذخیرهٔ پروژه ناموفق بود", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("ذخیرهٔ پروژه ناموفق بود", "Saving the project failed"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -638,7 +638,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private lateinit var topBar: FreeDesignTopBar
 
     private fun showMoreMenu() {
-        val scaleLabel = if (exportScale == 2) "کیفیت خروجی: بالا (۲×)" else "کیفیت خروجی: معمولی (۱×)"
+        val scaleLabel = if (exportScale == 2) AppLang.t("کیفیت خروجی: بالا (۲×)", "Output quality: high (2×)") else AppLang.t("کیفیت خروجی: معمولی (۱×)", "Output quality: normal (1×)")
         // آیکون‌هایی که در نوار بالا جا نشده‌اند (یا کاربر به منو فرستاده) اول لیست می‌آیند
         val entries = ArrayList<Pair<String, () -> Unit>>()
         fun entry(label: String, action: () -> Unit) {
@@ -647,27 +647,27 @@ class FreeDesignActivity : AppCompatActivity() {
         topBar.overflowItems().forEach { item ->
             entry(item.label) { item.view.performClick() }
         }
-        entry("طراحی جدید") { newDesign() }
-        entry("ذخیرهٔ پروژه (قابل ویرایش بعدی)") { saveProject() }
-        entry("ذخیرهٔ آخرین خروجی در گالری گوشی") {
+        entry(AppLang.t("طراحی جدید", "New design")) { newDesign() }
+        entry(AppLang.t("ذخیرهٔ پروژه (قابل ویرایش بعدی)", "Save project (editable later)")) { saveProject() }
+        entry(AppLang.t("ذخیرهٔ آخرین خروجی در گالری گوشی", "Save the latest output to the phone gallery")) {
             lastSaved?.let { saveToPhone(it) }
-                ?: Toast.makeText(this, "هنوز خروجی‌ای ذخیره نکرده‌اید", Toast.LENGTH_SHORT).show()
+                ?: Toast.makeText(this, AppLang.t("هنوز خروجی‌ای ذخیره نکرده‌اید", "You haven't saved any output yet"), Toast.LENGTH_SHORT).show()
         }
         entry(scaleLabel) {
             exportScale = if (exportScale == 2) 1 else 2
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_SCALE, exportScale).apply()
             Toast.makeText(
                 this,
-                if (exportScale == 2) "کیفیت بالا (۲×) فعال شد" else "کیفیت معمولی (۱×) فعال شد",
+                if (exportScale == 2) AppLang.t("کیفیت بالا (۲×) فعال شد", "High quality (2×) enabled") else AppLang.t("کیفیت معمولی (۱×) فعال شد", "Normal quality (1×) enabled"),
                 Toast.LENGTH_SHORT
             ).show()
         }
-        entry("حالت کتیبه (خروجی عمودی سنگی)") { showInscriptionDialog() }
-        entry("تنظیمات بیشتر (شفافیت قلم، فاصلهٔ حروف)") { showAdvancedDialog() }
-        entry("چیدمان نوار بالا (انتخاب آیکون‌های نوار)") { topBar.showCustomizeDialog() }
+        entry(AppLang.t("حالت کتیبه (خروجی عمودی سنگی)", "Inscription mode (vertical stone output)")) { showInscriptionDialog() }
+        entry(AppLang.t("تنظیمات بیشتر (شفافیت قلم، فاصلهٔ حروف)", "More settings (pen opacity, letter spacing)")) { showAdvancedDialog() }
+        entry(AppLang.t("چیدمان نوار بالا (انتخاب آیکون‌های نوار)", "Top bar layout (choose the bar's icons)")) { topBar.showCustomizeDialog() }
 
         AlertDialog.Builder(this)
-            .setTitle("گزینه‌ها")
+            .setTitle(AppLang.t("گزینه‌ها", "Options"))
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .showStyled()
     }
@@ -679,24 +679,24 @@ class FreeDesignActivity : AppCompatActivity() {
             else -> ""
         }
         val input = EditText(this).apply {
-            hint = "متن کتیبه (دبیره)"
+            hint = AppLang.t("متن کتیبه (دبیره)", "Inscription text (script)")
             setText(source)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         AlertDialog.Builder(this)
-            .setTitle("حالت کتیبه")
+            .setTitle(AppLang.t("حالت کتیبه", "Inscription mode"))
             .setView(input)
-            .setPositiveButton("عمودی کلاسیک") { _, _ -> exportInscription(input.text.toString(), true) }
-            .setNeutralButton("دوستونه") { _, _ -> exportInscription(input.text.toString(), false) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("عمودی کلاسیک", "Classic vertical")) { _, _ -> exportInscription(input.text.toString(), true) }
+            .setNeutralButton(AppLang.t("دوستونه", "Two columns")) { _, _ -> exportInscription(input.text.toString(), false) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun exportInscription(raw: String, vertical: Boolean) {
         val t = raw.trim()
         if (t.isEmpty()) {
-            Toast.makeText(this, "متن خالی است", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("متن خالی است", "The text is empty"), Toast.LENGTH_SHORT).show()
             return
         }
         val tf = canvas.letterTypeface
@@ -716,12 +716,12 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
                 runOnUiThread {
                     lastSaved = file
-                    Toast.makeText(this, "کتیبه ساخته شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("کتیبه ساخته شد", "Inscription created"), Toast.LENGTH_SHORT).show()
                     saveToPhone(file)
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    Toast.makeText(this, "خطا در ساخت کتیبه", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("خطا در ساخت کتیبه", "Error creating the inscription"), Toast.LENGTH_SHORT).show()
                 }
             } finally {
                 if (!bmp.isRecycled) bmp.recycle()
@@ -753,15 +753,15 @@ class FreeDesignActivity : AppCompatActivity() {
                 })
             })
         }
-        addBar("شفافیت قلم", 255, canvas.penAlpha) { canvas.penAlpha = it.coerceAtLeast(10) }
-        addBar("فاصلهٔ حروف (صفر = اتصال طبیعی حروف)", 100, (canvas.letterGap * 100).toInt()) {
+        addBar(AppLang.t("شفافیت قلم", "Pen opacity"), 255, canvas.penAlpha) { canvas.penAlpha = it.coerceAtLeast(10) }
+        addBar(AppLang.t("فاصلهٔ حروف (صفر = اتصال طبیعی حروف)", "Letter spacing (0 = natural letter joining)"), 100, (canvas.letterGap * 100).toInt()) {
             canvas.letterGap = it / 100f
             markDirty()
         }
         AlertDialog.Builder(this)
-            .setTitle("تنظیمات بیشتر")
+            .setTitle(AppLang.t("تنظیمات بیشتر", "More settings"))
             .setView(box)
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
 
@@ -810,18 +810,18 @@ class FreeDesignActivity : AppCompatActivity() {
             )
         )
         button.contentDescription = if (freeControlsHidden)
-            "نمایش ابزارهای طراحی" else "مخفی کردن ابزارهای طراحی"
+            AppLang.t("نمایش ابزارهای طراحی", "Show design tools") else AppLang.t("مخفی کردن ابزارهای طراحی", "Hide design tools")
     }
 
     private fun buildScriptStrip() {
         scriptStrip.removeAllViews()
-        scriptStrip.addView(chip("مدل دبیره", designModeScript) {
+        scriptStrip.addView(chip(AppLang.t("مدل دبیره", "Script model"), designModeScript) {
             closeKeyboardPanel()
             designModeScript = true
             applyMode()
             buildScriptStrip()
         })
-        scriptStrip.addView(chip("مدل آزاد", !designModeScript) {
+        scriptStrip.addView(chip(AppLang.t("مدل آزاد", "Free model"), !designModeScript) {
             closeKeyboardPanel()
             designModeScript = false
             applyMode()
@@ -830,12 +830,12 @@ class FreeDesignActivity : AppCompatActivity() {
         if (designModeScript) {
             scriptStrip.addView(chip(if (appKeyboardMode) APP_KEYBOARD_TITLE else selectedScript.title, true) { showScriptPicker() })
             scriptStrip.addView(chip(letterChipLabel(), letters.isNotEmpty()) { showLetterPicker() })
-            scriptStrip.addView(chip("نوشتن متن", false) { showTypeTextDialog() })
+            scriptStrip.addView(chip(AppLang.t("نوشتن متن", "Write text"), false) { showTypeTextDialog() })
         }
     }
 
     private fun letterChipLabel(): String =
-        if (letters.isEmpty()) "انتخاب حرف" else "حروف (${letters.size})"
+        if (letters.isEmpty()) AppLang.t("انتخاب حرف", "Choose letter") else AppLang.t("حروف (${letters.size})", "Letters (${letters.size})")
 
     private fun computeRtl(): Boolean {
         if (!appKeyboardMode) return selectedScript.rtl
@@ -895,7 +895,7 @@ class FreeDesignActivity : AppCompatActivity() {
         val currentIndex = if (appKeyboardMode) scripts.size else scripts.indexOf(selectedScript)
         val shown = titles.mapIndexed { i, s -> if (i == currentIndex) "✓  $s" else s }
         AlertDialog.Builder(this)
-            .setTitle("انتخاب دبیره")
+            .setTitle(AppLang.t("انتخاب دبیره", "Choose script"))
             .setItems(shown.toTypedArray()) { _, which ->
                 val doApply = {
                     closeKeyboardPanel()
@@ -920,14 +920,14 @@ class FreeDesignActivity : AppCompatActivity() {
                     doApply()
                 } else {
                     AlertDialog.Builder(this)
-                        .setTitle("تغییر دبیره")
-                        .setMessage("با عوض‌کردن دبیره، حروف فعلی پاک می‌شوند. ادامه می‌دهید؟")
-                        .setPositiveButton("ادامه") { _, _ -> doApply() }
-                        .setNegativeButton("انصراف", null)
+                        .setTitle(AppLang.t("تغییر دبیره", "Change script"))
+                        .setMessage(AppLang.t("با عوض‌کردن دبیره، حروف فعلی پاک می‌شوند. ادامه می‌دهید؟", "Changing the script clears the current letters. Continue?"))
+                        .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ -> doApply() }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                         .showStyled()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -962,7 +962,7 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         fun updatePreview(applyToCanvas: Boolean = true) {
             preview.text = if (working.isEmpty()) "" else working.joinToString("")
-            preview.hint = "حروف را لمس کنید"
+            preview.hint = AppLang.t("حروف را لمس کنید", "Tap the letters")
             if (!applyToCanvas) return
             letters.clear()
             letters.addAll(working)
@@ -977,7 +977,7 @@ class FreeDesignActivity : AppCompatActivity() {
             setPadding(0, dp(6), 0, dp(6))
         }
         toolRow.addView(Button(this).apply {
-            text = "حذف آخرین"
+            text = AppLang.t("حذف آخرین", "Delete last")
             isAllCaps = false
             setOnClickListener {
                 if (working.isNotEmpty()) working.removeAt(working.lastIndex)
@@ -985,7 +985,7 @@ class FreeDesignActivity : AppCompatActivity() {
             }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         toolRow.addView(Button(this).apply {
-            text = "پاک‌کردن همه"
+            text = AppLang.t("پاک‌کردن همه", "Clear all")
             isAllCaps = false
             setOnClickListener {
                 working.clear()
@@ -1045,15 +1045,15 @@ class FreeDesignActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(selectedScript.title)
             .setView(box)
-            .setPositiveButton("تأیید") { _, _ ->
+            .setPositiveButton(AppLang.t("تأیید", "Confirm")) { _, _ ->
                 letters.clear()
                 letters.addAll(working)
                 markDirty()
                 applyMode()
                 buildScriptStrip()
             }
-            .setNegativeButton("انصراف") { _, _ -> restoreOriginal() }
-            .setNeutralButton("کیبورد اپلیکیشن") { _, _ ->
+            .setNegativeButton(AppLang.t("انصراف", "Cancel")) { _, _ -> restoreOriginal() }
+            .setNeutralButton(AppLang.t("کیبورد اپلیکیشن", "App keyboard")) { _, _ ->
                 letters.clear()
                 letters.addAll(working)
                 switchToAppKeyboard(letterMode = true)
@@ -1081,13 +1081,13 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         val input = EditText(this).apply {
-            hint = "واژه را فارسی یا لاتین بنویسید"
+            hint = AppLang.t("واژه را فارسی یا لاتین بنویسید", "Write the word in Persian or Latin")
             typeface = canvas.letterTypeface
             textSize = 20f
             minLines = 2
             maxLines = 5
             gravity = Gravity.TOP or Gravity.END
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val box = LinearLayout(this).apply {
@@ -1095,24 +1095,24 @@ class FreeDesignActivity : AppCompatActivity() {
             setPadding(dp(18), dp(8), dp(18), dp(0))
             addView(input, LinearLayout.LayoutParams(-1, -2))
             addView(TextView(this@FreeDesignActivity).apply {
-                text = "برای معادل‌سازی دقیق‌تر از خط لاتین استفاده کنید. اگر می‌خواهید مستقیم با نویسه‌های خود دبیره بنویسید، «کیبورد اپلیکیشن» را بزنید."
+                text = AppLang.t("برای معادل‌سازی دقیق‌تر از خط لاتین استفاده کنید. اگر می‌خواهید مستقیم با نویسه‌های خود دبیره بنویسید، «کیبورد اپلیکیشن» را بزنید.", "For more accurate matching use Latin script. If you want to write directly with the script's own characters, tap “App keyboard”.")
                 textSize = 11f
                 setTextColor(color(R.attr.appSecondaryText))
                 setPadding(0, dp(6), 0, 0)
             })
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("نوشتن با ${selectedScript.title}")
+            .setTitle(AppLang.t("نوشتن با ${selectedScript.title}", "Writing with ${selectedScript.title}"))
             .setView(box)
-            .setPositiveButton("تأیید", null)
-            .setNegativeButton("انصراف", null)
-            .setNeutralButton("کیبورد اپلیکیشن") { _, _ -> switchToAppKeyboard(letterMode = false) }
+            .setPositiveButton(AppLang.t("تأیید", "Confirm"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .setNeutralButton(AppLang.t("کیبورد اپلیکیشن", "App keyboard")) { _, _ -> switchToAppKeyboard(letterMode = false) }
             .create()
         dialog.showStyled()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val raw = input.text.toString().trim()
             if (raw.isEmpty()) {
-                Toast.makeText(this, "متنی نوشته نشده است", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("متنی نوشته نشده است", "No text was written"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val converted = if (isPlainText(raw)) {
@@ -1124,11 +1124,11 @@ class FreeDesignActivity : AppCompatActivity() {
             } else raw
             val glyphs = splitClusters(converted)
             if (glyphs.isEmpty()) {
-                Toast.makeText(this, "این متن به دبیره تبدیل نشد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("این متن به دبیره تبدیل نشد", "This text couldn't be converted to the script"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (glyphs.size > MAX_LETTERS) {
-                Toast.makeText(this, "فقط $MAX_LETTERS حرف اول درج شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("فقط $MAX_LETTERS حرف اول درج شد", "Only the first $MAX_LETTERS letters were inserted"), Toast.LENGTH_SHORT).show()
             }
             if (letters.isEmpty() && canvas.textObjects.isEmpty()) {
                 letters.clear()
@@ -1272,7 +1272,7 @@ class FreeDesignActivity : AppCompatActivity() {
             override fun onBackspace() = kbBackspace()
             override fun onEnter() = kbInsert("\n")
             override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
-                kbInfo.text = "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)" +
+                kbInfo.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
                     kbView.currentScriptNote().let { if (it.isNotEmpty()) "\n$it" else "" }
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_KB_SCRIPT, scriptName).apply()
                 updateKbInputDirection()
@@ -1283,7 +1283,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun ensureKeyboardLoaded() {
         if (kbLoaded || kbLoading) return
         kbLoading = true
-        kbInfo.text = "در حال خواندن فونت..."
+        kbInfo.text = AppLang.t("در حال خواندن فونت...", "Reading the font...")
         val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_KB_SCRIPT, null)
         val fontNames = listOfNotNull(AncientGlyphs.BASE_FONT, FontManager.getSelectedFontFile(this)).distinct()
         thread {
@@ -1300,8 +1300,8 @@ class FreeDesignActivity : AppCompatActivity() {
                 kbLoading = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (blocks.isEmpty()) {
-                    kbInfo.text = "حروف فونت خوانده نشد"
-                    Toast.makeText(this, "حروف فونت برنامه خوانده نشد", Toast.LENGTH_LONG).show()
+                    kbInfo.text = AppLang.t("حروف فونت خوانده نشد", "The font's letters couldn't be read")
+                    Toast.makeText(this, AppLang.t("حروف فونت برنامه خوانده نشد", "The app font's letters couldn't be read"), Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 kbLoaded = true
@@ -1351,7 +1351,7 @@ class FreeDesignActivity : AppCompatActivity() {
         kbInternal = true
         kbInput.setText(BookPahlavi.forInsert(letters.joinToString("")))
         kbInternal = false
-        kbInput.hint = if (letterMode) "حروف را از کیبورد انتخاب کنید" else "متن را با کیبورد اپلیکیشن بنویسید"
+        kbInput.hint = if (letterMode) AppLang.t("حروف را از کیبورد انتخاب کنید", "Choose letters from the keyboard") else AppLang.t("متن را با کیبورد اپلیکیشن بنویسید", "Write the text with the app keyboard")
         updateKbInputDirection()
         kbInput.requestFocus()
         kbInput.setSelection(kbInput.length())
@@ -1428,7 +1428,7 @@ class FreeDesignActivity : AppCompatActivity() {
         if (kbAdvancedTextId != null) {
             val text = glyphs.take(MAX_LETTERS).joinToString("")
             if (glyphs.size > MAX_LETTERS) {
-                Toast.makeText(this, "حداکثر $MAX_LETTERS حرف", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("حداکثر $MAX_LETTERS حرف", "At most $MAX_LETTERS letters"), Toast.LENGTH_SHORT).show()
                 kbInternal = true
                 kbInput.setText(BookPahlavi.forInsert(text))
                 kbInput.setSelection(kbInput.length())
@@ -1440,7 +1440,7 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         if (glyphs.size > MAX_LETTERS) {
-            Toast.makeText(this, "حداکثر $MAX_LETTERS حرف", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("حداکثر $MAX_LETTERS حرف", "At most $MAX_LETTERS letters"), Toast.LENGTH_SHORT).show()
             kbInternal = true
             kbInput.setText(BookPahlavi.forInsert(glyphs.take(MAX_LETTERS).joinToString("")))
             kbInput.setSelection(kbInput.length())
@@ -1487,7 +1487,7 @@ class FreeDesignActivity : AppCompatActivity() {
         closeKeyboardPanel()
         val glyphs = splitClusters(text).take(MAX_LETTERS)
         if (glyphs.isEmpty()) {
-            Toast.makeText(this, "متنی برای درج نبود", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("متنی برای درج نبود", "There was no text to insert"), Toast.LENGTH_SHORT).show()
             return
         }
         val explicit = scriptName?.let { n -> AncientScript.values().firstOrNull { it.name == n } }
@@ -1506,7 +1506,7 @@ class FreeDesignActivity : AppCompatActivity() {
         markDirty()
         applyMode()
         buildScriptStrip()
-        Toast.makeText(this, "متن در طراحی آزاد درج شد", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("متن در طراحی آزاد درج شد", "The text was inserted into Free Design"), Toast.LENGTH_SHORT).show()
     }
 
     // ---------- قلم‌ها ----------
@@ -1666,13 +1666,13 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun showPenCount(filter: PenStripFilter) {
         val n = pensForFilter(filter).size
         val label = when (filter) {
-            PenStripFilter.FIXED -> "قلم ثابت"
-            PenStripFilter.ANIMATED -> "قلم متحرک"
-            PenStripFilter.PEN3D -> "قلم سه‌بعدی متحرک"
-            PenStripFilter.PEN3D_STATIC -> "قلم سه‌بعدی ثابت"
+            PenStripFilter.FIXED -> AppLang.t("قلم ثابت", "Fixed pen")
+            PenStripFilter.ANIMATED -> AppLang.t("قلم متحرک", "Animated pen")
+            PenStripFilter.PEN3D -> AppLang.t("قلم سه‌بعدی متحرک", "Animated 3D pen")
+            PenStripFilter.PEN3D_STATIC -> AppLang.t("قلم سه‌بعدی ثابت", "Fixed 3D pen")
             PenStripFilter.NONE -> return
         }
-        val hint = if (filter == PenStripFilter.PEN3D_STATIC) "\nاگر خواستید، رنگ را از آیکون «رنگ قلم» تعیین کنید" else ""
+        val hint = if (filter == PenStripFilter.PEN3D_STATIC) AppLang.t("\nاگر خواستید، رنگ را از آیکون «رنگ قلم» تعیین کنید", "\nIf you wish, set the color with the “Pen color” icon") else ""
         Toast.makeText(this, "${faCount(n)} $label$hint", Toast.LENGTH_SHORT).show()
     }
 
@@ -1889,10 +1889,10 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun showAnimatedPenSettings() {
         val prefs = getSharedPreferences("free_design_animated_pen", MODE_PRIVATE)
         val labels = arrayOf(
-            "قلم متحرک برای همیشه ادامه یابد",
-            "قلم متحرک پس از چند ثانیه محو شود",
-            "قلم متحرک پس از چند ثانیه متوقف شود",
-            "پس از چند ثانیه فقط اثر جانبی بماند"
+            AppLang.t("قلم متحرک برای همیشه ادامه یابد", "Animated pen continues forever"),
+            AppLang.t("قلم متحرک پس از چند ثانیه محو شود", "Animated pen fades out after a few seconds"),
+            AppLang.t("قلم متحرک پس از چند ثانیه متوقف شود", "Animated pen stops after a few seconds"),
+            AppLang.t("پس از چند ثانیه فقط اثر جانبی بماند", "After a few seconds only the side effect remains")
         )
         val modes = arrayOf("forever", "fade", "stop", "trail")
         val selected = modes.indexOf(prefs.getString("mode", "forever")).coerceAtLeast(0)
@@ -1913,29 +1913,29 @@ class FreeDesignActivity : AppCompatActivity() {
         }
         content.addView(radioGroup)
         content.addView(TextView(this).apply {
-            text = "مدت زمان به ثانیه (برای همهٔ قلم‌های متحرک)"
+            text = AppLang.t("مدت زمان به ثانیه (برای همهٔ قلم‌های متحرک)", "Duration in seconds (for all animated pens)")
             textSize = 13f
             setPadding(0, dp(8), 0, dp(4))
         })
         val secondsInput = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(prefs.getInt("seconds", 3).toString())
-            hint = "۱ تا ۱۲۰ ثانیه"
+            hint = AppLang.t("۱ تا ۱۲۰ ثانیه", "1 to 120 seconds")
             setSingleLine(true)
         }
         content.addView(secondsInput)
         AlertDialog.Builder(this)
-            .setTitle("تنظیمات قلم متحرک")
+            .setTitle(AppLang.t("تنظیمات قلم متحرک", "Animated pen settings"))
             .setView(content)
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val modeIndex = (radioGroup.checkedRadioButtonId - 100).coerceIn(0, modes.lastIndex)
                 val seconds = (secondsInput.text.toString().toIntOrNull() ?: 3).coerceIn(1, 120)
                 prefs.edit().putString("mode", modes[modeIndex]).putInt("seconds", seconds).apply()
                 canvas.refreshAnimatedPenSettings()
                 canvas.invalidate()
-                Toast.makeText(this, "تنظیمات قلم متحرک ذخیره شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("تنظیمات قلم متحرک ذخیره شد", "Animated pen settings saved"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -1979,18 +1979,18 @@ class FreeDesignActivity : AppCompatActivity() {
             line.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
             sliderCol.addView(line)
         }
-        row("ضخامت قلم", 80, canvas.penSize.toInt().coerceIn(2, 80)) {
+        row(AppLang.t("ضخامت قلم", "Pen thickness"), 80, canvas.penSize.toInt().coerceIn(2, 80)) {
             canvas.penSize = it.coerceAtLeast(2).toFloat()
         }
-        row("پررنگی حروف", 255, canvas.letterAlpha) {
+        row(AppLang.t("پررنگی حروف", "Letter boldness"), 255, canvas.letterAlpha) {
             canvas.letterAlpha = it
             markDirty()
         }
-        row("پررنگی پس‌زمینه", 255, canvas.bgAlpha) {
+        row(AppLang.t("پررنگی پس‌زمینه", "Background boldness"), 255, canvas.bgAlpha) {
             canvas.bgAlpha = it
             markDirty()
         }
-        row("اندازه حروف", 160, (canvas.letterSizePx / resources.displayMetrics.scaledDensity).toInt().coerceIn(16, 160)) {
+        row(AppLang.t("اندازه حروف", "Letter size"), 160, (canvas.letterSizePx / resources.displayMetrics.scaledDensity).toInt().coerceIn(16, 160)) {
             canvas.letterSizePx = it.coerceAtLeast(16) * resources.displayMetrics.scaledDensity
             markDirty()
         }
@@ -2023,8 +2023,8 @@ class FreeDesignActivity : AppCompatActivity() {
         Toast.makeText(
             this,
             if (canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D)
-                "با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی، شکل‌های سه‌بعدی و قلم‌هایی که «سه‌بعدی‌سازی» دارند بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی"
-            else "حالت نقاشی",
+                AppLang.t("با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی، شکل‌های سه‌بعدی و قلم‌هایی که «سه‌بعدی‌سازی» دارند بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی", "Drag with one finger in any direction to rotate 3D pens, 3D shapes and pens that have “3D-ification”; with two fingers they rotate on the screen. Starting on a pen = only that one; empty space = all. Holding the icon = reset")
+            else AppLang.t("حالت نقاشی", "Drawing mode"),
             Toast.LENGTH_LONG
         ).show()
     }
@@ -2036,8 +2036,8 @@ class FreeDesignActivity : AppCompatActivity() {
         Toast.makeText(
             this,
             if (canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING)
-                "یک خط یا شکل را بگیرید و بکشید؛ لمس جای خالی، کل نقاشی را جابه‌جا می‌کند"
-            else "حالت نقاشی",
+                AppLang.t("یک خط یا شکل را بگیرید و بکشید؛ لمس جای خالی، کل نقاشی را جابه‌جا می‌کند", "Grab a line or shape and drag; touching empty space moves the whole drawing")
+            else AppLang.t("حالت نقاشی", "Drawing mode"),
             Toast.LENGTH_LONG
         ).show()
     }
@@ -2048,7 +2048,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun pickStandaloneText(onPicked: (FreeDesignTextObject) -> Unit) {
         val list = canvas.textObjects.toList()
         if (list.isEmpty()) {
-            Toast.makeText(this, "هنوز متن مستقلی روی بوم نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("هنوز متن مستقلی روی بوم نیست", "There is no standalone text on the canvas yet"), Toast.LENGTH_SHORT).show()
             return
         }
         val sel = canvas.getSelectedTextObject()
@@ -2062,14 +2062,14 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         val labels = list.mapIndexed { i, o ->
-            "${i + 1}. " + o.text.replace("\n", " ").take(28).ifEmpty { "(خالی)" }
+            "${i + 1}. " + o.text.replace("\n", " ").take(28).ifEmpty { AppLang.t("(خالی)", "(empty)") }
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("کدام متن؟")
+        AlertDialog.Builder(this).setTitle(AppLang.t("کدام متن؟", "Which text?"))
             .setItems(labels) { _, w ->
                 canvas.setSelectedText(list[w].id)
                 onPicked(list[w])
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -2077,27 +2077,27 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun showTextFxDialog() {
         TextEffectCatalog.sync(this)
         val items = arrayOf(
-            "روی متن مستقلِ انتخاب‌شده",
-            "روی متن نوشته‌شدهٔ بوم",
-            "روی همهٔ متن‌ها (مستقل + نوشته‌شده)"
+            AppLang.t("روی متن مستقلِ انتخاب‌شده", "On the selected standalone text"),
+            AppLang.t("روی متن نوشته‌شدهٔ بوم", "On the canvas's written text"),
+            AppLang.t("روی همهٔ متن‌ها (مستقل + نوشته‌شده)", "On all texts (standalone + written)")
         )
-        AlertDialog.Builder(this).setTitle("افکت روی کدام متن؟").setItems(items) { _, which ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("افکت روی کدام متن؟", "Effect on which text?")).setItems(items) { _, which ->
             val sel = canvas.getSelectedTextObject()
             if (which == 0 && sel == null) {
-                Toast.makeText(this, "ابتدا یک متن مستقل را انتخاب کنید", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("ابتدا یک متن مستقل را انتخاب کنید", "First select a standalone text"), Toast.LENGTH_SHORT).show()
                 return@setItems
             }
             val current = when (which) {
                 0 -> TextEffectCatalog.fromName(sel?.fxName)
                 else -> canvas.letterFx
             }
-            val sample = if (which == 0) sel?.text.orEmpty() else "متن نمونه"
+            val sample = if (which == 0) sel?.text.orEmpty() else AppLang.t("متن نمونه", "Sample text")
             val color = if (which == 0) (sel?.color ?: canvas.letterColor) else canvas.letterColor
             TextEffectPickerDialog.show(this, current, sample, canvas.letterTypeface, color, false) { fx, _ ->
                 canvas.applyTextFx(fx, which, sel?.id)
                 markDirty()
             }
-        }.setNegativeButton("انصراف", null).showStyled()
+        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
     }
 
     private fun editStandaloneText() = pickStandaloneText { showEditTextDialog(it) }
@@ -2113,7 +2113,7 @@ class FreeDesignActivity : AppCompatActivity() {
             textSize = 20f
         }
         val keyboardSwitch = Switch(this).apply {
-            text = "استفاده از کیبورد اپلیکیشن"
+            text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
             isChecked = false
             setPadding(0, dp(10), 0, 0)
         }
@@ -2123,8 +2123,8 @@ class FreeDesignActivity : AppCompatActivity() {
             addView(input, LinearLayout.LayoutParams(-1, dp(120)))
             addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
         }
-        AlertDialog.Builder(this).setTitle("ویرایش متن مستقل").setView(box)
-            .setPositiveButton("ذخیره") { _, _ ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("ویرایش متن مستقل", "Edit standalone text")).setView(box)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val s = input.text.toString()
                 if (keyboardSwitch.isChecked) {
                     canvas.setSelectedText(obj.id)
@@ -2134,18 +2134,18 @@ class FreeDesignActivity : AppCompatActivity() {
                 } else {
                     canvas.updateTextObject(obj.id, s)
                     markDirty()
-                    Toast.makeText(this, "متن ویرایش شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("متن ویرایش شد", "Text edited"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNeutralButton("حذف") { _, _ -> confirmDeleteText(obj) }
-            .setNegativeButton("انصراف", null)
+            .setNeutralButton(AppLang.t("حذف", "Delete")) { _, _ -> confirmDeleteText(obj) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun confirmDeleteText(obj: FreeDesignTextObject) {
-        AlertDialog.Builder(this).setTitle("حذف متن مستقل")
-            .setMessage("این متن از روی بوم پاک شود؟ (با واگرد برمی‌گردد)")
-            .setPositiveButton("حذف") { _, _ ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("حذف متن مستقل", "Delete standalone text"))
+            .setMessage(AppLang.t("این متن از روی بوم پاک شود؟ (با واگرد برمی‌گردد)", "Remove this text from the canvas? (Undo brings it back)"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 canvas.setSelectedText(obj.id)
                 canvas.deleteSelectedText()
                 if (canvas.textObjects.isEmpty() && canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) {
@@ -2153,23 +2153,23 @@ class FreeDesignActivity : AppCompatActivity() {
                     updateMoveButton()
                 }
                 markDirty()
-                Toast.makeText(this, "متن حذف شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("متن حذف شد", "Text deleted"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     /** لمس دوبارهٔ متنِ انتخاب‌شده: منوی ویرایش / کپی / حذف. */
     private fun showTextActions(obj: FreeDesignTextObject) {
-        val items = arrayOf("ویرایش متن", "کپی متن", "حذف متن")
-        AlertDialog.Builder(this).setTitle("متن مستقل").setItems(items) { _, w ->
+        val items = arrayOf(AppLang.t("ویرایش متن", "Edit text"), AppLang.t("کپی متن", "Copy text"), AppLang.t("حذف متن", "Delete text"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("متن مستقل", "Standalone text")).setItems(items) { _, w ->
             when (w) {
                 0 -> showEditTextDialog(obj)
                 1 -> {
                     canvas.setSelectedText(obj.id)
                     if (canvas.duplicateSelectedText() != null) {
                         markDirty()
-                        Toast.makeText(this, "متن کپی شد", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppLang.t("متن کپی شد", "Text copied"), Toast.LENGTH_SHORT).show()
                     }
                 }
                 else -> confirmDeleteText(obj)
@@ -2185,10 +2185,10 @@ class FreeDesignActivity : AppCompatActivity() {
         FreeDesignIcons.icon(this, kind, color(R.attr.appToolbarText), label, fill, 26)
 
     private fun symmetryLabel(): String = when (canvas.symmetry) {
-        FreeDesignCanvasView.Symmetry.OFF -> "تقارن: خاموش"
-        FreeDesignCanvasView.Symmetry.HORIZONTAL -> "تقارن: چپ‌وراست"
-        FreeDesignCanvasView.Symmetry.VERTICAL -> "تقارن: بالا‌پایین"
-        FreeDesignCanvasView.Symmetry.QUAD -> "تقارن: چهارگانه"
+        FreeDesignCanvasView.Symmetry.OFF -> AppLang.t("تقارن: خاموش", "Symmetry: off")
+        FreeDesignCanvasView.Symmetry.HORIZONTAL -> AppLang.t("تقارن: چپ‌وراست", "Symmetry: left-right")
+        FreeDesignCanvasView.Symmetry.VERTICAL -> AppLang.t("تقارن: بالا‌پایین", "Symmetry: top-bottom")
+        FreeDesignCanvasView.Symmetry.QUAD -> AppLang.t("تقارن: چهارگانه", "Symmetry: four-way")
     }
 
     private fun symmetryIcon(): FreeDesignIcons.Icon = when (canvas.symmetry) {
@@ -2220,14 +2220,14 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun addAdvancedText() {
         val input = EditText(this).apply {
-            hint = "متن مستقل روی بوم"
+            hint = AppLang.t("متن مستقل روی بوم", "Standalone text on canvas")
             minLines = 2; maxLines = 5
             gravity = Gravity.TOP or Gravity.END
             textSize = 20f
             typeface = Typeface.DEFAULT
         }
         val keyboardSwitch = Switch(this).apply {
-            text = "استفاده از کیبورد اپلیکیشن"
+            text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
             isChecked = false
             setPadding(0, dp(10), 0, 0)
         }
@@ -2238,8 +2238,8 @@ class FreeDesignActivity : AppCompatActivity() {
             addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
         }
         MainMenuApply.addApplyButton(box, MenuTarget.FREE_DESIGN_TEXT)
-        val standaloneDialog = AlertDialog.Builder(this).setTitle("متن مستقل جدید").setView(box)
-            .setPositiveButton("افزودن") { _, _ ->
+        val standaloneDialog = AlertDialog.Builder(this).setTitle(AppLang.t("متن مستقل جدید", "New standalone text")).setView(box)
+            .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ ->
                 val s = input.text.toString().trim()
                 if (s.isNotEmpty() || keyboardSwitch.isChecked) {
                     val id = canvas.addTextObject(s)
@@ -2248,10 +2248,10 @@ class FreeDesignActivity : AppCompatActivity() {
                     if (keyboardSwitch.isChecked) {
                         openKeyboardForAdvancedText(id, s)
                     } else {
-                        Toast.makeText(this, "متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, AppLang.t("متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", "Standalone text added; move it with one finger and rotate/zoom with two"), Toast.LENGTH_LONG).show()
                     }
                 }
-            }.setNegativeButton("انصراف", null).create()
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).create()
         MainMenuApply.bindBox(input, MenuTarget.FREE_DESIGN_TEXT)
         MainMenuApply.show(standaloneDialog, MenuTarget.FREE_DESIGN_TEXT)
     }
@@ -2269,7 +2269,7 @@ class FreeDesignActivity : AppCompatActivity() {
         kbInput.setText(BookPahlavi.forInsert(initialText))
         kbInput.setSelection(kbInput.length())
         kbInternal = false
-        kbInput.hint = "متن مستقل را با کیبورد اپلیکیشن بنویسید"
+        kbInput.hint = AppLang.t("متن مستقل را با کیبورد اپلیکیشن بنویسید", "Write the standalone text with the app keyboard")
         updateKbInputDirection()
         kbInput.requestFocus()
         hideSystemIme()
@@ -2282,24 +2282,24 @@ class FreeDesignActivity : AppCompatActivity() {
             val vis = if (l.visible) "◉" else "○"
             "$vis $lock ${l.name}"
         }.toMutableList()
-        rows.add("＋ افزودن لایه")
-        AlertDialog.Builder(this).setTitle("لایه‌ها")
+        rows.add(AppLang.t("＋ افزودن لایه", "＋ Add layer"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("لایه‌ها", "Layers"))
             .setItems(rows.toTypedArray()) { _, which ->
                 if (which == canvas.layers.size) {
-                    val input = EditText(this).apply { hint = "نام لایه" }
-                    AlertDialog.Builder(this).setTitle("لایهٔ جدید").setView(input)
-                        .setPositiveButton("افزودن") { _, _ ->
-                            val name = input.text.toString().trim().ifEmpty { "لایهٔ جدید" }
+                    val input = EditText(this).apply { hint = AppLang.t("نام لایه", "Layer name") }
+                    AlertDialog.Builder(this).setTitle(AppLang.t("لایهٔ جدید", "New layer")).setView(input)
+                        .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ ->
+                            val name = input.text.toString().trim().ifEmpty { AppLang.t("لایهٔ جدید", "New layer") }
                             canvas.addLayer(name); markDirty(); buildActions()
-                        }.setNegativeButton("انصراف", null).showStyled()
+                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
                 } else {
                     val layer = canvas.layers[which]
                     val opts = arrayOf(
-                        "فعال‌کردن این لایه",
-                        if (layer.visible) "مخفی‌کردن" else "نمایش‌دادن",
-                        if (layer.locked) "بازکردن قفل" else "قفل‌کردن",
-                        "بالا بردن لایه",
-                        "پایین آوردن لایه"
+                        AppLang.t("فعال‌کردن این لایه", "Activate this layer"),
+                        if (layer.visible) AppLang.t("مخفی‌کردن", "Hide") else AppLang.t("نمایش‌دادن", "Show"),
+                        if (layer.locked) AppLang.t("بازکردن قفل", "Unlock") else AppLang.t("قفل‌کردن", "Lock"),
+                        AppLang.t("بالا بردن لایه", "Move layer up"),
+                        AppLang.t("پایین آوردن لایه", "Move layer down")
                     )
                     AlertDialog.Builder(this).setTitle(layer.name).setItems(opts) { _, op ->
                         when (op) {
@@ -2312,7 +2312,7 @@ class FreeDesignActivity : AppCompatActivity() {
                         markDirty(); buildActions()
                     }.showStyled()
                 }
-            }.setNegativeButton("بستن", null).showStyled()
+            }.setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     /**
@@ -2323,11 +2323,11 @@ class FreeDesignActivity : AppCompatActivity() {
         val menu = FreeDesignShapePaths.menu
         val items = ArrayList<String>(menu.size + 1)
         items.add(
-            if (threeD) "◀ شکل‌های تخت (${faCount(menu.size)} شکل)"
-            else "▶ شکل‌های سه‌بعدی (${faCount(menu.size)} شکل)"
+            if (threeD) AppLang.t("◀ شکل‌های تخت (${faCount(menu.size)} شکل)", "◀ Flat shapes (${faCount(menu.size)} shapes)")
+            else AppLang.t("▶ شکل‌های سه‌بعدی (${faCount(menu.size)} شکل)", "▶ 3D shapes (${faCount(menu.size)} shapes)")
         )
-        for (m in menu) items.add(if (threeD) "سه‌بعدی: ${m.second}" else m.second)
-        val title = if (threeD) "شکل و خط سه‌بعدی (${faCount(menu.size)} شکل)" else "شکل و خط (${faCount(menu.size)} شکل)"
+        for (m in menu) items.add(if (threeD) AppLang.t("سه‌بعدی: ${m.second}", "3D: ${m.second}") else m.second)
+        val title = if (threeD) AppLang.t("شکل و خط سه‌بعدی (${faCount(menu.size)} شکل)", "3D shape and line (${faCount(menu.size)} shapes)") else AppLang.t("شکل و خط (${faCount(menu.size)} شکل)", "Shape and line (${faCount(menu.size)} shapes)")
         AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, which ->
             if (which == 0) {
                 showShapeTools(!threeD)
@@ -2344,7 +2344,7 @@ class FreeDesignActivity : AppCompatActivity() {
             }
             Toast.makeText(
                 this,
-                if (threeD) "شکل سه‌بعدی را با رنگ و متریال فعلی روی بوم بکشید؛ با آیکون چرخش می‌چرخد" else "شکل را روی بوم بکشید",
+                if (threeD) AppLang.t("شکل سه‌بعدی را با رنگ و متریال فعلی روی بوم بکشید؛ با آیکون چرخش می‌چرخد", "Draw a 3D shape on the canvas with the current color and material; it rotates with the rotation icon") else AppLang.t("شکل را روی بوم بکشید", "Draw the shape on the canvas"),
                 Toast.LENGTH_SHORT
             ).show()
             buildActions()
@@ -2355,20 +2355,20 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun showZoomMenu() {
         val pct = (canvas.zoomScale * 100).toInt()
         val items = arrayOf(
-            if (canvas.zoomEnabled) "خاموش‌کردن زوم با انگشت (نقاشی همزمان با چند انگشت)"
-            else "روشن‌کردن زوم با دو یا چند انگشت",
-            "زوم ۲ برابر",
-            "زوم ۴ برابر",
-            "بازنشانی زوم (۱۰۰٪)"
+            if (canvas.zoomEnabled) AppLang.t("خاموش‌کردن زوم با انگشت (نقاشی همزمان با چند انگشت)", "Turn off finger zoom (drawing with several fingers at once)")
+            else AppLang.t("روشن‌کردن زوم با دو یا چند انگشت", "Turn on zoom with two or more fingers"),
+            AppLang.t("زوم ۲ برابر", "Zoom 2×"),
+            AppLang.t("زوم ۴ برابر", "Zoom 4×"),
+            AppLang.t("بازنشانی زوم (۱۰۰٪)", "Reset zoom (100%)")
         )
-        AlertDialog.Builder(this).setTitle("زوم بوم (${pct}٪)").setItems(items) { _, which ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("زوم بوم (${pct}٪)", "Canvas zoom (${pct}%)")).setItems(items) { _, which ->
             when (which) {
                 0 -> {
                     canvas.zoomEnabled = !canvas.zoomEnabled
                     Toast.makeText(
                         this,
-                        if (canvas.zoomEnabled) "دو یا چند انگشت را روی بوم بگذارید و باز/بسته کنید؛ حرکت دادن انگشت‌ها بوم را جابه‌جا می‌کند"
-                        else "زوم خاموش شد؛ چند انگشت همزمان نقاشی می‌کنند",
+                        if (canvas.zoomEnabled) AppLang.t("دو یا چند انگشت را روی بوم بگذارید و باز/بسته کنید؛ حرکت دادن انگشت‌ها بوم را جابه‌جا می‌کند", "Put two or more fingers on the canvas and pinch in/out; moving the fingers moves the canvas")
+                        else AppLang.t("زوم خاموش شد؛ چند انگشت همزمان نقاشی می‌کنند", "Zoom turned off; several fingers draw at the same time"),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -2388,15 +2388,15 @@ class FreeDesignActivity : AppCompatActivity() {
         buildActions()
         if (on) Toast.makeText(
             this,
-            "انگشت را روی قلم‌ها بکشید تا ببُرد (یا یک نقطه را لمس کنید). بعد با «جابه‌جایی نقاشی» قطعه را ببرید",
+            AppLang.t("انگشت را روی قلم‌ها بکشید تا ببُرد (یا یک نقطه را لمس کنید). بعد با «جابه‌جایی نقاشی» قطعه را ببرید", "Drag your finger over the pens to cut (or touch a point). Then move the piece with “Move drawing”"),
             Toast.LENGTH_LONG
         ).show()
     }
 
     /** ابزار اتصال: دو قطعه (هم‌قلم یا قلم‌های مختلف) را به هم می‌چسباند؛ یا اتصال را برمی‌دارد. */
     private fun showJoinMenu() {
-        val items = arrayOf("چسباندن دو قطعه (لمس قطعهٔ اول، بعد دوم)", "جدا کردن قطعهٔ متصل (لمس)", "خروج از ابزار اتصال")
-        AlertDialog.Builder(this).setTitle("اتصال قطعه‌ها").setItems(items) { _, which ->
+        val items = arrayOf(AppLang.t("چسباندن دو قطعه (لمس قطعهٔ اول، بعد دوم)", "Join two pieces (touch the first piece, then the second)"), AppLang.t("جدا کردن قطعهٔ متصل (لمس)", "Separate a joined piece (touch)"), AppLang.t("خروج از ابزار اتصال", "Exit the join tool"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("اتصال قطعه‌ها", "Join pieces")).setItems(items) { _, which ->
             canvas.resetJoinSelection()
             when (which) {
                 0 -> { canvas.joinUnlinkMode = false; canvas.tool = FreeDesignCanvasView.Tool.JOIN }
@@ -2410,12 +2410,12 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun toggleGridGuides() {
         val items = arrayOf(
-            if (canvas.showGrid) "خاموش‌کردن گرید" else "روشن‌کردن گرید",
-            if (canvas.showGuides) "خاموش‌کردن راهنما" else "روشن‌کردن راهنما",
-            if (canvas.snapToGrid) "خاموش‌کردن چسبیدن به گرید" else "روشن‌کردن چسبیدن به گرید",
-            "قرار دادن راهنمای مرکزی"
+            if (canvas.showGrid) AppLang.t("خاموش‌کردن گرید", "Turn off grid") else AppLang.t("روشن‌کردن گرید", "Turn on grid"),
+            if (canvas.showGuides) AppLang.t("خاموش‌کردن راهنما", "Turn off guide") else AppLang.t("روشن‌کردن راهنما", "Turn on guide"),
+            if (canvas.snapToGrid) AppLang.t("خاموش‌کردن چسبیدن به گرید", "Turn off snap to grid") else AppLang.t("روشن‌کردن چسبیدن به گرید", "Turn on snap to grid"),
+            AppLang.t("قرار دادن راهنمای مرکزی", "Place the center guide")
         )
-        AlertDialog.Builder(this).setTitle("گرید و خط‌کش راهنما").setItems(items) { _, which ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("گرید و خط‌کش راهنما", "Grid and guide ruler")).setItems(items) { _, which ->
             when (which) {
                 0 -> canvas.showGrid = !canvas.showGrid
                 1 -> canvas.showGuides = !canvas.showGuides
@@ -2427,9 +2427,9 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun showCanvasTemplates() {
-        val labels = arrayOf("صفحه آزاد (پر کردن صفحه)", "استوری 9:16", "پست مربع 1:1", "کارت‌پستال 3:2", "A4 عمودی")
+        val labels = arrayOf(AppLang.t("صفحه آزاد (پر کردن صفحه)", "Free page (fill the screen)"), AppLang.t("استوری 9:16", "Story 9:16"), AppLang.t("پست مربع 1:1", "Square post 1:1"), AppLang.t("کارت‌پستال 3:2", "Postcard 3:2"), AppLang.t("A4 عمودی", "A4 portrait"))
         val ratios = floatArrayOf(0f, 9f / 16f, 1f, 3f / 2f, 1f / 1.41421356f)
-        AlertDialog.Builder(this).setTitle("اندازهٔ آمادهٔ بوم").setItems(labels) { _, which ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("اندازهٔ آمادهٔ بوم", "Ready canvas size")).setItems(labels) { _, which ->
             // بوم همیشه داخل فضای موجود جا می‌شود؛ نوارهای ابزار بیرون نمی‌روند
             canvas.aspectRatio = ratios[which]
             if (which in 1..2) {
@@ -2439,7 +2439,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 canvas.showGrid = true
                 canvas.gridSizePx = (minOf(canvas.width, canvas.height) * 0.08f).coerceAtLeast(24f)
                 canvas.invalidate()
-                Toast.makeText(this, "حاشیه امن و راهنما برای استوری/پست روشن شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("حاشیه امن و راهنما برای استوری/پست روشن شد", "Safe margin and guide for story/post turned on"), Toast.LENGTH_SHORT).show()
             }
             markDirty()
         }.showStyled()
@@ -2452,19 +2452,19 @@ class FreeDesignActivity : AppCompatActivity() {
         val items = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
         for (c in colors) c.toIntOrNull()?.let { colorValue ->
-            items.add("رنگ  ${String.format("#%08X", colorValue)}")
+            items.add(AppLang.t("رنگ  ${String.format("#%08X", colorValue)}", "Color  ${String.format("#%08X", colorValue)}"))
             actions.add { canvas.useSampledColor(colorValue); markDirty(); buildActions() }
         }
         for (id in pens) {
             val pen = FreeDesignPens.byId(id)
-            items.add("قلم  ${pen.title}")
+            items.add(AppLang.t("قلم  ${pen.title}", "Pen  ${pen.title}"))
             actions.add { canvas.pen = pen; canvas.tool = FreeDesignCanvasView.Tool.DRAW; refreshPenSelection(); updateEraserButton() }
         }
-        if (items.isEmpty()) items.add("هنوز مورد محبوبی ذخیره نشده است")
-        AlertDialog.Builder(this).setTitle("رنگ‌ها و قلم‌های محبوب")
+        if (items.isEmpty()) items.add(AppLang.t("هنوز مورد محبوبی ذخیره نشده است", "No favorite has been saved yet"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("رنگ‌ها و قلم‌های محبوب", "Favorite colors and pens"))
             .setItems(items.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
-            .setPositiveButton("بستن", null)
-            .setNeutralButton("ذخیرهٔ رنگ فعلی") { _, _ ->
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .setNeutralButton(AppLang.t("ذخیرهٔ رنگ فعلی", "Save the current color")) { _, _ ->
                 val set = prefs.getStringSet("colors", emptySet())?.toMutableSet() ?: mutableSetOf()
                 set.add(canvas.penStyle.color.toString())
                 prefs.edit().putStringSet("colors", set.toList().takeLast(16).toSet()).apply()
@@ -2493,39 +2493,39 @@ class FreeDesignActivity : AppCompatActivity() {
             actionRow.addView(b, LinearLayout.LayoutParams(dp(44), dp(44)))
             return b
         }
-        iconBtn(FreeDesignIcons.Icon.UNDO, "واگرد") { canvas.undo() }
-        iconBtn(FreeDesignIcons.Icon.REDO, "بازگرد") { canvas.redo() }
-        iconBtn(FreeDesignIcons.Icon.EDIT, "متن مستقل") { addAdvancedText() }
-        iconBtn(FreeDesignIcons.Icon.COPY, "کپی متن انتخاب‌شده") {
+        iconBtn(FreeDesignIcons.Icon.UNDO, AppLang.t("واگرد", "Undo")) { canvas.undo() }
+        iconBtn(FreeDesignIcons.Icon.REDO, AppLang.t("بازگرد", "Redo")) { canvas.redo() }
+        iconBtn(FreeDesignIcons.Icon.EDIT, AppLang.t("متن مستقل", "Standalone text")) { addAdvancedText() }
+        iconBtn(FreeDesignIcons.Icon.COPY, AppLang.t("کپی متن انتخاب‌شده", "Copy the selected text")) {
             if (canvas.duplicateSelectedText() != null) {
-                markDirty(); Toast.makeText(this, "متن کپی شد", Toast.LENGTH_SHORT).show()
-            } else Toast.makeText(this, "ابتدا یک متن مستقل انتخاب کنید", Toast.LENGTH_SHORT).show()
+                markDirty(); Toast.makeText(this, AppLang.t("متن کپی شد", "Text copied"), Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this, AppLang.t("ابتدا یک متن مستقل انتخاب کنید", "First select a standalone text"), Toast.LENGTH_SHORT).show()
         }
-        iconBtn(FreeDesignIcons.Icon.TEXT_EDIT, "ویرایش متن مستقل") { editStandaloneText() }
-        iconBtn(FreeDesignIcons.Icon.TEXT_DELETE, "حذف متن مستقل") { deleteStandaloneText() }
-        iconBtn(FreeDesignIcons.Icon.TEXT_FX, "افکت متن") { showTextFxDialog() }
-        iconBtn(FreeDesignIcons.Icon.MIRROR, "آینه متن") {
-            val items = arrayOf("آینه افقی", "آینه عمودی")
-            AlertDialog.Builder(this).setTitle("آینه متن انتخاب‌شده").setItems(items) { _, w ->
+        iconBtn(FreeDesignIcons.Icon.TEXT_EDIT, AppLang.t("ویرایش متن مستقل", "Edit standalone text")) { editStandaloneText() }
+        iconBtn(FreeDesignIcons.Icon.TEXT_DELETE, AppLang.t("حذف متن مستقل", "Delete standalone text")) { deleteStandaloneText() }
+        iconBtn(FreeDesignIcons.Icon.TEXT_FX, AppLang.t("افکت متن", "Text effect")) { showTextFxDialog() }
+        iconBtn(FreeDesignIcons.Icon.MIRROR, AppLang.t("آینه متن", "Text mirror")) {
+            val items = arrayOf(AppLang.t("آینه افقی", "Horizontal mirror"), AppLang.t("آینه عمودی", "Vertical mirror"))
+            AlertDialog.Builder(this).setTitle(AppLang.t("آینه متن انتخاب‌شده", "Mirror the selected text")).setItems(items) { _, w ->
                 canvas.mirrorSelectedText(horizontal = w == 0)
                 markDirty()
             }.showStyled()
         }
-        iconBtn(FreeDesignIcons.Icon.CURVE, "قوس متن") {
+        iconBtn(FreeDesignIcons.Icon.CURVE, AppLang.t("قوس متن", "Text arc")) {
             val obj = canvas.getSelectedTextObject()
             if (obj == null) {
-                Toast.makeText(this, "ابتدا یک متن مستقل انتخاب کنید", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("ابتدا یک متن مستقل انتخاب کنید", "First select a standalone text"), Toast.LENGTH_SHORT).show()
                 return@iconBtn
             }
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
-            val label = TextView(this).apply { text = "زاویه قوس: ${obj.curveAngle.toInt()}°"; textSize = 13f }
+            val label = TextView(this).apply { text = AppLang.t("زاویه قوس: ${obj.curveAngle.toInt()}°", "Arc angle: ${obj.curveAngle.toInt()}°"); textSize = 13f }
             val bar = SeekBar(this).apply {
                 max = 360
                 progress = (obj.curveAngle + 180f).toInt().coerceIn(0, 360)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                         val a = p - 180f
-                        label.text = "زاویه قوس: ${a.toInt()}°"
+                        label.text = AppLang.t("زاویه قوس: ${a.toInt()}°", "Arc angle: ${a.toInt()}°")
                         if (fromUser) canvas.setSelectedTextCurve(a)
                     }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -2533,68 +2533,68 @@ class FreeDesignActivity : AppCompatActivity() {
                 })
             }
             box.addView(label); box.addView(bar)
-            AlertDialog.Builder(this).setTitle("متن منحنی").setView(box)
-                .setPositiveButton("تأیید") { _, _ -> markDirty() }
-                .setNeutralButton("صاف") { _, _ -> canvas.setSelectedTextCurve(0f); markDirty() }
+            AlertDialog.Builder(this).setTitle(AppLang.t("متن منحنی", "Curved text")).setView(box)
+                .setPositiveButton(AppLang.t("تأیید", "Confirm")) { _, _ -> markDirty() }
+                .setNeutralButton(AppLang.t("صاف", "Straight")) { _, _ -> canvas.setSelectedTextCurve(0f); markDirty() }
                 .showStyled()
         }
-        iconBtn(FreeDesignIcons.Icon.SELECT_ALL, "لایه‌ها") { showLayersDialog() }
-        iconBtn(FreeDesignIcons.Icon.SHAPES, "شکل‌ها و خط صاف") { showShapeTools() }
+        iconBtn(FreeDesignIcons.Icon.SELECT_ALL, AppLang.t("لایه‌ها", "Layers")) { showLayersDialog() }
+        iconBtn(FreeDesignIcons.Icon.SHAPES, AppLang.t("شکل‌ها و خط صاف", "Shapes and straight line")) { showShapeTools() }
         iconBtn(
-            FreeDesignIcons.Icon.CUT_PEN, "برش قلم‌ها (ثابت، متحرک، سه‌بعدی)",
+            FreeDesignIcons.Icon.CUT_PEN, AppLang.t("برش قلم‌ها (ثابت، متحرک، سه‌بعدی)", "Cut pens (fixed, animated, 3D)"),
             active = canvas.tool == FreeDesignCanvasView.Tool.CUT
         ) { toggleCutTool() }
         iconBtn(
-            FreeDesignIcons.Icon.JOIN_PEN, "اتصال قطعه‌ها و قلم‌ها",
+            FreeDesignIcons.Icon.JOIN_PEN, AppLang.t("اتصال قطعه‌ها و قلم‌ها", "Join pieces and pens"),
             active = canvas.tool == FreeDesignCanvasView.Tool.JOIN
         ) { showJoinMenu() }
         iconBtn(
-            FreeDesignIcons.Icon.ZOOM, "زوم با چند انگشت",
+            FreeDesignIcons.Icon.ZOOM, AppLang.t("زوم با چند انگشت", "Multi-finger zoom"),
             active = canvas.zoomEnabled || canvas.zoomScale > 1f
         ) { showZoomMenu() }
-        iconBtn(FreeDesignIcons.Icon.GRID, "گرید و خط‌کش") { toggleGridGuides() }
-        iconBtn(FreeDesignIcons.Icon.TEMPLATE, "قالب اندازهٔ بوم") { showCanvasTemplates() }
-        iconBtn(FreeDesignIcons.Icon.FAVORITES, "رنگ‌ها و قلم‌های محبوب") { showFavorites() }
+        iconBtn(FreeDesignIcons.Icon.GRID, AppLang.t("گرید و خط‌کش", "Grid and ruler")) { toggleGridGuides() }
+        iconBtn(FreeDesignIcons.Icon.TEMPLATE, AppLang.t("قالب اندازهٔ بوم", "Canvas size template")) { showCanvasTemplates() }
+        iconBtn(FreeDesignIcons.Icon.FAVORITES, AppLang.t("رنگ‌ها و قلم‌های محبوب", "Favorite colors and pens")) { showFavorites() }
 
         // ★ دو دکمهٔ جدا برای قلم‌های ثابت و متحرک
         iconBtn(
             FreeDesignIcons.Icon.PEN,
-            "قلم‌های ثابت",
+            AppLang.t("قلم‌های ثابت", "Fixed pens"),
             active = penStripFilter == PenStripFilter.FIXED
         ) { togglePenStrip(PenStripFilter.FIXED) }
 
         iconBtn(
             FreeDesignIcons.Icon.ANIMATED_PEN,
-            "قلم‌های متحرک",
+            AppLang.t("قلم‌های متحرک", "Animated pens"),
             active = penStripFilter == PenStripFilter.ANIMATED
         ) { togglePenStrip(PenStripFilter.ANIMATED) }
 
         // ★ دکمهٔ قلم‌های سه‌بعدی متحرک (کنار قلم متحرک)
         iconBtn(
             FreeDesignIcons.Icon.PEN_3D,
-            "قلم‌های سه‌بعدی متحرک",
+            AppLang.t("قلم‌های سه‌بعدی متحرک", "Animated 3D pens"),
             active = penStripFilter == PenStripFilter.PEN3D
         ) { togglePenStrip(PenStripFilter.PEN3D) }
 
         // ★ دکمهٔ قلم‌های سه‌بعدیِ ثابت (ده قلم Paint 3D؛ بدون حرکت، با رنگ، متریال و چرخش لمسی)
         iconBtn(
             FreeDesignIcons.Icon.PEN_3D_STATIC,
-            "قلم‌های سه‌بعدی ثابت",
+            AppLang.t("قلم‌های سه‌بعدی ثابت", "Fixed 3D pens"),
             active = penStripFilter == PenStripFilter.PEN3D_STATIC
         ) { togglePenStrip(PenStripFilter.PEN3D_STATIC) }
 
         eraserBtn = iconBtn(
-            FreeDesignIcons.Icon.ERASER, "پاک‌کن",
+            FreeDesignIcons.Icon.ERASER, AppLang.t("پاک‌کن", "Eraser"),
             active = canvas.pen.kind == PenKind.ERASER
         ) { toggleEraser() }
-        iconBtn(FreeDesignIcons.Icon.TRASH, "پاک کردن همهٔ نقاشی") { confirmClear() }
+        iconBtn(FreeDesignIcons.Icon.TRASH, AppLang.t("پاک کردن همهٔ نقاشی", "Clear the whole drawing")) { confirmClear() }
         playBtn = iconBtn(
             if (playing) FreeDesignIcons.Icon.PAUSE else FreeDesignIcons.Icon.PLAY,
-            "پخش"
+            AppLang.t("پخش", "Play")
         ) { togglePlay() }
-        iconBtn(FreeDesignIcons.Icon.SPEED, "سرعت پخش (${speedLabel()})", label = speedLabel()) { cycleSpeed() }
+        iconBtn(FreeDesignIcons.Icon.SPEED, AppLang.t("سرعت پخش (${speedLabel()})", "Playback speed (${speedLabel()})"), label = speedLabel()) { cycleSpeed() }
         moveBtn = iconBtn(
-            FreeDesignIcons.Icon.MOVE, "انتخاب و جابه‌جایی متن",
+            FreeDesignIcons.Icon.MOVE, AppLang.t("انتخاب و جابه‌جایی متن", "Select and move text"),
             active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS || canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT
         ) {
             canvas.tool = if (canvas.textObjects.isNotEmpty()) {
@@ -2606,60 +2606,60 @@ class FreeDesignActivity : AppCompatActivity() {
             updateMoveButton()
             Toast.makeText(
                 this,
-                if (canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) "متن مستقل را لمس کنید؛ دو انگشت برای چرخش و بزرگ‌نمایی" else "حالت نقاشی",
+                if (canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) AppLang.t("متن مستقل را لمس کنید؛ دو انگشت برای چرخش و بزرگ‌نمایی", "Touch a standalone text; two fingers to rotate and zoom") else AppLang.t("حالت نقاشی", "Drawing mode"),
                 Toast.LENGTH_SHORT
             ).show()
         }
         moveDrawBtn = iconBtn(
-            FreeDesignIcons.Icon.MOVE_ART, "جابه‌جایی نقاشی",
+            FreeDesignIcons.Icon.MOVE_ART, AppLang.t("جابه‌جایی نقاشی", "Move drawing"),
             active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING
         ) { toggleMoveDrawing() }
         rotate3dBtn = iconBtn(
-            FreeDesignIcons.Icon.ROTATE_3D, "چرخش قلم‌های سه‌بعدی با لمس",
+            FreeDesignIcons.Icon.ROTATE_3D, AppLang.t("چرخش قلم‌های سه‌بعدی با لمس", "Rotate 3D pens by touch"),
             active = canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D
         ) { toggleRotate3d() }
         rotate3dBtn?.setOnLongClickListener {
             AlertDialog.Builder(this)
-                .setMessage("چرخش همهٔ قلم‌های سه‌بعدی و سه‌بعدی‌شده به حالت اول برگردد؟")
-                .setPositiveButton("بازنشانی") { _, _ -> canvas.resetRotate3d() }
-                .setNegativeButton("انصراف", null)
+                .setMessage(AppLang.t("چرخش همهٔ قلم‌های سه‌بعدی و سه‌بعدی‌شده به حالت اول برگردد؟", "Reset the rotation of all 3D and 3D-ified pens to the original?"))
+                .setPositiveButton(AppLang.t("بازنشانی", "Reset")) { _, _ -> canvas.resetRotate3d() }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
             true
         }
         iconBtn(symmetryIcon(), symmetryLabel()) { cycleSymmetry() }
         iconBtn(
-            FreeDesignIcons.Icon.COLOR_DISC, "رنگ قلم",
+            FreeDesignIcons.Icon.COLOR_DISC, AppLang.t("رنگ قلم", "Pen color"),
             fill = if (canvas.useDefaultPenStyle) null else canvas.penStyle
         ) { pickPenColor() }
         iconBtn(
             FreeDesignIcons.Icon.MATERIAL,
-            "متریال قلم (${if (canvas.materialEnabled) "روشن" else "خاموش"})",
+            AppLang.t("متریال قلم (${if (canvas.materialEnabled) "روشن" else "خاموش"})", "Pen material (${if (canvas.materialEnabled) "On" else "Off"})"),
             active = canvas.materialEnabled
         ) { showMaterialDialog() }
         iconBtn(
             FreeDesignIcons.Icon.RELIEF,
-            "سه‌بعدی‌سازی قلم‌ها (${if (canvas.reliefEnabled) "روشن" else "خاموش"})",
+            AppLang.t("سه‌بعدی‌سازی قلم‌ها (${if (canvas.reliefEnabled) "روشن" else "خاموش"})", "3D-ify pens (${if (canvas.reliefEnabled) "On" else "Off"})"),
             active = canvas.reliefEnabled
         ) { showReliefDialog() }
-        iconBtn(FreeDesignIcons.Icon.EYEDROPPER, "قطره‌چکان") {
+        iconBtn(FreeDesignIcons.Icon.EYEDROPPER, AppLang.t("قطره‌چکان", "Eyedropper")) {
             canvas.tool = FreeDesignCanvasView.Tool.EYEDROPPER
-            Toast.makeText(this, "یک نقطه از بوم را لمس کنید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("یک نقطه از بوم را لمس کنید", "Touch a point on the canvas"), Toast.LENGTH_SHORT).show()
         }
-        iconBtn(FreeDesignIcons.Icon.FILL, "سطل رنگ") {
+        iconBtn(FreeDesignIcons.Icon.FILL, AppLang.t("سطل رنگ", "Paint bucket")) {
             canvas.tool = FreeDesignCanvasView.Tool.FILL
-            Toast.makeText(this, "نقطهٔ بوم را برای پرکردن لمس کنید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("نقطهٔ بوم را برای پرکردن لمس کنید", "Touch a point on the canvas to fill"), Toast.LENGTH_SHORT).show()
         }
         iconBtn(
-            FreeDesignIcons.Icon.TEXT_COLOR, "رنگ حروف",
+            FreeDesignIcons.Icon.TEXT_COLOR, AppLang.t("رنگ حروف", "Letter color"),
             fill = canvas.letterStyle
         ) { pickLetterColor() }
         iconBtn(
             if (canvas.bgBitmap != null) FreeDesignIcons.Icon.BG_IMAGE else FreeDesignIcons.Icon.BG_COLOR,
-            "پس‌زمینه",
+            AppLang.t("پس‌زمینه", "Background"),
             fill = canvas.bgStyle
         ) { pickBackground() }
-        iconBtn(FreeDesignIcons.Icon.SAVE_IMAGE, "ذخیرهٔ ثابت (تصویر)") { saveStatic() }
-        iconBtn(FreeDesignIcons.Icon.SAVE_ANIM, "ذخیرهٔ متحرک") { saveAnimated() }
+        iconBtn(FreeDesignIcons.Icon.SAVE_IMAGE, AppLang.t("ذخیرهٔ ثابت (تصویر)", "Save static (image)")) { saveStatic() }
+        iconBtn(FreeDesignIcons.Icon.SAVE_ANIM, AppLang.t("ذخیرهٔ متحرک", "Save animated")) { saveAnimated() }
         // ★ اگر رنگ قلم عوض شده باشد، پیش‌نمایش قلم‌های سه‌بعدیِ ثابت هم با همان رنگ تازه می‌شود
         refreshStaticPenPreviews()
     }
@@ -2685,10 +2685,10 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun confirmClear() {
         AlertDialog.Builder(this)
-            .setTitle("پاک کردن طراحی")
-            .setMessage("همهٔ ضربه‌های نقاشی پاک شود؟ حروف و پس‌زمینه می‌مانند.")
-            .setPositiveButton("پاک کن") { _, _ -> canvas.clearInk(); markDirty() }
-            .setNegativeButton("انصراف", null)
+            .setTitle(AppLang.t("پاک کردن طراحی", "Clear the design"))
+            .setMessage(AppLang.t("همهٔ ضربه‌های نقاشی پاک شود؟ حروف و پس‌زمینه می‌مانند.", "Clear all drawing strokes? Letters and background stay."))
+            .setPositiveButton(AppLang.t("پاک کن", "Clear")) { _, _ -> canvas.clearInk(); markDirty() }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -2698,7 +2698,7 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         if (!canvas.hasInk() && !canvas.hasMotionText()) {
-            Toast.makeText(this, "ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", "First draw something or write text with an effect"), Toast.LENGTH_SHORT).show()
             return
         }
         playing = true
@@ -2792,13 +2792,13 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun pickBackground() {
         val presetCount = FreeDesignBackgroundPresets.all.size
         val items = arrayOf(
-            "رنگ / گرادیان پس‌زمینه",
-            "طرح‌های آماده (${faCount(presetCount)} پس‌زمینه)",
-            "عکس از گالری",
-            "حذف پس‌زمینهٔ عکس/طرح"
+            AppLang.t("رنگ / گرادیان پس‌زمینه", "Background color / gradient"),
+            AppLang.t("طرح‌های آماده (${faCount(presetCount)} پس‌زمینه)", "Ready designs (${faCount(presetCount)} backgrounds)"),
+            AppLang.t("عکس از گالری", "Photo from the gallery"),
+            AppLang.t("حذف پس‌زمینهٔ عکس/طرح", "Remove the photo/design background")
         )
         AlertDialog.Builder(this)
-            .setTitle("پس‌زمینهٔ نمایش")
+            .setTitle(AppLang.t("پس‌زمینهٔ نمایش", "Display background"))
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> FreeDesignColorDialog.show(
@@ -2818,7 +2818,7 @@ class FreeDesignActivity : AppCompatActivity() {
                         buildActions()
                     }
                     1 -> {
-                        Toast.makeText(this, "${faCount(presetCount)} پس‌زمینهٔ آماده", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppLang.t("${faCount(presetCount)} پس‌زمینهٔ آماده", "${faCount(presetCount)} ready backgrounds"), Toast.LENGTH_SHORT).show()
                         FreeDesignBackgroundPicker.show(this) { presetId ->
                         canvas.bgBitmap = null
                         canvas.bgPresetId = presetId
@@ -2848,7 +2848,7 @@ class FreeDesignActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (bmp == null) {
-                    Toast.makeText(this, "خواندن عکس ممکن نشد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("خواندن عکس ممکن نشد", "Reading the photo wasn't possible"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 canvas.bgBitmap = bmp
@@ -2894,7 +2894,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun canvasReady(): Boolean {
         if (canvas.width <= 0 || canvas.height <= 0) {
-            Toast.makeText(this, "بوم هنوز آماده نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("بوم هنوز آماده نیست", "The canvas isn't ready yet"), Toast.LENGTH_SHORT).show()
             return false
         }
         return true
@@ -2937,11 +2937,11 @@ class FreeDesignActivity : AppCompatActivity() {
             "PNG",
             "JPEG",
             "WebP",
-            "PNG شفاف (بدون پس‌زمینه)",
-            "استیکر ثابت (WebP ۵۱۲×۵۱۲ شفاف)"
+            AppLang.t("PNG شفاف (بدون پس‌زمینه)", "Transparent PNG (no background)"),
+            AppLang.t("استیکر ثابت (WebP ۵۱۲×۵۱۲ شفاف)", "Static sticker (WebP 512×512 transparent)")
         )
         AlertDialog.Builder(this)
-            .setTitle("ذخیره ثابت")
+            .setTitle(AppLang.t("ذخیره ثابت", "Save static"))
             .setItems(formats) { _, which -> exportStatic(which) }
             .showStyled()
     }
@@ -2949,7 +2949,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun exportStatic(which: Int) {
         if (!canvasReady()) return
         stopPlay()
-        val loading = progress("در حال ساخت تصویر…")
+        val loading = progress(AppLang.t("در حال ساخت تصویر…", "Creating the image…"))
         val scale = exportScale.toFloat()
         thread {
             var bmp: Bitmap? = null
@@ -2976,7 +2976,7 @@ class FreeDesignActivity : AppCompatActivity() {
                         val box = contentBounds(full)
                         if (box == null) {
                             full.recycle()
-                            throw IllegalStateException("بوم خالی است؛ چیزی برای ساخت استیکر وجود ندارد")
+                            throw IllegalStateException(AppLang.t("بوم خالی است؛ چیزی برای ساخت استیکر وجود ندارد", "The canvas is empty; there is nothing to make a sticker from"))
                         }
                         val cropped = cropTo(full, box)
                         full.recycle()
@@ -2986,9 +2986,9 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
                 runOnUiThread { exportDone(loading, file) }
             } catch (e: OutOfMemoryError) {
-                runOnUiThread { exportFailed(loading, "حافظه کافی نیست؛ کیفیت خروجی را روی «معمولی» بگذارید") }
+                runOnUiThread { exportFailed(loading, AppLang.t("حافظه کافی نیست؛ کیفیت خروجی را روی «معمولی» بگذارید", "Not enough memory; set the output quality to “Normal”")) }
             } catch (e: Exception) {
-                runOnUiThread { exportFailed(loading, e.message ?: "ذخیره ناموفق بود") }
+                runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("ذخیره ناموفق بود", "Saving failed")) }
             } finally {
                 bmp?.recycle()
             }
@@ -2996,9 +2996,9 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun saveAnimated() {
-        val formats = arrayOf("فیلم MP4", "گیف GIF", "استیکر متحرک (WebP ۵۱۲ شفاف)", "WebP متحرک")
+        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"))
         AlertDialog.Builder(this)
-            .setTitle("ذخیره متحرک")
+            .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
             .setItems(formats) { _, which ->
                 val kind = when (which) {
                     0 -> FreeDesignExporter.AnimFormat.MP4
@@ -3014,18 +3014,18 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun exportAnimated(kind: FreeDesignExporter.AnimFormat) {
         if (!canvasReady()) return
         if (!canvas.hasInk() && !canvas.hasMotionText()) {
-            Toast.makeText(this, "برای خروجی متحرک ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("برای خروجی متحرک ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", "For animated output, first draw something or write text with an effect"), Toast.LENGTH_SHORT).show()
             return
         }
         stopPlay()
-        val loading = progress("در حال ساخت فایل متحرک…")
+        val loading = progress(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"))
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
         thread {
             var frames: List<Bitmap> = emptyList()
             var use: List<Bitmap> = emptyList()
             try {
                 frames = captureFrames(12, sticker)
-                if (frames.isEmpty()) throw IllegalStateException("فریمی ساخته نشد")
+                if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی ساخته نشد", "No frame was created"))
                 use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
                 val ext = when (kind) {
                     FreeDesignExporter.AnimFormat.MP4 -> "mp4"
@@ -3045,9 +3045,9 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
                 runOnUiThread { exportDone(loading, file) }
             } catch (e: OutOfMemoryError) {
-                runOnUiThread { exportFailed(loading, "حافظه کافی نیست؛ طراحی کوتاه‌تر یا ساده‌تر را امتحان کنید") }
+                runOnUiThread { exportFailed(loading, AppLang.t("حافظه کافی نیست؛ طراحی کوتاه‌تر یا ساده‌تر را امتحان کنید", "Not enough memory; try a shorter or simpler design")) }
             } catch (e: Exception) {
-                runOnUiThread { exportFailed(loading, e.message ?: "ساخت فایل ناموفق بود") }
+                runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("ساخت فایل ناموفق بود", "Creating the file failed")) }
             } finally {
                 frames.forEach { if (!it.isRecycled) it.recycle() }
                 if (use !== frames) use.forEach { if (!it.isRecycled) it.recycle() }
@@ -3097,13 +3097,13 @@ class FreeDesignActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return
         loading.dismiss()
         lastSaved = file
-        val where = if (file.parentFile?.name == StickerUtils.FOLDER) "پوشهٔ استیکرها" else "«طراحی‌های ذخیره‌شده»"
+        val where = if (file.parentFile?.name == StickerUtils.FOLDER) AppLang.t("پوشهٔ استیکرها", "Stickers folder") else AppLang.t("«طراحی‌های ذخیره‌شده»", "“Saved designs”")
         AlertDialog.Builder(this)
-            .setTitle("ذخیره شد")
-            .setMessage("${file.name}\nدر $where هم دیده می‌شود.")
-            .setPositiveButton("اشتراک‌گذاری") { _, _ -> shareFile(file) }
-            .setNeutralButton("ذخیره در گالری گوشی") { _, _ -> saveToPhone(file) }
-            .setNegativeButton("چاپ") { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file) }
+            .setTitle(AppLang.t("ذخیره شد", "Saved"))
+            .setMessage(AppLang.t("${file.name}\nدر $where هم دیده می‌شود.", "${file.name}\nIt also appears in $where."))
+            .setPositiveButton(AppLang.t("اشتراک‌گذاری", "Share")) { _, _ -> shareFile(file) }
+            .setNeutralButton(AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery")) { _, _ -> saveToPhone(file) }
+            .setNegativeButton(AppLang.t("چاپ", "Print")) { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file) }
             .showStyled()
     }
 
@@ -3115,14 +3115,14 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun saveToPhone(file: File) {
         if (!file.exists()) {
-            Toast.makeText(this, "فایل پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("فایل پیدا نشد", "File not found"), Toast.LENGTH_SHORT).show()
             return
         }
         val ok = FreeDesignStore.saveToPhone(this, file)
         Toast.makeText(
             this,
-            if (ok) "در گالری گوشی (پوشهٔ DabireIrani) ذخیره شد"
-            else "در این نسخهٔ اندروید از «اشتراک‌گذاری» برای ذخیره در گالری استفاده کنید",
+            if (ok) AppLang.t("در گالری گوشی (پوشهٔ DabireIrani) ذخیره شد", "Saved to the phone gallery (DabireIrani folder)")
+            else AppLang.t("در این نسخهٔ اندروید از «اشتراک‌گذاری» برای ذخیره در گالری استفاده کنید", "On this Android version use “Share” to save to the gallery"),
             Toast.LENGTH_LONG
         ).show()
     }
@@ -3133,7 +3133,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 StickerUtils.shareIntent(this, file) else FreeDesignStore.shareIntent(this, file)
             startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(this, "اشتراک‌گذاری ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("اشتراک‌گذاری ممکن نشد", "Sharing wasn't possible"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -3158,8 +3158,8 @@ class FreeDesignActivity : AppCompatActivity() {
         if (!canvasReady()) return
         stopPlay()
         AlertDialog.Builder(this)
-            .setTitle("چاپ طراحی")
-            .setItems(arrayOf("چاپ روی کاغذ (دوبعدی)", "چاپ سه‌بعدی (ساخت مدل STL و ارسال به سامانهٔ چاپ)")) { _, which ->
+            .setTitle(AppLang.t("چاپ طراحی", "Print design"))
+            .setItems(arrayOf(AppLang.t("چاپ روی کاغذ (دوبعدی)", "Print on paper (2D)"), AppLang.t("چاپ سه‌بعدی (ساخت مدل STL و ارسال به سامانهٔ چاپ)", "3D print (build an STL model and send to the printing system)"))) { _, which ->
                 if (which == 0) printDesign2D() else printDesign3D()
             }
             .showStyled()
@@ -3168,7 +3168,7 @@ class FreeDesignActivity : AppCompatActivity() {
     /** مدل STL قابل‌چاپ از همین طراحی (قلم‌های سه‌بعدی ثابت و متحرک) می‌سازد و سامانهٔ چاپ سه‌بعدی را باز می‌کند. */
     private fun printDesign3D() {
         if (!canvasReady()) return
-        val loading = progress("در حال ساخت مدل سه‌بعدی…")
+        val loading = progress(AppLang.t("در حال ساخت مدل سه‌بعدی…", "Building the 3D model…"))
         thread {
             try {
                 val r = FreeDesign3DPrint.export(this, canvas)
@@ -3178,14 +3178,14 @@ class FreeDesignActivity : AppCompatActivity() {
                     val size = String.format(java.util.Locale.US, "%.0f×%.0f×%.1f", r.widthMm, r.depthMm, r.heightMm)
                     Toast.makeText(
                         this,
-                        (if (r.watertight) "مدل سالم و قابل‌چاپ ساخته شد" else "مدل ساخته شد؛ پیش از چاپ در سامانه «تعمیر مش» را بزنید") +
+                        (if (r.watertight) AppLang.t("مدل سالم و قابل‌چاپ ساخته شد", "A sound, printable model was built") else AppLang.t("مدل ساخته شد؛ پیش از چاپ در سامانه «تعمیر مش» را بزنید", "The model was built; before printing tap “Repair mesh” in the system")) +
                             " ($size mm)",
                         Toast.LENGTH_LONG
                     ).show()
-                    com.example.persianfontkeyboard.print.PrintHelper.openModel3D(this, r.file, "طراحی آزاد")
+                    com.example.persianfontkeyboard.print.PrintHelper.openModel3D(this, r.file, AppLang.t("طراحی آزاد", "Free Design"))
                 }
             } catch (e: Throwable) {
-                runOnUiThread { exportFailed(loading, e.message ?: "ساخت مدل سه‌بعدی ناموفق بود") }
+                runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("ساخت مدل سه‌بعدی ناموفق بود", "Building the 3D model failed")) }
             }
         }
     }
@@ -3193,16 +3193,16 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun printDesign2D() {
         if (!canvasReady()) return
         stopPlay()
-        val loading = progress("در حال آماده‌سازی چاپ…")
+        val loading = progress(AppLang.t("در حال آماده‌سازی چاپ…", "Preparing the print…"))
         thread {
             try {
                 val b = canvas.renderFinal(1f)
                 runOnUiThread {
                     loading.dismiss()
-                    if (!isFinishing && !isDestroyed) com.example.persianfontkeyboard.print.PrintHelper.onPrintBitmapClicked(this, b, "طراحی آزاد")
+                    if (!isFinishing && !isDestroyed) com.example.persianfontkeyboard.print.PrintHelper.onPrintBitmapClicked(this, b, AppLang.t("طراحی آزاد", "Free Design"))
                 }
             } catch (e: Exception) {
-                runOnUiThread { exportFailed(loading, e.message ?: "آماده‌سازی چاپ ناموفق بود") }
+                runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("آماده‌سازی چاپ ناموفق بود", "Preparing the print failed")) }
             }
         }
     }
@@ -3213,11 +3213,11 @@ class FreeDesignActivity : AppCompatActivity() {
             shareFile(file)
         } else {
             AlertDialog.Builder(this)
-                .setTitle("اشتراک")
-                .setMessage("ابتدا طراحی را ذخیره کنید، سپس می‌توانید آن را به اشتراک بگذارید.")
-                .setPositiveButton("ذخیره ثابت") { _, _ -> saveStatic() }
-                .setNeutralButton("ذخیره متحرک") { _, _ -> saveAnimated() }
-                .setNegativeButton("انصراف", null)
+                .setTitle(AppLang.t("اشتراک", "Share"))
+                .setMessage(AppLang.t("ابتدا طراحی را ذخیره کنید، سپس می‌توانید آن را به اشتراک بگذارید.", "First save the design, then you can share it."))
+                .setPositiveButton(AppLang.t("ذخیره ثابت", "Save static")) { _, _ -> saveStatic() }
+                .setNeutralButton(AppLang.t("ذخیره متحرک", "Save animated")) { _, _ -> saveAnimated() }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }
     }

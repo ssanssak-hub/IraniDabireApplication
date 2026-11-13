@@ -46,57 +46,57 @@ object FreeDesignPens3DMore {
 
     val specs: List<Spec> = listOf(
         // ---- شکل‌های سه‌بعدی چرخان (۱۶)
-        sp("m_ice_cube", "مکعب یخی", 0xFF80DEEA, 0xFFE0F7FA, S_MOTIF, 0),
-        sp("m_emerald", "هشت‌وجهی زمردی", 0xFF00C853, 0xFF69F0AE, S_MOTIF, 1),
-        sp("m_pyramid", "هرم طلایی", 0xFFFFB300, 0xFFFFE082, S_MOTIF, 2),
-        sp("m_hexprism", "منشور فیروزه‌ای", 0xFF1DE9B6, 0xFF00BFA5, S_MOTIF, 3),
-        sp("m_gem", "الماس صورتی", 0xFFFF4081, 0xFFF8BBD0, S_MOTIF, 4),
-        sp("m_coin", "سکهٔ چرخان", 0xFFFFD740, 0xFFFFAB00, S_MOTIF, 5),
-        sp("m_cone", "مخروط نارنجی", 0xFFFF6E40, 0xFFFFAB91, S_MOTIF, 6),
-        sp("m_can", "استوانهٔ نئونی", 0xFF76FF03, 0xFF00E5FF, S_MOTIF, 7),
-        sp("m_torus", "حلقهٔ شناور", 0xFF7C4DFF, 0xFFB388FF, S_MOTIF, 8),
-        sp("m_capsule", "کپسول", 0xFFEF5350, 0xFFFFFFFF, S_MOTIF, 9),
-        sp("m_star", "ستارهٔ پنج‌پر", 0xFFFFEA00, 0xFFFF9100, S_MOTIF, 10),
-        sp("m_hourglass", "ساعت شنی", 0xFFD7A86E, 0xFFFFE0B2, S_MOTIF, 11),
-        sp("m_top", "فرفره", 0xFFAB47BC, 0xFFE1BEE7, S_MOTIF, 12),
-        sp("m_diamond", "لوزی بلورین", 0xFF40C4FF, 0xFF84FFFF, S_MOTIF, 13),
-        sp("m_spike", "نیزه‌های چرخان", 0xFFB0BEC5, 0xFFECEFF1, S_MOTIF, 14),
-        sp("m_twist", "ستون پیچ‌خورده", 0xFF8E24AA, 0xFFF06292, S_MOTIF, 15),
+        sp("m_ice_cube", AppLang.t("مکعب یخی", "Ice cube"), 0xFF80DEEA, 0xFFE0F7FA, S_MOTIF, 0),
+        sp("m_emerald", AppLang.t("هشت‌وجهی زمردی", "Emerald octahedron"), 0xFF00C853, 0xFF69F0AE, S_MOTIF, 1),
+        sp("m_pyramid", AppLang.t("هرم طلایی", "Golden pyramid"), 0xFFFFB300, 0xFFFFE082, S_MOTIF, 2),
+        sp("m_hexprism", AppLang.t("منشور فیروزه‌ای", "Turquoise prism"), 0xFF1DE9B6, 0xFF00BFA5, S_MOTIF, 3),
+        sp("m_gem", AppLang.t("الماس صورتی", "Pink diamond"), 0xFFFF4081, 0xFFF8BBD0, S_MOTIF, 4),
+        sp("m_coin", AppLang.t("سکهٔ چرخان", "Spinning coin"), 0xFFFFD740, 0xFFFFAB00, S_MOTIF, 5),
+        sp("m_cone", AppLang.t("مخروط نارنجی", "Orange cone"), 0xFFFF6E40, 0xFFFFAB91, S_MOTIF, 6),
+        sp("m_can", AppLang.t("استوانهٔ نئونی", "Neon cylinder"), 0xFF76FF03, 0xFF00E5FF, S_MOTIF, 7),
+        sp("m_torus", AppLang.t("حلقهٔ شناور", "Floating ring"), 0xFF7C4DFF, 0xFFB388FF, S_MOTIF, 8),
+        sp("m_capsule", AppLang.t("کپسول", "Capsule"), 0xFFEF5350, 0xFFFFFFFF, S_MOTIF, 9),
+        sp("m_star", AppLang.t("ستارهٔ پنج‌پر", "Five-point star"), 0xFFFFEA00, 0xFFFF9100, S_MOTIF, 10),
+        sp("m_hourglass", AppLang.t("ساعت شنی", "Hourglass"), 0xFFD7A86E, 0xFFFFE0B2, S_MOTIF, 11),
+        sp("m_top", AppLang.t("فرفره", "Pinwheel"), 0xFFAB47BC, 0xFFE1BEE7, S_MOTIF, 12),
+        sp("m_diamond", AppLang.t("لوزی بلورین", "Crystal rhombus"), 0xFF40C4FF, 0xFF84FFFF, S_MOTIF, 13),
+        sp("m_spike", AppLang.t("نیزه‌های چرخان", "Spinning spears"), 0xFFB0BEC5, 0xFFECEFF1, S_MOTIF, 14),
+        sp("m_twist", AppLang.t("ستون پیچ‌خورده", "Twisted column"), 0xFF8E24AA, 0xFFF06292, S_MOTIF, 15),
         // ---- لوله‌های سه‌بعدی (۸)
-        sp("t_neon", "لولهٔ نئونی", 0xFF00E5FF, 0xFFFFFFFF, S_TUBE, 0),
-        sp("t_candy", "نی آبنباتی", 0xFFFF1744, 0xFFFFFFFF, S_TUBE, 1),
-        sp("t_glass", "لولهٔ شیشه‌ای", 0xFF80D8FF, 0xFFFFFFFF, S_TUBE, 2),
-        sp("t_gold", "لولهٔ طلایی", 0xFFFFC107, 0xFFFFF8E1, S_TUBE, 3),
-        sp("t_lava", "لولهٔ گدازه", 0xFF5D4037, 0xFFFF6D00, S_TUBE, 4),
-        sp("t_ice", "لولهٔ یخی", 0xFFB3E5FC, 0xFFFFFFFF, S_TUBE, 5),
-        sp("t_rope", "طناب سه‌بعدی", 0xFFBCAAA4, 0xFF5D4037, S_TUBE, 6),
-        sp("t_led", "ریسهٔ LED", 0xFF37474F, 0xFF00E676, S_TUBE, 7),
+        sp("t_neon", AppLang.t("لولهٔ نئونی", "Neon tube"), 0xFF00E5FF, 0xFFFFFFFF, S_TUBE, 0),
+        sp("t_candy", AppLang.t("نی آبنباتی", "Candy cane"), 0xFFFF1744, 0xFFFFFFFF, S_TUBE, 1),
+        sp("t_glass", AppLang.t("لولهٔ شیشه‌ای", "Glass tube"), 0xFF80D8FF, 0xFFFFFFFF, S_TUBE, 2),
+        sp("t_gold", AppLang.t("لولهٔ طلایی", "Golden tube"), 0xFFFFC107, 0xFFFFF8E1, S_TUBE, 3),
+        sp("t_lava", AppLang.t("لولهٔ گدازه", "Lava tube"), 0xFF5D4037, 0xFFFF6D00, S_TUBE, 4),
+        sp("t_ice", AppLang.t("لولهٔ یخی", "Icy tube"), 0xFFB3E5FC, 0xFFFFFFFF, S_TUBE, 5),
+        sp("t_rope", AppLang.t("طناب سه‌بعدی", "3D rope"), 0xFFBCAAA4, 0xFF5D4037, S_TUBE, 6),
+        sp("t_led", AppLang.t("ریسهٔ LED", "LED string"), 0xFF37474F, 0xFF00E676, S_TUBE, 7),
         // ---- فنرها (۶)
-        sp("c_double", "فنر دوقلو", 0xFF00BFA5, 0xFFFF4081, S_COIL, 0),
-        sp("c_fat", "فنر ضخیم", 0xFFFF7043, 0xFFFFCCBC, S_COIL, 1),
-        sp("c_fine", "فنر ریز", 0xFF5C6BC0, 0xFF9FA8DA, S_COIL, 2),
-        sp("c_gold", "فنر طلایی", 0xFFFFC107, 0xFFFFF176, S_COIL, 3),
-        sp("c_neon", "فنر نئونی", 0xFF00E5FF, 0xFFFFFFFF, S_COIL, 4),
-        sp("c_triple", "فنر سه‌رشته", 0xFFE53935, 0xFF43A047, S_COIL, 5),
+        sp("c_double", AppLang.t("فنر دوقلو", "Twin spring"), 0xFF00BFA5, 0xFFFF4081, S_COIL, 0),
+        sp("c_fat", AppLang.t("فنر ضخیم", "Thick spring"), 0xFFFF7043, 0xFFFFCCBC, S_COIL, 1),
+        sp("c_fine", AppLang.t("فنر ریز", "Fine spring"), 0xFF5C6BC0, 0xFF9FA8DA, S_COIL, 2),
+        sp("c_gold", AppLang.t("فنر طلایی", "Golden spring"), 0xFFFFC107, 0xFFFFF176, S_COIL, 3),
+        sp("c_neon", AppLang.t("فنر نئونی", "Neon spring"), 0xFF00E5FF, 0xFFFFFFFF, S_COIL, 4),
+        sp("c_triple", AppLang.t("فنر سه‌رشته", "Triple-strand spring"), 0xFFE53935, 0xFF43A047, S_COIL, 5),
         // ---- روبان‌ها (۵)
-        sp("r_duo", "روبان دورو", 0xFFE91E63, 0xFF3F51B5, S_RIBBON, 0),
-        sp("r_wide", "نوار پهن", 0xFF26C6DA, 0xFF006064, S_RIBBON, 1),
-        sp("r_fast", "نوار تند", 0xFFFF9800, 0xFF6D4C41, S_RIBBON, 2),
-        sp("r_gold", "روبان زرین", 0xFFFFC107, 0xFF8D6E63, S_RIBBON, 3),
-        sp("r_rainbow", "روبان رنگین‌کمان", 0xFFFF4081, 0xFF4A148C, S_RIBBON, 4),
+        sp("r_duo", AppLang.t("روبان دورو", "Double ribbon"), 0xFFE91E63, 0xFF3F51B5, S_RIBBON, 0),
+        sp("r_wide", AppLang.t("نوار پهن", "Wide strip"), 0xFF26C6DA, 0xFF006064, S_RIBBON, 1),
+        sp("r_fast", AppLang.t("نوار تند", "Fast strip"), 0xFFFF9800, 0xFF6D4C41, S_RIBBON, 2),
+        sp("r_gold", AppLang.t("روبان زرین", "Golden ribbon"), 0xFFFFC107, 0xFF8D6E63, S_RIBBON, 3),
+        sp("r_rainbow", AppLang.t("روبان رنگین‌کمان", "Rainbow ribbon"), 0xFFFF4081, 0xFF4A148C, S_RIBBON, 4),
         // ---- گوی‌ها (۵)
-        sp("o_pearl", "مروارید", 0xFFFCE4EC, 0xFFF8BBD0, S_ORB, 0),
-        sp("o_planet", "سیارهٔ حلقه‌دار", 0xFFFFB74D, 0xFF80DEEA, S_ORB, 1),
-        sp("o_bubble", "حباب شیشه‌ای", 0xFF4FC3F7, 0xFFFFFFFF, S_ORB, 2),
-        sp("o_fire", "گوی آتشین", 0xFFE64A19, 0xFFFFEB3B, S_ORB, 3),
-        sp("o_marble", "گوی مرمری", 0xFF3949AB, 0xFFFFFFFF, S_ORB, 4)
+        sp("o_pearl", AppLang.t("مروارید", "Pearl"), 0xFFFCE4EC, 0xFFF8BBD0, S_ORB, 0),
+        sp("o_planet", AppLang.t("سیارهٔ حلقه‌دار", "Ringed planet"), 0xFFFFB74D, 0xFF80DEEA, S_ORB, 1),
+        sp("o_bubble", AppLang.t("حباب شیشه‌ای", "Glass bubble"), 0xFF4FC3F7, 0xFFFFFFFF, S_ORB, 2),
+        sp("o_fire", AppLang.t("گوی آتشین", "Fiery orb"), 0xFFE64A19, 0xFFFFEB3B, S_ORB, 3),
+        sp("o_marble", AppLang.t("گوی مرمری", "Marble orb"), 0xFF3949AB, 0xFFFFFFFF, S_ORB, 4)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
 
     /** مدخل‌های کاتالوگ برای FreeDesignPens. */
     val pens: List<DesignPen> = specs.map {
-        DesignPen(it.id, "سه‌بعدی: ${it.title}", PenKind.P3D_GEN, it.color)
+        DesignPen(it.id, AppLang.t("سه‌بعدی: ${it.title}", "3D: ${it.title}"), PenKind.P3D_GEN, it.color)
     }
 
     // ---------------------------------------------------------------- مش‌ها

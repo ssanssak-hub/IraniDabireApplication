@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * وضعیت کل بازی واژگان در یک ViewModel (با چرخش صفحه و بسته‌شدنِ موقت می‌ماند):
@@ -90,7 +91,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun titleFor(key: PlayKey): String {
         val lang = LanguageCatalog.byId(key.language) ?: LanguageCatalog.find(key.language)
-        val name = lang?.fa ?: key.language.ifBlank { "بدون زبان" }
+        val name = lang?.fa ?: key.language.ifBlank { AppLang.t("بدون زبان", "No language") }
         return if (key.script.isBlank()) name else "$name · ${key.script}"
     }
 
@@ -113,7 +114,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _hub.value = HubState(loading = false, error = "خواندن دیکشنری ممکن نشد.", stats = GameStats.read(ctx))
+                _hub.value = HubState(loading = false, error = AppLang.t("خواندن دیکشنری ممکن نشد.", "Reading the dictionary wasn't possible."), stats = GameStats.read(ctx))
             }
         }
     }
@@ -161,7 +162,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _levels.value = LevelsState(key = key, title = titleFor(key), message = "خواندن واژه‌ها ممکن نشد.")
+                _levels.value = LevelsState(key = key, title = titleFor(key), message = AppLang.t("خواندن واژه‌ها ممکن نشد.", "Reading the words wasn't possible."))
             }
         }
     }
@@ -176,9 +177,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
                 title = titleFor(key),
                 set = set,
                 message = when {
-                    set.totalRows == 0 -> "برای این زبان و خط هنوز واژه‌ای در دیکشنری نیست."
-                    else -> "واژه‌های این زبان و خط برای بازی مناسب نیستند " +
-                        "(باید تک‌کلمه‌ای، دست‌کم دو حرف، سازگار با خط و دارای معنی یا آوانگاری باشند)."
+                    set.totalRows == 0 -> AppLang.t("برای این زبان و خط هنوز واژه‌ای در دیکشنری نیست.", "There is no word in the dictionary for this language and script yet.")
+                    else -> AppLang.t("واژه‌های این زبان و خط برای بازی مناسب نیستند ", "The words of this language and script aren't suitable for the game ") +
+                        AppLang.t("(باید تک‌کلمه‌ای، دست‌کم دو حرف، سازگار با خط و دارای معنی یا آوانگاری باشند).", "(they must be single words, at least two letters, compatible with the script, and have a meaning or transcription).")
                 }
             )
             return
@@ -254,7 +255,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val set = levelSet ?: return
         val q = Progression.weakQueue(set.words, { w -> weakInfo(w) })
         if (q.isEmpty()) {
-            emit(GameEvent.Message("هنوز واژهٔ سختی ثبت نشده؛ چند مرحله بازی کنید."))
+            emit(GameEvent.Message(AppLang.t("هنوز واژهٔ سختی ثبت نشده؛ چند مرحله بازی کنید.", "No hard word is recorded yet; play a few levels.")))
             return
         }
         mode = GameMode.REVIEW
@@ -279,7 +280,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val set = levelSet ?: return
         if (index !in set.words.indices) return
         if (index > _levels.value.unlocked) {
-            emit(GameEvent.Message("این مرحله هنوز قفل است؛ اول مرحله‌های پیش از آن را حل کنید."))
+            emit(GameEvent.Message(AppLang.t("این مرحله هنوز قفل است؛ اول مرحله‌های پیش از آن را حل کنید.", "This level is still locked; solve the earlier levels first.")))
             return
         }
         mode = GameMode.CLASSIC

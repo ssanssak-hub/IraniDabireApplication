@@ -9,6 +9,7 @@ import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /** پیشنهاد اصلاح یک واژهٔ عمومی از طرف کاربر (در انتظار بازبینی ادمین). */
 data class Correction(
@@ -36,10 +37,10 @@ data class HistoryEntry(
 ) {
     val kindLabel: String
         get() = when (kind) {
-            "correction" -> "اصلاح پذیرفته‌شده"
-            "admin-edit" -> "ویرایش ادمین"
-            "revert" -> "بازگردانی"
-            "bulk" -> "ویرایش گروهی"
+            "correction" -> AppLang.t("اصلاح پذیرفته‌شده", "Correction accepted")
+            "admin-edit" -> AppLang.t("ویرایش ادمین", "Admin edit")
+            "revert" -> AppLang.t("بازگردانی", "Restore")
+            "bulk" -> AppLang.t("ویرایش گروهی", "Bulk edit")
             else -> kind
         }
 }
@@ -70,26 +71,26 @@ object Corrections {
         CognateJson.parse(w.cognates).joinToString("؛ ") { c -> "${c.language}: ${c.form}" }
 
     private val FIELDS: List<F> = listOf(
-        F("واژه", { it.term }, { t, s -> t.copy(term = s.term) }),
-        F("ترجمهٔ فارسی", { it.farsi }, { t, s -> t.copy(farsi = s.farsi) }),
-        F("ترجمهٔ انگلیسی", { it.english }, { t, s -> t.copy(english = s.english) }),
-        F("آوانگاری", { it.phonetic }, { t, s -> t.copy(phonetic = s.phonetic) }),
-        F("زبان", { LanguageCatalog.displayName(it.language) }, { t, s -> t.copy(language = s.language) }),
-        F("دبیره", { it.script }, { t, s -> t.copy(script = s.script) }),
-        F("نوع واژه", { it.partOfSpeech }, { t, s -> t.copy(partOfSpeech = s.partOfSpeech) }),
-        F("ریشه‌شناسی", { it.etymology }, { t, s -> t.copy(etymology = s.etymology) }),
-        F("یادداشت", { it.notes }, { t, s -> t.copy(notes = s.notes) }),
-        F("مثال‌ها", { it.examples.joinToString("؛ ") }, { t, s -> t.copy(examples = s.examples) }),
-        F("مترادف‌ها", { it.synonyms.joinToString("، ") }, { t, s -> t.copy(synonyms = s.synonyms) }),
-        F("متضادها", { it.antonyms.joinToString("، ") }, { t, s -> t.copy(antonyms = s.antonyms) }),
-        F("برچسب‌ها", { it.tags.joinToString("، ") }, { t, s -> t.copy(tags = s.tags) }),
-        F("خط ایرانی", { it.iranianWriting }, { t, s -> t.copy(iranianWriting = s.iranianWriting, showIranian = s.showIranian) }),
+        F(AppLang.t("واژه", "Word"), { it.term }, { t, s -> t.copy(term = s.term) }),
+        F(AppLang.t("ترجمهٔ فارسی", "Persian translation"), { it.farsi }, { t, s -> t.copy(farsi = s.farsi) }),
+        F(AppLang.t("ترجمهٔ انگلیسی", "English translation"), { it.english }, { t, s -> t.copy(english = s.english) }),
+        F(AppLang.t("آوانگاری", "Transcription"), { it.phonetic }, { t, s -> t.copy(phonetic = s.phonetic) }),
+        F(AppLang.t("زبان", "Language"), { LanguageCatalog.displayName(it.language) }, { t, s -> t.copy(language = s.language) }),
+        F(AppLang.t("دبیره", "Script"), { it.script }, { t, s -> t.copy(script = s.script) }),
+        F(AppLang.t("نوع واژه", "Word type"), { it.partOfSpeech }, { t, s -> t.copy(partOfSpeech = s.partOfSpeech) }),
+        F(AppLang.t("ریشه‌شناسی", "Etymology"), { it.etymology }, { t, s -> t.copy(etymology = s.etymology) }),
+        F(AppLang.t("یادداشت", "Note"), { it.notes }, { t, s -> t.copy(notes = s.notes) }),
+        F(AppLang.t("مثال‌ها", "Examples"), { it.examples.joinToString("؛ ") }, { t, s -> t.copy(examples = s.examples) }),
+        F(AppLang.t("مترادف‌ها", "Synonyms"), { it.synonyms.joinToString("، ") }, { t, s -> t.copy(synonyms = s.synonyms) }),
+        F(AppLang.t("متضادها", "Antonyms"), { it.antonyms.joinToString("، ") }, { t, s -> t.copy(antonyms = s.antonyms) }),
+        F(AppLang.t("برچسب‌ها", "Tags"), { it.tags.joinToString("، ") }, { t, s -> t.copy(tags = s.tags) }),
+        F(AppLang.t("خط ایرانی", "Iranian script"), { it.iranianWriting }, { t, s -> t.copy(iranianWriting = s.iranianWriting, showIranian = s.showIranian) }),
         F(
-            "منبع",
+            AppLang.t("منبع", "Source"),
             { if (it.sourceBook.isBlank()) "" else it.sourceBook + if (it.sourcePage > 0) "، ص ${it.sourcePage}" else "" },
             { t, s -> t.copy(sourceBook = s.sourceBook, sourceKey = s.sourceKey, sourcePage = s.sourcePage) }
         ),
-        F("هم‌ریشه‌ها", { cognateText(it) }, { t, s -> t.copy(cognates = s.cognates) })
+        F(AppLang.t("هم‌ریشه‌ها", "Cognates"), { cognateText(it) }, { t, s -> t.copy(cognates = s.cognates) })
     )
 
     /** تفاوت دو نسخه: (نام فیلد، مقدار قبلی، مقدار تازه). */
@@ -115,17 +116,17 @@ object Corrections {
         runCatching { gson.fromJson(json, WordEntity::class.java)?.reindexed() }.getOrNull()
 
     private fun uid(): String =
-        AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
 
     // ───────────────────────── کاربر ─────────────────────────
 
     suspend fun submit(wordDocId: String, original: WordEntity, proposed: WordEntity, note: String) {
         val uid = uid()
         val changed = diff(original, proposed).map { it.first }
-        if (changed.isEmpty()) throw IllegalStateException("تغییری نسبت به نسخهٔ فعلی نداده‌اید.")
+        if (changed.isEmpty()) throw IllegalStateException(AppLang.t("تغییری نسبت به نسخهٔ فعلی نداده‌اید.", "You haven't changed anything compared with the current version."))
         val o = encode(original)
         val p = encode(proposed)
-        if (o.length > MAX_JSON || p.length > MAX_JSON) throw IllegalStateException("حجم واژه برای پیشنهاد بیش از حد است.")
+        if (o.length > MAX_JSON || p.length > MAX_JSON) throw IllegalStateException(AppLang.t("حجم واژه برای پیشنهاد بیش از حد است.", "The word is too large for a suggestion."))
         db().collection(COL).add(
             hashMapOf<String, Any>(
                 "wordId" to wordDocId,
@@ -172,9 +173,9 @@ object Corrections {
     suspend fun approve(c: Correction) {
         val admin = uid()
         val current = DictionaryRemote.fetchById(c.wordId)
-            ?: throw IllegalStateException("واژهٔ اصلی دیگر وجود ندارد.")
+            ?: throw IllegalStateException(AppLang.t("واژهٔ اصلی دیگر وجود ندارد.", "The original word no longer exists."))
         val changed = diff(c.original, c.proposed).map { it.first }
-        writeHistory(c.wordId, current, "correction", "پیشنهاد ${c.proposerName}: ${c.reason}", changed, c.id)
+        writeHistory(c.wordId, current, "correction", AppLang.t("پیشنهاد ${c.proposerName}: ${c.reason}", "Suggestion by ${c.proposerName}: ${c.reason}"), changed, c.id)
         DictionaryRemote.updateWord(c.wordId, applyChanges(current, c.original, c.proposed))
         db().collection(COL).document(c.id).update(
             mapOf<String, Any>("status" to "approved", "reviewedBy" to admin, "reviewedAt" to FieldValue.serverTimestamp())
@@ -183,7 +184,7 @@ object Corrections {
             runCatching {
                 NotificationRepository.create(
                     c.proposerId, NotificationRepository.TYPE_WORD_REVIEW,
-                    "اصلاح شما پذیرفته شد", "اصلاح پیشنهادی شما برای «${c.term}» اعمال شد. سپاس!", c.wordId
+                    AppLang.t("اصلاح شما پذیرفته شد", "Your correction was accepted"), AppLang.t("اصلاح پیشنهادی شما برای «${c.term}» اعمال شد. سپاس!", "Your suggested correction for “${c.term}” was applied. Thank you!"), c.wordId
                 )
                 Leaderboard.bump(c.proposerId, c.proposerName)
             }
@@ -202,8 +203,8 @@ object Corrections {
             runCatching {
                 NotificationRepository.create(
                     c.proposerId, NotificationRepository.TYPE_WORD_REVIEW,
-                    "اصلاح شما اعمال نشد",
-                    "پیشنهاد اصلاح «${c.term}» پذیرفته نشد." + if (reason.isNotBlank()) " دلیل: $reason" else "",
+                    AppLang.t("اصلاح شما اعمال نشد", "Your correction wasn't applied"),
+                    AppLang.t("پیشنهاد اصلاح «${c.term}» پذیرفته نشد.", "The correction suggestion for “${c.term}” wasn't accepted.") + if (reason.isNotBlank()) AppLang.t(" دلیل: $reason", " Reason: $reason") else "",
                     ""
                 )
             }
@@ -256,9 +257,9 @@ object Corrections {
     /** بازگرداندن واژه به یک نسخهٔ قدیمی (خودِ این کار هم در تاریخچه ثبت می‌شود). */
     suspend fun revert(wordDocId: String, entry: HistoryEntry) {
         val current = DictionaryRemote.fetchById(wordDocId)
-            ?: throw IllegalStateException("واژه دیگر وجود ندارد.")
+            ?: throw IllegalStateException(AppLang.t("واژه دیگر وجود ندارد.", "The word no longer exists."))
         val changed = diff(current, entry.word).map { it.first }
-        writeHistory(wordDocId, current, "revert", "بازگردانی به نسخهٔ ${formatTime(entry.at)}", changed)
+        writeHistory(wordDocId, current, "revert", AppLang.t("بازگردانی به نسخهٔ ${formatTime(entry.at)}", "Restore to the version of ${formatTime(entry.at)}"), changed)
         DictionaryRemote.updateWord(wordDocId, entry.word.copy(id = current.id, updatedAt = System.currentTimeMillis()).reindexed())
     }
 }

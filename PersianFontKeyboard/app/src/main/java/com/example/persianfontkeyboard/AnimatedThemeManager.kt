@@ -47,16 +47,16 @@ import androidx.recyclerview.widget.RecyclerView
 object AnimatedThemeManager {
 
     enum class ColorMode(val title: String) {
-        PEN("رنگ خود قلم"),
-        THEME("رنگ اصلی تم رنگی"),
-        RAINBOW("رنگین‌کمانی (چرخان)")
+        PEN(AppLang.t("رنگ خود قلم", "The pen's own color")),
+        THEME(AppLang.t("رنگ اصلی تم رنگی", "Main color of the color theme")),
+        RAINBOW(AppLang.t("رنگین‌کمانی (چرخان)", "Rainbow (rotating)"))
     }
 
     enum class PathStyle(val title: String) {
-        WAVES("موج‌های افقی"),
-        SPIRAL("مارپیچ چرخان"),
-        WANDER("پرسه (منحنی لیساژو)"),
-        FRAME("قاب دور صفحه (کم‌مزاحم برای متن)")
+        WAVES(AppLang.t("موج‌های افقی", "Horizontal waves")),
+        SPIRAL(AppLang.t("مارپیچ چرخان", "Rotating spiral")),
+        WANDER(AppLang.t("پرسه (منحنی لیساژو)", "Wandering (Lissajous curve)")),
+        FRAME(AppLang.t("قاب دور صفحه (کم‌مزاحم برای متن)", "Frame around the page (least disruptive for text)"))
     }
 
     /** شناسهٔ ویژه: همهٔ قلم‌های متحرک به‌ترتیب و خودکار. */
@@ -78,12 +78,12 @@ object AnimatedThemeManager {
     ) {
         NORMAL(
             "anim_theme_", AnimatedThemeManager.ALL_PENS,
-            "تم متحرک", "همهٔ قلم‌های متحرک", "متحرک: ",
+            AppLang.t("تم متحرک", "Animated theme"), AppLang.t("همهٔ قلم‌های متحرک", "All animated pens"), AppLang.t("متحرک: ", "Animated: "),
             "persian_animated_theme_overlay"
         ),
         THREE_D(
             "anim3d_theme_", AnimatedThemeManager.ALL_PENS_3D,
-            "تم متحرک سه‌بعدی", "همهٔ قلم‌های متحرک سه‌بعدی", "سه‌بعدی: ",
+            AppLang.t("تم متحرک سه‌بعدی", "3D animated theme"), AppLang.t("همهٔ قلم‌های متحرک سه‌بعدی", "All 3D animated pens"), AppLang.t("سه‌بعدی: ", "3D: "),
             "persian_animated_theme_3d_overlay"
         );
 
@@ -281,7 +281,7 @@ object AnimatedThemeManager {
     }
 
     fun penTitle(id: String, v: Variant = Variant.NORMAL): String {
-        if (id == v.allId) return "${v.allPensName} (چرخشی، خودکار)"
+        if (id == v.allId) return AppLang.t("${v.allPensName} (چرخشی، خودکار)", "${v.allPensName} (rotating, automatic)")
         return resolvePen(id, 10, 0L, v)?.title?.let { v.shortTitle(it) } ?: "—"
     }
 
@@ -404,7 +404,7 @@ object AnimatedThemeManager {
             text = penTitle(current, variant)
         }
         val changeText = TextView(activity).apply {
-            text = "انتخاب قلم ›"
+            text = AppLang.t("انتخاب قلم ›", "Choose pen ›")
             setTextColor(ThemeManager.themeColor(activity, R.attr.appPrimary))
             textSize = 13f
         }
@@ -431,7 +431,7 @@ object AnimatedThemeManager {
         box.addView(row)
 
         box.addView(Button(activity).apply {
-            text = "تنظیمات ${variant.themeName}"
+            text = AppLang.t("تنظیمات ${variant.themeName}", "${variant.themeName} settings")
             setOnClickListener { showSettings(activity, variant) }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -440,11 +440,11 @@ object AnimatedThemeManager {
 
         box.addView(TextView(activity).apply {
             text = if (variant == Variant.THREE_D) {
-                "تم متحرک سه‌بعدی روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. " +
-                    "با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک سه‌بعدیِ طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند."
+                AppLang.t("تم متحرک سه‌بعدی روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. ", "The 3D animated theme is applied on the color theme and the light/dark mode you choose below. ") +
+                    AppLang.t("با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک سه‌بعدیِ طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند.", "By adding, removing or changing any pen in Free Design's 3D animated pens, this list and the theme update automatically.")
             } else {
-                "تم متحرک روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. " +
-                    "با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند."
+                AppLang.t("تم متحرک روی تم رنگی و حالت روشن/تیره‌ای که پایین انتخاب می‌کنید اعمال می‌شود. ", "The animated theme is applied on the color theme and the light/dark mode you choose below. ") +
+                    AppLang.t("با افزودن، حذف یا تغییر هر قلم در قلم‌های متحرک طراحی آزاد، این فهرست و تم خودکار به‌روز می‌شوند.", "By adding, removing or changing any pen in Free Design's animated pens, this list and the theme update automatically.")
             }
             setTextColor(secondary)
             textSize = 11f
@@ -545,7 +545,7 @@ object AnimatedThemeManager {
             holder.pen = if (isAll) null else pens[position - 1]
             val id = if (isAll) variant.allId else pens[position - 1].id
             holder.label.text =
-                if (isAll) "✨ ${variant.allPensName} (چرخشی و خودکار)"
+                if (isAll) AppLang.t("✨ ${variant.allPensName} (چرخشی و خودکار)", "✨ ${variant.allPensName} (rotating and automatic)")
                 else variant.shortTitle(pens[position - 1].title)
             if (holder.bitmap == null) {
                 holder.bitmap = Bitmap.createBitmap(dp(150), dp(56), Bitmap.Config.ARGB_8888)
@@ -584,7 +584,7 @@ object AnimatedThemeManager {
         if (pens.isEmpty()) {
             Toast.makeText(
                 activity,
-                if (variant == Variant.THREE_D) "قلم سه‌بعدی برای تم پیدا نشد" else "قلم متحرکی برای تم پیدا نشد",
+                if (variant == Variant.THREE_D) AppLang.t("قلم سه‌بعدی برای تم پیدا نشد", "No 3D pen was found for the theme") else AppLang.t("قلم متحرکی برای تم پیدا نشد", "No animated pen was found for the theme"),
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -631,9 +631,9 @@ object AnimatedThemeManager {
         }
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("انتخاب قلم برای ${variant.themeName} (${pens.size} قلم)")
+            .setTitle(AppLang.t("انتخاب قلم برای ${variant.themeName} (${pens.size} قلم)", "Choose a pen for ${variant.themeName} (${pens.size} pens)"))
             .setView(holder)
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         dialogRef = dialog
         dialog.setOnShowListener { handler.post(tick) }
@@ -718,33 +718,33 @@ object AnimatedThemeManager {
             root.addView(group)
         }
 
-        seek("شدت (شفافیت لایه)", 5, 100, intensity, "٪") { intensity = it }
-        seek("سرعت حرکت", 25, 300, speed, "٪") { speed = it }
-        seek("ضخامت قلم", 3, 40, size, "") { size = it }
-        seek("تعداد خطوط", 1, 8, lines, "") { lines = it }
-        seek("مدت نمایش هر قلم در حالت «همهٔ قلم‌ها»", 3, 120, cycle, " ثانیه") { cycle = it }
+        seek(AppLang.t("شدت (شفافیت لایه)", "Intensity (layer opacity)"), 5, 100, intensity, AppLang.t("٪", "%")) { intensity = it }
+        seek(AppLang.t("سرعت حرکت", "Motion speed"), 25, 300, speed, AppLang.t("٪", "%")) { speed = it }
+        seek(AppLang.t("ضخامت قلم", "Pen thickness"), 3, 40, size, "") { size = it }
+        seek(AppLang.t("تعداد خطوط", "Number of lines"), 1, 8, lines, "") { lines = it }
+        seek(AppLang.t("مدت نمایش هر قلم در حالت «همهٔ قلم‌ها»", "Display time of each pen in “All pens” mode"), 3, 120, cycle, AppLang.t(" ثانیه", " seconds")) { cycle = it }
 
-        choice("مسیر حرکت قلم", PathStyle.values().map { it to it.title }, path) { path = it }
-        choice("رنگ قلم", ColorMode.values().map { it to it.title }, colorMode) { colorMode = it }
+        choice(AppLang.t("مسیر حرکت قلم", "Pen motion path"), PathStyle.values().map { it to it.title }, path) { path = it }
+        choice(AppLang.t("رنگ قلم", "Pen color"), ColorMode.values().map { it to it.title }, colorMode) { colorMode = it }
         choice(
-            "کیفیت حرکت",
+            AppLang.t("کیفیت حرکت", "Motion quality"),
             listOf(
-                12 to "کم‌مصرف (۱۲ فریم در ثانیه)",
-                20 to "متعادل (۲۰ فریم در ثانیه)",
-                30 to "روان (۳۰ فریم در ثانیه)"
+                12 to AppLang.t("کم‌مصرف (۱۲ فریم در ثانیه)", "Low-usage (12 fps)"),
+                20 to AppLang.t("متعادل (۲۰ فریم در ثانیه)", "Balanced (20 fps)"),
+                30 to AppLang.t("روان (۳۰ فریم در ثانیه)", "Smooth (30 fps)")
             ),
             if (fps <= 15) 12 else if (fps <= 25) 20 else 30
         ) { fps = it }
 
         root.addView(CheckBox(activity).apply {
-            text = "نمایش روی صفحه‌های ویرایش (طراحی آزاد، نوشتن روی عکس، زیرنویس فیلم)"
+            text = AppLang.t("نمایش روی صفحه‌های ویرایش (طراحی آزاد، نوشتن روی عکس، زیرنویس فیلم)", "Show on editing screens (Free Design, Write on Image, video subtitles)")
             setTextColor(textColor)
             textSize = 13f
             isChecked = onEditors
             setOnCheckedChangeListener { _, v -> onEditors = v }
         })
         root.addView(CheckBox(activity).apply {
-            text = "توقف خودکار در حالت صرفه‌جویی باتری"
+            text = AppLang.t("توقف خودکار در حالت صرفه‌جویی باتری", "Pause automatically in battery saver mode")
             setTextColor(textColor)
             textSize = 13f
             isChecked = powerSave
@@ -752,9 +752,9 @@ object AnimatedThemeManager {
         })
 
         AlertDialog.Builder(activity)
-            .setTitle("تنظیمات ${variant.themeName}")
+            .setTitle(AppLang.t("تنظیمات ${variant.themeName}", "${variant.themeName} settings"))
             .setView(ScrollView(activity).apply { addView(root) })
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 saveSettings(
                     activity,
                     Settings(
@@ -765,15 +765,15 @@ object AnimatedThemeManager {
                 )
                 applyToActivity(activity)
                 onSaved()
-                Toast.makeText(activity, "تنظیمات ${variant.themeName} ذخیره شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("تنظیمات ${variant.themeName} ذخیره شد", "${variant.themeName} settings saved"), Toast.LENGTH_SHORT).show()
             }
-            .setNeutralButton("پیش‌فرض") { _, _ ->
+            .setNeutralButton(AppLang.t("پیش‌فرض", "Default")) { _, _ ->
                 resetSettings(activity, variant)
                 applyToActivity(activity)
                 onSaved()
-                Toast.makeText(activity, "تنظیمات ${variant.themeName} به حالت پیش‌فرض برگشت", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("تنظیمات ${variant.themeName} به حالت پیش‌فرض برگشت", "${variant.themeName} settings went back to default"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled(MenuTarget.THEME_PICKER)
     }
 }

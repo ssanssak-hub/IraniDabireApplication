@@ -149,7 +149,7 @@ object BackupManager {
                     name == "meta.json" -> {
                         val meta = JSONObject(String(bytes, Charsets.UTF_8))
                         if (meta.optString("app") != "PersianFontKeyboard") {
-                            throw IllegalArgumentException("این فایل، پشتیبان این برنامه نیست")
+                            throw IllegalArgumentException(AppLang.t("این فایل، پشتیبان این برنامه نیست", "This file isn't a backup of this app"))
                         }
                         hasMeta = true
                     }
@@ -167,7 +167,7 @@ object BackupManager {
             }
         }
 
-        if (!hasMeta) throw IllegalArgumentException("فایل پشتیبان معتبر نیست")
+        if (!hasMeta) throw IllegalArgumentException(AppLang.t("فایل پشتیبان معتبر نیست", "The backup file isn't valid"))
 
         var settingsCount = 0
         for ((prefName, json) in prefsData) {
@@ -231,7 +231,7 @@ object BackupManager {
             if (n < 0) break
             out.write(buffer, 0, n)
             if (out.size() > MAX_ENTRY_BYTES) {
-                throw IllegalArgumentException("فایل پشتیبان بیش از حد بزرگ است")
+                throw IllegalArgumentException(AppLang.t("فایل پشتیبان بیش از حد بزرگ است", "The backup file is too large"))
             }
         }
         return out.toByteArray()

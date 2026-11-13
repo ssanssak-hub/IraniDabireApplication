@@ -21,6 +21,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * نقطهٔ ورود ساده‌ی «سامانه چاپگری» برای همهٔ بخش‌های برنامه.
@@ -67,7 +68,7 @@ object PrintHelper {
     fun attributesLabel(l: LabelSettings): PrintAttributes {
         val ms = if (l.mode == LabelMode.PER_PAGE) {
             PrintAttributes.MediaSize(
-                "dabireh_label", "برچسب",
+                "dabireh_label", AppLang.t("برچسب", "Label"),
                 PaperSize.mmToMils(l.labelWmm.coerceIn(10f, 600f)), PaperSize.mmToMils(l.labelHmm.coerceIn(8f, 600f))
             )
         } else {
@@ -121,7 +122,7 @@ object PrintHelper {
                 try {
                     printSource(act, remake(), s, title, isPhoto, remake, null)
                 } catch (e: Exception) {
-                    Toast.makeText(act, e.message ?: "تلاش دوباره ممکن نشد", Toast.LENGTH_LONG).show()
+                    Toast.makeText(act, e.message ?: AppLang.t("تلاش دوباره ممکن نشد", "Retrying wasn't possible"), Toast.LENGTH_LONG).show()
                 }
             }
             PrintJobTracker.track(job, title, PrintKind.D2, retry)
@@ -129,7 +130,7 @@ object PrintHelper {
             true
         } catch (e: Exception) {
             PrintLog.e(activity, "printSource", e, null, s)
-            Toast.makeText(activity, "چاپ شروع نشد: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, AppLang.t("چاپ شروع نشد: ${e.message}", "Printing didn't start: ${e.message}"), Toast.LENGTH_LONG).show()
             try { src.close() } catch (_: Exception) {}
             false
         }
@@ -147,11 +148,11 @@ object PrintHelper {
             val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
             val job = pm.print(title, adapter, attributesLabel(l))
             PrintJobTracker.track(job, title, PrintKind.D1) { act -> printLabels(act, l, title) }
-            PrintStore.addHistory(activity, title, PrintKind.D1, "${l.kind.title} · ${l.items().size} برچسب")
+            PrintStore.addHistory(activity, title, PrintKind.D1, AppLang.t("${l.kind.title} · ${l.items().size} برچسب", "${l.kind.title} · ${l.items().size} labels"))
             true
         } catch (e: Exception) {
             PrintLog.e(activity, "printLabels", e, null, null)
-            Toast.makeText(activity, "چاپ شروع نشد: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, AppLang.t("چاپ شروع نشد: ${e.message}", "Printing didn't start: ${e.message}"), Toast.LENGTH_LONG).show()
             false
         }
     }
@@ -160,13 +161,13 @@ object PrintHelper {
     fun printPdf(activity: Activity, uri: Uri, title: String): Boolean = try {
         printSource(activity, PdfSource(activity, uri), PrintStore.load2D(activity), title, false, { PdfSource(activity, uri) })
     } catch (e: Exception) {
-        Toast.makeText(activity, e.message ?: "PDF باز نشد", Toast.LENGTH_LONG).show(); false
+        Toast.makeText(activity, e.message ?: AppLang.t("PDF باز نشد", "The PDF couldn't be opened"), Toast.LENGTH_LONG).show(); false
     }
 
     fun printImages(activity: Activity, uris: List<Uri>, title: String): Boolean = try {
         printSource(activity, ImageSource(activity, uris), PrintStore.load2D(activity), title, true, { ImageSource(activity, uris) })
     } catch (e: Exception) {
-        Toast.makeText(activity, e.message ?: "عکس باز نشد", Toast.LENGTH_LONG).show(); false
+        Toast.makeText(activity, e.message ?: AppLang.t("عکس باز نشد", "The photo couldn't be opened"), Toast.LENGTH_LONG).show(); false
     }
 
     fun printBitmap(activity: Activity, bmp: Bitmap, title: String): Boolean {
@@ -175,7 +176,7 @@ object PrintHelper {
             FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             printImages(activity, listOf(Uri.fromFile(f)), title)
         } catch (e: Exception) {
-            Toast.makeText(activity, "چاپ تصویر ممکن نشد", Toast.LENGTH_LONG).show(); false
+            Toast.makeText(activity, AppLang.t("چاپ تصویر ممکن نشد", "Printing the image wasn't possible"), Toast.LENGTH_LONG).show(); false
         }
     }
 
@@ -222,10 +223,10 @@ object PrintHelper {
         if (isAnimated(n)) {
             val f = firstFrame(file)
             if (f == null) {
-                Toast.makeText(activity, "فریمی برای چاپ از این فایل خوانده نشد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("فریمی برای چاپ از این فایل خوانده نشد", "No frame could be read from this file for printing"), Toast.LENGTH_SHORT).show()
                 return false
             }
-            Toast.makeText(activity, "از فایل متحرک، فریم اول چاپ می‌شود", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("از فایل متحرک، فریم اول چاپ می‌شود", "For an animated file, the first frame is printed"), Toast.LENGTH_SHORT).show()
             return printBitmap(activity, f, title)
         }
         val uri = Uri.fromFile(file)
@@ -234,7 +235,7 @@ object PrintHelper {
             n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp") -> printImages(activity, listOf(uri), title)
             n.endsWith(".txt") -> printText(activity, file.readText(), Typeface.DEFAULT, title)
             else -> {
-                Toast.makeText(activity, "این نوع فایل قابل چاپ نیست", Toast.LENGTH_SHORT).show(); false
+                Toast.makeText(activity, AppLang.t("این نوع فایل قابل چاپ نیست", "This file type can't be printed"), Toast.LENGTH_SHORT).show(); false
             }
         }
     }
@@ -261,11 +262,11 @@ object PrintHelper {
     /** هنگام زدن آیکون چاپ: «چاپ سریع» یا «تنظیمات پیشرفته». */
     fun showPrintChoice(activity: Activity, title: String, quick: () -> Unit, advanced: () -> Unit) {
         AlertDialog.Builder(activity)
-            .setTitle("چاپ «$title»")
-            .setItems(arrayOf("چاپ سریع (با تنظیمات ذخیره‌شده)", "تنظیمات پیشرفتهٔ چاپ (سامانه چاپگری)")) { _, which ->
+            .setTitle(AppLang.t("چاپ «$title»", "Print “$title”"))
+            .setItems(arrayOf(AppLang.t("چاپ سریع (با تنظیمات ذخیره‌شده)", "Quick print (with saved settings)"), AppLang.t("تنظیمات پیشرفتهٔ چاپ (سامانه چاپگری)", "Advanced print settings (printing system)"))) { _, which ->
                 if (which == 0) quick() else advanced()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -276,9 +277,9 @@ object PrintHelper {
         if (isAnimated(n)) {
             val f = firstFrame(file)
             if (f == null) {
-                Toast.makeText(activity, "فریمی برای چاپ از این فایل خوانده نشد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("فریمی برای چاپ از این فایل خوانده نشد", "No frame could be read from this file for printing"), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(activity, "از فایل متحرک، فریم اول چاپ می‌شود", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("از فایل متحرک، فریم اول چاپ می‌شود", "For an animated file, the first frame is printed"), Toast.LENGTH_SHORT).show()
                 onPrintBitmapClicked(activity, f, title)
             }
             return
@@ -300,7 +301,7 @@ object PrintHelper {
                 FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 openSystem(activity, images = listOf(Uri.fromFile(f)), title = title)
             } catch (e: Exception) {
-                Toast.makeText(activity, "آماده‌سازی تصویر برای چاپ ممکن نشد", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, AppLang.t("آماده‌سازی تصویر برای چاپ ممکن نشد", "Preparing the image for printing wasn't possible"), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -308,11 +309,11 @@ object PrintHelper {
     /** بعد از ساخت یک فایل: «اشتراک‌گذاری» یا «چاپ». [share] همان کد اشتراک قبلی برنامه است. */
     fun showShareOrPrint(activity: Activity, file: File, share: () -> Unit) {
         AlertDialog.Builder(activity)
-            .setTitle("«${file.name}» آماده است")
-            .setItems(arrayOf("اشتراک‌گذاری / ارسال", "چاپ")) { _, which ->
+            .setTitle(AppLang.t("«${file.name}» آماده است", "“${file.name}” is ready"))
+            .setItems(arrayOf(AppLang.t("اشتراک‌گذاری / ارسال", "Share / send"), AppLang.t("چاپ", "Print"))) { _, which ->
                 if (which == 0) share() else onPrintFileClicked(activity, file)
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -327,26 +328,26 @@ object PrintHelper {
     }
 
     private val DUPLEX_ITEMS = arrayOf(
-        "لبهٔ بلند — ترتیب معکوس (معمول‌ترین)",
-        "لبهٔ بلند — ترتیب مستقیم",
-        "لبهٔ کوتاه (تقویم‌وار) — ترتیب معکوس",
-        "لبهٔ کوتاه (تقویم‌وار) — ترتیب مستقیم"
+        AppLang.t("لبهٔ بلند — ترتیب معکوس (معمول‌ترین)", "Long edge — reverse order (most common)"),
+        AppLang.t("لبهٔ بلند — ترتیب مستقیم", "Long edge — forward order"),
+        AppLang.t("لبهٔ کوتاه (تقویم‌وار) — ترتیب معکوس", "Short edge (calendar-style) — reverse order"),
+        AppLang.t("لبهٔ کوتاه (تقویم‌وار) — ترتیب مستقیم", "Short edge (calendar-style) — forward order")
     )
 
     private fun askDuplexFeedback(activity: Activity, which: Int) {
         if (activity.isFinishing || activity.isDestroyed) return
         AlertDialog.Builder(activity)
-            .setTitle("نتیجهٔ چاپ دورو چطور بود؟")
-            .setMessage("پاسخ شما ذخیره می‌شود تا دفعهٔ بعد برای همین چاپگر خودکار درست انتخاب شود.")
-            .setItems(arrayOf("درست بود", "ترتیب صفحه‌ها برعکس شد", "پشت برگه‌ها سر و ته (وارونه) شد", "هر دو مشکل بود")) { _, r ->
+            .setTitle(AppLang.t("نتیجهٔ چاپ دورو چطور بود؟", "How was the duplex print result?"))
+            .setMessage(AppLang.t("پاسخ شما ذخیره می‌شود تا دفعهٔ بعد برای همین چاپگر خودکار درست انتخاب شود.", "Your answer is saved so next time the right option is chosen automatically for this printer."))
+            .setItems(arrayOf(AppLang.t("درست بود", "It was correct"), AppLang.t("ترتیب صفحه‌ها برعکس شد", "The page order was reversed"), AppLang.t("پشت برگه‌ها سر و ته (وارونه) شد", "The backs of the sheets were upside down"), AppLang.t("هر دو مشکل بود", "Both problems"))) { _, r ->
                 var rev = which % 2 == 0
                 var short = which >= 2
                 if (r == 1 || r == 3) rev = !rev
                 if (r == 2 || r == 3) short = !short
                 saveDuplexChoice(activity, (if (short) 2 else 0) + (if (rev) 0 else 1))
-                Toast.makeText(activity, "ذخیره شد؛ دفعهٔ بعد خودکار اعمال می‌شود", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("ذخیره شد؛ دفعهٔ بعد خودکار اعمال می‌شود", "Saved; it will be applied automatically next time"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("بی‌خیال", null)
+            .setNegativeButton(AppLang.t("بی‌خیال", "Never mind"), null)
             .show()
     }
 
@@ -361,9 +362,9 @@ object PrintHelper {
         s1.vectorPassThrough = false
         s1.duplex = DuplexChoice.NONE
         val src1 = try { makeSrc() } catch (e: Exception) {
-            Toast.makeText(activity, e.message ?: "منبع چاپ آماده نشد", Toast.LENGTH_LONG).show(); return
+            Toast.makeText(activity, e.message ?: AppLang.t("منبع چاپ آماده نشد", "The print source wasn't ready"), Toast.LENGTH_LONG).show(); return
         }
-        printSource(activity, src1, s1, "$title (مرحلهٔ ۱: صفحه‌های فرد)", isPhoto, makeSrc) {
+        printSource(activity, src1, s1, AppLang.t("$title (مرحلهٔ ۱: صفحه‌های فرد)", "$title (step 1: odd pages)"), isPhoto, makeSrc) {
             if (activity.isFinishing || activity.isDestroyed) return@printSource
             fun step2(which: Int) {
                 val s2 = s.copy()
@@ -373,28 +374,28 @@ object PrintHelper {
                 s2.duplex = DuplexChoice.NONE
                 if (which >= 2) s2.rotateDeg = (((s.rotateDeg % 360) + 360) % 360 + 180) % 360
                 try {
-                    printSource(activity, makeSrc(), s2, "$title (مرحلهٔ ۲: صفحه‌های زوج)", isPhoto, makeSrc) { askDuplexFeedback(activity, which) }
+                    printSource(activity, makeSrc(), s2, AppLang.t("$title (مرحلهٔ ۲: صفحه‌های زوج)", "$title (step 2: even pages)"), isPhoto, makeSrc) { askDuplexFeedback(activity, which) }
                 } catch (e: Exception) {
                     PrintLog.e(activity, "manualDuplex", e, null, s)
-                    Toast.makeText(activity, e.message ?: "چاپ ممکن نشد", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, e.message ?: AppLang.t("چاپ ممکن نشد", "Printing wasn't possible"), Toast.LENGTH_LONG).show()
                 }
             }
             fun chooser() {
                 AlertDialog.Builder(activity)
-                    .setTitle("مرحلهٔ ۲ از ۲ — صفحه‌های زوج")
-                    .setMessage("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید.")
+                    .setTitle(AppLang.t("مرحلهٔ ۲ از ۲ — صفحه‌های زوج", "Step 2 of 2 — even pages"))
+                    .setMessage(AppLang.t("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید.", "When printing the odd pages is finished, take this stack of sheets, flip it and put it back in the printer tray. Then choose the binding type."))
                     .setItems(DUPLEX_ITEMS) { _, which -> step2(which) }
-                    .setNegativeButton("انصراف", null)
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .show()
             }
             val saved = savedDuplexChoice(activity)
             if (saved in 0..3) {
                 AlertDialog.Builder(activity)
-                    .setTitle("مرحلهٔ ۲ از ۲ — صفحه‌های زوج")
-                    .setMessage("برگه‌ها را برگردانید و دوباره در سینی بگذارید.\n\nبر اساس تجربهٔ دفعهٔ قبل با این چاپگر: ${DUPLEX_ITEMS[saved]}")
-                    .setPositiveButton("ادامه با همین") { _, _ -> step2(saved) }
-                    .setNeutralButton("تغییر") { _, _ -> chooser() }
-                    .setNegativeButton("انصراف", null)
+                    .setTitle(AppLang.t("مرحلهٔ ۲ از ۲ — صفحه‌های زوج", "Step 2 of 2 — even pages"))
+                    .setMessage(AppLang.t("برگه‌ها را برگردانید و دوباره در سینی بگذارید.\n\nبر اساس تجربهٔ دفعهٔ قبل با این چاپگر: ${DUPLEX_ITEMS[saved]}", "Flip the sheets and put them back in the tray.\n\nBased on your experience last time with this printer: ${DUPLEX_ITEMS[saved]}"))
+                    .setPositiveButton(AppLang.t("ادامه با همین", "Continue with this")) { _, _ -> step2(saved) }
+                    .setNeutralButton(AppLang.t("تغییر", "Change")) { _, _ -> chooser() }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .show()
             } else {
                 chooser()
@@ -408,7 +409,7 @@ object PrintHelper {
     fun printWeb(activity: Activity, urlIn: String, s: PrintSettings, title: String): Boolean {
         var url = urlIn.trim()
         if (url.isEmpty()) {
-            Toast.makeText(activity, "نشانی صفحه را وارد کنید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("نشانی صفحه را وارد کنید", "Enter the page address"), Toast.LENGTH_SHORT).show()
             return false
         }
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
@@ -418,7 +419,7 @@ object PrintHelper {
             webHolder = wv
             wv.settings.javaScriptEnabled = true
             wv.settings.domStorageEnabled = true
-            Toast.makeText(activity, "در حال بارگذاری صفحه…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppLang.t("در حال بارگذاری صفحه…", "Loading the page…"), Toast.LENGTH_SHORT).show()
             var printed = false
             wv.webViewClient = object : android.webkit.WebViewClient() {
                 override fun onPageFinished(view: android.webkit.WebView, u: String?) {
@@ -428,10 +429,10 @@ object PrintHelper {
                         val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
                         val job = pm.print(title, view.createPrintDocumentAdapter(title), attributes2D(s, 0.7f))
                         PrintJobTracker.track(job, title, PrintKind.D2) { act -> printWeb(act, finalUrl, s, title) }
-                        PrintStore.addHistory(activity, title, PrintKind.D2, "صفحهٔ وب · ${s.paper.title}")
+                        PrintStore.addHistory(activity, title, PrintKind.D2, AppLang.t("صفحهٔ وب · ${s.paper.title}", "Web page · ${s.paper.title}"))
                     } catch (e: Exception) {
                         PrintLog.e(activity, "printWeb", e, null, s)
-                        Toast.makeText(activity, "چاپ صفحهٔ وب شروع نشد: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, AppLang.t("چاپ صفحهٔ وب شروع نشد: ${e.message}", "Printing the web page didn't start: ${e.message}"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -439,7 +440,7 @@ object PrintHelper {
             true
         } catch (e: Exception) {
             PrintLog.e(activity, "printWeb", e, null, s)
-            Toast.makeText(activity, "صفحهٔ وب باز نشد", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, AppLang.t("صفحهٔ وب باز نشد", "The web page couldn't be opened"), Toast.LENGTH_LONG).show()
             false
         }
     }
@@ -447,12 +448,12 @@ object PrintHelper {
     // ---------------- ذخیره به PDF ----------------
 
     fun exportPdf(ctx: Context, r: SheetRenderer, attrs: PrintAttributes, out: File): Int {
-        val ms = attrs.mediaSize ?: throw IllegalStateException("اندازهٔ کاغذ نامشخص")
+        val ms = attrs.mediaSize ?: throw IllegalStateException(AppLang.t("اندازهٔ کاغذ نامشخص", "Paper size unknown"))
         val pw = ms.widthMils * 72f / 1000f
         val ph = ms.heightMils * 72f / 1000f
         r.prepare(pw, ph)
         val n = r.sheetCount
-        if (n <= 0) throw IllegalStateException("صفحه‌ای برای ذخیره نیست")
+        if (n <= 0) throw IllegalStateException(AppLang.t("صفحه‌ای برای ذخیره نیست", "There is no page to save"))
         val doc = PrintedPdfDocument(ctx, attrs)
         try {
             for (i in 0 until n) {

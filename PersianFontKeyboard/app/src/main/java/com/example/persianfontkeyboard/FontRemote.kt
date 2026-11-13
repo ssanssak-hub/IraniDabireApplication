@@ -58,7 +58,7 @@ object FontRemote {
                 Log.w(TAG, "catalog failed for $base: ${e.message}")
             }
         }
-        throw FetchException("اتصال به مخزن فونت‌ها برقرار نشد. اینترنت خود را بررسی کنید.", last)
+        throw FetchException(AppLang.t("اتصال به مخزن فونت‌ها برقرار نشد. اینترنت خود را بررسی کنید.", "Couldn't connect to the fonts repository. Check your internet."), last)
     }
 
     private fun fetchFrom(base: String): List<RemoteFont> {
@@ -150,10 +150,10 @@ object FontRemote {
                     onProgress(done, if (total > 0L) total else font.size)
                 }
                 if (!FontMeta.looksLikeFont(bytes)) {
-                    throw FetchException("فایل دریافتی فونت معتبر نیست")
+                    throw FetchException(AppLang.t("فایل دریافتی فونت معتبر نیست", "The received font file isn't valid"))
                 }
                 if (font.sha256.isNotEmpty() && !FontMeta.sha256(bytes).equals(font.sha256, ignoreCase = true)) {
-                    throw FetchException("چک‌سام فایل با فهرست مخزن نمی‌خواند؛ شاید مخزن همین حالا در حال به‌روزرسانی است. کمی بعد دوباره تلاش کنید.")
+                    throw FetchException(AppLang.t("چک‌سام فایل با فهرست مخزن نمی‌خواند؛ شاید مخزن همین حالا در حال به‌روزرسانی است. کمی بعد دوباره تلاش کنید.", "The file checksum doesn't match the repository list; the repository may be updating right now. Try again a little later."))
                 }
                 return bytes
             } catch (e: Exception) {
@@ -161,7 +161,7 @@ object FontRemote {
                 Log.w(TAG, "download failed from $base: ${e.message}")
             }
         }
-        throw FetchException(last?.message ?: "دانلود ناموفق بود", last)
+        throw FetchException(last?.message ?: AppLang.t("دانلود ناموفق بود", "The download failed"), last)
     }
 
     // ---------------------------------------------------------------- HTTP
@@ -185,9 +185,9 @@ object FontRemote {
             conn.setRequestProperty("User-Agent", "DabireIrani-App")
             conn.setRequestProperty("Cache-Control", "no-cache")
             val code = conn.responseCode
-            if (code != 200) throw FetchException("پاسخ سرور: $code")
+            if (code != 200) throw FetchException(AppLang.t("پاسخ سرور: $code", "Server response: $code"))
             val total = conn.contentLengthLong
-            if (total > maxBytes) throw FetchException("حجم فایل بیش از حد مجاز است")
+            if (total > maxBytes) throw FetchException(AppLang.t("حجم فایل بیش از حد مجاز است", "The file is larger than allowed"))
             val initial = if (total in 1L..maxBytes) total.toInt() else 64 * 1024
             val out = ByteArrayOutputStream(initial)
             conn.inputStream.use { input ->
@@ -197,7 +197,7 @@ object FontRemote {
                     val n = input.read(buf)
                     if (n < 0) break
                     done += n
-                    if (done > maxBytes) throw FetchException("حجم فایل بیش از حد مجاز است")
+                    if (done > maxBytes) throw FetchException(AppLang.t("حجم فایل بیش از حد مجاز است", "The file is larger than allowed"))
                     out.write(buf, 0, n)
                     if (onProgress != null) onProgress(done, total)
                 }

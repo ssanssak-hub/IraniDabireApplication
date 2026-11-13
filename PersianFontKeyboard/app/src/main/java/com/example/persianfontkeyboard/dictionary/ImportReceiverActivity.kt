@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * گیرندهٔ «باز کردن با…» و «اشتراک‌گذاری»: فایل JSON/CSV دیکشنری که از اپ دیگر (یا از دوستان) می‌رسد
@@ -32,7 +33,7 @@ class ImportReceiverActivity : Activity() {
             intent.data
         }
         if (uri == null) {
-            Toast.makeText(this, "فایلی دریافت نشد.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("فایلی دریافت نشد.", "No file was received."), Toast.LENGTH_LONG).show()
         } else {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)

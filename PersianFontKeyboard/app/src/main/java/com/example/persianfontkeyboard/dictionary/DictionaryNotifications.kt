@@ -19,6 +19,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
+import com.example.persianfontkeyboard.AppLang
 
 /** اعلان‌های فرهنگ واژگان: نتیجهٔ بررسی واژه/دیکشنری شما، دیکشنری جدید و نسخهٔ تازهٔ دیکشنری‌های دانلودشده. */
 object DictionaryNotifications {
@@ -46,7 +47,7 @@ object DictionaryNotifications {
     fun ensureChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             c.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "فرهنگ واژگان", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL, AppLang.t("فرهنگ واژگان", "Dictionary"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }
@@ -107,14 +108,14 @@ class DictionaryNotifyWorker(ctx: Context, params: WorkerParameters) : Worker(ct
         p.edit().putStringSet("seen_dicts", seenNow).apply()
         if (fresh.isNotEmpty()) {
             DictionaryNotifications.notify(
-                c, 7101, "دیکشنری جدید در فرهنگ واژگان",
+                c, 7101, AppLang.t("دیکشنری جدید در فرهنگ واژگان", "A new dictionary in the Dictionary"),
                 fresh.joinToString("، ") { it.name }
             )
         }
         if (updated.isNotEmpty()) {
             DictionaryNotifications.notify(
-                c, 7102, "به‌روزرسانی دیکشنری",
-                "نسخهٔ تازه برای: " + updated.joinToString("، ") { it.name }
+                c, 7102, AppLang.t("به‌روزرسانی دیکشنری", "Dictionary update"),
+                AppLang.t("نسخهٔ تازه برای: ", "New version for: ") + updated.joinToString("، ") { it.name }
             )
         }
 
@@ -130,8 +131,8 @@ class DictionaryNotifyWorker(ctx: Context, params: WorkerParameters) : Worker(ct
         if (old != null) {
             val approved = now.count { (id, s) -> s == "approved" && old[id] == "pending" }
             val rejected = now.count { (id, s) -> s == "rejected" && old[id] == "pending" }
-            if (approved > 0) DictionaryNotifications.notify(c, 7103, "واژهٔ شما تأیید شد", "$approved واژه از ارسال‌های شما تأیید شد.")
-            if (rejected > 0) DictionaryNotifications.notify(c, 7104, "واژهٔ شما رد شد", "$rejected واژه رد شد؛ دلیل را در «ارسال‌های من» ببینید.")
+            if (approved > 0) DictionaryNotifications.notify(c, 7103, AppLang.t("واژهٔ شما تأیید شد", "Your word was approved"), AppLang.t("$approved واژه از ارسال‌های شما تأیید شد.", "$approved words of your submissions were approved."))
+            if (rejected > 0) DictionaryNotifications.notify(c, 7104, AppLang.t("واژهٔ شما رد شد", "Your word was rejected"), AppLang.t("$rejected واژه رد شد؛ دلیل را در «ارسال‌های من» ببینید.", "$rejected words were rejected; see the reason in “My submissions”."))
         }
         p.edit().putString(key, now.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
 
@@ -143,8 +144,8 @@ class DictionaryNotifyWorker(ctx: Context, params: WorkerParameters) : Worker(ct
             if (prev == "pending" && st.first != "pending") {
                 DictionaryNotifications.notify(
                     c, 7105 + (rid.hashCode() and 0xFF),
-                    if (st.first == "approved") "دیکشنری شما منتشر شد" else "دیکشنری شما رد شد",
-                    if (st.first == "approved") "دیکشنری شما اکنون برای همه قابل دانلود است." else st.second.ifBlank { "دلیلی ثبت نشده است." }
+                    if (st.first == "approved") AppLang.t("دیکشنری شما منتشر شد", "Your dictionary was published") else AppLang.t("دیکشنری شما رد شد", "Your dictionary was rejected"),
+                    if (st.first == "approved") AppLang.t("دیکشنری شما اکنون برای همه قابل دانلود است.", "Your dictionary can now be downloaded by everyone.") else st.second.ifBlank { AppLang.t("دلیلی ثبت نشده است.", "No reason was recorded.") }
                 )
             }
             p.edit().putString(k, st.first).apply()

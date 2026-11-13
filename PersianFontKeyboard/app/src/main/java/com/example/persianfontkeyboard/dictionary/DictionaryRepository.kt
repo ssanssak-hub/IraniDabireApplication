@@ -16,6 +16,7 @@ import java.util.UUID
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.example.persianfontkeyboard.AppLang
 
 enum class ImportMode { NEW, MERGE, REPLACE }
 
@@ -92,7 +93,7 @@ class DictionaryRepository private constructor(private val app: Context) {
          *         اگر واج‌نویسی نداشتند، فقط همین فیلدشان پر می‌شود.
          * بذردهی فقط واژه‌های «نبوده» را می‌افزاید؛ پس ضبط صدا یا ویرایش کاربر روی واژه‌های رسمیِ قبلی پاک نمی‌شود.
          */
-        private const val SEED_VERSION = 7
+        private const val SEED_VERSION = 8
 
         /** شناسهٔ واژه‌های رسمی که از فهرست برداشته شده‌اند و باید از دیتابیس هم بروند. */
         private val RETIRED_OFFICIAL_IDS = listOf("official:CHORASMIAN:sʾl")
@@ -157,8 +158,17 @@ class DictionaryRepository private constructor(private val app: Context) {
                             val existing = wordDao.byId(wordId)
                             if (existing != null) {
                                 // قبلاً ریخته شده؛ فقط اگر واج‌نویسی نداشت همان را می‌افزاییم (بقیهٔ فیلدها و صدا دست‌نخورده)
-                                if (cw.phonemic.isNotBlank() && existing.phonemic.isBlank()) {
-                                    list.add(existing.copy(phonemic = cw.phonemic, updatedAt = now).reindexed())
+                                val en = CommonWordsEnglish.of(cw.meaning)
+                                val needPhonemic = cw.phonemic.isNotBlank() && existing.phonemic.isBlank()
+                                val needEnglish = en.isNotBlank() && existing.english.isBlank()
+                                if (needPhonemic || needEnglish) {
+                                    list.add(
+                                        existing.copy(
+                                            phonemic = if (needPhonemic) cw.phonemic else existing.phonemic,
+                                            english = if (needEnglish) en else existing.english,
+                                            updatedAt = now
+                                        ).reindexed()
+                                    )
                                 }
                                 continue
                             }
@@ -168,6 +178,7 @@ class DictionaryRepository private constructor(private val app: Context) {
                                     dictionaryId = OFFICIAL_ID,
                                     term = glyph,
                                     farsi = cw.meaning,
+                                    english = CommonWordsEnglish.of(cw.meaning),
                                     phonetic = cw.latin,
                                     phonemic = cw.phonemic,
                                     // ۱۰۰ واژهٔ پهلوی در هر چهار دبیره واژهٔ پارسی میانه‌اند
@@ -355,7 +366,7 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     // ---- متن خروجی (برای اشتراک‌گذاری بدون فایل انتخابی)
     suspend fun jsonText(dictId: String): String = withContext(Dispatchers.IO) {
-        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))
         val words0 = wordDao.allIn(dictId)
         // زبان و خطِ درست از روی واژه‌ها؛ واژه‌های بی‌زبان/بی‌خط از دیکشنری پر می‌شوند
         val d = DictionaryIdentity.effective(d0, words0)
@@ -437,8 +448,8 @@ class DictionaryRepository private constructor(private val app: Context) {
             dictDao.upsert(
                 DictionaryEntity(
                     id = CACHE_ID,
-                    name = "واژگان جامعه (کش آنلاین)",
-                    description = "واژه‌های تأییدشده‌ای که از فضای آنلاین دریافت شده‌اند",
+                    name = AppLang.t("واژگان جامعه (کش آنلاین)", "Community words (online cache)"),
+                    description = AppLang.t("واژه‌های تأییدشده‌ای که از فضای آنلاین دریافت شده‌اند", "Approved words received from the online space"),
                     language = "multi",
                     kind = DictKind.CACHE
                 )
@@ -460,7 +471,7 @@ class DictionaryRepository private constructor(private val app: Context) {
             dictDao.upsert(
                 DictionaryEntity(
                     id = DEFAULT_PERSONAL_ID,
-                    name = "دیکشنری شخصی من",
+                    name = AppLang.t("دیکشنری شخصی من", "My personal dictionary"),
                     language = "multi",
                     kind = DictKind.PERSONAL
                 )
@@ -538,7 +549,7 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     private fun readText(uri: Uri): String =
         app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-            ?: throw IllegalStateException("فایل خوانده نشد.")
+            ?: throw IllegalStateException(AppLang.t("فایل خوانده نشد.", "The file couldn't be read."))
 
     /** فایل را می‌خواند و اعتبارسنجی می‌کند؛ هنوز چیزی در دیتابیس نمی‌نویسد (پیش‌نمایش). */
     suspend fun parseImport(uri: Uri, fallbackName: String): ImportPreview {
@@ -547,7 +558,7 @@ class DictionaryRepository private constructor(private val app: Context) {
                 if (DictionarySqlite.looksLikeSqlite(app, uri)) DictionarySqlite.read(app, uri)
                 else DictionaryJson.parse(readText(uri))
             } catch (e: Exception) {
-                throw IllegalArgumentException("فایل دیکشنری معتبر نیست (JSON، CSV یا SQLite).")
+                throw IllegalArgumentException(AppLang.t("فایل دیکشنری معتبر نیست (JSON، CSV یا SQLite).", "The dictionary file isn't valid (JSON, CSV or SQLite)."))
             }
         }
         return buildPreview(file, fallbackName)
@@ -649,7 +660,7 @@ class DictionaryRepository private constructor(private val app: Context) {
                 p.existing.copy(customFields = CustomFieldsJson.fieldsToJson(allFields))
             }
             else -> {
-                val name = if (p.existing != null) "${p.name} (۲)" else p.name
+                val name = if (p.existing != null) AppLang.t("${p.name} (۲)", "${p.name} (2)") else p.name
                 DictionaryEntity(
                     id = UUID.randomUUID().toString(),
                     name = name,
@@ -676,7 +687,7 @@ class DictionaryRepository private constructor(private val app: Context) {
     }
 
     suspend fun exportJson(dictId: String, uri: Uri): Int = withContext(Dispatchers.IO) {
-        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))
         val words0 = wordDao.allIn(dictId)
         val d = DictionaryIdentity.effective(d0, words0)
         val words = DictionaryIdentity.fillBlanks(words0, d)
@@ -699,7 +710,7 @@ class DictionaryRepository private constructor(private val app: Context) {
         )
         val bytes = DictionaryJson.toJson(file).toByteArray(Charsets.UTF_8)
         app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-            ?: throw IllegalStateException("فایل نوشته نشد.")
+            ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
         words.size
     }
 
@@ -707,13 +718,13 @@ class DictionaryRepository private constructor(private val app: Context) {
         val words = wordDao.allIn(dictId)
         val bytes = ("\uFEFF" + DictionaryCsv.toCsv(words)).toByteArray(Charsets.UTF_8)
         app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-            ?: throw IllegalStateException("فایل نوشته نشد.")
+            ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
         words.size
     }
 
     /** خروجی SQLite (یک فایل .sqlite با جدول‌های dictionary و words) در یک فایل محلی. */
     suspend fun exportSqliteFile(dictId: String, target: java.io.File): Int = withContext(Dispatchers.IO) {
-        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val d0 = dictDao.byId(dictId) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))
         val words0 = wordDao.allIn(dictId)
         val d = DictionaryIdentity.effective(d0, words0)
         val words = DictionaryIdentity.fillBlanks(words0, d)
@@ -726,7 +737,7 @@ class DictionaryRepository private constructor(private val app: Context) {
         try {
             val n = exportSqliteFile(dictId, tmp)
             app.contentResolver.openOutputStream(uri, "wt")?.use { o -> tmp.inputStream().use { it.copyTo(o) } }
-                ?: throw IllegalStateException("فایل نوشته نشد.")
+                ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
             n
         } finally {
             tmp.delete()
@@ -737,7 +748,7 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     /** نصب (یا به‌روزرسانی) یک دیکشنری دانلودشده؛ با شناسهٔ ثابت dl_<remoteId> جایگزین می‌شود. */
     suspend fun installDownloaded(p: ImportPreview, remote: RemoteDictionary): Int {
-        if (p.words.isEmpty()) throw IllegalStateException("فایل دانلودشده واژهٔ معتبری نداشت.")
+        if (p.words.isEmpty()) throw IllegalStateException(AppLang.t("فایل دانلودشده واژهٔ معتبری نداشت.", "The downloaded file had no valid word."))
         val id = DownloadRegistry.localId(remote.id)
         val now = System.currentTimeMillis()
         wordDao.deleteByDictionary(id)
@@ -787,7 +798,7 @@ class DictionaryRepository private constructor(private val app: Context) {
 
     /** نسخهٔ کپیِ قابل‌ویرایش از هر دیکشنری (حتی رسمی/دانلودشده)، با کپی مستقل فایل‌های صوتی. */
     suspend fun duplicateDictionary(id: String, newName: String): DictionaryEntity = withContext(Dispatchers.IO) {
-        val src = dictDao.byId(id) ?: throw IllegalStateException("دیکشنری پیدا نشد.")
+        val src = dictDao.byId(id) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))
         val now = System.currentTimeMillis()
         val copy = src.copy(
             id = UUID.randomUUID().toString(), name = newName, kind = DictKind.PERSONAL,
@@ -948,10 +959,10 @@ class DictionaryRepository private constructor(private val app: Context) {
      */
     suspend fun mergeDictionaries(sourceId: String, targetId: String, deleteSource: Boolean): MergeResult =
         withContext(Dispatchers.IO) {
-            if (sourceId == targetId) throw IllegalArgumentException("دو دیکشنری باید متفاوت باشند.")
-            val src = dictDao.byId(sourceId) ?: throw IllegalStateException("دیکشنری مبدأ پیدا نشد.")
-            val dst = dictDao.byId(targetId) ?: throw IllegalStateException("دیکشنری مقصد پیدا نشد.")
-            if (!dst.canEdit()) throw IllegalStateException("دیکشنری مقصد باید شخصی یا واردشده (قابل‌ویرایش) باشد.")
+            if (sourceId == targetId) throw IllegalArgumentException(AppLang.t("دو دیکشنری باید متفاوت باشند.", "The two dictionaries must be different."))
+            val src = dictDao.byId(sourceId) ?: throw IllegalStateException(AppLang.t("دیکشنری مبدأ پیدا نشد.", "The source dictionary wasn't found."))
+            val dst = dictDao.byId(targetId) ?: throw IllegalStateException(AppLang.t("دیکشنری مقصد پیدا نشد.", "The target dictionary wasn't found."))
+            if (!dst.canEdit()) throw IllegalStateException(AppLang.t("دیکشنری مقصد باید شخصی یا واردشده (قابل‌ویرایش) باشد.", "The target dictionary must be personal or imported (editable)."))
             val now = System.currentTimeMillis()
             val targetByKey = LinkedHashMap<String, WordEntity>()
             for (w in wordDao.allIn(targetId)) if (w.termKey.isNotEmpty()) targetByKey.putIfAbsent(dupKey(w), w)

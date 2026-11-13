@@ -20,6 +20,7 @@ import kotlin.random.Random
 
 /** تبدیل عدد به رقم فارسی برای نمایش تعداد قلم‌ها و پس‌زمینه‌ها. */
 internal fun faCount(n: Int): String {
+    if (AppLang.isEnglish) return n.toString()
     val fa = "۰۱۲۳۴۵۶۷۸۹"
     return n.toString().map { if (it in '0'..'9') fa[it - '0'] else it }.joinToString("")
 }
@@ -42,28 +43,28 @@ object FreeDesignPensPro {
     private class Spec(val key: String, val title: String, val kind: PenKind, val color: Long)
 
     private val specs = listOf(
-        Spec("wet_ink", "مرکب مرطوب", PenKind.PRO_WET_INK, 0xFF1A237E),
-        Spec("gouache", "گواش مات", PenKind.PRO_GOUACHE, 0xFFD84315),
-        Spec("pastel", "پاستل روغنی", PenKind.PRO_PASTEL, 0xFF7E57C2),
-        Spec("metal_foil", "ورق فلزی", PenKind.PRO_METAL_FOIL, 0xFFFFB300),
-        Spec("light_paint", "نورنگاری", PenKind.PRO_LIGHT_PAINT, 0xFF40C4FF),
-        Spec("wood_burn", "چوب‌سوز", PenKind.PRO_WOOD_BURN, 0xFF8D6E63),
-        Spec("frost_etch", "یخ‌زدگی شیشه", PenKind.PRO_FROST_ETCH, 0xFFB3E5FC),
-        Spec("satin_stitch", "گلدوزی ساتن", PenKind.PRO_SATIN_STITCH, 0xFFC2185B),
-        Spec("gas_neon", "لولهٔ گاز نئون", PenKind.PRO_GAS_NEON, 0xFFFF4081),
-        Spec("sequin", "پولک", PenKind.PRO_SEQUIN, 0xFF00BFA5),
-        Spec("dewdrop", "شبنم", PenKind.PRO_DEWDROP, 0xFF80DEEA),
-        Spec("laser_etch", "حکاکی لیزری", PenKind.PRO_LASER_ETCH, 0xFFFF1744),
-        Spec("ink_bleed", "جوهر نفوذی", PenKind.PRO_INK_BLEED, 0xFF283593),
-        Spec("sand_art", "شن‌نگاری", PenKind.PRO_SAND_ART, 0xFFFFA726),
-        Spec("fiber_optic", "فیبر نوری", PenKind.PRO_FIBER_OPTIC, 0xFF69F0AE)
+        Spec("wet_ink", AppLang.t("مرکب مرطوب", "Wet ink"), PenKind.PRO_WET_INK, 0xFF1A237E),
+        Spec("gouache", AppLang.t("گواش مات", "Matte gouache"), PenKind.PRO_GOUACHE, 0xFFD84315),
+        Spec("pastel", AppLang.t("پاستل روغنی", "Oil pastel"), PenKind.PRO_PASTEL, 0xFF7E57C2),
+        Spec("metal_foil", AppLang.t("ورق فلزی", "Metal foil"), PenKind.PRO_METAL_FOIL, 0xFFFFB300),
+        Spec("light_paint", AppLang.t("نورنگاری", "Holography"), PenKind.PRO_LIGHT_PAINT, 0xFF40C4FF),
+        Spec("wood_burn", AppLang.t("چوب‌سوز", "Pyrography"), PenKind.PRO_WOOD_BURN, 0xFF8D6E63),
+        Spec("frost_etch", AppLang.t("یخ‌زدگی شیشه", "Frosted glass"), PenKind.PRO_FROST_ETCH, 0xFFB3E5FC),
+        Spec("satin_stitch", AppLang.t("گلدوزی ساتن", "Satin embroidery"), PenKind.PRO_SATIN_STITCH, 0xFFC2185B),
+        Spec("gas_neon", AppLang.t("لولهٔ گاز نئون", "Neon gas tube"), PenKind.PRO_GAS_NEON, 0xFFFF4081),
+        Spec("sequin", AppLang.t("پولک", "Sequin"), PenKind.PRO_SEQUIN, 0xFF00BFA5),
+        Spec("dewdrop", AppLang.t("شبنم", "Dew"), PenKind.PRO_DEWDROP, 0xFF80DEEA),
+        Spec("laser_etch", AppLang.t("حکاکی لیزری", "Laser engraving"), PenKind.PRO_LASER_ETCH, 0xFFFF1744),
+        Spec("ink_bleed", AppLang.t("جوهر نفوذی", "Penetrating ink"), PenKind.PRO_INK_BLEED, 0xFF283593),
+        Spec("sand_art", AppLang.t("شن‌نگاری", "Sand art"), PenKind.PRO_SAND_ART, 0xFFFFA726),
+        Spec("fiber_optic", AppLang.t("فیبر نوری", "Optical fiber"), PenKind.PRO_FIBER_OPTIC, 0xFF69F0AE)
     )
 
     /** مدخل‌های کاتالوگ: ۱۵ قلم ثابت + ۱۵ قلم متحرک. */
     val pens: List<DesignPen> = specs.flatMap {
         listOf(
             DesignPen("pro_${it.key}", it.title, it.kind, it.color.toInt()),
-            DesignPen("anim_pro_${it.key}", "متحرک: ${it.title}", it.kind, it.color.toInt())
+            DesignPen("anim_pro_${it.key}", AppLang.t("متحرک: ${it.title}", "Animated: ${it.title}"), it.kind, it.color.toInt())
         )
     }
 

@@ -26,6 +26,7 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.LanguageCatalog
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «بازی واژگان»: یک Activity با سه صفحه (شروع ← فهرست مرحله‌ها ← بازی) و یک ViewModel.
@@ -57,7 +58,7 @@ class WordGameActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setBackgroundColor(st.background)
         }
         val bar = LinearLayout(this).apply {
@@ -69,11 +70,11 @@ class WordGameActivity : AppCompatActivity() {
         bar.addView(ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setBackgroundResource(android.R.color.transparent)
-            contentDescription = "بازگشت"
+            contentDescription = AppLang.t("بازگشت", "Back")
             setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         }, LinearLayout.LayoutParams(st.dp(44), st.dp(44)))
         title = TextView(this).apply {
-            text = "بازی واژگان"
+            text = AppLang.t("بازی واژگان", "Word game")
             setTextColor(st.color(R.attr.appToolbarText))
             textSize = 14f
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -87,7 +88,7 @@ class WordGameActivity : AppCompatActivity() {
             minHeight = st.dp(44)
             minWidth = st.dp(44)
             gravity = Gravity.CENTER
-            contentDescription = "رتبه‌بندی بازیکنان"
+            contentDescription = AppLang.t("رتبه‌بندی بازیکنان", "Player leaderboard")
             setOnClickListener { GameLeaderboardDialog.show(this@WordGameActivity) }
         })
         bar.addView(TextView(this).apply {
@@ -97,11 +98,11 @@ class WordGameActivity : AppCompatActivity() {
             minHeight = st.dp(44)
             minWidth = st.dp(44)
             gravity = Gravity.CENTER
-            contentDescription = "آمار و دستاوردها"
+            contentDescription = AppLang.t("آمار و دستاوردها", "Stats and achievements")
             setOnClickListener { GameStatsDialog.show(this@WordGameActivity) }
         })
         bar.addView(TextView(this).apply {
-            text = "⚙ تنظیمات"
+            text = AppLang.t("⚙ تنظیمات", "⚙ Settings")
             setTextColor(st.color(R.attr.appToolbarText))
             textSize = 12.5f
             minHeight = st.dp(44)
@@ -146,9 +147,9 @@ class WordGameActivity : AppCompatActivity() {
         levels.view.visibility = if (s == GameScreen.LEVELS) View.VISIBLE else View.GONE
         play.view.visibility = if (s == GameScreen.PLAY) View.VISIBLE else View.GONE
         title.text = when (s) {
-            GameScreen.HUB -> "بازی واژگان"
-            GameScreen.LEVELS -> vm.levels.value.title.ifBlank { "بازی واژگان" }
-            GameScreen.PLAY -> "بازی واژگان · مرحله ${(vm.play.value?.index ?: 0) + 1}"
+            GameScreen.HUB -> AppLang.t("بازی واژگان", "Word game")
+            GameScreen.LEVELS -> vm.levels.value.title.ifBlank { AppLang.t("بازی واژگان", "Word game") }
+            GameScreen.PLAY -> AppLang.t("بازی واژگان · مرحله ${(vm.play.value?.index ?: 0) + 1}", "Word game · Level ${(vm.play.value?.index ?: 0) + 1}")
         }
         if (s == GameScreen.PLAY) play.view.scrollTo(0, 0)
     }
@@ -161,15 +162,15 @@ class WordGameActivity : AppCompatActivity() {
     private fun onEvent(e: GameEvent) {
         when (e) {
             is GameEvent.Wrong -> {
-                play.message("نادرست؛ دوباره امتحان کنید", st.red)
+                play.message(AppLang.t("نادرست؛ دوباره امتحان کنید", "Wrong; try again"), st.red)
                 play.shake()
                 play.flashWrong(e.ids)
                 buzz(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
             }
-            GameEvent.Incomplete -> play.message("همهٔ حرف‌ها را به‌ترتیب وصل کنید", st.secondary)
-            GameEvent.HintNothing -> play.message("اکنون راهنمایی لازم نیست", st.secondary)
+            GameEvent.Incomplete -> play.message(AppLang.t("همهٔ حرف‌ها را به‌ترتیب وصل کنید", "Connect all the letters in order"), st.secondary)
+            GameEvent.HintNothing -> play.message(AppLang.t("اکنون راهنمایی لازم نیست", "No hint is needed right now"), st.secondary)
             is GameEvent.Solved -> {
-                play.message("درست! ✓", st.green)
+                play.message(AppLang.t("درست! ✓", "Correct! ✓"), st.green)
                 play.celebrate(vm.play.value?.chosen.orEmpty())
                 if (GameSettings.effects(this)) {
                     val n = if (e.result.score.stars >= 3 || e.result.levelUp || e.result.newAchievements.isNotEmpty()) 110 else 60

@@ -23,9 +23,9 @@ data class PhoneFont(
  *  3) فونت‌های سیستم گوشی (/system/fonts) که همیشه قابل خواندن‌اند.
  */
 object PhoneFonts {
-    const val GROUP_CHOSEN = "پوشهٔ انتخاب‌شده"
-    const val GROUP_STORAGE = "پوشهٔ Fonts حافظهٔ گوشی"
-    const val GROUP_SYSTEM = "فونت‌های سیستم گوشی"
+    const val GROUP_CHOSEN = AppLang.t("پوشهٔ انتخاب‌شده", "Chosen folder")
+    const val GROUP_STORAGE = AppLang.t("پوشهٔ Fonts حافظهٔ گوشی", "The phone's Fonts folder")
+    const val GROUP_SYSTEM = AppLang.t("فونت‌های سیستم گوشی", "Phone system fonts")
 
     private const val PREFS = "font_prefs"
     private const val KEY_TREE = "phone_fonts_tree_uri"
@@ -133,7 +133,7 @@ object PhoneFonts {
     fun importFont(context: Context, font: PhoneFont): FontManager.ImportResult {
         val f = font.file
         if (f != null) return FontManager.importFont(context, f)
-        val u = font.uri ?: return FontManager.ImportResult.Failure("فایل پیدا نشد")
+        val u = font.uri ?: return FontManager.ImportResult.Failure(AppLang.t("فایل پیدا نشد", "File not found"))
         return FontManager.importFont(context, u)
     }
 }

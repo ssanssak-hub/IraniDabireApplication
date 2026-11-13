@@ -256,8 +256,8 @@ class ShortcutBar @JvmOverloads constructor(
             val keys = items.map { item -> makeKey(item) { onClick(item) } }
             val moreItem = ShortcutsManager.Shortcut(
                 key = "more",
-                label = "همهٔ میانبرها",
-                caption = "بیشتر",
+                label = AppLang.t("همهٔ میانبرها", "All shortcuts"),
+                caption = AppLang.t("بیشتر", "More"),
                 glyph = null,
                 glyphSp = 0f,
                 iconRes = R.drawable.ic_sc_more,
@@ -331,9 +331,9 @@ class ShortcutBar @JvmOverloads constructor(
             list.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         val created = AlertDialog.Builder(context)
-            .setTitle("میانبرها")
+            .setTitle(AppLang.t("میانبرها", "Shortcuts"))
             .setView(ScrollView(context).apply { addView(list) })
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
         dialog = created
         created.show()

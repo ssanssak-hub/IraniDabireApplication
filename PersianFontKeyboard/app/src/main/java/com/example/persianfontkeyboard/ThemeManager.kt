@@ -90,82 +90,82 @@ object ThemeManager {
     )
 
     val themes: List<AppTheme> = listOf(
-        AppTheme("classic", "کلاسیک (پیش‌فرض)", R.style.Theme_PersianFontKeyboard,
+        AppTheme("classic", AppLang.t("کلاسیک (پیش‌فرض)", "Classic (default)"), R.style.Theme_PersianFontKeyboard,
             intArrayOf(0xFFF4F5F9.toInt(), 0xFFFFFFFF.toInt(), 0xFF2E3A59.toInt(), 0xFF1565C0.toInt()),
             intArrayOf(0xFF111318.toInt(), 0xFF1E1E1E.toInt(), 0xFF20263A.toInt(), 0xFFB9C5FF.toInt())),
-        AppTheme("nord", "نُرد (Nord)", R.style.Theme_PersianFontKeyboard_Nord,
+        AppTheme("nord", AppLang.t("نُرد (Nord)", "Nord"), R.style.Theme_PersianFontKeyboard_Nord,
             intArrayOf(0xFFECEFF4.toInt(), 0xFFE5E9F0.toInt(), 0xFF5E81AC.toInt(), 0xFF5E81AC.toInt()),
             intArrayOf(0xFF2E3440.toInt(), 0xFF3B4252.toInt(), 0xFF434C5E.toInt(), 0xFF88C0D0.toInt())),
-        AppTheme("dracula", "دراکولا (Dracula)", R.style.Theme_PersianFontKeyboard_Dracula,
+        AppTheme("dracula", AppLang.t("دراکولا (Dracula)", "Dracula"), R.style.Theme_PersianFontKeyboard_Dracula,
             intArrayOf(0xFFF8F8F2.toInt(), 0xFFFFFFFF.toInt(), 0xFF6D4AB8.toInt(), 0xFF6D4AB8.toInt()),
             intArrayOf(0xFF282A36.toInt(), 0xFF343746.toInt(), 0xFF44475A.toInt(), 0xFFBD93F9.toInt())),
-        AppTheme("solarized", "سولاریزد (Solarized)", R.style.Theme_PersianFontKeyboard_Solarized,
+        AppTheme("solarized", AppLang.t("سولاریزد (Solarized)", "Solarized"), R.style.Theme_PersianFontKeyboard_Solarized,
             intArrayOf(0xFFFDF6E3.toInt(), 0xFFEEE8D5.toInt(), 0xFF268BD2.toInt(), 0xFF268BD2.toInt()),
             intArrayOf(0xFF002B36.toInt(), 0xFF073642.toInt(), 0xFF0A4A5A.toInt(), 0xFF2AA198.toInt())),
-        AppTheme("gruvbox", "گراوباکس (Gruvbox)", R.style.Theme_PersianFontKeyboard_Gruvbox,
+        AppTheme("gruvbox", AppLang.t("گراوباکس (Gruvbox)", "Gruvbox"), R.style.Theme_PersianFontKeyboard_Gruvbox,
             intArrayOf(0xFFFBF1C7.toInt(), 0xFFEBDBB2.toInt(), 0xFFAF3A03.toInt(), 0xFFAF3A03.toInt()),
             intArrayOf(0xFF282828.toInt(), 0xFF3C3836.toInt(), 0xFF504945.toInt(), 0xFFFABD2F.toInt())),
-        AppTheme("monokai", "مونوکای (Monokai)", R.style.Theme_PersianFontKeyboard_Monokai,
+        AppTheme("monokai", AppLang.t("مونوکای (Monokai)", "Monokai"), R.style.Theme_PersianFontKeyboard_Monokai,
             intArrayOf(0xFFFAFAF5.toInt(), 0xFFFFFFFF.toInt(), 0xFF4E7D00.toInt(), 0xFF4E7D00.toInt()),
             intArrayOf(0xFF272822.toInt(), 0xFF3E3D32.toInt(), 0xFF49483E.toInt(), 0xFFA6E22E.toInt())),
-        AppTheme("material", "متریال بنفش (Material You)", R.style.Theme_PersianFontKeyboard_Material,
+        AppTheme("material", AppLang.t("متریال بنفش (Material You)", "Material Purple (Material You)"), R.style.Theme_PersianFontKeyboard_Material,
             intArrayOf(0xFFFEF7FF.toInt(), 0xFFF3EDF7.toInt(), 0xFF6750A4.toInt(), 0xFF6750A4.toInt()),
             intArrayOf(0xFF141218.toInt(), 0xFF211F26.toInt(), 0xFF2B2930.toInt(), 0xFFD0BCFF.toInt())),
-        AppTheme("catppuccin", "کاتپوچین (Catppuccin)", R.style.Theme_PersianFontKeyboard_Catppuccin,
+        AppTheme("catppuccin", AppLang.t("کاتپوچین (Catppuccin)", "Catppuccin"), R.style.Theme_PersianFontKeyboard_Catppuccin,
             intArrayOf(0xFFEFF1F5.toInt(), 0xFFE6E9EF.toInt(), 0xFF8839EF.toInt(), 0xFF8839EF.toInt()),
             intArrayOf(0xFF1E1E2E.toInt(), 0xFF313244.toInt(), 0xFF45475A.toInt(), 0xFFCBA6F7.toInt())),
-        AppTheme("tokyonight", "توکیو شب (Tokyo Night)", R.style.Theme_PersianFontKeyboard_TokyoNight,
+        AppTheme("tokyonight", AppLang.t("توکیو شب (Tokyo Night)", "Tokyo Night"), R.style.Theme_PersianFontKeyboard_TokyoNight,
             intArrayOf(0xFFE1E2E7.toInt(), 0xFFD5D6DB.toInt(), 0xFF2E7DE9.toInt(), 0xFF2E7DE9.toInt()),
             intArrayOf(0xFF1A1B26.toInt(), 0xFF24283B.toInt(), 0xFF292E42.toInt(), 0xFF7AA2F7.toInt())),
-        AppTheme("github", "گیت‌هاب (GitHub)", R.style.Theme_PersianFontKeyboard_GitHub,
+        AppTheme("github", AppLang.t("گیت‌هاب (GitHub)", "GitHub"), R.style.Theme_PersianFontKeyboard_GitHub,
             intArrayOf(0xFFF6F8FA.toInt(), 0xFFFFFFFF.toInt(), 0xFF0969DA.toInt(), 0xFF0969DA.toInt()),
             intArrayOf(0xFF0D1117.toInt(), 0xFF161B22.toInt(), 0xFF21262D.toInt(), 0xFF58A6FF.toInt())),
-        AppTheme("onedark", "وان دارک (One Dark)", R.style.Theme_PersianFontKeyboard_OneDark,
+        AppTheme("onedark", AppLang.t("وان دارک (One Dark)", "One Dark"), R.style.Theme_PersianFontKeyboard_OneDark,
             intArrayOf(0xFFFAFAFA.toInt(), 0xFFF0F0F1.toInt(), 0xFF4078F2.toInt(), 0xFF4078F2.toInt()),
             intArrayOf(0xFF282C34.toInt(), 0xFF21252B.toInt(), 0xFF2C313A.toInt(), 0xFF61AFEF.toInt())),
-        AppTheme("rosepine", "رز پاین (Rosé Pine)", R.style.Theme_PersianFontKeyboard_RosePine,
+        AppTheme("rosepine", AppLang.t("رز پاین (Rosé Pine)", "Rosé Pine"), R.style.Theme_PersianFontKeyboard_RosePine,
             intArrayOf(0xFFFAF4ED.toInt(), 0xFFFFFAF3.toInt(), 0xFF7F6A9E.toInt(), 0xFF7F6A9E.toInt()),
             intArrayOf(0xFF191724.toInt(), 0xFF1F1D2E.toInt(), 0xFF26233A.toInt(), 0xFFC4A7E7.toInt())),
-        AppTheme("sunset", "غروب (Sunset)", R.style.Theme_PersianFontKeyboard_Sunset,
+        AppTheme("sunset", AppLang.t("غروب (Sunset)", "Sunset"), R.style.Theme_PersianFontKeyboard_Sunset,
             intArrayOf(0xFFFFF5EB.toInt(), 0xFFFFE8D1.toInt(), 0xFFD9481F.toInt(), 0xFFD9481F.toInt()),
             intArrayOf(0xFF1F1410.toInt(), 0xFF2E1D16.toInt(), 0xFF3A241B.toInt(), 0xFFFF8A5B.toInt())),
-        AppTheme("ocean", "اقیانوس (Ocean)", R.style.Theme_PersianFontKeyboard_Ocean,
+        AppTheme("ocean", AppLang.t("اقیانوس (Ocean)", "Ocean"), R.style.Theme_PersianFontKeyboard_Ocean,
             intArrayOf(0xFFEAF7FB.toInt(), 0xFFD7EFF6.toInt(), 0xFF007C91.toInt(), 0xFF007C91.toInt()),
             intArrayOf(0xFF071F26.toInt(), 0xFF0D303A.toInt(), 0xFF0F6B7A.toInt(), 0xFF4DD0E1.toInt())),
-        AppTheme("forest", "جنگل (Forest)", R.style.Theme_PersianFontKeyboard_Forest,
+        AppTheme("forest", AppLang.t("جنگل (Forest)", "Forest"), R.style.Theme_PersianFontKeyboard_Forest,
             intArrayOf(0xFFF0F7EF.toInt(), 0xFFE1EFDE.toInt(), 0xFF2E7D32.toInt(), 0xFF2E7D32.toInt()),
             intArrayOf(0xFF101B12.toInt(), 0xFF1B2A1D.toInt(), 0xFF2E6135.toInt(), 0xFF81C784.toInt())),
-        AppTheme("sakura", "ساکورا (Sakura)", R.style.Theme_PersianFontKeyboard_Sakura,
+        AppTheme("sakura", AppLang.t("ساکورا (Sakura)", "Sakura"), R.style.Theme_PersianFontKeyboard_Sakura,
             intArrayOf(0xFFFFF5F8.toInt(), 0xFFFFE4EC.toInt(), 0xFFC2185B.toInt(), 0xFFC2185B.toInt()),
             intArrayOf(0xFF24151B.toInt(), 0xFF352027.toInt(), 0xFF7A2946.toInt(), 0xFFFF80AB.toInt())),
-        AppTheme("midnight", "نیمه‌شب (Midnight)", R.style.Theme_PersianFontKeyboard_Midnight,
+        AppTheme("midnight", AppLang.t("نیمه‌شب (Midnight)", "Midnight"), R.style.Theme_PersianFontKeyboard_Midnight,
             intArrayOf(0xFFEFF3FF.toInt(), 0xFFE0E7FF.toInt(), 0xFF3949AB.toInt(), 0xFF3949AB.toInt()),
             intArrayOf(0xFF0B1020.toInt(), 0xFF141B31.toInt(), 0xFF202B52.toInt(), 0xFF8EA2FF.toInt())),
-        AppTheme("glass", "شیشه‌ای شفاف", R.style.Theme_PersianFontKeyboard_Glass,
+        AppTheme("glass", AppLang.t("شیشه‌ای شفاف", "Clear glass"), R.style.Theme_PersianFontKeyboard_Glass,
             intArrayOf(0xFFDDEBFA.toInt(), 0xBFFFFFFF.toInt(), 0xFF4F86C6.toInt(), 0xFF3A78B8.toInt()),
             intArrayOf(0xFF0F1B2D.toInt(), 0xAA223247.toInt(), 0xFF335B86.toInt(), 0xFF7EC8FF.toInt())),
-        AppTheme("glass_code", "شیشه‌ای کد", R.style.Theme_PersianFontKeyboard_GlassCode,
+        AppTheme("glass_code", AppLang.t("شیشه‌ای کد", "Code glass"), R.style.Theme_PersianFontKeyboard_GlassCode,
             intArrayOf(0xFFE7F6EF.toInt(), 0xCCFFFFFF.toInt(), 0xFF1E6B4A.toInt(), 0xFF178B5B.toInt()),
             intArrayOf(0xFF0B1712.toInt(), 0xAA14251D.toInt(), 0xFF174C36.toInt(), 0xFF4DFFB0.toInt())),
-        AppTheme("win_xp", "ویندوز XP", R.style.Theme_PersianFontKeyboard_WinXp,
+        AppTheme("win_xp", AppLang.t("ویندوز XP", "Windows XP"), R.style.Theme_PersianFontKeyboard_WinXp,
             intArrayOf(0xFFEAF3FF.toInt(), 0xFFD6E8FF.toInt(), 0xFF2E7D32.toInt(), 0xFF316AC5.toInt()),
             intArrayOf(0xFF111A28.toInt(), 0xFF1D2A3D.toInt(), 0xFF244F87.toInt(), 0xFF6DA8FF.toInt())),
-        AppTheme("win_7", "ویندوز 7", R.style.Theme_PersianFontKeyboard_Win7,
+        AppTheme("win_7", AppLang.t("ویندوز 7", "Windows 7"), R.style.Theme_PersianFontKeyboard_Win7,
             intArrayOf(0xFFF1F8FF.toInt(), 0xFFDDEEFF.toInt(), 0xFF3C7FB1.toInt(), 0xFF2D79B9.toInt()),
             intArrayOf(0xFF101820.toInt(), 0xFF1D2935.toInt(), 0xFF24516F.toInt(), 0xFF70C8FF.toInt())),
-        AppTheme("win_10", "ویندوز 10", R.style.Theme_PersianFontKeyboard_Win10,
+        AppTheme("win_10", AppLang.t("ویندوز 10", "Windows 10"), R.style.Theme_PersianFontKeyboard_Win10,
             intArrayOf(0xFFF5F9FF.toInt(), 0xFFFFFFFF.toInt(), 0xFF0078D4.toInt(), 0xFF0078D4.toInt()),
             intArrayOf(0xFF111111.toInt(), 0xFF1F1F1F.toInt(), 0xFF2B2B2B.toInt(), 0xFF60CDFF.toInt())),
         AppTheme("ios", "iOS", R.style.Theme_PersianFontKeyboard_Ios,
             intArrayOf(0xFFF2F2F7.toInt(), 0xFFFFFFFF.toInt(), 0xFF007AFF.toInt(), 0xFF007AFF.toInt()),
             intArrayOf(0xFF000000.toInt(), 0xFF1C1C1E.toInt(), 0xFF2C2C2E.toInt(), 0xFF0A84FF.toInt())),
-        AppTheme("amoled", "مشکی خالص (AMOLED)", R.style.Theme_PersianFontKeyboard_Amoled,
+        AppTheme("amoled", AppLang.t("مشکی خالص (AMOLED)", "Pure black (AMOLED)"), R.style.Theme_PersianFontKeyboard_Amoled,
             intArrayOf(0xFFF5F5F5.toInt(), 0xFFFFFFFF.toInt(), 0xFF212121.toInt(), 0xFF424242.toInt()),
             intArrayOf(0xFF000000.toInt(), 0xFF0B0B0B.toInt(), 0xFF111111.toInt(), 0xFF8AB4F8.toInt())),
-        AppTheme("candy", "آبنباتی", R.style.Theme_PersianFontKeyboard_Candy,
+        AppTheme("candy", AppLang.t("آبنباتی", "Candy"), R.style.Theme_PersianFontKeyboard_Candy,
             intArrayOf(0xFFFFF2FB.toInt(), 0xFFFFFFFF.toInt(), 0xFF9C27B0.toInt(), 0xFFFF4081.toInt()),
             intArrayOf(0xFF241321.toInt(), 0xFF35202F.toInt(), 0xFF7B2B75.toInt(), 0xFFFF80AB.toInt())),
-        AppTheme("paper", "کاغذی", R.style.Theme_PersianFontKeyboard_Paper,
+        AppTheme("paper", AppLang.t("کاغذی", "Paper"), R.style.Theme_PersianFontKeyboard_Paper,
             intArrayOf(0xFFFAF7F0.toInt(), 0xFFFFFCF5.toInt(), 0xFF795548.toInt(), 0xFF6D4C41.toInt()),
             intArrayOf(0xFF201A17.toInt(), 0xFF2C2420.toInt(), 0xFF4E3B32.toInt(), 0xFFD7A86E.toInt()))
     )
@@ -222,21 +222,21 @@ object ThemeManager {
         val storeUrl = StoreLinks.pageUrl(store)
         val url = storeUrl ?: "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
         val message = if (storeUrl != null)
-            "تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. " +
-            "برای دریافت نسخه‌های جدید، صفحهٔ برنامه را در ${store.faName} باز کنید."
+            AppLang.t("تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. ", "The new ready-made themes (Ocean, Forest, Sakura and Midnight) are already inside the app. ") +
+            AppLang.t("برای دریافت نسخه‌های جدید، صفحهٔ برنامه را در ${store.faName} باز کنید.", "To get new versions, open the app's page in ${store.faName}.")
         else
-            "تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. " +
-            "برای دریافت فایل‌ها و نسخه‌های جدید، صفحهٔ رسمی پروژه را باز کنید."
-        val openLabel = if (storeUrl != null) "باز کردن صفحهٔ برنامه در ${store.faName}" else "باز کردن صفحهٔ دانلود"
+            AppLang.t("تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. ", "The new ready-made themes (Ocean, Forest, Sakura and Midnight) are already inside the app. ") +
+            AppLang.t("برای دریافت فایل‌ها و نسخه‌های جدید، صفحهٔ رسمی پروژه را باز کنید.", "To get new files and versions, open the project's official page.")
+        val openLabel = if (storeUrl != null) AppLang.t("باز کردن صفحهٔ برنامه در ${store.faName}", "Open the app page in ${store.faName}") else AppLang.t("باز کردن صفحهٔ دانلود", "Open the download page")
         AlertDialog.Builder(activity)
-            .setTitle("دانلود تم")
+            .setTitle(AppLang.t("دانلود تم", "Download themes"))
             .setMessage(message)
             .setPositiveButton(openLabel) { _, _ ->
                 runCatching {
                     activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
             }
-            .setNegativeButton("باشه", null)
+            .setNegativeButton(AppLang.t("باشه", "OK"), null)
             .showStyled(MenuTarget.THEME_PICKER)
     }
 
@@ -286,16 +286,16 @@ object ThemeManager {
         }
 
         root.addView(TextView(activity).apply {
-            text = "انتخاب تم"
+            text = AppLang.t("انتخاب تم", "Choose theme")
             setTextColor(secondary)
             textSize = 12f
         })
 
         val rbLight = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "روشن"; setTextColor(textColor)
+            id = View.generateViewId(); text = AppLang.t("روشن", "Light"); setTextColor(textColor)
         }
         val rbDark = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "تیره"; setTextColor(textColor)
+            id = View.generateViewId(); text = AppLang.t("تیره", "Dark"); setTextColor(textColor)
         }
         val modeGroup = RadioGroup(activity).apply {
             orientation = RadioGroup.HORIZONTAL
@@ -319,22 +319,22 @@ object ThemeManager {
         MultimediaThemeManager.discardStaged(activity)
 
         root.addView(TextView(activity).apply {
-            text = "نوع تم"
+            text = AppLang.t("نوع تم", "Theme type")
             setTextColor(secondary)
             textSize = 12f
             setPadding(0, dp(10), 0, 0)
         })
         val rbStatic = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "ثابت"; setTextColor(textColor)
+            id = View.generateViewId(); text = AppLang.t("ثابت", "Fixed"); setTextColor(textColor)
         }
         val rbAnimated = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "تم متحرک (قلم‌های طراحی آزاد)"; setTextColor(textColor)
+            id = View.generateViewId(); text = AppLang.t("تم متحرک (قلم‌های طراحی آزاد)", "Animated theme (Free Design pens)"); setTextColor(textColor)
         }
         val rbAnimated3D = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "تم متحرک سه‌بعدی (قلم‌های سه‌بعدی طراحی آزاد)"; setTextColor(textColor)
+            id = View.generateViewId(); text = AppLang.t("تم متحرک سه‌بعدی (قلم‌های سه‌بعدی طراحی آزاد)", "3D animated theme (3D Free Design pens)"); setTextColor(textColor)
         }
         val rbMultimedia = RadioButton(activity).apply {
-            id = View.generateViewId(); text = "تم چندرسانه‌ای (گیف، استیکر متحرک، فیلم)"; setTextColor(textColor)
+            id = View.generateViewId(); text = AppLang.t("تم چندرسانه‌ای (گیف، استیکر متحرک، فیلم)", "Multimedia theme (GIF, animated sticker, video)"); setTextColor(textColor)
         }
         val typeGroup = RadioGroup(activity).apply {
             orientation = RadioGroup.VERTICAL
@@ -388,7 +388,7 @@ object ThemeManager {
         }
 
         val downloadButton = android.widget.Button(activity).apply {
-            text = "دانلود تم"
+            text = AppLang.t("دانلود تم", "Download themes")
             setOnClickListener { showThemeDownloadInfo(activity) }
         }
         actionsRow.addView(downloadButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
@@ -396,7 +396,7 @@ object ThemeManager {
         })
 
         val backgroundButton = android.widget.Button(activity).apply {
-            text = "انتخاب / تنظیم پس‌زمینه"
+            text = AppLang.t("انتخاب / تنظیم پس‌زمینه", "Choose / set background")
             setOnClickListener {
                 onPickBackground()
             }
@@ -405,14 +405,14 @@ object ThemeManager {
         root.addView(actionsRow)
 
         root.addView(TextView(activity).apply {
-            text = "پس‌زمینه فقط برای نمایش متن و کیبورد است و در PDF/عکس خروجی قرار نمی‌گیرد."
+            text = AppLang.t("پس‌زمینه فقط برای نمایش متن و کیبورد است و در PDF/عکس خروجی قرار نمی‌گیرد.", "The background is only for showing text and the keyboard and isn't put in PDF/image output.")
             setTextColor(secondary)
             textSize = 11f
             setPadding(0, dp(4), 0, dp(4))
         })
 
         root.addView(TextView(activity).apply {
-            text = "تم رنگی"
+            text = AppLang.t("تم رنگی", "Color theme")
             setTextColor(secondary)
             textSize = 12f
             setPadding(0, dp(10), 0, dp(4))
@@ -481,10 +481,10 @@ object ThemeManager {
 
         var applied = false
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("تم اپلیکیشن")
+            .setTitle(AppLang.t("تم اپلیکیشن", "App theme"))
             .setView(ScrollView(activity).apply { addView(root) })
-            .setPositiveButton("اعمال", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("اعمال", "Apply"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         // با «انصراف» (یا بستن دیالوگ) فایل انتخاب‌شده‌ای که تأیید نشده دور ریخته می‌شود
         dialog.setOnDismissListener {
@@ -498,7 +498,7 @@ object ThemeManager {
             ) {
                 Toast.makeText(
                     activity,
-                    "برای تم چندرسانه‌ای ابتدا یک گیف، استیکر متحرک یا فیلم انتخاب کنید",
+                    AppLang.t("برای تم چندرسانه‌ای ابتدا یک گیف، استیکر متحرک یا فیلم انتخاب کنید", "For a multimedia theme, first choose a GIF, animated sticker or video"),
                     Toast.LENGTH_LONG
                 ).show()
                 return@setOnClickListener

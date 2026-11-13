@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import com.example.persianfontkeyboard.TehranTime
 import kotlin.math.max
+import com.example.persianfontkeyboard.AppLang
 
 class FormField(val key: String, val label: String, val def: String, val multiline: Boolean = false)
 
@@ -81,54 +82,54 @@ object FormTemplates {
 
     val all: List<FormTemplate> = listOf(
         FormTemplate(
-            "RECEIPT", "رسید دریافت وجه (۲ عدد در هر برگه)",
+            "RECEIPT", AppLang.t("رسید دریافت وجه (۲ عدد در هر برگه)", "Payment receipt (2 per sheet)"),
             listOf(
-                FormField("org", "نام مجموعه / فروشنده", ""),
-                FormField("payer", "دریافت شد از", ""),
-                FormField("amount", "مبلغ به عدد", ""),
-                FormField("words", "مبلغ به حروف", ""),
-                FormField("reason", "بابت", "")
+                FormField("org", AppLang.t("نام مجموعه / فروشنده", "Business / seller name"), ""),
+                FormField("payer", AppLang.t("دریافت شد از", "Received from"), ""),
+                FormField("amount", AppLang.t("مبلغ به عدد", "Amount in numbers"), ""),
+                FormField("words", AppLang.t("مبلغ به حروف", "Amount in words"), ""),
+                FormField("reason", AppLang.t("بابت", "For"), "")
             ), 1, 2
         ) { c, r, v, n ->
             c.drawRect(RectF(r.left + 14f, r.top + 14f, r.right - 14f, r.bottom - 14f), stroke(1f))
             val right = r.right - 28f
             val left = r.left + 28f
-            c.drawText("رسید دریافت وجه", r.centerX(), r.top + 50f, paint(20f, true, Paint.Align.CENTER))
+            c.drawText(AppLang.t("رسید دریافت وجه", "Payment receipt"), r.centerX(), r.top + 50f, paint(20f, true, Paint.Align.CENTER))
             c.drawText(v("org"), right, r.top + 80f, paint(13f, true))
-            c.drawText("شمارهٔ رسید: $n", left, r.top + 80f, paint(12f, false, Paint.Align.LEFT))
-            c.drawText("تاریخ: ${TehranTime.jalaliDate(System.currentTimeMillis())}", left, r.top + 100f, paint(12f, false, Paint.Align.LEFT))
+            c.drawText(AppLang.t("شمارهٔ رسید: $n", "Receipt number: $n"), left, r.top + 80f, paint(12f, false, Paint.Align.LEFT))
+            c.drawText(AppLang.t("تاریخ: ${TehranTime.jalaliDate(System.currentTimeMillis())}", "Date: ${TehranTime.jalaliDate(System.currentTimeMillis())}"), left, r.top + 100f, paint(12f, false, Paint.Align.LEFT))
             val w = right - left
-            val rows = listOf("دریافت شد از: " + v("payer"), "مبلغ: " + v("amount") + " ریال", "به حروف: " + v("words"), "بابت: " + v("reason"))
+            val rows = listOf(AppLang.t("دریافت شد از: ", "Received from: ") + v("payer"), AppLang.t("مبلغ: ", "Amount: ") + v("amount") + AppLang.t(" ریال", " rials"), AppLang.t("به حروف: ", "In words: ") + v("words"), AppLang.t("بابت: ", "For: ") + v("reason"))
             var y = r.top + 140f
             for (t in rows) {
                 fitted(c, t, right, y, w, paint(13f))
                 c.drawLine(left, y + 6f, right, y + 6f, stroke(0.4f, true))
                 y += 34f
             }
-            c.drawText("امضا و مهر دریافت‌کننده", right, r.bottom - 36f, paint(11f))
-            c.drawText("امضای پرداخت‌کننده", left, r.bottom - 36f, paint(11f, false, Paint.Align.LEFT))
+            c.drawText(AppLang.t("امضا و مهر دریافت‌کننده", "Receiver's signature and stamp"), right, r.bottom - 36f, paint(11f))
+            c.drawText(AppLang.t("امضای پرداخت‌کننده", "Payer's signature"), left, r.bottom - 36f, paint(11f, false, Paint.Align.LEFT))
         },
         FormTemplate(
-            "INVOICE", "فاکتور فروش ساده",
+            "INVOICE", AppLang.t("فاکتور فروش ساده", "Simple sales invoice"),
             listOf(
-                FormField("biz", "نام فروشگاه / شرکت", ""),
-                FormField("phone", "تلفن", ""),
-                FormField("addr", "نشانی", ""),
-                FormField("cust", "نام خریدار", "")
+                FormField("biz", AppLang.t("نام فروشگاه / شرکت", "Store / company name"), ""),
+                FormField("phone", AppLang.t("تلفن", "Phone"), ""),
+                FormField("addr", AppLang.t("نشانی", "Address"), ""),
+                FormField("cust", AppLang.t("نام خریدار", "Buyer name"), "")
             ), 1, 1
         ) { c, r, v, n ->
             val m = 36f
             val right = r.right - m
             val left = r.left + m
-            c.drawText(v("biz").ifBlank { "فاکتور فروش" }, r.centerX(), r.top + 64f, paint(22f, true, Paint.Align.CENTER))
+            c.drawText(v("biz").ifBlank { AppLang.t("فاکتور فروش", "Sales invoice") }, r.centerX(), r.top + 64f, paint(22f, true, Paint.Align.CENTER))
             c.drawText(v("addr") + "  ·  " + v("phone"), r.centerX(), r.top + 88f, paint(11f, false, Paint.Align.CENTER))
-            c.drawText("شمارهٔ فاکتور: $n", left, r.top + 120f, paint(12f, false, Paint.Align.LEFT))
-            c.drawText("تاریخ: ${TehranTime.jalaliDate(System.currentTimeMillis())}", left, r.top + 138f, paint(12f, false, Paint.Align.LEFT))
-            c.drawText("خریدار: " + v("cust"), right, r.top + 120f, paint(13f, true))
+            c.drawText(AppLang.t("شمارهٔ فاکتور: $n", "Invoice number: $n"), left, r.top + 120f, paint(12f, false, Paint.Align.LEFT))
+            c.drawText(AppLang.t("تاریخ: ${TehranTime.jalaliDate(System.currentTimeMillis())}", "Date: ${TehranTime.jalaliDate(System.currentTimeMillis())}"), left, r.top + 138f, paint(12f, false, Paint.Align.LEFT))
+            c.drawText(AppLang.t("خریدار: ", "Buyer: ") + v("cust"), right, r.top + 120f, paint(13f, true))
             val top = r.top + 160f
             val rowH = 30f
             val cols = floatArrayOf(right, right - 40f, right - 270f, right - 340f, right - 430f)
-            val heads = listOf("ردیف", "شرح کالا / خدمت", "تعداد", "قیمت واحد", "مبلغ")
+            val heads = listOf(AppLang.t("ردیف", "No."), AppLang.t("شرح کالا / خدمت", "Item / service description"), AppLang.t("تعداد", "Quantity"), AppLang.t("قیمت واحد", "Unit price"), AppLang.t("مبلغ", "Amount"))
             val rowsN = 14
             c.drawRect(RectF(left, top, right, top + rowH * (rowsN + 1)), stroke(1f))
             for (i in 1..rowsN) c.drawLine(left, top + rowH * i, right, top + rowH * i, stroke(0.5f))
@@ -136,40 +137,40 @@ object FormTemplates {
             for (i in heads.indices) c.drawText(heads[i], cols[i] - 6f, top + 20f, paint(11f, true))
             for (i in 1..rowsN) c.drawText(TehranTime.faDigits(i.toString()), cols[0] - 6f, top + rowH * i + 20f, paint(11f))
             val ty = top + rowH * (rowsN + 1) + 40f
-            c.drawText("جمع کل: ......................................... ریال", right, ty, paint(13f, true))
-            c.drawText("امضای فروشنده", right, ty + 50f, paint(11f))
-            c.drawText("امضای خریدار", left, ty + 50f, paint(11f, false, Paint.Align.LEFT))
+            c.drawText(AppLang.t("جمع کل: ......................................... ریال", "Grand total: ......................................... rials"), right, ty, paint(13f, true))
+            c.drawText(AppLang.t("امضای فروشنده", "Seller's signature"), right, ty + 50f, paint(11f))
+            c.drawText(AppLang.t("امضای خریدار", "Buyer's signature"), left, ty + 50f, paint(11f, false, Paint.Align.LEFT))
         },
         FormTemplate(
-            "POST", "برچسب پستی (۶ عدد در هر برگه)",
+            "POST", AppLang.t("برچسب پستی (۶ عدد در هر برگه)", "Shipping label (6 per sheet)"),
             listOf(
-                FormField("to", "نام گیرنده", ""),
-                FormField("addr", "نشانی گیرنده", "", true),
-                FormField("zip", "کد پستی", ""),
-                FormField("tel", "تلفن گیرنده", ""),
-                FormField("from", "فرستنده (نام و نشانی)", "", true)
+                FormField("to", AppLang.t("نام گیرنده", "Recipient name"), ""),
+                FormField("addr", AppLang.t("نشانی گیرنده", "Recipient address"), "", true),
+                FormField("zip", AppLang.t("کد پستی", "Postal code"), ""),
+                FormField("tel", AppLang.t("تلفن گیرنده", "Recipient phone"), ""),
+                FormField("from", AppLang.t("فرستنده (نام و نشانی)", "Sender (name and address)"), "", true)
             ), 2, 3
         ) { c, r, v, n ->
             c.drawRect(RectF(r.left + 8f, r.top + 8f, r.right - 8f, r.bottom - 8f), stroke(0.8f, true))
             val right = r.right - 18f
             val w = r.width() - 36f
-            c.drawText("گیرنده: " + v("to"), right, r.top + 34f, paint(13f, true))
+            c.drawText(AppLang.t("گیرنده: ", "Recipient: ") + v("to"), right, r.top + 34f, paint(13f, true))
             val used = wrapped(c, v("addr"), right, r.top + 40f, w, paint(11.5f), 15f, 3)
             val y = r.top + 40f + used + 12f
-            c.drawText("کد پستی: " + v("zip"), right, y, paint(12f, true))
-            c.drawText("تلفن: " + v("tel"), right, y + 18f, paint(11.5f))
+            c.drawText(AppLang.t("کد پستی: ", "Postal code: ") + v("zip"), right, y, paint(12f, true))
+            c.drawText(AppLang.t("تلفن: ", "Phone: ") + v("tel"), right, y + 18f, paint(11.5f))
             c.drawLine(r.left + 18f, r.bottom - 72f, r.right - 18f, r.bottom - 72f, stroke(0.4f, true))
-            wrapped(c, "فرستنده: " + v("from"), right, r.bottom - 68f, w, paint(10f), 13f, 3)
+            wrapped(c, AppLang.t("فرستنده: ", "Sender: ") + v("from"), right, r.bottom - 68f, w, paint(10f), 13f, 3)
             if (n.isNotBlank()) c.drawText(n, r.left + 18f, r.top + 34f, paint(10f, false, Paint.Align.LEFT))
         },
         FormTemplate(
-            "CARD", "کارت ویزیت (۱۰ عدد در هر برگه)",
+            "CARD", AppLang.t("کارت ویزیت (۱۰ عدد در هر برگه)", "Business card (10 per sheet)"),
             listOf(
-                FormField("name", "نام و نام خانوادگی", ""),
-                FormField("job", "سمت / تخصص", ""),
-                FormField("tel", "تلفن", ""),
-                FormField("mail", "ایمیل / سایت", ""),
-                FormField("addr", "نشانی", "")
+                FormField("name", AppLang.t("نام و نام خانوادگی", "Full name"), ""),
+                FormField("job", AppLang.t("سمت / تخصص", "Position / specialty"), ""),
+                FormField("tel", AppLang.t("تلفن", "Phone"), ""),
+                FormField("mail", AppLang.t("ایمیل / سایت", "Email / website"), ""),
+                FormField("addr", AppLang.t("نشانی", "Address"), "")
             ), 2, 5
         ) { c, r, v, _ ->
             c.drawRect(RectF(r.left + 4f, r.top + 4f, r.right - 4f, r.bottom - 4f), stroke(0.4f, true))
@@ -182,13 +183,13 @@ object FormTemplates {
             fitted(c, v("addr"), right, r.bottom - 20f, w, paint(9.5f))
         },
         FormTemplate(
-            "INVITE", "دعوت‌نامه / کارت تبریک",
+            "INVITE", AppLang.t("دعوت‌نامه / کارت تبریک", "Invitation / greeting card"),
             listOf(
-                FormField("title", "عنوان", "دعوت‌نامه"),
-                FormField("body", "متن", "", true),
-                FormField("when", "زمان", ""),
-                FormField("where", "مکان", ""),
-                FormField("from", "از طرف", "")
+                FormField("title", AppLang.t("عنوان", "Title"), AppLang.t("دعوت‌نامه", "Invitation")),
+                FormField("body", AppLang.t("متن", "Text"), "", true),
+                FormField("when", AppLang.t("زمان", "Time"), ""),
+                FormField("where", AppLang.t("مکان", "Place"), ""),
+                FormField("from", AppLang.t("از طرف", "From"), "")
             ), 1, 1
         ) { c, r, v, _ ->
             val m = 48f
@@ -197,17 +198,17 @@ object FormTemplates {
             val right = r.right - m - 36f
             c.drawText(v("title"), r.centerX(), r.top + 190f, paint(34f, true, Paint.Align.CENTER))
             wrapped(c, v("body"), right, r.top + 250f, r.width() - 2 * (m + 36f), paint(16f), 28f, 14)
-            c.drawText("زمان: " + v("when"), right, r.bottom - 190f, paint(15f, true))
-            c.drawText("مکان: " + v("where"), right, r.bottom - 160f, paint(15f, true))
+            c.drawText(AppLang.t("زمان: ", "Time: ") + v("when"), right, r.bottom - 190f, paint(15f, true))
+            c.drawText(AppLang.t("مکان: ", "Place: ") + v("where"), right, r.bottom - 160f, paint(15f, true))
             c.drawText(v("from"), r.centerX(), r.bottom - 100f, paint(15f, false, Paint.Align.CENTER))
         },
         FormTemplate(
-            "TICKET", "بلیط / کوپن شماره‌دار (۱۰ عدد در هر برگه)",
+            "TICKET", AppLang.t("بلیط / کوپن شماره‌دار (۱۰ عدد در هر برگه)", "Numbered ticket / coupon (10 per sheet)"),
             listOf(
-                FormField("event", "عنوان رویداد", ""),
-                FormField("place", "مکان", ""),
-                FormField("time", "زمان", ""),
-                FormField("price", "قیمت / توضیح", "")
+                FormField("event", AppLang.t("عنوان رویداد", "Event title"), ""),
+                FormField("place", AppLang.t("مکان", "Place"), ""),
+                FormField("time", AppLang.t("زمان", "Time"), ""),
+                FormField("price", AppLang.t("قیمت / توضیح", "Price / description"), "")
             ), 2, 5
         ) { c, r, v, n ->
             c.drawRect(RectF(r.left + 4f, r.top + 4f, r.right - 4f, r.bottom - 4f), stroke(0.8f, true))

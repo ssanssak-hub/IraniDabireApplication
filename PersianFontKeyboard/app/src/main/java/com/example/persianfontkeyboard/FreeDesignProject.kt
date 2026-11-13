@@ -425,13 +425,13 @@ object FreeDesignProject {
         root.optJSONArray("layers")?.let { a ->
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                canvas.layers.add(FreeDesignLayer(o.optInt("id", i), o.optString("name", "لایه ${i+1}"),
+                canvas.layers.add(FreeDesignLayer(o.optInt("id", i), o.optString("name", AppLang.t("لایه ${i+1}", "Layer ${i+1}")),
                     o.optBoolean("visible", true), o.optBoolean("locked", false)))
             }
         }
         if (canvas.layers.isEmpty()) {
-            canvas.layers.add(FreeDesignLayer(0, "نقاشی"))
-            canvas.layers.add(FreeDesignLayer(1, "متن"))
+            canvas.layers.add(FreeDesignLayer(0, AppLang.t("نقاشی", "Drawing")))
+            canvas.layers.add(FreeDesignLayer(1, AppLang.t("متن", "Text")))
         }
         canvas.activeLayerId = root.optInt("activeLayer", canvas.layers.first().id)
         canvas.aspectRatio = root.optDouble("aspect", 0.0).toFloat()

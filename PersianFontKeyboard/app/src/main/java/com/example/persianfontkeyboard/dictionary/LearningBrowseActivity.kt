@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * فایل‌های یادگیریِ دیگران در مخزن عمومی: فهرست (با فیلتر خط)، دانلود روی گوشی، دانلود با سنجش هش و ادغام ایمن.
@@ -23,7 +24,7 @@ import java.util.Locale
  */
 class LearningBrowseActivity : BaseDictActivity() {
 
-    override fun screenTitle(): String = "یادگیری دیگران"
+    override fun screenTitle(): String = AppLang.t("یادگیری دیگران", "Others' learning")
 
     private lateinit var listBox: LinearLayout
     private var scopes: List<String?> = emptyList()   // null = همهٔ خط‌ها
@@ -52,15 +53,15 @@ class LearningBrowseActivity : BaseDictActivity() {
 
         content.addView(
             label(
-                "فایل‌های یادگیریِ کاربران دیگر را ببینید و به یادگیری خودتان اضافه کنید. هر فایل پیش از ادغام با هشِ ثبت‌شده در سرور " +
-                    "سنجیده می‌شود. اصلاح‌های دستیِ خودتان همیشه بر داده‌های فایل می‌چربد و هر ادغام را می‌توانید برگردانید.",
+                AppLang.t("فایل‌های یادگیریِ کاربران دیگر را ببینید و به یادگیری خودتان اضافه کنید. هر فایل پیش از ادغام با هشِ ثبت‌شده در سرور ", "See other users' learning files and add them to your own learning. Each file is checked against the hash recorded on the server before merging. ") +
+                    AppLang.t("سنجیده می‌شود. اصلاح‌های دستیِ خودتان همیشه بر داده‌های فایل می‌چربد و هر ادغام را می‌توانید برگردانید.", "Your own manual corrections always override the file's data, and you can undo any merge."),
                 12.5f, secondary = true
             ),
             lp(0)
         )
 
         scopes = listOf<String?>(null) + AncientScript.values().map { it.name }
-        val sp = spinner(listOf("همهٔ خط‌ها") + AncientScript.values().map { it.title })
+        val sp = spinner(listOf(AppLang.t("همهٔ خط‌ها", "All scripts")) + AncientScript.values().map { it.title })
         content.addView(sp, lp(10))
         sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
@@ -71,11 +72,11 @@ class LearningBrowseActivity : BaseDictActivity() {
         }
 
         content.addView(
-            button("⬇️ دانلود همهٔ فایل‌های این فهرست", filled = false) { LearningDownloads.downloadAll(this, shown) },
+            button(AppLang.t("⬇️ دانلود همهٔ فایل‌های این فهرست", "⬇️ Download all files in this list"), filled = false) { LearningDownloads.downloadAll(this, shown) },
             lp(8)
         )
         content.addView(
-            button("📂 ادغام از فایل دانلودشده روی گوشی", filled = false) {
+            button(AppLang.t("📂 ادغام از فایل دانلودشده روی گوشی", "📂 Merge from a file downloaded on the phone"), filled = false) {
                 openLocal.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
             },
             lp(4)
@@ -84,18 +85,18 @@ class LearningBrowseActivity : BaseDictActivity() {
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(listBox, lp(10))
 
-        addBarAction("ادغام‌های من") { showLearningImports(this) }
-        addBarAction("بازخوانی") { load() }
+        addBarAction(AppLang.t("ادغام‌های من", "My merges")) { showLearningImports(this) }
+        addBarAction(AppLang.t("بازخوانی", "Reload")) { load() }
     }
 
     private fun load() {
         shown = emptyList()
         listBox.removeAllViews()
         if (AuthRepository.currentUser() == null) {
-            listBox.addView(label("برای دیدن فایل‌های دیگران ابتدا وارد حساب شوید.", 13f, secondary = true))
+            listBox.addView(label(AppLang.t("برای دیدن فایل‌های دیگران ابتدا وارد حساب شوید.", "To see other people's files, first sign in."), 13f, secondary = true))
             return
         }
-        listBox.addView(label("در حال بارگیری…", 13f, secondary = true))
+        listBox.addView(label(AppLang.t("در حال بارگیری…", "Loading…"), 13f, secondary = true))
         val filter = scopeFilter
         lifecycleScope.launch {
             isAdminUser = try { AuthRepository.isAdmin() } catch (_: Throwable) { false }
@@ -103,14 +104,14 @@ class LearningBrowseActivity : BaseDictActivity() {
                 LearningCloud.publicFiles(filter)
             } catch (e: Throwable) {
                 listBox.removeAllViews()
-                listBox.addView(label("خواندن فهرست ناموفق بود: ${e.message ?: "خطای نامشخص"}", 13f, secondary = true))
+                listBox.addView(label(AppLang.t("خواندن فهرست ناموفق بود: ${e.message ?: "خطای نامشخص"}", "Reading the list failed: ${e.message ?: "unknown error"}"), 13f, secondary = true))
                 return@launch
             }
             if (filter != scopeFilter) return@launch   // فیلتر در این میان عوض شده
             listBox.removeAllViews()
             shown = files
             if (files.isEmpty()) {
-                listBox.addView(label("فایلی پیدا نشد.", 13f, secondary = true))
+                listBox.addView(label(AppLang.t("فایلی پیدا نشد.", "No file found."), 13f, secondary = true))
             } else {
                 val me = AuthRepository.currentUser()?.uid
                 files.forEach { listBox.addView(fileCard(it, it.ownerUid == me), lp(8)) }
@@ -121,38 +122,38 @@ class LearningBrowseActivity : BaseDictActivity() {
     private fun fileCard(f: LearningFile, mine: Boolean): LinearLayout {
         val fmt = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
         val c = card()
-        val langText = if (f.lang == "any") "زبان نامشخص" else LanguageCatalog.byId(f.lang)?.fa ?: f.lang
+        val langText = if (f.lang == "any") AppLang.t("زبان نامشخص", "Unknown language") else LanguageCatalog.byId(f.lang)?.fa ?: f.lang
         c.addView(label("${LearningExchange.scopeLabel(f.scope)} — $langText", 15f, bold = true))
         c.addView(
             label(
-                "از @${f.ownerHandle}${if (mine) "  (فایل شما)" else ""}\n" +
-                    "نسخهٔ ${f.version} • ${fmt.format(Date(f.updatedAt))} • ${f.sizeBytes / 1024 + 1} کیلوبایت\n" +
-                    "${f.translations} ترجمه • ${f.glyphs} نمونه شکل نشانه • ${f.downloads} دانلود",
+                AppLang.t("از @${f.ownerHandle}${if (mine) "  (فایل شما)" else ""}\n", "From @${f.ownerHandle}${if (mine) "  (your file)" else ""}\n") +
+                    AppLang.t("نسخهٔ ${f.version} • ${fmt.format(Date(f.updatedAt))} • ${f.sizeBytes / 1024 + 1} کیلوبایت\n", "Version ${f.version} • ${fmt.format(Date(f.updatedAt))} • ${f.sizeBytes / 1024 + 1} KB\n") +
+                    AppLang.t("${f.translations} ترجمه • ${f.glyphs} نمونه شکل نشانه • ${f.downloads} دانلود", "${f.translations} translations • ${f.glyphs} glyph samples • ${f.downloads} downloads"),
                 11.5f, secondary = true
             ),
             lp(3)
         )
         // دانلود روی گوشی برای همهٔ فایل‌های فهرست (از جمله فایل خودِ کاربر)
-        c.addView(button("⬇️ دانلود فایل (ذخیره روی گوشی)", filled = !mine) { downloadFile(f) }, lp(8))
+        c.addView(button(AppLang.t("⬇️ دانلود فایل (ذخیره روی گوشی)", "⬇️ Download file (save on the phone)"), filled = !mine) { downloadFile(f) }, lp(8))
         if (!mine) {
-            c.addView(button("دانلود و ادغام در یادگیری من", filled = true) { confirmMerge(f) }, lp(4))
-            c.addView(button("🚩 گزارش این فایل", filled = false) { reportDialog(f) }, lp(4))
+            c.addView(button(AppLang.t("دانلود و ادغام در یادگیری من", "Download and merge into my learning"), filled = true) { confirmMerge(f) }, lp(4))
+            c.addView(button(AppLang.t("🚩 گزارش این فایل", "🚩 Report this file"), filled = false) { reportDialog(f) }, lp(4))
         }
         if (isAdminUser) {
-            c.addView(button("🛡 حذف فایل (ادمین)", filled = false) {
+            c.addView(button(AppLang.t("🛡 حذف فایل (ادمین)", "🛡 Delete file (admin)"), filled = false) {
                 AlertDialog.Builder(this)
-                    .setTitle("حذف فایل توسط ادمین")
-                    .setMessage("فایل @${f.ownerHandle} از گیت‌هاب حذف می‌شود. ادامه می‌دهید؟")
-                    .setPositiveButton("حذف") { _, _ ->
+                    .setTitle(AppLang.t("حذف فایل توسط ادمین", "Delete file by admin"))
+                    .setMessage(AppLang.t("فایل @${f.ownerHandle} از گیت‌هاب حذف می‌شود. ادامه می‌دهید؟", "The file of @${f.ownerHandle} will be deleted from GitHub. Continue?"))
+                    .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                         lifecycleScope.launch {
                             try {
-                                LearningCloud.adminResolve(f.id, "remove", "حذف توسط ادمین")
-                                toast("فایل حذف شد.")
+                                LearningCloud.adminResolve(f.id, "remove", AppLang.t("حذف توسط ادمین", "Deleted by admin"))
+                                toast(AppLang.t("فایل حذف شد.", "The file was deleted."))
                                 load()
-                            } catch (e: Throwable) { toast(e.message ?: "حذف انجام نشد.") }
+                            } catch (e: Throwable) { toast(e.message ?: AppLang.t("حذف انجام نشد.", "Deleting wasn't done.")) }
                         }
                     }
-                    .setNegativeButton("انصراف", null)
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .showStyled()
             }, lp(4))
         }
@@ -165,41 +166,41 @@ class LearningBrowseActivity : BaseDictActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), 0)
         }
-        form.addView(label("دلیل گزارش فایل @${f.ownerHandle}", 12.5f, secondary = true))
+        form.addView(label(AppLang.t("دلیل گزارش فایل @${f.ownerHandle}", "Reason for reporting the file of @${f.ownerHandle}"), 12.5f, secondary = true))
         val sp = spinner(reasons.map { it.second })
         form.addView(sp, lp(4))
-        val note = input("توضیح (اختیاری، حداکثر ۳۰۰ نویسه)")
+        val note = input(AppLang.t("توضیح (اختیاری، حداکثر ۳۰۰ نویسه)", "Description (optional, at most 300 characters)"))
         form.addView(note, lp(8))
         AlertDialog.Builder(this)
-            .setTitle("گزارش فایل")
+            .setTitle(AppLang.t("گزارش فایل", "Report file"))
             .setView(form)
-            .setPositiveButton("ارسال گزارش") { _, _ ->
+            .setPositiveButton(AppLang.t("ارسال گزارش", "Send report")) { _, _ ->
                 lifecycleScope.launch {
                     try {
                         val hidden = LearningCloud.report(f.id, reasons[sp.selectedItemPosition].first, note.text.toString().trim())
-                        toast(if (hidden) "گزارش ثبت شد و فایل تا بررسی ادمین پنهان شد." else "گزارش شما ثبت شد؛ ممنون.")
+                        toast(if (hidden) AppLang.t("گزارش ثبت شد و فایل تا بررسی ادمین پنهان شد.", "The report was recorded and the file is hidden until admin review.") else AppLang.t("گزارش شما ثبت شد؛ ممنون.", "Your report was recorded; thank you."))
                         if (hidden) load()
                     } catch (e: Throwable) {
-                        toast(e.message ?: "ثبت گزارش انجام نشد.")
+                        toast(e.message ?: AppLang.t("ثبت گزارش انجام نشد.", "Recording the report wasn't done."))
                     }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun confirmMerge(f: LearningFile) {
         if (busy) return
         AlertDialog.Builder(this)
-            .setTitle("ادغام فایل @${f.ownerHandle}")
+            .setTitle(AppLang.t("ادغام فایل @${f.ownerHandle}", "Merge the file of @${f.ownerHandle}"))
             .setMessage(
-                "${f.translations} ترجمه و ${f.glyphs} نمونه شکل نشانه از این فایل به یادگیری شما اضافه می‌شود.\n\n" +
-                    "• اصلاح‌های دستیِ خودتان تغییر نمی‌کند.\n" +
-                    "• بعداً از «ادغام‌های من» می‌توانید این ادغام را کامل برگردانید.\n" +
-                    "• فقط از افراد مطمئن بگیرید؛ می‌توانید فایل نامناسب را به ادمین گزارش دهید."
+                AppLang.t("${f.translations} ترجمه و ${f.glyphs} نمونه شکل نشانه از این فایل به یادگیری شما اضافه می‌شود.\n\n", "${f.translations} translations and ${f.glyphs} glyph samples from this file will be added to your learning.\n\n") +
+                    AppLang.t("• اصلاح‌های دستیِ خودتان تغییر نمی‌کند.\n", "• Your own manual corrections aren't changed.\n") +
+                    AppLang.t("• بعداً از «ادغام‌های من» می‌توانید این ادغام را کامل برگردانید.\n", "• Later, from “My merges”, you can fully undo this merge.\n") +
+                    AppLang.t("• فقط از افراد مطمئن بگیرید؛ می‌توانید فایل نامناسب را به ادمین گزارش دهید.", "• Only take files from people you trust; you can report an inappropriate file to the admin.")
             )
-            .setPositiveButton("ادغام کن") { _, _ -> merge(f) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ادغام کن", "Merge")) { _, _ -> merge(f) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -210,7 +211,7 @@ class LearningBrowseActivity : BaseDictActivity() {
     private fun downloadFile(f: LearningFile) {
         if (busy) return
         busy = true
-        toast("در حال دانلود…")
+        toast(AppLang.t("در حال دانلود…", "Downloading…"))
         lifecycleScope.launch {
             try {
                 val saved = LearningDownloads.saveToDevice(this@LearningBrowseActivity, f)
@@ -218,7 +219,7 @@ class LearningBrowseActivity : BaseDictActivity() {
                 LearningDownloads.countOnce(this@LearningBrowseActivity, f)
                 if (f.ownerUid != AuthRepository.currentUser()?.uid) offerMerge(f, saved.json)
             } catch (e: Throwable) {
-                toast(e.message ?: "دانلود انجام نشد.")
+                toast(e.message ?: AppLang.t("دانلود انجام نشد.", "The download wasn't done."))
             } finally {
                 busy = false
             }
@@ -227,28 +228,28 @@ class LearningBrowseActivity : BaseDictActivity() {
 
     private fun offerMerge(f: LearningFile, json: String) {
         AlertDialog.Builder(this)
-            .setTitle("ادغام با یادگیری من؟")
+            .setTitle(AppLang.t("ادغام با یادگیری من؟", "Merge with my learning?"))
             .setMessage(
-                "فایل روی گوشی ذخیره شد. می‌خواهید همین حالا ${f.translations} ترجمه و ${f.glyphs} نمونه شکل نشانهٔ آن " +
-                    "به یادگیری شما اضافه شود؟\nبعداً هم از «ادغام‌های من» می‌توانید آن را برگردانید."
+                AppLang.t("فایل روی گوشی ذخیره شد. می‌خواهید همین حالا ${f.translations} ترجمه و ${f.glyphs} نمونه شکل نشانهٔ آن ", "The file was saved on the phone. Do you want its ${f.translations} translations and ${f.glyphs} glyph samples ") +
+                    AppLang.t("به یادگیری شما اضافه شود؟\nبعداً هم از «ادغام‌های من» می‌توانید آن را برگردانید.", "to be added to your learning now?\nYou can also undo it later from “My merges”.")
             )
-            .setPositiveButton("ادغام کن") { _, _ ->
+            .setPositiveButton(AppLang.t("ادغام کن", "Merge")) { _, _ ->
                 lifecycleScope.launch {
-                    try { importDownloaded(f, json) } catch (e: Throwable) { toast(e.message ?: "ادغام انجام نشد.") }
+                    try { importDownloaded(f, json) } catch (e: Throwable) { toast(e.message ?: AppLang.t("ادغام انجام نشد.", "The merge wasn't done.")) }
                 }
             }
-            .setNegativeButton("فقط ذخیره", null)
+            .setNegativeButton(AppLang.t("فقط ذخیره", "Only save"), null)
             .showStyled()
     }
 
     private fun merge(f: LearningFile) {
         busy = true
-        toast("در حال دانلود…")
+        toast(AppLang.t("در حال دانلود…", "Downloading…"))
         lifecycleScope.launch {
             try {
                 importDownloaded(f, LearningCloud.download(f))
             } catch (e: Throwable) {
-                toast(e.message ?: "ادغام انجام نشد.")
+                toast(e.message ?: AppLang.t("ادغام انجام نشد.", "The merge wasn't done."))
             } finally {
                 busy = false
             }
@@ -257,11 +258,11 @@ class LearningBrowseActivity : BaseDictActivity() {
 
     /** متن دانلودشدهٔ [f] را (با ثبت مبدأ، قابل‌بازگردانی) ادغام می‌کند و شمارندهٔ دانلود را می‌زند. */
     private suspend fun importDownloaded(f: LearningFile, json: String) {
-        val label = "از @${f.ownerHandle} • ${LearningExchange.scopeLabel(f.scope)} • نسخهٔ ${f.version}"
+        val label = AppLang.t("از @${f.ownerHandle} • ${LearningExchange.scopeLabel(f.scope)} • نسخهٔ ${f.version}", "From @${f.ownerHandle} • ${LearningExchange.scopeLabel(f.scope)} • version ${f.version}")
         val r = LearningExchange.importJson(this, json, label, f.scope)
         toast(
-            if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
-            else "اضافه شد: ${r.translations} ترجمه، ${r.glyphs} نمونه شکل نشانه."
+            if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+            else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.glyphs} glyph samples.")
         )
         LearningDownloads.countOnce(this, f)
     }
@@ -270,13 +271,13 @@ class LearningBrowseActivity : BaseDictActivity() {
 
     private fun confirmLocalImport(uri: android.net.Uri) {
         AlertDialog.Builder(this)
-            .setTitle("ادغام فایل از گوشی")
+            .setTitle(AppLang.t("ادغام فایل از گوشی", "Merge a file from the phone"))
             .setMessage(
-                "ترجمه‌ها و شکل نشانه‌های این فایل با یادگیری شما ادغام می‌شود. اصلاح‌های دستیِ شما تغییر نمی‌کند و " +
-                    "هر ادغام از «ادغام‌های من» قابل بازگردانی است. فقط فایل افراد مطمئن را بگیرید."
+                AppLang.t("ترجمه‌ها و شکل نشانه‌های این فایل با یادگیری شما ادغام می‌شود. اصلاح‌های دستیِ شما تغییر نمی‌کند و ", "The translations and glyphs of this file are merged with your learning. Your manual corrections don't change and ") +
+                    AppLang.t("هر ادغام از «ادغام‌های من» قابل بازگردانی است. فقط فایل افراد مطمئن را بگیرید.", "every merge can be undone from “My merges”. Only take files from people you trust.")
             )
-            .setPositiveButton("ادغام کن") { _, _ -> importLocal(uri) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ادغام کن", "Merge")) { _, _ -> importLocal(uri) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -285,25 +286,25 @@ class LearningBrowseActivity : BaseDictActivity() {
             val result = withContext<Result<LearningExchange.ImportResult>>(Dispatchers.IO) {
                 try {
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readUpTo(LearningExchange.MAX_BYTES + 1) }
-                        ?: throw IllegalArgumentException("فایل باز نشد.")
+                        ?: throw IllegalArgumentException(AppLang.t("فایل باز نشد.", "The file couldn't be opened."))
                     if (bytes.size > LearningExchange.MAX_BYTES) {
-                        throw IllegalArgumentException("فایل بزرگ‌تر از ${LearningExchange.MAX_BYTES / (1024 * 1024)} مگابایت است.")
+                        throw IllegalArgumentException(AppLang.t("فایل بزرگ‌تر از ${LearningExchange.MAX_BYTES / (1024 * 1024)} مگابایت است.", "The file is larger than ${LearningExchange.MAX_BYTES / (1024 * 1024)} MB."))
                     }
                     Result.success(
-                        LearningExchange.importJson(this@LearningBrowseActivity, String(bytes, Charsets.UTF_8), "فایل دانلودشده روی گوشی")
+                        LearningExchange.importJson(this@LearningBrowseActivity, String(bytes, Charsets.UTF_8), AppLang.t("فایل دانلودشده روی گوشی", "File downloaded on the phone"))
                     )
                 } catch (e: IllegalArgumentException) {
                     Result.failure(e)
                 } catch (e: Throwable) {
-                    Result.failure(IllegalArgumentException("فایل خوانده نشد."))
+                    Result.failure(IllegalArgumentException(AppLang.t("فایل خوانده نشد.", "The file couldn't be read.")))
                 }
             }
             result.onSuccess { r ->
                 toast(
-                    if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
-                    else "اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه."
+                    if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} glyph samples.")
                 )
-            }.onFailure { toast(it.message ?: "ادغام انجام نشد.") }
+            }.onFailure { toast(it.message ?: AppLang.t("ادغام انجام نشد.", "The merge wasn't done.")) }
         }
     }
 
@@ -326,32 +327,32 @@ class LearningBrowseActivity : BaseDictActivity() {
 fun showLearningImports(act: AppCompatActivity) {
     val list = LearningExchange.batches(act)
     if (list.isEmpty()) {
-        android.widget.Toast.makeText(act, "هنوز ادغامی انجام نداده‌اید.", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(act, AppLang.t("هنوز ادغامی انجام نداده‌اید.", "You haven't done any merge yet."), android.widget.Toast.LENGTH_LONG).show()
         return
     }
     val fmt = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
     val items = list.map {
-        "${it.label}\n${fmt.format(Date(it.at))} • ${it.translations} ترجمه" +
-            (if (it.ocrFixes > 0) " • ${it.ocrFixes} اصلاح متن" else "") +
-            (if (it.glyphs > 0) " • ${it.glyphs} شکل نشانه" else "")
+        AppLang.t("${it.label}\n${fmt.format(Date(it.at))} • ${it.translations} ترجمه", "${it.label}\n${fmt.format(Date(it.at))} • ${it.translations} translations") +
+            (if (it.ocrFixes > 0) AppLang.t(" • ${it.ocrFixes} اصلاح متن", " • ${it.ocrFixes} text corrections") else "") +
+            (if (it.glyphs > 0) AppLang.t(" • ${it.glyphs} شکل نشانه", " • ${it.glyphs} glyphs") else "")
     }.toTypedArray()
     AlertDialog.Builder(act)
-        .setTitle("ادغام‌های من (برای بازگردانی بزنید)")
+        .setTitle(AppLang.t("ادغام‌های من (برای بازگردانی بزنید)", "My merges (tap to undo)"))
         .setItems(items) { _, i ->
             val b = list[i]
             AlertDialog.Builder(act)
-                .setTitle("بازگردانی ادغام")
-                .setMessage("همهٔ چیزهایی که این ادغام اضافه کرده بود برداشته می‌شود. مواردی که بعداً خودتان اصلاح کرده‌اید می‌ماند.")
-                .setPositiveButton("بازگردان") { _, _ ->
+                .setTitle(AppLang.t("بازگردانی ادغام", "Undo merge"))
+                .setMessage(AppLang.t("همهٔ چیزهایی که این ادغام اضافه کرده بود برداشته می‌شود. مواردی که بعداً خودتان اصلاح کرده‌اید می‌ماند.", "Everything this merge added is removed. Items you corrected yourself later stay."))
+                .setPositiveButton(AppLang.t("بازگردان", "Undo")) { _, _ ->
                     val r = LearningExchange.rollback(act, b.id)
                     android.widget.Toast.makeText(
-                        act, "برگردانده شد: ${r.translations} ترجمه، ${r.glyphs} نمونه شکل نشانه.", android.widget.Toast.LENGTH_LONG
+                        act, AppLang.t("برگردانده شد: ${r.translations} ترجمه، ${r.glyphs} نمونه شکل نشانه.", "Undone: ${r.translations} translations, ${r.glyphs} glyph samples."), android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }
-        .setNegativeButton("بستن", null)
+        .setNegativeButton(AppLang.t("بستن", "Close"), null)
         .showStyled()
 }
 

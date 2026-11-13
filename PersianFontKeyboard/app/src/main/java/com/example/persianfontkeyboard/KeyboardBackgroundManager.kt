@@ -34,12 +34,12 @@ import kotlin.math.min
 object KeyboardBackgroundManager {
 
     enum class Mode(val title: String) {
-        ORIGINAL("اصلی"),
-        BLURRED("بلور"),
-        FADED("محو"),
-        DARK("تیره"),
-        LIGHT("روشن"),
-        GRAYSCALE("سیاه‌وسفید")
+        ORIGINAL(AppLang.t("اصلی", "Original")),
+        BLURRED(AppLang.t("بلور", "Blur")),
+        FADED(AppLang.t("محو", "Fade")),
+        DARK(AppLang.t("تیره", "Dark")),
+        LIGHT(AppLang.t("روشن", "Light")),
+        GRAYSCALE(AppLang.t("سیاه‌وسفید", "Black and white"))
     }
 
     private const val FILE_NAME = "keyboard_background.jpg"
@@ -103,8 +103,8 @@ object KeyboardBackgroundManager {
         onApplied: () -> Unit
     ) {
         val presets = FreeDesignBackgroundPresets.all
-        val labels = mutableListOf("انتخاب عکس از گالری")
-        labels.addAll(presets.map { "طرح: ${it.title}" })
+        val labels = mutableListOf(AppLang.t("انتخاب عکس از گالری", "Choose a photo from the gallery"))
+        labels.addAll(presets.map { AppLang.t("طرح: ${it.title}", "Style: ${it.title}") })
         val currentPreset = ThemeManager.backgroundPresetId(activity)
         val checked = when {
             currentPreset != null -> {
@@ -115,7 +115,7 @@ object KeyboardBackgroundManager {
         }
 
         androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle("پس‌زمینه نمایش")
+            .setTitle(AppLang.t("پس‌زمینه نمایش", "Display background"))
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
                 dialog.dismiss()
                 if (which == 0) {
@@ -127,11 +127,11 @@ object KeyboardBackgroundManager {
                     }
                 }
             }
-            .setNeutralButton("حذف تصویر") { _, _ ->
+            .setNeutralButton(AppLang.t("حذف تصویر", "Remove image")) { _, _ ->
                 clear(activity)
                 onApplied()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -238,17 +238,17 @@ object KeyboardBackgroundManager {
         val checked = modes.indexOf(selectedMode)
 
         androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle("تنظیم پس‌زمینه")
+            .setTitle(AppLang.t("تنظیم پس‌زمینه", "Set background"))
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 selectedMode = modes[which]
                 dialog.dismiss()
                 showScopeDialog(activity, selectedMode, applyApp, onApplied)
             }
-            .setNeutralButton("حذف تصویر") { _, _ ->
+            .setNeutralButton(AppLang.t("حذف تصویر", "Remove image")) { _, _ ->
                 clear(activity)
                 onApplied()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -261,23 +261,23 @@ object KeyboardBackgroundManager {
         var applyApp = currentApplyApp
 
         val check = android.widget.CheckBox(activity).apply {
-            text = "اعمال تصویر به کل اپلیکیشن (منوها و صفحات)"
+            text = AppLang.t("اعمال تصویر به کل اپلیکیشن (منوها و صفحات)", "Apply the image to the whole app (menus and pages)")
             isChecked = applyApp
         }
 
         androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle("محل اعمال تصویر")
+            .setTitle(AppLang.t("محل اعمال تصویر", "Where to apply the image"))
             .setView(check)
             .setMessage(
-                "تصویر فقط برای نمایش است و در هیچ خروجی PDF، عکس یا فیلم قرار نمی‌گیرد."
+                AppLang.t("تصویر فقط برای نمایش است و در هیچ خروجی PDF، عکس یا فیلم قرار نمی‌گیرد.", "The image is only for display and isn't put in any PDF, photo or video output.")
             )
-            .setPositiveButton("اعمال") { _, _ ->
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
                 applyApp = check.isChecked
                 setMode(activity, selectedMode)
                 setApplyToWholeApp(activity, applyApp)
                 onApplied()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 

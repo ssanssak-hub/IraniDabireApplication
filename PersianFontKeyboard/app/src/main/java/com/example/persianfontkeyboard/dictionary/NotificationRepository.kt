@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import com.example.persianfontkeyboard.AppLang
 
 /** یک اعلان درون‌برنامه‌ای در صندوق ورودی کاربر. */
 data class NotificationItem(
@@ -58,7 +59,7 @@ object NotificationRepository {
 
     /** ساخت اعلان برای userId (فرستنده = کاربر فعلی). برای خودِ کاربر ساخته نمی‌شود. */
     suspend fun create(userId: String, type: String, title: String, body: String, relatedId: String) {
-        val me = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val me = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         if (userId.isBlank() || userId == me.uid) return
         val ok = withTimeoutOrNull(10_000L) {
             items(userId).add(
@@ -75,7 +76,7 @@ object NotificationRepository {
             ).await()
             true
         }
-        if (ok == null) throw java.io.IOException("اتصال اینترنت ضعیف یا قطع است.")
+        if (ok == null) throw java.io.IOException(AppLang.t("اتصال اینترنت ضعیف یا قطع است.", "The internet connection is weak or lost."))
     }
 
     /** تازه‌ترین‌ها اول (حداکثر ۱۰۰ مورد). */

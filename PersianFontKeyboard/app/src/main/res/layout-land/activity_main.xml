@@ -32,7 +32,7 @@
                 android:padding="6dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_menu_hamburger"
-                android:contentDescription="منو"/>
+                android:contentDescription="@string/main_btn_menu"/>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -46,7 +46,7 @@
                     android:id="@+id/titleText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="دبیره ایرانی"
+                    android:text="@string/app_name"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="?attr/appPrimary"/>
@@ -55,7 +55,7 @@
                     android:id="@+id/versionText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="نسخه: ..."
+                    android:text="@string/main_version_text"
                     android:textSize="8sp"
                     android:textColor="?attr/appSecondaryText"
                     android:layout_marginTop="1dp"/>
@@ -72,7 +72,7 @@
                 android:paddingEnd="8dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="ذخیره عکس"
+                android:text="@string/main_btn_export_image"
                 android:textSize="9sp"
                 android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
@@ -89,7 +89,7 @@
                 android:paddingEnd="8dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="ذخیره PDF"
+                android:text="@string/main_btn_export_pdf"
                 android:textSize="9sp"
                 android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
@@ -106,7 +106,7 @@
                 android:paddingEnd="7dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="تنظیمات متن"
+                android:text="@string/main_btn_text_color"
                 android:textSize="9sp"
                 android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
@@ -125,7 +125,7 @@
                 android:paddingEnd="8dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="ظاهر منو"
+                android:text="@string/main_btn_apply_menu_look"
                 android:textSize="9sp"
                 android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
@@ -142,7 +142,7 @@
                 android:paddingEnd="8dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="پاک کردن"
+                android:text="@string/main_btn_clear"
                 android:textSize="9sp"
                 android:textColor="?attr/appToolbarText"
                 android:textStyle="bold"
@@ -192,13 +192,13 @@
                         android:padding="4dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@android:drawable/ic_menu_search"
-                        android:contentDescription="جستجو در متن"
+                        android:contentDescription="@string/main_btn_search"
                         android:layout_marginEnd="4dp"/>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="سایز فونت:"
+                        android:text="@string/activity_main_text"
                         android:textSize="12sp"
                         android:textColor="?attr/appSecondaryText" />
 
@@ -242,7 +242,7 @@
                             android:inputType="textMultiLine|textNoSuggestions"
                             android:imeOptions="flagNoExtractUi|flagNoFullscreen"
                             android:importantForAutofill="no"
-                            android:hint="نوشته شما با فونت پیش فرض اپلیکیشن نمایش داده می‌شود..." />
+                            android:hint="@string/main_text_display_2" />
                     </ScrollView>
 
                     <TextView
@@ -275,7 +275,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:minHeight="0dp"
-                        android:text="بستن کیبورد اپلیکیشن"
+                        android:text="@string/main_btn_toggle_app_keyboard"
                         android:textSize="11sp"
                         android:textColor="?attr/appToolbarText"
                         android:backgroundTint="?attr/appAccent"
@@ -287,7 +287,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:minHeight="0dp"
-                        android:text="استفاده از کیبورد گوشی"
+                        android:text="@string/main_btn_system_keyboard"
                         android:textSize="11sp"
                         android:textColor="?attr/appToolbarText"
                         android:backgroundTint="?attr/appAccent" />
@@ -315,7 +315,7 @@
                     android:id="@+id/scriptLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="در حال خواندن فونت..."
+                    android:text="@string/main_script_label"
                     android:textSize="12sp"
                     android:textColor="?attr/appSecondaryText"
                     android:gravity="center"
@@ -346,7 +346,7 @@
         android:id="@+id/navigationView"
         android:layout_width="280dp"
         android:layout_height="match_parent"
-        android:layout_gravity="right"
+        android:layout_gravity="start"
         android:background="?attr/appSurface"
         app:itemIconTint="?attr/appPrimary"
         app:itemTextColor="?attr/appText"

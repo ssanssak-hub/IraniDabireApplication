@@ -98,17 +98,17 @@ object FreeDesignTextDialog {
 
         val typeface = appTypeface(activity)
         val input = EditText(activity).apply {
-            hint = "واژه را بنویسید…"
+            hint = AppLang.t("واژه را بنویسید…", "Write the word…")
             minLines = 2
             maxLines = 4
             gravity = Gravity.TOP or Gravity.END
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             this.typeface = typeface
             textSize = 22f
         }
 
         val autoConvert = CheckBox(activity).apply {
-            text = "تبدیل خودکار فارسی/لاتین به ${script.title}"
+            text = AppLang.t("تبدیل خودکار فارسی/لاتین به ${script.title}", "Automatic Persian/Latin conversion to ${script.title}")
             isChecked = true
             textSize = 12f
             setTextColor(themed(R.attr.appText))
@@ -120,7 +120,7 @@ object FreeDesignTextDialog {
             setCharacterTextColor(themed(R.attr.appText))
         }
         val info = TextView(activity).apply {
-            text = "کیبورد اختصاصی اپلیکیشن"
+            text = AppLang.t("کیبورد اختصاصی اپلیکیشن", "The app's dedicated keyboard")
             textSize = 12f
             setTextColor(themed(R.attr.appSecondaryText))
             setPadding(0, dp(6), 0, dp(6))
@@ -139,12 +139,12 @@ object FreeDesignTextDialog {
         }
 
         val toggle = Button(activity).apply {
-            text = "کیبورد اپلیکیشن"
+            text = AppLang.t("کیبورد اپلیکیشن", "App keyboard")
             isAllCaps = false
             setOnClickListener {
                 val show = keyboardBox.visibility != View.VISIBLE
                 keyboardBox.visibility = if (show) View.VISIBLE else View.GONE
-                text = if (show) "بستن کیبورد اپلیکیشن" else "کیبورد اپلیکیشن"
+                text = if (show) AppLang.t("بستن کیبورد اپلیکیشن", "Close the app keyboard") else AppLang.t("کیبورد اپلیکیشن", "App keyboard")
                 input.showSoftInputOnFocus = !show
                 if (show) {
                     (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
@@ -199,7 +199,7 @@ object FreeDesignTextDialog {
 
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
                         val note = keyboard.currentScriptNote()
-                        info.text = "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)" +
+                        info.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
                             if (note.isNotEmpty()) "\n$note" else ""
                         // ارتفاع پویا: با عوض‌شدن خط، اندازهٔ ناحیه دوباره سنجیده می‌شود
                         keyboardScroll.requestLayout()
@@ -224,10 +224,10 @@ object FreeDesignTextDialog {
         }
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("نوشتن متن")
+            .setTitle(AppLang.t("نوشتن متن", "Write text"))
             .setView(scroll)
-            .setPositiveButton("تأیید", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("تأیید", "OK"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         MainMenuApply.bindBox(input, MenuTarget.FREE_DESIGN_TEXT, keepFont = true)
         MainMenuApply.show(dialog, MenuTarget.FREE_DESIGN_TEXT)
@@ -235,7 +235,7 @@ object FreeDesignTextDialog {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val raw = input.text.toString().trim()
             if (raw.isEmpty()) {
-                Toast.makeText(activity, "متنی نوشته نشده است", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("متنی نوشته نشده است", "No text was written"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val convert = autoConvert.isChecked && isPlainText(raw)
@@ -244,7 +244,7 @@ object FreeDesignTextDialog {
             } else raw
             val glyphs = splitClusters(finalText)
             if (glyphs.isEmpty()) {
-                Toast.makeText(activity, "این متن تبدیل نشد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("این متن تبدیل نشد", "This text couldn't be converted"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             dialog.dismiss()

@@ -25,36 +25,36 @@ import androidx.lifecycle.LifecycleOwner
 object SpeakingAppDialog {
 
     private const val ABOUT =
-        "«اپلیکیشن سخنگو» از TalkBack (صفحه‌خوان) خودِ گوشی استفاده می‌کند تا هر چیزی که روی صفحه است " +
-            "(دکمه‌ها، کلیدهای کیبورد، متن و پیام‌ها) با صدا خوانده شود.\n\n" +
-            "برنامه موتور صدای جداگانه‌ای ندارد؛ صدا، زبان و سرعت گفتار همان است که در تنظیمات گوشی برای TalkBack گذاشته‌اید."
+        AppLang.t("«اپلیکیشن سخنگو» از TalkBack (صفحه‌خوان) خودِ گوشی استفاده می‌کند تا هر چیزی که روی صفحه است ", "“Talking app” uses your phone's own TalkBack (screen reader) so that everything on the screen ") +
+            AppLang.t("(دکمه‌ها، کلیدهای کیبورد، متن و پیام‌ها) با صدا خوانده شود.\n\n", "(buttons, keyboard keys, text and messages) is read aloud.\n\n") +
+            AppLang.t("برنامه موتور صدای جداگانه‌ای ندارد؛ صدا، زبان و سرعت گفتار همان است که در تنظیمات گوشی برای TalkBack گذاشته‌اید.", "The app has no separate voice engine; the voice, language and speech rate are the ones you've set for TalkBack in the phone's settings.")
 
     private const val USES =
-        "کاربرد:\n" +
-            "• نابینایان و کم‌بینایان می‌توانند بدون دیدن صفحه از برنامه استفاده کنند.\n" +
-            "• هر کسی می‌تواند متنی را که نوشته بشنود و درستی نوشتن را بسنجد.\n" +
-            "• کلید کیبورد اپلیکیشن با لمس خوانده می‌شود و با دو بار ضربه نوشته می‌شود."
+        AppLang.t("کاربرد:\n", "Uses:\n") +
+            AppLang.t("• نابینایان و کم‌بینایان می‌توانند بدون دیدن صفحه از برنامه استفاده کنند.\n", "• Blind and low-vision users can use the app without seeing the screen.\n") +
+            AppLang.t("• هر کسی می‌تواند متنی را که نوشته بشنود و درستی نوشتن را بسنجد.\n", "• Anyone can hear the text they wrote and check that it's written correctly.\n") +
+            AppLang.t("• کلید کیبورد اپلیکیشن با لمس خوانده می‌شود و با دو بار ضربه نوشته می‌شود.", "• A key on the app keyboard is read when touched and typed with a double tap.")
 
     private const val HOW_TO_START =
-        "روشن‌کردن TalkBack:\n" +
-            "تنظیمات گوشی ← دسترسی‌پذیری (Accessibility) ← TalkBack (در برخی گوشی‌ها «Voice Assistant» یا «Screen reader») ← روشن.\n" +
-            "برنامه‌ها اجازهٔ روشن‌کردن خودکار TalkBack را ندارند؛ فقط خودِ شما می‌توانید آن را روشن کنید. " +
-            "اگر میان‌بر صفحه‌خوان در گوشی فعال باشد، نگه‌داشتن هم‌زمان هر دو کلید صدا به مدت ۳ ثانیه هم آن را روشن/خاموش می‌کند."
+        AppLang.t("روشن‌کردن TalkBack:\n", "Turning on TalkBack:\n") +
+            AppLang.t("تنظیمات گوشی ← دسترسی‌پذیری (Accessibility) ← TalkBack (در برخی گوشی‌ها «Voice Assistant» یا «Screen reader») ← روشن.\n", "Phone settings → Accessibility → TalkBack (on some phones “Voice Assistant” or “Screen reader”) → On.\n") +
+            AppLang.t("برنامه‌ها اجازهٔ روشن‌کردن خودکار TalkBack را ندارند؛ فقط خودِ شما می‌توانید آن را روشن کنید. ", "Apps aren't allowed to turn TalkBack on automatically; only you can turn it on. ") +
+            AppLang.t("اگر میان‌بر صفحه‌خوان در گوشی فعال باشد، نگه‌داشتن هم‌زمان هر دو کلید صدا به مدت ۳ ثانیه هم آن را روشن/خاموش می‌کند.", "If the screen-reader shortcut is enabled on your phone, holding both volume keys together for 3 seconds also turns it on/off.")
 
     private const val KEYBOARD_TIP =
-        "نوشتن با کیبورد اپلیکیشن هنگام TalkBack:\n" +
-            "انگشت را روی کیبورد بکشید تا نام هر کلید خوانده شود، سپس روی کلید دلخواه دو بار ضربه بزنید. " +
-            "برای نویسه‌های دبیره‌های باستانی، نام یونی‌کد نویسه هم خوانده می‌شود. " +
-            "تایپ کشیدنی (Swipe) هنگام روشن بودن TalkBack کار نمی‌کند."
+        AppLang.t("نوشتن با کیبورد اپلیکیشن هنگام TalkBack:\n", "Typing with the app keyboard while TalkBack is on:\n") +
+            AppLang.t("انگشت را روی کیبورد بکشید تا نام هر کلید خوانده شود، سپس روی کلید دلخواه دو بار ضربه بزنید. ", "Slide your finger over the keyboard to hear each key's name, then double-tap the key you want. ") +
+            AppLang.t("برای نویسه‌های دبیره‌های باستانی، نام یونی‌کد نویسه هم خوانده می‌شود. ", "For characters of ancient scripts, the character's Unicode name is read as well. ") +
+            AppLang.t("تایپ کشیدنی (Swipe) هنگام روشن بودن TalkBack کار نمی‌کند.", "Swipe typing doesn't work while TalkBack is on.")
 
     private const val GESTURES =
-        "حرکات پایهٔ TalkBack:\n\n" +
-            "• یک ضربه: انتخاب و خواندن مورد زیر انگشت\n" +
-            "• دو ضربه: فعال‌کردن مورد انتخاب‌شده (مثل لمس معمولی)\n" +
-            "• کشیدن انگشت به راست / چپ: رفتن به مورد بعدی / قبلی\n" +
-            "• کشیدن دو انگشت به بالا / پایین: اسکرول صفحه\n" +
-            "• کشیدن انگشت روی صفحه: کاوش و شنیدن موارد زیر انگشت\n\n" +
-            "برای آموزش کامل و تمرین، از تنظیمات TalkBack گزینهٔ «آموزش TalkBack» را باز کنید."
+        AppLang.t("حرکات پایهٔ TalkBack:\n\n", "Basic TalkBack gestures:\n\n") +
+            AppLang.t("• یک ضربه: انتخاب و خواندن مورد زیر انگشت\n", "• One tap: select and read the item under your finger\n") +
+            AppLang.t("• دو ضربه: فعال‌کردن مورد انتخاب‌شده (مثل لمس معمولی)\n", "• Double tap: activate the selected item (like a normal tap)\n") +
+            AppLang.t("• کشیدن انگشت به راست / چپ: رفتن به مورد بعدی / قبلی\n", "• Swipe right / left: go to the next / previous item\n") +
+            AppLang.t("• کشیدن دو انگشت به بالا / پایین: اسکرول صفحه\n", "• Two-finger swipe up / down: scroll the screen\n") +
+            AppLang.t("• کشیدن انگشت روی صفحه: کاوش و شنیدن موارد زیر انگشت\n\n", "• Sliding your finger on the screen: explore and hear items under your finger\n\n") +
+            AppLang.t("برای آموزش کامل و تمرین، از تنظیمات TalkBack گزینهٔ «آموزش TalkBack» را باز کنید.", "For full training and practice, open “TalkBack tutorial” in TalkBack's settings.")
 
     fun show(act: AppCompatActivity, mainText: () -> String = { "" }) {
         fun dp(v: Int) = (v * act.resources.displayMetrics.density).toInt()
@@ -62,7 +62,7 @@ object SpeakingAppDialog {
         val col = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
         }
 
         fun text(t: String, size: Float = 12.5f, bold: Boolean = false, top: Int = 6) = TextView(act).apply {
@@ -70,7 +70,7 @@ object SpeakingAppDialog {
             textSize = size
             if (bold) setTypeface(typeface, Typeface.BOLD)
             setPadding(0, dp(top), 0, dp(2))
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
         }
 
         fun button(label: String, onClick: () -> Unit) = Button(act).apply {
@@ -95,9 +95,9 @@ object SpeakingAppDialog {
         fun refreshStatus() {
             val names = SpeakingApp.screenReaderNames(act)
             status.text = if (SpeakingApp.isScreenReaderOn(act)) {
-                "وضعیت: TalkBack روشن است" + if (names.isNotEmpty()) " (${names.joinToString("، ")})" else ""
+                AppLang.t("وضعیت: TalkBack روشن است", "Status: TalkBack is on") + if (names.isNotEmpty()) " (${names.joinToString(AppLang.t("، ", ", "))})" else ""
             } else {
-                "وضعیت: TalkBack روشن نیست. برای شنیدن صدا، آن را از تنظیمات گوشی روشن کنید."
+                AppLang.t("وضعیت: TalkBack روشن نیست. برای شنیدن صدا، آن را از تنظیمات گوشی روشن کنید.", "Status: TalkBack is not on. To hear the voice, turn it on in the phone's settings.")
             }
         }
         refreshStatus()
@@ -110,31 +110,31 @@ object SpeakingAppDialog {
         col.addView(text(KEYBOARD_TIP))
 
         // ── تنظیمات ──
-        col.addView(text("تنظیمات سخنگو", 14f, bold = true, top = 14))
+        col.addView(text(AppLang.t("تنظیمات سخنگو", "Talking app settings"), 14f, bold = true, top = 14))
 
         val options = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
 
         toggle(
-            "اعلام نتیجهٔ هر کلید کیبورد",
-            "پس از هر کلید، «حرف نوشته‌شده»، «حذف شد»، «فاصله» یا «خط جدید» خوانده می‌شود.",
+            AppLang.t("اعلام نتیجهٔ هر کلید کیبورد", "Announce the result of every keyboard key"),
+            AppLang.t("پس از هر کلید، «حرف نوشته‌شده»، «حذف شد»، «فاصله» یا «خط جدید» خوانده می‌شود.", "After each key, “letter typed”, “deleted”, “space” or “new line” is read."),
             SpeakingApp.speakKeys(act)
         ) { SpeakingApp.setSpeakKeys(act, it) }.forEach { options.addView(it) }
 
         toggle(
-            "خواندن واژه پس از هر فاصله",
-            "واژه‌ای که تازه نوشته‌اید پس از فاصله یا خط جدید خوانده می‌شود.",
+            AppLang.t("خواندن واژه پس از هر فاصله", "Read the word after each space"),
+            AppLang.t("واژه‌ای که تازه نوشته‌اید پس از فاصله یا خط جدید خوانده می‌شود.", "The word you just typed is read after a space or a new line."),
             SpeakingApp.speakWords(act)
         ) { SpeakingApp.setSpeakWords(act, it) }.forEach { options.addView(it) }
 
         toggle(
-            "اعلام نام دبیره هنگام تغییر دبیره",
-            "با رفتن به دبیرهٔ بعدی یا قبلی، نام و شمارهٔ آن خوانده می‌شود.",
+            AppLang.t("اعلام نام دبیره هنگام تغییر دبیره", "Announce the script name when changing scripts"),
+            AppLang.t("با رفتن به دبیرهٔ بعدی یا قبلی، نام و شمارهٔ آن خوانده می‌شود.", "When you move to the next or previous script, its name and number are read."),
             SpeakingApp.speakScript(act)
         ) { SpeakingApp.setSpeakScript(act, it) }.forEach { options.addView(it) }
 
         toggle(
-            "اعلام نام آیتم منو",
-            "پس از انتخاب هر آیتم منوی کناری، نام آن خوانده می‌شود.",
+            AppLang.t("اعلام نام آیتم منو", "Announce the menu item name"),
+            AppLang.t("پس از انتخاب هر آیتم منوی کناری، نام آن خوانده می‌شود.", "After selecting any side-menu item, its name is read."),
             SpeakingApp.speakMenu(act)
         ) { SpeakingApp.setSpeakMenu(act, it) }.forEach { options.addView(it) }
 
@@ -143,12 +143,12 @@ object SpeakingAppDialog {
         }
 
         val master = SwitchCompat(act).apply {
-            text = "اعلام‌های اضافهٔ سخنگو در این اپلیکیشن"
+            text = AppLang.t("اعلام‌های اضافهٔ سخنگو در این اپلیکیشن", "Extra talking-app announcements in this app")
             textSize = 14f
             isChecked = SpeakingApp.enabled(act)
         }
         col.addView(master)
-        col.addView(text("با خاموش‌کردن، فقط خواندن عادی TalkBack می‌ماند و اعلام‌های بالا گفته نمی‌شوند.", 10.5f, top = 0))
+        col.addView(text(AppLang.t("با خاموش‌کردن، فقط خواندن عادی TalkBack می‌ماند و اعلام‌های بالا گفته نمی‌شوند.", "When off, only normal TalkBack reading remains and the announcements above aren't spoken."), 10.5f, top = 0))
         col.addView(options)
         refreshOptions(master.isChecked)
         master.setOnCheckedChangeListener { _, on ->
@@ -156,47 +156,47 @@ object SpeakingAppDialog {
             refreshOptions(on)
             Toast.makeText(
                 act,
-                if (on) "اعلام‌های سخنگو روشن شد" else "اعلام‌های سخنگو خاموش شد",
+                if (on) AppLang.t("اعلام‌های سخنگو روشن شد", "Talking announcements turned on") else AppLang.t("اعلام‌های سخنگو خاموش شد", "Talking announcements turned off"),
                 Toast.LENGTH_SHORT
             ).show()
         }
 
         // ── دکمه‌ها ──
-        col.addView(text("ابزارها", 14f, bold = true, top = 14))
+        col.addView(text(AppLang.t("ابزارها", "Tools"), 14f, bold = true, top = 14))
 
-        col.addView(button("آزمایش صدای سخنگو") {
+        col.addView(button(AppLang.t("آزمایش صدای سخنگو", "Test the talking voice")) {
             if (!SpeakingApp.isScreenReaderOn(act)) {
-                Toast.makeText(act, "TalkBack روشن نیست؛ ابتدا آن را از تنظیمات گوشی روشن کنید", Toast.LENGTH_LONG).show()
+                Toast.makeText(act, AppLang.t("TalkBack روشن نیست؛ ابتدا آن را از تنظیمات گوشی روشن کنید", "TalkBack isn't on; first turn it on in the phone's settings"), Toast.LENGTH_LONG).show()
             } else {
-                SpeakingApp.speak(col, "اپلیکیشن سخنگو آماده است", force = true)
+                SpeakingApp.speak(col, AppLang.t("اپلیکیشن سخنگو آماده است", "The talking app is ready"), force = true)
             }
         })
 
-        col.addView(button("خواندن متن کادر اصلی") {
+        col.addView(button(AppLang.t("خواندن متن کادر اصلی", "Read the main box text")) {
             val t = mainText().trim()
             when {
                 !SpeakingApp.isScreenReaderOn(act) ->
-                    Toast.makeText(act, "TalkBack روشن نیست؛ ابتدا آن را از تنظیمات گوشی روشن کنید", Toast.LENGTH_LONG).show()
+                    Toast.makeText(act, AppLang.t("TalkBack روشن نیست؛ ابتدا آن را از تنظیمات گوشی روشن کنید", "TalkBack isn't on; first turn it on in the phone's settings"), Toast.LENGTH_LONG).show()
                 t.isEmpty() ->
-                    SpeakingApp.speak(col, "کادر اصلی خالی است", force = true)
+                    SpeakingApp.speak(col, AppLang.t("کادر اصلی خالی است", "The main box is empty"), force = true)
                 else ->
                     SpeakingApp.speak(col, if (t.length > 1500) t.take(1500) else t, force = true)
             }
         })
 
-        col.addView(button("باز کردن تنظیمات دسترسی‌پذیری گوشی (روشن/خاموش‌کردن TalkBack)") {
+        col.addView(button(AppLang.t("باز کردن تنظیمات دسترسی‌پذیری گوشی (روشن/خاموش‌کردن TalkBack)", "Open the phone's accessibility settings (turn TalkBack on/off)")) {
             openSettings(act, Settings.ACTION_ACCESSIBILITY_SETTINGS)
         })
 
-        col.addView(button("تنظیمات صدا و سرعت گفتار (تبدیل متن به گفتار)") {
+        col.addView(button(AppLang.t("تنظیمات صدا و سرعت گفتار (تبدیل متن به گفتار)", "Voice and speech rate settings (text-to-speech)")) {
             openSettings(act, "com.android.settings.TTS_SETTINGS", fallback = Settings.ACTION_ACCESSIBILITY_SETTINGS)
         })
 
-        col.addView(button("راهنمای حرکات TalkBack") {
+        col.addView(button(AppLang.t("راهنمای حرکات TalkBack", "TalkBack gestures guide")) {
             AlertDialog.Builder(act)
-                .setTitle("حرکات پایهٔ TalkBack")
+                .setTitle(AppLang.t("حرکات پایهٔ TalkBack", "Basic TalkBack gestures"))
                 .setMessage(GESTURES)
-                .setPositiveButton("باشه", null)
+                .setPositiveButton(AppLang.t("باشه", "OK"), null)
                 .showStyled(MenuTarget.SPEAKING_APP)
         })
 
@@ -209,9 +209,9 @@ object SpeakingAppDialog {
         act.lifecycle.addObserver(observer)
 
         AlertDialog.Builder(act)
-            .setTitle("اپلیکیشن سخنگو (TalkBack)")
+            .setTitle(AppLang.t("اپلیکیشن سخنگو (TalkBack)", "Talking app (TalkBack)"))
             .setView(ScrollView(act).apply { addView(col) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .setOnDismissListener { act.lifecycle.removeObserver(observer) }
             .showStyled(MenuTarget.SPEAKING_APP)
     }
@@ -223,10 +223,10 @@ object SpeakingAppDialog {
             if (fallback != null) {
                 openSettings(act, fallback)
             } else {
-                Toast.makeText(act, "این تنظیمات روی گوشی شما پیدا نشد؛ آن را دستی از تنظیمات گوشی باز کنید", Toast.LENGTH_LONG).show()
+                Toast.makeText(act, AppLang.t("این تنظیمات روی گوشی شما پیدا نشد؛ آن را دستی از تنظیمات گوشی باز کنید", "These settings weren't found on your phone; open them manually from the phone's settings"), Toast.LENGTH_LONG).show()
             }
         } catch (_: SecurityException) {
-            Toast.makeText(act, "باز کردن این تنظیمات ممکن نشد؛ آن را دستی از تنظیمات گوشی باز کنید", Toast.LENGTH_LONG).show()
+            Toast.makeText(act, AppLang.t("باز کردن این تنظیمات ممکن نشد؛ آن را دستی از تنظیمات گوشی باز کنید", "Couldn't open these settings; open them manually from the phone's settings"), Toast.LENGTH_LONG).show()
         }
     }
 }

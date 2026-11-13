@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import com.example.persianfontkeyboard.AppLang
 
 /** فایلی که مالکش کس دیگری است (یا اجازهٔ نوشتن ندارید). */
 class FileOwnershipException(message: String) : IllegalStateException(message)
@@ -53,7 +54,7 @@ object PublishedFiles {
     const val SOURCE = "github"
     private const val CACHE_MS = 2 * 60 * 1000L
     const val NOT_OWNER_MSG =
-        "این فایل قبلاً توسط کاربر دیگری ثبت شده است؛ فقط سازندهٔ فایل می‌تواند آن را ویرایش یا حذف کند."
+        AppLang.t("این فایل قبلاً توسط کاربر دیگری ثبت شده است؛ فقط سازندهٔ فایل می‌تواند آن را ویرایش یا حذف کند.", "This file was already registered by another user; only the file's creator can edit or delete it.")
 
     private fun db() = FirebaseFirestore.getInstance()
     private fun col() = db().collection(COLLECTION)
@@ -68,7 +69,7 @@ object PublishedFiles {
     fun invalidate() = invalidateCache()
 
     suspend fun check(fileId: String): FileCheck {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         return try {
             val snap = col().document(fileId).get().await()
             when {
@@ -178,9 +179,9 @@ object GithubPublisher {
         audioMode: AudioMode,
         onProgress: (done: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }
     ): PublishResult {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val words = repo.wordsOf(d.id)
-        if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
+        if (words.isEmpty()) throw IllegalStateException(AppLang.t("دیکشنری خالی است.", "The dictionary is empty."))
 
         // آیدی اختصاصی پیش از آپلود تضمین می‌شود (نام پوشهٔ گیت‌هاب و فیلد authorHandle)
         val handle = ProfileRepository.currentHandle()
@@ -245,8 +246,8 @@ object GithubPublisher {
             } catch (e: FirebaseFirestoreException) {
                 if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
                     throw IllegalStateException(
-                        "قوانین فعلی Firestore اجازهٔ ویرایش فایل تأییدشده را نمی‌دهند؛ " +
-                            "بلوک پیشنهادی قوانین (firestore.rules.suggested.txt) را منتشر کنید."
+                        AppLang.t("قوانین فعلی Firestore اجازهٔ ویرایش فایل تأییدشده را نمی‌دهند؛ ", "The current Firestore rules don't allow editing an approved file; ") +
+                            AppLang.t("بلوک پیشنهادی قوانین (firestore.rules.suggested.txt) را منتشر کنید.", "publish the suggested rules block (firestore.rules.suggested.txt).")
                     )
                 }
                 throw e

@@ -28,7 +28,7 @@ object StyleHold {
         val style = ShortcutsManager.toggleDisplayStyle(context)
         Toast.makeText(
             context,
-            if (style == ShortcutsManager.STYLE_ICON) "نمایش به حالت آیکون درآمد" else "نمایش به حالت متن درآمد",
+            if (style == ShortcutsManager.STYLE_ICON) AppLang.t("نمایش به حالت آیکون درآمد", "Display switched to icon mode") else AppLang.t("نمایش به حالت متن درآمد", "Display switched to text mode"),
             Toast.LENGTH_SHORT
         ).show()
     }

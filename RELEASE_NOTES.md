@@ -48,3 +48,27 @@
 - ✅ بهبود در ساختار اپلیکیشن و UX و فونت پیشفرض اپلیکیشن
 - 🏆 بهبود در حالت minimize کتابخانه و امکان بزرگ نمایی کردن
 - 🖨️ بهبود در کارکرد چاپ سه بعدی 
+
+## 🇬🇧 English
+### ✨ New features
+- 🎲 Added a word game and dozens of other features
+- 📋 You can now add your own handwriting for every word
+- 🎲 Added swipe typing to the app keyboard
+- 🌐 Added English to the app: new “زبان / Language” item in the main menu; switching to English makes the whole app English and left-to-right
+- 🗣️ Added the “Talking app” item to the main menu: full description, TalkBack status, announcement settings, reading every keyboard key on touch and reading the main text box
+- 📜 Added an intro tour for the app (also available in English)
+- 🖍️ Added at least 50 fixed 3D pens
+- 🗨️ Added a public forum for chat and a personal profile
+- 🕹️ AI chat
+- 🤖 Online translation and matching text with augmented reality
+- 🖨️ 3D and 2D printing
+- 🗃️ Upload and download learning files to and from the app repository for ancient languages and scripts
+### 🐛 Bug fixes
+- 🛠 Fixed a build error and starring words in Common Words (it is also included in backups)
+- 🔄 Fixed several bugs in letter mismatches and joins in Ham-Dabireh / Book Pahlavi script
+- 📚 Fixed fixed 3D pens not syncing in the main menu settings
+### 🔧 Improvements
+- ✅ Improved the app structure, UX and the default app font
+- 🏆 Improved the library's minimize mode and added zoom
+- 🖨️ Improved 3D printing
+

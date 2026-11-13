@@ -250,10 +250,10 @@ object FontManager {
         val name = queryDisplayName(context, uri) ?: "font"
         return try {
             val stream = context.contentResolver.openInputStream(uri)
-                ?: return ImportResult.Failure("فایل باز نشد")
+                ?: return ImportResult.Failure(AppLang.t("فایل باز نشد", "The file couldn't be opened"))
             stream.use { importFont(context, name, it) }
         } catch (e: Exception) {
-            ImportResult.Failure("خواندن فایل ممکن نشد")
+            ImportResult.Failure(AppLang.t("خواندن فایل ممکن نشد", "Reading the file wasn't possible"))
         }
     }
 
@@ -261,7 +261,7 @@ object FontManager {
     fun importFont(context: Context, file: File): ImportResult = try {
         file.inputStream().use { importFont(context, file.name, it) }
     } catch (e: Exception) {
-        ImportResult.Failure("خواندن فایل ممکن نشد")
+        ImportResult.Failure(AppLang.t("خواندن فایل ممکن نشد", "Reading the file wasn't possible"))
     }
 
     /**
@@ -279,14 +279,14 @@ object FontManager {
                     val n = input.read(buf)
                     if (n < 0) break
                     total += n
-                    if (total > MAX_FONT_BYTES) return ImportResult.Failure("حجم فایل فونت بیش از حد مجاز است")
+                    if (total > MAX_FONT_BYTES) return ImportResult.Failure(AppLang.t("حجم فایل فونت بیش از حد مجاز است", "The font file is larger than allowed"))
                     out.write(buf, 0, n)
                 }
             }
-            if (total < 64) return ImportResult.Failure("فایل فونت خالی یا خراب است")
+            if (total < 64) return ImportResult.Failure(AppLang.t("فایل فونت خالی یا خراب است", "The font file is empty or corrupt"))
 
             val ext = detectFontExtension(tmp)
-                ?: return ImportResult.Failure("فقط فایل‌های TTF، OTF یا TTC پشتیبانی می‌شوند")
+                ?: return ImportResult.Failure(AppLang.t("فقط فایل‌های TTF، OTF یا TTC پشتیبانی می‌شوند", "Only TTF, OTF or TTC files are supported"))
 
             val base = displayFileName.substringBeforeLast('.', displayFileName)
                 .replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
@@ -312,13 +312,13 @@ object FontManager {
             val tf = try { Typeface.createFromFile(candidate) } catch (_: Exception) { null }
             if (tf == null || tf === Typeface.DEFAULT) {
                 candidate.delete()
-                return ImportResult.Failure("فایل فونت معتبر نیست یا اندروید نمی‌تواند آن را باز کند")
+                return ImportResult.Failure(AppLang.t("فایل فونت معتبر نیست یا اندروید نمی‌تواند آن را باز کند", "The font file isn't valid or Android can't open it"))
             }
             synchronized(typefaceCache) { typefaceCache.remove(candidate.name) }
             saveSelectedFontFile(context, candidate.name)
             return ImportResult.Success(candidate.name)
         } catch (e: Exception) {
-            return ImportResult.Failure("افزودن فونت ناموفق بود")
+            return ImportResult.Failure(AppLang.t("افزودن فونت ناموفق بود", "Adding the font failed"))
         } finally {
             if (tmp.exists()) tmp.delete()
         }
@@ -328,7 +328,7 @@ object FontManager {
     fun importFontFromUri(activity: Activity, uri: Uri): String? =
         when (val r = importFont(activity, uri)) {
             is ImportResult.Success -> {
-                Toast.makeText(activity, "فونت اضافه شد. این فونت فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» استفاده می‌شود.", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, AppLang.t("فونت اضافه شد. این فونت فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» استفاده می‌شود.", "Font added. This font is only used in “Write on Image” and “Video and subtitle making”."), Toast.LENGTH_LONG).show()
                 r.fileName
             }
             is ImportResult.Failure -> {

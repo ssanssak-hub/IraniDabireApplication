@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard.dictionary
 
 import android.content.Context
 import java.util.Calendar
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * هدف روزانهٔ مرور و «روزهای پیاپی». هر پاسخ در تمرین یک مرور حساب می‌شود؛ روزی که شمارش به هدف برسد
@@ -65,7 +66,7 @@ object StudyProgress {
         val g = goal(c)
         val n = count(c, 0)
         val s = streak(c)
-        return (if (n >= g) "✅ هدف امروز کامل شد ($n از $g)" else "امروز $n از $g مرور") +
-            if (s > 0) "  ·  🔥 $s روز پیاپی" else ""
+        return (if (n >= g) AppLang.t("✅ هدف امروز کامل شد ($n از $g)", "✅ Today's goal is complete ($n of $g)") else AppLang.t("امروز $n از $g مرور", "Today $n of $g reviews")) +
+            if (s > 0) AppLang.t("  ·  🔥 $s روز پیاپی", "  ·  🔥 $s days in a row") else ""
     }
 }

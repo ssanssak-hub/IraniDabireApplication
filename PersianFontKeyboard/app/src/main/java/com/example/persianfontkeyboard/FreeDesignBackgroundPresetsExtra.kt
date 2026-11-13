@@ -22,24 +22,24 @@ import kotlin.random.Random
 object FreeDesignBackgroundPresetsExtra {
 
     val presets: List<FreeDesignBackgroundPresets.Preset> = listOf(
-        FreeDesignBackgroundPresets.Preset("mountain_dawn", "کوهستان سپیده"),
-        FreeDesignBackgroundPresets.Preset("snowfall_night", "برف شبانه"),
-        FreeDesignBackgroundPresets.Preset("rain_window", "باران پشت پنجره"),
-        FreeDesignBackgroundPresets.Preset("stained_glass", "شیشهٔ رنگی"),
-        FreeDesignBackgroundPresets.Preset("checker_pastel", "شطرنجی پاستلی"),
-        FreeDesignBackgroundPresets.Preset("diagonal_stripes", "راه‌راه مورب"),
-        FreeDesignBackgroundPresets.Preset("wave_lines", "خطوط موجی"),
-        FreeDesignBackgroundPresets.Preset("concentric_rings", "حلقه‌های هم‌مرکز"),
-        FreeDesignBackgroundPresets.Preset("fireflies_forest", "شب‌تاب‌های جنگل"),
-        FreeDesignBackgroundPresets.Preset("ice_crystal", "بلور یخ"),
-        FreeDesignBackgroundPresets.Preset("kilim_pattern", "گلیم"),
-        FreeDesignBackgroundPresets.Preset("mosaic_squares", "موزاییک رنگی"),
-        FreeDesignBackgroundPresets.Preset("circuit_board", "مدار الکترونیکی"),
-        FreeDesignBackgroundPresets.Preset("pastel_clouds", "ابرهای پاستلی"),
-        FreeDesignBackgroundPresets.Preset("pixel_gradient", "پیکسلی رنگی"),
-        FreeDesignBackgroundPresets.Preset("gold_lattice", "شبکهٔ الماسی طلایی"),
-        FreeDesignBackgroundPresets.Preset("watercolor_wash", "لکه‌های آبرنگ"),
-        FreeDesignBackgroundPresets.Preset("sunset_palms", "غروب نخلستان")
+        FreeDesignBackgroundPresets.Preset("mountain_dawn", AppLang.t("کوهستان سپیده", "Dawn mountain")),
+        FreeDesignBackgroundPresets.Preset("snowfall_night", AppLang.t("برف شبانه", "Night snow")),
+        FreeDesignBackgroundPresets.Preset("rain_window", AppLang.t("باران پشت پنجره", "Rain on the window")),
+        FreeDesignBackgroundPresets.Preset("stained_glass", AppLang.t("شیشهٔ رنگی", "Stained glass")),
+        FreeDesignBackgroundPresets.Preset("checker_pastel", AppLang.t("شطرنجی پاستلی", "Pastel checkers")),
+        FreeDesignBackgroundPresets.Preset("diagonal_stripes", AppLang.t("راه‌راه مورب", "Diagonal stripes")),
+        FreeDesignBackgroundPresets.Preset("wave_lines", AppLang.t("خطوط موجی", "Wavy lines")),
+        FreeDesignBackgroundPresets.Preset("concentric_rings", AppLang.t("حلقه‌های هم‌مرکز", "Concentric rings")),
+        FreeDesignBackgroundPresets.Preset("fireflies_forest", AppLang.t("شب‌تاب‌های جنگل", "Forest fireflies")),
+        FreeDesignBackgroundPresets.Preset("ice_crystal", AppLang.t("بلور یخ", "Ice crystal")),
+        FreeDesignBackgroundPresets.Preset("kilim_pattern", AppLang.t("گلیم", "Kilim")),
+        FreeDesignBackgroundPresets.Preset("mosaic_squares", AppLang.t("موزاییک رنگی", "Colorful mosaic")),
+        FreeDesignBackgroundPresets.Preset("circuit_board", AppLang.t("مدار الکترونیکی", "Electronic circuit")),
+        FreeDesignBackgroundPresets.Preset("pastel_clouds", AppLang.t("ابرهای پاستلی", "Pastel clouds")),
+        FreeDesignBackgroundPresets.Preset("pixel_gradient", AppLang.t("پیکسلی رنگی", "Colorful pixels")),
+        FreeDesignBackgroundPresets.Preset("gold_lattice", AppLang.t("شبکهٔ الماسی طلایی", "Golden diamond grid")),
+        FreeDesignBackgroundPresets.Preset("watercolor_wash", AppLang.t("لکه‌های آبرنگ", "Watercolor blots")),
+        FreeDesignBackgroundPresets.Preset("sunset_palms", AppLang.t("غروب نخلستان", "Palm grove sunset"))
     )
 
     fun draw(c: Canvas, w: Int, h: Int, id: String, a: Int): Boolean {

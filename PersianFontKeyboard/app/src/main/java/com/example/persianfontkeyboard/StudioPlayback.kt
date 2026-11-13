@@ -79,32 +79,32 @@ object StudioPlayback {
 
     private val policies: Map<Int, PolicyInfo> = mapOf(
         POLICY_THIS_SCREEN to PolicyInfo(
-            "فقط تا وقتی این صفحه باز است",
-            "با برگشت از تنظیم آهنگ، پخش قطع می‌شود."
+            AppLang.t("فقط تا وقتی این صفحه باز است", "Only while this page is open"),
+            AppLang.t("با برگشت از تنظیم آهنگ، پخش قطع می‌شود.", "Going back from the audio studio stops playback.")
         ),
         POLICY_WHILE_OPEN to PolicyInfo(
-            "تا وقتی اپلیکیشن باز است",
-            "می‌توانی از این صفحه خارج شوی و با بقیهٔ برنامه کار کنی. با رفتن به برنامهٔ دیگر پخش مکث می‌شود و با برگشتن ادامه پیدا می‌کند."
+            AppLang.t("تا وقتی اپلیکیشن باز است", "While the app is open"),
+            AppLang.t("می‌توانی از این صفحه خارج شوی و با بقیهٔ برنامه کار کنی. با رفتن به برنامهٔ دیگر پخش مکث می‌شود و با برگشتن ادامه پیدا می‌کند.", "You can leave this page and use the rest of the app. Switching to another app pauses playback, and coming back resumes it.")
         ),
         POLICY_UNTIL_CLOSED to PolicyInfo(
-            "تا وقتی اپلیکیشن کامل بسته شود",
-            "بیرون از برنامه هم پخش ادامه دارد. با بستن کامل برنامه (خروج یا کشیدن از برنامه‌های اخیر) قطع می‌شود."
+            AppLang.t("تا وقتی اپلیکیشن کامل بسته شود", "Until the app is fully closed"),
+            AppLang.t("بیرون از برنامه هم پخش ادامه دارد. با بستن کامل برنامه (خروج یا کشیدن از برنامه‌های اخیر) قطع می‌شود.", "Playback continues outside the app too. It stops when the app is fully closed (exit or swiping it away from recents).")
         ),
         POLICY_UNTIL_USER to PolicyInfo(
-            "تا وقتی خودم آهنگ را قطع کنم",
-            "حتی بعد از بستن کامل برنامه هم ادامه دارد. فقط با دکمهٔ توقف یا اعلان قطع می‌شود."
+            AppLang.t("تا وقتی خودم آهنگ را قطع کنم", "Until I stop the song myself"),
+            AppLang.t("حتی بعد از بستن کامل برنامه هم ادامه دارد. فقط با دکمهٔ توقف یا اعلان قطع می‌شود.", "It continues even after the app is fully closed. It stops only with the stop button or the notification.")
         ),
         POLICY_END_TRACK to PolicyInfo(
-            "تا پایان همین آهنگ",
-            "خارج شدن از این صفحه قطعش نمی‌کند. وقتی همین آهنگ تمام شود قطع می‌شود."
+            AppLang.t("تا پایان همین آهنگ", "Until the end of this song"),
+            AppLang.t("خارج شدن از این صفحه قطعش نمی‌کند. وقتی همین آهنگ تمام شود قطع می‌شود.", "Leaving this page doesn't stop it. It stops when this song ends.")
         ),
         POLICY_END_QUEUE to PolicyInfo(
-            "تا پایان فهرست پخش",
-            "آهنگ‌های باقی‌مانده پشت سر هم پخش می‌شوند و بعد قطع می‌شود."
+            AppLang.t("تا پایان فهرست پخش", "Until the end of the playlist"),
+            AppLang.t("آهنگ‌های باقی‌مانده پشت سر هم پخش می‌شوند و بعد قطع می‌شود.", "The remaining songs play one after another and then it stops.")
         ),
         POLICY_SCREEN_OFF to PolicyInfo(
-            "تا خاموش شدن صفحه",
-            "تا خاموش شدن صفحه ادامه دارد، حتی اگر از این صفحه خارج شوی."
+            AppLang.t("تا خاموش شدن صفحه", "Until the screen turns off"),
+            AppLang.t("تا خاموش شدن صفحه ادامه دارد، حتی اگر از این صفحه خارج شوی.", "It continues until the screen turns off, even if you leave this page.")
         )
     )
 
@@ -147,7 +147,7 @@ object StudioPlayback {
     var serviceAlive = false
         private set
 
-    var sleepText = "تایمر خواب: خاموش"
+    var sleepText = AppLang.t("تایمر خواب: خاموش", "Sleep timer: off")
         private set
 
     private var sleepRunnable: Runnable? = null
@@ -228,7 +228,7 @@ object StudioPlayback {
                 handler.post {
                     pausedBecauseAppHidden = false
                     try { if (isPlaying()) player?.pause() } catch (_: Exception) {}
-                    toast("هدفون جدا شد؛ پخش مکث شد")
+                    toast(AppLang.t("هدفون جدا شد؛ پخش مکث شد", "Headphones disconnected; playback paused"))
                     notifyState(sync = true)
                 }
             }
@@ -238,7 +238,7 @@ object StudioPlayback {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF && policy == POLICY_SCREEN_OFF) {
-                handler.post { stopFromSystem("صفحه خاموش شد؛ پخش قطع شد") }
+                handler.post { stopFromSystem(AppLang.t("صفحه خاموش شد؛ پخش قطع شد", "The screen turned off; playback stopped")) }
             }
         }
     }
@@ -387,7 +387,7 @@ object StudioPlayback {
 
     fun play(i: Int) {
         if (i !in queue.indices) {
-            toast("آهنگی در کتابخانه نیست")
+            toast(AppLang.t("آهنگی در کتابخانه نیست", "There is no song in the library"))
             return
         }
         releasePlayer()
@@ -441,10 +441,10 @@ object StudioPlayback {
                         queue.size > 1 && errorStreak < queue.size &&
                         policy != POLICY_END_TRACK
                     if (canSkip) {
-                        toast("«$failed» پخش نشد؛ رفتن به آهنگ بعدی")
+                        toast(AppLang.t("«$failed» پخش نشد؛ رفتن به آهنگ بعدی", "“$failed” couldn't be played; moving to the next song"))
                         handler.post { step(1) }
                     } else {
-                        toast("پخش این فایل ممکن نیست")
+                        toast(AppLang.t("پخش این فایل ممکن نیست", "This file can't be played"))
                         errorStreak = 0
                         notifyState(sync = true)
                     }
@@ -460,7 +460,7 @@ object StudioPlayback {
             try { mp.release() } catch (_: Exception) {}
             if (player === mp) player = null
             prepared = false
-            toast("پخش این فایل ممکن نیست")
+            toast(AppLang.t("پخش این فایل ممکن نیست", "This file can't be played"))
             notifyState(sync = true)
         }
     }
@@ -469,7 +469,7 @@ object StudioPlayback {
         val p = player
         if (p == null || !prepared) {
             if (queue.isEmpty()) {
-                toast("آهنگی در کتابخانه نیست")
+                toast(AppLang.t("آهنگی در کتابخانه نیست", "There is no song in the library"))
                 return
             }
             play(if (index in queue.indices) index else 0)
@@ -502,13 +502,13 @@ object StudioPlayback {
         cancelSleep(resetLabel = true)
         releasePlayer()
         abandonFocus()
-        sleepText = "تایمر خواب: خاموش"
+        sleepText = AppLang.t("تایمر خواب: خاموش", "Sleep timer: off")
         notifyState(sync = true)
     }
 
     fun step(delta: Int) {
         if (queue.isEmpty()) {
-            toast("آهنگی در کتابخانه نیست")
+            toast(AppLang.t("آهنگی در کتابخانه نیست", "There is no song in the library"))
             return
         }
         val p = player
@@ -563,7 +563,7 @@ object StudioPlayback {
     fun setAb(isA: Boolean) {
         val p = player
         if (p == null || !prepared) {
-            toast("اول یک آهنگ را پخش کن")
+            toast(AppLang.t("اول یک آهنگ را پخش کن", "Play a song first"))
             return
         }
         val pos = try { p.currentPosition } catch (_: Exception) { return }
@@ -572,11 +572,11 @@ object StudioPlayback {
             if (abB in 0..abA) abB = -1
         } else {
             if (abA < 0) {
-                toast("اول نقطهٔ A را بزن")
+                toast(AppLang.t("اول نقطهٔ A را بزن", "Set point A first"))
                 return
             }
             if (pos <= abA + 500) {
-                toast("نقطهٔ B باید کمی بعد از A باشد")
+                toast(AppLang.t("نقطهٔ B باید کمی بعد از A باشد", "Point B must be a bit after A"))
                 return
             }
             abB = pos
@@ -591,9 +591,9 @@ object StudioPlayback {
     }
 
     fun abText(): String = when {
-        abA < 0 -> "تکرار بخش A-B: خاموش"
-        abB < 0 -> "A = ${fmt(abA.toLong())} — حالا نقطهٔ B را بزن"
-        else -> "تکرار بخش A-B: ${fmt(abA.toLong())} تا ${fmt(abB.toLong())}"
+        abA < 0 -> AppLang.t("تکرار بخش A-B: خاموش", "A-B section repeat: off")
+        abB < 0 -> AppLang.t("A = ${fmt(abA.toLong())} — حالا نقطهٔ B را بزن", "A = ${fmt(abA.toLong())} — now set point B")
+        else -> AppLang.t("تکرار بخش A-B: ${fmt(abA.toLong())} تا ${fmt(abB.toLong())}", "A-B section repeat: ${fmt(abA.toLong())} to ${fmt(abB.toLong())}")
     }
 
     // ---------------------------------------------------------------------------------
@@ -629,7 +629,7 @@ object StudioPlayback {
             sleepAfterTrack = false
             syncLooping()
         }
-        if (resetLabel) sleepText = "تایمر خواب: خاموش"
+        if (resetLabel) sleepText = AppLang.t("تایمر خواب: خاموش", "Sleep timer: off")
         applyVolume()
         ui?.onState()
     }
@@ -638,7 +638,7 @@ object StudioPlayback {
         cancelSleep(resetLabel = false)
         sleepAfterTrack = true
         syncLooping()
-        sleepText = "تایمر خواب: توقف در پایان آهنگ فعلی"
+        sleepText = AppLang.t("تایمر خواب: توقف در پایان آهنگ فعلی", "Sleep timer: stop at the end of the current song")
         ui?.onState()
     }
 
@@ -651,13 +651,13 @@ object StudioPlayback {
             sleepEndAt = 0L
             pausedBecauseAppHidden = false
             applyVolume()
-            sleepText = "تایمر خواب: پخش متوقف شد"
+            sleepText = AppLang.t("تایمر خواب: پخش متوقف شد", "Sleep timer: playback stopped")
             notifyState(sync = true)
         }
         sleepRunnable = r
         handler.postDelayed(r, minutes * 60_000L)
-        sleepText = "تایمر خواب: توقف بعد از " + PersianDigits.toPersian(minutes.toString()) +
-            " دقیقه (صدا در ۱۵ ثانیهٔ آخر کم می‌شود)"
+        sleepText = AppLang.t("تایمر خواب: توقف بعد از ", "Sleep timer: stop after ") + PersianDigits.toPersian(minutes.toString()) +
+            AppLang.t(" دقیقه (صدا در ۱۵ ثانیهٔ آخر کم می‌شود)", " minutes (the sound fades in the last 15 seconds)")
         ui?.onState()
     }
 
@@ -678,7 +678,7 @@ object StudioPlayback {
         if (!hintShown && policy != POLICY_THIS_SCREEN && (isPlaying() || prepared)) {
             hintShown = true
             app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean("leave_hint", true)?.apply()
-            toast("پخش ادامه دارد و طبق «" + policyTitle() + "» قطع می‌شود")
+            toast(AppLang.t("پخش ادامه دارد و طبق «", "Playback continues and stops according to “") + policyTitle() + AppLang.t("» قطع می‌شود", "”"))
         }
     }
 
@@ -769,13 +769,13 @@ object StudioPlayback {
     private fun onTrackCompleted(finished: MediaPlayer) {
         if (sleepAfterTrack) {
             sleepAfterTrack = false
-            sleepText = "تایمر خواب: پخش متوقف شد"
+            sleepText = AppLang.t("تایمر خواب: پخش متوقف شد", "Sleep timer: playback stopped")
             syncLooping()
             notifyState(sync = true)
             return
         }
         if (policy == POLICY_END_TRACK) {
-            finishAndStop("پخش این آهنگ تمام شد")
+            finishAndStop(AppLang.t("پخش این آهنگ تمام شد", "This song finished"))
             return
         }
         when (profile.repeatMode) {
@@ -784,14 +784,14 @@ object StudioPlayback {
             2 -> {
                 val next = index + 1
                 if (next >= queue.size) {
-                    if (policy == POLICY_END_QUEUE) finishAndStop("فهرست تمام شد")
+                    if (policy == POLICY_END_QUEUE) finishAndStop(AppLang.t("فهرست تمام شد", "The list finished"))
                     else if (player === finished) play(0)
                 } else if (player === finished) play(next)
             }
             else -> {
                 if (policy == POLICY_END_QUEUE) {
                     val next = index + 1
-                    if (next >= queue.size) finishAndStop("فهرست تمام شد")
+                    if (next >= queue.size) finishAndStop(AppLang.t("فهرست تمام شد", "The list finished"))
                     else if (player === finished) play(next)
                 } else if (player === finished) play(randomOther())
             }
@@ -1065,7 +1065,7 @@ object StudioPlayback {
             )
             s.setMetadata(
                 MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle() ?: "تنظیم آهنگ")
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle() ?: AppLang.t("تنظیم آهنگ", "Audio studio"))
                     .putString(MediaMetadata.METADATA_KEY_ARTIST, policyTitle())
                     .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs())
                     .build()

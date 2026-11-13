@@ -67,9 +67,9 @@ object TextAlignChooser {
             list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val created = AlertDialog.Builder(ctx)
-            .setTitle("تراز متن")
+            .setTitle(AppLang.t("تراز متن", "Text alignment"))
             .setView(list)
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
         dialog = created
         created.showStyled(MenuTarget.TEXT_SETTINGS)

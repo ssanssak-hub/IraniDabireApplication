@@ -76,7 +76,7 @@ class AutoSubtitleService : Service() {
             }
             ACTION_DOWNLOAD, ACTION_TRANSCRIBE -> {
                 // startForegroundService باید همیشه به startForeground برسد
-                startForeground(NOTIFICATION_ID, notification("آماده‌سازی…", 0, false))
+                startForeground(NOTIFICATION_ID, notification(AppLang.t("آماده‌سازی…", "Preparing…"), 0, false))
                 if (!AutoSubState.busy) {
                     AutoSubState.busy = true
                     AutoSubState.error = null
@@ -108,20 +108,20 @@ class AutoSubtitleService : Service() {
     private fun runDownload(i: Intent) {
         val model = SpeechModels.byId(i.getStringExtra(EXTRA_MODEL))
         if (model == null) {
-            fail("download", "مدل ناشناخته است")
+            fail("download", AppLang.t("مدل ناشناخته است", "The model is unknown"))
             return
         }
         AutoSubState.job = "download"
-        update(0, "در حال دانلود ${model.title}…")
+        update(0, AppLang.t("در حال دانلود ${model.title}…", "Downloading ${model.title}…"))
         val error = SpeechModels.download(this, model, { done, total ->
             val mb = done / 1_048_576
             val totalMb = if (total > 0) total / 1_048_576 else model.sizeMb.toLong()
             val percent = if (total > 0) (done * 100 / total).toInt() else 0
-            update(percent, "دانلود ${model.title}: $mb از $totalMb مگابایت")
+            update(percent, AppLang.t("دانلود ${model.title}: $mb از $totalMb مگابایت", "Downloading ${model.title}: $mb of $totalMb MB"))
         }, { cancelRequested })
         when {
-            error == null -> finish("download", "مدل نصب شد ✓", null)
-            cancelRequested -> finish("download", "دانلود لغو شد؛ بعداً ادامه می‌یابد", null)
+            error == null -> finish("download", AppLang.t("مدل نصب شد ✓", "Model installed ✓"), null)
+            cancelRequested -> finish("download", AppLang.t("دانلود لغو شد؛ بعداً ادامه می‌یابد", "The download was canceled; it resumes later"), null)
             else -> fail("download", error)
         }
     }
@@ -135,11 +135,11 @@ class AutoSubtitleService : Service() {
         val video = i.getStringExtra(EXTRA_VIDEO)
         val model = SpeechModels.byId(i.getStringExtra(EXTRA_MODEL))
         if (video == null || !File(video).isFile) {
-            fail("transcribe", "فایل فیلم پیدا نشد؛ دوباره فیلم را انتخاب کنید")
+            fail("transcribe", AppLang.t("فایل فیلم پیدا نشد؛ دوباره فیلم را انتخاب کنید", "The video file wasn't found; choose the video again"))
             return
         }
         if (model == null || !SpeechModels.isInstalled(this, model)) {
-            fail("transcribe", "مدل هنوز نصب نشده است")
+            fail("transcribe", AppLang.t("مدل هنوز نصب نشده است", "The model isn't installed yet"))
             return
         }
         val language = i.getStringExtra(EXTRA_LANG) ?: "fa"
@@ -156,7 +156,7 @@ class AutoSubtitleService : Service() {
         val pcm = File(dir, "audio_${System.currentTimeMillis()}.pcm")
 
         try {
-            update(0, "استخراج صدا از فیلم…")
+            update(0, AppLang.t("استخراج صدا از فیلم…", "Extracting audio from the video…"))
             AudioExtractor.extract(video, pcm, cleanup)
             if (cancelRequested) throw Cancelled()
 
@@ -164,17 +164,17 @@ class AutoSubtitleService : Service() {
             val persian = if (model.engine == SpeechModels.Engine.VOSK) model.id.contains("-fa") else language == "fa"
 
             val lines: List<SubtitleLine> = if (model.engine == SpeechModels.Engine.VOSK) {
-                update(0, "بارگذاری مدل Vosk…")
-                val words = VoskEngine.transcribe(modelPath, pcm, { p -> update(p, "تشخیص گفتار (Vosk): $p٪") }, { cancelRequested })
+                update(0, AppLang.t("بارگذاری مدل Vosk…", "Loading the Vosk model…"))
+                val words = VoskEngine.transcribe(modelPath, pcm, { p -> update(p, AppLang.t("تشخیص گفتار (Vosk): $p٪", "Speech recognition (Vosk): $p%")) }, { cancelRequested })
                 if (cancelRequested) throw Cancelled()
                 SubtitleSegmenter.fromWords(words, maxChars, persian)
             } else {
-                update(0, "بارگذاری مدل Whisper…")
+                update(0, AppLang.t("بارگذاری مدل Whisper…", "Loading the Whisper model…"))
                 val engine = WhisperEngine(modelPath)
                 whisper = engine
                 try {
                     engine.load()
-                    val segs = engine.transcribe(pcm, language, threads, beam, { p -> update(p, "تشخیص گفتار (Whisper): $p٪") }, { cancelRequested })
+                    val segs = engine.transcribe(pcm, language, threads, beam, { p -> update(p, AppLang.t("تشخیص گفتار (Whisper): $p٪", "Speech recognition (Whisper): $p%")) }, { cancelRequested })
                     if (cancelRequested) throw Cancelled()
                     SubtitleSegmenter.fromSegments(segs, maxChars, persian)
                 } finally {
@@ -184,22 +184,22 @@ class AutoSubtitleService : Service() {
             }
 
             if (lines.isEmpty()) {
-                fail("transcribe", "گفتاری شناخته نشد. زبان یا مدل دیگری را امتحان کنید.")
+                fail("transcribe", AppLang.t("گفتاری شناخته نشد. زبان یا مدل دیگری را امتحان کنید.", "No speech was recognized. Try another language or model."))
                 return
             }
             val srt = File(dir, "auto_${System.currentTimeMillis()}.srt")
             srt.writeText(SubtitleSegmenter.toSrt(lines), Charsets.UTF_8)
-            finish("transcribe", "${lines.size} خط زیرنویس ساخته شد ✓", srt.absolutePath)
+            finish("transcribe", AppLang.t("${lines.size} خط زیرنویس ساخته شد ✓", "${lines.size} subtitle lines were created ✓"), srt.absolutePath)
         } catch (_: Cancelled) {
-            finish("transcribe", "استخراج لغو شد", null)
+            finish("transcribe", AppLang.t("استخراج لغو شد", "Extraction was canceled"), null)
         } catch (e: AudioExtractor.ExtractException) {
-            if (cancelRequested) finish("transcribe", "استخراج لغو شد", null) else fail("transcribe", e.message ?: "استخراج صدا ناموفق بود")
+            if (cancelRequested) finish("transcribe", AppLang.t("استخراج لغو شد", "Extraction was canceled"), null) else fail("transcribe", e.message ?: AppLang.t("استخراج صدا ناموفق بود", "Audio extraction failed"))
         } catch (e: WhisperEngine.WhisperException) {
-            fail("transcribe", e.message ?: "خطای Whisper")
+            fail("transcribe", e.message ?: AppLang.t("خطای Whisper", "Whisper error"))
         } catch (_: OutOfMemoryError) {
-            fail("transcribe", "حافظهٔ دستگاه کافی نبود؛ یک مدل کوچک‌تر انتخاب کنید")
+            fail("transcribe", AppLang.t("حافظهٔ دستگاه کافی نبود؛ یک مدل کوچک‌تر انتخاب کنید", "The device memory wasn't enough; choose a smaller model"))
         } catch (e: Throwable) {
-            fail("transcribe", "خطا: ${e.message ?: e.javaClass.simpleName}")
+            fail("transcribe", AppLang.t("خطا: ${e.message ?: e.javaClass.simpleName}", "Error: ${e.message ?: e.javaClass.simpleName}"))
         } finally {
             pcm.delete()
         }
@@ -255,13 +255,13 @@ class AutoSubtitleService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("استخراج خودکار زیرنویس")
+            .setContentTitle(AppLang.t("استخراج خودکار زیرنویس", "Auto subtitle extraction"))
             .setContentText(text)
             .setProgress(100, percent, !determinate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent())
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "لغو", cancel)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("لغو", "Cancel"), cancel)
             .build()
     }
 
@@ -269,7 +269,7 @@ class AutoSubtitleService : Service() {
         try {
             val n = NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("استخراج خودکار زیرنویس")
+                .setContentTitle(AppLang.t("استخراج خودکار زیرنویس", "Auto subtitle extraction"))
                 .setContentText(message)
                 .setAutoCancel(true)
                 .setContentIntent(openIntent())
@@ -282,7 +282,7 @@ class AutoSubtitleService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "استخراج خودکار زیرنویس", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, AppLang.t("استخراج خودکار زیرنویس", "Auto subtitle extraction"), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }

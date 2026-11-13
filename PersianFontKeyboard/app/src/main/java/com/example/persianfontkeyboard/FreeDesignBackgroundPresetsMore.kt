@@ -26,21 +26,21 @@ import kotlin.random.Random
 object FreeDesignBackgroundPresetsMore {
 
     val presets: List<FreeDesignBackgroundPresets.Preset> = listOf(
-        FreeDesignBackgroundPresets.Preset("synthwave", "سینت‌ویو"),
-        FreeDesignBackgroundPresets.Preset("bokeh_lights", "نورهای بوکه"),
-        FreeDesignBackgroundPresets.Preset("topographic", "نقشهٔ توپوگرافی"),
-        FreeDesignBackgroundPresets.Preset("carbon_fiber", "فیبر کربن"),
-        FreeDesignBackgroundPresets.Preset("hex_mesh", "شبکهٔ شش‌ضلعی"),
-        FreeDesignBackgroundPresets.Preset("wood_planks", "تخته‌های چوبی"),
-        FreeDesignBackgroundPresets.Preset("blueprint", "نقشهٔ مهندسی"),
-        FreeDesignBackgroundPresets.Preset("chalkboard", "تخته‌سیاه"),
-        FreeDesignBackgroundPresets.Preset("layered_hills", "تپه‌های لایه‌ای"),
-        FreeDesignBackgroundPresets.Preset("desert_night", "کویر شب"),
-        FreeDesignBackgroundPresets.Preset("pastel_rainbow", "رنگین‌کمان پاستلی"),
-        FreeDesignBackgroundPresets.Preset("gradient_orbs", "هالهٔ رنگی"),
-        FreeDesignBackgroundPresets.Preset("low_poly", "چندوجهی"),
-        FreeDesignBackgroundPresets.Preset("sea_sunset", "غروب دریا"),
-        FreeDesignBackgroundPresets.Preset("calligraphy_paper", "کاغذ خوشنویسی")
+        FreeDesignBackgroundPresets.Preset("synthwave", AppLang.t("سینت‌ویو", "Synthwave")),
+        FreeDesignBackgroundPresets.Preset("bokeh_lights", AppLang.t("نورهای بوکه", "Bokeh lights")),
+        FreeDesignBackgroundPresets.Preset("topographic", AppLang.t("نقشهٔ توپوگرافی", "Topographic map")),
+        FreeDesignBackgroundPresets.Preset("carbon_fiber", AppLang.t("فیبر کربن", "Carbon fiber")),
+        FreeDesignBackgroundPresets.Preset("hex_mesh", AppLang.t("شبکهٔ شش‌ضلعی", "Hexagon grid")),
+        FreeDesignBackgroundPresets.Preset("wood_planks", AppLang.t("تخته‌های چوبی", "Wooden planks")),
+        FreeDesignBackgroundPresets.Preset("blueprint", AppLang.t("نقشهٔ مهندسی", "Blueprint")),
+        FreeDesignBackgroundPresets.Preset("chalkboard", AppLang.t("تخته‌سیاه", "Blackboard")),
+        FreeDesignBackgroundPresets.Preset("layered_hills", AppLang.t("تپه‌های لایه‌ای", "Layered hills")),
+        FreeDesignBackgroundPresets.Preset("desert_night", AppLang.t("کویر شب", "Night desert")),
+        FreeDesignBackgroundPresets.Preset("pastel_rainbow", AppLang.t("رنگین‌کمان پاستلی", "Pastel rainbow")),
+        FreeDesignBackgroundPresets.Preset("gradient_orbs", AppLang.t("هالهٔ رنگی", "Colorful halo")),
+        FreeDesignBackgroundPresets.Preset("low_poly", AppLang.t("چندوجهی", "Polyhedral")),
+        FreeDesignBackgroundPresets.Preset("sea_sunset", AppLang.t("غروب دریا", "Sea sunset")),
+        FreeDesignBackgroundPresets.Preset("calligraphy_paper", AppLang.t("کاغذ خوشنویسی", "Calligraphy paper"))
     )
 
     fun draw(c: Canvas, w: Int, h: Int, id: String, a: Int): Boolean {

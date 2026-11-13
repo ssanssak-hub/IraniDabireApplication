@@ -72,6 +72,7 @@ import com.example.persianfontkeyboard.library.domain.model.Highlight
 import com.example.persianfontkeyboard.library.domain.model.PdfDocument
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.example.persianfontkeyboard.AppLang
 
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMinimize: () -> Unit = {}) {
@@ -87,7 +88,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMinimize: () -> Unit
         ) {
             Text(s.message, textAlign = TextAlign.Center)
             Spacer(Modifier.size(12.dp))
-            Button(onClick = onBack) { Text("بازگشت") }
+            Button(onClick = onBack) { Text(AppLang.t("بازگشت", "Back")) }
         }
         is ReaderUiState.Ready -> ReaderContent(vm, s.pdf, s.renderer, onBack, onMinimize)
     }
@@ -170,7 +171,7 @@ private fun ReaderContent(
                 title = { Text(pdf.name, maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppLang.t("بازگشت", "Back"))
                     }
                 },
                 actions = {
@@ -179,14 +180,14 @@ private fun ReaderContent(
                         val act = findHostActivity(localCtx)
                         if (act != null) PrintHelper.onPrintFileClicked(act, java.io.File(pdf.filePath), pdf.name)
                     }) {
-                        Icon(painterResource(R.drawable.ic_print), contentDescription = "چاپ")
+                        Icon(painterResource(R.drawable.ic_print), contentDescription = AppLang.t("چاپ", "Print"))
                     }
                     // کوچک‌کردن PDF به پنجرهٔ شناور و قابل جابه‌جایی؛ با ضربدر خود پنجره بسته می‌شود
                     IconButton(onClick = onMinimize) {
                         MiniWindowIcon(tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     IconButton(onClick = { showPages = true }) {
-                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = "فهرست صفحات")
+                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = AppLang.t("فهرست صفحات", "Page list"))
                     }
                     IconButton(
                         onClick = vm::toggleHighlightMode,
@@ -195,7 +196,7 @@ private fun ReaderContent(
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) else IconButtonDefaults.iconButtonColors()
                     ) {
-                        Icon(Icons.Default.Create, contentDescription = "هایلایت")
+                        Icon(Icons.Default.Create, contentDescription = AppLang.t("هایلایت", "Highlight"))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -229,7 +230,7 @@ private fun ReaderContent(
                         canNext = pagerState.currentPage < pdf.pageCount - 1
                     )
                     Text(
-                        "صفحهٔ ${pagerState.currentPage + 1} از ${pdf.pageCount}",
+                        AppLang.t("صفحهٔ ${pagerState.currentPage + 1} از ${pdf.pageCount}", "Page ${pagerState.currentPage + 1} of ${pdf.pageCount}"),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
@@ -276,7 +277,7 @@ private fun ReaderContent(
         val pagesWithHighlights = remember(highlights) { highlights.map { it.page }.toSet() }
         ModalBottomSheet(onDismissRequest = { showPages = false }) {
             Text(
-                "فهرست صفحات (● یعنی هایلایت دارد)",
+                AppLang.t("فهرست صفحات (● یعنی هایلایت دارد)", "Page list (● means it has a highlight)"),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -316,12 +317,12 @@ private fun ReaderContent(
     toDelete?.let { hl ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("حذف هایلایت") },
-            text = { Text("این هایلایت حذف شود؟ فایل PDF تغییری نمی‌کند.") },
+            title = { Text(AppLang.t("حذف هایلایت", "Delete highlight")) },
+            text = { Text(AppLang.t("این هایلایت حذف شود؟ فایل PDF تغییری نمی‌کند.", "Delete this highlight? The PDF file doesn't change.")) },
             confirmButton = {
-                TextButton(onClick = { vm.deleteHighlight(hl); toDelete = null }) { Text("حذف") }
+                TextButton(onClick = { vm.deleteHighlight(hl); toDelete = null }) { Text(AppLang.t("حذف", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("انصراف") } }
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(AppLang.t("انصراف", "Cancel")) } }
         )
     }
 }
@@ -345,7 +346,7 @@ private fun ZoomBar(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         IconButton(onClick = onPrevPage, enabled = canPrev) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "صفحهٔ قبل")
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = AppLang.t("صفحهٔ قبل", "Previous page"))
         }
         IconButton(onClick = { onStep(-1) }, enabled = zoom > MIN_ZOOM + 0.01f) {
             Text("−", style = MaterialTheme.typography.titleLarge)
@@ -353,7 +354,7 @@ private fun ZoomBar(
         Box {
             TextButton(onClick = { menuOpen = true }) {
                 Text("$percent%")
-                Icon(Icons.Default.ArrowDropDown, contentDescription = "انتخاب اندازهٔ زوم")
+                Icon(Icons.Default.ArrowDropDown, contentDescription = AppLang.t("انتخاب اندازهٔ زوم", "Choose zoom level"))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 ZOOM_PRESETS.forEach { z ->
@@ -375,10 +376,10 @@ private fun ZoomBar(
             }
         }
         IconButton(onClick = { onStep(+1) }, enabled = zoom < MAX_ZOOM - 0.01f) {
-            Icon(Icons.Default.Add, contentDescription = "بزرگ‌نمایی")
+            Icon(Icons.Default.Add, contentDescription = AppLang.t("بزرگ‌نمایی", "Zoom"))
         }
         IconButton(onClick = onNextPage, enabled = canNext) {
-            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "صفحهٔ بعد")
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = AppLang.t("صفحهٔ بعد", "Next page"))
         }
     }
 }
@@ -404,7 +405,7 @@ private fun ColorBar(selected: Int, onSelect: (Int) -> Unit) {
                 Spacer(Modifier.width(12.dp))
             }
             Text(
-                "با انگشت روی متن بکشید",
+                AppLang.t("با انگشت روی متن بکشید", "Drag a finger over the text"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

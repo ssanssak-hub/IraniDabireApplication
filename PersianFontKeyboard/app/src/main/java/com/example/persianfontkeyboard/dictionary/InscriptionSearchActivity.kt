@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «عکس کتیبه» و «جستجو با عکس کتیبه» (دو حالت یک صفحه، متصل به «ترجمه با واقعیت افزوده»).
@@ -92,7 +93,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
     private val camPerm =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) launchCapture()
-            else toast("برای گرفتن عکس اجازهٔ دوربین لازم است؛ می‌توانید عکس را از گالری انتخاب کنید.")
+            else toast(AppLang.t("برای گرفتن عکس اجازهٔ دوربین لازم است؛ می‌توانید عکس را از گالری انتخاب کنید.", "Camera permission is needed to take a photo; you can choose a photo from the gallery."))
         }
 
     private val scriptKey: String get() = script.name
@@ -106,7 +107,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         intent.getStringExtra(EXTRA_SCRIPT)?.let { n ->
             AncientScript.values().firstOrNull { it.name == n }?.let { script = it }
         }
-        addBarAction("یادگیری") { showLearningDialog() }
+        addBarAction(AppLang.t("یادگیری", "Learning")) { showLearningDialog() }
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -120,20 +121,20 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         content.addView(
             label(
                 if (feature == ScanFeature.INSCRIPTION_PHOTO)
-                    "عکس کتیبه را بدهید؛ نشانه‌ها خوانده و متن ترجمه می‌شود. نشانهٔ اشتباه را لمس و اصلاح کنید تا موتور یاد بگیرد."
+                    AppLang.t("عکس کتیبه را بدهید؛ نشانه‌ها خوانده و متن ترجمه می‌شود. نشانهٔ اشتباه را لمس و اصلاح کنید تا موتور یاد بگیرد.", "Give a photo of an inscription; the signs are read and the text translated. Tap a wrong sign and correct it so the engine learns.")
                 else
-                    "عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند. بهترین نتیجه: عکس نزدیک، نور یکنواخت و فقط یک یا چند سطر.",
+                    AppLang.t("عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند. بهترین نتیجه: عکس نزدیک، نور یکنواخت و فقط یک یا چند سطر.", "Give a photo of an inscription; the signs are read and nearby words are suggested. Best result: a close photo, even light and only one or a few lines."),
                 12.5f, secondary = true
             ),
             lp(10)
         )
-        scriptBtn = button("دبیره: ${script.title}", filled = false) { chooseScript() }
+        scriptBtn = button(AppLang.t("دبیره: ${script.title}", "Script: ${script.title}"), filled = false) { chooseScript() }
         content.addView(scriptBtn, lp(8))
         content.addView(buildSourceButton { onSourceChanged() }, lp(4))
         content.addView(buildFontToggle { if (result != null) render() }, lp(2))
         val pickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        pickRow.addView(button("🖼 انتخاب عکس") { pickImage.launch("image/*") }, lp(0, 1f))
-        pickRow.addView(button("📷 گرفتن عکس") { captureClicked() }, lp(0, 1f))
+        pickRow.addView(button(AppLang.t("🖼 انتخاب عکس", "🖼 Choose photo")) { pickImage.launch("image/*") }, lp(0, 1f))
+        pickRow.addView(button(AppLang.t("📷 گرفتن عکس", "📷 Take photo")) { captureClicked() }, lp(0, 1f))
         content.addView(pickRow, lp(6))
         out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(out, lp(10))
@@ -155,13 +156,13 @@ class InscriptionSearchActivity : ScanBaseActivity() {
     private fun chooseScript() {
         val all = AncientScript.values()
         AlertDialog.Builder(this)
-            .setTitle("دبیرهٔ کتیبه")
+            .setTitle(AppLang.t("دبیرهٔ کتیبه", "Inscription script"))
             .setItems(all.map { it.title }.toTypedArray()) { _, i ->
                 script = all[i]
-                scriptBtn.text = "دبیره: ${script.title}"
+                scriptBtn.text = AppLang.t("دبیره: ${script.title}", "Script: ${script.title}")
                 getSharedPreferences("dictionary_prefs", MODE_PRIVATE).edit().putString(PREF_SCRIPT, script.name).apply()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -181,7 +182,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             captureUri = uri
             takePhoto.launch(uri)
         } catch (_: Exception) {
-            toast("دوربین باز نشد؛ عکس را از گالری انتخاب کنید.")
+            toast(AppLang.t("دوربین باز نشد؛ عکس را از گالری انتخاب کنید.", "The camera didn't open; choose a photo from the gallery."))
         }
     }
 
@@ -191,7 +192,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         out.removeAllViews()
         translateJob?.cancel()
         outcome = null; outcomeKey = ""; confirmedSig = ""
-        out.addView(label("در حال خواندن نشانه‌ها از عکس…", 13f, center = true, secondary = true), lp(16))
+        out.addView(label(AppLang.t("در حال خواندن نشانه‌ها از عکس…", "Reading the signs from the photo…"), 13f, center = true, secondary = true), lp(16))
         val sc = script
         lifecycleScope.launch {
             val res = runSafely {
@@ -199,7 +200,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             }.getOrNull()
             if (res == null) {
                 out.removeAllViews()
-                out.addView(label("عکس خوانده نشد؛ عکس دیگری را امتحان کنید.", 13f, center = true), lp(16))
+                out.addView(label(AppLang.t("عکس خوانده نشد؛ عکس دیگری را امتحان کنید.", "The photo couldn't be read; try another photo."), 13f, center = true), lp(16))
                 return@launch
             }
             words = runSafely { repo.wordsForScript(sc) }.getOrNull().orEmpty()
@@ -288,12 +289,12 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         val oc = outcome
         when {
             translating -> box.addView(
-                label("در حال ترجمه با «${ScanPrefs.source(this, feature).title}»…", 13f, center = true, secondary = true), lp(8)
+                label(AppLang.t("در حال ترجمه با «${ScanPrefs.source(this, feature).title}»…", "Translating with “${ScanPrefs.source(this, feature).title}”…"), 13f, center = true, secondary = true), lp(8)
             )
             oc != null && outcomeKey == currentKey() -> box.addView(
                 buildResultCard(oc, script, scriptKey, script.title) { runTranslation() }, lp(8)
             )
-            else -> box.addView(button("🌐 ترجمهٔ متن (${ScanPrefs.source(this, feature).title})") { runTranslation() }, lp(8))
+            else -> box.addView(button(AppLang.t("🌐 ترجمهٔ متن (${ScanPrefs.source(this, feature).title})", "🌐 Translate text (${ScanPrefs.source(this, feature).title})")) { runTranslation() }, lp(8))
         }
     }
 
@@ -312,13 +313,13 @@ class InscriptionSearchActivity : ScanBaseActivity() {
 
         if (r.items.isEmpty()) {
             out.addView(
-                label("نشانه‌ای شناسایی نشد. عکس نزدیک‌تر و با نور یکنواخت‌تر بگیرید و فقط خود نوشته را در کادر بگذارید.", 13f, center = true),
+                label(AppLang.t("نشانه‌ای شناسایی نشد. عکس نزدیک‌تر و با نور یکنواخت‌تر بگیرید و فقط خود نوشته را در کادر بگذارید.", "No sign was recognized. Take a closer photo with more even light and put only the writing itself in the frame."), 13f, center = true),
                 lp(14)
             )
             return
         }
 
-        out.addView(label("نشانه‌های شناسایی‌شده (برای اصلاح یا حذف، هر نشانه را لمس کنید)", 11.5f, secondary = true), lp(10))
+        out.addView(label(AppLang.t("نشانه‌های شناسایی‌شده (برای اصلاح یا حذف، هر نشانه را لمس کنید)", "Recognized signs (tap each sign to correct or remove it)"), 11.5f, secondary = true), lp(10))
         val lines = r.items.indices.filter { it !in removed }.groupBy { r.items[it].line }
         for ((_, idxs) in lines) {
             val hs = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -335,7 +336,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         if (gs.isEmpty()) return
         val fullText = gs.joinToString("  ") { textOf(it) }
         val fullLatin = gs.joinToString("  ") { latinOf(it) }
-        out.addView(label("متن خوانده‌شده", 11.5f, secondary = true), lp(14))
+        out.addView(label(AppLang.t("متن خوانده‌شده", "Text read"), 11.5f, secondary = true), lp(14))
         out.addView(TextView(this).apply {
             textSize = 28f
             textDirection = if (script.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
@@ -366,10 +367,10 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         val src = ScanPrefs.source(this, feature)
         val r = result!!
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("کپی متن", filled = false) { copyText("inscription", fullText); confirmAll() }, lp(0, 1f))
-        row.addView(button("کپی آوانگاری", filled = false) { copyText("latin", fullLatin); confirmAll() }, lp(0, 1f))
-        row.addView(button("⬇ دانلود", filled = false) {
-            downloadText("katibe", "دبیره: ${script.title}\n\nمتن:\n$fullText\n\nآوانگاری:\n$fullLatin\n")
+        row.addView(button(AppLang.t("کپی متن", "Copy text"), filled = false) { copyText("inscription", fullText); confirmAll() }, lp(0, 1f))
+        row.addView(button(AppLang.t("کپی آوانگاری", "Copy transcription"), filled = false) { copyText("latin", fullLatin); confirmAll() }, lp(0, 1f))
+        row.addView(button(AppLang.t("⬇ دانلود", "⬇ Download"), filled = false) {
+            downloadText("katibe", AppLang.t("دبیره: ${script.title}\n\nمتن:\n$fullText\n\nآوانگاری:\n$fullLatin\n", "Script: ${script.title}\n\nText:\n$fullText\n\nTranscription:\n$fullLatin\n"))
             confirmAll()
         }, lp(0, 1f))
         out.addView(row, lp(4))
@@ -380,7 +381,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             out.addView(TextView(this).apply {
                 textSize = 13.5f
                 setTextColor(textColor())
-                applyScanFont(this, "واژهٔ ${n + 1}:  $text   $latin", script)
+                applyScanFont(this, AppLang.t("واژهٔ ${n + 1}:  $text   $latin", "Word ${n + 1}:  $text   $latin"), script)
             }, lp(14))
 
             val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -393,7 +394,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 offlineHits = hits.size
                 for ((hi, h) in hits.withIndex()) {
                     val w = h.word
-                    val t = "${w.term}   ${w.farsi}   (${h.percent}٪ شباهت)   · آفلاین"
+                    val t = AppLang.t("${w.term}   ${w.farsi}   (${h.percent}٪ شباهت)   · آفلاین", "${w.term}   ${w.farsi}   (${h.percent}% similarity)   · offline")
                     holder.addView(button(t, filled = false) {
                         confirmAll()
                         TranslationMemory.remember(
@@ -410,18 +411,18 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             }
             if (src.online) loadOnline(holder, text, latin)
             if (src.ai) {
-                holder.addView(button("🤖 معنی با هوش مصنوعی", filled = false) {
+                holder.addView(button(AppLang.t("🤖 معنی با هوش مصنوعی", "🤖 Meaning with AI"), filled = false) {
                     askAi(holder, g, text)
                 }, lp(4))
             }
             if (offlineHits == 0) {
                 holder.addView(
                     label(
-                        if (src.offline) "در فرهنگ‌های آفلاین شما چیزی شبیه این نیست." else "برای این واژه در منبع انتخاب‌شده نتیجه‌ای هنوز نیست.",
+                        if (src.offline) AppLang.t("در فرهنگ‌های آفلاین شما چیزی شبیه این نیست.", "There is nothing like this in your offline dictionaries.") else AppLang.t("برای این واژه در منبع انتخاب‌شده نتیجه‌ای هنوز نیست.", "There's no result yet for this word in the chosen source."),
                         12f, secondary = true
                     ), lp(4)
                 )
-                holder.addView(button("➕ افزودن این واژه به فرهنگ", filled = false) {
+                holder.addView(button(AppLang.t("➕ افزودن این واژه به فرهنگ", "➕ Add this word to the dictionary"), filled = false) {
                     confirmAll()
                     startActivity(
                         Intent(this, AddEditWordActivity::class.java)
@@ -447,7 +448,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             if (found.isEmpty() || !holder.isAttachedToWindow) return@launch
             runSafely { repo.cacheRemote(found) }
             for (w in found.take(4)) {
-                holder.addView(button("${w.term}   ${w.farsi}   · آنلاین", filled = false) {
+                holder.addView(button(AppLang.t("${w.term}   ${w.farsi}   · آنلاین", "${w.term}   ${w.farsi}   · online"), filled = false) {
                     confirmAll()
                     TranslationMemory.remember(
                         this@InscriptionSearchActivity, scriptKey, text, w.farsi.ifBlank { w.english },
@@ -463,7 +464,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
     private fun askAi(holder: LinearLayout, g: List<Int>, text: String) {
         val r = result ?: return
         val tokens = InscriptionGrouping.toTokens(r.items, sel, listOf(g))
-        val note = label("هوش مصنوعی در حال بررسی…", 12f, secondary = true)
+        val note = label(AppLang.t("هوش مصنوعی در حال بررسی…", "The AI is checking…"), 12f, secondary = true)
         holder.addView(note, lp(4))
         lifecycleScope.launch {
             val oc = SmartTranslateEngine.translate(
@@ -471,7 +472,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 TranslationSource.AI, true, script.title
             )
             note.text = if (oc.found) "🤖 $text  ←  ${oc.translation}   (${oc.origin.fa})"
-            else (oc.aiError ?: "هوش مصنوعی معنایی پیدا نکرد.")
+            else (oc.aiError ?: AppLang.t("هوش مصنوعی معنایی پیدا نکرد.", "The AI found no meaning."))
             if (oc.found) confirmAll()
         }
     }
@@ -494,7 +495,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 applyScanFont(this, best.entry.display, script)
             }, LinearLayout.LayoutParams(-2, -2))
             c.addView(
-                label("${best.entry.latin} · ${(best.score * 100).toInt()}٪", 9.5f, secondary = true, center = true),
+                label(AppLang.t("${best.entry.latin} · ${(best.score * 100).toInt()}٪", "${best.entry.latin} · ${(best.score * 100).toInt()}%"), 9.5f, secondary = true, center = true),
                 LinearLayout.LayoutParams(-2, -2)
             )
         }
@@ -520,26 +521,26 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                     applyScanFont(this, c.entry.display, script)
                 }, LinearLayout.LayoutParams(dp(56), -2))
                 row.addView(TextView(parent.context).apply {
-                    text = "${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}٪)" +
+                    text = AppLang.t("${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}٪)", "${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}%)") +
                         (if (c.entry.note == CUSTOM_NOTE) "  ✎" else "") +
                         if (position == sel[i]) "  ✓" else ""
                     textSize = 14f
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 return row
             }
         }
         AlertDialog.Builder(this)
-            .setTitle("این نشانه کدام است؟ (اصلاح شما یاد گرفته می‌شود)")
+            .setTitle(AppLang.t("این نشانه کدام است؟ (اصلاح شما یاد گرفته می‌شود)", "Which sign is this? (your correction is learned)"))
             .setAdapter(adapter) { _, which -> applyChoice(i, which) }
-            .setPositiveButton("➕ حرف دیگر") { _, _ -> addCustomGlyph(i) }
-            .setNeutralButton("حذف این نشانه") { _, _ ->
+            .setPositiveButton(AppLang.t("➕ حرف دیگر", "➕ Another letter")) { _, _ -> addCustomGlyph(i) }
+            .setNeutralButton(AppLang.t("حذف این نشانه", "Remove this sign")) { _, _ ->
                 removed.add(i)
                 confirmedSig = ""
                 outcome = null; outcomeKey = ""
                 render()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -552,22 +553,22 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), 0)
         }
-        val box = input("نشانه یا حرف را بنویسید (با کیبورد اپلیکیشن)")
-        form.addView(label("اگر حرف درست بین گزینه‌ها نبود، آن را اینجا بنویسید؛ دفعهٔ بعد برای این شکل پیشنهاد می‌شود.", 12f, secondary = true))
+        val box = input(AppLang.t("نشانه یا حرف را بنویسید (با کیبورد اپلیکیشن)", "Write the sign or letter (with the app keyboard)"))
+        form.addView(label(AppLang.t("اگر حرف درست بین گزینه‌ها نبود، آن را اینجا بنویسید؛ دفعهٔ بعد برای این شکل پیشنهاد می‌شود.", "If the right letter wasn't among the options, write it here; next time it's suggested for this shape."), 12f, secondary = true))
         form.addView(box, lp(8))
         val view = KeyboardDialogs.wrap(this, form, listOf(box), script.title, listOf(box))
         AlertDialog.Builder(this)
-            .setTitle("افزودن حرف دیگر")
+            .setTitle(AppLang.t("افزودن حرف دیگر", "Add another letter"))
             .setView(view)
-            .setPositiveButton("افزودن") { _, _ -> applyCustomGlyph(i, box.text.toString()) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ -> applyCustomGlyph(i, box.text.toString()) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun applyCustomGlyph(i: Int, raw: String) {
         val r = result ?: return
         val typed = raw.trim().replace("\\s+".toRegex(), "")
-        if (typed.isEmpty()) { toast("حرفی نوشته نشد."); return }
+        if (typed.isEmpty()) { toast(AppLang.t("حرفی نوشته نشد.", "No letter was written.")); return }
         val item = r.items[i]
         val existing = item.cands.indexOfFirst { it.entry.text == typed || it.entry.display == typed }
         if (existing >= 0) { applyChoice(i, existing); return }

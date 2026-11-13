@@ -33,6 +33,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.persianfontkeyboard.R
 import kotlin.math.abs
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * کارت راهنمای «تور آموزشی اولیه» با ظاهر مدرن و متحرک.
@@ -157,7 +158,7 @@ class TourCard(
 
         val pad = dp(14)
         val root = FrameLayout(activity).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             setPadding(pad, pad, pad, pad)
             clipChildren = false
             clipToPadding = false
@@ -181,7 +182,7 @@ class TourCard(
             elevation = OnboardingUi.dpf(activity, 14f)
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            contentDescription = entry.title + "؛ " + entry.text
+            contentDescription = entry.title + AppLang.t("؛ ", "; ") + entry.text
         }
         aurora = frame
         cardView = frame
@@ -202,7 +203,7 @@ class TourCard(
         val titleView = TextView(activity).apply {
             text = entry.title
             setTextColor(textColor)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
         }
         OnboardingTextStyle.apply(titleView, style, 15.5f, bold = true)
@@ -215,7 +216,7 @@ class TourCard(
         val bodyView = TextView(activity).apply {
             setTextColor(bodyColor)
             setLineSpacing(0f, 1.3f)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
         }
         OnboardingTextStyle.apply(bodyView, style, 13.5f)
@@ -247,7 +248,7 @@ class TourCard(
             setPadding(dp(14), dp(4), dp(14), dp(12))
         }
         val okBtn = TextView(activity).apply {
-            text = "فهمیدم"
+            text = AppLang.t("فهمیدم", "Got it")
             setTextColor(onAccent)
             gravity = Gravity.CENTER
             setPadding(dp(22), dp(9), dp(22), dp(9))
@@ -297,7 +298,7 @@ class TourCard(
         )
         if (onNever != null) {
             val never = TextView(activity).apply {
-                text = "دیگر نشان نده"
+                text = AppLang.t("دیگر نشان نده", "Don't show again")
                 setTextColor(subColor)
                 paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
                 setPadding(dp(6), dp(8), dp(6), dp(8))

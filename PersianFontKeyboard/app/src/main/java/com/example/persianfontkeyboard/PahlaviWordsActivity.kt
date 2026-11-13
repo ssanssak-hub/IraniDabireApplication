@@ -75,14 +75,14 @@ class PahlaviWordsActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
         )
         bar.addView(
             TextView(this).apply {
-                text = "۱۰۰ واژهٔ پهلوی در چهار دبیره"
+                text = AppLang.t("۱۰۰ واژهٔ پهلوی در چهار دبیره", "100 Pahlavi words in four scripts")
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -98,12 +98,12 @@ class PahlaviWordsActivity : AppCompatActivity() {
         // ----- راهنما
         root.addView(
             TextView(this).apply {
-                text = "آوانویسی: خوانش لاتین واژه. واج‌نویسی: واج‌ها میان دو خط مورب (IPA). " +
-                    "زیر هر دبیره، نویسه‌گردانی همان دبیره آمده است. در پارتی و پهلوی سنگ‌نبشته‌ای همان واژهٔ " +
-                    "پارسی میانه با حرف‌های آن دبیره نوشته شده و املای هر چهار دبیره آموزشی و تقریبی است."
+                text = AppLang.t("آوانویسی: خوانش لاتین واژه. واج‌نویسی: واج‌ها میان دو خط مورب (IPA). ", "Transcription: the Latin reading of the word. Phonemic spelling: phonemes between two slashes (IPA). ") +
+                    AppLang.t("زیر هر دبیره، نویسه‌گردانی همان دبیره آمده است. در پارتی و پهلوی سنگ‌نبشته‌ای همان واژهٔ ", "Under each script is the transliteration of that script. In Parthian and Inscriptional Pahlavi the same Middle Persian word ") +
+                    AppLang.t("پارسی میانه با حرف‌های آن دبیره نوشته شده و املای هر چهار دبیره آموزشی و تقریبی است.", "is written with the letters of that script, and the spelling of all four scripts is instructional and approximate.")
                 textSize = 10.5f
                 setTextColor(color(R.attr.appSecondaryText))
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(dp(12), dp(8), dp(12), 0)
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -111,8 +111,8 @@ class PahlaviWordsActivity : AppCompatActivity() {
 
         // ----- جستجو
         val search = EditText(this).apply {
-            hint = "جستجو (آوانویسی، واج‌نویسی، معنی یا واژهٔ دبیره)"
-            textDirection = View.TEXT_DIRECTION_RTL
+            hint = AppLang.t("جستجو (آوانویسی، واج‌نویسی، معنی یا واژهٔ دبیره)", "Search (transcription, phonemic spelling, meaning or script word)")
+            textDirection = AppLang.textDirection
             textSize = 14f
             maxLines = 1
             isSingleLine = true
@@ -134,7 +134,7 @@ class PahlaviWordsActivity : AppCompatActivity() {
         }
         btnRow.addView(
             Button(this).apply {
-                text = "کپی کل جدول"
+                text = AppLang.t("کپی کل جدول", "Copy the whole table")
                 textSize = 12f
                 setTextColor(color(R.attr.appOnAccent))
                 backgroundTintList = ColorStateList.valueOf(color(R.attr.appAccent))
@@ -145,7 +145,7 @@ class PahlaviWordsActivity : AppCompatActivity() {
         countView = TextView(this).apply {
             textSize = 12f
             setTextColor(color(R.attr.appSecondaryText))
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setPadding(dp(10), 0, 0, 0)
         }
@@ -165,7 +165,7 @@ class PahlaviWordsActivity : AppCompatActivity() {
             adapter = cards
             setOnItemClickListener { _, _, position, _ ->
                 val index = cards.shown.getOrNull(position) ?: return@setOnItemClickListener
-                copy(cardText(index), "شکل‌های واژه")
+                copy(cardText(index), AppLang.t("شکل‌های واژه", "Word forms"))
             }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -196,27 +196,27 @@ class PahlaviWordsActivity : AppCompatActivity() {
                 val e = entries[i]
                 e.latin.lowercase().contains(q) ||
                     e.phonemic.lowercase().contains(q) ||
-                    e.meaning.contains(raw) ||
+                    e.meaning.contains(raw) || CommonWordsEnglish.show(e.meaning).contains(raw) ||
                     scripts.indices.any { j ->
                         e.inputFor(scripts[j]).lowercase().contains(q) || rendered[i][j].contains(raw)
                     }
             }
         }
         cards.notifyDataSetChanged()
-        countView.text = "${cards.shown.size} واژه از ${entries.size}"
+        countView.text = AppLang.t("${cards.shown.size} واژه از ${entries.size}", "${cards.shown.size} words of ${entries.size}")
     }
 
     private fun copy(text: String, what: String) {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("dabireh", text))
-        Toast.makeText(this, "$what کپی شد", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("$what کپی شد", "$what copied"), Toast.LENGTH_SHORT).show()
     }
 
     /** متن یک کارت: آوانویسی، واج‌نویسی، معنی و شکل واژه در هر چهار دبیره. */
     private fun cardText(index: Int): String {
         val e = entries[index]
         val sb = StringBuilder()
-        sb.append(e.latin).append("  ").append(e.phonemic).append("  —  ").append(e.meaning)
+        sb.append(e.latin).append("  ").append(e.phonemic).append("  —  ").append(CommonWordsEnglish.show(e.meaning))
         for ((j, script) in scripts.withIndex()) {
             sb.append('\n').append(script.title).append(": ").append(rendered[index][j])
                 .append("  (").append(e.inputFor(script)).append(")")
@@ -227,21 +227,21 @@ class PahlaviWordsActivity : AppCompatActivity() {
     /** جدول متنی با ستون‌های جداشده با Tab برای همهٔ واژه‌های نمایش‌داده‌شده. */
     private fun copyTable() {
         if (cards.shown.isEmpty()) {
-            Toast.makeText(this, "واژه‌ای برای کپی نیست", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("واژه‌ای برای کپی نیست", "There is no word to copy"), Toast.LENGTH_SHORT).show()
             return
         }
         val sb = StringBuilder()
-        sb.append("#\tآوانویسی\tواج‌نویسی\tمعنی")
-        for (script in scripts) sb.append('\t').append(script.title).append('\t').append("نویسه‌گردانی ").append(script.title)
+        sb.append(AppLang.t("#\tآوانویسی\tواج‌نویسی\tمعنی", "#\tTranscription\tPhonemic\tMeaning\n"))
+        for (script in scripts) sb.append('\t').append(script.title).append('\t').append(AppLang.t("نویسه‌گردانی ", "Transliteration ")).append(script.title)
         for (i in cards.shown) {
             val e = entries[i]
             sb.append('\n').append(i + 1).append('\t').append(e.latin).append('\t')
-                .append(e.phonemic).append('\t').append(e.meaning)
+                .append(e.phonemic).append('\t').append(CommonWordsEnglish.show(e.meaning))
             for ((j, script) in scripts.withIndex()) {
                 sb.append('\t').append(rendered[i][j]).append('\t').append(e.inputFor(script))
             }
         }
-        copy(sb.toString(), "جدول ${cards.shown.size} واژه")
+        copy(sb.toString(), AppLang.t("جدول ${cards.shown.size} واژه", "Table of ${cards.shown.size} words"))
     }
 
     // ---------------------------------------------------------------------------------
@@ -300,7 +300,7 @@ class PahlaviWordsActivity : AppCompatActivity() {
         val meaning = TextView(this).apply {
             textSize = 12f
             setTextColor(color(R.attr.appSecondaryText))
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             gravity = Gravity.START
         }
         root.addView(
@@ -334,7 +334,7 @@ class PahlaviWordsActivity : AppCompatActivity() {
                 text = script.title
                 textSize = 10.5f
                 setTextColor(color(R.attr.appSecondaryText))
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
             }
             row.addView(translit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
@@ -356,7 +356,7 @@ class PahlaviWordsActivity : AppCompatActivity() {
         h.number.text = "${index + 1}"
         h.latin.text = e.latin
         h.phonemic.text = e.phonemic
-        h.meaning.text = e.meaning
+        h.meaning.text = CommonWordsEnglish.show(e.meaning)
         for ((j, script) in scripts.withIndex()) {
             val g = rendered[index][j]
             h.glyphs[j].text = if (g.isBlank()) "—" else AncientGlyphs.style(this, g) { false }

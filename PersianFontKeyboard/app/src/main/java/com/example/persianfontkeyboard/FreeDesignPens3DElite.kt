@@ -40,16 +40,16 @@ object FreeDesignPens3DElite {
         Spec("anim_3d_e_$id", title, c1.toInt(), c2.toInt(), style, v)
 
     val specs: List<Spec> = listOf(
-        sp("m_diamond", "الماس تراش‌خورده", 0xFF80D8FF, 0xFFE1F5FE, S_MOTIF, 0),
-        sp("m_hourglass", "ساعت شنی", 0xFFFFB74D, 0xFFFFE0B2, S_MOTIF, 1),
-        sp("m_crown", "تاج شاهی", 0xFFFFC107, 0xFFFFF176, S_MOTIF, 2),
-        sp("m_trophy", "جام قهرمانی", 0xFFFFD54F, 0xFFFFF8E1, S_MOTIF, 3),
-        sp("t_candy", "عصای شکلاتی", 0xFFE53935, 0xFFFFFFFF, S_TUBE, 0),
-        sp("t_rainbow_glass", "لولهٔ شیشه‌ای رنگین‌کمان", 0xFF7C4DFF, 0xFFFFFFFF, S_TUBE, 1),
-        sp("c_gold_chain", "زنجیر طلا", 0xFFFFC107, 0xFFFFF59D, S_CHAIN, 0),
-        sp("r_gift_satin", "روبان کادوی ساتن", 0xFFD81B60, 0xFFFFD54F, S_RIBBON, 0),
-        sp("o_pearl", "مروارید صدفی", 0xFFF5E9E4, 0xFFB39DDB, S_ORB, 0),
-        sp("o_planet", "سیارهٔ حلقه‌دار", 0xFF26A69A, 0xFFFFCC80, S_ORB, 1)
+        sp("m_diamond", AppLang.t("الماس تراش‌خورده", "Cut diamond"), 0xFF80D8FF, 0xFFE1F5FE, S_MOTIF, 0),
+        sp("m_hourglass", AppLang.t("ساعت شنی", "Hourglass"), 0xFFFFB74D, 0xFFFFE0B2, S_MOTIF, 1),
+        sp("m_crown", AppLang.t("تاج شاهی", "Royal crown"), 0xFFFFC107, 0xFFFFF176, S_MOTIF, 2),
+        sp("m_trophy", AppLang.t("جام قهرمانی", "Champion trophy"), 0xFFFFD54F, 0xFFFFF8E1, S_MOTIF, 3),
+        sp("t_candy", AppLang.t("عصای شکلاتی", "Candy cane"), 0xFFE53935, 0xFFFFFFFF, S_TUBE, 0),
+        sp("t_rainbow_glass", AppLang.t("لولهٔ شیشه‌ای رنگین‌کمان", "Rainbow glass tube"), 0xFF7C4DFF, 0xFFFFFFFF, S_TUBE, 1),
+        sp("c_gold_chain", AppLang.t("زنجیر طلا", "Gold chain"), 0xFFFFC107, 0xFFFFF59D, S_CHAIN, 0),
+        sp("r_gift_satin", AppLang.t("روبان کادوی ساتن", "Satin gift ribbon"), 0xFFD81B60, 0xFFFFD54F, S_RIBBON, 0),
+        sp("o_pearl", AppLang.t("مروارید صدفی", "Pearl shell"), 0xFFF5E9E4, 0xFFB39DDB, S_ORB, 0),
+        sp("o_planet", AppLang.t("سیارهٔ حلقه‌دار", "Ringed planet"), 0xFF26A69A, 0xFFFFCC80, S_ORB, 1)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -57,7 +57,7 @@ object FreeDesignPens3DElite {
     fun has(id: String): Boolean = byId.containsKey(id)
 
     val pens: List<DesignPen> = specs.map {
-        DesignPen(it.id, "سه‌بعدی: ${it.title}", PenKind.P3D_GEN, it.color)
+        DesignPen(it.id, AppLang.t("سه‌بعدی: ${it.title}", "3D: ${it.title}"), PenKind.P3D_GEN, it.color)
     }
 
     // ---------------------------------------------------------------- مش‌ها

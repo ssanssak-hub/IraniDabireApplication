@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarks
 import com.example.persianfontkeyboard.wordgame.domain.WordMarkKey
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * ابزار مشترک نمایش و ثبت «تیک واژه» برای کارت‌های مرور، واژهٔ روز، کوییز و فرهنگ واژگان.
@@ -31,8 +32,8 @@ object MarkWidgets {
     }
 
     private fun statusText(state: Int): String = when (state) {
-        WordMarks.CORRECT -> "✓ آخرین پاسخ شما به این واژه درست بود"
-        WordMarks.WRONG -> "✗ آخرین پاسخ شما به این واژه نادرست بود"
+        WordMarks.CORRECT -> AppLang.t("✓ آخرین پاسخ شما به این واژه درست بود", "✓ Your last answer to this word was correct")
+        WordMarks.WRONG -> AppLang.t("✗ آخرین پاسخ شما به این واژه نادرست بود", "✗ Your last answer to this word was wrong")
         else -> ""
     }
 
@@ -44,7 +45,7 @@ object MarkWidgets {
             textSize = 12f
             setTextColor(b.color)
             gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setTypeface(Typeface.DEFAULT_BOLD)
         }
     }
@@ -56,12 +57,12 @@ object MarkWidgets {
     fun settingsLink(a: AppCompatActivity, onChanged: () -> Unit = {}): TextView {
         val st = GameStyle(a)
         return TextView(a).apply {
-            text = "⚙ تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)"
+            text = AppLang.t("⚙ تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)", "⚙ Word tick settings (correct ✓ / wrong ✗)")
             textSize = 12f
             setTextColor(st.secondary)
             gravity = Gravity.CENTER
             minHeight = st.dp(44)
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setOnClickListener { WordMarkSettingsDialog.show(a, onChanged) }
         }
     }
@@ -83,10 +84,10 @@ object MarkWidgets {
             }
             statusView(a, source, key)?.let { box.addView(it, st.lp(0)) }
             val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(st.button("✗ نمی‌دانستم", false) {
+            row.addView(st.button(AppLang.t("✗ نمی‌دانستم", "✗ I didn't know"), false) {
                 WordMarks.record(a, source, key, false); build()
             }, st.lp(0, 1f))
-            row.addView(st.button("✓ می‌دانستم", false) {
+            row.addView(st.button(AppLang.t("✓ می‌دانستم", "✓ I knew it"), false) {
                 WordMarks.record(a, source, key, true); build()
             }, st.lp(0, 1f))
             box.addView(row, st.lp(4))

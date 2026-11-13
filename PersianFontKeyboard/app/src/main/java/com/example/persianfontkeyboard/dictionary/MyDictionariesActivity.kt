@@ -16,6 +16,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** دیکشنری‌های من: مشاهده، ساخت، ویرایش، حذف، ورود از فایل JSON و خروجی JSON. */
 class MyDictionariesActivity : BaseDictActivity() {
@@ -37,7 +38,7 @@ class MyDictionariesActivity : BaseDictActivity() {
     private var pendingAudioMode: AudioMode = AudioMode.NONE
     private var pendingFormat: ExportFormat = ExportFormat.JSON
 
-    override fun screenTitle(): String = "دیکشنری‌های من"
+    override fun screenTitle(): String = AppLang.t("دیکشنری‌های من", "My dictionaries")
 
     private val importLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -55,7 +56,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         )
                     }
                         .onSuccess { toast(it.summary()) }
-                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                        .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
                 }
             }
         }
@@ -66,8 +67,8 @@ class MyDictionariesActivity : BaseDictActivity() {
             if (uri != null && d != null) {
                 lifecycleScope.launch {
                     runSafely { repo.exportCsv(d.id, uri) }
-                        .onSuccess { toast("$it واژه در فایل CSV ذخیره شد") }
-                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                        .onSuccess { toast(AppLang.t("$it واژه در فایل CSV ذخیره شد", "$it words saved in the CSV file")) }
+                        .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
                 }
             }
         }
@@ -83,7 +84,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                         )
                     }
                         .onSuccess { toast(it.summary()) }
-                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                        .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
                 }
             }
         }
@@ -94,12 +95,12 @@ class MyDictionariesActivity : BaseDictActivity() {
             val d = exportTarget
             if (tree != null && d != null) {
                 lifecycleScope.launch {
-                    toast("در حال ساخت فایل‌ها…")
+                    toast(AppLang.t("در حال ساخت فایل‌ها…", "Creating the files…"))
                     runSafely {
                         DictionaryExporter.exportToTree(this@MyDictionariesActivity, repo, d, pendingFormat, tree)
                     }
                         .onSuccess { toast(it.summary()) }
-                        .onFailure { toast("خروجی ناموفق بود: ${friendlyError(it)}") }
+                        .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
                 }
             }
         }
@@ -124,20 +125,20 @@ class MyDictionariesActivity : BaseDictActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(24))
         }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("＋ دیکشنری جدید") { showEditDialog(null) }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(button(AppLang.t("＋ دیکشنری جدید", "＋ New dictionary")) { showEditDialog(null) }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(
-            button("ورود از فایل JSON / CSV / SQLite", filled = false) { importLauncher.launch(arrayOf("*/*")) },
+            button(AppLang.t("ورود از فایل JSON / CSV / SQLite", "Import from a JSON / CSV / SQLite file"), filled = false) { importLauncher.launch(arrayOf("*/*")) },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(actions, lp())
-        content.addView(button("ورود با QR / لینک مستقیم", filled = false) { showLinkMenu() }, lp(4))
+        content.addView(button(AppLang.t("ورود با QR / لینک مستقیم", "Import with QR / direct link"), filled = false) { showLinkMenu() }, lp(4))
         content.addView(
-            button("مرور دیکشنری‌های گیت‌هاب", filled = false) {
+            button(AppLang.t("مرور دیکشنری‌های گیت‌هاب", "Browse GitHub dictionaries"), filled = false) {
                 startActivity(Intent(this, GithubBrowserActivity::class.java))
             },
             lp(4)
         )
-        content.addView(button("بازیابی دیکشنری‌ها از حساب", filled = false) { showRestore() }, lp(4))
+        content.addView(button(AppLang.t("بازیابی دیکشنری‌ها از حساب", "Restore dictionaries from the account"), filled = false) { showRestore() }, lp(4))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list, lp(8))
 
@@ -162,11 +163,11 @@ class MyDictionariesActivity : BaseDictActivity() {
     }
 
     private fun kindTitle(kind: String) = when (kind) {
-        DictKind.OFFICIAL -> "رسمی"
-        DictKind.PERSONAL -> "شخصی"
-        DictKind.IMPORTED -> "واردشده"
-        DictKind.DOWNLOADED -> "دانلودشده (رسمی)"
-        else -> "اشتراکی (کش)"
+        DictKind.OFFICIAL -> AppLang.t("رسمی", "Official")
+        DictKind.PERSONAL -> AppLang.t("شخصی", "Personal")
+        DictKind.IMPORTED -> AppLang.t("واردشده", "Imported")
+        DictKind.DOWNLOADED -> AppLang.t("دانلودشده (رسمی)", "Downloaded (official)")
+        else -> AppLang.t("اشتراکی (کش)", "Shared (cache)")
     }
 
     private fun refresh() {
@@ -180,15 +181,15 @@ class MyDictionariesActivity : BaseDictActivity() {
                 c.addView(label(d.name, 15f, bold = true))
                 val sub = listOf(
                     kindTitle(d.kind),
-                    "${item.wordCount} واژه",
-                    if (d.language == "multi") "چندزبانه" else LanguageCatalog.displayName(d.language)
+                    AppLang.t("${item.wordCount} واژه", "${item.wordCount} words"),
+                    if (d.language == "multi") AppLang.t("چندزبانه", "Multilingual") else LanguageCatalog.displayName(d.language)
                 ).filter { it.isNotBlank() }.joinToString("  ·  ")
                 c.addView(label(sub, 11.5f, secondary = true), lp(2))
                 if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
                 val row = LinearLayout(this@MyDictionariesActivity).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(button("مشاهده", filled = false) { openDictionary(d) }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(button("اشتراک", filled = false) { shareDialog(d) }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(button("گزینه‌ها") { showOptions(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(AppLang.t("مشاهده", "View"), filled = false) { openDictionary(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(AppLang.t("اشتراک", "Share"), filled = false) { shareDialog(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(AppLang.t("گزینه‌ها", "Options")) { showOptions(d) }, LinearLayout.LayoutParams(0, -2, 1f))
                 c.addView(row, lp(6))
                 list.addView(c, lp(8))
             }
@@ -205,50 +206,50 @@ class MyDictionariesActivity : BaseDictActivity() {
     private fun showOptions(d: DictionaryEntity) {
         val options = ArrayList<Pair<String, () -> Unit>>()
         if (d.canEdit()) {
-            options.add("افزودن واژه" to {
+            options.add(AppLang.t("افزودن واژه", "Add word") to {
                 startActivity(
                     Intent(this, AddEditWordActivity::class.java)
                         .putExtra(AddEditWordActivity.EXTRA_DICT_ID, d.id)
                 )
             })
-            options.add("ویرایش اطلاعات دیکشنری" to { showEditDialog(d) })
-            options.add("پشتیبان‌گیری در حساب (همگام‌سازی گوشی‌ها)" to { backup(d) })
-            options.add("انتشار عمومی (با تأیید ادمین)" to { confirmPublish(d) })
+            options.add(AppLang.t("ویرایش اطلاعات دیکشنری", "Edit dictionary info") to { showEditDialog(d) })
+            options.add(AppLang.t("پشتیبان‌گیری در حساب (همگام‌سازی گوشی‌ها)", "Back up to the account (sync phones)") to { backup(d) })
+            options.add(AppLang.t("انتشار عمومی (با تأیید ادمین)", "Publish publicly (with admin approval)") to { confirmPublish(d) })
             if (DictionaryPublisher.remoteId(this, d.id) != null) {
-                options.add("وضعیت انتشار / پس‌گرفتن" to { showPublishStatus(d) })
+                options.add(AppLang.t("وضعیت انتشار / پس‌گرفتن", "Publication status / withdraw") to { showPublishStatus(d) })
             }
         }
         if (d.canEdit()) {
-            options.add("ضبط گروهی صدا" to {
+            options.add(AppLang.t("ضبط گروهی صدا", "Batch audio recording") to {
                 startActivity(
                     Intent(this, BatchRecordActivity::class.java).putExtra(BatchRecordActivity.EXTRA_DICT_ID, d.id)
                 )
             })
         }
-        options.add("ادغام / یافتن واژه‌های تکراری" to {
+        options.add(AppLang.t("ادغام / یافتن واژه‌های تکراری", "Merge / find duplicate words") to {
             startActivity(Intent(this, DictionaryMergeActivity::class.java))
         })
-        options.add("اشتراک‌گذاری…" to { shareDialog(d) })
-        if (d.canEdit()) options.add("آپلود در گیت‌هاب (اشتراک عمومی)" to { startGithubUpload(d) })
+        options.add(AppLang.t("اشتراک‌گذاری…", "Share…") to { shareDialog(d) })
+        if (d.canEdit()) options.add(AppLang.t("آپلود در گیت‌هاب (اشتراک عمومی)", "Upload to GitHub (public sharing)") to { startGithubUpload(d) })
         if (d.canEdit() && FileIds.isPublished(this, d.id)) {
-            options.add("وضعیت یا حذف از گیت‌هاب" to { showPublishedMenu(d) })
+            options.add(AppLang.t("وضعیت یا حذف از گیت‌هاب", "Status or delete from GitHub") to { showPublishedMenu(d) })
         }
-        options.add("QR / لینک مستقیم" to { showQr(d) })
-        options.add("ساخت نسخهٔ کپی (قابل‌ویرایش)" to { duplicate(d) })
-        options.add("خروجی فایل JSON" to { startAudioExport(d, ExportFormat.JSON) })
-        options.add("خروجی فایل SQLite" to { startAudioExport(d, ExportFormat.SQLITE) })
-        options.add("خروجی فایل CSV" to {
+        options.add(AppLang.t("QR / لینک مستقیم", "QR / direct link") to { showQr(d) })
+        options.add(AppLang.t("ساخت نسخهٔ کپی (قابل‌ویرایش)", "Make a copy (editable)") to { duplicate(d) })
+        options.add(AppLang.t("خروجی فایل JSON", "Export JSON file") to { startAudioExport(d, ExportFormat.JSON) })
+        options.add(AppLang.t("خروجی فایل SQLite", "Export SQLite file") to { startAudioExport(d, ExportFormat.SQLITE) })
+        options.add(AppLang.t("خروجی فایل CSV", "Export CSV file") to {
             exportTarget = d
             exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
         })
-        options.add("خروجی PDF" to {
+        options.add(AppLang.t("خروجی PDF", "Export PDF") to {
             startActivity(
                 Intent(this, PdfExportActivity::class.java)
                     .putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id)
             )
         })
         if (d.kind != DictKind.OFFICIAL) {
-            options.add("حذف دیکشنری" to { confirmDelete(d) })
+            options.add(AppLang.t("حذف دیکشنری", "Delete dictionary") to { confirmDelete(d) })
         }
         AlertDialog.Builder(this)
             .setTitle(d.name)
@@ -262,20 +263,20 @@ class MyDictionariesActivity : BaseDictActivity() {
         val titles = DictionaryShare.FORMAT_TITLES.map { it.second }.toTypedArray()
         val checked = BooleanArray(keys.size) { keys[it] == DictionaryShare.FMT_JSON }
         AlertDialog.Builder(this)
-            .setTitle("اشتراک‌گذاری «${d.name}»")
+            .setTitle(AppLang.t("اشتراک‌گذاری «${d.name}»", "Share “${d.name}”"))
             .setMultiChoiceItems(titles, checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("ارسال") { _, _ ->
+            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
                 val formats = keys.filterIndexed { i, _ -> checked[i] }.toSet()
                 if (formats.isEmpty()) {
-                    toast("دست‌کم یک قالب را انتخاب کنید.")
+                    toast(AppLang.t("دست‌کم یک قالب را انتخاب کنید.", "Choose at least one format."))
                     return@setPositiveButton
                 }
                 // اگر قالب‌های انتخابی صدا را پشتیبانی کنند (JSON/SQLite) حالت صدا پرسیده می‌شود.
                 val fmts = formats.mapNotNull { ExportFormat.fromShareKey(it) }
                 askAudioMode(d, fmts) { mode -> doShare(d, formats, mode) }
             }
-            .setNeutralButton("QR / لینک") { _, _ -> showQr(d) }
-            .setNegativeButton("انصراف", null)
+            .setNeutralButton(AppLang.t("QR / لینک", "QR / link")) { _, _ -> showQr(d) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -283,19 +284,19 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     /** دیالوگ پیشرفت با دکمهٔ لغو؛ متن پیام از بیرون به‌روز می‌شود. */
     private fun progressDialog(title: String, onCancel: () -> Unit): Pair<AlertDialog, android.widget.TextView> {
-        val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
+        val msg = label(AppLang.t("در حال آماده‌سازی…", "Preparing…"), 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
         val dlg = AlertDialog.Builder(this)
             .setTitle(title)
             .setView(msg)
             .setCancelable(false)
-            .setNegativeButton("لغو") { _, _ -> onCancel() }
+            .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ -> onCancel() }
             .showStyled()
         return dlg to msg
     }
 
     private fun importFromGithub(url: String) {
         lateinit var job: kotlinx.coroutines.Job
-        val (dlg, msg) = progressDialog("دریافت از گیت‌هاب") { job.cancel() }
+        val (dlg, msg) = progressDialog(AppLang.t("دریافت از گیت‌هاب", "Download from GitHub")) { job.cancel() }
         job = lifecycleScope.launch {
             runSafely {
                 GithubImporter.fetchPreview(this@MyDictionariesActivity, repo, url) { s ->
@@ -305,11 +306,11 @@ class MyDictionariesActivity : BaseDictActivity() {
                 .onSuccess {
                     dlg.dismiss()
                     showImportPreview(it.preview)
-                    if (it.audioMissing > 0) toast("${it.audioMissing} فایل صوتی دریافت نشد؛ آن واژه‌ها بدون صدا وارد می‌شوند.")
+                    if (it.audioMissing > 0) toast(AppLang.t("${it.audioMissing} فایل صوتی دریافت نشد؛ آن واژه‌ها بدون صدا وارد می‌شوند.", "${it.audioMissing} audio files weren't received; those words are imported without sound."))
                 }
                 .onFailure {
                     dlg.dismiss()
-                    toast("دریافت ناموفق بود: ${it.message ?: friendlyError(it)}")
+                    toast(AppLang.t("دریافت ناموفق بود: ${it.message ?: friendlyError(it)}", "Download failed: ${it.message ?: friendlyError(it)}"))
                 }
         }
     }
@@ -318,12 +319,12 @@ class MyDictionariesActivity : BaseDictActivity() {
         if (needLogin()) return
         val formats = listOf(ExportFormat.JSON, ExportFormat.SQLITE)
         AlertDialog.Builder(this)
-            .setTitle("قالب فایل برای آپلود")
-            .setItems(arrayOf("JSON (پیشنهادی؛ با «باز کردن با» در اپ وارد می‌شود)", "SQLite")) { _, i ->
+            .setTitle(AppLang.t("قالب فایل برای آپلود", "File format for upload"))
+            .setItems(arrayOf(AppLang.t("JSON (پیشنهادی؛ با «باز کردن با» در اپ وارد می‌شود)", "JSON (recommended; imported in the app with “Open with”)"), "SQLite")) { _, i ->
                 val format = formats[i]
                 askAudioMode(d, listOf(format)) { mode -> confirmGithubUpload(d, format, mode) }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -333,58 +334,58 @@ class MyDictionariesActivity : BaseDictActivity() {
             val folder = runSafely { GithubUploader.targetFolder(repo, d) }
                 .getOrElse { GithubUploader.targetFolder(d) }
             AlertDialog.Builder(this@MyDictionariesActivity)
-                .setTitle("آپلود در گیت‌هاب")
+                .setTitle(AppLang.t("آپلود در گیت‌هاب", "Upload to GitHub"))
                 .setMessage(
-                    "فایل در مخزن عمومی گیت‌هاب ذخیره می‌شود و نام شما در مسیر دیده می‌شود:\n" +
+                    AppLang.t("فایل در مخزن عمومی گیت‌هاب ذخیره می‌شود و نام شما در مسیر دیده می‌شود:\n", "The file is saved in the public GitHub repository and your name is visible in the path:\n") +
                         "$folder\n\n" +
-                        "تا تأیید ادمین، فایل در فهرست اپ فقط برای خودتان نمایش داده می‌شود. " +
-                        "توجه: مخزن گیت‌هاب عمومی است و هر کس لینک مستقیم را داشته باشد به فایل دسترسی دارد."
+                        AppLang.t("تا تأیید ادمین، فایل در فهرست اپ فقط برای خودتان نمایش داده می‌شود. ", "Until the admin approves it, the file shows in the app's list only for you. ") +
+                        AppLang.t("توجه: مخزن گیت‌هاب عمومی است و هر کس لینک مستقیم را داشته باشد به فایل دسترسی دارد.", "Note: the GitHub repository is public and anyone with the direct link can access the file.")
                 )
-                .setPositiveButton("آپلود") { _, _ -> doGithubUpload(d, format, mode) }
-                .setNegativeButton("انصراف", null)
+                .setPositiveButton(AppLang.t("آپلود", "Upload")) { _, _ -> doGithubUpload(d, format, mode) }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }
     }
 
     private fun doGithubUpload(d: DictionaryEntity, format: ExportFormat, mode: AudioMode) {
         lateinit var job: kotlinx.coroutines.Job
-        val (dlg, msg) = progressDialog("آپلود در گیت‌هاب") { job.cancel() }
+        val (dlg, msg) = progressDialog(AppLang.t("آپلود در گیت‌هاب", "Upload to GitHub")) { job.cancel() }
         job = lifecycleScope.launch {
             runSafely {
                 GithubPublisher.publish(this@MyDictionariesActivity, repo, d, format, mode) { done, total, name ->
-                    runOnUiThread { msg.text = "در حال ارسال ${minOf(done + 1, total)} از $total\n$name" }
+                    runOnUiThread { msg.text = AppLang.t("در حال ارسال ${minOf(done + 1, total)} از $total\n$name", "Sending ${minOf(done + 1, total)} of $total\n$name") }
                 }
             }
                 .onSuccess { dlg.dismiss(); showPublishDone(it) }
                 .onFailure {
                     dlg.dismiss()
-                    toast("آپلود ناموفق بود: ${it.message ?: friendlyError(it)}")
+                    toast(AppLang.t("آپلود ناموفق بود: ${it.message ?: friendlyError(it)}", "Upload failed: ${it.message ?: friendlyError(it)}"))
                 }
         }
     }
 
     private fun showPublishDone(r: PublishResult) {
-        val state = if (r.status == "approved") "تأیید و منتشر شد."
-        else "ثبت شد و پس از تأیید ادمین برای عموم نمایش داده می‌شود (تا آن زمان فقط شما آن را می‌بینید)."
-        val head = if (r.isUpdate) "نسخهٔ جدید فایل شما" else "فایل شما"
-        val extra = if (r.upload.files.size > 1) "\n(${r.upload.files.size - 1} فایل صوتی هم آپلود شد)" else ""
+        val state = if (r.status == "approved") AppLang.t("تأیید و منتشر شد.", "Approved and published.")
+        else AppLang.t("ثبت شد و پس از تأیید ادمین برای عموم نمایش داده می‌شود (تا آن زمان فقط شما آن را می‌بینید).", "Recorded; it will be shown to everyone after admin approval (until then only you can see it).")
+        val head = if (r.isUpdate) AppLang.t("نسخهٔ جدید فایل شما", "New version of your file") else AppLang.t("فایل شما", "Your file")
+        val extra = if (r.upload.files.size > 1) AppLang.t("\n(${r.upload.files.size - 1} فایل صوتی هم آپلود شد)", "\n(${r.upload.files.size - 1} audio files were uploaded too)") else ""
         AlertDialog.Builder(this)
-            .setTitle("آپلود شد")
-            .setMessage("$head $state\n\nلینک مستقیم:\n${r.downloadUrl}$extra")
-            .setPositiveButton("کپی لینک") { _, _ ->
+            .setTitle(AppLang.t("آپلود شد", "Uploaded"))
+            .setMessage(AppLang.t("$head $state\n\nلینک مستقیم:\n${r.downloadUrl}$extra", "$head $state\n\nDirect link:\n${r.downloadUrl}$extra"))
+            .setPositiveButton(AppLang.t("کپی لینک", "Copy link")) { _, _ ->
                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("dictionary link", r.downloadUrl))
-                toast("لینک کپی شد.")
+                toast(AppLang.t("لینک کپی شد.", "Link copied."))
             }
-            .setNeutralButton("ارسال لینک") { _, _ ->
+            .setNeutralButton(AppLang.t("ارسال لینک", "Send link")) { _, _ ->
                 startActivity(
                     Intent.createChooser(
                         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, r.downloadUrl),
-                        "ارسال لینک"
+                        AppLang.t("ارسال لینک", "Send link")
                     )
                 )
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
 
@@ -398,65 +399,65 @@ class MyDictionariesActivity : BaseDictActivity() {
                     when (st) {
                         is FileCheck.Mine -> {
                             val label = when (st.status) {
-                                "approved" -> "تأییدشده و منتشر"
-                                "rejected" -> "ردشده" + if (st.rejectReason.isNotBlank()) "\nدلیل: ${st.rejectReason}" else ""
-                                "withdrawn" -> "از فهرست عمومی خارج شده (اگر فایل هنوز در گیت‌هاب مانده، دکمهٔ حذف را بزنید)"
-                                else -> "در انتظار تأیید ادمین"
+                                "approved" -> AppLang.t("تأییدشده و منتشر", "Approved and published")
+                                "rejected" -> AppLang.t("ردشده", "Rejected") + if (st.rejectReason.isNotBlank()) AppLang.t("\nدلیل: ${st.rejectReason}", "\nReason: ${st.rejectReason}") else ""
+                                "withdrawn" -> AppLang.t("از فهرست عمومی خارج شده (اگر فایل هنوز در گیت‌هاب مانده، دکمهٔ حذف را بزنید)", "Removed from the public list (if the file is still on GitHub, tap the delete button)")
+                                else -> AppLang.t("در انتظار تأیید ادمین", "Waiting for admin approval")
                             }
                             AlertDialog.Builder(this@MyDictionariesActivity)
                                 .setTitle(d.name)
-                                .setMessage("وضعیت: $label")
-                                .setPositiveButton("حذف از گیت‌هاب") { _, _ -> confirmUnpublish(d, fileId) }
-                                .setNegativeButton("بستن", null)
+                                .setMessage(AppLang.t("وضعیت: $label", "Status: $label"))
+                                .setPositiveButton(AppLang.t("حذف از گیت‌هاب", "Delete from GitHub")) { _, _ -> confirmUnpublish(d, fileId) }
+                                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                                 .showStyled()
                         }
                         FileCheck.New -> {
                             FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
-                            toast("این فایل دیگر در فضای عمومی نیست.")
+                            toast(AppLang.t("این فایل دیگر در فضای عمومی نیست.", "This file is no longer in the public space."))
                         }
                         else -> toast(PublishedFiles.NOT_OWNER_MSG)
                     }
                 }
-                .onFailure { toast("بررسی ناموفق بود: ${it.message ?: friendlyError(it)}") }
+                .onFailure { toast(AppLang.t("بررسی ناموفق بود: ${it.message ?: friendlyError(it)}", "The check failed: ${it.message ?: friendlyError(it)}")) }
         }
     }
 
     private fun confirmUnpublish(d: DictionaryEntity, fileId: String) {
         AlertDialog.Builder(this)
-            .setTitle("حذف از گیت‌هاب")
+            .setTitle(AppLang.t("حذف از گیت‌هاب", "Delete from GitHub"))
             .setMessage(
-                "فایل دیکشنری (و صوت‌های مجزای آن) از مخزن گیت‌هاب پاک می‌شود و از فهرست اپ برای همه حذف می‌شود.\n\n" +
-                    "دیکشنری روی گوشی شما، پشتیبان ابری و اطلاعات ثبت‌شده‌اش در Firestore می‌ماند " +
-                    "و هر وقت خواستید می‌توانید دوباره آپلودش کنید.\n\nادامه می‌دهید؟"
+                AppLang.t("فایل دیکشنری (و صوت‌های مجزای آن) از مخزن گیت‌هاب پاک می‌شود و از فهرست اپ برای همه حذف می‌شود.\n\n", "The dictionary file (and its separate audio files) is deleted from the GitHub repository and removed from the app's list for everyone.\n\n") +
+                    AppLang.t("دیکشنری روی گوشی شما، پشتیبان ابری و اطلاعات ثبت‌شده‌اش در Firestore می‌ماند ", "The dictionary on your phone, its cloud backup and its recorded data in Firestore stay ") +
+                    AppLang.t("و هر وقت خواستید می‌توانید دوباره آپلودش کنید.\n\nادامه می‌دهید؟", "and you can upload it again any time.\n\nContinue?")
             )
-            .setPositiveButton("حذف") { _, _ -> runUnpublish(d, fileId) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> runUnpublish(d, fileId) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun runUnpublish(d: DictionaryEntity, fileId: String) {
-        val (dlg, msg) = progressDialog("حذف از گیت‌هاب") { }
-        msg.text = "در حال حذف فایل‌ها از مخزن…"
+        val (dlg, msg) = progressDialog(AppLang.t("حذف از گیت‌هاب", "Delete from GitHub")) { }
+        msg.text = AppLang.t("در حال حذف فایل‌ها از مخزن…", "Deleting the files from the repository…")
         lifecycleScope.launch {
             runSafely { GithubRemoval.remove(fileId) }
                 .onSuccess {
                     dlg.dismiss()
                     FileIds.setPublished(this@MyDictionariesActivity, d.id, false)
-                    toast("از گیت‌هاب حذف شد؛ اطلاعات دیکشنری شما در Firestore مانده است.")
+                    toast(AppLang.t("از گیت‌هاب حذف شد؛ اطلاعات دیکشنری شما در Firestore مانده است.", "Deleted from GitHub; your dictionary's data stays in Firestore."))
                 }
                 .onFailure {
                     dlg.dismiss()
-                    toast("حذف ناموفق بود: ${it.message ?: friendlyError(it)}")
+                    toast(AppLang.t("حذف ناموفق بود: ${it.message ?: friendlyError(it)}", "Deleting failed: ${it.message ?: friendlyError(it)}"))
                 }
         }
     }
 
     private fun doShare(d: DictionaryEntity, formats: Set<String>, mode: AudioMode) {
         lifecycleScope.launch {
-            toast("در حال آماده‌سازی…")
+            toast(AppLang.t("در حال آماده‌سازی…", "Preparing…"))
             runSafely { DictionaryShare.buildIntent(this@MyDictionariesActivity, repo, d, formats, mode) }
                 .onSuccess { startActivity(it) }
-                .onFailure { toast("اشتراک‌گذاری ناموفق بود: ${it.message}") }
+                .onFailure { toast(AppLang.t("اشتراک‌گذاری ناموفق بود: ${it.message}", "Sharing failed: ${it.message}")) }
         }
     }
 
@@ -469,7 +470,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         lifecycleScope.launch {
             runSafely { DictionaryExporter.audioStats(this@MyDictionariesActivity, repo.wordsOf(d.id)) }
                 .onSuccess { ExportAudioDialog.show(this@MyDictionariesActivity, formats, it, onChosen) }
-                .onFailure { toast("خواندن اطلاعات صدا ناموفق بود: ${friendlyError(it)}") }
+                .onFailure { toast(AppLang.t("خواندن اطلاعات صدا ناموفق بود: ${friendlyError(it)}", "Reading the audio info failed: ${friendlyError(it)}")) }
         }
     }
 
@@ -480,7 +481,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         askAudioMode(d, listOf(format)) { mode ->
             pendingAudioMode = mode
             if (mode == AudioMode.SEPARATE) {
-                toast("پوشهٔ مقصد را انتخاب کنید؛ فایل دیکشنری و پوشهٔ صوت‌ها در آن ساخته می‌شود.")
+                toast(AppLang.t("پوشهٔ مقصد را انتخاب کنید؛ فایل دیکشنری و پوشهٔ صوت‌ها در آن ساخته می‌شود.", "Choose the destination folder; the dictionary file and the audio folder are created in it."))
                 exportTreeLauncher.launch(null)
             } else when (format) {
                 ExportFormat.JSON -> exportLauncher.launch(repo.suggestedFileName(d))
@@ -492,7 +493,7 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     private fun needLogin(): Boolean {
         if (AuthRepository.isSignedIn()) return false
-        toast("ابتدا وارد حساب شوید.")
+        toast(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         startActivity(Intent(this, AuthActivity::class.java))
         return true
     }
@@ -500,10 +501,10 @@ class MyDictionariesActivity : BaseDictActivity() {
     private fun backup(d: DictionaryEntity) {
         if (needLogin()) return
         lifecycleScope.launch {
-            toast("در حال پشتیبان‌گیری…")
+            toast(AppLang.t("در حال پشتیبان‌گیری…", "Backing up…"))
             runSafely { CloudBackup.backup(this@MyDictionariesActivity, d, repo.wordsOf(d.id)) }
-                .onSuccess { toast("$it واژه در حساب شما ذخیره شد") }
-                .onFailure { toast("پشتیبان‌گیری ناموفق بود: ${friendlyError(it)}") }
+                .onSuccess { toast(AppLang.t("$it واژه در حساب شما ذخیره شد", "$it words saved in your account")) }
+                .onFailure { toast(AppLang.t("پشتیبان‌گیری ناموفق بود: ${friendlyError(it)}", "Backup failed: ${friendlyError(it)}")) }
         }
     }
 
@@ -513,14 +514,14 @@ class MyDictionariesActivity : BaseDictActivity() {
             runSafely { CloudBackup.list() }
                 .onSuccess { list ->
                     if (list.isEmpty()) {
-                        toast("پشتیبانی در حساب شما نیست.")
+                        toast(AppLang.t("پشتیبانی در حساب شما نیست.", "There is no backup in your account."))
                         return@onSuccess
                     }
-                    val names = list.map { "${it.name} (${it.wordCount} واژه)" }.toTypedArray()
+                    val names = list.map { AppLang.t("${it.name} (${it.wordCount} واژه)", "${it.name} (${it.wordCount} words)") }.toTypedArray()
                     AlertDialog.Builder(this@MyDictionariesActivity)
-                        .setTitle("بازیابی از حساب")
+                        .setTitle(AppLang.t("بازیابی از حساب", "Restore from the account"))
                         .setItems(names) { _, i -> restoreOrDelete(list[i]) }
-                        .setNegativeButton("بستن", null)
+                        .setNegativeButton(AppLang.t("بستن", "Close"), null)
                         .showStyled()
                 }
                 .onFailure { toast(friendlyError(it)) }
@@ -530,46 +531,46 @@ class MyDictionariesActivity : BaseDictActivity() {
     private fun restoreOrDelete(b: BackupInfo) {
         AlertDialog.Builder(this)
             .setTitle(b.name)
-            .setMessage("بازیابی، دیکشنری هم‌شناسه روی این گوشی را با نسخهٔ حساب جایگزین می‌کند.")
-            .setPositiveButton("بازیابی") { _, _ ->
+            .setMessage(AppLang.t("بازیابی، دیکشنری هم‌شناسه روی این گوشی را با نسخهٔ حساب جایگزین می‌کند.", "Restoring replaces the dictionary with the same ID on this phone with the account's version."))
+            .setPositiveButton(AppLang.t("بازیابی", "Restore")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { CloudBackup.restore(this@MyDictionariesActivity, repo, b) }
-                        .onSuccess { toast("$it واژه بازیابی شد"); refresh() }
-                        .onFailure { toast("بازیابی ناموفق بود: ${friendlyError(it)}") }
+                        .onSuccess { toast(AppLang.t("$it واژه بازیابی شد", "$it words restored")); refresh() }
+                        .onFailure { toast(AppLang.t("بازیابی ناموفق بود: ${friendlyError(it)}", "Restoring failed: ${friendlyError(it)}")) }
                 }
             }
-            .setNeutralButton("حذف پشتیبان") { _, _ ->
+            .setNeutralButton(AppLang.t("حذف پشتیبان", "Delete backup")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { CloudBackup.delete(b) }
-                        .onSuccess { toast("پشتیبان حذف شد") }
+                        .onSuccess { toast(AppLang.t("پشتیبان حذف شد", "Backup deleted")) }
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun confirmPublish(d: DictionaryEntity) {
         if (!AuthRepository.isSignedIn()) {
-            toast("برای انتشار باید وارد حساب شوید.")
+            toast(AppLang.t("برای انتشار باید وارد حساب شوید.", "You must sign in to publish."))
             startActivity(Intent(this, AuthActivity::class.java))
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("انتشار عمومی")
+            .setTitle(AppLang.t("انتشار عمومی", "Publish publicly"))
             .setMessage(
-                "«${d.name}» با همهٔ واژه‌هایش برای بررسی ادمین ارسال می‌شود و پس از تأیید همه می‌توانند آن را دانلود کنند.\n\n" +
-                    "با ارسال، تأیید می‌کنید محتوا را خودتان نوشته‌اید یا حق انتشارش را دارید و اجازهٔ استفادهٔ عمومی از آن را می‌دهید."
+                AppLang.t("«${d.name}» با همهٔ واژه‌هایش برای بررسی ادمین ارسال می‌شود و پس از تأیید همه می‌توانند آن را دانلود کنند.\n\n", "“${d.name}” with all its words is sent for admin review and after approval everyone can download it.\n\n") +
+                    AppLang.t("با ارسال، تأیید می‌کنید محتوا را خودتان نوشته‌اید یا حق انتشارش را دارید و اجازهٔ استفادهٔ عمومی از آن را می‌دهید.", "By sending, you confirm you wrote the content yourself or have the right to publish it, and allow its public use.")
             )
-            .setPositiveButton("ارسال") { _, _ ->
+            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
                 lifecycleScope.launch {
-                    toast("در حال ارسال…")
+                    toast(AppLang.t("در حال ارسال…", "Sending…"))
                     runSafely { DictionaryPublisher.publish(this@MyDictionariesActivity, d, repo.wordsOf(d.id)) }
-                        .onSuccess { toast(if (it == "approved") "دیکشنری منتشر شد" else "برای بررسی ادمین ارسال شد") }
-                        .onFailure { toast("انتشار ناموفق بود: ${friendlyError(it)}") }
+                        .onSuccess { toast(if (it == "approved") AppLang.t("دیکشنری منتشر شد", "The dictionary was published") else AppLang.t("برای بررسی ادمین ارسال شد", "Sent for admin review")) }
+                        .onFailure { toast(AppLang.t("انتشار ناموفق بود: ${friendlyError(it)}", "Publishing failed: ${friendlyError(it)}")) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -578,25 +579,25 @@ class MyDictionariesActivity : BaseDictActivity() {
             runSafely { DictionaryPublisher.remoteStatus(this@MyDictionariesActivity, d.id) }
                 .onSuccess { st ->
                     if (st == null) {
-                        toast("این انتشار دیگر وجود ندارد.")
+                        toast(AppLang.t("این انتشار دیگر وجود ندارد.", "This publication no longer exists."))
                         return@onSuccess
                     }
                     val text = when (st.first) {
-                        "approved" -> "منتشر شده است."
-                        "rejected" -> "رد شده است.\nدلیل: ${st.second.ifBlank { "ثبت نشده" }}"
-                        else -> "در انتظار بررسی ادمین."
+                        "approved" -> AppLang.t("منتشر شده است.", "It's published.")
+                        "rejected" -> AppLang.t("رد شده است.\nدلیل: ${st.second.ifBlank { "ثبت نشده" }}", "It's rejected.\nReason: ${st.second.ifBlank { "not recorded" }}")
+                        else -> AppLang.t("در انتظار بررسی ادمین.", "Waiting for admin review.")
                     }
                     AlertDialog.Builder(this@MyDictionariesActivity)
-                        .setTitle("وضعیت انتشار")
+                        .setTitle(AppLang.t("وضعیت انتشار", "Publication status"))
                         .setMessage(text)
-                        .setPositiveButton("پس‌گرفتن از انتشار") { _, _ ->
+                        .setPositiveButton(AppLang.t("پس‌گرفتن از انتشار", "Withdraw from publication")) { _, _ ->
                             lifecycleScope.launch {
                                 runSafely { DictionaryPublisher.withdraw(this@MyDictionariesActivity, d.id) }
-                                    .onSuccess { toast("از انتشار پس گرفته شد") }
+                                    .onSuccess { toast(AppLang.t("از انتشار پس گرفته شد", "Withdrawn from publication")) }
                                     .onFailure { toast(friendlyError(it)) }
                             }
                         }
-                        .setNegativeButton("بستن", null)
+                        .setNegativeButton(AppLang.t("بستن", "Close"), null)
                         .showStyled()
                 }
                 .onFailure { toast(friendlyError(it)) }
@@ -605,14 +606,14 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     private fun confirmDelete(d: DictionaryEntity) {
         AlertDialog.Builder(this)
-            .setMessage("«${d.name}» با همهٔ واژه‌هایش حذف شود؟ این کار برگشت‌پذیر نیست.")
-            .setPositiveButton("حذف") { _, _ ->
+            .setMessage(AppLang.t("«${d.name}» با همهٔ واژه‌هایش حذف شود؟ این کار برگشت‌پذیر نیست.", "Delete “${d.name}” with all its words? This can't be undone."))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     repo.deleteDictionary(d.id)
                     refresh()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -647,9 +648,9 @@ class MyDictionariesActivity : BaseDictActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
         }
-        val nameBox = EditText(this).apply { hint = "نام دیکشنری (اجباری)"; setText(draft.name) }
-        val descBox = EditText(this).apply { hint = "توضیحات (اختیاری)"; setText(draft.desc) }
-        val langNames = listOf("چندزبانه / نامشخص") + languageLabels()
+        val nameBox = EditText(this).apply { hint = AppLang.t("نام دیکشنری (اجباری)", "Dictionary name (required)"); setText(draft.name) }
+        val descBox = EditText(this).apply { hint = AppLang.t("توضیحات (اختیاری)", "Description (optional)"); setText(draft.desc) }
+        val langNames = listOf(AppLang.t("چندزبانه / نامشخص", "Multilingual / unknown")) + languageLabels()
         val langSpinner = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item, langNames)
             val idx = LanguageCatalog.all.indexOfFirst { it.id == draft.langId }
@@ -658,7 +659,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         val dirSpinner = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(
                 this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("راست به چپ (RTL)", "چپ به راست (LTR)")
+                listOf(AppLang.t("راست به چپ (RTL)", "Right to left (RTL)"), AppLang.t("چپ به راست (LTR)", "Left to right (LTR)"))
             )
             setSelection(if (draft.dir == "ltr") 1 else 0)
         }
@@ -669,37 +670,37 @@ class MyDictionariesActivity : BaseDictActivity() {
             )
             setSelection(fontOptions.indexOfFirst { it.first == draft.font }.coerceAtLeast(0))
         }
-        val scriptBox = EditText(this).apply { hint = "دبیره / خط پیش‌فرض (اختیاری)"; setText(draft.script) }
-        box.addView(TextView(this).apply { text = if (existing == null) "گام ۱ از ۲ — اطلاعات پایه" else "ویرایش — اطلاعات پایه" })
+        val scriptBox = EditText(this).apply { hint = AppLang.t("دبیره / خط پیش‌فرض (اختیاری)", "Default script (optional)"); setText(draft.script) }
+        box.addView(TextView(this).apply { text = if (existing == null) AppLang.t("گام ۱ از ۲ — اطلاعات پایه", "Step 1 of 2 — basic info") else AppLang.t("ویرایش — اطلاعات پایه", "Edit — basic info") })
         if (existing == null) {
             box.addView(android.widget.Button(this).apply {
-                text = "ساخت از QR / لینک مستقیم"
+                text = AppLang.t("ساخت از QR / لینک مستقیم", "Create from QR / direct link")
                 isAllCaps = false
                 setOnClickListener { showLinkMenu() }
             })
         }
         box.addView(nameBox)
         box.addView(descBox)
-        box.addView(TextView(this).apply { text = "زبان" })
+        box.addView(TextView(this).apply { text = AppLang.t("زبان", "Language") })
         box.addView(langSpinner)
         box.addView(scriptBox)
-        box.addView(TextView(this).apply { text = "جهت نوشتار" })
+        box.addView(TextView(this).apply { text = AppLang.t("جهت نوشتار", "Writing direction") })
         box.addView(dirSpinner)
-        box.addView(TextView(this).apply { text = "فونت پیش‌فرض نمایش واژه‌های این دیکشنری" })
+        box.addView(TextView(this).apply { text = AppLang.t("فونت پیش‌فرض نمایش واژه‌های این دیکشنری", "Default display font for this dictionary's words") })
         box.addView(fontSpinner)
 
         AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "دیکشنری جدید" else "ویرایش دیکشنری")
+            .setTitle(if (existing == null) AppLang.t("دیکشنری جدید", "New dictionary") else AppLang.t("ویرایش دیکشنری", "Edit dictionary"))
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("بعدی", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("بعدی", "Next"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
             .also { dlg ->
                 dlg.setOnShowListener {
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val name = nameBox.text.toString().trim()
                         if (name.isEmpty()) {
-                            nameBox.error = "نام را بنویسید"
+                            nameBox.error = AppLang.t("نام را بنویسید", "Write the name")
                             return@setOnClickListener
                         }
                         draft.name = name
@@ -727,7 +728,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         fun renderList() {
             listBox.removeAllViews()
             if (draft.fields.isEmpty()) {
-                listBox.addView(TextView(this).apply { text = "هنوز فیلد سفارشی‌ای تعریف نشده است. (اختیاری)" })
+                listBox.addView(TextView(this).apply { text = AppLang.t("هنوز فیلد سفارشی‌ای تعریف نشده است. (اختیاری)", "No custom field has been defined yet. (optional)") })
             }
             for (f in draft.fields.toList()) {
                 val row = LinearLayout(this).apply {
@@ -756,9 +757,9 @@ class MyDictionariesActivity : BaseDictActivity() {
         }
 
         box.addView(TextView(this).apply {
-            text = if (existing == null) "گام ۲ از ۲ — فیلدهای سفارشی (اختیاری)" else "فیلدهای سفارشی"
+            text = if (existing == null) AppLang.t("گام ۲ از ۲ — فیلدهای سفارشی (اختیاری)", "Step 2 of 2 — custom fields (optional)") else AppLang.t("فیلدهای سفارشی", "Custom fields")
         })
-        box.addView(TextView(this).apply { text = "افزودن سریع:" })
+        box.addView(TextView(this).apply { text = AppLang.t("افزودن سریع:", "Quick add:") })
         val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val presetScroll = android.widget.HorizontalScrollView(this).apply { addView(presets) }
         for (p in CustomFieldsJson.PRESETS) {
@@ -773,8 +774,8 @@ class MyDictionariesActivity : BaseDictActivity() {
         }
         box.addView(presetScroll)
         box.addView(listBox)
-        box.addView(TextView(this).apply { text = "فیلد دلخواه:" })
-        val nameBox = EditText(this).apply { hint = "نام فیلد (مثلاً «منبع»)" }
+        box.addView(TextView(this).apply { text = AppLang.t("فیلد دلخواه:", "Custom field:") })
+        val nameBox = EditText(this).apply { hint = AppLang.t("نام فیلد (مثلاً «منبع»)", "Field name (for example “Source”)") }
         val typeSpinner = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(
                 this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -784,13 +785,13 @@ class MyDictionariesActivity : BaseDictActivity() {
         box.addView(nameBox)
         box.addView(typeSpinner)
         box.addView(android.widget.Button(this).apply {
-            text = "افزودن فیلد"
+            text = AppLang.t("افزودن فیلد", "Add field")
             isAllCaps = false
             setOnClickListener {
                 val n = nameBox.text.toString().trim()
                 when {
-                    n.isEmpty() -> nameBox.error = "نام فیلد را بنویسید"
-                    draft.fields.any { it.name == n } -> nameBox.error = "این نام تکراری است"
+                    n.isEmpty() -> nameBox.error = AppLang.t("نام فیلد را بنویسید", "Write the field name")
+                    draft.fields.any { it.name == n } -> nameBox.error = AppLang.t("این نام تکراری است", "This name is a duplicate")
                     else -> {
                         draft.fields.add(CustomField(n, CustomFieldsJson.TYPES[typeSpinner.selectedItemPosition].first))
                         nameBox.setText("")
@@ -802,11 +803,11 @@ class MyDictionariesActivity : BaseDictActivity() {
         renderList()
 
         AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "دیکشنری جدید" else "ویرایش دیکشنری")
+            .setTitle(if (existing == null) AppLang.t("دیکشنری جدید", "New dictionary") else AppLang.t("ویرایش دیکشنری", "Edit dictionary"))
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(if (existing == null) "ساخت دیکشنری" else "ذخیره") { _, _ -> finishWizard(draft, existing) }
-            .setNeutralButton("بازگشت") { _, _ -> showInfoStep(draft, existing) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(if (existing == null) AppLang.t("ساخت دیکشنری", "Create dictionary") else AppLang.t("ذخیره", "Save")) { _, _ -> finishWizard(draft, existing) }
+            .setNeutralButton(AppLang.t("بازگشت", "Back")) { _, _ -> showInfoStep(draft, existing) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -821,15 +822,15 @@ class MyDictionariesActivity : BaseDictActivity() {
                 refresh()
                 // گام ۳: شروع افزودن واژه
                 AlertDialog.Builder(this@MyDictionariesActivity)
-                    .setTitle("دیکشنری ساخته شد")
-                    .setMessage("«${d.name}» آماده است. اکنون اولین واژه را اضافه می‌کنید؟")
-                    .setPositiveButton("افزودن واژه") { _, _ ->
+                    .setTitle(AppLang.t("دیکشنری ساخته شد", "The dictionary was created"))
+                    .setMessage(AppLang.t("«${d.name}» آماده است. اکنون اولین واژه را اضافه می‌کنید؟", "“${d.name}” is ready. Add the first word now?"))
+                    .setPositiveButton(AppLang.t("افزودن واژه", "Add word")) { _, _ ->
                         startActivity(
                             Intent(this@MyDictionariesActivity, AddEditWordActivity::class.java)
                                 .putExtra(AddEditWordActivity.EXTRA_DICT_ID, d.id)
                         )
                     }
-                    .setNegativeButton("بعداً", null)
+                    .setNegativeButton(AppLang.t("بعداً", "Later"), null)
                     .showStyled()
             } else {
                 repo.saveDictionary(
@@ -843,7 +844,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                 val mapping = draft.origin.filter { it.key != it.value }.entries.associate { it.value to it.key }
                 if (mapping.isNotEmpty()) {
                     val n = repo.renameCustomFieldValues(existing.id, mapping)
-                    if (n > 0) toast("مقدار فیلد در $n واژه به نام جدید منتقل شد")
+                    if (n > 0) toast(AppLang.t("مقدار فیلد در $n واژه به نام جدید منتقل شد", "The field value was moved to the new name in $n words"))
                 }
                 refresh()
             }
@@ -857,7 +858,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
         }
-        val nameBox = EditText(this).apply { hint = "نام فیلد"; setText(f.name) }
+        val nameBox = EditText(this).apply { hint = AppLang.t("نام فیلد", "Field name"); setText(f.name) }
         val typeSpinner = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(
                 this@MyDictionariesActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -868,22 +869,22 @@ class MyDictionariesActivity : BaseDictActivity() {
         box.addView(nameBox)
         box.addView(typeSpinner)
         box.addView(TextView(this).apply {
-            text = "با تغییر نام، مقدارهایی که واژه‌ها برای این فیلد دارند حفظ و به نام جدید منتقل می‌شوند."
+            text = AppLang.t("با تغییر نام، مقدارهایی که واژه‌ها برای این فیلد دارند حفظ و به نام جدید منتقل می‌شوند.", "When renamed, the values the words have for this field are kept and moved to the new name.")
             textSize = 11f
         })
         AlertDialog.Builder(this)
-            .setTitle("ویرایش فیلد")
+            .setTitle(AppLang.t("ویرایش فیلد", "Edit field"))
             .setView(box)
-            .setPositiveButton("ثبت", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ثبت", "Save"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
             .also { dlg ->
                 dlg.setOnShowListener {
                     dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val n = nameBox.text.toString().trim()
                         when {
-                            n.isEmpty() -> nameBox.error = "نام فیلد را بنویسید"
-                            n != f.name && draft.fields.any { it.name == n } -> nameBox.error = "این نام تکراری است"
+                            n.isEmpty() -> nameBox.error = AppLang.t("نام فیلد را بنویسید", "Write the field name")
+                            n != f.name && draft.fields.any { it.name == n } -> nameBox.error = AppLang.t("این نام تکراری است", "This name is a duplicate")
                             else -> {
                                 val idx = draft.fields.indexOfFirst { it.name == f.name }
                                 if (idx >= 0) {
@@ -906,20 +907,20 @@ class MyDictionariesActivity : BaseDictActivity() {
     // ------------------------------------------------------------ کپی، QR و لینک
 
     private fun duplicate(d: DictionaryEntity) {
-        val nameBox = EditText(this).apply { setText("${d.name} (کپی)") }
+        val nameBox = EditText(this).apply { setText(AppLang.t("${d.name} (کپی)", "${d.name} (copy)")) }
         AlertDialog.Builder(this)
-            .setTitle("ساخت نسخهٔ کپی")
-            .setMessage("یک دیکشنری شخصی و قابل‌ویرایش با همهٔ واژه‌ها (و صداها) ساخته می‌شود.")
+            .setTitle(AppLang.t("ساخت نسخهٔ کپی", "Make a copy"))
+            .setMessage(AppLang.t("یک دیکشنری شخصی و قابل‌ویرایش با همهٔ واژه‌ها (و صداها) ساخته می‌شود.", "A personal, editable dictionary is created with all the words (and sounds)."))
             .setView(nameBox)
-            .setPositiveButton("بساز") { _, _ ->
-                val name = nameBox.text.toString().trim().ifEmpty { "${d.name} (کپی)" }
+            .setPositiveButton(AppLang.t("بساز", "Create")) { _, _ ->
+                val name = nameBox.text.toString().trim().ifEmpty { AppLang.t("${d.name} (کپی)", "${d.name} (copy)") }
                 lifecycleScope.launch {
                     runSafely { repo.duplicateDictionary(d.id, name) }
-                        .onSuccess { toast("«${it.name}» ساخته شد"); refresh() }
-                        .onFailure { toast(it.message ?: "کپی ناموفق بود.") }
+                        .onSuccess { toast(AppLang.t("«${it.name}» ساخته شد", "“${it.name}” was created")); refresh() }
+                        .onFailure { toast(it.message ?: AppLang.t("کپی ناموفق بود.", "Copying failed.")) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -927,21 +928,21 @@ class MyDictionariesActivity : BaseDictActivity() {
         lifecycleScope.launch {
             runSafely { DictionaryLink.forDictionary(this@MyDictionariesActivity, repo, d) }
                 .onSuccess { startActivity(DictionaryQrActivity.intent(this@MyDictionariesActivity, "«${d.name}»", it.link, it.note)) }
-                .onFailure { toast(it.message ?: "ساخت QR ناموفق بود.") }
+                .onFailure { toast(it.message ?: AppLang.t("ساخت QR ناموفق بود.", "Creating the QR failed.")) }
         }
     }
 
     /** اسکن QR، تصویر QR از گالری، یا چسباندن لینک. */
     private fun showLinkMenu() {
-        val items = arrayOf("اسکن QR با دوربین", "انتخاب تصویر QR از گالری", "چسباندن لینک")
+        val items = arrayOf(AppLang.t("اسکن QR با دوربین", "Scan QR with the camera"), AppLang.t("انتخاب تصویر QR از گالری", "Choose a QR image from the gallery"), AppLang.t("چسباندن لینک", "Paste link"))
         AlertDialog.Builder(this)
-            .setTitle("ورود با QR / لینک")
+            .setTitle(AppLang.t("ورود با QR / لینک", "Import with QR / link"))
             .setItems(items) { _, i ->
                 when (i) {
                     0 -> scanLauncher.launch(
                         ScanOptions().apply {
                             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            setPrompt("QR دیکشنری را داخل کادر بگیرید")
+                            setPrompt(AppLang.t("QR دیکشنری را داخل کادر بگیرید", "Place the dictionary QR inside the frame"))
                             setBeepEnabled(false)
                             setOrientationLocked(false)
                         }
@@ -950,7 +951,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                     else -> showPasteDialog()
                 }
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
 
@@ -958,14 +959,14 @@ class MyDictionariesActivity : BaseDictActivity() {
         val clip = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
             .primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
         val box = EditText(this).apply {
-            hint = "dabirelrani://dictionary/… یا لینک فایل گیت‌هاب"
+            hint = AppLang.t("dabirelrani://dictionary/… یا لینک فایل گیت‌هاب", "dabirelrani://dictionary/… or a GitHub file link")
             if (DictionaryLink.parse(clip) != null || GithubLinks.normalize(clip) != null) setText(clip)
         }
         AlertDialog.Builder(this)
-            .setTitle("چسباندن لینک دیکشنری")
+            .setTitle(AppLang.t("چسباندن لینک دیکشنری", "Paste the dictionary link"))
             .setView(box)
-            .setPositiveButton("ورود") { _, _ -> handleLink(box.text.toString()) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ورود", "Import")) { _, _ -> handleLink(box.text.toString()) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -987,7 +988,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                     null
                 }
             }
-            if (text == null) toast("QR در این تصویر پیدا نشد.") else handleLink(text)
+            if (text == null) toast(AppLang.t("QR در این تصویر پیدا نشد.", "No QR was found in this image.")) else handleLink(text)
         }
     }
 
@@ -995,14 +996,14 @@ class MyDictionariesActivity : BaseDictActivity() {
     private fun handleLink(text: String) {
         GithubLinks.normalize(text)?.let { importFromGithub(it); return }
         when (val p = DictionaryLink.parse(text)) {
-            null -> toast("این QR یا لینک، دیکشنری «دبیره ایرانی» نیست.")
+            null -> toast(AppLang.t("این QR یا لینک، دیکشنری «دبیره ایرانی» نیست.", "This QR or link isn't an “Iranian Script” dictionary."))
             is DictionaryLink.Parsed.Remote -> startActivity(
                 Intent(this, DownloadActivity::class.java).putExtra(DownloadActivity.EXTRA_OPEN_ID, p.id)
             )
             is DictionaryLink.Parsed.Inline -> lifecycleScope.launch {
-                runSafely { repo.buildPreview(p.file, p.file.dictionary?.name ?: "دیکشنری QR") }
+                runSafely { repo.buildPreview(p.file, p.file.dictionary?.name ?: AppLang.t("دیکشنری QR", "QR dictionary")) }
                     .onSuccess { showImportPreview(it) }
-                    .onFailure { toast(it.message ?: "خواندن QR ناموفق بود.") }
+                    .onFailure { toast(it.message ?: AppLang.t("خواندن QR ناموفق بود.", "Reading the QR failed.")) }
             }
         }
     }
@@ -1010,37 +1011,37 @@ class MyDictionariesActivity : BaseDictActivity() {
     // ------------------------------------------------------------ ورود از فایل
 
     private fun startImport(uri: android.net.Uri) {
-        val fallback = (uri.lastPathSegment ?: "دیکشنری واردشده")
-            .substringAfterLast('/').removeSuffix(".json").ifBlank { "دیکشنری واردشده" }
+        val fallback = (uri.lastPathSegment ?: AppLang.t("دیکشنری واردشده", "Imported dictionary"))
+            .substringAfterLast('/').removeSuffix(".json").ifBlank { AppLang.t("دیکشنری واردشده", "Imported dictionary") }
         lifecycleScope.launch {
             runSafely { repo.parseImport(uri, fallback) }
                 .onSuccess { showImportPreview(it) }
-                .onFailure { toast(it.message ?: "فایل خوانده نشد.") }
+                .onFailure { toast(it.message ?: AppLang.t("فایل خوانده نشد.", "The file couldn't be read.")) }
         }
     }
 
     private fun showImportPreview(p: ImportPreview) {
         if (p.words.isEmpty()) {
-            toast("هیچ واژهٔ معتبری در فایل نبود. هر واژه دست‌کم به term و farsi (یا english) نیاز دارد.")
+            toast(AppLang.t("هیچ واژهٔ معتبری در فایل نبود. هر واژه دست‌کم به term و farsi (یا english) نیاز دارد.", "There was no valid word in the file. Each word needs at least term and farsi (or english)."))
             return
         }
         val sample = p.words.take(3).joinToString("\n") { "${it.term}  =  ${it.farsi.ifBlank { it.english }}" }
         val msg = buildString {
-            append("نام: ${p.name}\n")
-            append("واژهٔ معتبر: ${p.words.size}\n")
-            if (p.invalid > 0) append("نامعتبر (نادیده): ${p.invalid}\n")
-            if (p.duplicatesInFile > 0) append("تکراری داخل فایل (نادیده): ${p.duplicatesInFile}\n")
-            append("\nنمونه:\n$sample")
-            if (p.existing != null) append("\n\nدیکشنری شخصی هم‌نامی وجود دارد؛ چه کنیم؟")
+            append(AppLang.t("نام: ${p.name}\n", "Name: ${p.name}\n"))
+            append(AppLang.t("واژهٔ معتبر: ${p.words.size}\n", "Valid words: ${p.words.size}\n"))
+            if (p.invalid > 0) append(AppLang.t("نامعتبر (نادیده): ${p.invalid}\n", "Invalid (ignored): ${p.invalid}\n"))
+            if (p.duplicatesInFile > 0) append(AppLang.t("تکراری داخل فایل (نادیده): ${p.duplicatesInFile}\n", "Duplicates in the file (ignored): ${p.duplicatesInFile}\n"))
+            append(AppLang.t("\nنمونه:\n$sample", "\nSample:\n$sample"))
+            if (p.existing != null) append(AppLang.t("\n\nدیکشنری شخصی هم‌نامی وجود دارد؛ چه کنیم؟", "\n\nA personal dictionary with the same name exists; what should we do?"))
         }
-        val b = AlertDialog.Builder(this).setTitle("پیش‌نمایش ورود").setMessage(msg)
+        val b = AlertDialog.Builder(this).setTitle(AppLang.t("پیش‌نمایش ورود", "Import preview")).setMessage(msg)
         if (p.existing != null) {
-            b.setPositiveButton("ادغام") { _, _ -> doImport(p, ImportMode.MERGE) }
-            b.setNeutralButton("جایگزینی") { _, _ -> doImport(p, ImportMode.REPLACE) }
-            b.setNegativeButton("نسخهٔ جدید") { _, _ -> doImport(p, ImportMode.NEW) }
+            b.setPositiveButton(AppLang.t("ادغام", "Merge")) { _, _ -> doImport(p, ImportMode.MERGE) }
+            b.setNeutralButton(AppLang.t("جایگزینی", "Replace")) { _, _ -> doImport(p, ImportMode.REPLACE) }
+            b.setNegativeButton(AppLang.t("نسخهٔ جدید", "New version")) { _, _ -> doImport(p, ImportMode.NEW) }
         } else {
-            b.setPositiveButton("وارد کن") { _, _ -> doImport(p, ImportMode.NEW) }
-            b.setNegativeButton("انصراف", null)
+            b.setPositiveButton(AppLang.t("وارد کن", "Import")) { _, _ -> doImport(p, ImportMode.NEW) }
+            b.setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
         }
         b.showStyled()
     }
@@ -1051,10 +1052,10 @@ class MyDictionariesActivity : BaseDictActivity() {
                 .onSuccess { (d, n) ->
                     // شناسهٔ غیرقابل‌تغییر فایل همراه دیکشنری می‌ماند (مالکیت در Firestore به آن وصل است).
                     FileIds.adopt(this@MyDictionariesActivity, d.id, p.meta?.fileId)
-                    toast("$n واژه در «${d.name}» وارد شد")
+                    toast(AppLang.t("$n واژه در «${d.name}» وارد شد", "$n words imported into “${d.name}”"))
                     refresh()
                 }
-                .onFailure { toast("ورود ناموفق بود: ${it.message}") }
+                .onFailure { toast(AppLang.t("ورود ناموفق بود: ${it.message}", "Import failed: ${it.message}")) }
         }
     }
 }

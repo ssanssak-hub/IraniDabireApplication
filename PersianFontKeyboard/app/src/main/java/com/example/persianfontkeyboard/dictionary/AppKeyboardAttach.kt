@@ -34,6 +34,7 @@ import com.example.persianfontkeyboard.TextSettings
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.UnicodeScripts
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * کیبورد داخلی اپ برای چند کادر متنی یک صفحه: کیبورد روی آخرین کادرِ فوکوس‌شده تایپ می‌کند،
@@ -76,7 +77,7 @@ class AppKeyboardAttach(
         keyboard.setCharacterTextColor(TextColorManager.getColor(act))
 
         info.apply {
-            text = "کیبورد اختصاصی اپلیکیشن"
+            text = AppLang.t("کیبورد اختصاصی اپلیکیشن", "The app's dedicated keyboard")
             textSize = 12f
             setTextColor(ThemeManager.themeColor(act, R.attr.appSecondaryText))
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -100,7 +101,7 @@ class AppKeyboardAttach(
         KeyboardSuggest.attach(act, keyboard) { target }
 
         toggle.apply {
-            text = "استفاده از کیبورد اپلیکیشن"
+            text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
             isAllCaps = false
             textSize = 12.5f
             setOnClickListener { setVisible(!visible) }
@@ -130,7 +131,7 @@ class AppKeyboardAttach(
                     }
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
                         val note = keyboard.currentScriptNote()
-                        info.text = "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)" +
+                        info.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
                             if (note.isNotEmpty()) "\n$note" else ""
                     }
                 }
@@ -207,11 +208,11 @@ class AppKeyboardAttach(
                 setOnClickListener { onClick() }
             }
         }
-        style(appBtn, "استفاده از کیبورد اپلیکیشن") { useAppKeyboard() }
-        style(phoneBtn, "استفاده از کیبورد گوشی") { usePhoneKeyboard() }
+        style(appBtn, AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")) { useAppKeyboard() }
+        style(phoneBtn, AppLang.t("استفاده از کیبورد گوشی", "Use the phone keyboard")) { usePhoneKeyboard() }
         selectorRow.apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
             addView(appBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(3) })
             addView(phoneBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3) })
         }
@@ -236,7 +237,7 @@ class AppKeyboardAttach(
         val s = keyboard.currentScript() ?: return
         val idx = scriptNames.indexOf(s.name).coerceAtLeast(0)
         val note = keyboard.currentScriptNote()
-        info.text = "خط: ${s.name}  (${idx + 1}/${scriptNames.size})" +
+        info.text = AppLang.t("خط: ${s.name}  (${idx + 1}/${scriptNames.size})", "Script: ${s.name}  (${idx + 1}/${scriptNames.size})") +
             if (note.isNotEmpty()) "\n$note" else ""
     }
 
@@ -248,7 +249,7 @@ class AppKeyboardAttach(
             refreshInfo()
         }
         panel.visibility = if (show) View.VISIBLE else View.GONE
-        toggle.text = if (show) "بستن کیبورد اپلیکیشن" else "استفاده از کیبورد اپلیکیشن"
+        toggle.text = if (show) AppLang.t("بستن کیبورد اپلیکیشن", "Close the app keyboard") else AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
         updateSelector()
         val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         for (e in inputs) e.showSoftInputOnFocus = !show
@@ -286,10 +287,10 @@ class AppKeyboardAttach(
             "script_next" -> keyboard.nextScript()
             "script_prev" -> keyboard.prevScript()
             "undo" -> if (histories[e]?.undo() != true) {
-                Toast.makeText(act, "عملی برای بازگردانی وجود ندارد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(act, AppLang.t("عملی برای بازگردانی وجود ندارد", "There is nothing to undo"), Toast.LENGTH_SHORT).show()
             }
             "redo" -> if (histories[e]?.redo() != true) {
-                Toast.makeText(act, "عملی برای تکرار وجود ندارد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(act, AppLang.t("عملی برای تکرار وجود ندارد", "There is nothing to redo"), Toast.LENGTH_SHORT).show()
             }
             "copy" -> EditActions.copy(act, e)
             "cut" -> EditActions.cut(act, e)
@@ -297,10 +298,10 @@ class AppKeyboardAttach(
             "clipboard" -> ClipboardHistory.showDialog(act) { EditActions.insert(e, it) }
             "clear" -> if (e.length() > 0) {
                 AlertDialog.Builder(act)
-                    .setTitle("پاک کردن متن")
-                    .setMessage("متن این کادر پاک شود؟")
-                    .setPositiveButton("پاک کردن") { _, _ -> e.setText("") }
-                    .setNegativeButton("انصراف", null)
+                    .setTitle(AppLang.t("پاک کردن متن", "Clear text"))
+                    .setMessage(AppLang.t("متن این کادر پاک شود؟", "Clear the text of this box?"))
+                    .setPositiveButton(AppLang.t("پاک کردن", "Clear")) { _, _ -> e.setText("") }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .showStyled()
             }
             "select_all" -> e.setSelection(0, e.length())

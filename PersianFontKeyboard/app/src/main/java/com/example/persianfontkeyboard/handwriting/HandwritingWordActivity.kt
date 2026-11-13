@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** ساخت واژه با دست‌خط: املا را تایپ می‌کنی، با طراحی آزاد می‌نویسی، زیرش همهٔ نگارش‌ها نشان داده می‌شود. */
 class HandwritingWordActivity : BaseDictActivity() {
@@ -62,7 +63,7 @@ class HandwritingWordActivity : BaseDictActivity() {
     private var infoJob: Job? = null
     private var lastInfo: WordInfo? = null
 
-    override fun screenTitle(): String = "ساخت واژه با دست‌خط"
+    override fun screenTitle(): String = AppLang.t("ساخت واژه با دست‌خط", "Create a word with handwriting")
 
     private val designLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -75,14 +76,14 @@ class HandwritingWordActivity : BaseDictActivity() {
             val path = r.data?.getStringExtra(FreeDesignActivity.EXTRA_PROJECT)
             if (r.resultCode == RESULT_OK && path != null) {
                 val s = HandwritingCodec.fromProjectDir(File(path))
-                if (s == null) toast("در این طراحی ضربهٔ قلمی پیدا نشد.") else setShape(s)
+                if (s == null) toast(AppLang.t("در این طراحی ضربهٔ قلمی پیدا نشد.", "No pen stroke was found in this design.")) else setShape(s)
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = HandwritingRepository.get(this)
-        addBarAction("تنظیمات") { HandwritingUi.showSettingsDialog(this) }
+        addBarAction(AppLang.t("تنظیمات", "Settings")) { HandwritingUi.showSettingsDialog(this) }
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -92,19 +93,19 @@ class HandwritingWordActivity : BaseDictActivity() {
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        termBox = input("واژه (املا) را بنویسید").apply { textSize = 22f; typeface = glyphTypeface }
-        farsiBox = input("معنی فارسی (اختیاری)")
-        phoneticBox = input("آوانویسی لاتین (اختیاری)").apply { typeface = Typeface.DEFAULT }
+        termBox = input(AppLang.t("واژه (املا) را بنویسید", "Write the word (spelling)")).apply { textSize = 22f; typeface = glyphTypeface }
+        farsiBox = input(AppLang.t("معنی فارسی (اختیاری)", "Persian meaning (optional)"))
+        phoneticBox = input(AppLang.t("آوانویسی لاتین (اختیاری)", "Latin transcription (optional)")).apply { typeface = Typeface.DEFAULT }
         // واج‌نویسی: با خط لاتین نوشته و با فونت پیش‌فرض گوشی نمایش داده می‌شود
-        phonemicBox = input("واج‌نویسی با خط لاتین (اختیاری)").apply { typeface = Typeface.DEFAULT }
+        phonemicBox = input(AppLang.t("واج‌نویسی با خط لاتین (اختیاری)", "Phonemic spelling in Latin (optional)")).apply { typeface = Typeface.DEFAULT }
         scriptSpinner = spinner(scriptOptions)
-        langSpinner = spinner(listOf("— خودکار —") + languageLabels())
+        langSpinner = spinner(listOf(AppLang.t("— خودکار —", "— Automatic —")) + languageLabels())
 
         kb = AppKeyboardAttach(this, root, listOf(termBox, farsiBox, phoneticBox, phonemicBox))
         content.addView(kb.toggleButton(), lp(0))
         content.addView(
             CheckBox(this).apply {
-                text = "تایپ کشیدنی (Swipe) در کیبورد اپلیکیشن"
+                text = AppLang.t("تایپ کشیدنی (Swipe) در کیبورد اپلیکیشن", "Swipe typing in the app keyboard")
                 textSize = 12.5f
                 setTextColor(textColor())
                 isChecked = GlideSettings.enabled(this@HandwritingWordActivity)
@@ -116,16 +117,16 @@ class HandwritingWordActivity : BaseDictActivity() {
             content.addView(label(t, 11.5f, secondary = true), lp(top))
             content.addView(v, lp(3))
         }
-        field("واژه *", termBox)
-        field("خط واژه", scriptSpinner)
-        field("زبان واژه", langSpinner)
-        field("معنی فارسی (اختیاری)", farsiBox)
-        field("آوانویسی لاتین (اختیاری)", phoneticBox)
-        field("واج‌نویسی (با خط لاتین، اختیاری)", phonemicBox)
+        field(AppLang.t("واژه *", "Word *"), termBox)
+        field(AppLang.t("خط واژه", "Word script"), scriptSpinner)
+        field(AppLang.t("زبان واژه", "Word language"), langSpinner)
+        field(AppLang.t("معنی فارسی (اختیاری)", "Persian meaning (optional)"), farsiBox)
+        field(AppLang.t("آوانویسی لاتین (اختیاری)", "Latin transcription (optional)"), phoneticBox)
+        field(AppLang.t("واج‌نویسی (با خط لاتین، اختیاری)", "Phonemic spelling (in Latin, optional)"), phonemicBox)
 
-        content.addView(label("دست‌خط شما", 11.5f, secondary = true), lp(14))
+        content.addView(label(AppLang.t("دست‌خط شما", "Your handwriting"), 11.5f, secondary = true), lp(14))
         hwView = HandwritingView(this).apply {
-            placeholder = "هنوز دست‌خطی نیست؛ «نوشتن با طراحی آزاد» را بزنید"
+            placeholder = AppLang.t("هنوز دست‌خطی نیست؛ «نوشتن با طراحی آزاد» را بزنید", "There is no handwriting yet; tap “Write with Free Design”")
             useOriginalColors = HandwritingSettings.originalColors(this@HandwritingWordActivity)
             background = roundBg(color(R.attr.appSurface), color(R.attr.appSecondaryText), 12)
             setOnClickListener { play() }
@@ -133,25 +134,25 @@ class HandwritingWordActivity : BaseDictActivity() {
         content.addView(hwView, LinearLayout.LayoutParams(-1, dp(210)).apply { topMargin = dp(3) })
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(button("✍ نوشتن با طراحی آزاد") { openFreeDesign() }, lp(0, 1f))
-        row1.addView(button("▶ پخش", filled = false) { hwView.play() }, lp(0, 1f))
+        row1.addView(button(AppLang.t("✍ نوشتن با طراحی آزاد", "✍ Write with Free Design")) { openFreeDesign() }, lp(0, 1f))
+        row1.addView(button(AppLang.t("▶ پخش", "▶ Play"), filled = false) { hwView.play() }, lp(0, 1f))
         content.addView(row1, lp(4))
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(button("📂 از طراحی ذخیره‌شده", filled = false) { pickFromGallery() }, lp(0, 1f))
-        row2.addView(button("🗑 پاک کردن", filled = false) { setShape(null) }, lp(0, 1f))
+        row2.addView(button(AppLang.t("📂 از طراحی ذخیره‌شده", "📂 From a saved design"), filled = false) { pickFromGallery() }, lp(0, 1f))
+        row2.addView(button(AppLang.t("🗑 پاک کردن", "🗑 Clear"), filled = false) { setShape(null) }, lp(0, 1f))
         content.addView(row2, lp(0))
 
-        content.addView(label("اطلاعات واژه", 14f, bold = true), lp(16))
+        content.addView(label(AppLang.t("اطلاعات واژه", "Word information"), 14f, bold = true), lp(16))
         infoBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(infoBox, lp(4))
 
         statusLabel = label("", 11.5f, secondary = true)
         content.addView(statusLabel, lp(12))
-        content.addView(button("💾 ذخیره دست‌خط") { save(false) }, lp(6))
-        content.addView(button("📚 ثبت در دیکشنری", filled = false) { registerInDict() }, lp(4))
-        content.addView(button("🖼 کارت تصویری برای اشتراک", filled = false) { shareDialog(ShareOptionsStore.KIND_CARD) }, lp(4))
-        content.addView(button("📄 PDF برای اشتراک", filled = false) { shareDialog(ShareOptionsStore.KIND_PDF) }, lp(4))
-        content.addView(button("☁ ارسال به دیکشنری آنلاین (فایربیس)", filled = false) { sendCloud() }, lp(4))
+        content.addView(button(AppLang.t("💾 ذخیره دست‌خط", "💾 Save handwriting")) { save(false) }, lp(6))
+        content.addView(button(AppLang.t("📚 ثبت در دیکشنری", "📚 Record in the dictionary"), filled = false) { registerInDict() }, lp(4))
+        content.addView(button(AppLang.t("🖼 کارت تصویری برای اشتراک", "🖼 Image card to share"), filled = false) { shareDialog(ShareOptionsStore.KIND_CARD) }, lp(4))
+        content.addView(button(AppLang.t("📄 PDF برای اشتراک", "📄 PDF to share"), filled = false) { shareDialog(ShareOptionsStore.KIND_PDF) }, lp(4))
+        content.addView(button(AppLang.t("☁ ارسال به دیکشنری آنلاین (فایربیس)", "☁ Send to the online dictionary (Firebase)"), filled = false) { sendCloud() }, lp(4))
 
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -236,12 +237,12 @@ class HandwritingWordActivity : BaseDictActivity() {
 
     private fun openFreeDesign() {
         if (!HandwritingSettings.allowFreeDesign(this)) {
-            toast("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.")
+            toast(AppLang.t("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.", "Taking handwriting from Free Design is off in settings."))
             return
         }
         val term = termBox.text.toString().trim()
         if (term.isEmpty()) {
-            toast("اول واژه را بنویسید.")
+            toast(AppLang.t("اول واژه را بنویسید.", "First write the word."))
             return
         }
         val i = Intent(this, FreeDesignActivity::class.java)
@@ -252,7 +253,7 @@ class HandwritingWordActivity : BaseDictActivity() {
 
     private fun pickFromGallery() {
         if (!HandwritingSettings.allowFreeDesign(this)) {
-            toast("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.")
+            toast(AppLang.t("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.", "Taking handwriting from Free Design is off in settings."))
             return
         }
         galleryLauncher.launch(Intent(this, FreeDesignGalleryActivity::class.java))
@@ -296,12 +297,12 @@ class HandwritingWordActivity : BaseDictActivity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         head.addView(
-            label(if (edited) "$title  (ویرایش‌شده)" else title, 11f, secondary = true),
+            label(if (edited) AppLang.t("$title  (ویرایش‌شده)", "$title  (edited)") else title, 11f, secondary = true),
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         if (onEdit != null) {
             head.addView(TextView(this).apply {
-                text = "✎ ویرایش"
+                text = AppLang.t("✎ ویرایش", "✎ Edit")
                 textSize = 12f
                 setTextColor(color(R.attr.appAccent))
                 setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -335,46 +336,46 @@ class HandwritingWordActivity : BaseDictActivity() {
             addView(box, LinearLayout.LayoutParams(-1, -2))
         }
         AlertDialog.Builder(this)
-            .setTitle("ویرایش $title")
+            .setTitle(AppLang.t("ویرایش $title", "Edit $title"))
             .setView(wrap)
-            .setPositiveButton("ذخیره") { _, _ -> onSave(box.text.toString().trim()); refreshInfo() }
-            .setNeutralButton("بازگشت به خودکار") { _, _ -> onSave(""); refreshInfo() }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ -> onSave(box.text.toString().trim()); refreshInfo() }
+            .setNeutralButton(AppLang.t("بازگشت به خودکار", "Back to automatic")) { _, _ -> onSave(""); refreshInfo() }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun renderInfo(i: WordInfo) {
         infoBox.removeAllViews()
         if (i.term.isEmpty()) {
-            infoBox.addView(label("واژه را بنویسید تا اطلاعاتش اینجا بیاید.", 12f, secondary = true))
+            infoBox.addView(label(AppLang.t("واژه را بنویسید تا اطلاعاتش اینجا بیاید.", "Write the word and its information will appear here."), 12f, secondary = true))
             return
         }
         val phone = Typeface.DEFAULT
         val auto = lastInfo
         // املای واژه و دبیرهٔ ایرانی با فونت پیش‌فرض اپلیکیشن؛ لاتین، عربی و واج‌نویسی با فونت گوشی
-        addRow("خط اصلی — ${i.scriptTitle.ifBlank { "نامشخص" }}", i.term, glyphTypeface, 24f)
+        addRow(AppLang.t("خط اصلی — ${i.scriptTitle.ifBlank { "نامشخص" }}", "Main script — ${i.scriptTitle.ifBlank { "Unknown" }}"), i.term, glyphTypeface, 24f)
         addRow(
-            "خط لاتین", i.latin, phone,
-            onEdit = { editWriting("خط لاتین", auto?.latin.orEmpty(), overrides.latin, phone, 18f) { overrides = overrides.copy(latin = it) } },
+            AppLang.t("خط لاتین", "Latin script"), i.latin, phone,
+            onEdit = { editWriting(AppLang.t("خط لاتین", "Latin script"), auto?.latin.orEmpty(), overrides.latin, phone, 18f) { overrides = overrides.copy(latin = it) } },
             edited = overrides.latin.isNotBlank()
         )
         addRow(
-            "خط عربی", i.arabic, phone,
-            onEdit = { editWriting("خط عربی", auto?.arabic.orEmpty(), overrides.arabic, phone, 18f) { overrides = overrides.copy(arabic = it) } },
+            AppLang.t("خط عربی", "Arabic script"), i.arabic, phone,
+            onEdit = { editWriting(AppLang.t("خط عربی", "Arabic script"), auto?.arabic.orEmpty(), overrides.arabic, phone, 18f) { overrides = overrides.copy(arabic = it) } },
             edited = overrides.arabic.isNotBlank()
         )
         addRow(
-            "دبیره ایرانی", i.irani, glyphTypeface, 24f,
-            onEdit = { editWriting("دبیره ایرانی", auto?.irani.orEmpty(), overrides.irani, glyphTypeface, 24f) { overrides = overrides.copy(irani = it) } },
+            AppLang.t("دبیره ایرانی", "Iranian Script"), i.irani, glyphTypeface, 24f,
+            onEdit = { editWriting(AppLang.t("دبیره ایرانی", "Iranian Script"), auto?.irani.orEmpty(), overrides.irani, glyphTypeface, 24f) { overrides = overrides.copy(irani = it) } },
             edited = overrides.irani.isNotBlank()
         )
-        addRow("زبان واژه", i.languageName, phone, 15f)
-        addRow("آوانویسی (لاتین)", i.phoneticLatin, phone)
-        addRow("واج‌نویسی (لاتین)", i.phonemic, phone)
-        if (i.farsi.isNotBlank()) addRow("معنی فارسی", i.farsi, phone, 15f)
-        if (i.english.isNotBlank()) addRow("معنی انگلیسی", i.english, phone, 15f)
-        if (i.partOfSpeech.isNotBlank()) addRow("نوع واژه", i.partOfSpeech, phone, 15f)
-        addRow("نام دیکشنری", if (i.dictionaryName.isBlank()) "هنوز در هیچ دیکشنری نیست" else i.dictionaryName, phone, 15f)
+        addRow(AppLang.t("زبان واژه", "Word language"), i.languageName, phone, 15f)
+        addRow(AppLang.t("آوانویسی (لاتین)", "Transcription (Latin)"), i.phoneticLatin, phone)
+        addRow(AppLang.t("واج‌نویسی (لاتین)", "Phonemic spelling (Latin)"), i.phonemic, phone)
+        if (i.farsi.isNotBlank()) addRow(AppLang.t("معنی فارسی", "Persian meaning"), i.farsi, phone, 15f)
+        if (i.english.isNotBlank()) addRow(AppLang.t("معنی انگلیسی", "English meaning"), i.english, phone, 15f)
+        if (i.partOfSpeech.isNotBlank()) addRow(AppLang.t("نوع واژه", "Word type"), i.partOfSpeech, phone, 15f)
+        addRow(AppLang.t("نام دیکشنری", "Dictionary name"), if (i.dictionaryName.isBlank()) AppLang.t("هنوز در هیچ دیکشنری نیست", "It isn't in any dictionary yet") else i.dictionaryName, phone, 15f)
     }
 
     /** اطلاعات نهایی با مقدارهای دستی فرم. */
@@ -382,7 +383,7 @@ class HandwritingWordActivity : BaseDictActivity() {
         mergedInfo(WordForms.resolve(this, termBox.text.toString(), scriptTitle(), languageId()))
 
     private fun shareDialog(kind: String) {
-        if (termBox.text.isBlank()) { toast("اول واژه را بنویسید."); return }
+        if (termBox.text.isBlank()) { toast(AppLang.t("اول واژه را بنویسید.", "First write the word.")); return }
         WordShare.showDialog(this, kind) {
             val info = finalInfo()
             ShareContent.fromInfo(info, hwView.getShape(), key = info.term + "|" + info.scriptTitle, phonetic = info.phoneticLatin)
@@ -391,31 +392,31 @@ class HandwritingWordActivity : BaseDictActivity() {
 
     private fun save(silent: Boolean, then: (suspend (HandwritingEntity, WordInfo) -> Unit)? = null) {
         val shape = hwView.getShape()
-        if (termBox.text.isBlank()) { toast("واژه را بنویسید."); return }
-        if (shape == null) { toast("هنوز دست‌خطی نیست."); return }
+        if (termBox.text.isBlank()) { toast(AppLang.t("واژه را بنویسید.", "Write the word.")); return }
+        if (shape == null) { toast(AppLang.t("هنوز دست‌خطی نیست.", "There is no handwriting yet.")); return }
         lifecycleScope.launch {
             val info = finalInfo()
             val h = runSafely { repo.saveMine(currentId, info, HandwritingCodec.encode(shape), languageId(), overrides) }
-                .getOrElse { toast("ذخیره ناموفق بود: ${it.message}"); return@launch }
+                .getOrElse { toast(AppLang.t("ذخیره ناموفق بود: ${it.message}", "Saving failed: ${it.message}")); return@launch }
             currentId = h.id
-            statusLabel.text = "ذخیره شد ✓"
-            if (!silent) toast("دست‌خط ذخیره شد.")
+            statusLabel.text = AppLang.t("ذخیره شد ✓", "Saved ✓")
+            if (!silent) toast(AppLang.t("دست‌خط ذخیره شد.", "Handwriting saved."))
             then?.invoke(h, info)
         }
     }
 
     private fun registerInDict() {
-        if (!HandwritingSettings.allowSendToDictionary(this)) { toast("ارسال به دیکشنری در تنظیمات خاموش است."); return }
+        if (!HandwritingSettings.allowSendToDictionary(this)) { toast(AppLang.t("ارسال به دیکشنری در تنظیمات خاموش است.", "Sending to the dictionary is off in settings.")); return }
         save(true) { h, info ->
             runSafely { repo.registerInDictionary(h, info, languageId(), null) }
                 .onSuccess { w ->
-                    toast("در دیکشنری ثبت شد.")
+                    toast(AppLang.t("در دیکشنری ثبت شد.", "Recorded in the dictionary."))
                     // املای واژه با فونت پیش‌فرض اپلیکیشن نشان داده می‌شود
                     val msg = LinearLayout(this@HandwritingWordActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(22), dp(12), dp(22), dp(4))
                         addView(TextView(this@HandwritingWordActivity).apply {
-                            text = "دست‌خط به این واژه وصل شد:"
+                            text = AppLang.t("دست‌خط به این واژه وصل شد:", "The handwriting was attached to this word:")
                             textSize = 13f
                         })
                         addView(TextView(this@HandwritingWordActivity).apply {
@@ -428,26 +429,26 @@ class HandwritingWordActivity : BaseDictActivity() {
                         })
                     }
                     AlertDialog.Builder(this@HandwritingWordActivity)
-                        .setTitle("ثبت شد")
+                        .setTitle(AppLang.t("ثبت شد", "Recorded"))
                         .setView(msg)
-                        .setPositiveButton("باز کردن واژه") { _, _ ->
+                        .setPositiveButton(AppLang.t("باز کردن واژه", "Open the word")) { _, _ ->
                             startActivity(Intent(this@HandwritingWordActivity, WordDetailActivity::class.java)
                                 .putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
                         }
-                        .setNegativeButton("بستن", null).showStyled()
+                        .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
                 }
-                .onFailure { toast("ثبت ناموفق بود: ${it.message}") }
+                .onFailure { toast(AppLang.t("ثبت ناموفق بود: ${it.message}", "Recording failed: ${it.message}")) }
         }
     }
 
     private fun sendCloud() {
-        if (!HandwritingSettings.allowSendToDictionary(this)) { toast("ارسال به دیکشنری در تنظیمات خاموش است."); return }
-        if (!AuthRepository.isSignedIn()) { toast("برای ارسال، اول وارد حساب کاربری شوید (فرهنگ واژگان ← حساب)."); return }
+        if (!HandwritingSettings.allowSendToDictionary(this)) { toast(AppLang.t("ارسال به دیکشنری در تنظیمات خاموش است.", "Sending to the dictionary is off in settings.")); return }
+        if (!AuthRepository.isSignedIn()) { toast(AppLang.t("برای ارسال، اول وارد حساب کاربری شوید (فرهنگ واژگان ← حساب).", "To send, first sign in to your account (Dictionary → Account).")); return }
         save(true) { h, _ ->
             runSafely { HandwritingRemote.submit(h) }
                 .onSuccess { st ->
                     repo.update(h.copy(cloudId = h.id, cloudStatus = st, updatedAt = System.currentTimeMillis()))
-                    statusLabel.text = if (st == "approved") "منتشر شد ✓" else "ارسال شد؛ منتظر تأیید ادمین ⏳"
+                    statusLabel.text = if (st == "approved") AppLang.t("منتشر شد ✓", "Published ✓") else AppLang.t("ارسال شد؛ منتظر تأیید ادمین ⏳", "Sent; waiting for admin approval ⏳")
                     toast(statusLabel.text.toString())
                 }
                 .onFailure { toast(friendlyError(it)) }

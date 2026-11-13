@@ -1,0 +1,376 @@
+{
+  "schema": 2,
+  "file_id": "be5fb9d3-123d-5209-88d0-370f67cc1b7e",
+  "revision_id": "5bf698f6-67f4-49d4-8b7f-6a451095e524",
+  "version": 1,
+  "content_hash": "41d46a01fc40385dfa626b16ea435b8ca8dffe90f5686fda29b4958def02131a",
+  "updated": "2026-11-12",
+  "notes": "English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
+  "tours": [
+    {
+      "item": "nav_language",
+      "icon": "🌐",
+      "text": "Changes the app language: Persian (right-to-left) or English (left-to-right). Once you pick a language, the menu, dialogs, intro tour and changelog all show that language. The text you've written is kept."
+    },
+    {
+      "item": "nav_text_settings",
+      "icon": "🎨",
+      "text": "Opens the “Text & Color” window: text appearance, text color, building a color palette from a photo, and shortcut settings. Changes apply to the main writing box."
+    },
+    {
+      "item": "nav_select_font",
+      "icon": "🔤",
+      "text": "Shows the font list; pick a font or add a new one, and download/update fonts from the repository. A custom font is only used in Write on Image and when making videos/subtitles."
+    },
+    {
+      "item": "nav_welcome_settings",
+      "icon": "👋",
+      "text": "Sets your name and the welcome message shown when you enter the app: on/off, display time, number of times shown, text size, and your name in different scripts."
+    },
+    {
+      "item": "nav_main_menu_settings",
+      "icon": "🎛️",
+      "text": "Personalizes the look of the main menu: fixed or animated menu, font, color, effects, shadow, box and motion. Under “Where to apply” you can use the same look in other parts of the app too."
+    },
+    {
+      "item": "nav_speaking_app",
+      "icon": "🗣️",
+      "text": "“Talking app” uses your phone's own TalkBack (screen reader) to read keyboard keys, buttons, menus and your text aloud; ideal for blind and low-vision users. Turn TalkBack on in your phone's Accessibility settings (the app can't turn it on automatically); then slide your finger over the keyboard to hear key names and double-tap to type. This window has the TalkBack status, a full description, announcement settings (key result, word reading, script name and menu), reading the main text box, and a shortcut to speech volume and rate settings."
+    },
+    {
+      "item": "nav_onboarding",
+      "icon": "🧭",
+      "text": "Intro tour: the tour comes with the app and works from the start without any download. From here, turn the tour on/off, update it manually or automatically, set how long and how many times messages appear, edit the texts, and customize the animated, theme-matched look."
+    },
+    {
+      "item": "nav_audio_studio",
+      "icon": "🎧",
+      "text": "Audio studio: play ready-made music or your own songs, sleep timer, speed control, over 60 effects, a 5-band equalizer, and trim, mix and convert tools (output m4a / mp3 / wav)."
+    },
+    {
+      "item": "nav_write_on_image",
+      "icon": "🖼️",
+      "text": "Place several layers of text and images (stickers, logos, emoji) on a photo; it has font, color, shadow and outline, color filters, crop and rotate, and exports PNG/JPG or a 512×512 sticker."
+    },
+    {
+      "item": "nav_free_design",
+      "icon": "✏️",
+      "text": "A free design canvas with fixed and animated pens, independent text, and custom backgrounds and colors. Designs are saved and you can export them."
+    },
+    {
+      "item": "nav_print_system",
+      "icon": "🖨️",
+      "text": "Printing system: 1D printing (barcode/label), 2D (PDF, photo, text, QR, test page) and 3D (STL). It has professional default settings, saves automatically, and supports presets and reset."
+    },
+    {
+      "item": "nav_send_to_free_design",
+      "icon": "📤",
+      "text": "Sends the current text of the main box (up to 2000 characters) to Free Design. If the box is empty, write something first."
+    },
+    {
+      "item": "nav_handwriting_word",
+      "icon": "✍️",
+      "text": "Creates your own handwriting for a word: write with Free Design, specify and save the word, and see the list of saved handwritings."
+    },
+    {
+      "item": "nav_dictionary_hub",
+      "icon": "📚",
+      "text": "Dictionary hub: search and add words, words of each script, pronunciation, PDF library, user account and notifications."
+    },
+    {
+      "item": "nav_dictionary_lookup",
+      "icon": "🔎",
+      "text": "Searches the selected text of the main box (or the whole text, up to 80 characters) in the dictionary, or adds it to the dictionary as a new word."
+    },
+    {
+      "item": "nav_script_converter",
+      "icon": "🏺",
+      "text": "Converts text to ancient scripts. Copy the result or insert it into the editor, make a name card or a transparent sticker, and go to the alphabet table of that script."
+    },
+    {
+      "item": "nav_send_to_converter",
+      "icon": "📥",
+      "text": "Sends the current text of the main box directly to the Convert to Ancient Scripts page so you can bring the result back and insert it. If the box is empty, write something first."
+    },
+    {
+      "item": "nav_alphabet_table",
+      "icon": "🗂️",
+      "text": "Script learning table: for each script, a short historical note and the signs with their Latin and Persian equivalents. Tap a row to copy that sign; it also has search and PDF export."
+    },
+    {
+      "item": "nav_compare_scripts",
+      "icon": "⚖️",
+      "text": "Converts a name or word to all ancient scripts at once and shows them side by side. Each card has a copy button, and “Copy all” gives everything with the script names."
+    },
+    {
+      "item": "nav_daily_word",
+      "icon": "📅",
+      "text": "A word every day with its script form, transcription and meaning. Normal or slow pronunciation, adding to review cards, and a daily 9 AM notification you can turn on/off."
+    },
+    {
+      "item": "nav_quiz",
+      "icon": "🧠",
+      "text": "A 10-question multiple-choice quiz: recognize the sound of signs or the meaning of words. Your best score for each script and each mode is saved separately."
+    },
+    {
+      "item": "nav_review_cards",
+      "icon": "🃏",
+      "text": "Vocabulary review using the Leitner method: first the script form, then “Show answer” reveals transcription and meaning. “I knew it” pushes the next review further away, and “I didn't know” brings the card back in this round."
+    },
+    {
+      "item": "nav_word_game",
+      "icon": "🎮",
+      "text": "Each word is a level: the letters of the word plus a few extra letters (depending on difficulty) are scrambled and you must pick them in the right order; the word's meaning or transcription is your clue. It has three modes: Levels, Daily Challenge (one special word each day with a bigger reward) and Hard Words Review.\nScoring is based on accuracy, speed and hints: every wrong answer and every hint (show next letter, place the right letter, remove extra letters, show meaning/transcription) costs a little score, and flawless levels in a row give a streak bonus.\nIt also has stars, experience (XP) and ranks (from “Novice” to “Master of Scripts”), achievements, daily streaks, statistics and an online leaderboard (needs an account and can be turned off). Your progress is saved."
+    },
+    {
+      "item": "nav_subtitle_burn",
+      "icon": "🎬",
+      "text": "Video and subtitle studio: import subtitles or extract them automatically, edit and style them, and burn them onto the video. It has subtitle entry effects, video filters and trimming, a logo and background music."
+    },
+    {
+      "item": "nav_toggle_dark",
+      "icon": "🌗",
+      "text": "It has three parts: “Theme & background” (light/dark, themes and keyboard background), “Appearance profile” (save and restore a set of looks) and “Focus mode” (hide tools)."
+    },
+    {
+      "item": "nav_rotation_sync",
+      "icon": "🔄",
+      "text": "On: all screens rotate with the phone's auto-rotate and stay in sync. Off: the app locks to its current orientation. If your phone's own “Auto-rotate” is off, turn that on too."
+    },
+    {
+      "item": "nav_search_text",
+      "icon": "🔍",
+      "text": "Opens the search window for the current text of the main box so you can find any phrase."
+    },
+    {
+      "item": "nav_undo",
+      "icon": "↩️",
+      "text": "Reverts the last change to the main box text."
+    },
+    {
+      "item": "nav_redo",
+      "icon": "↪️",
+      "text": "Re-applies a change you undid."
+    },
+    {
+      "item": "nav_save_text",
+      "icon": "💾",
+      "text": "Saves the current text of the main box to a file; open it later from “Saved texts”."
+    },
+    {
+      "item": "nav_export_transparent",
+      "icon": "🪄",
+      "text": "Converts the main box text to a transparent 512×512 WebP sticker."
+    },
+    {
+      "item": "nav_clear_quick_chars",
+      "icon": "🕘",
+      "text": "Turns recent and favorite characters on/off and lets you delete all or only selected items from the history."
+    },
+    {
+      "item": "nav_screenshot",
+      "icon": "📸",
+      "text": "Takes a screenshot of the current screen, saves it and shows the share window."
+    },
+    {
+      "item": "nav_saved_texts",
+      "icon": "🗒️",
+      "text": "The list of saved texts; tap “Open” to load a text directly into the main editor."
+    },
+    {
+      "item": "nav_saved_pdfs",
+      "icon": "📄",
+      "text": "Lists the PDFs you've created or downloaded. Files you've deleted no longer appear in the list."
+    },
+    {
+      "item": "nav_backup",
+      "icon": "🗄️",
+      "text": "Creates a zip backup of your saved texts and settings (theme, font, color, shortcuts, etc.). Photos, PDFs and videos are not in the backup."
+    },
+    {
+      "item": "nav_backup_share",
+      "icon": "☁️",
+      "text": "Creates the same backup and opens the share window so you can send it to the cloud or any app you like."
+    },
+    {
+      "item": "nav_restore",
+      "icon": "♻️",
+      "text": "Restores from a backup file: your current settings are replaced and the backup's texts are added to your current texts; no text is overwritten."
+    },
+    {
+      "item": "nav_about_dev",
+      "icon": "👤",
+      "text": "Developer and software information."
+    },
+    {
+      "item": "nav_web_version",
+      "icon": "🖥️",
+      "text": "Opens the web version of the app in the browser."
+    },
+    {
+      "item": "nav_website",
+      "icon": "🌐",
+      "text": "Introduces the creators and credits of the app, with links."
+    },
+    {
+      "item": "nav_about_app",
+      "icon": "📜",
+      "text": "App introduction and the installed version number."
+    },
+    {
+      "item": "nav_feedback",
+      "icon": "✉️",
+      "text": "Write criticism, a suggestion or a problem report; the message goes directly to the developer."
+    },
+    {
+      "item": "nav_update",
+      "icon": "🔔",
+      "text": "Compares the installed version with the latest published version and, if a new version exists, shows how to get it."
+    },
+    {
+      "item": "nav_changelog",
+      "icon": "📝",
+      "text": "The list of changes for each version. A red dot next to the title means you haven't seen the current version's changes yet."
+    },
+    {
+      "item": "nav_glide_typing",
+      "icon": "👆",
+      "text": "Swipe typing in the app keyboard: on/off, choosing the word source and quick saving."
+    },
+    {
+      "item": "nav_system_keyboard",
+      "icon": "⌨️",
+      "text": "Allows the use of the phone keyboard button. The phone keyboard doesn't open automatically; it is only activated with the “Use phone keyboard” button on the main screen."
+    },
+    {
+      "item": "nav_share_app",
+      "icon": "📣",
+      "text": "Sends the app's introduction and link to your friends through other apps."
+    },
+    {
+      "item": "nav_telegram_channel",
+      "icon": "✈️",
+      "text": "Opens the app's Telegram channel in Telegram (or the browser)."
+    },
+    {
+      "item": "onboarding_enable",
+      "icon": "🧭",
+      "title": "Enable the intro tour",
+      "text": "Main switch of the tour. The tour comes with the app and needs no download; when it's on, tapping any button shows that button's explanation."
+    },
+    {
+      "item": "onboarding_download",
+      "icon": "⬇️",
+      "title": "Download tour from repository",
+      "text": "Downloads the latest published version of the tour from the public GitHub repository right now and replaces the current one. Downloading isn't required; the tour works with the built-in version without it."
+    },
+    {
+      "item": "onboarding_update",
+      "icon": "🔄",
+      "title": "Update the intro tour",
+      "text": "If a newer version of the tour exists in the repository, it downloads and replaces it; if yours is already the latest, nothing changes. Your own edits are kept. When a new version is ready, a “New” badge appears next to this button."
+    },
+    {
+      "item": "onboarding_check",
+      "icon": "🔎",
+      "title": "Check for a new tour version",
+      "text": "Only asks whether a newer version of the tour exists in the repository (with one tiny request) and installs nothing; if there is one, you can update right there."
+    },
+    {
+      "item": "onboarding_delete",
+      "icon": "🗑️",
+      "title": "Back to the built-in version",
+      "text": "Deletes the downloaded version and the tour works again with the version bundled in the app. The tour isn't turned off, and your settings and edits stay."
+    },
+    {
+      "item": "onboarding_duration",
+      "icon": "⏳",
+      "title": "Message display time",
+      "text": "Sets how many seconds each message stays on screen (default 5 seconds). Set it with the slider or by typing a number; “Infinite” means the message stays until you close it."
+    },
+    {
+      "item": "onboarding_count",
+      "icon": "🔢",
+      "title": "Number of times shown",
+      "text": "Sets the maximum number of times each message is shown (default 1). Type a number or tap “Unlimited”."
+    },
+    {
+      "item": "onboarding_position",
+      "icon": "📍",
+      "title": "Message position",
+      "text": "Shows the message at the top or bottom of the screen (default: bottom). If it covers something, choose the other position."
+    },
+    {
+      "item": "onboarding_progress",
+      "icon": "📉",
+      "title": "Countdown bar",
+      "text": "A glowing bar at the bottom of the card showing the message's remaining time; it pauses while your finger is on the card. You can turn it off."
+    },
+    {
+      "item": "onboarding_effects",
+      "icon": "✨",
+      "title": "Animated and graphic effects",
+      "text": "Turns on/off the rotating glowing border, sparkles, pulsing badge, springy entrance and word-by-word text reveal. Turn it off on weak phones or for a simpler look."
+    },
+    {
+      "item": "onboarding_textstyle",
+      "icon": "🔤",
+      "title": "Match text settings and theme",
+      "text": "When on, the tour card and screens follow the app's “Text settings” font, color, size and style (bold, italic, shadow, spacing), and their colors come from the “App theme”; when off, a simple look is used."
+    },
+    {
+      "item": "onboarding_autocheck",
+      "icon": "🛰️",
+      "title": "Automatic tour updates",
+      "text": "It has three modes: “Off” (manual only), “Notify only” (silently checks for a new version and puts a “New” badge on the update button) and “Auto install” (downloads and installs the new version by itself). Default: off."
+    },
+    {
+      "item": "onboarding_interval",
+      "icon": "🗓️",
+      "title": "Automatic check interval",
+      "text": "How often to check for a new version automatically: daily or weekly. Only has an effect when “Automatic tour updates” is on."
+    },
+    {
+      "item": "onboarding_wifi",
+      "icon": "📶",
+      "title": "Wi-Fi only",
+      "text": "When on, automatic checks and downloads only happen on Wi-Fi (or unmetered internet) and your mobile data isn't used. Manual updates always work on any connection."
+    },
+    {
+      "item": "onboarding_info",
+      "icon": "🆔",
+      "title": "Version info",
+      "text": "Shows the version number, the unique ID of this version and the file's permanent ID, the source (built-in or downloaded), the update date and the last check time; useful for tracking and reporting problems."
+    },
+    {
+      "item": "onboarding_edit",
+      "icon": "✏️",
+      "title": "Edit the intro tour",
+      "text": "The list of all tour messages: change the text of any message, turn a message off, or create a new message for any menu item. Edits aren't erased when the file is updated."
+    },
+    {
+      "item": "onboarding_add",
+      "icon": "➕",
+      "title": "Add a new message",
+      "text": "Creates a new message for a main menu item that doesn't have one yet. A custom message stays on this phone only."
+    },
+    {
+      "item": "onboarding_preview",
+      "icon": "👁️",
+      "title": "Preview message",
+      "text": "Shows a sample message with the current settings (duration, position, countdown bar) so you can see how it looks before saving."
+    },
+    {
+      "item": "onboarding_reset",
+      "icon": "🔁",
+      "title": "Restart the tour",
+      "text": "Clears the message display counters and the “Don't show again” choices so the tour is shown again from the start."
+    },
+    {
+      "item": "onboarding_reset_edits",
+      "icon": "♻️",
+      "title": "Reset edits",
+      "text": "Deletes all your edits and custom messages, and the texts go back to the tour file."
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import android.widget.TextView
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
+import com.example.persianfontkeyboard.AppLang
 
 /** نمایش QR و لینک مستقیم یک دیکشنری یا واژه؛ کپی لینک، ارسال لینک و ارسال تصویر QR. */
 class DictionaryQrActivity : BaseDictActivity() {
@@ -33,7 +34,7 @@ class DictionaryQrActivity : BaseDictActivity() {
 
     private var bitmap: Bitmap? = null
 
-    override fun screenTitle(): String = "QR و لینک مستقیم"
+    override fun screenTitle(): String = AppLang.t("QR و لینک مستقیم", "QR and direct link")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,18 +69,18 @@ class DictionaryQrActivity : BaseDictActivity() {
                 ImageView(this).apply {
                     setImageBitmap(qr)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = "QR دیکشنری"
+                    contentDescription = AppLang.t("QR دیکشنری", "Dictionary QR")
                 },
                 LinearLayout.LayoutParams(side, side)
             )
             content.addView(holder, lp(14).apply { gravity = Gravity.CENTER_HORIZONTAL })
         } else {
-            content.addView(label("ساخت QR ممکن نشد؛ از لینک پایین استفاده کنید.", 13f, center = true), lp(14))
+            content.addView(label(AppLang.t("ساخت QR ممکن نشد؛ از لینک پایین استفاده کنید.", "Creating the QR wasn't possible; use the link below."), 13f, center = true), lp(14))
         }
 
         if (note.isNotBlank()) content.addView(label(note, 11.5f, secondary = true, center = true), lp(12))
 
-        content.addView(label("لینک مستقیم", 11.5f, secondary = true), lp(16))
+        content.addView(label(AppLang.t("لینک مستقیم", "Direct link"), 11.5f, secondary = true), lp(16))
         content.addView(
             TextView(this).apply {
                 text = link
@@ -94,27 +95,27 @@ class DictionaryQrActivity : BaseDictActivity() {
             lp(3)
         )
 
-        content.addView(button("کپی لینک") {
+        content.addView(button(AppLang.t("کپی لینک", "Copy link")) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("dictionary link", link))
-            toast("لینک کپی شد")
+            toast(AppLang.t("لینک کپی شد", "Link copied"))
         }, lp(12))
-        content.addView(button("ارسال لینک", filled = false) {
+        content.addView(button(AppLang.t("ارسال لینک", "Send link"), filled = false) {
             startActivity(
                 Intent.createChooser(
                     Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, "$title\n$link")
                     },
-                    "ارسال لینک"
+                    AppLang.t("ارسال لینک", "Send link")
                 )
             )
         }, lp(6))
         if (qr != null) {
-            content.addView(button("ارسال تصویر QR", filled = false) { shareImage(qr, title, link) }, lp(6))
+            content.addView(button(AppLang.t("ارسال تصویر QR", "Send QR image"), filled = false) { shareImage(qr, title, link) }, lp(6))
         }
         content.addView(
-            label("برای گرفتن دیکشنری: «فرهنگ واژگان ← اسکن QR / ورود با لینک» را بزنید.", 10.5f, secondary = true, center = true),
+            label(AppLang.t("برای گرفتن دیکشنری: «فرهنگ واژگان ← اسکن QR / ورود با لینک» را بزنید.", "To get the dictionary: tap “Dictionary → Scan QR / Sign in with link”."), 10.5f, secondary = true, center = true),
             lp(14)
         )
     }
@@ -132,9 +133,9 @@ class DictionaryQrActivity : BaseDictActivity() {
                 clipData = ClipData.newRawUri("qr", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "ارسال QR"))
+            startActivity(Intent.createChooser(send, AppLang.t("ارسال QR", "Send QR")))
         } catch (e: Exception) {
-            toast("ارسال تصویر ناموفق بود.")
+            toast(AppLang.t("ارسال تصویر ناموفق بود.", "Sending the image failed."))
         }
     }
 }

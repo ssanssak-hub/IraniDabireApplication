@@ -17,6 +17,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** دانلود دیکشنری‌های آماده: فیلتر، نوار پیشرفت، توقف/ادامه، به‌روزرسانی و حذف. */
 class DownloadActivity : BaseDictActivity() {
@@ -38,12 +39,12 @@ class DownloadActivity : BaseDictActivity() {
     private val jobs = HashMap<String, Job>()
     private val bars = HashMap<String, ProgressBar>()
     private val infos = HashMap<String, TextView>()
-    private var scriptOptions: List<String> = listOf("همهٔ دبیره‌ها")
+    private var scriptOptions: List<String> = listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts"))
 
-    private val levels = listOf("همهٔ سطح‌ها", "پایه", "متوسط", "پیشرفته")
+    private val levels = listOf(AppLang.t("همهٔ سطح‌ها", "All levels"), AppLang.t("پایه", "Basic"), AppLang.t("متوسط", "Intermediate"), AppLang.t("پیشرفته", "Advanced"))
     private val levelKeys = listOf("", "basic", "intermediate", "advanced")
 
-    override fun screenTitle(): String = "دانلود دیکشنری"
+    override fun screenTitle(): String = AppLang.t("دانلود دیکشنری", "Download dictionary")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +54,7 @@ class DownloadActivity : BaseDictActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(24))
         }
-        langSpinner = spinner(listOf("همهٔ زبان‌ها") + LanguageCatalog.all.map { it.fa })
+        langSpinner = spinner(listOf(AppLang.t("همهٔ زبان‌ها", "All languages")) + LanguageCatalog.all.map { it.fa })
         scriptSpinner = spinner(scriptOptions)
         levelSpinner = spinner(levels)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -68,9 +69,9 @@ class DownloadActivity : BaseDictActivity() {
         val scroll = ScrollView(this)
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        addBarAction("تازه‌سازی") { loadList() }
-        addBarAction("تاریخچه") { showHistory() }
-        addBarAction("اسکن QR") {
+        addBarAction(AppLang.t("تازه‌سازی", "Refresh")) { loadList() }
+        addBarAction(AppLang.t("تاریخچه", "History")) { showHistory() }
+        addBarAction(AppLang.t("اسکن QR", "Scan QR")) {
             startActivity(
                 android.content.Intent(this, MyDictionariesActivity::class.java)
                     .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_LINK_MENU)
@@ -88,12 +89,12 @@ class DownloadActivity : BaseDictActivity() {
     }
 
     private fun loadList() {
-        status.text = "در حال دریافت فهرست…"
+        status.text = AppLang.t("در حال دریافت فهرست…", "Receiving the list…")
         lifecycleScope.launch {
             runSafely { RemoteDictionaries.list() }
                 .onSuccess {
                     all = it
-                    scriptOptions = listOf("همهٔ دبیره‌ها") + it.map { d -> d.script }.filter { s -> s.isNotBlank() }.distinct()
+                    scriptOptions = listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")) + it.map { d -> d.script }.filter { s -> s.isNotBlank() }.distinct()
                     scriptSpinner.onItemSelectedListener = null
                     scriptSpinner.adapter = ThemedSpinnerAdapter(
                         this@DownloadActivity, scriptOptions, textColor(),
@@ -128,21 +129,21 @@ class DownloadActivity : BaseDictActivity() {
                 }
             }
             if (d == null) {
-                toast("این دیکشنری پیدا نشد یا هنوز تأیید نشده است.")
+                toast(AppLang.t("این دیکشنری پیدا نشد یا هنوز تأیید نشده است.", "This dictionary wasn't found or hasn't been approved yet."))
                 return@launch
             }
             val found = d
             AlertDialog.Builder(this@DownloadActivity)
-                .setTitle("دانلود از لینک")
-                .setMessage("«${found.name}» (${found.wordCount} واژه) دانلود شود؟")
-                .setPositiveButton("دانلود") { _, _ -> start(found) }
-                .setNegativeButton("بعداً", null)
+                .setTitle(AppLang.t("دانلود از لینک", "Download from link"))
+                .setMessage(AppLang.t("«${found.name}» (${found.wordCount} واژه) دانلود شود؟", "Download “${found.name}” (${found.wordCount} words)?"))
+                .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ -> start(found) }
+                .setNegativeButton(AppLang.t("بعداً", "Later"), null)
                 .showStyled()
         }
     }
 
     private fun fmtSize(b: Long): String = when {
-        b <= 0 -> "حجم نامشخص"
+        b <= 0 -> AppLang.t("حجم نامشخص", "Unknown size")
         b < 1024 * 1024 -> "${b / 1024} KB"
         else -> String.format(Locale.US, "%.1f MB", b / 1048576.0)
     }
@@ -159,9 +160,9 @@ class DownloadActivity : BaseDictActivity() {
     }
 
     private fun levelTitle(k: String) = when (k) {
-        "basic" -> "پایه"
-        "intermediate" -> "متوسط"
-        "advanced" -> "پیشرفته"
+        "basic" -> AppLang.t("پایه", "Basic")
+        "intermediate" -> AppLang.t("متوسط", "Intermediate")
+        "advanced" -> AppLang.t("پیشرفته", "Advanced")
         else -> ""
     }
 
@@ -170,7 +171,7 @@ class DownloadActivity : BaseDictActivity() {
         bars.clear()
         infos.clear()
         val items = filtered()
-        status.text = if (all.isEmpty()) "هنوز دیکشنری آمادهٔ دانلودی منتشر نشده است." else "${items.size} دیکشنری"
+        status.text = if (all.isEmpty()) AppLang.t("هنوز دیکشنری آمادهٔ دانلودی منتشر نشده است.", "No ready dictionary has been published for download yet.") else AppLang.t("${items.size} دیکشنری", "${items.size} dictionaries")
         val df = SimpleDateFormat("yyyy/MM/dd", Locale.US)
         for (d in items) {
             val installed = DownloadRegistry.version(this, d.id)
@@ -179,9 +180,9 @@ class DownloadActivity : BaseDictActivity() {
             val c = card()
             c.addView(label(d.name, 15f, bold = true))
             val sub = listOf(
-                "${d.wordCount} واژه", fmtSize(d.sizeBytes), d.author,
+                AppLang.t("${d.wordCount} واژه", "${d.wordCount} words"), fmtSize(d.sizeBytes), d.author,
                 if (d.updatedAt > 0) df.format(Date(d.updatedAt)) else "", levelTitle(d.level),
-                "نسخهٔ ${d.version}"
+                AppLang.t("نسخهٔ ${d.version}", "Version ${d.version}")
             ).filter { it.isNotBlank() }.joinToString("  ·  ")
             c.addView(label(sub, 11f, secondary = true), lp(2))
             if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
@@ -199,31 +200,31 @@ class DownloadActivity : BaseDictActivity() {
 
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             when {
-                running -> row.addView(button("توقف", filled = false) { pause(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                running -> row.addView(button(AppLang.t("توقف", "Stop"), filled = false) { pause(d) }, LinearLayout.LayoutParams(0, -2, 1f))
                 installed == null -> row.addView(
-                    button(if (partial > 0) "ادامهٔ دانلود" else "دانلود") { start(d) },
+                    button(if (partial > 0) AppLang.t("ادامهٔ دانلود", "Resume download") else AppLang.t("دانلود", "Download")) { start(d) },
                     LinearLayout.LayoutParams(0, -2, 1f)
                 )
                 installed < d.version -> {
-                    row.addView(button("به‌روزرسانی") { start(d) }, LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(button("حذف", filled = false) { confirmDelete(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(button(AppLang.t("به‌روزرسانی", "Update")) { start(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(button(AppLang.t("حذف", "Delete"), filled = false) { confirmDelete(d) }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
                 else -> {
-                    row.addView(button("دریافت‌شده ✓", filled = false) {
+                    row.addView(button(AppLang.t("دریافت‌شده ✓", "Downloaded ✓"), filled = false) {
                         startActivity(
                             android.content.Intent(this, WordSearchActivity::class.java)
                                 .putExtra(WordSearchActivity.EXTRA_DICT_ID, DownloadRegistry.localId(d.id))
                         )
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(button("حذف", filled = false) { confirmDelete(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(button(AppLang.t("حذف", "Delete"), filled = false) { confirmDelete(d) }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
             }
             c.addView(row, lp(6))
-            c.addView(button("QR / لینک مستقیم", filled = false) {
+            c.addView(button(AppLang.t("QR / لینک مستقیم", "QR / direct link"), filled = false) {
                 startActivity(
                     DictionaryQrActivity.intent(
                         this, d.name, DictionaryLink.remoteLink(d.id),
-                        "با اسکن این QR یا بازکردن لینک، همین دیکشنری برای دانلود باز می‌شود."
+                        AppLang.t("با اسکن این QR یا بازکردن لینک، همین دیکشنری برای دانلود باز می‌شود.", "By scanning this QR or opening the link, this same dictionary opens for download.")
                     )
                 )
             }, lp(2))
@@ -241,7 +242,7 @@ class DownloadActivity : BaseDictActivity() {
                             it.visibility = View.VISIBLE
                             if (total > 0) it.progress = (done * 100 / total).toInt().coerceIn(0, 100)
                         }
-                        infos[d.id]?.text = "${fmtSize(done)} از ${fmtSize(total)}"
+                        infos[d.id]?.text = AppLang.t("${fmtSize(done)} از ${fmtSize(total)}", "${fmtSize(done)} of ${fmtSize(total)}")
                     }
                 }
                 val file = if (d.downloadUrl.isBlank() && d.chunkCount > 0) {
@@ -249,7 +250,7 @@ class DownloadActivity : BaseDictActivity() {
                 } else {
                     Downloader.download(this@DownloadActivity, d.id, d.downloadUrl, d.sizeBytes, progress)
                 }
-                infos[d.id]?.text = "در حال نصب واژه‌ها…"
+                infos[d.id]?.text = AppLang.t("در حال نصب واژه‌ها…", "Installing the words…")
                 val base = repo.parseImport(Uri.fromFile(file), d.name)
                 // واژه‌های تأییدشدهٔ مشارکت‌کنندگان که برای همین دیکشنری فرستاده شده‌اند هم اضافه می‌شود
                 val community = runSafely { DictionaryRemote.approvedForDictionary(d.id) }.getOrNull().orEmpty()
@@ -264,8 +265,8 @@ class DownloadActivity : BaseDictActivity() {
                 n
             }
             jobs.remove(d.id)
-            r.onSuccess { toast("«${d.name}» نصب شد ($it واژه)") }
-                .onFailure { toast("دانلود ناموفق: ${friendlyError(it)}") }
+            r.onSuccess { toast(AppLang.t("«${d.name}» نصب شد ($it واژه)", "“${d.name}” installed ($it words)")) }
+                .onFailure { toast(AppLang.t("دانلود ناموفق: ${friendlyError(it)}", "Download failed: ${friendlyError(it)}")) }
             render()
         }
         render()
@@ -275,15 +276,15 @@ class DownloadActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val items = repo.downloadHistory()
             val df = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
-            val text = if (items.isEmpty()) "هنوز دانلودی ثبت نشده است." else items.joinToString("\n\n") {
-                val kind = when (it.kind) { "update" -> "به‌روزرسانی"; "delete" -> "حذف"; else -> "نصب" }
-                "${df.format(Date(it.atTime))}\n$kind: ${it.name} (نسخهٔ ${it.version}" +
-                    (if (it.kind != "delete") ", ${it.wordCount} واژه" else "") + ")"
+            val text = if (items.isEmpty()) AppLang.t("هنوز دانلودی ثبت نشده است.", "No download has been recorded yet.") else items.joinToString("\n\n") {
+                val kind = when (it.kind) { "update" -> AppLang.t("به‌روزرسانی", "Update"); "delete" -> AppLang.t("حذف", "Delete"); else -> AppLang.t("نصب", "Install") }
+                AppLang.t("${df.format(Date(it.atTime))}\n$kind: ${it.name} (نسخهٔ ${it.version}", "${df.format(Date(it.atTime))}\n$kind: ${it.name} (version ${it.version}") +
+                    (if (it.kind != "delete") AppLang.t(", ${it.wordCount} واژه", ", ${it.wordCount} words") else "") + ")"
             }
             AlertDialog.Builder(this@DownloadActivity)
-                .setTitle("تاریخچهٔ دانلود")
+                .setTitle(AppLang.t("تاریخچهٔ دانلود", "Download history"))
                 .setMessage(text)
-                .setPositiveButton("بستن", null)
+                .setPositiveButton(AppLang.t("بستن", "Close"), null)
                 .showStyled()
         }
     }
@@ -296,8 +297,8 @@ class DownloadActivity : BaseDictActivity() {
 
     private fun confirmDelete(d: RemoteDictionary) {
         AlertDialog.Builder(this)
-            .setMessage("«${d.name}» از گوشی حذف شود؟ (دوباره می‌توانید دانلود کنید.)")
-            .setPositiveButton("حذف") { _, _ ->
+            .setMessage(AppLang.t("«${d.name}» از گوشی حذف شود؟ (دوباره می‌توانید دانلود کنید.)", "Delete “${d.name}” from the phone? (You can download it again.)"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     repo.recordDownload(d, 0, "delete")
                     repo.deleteDictionary(DownloadRegistry.localId(d.id))
@@ -306,7 +307,7 @@ class DownloadActivity : BaseDictActivity() {
                     render()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

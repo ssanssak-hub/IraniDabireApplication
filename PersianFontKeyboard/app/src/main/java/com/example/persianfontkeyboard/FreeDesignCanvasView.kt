@@ -171,8 +171,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var symmetry: Symmetry = Symmetry.OFF
 
     val layers = ArrayList<FreeDesignLayer>().apply {
-        add(FreeDesignLayer(0, "نقاشی"))
-        add(FreeDesignLayer(1, "متن"))
+        add(FreeDesignLayer(0, AppLang.t("نقاشی", "Drawing")))
+        add(FreeDesignLayer(1, AppLang.t("متن", "Text")))
     }
     var activeLayerId: Int = 0
     var showGrid: Boolean = false
@@ -668,8 +668,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val moved = hypot((x - cutStartX).toDouble(), (y - cutStartY).toDouble()) > 14.0 * resources.displayMetrics.density
         val n = if (moved) cutAlongLine(cutStartX, cutStartY, x, y) else cutAtPoint(x, y)
         onMessage?.invoke(
-            if (n > 0) "برش انجام شد ($n)؛ با «جابه‌جایی نقاشی» هر قطعه را جدا کنید"
-            else "برشی انجام نشد؛ خط برش باید از روی یک قلم رد شود"
+            if (n > 0) AppLang.t("برش انجام شد ($n)؛ با «جابه‌جایی نقاشی» هر قطعه را جدا کنید", "Cut done ($n); separate each piece with “Move drawing”")
+            else AppLang.t("برشی انجام نشد؛ خط برش باید از روی یک قلم رد شود", "Nothing was cut; the cut line must cross a pen stroke")
         )
         invalidate()
     }
@@ -755,25 +755,25 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun joinTap(x: Float, y: Float) {
         val hit = hitItem(x, y)
         if (joinUnlinkMode) {
-            if (hit == null) { onMessage?.invoke("روی یک قطعهٔ متصل بزنید"); return }
+            if (hit == null) { onMessage?.invoke(AppLang.t("روی یک قطعهٔ متصل بزنید", "Tap a joined piece")); return }
             unlinkItem(hit)
             return
         }
-        if (hit == null) { onMessage?.invoke("روی یک قطعه بزنید"); return }
+        if (hit == null) { onMessage?.invoke(AppLang.t("روی یک قطعه بزنید", "Tap a piece")); return }
         val first = joinFirst
         if (first == null) {
             joinFirst = hit; joinMarkX = x; joinMarkY = y
-            onMessage?.invoke("قطعهٔ اول انتخاب شد؛ قطعهٔ دوم را لمس کنید (قطعهٔ دوم به اولی می‌چسبد)")
+            onMessage?.invoke(AppLang.t("قطعهٔ اول انتخاب شد؛ قطعهٔ دوم را لمس کنید (قطعهٔ دوم به اولی می‌چسبد)", "The first piece is selected; touch the second piece (the second sticks to the first)"))
             return
         }
-        if (first === hit) { joinFirst = null; onMessage?.invoke("انتخاب لغو شد"); return }
+        if (first === hit) { joinFirst = null; onMessage?.invoke(AppLang.t("انتخاب لغو شد", "Selection canceled")); return }
         joinFirst = null
         performJoin(first, hit)
     }
 
     private fun performJoin(a: Any, b: Any) {
         val gA = linkOf(a); val gB = linkOf(b)
-        if (gA != 0 && gA == gB) { onMessage?.invoke("این دو قطعه از قبل به هم متصل‌اند"); return }
+        if (gA != 0 && gA == gB) { onMessage?.invoke(AppLang.t("این دو قطعه از قبل به هم متصل‌اند", "These two pieces are already joined")); return }
         val groupA = membersOf(a)
         val groupB = membersOf(b)
         // نزدیک‌ترین دو نقطهٔ اتصال بین قطعهٔ اول و دوم
@@ -834,14 +834,14 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         markInkChanged()
         onMessage?.invoke(
-            if (merged) "قطعه‌ها بی‌درز به هم چسبیدند و یکی شدند"
-            else "قطعه‌ها به هم چسبیدند و با هم حرکت می‌کنند؛ ویژگی هر قلم حفظ شد"
+            if (merged) AppLang.t("قطعه‌ها بی‌درز به هم چسبیدند و یکی شدند", "The pieces were seamlessly merged into one")
+            else AppLang.t("قطعه‌ها به هم چسبیدند و با هم حرکت می‌کنند؛ ویژگی هر قلم حفظ شد", "The pieces are joined and move together; each pen's properties were kept")
         )
     }
 
     private fun unlinkItem(o: Any) {
         val g = linkOf(o)
-        if (g == 0) { onMessage?.invoke("این قطعه به جایی متصل نیست"); return }
+        if (g == 0) { onMessage?.invoke(AppLang.t("این قطعه به جایی متصل نیست", "This piece isn't connected to anything")); return }
         val group = membersOf(o)
         pushStruct()
         if (group.any { it !is DesignStroke }) pushObjectHistory()
@@ -850,7 +850,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             if (m is FreeDesignTextObject) m.followPenColor = false
         }
         markInkChanged()
-        onMessage?.invoke("اتصال برداشته شد؛ قطعه‌ها دوباره مستقل‌اند")
+        onMessage?.invoke(AppLang.t("اتصال برداشته شد؛ قطعه‌ها دوباره مستقل‌اند", "The join was removed; the pieces are independent again"))
     }
 
     /** رنگ همهٔ متن‌های وصل‌شده به رنگ قلم را با رنگ فعلی قلم یکی می‌کند. */
@@ -1046,8 +1046,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     /** لایه‌ها را به حالت پیش‌فرض برمی‌گرداند (طراحی جدید). */
     fun resetLayers() {
         layers.clear()
-        layers.add(FreeDesignLayer(0, "نقاشی"))
-        layers.add(FreeDesignLayer(1, "متن"))
+        layers.add(FreeDesignLayer(0, AppLang.t("نقاشی", "Drawing")))
+        layers.add(FreeDesignLayer(1, AppLang.t("متن", "Text")))
         activeLayerId = 0
         cacheDirty = true
         invalidate()

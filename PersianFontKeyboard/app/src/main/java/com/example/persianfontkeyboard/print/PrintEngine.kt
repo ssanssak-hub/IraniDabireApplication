@@ -49,6 +49,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.example.persianfontkeyboard.AppLang
 
 // =====================================================================================
 //  منبع‌های صفحه
@@ -91,17 +92,17 @@ class PdfSource(private val ctx: Context, private val uri: Uri) : PageSource {
             openDirect()
         } catch (e: SecurityException) {
             closeQuiet()
-            throw IllegalStateException("این PDF رمزدار است؛ ابتدا رمز آن را بردارید.")
+            throw IllegalStateException(AppLang.t("این PDF رمزدار است؛ ابتدا رمز آن را بردارید.", "This PDF is password-protected; remove its password first."))
         } catch (e: Exception) {
             closeQuiet()
             try {
                 openViaCopy()
             } catch (e2: SecurityException) {
                 closeQuiet()
-                throw IllegalStateException("این PDF رمزدار است؛ ابتدا رمز آن را بردارید.")
+                throw IllegalStateException(AppLang.t("این PDF رمزدار است؛ ابتدا رمز آن را بردارید.", "This PDF is password-protected; remove its password first."))
             } catch (e2: Exception) {
                 closeQuiet()
-                throw IllegalStateException("فایل PDF باز نشد یا خراب است.")
+                throw IllegalStateException(AppLang.t("فایل PDF باز نشد یا خراب است.", "The PDF file couldn't be opened or is corrupt."))
             }
         }
         val r = renderer!!
@@ -213,7 +214,7 @@ class ImageSource(private val ctx: Context, private val uris: List<Uri>) : PageS
             val o = BitmapFactory.Options()
             o.inJustDecodeBounds = true
             ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, o) }
-            if (o.outWidth <= 0 || o.outHeight <= 0) throw IllegalStateException("عکس خوانده نشد")
+            if (o.outWidth <= 0 || o.outHeight <= 0) throw IllegalStateException(AppLang.t("عکس خوانده نشد", "The photo couldn't be read"))
             var deg = 0
             try {
                 ctx.contentResolver.openInputStream(u)?.use { s ->
@@ -416,7 +417,7 @@ class TestPageSource : PageSource {
         text.textSize = 20f
         text.typeface = Typeface.DEFAULT_BOLD
         text.textAlign = Paint.Align.CENTER
-        c.drawText("صفحهٔ تست چاپگر — Dabireh Print Test", w / 2f, 52f, text)
+        c.drawText(AppLang.t("صفحهٔ تست چاپگر — Dabireh Print Test", "Printer test page — Dabireh Print Test"), w / 2f, 52f, text)
         text.typeface = Typeface.DEFAULT
         text.textSize = 8f
 
@@ -459,7 +460,7 @@ class TestPageSource : PageSource {
             val x = 40f + i * 25f
             c.drawRect(x, 262f, x + 25f, 302f, fill)
         }
-        c.drawText("۰٪ ← ۱۰۰٪", w / 2f, 316f, text)
+        c.drawText(AppLang.t("۰٪ ← ۱۰۰٪", "0% → 100%"), w / 2f, 316f, text)
 
         // خطوط ریز (بررسی نازل‌ها)
         val widths = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f)
@@ -489,7 +490,7 @@ class TestPageSource : PageSource {
             path.close()
             c.drawPath(path, fill)
         }
-        c.drawText("ستارهٔ وضوح", cx, cy + 86f, text)
+        c.drawText(AppLang.t("ستارهٔ وضوح", "Resolution star"), cx, cy + 86f, text)
 
         // شبکهٔ هم‌ترازی ۱۰ میلی‌متری
         line.strokeWidth = 0.4f
@@ -502,7 +503,7 @@ class TestPageSource : PageSource {
         }
         line.strokeWidth = 1f
         c.drawCircle(gx + 2.5f * step, gy + 2.5f * step, 2.5f * step, line)
-        c.drawText("شبکه ۱۰ میلی‌متری", gx + 2.5f * step, gy + 5 * step + 14f, text)
+        c.drawText(AppLang.t("شبکه ۱۰ میلی‌متری", "10 mm grid"), gx + 2.5f * step, gy + 5 * step + 14f, text)
 
         // الگوی چک‌بورد (بررسی نوارشدگی)
         for (i in 0 until 20) for (j in 0 until 4) {
@@ -518,7 +519,7 @@ class TestPageSource : PageSource {
         var y = 650f
         for (sz in sizes) {
             text.textSize = sz
-            c.drawText("Dabireh 0123456789 — چاپگر دبیره ایرانی ${sz.toInt()}pt", 40f, y, text)
+            c.drawText(AppLang.t("Dabireh 0123456789 — چاپگر دبیره ایرانی ${sz.toInt()}pt", "Dabireh 0123456789 — Iranian Script printer ${sz.toInt()}pt"), 40f, y, text)
             y += sz + 8f
         }
         return bmp
@@ -769,7 +770,7 @@ class RasterSheetRenderer(
                 tp.textSize = 7f
                 tp.color = Color.GRAY
                 tp.textAlign = Paint.Align.RIGHT
-                canvas.drawText("ردیف ${cell.tileR + 1}/${s.posterRows} · ستون ${cell.tileC + 1}/${s.posterCols}", rect.right - 4f, rect.bottom - 4f, tp)
+                canvas.drawText(AppLang.t("ردیف ${cell.tileR + 1}/${s.posterRows} · ستون ${cell.tileC + 1}/${s.posterCols}", "Row ${cell.tileR + 1}/${s.posterRows} · Column ${cell.tileC + 1}/${s.posterCols}"), rect.right - 4f, rect.bottom - 4f, tp)
             }
             return
         }
@@ -1051,7 +1052,7 @@ class SheetPrintAdapter(
         attrs = newAttributes
         val ms = newAttributes.mediaSize
         if (ms == null) {
-            callback.onLayoutFailed("اندازهٔ کاغذ نامشخص است")
+            callback.onLayoutFailed(AppLang.t("اندازهٔ کاغذ نامشخص است", "The paper size is unknown"))
             return
         }
         val pw = ms.widthMils * 72f / 1000f
@@ -1076,7 +1077,7 @@ class SheetPrintAdapter(
                 }
                 handler.post {
                     if (sheetCount <= 0) {
-                        callback.onLayoutFailed("هیچ صفحه‌ای برای چاپ انتخاب نشده است")
+                        callback.onLayoutFailed(AppLang.t("هیچ صفحه‌ای برای چاپ انتخاب نشده است", "No page is selected for printing"))
                     } else {
                         val info = PrintDocumentInfo.Builder(jobName)
                             .setContentType(contentType)
@@ -1087,7 +1088,7 @@ class SheetPrintAdapter(
                 }
             } catch (e: Throwable) {
                 PrintLog.e(ctx, "onLayout", e)
-                handler.post { callback.onLayoutFailed("آماده‌سازی چاپ ناموفق بود: ${e.message}") }
+                handler.post { callback.onLayoutFailed(AppLang.t("آماده‌سازی چاپ ناموفق بود: ${e.message}", "Preparing the print failed: ${e.message}")) }
             }
         }
     }
@@ -1102,7 +1103,7 @@ class SheetPrintAdapter(
         cancellationSignal.setOnCancelListener { cancelled = true }
         val a = attrs
         if (a == null) {
-            callback.onWriteFailed("تنظیمات چاپ آماده نیست")
+            callback.onWriteFailed(AppLang.t("تنظیمات چاپ آماده نیست", "The print settings aren't ready"))
             return
         }
         val ranges = pages.map { PageRange(it.start, it.end) }
@@ -1120,7 +1121,7 @@ class SheetPrintAdapter(
                         }
                         handler.post { callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES)) }
                     } catch (t: Throwable) {
-                        handler.post { callback.onWriteFailed("ارسال PDF ناموفق بود: ${t.message}") }
+                        handler.post { callback.onWriteFailed(AppLang.t("ارسال PDF ناموفق بود: ${t.message}", "Sending the PDF failed: ${t.message}")) }
                     }
                 }
                 return
@@ -1162,7 +1163,7 @@ class SheetPrintAdapter(
                 }
             } catch (t: Throwable) {
                 PrintLog.e(ctx, "onWrite", t)
-                handler.post { callback.onWriteFailed("ساخت صفحه‌های چاپ ناموفق بود: ${t.message}") }
+                handler.post { callback.onWriteFailed(AppLang.t("ساخت صفحه‌های چاپ ناموفق بود: ${t.message}", "Creating the print pages failed: ${t.message}")) }
             } finally {
                 try { doc.close() } catch (_: Exception) {}
             }

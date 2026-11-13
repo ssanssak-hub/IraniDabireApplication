@@ -20,6 +20,7 @@ import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TehranTime
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import com.example.persianfontkeyboard.AppLang
 
 // =====================================================================================
 //  پروفایل چاپگرها
@@ -140,19 +141,19 @@ object PrintJobTracker {
     }
 
     fun status(t: TrackedJob): String {
-        val j = t.job ?: return "نامشخص"
+        val j = t.job ?: return AppLang.t("نامشخص", "Unknown")
         return try {
             when {
-                j.isCompleted -> "✔ تمام شد"
-                j.isFailed -> "✘ ناموفق"
-                j.isCancelled -> "⊘ لغو شد"
-                j.isBlocked -> "⏸ مسدود (کاغذ، جوهر یا اتصال را بررسی کنید)"
-                j.isStarted -> "⏳ در حال چاپ"
-                j.isQueued -> "⏳ در صف"
-                else -> "… آماده‌سازی"
+                j.isCompleted -> AppLang.t("✔ تمام شد", "✔ Finished")
+                j.isFailed -> AppLang.t("✘ ناموفق", "✘ Failed")
+                j.isCancelled -> AppLang.t("⊘ لغو شد", "⊘ Canceled")
+                j.isBlocked -> AppLang.t("⏸ مسدود (کاغذ، جوهر یا اتصال را بررسی کنید)", "⏸ Blocked (check paper, ink or connection)")
+                j.isStarted -> AppLang.t("⏳ در حال چاپ", "⏳ Printing")
+                j.isQueued -> AppLang.t("⏳ در صف", "⏳ Queued")
+                else -> AppLang.t("… آماده‌سازی", "… Preparing")
             }
         } catch (_: Exception) {
-            "نامشخص"
+            AppLang.t("نامشخص", "Unknown")
         }
     }
 
@@ -160,18 +161,18 @@ object PrintJobTracker {
         val list: List<TrackedJob> = synchronized(jobs) { ArrayList(jobs) }
         if (list.isEmpty()) {
             AlertDialog.Builder(activity)
-                .setTitle("صف چاپ")
-                .setMessage("در این نشست هنوز کاری چاپ نشده است. (وضعیت زنده فقط برای کارهای همین نشست نشان داده می‌شود؛ سابقهٔ قدیمی‌تر در «تاریخچه» است.)")
-                .setPositiveButton("بستن", null)
+                .setTitle(AppLang.t("صف چاپ", "Print queue"))
+                .setMessage(AppLang.t("در این نشست هنوز کاری چاپ نشده است. (وضعیت زنده فقط برای کارهای همین نشست نشان داده می‌شود؛ سابقهٔ قدیمی‌تر در «تاریخچه» است.)", "Nothing has been printed in this session yet. (Live status is only shown for jobs in this session; older records are in “History”.)"))
+                .setPositiveButton(AppLang.t("بستن", "Close"), null)
                 .show()
             return
         }
         val lines = list.map { "[${it.kind.short}] ${it.title}\n${TehranTime.time(it.time)} — ${status(it)}" }
         AlertDialog.Builder(activity)
-            .setTitle("صف چاپ")
+            .setTitle(AppLang.t("صف چاپ", "Print queue"))
             .setItems(lines.toTypedArray()) { _, i -> actions(activity, list[i]) }
-            .setPositiveButton("تازه‌سازی") { _, _ -> show(activity) }
-            .setNegativeButton("بستن", null)
+            .setPositiveButton(AppLang.t("تازه‌سازی", "Refresh")) { _, _ -> show(activity) }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -181,21 +182,21 @@ object PrintJobTracker {
         val acts = ArrayList<() -> Unit>()
         val failed = try { j != null && (j.isFailed || j.isCancelled) } catch (_: Exception) { false }
         if (failed && t.retry != null) {
-            items.add("تلاش دوباره")
+            items.add(AppLang.t("تلاش دوباره", "Retry"))
             acts.add { t.retry.invoke(activity) }
         }
         if (j != null && isActive(j)) {
-            items.add("لغو چاپ")
+            items.add(AppLang.t("لغو چاپ", "Cancel print"))
             acts.add { try { j.cancel() } catch (_: Exception) {} }
         }
         if (items.isEmpty()) {
-            items.add("بستن"); acts.add { }
+            items.add(AppLang.t("بستن", "Close")); acts.add { }
         }
         AlertDialog.Builder(activity)
             .setTitle(t.title)
             .setMessage(status(t))
             .setItems(items.toTypedArray()) { _, i -> acts[i]() }
-            .setNegativeButton("بازگشت") { _, _ -> show(activity) }
+            .setNegativeButton(AppLang.t("بازگشت", "Back")) { _, _ -> show(activity) }
             .show()
     }
 }
@@ -234,14 +235,14 @@ object PrintReminder {
 class PrintReminderWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         val c = applicationContext
-        val title = inputData.getString("title") ?: "چاپ"
+        val title = inputData.getString("title") ?: AppLang.t("چاپ", "Print")
         val uri = inputData.getString("uri") ?: ""
         val pdf = inputData.getBoolean("pdf", true)
         val manager = NotificationManagerCompat.from(c)
         if (!manager.areNotificationsEnabled()) return Result.success()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             c.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(PrintReminder.CHANNEL_ID, "یادآور چاپ", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(PrintReminder.CHANNEL_ID, AppLang.t("یادآور چاپ", "Print reminder"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val open = Intent(c, PrintSystemActivity::class.java).apply {
@@ -256,8 +257,8 @@ class PrintReminderWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, 
         val pending = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(c, PrintReminder.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_print)
-            .setContentTitle("وقت چاپ رسید")
-            .setContentText("«$title» آمادهٔ چاپ است؛ برای باز کردن لمس کنید")
+            .setContentTitle(AppLang.t("وقت چاپ رسید", "It's time to print"))
+            .setContentText(AppLang.t("«$title» آمادهٔ چاپ است؛ برای باز کردن لمس کنید", "“$title” is ready to print; tap to open"))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

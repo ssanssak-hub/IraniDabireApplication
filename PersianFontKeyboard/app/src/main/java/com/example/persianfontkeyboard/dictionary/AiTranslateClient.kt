@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * ترجمه و خواندن متن با هوش مصنوعی. مثل تالار گفتگو، کلید هوش مصنوعی هرگز داخل اپ نیست:
@@ -44,11 +45,11 @@ object AiTranslateClient {
     }
 
     private suspend fun call(body: JSONObject): AiResult = withContext(Dispatchers.IO) {
-        if (!AppFeatures.aiEnabled()) throw IllegalStateException("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.")
+        if (!AppFeatures.aiEnabled()) throw IllegalStateException(AppLang.t("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.", "The AI has been temporarily turned off by the app admin."))
         val user = AuthRepository.currentUser()
-            ?: throw IllegalStateException("برای استفاده از هوش مصنوعی ابتدا وارد حساب شوید.")
+            ?: throw IllegalStateException(AppLang.t("برای استفاده از هوش مصنوعی ابتدا وارد حساب شوید.", "To use the AI, first sign in."))
         val token = user.getIdToken(false).await().token
-            ?: throw IllegalStateException("توکن ورود در دسترس نیست.")
+            ?: throw IllegalStateException(AppLang.t("توکن ورود در دسترس نیست.", "The sign-in token isn't available."))
         val conn = (URL(URL_AI).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -64,7 +65,7 @@ object AiTranslateClient {
             val txt = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val msg = try { JSONObject(txt).optString("error") } catch (_: Exception) { "" }
-                throw IllegalStateException(msg.ifBlank { "خطای سرور هوش مصنوعی (کد $code)" })
+                throw IllegalStateException(msg.ifBlank { AppLang.t("خطای سرور هوش مصنوعی (کد $code)", "AI server error (code $code)") })
             }
             parse(txt)
         } finally {
@@ -74,7 +75,7 @@ object AiTranslateClient {
 
     private fun parse(txt: String): AiResult {
         val o = try { JSONObject(txt) } catch (_: Exception) {
-            throw IllegalStateException("پاسخ هوش مصنوعی خوانده نشد.")
+            throw IllegalStateException(AppLang.t("پاسخ هوش مصنوعی خوانده نشد.", "The AI response couldn't be read."))
         }
         val words = ArrayList<AiWord>()
         val arr = o.optJSONArray("words")

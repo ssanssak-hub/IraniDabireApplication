@@ -19,6 +19,7 @@ import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * پوشش (wrapper) روی DownloadManager سیستم.
@@ -40,14 +41,14 @@ class AndroidPdfDownloader @Inject constructor(
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val tmpDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
         if (tmpDir == null) {
-            emit(DownloadProgress.Failed("حافظهٔ دانلود در دسترس نیست."))
+            emit(DownloadProgress.Failed(AppLang.t("حافظهٔ دانلود در دسترس نیست.", "Download storage isn't available.")))
             return@flow
         }
         val tmpName = "tmp_${UUID.randomUUID()}.pdf"
 
         val dmRequest = DownloadManager.Request(Uri.parse(request.url))
             .setTitle(request.title)
-            .setDescription("دبیره ایرانی")
+            .setDescription(AppLang.t("دبیره ایرانی", "Iranian Script"))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, tmpName)
             .addRequestHeader("User-Agent", config.userAgent)
@@ -58,7 +59,7 @@ class AndroidPdfDownloader @Inject constructor(
         val id = try {
             manager.enqueue(dmRequest)
         } catch (e: Exception) {
-            emit(DownloadProgress.Failed("شروع دانلود ممکن نشد."))
+            emit(DownloadProgress.Failed(AppLang.t("شروع دانلود ممکن نشد.", "Starting the download wasn't possible.")))
             return@flow
         }
 
@@ -73,7 +74,7 @@ class AndroidPdfDownloader @Inject constructor(
                     )
                 }
                 if (row == null) {
-                    emit(DownloadProgress.Failed("دانلود لغو شد."))
+                    emit(DownloadProgress.Failed(AppLang.t("دانلود لغو شد.", "The download was canceled.")))
                     return@flow
                 }
                 when (row.status) {
@@ -87,7 +88,7 @@ class AndroidPdfDownloader @Inject constructor(
                             false
                         }
                         if (copied) emit(DownloadProgress.Finished(dest.absolutePath))
-                        else emit(DownloadProgress.Failed("ذخیرهٔ فایل دانلودشده ممکن نشد."))
+                        else emit(DownloadProgress.Failed(AppLang.t("ذخیرهٔ فایل دانلودشده ممکن نشد.", "Saving the downloaded file wasn't possible.")))
                         return@flow
                     }
                     DownloadManager.STATUS_FAILED -> {
@@ -107,11 +108,11 @@ class AndroidPdfDownloader @Inject constructor(
     private class Row(val status: Int, val downloaded: Long, val total: Long, val reason: Int)
 
     private fun reasonText(reason: Int): String = when {
-        reason >= 100 -> "سرور پاسخ خطا داد (کد $reason)؛ آدرس را بررسی کنید."
-        reason == DownloadManager.ERROR_INSUFFICIENT_SPACE -> "فضای خالی گوشی کافی نیست."
-        reason == DownloadManager.ERROR_HTTP_DATA_ERROR -> "ارتباط با سرور قطع شد."
-        reason == DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "آدرس بیش از حد تغییر مسیر می‌دهد."
-        else -> "دانلود ناموفق بود."
+        reason >= 100 -> AppLang.t("سرور پاسخ خطا داد (کد $reason)؛ آدرس را بررسی کنید.", "The server returned an error (code $reason); check the address.")
+        reason == DownloadManager.ERROR_INSUFFICIENT_SPACE -> AppLang.t("فضای خالی گوشی کافی نیست.", "The phone doesn't have enough free space.")
+        reason == DownloadManager.ERROR_HTTP_DATA_ERROR -> AppLang.t("ارتباط با سرور قطع شد.", "The connection to the server was lost.")
+        reason == DownloadManager.ERROR_TOO_MANY_REDIRECTS -> AppLang.t("آدرس بیش از حد تغییر مسیر می‌دهد.", "The address redirects too many times.")
+        else -> AppLang.t("دانلود ناموفق بود.", "The download failed.")
     }
 
     private companion object {

@@ -18,6 +18,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * پخش تلفظ واژه. ترتیب: فایل صوتی دستی (ضبط/انتخاب‌شده) ← نشانی صوتی https ← موتور گفتار گوشی.
@@ -62,7 +63,7 @@ class AudioHelper(private val ctx: Context) {
 
     fun playUrl(url: String, onError: (String) -> Unit, slow: Boolean = false, onDone: ((Boolean) -> Unit)? = null) {
         if (!url.startsWith("https://")) {
-            onError("فقط نشانی امن (https) پخش می‌شود.")
+            onError(AppLang.t("فقط نشانی امن (https) پخش می‌شود.", "Only secure (https) addresses are played."))
             onDone?.invoke(false)
             return
         }
@@ -103,7 +104,7 @@ class AudioHelper(private val ctx: Context) {
                     val mine = player === mp
                     stopPlayer()
                     if (mine) {
-                        onError("فایل صوتی پخش نشد.")
+                        onError(AppLang.t("فایل صوتی پخش نشد.", "The audio file couldn't be played."))
                         onDone?.invoke(false)
                     }
                     true
@@ -112,7 +113,7 @@ class AudioHelper(private val ctx: Context) {
             }
         } catch (e: Exception) {
             stopPlayer()
-            onError("فایل صوتی پخش نشد.")
+            onError(AppLang.t("فایل صوتی پخش نشد.", "The audio file couldn't be played."))
             onDone?.invoke(false)
         }
     }
@@ -144,7 +145,7 @@ class AudioHelper(private val ctx: Context) {
         onDone: ((Boolean) -> Unit)? = null
     ) {
         if (plan == null) {
-            onError("برای تلفظ ماشینی، آوانگاری یا ترجمهٔ فارسی لازم است.")
+            onError(AppLang.t("برای تلفظ ماشینی، آوانگاری یا ترجمهٔ فارسی لازم است.", "Machine pronunciation needs a transcription or a Persian translation."))
             onDone?.invoke(false)
             return
         }
@@ -165,7 +166,7 @@ class AudioHelper(private val ctx: Context) {
             if (onDone != null) utteranceDone[id] = onDone
             if (t.speak(plan.text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
                 utteranceDone.remove(id)
-                onError("پخش با موتور گفتار ناموفق بود.")
+                onError(AppLang.t("پخش با موتور گفتار ناموفق بود.", "Playing with the speech engine failed."))
                 onDone?.invoke(false)
             }
         }
@@ -177,7 +178,7 @@ class AudioHelper(private val ctx: Context) {
      */
     fun synthesizeToFile(plan: SpeechSettings.Plan?, out: File, onResult: (Boolean, String?) -> Unit) {
         if (plan == null) {
-            onResult(false, "برای ساخت صدا، آوانگاری یا ترجمهٔ فارسی لازم است.")
+            onResult(false, AppLang.t("برای ساخت صدا، آوانگاری یا ترجمهٔ فارسی لازم است.", "Creating audio needs a transcription or a Persian translation."))
             return
         }
         withTts({ onResult(false, it) }) { t ->
@@ -189,10 +190,10 @@ class AudioHelper(private val ctx: Context) {
             t.setSpeechRate(SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f))
             t.setPitch(SpeechSettings.pitch(ctx))
             val id = "syn_${System.nanoTime()}"
-            utteranceDone[id] = { ok -> onResult(ok, if (ok) null else "ساخت فایل صوتی ناموفق بود.") }
+            utteranceDone[id] = { ok -> onResult(ok, if (ok) null else AppLang.t("ساخت فایل صوتی ناموفق بود.", "Creating the audio file failed.")) }
             if (t.synthesizeToFile(plan.text, null, out, id) == TextToSpeech.ERROR) {
                 utteranceDone.remove(id)
-                onResult(false, "موتور گفتار فایل صوتی نساخت.")
+                onResult(false, AppLang.t("موتور گفتار فایل صوتی نساخت.", "The speech engine didn't create an audio file."))
             }
         }
     }
@@ -211,12 +212,12 @@ class AudioHelper(private val ctx: Context) {
         val r = t.setLanguage(Locale.forLanguageTag(plan.langTag))
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
             if (plan.farsi) {
-                return "صدای فارسی روی این موتور گفتار نصب نیست. از صفحهٔ «موتور گفتار» داده صدا را نصب کنید " +
-                    "یا حالت «آوانگاری» را برگزینید."
+                return AppLang.t("صدای فارسی روی این موتور گفتار نصب نیست. از صفحهٔ «موتور گفتار» داده صدا را نصب کنید ", "The Persian voice isn't installed on this speech engine. Install the voice data from the “Speech engine” page ") +
+                    AppLang.t("یا حالت «آوانگاری» را برگزینید.", "or choose “transcription” mode.")
             }
             val r2 = t.setLanguage(Locale.ENGLISH)
             if (r2 == TextToSpeech.LANG_MISSING_DATA || r2 == TextToSpeech.LANG_NOT_SUPPORTED) {
-                return "هیچ صدای مناسبی روی موتور گفتار نصب نیست."
+                return AppLang.t("هیچ صدای مناسبی روی موتور گفتار نصب نیست.", "No suitable voice is installed on the speech engine.")
             }
         }
         return null
@@ -263,9 +264,9 @@ class AudioHelper(private val ctx: Context) {
                     shutdownTts()
                     if (wanted.isNotEmpty()) {
                         SpeechSettings.setEngine(ctx, "")
-                        onError("موتور گفتار انتخاب‌شده اجرا نشد و به موتور پیش‌فرض برگشت؛ دوباره امتحان کنید.")
+                        onError(AppLang.t("موتور گفتار انتخاب‌شده اجرا نشد و به موتور پیش‌فرض برگشت؛ دوباره امتحان کنید.", "The chosen speech engine didn't run and went back to the default engine; try again."))
                     } else {
-                        onError("موتور گفتار گوشی در دسترس نیست.")
+                        onError(AppLang.t("موتور گفتار گوشی در دسترس نیست.", "The phone's speech engine isn't available."))
                     }
                 }
             }

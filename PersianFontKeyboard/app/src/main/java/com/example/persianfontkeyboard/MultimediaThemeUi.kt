@@ -63,7 +63,7 @@ object MultimediaThemeUi {
     private fun launchPicker(activity: Activity, onUri: (Uri) -> Unit) {
         val comp = activity as? ComponentActivity
         if (comp == null) {
-            toast(activity, "انتخاب فایل در این صفحه ممکن نیست")
+            toast(activity, AppLang.t("انتخاب فایل در این صفحه ممکن نیست", "Choosing a file isn't possible on this page"))
             return
         }
         val holder = arrayOfNulls<ActivityResultLauncher<Array<String>>>(1)
@@ -82,7 +82,7 @@ object MultimediaThemeUi {
             holder[0]!!.launch(PICK_TYPES)
         } catch (_: Exception) {
             holder[0]?.unregister()
-            toast(activity, "برنامهٔ انتخاب فایل پیدا نشد")
+            toast(activity, AppLang.t("برنامهٔ انتخاب فایل پیدا نشد", "No file picker app was found"))
         }
     }
 
@@ -100,7 +100,7 @@ object MultimediaThemeUi {
         }
         row.addView(ProgressBar(activity))
         row.addView(TextView(activity).apply {
-            text = "در حال آماده‌سازی فایل..."
+            text = AppLang.t("در حال آماده‌سازی فایل...", "Preparing the file...")
             setTextColor(ThemeManager.themeColor(activity, R.attr.appText))
             setPadding((16 * d).toInt(), 0, 0, 0)
         })
@@ -168,17 +168,17 @@ object MultimediaThemeUi {
         fun refresh() {
             val info = displayed(activity)
             if (info == null) {
-                titleView.text = "رسانه‌ای انتخاب نشده"
-                subView.text = "گیف، استیکر متحرک (WebP) یا فیلم انتخاب کنید"
+                titleView.text = AppLang.t("رسانه‌ای انتخاب نشده", "No media selected")
+                subView.text = AppLang.t("گیف، استیکر متحرک (WebP) یا فیلم انتخاب کنید", "Choose a GIF, animated sticker (WebP) or video")
                 thumb.tag = null
                 thumb.setImageDrawable(null)
             } else {
                 val pending = MultimediaThemeManager.stagedMedia(activity) != null
                 titleView.text = info.name.ifBlank { info.kind.title }
                 val dur = if (info.isVideo && info.durationMs > 0) {
-                    "  •  ${PersianDigits.toPersian(fmtSec(info.durationSec))} ثانیه"
+                    AppLang.t("  •  ${TehranTime.faDigits(fmtSec(info.durationSec))} ثانیه", "  •  ${TehranTime.faDigits(fmtSec(info.durationSec))} seconds")
                 } else ""
-                subView.text = info.kind.title + dur + if (pending) "  •  (با «اعمال» فعال می‌شود)" else ""
+                subView.text = info.kind.title + dur + if (pending) AppLang.t("  •  (با «اعمال» فعال می‌شود)", "  •  (becomes active with “Apply”)") else ""
                 loadThumbnail(info, thumb)
             }
         }
@@ -193,7 +193,7 @@ object MultimediaThemeUi {
             ).apply { topMargin = dp(6) })
         }
 
-        button("انتخاب از گوشی (گیف، استیکر متحرک، فیلم)") {
+        button(AppLang.t("انتخاب از گوشی (گیف، استیکر متحرک، فیلم)", "Choose from the phone (GIF, animated sticker, video)")) {
             launchPicker(activity) { uri ->
                 withProgress(
                     activity,
@@ -203,10 +203,10 @@ object MultimediaThemeUi {
             }
         }
 
-        button("انتخاب از استیکرها و عکس‌های ساخته‌شدهٔ برنامه") {
+        button(AppLang.t("انتخاب از استیکرها و عکس‌های ساخته‌شدهٔ برنامه", "Choose from stickers and images made in the app")) {
             val files = MultimediaThemeManager.listAppStickers(activity)
             if (files.isEmpty()) {
-                toast(activity, "هنوز استیکر یا عکسی در برنامه نساخته‌اید")
+                toast(activity, AppLang.t("هنوز استیکر یا عکسی در برنامه نساخته‌اید", "You haven't made any sticker or image in the app yet"))
             } else {
                 showStickerChooser(activity, files) { f ->
                     withProgress(
@@ -218,29 +218,29 @@ object MultimediaThemeUi {
             }
         }
 
-        button("تنظیمات تم چندرسانه‌ای") { showSettings(activity) }
+        button(AppLang.t("تنظیمات تم چندرسانه‌ای", "Multimedia theme settings")) { showSettings(activity) }
 
-        button("حذف رسانهٔ انتخاب‌شده") {
+        button(AppLang.t("حذف رسانهٔ انتخاب‌شده", "Remove the selected media")) {
             if (displayed(activity) == null) {
-                toast(activity, "رسانه‌ای برای حذف وجود ندارد")
+                toast(activity, AppLang.t("رسانه‌ای برای حذف وجود ندارد", "There is no media to remove"))
             } else {
                 AlertDialog.Builder(activity)
-                    .setTitle("حذف رسانه")
-                    .setMessage("فایل رسانهٔ تم همین حالا از برنامه حذف و تم چندرسانه‌ای خاموش می‌شود.")
-                    .setPositiveButton("حذف") { _, _ ->
+                    .setTitle(AppLang.t("حذف رسانه", "Remove media"))
+                    .setMessage(AppLang.t("فایل رسانهٔ تم همین حالا از برنامه حذف و تم چندرسانه‌ای خاموش می‌شود.", "The theme's media file is deleted from the app right now and the multimedia theme is turned off."))
+                    .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                         MultimediaThemeManager.discardStaged(activity)
                         MultimediaThemeManager.clearMedia(activity)
                         refresh()
                     }
-                    .setNegativeButton("انصراف", null)
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .showStyled(MenuTarget.THEME_PICKER)
             }
         }
 
         box.addView(TextView(activity).apply {
-            text = "رسانه مثل تم ثابت و متحرک روی همهٔ صفحه‌های برنامه نمایش داده می‌شود و در PDF، عکس یا " +
-                "فیلم خروجی قرار نمی‌گیرد. با دکمهٔ «اعمال» پایین فعال می‌شود. تنظیمات رنگ، سرعت، برش و صدا " +
-                "در «تنظیمات تم چندرسانه‌ای» است. فیلم بدون صدا پخش می‌شود مگر در تنظیمات صدا را روشن کنید."
+            text = AppLang.t("رسانه مثل تم ثابت و متحرک روی همهٔ صفحه‌های برنامه نمایش داده می‌شود و در PDF، عکس یا ", "The media is shown on all app screens like the fixed and animated themes, and isn't put in PDF, image or ") +
+                AppLang.t("فیلم خروجی قرار نمی‌گیرد. با دکمهٔ «اعمال» پایین فعال می‌شود. تنظیمات رنگ، سرعت، برش و صدا ", "video output. It becomes active with the “Apply” button below. Color, speed, trim and sound settings ") +
+                AppLang.t("در «تنظیمات تم چندرسانه‌ای» است. فیلم بدون صدا پخش می‌شود مگر در تنظیمات صدا را روشن کنید.", "are in “Multimedia theme settings”. Videos play without sound unless you turn the sound on in the settings.")
             setTextColor(secondary)
             textSize = 11f
             setPadding(0, dp(6), 0, 0)
@@ -254,9 +254,9 @@ object MultimediaThemeUi {
         val shown = files.take(60)
         val labels = shown.map { it.name }.toTypedArray()
         AlertDialog.Builder(activity)
-            .setTitle("استیکرها و عکس‌های ساخته‌شده")
+            .setTitle(AppLang.t("استیکرها و عکس‌های ساخته‌شده", "Stickers and images you made"))
             .setItems(labels) { _, which -> onPick(shown[which]) }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled(MenuTarget.THEME_PICKER)
     }
 
@@ -315,7 +315,7 @@ object MultimediaThemeUi {
     fun showSettings(activity: Activity, onSaved: () -> Unit = {}) {
         val info = displayed(activity)
         if (info == null) {
-            toast(activity, "ابتدا یک گیف، استیکر متحرک یا فیلم انتخاب کنید")
+            toast(activity, AppLang.t("ابتدا یک گیف، استیکر متحرک یا فیلم انتخاب کنید", "First choose a GIF, animated sticker or video"))
             return
         }
         val d = activity.resources.displayMetrics.density
@@ -427,72 +427,72 @@ object MultimediaThemeUi {
         }
 
         // ---------------- ۱) نمایش (از تم متحرک و تم ثابت) ----------------
-        header("۱) نمایش روی صفحه")
-        seek("شدت (شفافیت لایه)", 5, 100, intensity, "٪") { intensity = it }
+        header(AppLang.t("۱) نمایش روی صفحه", "1) On-screen display"))
+        seek(AppLang.t("شدت (شفافیت لایه)", "Intensity (layer opacity)"), 5, 100, intensity, AppLang.t("٪", "%")) { intensity = it }
         val fits = MultimediaThemeManager.FitMode.values()
-        spinner("نحوهٔ قرارگرفتن در صفحه", fits.map { it.title }, fits.indexOf(fit)) { fit = fits[it] }
-        seek("بزرگ‌نمایی", 100, 300, zoom, "٪") { zoom = it }
+        spinner(AppLang.t("نحوهٔ قرارگرفتن در صفحه", "How it's placed on the screen"), fits.map { it.title }, fits.indexOf(fit)) { fit = fits[it] }
+        seek(AppLang.t("بزرگ‌نمایی", "Zoom"), 100, 300, zoom, AppLang.t("٪", "%")) { zoom = it }
         val modes = MultimediaThemeManager.DisplayMode.values()
-        spinner("حالت نمایش (مثل پس‌زمینهٔ تم ثابت)", modes.map { it.title }, modes.indexOf(displayMode)) {
+        spinner(AppLang.t("حالت نمایش (مثل پس‌زمینهٔ تم ثابت)", "Display mode (like the fixed theme's background)"), modes.map { it.title }, modes.indexOf(displayMode)) {
             displayMode = modes[it]
         }
-        checkRow("نمایش روی صفحه‌های ویرایش (طراحی آزاد، نوشتن روی عکس، زیرنویس فیلم)", onEditors) { onEditors = it }
-        checkRow("توقف خودکار در حالت صرفه‌جویی باتری", powerSave) { powerSave = it }
+        checkRow(AppLang.t("نمایش روی صفحه‌های ویرایش (طراحی آزاد، نوشتن روی عکس، زیرنویس فیلم)", "Show on editing screens (Free Design, Write on Image, video subtitles)"), onEditors) { onEditors = it }
+        checkRow(AppLang.t("توقف خودکار در حالت صرفه‌جویی باتری", "Pause automatically in battery saver mode"), powerSave) { powerSave = it }
 
         // ---------------- ۲) افکت و رنگ (از زیرنویس فیلم) ----------------
-        header("۲) افکت و رنگ")
+        header(AppLang.t("۲) افکت و رنگ", "2) Effect and color"))
         val fxButton = Button(activity)
         fun refreshFxButton() {
-            fxButton.text = "افکت رنگ: ${MultimediaThemeManager.fxTitle(fxId)}"
+            fxButton.text = AppLang.t("افکت رنگ: ${MultimediaThemeManager.fxTitle(fxId)}", "Color effect: ${MultimediaThemeManager.fxTitle(fxId)}")
         }
         refreshFxButton()
         fxButton.setOnClickListener {
             val all = MultimediaThemeManager.availableFx()
             val idx = all.indexOfFirst { it.id == fxId }.coerceAtLeast(0)
             AlertDialog.Builder(activity)
-                .setTitle("افکت رنگ (${all.size} حالت)")
+                .setTitle(AppLang.t("افکت رنگ (${all.size} حالت)", "Color effect (${all.size} modes)"))
                 .setSingleChoiceItems(all.map { it.title }.toTypedArray(), idx) { dlg, which ->
                     fxId = all[which].id
                     refreshFxButton()
                     dlg.dismiss()
                 }
-                .setNegativeButton("بستن", null)
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .showStyled(MenuTarget.THEME_PICKER)
         }
         root.addView(fxButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
-        seek("روشنایی", -100, 100, brightness, "") { brightness = it }
-        seek("کنتراست", 50, 200, contrast, "٪") { contrast = it }
-        seek("اشباع رنگ", 0, 300, saturation, "٪") { saturation = it }
-        val rotations = listOf("بدون چرخش", "۹۰ درجه ساعت‌گرد", "۱۸۰ درجه", "۹۰ درجه پادساعت‌گرد")
-        spinner("چرخش", rotations, when (rotate) { 90 -> 1; 180 -> 2; 270 -> 3; else -> 0 }) {
+        seek(AppLang.t("روشنایی", "Brightness"), -100, 100, brightness, "") { brightness = it }
+        seek(AppLang.t("کنتراست", "Contrast"), 50, 200, contrast, AppLang.t("٪", "%")) { contrast = it }
+        seek(AppLang.t("اشباع رنگ", "Saturation"), 0, 300, saturation, AppLang.t("٪", "%")) { saturation = it }
+        val rotations = listOf(AppLang.t("بدون چرخش", "No rotation"), AppLang.t("۹۰ درجه ساعت‌گرد", "90° clockwise"), AppLang.t("۱۸۰ درجه", "180°"), AppLang.t("۹۰ درجه پادساعت‌گرد", "90° counterclockwise"))
+        spinner(AppLang.t("چرخش", "Rotation"), rotations, when (rotate) { 90 -> 1; 180 -> 2; 270 -> 3; else -> 0 }) {
             rotate = when (it) { 1 -> 90; 2 -> 180; 3 -> 270; else -> 0 }
         }
-        checkRow("آینهٔ افقی", flipH) { flipH = it }
-        checkRow("آینهٔ عمودی", flipV) { flipV = it }
-        note("افکت‌هایی که فقط با پردازش فیلم ساخته می‌شوند (مثل پیکسلی، لبه‌یاب، دانهٔ فیلم و محو) " +
-            "در این فهرست نیستند و فقط در «زیرنویس فیلم» کار می‌کنند.")
+        checkRow(AppLang.t("آینهٔ افقی", "Horizontal mirror"), flipH) { flipH = it }
+        checkRow(AppLang.t("آینهٔ عمودی", "Vertical mirror"), flipV) { flipV = it }
+        note(AppLang.t("افکت‌هایی که فقط با پردازش فیلم ساخته می‌شوند (مثل پیکسلی، لبه‌یاب، دانهٔ فیلم و محو) ", "Effects that are only made by video processing (like pixelate, edge detection, film grain and blur) ") +
+            AppLang.t("در این فهرست نیستند و فقط در «زیرنویس فیلم» کار می‌کنند.", "aren't in this list and only work in “Video subtitles”."))
 
         // ---------------- ۳) پخش (از زیرنویس فیلم) ----------------
         var trimStartEdit: EditText? = null
         var trimEndEdit: EditText? = null
         if (!isStatic) {
-            header("۳) پخش")
-            seek("سرعت پخش", 25, 300, speed, "٪") { speed = it }
+            header(AppLang.t("۳) پخش", "3) Playback"))
+            seek(AppLang.t("سرعت پخش", "Playback speed"), 25, 300, speed, AppLang.t("٪", "%")) { speed = it }
             if (!isVideo && !isGif) {
-                note("سرعت برای استیکرهای WebP اعمال نمی‌شود؛ برای گیف و فیلم کار می‌کند.")
+                note(AppLang.t("سرعت برای استیکرهای WebP اعمال نمی‌شود؛ برای گیف و فیلم کار می‌کند.", "Speed doesn't apply to WebP stickers; it works for GIF and video."))
             } else if (isGif) {
-                note("اگر سرعت گیف روی ۱۰۰٪ نباشد، برای تنظیم سرعت از روش سازگار قدیمی استفاده می‌شود.")
+                note(AppLang.t("اگر سرعت گیف روی ۱۰۰٪ نباشد، برای تنظیم سرعت از روش سازگار قدیمی استفاده می‌شود.", "If the GIF speed isn't 100%, the old compatible method is used to set the speed."))
             }
-            checkRow("تکرار بی‌پایان", loop) { loop = it }
+            checkRow(AppLang.t("تکرار بی‌پایان", "Endless loop"), loop) { loop = it }
         }
         if (isVideo) {
-            checkRow("محو شدن نرم ابتدا و انتهای هر دور", fadeEdges) { fadeEdges = it }
+            checkRow(AppLang.t("محو شدن نرم ابتدا و انتهای هر دور", "Soft fade at the start and end of each loop"), fadeEdges) { fadeEdges = it }
             root.addView(TextView(activity).apply {
-                text = "حذف از ابتدای فیلم (ثانیه یا دقیقه:ثانیه)" +
-                    if (info.durationMs > 0) "  —  طول فیلم: ${PersianDigits.toPersian(fmtSec(info.durationSec))} ثانیه" else ""
+                text = AppLang.t("حذف از ابتدای فیلم (ثانیه یا دقیقه:ثانیه)", "Trim from the start of the video (seconds or minutes:seconds)") +
+                    if (info.durationMs > 0) AppLang.t("  —  طول فیلم: ${TehranTime.faDigits(fmtSec(info.durationSec))} ثانیه", "  —  Video length: ${TehranTime.faDigits(fmtSec(info.durationSec))} seconds") else ""
                 setTextColor(secondary)
                 textSize = 12f
                 setPadding(0, dp(12), 0, 0)
@@ -506,7 +506,7 @@ object MultimediaThemeUi {
             trimStartEdit = startEdit
             root.addView(startEdit)
             root.addView(TextView(activity).apply {
-                text = "حذف از انتهای فیلم"
+                text = AppLang.t("حذف از انتهای فیلم", "Trim from the end of the video")
                 setTextColor(secondary)
                 textSize = 12f
                 setPadding(0, dp(8), 0, 0)
@@ -520,23 +520,23 @@ object MultimediaThemeUi {
             trimEndEdit = endEdit
             root.addView(endEdit)
 
-            header("۴) صدا")
-            checkRow("بی‌صدا (پیشنهادی برای تم)", muted) { muted = it }
-            seek("بلندی صدا", 0, 100, volume, "٪") { volume = it }
-            note("اگر صدا روشن باشد، با رفتن به صفحهٔ دیگر چند لحظه ممکن است دو صدا هم‌زمان شنیده شود.")
+            header(AppLang.t("۴) صدا", "4) Sound"))
+            checkRow(AppLang.t("بی‌صدا (پیشنهادی برای تم)", "Muted (recommended for a theme)"), muted) { muted = it }
+            seek(AppLang.t("بلندی صدا", "Volume"), 0, 100, volume, AppLang.t("٪", "%")) { volume = it }
+            note(AppLang.t("اگر صدا روشن باشد، با رفتن به صفحهٔ دیگر چند لحظه ممکن است دو صدا هم‌زمان شنیده شود.", "If the sound is on, when you go to another screen two sounds may briefly play at the same time."))
         }
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("تنظیمات تم چندرسانه‌ای")
+            .setTitle(AppLang.t("تنظیمات تم چندرسانه‌ای", "Multimedia theme settings"))
             .setView(ScrollView(activity).apply { addView(root) })
-            .setPositiveButton("ذخیره", null)
-            .setNeutralButton("پیش‌فرض") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNeutralButton(AppLang.t("پیش‌فرض", "Default")) { _, _ ->
                 MultimediaThemeManager.resetSettings(activity)
                 MultimediaThemeOverlay.applyToActivity(activity)
                 onSaved()
-                toast(activity, "تنظیمات تم چندرسانه‌ای به حالت پیش‌فرض برگشت")
+                toast(activity, AppLang.t("تنظیمات تم چندرسانه‌ای به حالت پیش‌فرض برگشت", "Multimedia theme settings went back to default"))
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         dialog.showStyled(MenuTarget.THEME_PICKER)
 
@@ -549,12 +549,12 @@ object MultimediaThemeUi {
                 val a = if (aText.isEmpty()) 0.0 else AssSubtitleBuilder.parseTimeInput(aText)
                 val b = if (bText.isEmpty()) 0.0 else AssSubtitleBuilder.parseTimeInput(bText)
                 if (a == null || b == null) {
-                    toast(activity, "زمان برش معتبر نیست؛ مثال: 2.5 یا 0:30")
+                    toast(activity, AppLang.t("زمان برش معتبر نیست؛ مثال: 2.5 یا 0:30", "The trim time isn't valid; example: 2.5 or 0:30"))
                     return@setOnClickListener
                 }
                 val dur = info.durationSec
                 if (dur > 0f && a + b >= dur - 0.5) {
-                    toast(activity, "مقدار برش خیلی زیاد است؛ فیلم کوتاه‌تر از آن است")
+                    toast(activity, AppLang.t("مقدار برش خیلی زیاد است؛ فیلم کوتاه‌تر از آن است", "The trim value is too large; the video is shorter than that"))
                     return@setOnClickListener
                 }
                 trimStart = a.toFloat()
@@ -587,7 +587,7 @@ object MultimediaThemeUi {
             )
             MultimediaThemeOverlay.applyToActivity(activity)
             onSaved()
-            toast(activity, "تنظیمات تم چندرسانه‌ای ذخیره شد")
+            toast(activity, AppLang.t("تنظیمات تم چندرسانه‌ای ذخیره شد", "Multimedia theme settings saved"))
             dialog.dismiss()
         }
     }

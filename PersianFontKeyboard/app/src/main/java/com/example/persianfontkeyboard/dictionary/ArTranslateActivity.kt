@@ -45,6 +45,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «ترجمه با واقعیت افزوده»: دوربین را روی حروف، واژه‌ها یا کتیبه‌ها بگیرید؛ ترجمه همان لحظه روی تصویر می‌آید.
@@ -58,7 +59,7 @@ import com.example.persianfontkeyboard.showStyled
 class ArTranslateActivity : ScanBaseActivity() {
 
     override val feature = ScanFeature.AR_LIVE
-    override fun screenTitle(): String = "ترجمه با واقعیت افزوده (AR)"
+    override fun screenTitle(): String = AppLang.t("ترجمه با واقعیت افزوده (AR)", "Augmented reality (AR) translation")
 
     companion object {
         private const val KIND_ANCIENT = 0
@@ -79,9 +80,9 @@ class ArTranslateActivity : ScanBaseActivity() {
     }
 
     private val targets: List<Target> by lazy {
-        listOf(Target("latin", "لاتین / انگلیسی و آوانگاری (ML Kit)", null, KIND_LATIN)) +
+        listOf(Target("latin", AppLang.t("لاتین / انگلیسی و آوانگاری (ML Kit)", "Latin / English and transcription (ML Kit)"), null, KIND_LATIN)) +
             AncientScript.values().map { Target("anc:" + it.name, it.title, it, KIND_ANCIENT) } +
-            Target("ai", "هر خط یا زبان دیگر (هوش مصنوعی؛ با دکمهٔ تشخیص دقیق)", null, KIND_AI)
+            Target("ai", AppLang.t("هر خط یا زبان دیگر (هوش مصنوعی؛ با دکمهٔ تشخیص دقیق)", "Any script or other language (AI; with the precise-detect button)"), null, KIND_AI)
     }
     private var target: Target = Target("latin", "", null, KIND_LATIN)
 
@@ -115,14 +116,14 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     private val camPerm =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-            if (ok) startCamera() else statusLabel.text = "برای ترجمهٔ AR باید اجازهٔ دوربین را بدهید. دکمهٔ «اجازهٔ دوربین» را بزنید."
+            if (ok) startCamera() else statusLabel.text = AppLang.t("برای ترجمهٔ AR باید اجازهٔ دوربین را بدهید. دکمهٔ «اجازهٔ دوربین» را بزنید.", "For AR translation you must grant camera permission. Tap the “Camera permission” button.")
         }
 
     // ───────────────────────── ساخت صفحه ─────────────────────────
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        addBarAction("یادگیری") { showLearningDialog() }
+        addBarAction(AppLang.t("یادگیری", "Learning")) { showLearningDialog() }
 
         val savedId = ScanPrefs.arTarget(this)
         target = targets.firstOrNull { it.id == savedId } ?: targets.first()
@@ -133,7 +134,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         }
         top.addView(buildModeBar())
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        targetBtn = button("خط: ${target.title}", filled = false) { chooseTarget() }.apply {
+        targetBtn = button(AppLang.t("خط: ${target.title}", "Script: ${target.title}"), filled = false) { chooseTarget() }.apply {
             textSize = 11.5f; minWidth = 0; minimumWidth = 0
         }
         val srcBtn = buildSourceButton { rerunForCurrent() }.apply {
@@ -147,7 +148,7 @@ class ArTranslateActivity : ScanBaseActivity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         row2.addView(buildFontToggle { applyFontEverywhere() }, LinearLayout.LayoutParams(0, -2, 1f))
-        torchBtn = button("🔦 چراغ", filled = false) { toggleTorch() }.apply {
+        torchBtn = button(AppLang.t("🔦 چراغ", "🔦 Light"), filled = false) { toggleTorch() }.apply {
             textSize = 11.5f; minWidth = 0; minimumWidth = 0
         }
         row2.addView(torchBtn, LinearLayout.LayoutParams(-2, -2))
@@ -199,13 +200,13 @@ class ArTranslateActivity : ScanBaseActivity() {
         }
         sv.addView(panel, ViewGroupLp.matchWrap())
         val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        freezeBtn = button("⏸ ثابت کردن") { toggleFreeze() }.apply {
+        freezeBtn = button(AppLang.t("⏸ ثابت کردن", "⏸ Freeze")) { toggleFreeze() }.apply {
             textSize = 11.5f; minWidth = 0; minimumWidth = 0
         }
-        val preciseBtn = button("✨ تشخیص دقیق (AI)", filled = false) { preciseWithAi() }.apply {
+        val preciseBtn = button(AppLang.t("✨ تشخیص دقیق (AI)", "✨ Precise detection (AI)"), filled = false) { preciseWithAi() }.apply {
             textSize = 11.5f; minWidth = 0; minimumWidth = 0
         }
-        fixBtn = button("✏ اصلاح نشانه‌ها", filled = false) { openInPhotoMode() }.apply {
+        fixBtn = button(AppLang.t("✏ اصلاح نشانه‌ها", "✏ Correct signs"), filled = false) { openInPhotoMode() }.apply {
             textSize = 11.5f; minWidth = 0; minimumWidth = 0
         }
         btnRow.addView(freezeBtn, lp(0, 1f))
@@ -235,12 +236,12 @@ class ArTranslateActivity : ScanBaseActivity() {
 
         updateTargetUi()
         applyFontEverywhere()
-        statusLabel.text = "دوربین را روی متن بگیرید…"
+        statusLabel.text = AppLang.t("دوربین را روی متن بگیرید…", "Point the camera at text…")
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else {
-            statusLabel.text = "برای ترجمهٔ AR اجازهٔ دوربین لازم است."
+            statusLabel.text = AppLang.t("برای ترجمهٔ AR اجازهٔ دوربین لازم است.", "Camera permission is needed for AR translation.")
             camPerm.launch(Manifest.permission.CAMERA)
         }
     }
@@ -264,24 +265,24 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     private fun chooseTarget() {
         AlertDialog.Builder(this)
-            .setTitle("دبیره یا زبانِ روبه‌روی دوربین")
+            .setTitle(AppLang.t("دبیره یا زبانِ روبه‌روی دوربین", "The script or language in front of the camera"))
             .setItems(targets.map { it.title }.toTypedArray()) { _, i ->
                 target = targets[i]
                 ScanPrefs.setArTarget(this, target.id)
                 resetState()
                 updateTargetUi()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun updateTargetUi() {
-        targetBtn.text = "خط: ${target.title}"
+        targetBtn.text = AppLang.t("خط: ${target.title}", "Script: ${target.title}")
         fixBtn.visibility = if (target.kind == KIND_ANCIENT) View.VISIBLE else View.GONE
         overlay.setFrame(0, 0, null)
         statusLabel.text = when (target.kind) {
-            KIND_AI -> "دوربین را روی متن بگیرید و «تشخیص دقیق (AI)» را بزنید."
-            else -> "دوربین را روی متن بگیرید…"
+            KIND_AI -> AppLang.t("دوربین را روی متن بگیرید و «تشخیص دقیق (AI)» را بزنید.", "Point the camera at text and tap “Precise detection (AI)”.")
+            else -> AppLang.t("دوربین را روی متن بگیرید…", "Point the camera at text…")
         }
     }
 
@@ -299,7 +300,7 @@ class ArTranslateActivity : ScanBaseActivity() {
     private fun toggleTorch() {
         torchOn = !torchOn
         camera?.cameraControl?.enableTorch(torchOn)
-        torchBtn.text = if (torchOn) "🔦 روشن" else "🔦 چراغ"
+        torchBtn.text = if (torchOn) AppLang.t("🔦 روشن", "🔦 On") else AppLang.t("🔦 چراغ", "🔦 Light")
     }
 
     // ───────────────────────── دوربین ─────────────────────────
@@ -323,7 +324,7 @@ class ArTranslateActivity : ScanBaseActivity() {
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             } catch (e: Exception) {
-                statusLabel.text = "دوربین باز نشد: ${e.message ?: ""}"
+                statusLabel.text = AppLang.t("دوربین باز نشد: ${e.message ?: ""}", "The camera didn't open: ${e.message ?: ""}")
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -395,7 +396,7 @@ class ArTranslateActivity : ScanBaseActivity() {
                 shownSig = sig
                 lines = found
                 overlay.setLabels(found.map { ArOverlayView.Label(it.rect, it.translation, it.outcome.found) })
-                statusLabel.text = if (found.isEmpty()) "متنی دیده نشد؛ نزدیک‌تر بگیرید و نور را بیشتر کنید." else "برای ترجمهٔ کامل با همهٔ منابع «ثابت کردن» را بزنید."
+                statusLabel.text = if (found.isEmpty()) AppLang.t("متنی دیده نشد؛ نزدیک‌تر بگیرید و نور را بیشتر کنید.", "No text was seen; move closer and add more light.") else AppLang.t("برای ترجمهٔ کامل با همهٔ منابع «ثابت کردن» را بزنید.", "For a full translation with all sources, tap “Freeze”.")
                 refreshPanel()
             }
         }
@@ -449,14 +450,14 @@ class ArTranslateActivity : ScanBaseActivity() {
         if (frozen) {
             frozen = false
             aiOutcome = null
-            freezeBtn.text = "⏸ ثابت کردن"
-            statusLabel.text = "دوربین را روی متن بگیرید…"
+            freezeBtn.text = AppLang.t("⏸ ثابت کردن", "⏸ Freeze")
+            statusLabel.text = AppLang.t("دوربین را روی متن بگیرید…", "Point the camera at text…")
             shownSig = ""; pendingSig = ""; pendingCount = 0
             return
         }
         frozen = true
-        freezeBtn.text = "▶ ادامه"
-        statusLabel.text = "ثابت شد؛ برچسب‌ها را لمس کنید تا اصلاح شوند."
+        freezeBtn.text = AppLang.t("▶ ادامه", "▶ Resume")
+        statusLabel.text = AppLang.t("ثابت شد؛ برچسب‌ها را لمس کنید تا اصلاح شوند.", "Frozen; tap the labels to correct them.")
         rerunForCurrent()
     }
 
@@ -466,7 +467,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         val snapshot = lines
         if (snapshot.isEmpty()) return
         val src = ScanPrefs.source(this, feature)
-        infoView.text = "در حال ترجمه با ${src.title}…"
+        infoView.text = AppLang.t("در حال ترجمه با ${src.title}…", "Translating with ${src.title}…")
         lifecycleScope.launch {
             val script = target.script
             val lang = langId()
@@ -486,24 +487,24 @@ class ArTranslateActivity : ScanBaseActivity() {
     private fun preciseWithAi() {
         val src = ScanPrefs.source(this, feature)
         if (!src.ai) {
-            toast("برای تشخیص دقیق، در «منبع ترجمه» هوش مصنوعی یا «همهٔ منابع» را انتخاب کنید.")
+            toast(AppLang.t("برای تشخیص دقیق، در «منبع ترجمه» هوش مصنوعی یا «همهٔ منابع» را انتخاب کنید.", "For precise detection, choose AI or “All sources” in “Translation source”."))
             return
         }
         val frame = lastFrame
-        if (frame == null) { toast("هنوز تصویری از دوربین نرسیده است."); return }
+        if (frame == null) { toast(AppLang.t("هنوز تصویری از دوربین نرسیده است.", "No image has arrived from the camera yet.")); return }
         frozen = true
-        freezeBtn.text = "▶ ادامه"
-        statusLabel.text = "هوش مصنوعی در حال خواندن تصویر…"
+        freezeBtn.text = AppLang.t("▶ ادامه", "▶ Resume")
+        statusLabel.text = AppLang.t("هوش مصنوعی در حال خواندن تصویر…", "The AI is reading the image…")
         val roi = if (target.kind == KIND_ANCIENT) roiFor(frame.width, frame.height) else null
         lifecycleScope.launch {
             val jpeg = withContext(Dispatchers.Default) { toJpeg(frame, roi, 1280) }
             val oc = SmartTranslateEngine.readImageWithAi(
-                this@ArTranslateActivity, jpeg, target.script?.title ?: "هر خط و زبان", scriptKey()
+                this@ArTranslateActivity, jpeg, target.script?.title ?: AppLang.t("هر خط و زبان", "Any script and language"), scriptKey()
             )
             aiOutcome = oc
             lines = emptyList()
             overlay.setLabels(emptyList())
-            statusLabel.text = if (oc.found) "نتیجهٔ هوش مصنوعی آماده است." else (oc.aiError ?: "هوش مصنوعی چیزی نخواند.")
+            statusLabel.text = if (oc.found) AppLang.t("نتیجهٔ هوش مصنوعی آماده است.", "The AI result is ready.") else (oc.aiError ?: AppLang.t("هوش مصنوعی چیزی نخواند.", "The AI didn't read anything."))
             refreshPanel()
         }
     }
@@ -527,7 +528,7 @@ class ArTranslateActivity : ScanBaseActivity() {
     private fun openInPhotoMode() {
         val script = target.script ?: return
         val frame = lastFrame
-        if (frame == null) { toast("هنوز تصویری از دوربین نرسیده است."); return }
+        if (frame == null) { toast(AppLang.t("هنوز تصویری از دوربین نرسیده است.", "No image has arrived from the camera yet.")); return }
         val roi = lastRoi ?: roiFor(frame.width, frame.height)
         lifecycleScope.launch {
             val f = withContext(Dispatchers.Default) {
@@ -550,7 +551,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         aiOutcome?.original ?: lines.joinToString("\n") { it.original }
 
     private fun currentTranslation(): String =
-        aiOutcome?.translation ?: lines.joinToString("\n") { it.translation.ifBlank { "؟" } }
+        aiOutcome?.translation ?: lines.joinToString("\n") { it.translation.ifBlank { AppLang.t("؟", "?") } }
 
     private fun currentWords(): List<SmartTranslateEngine.WordGloss> =
         aiOutcome?.words ?: lines.flatMap { it.outcome.words }
@@ -561,11 +562,11 @@ class ArTranslateActivity : ScanBaseActivity() {
         transView.text = if (tr.isBlank()) "" else tr
         val ai = aiOutcome
         infoView.text = when {
-            ai != null -> "منبع: هوش مصنوعی (تشخیص دقیق)"
+            ai != null -> AppLang.t("منبع: هوش مصنوعی (تشخیص دقیق)", "Source: AI (precise detection)")
             lines.isEmpty() -> ""
             else -> {
-                val origins = lines.map { it.outcome.origin.fa }.distinct().joinToString("، ")
-                "منبع: $origins"
+                val origins = lines.map { it.outcome.origin.fa }.distinct().joinToString(AppLang.t("، ", ", "))
+                AppLang.t("منبع: $origins", "Source: $origins")
             }
         }
     }
@@ -576,27 +577,27 @@ class ArTranslateActivity : ScanBaseActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), 0)
         }
-        val o = input("متن اصلی (درست)").apply { setText(l.original) }
-        val t = input("ترجمهٔ درست").apply { setText(l.translation) }
-        box.addView(label("اگر متن اشتباه خوانده شده یا ترجمه درست نیست، اصلاح کنید؛ دفعهٔ بعد خودکار اعمال می‌شود.", 12f, secondary = true))
+        val o = input(AppLang.t("متن اصلی (درست)", "Original text (correct)")).apply { setText(l.original) }
+        val t = input(AppLang.t("ترجمهٔ درست", "Correct translation")).apply { setText(l.translation) }
+        box.addView(label(AppLang.t("اگر متن اشتباه خوانده شده یا ترجمه درست نیست، اصلاح کنید؛ دفعهٔ بعد خودکار اعمال می‌شود.", "If the text was misread or the translation isn't right, correct it; next time it's applied automatically."), 12f, secondary = true))
         box.addView(o, lp(8))
         box.addView(t, lp(8))
         // کیبورد اپلیکیشن / کیبورد گوشی و گزینهٔ فونت گوشی؛ اطلاعات خط بالای کیبورد اپلیکیشن
         val dialogView = KeyboardDialogs.wrap(this, box, listOf(o, t), target.script?.title, listOf(o))
         AlertDialog.Builder(this)
-            .setTitle("اصلاح و یادگیری")
+            .setTitle(AppLang.t("اصلاح و یادگیری", "Correct and learn"))
             .setView(dialogView)
-            .setPositiveButton("ثبت") { _, _ ->
+            .setPositiveButton(AppLang.t("ثبت", "Save")) { _, _ ->
                 val newO = o.text.toString().trim()
                 val newT = t.text.toString().trim()
                 if (newO.isNotEmpty() && newO != l.original) TranslationMemory.learnOcrFix(this, l.original, newO)
                 if (newO.isNotEmpty() && newT.isNotEmpty()) TranslationMemory.correct(this, scriptKey(), newO, newT)
                 SmartTranslateEngine.invalidate()
-                toast("یاد گرفته شد.")
+                toast(AppLang.t("یاد گرفته شد.", "Learned."))
                 shownSig = ""; pendingSig = ""; pendingCount = 0
                 if (frozen) rerunForCurrent()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

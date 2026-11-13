@@ -16,6 +16,7 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
+import com.example.persianfontkeyboard.AppLang
 
 /** واژه‌ای که ارسال عمومی‌اش به‌خاطر نبود اینترنت در صف مانده است. failed خالی = هنوز در صف. */
 data class QueuedWord(
@@ -64,7 +65,7 @@ object SyncQueue {
 
     @Synchronized
     fun markFailed(c: Context, wordId: String, reason: String) {
-        save(c, list(c).map { if (it.word.id == wordId) it.copy(failed = reason.ifBlank { "نامشخص" }) else it })
+        save(c, list(c).map { if (it.word.id == wordId) it.copy(failed = reason.ifBlank { AppLang.t("نامشخص", "Unknown") }) else it })
     }
 
     @Synchronized
@@ -130,7 +131,7 @@ class DictionarySyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx,
             }
         }
         if (sent > 0 && DictionaryNotifications.isEnabled(c)) {
-            DictionaryNotifications.notify(c, 7110, "ارسال واژه‌ها انجام شد", "$sent واژه از صف ارسال، برای بررسی فرستاده شد.")
+            DictionaryNotifications.notify(c, 7110, AppLang.t("ارسال واژه‌ها انجام شد", "Sending words finished"), AppLang.t("$sent واژه از صف ارسال، برای بررسی فرستاده شد.", "$sent words from the sending queue were sent for review."))
         }
         return if (retry) Result.retry() else Result.success()
     }

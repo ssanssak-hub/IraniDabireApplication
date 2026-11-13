@@ -37,15 +37,15 @@ class AlphabetTableActivity : AppCompatActivity() {
         const val EXTRA_START_SEARCH = "start_search"
 
         /** قانون واکه‌ها در پارسی باستان؛ هم در صفحه و هم در PDF می‌آید. */
-        const val OLD_PERSIAN_RULES = "قانون واکه‌ها در پارسی باستان: a کوتاه معمولاً در نشانهٔ همخوان نهفته است؛ بنابراین k معمولاً ka خوانده می‌شود و برای ka نشانهٔ جداگانهٔ a نمی‌آید. واکه‌های مستقل a، i و u نشانه‌های جدا دارند. تنها برخی همخوان‌ها نشانه‌های ویژهٔ i یا u دارند (مانند di/du، ji، mi/mu، vi، ku، gu، tu، nu و ru). در بقیهٔ موارد، i یا u پس از همخوان با نشانهٔ واکهٔ جدا نوشته می‌شود. u واکه است و با v همخوان یکی نیست؛ w، e و o در این آوانویسی نشانهٔ مستقل پارسی باستان ندارند. این توضیح قاعده‌ای آموزشی است؛ املای واژه‌های تاریخی باید جداگانه بررسی شود. نکته اگر حرف 𐏃  پیش از حرف 𐎢 بکار برود حرف 𐏃 حذف می‌شود . برای حروف صامت که دارای حرف مصوت ویژه هستند ابتدا حرف را ساده بنویسید سپس مصوت رو بنویسید اگر پس از حرف مصوت بخواهید دوباره همان مصوت را بنویسید باید دوبار آن را بنویسید یا از حالت bar استفاده کنید. برای مثال برای نوشتن نام کوروش دو شکل کلی نوشتار دارد: kuuuruuush /kuūruūsh / kuuuruuuš /kuūruūš. حالت بار با تکرار مصوت های خط میخی پارسی باستان: ā=aa, ī=ii, ū=uu"
+        const val OLD_PERSIAN_RULES = AppLang.t("قانون واکه‌ها در پارسی باستان: a کوتاه معمولاً در نشانهٔ همخوان نهفته است؛ بنابراین k معمولاً ka خوانده می‌شود و برای ka نشانهٔ جداگانهٔ a نمی‌آید. واکه‌های مستقل a، i و u نشانه‌های جدا دارند. تنها برخی همخوان‌ها نشانه‌های ویژهٔ i یا u دارند (مانند di/du، ji، mi/mu، vi، ku، gu، tu، nu و ru). در بقیهٔ موارد، i یا u پس از همخوان با نشانهٔ واکهٔ جدا نوشته می‌شود. u واکه است و با v همخوان یکی نیست؛ w، e و o در این آوانویسی نشانهٔ مستقل پارسی باستان ندارند. این توضیح قاعده‌ای آموزشی است؛ املای واژه‌های تاریخی باید جداگانه بررسی شود. نکته اگر حرف 𐏃  پیش از حرف 𐎢 بکار برود حرف 𐏃 حذف می‌شود . برای حروف صامت که دارای حرف مصوت ویژه هستند ابتدا حرف را ساده بنویسید سپس مصوت رو بنویسید اگر پس از حرف مصوت بخواهید دوباره همان مصوت را بنویسید باید دوبار آن را بنویسید یا از حالت bar استفاده کنید. برای مثال برای نوشتن نام کوروش دو شکل کلی نوشتار دارد: kuuuruuush /kuūruūsh / kuuuruuuš /kuūruūš. حالت بار با تکرار مصوت های خط میخی پارسی باستان: ā=aa, ī=ii, ū=uu", "Vowel rule in Old Persian: a short a is usually inherent in the consonant sign; so k is usually read as ka and no separate sign for a comes with ka. The independent vowels a, i and u have separate signs. Only some consonants have special i or u signs (such as di/du, ji, mi/mu, vi, ku, gu, tu, nu and ru). In the other cases, i or u after a consonant is written with a separate vowel sign. u is a vowel and isn't the same as the consonant v; w, e and o have no independent Old Persian sign in this transcription. This explanation is a learning rule; the spelling of historical words must be checked separately. Note: if the letter 𐏃 comes before the letter 𐎢, the letter 𐏃 is dropped. For consonants that have a special vowel sign, first write the plain consonant and then the vowel; if after a vowel you want the same vowel again, write it twice or use the bar mode. For example, the name Cyrus has two general spellings: kuuuruuush / kuūruūsh / kuuuruuuš / kuūruūš. Bar mode repeats the vowels of Old Persian cuneiform: ā=aa, ī=ii, ū=uu")
 
         /** راهنمای پهلوی کتابی؛ هم در صفحه و هم در PDF می‌آید. */
-        const val BOOK_PAHLAVI_GUIDE = "راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و نشانه‌های ترکیبی عبری ساخته شده‌اند و چون این بلوک ذاتاً راست‌به‌چپ است، متن از راست به چپ نمایش داده می‌شود. نشانهٔ U+05C7 از آنِ خط عبری است و در این جدول نیست. ستون‌های «لاتین» و «فارسی» کاربرد حرف را نشان می‌دهند و ستون «توضیح» نام حرف و اینکه در تبدیل متن به کار می‌رود یا نه. تبدیل متن فقط از حرف‌های «✓ در تبدیل» استفاده می‌کند؛ از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود. حرف‌های ساخته‌شده (بخش «حرف‌های ساخته‌شده»: ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) هر کدام از یک حرف + یک نشانه ساخته شده‌اند (د یک نویسهٔ یگانه است). در «تبدیل متن»، وقتی دبیرهٔ مقصد پهلوی کتابی است، گزینهٔ «استفاده از حروف ساخته‌شده» هست: اگر خاموش باشد (پیش‌فرض) این حروف با حرف هم‌ریخت اصلی‌شان نوشته می‌شوند (مثلاً گ و د و ج و ی با گیمل نو، خ و ه و ح با الف، ژ و ذ با زَین، ف با پِ)؛ اگر روشن باشد، همین حرف‌های ساخته‌شدهٔ جدول به‌جایشان می‌آید. در لاتین با گزینهٔ روشن: y/i = ی، g = گ، kh/x = خ، zh/ž = ژ، th/dh/ð = ذ، h = ه ح، d = د، j = ج، f = ف. حرف ساخته‌شدهٔ دستی (ק + מ) و نشانه‌های دستی در تبدیل خودکار نمی‌آیند و برای نمایش و تایپ دستی‌اند. در لاتین، نویسه‌های ' و ´ و ` معادل حرف ה (واو، U+05D4) هستند و در تبدیل متن به همین حرف می‌روند (پیش‌تر ' با الف نوشته می‌شد؛ برای الف از ʾ یا ’ استفاده کنید). با لمس هر سطر، همان نویسه یا دنبالهٔ نویسه‌ها کپی می‌شود (نشانه‌های دستی بدون دایرهٔ نقطه‌چین کپی می‌شوند). این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند و پیوستگی خودکار ندارند."
+        const val BOOK_PAHLAVI_GUIDE = AppLang.t("راهنمای پهلوی کتابی: نشانه‌ها روی جای حرف‌های عبری (U+05C6 و U+05D0 تا U+05F2) و نشانه‌های ترکیبی عبری ساخته شده‌اند و چون این بلوک ذاتاً راست‌به‌چپ است، متن از راست به چپ نمایش داده می‌شود. نشانهٔ U+05C7 از آنِ خط عبری است و در این جدول نیست. ستون‌های «لاتین» و «فارسی» کاربرد حرف را نشان می‌دهند و ستون «توضیح» نام حرف و اینکه در تبدیل متن به کار می‌رود یا نه. تبدیل متن فقط از حرف‌های «✓ در تبدیل» استفاده می‌کند؛ از نشانه‌های هم‌شکل فقط نخستین به کار می‌رود. حرف‌های ساخته‌شده (بخش «حرف‌های ساخته‌شده»: ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) هر کدام از یک حرف + یک نشانه ساخته شده‌اند (د یک نویسهٔ یگانه است). در «تبدیل متن»، وقتی دبیرهٔ مقصد پهلوی کتابی است، گزینهٔ «استفاده از حروف ساخته‌شده» هست: اگر خاموش باشد (پیش‌فرض) این حروف با حرف هم‌ریخت اصلی‌شان نوشته می‌شوند (مثلاً گ و د و ج و ی با گیمل نو، خ و ه و ح با الف، ژ و ذ با زَین، ف با پِ)؛ اگر روشن باشد، همین حرف‌های ساخته‌شدهٔ جدول به‌جایشان می‌آید. در لاتین با گزینهٔ روشن: y/i = ی، g = گ، kh/x = خ، zh/ž = ژ، th/dh/ð = ذ، h = ه ح، d = د، j = ج، f = ف. حرف ساخته‌شدهٔ دستی (ק + מ) و نشانه‌های دستی در تبدیل خودکار نمی‌آیند و برای نمایش و تایپ دستی‌اند. در لاتین، نویسه‌های ' و ´ و ` معادل حرف ה (واو، U+05D4) هستند و در تبدیل متن به همین حرف می‌روند (پیش‌تر ' با الف نوشته می‌شد؛ برای الف از ʾ یا ’ استفاده کنید). با لمس هر سطر، همان نویسه یا دنبالهٔ نویسه‌ها کپی می‌شود (نشانه‌های دستی بدون دایرهٔ نقطه‌چین کپی می‌شوند). این دبیره دستورمند نیست؛ نشانه‌ها جدا از هم دیده می‌شوند و پیوستگی خودکار ندارند.", "Book Pahlavi guide: the signs are built on the places of Hebrew letters (U+05C6 and U+05D0 to U+05F2) and Hebrew combining marks, and because this block is inherently right-to-left, the text is shown right to left. The sign U+05C7 belongs to the Hebrew script and isn't in this table. The “Latin” and “Persian” columns show how the letter is used, and the “Description” column gives the letter's name and whether it's used in text conversion. Text conversion only uses the letters marked “✓ in conversion”; of look-alike signs only the first is used. The constructed letters (the “Constructed letters” section: ی، گ، خ، ژ، ذ، ه، ح، د، ج، ف) are each built from one letter + one mark (د is a single character). In “Convert text”, when the target script is Book Pahlavi, there's the option “Use constructed letters”: when it's off (default) these letters are written with their original homograph letter (for example گ and د and ج and ی with the new Gimel, خ and ه and ح with Alef, ژ and ذ with Zayin, ف with Pe); when it's on, the constructed letters of the table come in their place. In Latin with the option on: y/i = ی, g = گ, kh/x = خ, zh/ž = ژ, th/dh/ð = ذ, h = ه ح, d = د, j = ج, f = ف. The manually constructed letter (ק + מ) and manual signs don't appear in automatic conversion and are for display and manual typing. In Latin, the characters ' and ´ and ` are equivalent to the letter ה (Waw, U+05D4) and go to this letter in text conversion (previously ' was written with Alef; for Alef use ʾ or ’). Tapping any row copies that character or sequence of characters (manual signs are copied without the dotted circle). This script isn't a grammatical one; the signs are seen separately and have no automatic joining.")
 
         /** عنوان ستون معادل دبیره ایرانی در جدول دبیره‌های دیگر. */
         const val IRAN_COLUMN_TITLE = "دبیره ایرانی"
 
-        const val COMMON_BOTTOM_NOTE = "معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. ستون «دبیره ایرانی» معادل هر نشانه را با دبیره ایرانی (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد و در پارسی باستان و اوستایی برای هر نشانه فقط یک کاراکتر دارد. در این ستون ā برابر «آ» است (کاراکتر a دبیره ایرانی)؛ اما در تبدیل متن لاتین به دبیره ایرانی ā برابر اَ کشیده (@) است. با لمس هر سطر، نشانه کپی می‌شود."
+        const val COMMON_BOTTOM_NOTE = AppLang.t("معادل فارسی تقریبی است و برای یادگیری و نمایش ساخته شده؛ آوانویسی دقیق تاریخی نیست. ستون «دبیره ایرانی» معادل هر نشانه را با دبیره ایرانی (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد و در پارسی باستان و اوستایی برای هر نشانه فقط یک کاراکتر دارد. در این ستون ā برابر «آ» است (کاراکتر a دبیره ایرانی)؛ اما در تبدیل متن لاتین به دبیره ایرانی ā برابر اَ کشیده (@) است. با لمس هر سطر، نشانه کپی می‌شود.", "The Persian equivalent is approximate and made for learning and display; it isn't an exact historical transcription. The “Iranian script” column shows the equivalent of each sign in Iranian script (the app's default font) and has only one character per sign in Old Persian and Avestan. In this column ā equals “آ” (the a character of Iranian script); but in converting Latin text to Iranian script, ā equals long a (@). Tapping any row copies the sign.")
     }
 
     private lateinit var content: LinearLayout
@@ -76,7 +76,7 @@ class AlphabetTableActivity : AppCompatActivity() {
     private val glyphMatchLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri == null) return@registerForActivityResult
-            Toast.makeText(this, "در حال مقایسه با جدول حروف…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("در حال مقایسه با جدول حروف…", "Comparing with the letter table…"), Toast.LENGTH_SHORT).show()
             val tf = glyphTypeface
             val script = currentScript
             val appCtx = applicationContext
@@ -117,13 +117,13 @@ class AlphabetTableActivity : AppCompatActivity() {
         val back = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setBackgroundResource(android.R.color.transparent)
-            contentDescription = "بازگشت"
+            contentDescription = AppLang.t("بازگشت", "Back")
             setOnClickListener { finish() }
         }
         bar.addView(back, LinearLayout.LayoutParams(dp(34), dp(34)))
         bar.addView(
             TextView(this).apply {
-                text = "جدول آموزشی دبیره‌ها"
+                text = AppLang.t("جدول آموزشی دبیره‌ها", "Script learning table")
                 MainMenuApply.keepColor(this)
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
@@ -140,26 +140,26 @@ class AlphabetTableActivity : AppCompatActivity() {
                 textSize = 11f
                 setTypeface(Typeface.DEFAULT_BOLD)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
-                contentDescription = "خروجی PDF از جدول این دبیره"
+                contentDescription = AppLang.t("خروجی PDF از جدول این دبیره", "PDF output of this script's table")
                 setOnClickListener { exportCurrentScriptPdf() }
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         bar.addView(
             TextView(this).apply {
-                text = "عکس→نویسه"
+                text = AppLang.t("عکس→نویسه", "Photo→character")
                 MainMenuApply.keepColor(this)
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 11f
                 setPadding(dp(8), dp(6), dp(8), dp(6))
                 setOnClickListener {
                     AlertDialog.Builder(this@AlphabetTableActivity)
-                        .setTitle("تشخیص نویسه از عکس")
-                        .setMessage("عکس واضح از یک نویسه بگیرید یا از گالری انتخاب کنید. مقایسه با جدول دبیرهٔ فعلی انجام می‌شود (تشخیص تقریبی است).")
-                        .setPositiveButton("انتخاب عکس") { _, _ ->
+                        .setTitle(AppLang.t("تشخیص نویسه از عکس", "Recognize a character from a photo"))
+                        .setMessage(AppLang.t("عکس واضح از یک نویسه بگیرید یا از گالری انتخاب کنید. مقایسه با جدول دبیرهٔ فعلی انجام می‌شود (تشخیص تقریبی است).", "Take a clear photo of one character or choose it from the gallery. It's compared with the current script's table (recognition is approximate)."))
+                        .setPositiveButton(AppLang.t("انتخاب عکس", "Choose photo")) { _, _ ->
                             glyphMatchLauncher.launch("image/*")
                         }
-                        .setNegativeButton("انصراف", null)
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                         .show()
                 }
             },
@@ -167,13 +167,13 @@ class AlphabetTableActivity : AppCompatActivity() {
         )
         bar.addView(
             TextView(this).apply {
-                text = "ستون‌ها"
+                text = AppLang.t("ستون‌ها", "Columns")
                 MainMenuApply.keepColor(this)
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 11f
                 setTypeface(Typeface.DEFAULT_BOLD)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
-                contentDescription = "تنظیم اندازهٔ ستون‌های جدول"
+                contentDescription = AppLang.t("تنظیم اندازهٔ ستون‌های جدول", "Adjust the table's column sizes")
                 setOnClickListener { showColumnWidthDialog() }
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -181,13 +181,13 @@ class AlphabetTableActivity : AppCompatActivity() {
         // فایل‌های PDF ذخیره‌شده (کتاب‌های ایمپورت‌شده و دانلودشده) در کتابخانهٔ برنامه
         bar.addView(
             TextView(this).apply {
-                text = "فایل‌های PDF"
+                text = AppLang.t("فایل‌های PDF", "PDF files")
                 MainMenuApply.keepColor(this)
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 11f
                 setTypeface(Typeface.DEFAULT_BOLD)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
-                contentDescription = "باز کردن فایل‌های PDF ذخیره‌شده"
+                contentDescription = AppLang.t("باز کردن فایل‌های PDF ذخیره‌شده", "Open saved PDF files")
                 setOnClickListener {
                     startActivity(
                         com.example.persianfontkeyboard.library.presentation.LibraryActivity.intent(
@@ -214,8 +214,8 @@ class AlphabetTableActivity : AppCompatActivity() {
 
         // جست‌وجو در همهٔ دبیره‌ها (حرف لاتین یا فارسی، نام نشانه، یا خودِ نشانه) و واژگان
         searchBox = android.widget.EditText(this).apply {
-            hint = "جست‌وجو در همهٔ دبیره‌ها: ش، sh، alef، یا خود نشانه"
-            textDirection = View.TEXT_DIRECTION_RTL
+            hint = AppLang.t("جست‌وجو در همهٔ دبیره‌ها: ش، sh، alef، یا خود نشانه", "Search all scripts: ش, sh, alef, or the sign itself")
+            textDirection = AppLang.textDirection
             textSize = 13f
             setSingleLine(true)
             setTextColor(userTextColor())
@@ -293,7 +293,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                     setTextColor(userTextColor())
                     textSize = 12f
                     setTypeface(Typeface.DEFAULT_BOLD)
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(8), dp(12), dp(8), dp(4))
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -314,7 +314,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         if (ql.length >= 2) {
             for (script in AncientScript.values()) {
                 for (w in CommonWords.forScript(script)) {
-                    if (w.latin.lowercase().contains(ql) || w.meaning.contains(q)) words.add(w)
+                    if (w.latin.lowercase().contains(ql) || (w.meaning.contains(q) || w.localMeaning.contains(q))) words.add(w)
                     if (words.size >= 30) break
                 }
                 if (words.size >= 30) break
@@ -324,11 +324,11 @@ class AlphabetTableActivity : AppCompatActivity() {
             total += words.size
             content.addView(
                 TextView(this).apply {
-                    text = "واژگان کاربردی"
+                    text = AppLang.t("واژگان کاربردی", "Useful words")
                     setTextColor(userTextColor())
                     textSize = 12f
                     setTypeface(Typeface.DEFAULT_BOLD)
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(8), dp(12), dp(8), dp(4))
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -337,7 +337,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 val glyph = w.converted()
                 content.addView(
                     buildRow(
-                        glyph, w.latin, w.meaning, w.script.title, header = false, cp = glyph,
+                        glyph, w.latin, w.localMeaning, w.script.title, header = false, cp = glyph,
                         iran = IraniDabireh.equivalentFor(w.latin)
                     )
                 )
@@ -347,10 +347,10 @@ class AlphabetTableActivity : AppCompatActivity() {
         if (total == 0) {
             content.addView(
                 TextView(this).apply {
-                    text = "چیزی پیدا نشد. یک حرف (مثل ش یا sh)، نام نشانه (مثل alef) یا خود نشانه را امتحان کنید."
+                    text = AppLang.t("چیزی پیدا نشد. یک حرف (مثل ش یا sh)، نام نشانه (مثل alef) یا خود نشانه را امتحان کنید.", "Nothing found. Try a letter (like ش or sh), a sign name (like alef) or the sign itself.")
                     setTextColor(userTextColor())
                     textSize = 12.5f
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(8), dp(16), dp(8), 0)
                 }
             )
@@ -369,7 +369,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 setTextColor(userTextColor())
                 textSize = 12f
                 setLineSpacing(0f, 1.25f)
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(dp(8), dp(8), dp(8), dp(10))
                 setBackgroundColor(color(R.attr.appSurface))
             },
@@ -383,7 +383,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                     text = IraniDabireh.BOTTOM_NOTE
                     setTextColor(userTextColor())
                     textSize = 10f
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(8), dp(12), dp(8), 0)
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -394,7 +394,7 @@ class AlphabetTableActivity : AppCompatActivity() {
 
         // سرستون‌ها
         content.addView(
-            buildRow("نشانه", "لاتین", "فارسی (تقریبی)", "توضیح", header = true, cp = null, iran = IRAN_COLUMN_TITLE)
+            buildRow(AppLang.t("نشانه", "Sign"), AppLang.t("لاتین", "Latin"), AppLang.t("فارسی (تقریبی)", "Persian (approx.)"), AppLang.t("توضیح", "Description"), header = true, cp = null, iran = IRAN_COLUMN_TITLE)
         )
 
         for (entry in ScriptConverter.alphabet(script)) {
@@ -405,7 +405,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                         setTextColor(userTextColor())
                         textSize = 12f
                         setTypeface(Typeface.DEFAULT_BOLD)
-                        textDirection = View.TEXT_DIRECTION_RTL
+                        textDirection = AppLang.textDirection
                         setPadding(dp(8), dp(12), dp(8), dp(4))
                     },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -433,7 +433,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                     setTextColor(userTextColor())
                     textSize = 12f
                     setLineSpacing(0f, 1.2f)
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(10), dp(12), dp(10), dp(10))
                     setBackgroundColor(color(R.attr.appSurface))
                 },
@@ -450,7 +450,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                     setTextColor(userTextColor())
                     textSize = 12f
                     setLineSpacing(0f, 1.2f)
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(10), dp(12), dp(10), dp(10))
                     setBackgroundColor(color(R.attr.appSurface))
                 },
@@ -465,7 +465,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 text = COMMON_BOTTOM_NOTE
                 setTextColor(userTextColor())
                 textSize = 10f
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(dp(8), dp(12), dp(8), 0)
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -486,7 +486,7 @@ class AlphabetTableActivity : AppCompatActivity() {
     /** ضریب پهنای یک ستون (۰٫۴ تا ۳)؛ پیش‌فرض ۱. */
     private fun colMult(title: String): Float = colPrefs.getFloat("w|$title", 1f).coerceIn(0.4f, 3f)
 
-    private val otherHeaders = listOf("نشانه", IRAN_COLUMN_TITLE, "لاتین", "فارسی (تقریبی)", "توضیح")
+    private val otherHeaders = listOf(AppLang.t("نشانه", "Sign"), IRAN_COLUMN_TITLE, AppLang.t("لاتین", "Latin"), AppLang.t("فارسی (تقریبی)", "Persian (approx.)"), AppLang.t("توضیح", "Description"))
     private val otherWeights = listOf(0.9f, 0.9f, 1.1f, 1.2f, 1.4f)
 
     /** عنوان ستون‌های جدولی که الان نشان داده می‌شود. */
@@ -500,13 +500,13 @@ class AlphabetTableActivity : AppCompatActivity() {
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
         box.addView(TextView(this).apply {
-            text = "پهنای هر ستون را جدا تنظیم کنید. اندازه‌ها برای همهٔ جدول‌ها و خروجی PDF اعمال و ذخیره می‌شود."
+            text = AppLang.t("پهنای هر ستون را جدا تنظیم کنید. اندازه‌ها برای همهٔ جدول‌ها و خروجی PDF اعمال و ذخیره می‌شود.", "Set the width of each column separately. The sizes apply to all tables and PDF output and are saved.")
             textSize = 11f
         })
         for (title in titles) {
             val pct0 = (colMult(title) * 100).toInt()
             val label = TextView(this).apply {
-                text = "$title: ${PersianDigits.toPersian(pct0.toString())}٪"
+                text = AppLang.t("$title: ${TehranTime.faDigits(pct0.toString())}٪", "$title: ${TehranTime.faDigits(pct0.toString())}%")
                 textSize = 13f
                 setPadding(0, dp(10), 0, dp(2))
             }
@@ -515,7 +515,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 progress = (pct0 - 40).coerceIn(0, 260)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                        label.text = "$title: ${PersianDigits.toPersian((p + 40).toString())}٪"
+                        label.text = AppLang.t("$title: ${TehranTime.faDigits((p + 40).toString())}٪", "$title: ${TehranTime.faDigits((p + 40).toString())}%")
                     }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
                     override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -527,10 +527,10 @@ class AlphabetTableActivity : AppCompatActivity() {
             box.addView(label)
             box.addView(bar)
         }
-        AlertDialog.Builder(this).setTitle("اندازهٔ ستون‌ها")
+        AlertDialog.Builder(this).setTitle(AppLang.t("اندازهٔ ستون‌ها", "Column sizes"))
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("تمام", null)
-            .setNeutralButton("بازنشانی") { _, _ ->
+            .setPositiveButton(AppLang.t("تمام", "Done"), null)
+            .setNeutralButton(AppLang.t("بازنشانی", "Reset")) { _, _ ->
                 val e = colPrefs.edit()
                 titles.forEach { e.remove("w|$it") }
                 e.apply()
@@ -540,7 +540,7 @@ class AlphabetTableActivity : AppCompatActivity() {
     }
 
     private val iraniWeights = listOf(0.8f, 0.8f, 1.2f, 1.2f, 1.7f, 1.0f)
-    private val iraniHeaders = listOf("کاراکتر", "نمایشگر", "معادل لاتین", "معادل عربی", "توضیح", "نام کاراکتر")
+    private val iraniHeaders = listOf(AppLang.t("کاراکتر", "Character"), AppLang.t("نمایشگر", "Display"), AppLang.t("معادل لاتین", "Latin equivalent"), AppLang.t("معادل عربی", "Arabic equivalent"), AppLang.t("توضیح", "Description"), AppLang.t("نام کاراکتر", "Character name"))
 
     private fun addIraniTable() {
         content.addView(buildIraniRow(iraniHeaders, header = true, copy = null))
@@ -552,7 +552,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                         setTextColor(userTextColor())
                         textSize = 12f
                         setTypeface(Typeface.DEFAULT_BOLD)
-                        textDirection = View.TEXT_DIRECTION_RTL
+                        textDirection = AppLang.textDirection
                         setPadding(dp(8), dp(12), dp(8), dp(4))
                     },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -602,7 +602,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             row.setOnClickListener {
                 val clip = ClipData.newPlainText("dabireh", copy)
                 (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-                Toast.makeText(this, "کاراکتر کپی شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("کاراکتر کپی شد", "Character copied"), Toast.LENGTH_SHORT).show()
             }
         }
         return row
@@ -653,7 +653,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         return TablePdfExporter.Spec(
             title = script.title,
             intro = script.history,
-            headers = listOf("نشانه", IRAN_COLUMN_TITLE, "لاتین", "فارسی (تقریبی)", "توضیح"),
+            headers = listOf(AppLang.t("نشانه", "Sign"), IRAN_COLUMN_TITLE, AppLang.t("لاتین", "Latin"), AppLang.t("فارسی (تقریبی)", "Persian (approx.)"), AppLang.t("توضیح", "Description")),
             weights = otherWeights.mapIndexed { i, w -> w * colMult(otherHeaders[i]) },
             // ستون‌های ۰ (نشانه) و ۱ (دبیره ایرانی) با فونت پیش‌فرض اپلیکیشن کشیده می‌شوند
             glyphColumns = setOf(0, 1),
@@ -670,7 +670,7 @@ class AlphabetTableActivity : AppCompatActivity() {
         val appCtx = applicationContext
         val glyphTf = glyphTypeface
         val dir = getExternalFilesDir(null) ?: filesDir
-        Toast.makeText(this, "در حال ساخت PDF…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("در حال ساخت PDF…", "Creating the PDF…"), Toast.LENGTH_SHORT).show()
         Thread {
             try {
                 if (!dir.exists()) dir.mkdirs()
@@ -681,7 +681,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 runOnUiThread { if (!isFinishing) com.example.persianfontkeyboard.print.PrintHelper.showShareOrPrint(this, file) { sharePdf(file) } }
             } catch (e: Exception) {
                 runOnUiThread {
-                    if (!isFinishing) Toast.makeText(this, "ساخت PDF ناموفق بود", Toast.LENGTH_LONG).show()
+                    if (!isFinishing) Toast.makeText(this, AppLang.t("ساخت PDF ناموفق بود", "Creating the PDF failed"), Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -694,7 +694,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(send, "ارسال یا ذخیره PDF"))
+        startActivity(Intent.createChooser(send, AppLang.t("ارسال یا ذخیره PDF", "Send or save PDF")))
     }
 
     private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =
@@ -752,7 +752,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             row.setOnClickListener {
                 val clip = ClipData.newPlainText("dabireh", cp)
                 (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-                Toast.makeText(this, "نشانه کپی شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("نشانه کپی شد", "Sign copied"), Toast.LENGTH_SHORT).show()
             }
         }
         return row
@@ -764,7 +764,7 @@ class AlphabetTableActivity : AppCompatActivity() {
      */
     private fun showGlyphMatches(matches: List<GlyphPhotoMatcher.Match>) {
         if (matches.isEmpty()) {
-            Toast.makeText(this, "نتیجه‌ای پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("نتیجه‌ای پیدا نشد", "No result found"), Toast.LENGTH_SHORT).show()
             return
         }
         val appGlyphFont = glyphTypeface
@@ -807,16 +807,16 @@ class AlphabetTableActivity : AppCompatActivity() {
                         text = "${m.entry.latin} / ${m.entry.persian}"
                         typeface = Typeface.DEFAULT
                         textSize = 15f
-                        textDirection = View.TEXT_DIRECTION_RTL
+                        textDirection = AppLang.textDirection
                         setTextColor(primary)
                     }
                 )
                 info.addView(
                     TextView(ctx).apply {
-                        text = "(${pct}٪) — ${m.script.title}"
+                        text = AppLang.t("(${pct}٪) — ${m.script.title}", "(${pct}%) — ${m.script.title}")
                         typeface = Typeface.DEFAULT
                         textSize = 11f
-                        textDirection = View.TEXT_DIRECTION_RTL
+                        textDirection = AppLang.textDirection
                         setTextColor(secondary)
                     }
                 )
@@ -825,14 +825,14 @@ class AlphabetTableActivity : AppCompatActivity() {
             }
         }
         AlertDialog.Builder(this)
-            .setTitle("نزدیک‌ترین نویسه‌ها")
+            .setTitle(AppLang.t("نزدیک‌ترین نویسه‌ها", "Closest characters"))
             .setAdapter(adapter) { _, which ->
                 val m = matches[which]
                 val clip = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clip.setPrimaryClip(ClipData.newPlainText("glyph", m.entry.text))
-                Toast.makeText(this, "کپی شد: ${m.entry.display}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("کپی شد: ${m.entry.display}", "Copied: ${m.entry.display}"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 

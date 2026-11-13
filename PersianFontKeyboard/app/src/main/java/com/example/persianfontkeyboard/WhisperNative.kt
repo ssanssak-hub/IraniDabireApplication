@@ -45,9 +45,9 @@ class WhisperEngine(private val modelPath: String) {
     class WhisperException(message: String) : Exception(message)
 
     fun load() {
-        if (!WhisperNative.available) throw WhisperException("Whisper روی این دستگاه پشتیبانی نمی‌شود (فقط گوشی‌های ۶۴بیتی ARM)")
+        if (!WhisperNative.available) throw WhisperException(AppLang.t("Whisper روی این دستگاه پشتیبانی نمی‌شود (فقط گوشی‌های ۶۴بیتی ARM)", "Whisper isn't supported on this device (only 64-bit ARM phones)"))
         handle = native.nInit(modelPath)
-        if (handle == 0L) throw WhisperException("بارگذاری مدل Whisper ناموفق بود (مدل خراب است یا حافظه کم است)")
+        if (handle == 0L) throw WhisperException(AppLang.t("بارگذاری مدل Whisper ناموفق بود (مدل خراب است یا حافظه کم است)", "Loading the Whisper model failed (the model is corrupt or memory is low)"))
     }
 
     fun abort() {
@@ -97,7 +97,7 @@ class WhisperEngine(private val modelPath: String) {
                 val bytes = native.nTranscribe(handle, samples, language, threads, beam, prompt, callback)
                 if (bytes == null) {
                     if (cancelled()) break
-                    throw WhisperException("پردازش Whisper ناموفق بود")
+                    throw WhisperException(AppLang.t("پردازش Whisper ناموفق بود", "Whisper processing failed"))
                 }
                 parse(String(bytes, Charsets.UTF_8), offsetSec, segs)
                 pos = end

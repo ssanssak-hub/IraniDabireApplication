@@ -37,16 +37,16 @@ object FreeDesignPens3DUltra {
 
     val specs: List<Spec> = listOf(
         // ---- نوشتاری: باریک، پیوسته و خوانا
-        sp("w_chrome", "سیم کروم آینه‌ای · نوشتاری", 0xFF90A4AE, 0xFFFFFFFF, S_WIRE, 0),
-        sp("w_neon", "نئون شیشه‌ای · نوشتاری", 0xFF00E5FF, 0xFFFFFFFF, S_WIRE, 1),
-        sp("w_gold_rope", "طناب زرین · نوشتاری", 0xFFFFC107, 0xFFFFF59D, S_WIRE, 2),
-        sp("w_pearl", "رشتهٔ مروارید · نوشتاری", 0xFFF3E5E0, 0xFFB39DDB, S_WIRE, 3),
-        sp("w_holo", "رشتهٔ هولوگرافیک · نوشتاری", 0xFFB388FF, 0xFFFFFFFF, S_WIRE, 4),
+        sp("w_chrome", AppLang.t("سیم کروم آینه‌ای · نوشتاری", "Mirror chrome wire · writing"), 0xFF90A4AE, 0xFFFFFFFF, S_WIRE, 0),
+        sp("w_neon", AppLang.t("نئون شیشه‌ای · نوشتاری", "Glass neon · writing"), 0xFF00E5FF, 0xFFFFFFFF, S_WIRE, 1),
+        sp("w_gold_rope", AppLang.t("طناب زرین · نوشتاری", "Golden rope · writing"), 0xFFFFC107, 0xFFFFF59D, S_WIRE, 2),
+        sp("w_pearl", AppLang.t("رشتهٔ مروارید · نوشتاری", "String of pearls · writing"), 0xFFF3E5E0, 0xFFB39DDB, S_WIRE, 3),
+        sp("w_holo", AppLang.t("رشتهٔ هولوگرافیک · نوشتاری", "Holographic string · writing"), 0xFFB388FF, 0xFFFFFFFF, S_WIRE, 4),
         // ---- نمایشی: برای تزیین و طراحی
-        sp("s_holo_cube", "مکعب هولوگرامی", 0xFF00E5FF, 0xFFFF4081, S_SHOW, 0),
-        sp("s_gyro", "ژیروسکوپ حلقه‌ای", 0xFFFFC107, 0xFF40C4FF, S_SHOW, 1),
-        sp("s_star", "ستارهٔ بلورین", 0xFFE040FB, 0xFFFFFFFF, S_SHOW, 2),
-        sp("s_atom", "اتم مداری", 0xFF69F0AE, 0xFFFFFFFF, S_SHOW, 3)
+        sp("s_holo_cube", AppLang.t("مکعب هولوگرامی", "Hologram cube"), 0xFF00E5FF, 0xFFFF4081, S_SHOW, 0),
+        sp("s_gyro", AppLang.t("ژیروسکوپ حلقه‌ای", "Ring gyroscope"), 0xFFFFC107, 0xFF40C4FF, S_SHOW, 1),
+        sp("s_star", AppLang.t("ستارهٔ بلورین", "Crystal star"), 0xFFE040FB, 0xFFFFFFFF, S_SHOW, 2),
+        sp("s_atom", AppLang.t("اتم مداری", "Orbital atom"), 0xFF69F0AE, 0xFFFFFFFF, S_SHOW, 3)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -54,7 +54,7 @@ object FreeDesignPens3DUltra {
     fun has(id: String): Boolean = byId.containsKey(id)
 
     val pens: List<DesignPen> = specs.map {
-        DesignPen(it.id, "سه‌بعدی: ${it.title}", PenKind.P3D_GEN, it.color)
+        DesignPen(it.id, AppLang.t("سه‌بعدی: ${it.title}", "3D: ${it.title}"), PenKind.P3D_GEN, it.color)
     }
 
     // ---------------------------------------------------------------- مش‌ها

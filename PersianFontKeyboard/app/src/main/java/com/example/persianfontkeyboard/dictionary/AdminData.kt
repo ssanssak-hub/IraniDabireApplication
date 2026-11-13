@@ -11,6 +11,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonParser
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
+import com.example.persianfontkeyboard.AppLang
 
 object Counts {
     suspend fun of(q: Query): Long = q.count().get(AggregateSource.SERVER).await().count
@@ -55,9 +56,9 @@ object DictionaryPublisher {
 
     /** وضعیت نهایی را برمی‌گرداند: pending یا approved (ادمین). */
     suspend fun publish(c: Context, d: DictionaryEntity, words: List<WordEntity>): String {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
-        if (words.isEmpty()) throw IllegalStateException("دیکشنری خالی است.")
-        if (words.size > MAX_WORDS) throw IllegalStateException("حداکثر $MAX_WORDS واژه قابل انتشار است.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
+        if (words.isEmpty()) throw IllegalStateException(AppLang.t("دیکشنری خالی است.", "The dictionary is empty."))
+        if (words.size > MAX_WORDS) throw IllegalStateException(AppLang.t("حداکثر $MAX_WORDS واژه قابل انتشار است.", "At most $MAX_WORDS words can be published."))
 
         val gson = Gson()
         val chunks = ArrayList<String>()
@@ -159,7 +160,7 @@ object ChunkDownloader {
         for (i in 0 until count) {
             val doc = db().collection("dictionaries").document(id).collection("chunks")
                 .document(i.toString()).get().await()
-            val data = doc.getString("data") ?: throw IllegalStateException("بخش $i دیکشنری ناقص است.")
+            val data = doc.getString("data") ?: throw IllegalStateException(AppLang.t("بخش $i دیکشنری ناقص است.", "Dictionary part $i is incomplete."))
             JsonParser.parseString(data).asJsonArray.forEach { all.add(it) }
             onProgress(total * (i + 1) / count, total)
         }

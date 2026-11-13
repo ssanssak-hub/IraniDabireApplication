@@ -35,27 +35,27 @@ object FreeDesignPensProLegacy {
     private class Spec(val key: String, val title: String, val kind: PenKind, val color: Long)
 
     private val specs = listOf(
-        Spec("wet_ink", "مرکب مرطوب", PenKind.PROL_WET_INK, 0xFF1A237E),
-        Spec("gouache", "گواش مات", PenKind.PROL_GOUACHE, 0xFFD84315),
-        Spec("pastel", "پاستل روغنی", PenKind.PROL_PASTEL, 0xFF7E57C2),
-        Spec("metal_foil", "ورق فلزی", PenKind.PROL_METAL_FOIL, 0xFFFFB300),
-        Spec("light_paint", "نورنگاری", PenKind.PROL_LIGHT_PAINT, 0xFF40C4FF),
-        Spec("wood_burn", "چوب‌سوز", PenKind.PROL_WOOD_BURN, 0xFF8D6E63),
-        Spec("frost_etch", "یخ‌زدگی شیشه", PenKind.PROL_FROST_ETCH, 0xFFB3E5FC),
-        Spec("satin_stitch", "گلدوزی ساتن", PenKind.PROL_SATIN_STITCH, 0xFFC2185B),
-        Spec("gas_neon", "لولهٔ گاز نئون", PenKind.PROL_GAS_NEON, 0xFFFF4081),
-        Spec("sequin", "پولک", PenKind.PROL_SEQUIN, 0xFF00BFA5),
-        Spec("dewdrop", "شبنم", PenKind.PROL_DEWDROP, 0xFF80DEEA),
-        Spec("laser_etch", "حکاکی لیزری", PenKind.PROL_LASER_ETCH, 0xFFFF1744),
-        Spec("ink_bleed", "جوهر نفوذی", PenKind.PROL_INK_BLEED, 0xFF283593),
-        Spec("sand_art", "شن‌نگاری", PenKind.PROL_SAND_ART, 0xFFFFA726)
+        Spec("wet_ink", AppLang.t("مرکب مرطوب", "Wet ink"), PenKind.PROL_WET_INK, 0xFF1A237E),
+        Spec("gouache", AppLang.t("گواش مات", "Matte gouache"), PenKind.PROL_GOUACHE, 0xFFD84315),
+        Spec("pastel", AppLang.t("پاستل روغنی", "Oil pastel"), PenKind.PROL_PASTEL, 0xFF7E57C2),
+        Spec("metal_foil", AppLang.t("ورق فلزی", "Metal foil"), PenKind.PROL_METAL_FOIL, 0xFFFFB300),
+        Spec("light_paint", AppLang.t("نورنگاری", "Holography"), PenKind.PROL_LIGHT_PAINT, 0xFF40C4FF),
+        Spec("wood_burn", AppLang.t("چوب‌سوز", "Pyrography"), PenKind.PROL_WOOD_BURN, 0xFF8D6E63),
+        Spec("frost_etch", AppLang.t("یخ‌زدگی شیشه", "Frosted glass"), PenKind.PROL_FROST_ETCH, 0xFFB3E5FC),
+        Spec("satin_stitch", AppLang.t("گلدوزی ساتن", "Satin embroidery"), PenKind.PROL_SATIN_STITCH, 0xFFC2185B),
+        Spec("gas_neon", AppLang.t("لولهٔ گاز نئون", "Neon gas tube"), PenKind.PROL_GAS_NEON, 0xFFFF4081),
+        Spec("sequin", AppLang.t("پولک", "Sequin"), PenKind.PROL_SEQUIN, 0xFF00BFA5),
+        Spec("dewdrop", AppLang.t("شبنم", "Dew"), PenKind.PROL_DEWDROP, 0xFF80DEEA),
+        Spec("laser_etch", AppLang.t("حکاکی لیزری", "Laser engraving"), PenKind.PROL_LASER_ETCH, 0xFFFF1744),
+        Spec("ink_bleed", AppLang.t("جوهر نفوذی", "Penetrating ink"), PenKind.PROL_INK_BLEED, 0xFF283593),
+        Spec("sand_art", AppLang.t("شن‌نگاری", "Sand art"), PenKind.PROL_SAND_ART, 0xFFFFA726)
     )
 
     /** مدخل‌های کاتالوگ: ۱۴ قلم ثابت + ۱۴ قلم متحرک. */
     val pens: List<DesignPen> = specs.flatMap {
         listOf(
             DesignPen("prol_${it.key}", it.title, it.kind, it.color.toInt()),
-            DesignPen("anim_prol_${it.key}", "متحرک: ${it.title}", it.kind, it.color.toInt())
+            DesignPen("anim_prol_${it.key}", AppLang.t("متحرک: ${it.title}", "Animated: ${it.title}"), it.kind, it.color.toInt())
         )
     }
 

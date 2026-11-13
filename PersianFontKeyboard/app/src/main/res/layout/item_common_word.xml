@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:gravity="start"
             android:textColor="?attr/appSecondaryText"
-            android:textDirection="rtl"
+            android:textDirection="firstStrong"
             android:textSize="11sp"/>
     </LinearLayout>
 

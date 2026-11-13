@@ -140,7 +140,7 @@ class AudioStudioActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
-        title = "استودیوی تنظیم آهنگ"
+        title = AppLang.t("استودیوی تنظیم آهنگ", "Audio studio")
         loadSettings()
         buildUi()
         StudioPlayback.ui = playbackUi
@@ -234,12 +234,12 @@ class AudioStudioActivity : AppCompatActivity() {
         val back = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "بازگشت"
+            contentDescription = AppLang.t("بازگشت", "Back")
             setOnClickListener { finish() }
         }
         bar.addView(back, LinearLayout.LayoutParams(dp(40), dp(40)))
         bar.addView(TextView(this).apply {
-            text = "استودیوی موسیقی و تنظیم آهنگ"
+            text = AppLang.t("استودیوی موسیقی و تنظیم آهنگ", "Music and audio studio")
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(R.attr.appToolbarText, Color.WHITE))
@@ -263,8 +263,8 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun buildPlayerCard() {
-        val c = card("پخش‌کننده")
-        nowTitle = label(c, "آهنگی انتخاب نشده است", 15f)
+        val c = card(AppLang.t("پخش‌کننده", "Player"))
+        nowTitle = label(c, AppLang.t("آهنگی انتخاب نشده است", "No song selected"), 15f)
         nowTitle.setTypeface(null, Typeface.BOLD)
         seekBar = SeekBar(this).apply {
             max = 1000
@@ -283,27 +283,27 @@ class AudioStudioActivity : AppCompatActivity() {
             })
         }
         c.addView(seekBar)
-        timeLabel = label(c, "۰:۰۰ / ۰:۰۰", 12f)
+        timeLabel = label(c, AppLang.t("۰:۰۰ / ۰:۰۰", "0:00 / 0:00"), 12f)
         timeLabel.gravity = Gravity.CENTER
 
         val r = rowOf(c)
-        smallButton(r, "قبلی") { stepTrack(-1) }
-        playButton = smallButton(r, "پخش") { togglePlay() }
-        smallButton(r, "توقف") { stopPlayback() }
-        smallButton(r, "بعدی") { stepTrack(1) }
+        smallButton(r, AppLang.t("قبلی", "Previous")) { stepTrack(-1) }
+        playButton = smallButton(r, AppLang.t("پخش", "Play")) { togglePlay() }
+        smallButton(r, AppLang.t("توقف", "Stop")) { stopPlayback() }
+        smallButton(r, AppLang.t("بعدی", "Next")) { stepTrack(1) }
 
         val r2 = rowOf(c)
-        smallButton(r2, "۱۰ ثانیه عقب") { seekBy(-10_000) }
-        smallButton(r2, "۱۰ ثانیه جلو") { seekBy(10_000) }
+        smallButton(r2, AppLang.t("۱۰ ثانیه عقب", "Back 10 seconds")) { seekBy(-10_000) }
+        smallButton(r2, AppLang.t("۱۰ ثانیه جلو", "Forward 10 seconds")) { seekBy(10_000) }
 
-        abLabel = label(c, "تکرار بخش A-B: خاموش", 12f)
+        abLabel = label(c, AppLang.t("تکرار بخش A-B: خاموش", "A-B section repeat: off"), 12f)
         abLabel.setTextColor(secondaryColor())
         val r3 = rowOf(c)
-        smallButton(r3, "نقطهٔ A") { setAbPoint(true) }
-        smallButton(r3, "نقطهٔ B") { setAbPoint(false) }
-        smallButton(r3, "حذف A-B") { clearAb() }
+        smallButton(r3, AppLang.t("نقطهٔ A", "Point A")) { setAbPoint(true) }
+        smallButton(r3, AppLang.t("نقطهٔ B", "Point B")) { setAbPoint(false) }
+        smallButton(r3, AppLang.t("حذف A-B", "Clear A-B")) { clearAb() }
 
-        label(c, "حجم صدا")
+        label(c, AppLang.t("حجم صدا", "Volume"))
         c.addView(SeekBar(this).apply {
             max = 100
             progress = (volume * 100).toInt()
@@ -318,7 +318,7 @@ class AudioStudioActivity : AppCompatActivity() {
         })
 
         c.addView(CheckBox(this).apply {
-            text = "محو خودکار ابتدا و انتهای هر آهنگ (انتقال نرم)"
+            text = AppLang.t("محو خودکار ابتدا و انتهای هر آهنگ (انتقال نرم)", "Auto fade at the start and end of each song (smooth transition)")
             setTextColor(textColor())
             textSize = 13f
             isChecked = autoFade
@@ -329,8 +329,8 @@ class AudioStudioActivity : AppCompatActivity() {
             }
         })
 
-        label(c, "سرعت پخش")
-        val speeds = listOf("۰٫۵×", "۰٫۷۵×", "۱× (عادی)", "۱٫۲۵×", "۱٫۵×", "۲×")
+        label(c, AppLang.t("سرعت پخش", "Playback speed"))
+        val speeds = listOf(AppLang.t("۰٫۵×", "0.5×"), AppLang.t("۰٫۷۵×", "0.75×"), AppLang.t("۱× (عادی)", "1× (normal)"), AppLang.t("۱٫۲۵×", "1.25×"), AppLang.t("۱٫۵×", "1.5×"), AppLang.t("۲×", "2×"))
         c.addView(Spinner(this).apply {
             adapter = ArrayAdapter(this@AudioStudioActivity, android.R.layout.simple_spinner_dropdown_item, speeds)
             setSelection(speedIdx)
@@ -345,11 +345,11 @@ class AudioStudioActivity : AppCompatActivity() {
             }
         })
 
-        label(c, "حالت تکرار")
+        label(c, AppLang.t("حالت تکرار", "Repeat mode"))
         c.addView(Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@AudioStudioActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("یک بار پخش", "تکرار همین آهنگ", "تکرار همهٔ آهنگ‌ها", "پخش تصادفی")
+                listOf(AppLang.t("یک بار پخش", "Play once"), AppLang.t("تکرار همین آهنگ", "Repeat this song"), AppLang.t("تکرار همهٔ آهنگ‌ها", "Repeat all songs"), AppLang.t("پخش تصادفی", "Shuffle"))
             )
             setSelection(repeatMode)
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -362,26 +362,26 @@ class AudioStudioActivity : AppCompatActivity() {
             }
         })
 
-        sleepLabel = label(c, "تایمر خواب: خاموش", 12f)
-        button(c, "تایمر خواب (توقف خودکار پخش)") { showSleepTimer() }
+        sleepLabel = label(c, AppLang.t("تایمر خواب: خاموش", "Sleep timer: off"), 12f)
+        button(c, AppLang.t("تایمر خواب (توقف خودکار پخش)", "Sleep timer (auto-stop playback)")) { showSleepTimer() }
 
-        label(c, "کی پخش قطع شود؟")
+        label(c, AppLang.t("کی پخش قطع شود؟", "When should playback stop?"))
         policyLabel = label(c, "", 12f)
         policyLabel.setTextColor(secondaryColor())
-        button(c, "انتخاب زمان قطع شدن آهنگ") { showStopPolicy() }
-        label(c, "پخش را بزن و از این صفحه خارج شو. اگر گزینهٔ بالا «فقط همین صفحه» نباشد، آهنگ قطع نمی‌شود و می‌توانی با بقیهٔ برنامه کار کنی. تایمر خواب اگر روشن باشد زودتر قطع می‌کند.", 11f)
+        button(c, AppLang.t("انتخاب زمان قطع شدن آهنگ", "Choose when the song stops")) { showStopPolicy() }
+        label(c, AppLang.t("پخش را بزن و از این صفحه خارج شو. اگر گزینهٔ بالا «فقط همین صفحه» نباشد، آهنگ قطع نمی‌شود و می‌توانی با بقیهٔ برنامه کار کنی. تایمر خواب اگر روشن باشد زودتر قطع می‌کند.", "Start playback and leave this screen. Unless the option above is “Only this screen”, the song doesn't stop and you can use the rest of the app. If the sleep timer is on, it stops sooner."), 11f)
             .setTextColor(secondaryColor())
         renderPolicy()
     }
 
     private fun buildEffectCard() {
-        val c = card("افکت صدا (پیش‌نمایش زنده)")
-        effectLabel = label(c, "افکت فعلی: ${fx.title}", 14f)
-        button(c, "انتخاب افکت (${PersianDigits.toPersian(AudioFxLibrary.all.size.toString())} حالت)") { showEffectPicker() }
-        label(c, "افکت‌ها هنگام پخش فوراً شنیده می‌شوند و در خروجی‌هایی که می‌سازی هم اعمال می‌شوند. پیش‌نمایش بعضی افکت‌ها (مثل اکو) روی گوشی تقریبی است و خروجی دقیق‌تر است.", 11f)
+        val c = card(AppLang.t("افکت صدا (پیش‌نمایش زنده)", "Audio effect (live preview)"))
+        effectLabel = label(c, AppLang.t("افکت فعلی: ${fx.title}", "Current effect: ${fx.title}"), 14f)
+        button(c, AppLang.t("انتخاب افکت (${TehranTime.faDigits(AudioFxLibrary.all.size.toString())} حالت)", "Choose effect (${TehranTime.faDigits(AudioFxLibrary.all.size.toString())} modes)")) { showEffectPicker() }
+        label(c, AppLang.t("افکت‌ها هنگام پخش فوراً شنیده می‌شوند و در خروجی‌هایی که می‌سازی هم اعمال می‌شوند. پیش‌نمایش بعضی افکت‌ها (مثل اکو) روی گوشی تقریبی است و خروجی دقیق‌تر است.", "Effects are heard immediately during playback and also apply to the outputs you make. The preview of some effects (like echo) is approximate on the phone and the output is more accurate."), 11f)
             .setTextColor(secondaryColor())
 
-        label(c, "بیس (تقویت صدای بم)")
+        label(c, AppLang.t("بیس (تقویت صدای بم)", "Bass (boost low sounds)"))
         bassSeek = SeekBar(this).apply {
             max = 100
             progress = manualBass / 10
@@ -395,7 +395,7 @@ class AudioStudioActivity : AppCompatActivity() {
         }
         c.addView(bassSeek)
 
-        label(c, "فضای استریو (Virtualizer)")
+        label(c, AppLang.t("فضای استریو (Virtualizer)", "Stereo space (Virtualizer)"))
         virtSeek = SeekBar(this).apply {
             max = 100
             progress = manualVirt / 10
@@ -409,11 +409,11 @@ class AudioStudioActivity : AppCompatActivity() {
         }
         c.addView(virtSeek)
 
-        label(c, "ریورب (پژواک فضا)")
+        label(c, AppLang.t("ریورب (پژواک فضا)", "Reverb (room echo)"))
         reverbSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@AudioStudioActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("مطابق افکت") + AudioFxLibrary.reverbNames
+                listOf(AppLang.t("مطابق افکت", "Match effect")) + AudioFxLibrary.reverbNames
             )
             setSelection((manualReverb + 1).coerceIn(0, AudioFxLibrary.reverbNames.size))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -461,8 +461,8 @@ class AudioStudioActivity : AppCompatActivity() {
         c.addView(loudSeek)
         updateLoudLabel()
 
-        label(c, "اکولایزر دستی (۵ باند)")
-        val eqNames = listOf("۶۰ هرتز (بم)", "۲۳۰ هرتز", "۹۱۰ هرتز (میانه)", "۳٫۶ کیلوهرتز", "۱۲ کیلوهرتز (زیر)")
+        label(c, AppLang.t("اکولایزر دستی (۵ باند)", "Manual equalizer (5 bands)"))
+        val eqNames = listOf(AppLang.t("۶۰ هرتز (بم)", "60 Hz (bass)"), AppLang.t("۲۳۰ هرتز", "230 Hz"), AppLang.t("۹۱۰ هرتز (میانه)", "910 Hz (mid)"), AppLang.t("۳٫۶ کیلوهرتز", "3.6 kHz"), AppLang.t("۱۲ کیلوهرتز (زیر)", "12 kHz (treble)"))
         for (i in 0 until 5) {
             label(c, eqNames[i], 12f)
             val sb = SeekBar(this).apply {
@@ -480,17 +480,17 @@ class AudioStudioActivity : AppCompatActivity() {
             c.addView(sb)
         }
 
-        button(c, "بازنشانی همهٔ تنظیمات صدا") { resetAudioSettings() }
+        button(c, AppLang.t("بازنشانی همهٔ تنظیمات صدا", "Reset all audio settings")) { resetAudioSettings() }
     }
 
     private fun updatePitchLabel() {
         if (!::pitchLabel.isInitialized) return
-        pitchLabel.text = "گام صدا (بدون تغییر سرعت): " + PersianDigits.toPersian(userPitchSemis.toString()) + " نیم‌پرده"
+        pitchLabel.text = AppLang.t("گام صدا (بدون تغییر سرعت): ", "Pitch (without changing speed): ") + TehranTime.faDigits(userPitchSemis.toString()) + AppLang.t(" نیم‌پرده", " semitones")
     }
 
     private fun updateLoudLabel() {
         if (!::loudLabel.isInitialized) return
-        loudLabel.text = "تقویت بلندی: " + PersianDigits.toPersian(String.format(Locale.US, "%.1f", loudGain / 10f)) + " دسی‌بل"
+        loudLabel.text = AppLang.t("تقویت بلندی: ", "Loudness boost: ") + TehranTime.faDigits(String.format(Locale.US, "%.1f", loudGain / 10f)) + AppLang.t(" دسی‌بل", " dB")
     }
 
     private fun resetAudioSettings() {
@@ -504,13 +504,13 @@ class AudioStudioActivity : AppCompatActivity() {
         pitchSeek.progress = 6
         loudSeek.progress = 0
         for (i in 0 until 5) eqSeeks[i]?.progress = 100
-        effectLabel.text = "افکت فعلی: ${fx.title}"
+        effectLabel.text = AppLang.t("افکت فعلی: ${fx.title}", "Current effect: ${fx.title}")
         updatePitchLabel()
         updateLoudLabel()
         applyEffectSettings()
         refreshPlaybackParams()
         saveSettings()
-        toast("تنظیمات صدا بازنشانی شد")
+        toast(AppLang.t("تنظیمات صدا بازنشانی شد", "Audio settings were reset"))
     }
 
     // ---------------------------------------------------------------------------------
@@ -560,27 +560,27 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun buildLibraryCard() {
-        val c = card("کتابخانهٔ آهنگ‌ها")
+        val c = card(AppLang.t("کتابخانهٔ آهنگ‌ها", "Song library"))
         statusLabel = label(c, "", 12f)
         statusLabel.setTextColor(secondaryColor())
         libraryBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         c.addView(libraryBox)
-        button(c, "افزودن آهنگ از گوشی") { audioPicker.launch(arrayOf("audio/*")) }
+        button(c, AppLang.t("افزودن آهنگ از گوشی", "Add songs from the phone")) { audioPicker.launch(arrayOf("audio/*")) }
         val r = rowOf(c)
-        smallButton(r, "انتخاب همه") { checked.clear(); tracks.forEach { checked.add(it.file.absolutePath) }; refreshLibrary() }
-        smallButton(r, "لغو انتخاب") { checked.clear(); refreshLibrary() }
-        smallButton(r, "ساخت دوبارهٔ پیش‌فرض‌ها") { regenerateDefaults() }
-        label(c, "برای ویرایش، آهنگ‌ها را تیک بزن. برای پخش، روی نام آهنگ بزن. با دکمهٔ ⋮ می‌توانی تغییر نام، جابه‌جایی، اشتراک یا حذف کنی.", 11f)
+        smallButton(r, AppLang.t("انتخاب همه", "Select all")) { checked.clear(); tracks.forEach { checked.add(it.file.absolutePath) }; refreshLibrary() }
+        smallButton(r, AppLang.t("لغو انتخاب", "Deselect")) { checked.clear(); refreshLibrary() }
+        smallButton(r, AppLang.t("ساخت دوبارهٔ پیش‌فرض‌ها", "Rebuild the defaults")) { regenerateDefaults() }
+        label(c, AppLang.t("برای ویرایش، آهنگ‌ها را تیک بزن. برای پخش، روی نام آهنگ بزن. با دکمهٔ ⋮ می‌توانی تغییر نام، جابه‌جایی، اشتراک یا حذف کنی.", "To edit, tick the songs. To play, tap a song's name. With the ⋮ button you can rename, move, share or delete."), 11f)
             .setTextColor(secondaryColor())
     }
 
     private fun buildToolsCard() {
-        val c = card("ابزارهای ساخت و ویرایش")
-        label(c, "قالب خروجی")
+        val c = card(AppLang.t("ابزارهای ساخت و ویرایش", "Create and edit tools"))
+        label(c, AppLang.t("قالب خروجی", "Output format"))
         c.addView(Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@AudioStudioActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("M4A (AAC) — پیشنهادی", "MP3", "WAV (بدون فشرده‌سازی)")
+                listOf(AppLang.t("M4A (AAC) — پیشنهادی", "M4A (AAC) — recommended"), "MP3", AppLang.t("WAV (بدون فشرده‌سازی)", "WAV (uncompressed)"))
             )
             setSelection(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_FORMAT, 0).coerceIn(0, 2))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -590,15 +590,15 @@ class AudioStudioActivity : AppCompatActivity() {
                 }
             }
         })
-        button(c, "برش آهنگ + محو ابتدا و انتها") { trimDialog() }
-        button(c, "میکس چند آهنگ (تنظیم بلندی هر کدام)") { mixDialog() }
-        button(c, "چسباندن آهنگ‌ها پشت سر هم (با کراس‌فید)") { concatDialog() }
-        button(c, "تکرار آهنگ (چند بار پشت هم)") { loopDialog() }
-        button(c, "تغییر سرعت و گام") { speedPitchDialog() }
-        button(c, "بلندی صدا و نرمال‌سازی") { volumeDialog() }
-        button(c, "معکوس‌کردن آهنگ") { reverseDialog() }
-        button(c, "اعمال افکت فعلی روی یک آهنگ") { applyEffectDialog() }
-        button(c, "آهنگ‌های من (ساخته‌شده): پخش، اشتراک، ذخیره، حذف") { showMyMusic() }
+        button(c, AppLang.t("برش آهنگ + محو ابتدا و انتها", "Trim a song + fade in/out")) { trimDialog() }
+        button(c, AppLang.t("میکس چند آهنگ (تنظیم بلندی هر کدام)", "Mix several songs (set each one's volume)")) { mixDialog() }
+        button(c, AppLang.t("چسباندن آهنگ‌ها پشت سر هم (با کراس‌فید)", "Join songs one after another (with crossfade)")) { concatDialog() }
+        button(c, AppLang.t("تکرار آهنگ (چند بار پشت هم)", "Repeat a song (several times in a row)")) { loopDialog() }
+        button(c, AppLang.t("تغییر سرعت و گام", "Change speed and pitch")) { speedPitchDialog() }
+        button(c, AppLang.t("بلندی صدا و نرمال‌سازی", "Volume and normalization")) { volumeDialog() }
+        button(c, AppLang.t("معکوس‌کردن آهنگ", "Reverse a song")) { reverseDialog() }
+        button(c, AppLang.t("اعمال افکت فعلی روی یک آهنگ", "Apply the current effect to a song")) { applyEffectDialog() }
+        button(c, AppLang.t("آهنگ‌های من (ساخته‌شده): پخش، اشتراک، ذخیره، حذف", "My songs (made): play, share, save, delete")) { showMyMusic() }
     }
 
     // ---------------------------------------------------------------------------------
@@ -606,7 +606,7 @@ class AudioStudioActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     private fun loadTracksAsync() {
-        statusLabel.text = "در حال بارگذاری…"
+        statusLabel.text = AppLang.t("در حال بارگذاری…", "Loading…")
         Thread {
             copyBundledAssets()
             val found = ArrayList<Track>()
@@ -690,7 +690,7 @@ class AudioStudioActivity : AppCompatActivity() {
         val missing = StudyMusicSynth.IDS.filter { id -> val f = File(defaultDir, "$id.wav"); !(f.isFile && f.length() > 44) }
         if (missing.isEmpty() || generating) return
         generating = true
-        statusLabel.text = "در حال ساخت موسیقی‌های پیش‌فرض (۰ از ${PersianDigits.toPersian(missing.size.toString())})…"
+        statusLabel.text = AppLang.t("در حال ساخت موسیقی‌های پیش‌فرض (۰ از ${TehranTime.faDigits(missing.size.toString())})…", "Creating the default music (0 of ${TehranTime.faDigits(missing.size.toString())})…")
         val appCtx = applicationContext
         Thread {
             var done = 0
@@ -704,7 +704,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     statusLabel.text = if (d < missing.size)
-                        "در حال ساخت موسیقی‌های پیش‌فرض (${PersianDigits.toPersian(d.toString())} از ${PersianDigits.toPersian(missing.size.toString())})…"
+                        AppLang.t("در حال ساخت موسیقی‌های پیش‌فرض (${TehranTime.faDigits(d.toString())} از ${TehranTime.faDigits(missing.size.toString())})…", "Creating the default music (${TehranTime.faDigits(d.toString())} of ${TehranTime.faDigits(missing.size.toString())})…")
                     else ""
                     reloadKeepingState()
                 }
@@ -729,11 +729,11 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun regenerateDefaults() {
-        if (generating) { toast("ساخت موسیقی در حال انجام است"); return }
+        if (generating) { toast(AppLang.t("ساخت موسیقی در حال انجام است", "Music creation is in progress")); return }
         AlertDialog.Builder(this)
-            .setTitle("ساخت دوبارهٔ موسیقی‌های پیش‌فرض")
-            .setMessage("موسیقی‌های پیش‌فرض پاک و دوباره ساخته می‌شوند (حدود چند ثانیه برای هر آهنگ). ادامه می‌دهی؟")
-            .setPositiveButton("بله") { _, _ ->
+            .setTitle(AppLang.t("ساخت دوبارهٔ موسیقی‌های پیش‌فرض", "Rebuild the default music"))
+            .setMessage(AppLang.t("موسیقی‌های پیش‌فرض پاک و دوباره ساخته می‌شوند (حدود چند ثانیه برای هر آهنگ). ادامه می‌دهی؟", "The default music is deleted and rebuilt (about a few seconds per song). Continue?"))
+            .setPositiveButton(AppLang.t("بله", "Yes")) { _, _ ->
                 stopPlayback()
                 defaultDir.listFiles()?.forEach { it.delete() }
                 tracks.removeAll { it.file.parentFile?.absolutePath == defaultDir.absolutePath }
@@ -741,7 +741,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 refreshLibrary()
                 startGeneratingMissingDefaults()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -767,7 +767,7 @@ class AudioStudioActivity : AppCompatActivity() {
         libraryBox.removeAllViews()
         if (tracks.isEmpty()) {
             libraryBox.addView(TextView(this).apply {
-                text = "هنوز آهنگی نیست. با «افزودن آهنگ از گوشی» آهنگ اضافه کن."
+                text = AppLang.t("هنوز آهنگی نیست. با «افزودن آهنگ از گوشی» آهنگ اضافه کن.", "There is no song yet. Add songs with “Add songs from the phone”.")
                 textSize = 13f
                 setTextColor(secondaryColor())
                 setPadding(0, dp(6), 0, dp(6))
@@ -806,7 +806,7 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun trackMenu(index: Int) {
         val t = tracks.getOrNull(index) ?: return
-        val items = arrayOf("پخش", "بالا بردن در لیست", "پایین بردن در لیست", "تغییر نام", "اشتراک‌گذاری", "حذف")
+        val items = arrayOf(AppLang.t("پخش", "Play"), AppLang.t("بالا بردن در لیست", "Move up in the list"), AppLang.t("پایین بردن در لیست", "Move down in the list"), AppLang.t("تغییر نام", "Rename"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("حذف", "Delete"))
         AlertDialog.Builder(this).setTitle(t.title).setItems(items) { _, which ->
             when (which) {
                 0 -> playIndex(index)
@@ -832,8 +832,8 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun renameTrack(t: Track) {
         val input = EditText(this).apply { setText(t.title); setSingleLine(true) }
-        AlertDialog.Builder(this).setTitle("تغییر نام").setView(input)
-            .setPositiveButton("ذخیره") { _, _ ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("تغییر نام", "Rename")).setView(input)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val n = input.text.toString().trim()
                 if (n.isNotEmpty()) {
                     t.title = n
@@ -841,24 +841,24 @@ class AudioStudioActivity : AppCompatActivity() {
                     if (currentIndex in tracks.indices && tracks[currentIndex] === t) nowTitle.text = n
                     refreshLibrary()
                 }
-            }.setNegativeButton("انصراف", null).show()
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun deleteTrack(index: Int) {
         val t = tracks.getOrNull(index) ?: return
-        AlertDialog.Builder(this).setMessage("«${t.title}» از کتابخانه حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
+        AlertDialog.Builder(this).setMessage(AppLang.t("«${t.title}» از کتابخانه حذف شود؟", "Delete “${t.title}” from the library?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 if (index == currentIndex) stopPlayback()
                 t.file.delete()
                 checked.remove(t.file.absolutePath)
                 tracks.removeAt(index)
                 if (currentIndex > index) currentIndex -= 1
                 refreshLibrary()
-            }.setNegativeButton("انصراف", null).show()
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun importUris(uris: List<Uri>) {
-        statusLabel.text = "در حال افزودن آهنگ‌ها…"
+        statusLabel.text = AppLang.t("در حال افزودن آهنگ‌ها…", "Adding songs…")
         Thread {
             val added = ArrayList<Track>()
             for (u in uris) {
@@ -883,7 +883,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 saveOrder()
                 statusLabel.text = ""
                 refreshLibrary()
-                toast(if (added.isEmpty()) "هیچ فایل صوتی معتبری اضافه نشد" else "${PersianDigits.toPersian(added.size.toString())} آهنگ اضافه شد")
+                toast(if (added.isEmpty()) AppLang.t("هیچ فایل صوتی معتبری اضافه نشد", "No valid audio file was added") else AppLang.t("${TehranTime.faDigits(added.size.toString())} آهنگ اضافه شد", "${TehranTime.faDigits(added.size.toString())} songs added"))
             }
         }.start()
     }
@@ -947,7 +947,7 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun updatePlayButton() {
         if (!::playButton.isInitialized) return
-        val next = if (StudioPlayback.isPlaying()) "مکث" else "پخش"
+        val next = if (StudioPlayback.isPlaying()) AppLang.t("مکث", "Pause") else AppLang.t("پخش", "Play")
         if (playButton.text != next) playButton.text = next
     }
 
@@ -961,19 +961,19 @@ class AudioStudioActivity : AppCompatActivity() {
             seekBar.progress = (pos * 1000L / dur).toInt().coerceIn(0, 1000)
             timeLabel.text = fmt(pos) + " / " + fmt(dur)
         } else if (!StudioPlayback.prepared) {
-            timeLabel.text = "۰:۰۰ / ۰:۰۰"
+            timeLabel.text = AppLang.t("۰:۰۰ / ۰:۰۰", "0:00 / 0:00")
         }
     }
 
     private fun renderPolicy() {
         if (!::policyLabel.isInitialized) return
-        policyLabel.text = "الان: " + StudioPlayback.policyTitle() + "\n" + StudioPlayback.policyHelp()
+        policyLabel.text = AppLang.t("الان: ", "Now: ") + StudioPlayback.policyTitle() + "\n" + StudioPlayback.policyHelp()
     }
 
     private fun renderState() {
         if (!::nowTitle.isInitialized) return
         val title = StudioPlayback.currentTitle()
-        nowTitle.text = title ?: "آهنگی انتخاب نشده است"
+        nowTitle.text = title ?: AppLang.t("آهنگی انتخاب نشده است", "No song selected")
         if (::sleepLabel.isInitialized) sleepLabel.text = StudioPlayback.sleepText
         updateAbLabel()
         renderPolicy()
@@ -988,21 +988,21 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun fmt(ms: Long): String {
         val s = max(0L, ms / 1000L)
-        return PersianDigits.toPersian(String.format(Locale.US, "%d:%02d", s / 60, s % 60))
+        return TehranTime.faDigits(String.format(Locale.US, "%d:%02d", s / 60, s % 60))
     }
 
     private fun showStopPolicy() {
         val labels = arrayOf(
-            "فقط تا وقتی این صفحه باز است",
-            "تا وقتی اپلیکیشن باز است",
-            "تا وقتی اپلیکیشن کامل بسته شود",
-            "تا وقتی خودم آهنگ را قطع کنم",
-            "تا پایان همین آهنگ",
-            "تا پایان فهرست پخش",
-            "تا خاموش شدن صفحه"
+            AppLang.t("فقط تا وقتی این صفحه باز است", "Only while this screen is open"),
+            AppLang.t("تا وقتی اپلیکیشن باز است", "While the app is open"),
+            AppLang.t("تا وقتی اپلیکیشن کامل بسته شود", "Until the app is fully closed"),
+            AppLang.t("تا وقتی خودم آهنگ را قطع کنم", "Until I stop the song myself"),
+            AppLang.t("تا پایان همین آهنگ", "Until the end of this song"),
+            AppLang.t("تا پایان فهرست پخش", "Until the end of the playlist"),
+            AppLang.t("تا خاموش شدن صفحه", "Until the screen turns off")
         )
         AlertDialog.Builder(this)
-            .setTitle("کی پخش قطع شود؟")
+            .setTitle(AppLang.t("کی پخش قطع شود؟", "When should playback stop?"))
             .setSingleChoiceItems(labels, StudioPlayback.policy.coerceIn(0, labels.lastIndex)) { d, which ->
                 StudioPlayback.setPolicy(which)
                 maybeAskNotification()
@@ -1010,7 +1010,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 d.dismiss()
                 toast(StudioPlayback.policyHelp())
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -1046,19 +1046,19 @@ class AudioStudioActivity : AppCompatActivity() {
             map.add(i)
         }
         val current = all.indexOfFirst { it.id == fx.id }.coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("انتخاب افکت")
+        AlertDialog.Builder(this).setTitle(AppLang.t("انتخاب افکت", "Choose effect"))
             .setSingleChoiceItems(labels.toTypedArray(), current) { d, which ->
                 fx = all[map[which]]
                 manualBass = 0; manualVirt = 0; manualReverb = -1
                 bassSeek.progress = 0; virtSeek.progress = 0; reverbSpinner.setSelection(0)
-                effectLabel.text = "افکت فعلی: ${fx.title}"
+                effectLabel.text = AppLang.t("افکت فعلی: ${fx.title}", "Current effect: ${fx.title}")
                 applyEffectSettings()
                 refreshPlaybackParams()
                 saveSettings()
                 StudioPlayback.notePausedEdits()
                 d.dismiss()
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -1107,19 +1107,19 @@ class AudioStudioActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     private fun showSleepTimer() {
-        val labels = arrayOf("۵ دقیقه", "۱۰ دقیقه", "۱۵ دقیقه", "۳۰ دقیقه", "۴۵ دقیقه", "۶۰ دقیقه", "تا پایان آهنگ فعلی", "زمان دلخواه…", "خاموش‌کردن تایمر")
+        val labels = arrayOf(AppLang.t("۵ دقیقه", "5 minutes"), AppLang.t("۱۰ دقیقه", "10 minutes"), AppLang.t("۱۵ دقیقه", "15 minutes"), AppLang.t("۳۰ دقیقه", "30 minutes"), AppLang.t("۴۵ دقیقه", "45 minutes"), AppLang.t("۶۰ دقیقه", "60 minutes"), AppLang.t("تا پایان آهنگ فعلی", "Until the end of the current song"), AppLang.t("زمان دلخواه…", "Custom time…"), AppLang.t("خاموش‌کردن تایمر", "Turn off the timer"))
         val mins = intArrayOf(5, 10, 15, 30, 45, 60, -1, -2, 0)
-        AlertDialog.Builder(this).setTitle("تایمر خواب").setItems(labels) { _, which ->
+        AlertDialog.Builder(this).setTitle(AppLang.t("تایمر خواب", "Sleep timer")).setItems(labels) { _, which ->
             when (mins[which]) {
                 0 -> StudioPlayback.cancelSleep()
                 -1 -> StudioPlayback.sleepAfterThisTrack()
                 -2 -> {
-                    val input = EditText(this).apply { hint = "دقیقه"; setSingleLine(true) }
-                    AlertDialog.Builder(this).setTitle("تایمر دلخواه (دقیقه)").setView(input)
-                        .setPositiveButton("شروع") { _, _ ->
+                    val input = EditText(this).apply { hint = AppLang.t("دقیقه", "minutes"); setSingleLine(true) }
+                    AlertDialog.Builder(this).setTitle(AppLang.t("تایمر دلخواه (دقیقه)", "Custom timer (minutes)")).setView(input)
+                        .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ ->
                             val m = parseNumber(input.text.toString())
-                            if (m == null || m < 1 || m > 600) toast("عددی بین ۱ تا ۶۰۰ بنویس") else StudioPlayback.startSleep(m.toInt())
-                        }.setNegativeButton("انصراف", null).show()
+                            if (m == null || m < 1 || m > 600) toast(AppLang.t("عددی بین ۱ تا ۶۰۰ بنویس", "Enter a number between 1 and 600")) else StudioPlayback.startSleep(m.toInt())
+                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
                 }
                 else -> StudioPlayback.startSleep(mins[which])
             }
@@ -1134,26 +1134,26 @@ class AudioStudioActivity : AppCompatActivity() {
     private fun checkedTracks(): List<Track> = tracks.filter { checked.contains(it.file.absolutePath) }
 
     private fun pickOne(title: String, onPick: (Track) -> Unit) {
-        if (tracks.isEmpty()) { toast("ابتدا آهنگ اضافه کن"); return }
+        if (tracks.isEmpty()) { toast(AppLang.t("ابتدا آهنگ اضافه کن", "First add songs")); return }
         val ticked = checkedTracks()
         if (ticked.size == 1) { onPick(ticked[0]); return }
         AlertDialog.Builder(this).setTitle(title)
             .setItems(tracks.map { it.title }.toTypedArray()) { _, i -> onPick(tracks[i]) }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun pickMany(title: String, minCount: Int, onPick: (List<Track>) -> Unit) {
-        if (tracks.size < minCount) { toast("برای این ابزار حداقل ${PersianDigits.toPersian(minCount.toString())} آهنگ لازم است"); return }
+        if (tracks.size < minCount) { toast(AppLang.t("برای این ابزار حداقل ${TehranTime.faDigits(minCount.toString())} آهنگ لازم است", "This tool needs at least ${TehranTime.faDigits(minCount.toString())} songs")); return }
         val ticked = checkedTracks()
         if (ticked.size >= minCount) { onPick(ticked); return }
         val flags = BooleanArray(tracks.size) { checked.contains(tracks[it].file.absolutePath) }
         AlertDialog.Builder(this).setTitle(title)
             .setMultiChoiceItems(tracks.map { it.title }.toTypedArray(), flags) { _, i, on -> flags[i] = on }
-            .setPositiveButton("ادامه") { _, _ ->
+            .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ ->
                 val sel = tracks.filterIndexed { i, _ -> flags[i] }
-                if (sel.size < minCount) toast("حداقل ${PersianDigits.toPersian(minCount.toString())} آهنگ انتخاب کن") else onPick(sel)
+                if (sel.size < minCount) toast(AppLang.t("حداقل ${TehranTime.faDigits(minCount.toString())} آهنگ انتخاب کن", "Choose at least ${TehranTime.faDigits(minCount.toString())} songs")) else onPick(sel)
             }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun dialogBox(): LinearLayout = LinearLayout(this).apply {
@@ -1203,27 +1203,27 @@ class AudioStudioActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     private fun trimDialog() {
-        pickOne("آهنگ برای برش") { t ->
+        pickOne(AppLang.t("آهنگ برای برش", "Song to trim")) { t ->
             val durSec = max(t.durationMs, durationOf(t.file)) / 1000.0
             val box = dialogBox()
-            addLabel(box, "طول آهنگ: ${fmt((durSec * 1000).toLong())} — زمان را به‌صورت ثانیه (مثلاً ۳۵) یا دقیقه:ثانیه (مثلاً ۱:۱۵) بنویس.")
-            addLabel(box, "شروع")
-            val start = addNumberField(box, "شروع", "0")
-            addLabel(box, "پایان")
-            val end = addNumberField(box, "پایان", String.format(Locale.US, "%.1f", durSec))
+            addLabel(box, AppLang.t("طول آهنگ: ${fmt((durSec * 1000).toLong())} — زمان را به‌صورت ثانیه (مثلاً ۳۵) یا دقیقه:ثانیه (مثلاً ۱:۱۵) بنویس.", "Song length: ${fmt((durSec * 1000).toLong())} — write the time as seconds (for example 35) or minutes:seconds (for example 1:15)."))
+            addLabel(box, AppLang.t("شروع", "Start"))
+            val start = addNumberField(box, AppLang.t("شروع", "Start"), "0")
+            addLabel(box, AppLang.t("پایان", "End"))
+            val end = addNumberField(box, AppLang.t("پایان", "End"), String.format(Locale.US, "%.1f", durSec))
             // ✅ دیگر به player مستقیم دسترسی نداریم
             val sameAsPlaying = currentIndex in tracks.indices && tracks[currentIndex] === t && StudioPlayback.prepared
             if (sameAsPlaying) {
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 r.addView(Button(this).apply {
-                    text = "شروع = موقعیت پخش"
+                    text = AppLang.t("شروع = موقعیت پخش", "Start = playback position")
                     textSize = 11f
                     setOnClickListener {
                         try { start.setText(String.format(Locale.US, "%.1f", StudioPlayback.positionMs() / 1000.0)) } catch (_: Exception) {}
                     }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 r.addView(Button(this).apply {
-                    text = "پایان = موقعیت پخش"
+                    text = AppLang.t("پایان = موقعیت پخش", "End = playback position")
                     textSize = 11f
                     setOnClickListener {
                         try { end.setText(String.format(Locale.US, "%.1f", StudioPlayback.positionMs() / 1000.0)) } catch (_: Exception) {}
@@ -1231,23 +1231,23 @@ class AudioStudioActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 box.addView(r)
             }
-            addLabel(box, "محو ابتدا (ثانیه)")
-            val fadeIn = addNumberField(box, "محو ابتدا", "0")
-            addLabel(box, "محو انتها (ثانیه)")
-            val fadeOut = addNumberField(box, "محو انتها", "0")
-            val applyFx = CheckBox(this).apply { text = "اعمال افکت فعلی (${fx.title})"; isChecked = hasEffect(); visibility = if (hasEffect()) View.VISIBLE else View.GONE }
+            addLabel(box, AppLang.t("محو ابتدا (ثانیه)", "Fade in (seconds)"))
+            val fadeIn = addNumberField(box, AppLang.t("محو ابتدا", "Fade in"), "0")
+            addLabel(box, AppLang.t("محو انتها (ثانیه)", "Fade out (seconds)"))
+            val fadeOut = addNumberField(box, AppLang.t("محو انتها", "Fade out"), "0")
+            val applyFx = CheckBox(this).apply { text = AppLang.t("اعمال افکت فعلی (${fx.title})", "Apply the current effect (${fx.title})"); isChecked = hasEffect(); visibility = if (hasEffect()) View.VISIBLE else View.GONE }
             box.addView(applyFx)
-            AlertDialog.Builder(this).setTitle("برش «${t.title}»").setView(ScrollView(this).apply { addView(box) })
-                .setPositiveButton("ساخت فایل") { _, _ ->
+            AlertDialog.Builder(this).setTitle(AppLang.t("برش «${t.title}»", "Trim “${t.title}”")).setView(ScrollView(this).apply { addView(box) })
+                .setPositiveButton(AppLang.t("ساخت فایل", "Create file")) { _, _ ->
                     val a = parseSeconds(start.text.toString())
                     val b = parseSeconds(end.text.toString())
                     val fi = parseNumber(fadeIn.text.toString()) ?: 0.0
                     val fo = parseNumber(fadeOut.text.toString()) ?: 0.0
                     if (a == null || b == null || a < 0 || b <= a || (durSec > 0 && a >= durSec)) {
-                        toast("زمان شروع و پایان را درست وارد کن"); return@setPositiveButton
+                        toast(AppLang.t("زمان شروع و پایان را درست وارد کن", "Enter the start and end time correctly")); return@setPositiveButton
                     }
                     val d = if (durSec > 0) min(b, durSec) - a else b - a
-                    if (d <= 0.05) { toast("بازهٔ برش خیلی کوتاه است"); return@setPositiveButton }
+                    if (d <= 0.05) { toast(AppLang.t("بازهٔ برش خیلی کوتاه است", "The trim range is too short")); return@setPositiveButton }
                     val chain = ArrayList<String>()
                     if (fi > 0) chain.add(String.format(Locale.US, "afade=t=in:st=0:d=%.2f", min(fi, d)))
                     if (fo > 0) chain.add(String.format(Locale.US, "afade=t=out:st=%.2f:d=%.2f", max(0.0, d - fo), min(fo, d)))
@@ -1255,26 +1255,26 @@ class AudioStudioActivity : AppCompatActivity() {
                     val out = newOutput("cut")
                     val cmd = "-y -ss ${String.format(Locale.US, "%.3f", a)} -t ${String.format(Locale.US, "%.3f", d)} -i ${q(t.file.absolutePath)} -vn" +
                         filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath)
-                    runFfmpeg(cmd, out, "برش آهنگ", d)
-                }.setNegativeButton("انصراف", null).show()
+                    runFfmpeg(cmd, out, AppLang.t("برش آهنگ", "Trim a song"), d)
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
         }
     }
 
     private fun mixDialog() {
-        pickMany("آهنگ‌ها برای میکس", 2) { sel ->
+        pickMany(AppLang.t("آهنگ‌ها برای میکس", "Songs to mix"), 2) { sel ->
             val box = dialogBox()
             val bars = ArrayList<SeekBar>()
             sel.forEach { t ->
-                addLabel(box, "بلندی «${t.title}»")
+                addLabel(box, AppLang.t("بلندی «${t.title}»", "Volume of “${t.title}”"))
                 val sb = SeekBar(this).apply { max = 150; progress = 100 }
                 bars.add(sb)
                 box.addView(sb)
             }
-            val applyFx = CheckBox(this).apply { text = "اعمال افکت فعلی (${fx.title})"; isChecked = hasEffect(); visibility = if (hasEffect()) View.VISIBLE else View.GONE }
+            val applyFx = CheckBox(this).apply { text = AppLang.t("اعمال افکت فعلی (${fx.title})", "Apply the current effect (${fx.title})"); isChecked = hasEffect(); visibility = if (hasEffect()) View.VISIBLE else View.GONE }
             box.addView(applyFx)
-            AlertDialog.Builder(this).setTitle("میکس ${PersianDigits.toPersian(sel.size.toString())} آهنگ")
+            AlertDialog.Builder(this).setTitle(AppLang.t("میکس ${TehranTime.faDigits(sel.size.toString())} آهنگ", "Mix of ${TehranTime.faDigits(sel.size.toString())} songs"))
                 .setView(ScrollView(this).apply { addView(box) })
-                .setPositiveButton("ساخت میکس") { _, _ ->
+                .setPositiveButton(AppLang.t("ساخت میکس", "Create mix")) { _, _ ->
                     val out = newOutput("mix")
                     val sb = StringBuilder()
                     val labels = StringBuilder()
@@ -1287,21 +1287,21 @@ class AudioStudioActivity : AppCompatActivity() {
                     sb.append(",").append(LIMITER).append("[out]")
                     val inputs = sel.joinToString(" ") { "-i ${q(it.file.absolutePath)}" }
                     val total = sel.maxOf { max(it.durationMs, 1L) } / 1000.0
-                    runFfmpeg("-y $inputs -filter_complex ${q(sb.toString())} -map ${q("[out]")} ${codecArgs()} ${q(out.absolutePath)}", out, "میکس", total)
-                }.setNegativeButton("انصراف", null).show()
+                    runFfmpeg("-y $inputs -filter_complex ${q(sb.toString())} -map ${q("[out]")} ${codecArgs()} ${q(out.absolutePath)}", out, AppLang.t("میکس", "Mix"), total)
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
         }
     }
 
     private fun concatDialog() {
-        pickMany("آهنگ‌ها برای چسباندن (به ترتیب لیست)", 2) { sel ->
+        pickMany(AppLang.t("آهنگ‌ها برای چسباندن (به ترتیب لیست)", "Songs to join (in list order)"), 2) { sel ->
             val box = dialogBox()
-            addLabel(box, "ترتیب: " + sel.joinToString(" ← ") { it.title })
-            addLabel(box, "کراس‌فید بین آهنگ‌ها (ثانیه؛ ۰ یعنی بدون کراس‌فید)")
-            val cross = addNumberField(box, "کراس‌فید", "3")
-            val applyFx = CheckBox(this).apply { text = "اعمال افکت فعلی (${fx.title})"; isChecked = hasEffect(); visibility = if (hasEffect()) View.VISIBLE else View.GONE }
+            addLabel(box, AppLang.t("ترتیب: ", "Order: ") + sel.joinToString(" ← ") { it.title })
+            addLabel(box, AppLang.t("کراس‌فید بین آهنگ‌ها (ثانیه؛ ۰ یعنی بدون کراس‌فید)", "Crossfade between songs (seconds; 0 means no crossfade)"))
+            val cross = addNumberField(box, AppLang.t("کراس‌فید", "Crossfade"), "3")
+            val applyFx = CheckBox(this).apply { text = AppLang.t("اعمال افکت فعلی (${fx.title})", "Apply the current effect (${fx.title})"); isChecked = hasEffect(); visibility = if (hasEffect()) View.VISIBLE else View.GONE }
             box.addView(applyFx)
-            AlertDialog.Builder(this).setTitle("چسباندن آهنگ‌ها").setView(ScrollView(this).apply { addView(box) })
-                .setPositiveButton("ساخت فایل") { _, _ ->
+            AlertDialog.Builder(this).setTitle(AppLang.t("چسباندن آهنگ‌ها", "Join songs")).setView(ScrollView(this).apply { addView(box) })
+                .setPositiveButton(AppLang.t("ساخت فایل", "Create file")) { _, _ ->
                     var c = parseNumber(cross.text.toString()) ?: 0.0
                     val minDur = sel.minOf { if (it.durationMs > 0) it.durationMs else 60_000L } / 1000.0
                     if (c > minDur / 2.0) c = max(0.0, minDur / 2.0 - 0.1)
@@ -1325,41 +1325,41 @@ class AudioStudioActivity : AppCompatActivity() {
                     sb.append(LIMITER).append("[out]")
                     val inputs = sel.joinToString(" ") { "-i ${q(it.file.absolutePath)}" }
                     val total = sel.sumOf { max(it.durationMs, 1L) } / 1000.0
-                    runFfmpeg("-y $inputs -filter_complex ${q(sb.toString())} -map ${q("[out]")} ${codecArgs()} ${q(out.absolutePath)}", out, "چسباندن", total)
-                }.setNegativeButton("انصراف", null).show()
+                    runFfmpeg("-y $inputs -filter_complex ${q(sb.toString())} -map ${q("[out]")} ${codecArgs()} ${q(out.absolutePath)}", out, AppLang.t("چسباندن", "Join"), total)
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
         }
     }
 
     private fun loopDialog() {
-        pickOne("آهنگ برای تکرار") { t ->
+        pickOne(AppLang.t("آهنگ برای تکرار", "Song to repeat")) { t ->
             val box = dialogBox()
-            addLabel(box, "چند بار پشت سر هم تکرار شود؟ (۲ تا ۵۰)")
-            val n = addNumberField(box, "تعداد", "3")
-            AlertDialog.Builder(this).setTitle("تکرار «${t.title}»").setView(box)
-                .setPositiveButton("ساخت فایل") { _, _ ->
+            addLabel(box, AppLang.t("چند بار پشت سر هم تکرار شود؟ (۲ تا ۵۰)", "How many times in a row? (2 to 50)"))
+            val n = addNumberField(box, AppLang.t("تعداد", "Count"), "3")
+            AlertDialog.Builder(this).setTitle(AppLang.t("تکرار «${t.title}»", "Repeat “${t.title}”")).setView(box)
+                .setPositiveButton(AppLang.t("ساخت فایل", "Create file")) { _, _ ->
                     val times = (parseNumber(n.text.toString()) ?: 0.0).toInt()
-                    if (times < 2 || times > 50) { toast("عددی بین ۲ تا ۵۰ بنویس"); return@setPositiveButton }
+                    if (times < 2 || times > 50) { toast(AppLang.t("عددی بین ۲ تا ۵۰ بنویس", "Enter a number between 2 and 50")); return@setPositiveButton }
                     val out = newOutput("loop")
                     val chain = ArrayList<String>()
                     if (hasEffect()) chain.add(effectChain())
                     val cmd = "-y -stream_loop ${times - 1} -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath)
-                    runFfmpeg(cmd, out, "تکرار آهنگ", max(t.durationMs, 1L) / 1000.0 * times)
-                }.setNegativeButton("انصراف", null).show()
+                    runFfmpeg(cmd, out, AppLang.t("تکرار آهنگ", "Repeat a song"), max(t.durationMs, 1L) / 1000.0 * times)
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
         }
     }
 
     private fun speedPitchDialog() {
-        pickOne("آهنگ برای تغییر سرعت/گام") { t ->
+        pickOne(AppLang.t("آهنگ برای تغییر سرعت/گام", "Song to change speed/pitch")) { t ->
             val box = dialogBox()
-            val tempoLabel = addLabel(box, "سرعت: ۱٫۰۰×")
+            val tempoLabel = addLabel(box, AppLang.t("سرعت: ۱٫۰۰×", "Speed: 1.00×"))
             val tempo = SeekBar(this).apply { max = 150; progress = 50 }
             box.addView(tempo)
-            val pitchLabel = addLabel(box, "گام: ۰ نیم‌پرده")
+            val pitchLabel = addLabel(box, AppLang.t("گام: ۰ نیم‌پرده", "Pitch: 0 semitones"))
             val pitch = SeekBar(this).apply { max = 24; progress = 12 }
             box.addView(pitch)
             fun upd() {
-                tempoLabel.text = "سرعت: " + PersianDigits.toPersian(String.format(Locale.US, "%.2f", 0.5 + tempo.progress / 100.0)) + "×"
-                pitchLabel.text = "گام: " + PersianDigits.toPersian((pitch.progress - 12).toString()) + " نیم‌پرده"
+                tempoLabel.text = AppLang.t("سرعت: ", "Speed: ") + TehranTime.faDigits(String.format(Locale.US, "%.2f", 0.5 + tempo.progress / 100.0)) + "×"
+                pitchLabel.text = AppLang.t("گام: ", "Pitch: ") + TehranTime.faDigits((pitch.progress - 12).toString()) + AppLang.t(" نیم‌پرده", " semitones")
             }
             val l = object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) = upd()
@@ -1368,12 +1368,12 @@ class AudioStudioActivity : AppCompatActivity() {
             }
             tempo.setOnSeekBarChangeListener(l)
             pitch.setOnSeekBarChangeListener(l)
-            addLabel(box, "گام بدون تغییر سرعت عوض می‌شود (مثل بالا و پایین‌بردن صدا).")
-            AlertDialog.Builder(this).setTitle("سرعت و گام «${t.title}»").setView(box)
-                .setPositiveButton("ساخت فایل") { _, _ ->
+            addLabel(box, AppLang.t("گام بدون تغییر سرعت عوض می‌شود (مثل بالا و پایین‌بردن صدا).", "Pitch changes without changing speed (like raising and lowering the voice)."))
+            AlertDialog.Builder(this).setTitle(AppLang.t("سرعت و گام «${t.title}»", "Speed and pitch of “${t.title}”")).setView(box)
+                .setPositiveButton(AppLang.t("ساخت فایل", "Create file")) { _, _ ->
                     val tp = 0.5 + tempo.progress / 100.0
                     val st = pitch.progress - 12
-                    if (st == 0 && kotlin.math.abs(tp - 1.0) < 0.001) { toast("تغییری انتخاب نشده است"); return@setPositiveButton }
+                    if (st == 0 && kotlin.math.abs(tp - 1.0) < 0.001) { toast(AppLang.t("تغییری انتخاب نشده است", "No change selected")); return@setPositiveButton }
                     val chain = ArrayList<String>()
                     if (st != 0) {
                         val r = 2.0.pow(st / 12.0)
@@ -1384,55 +1384,55 @@ class AudioStudioActivity : AppCompatActivity() {
                     }
                     if (hasEffect()) chain.add(effectChain())
                     val out = newOutput("tuned")
-                    runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, "سرعت و گام", max(t.durationMs, 1L) / 1000.0 / tp)
-                }.setNegativeButton("انصراف", null).show()
+                    runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, AppLang.t("سرعت و گام", "Speed and pitch"), max(t.durationMs, 1L) / 1000.0 / tp)
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
         }
     }
 
     private fun volumeDialog() {
-        pickOne("آهنگ برای تنظیم بلندی") { t ->
+        pickOne(AppLang.t("آهنگ برای تنظیم بلندی", "Song to adjust volume")) { t ->
             val box = dialogBox()
-            val gainLabel = addLabel(box, "تقویت یا کاهش: ۰ دسی‌بل")
+            val gainLabel = addLabel(box, AppLang.t("تقویت یا کاهش: ۰ دسی‌بل", "Boost or reduce: 0 dB"))
             val gain = SeekBar(this).apply { max = 40; progress = 20 }
             box.addView(gain)
             gain.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
-                    gainLabel.text = "تقویت یا کاهش: " + PersianDigits.toPersian((p - 20).toString()) + " دسی‌بل"
+                    gainLabel.text = AppLang.t("تقویت یا کاهش: ", "Boost or reduce: ") + TehranTime.faDigits((p - 20).toString()) + AppLang.t(" دسی‌بل", " dB")
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
-            val norm = CheckBox(this).apply { text = "نرمال‌سازی هوشمند بلندی (مناسب پخش یکنواخت)"; isChecked = true }
+            val norm = CheckBox(this).apply { text = AppLang.t("نرمال‌سازی هوشمند بلندی (مناسب پخش یکنواخت)", "Smart loudness normalization (good for even playback)"); isChecked = true }
             box.addView(norm)
-            AlertDialog.Builder(this).setTitle("بلندی «${t.title}»").setView(box)
-                .setPositiveButton("ساخت فایل") { _, _ ->
+            AlertDialog.Builder(this).setTitle(AppLang.t("بلندی «${t.title}»", "Volume of “${t.title}”")).setView(box)
+                .setPositiveButton(AppLang.t("ساخت فایل", "Create file")) { _, _ ->
                     val db = gain.progress - 20
                     val chain = ArrayList<String>()
                     if (db != 0) chain.add("volume=${db}dB")
                     if (norm.isChecked) chain.add("loudnorm=I=-16:TP=-1.5:LRA=11")
                     if (hasEffect()) chain.add(effectChain())
-                    if (chain.isEmpty()) { toast("تغییری انتخاب نشده است"); return@setPositiveButton }
+                    if (chain.isEmpty()) { toast(AppLang.t("تغییری انتخاب نشده است", "No change selected")); return@setPositiveButton }
                     val out = newOutput("volume")
-                    runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, "تنظیم بلندی", max(t.durationMs, 1L) / 1000.0)
-                }.setNegativeButton("انصراف", null).show()
+                    runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, AppLang.t("تنظیم بلندی", "Adjust volume"), max(t.durationMs, 1L) / 1000.0)
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
         }
     }
 
     private fun reverseDialog() {
-        pickOne("آهنگ برای معکوس‌کردن") { t ->
-            if (t.durationMs > 15 * 60_000L) { toast("برای آهنگ‌های بسیار طولانی معکوس‌کردن حافظه زیادی می‌خواهد"); return@pickOne }
+        pickOne(AppLang.t("آهنگ برای معکوس‌کردن", "Song to reverse")) { t ->
+            if (t.durationMs > 15 * 60_000L) { toast(AppLang.t("برای آهنگ‌های بسیار طولانی معکوس‌کردن حافظه زیادی می‌خواهد", "Reversing very long songs needs a lot of memory")); return@pickOne }
             val chain = arrayListOf("areverse")
             if (hasEffect()) chain.add(effectChain())
             val out = newOutput("reverse")
-            runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, "معکوس", max(t.durationMs, 1L) / 1000.0)
+            runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, AppLang.t("معکوس", "Reverse"), max(t.durationMs, 1L) / 1000.0)
         }
     }
 
     private fun applyEffectDialog() {
-        if (!hasEffect()) { toast("ابتدا یک افکت انتخاب کن"); return }
-        pickOne("آهنگ برای اعمال افکت") { t ->
+        if (!hasEffect()) { toast(AppLang.t("ابتدا یک افکت انتخاب کن", "First choose an effect")); return }
+        pickOne(AppLang.t("آهنگ برای اعمال افکت", "Song to apply the effect to")) { t ->
             val out = newOutput("fx")
-            runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(listOf(effectChain())) + " " + codecArgs() + " " + q(out.absolutePath), out, "اعمال افکت", max(t.durationMs, 1L) / 1000.0)
+            runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(listOf(effectChain())) + " " + codecArgs() + " " + q(out.absolutePath), out, AppLang.t("اعمال افکت", "Apply effect"), max(t.durationMs, 1L) / 1000.0)
         }
     }
 
@@ -1469,14 +1469,14 @@ class AudioStudioActivity : AppCompatActivity() {
     }
 
     private fun runFfmpeg(command: String, output: File, label: String, totalSeconds: Double) {
-        if (runningSession != null) { toast("یک پردازش دیگر در حال انجام است"); return }
+        if (runningSession != null) { toast(AppLang.t("یک پردازش دیگر در حال انجام است", "Another process is running")); return }
         val box = dialogBox()
-        val status = TextView(this).apply { text = "در حال انجام: $label…"; textSize = 14f }
+        val status = TextView(this).apply { text = AppLang.t("در حال انجام: $label…", "In progress: $label…"); textSize = 14f }
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = totalSeconds <= 0 }
         box.addView(status)
         box.addView(bar)
-        val dlg = AlertDialog.Builder(this).setTitle("پردازش").setView(box).setCancelable(false)
-            .setNegativeButton("لغو") { _, _ ->
+        val dlg = AlertDialog.Builder(this).setTitle(AppLang.t("پردازش", "Processing")).setView(box).setCancelable(false)
+            .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ ->
                 val id = runningSession
                 if (id != null && id > 0L) FFmpegKit.cancel(id) else cancelPending = true
             }
@@ -1499,17 +1499,17 @@ class AudioStudioActivity : AppCompatActivity() {
                         onOutputReady(output, label)
                     } else {
                         try { output.delete() } catch (_: Exception) {}
-                        if (cancelled) toast("پردازش لغو شد")
+                        if (cancelled) toast(AppLang.t("پردازش لغو شد", "Processing was canceled"))
                         else AlertDialog.Builder(this)
-                            .setTitle("پردازش ناموفق بود")
-                            .setMessage("قالب فایل یا ترکیب انتخاب‌شده قابل پردازش نبود.\n\nجزئیات فنی:\n$logTail")
-                            .setPositiveButton("باشه", null).show()
+                            .setTitle(AppLang.t("پردازش ناموفق بود", "Processing failed"))
+                            .setMessage(AppLang.t("قالب فایل یا ترکیب انتخاب‌شده قابل پردازش نبود.\n\nجزئیات فنی:\n$logTail", "The file format or the chosen combination couldn't be processed.\n\nTechnical details:\n$logTail"))
+                            .setPositiveButton(AppLang.t("باشه", "OK"), null).show()
                     }
                 }
             }, { }, { st: Statistics ->
                 if (totalSeconds > 0) {
                     val pct = ((st.time / 1000.0) / totalSeconds * 100.0).toInt().coerceIn(0, 100)
-                    runOnUiThread { bar.progress = pct; status.text = "در حال انجام: $label — ${PersianDigits.toPersian(pct.toString())}٪" }
+                    runOnUiThread { bar.progress = pct; status.text = AppLang.t("در حال انجام: $label — ${TehranTime.faDigits(pct.toString())}٪", "In progress: $label — ${TehranTime.faDigits(pct.toString())}%") }
                 }
             })
             if (runningSession != null) runningSession = session.sessionId
@@ -1517,13 +1517,13 @@ class AudioStudioActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             runningSession = null
             try { dlg.dismiss() } catch (_: Exception) {}
-            toast("اجرای پردازش ممکن نشد: ${e.message}")
+            toast(AppLang.t("اجرای پردازش ممکن نشد: ${e.message}", "Starting the process wasn't possible: ${e.message}"))
         }
     }
 
     private fun onOutputReady(file: File, label: String) {
-        val actions = arrayOf("پخش و افزودن به کتابخانه", "اشتراک‌گذاری", "ذخیره در پوشهٔ Music گوشی", "بستن")
-        AlertDialog.Builder(this).setTitle("$label انجام شد").setMessage("فایل: ${file.name}")
+        val actions = arrayOf(AppLang.t("پخش و افزودن به کتابخانه", "Play and add to the library"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("ذخیره در پوشهٔ Music گوشی", "Save to the phone's Music folder"), AppLang.t("بستن", "Close"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("$label انجام شد", "$label done")).setMessage(AppLang.t("فایل: ${file.name}", "File: ${file.name}"))
             .setItems(actions) { _, which ->
                 when (which) {
                     0 -> addOutputToLibrary(file, true)
@@ -1543,13 +1543,13 @@ class AudioStudioActivity : AppCompatActivity() {
             refreshLibrary()
             if (play) playIndex(tracks.size - 1)
         } catch (_: Exception) {
-            toast("افزودن به کتابخانه ممکن نشد")
+            toast(AppLang.t("افزودن به کتابخانه ممکن نشد", "Adding to the library wasn't possible"))
         }
     }
 
     private fun saveToMusicFolder(file: File) {
         if (Build.VERSION.SDK_INT < 29) {
-            toast("در این نسخهٔ اندروید از «اشتراک‌گذاری» برای ذخیره در گوشی استفاده کن")
+            toast(AppLang.t("در این نسخهٔ اندروید از «اشتراک‌گذاری» برای ذخیره در گوشی استفاده کن", "On this Android version use “Share” to save to the phone"))
             return
         }
         try {
@@ -1562,22 +1562,22 @@ class AudioStudioActivity : AppCompatActivity() {
             }
             val resolver = contentResolver
             val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-            if (uri == null) { toast("ذخیره ممکن نشد"); return }
+            if (uri == null) { toast(AppLang.t("ذخیره ممکن نشد", "Saving wasn't possible")); return }
             resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
             val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
-            toast("در پوشهٔ Music/PersianKeyboard ذخیره شد")
+            toast(AppLang.t("در پوشهٔ Music/PersianKeyboard ذخیره شد", "Saved in Music/PersianKeyboard"))
         } catch (e: Exception) {
-            toast("ذخیره ناموفق بود")
+            toast(AppLang.t("ذخیره ناموفق بود", "Saving failed"))
         }
     }
 
     private fun showMyMusic() {
         val files = (savedDir.listFiles() ?: emptyArray()).filter { it.isFile && it.length() > 0 }.sortedByDescending { it.lastModified() }
-        if (files.isEmpty()) { toast("هنوز آهنگی نساخته‌ای"); return }
-        AlertDialog.Builder(this).setTitle("آهنگ‌های من").setItems(files.map { it.name }.toTypedArray()) { _, which ->
+        if (files.isEmpty()) { toast(AppLang.t("هنوز آهنگی نساخته‌ای", "You haven't made any song yet")); return }
+        AlertDialog.Builder(this).setTitle(AppLang.t("آهنگ‌های من", "My songs")).setItems(files.map { it.name }.toTypedArray()) { _, which ->
             val f = files[which]
-            val actions = arrayOf("پخش و افزودن به کتابخانه", "اشتراک‌گذاری", "ذخیره در پوشهٔ Music گوشی", "تغییر نام", "حذف")
+            val actions = arrayOf(AppLang.t("پخش و افزودن به کتابخانه", "Play and add to the library"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("ذخیره در پوشهٔ Music گوشی", "Save to the phone's Music folder"), AppLang.t("تغییر نام", "Rename"), AppLang.t("حذف", "Delete"))
             AlertDialog.Builder(this).setTitle(f.name).setItems(actions) { _, action ->
                 when (action) {
                     0 -> addOutputToLibrary(f, true)
@@ -1585,21 +1585,21 @@ class AudioStudioActivity : AppCompatActivity() {
                     2 -> saveToMusicFolder(f)
                     3 -> {
                         val input = EditText(this).apply { setText(f.nameWithoutExtension); setSingleLine(true) }
-                        AlertDialog.Builder(this).setTitle("تغییر نام").setView(input)
-                            .setPositiveButton("ذخیره") { _, _ ->
+                        AlertDialog.Builder(this).setTitle(AppLang.t("تغییر نام", "Rename")).setView(input)
+                            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                                 val n = input.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|']"), "_")
                                 if (n.isNotEmpty()) {
                                     val dst = File(savedDir, n + "." + f.extension)
-                                    if (dst.exists()) toast("فایلی با این نام هست") else if (!f.renameTo(dst)) toast("تغییر نام ممکن نشد")
+                                    if (dst.exists()) toast(AppLang.t("فایلی با این نام هست", "A file with this name exists")) else if (!f.renameTo(dst)) toast(AppLang.t("تغییر نام ممکن نشد", "Renaming wasn't possible"))
                                 }
-                            }.setNegativeButton("انصراف", null).show()
+                            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
                     }
-                    4 -> AlertDialog.Builder(this).setMessage("این آهنگ حذف شود؟")
-                        .setPositiveButton("حذف") { _, _ -> if (f.delete()) toast("حذف شد") }
-                        .setNegativeButton("انصراف", null).show()
+                    4 -> AlertDialog.Builder(this).setMessage(AppLang.t("این آهنگ حذف شود؟", "Delete this song?"))
+                        .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> if (f.delete()) toast(AppLang.t("حذف شد", "Deleted")) }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
                 }
             }.show()
-        }.setNegativeButton("بستن", null).show()
+        }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
     }
 
     private fun shareFile(file: File, mime: String) {
@@ -1610,9 +1610,9 @@ class AudioStudioActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "اشتراک آهنگ"))
+            startActivity(Intent.createChooser(send, AppLang.t("اشتراک آهنگ", "Share song")))
         } catch (_: Exception) {
-            toast("اشتراک‌گذاری انجام نشد")
+            toast(AppLang.t("اشتراک‌گذاری انجام نشد", "Sharing wasn't possible"))
         }
     }
 

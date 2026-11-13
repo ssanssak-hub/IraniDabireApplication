@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.persianfontkeyboard.AppLang
 
 /** یک دیکشنری قابل‌دانلود (سند Firestore در مجموعهٔ dictionaries). */
 data class RemoteDictionary(
@@ -126,7 +127,7 @@ object Downloader {
         expectedSize: Long,
         onProgress: (done: Long, total: Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
-        if (!url.startsWith("https://")) throw IOException("فقط نشانی امن (https) پذیرفته می‌شود.")
+        if (!url.startsWith("https://")) throw IOException(AppLang.t("فقط نشانی امن (https) پذیرفته می‌شود.", "Only secure (https) addresses are accepted."))
         val part = File(dir(c), "$id.part")
         val done = File(dir(c), "$id.json")
         var offset = if (part.exists()) part.length() else 0L
@@ -144,7 +145,7 @@ object Downloader {
                 part.renameTo(done)
                 return@withContext done
             }
-            if (code != 200 && code != 206) throw IOException("پاسخ سرور: $code")
+            if (code != 200 && code != 206) throw IOException(AppLang.t("پاسخ سرور: $code", "Server response: $code"))
             if (code == 200 && offset > 0) {
                 offset = 0
                 part.delete()
@@ -155,7 +156,7 @@ object Downloader {
                 len > 0 -> len
                 else -> expectedSize
             }
-            if (total > MAX_BYTES) throw IOException("حجم فایل بیش از حد مجاز است.")
+            if (total > MAX_BYTES) throw IOException(AppLang.t("حجم فایل بیش از حد مجاز است.", "The file is larger than allowed."))
 
             conn.inputStream.use { input ->
                 FileOutputStream(part, offset > 0).use { out ->
@@ -168,7 +169,7 @@ object Downloader {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         sum += n
-                        if (sum > MAX_BYTES) throw IOException("حجم فایل بیش از حد مجاز است.")
+                        if (sum > MAX_BYTES) throw IOException(AppLang.t("حجم فایل بیش از حد مجاز است.", "The file is larger than allowed."))
                         val now = System.currentTimeMillis()
                         if (now - lastReport > 120) {
                             lastReport = now
@@ -179,7 +180,7 @@ object Downloader {
                 }
             }
             if (done.exists()) done.delete()
-            if (!part.renameTo(done)) throw IOException("ذخیرهٔ فایل ناموفق بود.")
+            if (!part.renameTo(done)) throw IOException(AppLang.t("ذخیرهٔ فایل ناموفق بود.", "Saving the file failed."))
             done
         } finally {
             conn.disconnect()

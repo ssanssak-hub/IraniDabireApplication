@@ -18,23 +18,23 @@ import android.widget.PopupMenu
 enum class MainMenuMode(val key: String, val title: String, val description: String) {
     FIXED(
         "fixed",
-        "منو اصلی ثابت",
-        "منویی بدون حرکت؛ با رنگ، فونت، اندازه و جلوه‌های ثابت (مثل قلم‌های ثابت طراحی آزاد)."
+        AppLang.t("منو اصلی ثابت", "Fixed main menu"),
+        AppLang.t("منویی بدون حرکت؛ با رنگ، فونت، اندازه و جلوه‌های ثابت (مثل قلم‌های ثابت طراحی آزاد).", "A menu without motion; with fixed color, font, size and effects (like Free Design's fixed pens).")
     ),
     ANIMATED(
         "animated",
-        "منو اصلی متحرک",
-        "منویی زنده؛ با جلوه‌های متحرک (قلم‌های متحرک طراحی آزاد و افکت‌های زیرنویس فیلم)."
+        AppLang.t("منو اصلی متحرک", "Animated main menu"),
+        AppLang.t("منویی زنده؛ با جلوه‌های متحرک (قلم‌های متحرک طراحی آزاد و افکت‌های زیرنویس فیلم).", "A live menu; with animated effects (Free Design's animated pens and the video subtitle effects).")
     )
 }
 
 /** روش رنگ‌دهی به آیتم‌های منو. */
 enum class MenuColorMode(val key: String, val title: String) {
     /** رنگ آیتم‌ها از تم انتخاب‌شده در دکمهٔ «انتخاب تم» گرفته می‌شود. */
-    THEME_SYNC("theme", "همگام‌سازی با تم انتخاب‌شده"),
-    SOLID("solid", "تک‌رنگ"),
-    RAINBOW("rainbow", "رنگین‌کمان"),
-    PALETTE("palette", "پالت رنگی")
+    THEME_SYNC("theme", AppLang.t("همگام‌سازی با تم انتخاب‌شده", "Sync with the chosen theme")),
+    SOLID("solid", AppLang.t("تک‌رنگ", "Single color")),
+    RAINBOW("rainbow", AppLang.t("رنگین‌کمان", "Rainbow")),
+    PALETTE("palette", AppLang.t("پالت رنگی", "Color palette"))
 }
 
 data class MainMenuConfig(

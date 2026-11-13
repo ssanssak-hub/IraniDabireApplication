@@ -86,7 +86,7 @@ object AppearanceProfile {
         val ts = TextSettings.load(context)
         val size = TextSizeManager.get(context)
         return Profile(
-            name = name.trim().ifEmpty { "پروفایل" },
+            name = name.trim().ifEmpty { AppLang.t("پروفایل", "Profile") },
             textSettings = ts.copy(textSizeSp = size),
             textSizeSp = size,
             themeId = ThemeManager.currentTheme(context).id,
@@ -173,45 +173,45 @@ object AppearanceProfile {
             val mark = if (it.name == activeName(activity)) "✓ " else ""
             "$mark${it.name}  (${it.textSizeSp.toInt()}sp)"
         }.toMutableList()
-        labels.add("＋ ذخیره ظاهر فعلی")
+        labels.add(AppLang.t("＋ ذخیره ظاهر فعلی", "＋ Save the current look"))
 
         AlertDialog.Builder(activity)
-            .setTitle("پروفایل ظاهر")
+            .setTitle(AppLang.t("پروفایل ظاهر", "Look profile"))
             .setItems(labels.toTypedArray()) { _, which ->
                 if (which == profiles.size) {
                     val input = EditText(activity).apply {
-                        hint = "نام پروفایل"
+                        hint = AppLang.t("نام پروفایل", "Profile name")
                         setSingleLine()
                     }
-                    AlertDialog.Builder(activity).setTitle("ذخیره ظاهر فعلی").setView(input)
-                        .setMessage("فونت پیش‌فرض اپ + سایز + تنظیمات متن + تم + پس‌زمینه ذخیره می‌شود.")
-                        .setPositiveButton("ذخیره") { _, _ ->
+                    AlertDialog.Builder(activity).setTitle(AppLang.t("ذخیره ظاهر فعلی", "Save the current look")).setView(input)
+                        .setMessage(AppLang.t("فونت پیش‌فرض اپ + سایز + تنظیمات متن + تم + پس‌زمینه ذخیره می‌شود.", "The app's default font + size + text settings + theme + background are saved."))
+                        .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                             val name = input.text.toString().trim()
                             if (saveCurrent(activity, name)) {
-                                Toast.makeText(activity, "ذخیره شد: $name", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(activity, AppLang.t("ذخیره شد: $name", "Saved: $name"), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(activity, "نام خالی است یا ظرفیت پر است (حداکثر $MAX)", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(activity, AppLang.t("نام خالی است یا ظرفیت پر است (حداکثر $MAX)", "The name is empty or the capacity is full (at most $MAX)"), Toast.LENGTH_SHORT).show()
                             }
-                        }.setNegativeButton("انصراف", null).show()
+                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
                 } else {
                     val p = profiles[which]
                     AlertDialog.Builder(activity).setTitle(p.name)
-                        .setItems(arrayOf("اعمال", "حذف")) { _, op ->
+                        .setItems(arrayOf(AppLang.t("اعمال", "Apply"), AppLang.t("حذف", "Delete"))) { _, op ->
                             when (op) {
                                 0 -> {
                                     val needRecreate = apply(activity, p, onApplied)
-                                    Toast.makeText(activity, "پروفایل «${p.name}» اعمال شد", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(activity, AppLang.t("پروفایل «${p.name}» اعمال شد", "The profile “${p.name}” was applied"), Toast.LENGTH_SHORT).show()
                                     if (needRecreate) onNeedRecreate()
                                 }
                                 1 -> {
                                     delete(activity, p.name)
-                                    Toast.makeText(activity, "حذف شد", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(activity, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }.setNegativeButton("بستن", null).show()
+                        }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
                 }
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 }

@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * ضبط گروهی صدا: واژه‌های بی‌صدای یک دیکشنری پشت‌سرهم نمایش داده می‌شوند و با «یک دکمه» هم ضبط
@@ -58,10 +59,10 @@ class BatchRecordActivity : BaseDictActivity() {
 
     private val micPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-            if (ok) startRecording() else toast("بدون اجازهٔ میکروفون نمی‌توان صدا ضبط کرد.")
+            if (ok) startRecording() else toast(AppLang.t("بدون اجازهٔ میکروفون نمی‌توان صدا ضبط کرد.", "Recording isn't possible without microphone permission."))
         }
 
-    override fun screenTitle(): String = "ضبط گروهی صدا"
+    override fun screenTitle(): String = AppLang.t("ضبط گروهی صدا", "Batch audio recording")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,13 +93,13 @@ class BatchRecordActivity : BaseDictActivity() {
             val counts = dicts.map { repo.voiceCounts(it.id) }
             area.removeAllViews()
             if (dicts.isEmpty()) {
-                area.addView(label("دیکشنری قابل‌ویرایشی نیست.", 13f, center = true))
+                area.addView(label(AppLang.t("دیکشنری قابل‌ویرایشی نیست.", "This dictionary isn't editable."), 13f, center = true))
                 return@launch
             }
-            area.addView(label("دیکشنری", 11.5f, secondary = true))
+            area.addView(label(AppLang.t("دیکشنری", "Dictionary"), 11.5f, secondary = true))
             val sp: Spinner = spinner(dicts.mapIndexed { i, d ->
                 val (have, total) = counts[i]
-                "${d.name}  —  ${total - have} بی‌صدا از $total"
+                AppLang.t("${d.name}  —  ${total - have} بی‌صدا از $total", "${d.name}  —  ${total - have} silent of $total")
             })
             val wanted = intent.getStringExtra(EXTRA_DICT_ID)
             val start = dicts.indexOfFirst { it.id == wanted }
@@ -106,7 +107,7 @@ class BatchRecordActivity : BaseDictActivity() {
             area.addView(sp, lp(3))
 
             val auto = CheckBox(this@BatchRecordActivity).apply {
-                text = "ضبط خودکار پشت‌سرهم (پس از هر واژه، ضبط بعدی خودش شروع شود)"
+                text = AppLang.t("ضبط خودکار پشت‌سرهم (پس از هر واژه، ضبط بعدی خودش شروع شود)", "Automatic back-to-back recording (after each word, the next recording starts by itself)")
                 isChecked = autoNext
                 textSize = 13f
                 setTextColor(textColor())
@@ -114,14 +115,14 @@ class BatchRecordActivity : BaseDictActivity() {
             area.addView(auto, lp(12))
             area.addView(
                 label(
-                    "روش کار: روی دکمهٔ بزرگ بزنید و واژه را بگویید؛ با لمس دوباره، صدا ذخیره می‌شود و واژهٔ بعدی می‌آید. " +
-                        "هر ضبط حداکثر ۱۵ ثانیه است. فقط واژه‌هایی که صدا ندارند نشان داده می‌شوند.",
+                    AppLang.t("روش کار: روی دکمهٔ بزرگ بزنید و واژه را بگویید؛ با لمس دوباره، صدا ذخیره می‌شود و واژهٔ بعدی می‌آید. ", "How it works: tap the big button and say the word; tapping again saves the audio and the next word comes. ") +
+                        AppLang.t("هر ضبط حداکثر ۱۵ ثانیه است. فقط واژه‌هایی که صدا ندارند نشان داده می‌شوند.", "Each recording is at most 15 seconds. Only words without audio are shown."),
                     11f, secondary = true
                 ),
                 lp(8)
             )
             area.addView(
-                button("شروع ضبط") {
+                button(AppLang.t("شروع ضبط", "Start recording")) {
                     val d = dicts[sp.selectedItemPosition]
                     autoNext = auto.isChecked
                     getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("batch_auto_next", autoNext).apply()
@@ -130,7 +131,7 @@ class BatchRecordActivity : BaseDictActivity() {
                 lp(14)
             )
             area.addView(
-                label("برای دیکشنری رسمی یا دانلودشده، ابتدا از منوی آن «ساخت نسخهٔ کپی» بزنید.", 10.5f, secondary = true, center = true),
+                label(AppLang.t("برای دیکشنری رسمی یا دانلودشده، ابتدا از منوی آن «ساخت نسخهٔ کپی» بزنید.", "For an official or downloaded dictionary, first tap “Make a copy” from its menu."), 10.5f, secondary = true, center = true),
                 lp(10)
             )
         }
@@ -140,7 +141,7 @@ class BatchRecordActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val words = repo.wordsWithoutVoice(d.id)
             if (words.isEmpty()) {
-                toast("همهٔ واژه‌های «${d.name}» صدا دارند. 🎉")
+                toast(AppLang.t("همهٔ واژه‌های «${d.name}» صدا دارند. 🎉", "All the words of “${d.name}” have audio. 🎉"))
                 return@launch
             }
             dict = d
@@ -162,7 +163,7 @@ class BatchRecordActivity : BaseDictActivity() {
             return
         }
         val w = queue[idx]
-        area.addView(label("${idx + 1} از ${queue.size}   ·   $done ضبط شد", 12f, secondary = true, center = true))
+        area.addView(label(AppLang.t("${idx + 1} از ${queue.size}   ·   $done ضبط شد", "${idx + 1} of ${queue.size}   ·   $done recorded"), 12f, secondary = true, center = true))
         area.addView(
             ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = queue.size
@@ -208,9 +209,9 @@ class BatchRecordActivity : BaseDictActivity() {
 
         val main = button(
             when {
-                recorder.isRecording -> "■  پایان ضبط و واژهٔ بعدی"
-                recorded.contains(w.id) -> "●  ضبط دوباره"
-                else -> "●  شروع ضبط"
+                recorder.isRecording -> AppLang.t("■  پایان ضبط و واژهٔ بعدی", "■  Finish recording and next word")
+                recorded.contains(w.id) -> AppLang.t("●  ضبط دوباره", "●  Record again")
+                else -> AppLang.t("●  شروع ضبط", "●  Start recording")
             }
         ) { onMain() }
         main.textSize = 18f
@@ -218,18 +219,18 @@ class BatchRecordActivity : BaseDictActivity() {
         area.addView(main, lp(6))
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("⏮ قبلی", filled = false) { move(-1) }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(button("▶ شنیدن", filled = false) { playCurrent() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(button("رد کردن ⏭", filled = false) { move(+1) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button(AppLang.t("⏮ قبلی", "⏮ Previous"), filled = false) { move(-1) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button(AppLang.t("▶ شنیدن", "▶ Listen"), filled = false) { playCurrent() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button(AppLang.t("رد کردن ⏭", "Skip ⏭"), filled = false) { move(+1) }, LinearLayout.LayoutParams(0, -2, 1f))
         area.addView(row, lp(8))
-        area.addView(button("پایان و بازگشت", filled = false) { showSetup() }, lp(8))
+        area.addView(button(AppLang.t("پایان و بازگشت", "Finish and go back"), filled = false) { showSetup() }, lp(8))
     }
 
     private fun renderDone() {
-        area.addView(label("ضبط گروهی تمام شد 🎉", 18f, bold = true, center = true), lp(20))
-        area.addView(label("$done واژه صدا گرفت.", 14f, center = true), lp(8))
-        area.addView(button("ضبط واژه‌های دیگر") { showSetup() }, lp(18))
-        area.addView(button("بازگشت", filled = false) { finish() }, lp(6))
+        area.addView(label(AppLang.t("ضبط گروهی تمام شد 🎉", "Batch recording is finished 🎉"), 18f, bold = true, center = true), lp(20))
+        area.addView(label(AppLang.t("$done واژه صدا گرفت.", "$done words got audio."), 14f, center = true), lp(8))
+        area.addView(button(AppLang.t("ضبط واژه‌های دیگر", "Record other words")) { showSetup() }, lp(18))
+        area.addView(button(AppLang.t("بازگشت", "Back"), filled = false) { finish() }, lp(6))
     }
 
     private fun secs(ms: Long) = String.format(java.util.Locale.US, "%.1f", ms / 1000.0)
@@ -237,9 +238,9 @@ class BatchRecordActivity : BaseDictActivity() {
     private fun updateStatus() {
         val w = queue.getOrNull(idx)
         statusLabel?.text = when {
-            recorder.isRecording -> "● در حال ضبط…  ${secs(recorder.elapsedMs())} از ${VoiceRecorder.MAX_MS / 1000} ثانیه"
-            w != null && recorded.contains(w.id) -> "✓ این واژه ضبط شده است"
-            else -> "آمادهٔ ضبط"
+            recorder.isRecording -> AppLang.t("● در حال ضبط…  ${secs(recorder.elapsedMs())} از ${VoiceRecorder.MAX_MS / 1000} ثانیه", "● Recording…  ${secs(recorder.elapsedMs())} of ${VoiceRecorder.MAX_MS / 1000} seconds")
+            w != null && recorded.contains(w.id) -> AppLang.t("✓ این واژه ضبط شده است", "✓ This word is recorded")
+            else -> AppLang.t("آمادهٔ ضبط", "Ready to record")
         }
     }
 
@@ -261,7 +262,7 @@ class BatchRecordActivity : BaseDictActivity() {
             ticker.post(tick)
             render()
         } catch (e: Exception) {
-            toast("ضبط شروع نشد؛ شاید برنامهٔ دیگری از میکروفون استفاده می‌کند.")
+            toast(AppLang.t("ضبط شروع نشد؛ شاید برنامهٔ دیگری از میکروفون استفاده می‌کند.", "Recording didn't start; maybe another app is using the microphone."))
         }
     }
 
@@ -276,14 +277,14 @@ class BatchRecordActivity : BaseDictActivity() {
             return
         }
         if (f == null) {
-            toast("ضبط خیلی کوتاه بود؛ دوباره امتحان کنید.")
+            toast(AppLang.t("ضبط خیلی کوتاه بود؛ دوباره امتحان کنید.", "The recording was too short; try again."))
             render()
             return
         }
         if (recorded.add(w.id)) done++
         lifecycleScope.launch {
             runSafely { repo.attachVoice(w.id, f) }
-                .onFailure { toast("ذخیرهٔ صدای «${w.phonetic.ifBlank { w.farsi }}» ناموفق بود.") }
+                .onFailure { toast(AppLang.t("ذخیرهٔ صدای «${w.phonetic.ifBlank { w.farsi }}» ناموفق بود.", "Saving the audio of “${w.phonetic.ifBlank { w.farsi }}” failed.")) }
         }
         idx++
         render()
@@ -311,7 +312,7 @@ class BatchRecordActivity : BaseDictActivity() {
     private fun playCurrent() {
         val w = queue.getOrNull(idx) ?: return
         if (recorder.isRecording) {
-            toast("هنگام ضبط نمی‌توان پخش کرد.")
+            toast(AppLang.t("هنگام ضبط نمی‌توان پخش کرد.", "You can't play while recording."))
             return
         }
         lifecycleScope.launch {

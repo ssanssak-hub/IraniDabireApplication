@@ -39,6 +39,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import com.example.persianfontkeyboard.AppLang
 
 /** مؤثرهای سند: خاکستری، سیاه‌وسفید تطبیقی و حذف سایه. */
 object DocFx {
@@ -264,7 +265,7 @@ class CornerView(ctx: Context) : View(ctx) {
         canvas.drawColor(Color.rgb(28, 30, 36))
         val b = bmp
         if (b == null) {
-            canvas.drawText("یک عکس بگیرید یا از گالری انتخاب کنید", width / 2f, height / 2f, text)
+            canvas.drawText(AppLang.t("یک عکس بگیرید یا از گالری انتخاب کنید", "Take a photo or choose one from the gallery"), width / 2f, height / 2f, text)
             return
         }
         computeFit()
@@ -333,7 +334,7 @@ class ScanEditorActivity : AppCompatActivity() {
         if (ok) loadUri(Uri.fromFile(camFile))
     }
     private val camPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCamera() else Toast.makeText(this, "اجازهٔ دوربین داده نشد؛ از گالری انتخاب کنید", Toast.LENGTH_LONG).show()
+        if (granted) launchCamera() else Toast.makeText(this, AppLang.t("اجازهٔ دوربین داده نشد؛ از گالری انتخاب کنید", "Camera permission wasn't granted; choose from the gallery"), Toast.LENGTH_LONG).show()
     }
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) loadUri(u)
@@ -368,12 +369,12 @@ class ScanEditorActivity : AppCompatActivity() {
             setBackgroundColor(col(R.attr.appToolbar))
         }
         top.addView(TextView(this).apply {
-            text = "اسکن و ویرایش سند"
+            text = AppLang.t("اسکن و ویرایش سند", "Scan and edit a document")
             setTextColor(col(R.attr.appToolbarText))
             textSize = 14f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(btn("بستن") { finish() })
+        top.addView(btn(AppLang.t("بستن", "Close")) { finish() })
         root.addView(top, LinearLayout.LayoutParams(-1, -2))
 
         view = CornerView(this)
@@ -383,12 +384,12 @@ class ScanEditorActivity : AppCompatActivity() {
             setTextColor(col(R.attr.appSecondaryText))
             textSize = 11.5f
             setPadding(dp(10), dp(4), dp(10), dp(2))
-            text = "چهار دایره را روی گوشه‌های کاغذ بکشید."
+            text = AppLang.t("چهار دایره را روی گوشه‌های کاغذ بکشید.", "Drag the four circles onto the corners of the paper.")
         }
         root.addView(info, LinearLayout.LayoutParams(-1, -2))
 
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0) }
-        val names = listOf("رنگی", "خاکستری", "سیاه‌وسفید سند", "سند تقویت‌شده")
+        val names = listOf(AppLang.t("رنگی", "Color"), AppLang.t("خاکستری", "Grayscale"), AppLang.t("سیاه‌وسفید سند", "Document black and white"), AppLang.t("سند تقویت‌شده", "Enhanced document"))
         val mbtn = ArrayList<Button>()
         fun paintModes() {
             for (i in mbtn.indices) mbtn[i].backgroundTintList = ColorStateList.valueOf(if (i == mode) col(R.attr.appAccent) else col(R.attr.appSurface))
@@ -403,18 +404,18 @@ class ScanEditorActivity : AppCompatActivity() {
         root.addView(modes, LinearLayout.LayoutParams(-1, -2))
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(4), dp(8), 0) }
-        row1.addView(btn("دوربین") { startCamera() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
-        row1.addView(btn("گالری") { pickImage.launch(arrayOf("image/*")) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
-        row1.addView(btn("تشخیص خودکار") {
+        row1.addView(btn(AppLang.t("دوربین", "Camera")) { startCamera() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
+        row1.addView(btn(AppLang.t("گالری", "Gallery")) { pickImage.launch(arrayOf("image/*")) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
+        row1.addView(btn(AppLang.t("تشخیص خودکار", "Auto-detect")) {
             if (view.bitmap() == null) return@btn
-            Toast.makeText(this, if (view.autoDetect()) "کادر کاغذ پیدا شد" else "تشخیص خودکار نشد؛ دستی تنظیم کنید", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (view.autoDetect()) AppLang.t("کادر کاغذ پیدا شد", "The paper frame was found") else AppLang.t("تشخیص خودکار نشد؛ دستی تنظیم کنید", "Auto-detection failed; adjust it manually"), Toast.LENGTH_SHORT).show()
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
-        row1.addView(btn("چرخش ۹۰°") { rotate90() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(btn(AppLang.t("چرخش ۹۰°", "Rotate 90°")) { rotate90() }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(row1, LinearLayout.LayoutParams(-1, -2))
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(4), dp(8), dp(8)) }
-        row2.addView(btn("افزودن این صفحه", col(R.attr.appAccent)) { addCurrent(false) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-        row2.addView(btn("پایان و چاپ", col(R.attr.appAccent)) { addCurrent(true) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(btn(AppLang.t("افزودن این صفحه", "Add this page"), col(R.attr.appAccent)) { addCurrent(false) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        row2.addView(btn(AppLang.t("پایان و چاپ", "Finish and print"), col(R.attr.appAccent)) { addCurrent(true) }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(row2, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
@@ -434,7 +435,7 @@ class ScanEditorActivity : AppCompatActivity() {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", camFile)
             takePicture.launch(uri)
         } catch (e: Exception) {
-            Toast.makeText(this, "دوربین باز نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("دوربین باز نشد", "The camera couldn't be opened"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -471,16 +472,16 @@ class ScanEditorActivity : AppCompatActivity() {
     }
 
     private fun loadUri(u: Uri) {
-        info.text = "در حال بارگذاری…"
+        info.text = AppLang.t("در حال بارگذاری…", "Loading…")
         executor.execute {
             val b = try { decode(u, 2600) } catch (_: Throwable) { null }
             runOnUiThread {
                 if (b == null) {
-                    info.text = "عکس خوانده نشد"
+                    info.text = AppLang.t("عکس خوانده نشد", "The photo couldn't be read")
                 } else {
                     view.setBitmap(b)
                     val ok = view.autoDetect()
-                    info.text = if (ok) "کادر کاغذ خودکار پیدا شد؛ در صورت نیاز گوشه‌ها را اصلاح کنید." else "چهار دایره را روی گوشه‌های کاغذ بکشید."
+                    info.text = if (ok) AppLang.t("کادر کاغذ خودکار پیدا شد؛ در صورت نیاز گوشه‌ها را اصلاح کنید.", "The paper frame was found automatically; adjust the corners if needed.") else AppLang.t("چهار دایره را روی گوشه‌های کاغذ بکشید.", "Drag the four circles onto the corners of the paper.")
                 }
             }
         }
@@ -496,12 +497,12 @@ class ScanEditorActivity : AppCompatActivity() {
     private fun addCurrent(finishAfter: Boolean) {
         val b = view.bitmap()
         if (b == null) {
-            if (finishAfter) finishWithResult() else Toast.makeText(this, "ابتدا یک عکس بگیرید یا انتخاب کنید", Toast.LENGTH_SHORT).show()
+            if (finishAfter) finishWithResult() else Toast.makeText(this, AppLang.t("ابتدا یک عکس بگیرید یا انتخاب کنید", "First take or choose a photo"), Toast.LENGTH_SHORT).show()
             return
         }
         val q = Array(4) { PointF(view.quad[it].x, view.quad[it].y) }
         val m = mode
-        info.text = "در حال پردازش…"
+        info.text = AppLang.t("در حال پردازش…", "Processing…")
         executor.execute {
             try {
                 var out = DocFx.warp(b, q)
@@ -519,11 +520,11 @@ class ScanEditorActivity : AppCompatActivity() {
                 pages.add(f)
                 runOnUiThread {
                     view.setBitmap(null)
-                    info.text = "${pages.size} صفحه آماده است. صفحهٔ بعدی را بگیرید یا «پایان و چاپ» را بزنید."
+                    info.text = AppLang.t("${pages.size} صفحه آماده است. صفحهٔ بعدی را بگیرید یا «پایان و چاپ» را بزنید.", "${pages.size} pages are ready. Take the next page or tap “Finish and print”.")
                     if (finishAfter) finishWithResult()
                 }
             } catch (t: Throwable) {
-                runOnUiThread { info.text = "پردازش ناموفق بود: ${t.message}" }
+                runOnUiThread { info.text = AppLang.t("پردازش ناموفق بود: ${t.message}", "Processing failed: ${t.message}") }
             }
         }
     }

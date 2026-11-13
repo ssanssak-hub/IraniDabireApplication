@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** جستجوی واژگان: ساده + فیلتر زبان و نوع واژه + جستجوی آنلاین. */
 class WordSearchActivity : BaseDictActivity() {
@@ -74,7 +75,7 @@ class WordSearchActivity : BaseDictActivity() {
         }
 
     override fun screenTitle(): String =
-        if (intent.getBooleanExtra(EXTRA_COMMENT_MODE, false)) "ارسال نظر برای واژگان" else "جستجوی واژگان"
+        if (intent.getBooleanExtra(EXTRA_COMMENT_MODE, false)) AppLang.t("ارسال نظر برای واژگان", "Send a comment on words") else AppLang.t("جستجوی واژگان", "Word search")
 
     private val commentMode: Boolean get() = intent.getBooleanExtra(EXTRA_COMMENT_MODE, false)
 
@@ -96,9 +97,9 @@ class WordSearchActivity : BaseDictActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        addBarAction("موتور گفتار") { startActivity(Intent(this, SpeechEngineActivity::class.java)) }
-        addBarAction("ترجمه AR") { startActivity(Intent(this, ArTranslateActivity::class.java)) }
-        addBarAction("عکس کتیبه") {
+        addBarAction(AppLang.t("موتور گفتار", "Speech engine")) { startActivity(Intent(this, SpeechEngineActivity::class.java)) }
+        addBarAction(AppLang.t("ترجمه AR", "AR translation")) { startActivity(Intent(this, ArTranslateActivity::class.java)) }
+        addBarAction(AppLang.t("عکس کتیبه", "Inscription photo")) {
             startActivity(
                 Intent(this, InscriptionSearchActivity::class.java)
                     .putExtra(InscriptionSearchActivity.EXTRA_MODE, ScanFeature.INSCRIPTION_PHOTO.key)
@@ -120,7 +121,7 @@ class WordSearchActivity : BaseDictActivity() {
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // --- نوار جستجو
-        searchBox = input("جستجو: خط باستانی، فارسی، انگلیسی یا آوانگاری").apply {
+        searchBox = input(AppLang.t("جستجو: خط باستانی، فارسی، انگلیسی یا آوانگاری", "Search: ancient script, Persian, English or transcription")).apply {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setText(vm.query)
         }
@@ -131,8 +132,8 @@ class WordSearchActivity : BaseDictActivity() {
         content.addView(chipScroll, lp(6))
 
         // --- فیلترها
-        val langNames = listOf("همهٔ زبان‌ها") + LanguageCatalog.all.map { it.fa }
-        val posNames = listOf("همهٔ انواع") + PartsOfSpeech.all
+        val langNames = listOf(AppLang.t("همهٔ زبان‌ها", "All languages")) + LanguageCatalog.all.map { it.fa }
+        val posNames = listOf(AppLang.t("همهٔ انواع", "All types")) + PartsOfSpeech.all
         langSpinner = spinner(langNames)
         posSpinner = spinner(posNames)
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -143,9 +144,9 @@ class WordSearchActivity : BaseDictActivity() {
         posSpinner.setSelection(PartsOfSpeech.all.indexOf(vm.pos) + 1)
 
         // --- فیلتر دبیره، مرتب‌سازی و حالت نمایش
-        scriptSpinner = spinner(listOf("همهٔ دبیره‌ها"))
-        sortSpinner = spinner(listOf("ترتیب: آوانگاری", "ترتیب: الفبایی (فارسی)", "ترتیب: تازه‌ترین", "ترتیب: قدیمی‌ترین", "ترتیب: مرتبط‌ترین (یادگیرنده)"))
-        viewSpinner = spinner(listOf("نمایش: کارتی", "نمایش: لیستی", "نمایش: جدولی"))
+        scriptSpinner = spinner(listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")))
+        sortSpinner = spinner(listOf(AppLang.t("ترتیب: آوانگاری", "Sort: transcription"), AppLang.t("ترتیب: الفبایی (فارسی)", "Sort: alphabetical (Persian)"), AppLang.t("ترتیب: تازه‌ترین", "Sort: newest"), AppLang.t("ترتیب: قدیمی‌ترین", "Sort: oldest"), AppLang.t("ترتیب: مرتبط‌ترین (یادگیرنده)", "Sort: most relevant (learner)")))
+        viewSpinner = spinner(listOf(AppLang.t("نمایش: کارتی", "View: cards"), AppLang.t("نمایش: لیستی", "View: list"), AppLang.t("نمایش: جدولی", "View: table")))
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(scriptSpinner, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
         row2.addView(sortSpinner, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
@@ -180,7 +181,7 @@ class WordSearchActivity : BaseDictActivity() {
             scriptNames = listOf("") + (titles + repo.scripts()).distinct()
             scriptSpinner.adapter = ThemedSpinnerAdapter(
                 this@WordSearchActivity,
-                listOf("همهٔ دبیره‌ها") + scriptNames.drop(1),
+                listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")) + scriptNames.drop(1),
                 textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
             )
             scriptSpinner.setSelection(scriptNames.indexOf(vm.script).coerceAtLeast(0))
@@ -233,11 +234,11 @@ class WordSearchActivity : BaseDictActivity() {
         adapter.showIranian = prefs.getBoolean("show_iranian", true)
         adapter.showSpeaker = prefs.getBoolean("show_speaker", true)
         adapter.showHandwriting = prefs.getBoolean("show_handwriting", true)
-        toggles.addView(check("انگلیسی", showEn, "show_english") { adapter.showEnglish = it; adapter.submit(vm.items.value ?: emptyList()) })
-        toggles.addView(check("آوانگاری", showPh, "show_phonetic") { adapter.showPhonetic = it; adapter.submit(vm.items.value ?: emptyList()) })
+        toggles.addView(check(AppLang.t("انگلیسی", "English"), showEn, "show_english") { adapter.showEnglish = it; adapter.submit(vm.items.value ?: emptyList()) })
+        toggles.addView(check(AppLang.t("آوانگاری", "Transcription"), showPh, "show_phonetic") { adapter.showPhonetic = it; adapter.submit(vm.items.value ?: emptyList()) })
         toggles.addView(
             CheckBox(this).apply {
-                text = "★ علاقه‌مندی‌ها"
+                text = AppLang.t("★ علاقه‌مندی‌ها", "★ Favorites")
                 isChecked = vm.favOnly
                 textSize = 12f
                 setTextColor(textColor())
@@ -248,20 +249,20 @@ class WordSearchActivity : BaseDictActivity() {
             }
         )
         toggles.addView(
-            button("جستجوی آنلاین", filled = false) { vm.searchOnline() },
+            button(AppLang.t("جستجوی آنلاین", "Online search"), filled = false) { vm.searchOnline() },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(toggles, lp(2))
         val toggles2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        toggles2.addView(check("دبیرهٔ ایرانی", adapter.showIranian, "show_iranian") {
+        toggles2.addView(check(AppLang.t("دبیرهٔ ایرانی", "Iranian script"), adapter.showIranian, "show_iranian") {
             adapter.showIranian = it
             adapter.submit(vm.items.value ?: emptyList())
         })
-        toggles2.addView(check("🔊 نماد صدا", adapter.showSpeaker, "show_speaker") {
+        toggles2.addView(check(AppLang.t("🔊 نماد صدا", "🔊 Audio icon"), adapter.showSpeaker, "show_speaker") {
             adapter.showSpeaker = it
             adapter.submit(vm.items.value ?: emptyList())
         })
-        toggles2.addView(check("✍ دست‌خط", adapter.showHandwriting, "show_handwriting") {
+        toggles2.addView(check(AppLang.t("✍ دست‌خط", "✍ Handwriting"), adapter.showHandwriting, "show_handwriting") {
             adapter.showHandwriting = it
             adapter.submit(vm.items.value ?: emptyList())
         })
@@ -271,7 +272,7 @@ class WordSearchActivity : BaseDictActivity() {
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         voiceRow.addView(
             CheckBox(this).apply {
-                text = "🔊 فقط واژه‌های دارای صدا"
+                text = AppLang.t("🔊 فقط واژه‌های دارای صدا", "🔊 Only words with audio")
                 isChecked = vm.voiceOnly
                 textSize = 12f
                 setTextColor(textColor())
@@ -282,7 +283,7 @@ class WordSearchActivity : BaseDictActivity() {
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        playAllBtn = button("▶ پخش همهٔ نتایج", filled = false) { onPlayAllClicked() }
+        playAllBtn = button(AppLang.t("▶ پخش همهٔ نتایج", "▶ Play all results"), filled = false) { onPlayAllClicked() }
         voiceRow.addView(playAllBtn, LinearLayout.LayoutParams(-2, -2))
         content.addView(voiceRow, lp(0))
 
@@ -305,7 +306,7 @@ class WordSearchActivity : BaseDictActivity() {
         }
         // ستون بلندگو (هم‌عرض ستون نماد در حالت جدولی)
         tableHeader.addView(View(this), LinearLayout.LayoutParams(dp(36), 1))
-        listOf("واژه" to 1.2f, "آوانگاری" to 1f, "ترجمهٔ فارسی" to 1.6f, "انگلیسی" to 1.2f).forEach { (t, w) ->
+        listOf(AppLang.t("واژه", "Word") to 1.2f, AppLang.t("آوانگاری", "Transcription") to 1f, AppLang.t("ترجمهٔ فارسی", "Persian translation") to 1.6f, AppLang.t("انگلیسی", "English") to 1.2f).forEach { (t, w) ->
             tableHeader.addView(label(t, 11.5f, bold = true, center = true), LinearLayout.LayoutParams(0, -2, w))
         }
         // ستون آیکون نظر
@@ -321,7 +322,7 @@ class WordSearchActivity : BaseDictActivity() {
         })
 
         root.addView(
-            button("＋ افزودن واژه") {
+            button(AppLang.t("＋ افزودن واژه", "＋ Add word")) {
                 startActivity(
                     Intent(this, AddEditWordActivity::class.java)
                         .putExtra(AddEditWordActivity.EXTRA_DICT_ID, vm.dictId)
@@ -385,7 +386,7 @@ class WordSearchActivity : BaseDictActivity() {
             if (list.isEmpty() && vm.loading.value != true && vm.query.trim().length >= 3) {
                 lifecycleScope.launch {
                     val f = repo.fuzzy(vm.query)
-                    if (f.isNotEmpty()) renderChips(f, "منظورتان این بود؟")
+                    if (f.isNotEmpty()) renderChips(f, AppLang.t("منظورتان این بود؟", "Did you mean?"))
                 }
             }
         }
@@ -413,8 +414,8 @@ class WordSearchActivity : BaseDictActivity() {
 
     private fun refreshChips(q: String) {
         lifecycleScope.launch {
-            if (q.isBlank()) renderChips(RecentSearches.list(this@WordSearchActivity), "اخیر:")
-            else renderChips(repo.suggest(q), "پیشنهاد:")
+            if (q.isBlank()) renderChips(RecentSearches.list(this@WordSearchActivity), AppLang.t("اخیر:", "Recent:"))
+            else renderChips(repo.suggest(q), AppLang.t("پیشنهاد:", "Suggestion:"))
         }
     }
 
@@ -443,13 +444,13 @@ class WordSearchActivity : BaseDictActivity() {
     private fun updateLabels() {
         val n = vm.items.value?.size ?: 0
         val loading = vm.loading.value == true
-        val scope = dictTitle?.let { "در «$it»  ·  " } ?: ""
-        val voiceNote = if (vm.voiceOnly) "  ·  فقط دارای صدا" else ""
-        countLabel.text = if (loading) "در حال جستجو…" else "$scope$n نتیجه$voiceNote"
+        val scope = dictTitle?.let { AppLang.t("در «$it»  ·  ", "In “$it”  ·  ") } ?: ""
+        val voiceNote = if (vm.voiceOnly) AppLang.t("  ·  فقط دارای صدا", "  ·  only with audio") else ""
+        countLabel.text = if (loading) AppLang.t("در حال جستجو…", "Searching…") else AppLang.t("$scope$n نتیجه$voiceNote", "$scope$n results$voiceNote")
         emptyLabel.text = when {
             loading || n > 0 -> ""
-            vm.voiceOnly -> "واژه‌ای با صدا پیدا نشد.\nبرای افزودن صدا، واژه را باز کنید و ضبط بزنید، یا از «ضبط گروهی صدا» در فرهنگ واژگان استفاده کنید."
-            else -> "نتیجه‌ای پیدا نشد.\nمی‌توانید «جستجوی آنلاین» را بزنید یا واژه را اضافه کنید."
+            vm.voiceOnly -> AppLang.t("واژه‌ای با صدا پیدا نشد.\nبرای افزودن صدا، واژه را باز کنید و ضبط بزنید، یا از «ضبط گروهی صدا» در فرهنگ واژگان استفاده کنید.", "No word with audio was found.\nTo add audio, open a word and tap record, or use “Batch audio recording” in the dictionary.")
+            else -> AppLang.t("نتیجه‌ای پیدا نشد.\nمی‌توانید «جستجوی آنلاین» را بزنید یا واژه را اضافه کنید.", "No result was found.\nYou can tap “Online search” or add the word.")
         }
         emptyLabel.visibility = if (emptyLabel.text.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -459,9 +460,9 @@ class WordSearchActivity : BaseDictActivity() {
     private fun refreshPlayButton() {
         if (!::playAllBtn.isInitialized) return
         playAllBtn.text = when {
-            !WordPlaylistService.running -> "▶ پخش همهٔ نتایج"
-            WordPlaylistService.paused -> "⏹ توقف (مکث)"
-            else -> "⏹ توقف پخش"
+            !WordPlaylistService.running -> AppLang.t("▶ پخش همهٔ نتایج", "▶ Play all results")
+            WordPlaylistService.paused -> AppLang.t("⏹ توقف (مکث)", "⏹ Stop (pause)")
+            else -> AppLang.t("⏹ توقف پخش", "⏹ Stop playback")
         }
     }
 
@@ -476,22 +477,22 @@ class WordSearchActivity : BaseDictActivity() {
             setPadding(dp(20), dp(8), dp(20), 0)
         }
         // ویجت‌های این پنجره عمداً رنگ دستی ندارند تا با تم پنجره هماهنگ بمانند
-        val gapTitles = listOf("مکث ۱ ثانیه بین واژه‌ها", "مکث ۲ ثانیه بین واژه‌ها", "مکث ۴ ثانیه بین واژه‌ها")
+        val gapTitles = listOf(AppLang.t("مکث ۱ ثانیه بین واژه‌ها", "Pause 1 second between words"), AppLang.t("مکث ۲ ثانیه بین واژه‌ها", "Pause 2 seconds between words"), AppLang.t("مکث ۴ ثانیه بین واژه‌ها", "Pause 4 seconds between words"))
         val group = RadioGroup(this)
         gapTitles.forEachIndexed { i, t ->
             group.addView(RadioButton(this).apply { text = t; id = 1000 + i })
         }
         group.check(1000 + prefs.getInt("pl_gap", 1).coerceIn(0, 2))
         val meaningCb = CheckBox(this).apply {
-            text = "بعد از هر واژه، معنی هم خوانده شود"
+            text = AppLang.t("بعد از هر واژه، معنی هم خوانده شود", "After each word, read the meaning too")
             isChecked = prefs.getBoolean("pl_meaning", false)
         }
         val loopCb = CheckBox(this).apply {
-            text = "پس از پایان، دوباره از اول"
+            text = AppLang.t("پس از پایان، دوباره از اول", "Start over again when finished")
             isChecked = prefs.getBoolean("pl_loop", false)
         }
         val realCb = CheckBox(this).apply {
-            text = "فقط واژه‌های دارای صدای واقعی (ضبط یا لینک)"
+            text = AppLang.t("فقط واژه‌های دارای صدای واقعی (ضبط یا لینک)", "Only words with real audio (recorded or link)")
             isChecked = vm.voiceOnly
         }
         box.addView(group)
@@ -500,7 +501,7 @@ class WordSearchActivity : BaseDictActivity() {
         box.addView(realCb)
         box.addView(
             TextView(this).apply {
-                text = "پخش در پس‌زمینه ادامه می‌یابد و از اعلان (قبلی، مکث، بعدی، توقف) قابل‌کنترل است؛ مناسب رانندگی یا پیاده‌روی."
+                text = AppLang.t("پخش در پس‌زمینه ادامه می‌یابد و از اعلان (قبلی، مکث، بعدی، توقف) قابل‌کنترل است؛ مناسب رانندگی یا پیاده‌روی.", "Playback continues in the background and can be controlled from the notification (previous, pause, next, stop); good for driving or walking.")
                 textSize = 11f
                 alpha = 0.75f
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
@@ -508,9 +509,9 @@ class WordSearchActivity : BaseDictActivity() {
             lp(8)
         )
         AlertDialog.Builder(this)
-            .setTitle("پخش پشت‌سرهم نتایج")
+            .setTitle(AppLang.t("پخش پشت‌سرهم نتایج", "Continuous playback of results"))
             .setView(box)
-            .setPositiveButton("شروع") { _, _ ->
+            .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ ->
                 val gapIdx = (group.checkedRadioButtonId - 1000).coerceIn(0, 2)
                 prefs.edit()
                     .putInt("pl_gap", gapIdx)
@@ -519,7 +520,7 @@ class WordSearchActivity : BaseDictActivity() {
                     .apply()
                 startPlaylist(longArrayOf(1000, 2000, 4000)[gapIdx], meaningCb.isChecked, loopCb.isChecked, realCb.isChecked)
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -535,17 +536,17 @@ class WordSearchActivity : BaseDictActivity() {
             }
             if (playable.isEmpty()) {
                 toast(
-                    if (realOnly) "در این نتایج واژه‌ای با صدای واقعی نیست."
-                    else "واژهٔ قابل‌پخشی (دارای صدا، آوانگاری یا ترجمه) نیست."
+                    if (realOnly) AppLang.t("در این نتایج واژه‌ای با صدای واقعی نیست.", "There is no word with real audio in these results.")
+                    else AppLang.t("واژهٔ قابل‌پخشی (دارای صدا، آوانگاری یا ترجمه) نیست.", "There is no playable word (with audio, transcription or translation).")
                 )
                 return@launch
             }
-            val title = dictTitle ?: if (vm.favOnly) "علاقه‌مندی‌ها" else "نتایج جستجو"
+            val title = dictTitle ?: if (vm.favOnly) AppLang.t("علاقه‌مندی‌ها", "Favorites") else AppLang.t("نتایج جستجو", "Search results")
             val go = {
                 WordPlaylistService.start(
                     this@WordSearchActivity, playable.map { it.id }, title, gapMs, meaning, loop
                 )
-                toast("پخش ${playable.size} واژه شروع شد؛ از اعلان می‌توانید آن را کنترل کنید.")
+                toast(AppLang.t("پخش ${playable.size} واژه شروع شد؛ از اعلان می‌توانید آن را کنترل کنید.", "Playback of ${playable.size} words started; you can control it from the notification."))
             }
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(this@WordSearchActivity, Manifest.permission.POST_NOTIFICATIONS)

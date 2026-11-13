@@ -126,11 +126,11 @@ object ShortcutSettingsDialog {
 
         fun showCustomDialog() {
             val input = android.widget.EditText(activity).apply {
-                hint = "نویسه یا عبارت (برای جای مکان‌نما از | استفاده کنید)"
+                hint = AppLang.t("نویسه یا عبارت (برای جای مکان‌نما از | استفاده کنید)", "Character or phrase (use | for the cursor position)")
                 textSize = 14f
                 setTextColor(cText)
                 setHintTextColor(cSub)
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 setPadding(dp(8), dp(10), dp(8), dp(10))
             }
             val box = LinearLayout(activity).apply {
@@ -139,21 +139,21 @@ object ShortcutSettingsDialog {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
             AlertDialog.Builder(activity)
-                .setTitle("ساخت میانبر سفارشی")
-                .setMessage("متنی که بنویسید با زدن این میانبر در جای مکان‌نما درج می‌شود.\n\n" +
-                    "برای تعیین جای مکان‌نما پس از درج، نشانهٔ | بگذارید؛ مثلاً «‹|›» مکان‌نما را بین دو نشانه می‌گذارد، " +
-                    "و اگر متنی انتخاب شده باشد، همان بین آن دو قرار می‌گیرد. برای خودِ نویسهٔ | دو بار بنویسید (||).")
+                .setTitle(AppLang.t("ساخت میانبر سفارشی", "Create a custom shortcut"))
+                .setMessage(AppLang.t("متنی که بنویسید با زدن این میانبر در جای مکان‌نما درج می‌شود.\n\n", "The text you write is inserted at the cursor when you tap this shortcut.\n\n") +
+                    AppLang.t("برای تعیین جای مکان‌نما پس از درج، نشانهٔ | بگذارید؛ مثلاً «‹|›» مکان‌نما را بین دو نشانه می‌گذارد، ", "To set where the cursor goes after insertion, put a | mark; for example “‹|›” puts the cursor between the two marks, ") +
+                    AppLang.t("و اگر متنی انتخاب شده باشد، همان بین آن دو قرار می‌گیرد. برای خودِ نویسهٔ | دو بار بنویسید (||).", "and if some text is selected, it goes between them. For the | character itself, type it twice (||)."))
                 .setView(box)
-                .setPositiveButton("ساخت و افزودن") { _, _ ->
+                .setPositiveButton(AppLang.t("ساخت و افزودن", "Create and add")) { _, _ ->
                     val text = input.text.toString()
                     if (text.isEmpty()) {
-                        Toast.makeText(activity, "متنی وارد نشد", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, AppLang.t("متنی وارد نشد", "No text was entered"), Toast.LENGTH_SHORT).show()
                     } else {
                         val key = ShortcutsManager.addCustom(activity, text)
                         commit(cfg.copy(keys = cfg.keys + key))
                     }
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .show()
         }
 
@@ -164,7 +164,7 @@ object ShortcutSettingsDialog {
             val views = ShortcutsManager.viewShortcuts(activity).filter { it.key !in have }
             val customs = ShortcutsManager.customShortcuts(activity).filter { it.key !in have }
             if (builtins.isEmpty() && menus.isEmpty() && views.isEmpty() && customs.isEmpty()) {
-                Toast.makeText(activity, "همهٔ میانبرها قبلاً اضافه شده‌اند", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("همهٔ میانبرها قبلاً اضافه شده‌اند", "All shortcuts are already added"), Toast.LENGTH_SHORT).show()
                 return
             }
 
@@ -236,7 +236,7 @@ object ShortcutSettingsDialog {
                     else -> 4
                 }
             }
-            val charGroupNames = listOf("فلش‌ها و پیکان‌ها", "گیومه و نقل‌قول", "ریاضی و برابری", "پرانتز و کروشه", "علامت‌های دیگر")
+            val charGroupNames = listOf(AppLang.t("فلش‌ها و پیکان‌ها", "Arrows"), AppLang.t("گیومه و نقل‌قول", "Quotation marks"), AppLang.t("ریاضی و برابری", "Math and equality"), AppLang.t("پرانتز و کروشه", "Parentheses and brackets"), AppLang.t("علامت‌های دیگر", "Other symbols"))
             val sortedChars = charBuiltins.sortedBy { charGroup(it) }
 
             val order = (editBuiltins + mainBuiltins + sortedChars + customs + menus + views).map { it.key }
@@ -256,17 +256,17 @@ object ShortcutSettingsDialog {
                     f.forEach { list.addView(row(it)) }
                     shown += f.size
                 }
-                section("ویرایش و کیبورد", editBuiltins)
-                section("دکمه‌ها و گزینه‌های صفحهٔ اصلی (فقط در صفحهٔ اصلی کار می‌کنند)", mainBuiltins)
+                section(AppLang.t("ویرایش و کیبورد", "Editing and keyboard"), editBuiltins)
+                section(AppLang.t("دکمه‌ها و گزینه‌های صفحهٔ اصلی (فقط در صفحهٔ اصلی کار می‌کنند)", "Main-screen buttons and options (they only work on the main screen)"), mainBuiltins)
                 for (g in charGroupNames.indices) {
-                    section("نویسه‌ها: ${charGroupNames[g]} (درج در متن)", sortedChars.filter { charGroup(it) == g })
+                    section(AppLang.t("نویسه‌ها: ${charGroupNames[g]} (درج در متن)", "Characters: ${charGroupNames[g]} (insert into text)"), sortedChars.filter { charGroup(it) == g })
                 }
-                section("میانبرهای سفارشی ساخته‌شده", customs)
-                section("آیتم‌های منوی اصلی (خودکار با منو هماهنگ می‌شوند)", menus)
-                section("دکمه‌های دیگر صفحهٔ اصلی (خودکار با صفحه هماهنگ می‌شوند)", views)
+                section(AppLang.t("میانبرهای سفارشی ساخته‌شده", "Custom shortcuts you made"), customs)
+                section(AppLang.t("آیتم‌های منوی اصلی (خودکار با منو هماهنگ می‌شوند)", "Main menu items (automatically in sync with the menu)"), menus)
+                section(AppLang.t("دکمه‌های دیگر صفحهٔ اصلی (خودکار با صفحه هماهنگ می‌شوند)", "Other main-screen buttons (automatically in sync with the screen)"), views)
                 if (shown == 0) {
                     list.addView(TextView(activity).apply {
-                        text = "موردی پیدا نشد."
+                        text = AppLang.t("موردی پیدا نشد.", "Nothing found.")
                         textSize = 12f
                         setTextColor(cSub)
                         setPadding(dp(4), dp(16), dp(4), dp(4))
@@ -276,12 +276,12 @@ object ShortcutSettingsDialog {
             rebuild("")
 
             val search = android.widget.EditText(activity).apply {
-                hint = "جستجو در میانبرها (نام یا نویسه)"
+                hint = AppLang.t("جستجو در میانبرها (نام یا نویسه)", "Search shortcuts (name or character)")
                 textSize = 13f
                 setSingleLine(true)
                 setTextColor(cText)
                 setHintTextColor(cSub)
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(t: CharSequence?, st: Int, c: Int, a: Int) {}
                     override fun onTextChanged(t: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -299,13 +299,13 @@ object ShortcutSettingsDialog {
                         (activity.resources.displayMetrics.heightPixels * 0.5f).toInt()))
             }
             AlertDialog.Builder(activity)
-                .setTitle("افزودن میانبر")
+                .setTitle(AppLang.t("افزودن میانبر", "Add a shortcut"))
                 .setView(container)
-                .setPositiveButton("افزودن") { _, _ ->
+                .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ ->
                     val added = order.filter { it in chosen }
                     if (added.isNotEmpty()) commit(cfg.copy(keys = cfg.keys + added))
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .show()
         }
 
@@ -318,7 +318,7 @@ object ShortcutSettingsDialog {
 
             // ----- فعال / غیرفعال -----
             content.addView(SwitchCompat(activity).apply {
-                text = "استفاده از میانبرها"
+                text = AppLang.t("استفاده از میانبرها", "Use shortcuts")
                 textSize = 14f
                 setTextColor(cText)
                 isChecked = cfg.enabled
@@ -326,16 +326,16 @@ object ShortcutSettingsDialog {
                 setOnCheckedChangeListener { _, on -> commit(cfg.copy(enabled = on)) }
             })
             content.addView(TextView(activity).apply {
-                text = if (cfg.enabled) "فعال است." else "غیرفعال است؛ تا روشن نکنید هیچ آیکونی نشان داده نمی‌شود."
+                text = if (cfg.enabled) AppLang.t("فعال است.", "Enabled.") else AppLang.t("غیرفعال است؛ تا روشن نکنید هیچ آیکونی نشان داده نمی‌شود.", "Disabled; no icon is shown until you turn it on.")
                 textSize = 10.5f
                 setTextColor(cSub)
             })
 
             // ----- پیش‌نمایش -----
-            content.addView(title("پیش‌نمایش"))
+            content.addView(title(AppLang.t("پیش‌نمایش", "Preview")))
             if (current.isEmpty()) {
                 content.addView(TextView(activity).apply {
-                    text = "هنوز میانبری انتخاب نشده است. با «افزودن میانبر» شروع کنید."
+                    text = AppLang.t("هنوز میانبری انتخاب نشده است. با «افزودن میانبر» شروع کنید.", "No shortcut has been chosen yet. Start with “Add a shortcut”.")
                     textSize = 11.5f
                     setTextColor(cSub)
                 })
@@ -356,22 +356,22 @@ object ShortcutSettingsDialog {
             // ----- محل نمایش -----
             content.addView(
                 title(
-                    "محل نمایش",
-                    "هر دو مورد را می‌توانید همزمان روشن کنید. در صفحه‌های فرهنگ واژگان هم، هر جا کیبورد اپلیکیشن باز باشد، میانبرهای ویرایش بالای کیبورد دیده می‌شوند."
+                    AppLang.t("محل نمایش", "Where to show"),
+                    AppLang.t("هر دو مورد را می‌توانید همزمان روشن کنید. در صفحه‌های فرهنگ واژگان هم، هر جا کیبورد اپلیکیشن باز باشد، میانبرهای ویرایش بالای کیبورد دیده می‌شوند.", "You can turn both on at the same time. In the dictionary pages too, wherever the app keyboard is open, the editing shortcuts appear above the keyboard.")
                 )
             )
             content.addView(
-                toggleChip("صفحهٔ اصلی؛ زیر دکمه‌های بالا (پاک کردن، ظاهر منو، تنظیمات متن، PDF، عکس)", cfg.showTop) {
+                toggleChip(AppLang.t("صفحهٔ اصلی؛ زیر دکمه‌های بالا (پاک کردن، ظاهر منو، تنظیمات متن، PDF، عکس)", "Main screen; under the top buttons (Clear, Menu look, Text settings, PDF, Image)"), cfg.showTop) {
                     commit(cfg.copy(showTop = it))
                 }
             )
             content.addView(
-                toggleChip("آیکون «ظاهر منو» (اعمال ظاهر منو روی متن) بین دکمه‌های بالای صفحه", cfg.showApplyLookTop) {
+                toggleChip(AppLang.t("آیکون «ظاهر منو» (اعمال ظاهر منو روی متن) بین دکمه‌های بالای صفحه", "The “Menu look” icon (applying the menu look to text) among the top buttons of the page"), cfg.showApplyLookTop) {
                     commit(cfg.copy(showApplyLookTop = it))
                 }
             )
             content.addView(
-                toggleChip("بالای دکمه‌های کیبورد؛ زیر نام خط", cfg.showKeyboard) {
+                toggleChip(AppLang.t("بالای دکمه‌های کیبورد؛ زیر نام خط", "Above the keyboard buttons; under the script name"), cfg.showKeyboard) {
                     commit(cfg.copy(showKeyboard = it))
                 }
             )
@@ -379,21 +379,21 @@ object ShortcutSettingsDialog {
             // ----- چیدمان -----
             content.addView(
                 title(
-                    "چیدمان وقتی آیکون‌ها زیاد شدند",
-                    "در هر دو حالت، کادر و ترتیب آیکون‌ها به‌هم نمی‌ریزد."
+                    AppLang.t("چیدمان وقتی آیکون‌ها زیاد شدند", "Layout when there are many icons"),
+                    AppLang.t("در هر دو حالت، کادر و ترتیب آیکون‌ها به‌هم نمی‌ریزد.", "In both modes, the box and the order of icons stay tidy.")
                 )
             )
             content.addView(
                 chipRow(
-                    listOf("یک ردیف (کشیدن افقی)", "شبکهٔ مرتب (حداکثر ۲ ردیف + ⋯)"),
+                    listOf(AppLang.t("یک ردیف (کشیدن افقی)", "One row (swipe horizontally)"), AppLang.t("شبکهٔ مرتب (حداکثر ۲ ردیف + ⋯)", "Tidy grid (at most 2 rows + ⋯)")),
                     cfg.layoutMode
                 ) { commit(cfg.copy(layoutMode = it)) }
             )
 
             // ----- اندازه -----
-            content.addView(title("اندازهٔ آیکون‌ها"))
+            content.addView(title(AppLang.t("اندازهٔ آیکون‌ها", "Icon size")))
             content.addView(
-                chipRow(listOf("کوچک", "متوسط", "بزرگ"), cfg.sizeLevel) {
+                chipRow(listOf(AppLang.t("کوچک", "Small"), AppLang.t("متوسط", "Medium"), AppLang.t("بزرگ", "Large")), cfg.sizeLevel) {
                     commit(cfg.copy(sizeLevel = it))
                 }
             )
@@ -401,15 +401,15 @@ object ShortcutSettingsDialog {
             // ----- سبک نمایش میانبرها -----
             content.addView(
                 title(
-                    "سبک نمایش میانبرها",
-                    "برای میانبرها و دکمه‌های بالای صفحه (پاک کردن، ظاهر منو، تنظیمات متن، ذخیره PDF، ذخیره عکس). " +
-                        "«هر دو» آیکون و نام را کنار هم نشان می‌دهد. برای عوض‌کردن سریع بین آیکون و متن، " +
-                        "۵ ثانیه انگشت را روی هر دکمه یا میانبر نگه دارید."
+                    AppLang.t("سبک نمایش میانبرها", "Shortcut display style"),
+                    AppLang.t("برای میانبرها و دکمه‌های بالای صفحه (پاک کردن، ظاهر منو، تنظیمات متن، ذخیره PDF، ذخیره عکس). ", "For shortcuts and the top buttons of the page (Clear, Menu look, Text settings, Save PDF, Save image). ") +
+                        AppLang.t("«هر دو» آیکون و نام را کنار هم نشان می‌دهد. برای عوض‌کردن سریع بین آیکون و متن، ", "“Both” shows the icon and name together. To quickly switch between icon and text, ") +
+                        AppLang.t("۵ ثانیه انگشت را روی هر دکمه یا میانبر نگه دارید.", "hold your finger on any button or shortcut for 5 seconds.")
                 )
             )
             content.addView(
                 chipRow(
-                    listOf("آیکون", "متن", "هر دو"),
+                    listOf(AppLang.t("آیکون", "Icon"), AppLang.t("متن", "Text"), AppLang.t("هر دو", "Both")),
                     cfg.displayStyle
                 ) { index -> commit(cfg.copy(displayStyle = index)) }
             )
@@ -417,8 +417,8 @@ object ShortcutSettingsDialog {
             // ----- میانبرهای من -----
             content.addView(
                 title(
-                    "میانبرهای من (${current.size})",
-                    "ترتیب نمایش از چپ به راست است. برای جابه‌جایی، ≡ را بگیرید و بکشید (یا از ▲ و ▼ استفاده کنید)؛ با ✕ حذف کنید."
+                    AppLang.t("میانبرهای من (${current.size})", "My shortcuts (${current.size})"),
+                    AppLang.t("ترتیب نمایش از چپ به راست است. برای جابه‌جایی، ≡ را بگیرید و بکشید (یا از ▲ و ▼ استفاده کنید)؛ با ✕ حذف کنید.", "Display order is left to right. To reorder, hold and drag ≡ (or use ▲ and ▼); remove with ✕.")
                 )
             )
             current.forEachIndexed { index, s ->
@@ -471,7 +471,7 @@ object ShortcutSettingsDialog {
                 row.addView(ShortcutKeyView(activity, s, ShortcutsManager.STYLE_ICON), LinearLayout.LayoutParams(dp(38), dp(38)))
                 row.addView(
                     TextView(activity).apply {
-                        text = if (s.isMenu) "${s.label}  (منو)" else s.label
+                        text = if (s.isMenu) AppLang.t("${s.label}  (منو)", "${s.label}  (menu)") else s.label
                         textSize = 13f
                         setTextColor(cText)
                         setPadding(dp(10), 0, dp(4), 0)
@@ -497,7 +497,7 @@ object ShortcutSettingsDialog {
             }
 
             content.addView(
-                chip("＋  افزودن میانبر (ویرایش یا آیتم‌های منوی اصلی)", true) { showAddPicker() }.also {
+                chip(AppLang.t("＋  افزودن میانبر (ویرایش یا آیتم‌های منوی اصلی)", "＋  Add a shortcut (editing or main menu items)"), true) { showAddPicker() }.also {
                     it.layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -505,7 +505,7 @@ object ShortcutSettingsDialog {
                 }
             )
             content.addView(
-                chip("＋  ساخت میانبر سفارشی (نویسه یا عبارت)", false) { showCustomDialog() }.also {
+                chip(AppLang.t("＋  ساخت میانبر سفارشی (نویسه یا عبارت)", "＋  Create a custom shortcut (character or phrase)"), false) { showCustomDialog() }.also {
                     it.layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -513,14 +513,14 @@ object ShortcutSettingsDialog {
                 }
             )
             content.addView(
-                chip("بازگشت به میانبرهای پیش‌فرض", false) {
+                chip(AppLang.t("بازگشت به میانبرهای پیش‌فرض", "Back to default shortcuts"), false) {
                     AlertDialog.Builder(activity)
-                        .setTitle("بازگشت به پیش‌فرض")
-                        .setMessage("فهرست میانبرها به حالت اولیه برگردد؟")
-                        .setPositiveButton("بله") { _, _ ->
+                        .setTitle(AppLang.t("بازگشت به پیش‌فرض", "Back to default"))
+                        .setMessage(AppLang.t("فهرست میانبرها به حالت اولیه برگردد؟", "Reset the shortcut list to its initial state?"))
+                        .setPositiveButton(AppLang.t("بله", "Yes")) { _, _ ->
                             commit(cfg.copy(keys = ShortcutsManager.DEFAULT_KEYS))
                         }
-                        .setNegativeButton("انصراف", null)
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                         .show()
                 }.also {
                     it.layoutParams = LinearLayout.LayoutParams(
@@ -534,9 +534,9 @@ object ShortcutSettingsDialog {
         render()
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("تنظیمات میانبرها")
+            .setTitle(AppLang.t("تنظیمات میانبرها", "Shortcut settings"))
             .setView(scroll.apply { addView(content) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .create()
         // اگر کاربر در «تنظیمات منو اصلی» این بخش را تیک زده باشد، ظاهر منو روی همین پنجره هم می‌نشیند
         MainMenuApply.show(dialog, MenuTarget.SHORTCUT_SETTINGS)

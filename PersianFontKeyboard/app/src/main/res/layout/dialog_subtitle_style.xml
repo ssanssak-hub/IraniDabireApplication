@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp" android:background="?attr/appSurface">
- <TextView android:id="@+id/subtitleSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="اندازه: ۳۲sp" android:textColor="?attr/appText" android:textSize="13sp"/>
+ <TextView android:id="@+id/subtitleSizeLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dialog_subtitle_style_subtitle_size_label" android:textColor="?attr/appText" android:textSize="13sp"/>
  <SeekBar android:id="@+id/subtitleSizeSeek" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="84" android:progress="20"/>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="محل قرارگیری" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dialog_subtitle_style_text" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
  <Spinner android:id="@+id/subtitlePositionSpinner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="رنگ" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
- <Button android:id="@+id/subtitleColorButton" android:layout_width="match_parent" android:layout_height="44dp" android:text="انتخاب رنگ"/>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="خط دوم: زیرنویس دوزبانه (نوشتن همان متن به یک دبیره‌ی باستانی زیر هر خط)" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dialog_subtitle_style_text_2" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
+ <Button android:id="@+id/subtitleColorButton" android:layout_width="match_parent" android:layout_height="44dp" android:text="@string/dialog_subtitle_style_subtitle_color_button"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/dialog_subtitle_style_text_3" android:textColor="?attr/appText" android:textSize="12sp" android:paddingTop="8dp"/>
  <Spinner android:id="@+id/subtitleSecondScriptSpinner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="12dp">
-  <Button android:id="@+id/subtitlePresetSave" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="0dp" android:textSize="11sp" android:text="ذخیره به‌عنوان پریست"/>
-  <Button android:id="@+id/subtitlePresetLoad" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="5dp" android:minHeight="0dp" android:textSize="11sp" android:text="پریست‌ها"/>
+  <Button android:id="@+id/subtitlePresetSave" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="0dp" android:textSize="11sp" android:text="@string/dialog_subtitle_style_subtitle_preset_save"/>
+  <Button android:id="@+id/subtitlePresetLoad" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="5dp" android:minHeight="0dp" android:textSize="11sp" android:text="@string/dialog_subtitle_style_subtitle_preset_load"/>
  </LinearLayout>
 </LinearLayout>

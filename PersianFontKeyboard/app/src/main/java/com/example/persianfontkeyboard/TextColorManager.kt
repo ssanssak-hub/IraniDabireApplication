@@ -27,19 +27,19 @@ object TextColorManager {
     )
 
     private val options = listOf(
-        ColorOption("پیش‌فرض", null),
-        ColorOption("مشکی", Color.BLACK),
-        ColorOption("سفید", Color.WHITE),
-        ColorOption("قرمز", Color.rgb(211, 47, 47)),
-        ColorOption("سبز", Color.rgb(46, 125, 50)),
-        ColorOption("آبی", Color.rgb(25, 103, 210)),
-        ColorOption("زرد", Color.rgb(251, 192, 45)),
-        ColorOption("نارنجی", Color.rgb(239, 108, 0)),
-        ColorOption("بنفش", Color.rgb(123, 31, 162)),
-        ColorOption("صورتی", Color.rgb(216, 27, 96)),
-        ColorOption("فیروزه‌ای", Color.rgb(0, 137, 123)),
-        ColorOption("قهوه‌ای", Color.rgb(109, 76, 65)),
-        ColorOption("خاکستری", Color.rgb(84, 110, 122))
+        ColorOption(AppLang.t("پیش‌فرض", "Default"), null),
+        ColorOption(AppLang.t("مشکی", "Black"), Color.BLACK),
+        ColorOption(AppLang.t("سفید", "White"), Color.WHITE),
+        ColorOption(AppLang.t("قرمز", "Red"), Color.rgb(211, 47, 47)),
+        ColorOption(AppLang.t("سبز", "Green"), Color.rgb(46, 125, 50)),
+        ColorOption(AppLang.t("آبی", "Blue"), Color.rgb(25, 103, 210)),
+        ColorOption(AppLang.t("زرد", "Yellow"), Color.rgb(251, 192, 45)),
+        ColorOption(AppLang.t("نارنجی", "Orange"), Color.rgb(239, 108, 0)),
+        ColorOption(AppLang.t("بنفش", "Purple"), Color.rgb(123, 31, 162)),
+        ColorOption(AppLang.t("صورتی", "Pink"), Color.rgb(216, 27, 96)),
+        ColorOption(AppLang.t("فیروزه‌ای", "Turquoise"), Color.rgb(0, 137, 123)),
+        ColorOption(AppLang.t("قهوه‌ای", "Brown"), Color.rgb(109, 76, 65)),
+        ColorOption(AppLang.t("خاکستری", "Gray"), Color.rgb(84, 110, 122))
     )
 
     /** رنگ‌های نام‌دار تنظیمات متن (بدون گزینهٔ «پیش‌فرض»)؛ برای استفادهٔ بخش‌های دیگر مثل منوی اصلی. */
@@ -119,7 +119,7 @@ object TextColorManager {
         // رنگ‌های استخراج‌شده از عکس کاربر
         if (extraColors.isNotEmpty()) {
             val label = android.widget.TextView(context).apply {
-                text = "از روی عکس"
+                text = AppLang.t("از روی عکس", "From a photo")
                 setPadding(8, 12, 8, 4)
             }
             container.addView(label)
@@ -153,7 +153,7 @@ object TextColorManager {
 
         if (onPickFromImage != null) {
             container.addView(Button(context).apply {
-                text = "پالت از روی عکس"
+                text = AppLang.t("پالت از روی عکس", "Palette from a photo")
                 setOnClickListener { onPickFromImage.invoke() }
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -162,7 +162,7 @@ object TextColorManager {
         }
 
         val defaultButton = Button(context).apply {
-            text = "پیش‌فرض"
+            text = AppLang.t("پیش‌فرض", "Default")
             setOnClickListener {
                 val color = defaultColor(context)
                 setColor(context, null)
@@ -178,10 +178,10 @@ object TextColorManager {
         )
 
         val dialog = AlertDialog.Builder(context)
-            .setTitle("انتخاب رنگ متن")
-            .setMessage("رنگ انتخاب‌شده روی متن، کاراکترهای کیبورد و خروجی PDF/عکس اعمال می‌شود.")
+            .setTitle(AppLang.t("انتخاب رنگ متن", "Choose text color"))
+            .setMessage(AppLang.t("رنگ انتخاب‌شده روی متن، کاراکترهای کیبورد و خروجی PDF/عکس اعمال می‌شود.", "The chosen color applies to the text, keyboard characters and PDF/image output."))
             .setView(container)
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
 
         // بستن دیالوگ بعد از انتخاب هر رنگ.

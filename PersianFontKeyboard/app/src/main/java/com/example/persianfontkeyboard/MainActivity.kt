@@ -89,14 +89,14 @@ class MainActivity : AppCompatActivity() {
                     KeyboardBackgroundManager.applyWholeApp(this)
                     Toast.makeText(
                         this,
-                        "تنظیمات پس‌زمینه اعمال شد؛ تصویر در خروجی‌ها استفاده نمی‌شود.",
+                        AppLang.t("تنظیمات پس‌زمینه اعمال شد؛ تصویر در خروجی‌ها استفاده نمی‌شود.", "Background settings applied; the image isn't used in exports."),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             } else {
                 Toast.makeText(
                     this,
-                    "انتخاب تصویر ناموفق بود.",
+                    AppLang.t("انتخاب تصویر ناموفق بود.", "Choosing the image failed."),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -110,7 +110,7 @@ class MainActivity : AppCompatActivity() {
             if (uri == null) return@registerForActivityResult
             val colors = ColorPaletteExtractor.extractFromUri(this, uri, 6)
             if (colors.isEmpty()) {
-                Toast.makeText(this, "رنگی از عکس استخراج نشد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("رنگی از عکس استخراج نشد", "No color could be extracted from the photo"), Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
             lastImagePalette = colors
@@ -145,17 +145,17 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val count = contentResolver.openOutputStream(uri)?.use { out ->
                         BackupManager.writeBackup(this, out)
-                    } ?: throw IllegalStateException("فایل مقصد باز نشد")
+                    } ?: throw IllegalStateException(AppLang.t("فایل مقصد باز نشد", "The destination file couldn't be opened"))
                     runOnUiThread {
                         Toast.makeText(
                             this,
-                            "پشتیبان ساخته شد ($count متن + تنظیمات)",
+                            AppLang.t("پشتیبان ساخته شد ($count متن + تنظیمات)", "Backup created ($count texts + settings)"),
                             Toast.LENGTH_LONG
                         ).show()
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
-                        Toast.makeText(this, "پشتیبان‌گیری ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, AppLang.t("پشتیبان‌گیری ناموفق بود: ${e.message}", "Backup failed: ${e.message}"), Toast.LENGTH_LONG).show()
                     }
                 }
             }.start()
@@ -168,19 +168,19 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val result = contentResolver.openInputStream(uri)?.use { input ->
                         BackupManager.restoreBackup(this, input)
-                    } ?: throw IllegalArgumentException("فایل باز نشد")
+                    } ?: throw IllegalArgumentException(AppLang.t("فایل باز نشد", "The file couldn't be opened"))
                     runOnUiThread {
                         Toast.makeText(
                             this,
-                            "بازیابی انجام شد (${result.texts} متن، ${result.settings} تنظیم)",
+                            AppLang.t("بازیابی انجام شد (${result.texts} متن، ${result.settings} تنظیم)", "Restore done (${result.texts} texts, ${result.settings} settings)"),
                             Toast.LENGTH_LONG
                         ).show()
                         recreate()
                     }
                 } catch (e: IllegalArgumentException) {
-                    runOnUiThread { Toast.makeText(this, e.message ?: "فایل پشتیبان معتبر نیست", Toast.LENGTH_LONG).show() }
+                    runOnUiThread { Toast.makeText(this, e.message ?: AppLang.t("فایل پشتیبان معتبر نیست", "The backup file is not valid"), Toast.LENGTH_LONG).show() }
                 } catch (e: Exception) {
-                    runOnUiThread { Toast.makeText(this, "بازیابی ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show() }
+                    runOnUiThread { Toast.makeText(this, AppLang.t("بازیابی ناموفق بود: ${e.message}", "Restore failed: ${e.message}"), Toast.LENGTH_LONG).show() }
                 }
             }.start()
         }
@@ -205,7 +205,7 @@ class MainActivity : AppCompatActivity() {
                     } catch (e: Exception) {
                         Toast.makeText(
                             this,
-                            "خطا در بازخوانی فایل متن",
+                            AppLang.t("خطا در بازخوانی فایل متن", "Error reloading the text file"),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -244,7 +244,7 @@ class MainActivity : AppCompatActivity() {
         KeyboardBackgroundManager.applyWholeApp(this)
 
         findViewById<TextView>(R.id.versionText).text =
-            "نسخه: ${AppInfo.fullVersion}"
+            AppLang.t("نسخه: ${AppInfo.fullVersion}", "Version: ${AppInfo.fullVersion}")
 
         // پیش‌فرض: فقط کیبورد اپلیکیشن. کیبورد گوشی فقط با دکمهٔ «استفاده از کیبورد گوشی» باز می‌شود
         // (حتی اگر دسترسی به آن از منو فعال باشد، ورود به برنامه و لمس کادر آن را باز نمی‌کند).
@@ -418,7 +418,7 @@ class MainActivity : AppCompatActivity() {
                     val scriptNote = customKeyboard.currentScriptNote()
 
                     scriptLabel.text =
-                        "خط: $scriptName  (${scriptIndex + 1}/$totalScripts)" +
+                        AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
                                 if (scriptNote.isNotEmpty()) "\n$scriptNote" else ""
 
                     appPrefs.edit()
@@ -445,7 +445,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             Toast.makeText(
                 this,
-                "هیچ فونتی در پوشه fonts پیدا نشد",
+                AppLang.t("هیچ فونتی در پوشه fonts پیدا نشد", "No font was found in the fonts folder"),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -522,14 +522,14 @@ class MainActivity : AppCompatActivity() {
             val toggleButton = findViewById<Button>(R.id.btnToggleAppKeyboard)
             if (panel.visibility == View.VISIBLE) {
                 panel.visibility = View.GONE
-                toggleButton.text = "استفاده از کیبورد اپلیکیشن"
+                toggleButton.text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use app keyboard")
                 // با بسته‌شدن کیبورد اپلیکیشن، کیبورد گوشی خودبه‌خود باز نمی‌شود
                 editText.setShowSoftInputOnFocus(false)
                 hideSystemKeyboard()
             } else {
                 panel.visibility = View.VISIBLE
-                toggleButton.text = "بستن کیبورد اپلیکیشن"
-                findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+                toggleButton.text = AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard")
+                findViewById<Button>(R.id.btnSystemKeyboard).text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
                 systemKeyboardShown = false
                 editText.setShowSoftInputOnFocus(false)
                 hideSystemKeyboard()
@@ -540,13 +540,13 @@ class MainActivity : AppCompatActivity() {
         // با چرخش صفحه، اگر کاربر کیبورد اپلیکیشن را بسته بود، دوباره خودبه‌خود باز نشود
         if (savedInstanceState?.getBoolean("app_keyboard_visible", true) == false) {
             findViewById<View>(R.id.keyboardPanel).visibility = View.GONE
-            findViewById<Button>(R.id.btnToggleAppKeyboard).text = "استفاده از کیبورد اپلیکیشن"
+            findViewById<Button>(R.id.btnToggleAppKeyboard).text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use app keyboard")
         }
 
         findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
             val enabled = appPrefs.getBoolean("system_keyboard_enabled", false)
             if (!enabled) {
-                Toast.makeText(this, "دسترسی به کیبورد گوشی از منوی اصلی غیرفعال شده است", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("دسترسی به کیبورد گوشی از منوی اصلی غیرفعال شده است", "Access to the phone keyboard is disabled in the main menu"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
@@ -554,18 +554,18 @@ class MainActivity : AppCompatActivity() {
                 // فقط کیبورد گوشی را ببند؛ بستن آن نباید کیبورد اپلیکیشن را باز کند.
                 hideSystemKeyboard()
                 systemKeyboardShown = false
-                findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+                findViewById<Button>(R.id.btnSystemKeyboard).text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
                 editText.setShowSoftInputOnFocus(false)
                 ensureEditorFocused()
                 return@setOnClickListener
             }
 
             findViewById<View>(R.id.keyboardPanel).visibility = View.GONE
-            findViewById<Button>(R.id.btnToggleAppKeyboard).text = "استفاده از کیبورد اپلیکیشن"
+            findViewById<Button>(R.id.btnToggleAppKeyboard).text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use app keyboard")
             editText.setShowSoftInputOnFocus(true)
             editText.requestFocus()
             systemKeyboardShown = true
-            findViewById<Button>(R.id.btnSystemKeyboard).text = "بستن کیبورد گوشی"
+            findViewById<Button>(R.id.btnSystemKeyboard).text = AppLang.t("بستن کیبورد گوشی", "Close phone keyboard")
             editText.post {
                 val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
                 imm?.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
@@ -607,9 +607,9 @@ class MainActivity : AppCompatActivity() {
 
     /** کادر «متن و رنگ»؛ هم از دکمهٔ «تنظیمات متن» و هم از آیتم «تنظیمات متن» منوی اصلی باز می‌شود. */
     private fun showTextAndColorDialog() {
-        val items = arrayOf("تنظیمات متن", "رنگ متن", "پالت از روی عکس", "تنظیمات میانبرها")
+        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"))
         AlertDialog.Builder(this)
-            .setTitle("متن و رنگ")
+            .setTitle(AppLang.t("متن و رنگ", "Text & color"))
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> TextSettingsApplier.showDialog(this) { settings ->
@@ -656,9 +656,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("پاک کردن متن")
-            .setMessage("متن فعلی پاک شود؟")
-            .setPositiveButton("پاک کردن") { _, _ ->
+            .setTitle(AppLang.t("پاک کردن متن", "Clear text"))
+            .setMessage(AppLang.t("متن فعلی پاک شود؟", "Clear the current text?"))
+            .setPositiveButton(AppLang.t("پاک کردن", "Clear")) { _, _ ->
 
                 editText.setText("")
 
@@ -667,7 +667,7 @@ class MainActivity : AppCompatActivity() {
                     .apply()
             }
             .setNegativeButton(
-                "انصراف",
+                AppLang.t("انصراف", "Cancel"),
                 null
             )
             .show()
@@ -679,11 +679,11 @@ class MainActivity : AppCompatActivity() {
      */
     private fun setupTopButtonsMode() {
         topButtonsMode = TopButtonsMode(this).apply {
-            register(findViewById(R.id.btnClear), R.drawable.ic_sc_clear, "پاک کردن")
-            register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, "تنظیمات متن")
-            register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, "ذخیره PDF")
-            register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, "ذخیره عکس")
-            register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, "ظاهر منو")
+            register(findViewById(R.id.btnClear), R.drawable.ic_sc_clear, AppLang.t("پاک کردن", "Clear"))
+            register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, AppLang.t("تنظیمات متن", "Text settings"))
+            register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, AppLang.t("ذخیره PDF", "Save PDF"))
+            register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, AppLang.t("ذخیره عکس", "Save image"))
+            register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, AppLang.t("ظاهر منو", "Menu look"))
         }
         topButtonsMode.applyAll()
 
@@ -746,7 +746,7 @@ class MainActivity : AppCompatActivity() {
             val navigationView = findViewById<NavigationView>(R.id.navigationView)
             val item = ShortcutsManager.findMenuItem(this, navigationView.menu, key)
             if (item == null) {
-                Toast.makeText(this, "این گزینه دیگر در منوی اصلی نیست", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("این گزینه دیگر در منوی اصلی نیست", "This option is no longer in the main menu"), Toast.LENGTH_SHORT).show()
                 refreshShortcutBars()
             } else {
                 handleNavItem(item)
@@ -758,7 +758,7 @@ class MainActivity : AppCompatActivity() {
             val id = resources.getIdentifier(key.removePrefix(ShortcutsManager.VIEW_PREFIX), "id", packageName)
             val v = if (id != 0) findViewById<View>(id) else null
             if (v == null) {
-                Toast.makeText(this, "این دکمه دیگر در صفحهٔ اصلی نیست", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("این دکمه دیگر در صفحهٔ اصلی نیست", "This button is no longer on the main screen"), Toast.LENGTH_SHORT).show()
                 refreshShortcutBars()
             } else {
                 v.performClick()
@@ -785,7 +785,7 @@ class MainActivity : AppCompatActivity() {
             "paste" -> {
                 val text = EditActions.clipboardText(this)
                 if (text == null) {
-                    Toast.makeText(this, "چیزی برای چسباندن در کلیپ‌بورد نیست", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("چیزی برای چسباندن در کلیپ‌بورد نیست", "There is nothing to paste on the clipboard"), Toast.LENGTH_SHORT).show()
                 } else {
                     ClipboardHistory.record(this, text)
                     insertAtCursor(text)
@@ -804,12 +804,12 @@ class MainActivity : AppCompatActivity() {
             "toggle_book_rules" -> {
                 val on = !BookPahlavi.rulesEnabled(this)
                 BookPahlavi.setRulesEnabled(this, on)
-                Toast.makeText(this, "اعمال قوانین خط پهلوی کتابی: " + if (on) "روشن" else "خاموش", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("اعمال قوانین خط پهلوی کتابی: ", "Apply Book Pahlavi rules: ") + if (on) AppLang.t("روشن", "On") else AppLang.t("خاموش", "Off"), Toast.LENGTH_SHORT).show()
             }
             "toggle_book_alt" -> {
                 val on = !BookPahlavi.alternatesEnabled(this)
                 BookPahlavi.setAlternatesEnabled(this, on)
-                Toast.makeText(this, "استفاده از حروف جایگزین: " + if (on) "روشن" else "خاموش", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("استفاده از حروف جایگزین: ", "Use alternative letters: ") + if (on) AppLang.t("روشن", "On") else AppLang.t("خاموش", "Off"), Toast.LENGTH_SHORT).show()
             }
             "select_all" -> {
                 ensureEditorFocused()
@@ -864,8 +864,8 @@ class MainActivity : AppCompatActivity() {
         refreshShortcutBars()
         Toast.makeText(
             this,
-            if (focusMode) "حالت تمرکز روشن — برای بازگشت دوباره از منوی ظاهر استفاده کنید"
-            else "حالت تمرکز خاموش",
+            if (focusMode) AppLang.t("حالت تمرکز روشن — برای بازگشت دوباره از منوی ظاهر استفاده کنید", "Focus mode on — use the Look menu to go back")
+            else AppLang.t("حالت تمرکز خاموش", "Focus mode off"),
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -988,7 +988,7 @@ class MainActivity : AppCompatActivity() {
         navigationView.menu
             .findItem(R.id.nav_about_app)
             .title =
-            "درباره اپلیکیشن (${AppInfo.fullVersion})"
+            AppLang.t("درباره اپلیکیشن (${AppInfo.fullVersion})", "About the app (${AppInfo.fullVersion})")
 
         val systemKeyboardItem = navigationView.menu.findItem(R.id.nav_system_keyboard)
         systemKeyboardItem.isChecked = appPrefs.getBoolean("system_keyboard_enabled", false)
@@ -1026,6 +1026,9 @@ class MainActivity : AppCompatActivity() {
 
             when (item.itemId) {
 
+                R.id.nav_language ->
+                    showLanguageDialog()
+
                 R.id.nav_text_settings ->
                     showTextAndColorDialog()
 
@@ -1035,7 +1038,7 @@ class MainActivity : AppCompatActivity() {
                         forApp = true
                     ) { chosen ->
                         if (FontManager.isCustomFont(this, chosen)) {
-                            Toast.makeText(this, "فونت سفارشی فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شود.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, AppLang.t("فونت سفارشی فقط در نوشتن روی عکس و ساخت فیلم/زیرنویس استفاده می‌شود.", "A custom font is only used in Write on Image and when making videos/subtitles."), Toast.LENGTH_LONG).show()
                         } else {
                             applyFont(chosen)
                         }
@@ -1098,9 +1101,9 @@ class MainActivity : AppCompatActivity() {
                     )
 
                 R.id.nav_toggle_dark -> {
-                    val items = arrayOf("تم و پس‌زمینه", "پروفایل ظاهر", "حالت تمرکز (مخفی‌کردن ابزارها)")
+                    val items = arrayOf(AppLang.t("تم و پس‌زمینه", "Theme & background"), AppLang.t("پروفایل ظاهر", "Appearance profile"), AppLang.t("حالت تمرکز (مخفی‌کردن ابزارها)", "Focus mode (hide tools)"))
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("ظاهر و تمرکز")
+                        .setTitle(AppLang.t("ظاهر و تمرکز", "Look & focus"))
                         .setItems(items) { _, which ->
                             when (which) {
                                 0 -> ThemeManager.showPicker(
@@ -1154,9 +1157,9 @@ class MainActivity : AppCompatActivity() {
                     val e = editText.selectionEnd
                     val picked = (if (s >= 0 && e > s) full.substring(s, e) else full).trim().take(80)
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("فرهنگ واژگان")
-                        .setMessage(if (picked.isEmpty()) "متنی در ویرایشگر نیست؛ می‌توانید خالی ادامه دهید." else picked)
-                        .setItems(arrayOf("جستجوی این متن", "افزودن به فرهنگ واژگان")) { _, which ->
+                        .setTitle(AppLang.t("فرهنگ واژگان", "Dictionary"))
+                        .setMessage(if (picked.isEmpty()) AppLang.t("متنی در ویرایشگر نیست؛ می‌توانید خالی ادامه دهید.", "There is no text in the editor; you can continue empty.") else picked)
+                        .setItems(arrayOf(AppLang.t("جستجوی این متن", "Search this text"), AppLang.t("افزودن به فرهنگ واژگان", "Add to dictionary"))) { _, which ->
                             if (which == 0) {
                                 startActivity(
                                     Intent(this, com.example.persianfontkeyboard.dictionary.WordSearchActivity::class.java)
@@ -1169,7 +1172,7 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                         }
-                        .setNegativeButton("انصراف", null)
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                         .show()
                 }
 
@@ -1181,7 +1184,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_send_to_converter -> {
                     val text = editText.text.toString()
                     if (text.isBlank()) {
-                        Toast.makeText(this, "ابتدا در ویرایشگر اصلی متنی بنویسید", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppLang.t("ابتدا در ویرایشگر اصلی متنی بنویسید", "First write some text in the main editor"), Toast.LENGTH_SHORT).show()
                     } else {
                         converterLauncher.launch(
                             Intent(this, ScriptConverterActivity::class.java)
@@ -1194,7 +1197,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_send_to_free_design -> {
                     val text = editText.text.toString()
                     if (text.isBlank()) {
-                        Toast.makeText(this, "ابتدا در ویرایشگر اصلی متنی بنویسید", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppLang.t("ابتدا در ویرایشگر اصلی متنی بنویسید", "First write some text in the main editor"), Toast.LENGTH_SHORT).show()
                     } else {
                         startActivity(
                             Intent(this, FreeDesignActivity::class.java)
@@ -1294,7 +1297,7 @@ R.id.nav_backup ->
                     appPrefs.edit()
                         .putString("last_seen_changelog", getCurrentChangelogTag())
                         .apply()
-                    item.title = "تغییرات نسخه"
+                    item.title = AppLang.t("تغییرات نسخه", "Version changes")
                 }
 
                 R.id.nav_rotation_sync -> {
@@ -1303,11 +1306,11 @@ R.id.nav_backup ->
                     updateRotationMenuItem(item)
                     val message = when {
                         !newState ->
-                            "همگام‌سازی چرخش خاموش شد؛ برنامه در جهت فعلی قفل شد"
+                            AppLang.t("همگام‌سازی چرخش خاموش شد؛ برنامه در جهت فعلی قفل شد", "Rotation sync turned off; the app is locked in the current orientation")
                         !RotationManager.isSystemAutoRotateOn(this) ->
-                            "همگام‌سازی چرخش روشن شد؛ ولی «چرخش خودکار» خود گوشی خاموش است. برای چرخش برنامه، آن را از پنل تنظیمات سریع گوشی روشن کنید"
+                            AppLang.t("همگام‌سازی چرخش روشن شد؛ ولی «چرخش خودکار» خود گوشی خاموش است. برای چرخش برنامه، آن را از پنل تنظیمات سریع گوشی روشن کنید", "Rotation sync turned on; but your phone's own “Auto-rotate” is off. To rotate the app, turn it on from the phone's quick settings panel")
                         else ->
-                            "همگام‌سازی چرخش روشن شد؛ برنامه با چرخش گوشی می‌چرخد"
+                            AppLang.t("همگام‌سازی چرخش روشن شد؛ برنامه با چرخش گوشی می‌چرخد", "Rotation sync turned on; the app rotates with the phone")
                     }
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 }
@@ -1324,12 +1327,12 @@ R.id.nav_backup ->
                         hideSystemKeyboard()
                         systemKeyboardShown = false
                         findViewById<View>(R.id.keyboardPanel).visibility = View.VISIBLE
-                        findViewById<Button>(R.id.btnToggleAppKeyboard).text = "بستن کیبورد اپلیکیشن"
-                        findViewById<Button>(R.id.btnSystemKeyboard).text = "استفاده از کیبورد گوشی"
+                        findViewById<Button>(R.id.btnToggleAppKeyboard).text = AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard")
+                        findViewById<Button>(R.id.btnSystemKeyboard).text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
                         editText.setShowSoftInputOnFocus(false)
-                        Toast.makeText(this, "دسترسی به کیبورد گوشی غیرفعال شد", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppLang.t("دسترسی به کیبورد گوشی غیرفعال شد", "Phone keyboard access disabled"), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(this, "دسترسی به کیبورد گوشی فعال شد", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, AppLang.t("دسترسی به کیبورد گوشی فعال شد", "Phone keyboard access enabled"), Toast.LENGTH_SHORT).show()
                     }
                 }
 
@@ -1363,7 +1366,7 @@ R.id.nav_backup ->
     private fun updateRotationMenuItem(item: android.view.MenuItem) {
         val on = RotationManager.isEnabled(this)
         item.isChecked = on
-        item.title = if (on) "همگام‌سازی چرخش: روشن" else "همگام‌سازی چرخش: خاموش"
+        item.title = if (on) AppLang.t("همگام‌سازی چرخش: روشن", "Rotation sync: on") else AppLang.t("همگام‌سازی چرخش: خاموش", "Rotation sync: off")
     }
 
     private fun takeScreenshot() {
@@ -1372,7 +1375,7 @@ R.id.nav_backup ->
             var bitmap: android.graphics.Bitmap? = null
             try {
                 val root = window.decorView
-                if (root.width <= 0 || root.height <= 0) throw IllegalStateException("صفحه آماده نیست")
+                if (root.width <= 0 || root.height <= 0) throw IllegalStateException(AppLang.t("صفحه آماده نیست", "The screen isn't ready"))
                 bitmap = android.graphics.Bitmap.createBitmap(
                     root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888
                 )
@@ -1387,7 +1390,7 @@ R.id.nav_backup ->
                 }
                 Toast.makeText(
                     this,
-                    "اسکرین‌شات ذخیره شد و در «عکس‌های ذخیره‌شده» هست",
+                    AppLang.t("اسکرین‌شات ذخیره شد و در «عکس‌های ذخیره‌شده» هست", "Screenshot saved and available in “Saved images”"),
                     Toast.LENGTH_LONG
                 ).show()
 
@@ -1397,9 +1400,9 @@ R.id.nav_backup ->
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(Intent.createChooser(send, "اشتراک‌گذاری اسکرین‌شات"))
+                startActivity(Intent.createChooser(send, AppLang.t("اشتراک‌گذاری اسکرین‌شات", "Share screenshot")))
             } catch (e: Exception) {
-                Toast.makeText(this, "گرفتن اسکرین‌شات ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, AppLang.t("گرفتن اسکرین‌شات ناموفق بود: ${e.message}", "Taking the screenshot failed: ${e.message}"), Toast.LENGTH_LONG).show()
             } finally {
                 bitmap?.recycle()
             }
@@ -1416,10 +1419,52 @@ R.id.nav_backup ->
         val current = getCurrentChangelogTag()
 
         item.title = if (lastSeen != current) {
-            "تغییرات نسخه 🔴"
+            AppLang.t("تغییرات نسخه 🔴", "Version changes 🔴")
         } else {
-            "تغییرات نسخه"
+            AppLang.t("تغییرات نسخه", "Version changes")
         }
+    }
+
+    /**
+     * «زبان / Language»: انتخاب فارسی (راست‌به‌چپ) یا English (چپ‌به‌راست).
+     * با تغییر زبان، برنامه یک بار خودکار دوباره باز می‌شود تا همهٔ بخش‌ها با زبان تازه ساخته شوند؛
+     * متن نوشته‌شدهٔ کادر اصلی پیش‌از آن ذخیره می‌شود.
+     */
+    private fun showLanguageDialog() {
+
+        val codes = arrayOf(AppLang.FA, AppLang.EN)
+        val labels = arrayOf(
+            "فارسی  (Persian) — راست‌به‌چپ",
+            "English (انگلیسی) — Left to right"
+        )
+        var checked = codes.indexOf(AppLang.code).coerceAtLeast(0)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("زبان / Language")
+            .setSingleChoiceItems(labels, checked) { _, which -> checked = which }
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
+                val target = codes[checked]
+                if (target == AppLang.code) return@setPositiveButton
+
+                // متن کادر اصلی را پیش از ری‌استارت ذخیره می‌کنیم
+                draftSaveHandler.removeCallbacks(draftSaveRunnable)
+                draftPrefs.edit()
+                    .putString("draft_text", editText.text.toString())
+                    .commit()
+
+                if (AppLang.set(this, target)) {
+                    Toast.makeText(
+                        this,
+                        if (target == AppLang.EN) "Applying English…" else "در حال اعمال زبان فارسی…",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    AppLang.restartApp(this)
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .create()
+
+        dialog.show()
     }
 
     /**
@@ -1433,7 +1478,7 @@ R.id.nav_backup ->
         val col = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
         }
 
         val countView = TextView(this).apply {
@@ -1443,14 +1488,14 @@ R.id.nav_backup ->
 
         fun refreshCounts() {
             countView.text =
-                "ذخیره‌شده: ${QuickCharsManager.recents(this@MainActivity).size} کاراکتر اخیر، " +
-                        "${QuickCharsManager.favorites(this@MainActivity).size} کاراکتر محبوب"
+                AppLang.t("ذخیره‌شده: ${QuickCharsManager.recents(this@MainActivity).size} کاراکتر اخیر، ", "Saved: ${QuickCharsManager.recents(this@MainActivity).size} recent characters, ") +
+                        AppLang.t("${QuickCharsManager.favorites(this@MainActivity).size} کاراکتر محبوب", "${QuickCharsManager.favorites(this@MainActivity).size} favorite characters")
         }
         refreshCounts()
 
         // ── کاراکترهای اخیر ──
         col.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
-            text = "تاریخچهٔ کاراکترهای اخیر"
+            text = AppLang.t("تاریخچهٔ کاراکترهای اخیر", "Recent characters history")
             textSize = 14f
             isChecked = QuickCharsManager.recentEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, on ->
@@ -1459,15 +1504,15 @@ R.id.nav_backup ->
             }
         })
         col.addView(TextView(this).apply {
-            text = "ردیف «اخیر» پایین کیبورد، آخرین کاراکترهای تایپ‌شده را نشان می‌دهد. " +
-                    "اگر خاموش باشد کاراکتری ثبت و نمایش داده نمی‌شود (فهرست قبلی پاک نمی‌شود)."
+            text = AppLang.t("ردیف «اخیر» پایین کیبورد، آخرین کاراکترهای تایپ‌شده را نشان می‌دهد. ", "The “Recent” row at the bottom of the keyboard shows the last characters you typed. ") +
+                    AppLang.t("اگر خاموش باشد کاراکتری ثبت و نمایش داده نمی‌شود (فهرست قبلی پاک نمی‌شود).", "If off, no character is recorded or shown (the previous list isn't erased).")
             textSize = 11.5f
             setPadding(0, dp(2), 0, dp(10))
         })
 
         // ── کاراکترهای محبوب ──
         col.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
-            text = "کاراکترهای محبوب ★"
+            text = AppLang.t("کاراکترهای محبوب ★", "Favorite characters ★")
             textSize = 14f
             isChecked = QuickCharsManager.favoritesEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, on ->
@@ -1476,15 +1521,15 @@ R.id.nav_backup ->
             }
         })
         col.addView(TextView(this).apply {
-            text = "با نگه داشتن انگشت روی هر کاراکتر کیبورد، به محبوب‌ها اضافه می‌شود. " +
-                    "اگر خاموش باشد ردیف ★ پنهان می‌شود و افزودن به محبوب‌ها کار نمی‌کند."
+            text = AppLang.t("با نگه داشتن انگشت روی هر کاراکتر کیبورد، به محبوب‌ها اضافه می‌شود. ", "Long-press any keyboard character to add it to favorites. ") +
+                    AppLang.t("اگر خاموش باشد ردیف ★ پنهان می‌شود و افزودن به محبوب‌ها کار نمی‌کند.", "If off, the ★ row is hidden and adding to favorites doesn't work.")
             textSize = 11.5f
             setPadding(0, dp(2), 0, dp(10))
         })
 
         col.addView(TextView(this).apply {
-            text = "حذف سریع روی کیبورد: انگشت را روی کاراکتر ردیف «اخیر» ۳ ثانیه نگه دارید؛ " +
-                    "روی کاراکتر ردیف ★ هم نگه داشتن آن را برمی‌دارد."
+            text = AppLang.t("حذف سریع روی کیبورد: انگشت را روی کاراکتر ردیف «اخیر» ۳ ثانیه نگه دارید؛ ", "Quick delete on the keyboard: hold your finger on a character in the “Recent” row for 3 seconds; ") +
+                    AppLang.t("روی کاراکتر ردیف ★ هم نگه داشتن آن را برمی‌دارد.", "holding a character in the ★ row also removes it.")
             textSize = 11.5f
             setPadding(0, 0, 0, dp(8))
         })
@@ -1495,13 +1540,13 @@ R.id.nav_backup ->
             AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(message)
-                .setPositiveButton("حذف") { _, _ ->
+                .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                     action()
                     customKeyboard.refreshQuickRows()
                     refreshCounts()
-                    Toast.makeText(this, "حذف شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .show()
         }
 
@@ -1509,13 +1554,13 @@ R.id.nav_backup ->
             val empty = QuickCharsManager.recents(this).isEmpty() &&
                     QuickCharsManager.favorites(this).isEmpty()
             if (empty) {
-                Toast.makeText(this, "تاریخچه‌ای برای حذف وجود ندارد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("تاریخچه‌ای برای حذف وجود ندارد", "There is no history to delete"), Toast.LENGTH_SHORT).show()
             }
             return empty
         }
 
         col.addView(Button(this).apply {
-            text = "انتخاب و حذف کاراکترها…"
+            text = AppLang.t("انتخاب و حذف کاراکترها…", "Choose and delete characters…")
             isAllCaps = false
             textSize = 12.5f
             setOnClickListener {
@@ -1523,40 +1568,40 @@ R.id.nav_backup ->
             }
         })
         col.addView(Button(this).apply {
-            text = "حذف همهٔ کاراکترهای اخیر"
+            text = AppLang.t("حذف همهٔ کاراکترهای اخیر", "Delete all recent characters")
             isAllCaps = false
             textSize = 12.5f
             setOnClickListener {
                 if (QuickCharsManager.recents(this@MainActivity).isEmpty()) {
-                    Toast.makeText(this@MainActivity, "کاراکتر اخیری وجود ندارد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, AppLang.t("کاراکتر اخیری وجود ندارد", "There are no recent characters"), Toast.LENGTH_SHORT).show()
                 } else {
-                    confirmClear("حذف کاراکترهای اخیر", "همهٔ کاراکترهای اخیر پاک شوند؟") {
+                    confirmClear(AppLang.t("حذف کاراکترهای اخیر", "Delete recent characters"), AppLang.t("همهٔ کاراکترهای اخیر پاک شوند؟", "Delete all recent characters?")) {
                         QuickCharsManager.clearRecents(this@MainActivity)
                     }
                 }
             }
         })
         col.addView(Button(this).apply {
-            text = "حذف همهٔ کاراکترهای محبوب"
+            text = AppLang.t("حذف همهٔ کاراکترهای محبوب", "Delete all favorite characters")
             isAllCaps = false
             textSize = 12.5f
             setOnClickListener {
                 if (QuickCharsManager.favorites(this@MainActivity).isEmpty()) {
-                    Toast.makeText(this@MainActivity, "کاراکتر محبوبی وجود ندارد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, AppLang.t("کاراکتر محبوبی وجود ندارد", "There are no favorite characters"), Toast.LENGTH_SHORT).show()
                 } else {
-                    confirmClear("حذف کاراکترهای محبوب", "همهٔ کاراکترهای محبوب پاک شوند؟") {
+                    confirmClear(AppLang.t("حذف کاراکترهای محبوب", "Delete favorite characters"), AppLang.t("همهٔ کاراکترهای محبوب پاک شوند؟", "Delete all favorite characters?")) {
                         QuickCharsManager.clearFavorites(this@MainActivity)
                     }
                 }
             }
         })
         col.addView(Button(this).apply {
-            text = "حذف همه (اخیر و محبوب)"
+            text = AppLang.t("حذف همه (اخیر و محبوب)", "Delete all (recent and favorite)")
             isAllCaps = false
             textSize = 12.5f
             setOnClickListener {
                 if (!nothingToDelete()) {
-                    confirmClear("حذف همه", "همهٔ کاراکترهای اخیر و محبوب پاک شوند؟") {
+                    confirmClear(AppLang.t("حذف همه", "Delete all"), AppLang.t("همهٔ کاراکترهای اخیر و محبوب پاک شوند؟", "Delete all recent and favorite characters?")) {
                         QuickCharsManager.clearAll(this@MainActivity)
                     }
                 }
@@ -1564,9 +1609,9 @@ R.id.nav_backup ->
         })
 
         AlertDialog.Builder(this)
-            .setTitle("تاریخچه کاراکترها")
+            .setTitle(AppLang.t("تاریخچه کاراکترها", "Character history"))
             .setView(ScrollView(this).apply { addView(col) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -1578,7 +1623,7 @@ R.id.nav_backup ->
         if (recents.isEmpty() && favorites.isEmpty()) {
             Toast.makeText(
                 this,
-                "تاریخچه‌ای برای حذف وجود ندارد",
+                AppLang.t("تاریخچه‌ای برای حذف وجود ندارد", "There is no history to delete"),
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -1589,21 +1634,21 @@ R.id.nav_backup ->
 
         fun label(entry: Pair<String, Boolean>): String {
             val hex = "U+%04X".format(entry.first.codePointAt(0))
-            val kind = if (entry.second) "★ محبوب" else "اخیر"
+            val kind = if (entry.second) AppLang.t("★ محبوب", "★ Favorites") else AppLang.t("اخیر", "Recent")
             return "$kind:   ${entry.first}    ($hex)"
         }
 
         val checked = BooleanArray(entries.size)
 
         AlertDialog.Builder(this)
-            .setTitle("حذف کاراکترهای انتخابی")
+            .setTitle(AppLang.t("حذف کاراکترهای انتخابی", "Delete selected characters"))
             .setMultiChoiceItems(
                 entries.map { label(it) }.toTypedArray(),
                 checked
             ) { _, which, isChecked ->
                 checked[which] = isChecked
             }
-            .setPositiveButton("حذف انتخاب‌شده‌ها") { _, _ ->
+            .setPositiveButton(AppLang.t("حذف انتخاب‌شده‌ها", "Delete selected")) { _, _ ->
 
                 val favRemove = mutableListOf<String>()
                 val recentRemove = mutableListOf<String>()
@@ -1618,7 +1663,7 @@ R.id.nav_backup ->
                 if (favRemove.isEmpty() && recentRemove.isEmpty()) {
                     Toast.makeText(
                         this,
-                        "موردی انتخاب نشده است",
+                        AppLang.t("موردی انتخاب نشده است", "Nothing is selected"),
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
@@ -1628,45 +1673,45 @@ R.id.nav_backup ->
                     onChanged()
                     Toast.makeText(
                         this,
-                        "${favRemove.size + recentRemove.size} مورد حذف شد",
+                        AppLang.t("${favRemove.size + recentRemove.size} مورد حذف شد", "${favRemove.size + recentRemove.size} items deleted"),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             }
-            .setNeutralButton("حذف همه") { _, _ ->
+            .setNeutralButton(AppLang.t("حذف همه", "Delete all")) { _, _ ->
                 AlertDialog.Builder(this)
-                    .setTitle("حذف همه")
-                    .setMessage("همه‌ی کاراکترهای اخیر و محبوب پاک شوند؟")
-                    .setPositiveButton("حذف") { _, _ ->
+                    .setTitle(AppLang.t("حذف همه", "Delete all"))
+                    .setMessage(AppLang.t("همه‌ی کاراکترهای اخیر و محبوب پاک شوند؟", "Delete all recent and favorite characters?"))
+                    .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                         QuickCharsManager.clearAll(this)
                         customKeyboard.refreshQuickRows()
                     onChanged()
                         Toast.makeText(
                             this,
-                            "همه حذف شد",
+                            AppLang.t("همه حذف شد", "All deleted"),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    .setNegativeButton("انصراف", null)
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
     private fun confirmRestore() {
         AlertDialog.Builder(this)
-            .setTitle("بازیابی از پشتیبان")
+            .setTitle(AppLang.t("بازیابی از پشتیبان", "Restore from backup"))
             .setMessage(
-                "تنظیمات فعلی با تنظیمات فایل پشتیبان جایگزین می‌شود. " +
-                        "متن‌های پشتیبان به متن‌های فعلی اضافه می‌شوند و هیچ متنی بازنویسی نمی‌شود."
+                AppLang.t("تنظیمات فعلی با تنظیمات فایل پشتیبان جایگزین می‌شود. ", "Your current settings will be replaced by the settings in the backup file. ") +
+                        AppLang.t("متن‌های پشتیبان به متن‌های فعلی اضافه می‌شوند و هیچ متنی بازنویسی نمی‌شود.", "The backup's texts are added to your current texts, and no text is overwritten.")
             )
-            .setPositiveButton("انتخاب فایل") { _, _ ->
+            .setPositiveButton(AppLang.t("انتخاب فایل", "Choose file")) { _, _ ->
                 backupRestoreLauncher.launch(
                     arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
                 )
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -1709,7 +1754,7 @@ R.id.nav_backup ->
         if (text.isBlank()) {
             Toast.makeText(
                 this,
-                "متنی برای ذخیره وجود ندارد",
+                AppLang.t("متنی برای ذخیره وجود ندارد", "There is no text to save"),
                 Toast.LENGTH_SHORT
             ).show()
 
@@ -1728,7 +1773,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "متن ذخیره شد",
+                AppLang.t("متن ذخیره شد", "Text saved"),
                 Toast.LENGTH_SHORT
             ).show()
 
@@ -1736,7 +1781,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "خطا در ذخیره‌ی متن: ${e.message}",
+                AppLang.t("خطا در ذخیره‌ی متن: ${e.message}", "Error saving the text: ${e.message}"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -1746,24 +1791,24 @@ R.id.nav_backup ->
 
         val input =
             EditText(this).apply {
-                hint = "متن مورد نظر برای جستجو"
+                hint = AppLang.t("متن مورد نظر برای جستجو", "Text to search for")
                 gravity = Gravity.END
                 textDirection =
-                    android.view.View.TEXT_DIRECTION_RTL
+                    AppLang.textDirection
             }
 
         lastFoundIndex = -1
 
         val dialog =
             AlertDialog.Builder(this)
-                .setTitle("جستجو در متن")
+                .setTitle(AppLang.t("جستجو در متن", "Search in text"))
                 .setView(input)
                 .setPositiveButton(
-                    "بعدی",
+                    AppLang.t("بعدی", "Next"),
                     null
                 )
                 .setNegativeButton(
-                    "بستن",
+                    AppLang.t("بستن", "Close"),
                     null
                 )
                 .create()
@@ -1823,7 +1868,7 @@ R.id.nav_backup ->
 
                     Toast.makeText(
                         this,
-                        "چیزی پیدا نشد",
+                        AppLang.t("چیزی پیدا نشد", "Nothing found"),
                         Toast.LENGTH_SHORT
                     ).show()
 
@@ -1866,7 +1911,7 @@ R.id.nav_backup ->
 
                 Toast.makeText(
                     this,
-                    "هیچ فونتی در پوشه fonts پیدا نشد",
+                    AppLang.t("هیچ فونتی در پوشه fonts پیدا نشد", "No font was found in the fonts folder"),
                     Toast.LENGTH_LONG
                 ).show()
 
@@ -1875,7 +1920,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "فونت انتخاب‌شده پیدا نشد؛ اولین فونت موجود بارگذاری شد",
+                AppLang.t("فونت انتخاب‌شده پیدا نشد؛ اولین فونت موجود بارگذاری شد", "The selected font wasn't found; the first available font was loaded"),
                 Toast.LENGTH_SHORT
             ).show()
 
@@ -1890,7 +1935,7 @@ R.id.nav_backup ->
 
                 Toast.makeText(
                     this,
-                    "خطا در بارگذاری فونت",
+                    AppLang.t("خطا در بارگذاری فونت", "Error loading the font"),
                     Toast.LENGTH_LONG
                 ).show()
 
@@ -1968,7 +2013,7 @@ R.id.nav_backup ->
 
                         Toast.makeText(
                             this,
-                            "هیچ کاراکتری در فونت پیدا نشد",
+                            AppLang.t("هیچ کاراکتری در فونت پیدا نشد", "No character was found in the font"),
                             Toast.LENGTH_LONG
                         ).show()
 
@@ -2167,7 +2212,7 @@ R.id.nav_backup ->
         if (!editHistory.undo()) {
             Toast.makeText(
                 this,
-                "عملی برای بازگردانی وجود ندارد",
+                AppLang.t("عملی برای بازگردانی وجود ندارد", "There is nothing to undo"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -2179,7 +2224,7 @@ R.id.nav_backup ->
         if (!editHistory.redo()) {
             Toast.makeText(
                 this,
-                "عملی برای تکرار وجود ندارد",
+                AppLang.t("عملی برای تکرار وجود ندارد", "There is nothing to redo"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -2235,10 +2280,10 @@ R.id.nav_backup ->
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            Toast.makeText(this, "پشتیبان آماده شد ($texts متن)؛ مقصد را انتخاب کنید", Toast.LENGTH_LONG).show()
-            startActivity(Intent.createChooser(send, "ارسال پشتیبان به فضای ابری"))
+            Toast.makeText(this, AppLang.t("پشتیبان آماده شد ($texts متن)؛ مقصد را انتخاب کنید", "Backup ready ($texts texts); choose the destination"), Toast.LENGTH_LONG).show()
+            startActivity(Intent.createChooser(send, AppLang.t("ارسال پشتیبان به فضای ابری", "Send backup to the cloud")))
         } catch (e: Exception) {
-            Toast.makeText(this, "ساخت پشتیبان ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("ساخت پشتیبان ناموفق بود: ${e.message}", "Creating the backup failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -2334,7 +2379,7 @@ R.id.nav_backup ->
         startActivity(
             Intent.createChooser(
                 intent,
-                "اشتراک‌گذاری خروجی"
+                AppLang.t("اشتراک‌گذاری خروجی", "Share output")
             )
         )
     }
@@ -2369,7 +2414,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "فایل PDF ذخیره شد:\n${file.absolutePath}",
+                AppLang.t("فایل PDF ذخیره شد:\n${file.absolutePath}", "PDF file saved:\n${file.absolutePath}"),
                 Toast.LENGTH_LONG
             ).show()
 
@@ -2382,7 +2427,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "خطا در ساخت PDF: ${e.message}",
+                AppLang.t("خطا در ساخت PDF: ${e.message}", "Error creating PDF: ${e.message}"),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -2417,7 +2462,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "فایل عکس ذخیره شد:\n${file.absolutePath}",
+                AppLang.t("فایل عکس ذخیره شد:\n${file.absolutePath}", "Image file saved:\n${file.absolutePath}"),
                 Toast.LENGTH_LONG
             ).show()
 
@@ -2430,7 +2475,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "خطا در ساخت عکس: ${e.message}",
+                AppLang.t("خطا در ساخت عکس: ${e.message}", "Error creating image: ${e.message}"),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -2443,7 +2488,7 @@ R.id.nav_backup ->
         if (text.isBlank()) {
             Toast.makeText(
                 this,
-                "ابتدا متنی بنویسید",
+                AppLang.t("ابتدا متنی بنویسید", "First write some text"),
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -2481,7 +2526,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "استیکر WebP ذخیره شد:\n${file.absolutePath}",
+                AppLang.t("استیکر WebP ذخیره شد:\n${file.absolutePath}", "WebP sticker saved:\n${file.absolutePath}"),
                 Toast.LENGTH_LONG
             ).show()
 
@@ -2491,7 +2536,7 @@ R.id.nav_backup ->
 
             Toast.makeText(
                 this,
-                "خطا در ساخت استیکر: ${e.message}",
+                AppLang.t("خطا در ساخت استیکر: ${e.message}", "Error creating sticker: ${e.message}"),
                 Toast.LENGTH_LONG
             ).show()
         }

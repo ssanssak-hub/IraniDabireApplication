@@ -2,160 +2,165 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <group android:checkableBehavior="none">
 
+        <!-- زبان / Language: انتخاب فارسی یا English -->
+        <item android:id="@+id/nav_language"
+            android:icon="@drawable/ic_language"
+            android:title="@string/menu_language" />
+
         <item android:id="@+id/nav_text_settings"
             android:icon="@android:drawable/ic_menu_preferences"
-            android:title="تنظیمات متن" />
+            android:title="@string/main_btn_text_color" />
 
         <item android:id="@+id/nav_select_font"
             android:icon="@android:drawable/ic_menu_zoom"
-            android:title="افزودن و انتخاب فونت" />
+            android:title="@string/image_editor_btn_choose_image_font" />
 
         <item android:id="@+id/nav_welcome_settings"
             android:icon="@android:drawable/ic_menu_myplaces"
-            android:title="نام من و خوش‌آمدگویی" />
+            android:title="@string/menu_welcome_settings" />
 
         <item android:id="@+id/nav_main_menu_settings"
             android:icon="@android:drawable/ic_menu_manage"
-            android:title="تنظیمات منو اصلی" />
+            android:title="@string/menu_main_menu_settings" />
 
         <item android:id="@+id/nav_speaking_app"
             android:icon="@android:drawable/ic_lock_silent_mode_off"
-            android:title="اپلیکیشن سخنگو (TalkBack)" />
+            android:title="@string/menu_speaking_app" />
 
         <item android:id="@+id/nav_onboarding"
             android:icon="@android:drawable/ic_menu_directions"
-            android:title="تور آموزشی اولیه (onboarding)" />
+            android:title="@string/menu_onboarding" />
 
-        <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="تنظیم آهنگ" />
+        <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="@string/menu_audio_studio" />
 
         <item android:id="@+id/nav_write_on_image"
             android:icon="@android:drawable/ic_menu_camera"
-            android:title="نوشتن روی عکس" />
+            android:title="@string/menu_write_on_image" />
 
         <item android:id="@+id/nav_free_design"
             android:icon="@android:drawable/ic_menu_edit"
-            android:title="طراحی آزاد" />
+            android:title="@string/free_design_free_design_title" />
 
         <item android:id="@+id/nav_print_system"
             android:icon="@drawable/ic_print"
-            android:title="سامانه چاپگری" />
+            android:title="@string/menu_print_system" />
 
         <item android:id="@+id/nav_send_to_free_design"
             android:icon="@android:drawable/ic_menu_set_as"
-            android:title="درج در طراحی آزاد" />
+            android:title="@string/script_converter_btn_converter_to_free_design" />
 
         <item android:id="@+id/nav_handwriting_word"
             android:icon="@android:drawable/ic_menu_edit"
-            android:title="واژه با دست‌خط" />
+            android:title="@string/menu_handwriting_word" />
 
         <item android:id="@+id/nav_dictionary_hub"
             android:icon="@drawable/ic_menu_book"
-            android:title="فرهنگ واژگان" />
+            android:title="@string/menu_dictionary_hub" />
 
         <item android:id="@+id/nav_dictionary_lookup"
             android:icon="@android:drawable/ic_menu_search"
-            android:title="جستجو / افزودن متن در فرهنگ واژگان" />
+            android:title="@string/menu_dictionary_lookup" />
 
         <item android:id="@+id/nav_script_converter"
             android:icon="@android:drawable/ic_menu_sort_alphabetically"
-            android:title="تبدیل متن به دبیره‌های باستانی" />
+            android:title="@string/script_converter_converter_title" />
 
         <item android:id="@+id/nav_send_to_converter"
             android:icon="@android:drawable/ic_menu_send"
-            android:title="درج متن به دبیرهٔ باستانی" />
+            android:title="@string/menu_send_to_converter" />
 
         <item android:id="@+id/nav_alphabet_table"
             android:icon="@android:drawable/ic_menu_view"
-            android:title="جدول آموزشی دبیره‌ها" />
+            android:title="@string/menu_alphabet_table" />
 
         <item android:id="@+id/nav_compare_scripts"
             android:icon="@android:drawable/ic_menu_sort_by_size"
-            android:title="مقایسهٔ دبیره‌ها با هم" />
+            android:title="@string/menu_compare_scripts" />
 
         <item android:id="@+id/nav_daily_word"
             android:icon="@android:drawable/ic_menu_today"
-            android:title="واژهٔ امروز" />
+            android:title="@string/menu_daily_word" />
 
         <item android:id="@+id/nav_quiz"
             android:icon="@android:drawable/ic_menu_help"
-            android:title="کوییز و تمرین دبیره‌ها" />
+            android:title="@string/menu_quiz" />
 
         <item android:id="@+id/nav_review_cards"
             android:icon="@android:drawable/ic_menu_agenda"
-            android:title="کارت‌های مرور واژگان" />
+            android:title="@string/menu_review_cards" />
 
         <item android:id="@+id/nav_word_game"
             android:icon="@android:drawable/ic_menu_compass"
-            android:title="بازی واژگان" />
+            android:title="@string/menu_word_game" />
 
         <item android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
-            android:title="ایجاد زیرنویس فیلم" />
+            android:title="@string/menu_subtitle_burn" />
 
         <item android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_always_landscape_portrait"
-            android:title="انتخاب تم اپلیکیشن" />
+            android:title="@string/menu_toggle_dark" />
 
         <item android:id="@+id/nav_rotation_sync"
             android:icon="@android:drawable/ic_menu_rotate"
-            android:title="همگام‌سازی چرخش خودکار"
+            android:title="@string/menu_rotation_sync"
             android:checkable="true" />
 
         <item android:id="@+id/nav_search_text"
             android:icon="@android:drawable/ic_menu_search"
-            android:title="جستجو در متن" />
+            android:title="@string/main_btn_search" />
 
         <item android:id="@+id/nav_undo"
             android:icon="@android:drawable/ic_menu_revert"
-            android:title="واگردانی متن" />
+            android:title="@string/menu_undo" />
 
         <item android:id="@+id/nav_redo"
             android:icon="@android:drawable/ic_menu_rotate"
-            android:title="تکرار" />
+            android:title="@string/menu_redo" />
 
         <item android:id="@+id/nav_save_text"
             android:icon="@android:drawable/ic_menu_save"
-            android:title="ذخیره متن فعلی" />
+            android:title="@string/menu_save_text" />
 
         <item android:id="@+id/nav_export_transparent"
             android:icon="@android:drawable/ic_menu_report_image"
-            android:title="ساخت استیکر (WebP ۵۱۲×۵۱۲)" />
+            android:title="@string/menu_export_transparent" />
 
         <item android:id="@+id/nav_clear_quick_chars"
             android:icon="@android:drawable/ic_menu_delete"
-            android:title="تاریخچه کاراکترها" />
+            android:title="@string/menu_clear_quick_chars" />
 
         <item android:id="@+id/nav_screenshot"
             android:icon="@android:drawable/ic_menu_crop"
-            android:title="اسکرین‌شات از صفحه" />
+            android:title="@string/menu_screenshot" />
 
         <item android:id="@+id/nav_saved_texts"
             android:icon="@android:drawable/ic_menu_agenda"
-            android:title="متن‌های ذخیره‌شده" />
+            android:title="@string/menu_saved_texts" />
 
         <item android:id="@+id/nav_saved_pdfs"
             android:icon="@android:drawable/ic_menu_save"
-            android:title="PDFهای ساخته‌شده یا دانلودشده" />
+            android:title="@string/menu_saved_pdfs" />
 
         <item android:id="@+id/nav_backup"
             android:icon="@android:drawable/ic_menu_upload"
-            android:title="پشتیبان‌گیری یا بکاپ" />
+            android:title="@string/menu_backup" />
 
         <item android:id="@+id/nav_backup_share"
             android:icon="@android:drawable/ic_menu_share"
-            android:title="پشتیبان‌گیری و ارسال به فضای ابری" />
+            android:title="@string/menu_backup_share" />
 
         <item android:id="@+id/nav_restore"
             android:icon="@android:drawable/ic_menu_revert"
-            android:title="بازیابی از پشتیبان" />
+            android:title="@string/menu_restore" />
 
         <item android:id="@+id/nav_about_dev"
             android:icon="@android:drawable/ic_menu_info_details"
-            android:title="اطلاعات سازنده و نرم‌افزار" />
+            android:title="@string/menu_about_dev" />
 
         <item android:id="@+id/nav_web_version"
             android:icon="@android:drawable/ic_menu_mapmode"
-            android:title="نسخه وب اپلیکیشن" />
+            android:title="@string/website_dialog_website_title" />
 
         <item android:id="@+id/nav_website"
             android:icon="@android:drawable/ic_menu_compass"
@@ -163,37 +168,37 @@
 
         <item android:id="@+id/nav_about_app"
             android:icon="@android:drawable/ic_menu_help"
-            android:title="درباره اپلیکیشن" />
+            android:title="@string/about_app_title" />
 
         <item android:id="@+id/nav_feedback"
             android:icon="@android:drawable/ic_menu_send"
-            android:title="انتقادات و پیشنهادات" />
+            android:title="@string/menu_feedback" />
 
         <item android:id="@+id/nav_update"
             android:icon="@android:drawable/ic_popup_sync"
-            android:title="استعلام نسخه جدید" />
+            android:title="@string/menu_update" />
 
         <item android:id="@+id/nav_changelog"
             android:icon="@android:drawable/ic_menu_recent_history"
-            android:title="تغییرات نسخه" />
+            android:title="@string/menu_changelog" />
 
         <item android:id="@+id/nav_glide_typing"
             android:icon="@android:drawable/ic_menu_edit"
-            android:title="تایپ کشیدنی (Swipe) در کیبورد اپلیکیشن"
+            android:title="@string/menu_glide_typing"
             android:checkable="true" />
 
         <item android:id="@+id/nav_system_keyboard"
             android:icon="@android:drawable/ic_menu_call"
-            android:title="دسترسی به کیبورد گوشی"
+            android:title="@string/menu_system_keyboard"
             android:checkable="true" />
 
         <item android:id="@+id/nav_share_app"
             android:icon="@android:drawable/ic_menu_share"
-            android:title="اشتراک‌گذاری برنامه" />
+            android:title="@string/menu_share_app" />
 
         <item android:id="@+id/nav_telegram_channel"
             android:icon="@android:drawable/ic_menu_send"
-            android:title="کانال تلگرام dabireirani@" />
+            android:title="@string/menu_telegram_channel" />
 
     </group>
 </menu>

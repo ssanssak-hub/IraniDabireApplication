@@ -19,6 +19,7 @@ import com.example.persianfontkeyboard.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * ویجت «واژهٔ روز» از فرهنگ واژگان: هر روز یک واژه از علاقه‌مندی‌ها (اگر داشته باشید) یا همهٔ دیکشنری‌ها.
@@ -70,8 +71,13 @@ class DictionaryWordWidget : AppWidgetProvider() {
 
     private fun build(c: Context, widgetId: Int, w: WordEntity?, fonts: Map<String, String>): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_dictionary_word)
+        // متن‌های ثابت ویجت را از زبان برنامه می‌گیریم (نه زبان سیستم گوشی)
+        v.setTextViewText(R.id.widget_title, AppLang.t("واژهٔ روز · فرهنگ واژگان", "Word of the day · Dictionary"))
+        v.setContentDescription(R.id.widget_term, AppLang.t("واژه", "Word"))
+        v.setContentDescription(R.id.widget_iranian, AppLang.t("نگارش با دبیرهٔ ایرانی", "Write with Iranian script"))
+        v.setContentDescription(R.id.widget_speak, AppLang.t("پخش تلفظ", "Play pronunciation"))
         if (w == null) {
-            v.setTextViewText(R.id.widget_farsi, "هنوز واژه‌ای در فرهنگ واژگان نیست")
+            v.setTextViewText(R.id.widget_farsi, AppLang.t("هنوز واژه‌ای در فرهنگ واژگان نیست", "There is no word in the Dictionary yet"))
             v.setTextViewText(R.id.widget_phonetic, "")
             v.setViewVisibility(R.id.widget_iranian, android.view.View.GONE)
             v.setViewVisibility(R.id.widget_speak, android.view.View.GONE)

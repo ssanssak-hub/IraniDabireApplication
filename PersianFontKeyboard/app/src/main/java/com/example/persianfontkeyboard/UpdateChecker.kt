@@ -64,7 +64,7 @@ object UpdateChecker {
         doCheck()
     } catch (e: Exception) {
         Log.e(TAG, "checkForUpdate failed", e)
-        CheckResult.Error("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.")
+        CheckResult.Error(AppLang.t("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.", "Couldn't connect to the server. Check your internet."))
     }
 
     /** «2026-10-17T10:11:12Z» ← میلی‌ثانیه؛ در صورت خطا ۰. */
@@ -89,7 +89,7 @@ object UpdateChecker {
 
         try {
             if (conn.responseCode != 200) {
-                return CheckResult.Error("سرور پاسخ نداد (کد ${conn.responseCode})")
+                return CheckResult.Error(AppLang.t("سرور پاسخ نداد (کد ${conn.responseCode})", "The server didn't respond (code ${conn.responseCode})"))
             }
             val releases = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
 
@@ -129,7 +129,7 @@ object UpdateChecker {
                 }
             }
 
-            if (latestVersion == null) return CheckResult.Error("اطلاعات نسخه دریافت نشد")
+            if (latestVersion == null) return CheckResult.Error(AppLang.t("اطلاعات نسخه دریافت نشد", "The version information wasn't received"))
 
             // اگر انتشار نسخهٔ نصب‌شده پیدا نشد، زمان ساخت همین APK را نشان می‌دهیم
             val installedAt = if (installedPublished > 0L) installedPublished else BuildConfig.BUILD_TIME_MILLIS
@@ -158,7 +158,7 @@ object UpdateChecker {
 
     // ====================== فرمت حجم فایل ======================
     fun formatFileSize(bytes: Long): String {
-        if (bytes <= 0) return "نامشخص"
+        if (bytes <= 0) return AppLang.t("نامشخص", "Unknown")
         val kb = bytes / 1024.0
         val mb = kb / 1024.0
         return when {

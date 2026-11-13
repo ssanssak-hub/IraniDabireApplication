@@ -16,11 +16,12 @@ import com.example.persianfontkeyboard.wordgame.data.GameSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarks
 import kotlinx.coroutines.launch
+import com.example.persianfontkeyboard.AppLang
 
 private fun content(st: GameStyle): LinearLayout = LinearLayout(st.ctx).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(st.dp(18), st.dp(12), st.dp(18), st.dp(8))
-    layoutDirection = View.LAYOUT_DIRECTION_RTL
+    layoutDirection = AppLang.layoutDirection
     setBackgroundColor(st.surface)
 }
 
@@ -55,23 +56,23 @@ object GameSettingsDialog {
     fun show(a: AppCompatActivity, onChanged: () -> Unit) {
         val st = GameStyle(a)
         val box = content(st)
-        box.addView(st.label("فونت حروف", 13.5f, bold = true))
-        box.addView(radios(st, listOf("فونت برنامه (دبیره‌ها؛ پیشنهادی)", "فونت پیش‌فرض گوشی"), GameSettings.fontMode(a)) {
+        box.addView(st.label(AppLang.t("فونت حروف", "Letter font"), 13.5f, bold = true))
+        box.addView(radios(st, listOf(AppLang.t("فونت برنامه (دبیره‌ها؛ پیشنهادی)", "App font (scripts; recommended)"), AppLang.t("فونت پیش‌فرض گوشی", "The phone's default font")), GameSettings.fontMode(a)) {
             GameSettings.setFontMode(a, it); onChanged()
         })
-        box.addView(st.label("روش ساخت واژه", 13.5f, bold = true), st.lp(10))
-        box.addView(radios(st, listOf("لمس مهره‌ها به ترتیب", "وصل‌کردن مهره‌ها با کشیدن انگشت (مناسب خط‌های پیوسته)"), GameSettings.inputMode(a)) {
+        box.addView(st.label(AppLang.t("روش ساخت واژه", "How to build the word"), 13.5f, bold = true), st.lp(10))
+        box.addView(radios(st, listOf(AppLang.t("لمس مهره‌ها به ترتیب", "Tap the tiles in order"), AppLang.t("وصل‌کردن مهره‌ها با کشیدن انگشت (مناسب خط‌های پیوسته)", "Connect the tiles by dragging a finger (good for connected scripts)")), GameSettings.inputMode(a)) {
             GameSettings.setInputMode(a, it); onChanged()
         })
-        box.addView(st.label("سرنخ اصلی مرحله", 13.5f, bold = true), st.lp(10))
-        box.addView(radios(st, listOf("خودکار (آوانگاری اگر بود)", "معنی", "آوانگاری"), GameSettings.clueMode(a)) {
+        box.addView(st.label(AppLang.t("سرنخ اصلی مرحله", "Main clue of the level"), 13.5f, bold = true), st.lp(10))
+        box.addView(radios(st, listOf(AppLang.t("خودکار (آوانگاری اگر بود)", "Automatic (transcription if available)"), AppLang.t("معنی", "Meaning"), AppLang.t("آوانگاری", "Transcription")), GameSettings.clueMode(a)) {
             GameSettings.setClueMode(a, it); onChanged()
         })
-        box.addView(st.label("اندازهٔ حروف روی مهره‌ها", 13.5f, bold = true), st.lp(10))
+        box.addView(st.label(AppLang.t("اندازهٔ حروف روی مهره‌ها", "Size of letters on the tiles"), 13.5f, bold = true), st.lp(10))
         box.addView(SeekBar(a).apply {
             max = 60
             progress = GameSettings.tileScalePercent(a) - 80
-            contentDescription = "اندازهٔ حروف"
+            contentDescription = AppLang.t("اندازهٔ حروف", "Letter size")
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) { GameSettings.setTileScalePercent(a, 80 + p); onChanged() }
@@ -80,16 +81,16 @@ object GameSettingsDialog {
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         })
-        box.addView(switchRow(st, "لرزش هنگام درست/غلط", GameSettings.haptics(a)) { GameSettings.setHaptics(a, it) }, st.lp(6))
-        box.addView(switchRow(st, "نمایش زمان‌سنج", GameSettings.showTimer(a)) { GameSettings.setShowTimer(a, it); onChanged() })
-        box.addView(switchRow(st, "جلوه‌های تصویری (انیمیشن مهره‌ها و کاغذرنگی)", GameSettings.effects(a)) { GameSettings.setEffects(a, it); onChanged() })
-        box.addView(st.button("تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)", filled = false) {
+        box.addView(switchRow(st, AppLang.t("لرزش هنگام درست/غلط", "Vibration on correct/wrong"), GameSettings.haptics(a)) { GameSettings.setHaptics(a, it) }, st.lp(6))
+        box.addView(switchRow(st, AppLang.t("نمایش زمان‌سنج", "Show timer"), GameSettings.showTimer(a)) { GameSettings.setShowTimer(a, it); onChanged() })
+        box.addView(switchRow(st, AppLang.t("جلوه‌های تصویری (انیمیشن مهره‌ها و کاغذرنگی)", "Visual effects (tile animations and confetti)"), GameSettings.effects(a)) { GameSettings.setEffects(a, it); onChanged() })
+        box.addView(st.button(AppLang.t("تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)", "Word tick settings (correct ✓ / wrong ✗)"), filled = false) {
             WordMarkSettingsDialog.show(a) { onChanged() }
         }, st.lp(8))
         AlertDialog.Builder(a)
-            .setTitle("تنظیمات بازی واژگان")
+            .setTitle(AppLang.t("تنظیمات بازی واژگان", "Word game settings"))
             .setView(ScrollView(a).apply { addView(box) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 }
@@ -105,11 +106,11 @@ object WordMarkSettingsDialog {
         val sourceSwitches = ArrayList<SwitchCompat>()
         fun refreshEnabled(on: Boolean) = sourceSwitches.forEach { it.isEnabled = on }
 
-        box.addView(st.label("کنار هر واژه‌ای که تمرین کرده‌اید، تیک «درست» یا «خطا» ثبت می‌شود.", 12f, dim = true))
-        box.addView(switchRow(st, "ثبت و نمایش تیک واژه‌ها", WordMarkSettings.enabled(a)) {
+        box.addView(st.label(AppLang.t("کنار هر واژه‌ای که تمرین کرده‌اید، تیک «درست» یا «خطا» ثبت می‌شود.", "Next to each word you've practiced, a “correct” or “wrong” tick is recorded."), 12f, dim = true))
+        box.addView(switchRow(st, AppLang.t("ثبت و نمایش تیک واژه‌ها", "Record and show word ticks"), WordMarkSettings.enabled(a)) {
             WordMarkSettings.setEnabled(a, it); refreshEnabled(it); onChanged()
         }, st.lp(6))
-        box.addView(st.label("بخش‌هایی که تیک دارند", 13f, bold = true), st.lp(8))
+        box.addView(st.label(AppLang.t("بخش‌هایی که تیک دارند", "Sections that have ticks"), 13f, bold = true), st.lp(8))
         for (s in WordMarkSettings.SOURCES) {
             val sw = switchRow(st, s.title, WordMarkSettings.sourceEnabled(a, s.id)) {
                 WordMarkSettings.setSourceEnabled(a, s.id, it); onChanged()
@@ -118,33 +119,33 @@ object WordMarkSettingsDialog {
             sourceSwitches.add(sw)
             box.addView(sw)
         }
-        box.addView(st.label("نوع تیک‌های نمایش‌داده‌شده", 13f, bold = true), st.lp(8))
-        box.addView(switchRow(st, "✓ درست", WordMarkSettings.showCorrect(a)) { WordMarkSettings.setShowCorrect(a, it); onChanged() })
-        box.addView(switchRow(st, "✗ خطا", WordMarkSettings.showWrong(a)) { WordMarkSettings.setShowWrong(a, it); onChanged() })
+        box.addView(st.label(AppLang.t("نوع تیک‌های نمایش‌داده‌شده", "Type of ticks shown"), 13f, bold = true), st.lp(8))
+        box.addView(switchRow(st, AppLang.t("✓ درست", "✓ Correct"), WordMarkSettings.showCorrect(a)) { WordMarkSettings.setShowCorrect(a, it); onChanged() })
+        box.addView(switchRow(st, AppLang.t("✗ خطا", "✗ Wrong"), WordMarkSettings.showWrong(a)) { WordMarkSettings.setShowWrong(a, it); onChanged() })
 
         val counts: TextView = st.label("", 12f, dim = true)
         box.addView(counts, st.lp(8))
         a.lifecycleScope.launch {
             try {
                 val (ok, bad) = WordMarks.counts(a)
-                counts.text = "تیک‌های ذخیره‌شده: $ok درست، $bad خطا"
+                counts.text = AppLang.t("تیک‌های ذخیره‌شده: $ok درست، $bad خطا", "Saved ticks: $ok correct, $bad wrong")
             } catch (e: Exception) {
                 counts.text = ""
             }
         }
-        box.addView(st.button("پاک‌کردن همهٔ تیک‌ها", filled = false) {
+        box.addView(st.button(AppLang.t("پاک‌کردن همهٔ تیک‌ها", "Clear all ticks"), filled = false) {
             AlertDialog.Builder(a)
-                .setMessage("همهٔ تیک‌های درست و خطا پاک شود؟ این کار برگشت‌پذیر نیست.")
-                .setPositiveButton("پاک کن") { _, _ ->
-                    a.lifecycleScope.launch { WordMarks.clearAll(a); counts.text = "تیک‌های ذخیره‌شده: ۰"; onChanged() }
+                .setMessage(AppLang.t("همهٔ تیک‌های درست و خطا پاک شود؟ این کار برگشت‌پذیر نیست.", "Clear all correct and wrong ticks? This can't be undone."))
+                .setPositiveButton(AppLang.t("پاک کن", "Clear")) { _, _ ->
+                    a.lifecycleScope.launch { WordMarks.clearAll(a); counts.text = AppLang.t("تیک‌های ذخیره‌شده: ۰", "Saved ticks: 0"); onChanged() }
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .show()
         }, st.lp(8))
         AlertDialog.Builder(a)
-            .setTitle("تیک واژه‌ها")
+            .setTitle(AppLang.t("تیک واژه‌ها", "Word ticks"))
             .setView(ScrollView(a).apply { addView(box) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 }

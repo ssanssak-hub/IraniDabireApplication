@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * مدل‌ها و تنظیمات «سامانه چاپگری».
@@ -17,26 +18,26 @@ import kotlin.math.roundToInt
 
 /** سه خانوادهٔ چاپ. */
 enum class PrintKind(val title: String, val short: String) {
-    D1("چاپ تک‌بعدی (بارکد و برچسب)", "تک‌بعدی"),
-    D2("چاپ دوبعدی (سند، عکس، PDF)", "دوبعدی"),
-    D3("چاپ سه‌بعدی (STL)", "سه‌بعدی")
+    D1(AppLang.t("چاپ تک‌بعدی (بارکد و برچسب)", "1D printing (barcode and label)"), AppLang.t("تک‌بعدی", "1D")),
+    D2(AppLang.t("چاپ دوبعدی (سند، عکس، PDF)", "2D printing (document, photo, PDF)"), AppLang.t("دوبعدی", "2D")),
+    D3(AppLang.t("چاپ سه‌بعدی (STL)", "3D printing (STL)"), AppLang.t("سه‌بعدی", "3D"))
 }
 
 enum class PaperSize(val title: String, val wMm: Float, val hMm: Float) {
-    A3("A3 (۲۹۷×۴۲۰)", 297f, 420f),
-    A4("A4 (۲۱۰×۲۹۷)", 210f, 297f),
-    A5("A5 (۱۴۸×۲۱۰)", 148f, 210f),
-    A6("A6 (۱۰۵×۱۴۸)", 105f, 148f),
-    B5("B5 (۱۷۶×۲۵۰)", 176f, 250f),
-    LETTER("Letter (۲۱۶×۲۷۹)", 215.9f, 279.4f),
-    LEGAL("Legal (۲۱۶×۳۵۶)", 215.9f, 355.6f),
-    TABLOID("Tabloid (۲۷۹×۴۳۲)", 279.4f, 431.8f),
-    PHOTO_4X6("عکس ۴×۶ اینچ", 101.6f, 152.4f),
-    PHOTO_5X7("عکس ۵×۷ اینچ", 127f, 177.8f),
-    ROLL_58("رول حرارتی ۵۸ میلی‌متر", 58f, 200f),
-    ROLL_80("رول حرارتی ۸۰ میلی‌متر", 80f, 200f),
-    LABEL_100X150("برچسب ارسال ۱۰۰×۱۵۰", 100f, 150f),
-    CUSTOM("اندازهٔ دلخواه", 210f, 297f);
+    A3(AppLang.t("A3 (۲۹۷×۴۲۰)", "A3 (297×420)"), 297f, 420f),
+    A4(AppLang.t("A4 (۲۱۰×۲۹۷)", "A4 (210×297)"), 210f, 297f),
+    A5(AppLang.t("A5 (۱۴۸×۲۱۰)", "A5 (148×210)"), 148f, 210f),
+    A6(AppLang.t("A6 (۱۰۵×۱۴۸)", "A6 (105×148)"), 105f, 148f),
+    B5(AppLang.t("B5 (۱۷۶×۲۵۰)", "B5 (176×250)"), 176f, 250f),
+    LETTER(AppLang.t("Letter (۲۱۶×۲۷۹)", "Letter (216×279)"), 215.9f, 279.4f),
+    LEGAL(AppLang.t("Legal (۲۱۶×۳۵۶)", "Legal (216×356)"), 215.9f, 355.6f),
+    TABLOID(AppLang.t("Tabloid (۲۷۹×۴۳۲)", "Tabloid (279×432)"), 279.4f, 431.8f),
+    PHOTO_4X6(AppLang.t("عکس ۴×۶ اینچ", "4×6 inch photo"), 101.6f, 152.4f),
+    PHOTO_5X7(AppLang.t("عکس ۵×۷ اینچ", "5×7 inch photo"), 127f, 177.8f),
+    ROLL_58(AppLang.t("رول حرارتی ۵۸ میلی‌متر", "58 mm thermal roll"), 58f, 200f),
+    ROLL_80(AppLang.t("رول حرارتی ۸۰ میلی‌متر", "80 mm thermal roll"), 80f, 200f),
+    LABEL_100X150(AppLang.t("برچسب ارسال ۱۰۰×۱۵۰", "Shipping label 100×150"), 100f, 150f),
+    CUSTOM(AppLang.t("اندازهٔ دلخواه", "Custom size"), 210f, 297f);
 
     companion object {
         fun mmToMils(mm: Float): Int = (mm / 25.4f * 1000f).roundToInt()
@@ -44,85 +45,85 @@ enum class PaperSize(val title: String, val wMm: Float, val hMm: Float) {
 }
 
 enum class OrientationMode(val title: String) {
-    AUTO("خودکار (بر اساس محتوا)"),
-    PORTRAIT("عمودی"),
-    LANDSCAPE("افقی")
+    AUTO(AppLang.t("خودکار (بر اساس محتوا)", "Auto (based on content)")),
+    PORTRAIT(AppLang.t("عمودی", "Portrait")),
+    LANDSCAPE(AppLang.t("افقی", "Landscape"))
 }
 
 enum class ColorMode(val title: String) {
-    COLOR("رنگی"),
-    GRAY("خاکستری"),
-    BW("سیاه و سفید (آستانه‌ای)"),
-    DITHER("سیاه و سفید (نقطه‌چین / Dither)"),
-    INK_SAVER("رنگی کم‌جوهر")
+    COLOR(AppLang.t("رنگی", "Color")),
+    GRAY(AppLang.t("خاکستری", "Grayscale")),
+    BW(AppLang.t("سیاه و سفید (آستانه‌ای)", "Black and white (threshold)")),
+    DITHER(AppLang.t("سیاه و سفید (نقطه‌چین / Dither)", "Black and white (dotted / Dither)")),
+    INK_SAVER(AppLang.t("رنگی کم‌جوهر", "Low-ink color"))
 }
 
 enum class Quality(val title: String, val dpi: Int) {
-    DRAFT("پیش‌نویس (۱۵۰ dpi)", 150),
-    NORMAL("معمولی (۳۰۰ dpi)", 300),
-    HIGH("بالا (۴۵۰ dpi)", 450),
-    ULTRA("خیلی بالا (۶۰۰ dpi)", 600)
+    DRAFT(AppLang.t("پیش‌نویس (۱۵۰ dpi)", "Draft (150 dpi)"), 150),
+    NORMAL(AppLang.t("معمولی (۳۰۰ dpi)", "Normal (300 dpi)"), 300),
+    HIGH(AppLang.t("بالا (۴۵۰ dpi)", "High (450 dpi)"), 450),
+    ULTRA(AppLang.t("خیلی بالا (۶۰۰ dpi)", "Very high (600 dpi)"), 600)
 }
 
 enum class DuplexChoice(val title: String) {
-    NONE("یک‌رو"),
-    LONG("دورو (لبهٔ بلند)"),
-    SHORT("دورو (لبهٔ کوتاه)")
+    NONE(AppLang.t("یک‌رو", "Single-sided")),
+    LONG(AppLang.t("دورو (لبهٔ بلند)", "Duplex (long edge)")),
+    SHORT(AppLang.t("دورو (لبهٔ کوتاه)", "Duplex (short edge)"))
 }
 
 enum class ScaleMode(val title: String) {
-    FIT("جا شدن در صفحه (بدون برش)"),
-    FILL("پر کردن صفحه (با برش)"),
-    ACTUAL("اندازهٔ واقعی (۱۰۰٪)"),
-    STRETCH("کشیدن تا لبه‌ها"),
-    CUSTOM("درصد دلخواه")
+    FIT(AppLang.t("جا شدن در صفحه (بدون برش)", "Fit to page (no cropping)")),
+    FILL(AppLang.t("پر کردن صفحه (با برش)", "Fill the page (with cropping)")),
+    ACTUAL(AppLang.t("اندازهٔ واقعی (۱۰۰٪)", "Actual size (100%)")),
+    STRETCH(AppLang.t("کشیدن تا لبه‌ها", "Stretch to the edges")),
+    CUSTOM(AppLang.t("درصد دلخواه", "Custom percent"))
 }
 
 enum class AlignMode(val title: String) {
-    CENTER("وسط"),
-    TOP("بالا (وسط)"),
-    TOP_LEFT("بالا و چپ"),
-    TOP_RIGHT("بالا و راست")
+    CENTER(AppLang.t("وسط", "Center")),
+    TOP(AppLang.t("بالا (وسط)", "Top (center)")),
+    TOP_LEFT(AppLang.t("بالا و چپ", "Top left")),
+    TOP_RIGHT(AppLang.t("بالا و راست", "Top right"))
 }
 
 enum class PageSel(val title: String) {
-    ALL("همهٔ صفحه‌ها"),
-    ODD("فقط فرد"),
-    EVEN("فقط زوج")
+    ALL(AppLang.t("همهٔ صفحه‌ها", "All pages")),
+    ODD(AppLang.t("فقط فرد", "Odd only")),
+    EVEN(AppLang.t("فقط زوج", "Even only"))
 }
 
 enum class SheetLayout(val title: String, val perSheet: Int) {
-    ONE("۱ صفحه در هر برگه", 1),
-    UP2("۲ صفحه در هر برگه", 2),
-    UP4("۴ صفحه در هر برگه", 4),
-    UP6("۶ صفحه در هر برگه", 6),
-    UP9("۹ صفحه در هر برگه", 9),
-    UP16("۱۶ صفحه در هر برگه", 16),
-    BOOKLET("کتابچه (دورو، تاشو)", 2),
-    FIXED("چیدمان با اندازهٔ ثابت (مثلاً عکس پاسپورتی)", 1)
+    ONE(AppLang.t("۱ صفحه در هر برگه", "1 page per sheet"), 1),
+    UP2(AppLang.t("۲ صفحه در هر برگه", "2 pages per sheet"), 2),
+    UP4(AppLang.t("۴ صفحه در هر برگه", "4 pages per sheet"), 4),
+    UP6(AppLang.t("۶ صفحه در هر برگه", "6 pages per sheet"), 6),
+    UP9(AppLang.t("۹ صفحه در هر برگه", "9 pages per sheet"), 9),
+    UP16(AppLang.t("۱۶ صفحه در هر برگه", "16 pages per sheet"), 16),
+    BOOKLET(AppLang.t("کتابچه (دورو، تاشو)", "Booklet (duplex, folded)"), 2),
+    FIXED(AppLang.t("چیدمان با اندازهٔ ثابت (مثلاً عکس پاسپورتی)", "Fixed-size layout (for example passport photos)"), 1)
 }
 
 enum class TextDir(val title: String) {
-    RTL("راست‌به‌چپ"),
-    LTR("چپ‌به‌راست"),
-    AUTO("خودکار")
+    RTL(AppLang.t("راست‌به‌چپ", "Right to left")),
+    LTR(AppLang.t("چپ‌به‌راست", "Left to right")),
+    AUTO(AppLang.t("خودکار", "Auto"))
 }
 
 enum class TextAlignMode(val title: String) {
-    START("ابتدای خط"),
-    CENTER("وسط"),
-    END("انتهای خط")
+    START(AppLang.t("ابتدای خط", "Start of line")),
+    CENTER(AppLang.t("وسط", "Center")),
+    END(AppLang.t("انتهای خط", "End of line"))
 }
 
 /** منبع چاپ دوبعدی. */
 enum class Source2D(val title: String) {
-    PDF("فایل PDF"),
-    IMAGE("عکس (یک یا چند)"),
-    TEXT("متن"),
-    CODE("کد QR / دیتاماتریکس / PDF417 / Aztec"),
-    TEST("صفحهٔ تست چاپگر"),
-    FORM("قالب‌های آماده (رسید، فاکتور، برچسب، کارت، بلیط)"),
-    WEB("صفحهٔ وب (نشانی اینترنتی)")
+    PDF(AppLang.t("فایل PDF", "PDF file")),
+    IMAGE(AppLang.t("عکس (یک یا چند)", "Photo (one or several)")),
+    TEXT(AppLang.t("متن", "Text")),
+    CODE(AppLang.t("کد QR / دیتاماتریکس / PDF417 / Aztec", "QR / Data Matrix / PDF417 / Aztec code")),
+    TEST(AppLang.t("صفحهٔ تست چاپگر", "Printer test page")),
+    FORM(AppLang.t("قالب‌های آماده (رسید، فاکتور، برچسب، کارت، بلیط)", "Ready-made templates (receipt, invoice, label, card, ticket)")),
+    WEB(AppLang.t("صفحهٔ وب (نشانی اینترنتی)", "Web page (internet address)"))
 }
 
 /** تنظیمات چاپ دوبعدی (سند، عکس، PDF، متن). */
@@ -252,24 +253,24 @@ class PrintSettings {
 
 /** نوع بارکد/کد برای چاپ تک‌بعدی و کدهای دوبعدی. */
 enum class CodeKind(val title: String, val is2D: Boolean, val hint: String) {
-    CODE_128("Code 128 (همه‌کاره)", false, "هر متن لاتین/عدد"),
-    CODE_39("Code 39", false, "حروف بزرگ لاتین، عدد و - . \$ / + %"),
-    CODE_93("Code 93", false, "حروف بزرگ لاتین و عدد"),
-    EAN_13("EAN-13 (کالا)", false, "۱۲ یا ۱۳ رقم"),
-    EAN_8("EAN-8", false, "۷ یا ۸ رقم"),
-    UPC_A("UPC-A", false, "۱۱ یا ۱۲ رقم"),
-    UPC_E("UPC-E", false, "۷ یا ۸ رقم"),
-    ITF("ITF (Interleaved 2 of 5)", false, "تعداد زوج رقم"),
-    CODABAR("Codabar", false, "عدد و - \$ : / . +"),
-    QR_CODE("QR Code", true, "هر متن (فارسی هم پشتیبانی می‌شود)"),
-    DATA_MATRIX("Data Matrix", true, "هر متن لاتین"),
-    PDF_417("PDF417", true, "هر متن"),
-    AZTEC("Aztec", true, "هر متن")
+    CODE_128(AppLang.t("Code 128 (همه‌کاره)", "Code 128 (general purpose)"), false, AppLang.t("هر متن لاتین/عدد", "Any Latin text/number")),
+    CODE_39("Code 39", false, AppLang.t("حروف بزرگ لاتین، عدد و - . \$ / + %", "Uppercase Latin letters, digits and - . \$ / + %")),
+    CODE_93("Code 93", false, AppLang.t("حروف بزرگ لاتین و عدد", "Uppercase Latin letters and digits")),
+    EAN_13(AppLang.t("EAN-13 (کالا)", "EAN-13 (products)"), false, AppLang.t("۱۲ یا ۱۳ رقم", "12 or 13 digits")),
+    EAN_8("EAN-8", false, AppLang.t("۷ یا ۸ رقم", "7 or 8 digits")),
+    UPC_A("UPC-A", false, AppLang.t("۱۱ یا ۱۲ رقم", "11 or 12 digits")),
+    UPC_E("UPC-E", false, AppLang.t("۷ یا ۸ رقم", "7 or 8 digits")),
+    ITF("ITF (Interleaved 2 of 5)", false, AppLang.t("تعداد زوج رقم", "An even number of digits")),
+    CODABAR("Codabar", false, AppLang.t("عدد و - \$ : / . +", "Digits and - \$ : / . +")),
+    QR_CODE("QR Code", true, AppLang.t("هر متن (فارسی هم پشتیبانی می‌شود)", "Any text (Persian is supported too)")),
+    DATA_MATRIX("Data Matrix", true, AppLang.t("هر متن لاتین", "Any Latin text")),
+    PDF_417("PDF417", true, AppLang.t("هر متن", "Any text")),
+    AZTEC("Aztec", true, AppLang.t("هر متن", "Any text"))
 }
 
 enum class LabelMode(val title: String) {
-    PER_PAGE("هر برچسب یک صفحه (چاپگر برچسب‌زن / رول)"),
-    SHEET("چند برچسب در هر برگه (A4 برچسبی)")
+    PER_PAGE(AppLang.t("هر برچسب یک صفحه (چاپگر برچسب‌زن / رول)", "One label per page (label printer / roll)")),
+    SHEET(AppLang.t("چند برچسب در هر برگه (A4 برچسبی)", "Several labels per sheet (A4 label sheet)"))
 }
 
 /** تنظیمات چاپ تک‌بعدی: بارکد و برچسب. */
@@ -340,39 +341,39 @@ enum class Material3D(val title: String, val density: Float, val nozzle: Int, va
     PETG("PETG", 1.27f, 240, 80),
     ABS("ABS", 1.04f, 250, 100),
     ASA("ASA", 1.07f, 255, 100),
-    TPU("TPU (انعطاف‌پذیر)", 1.21f, 225, 50),
-    NYLON("نایلون", 1.14f, 255, 80),
-    PC("پلی‌کربنات", 1.20f, 270, 110)
+    TPU(AppLang.t("TPU (انعطاف‌پذیر)", "TPU (flexible)"), 1.21f, 225, 50),
+    NYLON(AppLang.t("نایلون", "Nylon"), 1.14f, 255, 80),
+    PC(AppLang.t("پلی‌کربنات", "Polycarbonate"), 1.20f, 270, 110)
 }
 
 enum class InfillPattern(val title: String, val slicerName: String) {
-    GRID("شبکه‌ای", "rectilinear"),
-    GYROID("جایروید", "gyroid"),
-    TRIANGLES("مثلثی", "triangles"),
-    CUBIC("مکعبی", "cubic"),
-    HONEYCOMB("لانه‌زنبوری", "honeycomb"),
-    LINES("خطی", "line"),
-    LIGHTNING("لایتنینگ (کم‌مصرف)", "lightning")
+    GRID(AppLang.t("شبکه‌ای", "Grid"), "rectilinear"),
+    GYROID(AppLang.t("جایروید", "Gyroid"), "gyroid"),
+    TRIANGLES(AppLang.t("مثلثی", "Triangles"), "triangles"),
+    CUBIC(AppLang.t("مکعبی", "Cubic"), "cubic"),
+    HONEYCOMB(AppLang.t("لانه‌زنبوری", "Honeycomb"), "honeycomb"),
+    LINES(AppLang.t("خطی", "Lines"), "line"),
+    LIGHTNING(AppLang.t("لایتنینگ (کم‌مصرف)", "Lightning (low-usage)"), "lightning")
 }
 
 enum class SupportMode(val title: String) {
-    NONE("بدون ساپورت"),
-    BUILD_PLATE("فقط از روی صفحه"),
-    EVERYWHERE("همه‌جا")
+    NONE(AppLang.t("بدون ساپورت", "No support")),
+    BUILD_PLATE(AppLang.t("فقط از روی صفحه", "From the bed only")),
+    EVERYWHERE(AppLang.t("همه‌جا", "Everywhere"))
 }
 
 enum class AdhesionMode(val title: String) {
-    NONE("هیچ"),
-    SKIRT("دورخط (Skirt)"),
-    BRIM("لبه (Brim)"),
-    RAFT("زیرلایه (Raft)")
+    NONE(AppLang.t("هیچ", "None")),
+    SKIRT(AppLang.t("دورخط (Skirt)", "Skirt")),
+    BRIM(AppLang.t("لبه (Brim)", "Brim")),
+    RAFT(AppLang.t("زیرلایه (Raft)", "Raft"))
 }
 
 enum class Quality3D(val title: String, val layer: Float, val speed: Int) {
-    DRAFT("پیش‌نویس (۰٫۲۸ میلی‌متر)", 0.28f, 80),
-    STANDARD("استاندارد (۰٫۲ میلی‌متر)", 0.20f, 60),
-    FINE("ریز (۰٫۱۲ میلی‌متر)", 0.12f, 45),
-    ULTRA("فوق‌ریز (۰٫۰۸ میلی‌متر)", 0.08f, 35)
+    DRAFT(AppLang.t("پیش‌نویس (۰٫۲۸ میلی‌متر)", "Draft (0.28 mm)"), 0.28f, 80),
+    STANDARD(AppLang.t("استاندارد (۰٫۲ میلی‌متر)", "Standard (0.2 mm)"), 0.20f, 60),
+    FINE(AppLang.t("ریز (۰٫۱۲ میلی‌متر)", "Fine (0.12 mm)"), 0.12f, 45),
+    ULTRA(AppLang.t("فوق‌ریز (۰٫۰۸ میلی‌متر)", "Ultra-fine (0.08 mm)"), 0.08f, 35)
 }
 
 /** تنظیمات چاپ سه‌بعدی (برای پروفایل اسلایسر و تخمین زمان/مصرف). */
@@ -407,7 +408,7 @@ class Print3DSettings {
     var bedX: Int = 220
     var bedY: Int = 220
     var bedZ: Int = 250
-    var printerName: String = "چاپگر سه‌بعدی من"
+    var printerName: String = AppLang.t("چاپگر سه‌بعدی من", "My 3D printer")
     var octoUrl: String = ""
     var octoKey: String = ""
     var octoStartPrint: Boolean = false

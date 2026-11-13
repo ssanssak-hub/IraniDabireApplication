@@ -54,12 +54,12 @@ class ReviewCardsActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 ReviewReminder.setEnabled(this, true)
-                Toast.makeText(this, "یادآور روشن شد (هر روز ساعت ۱۹)", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, AppLang.t("یادآور روشن شد (هر روز ساعت ۱۹)", "Reminder turned on (every day at 7 PM)"), Toast.LENGTH_LONG).show()
             } else {
                 ignoreReminderSwitch = true
                 reminderSwitch?.isChecked = false
                 ignoreReminderSwitch = false
-                Toast.makeText(this, "بدون اجازهٔ اعلان، یادآور روشن نمی‌شود", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, AppLang.t("بدون اجازهٔ اعلان، یادآور روشن نمی‌شود", "Without notification permission, the reminder can't be turned on"), Toast.LENGTH_LONG).show()
             }
         }
 
@@ -89,14 +89,14 @@ class ReviewCardsActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
         )
         bar.addView(
             TextView(this).apply {
-                text = "کارت‌های مرور واژگان"
+                text = AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards")
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -130,7 +130,7 @@ class ReviewCardsActivity : AppCompatActivity() {
             this.text = text
             textSize = sizeSp
             setTextColor(textColor())
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setLineSpacing(0f, 1.2f)
             if (bold) setTypeface(Typeface.DEFAULT_BOLD)
             if (center) gravity = Gravity.CENTER_HORIZONTAL
@@ -186,14 +186,14 @@ class ReviewCardsActivity : AppCompatActivity() {
         content.removeAllViews()
         content.addView(
             label(
-                "کارت‌های امروز برای مرور آماده است. برای ساختن مجموعه‌ی شخصی، در صفحهٔ «واژگان کاربردی و معروف» واژه‌ها را ستاره‌دار کنید یا در «واژهٔ روز» به مرور بیفزایید.",
+                AppLang.t("کارت‌های امروز برای مرور آماده است. برای ساختن مجموعه‌ی شخصی، در صفحهٔ «واژگان کاربردی و معروف» واژه‌ها را ستاره‌دار کنید یا در «واژهٔ روز» به مرور بیفزایید.", "Today's cards are ready for review. To build a personal set, star words on the “Common and famous words” page or add them to review in “Word of the day”."),
                 12.5f
             ),
             params()
         )
 
         val spinner = Spinner(this)
-        val names = listOf("علاقه‌مندی‌های من (همهٔ دبیره‌ها)") + scripts.map { "همهٔ واژگان: ${it.title}" }
+        val names = listOf(AppLang.t("علاقه‌مندی‌های من (همهٔ دبیره‌ها)", "My favorites (all scripts)")) + scripts.map { AppLang.t("همهٔ واژگان: ${it.title}", "All words: ${it.title}") }
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, names)
             .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         spinner.setSelection(deckIndex)
@@ -208,9 +208,9 @@ class ReviewCardsActivity : AppCompatActivity() {
             val words = deckWords()
             val due = words.count { dueDay(it) <= today() }
             info.text = when {
-                words.isEmpty() -> "این مجموعه خالی است. چند واژه را ستاره‌دار کنید یا یک دبیره را انتخاب کنید."
-                due == 0 -> "امروز کارتی برای مرور نیست (از ${words.size} کارت). می‌توانید همه را دوباره مرور کنید."
-                else -> "$due کارت برای مرور امروز آماده است (از ${words.size} کارت)."
+                words.isEmpty() -> AppLang.t("این مجموعه خالی است. چند واژه را ستاره‌دار کنید یا یک دبیره را انتخاب کنید.", "This set is empty. Star a few words or choose a script.")
+                due == 0 -> AppLang.t("امروز کارتی برای مرور نیست (از ${words.size} کارت). می‌توانید همه را دوباره مرور کنید.", "There's no card to review today (of ${words.size} cards). You can review them all again.")
+                else -> AppLang.t("$due کارت برای مرور امروز آماده است (از ${words.size} کارت).", "$due cards are ready for today's review (of ${words.size} cards).")
             }
         }
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -219,10 +219,10 @@ class ReviewCardsActivity : AppCompatActivity() {
         }
         refresh()
 
-        content.addView(button("مرور کارت‌های امروز") { startSession(onlyDue = true) }, params(12))
-        content.addView(button("مرور همهٔ کارت‌ها") { startSession(onlyDue = false) }, params(6))
+        content.addView(button(AppLang.t("مرور کارت‌های امروز", "Review today's cards")) { startSession(onlyDue = true) }, params(12))
+        content.addView(button(AppLang.t("مرور همهٔ کارت‌ها", "Review all cards")) { startSession(onlyDue = false) }, params(6))
         reminderSwitch = SwitchCompat(this).apply {
-            text = "یادآور روزانهٔ مرور (ساعت ۱۹، فقط وقتی کارت آماده باشد)"
+            text = AppLang.t("یادآور روزانهٔ مرور (ساعت ۱۹، فقط وقتی کارت آماده باشد)", "Daily review reminder (7 PM, only when a card is ready)")
             setTextColor(textColor())
             textSize = 13f
             isChecked = ReviewReminder.isEnabled(this@ReviewCardsActivity)
@@ -230,14 +230,14 @@ class ReviewCardsActivity : AppCompatActivity() {
                 if (ignoreReminderSwitch) return@setOnCheckedChangeListener
                 if (!checked) {
                     ReviewReminder.setEnabled(this@ReviewCardsActivity, false)
-                    Toast.makeText(this@ReviewCardsActivity, "یادآور خاموش شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@ReviewCardsActivity, AppLang.t("یادآور خاموش شد", "Reminder turned off"), Toast.LENGTH_SHORT).show()
                 } else if (Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     ReviewReminder.setEnabled(this@ReviewCardsActivity, true)
-                    Toast.makeText(this@ReviewCardsActivity, "یادآور روشن شد (هر روز ساعت ۱۹)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@ReviewCardsActivity, AppLang.t("یادآور روشن شد (هر روز ساعت ۱۹)", "Reminder turned on (every day at 7 PM)"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -251,8 +251,8 @@ class ReviewCardsActivity : AppCompatActivity() {
             .shuffled().take(MAX_PER_SESSION)
         if (picked.isEmpty()) {
             content.removeAllViews()
-            content.addView(label("کارتی برای مرور نیست.", 14f, center = true), params(10))
-            content.addView(button("بازگشت") { showSetup() }, params(12))
+            content.addView(label(AppLang.t("کارتی برای مرور نیست.", "There is no card to review."), 14f, center = true), params(10))
+            content.addView(button(AppLang.t("بازگشت", "Back")) { showSetup() }, params(12))
             return
         }
         queue = ArrayList(picked)
@@ -274,7 +274,7 @@ class ReviewCardsActivity : AppCompatActivity() {
         val script = word.script
         content.removeAllViews()
 
-        content.addView(label("مانده: ${queue.size}  ·  یاد گرفته‌شده در این دور: $done از $total", 12f), params())
+        content.addView(label(AppLang.t("مانده: ${queue.size}  ·  یاد گرفته‌شده در این دور: $done از $total", "Remaining: ${queue.size}  ·  learned this round: $done of $total"), 12f), params())
         content.addView(label(script.title, 12.5f, center = true), params(8))
         com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.statusView(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_REVIEW, script.title, word.converted())?.let { content.addView(it, params(2)) }
 
@@ -302,10 +302,10 @@ class ReviewCardsActivity : AppCompatActivity() {
 
         val answer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         answer.addView(label(word.latin, 17f, bold = true, center = true), params(12))
-        answer.addView(label(word.meaning, 14f, center = true), params(4))
+        answer.addView(label(word.localMeaning, 14f, center = true), params(4))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(
-            button("نمی‌دانستم", RED) {
+            button(AppLang.t("نمی‌دانستم", "I didn't know"), RED) {
                 saveProgress(word, 0)
                 com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this@ReviewCardsActivity, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_REVIEW, word.script.title, word.converted(), false)
                 queue.removeAt(0)
@@ -315,7 +315,7 @@ class ReviewCardsActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         row.addView(
-            button("می‌دانستم", GREEN) {
+            button(AppLang.t("می‌دانستم", "I knew it"), GREEN) {
                 saveProgress(word, box(word) + 1)
                 com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this@ReviewCardsActivity, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_REVIEW, word.script.title, word.converted(), true)
                 queue.removeAt(0)
@@ -327,19 +327,19 @@ class ReviewCardsActivity : AppCompatActivity() {
         answer.addView(row, params(14))
         content.addView(answer, params())
 
-        val show = button("نمایش پاسخ") {}
+        val show = button(AppLang.t("نمایش پاسخ", "Show answer")) {}
         show.setOnClickListener {
             answer.visibility = View.VISIBLE
             show.visibility = View.GONE
         }
         content.addView(show, params(14))
-        content.addView(button("پایان مرور") { showSetup() }, params(8))
+        content.addView(button(AppLang.t("پایان مرور", "End review")) { showSetup() }, params(8))
     }
 
     private fun showFinished() {
         content.removeAllViews()
-        content.addView(label("دور مرور تمام شد 🎉", 16f, bold = true, center = true), params(10))
-        content.addView(label("$total کارت را مرور کردید. کارت‌ها به‌تدریج با فاصلهٔ بیشتر دوباره می‌آیند.", 13f, center = true), params(8))
-        content.addView(button("بازگشت") { showSetup() }, params(16))
+        content.addView(label(AppLang.t("دور مرور تمام شد 🎉", "The review round is finished 🎉"), 16f, bold = true, center = true), params(10))
+        content.addView(label(AppLang.t("$total کارت را مرور کردید. کارت‌ها به‌تدریج با فاصلهٔ بیشتر دوباره می‌آیند.", "You reviewed $total cards. The cards gradually come back with longer gaps."), 13f, center = true), params(8))
+        content.addView(button(AppLang.t("بازگشت", "Back")) { showSetup() }, params(16))
     }
 }

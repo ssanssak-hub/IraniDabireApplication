@@ -14,6 +14,7 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.handwriting.HandwritingSettings
 import com.example.persianfontkeyboard.handwriting.HandwritingShape
 import com.example.persianfontkeyboard.handwriting.HandwritingView
+import com.example.persianfontkeyboard.AppLang
 
 /** سه حالت نمایش: 0 = کارتی، 1 = لیستی (فشرده)، 2 = جدولی. */
 class WordAdapter(
@@ -113,7 +114,7 @@ class WordAdapter(
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(4), dp(6), dp(4))
             visibility = View.GONE
-            contentDescription = "پخش تلفظ"
+            contentDescription = AppLang.t("پخش تلفظ", "Play pronunciation")
         }
 
         /** آیکون ارسال نظر برای واژه. */
@@ -122,7 +123,7 @@ class WordAdapter(
             textSize = 18f
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(4), dp(6), dp(4))
-            contentDescription = "ارسال نظر برای این واژه"
+            contentDescription = AppLang.t("ارسال نظر برای این واژه", "Send a comment for this word")
         }
 
         val lp = RecyclerView.LayoutParams(
@@ -264,7 +265,7 @@ class WordAdapter(
             holder.speaker.visibility = View.VISIBLE
             holder.speaker.text = if (real) "🔊" else "🔈"
             holder.speaker.alpha = if (real) 1f else 0.6f
-            holder.speaker.contentDescription = if (real) "پخش صدای واژه" else "تلفظ تقریبی با موتور گفتار"
+            holder.speaker.contentDescription = if (real) AppLang.t("پخش صدای واژه", "Play the word's audio") else AppLang.t("تلفظ تقریبی با موتور گفتار", "Approximate pronunciation with the speech engine")
             holder.speaker.setOnClickListener { helper.playWord(w, onAudioError) }
         } else {
             // در حالت جدولی ستون بلندگو ثابت می‌ماند تا ستون‌ها با سرستون هم‌تراز بمانند

@@ -53,9 +53,9 @@ class SubtitleLibraryActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "برنامه‌ای برای پخش فیلم پیدا نشد", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("برنامه‌ای برای پخش فیلم پیدا نشد", "No app was found to play the video"), Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "پخش فیلم ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("پخش فیلم ناموفق بود: ${e.message}", "Playing the video failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -65,14 +65,14 @@ class SubtitleLibraryActivity : AppCompatActivity() {
                 type = "video/mp4"
                 putExtra(Intent.EXTRA_STREAM, uriOf(file))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }, "اشتراک‌گذاری فیلم"))
+            }, AppLang.t("اشتراک‌گذاری فیلم", "Share video")))
         } catch (e: Exception) {
-            Toast.makeText(this, "اشتراک‌گذاری ناموفق بود: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("اشتراک‌گذاری ناموفق بود: ${e.message}", "Sharing failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun showActions(file: File) {
-        val items = arrayOf("پخش", "اشتراک‌گذاری", "ذخیره در گالری گوشی", "تغییر نام", "حذف")
+        val items = arrayOf(AppLang.t("پخش", "Play"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("ذخیره در گالری گوشی", "Save to the phone gallery"), AppLang.t("تغییر نام", "Rename"), AppLang.t("حذف", "Delete"))
         AlertDialog.Builder(this)
             .setTitle(PersianDigits.toPersian(file.nameWithoutExtension))
             .setItems(items) { _, which ->
@@ -84,7 +84,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
                     4 -> confirmDelete(file)
                 }
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
 
@@ -94,17 +94,17 @@ class SubtitleLibraryActivity : AppCompatActivity() {
      */
     private fun saveToGallery(file: File) {
         if (!MediaExport.isSupported()) {
-            Toast.makeText(this, "ذخیرهٔ مستقیم در گالری از اندروید ۱۰ به بالا ممکن است؛ از «اشتراک‌گذاری» استفاده کنید", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("ذخیرهٔ مستقیم در گالری از اندروید ۱۰ به بالا ممکن است؛ از «اشتراک‌گذاری» استفاده کنید", "Direct saving to the gallery is possible on Android 10 and above; use “Share”"), Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, "در حال ذخیره…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("در حال ذخیره…", "Saving…"), Toast.LENGTH_SHORT).show()
         Thread {
             val ok = MediaExport.saveVideoToGallery(this, file)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 Toast.makeText(
                     this,
-                    if (ok) "فیلم در گالری (پوشهٔ Movies/DabireIrani) ذخیره شد" else "ذخیره در گالری ناموفق بود",
+                    if (ok) AppLang.t("فیلم در گالری (پوشهٔ Movies/DabireIrani) ذخیره شد", "The video was saved in the gallery (Movies/DabireIrani folder)") else AppLang.t("ذخیره در گالری ناموفق بود", "Saving to the gallery failed"),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -118,42 +118,42 @@ class SubtitleLibraryActivity : AppCompatActivity() {
             selectAll()
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("تغییر نام فیلم")
+            .setTitle(AppLang.t("تغییر نام فیلم", "Rename video"))
             .setView(input)
-            .setPositiveButton("ذخیره", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             // نویسه‌هایی که در نام فایل مشکل می‌سازند حذف می‌شوند
             val clean = input.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "").take(80)
             val target = File(file.parentFile, "$clean.mp4")
             when {
-                clean.isEmpty() -> Toast.makeText(this, "نام معتبر وارد کنید", Toast.LENGTH_SHORT).show()
+                clean.isEmpty() -> Toast.makeText(this, AppLang.t("نام معتبر وارد کنید", "Enter a valid name"), Toast.LENGTH_SHORT).show()
                 clean == file.nameWithoutExtension -> dialog.dismiss()
-                target.exists() -> Toast.makeText(this, "فایلی با این نام وجود دارد", Toast.LENGTH_SHORT).show()
+                target.exists() -> Toast.makeText(this, AppLang.t("فایلی با این نام وجود دارد", "A file with this name exists"), Toast.LENGTH_SHORT).show()
                 file.renameTo(target) -> {
-                    Toast.makeText(this, "نام فیلم تغییر کرد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("نام فیلم تغییر کرد", "The video was renamed"), Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                     refresh()
                 }
-                else -> Toast.makeText(this, "تغییر نام ناموفق بود", Toast.LENGTH_SHORT).show()
+                else -> Toast.makeText(this, AppLang.t("تغییر نام ناموفق بود", "Renaming failed"), Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this)
-            .setTitle("حذف فیلم")
-            .setMessage("آیا از حذف «${file.nameWithoutExtension}» مطمئن هستید؟")
-            .setPositiveButton("حذف") { _, _ ->
+            .setTitle(AppLang.t("حذف فیلم", "Delete video"))
+            .setMessage(AppLang.t("آیا از حذف «${file.nameWithoutExtension}» مطمئن هستید؟", "Are you sure you want to delete “${file.nameWithoutExtension}”?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 if (file.delete()) {
-                    Toast.makeText(this, "فیلم حذف شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("فیلم حذف شد", "Video deleted"), Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(this, "حذف فیلم ناموفق بود", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("حذف فیلم ناموفق بود", "Deleting the video failed"), Toast.LENGTH_SHORT).show()
                 }
                 refresh()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 }

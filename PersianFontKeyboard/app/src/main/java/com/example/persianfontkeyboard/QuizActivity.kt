@@ -87,14 +87,14 @@ class QuizActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
         )
         bar.addView(
             TextView(this).apply {
-                text = "کوییز و تمرین دبیره‌ها"
+                text = AppLang.t("کوییز و تمرین دبیره‌ها", "Script quiz and practice")
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -129,7 +129,7 @@ class QuizActivity : AppCompatActivity() {
             this.text = text
             textSize = sizeSp
             setTextColor(textColor())
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setLineSpacing(0f, 1.2f)
             if (bold) setTypeface(Typeface.DEFAULT_BOLD)
             if (center) gravity = Gravity.CENTER_HORIZONTAL
@@ -157,7 +157,7 @@ class QuizActivity : AppCompatActivity() {
 
     private fun showSetup() {
         content.removeAllViews()
-        content.addView(label("یک دبیره و یک حالت را انتخاب کنید؛ هر دور ده پرسش دارد.", 12.5f), params())
+        content.addView(label(AppLang.t("یک دبیره و یک حالت را انتخاب کنید؛ هر دور ده پرسش دارد.", "Choose a script and a mode; each round has ten questions."), 12.5f), params())
 
         val scriptSpinner = Spinner(this)
         scriptSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, scripts.map { it.title })
@@ -168,7 +168,7 @@ class QuizActivity : AppCompatActivity() {
         val modeSpinner = Spinner(this)
         modeSpinner.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_item,
-            listOf("نشانه‌ها (نشانه ← آوا)", "واژه‌ها (واژه ← معنی)")
+            listOf(AppLang.t("نشانه‌ها (نشانه ← آوا)", "Signs (sign → sound)"), AppLang.t("واژه‌ها (واژه ← معنی)", "Words (word → meaning)"))
         ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         modeSpinner.setSelection(mode)
         content.addView(modeSpinner, params(6))
@@ -179,7 +179,7 @@ class QuizActivity : AppCompatActivity() {
             scriptIndex = scriptSpinner.selectedItemPosition.coerceAtLeast(0)
             mode = modeSpinner.selectedItemPosition.coerceAtLeast(0)
             val b = best()
-            bestText.text = if (b < 0) "هنوز این دور را انجام نداده‌اید." else "بهترین امتیاز شما: $b از $ROUND"
+            bestText.text = if (b < 0) AppLang.t("هنوز این دور را انجام نداده‌اید.", "You haven't done this round yet.") else AppLang.t("بهترین امتیاز شما: $b از $ROUND", "Your best score: $b of $ROUND")
         }
         val listener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) = refreshBest()
@@ -189,7 +189,7 @@ class QuizActivity : AppCompatActivity() {
         modeSpinner.onItemSelectedListener = listener
         refreshBest()
 
-        content.addView(accentButton("شروع") {
+        content.addView(accentButton(AppLang.t("شروع", "Start")) {
             refreshBest()
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putInt("last_script", scriptIndex).putInt("last_mode", mode).apply()
@@ -207,8 +207,8 @@ class QuizActivity : AppCompatActivity() {
         questions = if (mode == MODE_LETTERS) letterQuestions(script) else wordQuestions(script)
         if (questions.isEmpty()) {
             content.removeAllViews()
-            content.addView(label("برای این دبیره هنوز داده‌ی کافی برای کوییز نیست (دست‌کم چهار گزینهٔ متفاوت لازم است).", 13f), params())
-            content.addView(accentButton("بازگشت") { showSetup() }, params(12))
+            content.addView(label(AppLang.t("برای این دبیره هنوز داده‌ی کافی برای کوییز نیست (دست‌کم چهار گزینهٔ متفاوت لازم است).", "There isn't enough data for a quiz on this script yet (at least four different options are needed)."), 13f), params())
+            content.addView(accentButton(AppLang.t("بازگشت", "Back")) { showSetup() }, params(12))
             return
         }
         current = 0
@@ -244,7 +244,7 @@ class QuizActivity : AppCompatActivity() {
     private fun wordQuestions(script: AncientScript): List<Question> {
         class Item(val glyph: String, val meaning: String, val latin: String)
         val items = CommonWords.forScript(script)
-            .map { Item(it.converted(), it.meaning, it.latin) }
+            .map { Item(it.converted(), it.localMeaning, it.latin) }
             .filter { it.glyph.isNotBlank() && it.meaning.isNotBlank() }
         if (items.map { it.meaning }.distinct().size < 4) return emptyList()
         val chosen = items.shuffled(random).take(ROUND)
@@ -263,9 +263,9 @@ class QuizActivity : AppCompatActivity() {
         val q = questions[current]
         content.removeAllViews()
 
-        content.addView(label("پرسش ${current + 1} از ${questions.size}  ·  امتیاز: $score", 12f), params())
+        content.addView(label(AppLang.t("پرسش ${current + 1} از ${questions.size}  ·  امتیاز: $score", "Question ${current + 1} of ${questions.size}  ·  Score: $score"), 12f), params())
         content.addView(
-            label(if (mode == MODE_LETTERS) "این نشانه چه آوایی دارد؟" else "این واژه چه معنایی دارد؟", 13.5f, bold = true),
+            label(if (mode == MODE_LETTERS) AppLang.t("این نشانه چه آوایی دارد؟", "What sound does this sign have?") else AppLang.t("این واژه چه معنایی دارد؟", "What does this word mean?"), 13.5f, bold = true),
             params(8)
         )
 
@@ -295,7 +295,7 @@ class QuizActivity : AppCompatActivity() {
 
         val feedback = label("", 12.5f, bold = true)
         val buttons = ArrayList<Button>()
-        val nextButton = accentButton(if (current == questions.size - 1) "دیدن نتیجه" else "پرسش بعدی") {
+        val nextButton = accentButton(if (current == questions.size - 1) AppLang.t("دیدن نتیجه", "See result") else AppLang.t("پرسش بعدی", "Next question")) {
             if (current == questions.size - 1) showResult() else { current++; showQuestion() }
         }.apply { visibility = View.GONE }
 
@@ -313,11 +313,11 @@ class QuizActivity : AppCompatActivity() {
                     score++
                     if (q.markTerm.isNotEmpty()) com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_QUIZ, q.markScript, q.markTerm, true)
                     b.backgroundTintList = ColorStateList.valueOf(GREEN)
-                    feedback.text = "درست ✓  ${q.explain}"
+                    feedback.text = AppLang.t("درست ✓  ${q.explain}", "Correct ✓  ${q.explain}")
                 } else {
                     b.backgroundTintList = ColorStateList.valueOf(RED)
                     buttons[q.correct].backgroundTintList = ColorStateList.valueOf(GREEN)
-                    feedback.text = "نادرست ✗  پاسخ درست: ${q.explain}"
+                    feedback.text = AppLang.t("نادرست ✗  پاسخ درست: ${q.explain}", "Wrong ✗  The right answer: ${q.explain}")
                     missed.add(Missed(q.glyph, q.explain))
                     if (q.markTerm.isNotEmpty()) com.example.persianfontkeyboard.wordgame.data.WordMarks.record(this, com.example.persianfontkeyboard.wordgame.data.WordMarkSettings.SRC_QUIZ, q.markScript, q.markTerm, false)
                 }
@@ -341,14 +341,14 @@ class QuizActivity : AppCompatActivity() {
         if (isRecord) prefs.edit().putInt(bestKey(), score).apply()
 
         content.removeAllViews()
-        content.addView(label("امتیاز شما: $score از ${questions.size}", 16f, bold = true, center = true), params())
+        content.addView(label(AppLang.t("امتیاز شما: $score از ${questions.size}", "Your score: $score of ${questions.size}"), 16f, bold = true, center = true), params())
         content.addView(
             label(
                 when {
-                    isRecord && previous >= 0 -> "رکورد تازه! 🎉"
-                    score == questions.size -> "بی‌نقص بود! 🌟"
-                    score >= questions.size * 0.7 -> "خیلی خوب بود."
-                    else -> "با یک دور دیگر بهتر می‌شود."
+                    isRecord && previous >= 0 -> AppLang.t("رکورد تازه! 🎉", "New record! 🎉")
+                    score == questions.size -> AppLang.t("بی‌نقص بود! 🌟", "Flawless! 🌟")
+                    score >= questions.size * 0.7 -> AppLang.t("خیلی خوب بود.", "Very good.")
+                    else -> AppLang.t("با یک دور دیگر بهتر می‌شود.", "One more round gets better.")
                 },
                 13f, center = true
             ),
@@ -356,7 +356,7 @@ class QuizActivity : AppCompatActivity() {
         )
 
         if (missed.isNotEmpty()) {
-            content.addView(label("نشانه‌ها و واژه‌هایی که اشتباه شد:", 13f, bold = true), params(14))
+            content.addView(label(AppLang.t("نشانه‌ها و واژه‌هایی که اشتباه شد:", "Signs and words you got wrong:"), 13f, bold = true), params(14))
             val script = scripts[scriptIndex]
             for (m in missed) {
                 val row = LinearLayout(this).apply {
@@ -383,7 +383,7 @@ class QuizActivity : AppCompatActivity() {
             }
         }
 
-        content.addView(accentButton("یک دور دیگر") { startRound() }, params(16))
-        content.addView(accentButton("تغییر دبیره یا حالت") { showSetup() }, params(8))
+        content.addView(accentButton(AppLang.t("یک دور دیگر", "One more round")) { startRound() }, params(16))
+        content.addView(accentButton(AppLang.t("تغییر دبیره یا حالت", "Change script or mode")) { showSetup() }, params(8))
     }
 }

@@ -26,6 +26,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * پایهٔ مشترک سه بخش «ترجمه با واقعیت افزوده»، «عکس کتیبه» و «جستجو با عکس کتیبه»:
@@ -58,9 +59,9 @@ abstract class ScanBaseActivity : BaseDictActivity() {
     protected fun buildModeBar(): LinearLayout {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val shortTitles = mapOf(
-            ScanFeature.AR_LIVE to "📷 ترجمه AR",
-            ScanFeature.INSCRIPTION_PHOTO to "🗿 عکس کتیبه",
-            ScanFeature.INSCRIPTION_SEARCH to "🔎 جستجو با عکس کتیبه"
+            ScanFeature.AR_LIVE to AppLang.t("📷 ترجمه AR", "📷 AR translation"),
+            ScanFeature.INSCRIPTION_PHOTO to AppLang.t("🗿 عکس کتیبه", "🗿 Inscription photo"),
+            ScanFeature.INSCRIPTION_SEARCH to AppLang.t("🔎 جستجو با عکس کتیبه", "🔎 Search by inscription photo")
         )
         for (f in ScanFeature.values()) {
             val b = button(shortTitles[f] ?: f.title, filled = f == feature) {
@@ -84,19 +85,19 @@ abstract class ScanBaseActivity : BaseDictActivity() {
 
     protected fun buildSourceButton(onChanged: () -> Unit): Button {
         lateinit var b: Button
-        fun caption() = "منبع ترجمه: " + ScanPrefs.source(this, feature).title
+        fun caption() = AppLang.t("منبع ترجمه: ", "Translation source: ") + ScanPrefs.source(this, feature).title
         b = button(caption(), filled = false) {
             val all = TranslationSource.values()
             val cur = ScanPrefs.source(this, feature)
             AlertDialog.Builder(this)
-                .setTitle("منبع ترجمه — ${feature.title}")
+                .setTitle(AppLang.t("منبع ترجمه — ${feature.title}", "Translation source — ${feature.title}"))
                 .setSingleChoiceItems(all.map { it.title }.toTypedArray(), all.indexOf(cur)) { d, i ->
                     ScanPrefs.setSource(this, feature, all[i])
                     b.text = caption()
                     d.dismiss()
                     onChanged()
                 }
-                .setNegativeButton("بستن", null)
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .showStyled()
         }
         return b
@@ -105,7 +106,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
     protected fun buildFontToggle(onChanged: () -> Unit): CheckBox {
         val act = this
         return CheckBox(this).apply {
-            text = "نمایش حروف با فونت پیش‌فرض اپلیکیشن"
+            text = AppLang.t("نمایش حروف با فونت پیش‌فرض اپلیکیشن", "Show letters with the app's default font")
             textSize = 12.5f
             setTextColor(act.textColor())
             isChecked = ScanPrefs.useAppFont(act)
@@ -145,19 +146,19 @@ abstract class ScanBaseActivity : BaseDictActivity() {
     protected fun copyText(labelText: String, text: String) {
         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(labelText, text))
-        toast("کپی شد.")
+        toast(AppLang.t("کپی شد.", "Copied."))
     }
 
     protected fun exportContent(
         original: String, translation: String, words: List<SmartTranslateEngine.WordGloss>, scriptTitle: String
     ): String {
         val sb = StringBuilder()
-        if (scriptTitle.isNotBlank()) sb.append("دبیره/زبان: ").append(scriptTitle).append("\n\n")
-        sb.append("متن اصلی:\n").append(original).append("\n\n")
-        sb.append("ترجمه:\n").append(translation).append("\n")
+        if (scriptTitle.isNotBlank()) sb.append(AppLang.t("دبیره/زبان: ", "Script/language: ")).append(scriptTitle).append("\n\n")
+        sb.append(AppLang.t("متن اصلی:\n", "Original text:\n")).append(original).append("\n\n")
+        sb.append(AppLang.t("ترجمه:\n", "Translation:\n")).append(translation).append("\n")
         val lines = words.filter { it.fa.isNotBlank() }
         if (lines.isNotEmpty()) {
-            sb.append("\nواژه‌به‌واژه:\n")
+            sb.append(AppLang.t("\nواژه‌به‌واژه:\n", "\nWord by word:\n"))
             for (w in lines) {
                 sb.append(w.src).append("  ←  ").append(w.fa)
                 if (w.phonetic.isNotBlank()) sb.append("  [").append(w.phonetic).append("]")
@@ -174,11 +175,11 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         try {
             f.writeText(content, Charsets.UTF_8)
         } catch (_: Exception) {
-            toast("ذخیرهٔ فایل انجام نشد.")
+            toast(AppLang.t("ذخیرهٔ فایل انجام نشد.", "Saving the file failed."))
             return
         }
         if (MediaExport.isSupported() && MediaExport.saveToDownloads(this, f, "text/plain")) {
-            toast("ذخیره شد: Downloads/DabireIrani/${f.name}")
+            toast(AppLang.t("ذخیره شد: Downloads/DabireIrani/${f.name}", "Saved: Downloads/DabireIrani/${f.name}"))
             return
         }
         try {
@@ -188,9 +189,9 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "ذخیره یا اشتراک‌گذاری"))
+            startActivity(Intent.createChooser(send, AppLang.t("ذخیره یا اشتراک‌گذاری", "Save or share")))
         } catch (_: Exception) {
-            toast("ذخیرهٔ فایل انجام نشد.")
+            toast(AppLang.t("ذخیرهٔ فایل انجام نشد.", "Saving the file failed."))
         }
     }
 
@@ -205,16 +206,16 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         fun small(text: String, click: () -> Unit): Button = button(text, filled = false) { click() }.apply {
             textSize = 11.5f; minWidth = 0; minimumWidth = 0
         }
-        row1.addView(small("کپی متن اصلی") { copyText("original", original()); onUsed() }, lp(0, 1f))
-        row1.addView(small("کپی ترجمه") { copyText("translation", translation()); onUsed() }, lp(0, 1f))
-        row1.addView(small("کپی هر دو") {
+        row1.addView(small(AppLang.t("کپی متن اصلی", "Copy original text")) { copyText("original", original()); onUsed() }, lp(0, 1f))
+        row1.addView(small(AppLang.t("کپی ترجمه", "Copy translation")) { copyText("translation", translation()); onUsed() }, lp(0, 1f))
+        row1.addView(small(AppLang.t("کپی هر دو", "Copy both")) {
             copyText("both", original() + "\n\n" + translation()); onUsed()
         }, lp(0, 1f))
         col.addView(row1, lp(6))
-        col.addView(button("⬇ دانلود (متن اصلی / ترجمه / هر دو)", filled = false) {
+        col.addView(button(AppLang.t("⬇ دانلود (متن اصلی / ترجمه / هر دو)", "⬇ Download (original / translation / both)"), filled = false) {
             AlertDialog.Builder(this)
-                .setTitle("دانلود فایل متنی")
-                .setItems(arrayOf("فقط متن اصلی", "فقط ترجمه", "هر دو همراه واژه‌به‌واژه")) { _, i ->
+                .setTitle(AppLang.t("دانلود فایل متنی", "Download text file"))
+                .setItems(arrayOf(AppLang.t("فقط متن اصلی", "Original text only"), AppLang.t("فقط ترجمه", "Translation only"), AppLang.t("هر دو همراه واژه‌به‌واژه", "Both with word by word"))) { _, i ->
                     when (i) {
                         0 -> downloadText("matn_asli", original())
                         1 -> downloadText("tarjome", translation())
@@ -222,7 +223,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     }
                     onUsed()
                 }
-                .setNegativeButton("انصراف", null)
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
         }, lp(4))
         return col
@@ -241,7 +242,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         onCorrected: () -> Unit = {}
     ): LinearLayout {
         val c = card()
-        c.addView(label("متن اصلی", 11.5f, secondary = true))
+        c.addView(label(AppLang.t("متن اصلی", "Original text"), 11.5f, secondary = true))
         c.addView(TextView(this).apply {
             textSize = if (script != null) 26f else 18f
             setTextColor(textColor())
@@ -250,22 +251,22 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         }, lp(2))
 
         if (!res.found) {
-            c.addView(label("برای این متن ترجمه‌ای پیدا نشد.", 13.5f, bold = true), lp(10))
+            c.addView(label(AppLang.t("برای این متن ترجمه‌ای پیدا نشد.", "No translation was found for this text."), 13.5f, bold = true), lp(10))
             c.addView(
-                label("منبع ترجمه را عوض کنید (مثلاً «همهٔ منابع»)، یا خودتان ترجمه را بنویسید تا یاد گرفته شود.", 12f, secondary = true),
+                label(AppLang.t("منبع ترجمه را عوض کنید (مثلاً «همهٔ منابع»)، یا خودتان ترجمه را بنویسید تا یاد گرفته شود.", "Change the translation source (for example “All sources”), or write the translation yourself so it's learned."), 12f, secondary = true),
                 lp(2)
             )
         } else {
-            c.addView(label("ترجمه  —  منبع: ${res.origin.fa}", 11.5f, secondary = true), lp(10))
+            c.addView(label(AppLang.t("ترجمه  —  منبع: ${res.origin.fa}", "Translation  —  source: ${res.origin.fa}"), 11.5f, secondary = true), lp(10))
             c.addView(label(res.translation, 17f, bold = true), lp(2))
         }
-        res.aiError?.let { c.addView(label("هوش مصنوعی: $it", 11.5f, secondary = true), lp(4)) }
+        res.aiError?.let { c.addView(label(AppLang.t("هوش مصنوعی: $it", "AI: $it"), 11.5f, secondary = true), lp(4)) }
 
         val known = res.words.filter { it.fa.isNotBlank() }
         if (known.size > 1 || (known.size == 1 && known[0].src != res.original)) {
-            c.addView(label("واژه‌به‌واژه", 11.5f, secondary = true), lp(10))
+            c.addView(label(AppLang.t("واژه‌به‌واژه", "Word by word"), 11.5f, secondary = true), lp(10))
             for (w in known) {
-                val conf = if (w.confidence < 0.99f) "  ~${(w.confidence * 100).toInt()}٪" else ""
+                val conf = if (w.confidence < 0.99f) AppLang.t("  ~${(w.confidence * 100).toInt()}٪", "  ~${(w.confidence * 100).toInt()}%") else ""
                 c.addView(
                     label("${w.src}  ←  ${w.fa}${if (w.phonetic.isNotBlank()) "  [${w.phonetic}]" else ""}   (${w.origin.fa}$conf)", 12.5f),
                     lp(3)
@@ -280,16 +281,16 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         )
 
         // ویرایش ترجمه ← یادگیری
-        val edit = input("ترجمهٔ درست را اینجا بنویسید (یاد گرفته می‌شود)").apply { setText(res.translation) }
+        val edit = input(AppLang.t("ترجمهٔ درست را اینجا بنویسید (یاد گرفته می‌شود)", "Write the correct translation here (it's learned)")).apply { setText(res.translation) }
         c.addView(edit, lp(10))
-        c.addView(button("ثبت اصلاح و یادگیری", filled = false) {
+        c.addView(button(AppLang.t("ثبت اصلاح و یادگیری", "Save correction and learn"), filled = false) {
             val t = edit.text.toString().trim()
             if (t.isEmpty() || res.original.isBlank()) {
-                toast("ترجمه خالی است.")
+                toast(AppLang.t("ترجمه خالی است.", "The translation is empty."))
             } else {
                 TranslationMemory.correct(this, scriptKey, res.original, t)
                 SmartTranslateEngine.invalidate()
-                toast("یاد گرفته شد؛ دفعهٔ بعد همین ترجمه می‌آید.")
+                toast(AppLang.t("یاد گرفته شد؛ دفعهٔ بعد همین ترجمه می‌آید.", "Learned; next time this translation appears."))
                 onCorrected()
             }
         }, lp(4))
@@ -300,20 +301,20 @@ abstract class ScanBaseActivity : BaseDictActivity() {
 
     protected fun showLearningDialog() {
         AlertDialog.Builder(this)
-            .setTitle("یادگیری موتور")
+            .setTitle(AppLang.t("یادگیری موتور", "Engine learning"))
             .setMessage(TranslationMemory.summary(this))
-            .setPositiveButton("بستن", null)
-            .setNeutralButton("فایل یادگیری") { _, _ -> showLearningFileMenu() }
-            .setNegativeButton("پاک کردن یادگیری") { _, _ ->
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .setNeutralButton(AppLang.t("فایل یادگیری", "Learning file")) { _, _ -> showLearningFileMenu() }
+            .setNegativeButton(AppLang.t("پاک کردن یادگیری", "Clear learning")) { _, _ ->
                 AlertDialog.Builder(this)
-                    .setTitle("پاک کردن یادگیری؟")
-                    .setMessage("همهٔ ترجمه‌های ذخیره‌شده، اصلاح‌ها و نمونه‌های شکل نشانه‌ها پاک می‌شود.")
-                    .setPositiveButton("پاک شود") { _, _ ->
+                    .setTitle(AppLang.t("پاک کردن یادگیری؟", "Clear learning?"))
+                    .setMessage(AppLang.t("همهٔ ترجمه‌های ذخیره‌شده، اصلاح‌ها و نمونه‌های شکل نشانه‌ها پاک می‌شود.", "All saved translations, corrections and sign-shape samples are cleared."))
+                    .setPositiveButton(AppLang.t("پاک شود", "Clear")) { _, _ ->
                         TranslationMemory.reset(this)
                         SmartTranslateEngine.invalidate()
-                        toast("یادگیری پاک شد.")
+                        toast(AppLang.t("یادگیری پاک شد.", "Learning cleared."))
                     }
-                    .setNegativeButton("انصراف", null)
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .showStyled()
             }
             .showStyled()
@@ -323,15 +324,15 @@ abstract class ScanBaseActivity : BaseDictActivity() {
 
     private fun showLearningFileMenu() {
         AlertDialog.Builder(this)
-            .setTitle("فایل یادگیری")
+            .setTitle(AppLang.t("فایل یادگیری", "Learning file"))
             .setItems(
                 arrayOf(
-                    "💾 ذخیره یادگیری من در فایل",
-                    "📤 فرستادن فایل یادگیری به دیگران",
-                    "📥 استفاده از فایل یادگیری دیگران",
-                    "☁️ فایل‌های من در مخزن عمومی (گیت‌هاب)",
-                    "🌐 یادگیری دیگران در مخزن عمومی",
-                    "↩️ ادغام‌های من (بازگردانی)"
+                    AppLang.t("💾 ذخیره یادگیری من در فایل", "💾 Save my learning to a file"),
+                    AppLang.t("📤 فرستادن فایل یادگیری به دیگران", "📤 Send the learning file to others"),
+                    AppLang.t("📥 استفاده از فایل یادگیری دیگران", "📥 Use others' learning file"),
+                    AppLang.t("☁️ فایل‌های من در مخزن عمومی (گیت‌هاب)", "☁️ My files in the public repository (GitHub)"),
+                    AppLang.t("🌐 یادگیری دیگران در مخزن عمومی", "🌐 Others' learning in the public repository"),
+                    AppLang.t("↩️ ادغام‌های من (بازگردانی)", "↩️ My merges (undo)")
                 )
             ) { _, i ->
                 when (i) {
@@ -343,7 +344,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     else -> importLearning.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -357,7 +358,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     false
                 }
             }
-            toast(if (ok) "یادگیری در فایل ذخیره شد." else "ذخیرهٔ فایل انجام نشد.")
+            toast(if (ok) AppLang.t("یادگیری در فایل ذخیره شد.", "Learning saved to a file.") else AppLang.t("ذخیرهٔ فایل انجام نشد.", "Saving the file failed."))
         }
     }
 
@@ -372,7 +373,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     null
                 }
             }
-            if (file == null) { toast("ساخت فایل انجام نشد."); return@launch }
+            if (file == null) { toast(AppLang.t("ساخت فایل انجام نشد.", "Creating the file failed.")); return@launch }
             try {
                 val uri = FileProvider.getUriForFile(this@ScanBaseActivity, "$packageName.fileprovider", file)
                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -380,22 +381,22 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(Intent.createChooser(send, "فرستادن فایل یادگیری"))
+                startActivity(Intent.createChooser(send, AppLang.t("فرستادن فایل یادگیری", "Send the learning file")))
             } catch (_: Throwable) {
-                toast("اشتراک‌گذاری انجام نشد.")
+                toast(AppLang.t("اشتراک‌گذاری انجام نشد.", "Sharing failed."))
             }
         }
     }
 
     private fun confirmImportLearning(uri: android.net.Uri) {
         AlertDialog.Builder(this)
-            .setTitle("استفاده از فایل یادگیری")
+            .setTitle(AppLang.t("استفاده از فایل یادگیری", "Use a learning file"))
             .setMessage(
-                "ترجمه‌ها، اصلاح‌ها و شکل نشانه‌های این فایل با یادگیری شما ادغام می‌شود. " +
-                    "اصلاح‌های دستیِ خودتان تغییر نمی‌کند. فقط فایل‌های افراد مطمئن را بگیرید."
+                AppLang.t("ترجمه‌ها، اصلاح‌ها و شکل نشانه‌های این فایل با یادگیری شما ادغام می‌شود. ", "The translations, corrections and sign shapes of this file are merged with your learning. ") +
+                    AppLang.t("اصلاح‌های دستیِ خودتان تغییر نمی‌کند. فقط فایل‌های افراد مطمئن را بگیرید.", "Your own manual corrections don't change. Only take files from trusted people.")
             )
-            .setPositiveButton("ادغام کن") { _, _ -> importLearningFrom(uri) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ادغام کن", "Merge")) { _, _ -> importLearningFrom(uri) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -404,21 +405,21 @@ abstract class ScanBaseActivity : BaseDictActivity() {
             val result = withContext<Result<LearningExchange.ImportResult>>(Dispatchers.IO) {
                 try {
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(LearningExchange.MAX_BYTES + 1) }
-                        ?: throw IllegalArgumentException("فایل باز نشد.")
-                    if (bytes.size > LearningExchange.MAX_BYTES) throw IllegalArgumentException("فایل خیلی بزرگ است.")
+                        ?: throw IllegalArgumentException(AppLang.t("فایل باز نشد.", "The file couldn't be opened."))
+                    if (bytes.size > LearningExchange.MAX_BYTES) throw IllegalArgumentException(AppLang.t("فایل خیلی بزرگ است.", "The file is too large."))
                     Result.success(LearningExchange.importJson(this@ScanBaseActivity, String(bytes, Charsets.UTF_8)))
                 } catch (e: IllegalArgumentException) {
                     Result.failure(e)
                 } catch (e: Throwable) {
-                    Result.failure(IllegalArgumentException("فایل خوانده نشد."))
+                    Result.failure(IllegalArgumentException(AppLang.t("فایل خوانده نشد.", "The file couldn't be read.")))
                 }
             }
             result.onSuccess { r ->
                 toast(
-                    if (r.total == 0) "چیز تازه‌ای در این فایل نبود."
-                    else "اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه."
+                    if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} sign-shape samples.")
                 )
-            }.onFailure { toast(it.message ?: "بارگذاری انجام نشد.") }
+            }.onFailure { toast(it.message ?: AppLang.t("بارگذاری انجام نشد.", "Loading failed.")) }
         }
     }
 

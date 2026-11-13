@@ -34,6 +34,7 @@ import com.example.persianfontkeyboard.TehranTime
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * تالار گفتگوی عمومی: چت لحظه‌ای، پاسخ (ریپلای) به هر پیام، ویرایش/حذف، واکنش، @منشن،
@@ -47,7 +48,7 @@ class TalarActivity : BaseDictActivity() {
         object LoadMore : Row()
     }
 
-    override fun screenTitle(): String = "تالار گفتگو"
+    override fun screenTitle(): String = AppLang.t("تالار گفتگو", "Public forum")
 
     private val handler = Handler(Looper.getMainLooper())
     private var listener: ListenerRegistration? = null
@@ -90,7 +91,7 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        addBarAction("راهنما") { showHelp() }
+        addBarAction(AppLang.t("راهنما", "Help")) { showHelp() }
 
         // ─── فهرست پیام‌ها + دکمهٔ «پیام‌های جدید» ───
         val frame = FrameLayout(this)
@@ -124,13 +125,13 @@ class TalarActivity : BaseDictActivity() {
                     unread = 0
                     jumpChip.visibility = View.GONE
                 } else if (dy < 0 && jumpChip.visibility == View.GONE && unread == 0) {
-                    jumpChip.text = "⬇ رفتن به آخرین پیام"
+                    jumpChip.text = AppLang.t("⬇ رفتن به آخرین پیام", "⬇ Go to the latest message")
                     jumpChip.visibility = View.VISIBLE
                 }
             }
         })
 
-        typingLabel = label("🤖 Claude در حال نوشتن…", 12f, secondary = true).apply {
+        typingLabel = label(AppLang.t("🤖 Claude در حال نوشتن…", "🤖 Claude is typing…"), 12f, secondary = true).apply {
             visibility = View.GONE
             setPadding(dp(14), dp(4), dp(14), dp(2))
         }
@@ -169,7 +170,7 @@ class TalarActivity : BaseDictActivity() {
         mentionScroll.addView(mentionRow)
         composer.addView(mentionScroll, lp(6))
 
-        box = input("پیام شما… (برای صدا زدن Claude بنویسید @claude)", 1).apply {
+        box = input(AppLang.t("پیام شما… (برای صدا زدن Claude بنویسید @claude)", "Your message… (write @claude to call Claude)"), 1).apply {
             filters = arrayOf(InputFilter.LengthFilter(ChatRepository.MAX_LEN))
             minLines = 1
             maxLines = 5
@@ -179,11 +180,11 @@ class TalarActivity : BaseDictActivity() {
             text = "🤖"
             textSize = 20f
             gravity = Gravity.CENTER
-            contentDescription = "پرسیدن از Claude"
+            contentDescription = AppLang.t("پرسیدن از Claude", "Ask Claude")
             setOnClickListener {
                 askToggle = !askToggle
                 refreshAiBtn()
-                toast(if (askToggle) "Claude به پیام بعدی شما پاسخ می‌دهد." else "حالت پرسش از Claude خاموش شد.")
+                toast(if (askToggle) AppLang.t("Claude به پیام بعدی شما پاسخ می‌دهد.", "Claude replies to your next message.") else AppLang.t("حالت پرسش از Claude خاموش شد.", "Ask-Claude mode turned off."))
             }
         }
         sendBtn = TextView(this).apply {
@@ -220,7 +221,7 @@ class TalarActivity : BaseDictActivity() {
             visibility = View.GONE
         }
         noticeText = label("", 12.5f, secondary = true)
-        noticeBtn = button("ورود / ثبت‌نام") { startActivity(Intent(this, AuthActivity::class.java)) }
+        noticeBtn = button(AppLang.t("ورود / ثبت‌نام", "Sign in / Sign up")) { startActivity(Intent(this, AuthActivity::class.java)) }
         notice.addView(noticeText)
         notice.addView(noticeBtn, lp(6))
         root.addView(notice, LinearLayout.LayoutParams(-1, -2))
@@ -261,7 +262,7 @@ class TalarActivity : BaseDictActivity() {
         if (!AuthRepository.isSignedIn()) {
             composer.visibility = View.GONE
             notice.visibility = View.VISIBLE
-            noticeText.text = "برای دیدن و نوشتن در تالار باید وارد حساب شوید."
+            noticeText.text = AppLang.t("برای دیدن و نوشتن در تالار باید وارد حساب شوید.", "To see and write in the forum you must sign in.")
             noticeBtn.visibility = View.VISIBLE
             return
         }
@@ -279,8 +280,8 @@ class TalarActivity : BaseDictActivity() {
                 rv.visibility = View.GONE
                 notice.visibility = View.VISIBLE
                 noticeText.text = if (access == AppFeatures.ChatAccess.ALL_OFF)
-                    "تالار گفتگو موقتاً توسط مدیر برنامه برای همه غیرفعال شده است."
-                else "دسترسی شما به تالار گفتگو توسط ادمین غیرفعال شده است."
+                    AppLang.t("تالار گفتگو موقتاً توسط مدیر برنامه برای همه غیرفعال شده است.", "The forum has been temporarily disabled for everyone by the app admin.")
+                else AppLang.t("دسترسی شما به تالار گفتگو توسط ادمین غیرفعال شده است.", "Your access to the forum has been disabled by the admin.")
                 noticeBtn.visibility = View.GONE
                 return@launch
             }
@@ -288,7 +289,7 @@ class TalarActivity : BaseDictActivity() {
             if (banned) {
                 composer.visibility = View.GONE
                 notice.visibility = View.VISIBLE
-                noticeText.text = "دسترسی شما به نوشتن در تالار توسط ادمین محدود شده است."
+                noticeText.text = AppLang.t("دسترسی شما به نوشتن در تالار توسط ادمین محدود شده است.", "Your ability to write in the forum has been restricted by the admin.")
                 noticeBtn.visibility = View.GONE
             }
             startListening()
@@ -324,7 +325,7 @@ class TalarActivity : BaseDictActivity() {
             val n = fresh.count { it.senderId != myUid }
             if (n > 0) {
                 unread += n
-                jumpChip.text = "⬇ $unread پیام جدید"
+                jumpChip.text = AppLang.t("⬇ $unread پیام جدید", "⬇ $unread new messages")
                 jumpChip.visibility = View.VISIBLE
             }
         }
@@ -378,8 +379,8 @@ class TalarActivity : BaseDictActivity() {
         val d = TehranTime.jalaliDate(ms)
         val now = System.currentTimeMillis()
         return when (d) {
-            TehranTime.jalaliDate(now) -> "امروز"
-            TehranTime.jalaliDate(now - 86_400_000L) -> "دیروز"
+            TehranTime.jalaliDate(now) -> AppLang.t("امروز", "Today")
+            TehranTime.jalaliDate(now - 86_400_000L) -> AppLang.t("دیروز", "Yesterday")
             else -> d
         }
     }
@@ -401,7 +402,7 @@ class TalarActivity : BaseDictActivity() {
     private fun scrollToMessage(id: String) {
         val idx = rows.indexOfFirst { it is Row.Msg && it.m.id == id }
         if (idx < 0) {
-            toast("پیام اصلی در فهرست بارگذاری‌شده نیست؛ پیام‌های قدیمی‌تر را بارگذاری کنید.")
+            toast(AppLang.t("پیام اصلی در فهرست بارگذاری‌شده نیست؛ پیام‌های قدیمی‌تر را بارگذاری کنید.", "The original message isn't in the loaded list; load older messages."))
             return
         }
         highlightId = id
@@ -422,7 +423,7 @@ class TalarActivity : BaseDictActivity() {
     private fun startReply(m: ChatMessage) {
         editTarget = null
         replyTarget = m
-        modeLabel.text = "↩ پاسخ به ${m.senderName}: ${m.text.take(60)}"
+        modeLabel.text = AppLang.t("↩ پاسخ به ${m.senderName}: ${m.text.take(60)}", "↩ Reply to ${m.senderName}: ${m.text.take(60)}")
         modeBar.visibility = View.VISIBLE
         focusBox()
     }
@@ -430,7 +431,7 @@ class TalarActivity : BaseDictActivity() {
     private fun startEdit(m: ChatMessage) {
         replyTarget = null
         editTarget = m
-        modeLabel.text = "✏️ ویرایش پیام شما"
+        modeLabel.text = AppLang.t("✏️ ویرایش پیام شما", "✏️ Editing your message")
         modeBar.visibility = View.VISIBLE
         box.setText(m.text)
         box.setSelection(box.text.length)
@@ -456,7 +457,7 @@ class TalarActivity : BaseDictActivity() {
         val text = box.text.toString().trim()
         if (text.isEmpty()) return
         if (!AuthRepository.isSignedIn()) {
-            toast("برای نوشتن باید وارد حساب شوید.")
+            toast(AppLang.t("برای نوشتن باید وارد حساب شوید.", "To write you must sign in."))
             startActivity(Intent(this, AuthActivity::class.java))
             return
         }
@@ -565,40 +566,40 @@ class TalarActivity : BaseDictActivity() {
     private fun showActions(m: ChatMessage) {
         val mine = m.senderId == myUid
         val items = ArrayList<Pair<String, () -> Unit>>()
-        items += "↩ پاسخ" to { startReply(m) }
-        items += "😀 واکنش" to { pickReaction(m) }
-        items += "📋 کپی متن" to {
+        items += AppLang.t("↩ پاسخ", "↩ Reply") to { startReply(m) }
+        items += AppLang.t("😀 واکنش", "😀 React") to { pickReaction(m) }
+        items += AppLang.t("📋 کپی متن", "📋 Copy text") to {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", m.text))
-            toast("کپی شد")
+            toast(AppLang.t("کپی شد", "Copied"))
         }
-        items += "🤖 پرسیدن از Claude دربارهٔ این پیام" to {
+        items += AppLang.t("🤖 پرسیدن از Claude دربارهٔ این پیام", "🤖 Ask Claude about this message") to {
             startReply(m)
             box.setText("@claude ")
             box.setSelection(box.text.length)
         }
         if (!m.isAi && m.senderId.isNotBlank()) {
-            items += "👤 مشاهدهٔ نمایهٔ ${m.senderName}" to {
+            items += AppLang.t("👤 مشاهدهٔ نمایهٔ ${m.senderName}", "👤 View ${m.senderName}'s profile") to {
                 startActivity(UserProfileActivity.intent(this, uid = m.senderId, handle = m.senderHandle))
             }
         }
-        if (mine && !m.isAi) items += "✏️ ویرایش" to { startEdit(m) }
-        if (mine || admin || (m.isAi && m.askerId == myUid)) items += "🗑 حذف" to { confirmDelete(m) }
+        if (mine && !m.isAi) items += AppLang.t("✏️ ویرایش", "✏️ Edit") to { startEdit(m) }
+        if (mine || admin || (m.isAi && m.askerId == myUid)) items += AppLang.t("🗑 حذف", "🗑 Delete") to { confirmDelete(m) }
         if (admin && !mine && !m.isAi && m.senderId.isNotBlank()) {
-            items += "⛔ محدودکردن نوشتن این کاربر" to { moderate(m, ban = true) }
-            items += "✅ رفع محدودیت این کاربر" to { moderate(m, ban = false) }
+            items += AppLang.t("⛔ محدودکردن نوشتن این کاربر", "⛔ Restrict this user from writing") to { moderate(m, ban = true) }
+            items += AppLang.t("✅ رفع محدودیت این کاربر", "✅ Lift this user's restriction") to { moderate(m, ban = false) }
         }
         AlertDialog.Builder(this)
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
 
     private fun pickReaction(m: ChatMessage) {
         if (!AuthRepository.isSignedIn()) return
         AlertDialog.Builder(this)
-            .setTitle("واکنش")
+            .setTitle(AppLang.t("واکنش", "React"))
             .setItems(ChatRepository.REACTIONS.toTypedArray()) { _, i -> react(m, ChatRepository.REACTIONS[i]) }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -611,8 +612,8 @@ class TalarActivity : BaseDictActivity() {
 
     private fun confirmDelete(m: ChatMessage) {
         AlertDialog.Builder(this)
-            .setMessage("این پیام حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
+            .setMessage(AppLang.t("این پیام حذف شود؟", "Delete this message?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 lifecycleScope.launch {
                     runSafely { ChatRepository.delete(m.id) }
                         .onSuccess {
@@ -623,29 +624,29 @@ class TalarActivity : BaseDictActivity() {
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun moderate(m: ChatMessage, ban: Boolean) {
         lifecycleScope.launch {
             runSafely { if (ban) ChatRepository.ban(m.senderId, m.senderName) else ChatRepository.unban(m.senderId) }
-                .onSuccess { toast(if (ban) "کاربر محدود شد." else "محدودیت برداشته شد.") }
+                .onSuccess { toast(if (ban) AppLang.t("کاربر محدود شد.", "The user was restricted.") else AppLang.t("محدودیت برداشته شد.", "The restriction was lifted.")) }
                 .onFailure { toast(friendlyError(it)) }
         }
     }
 
     private fun showHelp() {
         AlertDialog.Builder(this)
-            .setTitle("راهنمای تالار")
+            .setTitle(AppLang.t("راهنمای تالار", "Forum help"))
             .setMessage(
-                "• روی هر پیام بزنید: پاسخ، واکنش، کپی، ویرایش یا حذف.\n" +
-                    "• با @آیدی کاربری را نام ببرید تا اعلان بگیرد.\n" +
-                    "• با نوشتن @claude یا زدن 🤖 (یا پاسخ دادن به پیام Claude) از Claude سؤال بپرسید؛ پاسخ او برای همه نمایش داده می‌شود.\n" +
-                    "• روی نام یا آواتار کسی بزنید تا نمایه و راه‌های ارتباطی عمومی‌اش را ببینید.\n" +
-                    "• لطفاً محترمانه بنویسید؛ ادمین می‌تواند پیام‌ها را حذف یا نوشتن را محدود کند."
+                AppLang.t("• روی هر پیام بزنید: پاسخ، واکنش، کپی، ویرایش یا حذف.\n", "• Tap any message: reply, react, copy, edit or delete.\n") +
+                    AppLang.t("• با @آیدی کاربری را نام ببرید تا اعلان بگیرد.\n", "• Mention a user with @id so they get a notification.\n") +
+                    AppLang.t("• با نوشتن @claude یا زدن 🤖 (یا پاسخ دادن به پیام Claude) از Claude سؤال بپرسید؛ پاسخ او برای همه نمایش داده می‌شود.\n", "• Ask Claude by writing @claude or tapping 🤖 (or replying to a Claude message); his answer is shown to everyone.\n") +
+                    AppLang.t("• روی نام یا آواتار کسی بزنید تا نمایه و راه‌های ارتباطی عمومی‌اش را ببینید.\n", "• Tap a name or avatar to see that person's profile and public contact methods.\n") +
+                    AppLang.t("• لطفاً محترمانه بنویسید؛ ادمین می‌تواند پیام‌ها را حذف یا نوشتن را محدود کند.", "• Please write respectfully; the admin can delete messages or restrict writing.")
             )
-            .setPositiveButton("باشه", null)
+            .setPositiveButton(AppLang.t("باشه", "OK"), null)
             .showStyled()
     }
 
@@ -790,7 +791,7 @@ class TalarActivity : BaseDictActivity() {
         // زمان و وضعیت
         val meta = listOf(
             if (m.at > 0L) TehranTime.time(m.at) else "",
-            if (m.editedAt > 0L) "ویرایش‌شده" else "",
+            if (m.editedAt > 0L) AppLang.t("ویرایش‌شده", "edited") else "",
             if (m.pending) "⏳" else ""
         ).filter { it.isNotBlank() }.joinToString("  ")
         bubble.addView(
@@ -885,7 +886,7 @@ class TalarActivity : BaseDictActivity() {
                     box.gravity = Gravity.CENTER
                     box.layoutParams = RecyclerView.LayoutParams(-1, -2)
                     box.addView(
-                        label(if (loadingOlder) "در حال دریافت…" else "⬆ بارگذاری پیام‌های قدیمی‌تر", 12f, secondary = true).apply {
+                        label(if (loadingOlder) AppLang.t("در حال دریافت…", "Receiving…") else AppLang.t("⬆ بارگذاری پیام‌های قدیمی‌تر", "⬆ Load older messages"), 12f, secondary = true).apply {
                             setPadding(dp(14), dp(8), dp(14), dp(8))
                             setOnClickListener { loadOlder() }
                         }

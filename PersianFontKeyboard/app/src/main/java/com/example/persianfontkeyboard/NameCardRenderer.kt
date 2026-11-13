@@ -40,15 +40,15 @@ object NameCardRenderer {
         val accent: Int,
         val transparent: Boolean = false
     ) {
-        STONE("سنگ‌نبشته", Color.parseColor("#D9C7A0"), Color.parseColor("#B8A27A"), Color.parseColor("#3B2F1E"), Color.parseColor("#6B5638")),
-        GOLD("زرین روی شب", Color.parseColor("#101820"), Color.parseColor("#1B2A38"), Color.parseColor("#E7C873"), Color.parseColor("#E7C873")),
-        PAPYRUS("پاپیروس", Color.parseColor("#F3E7C9"), Color.parseColor("#E5D3A3"), Color.parseColor("#4A3520"), Color.parseColor("#8B6B3D")),
-        ROYAL("آبی شاهانه", Color.parseColor("#0B2A5B"), Color.parseColor("#16407F"), Color.parseColor("#F4F1E8"), Color.parseColor("#D4AF37")),
-        ROSE("گل‌سرخ", Color.parseColor("#F6E1E5"), Color.parseColor("#E8BFCA"), Color.parseColor("#5B2333"), Color.parseColor("#9C4259")),
-        GARDEN("سبز بوستان", Color.parseColor("#E4F0DC"), Color.parseColor("#C6DEB8"), Color.parseColor("#1F4020"), Color.parseColor("#4C7A3D")),
-        TURQUOISE("فیروزه‌ای", Color.parseColor("#0F3D3E"), Color.parseColor("#14595B"), Color.parseColor("#F4EFD8"), Color.parseColor("#E7C873")),
-        MARBLE("مرمر سفید", Color.parseColor("#FAFAFA"), Color.parseColor("#E6E6EA"), Color.parseColor("#232323"), Color.parseColor("#8A8A8A")),
-        STICKER("استیکر شفاف (۵۱۲×۵۱۲)", Color.TRANSPARENT, Color.TRANSPARENT, Color.parseColor("#222222"), Color.parseColor("#222222"), true)
+        STONE(AppLang.t("سنگ‌نبشته", "Inscription"), Color.parseColor("#D9C7A0"), Color.parseColor("#B8A27A"), Color.parseColor("#3B2F1E"), Color.parseColor("#6B5638")),
+        GOLD(AppLang.t("زرین روی شب", "Gold on night"), Color.parseColor("#101820"), Color.parseColor("#1B2A38"), Color.parseColor("#E7C873"), Color.parseColor("#E7C873")),
+        PAPYRUS(AppLang.t("پاپیروس", "Papyrus"), Color.parseColor("#F3E7C9"), Color.parseColor("#E5D3A3"), Color.parseColor("#4A3520"), Color.parseColor("#8B6B3D")),
+        ROYAL(AppLang.t("آبی شاهانه", "Royal blue"), Color.parseColor("#0B2A5B"), Color.parseColor("#16407F"), Color.parseColor("#F4F1E8"), Color.parseColor("#D4AF37")),
+        ROSE(AppLang.t("گل‌سرخ", "Rose"), Color.parseColor("#F6E1E5"), Color.parseColor("#E8BFCA"), Color.parseColor("#5B2333"), Color.parseColor("#9C4259")),
+        GARDEN(AppLang.t("سبز بوستان", "Garden green"), Color.parseColor("#E4F0DC"), Color.parseColor("#C6DEB8"), Color.parseColor("#1F4020"), Color.parseColor("#4C7A3D")),
+        TURQUOISE(AppLang.t("فیروزه‌ای", "Turquoise"), Color.parseColor("#0F3D3E"), Color.parseColor("#14595B"), Color.parseColor("#F4EFD8"), Color.parseColor("#E7C873")),
+        MARBLE(AppLang.t("مرمر سفید", "White marble"), Color.parseColor("#FAFAFA"), Color.parseColor("#E6E6EA"), Color.parseColor("#232323"), Color.parseColor("#8A8A8A")),
+        STICKER(AppLang.t("استیکر شفاف (۵۱۲×۵۱۲)", "Transparent sticker (512×512)"), Color.TRANSPARENT, Color.TRANSPARENT, Color.parseColor("#222222"), Color.parseColor("#222222"), true)
     }
 
     /** قالب‌های کارت: اندازهٔ بوم، عنوان بالا و متن پیام پیش‌فرض. */
@@ -61,16 +61,16 @@ object NameCardRenderer {
         /** متن پیشنهادیِ زیر نام؛ null یعنی قالب پیام ندارد. */
         val defaultMessage: String?
     ) {
-        CARD("کارت اسم (۱۰۸۰×۱۳۵۰)", 1080, 1350, null, null),
-        GREETING("کارت تبریک (افقی)", 1350, 1080, "تبریک", "روزتان شاد و دلتان آباد"),
-        INVITATION("دعوت‌نامه", 1080, 1350, "دعوت‌نامه", "با مهر و افتخار، شما را به همراهی دعوت می‌کنم."),
-        WALLPAPER("پس‌زمینهٔ گوشی (۱۰۸۰×۲۳۴۰)", 1080, 2340, null, null)
+        CARD(AppLang.t("کارت اسم (۱۰۸۰×۱۳۵۰)", "Name card (1080×1350)"), 1080, 1350, null, null),
+        GREETING(AppLang.t("کارت تبریک (افقی)", "Greeting card (landscape)"), 1350, 1080, AppLang.t("تبریک", "Greetings"), AppLang.t("روزتان شاد و دلتان آباد", "Wishing you a joyful day and a happy heart")),
+        INVITATION(AppLang.t("دعوت‌نامه", "Invitation"), 1080, 1350, AppLang.t("دعوت‌نامه", "Invitation"), AppLang.t("با مهر و افتخار، شما را به همراهی دعوت می‌کنم.", "With affection and honor, I invite you to join me.")),
+        WALLPAPER(AppLang.t("پس‌زمینهٔ گوشی (۱۰۸۰×۲۳۴۰)", "Phone wallpaper (1080×2340)"), 1080, 2340, null, null)
     }
 
     enum class Format(val title: String, val extension: String) {
-        PNG("تصویر PNG", "png"),
-        PDF("پی‌دی‌اف (برداری، مناسب چاپ)", "pdf"),
-        SVG("SVG (برداری)", "svg")
+        PNG(AppLang.t("تصویر PNG", "PNG image"), "png"),
+        PDF(AppLang.t("پی‌دی‌اف (برداری، مناسب چاپ)", "PDF (vector, good for printing)"), "pdf"),
+        SVG(AppLang.t("SVG (برداری)", "SVG (vector)"), "svg")
     }
 
     // ---------------------------------------------------------------------------------
@@ -216,7 +216,7 @@ object NameCardRenderer {
             textSize = 30f
             typeface = Typeface.DEFAULT
         }
-        val footText = if (template.header != null) "$scriptTitle  ·  دبیره ایرانی" else "دبیره ایرانی"
+        val footText = if (template.header != null) AppLang.t("$scriptTitle  ·  دبیره ایرانی", "$scriptTitle  ·  Iranian Script") else AppLang.t("دبیره ایرانی", "Iranian Script")
         ops.add(Op.Text(layoutOf(footText, footPaint, contentWidth, true), 130f, s.footY))
 
         return Plan(w, h, ops)

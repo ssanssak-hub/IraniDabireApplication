@@ -19,6 +19,7 @@ import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * لیست کتاب‌ها با یک درخواست Git Trees (recursive) گرفته می‌شود، فقط PDFهای
@@ -81,20 +82,20 @@ class GithubBooksRepositoryImpl @Inject constructor(
 
     private fun unwrap(response: Response<GitTreeDto>): GitTreeDto {
         if (response.isSuccessful) {
-            return response.body() ?: throw LibraryException("پاسخ خالی از گیت‌هاب دریافت شد.")
+            return response.body() ?: throw LibraryException(AppLang.t("پاسخ خالی از گیت‌هاب دریافت شد.", "An empty response was received from GitHub."))
         }
         val code = response.code()
         val remaining = response.headers()["X-RateLimit-Remaining"]
         if ((code == 403 || code == 429) && remaining == "0") {
             val resetSec = response.headers()["X-RateLimit-Reset"]?.toLongOrNull()
             val minutes = resetSec?.let { ((it * 1000 - System.currentTimeMillis()) / 60_000).coerceAtLeast(1) }
-            val hint = minutes?.let { "؛ حدود $it دقیقهٔ دیگر دوباره امتحان کنید." } ?: "."
-            throw LibraryException("محدودیت تعداد درخواست گیت‌هاب پر شده است$hint")
+            val hint = minutes?.let { AppLang.t("؛ حدود $it دقیقهٔ دیگر دوباره امتحان کنید.", "; try again in about $it minutes.") } ?: "."
+            throw LibraryException(AppLang.t("محدودیت تعداد درخواست گیت‌هاب پر شده است$hint", "The GitHub request rate limit is reached$hint"))
         }
         throw when (code) {
-            404 -> LibraryException("مخزن یا مسیر کتاب‌ها پیدا نشد (یا مخزن خصوصی است).")
-            401 -> LibraryException("توکن گیت‌هاب معتبر نیست.")
-            else -> LibraryException("پاسخ نامعتبر از گیت‌هاب (کد $code).")
+            404 -> LibraryException(AppLang.t("مخزن یا مسیر کتاب‌ها پیدا نشد (یا مخزن خصوصی است).", "The repository or the books path wasn't found (or the repository is private)."))
+            401 -> LibraryException(AppLang.t("توکن گیت‌هاب معتبر نیست.", "The GitHub token isn't valid."))
+            else -> LibraryException(AppLang.t("پاسخ نامعتبر از گیت‌هاب (کد $code).", "Invalid response from GitHub (code $code)."))
         }
     }
 
@@ -126,8 +127,8 @@ class GithubBooksRepositoryImpl @Inject constructor(
     }
 
     private fun friendlyMessage(e: Exception): String = when (e) {
-        is LibraryException -> e.message ?: "دریافت لیست کتاب‌ها ناموفق بود."
-        is IOException -> "اتصال اینترنت برقرار نیست یا پاسخی نرسید."
-        else -> "دریافت لیست کتاب‌ها ناموفق بود."
+        is LibraryException -> e.message ?: AppLang.t("دریافت لیست کتاب‌ها ناموفق بود.", "Getting the list of books failed.")
+        is IOException -> AppLang.t("اتصال اینترنت برقرار نیست یا پاسخی نرسید.", "There is no internet connection or no response arrived.")
+        else -> AppLang.t("دریافت لیست کتاب‌ها ناموفق بود.", "Getting the list of books failed.")
     }
 }

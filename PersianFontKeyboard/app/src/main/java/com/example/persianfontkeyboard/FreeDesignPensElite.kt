@@ -36,16 +36,16 @@ object FreeDesignPensElite {
     class Spec(val key: String, val title: String, val kind: PenKind, val color: Long)
 
     val specs: List<Spec> = listOf(
-        Spec("impasto", "رنگ روغن ضخیم", PenKind.ELITE_IMPASTO, 0xFFD84315),
-        Spec("stained_glass", "شیشهٔ رنگی ویترای", PenKind.ELITE_STAINED_GLASS, 0xFF1E88E5),
-        Spec("torn_paper", "کاغذ پاره", PenKind.ELITE_TORN_PAPER, 0xFFF3E5C8),
-        Spec("feather_quill", "پَر طبیعی", PenKind.ELITE_FEATHER_QUILL, 0xFF8E6BBF),
-        Spec("bulb_string", "ریسهٔ لامپ", PenKind.ELITE_BULB_STRING, 0xFFFFC107),
-        Spec("marble_vein", "رگهٔ مرمر", PenKind.ELITE_MARBLE_VEIN, 0xFF455A64),
-        Spec("knit_yarn", "کاموای بافتنی", PenKind.ELITE_KNIT_YARN, 0xFFE57373),
-        Spec("blueprint", "نقشهٔ فنی", PenKind.ELITE_BLUEPRINT, 0xFF4FC3F7),
-        Spec("wax_drip", "موم داغ", PenKind.ELITE_WAX_DRIP, 0xFFC62828),
-        Spec("graffiti_drip", "اسپری گرافیتی", PenKind.ELITE_GRAFFITI_DRIP, 0xFFFF1744)
+        Spec("impasto", AppLang.t("رنگ روغن ضخیم", "Thick oil paint"), PenKind.ELITE_IMPASTO, 0xFFD84315),
+        Spec("stained_glass", AppLang.t("شیشهٔ رنگی ویترای", "Stained glass"), PenKind.ELITE_STAINED_GLASS, 0xFF1E88E5),
+        Spec("torn_paper", AppLang.t("کاغذ پاره", "Torn paper"), PenKind.ELITE_TORN_PAPER, 0xFFF3E5C8),
+        Spec("feather_quill", AppLang.t("پَر طبیعی", "Natural feather"), PenKind.ELITE_FEATHER_QUILL, 0xFF8E6BBF),
+        Spec("bulb_string", AppLang.t("ریسهٔ لامپ", "Light bulb string"), PenKind.ELITE_BULB_STRING, 0xFFFFC107),
+        Spec("marble_vein", AppLang.t("رگهٔ مرمر", "Marble vein"), PenKind.ELITE_MARBLE_VEIN, 0xFF455A64),
+        Spec("knit_yarn", AppLang.t("کاموای بافتنی", "Knitting yarn"), PenKind.ELITE_KNIT_YARN, 0xFFE57373),
+        Spec("blueprint", AppLang.t("نقشهٔ فنی", "Technical drawing"), PenKind.ELITE_BLUEPRINT, 0xFF4FC3F7),
+        Spec("wax_drip", AppLang.t("موم داغ", "Hot wax"), PenKind.ELITE_WAX_DRIP, 0xFFC62828),
+        Spec("graffiti_drip", AppLang.t("اسپری گرافیتی", "Graffiti spray"), PenKind.ELITE_GRAFFITI_DRIP, 0xFFFF1744)
     )
 
     val kinds: Set<PenKind> = specs.map { it.kind }.toSet()
@@ -54,7 +54,7 @@ object FreeDesignPensElite {
     val pens: List<DesignPen> = specs.flatMap {
         listOf(
             DesignPen("elite_${it.key}", it.title, it.kind, it.color.toInt()),
-            DesignPen("anim_elite_${it.key}", "متحرک: ${it.title}", it.kind, it.color.toInt())
+            DesignPen("anim_elite_${it.key}", AppLang.t("متحرک: ${it.title}", "Animated: ${it.title}"), it.kind, it.color.toInt())
         )
     }
 

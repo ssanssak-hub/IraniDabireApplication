@@ -103,7 +103,7 @@ object WelcomeScripts {
     fun labelOf(line: WelcomeCustomLine): String {
         val lang = LanguageCatalog.byId(line.langId)
         val sc = byKey(line.scriptKey)
-        val l = lang?.fa ?: "زبان دلخواه"
+        val l = lang?.fa ?: AppLang.t("زبان دلخواه", "Custom language")
         return if (sc != null) "$l · ${sc.title}" else l
     }
 }
@@ -157,7 +157,7 @@ object WelcomeCustomLineDialog {
                 textSize = sizeSp
                 setTextColor(color)
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                textDirection = View.TEXT_DIRECTION_RTL
+                textDirection = AppLang.textDirection
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 setLineSpacing(0f, 1.2f)
             }
@@ -165,12 +165,12 @@ object WelcomeCustomLineDialog {
         fun add(v: View, topDp: Int = 8) =
             col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(activity, topDp) })
 
-        add(label("زبان را از فهرست زبان‌های فرهنگ واژگان و خط را از فهرست خط‌های «تبدیل متن به دبیره‌های باستانی» انتخاب کنید؛ " +
-            "سپس متن خوش‌آمدگویی را خودتان بنویسید. متن با فونت پیش‌فرض برنامه نمایش داده می‌شود.",
+        add(label(AppLang.t("زبان را از فهرست زبان‌های فرهنگ واژگان و خط را از فهرست خط‌های «تبدیل متن به دبیره‌های باستانی» انتخاب کنید؛ ", "Choose the language from the dictionary's language list and the script from the script list of “Convert text to ancient scripts”; ") +
+            AppLang.t("سپس متن خوش‌آمدگویی را خودتان بنویسید. متن با فونت پیش‌فرض برنامه نمایش داده می‌شود.", "then write the welcome text yourself. The text is shown with the app's default font."),
             color = secondary, sizeSp = 11.5f), 4)
 
         // ----- زبان -----
-        add(label("زبان", bold = true, color = primary))
+        add(label(AppLang.t("زبان", "Language"), bold = true, color = primary))
         val spLang = Spinner(activity)
         spLang.adapter = ArrayAdapter(
             activity, android.R.layout.simple_spinner_dropdown_item,
@@ -179,7 +179,7 @@ object WelcomeCustomLineDialog {
         add(spLang, 2)
 
         // ----- خط -----
-        add(label("خط", bold = true, color = primary))
+        add(label(AppLang.t("خط", "Script"), bold = true, color = primary))
         val spScript = Spinner(activity)
         spScript.adapter = ArrayAdapter(
             activity, android.R.layout.simple_spinner_dropdown_item,
@@ -190,7 +190,7 @@ object WelcomeCustomLineDialog {
         add(scriptHint, 2)
 
         // ----- نام و متن -----
-        add(label("نام در این خط (جای {name}؛ خالی = نام فارسیِ تنظیمات)"))
+        add(label(AppLang.t("نام در این خط (جای {name}؛ خالی = نام فارسیِ تنظیمات)", "Name in this script (in place of {name}; empty = the Persian name from settings)")))
         val etName = EditText(activity).apply {
             setSingleLine(true)
             textSize = 16f
@@ -200,13 +200,13 @@ object WelcomeCustomLineDialog {
         }
         add(etName, 2)
 
-        add(label("متن خوش‌آمدگویی"))
+        add(label(AppLang.t("متن خوش‌آمدگویی", "Welcome text")))
         val etText = EditText(activity).apply {
             textSize = 16f
             typeface = dabireTf
             setTextColor(textColor)
             setHintTextColor(ui.withAlpha(textColor, 90))
-            hint = "متن را بنویسید…"
+            hint = AppLang.t("متن را بنویسید…", "Write the text…")
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2
@@ -224,11 +224,11 @@ object WelcomeCustomLineDialog {
             etText.requestFocus()
         }
         val b1 = Button(activity).apply {
-            text = "درج نام"; isAllCaps = false; textSize = 11.5f
+            text = AppLang.t("درج نام", "Insert name"); isAllCaps = false; textSize = 11.5f
             setOnClickListener { insertAtCursor(WelcomeSettings.TOKEN_NAME) }
         }
         val b2 = Button(activity).apply {
-            text = "درج ایموجی"; isAllCaps = false; textSize = 11.5f
+            text = AppLang.t("درج ایموجی", "Insert emoji"); isAllCaps = false; textSize = 11.5f
             setOnClickListener { insertAtCursor(WelcomeSettings.TOKEN_EMOJI) }
         }
         val tokRow = LinearLayout(activity).apply {
@@ -240,14 +240,14 @@ object WelcomeCustomLineDialog {
 
         // تبدیل خودکار (فقط برای خط‌هایی که مبدل برنامه دارند)
         val btnConvert = Button(activity).apply {
-            text = "تبدیل متن فارسی/لاتینِ نوشته‌شده به این خط"
+            text = AppLang.t("تبدیل متن فارسی/لاتینِ نوشته‌شده به این خط", "Convert the written Persian/Latin text to this script")
             isAllCaps = false
             textSize = 12f
         }
         add(btnConvert, 4)
         val convertHint = label(
-            "اگر متن را فارسی یا با آوانویسی لاتین نوشته‌اید، این دکمه آن را به خط انتخاب‌شده برمی‌گرداند " +
-                "(تبدیل تقریبی و نمایشی است؛ نتیجه را بخوانید و در صورت نیاز ویرایش کنید).",
+            AppLang.t("اگر متن را فارسی یا با آوانویسی لاتین نوشته‌اید، این دکمه آن را به خط انتخاب‌شده برمی‌گرداند ", "If you wrote the text in Persian or Latin transliteration, this button converts it to the chosen script ") +
+                AppLang.t("(تبدیل تقریبی و نمایشی است؛ نتیجه را بخوانید و در صورت نیاز ویرایش کنید).", "(the conversion is approximate and for display; read the result and edit it if needed)."),
             color = secondary, sizeSp = 11.5f
         )
         add(convertHint, 2)
@@ -261,26 +261,26 @@ object WelcomeCustomLineDialog {
             addView(btnPhoneKb, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(activity, 4) })
         }
         add(kbRow, 10)
-        add(label("برای نوشتن می‌توانید از کیبورد اختصاصی اپلیکیشن (با دبیره‌های باستانی) یا کیبورد گوشی استفاده کنید.",
+        add(label(AppLang.t("برای نوشتن می‌توانید از کیبورد اختصاصی اپلیکیشن (با دبیره‌های باستانی) یا کیبورد گوشی استفاده کنید.", "To write you can use the app's dedicated keyboard (with ancient scripts) or the phone keyboard."),
             color = secondary, sizeSp = 11.5f), 2)
 
         // ----- افکت و فعال بودن -----
         val swFx = SwitchMaterial(activity).apply {
-            text = "افکت تصادفی روی این جمله"
+            text = AppLang.t("افکت تصادفی روی این جمله", "Random effect on this sentence")
             textSize = 13f
             setTextColor(textColor)
             isChecked = initial?.fx ?: true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            textDirection = View.TEXT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
+            textDirection = AppLang.textDirection
         }
         add(swFx, 10)
         val swOn = SwitchMaterial(activity).apply {
-            text = "نمایش این خط در پیام خوش‌آمدگویی"
+            text = AppLang.t("نمایش این خط در پیام خوش‌آمدگویی", "Show this line in the welcome message")
             textSize = 13f
             setTextColor(textColor)
             isChecked = initial?.enabled ?: true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            textDirection = View.TEXT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
+            textDirection = AppLang.textDirection
         }
         add(swOn, 2)
 
@@ -294,8 +294,8 @@ object WelcomeCustomLineDialog {
 
         var appKeyboardOn = false
         fun refreshKbButtons() {
-            btnAppKb.text = (if (appKeyboardOn) "✓ " else "") + "کیبورد اپلیکیشن"
-            btnPhoneKb.text = (if (!appKeyboardOn) "✓ " else "") + "کیبورد گوشی"
+            btnAppKb.text = (if (appKeyboardOn) "✓ " else "") + AppLang.t("کیبورد اپلیکیشن", "App keyboard")
+            btnPhoneKb.text = (if (!appKeyboardOn) "✓ " else "") + AppLang.t("کیبورد گوشی", "Phone keyboard")
         }
         refreshKbButtons()
         btnAppKb.setOnClickListener {
@@ -330,7 +330,7 @@ object WelcomeCustomLineDialog {
             etName.textDirection = dir
             btnConvert.visibility = if (sc.ancient != null) View.VISIBLE else View.GONE
             convertHint.visibility = btnConvert.visibility
-            scriptHint.text = if (sc.rtl) "جهت نوشتن: از راست به چپ" else "جهت نوشتن: از چپ به راست"
+            scriptHint.text = if (sc.rtl) AppLang.t("جهت نوشتن: از راست به چپ", "Writing direction: right to left") else AppLang.t("جهت نوشتن: از چپ به راست", "Writing direction: left to right")
             attach.preferScript(sc.title)
         }
 
@@ -366,7 +366,7 @@ object WelcomeCustomLineDialog {
             val anc = selectedScript()?.ancient ?: return@setOnClickListener
             val src = etText.text.toString()
             if (src.isBlank()) {
-                Toast.makeText(activity, "ابتدا متن را بنویسید.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("ابتدا متن را بنویسید.", "First write the text."), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             etText.setText(WelcomeScripts.convertKeepingTokens(src, anc))
@@ -374,17 +374,17 @@ object WelcomeCustomLineDialog {
         }
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle(if (initial == null) "افزودن خط دلخواه" else "ویرایش خط دلخواه")
+            .setTitle(if (initial == null) AppLang.t("افزودن خط دلخواه", "Add a custom line") else AppLang.t("ویرایش خط دلخواه", "Edit custom line"))
             .setView(root)
-            .setPositiveButton("ذخیره", null)
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
 
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val text = etText.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
                 if (text.isBlank()) {
-                    etText.error = "متن خوش‌آمدگویی را بنویسید"
+                    etText.error = AppLang.t("متن خوش‌آمدگویی را بنویسید", "Write the welcome text")
                     etText.requestFocus()
                     return@setOnClickListener
                 }

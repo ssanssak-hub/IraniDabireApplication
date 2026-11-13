@@ -25,14 +25,14 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            android:contentDescription="بازگشت"
+            android:contentDescription="@string/free_design_btn_back_free"
             android:tint="?attr/appToolbarText" />
 
         <TextView
             android:id="@+id/freeDesignTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="طراحی آزاد"
+            android:text="@string/free_design_free_design_title"
             android:maxLines="1"
             android:ellipsize="end"
             android:textColor="?attr/appToolbarText"
@@ -47,7 +47,7 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="واگرد"
+            android:contentDescription="@string/free_design_btn_top_undo"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -55,7 +55,7 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="بازگرد"
+            android:contentDescription="@string/free_design_btn_top_redo"
             android:tint="?attr/appToolbarText" />
 
         <!-- Spacer برای پرکردن فضای میانی -->
@@ -72,7 +72,7 @@
             android:visibility="gone"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_send"
-            android:contentDescription="ارسال دست‌خط به واژه با دست‌خط"
+            android:contentDescription="@string/free_design_btn_send_handwriting"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -81,7 +81,7 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_view"
-            android:contentDescription="نمایش یا مخفی کردن ابزارهای طراحی"
+            android:contentDescription="@string/free_design_btn_toggle_free_design_controls"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -90,7 +90,7 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_edit"
-            android:contentDescription="تنظیمات قلم متحرک"
+            android:contentDescription="@string/free_design_btn_animated_pen_settings"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -99,7 +99,7 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_more"
-            android:contentDescription="گزینه‌های بیشتر"
+            android:contentDescription="@string/free_design_btn_more"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -108,7 +108,7 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_agenda"
-            android:contentDescription="طراحی‌های ذخیره‌شده"
+            android:contentDescription="@string/free_design_btn_gallery"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -117,7 +117,7 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_share"
-            android:contentDescription="اشتراک"
+            android:contentDescription="@string/free_design_btn_share"
             android:tint="?attr/appToolbarText" />
 
         <ImageButton
@@ -126,7 +126,7 @@
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_print"
-            android:contentDescription="چاپ"
+            android:contentDescription="@string/free_design_btn_print_design"
             android:tint="?attr/appToolbarText" />
     </LinearLayout>
 
@@ -185,11 +185,11 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="خط: ..."
+                android:text="@string/free_design_free_kb_info"
                 android:textColor="?attr/appText"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                android:textDirection="rtl" />
+                android:textDirection="locale" />
 
             <Button
                 android:id="@+id/freeKbClear"
@@ -197,7 +197,7 @@
                 android:layout_height="34dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:text="پاک‌کردن همه"
+                android:text="@string/free_design_free_kb_clear"
                 android:textSize="11sp"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent"
@@ -209,7 +209,7 @@
                 android:layout_height="34dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:text="بستن کیبورد"
+                android:text="@string/free_design_free_kb_done"
                 android:textSize="11sp"
                 android:textColor="?attr/appOnAccent"
                 android:backgroundTint="?attr/appAccent" />
@@ -232,7 +232,7 @@
             android:textIsSelectable="true"
             android:inputType="textMultiLine|textNoSuggestions"
             android:importantForAutofill="no"
-            android:hint="با کیبورد اپلیکیشن بنویسید..." />
+            android:hint="@string/free_design_free_kb_input" />
 
         <com.example.persianfontkeyboard.NestedKeyboardScrollView
             android:id="@+id/freeKbScroll"

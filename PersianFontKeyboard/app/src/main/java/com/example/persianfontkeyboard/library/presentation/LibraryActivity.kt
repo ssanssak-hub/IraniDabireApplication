@@ -29,6 +29,11 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class LibraryActivity : ComponentActivity() {
 
+    // زبان و جهت انتخاب‌شدهٔ برنامه (فارسی/English) برای این صفحه هم اعمال شود
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.example.persianfontkeyboard.AppLang.wrap(newBase))
+    }
+
     private val viewModel: LibraryViewModel by viewModels()
 
     // انتخاب PDF با Storage Access Framework؛ بعد از انتخاب، فایل داخل حافظهٔ خصوصی کپی می‌شود

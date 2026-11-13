@@ -19,6 +19,7 @@ import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** اسپن فونت: بخشی از متن را با فونتِ داده‌شده (فونت پیش‌فرض اپلیکیشن) نشان می‌دهد. */
 class AppFontSpan(private val tf: Typeface) : android.text.style.MetricAffectingSpan() {
@@ -60,7 +61,7 @@ object HandwritingUi {
         ctx: Context,
         shape: HandwritingShape,
         heightDp: Int = 110,
-        title: String = "✍ دست‌خط",
+        title: String = AppLang.t("✍ دست‌خط", "✍ Handwriting"),
         caption: String = ""
     ): View {
         val box = LinearLayout(ctx).apply {
@@ -193,8 +194,8 @@ object HandwritingUi {
         }
 
         val places = ArrayList<CheckBox>()
-        head("نمایش دست‌خط (اگر واژه دست‌خط داشت)")
-        check("نمایش دست‌خط در بخش‌های برنامه", HandwritingSettings.masterEnabled(act)) { v ->
+        head(AppLang.t("نمایش دست‌خط (اگر واژه دست‌خط داشت)", "Show handwriting (if the word has one)"))
+        check(AppLang.t("نمایش دست‌خط در بخش‌های برنامه", "Show handwriting in app sections"), HandwritingSettings.masterEnabled(act)) { v ->
             HandwritingSettings.setMaster(act, v)
             for (p in places) p.isEnabled = v
         }
@@ -206,25 +207,25 @@ object HandwritingUi {
             }
             places.add(cb)
         }
-        check("رنگ اصلی قلم (به‌جای رنگ تم برنامه)", HandwritingSettings.originalColors(act)) {
+        check(AppLang.t("رنگ اصلی قلم (به‌جای رنگ تم برنامه)", "Main pen color (instead of the app theme color)"), HandwritingSettings.originalColors(act)) {
             HandwritingSettings.setOriginalColors(act, it)
         }
-        check("اگر دست‌خط محلی نبود، از دست‌خط‌های تأییدشدهٔ آنلاین بگیر", HandwritingSettings.cloudLookup(act)) {
+        check(AppLang.t("اگر دست‌خط محلی نبود، از دست‌خط‌های تأییدشدهٔ آنلاین بگیر", "If there's no local handwriting, take it from approved online handwritings"), HandwritingSettings.cloudLookup(act)) {
             HandwritingSettings.setCloudLookup(act, it)
         }
 
-        head("اجازه‌ها")
-        check("دریافت دست‌خط از طراحی آزاد", HandwritingSettings.allowFreeDesign(act)) {
+        head(AppLang.t("اجازه‌ها", "Permissions"))
+        check(AppLang.t("دریافت دست‌خط از طراحی آزاد", "Take handwriting from Free Design"), HandwritingSettings.allowFreeDesign(act)) {
             HandwritingSettings.setAllowFreeDesign(act, it)
         }
-        check("ارسال دست‌خط به دیکشنری (ثبت در دیکشنری و فایربیس)", HandwritingSettings.allowSendToDictionary(act)) {
+        check(AppLang.t("ارسال دست‌خط به دیکشنری (ثبت در دیکشنری و فایربیس)", "Send handwriting to the dictionary (record in the dictionary and Firebase)"), HandwritingSettings.allowSendToDictionary(act)) {
             HandwritingSettings.setAllowSendToDictionary(act, it)
         }
 
         AlertDialog.Builder(act)
-            .setTitle("تنظیمات واژه با دست‌خط")
+            .setTitle(AppLang.t("تنظیمات واژه با دست‌خط", "Word handwriting settings"))
             .setView(ScrollView(act).apply { addView(col) })
-            .setPositiveButton("بستن", null)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
 }

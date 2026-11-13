@@ -12,8 +12,8 @@
         android:layout_height="wrap_content"
         android:textColor="?attr/appSecondaryText"
         android:textSize="10sp"
-        android:textDirection="rtl"
-        android:text="با لمس هر واژه، آن در کادر ورودی درج می‌شود. نگه‌داشتن انگشت روی واژه، شکل دبیره را کپی می‌کند. املای دبیره‌های ابجدی ساده‌شده و نمایشی است."/>
+        android:textDirection="locale"
+        android:text="@string/dialog_common_words_words_hint"/>
 
     <EditText
         android:id="@+id/wordsSearch"
@@ -21,7 +21,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:background="?attr/appBackground"
-        android:hint="جستجو (آوانویسی، واج‌نویسی، معنی یا واژهٔ دبیره)"
+        android:hint="@string/dialog_common_words_words_search"
         android:inputType="text"
         android:maxLines="1"
         android:padding="8dp"
@@ -42,7 +42,7 @@
             android:layout_weight="1"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="☆ فقط علاقه‌مندی‌ها"
+            android:text="@string/dialog_common_words_btn_words_favorites"
             android:textColor="?attr/appOnAccent"
             android:backgroundTint="?attr/appAccent"/>
 
@@ -54,7 +54,7 @@
             android:layout_marginStart="5dp"
             android:minHeight="0dp"
             android:textSize="11sp"
-            android:text="آزمون واژگان"
+            android:text="@string/dialog_common_words_btn_words_quiz"
             android:textColor="#FFFFFF"
             android:backgroundTint="#2E7D32"/>
     </LinearLayout>
@@ -65,7 +65,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:minHeight="0dp"
-        android:text="جدول ۱۰۰ واژه در چهار دبیره (آوانویسی و واج‌نویسی)"
+        android:text="@string/dialog_common_words_btn_words_four_scripts"
         android:textColor="#FFFFFF"
         android:textSize="11sp"
         android:backgroundTint="#6A1B9A"
@@ -84,7 +84,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="آوانویسی"
+            android:text="@string/dialog_common_words_text"
             android:textColor="?attr/appPrimary"
             android:textSize="11sp"
             android:textStyle="bold"/>
@@ -94,7 +94,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="دبیره"
+            android:text="@string/dialog_common_words_text_2"
             android:textColor="?attr/appPrimary"
             android:textSize="11sp"
             android:textStyle="bold"/>
@@ -118,7 +118,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="12dp"
-        android:text="واژه‌ای پیدا نشد"
+        android:text="@string/dialog_common_words_words_empty"
         android:textColor="?attr/appSecondaryText"
         android:textSize="12sp"
         android:visibility="gone"/>

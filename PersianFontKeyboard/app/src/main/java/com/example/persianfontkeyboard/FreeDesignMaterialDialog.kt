@@ -63,15 +63,15 @@ class FreeDesignMaterialDialog(
 
         // کلید روشن/خاموش
         root.addView(SwitchCompat(activity).apply {
-            text = "استفاده از متریال روی قلم‌ها"
+            text = AppLang.t("استفاده از متریال روی قلم‌ها", "Use material on pens")
             textSize = 15f
             setTextColor(txt())
             isChecked = enabled
             setOnCheckedChangeListener { _, on -> enabled = on; renderPreview() }
         })
         root.addView(TextView(activity).apply {
-            text = "روشن: ضربه‌های تازه با متریال انتخابی کشیده می‌شوند (قلم ثابت، متحرک و سه‌بعدی).\n" +
-                "خاموش: همان رنگ و تنظیمات فعلی قلم. ضربه‌های قبلی تغییر نمی‌کنند."
+            text = AppLang.t("روشن: ضربه‌های تازه با متریال انتخابی کشیده می‌شوند (قلم ثابت، متحرک و سه‌بعدی).\n", "On: new strokes are drawn with the chosen material (fixed, animated and 3D pens).\n") +
+                AppLang.t("خاموش: همان رنگ و تنظیمات فعلی قلم. ضربه‌های قبلی تغییر نمی‌کنند.", "Off: the pen's current color and settings. Earlier strokes don't change.")
             textSize = 11f
             setTextColor(sub())
             setPadding(0, dp(2), 0, dp(8))
@@ -83,21 +83,21 @@ class FreeDesignMaterialDialog(
         }
         root.addView(preview, LinearLayout.LayoutParams(-1, dp(96)))
 
-        root.addView(section("متریال‌های آماده"))
+        root.addView(section(AppLang.t("متریال‌های آماده", "Ready materials")))
         val builtGrid = newGrid()
         root.addView(builtGrid)
-        root.addView(section("متریال‌های من"))
+        root.addView(section(AppLang.t("متریال‌های من", "My materials")))
         userGrid = newGrid()
         root.addView(userGrid)
 
-        root.addView(section("تنظیم متریال"))
-        slider(root, "اندازهٔ بافت", 10, 400, spec.scalePct, { "${faCount(it)}٪" }) { spec = spec.copy(scalePct = it) }
-        slider(root, "چرخش بافت", 0, 359, spec.angleDeg, { "${faCount(it)}°" }) { spec = spec.copy(angleDeg = it) }
-        slider(root, "حفظ سایه‌روشن و برجستگی قلم", 0, 100, spec.shadePct, { "${faCount(it)}٪" }) { spec = spec.copy(shadePct = it) }
-        slider(root, "ترکیب با رنگ قلم", 0, 100, spec.tintPct, { "${faCount(it)}٪" }) { spec = spec.copy(tintPct = it) }
-        slider(root, "حرکت بافت (قلم متحرک و سه‌بعدی)", 0, 100, spec.scrollPct, { if (it == 0) "ثابت" else "${faCount(it)}٪" }) { spec = spec.copy(scrollPct = it) }
+        root.addView(section(AppLang.t("تنظیم متریال", "Material settings")))
+        slider(root, AppLang.t("اندازهٔ بافت", "Texture size"), 10, 400, spec.scalePct, { AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(scalePct = it) }
+        slider(root, AppLang.t("چرخش بافت", "Texture rotation"), 0, 359, spec.angleDeg, { "${faCount(it)}°" }) { spec = spec.copy(angleDeg = it) }
+        slider(root, AppLang.t("حفظ سایه‌روشن و برجستگی قلم", "Keep the pen's shading and relief"), 0, 100, spec.shadePct, { AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(shadePct = it) }
+        slider(root, AppLang.t("ترکیب با رنگ قلم", "Blend with the pen color"), 0, 100, spec.tintPct, { AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(tintPct = it) }
+        slider(root, AppLang.t("حرکت بافت (قلم متحرک و سه‌بعدی)", "Texture motion (animated and 3D pen)"), 0, 100, spec.scrollPct, { if (it == 0) AppLang.t("ثابت", "Static") else AppLang.t("${faCount(it)}٪", "${faCount(it)}%") }) { spec = spec.copy(scrollPct = it) }
         root.addView(SwitchCompat(activity).apply {
-            text = "کشیدن عکس روی هر خط (به‌جای کاشی‌وار)"
+            text = AppLang.t("کشیدن عکس روی هر خط (به‌جای کاشی‌وار)", "Stretch a photo over each line (instead of tiling)")
             textSize = 13f
             setTextColor(txt())
             isChecked = spec.stretch
@@ -105,16 +105,16 @@ class FreeDesignMaterialDialog(
         })
 
         val d = AlertDialog.Builder(activity)
-            .setTitle("متریال قلم")
+            .setTitle(AppLang.t("متریال قلم", "Pen material"))
             .setView(ScrollView(activity).apply { addView(root) })
-            .setPositiveButton("اعمال") { _, _ ->
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
                 FreeDesignMaterials.saveSettings(activity, enabled, spec)
                 canvas.materialEnabled = enabled
                 canvas.materialSpec = spec
                 onApplied()
             }
-            .setNeutralButton("تنظیم مجدد", null)
-            .setNegativeButton("انصراف", null)
+            .setNeutralButton(AppLang.t("تنظیم مجدد", "Reset"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         dialog = d
         d.showStyled()
@@ -221,7 +221,7 @@ class FreeDesignMaterialDialog(
         cells.keys.filter { !FreeDesignMaterials.isBuiltIn(it) }.forEach { cells.remove(it) }
         userGrid.removeAllViews()
         // دکمهٔ افزودن
-        val (addBox, addImg) = cell(null, "افزودن", { requestPick() }, null)
+        val (addBox, addImg) = cell(null, AppLang.t("افزودن", "Add"), { requestPick() }, null)
         addImg.setImageDrawable(FreeDesignIcons.icon(activity, FreeDesignIcons.Icon.MATERIAL, txt(), sizeDp = 28))
         addImg.scaleType = ImageView.ScaleType.CENTER
         addCell(userGrid, addBox)
@@ -250,17 +250,17 @@ class FreeDesignMaterialDialog(
     private fun userMenu(m: DesignMaterial) {
         AlertDialog.Builder(activity)
             .setTitle(m.title)
-            .setItems(arrayOf("تغییر نام", "حذف")) { _, which ->
+            .setItems(arrayOf(AppLang.t("تغییر نام", "Rename"), AppLang.t("حذف", "Delete"))) { _, which ->
                 if (which == 0) renameDialog(m) else {
                     AlertDialog.Builder(activity)
-                        .setMessage("متریال «${m.title}» حذف شود؟ ضربه‌هایی که قبلاً با آن کشیده‌اید در پروژه می‌مانند.")
-                        .setPositiveButton("حذف") { _, _ ->
+                        .setMessage(AppLang.t("متریال «${m.title}» حذف شود؟ ضربه‌هایی که قبلاً با آن کشیده‌اید در پروژه می‌مانند.", "Delete the material “${m.title}”? Strokes you drew with it stay in the project."))
+                        .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                             FreeDesignMaterials.delete(activity, m.id)
                             if (spec.id == m.id) spec = spec.copy(id = "m_gold")
                             rebuildUserGrid()
                             renderPreview()
                         }
-                        .setNegativeButton("انصراف", null)
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                         .showStyled()
                 }
             }
@@ -270,13 +270,13 @@ class FreeDesignMaterialDialog(
     private fun renameDialog(m: DesignMaterial) {
         val et = android.widget.EditText(activity).apply { setText(m.title); setSelection(text.length) }
         AlertDialog.Builder(activity)
-            .setTitle("نام متریال")
+            .setTitle(AppLang.t("نام متریال", "Material name"))
             .setView(et)
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 FreeDesignMaterials.rename(activity, m.id, et.text.toString())
                 rebuildUserGrid()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -308,10 +308,10 @@ class FreeDesignMaterialDialog(
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 if (count == 0) {
-                    Toast.makeText(activity, "خواندن عکس ممکن نشد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, AppLang.t("خواندن عکس ممکن نشد", "Reading the photo wasn't possible"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
-                Toast.makeText(activity, "${faCount(count)} متریال اضافه شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppLang.t("${faCount(count)} متریال اضافه شد", "${faCount(count)} materials were added"), Toast.LENGTH_SHORT).show()
                 if (dialog?.isShowing == true) {
                     last?.let { spec = spec.copy(id = it.id); enabled = true }
                     rebuildUserGrid()

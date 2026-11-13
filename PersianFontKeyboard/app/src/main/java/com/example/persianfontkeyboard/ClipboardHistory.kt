@@ -132,11 +132,11 @@ object ClipboardHistory {
             val items = sorted(context)
             if (items.isEmpty()) {
                 list.addView(TextView(context).apply {
-                    text = "تاریخچه خالی است. هر متنی را که در برنامه کپی یا برش کنید اینجا می‌آید."
+                    text = AppLang.t("تاریخچه خالی است. هر متنی را که در برنامه کپی یا برش کنید اینجا می‌آید.", "The history is empty. Any text you copy or cut in the app appears here.")
                     setTextColor(textColor)
                     textSize = 13f
                     gravity = Gravity.CENTER
-                    textDirection = View.TEXT_DIRECTION_RTL
+                    textDirection = AppLang.textDirection
                     setPadding(dp(12), dp(24), dp(12), dp(24))
                 })
                 return
@@ -169,7 +169,7 @@ object ClipboardHistory {
                         alpha = if (item.pinned) 1f else 0.45f
                         textSize = 17f
                         gravity = Gravity.CENTER
-                        contentDescription = if (item.pinned) "برداشتن سنجاق" else "سنجاق کردن"
+                        contentDescription = if (item.pinned) AppLang.t("برداشتن سنجاق", "Unpin") else AppLang.t("سنجاق کردن", "Pin")
                         setOnClickListener { togglePin(context, item.text); rebuild() }
                     },
                     LinearLayout.LayoutParams(dp(40), dp(40))
@@ -182,7 +182,7 @@ object ClipboardHistory {
                         textSize = 16f
                         setTypeface(Typeface.DEFAULT_BOLD)
                         gravity = Gravity.CENTER
-                        contentDescription = "حذف"
+                        contentDescription = AppLang.t("حذف", "Delete")
                         setOnClickListener { remove(context, item.text); rebuild() }
                     },
                     LinearLayout.LayoutParams(dp(40), dp(40))
@@ -198,12 +198,12 @@ object ClipboardHistory {
         rebuild()
 
         dialog = AlertDialog.Builder(context)
-            .setTitle("تاریخچهٔ کلیپ‌بورد")
+            .setTitle(AppLang.t("تاریخچهٔ کلیپ‌بورد", "Clipboard history"))
             .setView(scroll)
-            .setPositiveButton("بستن", null)
-            .setNeutralButton("پاک کردن همه") { _, _ ->
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .setNeutralButton(AppLang.t("پاک کردن همه", "Clear all")) { _, _ ->
                 clearUnpinned(context)
-                Toast.makeText(context, "پاک شد (سنجاق‌شده‌ها می‌مانند)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppLang.t("پاک شد (سنجاق‌شده‌ها می‌مانند)", "Cleared (pinned items stay)"), Toast.LENGTH_SHORT).show()
             }
             .show()
     }

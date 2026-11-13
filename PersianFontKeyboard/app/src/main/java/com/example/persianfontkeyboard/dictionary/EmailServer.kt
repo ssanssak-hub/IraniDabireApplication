@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * سرور ایمیل اختصاصی روی Vercel.
@@ -62,7 +63,7 @@ object EmailServer {
                     setRequestProperty("Authorization", "Bearer $idToken")
                 }
             } catch (e: java.io.IOException) {
-                throw ServerException(0, "سرور در دسترس نیست.")
+                throw ServerException(0, AppLang.t("سرور در دسترس نیست.", "The server isn't reachable."))
             }
             try {
                 try {
@@ -72,13 +73,13 @@ object EmailServer {
                     val err = (conn.errorStream ?: conn.inputStream)
                         ?.bufferedReader()?.use(BufferedReader::readText)
                     val msg = try {
-                        JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+                        JSONObject(err ?: "").optString("error").ifBlank { AppLang.t("خطای سرور (کد $code)", "Server error (code $code)") }
                     } catch (_: Exception) {
-                        "خطای سرور (کد $code)"
+                        AppLang.t("خطای سرور (کد $code)", "Server error (code $code)")
                     }
                     throw ServerException(code, msg)
                 } catch (e: java.io.IOException) {
-                    throw ServerException(0, "سرور در دسترس نیست.")
+                    throw ServerException(0, AppLang.t("سرور در دسترس نیست.", "The server isn't reachable."))
                 }
             } finally {
                 conn.disconnect()
@@ -106,9 +107,9 @@ object EmailServer {
                 val err = (conn.errorStream ?: conn.inputStream)
                     ?.bufferedReader()?.use(BufferedReader::readText)
                 val msg = try {
-                    JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+                    JSONObject(err ?: "").optString("error").ifBlank { AppLang.t("خطای سرور (کد $code)", "Server error (code $code)") }
                 } catch (_: Exception) {
-                    "خطای سرور (کد $code)"
+                    AppLang.t("خطای سرور (کد $code)", "Server error (code $code)")
                 }
                 throw IllegalStateException(msg)
             } finally {

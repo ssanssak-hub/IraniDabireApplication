@@ -27,26 +27,26 @@ import kotlin.random.Random
 object FreeDesignBackgroundPresetsArt {
 
     val presets: List<FreeDesignBackgroundPresets.Preset> = listOf(
-        FreeDesignBackgroundPresets.Preset("sketchbook", "دفتر اسکچ"),
-        FreeDesignBackgroundPresets.Preset("canvas_linen", "بوم نقاشی"),
-        FreeDesignBackgroundPresets.Preset("watercolor_paper", "کاغذ آبرنگ"),
-        FreeDesignBackgroundPresets.Preset("paint_palette", "پالت نقاشی"),
-        FreeDesignBackgroundPresets.Preset("paint_splatter", "پاشش رنگ"),
-        FreeDesignBackgroundPresets.Preset("brush_strokes", "ضربه‌های قلم‌مو"),
-        FreeDesignBackgroundPresets.Preset("pencil_hatching", "سایه‌زنی مداد"),
-        FreeDesignBackgroundPresets.Preset("charcoal_smudge", "طراحی با زغال"),
-        FreeDesignBackgroundPresets.Preset("ink_wash", "مرکب و آب"),
-        FreeDesignBackgroundPresets.Preset("artist_studio", "کارگاه نقاشی"),
-        FreeDesignBackgroundPresets.Preset("color_wheel", "چرخ رنگ"),
-        FreeDesignBackgroundPresets.Preset("paint_chips", "نمونه‌رنگ‌ها"),
-        FreeDesignBackgroundPresets.Preset("perspective_grid", "شبکهٔ پرسپکتیو"),
-        FreeDesignBackgroundPresets.Preset("golden_spiral", "نسبت طلایی"),
-        FreeDesignBackgroundPresets.Preset("vellum_compass", "کاغذ کالک و پرگار"),
-        FreeDesignBackgroundPresets.Preset("chalk_pastel", "پاستل گچی"),
-        FreeDesignBackgroundPresets.Preset("crayon_scribble", "مداد شمعی"),
-        FreeDesignBackgroundPresets.Preset("pen_doodles", "دودل با قلم"),
-        FreeDesignBackgroundPresets.Preset("mandala_sketch", "ماندالای خطی"),
-        FreeDesignBackgroundPresets.Preset("colored_pencils", "مدادرنگی‌ها")
+        FreeDesignBackgroundPresets.Preset("sketchbook", AppLang.t("دفتر اسکچ", "Sketchbook")),
+        FreeDesignBackgroundPresets.Preset("canvas_linen", AppLang.t("بوم نقاشی", "Canvas")),
+        FreeDesignBackgroundPresets.Preset("watercolor_paper", AppLang.t("کاغذ آبرنگ", "Watercolor paper")),
+        FreeDesignBackgroundPresets.Preset("paint_palette", AppLang.t("پالت نقاشی", "Paint palette")),
+        FreeDesignBackgroundPresets.Preset("paint_splatter", AppLang.t("پاشش رنگ", "Paint splatter")),
+        FreeDesignBackgroundPresets.Preset("brush_strokes", AppLang.t("ضربه‌های قلم‌مو", "Brush strokes")),
+        FreeDesignBackgroundPresets.Preset("pencil_hatching", AppLang.t("سایه‌زنی مداد", "Pencil shading")),
+        FreeDesignBackgroundPresets.Preset("charcoal_smudge", AppLang.t("طراحی با زغال", "Charcoal drawing")),
+        FreeDesignBackgroundPresets.Preset("ink_wash", AppLang.t("مرکب و آب", "Ink and water")),
+        FreeDesignBackgroundPresets.Preset("artist_studio", AppLang.t("کارگاه نقاشی", "Art studio")),
+        FreeDesignBackgroundPresets.Preset("color_wheel", AppLang.t("چرخ رنگ", "Color wheel")),
+        FreeDesignBackgroundPresets.Preset("paint_chips", AppLang.t("نمونه‌رنگ‌ها", "Color swatches")),
+        FreeDesignBackgroundPresets.Preset("perspective_grid", AppLang.t("شبکهٔ پرسپکتیو", "Perspective grid")),
+        FreeDesignBackgroundPresets.Preset("golden_spiral", AppLang.t("نسبت طلایی", "Golden ratio")),
+        FreeDesignBackgroundPresets.Preset("vellum_compass", AppLang.t("کاغذ کالک و پرگار", "Tracing paper and compass")),
+        FreeDesignBackgroundPresets.Preset("chalk_pastel", AppLang.t("پاستل گچی", "Chalk pastel")),
+        FreeDesignBackgroundPresets.Preset("crayon_scribble", AppLang.t("مداد شمعی", "Wax crayon")),
+        FreeDesignBackgroundPresets.Preset("pen_doodles", AppLang.t("دودل با قلم", "Pen doodle")),
+        FreeDesignBackgroundPresets.Preset("mandala_sketch", AppLang.t("ماندالای خطی", "Line mandala")),
+        FreeDesignBackgroundPresets.Preset("colored_pencils", AppLang.t("مدادرنگی‌ها", "Colored pencils"))
     )
 
     fun draw(c: Canvas, w: Int, h: Int, id: String, a: Int): Boolean {

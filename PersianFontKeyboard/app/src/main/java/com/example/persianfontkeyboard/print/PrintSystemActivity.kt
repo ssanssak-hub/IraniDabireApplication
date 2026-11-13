@@ -53,6 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «سامانه چاپگری»: چاپ تک‌بعدی (بارکد/برچسب)، دوبعدی (PDF/عکس/متن/QR/صفحهٔ تست) و سه‌بعدی (STL).
@@ -122,7 +123,7 @@ class PrintSystemActivity : AppCompatActivity() {
     private val pickBatch = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l ->
         if (!l.isNullOrEmpty()) {
             for (u in l) { persist(u); batchUris.add(u) }
-            batchLabel?.text = "${batchUris.size} فایل در فهرست دسته‌ای"
+            batchLabel?.text = AppLang.t("${batchUris.size} فایل در فهرست دسته‌ای", "${batchUris.size} files in the batch list")
         }
     }
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -143,7 +144,7 @@ class PrintSystemActivity : AppCompatActivity() {
             pdfUri = u
             source2d = Source2D.PDF
             previewKey = ""
-            srcLabel?.text = "فایل: ${FontManager.queryDisplayName(this, u) ?: u.lastPathSegment}"
+            srcLabel?.text = AppLang.t("فایل: ${FontManager.queryDisplayName(this, u) ?: u.lastPathSegment}", "File: ${FontManager.queryDisplayName(this, u) ?: u.lastPathSegment}")
             sheetIndex = 0
             scheduleRefresh()
         }
@@ -154,7 +155,7 @@ class PrintSystemActivity : AppCompatActivity() {
             imageUris = l
             source2d = Source2D.IMAGE
             previewKey = ""
-            srcLabel?.text = "${l.size} عکس انتخاب شد"
+            srcLabel?.text = AppLang.t("${l.size} عکس انتخاب شد", "${l.size} photos selected")
             sheetIndex = 0
             scheduleRefresh()
         }
@@ -295,7 +296,7 @@ class PrintSystemActivity : AppCompatActivity() {
         bar.addView(ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setBackgroundResource(android.R.color.transparent)
-            contentDescription = "بازگشت"
+            contentDescription = AppLang.t("بازگشت", "Back")
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(34), dp(34)))
         bar.addView(ImageView(this).apply {
@@ -303,7 +304,7 @@ class PrintSystemActivity : AppCompatActivity() {
             setColorFilter(col(R.attr.appToolbarText))
         }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(6) })
         bar.addView(TextView(this).apply {
-            text = "سامانه چاپگری"
+            text = AppLang.t("سامانه چاپگری", "Printing system")
             setTextColor(col(R.attr.appToolbarText))
             textSize = 14f
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -315,9 +316,9 @@ class PrintSystemActivity : AppCompatActivity() {
             backgroundTintList = ColorStateList.valueOf(col(R.attr.appPrimary))
             setOnClickListener { f() }
         }
-        bar.addView(small("پریست‌ها") { showPresets() }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(3) })
-        bar.addView(small("تاریخچه") { showHistory() }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(3) })
-        bar.addView(small("بازنشانی") { confirmReset() }, LinearLayout.LayoutParams(-2, dp(34)))
+        bar.addView(small(AppLang.t("پریست‌ها", "Presets")) { showPresets() }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(3) })
+        bar.addView(small(AppLang.t("تاریخچه", "History")) { showHistory() }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(3) })
+        bar.addView(small(AppLang.t("بازنشانی", "Reset")) { confirmReset() }, LinearLayout.LayoutParams(-2, dp(34)))
         return bar
     }
 
@@ -327,9 +328,9 @@ class PrintSystemActivity : AppCompatActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(4))
         }
         val items = listOf(
-            Triple(PrintKind.D1, "تک‌بعدی", R.drawable.ic_print_1d),
-            Triple(PrintKind.D2, "دوبعدی", R.drawable.ic_print_2d),
-            Triple(PrintKind.D3, "سه‌بعدی", R.drawable.ic_print_3d)
+            Triple(PrintKind.D1, AppLang.t("تک‌بعدی", "1D"), R.drawable.ic_print_1d),
+            Triple(PrintKind.D2, AppLang.t("دوبعدی", "2D"), R.drawable.ic_print_2d),
+            Triple(PrintKind.D3, AppLang.t("سه‌بعدی", "3D"), R.drawable.ic_print_3d)
         )
         val list = ArrayList<Button>()
         for (t in items) {
@@ -360,13 +361,13 @@ class PrintSystemActivity : AppCompatActivity() {
         val pb = accentBtn("", col(R.attr.appPrimary)) { showProfiles() }
         profileBtn = pb
         row.addView(pb, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(4) })
-        row.addView(accentBtn("صف چاپ و وضعیت", col(R.attr.appPrimary)) { PrintJobTracker.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(accentBtn(AppLang.t("صف چاپ و وضعیت", "Print queue and status"), col(R.attr.appPrimary)) { PrintJobTracker.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
         updateProfileLabel()
         val col2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col2.addView(row)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(2), dp(8), dp(2)) }
-        row2.addView(accentBtn("چاپ دوبارهٔ آخرین کار", col(R.attr.appPrimary)) { reprintLast() }, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(4) })
-        row2.addView(accentBtn("گزارش خطا", col(R.attr.appPrimary)) { PrintLog.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(accentBtn(AppLang.t("چاپ دوبارهٔ آخرین کار", "Reprint the last job"), col(R.attr.appPrimary)) { reprintLast() }, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(4) })
+        row2.addView(accentBtn(AppLang.t("گزارش خطا", "Error report"), col(R.attr.appPrimary)) { PrintLog.show(this) }, LinearLayout.LayoutParams(0, -2, 1f))
         col2.addView(row2)
         return col2
     }
@@ -387,7 +388,7 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun reprintLast() {
         val js = getSharedPreferences("print_system_prefs", MODE_PRIVATE).getString("last_job", null)
-        if (js == null) { Toast.makeText(this, "هنوز کاری چاپ نشده است", Toast.LENGTH_SHORT).show(); return }
+        if (js == null) { Toast.makeText(this, AppLang.t("هنوز کاری چاپ نشده است", "Nothing has been printed yet"), Toast.LENGTH_SHORT).show(); return }
         try {
             val o = JSONObject(js)
             source2d = Source2D.valueOf(o.getString("src"))
@@ -404,25 +405,25 @@ class PrintSystemActivity : AppCompatActivity() {
             doPrint()
         } catch (e: Exception) {
             PrintLog.e(this, "reprintLast", e)
-            Toast.makeText(this, "بازیابی آخرین کار ممکن نشد", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("بازیابی آخرین کار ممکن نشد", "Couldn't restore the last job"), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun updateProfileLabel() {
-        profileBtn?.text = "چاپگر: " + (PrintProfiles.active(this) ?: "عمومی") + " ▾"
+        profileBtn?.text = AppLang.t("چاپگر: ", "Printer: ") + (PrintProfiles.active(this) ?: AppLang.t("عمومی", "General")) + " ▾"
     }
 
     private fun showProfiles() {
         val names = PrintProfiles.names(this)
         val active = PrintProfiles.active(this)
         val items = ArrayList<String>()
-        items.add("➕ ذخیرهٔ تنظیمات فعلی به‌عنوان چاپگر جدید…")
-        items.add("○ بدون چاپگر (تنظیمات عمومی)")
-        if (names.isNotEmpty()) items.add("✏ تغییر نام / 🗑 حذف…")
+        items.add(AppLang.t("➕ ذخیرهٔ تنظیمات فعلی به‌عنوان چاپگر جدید…", "➕ Save the current settings as a new printer…"))
+        items.add(AppLang.t("○ بدون چاپگر (تنظیمات عمومی)", "○ No printer (general settings)"))
+        if (names.isNotEmpty()) items.add(AppLang.t("✏ تغییر نام / 🗑 حذف…", "✏ Rename / 🗑 Delete…"))
         for (n in names) items.add((if (n == active) "✔ " else "● ") + n)
         val base = if (names.isNotEmpty()) 3 else 2
         AlertDialog.Builder(this)
-            .setTitle("چاپگرها (هر چاپگر تنظیمات خودش را نگه می‌دارد)")
+            .setTitle(AppLang.t("چاپگرها (هر چاپگر تنظیمات خودش را نگه می‌دارد)", "Printers (each printer keeps its own settings)"))
             .setItems(items.toTypedArray()) { _, i ->
                 when {
                     i == 0 -> askProfileName()
@@ -431,7 +432,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     else -> applyProfile(names[i - base])
                 }
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -444,16 +445,16 @@ class PrintSystemActivity : AppCompatActivity() {
         previewKey = ""
         updateProfileLabel()
         showKind()
-        Toast.makeText(this, "تنظیمات چاپگر «$name» اعمال شد", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("تنظیمات چاپگر «$name» اعمال شد", "Settings of printer “$name” applied"), Toast.LENGTH_SHORT).show()
     }
 
     private fun askProfileName() {
         val e = EditText(this)
-        e.hint = "نام چاپگر (مثلاً چاپگر خانه، برچسب‌زن)"
+        e.hint = AppLang.t("نام چاپگر (مثلاً چاپگر خانه، برچسب‌زن)", "Printer name (for example Home printer, label maker)")
         AlertDialog.Builder(this)
-            .setTitle("چاپگر جدید")
+            .setTitle(AppLang.t("چاپگر جدید", "New printer"))
             .setView(e)
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val n = e.text.toString().trim()
                 if (n.isNotEmpty()) {
                     PrintProfiles.save(this, n, s2d, lbl)
@@ -461,18 +462,18 @@ class PrintSystemActivity : AppCompatActivity() {
                     updateProfileLabel()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
     private fun manageProfile(names: List<String>) {
         AlertDialog.Builder(this)
-            .setTitle("کدام چاپگر؟")
+            .setTitle(AppLang.t("کدام چاپگر؟", "Which printer?"))
             .setItems(names.toTypedArray()) { _, i ->
                 val n = names[i]
                 AlertDialog.Builder(this)
                     .setTitle(n)
-                    .setItems(arrayOf("تغییر نام", "حذف")) { _, w ->
+                    .setItems(arrayOf(AppLang.t("تغییر نام", "Rename"), AppLang.t("حذف", "Delete"))) { _, w ->
                         if (w == 1) {
                             PrintProfiles.delete(this, n)
                             updateProfileLabel()
@@ -480,20 +481,20 @@ class PrintSystemActivity : AppCompatActivity() {
                             val e = EditText(this)
                             e.setText(n)
                             AlertDialog.Builder(this)
-                                .setTitle("نام جدید")
+                                .setTitle(AppLang.t("نام جدید", "New name"))
                                 .setView(e)
-                                .setPositiveButton("ذخیره") { _, _ ->
+                                .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                                     PrintProfiles.rename(this, n, e.text.toString().trim())
                                     updateProfileLabel()
                                 }
-                                .setNegativeButton("انصراف", null)
+                                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                                 .show()
                         }
                     }
-                    .setNegativeButton("بستن", null)
+                    .setNegativeButton(AppLang.t("بستن", "Close"), null)
                     .show()
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -514,10 +515,10 @@ class PrintSystemActivity : AppCompatActivity() {
             setPadding(dp(10), dp(6), dp(10), dp(8))
             setBackgroundColor(col(R.attr.appToolbar))
         }
-        btnPrint = accentBtn("چاپ") { doPrint() }
+        btnPrint = accentBtn(AppLang.t("چاپ", "Print")) { doPrint() }
         btnPrint.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_print, 0, 0, 0)
         btnPrint.compoundDrawables[0]?.setTint(col(R.attr.appToolbarText))
-        btnSave = accentBtn("ذخیره PDF", col(R.attr.appPrimary)) { doSave() }
+        btnSave = accentBtn(AppLang.t("ذخیره PDF", "Save PDF"), col(R.attr.appPrimary)) { doSave() }
         bar.addView(btnPrint, LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(6) })
         bar.addView(btnSave, LinearLayout.LayoutParams(0, -2, 1f))
         return bar
@@ -528,11 +529,11 @@ class PrintSystemActivity : AppCompatActivity() {
         previewImage = null; previewInfo = null; previewInk = null; suggestBox = null; sliceBox = null; meshView = null; estimateText = null; modelInfo = null; srcLabel = null
         updateTabs()
         when (kind) {
-            PrintKind.D2 -> { btnSave.text = "ذخیره PDF"; btnSave.visibility = View.VISIBLE; build2D() }
-            PrintKind.D1 -> { btnSave.text = "ذخیره PDF"; btnSave.visibility = View.VISIBLE; build1D() }
-            PrintKind.D3 -> { btnSave.text = "پروفایل اسلایسر"; btnSave.visibility = View.VISIBLE; build3D() }
+            PrintKind.D2 -> { btnSave.text = AppLang.t("ذخیره PDF", "Save PDF"); btnSave.visibility = View.VISIBLE; build2D() }
+            PrintKind.D1 -> { btnSave.text = AppLang.t("ذخیره PDF", "Save PDF"); btnSave.visibility = View.VISIBLE; build1D() }
+            PrintKind.D3 -> { btnSave.text = AppLang.t("پروفایل اسلایسر", "Slicer profile"); btnSave.visibility = View.VISIBLE; build3D() }
         }
-        btnPrint.text = if (kind == PrintKind.D3) "ارسال برای چاپ" else "چاپ"
+        btnPrint.text = if (kind == PrintKind.D3) AppLang.t("ارسال برای چاپ", "Send to print") else AppLang.t("چاپ", "Print")
         scheduleRefresh()
     }
 
@@ -576,7 +577,7 @@ class PrintSystemActivity : AppCompatActivity() {
     private fun helpBadge(label: String): View? {
         val h = PrintHelp.find(label) ?: return null
         return TextView(this).apply {
-            text = "؟"
+            text = AppLang.t("؟", "?")
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(col(R.attr.appToolbarText))
@@ -585,7 +586,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 AlertDialog.Builder(this@PrintSystemActivity)
                     .setTitle(label.take(70))
                     .setMessage(h)
-                    .setPositiveButton("فهمیدم", null)
+                    .setPositiveButton(AppLang.t("فهمیدم", "Got it"), null)
                     .show()
             }
         }
@@ -748,14 +749,14 @@ class PrintSystemActivity : AppCompatActivity() {
         box.addView(t)
         for (l in sug.lines) box.addView(tv("• $l", 12f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(accentBtn("اعمال پیشنهاد") {
+        row.addView(accentBtn(AppLang.t("اعمال پیشنهاد", "Apply suggestion")) {
             sug.apply(s2d)
             changed()
             suggestDismissed = key
             previewKey = ""
             showKind()
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-        row.addView(accentBtn("نادیده بگیر", col(R.attr.appPrimary)) {
+        row.addView(accentBtn(AppLang.t("نادیده بگیر", "Ignore"), col(R.attr.appPrimary)) {
             suggestDismissed = key
             box.removeAllViews()
             box.setPadding(0, 0, 0, 0)
@@ -768,33 +769,33 @@ class PrintSystemActivity : AppCompatActivity() {
         val sbox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         suggestBox = sbox
         content.addView(sbox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        card("۱) منبع چاپ", true) { p ->
-            spin(p, "چه چیزی چاپ شود؟", Source2D.values(), { it.title }, source2d) {
+        card(AppLang.t("۱) منبع چاپ", "1) Print source"), true) { p ->
+            spin(p, AppLang.t("چه چیزی چاپ شود؟", "What should be printed?"), Source2D.values(), { it.title }, source2d) {
                 source2d = it; previewKey = ""; sheetIndex = 0; showKind()
             }
             srcLabel = tv("", 12f, true)
             when (source2d) {
                 Source2D.PDF -> {
-                    btn(p, "انتخاب فایل PDF") { pickPdf.launch(arrayOf("application/pdf")) }
-                    btn(p, "انتخاب از PDFهای ذخیره‌شده در برنامه") { pickSaved(".pdf") { u -> pdfUri = u; previewKey = ""; srcLabel?.text = "فایل: ${u.lastPathSegment}"; scheduleRefresh() } }
-                    srcLabel?.text = pdfUri?.let { "فایل: ${FontManager.queryDisplayName(this, it) ?: it.lastPathSegment}" } ?: "هنوز فایلی انتخاب نشده"
+                    btn(p, AppLang.t("انتخاب فایل PDF", "Choose a PDF file")) { pickPdf.launch(arrayOf("application/pdf")) }
+                    btn(p, AppLang.t("انتخاب از PDFهای ذخیره‌شده در برنامه", "Choose from PDFs saved in the app")) { pickSaved(".pdf") { u -> pdfUri = u; previewKey = ""; srcLabel?.text = AppLang.t("فایل: ${u.lastPathSegment}", "File: ${u.lastPathSegment}"); scheduleRefresh() } }
+                    srcLabel?.text = pdfUri?.let { AppLang.t("فایل: ${FontManager.queryDisplayName(this, it) ?: it.lastPathSegment}", "File: ${FontManager.queryDisplayName(this, it) ?: it.lastPathSegment}") } ?: AppLang.t("هنوز فایلی انتخاب نشده", "No file chosen yet")
                     p.addView(srcLabel)
                 }
                 Source2D.IMAGE -> {
-                    btn(p, "اسکن سند با دوربین / ویرایش و صاف‌کردن عکس سند") { scanLauncher.launch(Intent(this, ScanEditorActivity::class.java)) }
-                    btn(p, "انتخاب عکس‌ها از گالری / فایل‌ها") { pickImages.launch(arrayOf("image/*")) }
-                    btn(p, "انتخاب از عکس‌های ذخیره‌شده در برنامه") { pickSaved(".png") { u -> imageUris = listOf(u); previewKey = ""; srcLabel?.text = "۱ عکس انتخاب شد"; scheduleRefresh() } }
-                    srcLabel?.text = if (imageUris.isEmpty()) "هنوز عکسی انتخاب نشده" else "${imageUris.size} عکس انتخاب شده"
+                    btn(p, AppLang.t("اسکن سند با دوربین / ویرایش و صاف‌کردن عکس سند", "Scan a document with the camera / edit and straighten a document photo")) { scanLauncher.launch(Intent(this, ScanEditorActivity::class.java)) }
+                    btn(p, AppLang.t("انتخاب عکس‌ها از گالری / فایل‌ها", "Choose photos from the gallery / files")) { pickImages.launch(arrayOf("image/*")) }
+                    btn(p, AppLang.t("انتخاب از عکس‌های ذخیره‌شده در برنامه", "Choose from images saved in the app")) { pickSaved(".png") { u -> imageUris = listOf(u); previewKey = ""; srcLabel?.text = AppLang.t("۱ عکس انتخاب شد", "1 photo selected"); scheduleRefresh() } }
+                    srcLabel?.text = if (imageUris.isEmpty()) AppLang.t("هنوز عکسی انتخاب نشده", "No photo chosen yet") else AppLang.t("${imageUris.size} عکس انتخاب شده", "${imageUris.size} photos selected")
                     p.addView(srcLabel)
                 }
                 Source2D.TEXT -> {
-                    val te = edit(p, "متن", textValue, true) { textValue = it; previewKey = "" }
-                    btn(p, "چسباندن از کلیپ‌بورد") {
+                    val te = edit(p, AppLang.t("متن", "Text"), textValue, true) { textValue = it; previewKey = "" }
+                    btn(p, AppLang.t("چسباندن از کلیپ‌بورد", "Paste from the clipboard")) {
                         val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                         val t = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
-                        if (!t.isNullOrBlank()) te.setText(t) else Toast.makeText(this, "کلیپ‌بورد خالی است", Toast.LENGTH_SHORT).show()
+                        if (!t.isNullOrBlank()) te.setText(t) else Toast.makeText(this, AppLang.t("کلیپ‌بورد خالی است", "The clipboard is empty"), Toast.LENGTH_SHORT).show()
                     }
-                    btn(p, "انتخاب فونت متن") {
+                    btn(p, AppLang.t("انتخاب فونت متن", "Choose the text font")) {
                         FontManager.showFontPickerDialog(this, false) { name ->
                             textFont = name
                             getSharedPreferences("print_system_prefs", MODE_PRIVATE).edit().putString("text_font", name).apply()
@@ -804,47 +805,47 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
                 Source2D.CODE -> {
                     val kinds = CodeKind.values().filter { it.is2D }.toTypedArray()
-                    spin(p, "نوع کد", kinds, { it.title }, CodeDrawer.kindOf(s2d.code2dKind, CodeKind.QR_CODE)) { s2d.code2dKind = it.name; previewKey = "" }
-                    edit(p, "متن / نشانی کد", s2d.code2dText, true) { s2d.code2dText = it; previewKey = "" }
-                    seek(p, "اندازهٔ کد", 10, 180, s2d.code2dSizeMm.toInt(), "mm") { s2d.code2dSizeMm = it.toFloat(); previewKey = "" }
+                    spin(p, AppLang.t("نوع کد", "Code type"), kinds, { it.title }, CodeDrawer.kindOf(s2d.code2dKind, CodeKind.QR_CODE)) { s2d.code2dKind = it.name; previewKey = "" }
+                    edit(p, AppLang.t("متن / نشانی کد", "Text / code address"), s2d.code2dText, true) { s2d.code2dText = it; previewKey = "" }
+                    seek(p, AppLang.t("اندازهٔ کد", "Code size"), 10, 180, s2d.code2dSizeMm.toInt(), "mm") { s2d.code2dSizeMm = it.toFloat(); previewKey = "" }
                 }
                 Source2D.FORM -> buildFormUi(p)
                 Source2D.WEB -> {
-                    edit(p, "نشانی صفحه (مثلاً https://example.com)", s2d.webUrl, false) { s2d.webUrl = it }
-                    note(p, "صفحهٔ وب با موتور چاپ خود مرورگر چاپ می‌شود تا متن و چیدمان حفظ شود. پیش‌نمایش و ذخیرهٔ PDF برای وب وجود ندارد؛ مستقیم چاپ کنید (در پنجرهٔ چاپ، «ذخیره به‌عنوان PDF» هم هست).")
+                    edit(p, AppLang.t("نشانی صفحه (مثلاً https://example.com)", "Page address (for example https://example.com)"), s2d.webUrl, false) { s2d.webUrl = it }
+                    note(p, AppLang.t("صفحهٔ وب با موتور چاپ خود مرورگر چاپ می‌شود تا متن و چیدمان حفظ شود. پیش‌نمایش و ذخیرهٔ PDF برای وب وجود ندارد؛ مستقیم چاپ کنید (در پنجرهٔ چاپ، «ذخیره به‌عنوان PDF» هم هست).", "The web page is printed with the browser's own print engine so the text and layout are kept. There is no preview or PDF saving for the web; print directly (the print window also has “Save as PDF”)."))
                 }
-                Source2D.TEST -> note(p, "یک برگهٔ تست شامل رنگ‌های CMYK/RGB، طیف خاکستری، خطوط ریز، ستارهٔ وضوح و شبکهٔ هم‌ترازی چاپ می‌شود؛ برای بررسی سلامت چاپگر و تنظیمات.")
+                Source2D.TEST -> note(p, AppLang.t("یک برگهٔ تست شامل رنگ‌های CMYK/RGB، طیف خاکستری، خطوط ریز، ستارهٔ وضوح و شبکهٔ هم‌ترازی چاپ می‌شود؛ برای بررسی سلامت چاپگر و تنظیمات.", "A test sheet is printed containing CMYK/RGB colors, a gray scale, fine lines, a resolution star and an alignment grid; for checking the printer's health and settings."))
             }
         }
         previewCard()
-        card("۲) کاغذ، جهت و دورو", true) { p ->
-            spin(p, "اندازهٔ کاغذ", PaperSize.values(), { it.title }, s2d.paper) { s2d.paper = it; previewKey = "" }
-            num(p, "عرض دلخواه (mm) — فقط برای «اندازهٔ دلخواه»", s2d.customWmm) { s2d.customWmm = it; previewKey = "" }
-            num(p, "ارتفاع دلخواه (mm)", s2d.customHmm) { s2d.customHmm = it; previewKey = "" }
-            spin(p, "جهت کاغذ", OrientationMode.values(), { it.title }, s2d.orientation) { s2d.orientation = it }
-            spin(p, "چاپ دورو", DuplexChoice.values(), { it.title }, s2d.duplex) { s2d.duplex = it }
-            btn(p, "چاپ دورو دستی (ویزارد دو مرحله‌ای برای چاپگرهای یک‌رو)") { doManualDuplex() }
-            sw(p, "چاپ برداری PDF (متن تیز و بدون سقف وضوح)", s2d.vectorPassThrough) { s2d.vectorPassThrough = it }
-            note(p, "در حالت برداری، PDF اصلی بدون تبدیل به تصویر فرستاده می‌شود. فقط وقتی فعال می‌شود که اندازهٔ صفحه‌های PDF با کاغذ بخواند و تنظیماتی مثل مقیاس، واترمارک، چند‌صفحه‌ای، محدودهٔ صفحه و اصلاح رنگ خاموش باشد؛ حاشیه و مقیاس سامانه در این حالت اعمال نمی‌شود.")
+        card(AppLang.t("۲) کاغذ، جهت و دورو", "2) Paper, orientation and duplex"), true) { p ->
+            spin(p, AppLang.t("اندازهٔ کاغذ", "Paper size"), PaperSize.values(), { it.title }, s2d.paper) { s2d.paper = it; previewKey = "" }
+            num(p, AppLang.t("عرض دلخواه (mm) — فقط برای «اندازهٔ دلخواه»", "Custom width (mm) — only for “Custom size”"), s2d.customWmm) { s2d.customWmm = it; previewKey = "" }
+            num(p, AppLang.t("ارتفاع دلخواه (mm)", "Custom height (mm)"), s2d.customHmm) { s2d.customHmm = it; previewKey = "" }
+            spin(p, AppLang.t("جهت کاغذ", "Paper orientation"), OrientationMode.values(), { it.title }, s2d.orientation) { s2d.orientation = it }
+            spin(p, AppLang.t("چاپ دورو", "Duplex printing"), DuplexChoice.values(), { it.title }, s2d.duplex) { s2d.duplex = it }
+            btn(p, AppLang.t("چاپ دورو دستی (ویزارد دو مرحله‌ای برای چاپگرهای یک‌رو)", "Manual duplex printing (two-step wizard for single-sided printers)")) { doManualDuplex() }
+            sw(p, AppLang.t("چاپ برداری PDF (متن تیز و بدون سقف وضوح)", "Vector PDF printing (sharp text, no resolution cap)"), s2d.vectorPassThrough) { s2d.vectorPassThrough = it }
+            note(p, AppLang.t("در حالت برداری، PDF اصلی بدون تبدیل به تصویر فرستاده می‌شود. فقط وقتی فعال می‌شود که اندازهٔ صفحه‌های PDF با کاغذ بخواند و تنظیماتی مثل مقیاس، واترمارک، چند‌صفحه‌ای، محدودهٔ صفحه و اصلاح رنگ خاموش باشد؛ حاشیه و مقیاس سامانه در این حالت اعمال نمی‌شود.", "In vector mode, the original PDF is sent without converting to an image. It only activates when the PDF pages' size matches the paper and settings like scale, watermark, multi-page, page range and color correction are off; the system's margin and scale don't apply in this mode."))
         }
-        card("۳) رنگ و کیفیت", true) { p ->
-            spin(p, "حالت رنگ", ColorMode.values(), { it.title }, s2d.colorMode) { s2d.colorMode = it }
-            spin(p, "کیفیت (وضوح)", Quality.values(), { it.title }, s2d.quality) { s2d.quality = it }
-            seek(p, "آستانهٔ سیاه‌وسفید / Dither", 20, 235, s2d.threshold, "") { s2d.threshold = it }
-            seek(p, "شدت کم‌جوهر", 0, 70, s2d.inkSaverPct, "٪") { s2d.inkSaverPct = it }
-            note(p, "در سیاه‌وسفید و خاکستری تا ۶۰۰ dpi (روی A4) واقعی است. در رنگی به‌خاطر حافظهٔ گوشی حدود ۴۴۰ dpi؛ برای PDF از «چاپ برداری» استفاده کنید تا محدودیتی نباشد.")
-            num(p, "هزینهٔ تقریبی یک برگه با پوشش کامل (برای نمایش برآورد هزینه؛ ۰ = خاموش)", s2d.inkCostFullPage) { s2d.inkCostFullPage = it }
+        card(AppLang.t("۳) رنگ و کیفیت", "3) Color and quality"), true) { p ->
+            spin(p, AppLang.t("حالت رنگ", "Color mode"), ColorMode.values(), { it.title }, s2d.colorMode) { s2d.colorMode = it }
+            spin(p, AppLang.t("کیفیت (وضوح)", "Quality (resolution)"), Quality.values(), { it.title }, s2d.quality) { s2d.quality = it }
+            seek(p, AppLang.t("آستانهٔ سیاه‌وسفید / Dither", "Black-and-white threshold / Dither"), 20, 235, s2d.threshold, "") { s2d.threshold = it }
+            seek(p, AppLang.t("شدت کم‌جوهر", "Low-ink strength"), 0, 70, s2d.inkSaverPct, AppLang.t("٪", "%")) { s2d.inkSaverPct = it }
+            note(p, AppLang.t("در سیاه‌وسفید و خاکستری تا ۶۰۰ dpi (روی A4) واقعی است. در رنگی به‌خاطر حافظهٔ گوشی حدود ۴۴۰ dpi؛ برای PDF از «چاپ برداری» استفاده کنید تا محدودیتی نباشد.", "In black-and-white and grayscale it's real up to 600 dpi (on A4). In color, because of the phone's memory, about 440 dpi; for PDFs use “Vector printing” to have no limit."))
+            num(p, AppLang.t("هزینهٔ تقریبی یک برگه با پوشش کامل (برای نمایش برآورد هزینه؛ ۰ = خاموش)", "Approximate cost of one sheet with full coverage (to show a cost estimate; 0 = off)"), s2d.inkCostFullPage) { s2d.inkCostFullPage = it }
         }
-        card("۴) اصلاح تصویر", false) { p ->
-            seek(p, "روشنایی", -100, 100, s2d.brightness, "") { s2d.brightness = it }
-            seek(p, "کنتراست", -100, 100, s2d.contrast, "") { s2d.contrast = it }
-            seek(p, "اشباع رنگ", -100, 100, s2d.saturation, "") { s2d.saturation = it }
-            spin(p, "چرخش محتوا", arrayOf(0, 90, 180, 270), { "$it درجه" }, ((s2d.rotateDeg % 360) + 360) % 360) { s2d.rotateDeg = it }
-            sw(p, "وارونه (منفی)", s2d.invert) { s2d.invert = it }
-            sw(p, "آینه‌ای (برای کاغذ انتقال/اتو)", s2d.mirror) { s2d.mirror = it }
+        card(AppLang.t("۴) اصلاح تصویر", "4) Image correction"), false) { p ->
+            seek(p, AppLang.t("روشنایی", "Brightness"), -100, 100, s2d.brightness, "") { s2d.brightness = it }
+            seek(p, AppLang.t("کنتراست", "Contrast"), -100, 100, s2d.contrast, "") { s2d.contrast = it }
+            seek(p, AppLang.t("اشباع رنگ", "Saturation"), -100, 100, s2d.saturation, "") { s2d.saturation = it }
+            spin(p, AppLang.t("چرخش محتوا", "Rotate content"), arrayOf(0, 90, 180, 270), { AppLang.t("$it درجه", "$it degrees") }, ((s2d.rotateDeg % 360) + 360) % 360) { s2d.rotateDeg = it }
+            sw(p, AppLang.t("وارونه (منفی)", "Inverted (negative)"), s2d.invert) { s2d.invert = it }
+            sw(p, AppLang.t("آینه‌ای (برای کاغذ انتقال/اتو)", "Mirrored (for transfer/iron-on paper)"), s2d.mirror) { s2d.mirror = it }
         }
-        card("۴ب) تنظیم رنگ چاپگر (کالیبراسیون)", false) { p ->
-            note(p, "اگر رنگ خروجی چاپگر با صفحهٔ نمایش فرق دارد، با «صفحهٔ تست چاپگر» مقایسه کنید و اینجا اصلاح کنید.")
+        card(AppLang.t("۴ب) تنظیم رنگ چاپگر (کالیبراسیون)", "4b) Printer color adjustment (calibration)"), false) { p ->
+            note(p, AppLang.t("اگر رنگ خروجی چاپگر با صفحهٔ نمایش فرق دارد، با «صفحهٔ تست چاپگر» مقایسه کنید و اینجا اصلاح کنید.", "If the printer's output color differs from the screen, compare with the “Printer test page” and correct it here."))
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             fun preset(name: String, r: Int, g: Int, b: Int, gm: Int) {
                 row.addView(accentBtn(name, col(R.attr.appPrimary)) {
@@ -852,39 +853,39 @@ class PrintSystemActivity : AppCompatActivity() {
                     changed(); showKind()
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             }
-            preset("بدون اصلاح (پیش‌فرض)", 0, 0, 0, 0)
-            preset("چاپ زرد می‌زند", 0, 0, 8, 0)
-            preset("چاپ سرخ می‌زند", -8, 0, 0, 0)
-            preset("چاپ سبز می‌زند", 0, -8, 0, 0)
-            preset("چاپ تیره است", 0, 0, 0, 20)
-            preset("چاپ کم‌رنگ است", 0, 0, 0, -20)
+            preset(AppLang.t("بدون اصلاح (پیش‌فرض)", "No correction (default)"), 0, 0, 0, 0)
+            preset(AppLang.t("چاپ زرد می‌زند", "Print looks yellowish"), 0, 0, 8, 0)
+            preset(AppLang.t("چاپ سرخ می‌زند", "Print looks reddish"), -8, 0, 0, 0)
+            preset(AppLang.t("چاپ سبز می‌زند", "Print looks greenish"), 0, -8, 0, 0)
+            preset(AppLang.t("چاپ تیره است", "Print is dark"), 0, 0, 0, 20)
+            preset(AppLang.t("چاپ کم‌رنگ است", "Print is light"), 0, 0, 0, -20)
             p.addView(row)
-            seek(p, "قرمز", -30, 30, s2d.calR, "٪") { s2d.calR = it }
-            seek(p, "سبز", -30, 30, s2d.calG, "٪") { s2d.calG = it }
-            seek(p, "آبی", -30, 30, s2d.calB, "٪") { s2d.calB = it }
-            seek(p, "گاما (روشنی نیمه‌تن‌ها)", -50, 50, s2d.calGamma, "") { s2d.calGamma = it }
+            seek(p, AppLang.t("قرمز", "Red"), -30, 30, s2d.calR, AppLang.t("٪", "%")) { s2d.calR = it }
+            seek(p, AppLang.t("سبز", "Green"), -30, 30, s2d.calG, AppLang.t("٪", "%")) { s2d.calG = it }
+            seek(p, AppLang.t("آبی", "Blue"), -30, 30, s2d.calB, AppLang.t("٪", "%")) { s2d.calB = it }
+            seek(p, AppLang.t("گاما (روشنی نیمه‌تن‌ها)", "Gamma (midtone brightness)"), -50, 50, s2d.calGamma, "") { s2d.calGamma = it }
             if (s2d.curvePts == null || s2d.curvePts.size != 5) s2d.curvePts = intArrayOf(0, 64, 128, 192, 255)
-            note(p, "منحنی رنگ: خروجی برای ورودی ۰٪، ۲۵٪، ۵۰٪، ۷۵٪ و ۱۰۰٪. حالت خطی = ۰، ۶۴، ۱۲۸، ۱۹۲، ۲۵۵.")
-            val curveNames = listOf("سایه‌ها (ورودی ۰٪)", "ورودی ۲۵٪", "ورودی ۵۰٪", "ورودی ۷۵٪", "هایلایت‌ها (ورودی ۱۰۰٪)")
-            for (i in 0 until 5) seek(p, "منحنی — ${curveNames[i]}", 0, 255, s2d.curvePts[i], "") { s2d.curvePts[i] = it }
+            note(p, AppLang.t("منحنی رنگ: خروجی برای ورودی ۰٪، ۲۵٪، ۵۰٪، ۷۵٪ و ۱۰۰٪. حالت خطی = ۰، ۶۴، ۱۲۸، ۱۹۲، ۲۵۵.", "Color curve: output for input 0%, 25%, 50%, 75% and 100%. Linear = 0, 64, 128, 192, 255."))
+            val curveNames = listOf(AppLang.t("سایه‌ها (ورودی ۰٪)", "Shadows (input 0%)"), AppLang.t("ورودی ۲۵٪", "Input 25%"), AppLang.t("ورودی ۵۰٪", "Input 50%"), AppLang.t("ورودی ۷۵٪", "Input 75%"), AppLang.t("هایلایت‌ها (ورودی ۱۰۰٪)", "Highlights (input 100%)"))
+            for (i in 0 until 5) seek(p, AppLang.t("منحنی — ${curveNames[i]}", "Curve — ${curveNames[i]}"), 0, 255, s2d.curvePts[i], "") { s2d.curvePts[i] = it }
             val crow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for ((name, pts) in listOf("خطی" to intArrayOf(0, 64, 128, 192, 255), "کنتراست S" to intArrayOf(0, 40, 128, 215, 255), "روشن‌کردن سایه‌ها" to intArrayOf(20, 85, 140, 200, 255), "تخت" to intArrayOf(25, 80, 128, 176, 230))) {
+            for ((name, pts) in listOf(AppLang.t("خطی", "Linear") to intArrayOf(0, 64, 128, 192, 255), AppLang.t("کنتراست S", "S contrast") to intArrayOf(0, 40, 128, 215, 255), AppLang.t("روشن‌کردن سایه‌ها", "Lighten shadows") to intArrayOf(20, 85, 140, 200, 255), AppLang.t("تخت", "Flat") to intArrayOf(25, 80, 128, 176, 230))) {
                 crow.addView(accentBtn(name, col(R.attr.appPrimary)) { s2d.curvePts = pts.copyOf(); changed(); showKind() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
             }
             p.addView(crow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-            btn(p, "ذخیرهٔ این تنظیم رنگ به‌عنوان پروفایل رنگ…") { askColorProfile() }
-            btn(p, "بارگذاری یا حذف پروفایل رنگ…") { pickColorProfile() }
+            btn(p, AppLang.t("ذخیرهٔ این تنظیم رنگ به‌عنوان پروفایل رنگ…", "Save this color adjustment as a color profile…")) { askColorProfile() }
+            btn(p, AppLang.t("بارگذاری یا حذف پروفایل رنگ…", "Load or delete a color profile…")) { pickColorProfile() }
         }
-        card("۵) جانمایی و مقیاس", false) { p ->
-            spin(p, "مقیاس", ScaleMode.values(), { it.title }, s2d.scaleMode) { s2d.scaleMode = it }
-            seek(p, "درصد دلخواه", 10, 400, s2d.customScalePct, "٪") { s2d.customScalePct = it }
-            spin(p, "ترازبندی", AlignMode.values(), { it.title }, s2d.align) { s2d.align = it }
-            spin(p, "چند صفحه در یک برگه", SheetLayout.values(), { it.title }, s2d.layout) { s2d.layout = it; sheetIndex = 0 }
-            seek(p, "تکرار هر صفحه یا عکس (مثلاً برای عکس پاسپورتی)", 1, 60, s2d.repeatEach, "×") { s2d.repeatEach = it }
-            num(p, "عرض خانهٔ ثابت (mm) — برای «چیدمان با اندازهٔ ثابت»", s2d.fixedWmm) { s2d.fixedWmm = it }
-            num(p, "ارتفاع خانهٔ ثابت (mm)", s2d.fixedHmm) { s2d.fixedHmm = it }
+        card(AppLang.t("۵) جانمایی و مقیاس", "5) Layout and scale"), false) { p ->
+            spin(p, AppLang.t("مقیاس", "Scale"), ScaleMode.values(), { it.title }, s2d.scaleMode) { s2d.scaleMode = it }
+            seek(p, AppLang.t("درصد دلخواه", "Custom percent"), 10, 400, s2d.customScalePct, AppLang.t("٪", "%")) { s2d.customScalePct = it }
+            spin(p, AppLang.t("ترازبندی", "Alignment"), AlignMode.values(), { it.title }, s2d.align) { s2d.align = it }
+            spin(p, AppLang.t("چند صفحه در یک برگه", "Several pages on one sheet"), SheetLayout.values(), { it.title }, s2d.layout) { s2d.layout = it; sheetIndex = 0 }
+            seek(p, AppLang.t("تکرار هر صفحه یا عکس (مثلاً برای عکس پاسپورتی)", "Repeat each page or photo (for example passport photos)"), 1, 60, s2d.repeatEach, "×") { s2d.repeatEach = it }
+            num(p, AppLang.t("عرض خانهٔ ثابت (mm) — برای «چیدمان با اندازهٔ ثابت»", "Fixed cell width (mm) — for “Fixed-size layout”"), s2d.fixedWmm) { s2d.fixedWmm = it }
+            num(p, AppLang.t("ارتفاع خانهٔ ثابت (mm)", "Fixed cell height (mm)"), s2d.fixedHmm) { s2d.fixedHmm = it }
             val prow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for ((name, wh) in listOf("پاسپورتی ۳×۴" to (30f to 40f), "۳٫۵×۴٫۵" to (35f to 45f), "۴×۶" to (40f to 60f), "۲×۳" to (20f to 30f))) {
+            for ((name, wh) in listOf(AppLang.t("پاسپورتی ۳×۴", "Passport 3×4") to (30f to 40f), AppLang.t("۳٫۵×۴٫۵", "3.5×4.5") to (35f to 45f), AppLang.t("۴×۶", "4×6") to (40f to 60f), AppLang.t("۲×۳", "2×3") to (20f to 30f))) {
                 prow.addView(accentBtn(name, col(R.attr.appPrimary)) {
                     s2d.layout = SheetLayout.FIXED
                     s2d.fixedWmm = wh.first; s2d.fixedHmm = wh.second
@@ -899,20 +900,20 @@ class PrintSystemActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(3) })
             }
             p.addView(prow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            note(p, "دکمه‌های بالا عکس انتخاب‌شده را به تعداد جای موجود روی برگه تکرار می‌کنند (چیدمان ثابت + پر کردن خانه‌ها).")
-            seek(p, "فاصلهٔ بین صفحه‌ها", 0, 20, s2d.cellGapMm.toInt(), "mm") { s2d.cellGapMm = it.toFloat() }
-            sw(p, "کادر دور هر صفحه", s2d.cellBorder) { s2d.cellBorder = it }
-            sw(p, "کتابچهٔ راست‌به‌چپ (فارسی)", s2d.bookletRtl) { s2d.bookletRtl = it }
+            note(p, AppLang.t("دکمه‌های بالا عکس انتخاب‌شده را به تعداد جای موجود روی برگه تکرار می‌کنند (چیدمان ثابت + پر کردن خانه‌ها).", "The buttons above repeat the chosen photo as many times as fits on the sheet (fixed layout + filling the cells)."))
+            seek(p, AppLang.t("فاصلهٔ بین صفحه‌ها", "Space between pages"), 0, 20, s2d.cellGapMm.toInt(), "mm") { s2d.cellGapMm = it.toFloat() }
+            sw(p, AppLang.t("کادر دور هر صفحه", "Border around each page"), s2d.cellBorder) { s2d.cellBorder = it }
+            sw(p, AppLang.t("کتابچهٔ راست‌به‌چپ (فارسی)", "Right-to-left booklet (Persian)"), s2d.bookletRtl) { s2d.bookletRtl = it }
         }
-        card("۶) حاشیه‌ها و صحافی", false) { p ->
-            seek(p, "حاشیهٔ بالا", 0, 50, s2d.marginTopMm.toInt(), "mm") { s2d.marginTopMm = it.toFloat() }
-            seek(p, "حاشیهٔ پایین", 0, 50, s2d.marginBottomMm.toInt(), "mm") { s2d.marginBottomMm = it.toFloat() }
-            seek(p, "حاشیهٔ چپ", 0, 50, s2d.marginLeftMm.toInt(), "mm") { s2d.marginLeftMm = it.toFloat() }
-            seek(p, "حاشیهٔ راست", 0, 50, s2d.marginRightMm.toInt(), "mm") { s2d.marginRightMm = it.toFloat() }
-            seek(p, "فضای صحافی", 0, 30, s2d.gutterMm.toInt(), "mm") { s2d.gutterMm = it.toFloat() }
-            sw(p, "آینه‌کردن فضای صحافی در چاپ دورو", s2d.mirrorGutter) { s2d.mirrorGutter = it }
+        card(AppLang.t("۶) حاشیه‌ها و صحافی", "6) Margins and binding"), false) { p ->
+            seek(p, AppLang.t("حاشیهٔ بالا", "Top margin"), 0, 50, s2d.marginTopMm.toInt(), "mm") { s2d.marginTopMm = it.toFloat() }
+            seek(p, AppLang.t("حاشیهٔ پایین", "Bottom margin"), 0, 50, s2d.marginBottomMm.toInt(), "mm") { s2d.marginBottomMm = it.toFloat() }
+            seek(p, AppLang.t("حاشیهٔ چپ", "Left margin"), 0, 50, s2d.marginLeftMm.toInt(), "mm") { s2d.marginLeftMm = it.toFloat() }
+            seek(p, AppLang.t("حاشیهٔ راست", "Right margin"), 0, 50, s2d.marginRightMm.toInt(), "mm") { s2d.marginRightMm = it.toFloat() }
+            seek(p, AppLang.t("فضای صحافی", "Binding space"), 0, 30, s2d.gutterMm.toInt(), "mm") { s2d.gutterMm = it.toFloat() }
+            sw(p, AppLang.t("آینه‌کردن فضای صحافی در چاپ دورو", "Mirror the binding space in duplex printing"), s2d.mirrorGutter) { s2d.mirrorGutter = it }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for ((name, v) in listOf("بدون" to 0f, "باریک" to 5f, "معمولی" to 10f, "پهن" to 20f)) {
+            for ((name, v) in listOf(AppLang.t("بدون", "None") to 0f, AppLang.t("باریک", "Narrow") to 5f, AppLang.t("معمولی", "Normal") to 10f, AppLang.t("پهن", "Wide") to 20f)) {
                 row.addView(accentBtn(name, col(R.attr.appPrimary)) {
                     s2d.marginTopMm = v; s2d.marginBottomMm = v; s2d.marginLeftMm = v; s2d.marginRightMm = v
                     changed(); showKind()
@@ -920,71 +921,71 @@ class PrintSystemActivity : AppCompatActivity() {
             }
             p.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
-        card("۷) انتخاب صفحه‌ها", false) { p ->
-            edit(p, "محدودهٔ صفحه‌ها (مثلاً ۱-۳، ۵، ۷-۹؛ خالی = همه)", s2d.rangeText, false) { s2d.rangeText = it; sheetIndex = 0 }
-            spin(p, "فرد / زوج (چاپ دورو دستی)", PageSel.values(), { it.title }, s2d.pageSel) { s2d.pageSel = it }
-            sw(p, "معکوس (از آخر به اول)", s2d.reverse) { s2d.reverse = it }
+        card(AppLang.t("۷) انتخاب صفحه‌ها", "7) Page selection"), false) { p ->
+            edit(p, AppLang.t("محدودهٔ صفحه‌ها (مثلاً ۱-۳، ۵، ۷-۹؛ خالی = همه)", "Page range (for example 1-3, 5, 7-9; empty = all)"), s2d.rangeText, false) { s2d.rangeText = it; sheetIndex = 0 }
+            spin(p, AppLang.t("فرد / زوج (چاپ دورو دستی)", "Odd / even (manual duplex)"), PageSel.values(), { it.title }, s2d.pageSel) { s2d.pageSel = it }
+            sw(p, AppLang.t("معکوس (از آخر به اول)", "Reverse (last to first)"), s2d.reverse) { s2d.reverse = it }
         }
-        card("۸) پوستر (تصویر بزرگ روی چند برگه)", false) { p ->
-            seek(p, "تعداد ستون", 1, 6, s2d.posterCols, "") { s2d.posterCols = it; sheetIndex = 0 }
-            seek(p, "تعداد ردیف", 1, 6, s2d.posterRows, "") { s2d.posterRows = it; sheetIndex = 0 }
-            seek(p, "هم‌پوشانی برای چسباندن", 0, 30, s2d.posterOverlapMm.toInt(), "mm") { s2d.posterOverlapMm = it.toFloat() }
-            sw(p, "خط راهنمای چسباندن و شمارهٔ تکه", s2d.posterGuides) { s2d.posterGuides = it }
-            note(p, "برای فعال‌شدن، ستون یا ردیف را بیشتر از ۱ بگذارید و «چند صفحه در برگه» را روی ۱ نگه دارید.")
+        card(AppLang.t("۸) پوستر (تصویر بزرگ روی چند برگه)", "8) Poster (a large image on several sheets)"), false) { p ->
+            seek(p, AppLang.t("تعداد ستون", "Number of columns"), 1, 6, s2d.posterCols, "") { s2d.posterCols = it; sheetIndex = 0 }
+            seek(p, AppLang.t("تعداد ردیف", "Number of rows"), 1, 6, s2d.posterRows, "") { s2d.posterRows = it; sheetIndex = 0 }
+            seek(p, AppLang.t("هم‌پوشانی برای چسباندن", "Overlap for gluing"), 0, 30, s2d.posterOverlapMm.toInt(), "mm") { s2d.posterOverlapMm = it.toFloat() }
+            sw(p, AppLang.t("خط راهنمای چسباندن و شمارهٔ تکه", "Gluing guide lines and piece number"), s2d.posterGuides) { s2d.posterGuides = it }
+            note(p, AppLang.t("برای فعال‌شدن، ستون یا ردیف را بیشتر از ۱ بگذارید و «چند صفحه در برگه» را روی ۱ نگه دارید.", "To enable it, set columns or rows above 1 and keep “Several pages per sheet” at 1."))
         }
-        card("۹) سرصفحه، پاصفحه و واترمارک", false) { p ->
-            note(p, "نشانه‌های قابل استفاده: {page} شمارهٔ برگه · {pages} تعداد برگه · {shamsi} تاریخ شمسی · {shamsi_long} تاریخ کامل شمسی · {time} ساعت (وقت تهران) · {date} تاریخ میلادی · {title} عنوان")
-            edit(p, "سرصفحه", s2d.headerText, false) { s2d.headerText = it }
-            sw(p, "تبدیل همهٔ ارقام به فارسی", s2d.persianDigits) { s2d.persianDigits = it }
-            edit(p, "پاصفحه", s2d.footerText, false) { s2d.footerText = it }
-            sw(p, "شمارهٔ صفحه", s2d.pageNumbers) { s2d.pageNumbers = it }
-            edit(p, "متن واترمارک", s2d.watermarkText, false) { s2d.watermarkText = it }
-            seek(p, "شفافیت واترمارک", 3, 60, s2d.watermarkOpacity, "٪") { s2d.watermarkOpacity = it }
-            seek(p, "زاویهٔ واترمارک", 0, 90, s2d.watermarkAngle, "°") { s2d.watermarkAngle = it }
-            seek(p, "اندازهٔ واترمارک", 20, 160, s2d.watermarkSizePt, "pt") { s2d.watermarkSizePt = it }
-            sw(p, "علامت برش گوشه‌ها", s2d.cropMarks) { s2d.cropMarks = it }
-            sw(p, "کادر دور صفحه", s2d.pageBorder) { s2d.pageBorder = it }
+        card(AppLang.t("۹) سرصفحه، پاصفحه و واترمارک", "9) Header, footer and watermark"), false) { p ->
+            note(p, AppLang.t("نشانه‌های قابل استفاده: {page} شمارهٔ برگه · {pages} تعداد برگه · {shamsi} تاریخ شمسی · {shamsi_long} تاریخ کامل شمسی · {time} ساعت (وقت تهران) · {date} تاریخ میلادی · {title} عنوان", "Usable tokens: {page} sheet number · {pages} number of sheets · {shamsi} Solar Hijri date · {shamsi_long} full Solar Hijri date · {time} time (Tehran time) · {date} Gregorian date · {title} title"))
+            edit(p, AppLang.t("سرصفحه", "Header"), s2d.headerText, false) { s2d.headerText = it }
+            sw(p, AppLang.t("تبدیل همهٔ ارقام به فارسی", "Convert all digits to Persian"), s2d.persianDigits) { s2d.persianDigits = it }
+            edit(p, AppLang.t("پاصفحه", "Footer"), s2d.footerText, false) { s2d.footerText = it }
+            sw(p, AppLang.t("شمارهٔ صفحه", "Page number"), s2d.pageNumbers) { s2d.pageNumbers = it }
+            edit(p, AppLang.t("متن واترمارک", "Watermark text"), s2d.watermarkText, false) { s2d.watermarkText = it }
+            seek(p, AppLang.t("شفافیت واترمارک", "Watermark opacity"), 3, 60, s2d.watermarkOpacity, AppLang.t("٪", "%")) { s2d.watermarkOpacity = it }
+            seek(p, AppLang.t("زاویهٔ واترمارک", "Watermark angle"), 0, 90, s2d.watermarkAngle, "°") { s2d.watermarkAngle = it }
+            seek(p, AppLang.t("اندازهٔ واترمارک", "Watermark size"), 20, 160, s2d.watermarkSizePt, "pt") { s2d.watermarkSizePt = it }
+            sw(p, AppLang.t("علامت برش گوشه‌ها", "Corner crop marks"), s2d.cropMarks) { s2d.cropMarks = it }
+            sw(p, AppLang.t("کادر دور صفحه", "Border around the page"), s2d.pageBorder) { s2d.pageBorder = it }
         }
-        card("۱۰) چاپ دسته‌ای و زمان‌بندی", false) { p ->
-            note(p, "چند فایل (PDF و عکس) را در یک فهرست بگذارید و همه را با تنظیمات فعلی پشت‌سرهم چاپ کنید. بعد از هر فایل، پرسیده می‌شود ادامه بدهد یا نه.")
-            btn(p, "افزودن فایل‌ها به فهرست دسته‌ای") { pickBatch.launch(arrayOf("application/pdf", "image/*")) }
-            val bl = tv(if (batchUris.isEmpty()) "فهرست خالی است" else "${batchUris.size} فایل در فهرست دسته‌ای", 12f, true)
+        card(AppLang.t("۱۰) چاپ دسته‌ای و زمان‌بندی", "10) Batch printing and scheduling"), false) { p ->
+            note(p, AppLang.t("چند فایل (PDF و عکس) را در یک فهرست بگذارید و همه را با تنظیمات فعلی پشت‌سرهم چاپ کنید. بعد از هر فایل، پرسیده می‌شود ادامه بدهد یا نه.", "Put several files (PDF and photos) in a list and print them all one after another with the current settings. After each file you're asked whether to continue."))
+            btn(p, AppLang.t("افزودن فایل‌ها به فهرست دسته‌ای", "Add files to the batch list")) { pickBatch.launch(arrayOf("application/pdf", "image/*")) }
+            val bl = tv(if (batchUris.isEmpty()) AppLang.t("فهرست خالی است", "The list is empty") else AppLang.t("${batchUris.size} فایل در فهرست دسته‌ای", "${batchUris.size} files in the batch list"), 12f, true)
             batchLabel = bl
             p.addView(bl)
-            btn(p, "چاپ همهٔ فهرست (پشت‌سرهم)") { runBatch(0) }
-            btn(p, "پاک‌کردن فهرست") { batchUris.clear(); batchLabel?.text = "فهرست خالی است" }
-            note(p, "چاپ زمان‌بندی‌شده: اندروید اجازهٔ چاپ بی‌صدا نمی‌دهد؛ در ساعت دلخواه اعلانی می‌آید و با لمس آن، فایل فعلی (PDF یا عکس) آمادهٔ چاپ باز می‌شود.")
-            btn(p, "تنظیم یادآور چاپ برای فایل فعلی…") { askReminder() }
-            btn(p, "لغو همهٔ یادآورهای چاپ") { PrintReminder.cancelAll(this); Toast.makeText(this, "یادآورها لغو شد", Toast.LENGTH_SHORT).show() }
+            btn(p, AppLang.t("چاپ همهٔ فهرست (پشت‌سرهم)", "Print the whole list (one after another)")) { runBatch(0) }
+            btn(p, AppLang.t("پاک‌کردن فهرست", "Clear the list")) { batchUris.clear(); batchLabel?.text = AppLang.t("فهرست خالی است", "The list is empty") }
+            note(p, AppLang.t("چاپ زمان‌بندی‌شده: اندروید اجازهٔ چاپ بی‌صدا نمی‌دهد؛ در ساعت دلخواه اعلانی می‌آید و با لمس آن، فایل فعلی (PDF یا عکس) آمادهٔ چاپ باز می‌شود.", "Scheduled printing: Android doesn't allow silent printing; at the time you choose a notification appears and tapping it opens the current file (PDF or photo) ready to print."))
+            btn(p, AppLang.t("تنظیم یادآور چاپ برای فایل فعلی…", "Set a print reminder for the current file…")) { askReminder() }
+            btn(p, AppLang.t("لغو همهٔ یادآورهای چاپ", "Cancel all print reminders")) { PrintReminder.cancelAll(this); Toast.makeText(this, AppLang.t("یادآورها لغو شد", "Reminders were canceled"), Toast.LENGTH_SHORT).show() }
         }
         if (source2d == Source2D.TEXT) {
-            card("۱۱) تنظیمات متن", true) { p ->
-                seek(p, "اندازهٔ متن", 6, 40, s2d.textSizePt.toInt(), "pt") { s2d.textSizePt = it.toFloat(); previewKey = "" }
-                seekF(p, "فاصلهٔ خطوط", 0.9f, 2.5f, 0.05f, s2d.textLineSpacing, "×") { s2d.textLineSpacing = it }
-                spin(p, "جهت متن", TextDir.values(), { it.title }, s2d.textDir) { s2d.textDir = it }
-                spin(p, "تراز متن", TextAlignMode.values(), { it.title }, s2d.textAlign) { s2d.textAlign = it }
+            card(AppLang.t("۱۱) تنظیمات متن", "11) Text settings"), true) { p ->
+                seek(p, AppLang.t("اندازهٔ متن", "Text size"), 6, 40, s2d.textSizePt.toInt(), "pt") { s2d.textSizePt = it.toFloat(); previewKey = "" }
+                seekF(p, AppLang.t("فاصلهٔ خطوط", "Line spacing"), 0.9f, 2.5f, 0.05f, s2d.textLineSpacing, "×") { s2d.textLineSpacing = it }
+                spin(p, AppLang.t("جهت متن", "Text direction"), TextDir.values(), { it.title }, s2d.textDir) { s2d.textDir = it }
+                spin(p, AppLang.t("تراز متن", "Text alignment"), TextAlignMode.values(), { it.title }, s2d.textAlign) { s2d.textAlign = it }
             }
         }
     }
 
     private fun previewCard() {
-        card("پیش‌نمایش", true) { p ->
+        card(AppLang.t("پیش‌نمایش", "Preview"), true) { p ->
             val img = ZoomImageView(this)
             previewImage = img
             p.addView(img, LinearLayout.LayoutParams(-1, dp(340)).apply { topMargin = dp(6) })
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            nav.addView(accentBtn("◂ قبلی", col(R.attr.appPrimary)) {
+            nav.addView(accentBtn(AppLang.t("◂ قبلی", "◂ Previous"), col(R.attr.appPrimary)) {
                 if (sheetIndex > 0) { sheetIndex--; refreshPreview() }
             })
             val info = tv("", 12f)
             info.gravity = Gravity.CENTER
             previewInfo = info
             nav.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            nav.addView(accentBtn("بعدی ▸", col(R.attr.appPrimary)) {
+            nav.addView(accentBtn(AppLang.t("بعدی ▸", "Next ▸"), col(R.attr.appPrimary)) {
                 if (sheetIndex < sheetTotal - 1) { sheetIndex++; refreshPreview() }
             })
             p.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-            p.addView(tv("با دو انگشت زوم کنید، با یک انگشت جابه‌جا کنید، دو بار لمس = اندازهٔ اولیه", 10.5f, true))
+            p.addView(tv(AppLang.t("با دو انگشت زوم کنید، با یک انگشت جابه‌جا کنید، دو بار لمس = اندازهٔ اولیه", "Zoom with two fingers, move with one finger, double tap = original size"), 10.5f, true))
             val ink = tv("", 11.5f, true)
             previewInk = ink
             p.addView(ink, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -993,27 +994,27 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun buildFormUi(p: LinearLayout) {
         val tpl = FormTemplates.byId(s2d.formTemplate)
-        spin(p, "قالب آماده", FormTemplates.all.toTypedArray(), { it.title }, tpl) { s2d.formTemplate = it.id; previewKey = ""; showKind() }
+        spin(p, AppLang.t("قالب آماده", "Ready-made template"), FormTemplates.all.toTypedArray(), { it.title }, tpl) { s2d.formTemplate = it.id; previewKey = ""; showKind() }
         for (f in tpl.fields) {
             edit(p, f.label, s2d.formValues[f.key] ?: f.def, f.multiline) { s2d.formValues[f.key] = it; previewKey = "" }
         }
-        seek(p, "تعداد برگه با شماره‌گذاری خودکار", 1, 200, s2d.formCopies, "") { s2d.formCopies = it; previewKey = "" }
-        num(p, "شمارهٔ شروع", s2d.formStart.toFloat()) { s2d.formStart = it.toLong(); previewKey = "" }
-        seek(p, "گام افزایش شماره", 1, 20, s2d.formStep, "") { s2d.formStep = it; previewKey = "" }
-        seek(p, "تعداد ارقام شماره (با صفر پر می‌شود؛ ۰ = بدون)", 0, 8, s2d.formDigits, "") { s2d.formDigits = it; previewKey = "" }
-        note(p, "در متن‌ها می‌توانید {n} (شمارهٔ سریال) و {shamsi} (تاریخ امروز) بنویسید. بلیط، کارت و برچسب روی هر برگه چند عدد دارند و شماره‌ها در همهٔ خانه‌ها و برگه‌ها پشت‌سرهم ادامه پیدا می‌کنند.")
+        seek(p, AppLang.t("تعداد برگه با شماره‌گذاری خودکار", "Number of sheets with automatic numbering"), 1, 200, s2d.formCopies, "") { s2d.formCopies = it; previewKey = "" }
+        num(p, AppLang.t("شمارهٔ شروع", "Start number"), s2d.formStart.toFloat()) { s2d.formStart = it.toLong(); previewKey = "" }
+        seek(p, AppLang.t("گام افزایش شماره", "Number step"), 1, 20, s2d.formStep, "") { s2d.formStep = it; previewKey = "" }
+        seek(p, AppLang.t("تعداد ارقام شماره (با صفر پر می‌شود؛ ۰ = بدون)", "Number of digits (zero-padded; 0 = none)"), 0, 8, s2d.formDigits, "") { s2d.formDigits = it; previewKey = "" }
+        note(p, AppLang.t("در متن‌ها می‌توانید {n} (شمارهٔ سریال) و {shamsi} (تاریخ امروز) بنویسید. بلیط، کارت و برچسب روی هر برگه چند عدد دارند و شماره‌ها در همهٔ خانه‌ها و برگه‌ها پشت‌سرهم ادامه پیدا می‌کنند.", "In the texts you can write {n} (serial number) and {shamsi} (today's date). Tickets, cards and labels have several items per sheet, and the numbers continue one after another in all cells and sheets."))
     }
 
     private fun pageWh(s: PrintSettings): FloatArray = floatArrayOf(s.paperWmm() * 72f / 25.4f, s.paperHmm() * 72f / 25.4f)
 
     private fun makeSource(s: PrintSettings): PageSource = when (source2d) {
-        Source2D.PDF -> PdfSource(this, pdfUri ?: throw IllegalStateException("ابتدا یک فایل PDF انتخاب کنید"))
+        Source2D.PDF -> PdfSource(this, pdfUri ?: throw IllegalStateException(AppLang.t("ابتدا یک فایل PDF انتخاب کنید", "First choose a PDF file")))
         Source2D.IMAGE -> {
-            if (imageUris.isEmpty()) throw IllegalStateException("ابتدا عکس انتخاب کنید")
+            if (imageUris.isEmpty()) throw IllegalStateException(AppLang.t("ابتدا عکس انتخاب کنید", "First choose a photo"))
             ImageSource(this, imageUris)
         }
         Source2D.TEXT -> {
-            if (textValue.isBlank()) throw IllegalStateException("متنی برای چاپ وارد نشده است")
+            if (textValue.isBlank()) throw IllegalStateException(AppLang.t("متنی برای چاپ وارد نشده است", "No text has been entered to print"))
             TextSource(textValue, PrintHelper.fontTypeface(this, textFont), s)
         }
         Source2D.CODE -> {
@@ -1026,20 +1027,20 @@ class PrintSystemActivity : AppCompatActivity() {
             val vals = tpl.fields.associate { it.key to (s.formValues[it.key] ?: it.def) }
             FormSource(tpl, vals, s.formCopies, s.formStart, s.formStep, s.formDigits)
         }
-        Source2D.WEB -> throw IllegalStateException("برای صفحهٔ وب پیش‌نمایش و ذخیرهٔ PDF وجود ندارد؛ با دکمهٔ «چاپ» مستقیم چاپ کنید.")
+        Source2D.WEB -> throw IllegalStateException(AppLang.t("برای صفحهٔ وب پیش‌نمایش و ذخیرهٔ PDF وجود ندارد؛ با دکمهٔ «چاپ» مستقیم چاپ کنید.", "There is no preview or PDF saving for a web page; print directly with the “Print” button."))
     }
 
     private fun jobTitle(): String = when (kind) {
-        PrintKind.D1 -> "برچسب‌های ${lbl.kind.title}"
-        PrintKind.D3 -> mesh?.name ?: "مدل سه‌بعدی"
+        PrintKind.D1 -> AppLang.t("برچسب‌های ${lbl.kind.title}", "${lbl.kind.title} labels")
+        PrintKind.D3 -> mesh?.name ?: AppLang.t("مدل سه‌بعدی", "3D model")
         PrintKind.D2 -> when (source2d) {
             Source2D.PDF -> pdfUri?.let { FontManager.queryDisplayName(this, it) } ?: "PDF"
-            Source2D.IMAGE -> if (imageUris.size == 1) "عکس" else "${imageUris.size} عکس"
-            Source2D.TEXT -> "متن"
-            Source2D.CODE -> "کد ${s2d.code2dKind}"
-            Source2D.TEST -> "صفحهٔ تست چاپگر"
+            Source2D.IMAGE -> if (imageUris.size == 1) AppLang.t("عکس", "Photo") else AppLang.t("${imageUris.size} عکس", "${imageUris.size} photos")
+            Source2D.TEXT -> AppLang.t("متن", "Text")
+            Source2D.CODE -> AppLang.t("کد ${s2d.code2dKind}", "${s2d.code2dKind} code")
+            Source2D.TEST -> AppLang.t("صفحهٔ تست چاپگر", "Printer test page")
             Source2D.FORM -> FormTemplates.byId(s2d.formTemplate).title
-            Source2D.WEB -> "صفحهٔ وب"
+            Source2D.WEB -> AppLang.t("صفحهٔ وب", "Web page")
         }
     }
 
@@ -1093,15 +1094,15 @@ class PrintSystemActivity : AppCompatActivity() {
                 if (bmp != null) {
                     val ink = InkEstimator.estimate(bmp)
                     fun pc(v: Float): String = String.format(Locale.US, "%.1f", v * 100f)
-                    inkText = "پوشش تقریبی جوهر این برگه — C ${pc(ink[0])}٪ · M ${pc(ink[1])}٪ · Y ${pc(ink[2])}٪ · K ${pc(ink[3])}٪"
+                    inkText = AppLang.t("پوشش تقریبی جوهر این برگه — C ${pc(ink[0])}٪ · M ${pc(ink[1])}٪ · Y ${pc(ink[2])}٪ · K ${pc(ink[3])}٪", "Approximate ink coverage of this sheet — C ${pc(ink[0])}% · M ${pc(ink[1])}% · Y ${pc(ink[2])}% · K ${pc(ink[3])}%")
                     if (s.inkCostFullPage > 0f) {
                         val avg = (ink[0] + ink[1] + ink[2] + ink[3]) / 4f
-                        inkText += "\nهزینهٔ تخمینی همین برگه: ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage)} · کل ($count برگه، با فرض مشابه): ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage * count)}"
+                        inkText += AppLang.t("\nهزینهٔ تخمینی همین برگه: ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage)} · کل ($count برگه، با فرض مشابه): ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage * count)}", "\nEstimated cost of this sheet: ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage)} · total ($count sheets, assuming similar): ${String.format(Locale.US, "%.2f", avg * s.inkCostFullPage * count)}")
                     }
-                    inkText += "\n" + (if (s.passThroughEligible() && source2d == Source2D.PDF) "حالت چاپ: PDF برداری (در صورت هم‌اندازه بودن صفحه‌ها با کاغذ)" else "حالت چاپ: تصویری (${s.quality.dpi} dpi)")
+                    inkText += "\n" + (if (s.passThroughEligible() && source2d == Source2D.PDF) AppLang.t("حالت چاپ: PDF برداری (در صورت هم‌اندازه بودن صفحه‌ها با کاغذ)", "Print mode: vector PDF (if the pages match the paper size)") else AppLang.t("حالت چاپ: تصویری (${s.quality.dpi} dpi)", "Print mode: image (${s.quality.dpi} dpi)"))
                 }
             } catch (e: Throwable) {
-                err = e.message ?: "پیش‌نمایش ساخته نشد"
+                err = e.message ?: AppLang.t("پیش‌نمایش ساخته نشد", "The preview couldn't be created")
             }
             val b = bmp
             val c = count
@@ -1112,7 +1113,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 sheetTotal = c
                 if (sheetIndex >= c && c > 0) sheetIndex = c - 1
                 previewImage?.setImageBitmap(b)
-                previewInfo?.text = if (e != null) e else "برگهٔ ${sheetIndex + 1} از $c"
+                previewInfo?.text = if (e != null) e else AppLang.t("برگهٔ ${sheetIndex + 1} از $c", "Sheet ${sheetIndex + 1} of $c")
                 previewInk?.text = inkMsg
             }
         }
@@ -1144,7 +1145,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 sheetTotal = c
                 if (sheetIndex >= c && c > 0) sheetIndex = c - 1
                 previewImage?.setImageBitmap(b)
-                previewInfo?.text = if (e != null) "⚠ $e" else "برگهٔ ${sheetIndex + 1} از $c"
+                previewInfo?.text = if (e != null) "⚠ $e" else AppLang.t("برگهٔ ${sheetIndex + 1} از $c", "Sheet ${sheetIndex + 1} of $c")
             }
         }
     }
@@ -1154,49 +1155,49 @@ class PrintSystemActivity : AppCompatActivity() {
     // =============================================================================
 
     private fun build1D() {
-        card("۱) داده و نوع بارکد", true) { p ->
+        card(AppLang.t("۱) داده و نوع بارکد", "1) Data and barcode type"), true) { p ->
             val kinds = CodeKind.values().filter { !it.is2D }.toTypedArray()
-            spin(p, "نوع بارکد", kinds, { it.title }, if (lbl.kind.is2D) CodeKind.CODE_128 else lbl.kind) { lbl.kind = it }
-            note(p, "الگوی داده: ${lbl.kind.hint}")
-            sw(p, "تولید ردیفی (سریال)", lbl.serial) { lbl.serial = it }
-            edit(p, "متن برچسب‌ها (هر خط یک برچسب) — وقتی سریال خاموش است", lbl.data, true) { lbl.data = it }
-            edit(p, "پیشوند سریال", lbl.prefix, false) { lbl.prefix = it }
-            edit(p, "پسوند سریال", lbl.suffix, false) { lbl.suffix = it }
-            num(p, "شمارهٔ شروع", lbl.serialStart.toFloat()) { lbl.serialStart = it.toLong() }
-            seek(p, "تعداد برچسب سریال", 1, 500, lbl.serialCount, "") { lbl.serialCount = it }
-            seek(p, "گام افزایش", 1, 100, lbl.serialStep, "") { lbl.serialStep = it }
-            seek(p, "تعداد ارقام (با صفر پر می‌شود؛ ۰ = بدون)", 0, 16, lbl.serialDigits, "") { lbl.serialDigits = it }
-            seek(p, "تعداد نسخه از هر برچسب", 1, 50, lbl.copies, "") { lbl.copies = it }
-            edit(p, "عنوان بالای برچسب (اختیاری، مثلاً نام کالا)", lbl.caption, false) { lbl.caption = it }
+            spin(p, AppLang.t("نوع بارکد", "Barcode type"), kinds, { it.title }, if (lbl.kind.is2D) CodeKind.CODE_128 else lbl.kind) { lbl.kind = it }
+            note(p, AppLang.t("الگوی داده: ${lbl.kind.hint}", "Data pattern: ${lbl.kind.hint}"))
+            sw(p, AppLang.t("تولید ردیفی (سریال)", "Sequential generation (serial)"), lbl.serial) { lbl.serial = it }
+            edit(p, AppLang.t("متن برچسب‌ها (هر خط یک برچسب) — وقتی سریال خاموش است", "Label texts (one label per line) — when serial is off"), lbl.data, true) { lbl.data = it }
+            edit(p, AppLang.t("پیشوند سریال", "Serial prefix"), lbl.prefix, false) { lbl.prefix = it }
+            edit(p, AppLang.t("پسوند سریال", "Serial suffix"), lbl.suffix, false) { lbl.suffix = it }
+            num(p, AppLang.t("شمارهٔ شروع", "Start number"), lbl.serialStart.toFloat()) { lbl.serialStart = it.toLong() }
+            seek(p, AppLang.t("تعداد برچسب سریال", "Number of serial labels"), 1, 500, lbl.serialCount, "") { lbl.serialCount = it }
+            seek(p, AppLang.t("گام افزایش", "Step"), 1, 100, lbl.serialStep, "") { lbl.serialStep = it }
+            seek(p, AppLang.t("تعداد ارقام (با صفر پر می‌شود؛ ۰ = بدون)", "Number of digits (zero-padded; 0 = none)"), 0, 16, lbl.serialDigits, "") { lbl.serialDigits = it }
+            seek(p, AppLang.t("تعداد نسخه از هر برچسب", "Copies of each label"), 1, 50, lbl.copies, "") { lbl.copies = it }
+            edit(p, AppLang.t("عنوان بالای برچسب (اختیاری، مثلاً نام کالا)", "Title above the label (optional, for example product name)"), lbl.caption, false) { lbl.caption = it }
         }
         previewCard()
-        card("۲) اندازه و چیدمان برچسب", true) { p ->
-            btn(p, "قالب: برچسب ۶۲×۲۹ (رول)") { lbl.mode = LabelMode.PER_PAGE; lbl.labelWmm = 62f; lbl.labelHmm = 29f; changed(); showKind() }
-            btn(p, "قالب: برچسب ارسال ۱۰۰×۱۵۰") { lbl.mode = LabelMode.PER_PAGE; lbl.labelWmm = 100f; lbl.labelHmm = 150f; changed(); showKind() }
-            btn(p, "قالب: A4 برچسبی ۳×۸ (۶۴×۳۳)") {
+        card(AppLang.t("۲) اندازه و چیدمان برچسب", "2) Label size and layout"), true) { p ->
+            btn(p, AppLang.t("قالب: برچسب ۶۲×۲۹ (رول)", "Template: label 62×29 (roll)")) { lbl.mode = LabelMode.PER_PAGE; lbl.labelWmm = 62f; lbl.labelHmm = 29f; changed(); showKind() }
+            btn(p, AppLang.t("قالب: برچسب ارسال ۱۰۰×۱۵۰", "Template: shipping label 100×150")) { lbl.mode = LabelMode.PER_PAGE; lbl.labelWmm = 100f; lbl.labelHmm = 150f; changed(); showKind() }
+            btn(p, AppLang.t("قالب: A4 برچسبی ۳×۸ (۶۴×۳۳)", "Template: A4 label sheet 3×8 (64×33)")) {
                 lbl.mode = LabelMode.SHEET; lbl.paper = PaperSize.A4; lbl.cols = 3; lbl.rows = 8
                 lbl.labelWmm = 64f; lbl.labelHmm = 33f; lbl.gapXmm = 2.5f; lbl.gapYmm = 0f
                 lbl.sheetMarginLeftMm = 8f; lbl.sheetMarginTopMm = 15f; changed(); showKind()
             }
-            spin(p, "نحوهٔ چاپ", LabelMode.values(), { it.title }, lbl.mode) { lbl.mode = it; sheetIndex = 0 }
-            num(p, "عرض برچسب (mm)", lbl.labelWmm) { lbl.labelWmm = it }
-            num(p, "ارتفاع برچسب (mm)", lbl.labelHmm) { lbl.labelHmm = it }
-            spin(p, "کاغذ (حالت برگه‌ای)", PaperSize.values().filter { it != PaperSize.CUSTOM }.toTypedArray(), { it.title }, lbl.paper) { lbl.paper = it }
-            seek(p, "تعداد ستون (برگه‌ای)", 1, 12, lbl.cols, "") { lbl.cols = it }
-            seek(p, "تعداد ردیف (برگه‌ای)", 1, 30, lbl.rows, "") { lbl.rows = it }
-            seekF(p, "فاصلهٔ افقی", 0f, 20f, 0.5f, lbl.gapXmm, "mm") { lbl.gapXmm = it }
-            seekF(p, "فاصلهٔ عمودی", 0f, 20f, 0.5f, lbl.gapYmm, "mm") { lbl.gapYmm = it }
-            seek(p, "حاشیهٔ بالای برگه", 0, 40, lbl.sheetMarginTopMm.toInt(), "mm") { lbl.sheetMarginTopMm = it.toFloat() }
-            seek(p, "حاشیهٔ چپ برگه", 0, 40, lbl.sheetMarginLeftMm.toInt(), "mm") { lbl.sheetMarginLeftMm = it.toFloat() }
+            spin(p, AppLang.t("نحوهٔ چاپ", "Print method"), LabelMode.values(), { it.title }, lbl.mode) { lbl.mode = it; sheetIndex = 0 }
+            num(p, AppLang.t("عرض برچسب (mm)", "Label width (mm)"), lbl.labelWmm) { lbl.labelWmm = it }
+            num(p, AppLang.t("ارتفاع برچسب (mm)", "Label height (mm)"), lbl.labelHmm) { lbl.labelHmm = it }
+            spin(p, AppLang.t("کاغذ (حالت برگه‌ای)", "Paper (sheet mode)"), PaperSize.values().filter { it != PaperSize.CUSTOM }.toTypedArray(), { it.title }, lbl.paper) { lbl.paper = it }
+            seek(p, AppLang.t("تعداد ستون (برگه‌ای)", "Number of columns (sheet)"), 1, 12, lbl.cols, "") { lbl.cols = it }
+            seek(p, AppLang.t("تعداد ردیف (برگه‌ای)", "Number of rows (sheet)"), 1, 30, lbl.rows, "") { lbl.rows = it }
+            seekF(p, AppLang.t("فاصلهٔ افقی", "Horizontal gap"), 0f, 20f, 0.5f, lbl.gapXmm, "mm") { lbl.gapXmm = it }
+            seekF(p, AppLang.t("فاصلهٔ عمودی", "Vertical gap"), 0f, 20f, 0.5f, lbl.gapYmm, "mm") { lbl.gapYmm = it }
+            seek(p, AppLang.t("حاشیهٔ بالای برگه", "Sheet top margin"), 0, 40, lbl.sheetMarginTopMm.toInt(), "mm") { lbl.sheetMarginTopMm = it.toFloat() }
+            seek(p, AppLang.t("حاشیهٔ چپ برگه", "Sheet left margin"), 0, 40, lbl.sheetMarginLeftMm.toInt(), "mm") { lbl.sheetMarginLeftMm = it.toFloat() }
         }
-        card("۳) ظاهر بارکد", false) { p ->
-            sw(p, "نمایش متن زیر بارکد", lbl.showText) { lbl.showText = it }
-            seek(p, "اندازهٔ متن", 5, 24, lbl.textSizePt.toInt(), "pt") { lbl.textSizePt = it.toFloat() }
-            seek(p, "ارتفاع میله‌ها", 20, 100, lbl.barHeightPct, "٪") { lbl.barHeightPct = it }
-            seek(p, "حاشیهٔ خالی دو طرف (ماژول)", 0, 12, lbl.quietModules, "") { lbl.quietModules = it }
-            sw(p, "کادر دور برچسب", lbl.border) { lbl.border = it }
-            sw(p, "چرخش ۹۰ درجه", lbl.rotate90) { lbl.rotate90 = it }
-            spin(p, "حالت رنگ چاپگر", arrayOf(ColorMode.BW, ColorMode.COLOR), { it.title }, lbl.colorMode) { lbl.colorMode = it }
+        card(AppLang.t("۳) ظاهر بارکد", "3) Barcode look"), false) { p ->
+            sw(p, AppLang.t("نمایش متن زیر بارکد", "Show text under the barcode"), lbl.showText) { lbl.showText = it }
+            seek(p, AppLang.t("اندازهٔ متن", "Text size"), 5, 24, lbl.textSizePt.toInt(), "pt") { lbl.textSizePt = it.toFloat() }
+            seek(p, AppLang.t("ارتفاع میله‌ها", "Bar height"), 20, 100, lbl.barHeightPct, AppLang.t("٪", "%")) { lbl.barHeightPct = it }
+            seek(p, AppLang.t("حاشیهٔ خالی دو طرف (ماژول)", "Quiet zone on both sides (modules)"), 0, 12, lbl.quietModules, "") { lbl.quietModules = it }
+            sw(p, AppLang.t("کادر دور برچسب", "Border around the label"), lbl.border) { lbl.border = it }
+            sw(p, AppLang.t("چرخش ۹۰ درجه", "Rotate 90 degrees"), lbl.rotate90) { lbl.rotate90 = it }
+            spin(p, AppLang.t("حالت رنگ چاپگر", "Printer color mode"), arrayOf(ColorMode.BW, ColorMode.COLOR), { it.title }, lbl.colorMode) { lbl.colorMode = it }
         }
     }
 
@@ -1205,78 +1206,78 @@ class PrintSystemActivity : AppCompatActivity() {
     // =============================================================================
 
     private fun build3D() {
-        card("۱) مدل سه‌بعدی", true) { p ->
-            btn(p, "انتخاب فایل مدل (STL / OBJ)") { pickModel.launch(arrayOf("*/*")) }
+        card(AppLang.t("۱) مدل سه‌بعدی", "1) 3D model"), true) { p ->
+            btn(p, AppLang.t("انتخاب فایل مدل (STL / OBJ)", "Choose a model file (STL / OBJ)")) { pickModel.launch(arrayOf("*/*")) }
             modelInfo = tv("", 12f, true)
             p.addView(modelInfo)
             val mv = MeshView(this)
             meshView = mv
             p.addView(mv, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(8) })
-            seek(p, "مقیاس", 5, 400, s3d.scalePct, "٪") { s3d.scalePct = it }
-            spin(p, "چرخش حول محور Z", arrayOf(0, 90, 180, 270), { "$it درجه" }, ((s3d.rotateZ % 360) + 360) % 360) { s3d.rotateZ = it }
-            note(p, "مدل باید روی صفحه قرار بگیرد؛ اسلایسر لایه‌بندی نهایی را انجام می‌دهد. این بخش پروفایل، تخمین و ارسال را فراهم می‌کند.")
+            seek(p, AppLang.t("مقیاس", "Scale"), 5, 400, s3d.scalePct, AppLang.t("٪", "%")) { s3d.scalePct = it }
+            spin(p, AppLang.t("چرخش حول محور Z", "Rotation around the Z axis"), arrayOf(0, 90, 180, 270), { AppLang.t("$it درجه", "$it degrees") }, ((s3d.rotateZ % 360) + 360) % 360) { s3d.rotateZ = it }
+            note(p, AppLang.t("مدل باید روی صفحه قرار بگیرد؛ اسلایسر لایه‌بندی نهایی را انجام می‌دهد. این بخش پروفایل، تخمین و ارسال را فراهم می‌کند.", "The model must sit on the bed; the slicer does the final layering. This section provides profile, estimate and sending."))
         }
-        card("۲) تخمین زمان، مصرف و هزینه", true) { p ->
+        card(AppLang.t("۲) تخمین زمان، مصرف و هزینه", "2) Time, usage and cost estimate"), true) { p ->
             estimateText = tv("", 12.5f)
             p.addView(estimateText)
         }
-        card("۳) کیفیت و ماده", true) { p ->
-            spin(p, "پریست کیفیت", Quality3D.values(), { it.title }, Quality3D.STANDARD) { s3d.applyQuality(it); changed(); showKind() }
-            spin(p, "جنس فیلامنت (دما و فن را خودکار تنظیم می‌کند)", Material3D.values(), { it.title }, s3d.material) { s3d.material = it; s3d.applyMaterialDefaults(); changed(); showKind() }
-            seekF(p, "ارتفاع لایه", 0.04f, 0.6f, 0.02f, s3d.layerHeight, "mm") { s3d.layerHeight = it }
-            seekF(p, "ارتفاع لایهٔ اول", 0.1f, 0.5f, 0.02f, s3d.firstLayerHeight, "mm") { s3d.firstLayerHeight = it }
-            seekF(p, "قطر نازل", 0.2f, 1.2f, 0.1f, s3d.nozzle, "mm") { s3d.nozzle = it }
+        card(AppLang.t("۳) کیفیت و ماده", "3) Quality and material"), true) { p ->
+            spin(p, AppLang.t("پریست کیفیت", "Quality preset"), Quality3D.values(), { it.title }, Quality3D.STANDARD) { s3d.applyQuality(it); changed(); showKind() }
+            spin(p, AppLang.t("جنس فیلامنت (دما و فن را خودکار تنظیم می‌کند)", "Filament type (sets temperature and fan automatically)"), Material3D.values(), { it.title }, s3d.material) { s3d.material = it; s3d.applyMaterialDefaults(); changed(); showKind() }
+            seekF(p, AppLang.t("ارتفاع لایه", "Layer height"), 0.04f, 0.6f, 0.02f, s3d.layerHeight, "mm") { s3d.layerHeight = it }
+            seekF(p, AppLang.t("ارتفاع لایهٔ اول", "First layer height"), 0.1f, 0.5f, 0.02f, s3d.firstLayerHeight, "mm") { s3d.firstLayerHeight = it }
+            seekF(p, AppLang.t("قطر نازل", "Nozzle diameter"), 0.2f, 1.2f, 0.1f, s3d.nozzle, "mm") { s3d.nozzle = it }
         }
-        card("۴) دیواره و پرکننده", false) { p ->
-            seek(p, "تعداد دیواره", 1, 10, s3d.walls, "") { s3d.walls = it }
-            seek(p, "لایه‌های بالا", 0, 15, s3d.topLayers, "") { s3d.topLayers = it }
-            seek(p, "لایه‌های پایین", 0, 15, s3d.bottomLayers, "") { s3d.bottomLayers = it }
-            seek(p, "درصد پرکننده", 0, 100, s3d.infillPct, "٪") { s3d.infillPct = it }
-            spin(p, "الگوی پرکننده", InfillPattern.values(), { it.title }, s3d.infillPattern) { s3d.infillPattern = it }
+        card(AppLang.t("۴) دیواره و پرکننده", "4) Walls and infill"), false) { p ->
+            seek(p, AppLang.t("تعداد دیواره", "Number of walls"), 1, 10, s3d.walls, "") { s3d.walls = it }
+            seek(p, AppLang.t("لایه‌های بالا", "Top layers"), 0, 15, s3d.topLayers, "") { s3d.topLayers = it }
+            seek(p, AppLang.t("لایه‌های پایین", "Bottom layers"), 0, 15, s3d.bottomLayers, "") { s3d.bottomLayers = it }
+            seek(p, AppLang.t("درصد پرکننده", "Infill percent"), 0, 100, s3d.infillPct, AppLang.t("٪", "%")) { s3d.infillPct = it }
+            spin(p, AppLang.t("الگوی پرکننده", "Infill pattern"), InfillPattern.values(), { it.title }, s3d.infillPattern) { s3d.infillPattern = it }
         }
-        card("۵) سرعت و دما", false) { p ->
-            seek(p, "سرعت چاپ", 10, 300, s3d.printSpeed, "mm/s") { s3d.printSpeed = it }
-            seek(p, "سرعت لایهٔ اول", 5, 100, s3d.firstLayerSpeed, "mm/s") { s3d.firstLayerSpeed = it }
-            seek(p, "سرعت حرکت بدون چاپ", 50, 400, s3d.travelSpeed, "mm/s") { s3d.travelSpeed = it }
-            seek(p, "دمای نازل", 160, 320, s3d.nozzleTemp, "°C") { s3d.nozzleTemp = it }
-            seek(p, "دمای صفحه", 0, 120, s3d.bedTemp, "°C") { s3d.bedTemp = it }
-            seek(p, "سرعت فن", 0, 100, s3d.fanPct, "٪") { s3d.fanPct = it }
+        card(AppLang.t("۵) سرعت و دما", "5) Speed and temperature"), false) { p ->
+            seek(p, AppLang.t("سرعت چاپ", "Print speed"), 10, 300, s3d.printSpeed, "mm/s") { s3d.printSpeed = it }
+            seek(p, AppLang.t("سرعت لایهٔ اول", "First layer speed"), 5, 100, s3d.firstLayerSpeed, "mm/s") { s3d.firstLayerSpeed = it }
+            seek(p, AppLang.t("سرعت حرکت بدون چاپ", "Travel speed"), 50, 400, s3d.travelSpeed, "mm/s") { s3d.travelSpeed = it }
+            seek(p, AppLang.t("دمای نازل", "Nozzle temperature"), 160, 320, s3d.nozzleTemp, "°C") { s3d.nozzleTemp = it }
+            seek(p, AppLang.t("دمای صفحه", "Bed temperature"), 0, 120, s3d.bedTemp, "°C") { s3d.bedTemp = it }
+            seek(p, AppLang.t("سرعت فن", "Fan speed"), 0, 100, s3d.fanPct, AppLang.t("٪", "%")) { s3d.fanPct = it }
         }
-        card("۶) پس‌کشی و پیشرفته", false) { p ->
-            seekF(p, "فاصلهٔ پس‌کشی", 0f, 8f, 0.2f, s3d.retractionMm, "mm") { s3d.retractionMm = it }
-            seek(p, "سرعت پس‌کشی", 10, 100, s3d.retractionSpeed, "mm/s") { s3d.retractionSpeed = it }
-            sw(p, "بالا بردن نازل هنگام حرکت (Z-hop)", s3d.zHop) { s3d.zHop = it }
-            sw(p, "اتوکشی سطح بالا (Ironing)", s3d.ironing) { s3d.ironing = it }
+        card(AppLang.t("۶) پس‌کشی و پیشرفته", "6) Retraction and advanced"), false) { p ->
+            seekF(p, AppLang.t("فاصلهٔ پس‌کشی", "Retraction distance"), 0f, 8f, 0.2f, s3d.retractionMm, "mm") { s3d.retractionMm = it }
+            seek(p, AppLang.t("سرعت پس‌کشی", "Retraction speed"), 10, 100, s3d.retractionSpeed, "mm/s") { s3d.retractionSpeed = it }
+            sw(p, AppLang.t("بالا بردن نازل هنگام حرکت (Z-hop)", "Lift the nozzle when moving (Z-hop)"), s3d.zHop) { s3d.zHop = it }
+            sw(p, AppLang.t("اتوکشی سطح بالا (Ironing)", "Top surface ironing"), s3d.ironing) { s3d.ironing = it }
         }
-        card("۷) ساپورت و چسبندگی", false) { p ->
-            spin(p, "ساپورت", SupportMode.values(), { it.title }, s3d.support) { s3d.support = it }
-            seek(p, "زاویهٔ ساپورت", 20, 80, s3d.supportAngle, "°") { s3d.supportAngle = it }
-            spin(p, "چسبندگی به صفحه", AdhesionMode.values(), { it.title }, s3d.adhesion) { s3d.adhesion = it }
-            seekF(p, "عرض لبه (Brim)", 1f, 15f, 0.5f, s3d.brimMm, "mm") { s3d.brimMm = it }
+        card(AppLang.t("۷) ساپورت و چسبندگی", "7) Support and adhesion"), false) { p ->
+            spin(p, AppLang.t("ساپورت", "Support"), SupportMode.values(), { it.title }, s3d.support) { s3d.support = it }
+            seek(p, AppLang.t("زاویهٔ ساپورت", "Support angle"), 20, 80, s3d.supportAngle, "°") { s3d.supportAngle = it }
+            spin(p, AppLang.t("چسبندگی به صفحه", "Bed adhesion"), AdhesionMode.values(), { it.title }, s3d.adhesion) { s3d.adhesion = it }
+            seekF(p, AppLang.t("عرض لبه (Brim)", "Brim width"), 1f, 15f, 0.5f, s3d.brimMm, "mm") { s3d.brimMm = it }
         }
-        card("۸) چاپگر و فیلامنت", false) { p ->
-            edit(p, "نام چاپگر", s3d.printerName, false) { s3d.printerName = it }
-            seek(p, "صفحهٔ چاپ X", 50, 600, s3d.bedX, "mm") { s3d.bedX = it }
-            seek(p, "صفحهٔ چاپ Y", 50, 600, s3d.bedY, "mm") { s3d.bedY = it }
-            seek(p, "ارتفاع چاپ Z", 50, 700, s3d.bedZ, "mm") { s3d.bedZ = it }
-            spin(p, "قطر فیلامنت", arrayOf(1.75f, 2.85f), { "$it mm" }, s3d.filamentDiameter) { s3d.filamentDiameter = it }
-            num(p, "قیمت هر کیلو فیلامنت", s3d.pricePerKg) { s3d.pricePerKg = it }
+        card(AppLang.t("۸) چاپگر و فیلامنت", "8) Printer and filament"), false) { p ->
+            edit(p, AppLang.t("نام چاپگر", "Printer name"), s3d.printerName, false) { s3d.printerName = it }
+            seek(p, AppLang.t("صفحهٔ چاپ X", "Print bed X"), 50, 600, s3d.bedX, "mm") { s3d.bedX = it }
+            seek(p, AppLang.t("صفحهٔ چاپ Y", "Print bed Y"), 50, 600, s3d.bedY, "mm") { s3d.bedY = it }
+            seek(p, AppLang.t("ارتفاع چاپ Z", "Print height Z"), 50, 700, s3d.bedZ, "mm") { s3d.bedZ = it }
+            spin(p, AppLang.t("قطر فیلامنت", "Filament diameter"), arrayOf(1.75f, 2.85f), { "$it mm" }, s3d.filamentDiameter) { s3d.filamentDiameter = it }
+            num(p, AppLang.t("قیمت هر کیلو فیلامنت", "Filament price per kg"), s3d.pricePerKg) { s3d.pricePerKg = it }
         }
-        card("۹) ارسال مستقیم به OctoPrint (اختیاری)", false) { p ->
-            edit(p, "نشانی (مثلاً http://192.168.1.50)", s3d.octoUrl, false) { s3d.octoUrl = it }
-            edit(p, "کلید API", s3d.octoKey, false) { s3d.octoKey = it }
-            sw(p, "بعد از ارسال، چاپ را شروع کن", s3d.octoStartPrint) { s3d.octoStartPrint = it }
-            btn(p, "نمایش وضعیت و کنترل چاپ (پیشرفت، دما، توقف، لغو)") { OctoMonitor.show(this, s3d.octoUrl, s3d.octoKey, sliceResult) }
+        card(AppLang.t("۹) ارسال مستقیم به OctoPrint (اختیاری)", "9) Send directly to OctoPrint (optional)"), false) { p ->
+            edit(p, AppLang.t("نشانی (مثلاً http://192.168.1.50)", "Address (for example http://192.168.1.50)"), s3d.octoUrl, false) { s3d.octoUrl = it }
+            edit(p, AppLang.t("کلید API", "API key"), s3d.octoKey, false) { s3d.octoKey = it }
+            sw(p, AppLang.t("بعد از ارسال، چاپ را شروع کن", "Start printing after sending"), s3d.octoStartPrint) { s3d.octoStartPrint = it }
+            btn(p, AppLang.t("نمایش وضعیت و کنترل چاپ (پیشرفت، دما، توقف، لغو)", "Show status and print control (progress, temperature, pause, cancel)")) { OctoMonitor.show(this, s3d.octoUrl, s3d.octoKey, sliceResult) }
         }
-        card("۱۰) تعمیر مش و اسلایسر داخلی (ساخت G-code)", true) { p ->
-            note(p, "اسلایسر داخلی: دیواره، پرکننده، سقف و کف جامد، دورخط/لبه، ساپورت ساده، پس‌کشی و Z-hop را می‌سازد و پیش‌نمایش لایه‌به‌لایه می‌دهد. اگر مدل سوراخ دارد اول «تعمیر مش» را بزنید. برای استفاده از ساپورت، در بخش ۷ آن را روشن کنید.")
-            btn(p, "بررسی سلامت مش") { analyzeMesh() }
-            btn(p, "تعمیر خودکار مش (سوراخ، جهت وجه‌ها، مثلث خراب)") { repairMesh() }
-            btn(p, "چرخاندن خودکار مدل برای کمترین ساپورت") { autoOrientMesh() }
-            seek(p, "جریان فیلامنت (Flow)", 80, 120, s3d.flowPct, "٪") { s3d.flowPct = it }
-            edit(p, "G-code شروع (متغیرها: {bed} {nozzle} {nozzle_first} {bedX} {bedY})", s3d.startGcode, true) { s3d.startGcode = it }
-            edit(p, "G-code پایان", s3d.endGcode, true) { s3d.endGcode = it }
-            btn(p, "برش و ساخت G-code") { startSlice() }
+        card(AppLang.t("۱۰) تعمیر مش و اسلایسر داخلی (ساخت G-code)", "10) Mesh repair and built-in slicer (G-code generation)"), true) { p ->
+            note(p, AppLang.t("اسلایسر داخلی: دیواره، پرکننده، سقف و کف جامد، دورخط/لبه، ساپورت ساده، پس‌کشی و Z-hop را می‌سازد و پیش‌نمایش لایه‌به‌لایه می‌دهد. اگر مدل سوراخ دارد اول «تعمیر مش» را بزنید. برای استفاده از ساپورت، در بخش ۷ آن را روشن کنید.", "The built-in slicer creates walls, infill, solid top and bottom, outline/brim, simple support, retraction and Z-hop, and gives a layer-by-layer preview. If the model has holes, tap “Repair mesh” first. To use support, turn it on in section 7."))
+            btn(p, AppLang.t("بررسی سلامت مش", "Check mesh health")) { analyzeMesh() }
+            btn(p, AppLang.t("تعمیر خودکار مش (سوراخ، جهت وجه‌ها، مثلث خراب)", "Auto-repair mesh (holes, face direction, broken triangles)")) { repairMesh() }
+            btn(p, AppLang.t("چرخاندن خودکار مدل برای کمترین ساپورت", "Auto-rotate the model for the least support")) { autoOrientMesh() }
+            seek(p, AppLang.t("جریان فیلامنت (Flow)", "Filament flow"), 80, 120, s3d.flowPct, AppLang.t("٪", "%")) { s3d.flowPct = it }
+            edit(p, AppLang.t("G-code شروع (متغیرها: {bed} {nozzle} {nozzle_first} {bedX} {bedY})", "Start G-code (variables: {bed} {nozzle} {nozzle_first} {bedX} {bedY})"), s3d.startGcode, true) { s3d.startGcode = it }
+            edit(p, AppLang.t("G-code پایان", "End G-code"), s3d.endGcode, true) { s3d.endGcode = it }
+            btn(p, AppLang.t("برش و ساخت G-code", "Slice and build G-code")) { startSlice() }
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             sliceBox = box
             p.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -1287,8 +1288,8 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun autoOrientMesh() {
         val m = mesh
-        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
-        Toast.makeText(this, "در حال ارزیابی جهت‌ها…", Toast.LENGTH_SHORT).show()
+        if (m == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, AppLang.t("در حال ارزیابی جهت‌ها…", "Evaluating orientations…"), Toast.LENGTH_SHORT).show()
         val angle = s3d.supportAngle
         executor.execute {
             try {
@@ -1300,37 +1301,37 @@ class PrintSystemActivity : AppCompatActivity() {
                     sliceResult = null
                     renderSliceResult(null)
                     applyMeshToUi()
-                    AlertDialog.Builder(this).setTitle("جهت‌یابی خودکار").setMessage(r.text).setPositiveButton("باشه", null).show()
+                    AlertDialog.Builder(this).setTitle(AppLang.t("جهت‌یابی خودکار", "Auto-orientation")).setMessage(r.text).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
                 }
             } catch (e: Throwable) {
                 PrintLog.e(this, "autoOrient", e)
-                handler.post { Toast.makeText(this, e.message ?: "جهت‌یابی ناموفق بود", Toast.LENGTH_LONG).show() }
+                handler.post { Toast.makeText(this, e.message ?: AppLang.t("جهت‌یابی ناموفق بود", "Auto-orientation failed"), Toast.LENGTH_LONG).show() }
             }
         }
     }
 
     private fun analyzeMesh() {
         val m = mesh
-        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
-        Toast.makeText(this, "در حال بررسی مش…", Toast.LENGTH_SHORT).show()
+        if (m == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, AppLang.t("در حال بررسی مش…", "Checking the mesh…"), Toast.LENGTH_SHORT).show()
         executor.execute {
             try {
                 val r = MeshRepair.analyze(m)
                 handler.post {
-                    val b = AlertDialog.Builder(this).setTitle("سلامت مش").setMessage(r.describe()).setNegativeButton("بستن", null)
-                    if (!r.watertight) b.setPositiveButton("تعمیر خودکار") { _, _ -> repairMesh() }
+                    val b = AlertDialog.Builder(this).setTitle(AppLang.t("سلامت مش", "Mesh health")).setMessage(r.describe()).setNegativeButton(AppLang.t("بستن", "Close"), null)
+                    if (!r.watertight) b.setPositiveButton(AppLang.t("تعمیر خودکار", "Auto-repair")) { _, _ -> repairMesh() }
                     b.show()
                 }
             } catch (e: Throwable) {
-                handler.post { Toast.makeText(this, e.message ?: "بررسی ناموفق بود", Toast.LENGTH_LONG).show() }
+                handler.post { Toast.makeText(this, e.message ?: AppLang.t("بررسی ناموفق بود", "The check failed"), Toast.LENGTH_LONG).show() }
             }
         }
     }
 
     private fun repairMesh() {
         val m = mesh
-        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
-        Toast.makeText(this, "در حال تعمیر مش…", Toast.LENGTH_SHORT).show()
+        if (m == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, AppLang.t("در حال تعمیر مش…", "Repairing the mesh…"), Toast.LENGTH_SHORT).show()
         executor.execute {
             try {
                 val res = MeshRepair.repair(m, true)
@@ -1342,25 +1343,25 @@ class PrintSystemActivity : AppCompatActivity() {
                     renderSliceResult(null)
                     applyMeshToUi()
                     AlertDialog.Builder(this)
-                        .setTitle("نتیجهٔ تعمیر")
+                        .setTitle(AppLang.t("نتیجهٔ تعمیر", "Repair result"))
                         .setMessage(res.log.joinToString("\n") { "• $it" } + "\n\n" + res.after.describe())
-                        .setPositiveButton("باشه", null)
+                        .setPositiveButton(AppLang.t("باشه", "OK"), null)
                         .show()
                 }
             } catch (e: Throwable) {
-                handler.post { Toast.makeText(this, e.message ?: "تعمیر ناموفق بود", Toast.LENGTH_LONG).show() }
+                handler.post { Toast.makeText(this, e.message ?: AppLang.t("تعمیر ناموفق بود", "The repair failed"), Toast.LENGTH_LONG).show() }
             }
         }
     }
 
     private fun startSlice() {
         val m = mesh
-        if (m == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        if (m == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
         val st = s3d.copy()
         sliceCancel = false
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         bar.max = 100
-        val msg = tv("آماده‌سازی…", 13f)
+        val msg = tv(AppLang.t("آماده‌سازی…", "Preparing…"), 13f)
         val holder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(8))
@@ -1368,10 +1369,10 @@ class PrintSystemActivity : AppCompatActivity() {
             addView(bar)
         }
         val dlg = AlertDialog.Builder(this)
-            .setTitle("برش مدل")
+            .setTitle(AppLang.t("برش مدل", "Slice the model"))
             .setView(holder)
             .setCancelable(false)
-            .setNegativeButton("لغو") { _, _ -> sliceCancel = true }
+            .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ -> sliceCancel = true }
             .show()
         val dir = getExternalFilesDir(null) ?: filesDir
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -1381,7 +1382,7 @@ class PrintSystemActivity : AppCompatActivity() {
             try {
                 val r = Slicer3D.slice(m, st, file, { k, n, label ->
                     if (k % 3 == 0 || k == n - 1) handler.post {
-                        msg.text = "$label: ${k + 1} از $n"
+                        msg.text = AppLang.t("$label: ${k + 1} از $n", "$label: ${k + 1} of $n")
                         bar.max = n
                         bar.progress = k
                     }
@@ -1390,16 +1391,16 @@ class PrintSystemActivity : AppCompatActivity() {
                     dlg.dismiss()
                     sliceResult = r
                     renderSliceResult(r)
-                    PrintStore.addHistory(this, jobTitle(), PrintKind.D3, "G-code · ${r.layers} لایه")
+                    PrintStore.addHistory(this, jobTitle(), PrintKind.D3, AppLang.t("G-code · ${r.layers} لایه", "G-code · ${r.layers} layers"))
                 }
             } catch (c: SliceCancelled) {
                 try { file.delete() } catch (_: Exception) {}
-                handler.post { dlg.dismiss(); Toast.makeText(this, "برش لغو شد", Toast.LENGTH_SHORT).show() }
+                handler.post { dlg.dismiss(); Toast.makeText(this, AppLang.t("برش لغو شد", "Slicing was canceled"), Toast.LENGTH_SHORT).show() }
             } catch (e: Throwable) {
                 PrintLog.e(this, "slice", e)
                 handler.post {
                     dlg.dismiss()
-                    Toast.makeText(this, "برش ناموفق بود: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("برش ناموفق بود: ${e.message ?: e.javaClass.simpleName}", "Slicing failed: ${e.message ?: e.javaClass.simpleName}"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1410,9 +1411,9 @@ class PrintSystemActivity : AppCompatActivity() {
         box.removeAllViews()
         if (r == null) return
         val sb = StringBuilder()
-        sb.append("✔ ${r.layers} لایه · زمان تقریبی ${Estimator3D.formatDuration(r.seconds)}\n")
-        sb.append("فیلامنت: ${String.format(Locale.US, "%.2f", r.filamentMm / 1000.0)} متر ≈ ${fmt(r.grams)} گرم\n")
-        sb.append("فایل: ${r.file.absolutePath}")
+        sb.append(AppLang.t("✔ ${r.layers} لایه · زمان تقریبی ${Estimator3D.formatDuration(r.seconds)}\n", "✔ ${r.layers} layers · approximate time ${Estimator3D.formatDuration(r.seconds)}\n"))
+        sb.append(AppLang.t("فیلامنت: ${String.format(Locale.US, "%.2f", r.filamentMm / 1000.0)} متر ≈ ${fmt(r.grams)} گرم\n", "Filament: ${String.format(Locale.US, "%.2f", r.filamentMm / 1000.0)} m ≈ ${fmt(r.grams)} g\n"))
+        sb.append(AppLang.t("فایل: ${r.file.absolutePath}", "File: ${r.file.absolutePath}"))
         for (w in r.warnings) sb.append("\n⚠ ").append(w)
         box.addView(tv(sb.toString(), 12f))
         val view = GcodePreviewView(this)
@@ -1422,7 +1423,7 @@ class PrintSystemActivity : AppCompatActivity() {
         val seek = SeekBar(this)
         seek.max = Math.max(0, view.layerCount() - 1)
         seek.progress = seek.max
-        fun label(i: Int) { zt.text = "ارتفاع ${String.format(Locale.US, "%.2f", view.layerZ(i))} mm — لایهٔ نمایشی ${i + 1} از ${view.layerCount()}" }
+        fun label(i: Int) { zt.text = AppLang.t("ارتفاع ${String.format(Locale.US, "%.2f", view.layerZ(i))} mm — لایهٔ نمایشی ${i + 1} از ${view.layerCount()}", "Height ${String.format(Locale.US, "%.2f", view.layerZ(i))} mm — preview layer ${i + 1} of ${view.layerCount()}") }
         label(seek.progress)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) { view.setLayer(pr); label(pr) }
@@ -1431,22 +1432,22 @@ class PrintSystemActivity : AppCompatActivity() {
         })
         box.addView(zt)
         box.addView(seek)
-        box.addView(tv("رنگ‌ها: نارنجی دیوارهٔ بیرونی · زرد دیوارهٔ داخلی · آبی پرکنندهٔ جامد (سقف/کف) · سبز پرکنندهٔ کم‌تراکم · بنفش دورخط/لبه · خاکستری ساپورت", 10.5f, true))
-        box.addView(tv("نمودار مصرف تجمعی فیلامنت بر حسب زمان چاپ", 11.5f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        box.addView(tv(AppLang.t("رنگ‌ها: نارنجی دیوارهٔ بیرونی · زرد دیوارهٔ داخلی · آبی پرکنندهٔ جامد (سقف/کف) · سبز پرکنندهٔ کم‌تراکم · بنفش دورخط/لبه · خاکستری ساپورت", "Colors: orange outer wall · yellow inner wall · blue solid infill (top/bottom) · green sparse infill · purple outline/brim · gray support"), 10.5f, true))
+        box.addView(tv(AppLang.t("نمودار مصرف تجمعی فیلامنت بر حسب زمان چاپ", "Cumulative filament usage chart versus print time"), 11.5f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val chart = MiniChartView(this)
         chart.setData(r.layerSeconds, r.layerFilamentMm)
         box.addView(chart, LinearLayout.LayoutParams(-1, dp(150)))
-        btn(box, "اشتراک فایل G-code") { shareFile(r.file, "text/plain") }
-        btn(box, "ارسال G-code به OctoPrint") {
+        btn(box, AppLang.t("اشتراک فایل G-code", "Share the G-code file")) { shareFile(r.file, "text/plain") }
+        btn(box, AppLang.t("ارسال G-code به OctoPrint", "Send G-code to OctoPrint")) {
             executor.execute {
                 val err = OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, r.file, s3d.octoStartPrint)
-                handler.post { Toast.makeText(this, err ?: "✔ G-code به OctoPrint ارسال شد", Toast.LENGTH_LONG).show() }
+                handler.post { Toast.makeText(this, err ?: AppLang.t("✔ G-code به OctoPrint ارسال شد", "✔ G-code was sent to OctoPrint"), Toast.LENGTH_LONG).show() }
             }
         }
     }
 
     private fun loadModel(u: Uri) {
-        modelInfo?.text = "در حال خواندن مدل…"
+        modelInfo?.text = AppLang.t("در حال خواندن مدل…", "Reading the model…")
         executor.execute {
             try {
                 val m = MeshIO.load(this, u)
@@ -1466,7 +1467,7 @@ class PrintSystemActivity : AppCompatActivity() {
         val m = mesh ?: return
         val st = stats ?: return
         meshView?.setMesh(m)
-        modelInfo?.text = "${m.name}\n${st.triangles} مثلث · ابعاد ${fmt(st.sizeX)}×${fmt(st.sizeY)}×${fmt(st.sizeZ)} mm · حجم ${fmt(st.volumeMm3 / 1000.0)} cm³"
+        modelInfo?.text = AppLang.t("${m.name}\n${st.triangles} مثلث · ابعاد ${fmt(st.sizeX)}×${fmt(st.sizeY)}×${fmt(st.sizeZ)} mm · حجم ${fmt(st.volumeMm3 / 1000.0)} cm³", "${m.name}\n${st.triangles} triangles · size ${fmt(st.sizeX)}×${fmt(st.sizeY)}×${fmt(st.sizeZ)} mm · volume ${fmt(st.volumeMm3 / 1000.0)} cm³")
         update3D()
     }
 
@@ -1478,18 +1479,18 @@ class PrintSystemActivity : AppCompatActivity() {
         val et = estimateText ?: return
         val st = stats
         if (st == null) {
-            et.text = "ابتدا یک مدل انتخاب کنید."
+            et.text = AppLang.t("ابتدا یک مدل انتخاب کنید.", "First choose a model.")
             return
         }
         val e = Estimator3D.estimate(st, s3d)
         val sb = StringBuilder()
-        sb.append("ابعاد نهایی: ${fmt(e.sizeX)}×${fmt(e.sizeY)}×${fmt(e.sizeZ)} mm  ${if (e.fitsBed) "✔ جا می‌شود" else "✘ جا نمی‌شود"}\n")
-        sb.append("تعداد لایه: ${e.layers}\n")
-        sb.append("زمان تقریبی: ${Estimator3D.formatDuration(e.seconds)}\n")
-        sb.append("مصرف فیلامنت: ${fmt(e.grams)} گرم (${String.format(Locale.US, "%.1f", e.meters)} متر)\n")
-        sb.append("هزینهٔ ماده: ${String.format(Locale.US, "%.2f", e.cost)}")
+        sb.append(AppLang.t("ابعاد نهایی: ${fmt(e.sizeX)}×${fmt(e.sizeY)}×${fmt(e.sizeZ)} mm  ${if (e.fitsBed) "✔ جا می‌شود" else "✘ جا نمی‌شود"}\n", "Final size: ${fmt(e.sizeX)}×${fmt(e.sizeY)}×${fmt(e.sizeZ)} mm  ${if (e.fitsBed) "✔ fits" else "✘ doesn't fit"}\n"))
+        sb.append(AppLang.t("تعداد لایه: ${e.layers}\n", "Layers: ${e.layers}\n"))
+        sb.append(AppLang.t("زمان تقریبی: ${Estimator3D.formatDuration(e.seconds)}\n", "Approximate time: ${Estimator3D.formatDuration(e.seconds)}\n"))
+        sb.append(AppLang.t("مصرف فیلامنت: ${fmt(e.grams)} گرم (${String.format(Locale.US, "%.1f", e.meters)} متر)\n", "Filament usage: ${fmt(e.grams)} g (${String.format(Locale.US, "%.1f", e.meters)} m)\n"))
+        sb.append(AppLang.t("هزینهٔ ماده: ${String.format(Locale.US, "%.2f", e.cost)}", "Material cost: ${String.format(Locale.US, "%.2f", e.cost)}"))
         for (w in e.warnings) sb.append("\n⚠ ").append(w)
-        sb.append("\n(تخمین ساده است؛ عدد دقیق را اسلایسر می‌دهد.)")
+        sb.append(AppLang.t("\n(تخمین ساده است؛ عدد دقیق را اسلایسر می‌دهد.)", "\n(This is a simple estimate; the slicer gives the exact number.)"))
         et.text = sb.toString()
     }
 
@@ -1508,37 +1509,37 @@ class PrintSystemActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(i, "اشتراک‌گذاری"))
+            startActivity(Intent.createChooser(i, AppLang.t("اشتراک‌گذاری", "Share")))
         } catch (e: Exception) {
-            Toast.makeText(this, "اشتراک‌گذاری ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("اشتراک‌گذاری ممکن نشد", "Sharing wasn't possible"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun send3D() {
-        if (mesh == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        if (mesh == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
         AlertDialog.Builder(this)
-            .setTitle("ارسال برای چاپ سه‌بعدی")
-            .setItems(arrayOf("ارسال مستقیم به OctoPrint", "اشتراک STL آماده (به اسلایسر / برنامهٔ چاپگر)", "ذخیره و اشتراک پروفایل اسلایسر (.ini)")) { _, w ->
+            .setTitle(AppLang.t("ارسال برای چاپ سه‌بعدی", "Send to 3D printing"))
+            .setItems(arrayOf(AppLang.t("ارسال مستقیم به OctoPrint", "Send directly to OctoPrint"), AppLang.t("اشتراک STL آماده (به اسلایسر / برنامهٔ چاپگر)", "Share the ready STL (to a slicer / printer app)"), AppLang.t("ذخیره و اشتراک پروفایل اسلایسر (.ini)", "Save and share the slicer profile (.ini)"))) { _, w ->
                 when (w) {
                     0 -> executor.execute {
                         val f = try { exportStlFile() } catch (e: Exception) { null }
-                        val err = if (f == null) "ساخت فایل STL ناموفق بود" else OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, f, s3d.octoStartPrint)
+                        val err = if (f == null) AppLang.t("ساخت فایل STL ناموفق بود", "Creating the STL file failed") else OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, f, s3d.octoStartPrint)
                         handler.post {
-                            Toast.makeText(this, err ?: "✔ با موفقیت به OctoPrint ارسال شد", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, err ?: AppLang.t("✔ با موفقیت به OctoPrint ارسال شد", "✔ Sent to OctoPrint successfully"), Toast.LENGTH_LONG).show()
                             if (err == null) PrintStore.addHistory(this, jobTitle(), PrintKind.D3, "OctoPrint · ${s3d.material.title}")
                         }
                     }
                     1 -> executor.execute {
                         val f = try { exportStlFile() } catch (e: Exception) { null }
                         handler.post {
-                            if (f != null) { shareFile(f, "application/octet-stream"); PrintStore.addHistory(this, jobTitle(), PrintKind.D3, "اشتراک STL") }
-                            else Toast.makeText(this, "ساخت فایل STL ناموفق بود", Toast.LENGTH_SHORT).show()
+                            if (f != null) { shareFile(f, "application/octet-stream"); PrintStore.addHistory(this, jobTitle(), PrintKind.D3, AppLang.t("اشتراک STL", "Share STL")) }
+                            else Toast.makeText(this, AppLang.t("ساخت فایل STL ناموفق بود", "Creating the STL file failed"), Toast.LENGTH_SHORT).show()
                         }
                     }
                     else -> saveProfile()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -1548,10 +1549,10 @@ class PrintSystemActivity : AppCompatActivity() {
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val f = File(dir, "print_profile_$stamp.ini")
             f.writeText(SlicerProfile.toIni(s3d))
-            Toast.makeText(this, "پروفایل ذخیره شد:\n${f.absolutePath}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("پروفایل ذخیره شد:\n${f.absolutePath}", "Profile saved:\n${f.absolutePath}"), Toast.LENGTH_LONG).show()
             shareFile(f, "text/plain")
         } catch (e: Exception) {
-            Toast.makeText(this, "ذخیرهٔ پروفایل ناموفق بود", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ذخیرهٔ پروفایل ناموفق بود", "Saving the profile failed"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1566,7 +1567,7 @@ class PrintSystemActivity : AppCompatActivity() {
             PrintKind.D2 -> {
                 saveLastJob()
                 if (source2d == Source2D.WEB) {
-                    PrintHelper.printWeb(this, s2d.webUrl, s2d.copy(), "صفحهٔ وب")
+                    PrintHelper.printWeb(this, s2d.webUrl, s2d.copy(), AppLang.t("صفحهٔ وب", "Web page"))
                     return
                 }
                 try {
@@ -1574,7 +1575,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     val src = makeSource(s)
                     PrintHelper.printSource(this, src, s, jobTitle(), source2d == Source2D.IMAGE, { makeSource(s) })
                 } catch (e: Exception) {
-                    Toast.makeText(this, e.message ?: "چاپ ممکن نشد", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, e.message ?: AppLang.t("چاپ ممکن نشد", "Printing wasn't possible"), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1582,31 +1583,31 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun askColorProfile() {
         val e = EditText(this)
-        e.hint = "نام پروفایل رنگ (مثلاً کاغذ گلاسه)"
-        AlertDialog.Builder(this).setTitle("ذخیرهٔ پروفایل رنگ").setView(e)
-            .setPositiveButton("ذخیره") { _, _ ->
+        e.hint = AppLang.t("نام پروفایل رنگ (مثلاً کاغذ گلاسه)", "Color profile name (for example glossy paper)")
+        AlertDialog.Builder(this).setTitle(AppLang.t("ذخیرهٔ پروفایل رنگ", "Save color profile")).setView(e)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val n = e.text.toString().trim()
-                if (n.isNotEmpty()) { ColorProfiles.save(this, n, s2d); Toast.makeText(this, "پروفایل رنگ ذخیره شد", Toast.LENGTH_SHORT).show() }
+                if (n.isNotEmpty()) { ColorProfiles.save(this, n, s2d); Toast.makeText(this, AppLang.t("پروفایل رنگ ذخیره شد", "Color profile saved"), Toast.LENGTH_SHORT).show() }
             }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun pickColorProfile() {
         val names = ColorProfiles.names(this)
-        if (names.isEmpty()) { Toast.makeText(this, "هنوز پروفایل رنگی ذخیره نشده", Toast.LENGTH_SHORT).show(); return }
-        AlertDialog.Builder(this).setTitle("پروفایل رنگ").setItems(names.toTypedArray()) { _, i ->
+        if (names.isEmpty()) { Toast.makeText(this, AppLang.t("هنوز پروفایل رنگی ذخیره نشده", "No color profile has been saved yet"), Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle(AppLang.t("پروفایل رنگ", "Color profile")).setItems(names.toTypedArray()) { _, i ->
             val n = names[i]
             AlertDialog.Builder(this).setTitle(n)
-                .setItems(arrayOf("اعمال", "حذف")) { _, w ->
+                .setItems(arrayOf(AppLang.t("اعمال", "Apply"), AppLang.t("حذف", "Delete"))) { _, w ->
                     if (w == 0) { if (ColorProfiles.load(this, n, s2d)) { changed(); showKind() } }
                     else { ColorProfiles.delete(this, n) }
-                }.setNegativeButton("بستن", null).show()
-        }.setNegativeButton("بستن", null).show()
+                }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+        }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
     }
 
     private fun runBatch(i: Int) {
         if (i >= batchUris.size) {
-            Toast.makeText(this, if (batchUris.isEmpty()) "فهرست خالی است" else "چاپ دسته‌ای تمام شد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (batchUris.isEmpty()) AppLang.t("فهرست خالی است", "The list is empty") else AppLang.t("چاپ دسته‌ای تمام شد", "Batch printing finished"), Toast.LENGTH_SHORT).show()
             return
         }
         val u = batchUris[i]
@@ -1614,23 +1615,23 @@ class PrintSystemActivity : AppCompatActivity() {
         val lowered = u.toString().lowercase(Locale.US)
         val isPdf = (try { contentResolver.getType(u) } catch (_: Exception) { null } ?: "").contains("pdf") || lowered.endsWith(".pdf")
         val make: () -> PageSource = { if (isPdf) PdfSource(this, u) else ImageSource(this, listOf(u)) }
-        val name = (FontManager.queryDisplayName(this, u) ?: "فایل ${i + 1}") + " (${i + 1}/${batchUris.size})"
+        val name = (FontManager.queryDisplayName(this, u) ?: AppLang.t("فایل ${i + 1}", "File ${i + 1}")) + " (${i + 1}/${batchUris.size})"
         val src = try { make() } catch (e: Exception) {
             AlertDialog.Builder(this)
-                .setTitle("«$name» باز نشد")
+                .setTitle(AppLang.t("«$name» باز نشد", "“$name” couldn't be opened"))
                 .setMessage(e.message ?: "")
-                .setPositiveButton("رد شدن و ادامه") { _, _ -> runBatch(i + 1) }
-                .setNegativeButton("توقف", null)
+                .setPositiveButton(AppLang.t("رد شدن و ادامه", "Skip and continue")) { _, _ -> runBatch(i + 1) }
+                .setNegativeButton(AppLang.t("توقف", "Stop"), null)
                 .show()
             return
         }
         PrintHelper.printSource(this, src, s, name, !isPdf, make) {
             if (i + 1 < batchUris.size && !isFinishing && !isDestroyed) {
                 AlertDialog.Builder(this)
-                    .setTitle("فایل بعدی")
-                    .setMessage("«$name» تمام شد. فایل بعدی چاپ شود؟")
-                    .setPositiveButton("بله، ادامه") { _, _ -> runBatch(i + 1) }
-                    .setNegativeButton("توقف", null)
+                    .setTitle(AppLang.t("فایل بعدی", "Next file"))
+                    .setMessage(AppLang.t("«$name» تمام شد. فایل بعدی چاپ شود؟", "“$name” is done. Print the next file?"))
+                    .setPositiveButton(AppLang.t("بله، ادامه", "Yes, continue")) { _, _ -> runBatch(i + 1) }
+                    .setNegativeButton(AppLang.t("توقف", "Stop"), null)
                     .show()
             }
         }
@@ -1644,7 +1645,7 @@ class PrintSystemActivity : AppCompatActivity() {
         } else if (source2d == Source2D.IMAGE && imageUris.isNotEmpty()) {
             uriStr = imageUris[0].toString(); isPdf = false
         } else {
-            Toast.makeText(this, "یادآور فقط برای فایل PDF یا عکس انتخاب‌شده ممکن است", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("یادآور فقط برای فایل PDF یا عکس انتخاب‌شده ممکن است", "A reminder is only possible for a chosen PDF or photo file"), Toast.LENGTH_LONG).show()
             return
         }
         val now = Calendar.getInstance()
@@ -1658,7 +1659,7 @@ class PrintSystemActivity : AppCompatActivity() {
             val title = jobTitle()
             val go = {
                 PrintReminder.schedule(this, delay, title, uriStr, isPdf)
-                Toast.makeText(this, "یادآور برای ساعت ${String.format(Locale.US, "%02d:%02d", h, m)} تنظیم شد", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, AppLang.t("یادآور برای ساعت ${String.format(Locale.US, "%02d:%02d", h, m)} تنظیم شد", "Reminder set for ${String.format(Locale.US, "%02d:%02d", h, m)}"), Toast.LENGTH_LONG).show()
             }
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 pendingReminder = go
@@ -1677,15 +1678,15 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun doSave() {
         if (kind == PrintKind.D3) {
-            if (mesh == null) { Toast.makeText(this, "ابتدا یک مدل انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+            if (mesh == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
             saveProfile()
             return
         }
         if (kind == PrintKind.D2 && source2d == Source2D.WEB) {
-            Toast.makeText(this, "برای صفحهٔ وب ذخیرهٔ PDF از داخل پنجرهٔ چاپ ممکن است (ذخیره به‌عنوان PDF)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, AppLang.t("برای صفحهٔ وب ذخیرهٔ PDF از داخل پنجرهٔ چاپ ممکن است (ذخیره به‌عنوان PDF)", "For a web page, saving a PDF is possible from inside the print window (Save as PDF)"), Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, "در حال ساخت PDF…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, AppLang.t("در حال ساخت PDF…", "Creating the PDF…"), Toast.LENGTH_SHORT).show()
         val s = s2d.copy()
         val l = lbl.copy()
         val k = kind
@@ -1713,11 +1714,11 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
                 val sheets = n
                 handler.post {
-                    Toast.makeText(this, "PDF ذخیره شد ($sheets برگه):\n${out.absolutePath}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, AppLang.t("PDF ذخیره شد ($sheets برگه):\n${out.absolutePath}", "PDF saved ($sheets sheets):\n${out.absolutePath}"), Toast.LENGTH_LONG).show()
                     shareFile(out, "application/pdf")
                 }
             } catch (e: Throwable) {
-                handler.post { Toast.makeText(this, "ذخیره ممکن نشد: ${e.message}", Toast.LENGTH_LONG).show() }
+                handler.post { Toast.makeText(this, AppLang.t("ذخیره ممکن نشد: ${e.message}", "Saving wasn't possible: ${e.message}"), Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -1726,14 +1727,14 @@ class PrintSystemActivity : AppCompatActivity() {
         val dir = getExternalFilesDir(null)
         val files = dir?.listFiles { f -> f.isFile && f.name.endsWith(ext) }?.sortedByDescending { it.lastModified() } ?: emptyList()
         if (files.isEmpty()) {
-            Toast.makeText(this, "فایلی پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("فایلی پیدا نشد", "No file found"), Toast.LENGTH_SHORT).show()
             return
         }
         val shown = files.take(60)
         AlertDialog.Builder(this)
-            .setTitle("انتخاب فایل")
+            .setTitle(AppLang.t("انتخاب فایل", "Choose file"))
             .setItems(shown.map { it.name }.toTypedArray()) { _, i -> onPick(Uri.fromFile(shown[i])) }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
@@ -1743,24 +1744,24 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun builtinPresets(): List<Pair<String, () -> Unit>> = when (kind) {
         PrintKind.D2 -> listOf(
-            "متعادل (پیش‌فرض)" to { s2d = PrintSettings() },
-            "پیش‌نویس و کم‌جوهر" to { s2d = PrintSettings().apply { quality = Quality.DRAFT; colorMode = ColorMode.INK_SAVER; inkSaverPct = 45 } },
-            "سند سیاه‌وسفید دورو" to { s2d = PrintSettings().apply { colorMode = ColorMode.GRAY; duplex = DuplexChoice.LONG } },
-            "عکس باکیفیت بدون حاشیه" to { s2d = PrintSettings().apply { quality = Quality.HIGH; scaleMode = ScaleMode.FILL; marginTopMm = 0f; marginBottomMm = 0f; marginLeftMm = 0f; marginRightMm = 0f } },
-            "فشرده: ۴ صفحه در برگه" to { s2d = PrintSettings().apply { layout = SheetLayout.UP4; colorMode = ColorMode.GRAY; cellBorder = true } },
-            "کتابچهٔ فارسی" to { s2d = PrintSettings().apply { layout = SheetLayout.BOOKLET; bookletRtl = true; duplex = DuplexChoice.SHORT } }
+            AppLang.t("متعادل (پیش‌فرض)", "Balanced (default)") to { s2d = PrintSettings() },
+            AppLang.t("پیش‌نویس و کم‌جوهر", "Draft and low ink") to { s2d = PrintSettings().apply { quality = Quality.DRAFT; colorMode = ColorMode.INK_SAVER; inkSaverPct = 45 } },
+            AppLang.t("سند سیاه‌وسفید دورو", "Duplex black-and-white document") to { s2d = PrintSettings().apply { colorMode = ColorMode.GRAY; duplex = DuplexChoice.LONG } },
+            AppLang.t("عکس باکیفیت بدون حاشیه", "High-quality borderless photo") to { s2d = PrintSettings().apply { quality = Quality.HIGH; scaleMode = ScaleMode.FILL; marginTopMm = 0f; marginBottomMm = 0f; marginLeftMm = 0f; marginRightMm = 0f } },
+            AppLang.t("فشرده: ۴ صفحه در برگه", "Compact: 4 pages per sheet") to { s2d = PrintSettings().apply { layout = SheetLayout.UP4; colorMode = ColorMode.GRAY; cellBorder = true } },
+            AppLang.t("کتابچهٔ فارسی", "Persian booklet") to { s2d = PrintSettings().apply { layout = SheetLayout.BOOKLET; bookletRtl = true; duplex = DuplexChoice.SHORT } }
         )
         PrintKind.D1 -> listOf(
-            "پیش‌فرض (۶۲×۲۹ Code128)" to { lbl = LabelSettings() },
-            "ارسال ۱۰۰×۱۵۰" to { lbl = LabelSettings().apply { labelWmm = 100f; labelHmm = 150f; textSizePt = 14f } },
-            "A4 برچسبی ۳×۸" to { lbl = LabelSettings().apply { mode = LabelMode.SHEET; cols = 3; rows = 8; labelWmm = 64f; labelHmm = 33f; sheetMarginTopMm = 15f } }
+            AppLang.t("پیش‌فرض (۶۲×۲۹ Code128)", "Default (62×29 Code128)") to { lbl = LabelSettings() },
+            AppLang.t("ارسال ۱۰۰×۱۵۰", "Shipping 100×150") to { lbl = LabelSettings().apply { labelWmm = 100f; labelHmm = 150f; textSizePt = 14f } },
+            AppLang.t("A4 برچسبی ۳×۸", "A4 label sheet 3×8") to { lbl = LabelSettings().apply { mode = LabelMode.SHEET; cols = 3; rows = 8; labelWmm = 64f; labelHmm = 33f; sheetMarginTopMm = 15f } }
         )
         PrintKind.D3 -> listOf(
-            "استاندارد PLA" to { s3d = Print3DSettings() },
-            "پیش‌نویس سریع" to { s3d = Print3DSettings().apply { applyQuality(Quality3D.DRAFT); infillPct = 10; walls = 2 } },
-            "ریز و دقیق" to { s3d = Print3DSettings().apply { applyQuality(Quality3D.FINE); infillPct = 25 } },
-            "محکم (PETG)" to { s3d = Print3DSettings().apply { material = Material3D.PETG; applyMaterialDefaults(); walls = 4; infillPct = 40 } },
-            "انعطاف‌پذیر (TPU)" to { s3d = Print3DSettings().apply { material = Material3D.TPU; applyMaterialDefaults(); printSpeed = 25; retractionMm = 0.5f } }
+            AppLang.t("استاندارد PLA", "Standard PLA") to { s3d = Print3DSettings() },
+            AppLang.t("پیش‌نویس سریع", "Quick draft") to { s3d = Print3DSettings().apply { applyQuality(Quality3D.DRAFT); infillPct = 10; walls = 2 } },
+            AppLang.t("ریز و دقیق", "Fine and precise") to { s3d = Print3DSettings().apply { applyQuality(Quality3D.FINE); infillPct = 25 } },
+            AppLang.t("محکم (PETG)", "Strong (PETG)") to { s3d = Print3DSettings().apply { material = Material3D.PETG; applyMaterialDefaults(); walls = 4; infillPct = 40 } },
+            AppLang.t("انعطاف‌پذیر (TPU)", "Flexible (TPU)") to { s3d = Print3DSettings().apply { material = Material3D.TPU; applyMaterialDefaults(); printSpeed = 25; retractionMm = 0.5f } }
         )
     }
 
@@ -1778,7 +1779,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 PrintKind.D3 -> s3d = PrintStore.gson.fromJson(json, Print3DSettings::class.java)
             }
         } catch (_: Exception) {
-            Toast.makeText(this, "پریست خوانده نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("پریست خوانده نشد", "The preset couldn't be read"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1786,13 +1787,13 @@ class PrintSystemActivity : AppCompatActivity() {
         val built = builtinPresets()
         val users = PrintStore.presetNames(this, kind)
         val labels = ArrayList<String>()
-        labels.add("💾 ذخیرهٔ تنظیمات فعلی به‌عنوان پریست…")
-        if (users.isNotEmpty()) labels.add("🗑 حذف یک پریست کاربر…")
+        labels.add(AppLang.t("💾 ذخیرهٔ تنظیمات فعلی به‌عنوان پریست…", "💾 Save the current settings as a preset…"))
+        if (users.isNotEmpty()) labels.add(AppLang.t("🗑 حذف یک پریست کاربر…", "🗑 Delete a user preset…"))
         for (b in built) labels.add("★ ${b.first}")
         for (u in users) labels.add("● $u")
         val base = if (users.isNotEmpty()) 2 else 1
         AlertDialog.Builder(this)
-            .setTitle("پریست‌های ${kind.short}")
+            .setTitle(AppLang.t("پریست‌های ${kind.short}", "${kind.short} presets"))
             .setItems(labels.toTypedArray()) { _, i ->
                 when {
                     i == 0 -> askPresetName()
@@ -1804,7 +1805,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("بستن", null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
     }
 
@@ -1820,53 +1821,53 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun askPresetName() {
         val e = EditText(this)
-        e.hint = "نام پریست"
+        e.hint = AppLang.t("نام پریست", "Preset name")
         AlertDialog.Builder(this)
-            .setTitle("ذخیرهٔ پریست")
+            .setTitle(AppLang.t("ذخیرهٔ پریست", "Save preset"))
             .setView(e)
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 val n = e.text.toString().trim()
                 if (n.isNotEmpty()) {
                     PrintStore.savePreset(this, kind, n, currentJson())
-                    Toast.makeText(this, "پریست «$n» ذخیره شد", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, AppLang.t("پریست «$n» ذخیره شد", "Preset “$n” saved"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
     private fun askDeletePreset(users: List<String>) {
         AlertDialog.Builder(this)
-            .setTitle("حذف کدام پریست؟")
+            .setTitle(AppLang.t("حذف کدام پریست؟", "Which preset to delete?"))
             .setItems(users.toTypedArray()) { _, i ->
                 PrintStore.deletePreset(this, kind, users[i])
-                Toast.makeText(this, "حذف شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
     private fun showHistory() {
         val h = PrintStore.history(this)
         if (h.isEmpty()) {
-            Toast.makeText(this, "هنوز چیزی چاپ نشده است", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("هنوز چیزی چاپ نشده است", "Nothing has been printed yet"), Toast.LENGTH_SHORT).show()
             return
         }
         val df = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
         val lines = h.map { "${df.format(Date(it.time))}  [${it.kind}]\n${it.title}\n${it.detail}" }
         AlertDialog.Builder(this)
-            .setTitle("تاریخچهٔ چاپ")
+            .setTitle(AppLang.t("تاریخچهٔ چاپ", "Print history"))
             .setItems(lines.toTypedArray(), null)
-            .setPositiveButton("بستن", null)
-            .setNeutralButton("پاک کردن تاریخچه") { _, _ -> PrintStore.clearHistory(this) }
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .setNeutralButton(AppLang.t("پاک کردن تاریخچه", "Clear history")) { _, _ -> PrintStore.clearHistory(this) }
             .show()
     }
 
     private fun confirmReset() {
         AlertDialog.Builder(this)
-            .setTitle("بازنشانی")
-            .setMessage("همهٔ تنظیمات ${kind.short} به پیش‌فرض برگردد؟")
-            .setPositiveButton("بله") { _, _ ->
+            .setTitle(AppLang.t("بازنشانی", "Reset"))
+            .setMessage(AppLang.t("همهٔ تنظیمات ${kind.short} به پیش‌فرض برگردد؟", "Reset all ${kind.short} settings to default?"))
+            .setPositiveButton(AppLang.t("بله", "Yes")) { _, _ ->
                 when (kind) {
                     PrintKind.D2 -> s2d = PrintSettings()
                     PrintKind.D1 -> lbl = LabelSettings()
@@ -1874,7 +1875,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
                 afterPreset()
             }
-            .setNegativeButton("خیر", null)
+            .setNegativeButton(AppLang.t("خیر", "No"), null)
             .show()
     }
 }

@@ -106,7 +106,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
         try {
             startActivity(FreeDesignStore.viewIntent(this, item.file))
         } catch (_: Exception) {
-            Toast.makeText(this, "برنامه‌ای برای نمایش این فایل پیدا نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("برنامه‌ای برای نمایش این فایل پیدا نشد", "No app was found to show this file"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -114,7 +114,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
         try {
             startActivity(FreeDesignStore.shareIntent(this, file))
         } catch (_: Exception) {
-            Toast.makeText(this, "اشتراک‌گذاری ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("اشتراک‌گذاری ممکن نشد", "Sharing wasn't possible"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -158,7 +158,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
         val visible = if (selectionMode) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.gallerySelectionCount).apply {
             visibility = visible
-            text = "انتخاب: ${selected.size}"
+            text = AppLang.t("انتخاب: ${selected.size}", "Selected: ${selected.size}")
         }
         findViewById<ImageButton>(R.id.btnStartSelectionGallery).visibility = if (selectionMode) View.GONE else View.VISIBLE
         findViewById<ImageButton>(R.id.btnSelectAllGallery).visibility = visible
@@ -170,23 +170,23 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
 
     private fun confirmDelete(item: Item) {
         AlertDialog.Builder(this)
-            .setTitle("حذف طراحی")
-            .setMessage(if (item.isProject) "«${FreeDesignProject.getName(item.file)}» حذف شود؟"
-            else "«${item.file.name}» حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
+            .setTitle(AppLang.t("حذف طراحی", "Delete design"))
+            .setMessage(if (item.isProject) AppLang.t("«${FreeDesignProject.getName(item.file)}» حذف شود؟", "Delete “${FreeDesignProject.getName(item.file)}”?")
+            else AppLang.t("«${item.file.name}» حذف شود؟", "Delete “${item.file.name}”?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 val ok = if (item.isProject) item.file.deleteRecursively() else item.file.delete()
-                if (ok) reload() else Toast.makeText(this, "حذف ناموفق بود", Toast.LENGTH_SHORT).show()
+                if (ok) reload() else Toast.makeText(this, AppLang.t("حذف ناموفق بود", "Deleting failed"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun confirmDeleteSelected() {
         if (selected.isEmpty()) return
         AlertDialog.Builder(this)
-            .setTitle("حذف چند طراحی")
-            .setMessage("${selected.size} طراحی انتخاب شده است. همه حذف شوند؟")
-            .setPositiveButton("حذف همه") { _, _ ->
+            .setTitle(AppLang.t("حذف چند طراحی", "Delete several designs"))
+            .setMessage(AppLang.t("${selected.size} طراحی انتخاب شده است. همه حذف شوند؟", "${selected.size} designs are selected. Delete them all?"))
+            .setPositiveButton(AppLang.t("حذف همه", "Delete all")) { _, _ ->
                 var failed = 0
                 selected.toList().forEach { path ->
                     val f = File(path)
@@ -196,9 +196,9 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
                 selected.clear()
                 selectionMode = false
                 reload()
-                if (failed > 0) Toast.makeText(this, "$failed مورد حذف نشد", Toast.LENGTH_SHORT).show()
+                if (failed > 0) Toast.makeText(this, AppLang.t("$failed مورد حذف نشد", "$failed items weren't deleted"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -209,7 +209,7 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
             val zip = FreeDesignStore.createShareArchive(this, files.map { it.file })
             startActivity(FreeDesignStore.shareIntent(this, zip))
         } catch (_: Exception) {
-            Toast.makeText(this, "ساخت فایل اشتراک‌گذاری ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppLang.t("ساخت فایل اشتراک‌گذاری ممکن نشد", "Creating the share file wasn't possible"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -222,13 +222,13 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
             setPadding(16, 4, 16, 4)
         }
         AlertDialog.Builder(this)
-            .setTitle("تغییر نام پروژه")
+            .setTitle(AppLang.t("تغییر نام پروژه", "Rename project"))
             .setView(input)
-            .setPositiveButton("ذخیره") { _, _ ->
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 if (FreeDesignProject.rename(item.file, input.text.toString())) reload()
-                else Toast.makeText(this, "تغییر نام انجام نشد", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(this, AppLang.t("تغییر نام انجام نشد", "Renaming failed"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -320,16 +320,16 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
             val item = items[position]
             holder.name.text = if (item.isProject) FreeDesignProject.getName(item.file) else item.file.name
             holder.meta.text = if (item.isProject) {
-                "پروژهٔ قابل ویرایش  ·  ${fmt.format(Date(item.modified))}"
+                AppLang.t("پروژهٔ قابل ویرایش  ·  ${fmt.format(Date(item.modified))}", "Editable project  ·  ${fmt.format(Date(item.modified))}")
             } else {
                 val kind = when (item.file.extension.lowercase(Locale.US)) {
-                    "mp4", "webm" -> "فیلم"; "gif" -> "گیف"; "webp" -> "WebP / استیکر"
-                    "jpg", "jpeg" -> "JPEG"; else -> "عکس"
+                    "mp4", "webm" -> AppLang.t("فیلم", "Video"); "gif" -> AppLang.t("گیف", "GIF"); "webp" -> AppLang.t("WebP / استیکر", "WebP / sticker")
+                    "jpg", "jpeg" -> "JPEG"; else -> AppLang.t("عکس", "Photo")
                 }
-                "$kind  ·  ${(item.file.length() / 1024).coerceAtLeast(1)} کیلوبایت  ·  ${fmt.format(Date(item.modified))}"
+                AppLang.t("$kind  ·  ${(item.file.length() / 1024).coerceAtLeast(1)} کیلوبایت  ·  ${fmt.format(Date(item.modified))}", "$kind  ·  ${(item.file.length() / 1024).coerceAtLeast(1)} KB  ·  ${fmt.format(Date(item.modified))}")
             }
             holder.open.setImageResource(if (item.isProject) android.R.drawable.ic_menu_edit else android.R.drawable.ic_menu_view)
-            holder.open.contentDescription = if (item.isProject) "ویرایش" else "نمایش"
+            holder.open.contentDescription = if (item.isProject) AppLang.t("ویرایش", "Edit") else AppLang.t("نمایش", "View")
             holder.share.visibility = if (selection) View.GONE else if (item.isProject) View.GONE else View.VISIBLE
             holder.delete.visibility = if (selection) View.GONE else View.VISIBLE
             holder.rename.visibility = if (!selection && item.isProject) View.VISIBLE else View.GONE

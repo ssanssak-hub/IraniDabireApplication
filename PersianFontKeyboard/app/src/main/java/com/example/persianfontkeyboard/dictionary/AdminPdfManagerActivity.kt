@@ -12,6 +12,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «مدیریت فایل‌های PDF» (فقط ادمین): مرور پوشه‌های books/languages در گیت‌هاب با امکان
@@ -30,7 +31,7 @@ class AdminPdfManagerActivity : BaseDictActivity() {
     private var nodes: List<BookNode> = emptyList()
     private var loaded = false
 
-    override fun screenTitle(): String = "مدیریت فایل‌های PDF"
+    override fun screenTitle(): String = AppLang.t("مدیریت فایل‌های PDF", "PDF file management")
 
     private val pickPdfs =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -41,7 +42,7 @@ class AdminPdfManagerActivity : BaseDictActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        addBarAction("بازخوانی") { reload() }
+        addBarAction(AppLang.t("بازخوانی", "Reload")) { reload() }
 
         crumb = label("", 12f, secondary = true).apply { setPadding(dp(14), dp(10), dp(14), dp(4)) }
         root.addView(crumb, lp())
@@ -71,11 +72,11 @@ class AdminPdfManagerActivity : BaseDictActivity() {
 
     private fun reload() {
         list.removeAllViews()
-        list.addView(label("در حال دریافت از گیت‌هاب…", 13f, center = true, secondary = true), lp(24))
+        list.addView(label(AppLang.t("در حال دریافت از گیت‌هاب…", "Receiving from GitHub…"), 13f, center = true, secondary = true), lp(24))
         lifecycleScope.launch {
             if (!AuthRepository.isAdmin()) {
                 list.removeAllViews()
-                list.addView(label("این بخش فقط برای ادمین است.", 13f, center = true), lp(24))
+                list.addView(label(AppLang.t("این بخش فقط برای ادمین است.", "This section is for admins only."), 13f, center = true), lp(24))
                 return@launch
             }
             runSafely { GithubAdminApi.listBooks() }
@@ -90,8 +91,8 @@ class AdminPdfManagerActivity : BaseDictActivity() {
                 }
                 .onFailure {
                     list.removeAllViews()
-                    list.addView(label("دریافت فهرست ناموفق بود:\n${it.message ?: friendlyError(it)}", 13f, center = true), lp(24))
-                    list.addView(button("تلاش دوباره") { reload() }, lp(12))
+                    list.addView(label(AppLang.t("دریافت فهرست ناموفق بود:\n${it.message ?: friendlyError(it)}", "Getting the list failed:\n${it.message ?: friendlyError(it)}"), 13f, center = true), lp(24))
+                    list.addView(button(AppLang.t("تلاش دوباره", "Try again")) { reload() }, lp(12))
                 }
         }
     }
@@ -105,20 +106,20 @@ class AdminPdfManagerActivity : BaseDictActivity() {
 
     private fun render() {
         val folder = currentFolder()
-        crumb.text = if (folder.isEmpty()) "books/languages  (پوشه‌ها)" else "books/languages/$folder"
+        crumb.text = if (folder.isEmpty()) AppLang.t("books/languages  (پوشه‌ها)", "books/languages  (folders)") else "books/languages/$folder"
         list.removeAllViews()
 
         // نوار عملیات
         val actions = card()
         if (folder.isEmpty()) {
-            actions.addView(button("➕ ساخت پوشهٔ جدید در languages") { askNewFolder() })
+            actions.addView(button(AppLang.t("➕ ساخت پوشهٔ جدید در languages", "➕ Create a new folder in languages")) { askNewFolder() })
         } else {
-            actions.addView(button("⬆️ افزودن PDF به این پوشه") {
+            actions.addView(button(AppLang.t("⬆️ افزودن PDF به این پوشه", "⬆️ Add PDF to this folder")) {
                 pickPdfs.launch(arrayOf("application/pdf"))
             })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("➕ زیرپوشه", filled = false) { askNewFolder() }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("🗑 حذف این پوشه", filled = false) { askDeleteFolder(folder) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("➕ زیرپوشه", "➕ Subfolder"), filled = false) { askNewFolder() }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("🗑 حذف این پوشه", "🗑 Delete this folder"), filled = false) { askDeleteFolder(folder) }, LinearLayout.LayoutParams(0, -2, 1f))
             actions.addView(row, lp(4))
         }
         list.addView(actions, lp())
@@ -128,32 +129,32 @@ class AdminPdfManagerActivity : BaseDictActivity() {
         val files = children.filter { !it.isDir }.sortedBy { it.name.lowercase() }
 
         if (dirs.isEmpty() && files.isEmpty()) {
-            list.addView(label("اینجا چیزی نیست.", 13f, center = true, secondary = true), lp(24))
+            list.addView(label(AppLang.t("اینجا چیزی نیست.", "There is nothing here."), 13f, center = true, secondary = true), lp(24))
             return
         }
 
         for (d in dirs) {
             val c = card()
             c.addView(label("📁 ${d.name}", 14.5f, bold = true))
-            c.addView(label("${pdfCountUnder(d.rel)} فایل PDF", 11.5f, secondary = true), lp(2))
+            c.addView(label(AppLang.t("${pdfCountUnder(d.rel)} فایل PDF", "${pdfCountUnder(d.rel)} PDF files"), 11.5f, secondary = true), lp(2))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(
-                button("باز کردن") {
+                button(AppLang.t("باز کردن", "Open")) {
                     stack.clear()
                     stack.addAll(d.rel.split('/'))
                     render()
                 },
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
-            row.addView(button("حذف پوشه", filled = false) { askDeleteFolder(d.rel) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLang.t("حذف پوشه", "Delete folder"), filled = false) { askDeleteFolder(d.rel) }, LinearLayout.LayoutParams(0, -2, 1f))
             c.addView(row, lp(6))
             list.addView(c, lp(8))
         }
         for (f in files) {
             val c = card()
             c.addView(label("📄 ${f.name}", 13.5f, bold = true))
-            c.addView(label("${(f.size + 1023) / 1024} کیلوبایت", 11.5f, secondary = true), lp(2))
-            c.addView(button("حذف این فایل", filled = false) { askDeleteFile(f) }, lp(6))
+            c.addView(label(AppLang.t("${(f.size + 1023) / 1024} کیلوبایت", "${(f.size + 1023) / 1024} KB"), 11.5f, secondary = true), lp(2))
+            c.addView(button(AppLang.t("حذف این فایل", "Delete this file"), filled = false) { askDeleteFile(f) }, lp(6))
             list.addView(c, lp(8))
         }
     }
@@ -161,24 +162,24 @@ class AdminPdfManagerActivity : BaseDictActivity() {
     // ───────────────────────── ساخت پوشه ─────────────────────────
 
     private fun askNewFolder() {
-        val et = input("نام پوشه (مثلاً pahlavi)")
+        val et = input(AppLang.t("نام پوشه (مثلاً pahlavi)", "Folder name (for example pahlavi)"))
         val box = LinearLayout(this).apply {
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(et, LinearLayout.LayoutParams(-1, -2))
         }
         AlertDialog.Builder(this)
-            .setTitle("ساخت پوشه")
-            .setMessage(if (stack.isEmpty()) "پوشه مستقیم زیر books/languages ساخته می‌شود." else "پوشه داخل «${currentFolder()}» ساخته می‌شود.")
+            .setTitle(AppLang.t("ساخت پوشه", "Create folder"))
+            .setMessage(if (stack.isEmpty()) AppLang.t("پوشه مستقیم زیر books/languages ساخته می‌شود.", "The folder is created directly under books/languages.") else AppLang.t("پوشه داخل «${currentFolder()}» ساخته می‌شود.", "The folder is created inside “${currentFolder()}”."))
             .setView(box)
-            .setPositiveButton("ساخت") { _, _ ->
+            .setPositiveButton(AppLang.t("ساخت", "Create")) { _, _ ->
                 val name = GithubConfig.safeSegment(et.text.toString(), "")
                 if (name.isBlank()) {
-                    toast("نام پوشه معتبر نیست.")
+                    toast(AppLang.t("نام پوشه معتبر نیست.", "The folder name isn't valid."))
                 } else {
-                    runTask("در حال ساخت پوشه…") { GithubAdminApi.mkdir(currentFolder(), name) }
+                    runTask(AppLang.t("در حال ساخت پوشه…", "Creating the folder…")) { GithubAdminApi.mkdir(currentFolder(), name) }
                 }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -187,26 +188,26 @@ class AdminPdfManagerActivity : BaseDictActivity() {
     private fun askDeleteFolder(rel: String) {
         val n = pdfCountUnder(rel)
         AlertDialog.Builder(this)
-            .setTitle("حذف پوشه")
+            .setTitle(AppLang.t("حذف پوشه", "Delete folder"))
             .setMessage(
-                "پوشهٔ «${rel.substringAfterLast('/')}» با همهٔ فایل‌هایش ($n فایل PDF؛ از خودتان و دیگران) " +
-                    "برای همیشه از مخزن گیت‌هاب حذف می‌شود."
+                AppLang.t("پوشهٔ «${rel.substringAfterLast('/')}» با همهٔ فایل‌هایش ($n فایل PDF؛ از خودتان و دیگران) ", "The folder “${rel.substringAfterLast('/')}” with all its files ($n PDF files; yours and others') ") +
+                    AppLang.t("برای همیشه از مخزن گیت‌هاب حذف می‌شود.", "is permanently deleted from the GitHub repository.")
             )
-            .setPositiveButton("حذف") { _, _ ->
-                runTask("در حال حذف پوشه…") { GithubAdminApi.delete("${GithubAdminApi.BOOKS_ROOT}/$rel", recursive = true) }
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                runTask(AppLang.t("در حال حذف پوشه…", "Deleting the folder…")) { GithubAdminApi.delete("${GithubAdminApi.BOOKS_ROOT}/$rel", recursive = true) }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun askDeleteFile(f: BookNode) {
         AlertDialog.Builder(this)
-            .setTitle("حذف فایل")
-            .setMessage("«${f.name}» برای همیشه از مخزن گیت‌هاب حذف شود؟")
-            .setPositiveButton("حذف") { _, _ ->
-                runTask("در حال حذف فایل…") { GithubAdminApi.delete("${GithubAdminApi.BOOKS_ROOT}/${f.rel}", recursive = false) }
+            .setTitle(AppLang.t("حذف فایل", "Delete file"))
+            .setMessage(AppLang.t("«${f.name}» برای همیشه از مخزن گیت‌هاب حذف شود؟", "Permanently delete “${f.name}” from the GitHub repository?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                runTask(AppLang.t("در حال حذف فایل…", "Deleting the file…")) { GithubAdminApi.delete("${GithubAdminApi.BOOKS_ROOT}/${f.rel}", recursive = false) }
             }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -218,12 +219,12 @@ class AdminPdfManagerActivity : BaseDictActivity() {
             runSafely { block() }
                 .onSuccess {
                     dlg.dismiss()
-                    toast("انجام شد. کاربران با «تازه‌سازی» در کتابخانه تغییر را می‌بینند.")
+                    toast(AppLang.t("انجام شد. کاربران با «تازه‌سازی» در کتابخانه تغییر را می‌بینند.", "Done. Users see the change in the library with “Refresh”."))
                     reload()
                 }
                 .onFailure {
                     dlg.dismiss()
-                    toast("ناموفق: ${it.message ?: friendlyError(it)}")
+                    toast(AppLang.t("ناموفق: ${it.message ?: friendlyError(it)}", "Failed: ${it.message ?: friendlyError(it)}"))
                 }
         }
     }
@@ -255,8 +256,8 @@ class AdminPdfManagerActivity : BaseDictActivity() {
 
     private fun uploadAll(uris: List<Uri>) {
         val folder = currentFolder()
-        val msg = label("در حال آماده‌سازی…", 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
-        val dlg = AlertDialog.Builder(this).setTitle("آپلود PDF").setView(msg).setCancelable(false).showStyled()
+        val msg = label(AppLang.t("در حال آماده‌سازی…", "Preparing…"), 13f).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) }
+        val dlg = AlertDialog.Builder(this).setTitle(AppLang.t("آپلود PDF", "Upload PDF")).setView(msg).setCancelable(false).showStyled()
         lifecycleScope.launch {
             var ok = 0
             val errors = ArrayList<String>()
@@ -264,26 +265,26 @@ class AdminPdfManagerActivity : BaseDictActivity() {
                 val (rawName, size) = queryMeta(uri)
                 val base = rawName.substringBeforeLast('.', rawName)
                 val fileName = GithubConfig.safeSegment(base, "book") + ".pdf"
-                msg.text = "(${i + 1} از ${uris.size})  $fileName"
+                msg.text = AppLang.t("(${i + 1} از ${uris.size})  $fileName", "(${i + 1} of ${uris.size})  $fileName")
                 when {
                     size > GithubAdminApi.MAX_PDF_BYTES ->
-                        errors.add("$fileName: بزرگ‌تر از ${GithubAdminApi.MAX_PDF_BYTES / (1024 * 1024)} مگابایت است.")
-                    !looksLikePdf(uri) -> errors.add("$fileName: فایل PDF معتبر نیست.")
+                        errors.add(AppLang.t("$fileName: بزرگ‌تر از ${GithubAdminApi.MAX_PDF_BYTES / (1024 * 1024)} مگابایت است.", "$fileName: larger than ${GithubAdminApi.MAX_PDF_BYTES / (1024 * 1024)} MB."))
+                    !looksLikePdf(uri) -> errors.add(AppLang.t("$fileName: فایل PDF معتبر نیست.", "$fileName: not a valid PDF file."))
                     else -> runSafely {
                         GithubAdminApi.uploadPdf(folder, fileName) {
-                            contentResolver.openInputStream(uri) ?: throw java.io.IOException("خواندن فایل ممکن نشد.")
+                            contentResolver.openInputStream(uri) ?: throw java.io.IOException(AppLang.t("خواندن فایل ممکن نشد.", "Reading the file wasn't possible."))
                         }
                     }.onSuccess { ok++ }
                         .onFailure { errors.add("$fileName: ${it.message ?: friendlyError(it)}") }
                 }
             }
             dlg.dismiss()
-            val text = "$ok فایل آپلود شد." +
-                if (errors.isNotEmpty()) "\n\n${errors.size} خطا:\n" + errors.take(4).joinToString("\n") else ""
+            val text = AppLang.t("$ok فایل آپلود شد.", "$ok files uploaded.") +
+                if (errors.isNotEmpty()) AppLang.t("\n\n${errors.size} خطا:\n", "\n\n${errors.size} errors:\n") + errors.take(4).joinToString("\n") else ""
             AlertDialog.Builder(this@AdminPdfManagerActivity)
-                .setTitle("نتیجهٔ آپلود")
-                .setMessage(text + "\n\nکاربران با «تازه‌سازی» در کتابخانه فایل جدید را می‌بینند.")
-                .setPositiveButton("باشه", null)
+                .setTitle(AppLang.t("نتیجهٔ آپلود", "Upload result"))
+                .setMessage(text + AppLang.t("\n\nکاربران با «تازه‌سازی» در کتابخانه فایل جدید را می‌بینند.", "\n\nUsers see the new file in the library with “Refresh”."))
+                .setPositiveButton(AppLang.t("باشه", "OK"), null)
                 .showStyled()
             reload()
         }

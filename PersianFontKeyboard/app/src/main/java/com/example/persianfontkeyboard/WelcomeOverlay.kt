@@ -149,7 +149,7 @@ object WelcomeOverlay {
             textSize = 10.5f
             setTextColor(ui.withAlpha(accent, 200))
             gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             setPadding(ui.dp(activity, 10), ui.dp(activity, 1), ui.dp(activity, 10), ui.dp(activity, 1))
             background = ui.rounded(activity, ui.withAlpha(accent, 28), 10)
         }
@@ -163,15 +163,15 @@ object WelcomeOverlay {
         )
 
         val allSpecs = listOf(
-            LineSpec("فارسی", WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji),
+            LineSpec(AppLang.t("فارسی", "Persian"), WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji),
                 userTf, true, cfg.fxPersian, cfg.showPersian),
-            LineSpec("دبیرهٔ ایرانی", WelcomeSettings.render(cfg.textDabire, cfg.nameDabire, cfg.emoji),
+            LineSpec(AppLang.t("دبیرهٔ ایرانی", "Iranian Script"), WelcomeSettings.render(cfg.textDabire, cfg.nameDabire, cfg.emoji),
                 dabireTf, true, cfg.fxDabire, cfg.showDabire),
             LineSpec("English", WelcomeSettings.render(cfg.textLatin, cfg.nameLatin, cfg.emoji),
                 userTf, false, cfg.fxLatin, cfg.showLatin),
-            LineSpec("پارسی باستان", WelcomeSettings.render(cfg.textOldPersian, cfg.nameOldPersian, cfg.emoji),
+            LineSpec(AppLang.t("پارسی باستان", "Old Persian"), WelcomeSettings.render(cfg.textOldPersian, cfg.nameOldPersian, cfg.emoji),
                 dabireTf, false, cfg.fxOldPersian, cfg.showOldPersian),
-            LineSpec("پهلوی کتابی", WelcomeSettings.render(cfg.textPahlavi, cfg.namePahlavi, cfg.emoji),
+            LineSpec(AppLang.t("پهلوی کتابی", "Book Pahlavi"), WelcomeSettings.render(cfg.textPahlavi, cfg.namePahlavi, cfg.emoji),
                 dabireTf, true, cfg.fxPahlavi, cfg.showPahlavi)
         ).filter { it.visible } +
             // خط‌های دلخواه (زبان و خط به انتخاب کاربر) همیشه با فونت پیش‌فرض برنامه
@@ -187,7 +187,7 @@ object WelcomeOverlay {
             // اگر کاربر همهٔ خط‌ها را خاموش کرده باشد، دست‌کم جملهٔ فارسی نشان داده می‌شود.
             .ifEmpty {
                 listOf(
-                    LineSpec("فارسی", WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji),
+                    LineSpec(AppLang.t("فارسی", "Persian"), WelcomeSettings.render(cfg.textPersian, cfg.namePersian, cfg.emoji),
                         userTf, true, cfg.fxPersian, true)
                 )
             }
@@ -222,7 +222,7 @@ object WelcomeOverlay {
             textSize = 12f
             setTextColor(accent)
             gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             visibility = View.GONE
             setLineSpacing(0f, 1.15f)
             setPadding(0, ui.dp(activity, 6), 0, 0)
@@ -238,18 +238,18 @@ object WelcomeOverlay {
         }
 
         val checkBox = CheckBox(activity).apply {
-            text = "پیام خوش‌آمدگویی را به من نشان نده"
+            text = AppLang.t("پیام خوش‌آمدگویی را به من نشان نده", "Don't show me the welcome message")
             textSize = 13f
             setTextColor(textColor)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            textDirection = View.TEXT_DIRECTION_RTL
+            layoutDirection = AppLang.layoutDirection
+            textDirection = AppLang.textDirection
             isChecked = !cfg.enabled
         }
         checkBox.setOnCheckedChangeListener { _, checked ->
             WelcomeSettings.setEnabled(activity, !checked)
             if (checked) {
-                val msg = "پیام خوش‌آمدگویی غیرفعال شد. اگر خواستید دوباره فعالش کنید، " +
-                    "از منوی اصلی به بخش «نام من و خوش‌آمدگویی» بروید و آن را روشن کنید."
+                val msg = AppLang.t("پیام خوش‌آمدگویی غیرفعال شد. اگر خواستید دوباره فعالش کنید، ", "The welcome message was disabled. If you want to enable it again, ") +
+                    AppLang.t("از منوی اصلی به بخش «نام من و خوش‌آمدگویی» بروید و آن را روشن کنید.", "go to “My name and welcome” in the main menu and turn it on.")
                 note.text = msg
                 note.visibility = View.VISIBLE
                 Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
@@ -257,7 +257,7 @@ object WelcomeOverlay {
                 handler.removeCallbacks(dismiss)
                 handler.postDelayed(dismiss, NOTE_REDISPLAY_MS)
             } else {
-                note.text = "پیام خوش‌آمدگویی دوباره فعال شد."
+                note.text = AppLang.t("پیام خوش‌آمدگویی دوباره فعال شد.", "The welcome message was enabled again.")
                 note.visibility = View.VISIBLE
             }
         }

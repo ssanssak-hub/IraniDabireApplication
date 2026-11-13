@@ -19,6 +19,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /** ساخت PDF از یک دیکشنری با تنظیمات صفحه، فونت، چیدمان، فهرست، شماره صفحه و واترمارک. */
 class PdfExportActivity : BaseDictActivity() {
@@ -45,7 +46,7 @@ class PdfExportActivity : BaseDictActivity() {
     private lateinit var makeButton: android.widget.Button
     private var dicts: List<DictionaryWithCount> = emptyList()
 
-    override fun screenTitle(): String = "ساخت PDF"
+    override fun screenTitle(): String = AppLang.t("ساخت PDF", "Create PDF")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,26 +66,26 @@ class PdfExportActivity : BaseDictActivity() {
         }
 
         dictSpinner = spinner(listOf("…"))
-        titleBox = input("عنوان سند")
-        subtitleBox = input("زیرعنوان (سازنده، تاریخ)")
+        titleBox = input(AppLang.t("عنوان سند", "Document title"))
+        subtitleBox = input(AppLang.t("زیرعنوان (سازنده، تاریخ)", "Subtitle (creator, date)"))
         sizeSpinner = spinner(listOf("A4", "A5", "Letter"))
-        orientSpinner = spinner(listOf("عمودی", "افقی"))
-        fontSizeSpinner = spinner(listOf("کوچک", "متوسط", "بزرگ"))
+        orientSpinner = spinner(listOf(AppLang.t("عمودی", "Portrait"), AppLang.t("افقی", "Landscape")))
+        fontSizeSpinner = spinner(listOf(AppLang.t("کوچک", "Small"), AppLang.t("متوسط", "Medium"), AppLang.t("بزرگ", "Large")))
         fontSizeSpinner.setSelection(1)
-        layoutSpinner = spinner(listOf("جدولی", "کارتی", "فشرده"))
-        fontSpinner = spinner(listOf("فونت پیش‌فرض برنامه", "فونت سیستم"))
-        watermarkBox = input("واترمارک (اختیاری)")
+        layoutSpinner = spinner(listOf(AppLang.t("جدولی", "Table"), AppLang.t("کارتی", "Cards"), AppLang.t("فشرده", "Compact")))
+        fontSpinner = spinner(listOf(AppLang.t("فونت پیش‌فرض برنامه", "The app's default font"), AppLang.t("فونت سیستم", "System font")))
+        watermarkBox = input(AppLang.t("واترمارک (اختیاری)", "Watermark (optional)"))
 
-        field("دیکشنری", dictSpinner, 0)
-        field("عنوان", titleBox)
-        field("زیرعنوان", subtitleBox)
-        field("اندازهٔ صفحه", sizeSpinner)
-        field("جهت صفحه", orientSpinner)
-        field("اندازهٔ فونت", fontSizeSpinner)
-        field("فونت متن (واژهٔ باستانی همیشه با فونت برنامه چاپ می‌شود)", fontSpinner)
-        field("چیدمان", layoutSpinner)
+        field(AppLang.t("دیکشنری", "Dictionary"), dictSpinner, 0)
+        field(AppLang.t("عنوان", "Title"), titleBox)
+        field(AppLang.t("زیرعنوان", "Subtitle"), subtitleBox)
+        field(AppLang.t("اندازهٔ صفحه", "Page size"), sizeSpinner)
+        field(AppLang.t("جهت صفحه", "Page orientation"), orientSpinner)
+        field(AppLang.t("اندازهٔ فونت", "Font size"), fontSizeSpinner)
+        field(AppLang.t("فونت متن (واژهٔ باستانی همیشه با فونت برنامه چاپ می‌شود)", "Text font (ancient words are always printed with the app font)"), fontSpinner)
+        field(AppLang.t("چیدمان", "Layout"), layoutSpinner)
 
-        content.addView(label("فیلدهای نمایشی", 11.5f, secondary = true), lp(12))
+        content.addView(label(AppLang.t("فیلدهای نمایشی", "Fields to show"), 11.5f, secondary = true), lp(12))
         val defaults = setOf("term", "iranianWriting", "phonetic", "farsi", "english")
         for (k in PdfOptions.FIELD_ORDER) {
             val cb = CheckBox(this).apply {
@@ -97,21 +98,21 @@ class PdfExportActivity : BaseDictActivity() {
             content.addView(cb, lp(0))
         }
         tocCheck = CheckBox(this).apply {
-            text = "فهرست مطالب خودکار"; isChecked = true; textSize = 13f; setTextColor(textColor())
+            text = AppLang.t("فهرست مطالب خودکار", "Automatic table of contents"); isChecked = true; textSize = 13f; setTextColor(textColor())
         }
         pageNoCheck = CheckBox(this).apply {
-            text = "شمارهٔ صفحه"; isChecked = true; textSize = 13f; setTextColor(textColor())
+            text = AppLang.t("شمارهٔ صفحه", "Page number"); isChecked = true; textSize = 13f; setTextColor(textColor())
         }
         qrCheck = CheckBox(this).apply {
-            text = "QR لینک دیکشنری روی صفحهٔ اول (اسکن QR ← نسخهٔ زنده)"
+            text = AppLang.t("QR لینک دیکشنری روی صفحهٔ اول (اسکن QR ← نسخهٔ زنده)", "Dictionary link QR on the first page (scan QR → live version)")
             isChecked = true; textSize = 13f; setTextColor(textColor())
         }
         content.addView(tocCheck, lp(8))
         content.addView(pageNoCheck, lp(0))
         content.addView(qrCheck, lp(0))
-        field("واترمارک", watermarkBox)
+        field(AppLang.t("واترمارک", "Watermark"), watermarkBox)
 
-        makeButton = button("ساخت PDF") { generate() }
+        makeButton = button(AppLang.t("ساخت PDF", "Create PDF")) { generate() }
         content.addView(makeButton, lp(16))
         resultBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(resultBox, lp(10))
@@ -145,12 +146,12 @@ class PdfExportActivity : BaseDictActivity() {
     private fun generate() {
         val item = dicts.getOrNull(dictSpinner.selectedItemPosition)
         if (item == null) {
-            toast("دیکشنری‌ای که واژه داشته باشد پیدا نشد.")
+            toast(AppLang.t("دیکشنری‌ای که واژه داشته باشد پیدا نشد.", "No dictionary with words was found."))
             return
         }
         val fields = fieldChecks.filter { it.value.isChecked }.keys.toSet()
         if (fields.isEmpty()) {
-            toast("دست‌کم یک فیلد را انتخاب کنید.")
+            toast(AppLang.t("دست‌کم یک فیلد را انتخاب کنید.", "Select at least one field."))
             return
         }
         val layout = when (layoutSpinner.selectedItemPosition) {
@@ -166,7 +167,7 @@ class PdfExportActivity : BaseDictActivity() {
             if (qrCheck.isChecked) {
                 runSafely { DictionaryLink.forDictionary(this@PdfExportActivity, repo, item.dictionary) }
                     .onSuccess { qrLink = it.link }
-                    .onFailure { qrNote = it.message ?: "ساخت QR ممکن نشد." }
+                    .onFailure { qrNote = it.message ?: AppLang.t("ساخت QR ممکن نشد.", "Creating the QR wasn't possible.") }
             }
             build(item, fields, layout, qrLink, qrNote)
         }
@@ -191,7 +192,7 @@ class PdfExportActivity : BaseDictActivity() {
 
         makeButton.isEnabled = false
         resultBox.removeAllViews()
-        resultBox.addView(label("در حال ساخت PDF…", 12f, secondary = true, center = true))
+        resultBox.addView(label(AppLang.t("در حال ساخت PDF…", "Creating the PDF…"), 12f, secondary = true, center = true))
         lifecycleScope.launch {
             val r = runSafely {
                 withContext(Dispatchers.Default) {
@@ -202,7 +203,7 @@ class PdfExportActivity : BaseDictActivity() {
                     // کپی در «پی‌دی‌اف‌های ذخیره‌شده»؛ خودکار در «فایل‌های من» هم می‌آید
                     val inSaved = com.example.persianfontkeyboard.library.sync.PdfSync
                         .saveCopy(this@PdfExportActivity, tmp, fileName) != null
-                    val where = if (inSaved) "$where0\nو در «پی‌دی‌اف‌های ذخیره‌شده» و «فایل‌های من»" else where0
+                    val where = if (inSaved) AppLang.t("$where0\nو در «پی‌دی‌اف‌های ذخیره‌شده» و «فایل‌های من»", "$where0\nand in “Saved PDFs” and “My files”") else where0
                     Triple(tmp, pages, where)
                 }
             }
@@ -211,37 +212,37 @@ class PdfExportActivity : BaseDictActivity() {
             r.onSuccess { (file, pages, where) ->
                 showResult(file, pages, where)
                 if (qrNote.isNotBlank()) {
-                    resultBox.addView(label("QR ساخته نشد: $qrNote", 11f, secondary = true, center = true), lp(6))
+                    resultBox.addView(label(AppLang.t("QR ساخته نشد: $qrNote", "QR wasn't created: $qrNote"), 11f, secondary = true, center = true), lp(6))
                 }
             }
-                .onFailure { resultBox.addView(label("ساخت PDF ناموفق بود: ${it.message}", 12f, center = true)) }
+                .onFailure { resultBox.addView(label(AppLang.t("ساخت PDF ناموفق بود: ${it.message}", "Creating the PDF failed: ${it.message}"), 12f, center = true)) }
         }
     }
 
     private fun showResult(file: File, pages: Int, where: String) {
-        resultBox.addView(label("PDF ساخته شد ($pages صفحه)", 14f, bold = true, center = true))
-        resultBox.addView(label("ذخیره در: $where", 11f, secondary = true, center = true), lp(2))
+        resultBox.addView(label(AppLang.t("PDF ساخته شد ($pages صفحه)", "PDF created ($pages pages)"), 14f, bold = true, center = true))
+        resultBox.addView(label(AppLang.t("ذخیره در: $where", "Saved in: $where"), 11f, secondary = true, center = true), lp(2))
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        resultBox.addView(button("باز کردن") {
+        resultBox.addView(button(AppLang.t("باز کردن", "Open")) {
             try {
                 startActivity(
                     Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 )
             } catch (e: ActivityNotFoundException) {
-                toast("برنامه‌ای برای نمایش PDF روی گوشی نیست.")
+                toast(AppLang.t("برنامه‌ای برای نمایش PDF روی گوشی نیست.", "There is no app on the phone to show PDFs."))
             }
         }, lp(8))
-        resultBox.addView(button("چاپ", filled = false) {
+        resultBox.addView(button(AppLang.t("چاپ", "Print"), filled = false) {
             com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file)
         }, lp(6))
-        resultBox.addView(button("اشتراک‌گذاری", filled = false) {
+        resultBox.addView(button(AppLang.t("اشتراک‌گذاری", "Share"), filled = false) {
             startActivity(
                 Intent.createChooser(
                     Intent(Intent.ACTION_SEND).setType("application/pdf")
                         .putExtra(Intent.EXTRA_STREAM, uri)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                    "اشتراک‌گذاری PDF"
+                    AppLang.t("اشتراک‌گذاری PDF", "Share PDF")
                 )
             )
         }, lp(6))

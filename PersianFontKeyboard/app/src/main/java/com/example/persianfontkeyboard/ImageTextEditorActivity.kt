@@ -100,7 +100,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         private const val STICKER_MODE = -2
         private const val STICKER_SIZE = 512
         private const val MAX_DIM = 2560
-        private val CROPS = listOf("اصلی (بدون برش)", "۱:۱ مربع", "۴:۵ پست اینستاگرام", "۳:۴", "۹:۱۶ استوری/ریلز", "۱۶:۹ افقی", "۲:۳", "۳:۲")
+        private val CROPS = listOf(AppLang.t("اصلی (بدون برش)", "Original (no crop)"), AppLang.t("۱:۱ مربع", "1:1 Square"), AppLang.t("۴:۵ پست اینستاگرام", "4:5 Instagram post"), AppLang.t("۳:۴", "3:4"), AppLang.t("۹:۱۶ استوری/ریلز", "9:16 Story/Reels"), AppLang.t("۱۶:۹ افقی", "16:9 Landscape"), AppLang.t("۲:۳", "2:3"), AppLang.t("۳:۲", "3:2"))
         private val CROP_RATIOS = floatArrayOf(0f, 1f, 4f / 5f, 3f / 4f, 9f / 16f, 16f / 9f, 2f / 3f, 3f / 2f)
         private val EMOJIS = listOf(
             "😀", "😍", "🥰", "😎", "🤩", "😂", "🥳", "😇", "🤗", "😴", "😢", "😡",
@@ -170,19 +170,19 @@ class ImageTextEditorActivity : AppCompatActivity() {
             bar.addView(b, LinearLayout.LayoutParams(dp(40), dp(40)))
             return b
         }
-        iconButton(android.R.drawable.ic_menu_close_clear_cancel, "بازگشت") { finish() }
+        iconButton(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("بازگشت", "Back")) { finish() }
         bar.addView(TextView(this).apply {
-            text = "استودیوی ویرایش عکس"
+            text = AppLang.t("استودیوی ویرایش عکس", "Advanced image studio")
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(barText)
             setPadding(dp(6), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        undoBtn = iconButton(android.R.drawable.ic_menu_revert, "واگرد") { overlay.undo(); refreshUndo() }
-        redoBtn = iconButton(android.R.drawable.ic_media_ff, "جلو") { overlay.redo(); refreshUndo() }
-        iconButton(android.R.drawable.ic_menu_gallery, "عکس‌های ساخته‌شده") { startActivity(Intent(this, ImageStudioLibraryActivity::class.java)) }
+        undoBtn = iconButton(android.R.drawable.ic_menu_revert, AppLang.t("واگرد", "Undo")) { overlay.undo(); refreshUndo() }
+        redoBtn = iconButton(android.R.drawable.ic_media_ff, AppLang.t("جلو", "Redo")) { overlay.redo(); refreshUndo() }
+        iconButton(android.R.drawable.ic_menu_gallery, AppLang.t("عکس‌های ساخته‌شده", "Created images")) { startActivity(Intent(this, ImageStudioLibraryActivity::class.java)) }
         bar.addView(Button(this).apply {
-            text = "ذخیره"
+            text = AppLang.t("ذخیره", "Save")
             textSize = 12f
             setOnClickListener { saveImage() }
         })
@@ -202,11 +202,11 @@ class ImageTextEditorActivity : AppCompatActivity() {
         quickInfo = TextView(this).apply {
             textSize = 12f
             setTextColor(attrColor(R.attr.appSecondaryText, Color.GRAY))
-            text = "برای ویرایش، روی یک متن یا تصویر در عکس بزنید"
+            text = AppLang.t("برای ویرایش، روی یک متن یا تصویر در عکس بزنید", "To edit, tap a text or image on the photo")
         }
         quickBar.addView(quickInfo)
         val sizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        sizeRow.addView(TextView(this).apply { text = "اندازه"; textSize = 12f; setTextColor(attrColor(R.attr.appText, Color.BLACK)) })
+        sizeRow.addView(TextView(this).apply { text = AppLang.t("اندازه", "Size"); textSize = 12f; setTextColor(attrColor(R.attr.appText, Color.BLACK)) })
         quickSize = SeekBar(this).apply { max = 150 }
         quickSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
@@ -235,9 +235,9 @@ class ImageTextEditorActivity : AppCompatActivity() {
             colorRow.addView(sw, LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
         }
         colorRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        colorRow.addView(Button(this).apply { text = "افکت"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { showTextEffectDialog() } })
-        colorRow.addView(Button(this).apply { text = "کپی"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.duplicateSelected() } })
-        colorRow.addView(Button(this).apply { text = "حذف"; textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.removeSelected() } })
+        colorRow.addView(Button(this).apply { text = AppLang.t("افکت", "Effect"); textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { showTextEffectDialog() } })
+        colorRow.addView(Button(this).apply { text = AppLang.t("کپی", "Copy"); textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.duplicateSelected() } })
+        colorRow.addView(Button(this).apply { text = AppLang.t("حذف", "Delete"); textSize = 11f; minWidth = 0; minimumWidth = 0; setOnClickListener { this@ImageTextEditorActivity.overlay.removeSelected() } })
         quickBar.addView(colorRow)
         outer.addView(quickBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -250,21 +250,21 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 setOnClickListener { action() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        tool("عکس جدید") { pickImageLauncher.launch("image/*") }
-        tool("متن +") { addTextLayer() }
-        tool("ویرایش متن") { editSelectedText() }
-        tool("استایل متن") { showTextStyleDialog() }
-        tool("افزودن افکت") { showTextEffectDialog() }
-        tool("فونت") { chooseFont() }
-        tool("ایموجی") { showEmojiDialog() }
-        tool("تصویر/لوگو +") { pickLayerImage.launch("image/*") }
-        tool("لایه‌ها") { showLayersDialog() }
-        tool("فیلتر رنگ") { showFilterDialog() }
-        tool("تنظیم رنگ") { showAdjustDialog() }
-        tool("افکت ویژه") { showEffectsDialog() }
-        tool("برش و چرخش") { showCropDialog() }
-        tool("قالب آماده") { showTemplatePicker() }
-        tool("استیکر شفاف") { startTransparentSticker() }
+        tool(AppLang.t("عکس جدید", "New photo")) { pickImageLauncher.launch("image/*") }
+        tool(AppLang.t("متن +", "Text +")) { addTextLayer() }
+        tool(AppLang.t("ویرایش متن", "Edit text")) { editSelectedText() }
+        tool(AppLang.t("استایل متن", "Text style")) { showTextStyleDialog() }
+        tool(AppLang.t("افزودن افکت", "Add effect")) { showTextEffectDialog() }
+        tool(AppLang.t("فونت", "Font")) { chooseFont() }
+        tool(AppLang.t("ایموجی", "Emoji")) { showEmojiDialog() }
+        tool(AppLang.t("تصویر/لوگو +", "Image/Logo +")) { pickLayerImage.launch("image/*") }
+        tool(AppLang.t("لایه‌ها", "Layers")) { showLayersDialog() }
+        tool(AppLang.t("فیلتر رنگ", "Color filter")) { showFilterDialog() }
+        tool(AppLang.t("تنظیم رنگ", "Color adjustment")) { showAdjustDialog() }
+        tool(AppLang.t("افکت ویژه", "Special effect")) { showEffectsDialog() }
+        tool(AppLang.t("برش و چرخش", "Crop and rotate")) { showCropDialog() }
+        tool(AppLang.t("قالب آماده", "Ready-made template")) { showTemplatePicker() }
+        tool(AppLang.t("استیکر شفاف", "Transparent sticker")) { startTransparentSticker() }
         val toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
         outer.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // در حالت افقی عکس کنار نوار ابزار سریع می‌نشیند تا عکس به یک نوار باریک تبدیل نشود
@@ -285,14 +285,14 @@ class ImageTextEditorActivity : AppCompatActivity() {
         syncing = true
         when (val l = overlay.selectedLayer()) {
             is ImageOverlayView.TextLayer -> {
-                quickInfo.text = "متن: " + l.text.replace("\n", " ").take(28)
+                quickInfo.text = AppLang.t("متن: ", "Text: ") + l.text.replace("\n", " ").take(28)
                 quickSize.progress = l.sizeSp.toInt().coerceIn(0, 150)
             }
             is ImageOverlayView.ImageLayer -> {
-                quickInfo.text = "تصویر/استیکر"
+                quickInfo.text = AppLang.t("تصویر/استیکر", "Image/Sticker")
                 quickSize.progress = (l.widthFrac * 100).toInt().coerceIn(0, 150)
             }
-            else -> quickInfo.text = "برای ویرایش، روی یک متن یا تصویر در عکس بزنید (با دو انگشت بزرگ و بچرخانید)"
+            else -> quickInfo.text = AppLang.t("برای ویرایش، روی یک متن یا تصویر در عکس بزنید (با دو انگشت بزرگ و بچرخانید)", "To edit, tap a text or image on the photo (zoom and rotate with two fingers)")
         }
         syncing = false
     }
@@ -303,7 +303,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
     private fun loadPhoto(uri: Uri) {
         val bmp = loadScaledBitmap(uri)
-        if (bmp == null) { toast("بارگذاری عکس ناموفق بود"); if (!overlay.hasImage()) finish(); return }
+        if (bmp == null) { toast(AppLang.t("بارگذاری عکس ناموفق بود", "Loading the photo failed")); if (!overlay.hasImage()) finish(); return }
         baseKind = NO_BASE
         overlay.setShowChecker(false)
         baseOriginal = bmp
@@ -391,7 +391,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             }
             overlay.setImage(cur)
         } catch (_: OutOfMemoryError) {
-            toast("حافظه کافی نیست؛ عکس کوچک‌تری انتخاب کنید")
+            toast(AppLang.t("حافظه کافی نیست؛ عکس کوچک‌تری انتخاب کنید", "Not enough memory; choose a smaller photo"))
         }
     }
 
@@ -409,7 +409,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     private fun addTextLayer() {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         showTextInputDialog("") { text ->
             if (text.isNotBlank()) overlay.addLayer(newTextLayer(text))
         }
@@ -417,7 +417,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
     private fun editSelectedText() {
         val t = overlay.selectedText()
-        if (t == null) { toast("ابتدا روی یک متن در عکس بزنید"); return }
+        if (t == null) { toast(AppLang.t("ابتدا روی یک متن در عکس بزنید", "First tap a text on the photo")); return }
         showTextInputDialog(t.text) { text ->
             if (text.isNotBlank()) {
                 overlay.pushUndo()
@@ -430,7 +430,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     private fun addImageLayerFrom(uri: Uri) {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         val bmp = try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -440,7 +440,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         } catch (_: Throwable) {
             null
         }
-        if (bmp == null) { toast("بارگذاری تصویر ناموفق بود"); return }
+        if (bmp == null) { toast(AppLang.t("بارگذاری تصویر ناموفق بود", "Loading the image failed")); return }
         overlay.addLayer(ImageOverlayView.ImageLayer(bmp))
     }
 
@@ -466,12 +466,12 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 }
             }
             overlay.touch()
-            toast("فونت فقط برای نوشتن روی عکس و ساخت فیلم/زیرنویس اعمال می‌شود")
+            toast(AppLang.t("فونت فقط برای نوشتن روی عکس و ساخت فیلم/زیرنویس اعمال می‌شود", "The font only applies to Write on Image and making video/subtitles"))
         }
     }
 
     private fun showEmojiDialog() {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         val grid = GridLayout(this).apply { columnCount = 6; setPadding(dp(8), dp(8), dp(8), dp(8)) }
         var dialog: AlertDialog? = null
         EMOJIS.forEach { e ->
@@ -490,26 +490,26 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 }
             })
         }
-        dialog = AlertDialog.Builder(this).setTitle("ایموجی و نماد")
+        dialog = AlertDialog.Builder(this).setTitle(AppLang.t("ایموجی و نماد", "Emoji and symbols"))
             .setView(ScrollView(this).apply { addView(grid) })
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
     }
 
     private fun showLayersDialog() {
         val ls = overlay.layers
-        if (ls.isEmpty()) { toast("هنوز لایه‌ای نیست؛ با «متن +» شروع کنید"); return }
+        if (ls.isEmpty()) { toast(AppLang.t("هنوز لایه‌ای نیست؛ با «متن +» شروع کنید", "There is no layer yet; start with “Text +”")); return }
         val names = ls.mapIndexed { i, l ->
-            val n = PersianDigits.toPersian((i + 1).toString())
+            val n = TehranTime.faDigits((i + 1).toString())
             when (l) {
-                is ImageOverlayView.TextLayer -> "$n. متن: " + l.text.replace("\n", " ").take(24)
-                else -> "$n. تصویر"
+                is ImageOverlayView.TextLayer -> AppLang.t("$n. متن: ", "$n. Text: ") + l.text.replace("\n", " ").take(24)
+                else -> AppLang.t("$n. تصویر", "$n. Image")
             }
         }.reversed()
-        AlertDialog.Builder(this).setTitle("لایه‌ها (بالاترین، اول)")
+        AlertDialog.Builder(this).setTitle(AppLang.t("لایه‌ها (بالاترین، اول)", "Layers (top first)"))
             .setItems(names.toTypedArray()) { _, which ->
                 val index = ls.size - 1 - which
                 overlay.select(index)
-                val actions = arrayOf("انتخاب", "یک لایه به رو", "یک لایه به پایین", "کپی", "حذف")
+                val actions = arrayOf(AppLang.t("انتخاب", "Select"), AppLang.t("یک لایه به رو", "Move layer up"), AppLang.t("یک لایه به پایین", "Move layer down"), AppLang.t("کپی", "Copy"), AppLang.t("حذف", "Delete"))
                 AlertDialog.Builder(this).setTitle(names[which]).setItems(actions) { _, a ->
                     when (a) {
                         1 -> overlay.moveSelected(1)
@@ -519,8 +519,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     }
                 }.show()
             }
-            .setNeutralButton("پاک‌کردن همه") { _, _ -> overlay.clearLayers() }
-            .setNegativeButton("بستن", null).show()
+            .setNeutralButton(AppLang.t("پاک‌کردن همه", "Clear all")) { _, _ -> overlay.clearLayers() }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
     }
 
     // ---------------------------------------------------------------------------------
@@ -539,12 +539,12 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     private fun seekRow(box: LinearLayout, title: String, min: Int, max: Int, init: Int, unit: String = "", onChange: (Int) -> Unit): SeekBar {
-        val l = addLabel(box, "$title: ${PersianDigits.toPersian(init.toString())}$unit")
+        val l = addLabel(box, "$title: ${TehranTime.faDigits(init.toString())}$unit")
         val sb = SeekBar(this).apply { this.max = max - min; progress = (init - min).coerceIn(0, max - min) }
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                 val v = p + min
-                l.text = "$title: ${PersianDigits.toPersian(v.toString())}$unit"
+                l.text = "$title: ${TehranTime.faDigits(v.toString())}$unit"
                 onChange(v)
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -558,7 +558,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private fun showLiveDialog(title: String, content: View, neutral: String? = null, onNeutral: (() -> Unit)? = null, onDone: (() -> Unit)? = null) {
         val b = AlertDialog.Builder(this).setTitle(title)
             .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton("تمام") { _, _ -> onDone?.invoke() }
+            .setPositiveButton(AppLang.t("تمام", "Done")) { _, _ -> onDone?.invoke() }
         if (neutral != null) b.setNeutralButton(neutral) { _, _ -> onNeutral?.invoke() }
         val d = b.create()
         d.show()
@@ -591,10 +591,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
     private fun showColorDialog(title: String, current: Int, onColor: (Int) -> Unit) {
         val names = listOf(
-            "سفید" to Color.WHITE, "مشکی" to Color.BLACK, "قرمز" to Color.RED, "زرد" to Color.YELLOW,
-            "سبز" to Color.GREEN, "آبی روشن" to Color.CYAN, "آبی" to Color.rgb(30, 100, 255),
-            "نارنجی" to Color.rgb(255, 165, 0), "صورتی" to Color.MAGENTA, "طلایی" to Color.rgb(212, 175, 55),
-            "خاکستری" to Color.GRAY, "قهوه‌ای" to Color.rgb(121, 85, 72)
+            AppLang.t("سفید", "White") to Color.WHITE, AppLang.t("مشکی", "Black") to Color.BLACK, AppLang.t("قرمز", "Red") to Color.RED, AppLang.t("زرد", "Yellow") to Color.YELLOW,
+            AppLang.t("سبز", "Green") to Color.GREEN, AppLang.t("آبی روشن", "Light blue") to Color.CYAN, AppLang.t("آبی", "Blue") to Color.rgb(30, 100, 255),
+            AppLang.t("نارنجی", "Orange") to Color.rgb(255, 165, 0), AppLang.t("صورتی", "Pink") to Color.MAGENTA, AppLang.t("طلایی", "Gold") to Color.rgb(212, 175, 55),
+            AppLang.t("خاکستری", "Gray") to Color.GRAY, AppLang.t("قهوه‌ای", "Brown") to Color.rgb(121, 85, 72)
         )
         val input = EditText(this).apply {
             hint = "#FFFFFF"
@@ -605,58 +605,58 @@ class ImageTextEditorActivity : AppCompatActivity() {
         box.addView(input)
         AlertDialog.Builder(this).setTitle(title).setView(box)
             .setItems(names.map { it.first }.toTypedArray()) { _, which -> onColor(names[which].second) }
-            .setPositiveButton("اعمال کد رنگ") { _, _ ->
-                try { onColor(Color.parseColor(input.text.toString().trim())) } catch (_: Exception) { toast("کد رنگ معتبر نیست") }
+            .setPositiveButton(AppLang.t("اعمال کد رنگ", "Apply color code")) { _, _ ->
+                try { onColor(Color.parseColor(input.text.toString().trim())) } catch (_: Exception) { toast(AppLang.t("کد رنگ معتبر نیست", "The color code isn't valid")) }
             }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun showTextStyleDialog() {
         val t = overlay.selectedText()
-        if (t == null) { toast("ابتدا روی یک متن در عکس بزنید یا «متن +» را بزنید"); return }
+        if (t == null) { toast(AppLang.t("ابتدا روی یک متن در عکس بزنید یا «متن +» را بزنید", "First tap a text on the photo or tap “Text +”")); return }
         overlay.pushUndo()
         val box = dialogBox()
-        seekRow(box, "اندازه", 8, 150, t.sizeSp.toInt()) { t.sizeSp = it.toFloat(); overlay.touch() }
-        seekRow(box, "چرخش (درجه)", -180, 180, t.rotation.toInt()) { t.rotation = it.toFloat(); overlay.touch() }
-        seekRow(box, "شفافیت", 10, 100, t.opacity * 100 / 255, "٪") { t.opacity = it * 255 / 100; overlay.touch() }
-        seekRow(box, "ضخامت حاشیهٔ دور حروف", 0, 12, t.outlineWidth) { t.outlineWidth = it; overlay.touch() }
-        seekRow(box, "سایه", 0, 12, t.shadow) { t.shadow = it; overlay.touch() }
-        seekRow(box, "فاصلهٔ حروف", 0, 30, t.letterSpacing) { t.letterSpacing = it; overlay.touch() }
-        val bold = CheckBox(this).apply { text = "ضخیم (Bold)"; isChecked = t.bold }
+        seekRow(box, AppLang.t("اندازه", "Size"), 8, 150, t.sizeSp.toInt()) { t.sizeSp = it.toFloat(); overlay.touch() }
+        seekRow(box, AppLang.t("چرخش (درجه)", "Rotation (degrees)"), -180, 180, t.rotation.toInt()) { t.rotation = it.toFloat(); overlay.touch() }
+        seekRow(box, AppLang.t("شفافیت", "Opacity"), 10, 100, t.opacity * 100 / 255, AppLang.t("٪", "%")) { t.opacity = it * 255 / 100; overlay.touch() }
+        seekRow(box, AppLang.t("ضخامت حاشیهٔ دور حروف", "Outline thickness"), 0, 12, t.outlineWidth) { t.outlineWidth = it; overlay.touch() }
+        seekRow(box, AppLang.t("سایه", "Shadow"), 0, 12, t.shadow) { t.shadow = it; overlay.touch() }
+        seekRow(box, AppLang.t("فاصلهٔ حروف", "Letter spacing"), 0, 30, t.letterSpacing) { t.letterSpacing = it; overlay.touch() }
+        val bold = CheckBox(this).apply { text = AppLang.t("ضخیم (Bold)", "Bold"); isChecked = t.bold }
         bold.setOnCheckedChangeListener { _, on -> t.bold = on; overlay.touch() }
         box.addView(bold)
-        val italic = CheckBox(this).apply { text = "کج (Italic)"; isChecked = t.italic }
+        val italic = CheckBox(this).apply { text = AppLang.t("کج (Italic)", "Italic"); isChecked = t.italic }
         italic.setOnCheckedChangeListener { _, on -> t.italic = on; overlay.touch() }
         box.addView(italic)
-        val boxCheck = CheckBox(this).apply { text = "پس‌زمینهٔ جعبه‌ای پشت متن"; isChecked = t.boxEnabled }
+        val boxCheck = CheckBox(this).apply { text = AppLang.t("پس‌زمینهٔ جعبه‌ای پشت متن", "Box background behind the text"); isChecked = t.boxEnabled }
         boxCheck.setOnCheckedChangeListener { _, on -> t.boxEnabled = on; overlay.touch() }
         box.addView(boxCheck)
         fun paint(b: Button, c: Int) {
             b.setBackgroundColor(c)
             b.setTextColor(if (Color.red(c) + Color.green(c) + Color.blue(c) > 380) Color.BLACK else Color.WHITE)
         }
-        val colorBtn = Button(this).apply { text = "رنگ متن" }
+        val colorBtn = Button(this).apply { text = AppLang.t("رنگ متن", "Text color") }
         paint(colorBtn, t.color)
-        colorBtn.setOnClickListener { showColorDialog("رنگ متن", t.color) { t.color = it; paint(colorBtn, it); overlay.touch() } }
+        colorBtn.setOnClickListener { showColorDialog(AppLang.t("رنگ متن", "Text color"), t.color) { t.color = it; paint(colorBtn, it); overlay.touch() } }
         box.addView(colorBtn)
-        val outBtn = Button(this).apply { text = "رنگ حاشیه" }
+        val outBtn = Button(this).apply { text = AppLang.t("رنگ حاشیه", "Outline color") }
         paint(outBtn, t.outlineColor)
-        outBtn.setOnClickListener { showColorDialog("رنگ حاشیه", t.outlineColor) { t.outlineColor = it; paint(outBtn, it); overlay.touch() } }
+        outBtn.setOnClickListener { showColorDialog(AppLang.t("رنگ حاشیه", "Outline color"), t.outlineColor) { t.outlineColor = it; paint(outBtn, it); overlay.touch() } }
         box.addView(outBtn)
-        val boxBtn = Button(this).apply { text = "رنگ جعبه" }
+        val boxBtn = Button(this).apply { text = AppLang.t("رنگ جعبه", "Box color") }
         paint(boxBtn, Color.rgb(Color.red(t.boxColor), Color.green(t.boxColor), Color.blue(t.boxColor)))
         boxBtn.setOnClickListener {
-            showColorDialog("رنگ جعبه", Color.rgb(Color.red(t.boxColor), Color.green(t.boxColor), Color.blue(t.boxColor))) { c ->
+            showColorDialog(AppLang.t("رنگ جعبه", "Box color"), Color.rgb(Color.red(t.boxColor), Color.green(t.boxColor), Color.blue(t.boxColor))) { c ->
                 t.boxColor = Color.argb(Color.alpha(t.boxColor), Color.red(c), Color.green(c), Color.blue(c))
                 paint(boxBtn, c); overlay.touch()
             }
         }
         box.addView(boxBtn)
-        seekRow(box, "شفافیت جعبه", 0, 100, Color.alpha(t.boxColor) * 100 / 255, "٪") { p ->
+        seekRow(box, AppLang.t("شفافیت جعبه", "Box opacity"), 0, 100, Color.alpha(t.boxColor) * 100 / 255, AppLang.t("٪", "%")) { p ->
             t.boxColor = Color.argb(p * 255 / 100, Color.red(t.boxColor), Color.green(t.boxColor), Color.blue(t.boxColor)); overlay.touch()
         }
-        addLabel(box, "تراز متن چندخطی")
-        val aligns = listOf("وسط", "ابتدای خط", "انتهای خط")
+        addLabel(box, AppLang.t("تراز متن چندخطی", "Multi-line text alignment"))
+        val aligns = listOf(AppLang.t("وسط", "Center"), AppLang.t("ابتدای خط", "Start of line"), AppLang.t("انتهای خط", "End of line"))
         val sp = Spinner(this)
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, aligns)
         sp.setSelection(t.align.coerceIn(0, 2))
@@ -665,13 +665,13 @@ class ImageTextEditorActivity : AppCompatActivity() {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { t.align = position; overlay.touch() }
         }
         box.addView(sp)
-        showLiveDialog("استایل متن", box, "فونت…", { chooseFont() }) { refreshUndo(); syncQuickBar() }
+        showLiveDialog(AppLang.t("استایل متن", "Text style"), box, AppLang.t("فونت…", "Font…"), { chooseFont() }) { refreshUndo(); syncQuickBar() }
     }
 
     /** «افزودن افکت»: فهرست افکت‌ها خودکار از فهرست مرکزی؛ روی متن انتخاب‌شده (یا همهٔ متن‌ها) اعمال می‌شود. */
     private fun showTextEffectDialog() {
         val t = overlay.selectedText()
-        if (t == null) { toast("ابتدا روی یک متن در عکس بزنید یا «متن +» را بزنید"); return }
+        if (t == null) { toast(AppLang.t("ابتدا روی یک متن در عکس بزنید یا «متن +» را بزنید", "First tap a text on the photo or tap “Text +”")); return }
         val many = overlay.layers.count { it is ImageOverlayView.TextLayer } > 1
         TextEffectPickerDialog.show(this, t.fx, t.text, t.typeface, t.color, many) { fx, all ->
             overlay.pushUndo()
@@ -685,12 +685,12 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private fun showTextInputDialog(initial: String, onOk: (String) -> Unit) {
         val inputTf = overlay.selectedText()?.typeface ?: FontManager.createTypeface(this, defaultFontFile)
         val input = EditText(this).apply {
-            hint = "متن مورد نظر را بنویسید..."
+            hint = AppLang.t("متن مورد نظر را بنویسید...", "Write the text you want...")
             setText(initial)
             minLines = 2
             maxLines = 5
             gravity = Gravity.TOP or Gravity.END
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             this.typeface = inputTf
             textSize = 20f
             showSoftInputOnFocus = false
@@ -702,7 +702,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 resources.displayMetrics.heightPixels.coerceAtMost(360).let { (it * 0.34f).toInt().coerceAtLeast(180) }
             )
         }
-        val keyboardInfo = TextView(this).apply { text = "کیبورد اختصاصی اپلیکیشن"; textSize = 12f; setPadding(0, 8, 0, 8) }
+        val keyboardInfo = TextView(this).apply { text = AppLang.t("کیبورد اختصاصی اپلیکیشن", "The app's dedicated keyboard"); textSize = 12f; setPadding(0, 8, 0, 8) }
         val keyboardScroll = ScrollView(this).apply { isFillViewport = true; addView(keyboard) }
         val keyboardContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -711,11 +711,11 @@ class ImageTextEditorActivity : AppCompatActivity() {
             addView(keyboardScroll)
         }
         val toggleKeyboard = Button(this)
-        toggleKeyboard.text = "کیبورد اپلیکیشن: روشن"
+        toggleKeyboard.text = AppLang.t("کیبورد اپلیکیشن: روشن", "App keyboard: on")
         toggleKeyboard.setOnClickListener {
             val show = keyboardContainer.visibility != View.VISIBLE
             keyboardContainer.visibility = if (show) View.VISIBLE else View.GONE
-            toggleKeyboard.text = if (show) "کیبورد اپلیکیشن: روشن" else "کیبورد اپلیکیشن: خاموش"
+            toggleKeyboard.text = if (show) AppLang.t("کیبورد اپلیکیشن: روشن", "App keyboard: on") else AppLang.t("کیبورد اپلیکیشن: خاموش", "App keyboard: off")
             input.showSoftInputOnFocus = !show
             if (show) {
                 (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
@@ -723,10 +723,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
             }
         }
         val phoneKeyboard = Button(this)
-        phoneKeyboard.text = "استفاده از کیبورد گوشی"
+        phoneKeyboard.text = AppLang.t("استفاده از کیبورد گوشی", "Use the phone keyboard")
         phoneKeyboard.setOnClickListener {
             keyboardContainer.visibility = View.GONE
-            toggleKeyboard.text = "کیبورد اپلیکیشن: خاموش"
+            toggleKeyboard.text = AppLang.t("کیبورد اپلیکیشن: خاموش", "App keyboard: off")
             input.showSoftInputOnFocus = true
             input.requestFocus()
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
@@ -772,17 +772,17 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     }
                     override fun onEnter() { input.text.insert(input.selectionStart.coerceAtLeast(0), "\n") }
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
-                        keyboardInfo.text = "کیبورد اختصاصی اپلیکیشن — خط: $scriptName (${scriptIndex + 1}/$totalScripts)"
+                        keyboardInfo.text = AppLang.t("کیبورد اختصاصی اپلیکیشن — خط: $scriptName (${scriptIndex + 1}/$totalScripts)", "The app's dedicated keyboard — Script: $scriptName (${scriptIndex + 1}/$totalScripts)")
                     }
                 }
             }
         }.start()
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("متن روی عکس")
+            .setTitle(AppLang.t("متن روی عکس", "Text on photo"))
             .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton("تایید") { _, _ -> onOk(input.text.toString()) }
-            .setNegativeButton("انصراف", null)
+            .setPositiveButton(AppLang.t("تایید", "OK")) { _, _ -> onOk(input.text.toString()) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
         dialog.show()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -801,51 +801,51 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     private fun showFilterDialog() {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         val all = PhotoFilters.all
         val current = all.indexOfFirst { it.id == filterId }.coerceAtLeast(0)
-        val d = AlertDialog.Builder(this).setTitle("فیلتر رنگ (${PersianDigits.toPersian(all.size.toString())} حالت)")
+        val d = AlertDialog.Builder(this).setTitle(AppLang.t("فیلتر رنگ (${TehranTime.faDigits(all.size.toString())} حالت)", "Color filter (${TehranTime.faDigits(all.size.toString())} modes)"))
             .setSingleChoiceItems(all.map { it.title }.toTypedArray(), current) { _, which ->
                 filterId = all[which].id
                 applyFilter()
             }
-            .setPositiveButton("تمام", null)
+            .setPositiveButton(AppLang.t("تمام", "Done"), null)
             .create()
         d.show()
         trackLiveDialog(d)
     }
 
     private fun showAdjustDialog() {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         val box = dialogBox()
-        seekRow(box, "روشنایی", -100, 100, brightness) { brightness = it; applyAdjust() }
-        seekRow(box, "کنتراست", 30, 220, contrast, "٪") { contrast = it; applyAdjust() }
-        seekRow(box, "اشباع رنگ", 0, 300, saturation, "٪") { saturation = it; applyAdjust() }
-        seekRow(box, "گرمی رنگ (سرد ↔ گرم)", -100, 100, warmth) { warmth = it; applyAdjust() }
-        showLiveDialog("تنظیم رنگ", box, "بازنشانی", {
+        seekRow(box, AppLang.t("روشنایی", "Brightness"), -100, 100, brightness) { brightness = it; applyAdjust() }
+        seekRow(box, AppLang.t("کنتراست", "Contrast"), 30, 220, contrast, AppLang.t("٪", "%")) { contrast = it; applyAdjust() }
+        seekRow(box, AppLang.t("اشباع رنگ", "Saturation"), 0, 300, saturation, AppLang.t("٪", "%")) { saturation = it; applyAdjust() }
+        seekRow(box, AppLang.t("گرمی رنگ (سرد ↔ گرم)", "Color warmth (cool ↔ warm)"), -100, 100, warmth) { warmth = it; applyAdjust() }
+        showLiveDialog(AppLang.t("تنظیم رنگ", "Color adjustment"), box, AppLang.t("بازنشانی", "Reset"), {
             brightness = 0; contrast = 100; saturation = 100; warmth = 0; applyAdjust()
         })
     }
 
     private fun showEffectsDialog() {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         val box = dialogBox()
         fun push() = overlay.setEffects(fxBlur, fxPixel, fxGlow, fxVignette, fxGrain)
-        seekRow(box, "محو (Blur)", 0, 100, fxBlur) { fxBlur = it; push() }
-        seekRow(box, "پیکسلی (Mosaic)", 0, 100, fxPixel) { fxPixel = it; push() }
-        seekRow(box, "درخشش (Glow)", 0, 100, fxGlow) { fxGlow = it; push() }
-        seekRow(box, "حاشیهٔ تیره (Vignette)", 0, 100, fxVignette) { fxVignette = it; push() }
-        seekRow(box, "دانهٔ فیلم (Grain)", 0, 100, fxGrain) { fxGrain = it; push() }
-        showLiveDialog("افکت‌های ویژه", box, "بازنشانی", {
+        seekRow(box, AppLang.t("محو (Blur)", "Blur"), 0, 100, fxBlur) { fxBlur = it; push() }
+        seekRow(box, AppLang.t("پیکسلی (Mosaic)", "Pixelate (Mosaic)"), 0, 100, fxPixel) { fxPixel = it; push() }
+        seekRow(box, AppLang.t("درخشش (Glow)", "Glow"), 0, 100, fxGlow) { fxGlow = it; push() }
+        seekRow(box, AppLang.t("حاشیهٔ تیره (Vignette)", "Vignette"), 0, 100, fxVignette) { fxVignette = it; push() }
+        seekRow(box, AppLang.t("دانهٔ فیلم (Grain)", "Film grain"), 0, 100, fxGrain) { fxGrain = it; push() }
+        showLiveDialog(AppLang.t("افکت‌های ویژه", "Special effects"), box, AppLang.t("بازنشانی", "Reset"), {
             fxBlur = 0; fxPixel = 0; fxGlow = 0; fxVignette = 0; fxGrain = 0; push()
         })
     }
 
     private fun showCropDialog() {
-        if (baseOriginal == null) { toast("ابتدا یک عکس انتخاب کنید"); return }
-        if (baseKind != NO_BASE) { toast("برش و چرخش فقط برای عکس‌های انتخابی است، نه قالب و استیکر"); return }
-        val actions = CROPS + listOf("چرخش ۹۰ درجه به راست", "چرخش ۹۰ درجه به چپ", "آینهٔ افقی", "آینهٔ عمودی", "بازنشانی چرخش و آینه")
-        AlertDialog.Builder(this).setTitle("برش و چرخش")
+        if (baseOriginal == null) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
+        if (baseKind != NO_BASE) { toast(AppLang.t("برش و چرخش فقط برای عکس‌های انتخابی است، نه قالب و استیکر", "Crop and rotate are only for chosen photos, not templates and stickers")); return }
+        val actions = CROPS + listOf(AppLang.t("چرخش ۹۰ درجه به راست", "Rotate 90° right"), AppLang.t("چرخش ۹۰ درجه به چپ", "Rotate 90° left"), AppLang.t("آینهٔ افقی", "Horizontal mirror"), AppLang.t("آینهٔ عمودی", "Vertical mirror"), AppLang.t("بازنشانی چرخش و آینه", "Reset rotation and mirror"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("برش و چرخش", "Crop and rotate"))
             .setSingleChoiceItems(actions.toTypedArray(), cropIndex) { d, which ->
                 when {
                     which < CROPS.size -> cropIndex = which
@@ -858,7 +858,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 rebuildSource()
                 d.dismiss()
             }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
     }
 
     // ---------------------------------------------------------------------------------
@@ -867,9 +867,9 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
     private fun showTemplatePicker() {
         val templates = ImageTemplates.all
-        AlertDialog.Builder(this).setTitle("قالب آماده")
+        AlertDialog.Builder(this).setTitle(AppLang.t("قالب آماده", "Ready-made template"))
             .setItems(templates.map { it.title }.toTypedArray()) { _, which -> applyTemplate(which) }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     private fun applyTemplate(index: Int) {
@@ -895,11 +895,11 @@ class ImageTextEditorActivity : AppCompatActivity() {
         rot90 = 0; flipH = false; flipV = false; cropIndex = 0
         rebuildSource()
         overlay.clearLayers()
-        val t = newTextLayer("متن شما")
+        val t = newTextLayer(AppLang.t("متن شما", "Your text"))
         t.color = Color.BLACK
         t.shadow = 0
         overlay.addLayer(t)
-        toast("بوم شفاف ۵۱۲×۵۱۲؛ خروجی استیکر WebP با پس‌زمینهٔ شفاف ذخیره می‌شود")
+        toast(AppLang.t("بوم شفاف ۵۱۲×۵۱۲؛ خروجی استیکر WebP با پس‌زمینهٔ شفاف ذخیره می‌شود", "Transparent 512×512 canvas; the output is saved as a WebP sticker with a transparent background"))
     }
 
     // ---------------------------------------------------------------------------------
@@ -907,22 +907,22 @@ class ImageTextEditorActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     private fun saveImage() {
-        if (!overlay.hasImage()) { toast("ابتدا یک عکس انتخاب کنید"); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         overlay.select(-1)
         val motion = overlay.hasMotionText()
         if (baseKind == STICKER_MODE) {
             if (!motion) { doSave(0); return }
-            AlertDialog.Builder(this).setTitle("قالب ذخیره")
-                .setItems(arrayOf("استیکر ثابت (WebP)", "استیکر متحرک (WebP)")) { _, which ->
+            AlertDialog.Builder(this).setTitle(AppLang.t("قالب ذخیره", "Save format"))
+                .setItems(arrayOf(AppLang.t("استیکر ثابت (WebP)", "Static sticker (WebP)"), AppLang.t("استیکر متحرک (WebP)", "Animated sticker (WebP)"))) { _, which ->
                     if (which == 0) doSave(0) else saveAnimated(FreeDesignExporter.AnimFormat.STICKER)
                 }
-                .setNegativeButton("انصراف", null).show()
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
             return
         }
         val items = if (motion)
-            arrayOf("PNG (بدون افت کیفیت)", "JPG (حجم کمتر)", "گیف متحرک (GIF)", "فیلم MP4", "WebP متحرک")
-        else arrayOf("PNG (بدون افت کیفیت)", "JPG (حجم کمتر)")
-        AlertDialog.Builder(this).setTitle("قالب ذخیره")
+            arrayOf(AppLang.t("PNG (بدون افت کیفیت)", "PNG (lossless)"), AppLang.t("JPG (حجم کمتر)", "JPG (smaller size)"), AppLang.t("گیف متحرک (GIF)", "Animated GIF"), AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("WebP متحرک", "Animated WebP"))
+        else arrayOf(AppLang.t("PNG (بدون افت کیفیت)", "PNG (lossless)"), AppLang.t("JPG (حجم کمتر)", "JPG (smaller size)"))
+        AlertDialog.Builder(this).setTitle(AppLang.t("قالب ذخیره", "Save format"))
             .setItems(items) { _, which ->
                 when (which) {
                     0, 1 -> doSave(which)
@@ -931,7 +931,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     else -> saveAnimated(FreeDesignExporter.AnimFormat.WEBP)
                 }
             }
-            .setNegativeButton("انصراف", null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
     }
 
     /** خروجی متحرک: فریم‌ها روی نخ اصلی ساخته می‌شوند (یکی‌یکی)، کدگذاری در پس‌زمینه. */
@@ -941,7 +941,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         val count = (duration / 1000f * fps).toInt().coerceIn(8, 60)
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
         val maxSide = if (sticker) STICKER_SIZE else 640
-        val dialog = AlertDialog.Builder(this).setMessage("در حال ساخت فایل متحرک…").setCancelable(false).show()
+        val dialog = AlertDialog.Builder(this).setMessage(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…")).setCancelable(false).show()
         val handler = Handler(Looper.getMainLooper())
         val frames = ArrayList<Bitmap>(count)
         val wasLive = overlay.liveTextFx
@@ -960,7 +960,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 try {
                     val use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
                     val dir = getExternalFilesDir(null) ?: filesDir
-                    if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("پوشهٔ ذخیره‌سازی ساخته نشد")
+                    if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException(AppLang.t("پوشهٔ ذخیره‌سازی ساخته نشد", "The storage folder couldn't be created"))
                     val ext = when (kind) {
                         FreeDesignExporter.AnimFormat.MP4 -> "mp4"
                         FreeDesignExporter.AnimFormat.GIF -> "gif"
@@ -991,9 +991,9 @@ class ImageTextEditorActivity : AppCompatActivity() {
                         showSavedDialog(file, mime, sticker)
                     }
                 } catch (e: OutOfMemoryError) {
-                    runOnUiThread { finishWithError("حافظه کافی نیست؛ متن یا عکس ساده‌تر را امتحان کنید") }
+                    runOnUiThread { finishWithError(AppLang.t("حافظه کافی نیست؛ متن یا عکس ساده‌تر را امتحان کنید", "Not enough memory; try a simpler text or photo")) }
                 } catch (e: Exception) {
-                    runOnUiThread { finishWithError("ساخت فایل ناموفق بود: ${e.message}") }
+                    runOnUiThread { finishWithError(AppLang.t("ساخت فایل ناموفق بود: ${e.message}", "Creating the file failed: ${e.message}")) }
                 }
             }
         }
@@ -1007,7 +1007,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             }
             val t = if (count == 1) duration else i * duration / (count - 1)
             val bmp = try { overlay.renderFrame(t, maxSide) } catch (_: OutOfMemoryError) { null }
-            if (bmp == null) { finishWithError("حافظه کافی نیست"); return }
+            if (bmp == null) { finishWithError(AppLang.t("حافظه کافی نیست", "Not enough memory")); return }
             frames.add(bmp)
             handler.post { step(i + 1) }
         }
@@ -1016,7 +1016,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
     private fun doSave(format: Int) {
         val finalBitmap = try { overlay.renderFinalBitmap() } catch (_: OutOfMemoryError) { null }
-        if (finalBitmap == null) { toast("ساخت تصویر نهایی ممکن نشد (حافظه کم است)"); return }
+        if (finalBitmap == null) { toast(AppLang.t("ساخت تصویر نهایی ممکن نشد (حافظه کم است)", "The final image couldn't be created (low memory)")); return }
         try {
             val isSticker = baseKind == STICKER_MODE
             val file: File
@@ -1027,7 +1027,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 mime = StickerUtils.MIME
             } else {
                 val dir = getExternalFilesDir(null) ?: filesDir
-                if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("پوشهٔ ذخیره‌سازی ساخته نشد")
+                if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException(AppLang.t("پوشهٔ ذخیره‌سازی ساخته نشد", "The storage folder couldn't be created"))
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
                 val png = format == 0
                 val ext = if (png) "png" else "jpg"
@@ -1038,13 +1038,13 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 val toWrite = if (png) finalBitmap else flattenOnWhite(finalBitmap)
                 FileOutputStream(f).use { out ->
                     val ok = if (png) toWrite.compress(Bitmap.CompressFormat.PNG, 100, out) else toWrite.compress(Bitmap.CompressFormat.JPEG, 95, out)
-                    if (!ok) throw IllegalStateException("تبدیل فایل ناموفق بود")
+                    if (!ok) throw IllegalStateException(AppLang.t("تبدیل فایل ناموفق بود", "File conversion failed"))
                 }
                 file = f
             }
             showSavedDialog(file, mime, isSticker)
         } catch (e: Exception) {
-            toast("خطا در ذخیرهٔ فایل: ${e.message}")
+            toast(AppLang.t("خطا در ذخیرهٔ فایل: ${e.message}", "Error saving the file: ${e.message}"))
         }
     }
 
@@ -1058,18 +1058,18 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     private fun showSavedDialog(file: File, mime: String, isSticker: Boolean) {
-        val baseItems = if (isSticker) arrayOf("ارسال به عکس‌های دریافتی من", "اشتراک‌گذاری", "بستن")
-        else arrayOf("ارسال به عکس‌های دریافتی من", "اشتراک‌گذاری", "ذخیره در گالری گوشی", "بستن")
-        val items = if (mime.startsWith("image/") || mime.startsWith("video/")) baseItems.dropLast(1).toTypedArray() + arrayOf("چاپ", "بستن") else baseItems
+        val baseItems = if (isSticker) arrayOf(AppLang.t("ارسال به عکس‌های دریافتی من", "Send to my received images"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("بستن", "Close"))
+        else arrayOf(AppLang.t("ارسال به عکس‌های دریافتی من", "Send to my received images"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery"), AppLang.t("بستن", "Close"))
+        val items = if (mime.startsWith("image/") || mime.startsWith("video/")) baseItems.dropLast(1).toTypedArray() + arrayOf(AppLang.t("چاپ", "Print"), AppLang.t("بستن", "Close")) else baseItems
         AlertDialog.Builder(this)
-            .setTitle(if (isSticker) "استیکر ذخیره شد" else "عکس ذخیره شد")
+            .setTitle(if (isSticker) AppLang.t("استیکر ذخیره شد", "Sticker saved") else AppLang.t("عکس ذخیره شد", "Image saved"))
             .setMessage(file.name)
             .setItems(items) { _, which ->
                 when (items[which]) {
-                    "ارسال به عکس‌های دریافتی من" -> sendToReceived(file)
-                    "اشتراک‌گذاری" -> share(file, mime)
-                    "چاپ" -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file)
-                    "ذخیره در گالری گوشی" -> saveToGallery(file, mime)
+                    AppLang.t("ارسال به عکس‌های دریافتی من", "Send to my received images") -> sendToReceived(file)
+                    AppLang.t("اشتراک‌گذاری", "Share") -> share(file, mime)
+                    AppLang.t("چاپ", "Print") -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file)
+                    AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery") -> saveToGallery(file, mime)
                 }
             }.show()
     }
@@ -1077,14 +1077,14 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private fun sendToReceived(file: File) {
         try {
             val receivedDir = ImageStudioLibraryActivity.receivedDir(this)
-            if (!receivedDir.exists() && !receivedDir.mkdirs()) error("ساخت پوشه ناموفق بود")
+            if (!receivedDir.exists() && !receivedDir.mkdirs()) error(AppLang.t("ساخت پوشه ناموفق بود", "Creating the folder failed"))
             var target = File(receivedDir, file.name)
             var counter = 1
             while (target.exists()) { target = File(receivedDir, "${file.nameWithoutExtension}_$counter.${file.extension}"); counter++ }
             file.inputStream().use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } }
-            toast("به عکس‌های دریافتی من ارسال شد")
+            toast(AppLang.t("به عکس‌های دریافتی من ارسال شد", "Sent to my received images"))
         } catch (e: Exception) {
-            toast("ارسال ناموفق بود: ${e.message}")
+            toast(AppLang.t("ارسال ناموفق بود: ${e.message}", "Sending failed: ${e.message}"))
         }
     }
 
@@ -1096,15 +1096,15 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "اشتراک‌گذاری"))
+            startActivity(Intent.createChooser(send, AppLang.t("اشتراک‌گذاری", "Share")))
         } catch (_: Exception) {
-            toast("اشتراک‌گذاری انجام نشد")
+            toast(AppLang.t("اشتراک‌گذاری انجام نشد", "Sharing wasn't possible"))
         }
     }
 
     private fun saveToGallery(file: File, mime: String) {
         if (Build.VERSION.SDK_INT < 29) {
-            toast("در این نسخهٔ اندروید از «اشتراک‌گذاری» برای ذخیره در گالری استفاده کنید")
+            toast(AppLang.t("در این نسخهٔ اندروید از «اشتراک‌گذاری» برای ذخیره در گالری استفاده کنید", "On this Android version use “Share” to save to the gallery"))
             return
         }
         try {
@@ -1117,12 +1117,12 @@ class ImageTextEditorActivity : AppCompatActivity() {
             }
             val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             val uri = contentResolver.insert(collection, values)
-            if (uri == null) { toast("ذخیره ممکن نشد"); return }
+            if (uri == null) { toast(AppLang.t("ذخیره ممکن نشد", "Saving wasn't possible")); return }
             contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            toast("در گالری (Pictures/PersianKeyboard) ذخیره شد")
+            toast(AppLang.t("در گالری (Pictures/PersianKeyboard) ذخیره شد", "Saved to the gallery (Pictures/PersianKeyboard)"))
         } catch (_: Exception) {
-            toast("ذخیره در گالری ناموفق بود")
+            toast(AppLang.t("ذخیره در گالری ناموفق بود", "Saving to the gallery failed"))
         }
     }
 }

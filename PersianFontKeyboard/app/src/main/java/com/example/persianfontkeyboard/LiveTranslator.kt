@@ -197,7 +197,7 @@ object LiveTranslator {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result(detection, "", "", 0, 0, e.message ?: "خطای نامشخص")
+            Result(detection, "", "", 0, 0, e.message ?: AppLang.t("خطای نامشخص", "Unknown error"))
         }
     }
 }

@@ -9,6 +9,7 @@ import com.google.gson.JsonParser
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * ذخیره و بارگذاری «یادگیری» به‌صورت یک فایل JSON، تا کاربر بتواند یادگیری خودش را نگه دارد/بدهد
@@ -120,25 +121,25 @@ object LearningExchange {
      * با [expectScope] (فایل عمومی): فایل باید دقیقاً مال همان خط باشد، وگرنه کامل رد می‌شود؛ اصلاح‌های OCR هم نادیده گرفته می‌شود.
      * اگر فایل معتبر نباشد IllegalArgumentException با پیام فارسی می‌دهد.
      */
-    fun importJson(ctx: Context, json: String, label: String = "فایل محلی", expectScope: String? = null): ImportResult {
+    fun importJson(ctx: Context, json: String, label: String = AppLang.t("فایل محلی", "Local file"), expectScope: String? = null): ImportResult {
         val batchId = "b" + System.currentTimeMillis()
         val root = try {
             JsonParser.parseString(json).asJsonObject
         } catch (_: Throwable) {
-            throw IllegalArgumentException("این فایل خوانده نشد؛ فایل یادگیری معتبر نیست.")
+            throw IllegalArgumentException(AppLang.t("این فایل خوانده نشد؛ فایل یادگیری معتبر نیست.", "This file couldn't be read; it isn't a valid learning file."))
         }
         val fmt = try { root.get("format").asString } catch (_: Throwable) { "" }
         if (fmt != FORMAT) {
-            throw IllegalArgumentException("این فایل، فایل یادگیری «دبیره ایرانی» نیست.")
+            throw IllegalArgumentException(AppLang.t("این فایل، فایل یادگیری «دبیره ایرانی» نیست.", "This file isn't an “Iranian Script” learning file."))
         }
         val version = try { root.get("version").asInt } catch (_: Throwable) { 0 }
         if (version < 1 || version > VERSION) {
-            throw IllegalArgumentException("نسخهٔ این فایل با برنامهٔ شما سازگار نیست؛ برنامه را به‌روز کنید.")
+            throw IllegalArgumentException(AppLang.t("نسخهٔ این فایل با برنامهٔ شما سازگار نیست؛ برنامه را به‌روز کنید.", "This file's version isn't compatible with your app; update the app."))
         }
 
         if (expectScope != null) {
             val sc = try { root.get("scope").asString } catch (_: Throwable) { "" }
-            if (sc != expectScope) throw IllegalArgumentException("خطِ داخل فایل با خطِ ثبت‌شده نمی‌خواند؛ فایل رد شد.")
+            if (sc != expectScope) throw IllegalArgumentException(AppLang.t("خطِ داخل فایل با خطِ ثبت‌شده نمی‌خواند؛ فایل رد شد.", "The script inside the file doesn't match the recorded script; the file was rejected."))
         }
 
         fun str(o: JsonObject, k: String): String = try {
@@ -165,7 +166,7 @@ object LearningExchange {
         }
 
         if (expectScope != null && entries.any { !it.key.startsWith("$expectScope|") }) {
-            throw IllegalArgumentException("فایل ترجمه‌ای از خط دیگری دارد؛ رد شد.")
+            throw IllegalArgumentException(AppLang.t("فایل ترجمه‌ای از خط دیگری دارد؛ رد شد.", "The translation file belongs to another script; rejected."))
         }
 
         // اصلاح‌های OCR (از فایل عمومی گرفته نمی‌شود)
@@ -211,7 +212,7 @@ object LearningExchange {
         }
 
         if (expectScope != null && glyphs.keys.any { it != expectScope }) {
-            throw IllegalArgumentException("فایل نمونهٔ شکلِ خط دیگری دارد؛ رد شد.")
+            throw IllegalArgumentException(AppLang.t("فایل نمونهٔ شکلِ خط دیگری دارد؛ رد شد.", "The sign-shape sample file belongs to another script; rejected."))
         }
 
         val g = GlyphLearning.mergeTagged(ctx, glyphs, batchId)

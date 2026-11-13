@@ -26,13 +26,13 @@ data class MenuEffect(val id: String, val title: String, val group: String)
  */
 object MainMenuEffects {
 
-    const val GROUP_TEXT = "جلوه‌های متنی ثابت"
-    const val GROUP_STATIC_PEN = "قلم‌های ثابت طراحی آزاد"
-    const val GROUP_STATIC_3D_PEN = "قلم‌های سه‌بعدی ثابت طراحی آزاد"
-    const val GROUP_ANIM_PEN = "قلم‌های متحرک طراحی آزاد"
-    const val GROUP_SUBTITLE = "افکت‌های زیرنویس و متن روی فیلم"
+    const val GROUP_TEXT = AppLang.t("جلوه‌های متنی ثابت", "Fixed text effects")
+    const val GROUP_STATIC_PEN = AppLang.t("قلم‌های ثابت طراحی آزاد", "Free Design fixed pens")
+    const val GROUP_STATIC_3D_PEN = AppLang.t("قلم‌های سه‌بعدی ثابت طراحی آزاد", "Free Design fixed 3D pens")
+    const val GROUP_ANIM_PEN = AppLang.t("قلم‌های متحرک طراحی آزاد", "Free Design animated pens")
+    const val GROUP_SUBTITLE = AppLang.t("افکت‌های زیرنویس و متن روی فیلم", "Subtitle and video text effects")
 
-    val NONE = MenuEffect(MainMenuSettings.EFFECT_NONE, "بدون جلوه", "")
+    val NONE = MenuEffect(MainMenuSettings.EFFECT_NONE, AppLang.t("بدون جلوه", "No effect"), "")
 
     /**
      * جلوه‌های متنی ثابت؛ از فهرست مرکزی ([TextEffectCatalog]) خوانده می‌شوند، پس هر جلوهٔ ثابتی
@@ -88,7 +88,7 @@ object MainMenuEffects {
     fun animatedPenEffects(context: Context): List<MenuEffect> {
         FreeDesignPens.initialize(context)
         return AnimatedThemeManager.animatedPens().map {
-            MenuEffect(MainMenuSettings.PREFIX_PEN + it.id, it.title.removePrefix("متحرک: "), GROUP_ANIM_PEN)
+            MenuEffect(MainMenuSettings.PREFIX_PEN + it.id, it.title.removePrefix(AppLang.t("متحرک: ", "Animated: ")), GROUP_ANIM_PEN)
         }
     }
 
@@ -129,7 +129,7 @@ object MainMenuEffects {
         subtitleOf(id)?.let { return it.displayName }
         if (id.startsWith(MainMenuSettings.PREFIX_PEN)) {
             val pen = penOf(context, id) ?: return "—"
-            return pen.title.removePrefix("متحرک: ")
+            return pen.title.removePrefix(AppLang.t("متحرک: ", "Animated: "))
         }
         return "—"
     }

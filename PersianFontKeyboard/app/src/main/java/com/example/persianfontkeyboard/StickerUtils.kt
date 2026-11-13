@@ -65,7 +65,7 @@ object StickerUtils {
         val sticker = if (bitmap.width == SIDE && bitmap.height == SIDE) bitmap else fitToSticker(bitmap)
         val parent = context.getExternalFilesDir(null) ?: context.filesDir
         val dir = File(parent, FOLDER)
-        if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("پوشه‌ی ذخیره‌سازی ساخته نشد")
+        if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException(AppLang.t("پوشه‌ی ذخیره‌سازی ساخته نشد", "The storage folder wasn't created"))
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         var file = File(dir, "sticker_512x512_$stamp.webp")
         var counter = 1
@@ -86,6 +86,6 @@ object StickerUtils {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Intent.createChooser(send, "اشتراک‌گذاری استیکر")
+        return Intent.createChooser(send, AppLang.t("اشتراک‌گذاری استیکر", "Share sticker"))
     }
 }

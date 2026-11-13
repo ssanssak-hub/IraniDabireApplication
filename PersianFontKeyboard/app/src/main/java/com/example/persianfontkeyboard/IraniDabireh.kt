@@ -26,18 +26,18 @@ data class IraniEntry(
 object IraniDabireh {
 
     const val HISTORY =
-        "این دبیره برای زبان‌های ایرانی از هفته اول اردیبهشت ۱۳۹۴ تا اردیبهشت ۱۳۹۶ ساخته شده است. " +
-            "این دبیره از چپ به راست نوشته می‌شود، منفصل و فاقد قانون و مقررات و دقیقترین خط حهان است. " +
-            "این دبیره همانند هام دبیره یا پهلوی کتابی فاقد یونیکد جهانی است و هنگام کپی به خارج از برنامه " +
-            "که فونت پیش‌فرض اپلیکیشن در آن نصب نیست، کاراکترهای دبیره ایرانی نمایش داده نمی‌شود." +
-            "برای متمایز کردن حرف «ی» از حرف «ایـ» و همچنین حرف «و» (صامت) از «او» (مصوت)، قبل از آن‌ها از علامت ▶┊◀ در کیبورد گوشی استفاده کنید. " +
-            "برای تبدیل درست و دقیق، از دبیره لاتین استفاده کنید."
+        AppLang.t("این دبیره برای زبان‌های ایرانی از هفته اول اردیبهشت ۱۳۹۴ تا اردیبهشت ۱۳۹۶ ساخته شده است. ", "This script was made for Iranian languages from the first week of Ordibehesht 1394 to Ordibehesht 1396 (Solar Hijri).") +
+            AppLang.t("این دبیره از چپ به راست نوشته می‌شود، منفصل و فاقد قانون و مقررات و دقیقترین خط حهان است. ", "This script is written left to right, is separate-letter, has no rules or regulations, and is the most precise script in the world.") +
+            AppLang.t("این دبیره همانند هام دبیره یا پهلوی کتابی فاقد یونیکد جهانی است و هنگام کپی به خارج از برنامه ", "Like Ham-Dabireh or Book Pahlavi, this script has no universal Unicode, and when copied outside the app ") +
+            AppLang.t("که فونت پیش‌فرض اپلیکیشن در آن نصب نیست، کاراکترهای دبیره ایرانی نمایش داده نمی‌شود.", "to a place where the app's default font isn't installed, the Iranian-script characters aren't displayed.") +
+            AppLang.t("برای متمایز کردن حرف «ی» از حرف «ایـ» و همچنین حرف «و» (صامت) از «او» (مصوت)، قبل از آن‌ها از علامت ▶┊◀ در کیبورد گوشی استفاده کنید. ", "To tell the letter «ی» from «ایـ», and the consonant «و» from the vowel «او», use the ▶┊◀ mark before them in the phone keyboard. ") +
+            AppLang.t("برای تبدیل درست و دقیق، از دبیره لاتین استفاده کنید.", "For correct and precise conversion, use Latin script.")
     
     const val BOTTOM_NOTE =
-        "با لمس هر سطر، کاراکتر کپی می‌شود. ستون «کاراکتر» با فونت پیش‌فرض اپلیکیشن و ستون «نمایشگر» " +
-            "(کلیدی که باید بزنید) با فونت گوشی نمایش داده می‌شود."
+        AppLang.t("با لمس هر سطر، کاراکتر کپی می‌شود. ستون «کاراکتر» با فونت پیش‌فرض اپلیکیشن و ستون «نمایشگر» ", "Tapping any row copies the character. The “Character” column is shown with the app's default font and the “Display” column ") +
+            AppLang.t("(کلیدی که باید بزنید) با فونت گوشی نمایش داده می‌شود.", "(the key you must press) is shown with the phone's font.")
 
-    const val PDF_FOOTER = "این فایل توسط اپلیکیشن دبیره ایرانی ساخته شده است."
+    const val PDF_FOOTER = AppLang.t("این فایل توسط اپلیکیشن دبیره ایرانی ساخته شده است.", "This file was made by the Iranian Script app.")
 
     val entries: List<IraniEntry> by lazy { build() }
 
@@ -45,7 +45,7 @@ object IraniDabireh {
 
     private fun build(): List<IraniEntry> {
         val e = ArrayList<IraniEntry>()
-        var pending: String? = "حروف دبیره ایرانی"
+        var pending: String? = AppLang.t("حروف دبیره ایرانی", "Iranian script letters")
 
         fun add(key: String, latin: String, arabic: String, note: String, name: String, showKey: String? = null) {
             e.add(IraniEntry(key, latin, arabic, note, name, pending, showKey))
@@ -56,37 +56,37 @@ object IraniDabireh {
 
         // مصوت
         fun v(key: String, latin: String, arabic: String, name: String = EMPTY_NAME, expl: String = "") =
-            add(key, latin, arabic, typed("مصوت", expl), name)
+            add(key, latin, arabic, typed(AppLang.t("مصوت", "Vowel"), expl), name)
 
         // صامت
         fun c(key: String, latin: String, arabic: String, name: String = EMPTY_NAME, expl: String = "") =
-            add(key, latin, arabic, typed("صامت", expl), name)
+            add(key, latin, arabic, typed(AppLang.t("صامت", "Consonant"), expl), name)
 
         v("A", "a", "أ، اَ، َ", "آی")
-        v("a", "ɑ, ɒ", "آ، ا", "دیفالت")
-        v("\u0131", "\u028C", "آ، ا", expl = "آ کوتاه")
+        v("a", "ɑ, ɒ", "آ، ا", AppLang.t("دیفالت", "Default"))
+        v("\u0131", "\u028C", "آ، ا", expl = AppLang.t("آ کوتاه", "Short ā"))
         c("B", "β", "ڤ")
         c("b", "b", "ب", "بیت")
         v("C", "ü", "و")
         c("c", "ʧ, č, ch, ç", "چ", "شی")
-        c("\u0237", "\u02A6, t\u0361s", "چ", expl = "نوعی دیگر از حرف چ")
-        c("D", "đ, ɖ, δ", "ڎ، ڌ", "دِئلیت", expl = "د خفیف ، دال زاگرسی")
+        c("\u0237", "\u02A6, t\u0361s", "چ", expl = AppLang.t("نوعی دیگر از حرف چ", "Another form of the letter چ"))
+        c("D", "đ, ɖ, δ", "ڎ، ڌ", "دِئلیت", expl = AppLang.t("د خفیف ، دال زاگرسی", "Light d, Zagros d"))
         c("d", "d", "د", "دِد")
         v("E", "ey, ei", "اِی، ِی")
         c("e", "zh, ž", "ژ")
         v("F", "ɪ", "ای", expl = "ایـ کوتاه")
         c("f", "f", "ف")
-        c("G", "ɟ, ĝ", "گ", expl = "گ پسین در واژه: گرم")
-        c("g", "g", "گ", expl = "گ پیشین در واژه: گاری")
+        c("G", "ɟ, ĝ", "گ", expl = AppLang.t("گ پسین در واژه: گرم", "Back g as in the word: گرم (garm)"))
+        c("g", "g", "گ", expl = AppLang.t("گ پیشین در واژه: گاری", "Front g as in the word: گاری (gari)"))
         c("H", "ħ, h", "ح")
         c("h", "h", "ه", "هاش")
         v("I", "e", "إ، ِ")
         v("i", "i", "ای، ی")
         v("J", "ai, ay", "أی، َی")
         c("j", "j, ĵ", "ج")
-        c("\u1FD7", "d\u0361z, \u02A3", "ج", expl = "نوعی دیگر از حرف ج")
-        c("K", "c, k, kʲ", "ک", expl = "ک پسین در واژه: کَرد")
-        c("k", "k", "ک", expl = "ک پیشین در واژه: کوروش")
+        c("\u1FD7", "d\u0361z, \u02A3", "ج", expl = AppLang.t("نوعی دیگر از حرف ج", "Another form of the letter ج"))
+        c("K", "c, k, kʲ", "ک", expl = AppLang.t("ک پسین در واژه: کَرد", "Back k as in the word: کَرد (kard)"))
+        c("k", "k", "ک", expl = AppLang.t("ک پیشین در واژه: کوروش", "Front k as in the word: کوروش (Kurosh)"))
         c("L", "lʲ, ɫ, ʎ, l", "ڵ")
         c("l", "l", "ل")
         v("M", "əw", "او")
@@ -115,40 +115,40 @@ object IraniDabireh {
         c("x", "kh, x", "خ")
         c("Y", "y", "ی")
         c("y", "y", "ی")
-        c("Z", "đ, ð, dh", "ذ", expl = "ذ زاگرسی")
+        c("Z", "đ, ð, dh", "ذ", expl = AppLang.t("ذ زاگرسی", "Zagros ذ"))
         c("z", "z", "ز")
         v("\u028B", "ū", "اوئ، اوء")
         c("#", "d", "ظ")
         c("\u028A", "z", "ض")
-        c("&", "y\u02E0, \u00FF, \u0265", "ی", expl = "ی خفیف")
+        c("&", "y\u02E0, \u00FF, \u0265", "ی", expl = AppLang.t("ی خفیف", "Light ی"))
         c("*", "\u2018, ʕ", "ع")
-        v("@", "ā, aː", "اَ، َ", expl = "اَ / فاتحه کشیده")
+        v("@", "ā, aː", "اَ، َ", expl = AppLang.t("اَ / فاتحه کشیده", "Long a / long fatha"))
         v("\\", "ē, ê", "إئ، إء، ِئ")
         v("^", "ȫ", "اُئ، ُئ")
         
         // --- اضافه شدن کاراکترهای یونانی ν و ω ---
         v("ν", "aw", "اَو، َو", expl = "آو")
-        v("ω", "ō, oː", "اُئ، ُئ", expl = "او کشیده")
+        v("ω", "ō, oː", "اُئ، ُئ", expl = AppLang.t("او کشیده", "Long او"))
         // -------------------------------------------
 
         // --- اضافه شدن کاراکترهای یونانی Ϊ و Κ ---
-        v("Ϊ", "ə̄, əː", "اِ، ِ", expl = "واکهٔ اِ مرکزی کشیده")
-        v("Κ", "ɪ̄, ɪː", "ای، ی", expl = "واکهٔ اِ پیشین کشیده")
+        v("Ϊ", "ə̄, əː", "اِ، ِ", expl = AppLang.t("واکهٔ اِ مرکزی کشیده", "Long central vowel e"))
+        v("Κ", "ɪ̄, ɪː", "ای، ی", expl = AppLang.t("واکهٔ اِ پیشین کشیده", "Long front vowel e"))
         // -------------------------------------------
 
         // ----- حروف ویژهٔ دبیره ایرانی برای زبان‌شناسی -----
         // این چهار حرف معادلی در خط‌های دیگر ندارند و فقط در جدول می‌آیند؛ در هیچ تبدیلی به کار نمی‌روند
         // (فهرست‌شان در [LINGUISTIC_ONLY] است تا تبدیل معکوس هم از آن‌ها استفاده نکند).
-        pending = "حروف ویژهٔ دبیره ایرانی (زبان‌شناسی؛ در تبدیل به کار نمی‌روند)"
-        c("\u029C", "(t)", "ت", expl = "ت ناخوانا، کاربرد در زبان‌شناسی")
-        c("\u0283", "(r)", "ر", expl = "ر ناخوانا، کاربرد در زبان‌شناسی")
-        c("\u044B", "(n)", "ن", expl = "ن ناخوانا، کاربرد در زبان‌شناسی")
-        c("\u0265", "nb", "نب", expl = "کاربرد در شناسی نب←مب : انبار")
+        pending = AppLang.t("حروف ویژهٔ دبیره ایرانی (زبان‌شناسی؛ در تبدیل به کار نمی‌روند)", "Special Iranian-script letters (linguistics; not used in conversion)")
+        c("\u029C", "(t)", "ت", expl = AppLang.t("ت ناخوانا، کاربرد در زبان‌شناسی", "Unreadable ت, used in linguistics"))
+        c("\u0283", "(r)", "ر", expl = AppLang.t("ر ناخوانا، کاربرد در زبان‌شناسی", "Unreadable ر, used in linguistics"))
+        c("\u044B", "(n)", "ن", expl = AppLang.t("ن ناخوانا، کاربرد در زبان‌شناسی", "Unreadable ن, used in linguistics"))
+        c("\u0265", "nb", "نب", expl = AppLang.t("کاربرد در شناسی نب←مب : انبار", "Used in linguistics, nb→mb: anbar"))
 
         // ----- نشانه‌های ویژهٔ پارسی باستان (معادل دبیره ایرانیِ نشانه‌های هجایی) -----
-        pending = "معادل نشانه‌های ویژهٔ پارسی باستان"
+        pending = AppLang.t("معادل نشانه‌های ویژهٔ پارسی باستان", "Equivalents of special Old Persian signs")
         fun op(key: String, latin: String, arabic: String, cp: Int) =
-            add(key, latin, arabic, "هجا – معادل نشانهٔ پارسی باستان U+" + String.format(Locale.US, "%04X", cp) + " ($latin)", EMPTY_NAME)
+            add(key, latin, arabic, AppLang.t("هجا – معادل نشانهٔ پارسی باستان U+", "Syllable – equivalent of the Old Persian sign U+") + String.format(Locale.US, "%04X", cp) + " ($latin)", EMPTY_NAME)
         op("\u1FCA", "ku", "کُ", 0x103A4)
         op("\u1F6C", "gu", "گُ", 0x103A6)
         op("\u1F3E", "ji", "جِ", 0x103AA)
@@ -163,11 +163,11 @@ object IraniDabireh {
         op("\u1F88", "\u00E7", "—", 0x103C2)
 
         // ----- نشانه‌های ویژهٔ اوستایی -----
-        pending = "معادل نشانه‌های ویژهٔ اوستایی"
+        pending = AppLang.t("معادل نشانه‌های ویژهٔ اوستایی", "Equivalents of special Avestan signs")
         fun av(key: String, latin: String, arabic: String, cp: Int, vowel: Boolean = false) =
             add(
                 key, latin, arabic,
-                typed(if (vowel) "مصوت" else "صامت", "معادل نشانهٔ اوستایی U+" + String.format(Locale.US, "%04X", cp) + " ($latin)"),
+                typed(if (vowel) AppLang.t("مصوت", "Vowel") else AppLang.t("صامت", "Consonant"), AppLang.t("معادل نشانهٔ اوستایی U+", "Equivalent of the Avestan sign U+") + String.format(Locale.US, "%04X", cp) + " ($latin)"),
                 EMPTY_NAME
             )
         av("\u0490", "\u00E5", "—", 0x10B02, vowel = true)
@@ -193,40 +193,40 @@ object IraniDabireh {
         fun digitArabic(d: Int): String = "${faDigits[d]}، ${arDigits[d]}"
 
         // اعداد رسمی
-        pending = "اعداد رسمی در دبیره ایرانی"
+        pending = AppLang.t("اعداد رسمی در دبیره ایرانی", "Official numbers in the Iranian script")
         for (d in 0..9) {
-            add(d.toString(), d.toString(), digitArabic(d), "عدد رسمی", EMPTY_NAME)
+            add(d.toString(), d.toString(), digitArabic(d), AppLang.t("عدد رسمی", "Official number"), EMPTY_NAME)
         }
 
         // اعداد در حالت خوش‌نویسی
-        pending = "اعداد در حالت خوش‌نویسی"
+        pending = AppLang.t("اعداد در حالت خوش‌نویسی", "Numbers in calligraphic style")
         val calli = listOf(
             "\u0559", "1", "\u0393", "\u0386", "\u1FDE", "5", "\u055E", "7", "8", "\u055C"
         )
         for (d in 0..9) {
             val k = calli[d]
             val code = "U+" + String.format(Locale.US, "%04X", k.codePointAt(0))
-            add(k, d.toString(), digitArabic(d), "عدد خوش‌نویسی – $code", EMPTY_NAME)
+            add(k, d.toString(), digitArabic(d), AppLang.t("عدد خوش‌نویسی – $code", "Calligraphic number – $code"), EMPTY_NAME)
         }
 
         // اعداد دیجیتالی (هفت‌قطعه‌ای) U+2000 تا U+200A
-        pending = "اعداد دیجیتالی (هفت‌قطعه‌ای / seven segments)"
+        pending = AppLang.t("اعداد دیجیتالی (هفت‌قطعه‌ای / seven segments)", "Digital numbers (seven-segment)")
         for (d in 0..10) {
             val cp = 0x2000 + d
             val code = "U+" + String.format(Locale.US, "%04X", cp)
             val digit = if (d <= 9) d else 9
-            val note = if (d <= 9) "عدد دیجیتالی (هفت‌قطعه‌ای) – $code"
-            else "عدد ۹ غیررسمی (دیجیتالی) – $code"
+            val note = if (d <= 9) AppLang.t("عدد دیجیتالی (هفت‌قطعه‌ای) – $code", "Digital number (seven-segment) – $code")
+            else AppLang.t("عدد ۹ غیررسمی (دیجیتالی) – $code", "Unofficial number 9 (digital) – $code")
             add(String(Character.toChars(cp)), digit.toString(), digitArabic(digit), note, EMPTY_NAME, showKey = code)
         }
 
         // دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک): حروف روی بلوک Georgian Supplement (U+2D00 تا U+2D27)
-        pending = "دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک)"
+        pending = AppLang.t("دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک)", "Iranian script seven-segment digital (Sync)")
         for ((cp, latin, arabic) in IraniSync.TABLE) {
             val code = "U+" + String.format(Locale.US, "%04X", cp)
             add(
                 String(Character.toChars(cp)), latin, arabic,
-                "دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک) – $code", EMPTY_NAME, showKey = code
+                AppLang.t("دیجیتالی هفت‌قطعه‌ای دبیره ایرانی (سینک) – $code", "Iranian script seven-segment digital (Sync) – $code"), EMPTY_NAME, showKey = code
             )
         }
         return e
@@ -238,7 +238,7 @@ object IraniDabireh {
             cp = en.key.codePointAt(0),
             latin = en.latin,
             persian = en.arabic,
-            note = if (en.name == EMPTY_NAME) en.note else en.note + " – نام: " + en.name,
+            note = if (en.name == EMPTY_NAME) en.note else en.note + AppLang.t(" – نام: ", " – name: ") + en.name,
             section = en.section
         )
     }

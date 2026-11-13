@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.R
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
+import com.example.persianfontkeyboard.AppLang
 
 /** پروفایل من: نام، آیدی اختصاصی، درباره‌ام، آواتار و راه‌های ارتباطی با کنترل نمایش برای هرکدام. */
 class ProfileEditActivity : BaseDictActivity() {
@@ -31,7 +32,7 @@ class ProfileEditActivity : BaseDictActivity() {
     private var colorIdx = 0
     private var busy = false
 
-    override fun screenTitle(): String = "پروفایل و آیدی من"
+    override fun screenTitle(): String = AppLang.t("پروفایل و آیدی من", "My profile and ID")
 
     private val emojis = listOf(
         "", "😀", "😎", "🤓", "🦁", "🐯", "🦊", "🐼", "🦉", "🐉", "🌙", "⭐",
@@ -49,11 +50,11 @@ class ProfileEditActivity : BaseDictActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         if (!AuthRepository.isSignedIn()) {
-            content.addView(label("برای ساخت پروفایل ابتدا وارد حساب شوید.", 13f, center = true, secondary = true), lp(24))
-            content.addView(button("ورود / ثبت‌نام") { startActivity(Intent(this, AuthActivity::class.java)); finish() }, lp(10))
+            content.addView(label(AppLang.t("برای ساخت پروفایل ابتدا وارد حساب شوید.", "To create a profile, first sign in."), 13f, center = true, secondary = true), lp(24))
+            content.addView(button(AppLang.t("ورود / ثبت‌نام", "Sign in / Sign up")) { startActivity(Intent(this, AuthActivity::class.java)); finish() }, lp(10))
             return
         }
-        content.addView(label("در حال دریافت…", 12f, center = true, secondary = true), lp(24))
+        content.addView(label(AppLang.t("در حال دریافت…", "Receiving…"), 12f, center = true, secondary = true), lp(24))
         lifecycleScope.launch {
             // اگر آیدی ندارد، یکی خودکار ساخته می‌شود تا فرم همیشه مقدار داشته باشد
             runSafely { ProfileRepository.currentHandle() }
@@ -90,18 +91,18 @@ class ProfileEditActivity : BaseDictActivity() {
         val colorScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         colorScroll.addView(colorRow)
         content.addView(colorScroll, lp(8))
-        content.addView(button("انتخاب ایموجی آواتار", filled = false) { pickEmoji() }, lp(6))
+        content.addView(button(AppLang.t("انتخاب ایموجی آواتار", "Choose avatar emoji"), filled = false) { pickEmoji() }, lp(6))
 
         // ─── نام و آیدی ───
-        content.addView(label("نام نمایشی", 11.5f, secondary = true), lp(14))
-        nameBox = input("نام شما (حداکثر ۴۰ نویسه)").apply {
+        content.addView(label(AppLang.t("نام نمایشی", "Display name"), 11.5f, secondary = true), lp(14))
+        nameBox = input(AppLang.t("نام شما (حداکثر ۴۰ نویسه)", "Your name (at most 40 characters)")).apply {
             filters = arrayOf(InputFilter.LengthFilter(40))
             setText(p?.name ?: AuthRepository.displayName())
         }
         content.addView(nameBox, lp(2))
 
-        content.addView(label("آیدی اختصاصی (یکتا)", 11.5f, secondary = true), lp(12))
-        handleBox = input("مثلاً ali_dabir").apply {
+        content.addView(label(AppLang.t("آیدی اختصاصی (یکتا)", "Personal ID (unique)"), 11.5f, secondary = true), lp(12))
+        handleBox = input(AppLang.t("مثلاً ali_dabir", "For example ali_dabir")).apply {
             filters = arrayOf(InputFilter.LengthFilter(20))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             textDirection = View.TEXT_DIRECTION_LTR
@@ -109,25 +110,25 @@ class ProfileEditActivity : BaseDictActivity() {
         }
         content.addView(handleBox, lp(2))
         handleStatus = label(
-            "این آیدی کنار نظرها، دیکشنری‌هایی که می‌سازید و ارسال‌هایتان به گیت‌هاب و پیام‌های تالار نمایش داده می‌شود.",
+            AppLang.t("این آیدی کنار نظرها، دیکشنری‌هایی که می‌سازید و ارسال‌هایتان به گیت‌هاب و پیام‌های تالار نمایش داده می‌شود.", "This ID is shown next to comments, the dictionaries you create, your GitHub submissions and forum messages."),
             11f, secondary = true
         )
         content.addView(handleStatus, lp(4))
-        content.addView(button("بررسی آزاد بودن آیدی", filled = false) { checkHandle() }, lp(4))
+        content.addView(button(AppLang.t("بررسی آزاد بودن آیدی", "Check ID availability"), filled = false) { checkHandle() }, lp(4))
 
-        content.addView(label("درباره‌ام", 11.5f, secondary = true), lp(12))
-        bioBox = input("چند خط دربارهٔ خودتان (اختیاری، حداکثر ۲۰۰ نویسه)", 2).apply {
+        content.addView(label(AppLang.t("درباره‌ام", "About me"), 11.5f, secondary = true), lp(12))
+        bioBox = input(AppLang.t("چند خط دربارهٔ خودتان (اختیاری، حداکثر ۲۰۰ نویسه)", "A few lines about yourself (optional, at most 200 characters)"), 2).apply {
             filters = arrayOf(InputFilter.LengthFilter(200))
             setText(p?.bio.orEmpty())
         }
         content.addView(bioBox, lp(2))
 
         // ─── راه‌های ارتباطی ───
-        content.addView(label("راه‌های ارتباطی", 14f, bold = true), lp(20))
+        content.addView(label(AppLang.t("راه‌های ارتباطی", "Contact methods"), 14f, bold = true), lp(20))
         content.addView(
             label(
-                "هر مورد را که پر کنید، با کلید کنارش مشخص می‌کنید دیگران ببینند یا نه. موارد خاموش فقط برای خودتان می‌ماند " +
-                    "و هرگز در نمایهٔ عمومی ذخیره نمی‌شود.",
+                AppLang.t("هر مورد را که پر کنید، با کلید کنارش مشخص می‌کنید دیگران ببینند یا نه. موارد خاموش فقط برای خودتان می‌ماند ", "For each item you fill in, you decide with the switch beside it whether others can see it. Items turned off stay only for you ") +
+                    AppLang.t("و هرگز در نمایهٔ عمومی ذخیره نمی‌شود.", "and are never stored in the public profile."),
                 11.5f, secondary = true
             ),
             lp(4)
@@ -143,13 +144,13 @@ class ProfileEditActivity : BaseDictActivity() {
             }
             c.addView(et, lp(6))
             if (f.key == "other") {
-                otherLabelBox = input("نام پلتفرم (مثلاً لینکدین)").apply {
+                otherLabelBox = input(AppLang.t("نام پلتفرم (مثلاً لینکدین)", "Platform name (for example LinkedIn)")).apply {
                     setText(d.values[ContactFields.OTHER_LABEL].orEmpty())
                 }
                 c.addView(otherLabelBox, lp(6))
             }
             val sw = SwitchCompat(this).apply {
-                text = "نمایش برای دیگران"
+                text = AppLang.t("نمایش برای دیگران", "Show to others")
                 textSize = 12.5f
                 setTextColor(textColor())
                 isChecked = d.visible[f.key] == true
@@ -159,8 +160,8 @@ class ProfileEditActivity : BaseDictActivity() {
             rows[f.key] = et to sw
         }
 
-        content.addView(button("ذخیره") { save() }, lp(20))
-        content.addView(button("👁 دیدن نمایهٔ عمومی من", filled = false) {
+        content.addView(button(AppLang.t("ذخیره", "Save")) { save() }, lp(20))
+        content.addView(button(AppLang.t("👁 دیدن نمایهٔ عمومی من", "👁 See my public profile"), filled = false) {
             val uid = AuthRepository.currentUser()?.uid.orEmpty()
             startActivity(UserProfileActivity.intent(this, uid = uid))
         }, lp(8))
@@ -176,21 +177,21 @@ class ProfileEditActivity : BaseDictActivity() {
     }
 
     private fun pickEmoji() {
-        val labels = emojis.map { if (it.isEmpty()) "بدون ایموجی (حرف اول نام)" else it }.toTypedArray()
+        val labels = emojis.map { if (it.isEmpty()) AppLang.t("بدون ایموجی (حرف اول نام)", "No emoji (first letter of the name)") else it }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("ایموجی آواتار")
+            .setTitle(AppLang.t("ایموجی آواتار", "Avatar emoji"))
             .setItems(labels) { _, i -> emoji = emojis[i]; refreshAvatar() }
-            .setNegativeButton("انصراف", null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
     private fun checkHandle() {
         val h = ProfileRepository.normalizeHandle(handleBox.text.toString())
         ProfileRepository.validateHandle(h)?.let { handleStatus.text = "✗ $it"; return }
-        handleStatus.text = "در حال بررسی…"
+        handleStatus.text = AppLang.t("در حال بررسی…", "Checking…")
         lifecycleScope.launch {
             runSafely { ProfileRepository.isHandleFree(h) }
-                .onSuccess { handleStatus.text = if (it) "✓ «@$h» آزاد است." else "✗ «@$h» را کس دیگری گرفته است." }
+                .onSuccess { handleStatus.text = if (it) AppLang.t("✓ «@$h» آزاد است.", "✓ “@$h” is available.") else AppLang.t("✗ «@$h» را کس دیگری گرفته است.", "✗ “@$h” has been taken by someone else.") }
                 .onFailure { handleStatus.text = friendlyError(it) }
         }
     }
@@ -224,7 +225,7 @@ class ProfileEditActivity : BaseDictActivity() {
                 )
             }.onSuccess {
                 busy = false
-                toast("پروفایل ذخیره شد.")
+                toast(AppLang.t("پروفایل ذخیره شد.", "Profile saved."))
                 finish()
             }.onFailure {
                 busy = false

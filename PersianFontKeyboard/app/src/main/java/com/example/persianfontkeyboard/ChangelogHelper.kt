@@ -80,7 +80,7 @@ object ChangelogHelper {
     private fun showErrorDialog(activity: Activity) {
         val dialog = AlertDialog.Builder(activity)
             .setView(buildErrorView(activity))
-            .setNegativeButton("بستن", noOpListener)
+            .setNegativeButton(AppLang.t("بستن", "Close"), noOpListener)
             .create()
 
         dialog.setOnShowListener {
@@ -97,8 +97,8 @@ object ChangelogHelper {
     private fun showContentDialog(activity: Activity, release: Release) {
         val dialog = AlertDialog.Builder(activity)
             .setView(buildContentView(activity, release))
-            .setPositiveButton("صفحه Release", null)
-            .setNegativeButton("بستن", noOpListener)
+            .setPositiveButton(AppLang.t("صفحه Release", "Release page"), null)
+            .setNegativeButton(AppLang.t("بستن", "Close"), noOpListener)
             .create()
 
         dialog.setOnShowListener {
@@ -131,12 +131,12 @@ object ChangelogHelper {
         val progress = ProgressBar(context)
         box.addView(progress, LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)))
 
-        val title = text(context, "در حال دریافت تغییرات نسخه…", 16f, true)
+        val title = text(context, AppLang.t("در حال دریافت تغییرات نسخه…", "Fetching version changes…"), 16f, true)
         title.gravity = Gravity.CENTER
         title.setPadding(0, dp(context, 16), 0, 0)
         box.addView(title, LinearLayout.LayoutParams(-1, -2))
 
-        val hint = text(context, "در حال همگام‌سازی با Release منتشرشده", 12f, false)
+        val hint = text(context, AppLang.t("در حال همگام‌سازی با Release منتشرشده", "Syncing with the published Release"), 12f, false)
         hint.gravity = Gravity.CENTER
         hint.setTextColor(secondaryColor(context))
         box.addView(hint, LinearLayout.LayoutParams(-1, -2))
@@ -156,13 +156,13 @@ object ChangelogHelper {
             )
         }
 
-        val title = text(context, "تغییرات در دسترس نیست", 17f, true)
+        val title = text(context, AppLang.t("تغییرات در دسترس نیست", "Changes are not available"), 17f, true)
         title.gravity = Gravity.CENTER
         box.addView(title, LinearLayout.LayoutParams(-1, -2))
 
         val hint = text(
             context,
-            "اتصال اینترنت برقرار نشد و برای این نسخه اطلاعات ذخیره‌شده‌ای وجود ندارد.",
+            AppLang.t("اتصال اینترنت برقرار نشد و برای این نسخه اطلاعات ذخیره‌شده‌ای وجود ندارد.", "No internet connection, and there is no saved information for this version."),
             12f,
             false
         )
@@ -207,7 +207,7 @@ object ChangelogHelper {
         eyebrow.tag = MainMenuApply.KEEP_COLOR
         header.addView(eyebrow)
 
-        val title = text(context, "تغییرات نسخه ${release.tag.removePrefix("v")}", 22f, true)
+        val title = text(context, AppLang.t("تغییرات نسخه ${release.tag.removePrefix("v")}", "Version ${release.tag.removePrefix("v")} changes"), 22f, true)
         title.setTextColor(ContextCompat.getColor(context, android.R.color.white))
         title.tag = MainMenuApply.KEEP_COLOR
         title.setPadding(0, dp(context, 5), 0, 0)
@@ -215,7 +215,7 @@ object ChangelogHelper {
 
         val subtitle = text(
             context,
-            "همان محتوایی که در Release این نسخه منتشر شده است",
+            AppLang.t("همان محتوایی که در Release این نسخه منتشر شده است", "The same content published in this version's Release"),
             11f,
             false
         )
@@ -227,7 +227,7 @@ object ChangelogHelper {
         val sections = parseSections(extractChangelog(release.body))
         val total = sections.sumOf { it.items.size }
 
-        val badge = text(context, "✓  $total تغییر ثبت‌شده", 11f, true)
+        val badge = text(context, AppLang.t("✓  $total تغییر ثبت‌شده", "✓  $total changes recorded"), 11f, true)
         badge.setTextColor(ContextCompat.getColor(context, android.R.color.white))
         badge.tag = MainMenuApply.KEEP_COLOR
         badge.gravity = Gravity.CENTER
@@ -252,7 +252,7 @@ object ChangelogHelper {
         if (sections.isEmpty()) {
             val empty = text(
                 context,
-                "برای این Release، مورد قابل نمایشی در بخش تغییرات پیدا نشد.",
+                AppLang.t("برای این Release، مورد قابل نمایشی در بخش تغییرات پیدا نشد.", "No displayable item was found in this Release's changes section."),
                 14f,
                 false
             )
@@ -374,7 +374,18 @@ object ChangelogHelper {
     private fun extractChangelog(body: String): String {
         if (body.isBlank()) return ""
 
-        val normalized = body.replace("\r\n", "\n")
+        var normalized = body.replace("\r\n", "\n")
+
+        // RELEASE_NOTES دو بخش دارد: فارسی (بالا) و English (بعد از «## 🇬🇧 English»)
+        val marker = normalized.indexOf("## 🇬🇧 English")
+        if (marker >= 0) {
+            normalized = if (AppLang.isEnglish) {
+                normalized.substring(marker + "## 🇬🇧 English".length).trim()
+            } else {
+                normalized.substring(0, marker).trim()
+            }
+            if (AppLang.isEnglish) return normalized
+        }
         val start = normalized.indexOf("### ✨ ویژگی‌های جدید")
             .takeIf { it >= 0 }
             ?: normalized.indexOf("### 🐛 رفع باگ")
@@ -429,7 +440,7 @@ object ChangelogHelper {
                 }
             } else if (line.startsWith("- ")) {
                 if (currentTitle == null) {
-                    currentTitle = "سایر تغییرات"
+                    currentTitle = AppLang.t("سایر تغییرات", "Other changes")
                     currentIcon = "📌"
                 }
                 items += line.removePrefix("- ").trim()
@@ -474,7 +485,7 @@ object ChangelogHelper {
             textSize = sizeSp
             typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
             setTextColor(textColor(context))
-            textDirection = View.TEXT_DIRECTION_RTL
+            textDirection = AppLang.textDirection
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         }
 
@@ -519,7 +530,7 @@ object ChangelogHelper {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
-            Toast.makeText(context, "باز کردن صفحه Release ممکن نشد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppLang.t("باز کردن صفحه Release ممکن نشد", "Couldn't open the Release page"), Toast.LENGTH_SHORT).show()
         }
     }
 

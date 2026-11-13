@@ -14,6 +14,7 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /** آمار صدای یک دیکشنری؛ برای نمایش در دیالوگ و تصمیم‌گیری دربارهٔ نیاز به پرسش. */
 data class AudioStats(val wordsWithAudio: Int, val totalBytes: Long, val tooLargeToEmbed: Int)
@@ -30,13 +31,13 @@ data class ExportResult(
 ) {
     /** پیام آمادهٔ نمایش به کاربر. */
     fun summary(): String = buildString {
-        append("$wordCount واژه در فایل ${format.ext.uppercase()} ذخیره شد")
+        append(AppLang.t("$wordCount واژه در فایل ${format.ext.uppercase()} ذخیره شد", "$wordCount words were saved in the ${format.ext.uppercase()} file"))
         when (audioMode) {
             AudioMode.EMBEDDED -> {
-                append(" · تلفظ $audioEmbedded واژه داخل فایل آمد")
-                if (audioSkipped > 0) append(" ($audioSkipped صدای بزرگ‌تر از ۱ مگابایت جاسازی نشد)")
+                append(AppLang.t(" · تلفظ $audioEmbedded واژه داخل فایل آمد", " · the pronunciation of $audioEmbedded words was included in the file"))
+                if (audioSkipped > 0) append(AppLang.t(" ($audioSkipped صدای بزرگ‌تر از ۱ مگابایت جاسازی نشد)", " ($audioSkipped audio files larger than 1 MB weren't embedded)"))
             }
-            AudioMode.SEPARATE -> append(" · $audioSeparate فایل صوتی مجزا ساخته شد")
+            AudioMode.SEPARATE -> append(AppLang.t(" · $audioSeparate فایل صوتی مجزا ساخته شد", " · $audioSeparate separate audio files were created"))
             AudioMode.NONE -> Unit
         }
     }
@@ -106,12 +107,12 @@ object DictionaryExporter {
     ): ExportResult = withContext(Dispatchers.IO) {
         requireWritable(format)
         val mode = AudioSupport.resolve(format, requestedMode)
-        require(mode != AudioMode.SEPARATE) { "برای فایل‌های صوتی مجزا باید پوشه انتخاب شود." }
+        require(mode != AudioMode.SEPARATE) { AppLang.t("برای فایل‌های صوتی مجزا باید پوشه انتخاب شود.", "A folder must be chosen for separate audio files.") }
         val plan = buildPlan(ctx, d, repo.wordsOf(d.id), format, mode, audioFolder = null)
         val counters = Counters()
         try {
             ctx.contentResolver.openOutputStream(uri, "wt")?.use { out -> writeMain(ctx, plan, out, counters) }
-                ?: throw IllegalStateException("فایل نوشته نشد.")
+                ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
         } catch (t: Throwable) {
             runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }
             throw t
@@ -132,7 +133,7 @@ object DictionaryExporter {
         format: ExportFormat, tree: Uri
     ): ExportResult = withContext(Dispatchers.IO) {
         requireWritable(format)
-        require(format.supportsAudio) { "این قالب از صدا پشتیبانی نمی‌کند." }
+        require(format.supportsAudio) { AppLang.t("این قالب از صدا پشتیبانی نمی‌کند.", "This format doesn't support audio.") }
 
         val res = ctx.contentResolver
         val stamp = SimpleDateFormat("HHmmss", Locale.US).format(Date())
@@ -149,23 +150,23 @@ object DictionaryExporter {
             // اول صدا‌ها، آخر فایل اصلی؛ تا اگر وسط کار خطا شد فایل ناقصِ بدون صدا باقی نماند.
             if (plan.separate.isNotEmpty()) {
                 val dir = DocumentsContract.createDocument(res, parent, DocumentsContract.Document.MIME_TYPE_DIR, folder)
-                    ?: throw IllegalStateException("ساخت پوشهٔ صوت‌ها ممکن نشد.")
+                    ?: throw IllegalStateException(AppLang.t("ساخت پوشهٔ صوت‌ها ممکن نشد.", "Creating the audio folder wasn't possible."))
                 created.add(dir)
                 for (a in plan.separate.values) {
                     currentCoroutineContext().ensureActive()
                     val doc = DocumentsContract.createDocument(res, dir, mimeOf(a.ext), a.name)
-                        ?: throw IllegalStateException("ساخت فایل صوتی ممکن نشد.")
+                        ?: throw IllegalStateException(AppLang.t("ساخت فایل صوتی ممکن نشد.", "Creating the audio file wasn't possible."))
                     res.openOutputStream(doc)?.use { out -> a.source.inputStream().use { it.copyTo(out) } }
-                        ?: throw IllegalStateException("فایل صوتی نوشته نشد.")
+                        ?: throw IllegalStateException(AppLang.t("فایل صوتی نوشته نشد.", "The audio file couldn't be written."))
                     counters.separate++
                 }
             }
 
             val main = DocumentsContract.createDocument(res, parent, format.mime, "$base.${format.ext}")
-                ?: throw IllegalStateException("ساخت فایل دیکشنری ممکن نشد.")
+                ?: throw IllegalStateException(AppLang.t("ساخت فایل دیکشنری ممکن نشد.", "Creating the dictionary file wasn't possible."))
             created.add(main)
             res.openOutputStream(main, "wt")?.use { out -> writeMain(ctx, plan, out, counters) }
-                ?: throw IllegalStateException("فایل نوشته نشد.")
+                ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
         } catch (t: Throwable) {
             created.asReversed().forEach { runCatching { DocumentsContract.deleteDocument(res, it) } }
             throw t
@@ -213,7 +214,7 @@ object DictionaryExporter {
 
     private fun requireWritable(format: ExportFormat) {
         require(format == ExportFormat.JSON || format == ExportFormat.SQLITE) {
-            "قالب ${format.ext} از این مسیر ساخته نمی‌شود."
+            AppLang.t("قالب ${format.ext} از این مسیر ساخته نمی‌شود.", "The ${format.ext} format can't be made this way.")
         }
     }
 
@@ -268,7 +269,7 @@ object DictionaryExporter {
                     tmp.delete()
                 }
             }
-            else -> throw IllegalArgumentException("قالب پشتیبانی‌نشده")
+            else -> throw IllegalArgumentException(AppLang.t("قالب پشتیبانی‌نشده", "Unsupported format"))
         }
     }
 

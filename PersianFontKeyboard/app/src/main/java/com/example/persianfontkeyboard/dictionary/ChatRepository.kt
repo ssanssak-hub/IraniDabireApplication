@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Date
+import com.example.persianfontkeyboard.AppLang
 
 /** یک پیام تالار. type = text (کاربر) یا ai (Claude؛ فقط سرور می‌نویسد). */
 data class ChatMessage(
@@ -103,7 +104,7 @@ object ChatRepository {
 
     fun mentionsClaude(text: String): Boolean {
         val t = text.lowercase()
-        return t.contains("@claude") || t.contains("@کلود")
+        return t.contains("@claude") || t.contains(AppLang.t("@کلود", "@claude"))
     }
 
     private suspend fun me(uid: String): UserProfile? {
@@ -121,9 +122,9 @@ object ChatRepository {
      * askClaude = true برمی‌گردد و صفحه باید [ChatAi.ask] را صدا بزند.
      */
     suspend fun send(text: String, reply: ChatMessage?, askClaude: Boolean): SentMessage {
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(MAX_LEN)
-        if (clean.isEmpty()) throw IllegalArgumentException("پیام خالی است.")
+        if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("پیام خالی است.", "The message is empty."))
         val handle = ProfileRepository.currentHandle()
         val profile = me(user.uid)
         val ask = askClaude || mentionsClaude(clean) || reply?.isAi == true
@@ -160,7 +161,7 @@ object ChatRepository {
             notified += reply.senderId
             NotificationRepository.create(
                 reply.senderId, NotificationRepository.TYPE_CHAT_REPLY,
-                "$me در تالار به پیام شما پاسخ داد", snippet, "chat:${reply.id}"
+                AppLang.t("$me در تالار به پیام شما پاسخ داد", "$me replied to your message in the forum"), snippet, "chat:${reply.id}"
             )
         }
         val handles = MENTION_RE.findAll(text).map { it.groupValues[1] }.filter { it != "claude" }.distinct().take(3).toList()
@@ -170,15 +171,15 @@ object ChatRepository {
             notified += uid
             NotificationRepository.create(
                 uid, NotificationRepository.TYPE_CHAT_MENTION,
-                "$me در تالار شما را نام برد", snippet, "chat:mention"
+                AppLang.t("$me در تالار شما را نام برد", "$me mentioned you in the forum"), snippet, "chat:mention"
             )
         }
     }
 
     suspend fun edit(id: String, text: String) {
-        AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(MAX_LEN)
-        if (clean.isEmpty()) throw IllegalArgumentException("پیام خالی است.")
+        if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("پیام خالی است.", "The message is empty."))
         col().document(id).update(
             hashMapOf<String, Any>("text" to clean, "editedAt" to FieldValue.serverTimestamp())
         ).await()
@@ -190,7 +191,7 @@ object ChatRepository {
 
     /** واکنش: دوباره زدنِ همان ایموجی آن را برمی‌دارد. */
     suspend fun react(m: ChatMessage, emoji: String) {
-        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val ref = col().document(m.id)
         if (m.reactions[uid] == emoji) ref.update("reactions.$uid", FieldValue.delete()).await()
         else ref.update("reactions.$uid", emoji).await()
@@ -225,9 +226,9 @@ object ChatAi {
     private const val URL_AI = "https://dabire-email-server.vercel.app/api/chat-ai"
 
     suspend fun ask(messageId: String) = withContext(Dispatchers.IO) {
-        if (!AppFeatures.aiEnabled()) throw IllegalStateException("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.")
-        val user = AuthRepository.currentUser() ?: throw IllegalStateException("ابتدا وارد حساب شوید.")
-        val token = user.getIdToken(false).await().token ?: throw IllegalStateException("توکن ورود در دسترس نیست.")
+        if (!AppFeatures.aiEnabled()) throw IllegalStateException(AppLang.t("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.", "The AI has been temporarily turned off by the app admin."))
+        val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
+        val token = user.getIdToken(false).await().token ?: throw IllegalStateException(AppLang.t("توکن ورود در دسترس نیست.", "The sign-in token isn't available."))
         val conn = (URL(URL_AI).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -243,9 +244,9 @@ object ChatAi {
             if (code in 200..299) return@withContext
             val err = (conn.errorStream ?: conn.inputStream)?.bufferedReader()?.use { it.readText() }
             val msg = try {
-                JSONObject(err ?: "").optString("error").ifBlank { "خطای سرور (کد $code)" }
+                JSONObject(err ?: "").optString("error").ifBlank { AppLang.t("خطای سرور (کد $code)", "Server error (code $code)") }
             } catch (_: Exception) {
-                "خطای سرور (کد $code)"
+                AppLang.t("خطای سرور (کد $code)", "Server error (code $code)")
             }
             throw IllegalStateException(msg)
         } finally {

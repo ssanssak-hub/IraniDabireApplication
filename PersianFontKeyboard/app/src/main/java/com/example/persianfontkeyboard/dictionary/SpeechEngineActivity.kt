@@ -15,6 +15,7 @@ import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import java.util.Locale
+import com.example.persianfontkeyboard.AppLang
 
 /**
  * «موتور گفتار»: انتخاب موتور و صدای تلفظ ماشینی، زبان خواندن آوانگاری، سرعت و زیر و بمی،
@@ -40,7 +41,7 @@ class SpeechEngineActivity : BaseDictActivity() {
     private lateinit var pitchLabel: TextView
     private val audio by lazy { AudioHelper(this) }
 
-    override fun screenTitle(): String = "موتور گفتار"
+    override fun screenTitle(): String = AppLang.t("موتور گفتار", "Speech engine")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,8 +55,8 @@ class SpeechEngineActivity : BaseDictActivity() {
 
         content.addView(
             label(
-                "واژه‌هایی که صدای ضبط‌شده ندارند با موتور گفتار گوشی خوانده می‌شوند (نماد 🔈). " +
-                    "کیفیت و صدای آن به موتور و صداهای نصب‌شدهٔ گوشی شما بستگی دارد؛ همین‌جا می‌توانید آن‌ها را تنظیم کنید.",
+                AppLang.t("واژه‌هایی که صدای ضبط‌شده ندارند با موتور گفتار گوشی خوانده می‌شوند (نماد 🔈). ", "Words without recorded audio are read with the phone's speech engine (icon 🔈). ") +
+                    AppLang.t("کیفیت و صدای آن به موتور و صداهای نصب‌شدهٔ گوشی شما بستگی دارد؛ همین‌جا می‌توانید آن‌ها را تنظیم کنید.", "Its quality and voice depend on the engine and installed voices on your phone; you can adjust them right here."),
                 11.5f, secondary = true
             )
         )
@@ -69,22 +70,22 @@ class SpeechEngineActivity : BaseDictActivity() {
 
         engineSpinner = spinner(listOf("…"))
         langSpinner = spinner(SpeechSettings.READ_LANGS.map { it.second })
-        latinVoiceSpinner = spinner(listOf("خودکار"))
-        farsiVoiceSpinner = spinner(listOf("خودکار"))
+        latinVoiceSpinner = spinner(listOf(AppLang.t("خودکار", "Automatic")))
+        farsiVoiceSpinner = spinner(listOf(AppLang.t("خودکار", "Automatic")))
         modeSpinner = spinner(SpeechSettings.MODE_TITLES)
 
-        section("موتور گفتار", engineSpinner)
-        section("چه چیزی خوانده شود؟", modeSpinner)
-        section("زبان خواندن آوانگاری لاتین", langSpinner)
+        section(AppLang.t("موتور گفتار", "Speech engine"), engineSpinner)
+        section(AppLang.t("چه چیزی خوانده شود؟", "What should be read?"), modeSpinner)
+        section(AppLang.t("زبان خواندن آوانگاری لاتین", "Reading language of Latin transcription"), langSpinner)
         content.addView(
             label(
-                "برای آوانگاری‌هایی مثل adam یا ahura، صدای آلمانی/ایتالیایی/اسپانیایی گاهی واکه‌ها را ساده‌تر و نزدیک‌تر به فارسی می‌خواند.",
+                AppLang.t("برای آوانگاری‌هایی مثل adam یا ahura، صدای آلمانی/ایتالیایی/اسپانیایی گاهی واکه‌ها را ساده‌تر و نزدیک‌تر به فارسی می‌خواند.", "For transcriptions like adam or ahura, a German/Italian/Spanish voice sometimes reads vowels more simply and closer to Persian."),
                 10.5f, secondary = true
             ),
             lp(2)
         )
-        section("صدا برای آوانگاری (تغییر صدا)", latinVoiceSpinner)
-        section("صدا برای متن فارسی", farsiVoiceSpinner)
+        section(AppLang.t("صدا برای آوانگاری (تغییر صدا)", "Voice for transcription (change voice)"), latinVoiceSpinner)
+        section(AppLang.t("صدا برای متن فارسی", "Voice for Persian text"), farsiVoiceSpinner)
 
         // سرعت و زیر و بمی
         rateLabel = label("", 11.5f, secondary = true)
@@ -124,7 +125,7 @@ class SpeechEngineActivity : BaseDictActivity() {
         // گزینه‌ها
         content.addView(
             CheckBox(this).apply {
-                text = "اصلاح آوانگاری برای تلفظ دقیق‌تر (ā→aa، š→sh، x→kh، θ→th و…)"
+                text = AppLang.t("اصلاح آوانگاری برای تلفظ دقیق‌تر (ā→aa، š→sh، x→kh، θ→th و…)", "Fix the transcription for more accurate pronunciation (ā→aa, š→sh, x→kh, θ→th, …)")
                 textSize = 12.5f
                 setTextColor(textColor())
                 isChecked = SpeechSettings.smartPrep(this@SpeechEngineActivity)
@@ -137,7 +138,7 @@ class SpeechEngineActivity : BaseDictActivity() {
         )
         content.addView(
             CheckBox(this).apply {
-                text = "پخش خودکار تلفظ هنگام باز شدن جزئیات واژه"
+                text = AppLang.t("پخش خودکار تلفظ هنگام باز شدن جزئیات واژه", "Auto-play the pronunciation when word details open")
                 textSize = 12.5f
                 setTextColor(textColor())
                 isChecked = SpeechSettings.autoPlay(this@SpeechEngineActivity)
@@ -147,8 +148,8 @@ class SpeechEngineActivity : BaseDictActivity() {
         )
 
         // آزمایش
-        content.addView(label("آزمایش صدا (آوانگاری را بنویسید)", 11.5f, secondary = true), lp(14))
-        testBox = input("مثلاً: xšāyaθiya یا ahura-mazdā").apply { setText("ahura-mazdā") }
+        content.addView(label(AppLang.t("آزمایش صدا (آوانگاری را بنویسید)", "Test the voice (write a transcription)"), 11.5f, secondary = true), lp(14))
+        testBox = input(AppLang.t("مثلاً: xšāyaθiya یا ahura-mazdā", "For example: xšāyaθiya or ahura-mazdā")).apply { setText("ahura-mazdā") }
         content.addView(testBox, lp(3))
         prepared = label("", 11f, secondary = true)
         content.addView(prepared, lp(4))
@@ -157,19 +158,19 @@ class SpeechEngineActivity : BaseDictActivity() {
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) = refreshPrepared()
         })
-        content.addView(button("🔈 آزمایش با این تنظیمات") {
+        content.addView(button(AppLang.t("🔈 آزمایش با این تنظیمات", "🔈 Test with these settings")) {
             audio.speakPlan(SpeechSettings.plan(this, testBox.text.toString(), ""), { toast(it) })
         }, lp(8))
-        content.addView(button("🐢 آزمایش آهسته", filled = false) {
+        content.addView(button(AppLang.t("🐢 آزمایش آهسته", "🐢 Test slowly"), filled = false) {
             audio.speakPlan(SpeechSettings.plan(this, testBox.text.toString(), ""), { toast(it) }, slow = true)
         }, lp(4))
 
         // ابزارهای سیستم
-        content.addView(button("تنظیمات موتور گفتار سیستم (دانلود صدا و زبان)", filled = false) { openSystemTts() }, lp(14))
-        content.addView(button("نصب / به‌روزرسانی داده‌های صدا", filled = false) { installVoiceData() }, lp(4))
-        content.addView(button("بازنشانی همهٔ تنظیمات", filled = false) {
+        content.addView(button(AppLang.t("تنظیمات موتور گفتار سیستم (دانلود صدا و زبان)", "System speech engine settings (download voices and languages)"), filled = false) { openSystemTts() }, lp(14))
+        content.addView(button(AppLang.t("نصب / به‌روزرسانی داده‌های صدا", "Install / update voice data"), filled = false) { installVoiceData() }, lp(4))
+        content.addView(button(AppLang.t("بازنشانی همهٔ تنظیمات", "Reset all settings"), filled = false) {
             SpeechSettings.reset(this)
-            toast("تنظیمات به پیش‌فرض برگشت.")
+            toast(AppLang.t("تنظیمات به پیش‌فرض برگشت.", "Settings went back to default."))
             recreate()
         }, lp(4))
 
@@ -221,23 +222,23 @@ class SpeechEngineActivity : BaseDictActivity() {
     }
 
     private fun updateRateLabel(v: Float) {
-        rateLabel.text = "سرعت خواندن: ${(v * 100).toInt()}٪ (پیشنهادی برای تلفظ روشن: ۹۰٪)"
+        rateLabel.text = AppLang.t("سرعت خواندن: ${(v * 100).toInt()}٪ (پیشنهادی برای تلفظ روشن: ۹۰٪)", "Reading speed: ${(v * 100).toInt()}% (suggested for clear pronunciation: 90%)")
     }
 
     private fun updatePitchLabel(v: Float) {
-        pitchLabel.text = "زیر و بمی صدا: ${(v * 100).toInt()}٪"
+        pitchLabel.text = AppLang.t("زیر و بمی صدا: ${(v * 100).toInt()}٪", "Voice pitch: ${(v * 100).toInt()}%")
     }
 
     private fun refreshPrepared() {
         if (!::prepared.isInitialized) return
         val plan = SpeechSettings.plan(this, testBox.text.toString(), "")
-        prepared.text = if (plan == null) "" else "متنی که به موتور داده می‌شود: ${plan.text}"
+        prepared.text = if (plan == null) "" else AppLang.t("متنی که به موتور داده می‌شود: ${plan.text}", "Text given to the engine: ${plan.text}")
     }
 
     /** یک نمونهٔ موتور برای خواندن فهرست موتورها و صداها می‌سازد. */
     private fun startTts() {
         loading = true
-        status.text = "در حال خواندن موتورها و صداها…"
+        status.text = AppLang.t("در حال خواندن موتورها و صداها…", "Reading engines and voices…")
         try { tts?.shutdown() } catch (_: Exception) { }
         tts = null
         val pkg = SpeechSettings.engine(this)
@@ -245,7 +246,7 @@ class SpeechEngineActivity : BaseDictActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (code != TextToSpeech.SUCCESS) {
-                    status.text = "موتور گفتار اجرا نشد. در گوشی یک موتور گفتار (مثل Google Text-to-speech) نصب و فعال کنید."
+                    status.text = AppLang.t("موتور گفتار اجرا نشد. در گوشی یک موتور گفتار (مثل Google Text-to-speech) نصب و فعال کنید.", "The speech engine didn't start. Install and enable a speech engine (like Google Text-to-speech) on the phone.")
                     if (pkg.isNotEmpty()) {
                         SpeechSettings.setEngine(this, "")
                         startTts()
@@ -270,7 +271,7 @@ class SpeechEngineActivity : BaseDictActivity() {
             emptyList()
         }
         val cur = SpeechSettings.engine(this).ifEmpty { t.defaultEngine.orEmpty() }
-        val labels = engines.map { it.second }.ifEmpty { listOf("موتور پیش‌فرض گوشی") }
+        val labels = engines.map { it.second }.ifEmpty { listOf(AppLang.t("موتور پیش‌فرض گوشی", "The phone's default engine")) }
         engineSpinner.adapter = ThemedSpinnerAdapter(this, labels, textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface))
         engineSpinner.setSelection(engines.indexOfFirst { it.first == cur }.coerceAtLeast(0), false)
     }
@@ -286,8 +287,8 @@ class SpeechEngineActivity : BaseDictActivity() {
         val lang = SpeechSettings.readLang(this)
         val latin = all.filter { it.locale.language == lang }.sortedBy { it.name }
         val farsi = all.filter { it.locale.language == "fa" }.sortedBy { it.name }
-        latinVoices = listOf("" to "خودکار") + latin.map { it.name to voiceTitle(it) }
-        farsiVoices = listOf("" to "خودکار") + farsi.map { it.name to voiceTitle(it) }
+        latinVoices = listOf("" to AppLang.t("خودکار", "Automatic")) + latin.map { it.name to voiceTitle(it) }
+        farsiVoices = listOf("" to AppLang.t("خودکار", "Automatic")) + farsi.map { it.name to voiceTitle(it) }
         val bg = color(com.example.persianfontkeyboard.R.attr.appSurface)
         latinVoiceSpinner.adapter = ThemedSpinnerAdapter(this, latinVoices.map { it.second }, textColor(), bg)
         farsiVoiceSpinner.adapter = ThemedSpinnerAdapter(this, farsiVoices.map { it.second }, textColor(), bg)
@@ -298,9 +299,9 @@ class SpeechEngineActivity : BaseDictActivity() {
             farsiVoices.indexOfFirst { it.first == SpeechSettings.voiceFarsi(this) }.coerceAtLeast(0), false
         )
         val msgs = ArrayList<String>()
-        msgs.add("${engines.size.coerceAtLeast(1)} موتور · ${all.size} صدا")
-        if (latin.isEmpty()) msgs.add("برای این زبان صدایی نصب نیست؛ زبان دیگری را برگزینید یا داده صدا را نصب کنید.")
-        if (farsi.isEmpty()) msgs.add("صدای فارسی روی این موتور نصب نیست؛ حالت «آوانگاری» کار می‌کند.")
+        msgs.add(AppLang.t("${engines.size.coerceAtLeast(1)} موتور · ${all.size} صدا", "${engines.size.coerceAtLeast(1)} engines · ${all.size} voices"))
+        if (latin.isEmpty()) msgs.add(AppLang.t("برای این زبان صدایی نصب نیست؛ زبان دیگری را برگزینید یا داده صدا را نصب کنید.", "No voice is installed for this language; choose another language or install the voice data."))
+        if (farsi.isEmpty()) msgs.add(AppLang.t("صدای فارسی روی این موتور نصب نیست؛ حالت «آوانگاری» کار می‌کند.", "The Persian voice isn't installed on this engine; “transcription” mode works."))
         status.text = msgs.joinToString("\n")
     }
 
@@ -318,14 +319,14 @@ class SpeechEngineActivity : BaseDictActivity() {
             } catch (_: SecurityException) {
             }
         }
-        toast("تنظیمات سیستم باز نشد.")
+        toast(AppLang.t("تنظیمات سیستم باز نشد.", "The system settings didn't open."))
     }
 
     private fun installVoiceData() {
         try {
             startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
         } catch (e: Exception) {
-            toast("این گوشی نصب داده صدا را از این مسیر پشتیبانی نمی‌کند؛ «تنظیمات موتور گفتار سیستم» را بزنید.")
+            toast(AppLang.t("این گوشی نصب داده صدا را از این مسیر پشتیبانی نمی‌کند؛ «تنظیمات موتور گفتار سیستم» را بزنید.", "This phone doesn't support installing voice data this way; tap “System speech engine settings”."))
         }
     }
 
