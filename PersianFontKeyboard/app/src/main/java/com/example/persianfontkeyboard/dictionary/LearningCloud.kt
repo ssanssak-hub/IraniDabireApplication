@@ -63,7 +63,7 @@ object LearningCloud {
      */
     const val WORKER_URL: String = GithubConfig.WORKER_URL
 
-    private const val WORKER_HINT =
+    private val WORKER_HINT: String get() =
         AppLang.t("\n(اگر Worker یادگیری را هنوز منتشر نکرده‌اید، فایل cloudflare-worker/learning-worker.js را در Cloudflare منتشر کنید.)", "\n(If you haven't published the learning Worker yet, publish the file cloudflare-worker/learning-worker.js on Cloudflare.)")
 
     private suspend fun idToken(): String {

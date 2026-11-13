@@ -26,11 +26,11 @@ data class MenuEffect(val id: String, val title: String, val group: String)
  */
 object MainMenuEffects {
 
-    const val GROUP_TEXT = AppLang.t("جلوه‌های متنی ثابت", "Fixed text effects")
-    const val GROUP_STATIC_PEN = AppLang.t("قلم‌های ثابت طراحی آزاد", "Free Design fixed pens")
-    const val GROUP_STATIC_3D_PEN = AppLang.t("قلم‌های سه‌بعدی ثابت طراحی آزاد", "Free Design fixed 3D pens")
-    const val GROUP_ANIM_PEN = AppLang.t("قلم‌های متحرک طراحی آزاد", "Free Design animated pens")
-    const val GROUP_SUBTITLE = AppLang.t("افکت‌های زیرنویس و متن روی فیلم", "Subtitle and video text effects")
+    val GROUP_TEXT: String get() = AppLang.t("جلوه‌های متنی ثابت", "Fixed text effects")
+    val GROUP_STATIC_PEN: String get() = AppLang.t("قلم‌های ثابت طراحی آزاد", "Free Design fixed pens")
+    val GROUP_STATIC_3D_PEN: String get() = AppLang.t("قلم‌های سه‌بعدی ثابت طراحی آزاد", "Free Design fixed 3D pens")
+    val GROUP_ANIM_PEN: String get() = AppLang.t("قلم‌های متحرک طراحی آزاد", "Free Design animated pens")
+    val GROUP_SUBTITLE: String get() = AppLang.t("افکت‌های زیرنویس و متن روی فیلم", "Subtitle and video text effects")
 
     val NONE = MenuEffect(MainMenuSettings.EFFECT_NONE, AppLang.t("بدون جلوه", "No effect"), "")
 

@@ -23,9 +23,9 @@ data class PhoneFont(
  *  3) فونت‌های سیستم گوشی (/system/fonts) که همیشه قابل خواندن‌اند.
  */
 object PhoneFonts {
-    const val GROUP_CHOSEN = AppLang.t("پوشهٔ انتخاب‌شده", "Chosen folder")
-    const val GROUP_STORAGE = AppLang.t("پوشهٔ Fonts حافظهٔ گوشی", "The phone's Fonts folder")
-    const val GROUP_SYSTEM = AppLang.t("فونت‌های سیستم گوشی", "Phone system fonts")
+    val GROUP_CHOSEN: String get() = AppLang.t("پوشهٔ انتخاب‌شده", "Chosen folder")
+    val GROUP_STORAGE: String get() = AppLang.t("پوشهٔ Fonts حافظهٔ گوشی", "The phone's Fonts folder")
+    val GROUP_SYSTEM: String get() = AppLang.t("فونت‌های سیستم گوشی", "Phone system fonts")
 
     private const val PREFS = "font_prefs"
     private const val KEY_TREE = "phone_fonts_tree_uri"

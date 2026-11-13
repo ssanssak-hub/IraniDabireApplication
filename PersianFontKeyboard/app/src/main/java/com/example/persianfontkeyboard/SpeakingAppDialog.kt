@@ -24,30 +24,30 @@ import androidx.lifecycle.LifecycleOwner
  */
 object SpeakingAppDialog {
 
-    private const val ABOUT =
+    private val ABOUT: String get() =
         AppLang.t("«اپلیکیشن سخنگو» از TalkBack (صفحه‌خوان) خودِ گوشی استفاده می‌کند تا هر چیزی که روی صفحه است ", "“Talking app” uses your phone's own TalkBack (screen reader) so that everything on the screen ") +
             AppLang.t("(دکمه‌ها، کلیدهای کیبورد، متن و پیام‌ها) با صدا خوانده شود.\n\n", "(buttons, keyboard keys, text and messages) is read aloud.\n\n") +
             AppLang.t("برنامه موتور صدای جداگانه‌ای ندارد؛ صدا، زبان و سرعت گفتار همان است که در تنظیمات گوشی برای TalkBack گذاشته‌اید.", "The app has no separate voice engine; the voice, language and speech rate are the ones you've set for TalkBack in the phone's settings.")
 
-    private const val USES =
+    private val USES: String get() =
         AppLang.t("کاربرد:\n", "Uses:\n") +
             AppLang.t("• نابینایان و کم‌بینایان می‌توانند بدون دیدن صفحه از برنامه استفاده کنند.\n", "• Blind and low-vision users can use the app without seeing the screen.\n") +
             AppLang.t("• هر کسی می‌تواند متنی را که نوشته بشنود و درستی نوشتن را بسنجد.\n", "• Anyone can hear the text they wrote and check that it's written correctly.\n") +
             AppLang.t("• کلید کیبورد اپلیکیشن با لمس خوانده می‌شود و با دو بار ضربه نوشته می‌شود.", "• A key on the app keyboard is read when touched and typed with a double tap.")
 
-    private const val HOW_TO_START =
+    private val HOW_TO_START: String get() =
         AppLang.t("روشن‌کردن TalkBack:\n", "Turning on TalkBack:\n") +
             AppLang.t("تنظیمات گوشی ← دسترسی‌پذیری (Accessibility) ← TalkBack (در برخی گوشی‌ها «Voice Assistant» یا «Screen reader») ← روشن.\n", "Phone settings → Accessibility → TalkBack (on some phones “Voice Assistant” or “Screen reader”) → On.\n") +
             AppLang.t("برنامه‌ها اجازهٔ روشن‌کردن خودکار TalkBack را ندارند؛ فقط خودِ شما می‌توانید آن را روشن کنید. ", "Apps aren't allowed to turn TalkBack on automatically; only you can turn it on. ") +
             AppLang.t("اگر میان‌بر صفحه‌خوان در گوشی فعال باشد، نگه‌داشتن هم‌زمان هر دو کلید صدا به مدت ۳ ثانیه هم آن را روشن/خاموش می‌کند.", "If the screen-reader shortcut is enabled on your phone, holding both volume keys together for 3 seconds also turns it on/off.")
 
-    private const val KEYBOARD_TIP =
+    private val KEYBOARD_TIP: String get() =
         AppLang.t("نوشتن با کیبورد اپلیکیشن هنگام TalkBack:\n", "Typing with the app keyboard while TalkBack is on:\n") +
             AppLang.t("انگشت را روی کیبورد بکشید تا نام هر کلید خوانده شود، سپس روی کلید دلخواه دو بار ضربه بزنید. ", "Slide your finger over the keyboard to hear each key's name, then double-tap the key you want. ") +
             AppLang.t("برای نویسه‌های دبیره‌های باستانی، نام یونی‌کد نویسه هم خوانده می‌شود. ", "For characters of ancient scripts, the character's Unicode name is read as well. ") +
             AppLang.t("تایپ کشیدنی (Swipe) هنگام روشن بودن TalkBack کار نمی‌کند.", "Swipe typing doesn't work while TalkBack is on.")
 
-    private const val GESTURES =
+    private val GESTURES: String get() =
         AppLang.t("حرکات پایهٔ TalkBack:\n\n", "Basic TalkBack gestures:\n\n") +
             AppLang.t("• یک ضربه: انتخاب و خواندن مورد زیر انگشت\n", "• One tap: select and read the item under your finger\n") +
             AppLang.t("• دو ضربه: فعال‌کردن مورد انتخاب‌شده (مثل لمس معمولی)\n", "• Double tap: activate the selected item (like a normal tap)\n") +

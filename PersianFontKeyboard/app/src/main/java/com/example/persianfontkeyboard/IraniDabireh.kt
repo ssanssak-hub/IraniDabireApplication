@@ -25,7 +25,7 @@ data class IraniEntry(
 
 object IraniDabireh {
 
-    const val HISTORY =
+    val HISTORY: String get() =
         AppLang.t("این دبیره برای زبان‌های ایرانی از هفته اول اردیبهشت ۱۳۹۴ تا اردیبهشت ۱۳۹۶ ساخته شده است. ", "This script was made for Iranian languages from the first week of Ordibehesht 1394 to Ordibehesht 1396 (Solar Hijri).") +
             AppLang.t("این دبیره از چپ به راست نوشته می‌شود، منفصل و فاقد قانون و مقررات و دقیقترین خط حهان است. ", "This script is written left to right, is separate-letter, has no rules or regulations, and is the most precise script in the world.") +
             AppLang.t("این دبیره همانند هام دبیره یا پهلوی کتابی فاقد یونیکد جهانی است و هنگام کپی به خارج از برنامه ", "Like Ham-Dabireh or Book Pahlavi, this script has no universal Unicode, and when copied outside the app ") +
@@ -33,11 +33,11 @@ object IraniDabireh {
             AppLang.t("برای متمایز کردن حرف «ی» از حرف «ایـ» و همچنین حرف «و» (صامت) از «او» (مصوت)، قبل از آن‌ها از علامت ▶┊◀ در کیبورد گوشی استفاده کنید. ", "To tell the letter «ی» from «ایـ», and the consonant «و» from the vowel «او», use the ▶┊◀ mark before them in the phone keyboard. ") +
             AppLang.t("برای تبدیل درست و دقیق، از دبیره لاتین استفاده کنید.", "For correct and precise conversion, use Latin script.")
     
-    const val BOTTOM_NOTE =
+    val BOTTOM_NOTE: String get() =
         AppLang.t("با لمس هر سطر، کاراکتر کپی می‌شود. ستون «کاراکتر» با فونت پیش‌فرض اپلیکیشن و ستون «نمایشگر» ", "Tapping any row copies the character. The “Character” column is shown with the app's default font and the “Display” column ") +
             AppLang.t("(کلیدی که باید بزنید) با فونت گوشی نمایش داده می‌شود.", "(the key you must press) is shown with the phone's font.")
 
-    const val PDF_FOOTER = AppLang.t("این فایل توسط اپلیکیشن دبیره ایرانی ساخته شده است.", "This file was made by the Iranian Script app.")
+    val PDF_FOOTER: String get() = AppLang.t("این فایل توسط اپلیکیشن دبیره ایرانی ساخته شده است.", "This file was made by the Iranian Script app.")
 
     val entries: List<IraniEntry> by lazy { build() }
 

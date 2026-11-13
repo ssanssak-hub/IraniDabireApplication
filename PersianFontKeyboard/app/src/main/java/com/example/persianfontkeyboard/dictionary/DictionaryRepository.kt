@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.CommonWords
+import com.example.persianfontkeyboard.CommonWordsEnglish
 import com.example.persianfontkeyboard.CommonWordsPahlavi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

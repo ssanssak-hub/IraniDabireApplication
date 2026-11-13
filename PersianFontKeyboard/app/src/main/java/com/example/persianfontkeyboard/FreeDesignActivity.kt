@@ -68,7 +68,7 @@ class FreeDesignActivity : AppCompatActivity() {
         private const val PREFS = "free_design_prefs"
         private const val KEY_SCALE = "export_scale"
         private const val KEY_KB_SCRIPT = "keyboard_last_script"
-        private const val APP_KEYBOARD_TITLE = AppLang.t("کیبورد اپلیکیشن", "App keyboard")
+        private val APP_KEYBOARD_TITLE: String get() = AppLang.t("کیبورد اپلیکیشن", "App keyboard")
         private const val MAX_LETTERS = 200
 
         private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()

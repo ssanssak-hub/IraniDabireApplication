@@ -1,10 +1,10 @@
 package com.example.persianfontkeyboard
 
-private const val GROUP_MAIN = AppLang.t("صفحهٔ اصلی", "Main page")
-private const val GROUP_SECTIONS = AppLang.t("بخش‌های اصلی برنامه", "Main sections of the app")
-private const val GROUP_TOOLS = AppLang.t("ابزارها و آموزش", "Tools and learning")
-private const val GROUP_MEDIA = AppLang.t("زیرنویس و عکس", "Subtitles and photos")
-private const val GROUP_INFO = AppLang.t("اطلاعات و بروزرسانی", "Info and updates")
+private val GROUP_MAIN: String get() = AppLang.t("صفحهٔ اصلی", "Main page")
+private val GROUP_SECTIONS: String get() = AppLang.t("بخش‌های اصلی برنامه", "Main sections of the app")
+private val GROUP_TOOLS: String get() = AppLang.t("ابزارها و آموزش", "Tools and learning")
+private val GROUP_MEDIA: String get() = AppLang.t("زیرنویس و عکس", "Subtitles and photos")
+private val GROUP_INFO: String get() = AppLang.t("اطلاعات و بروزرسانی", "Info and updates")
 
 /**
  * جاهایی از برنامه که کاربر می‌تواند «ظاهر منو اصلی» (فونت، رنگ، افکت، سایه، جعبه، حرکت و …) را

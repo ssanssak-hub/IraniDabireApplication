@@ -1045,11 +1045,11 @@ object ScriptConverter {
 
     private fun cpStr(code: Int): String = String(Character.toChars(code))
 
-    private const val SEC_LETTERS = AppLang.t("حرف‌ها", "Letters")
-    private const val SEC_FINAL_NOTE = AppLang.t("شکل پایانی", "Final form")
-    private const val SEC_MARKS = AppLang.t("نشانه‌های ترکیبی (روی حرف یا زیر آن می‌نشینند)", "Combining marks (placed on or under a letter)")
-    private const val SEC_NUMBERS = AppLang.t("عددها", "Numbers")
-    private const val SEC_PUNCT = AppLang.t("نشانه‌های نگارشی", "Punctuation marks")
+    private val SEC_LETTERS: String get() = AppLang.t("حرف‌ها", "Letters")
+    private val SEC_FINAL_NOTE: String get() = AppLang.t("شکل پایانی", "Final form")
+    private val SEC_MARKS: String get() = AppLang.t("نشانه‌های ترکیبی (روی حرف یا زیر آن می‌نشینند)", "Combining marks (placed on or under a letter)")
+    private val SEC_NUMBERS: String get() = AppLang.t("عددها", "Numbers")
+    private val SEC_PUNCT: String get() = AppLang.t("نشانه‌های نگارشی", "Punctuation marks")
 
     private fun oldSogdianAlphabet(): List<AlphaEntry> {
         val e = ArrayList<AlphaEntry>()

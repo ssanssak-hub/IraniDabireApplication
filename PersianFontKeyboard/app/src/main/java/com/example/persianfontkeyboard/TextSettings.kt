@@ -790,7 +790,7 @@ object TextSettingsApplier {
         0x80A5D6A7.toInt(), 0x80C5E1A5.toInt(), 0x80FFFFFF.toInt(), 0x80000000.toInt()
     )
 
-    private const val SAMPLE = AppLang.t("نمونهٔ متن فارسی با حروف چسبان\nSample text 123 — پهلوی و میخی", "Sample text with joined letters: متن نمونهٔ فارسی\nSample text 123 — پهلوی و میخی")
+    private val SAMPLE: String get() = AppLang.t("نمونهٔ متن فارسی با حروف چسبان\nSample text 123 — پهلوی و میخی", "Sample text with joined letters: متن نمونهٔ فارسی\nSample text 123 — پهلوی و میخی")
 
     fun showDialog(activity: AppCompatActivity, onApplied: (TextSettings) -> Unit) {
         var s = TextSettings.load(activity)

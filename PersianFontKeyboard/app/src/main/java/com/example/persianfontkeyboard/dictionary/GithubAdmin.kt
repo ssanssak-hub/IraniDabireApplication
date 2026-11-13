@@ -39,7 +39,7 @@ object GithubAdminApi {
     /** سقف حجم PDF برای آپلود ادمین (بایت). */
     const val MAX_PDF_BYTES = 25L * 1024 * 1024
 
-    private const val WORKER_HINT =
+    private val WORKER_HINT: String get() =
         AppLang.t("\n(اگر Worker را هنوز به‌روز نکرده‌اید، فایل cloudflare-worker/worker.js را در Cloudflare منتشر کنید.)", "\n(If you haven't updated the Worker yet, publish the file cloudflare-worker/worker.js on Cloudflare.)")
 
     private suspend fun idToken(): String {
@@ -210,7 +210,7 @@ object GithubAdminApi {
  * دیکشنری محلی و پشتیبان ابری کاربر دست‌نخورده‌اند و کاربر هر وقت خواست دوباره می‌تواند منتشرش کند.
  */
 object GithubRemoval {
-    const val RULES_MSG =
+    val RULES_MSG: String get() =
         AppLang.t("قوانین Firestore به‌روز نیستند؛ فایل firebase/firestore.rules را در کنسول Firebase منتشر (Publish) کنید.", "The Firestore rules aren't up to date; publish the file firebase/firestore.rules in the Firebase console.")
 
     private fun isDenied(e: Exception) =

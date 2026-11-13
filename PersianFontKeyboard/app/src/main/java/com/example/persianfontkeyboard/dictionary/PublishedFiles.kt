@@ -53,7 +53,7 @@ object PublishedFiles {
     const val COLLECTION = "dictionaries"
     const val SOURCE = "github"
     private const val CACHE_MS = 2 * 60 * 1000L
-    const val NOT_OWNER_MSG =
+    val NOT_OWNER_MSG: String get() =
         AppLang.t("این فایل قبلاً توسط کاربر دیگری ثبت شده است؛ فقط سازندهٔ فایل می‌تواند آن را ویرایش یا حذف کند.", "This file was already registered by another user; only the file's creator can edit or delete it.")
 
     private fun db() = FirebaseFirestore.getInstance()
