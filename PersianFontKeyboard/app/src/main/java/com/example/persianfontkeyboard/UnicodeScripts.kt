@@ -127,13 +127,12 @@ object UnicodeScripts {
             note = BookPahlavi.NOTE,
             extraRanges = listOf(
                 BookPahlavi.PRIVATE_RANGE,
-                BookPahlavi.ARABIC_RANGE
+                BookPahlavi.ARABIC_RANGE, 0x0870..0x089F
             )
         ),
         // مانوی بدون دستور A و سپس مانوی
         Range("مانوی", 0x10AC0, 0x10AFF),
-        Range("مانوی بدون دستور", 0x0870, 0x089F),
-        Range("تلفیق مانوی و پهلوی کتابی", 0x08A0, 0x08FF),
+        //Range("تلفیق مانوی و پهلوی کتابی", 0x08A0, 0x08FF),
         Range("پهلوی زبوری", 0x10B80, 0x10BAF),
         Range("پارتی سنگ‌نبشته‌ای", 0x10B40, 0x10B5F),
         Range("پهلوی سنگ‌نبشته‌ای", 0x10B60, 0x10B7F),
