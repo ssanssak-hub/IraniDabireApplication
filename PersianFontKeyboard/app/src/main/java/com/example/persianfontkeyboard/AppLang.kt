@@ -173,5 +173,6 @@ object AppLang {
     }
 
     private fun prefs(ctx: Context) =
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // در Application.attachBaseContext هنوز applicationContext برابر null است؛ در آن حالت خود ctx را به‌کار می‌بریم
+        (ctx.applicationContext ?: ctx).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
