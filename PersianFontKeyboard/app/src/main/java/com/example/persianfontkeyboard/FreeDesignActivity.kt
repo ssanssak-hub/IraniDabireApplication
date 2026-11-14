@@ -1272,7 +1272,7 @@ class FreeDesignActivity : AppCompatActivity() {
             override fun onBackspace() = kbBackspace()
             override fun onEnter() = kbInsert("\n")
             override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
-                kbInfo.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
+                kbInfo.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: ${ScriptNames.block(scriptName)}  (${scriptIndex + 1}/$totalScripts)") +
                     kbView.currentScriptNote().let { if (it.isNotEmpty()) "\n$it" else "" }
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_KB_SCRIPT, scriptName).apply()
                 updateKbInputDirection()

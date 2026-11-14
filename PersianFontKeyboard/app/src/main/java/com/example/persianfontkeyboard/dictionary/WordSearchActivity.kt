@@ -121,7 +121,7 @@ class WordSearchActivity : BaseDictActivity() {
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // --- نوار جستجو
-        searchBox = input(AppLang.t("جستجو: خط باستانی، فارسی، انگلیسی یا آوانگاری", "Search: ancient script, Persian, English or transcription")).apply {
+        searchBox = input(AppLang.t("جستجو: خط باستانی، فارسی، انگلیسی یا آوانگاری", "Search: script, Persian, English or sound")).apply {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setText(vm.query)
         }
@@ -132,8 +132,8 @@ class WordSearchActivity : BaseDictActivity() {
         content.addView(chipScroll, lp(6))
 
         // --- فیلترها
-        val langNames = listOf(AppLang.t("همهٔ زبان‌ها", "All languages")) + LanguageCatalog.all.map { it.fa }
-        val posNames = listOf(AppLang.t("همهٔ انواع", "All types")) + PartsOfSpeech.all
+        val langNames = listOf(AppLang.t("همهٔ زبان‌ها", "All languages")) + languageNames()
+        val posNames = listOf(AppLang.t("همهٔ انواع", "All types")) + PartsOfSpeech.labels
         langSpinner = spinner(langNames)
         posSpinner = spinner(posNames)
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -145,7 +145,7 @@ class WordSearchActivity : BaseDictActivity() {
 
         // --- فیلتر دبیره، مرتب‌سازی و حالت نمایش
         scriptSpinner = spinner(listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")))
-        sortSpinner = spinner(listOf(AppLang.t("ترتیب: آوانگاری", "Sort: transcription"), AppLang.t("ترتیب: الفبایی (فارسی)", "Sort: alphabetical (Persian)"), AppLang.t("ترتیب: تازه‌ترین", "Sort: newest"), AppLang.t("ترتیب: قدیمی‌ترین", "Sort: oldest"), AppLang.t("ترتیب: مرتبط‌ترین (یادگیرنده)", "Sort: most relevant (learner)")))
+        sortSpinner = spinner(listOf(AppLang.t("ترتیب: آوانگاری", "Sort: sound"), AppLang.t("ترتیب: الفبایی (فارسی)", "Sort: A–Z (Persian)"), AppLang.t("ترتیب: تازه‌ترین", "Sort: newest"), AppLang.t("ترتیب: قدیمی‌ترین", "Sort: oldest"), AppLang.t("ترتیب: مرتبط‌ترین (یادگیرنده)", "Sort: relevance")))
         viewSpinner = spinner(listOf(AppLang.t("نمایش: کارتی", "View: cards"), AppLang.t("نمایش: لیستی", "View: list"), AppLang.t("نمایش: جدولی", "View: table")))
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(scriptSpinner, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
@@ -179,9 +179,10 @@ class WordSearchActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val titles = com.example.persianfontkeyboard.AncientScript.values().map { it.title }
             scriptNames = listOf("") + (titles + repo.scripts()).distinct()
+            // مقدارهای فیلتر همان کلیدهای ذخیره‌شده‌اند؛ فقط متن نمایشی به زبان برنامه برمی‌گردد
             scriptSpinner.adapter = ThemedSpinnerAdapter(
                 this@WordSearchActivity,
-                listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")) + scriptNames.drop(1),
+                listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")) + scriptNames.drop(1).map { com.example.persianfontkeyboard.ScriptNames.label(it) },
                 textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
             )
             scriptSpinner.setSelection(scriptNames.indexOf(vm.script).coerceAtLeast(0))
@@ -200,7 +201,7 @@ class WordSearchActivity : BaseDictActivity() {
         // --- گزینه‌های نمایش
         val showEn = prefs.getBoolean("show_english", true)
         val showPh = prefs.getBoolean("show_phonetic", true)
-        val toggles = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val toggles = flowRow()
         fun check(title: String, on: Boolean, key: String, onChange: (Boolean) -> Unit) =
             CheckBox(this).apply {
                 text = title
@@ -250,10 +251,10 @@ class WordSearchActivity : BaseDictActivity() {
         )
         toggles.addView(
             button(AppLang.t("جستجوی آنلاین", "Online search"), filled = false) { vm.searchOnline() },
-            LinearLayout.LayoutParams(0, -2, 1f)
+            android.view.ViewGroup.MarginLayoutParams(-2, -2)
         )
         content.addView(toggles, lp(2))
-        val toggles2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val toggles2 = flowRow()
         toggles2.addView(check(AppLang.t("دبیرهٔ ایرانی", "Iranian script"), adapter.showIranian, "show_iranian") {
             adapter.showIranian = it
             adapter.submit(vm.items.value ?: emptyList())

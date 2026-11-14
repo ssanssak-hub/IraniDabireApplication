@@ -199,7 +199,7 @@ object FreeDesignTextDialog {
 
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
                         val note = keyboard.currentScriptNote()
-                        info.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
+                        info.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: ${ScriptNames.block(scriptName)}  (${scriptIndex + 1}/$totalScripts)") +
                             if (note.isNotEmpty()) "\n$note" else ""
                         // ارتفاع پویا: با عوض‌شدن خط، اندازهٔ ناحیه دوباره سنجیده می‌شود
                         keyboardScroll.requestLayout()

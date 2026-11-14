@@ -175,7 +175,7 @@ class AddEditWordActivity : BaseDictActivity() {
 
         dictSpinner = spinner(listOf("…"))
         langSpinner = spinner(languageLabels())
-        posSpinner = spinner(listOf(AppLang.t("— نامشخص —", "— Unknown —")) + PartsOfSpeech.all)
+        posSpinner = spinner(listOf(AppLang.t("— نامشخص —", "— Unknown —")) + PartsOfSpeech.labels)
 
         termBox = input(AppLang.t("واژه به خط اصلی (اجباری)", "Word in the original script (required)")).apply { textSize = 22f; typeface = glyphTypeface }
         farsiBox = input(AppLang.t("ترجمهٔ فارسی (اجباری)", "Persian translation (required)"))

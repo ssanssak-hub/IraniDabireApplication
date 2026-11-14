@@ -131,7 +131,7 @@ class AppKeyboardAttach(
                     }
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
                         val note = keyboard.currentScriptNote()
-                        info.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
+                        info.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: ${com.example.persianfontkeyboard.ScriptNames.block(scriptName)}  (${scriptIndex + 1}/$totalScripts)") +
                             if (note.isNotEmpty()) "\n$note" else ""
                     }
                 }
@@ -237,7 +237,7 @@ class AppKeyboardAttach(
         val s = keyboard.currentScript() ?: return
         val idx = scriptNames.indexOf(s.name).coerceAtLeast(0)
         val note = keyboard.currentScriptNote()
-        info.text = AppLang.t("خط: ${s.name}  (${idx + 1}/${scriptNames.size})", "Script: ${s.name}  (${idx + 1}/${scriptNames.size})") +
+        info.text = AppLang.t("خط: ${s.name}  (${idx + 1}/${scriptNames.size})", "Script: ${com.example.persianfontkeyboard.ScriptNames.block(s.name)}  (${idx + 1}/${scriptNames.size})") +
             if (note.isNotEmpty()) "\n$note" else ""
     }
 

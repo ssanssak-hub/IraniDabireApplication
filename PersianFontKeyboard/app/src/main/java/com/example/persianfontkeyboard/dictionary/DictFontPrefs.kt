@@ -56,7 +56,7 @@ object DictFontPrefs {
 
     /** چک‌باکس «استفاده از فونت پیش‌فرض گوشی»؛ با هر تغییر، [onChange] صدا زده می‌شود. */
     fun checkBox(act: AppCompatActivity, onChange: () -> Unit): CheckBox = CheckBox(act).apply {
-        text = "استفاده از فونت پیش‌فرض گوشی"
+        text = com.example.persianfontkeyboard.AppLang.t("استفاده از فونت پیش‌فرض گوشی", "Use the phone's default font")
         textSize = 12f
         setTextColor(TextColorManager.getColor(act))
         isChecked = usePhoneFont(act)

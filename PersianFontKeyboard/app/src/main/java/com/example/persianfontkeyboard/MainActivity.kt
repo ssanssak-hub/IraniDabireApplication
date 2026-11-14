@@ -222,6 +222,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         editText = findViewById(R.id.textDisplay)
+        // اگر زبان گوشی عوض شود و برنامه خودکار دوباره راه‌اندازی شود، متن کادر اصلی از دست نمی‌رود
+        AppLang.beforeAutoRestart = { act -> if (act === this) saveDraftNow() }
         textScrollView = findViewById(R.id.textScrollView)
         textScrollView.viewTreeObserver.addOnScrollChangedListener {
             if (::lineNumbers.isInitialized) {
@@ -418,7 +420,7 @@ class MainActivity : AppCompatActivity() {
                     val scriptNote = customKeyboard.currentScriptNote()
 
                     scriptLabel.text =
-                        AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName  (${scriptIndex + 1}/$totalScripts)") +
+                        AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Script: ${ScriptNames.block(scriptName)}  (${scriptIndex + 1}/$totalScripts)") +
                                 if (scriptNote.isNotEmpty()) "\n$scriptNote" else ""
 
                     appPrefs.edit()
@@ -1426,45 +1428,64 @@ R.id.nav_backup ->
     }
 
     /**
-     * «زبان / Language»: انتخاب فارسی (راست‌به‌چپ) یا English (چپ‌به‌راست).
+     * «زبان / Language»: «زبان پیش‌فرض گوشی» (خودکار)، فارسی (راست‌به‌چپ) یا English (چپ‌به‌راست).
      * با تغییر زبان، برنامه یک بار خودکار دوباره باز می‌شود تا همهٔ بخش‌ها با زبان تازه ساخته شوند؛
      * متن نوشته‌شدهٔ کادر اصلی پیش‌از آن ذخیره می‌شود.
+     * در حالت «پیش‌فرض گوشی»، با عوض شدن زبان گوشی زبان برنامه هم خودکار همگام می‌شود.
      */
     private fun showLanguageDialog() {
 
-        val codes = arrayOf(AppLang.FA, AppLang.EN)
+        val modes = arrayOf(AppLang.SYSTEM, AppLang.FA, AppLang.EN)
+        val sysName = if (AppLang.systemLanguage() == AppLang.EN) "English" else "فارسی"
         val labels = arrayOf(
+            "زبان پیش‌فرض گوشی / Phone default language\n(" + AppLang.t("اکنون: ", "now: ") + sysName + ")",
             "فارسی  (Persian) — راست‌به‌چپ",
             "English (انگلیسی) — Left to right"
         )
-        var checked = codes.indexOf(AppLang.code).coerceAtLeast(0)
+        var checked = modes.indexOf(AppLang.mode).coerceAtLeast(0)
 
         val dialog = AlertDialog.Builder(this)
             .setTitle("زبان / Language")
             .setSingleChoiceItems(labels, checked) { _, which -> checked = which }
             .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
-                val target = codes[checked]
-                if (target == AppLang.code) return@setPositiveButton
+                val target = modes[checked]
+                if (target == AppLang.mode) return@setPositiveButton
 
                 // متن کادر اصلی را پیش از ری‌استارت ذخیره می‌کنیم
-                draftSaveHandler.removeCallbacks(draftSaveRunnable)
-                draftPrefs.edit()
-                    .putString("draft_text", editText.text.toString())
-                    .commit()
+                saveDraftNow()
 
                 if (AppLang.set(this, target)) {
                     Toast.makeText(
                         this,
-                        if (target == AppLang.EN) "Applying English…" else "در حال اعمال زبان فارسی…",
+                        if (AppLang.isEnglish) "Applying English…" else "در حال اعمال زبان فارسی…",
                         Toast.LENGTH_SHORT
                     ).show()
                     AppLang.restartApp(this)
+                } else {
+                    // فقط شیوهٔ انتخاب عوض شده (زبان همان است) ← نیازی به راه‌اندازی مجدد نیست
+                    Toast.makeText(
+                        this,
+                        if (target == AppLang.SYSTEM)
+                            AppLang.t("زبان برنامه با زبان گوشی همگام می‌شود.", "The app language will follow the phone language.")
+                        else
+                            AppLang.t("زبان ذخیره شد.", "Language saved."),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
 
         dialog.show()
+    }
+
+    /** متن کادر اصلی را همین حالا (همگام) ذخیره می‌کند؛ پیش از راه‌اندازی مجدد برنامه. */
+    private fun saveDraftNow() {
+        if (!::editText.isInitialized) return
+        draftSaveHandler.removeCallbacks(draftSaveRunnable)
+        draftPrefs.edit()
+            .putString("draft_text", editText.text.toString())
+            .commit()
     }
 
     /**
@@ -2290,6 +2311,7 @@ R.id.nav_backup ->
     override fun onDestroy() {
 
         fontLoadGeneration++
+        if (!isChangingConfigurations) AppLang.beforeAutoRestart = null
 
         draftSaveHandler.removeCallbacks(
             draftSaveRunnable

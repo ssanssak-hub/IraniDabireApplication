@@ -90,7 +90,7 @@ class WordAdapter(
             textSize = size
             setTextColor(color)
             if (bold) setTypeface(Typeface.DEFAULT_BOLD)
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+            textDirection = com.example.persianfontkeyboard.AppLang.textDirection
         }
 
         /** نگارش دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه. */
@@ -145,7 +145,7 @@ class WordAdapter(
                 termCol.addView(term, LinearLayout.LayoutParams(-2, -2))
                 termCol.addView(iranian, LinearLayout.LayoutParams(-2, -2))
                 val farsi = tv(14f, text, true)
-                val extra = tv(11.5f, secondary)
+                val extra = tv(11.5f, secondary).apply { maxWidth = dp(120) }   // متن انگلیسی بلند ستون معنی را له نکند
                 val meta = tv(10f, secondary)
                 val speaker = speakerView()
                 val hw = hwView()
@@ -289,7 +289,11 @@ class WordAdapter(
                 if (showEnglish && w.english.isNotBlank()) parts.add(w.english)
                 holder.extra.text = parts.joinToString("  ·  ")
                 holder.extra.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
-                val meta = listOf(LanguageCatalog.displayName(w.language), w.script, w.partOfSpeech)
+                val meta = listOf(
+                    LanguageCatalog.displayName(w.language),
+                    com.example.persianfontkeyboard.ScriptNames.label(w.script),
+                    PartsOfSpeech.label(w.partOfSpeech)
+                )
                     .filter { it.isNotBlank() }.joinToString("  ·  ")
                 holder.meta.text = meta
                 holder.meta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE

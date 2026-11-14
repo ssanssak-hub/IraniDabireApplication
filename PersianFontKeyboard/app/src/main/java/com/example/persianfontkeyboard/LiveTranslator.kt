@@ -60,19 +60,22 @@ object LiveTranslator {
     }
 
     fun languageNameOf(script: AncientScript): String = when (script) {
-        AncientScript.OLD_PERSIAN -> "پارسی باستان"
-        AncientScript.AVESTAN -> "اوستایی"
-        AncientScript.INSCR_PARTHIAN -> "پارتی (اشکانی)"
+        AncientScript.OLD_PERSIAN -> AppLang.t("پارسی باستان", "Old Persian")
+        AncientScript.AVESTAN -> AppLang.t("اوستایی", "Avestan")
+        AncientScript.INSCR_PARTHIAN -> AppLang.t("پارتی (اشکانی)", "Parthian (Arsacid)")
         AncientScript.INSCR_PAHLAVI,
         AncientScript.PSALTER_PAHLAVI,
-        AncientScript.BOOK_PAHLAVI -> "پارسی میانه (پهلوی)"
-        AncientScript.MANICHAEAN -> "ایرانی میانهٔ مانوی (پارسی میانه، پارتی یا سغدی)"
-        AncientScript.IMPERIAL_ARAMAIC -> "آرامی"
-        AncientScript.OLD_SOGDIAN -> "سغدی باستان"
-        AncientScript.SOGDIAN -> "سغدی"
-        AncientScript.CHORASMIAN -> "خوارزمی"
-        AncientScript.ELYMAIC -> "الیمایی"
-        AncientScript.IRANI -> "فارسی و زبان‌های ایرانی (با دبیره ایرانی)"
+        AncientScript.BOOK_PAHLAVI -> AppLang.t("پارسی میانه (پهلوی)", "Middle Persian (Pahlavi)")
+        AncientScript.MANICHAEAN -> AppLang.t(
+            "ایرانی میانهٔ مانوی (پارسی میانه، پارتی یا سغدی)",
+            "Manichaean Middle Iranian (Middle Persian, Parthian or Sogdian)"
+        )
+        AncientScript.IMPERIAL_ARAMAIC -> AppLang.t("آرامی", "Aramaic")
+        AncientScript.OLD_SOGDIAN -> AppLang.t("سغدی باستان", "Old Sogdian")
+        AncientScript.SOGDIAN -> AppLang.t("سغدی", "Sogdian")
+        AncientScript.CHORASMIAN -> AppLang.t("خوارزمی", "Khwarezmian")
+        AncientScript.ELYMAIC -> AppLang.t("الیمایی", "Elymaic")
+        AncientScript.IRANI -> AppLang.t("فارسی و زبان‌های ایرانی (با دبیره ایرانی)", "Persian and Iranian languages (in Iranian script)")
     }
 
     /**

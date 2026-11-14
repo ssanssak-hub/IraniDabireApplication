@@ -15,12 +15,14 @@ object DictionaryConnector {
     const val MODE_PHONETIC = 2    // یافته‌ها → آوانگاری دیکشنری، نایافته‌ها → همان متن ورودی
     const val MODE_MIXED = 3       // یافته‌ها → خط باستانی، نایافته‌ها → همان متن ورودی (فونتیک)
 
-    val MODE_TITLES = listOf(
-        "فقط قواعد تبدیل (پیش‌فرض)",
-        "واژه‌نامه: خط باستانی",
-        "واژه‌نامه: فونتیک",
-        "واژه‌نامه: ترکیبی (یافته‌ها خط، بقیه فونتیک)"
-    )
+    /** عنوان حالت‌ها به زبان برنامه (هم‌ترتیب با MODE_*). */
+    val MODE_TITLES: List<String>
+        get() = listOf(
+            com.example.persianfontkeyboard.AppLang.t("فقط قواعد تبدیل (پیش‌فرض)", "Conversion rules only (default)"),
+            com.example.persianfontkeyboard.AppLang.t("واژه‌نامه: خط باستانی", "Dictionary: ancient script"),
+            com.example.persianfontkeyboard.AppLang.t("واژه‌نامه: فونتیک", "Dictionary: phonetic"),
+            com.example.persianfontkeyboard.AppLang.t("واژه‌نامه: ترکیبی (یافته‌ها خط، بقیه فونتیک)", "Dictionary: mixed (found words as script, the rest phonetic)")
+        )
 
     private val PIECES = Regex("\\S+|\\s+")
     private val TRAIL = Regex("^(.*?)([.,;:!?،؛؟»)\\]]*)$")

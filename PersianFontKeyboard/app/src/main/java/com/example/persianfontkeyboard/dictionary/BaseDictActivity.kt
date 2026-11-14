@@ -42,6 +42,9 @@ class ThemedSpinnerAdapter(
         (super.getView(position, convertView, parent) as TextView).apply {
             setTextColor(fg)
             textSize = 13f
+            // متن‌های بلندتر (به‌ویژه در زبان انگلیسی) به‌جای شکستن چیدمان، با «…» کوتاه می‌شوند
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -95,7 +98,7 @@ abstract class BaseDictActivity : AppCompatActivity() {
             ImageButton(this).apply {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setBackgroundResource(android.R.color.transparent)
-                contentDescription = "بازگشت"
+                contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }
             },
             LinearLayout.LayoutParams(dp(34), dp(34))
@@ -107,6 +110,8 @@ abstract class BaseDictActivity : AppCompatActivity() {
                 textSize = 14f
                 setTypeface(Typeface.DEFAULT_BOLD)
                 setPadding(dp(8), 0, dp(8), 0)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -122,19 +127,53 @@ abstract class BaseDictActivity : AppCompatActivity() {
     protected open fun menuTarget(): MenuTarget =
         if (javaClass.name.contains(".handwriting.")) MenuTarget.HANDWRITING else MenuTarget.DICTIONARY
 
+    /** در زبان انگلیسی، دکمه‌های نوار بالا (متن‌های بلند) در یک ردیفِ قابل‌پیمایش زیر نوار می‌نشینند. */
+    private var actionStrip: LinearLayout? = null
+
     /** دکمهٔ متنی در نوار بالا (سمت چپ در حالت راست‌به‌چپ). */
     protected fun addBarAction(text: String, onClick: () -> Unit) {
-        bar.addView(
-            TextView(this).apply {
-                this.text = text
-                setTextColor(color(R.attr.appToolbarText))
-                textSize = 12.5f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                setOnClickListener { onClick() }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
+        val action = TextView(this).apply {
+            this.text = text
+            setTextColor(color(R.attr.appToolbarText))
+            textSize = 12.5f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            maxLines = 1
+            setOnClickListener { onClick() }
+        }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        if (!AppLang.isEnglish) {
+            // فارسی: مثل قبل، دکمه‌ها کنار عنوان در خود نوار
+            bar.addView(action, lp)
+            return
+        }
+
+        // انگلیسی: عنوان جا بماند و دکمه‌ها به هم نریزند
+        val strip = actionStrip ?: LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), dp(4))
+        }.also { row ->
+            actionStrip = row
+            val scroll = android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setBackgroundColor(color(R.attr.appToolbar))
+                addView(row)
+            }
+            root.addView(
+                scroll,
+                root.indexOfChild(bar) + 1,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+        }
+        strip.addView(action, lp)
+    }
+
+    /** ردیف روانِ چک‌باکس/دکمه: وقتی جا نشد (مثلاً متن انگلیسی بلندتر است) به سطر بعد می‌رود. */
+    protected fun flowRow(): WrapLayout = WrapLayout(this).apply {
+        hSpacing = dp(6)
+        vSpacing = 0
     }
 
     protected fun lp(top: Int = 0, weight: Float = 0f): LinearLayout.LayoutParams =
@@ -156,7 +195,7 @@ abstract class BaseDictActivity : AppCompatActivity() {
         this.text = text
         textSize = sp
         setTextColor(if (secondary) color(R.attr.appSecondaryText) else textColor())
-        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+        textDirection = AppLang.textDirection
         setLineSpacing(0f, 1.2f)
         if (bold) setTypeface(Typeface.DEFAULT_BOLD)
         if (center) gravity = Gravity.CENTER_HORIZONTAL
@@ -195,7 +234,7 @@ abstract class BaseDictActivity : AppCompatActivity() {
         setHintTextColor(color(R.attr.appSecondaryText))
         setTextColor(textColor())
         textSize = 14f
-        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+        textDirection = AppLang.textDirection
         gravity = Gravity.START or Gravity.TOP
         background = roundBg(color(R.attr.appSurface), color(R.attr.appSecondaryText), 10)
         setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -205,6 +244,7 @@ abstract class BaseDictActivity : AppCompatActivity() {
         } else {
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine(true)
+            ellipsize = android.text.TextUtils.TruncateAt.END   // راهنمای بلند (hint) از کادر بیرون نزند
         }
     }
 
@@ -217,4 +257,8 @@ abstract class BaseDictActivity : AppCompatActivity() {
 
     protected fun languageLabels(): List<String> =
         LanguageCatalog.all.map { "${it.fa} (${it.en})" }
+
+    /** نام زبان‌ها به زبان برنامه (برای فهرست‌های انتخاب). */
+    protected fun languageNames(): List<String> =
+        LanguageCatalog.all.map { LanguageCatalog.nameOf(it) }
 }

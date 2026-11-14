@@ -52,7 +52,7 @@ object WordEditDialog {
         box.addView(langSpinner)
         box.addView(TextView(act).apply { text = AppLang.t("نوع واژه", "Word type") })
         val posSpinner = Spinner(act).apply {
-            adapter = ArrayAdapter(act, android.R.layout.simple_spinner_dropdown_item, listOf(AppLang.t("— نامشخص —", "— Unknown —")) + PartsOfSpeech.all)
+            adapter = ArrayAdapter(act, android.R.layout.simple_spinner_dropdown_item, listOf(AppLang.t("— نامشخص —", "— Unknown —")) + PartsOfSpeech.labels)
             setSelection(PartsOfSpeech.all.indexOf(w.partOfSpeech) + 1)
         }
         box.addView(posSpinner)

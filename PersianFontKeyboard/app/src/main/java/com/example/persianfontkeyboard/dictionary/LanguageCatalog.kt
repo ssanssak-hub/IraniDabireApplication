@@ -278,17 +278,37 @@ object LanguageCatalog {
         return best
     }
 
-    /** نام نمایشی فارسی؛ اگر در فهرست نبود همان متن. */
+    /** نام نمایشی زبان به زبان برنامه (فارسی یا انگلیسی)؛ اگر در فهرست نبود همان متن. */
     fun displayName(idOrText: String?): String =
-        if (idOrText.isNullOrBlank()) "" else (find(idOrText)?.fa ?: idOrText)
+        if (idOrText.isNullOrBlank()) "" else (find(idOrText)?.let { nameOf(it) } ?: idOrText)
+
+    /** نام یک زبان به زبان برنامه. */
+    fun nameOf(l: Language): String =
+        com.example.persianfontkeyboard.AppLang.t(l.fa, l.en.ifBlank { l.fa })
 
     /** قالب سند: «English - فارسی» (همان که در Firestore ذخیره می‌شود). */
     fun label(id: String): String = byId(id)?.let { "${it.en} - ${it.fa}" } ?: id
 }
 
 object PartsOfSpeech {
+    /** مقدارهای ذخیره‌شده (کلید)؛ همیشه فارسی می‌مانند تا داده‌های قدیمی و جستجو به‌هم نخورند. */
     val all = listOf(
         "اسم", "فعل", "صفت", "ضمیر", "قید", "حرف اضافه", "حرف ربط",
         "عدد", "پیشوند", "پسوند", "حرف ندا", "نام کس", "نام جا", "سایر"
     )
+
+    private val en = mapOf(
+        "اسم" to "Noun", "فعل" to "Verb", "صفت" to "Adjective", "ضمیر" to "Pronoun",
+        "قید" to "Adverb", "حرف اضافه" to "Preposition", "حرف ربط" to "Conjunction",
+        "عدد" to "Numeral", "پیشوند" to "Prefix", "پسوند" to "Suffix",
+        "حرف ندا" to "Interjection", "نام کس" to "Personal name", "نام جا" to "Place name",
+        "سایر" to "Other"
+    )
+
+    /** نام نمایشیِ یک نوع واژه به زبان برنامه. */
+    fun label(pos: String): String =
+        if (com.example.persianfontkeyboard.AppLang.isEnglish) (en[pos] ?: pos) else pos
+
+    /** همهٔ نوع‌ها برای نمایش در فهرست (هم‌ترتیب با [all]). */
+    val labels: List<String> get() = all.map { label(it) }
 }

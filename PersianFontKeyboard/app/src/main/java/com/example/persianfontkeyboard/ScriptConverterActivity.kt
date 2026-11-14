@@ -63,6 +63,9 @@ class ScriptConverterActivity : AppCompatActivity() {
         private const val KEY_BOOK_BUILT_LETTERS = "book_pahlavi_built_letters"
         private const val KEY_BOOK_RULES = "book_pahlavi_apply_rules"
         private const val KEY_BOOK_ALT = "book_pahlavi_alt_letters"
+        // «مخفی‌کردن گزینه‌های دبیره» (دبیرهٔ ایرانی / پهلوی کتابی)؛ هر کدام جدا ذخیره می‌شود
+        private const val KEY_OPTS_HIDDEN_IRANI = "irani_options_hidden"
+        private const val KEY_OPTS_HIDDEN_BOOK = "book_pahlavi_options_hidden"
         private const val KEY_TEXT_SIZE = "converter_text_size_sp"
         private const val KEY_INPUT_APP_FONT = "input_use_app_font"
         private const val KEY_LIVE_ON = "live_translate_on"
@@ -104,6 +107,11 @@ class ScriptConverterActivity : AppCompatActivity() {
     private var bookAlt = false
     private lateinit var bookAltBox: CheckBox
     private lateinit var bookAltHint: TextView
+
+    // «مخفی/آشکارکردن گزینه‌های دبیره»: برای دبیرهٔ ایرانی و پهلوی کتابی (هر کدام جدا به خاطر سپرده می‌شود)
+    private lateinit var optionsToggle: TextView
+    private var iraniOptionsHidden = false
+    private var bookOptionsHidden = false
 
     // اتصال به فرهنگ واژگان: 0 = فقط قواعد، 1..3 = حالت‌های واژه‌نامه
     private var dictMode = 0
@@ -212,7 +220,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         val adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
-            scripts.map { it.title }
+            scripts.map { it.displayTitle }   // نام دبیره به زبان برنامه
         )
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spinner.adapter = adapter
@@ -227,6 +235,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             textSize = 12f
             isChecked = simplifyDiphthongs
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            typeface = Typeface.DEFAULT   // گزینه‌ها با فونت پیش‌فرض گوشی
             visibility = View.GONE
             setOnCheckedChangeListener { _, checked ->
                 simplifyDiphthongs = checked
@@ -245,6 +254,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             textSize = 12f
             isChecked = bookBuiltLetters
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            typeface = Typeface.DEFAULT   // گزینه‌ها با فونت پیش‌فرض گوشی
             visibility = View.GONE
             setOnCheckedChangeListener { _, checked ->
                 bookBuiltLetters = checked
@@ -255,6 +265,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         bookBuiltHint = TextView(this).apply {
             text = AppLang.t("به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود.", "Instead of the merged (homograph) letters, for ی، گ، خ، ژ، ذ، ه، ح، د، ج and ف the constructed letter from the learning table is written.")
             textSize = 10.5f
+            typeface = Typeface.DEFAULT   // توضیح گزینه‌ها با فونت پیش‌فرض گوشی
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
             setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
@@ -274,6 +285,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             textSize = 12f
             isChecked = bookRules
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            typeface = Typeface.DEFAULT   // گزینه‌ها با فونت پیش‌فرض گوشی
             visibility = View.GONE
             setOnCheckedChangeListener { _, checked ->
                 bookRules = checked
@@ -282,8 +294,8 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookRulesHint = TextView(this).apply {
-            // توضیحات با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شوند تا حرف‌های پهلوی با شکل خودشان دیده شوند
-            typeface = baseFace ?: this@ScriptConverterActivity.typeface
+            // توضیحات گزینه‌های پهلوی کتابی با فونت پیش‌فرض گوشی نمایش داده می‌شوند
+            typeface = Typeface.DEFAULT
             text = rulesHintText()
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -305,6 +317,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             textSize = 12f
             isChecked = bookAlt
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
+            typeface = Typeface.DEFAULT   // گزینه‌ها با فونت پیش‌فرض گوشی
             visibility = View.GONE
             setOnCheckedChangeListener { _, checked ->
                 bookAlt = checked
@@ -314,7 +327,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookAltHint = TextView(this).apply {
-            typeface = baseFace ?: this@ScriptConverterActivity.typeface
+            typeface = Typeface.DEFAULT
             text = AppLang.t("به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود.", "Instead of the letter ג, ץ is used; instead of ה, ׳; instead of נ, ף; and instead of ן, ״.")
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -338,6 +351,36 @@ class ScriptConverterActivity : AppCompatActivity() {
         syncPanel.root.visibility = View.GONE
         (simplifyBox.parent as? android.view.ViewGroup)?.let { parent ->
             parent.addView(syncPanel.root, parent.indexOfChild(simplifyBox) + 1)
+        }
+
+        // «مخفی‌کردن / نمایش گزینه‌ها» برای دبیرهٔ ایرانی و پهلوی کتابی (درست زیر انتخاب دبیرهٔ مقصد)
+        iraniOptionsHidden = prefs.getBoolean(KEY_OPTS_HIDDEN_IRANI, false)
+        bookOptionsHidden = prefs.getBoolean(KEY_OPTS_HIDDEN_BOOK, false)
+        optionsToggle = TextView(this).apply {
+            textSize = 12f
+            typeface = Typeface.DEFAULT
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appPrimary))
+            val d = resources.displayMetrics.density
+            setPadding((4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt())
+            textDirection = AppLang.textDirection
+            visibility = View.GONE
+            setOnClickListener {
+                when (currentScript()) {
+                    AncientScript.IRANI -> {
+                        iraniOptionsHidden = !iraniOptionsHidden
+                        prefs.edit().putBoolean(KEY_OPTS_HIDDEN_IRANI, iraniOptionsHidden).apply()
+                    }
+                    AncientScript.BOOK_PAHLAVI -> {
+                        bookOptionsHidden = !bookOptionsHidden
+                        prefs.edit().putBoolean(KEY_OPTS_HIDDEN_BOOK, bookOptionsHidden).apply()
+                    }
+                    else -> return@setOnClickListener
+                }
+                updateOptionsVisibility(currentScript())
+            }
+        }
+        (spinner.parent as? android.view.ViewGroup)?.let { parent ->
+            parent.addView(optionsToggle, parent.indexOfChild(spinner) + 1)
         }
 
         intent.getStringExtra(EXTRA_INITIAL_TEXT)?.let { input.setText(it) }
@@ -547,7 +590,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                         input.text.insert(at, "\n")
                     }
                     override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
-                        appKeyboardInfo.text = AppLang.t("خط: $scriptName (${scriptIndex + 1}/$totalScripts)", "Script: $scriptName (${scriptIndex + 1}/$totalScripts)") +
+                        appKeyboardInfo.text = AppLang.t("خط: $scriptName (${scriptIndex + 1}/$totalScripts)", "Script: ${ScriptNames.block(scriptName)} (${scriptIndex + 1}/$totalScripts)") +
                             appKeyboard.currentScriptNote().let { if (it.isNotEmpty()) "\n$it" else "" }
                     }
                 }
@@ -727,27 +770,7 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private fun updateOutput() {
         val script = currentScript()
-        if (::simplifyBox.isInitialized) {
-            simplifyBox.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
-        }
-        if (::bookBuiltBox.isInitialized) {
-            val show = if (script == AncientScript.BOOK_PAHLAVI) View.VISIBLE else View.GONE
-            bookBuiltBox.visibility = show
-            bookBuiltHint.visibility = show
-        }
-        if (::bookRulesBox.isInitialized) {
-            val show = if (script == AncientScript.BOOK_PAHLAVI) View.VISIBLE else View.GONE
-            bookRulesBox.visibility = show
-            bookRulesHint.visibility = show
-        }
-        if (::bookAltBox.isInitialized) {
-            val show = if (script == AncientScript.BOOK_PAHLAVI) View.VISIBLE else View.GONE
-            bookAltBox.visibility = show
-            bookAltHint.visibility = show
-        }
-        if (::syncPanel.isInitialized) {
-            syncPanel.root.visibility = if (script == AncientScript.IRANI) View.VISIBLE else View.GONE
-        }
+        updateOptionsVisibility(script)
         if (directResult == null && dictMode != DictionaryConnector.MODE_RULES) {
             dictJob?.cancel()
             val text = input.text.toString()
@@ -761,6 +784,46 @@ class ScriptConverterActivity : AppCompatActivity() {
         lastResult = directResult
             ?: withBookRules(script, ScriptConverter.convert(input.text.toString(), script, simplifyDiphthongs, bookBuiltLetters))
         applyOutput(script)
+    }
+
+    /**
+     * گزینه‌های ویژهٔ دبیره را نشان یا پنهان می‌کند:
+     *  ▪ دبیرهٔ ایرانی: «ساده‌سازی مصوت‌های مرکب» و پنل «دبیره ایرانی (سینک)»
+     *  ▪ پهلوی کتابی: حروف ساخته‌شده، قوانین خط، حروف جایگزین (و توضیح هرکدام)
+     * کاربر با لمس «مخفی‌کردن گزینه‌ها» آن‌ها را جمع می‌کند و با «نمایش گزینه‌ها» دوباره می‌آورد؛
+     * پنهان‌بودن فقط ظاهر صفحه را کوتاه می‌کند و تنظیمات روشن/خاموشِ گزینه‌ها همچنان اعمال می‌شود.
+     */
+    private fun updateOptionsVisibility(script: AncientScript) {
+        val isIrani = script == AncientScript.IRANI
+        val isBook = script == AncientScript.BOOK_PAHLAVI
+        val hidden = (isIrani && iraniOptionsHidden) || (isBook && bookOptionsHidden)
+
+        val irani = if (isIrani && !hidden) View.VISIBLE else View.GONE
+        val book = if (isBook && !hidden) View.VISIBLE else View.GONE
+
+        if (::optionsToggle.isInitialized) {
+            optionsToggle.visibility = if (isIrani || isBook) View.VISIBLE else View.GONE
+            val name = script.displayTitle
+            optionsToggle.text = if (hidden) {
+                AppLang.t("▾ نمایش گزینه‌های $name", "▾ Show $name options")
+            } else {
+                AppLang.t("▴ مخفی‌کردن گزینه‌های $name", "▴ Hide $name options")
+            }
+        }
+        if (::simplifyBox.isInitialized) simplifyBox.visibility = irani
+        if (::syncPanel.isInitialized) syncPanel.root.visibility = irani
+        if (::bookBuiltBox.isInitialized) {
+            bookBuiltBox.visibility = book
+            bookBuiltHint.visibility = book
+        }
+        if (::bookRulesBox.isInitialized) {
+            bookRulesBox.visibility = book
+            bookRulesHint.visibility = book
+        }
+        if (::bookAltBox.isInitialized) {
+            bookAltBox.visibility = book
+            bookAltHint.visibility = book
+        }
     }
 
     /** متن توضیح گزینهٔ «اعمال قوانین خط پهلوی کتابی»؛ با روشن بودن حروف جایگزین، به‌جای ה حرف ׳ افزوده می‌شود. */
@@ -1114,7 +1177,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                 AppLang.t("(این دبیره یونی‌کد اختصاصی ندارد؛ بر پایهٔ دبیرهٔ مقصد و دیکشنری‌های برنامه)", "(this script has no dedicated Unicode; based on the target script and the app's dictionaries)")
             else -> AppLang.t("(بر پایهٔ دبیرهٔ مقصد انتخاب‌شده)", "(based on the chosen target script)")
         }
-        v.info.text = AppLang.t("خط: ${d.script.title} $how\nزبان: ${d.languageName}", "Script: ${d.script.title} $how\nLanguage: ${d.languageName}")
+        v.info.text = AppLang.t("خط: ${d.script.displayTitle} $how\nزبان: ${d.languageName}", "Script: ${d.script.displayTitle} $how\nLanguage: ${d.languageName}")
         v.fa.text = r.persian
         v.en.text = r.english
         showHandwritingUnderTranslation(v)
@@ -1230,7 +1293,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(title(AppLang.t("متن دبیره (${script.title})", "Script text (${script.title})")))
+        root.addView(title(AppLang.t("متن دبیره (${script.displayTitle})", "Script text (${script.displayTitle})")))
         val src = EditText(this).apply {
             typeface = glyphFace
             textSize = 20f

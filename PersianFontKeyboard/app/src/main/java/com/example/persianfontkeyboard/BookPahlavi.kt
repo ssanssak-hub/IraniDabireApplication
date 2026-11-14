@@ -26,7 +26,11 @@ object BookPahlavi {
     private const val PDF = '\u202C'
 
     /** یادداشت زیر نام خط در کیبورد. */
-    const val NOTE = "دبیره پهلوی با دو نوع فونت نمایش داده می‌شود و دستورمند نیست."
+    val NOTE: String
+        get() = AppLang.t(
+            "دبیره پهلوی با دو نوع فونت نمایش داده می‌شود و دستورمند نیست.",
+            "Pahlavi script is shown with two kinds of font and is not rule-based."
+        )
 
     /** واژه‌ای که به ח (U+05D7)، ה (U+05D4) یا ׳ (U+05F3) ختم شده و پس از آن فاصله آمده است. */
     private val FINAL_LETTER_RULE = Regex("([\u05D7\u05D4\u05F3])(?= )")
