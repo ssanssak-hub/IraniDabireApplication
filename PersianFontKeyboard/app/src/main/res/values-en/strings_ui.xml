@@ -41,7 +41,7 @@
     <string name="main_btn_clear">Clear</string>
     <string name="main_btn_search">Search in text</string>
     <string name="activity_main_text">Font size:</string>
-    <string name="main_text_display">Your text will appear in the default font...</string>
+    <string name="main_text_display">𝐘𝐨𝐮𝐫 𝐭𝐞𝐱𝐭 𝐰𝐢𝐥𝐥 𝐚𝐩𝐩𝐞𝐚𝐫 𝐢𝐧 𝐭𝐡𝐞 𝐝𝐞𝐟𝐚𝐮𝐥𝐭 𝐟𝐨𝐧𝐭...</string>
     <string name="main_script_label">Reading font...</string>
     <string name="main_btn_toggle_app_keyboard">Close app keyboard</string>
     <string name="main_btn_system_keyboard">Use phone keyboard</string>
