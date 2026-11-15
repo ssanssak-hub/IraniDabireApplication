@@ -274,6 +274,7 @@ object FreeDesignPens3DMore {
     }
 
     private fun drawTube(canvas: Canvas, pts: List<StrokePoint>, mode: Int, c1: Int, c2: Int, size: Float, a: Int, t: Float, live: Boolean) {
+        if (FreeDesignAnimMesh.draw(canvas, pts, FreeDesignAnimMesh.F_MORE_TUBE, mode, c1, c2, size, a, t, live)) return
         val path = FreeDesignPens.smoothPath(pts)
         val twoPi = 2f * PI.toFloat()
         when (mode) {
@@ -375,6 +376,7 @@ object FreeDesignPens3DMore {
 
     // ---- فنرها
     private fun drawCoil(canvas: Canvas, pts: List<StrokePoint>, v: Int, c1: Int, c2: Int, size: Float, a: Int, t: Float, live: Boolean) {
+        if (FreeDesignAnimMesh.draw(canvas, pts, FreeDesignAnimMesh.F_MORE_COIL, v, c1, c2, size, a, t, live)) return
         val cols: IntArray = when (v) {
             0 -> intArrayOf(c1, c2)
             5 -> intArrayOf(c1, c2, hueShift(c1, 240f))

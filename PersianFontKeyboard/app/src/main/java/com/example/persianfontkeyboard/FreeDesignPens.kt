@@ -1084,7 +1084,7 @@ object FreeDesignPens {
         // با ماتریس چرخش نمی‌چرخانند (برخلاف قلم‌های ثابت)؛ پس مسیر را اینجا، پیش از تکه‌تکه شدن برای
         // گرادیان/پالت، دور مرکز ضربه می‌چرخانیم. مش‌های داخل قلم هم همزمان با Mini3D.userRot می‌چرخند.
         val ur = Mini3D.userRot.get()
-        val src = if (ur != null && ur.size >= 9 && FreeDesign3DRotate.isAnimated3D(pen))
+        val src = if (ur != null && ur.size >= 9 && FreeDesign3DRotate.isAnimated3D(pen) && !FreeDesignAnimMesh.handles(pen.id))
             FreeDesign3DRotate.projectPoints(points, ur, cx, cy) else points
         val prevCenter = Mini3D.rotCenter.get()
         Mini3D.rotCenter.set(floatArrayOf(cx, cy))

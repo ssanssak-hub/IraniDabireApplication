@@ -222,6 +222,7 @@ object FreeDesignPens3DElite {
     }
 
     private fun drawTube(canvas: Canvas, pts: List<StrokePoint>, v: Int, c1: Int, c2: Int, size: Float, a: Int, t: Float, live: Boolean) {
+        if (FreeDesignAnimMesh.draw(canvas, pts, FreeDesignAnimMesh.F_ELITE_TUBE, v, c1, c2, size, a, t, live)) return
         val path = FreeDesignPens.smoothPath(pts)
         val w = size * 1.5f
         val ph = if (live) t else 0f

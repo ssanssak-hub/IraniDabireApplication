@@ -477,6 +477,12 @@ object FreeDesignPens3D {
         val pi = PI.toFloat()
         val twoPi = 2f * pi
 
+        // لوله، کروم و فنر: مش واقعی (چرخش سه‌بعدی)؛ اگر نشد همان رسم دوبعدیِ قدیمی ادامه می‌یابد
+        if (kind == PenKind.P3D_TUBE || kind == PenKind.P3D_CHROME || kind == PenKind.P3D_SPRING) {
+            val ov = if (kind == PenKind.P3D_TUBE) 0 else if (kind == PenKind.P3D_CHROME) 1 else 2
+            if (FreeDesignAnimMesh.draw(canvas, pts, FreeDesignAnimMesh.F_OLD, ov, color, color, size, a, t, live)) return
+        }
+
         fun dot() {
             val r = size * 0.6f
             val p = Paint(Paint.ANTI_ALIAS_FLAG)

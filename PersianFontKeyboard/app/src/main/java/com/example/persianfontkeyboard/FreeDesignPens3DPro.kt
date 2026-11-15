@@ -252,6 +252,7 @@ object FreeDesignPens3DPro {
     }
 
     private fun drawTube(canvas: Canvas, pts: List<StrokePoint>, v: Int, c1: Int, c2: Int, size: Float, a: Int, t: Float, live: Boolean) {
+        if (FreeDesignAnimMesh.draw(canvas, pts, FreeDesignAnimMesh.F_PRO_TUBE, v, c1, c2, size, a, t, live)) return
         val path = FreeDesignPens.smoothPath(pts)
         val w = size * 1.5f
         val ph = if (live) t else 0f
@@ -344,6 +345,7 @@ object FreeDesignPens3DPro {
 
     // ---- فنرها
     private fun drawCoil(canvas: Canvas, pts: List<StrokePoint>, v: Int, c1: Int, c2: Int, size: Float, a: Int, t: Float, live: Boolean) {
+        if (FreeDesignAnimMesh.draw(canvas, pts, FreeDesignAnimMesh.F_PRO_COIL, v, c1, c2, size, a, t, live)) return
         val strands = if (v == 2 || v == 5) 2 else 1
         val rad = size * (if (v == 1) 1.1f else if (v == 3) 0.75f else 0.9f)
         val pitch = size * (if (v == 1) 2.4f else if (v == 3) 1.2f else if (v == 4) 1.6f else 1.8f)
