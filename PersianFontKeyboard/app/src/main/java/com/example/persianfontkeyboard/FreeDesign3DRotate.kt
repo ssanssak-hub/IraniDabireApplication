@@ -8,7 +8,13 @@ import kotlin.math.sqrt
 /**
  * چرخش دستیِ قلم‌های سه‌بعدی با لمس (در هر جهت، ۳۶۰ درجه).
  * چرخش هر ضربه یک ماتریس ۳×۳ است (ردیف‌به‌ردیف) که بعد از چرخش خودِ قلم روی مش اعمال می‌شود
- * ([Mini3D.userRot])؛ پس برای هر قلمی که با Mini3D کشیده شود، چه متحرک و چه ثابت، کار می‌کند.
+ * ([Mini3D.userRot]).
+ *
+ * قلم‌های سه‌بعدیِ «ثابت» (3d_*) جای قطعه‌ها را خودشان دور مرکز ضربه می‌چرخانند، ولی قلم‌های سه‌بعدیِ
+ * «متحرک» (anim_3d_*) بیشترشان فقط با ترفند دوبعدی (مسیر و گرادیان) کشیده می‌شوند و فقط مش‌های تکی‌شان
+ * از [Mini3D.userRot] می‌گیرند؛ پس جای قطعه‌ها هرگز نمی‌چرخید و چرخش لمسی عملاً اثری نداشت.
+ * راه‌حل: مسیر ضربه‌های متحرک پیش از رسم با همین ماتریس دور مرکز ضربه چرخانده می‌شود ([projectPoints])،
+ * و مش‌های داخل قلم هم همزمان با [Mini3D.userRot] می‌چرخند؛ در نتیجه کل ضربه مثل یک جسم صلب می‌چرخد.
  */
 object FreeDesign3DRotate {
 
@@ -63,6 +69,42 @@ object FreeDesign3DRotate {
 
     /** چرخش ورق (نه مش): فقط برای ضربه‌ای که سه‌بعدی‌سازی دارد و قلمش مش سه‌بعدیِ خودش را ندارد. */
     fun usesSheet(s: DesignStroke): Boolean = s.relief != null && !is3D(FreeDesignPens.byId(s.penId))
+
+    /** قلم سه‌بعدیِ متحرک (شناسه‌ها همه با anim_3d_ شروع می‌شوند: قدیمی، More، Pro، Elite، Ultra، Nature). */
+    fun isAnimated3D(pen: DesignPen): Boolean = pen.id.startsWith("anim_3d_")
+
+    /** مرکز جعبهٔ دور نقطه‌ها؛ همان مرکزی که قلم‌های ثابت ([Mini3D.rotCenter]) دورش می‌چرخند. */
+    fun centerOf(pts: List<StrokePoint>): FloatArray {
+        var x0 = Float.MAX_VALUE
+        var y0 = Float.MAX_VALUE
+        var x1 = -Float.MAX_VALUE
+        var y1 = -Float.MAX_VALUE
+        for (p in pts) {
+            if (p.x < x0) x0 = p.x
+            if (p.x > x1) x1 = p.x
+            if (p.y < y0) y0 = p.y
+            if (p.y > y1) y1 = p.y
+        }
+        return floatArrayOf((x0 + x1) / 2f, (y0 + y1) / 2f)
+    }
+
+    /**
+     * نقطه‌های ضربه را با ماتریس چرخش [rot] دور ([cx]، [cy]) به صفحه می‌افکند (همان فرمول
+     * `FreeDesignTube3D.projected` و `FreeDesignPens3DStatic.render`: محور Y بوم وارونه است).
+     * فشار و زمان هر نقطه دست‌نخورده می‌ماند.
+     */
+    fun projectPoints(pts: List<StrokePoint>, rot: FloatArray, cx: Float, cy: Float): List<StrokePoint> {
+        if (rot.size < 9 || pts.isEmpty()) return pts
+        val out = ArrayList<StrokePoint>(pts.size)
+        for (p in pts) {
+            val vx = p.x - cx
+            val vy = -(p.y - cy)
+            val fx = rot[0] * vx + rot[1] * vy
+            val fy = rot[3] * vx + rot[4] * vy
+            out.add(p.copy(x = cx + fx, y = cy - fy))
+        }
+        return out
+    }
 
     fun toJson(m: FloatArray): JSONArray = JSONArray().also { a -> m.forEach { a.put(it.toDouble()) } }
 

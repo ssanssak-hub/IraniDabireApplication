@@ -1078,10 +1078,18 @@ object FreeDesignPens {
             if (p.y < y0) y0 = p.y
             if (p.y > y1) y1 = p.y
         }
+        val cx = (x0 + x1) / 2f
+        val cy = (y0 + y1) / 2f
+        // قلم‌های سه‌بعدیِ متحرک (anim_3d_*) بیشترشان مسیر را دوبعدی می‌کشند و خودشان جای قطعه‌ها را
+        // با ماتریس چرخش نمی‌چرخانند (برخلاف قلم‌های ثابت)؛ پس مسیر را اینجا، پیش از تکه‌تکه شدن برای
+        // گرادیان/پالت، دور مرکز ضربه می‌چرخانیم. مش‌های داخل قلم هم همزمان با Mini3D.userRot می‌چرخند.
+        val ur = Mini3D.userRot.get()
+        val src = if (ur != null && ur.size >= 9 && FreeDesign3DRotate.isAnimated3D(pen))
+            FreeDesign3DRotate.projectPoints(points, ur, cx, cy) else points
         val prevCenter = Mini3D.rotCenter.get()
-        Mini3D.rotCenter.set(floatArrayOf((x0 + x1) / 2f, (y0 + y1) / 2f))
+        Mini3D.rotCenter.set(floatArrayOf(cx, cy))
         try {
-            drawStyledImpl(canvas, points, pen, baseStyle, size, alpha, rng)
+            drawStyledImpl(canvas, src, pen, baseStyle, size, alpha, rng)
         } finally {
             Mini3D.rotCenter.set(prevCenter)
         }

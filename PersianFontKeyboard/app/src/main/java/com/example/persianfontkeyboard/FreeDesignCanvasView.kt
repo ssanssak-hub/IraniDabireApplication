@@ -2264,9 +2264,20 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         for (s in strokes.asReversed()) {
             if (!isLayerVisible(s.layerId) || isLayerLocked(s.layerId)) continue
             if (!FreeDesign3DRotate.canRotate(s)) continue
-            if (distToPolyline(s.points, x, y) <= max(s.size * 1.4f, tolMin)) return s
+            if (distToPolyline(hitPoints(s), x, y) <= max(s.size * 1.4f, tolMin)) return s
         }
         return null
+    }
+
+    /**
+     * جای دیدنیِ ضربه برای تشخیص لمس: قلم سه‌بعدیِ متحرکِ چرخیده روی صفحه جابه‌جا می‌شود
+     * (مسیرش در رسم دور مرکز ضربه می‌چرخد)، پس لمس باید با همان مسیرِ چرخیده سنجیده شود.
+     */
+    private fun hitPoints(s: DesignStroke): List<StrokePoint> {
+        val rot = s.rot3d ?: return s.points
+        if (s.points.isEmpty() || !FreeDesign3DRotate.isAnimated3D(FreeDesignPens.byId(s.penId))) return s.points
+        val c = FreeDesign3DRotate.centerOf(s.points)
+        return FreeDesign3DRotate.projectPoints(s.points, rot, c[0], c[1])
     }
 
     /** نزدیک‌ترین شکل سه‌بعدی زیر انگشت (از رو به زیر)؛ شکل تخت چرخش‌پذیر نیست. */
