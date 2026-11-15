@@ -64,6 +64,7 @@ class WordSearchActivity : BaseDictActivity() {
     private var scriptNames: List<String> = listOf("")
     private val repo by lazy { DictionaryRepository.get(this) }
     private val audioHelper by lazy { AudioHelper(this) }
+    private val stt = SttDialog(this)
     private lateinit var playAllBtn: Button
     private var pendingStart: (() -> Unit)? = null
 
@@ -98,6 +99,7 @@ class WordSearchActivity : BaseDictActivity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         addBarAction(AppLang.t("موتور گفتار", "Speech engine")) { startActivity(Intent(this, SpeechEngineActivity::class.java)) }
+        addBarAction(AppLang.t("صدا به متن", "Speech to text")) { startActivity(Intent(this, SttEngineActivity::class.java)) }
         addBarAction(AppLang.t("ترجمه AR", "AR translation")) { startActivity(Intent(this, ArTranslateActivity::class.java)) }
         addBarAction(AppLang.t("عکس کتیبه", "Inscription photo")) {
             startActivity(
@@ -125,7 +127,17 @@ class WordSearchActivity : BaseDictActivity() {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setText(vm.query)
         }
-        content.addView(searchBox, lp())
+        // دکمهٔ میکروفون: واژه را بگویید تا متنش در کادر جستجو نوشته شود (موتور تبدیل صدا به متن)
+        val micBtn = button("🎤", filled = false) {
+            stt.show(languageId = vm.language.ifBlank { null }, scriptKey = SttScripts.LATIN, dictId = vm.dictId.ifBlank { null }) { pick ->
+                searchBox.setText(pick.searchText)
+                searchBox.setSelection(searchBox.text.length)
+            }
+        }
+        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        searchRow.addView(searchBox, LinearLayout.LayoutParams(0, -2, 1f))
+        searchRow.addView(micBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        content.addView(searchRow, lp())
         val chipScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         chipScroll.addView(chipRow)

@@ -239,6 +239,7 @@
     <string name="label_batch_record_activity">Batch audio recording</string>
     <string name="label_dictionary_merge_activity">Merge and duplicate words</string>
     <string name="label_speech_engine_activity">Speech engine</string>
+    <string name="label_stt_engine_activity">Speech-to-text engine</string>
     <string name="label_dictionary_qr_activity">QR and direct link</string>
     <string name="label_privacy_policy_activity">Privacy policy</string>
     <string name="label_dictionary_word_widget">Word of the day (Dictionary)</string>

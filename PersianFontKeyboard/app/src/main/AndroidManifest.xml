@@ -36,6 +36,9 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <application
@@ -499,6 +502,11 @@
             android:name=".dictionary.SpeechEngineActivity"
             android:exported="false"
             android:label="@string/label_speech_engine_activity" />
+
+        <activity
+            android:name=".dictionary.SttEngineActivity"
+            android:exported="false"
+            android:label="@string/label_stt_engine_activity" />
 
         <activity
             android:name=".dictionary.DictionaryQrActivity"

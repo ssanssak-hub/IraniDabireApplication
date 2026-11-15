@@ -66,6 +66,7 @@ class StudyActivity : BaseDictActivity() {
         fun isListening(m: Int) = m == MODE_LISTEN_MEANING || m == MODE_LISTEN_WORD
     }
     private val audio by lazy { AudioHelper(this) }
+    private val stt = SttDialog(this)
 
     override fun screenTitle(): String = AppLang.t("تمرین و یادگیری", "Practice and learning")
 
@@ -398,6 +399,13 @@ class StudyActivity : BaseDictActivity() {
         area.addView(label(metaOf(w), 11f, secondary = true, center = true), lp(4))
         val box: EditText = input(AppLang.t("آوانگاری (لاتین)", "Transcription (Latin)"))
         area.addView(box, lp(14))
+        // ورودی صوتی: آوانگاری را بگویید تا نوشته شود (موتور تبدیل صدا به متن)
+        area.addView(button(AppLang.t("🎤 گفتن آوانگاری", "🎤 Say the transcription"), filled = false) {
+            stt.show(languageId = w.language.ifBlank { null }, scriptKey = SttScripts.LATIN) { pick ->
+                box.setText(pick.text)
+                box.setSelection(box.text.length)
+            }
+        }, lp(6))
         val feedback = label("", 13f, bold = true, center = true)
         lateinit var check: Button
         check = button(AppLang.t("بررسی", "Check")) {

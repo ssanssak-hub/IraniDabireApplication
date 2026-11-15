@@ -168,6 +168,9 @@ class SpeechEngineActivity : BaseDictActivity() {
         // ابزارهای سیستم
         content.addView(button(AppLang.t("تنظیمات موتور گفتار سیستم (دانلود صدا و زبان)", "System speech engine settings (download voices and languages)"), filled = false) { openSystemTts() }, lp(14))
         content.addView(button(AppLang.t("نصب / به‌روزرسانی داده‌های صدا", "Install / update voice data"), filled = false) { installVoiceData() }, lp(4))
+        content.addView(button(AppLang.t("🎤 موتور تبدیل صدا به متن", "🎤 Speech-to-text engine"), filled = false) {
+            startActivity(Intent(this, SttEngineActivity::class.java))
+        }, lp(4))
         content.addView(button(AppLang.t("بازنشانی همهٔ تنظیمات", "Reset all settings"), filled = false) {
             SpeechSettings.reset(this)
             toast(AppLang.t("تنظیمات به پیش‌فرض برگشت.", "Settings went back to default."))

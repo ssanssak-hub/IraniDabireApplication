@@ -118,6 +118,7 @@ class AddEditWordActivity : BaseDictActivity() {
     private lateinit var recordBtn: Button
     private val recorder by lazy { VoiceRecorder(this) }
     private val audio by lazy { AudioHelper(this) }
+    private val stt = SttDialog(this)
     private var newVoiceFile: File? = null
     private var removeVoice = false
     private val ticker = Handler(Looper.getMainLooper())
@@ -251,6 +252,7 @@ class AddEditWordActivity : BaseDictActivity() {
         field(AppLang.t("ذخیره در دیکشنری", "Save in the dictionary"), dictSpinner, 10)
         field(AppLang.t("زبان *", "Language *"), langSpinner)
         field(AppLang.t("واژه *", "Word *"), termBox)
+        content.addView(button(AppLang.t("🎤 گفتن واژه (تبدیل صدا به متن)", "🎤 Say the word (speech to text)"), filled = false) { speakIntoFields(term = true) }, lp(4))
 
         val scriptRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         scriptRow.addView(button(AppLang.t("انتخاب دبیره", "Choose script"), filled = false) { pickScript() }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -271,6 +273,7 @@ class AddEditWordActivity : BaseDictActivity() {
         field(AppLang.t("ترجمهٔ فارسی *", "Persian translation *"), farsiBox)
         field(AppLang.t("دبیره (خط) *", "Script *"), scriptBox)
         field(AppLang.t("آوانگاری", "Transcription"), phoneticBox)
+        content.addView(button(AppLang.t("🎤 گفتن آوانگاری", "🎤 Say the transcription"), filled = false) { speakIntoFields(term = false) }, lp(4))
         field(AppLang.t("نگارش با دبیرهٔ ایرانی", "Writing in Iranian script"), iranianBox)
         content.addView(button(AppLang.t("کپی از آوانگاری", "Copy from transcription"), filled = false) { iranianBox.setText(phoneticBox.text) }, lp(4))
         content.addView(showIranianCheck, lp(2))
@@ -364,6 +367,11 @@ class AddEditWordActivity : BaseDictActivity() {
         voiceRow2.addView(button(AppLang.t("▶ پخش", "▶ Play"), filled = false) { playVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
         voiceRow2.addView(button(AppLang.t("🗑 حذف صدای دستی", "🗑 Remove manual audio"), filled = false) { deleteVoice() }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(voiceRow2, lp(0))
+        content.addView(button(AppLang.t("🎤 نوشتن واژه از روی این صدا (تبدیل صدا به متن)", "🎤 Write the word from this audio (speech to text)"), filled = false) {
+            val f = currentVoiceFile()
+            if (f == null) toast(AppLang.t("اول صدایی ضبط یا انتخاب کنید.", "First record or choose some audio."))
+            else speakIntoFields(term = true, clip = f)
+        }, lp(0))
         content.addView(button(AppLang.t("🗣 ساخت صدا با موتور گفتار (از آوانگاری)", "🗣 Create audio with the speech engine (from the transcription)"), filled = false) { makeMachineVoice() }, lp(0))
         content.addView(
             label(
@@ -501,6 +509,24 @@ class AddEditWordActivity : BaseDictActivity() {
         rebuildCustom()
         updateVoiceStatus()
         loadScriptChoices()
+    }
+
+    /**
+     * ورودی صوتی: واژه را می‌گویید (یا از صدای ضبط‌شده خوانده می‌شود) و متن آن در کادر واژه یا آوانگاری می‌نشیند.
+     * زبان از زبان انتخاب‌شدهٔ فرم و خط از دبیرهٔ انتخاب‌شده می‌آید.
+     */
+    private fun speakIntoFields(term: Boolean, clip: File? = null) {
+        val langId = LanguageCatalog.all.getOrNull(langSpinner.selectedItemPosition)?.id
+        val key = if (term) (selectedScript?.name ?: SttScripts.AUTO) else SttScripts.LATIN
+        stt.show(languageId = langId, scriptKey = key, preClip = clip) { pick ->
+            if (term) {
+                termBox.setText(pick.text)
+                val ph = pick.word?.phonetic.orEmpty().ifBlank { if (com.example.persianfontkeyboard.handwriting.WordForms.hasLatin(pick.text)) pick.text else "" }
+                if (phoneticBox.text.isNullOrBlank() && ph.isNotBlank()) phoneticBox.setText(ph)
+            } else {
+                phoneticBox.setText(pick.text)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ صدای دستی

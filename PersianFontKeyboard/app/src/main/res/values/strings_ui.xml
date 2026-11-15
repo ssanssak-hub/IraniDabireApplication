@@ -239,6 +239,7 @@
     <string name="label_batch_record_activity">ضبط گروهی صدا</string>
     <string name="label_dictionary_merge_activity">ادغام و واژه‌های تکراری</string>
     <string name="label_speech_engine_activity">موتور گفتار</string>
+    <string name="label_stt_engine_activity">موتور تبدیل صدا به متن</string>
     <string name="label_dictionary_qr_activity">QR و لینک مستقیم</string>
     <string name="label_privacy_policy_activity">سیاست حریم خصوصی</string>
     <string name="label_dictionary_word_widget">واژهٔ روز (فرهنگ واژگان)</string>

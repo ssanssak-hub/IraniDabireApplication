@@ -44,6 +44,20 @@ object AiTranslateClient {
         return call(body)
     }
 
+    /**
+     * گفتار (صدای کوتاه، حداکثر حدود ۱٫۵ مگابایت) را با هوش مصنوعی به متن برمی‌گرداند؛ متن در AiResult.text است.
+     * سرور باید حالت «audio» را پشتیبانی کند (راهنما: docs/STT_AI_SERVER.md).
+     */
+    suspend fun transcribeAudio(audio: ByteArray, mime: String, language: String): AiResult {
+        val body = JSONObject()
+            .put("mode", "audio")
+            .put("audio", Base64.encodeToString(audio, Base64.NO_WRAP))
+            .put("mime", mime)
+            .put("language", language)
+            .put("target", "fa")
+        return call(body)
+    }
+
     private suspend fun call(body: JSONObject): AiResult = withContext(Dispatchers.IO) {
         if (!AppFeatures.aiEnabled()) throw IllegalStateException(AppLang.t("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.", "The AI has been temporarily turned off by the app admin."))
         val user = AuthRepository.currentUser()

@@ -34,6 +34,7 @@ class WordDetailActivity : BaseDictActivity() {
     private lateinit var repo: DictionaryRepository
     private var wordId = ""
     private val audio by lazy { AudioHelper(this) }
+    private val stt = SttDialog(this)
     private var autoPlayed = false
     private var revealIranian = false
 
@@ -227,6 +228,21 @@ class WordDetailActivity : BaseDictActivity() {
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
             content.addView(row, lp(if (hasVoice) 2 else 12))
+        }
+        if (hasVoice || w.phonetic.isNotBlank() || w.farsi.isNotBlank()) {
+            // تمرین تلفظ: تلفظ خودتان را با تلفظ واژه (صدای ضبط‌شده یا ماشینی) بسنجید
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(
+                button(AppLang.t("🎤 تلفظ خودم را بسنجم", "🎤 Check my pronunciation"), filled = false) { stt.show(practiceWord = w) },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            row.addView(
+                button(AppLang.t("⚙ تبدیل صدا به متن", "⚙ Speech to text"), filled = false) {
+                    startActivity(Intent(this, SttEngineActivity::class.java))
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+            content.addView(row, lp(2))
         }
         if (!autoPlayed && SpeechSettings.autoPlay(this) && (hasVoice || w.phonetic.isNotBlank() || w.farsi.isNotBlank())) {
             autoPlayed = true

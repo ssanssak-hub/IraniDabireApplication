@@ -75,6 +75,9 @@ class VoiceRecorder(private val ctx: Context) {
         return f
     }
 
+    /** بلندی صدا از آخرین پرسش (۰ تا ۳۲۷۶۷)؛ برای نمایشگر سطح صدا و پایان خودکار ضبط. */
+    fun level(): Int = try { rec?.maxAmplitude ?: 0 } catch (_: Exception) { 0 }
+
     /** ضبط جاری را بدون ذخیره رها می‌کند. */
     fun cancel() {
         val r = rec ?: return
