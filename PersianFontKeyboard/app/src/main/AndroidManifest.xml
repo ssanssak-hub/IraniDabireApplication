@@ -69,7 +69,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- سامانه چاپگری (چاپ تک‌بعدی، دوبعدی و سه‌بعدی) -->
+        <!-- سامانه چاپگری (چاپ تک‌بعدی، دوبعدی، سه‌بعدی و برش لیزری) -->
         <activity
             android:name=".print.PrintSystemActivity"
             android:exported="true"
@@ -94,6 +94,12 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <!-- فایل برداری SVG ← برش / حکاکی لیزری -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/svg+xml" />
             </intent-filter>
         </activity>
 

@@ -35,6 +35,11 @@ object PrintHelper {
     const val EXTRA_TITLE = "print_title"
     const val EXTRA_KIND = "print_kind"
     const val EXTRA_MODEL = "print_model_path"
+    const val EXTRA_LASER_IMAGE = "print_laser_image"
+    const val EXTRA_LASER_PDF = "print_laser_pdf"
+    const val EXTRA_LASER_FILE = "print_laser_file"
+    const val EXTRA_LASER_MODEL = "print_laser_model"
+    const val EXTRA_LASER_TEXT = "print_laser_text"
 
     // ---------------- ساخت ویژگی‌های چاپ ----------------
 
@@ -259,12 +264,50 @@ object PrintHelper {
         activity.startActivity(i)
     }
 
-    /** هنگام زدن آیکون چاپ: «چاپ سریع» یا «تنظیمات پیشرفته». */
-    fun showPrintChoice(activity: Activity, title: String, quick: () -> Unit, advanced: () -> Unit) {
+    /**
+     * باز کردن سامانه روی تب «لیزر» (برش و حکاکی لیزری با G-code).
+     * فقط یکی از ورودی‌ها را بدهید: عکس، PDF، فایل برداری/G-code (SVG، DXF، gcode)، مدل سه‌بعدی یا متن.
+     */
+    fun openLaser(activity: Activity, image: Uri? = null, pdf: Uri? = null, file: Uri? = null, model: File? = null, text: String? = null) {
+        val i = Intent(activity, PrintSystemActivity::class.java)
+        if (image != null) i.putExtra(EXTRA_LASER_IMAGE, image.toString())
+        if (pdf != null) i.putExtra(EXTRA_LASER_PDF, pdf.toString())
+        if (file != null) i.putExtra(EXTRA_LASER_FILE, file.toString())
+        if (model != null) i.putExtra(EXTRA_LASER_MODEL, model.absolutePath)
+        if (text != null) i.putExtra(EXTRA_LASER_TEXT, text)
+        activity.startActivity(i)
+    }
+
+    /** نوع فایل را از پسوند تشخیص می‌دهد و در تب لیزر باز می‌کند. */
+    fun openLaserFile(activity: Activity, file: File) {
+        val n = file.name.lowercase(Locale.US)
+        val u = Uri.fromFile(file)
+        when {
+            n.endsWith(".pdf") -> openLaser(activity, pdf = u)
+            n.endsWith(".svg") || n.endsWith(".dxf") || n.endsWith(".gcode") || n.endsWith(".nc") || n.endsWith(".ngc") -> openLaser(activity, file = u)
+            n.endsWith(".stl") || n.endsWith(".obj") -> openLaser(activity, model = file)
+            n.endsWith(".txt") -> openLaser(activity, text = try { file.readText() } catch (_: Exception) { "" })
+            else -> openLaser(activity, image = u)
+        }
+    }
+
+    /**
+     * هنگام زدن آیکون چاپ: «چاپ سریع»، «تنظیمات پیشرفته» و (اگر [laser] داده شود) «برش / حکاکی لیزری».
+     * [advanced] آخرین پارامتر است تا فراخوانی‌های قبلی با لامبدای انتهایی همچنان کار کنند.
+     */
+    fun showPrintChoice(activity: Activity, title: String, quick: () -> Unit, laser: (() -> Unit)? = null, advanced: () -> Unit) {
+        val items = ArrayList<String>()
+        items.add(AppLang.t("چاپ سریع (با تنظیمات ذخیره‌شده)", "Quick print (with saved settings)"))
+        items.add(AppLang.t("تنظیمات پیشرفتهٔ چاپ (سامانه چاپگری)", "Advanced print settings (printing system)"))
+        if (laser != null) items.add(AppLang.t("برش / حکاکی لیزری (CNC، G-code)", "Laser cutting / engraving (CNC, G-code)"))
         AlertDialog.Builder(activity)
             .setTitle(AppLang.t("چاپ «$title»", "Print “$title”"))
-            .setItems(arrayOf(AppLang.t("چاپ سریع (با تنظیمات ذخیره‌شده)", "Quick print (with saved settings)"), AppLang.t("تنظیمات پیشرفتهٔ چاپ (سامانه چاپگری)", "Advanced print settings (printing system)"))) { _, which ->
-                if (which == 0) quick() else advanced()
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> quick()
+                    1 -> advanced()
+                    else -> laser?.invoke()
+                }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
@@ -284,7 +327,7 @@ object PrintHelper {
             }
             return
         }
-        showPrintChoice(activity, title, { printFile(activity, file, title) }) {
+        showPrintChoice(activity, title, { printFile(activity, file, title) }, { openLaserFile(activity, file) }) {
             when {
                 n.endsWith(".pdf") -> openSystem(activity, pdf = Uri.fromFile(file), title = title)
                 n.endsWith(".txt") -> openSystem(activity, text = file.readText(), title = title)
@@ -295,7 +338,16 @@ object PrintHelper {
 
     /** نسخهٔ آماده برای بیت‌مپ (طراحی آزاد، نوشتن روی عکس …). */
     fun onPrintBitmapClicked(activity: Activity, bmp: Bitmap, title: String) {
-        showPrintChoice(activity, title, { printBitmap(activity, bmp, title) }) {
+        val laser = {
+            try {
+                val f = File(activity.cacheDir, "laser_bmp_${System.currentTimeMillis()}.png")
+                FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                openLaser(activity, image = Uri.fromFile(f))
+            } catch (e: Exception) {
+                Toast.makeText(activity, AppLang.t("آماده‌سازی تصویر برای لیزر ممکن نشد", "Preparing the image for the laser wasn't possible"), Toast.LENGTH_LONG).show()
+            }
+        }
+        showPrintChoice(activity, title, { printBitmap(activity, bmp, title) }, laser) {
             try {
                 val f = File(activity.cacheDir, "print_bmp_${System.currentTimeMillis()}.png")
                 FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -39,6 +39,7 @@
 - 🕹️ امکان چت با هوش مصنوعی
 - 🤖 امکان ترجمه بصورت آنلاین و تطابق نوشته با واقعیت مجازی
 - 🖨️ امکان چاپ سه بعدی و دو بعدی
+- 🔦 افزوده شدن «برش و حکاکی لیزری» (کنار چاپ سه‌بعدی در سامانه چاپگری) با خروجی G-code برای لیزر دیود، CO2 و CNC: عکس، SVG، DXF، متن فارسی و انگلیسی، شکل، بارکد و QR، برش لایه‌ای مدل سه‌بعدی، تست متریال، پیش‌نمایش مسیر، پل نگهدارنده، جبران کرف و ارسال مستقیم از راه Wi-Fi
 - 🗃️ افزودن شدن قابلیت آپلود و دانلود آهنگ فایل یادگیری از و به مخزن اپلیکیشن برای زبان ها و دبیره های باستانی 
 ### 🐛 باگ
 - 🛠 رفع خطای بیلد و ستاره‌دار کردن واژه‌ها در واژگان کاربردی (ذخیره در پشتیبان هم می‌آید)
@@ -62,6 +63,7 @@
 - 🕹️ AI chat
 - 🤖 Online translation and matching text with augmented reality
 - 🖨️ 3D and 2D printing
+- 🔦 Added “Laser cutting and engraving” (next to 3D printing in the printing system) with G-code output for diode lasers, CO2 and CNC: photo, SVG, DXF, Persian and English text, shapes, barcodes and QR, layered cutting of a 3D model, material test, toolpath preview, holding tabs, kerf compensation and direct sending over Wi-Fi
 - 🗃️ Upload and download learning files to and from the app repository for ancient languages and scripts
 ### 🐛 Bug fixes
 - 🛠 Fixed a build error and starring words in Common Words (it is also included in backups)

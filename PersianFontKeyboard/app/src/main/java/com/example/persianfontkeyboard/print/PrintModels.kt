@@ -16,11 +16,12 @@ import com.example.persianfontkeyboard.AppLang
  * کلاس‌ها عمداً ساده (بدون سازندهٔ اجباری) هستند تا Gson بتواند آن‌ها را بخواند و بنویسد.
  */
 
-/** سه خانوادهٔ چاپ. */
+/** خانواده‌های چاپ: تک‌بعدی، دوبعدی، سه‌بعدی و برش لیزری. */
 enum class PrintKind(val title: String, val short: String) {
     D1(AppLang.t("چاپ تک‌بعدی (بارکد و برچسب)", "1D printing (barcode and label)"), AppLang.t("تک‌بعدی", "1D")),
     D2(AppLang.t("چاپ دوبعدی (سند، عکس، PDF)", "2D printing (document, photo, PDF)"), AppLang.t("دوبعدی", "2D")),
-    D3(AppLang.t("چاپ سه‌بعدی (STL)", "3D printing (STL)"), AppLang.t("سه‌بعدی", "3D"))
+    D3(AppLang.t("چاپ سه‌بعدی (STL)", "3D printing (STL)"), AppLang.t("سه‌بعدی", "3D")),
+    LASER(AppLang.t("برش و حکاکی لیزری (CNC / G-code)", "Laser cutting and engraving (CNC / G-code)"), AppLang.t("لیزر", "Laser"))
 }
 
 enum class PaperSize(val title: String, val wMm: Float, val hMm: Float) {
@@ -451,6 +452,7 @@ object PrintStore {
     private const val K_2D = "settings_2d"
     private const val K_LABEL = "settings_label"
     private const val K_3D = "settings_3d"
+    private const val K_LASER = "settings_laser"
     private const val K_HISTORY = "history"
     private const val K_PRESETS = "presets_"
 
@@ -497,6 +499,17 @@ object PrintStore {
 
     fun save3D(ctx: Context, s: Print3DSettings) {
         prefs(ctx).edit().putString(K_3D, gson.toJson(s)).apply()
+    }
+
+    fun loadLaser(ctx: Context): LaserSettings = try {
+        val s = prefs(ctx).getString(K_LASER, null)
+        if (s == null) LaserSettings() else (gson.fromJson(s, LaserSettings::class.java) ?: LaserSettings())
+    } catch (_: Exception) {
+        LaserSettings()
+    }
+
+    fun saveLaser(ctx: Context, s: LaserSettings) {
+        prefs(ctx).edit().putString(K_LASER, gson.toJson(s)).apply()
     }
 
     // ---------------- پریست‌های کاربر ----------------

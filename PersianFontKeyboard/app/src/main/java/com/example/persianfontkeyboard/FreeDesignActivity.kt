@@ -3159,8 +3159,16 @@ class FreeDesignActivity : AppCompatActivity() {
         stopPlay()
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("چاپ طراحی", "Print design"))
-            .setItems(arrayOf(AppLang.t("چاپ روی کاغذ (دوبعدی)", "Print on paper (2D)"), AppLang.t("چاپ سه‌بعدی (ساخت مدل STL و ارسال به سامانهٔ چاپ)", "3D print (build an STL model and send to the printing system)"))) { _, which ->
-                if (which == 0) printDesign2D() else printDesign3D()
+            .setItems(arrayOf(
+                AppLang.t("چاپ روی کاغذ (دوبعدی)", "Print on paper (2D)"),
+                AppLang.t("چاپ سه‌بعدی (ساخت مدل STL و ارسال به سامانهٔ چاپ)", "3D print (build an STL model and send to the printing system)"),
+                AppLang.t("برش / حکاکی لیزری (ساخت G-code برای لیزر و CNC)", "Laser cut / engrave (build G-code for laser and CNC)")
+            )) { _, which ->
+                when (which) {
+                    0 -> printDesign2D()
+                    1 -> printDesign3D()
+                    else -> printDesignLaser()
+                }
             }
             .showStyled()
     }
@@ -3186,6 +3194,26 @@ class FreeDesignActivity : AppCompatActivity() {
                 }
             } catch (e: Throwable) {
                 runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("ساخت مدل سه‌بعدی ناموفق بود", "Building the 3D model failed")) }
+            }
+        }
+    }
+
+    /** طراحی فعلی را به‌صورت تصویر به تب «لیزر» سامانهٔ چاپگری می‌فرستد. */
+    private fun printDesignLaser() {
+        if (!canvasReady()) return
+        stopPlay()
+        val loading = progress(AppLang.t("در حال آماده‌سازی برای لیزر…", "Preparing for the laser…"))
+        thread {
+            try {
+                val b = canvas.renderFinal(1f)
+                val f = File(cacheDir, "laser_design_${System.currentTimeMillis()}.png")
+                java.io.FileOutputStream(f).use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                runOnUiThread {
+                    loading.dismiss()
+                    if (!isFinishing && !isDestroyed) com.example.persianfontkeyboard.print.PrintHelper.openLaser(this, image = android.net.Uri.fromFile(f))
+                }
+            } catch (e: Exception) {
+                runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("آماده‌سازی برای لیزر ناموفق بود", "Preparing for the laser failed")) }
             }
         }
     }

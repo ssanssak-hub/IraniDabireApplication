@@ -56,7 +56,7 @@ import java.util.concurrent.Executors
 import com.example.persianfontkeyboard.AppLang
 
 /**
- * «سامانه چاپگری»: چاپ تک‌بعدی (بارکد/برچسب)، دوبعدی (PDF/عکس/متن/QR/صفحهٔ تست) و سه‌بعدی (STL).
+ * «سامانه چاپگری»: چاپ تک‌بعدی (بارکد/برچسب)، دوبعدی (PDF/عکس/متن/QR/صفحهٔ تست)، سه‌بعدی (STL) و برش/حکاکی لیزری (G-code).
  * همهٔ تنظیمات پیش‌فرض حرفه‌ای دارند، قابل تغییرند، خودکار ذخیره می‌شوند و پریست و بازنشانی دارند.
  */
 class PrintSystemActivity : AppCompatActivity() {
@@ -109,6 +109,22 @@ class PrintSystemActivity : AppCompatActivity() {
     private val batchUris = ArrayList<Uri>()
     private var batchLabel: TextView? = null
     private var pendingReminder: (() -> Unit)? = null
+
+    // ----- برش و حکاکی لیزری -----
+    private lateinit var sl: LaserSettings
+    private var laserUri: Uri? = null
+    private var laserFileText: String? = null
+    private var laserFileName: String = ""
+    private var laserMesh: Mesh? = null
+    private var laserGray: GrayImage? = null
+    private var laserGrayKey = ""
+    private var laserResult: LaserResult? = null
+    @Volatile private var laserGenId = 0
+    @Volatile private var laserCancel = false
+    private var laserView: LaserPreviewView? = null
+    private var laserInfo: TextView? = null
+    private var pendingLaserFile: Uri? = null
+    private var pendingLaserModel: String? = null
 
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val l = r.data?.getStringArrayListExtra(ScanEditorActivity.EXTRA_RESULT_URIS)
@@ -163,6 +179,30 @@ class PrintSystemActivity : AppCompatActivity() {
     private val pickModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) loadModel(u)
     }
+    private val pickLaserImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) {
+            persist(u)
+            laserUri = u
+            sl.source = LaserSource.IMAGE
+            sl.mode = LaserPlan.effMode(sl)
+            laserReset()
+        }
+    }
+    private val pickLaserPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) {
+            persist(u)
+            laserUri = u
+            sl.source = LaserSource.PDF
+            sl.mode = LaserPlan.effMode(sl)
+            laserReset()
+        }
+    }
+    private val pickLaserFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) { persist(u); loadLaserFile(u) }
+    }
+    private val pickLaserModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) loadLaserModel(u)
+    }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun col(attr: Int): Int = ThemeManager.themeColor(this, attr)
@@ -177,6 +217,7 @@ class PrintSystemActivity : AppCompatActivity() {
         s2d = PrintStore.load2D(this)
         lbl = PrintStore.loadLabel(this)
         s3d = PrintStore.load3D(this)
+        sl = PrintStore.loadLaser(this)
         kind = PrintStore.lastKind(this)
         textFont = getSharedPreferences("print_system_prefs", MODE_PRIVATE).getString("text_font", null)
         readIncomingIntent()
@@ -205,6 +246,12 @@ class PrintSystemActivity : AppCompatActivity() {
             val f = java.io.File(path)
             if (f.exists()) loadModel(Uri.fromFile(f))
         }
+        pendingLaserFile?.let { u -> pendingLaserFile = null; loadLaserFile(u) }
+        pendingLaserModel?.let { path ->
+            pendingLaserModel = null
+            val f = java.io.File(path)
+            if (f.exists()) loadLaserModel(Uri.fromFile(f))
+        }
     }
 
     override fun onDestroy() {
@@ -218,6 +265,21 @@ class PrintSystemActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun readIncomingIntent() {
         val i = intent ?: return
+        i.getStringExtra(PrintHelper.EXTRA_LASER_IMAGE)?.let {
+            laserUri = Uri.parse(it); sl.source = LaserSource.IMAGE; sl.imageUse = ImageUse.RASTER; sl.mode = LaserMode.RASTER; kind = PrintKind.LASER
+        }
+        i.getStringExtra(PrintHelper.EXTRA_LASER_PDF)?.let {
+            laserUri = Uri.parse(it); sl.source = LaserSource.PDF; sl.imageUse = ImageUse.RASTER; sl.mode = LaserMode.RASTER; kind = PrintKind.LASER
+        }
+        i.getStringExtra(PrintHelper.EXTRA_LASER_FILE)?.let {
+            pendingLaserFile = Uri.parse(it); kind = PrintKind.LASER
+        }
+        i.getStringExtra(PrintHelper.EXTRA_LASER_MODEL)?.let {
+            pendingLaserModel = it; kind = PrintKind.LASER
+        }
+        i.getStringExtra(PrintHelper.EXTRA_LASER_TEXT)?.let {
+            sl.text = it; sl.source = LaserSource.TEXT; sl.mode = LaserMode.FILL; kind = PrintKind.LASER
+        }
         i.getStringExtra(PrintHelper.EXTRA_MODEL)?.let {
             pendingModelPath = it; kind = PrintKind.D3
         }
@@ -241,6 +303,7 @@ class PrintSystemActivity : AppCompatActivity() {
             val mime = i.type ?: try { contentResolver.getType(data) } catch (_: Exception) { null } ?: ""
             kind = PrintKind.D2
             when {
+                mime.contains("svg") || data.toString().lowercase(Locale.US).endsWith(".svg") -> { kind = PrintKind.LASER; pendingLaserFile = data }
                 mime.contains("pdf") -> { pdfUri = data; source2d = Source2D.PDF }
                 mime.startsWith("image") -> { imageUris = listOf(data); source2d = Source2D.IMAGE }
                 else -> {
@@ -330,7 +393,8 @@ class PrintSystemActivity : AppCompatActivity() {
         val items = listOf(
             Triple(PrintKind.D1, AppLang.t("تک‌بعدی", "1D"), R.drawable.ic_print_1d),
             Triple(PrintKind.D2, AppLang.t("دوبعدی", "2D"), R.drawable.ic_print_2d),
-            Triple(PrintKind.D3, AppLang.t("سه‌بعدی", "3D"), R.drawable.ic_print_3d)
+            Triple(PrintKind.D3, AppLang.t("سه‌بعدی", "3D"), R.drawable.ic_print_3d),
+            Triple(PrintKind.LASER, AppLang.t("لیزر", "Laser"), R.drawable.ic_print_laser)
         )
         val list = ArrayList<Button>()
         for (t in items) {
@@ -499,7 +563,7 @@ class PrintSystemActivity : AppCompatActivity() {
     }
 
     private fun updateTabs() {
-        val order = listOf(PrintKind.D1, PrintKind.D2, PrintKind.D3)
+        val order = listOf(PrintKind.D1, PrintKind.D2, PrintKind.D3, PrintKind.LASER)
         for (i in tabs.indices) {
             val sel = order[i] == kind
             tabs[i].backgroundTintList = ColorStateList.valueOf(if (sel) col(R.attr.appAccent) else col(R.attr.appSurface))
@@ -526,14 +590,19 @@ class PrintSystemActivity : AppCompatActivity() {
 
     private fun showKind() {
         content.removeAllViews()
-        previewImage = null; previewInfo = null; previewInk = null; suggestBox = null; sliceBox = null; meshView = null; estimateText = null; modelInfo = null; srcLabel = null
+        previewImage = null; previewInfo = null; previewInk = null; suggestBox = null; sliceBox = null; meshView = null; estimateText = null; modelInfo = null; srcLabel = null; laserView = null; laserInfo = null
         updateTabs()
         when (kind) {
             PrintKind.D2 -> { btnSave.text = AppLang.t("ذخیره PDF", "Save PDF"); btnSave.visibility = View.VISIBLE; build2D() }
             PrintKind.D1 -> { btnSave.text = AppLang.t("ذخیره PDF", "Save PDF"); btnSave.visibility = View.VISIBLE; build1D() }
             PrintKind.D3 -> { btnSave.text = AppLang.t("پروفایل اسلایسر", "Slicer profile"); btnSave.visibility = View.VISIBLE; build3D() }
+            PrintKind.LASER -> { btnSave.text = AppLang.t("ذخیره G-code", "Save G-code"); btnSave.visibility = View.VISIBLE; buildLaser() }
         }
-        btnPrint.text = if (kind == PrintKind.D3) AppLang.t("ارسال برای چاپ", "Send to print") else AppLang.t("چاپ", "Print")
+        btnPrint.text = when (kind) {
+            PrintKind.D3 -> AppLang.t("ارسال برای چاپ", "Send to print")
+            PrintKind.LASER -> AppLang.t("ارسال به دستگاه", "Send to machine")
+            else -> AppLang.t("چاپ", "Print")
+        }
         scheduleRefresh()
     }
 
@@ -725,6 +794,7 @@ class PrintSystemActivity : AppCompatActivity() {
             PrintKind.D2 -> { PrintStore.save2D(this, s2d); PrintProfiles.updateActive(this, s2d, lbl) }
             PrintKind.D1 -> { PrintStore.saveLabel(this, lbl); PrintProfiles.updateActive(this, s2d, lbl) }
             PrintKind.D3 -> { PrintStore.save3D(this, s3d); update3D() }
+            PrintKind.LASER -> PrintStore.saveLaser(this, sl)
         }
         scheduleRefresh()
     }
@@ -815,6 +885,9 @@ class PrintSystemActivity : AppCompatActivity() {
                     note(p, AppLang.t("صفحهٔ وب با موتور چاپ خود مرورگر چاپ می‌شود تا متن و چیدمان حفظ شود. پیش‌نمایش و ذخیرهٔ PDF برای وب وجود ندارد؛ مستقیم چاپ کنید (در پنجرهٔ چاپ، «ذخیره به‌عنوان PDF» هم هست).", "The web page is printed with the browser's own print engine so the text and layout are kept. There is no preview or PDF saving for the web; print directly (the print window also has “Save as PDF”)."))
                 }
                 Source2D.TEST -> note(p, AppLang.t("یک برگهٔ تست شامل رنگ‌های CMYK/RGB، طیف خاکستری، خطوط ریز، ستارهٔ وضوح و شبکهٔ هم‌ترازی چاپ می‌شود؛ برای بررسی سلامت چاپگر و تنظیمات.", "A test sheet is printed containing CMYK/RGB colors, a gray scale, fine lines, a resolution star and an alignment grid; for checking the printer's health and settings."))
+            }
+            if (source2d == Source2D.PDF || source2d == Source2D.IMAGE || source2d == Source2D.TEXT || source2d == Source2D.CODE) {
+                btn(p, AppLang.t("برش / حکاکی لیزری این منبع", "Laser cut / engrave this source")) { laserFrom2D() }
             }
         }
         previewCard()
@@ -1033,6 +1106,7 @@ class PrintSystemActivity : AppCompatActivity() {
     private fun jobTitle(): String = when (kind) {
         PrintKind.D1 -> AppLang.t("برچسب‌های ${lbl.kind.title}", "${lbl.kind.title} labels")
         PrintKind.D3 -> mesh?.name ?: AppLang.t("مدل سه‌بعدی", "3D model")
+        PrintKind.LASER -> AppLang.t("کار لیزری (${sl.source.name})", "Laser job (${sl.source.name})")
         PrintKind.D2 -> when (source2d) {
             Source2D.PDF -> pdfUri?.let { FontManager.queryDisplayName(this, it) } ?: "PDF"
             Source2D.IMAGE -> if (imageUris.size == 1) AppLang.t("عکس", "Photo") else AppLang.t("${imageUris.size} عکس", "${imageUris.size} photos")
@@ -1053,6 +1127,7 @@ class PrintSystemActivity : AppCompatActivity() {
             PrintKind.D2 -> preview2D()
             PrintKind.D1 -> previewLabels()
             PrintKind.D3 -> update3D()
+            PrintKind.LASER -> laserPreview()
         }
     }
 
@@ -1169,6 +1244,7 @@ class PrintSystemActivity : AppCompatActivity() {
             seek(p, AppLang.t("تعداد ارقام (با صفر پر می‌شود؛ ۰ = بدون)", "Number of digits (zero-padded; 0 = none)"), 0, 16, lbl.serialDigits, "") { lbl.serialDigits = it }
             seek(p, AppLang.t("تعداد نسخه از هر برچسب", "Copies of each label"), 1, 50, lbl.copies, "") { lbl.copies = it }
             edit(p, AppLang.t("عنوان بالای برچسب (اختیاری، مثلاً نام کالا)", "Title above the label (optional, for example product name)"), lbl.caption, false) { lbl.caption = it }
+            btn(p, AppLang.t("حکاکی لیزری این بارکد / برچسب", "Laser-engrave this barcode / label")) { laserFromLabels() }
         }
         previewCard()
         card(AppLang.t("۲) اندازه و چیدمان برچسب", "2) Label size and layout"), true) { p ->
@@ -1274,6 +1350,7 @@ class PrintSystemActivity : AppCompatActivity() {
             btn(p, AppLang.t("بررسی سلامت مش", "Check mesh health")) { analyzeMesh() }
             btn(p, AppLang.t("تعمیر خودکار مش (سوراخ، جهت وجه‌ها، مثلث خراب)", "Auto-repair mesh (holes, face direction, broken triangles)")) { repairMesh() }
             btn(p, AppLang.t("چرخاندن خودکار مدل برای کمترین ساپورت", "Auto-rotate the model for the least support")) { autoOrientMesh() }
+            btn(p, AppLang.t("برش لایه‌ای لیزری از این مدل (ورق + G-code)", "Laser layer cut from this model (sheet + G-code)")) { laserFromModel() }
             seek(p, AppLang.t("جریان فیلامنت (Flow)", "Filament flow"), 80, 120, s3d.flowPct, AppLang.t("٪", "%")) { s3d.flowPct = it }
             edit(p, AppLang.t("G-code شروع (متغیرها: {bed} {nozzle} {nozzle_first} {bedX} {bedY})", "Start G-code (variables: {bed} {nozzle} {nozzle_first} {bedX} {bedY})"), s3d.startGcode, true) { s3d.startGcode = it }
             edit(p, AppLang.t("G-code پایان", "End G-code"), s3d.endGcode, true) { s3d.endGcode = it }
@@ -1563,6 +1640,7 @@ class PrintSystemActivity : AppCompatActivity() {
     private fun doPrint() {
         when (kind) {
             PrintKind.D3 -> send3D()
+            PrintKind.LASER -> laserSend()
             PrintKind.D1 -> PrintHelper.printLabels(this, lbl.copy(), jobTitle())
             PrintKind.D2 -> {
                 saveLastJob()
@@ -1677,6 +1755,10 @@ class PrintSystemActivity : AppCompatActivity() {
     }
 
     private fun doSave() {
+        if (kind == PrintKind.LASER) {
+            laserSave()
+            return
+        }
         if (kind == PrintKind.D3) {
             if (mesh == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
             saveProfile()
@@ -1739,6 +1821,633 @@ class PrintSystemActivity : AppCompatActivity() {
     }
 
     // =============================================================================
+    //  برش و حکاکی لیزری (G-code برای لیزر دیود، CO2 و روترهای CNC)
+    // =============================================================================
+
+    private fun nameOf(u: Uri): String =
+        (FontManager.queryDisplayName(this, u) ?: u.lastPathSegment ?: "").lowercase(Locale.US)
+
+    private fun laserReset() {
+        laserResult = null
+        previewKey = ""
+        showKind()
+    }
+
+    private fun loadLaserFile(u: Uri) {
+        val name = nameOf(u)
+        Toast.makeText(this, AppLang.t("در حال خواندن فایل…", "Reading the file…"), Toast.LENGTH_SHORT).show()
+        executor.execute {
+            try {
+                val t = LaserAndroid.readText(this, u)
+                handler.post {
+                    laserFileText = t
+                    laserFileName = name
+                    val head = t.trimStart().take(400)
+                    sl.source = when {
+                        name.endsWith(".svg") || head.startsWith("<") -> LaserSource.SVG
+                        name.endsWith(".dxf") || (head.contains("SECTION") && !head.contains("G21")) -> LaserSource.DXF
+                        else -> LaserSource.GCODE
+                    }
+                    sl.mode = LaserPlan.effMode(sl)
+                    kind = PrintKind.LASER
+                    PrintStore.saveKind(this, kind)
+                    PrintStore.saveLaser(this, sl)
+                    laserReset()
+                }
+            } catch (e: Throwable) {
+                handler.post { Toast.makeText(this, e.message ?: AppLang.t("خواندن فایل ممکن نشد", "Reading the file wasn't possible"), Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun loadLaserModel(u: Uri) {
+        Toast.makeText(this, AppLang.t("در حال خواندن مدل…", "Reading the model…"), Toast.LENGTH_SHORT).show()
+        executor.execute {
+            try {
+                val m = MeshIO.load(this, u)
+                handler.post {
+                    laserMesh = m
+                    sl.source = LaserSource.MODEL
+                    sl.mode = LaserMode.CUT
+                    kind = PrintKind.LASER
+                    PrintStore.saveKind(this, kind)
+                    PrintStore.saveLaser(this, sl)
+                    laserReset()
+                }
+            } catch (e: Throwable) {
+                handler.post { Toast.makeText(this, e.message ?: AppLang.t("خواندن مدل ممکن نشد", "Reading the model wasn't possible"), Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    /** از تب‌های دیگر به تب لیزر می‌رود. */
+    private fun gotoLaser() {
+        kind = PrintKind.LASER
+        PrintStore.saveKind(this, kind)
+        PrintStore.saveLaser(this, sl)
+        laserReset()
+    }
+
+    private fun laserFromModel() {
+        val m = mesh
+        if (m == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
+        laserMesh = m
+        sl.source = LaserSource.MODEL
+        sl.mode = LaserMode.CUT
+        gotoLaser()
+    }
+
+    private fun laserFromLabels() {
+        val items = lbl.items()
+        sl.source = LaserSource.CODE
+        sl.mode = LaserMode.FILL
+        sl.codeKind = lbl.kind.name
+        if (lbl.serial) {
+            sl.codeText = lbl.prefix + "{n}" + lbl.suffix
+            sl.serialStart = lbl.serialStart
+            sl.serialStep = lbl.serialStep
+            sl.serialDigits = lbl.serialDigits
+            val n = lbl.serialCount.coerceIn(1, 500)
+            sl.arrCols = Math.min(n, 5)
+            sl.arrRows = Math.min(50, (n + sl.arrCols - 1) / sl.arrCols)
+        } else {
+            sl.codeText = items.firstOrNull() ?: ""
+            sl.arrCols = 1
+            sl.arrRows = 1
+            if (items.size > 1) Toast.makeText(this, AppLang.t("فقط اولین برچسب منتقل شد؛ برای چندتا از «تولید ردیفی» استفاده کنید", "Only the first label was transferred; use “Sequential generation” for several"), Toast.LENGTH_LONG).show()
+        }
+        gotoLaser()
+    }
+
+    private fun laserFrom2D() {
+        when (source2d) {
+            Source2D.PDF -> {
+                val u = pdfUri
+                if (u == null) { Toast.makeText(this, AppLang.t("ابتدا PDF انتخاب کنید", "First choose a PDF"), Toast.LENGTH_SHORT).show(); return }
+                laserUri = u; sl.source = LaserSource.PDF; sl.imageUse = ImageUse.RASTER; sl.mode = LaserMode.RASTER
+            }
+            Source2D.IMAGE -> {
+                if (imageUris.isEmpty()) { Toast.makeText(this, AppLang.t("ابتدا عکس انتخاب کنید", "First choose a photo"), Toast.LENGTH_SHORT).show(); return }
+                laserUri = imageUris[0]; sl.source = LaserSource.IMAGE; sl.imageUse = ImageUse.RASTER; sl.mode = LaserMode.RASTER
+            }
+            Source2D.TEXT -> {
+                if (textValue.isBlank()) { Toast.makeText(this, AppLang.t("ابتدا متن بنویسید", "First write some text"), Toast.LENGTH_SHORT).show(); return }
+                sl.text = textValue; sl.source = LaserSource.TEXT; sl.mode = LaserMode.FILL
+            }
+            Source2D.CODE -> {
+                if (s2d.code2dText.isBlank()) { Toast.makeText(this, AppLang.t("ابتدا متن کد را بنویسید", "First write the code text"), Toast.LENGTH_SHORT).show(); return }
+                sl.codeText = s2d.code2dText; sl.codeKind = s2d.code2dKind; sl.codeSizeMm = s2d.code2dSizeMm.coerceIn(10f, 180f)
+                sl.source = LaserSource.CODE; sl.mode = LaserMode.FILL
+            }
+            else -> { Toast.makeText(this, AppLang.t("این منبع برای لیزر قابل‌استفاده نیست", "This source can't be used for the laser"), Toast.LENGTH_SHORT).show(); return }
+        }
+        gotoLaser()
+    }
+
+    private fun buildLaser() {
+        sl.mode = LaserPlan.effMode(sl)
+        val src = sl.source
+        val rasterUse = (src == LaserSource.IMAGE || src == LaserSource.PDF) && sl.imageUse == ImageUse.RASTER
+        val vectorJob = src != LaserSource.TEST && src != LaserSource.GCODE
+        val mode = sl.mode
+
+        card(AppLang.t("۱) منبع کار", "1) Job source"), true) { p ->
+            spin(p, AppLang.t("چه چیزی برش یا حکاکی شود؟", "What should be cut or engraved?"), LaserSource.values(), { it.title }, sl.source) {
+                sl.source = it; sl.mode = LaserPlan.effMode(sl); laserReset()
+            }
+            val lb = tv("", 12f, true)
+            when (src) {
+                LaserSource.IMAGE -> {
+                    btn(p, AppLang.t("انتخاب عکس از گالری / فایل‌ها", "Choose a photo from the gallery / files")) { pickLaserImage.launch(arrayOf("image/*")) }
+                    btn(p, AppLang.t("انتخاب از عکس‌های ذخیره‌شده در برنامه", "Choose from images saved in the app")) { pickSaved(".png") { u -> laserUri = u; laserReset() } }
+                    spin(p, AppLang.t("نحوهٔ استفاده از عکس", "How to use the photo"), ImageUse.values(), { it.title }, sl.imageUse) {
+                        sl.imageUse = it; sl.mode = LaserPlan.effMode(sl); laserReset()
+                    }
+                    lb.text = laserUri?.let { AppLang.t("فایل: ${nameOf(it)}", "File: ${nameOf(it)}") } ?: AppLang.t("هنوز عکسی انتخاب نشده", "No photo chosen yet")
+                    p.addView(lb)
+                }
+                LaserSource.PDF -> {
+                    btn(p, AppLang.t("انتخاب فایل PDF", "Choose a PDF file")) { pickLaserPdf.launch(arrayOf("application/pdf")) }
+                    btn(p, AppLang.t("انتخاب از PDFهای ذخیره‌شده در برنامه", "Choose from PDFs saved in the app")) { pickSaved(".pdf") { u -> laserUri = u; laserReset() } }
+                    spin(p, AppLang.t("نحوهٔ استفاده از صفحه", "How to use the page"), ImageUse.values(), { it.title }, sl.imageUse) {
+                        sl.imageUse = it; sl.mode = LaserPlan.effMode(sl); laserReset()
+                    }
+                    lb.text = laserUri?.let { AppLang.t("فایل: ${nameOf(it)} (فقط صفحهٔ اول)", "File: ${nameOf(it)} (first page only)") } ?: AppLang.t("هنوز فایلی انتخاب نشده", "No file chosen yet")
+                    p.addView(lb)
+                }
+                LaserSource.SVG, LaserSource.DXF, LaserSource.GCODE -> {
+                    btn(p, AppLang.t("انتخاب فایل (SVG / DXF / G-code)", "Choose a file (SVG / DXF / G-code)")) { pickLaserFile.launch(arrayOf("*/*")) }
+                    lb.text = if (laserFileText != null) AppLang.t("فایل: $laserFileName", "File: $laserFileName") else AppLang.t("هنوز فایلی انتخاب نشده", "No file chosen yet")
+                    p.addView(lb)
+                    if (src == LaserSource.SVG) note(p, AppLang.t("اندازهٔ SVG طبق واحدهای خود فایل (mm، cm، in، px) خوانده می‌شود. متن را در برنامهٔ طراحی به مسیر تبدیل کنید.", "The SVG size is read from the file's own units (mm, cm, in, px). Convert text to paths in your design app."))
+                    if (src == LaserSource.DXF) note(p, AppLang.t("خطوط، چندخطی‌ها، دایره‌ها و قوس‌ها خوانده می‌شوند. واحد فایل از سرصفحهٔ DXF تشخیص داده می‌شود.", "Lines, polylines, circles and arcs are read. The unit is detected from the DXF header."))
+                    if (src == LaserSource.GCODE) note(p, AppLang.t("فایل G-code آماده همان‌طور که هست ارسال می‌شود؛ فقط می‌توانید سرعت و توان را به‌صورت درصدی کم یا زیاد کنید.", "The ready G-code is sent as it is; you can only raise or lower speed and power by a percentage."))
+                }
+                LaserSource.TEXT -> {
+                    edit(p, AppLang.t("متن (برای شماره‌گذاری خودکار {n} بنویسید)", "Text (write {n} for automatic numbering)"), sl.text, true) { sl.text = it }
+                    btn(p, AppLang.t("انتخاب فونت متن", "Choose the text font")) {
+                        FontManager.showFontPickerDialog(this, false) { name ->
+                            textFont = name
+                            getSharedPreferences("print_system_prefs", MODE_PRIVATE).edit().putString("text_font", name).apply()
+                            scheduleRefresh()
+                        }
+                    }
+                    seekF(p, AppLang.t("اندازهٔ فونت", "Font size"), 3f, 200f, 1f, sl.textHeightMm.coerceIn(3f, 200f), "mm") { sl.textHeightMm = it }
+                    spin(p, AppLang.t("تراز متن", "Text align"), LaserAlign.values(), { it.title }, sl.textAlign) { sl.textAlign = it }
+                    seekF(p, AppLang.t("فاصلهٔ خطوط متن", "Text row spacing"), 0.8f, 2.5f, 0.05f, sl.textLineSpacing.coerceIn(0.8f, 2.5f), "×") { sl.textLineSpacing = it }
+                    note(p, AppLang.t("برای برش، حروف تو‌خالی (مثل «ه» و «م») جزیره‌های داخلی دارند؛ ترتیب «اول داخلی‌ها» آن‌ها را درست می‌برد. برای حکاکی حالت «پر کردن» را بزنید.", "When cutting, letters with holes have inner islands; the “inner first” order cuts them properly. For engraving choose “Fill”."))
+                }
+                LaserSource.SHAPE -> {
+                    spin(p, AppLang.t("نوع شکل", "Shape type"), ShapeKind.values(), { it.title }, sl.shape) { sl.shape = it }
+                    seekF(p, AppLang.t("عرض شکل", "Shape width"), 2f, 500f, 1f, sl.shapeW.coerceIn(2f, 500f), "mm") { sl.shapeW = it }
+                    seekF(p, AppLang.t("ارتفاع شکل", "Shape height"), 2f, 500f, 1f, sl.shapeH.coerceIn(2f, 500f), "mm") { sl.shapeH = it }
+                    seekF(p, AppLang.t("شعاع گوشه (مستطیل گوشه‌گرد)", "Corner radius (rounded rectangle)"), 0f, 100f, 0.5f, sl.shapeRadius.coerceIn(0f, 100f), "mm") { sl.shapeRadius = it }
+                    seek(p, AppLang.t("تعداد ضلع یا پرهٔ ستاره", "Number of sides or star points"), 3, 40, sl.shapeSides, "") { sl.shapeSides = it }
+                    seekF(p, AppLang.t("نسبت داخلی (ستاره و حلقه)", "Inner ratio (star and ring)"), 0.1f, 0.95f, 0.05f, sl.shapeRatio.coerceIn(0.1f, 0.95f), "") { sl.shapeRatio = it }
+                }
+                LaserSource.CODE -> {
+                    spin(p, AppLang.t("نوع کد", "Code type"), CodeKind.values(), { it.title }, CodeDrawer.kindOf(sl.codeKind, CodeKind.QR_CODE)) { sl.codeKind = it.name }
+                    edit(p, AppLang.t("متن کد (برای شماره‌گذاری خودکار {n} بنویسید)", "Code text (write {n} for automatic numbering)"), sl.codeText, true) { sl.codeText = it }
+                    seekF(p, AppLang.t("پهنای کد", "Code width"), 5f, 200f, 1f, sl.codeSizeMm.coerceIn(5f, 200f), "mm") { sl.codeSizeMm = it }
+                    seekF(p, AppLang.t("ارتفاع میله‌ها (بارکد تک‌بعدی)", "Bar height (1D barcode)"), 3f, 100f, 1f, sl.codeBarHeightMm.coerceIn(3f, 100f), "mm") { sl.codeBarHeightMm = it }
+                    note(p, AppLang.t("کد با حالت «پر کردن» حکاکی می‌شود. برای بارکد خواندنی، فاصلهٔ خطوط را کمتر از یک‌سوم کوچک‌ترین ماژول بگذارید و روی نمونه آزمایش کنید.", "The code is engraved in “Fill” mode. For a scannable barcode keep the line interval below a third of the smallest module and test on a sample."))
+                }
+                LaserSource.MODEL -> {
+                    btn(p, AppLang.t("انتخاب مدل (STL / OBJ)", "Choose a model (STL / OBJ)")) { pickLaserModel.launch(arrayOf("*/*")) }
+                    lb.text = laserMesh?.let { AppLang.t("${it.name} · ابعاد ${fmt(it.sizeX.toDouble())}×${fmt(it.sizeY.toDouble())}×${fmt(it.sizeZ.toDouble())} mm", "${it.name} · size ${fmt(it.sizeX.toDouble())}×${fmt(it.sizeY.toDouble())}×${fmt(it.sizeZ.toDouble())} mm") }
+                        ?: AppLang.t("هنوز مدلی انتخاب نشده (یا در تب سه‌بعدی مدل را بارگذاری و «برش لایه‌ای لیزری» را بزنید)", "No model chosen yet (or load a model in the 3D tab and tap “Laser layer cut”)")
+                    p.addView(lb)
+                    seekF(p, AppLang.t("ضخامت ورق (ماده)", "Sheet thickness (material)"), 0.5f, 20f, 0.1f, sl.modelThickMm.coerceIn(0.5f, 20f), "mm") { sl.modelThickMm = it }
+                    seekF(p, AppLang.t("فاصلهٔ لایه‌ها روی ورق", "Gap between layers on the sheet"), 0f, 20f, 0.5f, sl.modelGapMm.coerceIn(0f, 20f), "mm") { sl.modelGapMm = it }
+                    sw(p, AppLang.t("حکاکی شمارهٔ هر لایه", "Engrave each layer's number"), sl.modelLabels) { sl.modelLabels = it }
+                    note(p, AppLang.t("مدل از ارتفاع به لایه‌هایی به ضخامت ورق بریده می‌شود و هر لایه روی ورق چیده می‌شود. بعد از برش، لایه‌ها را به ترتیب شماره روی هم بچسبانید. اندازهٔ مدل را در بخش «اندازه» تغییر دهید.", "The model is sliced by height into layers the thickness of the sheet and each layer is laid out on the sheet. After cutting, glue the layers on top of each other in number order. Change the model size in the “Size” section."))
+                }
+                LaserSource.TEST -> {
+                    spin(p, AppLang.t("نوع تست", "Test type"), TestKind.values(), { it.title }, sl.testKind) { sl.testKind = it }
+                    seek(p, AppLang.t("تعداد ستون‌ها (سرعت‌های مختلف)", "Number of columns (different speeds)"), 1, 10, sl.testCols, "") { sl.testCols = it }
+                    seek(p, AppLang.t("تعداد ردیف‌ها (توان‌های مختلف)", "Number of rows (different powers)"), 1, 10, sl.testRows, "") { sl.testRows = it }
+                    seek(p, AppLang.t("کمترین توان تست (٪)", "Test lowest power (%)"), 1, 100, sl.testPowerMin, "") { sl.testPowerMin = it }
+                    seek(p, AppLang.t("بیشترین توان تست (٪)", "Test highest power (%)"), 1, 100, sl.testPowerMax, "") { sl.testPowerMax = it }
+                    seek(p, AppLang.t("کمترین سرعت تست (mm/min)", "Test lowest speed (mm/min)"), 50, 30000, sl.testSpeedMin, "") { sl.testSpeedMin = it }
+                    seek(p, AppLang.t("بیشترین سرعت تست (mm/min)", "Test highest speed (mm/min)"), 50, 30000, sl.testSpeedMax, "") { sl.testSpeedMax = it }
+                    seekF(p, AppLang.t("اندازهٔ هر خانهٔ تست", "Size of each test cell"), 4f, 30f, 1f, sl.testCellMm.coerceIn(4f, 30f), "mm") { sl.testCellMm = it }
+                    note(p, AppLang.t("روی یک تکه از همان ماده‌ای که می‌خواهید کار کنید، جدول را بسوزانید: توان به‌صورت ردیف (بالا کم، پایین زیاد) و سرعت به‌صورت ستون است. بهترین خانه را انتخاب و همان توان و سرعت را در کار اصلی بگذارید.", "Burn the grid on a scrap of the same material: power is by row (low at the top, high at the bottom) and speed by column. Pick the best cell and use that power and speed in the real job."))
+                }
+            }
+        }
+
+        card(AppLang.t("پیش‌نمایش مسیرها و تخمین", "Toolpath preview and estimate"), true) { p ->
+            val v = LaserPreviewView(this)
+            laserView = v
+            p.addView(v, LinearLayout.LayoutParams(-1, dp(340)).apply { topMargin = dp(6) })
+            val sb = SeekBar(this)
+            sb.max = 1000
+            sb.progress = 1000
+            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) { v.setProgress(pr / 1000f) }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            p.addView(tv(AppLang.t("شبیه‌سازی: لغزنده را بکشید تا ترتیب حرکت هد دیده شود", "Simulation: drag the slider to see the head's order of movement"), 11f, true))
+            p.addView(sb)
+            p.addView(tv(AppLang.t("رنگ‌ها: قرمز برش · نارنجی خط/نشان‌گذاری · آبی پر کردن · سبز تصویر · خاکستری حرکت بدون لیزر · نشانهٔ سبز = مبدأ دستگاه", "Colors: red cut · orange line/marking · blue fill · green image · gray moves without laser · green mark = machine origin"), 10.5f, true))
+            val tr = Switch(this)
+            tr.text = AppLang.t("نمایش حرکت‌های بدون لیزر", "Show moves without laser")
+            tr.setTextColor(col(R.attr.appText))
+            tr.isChecked = true
+            tr.setOnCheckedChangeListener { _, b -> v.setShowTravel(b) }
+            p.addView(tr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            btn(p, AppLang.t("بازنشانی نما", "Reset the view")) { v.resetView() }
+            val info = tv("", 12f)
+            laserInfo = info
+            p.addView(info, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            laserResult?.let { v.setData(it.preview, sl.bedX, sl.bedY); info.text = laserSummary(it) }
+        }
+
+        if (src == LaserSource.GCODE) {
+            card(AppLang.t("۲) تنظیم G-code آماده", "2) Adjust the ready G-code"), true) { p ->
+                seek(p, AppLang.t("ضریب سرعت (٪)", "Speed multiplier (%)"), 10, 300, sl.gcodeFeedPct, "") { sl.gcodeFeedPct = it }
+                seek(p, AppLang.t("ضریب توان (٪)", "Power multiplier (%)"), 10, 200, sl.gcodePowerPct, "") { sl.gcodePowerPct = it }
+                note(p, AppLang.t("همهٔ مقدارهای F و S فایل در این درصد ضرب می‌شوند. توان بیش از حد مجاز دستگاه را خودتان کنترل کنید.", "All F and S values in the file are multiplied by this percentage. You are responsible for staying within the machine's power limit."))
+            }
+        } else if (vectorJob) {
+            card(AppLang.t("۲) نوع کار", "2) Kind of work"), true) { p ->
+                val modes: Array<LaserMode> = if (rasterUse) arrayOf(LaserMode.RASTER, LaserMode.RASTER_CUT) else arrayOf(LaserMode.CUT, LaserMode.LINE, LaserMode.FILL, LaserMode.FILL_CUT)
+                if (src == LaserSource.MODEL) {
+                    note(p, AppLang.t("مدل سه‌بعدی همیشه «برش خطوط» است.", "A 3D model is always “Cut outlines”."))
+                } else {
+                    spin(p, AppLang.t("کار روی هندسه", "Work on the geometry"), modes, { it.title }, sl.mode) { sl.mode = it; laserReset() }
+                }
+            }
+        }
+
+        val needCut = src == LaserSource.MODEL || (src == LaserSource.TEST && sl.testKind == TestKind.GRID_CUT) ||
+            (vectorJob && (mode == LaserMode.CUT || mode == LaserMode.FILL_CUT || mode == LaserMode.RASTER_CUT))
+        val needEng = src == LaserSource.TEST || (src == LaserSource.MODEL && sl.modelLabels) ||
+            (vectorJob && (mode == LaserMode.LINE || mode == LaserMode.FILL || mode == LaserMode.FILL_CUT || mode == LaserMode.RASTER || mode == LaserMode.RASTER_CUT))
+        if (needCut && src != LaserSource.TEST) {
+            card(AppLang.t("۳) برش", "3) Cutting"), true) { p ->
+                seek(p, AppLang.t("توان برش (٪)", "Cut power (%)"), 1, 100, sl.cutPowerPct, "") { sl.cutPowerPct = it }
+                seek(p, AppLang.t("سرعت برش (mm/min)", "Cut speed (mm/min)"), 20, 6000, sl.cutSpeed, "") { sl.cutSpeed = it }
+                seek(p, AppLang.t("تعداد پاس برش", "Number of cut passes"), 1, 20, sl.passes, "") { sl.passes = it }
+                spin(p, AppLang.t("حالت جبران کرف (پهنای پرتو)", "Kerf compensation mode (beam width)"), KerfMode.values(), { it.title }, sl.kerfMode) { sl.kerfMode = it }
+                seekF(p, AppLang.t("مقدار کرف", "Kerf width"), 0.05f, 1f, 0.05f, sl.kerfMm.coerceIn(0.05f, 1f), "mm") { sl.kerfMm = it }
+                seek(p, AppLang.t("تعداد پل‌های نگهدارنده در هر شکل", "Number of holding tabs per shape"), 0, 12, sl.tabCount, "") { sl.tabCount = it }
+                seekF(p, AppLang.t("پهنای هر پل", "Width of each tab"), 0.3f, 5f, 0.1f, sl.tabWidthMm.coerceIn(0.3f, 5f), "mm") { sl.tabWidthMm = it }
+                seekF(p, AppLang.t("برش اضافه در انتهای مسیر بسته", "Overcut at the end of a closed path"), 0f, 3f, 0.1f, sl.overcutMm.coerceIn(0f, 3f), "mm") { sl.overcutMm = it }
+                spin(p, AppLang.t("ترتیب برش", "Cut order"), OrderMode.values(), { it.title }, sl.order) { sl.order = it }
+                seekF(p, AppLang.t("وصل‌کردن سر مسیرهای نزدیک به هم", "Join path ends that are close"), 0f, 0.5f, 0.01f, sl.joinTolMm.coerceIn(0f, 0.5f), "mm") { sl.joinTolMm = it }
+            }
+        }
+        if (needEng) {
+            card(AppLang.t("۴) حکاکی و پر کردن", "4) Engraving and fill"), true) { p ->
+                seek(p, AppLang.t("توان حکاکی (٪)", "Engraving power (%)"), 1, 100, sl.engPowerPct, "") { sl.engPowerPct = it }
+                seek(p, AppLang.t("سرعت حکاکی (mm/min)", "Engraving speed (mm/min)"), 100, 30000, sl.engSpeed, "") { sl.engSpeed = it }
+                seekF(p, AppLang.t("فاصلهٔ خطوط", "Line interval"), 0.03f, 1f, 0.01f, sl.lineIntervalMm.coerceIn(0.03f, 1f), "mm") { sl.lineIntervalMm = it }
+                if (!rasterUse) {
+                    seek(p, AppLang.t("زاویهٔ خط‌خطی", "Hatch angle"), 0, 175, sl.fillAngle, "°") { sl.fillAngle = it }
+                    sw(p, AppLang.t("خط‌خطی متقاطع (دو جهت)", "Cross hatching (two directions)"), sl.crossHatch) { sl.crossHatch = it }
+                }
+                sw(p, AppLang.t("حرکت دوطرفه (رفت و برگشت)", "Bidirectional movement (back and forth)"), sl.bidirectional) { sl.bidirectional = it }
+                seekF(p, AppLang.t("اضافه‌روی (Overscan)", "Overscan"), 0f, 10f, 0.5f, sl.overscanMm.coerceIn(0f, 10f), "mm") { sl.overscanMm = it }
+                seek(p, AppLang.t("تعداد دفعات حکاکی", "Number of engraving passes"), 1, 10, sl.fillPasses, "") { sl.fillPasses = it }
+            }
+        }
+        if (src == LaserSource.TEST) {
+            card(AppLang.t("۳) برچسب‌های عددی تست", "3) Test number labels"), false) { p ->
+                seek(p, AppLang.t("توان حکاکی (٪)", "Engraving power (%)"), 1, 100, sl.engPowerPct, "") { sl.engPowerPct = it }
+                seek(p, AppLang.t("سرعت حکاکی (mm/min)", "Engraving speed (mm/min)"), 100, 30000, sl.engSpeed, "") { sl.engSpeed = it }
+                seekF(p, AppLang.t("فاصلهٔ خطوط", "Line interval"), 0.03f, 1f, 0.01f, sl.lineIntervalMm.coerceIn(0.03f, 1f), "mm") { sl.lineIntervalMm = it }
+                note(p, AppLang.t("این تنظیم‌ها برای نوشتن اعداد کنار جدول و خط‌خطی خانه‌ها به کار می‌رود.", "These settings are used for writing the numbers beside the grid and for hatching the cells."))
+            }
+        }
+        if (src == LaserSource.IMAGE || src == LaserSource.PDF) {
+            card(AppLang.t("۵) تصویر", "5) Image"), true) { p ->
+                seekF(p, AppLang.t("عرض تصویر روی ماده", "Image width on the material"), 5f, 600f, 1f, sl.imageWmm.coerceIn(5f, 600f), "mm") { sl.imageWmm = it }
+                if (rasterUse) {
+                    spin(p, AppLang.t("روش تبدیل تصویر", "Image conversion method"), RasterMode.values(), { it.title }, sl.rasterMode) { sl.rasterMode = it }
+                    seek(p, AppLang.t("حداقل توان تصویر (٪) — روشن‌ترین نقطهٔ حکاکی‌شده", "Image minimum power (%) — the lightest engraved point"), 0, 100, sl.rasterMinPct, "") { sl.rasterMinPct = it }
+                    seek(p, AppLang.t("روشنایی", "Brightness"), -100, 100, sl.brightness, "") { sl.brightness = it }
+                    seek(p, AppLang.t("کنتراست", "Contrast"), -100, 100, sl.contrast, "") { sl.contrast = it }
+                    seek(p, AppLang.t("گاما", "Gamma"), -50, 50, sl.gamma, "") { sl.gamma = it }
+                    seek(p, AppLang.t("آستانه (حالت‌های سیاه‌وسفید و نقطه‌چین)", "Threshold (black-and-white and dither modes)"), 20, 235, sl.threshold, "") { sl.threshold = it }
+                } else {
+                    seek(p, AppLang.t("آستانهٔ ردیابی (تیره‌تر از این = داخل شکل)", "Trace threshold (darker than this = inside the shape)"), 20, 235, sl.traceThreshold, "") { sl.traceThreshold = it }
+                    seekF(p, AppLang.t("ساده‌سازی خطوط (بیشتر = نرم‌تر و کم‌نقطه‌تر)", "Path simplification (higher = smoother, fewer points)"), 0.3f, 4f, 0.1f, sl.traceSmooth.coerceIn(0.3f, 4f), "px") { sl.traceSmooth = it }
+                    seek(p, AppLang.t("حذف لکه‌های کوچک (مساحت نقطه)", "Remove small specks (area in pixels)"), 0, 500, sl.traceSpeckle, "") { sl.traceSpeckle = it }
+                }
+                sw(p, AppLang.t("وارونه‌کردن تصویر (سفید ↔ سیاه)", "Invert the image (white ↔ black)"), sl.invertImage) { sl.invertImage = it }
+                sw(p, AppLang.t("برعکس‌کردن چپ و راست (حکاکی پشت شیشه)", "Flip left and right (engraving the back of glass)"), sl.imageMirror) { sl.imageMirror = it }
+                spin(p, AppLang.t("چرخش تصویر", "Rotate the image"), arrayOf(0, 90, 180, 270), { AppLang.t("$it درجه", "$it degrees") }, ((sl.imageRotate % 360) + 360) % 360) { sl.imageRotate = it }
+            }
+        }
+        if (vectorJob && !rasterUse) {
+            card(AppLang.t("۶) اندازه و چرخش", "6) Size and rotation"), false) { p ->
+                seek(p, AppLang.t("اندازهٔ کار (٪)", "Job size (%)"), 5, 800, sl.scalePct, "") { sl.scalePct = it }
+                spin(p, AppLang.t("چرخش کار", "Rotate the job"), arrayOf(0, 90, 180, 270), { AppLang.t("$it درجه", "$it degrees") }, ((sl.rotateDeg % 360) + 360) % 360) { sl.rotateDeg = it }
+                sw(p, AppLang.t("آینهٔ چپ‌وراست", "Mirror left-right"), sl.mirrorX) { sl.mirrorX = it }
+                sw(p, AppLang.t("آینهٔ بالا‌پایین", "Mirror top-bottom"), sl.mirrorY) { sl.mirrorY = it }
+            }
+        }
+        if (src != LaserSource.TEST && src != LaserSource.GCODE) {
+            card(AppLang.t("۷) تکرار و شماره‌گذاری خودکار", "7) Repeat and automatic numbering"), false) { p ->
+                seek(p, AppLang.t("تعداد ستون‌ها", "Number of columns"), 1, 30, sl.arrCols, "") { sl.arrCols = it }
+                seek(p, AppLang.t("تعداد ردیف‌ها", "Number of rows"), 1, 30, sl.arrRows, "") { sl.arrRows = it }
+                seekF(p, AppLang.t("فاصلهٔ افقی بین نسخه‌ها", "Horizontal gap between copies"), 0f, 50f, 0.5f, sl.arrGapX.coerceIn(0f, 50f), "mm") { sl.arrGapX = it }
+                seekF(p, AppLang.t("فاصلهٔ عمودی بین نسخه‌ها", "Vertical gap between copies"), 0f, 50f, 0.5f, sl.arrGapY.coerceIn(0f, 50f), "mm") { sl.arrGapY = it }
+                num(p, AppLang.t("شمارهٔ شروع {n}", "Start number {n}"), sl.serialStart.toFloat()) { sl.serialStart = it.toLong() }
+                seek(p, AppLang.t("گام افزایش {n}", "Step of {n}"), 1, 100, sl.serialStep, "") { sl.serialStep = it }
+                seek(p, AppLang.t("صفرهای پیش از شماره {n} (۰ = بدون)", "Leading zeros of {n} (0 = none)"), 0, 10, sl.serialDigits, "") { sl.serialDigits = it }
+                note(p, AppLang.t("در متن و کد می‌توانید {n} بنویسید؛ هر نسخه شمارهٔ بعدی را می‌گیرد (مثلاً ۲۴ قطعه با شمارهٔ ۰۰۰۱ تا ۰۰۲۴).", "In text and codes you can write {n}; each copy gets the next number (for example 24 parts numbered 0001 to 0024)."))
+            }
+        }
+
+        card(AppLang.t("۸) دستگاه و جای کار روی میز", "8) Machine and job position on the bed"), false) { p ->
+            note(p, AppLang.t("⚠ ایمنی: همیشه از عینک ایمنی مخصوص طول‌موج لیزر استفاده کنید، هنگام کار از دستگاه دور نشوید، کپسول آتش‌نشانی نزدیک باشد و فقط موادی را بسوزانید که دود سمی ندارند (PVC و چرم مصنوعی ممنوع). تنظیم‌های آماده فقط نقطهٔ شروع‌اند؛ همیشه با «تست متریال» امتحان کنید.", "⚠ Safety: always wear eye protection rated for the laser's wavelength, never leave the machine running unattended, keep a fire extinguisher nearby and only burn materials that give no toxic fumes (no PVC or vinyl). Ready-made settings are only a starting point; always try them with the “Material test”."))
+            spin(p, AppLang.t("گویش G-code دستگاه", "G-code dialect"), GcodeDialect.values(), { it.title }, sl.dialect) { sl.dialect = it; sl.applyDialectDefaults(); laserReset() }
+            seek(p, AppLang.t("پهنای میز دستگاه (X)", "Machine bed width (X)"), 20, 1500, sl.bedX, "mm") { sl.bedX = it }
+            seek(p, AppLang.t("عمق میز دستگاه (Y)", "Machine bed depth (Y)"), 20, 1500, sl.bedY, "mm") { sl.bedY = it }
+            num(p, AppLang.t("بیشینهٔ مقدار S (GRBL معمولاً ۱۰۰۰ — Marlin ۲۵۵ — Smoothie ۱)", "Max S value (GRBL usually 1000 — Marlin 255 — Smoothie 1)"), sl.maxS.toFloat()) { sl.maxS = it.toInt().coerceAtLeast(1) }
+            sw(p, AppLang.t("توان پویا (M4) — توان با سرعت واقعی هد هماهنگ می‌شود", "Dynamic power (M4) — power follows the head's real speed"), sl.dynamicPower) { sl.dynamicPower = it }
+            spin(p, AppLang.t("مبدأ کار", "Job origin"), OriginMode.values(), { it.title }, sl.originMode) { sl.originMode = it }
+            sw(p, AppLang.t("کار وسط میز قرار بگیرد", "Center the job on the bed"), sl.centerOnBed) { sl.centerOnBed = it }
+            num(p, AppLang.t("فاصلهٔ کار از مبدأ در جهت X (mm)", "Job distance from origin along X (mm)"), sl.offsetX) { sl.offsetX = it }
+            num(p, AppLang.t("فاصلهٔ کار از مبدأ در جهت Y (mm)", "Job distance from origin along Y (mm)"), sl.offsetY) { sl.offsetY = it }
+            sw(p, AppLang.t("برعکس بودن جهت محور X دستگاه", "Flip the machine's X axis direction"), sl.invertX) { sl.invertX = it }
+            sw(p, AppLang.t("برعکس بودن جهت محور Y دستگاه (مبدأ بالا-چپ)", "Flip the machine's Y axis direction (origin top-left)"), sl.invertY) { sl.invertY = it }
+            seek(p, AppLang.t("سرعت جابه‌جایی بدون لیزر", "Rapid move speed (laser off)"), 500, 30000, sl.travelSpeed, "mm/min") { sl.travelSpeed = it }
+            sw(p, AppLang.t("ابتدا هد به خانه برود (Home)", "Home the head first"), sl.homeFirst) { sl.homeFirst = it }
+            sw(p, AppLang.t("هوای فشرده روشن شود (M8)", "Turn on the air assist (M8)"), sl.airAssist) { sl.airAssist = it }
+            sw(p, AppLang.t("در پایان به مبدأ برگردد", "Return to the origin at the end"), sl.returnToOrigin) { sl.returnToOrigin = it }
+            sw(p, AppLang.t("دستگاه محور Z دارد (فوکوس خودکار هر پاس)", "The machine has a Z axis (focus for each pass)"), sl.zAxis) { sl.zAxis = it }
+            num(p, AppLang.t("ارتفاع فوکوس Z (mm)", "Z focus height (mm)"), sl.zFocus) { sl.zFocus = it }
+            num(p, AppLang.t("پایین‌رفتن Z در هر پاس (mm)", "Z drop per pass (mm)"), sl.zPerPass) { sl.zPerPass = it }
+            sw(p, AppLang.t("توضیح‌ها در فایل G-code نوشته شود", "Write comments in the G-code file"), sl.addComments) { sl.addComments = it }
+            edit(p, AppLang.t("G-code آغاز لیزر (متغیرها: {bedX} {bedY})", "Laser start G-code (variables: {bedX} {bedY})"), sl.startGcode, true) { sl.startGcode = it }
+            edit(p, AppLang.t("G-code پایان لیزر", "Laser end G-code"), sl.endGcode, true) { sl.endGcode = it }
+        }
+
+        card(AppLang.t("۹) ارسال به دستگاه", "9) Sending to the machine"), false) { p ->
+            note(p, AppLang.t("راه‌ها: ۱) اشتراک / ذخیرهٔ فایل G-code و بردن آن با کارت حافظه یا برنامهٔ فرستندهٔ G-code، ۲) ارسال مستقیم از راه Wi-Fi برای GRBL/FluidNC (پورت تلنت)، ۳) آپلود به OctoPrint.", "Ways: 1) share / save the G-code file and carry it with a memory card or a G-code sender app, 2) send directly over Wi-Fi for GRBL/FluidNC (telnet port), 3) upload to OctoPrint."))
+            edit(p, AppLang.t("نشانی Wi-Fi دستگاه (مثلاً 192.168.1.60)", "Machine Wi-Fi address (for example 192.168.1.60)"), sl.tcpHost, false) { sl.tcpHost = it }
+            num(p, AppLang.t("درگاه (پورت) — FluidNC معمولاً ۲۳", "Port — FluidNC usually 23"), sl.tcpPort.toFloat()) { sl.tcpPort = it.toInt().coerceIn(1, 65535) }
+            edit(p, AppLang.t("نشانی OctoPrint (اختیاری)", "OctoPrint address (optional)"), sl.octoUrl, false) { sl.octoUrl = it }
+            edit(p, AppLang.t("کلید API OctoPrint", "OctoPrint API key"), sl.octoKey, false) { sl.octoKey = it }
+            sw(p, AppLang.t("بعد از ارسال، کار را شروع کن", "Start the job after sending"), sl.octoStart) { sl.octoStart = it }
+            seekF(p, AppLang.t("توان قاب (٪) — ۰ یعنی لیزر خاموش و فقط حرکت", "Frame power (%) — 0 means laser off, movement only"), 0f, 5f, 0.5f, sl.framePowerPct.coerceIn(0f, 5f), "%") { sl.framePowerPct = it }
+            btn(p, AppLang.t("اجرای قاب کار (برای جا انداختن ماده)", "Run the job frame (to position the material)")) { laserFrame() }
+            btn(p, AppLang.t("ارسال از راه Wi-Fi", "Send over Wi-Fi")) { laserWifi() }
+            btn(p, AppLang.t("آپلود به OctoPrint", "Upload to OctoPrint")) { laserOcto() }
+            btn(p, AppLang.t("ذخیره و اشتراک فایل G-code", "Save and share the G-code file")) { doSave() }
+        }
+    }
+
+    private fun fmtMeters(mm: Double): String = String.format(Locale.US, "%.2f m", mm / 1000.0)
+
+    private fun laserSummary(r: LaserResult): String {
+        val sb = StringBuilder()
+        sb.append(AppLang.t("✔ ${r.lines} خط G-code · زمان تقریبی ${Estimator3D.formatDuration(r.seconds)}\n", "✔ ${r.lines} G-code lines · approximate time ${Estimator3D.formatDuration(r.seconds)}\n"))
+        sb.append(AppLang.t("طول برش: ${fmtMeters(r.cutMm)} · حکاکی: ${fmtMeters(r.engraveMm)} · حرکت بدون لیزر: ${fmtMeters(r.rapidMm)}\n", "Cut length: ${fmtMeters(r.cutMm)} · engraving: ${fmtMeters(r.engraveMm)} · moves without laser: ${fmtMeters(r.rapidMm)}\n"))
+        val b = r.bbox
+        sb.append(AppLang.t("اندازهٔ کار: ${fmt((b[2] - b[0]).toDouble())}×${fmt((b[3] - b[1]).toDouble())} mm — از X=${fmt(b[0].toDouble())} Y=${fmt(b[1].toDouble())} تا X=${fmt(b[2].toDouble())} Y=${fmt(b[3].toDouble())}", "Job size: ${fmt((b[2] - b[0]).toDouble())}×${fmt((b[3] - b[1]).toDouble())} mm — from X=${fmt(b[0].toDouble())} Y=${fmt(b[1].toDouble())} to X=${fmt(b[2].toDouble())} Y=${fmt(b[3].toDouble())}"))
+        for (w in r.warnings) sb.append("\n⚠ ").append(w)
+        sb.append(AppLang.t("\n(زمان تخمینی است؛ شتاب دستگاه در نظر گرفته نشده.)", "\n(The time is an estimate; machine acceleration isn't included.)"))
+        return sb.toString()
+    }
+
+    /** G-code می‌سازد (و در صورت دادن فایل، در آن می‌نویسد). روی ریسمان پس‌زمینه صدا بزنید. */
+    private fun laserCompute(st: LaserSettings, file: File?): LaserResult {
+        if (st.source == LaserSource.GCODE) {
+            val t = laserFileText ?: throw IllegalStateException(AppLang.t("ابتدا یک فایل G-code انتخاب کنید.", "First choose a G-code file."))
+            val text = LGcode.overrides(t, st.gcodeFeedPct, st.gcodePowerPct)
+            val ps = LGcode.parse(text)
+            file?.writeText(text)
+            var a = Float.MAX_VALUE
+            var b = Float.MAX_VALUE
+            var c = -Float.MAX_VALUE
+            var d = -Float.MAX_VALUE
+            val data = ps.data
+            for (i in 0 until data.n) {
+                if (data.type[i].toInt() == 0) continue
+                for (k in 0 until 2) {
+                    val x = data.xy[i * 4 + k * 2]
+                    val y = data.xy[i * 4 + k * 2 + 1]
+                    if (x < a) a = x
+                    if (y < b) b = y
+                    if (x > c) c = x
+                    if (y > d) d = y
+                }
+            }
+            if (a > c) { a = 0f; b = 0f; c = 0f; d = 0f }
+            return LaserResult(ps.lines, ps.seconds, ps.cutMm, 0.0, ps.rapidMm, floatArrayOf(a, b, c, d), data, ps.warnings, file)
+        }
+        val inp = LaserInput()
+        when (st.source) {
+            LaserSource.IMAGE, LaserSource.PDF -> {
+                val u = laserUri ?: throw IllegalStateException(AppLang.t("ابتدا یک عکس یا PDF انتخاب کنید.", "First choose a photo or PDF."))
+                val pdf = st.source == LaserSource.PDF
+                val key = u.toString() + "|" + pdf
+                var g = laserGray
+                if (g == null || key != laserGrayKey) {
+                    g = LaserAndroid.loadGray(this, u, pdf)
+                    laserGray = g
+                    laserGrayKey = key
+                }
+                inp.gray = g
+            }
+            LaserSource.SVG -> inp.svgText = laserFileText ?: throw IllegalStateException(AppLang.t("ابتدا یک فایل SVG انتخاب کنید.", "First choose an SVG file."))
+            LaserSource.DXF -> inp.dxfText = laserFileText ?: throw IllegalStateException(AppLang.t("ابتدا یک فایل DXF انتخاب کنید.", "First choose a DXF file."))
+            LaserSource.TEXT -> inp.textBuilder = LaserAndroid.textBuilder(PrintHelper.fontTypeface(this, textFont))
+            LaserSource.MODEL -> inp.mesh = laserMesh
+            else -> {}
+        }
+        val warn = ArrayList<String>()
+        val ops = LaserPlan.ops(st, inp, warn)
+        val r = LaserGen.generate(ops, st, file)
+        if (warn.isEmpty()) return r
+        val all = ArrayList<String>(r.warnings)
+        all.addAll(warn)
+        return LaserResult(r.lines, r.seconds, r.cutMm, r.engraveMm, r.rapidMm, r.bbox, r.preview, all, r.file)
+    }
+
+    private fun laserPreview() {
+        val v = laserView ?: return
+        val my = ++laserGenId
+        val st = sl.copy()
+        laserInfo?.text = AppLang.t("در حال ساخت مسیرها…", "Building the toolpaths…")
+        executor.execute {
+            if (my != laserGenId) return@execute
+            try {
+                val r = laserCompute(st, null)
+                handler.post {
+                    if (my != laserGenId || isFinishing || isDestroyed) return@post
+                    laserResult = r
+                    v.setData(r.preview, st.bedX, st.bedY)
+                    laserInfo?.text = laserSummary(r)
+                }
+            } catch (e: Throwable) {
+                handler.post {
+                    if (my == laserGenId && !isFinishing && !isDestroyed) {
+                        laserResult = null
+                        v.setData(null, st.bedX, st.bedY)
+                        laserInfo?.text = "⚠ " + (e.message ?: e.javaClass.simpleName)
+                    }
+                }
+            }
+        }
+    }
+
+    /** فایل G-code نهایی را می‌سازد و بعد [then] را روی رشتهٔ اصلی صدا می‌زند. */
+    private fun laserExport(then: (File, LaserResult) -> Unit) {
+        val st = sl.copy()
+        Toast.makeText(this, AppLang.t("در حال ساخت G-code…", "Building the G-code…"), Toast.LENGTH_SHORT).show()
+        executor.execute {
+            try {
+                val dir = getExternalFilesDir(null) ?: filesDir
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val f = File(dir, "laser_$stamp.${st.dialect.ext}")
+                val r = laserCompute(st, f)
+                handler.post {
+                    laserResult = r
+                    then(f, r)
+                }
+            } catch (e: Throwable) {
+                PrintLog.e(this, "laser", e)
+                handler.post { Toast.makeText(this, AppLang.t("ساخت G-code ناموفق بود: ${e.message ?: e.javaClass.simpleName}", "Building the G-code failed: ${e.message ?: e.javaClass.simpleName}"), Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun laserSave() {
+        laserExport { f, r ->
+            Toast.makeText(this, AppLang.t("G-code ذخیره شد:\n${f.absolutePath}", "G-code saved:\n${f.absolutePath}"), Toast.LENGTH_LONG).show()
+            PrintStore.addHistory(this, jobTitle(), PrintKind.LASER, AppLang.t("G-code · ${r.lines} خط · ${sl.dialect.name}", "G-code · ${r.lines} lines · ${sl.dialect.name}"))
+            shareFile(f, "text/plain")
+        }
+    }
+
+    private fun laserSend() {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ارسال کار لیزری", "Send the laser job"))
+            .setItems(arrayOf(
+                AppLang.t("ارسال مستقیم از راه Wi-Fi", "Send directly over Wi-Fi"),
+                AppLang.t("آپلود به OctoPrint", "Upload to OctoPrint"),
+                AppLang.t("ذخیره و اشتراک فایل G-code", "Save and share the G-code file"),
+                AppLang.t("اجرای قاب کار (بدون برش)", "Run the job frame (no cutting)")
+            )) { _, w ->
+                when (w) {
+                    0 -> laserWifi()
+                    1 -> laserOcto()
+                    2 -> laserSave()
+                    else -> laserFrame()
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .show()
+    }
+
+    private fun laserWifi() {
+        if (sl.tcpHost.isBlank()) {
+            Toast.makeText(this, AppLang.t("نشانی Wi-Fi دستگاه را در بخش «ارسال به دستگاه» بنویسید", "Enter the machine's Wi-Fi address in the “Sending to the machine” section"), Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("شروع کار لیزری؟", "Start the laser job?"))
+            .setMessage(AppLang.t("پیش از شروع مطمئن شوید: ماده درست جا افتاده، فوکوس تنظیم است، عینک ایمنی دارید و کسی کنار دستگاه نیست. هر لحظه می‌توانید «لغو» را بزنید.", "Before starting make sure: the material is positioned, the focus is set, you wear eye protection and nobody is near the machine. You can tap “Cancel” at any moment."))
+            .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ -> laserExport { f, r -> laserStream(f, r) } }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .show()
+    }
+
+    private fun laserStream(f: File, r: LaserResult) {
+        laserCancel = false
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 100
+        val msg = tv(AppLang.t("در حال اتصال…", "Connecting…"), 13f)
+        val holder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+            addView(msg)
+            addView(bar)
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ارسال به دستگاه", "Sending to the machine"))
+            .setView(holder)
+            .setCancelable(false)
+            .setNegativeButton(AppLang.t("لغو و توقف", "Cancel and stop")) { _, _ -> laserCancel = true }
+            .show()
+        val host = sl.tcpHost
+        val port = sl.tcpPort
+        val grbl = sl.dialect == GcodeDialect.GRBL
+        Thread {
+            val lines = LaserLink.readLines(f)
+            val err = LaserLink.stream(host, port, lines, grbl, { a, b ->
+                handler.post {
+                    msg.text = AppLang.t("ارسال شد: $a از $b خط", "Sent: $a of $b lines")
+                    bar.max = b
+                    bar.progress = a
+                }
+            }, { laserCancel })
+            handler.post {
+                try { dlg.dismiss() } catch (_: Exception) {}
+                if (isFinishing || isDestroyed) return@post
+                if (err == null) {
+                    Toast.makeText(this, AppLang.t("✔ همهٔ خط‌ها به دستگاه رسید", "✔ All lines reached the machine"), Toast.LENGTH_LONG).show()
+                    PrintStore.addHistory(this, jobTitle(), PrintKind.LASER, AppLang.t("Wi-Fi · ${r.lines} خط", "Wi-Fi · ${r.lines} lines"))
+                } else {
+                    AlertDialog.Builder(this).setTitle(AppLang.t("ارسال کامل نشد", "Sending didn't finish")).setMessage(err).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun laserOcto() {
+        if (sl.octoUrl.isBlank()) {
+            Toast.makeText(this, AppLang.t("نشانی و کلید OctoPrint را در بخش «ارسال به دستگاه» بنویسید", "Enter the OctoPrint address and key in the “Sending to the machine” section"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val url = sl.octoUrl
+        val key = sl.octoKey
+        val start = sl.octoStart
+        laserExport { f, r ->
+            Thread {
+                val err = OctoPrintClient.upload(url, key, f, start)
+                handler.post {
+                    Toast.makeText(this, err ?: AppLang.t("✔ G-code به OctoPrint ارسال شد", "✔ G-code was sent to OctoPrint"), Toast.LENGTH_LONG).show()
+                    if (err == null) PrintStore.addHistory(this, jobTitle(), PrintKind.LASER, "OctoPrint · ${r.lines}")
+                }
+            }.start()
+        }
+    }
+
+    private fun laserFrame() {
+        val r = laserResult
+        if (r == null) {
+            Toast.makeText(this, AppLang.t("ابتدا صبر کنید تا پیش‌نمایش ساخته شود", "First wait for the preview to be built"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val txt = LaserGen.frame(sl, r.bbox)
+        if (sl.tcpHost.isNotBlank()) {
+            val host = sl.tcpHost
+            val port = sl.tcpPort
+            val grbl = sl.dialect == GcodeDialect.GRBL
+            Toast.makeText(this, AppLang.t("قاب کار به دستگاه فرستاده شد", "The job frame was sent to the machine"), Toast.LENGTH_SHORT).show()
+            Thread {
+                val err = LaserLink.stream(host, port, LaserLink.linesOf(txt), grbl, { _, _ -> }, { false })
+                if (err != null) handler.post { Toast.makeText(this, err, Toast.LENGTH_LONG).show() }
+            }.start()
+        } else {
+            try {
+                val f = File(cacheDir, "laser_frame.${sl.dialect.ext}")
+                f.writeText(txt)
+                shareFile(f, "text/plain")
+            } catch (e: Exception) {
+                Toast.makeText(this, AppLang.t("ساخت فایل قاب ممکن نشد", "Creating the frame file wasn't possible"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // =============================================================================
     //  پریست‌ها، تاریخچه، بازنشانی
     // =============================================================================
 
@@ -1763,12 +2472,22 @@ class PrintSystemActivity : AppCompatActivity() {
             AppLang.t("محکم (PETG)", "Strong (PETG)") to { s3d = Print3DSettings().apply { material = Material3D.PETG; applyMaterialDefaults(); walls = 4; infillPct = 40 } },
             AppLang.t("انعطاف‌پذیر (TPU)", "Flexible (TPU)") to { s3d = Print3DSettings().apply { material = Material3D.TPU; applyMaterialDefaults(); printSpeed = 25; retractionMm = 0.5f } }
         )
+        PrintKind.LASER -> listOf(
+            AppLang.t("پیش‌فرض (GRBL، میز ۴۰۰×۴۰۰)", "Default (GRBL, 400×400 bed)") to { sl = LaserSettings().also { it.source = sl.source; it.mode = sl.mode; it.imageUse = sl.imageUse; it.text = sl.text; it.codeText = sl.codeText; it.codeKind = sl.codeKind } },
+            AppLang.t("حکاکی عکس روی چوب (دیود ۵ تا ۱۰ وات)", "Photo engraving on wood (5–10 W diode)") to { sl = sl.copy().also { it.imageUse = ImageUse.RASTER; it.rasterMode = RasterMode.FLOYD; it.engPowerPct = 40; it.engSpeed = 3000; it.lineIntervalMm = 0.1f } },
+            AppLang.t("برش تخته سه‌لایی ۳ میلی‌متر (دیود ۱۰ وات)", "Cutting 3 mm plywood (10 W diode)") to { sl = sl.copy().also { it.cutPowerPct = 100; it.cutSpeed = 250; it.passes = 3; it.airAssist = true } },
+            AppLang.t("برش اکریلیک ۳ میلی‌متر (CO2 ۴۰ وات)", "Cutting 3 mm acrylic (40 W CO2)") to { sl = sl.copy().also { it.dialect = GcodeDialect.SMOOTHIE; it.applyDialectDefaults(); it.bedX = 300; it.bedY = 200; it.cutPowerPct = 70; it.cutSpeed = 600; it.passes = 1; it.engPowerPct = 25; it.engSpeed = 6000 } },
+            AppLang.t("CNC 3018 با ماژول لیزر (GRBL)", "CNC 3018 with a laser module (GRBL)") to { sl = sl.copy().also { it.dialect = GcodeDialect.GRBL; it.applyDialectDefaults(); it.bedX = 300; it.bedY = 180; it.homeFirst = true } },
+            AppLang.t("پرینتر Marlin با ماژول لیزر", "Marlin printer with a laser module") to { sl = sl.copy().also { it.dialect = GcodeDialect.MARLIN; it.applyDialectDefaults(); it.bedX = 220; it.bedY = 220 } },
+            AppLang.t("تست متریال (جدول توان × سرعت)", "Material test (power × speed grid)") to { sl = sl.copy().also { it.source = LaserSource.TEST } }
+        )
     }
 
     private fun currentJson(): String = when (kind) {
         PrintKind.D2 -> PrintStore.gson.toJson(s2d)
         PrintKind.D1 -> PrintStore.gson.toJson(lbl)
         PrintKind.D3 -> PrintStore.gson.toJson(s3d)
+        PrintKind.LASER -> PrintStore.gson.toJson(sl)
     }
 
     private fun applyJson(json: String) {
@@ -1777,6 +2496,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 PrintKind.D2 -> s2d = PrintStore.gson.fromJson(json, PrintSettings::class.java)
                 PrintKind.D1 -> lbl = PrintStore.gson.fromJson(json, LabelSettings::class.java)
                 PrintKind.D3 -> s3d = PrintStore.gson.fromJson(json, Print3DSettings::class.java)
+                PrintKind.LASER -> sl = PrintStore.gson.fromJson(json, LaserSettings::class.java)
             }
         } catch (_: Exception) {
             Toast.makeText(this, AppLang.t("پریست خوانده نشد", "The preset couldn't be read"), Toast.LENGTH_SHORT).show()
@@ -1814,7 +2534,9 @@ class PrintSystemActivity : AppCompatActivity() {
             PrintKind.D2 -> PrintStore.save2D(this, s2d)
             PrintKind.D1 -> PrintStore.saveLabel(this, lbl)
             PrintKind.D3 -> PrintStore.save3D(this, s3d)
+            PrintKind.LASER -> PrintStore.saveLaser(this, sl)
         }
+        laserResult = null
         previewKey = ""
         showKind()
     }
@@ -1872,6 +2594,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     PrintKind.D2 -> s2d = PrintSettings()
                     PrintKind.D1 -> lbl = LabelSettings()
                     PrintKind.D3 -> s3d = Print3DSettings()
+                    PrintKind.LASER -> sl = LaserSettings()
                 }
                 afterPreset()
             }
