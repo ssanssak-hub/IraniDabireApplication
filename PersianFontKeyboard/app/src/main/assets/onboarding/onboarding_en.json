@@ -2,7 +2,7 @@
   "schema": 2,
   "file_id": "be5fb9d3-123d-5209-88d0-370f67cc1b7e",
   "revision_id": "5bf698f6-67f4-49d4-8b7f-6a451095e524",
-  "version": 1,
+  "version": 2,
   "content_hash": "41d46a01fc40385dfa626b16ea435b8ca8dffe90f5686fda29b4958def02131a",
   "updated": "2026-11-12",
   "notes": "English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
@@ -55,7 +55,7 @@
     {
       "item": "nav_free_design",
       "icon": "✏️",
-      "text": "A free design canvas with fixed and animated pens, independent text, and custom backgrounds and colors. Designs are saved and you can export them."
+      "text": "Printing system: 1D printing (barcode/label), 2D (PDF, photo, text, QR, test page), 3D (STL), and laser cutting with advanced settings and changeable defaults. It has professional default settings, saves automatically, and supports presets and reset."
     },
     {
       "item": "nav_print_system",
