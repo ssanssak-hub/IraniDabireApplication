@@ -2,8 +2,11 @@ package com.example.persianfontkeyboard
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -32,6 +35,12 @@ import kotlin.math.sqrt
  * ده قلم تازهٔ دیگر:
  *  پنج قلم طراحی و نقاشی: قلم‌موی چینی (سومی‌ای)، گرافیت نرم، موزاییک نقاشی، کلاژ کاغذی و شیشهٔ رنگی؛
  *  پنج قلم سه‌بعدیِ معروف: 3Doodler (قلم چاپ سه‌بعدی)، خاک رس زی‌براش (Clay)، مار و سیم‌ومهرهٔ تیلت‌براش و لوپلی (Low Poly).
+ *
+ * رسم «یک‌دست و نرم» ([FreeDesignTube3D]):
+ *  - مسیر خام لمس پیش از رسم صاف می‌شود (حذف ریزلرزش + منحنی کاتمول‌رام)، پس زاویه و فاصلهٔ قطعه‌ها روان است.
+ *  - قلم‌های پیوسته (ماژیک، دودل نرم/تیز، خوشنویسی، مداد، روبان، طناب، مرکبی، سومی‌ای، 3Doodler، سیم)
+ *    به‌جای ده‌ها مهرهٔ جدا، یک لولهٔ جاروب‌شدهٔ بدون درز می‌سازند؛ هایلایتر هم با یک خط شفافِ یک‌دست کشیده می‌شود.
+ *  - رسم داخل try/catch است تا هیچ ضربه‌ای برنامه را از کار نیندازد.
  *
  * هر قلم از مش‌های واقعی [Mini3D] ساخته می‌شود (نورپردازی، براقیت و عمق)، ولی هیچ حرکتی ندارد:
  * همهٔ شکل‌ها قطعی‌اند (بدون Random و بدون ساعت انیمیشن)، پس هر بار که ضربه دوباره کشیده شود
@@ -370,6 +379,10 @@ object FreeDesignPens3DStatic {
         val shadowR: Float
     ) {
         var z: Float = ez
+
+        /** مسیر سایهٔ پیوسته (x0,y0,x1,y1,…) برای قلم‌های لوله‌ای؛ null = سایهٔ بیضی‌شکل عادی. */
+        var shadowPts: FloatArray? = null
+        var shadowW: Float = 0f
     }
 
     /**
@@ -414,6 +427,12 @@ object FreeDesignPens3DStatic {
         }
         val rotated = ur != null
         val order = list.sortedBy { it.z }
+        if (!rotated) {
+            for (s in order) {
+                val pp = s.shadowPts ?: continue
+                drawTubeShadow(canvas, pp, s.shadowW, s.alpha)
+            }
+        }
         if (shadowA > 0) {
             val sp = FreeDesignPens3D.fill(Color.BLACK, shadowA)
             for (s in order) {
@@ -429,11 +448,77 @@ object FreeDesignPens3DStatic {
         }
     }
 
+    // ---------------------------------------------------------------- لوله‌های پیوسته
+
+    private val T = FreeDesignTube3D
+
+    /** بدون چرخش لمسی فقط نیمهٔ رو به بیننده ساخته می‌شود (سبک‌تر)؛ با چرخش لولهٔ کامل لازم است. */
+    private fun tubeHalf(): Boolean = Mini3D.userRot.get() == null
+
+    /** لولهٔ ساخته‌شده را (مثل یک قطعهٔ بزرگ) به فهرست قطعه‌ها می‌افزاید؛ سایه هم پیوسته است. */
+    private fun addTube(
+        out: ArrayList<Stamp>, sp: FreeDesignTube3D.Spine, mesh: Mini3D.Mesh,
+        color: Int, a: Int, gloss: Float, shadowW: Float
+    ) {
+        val st = Stamp(sp.cx, sp.cy, 0f, mesh, 0f, 0f, 0f, sp.sc, color, a, gloss, 0f)
+        if (shadowW > 0f) {
+            st.shadowPts = sp.polyline()
+            st.shadowW = shadowW
+        }
+        out.add(st)
+    }
+
+    /** سایهٔ پیوستهٔ لوله: یک خط نرمِ گرد‌سر که کمی پایین‌راست مسیر می‌افتد (یک‌دست، بدون لکه). */
+    private fun drawTubeShadow(canvas: Canvas, pp: FloatArray, w: Float, alpha: Int) {
+        if (pp.size < 4) return
+        val path = Path()
+        path.moveTo(pp[0], pp[1])
+        var i = 2
+        while (i + 1 < pp.size) {
+            path.lineTo(pp[i], pp[i + 1])
+            i += 2
+        }
+        canvas.save()
+        canvas.translate(w * 0.12f, w * 0.38f)
+        canvas.drawPath(path, FreeDesignPens3D.stroke(Color.BLACK, (alpha * 0.16f).toInt(), w * 0.9f, Paint.Cap.ROUND))
+        canvas.restore()
+    }
+
+    /**
+     * هایلایتر: یک نوار پهن و شفافِ پیوسته. چون کل مسیر با «یک» خط کشیده می‌شود، شفافیتش همه‌جا یکسان است
+     * (قطعه‌های روی‌هم قبلاً راه‌راه و ناهمگن می‌شدند).
+     */
+    private fun drawHighlighter(canvas: Canvas, pts: List<StrokePoint>, color: Int, s: Float, a: Int) {
+        val pp = FreeDesignTube3D.projected(pts)
+        val path = Path()
+        path.moveTo(pp[0], pp[1])
+        var i = 2
+        while (i + 1 < pp.size) {
+            path.lineTo(pp[i], pp[i + 1])
+            i += 2
+        }
+        val al = (a * 0.3f).toInt().coerceAtLeast(8).coerceAtMost(a)
+        canvas.drawPath(path, FreeDesignPens3D.stroke(color, al, s * 1.4f, Paint.Cap.ROUND))
+    }
+
     // ---------------------------------------------------------------- رسم اصلی
 
     fun draw(canvas: Canvas, pts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, a: Int) {
         if (pts.isEmpty()) return
+        // رسم هرگز نباید بوم یا برنامه را از کار بیندازد (مثلاً کمبود حافظه در ضربهٔ بسیار بلند)
+        try {
+            drawInner(canvas, pts, pen, color, size, a)
+        } catch (e: Exception) {
+            // این ضربه نادیده گرفته می‌شود
+        } catch (e: OutOfMemoryError) {
+            // این ضربه نادیده گرفته می‌شود
+        }
+    }
+
+    private fun drawInner(canvas: Canvas, rawPts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, a: Int) {
         val spec = byId[pen.id] ?: return
+        // مسیر خام لمس لرزش و نقطهٔ نامنظم دارد؛ همهٔ قلم‌ها روی مسیر صاف‌شده رسم می‌شوند
+        val pts = FreeDesignTube3D.smooth(rawPts)
         val s = max(size, 2f)
         val alpha = a.coerceIn(0, 255)
         val out = ArrayList<Stamp>()
@@ -454,7 +539,10 @@ object FreeDesignPens3DStatic {
             V_RIBBON -> ribbon(out, pts, color, s, alpha)
             V_ROPE -> rope(out, pts, color, s, alpha)
             V_GEM -> gems(out, pts, color, s, alpha)
-            V_HIGHLIGHT -> highlighter(out, pts, color, s, alpha)
+            V_HIGHLIGHT -> {
+                drawHighlighter(canvas, pts, color, s, alpha)
+                return
+            }
             V_CHARCOAL -> charcoal(out, pts, color, s, alpha)
             V_PASTEL -> pastel(out, pts, color, s, alpha)
             V_INK -> ink(out, pts, color, s, alpha)
@@ -489,29 +577,30 @@ object FreeDesignPens3DStatic {
             V_LOWPOLY -> lowPoly(out, pts, color, s, alpha)
             else -> soft(out, pts, color, s, alpha)
         }
-        render(canvas, pts, out, shadow)
+        render(canvas, rawPts, out, shadow)
     }
 
-    /** ماژیک: کپسول‌های براق پشت‌سرهم که در جهت مسیر می‌خوابند. */
+    /** ماژیک: یک لولهٔ پیوستهٔ براق و یک‌دست که نرم روی مسیر صاف‌شده می‌نشیند (بدون گره و پله). */
     private fun marker(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_MARKER)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.55f, 150))
-        val pi = PI.toFloat()
-        for (f in fr) {
-            out.add(Stamp(f.x, f.y, 0f, m, 0f, 0f, -f.ang - pi / 2f, s * 1.67f, color, a, 0.75f, s * 0.5f))
+        val r = s * 0.5f
+        val sp = T.spine(pts, max(1.5f, r * 0.45f), 150, r * 2f) ?: return 0
+        val mesh = T.tube(sp, 16, tubeHalf()) { _, _, _, _, o ->
+            o[2] = r
+            o[3] = r
         }
-        return (a * 0.05f).toInt()
+        addTube(out, sp, mesh, color, a, 0.75f, r * 2f)
+        return 0
     }
 
-    /** خوشنویسی: نوک تخت با زاویهٔ ثابت؛ خط‌های نازک و کلفت و حجم واقعی. */
+    /** خوشنویسی: نوک تخت با زاویهٔ ثابت؛ خط پیوسته که طبق جهت حرکت نازک و کلفت می‌شود. */
     private fun calligraphy(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_CALLIGRAPHY)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.2f, 260))
-        val pi = PI.toFloat()
-        for ((i, f) in fr.withIndex()) {
-            val c = if (i % 2 == 0) color else shade(color, 0.94f)
-            out.add(Stamp(f.x, f.y, 0f, m, 0.3f, 0.55f, -pi / 4f, s * 1.5f, c, a, 0.6f, 0f))
+        val nib = (PI / 4.0).toFloat()
+        val sp = T.spine(pts, max(1.5f, s * 0.15f), 200, s) ?: return 0
+        val mesh = T.tube(sp, 16, tubeHalf()) { _, _, _, ang, o ->
+            o[2] = max(0.16f * s, 0.75f * s * abs(sin(ang - nib)))
+            o[3] = 0.17f * s
         }
+        addTube(out, sp, mesh, color, a, 0.6f, s * 0.8f)
         return 0
     }
 
@@ -577,26 +666,22 @@ object FreeDesignPens3DStatic {
         return (a * 0.16f).toInt()
     }
 
-    /** مداد: دو رشتهٔ شش‌ضلعی کنار هم با لرزش کوچک. */
+    /** مداد: دو رشتهٔ شش‌ضلعی کنار هم با موج بسیار ملایم (پیوسته، بدون لرزش تصادفی). */
     private fun pencil(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_PENCIL)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.85f, 140))
-        val pi = PI.toFloat()
-        for ((i, f) in fr.withIndex()) {
-            val nx = -sin(f.ang)
-            val ny = cos(f.ang)
-            for (k in 0..1) {
-                val off = (if (k == 0) -s * 0.26f else s * 0.26f) + (hr(i, k + 1) - 0.5f) * s * 0.12f
-                val c = if (k == 0) color else shade(color, 0.82f)
-                out.add(
-                    Stamp(
-                        f.x + nx * off, f.y + ny * off, 0f, m,
-                        0f, 0f, -f.ang - pi / 2f + (hr(i, 3) - 0.5f) * 0.2f,
-                        s * 1.1f, c, a, 0.35f, 0f
-                    )
-                )
+        val sp = T.spine(pts, max(1.5f, s * 0.4f), 140, s) ?: return 0
+        val half = tubeHalf()
+        var mesh: Mini3D.Mesh? = null
+        for (k in 0..1) {
+            val sign = if (k == 0) -1f else 1f
+            val c = if (k == 0) shade(color, 1f) else shade(color, 0.82f)
+            val strand = T.tube(sp, 8, half, colorAt = { c }) { _, _, dist, _, o ->
+                o[0] = sign * s * 0.26f + sin(dist / (s * 2.3f) + k * 2f) * s * 0.03f
+                o[2] = s * 0.22f
+                o[3] = s * 0.22f
             }
+            mesh = if (mesh == null) strand else mesh + strand
         }
+        addTube(out, sp, mesh ?: return 0, color, a, 0.35f, 0f)
         return 0
     }
 
@@ -648,25 +733,28 @@ object FreeDesignPens3DStatic {
         return 0
     }
 
-    /** دودل لبه‌تیز: منشور لوزی‌مقطع با یال تیز و وجه‌های تیره و روشن. */
+    /** دودل لبه‌تیز: منشور لوزی‌مقطع پیوسته با یال تیز در وسط و دو وجهِ تیره و روشن. */
     private fun sharp(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_SHARP)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.8f, 130))
-        val pi = PI.toFloat()
-        for (f in fr) {
-            out.add(Stamp(f.x, f.y, 0f, m, 0f, 0f, -f.ang - pi / 2f, s * 1.5f, color, a, 0.5f, s * 0.55f))
+        val r = s * 0.6f
+        val sp = T.spine(pts, max(1.5f, r * 0.45f), 140, r * 2f) ?: return 0
+        val mesh = T.tube(sp, 4, tubeHalf()) { _, _, _, _, o ->
+            o[2] = r
+            o[3] = r
         }
-        return (a * 0.05f).toInt()
+        addTube(out, sp, mesh, color, a, 0.5f, r * 2f)
+        return 0
     }
 
-    /** دودل لبهٔ نرم: گوی‌های بادکرده و بسیار براق که یک لولهٔ نرم می‌سازند. */
+    /** دودل لبهٔ نرم: لولهٔ باد‌کرده، گرد و بسیار براق، بدون هیچ درزی. */
     private fun soft(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_SOFT)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.45f, 150))
-        for (f in fr) {
-            out.add(Stamp(f.x, f.y, 0f, m, 0f, 0.3f, 0f, s * 0.62f, color, a, 0.95f, s * 0.5f))
+        val r = s * 0.62f
+        val sp = T.spine(pts, max(1.5f, r * 0.45f), 150, r * 2f) ?: return 0
+        val mesh = T.tube(sp, 16, tubeHalf()) { _, _, _, _, o ->
+            o[2] = r
+            o[3] = r
         }
-        return (a * 0.05f).toInt()
+        addTube(out, sp, mesh, color, a, 0.95f, r * 2f)
+        return 0
     }
 
     /** گچ: کلوخه‌های پهن و مات با دانهٔ روشن و تیره. */
@@ -725,39 +813,40 @@ object FreeDesignPens3DStatic {
         return (a * 0.14f).toInt()
     }
 
-    /** روبان تخت: نوار نازکی که در طول مسیر می‌پیچد و دو رو دارد. */
+    /** روبان تخت: نوار نازکی پیوسته که در طول مسیر نرم می‌پیچد و پشت و روی آن کمی فرق دارد. */
     private fun ribbon(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_RIBBON)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.5f, 200))
-        val back = shade(color, 0.6f)
-        for (f in fr) {
-            val tw = f.dist / (s * 3f)
-            val c = if (cos(tw) >= 0f) color else back
-            out.add(Stamp(f.x, f.y, 0f, m, 0f, 0.9f * sin(tw), -f.ang, s * 1f, c, a, 0.6f, 0f))
+        val sp = T.spine(pts, max(2f, s * 0.4f), 200, s) ?: return 0
+        val mesh = T.tube(sp, 16, tubeHalf(), colorAt = { i ->
+            val tw = sp.d[i] / (s * 3f)
+            shade(color, 0.62f + 0.38f * (0.5f + 0.5f * cos(tw)))
+        }) { _, _, dist, _, o ->
+            o[2] = 0.45f * s
+            o[3] = 0.05f * s
+            o[4] = 0.9f * sin(dist / (s * 3f))
         }
+        addTube(out, sp, mesh, color, a, 0.6f, 0f)
         return 0
     }
 
-    /** طناب دوتاب: دو رشتهٔ دانه‌دار که دور هم می‌پیچند. */
+    /** طناب دوتاب: دو رشتهٔ پیوسته که نرم دور هم می‌پیچند؛ رشتهٔ جلو روشن‌تر و رشتهٔ عقب تیره‌تر است. */
     private fun rope(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_ROPE)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.4f, 140))
-        for (f in fr) {
-            val nx = -sin(f.ang)
-            val ny = cos(f.ang)
-            val th = f.dist / (s * 1.2f)
-            for (k in 0..1) {
-                val ph = th + k * PI.toFloat()
-                val off = sin(ph) * s * 0.45f
-                val d = cos(ph)
-                out.add(
-                    Stamp(
-                        f.x + nx * off, f.y + ny * off, d * s * 0.3f, m, 0f, 0f, 0f,
-                        s * 0.36f, shade(color, 0.85f + 0.2f * d), a, 0.6f, 0f
-                    )
-                )
+        val sp = T.spine(pts, max(1.5f, s * 0.22f), 130, s * 1.2f) ?: return 0
+        val half = tubeHalf()
+        var mesh: Mini3D.Mesh? = null
+        for (k in 0..1) {
+            val shift = k * PI.toFloat()
+            val strand = T.tube(sp, 12, half, colorAt = { i ->
+                shade(color, 0.8f + 0.25f * cos(sp.d[i] / (s * 1.2f) + shift))
+            }) { _, _, dist, _, o ->
+                val ph = dist / (s * 1.2f) + shift
+                o[0] = sin(ph) * s * 0.42f
+                o[1] = cos(ph) * s * 0.3f
+                o[2] = s * 0.34f
+                o[3] = s * 0.34f
             }
+            mesh = if (mesh == null) strand else mesh + strand
         }
+        addTube(out, sp, mesh ?: return 0, color, a, 0.6f, s * 0.9f)
         return 0
     }
 
@@ -770,17 +859,6 @@ object FreeDesignPens3DStatic {
             out.add(Stamp(f.x, f.y, 0f, m, i * 0.9f, 0.45f, (hr(i, 1) - 0.5f) * 0.8f, s * 0.85f, c, a, 1f, s * 0.5f))
         }
         return (a * 0.14f).toInt()
-    }
-
-    /** هایلایتر: نوار پهن و شفاف که زیرش دیده می‌شود. */
-    private fun highlighter(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_HIGHLIGHT)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.2f, 240))
-        val al = (a * 0.3f).toInt().coerceAtLeast(8).coerceAtMost(a)
-        for (f in fr) {
-            out.add(Stamp(f.x, f.y, 0f, m, 0f, 1.2f, -1.2f, s * 1.8f, color, al, 0.1f, 0f))
-        }
-        return 0
     }
 
     // ---------------------------------------------------------------- دوازده قلم تازهٔ طراحی و نقاشی
@@ -840,27 +918,23 @@ object FreeDesignPens3DStatic {
         return 0
     }
 
-    /** قلم مرکبی: دانه‌های براق و خیس مرکب که ابتدا و انتهای ضربه باریک و وسطش پهن است. */
+    /** قلم مرکبی: لولهٔ براق و خیس که ابتدا و انتهایش باریک و وسطش پهن است؛ پهنا نرم تغییر می‌کند. */
     private fun ink(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_INK)
-        val total = FreeDesignPens3D.pathLen(pts)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.22f, 200))
-        for ((i, f) in fr.withIndex()) {
+        val sp = T.spine(pts, max(1.5f, s * 0.2f), 200, s) ?: return 0
+        val total = sp.total
+        val mesh = T.tube(sp, 16, tubeHalf()) { _, _, dist, _, o ->
             var w = 1f
             if (total >= 1f) {
-                val edge = min(f.dist, total - f.dist).coerceAtLeast(0f)
+                val edge = min(dist, total - dist).coerceAtLeast(0f)
                 val t = (edge / (s * 4f)).coerceIn(0f, 1f)
                 w = 0.3f + 0.7f * (t * (2f - t))
             }
-            w *= 0.93f + 0.07f * sin(f.dist / (s * 3f))
-            out.add(
-                Stamp(
-                    f.x, f.y, 0f, m, 0f, 0.3f, 0f,
-                    s * 0.5f * w, shade(color, 0.92f + 0.1f * hr(i, 2)), a, 0.95f, s * 0.4f * w
-                )
-            )
+            w *= 0.97f + 0.03f * sin(dist / (s * 3f))
+            o[2] = s * 0.5f * w
+            o[3] = s * 0.5f * w
         }
-        return (a * 0.06f).toInt()
+        addTube(out, sp, mesh, color, a, 0.95f, s * 0.8f)
+        return 0
     }
 
     /** قلم‌موی تخت: پنج رشتهٔ مو که هر کدام خط رنگیِ مخصوص خودش را در طول ضربه می‌کشد. */
@@ -1316,31 +1390,27 @@ object FreeDesignPens3DStatic {
 
     // ---------------------------------------------------------------- ده قلم تازه
 
-    /** قلم‌موی چینی (سومی‌ای): ضربهٔ مرکبی که وسطش پهن و دو سرش باریک است، با دو رشتهٔ مو. */
+    /** قلم‌موی چینی (سومی‌ای): ضربهٔ پیوسته‌ای که وسطش پهن و دو سرش باریک است، با یک رشتهٔ مو روی آن. */
     private fun sumi(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_SUMI)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.3f, 190))
+        val sp = T.spine(pts, max(1.5f, s * 0.2f), 190, s * 1.5f) ?: return 0
+        val half = tubeHalf()
         val pi = PI.toFloat()
-        val n = fr.size
-        for ((i, f) in fr.withIndex()) {
-            val u = if (n <= 1) 0.5f else i / (n - 1).toFloat()
+        val c1 = shade(color, 0.92f)
+        val c2 = shade(color, 0.7f)
+        val main = T.tube(sp, 16, half, colorAt = { c1 }) { _, u, _, _, o ->
             val taper = sin(u * pi).coerceAtLeast(0.18f)
-            val nx = -sin(f.ang)
-            val ny = cos(f.ang)
-            for (k in 0..1) {
-                val idx = i * 2 + k
-                val off = (if (k == 0) 0f else (hr(idx, 1) - 0.5f) * s * 0.5f * taper)
-                val sc = s * 1.25f * taper * (if (k == 0) 1f else 0.6f) * (0.88f + 0.24f * hr(idx, 2))
-                out.add(
-                    Stamp(
-                        f.x + nx * off, f.y + ny * off, 0f, m,
-                        0f, 0.35f, -f.ang - pi / 2f,
-                        sc, shade(color, 0.72f + 0.28f * hr(idx, 3)), a, 0.5f, if (k == 0) s * 0.4f else 0f
-                    )
-                )
-            }
+            o[2] = s * 0.375f * taper
+            o[3] = s * 0.375f * taper
         }
-        return (a * 0.04f).toInt()
+        val hair = T.tube(sp, 12, half, colorAt = { c2 }) { _, u, dist, _, o ->
+            val taper = sin(u * pi).coerceAtLeast(0.18f)
+            o[0] = sin(dist / (s * 2.2f)) * s * 0.2f * taper
+            o[1] = s * 0.06f * taper
+            o[2] = s * 0.2f * taper
+            o[3] = s * 0.2f * taper
+        }
+        addTube(out, sp, main + hair, color, a, 0.5f, s * 0.7f)
+        return 0
     }
 
     /** گرافیت نرم 6B: لکه‌های نازک و کم‌رنگ که روی هم سایه‌روشن می‌سازند. */
@@ -1431,25 +1501,19 @@ object FreeDesignPens3DStatic {
         return (a * 0.05f).toInt()
     }
 
-    /** قلم 3Doodler: یک رشتهٔ پلاستیکیِ موج‌دار که از نازل بیرون می‌آید و لایه‌لایه روی هم می‌نشیند. */
+    /** قلم 3Doodler: یک رشتهٔ پلاستیکیِ موج‌دار و پیوسته که از نازل بیرون می‌آید. */
     private fun doodler3d(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val m = mesh(V_DOODLER)
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.34f, 170))
-        val pi = PI.toFloat()
-        for (f in fr) {
-            val nx = -sin(f.ang)
-            val ny = cos(f.ang)
-            val w = f.dist / (s * 1.6f)
-            val off = sin(w) * s * 0.28f
-            out.add(
-                Stamp(
-                    f.x + nx * off, f.y + ny * off, 0f, m,
-                    0f, 0.3f, -f.ang - pi / 2f + cos(w) * 0.45f,
-                    s * 0.95f, shade(color, 0.92f + 0.12f * sin(f.dist / (s * 0.7f))), a, 0.8f, s * 0.4f
-                )
-            )
+        val r = s * 0.3f
+        val sp = T.spine(pts, max(1.5f, r * 0.5f), 170, s) ?: return 0
+        val mesh = T.tube(sp, 16, tubeHalf()) { _, _, dist, _, o ->
+            val w = dist / (s * 1.6f)
+            o[0] = sin(w) * s * 0.28f
+            o[1] = cos(w) * s * 0.12f
+            o[2] = r
+            o[3] = r
         }
-        return (a * 0.08f).toInt()
+        addTube(out, sp, mesh, color, a, 0.8f, r * 2f)
+        return 0
     }
 
     /** خاک رس زی‌براش (Clay Buildup): نوارهای پهن و مات خاک رس که دو ردیف روی هم انباشته می‌شوند. */
@@ -1499,18 +1563,15 @@ object FreeDesignPens3DStatic {
 
     /** سیم و مهرهٔ تیلت‌براش: سیم نازکِ پیوسته و مهره‌های درشت و براق در فاصله‌های منظم. */
     private fun wireBead(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
-        val wire = mesh(V_WIREBEAD)
         val bead = mesh(V_BEADS)
-        val pi = PI.toFloat()
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 0.45f, 200))
-        for ((i, f) in fr.withIndex()) {
-            out.add(
-                Stamp(
-                    f.x, f.y, 0f, wire, 0f, 0.3f, -f.ang - pi / 2f,
-                    s * 1.25f, shade(color, 0.85f + 0.15f * sin(i * 0.9f)), a, 0.9f, 0f
-                )
-            )
+        val r = max(s * 0.09f, 1.2f)
+        val sp = T.spine(pts, max(1.5f, s * 0.3f), 200, s) ?: return 0
+        val wc = shade(color, 0.92f)
+        val wire = T.tube(sp, 8, tubeHalf(), colorAt = { wc }) { _, _, _, _, o ->
+            o[2] = r
+            o[3] = r
         }
+        addTube(out, sp, wire, color, a, 0.9f, 0f)
         val fb = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, s * 2.4f, 40))
         for ((i, f) in fb.withIndex()) {
             out.add(
