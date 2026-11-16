@@ -28,6 +28,9 @@ import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.EmojiFontManager
+import com.example.persianfontkeyboard.EmojiPicker
+import com.example.persianfontkeyboard.EmojiText
 
 /**
  * گفتگوی یک واژه: نظر، پاسخ، لایک، ویرایش و حذف؛ برای همهٔ واژه‌ها
@@ -81,6 +84,8 @@ class WordCommentsActivity : BaseDictActivity() {
     private lateinit var box: EditText
     private lateinit var counter: TextView
     private lateinit var sendBtn: Button
+    private lateinit var emojiBtn: TextView
+    private var emojiVer = -1
     private lateinit var scroll: ScrollView
     private lateinit var kb: AppKeyboardAttach
 
@@ -131,13 +136,24 @@ class WordCommentsActivity : BaseDictActivity() {
             maxLines = 5
         }
         DictFontPrefs.apply(box, 14f, 16f)
+        // ایموجی‌هایی که تایپ یا وارد می‌شوند فقط با «فونت ایموجی» نمایش داده می‌شوند
+        EmojiText.attachLive(box)
         counter = label("0/${WordSocial.MAX_LEN}", 10.5f, secondary = true)
         sendBtn = button(AppLang.t("ارسال", "Send")) { submit() }
+        emojiBtn = TextView(this).apply {
+            text = "😊"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            typeface = EmojiFontManager.typeface(this@WordCommentsActivity)
+            contentDescription = AppLang.t("ایموجی", "Emoji")
+            setOnClickListener { EmojiPicker.show(this@WordCommentsActivity, box) }
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         row.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(emojiBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         row.addView(sendBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         composer.addView(row, lp(6))
         composer.addView(counter, lp(2))
@@ -395,7 +411,10 @@ class WordCommentsActivity : BaseDictActivity() {
         if (isReply && !c.replyToName.isNullOrBlank()) {
             col.addView(label(AppLang.t("↩ در پاسخ به ${c.replyToName}", "↩ In reply to ${c.replyToName}"), 11f, secondary = true), lp(2))
         }
-        col.addView(label(c.text, 13.5f).apply { DictFontPrefs.apply(this, 13.5f, 15f) }, lp(4))
+        col.addView(label(c.text, 13.5f).apply {
+            DictFontPrefs.apply(this, 13.5f, 15f)
+            EmojiText.setText(this, c.text) // ایموجی فقط با فونت ایموجی
+        }, lp(4))
 
         val liked = likedCache[c.id] == true
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -479,7 +498,21 @@ class WordCommentsActivity : BaseDictActivity() {
     /** پس از تغییر گزینهٔ فونت: کادر نوشتن و همهٔ نظرها دوباره با فونت انتخاب‌شده نشان داده می‌شوند. */
     private fun applyCommentFont() {
         DictFontPrefs.apply(box, 14f, 16f)
+        EmojiText.refreshLive(box)
         renderList()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // اگر کاربر در «فونت‌های ایموجی» فونت را عوض کرده، نظرها و کادر نوشتن دوباره رسم می‌شوند
+        val ev = EmojiFontManager.version.get()
+        if (emojiVer != ev) {
+            if (emojiVer != -1) {
+                emojiBtn.typeface = EmojiFontManager.typeface(this)
+                applyCommentFont()
+            }
+            emojiVer = ev
+        }
     }
 
     private fun clearMode(clearText: Boolean) {

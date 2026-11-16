@@ -206,6 +206,30 @@
             android:exported="false"
             android:label="@string/label_font_download_activity" />
 
+        <!-- لینک اشتراک پک: dabireemoji://pack/<شناسه> -->
+        <activity
+            android:name=".EmojiSystemActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/menu_emoji_system">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dabireemoji" android:host="pack" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".EmojiMakerActivity"
+            android:exported="false"
+            android:label="@string/label_emoji_maker_activity" />
+
+        <activity
+            android:name=".EmojiFontActivity"
+            android:exported="false"
+            android:label="@string/label_emoji_font_activity" />
+
         <activity
             android:name=".QuizActivity"
             android:exported="false"

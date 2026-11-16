@@ -291,6 +291,18 @@
                 android:textSize="11sp"
                 android:textColor="?attr/appToolbarText"
                 android:backgroundTint="?attr/appAccent" />
+
+            <!-- ایموجی (ثابت و متحرک) در کادر اصلی -->
+            <Button
+                android:id="@+id/btnEmojiKeyboard"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="0dp"
+                android:minWidth="0dp"
+                android:text="😊"
+                android:textSize="16sp"
+                android:backgroundTint="?attr/appAccent"
+                android:layout_marginStart="4dp" />
         </LinearLayout>
 
         <!-- کیبورد سفارشی؛ با پنهان شدن آن، کادر متن تمام فضای باقی‌مانده را می‌گیرد -->

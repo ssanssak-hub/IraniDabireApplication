@@ -117,7 +117,7 @@ object FontPickerDialog {
                 setPadding(dp(12), dp(6), dp(12), 0)
             }
             val info = TextView(activity).apply {
-                text = AppLang.t("فونت‌های «من» (از گوشی) فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند. فونت‌های همراه برنامه و دانلودشده را می‌توان فونت پیش‌فرض برنامه کرد. آیکون ⟳ هر فونت، نسخهٔ جدید را بررسی می‌کند.", "“My” fonts (from the phone) only apply in “Write on Image” and “Video and subtitle making”. Bundled and downloaded fonts can be made the app's default font. The ⟳ icon on each font checks for a new version.")
+                text = AppLang.t("فونت‌های «من» (از گوشی) فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند. فونت‌های همراه برنامه و دانلودشده را می‌توان فونت پیش‌فرض برنامه کرد. آیکون ⟳ هر فونت، نسخهٔ جدید را بررسی می‌کند. فونت ایموجی‌ها جداست و فقط برای نمایش ایموجی استفاده می‌شود (دکمهٔ «فونت‌های ایموجی» پایین).", "“My” fonts (from the phone) only apply in “Write on Image” and “Video and subtitle making”. Bundled and downloaded fonts can be made the app's default font. The ⟳ icon on each font checks for a new version. Emoji fonts are separate and only used to show emoji (see the “Emoji fonts” button below).")
                 textSize = 12f
                 textDirection = AppLang.textDirection
                 setPadding(dp(4), dp(2), dp(4), dp(6))
@@ -142,7 +142,7 @@ object FontPickerDialog {
             emptyText = empty
             empty.visibility = if (ad.count == 0) View.VISIBLE else View.GONE
 
-            val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.42f).toInt().coerceIn(dp(180), dp(380))
+            val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.34f).toInt().coerceIn(dp(150), dp(360))
 
             val btnAdd = Button(activity).apply {
                 text = AppLang.t("افزودن فونت از گوشی", "Add a font from the phone")
@@ -166,8 +166,15 @@ object FontPickerDialog {
                 text = AppLang.t("دانلود و به‌روزرسانی فونت‌ها", "Download and update fonts")
                 setOnClickListener { openDownloadScreen() }
             }
+            // بخش جدا برای فونت‌های ایموجی (دانلود، به‌روزرسانی، افزودن از گوشی و انتخاب)؛ فقط برای نمایش ایموجی‌هاست
+            val btnEmoji = Button(activity).apply {
+                text = AppLang.t("😀 فونت‌های ایموجی (دانلود و به‌روزرسانی)", "😀 Emoji fonts (download and update)")
+                isAllCaps = false
+                setOnClickListener { openEmojiFonts() }
+            }
             root.addView(buttons)
             root.addView(btnDownload)
+            root.addView(btnEmoji)
 
             search.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -231,6 +238,11 @@ object FontPickerDialog {
         }
 
         // ---------------- دانلود و به‌روزرسانی از مخزن ----------------
+
+        private fun openEmojiFonts() {
+            dialog?.dismiss()
+            activity.startActivity(Intent(activity, EmojiFontActivity::class.java))
+        }
 
         private fun openDownloadScreen() {
             val comp = activity as? ComponentActivity

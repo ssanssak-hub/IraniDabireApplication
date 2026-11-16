@@ -545,6 +545,9 @@ class MainActivity : AppCompatActivity() {
             findViewById<Button>(R.id.btnToggleAppKeyboard).text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use app keyboard")
         }
 
+        // ایموجی در کادر اصلی: با فونت ایموجی نمایش داده می‌شود، نه فونت دبیره
+        EmojiText.attachLive(editText)
+        findViewById<Button>(R.id.btnEmojiKeyboard).setOnClickListener { EmojiPicker.show(this, editText) }
         findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
             val enabled = appPrefs.getBoolean("system_keyboard_enabled", false)
             if (!enabled) {
@@ -1081,6 +1084,9 @@ class MainActivity : AppCompatActivity() {
                             FreeDesignActivity::class.java
                         )
                     )
+
+                R.id.nav_emoji_system ->
+                    startActivity(Intent(this, EmojiSystemActivity::class.java))
 
                 R.id.nav_print_system ->
                     startActivity(

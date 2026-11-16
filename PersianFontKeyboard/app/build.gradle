@@ -33,7 +33,7 @@ android {
         // اگه روی سیستم لوکال اجرا بشه، مقدار پیش‌فرض (۱) استفاده می‌شود
         def buildNum = System.getenv("GITHUB_RUN_NUMBER")
         versionCode = buildNum ? buildNum.toInteger() : 1
-        versionName = "2.5.9"
+        versionName = "2.5.0"
 
         // ✅ شماره بیلد خودکار از GitHub Actions تزریق می‌شود
         // اگه روی سیستم لوکال اجرا بشه، مقدار "0" می‌گیره
@@ -130,6 +130,11 @@ dependencies {
     implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
+
+    // ایموجی متحرک (TGS تلگرام و Lottie JSON) در «سامانه شکلک‌ها»
+    implementation 'com.airbnb.android:lottie:6.4.0'
+    // صفحه‌های کشیدنی (ایموجی | متحرک) در انتخاب‌گر ایموجی
+    implementation 'androidx.viewpager:viewpager:1.0.0'
 
     // چک دوره‌ای نسخهٔ جدید در پس‌زمینه (بروزرسانی خودکار)
     implementation 'androidx.work:work-runtime:2.9.1'

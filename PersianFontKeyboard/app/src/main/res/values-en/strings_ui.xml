@@ -155,6 +155,7 @@
     <string name="menu_audio_studio">Audio studio</string>
     <string name="menu_write_on_image">Write on image</string>
     <string name="menu_print_system">Printing system</string>
+    <string name="menu_emoji_system">Emoji system</string>
     <string name="menu_handwriting_word">Word in handwriting</string>
     <string name="menu_dictionary_hub">Dictionary</string>
     <string name="menu_dictionary_lookup">Search / add text in the dictionary</string>
@@ -198,6 +199,8 @@
     <string name="label_subtitle_burn_activity">Subtitles on video</string>
     <string name="label_pahlavi_words_activity">100 Pahlavi words in four scripts</string>
     <string name="label_font_download_activity">Download and update fonts</string>
+    <string name="label_emoji_font_activity">Emoji fonts</string>
+    <string name="label_emoji_maker_activity">Emoji maker</string>
     <string name="label_word_search_activity">Word search</string>
     <string name="label_corrections_activity">Word correction suggestions</string>
     <string name="label_admin_quality_activity">Quality report and bulk editing</string>

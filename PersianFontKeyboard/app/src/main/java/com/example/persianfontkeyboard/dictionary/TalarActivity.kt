@@ -35,6 +35,9 @@ import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.EmojiFontManager
+import com.example.persianfontkeyboard.EmojiPicker
+import com.example.persianfontkeyboard.EmojiText
 
 /**
  * تالار گفتگوی عمومی: چت لحظه‌ای، پاسخ (ریپلای) به هر پیام، ویرایش/حذف، واکنش، @منشن،
@@ -87,7 +90,9 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var box: EditText
     private lateinit var aiBtn: TextView
     private lateinit var sendBtn: TextView
+    private lateinit var emojiBtn: TextView
     private lateinit var kb: AppKeyboardAttach
+    private var emojiVer = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -176,6 +181,8 @@ class TalarActivity : BaseDictActivity() {
             maxLines = 5
         }
         DictFontPrefs.apply(box, 14f, 16f)
+        // ایموجی‌هایی که تایپ یا وارد می‌شوند فقط با «فونت ایموجی» نمایش داده می‌شوند
+        EmojiText.attachLive(box)
         aiBtn = TextView(this).apply {
             text = "🤖"
             textSize = 20f
@@ -186,6 +193,14 @@ class TalarActivity : BaseDictActivity() {
                 refreshAiBtn()
                 toast(if (askToggle) AppLang.t("Claude به پیام بعدی شما پاسخ می‌دهد.", "Claude replies to your next message.") else AppLang.t("حالت پرسش از Claude خاموش شد.", "Ask-Claude mode turned off."))
             }
+        }
+        emojiBtn = TextView(this).apply {
+            text = "😊"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            typeface = EmojiFontManager.typeface(this@TalarActivity)
+            contentDescription = AppLang.t("ایموجی", "Emoji")
+            setOnClickListener { EmojiPicker.show(this@TalarActivity, box) }
         }
         sendBtn = TextView(this).apply {
             text = "➤"
@@ -203,6 +218,7 @@ class TalarActivity : BaseDictActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         row.addView(aiBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
+        row.addView(emojiBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         row.addView(box, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(6) })
         row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
         composer.addView(row, lp(6))
@@ -240,6 +256,16 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onStart() {
         super.onStart()
+        // اگر کاربر در «فونت‌های ایموجی» فونت را عوض کرده، پیام‌ها و کادر نوشتن دوباره رسم می‌شوند
+        val ev = EmojiFontManager.version.get()
+        if (emojiVer != ev) {
+            if (emojiVer != -1) {
+                adapter.notifyDataSetChanged()
+                EmojiText.refreshLive(box)
+                emojiBtn.typeface = EmojiFontManager.typeface(this)
+            }
+            emojiVer = ev
+        }
         refreshAccess()
     }
 
@@ -596,9 +622,44 @@ class TalarActivity : BaseDictActivity() {
 
     private fun pickReaction(m: ChatMessage) {
         if (!AuthRepository.isSignedIn()) return
-        AlertDialog.Builder(this)
+        // ایموجی‌های واکنش هم با «فونت ایموجی» انتخاب‌شده نشان داده می‌شوند
+        val face = EmojiFontManager.typeface(this)
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(12), dp(8), dp(4))
+        }
+        var dlg: AlertDialog? = null
+        for (emo in ChatRepository.REACTIONS) {
+            strip.addView(
+                TextView(this).apply {
+                    text = emo
+                    textSize = 28f
+                    typeface = face
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    setOnClickListener { dlg?.dismiss(); react(m, emo) }
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+        // «➕»: هر ایموجی دیگر، از جمله ایموجی سفارشی و متحرک
+        strip.addView(
+            TextView(this).apply {
+                text = "➕"
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setOnClickListener {
+                    dlg?.dismiss()
+                    EmojiPicker.show(this@TalarActivity, null, closeOnPick = true, allowCustom = true) { picked -> react(m, picked) }
+                }
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        dlg = AlertDialog.Builder(this)
             .setTitle(AppLang.t("واکنش", "React"))
-            .setItems(ChatRepository.REACTIONS.toTypedArray()) { _, i -> react(m, ChatRepository.REACTIONS[i]) }
+            .setView(strip)
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
@@ -765,7 +826,7 @@ class TalarActivity : BaseDictActivity() {
                 setTextColor(textCol)
             })
             qc.addView(TextView(this).apply {
-                text = m.replyToText.orEmpty()
+                EmojiText.setText(this, m.replyToText.orEmpty())
                 textSize = 11.5f
                 DictFontPrefs.applyFace(this)
                 maxLines = 2
@@ -779,7 +840,7 @@ class TalarActivity : BaseDictActivity() {
 
         bubble.addView(
             TextView(this).apply {
-                text = mentionSpans(m.text, textCol, mine)
+                EmojiText.setText(this, mentionSpans(m.text, textCol, mine))
                 DictFontPrefs.apply(this, 14.5f, 16f)
                 setTextColor(textCol)
                 setLineSpacing(0f, 1.2f)
@@ -812,7 +873,7 @@ class TalarActivity : BaseDictActivity() {
             for ((emo, n) in counts) {
                 rr.addView(
                     TextView(this).apply {
-                        text = "$emo $n"
+                        EmojiText.setText(this, "$emo $n")
                         textSize = 11.5f
                         setTextColor(if (emo == myReact) color(R.attr.appOnAccent) else textColor())
                         background = roundBg(if (emo == myReact) color(R.attr.appAccent) else color(R.attr.appBackground), 0, 12)

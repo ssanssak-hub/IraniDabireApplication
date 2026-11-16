@@ -45,6 +45,10 @@
             android:icon="@drawable/ic_print"
             android:title="@string/menu_print_system" />
 
+        <item android:id="@+id/nav_emoji_system"
+            android:icon="@android:drawable/ic_menu_gallery"
+            android:title="@string/menu_emoji_system" />
+
         <item android:id="@+id/nav_send_to_free_design"
             android:icon="@android:drawable/ic_menu_set_as"
             android:title="@string/script_converter_btn_converter_to_free_design" />

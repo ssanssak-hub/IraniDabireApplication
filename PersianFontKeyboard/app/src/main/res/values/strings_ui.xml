@@ -155,6 +155,7 @@
     <string name="menu_audio_studio">تنظیم آهنگ</string>
     <string name="menu_write_on_image">نوشتن روی عکس</string>
     <string name="menu_print_system">سامانه چاپگری</string>
+    <string name="menu_emoji_system">سامانه شکلک‌ها</string>
     <string name="menu_handwriting_word">واژه با دست‌خط</string>
     <string name="menu_dictionary_hub">فرهنگ واژگان</string>
     <string name="menu_dictionary_lookup">جستجو / افزودن متن در فرهنگ واژگان</string>
@@ -198,6 +199,8 @@
     <string name="label_subtitle_burn_activity">زیرنویس روی فیلم</string>
     <string name="label_pahlavi_words_activity">۱۰۰ واژهٔ پهلوی در چهار دبیره</string>
     <string name="label_font_download_activity">دانلود و به‌روزرسانی فونت</string>
+    <string name="label_emoji_font_activity">فونت‌های ایموجی</string>
+    <string name="label_emoji_maker_activity">ساخت ایموجی</string>
     <string name="label_word_search_activity">جستجوی واژگان</string>
     <string name="label_corrections_activity">پیشنهادهای اصلاح واژه</string>
     <string name="label_admin_quality_activity">گزارش کیفیت و ویرایش گروهی</string>

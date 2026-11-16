@@ -136,7 +136,10 @@ class CommentsFeedActivity : BaseDictActivity() {
             if (!c.parentId.isNullOrBlank()) {
                 card.addView(label(AppLang.t("↩ پاسخ", "↩ Reply") + if (!c.replyToName.isNullOrBlank()) AppLang.t(" به ${c.replyToName}", " to ${c.replyToName}") else "", 11f, secondary = true), lp(2))
             }
-            card.addView(label(c.text, 13f).apply { DictFontPrefs.apply(this, 13f, 15f) }, lp(4))
+            card.addView(label(c.text, 13f).apply {
+                DictFontPrefs.apply(this, 13f, 15f)
+                com.example.persianfontkeyboard.EmojiText.setText(this, c.text)
+            }, lp(4))
             val meta = listOf(
                 c.author,
                 if (c.at > 0) TehranTime.short(c.at) else "",

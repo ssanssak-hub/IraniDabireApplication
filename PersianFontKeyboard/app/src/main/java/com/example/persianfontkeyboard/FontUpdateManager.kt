@@ -221,6 +221,9 @@ object FontUpdateManager {
 
     /** آیا هیچ اعلان یا دانلود خودکاری فعال است؟ (اگر نه، کار پس‌زمینه اصلاً زمان‌بندی نمی‌شود) */
     fun anyBackgroundEnabled(c: Context): Boolean =
+        anyFontBackgroundEnabled(c) || EmojiFontManager.anyBackgroundEnabled(c)
+
+    private fun anyFontBackgroundEnabled(c: Context): Boolean =
         isNotifyAll(c) || isAutoAll(c) ||
             getSet(c, K_NOTIFY_SET).isNotEmpty() || getSet(c, K_AUTO_SET).isNotEmpty()
 
@@ -249,7 +252,13 @@ object FontUpdateManager {
      */
     fun runBackgroundCheck(context: Context) {
         val app = context.applicationContext
-        if (!anyBackgroundEnabled(app)) return
+        // فونت‌های ایموجی (پوشهٔ imoji-fonts) هم در همین دور بررسی می‌شوند
+        try {
+            EmojiFontManager.runBackgroundCheck(app)
+        } catch (e: Exception) {
+            Log.w(TAG, "emoji font check failed: ${e.message}")
+        }
+        if (!anyFontBackgroundEnabled(app)) return
         val report = try {
             check(app)
         } catch (e: Exception) {
