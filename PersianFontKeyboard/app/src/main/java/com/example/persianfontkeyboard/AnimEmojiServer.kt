@@ -44,6 +44,11 @@ object AnimEmojiServer {
             val arr = meta.getJSONArray("items")
             val total = arr.length()
             if (total == 0) return AnimEmojiImporter.Result.Fail(AppLang.t("پک خالی است", "The pack is empty"))
+            // همان نسخه (tag یکسان) و کامل نصب است؛ چیزی برای دانلود نیست (صرفه‌جویی در مصرف اینترنت)
+            val tag = meta.optString("tag", "")
+            AnimEmojiStore.pack(app, id)?.let { ex ->
+                if (tag.isNotBlank() && ex.tag == tag && ex.items.size >= total) return AnimEmojiImporter.Result.Ok(ex, 0)
+            }
             val pool = Executors.newFixedThreadPool(4)
             val done = java.util.concurrent.atomic.AtomicInteger(0)
             try {

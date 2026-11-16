@@ -19,7 +19,10 @@ const ID_RE = /^[A-Za-z0-9_]{1,64}$/;
 const MAX_ITEMS = 120;            // سقف ایموجی در هر پک
 const MAX_FILE = 2 * 1024 * 1024; // سقف حجم هر فایل
 const META_TTL = 24 * 3600 * 1000; // هر ۲۴ ساعت فهرست پک از تلگرام تازه می‌شود
-const MISS_PER_HOUR = 90;         // سقف «کش‌نخورده»ها (درخواست واقعی به تلگرام) برای هر IP در ساعت
+// سقف «کش‌نخورده»ها (درخواست واقعی به تلگرام) برای هر IP در ساعت؛ فهرست پک و فایل جدا شمرده می‌شوند:
+// یک پک ۱۲۰تایی در اولین دریافت ۱ درخواست فهرست + ۱۲۰ درخواست فایل مصرف می‌کند، پس سقف فایل باید بزرگ‌تر باشد.
+const META_MISS_PER_HOUR = 30;
+const FILE_MISS_PER_HOUR = 600;
 
 const MIME = { tgs: "application/gzip", webm: "video/webm", webp: "image/webp" };
 
@@ -86,12 +89,13 @@ function checkId(raw, env) {
 }
 
 // فقط درخواست‌هایی که واقعاً به تلگرام می‌روند شمرده می‌شوند؛ خواندن از کش آزاد است.
-async function limitMiss(req, env) {
+async function limitMiss(req, env, kind) {
   if (!env.KV) return;
   const ip = req.headers.get("CF-Connecting-IP") || "unknown";
-  const key = `rl:${ip}:${new Date().toISOString().slice(0, 13)}`;
+  const key = `rl:${kind}:${ip}:${new Date().toISOString().slice(0, 13)}`;
+  const cap = kind === "meta" ? META_MISS_PER_HOUR : FILE_MISS_PER_HOUR;
   const n = parseInt((await env.KV.get(key)) || "0", 10);
-  if (n >= MISS_PER_HOUR) throw new HttpError(429, "too many requests, try later");
+  if (n >= cap) throw new HttpError(429, "too many requests, try later");
   await env.KV.put(key, String(n + 1), { expirationTtl: 3700 });
 }
 
@@ -116,7 +120,7 @@ async function getMeta(req, env, id, force = false) {
   let meta = obj ? await obj.json() : null;
   if (meta && !force && Date.now() - meta.fetchedAt < META_TTL) return meta;
 
-  await limitMiss(req, env);
+  await limitMiss(req, env, "meta");
   const set = await tg(env, "getStickerSet", { name: id });
   if (!set.ok) {
     if (meta) return meta; // تلگرام در دسترس نبود؛ نسخهٔ کش‌شده بهتر از هیچ
@@ -164,7 +168,7 @@ async function fileRoute(req, env, id, index) {
   const cached = await env.PACKS.get(rkey());
   if (cached) return new Response(cached.body, { headers });
 
-  await limitMiss(req, env);
+  await limitMiss(req, env, "file");
   let info = await tg(env, "getFile", { file_id: it.fid });
   if (!info.ok) {
     // file_id کهنه شده؛ یک بار فهرست را تازه کن
