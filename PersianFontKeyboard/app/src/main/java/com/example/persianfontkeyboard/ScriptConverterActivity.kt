@@ -266,7 +266,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookBuiltHint = TextView(this).apply {
-            text = AppLang.t("به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود.", "Instead of the merged (homograph) letters, for ی، گ، خ، ژ، ذ، ه، ح، د، ج and ف the constructed letter from the learning table is written.")
+            text = AppLang.t("به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود.", "𝐈𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 𝐭𝐡𝐞 𝐦𝐞𝐫𝐠𝐞𝐝 (𝐡𝐨𝐦𝐨𝐠𝐫𝐚𝐩𝐡) 𝐥𝐞𝐭𝐭𝐞𝐫𝐬, 𝐟𝐨𝐫 ʃ،ی، the 𝐜𝐨𝐧𝐬𝐭𝐫𝐮𝐜𝐭𝐞𝐝 𝐥𝐞𝐭𝐭𝐞𝐫 𝐟𝐫𝐨𝐦 𝐭𝐡𝐞 𝐥𝐞𝐚𝐫𝐧𝐢𝐧𝐠 𝐭𝐚𝐛𝐥𝐞 𝐢𝐬 𝐰𝐫𝐢𝐭𝐭𝐞𝐧.")
             textSize = 10.5f
             typeface = Typeface.DEFAULT   // توضیح گزینه‌ها با فونت پیش‌فرض گوشی
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -284,7 +284,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         // گزینهٔ «اعمال قوانین خط پهلوی کتابی»، زیر گزینهٔ حروف ساخته‌شده
         bookRules = prefs.getBoolean(KEY_BOOK_RULES, false)
         bookRulesBox = CheckBox(this).apply {
-            text = AppLang.t("اعمال قوانین خط پهلوی کتابی", "Apply Book Pahlavi script rules")
+            text = AppLang.t("اعمال قوانین خط پهلوی کتابی", "𝐀𝐩𝐩𝐥𝐲 𝐁𝐨𝐨𝐤 𝐏𝐚𝐡𝐥𝐚𝐯𝐢 𝐬𝐜𝐫𝐢𝐩𝐭 𝐫𝐮𝐥𝐞𝐬")
             textSize = 12f
             isChecked = bookRules
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -316,7 +316,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         // گزینهٔ «استفاده از حروف جایگزین»، زیر گزینهٔ اعمال قوانین
         bookAlt = prefs.getBoolean(KEY_BOOK_ALT, false)
         bookAltBox = CheckBox(this).apply {
-            text = AppLang.t("استفاده از حروف جایگزین", "Use alternative letters")
+            text = AppLang.t("استفاده از حروف جایگزین", "𝐔𝐬𝐞 𝐚𝐥𝐭𝐞𝐫𝐧𝐚𝐭𝐢𝐯𝐞 𝐥𝐞𝐭𝐭𝐞𝐫𝐬")
             textSize = 12f
             isChecked = bookAlt
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -331,7 +331,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         }
         bookAltHint = TextView(this).apply {
             typeface = Typeface.DEFAULT
-            text = AppLang.t("به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود.", "Instead of the letter ג, ץ is used; instead of ה, ׳; instead of נ, ף; and instead of ן, ״.")
+            text = AppLang.t("به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود.", "𝐈𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 𝐭𝐡𝐞 𝐥𝐞𝐭𝐭𝐞𝐫 γ، λ 𝐢𝐬 𝐮𝐬𝐞𝐝; 𝐢𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 ’، ה; 𝐢𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 ך، ך; 𝐚𝐧𝐝 𝐢𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 “، ן.")
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
@@ -857,7 +857,7 @@ class ScriptConverterActivity : AppCompatActivity() {
     /** متن توضیح گزینهٔ «اعمال قوانین خط پهلوی کتابی»؛ با روشن بودن حروف جایگزین، به‌جای ה حرف ׳ افزوده می‌شود. */
     private fun rulesHintText(): String {
         val added = if (bookAlt) "׳" else "ה"
-        return AppLang.t("اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف $added به‌طور خودکار به پایان همان واژه افزوده می‌شود.", "If a word ends in ח ה ׳ and you press space after it, the letter $added is automatically added to the end of that word.")
+        return AppLang.t("اگر واژه‌ای به ח ה ׳ ختم شود و پس از آن فاصله بزنید، حرف $added به‌طور خودکار به پایان همان واژه افزوده می‌شود.", "𝐈𝐟 𝐚 𝐰𝐨𝐫𝐝 𝐞𝐧𝐝𝐬 𝐢𝐧 ’ ה ה 𝐚𝐧𝐝 𝐲𝐨𝐮 𝐩𝐫𝐞𝐬𝐬 𝐬𝐩𝐚𝐜𝐞 𝐚𝐟𝐭𝐞𝐫 𝐢𝐭, 𝐭𝐡𝐞 𝐥𝐞𝐭𝐭𝐞𝐫 ה 𝐢𝐬 𝐚𝐮𝐭𝐨𝐦𝐚𝐭𝐢𝐜𝐚𝐥𝐥𝐲 𝐚𝐝𝐝𝐞𝐝 𝐭𝐨 𝐭𝐡𝐞 𝐞𝐧𝐝 𝐨𝐟 𝐭𝐡𝐚𝐭 𝐰𝐨𝐫𝐝.")
     }
 
     /**
