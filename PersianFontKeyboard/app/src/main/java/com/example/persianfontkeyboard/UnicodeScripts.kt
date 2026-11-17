@@ -31,8 +31,7 @@ object UnicodeScripts {
         Range(
             "عربی / فارسی",
             0x0600, 0x06FF,
-            extraRanges = listOf(0x0750..0x077F)
-        ),        
+            extraRanges = listOf(0x0750..0x077F, 0x08A0..0x08FF),
         // ✅ IPA + لاتین-۱ مکمل (ادغام شد؛ اول IPA سپس لاتین مکمل ۱)
         Range(
             "IPA+لاتین‌مکمل۱",
@@ -132,7 +131,7 @@ object UnicodeScripts {
         ),
         // مانوی بدون دستور A و سپس مانوی
         Range("مانوی", 0x10AC0, 0x10AFF),
-        //Range("تلفیق مانوی و پهلوی کتابی", 0x08A0, 0x08FF),
+        
         Range("پهلوی زبوری", 0x10B80, 0x10BAF),
         Range("پارتی سنگ‌نبشته‌ای", 0x10B40, 0x10B5F),
         Range("پهلوی سنگ‌نبشته‌ای", 0x10B60, 0x10B7F),
