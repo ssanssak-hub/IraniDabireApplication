@@ -49,7 +49,9 @@ class SttDialog(private val act: ComponentActivity) {
 
     private var pendingStart: (() -> Unit)? = null
 
-    private val micPermission =
+    // ثبت درخواست اجازه باید پیش از شروع صفحه انجام شود. وقتی پنجره بعد از شروع صفحه ساخته شود
+    // (مثلاً از دکمهٔ میکروفون کیبورد اپ)، ثبت شدنی نیست و به‌جایش اجازه با ActivityCompat خواسته می‌شود.
+    private val micPermission: androidx.activity.result.ActivityResultLauncher<String>? = try {
         act.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             val go = pendingStart
             pendingStart = null
@@ -60,6 +62,9 @@ class SttDialog(private val act: ComponentActivity) {
                 Toast.LENGTH_LONG
             ).show()
         }
+    } catch (_: IllegalStateException) {
+        null
+    }
 
     /**
      * @param languageId زبان گفتار (پیش‌فرض: تنظیمات)؛ @param scriptKey خط خروجی (پیش‌فرض: تنظیمات)
@@ -79,8 +84,18 @@ class SttDialog(private val act: ComponentActivity) {
         if (preClip != null || granted) {
             open()
         } else {
-            pendingStart = open
-            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            val launcher = micPermission
+            if (launcher != null) {
+                pendingStart = open
+                launcher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                androidx.core.app.ActivityCompat.requestPermissions(act, arrayOf(Manifest.permission.RECORD_AUDIO), 7421)
+                Toast.makeText(
+                    act,
+                    AppLang.t("اجازهٔ میکروفون را بدهید و دوباره دکمهٔ میکروفون را بزنید.", "Allow the microphone, then tap the microphone button again."),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -126,7 +141,7 @@ class SttDialog(private val act: ComponentActivity) {
             textDirection = AppLang.textDirection
         }
 
-        private fun btn(s: String, filled: Boolean, onClick: () -> Unit): Button = Button(act).apply {
+        private fun btn(s: CharSequence, filled: Boolean, onClick: () -> Unit): Button = Button(act).apply {
             text = s
             textSize = 12.5f
             isAllCaps = false
@@ -145,7 +160,8 @@ class SttDialog(private val act: ComponentActivity) {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(12), dp(16), dp(8))
             }
-            val info = AppLang.t("زبان: ${lang.title}  ·  خط: ${SttScripts.title(params.scriptKey)}", "Language: ${lang.title}  ·  Script: ${SttScripts.title(params.scriptKey)}")
+            val scriptTitle = if (params.ownScript) AppLang.t("خط خودِ واژه", "the word's own script") else SttScripts.title(params.scriptKey)
+            val info = AppLang.t("زبان: ${lang.title}  ·  خط: $scriptTitle", "Language: ${lang.title}  ·  Script: $scriptTitle")
             box.addView(text(info, 11f, sec = true))
             status = text("", 15f, bold = true).apply { gravity = Gravity.CENTER_HORIZONTAL }
             box.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
@@ -277,7 +293,14 @@ class SttDialog(private val act: ComponentActivity) {
                 sb.append("\n").append(badge(c.source)).append(" ").append(pct).append("٪")
                 if (c.word == null) sb.append("  ").append(AppLang.t("(متن شنیده‌شده)", "(heard text)"))
                 if (meaning.isNotBlank()) sb.append("  ·  ").append(meaning)
-                val b = btn(sb.toString(), c === o.candidates.first() && o.confident) {
+                val label: CharSequence = if (params.ownScript && c.word != null) {
+                    // واژه با خط خودش (مثلاً پهلوی کتابی) باید با فونت پیش‌فرض اپلیکیشن نشان داده شود
+                    android.text.SpannableString(sb.toString()).apply {
+                        val end = c.text.length.coerceAtMost(length)
+                        if (end > 0) setSpan(AppFaceSpan(DictFontPrefs.typeface(act)), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                } else sb.toString()
+                val b = btn(label, c === o.candidates.first() && o.confident) {
                     onPick?.invoke(Pick(c.text, c.word, c.source))
                     dialog?.dismiss()
                 }
@@ -388,4 +411,10 @@ class SttDialog(private val act: ComponentActivity) {
             ownedClip = null
         }
     }
+}
+
+/** فونت داده‌شده را فقط روی بخشی از متن می‌گذارد (بدون دست‌زدن به بقیهٔ متن). */
+private class AppFaceSpan(private val face: android.graphics.Typeface) : android.text.style.MetricAffectingSpan() {
+    override fun updateDrawState(tp: android.text.TextPaint) { tp.typeface = face }
+    override fun updateMeasureState(tp: android.text.TextPaint) { tp.typeface = face }
 }

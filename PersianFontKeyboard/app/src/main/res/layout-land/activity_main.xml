@@ -114,7 +114,43 @@
                 android:layout_marginEnd="3dp"/>
 
 
-            <!-- اعمال ظاهر منو روی متن کادر اصلی (کلیک: اعمال / توقف؛ نگه‌داشتن: پخش دوباره) -->
+                        <!-- موتور تبدیل صدا به متن: بگویید تا بنویسم (متن در محل مکان‌نما نوشته می‌شود) -->
+            <Button
+                android:id="@+id/btnListen"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="🎤"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#6A1B9A"
+                android:layout_marginEnd="3dp"/>
+
+            <!-- موتور گفتار: خواندن متن (انتخاب‌شده، وگرنه همهٔ متن) -->
+            <Button
+                android:id="@+id/btnSpeak"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="🔊"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#1565C0"
+                android:layout_marginEnd="3dp"/>
+
+<!-- اعمال ظاهر منو روی متن کادر اصلی (کلیک: اعمال / توقف؛ نگه‌داشتن: پخش دوباره) -->
             <Button
                 android:id="@+id/btnApplyMenuLook"
                 android:layout_width="wrap_content"

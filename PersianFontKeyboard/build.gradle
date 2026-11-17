@@ -2,6 +2,11 @@ buildscript {
     repositories {
         google()
         mavenCentral()
+        // ── پشتیبان (Fallback) ──
+        // در بیلد قبلی، Maven Central برای همهٔ وابستگی‌ها (kotlin-gradle-plugin، hilt، commons-io، asm، ...)
+        // پاسخ «پیدا نشد» داد. این دو مخزن فقط وقتی استفاده می‌شن که مخزن‌های بالا جواب ندن.
+        gradlePluginPortal()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
     }
     dependencies {
         // نسخه‌ی 8.1.4 قبلی حداکثر تا compileSdk 34 رو پشتیبانی می‌کرد؛
@@ -21,9 +26,12 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // پشتیبان برای وقتی که Maven Central در دسترس نیست
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
     }
 }
 
-task clean(type: Delete) {
-    delete rootProject.buildDir
+// rootProject.buildDir در Gradle 9 منسوخ/حذف‌شده است؛ جایگزین استاندارد:
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
 }

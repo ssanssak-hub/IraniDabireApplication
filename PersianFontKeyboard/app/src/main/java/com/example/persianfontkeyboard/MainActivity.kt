@@ -63,6 +63,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var shortcutKeyboardBar: ShortcutBar
     private lateinit var topButtonsMode: TopButtonsMode
 
+    // ورودی صوتی («بگویید تا بنویسم»)؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
+    private val speechInput = com.example.persianfontkeyboard.dictionary.SttDialog(this)
+
     private val appPrefs: SharedPreferences by lazy {
         getSharedPreferences("app_prefs", MODE_PRIVATE)
     }
@@ -506,6 +509,16 @@ class MainActivity : AppCompatActivity() {
             exportPdf()
         }
 
+        // موتور تبدیل صدا به متن: نتیجه در محل مکان‌نما نوشته می‌شود
+        findViewById<Button>(R.id.btnListen).setOnClickListener {
+            SpeechQuick.listen(this, speechInput) { insertAtCursor(it) }
+        }
+
+        // موتور گفتار: متن انتخاب‌شده (وگرنه همهٔ متن) خوانده می‌شود
+        findViewById<Button>(R.id.btnSpeak).setOnClickListener {
+            SpeechQuick.speak(this, SpeechQuick.textOf(editText))
+        }
+
         findViewById<Button>(
             R.id.btnExportImage
         ).setOnClickListener {
@@ -688,6 +701,11 @@ class MainActivity : AppCompatActivity() {
             register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, AppLang.t("تنظیمات متن", "Text settings"))
             register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, AppLang.t("ذخیره PDF", "Save PDF"))
             register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, AppLang.t("ذخیره عکس", "Save image"))
+            // موتور تبدیل صدا به متن و موتور گفتار (کنار چهار دکمهٔ پیش‌فرض)
+            findViewById<Button>(R.id.btnListen).text = AppLang.t("بگویید", "Listen")
+            findViewById<Button>(R.id.btnSpeak).text = AppLang.t("بخوان", "Speak")
+            register(findViewById(R.id.btnListen), R.drawable.ic_btn_mic, AppLang.t("موتور تبدیل صدا به متن", "Speech to text"))
+            register(findViewById(R.id.btnSpeak), R.drawable.ic_btn_speak, AppLang.t("موتور گفتار (خواندن متن)", "Speech engine (read the text)"))
             register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, AppLang.t("ظاهر منو", "Menu look"))
         }
         topButtonsMode.applyAll()
@@ -706,7 +724,8 @@ class MainActivity : AppCompatActivity() {
         // اگر کاربر در «تنظیمات منو اصلی» نوار میانبرها را تیک زده باشد، ظاهر منو روی متن این دکمه‌ها هم می‌آید
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
         val ids = intArrayOf(
-            R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage, R.id.btnApplyMenuLook
+            R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage, R.id.btnApplyMenuLook,
+            R.id.btnListen, R.id.btnSpeak
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
         (findViewById<View>(R.id.btnClear).parent as? android.view.ViewGroup)?.let {
@@ -853,6 +872,8 @@ class MainActivity : AppCompatActivity() {
             R.id.btnExportImage,
             R.id.btnExportPdf,
             R.id.btnTextColor,
+            R.id.btnListen,
+            R.id.btnSpeak,
             R.id.btnClear,
             R.id.btnSearch,
             R.id.btnToggleAppKeyboard,

@@ -68,6 +68,20 @@
                 android:textColorHint="?attr/appSecondaryText"
                 android:textSize="16sp"/>
 
+            <!-- موتور تبدیل صدا به متن: متن را بگویید تا خود اپلیکیشن در کادر بنویسد -->
+            <Button
+                android:id="@+id/btnConverterListen"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="4dp"
+                android:minHeight="0dp"
+                android:textSize="11sp"
+                android:text="🎤"
+                android:contentDescription="Speech to text"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent" />
+
             <CheckBox
                 android:id="@+id/converterInputAppFont"
                 android:layout_width="match_parent"
@@ -204,6 +218,20 @@
                 android:textColor="?attr/appText"
                 android:textSize="30sp"
                 android:textIsSelectable="true"/>
+
+            <!-- موتور گفتار: خواندن متن (کادر دبیرهٔ مقصد به صدا خوانده نمی‌شود؛ متن مبدأ یا آوانویسی لاتین آن خوانده می‌شود) -->
+            <Button
+                android:id="@+id/btnConverterSpeak"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="6dp"
+                android:minHeight="0dp"
+                android:textSize="11sp"
+                android:text="🔊"
+                android:contentDescription="Speech engine"
+                android:textColor="?attr/appOnAccent"
+                android:backgroundTint="?attr/appAccent" />
 
             <!-- ترجمهٔ زنده: دکمه + کادر اضافه (با لمس دکمه باز و بسته می‌شود) -->
             <Button

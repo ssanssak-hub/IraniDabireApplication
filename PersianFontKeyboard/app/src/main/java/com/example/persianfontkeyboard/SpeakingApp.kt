@@ -119,6 +119,8 @@ object SpeakingApp {
         CustomKeyboardView.KeyModel.Enter -> AppLang.t("خط جدید", "New line")
         CustomKeyboardView.KeyModel.SwitchScriptNext -> AppLang.t("رفتن به دبیرهٔ بعدی", "Go to the next script")
         CustomKeyboardView.KeyModel.SwitchScriptPrev -> AppLang.t("رفتن به دبیرهٔ قبلی", "Go to the previous script")
+        CustomKeyboardView.KeyModel.Listen -> AppLang.t("موتور تبدیل صدا به متن؛ بگویید تا بنویسم", "Speech to text; speak and I'll write")
+        CustomKeyboardView.KeyModel.Speak -> AppLang.t("موتور گفتار؛ خواندن متن", "Speech engine; read the text")
     }
 
     /**

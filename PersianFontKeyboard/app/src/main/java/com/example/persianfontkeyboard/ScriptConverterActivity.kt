@@ -74,6 +74,9 @@ class ScriptConverterActivity : AppCompatActivity() {
 
     private val scripts = AncientScript.values()
 
+    // ورودی صوتی؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
+    private val speechInput = com.example.persianfontkeyboard.dictionary.SttDialog(this)
+
     private lateinit var input: EditText
     private lateinit var output: TextView
     private lateinit var note: TextView
@@ -438,6 +441,31 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
+
+        // موتور تبدیل صدا به متن: متن گفته‌شده در محل مکان‌نمای کادر فارسی / لاتین نوشته می‌شود
+        findViewById<Button>(R.id.btnConverterListen).apply {
+            text = AppLang.t("🎤 بگویید تا بنویسم", "🎤 Speak and I'll write")
+            contentDescription = AppLang.t("موتور تبدیل صدا به متن", "Speech to text")
+            setOnClickListener {
+                SpeechQuick.listen(this@ScriptConverterActivity, speechInput) { spoken ->
+                    val e = input.text
+                    val lo = minOf(input.selectionStart, input.selectionEnd).coerceAtLeast(0).coerceAtMost(e.length)
+                    val hi = maxOf(input.selectionStart, input.selectionEnd).coerceAtLeast(lo).coerceAtMost(e.length)
+                    e.replace(lo, hi, spoken)
+                    input.setSelection((lo + spoken.length).coerceAtMost(input.length()))
+                }
+            }
+        }
+
+        // موتور گفتار: متن کادر (انتخاب‌شده یا همه) خوانده می‌شود؛ اگر کادر خالی بود، آوانویسی لاتین دبیرهٔ مقصد
+        findViewById<Button>(R.id.btnConverterSpeak).apply {
+            text = AppLang.t("🔊 خواندن متن", "🔊 Read the text")
+            contentDescription = AppLang.t("موتور گفتار", "Speech engine")
+            setOnClickListener {
+                val t = SpeechQuick.textOf(input).ifBlank { lastResult }
+                SpeechQuick.speak(this@ScriptConverterActivity, t)
+            }
+        }
         findViewById<Button>(R.id.btnConverterToFreeDesign).setOnClickListener { sendToFreeDesign() }
         findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
         findViewById<Button>(R.id.btnConverterSavedImages).setOnClickListener {

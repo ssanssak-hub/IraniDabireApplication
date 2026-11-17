@@ -48,7 +48,9 @@ class SttParams(
     val useTts: Boolean,
     val useModel: Boolean,
     val useAi: Boolean,
-    val maxTts: Int
+    val maxTts: Int,
+    /** نوشتن واژهٔ پیداشده با خط و زبان خودش (تنظیم «نوشتن واژه با خط خودش»). */
+    val ownScript: Boolean = false
 ) {
     companion object {
         fun fromSettings(c: Context, langId: String? = null, scriptKey: String? = null, dictId: String? = null) = SttParams(
@@ -60,7 +62,8 @@ class SttParams(
             SttSettings.useTts(c),
             SttSettings.useModel(c),
             SttSettings.useAi(c),
-            SttSettings.maxTtsWords(c)
+            SttSettings.maxTtsWords(c),
+            SttSettings.writeOwnScript(c)
         )
     }
 }
@@ -345,6 +348,8 @@ object SttEngine {
     suspend fun textMatches(c: Context, heard: String, p: SttParams): List<Pair<WordEntity, Float>> {
         val repo = DictionaryRepository.get(c)
         val lang = SttLanguages.byId(p.langId)
+        // «نوشتن واژه با خط خودش» روشن است: واژه در همهٔ زبان‌های دیکشنری (مثلاً پهلوی) جستجو می‌شود
+        val searchLang = if (p.ownScript) "" else lang.catalogId
         val norm = TextNormalizer.normalize(heard)
         if (norm.isEmpty()) return emptyList()
         val variants = LinkedHashSet<String>()
@@ -352,11 +357,11 @@ object SttEngine {
         TextNormalizer.tokens(heard).take(4).forEach { variants.add(it) }
         val found = LinkedHashMap<String, WordEntity>()
         for (v in variants.take(5)) {
-            for (w in repo.search(v, lang.catalogId, "", p.dictId, 30, 0)) found[w.id] = w
+            for (w in repo.search(v, searchLang, "", p.dictId, 30, 0)) found[w.id] = w
         }
         if (found.size < 5) {
             for (s in repo.fuzzy(norm, 4)) {
-                for (w in repo.search(s, lang.catalogId, "", p.dictId, 10, 0)) found[w.id] = w
+                for (w in repo.search(s, searchLang, "", p.dictId, 10, 0)) found[w.id] = w
             }
         }
         return found.values.map { it to wordSim(heard, it) }.filter { it.second >= 0.55f }.sortedByDescending { it.second }.take(8)
@@ -500,7 +505,8 @@ object SttEngine {
         val list = ArrayList<SttCandidate>()
         for (a in acc.values.sortedByDescending { it.score }.take(6)) {
             val w = a.word ?: continue
-            list.add(SttCandidate(SttScripts.forWord(app, w, p.scriptKey), w, a.source, a.score.coerceIn(0f, 1f)))
+            val shown = if (p.ownScript) SttScripts.forWordOwn(app, w) else SttScripts.forWord(app, w, p.scriptKey)
+            list.add(SttCandidate(shown, w, a.source, a.score.coerceIn(0f, 1f)))
         }
         if (heard.isNotBlank()) {
             list.add(SttCandidate(SttScripts.forText(heard, p.scriptKey), null, heardSource, 0.3f))

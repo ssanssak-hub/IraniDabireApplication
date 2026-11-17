@@ -56,6 +56,12 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         object SwitchScriptNext : KeyModel()
         object SwitchScriptPrev : KeyModel()
+
+        /** موتور تبدیل صدا به متن: گفتن تا خود کیبورد بنویسد. */
+        object Listen : KeyModel()
+
+        /** موتور گفتار: خواندن متن کادر (انتخاب‌شده، وگرنه همهٔ متن). */
+        object Speak : KeyModel()
     }
 
     interface KeyboardListener {
@@ -79,6 +85,9 @@ class CustomKeyboardView @JvmOverloads constructor(
     }
 
     var listener: KeyboardListener? = null
+
+    // ورودی صوتی کلید 🎤؛ فقط یک‌بار ساخته می‌شود
+    private var speechInput: com.example.persianfontkeyboard.dictionary.SttDialog? = null
 
     // ---------------------------------------------------------------- دسترسی‌پذیری (TalkBack)
 
@@ -808,6 +817,8 @@ class CustomKeyboardView @JvmOverloads constructor(
         val rows = mutableListOf<List<KeyModel>>()
 
         rows += listOf(
+            KeyModel.Listen,
+            KeyModel.Speak,
             KeyModel.SwitchScriptPrev,
             KeyModel.SwitchScriptNext,
             KeyModel.Space,
@@ -1149,6 +1160,12 @@ class CustomKeyboardView @JvmOverloads constructor(
 
             KeyModel.SwitchScriptPrev ->
                 AppLang.t("◀ خط", "◀ Script") to controlPaint
+
+            KeyModel.Listen ->
+                "🎤" to controlPaint
+
+            KeyModel.Speak ->
+                "🔊" to controlPaint
         }
     }
 
@@ -1315,7 +1332,9 @@ class CustomKeyboardView @JvmOverloads constructor(
         } else {
             SpeakingApp.onKey(this, model)
         }
-        if (model !is KeyModel.SwitchScriptNext && model !is KeyModel.SwitchScriptPrev) onTyped?.invoke()
+        if (model !is KeyModel.SwitchScriptNext && model !is KeyModel.SwitchScriptPrev &&
+            model !is KeyModel.Listen && model !is KeyModel.Speak
+        ) onTyped?.invoke()
     }
 
     private fun handleKeyPressInner(
@@ -1365,6 +1384,26 @@ class CustomKeyboardView @JvmOverloads constructor(
                     layoutKeys()
                     notifyScriptChanged()
                 }
+            }
+
+            KeyModel.Listen -> {
+
+                // موتور تبدیل صدا به متن: متن گفته‌شده با همان مسیر تایپ در کادر فعال نوشته می‌شود
+                val act = SpeechQuick.activityOf(context) as? androidx.activity.ComponentActivity
+                if (act != null && speechInput == null) {
+                    speechInput = com.example.persianfontkeyboard.dictionary.SttDialog(act)
+                }
+                SpeechQuick.listen(context, speechInput) { spoken ->
+                    listener?.onCharacter(BookPahlavi.forInsert(spoken))
+                    onTyped?.invoke()
+                }
+            }
+
+            KeyModel.Speak -> {
+
+                // موتور گفتار: متن انتخاب‌شده یا همهٔ متن کادری که فوکوس دارد
+                val edit = SpeechQuick.activityOf(context)?.currentFocus as? android.widget.EditText
+                SpeechQuick.speak(context, SpeechQuick.textOf(edit))
             }
 
             KeyModel.SwitchScriptPrev -> {

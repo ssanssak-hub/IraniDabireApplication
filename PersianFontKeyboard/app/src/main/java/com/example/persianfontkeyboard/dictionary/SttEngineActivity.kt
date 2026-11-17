@@ -90,6 +90,21 @@ class SttEngineActivity : BaseDictActivity() {
         section(AppLang.t("جستجو در دیکشنری", "Search in dictionary"), dictSpinner)
         section(AppLang.t("سختگیری تطبیق صدا", "Voice-matching strictness"), strictSpinner)
 
+        // نوشتن واژهٔ پیداشده با خط و زبان خودش (مثلاً «مرد» با خط پهلوی کتابی)
+        content.addView(
+            CheckBox(this).apply {
+                text = AppLang.t(
+                    "نوشتن واژه با خط خودش: پس از تشخیص صدا و یافتن واژه، همان واژه با خط و زبان خودش (مثلاً پهلوی کتابی) و با فونت پیش‌فرض اپلیکیشن نوشته شود",
+                    "Write the word in its own script: after the voice is recognized and the word is found, write that word in its own script and language (e.g. Book Pahlavi) with the app's default font"
+                )
+                textSize = 12.5f
+                setTextColor(textColor())
+                isChecked = SttSettings.writeOwnScript(this@SttEngineActivity)
+                setOnCheckedChangeListener { _, on -> SttSettings.setWriteOwnScript(this@SttEngineActivity, on) }
+            },
+            lp(10)
+        )
+
         // منبع‌ها
         content.addView(label(AppLang.t("منبع‌ها (به این ترتیب)", "Sources (in this order)"), 11.5f, secondary = true), lp(14))
         fun check(title: String, on: Boolean, set: (Boolean) -> Unit) {

@@ -27,6 +27,15 @@ object SttSettings {
     fun script(c: Context): String = p(c).getString("script", SttScripts.AUTO) ?: SttScripts.AUTO
     fun setScript(c: Context, v: String) = p(c).edit().putString("script", v).apply()
 
+    /**
+     * نوشتن واژهٔ پیداشده «همان‌گونه که هست»: اگر روشن باشد، پس از تشخیص صدا و یافتن واژه در دیکشنری،
+     * همان واژه با خط و زبان خودش نوشته می‌شود (مثلاً «مرد» با خط پهلوی کتابی اگر واژه پهلوی است)
+     * و خط انتخاب‌شدهٔ بالا برای آن واژه نادیده گرفته می‌شود. جستجو هم میان همهٔ زبان‌های دیکشنری است.
+     * متن با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شود.
+     */
+    fun writeOwnScript(c: Context): Boolean = p(c).getBoolean("own_script", false)
+    fun setWriteOwnScript(c: Context, v: Boolean) = p(c).edit().putBoolean("own_script", v).apply()
+
     /** "" = همهٔ دیکشنری‌ها، وگرنه شناسهٔ یک دیکشنری. */
     fun dictionary(c: Context): String = p(c).getString("dict", "") ?: ""
     fun setDictionary(c: Context, v: String) = p(c).edit().putString("dict", v).apply()
@@ -142,6 +151,16 @@ object SttScripts {
                 }
             }
         }
+    }
+
+    /**
+     * نگارش واژه با خط و زبان خودش (بدون تبدیل به خط دیگر).
+     * اگر نوع خط واژه یکی از دبیره‌های باستانی (مثل پهلوی کتابی) باشد و خود [WordEntity.term] به آن خط نباشد،
+     * از نگارش‌های ثبت‌شدهٔ واژه یا تبدیل آوانگاری به همان خط استفاده می‌شود.
+     */
+    suspend fun forWordOwn(ctx: Context, w: WordEntity): String {
+        val sc = AncientScript.values().firstOrNull { it.title == w.script }
+        return if (sc != null) forWord(ctx, w, sc.name).ifBlank { w.term } else w.term
     }
 
     /** نگارش متنی که فقط «شنیده شده» (در دیکشنری نیست) به خط خواسته‌شده؛ تبدیل بین خط‌های امروزی تقریبی است. */
