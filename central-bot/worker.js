@@ -1,28 +1,12 @@
-// ربات مرکزی ایموجی دبیره‌ی ایرانی — Cloudflare Worker + R2 + KV
-//
-// کار: اپ فقط «نام پک» را می‌فرستد؛ سرور (با توکن ربات که فقط اینجا هست) پک تلگرام را می‌گیرد،
-// فایل‌ها را یک بار در R2 کش می‌کند و بعد از آن همهٔ کاربران از کش می‌گیرند (بدون درخواست به تلگرام).
-// فایل‌ها «تنبل» گرفته می‌شوند (هر فایل در درخواست خودش) تا از سقف subrequest رد نشود.
-//
-// مسیرها:
-//   GET /v1/health                 → "ok"
-//   GET /v1/pack/<id>              → {id,title,tag,items:[{i,file,ext,anim,emoji}]}
-//   GET /v1/file/<id>/<index>      → خود فایل (tgs / webm / webp)
-//
-// تنظیمات (wrangler secret / vars):
-//   BOT_TOKEN   (secret، لازم)    توکن ربات از @BotFather
-//   APP_KEY     (secret، اختیاری) اگر بگذارید، اپ باید هدر X-App-Key را بفرستد
-//   ALLOW_REGEX (var، اختیاری)    فقط شناسهٔ پک‌هایی که با این regex بخوانند مجازند (مثلاً ^(ir_|persian)).
-//   BLOCK_LIST  (var، اختیاری)    شناسه‌های ممنوع، با کاما جدا
+// ربات مرکزی ایموجی دبیره‌ی ایرانی — Cloudflare Worker (نسخه KV به جای R2)
 
 const ID_RE = /^[A-Za-z0-9_]{1,64}$/;
-const MAX_ITEMS = 120;            // سقف ایموجی در هر پک
-const MAX_FILE = 2 * 1024 * 1024; // سقف حجم هر فایل
-const META_TTL = 24 * 3600 * 1000; // هر ۲۴ ساعت فهرست پک از تلگرام تازه می‌شود
-// سقف «کش‌نخورده»ها (درخواست واقعی به تلگرام) برای هر IP در ساعت؛ فهرست پک و فایل جدا شمرده می‌شوند:
-// یک پک ۱۲۰تایی در اولین دریافت ۱ درخواست فهرست + ۱۲۰ درخواست فایل مصرف می‌کند، پس سقف فایل باید بزرگ‌تر باشد.
+const MAX_ITEMS = 120;
+const MAX_FILE = 2 * 1024 * 1024;
+const META_TTL = 24 * 3600 * 1000; 
 const META_MISS_PER_HOUR = 30;
 const FILE_MISS_PER_HOUR = 600;
+const KV_TTL = 90 * 24 * 3600; // انقضای ۹۰ روزه برای جلوگیری از پر شدن حافظه
 
 const MIME = { tgs: "application/gzip", webm: "video/webm", webp: "image/webp" };
 
@@ -55,7 +39,7 @@ export default {
       throw new HttpError(404, "not found");
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
-      return json({ error: "server error" }, 500); // هرگز جزئیات داخلی (و توکن) را برنگردانید
+      return json({ error: "server error" }, 500);
     }
   },
 };
@@ -88,7 +72,6 @@ function checkId(raw, env) {
   return id;
 }
 
-// فقط درخواست‌هایی که واقعاً به تلگرام می‌روند شمرده می‌شوند؛ خواندن از کش آزاد است.
 async function limitMiss(req, env, kind) {
   if (!env.KV) return;
   const ip = req.headers.get("CF-Connecting-IP") || "unknown";
@@ -116,14 +99,14 @@ async function sha1hex(text) {
 
 async function getMeta(req, env, id, force = false) {
   const key = `meta/${id}.json`;
-  const obj = await env.PACKS.get(key);
-  let meta = obj ? await obj.json() : null;
+  // خواندن به صورت JSON از KV
+  let meta = await env.PACKS.get(key, { type: "json" });
   if (meta && !force && Date.now() - meta.fetchedAt < META_TTL) return meta;
 
   await limitMiss(req, env, "meta");
   const set = await tg(env, "getStickerSet", { name: id });
   if (!set.ok) {
-    if (meta) return meta; // تلگرام در دسترس نبود؛ نسخهٔ کش‌شده بهتر از هیچ
+    if (meta) return meta;
     throw new HttpError(404, "pack not found");
   }
   const stickers = set.result.stickers.slice(0, MAX_ITEMS);
@@ -137,7 +120,9 @@ async function getMeta(req, env, id, force = false) {
   }));
   const tag = await sha1hex(items.map((x) => x.uid).join(","));
   meta = { id, title: set.result.title || id, tag, fetchedAt: Date.now(), items };
-  await env.PACKS.put(key, JSON.stringify(meta));
+  
+  // ذخیره در KV با زمان انقضا
+  await env.PACKS.put(key, JSON.stringify(meta), { expirationTtl: KV_TTL });
   return meta;
 }
 
@@ -162,16 +147,16 @@ async function fileRoute(req, env, id, index) {
   let it = meta.items[index];
   if (!it) throw new HttpError(404, "no such item");
 
-  const rkey = () => `files/${meta.id}/${it.uid}.${it.ext}`;
+  const rkey = `files/${meta.id}/${it.uid}.${it.ext}`;
   const headers = { "content-type": MIME[it.ext] || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" };
 
-  const cached = await env.PACKS.get(rkey());
-  if (cached) return new Response(cached.body, { headers });
+  // خواندن فایل به صورت arrayBuffer از KV
+  const cached = await env.PACKS.get(rkey, { type: "arrayBuffer" });
+  if (cached) return new Response(cached, { headers });
 
   await limitMiss(req, env, "file");
   let info = await tg(env, "getFile", { file_id: it.fid });
   if (!info.ok) {
-    // file_id کهنه شده؛ یک بار فهرست را تازه کن
     meta = await getMeta(req, env, id, true);
     it = meta.items[index];
     if (!it) throw new HttpError(404, "no such item");
@@ -182,6 +167,8 @@ async function fileRoute(req, env, id, index) {
   if (!res.ok) throw new HttpError(502, "telegram error");
   const buf = await res.arrayBuffer();
   if (buf.byteLength > MAX_FILE) throw new HttpError(413, "file too large");
-  await env.PACKS.put(rkey(), buf, { httpMetadata: { contentType: headers["content-type"] } });
+  
+  // ذخیره فایل در KV
+  await env.PACKS.put(rkey, buf, { expirationTtl: KV_TTL });
   return new Response(buf, { headers });
 }
