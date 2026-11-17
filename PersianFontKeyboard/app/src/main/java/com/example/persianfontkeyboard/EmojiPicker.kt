@@ -412,15 +412,26 @@ object EmojiPicker {
             if (closeOnPick) dialog?.dismiss()
         }
 
-        /** ضربهٔ طولانی: علاقه‌مندی، ارسال به برنامهٔ دیگر به‌صورت تصویر، حذف از پک محلی. */
+        /** ضربهٔ طولانی: علاقه‌مندی، کپی/ارسال متحرک (GIF) به برنامهٔ دیگر یا مستقیم به مسنجر، حذف از پک محلی. */
         private fun itemMenu(id: String, idx: Int) {
             val fav = AnimEmojiStore.isFavorite(act, id, idx)
             val local = AnimEmojiStore.pack(act, id)?.source == "local"
             val labels = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
             labels.add(if (fav) AppLang.t("⭐ حذف از علاقه‌مندی‌ها", "⭐ Remove from favorites") else AppLang.t("⭐ افزودن به علاقه‌مندی‌ها", "⭐ Add to favorites"))
             acts.add { AnimEmojiStore.toggleFavorite(act, id, idx); pAdapter.submit(customItems()) }
-            labels.add(AppLang.t("ارسال به برنامهٔ دیگر (تصویر)", "Send to another app (image)"))
+            val fmt = AnimEmojiStore.find(act, id, idx)?.second?.fmt
+            labels.add(AppLang.t("📋 کپی (متحرک) — در چت «چسباندن» بزنید", "📋 Copy (animated) — paste it in a chat"))
+            acts.add { AnimEmojiShare.copy(act, id, idx) }
+            labels.add(AppLang.t("📤 ارسال به برنامهٔ دیگر (متحرک)", "📤 Send to another app (animated)"))
             acts.add { AnimEmojiShare.share(act, id, idx) }
+            AnimEmojiShare.installedTargets(act).forEach { t ->
+                labels.add(AppLang.t("➡️ ارسال مستقیم به ${t.label}", "➡️ Send directly to ${t.label}"))
+                acts.add { AnimEmojiShare.send(act, id, idx, t.pkg) }
+            }
+            if (fmt == "tgs" || fmt == "lottie") {
+                labels.add(AppLang.t("⚪ ارسال با پس‌زمینهٔ سفید (اگر در مسنجر سیاه دیده شد)", "⚪ Send with a white background (if it looks black in the messenger)"))
+                acts.add { AnimEmojiShare.share(act, id, idx, white = true) }
+            }
             if (local) {
                 labels.add(AppLang.t("حذف از پک", "Delete from the pack"))
                 acts.add { AnimEmojiStore.removeItem(act, id, idx); refreshCustom() }

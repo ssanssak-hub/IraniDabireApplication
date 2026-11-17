@@ -28,6 +28,7 @@
 <!-- ────────────────────────── از اینجا به پایین را پر کنید ────────────────────────── -->
 ### تغییرات در نسخه جدید اپلیکیشن 
 ### ✨ ویژگی‌های جدید
+- ✨ ارسال ایموجی متحرک به برنامه‌های دیگر: ایموجی‌های TGS و Lottie حالا به GIF متحرک و شفاف تبدیل می‌شوند (نه PNG ثابت)؛ با ضربهٔ طولانی روی ایموجی می‌توانید آن را کپی کنید و در چت «چسباندن» بزنید، یا مستقیم به تلگرام، واتساپ، بله، ایتا و روبیکا بفرستید
 - 🎙️ افزوده شدن آیکون «موتور تبدیل صدا به متن» و «موتور گفتار» به بالای صفحهٔ اصلی، کیبورد اپلیکیشن و صفحهٔ تبدیل دبیره (خواندن متن و نوشتن با صدا)؛ و تنظیم تازهٔ «نوشتن واژه با خط خودش» در موتور صدا به متن
 - 🎤 افزوده شدن «موتور تبدیل صدا به متن» به فرهنگ واژگان: واژه را بگویید تا متنش (به زبان و خط دلخواه) نوشته شود؛ با صدای واژه‌های دیکشنری، مدل Whisper/Vosk، تلفظ ماشینی موتور گفتار و هوش مصنوعی. دکمهٔ میکروفون در جستجو، افزودن واژه، جزئیات واژه (سنجش تلفظ) و تمرین هم اضافه شد
 - 🎲 افزوده شدن بازی واژگان و ده ها امکانات دیگر 
@@ -54,6 +55,7 @@
 
 ## 🇬🇧 English
 ### ✨ New features
+- ✨ Send animated emoji to other apps: TGS and Lottie emoji are now converted to transparent animated GIFs (not a still PNG); long-press an emoji to copy it and paste it into a chat, or send it directly to Telegram, WhatsApp, Bale, Eitaa and Rubika
 - 🎙️ Added the “Speech to text” and “Speech engine” icons to the top of the main screen, the app keyboard and the script converter (read the text aloud and write by voice); and a new “Write the word in its own script” option in the speech-to-text engine
 - 🎲 Added a word game and dozens of other features
 - 📋 You can now add your own handwriting for every word

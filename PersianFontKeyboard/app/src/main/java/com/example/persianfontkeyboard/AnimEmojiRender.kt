@@ -92,7 +92,7 @@ object AnimEmojiRender {
 
     fun cachedStatic(packId: String, index: Int): Bitmap? = bitmaps.get(key(packId, index))
 
-    private fun composition(c: Context, pack: AnimEmojiStore.Pack, item: AnimEmojiStore.Item): LottieComposition? {
+    internal fun composition(c: Context, pack: AnimEmojiStore.Pack, item: AnimEmojiStore.Item): LottieComposition? {
         val k = key(pack.id, item.index)
         comps.get(k)?.let { return it }
         return try {
