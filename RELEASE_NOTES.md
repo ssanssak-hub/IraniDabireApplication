@@ -58,10 +58,12 @@
 
 ## 🇬🇧 English
 ### ✨ New features
-- ✨ Send animated emoji to other apps: TGS and Lottie emoji are now converted to transparent animated GIFs (not a still PNG); long-press an emoji to copy it and paste it into a chat, or send it directly to Telegram, WhatsApp, Bale, Eitaa and Rubika
+- ✨ Added downloading, creating, and sending animated emoji in the public forum, comments, and the app’s main editor, as well as sending to other apps: TGS and Lottie emoji are now converted to transparent animated GIFs (not still PNGs); long-press an emoji to copy it and paste it into a chat, or send it directly to Telegram, WhatsApp, Bale, Eitaa and Rubika
 - 🎙️ Added the “Speech to text” and “Speech engine” icons to the top of the main screen, the app keyboard and the script converter (read the text aloud and write by voice); and a new “Write the word in its own script” option in the speech-to-text engine
+- 🎤 Added the “Speech to text” engine to the dictionary: say the word so its text is written (in the desired language and script); using dictionary word audio, the Whisper/Vosk model, speech-engine machine pronunciation and AI. A microphone button was also added in search, add word, word details (pronunciation assessment) and practice
 - 🎲 Added a word game and dozens of other features
 - 📋 You can now add your own handwriting for every word
+- 🗃️ Added the ability to download and send static and animated stickers
 - 🎲 Added swipe typing to the app keyboard
 - 🌐 Added English to the app: new “زبان / Language” item in the main menu; switching to English makes the whole app English and left-to-right
 - 🗣️ Added the “Talking app” item to the main menu: full description, TalkBack status, announcement settings, reading every keyboard key on touch and reading the main text box
@@ -72,7 +74,7 @@
 - 🤖 Online translation and matching text with augmented reality
 - 🖨️ 3D and 2D printing
 - 🔦 Added “Laser cutting and engraving” (next to 3D printing in the printing system) with G-code output for diode lasers, CO2 and CNC: photo, SVG, DXF, Persian and English text, shapes, barcodes and QR, layered cutting of a 3D model, material test, toolpath preview, holding tabs, kerf compensation and direct sending over Wi-Fi
-- 🗃️ Upload and download learning files to and from the app repository for ancient languages and scripts
+- 🗃️ Upload and download learning audio files to and from the app repository for ancient languages and scripts
 ### 🐛 Bug fixes
 - 🛠 Fixed a build error and starring words in Common Words (it is also included in backups)
 - 🔄 Fixed several bugs in letter mismatches and joins in Ham-Dabireh / Book Pahlavi script
@@ -80,5 +82,6 @@
 ### 🔧 Improvements
 - ✅ Improved the app structure, UX and the default app font
 - 🏆 Improved the library's minimize mode and added zoom
+- 👾 Added the ability to add animated and static reactions to messages
+- 📠 Added text-to-QR-code conversion and vice versa
 - 🖨️ Improved 3D printing
-
