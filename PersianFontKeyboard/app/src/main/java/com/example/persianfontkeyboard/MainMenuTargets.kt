@@ -37,6 +37,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     // ---- ابزارها و آموزش ----
     FREE_DESIGN_TEXT("free_design_text", AppLang.t("متن مستقل در طراحی آزاد", "Standalone text in Free Design"), GROUP_TOOLS),
     SCRIPT_CONVERTER("script_converter", AppLang.t("تبدیل متن به دبیره‌های باستانی", "Convert text to ancient scripts"), GROUP_TOOLS),
+    QR_CODE("qr_code", AppLang.t("متن به QR Code و برعکس", "Text ⇄ QR Code"), GROUP_TOOLS),
     ALPHABET_TABLE("alphabet_table", AppLang.t("جدول آموزشی دبیره‌ها", "Script learning table"), GROUP_TOOLS),
     COMPARE_SCRIPTS("compare_scripts", AppLang.t("مقایسهٔ دبیره‌ها", "Compare scripts"), GROUP_TOOLS),
     DAILY_WORD("daily_word", AppLang.t("واژهٔ روز", "Word of the day"), GROUP_TOOLS),
@@ -73,7 +74,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
          */
         val SCREEN_LEVEL: Set<MenuTarget> by lazy {
             setOf(
-                SCRIPT_CONVERTER, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, QUIZ, REVIEW_CARDS, WORD_GAME,
+                SCRIPT_CONVERTER, QR_CODE, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, QUIZ, REVIEW_CARDS, WORD_GAME,
                 PRINT_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
                 SUBTITLE_CREATE, FONT_MANAGER
             )

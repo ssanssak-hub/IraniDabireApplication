@@ -252,4 +252,6 @@
     <string name="label_daily_word_widget">Script word of the day</string>
     <string name="label_auto_subtitle_activity">Auto subtitle extraction</string>
     <string name="menu_language">زبان / Language</string>
+    <string name="menu_qr_text">Text ⇄ QR Code</string>
+    <string name="label_qr_text_activity">Text ⇄ QR Code</string>
 </resources>

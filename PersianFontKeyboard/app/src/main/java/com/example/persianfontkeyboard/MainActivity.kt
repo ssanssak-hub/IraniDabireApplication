@@ -143,6 +143,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val qrLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val text = result.data?.getStringExtra(com.example.persianfontkeyboard.qr.QrTextActivity.EXTRA_RESULT_TEXT)
+                if (!text.isNullOrEmpty()) {
+                    editText.requestFocus()
+                    insertAtCursor(text)
+                }
+            }
+        }
+
+    /** متن انتخاب‌شده (وگرنه همهٔ متن) ویرایشگر را به «متن به QR Code و برعکس» می‌فرستد. */
+    private fun openQr(text: String) {
+        qrLauncher.launch(
+            Intent(this, com.example.persianfontkeyboard.qr.QrTextActivity::class.java)
+                .putExtra(com.example.persianfontkeyboard.qr.QrTextActivity.EXTRA_EDITOR_TEXT, text.take(3000))
+                .putExtra(com.example.persianfontkeyboard.qr.QrTextActivity.EXTRA_FOR_RESULT, true)
+        )
+    }
+
     private val backupCreateLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
             if (uri == null) return@registerForActivityResult
@@ -521,6 +541,16 @@ class MainActivity : AppCompatActivity() {
             SpeechQuick.speak(this, SpeechQuick.textOf(editText))
         }
 
+        // خروجی QR Code از متن ویرایشگر
+        findViewById<Button>(R.id.btnExportQr).setOnClickListener {
+            val t = SpeechQuick.textOf(editText)
+            if (t.isBlank()) {
+                Toast.makeText(this, AppLang.t("ابتدا در ویرایشگر اصلی متنی بنویسید", "First write some text in the main editor"), Toast.LENGTH_SHORT).show()
+            } else {
+                openQr(t)
+            }
+        }
+
         findViewById<Button>(
             R.id.btnExportImage
         ).setOnClickListener {
@@ -705,6 +735,7 @@ class MainActivity : AppCompatActivity() {
             register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, AppLang.t("تنظیمات متن", "Text settings"))
             register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, AppLang.t("ذخیره PDF", "Save PDF"))
             register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, AppLang.t("ذخیره عکس", "Save image"))
+            register(findViewById(R.id.btnExportQr), R.drawable.ic_btn_qr, AppLang.t("خروجی QR Code", "QR code"))
             // موتور تبدیل صدا به متن و موتور گفتار (کنار چهار دکمهٔ پیش‌فرض)
             findViewById<Button>(R.id.btnListen).text = AppLang.t("بگویید", "Listen")
             findViewById<Button>(R.id.btnSpeak).text = AppLang.t("بخوان", "Speak")
@@ -729,7 +760,7 @@ class MainActivity : AppCompatActivity() {
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
         val ids = intArrayOf(
             R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage, R.id.btnApplyMenuLook,
-            R.id.btnListen, R.id.btnSpeak
+            R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
         (findViewById<View>(R.id.btnClear).parent as? android.view.ViewGroup)?.let {
@@ -875,6 +906,7 @@ class MainActivity : AppCompatActivity() {
             R.id.fontSizeSeekBar,
             R.id.btnExportImage,
             R.id.btnExportPdf,
+            R.id.btnExportQr,
             R.id.btnTextColor,
             R.id.btnListen,
             R.id.btnSpeak,
@@ -1241,6 +1273,9 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 }
+
+                R.id.nav_qr_text ->
+                    openQr(SpeechQuick.textOf(editText))
 
                 R.id.nav_alphabet_table ->
                     startActivity(
