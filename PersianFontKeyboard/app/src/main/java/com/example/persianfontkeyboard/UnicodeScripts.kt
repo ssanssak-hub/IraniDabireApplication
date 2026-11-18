@@ -32,7 +32,7 @@ object UnicodeScripts {
             "عربی / فارسی",
             0x0600, 0x06FF,
             extraRanges = listOf(0x0750..0x077F, 0x08A0..0x08FF),
-        // ✅ IPA + لاتین-۱ مکمل (ادغام شد؛ اول IPA سپس لاتین مکمل ۱)
+        ),
         Range(
             "IPA+لاتین‌مکمل۱",
             0x0250, 0x02AF,
