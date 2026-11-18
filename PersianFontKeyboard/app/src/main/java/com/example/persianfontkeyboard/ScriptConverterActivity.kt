@@ -268,7 +268,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         bookBuiltHint = TextView(this).apply {
             text = AppLang.t("به‌جای حرف‌های هم‌ریخت، برای ی، گ، خ، ژ، ذ، ه، ح، د، ج و ف حرف ساخته‌شدهٔ جدول آموزشی نوشته می‌شود.", "𝐈𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 𝐭𝐡𝐞 𝐦𝐞𝐫𝐠𝐞𝐝 (𝐡𝐨𝐦𝐨𝐠𝐫𝐚𝐩𝐡) 𝐥𝐞𝐭𝐭𝐞𝐫𝐬, 𝐟𝐨𝐫 ʃ،ی، the 𝐜𝐨𝐧𝐬𝐭𝐫𝐮𝐜𝐭𝐞𝐝 𝐥𝐞𝐭𝐭𝐞𝐫 𝐟𝐫𝐨𝐦 𝐭𝐡𝐞 𝐥𝐞𝐚𝐫𝐧𝐢𝐧𝐠 𝐭𝐚𝐛𝐥𝐞 𝐢𝐬 𝐰𝐫𝐢𝐭𝐭𝐞𝐧.")
             textSize = 10.5f
-            typeface = Typeface.DEFAULT   // توضیح گزینه‌ها با فونت پیش‌فرض گوشی
+            typeface = this@ScriptConverterActivity.typeface   // توضیح گزینه‌ها با فونت پیش‌فرض اپلیکیشن
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
             val d = resources.displayMetrics.density
             setPadding((32 * d).toInt(), 0, (8 * d).toInt(), (4 * d).toInt())
@@ -297,8 +297,8 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookRulesHint = TextView(this).apply {
-            // توضیحات گزینه‌های پهلوی کتابی با فونت پیش‌فرض گوشی نمایش داده می‌شوند
-            typeface = Typeface.DEFAULT
+            // توضیحات گزینه‌های پهلوی کتابی با فونت پیش‌فرض اپلیکیشن نمایش داده می‌شوند
+            typeface = this@ScriptConverterActivity.typeface
             text = rulesHintText()
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -330,7 +330,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         bookAltHint = TextView(this).apply {
-            typeface = Typeface.DEFAULT
+            typeface = this@ScriptConverterActivity.typeface
             text = AppLang.t("به‌جای حرف ג از ץ، به‌جای ה از ׳، به‌جای נ از ף و به‌جای ן از ״ استفاده می‌شود.", "𝐈𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 𝐭𝐡𝐞 𝐥𝐞𝐭𝐭𝐞𝐫 γ، λ 𝐢𝐬 𝐮𝐬𝐞𝐝; 𝐢𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 ’، ה; 𝐢𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 ך، ך; 𝐚𝐧𝐝 𝐢𝐧𝐬𝐭𝐞𝐚𝐝 𝐨𝐟 “، ן.")
             textSize = 10.5f
             setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appText))
@@ -447,7 +447,14 @@ class ScriptConverterActivity : AppCompatActivity() {
             text = AppLang.t("🎤 بگویید تا بنویسم", "🎤 Speak and I'll write")
             contentDescription = AppLang.t("موتور تبدیل صدا به متن", "Speech to text")
             setOnClickListener {
-                SpeechQuick.listen(this@ScriptConverterActivity, speechInput) { spoken ->
+                SpeechQuick.listen(this@ScriptConverterActivity, speechInput, ownScript = true) { spoken ->
+                    // واژهٔ شناخته‌شده با خط خودش (مثلاً پهلوی کتابی) به «نتیجه» می‌رود و با فونت اپلیکیشن دیده می‌شود؛
+                    // کادر ورودی فونت سیستم دارد و آن نویسه‌ها را نشان نمی‌دهد
+                    if (hasAncientChars(spoken)) {
+                        val wrapped = if (spoken.contains('\u202E')) spoken else BookPahlavi.forInsert(spoken)
+                        insertMixedText(wrapped, showEmptyToast = false)
+                        return@listen
+                    }
                     val e = input.text
                     val lo = minOf(input.selectionStart, input.selectionEnd).coerceAtLeast(0).coerceAtMost(e.length)
                     val hi = maxOf(input.selectionStart, input.selectionEnd).coerceAtLeast(lo).coerceAtMost(e.length)
@@ -538,10 +545,19 @@ class ScriptConverterActivity : AppCompatActivity() {
         input.typeface = if (inputUseAppFont) typeface else Typeface.DEFAULT
     }
 
+    /** توضیح سه گزینهٔ پهلوی کتابی همیشه با فونت پیش‌فرض اپلیکیشن نشان داده می‌شود. */
+    private fun applyBookHintFont() {
+        val tf = typeface
+        if (::bookBuiltHint.isInitialized) bookBuiltHint.typeface = tf
+        if (::bookRulesHint.isInitialized) bookRulesHint.typeface = tf
+        if (::bookAltHint.isInitialized) bookAltHint.typeface = tf
+    }
+
     override fun onResume() {
         super.onResume()
         if (::output.isInitialized) {
             applyAppTextStyle()
+            applyBookHintFont()
             if (::spinner.isInitialized && ::syncController.isInitialized) applyOutput(currentScript())
         }
     }
@@ -664,10 +680,21 @@ class ScriptConverterActivity : AppCompatActivity() {
      * خودکار روی همان دبیره (مثلاً اوستایی) تنظیم می‌شود؛ بقیه‌ی واژه‌ها (فارسی/لاتین)
      * در جای مکان‌نما به کادر «متن فارسی / لاتین (انگلیسی)» درج می‌شوند.
      */
-    private fun insertEditorText() {
-        val source = intent.getStringExtra(EXTRA_EDITOR_TEXT).orEmpty()
+    private fun hasAncientChars(t: String): Boolean {
+        var k = 0
+        while (k < t.length) {
+            val cp = t.codePointAt(k)
+            if (scriptOf(cp) != null) return true
+            k += Character.charCount(cp)
+        }
+        return false
+    }
+
+    private fun insertEditorText() = insertMixedText(intent.getStringExtra(EXTRA_EDITOR_TEXT).orEmpty())
+
+    private fun insertMixedText(source: String, showEmptyToast: Boolean = true) {
         if (source.isBlank()) {
-            Toast.makeText(this, AppLang.t("متنی در ویرایشگر اصلی نیست", "There is no text in the main editor"), Toast.LENGTH_SHORT).show()
+            if (showEmptyToast) Toast.makeText(this, AppLang.t("متنی در ویرایشگر اصلی نیست", "There is no text in the main editor"), Toast.LENGTH_SHORT).show()
             return
         }
 

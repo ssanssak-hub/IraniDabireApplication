@@ -134,7 +134,7 @@ object SpeechQuick {
      * پنجرهٔ ورودی صوتی را باز می‌کند. [dialog] اگر داده شود (ساخته‌شده هنگام ساخت صفحه) همان به کار می‌رود تا
      * درخواست اجازهٔ میکروفون درست انجام شود؛ وگرنه یکی ساخته می‌شود.
      */
-    fun listen(ctx: Context, dialog: SttDialog? = null, onText: (String) -> Unit) {
+    fun listen(ctx: Context, dialog: SttDialog? = null, ownScript: Boolean? = null, onText: (String) -> Unit) {
         val d = dialog ?: run {
             val act = activityOf(ctx) as? ComponentActivity
             if (act == null) {
@@ -147,6 +147,6 @@ object SpeechQuick {
             }
             SttDialog(act)
         }
-        d.show { pick -> if (pick.text.isNotEmpty()) onText(pick.text) }
+        d.show(ownScript = ownScript) { pick -> if (pick.text.isNotEmpty()) onText(pick.text) }
     }
 }

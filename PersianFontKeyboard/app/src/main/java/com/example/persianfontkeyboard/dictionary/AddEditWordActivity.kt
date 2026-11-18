@@ -524,7 +524,7 @@ class AddEditWordActivity : BaseDictActivity() {
                 val ph = pick.word?.phonetic.orEmpty().ifBlank { if (com.example.persianfontkeyboard.handwriting.WordForms.hasLatin(pick.text)) pick.text else "" }
                 if (phoneticBox.text.isNullOrBlank() && ph.isNotBlank()) phoneticBox.setText(ph)
             } else {
-                phoneticBox.setText(pick.text)
+                phoneticBox.setText(if (pick.ownScript) pick.searchText else pick.text)
             }
         }
     }

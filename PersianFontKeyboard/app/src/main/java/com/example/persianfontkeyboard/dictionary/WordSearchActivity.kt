@@ -129,8 +129,9 @@ class WordSearchActivity : BaseDictActivity() {
         }
         // دکمهٔ میکروفون: واژه را بگویید تا متنش در کادر جستجو نوشته شود (موتور تبدیل صدا به متن)
         val micBtn = button("🎤", filled = false) {
-            stt.show(languageId = vm.language.ifBlank { null }, scriptKey = SttScripts.LATIN, dictId = vm.dictId.ifBlank { null }) { pick ->
-                searchBox.setText(pick.searchText)
+            // واژهٔ شناخته‌شده با خط و زبان خودش در کادر جستجو نوشته می‌شود (کادر با فونت اپلیکیشن است)
+            stt.show(languageId = vm.language.ifBlank { null }, scriptKey = SttScripts.AUTO, dictId = vm.dictId.ifBlank { null }, ownScript = true) { pick ->
+                searchBox.setText(if (pick.ownScript) pick.text else pick.searchText)
                 searchBox.setSelection(searchBox.text.length)
             }
         }
@@ -353,6 +354,23 @@ class WordSearchActivity : BaseDictActivity() {
         fun applySearchFont() = DictFontPrefs.apply(searchBox, phoneSp = normalSearchSize, appSp = 20f)
         content.addView(DictFontPrefs.checkBox(this) { applySearchFont() }, 2, lp(0))
         applySearchFont()
+
+        // --- مخفی / آشکار کردن گزینه‌ها (اخیر، فیلترها، جستجوی آنلاین، نمایش، پخش همهٔ نتایج و …) تا نتایج بیشتری دیده شوند
+        val collapsible = listOf<View>(chipScroll, filters, row2, toggles, toggles2, voiceRow)
+        var optionsHidden = prefs.getBoolean("options_hidden", false)
+        lateinit var optionsToggle: Button
+        fun applyOptionsVisibility() {
+            for (v in collapsible) v.visibility = if (optionsHidden) View.GONE else View.VISIBLE
+            optionsToggle.text = if (optionsHidden) AppLang.t("▾ آشکار کردن گزینه‌ها", "▾ Show options")
+            else AppLang.t("▴ مخفی کردن گزینه‌ها", "▴ Hide options")
+        }
+        optionsToggle = button("", filled = false) {
+            optionsHidden = !optionsHidden
+            prefs.edit().putBoolean("options_hidden", optionsHidden).apply()
+            applyOptionsVisibility()
+        }
+        content.addView(optionsToggle, content.indexOfChild(chipScroll), lp(2))
+        applyOptionsVisibility()
 
         // --- رویدادها
         searchBox.addTextChangedListener(object : TextWatcher {

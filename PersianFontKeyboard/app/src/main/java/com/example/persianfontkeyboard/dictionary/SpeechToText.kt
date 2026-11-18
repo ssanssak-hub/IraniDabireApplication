@@ -53,7 +53,7 @@ class SttParams(
     val ownScript: Boolean = false
 ) {
     companion object {
-        fun fromSettings(c: Context, langId: String? = null, scriptKey: String? = null, dictId: String? = null) = SttParams(
+        fun fromSettings(c: Context, langId: String? = null, scriptKey: String? = null, dictId: String? = null, ownScript: Boolean? = null) = SttParams(
             langId ?: SttSettings.language(c),
             scriptKey ?: SttSettings.script(c),
             dictId ?: SttSettings.dictionary(c),
@@ -63,7 +63,7 @@ class SttParams(
             SttSettings.useModel(c),
             SttSettings.useAi(c),
             SttSettings.maxTtsWords(c),
-            SttSettings.writeOwnScript(c)
+            ownScript ?: SttSettings.writeOwnScript(c)
         )
     }
 }

@@ -42,7 +42,7 @@ import java.io.File
  */
 class SttDialog(private val act: ComponentActivity) {
 
-    class Pick(val text: String, val word: WordEntity?, val source: Int) {
+    class Pick(val text: String, val word: WordEntity?, val source: Int, val ownScript: Boolean = false) {
         /** متنی که برای جستجو مناسب‌تر است (آوانگاری واژه، وگرنه خود واژه). */
         val searchText: String get() = word?.let { it.phonetic.ifBlank { it.term } } ?: text
     }
@@ -77,9 +77,10 @@ class SttDialog(private val act: ComponentActivity) {
         dictId: String? = null,
         preClip: File? = null,
         practiceWord: WordEntity? = null,
+        ownScript: Boolean? = null,
         onPick: ((Pick) -> Unit)? = null
     ) {
-        val open = { Session(languageId, scriptKey, dictId, preClip, practiceWord, onPick).start() }
+        val open = { Session(languageId, scriptKey, dictId, preClip, practiceWord, ownScript, onPick).start() }
         val granted = ContextCompat.checkSelfPermission(act, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (preClip != null || granted) {
             open()
@@ -105,10 +106,11 @@ class SttDialog(private val act: ComponentActivity) {
         dictId: String?,
         private val preClip: File?,
         private val practiceWord: WordEntity?,
+        ownScript: Boolean?,
         private val onPick: ((Pick) -> Unit)?
     ) {
         private val handler = Handler(Looper.getMainLooper())
-        private val params = SttParams.fromSettings(act, languageId, scriptKey, dictId)
+        private val params = SttParams.fromSettings(act, languageId, scriptKey, dictId, ownScript)
         private val lang = SttLanguages.byId(params.langId)
         private val recorder = VoiceRecorder(act)
         private var audio: AudioHelper? = null
@@ -301,7 +303,7 @@ class SttDialog(private val act: ComponentActivity) {
                     }
                 } else sb.toString()
                 val b = btn(label, c === o.candidates.first() && o.confident) {
-                    onPick?.invoke(Pick(c.text, c.word, c.source))
+                    onPick?.invoke(Pick(c.text, c.word, c.source, params.ownScript && c.word != null))
                     dialog?.dismiss()
                 }
                 b.gravity = Gravity.START or Gravity.CENTER_VERTICAL

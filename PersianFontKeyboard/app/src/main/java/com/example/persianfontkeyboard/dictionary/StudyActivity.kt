@@ -402,7 +402,7 @@ class StudyActivity : BaseDictActivity() {
         // ورودی صوتی: آوانگاری را بگویید تا نوشته شود (موتور تبدیل صدا به متن)
         area.addView(button(AppLang.t("🎤 گفتن آوانگاری", "🎤 Say the transcription"), filled = false) {
             stt.show(languageId = w.language.ifBlank { null }, scriptKey = SttScripts.LATIN) { pick ->
-                box.setText(pick.text)
+                box.setText(if (pick.ownScript) pick.searchText else pick.text)
                 box.setSelection(box.text.length)
             }
         }, lp(6))

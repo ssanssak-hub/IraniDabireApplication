@@ -15,6 +15,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -2433,7 +2434,56 @@ R.id.nav_backup ->
         )
     }
 
-    private fun exportPdf() {
+    /** پنجرهٔ انتخاب پس‌زمینهٔ خروجی PDF / عکس (با نمایش پیش‌نمایش هر پس‌زمینه). */
+    private fun chooseExportBackground(onChosen: (ExportBg) -> Unit) {
+        val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
+        val last = ExportBg.byId(prefs.getString("export_bg", null))
+        val fg = TextColorManager.getColor(this)
+        val d = resources.displayMetrics.density
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+        }
+        var dialog: androidx.appcompat.app.AlertDialog? = null
+        for (bg in ExportBg.values()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+                setOnClickListener {
+                    prefs.edit().putString("export_bg", bg.id).apply()
+                    dialog?.dismiss()
+                    onChosen(bg)
+                }
+            }
+            val thumb = android.widget.ImageView(this).apply {
+                setImageBitmap(ExportBackgrounds.thumbnail(this@MainActivity, bg, (180 * d).toInt(), (116 * d).toInt()))
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(android.graphics.Color.argb(40, 128, 128, 128))
+                setPadding(1, 1, 1, 1)
+            }
+            row.addView(thumb, LinearLayout.LayoutParams((180 * d).toInt(), (116 * d).toInt()))
+            row.addView(TextView(this).apply {
+                text = (if (bg == last) "✓ " else "") + bg.title
+                textSize = 14f
+                setTextColor(fg)
+                textDirection = AppLang.textDirection
+                setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            list.addView(row)
+        }
+        dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پس‌زمینهٔ خروجی", "Output background"))
+            .setView(ScrollView(this).apply { addView(list) })
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun exportPdf() = chooseExportBackground { exportPdfWith(it) }
+
+    private fun exportImage() = chooseExportBackground { exportImageWith(it) }
+
+    private fun exportPdfWith(bg: ExportBg) {
 
         try {
 
@@ -2458,7 +2508,8 @@ R.id.nav_backup ->
                 fontTypeface,
                 sizePx,
                 TextColorManager.getColor(this),
-                file
+                file,
+                bg
             )
 
             Toast.makeText(
@@ -2482,7 +2533,7 @@ R.id.nav_backup ->
         }
     }
 
-    private fun exportImage() {
+    private fun exportImageWith(bg: ExportBg) {
 
         try {
 
@@ -2506,7 +2557,9 @@ R.id.nav_backup ->
                 fontTypeface,
                 sizePx,
                 TextColorManager.getColor(this),
-                file
+                file,
+                bg,
+                this
             )
 
             Toast.makeText(

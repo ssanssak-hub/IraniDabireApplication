@@ -11,6 +11,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
 import java.io.File
+import kotlin.math.max
 import java.io.FileOutputStream
 
 /**
@@ -22,6 +23,35 @@ object ExportUtils {
     private const val PAGE_WIDTH = 1240   // تقریباً A4 در 150dpi
     private const val PAGE_HEIGHT = 1754
     private const val MARGIN = 80
+
+    /**
+     * PDF و عکسِ این صفحه پس‌زمینهٔ سفید دارند؛ در تم تیره رنگ متن ویرایشگر روشن (مثلاً سفید) است و
+     * روی سفید دیده نمی‌شود. اگر رنگ با سفید کنتراست کافی نداشته باشد، همان رنگ (با حفظ رنگمایه) تیره می‌شود.
+     */
+    fun readableOnWhite(color: Int): Int {
+        val opaque = Color.rgb(Color.red(color), Color.green(color), Color.blue(color))
+        if (contrastWithWhite(opaque) >= 4.5) return opaque
+        val hsv = FloatArray(3)
+        Color.colorToHSV(opaque, hsv)
+        // سفید و خاکستری‌های روشن (بی‌رنگ) یکراست مشکی می‌شوند
+        if (hsv[1] < 0.15f) return Color.BLACK
+        var v = hsv[2]
+        while (v > 0.05f) {
+            v -= 0.05f
+            val c = Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], v))
+            if (contrastWithWhite(c) >= 4.5) return c
+        }
+        return Color.BLACK
+    }
+
+    private fun contrastWithWhite(c: Int): Double {
+        fun lin(x: Int): Double {
+            val v = x / 255.0
+            return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        val l = 0.2126 * lin(Color.red(c)) + 0.7152 * lin(Color.green(c)) + 0.0722 * lin(Color.blue(c))
+        return 1.05 / (l + 0.05)
+    }
 
     private fun buildTextPaint(typeface: android.graphics.Typeface, textSizePx: Float): TextPaint {
         return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -48,12 +78,14 @@ object ExportUtils {
         typeface: android.graphics.Typeface,
         textSizePx: Float,
         textColor: Int,
-        outFile: File
+        outFile: File,
+        background: ExportBg = ExportBg.WHITE
     ) {
         val paint = buildTextPaint(typeface, textSizePx).apply {
-            color = textColor
+            color = ExportBackgrounds.inkFor(background, textColor)
         }
-        val contentWidth = PAGE_WIDTH - MARGIN * 2
+        val ins = ExportBackgrounds.insets(background, PAGE_WIDTH)
+        val contentWidth = PAGE_WIDTH - ins.side * 2
         val fullLayout = buildStaticLayout(if (text.isEmpty()) " " else text, paint, contentWidth)
 
         val document = PdfDocument()
@@ -64,12 +96,12 @@ object ExportUtils {
             val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
             val page = document.startPage(pageInfo)
             val canvas = page.canvas
-            canvas.drawColor(Color.WHITE)
+            ExportBackgrounds.draw(context, canvas, PAGE_WIDTH, PAGE_HEIGHT, background)
             canvas.save()
-            canvas.translate(MARGIN.toFloat(), MARGIN.toFloat())
+            canvas.translate(ins.side.toFloat(), ins.top.toFloat())
 
             var y = 0f
-            val maxY = (PAGE_HEIGHT - MARGIN * 2).toFloat()
+            val maxY = (PAGE_HEIGHT - ins.top - ins.bottom).toFloat()
             while (lineIndex < fullLayout.lineCount) {
                 val lineTop = fullLayout.getLineTop(lineIndex).toFloat()
                 val lineBottom = fullLayout.getLineBottom(lineIndex).toFloat()
@@ -109,21 +141,28 @@ object ExportUtils {
         typeface: android.graphics.Typeface,
         textSizePx: Float,
         textColor: Int,
-        outFile: File
+        outFile: File,
+        background: ExportBg = ExportBg.WHITE,
+        context: Context? = null
     ) {
         val paint = buildTextPaint(typeface, textSizePx).apply {
-            color = textColor
+            color = ExportBackgrounds.inkFor(background, textColor)
         }
         val width = PAGE_WIDTH
-        val contentWidth = width - MARGIN * 2
+        val ins = ExportBackgrounds.insets(background, width)
+        val contentWidth = width - ins.side * 2
         val layout = buildStaticLayout(if (text.isEmpty()) " " else text, paint, contentWidth)
-        val height = layout.height + MARGIN * 2
+        var height = layout.height + ins.top + ins.bottom
+        // پس‌زمینه‌های تزئینی برای متن کوتاه هم باید قاب و نوارشان کامل دیده شود
+        if (background != ExportBg.WHITE) height = max(height, (width * 0.62f).toInt())
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
+        ExportBackgrounds.draw(context, canvas, width, height, background)
         canvas.save()
-        canvas.translate(MARGIN.toFloat(), MARGIN.toFloat())
+        // متن کوتاه در میانهٔ قاب می‌نشیند
+        val free = height - ins.top - ins.bottom - layout.height
+        canvas.translate(ins.side.toFloat(), ins.top + (if (background != ExportBg.WHITE && free > 0) free / 2f else 0f))
         layout.draw(canvas)
         canvas.restore()
 
