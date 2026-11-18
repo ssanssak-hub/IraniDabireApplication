@@ -42,6 +42,7 @@
 - 🗨️ افزوده شدن تالار عمومی برای چت و پروفایل شخصی
 - 🕹️ امکان چت با هوش مصنوعی
 - 🤖 امکان ترجمه بصورت آنلاین و تطابق نوشته با واقعیت مجازی
+- 🖨️ افزودن شدن قابلیت تبدیل متن و qr code و برعکس 
 - 🖨️ امکان چاپ سه بعدی و دو بعدی
 - 🔦 افزوده شدن «برش و حکاکی لیزری» (کنار چاپ سه‌بعدی در سامانه چاپگری) با خروجی G-code برای لیزر دیود، CO2 و CNC: عکس، SVG، DXF، متن فارسی و انگلیسی، شکل، بارکد و QR، برش لایه‌ای مدل سه‌بعدی، تست متریال، پیش‌نمایش مسیر، پل نگهدارنده، جبران کرف و ارسال مستقیم از راه Wi-Fi
 - 🗃️ افزودن شدن قابلیت آپلود و دانلود آهنگ فایل یادگیری از و به مخزن اپلیکیشن برای زبان ها و دبیره های باستانی 
@@ -53,7 +54,6 @@
 - ✅ بهبود در ساختار اپلیکیشن و UX و فونت پیشفرض اپلیکیشن
 - 🏆 بهبود در حالت minimize کتابخانه و امکان بزرگ نمایی کردن
 - 👾 امکان اضافه شدن اضافه کردن واکنش یا ریکت متحرک و ثابت به پیام ها
-- 📠 افزودن شدن قابلیت تبدیل متن و qr code و برعکس 
 - 🖨️ بهبود در کارکرد چاپ سه بعدی 
 
 ## 🇬🇧 English
@@ -75,6 +75,7 @@
 - 🖨️ 3D and 2D printing
 - 🔦 Added “Laser cutting and engraving” (next to 3D printing in the printing system) with G-code output for diode lasers, CO2 and CNC: photo, SVG, DXF, Persian and English text, shapes, barcodes and QR, layered cutting of a 3D model, material test, toolpath preview, holding tabs, kerf compensation and direct sending over Wi-Fi
 - 🗃️ Upload and download learning audio files to and from the app repository for ancient languages and scripts
+- 📠 Added text-to-QR-code conversion and vice versa
 ### 🐛 Bug fixes
 - 🛠 Fixed a build error and starring words in Common Words (it is also included in backups)
 - 🔄 Fixed several bugs in letter mismatches and joins in Ham-Dabireh / Book Pahlavi script
@@ -83,5 +84,4 @@
 - ✅ Improved the app structure, UX and the default app font
 - 🏆 Improved the library's minimize mode and added zoom
 - 👾 Added the ability to add animated and static reactions to messages
-- 📠 Added text-to-QR-code conversion and vice versa
 - 🖨️ Improved 3D printing
