@@ -11,6 +11,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -534,6 +535,7 @@ class MainActivity : AppCompatActivity() {
 
         // دکمهٔ بالای کیبورد: اگر کیبورد اپلیکیشن باز است می‌بندد، اگر بسته است باز می‌کند
         findViewById<Button>(R.id.btnToggleAppKeyboard).setOnClickListener {
+            closeEmojiPanel()
             val panel = findViewById<View>(R.id.keyboardPanel)
             val toggleButton = findViewById<Button>(R.id.btnToggleAppKeyboard)
             if (panel.visibility == View.VISIBLE) {
@@ -561,8 +563,9 @@ class MainActivity : AppCompatActivity() {
 
         // ایموجی در کادر اصلی: با فونت ایموجی نمایش داده می‌شود، نه فونت دبیره
         EmojiText.attachLive(editText)
-        findViewById<Button>(R.id.btnEmojiKeyboard).setOnClickListener { EmojiPicker.show(this, editText) }
+        findViewById<Button>(R.id.btnEmojiKeyboard).setOnClickListener { toggleEmojiPanel() }
         findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
+            closeEmojiPanel()
             val enabled = appPrefs.getBoolean("system_keyboard_enabled", false)
             if (!enabled) {
                 Toast.makeText(this, AppLang.t("دسترسی به کیبورد گوشی از منوی اصلی غیرفعال شده است", "Access to the phone keyboard is disabled in the main menu"), Toast.LENGTH_SHORT).show()
@@ -2106,6 +2109,48 @@ R.id.nav_backup ->
     private fun hideSystemKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(editText.windowToken, 0)
+    }
+
+    // ---------------------------------------------------------------- پنل ایموجی داخل کیبورد
+
+    private var emojiEmbedded: EmojiPicker.Embedded? = null
+    private var emojiHostView: View? = null
+    private var emojiHiddenKeyboard: View? = null
+
+    /** دکمهٔ 😊: ایموجی‌ها (ثابت و متحرک) را درست جای کیبورد اپلیکیشن نشان می‌دهد؛ با «ABC» یا زدن دوباره برمی‌گردد. */
+    private fun toggleEmojiPanel() {
+        val panel = findViewById<ViewGroup>(R.id.keyboardPanel)
+        if (emojiEmbedded != null && panel.visibility == View.VISIBLE) {
+            closeEmojiPanel()
+            return
+        }
+        closeEmojiPanel()
+        if (panel.visibility != View.VISIBLE) {
+            panel.visibility = View.VISIBLE
+            findViewById<Button>(R.id.btnToggleAppKeyboard).text = AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard")
+            findViewById<Button>(R.id.btnSystemKeyboard).text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
+            systemKeyboardShown = false
+            editText.setShowSoftInputOnFocus(false)
+            hideSystemKeyboard()
+        }
+        val keyboardView = panel.getChildAt(0) ?: return
+        val e = EmojiPicker.embed(this, { editText }) { closeEmojiPanel() }
+        keyboardView.visibility = View.GONE
+        panel.addView(e.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        emojiEmbedded = e
+        emojiHostView = e.view
+        emojiHiddenKeyboard = keyboardView
+        ensureEditorFocused()
+    }
+
+    private fun closeEmojiPanel() {
+        val e = emojiEmbedded ?: return
+        emojiEmbedded = null
+        e.stop()
+        (emojiHostView?.parent as? ViewGroup)?.removeView(emojiHostView)
+        emojiHostView = null
+        emojiHiddenKeyboard?.visibility = View.VISIBLE
+        emojiHiddenKeyboard = null
     }
 
     private fun ensureEditorFocused() {

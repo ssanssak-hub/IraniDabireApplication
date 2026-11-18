@@ -146,7 +146,7 @@ class WordCommentsActivity : BaseDictActivity() {
             gravity = Gravity.CENTER
             typeface = EmojiFontManager.typeface(this@WordCommentsActivity)
             contentDescription = AppLang.t("ایموجی", "Emoji")
-            setOnClickListener { EmojiPicker.show(this@WordCommentsActivity, box) }
+            setOnClickListener { kb.toggleEmoji() }
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

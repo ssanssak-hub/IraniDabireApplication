@@ -1,15 +1,20 @@
 package com.example.persianfontkeyboard
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -48,13 +53,42 @@ object EmojiPicker {
         Session(activity, target, closeOnPick, allowCustom, onPicked).show()
     }
 
+    /** پنل ایموجیِ جاسازی‌شده (به‌جای پنجره): [view] را جای کیبورد بگذارید و پس از بستن [stop] را صدا بزنید. */
+    class Embedded(val view: View, private val stopper: () -> Unit) {
+        fun stop() = stopper()
+    }
+
+    /**
+     * ایموجی‌ها را داخل خودِ بخش کیبورد نشان می‌دهد (مثل تلگرام): بالا یک نوار با «ABC» (بازگشت به کیبورد)،
+     * دو صفحهٔ «ایموجی / متحرک»، 🔍 جستجو، ⚙️ تنظیمات و ⌫ (نگه‌داشتن = پاک‌کردن پیاپی).
+     * [targetProvider] کادری را می‌دهد که ایموجی در آن درج شود (کادر فعالِ صفحه).
+     * ارتفاع را والد تعیین می‌کند.
+     */
+    fun embed(activity: Activity, targetProvider: () -> EditText?, onBack: () -> Unit): Embedded {
+        val s = Session(activity, null, false, true, null, targetProvider, true, onBack)
+        val v = s.buildEmbedded()
+        return Embedded(v) { s.stopAll() }
+    }
+
     private class Session(
         val act: Activity,
         val target: EditText?,
         val closeOnPick: Boolean,
         val allowCustom: Boolean,
-        val onPicked: ((String) -> Unit)?
+        val onPicked: ((String) -> Unit)?,
+        val targetFn: (() -> EditText?)? = null,
+        val embedded: Boolean = false,
+        val onBack: (() -> Unit)? = null
     ) {
+        /** کادر مقصد: در حالت جاسازی‌شده همیشه کادرِ فعالِ لحظه. */
+        private val tgt: EditText? get() = targetFn?.invoke() ?: target
+        private var emojiSearch: EditText? = null
+        private var customSearch: EditText? = null
+        private var fontLabel: TextView? = null
+        private var pagerRef: ViewPager? = null
+        private var searchOn = false
+        private val repeatHandler = Handler(Looper.getMainLooper())
+
         private val d = act.resources.displayMetrics.density
         private fun dp(v: Int) = (v * d).toInt()
         private fun color(attr: Int) = ThemeManager.themeColor(act, attr)
@@ -89,41 +123,9 @@ object EmojiPicker {
         fun show() {
             val bar = buildBar()
             val content: View
-            if (target != null || allowCustom) {
+            if (tgt != null || allowCustom) {
                 val header = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-                val pages = listOf(buildEmojiPage(), buildCustomPage())
-                val titles = listOf(AppLang.t("😀 ایموجی", "😀 Emoji"), AppLang.t("✨ متحرک", "✨ Animated"))
-                val heads = titles.map { t ->
-                    TextView(act).apply {
-                        text = t
-                        textSize = 14f
-                        gravity = Gravity.CENTER
-                        setPadding(dp(8), dp(8), dp(8), dp(8))
-                    }.also { header.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
-                }
-                val pager = ViewPager(act)
-                fun mark(sel: Int) {
-                    heads.forEachIndexed { i, h ->
-                        h.alpha = if (i == sel) 1f else 0.55f
-                        h.setTypeface(null, if (i == sel) Typeface.BOLD else Typeface.NORMAL)
-                        h.background = if (i == sel) GradientDrawable().apply {
-                            cornerRadius = dp(10).toFloat(); setColor(color(R.attr.appAccent)); alpha = 60
-                        } else null
-                    }
-                }
-                pager.adapter = object : PagerAdapter() {
-                    override fun getCount() = pages.size
-                    override fun isViewFromObject(v: View, o: Any) = v === o
-                    override fun instantiateItem(container: ViewGroup, position: Int): Any {
-                        container.addView(pages[position]); return pages[position]
-                    }
-                    override fun destroyItem(container: ViewGroup, position: Int, o: Any) { container.removeView(o as View) }
-                }
-                pager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
-                    override fun onPageSelected(position: Int) { mark(position) }
-                })
-                heads.forEachIndexed { i, h -> h.setOnClickListener { pager.currentItem = i } }
-                mark(0)
+                val pager = pagerWithHeads(header, listOf(buildEmojiPage(), buildCustomPage()))
                 val h = (act.resources.displayMetrics.heightPixels * 0.5f).toInt().coerceIn(dp(320), dp(470))
                 content = LinearLayout(act).apply {
                     orientation = LinearLayout.VERTICAL
@@ -147,17 +149,152 @@ object EmojiPicker {
                 .setView(content)
                 .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .create()
-            dialog?.setOnDismissListener { liveCells.toList().forEach { it.stop() } }
+            dialog?.setOnDismissListener { stopAll() }
             dialog?.showStyled()
             refresh()
-            if (target != null || allowCustom) refreshCustom()
+            if (tgt != null || allowCustom) refreshCustom()
+        }
+
+        /** دو تبِ «ایموجی / متحرک» را در [header] می‌سازد و صفحه‌ها را در یک ViewPager برمی‌گرداند. */
+        private fun pagerWithHeads(header: LinearLayout, pages: List<View>): ViewPager {
+            val titles = listOf(AppLang.t("😀 ایموجی", "😀 Emoji"), AppLang.t("✨ متحرک", "✨ Animated"))
+            val heads = titles.map { t ->
+                TextView(act).apply {
+                    text = t
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                }.also { header.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+            }
+            val pager = ViewPager(act)
+            fun mark(sel: Int) {
+                heads.forEachIndexed { i, h ->
+                    h.alpha = if (i == sel) 1f else 0.55f
+                    h.setTypeface(null, if (i == sel) Typeface.BOLD else Typeface.NORMAL)
+                    h.background = if (i == sel) GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat(); setColor(color(R.attr.appAccent)); alpha = 60
+                    } else null
+                }
+            }
+            pager.adapter = object : PagerAdapter() {
+                override fun getCount() = pages.size
+                override fun isViewFromObject(v: View, o: Any) = v === o
+                override fun instantiateItem(container: ViewGroup, position: Int): Any {
+                    container.addView(pages[position]); return pages[position]
+                }
+                override fun destroyItem(container: ViewGroup, position: Int, o: Any) { container.removeView(o as View) }
+            }
+            pager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
+                override fun onPageSelected(position: Int) { mark(position) }
+            })
+            heads.forEachIndexed { i, h -> h.setOnClickListener { pager.currentItem = i } }
+            mark(0)
+            pagerRef = pager
+            return pager
+        }
+
+        // ------------------------------------------------------------------ حالت جاسازی‌شده در کیبورد
+
+        fun stopAll() {
+            liveCells.toList().forEach { it.stop() }
+            repeatHandler.removeCallbacksAndMessages(null)
+        }
+
+        private fun chip(label: String, desc: String): TextView = TextView(act).apply {
+            text = label; textSize = 16f; typeface = face; gravity = Gravity.CENTER
+            contentDescription = desc
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            minimumWidth = dp(40)
+        }
+
+        private fun doBackspace() { tgt?.let { EmojiText.backspace(it) } }
+
+        private fun toggleSearch() {
+            searchOn = !searchOn
+            val vis = if (searchOn) View.VISIBLE else View.GONE
+            emojiSearch?.visibility = vis
+            customSearch?.visibility = vis
+            val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            if (searchOn) {
+                val f = if (pagerRef?.currentItem == 1) customSearch else emojiSearch
+                f?.requestFocus()
+                f?.post { imm?.showSoftInput(f, 0) }
+            } else {
+                emojiSearch?.setText(""); customSearch?.setText("")
+                emojiSearch?.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
+            }
+        }
+
+        private fun settingsMenu() {
+            val labels = arrayOf(
+                AppLang.t("رنگ پوست", "Skin tone"),
+                AppLang.t("فونت ایموجی", "Emoji font"),
+                AppLang.t("سامانه شکلک‌ها (افزودن پک)", "Emoji system (add a pack)"),
+                AppLang.t("پاک‌کردن اخیرها", "Clear recents")
+            )
+            AlertDialog.Builder(act).setItems(labels) { _, i ->
+                when (i) {
+                    0 -> toneRow.visibility = if (toneRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    1 -> act.startActivity(Intent(act, EmojiFontActivity::class.java))
+                    2 -> act.startActivity(Intent(act, EmojiSystemActivity::class.java))
+                    else -> { EmojiFontManager.clearRecents(act); AnimEmojiStore.clearRecents(act); refresh(); refreshCustom() }
+                }
+            }.showStyled()
+        }
+
+        fun buildEmbedded(): View {
+            val emojiPage = buildEmojiPage()
+            val customPage = buildCustomPage()
+            // فضای کم: جستجو، رنگ پوست و برچسب فونت پیش‌فرض پنهان‌اند و با 🔍 / ⚙️ باز می‌شوند
+            emojiSearch?.visibility = View.GONE
+            customSearch?.visibility = View.GONE
+            toneRow.visibility = View.GONE
+            fontLabel?.visibility = View.GONE
+
+            val header = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = AppLang.layoutDirection
+            }
+            val abc = chip("ABC", AppLang.t("بازگشت به کیبورد", "Back to keyboard")).apply {
+                textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setStroke(dp(1), color(R.attr.appAccent)) }
+                setOnClickListener { onBack?.invoke() }
+            }
+            header.addView(abc, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+            val pager = pagerWithHeads(header, listOf(emojiPage, customPage))
+            val search = chip("🔍", AppLang.t("جستجو", "Search")).apply { setOnClickListener { toggleSearch() } }
+            val gear = chip("⚙️", AppLang.t("تنظیمات ایموجی", "Emoji settings")).apply { setOnClickListener { settingsMenu() } }
+            val back = chip("⌫", AppLang.t("پاک‌کردن", "Backspace"))
+            val rep = object : Runnable {
+                override fun run() { doBackspace(); repeatHandler.postDelayed(this, 60) }
+            }
+            back.setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { v.isPressed = true; doBackspace(); repeatHandler.postDelayed(rep, 400) }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.isPressed = false; repeatHandler.removeCallbacks(rep) }
+                }
+                true
+            }
+            header.addView(search); header.addView(gear); header.addView(back)
+
+            val root = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(color(R.attr.appSurface))
+                setPadding(dp(6), dp(2), dp(6), 0)
+                addView(header, LinearLayout.LayoutParams(-1, -2))
+                addView(pager, LinearLayout.LayoutParams(-1, 0, 1f))
+            }
+            refresh()
+            refreshCustom()
+            return root
         }
 
         private fun buildBar(): View {
             val back = Button(act).apply {
                 text = "⌫"; isAllCaps = false
-                setOnClickListener { target?.let { EmojiText.backspace(it) } }
-                visibility = if (target == null) View.GONE else View.VISIBLE
+                setOnClickListener { tgt?.let { EmojiText.backspace(it) } }
+                visibility = if (tgt == null) View.GONE else View.VISIBLE
             }
             val fonts = Button(act).apply {
                 text = AppLang.t("فونت ایموجی", "Emoji font"); isAllCaps = false; textSize = 11f
@@ -193,6 +330,7 @@ object EmojiPicker {
                 hint = AppLang.t("جستجوی ایموجی… (مثلاً خنده، قلب، flag)", "Search emoji… (e.g. smile, heart, پرچم)")
                 setSingleLine(true); textSize = 13f; textDirection = AppLang.textDirection
             }
+            emojiSearch = search
             root.addView(search)
             tabRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             root.addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(tabRow) },
@@ -215,12 +353,13 @@ object EmojiPicker {
                 setPadding(dp(8), dp(12), dp(8), dp(12))
             }
             root.addView(emptyView)
-            root.addView(TextView(act).apply {
+            fontLabel = TextView(act).apply {
                 text = AppLang.t("فونت ایموجی: ", "Emoji font: ") + EmojiFontManager.displayName(act, EmojiFontManager.selectedId(act))
                 textSize = 11f; alpha = 0.75f; maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(4), dp(4), dp(4), 0)
-            })
+            }
+            root.addView(fontLabel)
             clearBtn = Button(act).apply {
                 text = AppLang.t("پاک‌کردن اخیرها", "Clear recents"); isAllCaps = false; textSize = 12f
                 setOnClickListener { EmojiFontManager.clearRecents(act); refresh() }
@@ -236,21 +375,28 @@ object EmojiPicker {
 
         private fun pick(emoji: String) {
             EmojiFontManager.addRecent(act, emoji)
-            if (target != null) {
-                EmojiText.attachLive(target)
-                if (!EmojiText.insertAtCursor(target, emoji)) {
+            val t = tgt
+            if (t != null) {
+                EmojiText.attachLive(t)
+                if (!EmojiText.insertAtCursor(t, emoji)) {
                     Toast.makeText(act, AppLang.t("به حداکثر طول متن رسیده‌اید.", "You've reached the maximum text length."), Toast.LENGTH_SHORT).show()
                 }
+                keepCaret(t)
             }
             onPicked?.invoke(emoji)
             if (closeOnPick) dialog?.dismiss()
+        }
+
+        /** در حالت جاسازی‌شده بعد از انتخاب، نشانگر متن را روی کادر نگه می‌دارد (مگر کاربر در کادر جستجو تایپ می‌کند). */
+        private fun keepCaret(t: EditText) {
+            if (embedded && act.currentFocus !is EditText) t.requestFocus()
         }
 
         private fun refresh() {
             val list = items()
             adapter.submit(list)
             emptyView.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            clearBtn.visibility = if (tab == RECENTS && query.isBlank() && list.isNotEmpty()) View.VISIBLE else View.GONE
+            clearBtn.visibility = if (!embedded && tab == RECENTS && query.isBlank() && list.isNotEmpty()) View.VISIBLE else View.GONE
             for (i in 0 until tabRow.childCount) {
                 val t = tabRow.getChildAt(i) as TextView
                 val active = query.isBlank() && (t.tag as Int) == tab
@@ -317,6 +463,7 @@ object EmojiPicker {
                     override fun afterTextChanged(s: Editable?) { pquery = s?.toString().orEmpty(); pAdapter.submit(customItems()) }
                 })
             }
+            customSearch = psearch
             root.addView(psearch)
             pTabRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             root.addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(pTabRow) },
@@ -327,6 +474,13 @@ object EmojiPicker {
                 selector = ColorDrawable(0)
                 adapter = pAdapter
                 setOnItemClickListener { _, _, pos, _ -> pickCustom(pAdapter.getItem(pos)) }
+                // مهم: ضربهٔ طولانی باید روی خودِ گرید ثبت شود، نه روی هر ImageView؛
+                // وگرنه ImageView ضربه را می‌بلعد و ضربهٔ ساده (درج ایموجی) هرگز به گرید نمی‌رسد.
+                setOnItemLongClickListener { _, _, pos, _ ->
+                    val (id, idx) = pAdapter.getItem(pos)
+                    itemMenu(id, idx)
+                    true
+                }
             }
             root.addView(pGrid, LinearLayout.LayoutParams(-1, 0, 1f))
             pEmpty = LinearLayout(act).apply {
@@ -401,9 +555,10 @@ object EmojiPicker {
             val found = AnimEmojiStore.find(act, ref.first, ref.second) ?: return
             val token = AnimEmojiToken.encode(found.second.emoji, AnimEmojiToken.Ref(ref.first, ref.second))
             AnimEmojiStore.addRecent(act, ref.first, ref.second)
-            val t = target
+            val t = tgt
             if (t != null) {
                 EmojiText.attachLive(t)
+                keepCaret(t)
                 if (!EmojiText.insertAtCursor(t, token)) {
                     Toast.makeText(act, AppLang.t("به حداکثر طول متن رسیده‌اید (ایموجی سفارشی چند نویسهٔ نامرئی دارد).", "You've reached the maximum text length (a custom emoji uses a few invisible characters)."), Toast.LENGTH_SHORT).show()
                 }
@@ -456,7 +611,6 @@ object EmojiPicker {
                 val dr = AnimEmojiDrawable(act, id, idx, AnimEmojiStore.animateInPicker(act))
                 liveCells.add(dr)
                 iv.setImageDrawable(dr)
-                iv.setOnLongClickListener { itemMenu(id, idx); true }
                 dr.start()
                 return iv
             }

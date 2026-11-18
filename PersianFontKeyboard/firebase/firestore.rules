@@ -382,7 +382,10 @@ service cloud.firestore {
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
           && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
           && (!(request.auth.uid in request.resource.data.reactions)
-              || request.resource.data.reactions[request.auth.uid] in ['👍', '❤️', '😂', '😮', '🙏', '👏']))
+              // هر ایموجی (از جمله ایموجی سفارشی/متحرک که به‌صورت «ایموجی جایگزین + نویسه‌های نامرئی» ذخیره می‌شود)
+              || (request.resource.data.reactions[request.auth.uid] is string
+                  && request.resource.data.reactions[request.auth.uid].size() > 0
+                  && request.resource.data.reactions[request.auth.uid].size() <= 120)))
       );
 
       // حذف: فرستنده، ادمین، یا کسی که از Claude پرسیده (پاسخ Claude به خودش)

@@ -200,7 +200,7 @@ class TalarActivity : BaseDictActivity() {
             gravity = Gravity.CENTER
             typeface = EmojiFontManager.typeface(this@TalarActivity)
             contentDescription = AppLang.t("ایموجی", "Emoji")
-            setOnClickListener { EmojiPicker.show(this@TalarActivity, box) }
+            setOnClickListener { kb.toggleEmoji() }
         }
         sendBtn = TextView(this).apply {
             text = "➤"

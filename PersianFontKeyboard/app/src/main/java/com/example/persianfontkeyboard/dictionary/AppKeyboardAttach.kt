@@ -11,6 +11,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -22,6 +23,7 @@ import com.example.persianfontkeyboard.ClipboardHistory
 import com.example.persianfontkeyboard.CustomKeyboardView
 import com.example.persianfontkeyboard.EditActions
 import com.example.persianfontkeyboard.EditHistory
+import com.example.persianfontkeyboard.EmojiPicker
 import com.example.persianfontkeyboard.FontManager
 import com.example.persianfontkeyboard.FontUnicodeReader
 import com.example.persianfontkeyboard.MaxHeightScrollView
@@ -53,6 +55,11 @@ class AppKeyboardAttach(
     private val panel = LinearLayout(act)
     private val toggle = Button(act)
 
+    // پنل ایموجیِ جاسازی‌شده: وقتی باز است جای خودِ کیبورد را می‌گیرد
+    private lateinit var kbScroll: MaxHeightScrollView
+    private val emojiFrame = FrameLayout(act)
+    private var emojiEmbedded: EmojiPicker.Embedded? = null
+
     // انتخابگر دوگزینه‌ای «کیبورد اپلیکیشن / کیبورد گوشی»
     private val selectorRow = LinearLayout(act)
     private val appBtn = Button(act)
@@ -83,7 +90,7 @@ class AppKeyboardAttach(
             setPadding(dp(12), dp(6), dp(12), dp(6))
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
         }
-        val scroll = MaxHeightScrollView(act).apply {
+        kbScroll = MaxHeightScrollView(act).apply {
             maxHeightPx = (act.resources.displayMetrics.heightPixels * 0.34f).toInt().coerceAtLeast(dp(160))
             isFillViewport = false
             addView(keyboard, LinearLayout.LayoutParams(-1, -2))
@@ -94,7 +101,9 @@ class AppKeyboardAttach(
             setBackgroundColor(ThemeManager.themeColor(act, R.attr.appSurface))
             addView(info)
             addView(shortcutBar, LinearLayout.LayoutParams(-1, -2))
-            addView(scroll, LinearLayout.LayoutParams(-1, -2))
+            addView(kbScroll, LinearLayout.LayoutParams(-1, -2))
+            emojiFrame.visibility = View.GONE
+            addView(emojiFrame, LinearLayout.LayoutParams(-1, -2))
         }
         host.addView(panel, LinearLayout.LayoutParams(-1, -2))
         // نوار پیشنهاد واژه (با معنی) بالای کیبورد
@@ -183,9 +192,42 @@ class AppKeyboardAttach(
     /** آیا کیبورد اپلیکیشن هم‌اکنون باز است؟ (برای صفحه‌هایی که خودشان کیبورد گوشی را باز می‌کنند) */
     fun isAppKeyboardVisible(): Boolean = visible
 
-    /** کیبورد اپلیکیشن را باز می‌کند (کیبورد گوشی بسته می‌شود). */
+    /** کیبورد اپلیکیشن را باز می‌کند (کیبورد گوشی بسته می‌شود)؛ اگر پنل ایموجی باز بود به کیبورد برمی‌گردد. */
     fun useAppKeyboard() {
-        if (!visible) setVisible(true)
+        if (!visible) setVisible(true) else closeEmoji()
+    }
+
+    /** آیا پنل ایموجی (جاسازی‌شده در بخش کیبورد) هم‌اکنون باز است؟ */
+    fun isEmojiOpen(): Boolean = emojiEmbedded != null
+
+    /** دکمهٔ 😊: پنل ایموجی را به‌جای کیبورد نشان می‌دهد یا به کیبورد برمی‌گرداند. */
+    fun toggleEmoji() {
+        if (emojiEmbedded != null) closeEmoji() else openEmoji()
+    }
+
+    fun openEmoji() {
+        if (!visible) setVisible(true)      // کیبورد گوشی بسته و پنل پایین باز می‌شود
+        if (emojiEmbedded != null) return
+        val h = (act.resources.displayMetrics.heightPixels * 0.40f).toInt().coerceIn(dp(250), dp(400))
+        val e = EmojiPicker.embed(act, { target }) { closeEmoji() }
+        emojiEmbedded = e
+        emojiFrame.removeAllViews()
+        emojiFrame.addView(e.view, FrameLayout.LayoutParams(-1, h))
+        emojiFrame.visibility = View.VISIBLE
+        kbScroll.visibility = View.GONE
+        info.visibility = View.GONE
+        shortcutBar.visibility = View.GONE
+    }
+
+    fun closeEmoji() {
+        val e = emojiEmbedded ?: return
+        emojiEmbedded = null
+        e.stop()
+        emojiFrame.removeAllViews()
+        emojiFrame.visibility = View.GONE
+        kbScroll.visibility = View.VISIBLE
+        info.visibility = View.VISIBLE
+        refreshShortcuts()
     }
 
     /** کیبورد گوشی را باز می‌کند (کیبورد اپلیکیشن بسته می‌شود). */
@@ -242,6 +284,7 @@ class AppKeyboardAttach(
     }
 
     private fun setVisible(show: Boolean) {
+        if (!show) closeEmoji()
         visible = show
         if (show) {
             refreshShortcuts()
