@@ -232,6 +232,11 @@
         </activity>
 
         <activity
+            android:name=".StickerSystemActivity"
+            android:exported="false"
+            android:label="@string/menu_sticker_system" />
+
+        <activity
             android:name=".EmojiMakerActivity"
             android:exported="false"
             android:label="@string/label_emoji_maker_activity" />

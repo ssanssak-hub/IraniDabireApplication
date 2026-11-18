@@ -22,7 +22,7 @@ object AnimEmojiLinks {
 
     /** لینک قابل‌اشتراک یک پک؛ null برای پک محلی (برایش ZIP بفرستید). */
     fun linkFor(p: AnimEmojiStore.Pack): String? = when (p.source) {
-        "telegram", "server" -> "https://t.me/addemoji/${p.id}"
+        "telegram", "server" -> "https://t.me/" + (if (p.kind == AnimEmojiStore.KIND_STICKER) "addstickers" else "addemoji") + "/${p.id}"
         "repo" -> "$SCHEME://pack/${p.id}"
         else -> null
     }
@@ -37,22 +37,25 @@ object AnimEmojiLinks {
     fun qr(text: String) = DictionaryLink.qrBitmap(text, 720)
 
     /** نصب از روی لینک/QR: اول مخزن (بدون توکن)، بعد تلگرام (با توکن). */
-    fun installFromLink(c: Context, text: String, progress: (Int, Int) -> Unit): AnimEmojiImporter.Result {
+    fun installFromLink(c: Context, text: String, kind: String = AnimEmojiStore.KIND_EMOJI, progress: (Int, Int) -> Unit): AnimEmojiImporter.Result {
         val app = c.applicationContext
         // آدرس گیت‌هاب (ZIP): دانلود و بازکردن خودکار
-        if (AnimEmojiRepo.isGithubUrl(text)) return AnimEmojiRepo.installFromZipUrl(app, text, progress)
+        if (AnimEmojiRepo.isGithubUrl(text)) return AnimEmojiRepo.installFromZipUrl(app, text, progress, kind)
         val id = parseId(text)
             ?: return AnimEmojiImporter.Result.Fail(AppLang.t("لینک پک شناخته نشد", "The pack link wasn't recognized"))
-        val remote = try { AnimEmojiRepo.cachedCatalog().ifEmpty { AnimEmojiRepo.fetchCatalog(app) } } catch (_: Exception) { emptyList() }
-        remote.firstOrNull { it.id.equals(id, true) }?.let { return AnimEmojiRepo.install(app, it, progress) }
+        // مخزن فقط ایموجی دارد؛ استیکرها مستقیم از ربات مرکزی می‌آیند
+        if (kind == AnimEmojiStore.KIND_EMOJI) {
+            val remote = try { AnimEmojiRepo.cachedCatalog().ifEmpty { AnimEmojiRepo.fetchCatalog(app) } } catch (_: Exception) { emptyList() }
+            remote.firstOrNull { it.id.equals(id, true) }?.let { return AnimEmojiRepo.install(app, it, progress) }
+        }
         var serverError: String? = null
         if (AnimEmojiServer.enabled(app)) {
-            when (val r = AnimEmojiServer.install(app, id, progress)) {
+            when (val r = AnimEmojiServer.install(app, id, kind, progress)) {
                 is AnimEmojiImporter.Result.Ok -> return r
                 is AnimEmojiImporter.Result.Fail -> serverError = r.message
             }
         }
-        if (AnimEmojiStore.canFetchFromTelegram(app)) return AnimEmojiImporter.importTelegram(app, id, progress)
+        if (AnimEmojiStore.canFetchFromTelegram(app)) return AnimEmojiImporter.importTelegram(app, id, kind, progress)
         return AnimEmojiImporter.Result.Fail(serverError ?: AppLang.t(
             "این پک در مخزن نیست. برای گرفتن از تلگرام، آدرس ربات مرکزی یا توکن ربات خودتان را در تنظیمات «سامانه شکلک‌ها» وارد کنید.",
             "This pack isn't in the repository. To fetch it from Telegram, set the central bot address or your own bot token in the “Emoji system” settings."))
@@ -119,7 +122,7 @@ object AnimEmojiLinks {
                     AnimEmojiStore.Item(i.getInt("i"), i.getString("file"), i.optString("fmt"), i.optBoolean("anim"), i.optString("emoji", "🙂"))
                 }.filter { File(d, it.file).isFile && !it.file.contains("/") }
                 if (list.isEmpty()) continue
-                val pack = AnimEmojiStore.Pack(id, o.optString("title", id), o.optString("source", "local"), list, o.optLong("added", System.currentTimeMillis()), o.optBoolean("enabled", true), o.optString("tag", ""))
+                val pack = AnimEmojiStore.Pack(id, o.optString("title", id), o.optString("source", "local"), list, o.optLong("added", System.currentTimeMillis()), o.optBoolean("enabled", true), o.optString("tag", ""), o.optString("kind", AnimEmojiStore.KIND_EMOJI))
                 val staging = File(AnimEmojiStore.root(app), ".tmp_${System.nanoTime()}")
                 d.copyRecursively(staging, overwrite = true)
                 AnimEmojiStore.commit(app, staging, pack)

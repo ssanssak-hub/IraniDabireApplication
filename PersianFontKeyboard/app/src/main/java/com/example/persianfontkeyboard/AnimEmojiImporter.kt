@@ -48,7 +48,7 @@ object AnimEmojiImporter {
         return m?.groupValues?.get(1)
     }
 
-    fun importTelegram(c: Context, input: String, progress: (Int, Int) -> Unit): Result {
+    fun importTelegram(c: Context, input: String, kind: String = AnimEmojiStore.KIND_EMOJI, progress: (Int, Int) -> Unit): Result {
         val app = c.applicationContext
         val name = parseSetName(input)
             ?: return Result.Fail(AppLang.t("لینک یا نام پک درست نیست. نمونه: https://t.me/addemoji/نام_پک", "The pack link or name isn't valid. Example: https://t.me/addemoji/PACK_NAME"))
@@ -87,7 +87,7 @@ object AnimEmojiImporter {
                 }
                 val items = pool.invokeAll(jobs).mapNotNull { f -> try { f.get() } catch (_: Exception) { null } }
                 if (items.isEmpty()) { tmp.deleteRecursively(); return Result.Fail(AppLang.t("هیچ ایموجی‌ای از پک گرفته نشد", "No emoji could be fetched from the pack")) }
-                val pack = AnimEmojiStore.Pack(AnimEmojiStore.normalizeId(name), res.optString("title", name), "telegram", items.sortedBy { it.index }, System.currentTimeMillis(), true)
+                val pack = AnimEmojiStore.Pack(AnimEmojiStore.normalizeId(name), res.optString("title", name), "telegram", items.sortedBy { it.index }, System.currentTimeMillis(), true, "", kind)
                 AnimEmojiStore.commit(app, tmp, pack)
                 Result.Ok(pack, total - items.size)
             } finally {
@@ -108,7 +108,7 @@ object AnimEmojiImporter {
 
     // ------------------------------------------------------------------ فایل
 
-    fun importFiles(c: Context, uris: List<Uri>, title: String, progress: (Int, Int) -> Unit): Result {
+    fun importFiles(c: Context, uris: List<Uri>, title: String, kind: String = AnimEmojiStore.KIND_EMOJI, progress: (Int, Int) -> Unit): Result {
         val app = c.applicationContext
         val blobs = ArrayList<Pair<String, ByteArray>>()
         var meta: JSONObject? = null
@@ -127,13 +127,13 @@ object AnimEmojiImporter {
             return Result.Fail(AppLang.t("خواندن فایل‌ها ممکن نشد", "Reading the files wasn't possible"))
         }
         val finalTitle = title.ifBlank { meta?.optString("title").orEmpty() }
-        return importBlobs(app, blobs, "local_" + System.currentTimeMillis().toString(36), finalTitle, "local", "", meta, progress)
+        return importBlobs(app, blobs, "local_" + System.currentTimeMillis().toString(36), finalTitle, "local", "", meta, kind, progress)
     }
 
     /** پک مخزن (ZIP): فایل‌های ایموجی و در صورت وجود pack.json (عنوان و ایموجی جایگزین). شناسه همان نام پک است. */
-    fun importZip(c: Context, bytes: ByteArray, id: String, title: String, source: String, tag: String, progress: (Int, Int) -> Unit): Result {
+    fun importZip(c: Context, bytes: ByteArray, id: String, title: String, source: String, tag: String, kind: String = AnimEmojiStore.KIND_EMOJI, progress: (Int, Int) -> Unit): Result {
         val (list, meta) = try { unzip(bytes) } catch (_: Exception) { return Result.Fail(AppLang.t("فایل ZIP پک خراب است", "The pack ZIP is damaged")) }
-        return importBlobs(c.applicationContext, list, AnimEmojiStore.normalizeId(id), meta?.optString("title").orEmpty().ifBlank { title }, source, tag, meta, progress)
+        return importBlobs(c.applicationContext, list, AnimEmojiStore.normalizeId(id), meta?.optString("title").orEmpty().ifBlank { title }, source, tag, meta, kind, progress)
     }
 
     /** برای اشتراک‌گذاری: پک را با pack.json و فایل‌هایش ZIP می‌کند. */
@@ -176,7 +176,7 @@ object AnimEmojiImporter {
 
     internal fun importBlobs(
         app: Context, blobs: List<Pair<String, ByteArray>>, id: String, title: String, source: String, tag: String,
-        meta: JSONObject?, progress: (Int, Int) -> Unit
+        meta: JSONObject?, kind: String = AnimEmojiStore.KIND_EMOJI, progress: (Int, Int) -> Unit
     ): Result {
         if (blobs.isEmpty()) return Result.Fail(AppLang.t("فایلی انتخاب نشد", "No file was chosen"))
         val emojiByFile = HashMap<String, String>()
@@ -200,7 +200,7 @@ object AnimEmojiImporter {
             tmp.deleteRecursively()
             return Result.Fail(AppLang.t("هیچ‌کدام از فایل‌ها قالب پشتیبانی‌شده نبود (TGS، JSON، WebP، GIF، PNG، JPG، WEBM، MP4، ZIP)", "None of the files was a supported format (TGS, JSON, WebP, GIF, PNG, JPG, WEBM, MP4, ZIP)"))
         }
-        val pack = AnimEmojiStore.Pack(id, title.ifBlank { AppLang.t("پک من", "My pack") }, source, items, System.currentTimeMillis(), true, tag)
+        val pack = AnimEmojiStore.Pack(id, title.ifBlank { AppLang.t("پک من", "My pack") }, source, items, System.currentTimeMillis(), true, tag, kind)
         AnimEmojiStore.commit(app, tmp, pack)
         return Result.Ok(pack, sorted.size - items.size)
     }

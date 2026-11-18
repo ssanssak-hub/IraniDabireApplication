@@ -33,7 +33,7 @@ object AnimEmojiServer {
     }
 
     /** پک را از سرور می‌گیرد و نصب می‌کند (فایل‌ها ۴تا ۴تا موازی). */
-    fun install(c: Context, packId: String, progress: (Int, Int) -> Unit): AnimEmojiImporter.Result {
+    fun install(c: Context, packId: String, kind: String = AnimEmojiStore.KIND_EMOJI, progress: (Int, Int) -> Unit): AnimEmojiImporter.Result {
         val app = c.applicationContext
         if (!enabled(app)) return AnimEmojiImporter.Result.Fail(AppLang.t("ربات مرکزی تنظیم نشده است", "The central bot isn't configured"))
         val id = AnimEmojiStore.normalizeId(packId)
@@ -47,7 +47,7 @@ object AnimEmojiServer {
             // همان نسخه (tag یکسان) و کامل نصب است؛ چیزی برای دانلود نیست (صرفه‌جویی در مصرف اینترنت)
             val tag = meta.optString("tag", "")
             AnimEmojiStore.pack(app, id)?.let { ex ->
-                if (tag.isNotBlank() && ex.tag == tag && ex.items.size >= total) return AnimEmojiImporter.Result.Ok(ex, 0)
+                if (tag.isNotBlank() && ex.tag == tag && ex.kind == kind && ex.items.size >= total) return AnimEmojiImporter.Result.Ok(ex, 0)
             }
             val pool = Executors.newFixedThreadPool(4)
             val done = java.util.concurrent.atomic.AtomicInteger(0)
@@ -73,7 +73,7 @@ object AnimEmojiServer {
                 for (t in got) items.put(JSONObject().put("file", t.first).put("emoji", t.third))
                 AnimEmojiImporter.importBlobs(
                     app, got.map { it.first to it.second }, id, meta.optString("title", id), "server", meta.optString("tag", ""),
-                    JSONObject().put("items", items), progress
+                    JSONObject().put("items", items), kind, progress
                 )
             } finally {
                 pool.shutdownNow()

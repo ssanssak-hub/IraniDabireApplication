@@ -58,7 +58,7 @@ class EmojiMakerActivity : AppCompatActivity() {
         window.decorView.layoutDirection = AppLang.layoutDirection
         textColor = TextColorManager.getColor(this)
         newTitle = AppLang.t("ایموجی‌های من", "My emoji")
-        targetPackId = AnimEmojiStore.packs(this).lastOrNull { it.source == "local" }?.id
+        targetPackId = AnimEmojiStore.emojiPacks(this).lastOrNull { it.source == "local" }?.id
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(color(R.attr.appBackground)) }
         val bar = LinearLayout(this).apply {
@@ -143,7 +143,7 @@ class EmojiMakerActivity : AppCompatActivity() {
     }
 
     private fun chooseTarget() {
-        val locals = AnimEmojiStore.packs(this).filter { it.source == "local" }
+        val locals = AnimEmojiStore.emojiPacks(this).filter { it.source == "local" }
         val names = locals.map { it.title } + AppLang.t("➕ پک جدید…", "➕ New pack…")
         AlertDialog.Builder(this).setTitle(AppLang.t("پک مقصد", "Target pack"))
             .setItems(names.toTypedArray()) { _, i ->

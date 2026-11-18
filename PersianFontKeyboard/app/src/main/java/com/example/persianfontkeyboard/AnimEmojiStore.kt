@@ -24,11 +24,20 @@ object AnimEmojiStore {
         val addedAt: Long,
         val enabled: Boolean,
         /** شناسهٔ نسخهٔ مخزن (sha256 یا git) برای تشخیص نسخهٔ جدید؛ برای پک‌های غیرمخزنی خالی. */
-        val tag: String = ""
+        val tag: String = "",
+        /** "emoji" (پیش‌فرض) یا "sticker" (سامانه استیکر؛ در انتخاب‌گر ایموجی نمایش داده نمی‌شود). */
+        val kind: String = KIND_EMOJI
     ) {
         val animated: Boolean get() = items.any { it.animated }
         val telegramLink: String? get() = if (source == "telegram") "https://t.me/addemoji/$id" else null
     }
+
+    const val KIND_EMOJI = "emoji"
+    const val KIND_STICKER = "sticker"
+
+    /** آدرس و کلید پیش‌فرض ربات مرکزی (کاربر می‌تواند در تنظیمات عوضش کند). */
+    const val DEFAULT_SERVER_BASE = "https://fancy-morning-eece.ssanssak.workers.dev"
+    const val DEFAULT_SERVER_KEY = "Dabire_Emoji_Key_x8K2pM9vL4qR7wT1nB6zC3"
 
     private const val DIR = "anim_emoji"
     private const val PREFS = "anim_emoji_prefs"
@@ -62,7 +71,7 @@ object AnimEmojiStore {
                     }.filter { File(d, it.file).isFile }
                     if (items.isNotEmpty()) {
                         out.add(Pack(o.optString("id", d.name), o.optString("title", d.name), o.optString("source", "local"),
-                            items, o.optLong("added", 0L), o.optBoolean("enabled", true), o.optString("tag", "")))
+                            items, o.optLong("added", 0L), o.optBoolean("enabled", true), o.optString("tag", ""), o.optString("kind", KIND_EMOJI)))
                     }
                 } catch (_: Exception) { }
             }
@@ -72,7 +81,11 @@ object AnimEmojiStore {
         }
     }
 
-    fun enabledPacks(c: Context): List<Pack> = packs(c).filter { it.enabled }
+    /** پک‌های ایموجی فعال (برای انتخاب‌گر ایموجی؛ پک‌های استیکر جدا هستند). */
+    fun enabledPacks(c: Context): List<Pack> = packs(c).filter { it.enabled && it.kind != KIND_STICKER }
+
+    fun emojiPacks(c: Context): List<Pack> = packs(c).filter { it.kind != KIND_STICKER }
+    fun stickerPacks(c: Context): List<Pack> = packs(c).filter { it.kind == KIND_STICKER }
 
     fun pack(c: Context, id: String): Pack? = packs(c).firstOrNull { it.id.equals(id, ignoreCase = true) }
 
@@ -103,7 +116,7 @@ object AnimEmojiStore {
         for (i in pack.items) arr.put(JSONObject().put("i", i.index).put("file", i.file).put("fmt", i.fmt).put("anim", i.animated).put("emoji", i.emoji))
         File(dir, "pack.json").writeText(
             JSONObject().put("id", pack.id).put("title", pack.title).put("source", pack.source)
-                .put("added", pack.addedAt).put("enabled", pack.enabled).put("tag", pack.tag).put("items", arr).toString(), Charsets.UTF_8
+                .put("added", pack.addedAt).put("enabled", pack.enabled).put("tag", pack.tag).put("kind", pack.kind).put("items", arr).toString(), Charsets.UTF_8
         )
     }
 
@@ -134,7 +147,7 @@ object AnimEmojiStore {
             val left = p.items.filter { it.index != index }
             val gone = p.items.firstOrNull { it.index == index } ?: return false
             File(packDir(c, packId), gone.file).delete()
-            if (left.isEmpty()) { packDir(c, packId).deleteRecursively() } else writePackJson(packDir(c, packId), Pack(p.id, p.title, p.source, left, p.addedAt, p.enabled, p.tag))
+            if (left.isEmpty()) { packDir(c, packId).deleteRecursively() } else writePackJson(packDir(c, packId), Pack(p.id, p.title, p.source, left, p.addedAt, p.enabled, p.tag, p.kind))
             cache = null
         }
         evictAndNotify(c, packId)
@@ -219,11 +232,11 @@ object AnimEmojiStore {
         e.apply()
     }
 
-    /** آدرس ربات مرکزی (Cloudflare Worker پوشهٔ central-bot)، مثل https://dabire-emoji-bot.xxx.workers.dev ؛ خالی = غیرفعال. */
-    fun serverBase(c: Context): String = (prefs(c).getString("server_base", "") ?: "").trim().trimEnd('/')
+    /** آدرس ربات مرکزی (Cloudflare Worker پوشهٔ central-bot)؛ خالی = آدرس پیش‌فرض [DEFAULT_SERVER_BASE]. */
+    fun serverBase(c: Context): String = (prefs(c).getString("server_base", "") ?: "").trim().ifBlank { DEFAULT_SERVER_BASE }.trimEnd('/')
     fun setServerBase(c: Context, v: String) = prefs(c).edit().putString("server_base", v.trim()).apply()
     /** کلید اختیاری APP_KEY سرور (هدر X-App-Key). */
-    fun serverKey(c: Context): String = (prefs(c).getString("server_key", "") ?: "").trim()
+    fun serverKey(c: Context): String = (prefs(c).getString("server_key", "") ?: "").trim().ifBlank { DEFAULT_SERVER_KEY }
     fun setServerKey(c: Context, v: String) = prefs(c).edit().putString("server_key", v.trim()).apply()
 
     /** دانلود با توکن شخصی یا با آدرس API سفارشیِ سرور (که توکن را خودش دارد) ممکن است. */

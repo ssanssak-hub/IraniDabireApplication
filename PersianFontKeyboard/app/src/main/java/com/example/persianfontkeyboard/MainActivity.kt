@@ -1113,6 +1113,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_emoji_system ->
                     startActivity(Intent(this, EmojiSystemActivity::class.java))
 
+                R.id.nav_sticker_system ->
+                    startActivity(Intent(this, StickerSystemActivity::class.java))
+
                 R.id.nav_print_system ->
                     startActivity(
                         Intent(

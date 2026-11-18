@@ -115,7 +115,7 @@ object AnimEmojiRepo {
             else -> false
         }
         if (bad) return AnimEmojiImporter.Result.Fail(AppLang.t("چک‌سام پک با فهرست مخزن نمی‌خواند؛ کمی بعد دوباره تلاش کنید.", "The pack checksum doesn't match the repository list; try again later."))
-        return AnimEmojiImporter.importZip(app, bytes, r.id, r.title, "repo", r.tag, progress)
+        return AnimEmojiImporter.importZip(app, bytes, r.id, r.title, "repo", r.tag, progress = progress)
     }
 
     // ------------------------------------------------------------------ دانلود ZIP از آدرس گیت‌هاب
@@ -161,7 +161,7 @@ object AnimEmojiRepo {
      * ZIP را از آدرس گیت‌هاب دانلود، خودکار باز و به‌صورت یک پک نصب می‌کند (روی نخ پس‌زمینه صدا بزنید).
      * شناسهٔ پک از نام فایل (برای archive/codeload از نام مخزن) ساخته می‌شود؛ آدرس در tag ذخیره می‌شود تا «به‌روزرسانی» ممکن باشد.
      */
-    fun installFromZipUrl(c: Context, input: String, progress: (Int, Int) -> Unit = { _, _ -> }): AnimEmojiImporter.Result {
+    fun installFromZipUrl(c: Context, input: String, progress: (Int, Int) -> Unit = { _, _ -> }, kind: String = AnimEmojiStore.KIND_EMOJI): AnimEmojiImporter.Result {
         val app = c.applicationContext
         val url = normalizeZipUrl(input) ?: return AnimEmojiImporter.Result.Fail(AppLang.t(
             "این آدرس گیت‌هاب به یک فایل ZIP اشاره نمی‌کند. آدرس خودِ فایل .zip را بدهید (مثلاً github.com/…/blob/main/پک.zip).",
@@ -184,7 +184,7 @@ object AnimEmojiRepo {
         val base = (if (fromRepo) segs.getOrNull(1) else segs.lastOrNull()?.substringBeforeLast('.'))
             ?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty()
         val id = AnimEmojiStore.normalizeId(base).trim('_').ifBlank { "github_pack" }
-        return AnimEmojiImporter.importZip(app, bytes, id, base.ifBlank { id }, "url", url, progress)
+        return AnimEmojiImporter.importZip(app, bytes, id, base.ifBlank { id }, "url", url, kind, progress)
     }
 
     /** پکی که در پیام دیده شده و در گوشی نیست؛ اگر در مخزن بود نصب می‌شود. true = نصب شد. */

@@ -165,7 +165,7 @@ class EmojiSystemActivity : AppCompatActivity() {
     private fun render() {
         live.forEach { it.stop() }; live.clear()
         body.removeAllViews()
-        val packs = AnimEmojiStore.packs(this)
+        val packs = AnimEmojiStore.emojiPacks(this)
         val animated = packs.filter { it.animated }
         val statics = packs.filter { !it.animated }
 

@@ -49,10 +49,14 @@ export default {
 
 // ---------------------------------------------------------------- امنیت
 
+// کلید پیش‌فرض اپ: اگر APP_KEY روی سرور تنظیم نشده باشد همین پذیرفته می‌شود
+// و اگر تنظیم شده باشد، هم کلید خودتان و هم این کلید پیش‌فرض کار می‌کنند.
+const DEFAULT_APP_KEY = "Dabire_Emoji_Key_x8K2pM9vL4qR7wT1nB6zC3";
+
 function authorize(req, env) {
-  if (!env.APP_KEY) return;
   const got = req.headers.get("X-App-Key") || "";
-  if (!safeEqual(got, env.APP_KEY)) throw new HttpError(401, "unauthorized");
+  const ok = safeEqual(got, DEFAULT_APP_KEY) || (!!env.APP_KEY && safeEqual(got, env.APP_KEY));
+  if (!ok) throw new HttpError(401, "unauthorized");
 }
 
 function safeEqual(a, b) {
