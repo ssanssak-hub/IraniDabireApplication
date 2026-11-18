@@ -247,7 +247,7 @@ object AnimEmojiStore {
     /** true = اجازهٔ تلاش (۶ ساعت از تلاش قبلی گذشته) و ثبت می‌شود. */
     fun tryMarkFetchAttempt(c: Context, packId: String): Boolean = synchronized(lock) {
         val p = prefs(c)
-        val o = try { JSONObject(p.getString("fetch_attempts", "{}")) } catch (_: Exception) { JSONObject() }
+        val o = try { JSONObject(p.getString("fetch_attempts", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
         val now = System.currentTimeMillis()
         if (now - o.optLong(packId, 0L) < 6 * 3600_000L) return false
         // پاک‌سازی ورودی‌های قدیمی
