@@ -39,6 +39,8 @@ object AnimEmojiLinks {
     /** نصب از روی لینک/QR: اول مخزن (بدون توکن)، بعد تلگرام (با توکن). */
     fun installFromLink(c: Context, text: String, progress: (Int, Int) -> Unit): AnimEmojiImporter.Result {
         val app = c.applicationContext
+        // آدرس گیت‌هاب (ZIP): دانلود و بازکردن خودکار
+        if (AnimEmojiRepo.isGithubUrl(text)) return AnimEmojiRepo.installFromZipUrl(app, text, progress)
         val id = parseId(text)
             ?: return AnimEmojiImporter.Result.Fail(AppLang.t("لینک پک شناخته نشد", "The pack link wasn't recognized"))
         val remote = try { AnimEmojiRepo.cachedCatalog().ifEmpty { AnimEmojiRepo.fetchCatalog(app) } } catch (_: Exception) { emptyList() }

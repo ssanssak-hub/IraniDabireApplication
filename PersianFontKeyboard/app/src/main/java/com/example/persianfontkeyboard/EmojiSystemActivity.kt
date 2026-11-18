@@ -214,7 +214,7 @@ class EmojiSystemActivity : AppCompatActivity() {
 
         // ---- افزودن
         section(AppLang.t("افزودن پک", "Add a pack"))
-        linkBox = field("https://t.me/addemoji/…", "")
+        linkBox = field("https://t.me/addemoji/…  |  https://github.com/…/پک.zip", "")
         body.addView(linkBox)
         body.addView(row(
             button(AppLang.t("دریافت پک (لینک)", "Get a pack (link)")) { fromTelegram() },
@@ -233,6 +233,10 @@ class EmojiSystemActivity : AppCompatActivity() {
                 if (clip.isBlank()) toast(AppLang.t("کلیپ‌بورد خالی است", "The clipboard is empty")) else handleLink(clip)
             }
         ))
+        body.addView(text(AppLang.t(
+            "آدرس ZIP گیت‌هاب هم پذیرفته می‌شود: آدرس فایل .zip را در کادر بالا بچسبانید و «دریافت پک (لینک)» را بزنید؛ فایل دانلود و خودکار باز می‌شود و ایموجی‌هایش یک پک می‌شوند. (blob/raw، releases و archive پشتیبانی می‌شود؛ حداکثر ۴۰ مگابایت)",
+            "GitHub ZIP addresses are accepted too: paste the .zip file address above and tap “Get a pack (link)”; the file is downloaded and unpacked automatically into one pack. (blob/raw, releases and archive links work; max 40 MB)"
+        ), 11f, secondary = true))
         body.addView(row(
             button(AppLang.t("🎨 ساخت ایموجی", "🎨 Emoji maker")) { startActivity(Intent(this, EmojiMakerActivity::class.java)) }
         ))
@@ -309,7 +313,7 @@ class EmojiSystemActivity : AppCompatActivity() {
     private fun packCard(p: AnimEmojiStore.Pack): View {
         val c = card()
         val kind = if (p.animated) AppLang.t("متحرک", "Animated") else AppLang.t("ثابت", "Static")
-        val src = when (p.source) { "telegram" -> AppLang.t("تلگرام", "Telegram"); "repo" -> AppLang.t("مخزن", "Repository"); "server" -> AppLang.t("ربات مرکزی", "Central bot"); else -> AppLang.t("فایل", "Files") }
+        val src = when (p.source) { "telegram" -> AppLang.t("تلگرام", "Telegram"); "repo" -> AppLang.t("مخزن", "Repository"); "server" -> AppLang.t("ربات مرکزی", "Central bot"); "url" -> AppLang.t("آدرس ZIP (گیت‌هاب)", "ZIP link (GitHub)"); else -> AppLang.t("فایل", "Files") }
         c.addView(text(p.title, 13.5f, bold = true))
         c.addView(text("$kind · $src · " + TehranTime.faDigits(p.items.size.toString()) + AppLang.t(" ایموجی", " emoji") + " · " + sizeText(AnimEmojiStore.sizeOf(this, p.id)) + (AnimEmojiLinks.linkFor(p)?.let { "\n$it" } ?: ""), 11.5f, secondary = true))
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(4)) }
@@ -329,6 +333,7 @@ class EmojiSystemActivity : AppCompatActivity() {
         })
         val btns = ArrayList<View>()
         if (p.source == "telegram" || p.source == "server") btns.add(button(AppLang.t("به‌روزرسانی", "Update")) { handleLink(p.id) })
+        if (p.source == "url" && p.tag.startsWith("https://")) btns.add(button(AppLang.t("به‌روزرسانی", "Update")) { handleLink(p.tag) })
         if (p.source == "repo") btns.add(button(AppLang.t("به‌روزرسانی", "Update")) { AnimEmojiRepo.cachedCatalog().firstOrNull { it.id == p.id }?.let { installRepo(it) } ?: checkRepo() })
         AnimEmojiLinks.linkFor(p)?.let { link -> btns.add(button(AppLang.t("QR و لینک", "QR and link")) { showQr(p, link) }) }
         btns.add(button(AppLang.t("ارسال ZIP", "Send ZIP")) { AnimEmojiShare.sharePackZip(this, p.id) })

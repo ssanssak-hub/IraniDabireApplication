@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
@@ -115,6 +116,75 @@ object AnimEmojiRepo {
         }
         if (bad) return AnimEmojiImporter.Result.Fail(AppLang.t("چک‌سام پک با فهرست مخزن نمی‌خواند؛ کمی بعد دوباره تلاش کنید.", "The pack checksum doesn't match the repository list; try again later."))
         return AnimEmojiImporter.importZip(app, bytes, r.id, r.title, "repo", r.tag, progress)
+    }
+
+    // ------------------------------------------------------------------ دانلود ZIP از آدرس گیت‌هاب
+
+    private val GITHUB_HOSTS = setOf("github.com", "www.github.com", "raw.githubusercontent.com", "codeload.github.com")
+
+    /** آیا متن یک آدرس گیت‌هاب است (حتی اگر به ZIP اشاره نکند)؟ */
+    fun isGithubUrl(text: String): Boolean {
+        val s = text.trim()
+        if (s.isEmpty() || s.any { it.isWhitespace() }) return false
+        return try {
+            val u = java.net.URI(s)
+            u.scheme.equals("https", true) && (u.host?.lowercase(Locale.ROOT)?.let { it in GITHUB_HOSTS } == true)
+        } catch (_: Exception) { false }
+    }
+
+    /**
+     * آدرس گیت‌هاب را به لینک مستقیم دانلود ZIP تبدیل می‌کند؛ null اگر آدرس به یک ZIP اشاره نکند.
+     * پشتیبانی: github.com/…/blob|raw/شاخه/…/پک.zip ، raw.githubusercontent.com/…/پک.zip ،
+     * github.com/…/releases/download/…/پک.zip ، github.com/…/archive/… و codeload.github.com/….
+     */
+    fun normalizeZipUrl(text: String): String? {
+        if (!isGithubUrl(text)) return null
+        val u = java.net.URI(text.trim())
+        val host = u.host.lowercase(Locale.ROOT)
+        val path = u.rawPath ?: return null
+        val segs = path.split('/').filter { it.isNotEmpty() }
+        val isZip = segs.lastOrNull()?.endsWith(".zip", true) == true
+        return when (host) {
+            "raw.githubusercontent.com" -> if (isZip) "https://$host$path" else null
+            "codeload.github.com" -> if (segs.size >= 3) "https://$host$path" else null
+            else -> when {
+                segs.size >= 5 && (segs[2] == "blob" || segs[2] == "raw") && isZip ->
+                    "https://raw.githubusercontent.com/${segs[0]}/${segs[1]}/" + segs.drop(3).joinToString("/")
+                segs.size >= 5 && segs[2] == "releases" && segs[3] == "download" && isZip -> "https://github.com$path"
+                segs.size >= 4 && segs[2] == "archive" && isZip -> "https://github.com$path"
+                else -> null
+            }
+        }
+    }
+
+    /**
+     * ZIP را از آدرس گیت‌هاب دانلود، خودکار باز و به‌صورت یک پک نصب می‌کند (روی نخ پس‌زمینه صدا بزنید).
+     * شناسهٔ پک از نام فایل (برای archive/codeload از نام مخزن) ساخته می‌شود؛ آدرس در tag ذخیره می‌شود تا «به‌روزرسانی» ممکن باشد.
+     */
+    fun installFromZipUrl(c: Context, input: String, progress: (Int, Int) -> Unit = { _, _ -> }): AnimEmojiImporter.Result {
+        val app = c.applicationContext
+        val url = normalizeZipUrl(input) ?: return AnimEmojiImporter.Result.Fail(AppLang.t(
+            "این آدرس گیت‌هاب به یک فایل ZIP اشاره نمی‌کند. آدرس خودِ فایل .zip را بدهید (مثلاً github.com/…/blob/main/پک.zip).",
+            "This GitHub address doesn't point to a ZIP file. Give the address of the .zip file itself (e.g. github.com/…/blob/main/pack.zip)."))
+        val bytes = try {
+            AnimEmojiImporter.http(url, MAX_ZIP)
+        } catch (e: Exception) {
+            val big = e.message == "too large"
+            return AnimEmojiImporter.Result.Fail(
+                if (big) AppLang.t("فایل ZIP از ۴۰ مگابایت بزرگ‌تر است.", "The ZIP file is larger than 40 MB.")
+                else AppLang.t("دانلود ZIP ناموفق بود: ", "Downloading the ZIP failed: ") + (e.message ?: "")
+            )
+        }
+        if (bytes.size < 4 || bytes[0] != 'P'.code.toByte() || bytes[1] != 'K'.code.toByte()) {
+            return AnimEmojiImporter.Result.Fail(AppLang.t("فایل دانلودشده ZIP نیست.", "The downloaded file isn't a ZIP."))
+        }
+        val u = java.net.URI(url)
+        val segs = (u.rawPath ?: "").split('/').filter { it.isNotEmpty() }
+        val fromRepo = u.host.equals("codeload.github.com", true) || segs.getOrNull(2) == "archive"
+        val base = (if (fromRepo) segs.getOrNull(1) else segs.lastOrNull()?.substringBeforeLast('.'))
+            ?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty()
+        val id = AnimEmojiStore.normalizeId(base).trim('_').ifBlank { "github_pack" }
+        return AnimEmojiImporter.importZip(app, bytes, id, base.ifBlank { id }, "url", url, progress)
     }
 
     /** پکی که در پیام دیده شده و در گوشی نیست؛ اگر در مخزن بود نصب می‌شود. true = نصب شد. */
