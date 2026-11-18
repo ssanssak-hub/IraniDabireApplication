@@ -36,8 +36,10 @@ import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.EmojiFontManager
-import com.example.persianfontkeyboard.EmojiPicker
 import com.example.persianfontkeyboard.EmojiText
+import com.example.persianfontkeyboard.EffectPlayer
+import com.example.persianfontkeyboard.EffectUi
+import com.example.persianfontkeyboard.MessageEffects
 
 /**
  * تالار گفتگوی عمومی: چت لحظه‌ای، پاسخ (ریپلای) به هر پیام، ویرایش/حذف، واکنش، @منشن،
@@ -73,6 +75,8 @@ class TalarActivity : BaseDictActivity() {
     private var highlightId: String? = null
     private var lastSentAt = 0L
     private var rows: List<Row> = emptyList()
+    /** افکت متحرکِ انتخاب‌شده برای پیام بعدی (ضربهٔ طولانی روی ارسال)؛ خالی = بدون افکت. */
+    private var pendingEffect = ""
 
     private lateinit var rv: RecyclerView
     private lateinit var lm: LinearLayoutManager
@@ -81,6 +85,8 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var typingLabel: TextView
     private lateinit var modeBar: LinearLayout
     private lateinit var modeLabel: TextView
+    private lateinit var effectBar: LinearLayout
+    private lateinit var effectLabel: TextView
     private lateinit var mentionScroll: HorizontalScrollView
     private lateinit var mentionRow: LinearLayout
     private lateinit var composer: LinearLayout
@@ -167,6 +173,26 @@ class TalarActivity : BaseDictActivity() {
         )
         composer.addView(modeBar, lp(0))
 
+        // نوار «افکت متحرک» پیش از ارسال (با ضربهٔ طولانی روی ➤ انتخاب می‌شود)
+        effectBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(color(R.attr.appBackground), color(R.attr.appAccent), 10)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            visibility = View.GONE
+        }
+        effectLabel = label("", 12f)
+        effectLabel.maxLines = 2
+        effectBar.addView(effectLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        effectBar.addView(
+            label("✕", 15f, secondary = true).apply {
+                setPadding(dp(10), 0, dp(4), 0)
+                setOnClickListener { setEffect("") }
+            },
+            LinearLayout.LayoutParams(-2, -2)
+        )
+        composer.addView(effectBar, lp(6))
+
         mentionScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             visibility = View.GONE
@@ -212,6 +238,13 @@ class TalarActivity : BaseDictActivity() {
                 setColor(color(R.attr.appAccent))
             }
             setOnClickListener { submit() }
+            // ضربهٔ طولانی روی ارسال: انتخاب افکت متحرک (مثل تلگرام)
+            setOnLongClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                openEffectPicker()
+                true
+            }
+            contentDescription = AppLang.t("ارسال (ضربهٔ طولانی: افکت متحرک)", "Send (long-press: animated effect)")
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -337,6 +370,7 @@ class TalarActivity : BaseDictActivity() {
         val oldIds = (older + live).map { it.id }.toHashSet()
         live = desc.reversed()
         val fresh = live.filter { it.id !in oldIds }
+        autoPlayEffects(fresh)
         hasMore = hasMore && (older.isNotEmpty() || desc.size >= ChatRepository.PAGE)
 
         // Claude جواب داد → نشانگر «در حال نوشتن» برداشته می‌شود
@@ -494,6 +528,7 @@ class TalarActivity : BaseDictActivity() {
         val edit = editTarget
         val reply = replyTarget
         val ask = askToggle
+        val effect = if (edit == null) pendingEffect else ""
         box.setText("")
         clearMode(clearText = false)
         if (edit != null) {
@@ -506,15 +541,63 @@ class TalarActivity : BaseDictActivity() {
         }
         askToggle = false
         refreshAiBtn()
+        if (effect.isNotEmpty()) setEffect("")
         scrollToBottom(false)
         lifecycleScope.launch {
-            runSafely { ChatRepository.send(text, reply, ask) }
+            runSafely { ChatRepository.send(text, reply, ask, effect) }
                 .onSuccess { sent -> if (sent.askClaude) askClaude(sent.id) }
                 .onFailure {
                     if (box.text.isNullOrEmpty()) box.setText(text)
+                    if (effect.isNotEmpty() && pendingEffect.isEmpty()) setEffect(effect)
                     toast(friendlyError(it))
                 }
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // افکت متحرک پیام
+    // ─────────────────────────────────────────────────────────────
+
+    private fun openEffectPicker() {
+        if (!AuthRepository.isSignedIn()) {
+            toast(AppLang.t("برای نوشتن باید وارد حساب شوید.", "To write you must sign in."))
+            return
+        }
+        if (editTarget != null) {
+            toast(AppLang.t("افکت فقط برای پیام تازه است، نه ویرایش.", "Effects are for new messages, not edits."))
+            return
+        }
+        EffectUi.pickEffect(this, pendingEffect) { setEffect(it) }
+    }
+
+    private fun setEffect(effect: String) {
+        pendingEffect = MessageEffects.sanitize(effect)
+        if (pendingEffect.isEmpty()) {
+            effectBar.visibility = View.GONE
+            return
+        }
+        EmojiText.setText(
+            effectLabel,
+            AppLang.t("✨ افکت متحرک: $pendingEffect  (با ارسال، ایموجی کنار ساعت پیام می‌نشیند)", "✨ Animated effect: $pendingEffect  (it appears next to the message time)")
+        )
+        effectBar.visibility = View.VISIBLE
+    }
+
+    /**
+     * افکتِ پیام‌های تازه‌ای که در همین نشست رسیده‌اند: پیام خودم همیشه (پس از ارسال)، پیام دیگران اگر پخش خودکار روشن باشد.
+     * فقط یک افکت در هر بار پخش می‌شود و بقیه «پخش‌شده» حساب می‌شوند تا بعداً تکرار نشوند.
+     */
+    private fun autoPlayEffects(fresh: List<ChatMessage>) {
+        if (firstLoad) return           // پیام‌های قدیمیِ بارِ اول خودکار پخش نمی‌شوند (با لمس پخش می‌شوند)
+        val now = System.currentTimeMillis()
+        val withFx = fresh.filter { it.effect.isNotEmpty() }
+        if (withFx.isEmpty()) return
+        val pick = withFx.firstOrNull {
+            MessageEffects.shouldAutoPlay(it.effect, it.at, now, EffectPlayer.wasPlayed(this, it.id), firstLoad) &&
+                (it.senderId == myUid || EffectPlayer.autoEnabled(this))
+        }
+        withFx.forEach { EffectPlayer.markPlayed(this, it.id) }
+        if (pick != null) EffectPlayer.play(this, pick.effect)
     }
 
     private fun askClaude(messageId: String) {
@@ -623,46 +706,8 @@ class TalarActivity : BaseDictActivity() {
 
     private fun pickReaction(m: ChatMessage) {
         if (!AuthRepository.isSignedIn()) return
-        // ایموجی‌های واکنش هم با «فونت ایموجی» انتخاب‌شده نشان داده می‌شوند
-        val face = EmojiFontManager.typeface(this)
-        val strip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(12), dp(8), dp(4))
-        }
-        var dlg: AlertDialog? = null
-        for (emo in ChatRepository.REACTIONS) {
-            strip.addView(
-                TextView(this).apply {
-                    text = emo
-                    textSize = 28f
-                    typeface = face
-                    gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(6), dp(8), dp(6))
-                    setOnClickListener { dlg?.dismiss(); react(m, emo) }
-                },
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
-        }
-        // «➕»: هر ایموجی دیگر، از جمله ایموجی سفارشی و متحرک
-        strip.addView(
-            TextView(this).apply {
-                text = "➕"
-                textSize = 24f
-                gravity = Gravity.CENTER
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                setOnClickListener {
-                    dlg?.dismiss()
-                    EmojiPicker.show(this@TalarActivity, null, closeOnPick = true, allowCustom = true) { picked -> react(m, picked) }
-                }
-            },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        dlg = AlertDialog.Builder(this)
-            .setTitle(AppLang.t("واکنش", "React"))
-            .setView(strip)
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .showStyled()
+        // ایموجی‌های واکنش هم با «فونت ایموجی» انتخاب‌شده نشان داده می‌شوند؛ «➕»: هر ایموجی دیگر، از جمله سفارشی و متحرک
+        EffectUi.pickReaction(this, ChatRepository.REACTIONS) { react(m, it) }
     }
 
     private fun react(m: ChatMessage, emoji: String) {
@@ -703,6 +748,7 @@ class TalarActivity : BaseDictActivity() {
             .setTitle(AppLang.t("راهنمای تالار", "Forum help"))
             .setMessage(
                 AppLang.t("• روی هر پیام بزنید: پاسخ، واکنش، کپی، ویرایش یا حذف.\n", "• Tap any message: reply, react, copy, edit or delete.\n") +
+                    AppLang.t("• روی دکمهٔ ➤ ارسال ضربهٔ طولانی بزنید تا یک افکت متحرک (مثل 🔥) به پیام اضافه کنید؛ با لمس ایموجی کنار ساعت پیام، انیمیشن تمام‌صفحه پخش می‌شود.\n", "• Long-press the ➤ send button to add an animated effect (like 🔥) to your message; tap the emoji next to the message time to play the full-screen animation.\n") +
                     AppLang.t("• با @آیدی کاربری را نام ببرید تا اعلان بگیرد.\n", "• Mention a user with @id so they get a notification.\n") +
                     AppLang.t("• با نوشتن @claude یا زدن 🤖 (یا پاسخ دادن به پیام Claude) از Claude سؤال بپرسید؛ پاسخ او برای همه نمایش داده می‌شود.\n", "• Ask Claude by writing @claude or tapping 🤖 (or replying to a Claude message); his answer is shown to everyone.\n") +
                     AppLang.t("• روی نام یا آواتار کسی بزنید تا نمایه و راه‌های ارتباطی عمومی‌اش را ببینید.\n", "• Tap a name or avatar to see that person's profile and public contact methods.\n") +
@@ -856,15 +902,23 @@ class TalarActivity : BaseDictActivity() {
             if (m.editedAt > 0L) AppLang.t("ویرایش‌شده", "edited") else "",
             if (m.pending) "⏳" else ""
         ).filter { it.isNotBlank() }.joinToString("  ")
-        bubble.addView(
+        // ایموجیِ افکت (ثابت) کنار ساعت؛ با لمس آن انیمیشن تمام‌صفحه پخش می‌شود
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        if (m.effect.isNotEmpty()) {
+            metaRow.addView(EffectUi.badge(this, m.effect), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+        }
+        metaRow.addView(
             TextView(this).apply {
                 text = meta
                 textSize = 10f
                 setTextColor(subCol)
-                gravity = Gravity.END
             },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
+            LinearLayout.LayoutParams(-2, -2)
         )
+        bubble.addView(metaRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         // واکنش‌ها
         if (m.reactions.isNotEmpty()) {

@@ -31,6 +31,9 @@ import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.EmojiFontManager
 import com.example.persianfontkeyboard.EmojiPicker
 import com.example.persianfontkeyboard.EmojiText
+import com.example.persianfontkeyboard.EffectPlayer
+import com.example.persianfontkeyboard.EffectUi
+import com.example.persianfontkeyboard.MessageEffects
 
 /**
  * گفتگوی یک واژه: نظر، پاسخ، لایک، ویرایش و حذف؛ برای همهٔ واژه‌ها
@@ -47,6 +50,9 @@ class WordCommentsActivity : BaseDictActivity() {
         const val EXTRA_SCRIPT = "script"
         /** شناسهٔ نظری که باید مستقیم در حالت ویرایش باز شود («نظرهای من»). */
         const val EXTRA_EDIT_COMMENT_ID = "edit_comment_id"
+
+        /** ایموجی‌های سریعِ واکنش به نظر (همان‌های تالار)؛ «➕» هر ایموجی دیگر، از جمله سفارشی و متحرک. */
+        private val REACTIONS = ChatRepository.REACTIONS
 
         fun intentForWord(ctx: Context, wordId: String): Intent =
             Intent(ctx, WordCommentsActivity::class.java).putExtra(EXTRA_WORD_ID, wordId)
@@ -74,6 +80,10 @@ class WordCommentsActivity : BaseDictActivity() {
     private val likedFetching = HashSet<String>()
     private var pendingEditId: String? = null
     private var lastSentAt = 0L
+    /** افکت متحرکِ انتخاب‌شده برای نظر بعدی (ضربهٔ طولانی روی «ارسال»)؛ خالی = بدون افکت. */
+    private var pendingEffect = ""
+    /** شناسهٔ نظرهایی که تا این لحظه دیده‌ایم (تا فقط افکتِ نظرِ تازه خودکار پخش شود). */
+    private val knownIds = HashSet<String>()
 
     private lateinit var headerBox: LinearLayout
     private lateinit var listBox: LinearLayout
@@ -81,6 +91,8 @@ class WordCommentsActivity : BaseDictActivity() {
     private lateinit var loginBar: LinearLayout
     private lateinit var modeBar: LinearLayout
     private lateinit var modeLabel: TextView
+    private lateinit var effectBar: LinearLayout
+    private lateinit var effectLabel: TextView
     private lateinit var box: EditText
     private lateinit var counter: TextView
     private lateinit var sendBtn: Button
@@ -130,6 +142,25 @@ class WordCommentsActivity : BaseDictActivity() {
         )
         composer.addView(modeBar, lp(0))
 
+        // نوار «افکت متحرک» پیش از ارسال (با ضربهٔ طولانی روی «ارسال» انتخاب می‌شود)
+        effectBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(color(R.attr.appBackground), color(R.attr.appAccent), 10)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            visibility = View.GONE
+        }
+        effectLabel = label("", 12f, bold = true)
+        effectBar.addView(effectLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        effectBar.addView(
+            label("✕", 14f, secondary = true).apply {
+                setPadding(dp(10), 0, dp(4), 0)
+                setOnClickListener { setEffect("") }
+            },
+            LinearLayout.LayoutParams(-2, -2)
+        )
+        composer.addView(effectBar, lp(6))
+
         box = input(AppLang.t("نظر شما…", "Your comment…"), 1).apply {
             filters = arrayOf(InputFilter.LengthFilter(WordSocial.MAX_LEN))
             minLines = 1
@@ -140,6 +171,12 @@ class WordCommentsActivity : BaseDictActivity() {
         EmojiText.attachLive(box)
         counter = label("0/${WordSocial.MAX_LEN}", 10.5f, secondary = true)
         sendBtn = button(AppLang.t("ارسال", "Send")) { submit() }
+        // ضربهٔ طولانی روی ارسال: انتخاب افکت متحرک (مثل تلگرام)
+        sendBtn.setOnLongClickListener {
+            sendBtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            openEffectPicker()
+            true
+        }
         emojiBtn = TextView(this).apply {
             text = "😊"
             textSize = 22f
@@ -294,6 +331,7 @@ class WordCommentsActivity : BaseDictActivity() {
     }
 
     private fun onCommentsChanged(list: List<WordComment>) {
+        autoPlayEffects(list)
         last = list
         loaded = true
         pendingEditId?.let { id ->
@@ -408,6 +446,10 @@ class WordCommentsActivity : BaseDictActivity() {
         }
         val meta = listOf(ago(c.at), if (c.editedAt > 0L) AppLang.t("ویرایش‌شده", "edited") else "").filter { it.isNotBlank() }.joinToString("  ·  ")
         nameRow.addView(label(meta, 10.5f, secondary = true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        // ایموجیِ افکت (ثابت) کنار زمان؛ با لمس آن انیمیشن تمام‌صفحه پخش می‌شود
+        if (c.effect.isNotEmpty()) {
+            nameRow.addView(EffectUi.badge(this, c.effect, 14f), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        }
         col.addView(nameRow)
         if (isReply && !c.replyToName.isNullOrBlank()) {
             col.addView(label(AppLang.t("↩ در پاسخ به ${c.replyToName}", "↩ In reply to ${c.replyToName}"), 11f, secondary = true), lp(2))
@@ -417,10 +459,32 @@ class WordCommentsActivity : BaseDictActivity() {
             EmojiText.setText(this, c.text) // ایموجی فقط با فونت ایموجی
         }, lp(4))
 
+        // واکنش‌های ایموجی (ثابت و متحرک)؛ لمس هر کدام = گذاشتن/برداشتن واکنش من
+        if (c.reactions.isNotEmpty()) {
+            val rr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val counts = c.reactions.values.groupingBy { it }.eachCount()
+            val myReact = uid?.let { c.reactions[it] }
+            for ((emo, n) in counts) {
+                rr.addView(
+                    TextView(this).apply {
+                        EmojiText.setText(this, "$emo $n")
+                        textSize = 12f
+                        setTextColor(if (emo == myReact) color(R.attr.appOnAccent) else textColor())
+                        background = roundBg(if (emo == myReact) color(R.attr.appAccent) else color(R.attr.appBackground), 0, 12)
+                        setPadding(dp(8), dp(3), dp(8), dp(3))
+                        setOnClickListener { reactTo(c, emo) }
+                    },
+                    LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) }
+                )
+            }
+            col.addView(rr, lp(6))
+        }
+
         val liked = likedCache[c.id] == true
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val m = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
         actions.addView(chip("👍 ${c.likeCount}", liked) { toggleLike(c) }, m)
+        actions.addView(chip("😀 " + AppLang.t("واکنش", "React")) { pickReactionFor(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         actions.addView(chip(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         if (mine) {
             actions.addView(chip(AppLang.t("✏️ ویرایش", "✏️ Edit")) { startEdit(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
@@ -444,6 +508,66 @@ class WordCommentsActivity : BaseDictActivity() {
         toast(msg)
         startActivity(Intent(this, AuthActivity::class.java))
         return false
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // واکنش ایموجی و افکت متحرک
+    // ─────────────────────────────────────────────────────────────
+
+    private fun pickReactionFor(c: WordComment) {
+        if (!requireLogin(AppLang.t("برای واکنش باید وارد حساب شوید.", "To react you must sign in."))) return
+        EffectUi.pickReaction(this, REACTIONS) { reactTo(c, it) }
+    }
+
+    private fun reactTo(c: WordComment, emoji: String) {
+        if (!requireLogin(AppLang.t("برای واکنش باید وارد حساب شوید.", "To react you must sign in."))) return
+        val t = thread ?: return
+        val mineNow = AuthRepository.currentUser()?.uid?.let { c.reactions[it] }
+        lifecycleScope.launch {
+            runSafely { WordSocial.reactComment(t, c.id, emoji, mineNow) }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    private fun openEffectPicker() {
+        if (!requireLogin(AppLang.t("برای ارسال نظر باید وارد حساب شوید.", "To send a comment you must sign in."))) return
+        if (editTarget != null) {
+            toast(AppLang.t("افکت فقط برای نظر تازه است، نه ویرایش.", "Effects are for new comments, not edits."))
+            return
+        }
+        EffectUi.pickEffect(this, pendingEffect) { setEffect(it) }
+    }
+
+    private fun setEffect(effect: String) {
+        pendingEffect = MessageEffects.sanitize(effect)
+        if (pendingEffect.isEmpty()) {
+            effectBar.visibility = View.GONE
+            return
+        }
+        EmojiText.setText(
+            effectLabel,
+            AppLang.t("✨ افکت متحرک: $pendingEffect  (با ارسال، ایموجی کنار زمان نظر می‌نشیند)", "✨ Animated effect: $pendingEffect  (it appears next to the comment time)")
+        )
+        effectBar.visibility = View.VISIBLE
+    }
+
+    /**
+     * افکتِ نظرهای تازه‌ای که در همین نشست رسیده‌اند: نظر خودم همیشه (پس از ارسال)، نظر دیگران اگر پخش خودکار روشن باشد.
+     * بارِ اول (نظرهای قدیمی) خودکار پخش نمی‌شود؛ با لمس ایموجی افکت پخش می‌شود.
+     */
+    private fun autoPlayEffects(list: List<WordComment>) {
+        val fresh = list.filter { knownIds.add(it.id) }
+        if (!loaded) return
+        val now = System.currentTimeMillis()
+        val uid = AuthRepository.currentUser()?.uid
+        val withFx = fresh.filter { it.effect.isNotEmpty() }
+        if (withFx.isEmpty()) return
+        val pick = withFx.firstOrNull {
+            MessageEffects.shouldAutoPlay(it.effect, it.at, now, EffectPlayer.wasPlayed(this, it.id), false) &&
+                ((uid != null && it.authorId == uid) || EffectPlayer.autoEnabled(this))
+        }
+        withFx.forEach { EffectPlayer.markPlayed(this, it.id) }
+        if (pick != null) EffectPlayer.play(this, pick.effect)
     }
 
     private fun toggleLike(c: WordComment) {
@@ -540,6 +664,7 @@ class WordCommentsActivity : BaseDictActivity() {
         lastSentAt = now
         val edit = editTarget
         val reply = replyTarget
+        val effect = if (edit == null) pendingEffect else ""
         if (edit != null && edit.text == text) {
             box.setText("")
             clearMode(clearText = false)
@@ -548,6 +673,7 @@ class WordCommentsActivity : BaseDictActivity() {
         // کادر فوراً خالی می‌شود (نظر در فهرست لحظه‌ای می‌آید)؛ اگر خطا شد متن برمی‌گردد.
         box.setText("")
         clearMode(clearText = false)
+        if (effect.isNotEmpty()) setEffect("")
         lifecycleScope.launch {
             runSafely {
                 if (edit != null) {
@@ -557,13 +683,15 @@ class WordCommentsActivity : BaseDictActivity() {
                         t, text,
                         parentId = reply?.let { it.parentId ?: it.id },
                         replyToName = reply?.author,
-                        replyToId = reply?.authorId
+                        replyToId = reply?.authorId,
+                        effect = effect
                     )
                 }
             }.onSuccess {
                 if (edit != null) toast(AppLang.t("نظر ویرایش شد.", "The comment was edited."))
             }.onFailure {
                 if (box.text.isNullOrEmpty()) box.setText(text)
+                if (effect.isNotEmpty() && pendingEffect.isEmpty()) setEffect(effect)
                 toast(friendlyError(it))
             }
         }

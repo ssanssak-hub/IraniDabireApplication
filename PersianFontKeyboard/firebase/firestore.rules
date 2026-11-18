@@ -163,6 +163,10 @@ service cloud.firestore {
                       && (!('replyToName' in request.resource.data)
                           || (request.resource.data.replyToName is string && request.resource.data.replyToName.size() <= 60))
                       && (!('likeCount' in request.resource.data) || request.resource.data.likeCount == 0)
+                      && (!('effect' in request.resource.data)
+                          || (request.resource.data.effect is string
+                              && request.resource.data.effect.size() > 0
+                              && request.resource.data.effect.size() <= 120))
                       && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
 
         allow update: if signedIn()
@@ -175,6 +179,16 @@ service cloud.firestore {
                         (request.resource.data.likeCount == resource.data.get('likeCount', 0) - 1
                           && exists(myLike()) && !existsAfter(myLike()))
                       );
+
+        // واکنش ایموجی (ثابت یا سفارشی/متحرک): فقط کلید خودِ کاربر در نقشهٔ reactions
+        allow update: if isActive()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+                      && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+                      && (!(request.auth.uid in request.resource.data.reactions)
+                          || (request.resource.data.reactions[request.auth.uid] is string
+                              && request.resource.data.reactions[request.auth.uid].size() > 0
+                              && request.resource.data.reactions[request.auth.uid].size() <= 120))
+                      && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
 
         // ویرایش نظر توسط خود نویسنده (فقط متن و زمان ویرایش)
         allow update: if isActive()
@@ -219,7 +233,7 @@ service cloud.firestore {
         function validThreadComment() {
           let d = request.resource.data;
           return d.keys().hasOnly(['text', 'authorId', 'authorName', 'authorHandle', 'likeCount', 'createdAt',
-                                   'parentId', 'replyToName', 'wordTerm', 'wordFarsi', 'wordLanguage', 'wordScript'])
+                                   'parentId', 'replyToName', 'wordTerm', 'wordFarsi', 'wordLanguage', 'wordScript', 'effect'])
             && d.authorId == request.auth.uid
             && d.text is string && d.text.size() > 0 && d.text.size() <= 500
             && d.authorName is string && d.authorName.size() <= 60
@@ -230,6 +244,7 @@ service cloud.firestore {
             && (!('wordScript' in d) || (d.wordScript is string && d.wordScript.size() <= 60))
             && (!('parentId' in d) || (d.parentId is string && d.parentId.size() <= 40))
             && (!('replyToName' in d) || (d.replyToName is string && d.replyToName.size() <= 60))
+            && (!('effect' in d) || (d.effect is string && d.effect.size() > 0 && d.effect.size() <= 120))
             && d.likeCount == 0
             && d.createdAt == request.time;
         }
@@ -237,8 +252,16 @@ service cloud.firestore {
         allow read: if true;
         allow create: if isActive() && validThreadComment();
 
-        // ویرایش متن توسط نویسنده، یا تغییر شمارندهٔ لایک (±۱ همراه با ساخت/حذف سند لایک)
+        // ویرایش متن توسط نویسنده، واکنش ایموجی (فقط کلید خودِ کاربر در reactions)،
+        // یا تغییر شمارندهٔ لایک (±۱ همراه با ساخت/حذف سند لایک)
         allow update: if (isActive()
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+                          && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+                          && (!(request.auth.uid in request.resource.data.reactions)
+                              || (request.resource.data.reactions[request.auth.uid] is string
+                                  && request.resource.data.reactions[request.auth.uid].size() > 0
+                                  && request.resource.data.reactions[request.auth.uid].size() <= 120)))
+                      || (isActive()
                           && resource.data.authorId == request.auth.uid
                           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
                           && request.resource.data.text is string
@@ -347,7 +370,7 @@ service cloud.firestore {
       function validMsg() {
         let d = request.resource.data;
         return d.keys().hasOnly(['text', 'senderId', 'senderName', 'senderHandle', 'senderEmoji', 'senderColor',
-                                 'createdAt', 'replyToId', 'replyToName', 'replyToText', 'type', 'askClaude'])
+                                 'createdAt', 'replyToId', 'replyToName', 'replyToText', 'type', 'askClaude', 'effect'])
           && d.type == 'text'
           && d.senderId == request.auth.uid
           && d.text is string && d.text.size() > 0 && d.text.size() <= 1000
@@ -359,6 +382,8 @@ service cloud.firestore {
           && (!('replyToName' in d) || (d.replyToName is string && d.replyToName.size() <= 60))
           && (!('replyToText' in d) || (d.replyToText is string && d.replyToText.size() <= 160))
           && (!('askClaude' in d) || d.askClaude is bool)
+          // افکت متحرک پیام: یک ایموجی (استاندارد یا سفارشی/متحرک به‌صورت «ایموجی جایگزین + نویسه‌های نامرئی»)
+          && (!('effect' in d) || (d.effect is string && d.effect.size() > 0 && d.effect.size() <= 120))
           && d.createdAt == request.time;
       }
       function notBanned() {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.MessageEffects
 
 /**
  * یک نظر. ساختار تخت: همهٔ نظرهای یک واژه در یک کالکشن‌اند؛ پاسخ‌ها parentId نظر سطح اول را دارند
@@ -34,7 +35,11 @@ data class WordComment(
     val authorHandle: String = "",
     /** واژه‌ای که نظر زیر آن است (برای فهرست‌های سراسری نظرها). */
     val wordTerm: String = "",
-    val wordFarsi: String = ""
+    val wordFarsi: String = "",
+    /** واکنش‌های ایموجی: uid ← ایموجی (هر کاربر یکی؛ ایموجی سفارشی/متحرک هم می‌تواند باشد). */
+    val reactions: Map<String, String> = emptyMap(),
+    /** افکت متحرک نظر (ایموجی؛ با لمس آن انیمیشن تمام‌صفحه پخش می‌شود)؛ خالی = بدون افکت. */
+    val effect: String = ""
 )
 
 /**
@@ -141,7 +146,11 @@ object WordSocial {
         editedAt = ts(d, "editedAt"),
         authorHandle = d.getString("authorHandle").orEmpty(),
         wordTerm = d.getString("wordTerm").orEmpty(),
-        wordFarsi = d.getString("wordFarsi").orEmpty()
+        wordFarsi = d.getString("wordFarsi").orEmpty(),
+        reactions = (d.get("reactions") as? Map<*, *>)?.entries
+            ?.mapNotNull { e -> val k = e.key?.toString(); val v = e.value?.toString(); if (k == null || v == null) null else k to v }
+            ?.toMap() ?: emptyMap(),
+        effect = MessageEffects.sanitize(d.getString("effect"))
     )
 
     /** رشتهٔ یک سند نظر را از مسیرش می‌فهمد (words/{id}/comments یا wordThreads/{key}/comments). */
@@ -232,13 +241,15 @@ object WordSocial {
      * @param parentId شناسهٔ نظر سطح اول (برای پاسخ؛ ساختار تخت)
      * @param replyToName نام نویسنده‌ای که مستقیم به او پاسخ می‌دهید
      * @param replyToId uid همان نویسنده (برای اعلان)؛ اگر null باشد نویسندهٔ نظر والد اعلان می‌گیرد
+     * @param effect افکت متحرک اختیاری (یک ایموجی)؛ نامعتبر یا خالی نادیده گرفته می‌شود
      */
     suspend fun addComment(
         t: WordThread,
         text: String,
         parentId: String? = null,
         replyToName: String? = null,
-        replyToId: String? = null
+        replyToId: String? = null,
+        effect: String = ""
     ) {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(MAX_LEN)
@@ -250,6 +261,7 @@ object WordSocial {
             "likeCount" to 0L,
             "createdAt" to FieldValue.serverTimestamp()
         )
+        MessageEffects.sanitize(effect).takeIf { it.isNotEmpty() }?.let { data["effect"] = it }
         // آیدی اختصاصی نویسنده (اگر هنوز نداشته باشد خودکار ساخته می‌شود)
         ProfileRepository.currentHandle().takeIf { it.isNotBlank() }?.let { data["authorHandle"] = it }
         if (!t.legacy) {
@@ -324,6 +336,18 @@ object WordSocial {
                 for (r in replies.documents) r.reference.delete().await()
             }
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // واکنش ایموجی به نظر: فیلد reactions.{uid} در خود سند نظر (مثل تالار)
+    // ─────────────────────────────────────────────────────────────
+
+    /** واکنش: دوباره زدنِ همان ایموجی ([current] = واکنش فعلی من) آن را برمی‌دارد. */
+    suspend fun reactComment(t: WordThread, commentId: String, emoji: String, current: String?) {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
+        val ref = comment(t, commentId)
+        if (current == emoji) ref.update("reactions.$uid", FieldValue.delete()).await()
+        else ref.update("reactions.$uid", emoji).await()
     }
 
     // ─────────────────────────────────────────────────────────────

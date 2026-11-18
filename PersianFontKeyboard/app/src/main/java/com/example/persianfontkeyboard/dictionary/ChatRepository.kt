@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Date
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.MessageEffects
 
 /** یک پیام تالار. type = text (کاربر) یا ai (Claude؛ فقط سرور می‌نویسد). */
 data class ChatMessage(
@@ -34,7 +35,9 @@ data class ChatMessage(
     val askerId: String,
     val reactions: Map<String, String>,
     /** هنوز به سرور نرسیده (ارسال در جریان است). */
-    val pending: Boolean
+    val pending: Boolean,
+    /** افکت متحرک پیام (ایموجی؛ با لمس آن انیمیشن تمام‌صفحه پخش می‌شود)؛ خالی = بدون افکت. */
+    val effect: String = ""
 ) {
     val isAi: Boolean get() = type == "ai"
 }
@@ -80,7 +83,8 @@ object ChatRepository {
         reactions = (d.get("reactions") as? Map<*, *>)?.entries
             ?.mapNotNull { e -> val k = e.key?.toString(); val v = e.value?.toString(); if (k == null || v == null) null else k to v }
             ?.toMap() ?: emptyMap(),
-        pending = d.metadata.hasPendingWrites()
+        pending = d.metadata.hasPendingWrites(),
+        effect = MessageEffects.sanitize(d.getString("effect"))
     )
 
     /** شنوندهٔ لحظه‌ای تازه‌ترین پیام‌ها (تازه‌ترین اول). */
@@ -120,8 +124,9 @@ object ChatRepository {
     /**
      * ارسال پیام (ممکن است پاسخ به یک پیام باشد). اگر Claude صدا زده شده (@claude، کلید 🤖 یا پاسخ به پیام Claude)
      * askClaude = true برمی‌گردد و صفحه باید [ChatAi.ask] را صدا بزند.
+     * [effect]: افکت متحرک اختیاری (یک ایموجی)؛ نامعتبر یا خالی نادیده گرفته می‌شود.
      */
-    suspend fun send(text: String, reply: ChatMessage?, askClaude: Boolean): SentMessage {
+    suspend fun send(text: String, reply: ChatMessage?, askClaude: Boolean, effect: String = ""): SentMessage {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(MAX_LEN)
         if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("پیام خالی است.", "The message is empty."))
@@ -142,6 +147,7 @@ object ChatRepository {
             data["senderColor"] = it.color.toLong()
         }
         if (ask) data["askClaude"] = true
+        MessageEffects.sanitize(effect).takeIf { it.isNotEmpty() }?.let { data["effect"] = it }
         if (reply != null) {
             data["replyToId"] = reply.id
             data["replyToName"] = reply.senderName.take(60)
