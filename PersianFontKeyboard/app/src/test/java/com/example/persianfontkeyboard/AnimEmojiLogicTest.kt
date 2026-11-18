@@ -21,6 +21,20 @@ class AnimEmojiLogicTest {
     }
 
     @Test
+    fun token_stickerRoundTrip() {
+        val t = AnimEmojiToken.encode("😀", AnimEmojiToken.Ref("sticks_01", 7, sticker = true))
+        val ref = AnimEmojiToken.decode(t)
+        assertNotNull(ref)
+        assertEquals("sticks_01", ref!!.packId)
+        assertEquals(7, ref.index)
+        assertTrue(ref.sticker)
+        // ایموجی سفارشی معمولی استیکر حساب نمی‌شود
+        assertFalse(AnimEmojiToken.decode(AnimEmojiToken.encode("😀", AnimEmojiToken.Ref("sticks_01", 7)))!!.sticker)
+        // توکن استیکر هم یک بازهٔ ایموجی است (در متن یکجا پاک می‌شود)
+        assertEquals(1, EmojiText.segments("سلام $t").count { it.emoji })
+    }
+
+    @Test
     fun token_isOneEmojiRun() {
         val t = AnimEmojiToken.encode("❤️", AnimEmojiToken.Ref("abc", 3))
         val runs = EmojiText.segments("سلام $t خوبی")

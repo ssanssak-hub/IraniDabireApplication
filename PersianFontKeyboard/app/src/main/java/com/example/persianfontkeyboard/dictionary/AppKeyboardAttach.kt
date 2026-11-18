@@ -60,6 +60,9 @@ class AppKeyboardAttach(
     private val emojiFrame = FrameLayout(act)
     private var emojiEmbedded: EmojiPicker.Embedded? = null
 
+    /** صفحه‌هایی که پیام می‌فرستند (تالار، نظرها) اینجا «ارسال» را می‌دهند؛ با لمس یک استیکر فوراً صدا زده می‌شود. */
+    var stickerSender: (() -> Unit)? = null
+
     // انتخابگر دوگزینه‌ای «کیبورد اپلیکیشن / کیبورد گوشی»
     private val selectorRow = LinearLayout(act)
     private val appBtn = Button(act)
@@ -209,7 +212,7 @@ class AppKeyboardAttach(
         if (!visible) setVisible(true)      // کیبورد گوشی بسته و پنل پایین باز می‌شود
         if (emojiEmbedded != null) return
         val h = (act.resources.displayMetrics.heightPixels * 0.40f).toInt().coerceIn(dp(250), dp(400))
-        val e = EmojiPicker.embed(act, { target }) { closeEmoji() }
+        val e = EmojiPicker.embed(act, { target }, onSticker = { stickerSender?.invoke() }) { closeEmoji() }
         emojiEmbedded = e
         emojiFrame.removeAllViews()
         emojiFrame.addView(e.view, FrameLayout.LayoutParams(-1, h))

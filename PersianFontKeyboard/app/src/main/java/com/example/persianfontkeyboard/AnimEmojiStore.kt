@@ -84,6 +84,9 @@ object AnimEmojiStore {
     /** پک‌های ایموجی فعال (برای انتخاب‌گر ایموجی؛ پک‌های استیکر جدا هستند). */
     fun enabledPacks(c: Context): List<Pack> = packs(c).filter { it.enabled && it.kind != KIND_STICKER }
 
+    /** پک‌های استیکرِ فعال (تب «استیکر» در انتخاب‌گر ایموجی). */
+    fun enabledStickerPacks(c: Context): List<Pack> = packs(c).filter { it.enabled && it.kind == KIND_STICKER }
+
     fun emojiPacks(c: Context): List<Pack> = packs(c).filter { it.kind != KIND_STICKER }
     fun stickerPacks(c: Context): List<Pack> = packs(c).filter { it.kind == KIND_STICKER }
 
@@ -315,9 +318,14 @@ object AnimEmojiStore {
  */
 object AnimEmojiToken {
 
-    class Ref(val packId: String, val index: Int)
+    /**
+     * [sticker] = true یعنی استیکر (نه ایموجی): داخل متن بزرگ رسم می‌شود و هنگام دانلود خودکارِ پکِ گم‌شده
+     * به‌عنوان «استیکر» نصب می‌شود. نسخه‌های قدیمی برنامه این نوع را فقط به‌صورت ایموجی جایگزین می‌بینند.
+     */
+    class Ref(val packId: String, val index: Int, val sticker: Boolean = false)
 
     private val ID_RE = Regex("[a-z0-9_]{1,64}")
+    private const val STICKER_SUFFIX = ":s"
 
     fun encode(fallback: String, ref: Ref): String {
         val fb = fallback.takeIf { f ->
@@ -325,11 +333,12 @@ object AnimEmojiToken {
             s.size == 1 && s[0].emoji
         } ?: "🙂"
         val sb = StringBuilder(fb)
-        for (ch in "${ref.packId}:${ref.index}") sb.appendCodePoint(0xE0000 + ch.code)
+        val payload = "${ref.packId}:${ref.index}" + if (ref.sticker) STICKER_SUFFIX else ""
+        for (ch in payload) sb.appendCodePoint(0xE0000 + ch.code)
         return sb.toString()
     }
 
-    /** اگر این بازهٔ ایموجی یک ایموجی سفارشی است، مرجعش را می‌دهد. */
+    /** اگر این بازهٔ ایموجی یک ایموجی/استیکر سفارشی است، مرجعش را می‌دهد. */
     fun decode(run: CharSequence): Ref? {
         var i = 0
         var payload: StringBuilder? = null
@@ -341,11 +350,13 @@ object AnimEmojiToken {
                 payload.append((cp - 0xE0000).toChar())
             }
         }
-        val p = payload?.toString() ?: return null
+        var p = payload?.toString() ?: return null
+        val sticker = p.endsWith(STICKER_SUFFIX)
+        if (sticker) p = p.substring(0, p.length - STICKER_SUFFIX.length)
         val k = p.lastIndexOf(':')
         if (k <= 0) return null
         val id = p.substring(0, k)
         val idx = p.substring(k + 1).toIntOrNull() ?: return null
-        return if (ID_RE.matches(id)) Ref(id, idx) else null
+        return if (ID_RE.matches(id)) Ref(id, idx, sticker) else null
     }
 }

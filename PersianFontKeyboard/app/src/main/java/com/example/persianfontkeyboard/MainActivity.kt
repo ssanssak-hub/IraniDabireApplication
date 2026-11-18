@@ -593,7 +593,7 @@ class MainActivity : AppCompatActivity() {
 
         // ایموجی در کادر اصلی: با فونت ایموجی نمایش داده می‌شود، نه فونت دبیره
         EmojiText.attachLive(editText)
-        findViewById<Button>(R.id.btnEmojiKeyboard).setOnClickListener { toggleEmojiPanel() }
+        findViewById<Button>(R.id.btnEmojiKeyboard)?.setOnClickListener { toggleEmojiPanel() }
         findViewById<Button>(R.id.btnSystemKeyboard).setOnClickListener {
             closeEmojiPanel()
             val enabled = appPrefs.getBoolean("system_keyboard_enabled", false)
@@ -2153,11 +2153,17 @@ R.id.nav_backup ->
 
     private var emojiEmbedded: EmojiPicker.Embedded? = null
     private var emojiHostView: View? = null
-    private var emojiHiddenKeyboard: View? = null
+    /** فرزندهای پنل کیبورد (کیبورد، میانبر، برچسب خط) و وضعیت دیده‌شدنشان پیش از باز شدن پنل ایموجی. */
+    private var emojiHiddenChildren: List<Pair<View, Int>> = emptyList()
 
-    /** دکمهٔ 😊: ایموجی‌ها (ثابت و متحرک) را درست جای کیبورد اپلیکیشن نشان می‌دهد؛ با «ABC» یا زدن دوباره برمی‌گردد. */
+    /**
+     * دکمهٔ 😊: ایموجی، ایموجی متحرک و استیکر را درست جای کیبورد اپلیکیشن نشان می‌دهد؛ با «ABC» یا زدن دوباره برمی‌گردد.
+     * (اصلاح باگ: قبلاً فقط «فرزند اول» پنل پنهان می‌شد و پنل ایموجی بدون ارتفاع مشخص اضافه می‌شد، پس در
+     * بعضی چیدمان‌ها—به‌ویژه حالت افقی—اصلاً دیده نمی‌شد. حالا همهٔ فرزندان پنهان می‌شوند و پنل ایموجی
+     * با وزن/ارتفاع حداقلی اضافه می‌شود.)
+     */
     private fun toggleEmojiPanel() {
-        val panel = findViewById<ViewGroup>(R.id.keyboardPanel)
+        val panel = findViewById<ViewGroup>(R.id.keyboardPanel) ?: return
         if (emojiEmbedded != null && panel.visibility == View.VISIBLE) {
             closeEmojiPanel()
             return
@@ -2165,19 +2171,28 @@ R.id.nav_backup ->
         closeEmojiPanel()
         if (panel.visibility != View.VISIBLE) {
             panel.visibility = View.VISIBLE
-            findViewById<Button>(R.id.btnToggleAppKeyboard).text = AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard")
-            findViewById<Button>(R.id.btnSystemKeyboard).text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
+            findViewById<Button>(R.id.btnToggleAppKeyboard)?.text = AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard")
+            findViewById<Button>(R.id.btnSystemKeyboard)?.text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
             systemKeyboardShown = false
             editText.setShowSoftInputOnFocus(false)
             hideSystemKeyboard()
         }
-        val keyboardView = panel.getChildAt(0) ?: return
         val e = EmojiPicker.embed(this, { editText }) { closeEmojiPanel() }
-        keyboardView.visibility = View.GONE
-        panel.addView(e.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // همهٔ فرزندان فعلیِ پنل (کیبورد، نوار میانبر، برچسب خط…) پنهان می‌شوند تا جایی از پنل ایموجی نگیرند
+        val hidden = ArrayList<Pair<View, Int>>()
+        for (i in 0 until panel.childCount) {
+            val child = panel.getChildAt(i)
+            hidden.add(child to child.visibility)
+            child.visibility = View.GONE
+        }
+        emojiHiddenChildren = hidden
+        val lp: ViewGroup.LayoutParams =
+            if (panel is LinearLayout) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            else ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        e.view.minimumHeight = (resources.displayMetrics.density * 220).toInt()
+        panel.addView(e.view, lp)
         emojiEmbedded = e
         emojiHostView = e.view
-        emojiHiddenKeyboard = keyboardView
         ensureEditorFocused()
     }
 
@@ -2187,8 +2202,8 @@ R.id.nav_backup ->
         e.stop()
         (emojiHostView?.parent as? ViewGroup)?.removeView(emojiHostView)
         emojiHostView = null
-        emojiHiddenKeyboard?.visibility = View.VISIBLE
-        emojiHiddenKeyboard = null
+        for ((v, vis) in emojiHiddenChildren) v.visibility = vis
+        emojiHiddenChildren = emptyList()
     }
 
     private fun ensureEditorFocused() {

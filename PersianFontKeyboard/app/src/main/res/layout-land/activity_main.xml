@@ -344,6 +344,18 @@
                         android:textSize="11sp"
                         android:textColor="?attr/appToolbarText"
                         android:backgroundTint="?attr/appAccent" />
+
+                    <!-- ایموجی و استیکر (ثابت و متحرک) در کادر اصلی؛ قبلاً در حالت افقی نبود و پنل ایموجی اصلاً باز نمی‌شد -->
+                    <Button
+                        android:id="@+id/btnEmojiKeyboard"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:text="😊"
+                        android:textSize="16sp"
+                        android:backgroundTint="?attr/appAccent"
+                        android:layout_marginStart="4dp" />
                 </LinearLayout>
             </LinearLayout>
 

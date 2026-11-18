@@ -190,10 +190,10 @@ object EmojiText {
             val ref = if (r.end - r.start > 2) AnimEmojiToken.decode(sp.subSequence(r.start, r.end)) else null
             if (ref != null) {
                 if (AnimEmojiStore.find(context, ref.packId, ref.index) != null) {
-                    sp.setSpan(AnimEmojiSpan(AnimEmojiDrawable(context, ref.packId, ref.index, wantAnim), scale), r.start, r.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sp.setSpan(AnimEmojiSpan(AnimEmojiDrawable(context, ref.packId, ref.index, wantAnim), scale, ref.sticker), r.start, r.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     continue
                 }
-                AnimEmojiRender.fetchMissing(context, ref.packId)
+                AnimEmojiRender.fetchMissing(context, ref.packId, ref.sticker)
             }
             sp.setSpan(EmojiTypefaceSpan(face), r.start, r.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }

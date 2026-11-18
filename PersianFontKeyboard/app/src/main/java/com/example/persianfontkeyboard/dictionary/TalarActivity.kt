@@ -244,6 +244,7 @@ class TalarActivity : BaseDictActivity() {
 
         // کیبورد اپلیکیشن (اطلاعات خط بالای آن) یا کیبورد گوشی + گزینهٔ فونت پیش‌فرض گوشی
         kb = AppKeyboardAttach(this, root, listOf(box))
+        kb.stickerSender = { submit() }       // لمس استیکر در پنل ایموجی = ارسال فوری به تالار
         composer.addView(kb.selector(), lp(4))
         composer.addView(DictFontPrefs.checkBox(this) { applyChatFont() }, lp(0))
     }

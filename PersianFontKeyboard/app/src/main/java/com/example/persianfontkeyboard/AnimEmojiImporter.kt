@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.content.Context
 import android.net.Uri
+import com.airbnb.lottie.LottieCompositionFactory
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import org.json.JSONObject
@@ -35,9 +36,18 @@ object AnimEmojiImporter {
 
     private const val MAX_FILE = 8L * 1024 * 1024
     private const val MAX_TOTAL = 80L * 1024 * 1024
-    /** سقف JSON بازشدهٔ Lottie/TGS (تلگرام خودش خیلی کمتر مجاز می‌داند). */
-    const val MAX_LOTTIE_JSON = 3L * 1024 * 1024
+    /**
+     * سقف JSON بازشدهٔ Lottie/TGS. فایل TGS تلگرام تا ۶۴ کیلوبایت gzip است ولی بعد از بازشدن چند مگابایت JSON می‌شود
+     * (استیکرهای پیچیده ۵–۱۵ مگابایت). سقف قبلی ۳ مگابایت بود و بیشترِ استیکرهای متحرک تلگرام را «ناپشتیبانی» رد می‌کرد.
+     * خواندن جریانی است ([openLottie])، پس حافظهٔ زیادی نمی‌گیرد.
+     */
+    const val MAX_LOTTIE_JSON = 20L * 1024 * 1024
     private const val MAX_ITEMS = 250
+
+    /** آخرین دلیل ردشدن یک فایل (برای پیام خطای روشن به‌جای «قالب پشتیبانی‌نشده»). */
+    private val lastReason = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    private fun fail(reason: String): AnimEmojiStore.Item? { lastReason.set(reason); return null }
+    private fun reasonSuffix(): String = lastReason.getAndSet(null)?.let { "\n" + AppLang.t("علت: ", "Reason: ") + it } ?: ""
 
     // ------------------------------------------------------------------ تلگرام
 
@@ -80,13 +90,13 @@ object AnimEmojiImporter {
                         val info = JSONObject(String(http("$base/getFile?file_id=${URLEncoder.encode(fid, "UTF-8")}", 1024 * 1024), Charsets.UTF_8))
                         val path = info.getJSONObject("result").getString("file_path")
                         val bytes = http("${AnimEmojiStore.apiBase(app)}/file/bot$token/$path", MAX_FILE)
-                        val item = saveItem(tmp, i, bytes, path.substringAfterLast('/'), st.optString("emoji", "🙂"))
+                        val item = saveItem(tmp, i, bytes, path.substringAfterLast('/'), st.optString("emoji", "🙂"), kind)
                         progress(done.incrementAndGet(), total)
                         item
                     }
                 }
                 val items = pool.invokeAll(jobs).mapNotNull { f -> try { f.get() } catch (_: Exception) { null } }
-                if (items.isEmpty()) { tmp.deleteRecursively(); return Result.Fail(AppLang.t("هیچ ایموجی‌ای از پک گرفته نشد", "No emoji could be fetched from the pack")) }
+                if (items.isEmpty()) { tmp.deleteRecursively(); return Result.Fail(AppLang.t("هیچ فایلی از پک گرفته یا پردازش نشد", "No file of the pack could be fetched or processed") + reasonSuffix()) }
                 val pack = AnimEmojiStore.Pack(AnimEmojiStore.normalizeId(name), res.optString("title", name), "telegram", items.sortedBy { it.index }, System.currentTimeMillis(), true, "", kind)
                 AnimEmojiStore.commit(app, tmp, pack)
                 Result.Ok(pack, total - items.size)
@@ -193,12 +203,12 @@ object AnimEmojiImporter {
         val tmp = File(AnimEmojiStore.root(app), ".tmp_${System.nanoTime()}").apply { mkdirs() }
         val items = ArrayList<AnimEmojiStore.Item>()
         for ((i, b) in sorted.withIndex()) {
-            saveItem(tmp, i, b.second, b.first, emojiByFile[b.first] ?: "🙂")?.let { items.add(it) }
+            saveItem(tmp, i, b.second, b.first, emojiByFile[b.first] ?: "🙂", kind)?.let { items.add(it) }
             progress(i + 1, sorted.size)
         }
         if (items.isEmpty()) {
             tmp.deleteRecursively()
-            return Result.Fail(AppLang.t("هیچ‌کدام از فایل‌ها قالب پشتیبانی‌شده نبود (TGS، JSON، WebP، GIF، PNG، JPG، WEBM، MP4، ZIP)", "None of the files was a supported format (TGS, JSON, WebP, GIF, PNG, JPG, WEBM, MP4, ZIP)"))
+            return Result.Fail(AppLang.t("هیچ‌کدام از فایل‌ها پردازش نشد (قالب‌های مجاز: TGS، JSON، WebP، GIF، PNG، JPG، WEBM، MP4، ZIP)", "None of the files could be processed (allowed: TGS, JSON, WebP, GIF, PNG, JPG, WEBM, MP4, ZIP)") + reasonSuffix())
         }
         val pack = AnimEmojiStore.Pack(id, title.ifBlank { AppLang.t("پک من", "My pack") }, source, items, System.currentTimeMillis(), true, tag, kind)
         AnimEmojiStore.commit(app, tmp, pack)
@@ -262,17 +272,85 @@ object AnimEmojiImporter {
         return false
     }
 
-    /** بازکردن آزمایشی TGS/Lottie با سقف حجم؛ رد فایل خراب یا بمب فشرده. */
-    private fun validLottie(b: ByteArray, gz: Boolean): Boolean = try {
-        val raw = if (gz) java.util.zip.GZIPInputStream(b.inputStream()).use { readLimited(it, MAX_LOTTIE_JSON) } else { if (b.size > MAX_LOTTIE_JSON) throw IllegalStateException(); b }
-        val head = String(raw, 0, minOf(raw.size, 64), Charsets.UTF_8).trimStart()
-        head.startsWith("{")
-    } catch (_: Exception) {
-        false
+    /** جریانی که بیش از [left] بایت نمی‌خواند (جلوگیری از «بمب فشرده» بدون نگه‌داشتن همه‌چیز در حافظه). */
+    private class LimitedStream(private val src: InputStream, private var left: Long) : InputStream() {
+        override fun read(): Int {
+            if (left <= 0) return eofOrFail()
+            val b = src.read()
+            if (b >= 0) left--
+            return b
+        }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (left <= 0) return eofOrFail()
+            val n = src.read(b, off, minOf(len.toLong(), left).toInt())
+            if (n > 0) left -= n
+            return n
+        }
+        private fun eofOrFail(): Int {
+            // سقف پر شده: اگر فایل همین‌جا تمام می‌شود درست است، اگر ادامه دارد یعنی بزرگ‌تر از سقف است
+            if (src.read() < 0) return -1
+            throw IllegalStateException("too large")
+        }
+        override fun close() = src.close()
     }
 
-    private fun saveItem(dir: File, index: Int, bytes: ByteArray, name: String, emoji: String): AnimEmojiStore.Item? {
-        var kind = kindOf(bytes, name) ?: return null
+    /** فایل TGS (gzip) یا Lottie JSON را به‌صورت جریان (با سقف حجمِ بازشده) باز می‌کند. بستن جریان را فراموش نکنید. */
+    internal fun openLottie(f: File, gz: Boolean): InputStream {
+        val raw = f.inputStream().buffered()
+        return try {
+            LimitedStream(if (gz) java.util.zip.GZIPInputStream(raw) else raw, MAX_LOTTIE_JSON)
+        } catch (e: Exception) {
+            raw.close(); throw e
+        }
+    }
+
+    /**
+     * بازکردن آزمایشی TGS/Lottie با خودِ Lottie (همان چیزی که هنگام نمایش به کار می‌رود)؛ null = سالم،
+     * وگرنه دلیل ردشدن. فایل خراب، بمب فشرده، یا JSONی که اصلاً انیمیشن نیست (مثلاً صفحهٔ خطای سرور) رد می‌شود.
+     */
+    private fun lottieProblem(b: ByteArray, gz: Boolean, label: String): String? {
+        val tmp = File.createTempFile("lt_", if (gz) ".tgs" else ".json")
+        val mb = MAX_LOTTIE_JSON / (1024 * 1024)
+        return try {
+            tmp.writeBytes(b)
+            // Lottie خودش استثناها را در نتیجه می‌پیچد؛ پس نوع استثنا را از نتیجه می‌خوانیم
+            val res = openLottie(tmp, gz).use { LottieCompositionFactory.fromJsonInputStreamSync(it, null) }
+            val comp = res.value
+            val ex = res.exception
+            when {
+                comp != null && comp.duration > 15_000f -> AppLang.t("انیمیشن بیش از ۱۵ ثانیه است", "The animation is longer than 15 seconds")
+                comp != null -> null
+                ex is IllegalStateException && ex.message == "too large" ->
+                    AppLang.t("فایل پس از بازشدن بیش از $mb مگابایت است", "The file is over $mb MB once unpacked")
+                ex is java.io.IOException || ex?.cause is java.io.IOException ->
+                    AppLang.t("فایل ناقص یا خراب است (دانلود نیمه‌کاره؟)", "The file is incomplete or damaged (interrupted download?)")
+                else -> AppLang.t("Lottie نتوانست $label را بخواند", "Lottie couldn't read the $label") +
+                    (ex?.message?.let { " (${it.take(120)})" } ?: "")
+            }
+        } catch (e: IllegalStateException) {
+            AppLang.t("فایل پس از بازشدن بیش از $mb مگابایت است", "The file is over $mb MB once unpacked")
+        } catch (e: java.io.IOException) {
+            AppLang.t("فایل ناقص یا خراب است (دانلود نیمه‌کاره؟)", "The file is incomplete or damaged (interrupted download?)")
+        } catch (e: Throwable) {
+            AppLang.t("خطا در خواندن انیمیشن: ", "Error reading the animation: ") + (e.message ?: e.javaClass.simpleName).take(120)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** ویدیو (WEBM/MP4) به WebP متحرک تبدیل می‌شود؛ [px] اندازهٔ ضلع (استیکر بزرگ‌تر از ایموجی). */
+    private fun saveItem(dir: File, index: Int, bytes: ByteArray, name: String, emoji: String, kindOfPack: String = AnimEmojiStore.KIND_EMOJI): AnimEmojiStore.Item? {
+        var kind = kindOf(bytes, name)
+        if (kind == null) {
+            val head = String(bytes, 0, minOf(bytes.size, 24), Charsets.ISO_8859_1).trimStart()
+            return fail(
+                when {
+                    bytes.size < 12 -> AppLang.t("فایل خالی یا خیلی کوچک است", "The file is empty or too small")
+                    head.startsWith("<") -> AppLang.t("به‌جای فایل، صفحهٔ وب (HTML) رسید؛ فیلتر/فیلترشکن یا خطای سرور", "A web page (HTML) arrived instead of the file; a filter/VPN or a server error")
+                    else -> AppLang.t("قالب فایل ناشناخته است", "Unknown file format")
+                }
+            )
+        }
         var data = bytes
         var animated = when (kind) {
             "tgs", "lottie", "webm", "mp4", "gif" -> true
@@ -280,28 +358,30 @@ object AnimEmojiImporter {
             "png" -> isApng(bytes)
             else -> false
         }
-        if (kind == "tgs" && !validLottie(bytes, gz = true)) return null
-        if (kind == "lottie" && !validLottie(bytes, gz = false)) return null
-        if (kind == "zip") return null
+        if (kind == "tgs") lottieProblem(bytes, gz = true, label = "TGS")?.let { return fail(it) }
+        if (kind == "lottie") lottieProblem(bytes, gz = false, label = "JSON")?.let { return fail(it) }
+        if (kind == "zip") return fail(AppLang.t("فایل ZIP تو در تو پذیرفته نمی‌شود", "A nested ZIP isn't accepted"))
         if (kind == "webm" || kind == "mp4") {
-            data = convertVideo(dir, index, bytes, kind) ?: return null
+            val px = if (kindOfPack == AnimEmojiStore.KIND_STICKER) 320 else 192
+            data = convertVideo(dir, index, bytes, kind, px) ?: return fail(
+                AppLang.t("تبدیل ویدیو (WEBM) به WebP متحرک با FFmpeg ناموفق بود یا FFmpeg در این نسخه نصب نیست", "Converting the video (WEBM) to animated WebP with FFmpeg failed, or FFmpeg isn't installed in this build")
+            )
             kind = "webp"
             animated = true
         }
-        if (kind == "tgs") { /* gzip-شده نگه داشته می‌شود؛ هنگام رسم باز می‌شود */ }
         val fname = "$index.$kind"
         File(dir, fname).writeBytes(data)
         return AnimEmojiStore.Item(index, fname, kind, animated, emoji.ifBlank { "🙂" })
     }
 
     /** WEBM/MP4 (دارای آلفا) ← WebP متحرکِ شفاف با FFmpeg. در شکست null. */
-    private fun convertVideo(dir: File, index: Int, bytes: ByteArray, kind: String): ByteArray? {
+    private fun convertVideo(dir: File, index: Int, bytes: ByteArray, kind: String, px: Int = 192): ByteArray? {
         val src = File(dir, "src_$index.$kind")
         val out = File(dir, "conv_$index.webp")
         return try {
             src.writeBytes(bytes)
             val vp9 = if (kind == "webm") "-c:v libvpx-vp9 " else ""
-            val cmd = "-y ${vp9}-i \"${src.absolutePath}\" -an -vf \"fps=30,scale=192:192:force_original_aspect_ratio=decrease,format=yuva420p\" " +
+            val cmd = "-y ${vp9}-i \"${src.absolutePath}\" -an -vf \"fps=30,scale=$px:$px:force_original_aspect_ratio=decrease,format=yuva420p\" " +
                 "-c:v libwebp -lossless 0 -q:v 70 -compression_level 4 -loop 0 \"${out.absolutePath}\""
             val s = FFmpegKit.execute(cmd)
             if (ReturnCode.isSuccess(s.returnCode) && out.length() > 64) out.readBytes() else null
@@ -335,6 +415,8 @@ object AnimEmojiImporter {
             conn.readTimeout = 30000
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "DabireIrani-App")
+            // فایل TGS خودش gzip است؛ فشرده‌سازی خودکار لایهٔ شبکه (و بازکردن نادرست/دوباره‌اش) نباید در کار دخالت کند
+            conn.setRequestProperty("Accept-Encoding", "identity")
             for ((k, v) in headers) conn.setRequestProperty(k, v)
             val code = conn.responseCode
             if (code != 200) {

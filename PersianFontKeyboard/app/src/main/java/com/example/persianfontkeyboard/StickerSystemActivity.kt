@@ -355,7 +355,18 @@ class StickerSystemActivity : AppCompatActivity() {
                 AppLang.t("پک «${r.pack.title}» اضافه شد (${r.pack.items.size} استیکر)", "Pack “${r.pack.title}” was added (${r.pack.items.size} stickers)") +
                     if (r.skipped > 0) AppLang.t("؛ ${r.skipped} مورد نشد", "; ${r.skipped} skipped") else ""
             )
-            is AnimEmojiImporter.Result.Fail -> toast(r.message)
+            is AnimEmojiImporter.Result.Fail -> {
+                // پیام خطا (با علت دقیق) در پنجره می‌آید تا مثل Toast زود ناپدید نشود؛ با «کپی» می‌شود برای پشتیبانی فرستاد
+                AlertDialog.Builder(this)
+                    .setTitle(AppLang.t("افزودن پک ناموفق بود", "Adding the pack failed"))
+                    .setMessage(r.message)
+                    .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                    .setNeutralButton(AppLang.t("کپی خطا", "Copy the error")) { _, _ ->
+                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("error", r.message))
+                    }
+                    .showStyled(MenuTarget.FONT_MANAGER)
+            }
         }
         render()
     }

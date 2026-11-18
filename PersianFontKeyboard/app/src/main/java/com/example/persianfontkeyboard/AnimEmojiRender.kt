@@ -42,10 +42,13 @@ import java.util.zip.GZIPInputStream
 object AnimEmojiRender {
 
     private const val DECODE = 160
+    /** استیکرها بزرگ‌تر از ایموجی رسم می‌شوند، پس تصویر ثابتشان هم با کیفیت بالاتر ساخته می‌شود. */
+    private const val DECODE_STICKER = 288
+    private fun px(pack: AnimEmojiStore.Pack) = if (pack.kind == AnimEmojiStore.KIND_STICKER) DECODE_STICKER else DECODE
     private val exec = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
     private val comps = LruCache<String, LottieComposition>(48)
-    private val bitmaps = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    private val bitmaps = object : LruCache<String, Bitmap>(14 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val active: MutableSet<AnimEmojiDrawable> = Collections.newSetFromMap(WeakHashMap<AnimEmojiDrawable, Boolean>())
@@ -97,10 +100,11 @@ object AnimEmojiRender {
         comps.get(k)?.let { return it }
         return try {
             val f = AnimEmojiStore.fileOf(c, pack, item)
-            // سقف حجم بعد از بازکردن gzip (جلوگیری از «بمب فشرده») و سقف مدت انیمیشن (جلوگیری از ایموجی سنگین)
-            val raw = if (item.fmt == "tgs") GZIPInputStream(f.inputStream()).use { AnimEmojiImporter.readLimited(it, AnimEmojiImporter.MAX_LOTTIE_JSON) }
-            else f.inputStream().use { AnimEmojiImporter.readLimited(it, AnimEmojiImporter.MAX_LOTTIE_JSON) }
-            val comp = LottieCompositionFactory.fromJsonStringSync(String(raw, Charsets.UTF_8), k).value
+            // جریانی (Streaming) خوانده می‌شود تا استیکرهای بزرگ تلگرام یک رشتهٔ چندده‌مگابایتی در حافظه نسازند؛
+            // سقف حجمِ بعد از بازکردن gzip هنوز هست (جلوگیری از «بمب فشرده») و سقف مدت انیمیشن (جلوگیری از ایموجی سنگین).
+            val comp = AnimEmojiImporter.openLottie(f, item.fmt == "tgs").use { ins ->
+                LottieCompositionFactory.fromJsonInputStreamSync(ins, k).value
+            }
             if (comp != null && comp.duration > 15_000f) return null
             if (comp != null) comps.put(k, comp)
             comp
@@ -118,12 +122,12 @@ object AnimEmojiRender {
                     val d = LottieDrawable()
                     d.setComposition(comp)
                     d.setProgress(0f)
-                    val b = Bitmap.createBitmap(DECODE, DECODE, Bitmap.Config.ARGB_8888)
-                    d.setBounds(0, 0, DECODE, DECODE)
+                    val b = Bitmap.createBitmap(px(pack), px(pack), Bitmap.Config.ARGB_8888)
+                    d.setBounds(0, 0, px(pack), px(pack))
                     d.draw(Canvas(b))
                     b
                 }
-            } else decodeBitmap(AnimEmojiStore.fileOf(c, pack, item))
+            } else decodeBitmap(AnimEmojiStore.fileOf(c, pack, item), px(pack))
         } catch (_: Throwable) {
             null
         }
@@ -148,13 +152,13 @@ object AnimEmojiRender {
         } catch (_: Throwable) { null }
     }
 
-    private fun decodeBitmap(f: File): Bitmap? {
+    private fun decodeBitmap(f: File, target: Int = DECODE): Bitmap? {
         if (Build.VERSION.SDK_INT >= 28) {
             return try {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) { dec, info, _ ->
                     val m = maxOf(info.size.width, info.size.height)
-                    if (m > DECODE) {
-                        val k = DECODE.toFloat() / m
+                    if (m > target) {
+                        val k = target.toFloat() / m
                         dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
                     }
                     dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -166,7 +170,7 @@ object AnimEmojiRender {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.absolutePath, o)
         var s = 1
-        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= DECODE) s *= 2
+        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= target) s *= 2
         return BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = s })
     }
 
@@ -186,8 +190,8 @@ object AnimEmojiRender {
                 else -> if (Build.VERSION.SDK_INT >= 28) {
                     val d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(AnimEmojiStore.fileOf(c, pack, item))) { dec, info, _ ->
                         val m = maxOf(info.size.width, info.size.height)
-                        if (m > DECODE) {
-                            val k = DECODE.toFloat() / m
+                        if (m > px(pack)) {
+                            val k = px(pack).toFloat() / m
                             dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
                         }
                     }
@@ -204,17 +208,22 @@ object AnimEmojiRender {
 
     // ------------------------------------------------------------------ دانلود خودکار پک دیده‌شده
 
-    fun fetchMissing(c: Context, packId: String) {
+    /**
+     * پکی که در پیام دیگران دیده شده ولی در گوشی نیست را (اگر اجازه باشد) می‌گیرد.
+     * [sticker] = true: پک استیکر است (مخزن ایموجی بررسی نمی‌شود و به‌عنوان استیکر نصب می‌شود).
+     */
+    fun fetchMissing(c: Context, packId: String, sticker: Boolean = false) {
         val app = c.applicationContext
         if (!AnimEmojiStore.autoFetch(app) || packId.startsWith("local_")) return
         synchronized(attempted) { if (!attempted.add(packId)) return }          // در همین اجرا فقط یک‌بار
         if (!AnimEmojiStore.tryMarkFetchAttempt(app, packId)) return              // و بین اجراها با cooldown ۶ ساعته
+        val kind = if (sticker) AnimEmojiStore.KIND_STICKER else AnimEmojiStore.KIND_EMOJI
         fetchQueue.execute {
             try {
-                // اول مخزن پک‌ها (بدون توکن)، بعد تلگرام (توکن شخصی یا سرور)
-                if (!AnimEmojiRepo.installById(app, packId)) {
-                    val viaServer = AnimEmojiServer.enabled(app) && AnimEmojiServer.install(app, packId) { _, _ -> } is AnimEmojiImporter.Result.Ok
-                    if (!viaServer && AnimEmojiStore.canFetchFromTelegram(app)) AnimEmojiImporter.importTelegram(app, packId) { _, _ -> }
+                // اول مخزن پک‌ها (فقط ایموجی، بدون توکن)، بعد تلگرام (توکن شخصی یا سرور)
+                if (sticker || !AnimEmojiRepo.installById(app, packId)) {
+                    val viaServer = AnimEmojiServer.enabled(app) && AnimEmojiServer.install(app, packId, kind) { _, _ -> } is AnimEmojiImporter.Result.Ok
+                    if (!viaServer && AnimEmojiStore.canFetchFromTelegram(app)) AnimEmojiImporter.importTelegram(app, packId, kind) { _, _ -> }
                 }
             } catch (_: Throwable) { }
         }
@@ -330,10 +339,15 @@ class AnimEmojiDrawable(
     override fun unscheduleDrawable(who: Drawable, what: Runnable) { unscheduleSelf(what) }
 }
 
-/** جایگزین بازهٔ یک ایموجی سفارشی داخل متن. اندازه = اندازهٔ متن × درصد تنظیمات. */
-class AnimEmojiSpan(val drawable: AnimEmojiDrawable, private val scale: Float) : ReplacementSpan() {
+/**
+ * جایگزین بازهٔ یک ایموجی/استیکر سفارشی داخل متن.
+ * ایموجی: اندازه = اندازهٔ متن × درصد تنظیمات. استیکر ([sticker] = true): اندازهٔ ثابت و بزرگ (۹۶dp).
+ */
+class AnimEmojiSpan(val drawable: AnimEmojiDrawable, private val scale: Float, private val sticker: Boolean = false) : ReplacementSpan() {
 
-    private fun sizeFor(p: Paint) = (p.textSize * scale).toInt().coerceAtLeast(8)
+    private fun sizeFor(p: Paint): Int =
+        if (sticker) (STICKER_DP * android.content.res.Resources.getSystem().displayMetrics.density).toInt()
+        else (p.textSize * scale).toInt().coerceAtLeast(8)
 
     override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         val s = sizeFor(paint)
@@ -360,4 +374,6 @@ class AnimEmojiSpan(val drawable: AnimEmojiDrawable, private val scale: Float) :
         drawable.draw(canvas)
         canvas.restore()
     }
+
+    companion object { const val STICKER_DP = 96 }
 }

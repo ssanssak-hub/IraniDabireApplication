@@ -179,6 +179,7 @@ class WordCommentsActivity : BaseDictActivity() {
 
         // کیبورد اپلیکیشن (اطلاعات خط بالای آن) یا کیبورد گوشی برای کادر نظر
         kb = AppKeyboardAttach(this, root, listOf(box))
+        kb.stickerSender = { submit() }       // لمس استیکر در پنل ایموجی = ارسال فوری به‌عنوان نظر
         composer.addView(kb.selector(), lp(4))
 
         listBox.addView(label(AppLang.t("در حال دریافت نظرها…", "Receiving comments…"), 12f, secondary = true))
