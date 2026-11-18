@@ -531,7 +531,7 @@ object PrintStore {
 
     fun presetJson(ctx: Context, kind: PrintKind, name: String): String? {
         val o = presetsObj(ctx, kind)
-        return if (o.has(name)) o.optString(name, null) else null
+        return if (o.has(name)) o.optString(name) else null
     }
 
     fun deletePreset(ctx: Context, kind: PrintKind, name: String) {
