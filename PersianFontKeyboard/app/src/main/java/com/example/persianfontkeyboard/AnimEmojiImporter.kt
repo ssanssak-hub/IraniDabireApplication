@@ -364,7 +364,8 @@ object AnimEmojiImporter {
         if (kind == "webm" || kind == "mp4") {
             val px = if (kindOfPack == AnimEmojiStore.KIND_STICKER) 320 else 192
             data = convertVideo(dir, index, bytes, kind, px) ?: return fail(
-                AppLang.t("تبدیل ویدیو (WEBM) به WebP متحرک با FFmpeg ناموفق بود یا FFmpeg در این نسخه نصب نیست", "Converting the video (WEBM) to animated WebP with FFmpeg failed, or FFmpeg isn't installed in this build")
+                AppLang.t("تبدیل ویدیو (WEBM) به WebP متحرک با FFmpeg ناموفق بود", "Converting the video (WEBM) to animated WebP with FFmpeg failed") +
+                    (convertNote.get()?.let { " ($it)" } ?: "")
             )
             kind = "webp"
             animated = true
@@ -374,18 +375,69 @@ object AnimEmojiImporter {
         return AnimEmojiStore.Item(index, fname, kind, animated, emoji.ifBlank { "🙂" })
     }
 
-    /** WEBM/MP4 (دارای آلفا) ← WebP متحرکِ شفاف با FFmpeg. در شکست null. */
+    /** علت دقیق آخرین شکست تبدیل ویدیو (برای نمایش در پیام خطا). */
+    private val convertNote = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+    private fun isWebp(b: ByteArray) =
+        b.size > 64 && String(b, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(b, 8, 4, Charsets.ISO_8859_1) == "WEBP"
+
+    /**
+     * WEBM/MP4 (دارای آلفا) ← WebP متحرکِ شفاف با FFmpeg. در شکست null (و علت در [convertNote]).
+     *
+     * چند دستور پشت‌سرهم امتحان می‌شود (از بهترین به سازگارترین)، چون یک دستور ممکن است روی
+     * ساخت FFmpegِ همراه برنامه جواب ندهد:
+     *  ۱) رمزگشای libvpx-vp9 (برای آلفای شفاف WEBM) + رمزگذار متحرک libwebp_anim/libwebp
+     *  ۲) همان ولی بدون گزینه‌های اضافهٔ رمزگذار و با رمزگذار پیش‌فرض (مثل خروجی‌گیری موفق «طراحی آزاد»)
+     *  ۳) رمزگشای پیش‌فرض (بدون آلفا، پس‌زمینهٔ شفاف از دست می‌رود) – آخرین چاره تا استیکر اضافه شود
+     */
     private fun convertVideo(dir: File, index: Int, bytes: ByteArray, kind: String, px: Int = 192): ByteArray? {
+        convertNote.set(null)
         val src = File(dir, "src_$index.$kind")
         val out = File(dir, "conv_$index.webp")
         return try {
             src.writeBytes(bytes)
-            val vp9 = if (kind == "webm") "-c:v libvpx-vp9 " else ""
-            val cmd = "-y ${vp9}-i \"${src.absolutePath}\" -an -vf \"fps=30,scale=$px:$px:force_original_aspect_ratio=decrease,format=yuva420p\" " +
-                "-c:v libwebp -lossless 0 -q:v 70 -compression_level 4 -loop 0 \"${out.absolutePath}\""
-            val s = FFmpegKit.execute(cmd)
-            if (ReturnCode.isSuccess(s.returnCode) && out.length() > 64) out.readBytes() else null
-        } catch (_: Throwable) {
+            val caps = FfmpegSupport.caps()
+            if (!caps.ok) {
+                convertNote.set(AppLang.t("FFmpeg روی این گوشی بارگذاری نشد: ", "FFmpeg couldn't be loaded on this phone: ") + caps.problem)
+                return null
+            }
+            val inp = "\"${src.absolutePath}\""
+            val o = "\"${out.absolutePath}\""
+            val base = "fps=30,scale=$px:$px:force_original_aspect_ratio=decrease"
+            val alphaDec = if (kind == "webm" && caps.vp9Decoder) "-c:v libvpx-vp9 " else ""
+            val animEnc = when {
+                caps.webpAnimEncoder -> "-c:v libwebp_anim "
+                caps.webpEncoder -> "-c:v libwebp "
+                else -> ""
+            }
+            val attempts = ArrayList<String>()
+            attempts.add("-y ${alphaDec}-i $inp -an -vf \"$base,format=yuva420p\" ${animEnc}-lossless 0 -q:v 70 -compression_level 4 -loop 0 $o")
+            attempts.add("-y ${alphaDec}-i $inp -an -vf \"$base,format=yuva420p\" -q:v 60 -loop 0 $o")
+            attempts.add("-y -i $inp -an -vf \"$base\" -q:v 60 -loop 0 $o")
+
+            var lastLog = ""
+            synchronized(FfmpegSupport.lock) {
+                for (cmd in attempts) {
+                    out.delete()
+                    val s = try {
+                        FFmpegKit.execute(cmd)
+                    } catch (t: Throwable) {
+                        lastLog = t.javaClass.simpleName + ": " + (t.message ?: "").take(120)
+                        continue
+                    }
+                    if (ReturnCode.isSuccess(s.returnCode) && out.length() > 64) {
+                        val data = out.readBytes()
+                        if (isWebp(data)) return data
+                        lastLog = AppLang.t("خروجی WebP معتبر نبود", "The output wasn't a valid WebP")
+                    } else {
+                        lastLog = FfmpegSupport.logTail(s)
+                    }
+                }
+            }
+            convertNote.set(caps.summary() + (if (lastLog.isNotBlank()) " — $lastLog" else ""))
+            null
+        } catch (t: Throwable) {
+            convertNote.set(t.javaClass.simpleName + ": " + (t.message ?: "").take(120))
             null
         } finally {
             src.delete(); out.delete()

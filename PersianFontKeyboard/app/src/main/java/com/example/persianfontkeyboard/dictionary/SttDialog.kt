@@ -295,11 +295,21 @@ class SttDialog(private val act: ComponentActivity) {
                 sb.append("\n").append(badge(c.source)).append(" ").append(pct).append("٪")
                 if (c.word == null) sb.append("  ").append(AppLang.t("(متن شنیده‌شده)", "(heard text)"))
                 if (meaning.isNotBlank()) sb.append("  ·  ").append(meaning)
-                val label: CharSequence = if (params.ownScript && c.word != null) {
-                    // واژه با خط خودش (مثلاً پهلوی کتابی) باید با فونت پیش‌فرض اپلیکیشن نشان داده شود
+                // خودِ واژه (یا واژه‌های پیداشده) همیشه با «فونت پیش‌فرض اپلیکیشن» نشان داده می‌شود.
+                // قبلاً از DictFontPrefs.typeface() استفاده می‌شد که اگر تیک «استفاده از فونت پیش‌فرض گوشی»
+                // روشن بود فونت سیستم را می‌داد و نشانه‌های دبیره (مثل پهلوی کتابی روی بلوک عبری) با
+                // گلیف‌های عبری سیستم دیده می‌شد. فقط خط اول (خود واژه) فونت اپلیکیشن می‌گیرد؛
+                // درصد، منبع و معنی با فونت عادی می‌مانند.
+                val useAppFont = c.word != null || params.ownScript || SttScripts.ancient(params.scriptKey) != null
+                val label: CharSequence = if (useAppFont) {
                     android.text.SpannableString(sb.toString()).apply {
                         val end = c.text.length.coerceAtMost(length)
-                        if (end > 0) setSpan(AppFaceSpan(DictFontPrefs.typeface(act)), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (end > 0) {
+                            val face = com.example.persianfontkeyboard.AncientGlyphs.baseTypeface(act) ?: android.graphics.Typeface.DEFAULT
+                            setSpan(AppFaceSpan(face), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            // فونت‌های دبیره‌های باستانی ریزترند؛ کمی بزرگ‌تر خوانده شوند
+                            setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
                     }
                 } else sb.toString()
                 val b = btn(label, c === o.candidates.first() && o.confident) {

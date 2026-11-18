@@ -182,7 +182,10 @@ object EmojiText {
      * روی هر بازهٔ ایموجی: اگر ایموجی سفارشی (پک متحرک/ثابت) و پکش در گوشی باشد، [AnimEmojiSpan]؛
      * وگرنه ایموجی معمولی (یا ایموجی جایگزین) با فونت ایموجی.
      */
-    private fun addSpans(context: Context, sp: Spannable, runs: List<Run>, animate: Boolean) {
+    private fun addSpans(
+        context: Context, sp: Spannable, runs: List<Run>, animate: Boolean,
+        reuse: MutableMap<String, MutableList<AnimEmojiDrawable>>? = null
+    ) {
         val face = EmojiFontManager.typeface(context)
         val scale = AnimEmojiStore.sizePercent(context) / 100f
         val wantAnim = animate && AnimEmojiRender.allowAnimation(context)
@@ -190,7 +193,11 @@ object EmojiText {
             val ref = if (r.end - r.start > 2) AnimEmojiToken.decode(sp.subSequence(r.start, r.end)) else null
             if (ref != null) {
                 if (AnimEmojiStore.find(context, ref.packId, ref.index) != null) {
-                    sp.setSpan(AnimEmojiSpan(AnimEmojiDrawable(context, ref.packId, ref.index, wantAnim), scale, ref.sticker), r.start, r.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    // در کادر نوشتن، با هر حرفی که تایپ می‌شود Spanها دوباره ساخته می‌شوند؛ Drawableِ در حال پخش
+                    // دوباره به کار می‌رود تا انیمیشن از اول شروع نشود و سقف همزمانی بی‌جهت پر نشود.
+                    val reused = if (wantAnim) reuse?.get(ref.packId + ":" + ref.index)?.let { if (it.isEmpty()) null else it.removeAt(0) } else null
+                    val dr = reused ?: AnimEmojiDrawable(context, ref.packId, ref.index, wantAnim)
+                    sp.setSpan(AnimEmojiSpan(dr, scale, ref.sticker), r.start, r.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     continue
                 }
                 AnimEmojiRender.fetchMissing(context, ref.packId, ref.sticker)
@@ -219,11 +226,20 @@ object EmojiText {
     /** Spanهای ایموجی را (دوباره) روی یک Editable می‌گذارد. */
     fun applySpans(context: Context, ed: Editable) {
         for (old in ed.getSpans(0, ed.length, EmojiTypefaceSpan::class.java)) ed.removeSpan(old)
-        for (old in ed.getSpans(0, ed.length, AnimEmojiSpan::class.java)) ed.removeSpan(old)
-        if (ed.isEmpty() || ed.length > 6000 || !mayContainEmoji(ed)) return
+        // Drawableهای قبلی را برای استفادهٔ دوباره نگه می‌داریم (کلید = «پک:شماره»)
+        val pool = HashMap<String, MutableList<AnimEmojiDrawable>>()
+        for (old in ed.getSpans(0, ed.length, AnimEmojiSpan::class.java)) {
+            ed.removeSpan(old)
+            pool.getOrPut(old.drawable.packId + ":" + old.drawable.index) { ArrayList() }.add(old.drawable)
+        }
+        fun stopUnused() { for (l in pool.values) for (d in l) d.stop() }
+        if (ed.isEmpty() || ed.length > 6000 || !mayContainEmoji(ed)) { stopUnused(); return }
         val runs = segments(ed).filter { it.emoji }
-        if (runs.isEmpty()) return
-        addSpans(context, ed, runs, animate = false) // در کادر نوشتن، ایموجی سفارشی ثابت نشان داده می‌شود
+        if (runs.isEmpty()) { stopUnused(); return }
+        // قبلاً animate = false بود و ایموجی/استیکر متحرک در کادر نوشتن فقط ثابت دیده می‌شد.
+        // اکنون مثل متن‌های دیگر متحرک است (به تنظیمات «متحرک»، صرفه‌جویی باتری و سقف همزمانی احترام می‌گذارد).
+        addSpans(context, ed, runs, animate = true, reuse = pool)
+        stopUnused() // Drawableهایی که دیگر در متن نیستند (پاک‌شده‌ها) متوقف شوند
     }
 
     /**
