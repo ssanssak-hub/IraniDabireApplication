@@ -28,9 +28,9 @@
 <!-- ────────────────────────── از اینجا به پایین را پر کنید ────────────────────────── -->
 ### تغییرات در نسخه جدید اپلیکیشن 
 ### ✨ ویژگی‌های جدید
-- ✨ افزوه شدن دانلود ، ساخت و ارسال ایموجی متحرک در تالار عمومی و نظرات و ویرایشگر اصلی اپلیکیشن  همچنین ارسال به برنامه‌های دیگر: ایموجی‌های TGS و Lottie حالا به GIF متحرک و شفاف تبدیل می‌شوند (نه PNG ثابت)؛ با ضربهٔ طولانی روی ایموجی می‌توانید آن را کپی کنید و در چت «چسباندن» بزنید، یا مستقیم به تلگرام، واتساپ، بله، ایتا و روبیکا بفرستید
-- 🎙️ افزوده شدن آیکون «موتور تبدیل صدا به متن» و «موتور گفتار» به بالای صفحهٔ اصلی، کیبورد اپلیکیشن و صفحهٔ تبدیل دبیره (خواندن متن و نوشتن با صدا)؛ و تنظیم تازهٔ «نوشتن واژه با خط خودش» در موتور صدا به متن
-- 🎤 افزوده شدن «موتور تبدیل صدا به متن» به فرهنگ واژگان: واژه را بگویید تا متنش (به زبان و خط دلخواه) نوشته شود؛ با صدای واژه‌های دیکشنری، مدل Whisper/Vosk، تلفظ ماشینی موتور گفتار و هوش مصنوعی. دکمهٔ میکروفون در جستجو، افزودن واژه، جزئیات واژه (سنجش تلفظ) و تمرین هم اضافه شد
+- ✨ افزوه شدن دانلود ، ساخت و ارسال ایموجی متحرک در تالار عمومی و نظرات و ویرایشگر اصلی اپلیکیشن  همچنین ارسال به برنامه‌های دیگر
+- 🎙️ افزوده شدن آیکون «موتور تبدیل صدا به متن» و «موتور گفتار» به بالای صفحهٔ اصلی، کیبورد اپلیکیشن و صفحهٔ تبدیل دبیره 
+- 🎤 افزوده شدن «موتور تبدیل صدا به متن» به فرهنگ واژگان
 - 🎲 افزوده شدن بازی واژگان و ده ها امکانات دیگر 
 - 📋 افزودن شدن امکان اضافه کردن دست خط ویژه خودتان برای هر واژه
 - 🗃️ افزودن شدن قابلیت دانلود و ارسال استیکر ثابت و متحرک 
@@ -54,13 +54,14 @@
 - ✅ بهبود در ساختار اپلیکیشن و UX و فونت پیشفرض اپلیکیشن
 - 🏆 بهبود در حالت minimize کتابخانه و امکان بزرگ نمایی کردن
 - 👾 امکان اضافه شدن اضافه کردن واکنش یا ریکت متحرک و ثابت به پیام ها
-- 🖨️ بهبود در کارکرد چاپ سه بعدی 
+- 🖨️ بهبود در کارکرد چاپ سه بعدی
+- 🔐 افزوده شدن سیستم امنیتی یا قفل بیومتریک برای قفل کردن اپلیکشین 
 
 ## 🇬🇧 English
 ### ✨ New features
-- ✨ Added downloading, creating, and sending animated emoji in the public forum, comments, and the app’s main editor, as well as sending to other apps: TGS and Lottie emoji are now converted to transparent animated GIFs (not still PNGs); long-press an emoji to copy it and paste it into a chat, or send it directly to Telegram, WhatsApp, Bale, Eitaa and Rubika
-- 🎙️ Added the “Speech to text” and “Speech engine” icons to the top of the main screen, the app keyboard and the script converter (read the text aloud and write by voice); and a new “Write the word in its own script” option in the speech-to-text engine
-- 🎤 Added the “Speech to text” engine to the dictionary: say the word so its text is written (in the desired language and script); using dictionary word audio, the Whisper/Vosk model, speech-engine machine pronunciation and AI. A microphone button was also added in search, add word, word details (pronunciation assessment) and practice
+- ✨ Added downloading, creating, and sending animated emoji in the public forum, comments, and the app’s main editor, as well as sending to other apps
+- 🎙️ Added the “Speech to text” and “Speech engine” icons to the top of the main screen, the app keyboard and the script converter 
+- 🎤 Added the “Speech to text” engine to the dictionary
 - 🎲 Added a word game and dozens of other features
 - 📋 You can now add your own handwriting for every word
 - 🗃️ Added the ability to download and send static and animated stickers
@@ -73,9 +74,10 @@
 - 🕹️ AI chat
 - 🤖 Online translation and matching text with augmented reality
 - 🖨️ 3D and 2D printing
-- 🔦 Added “Laser cutting and engraving” (next to 3D printing in the printing system) with G-code output for diode lasers, CO2 and CNC: photo, SVG, DXF, Persian and English text, shapes, barcodes and QR, layered cutting of a 3D model, material test, toolpath preview, holding tabs, kerf compensation and direct sending over Wi-Fi
+- 🔦 Added “Laser cutting and engraving” (next to 3D printing in the printing system) with G-code output for diode lasers, 
 - 🗃️ Upload and download learning audio files to and from the app repository for ancient languages and scripts
 - 📠 Added text-to-QR-code conversion and vice versa
+- 🔐 Added biometrics system for locking application 
 ### 🐛 Bug fixes
 - 🛠 Fixed a build error and starring words in Common Words (it is also included in backups)
 - 🔄 Fixed several bugs in letter mismatches and joins in Ham-Dabireh / Book Pahlavi script
