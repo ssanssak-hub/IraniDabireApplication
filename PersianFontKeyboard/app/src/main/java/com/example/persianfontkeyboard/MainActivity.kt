@@ -1123,6 +1123,14 @@ class MainActivity : AppCompatActivity() {
                         )
                     )
 
+                R.id.nav_security ->
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.security.SecurityActivity::class.java
+                        )
+                    )
+
                 R.id.nav_audio_studio ->
                     startActivity(Intent(this, AudioStudioActivity::class.java))
 

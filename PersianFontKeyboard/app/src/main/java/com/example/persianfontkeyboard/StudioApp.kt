@@ -27,6 +27,8 @@ class StudioApp : Application() {
         if (isLangRestartProcess()) return
         // زبان اپلیکیشن (فارسی/English) باید پیش از هر چیز دیگری اعمال شود
         AppLang.init(this)
+        // سامانه امنیتی (قفل برنامه): پیش‌فرض غیرفعال؛ فقط وقتی کاربر روشن کند اثر دارد
+        com.example.persianfontkeyboard.security.AppLock.install(this)
         StudioPlayback.install(this)
         // تور آموزشی اولیه (فایلش همراه برنامه است و بدون دانلود کار می‌کند)
         com.example.persianfontkeyboard.onboarding.OnboardingTour.install(this)

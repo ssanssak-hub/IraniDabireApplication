@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_security_system">Security system</string>
+    <string name="label_security_activity">Security system</string>
+</resources>

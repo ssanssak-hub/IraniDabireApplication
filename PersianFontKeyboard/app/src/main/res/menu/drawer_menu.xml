@@ -31,6 +31,10 @@
             android:icon="@android:drawable/ic_menu_directions"
             android:title="@string/menu_onboarding" />
 
+        <item android:id="@+id/nav_security"
+            android:icon="@android:drawable/ic_lock_lock"
+            android:title="@string/menu_security_system" />
+
         <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="@string/menu_audio_studio" />
 
         <item android:id="@+id/nav_write_on_image"

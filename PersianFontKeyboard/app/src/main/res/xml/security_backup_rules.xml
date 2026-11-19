@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- رمز و تنظیمات قفل برنامه در پشتیبان‌گیری خودکار گوگل نمی‌آید. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="app_security_prefs.xml" />
+</full-backup-content>
