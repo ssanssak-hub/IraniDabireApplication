@@ -1299,6 +1299,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_daily_word ->
                     startActivity(Intent(this, DailyWordActivity::class.java))
 
+                R.id.nav_home_widget ->
+                    startActivity(Intent(this, HomeWidgetsActivity::class.java))
+
                 R.id.nav_quiz ->
                     startActivity(Intent(this, QuizActivity::class.java))
 

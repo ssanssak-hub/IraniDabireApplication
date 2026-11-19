@@ -46,6 +46,7 @@
 - 🖨️ امکان چاپ سه بعدی و دو بعدی
 - 🔦 افزوده شدن «برش و حکاکی لیزری» (کنار چاپ سه‌بعدی در سامانه چاپگری) با خروجی G-code برای لیزر دیود، CO2 و CNC: عکس، SVG، DXF، متن فارسی و انگلیسی، شکل، بارکد و QR، برش لایه‌ای مدل سه‌بعدی، تست متریال، پیش‌نمایش مسیر، پل نگهدارنده، جبران کرف و ارسال مستقیم از راه Wi-Fi
 - 🗃️ افزودن شدن قابلیت آپلود و دانلود آهنگ فایل یادگیری از و به مخزن اپلیکیشن برای زبان ها و دبیره های باستانی 
+- 🧩 افزوده شدن آیتم «ویجت صفحه اصلی» به منوی اصلی: افزودن مستقیم ویجت‌های «واژهٔ روز دبیره»، «واژهٔ روز فرهنگ واژگان» و ویجت تازهٔ «دسترسی سریع» به صفحهٔ خانهٔ گوشی، با تنظیم تم (کاغذی، تیره، فیروزه‌ای، شیشه‌ای، خودکار)، اندازهٔ نوشته، نمایش نگارش ایرانی، دکمهٔ تلفظ و معنی و انتخاب منبع واژه
 ### 🐛 باگ
 - 🛠 رفع خطای بیلد و ستاره‌دار کردن واژه‌ها در واژگان کاربردی (ذخیره در پشتیبان هم می‌آید)
 - 🔄 رفع چندین باگ در ناهمسانی حروف و اتصالات حروف در هام دبیره یا خط پهلوی کتابی
@@ -78,6 +79,7 @@
 - 🗃️ Upload and download learning audio files to and from the app repository for ancient languages and scripts
 - 📠 Added text-to-QR-code conversion and vice versa
 - 🔐 Added biometrics system for locking application 
+- 🧩 Added the “Home screen widget” item to the main menu: add the “Script word of the day” and “Dictionary word of the day” widgets and the new “Quick access” widget straight to your home screen, with theme (Paper, Dark, Teal, Glass, Auto), text size, Iranian-script writing, pronunciation button and meaning options, and a choice of word source
 ### 🐛 Bug fixes
 - 🛠 Fixed a build error and starring words in Common Words (it is also included in backups)
 - 🔄 Fixed several bugs in letter mismatches and joins in Ham-Dabireh / Book Pahlavi script

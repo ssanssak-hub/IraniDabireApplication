@@ -312,25 +312,36 @@ class DailyWordWidget : AppWidgetProvider() {
             try {
                 val word = DailyWord.today()
                 val views = RemoteViews(context.packageName, R.layout.widget_daily_word)
+                // ظاهر و گزینه‌ها از «ویجت صفحه اصلی» (منوی اصلی) می‌آید
+                val pal = HomeWidgetSettings.palette(context, HomeWidgetKind.DAILY)
+                val scale = HomeWidgetSettings.textSize(context).scale
+                views.setInt(R.id.widgetRoot, "setBackgroundResource", pal.bgRes)
                 // متن‌های ثابت ویجت را از زبان برنامه می‌گیریم (نه زبان سیستم گوشی)
                 views.setContentDescription(R.id.widgetGlyph, AppLang.t("واژهٔ روز", "Word of the day"))
                 views.setContentDescription(R.id.widgetIranian, AppLang.t("نگارش با دبیرهٔ ایرانی", "Write with Iranian script"))
                 views.setContentDescription(R.id.widgetSpeak, AppLang.t("پخش تلفظ", "Play pronunciation"))
                 val bitmap = DailyWord.renderBitmap(
-                    context, word.converted(), word.script.rtl, 480, 190, Color.parseColor("#2B2B2B")
+                    context, word.converted(), word.script.rtl, 480, 190, pal.glyph
                 )
                 views.setImageViewBitmap(R.id.widgetGlyph, bitmap)
                 views.setTextViewText(R.id.widgetLatin, word.latin)
                 views.setTextViewText(R.id.widgetMeaning, "${word.localMeaning}  ·  ${word.script.title}")
+                views.setTextColor(R.id.widgetLatin, pal.primary)
+                views.setTextColor(R.id.widgetMeaning, pal.secondary)
+                views.setTextViewTextSize(R.id.widgetLatin, android.util.TypedValue.COMPLEX_UNIT_SP, 15f * scale)
+                views.setTextViewTextSize(R.id.widgetMeaning, android.util.TypedValue.COMPLEX_UNIT_SP, 12f * scale)
+                val showMeaning = HomeWidgetSettings.showMeaning(context)
+                views.setViewVisibility(R.id.widgetLatin, if (showMeaning) android.view.View.VISIBLE else android.view.View.GONE)
+                views.setViewVisibility(R.id.widgetMeaning, if (showMeaning) android.view.View.VISIBLE else android.view.View.GONE)
 
                 // نگارش دبیرهٔ ایرانی (اگر در دیکشنری‌ها برای این واژه ثبت شده باشد)؛ با فونت پیش‌فرض برنامه
                 val entity = try { DailyWordExtras.load(context, word) } catch (e: Exception) { null }
                 val iranian = DailyWordExtras.iranianOf(entity)
-                if (iranian.isNotBlank()) {
+                if (iranian.isNotBlank() && HomeWidgetSettings.showIranian(context)) {
                     views.setImageViewBitmap(
                         R.id.widgetIranian,
                         DailyWord.renderBitmap(
-                            context, iranian, false, 480, 80, Color.parseColor("#2B2B2B"),
+                            context, iranian, false, 480, 80, pal.glyph,
                             direction = TextDirectionHeuristics.FIRSTSTRONG_LTR
                         )
                     )
@@ -342,6 +353,10 @@ class DailyWordWidget : AppWidgetProvider() {
                 // دکمهٔ تلفظ: 🔊 = صدای واقعی، 🔈 = تلفظ ماشینی
                 val real = entity != null && (entity.audioPath.isNotBlank() || entity.audioUrl.startsWith("https://"))
                 views.setTextViewText(R.id.widgetSpeak, if (real) "🔊" else "🔈")
+                views.setViewVisibility(
+                    R.id.widgetSpeak,
+                    if (HomeWidgetSettings.showSpeak(context)) android.view.View.VISIBLE else android.view.View.GONE
+                )
                 views.setOnClickPendingIntent(
                     R.id.widgetSpeak,
                     PendingIntent.getBroadcast(

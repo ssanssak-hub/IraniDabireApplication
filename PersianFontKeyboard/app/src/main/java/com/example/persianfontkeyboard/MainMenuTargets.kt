@@ -42,6 +42,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     ALPHABET_TABLE("alphabet_table", AppLang.t("جدول آموزشی دبیره‌ها", "Script learning table"), GROUP_TOOLS),
     COMPARE_SCRIPTS("compare_scripts", AppLang.t("مقایسهٔ دبیره‌ها", "Compare scripts"), GROUP_TOOLS),
     DAILY_WORD("daily_word", AppLang.t("واژهٔ روز", "Word of the day"), GROUP_TOOLS),
+    HOME_WIDGET("home_widget", AppLang.t("ویجت صفحه اصلی", "Home screen widget"), GROUP_TOOLS),
     QUIZ("quiz", AppLang.t("کوییز و تمرین دبیره‌ها", "Quiz and script practice"), GROUP_TOOLS),
     REVIEW_CARDS("review_cards", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), GROUP_TOOLS),
     WORD_GAME("word_game", AppLang.t("بازی واژگان", "Word game"), GROUP_TOOLS),
@@ -75,7 +76,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
          */
         val SCREEN_LEVEL: Set<MenuTarget> by lazy {
             setOf(
-                SCRIPT_CONVERTER, QR_CODE, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, QUIZ, REVIEW_CARDS, WORD_GAME,
+                SCRIPT_CONVERTER, QR_CODE, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, HOME_WIDGET, QUIZ, REVIEW_CARDS, WORD_GAME,
                 PRINT_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, SECURITY, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
                 SUBTITLE_CREATE, FONT_MANAGER
             )

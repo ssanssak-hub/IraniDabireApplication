@@ -20,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.HomeWidgetKind
+import com.example.persianfontkeyboard.HomeWidgetSettings
 
 /**
  * ویجت «واژهٔ روز» از فرهنگ واژگان: هر روز یک واژه از علاقه‌مندی‌ها (اگر داشته باشید) یا همهٔ دیکشنری‌ها.
@@ -57,7 +59,9 @@ class DictionaryWordWidget : AppWidgetProvider() {
                 val repo = DictionaryRepository.get(context)
                 repo.ensureSeeded()
                 val favs = repo.favoriteIds()
-                var pool = if (favs.isNotEmpty()) repo.search("", "", "", "", 2000, 0, favOnly = true) else emptyList()
+                // منبع واژه از «ویجت صفحه اصلی» (اول علاقه‌مندی‌ها / همهٔ واژه‌ها)
+                val favFirst = HomeWidgetSettings.dictSource(context) == HomeWidgetSettings.DictSource.FAVORITES_FIRST
+                var pool = if (favFirst && favs.isNotEmpty()) repo.search("", "", "", "", 2000, 0, favOnly = true) else emptyList()
                 if (pool.isEmpty()) pool = repo.search("", "", "", "", 2000, 0).filter { it.farsi.isNotBlank() }
                 val day = System.currentTimeMillis() / (24L * 60 * 60 * 1000)
                 val word = if (pool.isEmpty()) null else pool[(day % pool.size).toInt()]
@@ -71,6 +75,17 @@ class DictionaryWordWidget : AppWidgetProvider() {
 
     private fun build(c: Context, widgetId: Int, w: WordEntity?, fonts: Map<String, String>): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_dictionary_word)
+        // ظاهر و گزینه‌ها از «ویجت صفحه اصلی» (منوی اصلی) می‌آید
+        val pal = HomeWidgetSettings.palette(c, HomeWidgetKind.DICTIONARY)
+        val scale = HomeWidgetSettings.textSize(c).scale
+        val showMeaning = HomeWidgetSettings.showMeaning(c)
+        v.setInt(R.id.widget_root, "setBackgroundResource", pal.bgRes)
+        v.setTextColor(R.id.widget_title, pal.secondary)
+        v.setTextColor(R.id.widget_farsi, pal.primary)
+        v.setTextColor(R.id.widget_phonetic, pal.secondary)
+        v.setTextViewTextSize(R.id.widget_title, android.util.TypedValue.COMPLEX_UNIT_SP, 11f * scale)
+        v.setTextViewTextSize(R.id.widget_farsi, android.util.TypedValue.COMPLEX_UNIT_SP, 16f * scale)
+        v.setTextViewTextSize(R.id.widget_phonetic, android.util.TypedValue.COMPLEX_UNIT_SP, 12f * scale)
         // متن‌های ثابت ویجت را از زبان برنامه می‌گیریم (نه زبان سیستم گوشی)
         v.setTextViewText(R.id.widget_title, AppLang.t("واژهٔ روز · فرهنگ واژگان", "Word of the day · Dictionary"))
         v.setContentDescription(R.id.widget_term, AppLang.t("واژه", "Word"))
@@ -92,13 +107,15 @@ class DictionaryWordWidget : AppWidgetProvider() {
         }
         val base = AncientGlyphs.baseTypeface(c) ?: Typeface.DEFAULT
         val tf = FontResolver.forWord(c, w, fonts[w.dictionaryId], base)
-        v.setImageViewBitmap(R.id.widget_term, termBitmap(w.term, tf, WordFormat.isRtl(w)))
+        v.setImageViewBitmap(R.id.widget_term, termBitmap(w.term, tf, WordFormat.isRtl(w), pal.glyph))
         v.setTextViewText(R.id.widget_farsi, w.farsi.ifBlank { w.english })
         v.setTextViewText(R.id.widget_phonetic, w.phonetic)
+        v.setViewVisibility(R.id.widget_farsi, if (showMeaning) android.view.View.VISIBLE else android.view.View.GONE)
+        v.setViewVisibility(R.id.widget_phonetic, if (showMeaning) android.view.View.VISIBLE else android.view.View.GONE)
 
         // نگارش دبیرهٔ ایرانی: همیشه با فونت پیش‌فرض برنامه (به‌صورت تصویر)
-        if (w.showIranian && w.iranianWriting.isNotBlank()) {
-            v.setImageViewBitmap(R.id.widget_iranian, iranianBitmap(w.iranianWriting, base))
+        if (w.showIranian && w.iranianWriting.isNotBlank() && HomeWidgetSettings.showIranian(c)) {
+            v.setImageViewBitmap(R.id.widget_iranian, iranianBitmap(w.iranianWriting, base, pal.glyph))
             v.setViewVisibility(R.id.widget_iranian, android.view.View.VISIBLE)
         } else {
             v.setViewVisibility(R.id.widget_iranian, android.view.View.GONE)
@@ -106,7 +123,7 @@ class DictionaryWordWidget : AppWidgetProvider() {
 
         // دکمهٔ تلفظ: 🔊 صدای واقعی، 🔈 تلفظ ماشینی (اگر آوانگاری یا ترجمه دارد)
         val real = w.audioPath.isNotBlank() || w.audioUrl.startsWith("https://")
-        if (real || w.phonetic.isNotBlank() || w.farsi.isNotBlank()) {
+        if (HomeWidgetSettings.showSpeak(c) && (real || w.phonetic.isNotBlank() || w.farsi.isNotBlank())) {
             v.setViewVisibility(R.id.widget_speak, android.view.View.VISIBLE)
             v.setTextViewText(R.id.widget_speak, if (real) "🔊" else "🔈")
             v.setOnClickPendingIntent(
@@ -131,10 +148,10 @@ class DictionaryWordWidget : AppWidgetProvider() {
         return v
     }
 
-    private fun iranianBitmap(text: String, tf: Typeface): Bitmap {
+    private fun iranianBitmap(text: String, tf: Typeface, textColor: Int): Bitmap {
         val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
-            color = Color.WHITE
+            color = textColor
             textSize = 64f
         }
         val width = 900
@@ -150,10 +167,10 @@ class DictionaryWordWidget : AppWidgetProvider() {
         return bmp
     }
 
-    private fun termBitmap(text: String, tf: Typeface, rtl: Boolean): Bitmap {
+    private fun termBitmap(text: String, tf: Typeface, rtl: Boolean, textColor: Int): Bitmap {
         val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
-            color = Color.WHITE
+            color = textColor
             textSize = 120f
         }
         val width = 900

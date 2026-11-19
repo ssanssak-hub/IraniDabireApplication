@@ -611,6 +611,24 @@
             android:exported="false"
             android:label="@string/script_converter_btn_converter_daily_word" />
 
+        <!-- ویجت صفحه اصلی: افزودن و تنظیم ویجت‌ها -->
+        <activity
+            android:name=".HomeWidgetsActivity"
+            android:exported="false"
+            android:label="@string/label_home_widget_activity" />
+
+        <receiver
+            android:name=".QuickAccessWidget"
+            android:exported="false"
+            android:label="@string/label_quick_access_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_access_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".DailyWordWidget"
             android:exported="true"

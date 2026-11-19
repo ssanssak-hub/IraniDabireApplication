@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "file_id": "be5fb9d3-123d-5209-88d0-370f67cc1b7e",
-  "revision_id": "b6dbcfc1-4c30-48c5-9cba-cc21c7fe68f3",
-  "version": 3,
-  "content_hash": "5a57a8d9c82db81e7e2bc25855fa122840eee51d59e938ba734fd63aef54f1ec",
+  "revision_id": "1b9014a5-bab8-4530-843f-5a46f52a59fe",
+  "version": 4,
+  "content_hash": "da363718e11ff0086e08442f744c9bc3cb5c3ae1d5224623972b6af1e0a7dc00",
   "updated": "2026-11-19",
-  "notes": "v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
+  "notes": "v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
   "tours": [
     {
       "item": "nav_language",
@@ -126,6 +126,11 @@
       "item": "nav_daily_word",
       "icon": "📅",
       "text": "A word every day with its script form, transcription and meaning. Normal or slow pronunciation, adding to review cards, and a daily 9 AM notification you can turn on/off."
+    },
+    {
+      "item": "nav_home_widget",
+      "icon": "🧩",
+      "text": "Adds and sets up the Iranian Script widgets on your phone's home screen. There are three: “Script word of the day” (script form, Iranian-script writing, transcription, meaning and a pronunciation button), “Dictionary word of the day”, and “Quick access” (shortcuts to write, Dictionary, word of the day and text conversion). Use “Add to home screen” to place a widget directly; if your phone's launcher doesn't support that, a manual how-to is shown. Pick a theme for each widget (Paper, Dark, Teal, Glass or Auto), and in the shared settings turn the Iranian-script writing, pronunciation button and meaning on/off, change the text size, and choose where the Dictionary widget takes its word from (favorites first or all words). Changes apply to your existing widgets right away."
     },
     {
       "item": "nav_quiz",
