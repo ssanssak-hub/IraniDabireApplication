@@ -155,6 +155,7 @@
     <string name="menu_audio_studio">تنظیم آهنگ</string>
     <string name="menu_write_on_image">نوشتن روی عکس</string>
     <string name="menu_print_system">سامانه چاپگری</string>
+    <string name="menu_stylus_system">سامانه قلم نوری</string>
     <string name="menu_emoji_system">سامانه شکلک‌ها</string>
     <string name="menu_sticker_system">سامانه استیکر</string>
     <string name="menu_handwriting_word">واژه با دست‌خط</string>
@@ -190,6 +191,7 @@
     <string name="menu_share_app">اشتراک‌گذاری برنامه</string>
     <string name="menu_telegram_channel">کانال تلگرام dabireirani@</string>
     <string name="label_print_system_activity">چاپ با سامانه چاپگری</string>
+    <string name="label_stylus_activity">سامانه قلم نوری</string>
     <string name="label_scan_editor_activity">اسکن و ویرایش سند</string>
     <string name="label_image_studio_library_activity">کتابخانه استودیوی عکس</string>
     <string name="label_script_converter_activity">تبدیل به دبیره‌های باستانی</string>

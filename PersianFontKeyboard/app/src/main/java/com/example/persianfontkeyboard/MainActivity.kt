@@ -154,6 +154,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val stylusLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val text = result.data?.getStringExtra(com.example.persianfontkeyboard.stylus.StylusSystemActivity.EXTRA_RESULT_TEXT)
+                if (!text.isNullOrEmpty()) {
+                    editText.requestFocus()
+                    insertAtCursor(text)
+                }
+            }
+        }
+
     /** متن انتخاب‌شده (وگرنه همهٔ متن) ویرایشگر را به «متن به QR Code و برعکس» می‌فرستد. */
     private fun openQr(text: String) {
         qrLauncher.launch(
@@ -1166,6 +1177,14 @@ class MainActivity : AppCompatActivity() {
                             val t = editText.text?.toString().orEmpty()
                             if (t.isNotBlank()) putExtra(com.example.persianfontkeyboard.print.PrintHelper.EXTRA_TEXT, t)
                         }
+                    )
+
+                R.id.nav_stylus_system ->
+                    stylusLauncher.launch(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.stylus.StylusSystemActivity::class.java
+                        ).putExtra(com.example.persianfontkeyboard.stylus.StylusSystemActivity.EXTRA_FOR_RESULT, true)
                     )
 
                 R.id.nav_subtitle_burn ->

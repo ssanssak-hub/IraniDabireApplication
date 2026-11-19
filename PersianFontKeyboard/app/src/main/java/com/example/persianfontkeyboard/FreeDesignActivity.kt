@@ -58,6 +58,8 @@ class FreeDesignActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_PROJECT = "free_design_project_dir"
         const val EXTRA_TEXT = "free_design_text"
+        /** نشانی (Uri) تصویری که به‌عنوان پس‌زمینه باز شود؛ مثلاً از «سامانه قلم نوری». */
+        const val EXTRA_IMAGE_URI = "free_design_image_uri"
         const val EXTRA_SCRIPT = "free_design_script"
         /** حالت «دست‌خط واژه»: بوم تمیز، بدون پیش‌نویس، و آیکون ارسال دست‌خط در نوار بالا. مقدار = واژه (می‌تواند خالی باشد). */
         const val EXTRA_HANDWRITING_WORD = "free_design_handwriting_word"
@@ -330,6 +332,10 @@ class FreeDesignActivity : AppCompatActivity() {
             askRestoreDraft(applyIncoming)
         } else if (savedInstanceState == null) {
             applyIncoming()
+        }
+
+        if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_IMAGE_URI)?.let { loadBackground(Uri.parse(it)) }
         }
     }
 

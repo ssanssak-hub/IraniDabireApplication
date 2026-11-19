@@ -213,6 +213,8 @@ dependencies {
     implementation 'com.google.guava:guava:33.4.0-android'
     // مدل لاتین همراه برنامه (آفلاین)؛ دبیره‌های باستانی با موتور خودِ برنامه (InscriptionReader) خوانده می‌شوند
     implementation 'com.google.mlkit:text-recognition:16.0.1'
+    // تشخیص دست‌خط (فارسی/انگلیسی/عربی) در «سامانه قلم نوری»؛ مدل هر زبان بار اول دانلود می‌شود
+    implementation 'com.google.mlkit:digital-ink-recognition:18.1.0'
 
     testImplementation 'junit:junit:4.13.2'
 }

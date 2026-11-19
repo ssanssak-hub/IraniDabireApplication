@@ -47,6 +47,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     REVIEW_CARDS("review_cards", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), GROUP_TOOLS),
     WORD_GAME("word_game", AppLang.t("بازی واژگان", "Word game"), GROUP_TOOLS),
     PRINT_SYSTEM("print_system", AppLang.t("سامانه چاپگری", "Printing system"), GROUP_TOOLS),
+    STYLUS_SYSTEM("stylus_system", AppLang.t("سامانه قلم نوری (Stylus / S-Pen)", "Stylus system (S-Pen)"), GROUP_TOOLS),
 
     // ---- زیرنویس و عکس ----
     SUBTITLE_LOOK("subtitle_look", AppLang.t("ظاهر زیرنویس (در ایجاد زیرنویس فیلم)", "Subtitle look (in Add subtitles to video)"), GROUP_MEDIA),
@@ -77,7 +78,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
         val SCREEN_LEVEL: Set<MenuTarget> by lazy {
             setOf(
                 SCRIPT_CONVERTER, QR_CODE, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, HOME_WIDGET, QUIZ, REVIEW_CARDS, WORD_GAME,
-                PRINT_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, SECURITY, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
+                PRINT_SYSTEM, STYLUS_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, SECURITY, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
                 SUBTITLE_CREATE, FONT_MANAGER
             )
         }

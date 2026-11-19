@@ -96,6 +96,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private var lastTextFx = SubtitleEffect.NONE
 
     companion object {
+        /** نشانی (Uri) تصویری که به‌جای انتخاب از گالری مستقیم باز شود (مثلاً از «سامانه قلم نوری»). */
+        const val EXTRA_IMAGE_URI = "image_editor_image_uri"
         private const val NO_BASE = -1
         private const val STICKER_MODE = -2
         private const val STICKER_SIZE = 512
@@ -134,7 +136,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
         TextEffectCatalog.sync(this) // فهرست افکت‌ها خودکار با فهرست مرکزی هماهنگ می‌شود
         buildUi()
         syncQuickBar()
-        if (savedInstanceState == null) pickImageLauncher.launch("image/*")
+        if (savedInstanceState == null) {
+            val incoming = intent.getStringExtra(EXTRA_IMAGE_URI)
+            if (incoming != null) loadPhoto(Uri.parse(incoming)) else pickImageLauncher.launch("image/*")
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

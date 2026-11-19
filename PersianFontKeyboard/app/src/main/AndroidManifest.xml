@@ -611,6 +611,20 @@
             android:exported="false"
             android:label="@string/script_converter_btn_converter_daily_word" />
 
+        <!-- سامانه قلم نوری (Stylus / S-Pen). چرخش را خودش مدیریت می‌کند تا نقاشی از بین نرود -->
+        <!-- عکس یا اسکرین‌شاتی که از برنامهٔ دیگر «اشتراک» شود، برای حاشیه‌نویسی با قلم باز می‌شود -->
+        <activity
+            android:name=".stylus.StylusSystemActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:label="@string/label_stylus_activity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- ویجت صفحه اصلی: افزودن و تنظیم ویجت‌ها -->
         <activity
             android:name=".HomeWidgetsActivity"

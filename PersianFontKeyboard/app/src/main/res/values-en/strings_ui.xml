@@ -155,6 +155,7 @@
     <string name="menu_audio_studio">Audio studio</string>
     <string name="menu_write_on_image">Write on image</string>
     <string name="menu_print_system">Printing system</string>
+    <string name="menu_stylus_system">Stylus system (S-Pen)</string>
     <string name="menu_emoji_system">Emoji system</string>
     <string name="menu_sticker_system">Sticker system</string>
     <string name="menu_handwriting_word">Word in handwriting</string>
@@ -190,6 +191,7 @@
     <string name="menu_share_app">Share the app</string>
     <string name="menu_telegram_channel">Telegram channel @dabireirani</string>
     <string name="label_print_system_activity">Print with the printing system</string>
+    <string name="label_stylus_activity">Stylus system (S-Pen)</string>
     <string name="label_scan_editor_activity">Scan and edit document</string>
     <string name="label_image_studio_library_activity">Image studio library</string>
     <string name="label_script_converter_activity">Convert to ancient scripts</string>
