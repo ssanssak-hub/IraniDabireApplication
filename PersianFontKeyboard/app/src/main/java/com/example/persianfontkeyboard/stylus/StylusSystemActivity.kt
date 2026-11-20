@@ -86,6 +86,9 @@ class StylusSystemActivity : AppCompatActivity() {
     private var forResult = false
     private var pendingImport: Uri? = null
 
+    /** حرکات هوایی سامسونگ (Air Actions)؛ فقط وقتی کتابخانهٔ S Pen Remote در برنامه باشد کار می‌کند. */
+    private lateinit var air: StylusAirActions
+
     private val pickImage =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) importImage(uri, false)
@@ -104,6 +107,7 @@ class StylusSystemActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         s = StylusPrefs.load(this)
         pages = StylusPages(this)
+        air = StylusAirActions(this) { g -> handleAirGesture(g) }
         forResult = intent.getBooleanExtra(EXTRA_FOR_RESULT, false)
 
         val root = LinearLayout(this).apply {
@@ -160,9 +164,44 @@ class StylusSystemActivity : AppCompatActivity() {
         refreshHistoryButtons()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (s.airActions) air.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        air.stop()
+    }
+
     override fun onPause() {
         super.onPause()
         savePage()
+    }
+
+    /** انجام کاری که کاربر برای حرکت هوایی انتخاب کرده است. */
+    private fun handleAirGesture(g: AirGesture) {
+        if (!s.airActions) return
+        val action = when (g) {
+            AirGesture.CLICK -> s.airClick
+            AirGesture.LEFT -> s.airSwipeLeft
+            AirGesture.RIGHT -> s.airSwipeRight
+            AirGesture.UP -> s.airSwipeUp
+            AirGesture.DOWN -> s.airSwipeDown
+        }
+        when (action) {
+            AirAction.NONE -> return
+            AirAction.UNDO -> canvasView.undo()
+            AirAction.REDO -> canvasView.redo()
+            AirAction.NEXT_COLOR -> {
+                val i = PALETTE.indexOf(s.cfg.color)
+                val next = PALETTE[(i + 1).mod(PALETTE.size)]
+                updateCfg(rebuildTray = true) { it.copy(color = next) }
+            }
+            AirAction.SIZE_UP -> updateCfg(rebuildTray = true) { it.copy(baseSize = (it.baseSize * 1.25f + 0.5f).coerceIn(1f, 60f)) }
+            AirAction.SIZE_DOWN -> updateCfg(rebuildTray = true) { it.copy(baseSize = (it.baseSize / 1.25f - 0.5f).coerceIn(1f, 60f)) }
+        }
+        if (s.haptics) canvasView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
     }
 
     override fun onDestroy() {
@@ -414,6 +453,9 @@ class StylusSystemActivity : AppCompatActivity() {
         StylusPrefs.save(this, s)
         canvasView.settings = s
         statsView.visibility = if (s.showLiveStats) View.VISIBLE else View.GONE
+        if (::air.isInitialized) {
+            if (s.airActions) air.start() else air.stop()
+        }
         if (rebuildTray) buildTray()
     }
 
@@ -788,6 +830,30 @@ class StylusSystemActivity : AppCompatActivity() {
             update { it.copy(hoverCursor = v) }
         })
 
+        // --- حرکات هوایی سامسونگ
+        box.addView(section(AppLang.t("حرکات هوایی سامسونگ (Air Actions)", "Samsung Air Actions")))
+        box.addView(switchRow(AppLang.t("فعال بودن حرکات هوایی", "Enable Air Actions"), s.airActions) { v ->
+            update { it.copy(airActions = v) }
+        })
+        box.addView(label(airStatusText(), 11f).apply { setTextColor(color(R.attr.appSecondaryText)); setPadding(0, dp(2), 0, dp(4)) })
+        fun airTitle(a: AirAction) = when (a) {
+            AirAction.NONE -> AppLang.t("بی‌کار", "None")
+            AirAction.UNDO -> AppLang.t("برگرداندن", "Undo")
+            AirAction.REDO -> AppLang.t("جلو بردن", "Redo")
+            AirAction.NEXT_COLOR -> AppLang.t("رنگ بعدی", "Next color")
+            AirAction.SIZE_UP -> AppLang.t("قلم کلفت‌تر", "Thicker pen")
+            AirAction.SIZE_DOWN -> AppLang.t("قلم نازک‌تر", "Thinner pen")
+        }
+        fun airRow(title: String, cur: AirAction, set: (StylusSettings, AirAction) -> StylusSettings) {
+            box.addView(label(title, 12f).apply { setPadding(0, dp(6), 0, dp(2)) })
+            box.addView(chips(AirAction.values().toList(), cur, { airTitle(it) }) { a -> update { st -> set(st, a) } })
+        }
+        airRow(AppLang.t("کلیک دکمه در هوا:", "Button click in the air:"), s.airClick) { st, a -> st.copy(airClick = a) }
+        airRow(AppLang.t("دکمه را نگه دارید و قلم را به چپ ببرید:", "Hold the button and swipe left:"), s.airSwipeLeft) { st, a -> st.copy(airSwipeLeft = a) }
+        airRow(AppLang.t("نگه داشتن دکمه و حرکت به راست:", "Hold the button and swipe right:"), s.airSwipeRight) { st, a -> st.copy(airSwipeRight = a) }
+        airRow(AppLang.t("نگه داشتن دکمه و حرکت به بالا:", "Hold the button and swipe up:"), s.airSwipeUp) { st, a -> st.copy(airSwipeUp = a) }
+        airRow(AppLang.t("نگه داشتن دکمه و حرکت به پایین:", "Hold the button and swipe down:"), s.airSwipeDown) { st, a -> st.copy(airSwipeDown = a) }
+
         // --- انگشت
         box.addView(section(AppLang.t("انگشت و کف دست", "Finger and palm")))
         box.addView(chips(
@@ -949,6 +1015,19 @@ class StylusSystemActivity : AppCompatActivity() {
         )
     }
 
+    private fun airStatusText(): String = when {
+        !s.airActions -> AppLang.t("خاموش است", "turned off")
+        else -> when (air.status) {
+            StylusAirActions.Status.CONNECTED -> AppLang.t("فعال است (کلیک دکمه و حرکت قلم در هوا)", "active (button click and pen movement in the air)")
+            StylusAirActions.Status.CONNECTING -> AppLang.t("در حال اتصال به قلم…", "connecting to the pen…")
+            StylusAirActions.Status.NOT_SAMSUNG -> AppLang.t("این گوشی سامسونگ نیست", "this is not a Samsung phone")
+            StylusAirActions.Status.NO_SDK -> AppLang.t("کتابخانهٔ S Pen Remote در این نسخهٔ برنامه نیست", "the S Pen Remote library is not included in this build")
+            StylusAirActions.Status.UNSUPPORTED -> AppLang.t("قلم یا گوشی از آن پشتیبانی نمی‌کند", "the pen or phone does not support it")
+            StylusAirActions.Status.FAILED -> AppLang.t("اتصال به قلم برقرار نشد؛ قلم را نزدیک گوشی ببرید و دوباره باز کنید", "could not connect to the pen; bring it close to the phone and reopen")
+            StylusAirActions.Status.IDLE -> AppLang.t("آماده", "ready")
+        }
+    }
+
     private fun showInfo() {
         val c = queryCapabilities()
         val spen = try {
@@ -973,12 +1052,11 @@ class StylusSystemActivity : AppCompatActivity() {
         sb.append('\n')
         sb.append(
             AppLang.t(
-                "علامت — یعنی هنوز در این نشست دیده نشده؛ با قلم روی بوم بکشید، دکمه را بزنید و ته قلم را بزنید، سپس دوباره این پنجره را باز کنید.\n\n" +
-                    "حرکات هوایی سامسونگ (Air Actions) به کتابخانهٔ اختصاصی نیاز دارند و پشتیبانی نمی‌شوند؛ کلیک دکمهٔ قلم و شناور کار می‌کنند.",
-                "A — means not seen yet in this session; draw with the pen, press the button and use the eraser end, then reopen this window.\n\n" +
-                    "Samsung Air Actions need a proprietary library and are not supported; button clicks and hover work."
+                "علامت — یعنی هنوز در این نشست دیده نشده؛ با قلم روی بوم بکشید، دکمه را بزنید و ته قلم را بزنید، سپس دوباره این پنجره را باز کنید.\n\n",
+                "A — means not seen yet in this session; draw with the pen, press the button and use the eraser end, then reopen this window.\n\n"
             )
         )
+        sb.append(AppLang.t("حرکات هوایی سامسونگ (Air Actions): ", "Samsung Air Actions: ")).append(airStatusText())
         val dialog = AlertDialog.Builder(this)
             .setTitle(AppLang.t("اطلاعات قلم و دستگاه", "Pen and device info"))
             .setMessage(sb.toString())

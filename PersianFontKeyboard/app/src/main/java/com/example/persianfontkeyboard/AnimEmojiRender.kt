@@ -235,7 +235,30 @@ object AnimEmojiRender {
 
     private class HostCallback(tv: View) : Drawable.Callback {
         private val ref = WeakReference(tv)
-        override fun invalidateDrawable(who: Drawable) { ref.get()?.invalidate() }
+        private var pending = false
+        private val refresh = Runnable {
+            pending = false
+            val v = ref.get() as? TextView ?: return@Runnable
+            val ed = v.text as? android.text.Spannable ?: run { v.invalidate(); return@Runnable }
+            // EditText (و متن‌های انتخاب‌پذیر) متن را در display list کش می‌کنند و invalidate() ساده آن را دوباره
+            // نمی‌کشد؛ برای همین استیکر متحرکِ کادر نوشتن تا تایپ بعدی ثابت می‌ماند. ثبت دوبارهٔ همان Span
+            // کش بازهٔ خودش را باطل می‌کند و فریم تازه رسم می‌شود (حداکثر یک‌بار در هر فریم صفحه).
+            for (sp in ed.getSpans(0, ed.length, AnimEmojiSpan::class.java)) {
+                val a = ed.getSpanStart(sp)
+                val b = ed.getSpanEnd(sp)
+                if (a >= 0 && b >= a) ed.setSpan(sp, a, b, ed.getSpanFlags(sp))
+            }
+            v.invalidate()
+        }
+
+        override fun invalidateDrawable(who: Drawable) {
+            val v = ref.get() ?: return
+            if (v is TextView && (v is android.widget.EditText || v.isTextSelectable) && v.text is android.text.Spannable) {
+                if (!pending) { pending = true; v.postOnAnimation(refresh) }
+            } else {
+                v.invalidate()
+            }
+        }
         override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
             ref.get()?.postDelayed(what, `when` - SystemClock.uptimeMillis())
         }

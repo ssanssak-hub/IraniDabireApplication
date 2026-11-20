@@ -26,7 +26,14 @@ data class StylusSettings(
     /** نوع پاک‌کنِ ته قلم و دکمهٔ قلم. */
     val eraserKind: EraserKind = EraserKind.PIXEL,
     /** تشخیص و صاف‌کردن شکل (خط، دایره، مستطیل) با نگه‌داشتن قلم در پایان خط. */
-    val shapeSnap: Boolean = true
+    val shapeSnap: Boolean = true,
+    /** حرکات هوایی S-Pen سامسونگ (کلیک دکمه در هوا و تکان‌دادن قلم) با کتابخانهٔ S Pen Remote. */
+    val airActions: Boolean = true,
+    val airClick: AirAction = AirAction.UNDO,
+    val airSwipeLeft: AirAction = AirAction.UNDO,
+    val airSwipeRight: AirAction = AirAction.REDO,
+    val airSwipeUp: AirAction = AirAction.SIZE_UP,
+    val airSwipeDown: AirAction = AirAction.SIZE_DOWN
 )
 
 object StylusPrefs {
@@ -65,7 +72,13 @@ object StylusPrefs {
             lowLatency = p.getBoolean("lowLatency", d.lowLatency),
             autoStylusOnly = p.getBoolean("autoStylusOnly", d.autoStylusOnly),
             eraserKind = EraserKind.fromKey(p.getString("eraserKind", d.eraserKind.key)),
-            shapeSnap = p.getBoolean("shapeSnap", d.shapeSnap)
+            shapeSnap = p.getBoolean("shapeSnap", d.shapeSnap),
+            airActions = p.getBoolean("airActions", d.airActions),
+            airClick = AirAction.fromKey(p.getString("airClick", null), d.airClick),
+            airSwipeLeft = AirAction.fromKey(p.getString("airLeft", null), d.airSwipeLeft),
+            airSwipeRight = AirAction.fromKey(p.getString("airRight", null), d.airSwipeRight),
+            airSwipeUp = AirAction.fromKey(p.getString("airUp", null), d.airSwipeUp),
+            airSwipeDown = AirAction.fromKey(p.getString("airDown", null), d.airSwipeDown)
         )
     }
 
@@ -96,6 +109,12 @@ object StylusPrefs {
             .putBoolean("autoStylusOnly", s.autoStylusOnly)
             .putString("eraserKind", s.eraserKind.key)
             .putBoolean("shapeSnap", s.shapeSnap)
+            .putBoolean("airActions", s.airActions)
+            .putString("airClick", s.airClick.key)
+            .putString("airLeft", s.airSwipeLeft.key)
+            .putString("airRight", s.airSwipeRight.key)
+            .putString("airUp", s.airSwipeUp.key)
+            .putString("airDown", s.airSwipeDown.key)
             .apply()
     }
 

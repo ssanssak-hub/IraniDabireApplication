@@ -252,13 +252,76 @@ object EmojiText {
             attached[edit] = true
         }
         edit.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            /** بازه‌هایی (بعد از حذف) که باقی‌ماندهٔ نیمه‌پاک‌شدهٔ یک ایموجی/استیکر سفارشی‌اند و باید کامل پاک شوند. */
+            private var heal: List<IntArray> = emptyList()
+            private var healing = false
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                // کیبورد گوشی یا هر مسیر دیگری که «یک کاراکتر» پاک می‌کند، فقط یک نویسهٔ نامرئی از توکن را برمی‌دارد؛
+                // بدون این اصلاح، استیکر به ایموجی ثابت تبدیل می‌شد و هر بار فقط یک نویسهٔ نامرئی کم می‌شد.
+                heal = if (!healing && s != null && after == 0 && count > 0) damagedTokens(s, start, count) else emptyList()
+            }
+
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+
             override fun afterTextChanged(s: Editable?) {
-                if (s != null) { applySpans(edit.context, s); AnimEmojiRender.bind(edit) }
+                if (s == null) return
+                if (heal.isNotEmpty()) {
+                    val list = heal
+                    heal = emptyList()
+                    healing = true
+                    try {
+                        for (r in list.sortedByDescending { it[0] }) {
+                            val a = r[0].coerceIn(0, s.length)
+                            val b = r[1].coerceIn(a, s.length)
+                            if (b > a) s.delete(a, b)
+                        }
+                    } finally {
+                        healing = false
+                    }
+                }
+                applySpans(edit.context, s)
+                AnimEmojiRender.bind(edit)
             }
         })
         edit.text?.let { applySpans(edit.context, it); AnimEmojiRender.bind(edit) }
+    }
+
+    /**
+     * پیش از یک «حذف خالص» بازهٔ start تا start+count صدا زده می‌شود. توکن‌های سفارشی (ایموجی + نویسه‌های نامرئی Tag)
+     * که حذف فقط بخشی از آن‌ها را برداشته باشد پیدا می‌کند و بازهٔ باقی‌ماندهٔ آن‌ها را (در مختصات پس از حذف) می‌دهد.
+     */
+    internal fun damagedTokens(s: CharSequence, start: Int, count: Int): List<IntArray> {
+        val end = start + count
+        if (start < 0 || end > s.length) return emptyList()
+        val from = maxOf(0, start - 400)
+        val to = minOf(s.length, end + 400)
+        var hasTag = false
+        for (i in from until to) if (s[i] == '\uDB40') { hasTag = true; break }   // نیم‌اول جفت جایگزین نویسه‌های Tag
+        if (!hasTag) return emptyList()
+        val win = s.subSequence(from, to)
+        val out = ArrayList<IntArray>()
+        for (r in segments(win)) {
+            if (!r.emoji) continue
+            val rs = r.start + from
+            val re = r.end + from
+            if (re <= start || rs >= end) continue            // دست‌نخورده
+            if (rs >= start && re <= end) continue            // کامل پاک شده
+            if (AnimEmojiToken.decode(win.subSequence(r.start, r.end)) == null) continue
+            val overlap = minOf(re, end) - maxOf(rs, start)
+            val newStart = if (rs <= start) rs else start
+            out.add(intArrayOf(newStart, newStart + (re - rs) - overlap))
+        }
+        return out
+    }
+
+    /** اگر درست پیش از [pos] یک ایموجی/استیکر کامل (با دنبالهٔ نامرئی‌اش) تمام می‌شود، شروع آن؛ وگرنه ‎-1. */
+    fun emojiRunStartBefore(text: CharSequence, pos: Int): Int {
+        if (pos <= 0 || pos > text.length) return -1
+        val from = maxOf(0, pos - 200)
+        val win = text.subSequence(from, pos)
+        val r = segments(win).lastOrNull { it.emoji && it.end == win.length } ?: return -1
+        return r.start + from
     }
 
     /** بعد از تغییر فونت ایموجی یا فونت متن صدا بزنید تا Spanها با Typeface جدید ساخته شوند. */

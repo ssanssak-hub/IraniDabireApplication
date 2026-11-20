@@ -132,7 +132,13 @@ class CommentsFeedActivity : BaseDictActivity() {
             val t = f.thread
             val card = card()
             val title = t.term.ifBlank { AppLang.t("واژهٔ عمومی", "Public word") }
-            card.addView(label("💬 $title" + if (t.farsi.isNotBlank()) "   ·   ${t.farsi}" else "", 13.5f, bold = true))
+            // واژه‌ای که نظر برایش گذاشته شده: مثل متن نظر، با فونت پیش‌فرض اپلیکیشن (یا فونت گوشی اگر تیکش زده شده)
+            val titleText = "💬 $title" + if (t.farsi.isNotBlank()) "   ·   ${t.farsi}" else ""
+            card.addView(label(titleText, 13.5f, bold = true).apply {
+                DictFontPrefs.apply(this, 13.5f, 16f)
+                setTypeface(DictFontPrefs.typeface(context), android.graphics.Typeface.BOLD)
+                com.example.persianfontkeyboard.EmojiText.setText(this, titleText)
+            })
             if (!c.parentId.isNullOrBlank()) {
                 card.addView(label(AppLang.t("↩ پاسخ", "↩ Reply") + if (!c.replyToName.isNullOrBlank()) AppLang.t(" به ${c.replyToName}", " to ${c.replyToName}") else "", 11f, secondary = true), lp(2))
             }

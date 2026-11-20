@@ -76,6 +76,22 @@ enum class ButtonAction(val key: String) {
     }
 }
 
+/** کاری که یک حرکت هوایی (Air Action) سامسونگ انجام می‌دهد. */
+enum class AirAction(val key: String) {
+    NONE("none"),
+    UNDO("undo"),
+    REDO("redo"),
+
+    /** رنگ بعدیِ پالت. */
+    NEXT_COLOR("next_color"),
+    SIZE_UP("size_up"),
+    SIZE_DOWN("size_down");
+
+    companion object {
+        fun fromKey(k: String?, default: AirAction): AirAction = values().firstOrNull { it.key == k } ?: default
+    }
+}
+
 /** منحنی حساسیت به فشار. */
 enum class PressureCurve(val key: String) {
     SOFT("soft"),

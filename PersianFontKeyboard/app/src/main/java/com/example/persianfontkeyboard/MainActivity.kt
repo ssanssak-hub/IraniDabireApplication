@@ -2335,6 +2335,14 @@ R.id.nav_backup ->
             return
         }
 
+        // ایموجی/استیکر (حتی سفارشی و متحرک که با نویسه‌های نامرئی ذخیره می‌شود) یکجا پاک شود
+        val emojiStart = EmojiText.emojiRunStartBefore(editable, start)
+        if (emojiStart in 0 until start) {
+            editable.delete(emojiStart, start)
+            editText.setSelection(emojiStart.coerceIn(0, editText.length()))
+            return
+        }
+
         var deleteStart =
             Character.offsetByCodePoints(
                 editable,
