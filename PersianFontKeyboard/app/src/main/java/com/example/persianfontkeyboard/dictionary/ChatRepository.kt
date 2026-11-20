@@ -44,6 +44,16 @@ data class ChatMessage(
 
 class SentMessage(val id: String, val askClaude: Boolean)
 
+/** پیام پین‌شدهٔ تالار (نسخهٔ کوتاه‌شده از پیام؛ فقط ادمین پین می‌کند و برای همه دیده می‌شود). */
+data class PinnedMessage(
+    val id: String,
+    val text: String,
+    val senderName: String,
+    val senderHandle: String,
+    val at: Long,
+    val pinnedAt: Long
+)
+
 /** تالار گفتگوی عمومی: chatRooms/public/messages/{id}. */
 object ChatRepository {
     const val ROOM = "public"
@@ -104,6 +114,51 @@ object ChatRepository {
             .whereLessThan("createdAt", Timestamp(Date(beforeMs)))
             .limit(OLDER_PAGE).get().await()
         return snap.documents.map { parse(it) }
+    }
+
+    // ─── پین پیام‌ها: chatRooms/public/pins/{messageId} (فقط ادمین می‌نویسد) ───
+    const val MAX_PINS = 5L
+    const val PIN_SNIPPET = 300
+
+    private fun pinsCol(): CollectionReference = db().collection("chatRooms").document(ROOM).collection("pins")
+
+    /** شنوندهٔ لحظه‌ای پیام‌های پین‌شده (تازه‌ترین پین اول). */
+    fun listenPins(onData: (List<PinnedMessage>) -> Unit, onError: (Throwable) -> Unit): ListenerRegistration =
+        pinsCol().orderBy("pinnedAt", Query.Direction.DESCENDING).limit(MAX_PINS)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    onError(e)
+                    return@addSnapshotListener
+                }
+                if (snap != null) onData(snap.documents.map { d ->
+                    PinnedMessage(
+                        id = d.id,
+                        text = d.getString("text").orEmpty(),
+                        senderName = d.getString("senderName") ?: "—",
+                        senderHandle = d.getString("senderHandle").orEmpty(),
+                        at = d.getLong("at") ?: 0L,
+                        pinnedAt = ts(d, "pinnedAt")
+                    )
+                })
+            }
+
+    /** فقط ادمین (قوانین Firestore). */
+    suspend fun pin(m: ChatMessage) {
+        val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
+        pinsCol().document(m.id).set(
+            hashMapOf<String, Any>(
+                "text" to m.text.take(PIN_SNIPPET),
+                "senderName" to (if (m.isAi) "Claude" else m.senderName).take(60),
+                "senderHandle" to m.senderHandle.take(20),
+                "at" to m.at,
+                "pinnedBy" to uid,
+                "pinnedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun unpin(id: String) {
+        pinsCol().document(id).delete().await()
     }
 
     fun mentionsClaude(text: String): Boolean {

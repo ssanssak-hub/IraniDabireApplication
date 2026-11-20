@@ -70,6 +70,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🗨", AppLang.t("تالار گفتگو", "Public forum"), AppLang.t("چت عمومی لحظه‌ای با کاربران و Claude؛ پاسخ به پیام‌ها، واکنش، @منشن و نمایهٔ کاربران", "Real-time public chat with users and Claude; replies, reactions, @mentions and user profiles")) {
             startActivity(Intent(this, TalarActivity::class.java))
         }
+        tile("🔖", AppLang.t("پیام‌های ذخیره‌شدهٔ من", "My saved messages"), AppLang.t("چت خصوصی با خودتان: یادداشت بنویسید و پیام‌های تالار گفتگو را به آن فروارد کنید", "A private chat with yourself: write notes and forward forum messages to it")) {
+            startActivity(Intent(this, SavedMessagesActivity::class.java))
+        }
         tile("📷", AppLang.t("ترجمه با واقعیت افزوده (AR)", "Augmented reality (AR) translation"), AppLang.t("دوربین را روی حروف، واژه‌ها یا کتیبه بگیرید؛ ترجمه همان لحظه روی تصویر می‌آید", "Point the camera at letters, words or an inscription; the translation appears on the image instantly")) {
             startActivity(Intent(this, ArTranslateActivity::class.java))
         }

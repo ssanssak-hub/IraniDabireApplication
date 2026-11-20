@@ -125,7 +125,11 @@ kapt {
 dependencies {
     // «S Pen Remote SDK» سامسونگ (فایل spenremote-*.aar) را در app/libs بگذارید تا حرکات هوایی سامسونگ در
     // «سامانه قلم نوری» فعال شود. اگر پوشه خالی باشد، برنامه بدون آن کار می‌کند (فقط حرکات هوایی غیرفعال می‌ماند).
-    implementation fileTree(dir: 'libs', include: ['*.aar', '*.jar'])
+    // نکته: fileTree برای aar کار نمی‌کند (کلاس‌ها دیده نمی‌شوند)؛ پس aarها صریح معرفی می‌شوند.
+    implementation files('libs/sdk-v1.0.0.aar')
+    implementation files('libs/spenremote-v1.0.1.aar')
+    // jarهای احتمالی دیگر
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
 
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'

@@ -420,6 +420,20 @@ service cloud.firestore {
                         && resource.data.get('askerId', '') == request.auth.uid);
     }
 
+    // 📌 پیام‌های پین‌شدهٔ تالار: همه (با همان شرط خواندن پیام‌ها) می‌خوانند؛ فقط ادمین پین می‌کند.
+    match /chatRooms/{roomId}/pins/{mid} {
+      allow read: if signedIn() && roomId == 'public' && (isAdmin() || (featureOn('chatEnabled') && !chatBlocked()));
+      allow create, update: if isAdmin() && roomId == 'public'
+                            && request.resource.data.keys().hasOnly(['text', 'senderName', 'senderHandle', 'at', 'pinnedBy', 'pinnedAt'])
+                            && request.resource.data.text is string && request.resource.data.text.size() <= 300
+                            && request.resource.data.senderName is string && request.resource.data.senderName.size() <= 60
+                            && request.resource.data.senderHandle is string && request.resource.data.senderHandle.size() <= 20
+                            && request.resource.data.at is int
+                            && request.resource.data.pinnedBy == request.auth.uid
+                            && request.resource.data.pinnedAt == request.time;
+      allow delete: if isAdmin() && roomId == 'public';
+    }
+
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId)
@@ -433,6 +447,41 @@ service cloud.firestore {
                         && request.resource.data.get('disabled', false) == resource.data.get('disabled', false))
                     || isAdmin();
       allow delete: if isOwner(userId) || isAdmin();
+
+      // 🔖 پیام‌های ذخیره‌شدهٔ من (خصوصی): یادداشت خودم (kind = own) یا فروارد از تالار (kind = forward)
+      match /savedMessages/{sid} {
+        function validSaved() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['text', 'kind', 'fromId', 'fromName', 'fromHandle', 'fromEmoji',
+                                   'fromColor', 'origId', 'origAt', 'createdAt'])
+            && d.text is string && d.text.size() > 0 && d.text.size() <= 4000
+            && d.kind in ['own', 'forward']
+            && (!('fromId' in d) || (d.fromId is string && d.fromId.size() <= 64))
+            && (!('fromName' in d) || (d.fromName is string && d.fromName.size() <= 60))
+            && (!('fromHandle' in d) || (d.fromHandle is string && d.fromHandle.size() <= 20))
+            && (!('fromEmoji' in d) || (d.fromEmoji is string && d.fromEmoji.size() <= 8))
+            && (!('fromColor' in d) || d.fromColor is int)
+            && (!('origId' in d) || (d.origId is string && d.origId.size() <= 40))
+            && (!('origAt' in d) || d.origAt is int)
+            && d.createdAt == request.time;
+        }
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isActive() && validSaved();
+        // پین / برداشتن پین (برای هر نوع پیام ذخیره‌شده)
+        allow update: if isOwner(userId) && isActive()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned', 'pinnedAt'])
+                      && request.resource.data.pinned is bool
+                      && (request.resource.data.pinned == false
+                          || request.resource.data.pinnedAt == request.time);
+        // ویرایش فقط برای یادداشت‌های خودم (نه فروارد)
+        allow update: if isOwner(userId) && isActive()
+                      && resource.data.get('kind', 'own') == 'own'
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+                      && request.resource.data.text is string
+                      && request.resource.data.text.size() > 0
+                      && request.resource.data.text.size() <= 4000
+                      && request.resource.data.editedAt == request.time;
+      }
 
       // پشتیبان خصوصی
       match /backups/{backupId} {

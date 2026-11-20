@@ -100,9 +100,44 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var kb: AppKeyboardAttach
     private var emojiVer = -1
 
+    // پیام‌های پین‌شده (برای همه؛ فقط ادمین پین می‌کند)
+    private var pins: List<PinnedMessage> = emptyList()
+    private var pinIdx = 0
+    private var pinListener: ListenerRegistration? = null
+    private lateinit var pinBar: LinearLayout
+    private lateinit var pinTitle: TextView
+    private lateinit var pinText: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         addBarAction(AppLang.t("راهنما", "Help")) { showHelp() }
+        addBarAction(AppLang.t("🔖 ذخیره‌شده‌ها", "🔖 Saved")) {
+            startActivity(Intent(this, SavedMessagesActivity::class.java))
+        }
+
+        // ─── نوار پیام پین‌شده (با لمس: رفتن به پیام و نمایش پین بعدی) ───
+        pinBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(color(R.attr.appSurface))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            visibility = View.GONE
+            setOnClickListener { onPinBarTap() }
+        }
+        pinBar.addView(
+            View(this).apply { setBackgroundColor(color(R.attr.appAccent)) },
+            LinearLayout.LayoutParams(dp(3), dp(34)).apply { marginEnd = dp(8) }
+        )
+        val pinCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pinTitle = label("", 11f, bold = true).apply { setTextColor(color(R.attr.appAccent)) }
+        pinText = label("", 12.5f).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        pinCol.addView(pinTitle)
+        pinCol.addView(pinText)
+        pinBar.addView(pinCol, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(pinBar, LinearLayout.LayoutParams(-1, -2))
 
         // ─── فهرست پیام‌ها + دکمهٔ «پیام‌های جدید» ───
         val frame = FrameLayout(this)
@@ -306,6 +341,8 @@ class TalarActivity : BaseDictActivity() {
     override fun onStop() {
         listener?.remove()
         listener = null
+        pinListener?.remove()
+        pinListener = null
         super.onStop()
     }
 
@@ -314,6 +351,8 @@ class TalarActivity : BaseDictActivity() {
         handler.removeCallbacksAndMessages(null)
         listener?.remove()
         listener = null
+        pinListener?.remove()
+        pinListener = null
         super.onDestroy()
     }
 
@@ -357,12 +396,53 @@ class TalarActivity : BaseDictActivity() {
     }
 
     private fun startListening() {
+        if (pinListener == null) {
+            val pg = gen
+            pinListener = ChatRepository.listenPins(
+                onData = { list -> if (pg == gen) { pins = list; refreshPinBar() } },
+                onError = { }
+            )
+        }
         if (listener != null) return
         val g = gen
         listener = ChatRepository.listen(
             onData = { list -> if (g == gen) onLive(list) },
             onError = { e -> if (g == gen) toast(friendlyError(e)) }
         )
+    }
+
+    private fun refreshPinBar() {
+        if (pins.isEmpty()) {
+            pinBar.visibility = View.GONE
+            return
+        }
+        pinIdx = pinIdx.coerceIn(0, pins.size - 1)
+        val p = pins[pinIdx]
+        pinTitle.text = AppLang.t("📌 پیام پین‌شده", "📌 Pinned message") + if (pins.size > 1) "  (${pinIdx + 1}/${pins.size})" else ""
+        EmojiText.setText(pinText, "${p.senderName}: ${p.text.replace('\n', ' ')}")
+        pinBar.visibility = View.VISIBLE
+    }
+
+    /** لمس نوار پین: رفتن به پیام نشان‌داده‌شده و آماده شدن پین بعدی. */
+    private fun onPinBarTap() {
+        if (pins.isEmpty()) return
+        val p = pins[pinIdx.coerceIn(0, pins.size - 1)]
+        scrollToMessage(p.id)
+        pinIdx = (pinIdx + 1) % pins.size
+        refreshPinBar()
+    }
+
+    private fun togglePin(m: ChatMessage) {
+        val pinned = pins.any { it.id == m.id }
+        if (!pinned && pins.size >= ChatRepository.MAX_PINS) {
+            toast(AppLang.t("حداکثر ${ChatRepository.MAX_PINS} پیام را می‌توان هم‌زمان پین کرد؛ ابتدا یکی را بردارید.", "At most ${ChatRepository.MAX_PINS} messages can be pinned at once; unpin one first."))
+            return
+        }
+        lifecycleScope.launch {
+            runSafely { if (pinned) ChatRepository.unpin(m.id) else ChatRepository.pin(m) }
+                .onSuccess { toast(if (pinned) AppLang.t("پین برداشته شد.", "Unpinned.") else AppLang.t("پیام پین شد.", "Message pinned.")) }
+                .onFailure { toast(friendlyError(it)) }
+        }
     }
 
     private fun onLive(desc: List<ChatMessage>) {
@@ -682,6 +762,11 @@ class TalarActivity : BaseDictActivity() {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", m.text))
             toast(AppLang.t("کپی شد", "Copied"))
         }
+        items += AppLang.t("↪ فروارد به پیام‌های ذخیره‌شدهٔ من", "↪ Forward to my saved messages") to { forwardToSaved(m) }
+        if (admin) {
+            items += (if (pins.any { it.id == m.id }) AppLang.t("📍 برداشتن پین", "📍 Unpin")
+            else AppLang.t("📌 پین کردن برای همه", "📌 Pin for everyone")) to { togglePin(m) }
+        }
         items += AppLang.t("🤖 پرسیدن از Claude دربارهٔ این پیام", "🤖 Ask Claude about this message") to {
             startReply(m)
             box.setText("@claude ")
@@ -704,6 +789,27 @@ class TalarActivity : BaseDictActivity() {
             .showStyled()
     }
 
+    /** فروارد پیام تالار به «پیام‌های ذخیرهٔ من» (خصوصی؛ فقط خود کاربر می‌بیند). */
+    private fun forwardToSaved(m: ChatMessage) {
+        if (!AuthRepository.isSignedIn()) {
+            toast(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
+            return
+        }
+        lifecycleScope.launch {
+            runSafely { SavedMessagesRepository.forward(m) }
+                .onSuccess {
+                    AlertDialog.Builder(this@TalarActivity)
+                        .setMessage(AppLang.t("پیام به «پیام‌های ذخیره‌شدهٔ من» فروارد شد.", "The message was forwarded to “My saved messages”."))
+                        .setPositiveButton(AppLang.t("باز کردن", "Open")) { _, _ ->
+                            startActivity(Intent(this@TalarActivity, SavedMessagesActivity::class.java))
+                        }
+                        .setNegativeButton(AppLang.t("ماندن در تالار", "Stay in the forum"), null)
+                        .showStyled()
+                }
+                .onFailure { toast(friendlyError(it)) }
+        }
+    }
+
     private fun pickReaction(m: ChatMessage) {
         if (!AuthRepository.isSignedIn()) return
         // ایموجی‌های واکنش هم با «فونت ایموجی» انتخاب‌شده نشان داده می‌شوند؛ «➕»: هر ایموجی دیگر، از جمله سفارشی و متحرک
@@ -724,6 +830,7 @@ class TalarActivity : BaseDictActivity() {
                 lifecycleScope.launch {
                     runSafely { ChatRepository.delete(m.id) }
                         .onSuccess {
+                            if (admin && pins.any { it.id == m.id }) runCatching { ChatRepository.unpin(m.id) }
                             older = older.filter { it.id != m.id }
                             live = live.filter { it.id != m.id }
                             rebuildRows()
@@ -747,7 +854,9 @@ class TalarActivity : BaseDictActivity() {
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("راهنمای تالار", "Forum help"))
             .setMessage(
-                AppLang.t("• روی هر پیام بزنید: پاسخ، واکنش، کپی، ویرایش یا حذف.\n", "• Tap any message: reply, react, copy, edit or delete.\n") +
+                AppLang.t("• روی هر پیام بزنید: پاسخ، واکنش، کپی، فروارد، ویرایش یا حذف.\n", "• Tap any message: reply, react, copy, forward, edit or delete.\n") +
+                    AppLang.t("• پیام‌های پین‌شده بالای صفحه نمایش داده می‌شوند؛ آن را لمس کنید تا به پیام بروید. پین کردن با ادمین است.\n", "• Pinned messages are shown at the top; tap it to jump to the message. Pinning is done by the admin.\n") +
+                    AppLang.t("• «↪ فروارد به پیام‌های ذخیره‌شدهٔ من» پیام را برای خودتان نگه می‌دارد (خصوصی)؛ دکمهٔ 🔖 بالای صفحه آن‌ها را باز می‌کند و می‌توانید در آن یادداشت هم بنویسید.\n", "• “↪ Forward to my saved messages” keeps the message for yourself (private); the 🔖 button at the top opens them and you can write notes there too.\n") +
                     AppLang.t("• روی دکمهٔ ➤ ارسال ضربهٔ طولانی بزنید تا یک افکت متحرک (مثل 🔥) به پیام اضافه کنید؛ با لمس ایموجی کنار ساعت پیام، انیمیشن تمام‌صفحه پخش می‌شود.\n", "• Long-press the ➤ send button to add an animated effect (like 🔥) to your message; tap the emoji next to the message time to play the full-screen animation.\n") +
                     AppLang.t("• با @آیدی کاربری را نام ببرید تا اعلان بگیرد.\n", "• Mention a user with @id so they get a notification.\n") +
                     AppLang.t("• با نوشتن @claude یا زدن 🤖 (یا پاسخ دادن به پیام Claude) از Claude سؤال بپرسید؛ پاسخ او برای همه نمایش داده می‌شود.\n", "• Ask Claude by writing @claude or tapping 🤖 (or replying to a Claude message); his answer is shown to everyone.\n") +

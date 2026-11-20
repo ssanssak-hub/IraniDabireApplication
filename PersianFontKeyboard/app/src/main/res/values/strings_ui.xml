@@ -216,6 +216,7 @@
     <string name="label_profile_edit_activity">پروفایل و آیدی من</string>
     <string name="label_user_profile_activity">نمایهٔ کاربر</string>
     <string name="label_talar_activity">تالار گفتگو</string>
+    <string name="label_saved_messages_activity">پیام‌های ذخیره‌شدهٔ من</string>
     <string name="label_add_edit_word_activity">افزودن واژه</string>
     <string name="label_my_dictionaries_activity">دیکشنری‌های من</string>
     <string name="label_languages_activity">لیست زبان‌ها</string>

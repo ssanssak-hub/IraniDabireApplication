@@ -350,6 +350,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".dictionary.SavedMessagesActivity"
+            android:exported="false"
+            android:label="@string/label_saved_messages_activity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".dictionary.AddEditWordActivity"
             android:exported="false"
             android:label="@string/label_add_edit_word_activity"
