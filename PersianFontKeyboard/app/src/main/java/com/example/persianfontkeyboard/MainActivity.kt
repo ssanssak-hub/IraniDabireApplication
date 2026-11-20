@@ -547,6 +547,22 @@ class MainActivity : AppCompatActivity() {
             SpeechQuick.listen(this, speechInput) { insertAtCursor(it) }
         }
 
+        // نوشتن با دست‌خط: متنِ تشخیص‌داده‌شده یا واژهٔ پیشنهادی (تطبیق دست‌خط با فرهنگ‌ها) در محل مکان‌نما درج می‌شود
+        findViewById<Button>(R.id.btnHandwriting).setOnClickListener {
+            com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
+                this,
+                com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
+                    insert = { insertAtCursor(it) },
+                    source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_EDITOR,
+                    currentText = {
+                        val a = editText.selectionStart.coerceAtLeast(0)
+                        val b = editText.selectionEnd.coerceAtLeast(0)
+                        if (a != b) editText.text.substring(minOf(a, b), maxOf(a, b)) else ""
+                    }
+                )
+            )
+        }
+
         // موتور گفتار: متن انتخاب‌شده (وگرنه همهٔ متن) خوانده می‌شود
         findViewById<Button>(R.id.btnSpeak).setOnClickListener {
             SpeechQuick.speak(this, SpeechQuick.textOf(editText))
@@ -751,6 +767,8 @@ class MainActivity : AppCompatActivity() {
             findViewById<Button>(R.id.btnListen).text = AppLang.t("بگویید", "Listen")
             findViewById<Button>(R.id.btnSpeak).text = AppLang.t("بخوان", "Speak")
             register(findViewById(R.id.btnListen), R.drawable.ic_btn_mic, AppLang.t("موتور تبدیل صدا به متن", "Speech to text"))
+            findViewById<Button>(R.id.btnHandwriting).text = AppLang.t("دست‌خط", "Handwriting")
+            register(findViewById(R.id.btnHandwriting), R.drawable.ic_btn_handwriting, AppLang.t("نوشتن با دست‌خط", "Write by handwriting"))
             register(findViewById(R.id.btnSpeak), R.drawable.ic_btn_speak, AppLang.t("موتور گفتار (خواندن متن)", "Speech engine (read the text)"))
             register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, AppLang.t("ظاهر منو", "Menu look"))
         }
@@ -771,7 +789,7 @@ class MainActivity : AppCompatActivity() {
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
         val ids = intArrayOf(
             R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage, R.id.btnApplyMenuLook,
-            R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr
+            R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
         (findViewById<View>(R.id.btnClear).parent as? android.view.ViewGroup)?.let {

@@ -258,7 +258,20 @@ class AppKeyboardAttach(
         }
         style(appBtn, AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")) { useAppKeyboard() }
         style(phoneBtn, AppLang.t("استفاده از کیبورد گوشی", "Use the phone keyboard")) { usePhoneKeyboard() }
-        style(handwritingBtn, "✍") { StylusHandwriting.showPad(act) { insert(it) } }
+        style(handwritingBtn, "✍") {
+            com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
+                act,
+                com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
+                    source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_KEYBOARD,
+                    insert = { insert(it) },
+                    currentText = {
+                        val a = target.selectionStart.coerceAtLeast(0)
+                        val b = target.selectionEnd.coerceAtLeast(0)
+                        if (a != b) target.text.substring(minOf(a, b), maxOf(a, b)) else ""
+                    }
+                )
+            )
+        }
         handwritingBtn.apply {
             minWidth = 0
             minimumWidth = 0

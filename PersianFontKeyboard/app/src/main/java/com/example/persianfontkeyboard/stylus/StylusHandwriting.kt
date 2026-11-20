@@ -273,11 +273,19 @@ object StylusHandwriting {
             return
         }
         val list = langs()
+        // متنِ انتخاب‌شده همراه خودِ دست‌خط، در «دست‌خط‌های سریع ذخیره‌شده» هم می‌ماند
+        val saving: (String) -> Unit = { text ->
+            com.example.persianfontkeyboard.handwriting.HandwritingQuick.saveWrittenAsync(
+                act, text, strokes, (kotlin.math.max(w, h) / 120f).coerceAtLeast(2f), android.graphics.Color.BLACK,
+                com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_WORD_HW
+            )
+            onText(text)
+        }
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("زبان دست‌خط", "Handwriting language"))
             .setItems(list.map { it.first }.toTypedArray()) { _, i ->
                 saveLang(act, list[i].second)
-                runOnce(act, list[i].second, strokes, w, h, onText)
+                runOnce(act, list[i].second, strokes, w, h, saving)
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()

@@ -97,6 +97,15 @@ object HandwritingRemote {
         return snap.documents.mapNotNull { fromDoc(it) }
     }
 
+    /** دستهٔ دست‌خط‌های تأییدشده (برای تطبیق شکلِ نوشته‌شده با دست‌خط‌های موجود؛ بعد روی گوشی کش می‌شود). */
+    suspend fun approvedBatch(limit: Long = 200): List<HandwritingEntity> {
+        val snap = db().collection(COL)
+            .whereEqualTo("status", "approved")
+            .limit(limit)
+            .get().await()
+        return snap.documents.mapNotNull { fromDoc(it) }
+    }
+
     /** دست‌خط‌های ارسال‌شدهٔ خودِ کاربر و وضعیت هرکدام. */
     suspend fun mine(limit: Long = 100): List<HandwritingEntity> {
         val uid = AuthRepository.currentUser()?.uid ?: return emptyList()

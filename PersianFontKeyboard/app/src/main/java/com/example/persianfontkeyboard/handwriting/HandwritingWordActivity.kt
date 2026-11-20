@@ -433,6 +433,8 @@ class HandwritingWordActivity : BaseDictActivity() {
             val h = runSafely { repo.saveMine(currentId, info, HandwritingCodec.encode(shape), languageId(), overrides) }
                 .getOrElse { toast(AppLang.t("ذخیره ناموفق بود: ${it.message}", "Saving failed: ${it.message}")); return@launch }
             currentId = h.id
+            // هر دست‌خطِ واژه با دست‌خط، در «دست‌خط‌های سریع ذخیره‌شده» هم می‌ماند
+            HandwritingQuick.saveData(this@HandwritingWordActivity, info.term, HandwritingCodec.encode(shape), HandwritingQuick.SRC_WORD_HW)
             statusLabel.text = AppLang.t("ذخیره شد ✓", "Saved ✓")
             if (!silent) toast(AppLang.t("دست‌خط ذخیره شد.", "Handwriting saved."))
             then?.invoke(h, info)

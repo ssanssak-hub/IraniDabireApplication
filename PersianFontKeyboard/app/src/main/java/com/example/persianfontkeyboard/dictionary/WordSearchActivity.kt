@@ -136,7 +136,26 @@ class WordSearchActivity : BaseDictActivity() {
             }
         }
         val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        // دکمهٔ ✍: با دست‌خط بنویسید؛ متن تشخیص‌داده‌شده یا واژهٔ پیشنهادی (تطبیق دست‌خط با فرهنگ‌های آفلاین و آنلاین) در کادر جستجو درج می‌شود
+        val handBtn = button("✍", filled = false) {
+            com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
+                this,
+                com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
+                    source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_SEARCH,
+                    insert = { piece ->
+                        val e = searchBox.text
+                        val lo = minOf(searchBox.selectionStart, searchBox.selectionEnd).coerceAtLeast(0).coerceAtMost(e.length)
+                        val hi = maxOf(searchBox.selectionStart, searchBox.selectionEnd).coerceAtLeast(lo).coerceAtMost(e.length)
+                        e.replace(lo, hi, piece)
+                        searchBox.setSelection((lo + piece.length).coerceAtMost(searchBox.length()))
+                    },
+                    currentText = { searchBox.text.toString().trim() }
+                )
+            )
+        }
+        handBtn.contentDescription = AppLang.t("نوشتن با دست‌خط", "Write by handwriting")
         searchRow.addView(searchBox, LinearLayout.LayoutParams(0, -2, 1f))
+        searchRow.addView(handBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         searchRow.addView(micBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         content.addView(searchRow, lp())
         val chipScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }

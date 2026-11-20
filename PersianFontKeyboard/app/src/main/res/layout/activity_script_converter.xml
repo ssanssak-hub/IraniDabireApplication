@@ -68,19 +68,37 @@
                 android:textColorHint="?attr/appSecondaryText"
                 android:textSize="16sp"/>
 
-            <!-- موتور تبدیل صدا به متن: متن را بگویید تا خود اپلیکیشن در کادر بنویسد -->
-            <Button
-                android:id="@+id/btnConverterListen"
-                android:layout_width="wrap_content"
+            <!-- زیر کادر فارسی / لاتین: ✍ نوشتن با دست‌خط و 🎤 موتور تبدیل صدا به متن -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="end"
                 android:layout_marginTop="4dp"
-                android:minHeight="0dp"
-                android:textSize="11sp"
-                android:text="🎤"
-                android:contentDescription="Speech to text"
-                android:textColor="?attr/appOnAccent"
-                android:backgroundTint="?attr/appAccent" />
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnConverterHandwriting"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="✍"
+                    android:contentDescription="Write by handwriting"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent" />
+
+                <Button
+                    android:id="@+id/btnConverterListen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="🎤"
+                    android:contentDescription="Speech to text"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent" />
+            </LinearLayout>
 
             <CheckBox
                 android:id="@+id/converterInputAppFont"

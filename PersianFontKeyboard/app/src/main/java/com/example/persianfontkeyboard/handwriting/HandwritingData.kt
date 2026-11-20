@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.handwriting
 
 import com.example.persianfontkeyboard.DesignStroke
+import com.example.persianfontkeyboard.stylus.InkPoint
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -104,6 +105,25 @@ object HandwritingCodec {
                 ys.add(p.y)
             }
             raws.add(Raw(s.color, s.size, xs, ys, s.penId == "eraser"))
+        }
+        return build(raws)
+    }
+
+    /**
+     * ضربه‌های نوشته‌شده روی کادر دست‌خطِ کوچک (نقطه‌های قلم/انگشت) ← شکل برداری.
+     * [widthPx] ضخامت خط روی همان کادر است؛ شکل نهایی مثل دست‌خط طراحی آزاد ذخیره و نمایش داده می‌شود.
+     */
+    fun fromInk(strokes: List<List<InkPoint>>, widthPx: Float, color: Int): HandwritingShape? {
+        val raws = ArrayList<Raw>()
+        for (s in strokes) {
+            if (s.isEmpty()) continue
+            val xs = ArrayList<Float>(s.size)
+            val ys = ArrayList<Float>(s.size)
+            for (p in s) {
+                xs.add(p.x)
+                ys.add(p.y)
+            }
+            raws.add(Raw(color, widthPx.coerceAtLeast(1f), xs, ys, false))
         }
         return build(raws)
     }

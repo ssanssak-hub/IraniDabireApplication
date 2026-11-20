@@ -8,6 +8,8 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.graphics.Matrix
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -84,6 +86,9 @@ class StylusSystemActivity : AppCompatActivity() {
     private lateinit var redoBtn: TextView
 
     private var forResult = false
+
+    /** آخرین ضربه‌هایی که برای تشخیص فرستاده شد (برای ذخیرهٔ دست‌خط سریع و تطبیق با دست‌خط‌های موجود). */
+    private var lastStrokes: List<List<InkPoint>> = emptyList()
     private var pendingImport: Uri? = null
 
     /** حرکات هوایی سامسونگ (Air Actions)؛ فقط وقتی کتابخانهٔ S Pen Remote در برنامه باشد کار می‌کند. */
@@ -1344,8 +1349,36 @@ class StylusSystemActivity : AppCompatActivity() {
         MainMenuApply.show(dialog, MenuTarget.STYLUS_SYSTEM)
     }
 
+    /** دست‌خطِ روی صفحه را با «دست‌خط‌های سریع» و دست‌خط‌های دیکشنری‌ها (آفلاین و آنلاین) تطبیق می‌دهد؛ واژه‌های پیشنهادی. */
+    private fun matchedTerms(recognized: List<String>, then: (List<String>) -> Unit) {
+        val strokes = lastStrokes
+        lifecycleScope.launch {
+            val shape = com.example.persianfontkeyboard.handwriting.HandwritingCodec.fromInk(strokes, 5f, Color.BLACK)
+            val terms = if (shape == null) emptyList() else {
+                val hits = try {
+                    com.example.persianfontkeyboard.handwriting.HandwritingMatcher.match(
+                        this@StylusSystemActivity, shape, recognized,
+                        com.example.persianfontkeyboard.handwriting.HandwritingSettings.padMatchOnline(this@StylusSystemActivity),
+                        limit = 4
+                    )
+                } catch (_: Exception) { emptyList() }
+                hits.map { it.term }.filter { t -> recognized.none { it == t } }.distinct()
+            }
+            if (!isFinishing && !isDestroyed) then(terms)
+        }
+    }
+
+    /** متنِ انتخاب‌شده همراه خودِ دست‌خط، در «دست‌خط‌های سریع ذخیره‌شده» نگه داشته می‌شود. */
+    private fun saveQuick(text: String) {
+        com.example.persianfontkeyboard.handwriting.HandwritingQuick.saveWrittenAsync(
+            this, text, lastStrokes, 5f, Color.BLACK,
+            com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_STYLUS
+        )
+    }
+
     private fun runRecognition(tag: String) {
         val strokes = canvasView.inkForRecognition()
+        lastStrokes = strokes
         val rec = StylusRecognizer(tag)
         val progress = AlertDialog.Builder(this)
             .setMessage(AppLang.t("در حال آماده‌سازی…", "Preparing…"))
@@ -1357,11 +1390,15 @@ class StylusSystemActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return
             progress.dismiss()
             rec.close()
-            toast(
-                "تشخیص ممکن نشد. برای بار اول اینترنت لازم است. ($msg)",
-                "Recognition failed. Internet is needed the first time. ($msg)",
-                true
-            )
+            // تشخیص متن نشد؛ هنوز می‌شود دست‌خط را با دست‌خط‌های ذخیره‌شده تطبیق داد
+            matchedTerms(emptyList()) { terms ->
+                if (terms.isNotEmpty()) showRecognized(terms)
+                else toast(
+                    "تشخیص ممکن نشد. برای بار اول اینترنت لازم است. ($msg)",
+                    "Recognition failed. Internet is needed the first time. ($msg)",
+                    true
+                )
+            }
         }
 
         rec.prepare(
@@ -1384,7 +1421,8 @@ class StylusSystemActivity : AppCompatActivity() {
                             if (!isFinishing && !isDestroyed) {
                                 progress.dismiss()
                                 rec.close()
-                                showRecognized(list)
+                                // پیشنهادهای تطبیق دست‌خط (دست‌خط‌های سریع + دیکشنری‌ها) کنار متن تشخیص‌داده‌شده
+                                matchedTerms(list) { extra -> showRecognized(list + extra) }
                             }
                         },
                         onError = { fail(it) }
@@ -1415,9 +1453,11 @@ class StylusSystemActivity : AppCompatActivity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("stylus", chosen()))
+            saveQuick(chosen())
             toast("کپی شد", "Copied")
         }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+            saveQuick(chosen())
             setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_TEXT, chosen()))
             dialog.dismiss()
             finish()

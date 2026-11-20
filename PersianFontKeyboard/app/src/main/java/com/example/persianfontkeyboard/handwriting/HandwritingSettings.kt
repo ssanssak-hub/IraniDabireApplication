@@ -15,6 +15,10 @@ object HandwritingSettings {
     private const val KEY_FROM_FREE_DESIGN = "allow_free_design"
     private const val KEY_TO_DICTIONARY = "allow_send_dictionary"
     private const val KEY_AUTO_CLOUD = "auto_cloud_lookup"
+    private const val KEY_PAD_MATCH = "pad_match_suggest"
+    private const val KEY_PAD_MATCH_ONLINE = "pad_match_online"
+    private const val KEY_PAD_GLYPH = "pad_match_glyph"
+    private const val KEY_PAD_SENS = "pad_match_sens"
 
     /** بخش‌هایی از برنامه که دست‌خط (در صورت وجود) زیر واژه نشان داده می‌شود. */
     enum class Place(val key: String, val title: String, val hint: String) {
@@ -55,4 +59,20 @@ object HandwritingSettings {
     /** اگر واژه دست‌خط محلی نداشت، از فضای آنلاین تأییدشده‌ها هم دنبالش بگرد. */
     fun cloudLookup(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_CLOUD, true)
     fun setCloudLookup(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_CLOUD, on).apply()
+
+    /** در کادر نوشتن با دست‌خط، شکل نوشته‌شده با دست‌خط‌های موجود تطبیق داده و واژه پیشنهاد شود. */
+    fun padMatch(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_MATCH, true)
+    fun setPadMatch(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_PAD_MATCH, on).apply()
+
+    /** تطبیق، دست‌خط‌ها و واژه‌های تأییدشدهٔ آنلاین را هم در نظر بگیرد (با اینترنت). */
+    fun padMatchOnline(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_MATCH_ONLINE, true)
+    fun setPadMatchOnline(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_PAD_MATCH_ONLINE, on).apply()
+
+    /** تطبیق شکل با نگارش همهٔ واژه‌های فرهنگ (هر زبان و دبیره)، حتی واژه‌های بدون دست‌خط ذخیره‌شده. */
+    fun padGlyph(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_GLYPH, true)
+    fun setPadGlyph(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_PAD_GLYPH, on).apply()
+
+    /** حساسیت تطبیق: ۰ = سخت‌گیر، ۱ = متعادل، ۲ = آسان‌گیر. */
+    fun padSensitivity(c: Context): Int = prefs(c).getInt(KEY_PAD_SENS, 1).coerceIn(0, 2)
+    fun setPadSensitivity(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_SENS, v.coerceIn(0, 2)).apply()
 }

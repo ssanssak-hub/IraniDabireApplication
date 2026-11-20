@@ -109,6 +109,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("⚡", AppLang.t("واژگان سریع ذخیره‌شده", "Saved quick words"), AppLang.t("واژه‌هایی که با تایپ کشیدنی ذخیره شده‌اند؛ تکمیل و ثبت در دیکشنری من", "Words saved with swipe typing; complete them and record them in my dictionary")) {
             startActivity(Intent(this, QuickWordsActivity::class.java))
         }
+        tile("✍", AppLang.t("دست‌خط‌های سریع ذخیره‌شده", "Saved quick handwritings"), AppLang.t("هر واژه‌ای که با دست‌خط نوشته‌اید؛ منبعی برای دست‌خط واژه‌ها هنگام ساخت و ویرایش و برای پیشنهاد واژه", "Every word you wrote by hand; a source of handwriting for words when creating and editing and for word suggestions")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.handwriting.HandwritingQuickActivity::class.java))
+        }
         tile("➕", AppLang.t("ساخت دیکشنری جدید", "Create a new dictionary"), AppLang.t("دیکشنری شخصی خودتان را بسازید و واژه اضافه کنید", "Create your own personal dictionary and add words")) {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)

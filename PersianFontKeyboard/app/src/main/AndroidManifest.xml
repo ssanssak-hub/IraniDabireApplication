@@ -181,6 +181,11 @@
             android:label="@string/menu_handwriting_word" />
 
         <activity
+            android:name=".handwriting.HandwritingQuickActivity"
+            android:exported="false"
+            android:label="دست‌خط‌های سریع ذخیره‌شده" />
+
+        <activity
             android:name=".handwriting.HandwritingWordActivity"
             android:exported="false"
             android:label="@string/label_handwriting_word_activity"

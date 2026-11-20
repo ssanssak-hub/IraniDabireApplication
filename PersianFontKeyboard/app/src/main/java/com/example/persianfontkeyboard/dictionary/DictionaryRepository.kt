@@ -365,6 +365,9 @@ class DictionaryRepository private constructor(private val app: Context) {
     /** دبیره‌هایی که واقعاً در دیتابیس واژه دارند (برای فیلتر جستجو). */
     suspend fun scripts(): List<String> = wordDao.distinctScripts()
 
+    /** سطرهای سبک واژه‌ها برای تطبیق شکل دست‌خط با نگارش واژه‌ها در همهٔ زبان‌ها و دبیره‌ها. */
+    suspend fun glyphRows(script: String = ""): List<WordGlyphRow> = wordDao.glyphRows(script)
+
     // ---- متن خروجی (برای اشتراک‌گذاری بدون فایل انتخابی)
     suspend fun jsonText(dictId: String): String = withContext(Dispatchers.IO) {
         val d0 = dictDao.byId(dictId) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))

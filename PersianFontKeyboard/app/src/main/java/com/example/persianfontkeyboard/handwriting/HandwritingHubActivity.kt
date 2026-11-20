@@ -49,6 +49,9 @@ class HandwritingHubActivity : BaseDictActivity() {
         }, lp(6))
         countLabel = label("", 11.5f, secondary = true, center = true)
         c.addView(countLabel, lp(2))
+        c.addView(button(AppLang.t("⚡ دست‌خط‌های سریع ذخیره‌شده", "⚡ Saved quick handwritings"), filled = false) {
+            startActivity(Intent(this, HandwritingQuickActivity::class.java))
+        }, lp(6))
         c.addView(button(AppLang.t("🎨 دریافت دست‌خط از طراحی آزاد", "🎨 Take handwriting from Free Design"), filled = false) {
             if (!HandwritingSettings.allowFreeDesign(this)) {
                 toast(AppLang.t("دریافت دست‌خط از طراحی آزاد در تنظیمات خاموش است.", "Taking handwriting from Free Design is off in settings."))

@@ -14,6 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 object HwOrigin {
     const val MINE = "mine"
     const val CLOUD = "cloud"
+    /**
+     * «دست‌خط سریع»: هر واژه‌ای که کاربر با دست‌خط نوشته (ویرایشگر اصلی، مبدل، قلم نوری، واژه با دست‌خط ...)
+     * خودکار این‌جا نگه داشته می‌شود. به‌جای نمایش کنار واژه‌ها، منبعی برای دست‌خط واژه‌ها و پیشنهاد واژه است.
+     */
+    const val QUICK = "quick"
 }
 
 /** وضعیت ارسال به فایربیس: خالی = ارسال نشده. */
@@ -67,16 +72,16 @@ interface HandwritingDao {
 
     /** دست‌خط‌های یک واژه؛ ساختهٔ خودِ کاربر اول، بعد تازه‌ترین. */
     @Query(
-        "SELECT * FROM handwritings WHERE termKey = :k " +
+        "SELECT * FROM handwritings WHERE termKey = :k AND origin != 'quick' " +
             "ORDER BY CASE origin WHEN 'mine' THEN 0 ELSE 1 END, updatedAt DESC"
     )
     suspend fun byTermKey(k: String): List<HandwritingEntity>
 
-    @Query("SELECT * FROM handwritings WHERE wordId = :wordId AND wordId != '' ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM handwritings WHERE wordId = :wordId AND wordId != '' AND origin != 'quick' ORDER BY updatedAt DESC")
     suspend fun byWordId(wordId: String): List<HandwritingEntity>
 
     /** دست‌خط چند واژه با هم (برای فهرست واژگان). */
-    @Query("SELECT * FROM handwritings WHERE (wordId IN (:ids) AND wordId != '') OR termKey IN (:keys) ORDER BY CASE origin WHEN 'mine' THEN 0 ELSE 1 END, updatedAt DESC")
+    @Query("SELECT * FROM handwritings WHERE ((wordId IN (:ids) AND wordId != '') OR termKey IN (:keys)) AND origin != 'quick' ORDER BY CASE origin WHEN 'mine' THEN 0 ELSE 1 END, updatedAt DESC")
     suspend fun forWords(ids: List<String>, keys: List<String>): List<HandwritingEntity>
 
     @Query("SELECT * FROM handwritings WHERE origin = :origin ORDER BY updatedAt DESC")
@@ -87,6 +92,12 @@ interface HandwritingDao {
 
     @Query("SELECT COUNT(*) FROM handwritings WHERE origin = 'mine'")
     suspend fun mineCount(): Int
+
+    @Query("SELECT COUNT(*) FROM handwritings WHERE origin = 'quick'")
+    suspend fun quickCount(): Int
+
+    @Query("DELETE FROM handwritings WHERE origin = 'quick'")
+    suspend fun deleteAllQuick()
 
     @Query("DELETE FROM handwritings WHERE id = :id")
     suspend fun delete(id: String)

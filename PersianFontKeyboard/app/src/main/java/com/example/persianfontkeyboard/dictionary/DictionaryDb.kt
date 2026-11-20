@@ -191,6 +191,19 @@ interface DictionaryDao {
     suspend fun delete(id: String)
 }
 
+/** ستون‌های سبکِ هر واژه برای تطبیق شکل دست‌خط با نگارش واژه‌ها (بدون بارگیری کل رکورد). */
+data class WordGlyphRow(
+    val id: String,
+    val term: String,
+    val farsi: String,
+    val script: String,
+    val language: String,
+    val iranianWriting: String,
+    val latinWriting: String,
+    val arabicWriting: String,
+    val updatedAt: Long
+)
+
 @Dao
 interface WordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -302,6 +315,10 @@ interface WordDao {
 
     @Query("SELECT DISTINCT script FROM words WHERE script != '' ORDER BY script")
     suspend fun distinctScripts(): List<String>
+
+    /** همهٔ واژه‌ها (یا فقط یک دبیره) با ستون‌های لازم برای تطبیق شکل؛ [script] خالی = همهٔ دبیره‌ها. */
+    @Query("SELECT id, term, farsi, script, language, iranianWriting, latinWriting, arabicWriting, updatedAt FROM words WHERE term != '' AND (:script = '' OR script = :script)")
+    suspend fun glyphRows(script: String): List<WordGlyphRow>
 
     /** نام همهٔ فایل‌های صوتی دستی که به واژه‌ای وصل‌اند (برای پاک‌سازی فایل‌های بی‌صاحب). */
     @Query("SELECT audioPath FROM words WHERE audioPath != ''")

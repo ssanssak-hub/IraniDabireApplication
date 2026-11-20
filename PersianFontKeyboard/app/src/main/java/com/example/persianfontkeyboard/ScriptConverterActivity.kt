@@ -442,6 +442,38 @@ class ScriptConverterActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnConverterCopy).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.btnConverterInsert).setOnClickListener { insertIntoEditor() }
 
+        // نوشتن با دست‌خط (زیر کادر فارسی / لاتین): متن تشخیص‌داده‌شده یا واژهٔ پیشنهادی در محل مکان‌نما درج می‌شود
+        findViewById<Button>(R.id.btnConverterHandwriting).apply {
+            text = AppLang.t("✍ دست‌خط", "✍ Handwriting")
+            contentDescription = AppLang.t("نوشتن با دست‌خط", "Write by handwriting")
+            setOnClickListener {
+                com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
+                    this@ScriptConverterActivity,
+                    com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
+                        source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_CONVERTER,
+                        insert = { piece ->
+                            // واژهٔ دبیره‌ای (مثلاً پهلوی کتابی) به «نتیجه» می‌رود و با فونت اپلیکیشن دیده می‌شود
+                            if (hasAncientChars(piece)) {
+                                val wrapped = if (piece.contains('\u202E')) piece else BookPahlavi.forInsert(piece)
+                                insertMixedText(wrapped, showEmptyToast = false)
+                            } else {
+                                val e = input.text
+                                val lo = minOf(input.selectionStart, input.selectionEnd).coerceAtLeast(0).coerceAtMost(e.length)
+                                val hi = maxOf(input.selectionStart, input.selectionEnd).coerceAtLeast(lo).coerceAtMost(e.length)
+                                e.replace(lo, hi, piece)
+                                input.setSelection((lo + piece.length).coerceAtMost(input.length()))
+                            }
+                        },
+                        currentText = {
+                            val a = input.selectionStart.coerceAtLeast(0)
+                            val b = input.selectionEnd.coerceAtLeast(0)
+                            if (a != b) input.text.substring(minOf(a, b), maxOf(a, b)) else ""
+                        }
+                    )
+                )
+            }
+        }
+
         // موتور تبدیل صدا به متن: متن گفته‌شده در محل مکان‌نمای کادر فارسی / لاتین نوشته می‌شود
         findViewById<Button>(R.id.btnConverterListen).apply {
             text = AppLang.t("🎤 بگویید تا بنویسم", "🎤 Speak and I'll write")

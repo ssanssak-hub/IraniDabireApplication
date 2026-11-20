@@ -143,6 +143,59 @@ class HandwritingRepository private constructor(private val app: Context) {
         shapeCache.evictAll()
     }
 
+    // ------------------------------------------------------------------ دست‌خط‌های سریع
+
+    suspend fun quick(): List<HandwritingEntity> = dao.byOrigin(HwOrigin.QUICK)
+    suspend fun quickCount(): Int = dao.quickCount()
+
+    suspend fun clearQuick() {
+        dao.deleteAllQuick()
+        shapeCache.evictAll()
+    }
+
+    /**
+     * یک دست‌خط سریع برای [term] نگه می‌دارد (بدون ساختن واژه یا تأثیر روی نمایش واژه‌ها).
+     * [replaceIds]: ورودی‌های سریعِ همین نوشتن که قبلاً با واژهٔ دیگری ذخیره شده بودند و حالا جایگزین می‌شوند.
+     * برای هر واژه حداکثر ۳ دست‌خط و در کل حداکثر ۶۰۰ دست‌خط سریع می‌ماند (قدیمی‌ترها پاک می‌شوند).
+     */
+    suspend fun saveQuick(term: String, data: String, source: String, replaceIds: List<String> = emptyList()): HandwritingEntity? {
+        val t = term.trim()
+        val key = WordForms.termKey(t)
+        if (key.isEmpty() || data.isBlank()) return null
+        for (id in replaceIds) {
+            val old = dao.byId(id)
+            if (old != null && old.origin == HwOrigin.QUICK) dao.delete(id)
+        }
+        val now = System.currentTimeMillis()
+        val same = dao.byOrigin(HwOrigin.QUICK).firstOrNull { it.termKey == key && it.data == data }
+        val h = if (same != null) {
+            same.copy(term = t, dictionaryName = source, updatedAt = now)
+        } else {
+            HandwritingEntity(
+                id = UUID.randomUUID().toString(),
+                termKey = key,
+                term = t,
+                data = data,
+                // «dictionaryName» برای دست‌خط سریع = منبع نوشتن (editor / converter / stylus ...)
+                dictionaryName = source,
+                origin = HwOrigin.QUICK,
+                createdAt = now,
+                updatedAt = now
+            )
+        }
+        dao.upsert(h)
+        // سقف‌ها
+        val all = dao.byOrigin(HwOrigin.QUICK)           // تازه‌ترین اول
+        val perKey = HashMap<String, Int>()
+        for ((i, e) in all.withIndex()) {
+            val n = (perKey[e.termKey] ?: 0) + 1
+            perKey[e.termKey] = n
+            if (n > 3 || i >= 600) dao.delete(e.id)
+        }
+        shapeCache.evictAll()
+        return h
+    }
+
     /** نسخهٔ دریافت‌شده از فضای آنلاین را محلی نگه می‌دارد تا آفلاین هم نمایش داده شود. */
     suspend fun cacheCloud(list: List<HandwritingEntity>) {
         for (h in list) {

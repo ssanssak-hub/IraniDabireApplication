@@ -214,6 +214,42 @@ object HandwritingUi {
             HandwritingSettings.setCloudLookup(act, it)
         }
 
+        head(AppLang.t("کادر نوشتن با دست‌خط (✍)", "Handwriting pad (✍)"))
+        val onlineBox = ArrayList<CheckBox>()
+        check(AppLang.t("پیشنهاد واژه با تطبیق شکل نوشته‌شده با دست‌خط‌های موجود", "Suggest words by matching the written shape with existing handwritings"), HandwritingSettings.padMatch(act)) { v ->
+            HandwritingSettings.setPadMatch(act, v)
+            for (b in onlineBox) b.isEnabled = v
+        }
+        onlineBox.add(check(AppLang.t("در تطبیق، دست‌خط‌ها و واژه‌های آنلاین هم دیده شوند", "Include online handwritings and words in matching"), HandwritingSettings.padMatchOnline(act), HandwritingSettings.padMatch(act)) {
+            HandwritingSettings.setPadMatchOnline(act, it)
+        })
+
+        check(AppLang.t("تطبیق با نگارش همهٔ واژه‌های فرهنگ (هر زبان و دبیره، حتی بدون دست‌خط ذخیره‌شده)", "Match against the written forms of all dictionary words (any language or script, even without a saved handwriting)"), HandwritingSettings.padGlyph(act)) {
+            HandwritingSettings.setPadGlyph(act, it)
+        }
+        val sensNames = arrayOf(
+            AppLang.t("سخت‌گیر (پیشنهاد کم و دقیق‌تر)", "Strict (fewer, more precise)"),
+            AppLang.t("متعادل", "Balanced"),
+            AppLang.t("آسان‌گیر (پیشنهاد بیشتر)", "Loose (more suggestions)")
+        )
+        val sensBtn = android.widget.Button(act).apply {
+            isAllCaps = false
+            textSize = 12.5f
+        }
+        fun sensLabel() = AppLang.t("حساسیت تطبیق: ", "Matching sensitivity: ") + sensNames[HandwritingSettings.padSensitivity(act)]
+        sensBtn.text = sensLabel()
+        sensBtn.setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(act)
+                .setTitle(AppLang.t("حساسیت تطبیق", "Matching sensitivity"))
+                .setSingleChoiceItems(sensNames, HandwritingSettings.padSensitivity(act)) { dlg, which ->
+                    HandwritingSettings.setPadSensitivity(act, which)
+                    sensBtn.text = sensLabel()
+                    dlg.dismiss()
+                }
+                .show()
+        }
+        col.addView(sensBtn)
+
         head(AppLang.t("اجازه‌ها", "Permissions"))
         check(AppLang.t("دریافت دست‌خط از طراحی آزاد", "Take handwriting from Free Design"), HandwritingSettings.allowFreeDesign(act)) {
             HandwritingSettings.setAllowFreeDesign(act, it)

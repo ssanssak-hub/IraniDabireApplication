@@ -55,6 +55,8 @@ class AddEditWordActivity : BaseDictActivity() {
         /** پیش‌پر کردن خط (متن) و زبان؛ برای تکمیل واژگان سریع. */
         const val EXTRA_SCRIPT_TEXT = "script_text"
         const val EXTRA_LANG_ID = "lang_id"
+        /** دست‌خط آماده (JSON شکل برداری) برای واژهٔ تازه؛ مثلاً از «دست‌خط‌های سریع ذخیره‌شده». */
+        const val EXTRA_HANDWRITING_DATA = "handwriting_data"
         private const val PREFS = "dictionary_prefs"
     }
 
@@ -299,6 +301,14 @@ class AddEditWordActivity : BaseDictActivity() {
         hwRow2.addView(button(AppLang.t("📂 از طراحی ذخیره‌شده", "📂 From a saved design"), filled = false) { pickFromGallery() }, LinearLayout.LayoutParams(0, -2, 1f))
         hwRow2.addView(button(AppLang.t("🗑 پاک کردن", "🗑 Clear"), filled = false) { setHandwriting(null) }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(hwRow2, lp(0))
+        // منبع: «دست‌خط‌های سریع ذخیره‌شده» (واژه‌هایی که پیش‌تر با دست‌خط نوشته‌اید؛ هم‌واژه‌ها اول می‌آیند)
+        val hwRow3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        hwRow3.addView(button(AppLang.t("⚡ از دست‌خط‌های سریع ذخیره‌شده", "⚡ From saved quick handwritings"), filled = false) {
+            com.example.persianfontkeyboard.handwriting.HandwritingQuick.showPicker(this, termBox.text.toString().trim()) { shape, _ ->
+                setHandwriting(shape)
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(hwRow3, lp(0))
         content.addView(showHandwritingCheck, lp(2))
         content.addView(
             label(
@@ -475,6 +485,7 @@ class AddEditWordActivity : BaseDictActivity() {
             val lastLang = prefs.getString("last_language", "old_persian")
             langSpinner.setSelection(LanguageCatalog.all.indexOfFirst { it.id == lastLang }.coerceAtLeast(0))
             intent.getStringExtra(EXTRA_TERM)?.let { termBox.setText(it) }
+            intent.getStringExtra(EXTRA_HANDWRITING_DATA)?.let { d -> HandwritingCodec.decode(d)?.let { setHandwriting(it) } }
             scriptBox.setText(LanguageCatalog.all[langSpinner.selectedItemPosition].script)
             intent.getStringExtra(EXTRA_PHONETIC)?.takeIf { it.isNotBlank() }?.let { phoneticBox.setText(it) }
             intent.getStringExtra(EXTRA_PREFILL_JSON)?.let { js ->
