@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "file_id": "be5fb9d3-123d-5209-88d0-370f67cc1b7e",
-  "revision_id": "ec51f943-0534-4d9f-8bb7-edc4601f4cc6",
+  "revision_id": "bddcb029-07f0-4d15-b087-c09646033e55",
   "version": 5,
-  "content_hash": "35c5eb4fdd8262f514bf4b1956963a4459dbd23e7bd4ac1c5634fc67a3b88e5d",
+  "content_hash": "6a370807809b3ac46a85b583239fd5a4c1d27ea677fa5cca029f9445f36b7e0b",
   "updated": "2026-11-19",
-  "notes": "v5: new guide message for “Stylus system”. v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
+  "notes": "v5: new guide message for “Stylus system” (and handwriting input in the Dictionary). v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
   "tours": [
     {
       "item": "nav_language",
@@ -70,7 +70,7 @@
     {
       "item": "nav_stylus_system",
       "icon": "🖋️",
-      "text": "Stylus system: write and draw with a stylus (S-Pen) that reacts to pressure, tilt and speed. Seven pen types (pencil and brush have a grain texture); the pen's eraser end and side button can erase, undo, pick a color or pan; hover cursor, palm rejection and a finger mode. Pixel or whole-stroke eraser, four layers, multiple pages with PDF export and pen presets are included. Hold the pen at the end of a stroke to snap it to a straight line, circle or rectangle. It turns Persian, English and Arabic handwriting into text and drops it into the main editor (the language model downloads the first time). Send your drawing to Free Design or Write on Image, make stickers, and annotate photos or screenshots. In settings you can calibrate your own pen's pressure. No stylus? You can draw with your finger too."
+      "text": "Stylus system: write and draw with a stylus (S-Pen) that reacts to pressure, tilt and speed. Seven pen types (pencil and brush have a grain texture); the pen's eraser end and side button can erase, undo, pick a color or pan; hover cursor, palm rejection and a finger mode. Pixel or whole-stroke eraser, four layers, multiple pages with PDF export and pen presets are included. Hold the pen at the end of a stroke to snap it to a straight line, circle or rectangle. It turns Persian, English and Arabic handwriting into text and drops it into the main editor (the language model downloads the first time). Send your drawing to Free Design or Write on Image, make stickers, and annotate photos or screenshots. In settings you can calibrate your own pen's pressure. No stylus? You can draw with your finger too. The same handwriting recognition also works in the Dictionary with the “✍” button."
     },
     {
       "item": "nav_emoji_system",
@@ -95,12 +95,12 @@
     {
       "item": "nav_dictionary_hub",
       "icon": "📚",
-      "text": "Dictionary hub: search and add words, words of each script, pronunciation, PDF library, user account and notifications."
+      "text": "Dictionary hub: search and add words, words of each script, pronunciation, PDF library, user account and notifications. In every Dictionary text box, the “✍” button next to the app keyboard lets you write with a stylus or finger and turns your Persian, English or Arabic handwriting into text."
     },
     {
       "item": "nav_dictionary_lookup",
       "icon": "🔎",
-      "text": "Searches the selected text of the main box (or the whole text, up to 80 characters) in the dictionary, or adds it to the dictionary as a new word."
+      "text": "Searches the selected text of the main box (or the whole text, up to 80 characters) in the dictionary, or adds it to the dictionary as a new word. To search or add a word you can also write by hand with the “✍” button."
     },
     {
       "item": "nav_script_converter",

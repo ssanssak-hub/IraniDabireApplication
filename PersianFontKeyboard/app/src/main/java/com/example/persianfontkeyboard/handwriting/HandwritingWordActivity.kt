@@ -28,6 +28,8 @@ import com.example.persianfontkeyboard.dictionary.WordShare
 import com.example.persianfontkeyboard.dictionary.WordDetailActivity
 import com.example.persianfontkeyboard.dictionary.friendlyError
 import com.example.persianfontkeyboard.dictionary.runSafely
+import com.example.persianfontkeyboard.stylus.InkPoint
+import com.example.persianfontkeyboard.stylus.StylusHandwriting
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -141,6 +143,10 @@ class HandwritingWordActivity : BaseDictActivity() {
         row2.addView(button(AppLang.t("📂 از طراحی ذخیره‌شده", "📂 From a saved design"), filled = false) { pickFromGallery() }, lp(0, 1f))
         row2.addView(button(AppLang.t("🗑 پاک کردن", "🗑 Clear"), filled = false) { setShape(null) }, lp(0, 1f))
         content.addView(row2, lp(0))
+        content.addView(
+            button(AppLang.t("🔤 تشخیص دست‌خط و نوشتن واژه", "🔤 Recognize the handwriting as the word"), filled = false) { recognizeHandwriting() },
+            lp(4)
+        )
 
         content.addView(label(AppLang.t("اطلاعات واژه", "Word information"), 14f, bold = true), lp(16))
         infoBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -249,6 +255,34 @@ class HandwritingWordActivity : BaseDictActivity() {
             .putExtra(FreeDesignActivity.EXTRA_HANDWRITING_WORD, term)
         hwView.getShape()?.let { i.putExtra(FreeDesignActivity.EXTRA_HANDWRITING_PRELOAD, HandwritingCodec.encode(it)) }
         designLauncher.launch(i)
+    }
+
+    /** دست‌خط کشیده‌شده را (ML Kit) به متن تبدیل می‌کند و در کادر «واژه» می‌گذارد. */
+    private fun recognizeHandwriting() {
+        val shape = hwView.getShape()
+        if (shape == null) {
+            toast(AppLang.t("هنوز دست‌خطی نیست.", "There is no handwriting yet."))
+            return
+        }
+        var t = 0L
+        val strokes = shape.strokes.map { st ->
+            val list = ArrayList<InkPoint>()
+            var i = 0
+            while (i + 1 < st.pts.size) {
+                list.add(InkPoint(st.pts[i], st.pts[i + 1], 0.5f, t))
+                t += 12L
+                i += 2
+            }
+            t += 250L
+            list
+        }
+        StylusHandwriting.recognizeStrokes(
+            this, strokes, shape.w.toInt().coerceAtLeast(1), shape.h.toInt().coerceAtLeast(1)
+        ) { text ->
+            termBox.setText(text)
+            termBox.setSelection(termBox.text.length)
+            toast(AppLang.t("واژه نوشته شد؛ در صورت نیاز ویرایشش کنید.", "Word filled in; edit it if needed."))
+        }
     }
 
     private fun pickFromGallery() {

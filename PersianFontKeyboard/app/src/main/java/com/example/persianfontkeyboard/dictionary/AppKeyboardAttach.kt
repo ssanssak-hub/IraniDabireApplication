@@ -35,6 +35,7 @@ import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.TextSettings
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.UnicodeScripts
+import com.example.persianfontkeyboard.stylus.StylusHandwriting
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
 
@@ -67,6 +68,8 @@ class AppKeyboardAttach(
     private val selectorRow = LinearLayout(act)
     private val appBtn = Button(act)
     private val phoneBtn = Button(act)
+    /** دکمهٔ «✍»: نوشتن با دست‌خط (قلم نوری یا انگشت) و تبدیل به متن در کادر فعلی. */
+    private val handwritingBtn = Button(act)
 
     // خطی که باید هنگام باز شدن کیبورد اپ اول نشان داده شود (مثلاً خط انتخاب‌شدهٔ واژه)
     private var preferredScript: String? = null
@@ -255,11 +258,18 @@ class AppKeyboardAttach(
         }
         style(appBtn, AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")) { useAppKeyboard() }
         style(phoneBtn, AppLang.t("استفاده از کیبورد گوشی", "Use the phone keyboard")) { usePhoneKeyboard() }
+        style(handwritingBtn, "✍") { StylusHandwriting.showPad(act) { insert(it) } }
+        handwritingBtn.apply {
+            minWidth = 0
+            minimumWidth = 0
+            contentDescription = AppLang.t("نوشتن با دست‌خط", "Write by handwriting")
+        }
         selectorRow.apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = AppLang.layoutDirection
             addView(appBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(3) })
             addView(phoneBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(3) })
+            addView(handwritingBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
         }
         updateSelector()
     }
@@ -275,6 +285,7 @@ class AppKeyboardAttach(
         }
         paint(appBtn, visible)
         paint(phoneBtn, !visible)
+        paint(handwritingBtn, false)
     }
 
     /** نام و توضیح خط فعلی کیبورد را بالای آن می‌نویسد (مثل کیبورد صفحهٔ اصلی). */
