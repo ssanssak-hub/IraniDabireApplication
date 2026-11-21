@@ -70,6 +70,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🗨", AppLang.t("تالار گفتگو", "Public forum"), AppLang.t("چت عمومی لحظه‌ای با کاربران و Claude؛ پاسخ به پیام‌ها، واکنش، @منشن و نمایهٔ کاربران", "Real-time public chat with users and Claude; replies, reactions, @mentions and user profiles")) {
             startActivity(Intent(this, TalarActivity::class.java))
         }
+        tile("📡", AppLang.t("تالار عمومی آفلاین", "Offline public hall"), AppLang.t("چت گروهی بدون اینترنت با گوشی‌های اطراف از راه بلوتوث و وای‌فای دایرکت؛ پیام‌ها از گوشی‌های میانی هم عبور می‌کنند", "Group chat with nearby phones without internet over Bluetooth and Wi-Fi Direct; messages hop through intermediate phones")) {
+            startActivity(Intent(this, OfflineTalarActivity::class.java))
+        }
         tile("🔖", AppLang.t("پیام‌های ذخیره‌شدهٔ من", "My saved messages"), AppLang.t("چت خصوصی با خودتان: یادداشت بنویسید و پیام‌های تالار گفتگو را به آن فروارد کنید", "A private chat with yourself: write notes and forward forum messages to it")) {
             startActivity(Intent(this, SavedMessagesActivity::class.java))
         }

@@ -216,6 +216,7 @@
     <string name="label_profile_edit_activity">My profile and ID</string>
     <string name="label_user_profile_activity">User profile</string>
     <string name="label_talar_activity">Public forum</string>
+    <string name="label_offline_talar_activity">Offline public hall</string>
     <string name="label_saved_messages_activity">My saved messages</string>
     <string name="label_add_edit_word_activity">Add word</string>
     <string name="label_my_dictionaries_activity">My dictionaries</string>

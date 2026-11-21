@@ -171,6 +171,9 @@ dependencies {
     implementation 'com.google.firebase:firebase-firestore-ktx'
     // ورود با گوگل (Google Sign-In) و اعلان‌های همگانی (FCM)
     implementation 'com.google.android.gms:play-services-auth:21.2.0'
+    // تالار عمومی آفلاین: چت گروهی بدون اینترنت با بلوتوث/وای‌فای دایرکت (Nearby Connections).
+    // از نسخهٔ 19.5.0 به بعد دیگر نیازی به isCoreLibraryDesugaringEnabled نیست.
+    implementation 'com.google.android.gms:play-services-nearby:19.5.1'
     implementation 'com.google.firebase:firebase-messaging-ktx'
 
     // 👇 فرهنگ واژگان: دیتابیس محلی، coroutine، ViewModel و JSON

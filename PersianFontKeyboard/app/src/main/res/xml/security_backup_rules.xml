@@ -2,4 +2,8 @@
 <!-- رمز و تنظیمات قفل برنامه در پشتیبان‌گیری خودکار گوگل نمی‌آید. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="app_security_prefs.xml" />
+    <!-- تالار آفلاین: شناسهٔ دستگاه نباید روی گوشی دیگر بازیابی شود (دو دستگاه با یک شناسه) -->
+    <exclude domain="sharedpref" path="offline_talar_prefs.xml" />
+    <exclude domain="file" path="offline_talar.jsonl" />
+    <exclude domain="file" path="offline_talar_reactions.jsonl" />
 </full-backup-content>
