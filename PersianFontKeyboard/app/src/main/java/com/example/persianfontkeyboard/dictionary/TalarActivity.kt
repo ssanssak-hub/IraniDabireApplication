@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import android.text.Editable
 import android.text.InputFilter
 import android.text.SpannableString
@@ -159,6 +160,8 @@ class TalarActivity : BaseDictActivity() {
         super.onCreate(savedInstanceState)
         addBarAction(AppLang.t("راهنما", "Help")) { showHelp() }
         addBarAction("🔍") { toggleSearch() }
+        addBarAction("🔔") { TalarNotifier.showMuteDialog(this, TalarHall.ONLINE) }
+        addBarAction("🖼") { showMyBackground() }
         addBarAction(AppLang.t("🔖 ذخیره‌شده‌ها", "🔖 Saved")) {
             startActivity(Intent(this, SavedMessagesActivity::class.java))
         }
@@ -523,6 +526,10 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onStart() {
         super.onStart()
+        // صفحهٔ تالار جلوی چشم است: اعلان‌های این تالار برداشته می‌شوند و تا بسته شدن صفحه اعلان تازه نمی‌آید
+        TalarScreen.onlineVisible = true
+        userBg?.start()
+        TalarNotifier.clear(this, TalarHall.ONLINE)
         // اگر کاربر در «فونت‌های ایموجی» فونت را عوض کرده، پیام‌ها و کادر نوشتن دوباره رسم می‌شوند
         val ev = EmojiFontManager.version.get()
         if (emojiVer != ev) {
@@ -537,6 +544,8 @@ class TalarActivity : BaseDictActivity() {
     }
 
     override fun onStop() {
+        TalarScreen.onlineVisible = false
+        userBg?.stop()
         markRead()
         listener?.remove()
         listener = null
@@ -606,6 +615,10 @@ class TalarActivity : BaseDictActivity() {
                 noticeText.text = AppLang.t("دسترسی شما به نوشتن در تالار توسط ادمین محدود شده است.", "Your ability to write in the forum has been restricted by the admin.")
                 noticeBtn.visibility = View.GONE
             }
+            // تالار در پس‌زمینه هم کار کند (تا بسته نشدنِ کامل برنامه) و اعلان بدهد
+            TalarNotifyPrefs.setOnlineActive(this@TalarActivity, true)
+            TalarNotifier.askPermissionOnce(this@TalarActivity)
+            TalarBackgroundService.ensure(this@TalarActivity)
             startListening()
         }
     }
@@ -662,13 +675,115 @@ class TalarActivity : BaseDictActivity() {
     }
 
     private fun startBackground() {
+        applyBackground()   // عکس شخصی بدون انتظار برای شبکه نشان داده شود
         if (bgReg != null) return
         val g = gen
         bgReg = TalarBackgroundConfig.listen { id -> if (g == gen) { bgId = id; applyBackground() } }
     }
 
+    private var userBg: TalarUserBackground.UserBgDrawable? = null
+
     private fun applyBackground() {
-        chatFrame.background = TalarBackgrounds.drawable(this, bgId)
+        userBg?.stop()
+        userBg = null
+        val base = TalarBackgrounds.drawable(this, bgId)
+        // پس‌زمینهٔ شخصی کاربر (عکس یا استیکر؛ فقط روی همین گوشی) جای پس‌زمینهٔ همگانی را می‌گیرد
+        val mine = TalarUserBackground.drawable(this, base)
+        if (mine != null) {
+            userBg = mine
+            chatFrame.background = mine
+            mine.start()
+        } else {
+            chatFrame.background = base
+        }
+    }
+
+    /** انتخاب عکس یا استیکر (PNG، WebP، GIF) از گوشی برای پس‌زمینهٔ شخصی. */
+    private val pickMyBackground = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            if (TalarUserBackground.import(this@TalarActivity, uri)) {
+                applyBackground()
+                toast(AppLang.t("به‌عنوان پس‌زمینهٔ شخصی شما گذاشته شد؛ فقط برای خودتان دیده می‌شود.", "Set as your personal background; only you can see it."))
+            } else {
+                toast(AppLang.t("این فایل باز نشد (یا تصویر متحرکش از ۸ مگابایت بزرگ‌تر است).", "Couldn't open this file (or the animated image is over 8 MB)."))
+            }
+        }
+    }
+
+    private fun showMyBackground() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items += AppLang.t("🖼 عکس یا استیکر از گوشی (JPG، PNG، WebP، GIF)", "🖼 Photo or sticker from the phone (JPG, PNG, WebP, GIF)") to { pickMyBackground.launch("image/*") }
+        items += AppLang.t("✨ ایموجی/استیکر از پک‌های برنامه (ثابت یا متحرک)", "✨ Emoji/sticker from the app's packs (static or animated)") to { choosePackBackground() }
+        if (TalarUserBackground.has(this)) {
+            if (TalarUserBackground.hasFile(this)) {
+                val cover = TalarUserBackground.mode(this) == TalarUserBackground.MODE_COVER
+                items += AppLang.t("📐 نمایش: ", "📐 Display: ") + (if (cover) AppLang.t("پر کردن کادر", "Fill") else AppLang.t("وسط‌چین", "Centered")) to {
+                    TalarUserBackground.setMode(this, if (cover) TalarUserBackground.MODE_CENTER else TalarUserBackground.MODE_COVER)
+                    applyBackground()
+                    showMyBackground()
+                }
+            }
+            val names = arrayOf(AppLang.t("بدون تیرگی", "No dimming"), AppLang.t("تیرگی کم", "Light dimming"), AppLang.t("تیرگی زیاد", "Strong dimming"))
+            items += AppLang.t("🌓 تیرگی: ", "🌓 Dimming: ") + names[TalarUserBackground.dim(this)] to {
+                TalarUserBackground.setDim(this, (TalarUserBackground.dim(this) + 1) % 3)
+                applyBackground()
+                showMyBackground()
+            }
+            items += AppLang.t("🗑 حذف پس‌زمینهٔ شخصی من", "🗑 Remove my personal background") to {
+                TalarUserBackground.remove(this)
+                applyBackground()
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پس‌زمینهٔ شخصی (فقط برای شما)", "Personal background (only for you)"))
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** انتخاب یک ایموجی/استیکر از پک‌های نصب‌شده: اول پک، بعد آیتم. */
+    private fun choosePackBackground() {
+        val packs = com.example.persianfontkeyboard.AnimEmojiStore.packs(this).filter { it.items.isNotEmpty() }
+        if (packs.isEmpty()) {
+            toast(AppLang.t("هنوز پک ایموجی/استیکری نصب نکرده‌اید؛ از «سامانهٔ استیکر» اضافه کنید.", "No emoji/sticker pack is installed yet; add one from the sticker system."))
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("کدام پک؟", "Which pack?"))
+            .setItems(packs.map { (if (it.animated) "✨ " else "🖼 ") + it.title }.toTypedArray()) { _, i -> showPackItems(packs[i]) }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun showPackItems(pack: com.example.persianfontkeyboard.AnimEmojiStore.Pack) {
+        val wrap = WrapLayout(this).apply {
+            hSpacing = dp(6)
+            vSpacing = dp(6)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(wrap) }
+        var dlg: AlertDialog? = null
+        for (item in pack.items.take(150)) {
+            wrap.addView(
+                android.widget.ImageView(this).apply {
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(com.example.persianfontkeyboard.AnimEmojiDrawable(this@TalarActivity, pack.id, item.index, false))
+                    setOnClickListener {
+                        dlg?.dismiss()
+                        TalarUserBackground.setPack(this@TalarActivity, pack.id, item.index)
+                        applyBackground()
+                        toast(AppLang.t("به‌عنوان پس‌زمینهٔ شخصی شما گذاشته شد؛ فقط برای خودتان دیده می‌شود.", "Set as your personal background; only you can see it."))
+                    }
+                },
+                LinearLayout.LayoutParams(dp(72), dp(72))
+            )
+        }
+        dlg = AlertDialog.Builder(this)
+            .setTitle(pack.title)
+            .setView(scroll)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
     }
 
     private fun refreshPinBar() {
@@ -1222,13 +1337,21 @@ class TalarActivity : BaseDictActivity() {
     private fun showActions(m: ChatMessage, anchor: View) {
         val mine = m.senderId == myUid && !m.isAi
         val owner = m.senderId == myUid
-        val kind = ReactionSource.kind(this)
-        var quick = ReactionSource.items(this, kind)
+        // دو ردیف واکنش: «ثابت» (ایموجی یا استیکر ثابت) و «متحرک» (ایموجی یا استیکر متحرک)
+        val staticKind = ReactionSource.staticKind(this)
+        val animKind = ReactionSource.animKind(this)
+        var quick = ReactionSource.items(this, staticKind)
+        val animQuick = ReactionSource.items(this, animKind)
         var hint: String? = null
         if (quick.isEmpty()) {
-            // از این نوع چیزی نصب نیست → ایموجی ثابت نشان می‌دهیم و راهنمایی می‌کنیم
+            // از نوع ثابتِ انتخابی چیزی نصب نیست → ایموجی ثابت نشان می‌دهیم
             quick = ChatRepository.REACTIONS
-            hint = AppLang.t("از این نوع چیزی نصب نیست؛ با ⚙ نوع را عوض کنید یا پک اضافه کنید.", "None of this type is installed; change the type with ⚙ or add a pack.")
+            if (staticKind != ReactionKind.STATIC_EMOJI) {
+                hint = AppLang.t("از این نوع چیزی نصب نیست؛ با ⚙ نوع را عوض کنید یا پک اضافه کنید.", "None of this type is installed; change the type with ⚙ or add a pack.")
+            }
+        }
+        if (animQuick.isEmpty() && hint == null) {
+            hint = AppLang.t("ایموجی/استیکر متحرکی نصب نیست؛ با ⚙ نوع را عوض کنید یا پک اضافه کنید.", "No animated emoji/sticker is installed; change the type with ⚙ or add a pack.")
         }
 
         val items = ArrayList<TalarMessageMenu.Item>()
@@ -1236,6 +1359,7 @@ class TalarActivity : BaseDictActivity() {
             items += TalarMessageMenu.Item(label, destructive, action)
         }
         add(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(m) }
+        add(AppLang.t("👥 لیست واکنش‌دهنده‌ها", "👥 Reactors list")) { showReactors(m) }
         add(AppLang.t("🔗 کپی لینک پیام", "🔗 Copy message link")) { copyLink(m) }
         add(AppLang.t("📋 کپی متن", "📋 Copy text")) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", m.text))
@@ -1279,8 +1403,11 @@ class TalarActivity : BaseDictActivity() {
             TalarMessageMenu.Spec(
                 reactions = quick,
                 myReaction = m.reactions[myUid],
+                animReactions = animQuick,
+                myAnimReaction = m.reactionsAnim[myUid],
                 hint = hint,
-                onReact = { react(m, it) },
+                onReact = { react(m, it, animated = false) },
+                onReactAnim = { react(m, it, animated = true) },
                 onMore = { pickReaction(m) },
                 onKindSettings = { chooseReactionKind { showActions(m, anchor) } },
                 items = items
@@ -1288,17 +1415,19 @@ class TalarActivity : BaseDictActivity() {
         )
     }
 
-    /** کاربر تعیین می‌کند در پنجرهٔ واکنش سریع کدام نوع نشان داده شود. */
+    /**
+     * کاربر تعیین می‌کند در پنجرهٔ واکنش سریع کدام نوع نشان داده شود. انتخاب هر نوع فقط ردیف هم‌نوعش را عوض می‌کند:
+     * ایموجی/استیکر «ثابت» ردیف اول، ایموجی/استیکر «متحرک» ردیف دوم. نوع‌های فعال با ✓ مشخص‌اند.
+     */
     private fun chooseReactionKind(after: () -> Unit) {
         val kinds = ReactionKind.values()
+        val active = setOf(ReactionSource.staticKind(this), ReactionSource.animKind(this))
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("نوع واکنش‌ها در پنجرهٔ سریع", "Reaction type in the quick bar"))
-            .setSingleChoiceItems(
-                kinds.map { ReactionSource.title(it) }.toTypedArray(),
-                kinds.indexOf(ReactionSource.kind(this))
-            ) { dlg, i ->
+            .setItems(
+                kinds.map { (if (it in active) "✓  " else "     ") + ReactionSource.title(it) }.toTypedArray()
+            ) { _, i ->
                 ReactionSource.setKind(this, kinds[i])
-                dlg.dismiss()
                 after()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
@@ -1609,10 +1738,85 @@ class TalarActivity : BaseDictActivity() {
         EffectUi.pickReaction(this, ChatRepository.REACTIONS) { react(m, it) }
     }
 
-    private fun react(m: ChatMessage, emoji: String) {
+    /**
+     * [animated] = جایگاه واکنش: false ثابت، true متحرک. اگر داده نشود، از روی خودِ ایموجی/استیکر تشخیص داده می‌شود
+     * (مثلاً وقتی از «➕» ایموجی متحرک انتخاب شده).
+     */
+    private fun react(m: ChatMessage, emoji: String, animated: Boolean = ReactionSource.isAnimated(this, emoji)) {
         if (banned) return
         lifecycleScope.launch {
-            runSafely { ChatRepository.react(m, emoji) }.onFailure { toast(friendlyError(it)) }
+            runSafely { ChatRepository.react(m, emoji, animated) }.onFailure { toast(friendlyError(it)) }
+        }
+    }
+
+    /** «لیست واکنش‌دهنده‌ها»: افرادی که واکنش ثابت و واکنش متحرک زده‌اند، جدا از هم؛ لمس نام = نمایهٔ کاربر. */
+    private fun showReactors(m0: ChatMessage) {
+        val m = (older + live).firstOrNull { it.id == m0.id } ?: m0
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(box) }
+        val loading = label(AppLang.t("در حال دریافت…", "Loading…"), 13f, secondary = true)
+        box.addView(loading)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("👥 لیست واکنش‌دهنده‌ها", "👥 Reactors list"))
+            .setView(scroll)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+
+        val uids = (m.reactions.keys + m.reactionsAnim.keys).filter { it.isNotBlank() }
+        if (uids.isEmpty()) {
+            loading.text = AppLang.t("هنوز کسی به این پیام واکنش نداده است.", "Nobody has reacted to this message yet.")
+            return
+        }
+        lifecycleScope.launch {
+            val profiles = runCatching { ChatRepository.profilesOf(uids) }.getOrDefault(emptyMap())
+            if (isFinishing || !dlg.isShowing) return@launch
+            box.removeAllViews()
+
+            fun section(title: String, map: Map<String, String>) {
+                if (map.isEmpty()) return
+                box.addView(
+                    label("$title (${talarNum(map.size.toLong())})", 13f, bold = true),
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(4) }
+                )
+                for ((uid, reaction) in map) {
+                    val p = profiles[uid]
+                    val name = p?.name?.takeIf { it.isNotBlank() } ?: AppLang.t("کاربر", "User")
+                    val handle = p?.handle.orEmpty()
+                    val row = LinearLayout(this@TalarActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(4), dp(6), dp(4), dp(6))
+                        setOnClickListener {
+                            dlg.dismiss()
+                            startActivity(UserProfileActivity.intent(this@TalarActivity, uid = uid, handle = handle))
+                        }
+                    }
+                    row.addView(
+                        AvatarFactory.view(
+                            this@TalarActivity, name, p?.emoji.orEmpty(),
+                            p?.color ?: AvatarFactory.colorIndexFor(uid), 34
+                        ),
+                        LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(10) }
+                    )
+                    val names = LinearLayout(this@TalarActivity).apply { orientation = LinearLayout.VERTICAL }
+                    names.addView(label(name + if (uid == myUid) AppLang.t(" (شما)", " (you)") else "", 14f, bold = true))
+                    if (handle.isNotBlank()) names.addView(label("@$handle", 11f, secondary = true))
+                    row.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(
+                        TextView(this@TalarActivity).apply {
+                            EmojiText.setText(this, ReactionSource.displayForm(this@TalarActivity, reaction))
+                            textSize = 20f
+                        },
+                        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
+                    )
+                    box.addView(row, LinearLayout.LayoutParams(-1, -2))
+                }
+            }
+            section(AppLang.t("😀 واکنش ثابت", "😀 Static reaction"), m.reactions.filterKeys { it.isNotBlank() })
+            section(AppLang.t("✨ واکنش متحرک", "✨ Animated reaction"), m.reactionsAnim.filterKeys { it.isNotBlank() })
         }
     }
 
@@ -1833,7 +2037,8 @@ class TalarActivity : BaseDictActivity() {
         val meta = listOf(
             if (m.at > 0L) TehranTime.time(m.at) else "",
             if (m.editedAt > 0L) AppLang.t("ویرایش‌شده", "edited") else "",
-            if (m.pending) "⏳" else ""
+            // مثل تلگرام: یک تیک = ارسال در جریان است، دو تیک = با موفقیت به سرور رسید
+            if (mine) (if (m.pending) "✓" else "✓✓") else ""
         ).filter { it.isNotBlank() }.joinToString("  ")
         // ایموجیِ افکت (ثابت) کنار ساعت؛ با لمس آن انیمیشن تمام‌صفحه پخش می‌شود
         val metaRow = LinearLayout(this).apply {
@@ -1853,24 +2058,31 @@ class TalarActivity : BaseDictActivity() {
         )
         bubble.addView(metaRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
-        // واکنش‌ها
-        if (m.reactions.isNotEmpty()) {
-            val rr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val counts = m.reactions.values.groupingBy { it }.eachCount()
-            val myReact = m.reactions[myUid]
-            for ((emo, n) in counts) {
-                rr.addView(
-                    TextView(this).apply {
-                        EmojiText.setText(this, "${ReactionSource.displayForm(this@TalarActivity, emo)} $n")
-                        textSize = 11.5f
-                        setTextColor(if (emo == myReact) color(R.attr.appOnAccent) else textColor())
-                        background = roundBg(if (emo == myReact) color(R.attr.appAccent) else color(R.attr.appBackground), 0, 12)
-                        setPadding(dp(8), dp(3), dp(8), dp(3))
-                        setOnClickListener { react(m, emo) }
-                    },
-                    LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) }
-                )
+        // واکنش‌ها: دو جایگاه جدا (ثابت و متحرک)؛ هر کاربر می‌تواند از هر کدام یکی زده باشد
+        if (m.reactions.isNotEmpty() || m.reactionsAnim.isNotEmpty()) {
+            val rr = WrapLayout(this).apply {
+                hSpacing = dp(4)
+                vSpacing = dp(4)
             }
+            fun addChips(map: Map<String, String>, animated: Boolean) {
+                val counts = map.values.groupingBy { it }.eachCount()
+                val myReact = map[myUid]
+                for ((emo, n) in counts) {
+                    rr.addView(
+                        TextView(this).apply {
+                            EmojiText.setText(this, "${ReactionSource.displayForm(this@TalarActivity, emo)} $n")
+                            textSize = 11.5f
+                            setTextColor(if (emo == myReact) color(R.attr.appOnAccent) else textColor())
+                            background = roundBg(if (emo == myReact) color(R.attr.appAccent) else color(R.attr.appBackground), 0, 12)
+                            setPadding(dp(8), dp(3), dp(8), dp(3))
+                            setOnClickListener { react(m, emo, animated) }
+                        },
+                        LinearLayout.LayoutParams(-2, -2)
+                    )
+                }
+            }
+            addChips(m.reactions, animated = false)
+            addChips(m.reactionsAnim, animated = true)
             bubble.addView(rr, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
         }
 

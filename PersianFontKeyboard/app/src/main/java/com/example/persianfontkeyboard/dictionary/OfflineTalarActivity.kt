@@ -102,6 +102,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         myNick = OfflineTalarStore.nickname()
 
         addBarAction(AppLang.t("👥 اطراف", "👥 Nearby")) { showPeers() }
+        addBarAction("🔔") { TalarNotifier.showMuteDialog(this, TalarHall.OFFLINE) }
         addBarAction(AppLang.t("🔖 ذخیره‌شده‌ها", "🔖 Saved")) { showSaved() }
         addBarAction(AppLang.t("⚙ تنظیمات", "⚙ Settings")) { showSettings() }
 
@@ -207,6 +208,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     override fun onStart() {
         super.onStart()
+        // صفحه جلوی چشم است: اعلان‌های این تالار برداشته می‌شوند و تا بسته شدن صفحه اعلان تازه نمی‌آید
+        TalarScreen.offlineVisible = true
+        TalarNotifier.clear(this, TalarHall.OFFLINE)
         OfflineTalarEngine.addListener(this)
         myNick = OfflineTalarStore.nickname()
         setSwitch(OfflineTalarEngine.isRunning())
@@ -215,13 +219,15 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     override fun onStop() {
+        TalarScreen.offlineVisible = false
         OfflineTalarEngine.removeListener(this)
         super.onStop()
     }
 
     override fun onDestroy() {
-        // با بستن صفحه رادیو خاموش می‌شود (روشن ماندن در پس‌زمینه باتری می‌خورد)
-        if (isFinishing) OfflineTalarEngine.stop()
+        // اگر کاربر هنوز به تالار پیوسته است، سرویس پس‌زمینه ([TalarBackgroundService]) آن را روشن نگه می‌دارد؛
+        // رادیو فقط وقتی خاموش می‌شود که دیگر پیوسته نباشد
+        if (isFinishing && !TalarBackgroundService.wantsOffline(this)) OfflineTalarEngine.stop()
         super.onDestroy()
     }
 
@@ -271,6 +277,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         if (playServicesOk() && bluetoothState() == true && locationOk() && missingPermissions().isEmpty()) {
             OfflineTalarEngine.start(this)
             setSwitch(true)
+            TalarBackgroundService.ensure(this)
         } else {
             OfflineTalarStore.setJoined(false)
         }
@@ -360,12 +367,15 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         OfflineTalarStore.setJoined(true)
         OfflineTalarEngine.start(this)
         setSwitch(true)
+        TalarNotifier.askPermissionOnce(this)
+        TalarBackgroundService.ensure(this)
         updateStatus()
     }
 
     private fun leave() {
         OfflineTalarStore.setJoined(false)
         OfflineTalarEngine.stop()
+        TalarBackgroundService.ensure(this)
         updateStatus()
     }
 
@@ -398,6 +408,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         setSwitch(running)
         if (error != null) {
             OfflineTalarStore.setJoined(false)
+            TalarBackgroundService.ensure(this)
             info(AppLang.t("تالار آفلاین", "Offline hall"), error)
         }
         updateStatus()
@@ -421,6 +432,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     override fun onReaction(changed: List<OfflineReaction>) {
+        scheduleReload()
+    }
+
+    /** پیام من به یک گوشی رسید: تیک دوم. */
+    override fun onDelivered(messageId: String) {
         scheduleReload()
     }
 
@@ -1032,7 +1048,6 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• «📚 واژه از فرهنگ»: کارت یک واژه را همراه پیام بفرستید؛ دیگران با لمسش آن را در فرهنگ خودشان باز می‌کنند.\n" +
                     "• فونت پیام‌ها فونت برنامه است؛ با گزینهٔ بالای صفحه می‌توانید فونت گوشی را بخواهید.\n" +
                     "• وقتی گوشی تازه‌ای وصل شود، پیام‌ها و واکنش‌های ۲۴ ساعت اخیر برایش فرستاده می‌شود.\n" +
-                    "• فقط وقتی این صفحه باز است کار می‌کند.\n" +
                     "• تالار عمومی است: هر کس در برد، پیام‌ها و نام مستعار را می‌بیند. هویت فرستنده تأیید نمی‌شود و نام مستعار قابل جعل است؛ اطلاعات شخصی ننویسید.\n" +
                     "• پیام‌ها فقط روی گوشی‌ها ذخیره می‌شوند و به سرور نمی‌روند. فقط گوشی‌های اندروید با سرویس‌های گوگل پشتیبانی می‌شوند.",
                 "• Works over Bluetooth and Wi-Fi Direct; no internet needed.\n" +
@@ -1041,7 +1056,6 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• “📚 Dictionary word”: send a word card with your message; others tap it to open the word in their own dictionary.\n" +
                     "• Messages use the app font; use the option at the top to use the phone's font instead.\n" +
                     "• When a new phone connects, it receives the last 24 hours of messages and reactions.\n" +
-                    "• It only works while this screen is open.\n" +
                     "• The hall is public: anyone in range sees messages and nicknames. Senders aren't verified and nicknames can be faked; don't share personal information.\n" +
                     "• Messages are stored on phones only and never go to a server. Only Android phones with Google services are supported."
             )
@@ -1237,8 +1251,10 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 ""
             }
             val saved = if (OfflineTalarStore.isSaved(m.id)) "  ·  🔖" else ""
+            // مثل تلگرام: یک تیک = پیام ارسال شد/ذخیره شد، دو تیک = دست‌کم به یک گوشی رسید
+            val ticks = if (mine) "  " + (if (OfflineTalarStore.isDelivered(m.id)) "✓✓" else "✓") else ""
             bubble.addView(
-                label(TehranTime.time(m.ts) + relayed + saved, 10f, secondary = !mine).apply {
+                label(TehranTime.time(m.ts) + ticks + relayed + saved, 10f, secondary = !mine).apply {
                     if (mine) {
                         setTextColor(fg)
                         alpha = 0.75f

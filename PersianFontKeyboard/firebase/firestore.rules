@@ -377,7 +377,7 @@ service cloud.firestore {
       function validMsg() {
         let d = request.resource.data;
         return d.keys().hasOnly(['text', 'senderId', 'senderName', 'senderHandle', 'senderEmoji', 'senderColor',
-                                 'createdAt', 'replyToId', 'replyToName', 'replyToText', 'type', 'askClaude', 'effect'])
+                                 'createdAt', 'replyToId', 'replyToName', 'replyToText', 'replyToSenderId', 'type', 'askClaude', 'effect'])
           && d.type == 'text'
           && d.senderId == request.auth.uid
           && d.text is string && d.text.size() > 0 && d.text.size() <= 1000
@@ -388,6 +388,7 @@ service cloud.firestore {
           && (!('replyToId' in d) || (d.replyToId is string && d.replyToId.size() <= 40))
           && (!('replyToName' in d) || (d.replyToName is string && d.replyToName.size() <= 60))
           && (!('replyToText' in d) || (d.replyToText is string && d.replyToText.size() <= 160))
+          && (!('replyToSenderId' in d) || (d.replyToSenderId is string && d.replyToSenderId.size() <= 64))
           && (!('askClaude' in d) || d.askClaude is bool)
           // افکت متحرک پیام: یک ایموجی (استاندارد یا سفارشی/متحرک به‌صورت «ایموجی جایگزین + نویسه‌های نامرئی»)
           && (!('effect' in d) || (d.effect is string && d.effect.size() > 0 && d.effect.size() <= 120))
@@ -395,6 +396,17 @@ service cloud.firestore {
       }
       function notBanned() {
         return !exists(/databases/$(database)/documents/chatBans/$(request.auth.uid));
+      }
+      // نقشهٔ واکنش f (reactions یا reactionsAnim): یا دست‌نخورده، یا فقط کلید خودِ کاربر (حداکثر ۱۲۰ نویسه) عوض شده
+      function validOwnReaction(f) {
+        let d = request.resource.data;
+        let o = resource.data;
+        return !(f in d.diff(o).affectedKeys())
+          || (d[f].diff(o.get(f, {})).affectedKeys().hasOnly([request.auth.uid])
+              && (!(request.auth.uid in d[f])
+                  || (d[f][request.auth.uid] is string
+                      && d[f][request.auth.uid].size() > 0
+                      && d[f][request.auth.uid].size() <= 120)));
       }
 
       // خواندن: ادمین همیشه؛ بقیه فقط وقتی تالار برای همه روشن و برای خودشان «غیرفعال کامل» نباشد
@@ -411,13 +423,10 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 1000
           && request.resource.data.editedAt == request.time)
         ||
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
-          && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
-          && (!(request.auth.uid in request.resource.data.reactions)
-              // هر ایموجی (از جمله ایموجی سفارشی/متحرک که به‌صورت «ایموجی جایگزین + نویسه‌های نامرئی» ذخیره می‌شود)
-              || (request.resource.data.reactions[request.auth.uid] is string
-                  && request.resource.data.reactions[request.auth.uid].size() > 0
-                  && request.resource.data.reactions[request.auth.uid].size() <= 120)))
+        // هر کاربر دو واکنش دارد: ثابت (reactions) و متحرک (reactionsAnim)؛ در هر دو فقط کلید خودش را می‌نویسد
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'reactionsAnim'])
+          && validOwnReaction('reactions')
+          && validOwnReaction('reactionsAnim'))
       );
 
       // حذف: فرستنده، ادمین، یا کسی که از Claude پرسیده (پاسخ Claude به خودش)

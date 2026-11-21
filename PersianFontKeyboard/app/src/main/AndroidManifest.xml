@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- تالار عمومی آفلاین در پس‌زمینه (Nearby): نوع connectedDevice -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- پخش پشت‌سرهم واژه‌ها در پس‌زمینه (رانندگی، پیاده‌روی) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -723,6 +725,17 @@
             android:name=".StudioPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- تالار عمومی و تالار عمومی آفلاین در پس‌زمینه تا بسته نشدنِ کامل برنامه؛ اعلان پیام‌ها به سبک تلگرام -->
+        <service
+            android:name=".dictionary.TalarBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|dataSync" />
+
+        <!-- دکمه‌های اعلان تالار: پاسخ مستقیم، بی‌صدا/صدادار، خوانده شد -->
+        <receiver
+            android:name=".dictionary.TalarNotificationReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

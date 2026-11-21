@@ -53,6 +53,8 @@ object OfflineTalarEngine {
         fun onPeersChanged(peers: List<Peer>) {}
         fun onMessage(msg: OfflineMsg) {}
         fun onReaction(changed: List<OfflineReaction>) {}
+        /** پیامِ خودم دست‌کم به یک گوشی رسید (تیک دوم). */
+        fun onDelivered(messageId: String) {}
     }
 
     /** بیشترین تعداد اتصال هم‌زمان (وای‌فای دایرکت با اتصال‌های زیاد ناپایدار می‌شود). */
@@ -76,6 +78,9 @@ object OfflineTalarEngine {
     private val seen = OfflineTalarProtocol.SeenCache()
     private val sendLimiter = OfflineTalarProtocol.RateLimiter(1_200L)
     private val reactLimiter = OfflineTalarProtocol.RateLimiter(300L)
+
+    /** شناسهٔ بستهٔ Nearby ← شناسهٔ پیامِ خودم؛ وقتی ارسال بسته موفق شد، پیام «تحویل‌شده» (دو تیک) می‌شود. */
+    private val outgoing = HashMap<Long, String>()
 
     fun addListener(l: Listener) { listeners.add(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
@@ -132,6 +137,7 @@ object OfflineTalarEngine {
         peers.clear()
         lastAttempt.clear()
         perLink.clear()
+        outgoing.clear()
         if (wasRunning) {
             notifyPeers()
             notifyStatus(null)
@@ -327,7 +333,20 @@ object OfflineTalarEngine {
             handleIncoming(endpointId, bytes)
         }
 
-        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {}
+        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.status == PayloadTransferUpdate.Status.IN_PROGRESS) return
+            val msgId = outgoing[update.payloadId] ?: return
+            // یک مقصد کافی است؛ بستهٔ ناموفق یا لغوشده فقط از فهرست پیگیری حذف می‌شود (تیک اول می‌ماند)
+            outgoing.remove(update.payloadId)
+            if (update.status == PayloadTransferUpdate.Status.SUCCESS && OfflineTalarStore.markDelivered(msgId)) {
+                listeners.forEach { it.onDelivered(msgId) }
+            }
+        }
+    }
+
+    private fun trackOwn(payloadId: Long, messageId: String) {
+        if (outgoing.size > 300) outgoing.clear()
+        outgoing[payloadId] = messageId
     }
 
     private fun handleIncoming(endpointId: String, bytes: ByteArray) {
@@ -390,7 +409,9 @@ object OfflineTalarEngine {
         val targets = connectedTargets(exceptEndpoint, notDevice = m.senderId)
         if (targets.isEmpty()) return
         val out = if (relay) OfflineTalarProtocol.relayCopy(m) else m
-        c.sendPayload(targets, Payload.fromBytes(OfflineTalarProtocol.encode(out)))
+        val payload = Payload.fromBytes(OfflineTalarProtocol.encode(out))
+        if (m.senderId == myId) trackOwn(payload.id, m.id)
+        c.sendPayload(targets, payload)
     }
 
     private fun sendHistoryTo(endpointId: String) {
@@ -400,7 +421,9 @@ object OfflineTalarEngine {
         val sent = HashSet<String>()
         for (m in batch) {
             if (m.senderId == target.deviceId || OfflineTalarStore.isBlocked(m.senderId)) continue
-            c.sendPayload(endpointId, Payload.fromBytes(OfflineTalarProtocol.encode(OfflineTalarProtocol.relayCopy(m))))
+            val payload = Payload.fromBytes(OfflineTalarProtocol.encode(OfflineTalarProtocol.relayCopy(m)))
+            if (m.senderId == myId) trackOwn(payload.id, m.id)
+            c.sendPayload(endpointId, payload)
             sent.add(m.id)
         }
         // واکنش‌های همین پیام‌ها (چند واکنش در هر بسته)

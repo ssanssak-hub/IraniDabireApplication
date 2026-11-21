@@ -233,14 +233,44 @@ object TalarBackgroundConfig {
 
 object ReactionSource {
     private const val PREFS = "talar_prefs"
+    /** کلید قدیمیِ «یک نوع برای همه»؛ فقط برای خواندنِ انتخاب قبلی کاربر نگه داشته شده. */
     private const val KEY_KIND = "reaction_kind"
+    private const val KEY_STATIC = "reaction_kind_static"
+    private const val KEY_ANIM = "reaction_kind_anim"
     const val QUICK_COUNT = 6
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun kind(c: Context): ReactionKind = ReactionKind.fromKey(prefs(c).getString(KEY_KIND, null))
+    fun isAnimatedKind(k: ReactionKind): Boolean = k == ReactionKind.ANIMATED_EMOJI || k == ReactionKind.ANIMATED_STICKER
 
-    fun setKind(c: Context, k: ReactionKind) = prefs(c).edit().putString(KEY_KIND, k.key).apply()
+    /** نوع واکنش «ثابت» در نوار سریع: ایموجی ثابت یا استیکر ثابت. */
+    fun staticKind(c: Context): ReactionKind {
+        val p = prefs(c)
+        val k = ReactionKind.fromKey(p.getString(KEY_STATIC, null) ?: p.getString(KEY_KIND, null))
+        return if (isAnimatedKind(k)) ReactionKind.STATIC_EMOJI else k
+    }
+
+    /** نوع واکنش «متحرک» در نوار سریع: ایموجی متحرک یا استیکر متحرک. */
+    fun animKind(c: Context): ReactionKind {
+        val p = prefs(c)
+        val raw = p.getString(KEY_ANIM, null) ?: p.getString(KEY_KIND, null)
+        val k = ReactionKind.fromKey(raw)
+        return if (isAnimatedKind(k)) k else ReactionKind.ANIMATED_EMOJI
+    }
+
+    /** انتخاب کاربر فقط جایگاه هم‌نوع خودش (ثابت یا متحرک) را عوض می‌کند. */
+    fun setKind(c: Context, k: ReactionKind) {
+        prefs(c).edit().putString(if (isAnimatedKind(k)) KEY_ANIM else KEY_STATIC, k.key).apply()
+    }
+
+    /**
+     * این واکنش به جایگاه «متحرک» می‌رود یا «ثابت»؟ ایموجی/استیکری که در پکِ نصب‌شده متحرک است = متحرک؛
+     * ایموجی معمولی، استیکر ثابت و پکِ نصب‌نشده = ثابت.
+     */
+    fun isAnimated(c: Context, reaction: String): Boolean {
+        val ref = AnimEmojiToken.decode(reaction) ?: return false
+        return AnimEmojiStore.find(c, ref.packId, ref.index)?.second?.animated == true
+    }
 
     fun title(k: ReactionKind): String = when (k) {
         ReactionKind.STATIC_EMOJI -> AppLang.t("😀 ایموجی ثابت", "😀 Static emoji")

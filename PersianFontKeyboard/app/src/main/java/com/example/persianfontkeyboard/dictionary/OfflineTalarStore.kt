@@ -26,6 +26,8 @@ object OfflineTalarStore {
     private const val KEY_NICK = "nick"
     private const val KEY_JOINED = "joined"
     private const val KEY_BLOCKED = "blocked"
+    private const val KEY_DELIVERED = "delivered"
+    private const val MAX_DELIVERED = 600
 
     private const val RFILE = "offline_talar_reactions.jsonl"
     private const val SFILE = "offline_talar_saved.jsonl"
@@ -43,6 +45,8 @@ object OfflineTalarStore {
     private val reactions = OfflineTalarProtocol.ReactionBook()
     private var reactionLines = 0
     private val savedList = ArrayList<OfflineMsg>()   // قدیمی‌ترین ... تازه‌ترین ذخیره
+    /** پیام‌های خودم که دست‌کم به یک گوشی رسیده‌اند (دو تیک)؛ قدیمی‌ترین ... تازه‌ترین. */
+    private val delivered = LinkedHashSet<String>()
     @Volatile private var blockedCache: Map<String, String>? = null
     private val io = Executors.newSingleThreadExecutor()
 
@@ -61,6 +65,7 @@ object OfflineTalarStore {
     // ------------------------------------------------------------------ پیام‌ها
 
     private fun loadLocked() {
+        prefs().getString(KEY_DELIVERED, null)?.split(' ')?.forEach { if (it.isNotEmpty()) delivered.add(it) }
         loadReactionsAndSavedLocked()
         val f = file()
         if (!f.exists()) return
@@ -165,6 +170,21 @@ object OfflineTalarStore {
         }
     }
 
+    // ------------------------------------------------------------------ وضعیت تحویل (تیک)
+
+    fun isDelivered(id: String): Boolean = synchronized(lock) { delivered.contains(id) }
+
+    /** true = تازه «تحویل‌شده» ثبت شد. */
+    fun markDelivered(id: String): Boolean {
+        val snap = synchronized(lock) {
+            if (!delivered.add(id)) return false
+            while (delivered.size > MAX_DELIVERED) delivered.remove(delivered.first())
+            delivered.joinToString(" ")
+        }
+        prefs().edit().putString(KEY_DELIVERED, snap).apply()
+        return true
+    }
+
     /** تاریخچه و واکنش‌ها را پاک می‌کند (پیام‌های ذخیره‌شده دست‌نخورده می‌مانند). */
     fun clear() {
         synchronized(lock) {
@@ -172,7 +192,9 @@ object OfflineTalarStore {
             ids.clear()
             reactions.clear()
             reactionLines = 0
+            delivered.clear()
         }
+        prefs().edit().remove(KEY_DELIVERED).apply()
         io.execute {
             try { file().delete() } catch (_: Exception) { }
             try { File(app.filesDir, RFILE).delete() } catch (_: Exception) { }

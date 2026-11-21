@@ -26,20 +26,26 @@ import com.example.persianfontkeyboard.ThemeManager
 
 /**
  * پنجرهٔ منوی پیام مثل تلگرام: بالای پیام یک نوار «واکنش سریع» و زیر آن فهرست گزینه‌ها (پاسخ، کپی لینک، …).
- * پیامِ لمس‌شده بین این دو دیده می‌شود. نوع واکنش‌ها (ایموجی/استیکر، ثابت/متحرک) را کاربر با ⚙ تعیین می‌کند.
+ * پیامِ لمس‌شده بین این دو دیده می‌شود. نوار واکنش دو ردیف دارد: «ثابت» و «متحرک»؛ هر کاربر می‌تواند از هر ردیف یکی بزند
+ * (دو واکنش روی یک پیام). نوع هر ردیف (ایموجی یا استیکر) را کاربر با ⚙ تعیین می‌کند.
  */
 object TalarMessageMenu {
 
     class Item(val label: String, val destructive: Boolean = false, val action: () -> Unit)
 
     class Spec(
-        /** واکنش‌های سریع؛ هر رشته یک ایموجی یا توکن ایموجی/استیکر سفارشی. */
+        /** واکنش‌های سریعِ ردیف «ثابت»؛ هر رشته یک ایموجی یا توکن ایموجی/استیکر سفارشی. */
         val reactions: List<String>,
-        /** واکنش فعلی من روی این پیام (برجسته می‌شود). */
+        /** واکنش ثابتِ فعلی من روی این پیام (برجسته می‌شود). */
         val myReaction: String?,
+        /** واکنش‌های سریعِ ردیف «متحرک»؛ خالی = ردیف نشان داده نمی‌شود. */
+        val animReactions: List<String>,
+        /** واکنش متحرکِ فعلی من روی این پیام. */
+        val myAnimReaction: String?,
         /** پیام کمکی زیر نوار (مثلاً «پک متحرکی نصب نیست»)؛ null = بدون پیام. */
         val hint: String?,
         val onReact: (String) -> Unit,
+        val onReactAnim: (String) -> Unit,
         /** ➕ همهٔ ایموجی‌ها */
         val onMore: () -> Unit,
         /** ⚙ انتخاب نوع واکنش‌ها */
@@ -103,6 +109,27 @@ object TalarMessageMenu {
             addView(strip)
         }
         col.addView(stripScroll, LinearLayout.LayoutParams(-2, -2).apply { gravity = side })
+
+        // ردیف دوم: واکنش «متحرک» (جدا از ردیف ثابت؛ هر دو را می‌شود هم‌زمان زد)
+        var animScroll: HorizontalScrollView? = null
+        if (spec.animReactions.isNotEmpty()) {
+            val animStrip = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            for (r in spec.animReactions) {
+                val shown = ReactionSource.displayForm(act, r)
+                animStrip.addView(cell(shown, 26f, r == spec.myAnimReaction) { spec.onReactAnim(r) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            }
+            animScroll = HorizontalScrollView(act).apply {
+                isHorizontalScrollBarEnabled = false
+                background = round(surface, 26)
+                elevation = dp(6).toFloat()
+                addView(animStrip)
+            }
+            col.addView(animScroll, LinearLayout.LayoutParams(-2, -2).apply { gravity = side; topMargin = dp(4) })
+        }
 
         spec.hint?.let { h ->
             col.addView(
@@ -175,7 +202,7 @@ object TalarMessageMenu {
                 val ax = al[0] - rl[0]
                 val ay = al[1] - rl[1]
                 val m = dp(8)
-                val stripH = stripScroll.height + (spec.hint?.let { dp(26) } ?: 0)
+                val stripH = stripScroll.height + (animScroll?.let { it.height + dp(4) } ?: 0) + (spec.hint?.let { dp(26) } ?: 0)
                 val snapGap = dp(6)
                 var top = ay - stripH - (if (snap != null) snapGap else 0)
                 top = top.coerceIn(m, maxOf(m, root.height - col.height - m))

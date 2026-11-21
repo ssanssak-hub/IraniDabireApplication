@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -8,6 +9,9 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -33,11 +37,16 @@ data class ChatMessage(
     val replyToText: String?,
     val type: String,
     val askerId: String,
+    /** واکنش «ثابت» هر کاربر: uid ← ایموجی/استیکر. */
     val reactions: Map<String, String>,
     /** هنوز به سرور نرسیده (ارسال در جریان است). */
     val pending: Boolean,
     /** افکت متحرک پیام (ایموجی؛ با لمس آن انیمیشن تمام‌صفحه پخش می‌شود)؛ خالی = بدون افکت. */
-    val effect: String = ""
+    val effect: String = "",
+    /** واکنش «متحرک» هر کاربر (جدا از واکنش ثابت؛ هر کاربر می‌تواند هر دو را بزند): uid ← ایموجی/استیکر متحرک. */
+    val reactionsAnim: Map<String, String> = emptyMap(),
+    /** شناسهٔ نویسندهٔ پیامی که این پیام به آن پاسخ می‌دهد (برای اعلانِ «پاسخ به پیام شما»). */
+    val replyToSenderId: String? = null
 ) {
     val isAi: Boolean get() = type == "ai"
 }
@@ -60,6 +69,8 @@ object ChatRepository {
     const val MAX_LEN = 1000
     const val PAGE = 60L
     const val OLDER_PAGE = 40L
+    /** اندازهٔ پنجرهٔ شنوندهٔ اعلان پس‌زمینه. */
+    const val NOTIFY_WINDOW = 30L
     val REACTIONS = listOf("👍", "❤️", "😂", "😮", "🙏", "👏")
     val MENTION_RE = Regex("@([a-z][a-z0-9_]{2,19})")
 
@@ -94,7 +105,11 @@ object ChatRepository {
             ?.mapNotNull { e -> val k = e.key?.toString(); val v = e.value?.toString(); if (k == null || v == null) null else k to v }
             ?.toMap() ?: emptyMap(),
         pending = d.metadata.hasPendingWrites(),
-        effect = MessageEffects.sanitize(d.getString("effect"))
+        effect = MessageEffects.sanitize(d.getString("effect")),
+        reactionsAnim = (d.get("reactionsAnim") as? Map<*, *>)?.entries
+            ?.mapNotNull { e -> val k = e.key?.toString(); val v = e.value?.toString(); if (k == null || v == null) null else k to v }
+            ?.toMap() ?: emptyMap(),
+        replyToSenderId = d.getString("replyToSenderId")?.takeIf { it.isNotBlank() }
     )
 
     /** شنوندهٔ لحظه‌ای تازه‌ترین پیام‌ها (تازه‌ترین اول). */
@@ -107,6 +122,35 @@ object ChatRepository {
                 }
                 if (snap != null) onData(snap.documents.map { parse(it) })
             }
+
+    /**
+     * شنوندهٔ سبک برای اعلان‌های پس‌زمینه: [onSnapshot] هر بار کل پنجرهٔ اخیر و فقط پیام‌های تازه‌اضافه‌شده را می‌دهد.
+     * اولین تصویر (پایهٔ مقایسه) هرگز «تازه» حساب نمی‌شود؛ پیام‌های هنوز-در-راهِ خودِ این گوشی هم نادیده گرفته می‌شوند.
+     */
+    fun listenNew(
+        onSnapshot: (all: List<ChatMessage>, added: List<ChatMessage>) -> Unit,
+        onError: (Throwable) -> Unit
+    ): ListenerRegistration {
+        var first = true
+        return col().orderBy("createdAt", Query.Direction.DESCENDING).limit(NOTIFY_WINDOW)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    onError(e)
+                    return@addSnapshotListener
+                }
+                if (snap == null) return@addSnapshotListener
+                val all = snap.documents.map { parse(it) }
+                if (first) {
+                    first = false
+                    onSnapshot(all, emptyList())
+                    return@addSnapshotListener
+                }
+                val added = snap.documentChanges
+                    .filter { it.type == DocumentChange.Type.ADDED && !it.document.metadata.hasPendingWrites() }
+                    .map { parse(it.document) }
+                onSnapshot(all, added)
+            }
+    }
 
     /** پیام‌های قدیمی‌تر از زمان داده‌شده (تازه‌ترین اول). */
     suspend fun loadOlder(beforeMs: Long): List<ChatMessage> {
@@ -207,6 +251,7 @@ object ChatRepository {
             data["replyToId"] = reply.id
             data["replyToName"] = reply.senderName.take(60)
             data["replyToText"] = reply.text.take(160)
+            if (!reply.isAi && reply.senderId.isNotBlank() && reply.senderId.length <= 64) data["replyToSenderId"] = reply.senderId
         }
         val ref = col().document()
         ref.set(data).await()
@@ -250,12 +295,29 @@ object ChatRepository {
         col().document(id).delete().await()
     }
 
-    /** واکنش: دوباره زدنِ همان ایموجی آن را برمی‌دارد. */
-    suspend fun react(m: ChatMessage, emoji: String) {
+    /**
+     * واکنش: دوباره زدنِ همان ایموجی آن را برمی‌دارد.
+     * هر کاربر روی هر پیام تا دو واکنش دارد: یکی «ثابت» (فیلد reactions) و یکی «متحرک» (فیلد reactionsAnim)؛
+     * [animated] تعیین می‌کند کدام جایگاه عوض شود و جایگاه دیگر دست‌نخورده می‌ماند.
+     */
+    suspend fun react(m: ChatMessage, emoji: String, animated: Boolean = false) {
         val uid = AuthRepository.currentUser()?.uid ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val ref = col().document(m.id)
-        if (m.reactions[uid] == emoji) ref.update("reactions.$uid", FieldValue.delete()).await()
-        else ref.update("reactions.$uid", emoji).await()
+        val field = if (animated) "reactionsAnim" else "reactions"
+        val current = (if (animated) m.reactionsAnim else m.reactions)[uid]
+        if (current == emoji) ref.update("$field.$uid", FieldValue.delete()).await()
+        else ref.update("$field.$uid", emoji).await()
+    }
+
+    /**
+     * نمایهٔ عمومی چند کاربر (برای «لیست واکنش‌دهنده‌ها»)؛ همزمان و با سقف [max] نفر.
+     * کاربری که نمایه ندارد با null می‌آید.
+     */
+    suspend fun profilesOf(uids: Collection<String>, max: Int = 120): Map<String, UserProfile?> = coroutineScope {
+        uids.distinct().take(max)
+            .map { u -> async { u to runCatching { ProfileRepository.publicByUid(u) }.getOrNull() } }
+            .awaitAll()
+            .toMap()
     }
 
     /** فقط ادمین (قوانین Firestore). */
