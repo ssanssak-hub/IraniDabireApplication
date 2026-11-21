@@ -72,6 +72,7 @@ class FreeDesignActivity : AppCompatActivity() {
         private const val KEY_KB_SCRIPT = "keyboard_last_script"
         private val APP_KEYBOARD_TITLE: String get() = AppLang.t("کیبورد اپلیکیشن", "App keyboard")
         private const val MAX_LETTERS = 200
+        private const val KEY_TEXT_APP_KB = "standalone_text_app_keyboard"
 
         private const val ANIM_FRAME_COLOR = 0xFFE040FB.toInt()
         private const val ANIM_BG_COLOR = 0x332D1052
@@ -136,6 +137,12 @@ class FreeDesignActivity : AppCompatActivity() {
     private var kbLetterMode = true
     private var kbInternal = false
     private var kbAdvancedTextId: Long? = null
+    /** متنِ مستقلِ تازه‌ساخته؛ اگر کاربر چیزی ننوشت و کیبورد را بست، برداشته می‌شود. */
+    private var kbNewTextId: Long? = null
+    private var kbModeBtn: Button? = null
+    private var kbColorBtn: Button? = null
+    /** کیبورد متن مستقل: true = کیبورد اپلیکیشن، false = کیبورد سیستم؛ انتخاب کاربر ذخیره می‌شود. */
+    private var textUseAppKeyboard = true
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
     private val penPreviews = HashMap<String, Bitmap>()
 
@@ -307,7 +314,11 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.onLettersMoved = { markDirty() }
         canvas.onToolChanged = { buildActions() }
         canvas.onMessage = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show(); buildActions() }
-        canvas.onTextTapped = { obj -> showTextActions(obj) }
+        canvas.onTextTapped = { obj ->
+            // وقتی همین متن در حال نوشتن است، لمسش منوی ویرایش نمی‌آورد
+            val editingThis = ::kbPanel.isInitialized && kbPanel.visibility == View.VISIBLE && kbAdvancedTextId == obj.id
+            if (!editingThis) showTextActions(obj)
+        }
 
         buildScriptStrip()
         // نوار قلم در ابتدا بسته است
@@ -1265,6 +1276,36 @@ class FreeDesignActivity : AppCompatActivity() {
         findViewById<Button>(R.id.freeKbDone).setOnClickListener { closeKeyboardPanel() }
         findViewById<Button>(R.id.freeKbClear).setOnClickListener { kbInput.setText("") }
 
+        // فقط هنگام نوشتن «متن مستقل»: انتخاب نوع کیبورد و رنگ متن، بدون هیچ پنجرهٔ جداگانه
+        textUseAppKeyboard = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_TEXT_APP_KB, true)
+        val clearBtn = findViewById<Button>(R.id.freeKbClear)
+        val topRow = clearBtn.parent as android.widget.LinearLayout
+        fun panelButton(): Button = Button(this).apply {
+            textSize = 11f
+            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+            setTextColor(color(R.attr.appOnAccent))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(color(R.attr.appAccent))
+            visibility = View.GONE
+            MainMenuApply.keepColor(this)
+        }
+        kbModeBtn = panelButton().also { b ->
+            b.setOnClickListener {
+                textUseAppKeyboard = !textUseAppKeyboard
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_TEXT_APP_KB, textUseAppKeyboard).apply()
+                applyStandaloneKeyboardMode()
+            }
+            topRow.addView(b, topRow.indexOfChild(clearBtn), android.widget.LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(4) })
+        }
+        kbColorBtn = panelButton().also { b ->
+            b.text = AppLang.t("رنگ متن", "Text color")
+            b.setOnClickListener {
+                val id = kbAdvancedTextId
+                val obj = canvas.textObjects.firstOrNull { it.id == id }
+                if (obj != null) pickTextColor(obj)
+            }
+            topRow.addView(b, topRow.indexOfChild(clearBtn), android.widget.LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(4) })
+        }
+
         kbInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -1325,6 +1366,12 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun updateKbInputDirection() {
+        if (kbAdvancedTextId != null && !textUseAppKeyboard) {
+            // کیبورد سیستم: جهت را خودِ متن تعیین می‌کند
+            kbInput.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            kbInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            return
+        }
         val rtl = computeRtl()
         kbInput.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         kbInput.gravity = Gravity.CENTER_VERTICAL or if (rtl) Gravity.END else Gravity.START
@@ -1352,6 +1399,9 @@ class FreeDesignActivity : AppCompatActivity() {
     private fun openKeyboardPanel(letterMode: Boolean) {
         stopPlay()
         kbLetterMode = letterMode
+        kbAdvancedTextId = null
+        kbNewTextId = null
+        applyStandaloneKeyboardMode()
         enterKeyboardPanelLayout()
 
         kbInternal = true
@@ -1372,6 +1422,21 @@ class FreeDesignActivity : AppCompatActivity() {
 
     private fun closeKeyboardPanel() {
         if (!::kbPanel.isInitialized || kbPanel.visibility != View.VISIBLE) return
+        // متنِ تازه‌ای که چیزی در آن نوشته نشد روی بوم نمی‌ماند
+        kbNewTextId?.let { newId ->
+            if (canvas.textObjects.firstOrNull { it.id == newId }?.text?.isBlank() == true) {
+                canvas.discardNewText(newId)
+                if (canvas.textObjects.isEmpty() && canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) {
+                    canvas.tool = FreeDesignCanvasView.Tool.DRAW
+                    updateMoveButton()
+                }
+            }
+        }
+        kbNewTextId = null
+        kbModeBtn?.visibility = View.GONE
+        kbColorBtn?.visibility = View.GONE
+        kbScroll.visibility = View.VISIBLE
+        kbInput.showSoftInputOnFocus = false
         kbPanel.visibility = View.GONE
         if (!freeControlsHidden) {
             findViewById<View>(R.id.penScroll).visibility = savedPenVisibility
@@ -2088,64 +2153,32 @@ class FreeDesignActivity : AppCompatActivity() {
             AppLang.t("روی همهٔ متن‌ها (مستقل + نوشته‌شده)", "On all texts (standalone + written)")
         )
         AlertDialog.Builder(this).setTitle(AppLang.t("افکت روی کدام متن؟", "Effect on which text?")).setItems(items) { _, which ->
-            val sel = canvas.getSelectedTextObject()
-            if (which == 0 && sel == null) {
-                Toast.makeText(this, AppLang.t("ابتدا یک متن مستقل را انتخاب کنید", "First select a standalone text"), Toast.LENGTH_SHORT).show()
-                return@setItems
-            }
-            val current = when (which) {
-                0 -> TextEffectCatalog.fromName(sel?.fxName)
-                else -> canvas.letterFx
-            }
-            val sample = if (which == 0) sel?.text.orEmpty() else AppLang.t("متن نمونه", "Sample text")
-            val color = if (which == 0) (sel?.color ?: canvas.letterColor) else canvas.letterColor
-            TextEffectPickerDialog.show(this, current, sample, canvas.letterTypeface, color, false) { fx, _ ->
-                canvas.applyTextFx(fx, which, sel?.id)
-                markDirty()
-            }
+            // برای متن مستقل: اگر یکی انتخاب باشد همان؛ اگر فقط یکی روی بوم باشد خودکار؛ وگرنه فهرست
+            if (which == 0) pickStandaloneText { showTextFxPicker(0, it) } else showTextFxPicker(which, null)
         }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
+    }
+
+    private fun showTextFxPicker(which: Int, sel: FreeDesignTextObject?) {
+        val current = if (which == 0) TextEffectCatalog.fromName(sel?.fxName) else canvas.letterFx
+        val sample = if (which == 0) sel?.text.orEmpty().ifBlank { AppLang.t("متن نمونه", "Sample text") }
+        else AppLang.t("متن نمونه", "Sample text")
+        val color = sel?.color ?: canvas.letterColor
+        TextEffectPickerDialog.show(this, current, sample, canvas.letterTypeface, color, false) { fx, _ ->
+            canvas.applyTextFx(fx, which, sel?.id)
+            markDirty()
+        }
     }
 
     private fun editStandaloneText() = pickStandaloneText { showEditTextDialog(it) }
 
     private fun deleteStandaloneText() = pickStandaloneText { confirmDeleteText(it) }
 
+    /** ویرایش متن مستقل همان‌جا روی بوم و با کیبورد (بدون پنجرهٔ جدا). */
     private fun showEditTextDialog(obj: FreeDesignTextObject) {
-        val input = EditText(this).apply {
-            setText(obj.text)
-            setSelection(text.length)
-            minLines = 2; maxLines = 5
-            gravity = Gravity.TOP or Gravity.END
-            textSize = 20f
-        }
-        val keyboardSwitch = Switch(this).apply {
-            text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
-            isChecked = false
-            setPadding(0, dp(10), 0, 0)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(input, LinearLayout.LayoutParams(-1, dp(120)))
-            addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
-        }
-        AlertDialog.Builder(this).setTitle(AppLang.t("ویرایش متن مستقل", "Edit standalone text")).setView(box)
-            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
-                val s = input.text.toString()
-                if (keyboardSwitch.isChecked) {
-                    canvas.setSelectedText(obj.id)
-                    openKeyboardForAdvancedText(obj.id, s)
-                } else if (s.isBlank()) {
-                    confirmDeleteText(obj)
-                } else {
-                    canvas.updateTextObject(obj.id, s)
-                    markDirty()
-                    Toast.makeText(this, AppLang.t("متن ویرایش شد", "Text edited"), Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNeutralButton(AppLang.t("حذف", "Delete")) { _, _ -> confirmDeleteText(obj) }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .showStyled()
+        canvas.setSelectedText(obj.id)
+        canvas.tool = FreeDesignCanvasView.Tool.SELECT_TEXT
+        updateMoveButton()
+        openKeyboardForAdvancedText(obj.id, obj.text, isNew = false)
     }
 
     private fun confirmDeleteText(obj: FreeDesignTextObject) {
@@ -2224,62 +2257,74 @@ class FreeDesignActivity : AppCompatActivity() {
         updateEraserButton()
     }
 
+    /**
+     * متن مستقل: بدون پنجره. یک متن خالی با رنگِ «رنگ حروف» وسط بوم ساخته می‌شود و کاربر همان‌جا، با کیبورد
+     * اپلیکیشن یا کیبورد سیستم (انتخابش در پنل است)، می‌نویسد و متن زنده با فونت پیش‌فرض اپلیکیشن دیده می‌شود.
+     */
     private fun addAdvancedText() {
-        val input = EditText(this).apply {
-            hint = AppLang.t("متن مستقل روی بوم", "Standalone text on canvas")
-            minLines = 2; maxLines = 5
-            gravity = Gravity.TOP or Gravity.END
-            textSize = 20f
-            typeface = Typeface.DEFAULT
-        }
-        val keyboardSwitch = Switch(this).apply {
-            text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
-            isChecked = false
-            setPadding(0, dp(10), 0, 0)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(input, LinearLayout.LayoutParams(-1, dp(120)))
-            addView(keyboardSwitch, LinearLayout.LayoutParams(-1, dp(52)))
-        }
-        MainMenuApply.addApplyButton(box, MenuTarget.FREE_DESIGN_TEXT)
-        val standaloneDialog = AlertDialog.Builder(this).setTitle(AppLang.t("متن مستقل جدید", "New standalone text")).setView(box)
-            .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ ->
-                val s = input.text.toString().trim()
-                if (s.isNotEmpty() || keyboardSwitch.isChecked) {
-                    val id = canvas.addTextObject(s)
-                    canvas.tool = FreeDesignCanvasView.Tool.SELECT_TEXT
-                    markDirty()
-                    if (keyboardSwitch.isChecked) {
-                        openKeyboardForAdvancedText(id, s)
-                    } else {
-                        Toast.makeText(this, AppLang.t("متن مستقل اضافه شد؛ با یک انگشت جابه‌جا و با دو انگشت چرخان/بزرگ کنید", "Standalone text added; move it with one finger and rotate/zoom with two"), Toast.LENGTH_LONG).show()
-                    }
-                }
-            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).create()
-        MainMenuApply.bindBox(input, MenuTarget.FREE_DESIGN_TEXT)
-        MainMenuApply.show(standaloneDialog, MenuTarget.FREE_DESIGN_TEXT)
+        if (canvas.width <= 0 || canvas.height <= 0) return
+        val shift = (canvas.textObjects.size % 6) * dp(18).toFloat() // متن‌های پشت‌سرهم دقیقاً روی هم نیفتند
+        val id = canvas.addTextObject("", canvas.width / 2f + shift, canvas.height / 2f + shift, canvas.letterStyle)
+        canvas.tool = FreeDesignCanvasView.Tool.SELECT_TEXT
+        updateMoveButton()
+        markDirty()
+        openKeyboardForAdvancedText(id, "", isNew = true)
     }
 
-    private fun openKeyboardForAdvancedText(id: Long, initialText: String) {
+    private fun openKeyboardForAdvancedText(id: Long, initialText: String, isNew: Boolean) {
         kbAdvancedTextId = id
-        appKeyboardMode = true
-        kbStartScript = null
+        kbNewTextId = if (isNew) id else null
+        if (textUseAppKeyboard) {
+            appKeyboardMode = true
+            kbStartScript = null
+        }
         stopPlay()
         kbLetterMode = false
         enterKeyboardPanelLayout()
-        // یک نقطهٔ واگرد برای کل نوشتن؛ نه برای هر نویسه
-        canvas.pushObjectHistory()
+        // یک نقطهٔ واگرد برای کل نوشتن؛ نه برای هر نویسه (متن تازه نقطهٔ واگرد خودش را هنگام ساخته‌شدن گرفته)
+        if (!isNew) canvas.pushObjectHistory()
         kbInternal = true
         kbInput.setText(BookPahlavi.forInsert(initialText))
         kbInput.setSelection(kbInput.length())
         kbInternal = false
-        kbInput.hint = AppLang.t("متن مستقل را با کیبورد اپلیکیشن بنویسید", "Write the standalone text with the app keyboard")
+        kbInput.hint = AppLang.t("متن را بنویسید", "Write your text")
+        applyStandaloneKeyboardMode()
         updateKbInputDirection()
-        kbInput.requestFocus()
-        hideSystemIme()
-        ensureKeyboardLoaded()
+    }
+
+    /** پنل را برای متن مستقل با کیبورد اپلیکیشن یا کیبورد سیستم تنظیم می‌کند. */
+    private fun applyStandaloneKeyboardMode() {
+        val standalone = kbAdvancedTextId != null
+        kbModeBtn?.apply {
+            visibility = if (standalone) View.VISIBLE else View.GONE
+            text = if (textUseAppKeyboard) AppLang.t("کیبورد: اپلیکیشن", "Keyboard: app")
+            else AppLang.t("کیبورد: سیستم", "Keyboard: system")
+        }
+        kbColorBtn?.visibility = if (standalone) View.VISIBLE else View.GONE
+        if (standalone && !textUseAppKeyboard) {
+            kbScroll.visibility = View.GONE
+            kbInfo.text = AppLang.t("نوشتن با کیبورد سیستم", "Typing with the system keyboard")
+            kbInput.showSoftInputOnFocus = true
+            kbInput.requestFocus()
+            kbInput.setSelection(kbInput.length())
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            kbInput.post { imm?.showSoftInput(kbInput, InputMethodManager.SHOW_IMPLICIT) }
+        } else {
+            kbScroll.visibility = View.VISIBLE
+            kbInput.showSoftInputOnFocus = false
+            hideSystemIme()
+            if (standalone) {
+                kbInput.requestFocus()
+                kbInput.setSelection(kbInput.length())
+                if (kbLoaded && kbBlocks.isNotEmpty()) {
+                    // برگشت از کیبورد سیستم: برچسب «خط فعلی» دوباره ساخته شود
+                    kbView.setScripts(kbBlocks, getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_KB_SCRIPT, null))
+                } else {
+                    ensureKeyboardLoaded()
+                }
+            }
+        }
+        updateKbInputDirection()
     }
 
     private fun showLayersDialog() {
@@ -2780,7 +2825,27 @@ class FreeDesignActivity : AppCompatActivity() {
         d.show()
     }
 
+    /** رنگ متنِ مستقل با همان گزینه‌های «رنگ حروف»: تک‌رنگ، رنگین‌کمان، چندرنگی و تصادفی. */
+    private fun pickTextColor(obj: FreeDesignTextObject) {
+        FreeDesignColorDialog.show(
+            this,
+            FreeDesignColorDialog.Mode.LETTER,
+            obj.style ?: PenColorStyle.solid(obj.color)
+        ) { style, _ ->
+            val selected = style ?: return@show
+            canvas.setTextStyle(obj.id, selected)
+            markDirty()
+            canvas.invalidate()
+        }
+    }
+
     private fun pickLetterColor() {
+        // وقتی یک متن مستقل انتخاب است، رنگ همان متن عوض می‌شود؛ وگرنه رنگ حروفِ خودِ بوم
+        val selectedText = if (canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT) canvas.getSelectedTextObject() else null
+        if (selectedText != null) {
+            pickTextColor(selectedText)
+            return
+        }
         FreeDesignColorDialog.show(
             this,
             FreeDesignColorDialog.Mode.LETTER,

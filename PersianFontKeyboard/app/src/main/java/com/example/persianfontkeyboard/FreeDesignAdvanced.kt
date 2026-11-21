@@ -29,7 +29,12 @@ data class FreeDesignTextObject(
     /** شناسهٔ گروه اتصال (۰ = متصل نیست)؛ اجزای هم‌گروه با هم جابه‌جا می‌شوند. */
     var link: Int = 0,
     /** اگر true باشد رنگ این متن همیشه از رنگ قلم گرفته می‌شود (برای متنی که رنگش جدا قابل تغییر نیست). */
-    var followPenColor: Boolean = false
+    var followPenColor: Boolean = false,
+    /**
+     * رنگ‌بندیِ چندرنگ (رنگین‌کمان، پالت، تصادفی) که از «رنگ حروف» می‌آید؛ null یعنی تک‌رنگ با [color].
+     * [color] همیشه اولین رنگ این طیف است تا افکت‌ها رنگ درست بگیرند.
+     */
+    var style: PenColorStyle? = null
 )
 
 enum class FreeDesignShapeType {

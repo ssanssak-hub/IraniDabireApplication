@@ -529,19 +529,23 @@ object TextFxStatic {
         when (fx) {
             SubtitleEffect.TYPEWRITER -> {
                 val shown = (kp * len).toInt().coerceIn(0, len)
-                clipReveal(canvas, l, unit, shown) { pass(canvas, l, p, rgb, alpha) }
+                // پایانِ تایپ: کل متن، بدون هیچ برشی؛ تا هیچ حرفی (نقطه، اعراب، حروف بلند) بریده نشود
+                if (kp >= 1f) pass(canvas, l, p, rgb, alpha)
+                else clipReveal(canvas, l, unit, shown) { pass(canvas, l, p, rgb, alpha) }
                 if (kp < 1f || (timeMs / 450L) % 2L == 0L) caret(canvas, l, rgb, alpha, unit, shown)
             }
             SubtitleEffect.WORD_BY_WORD -> {
                 val ends = wordEnds(l.text)
                 val k = (kp * ends.size + 0.0001f).toInt().coerceIn(0, ends.size)
                 val shown = if (k == 0) 0 else ends[k - 1]
-                clipReveal(canvas, l, unit, shown) { pass(canvas, l, p, rgb, alpha) }
+                if (kp >= 1f) pass(canvas, l, p, rgb, alpha)
+                else clipReveal(canvas, l, unit, shown) { pass(canvas, l, p, rgb, alpha) }
             }
             SubtitleEffect.KARAOKE -> {
                 pass(canvas, l, p, rgb, (alpha * 0.35f).toInt())
                 val shown = (kp * len).toInt().coerceIn(0, len)
-                clipReveal(canvas, l, unit, shown) { pass(canvas, l, p, rgb, alpha) }
+                if (kp >= 1f) pass(canvas, l, p, rgb, alpha)
+                else clipReveal(canvas, l, unit, shown) { pass(canvas, l, p, rgb, alpha) }
             }
             SubtitleEffect.WIPE_RIGHT -> {
                 canvas.save()
@@ -624,7 +628,8 @@ object TextFxStatic {
     /** فقط بخشی از متن که تا نویسهٔ [shown] نوشته شده دیده می‌شود (ناحیهٔ هر خط، بر اساس مختصات واقعی حروف). */
     private fun clipReveal(canvas: Canvas, l: StaticLayout, unit: Float, shown: Int, block: () -> Unit) {
         val path = Path()
-        val padV = unit * 0.25f
+        val padV = unit * 0.6f
+        val padH = unit * 0.12f
         for (i in 0 until l.lineCount) {
             val start = l.getLineStart(i)
             val end = l.getLineEnd(i)
@@ -634,9 +639,17 @@ object TextFxStatic {
             if (shown >= end) {
                 path.addRect(l.getLineLeft(i) - unit * 0.3f, top, l.getLineRight(i) + unit * 0.3f, bottom, Path.Direction.CW)
             } else {
-                val x1 = l.getPrimaryHorizontal(start)
-                val x2 = l.getPrimaryHorizontal(shown)
-                path.addRect(min(x1, x2) - unit * 0.08f, top, max(x1, x2) + unit * 0.08f, bottom, Path.Direction.CW)
+                // هر نویسه جای خودش را باز می‌کند، نه یک بازهٔ پیوسته بین «اول خط» و «آخرین نویسه»؛
+                // در متن دوجهته (فارسی همراه عدد یا لاتین) و خط‌های شکسته‌شده هم هیچ حرفی جا نمی‌ماند
+                for (k in start until shown.coerceAtMost(end)) {
+                    val xa = l.getPrimaryHorizontal(k)
+                    val xb = l.getPrimaryHorizontal(k + 1)
+                    val xc = l.getSecondaryHorizontal(k)
+                    val xd = l.getSecondaryHorizontal(k + 1)
+                    val x1 = min(min(xa, xb), min(xc, xd))
+                    val x2 = max(max(xa, xb), max(xc, xd))
+                    path.addRect(x1 - padH, top, x2 + padH, bottom, Path.Direction.CW)
+                }
             }
         }
         canvas.save()

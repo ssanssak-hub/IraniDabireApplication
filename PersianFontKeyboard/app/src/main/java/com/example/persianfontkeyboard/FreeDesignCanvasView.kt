@@ -830,7 +830,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
         }
         if (srcColor != null) {
-            for (m in everyone) if (m is FreeDesignTextObject) { m.followPenColor = true; m.color = srcColor }
+            for (m in everyone) if (m is FreeDesignTextObject) { m.followPenColor = true; m.color = srcColor; m.style = null }
         }
         markInkChanged()
         onMessage?.invoke(
@@ -901,11 +901,18 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun isLayerVisible(id: Int): Boolean = layers.find { it.id == id }?.visible != false
     fun isLayerLocked(id: Int): Boolean = layers.find { it.id == id }?.locked == true
 
-    fun addTextObject(text: String, x: Float = width / 2f, y: Float = height / 2f): Long {
+    /** متن مستقل تازه؛ رنگش از «رنگ حروف» (تک‌رنگ، رنگین‌کمان، پالت، تصادفی) گرفته می‌شود. */
+    fun addTextObject(
+        text: String, x: Float = width / 2f, y: Float = height / 2f,
+        style: PenColorStyle = letterStyle
+    ): Long {
         pushObjectHistory()
         val id = nextObjectId()
         val textLayer = layers.firstOrNull { it.id == 1 }?.id ?: activeLayerId
-        textObjects.add(FreeDesignTextObject(id, text, x, y, layerId = textLayer))
+        textObjects.add(FreeDesignTextObject(
+            id, text, x, y, color = style.firstColor(), layerId = textLayer,
+            style = if (style.isSolid()) null else style
+        ))
         selectedTextId = id
         invalidate()
         onStrokesChanged?.invoke()
@@ -930,6 +937,32 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     fun setSelectedText(id: Long?) { selectedTextId = id; invalidate() }
+
+    /** رنگ یک متن مستقل را با گزینه‌های «رنگ حروف» عوض می‌کند. */
+    fun setTextStyle(id: Long, st: PenColorStyle) {
+        val obj = textObjects.firstOrNull { it.id == id } ?: return
+        pushObjectHistory()
+        obj.style = if (st.isSolid()) null else st
+        obj.color = st.firstColor()
+        obj.followPenColor = false
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    /**
+     * متنِ تازه‌ساخته‌ای که کاربر چیزی در آن ننوشت را برمی‌دارد و نقطهٔ واگردِ ساختنش را هم پاک می‌کند،
+     * تا بسته‌شدن کیبورد روی تاریخچه اثری نگذارد.
+     */
+    fun discardNewText(id: Long) {
+        if (!textObjects.removeAll { it.id == id }) return
+        if (undoKinds.lastOrNull() == 'O' && objectUndo.isNotEmpty()) {
+            objectUndo.removeAt(objectUndo.size - 1)
+            undoKinds.removeAt(undoKinds.size - 1)
+        }
+        if (selectedTextId == id) selectedTextId = null
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
 
     fun updateTextObject(id: Long, text: String, recordHistory: Boolean = true) {
         if (recordHistory) pushObjectHistory()
@@ -1522,8 +1555,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
      * نشانه‌های ترکیبی (اعراب و ...) و نویسه‌های بعدی جانشین همرنگ نویسهٔ پایه می‌مانند
      * و فاصله‌ها شمرده نمی‌شوند؛ شمارش از ابتدای کل متن ادامه دارد تا خطوط جدید هم هماهنگ باشند.
      */
-    private fun applyLetterStyleSpans(styled: android.text.SpannableStringBuilder, fullText: String, lineStart: Int, alpha: Int) {
-        val st = letterStyle
+    private fun applyLetterStyleSpans(
+        styled: android.text.SpannableStringBuilder, fullText: String, lineStart: Int, alpha: Int,
+        st: PenColorStyle = letterStyle
+    ) {
         if (st.isSolid() || styled.isEmpty()) return
         var index = 0
         run {
@@ -1703,7 +1738,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true
     ) {
         for (obj in textObjects) {
-            if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
+            if (!obj.visible || !isLayerVisible(obj.layerId)) continue
+            if (obj.text.isBlank()) {
+                // متنِ تازه‌ای که هنوز چیزی در آن نوشته نشده: کادر و مکان‌نما، تا کاربر بداند همین‌جا می‌نویسد
+                if (overlays && selectedTextId == obj.id) drawEmptyTextBox(canvas, obj)
+                continue
+            }
             val size = letterSizePx * obj.scale
             val scale = uiScale()
             val ow = if (obj.outlineWidth >= 0f) obj.outlineWidth else textSettings.outlineWidth
@@ -1746,6 +1786,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 TextSettingsApplier.applySpansTo(
                     styled, st, obj.alpha, scale, size * obj.text.length * 0.6f, size * 1.4f
                 )
+                obj.style?.let { applyLetterStyleSpans(styled, obj.text, 0, obj.alpha, it) }
                 val layout = StaticLayout.Builder.obtain(
                     styled, 0, styled.length, tp, (w * .92f).toInt().coerceAtLeast(1)
                 ).setAlignment(Layout.Alignment.ALIGN_CENTER)
@@ -1782,6 +1823,31 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
     }
 
+    private fun drawEmptyTextBox(canvas: Canvas, obj: FreeDesignTextObject) {
+        val h = letterSizePx * obj.scale * 1.3f
+        val w = h * 2.6f
+        val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = 0xCC42A5F5.toInt()
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 12f), 0f)
+        }
+        val caret = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            strokeCap = Paint.Cap.ROUND
+            color = obj.color
+        }
+        canvas.save()
+        canvas.rotate(obj.rotation, obj.x, obj.y)
+        canvas.drawRect(obj.x - w / 2f, obj.y - h / 2f, obj.x + w / 2f, obj.y + h / 2f, dash)
+        if ((SystemClock.uptimeMillis() / 500L) % 2L == 0L) {
+            canvas.drawLine(obj.x, obj.y - h * 0.32f, obj.x, obj.y + h * 0.32f, caret)
+        }
+        canvas.restore()
+        postInvalidateDelayed(250L)
+    }
+
     private fun drawCurvedText(
         canvas: Canvas, obj: FreeDesignTextObject,
         size: Float, ow: Float, oc: Int, scale: Float, overlays: Boolean = false,
@@ -1793,8 +1859,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         // متن منحنی: حرکت کلی (شفافیت، مقیاس، جابه‌جایی، چرخش) روی کل متن
         val motion = FloatArray(6)
         val curveLive = fxTime >= 0L && TextFxMotion.isMotion(curveFx)
+        var typedChars = text.length
         if (curveLive) {
             val kp = TextFxMotion.progress(curveFx, fxTime, fxLoop)
+            // تایپ‌رایتر و کلمه‌به‌کلمه: حرف‌ها یکی‌یکی پیدا می‌شوند (قبلاً روی متن منحنی فقط محو می‌شد)
+            if (curveFx == SubtitleEffect.TYPEWRITER && kp < 1f) typedChars = (kp * text.length).toInt()
             TextFxMotion.transform(curveFx, kp, obj.id.toInt(), fxTime, size * 1.1f, size / 18f, motion)
         } else {
             motion[0] = 1f; motion[1] = 1f; motion[2] = 1f
@@ -1842,10 +1911,22 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         tp.alpha = (tp.alpha * motionAlpha).toInt().coerceIn(0, 255)
         var a = startAngle
         var i = 0
+        var colorIdx = 0
+        val objStyle = obj.style
+        val styleStep = when (objStyle?.kind) {
+            PenColorStyle.Kind.RAINBOW -> 58f
+            PenColorStyle.Kind.PALETTE -> 120f
+            else -> 14f
+        }
+        val baseAlpha = tp.alpha
         while (i < text.length) {
             val cp = text.codePointAt(i)
             val n = Character.charCount(cp)
             val ch = String(Character.toChars(cp))
+            if (objStyle != null && curveFx == SubtitleEffect.NONE && !Character.isWhitespace(cp) && !isMarkCodePoint(cp)) {
+                tp.color = (objStyle.colorAt(colorIdx * styleStep) and 0x00FFFFFF) or (baseAlpha shl 24)
+                colorIdx++
+            }
             val w = (0 until n).sumOf { widths[i + it].toDouble() }.toFloat()
             val mid = a + (w / total) * angleRad / 2f
             val x = radius * kotlin.math.sin(mid)
@@ -1854,7 +1935,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             canvas.save()
             canvas.translate(x, y)
             canvas.rotate(Math.toDegrees(mid.toDouble()).toFloat())
-            if (ow > 0f) {
+            if (ow > 0f && i < typedChars) {
                 val otp = TextPaint(tp).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = (ow * scale).coerceAtLeast(1f)
@@ -1865,7 +1946,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 }
                 canvas.drawText(ch, 0f, 0f, otp)
             }
-            canvas.drawText(ch, 0f, 0f, tp)
+            if (i < typedChars) canvas.drawText(ch, 0f, 0f, tp)
             canvas.restore()
             a += (w / total) * angleRad
             i += n

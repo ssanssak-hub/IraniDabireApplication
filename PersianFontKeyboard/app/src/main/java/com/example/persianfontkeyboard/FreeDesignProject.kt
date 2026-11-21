@@ -191,6 +191,9 @@ object FreeDesignProject {
             put("curveAngle", obj.curveAngle.toDouble())
             put("fx", obj.fxName)
             put("link", obj.link); put("fpc", obj.followPenColor)
+            obj.style?.let { st ->
+                put("sk", st.kind.ordinal); put("spal", st.palette); put("sph", st.phase.toDouble())
+            }
         })
         root.put("letterFx", canvas.letterFx.name)
         root.put("textObjects", texts)
@@ -463,7 +466,11 @@ object FreeDesignProject {
                     o.optDouble("curveAngle", 0.0).toFloat(),
                     fxName = TextEffectCatalog.fromName(o.optString("fx", "NONE")).name,
                     link = o.optInt("link", 0),
-                    followPenColor = o.optBoolean("fpc", false)
+                    followPenColor = o.optBoolean("fpc", false),
+                    style = if (o.has("sk")) PenColorStyle(
+                        kindOf(o.optInt("sk", 0)), o.optInt("color", Color.BLACK),
+                        o.optString("spal", ""), o.optDouble("sph", 0.0).toFloat()
+                    ) else null
                 ))
             }
         }
