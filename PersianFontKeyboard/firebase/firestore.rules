@@ -363,6 +363,13 @@ service cloud.firestore {
                             && (!('chatEnabled' in request.resource.data) || request.resource.data.chatEnabled is bool)
                             && request.resource.data.updatedAt == request.time
                             && request.resource.data.updatedBy == request.auth.uid;
+      // 🎨 پس‌زمینهٔ تالار برای همهٔ کاربران (شناسهٔ یکی از پس‌زمینه‌های آمادهٔ برنامه)
+      allow create, update: if isSuperAdmin() && docId == 'talar'
+                            && request.resource.data.keys().hasOnly(['background', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.background is string
+                            && request.resource.data.background.size() <= 40
+                            && request.resource.data.updatedAt == request.time
+                            && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
     }
 
@@ -432,6 +439,20 @@ service cloud.firestore {
                             && request.resource.data.pinnedBy == request.auth.uid
                             && request.resource.data.pinnedAt == request.time;
       allow delete: if isAdmin() && roomId == 'public';
+    }
+
+    // 🟢 حضور آنلاین در تالار: هر کاربر فقط سند خودش را می‌نویسد (lastSeen = زمان سرور)؛ همه (با همان شرط خواندن پیام‌ها) می‌خوانند.
+    match /chatRooms/{roomId}/presence/{uid} {
+      allow read: if signedIn() && roomId == 'public' && (isAdmin() || (featureOn('chatEnabled') && !chatBlocked()));
+      allow create, update: if isOwner(uid) && isActive() && roomId == 'public'
+                            && request.resource.data.keys().hasOnly(['uid', 'name', 'handle', 'emoji', 'color', 'lastSeen'])
+                            && request.resource.data.uid == request.auth.uid
+                            && request.resource.data.name is string && request.resource.data.name.size() <= 60
+                            && request.resource.data.handle is string && request.resource.data.handle.size() <= 20
+                            && request.resource.data.emoji is string && request.resource.data.emoji.size() <= 8
+                            && request.resource.data.color is int
+                            && request.resource.data.lastSeen == request.time;
+      allow delete: if (isOwner(uid) || isAdmin()) && roomId == 'public';
     }
 
     match /users/{userId} {

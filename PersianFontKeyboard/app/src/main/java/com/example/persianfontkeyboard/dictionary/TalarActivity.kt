@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.activity.OnBackPressedCallback
 import android.text.Editable
 import android.text.InputFilter
 import android.text.SpannableString
@@ -78,6 +79,33 @@ class TalarActivity : BaseDictActivity() {
     /** افکت متحرکِ انتخاب‌شده برای پیام بعدی (ضربهٔ طولانی روی ارسال)؛ خالی = بدون افکت. */
     private var pendingEffect = ""
 
+    // ─── آمار و حضور، پس‌زمینه، انتخاب چندتایی، لینک پیام ───
+    private var superAdmin = false
+    private var memberTotal = -1L
+    private var onlineAll: List<OnlineUser> = emptyList()
+    private var presenceReg: ListenerRegistration? = null
+    private var bgReg: ListenerRegistration? = null
+    private var bgId = ""
+    private var pendingLinkId: String? = null
+    private var beatTick = 0
+    private val selected = LinkedHashSet<String>()
+    private val selecting: Boolean get() = selected.isNotEmpty()
+    private lateinit var chatFrame: FrameLayout
+    private lateinit var statsBar: LinearLayout
+    private lateinit var statsText: TextView
+    private lateinit var manageBtn: TextView
+    private lateinit var selBar: LinearLayout
+    private lateinit var selCount: TextView
+
+    /** هر ۳۰ ثانیه: آمار دوباره حساب می‌شود؛ هر ۶۰ ثانیه «من آنلاینم» ثبت می‌شود. */
+    private val beatTask = object : Runnable {
+        override fun run() {
+            if (beatTick++ % 2 == 0) lifecycleScope.launch { TalarPresence.beat() }
+            refreshStats()
+            handler.postDelayed(this, TalarPresence.BEAT_MS / 2)
+        }
+    }
+
     private lateinit var rv: RecyclerView
     private lateinit var lm: LinearLayoutManager
     private lateinit var adapter: ChatAdapter
@@ -115,6 +143,53 @@ class TalarActivity : BaseDictActivity() {
             startActivity(Intent(this, SavedMessagesActivity::class.java))
         }
 
+        // ─── نوار آمار تالار (اعضا / آنلاین؛ با لمس: فهرست اعضا) ───
+        statsBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(color(R.attr.appSurface))
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setOnClickListener { startActivity(Intent(this@TalarActivity, TalarMembersActivity::class.java)) }
+        }
+        statsText = label("", 12.5f, bold = true)
+        statsBar.addView(statsText, LinearLayout.LayoutParams(0, -2, 1f))
+        manageBtn = label("⚙", 18f).apply {
+            visibility = View.GONE
+            contentDescription = AppLang.t("مدیریت تالار", "Forum admin tools")
+            setPadding(dp(14), 0, dp(4), 0)
+            setOnClickListener { showAdminTools() }
+        }
+        statsBar.addView(manageBtn)
+        root.addView(statsBar, LinearLayout.LayoutParams(-1, -2))
+        refreshStats()
+
+        // ─── نوار انتخاب چندتایی (با ضربهٔ طولانی روی یک پیام شروع می‌شود) ───
+        selBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(color(R.attr.appAccent))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+        }
+        selCount = TextView(this).apply {
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(color(R.attr.appOnAccent))
+        }
+        selBar.addView(selCount, LinearLayout.LayoutParams(0, -2, 1f))
+        fun selAction(txt: String, desc: String, onClick: () -> Unit) = TextView(this).apply {
+            text = txt
+            textSize = 19f
+            contentDescription = desc
+            setTextColor(color(R.attr.appOnAccent))
+            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setOnClickListener { onClick() }
+        }
+        selBar.addView(selAction("📋", AppLang.t("کپی پیام‌های انتخاب‌شده", "Copy selected")) { copySelected() })
+        selBar.addView(selAction("🗑", AppLang.t("حذف پیام‌های انتخاب‌شده", "Delete selected")) { deleteSelected() })
+        selBar.addView(selAction("✕", AppLang.t("لغو انتخاب", "Cancel selection")) { clearSelection() })
+        root.addView(selBar, LinearLayout.LayoutParams(-1, -2))
+
         // ─── نوار پیام پین‌شده (با لمس: رفتن به پیام و نمایش پین بعدی) ───
         pinBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -140,7 +215,7 @@ class TalarActivity : BaseDictActivity() {
         root.addView(pinBar, LinearLayout.LayoutParams(-1, -2))
 
         // ─── فهرست پیام‌ها + دکمهٔ «پیام‌های جدید» ───
-        val frame = FrameLayout(this)
+        chatFrame = FrameLayout(this)
         lm = LinearLayoutManager(this).apply { stackFromEnd = true }
         adapter = ChatAdapter()
         rv = RecyclerView(this).apply {
@@ -150,7 +225,7 @@ class TalarActivity : BaseDictActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             itemAnimator = null
         }
-        frame.addView(rv, FrameLayout.LayoutParams(-1, -1))
+        chatFrame.addView(rv, FrameLayout.LayoutParams(-1, -1))
         jumpChip = TextView(this).apply {
             textSize = 12.5f
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -160,11 +235,11 @@ class TalarActivity : BaseDictActivity() {
             visibility = View.GONE
             setOnClickListener { scrollToBottom(true) }
         }
-        frame.addView(
+        chatFrame.addView(
             jumpChip,
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(10) }
         )
-        root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(chatFrame, LinearLayout.LayoutParams(-1, 0, 1f))
         rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(r: RecyclerView, dx: Int, dy: Int) {
                 if (isAtBottom()) {
@@ -315,6 +390,55 @@ class TalarActivity : BaseDictActivity() {
         kb.stickerSender = { submit() }       // لمس استیکر در پنل ایموجی = ارسال فوری به تالار
         composer.addView(kb.selector(), lp(4))
         composer.addView(DictFontPrefs.checkBox(this) { applyChatFont() }, lp(0))
+
+        // «برگشت» ابتدا انتخاب چندتایی را می‌بندد
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (selecting) {
+                    clearSelection()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
+        pendingLinkId = linkIdFrom(intent)
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // لینک پیام: dabire://talar/{id}
+    // ─────────────────────────────────────────────────────────────
+
+    private fun linkIdFrom(i: Intent?): String? {
+        val u = i?.data ?: return null
+        return TalarLinks.idFromUriParts(u.scheme, u.host, u.path)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val id = linkIdFrom(intent) ?: return
+        if (live.isEmpty() && older.isEmpty()) pendingLinkId = id else jumpToMessage(id)
+    }
+
+    /** به پیام می‌رود؛ اگر هنوز بارگذاری نشده، صفحه‌های قدیمی‌تر را تا پیدا شدنش (حداکثر ۱۲ صفحه) می‌آورد. */
+    private fun jumpToMessage(id: String, tries: Int = 0) {
+        if (rows.any { it is Row.Msg && it.m.id == id }) {
+            scrollToMessage(id)
+            return
+        }
+        if (!hasMore || tries >= 12) {
+            toast(AppLang.t("این پیام پیدا نشد؛ شاید حذف شده باشد.", "This message wasn't found; it may have been deleted."))
+            return
+        }
+        loadOlder { jumpToMessage(id, tries + 1) }
+    }
+
+    private fun copyLink(m: ChatMessage) {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText("talar-link", TalarLinks.build(m.id)))
+        toast(AppLang.t("لینک پیام کپی شد.", "Message link copied."))
     }
 
     /** پس از تغییر گزینهٔ فونت: کادر نوشتن و پیام‌ها دوباره با فونت انتخاب‌شده نشان داده می‌شوند. */
@@ -343,6 +467,13 @@ class TalarActivity : BaseDictActivity() {
         listener = null
         pinListener?.remove()
         pinListener = null
+        presenceReg?.remove()
+        presenceReg = null
+        bgReg?.remove()
+        bgReg = null
+        handler.removeCallbacks(beatTask)
+        // فقط با خروج واقعی «آفلاین» ثبت می‌شود؛ رفتن به صفحهٔ اعضا/نمایه خودبه‌خود پس از ~۲.۵ دقیقه منقضی می‌شود
+        if (isFinishing) TalarPresence.leave()
         super.onStop()
     }
 
@@ -353,6 +484,10 @@ class TalarActivity : BaseDictActivity() {
         listener = null
         pinListener?.remove()
         pinListener = null
+        presenceReg?.remove()
+        presenceReg = null
+        bgReg?.remove()
+        bgReg = null
         super.onDestroy()
     }
 
@@ -360,6 +495,7 @@ class TalarActivity : BaseDictActivity() {
     private fun refreshAccess() {
         if (!AuthRepository.isSignedIn()) {
             composer.visibility = View.GONE
+            statsBar.visibility = View.GONE
             notice.visibility = View.VISIBLE
             noticeText.text = AppLang.t("برای دیدن و نوشتن در تالار باید وارد حساب شوید.", "To see and write in the forum you must sign in.")
             noticeBtn.visibility = View.VISIBLE
@@ -370,6 +506,7 @@ class TalarActivity : BaseDictActivity() {
         val g = ++gen
         lifecycleScope.launch {
             admin = AuthRepository.isAdmin()
+            superAdmin = admin && AppFeatures.isSuperAdmin()
             // ادمین همیشه دسترسی دارد؛ بقیه بسته به «تالار برای همه» و محدودیت شخصی
             val access = if (admin) AppFeatures.ChatAccess.OPEN else AppFeatures.chatAccess(myUid)
             banned = access == AppFeatures.ChatAccess.MUTED
@@ -377,6 +514,7 @@ class TalarActivity : BaseDictActivity() {
             if (access == AppFeatures.ChatAccess.ALL_OFF || access == AppFeatures.ChatAccess.BLOCKED) {
                 composer.visibility = View.GONE
                 rv.visibility = View.GONE
+                statsBar.visibility = View.GONE
                 notice.visibility = View.VISIBLE
                 noticeText.text = if (access == AppFeatures.ChatAccess.ALL_OFF)
                     AppLang.t("تالار گفتگو موقتاً توسط مدیر برنامه برای همه غیرفعال شده است.", "The forum has been temporarily disabled for everyone by the app admin.")
@@ -385,6 +523,8 @@ class TalarActivity : BaseDictActivity() {
                 return@launch
             }
             rv.visibility = View.VISIBLE
+            if (!selecting) statsBar.visibility = View.VISIBLE
+            manageBtn.visibility = if (superAdmin) View.VISIBLE else View.GONE
             if (banned) {
                 composer.visibility = View.GONE
                 notice.visibility = View.VISIBLE
@@ -396,6 +536,8 @@ class TalarActivity : BaseDictActivity() {
     }
 
     private fun startListening() {
+        startPresence()
+        startBackground()
         if (pinListener == null) {
             val pg = gen
             pinListener = ChatRepository.listenPins(
@@ -409,6 +551,49 @@ class TalarActivity : BaseDictActivity() {
             onData = { list -> if (g == gen) onLive(list) },
             onError = { e -> if (g == gen) toast(friendlyError(e)) }
         )
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // آمار (اعضا / آنلاین)، حضور و پس‌زمینهٔ همگانی
+    // ─────────────────────────────────────────────────────────────
+
+    private fun startPresence() {
+        if (presenceReg == null) {
+            val pg = gen
+            presenceReg = TalarPresence.listen(
+                onData = { list -> if (pg == gen) { onlineAll = list; refreshStats() } },
+                onError = { }
+            )
+        }
+        beatTick = 0
+        handler.removeCallbacks(beatTask)
+        handler.post(beatTask)
+        val g = gen
+        lifecycleScope.launch {
+            val n = runCatching { TalarMembers.count() }.getOrDefault(-1L)
+            if (g == gen && n >= 0) { memberTotal = n; refreshStats() }
+        }
+    }
+
+    private fun refreshStats() {
+        // خودم همیشه آنلاینم (حتی پیش از رسیدن سند حضورم)
+        val online = TalarPresence.onlineOnly(onlineAll, System.currentTimeMillis()).size
+            .coerceAtLeast(if (AuthRepository.isSignedIn()) 1 else 0)
+        val members = if (memberTotal >= 0) talarNum(memberTotal) else "…"
+        statsText.text = AppLang.t(
+            "👥 $members عضو   •   🟢 ${talarNum(online.toLong())} آنلاین",
+            "👥 $members members   •   🟢 ${talarNum(online.toLong())} online"
+        )
+    }
+
+    private fun startBackground() {
+        if (bgReg != null) return
+        val g = gen
+        bgReg = TalarBackgroundConfig.listen { id -> if (g == gen) { bgId = id; applyBackground() } }
+    }
+
+    private fun applyBackground() {
+        chatFrame.background = TalarBackgrounds.drawable(this, bgId)
     }
 
     private fun refreshPinBar() {
@@ -458,6 +643,10 @@ class TalarActivity : BaseDictActivity() {
             if (live.any { it.isAi && it.replyToId == waiting }) setTyping(null)
         }
         rebuildRows()
+        pendingLinkId?.let { id ->
+            pendingLinkId = null
+            handler.post { jumpToMessage(id) }
+        }
         val lastMine = live.lastOrNull()?.senderId == myUid
         if (firstLoad || wasAtBottom || lastMine) {
             firstLoad = false
@@ -472,7 +661,7 @@ class TalarActivity : BaseDictActivity() {
         }
     }
 
-    private fun loadOlder() {
+    private fun loadOlder(onDone: (() -> Unit)? = null) {
         if (loadingOlder) return
         val oldest = (older + live).minByOrNull { it.at } ?: return
         loadingOlder = true
@@ -485,7 +674,8 @@ class TalarActivity : BaseDictActivity() {
                     val add = page.reversed().filter { it.id !in known }
                     older = add + older
                     rebuildRows()
-                    if (add.isNotEmpty()) lm.scrollToPositionWithOffset(add.size + 1, dp(60))
+                    if (add.isNotEmpty() && onDone == null) lm.scrollToPositionWithOffset(add.size + 1, dp(60))
+                    onDone?.invoke()
                 }
                 .onFailure {
                     loadingOlder = false
@@ -753,40 +943,331 @@ class TalarActivity : BaseDictActivity() {
     // منوی پیام و واکنش‌ها
     // ─────────────────────────────────────────────────────────────
 
-    private fun showActions(m: ChatMessage) {
-        val mine = m.senderId == myUid
-        val items = ArrayList<Pair<String, () -> Unit>>()
-        items += AppLang.t("↩ پاسخ", "↩ Reply") to { startReply(m) }
-        items += AppLang.t("😀 واکنش", "😀 React") to { pickReaction(m) }
-        items += AppLang.t("📋 کپی متن", "📋 Copy text") to {
+    private fun showActions(m: ChatMessage, anchor: View) {
+        val mine = m.senderId == myUid && !m.isAi
+        val owner = m.senderId == myUid
+        val kind = ReactionSource.kind(this)
+        var quick = ReactionSource.items(this, kind)
+        var hint: String? = null
+        if (quick.isEmpty()) {
+            // از این نوع چیزی نصب نیست → ایموجی ثابت نشان می‌دهیم و راهنمایی می‌کنیم
+            quick = ChatRepository.REACTIONS
+            hint = AppLang.t("از این نوع چیزی نصب نیست؛ با ⚙ نوع را عوض کنید یا پک اضافه کنید.", "None of this type is installed; change the type with ⚙ or add a pack.")
+        }
+
+        val items = ArrayList<TalarMessageMenu.Item>()
+        fun add(label: String, destructive: Boolean = false, action: () -> Unit) {
+            items += TalarMessageMenu.Item(label, destructive, action)
+        }
+        add(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(m) }
+        add(AppLang.t("🔗 کپی لینک پیام", "🔗 Copy message link")) { copyLink(m) }
+        add(AppLang.t("📋 کپی متن", "📋 Copy text")) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", m.text))
             toast(AppLang.t("کپی شد", "Copied"))
         }
-        items += AppLang.t("↪ فروارد به پیام‌های ذخیره‌شدهٔ من", "↪ Forward to my saved messages") to { forwardToSaved(m) }
-        if (admin) {
-            items += (if (pins.any { it.id == m.id }) AppLang.t("📍 برداشتن پین", "📍 Unpin")
-            else AppLang.t("📌 پین کردن برای همه", "📌 Pin for everyone")) to { togglePin(m) }
+        TalarLinks.extractId(m.text)?.let { linked ->
+            add(AppLang.t("↗ رفتن به پیام لینک‌شده", "↗ Go to the linked message")) { jumpToMessage(linked) }
         }
-        items += AppLang.t("🤖 پرسیدن از Claude دربارهٔ این پیام", "🤖 Ask Claude about this message") to {
+        add(AppLang.t("↪ فروارد به پیام‌های ذخیره‌شدهٔ من", "↪ Forward to my saved messages")) { forwardToSaved(m) }
+        if (admin) {
+            add(
+                if (pins.any { it.id == m.id }) AppLang.t("📍 برداشتن پین", "📍 Unpin")
+                else AppLang.t("📌 پین کردن برای همه", "📌 Pin for everyone")
+            ) { togglePin(m) }
+        }
+        add(AppLang.t("🤖 پرسیدن از Claude دربارهٔ این پیام", "🤖 Ask Claude about this message")) {
             startReply(m)
             box.setText("@claude ")
             box.setSelection(box.text.length)
         }
         if (!m.isAi && m.senderId.isNotBlank()) {
-            items += AppLang.t("👤 مشاهدهٔ نمایهٔ ${m.senderName}", "👤 View ${m.senderName}'s profile") to {
+            add(AppLang.t("👤 مشاهدهٔ نمایهٔ ${m.senderName}", "👤 View ${m.senderName}'s profile")) {
                 startActivity(UserProfileActivity.intent(this, uid = m.senderId, handle = m.senderHandle))
             }
         }
-        if (mine && !m.isAi) items += AppLang.t("✏️ ویرایش", "✏️ Edit") to { startEdit(m) }
-        if (mine || admin || (m.isAi && m.askerId == myUid)) items += AppLang.t("🗑 حذف", "🗑 Delete") to { confirmDelete(m) }
-        if (admin && !mine && !m.isAi && m.senderId.isNotBlank()) {
-            items += AppLang.t("⛔ محدودکردن نوشتن این کاربر", "⛔ Restrict this user from writing") to { moderate(m, ban = true) }
-            items += AppLang.t("✅ رفع محدودیت این کاربر", "✅ Lift this user's restriction") to { moderate(m, ban = false) }
+        if (mine) add(AppLang.t("✏️ ویرایش", "✏️ Edit")) { startEdit(m) }
+        add(AppLang.t("☑ انتخاب (چند پیام)", "☑ Select (multiple)")) { toggleSelect(m.id) }
+        if (canDelete(m)) add(AppLang.t("🗑 حذف", "🗑 Delete"), destructive = true) { confirmDelete(m) }
+        if (admin && !owner && !m.isAi && m.senderId.isNotBlank()) {
+            add(AppLang.t("⛔ محدودکردن نوشتن این کاربر", "⛔ Restrict this user from writing")) { moderate(m, ban = true) }
+            add(AppLang.t("✅ رفع محدودیت این کاربر", "✅ Lift this user's restriction")) { moderate(m, ban = false) }
         }
+        if (superAdmin && !owner && !m.isAi && m.senderId.isNotBlank()) {
+            add(AppLang.t("🧹 پاک‌کردن همهٔ پیام‌های این کاربر", "🧹 Delete all messages of this user"), destructive = true) {
+                confirmDeleteAllOf(m.senderId, m.senderName)
+            }
+        }
+
+        TalarMessageMenu.show(
+            this, anchor, mine,
+            TalarMessageMenu.Spec(
+                reactions = quick,
+                myReaction = m.reactions[myUid],
+                hint = hint,
+                onReact = { react(m, it) },
+                onMore = { pickReaction(m) },
+                onKindSettings = { chooseReactionKind { showActions(m, anchor) } },
+                items = items
+            )
+        )
+    }
+
+    /** کاربر تعیین می‌کند در پنجرهٔ واکنش سریع کدام نوع نشان داده شود. */
+    private fun chooseReactionKind(after: () -> Unit) {
+        val kinds = ReactionKind.values()
         AlertDialog.Builder(this)
+            .setTitle(AppLang.t("نوع واکنش‌ها در پنجرهٔ سریع", "Reaction type in the quick bar"))
+            .setSingleChoiceItems(
+                kinds.map { ReactionSource.title(it) }.toTypedArray(),
+                kinds.indexOf(ReactionSource.kind(this))
+            ) { dlg, i ->
+                ReactionSource.setKind(this, kinds[i])
+                dlg.dismiss()
+                after()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // انتخاب چندتایی و حذف گروهی
+    // ─────────────────────────────────────────────────────────────
+
+    private fun canDelete(m: ChatMessage): Boolean =
+        m.senderId == myUid || admin || (m.isAi && m.askerId == myUid)
+
+    private fun toggleSelect(id: String) {
+        if (!selected.add(id)) selected.remove(id)
+        onSelectionChanged()
+    }
+
+    private fun clearSelection() {
+        if (selected.isEmpty()) return
+        selected.clear()
+        onSelectionChanged()
+    }
+
+    private fun onSelectionChanged() {
+        val on = selecting
+        selBar.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) statsBar.visibility = View.GONE
+        else if (rv.visibility == View.VISIBLE && AuthRepository.isSignedIn()) statsBar.visibility = View.VISIBLE
+        selCount.text = AppLang.t("${talarNum(selected.size.toLong())} پیام انتخاب شد", "${selected.size} selected")
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun selectedMessages(): List<ChatMessage> =
+        rows.filterIsInstance<Row.Msg>().map { it.m }.filter { it.id in selected }   // به ترتیب زمان
+
+    private fun copySelected() {
+        val text = selectedMessages().joinToString("\n\n") { "${if (it.isAi) "Claude" else it.senderName}: ${it.text}" }
+        if (text.isBlank()) return
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", text))
+        toast(AppLang.t("پیام‌های انتخاب‌شده کپی شد.", "Selected messages copied."))
+        clearSelection()
+    }
+
+    private fun deleteSelected() {
+        val picked = selectedMessages()
+        val ok = picked.filter { canDelete(it) }
+        if (ok.isEmpty()) {
+            toast(AppLang.t("هیچ‌کدام از پیام‌های انتخابی را نمی‌توانید حذف کنید.", "You can't delete any of the selected messages."))
+            return
+        }
+        val skipped = picked.size - ok.size
+        AlertDialog.Builder(this)
+            .setMessage(
+                AppLang.t("${talarNum(ok.size.toLong())} پیام حذف شود؟", "Delete ${ok.size} messages?") +
+                    if (skipped > 0) AppLang.t("\n(${talarNum(skipped.toLong())} پیام دیگران حذف نمی‌شود.)", "\n($skipped messages by others will be skipped.)") else ""
+            )
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { TalarAdminOps.deleteMessages(ok.map { it.id }, alsoUnpin = admin) }
+                        .onSuccess {
+                            removeLocally(ok.map { m -> m.id }.toHashSet())
+                            selected.clear()
+                            onSelectionChanged()
+                        }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun removeLocally(ids: Set<String>) {
+        older = older.filter { it.id !in ids }
+        live = live.filter { it.id !in ids }
+        rebuildRows()
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // ابزار ادمین اصلی: پس‌زمینه، پاک‌کردن پیام‌های یک کاربر / همه
+    // ─────────────────────────────────────────────────────────────
+
+    private fun showAdminTools() {
+        if (!superAdmin) return
+        val items = listOf<Pair<String, () -> Unit>>(
+            AppLang.t("🎨 پس‌زمینهٔ تالار (برای همه)", "🎨 Forum background (for everyone)") to { pickBackground() },
+            AppLang.t("👥 اعضای تالار", "👥 Forum members") to { startActivity(Intent(this, TalarMembersActivity::class.java)) },
+            AppLang.t("🧹 پاک‌کردن همهٔ پیام‌های یک کاربر", "🧹 Delete all messages of one user") to { askHandleForWipe() },
+            AppLang.t("🧨 پاک‌کردن همهٔ پیام‌های تالار", "🧨 Delete ALL forum messages") to { confirmWipeAll() }
+        )
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("مدیریت تالار (ادمین اصلی)", "Forum admin (main admin)"))
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
+    }
+
+    private fun askHandleForWipe() {
+        val et = input(AppLang.t("آیدی کاربر، مثلاً ali_k", "User ID, e.g. ali_k"))
+        val wrap = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پیام‌های کدام کاربر پاک شود؟", "Whose messages should be deleted?"))
+            .setView(wrap)
+            .setPositiveButton(AppLang.t("ادامه", "Next")) { _, _ ->
+                val h = ProfileRepository.normalizeHandle(et.text.toString())
+                if (h.isEmpty()) return@setPositiveButton
+                lifecycleScope.launch {
+                    val uid = runCatching { ProfileRepository.uidForHandle(h) }.getOrNull()
+                    if (uid == null) toast(AppLang.t("کاربری با این آیدی پیدا نشد.", "No user with this ID."))
+                    else confirmDeleteAllOf(uid, "@$h")
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun confirmDeleteAllOf(uid: String, name: String) {
+        if (!superAdmin) return
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پاک‌کردن همهٔ پیام‌های $name؟", "Delete all messages of $name?"))
+            .setMessage(AppLang.t("همهٔ پیام‌های این کاربر در تالار برای همیشه حذف می‌شود و برگشت‌پذیر نیست.", "All of this user's forum messages will be deleted permanently."))
+            .setPositiveButton(AppLang.t("پاک شود", "Delete")) { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { TalarAdminOps.deleteAllByUser(uid) }
+                        .onSuccess { n ->
+                            older = older.filter { it.senderId != uid }
+                            live = live.filter { it.senderId != uid }
+                            rebuildRows()
+                            toast(AppLang.t("${talarNum(n.toLong())} پیام حذف شد.", "$n messages deleted."))
+                        }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun confirmWipeAll() {
+        if (!superAdmin) return
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پاک‌کردن کل تالار؟", "Delete the whole forum?"))
+            .setMessage(AppLang.t("پیام‌های همهٔ کاربران (و Claude) و پین‌ها حذف می‌شود.", "Messages of all users (and Claude) and pins will be deleted."))
+            .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle(AppLang.t("آخرین تأیید", "Final confirmation"))
+                    .setMessage(AppLang.t("این کار برگشت‌پذیر نیست. مطمئنید؟", "This can't be undone. Are you sure?"))
+                    .setPositiveButton(AppLang.t("بله، همه پاک شود", "Yes, delete everything")) { _, _ ->
+                        lifecycleScope.launch {
+                            runSafely { TalarAdminOps.deleteAll() }
+                                .onSuccess { n ->
+                                    older = emptyList()
+                                    live = emptyList()
+                                    hasMore = false
+                                    rebuildRows()
+                                    toast(AppLang.t("${talarNum(n.toLong())} پیام حذف شد.", "$n messages deleted."))
+                                }
+                                .onFailure { toast(friendlyError(it)) }
+                        }
+                    }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                    .showStyled()
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun roundClip(v: View, rDp: Int) {
+        v.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(rDp).toFloat())
+            }
+        }
+        v.clipToOutline = true
+    }
+
+    /** شبکهٔ پیش‌نمایش پس‌زمینه‌ها؛ انتخاب = اعمال برای همهٔ کاربران (لحظه‌ای). */
+    private fun pickBackground() {
+        if (!superAdmin) return
+        val current = bgId.ifBlank { TalarBackgrounds.DEFAULT_ID }
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        var dlg: AlertDialog? = null
+        for (chunk in TalarBackgrounds.ALL.chunked(3)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (p in chunk) {
+                val cell = FrameLayout(this).apply {
+                    background = TalarBackgrounds.drawable(this@TalarActivity, p.id)
+                        ?: roundBg(color(R.attr.appBackground), color(R.attr.appSecondaryText), 0)
+                    roundClip(this, 12)
+                    setOnClickListener { dlg?.dismiss(); applyBackgroundForAll(p.id) }
+                }
+                cell.addView(
+                    TextView(this).apply {
+                        text = p.title()
+                        textSize = 10.5f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        setBackgroundColor(0x99000000.toInt())
+                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        maxLines = 2
+                    },
+                    FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
+                )
+                if (p.id == current) {
+                    cell.addView(
+                        TextView(this).apply {
+                            text = "✓"
+                            textSize = 14f
+                            gravity = Gravity.CENTER
+                            setTextColor(color(R.attr.appOnAccent))
+                            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(R.attr.appAccent)) }
+                        },
+                        FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.LEFT).apply { setMargins(dp(6), dp(6), 0, 0) }
+                    )
+                }
+                row.addView(cell, LinearLayout.LayoutParams(0, dp(120), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            }
+            // ردیف ناقص را با خانهٔ خالی پر می‌کنیم تا عرض خانه‌ها برابر بماند
+            repeat(3 - chunk.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(120), 1f)) }
+            grid.addView(row)
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(grid) }
+        dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پس‌زمینهٔ تالار برای همه", "Forum background for everyone"))
+            .setView(scroll)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun applyBackgroundForAll(id: String) {
+        bgId = id
+        applyBackground()
+        lifecycleScope.launch {
+            runSafely { TalarBackgroundConfig.set(id) }
+                .onSuccess { toast(AppLang.t("پس‌زمینه برای همه اعمال شد.", "The background was applied for everyone.")) }
+                .onFailure {
+                    toast(
+                        if (it.message?.contains("PERMISSION_DENIED") == true)
+                            AppLang.t("فقط ادمین اصلی می‌تواند پس‌زمینه را عوض کند (قوانین Firestore را به‌روز کرده‌اید؟).", "Only the main admin can change the background (did you update the Firestore rules?).")
+                        else friendlyError(it)
+                    )
+                }
+        }
     }
 
     /** فروارد پیام تالار به «پیام‌های ذخیرهٔ من» (خصوصی؛ فقط خود کاربر می‌بیند). */
@@ -854,7 +1335,10 @@ class TalarActivity : BaseDictActivity() {
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("راهنمای تالار", "Forum help"))
             .setMessage(
-                AppLang.t("• روی هر پیام بزنید: پاسخ، واکنش، کپی، فروارد، ویرایش یا حذف.\n", "• Tap any message: reply, react, copy, forward, edit or delete.\n") +
+                AppLang.t("• روی هر پیام بزنید: بالای آن واکنش سریع (با ⚙ نوعش را انتخاب کنید: ایموجی یا استیکر، ثابت یا متحرک) و زیرش پاسخ، کپی لینک، کپی، فروارد، ویرایش یا حذف.\n", "• Tap any message: quick reactions on top (choose their type with ⚙: emoji or sticker, static or animated), and below it reply, copy link, copy, forward, edit or delete.\n") +
+                    AppLang.t("• «🔗 کپی لینک پیام» لینک اختصاصی همان پیام را می‌دهد؛ هر کس لینک را باز کند به همان پیام می‌پرد.\n", "• “🔗 Copy message link” gives that message's own link; opening it jumps to the message.\n") +
+                    AppLang.t("• ضربهٔ طولانی روی یک پیام = انتخاب چندتایی (کپی یا حذف چند پیام با هم).\n", "• Long-press a message = multi-select (copy or delete several at once).\n") +
+                    AppLang.t("• نوار بالا تعداد اعضا و آنلاین‌ها را نشان می‌دهد؛ آن را لمس کنید تا فهرست اعضا باز شود.\n", "• The top bar shows members and online counts; tap it for the member list.\n") +
                     AppLang.t("• پیام‌های پین‌شده بالای صفحه نمایش داده می‌شوند؛ آن را لمس کنید تا به پیام بروید. پین کردن با ادمین است.\n", "• Pinned messages are shown at the top; tap it to jump to the message. Pinning is done by the admin.\n") +
                     AppLang.t("• «↪ فروارد به پیام‌های ذخیره‌شدهٔ من» پیام را برای خودتان نگه می‌دارد (خصوصی)؛ دکمهٔ 🔖 بالای صفحه آن‌ها را باز می‌کند و می‌توانید در آن یادداشت هم بنویسید.\n", "• “↪ Forward to my saved messages” keeps the message for yourself (private); the 🔖 button at the top opens them and you can write notes there too.\n") +
                     AppLang.t("• روی دکمهٔ ➤ ارسال ضربهٔ طولانی بزنید تا یک افکت متحرک (مثل 🔥) به پیام اضافه کنید؛ با لمس ایموجی کنار ساعت پیام، انیمیشن تمام‌صفحه پخش می‌شود.\n", "• Long-press the ➤ send button to add an animated effect (like 🔥) to your message; tap the emoji next to the message time to play the full-screen animation.\n") +
@@ -906,6 +1390,24 @@ class TalarActivity : BaseDictActivity() {
         val subCol = if (mine) Color.argb(200, Color.red(textCol), Color.green(textCol), Color.blue(textCol)) else color(R.attr.appSecondaryText)
 
         row.gravity = if (mine) Gravity.RIGHT else Gravity.LEFT
+        val isSel = m.id in selected
+        val acc = color(R.attr.appAccent)
+        row.setBackgroundColor(if (isSel) Color.argb(40, Color.red(acc), Color.green(acc), Color.blue(acc)) else Color.TRANSPARENT)
+        if (selecting) {
+            row.addView(
+                TextView(this).apply {
+                    text = if (isSel) "✓" else ""
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(color(R.attr.appOnAccent))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        if (isSel) setColor(acc) else { setColor(Color.TRANSPARENT); setStroke(dp(2), color(R.attr.appSecondaryText)) }
+                    }
+                },
+                LinearLayout.LayoutParams(dp(22), dp(22)).apply { gravity = Gravity.BOTTOM; marginStart = dp(2); marginEnd = dp(6) }
+            )
+        }
         (row.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = if (r.first) dp(8) else dp(2)
 
         // آواتار (فقط برای دیگران و فقط اول هر گروه)
@@ -924,9 +1426,15 @@ class TalarActivity : BaseDictActivity() {
 
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = bubbleBackground(mine, m.isAi, highlightId == m.id, r.first || true)
+            background = bubbleBackground(mine, m.isAi, highlightId == m.id || isSel, r.first || true)
             setPadding(dp(11), dp(7), dp(11), dp(6))
-            setOnClickListener { showActions(m) }
+            // لمس: منوی پیام (واکنش سریع + گزینه‌ها)؛ در حالت انتخاب: انتخاب/لغو. ضربهٔ طولانی: شروع انتخاب چندتایی
+            setOnClickListener { if (selecting) toggleSelect(m.id) else showActions(m, this) }
+            setOnLongClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                toggleSelect(m.id)
+                true
+            }
         }
 
         if (!mine && r.first) {
@@ -1037,7 +1545,7 @@ class TalarActivity : BaseDictActivity() {
             for ((emo, n) in counts) {
                 rr.addView(
                     TextView(this).apply {
-                        EmojiText.setText(this, "$emo $n")
+                        EmojiText.setText(this, "${ReactionSource.displayForm(this@TalarActivity, emo)} $n")
                         textSize = 11.5f
                         setTextColor(if (emo == myReact) color(R.attr.appOnAccent) else textColor())
                         background = roundBg(if (emo == myReact) color(R.attr.appAccent) else color(R.attr.appBackground), 0, 12)

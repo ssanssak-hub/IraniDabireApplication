@@ -350,9 +350,23 @@
 
         <activity
             android:name=".dictionary.TalarActivity"
-            android:exported="false"
+            android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/label_talar_activity"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- لینک اختصاصی هر پیام تالار: dabire://talar/{id} (شناسه در برنامه اعتبارسنجی می‌شود) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dabire" android:host="talar" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".dictionary.TalarMembersActivity"
+            android:exported="false"
+            android:label="@string/label_talar_activity" />
 
         <activity
             android:name=".dictionary.SavedMessagesActivity"
