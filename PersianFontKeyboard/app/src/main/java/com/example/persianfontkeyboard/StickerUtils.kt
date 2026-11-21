@@ -53,7 +53,7 @@ object StickerUtils {
         }
         var quality = 95
         var data = lossy(quality)
-        while (data.size > MAX_BYTES && quality > 40) {
+        while (data.size > MAX_BYTES && quality > 10) {
             quality -= 10
             data = lossy(quality)
         }

@@ -221,4 +221,48 @@ object ExportUtils {
         canvas.restore()
         return bitmap
     }
+
+    /**
+     * استیکر ۵۱۲×۵۱۲ با پس‌زمینهٔ تاریخی ([bg])؛ گوشه‌ها گرد و بیرونشان شفاف است.
+     * متن با رنگ مرکب مناسب همان پس‌زمینه، داخل حاشیهٔ امنِ آن و در وسط قرار می‌گیرد.
+     */
+    fun renderStickerOnBackground(
+        context: Context?,
+        text: String,
+        typeface: android.graphics.Typeface,
+        textSizePx: Float,
+        textColor: Int,
+        bg: ExportBg
+    ): Bitmap {
+        val side = StickerUtils.SIDE
+        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        // پس‌زمینه با گوشه‌های گرد
+        val radius = side * 0.07f
+        canvas.save()
+        val clip = android.graphics.Path().apply {
+            addRoundRect(android.graphics.RectF(0f, 0f, side.toFloat(), side.toFloat()), radius, radius, android.graphics.Path.Direction.CW)
+        }
+        canvas.clipPath(clip)
+        ExportBackgrounds.draw(context, canvas, side, side, bg)
+        canvas.restore()
+
+        // متن
+        val ink = ExportBackgrounds.inkFor(bg, textColor)
+        val ins = ExportBackgrounds.insets(bg, side)
+        val availW = (side - ins.side * 2).coerceAtLeast(40).toFloat()
+        val availH = (side - ins.top - ins.bottom).coerceAtLeast(40).toFloat()
+        val textBmp = renderTransparentBitmap(text, typeface, textSizePx, ink)
+        val scale = minOf(availW / textBmp.width, availH / textBmp.height, 2f)
+        val w = (textBmp.width * scale).toInt().coerceAtLeast(1)
+        val h = (textBmp.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(textBmp, w, h, true)
+        val left = ins.side + (availW - w) / 2f
+        val top = ins.top + (availH - h) / 2f
+        canvas.drawBitmap(scaled, left, top, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        if (scaled !== textBmp) scaled.recycle()
+        textBmp.recycle()
+        return out
+    }
 }

@@ -7,9 +7,12 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
@@ -61,6 +64,7 @@ object MainMenuStyler {
     private val lives = WeakHashMap<RecyclerView, Live>()
     private val hooks = WeakHashMap<RecyclerView, RecyclerView.OnChildAttachStateChangeListener>()
     private val decorations = WeakHashMap<RecyclerView, RecyclerView.ItemDecoration>()
+    private val dirDecorations = WeakHashMap<RecyclerView, RecyclerView.ItemDecoration>()
 
     /** پس از هر تغییر تنظیمات (یا هنگام ساخت صفحه) صدا زده می‌شود. */
     fun refresh(activity: Activity) {
@@ -122,9 +126,11 @@ object MainMenuStyler {
         live.cfg = cfg
         live.clockMs = 0L
         installHook(rv)
+        installDirectionGuard(rv)
         installPenDecoration(rv)
         restyleChildren(rv)
         rv.invalidateItemDecorations()
+        fitWidth(activity, nv)
 
         // منوی متحرک: با باز شدن منو شروع و با بسته شدن متوقف می‌شود
         val drawer = activity.findViewById<DrawerLayout>(R.id.drawerLayout)
@@ -136,10 +142,106 @@ object MainMenuStyler {
         }
     }
 
+    // ------------------------------------------------------------------
+    // جهت ردیف‌ها (راست‌به‌چپ / چپ‌به‌راست)
+    // ------------------------------------------------------------------
+
+    /**
+     * جهت ردیف و متن آن را صریحاً مطابق زبان برنامه می‌گذارد.
+     *
+     * منوی کناری ردیف‌ها را بازیافت می‌کند و جهتِ پاراگراف متن را از روی «اولین حرف قوی» و ارث‌بری حدس می‌زند؛
+     * برای همین گاهی یک آیتم فارسی (یا انگلیسی) به سمت اشتباه می‌رفت. با «جهت متن» و «تراز» ثابت،
+     * فارسی همیشه راست‌چین و انگلیسی همیشه چپ‌چین می‌شود، حتی اگر ردیف دوباره به آیتم دیگری بسته شود.
+     */
+    private fun enforceDirection(row: View, tv: TextView) {
+        val dir = AppLang.layoutDirection
+        if (row.layoutDirection != dir) row.layoutDirection = dir
+        if (tv !== row && tv.layoutDirection != dir) tv.layoutDirection = dir
+        val textDir = if (AppLang.isEnglish) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+        if (tv.textDirection != textDir) tv.textDirection = textDir
+        if (tv.textAlignment != View.TEXT_ALIGNMENT_VIEW_START) tv.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    }
+
+    /** پیش از اندازه‌گیریِ هر ردیف (چه تازه ساخته، چه بازیافت‌شده) جهت آن را درست می‌کند. */
+    private fun installDirectionGuard(rv: RecyclerView) {
+        if (dirDecorations.containsKey(rv)) return
+        val deco = object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                firstTextView(view)?.let { enforceDirection(view, it) }
+            }
+        }
+        rv.addItemDecoration(deco)
+        dirDecorations[rv] = deco
+    }
+
+    // ------------------------------------------------------------------
+    // عرض خودکار منو
+    // ------------------------------------------------------------------
+
+    /** عرض منو را با پهن‌ترین آیتم همگام می‌کند (برای باز کردن از دکمهٔ منو صدا زده می‌شود). */
+    fun fitWidth(activity: Activity) {
+        val nv = activity.findViewById<NavigationView>(R.id.navigationView) ?: return
+        fitWidth(activity, nv)
+    }
+
+    /**
+     * عرض منو = پهن‌ترین عنوانِ آیتم‌های دیده‌شده + آیکون و حاشیه‌ها؛ بین حداقل و حداکثر.
+     * اندازهٔ متن، فونت، ضخیم‌بودن و فاصلهٔ حروفِ «تنظیمات منو اصلی» هم حساب می‌شود؛ پس در هر دو زبان
+     * (حتی با نام‌های بلند انگلیسی) هیچ آیتمی بریده نمی‌شود. اگر باز هم جا کم بود، متن در دو خط می‌آید.
+     */
+    private fun fitWidth(activity: Activity, nv: NavigationView) {
+        val dm = activity.resources.displayMetrics
+        val d = dm.density
+        val cfg = MainMenuSettings.activeConfig(activity)?.second
+
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, cfg?.textSizeSp ?: 14f, dm)
+        val fontFile = cfg?.fontFile
+        val base = if (fontFile.isNullOrBlank()) Typeface.DEFAULT else FontManager.createTypeface(activity, fontFile)
+        paint.typeface = Typeface.create(base, if (cfg?.bold == true) Typeface.BOLD else Typeface.NORMAL)
+        if (cfg != null && cfg.textEffectId == "tx:spaced") paint.letterSpacing = 0.12f
+
+        var widest = 0f
+        val menu = nv.menu
+        for (i in 0 until menu.size()) {
+            val item = menu.getItem(i)
+            if (!item.isVisible) continue
+            val title = item.title?.toString().orEmpty()
+            if (title.isEmpty()) continue
+            // عنوان‌های چندخطی (\n) را خط‌به‌خط می‌سنجیم.
+            for (line in title.split('\n')) widest = maxOf(widest, paint.measureText(line))
+        }
+
+        val showIcons = cfg?.showIcons != false
+        val chrome = (if (showIcons) 24f + 24f else 0f) + 16f + 16f + 8f   // آیکون + فاصله + دو حاشیه + اطمینان
+        val shadow = if (cfg != null && cfg.shadowSize > 0) cfg.shadowSize * 3.2f else 0f
+        val box = if (cfg != null && cfg.boxEnabled) 16f else 0f
+        val wanted = widest + (chrome + shadow + box) * d
+
+        val screen = dm.widthPixels
+        val minW = (240f * d).toInt()
+        val maxW = minOf(screen - (48f * d).toInt(), (420f * d).toInt()).coerceAtLeast(minW)
+        val target = wanted.toInt().coerceIn(minW, maxW)
+
+        runCatching { nv.setItemMaxLines(2) }
+        val lp = nv.layoutParams ?: return
+        if (lp.width != target) {
+            lp.width = target
+            nv.layoutParams = lp
+        }
+    }
+
     private fun installDrawerHook(drawer: DrawerLayout, nv: NavigationView) {
         if (drawerHooks.containsKey(drawer)) return
         drawerHooks[drawer] = true
         drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerStateChanged(newState: Int) {
+                // با کشیدن لبهٔ صفحه هم عرض منو پیش از نمایش با متن آیتم‌ها هماهنگ می‌شود.
+                if (newState != DrawerLayout.STATE_IDLE) {
+                    (nv.context as? Activity)?.let { fitWidth(it, nv) }
+                }
+            }
+
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
                 if (drawerView === nv && slideOffset > 0f) recyclerOf(nv)?.let { startAnim(it) }
             }
@@ -269,6 +371,7 @@ object MainMenuStyler {
         val tv = firstTextView(row) ?: return
         val position = rv.getChildAdapterPosition(row).coerceAtLeast(0)
         stopTextFx(tv)
+        enforceDirection(row, tv)
         styleText(rv.context, tv, live.cfg, position)
         if (!live.running) {
             val nav = live.nav

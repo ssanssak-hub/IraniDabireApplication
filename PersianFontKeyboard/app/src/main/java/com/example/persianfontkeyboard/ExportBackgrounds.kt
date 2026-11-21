@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -19,7 +20,7 @@ import kotlin.math.min
 
 /**
  * پس‌زمینه‌های «خروجی PDF / عکس» ویرایشگر اصلی.
- * [WHITE] همان پس‌زمینهٔ سفید پیشین است؛ بقیه کتیبه‌ای و تاریخی‌اند و بیشترشان با کد کشیده می‌شوند
+ * [WHITE] همان پس‌زمینهٔ سفید پیشین است؛ بقیه کتیبه‌ای و تاریخی‌اند (فروهر، طومار، سنگ‌نبشته، لوح گلی، لاجورد، پاپیروس، تخت‌جمشید، کاشی صفوی، تذهیب، پوست‌نوشته) و بیشترشان با کد کشیده می‌شوند
  * (بدون فایل تصویری). فقط «طومار فروهر» از دو نوار تصویری در `assets/export_bg/` استفاده می‌کند.
  */
 enum class ExportBg(
@@ -36,7 +37,12 @@ enum class ExportBg(
     PARCHMENT("parchment", "طومار کهن با قاب", "Old parchment with frame", Color.rgb(232, 206, 150), Color.rgb(60, 36, 16)),
     STONE("stone", "سنگ‌نبشته", "Stone inscription", Color.rgb(170, 164, 152), Color.rgb(35, 32, 28)),
     CLAY("clay", "لوح گلی", "Clay tablet", Color.rgb(196, 142, 96), Color.rgb(58, 30, 14)),
-    LAPIS("lapis", "لاجورد و زر", "Lapis and gold", Color.rgb(24, 38, 92), Color.rgb(240, 208, 120));
+    LAPIS("lapis", "لاجورد و زر", "Lapis and gold", Color.rgb(24, 38, 92), Color.rgb(240, 208, 120)),
+    PAPYRUS("papyrus", "پاپیروس مصری", "Egyptian papyrus", Color.rgb(222, 196, 130), Color.rgb(52, 36, 16)),
+    PERSEPOLIS("persepolis", "تخت‌جمشید (سنگ ماسه‌ای)", "Persepolis sandstone", Color.rgb(196, 170, 132), Color.rgb(44, 32, 22)),
+    TILEWORK("tilework", "کاشی‌کاری صفوی", "Safavid tilework", Color.rgb(22, 92, 110), Color.rgb(248, 236, 196)),
+    ILLUMINATED("illuminated", "نسخهٔ خطی تذهیب‌شده", "Illuminated manuscript", Color.rgb(246, 236, 208), Color.rgb(34, 26, 18)),
+    LEATHER("leather", "پوست‌نوشتهٔ کهن", "Ancient leather scroll", Color.rgb(156, 108, 68), Color.rgb(250, 236, 205));
 
     val title: String get() = AppLang.t(titleFa, titleEn)
 
@@ -80,6 +86,11 @@ object ExportBackgrounds {
         ExportBg.STONE -> (w * 0.08f).toInt().let { Insets(it, it, it) }
         ExportBg.CLAY -> (w * 0.10f).toInt().let { Insets(it, it, it) }
         ExportBg.LAPIS -> (w * 0.12f).toInt().let { Insets(it, it, it) }
+        ExportBg.PAPYRUS -> (w * 0.09f).toInt().let { Insets(it, it, it) }
+        ExportBg.PERSEPOLIS -> (w * 0.16f).toInt().let { Insets(it, it, (w * 0.10f).toInt()) }
+        ExportBg.TILEWORK -> (w * 0.15f).toInt().let { Insets(it, it, it) }
+        ExportBg.ILLUMINATED -> Insets((w * 0.22f).toInt(), (w * 0.12f).toInt(), (w * 0.12f).toInt())
+        ExportBg.LEATHER -> (w * 0.10f).toInt().let { Insets(it, it, it) }
     }
 
     // ------------------------------------------------------------------ رنگ مرکب
@@ -119,6 +130,11 @@ object ExportBackgrounds {
             ExportBg.STONE -> stoneDetails(canvas, w, h, rnd)
             ExportBg.CLAY -> clayDetails(canvas, w, h)
             ExportBg.LAPIS -> lapisDetails(canvas, w, h, rnd)
+            ExportBg.PAPYRUS -> papyrusDetails(canvas, w, h, rnd)
+            ExportBg.PERSEPOLIS -> persepolisDetails(canvas, w, h)
+            ExportBg.TILEWORK -> tileDetails(canvas, w, h)
+            ExportBg.ILLUMINATED -> illuminatedDetails(canvas, w, h)
+            ExportBg.LEATHER -> leatherDetails(canvas, w, h, rnd)
             else -> Unit
         }
         vignette(canvas, w, h, bg)
@@ -152,6 +168,10 @@ object ExportBackgrounds {
             ExportBg.STONE -> 80
             ExportBg.CLAY -> 60
             ExportBg.LAPIS -> 34
+            ExportBg.TILEWORK -> 16
+            ExportBg.ILLUMINATED -> 26
+            ExportBg.LEATHER -> 70
+            ExportBg.PERSEPOLIS -> 72
             else -> 44
         }
         val px = IntArray(nw * nh)
@@ -169,6 +189,11 @@ object ExportBackgrounds {
             ExportBg.FARAVAHAR, ExportBg.PARCHMENT -> Color.rgb(120, 70, 20)
             ExportBg.STONE -> Color.rgb(50, 50, 50)
             ExportBg.CLAY -> Color.rgb(90, 45, 20)
+            ExportBg.PAPYRUS -> Color.rgb(130, 90, 30)
+            ExportBg.PERSEPOLIS -> Color.rgb(90, 62, 34)
+            ExportBg.TILEWORK -> Color.rgb(8, 40, 60)
+            ExportBg.ILLUMINATED -> Color.rgb(170, 120, 50)
+            ExportBg.LEATHER -> Color.rgb(60, 32, 14)
             else -> Color.rgb(90, 110, 190)
         }
         val n = (w.toDouble() * h / (900.0 * 900.0) * 12).toInt().coerceIn(6, 40)
@@ -191,6 +216,8 @@ object ExportBackgrounds {
         val edge = when (bg) {
             ExportBg.LAPIS -> Color.argb(110, 0, 0, 20)
             ExportBg.STONE -> Color.argb(100, 20, 20, 20)
+            ExportBg.TILEWORK -> Color.argb(90, 0, 20, 40)
+            ExportBg.LEATHER -> Color.argb(130, 40, 20, 6)
             else -> Color.argb(95, 70, 36, 8)
         }
         val r = hypot(w.toFloat(), h.toFloat()) / 2f
@@ -322,5 +349,216 @@ object ExportBackgrounds {
             }
             canvas.drawPath(path, fill)
         }
+    }
+
+    // ------------------------------------------------------------------ ابزارهای مشترک نقش‌ها
+
+    /** ستارهٔ هشت‌پر (دو مربعِ چرخیده)؛ نقش اصلی کاشی‌کاری. */
+    private fun star8(canvas: Canvas, cx: Float, cy: Float, r: Float, paint: Paint) {
+        val path = Path()
+        for (k in 0 until 16) {
+            val ang = k * Math.PI / 8 - Math.PI / 2
+            val rad = if (k % 2 == 0) r else r * 0.7f
+            val x = cx + (kotlin.math.cos(ang) * rad).toFloat()
+            val y = cy + (kotlin.math.sin(ang) * rad).toFloat()
+            if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    /** گل‌سرخیِ هشت‌پر (نقش تخت‌جمشید و تذهیب). */
+    private fun rosette(canvas: Canvas, cx: Float, cy: Float, r: Float, petal: Int, center: Int, petals: Int = 8) {
+        val pp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = petal; strokeWidth = max(1f, r * 0.12f) }
+        for (k in 0 until petals) {
+            val ang = k * 2 * Math.PI / petals
+            canvas.drawCircle(cx + (kotlin.math.cos(ang) * r * 0.62f).toFloat(), cy + (kotlin.math.sin(ang) * r * 0.62f).toFloat(), r * 0.34f, pp)
+        }
+        val cp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = center }
+        canvas.drawCircle(cx, cy, r * 0.26f, cp)
+    }
+
+    /** لبهٔ ناهموار و پاره‌پارهٔ کاغذ/پوست: نوار تیره‌ای که لبه‌ها را می‌پوشاند. */
+    private fun rawEdge(canvas: Canvas, w: Int, h: Int, color: Int, maxInset: Float, rnd: Random) {
+        val step = w * 0.02f
+        val inner = Path()
+        var x = 0f
+        inner.moveTo(0f, rnd.nextFloat() * maxInset)
+        while (x < w) { x += step; inner.lineTo(min(x, w.toFloat()), rnd.nextFloat() * maxInset) }
+        var y = 0f
+        while (y < h) { y += step; inner.lineTo(w - rnd.nextFloat() * maxInset, min(y, h.toFloat())) }
+        x = w.toFloat()
+        while (x > 0) { x -= step; inner.lineTo(max(x, 0f), h - rnd.nextFloat() * maxInset) }
+        y = h.toFloat()
+        while (y > 0) { y -= step; inner.lineTo(rnd.nextFloat() * maxInset, max(y, 0f)) }
+        inner.close()
+        inner.addRect(0f, 0f, w.toFloat(), h.toFloat(), Path.Direction.CW)
+        inner.fillType = Path.FillType.EVEN_ODD
+        canvas.drawPath(inner, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+    }
+
+    // ---- پاپیروس مصری
+
+    private fun papyrusDetails(canvas: Canvas, w: Int, h: Int, rnd: Random) {
+        val fiber = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        var y = 0f
+        while (y < h) {
+            fiber.color = if (rnd.nextBoolean()) Color.argb(36, 255, 240, 190) else Color.argb(30, 110, 76, 30)
+            fiber.strokeWidth = max(1f, w * (0.0012f + rnd.nextFloat() * 0.0016f))
+            canvas.drawLine(0f, y, w.toFloat(), y + w * 0.002f * (rnd.nextFloat() - 0.5f), fiber)
+            y += w * (0.004f + rnd.nextFloat() * 0.007f)
+        }
+        val seam = Paint().apply { color = Color.argb(42, 90, 60, 24); strokeWidth = max(1f, w * 0.0016f) }
+        var x = w * (0.14f + rnd.nextFloat() * 0.1f)
+        while (x < w) {
+            canvas.drawLine(x, 0f, x, h.toFloat(), seam)
+            x += w * (0.22f + rnd.nextFloat() * 0.18f)
+        }
+        rawEdge(canvas, w, h, Color.argb(120, 80, 52, 18), w * 0.014f, rnd)
+    }
+
+    // ---- تخت‌جمشید: سنگ ماسه‌ای با نوار گل‌سرخ‌های هخامنشی
+
+    private fun persepolisDetails(canvas: Canvas, w: Int, h: Int) {
+        val dark = Color.argb(150, 60, 42, 26)
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = dark; strokeWidth = w * 0.0025f }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(34, 60, 42, 26) }
+        val bandH = w * 0.075f
+        val left = w * 0.05f
+        val right = w - w * 0.05f
+        for (top in booleanArrayOf(true, false)) {
+            val y0 = if (top) w * 0.035f else h - w * 0.035f - bandH
+            canvas.drawRect(left, y0, right, y0 + bandH, fill)
+            canvas.drawRect(left, y0, right, y0 + bandH, line)
+            val n = 9
+            val sp = (right - left) / n
+            for (i in 0 until n) rosette(canvas, left + sp * (i + 0.5f), y0 + bandH / 2f, bandH * 0.40f, dark, dark)
+        }
+        // ستون‌های شیاردار دو کنار
+        val flute = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(90, 60, 42, 26); strokeWidth = max(1f, w * 0.0018f) }
+        val top = w * 0.035f + bandH + w * 0.02f
+        val bottom = h - w * 0.035f - bandH - w * 0.02f
+        for (side in floatArrayOf(w * 0.035f, w - w * 0.035f)) {
+            for (k in -1..1) canvas.drawLine(side + k * w * 0.007f, top, side + k * w * 0.007f, bottom, flute)
+        }
+    }
+
+    // ---- کاشی‌کاری صفوی: حاشیهٔ لاجوردی با ستارهٔ هشت‌پر
+
+    private fun tileDetails(canvas: Canvas, w: Int, h: Int) {
+        val cream = Color.rgb(244, 230, 186)
+        val lapis = Color.rgb(20, 40, 110)
+        val m = w * 0.035f
+        val bw = w * 0.07f
+        val ring = Path().apply {
+            addRect(m, m, w - m, h - m, Path.Direction.CW)
+            addRect(m + bw, m + bw, w - m - bw, h - m - bw, Path.Direction.CW)
+            fillType = Path.FillType.EVEN_ODD
+        }
+        canvas.drawPath(ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lapis })
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = cream; strokeWidth = max(1f, w * 0.0028f) }
+        canvas.drawRect(m, m, w - m, h - m, edge)
+        canvas.drawRect(m + bw, m + bw, w - m - bw, h - m - bw, edge)
+        val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cream }
+        val eye = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 150, 160) }
+        val step = bw * 1.15f
+        val r = bw * 0.40f
+        fun star(cx: Float, cy: Float) {
+            star8(canvas, cx, cy, r, starPaint)
+            canvas.drawCircle(cx, cy, r * 0.28f, eye)
+        }
+        var cx = m + bw / 2f
+        while (cx <= w - m - bw / 2f + 1f) {
+            star(cx, m + bw / 2f)
+            star(cx, h - m - bw / 2f)
+            cx += step
+        }
+        var cy = m + bw / 2f + step
+        while (cy <= h - m - bw * 1.2f) {
+            star(m + bw / 2f, cy)
+            star(w - m - bw / 2f, cy)
+            cy += step
+        }
+        // مشبک بسیار کم‌رنگ در متن
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(26, 244, 230, 186) }
+        val g = w * 0.06f
+        var yy = m + bw + g
+        while (yy < h - m - bw - g / 2) {
+            var xx = m + bw + g
+            while (xx < w - m - bw - g / 2) {
+                canvas.drawCircle(xx, yy, max(1f, w * 0.0025f), dot)
+                xx += g
+            }
+            yy += g
+        }
+    }
+
+    // ---- نسخهٔ خطی تذهیب‌شده
+
+    private fun illuminatedDetails(canvas: Canvas, w: Int, h: Int) {
+        val gold = Color.rgb(200, 154, 56)
+        val lapis = Color.rgb(28, 48, 120)
+        val red = Color.rgb(150, 40, 36)
+        val m = w * 0.04f
+        fun frame(inset: Float, color: Int, sw: Float) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; this.color = color; strokeWidth = sw }
+            canvas.drawRect(m + inset, m + inset, w - m - inset, h - m - inset, p)
+        }
+        frame(0f, gold, w * 0.007f)
+        frame(w * 0.014f, lapis, w * 0.004f)
+        frame(w * 0.026f, gold, w * 0.002f)
+        val r = w * 0.04f
+        for (cx in floatArrayOf(m, w - m)) for (cy in floatArrayOf(m, h - m)) {
+            canvas.drawCircle(cx, cy, r * 0.95f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(246, 236, 208) })
+            rosette(canvas, cx, cy, r, lapis, gold)
+        }
+        for (cy in floatArrayOf(h / 2f)) for (cx in floatArrayOf(m, w - m)) {
+            canvas.drawCircle(cx, cy, r * 0.55f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(246, 236, 208) })
+            rosette(canvas, cx, cy, r * 0.55f, red, gold, 6)
+        }
+        // سرلوح
+        val top = m + w * 0.05f
+        val band = RectF(w * 0.2f, top, w * 0.8f, top + w * 0.075f)
+        canvas.drawRoundRect(band, w * 0.02f, w * 0.02f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lapis })
+        canvas.drawRoundRect(band, w * 0.02f, w * 0.02f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = gold; strokeWidth = w * 0.004f })
+        val dia = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gold }
+        val d = w * 0.011f
+        for (i in 0 until 9) {
+            val cx = band.left + band.width() * (i + 1) / 10f
+            val cy = band.centerY()
+            val path = Path().apply { moveTo(cx, cy - d); lineTo(cx + d, cy); lineTo(cx, cy + d); lineTo(cx - d, cy); close() }
+            canvas.drawPath(path, dia)
+        }
+    }
+
+    // ---- پوست‌نوشتهٔ کهن
+
+    private fun leatherDetails(canvas: Canvas, w: Int, h: Int, rnd: Random) {
+        rawEdge(canvas, w, h, Color.argb(150, 40, 22, 8), w * 0.022f, rnd)
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(70, 40, 20, 8); strokeCap = Paint.Cap.ROUND }
+        val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(45, 255, 220, 170); strokeCap = Paint.Cap.ROUND }
+        for (i in 0 until 9) {
+            val x0 = rnd.nextFloat() * w
+            val y0 = rnd.nextFloat() * h
+            val path = Path().apply {
+                moveTo(x0, y0)
+                quadTo(x0 + (rnd.nextFloat() - 0.5f) * w * 0.4f, y0 + (rnd.nextFloat() - 0.5f) * w * 0.2f,
+                    x0 + (rnd.nextFloat() - 0.5f) * w * 0.5f, y0 + (rnd.nextFloat() - 0.5f) * w * 0.3f)
+            }
+            dark.strokeWidth = w * (0.002f + rnd.nextFloat() * 0.003f)
+            light.strokeWidth = dark.strokeWidth
+            canvas.drawPath(path, dark)
+            canvas.save(); canvas.translate(dark.strokeWidth * 1.3f, dark.strokeWidth * 1.3f)
+            canvas.drawPath(path, light)
+            canvas.restore()
+        }
+        val m = w * 0.05f
+        val stitch = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.argb(160, 236, 205, 150)
+            strokeWidth = max(1.5f, w * 0.003f)
+            pathEffect = DashPathEffect(floatArrayOf(w * 0.02f, w * 0.014f), 0f)
+        }
+        canvas.drawRect(m, m, w - m, h - m, stitch)
     }
 }

@@ -1090,9 +1090,15 @@ class MainActivity : AppCompatActivity() {
 
         updateChangelogBadge()
 
+        // جهت منوی کناری همیشه با زبان برنامه یکی باشد (فارسی ← راست‌به‌چپ، English ← چپ‌به‌راست)
+        drawerLayout.layoutDirection = AppLang.layoutDirection
+        navigationView.layoutDirection = AppLang.layoutDirection
+
         findViewById<ImageButton>(
             R.id.btnMenu
         ).setOnClickListener {
+            // عرض منو با پهن‌ترین عنوان آیتم‌ها (در همین زبان) هماهنگ می‌شود
+            MainMenuStyler.fitWidth(this)
             drawerLayout.openDrawer(navigationView)
         }
 
@@ -2589,9 +2595,14 @@ R.id.nav_backup ->
     }
 
     /** پنجرهٔ انتخاب پس‌زمینهٔ خروجی PDF / عکس (با نمایش پیش‌نمایش هر پس‌زمینه). */
-    private fun chooseExportBackground(onChosen: (ExportBg) -> Unit) {
+    private fun chooseExportBackground(
+        prefKey: String = "export_bg",
+        onTransparent: (() -> Unit)? = null,
+        onChosen: (ExportBg) -> Unit
+    ) {
         val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
-        val last = ExportBg.byId(prefs.getString("export_bg", null))
+        val lastId = prefs.getString(prefKey, null)
+        val last = ExportBg.byId(lastId)
         val fg = TextColorManager.getColor(this)
         val d = resources.displayMetrics.density
         val list = LinearLayout(this).apply {
@@ -2599,13 +2610,28 @@ R.id.nav_backup ->
             setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
         }
         var dialog: androidx.appcompat.app.AlertDialog? = null
+        if (onTransparent != null) {
+            list.addView(TextView(this).apply {
+                text = (if (lastId == "transparent") "✓ " else "") + AppLang.t("شفاف (بدون پس‌زمینه)", "Transparent (no background)")
+                textSize = 14f
+                setTextColor(fg)
+                textDirection = AppLang.textDirection
+                setPadding((4 * d).toInt(), (14 * d).toInt(), (4 * d).toInt(), (14 * d).toInt())
+                setOnClickListener {
+                    prefs.edit().putString(prefKey, "transparent").apply()
+                    dialog?.dismiss()
+                    onTransparent()
+                }
+            })
+        }
         for (bg in ExportBg.values()) {
+            if (onTransparent != null && bg == ExportBg.WHITE) continue
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
                 setOnClickListener {
-                    prefs.edit().putString("export_bg", bg.id).apply()
+                    prefs.edit().putString(prefKey, bg.id).apply()
                     dialog?.dismiss()
                     onChosen(bg)
                 }
@@ -2737,7 +2763,19 @@ R.id.nav_backup ->
         }
     }
 
+    /** «ساخت استیکر (WebP)»: اول پس‌زمینه (شفاف یا تاریخی) انتخاب می‌شود. */
     private fun exportTransparentImage() {
+        if (editText.text.toString().isBlank()) {
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        chooseExportBackground(
+            prefKey = "sticker_bg",
+            onTransparent = { exportStickerWith(null) }
+        ) { exportStickerWith(it) }
+    }
+
+    private fun exportStickerWith(bg: ExportBg?) {
 
         val text = editText.text.toString()
 
@@ -2765,8 +2803,13 @@ R.id.nav_backup ->
                     color
                 )
 
+            if (bg != null) {
+                bitmap.recycle()
+                bitmap = ExportUtils.renderStickerOnBackground(this, text, fontTypeface, sizePx, color, bg)
+            }
+
             val longest = maxOf(bitmap.width, bitmap.height)
-            if (longest < 400) {
+            if (bg == null && longest < 400) {
                 val k = 480f / longest
                 bitmap.recycle()
                 bitmap = ExportUtils.renderTransparentBitmap(
