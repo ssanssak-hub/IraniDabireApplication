@@ -302,7 +302,8 @@ object HandwritingQuick {
             .create()
         dialog.showStyled()
         act.lifecycleScope.launch {
-            all = runSafely { repo.quick() }.getOrNull().orEmpty()
+            val off = HandwritingQuickPrefs.disabledIds(act)
+            all = runSafely { repo.quick() }.getOrNull().orEmpty().filter { it.id !in off }
             render()
         }
     }

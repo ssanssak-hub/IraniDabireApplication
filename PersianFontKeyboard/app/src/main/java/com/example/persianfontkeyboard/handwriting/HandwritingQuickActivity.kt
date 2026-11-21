@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientGlyphs
@@ -77,6 +78,7 @@ class HandwritingQuickActivity : BaseDictActivity() {
     private fun reload() {
         lifecycleScope.launch {
             val all = runSafely { repo.quick() }.getOrNull().orEmpty()
+            HandwritingQuickPrefs.prune(this@HandwritingQuickActivity, all.map { it.id })
             val q = search.text.toString().trim()
             val shown = if (q.isEmpty()) all else all.filter { it.term.contains(q, true) }
             countLabel.text = AppLang.t("${all.size} دست‌خط سریع ذخیره شده", "${all.size} quick handwritings saved")
@@ -104,13 +106,33 @@ class HandwritingQuickActivity : BaseDictActivity() {
                 setOnClickListener { play() }
             }
             card.addView(hv, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(4) })
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val enabled = HandwritingQuickPrefs.isEnabled(this, h.id)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            row.addView(SwitchCompat(this).apply {
+                isChecked = enabled
+                text = AppLang.t("فعال", "On")
+                contentDescription = AppLang.t("فعال یا غیرفعال کردن این دست‌خط سریع", "Enable or disable this quick handwriting")
+                setOnCheckedChangeListener { _, on ->
+                    HandwritingQuickPrefs.setEnabled(this@HandwritingQuickActivity, h.id, on)
+                    card.alpha = if (on) 1f else 0.5f
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
             row.addView(button(AppLang.t("📚 افزودن به واژه", "📚 Add to a word")) { addToWord(h) }, lp(0, 1f))
             row.addView(button("⋯", filled = false) { menu(h) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
             card.addView(row, lp(4))
             card.setOnLongClickListener { menu(h); true }
+            card.alpha = if (enabled) 1f else 0.5f
             list.addView(card, lp(8))
         }
+    }
+
+    /** عنوان پنجره‌ها: واژه با فونت پیش‌فرض اپلیکیشن (فونت دبیره‌ها) نوشته می‌شود، نه فونت گوشی. */
+    private fun appFontTitle(term: String): CharSequence {
+        if (WordForms.hasLatin(term) || WordForms.hasArabicScript(term)) return term
+        return HandwritingUi.labelWithAppFontWord(this, "", term)
     }
 
     /** انتخاب نحوهٔ افزودن: فرم ساخت/ویرایش واژه، یا ثبت مستقیم در فرهنگ. */
@@ -120,7 +142,7 @@ class HandwritingQuickActivity : BaseDictActivity() {
             AppLang.t("📚 ثبت مستقیم (وصل به واژهٔ موجود یا ساخت واژهٔ تازه)", "📚 Record directly (attach to an existing word or create a new one)")
         )
         AlertDialog.Builder(this)
-            .setTitle(h.term)
+            .setTitle(appFontTitle(h.term))
             .setItems(items) { _, w ->
                 if (w == 0) {
                     startActivity(
@@ -146,7 +168,7 @@ class HandwritingQuickActivity : BaseDictActivity() {
             AppLang.t("🗑 حذف", "🗑 Delete")
         )
         AlertDialog.Builder(this)
-            .setTitle(h.term)
+            .setTitle(appFontTitle(h.term))
             .setItems(items) { _, w ->
                 when (w) {
                     0 -> startActivity(
@@ -155,7 +177,7 @@ class HandwritingQuickActivity : BaseDictActivity() {
                             .putExtra(HandwritingWordActivity.EXTRA_DATA, h.data)
                     )
                     1 -> rename(h)
-                    else -> lifecycleScope.launch { repo.delete(h.id); reload() }
+                    else -> lifecycleScope.launch { repo.delete(h.id); HandwritingQuickPrefs.setEnabled(this@HandwritingQuickActivity, h.id, true); reload() }
                 }
             }
             .showStyled()

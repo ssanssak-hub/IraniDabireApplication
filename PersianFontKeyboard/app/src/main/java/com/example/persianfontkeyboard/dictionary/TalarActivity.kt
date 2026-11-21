@@ -17,6 +17,10 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.text.style.BackgroundColorSpan
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.recyclerview.widget.ItemTouchHelper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -49,7 +53,7 @@ import com.example.persianfontkeyboard.MessageEffects
 class TalarActivity : BaseDictActivity() {
 
     private sealed class Row {
-        data class Header(val label: String) : Row()
+        data class Header(val label: String, val unread: Boolean = false) : Row()
         data class Msg(val m: ChatMessage, val first: Boolean) : Row()
         object LoadMore : Row()
     }
@@ -97,6 +101,21 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var selBar: LinearLayout
     private lateinit var selCount: TextView
 
+    // ─── جستجو در پیام‌ها ───
+    private lateinit var searchBar: LinearLayout
+    private lateinit var searchBox: EditText
+    private lateinit var searchCount: TextView
+    private var searchQuery = ""
+    private var searchHits: List<String> = emptyList()
+    private var searchIdx = -1
+
+    // ─── پیام‌های نخوانده ───
+    private lateinit var unreadChip: TextView
+    private var unreadBoundary = Long.MAX_VALUE     // زمانِ آخرین پیام خواندهٔ پیش از ورود به تالار
+    private var unreadInitCount = 0
+    private val statePrefs by lazy { getSharedPreferences("talar_state", MODE_PRIVATE) }
+    private fun lastReadKey() = "lastRead_$myUid"
+
     /** هر ۳۰ ثانیه: آمار دوباره حساب می‌شود؛ هر ۶۰ ثانیه «من آنلاینم» ثبت می‌شود. */
     private val beatTask = object : Runnable {
         override fun run() {
@@ -139,6 +158,7 @@ class TalarActivity : BaseDictActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         addBarAction(AppLang.t("راهنما", "Help")) { showHelp() }
+        addBarAction("🔍") { toggleSearch() }
         addBarAction(AppLang.t("🔖 ذخیره‌شده‌ها", "🔖 Saved")) {
             startActivity(Intent(this, SavedMessagesActivity::class.java))
         }
@@ -182,10 +202,13 @@ class TalarActivity : BaseDictActivity() {
             textSize = 19f
             contentDescription = desc
             setTextColor(color(R.attr.appOnAccent))
-            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setPadding(dp(9), dp(2), dp(9), dp(2))
             setOnClickListener { onClick() }
         }
+        selBar.addView(selAction("☑", AppLang.t("انتخاب همهٔ پیام‌ها", "Select all")) { selectAll() })
+        selBar.addView(selAction("⇳", AppLang.t("انتخاب بازه‌ای (بین اولین و آخرین پیام انتخاب‌شده)", "Select range (between first and last selected)")) { selectRange() })
         selBar.addView(selAction("📋", AppLang.t("کپی پیام‌های انتخاب‌شده", "Copy selected")) { copySelected() })
+        selBar.addView(selAction("↪", AppLang.t("فروارد پیام‌های انتخاب‌شده", "Forward selected")) { forwardSelected() })
         selBar.addView(selAction("🗑", AppLang.t("حذف پیام‌های انتخاب‌شده", "Delete selected")) { deleteSelected() })
         selBar.addView(selAction("✕", AppLang.t("لغو انتخاب", "Cancel selection")) { clearSelection() })
         root.addView(selBar, LinearLayout.LayoutParams(-1, -2))
@@ -214,6 +237,36 @@ class TalarActivity : BaseDictActivity() {
         pinBar.addView(pinCol, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(pinBar, LinearLayout.LayoutParams(-1, -2))
 
+        // ─── نوار جستجو (با 🔍 بالای صفحه باز می‌شود) ───
+        searchBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(color(R.attr.appSurface))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            visibility = View.GONE
+        }
+        searchBox = input(AppLang.t("جستجو در پیام‌ها…", "Search messages…")).apply {
+            setSingleLine()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) = runSearch(s?.toString().orEmpty())
+            })
+        }
+        searchBar.addView(searchBox, LinearLayout.LayoutParams(0, -2, 1f))
+        searchCount = label("", 12f, secondary = true).apply { setPadding(dp(8), 0, dp(4), 0) }
+        searchBar.addView(searchCount)
+        fun sAct(t: String, d: String, f: () -> Unit) = label(t, 18f).apply {
+            contentDescription = d
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener { f() }
+        }
+        searchBar.addView(sAct("▲", AppLang.t("نتیجهٔ قدیمی‌تر", "Older result")) { searchStep(-1) })
+        searchBar.addView(sAct("▼", AppLang.t("نتیجهٔ تازه‌تر", "Newer result")) { searchStep(1) })
+        searchBar.addView(sAct("✕", AppLang.t("بستن جستجو", "Close search")) { closeSearch() })
+        root.addView(searchBar, LinearLayout.LayoutParams(-1, -2))
+
         // ─── فهرست پیام‌ها + دکمهٔ «پیام‌های جدید» ───
         chatFrame = FrameLayout(this)
         lm = LinearLayoutManager(this).apply { stackFromEnd = true }
@@ -239,12 +292,31 @@ class TalarActivity : BaseDictActivity() {
             jumpChip,
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(10) }
         )
+        unreadChip = TextView(this).apply {
+            textSize = 12.5f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(color(R.attr.appOnAccent))
+            background = roundBg(color(R.attr.appAccent), 0, 18)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            visibility = View.GONE
+            setOnClickListener { jumpToUnread() }
+        }
+        chatFrame.addView(
+            unreadChip,
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) }
+        )
         root.addView(chatFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        setupSwipeToReply()
         rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(r: RecyclerView, dx: Int, dy: Int) {
+                if (unreadChip.visibility == View.VISIBLE) {
+                    val di = rows.indexOfFirst { it is Row.Header && it.unread }
+                    if (di >= 0 && lm.findFirstVisibleItemPosition() <= di) unreadChip.visibility = View.GONE
+                }
                 if (isAtBottom()) {
                     unread = 0
                     jumpChip.visibility = View.GONE
+                    markRead()
                 } else if (dy < 0 && jumpChip.visibility == View.GONE && unread == 0) {
                     jumpChip.text = AppLang.t("⬇ رفتن به آخرین پیام", "⬇ Go to the latest message")
                     jumpChip.visibility = View.VISIBLE
@@ -396,6 +468,8 @@ class TalarActivity : BaseDictActivity() {
             override fun handleOnBackPressed() {
                 if (selecting) {
                     clearSelection()
+                } else if (searchBar.visibility == View.VISIBLE) {
+                    closeSearch()
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -463,6 +537,7 @@ class TalarActivity : BaseDictActivity() {
     }
 
     override fun onStop() {
+        markRead()
         listener?.remove()
         listener = null
         pinListener?.remove()
@@ -637,6 +712,7 @@ class TalarActivity : BaseDictActivity() {
         val fresh = live.filter { it.id !in oldIds }
         autoPlayEffects(fresh)
         hasMore = hasMore && (older.isNotEmpty() || desc.size >= ChatRepository.PAGE)
+        if (firstLoad) initUnread()
 
         // Claude جواب داد → نشانگر «در حال نوشتن» برداشته می‌شود
         aiWaiting?.let { waiting ->
@@ -649,8 +725,11 @@ class TalarActivity : BaseDictActivity() {
         }
         val lastMine = live.lastOrNull()?.senderId == myUid
         if (firstLoad || wasAtBottom || lastMine) {
+            val wasFirst = firstLoad
             firstLoad = false
             scrollToBottom(false)
+            if (wasFirst) showUnreadChip()
+            markRead()
         } else {
             val n = fresh.count { it.senderId != myUid }
             if (n > 0) {
@@ -690,13 +769,20 @@ class TalarActivity : BaseDictActivity() {
         if (hasMore && all.isNotEmpty()) out.add(Row.LoadMore)
         var prev: ChatMessage? = null
         var prevDay = ""
+        var dividerDone = unreadInitCount <= 0
         for (m in all) {
             val day = if (m.at > 0L) TehranTime.jalaliDate(m.at) else prevDay
             if (day != prevDay && day.isNotEmpty()) {
                 out.add(Row.Header(dayLabel(m.at)))
                 prevDay = day
             }
-            val grouped = prev != null && prev.senderId == m.senderId && !m.isAi.xor(prev.isAi) &&
+            var forceFirst = false
+            if (!dividerDone && m.at > unreadBoundary && m.senderId != myUid && !m.pending) {
+                out.add(Row.Header(AppLang.t("— ${talarNum(unreadInitCount.toLong())} پیام نخوانده —", "— $unreadInitCount unread messages —"), unread = true))
+                dividerDone = true
+                forceFirst = true
+            }
+            val grouped = !forceFirst && prev != null && prev.senderId == m.senderId && !m.isAi.xor(prev.isAi) &&
                 m.at - prev.at < 5 * 60_000L && day == (if (prev.at > 0L) TehranTime.jalaliDate(prev.at) else day) &&
                 m.replyToId == null
             out.add(Row.Msg(m, first = !grouped))
@@ -704,6 +790,196 @@ class TalarActivity : BaseDictActivity() {
         }
         rows = out
         adapter.notifyDataSetChanged()
+        if (searchBar.visibility == View.VISIBLE && searchQuery.isNotBlank()) computeHits(keepId = searchHits.getOrNull(searchIdx))
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // پیام‌های نخوانده
+    // ─────────────────────────────────────────────────────────────
+
+    /** یک‌بار هنگام اولین بارگذاری: مرز «خوانده‌شده» و تعداد پیام‌های نخوانده (از دیگران) را ثابت می‌کند. */
+    private fun initUnread() {
+        val last = statePrefs.getLong(lastReadKey(), 0L)
+        if (last <= 0L) {           // اولین ورود: همه را خوانده حساب می‌کنیم
+            unreadBoundary = Long.MAX_VALUE
+            unreadInitCount = 0
+            return
+        }
+        unreadBoundary = last
+        unreadInitCount = live.count { it.at > last && it.senderId != myUid && !it.pending }
+    }
+
+    private fun showUnreadChip() {
+        if (unreadInitCount <= 0) return
+        val plus = if ((older + live).none { it.at <= unreadBoundary } && hasMore) "+" else ""
+        unreadChip.text = AppLang.t("⬆ ${talarNum(unreadInitCount.toLong())}$plus پیام نخوانده", "⬆ $unreadInitCount$plus unread")
+        unreadChip.visibility = View.VISIBLE
+    }
+
+    /** رفتن به اولین پیام نخوانده؛ اگر هنوز بارگذاری نشده، صفحه‌های قدیمی‌تر را می‌آورد. */
+    private fun jumpToUnread(tries: Int = 0) {
+        val idx = rows.indexOfFirst { it is Row.Header && it.unread }
+        if (idx >= 0) {
+            unreadChip.visibility = View.GONE
+            lm.scrollToPositionWithOffset(idx, dp(8))
+            return
+        }
+        if (!hasMore || tries >= 12) {
+            unreadChip.visibility = View.GONE
+            return
+        }
+        loadOlder { jumpToUnread(tries + 1) }
+    }
+
+    /** آخرین پیامی که کاربر دیده را ذخیره می‌کند (فقط وقتی انتهای فهرست دیده شده). */
+    private fun markRead() {
+        if (!AuthRepository.isSignedIn() || rows.isEmpty() || !isAtBottom()) return
+        val newest = (older + live).filter { !it.pending }.maxOfOrNull { it.at } ?: return
+        if (newest > statePrefs.getLong(lastReadKey(), 0L)) statePrefs.edit().putLong(lastReadKey(), newest).apply()
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // جستجو در پیام‌ها
+    // ─────────────────────────────────────────────────────────────
+
+    private fun toggleSearch() {
+        if (searchBar.visibility == View.VISIBLE) { closeSearch(); return }
+        searchBar.visibility = View.VISIBLE
+        searchBox.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(searchBox, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun closeSearch() {
+        searchBar.visibility = View.GONE
+        searchBox.setText("")
+        searchQuery = ""
+        searchHits = emptyList()
+        searchIdx = -1
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun runSearch(q: String) {
+        searchQuery = q.trim()
+        computeHits(keepId = null)
+        if (searchHits.isNotEmpty()) goHit(searchHits.size - 1) else { updateSearchCount(); adapter.notifyDataSetChanged() }
+    }
+
+    private fun computeHits(keepId: String?) {
+        val q = searchQuery
+        searchHits = if (q.isEmpty()) emptyList() else (older + live).distinctBy { it.id }.sortedBy { it.at }
+            .filter { it.text.contains(q, ignoreCase = true) || (!it.isAi && it.senderName.contains(q, ignoreCase = true)) }
+            .map { it.id }
+        searchIdx = if (keepId != null) searchHits.indexOf(keepId) else -1
+        updateSearchCount()
+    }
+
+    private fun updateSearchCount() {
+        searchCount.text = when {
+            searchQuery.isEmpty() -> ""
+            searchHits.isEmpty() -> AppLang.t("۰", "0")
+            else -> "${talarNum((searchIdx + 1).toLong())}/${talarNum(searchHits.size.toLong())}"
+        }
+    }
+
+    private fun goHit(i: Int) {
+        if (i !in searchHits.indices) return
+        searchIdx = i
+        updateSearchCount()
+        scrollToMessage(searchHits[i])
+    }
+
+    /** dir = -1: نتیجهٔ قدیمی‌تر، +1: تازه‌تر. اگر قدیمی‌تر در پیام‌های بارگذاری‌شده نبود، صفحهٔ قدیمی‌تر را می‌آورد. */
+    private fun searchStep(dir: Int) {
+        if (searchHits.isEmpty()) return
+        val next = searchIdx + dir
+        if (next in searchHits.indices) { goHit(next); return }
+        if (dir < 0 && hasMore) {
+            val cur = searchHits.getOrNull(searchIdx)
+            loadOlder {
+                computeHits(keepId = cur)
+                val i = searchHits.indexOf(cur)
+                if (i > 0) goHit(i - 1) else toast(AppLang.t("نتیجهٔ قدیمی‌تری پیدا نشد.", "No older result found."))
+            }
+        } else {
+            toast(if (dir < 0) AppLang.t("این قدیمی‌ترین نتیجه است.", "This is the oldest result.") else AppLang.t("این تازه‌ترین نتیجه است.", "This is the newest result."))
+        }
+    }
+
+    /** بخش‌های تطبیق‌یافته با عبارت جستجو در متن پیام رنگ می‌شود. */
+    private fun highlightSearch(sp: SpannableString): SpannableString {
+        val q = searchQuery
+        if (q.isEmpty() || searchBar.visibility != View.VISIBLE) return sp
+        val hay = sp.toString()
+        var from = 0
+        while (true) {
+            val i = hay.indexOf(q, from, ignoreCase = true)
+            if (i < 0) break
+            sp.setSpan(BackgroundColorSpan(Color.argb(150, 255, 214, 0)), i, i + q.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sp.setSpan(ForegroundColorSpan(Color.BLACK), i, i + q.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            from = i + q.length
+        }
+        return sp
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // کشیدن پیام (سوایپ) برای پاسخ سریع
+    // ─────────────────────────────────────────────────────────────
+
+    private fun setupSwipeToReply() {
+        val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(24).toFloat() }
+        val cb = object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+            override fun getSwipeDirs(recyclerView: RecyclerView, vh: RecyclerView.ViewHolder): Int {
+                val r = rows.getOrNull(vh.adapterPosition)
+                val ok = r is Row.Msg && !selecting && !banned && AuthRepository.isSignedIn() && composer.visibility == View.VISIBLE
+                return if (ok) super.getSwipeDirs(recyclerView, vh) else 0
+            }
+            override fun onMove(r: RecyclerView, v: RecyclerView.ViewHolder, t: RecyclerView.ViewHolder) = false
+            override fun getSwipeThreshold(vh: RecyclerView.ViewHolder) = 0.22f
+            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
+                val pos = vh.adapterPosition
+                (rows.getOrNull(pos) as? Row.Msg)?.let {
+                    vh.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    startReply(it.m)
+                }
+                if (pos >= 0) adapter.notifyItemChanged(pos)
+            }
+            override fun onChildDraw(c: Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder, dX: Float, dY: Float, state: Int, active: Boolean) {
+                val limit = dp(110).toFloat()
+                val dx = dX.coerceIn(-limit, limit)
+                super.onChildDraw(c, rv, vh, dx, dY, state, active)
+                if (dx == 0f) return
+                val v = vh.itemView
+                iconPaint.color = color(R.attr.appAccent)
+                iconPaint.alpha = (255 * (kotlin.math.abs(dx) / limit)).toInt().coerceIn(40, 255)
+                val y = v.top + v.height / 2f + iconPaint.textSize / 3f
+                val x = if (dx > 0) v.left + dp(14).toFloat() else v.right - dp(14) - iconPaint.measureText("↩")
+                c.drawText("↩", x, y, iconPaint)
+            }
+        }
+        ItemTouchHelper(cb).attachToRecyclerView(rv)
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // انتخاب همه / انتخاب بازه‌ای
+    // ─────────────────────────────────────────────────────────────
+
+    private fun selectAll() {
+        val ids = rows.filterIsInstance<Row.Msg>().map { it.m.id }
+        if (ids.isEmpty()) return
+        if (selected.containsAll(ids)) { clearSelection(); return }
+        selected.addAll(ids)
+        onSelectionChanged()
+    }
+
+    private fun selectRange() {
+        val idx = rows.mapIndexedNotNull { i, r -> if (r is Row.Msg && r.m.id in selected) i else null }
+        if (idx.size < 2) {
+            toast(AppLang.t("دست‌کم دو پیام انتخاب کنید تا هر پیام بین آن‌ها هم انتخاب شود.", "Select at least two messages to select everything between them."))
+            return
+        }
+        for (i in idx.first()..idx.last()) (rows[i] as? Row.Msg)?.let { selected.add(it.m.id) }
+        onSelectionChanged()
     }
 
     private fun dayLabel(ms: Long): String {
@@ -1067,6 +1343,42 @@ class TalarActivity : BaseDictActivity() {
         clearSelection()
     }
 
+    /** فروارد همهٔ پیام‌های انتخاب‌شده (به ترتیب زمان) به «پیام‌های ذخیره‌شدهٔ من». */
+    private fun forwardSelected() {
+        if (!AuthRepository.isSignedIn()) {
+            toast(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
+            return
+        }
+        val picked = selectedMessages()
+        if (picked.isEmpty()) return
+        lifecycleScope.launch {
+            var ok = 0
+            var lastError: Throwable? = null
+            for (m in picked) {
+                runSafely { SavedMessagesRepository.forward(m) }
+                    .onSuccess { ok++ }
+                    .onFailure { lastError = it }
+            }
+            if (ok == 0) {
+                toast(friendlyError(lastError ?: IllegalStateException()))
+                return@launch
+            }
+            clearSelection()
+            AlertDialog.Builder(this@TalarActivity)
+                .setMessage(
+                    AppLang.t(
+                        "${talarNum(ok.toLong())} پیام به «پیام‌های ذخیره‌شدهٔ من» فروارد شد.",
+                        "$ok messages were forwarded to “My saved messages”."
+                    ) + if (ok < picked.size) AppLang.t("\n(${talarNum((picked.size - ok).toLong())} پیام فروارد نشد.)", "\n(${picked.size - ok} failed.)") else ""
+                )
+                .setPositiveButton(AppLang.t("باز کردن", "Open")) { _, _ ->
+                    startActivity(Intent(this@TalarActivity, SavedMessagesActivity::class.java))
+                }
+                .setNegativeButton(AppLang.t("ماندن در تالار", "Stay in the forum"), null)
+                .showStyled()
+        }
+    }
+
     private fun deleteSelected() {
         val picked = selectedMessages()
         val ok = picked.filter { canDelete(it) }
@@ -1338,6 +1650,10 @@ class TalarActivity : BaseDictActivity() {
                 AppLang.t("• روی هر پیام بزنید: بالای آن واکنش سریع (با ⚙ نوعش را انتخاب کنید: ایموجی یا استیکر، ثابت یا متحرک) و زیرش پاسخ، کپی لینک، کپی، فروارد، ویرایش یا حذف.\n", "• Tap any message: quick reactions on top (choose their type with ⚙: emoji or sticker, static or animated), and below it reply, copy link, copy, forward, edit or delete.\n") +
                     AppLang.t("• «🔗 کپی لینک پیام» لینک اختصاصی همان پیام را می‌دهد؛ هر کس لینک را باز کند به همان پیام می‌پرد.\n", "• “🔗 Copy message link” gives that message's own link; opening it jumps to the message.\n") +
                     AppLang.t("• ضربهٔ طولانی روی یک پیام = انتخاب چندتایی (کپی یا حذف چند پیام با هم).\n", "• Long-press a message = multi-select (copy or delete several at once).\n") +
+                    AppLang.t("• 🔍 بالای صفحه: جستجو در پیام‌ها؛ با ▲ و ▼ بین نتیجه‌ها بروید (اگر نتیجهٔ قدیمی‌تر بارگذاری نشده بود خودکار آورده می‌شود).\n", "• 🔍 at the top: search messages; use ▲ and ▼ to move between results (older pages are loaded automatically).\n") +
+                    AppLang.t("• هر پیام را به چپ یا راست بکشید تا فوراً به آن پاسخ بدهید (↩).\n", "• Swipe a message left or right to reply to it instantly (↩).\n") +
+                    AppLang.t("• در انتخاب چندتایی: ☑ انتخاب همه، ⇳ انتخاب همهٔ پیام‌های بین اولین و آخرین پیام انتخاب‌شده، ↪ فروارد.\n", "• In multi-select: ☑ select all, ⇳ select everything between the first and last selected, ↪ forward.\n") +
+                    AppLang.t("• اگر پیام نخوانده داشته باشید، دکمهٔ «⬆ پیام نخوانده» بالا می‌آید و شما را به اولین پیام نخوانده می‌برد.\n", "• If you have unread messages, a “⬆ unread” button appears at the top and takes you to the first unread one.\n") +
                     AppLang.t("• نوار بالا تعداد اعضا و آنلاین‌ها را نشان می‌دهد؛ آن را لمس کنید تا فهرست اعضا باز شود.\n", "• The top bar shows members and online counts; tap it for the member list.\n") +
                     AppLang.t("• پیام‌های پین‌شده بالای صفحه نمایش داده می‌شوند؛ آن را لمس کنید تا به پیام بروید. پین کردن با ادمین است.\n", "• Pinned messages are shown at the top; tap it to jump to the message. Pinning is done by the admin.\n") +
                     AppLang.t("• «↪ فروارد به پیام‌های ذخیره‌شدهٔ من» پیام را برای خودتان نگه می‌دارد (خصوصی)؛ دکمهٔ 🔖 بالای صفحه آن‌ها را باز می‌کند و می‌توانید در آن یادداشت هم بنویسید.\n", "• “↪ Forward to my saved messages” keeps the message for yourself (private); the 🔖 button at the top opens them and you can write notes there too.\n") +
@@ -1372,7 +1688,7 @@ class TalarActivity : BaseDictActivity() {
         }
     }
 
-    private fun mentionSpans(text: String, base: Int, mine: Boolean): CharSequence {
+    private fun mentionSpans(text: String, base: Int, mine: Boolean): SpannableString {
         val sp = SpannableString(text)
         val accent = if (mine) base else AvatarFactory.color(4)
         for (mt in Regex("@[A-Za-z0-9_]{3,20}").findAll(text)) {
@@ -1504,7 +1820,7 @@ class TalarActivity : BaseDictActivity() {
 
         bubble.addView(
             TextView(this).apply {
-                EmojiText.setText(this, mentionSpans(m.text, textCol, mine))
+                EmojiText.setText(this, highlightSearch(mentionSpans(m.text, textCol, mine)))
                 DictFontPrefs.apply(this, 14.5f, 16f)
                 setTextColor(textCol)
                 setLineSpacing(0f, 1.2f)
@@ -1560,6 +1876,25 @@ class TalarActivity : BaseDictActivity() {
 
         row.addView(bubble, LinearLayout.LayoutParams(-2, -2))
         bubble.maxWidth()
+
+        // در حالت انتخاب، هر لمسی روی هر بخشِ ردیف (آواتار، نام، نقل‌قول، واکنش، افکت و فضای خالی کنار حباب)
+        // فقط انتخاب/لغوِ همین پیام است؛ لازم نیست دوباره ضربهٔ طولانی بزنید.
+        if (selecting) {
+            val toggle = View.OnClickListener { toggleSelect(m.id) }
+            val toggleLong = View.OnLongClickListener { toggleSelect(m.id); true }
+            fun route(v: View) {
+                if (v !== row && v.hasOnClickListeners()) v.setOnClickListener(toggle)
+                if (v is ViewGroup) for (i in 0 until v.childCount) route(v.getChildAt(i))
+            }
+            route(row)
+            row.setOnClickListener(toggle)
+            row.setOnLongClickListener(toggleLong)
+        } else {
+            row.setOnClickListener(null)
+            row.setOnLongClickListener(null)
+            row.isClickable = false
+            row.isLongClickable = false
+        }
     }
 
     /** عرض حباب را به حدود ۷۸٪ صفحه محدود می‌کند. */
@@ -1608,8 +1943,9 @@ class TalarActivity : BaseDictActivity() {
                     box.gravity = Gravity.CENTER
                     box.layoutParams = RecyclerView.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(4) }
                     box.addView(
-                        label(r.label, 11f, secondary = true).apply {
-                            background = roundBg(color(R.attr.appSurface), 0, 12)
+                        label(r.label, 11f, secondary = !r.unread, bold = r.unread).apply {
+                            if (r.unread) setTextColor(color(R.attr.appOnAccent))
+                            background = roundBg(if (r.unread) color(R.attr.appAccent) else color(R.attr.appSurface), 0, 12)
                             setPadding(dp(12), dp(3), dp(12), dp(3))
                         }
                     )

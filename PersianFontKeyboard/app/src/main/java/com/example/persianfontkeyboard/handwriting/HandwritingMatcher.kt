@@ -313,8 +313,10 @@ object HandwritingMatcher {
         val best = LinkedHashMap<String, HwSuggestion>()
         val sens = HandwritingSettings.padSensitivity(app)
         val minScore = ShapeMatcher.minScore(sens)
+        val offQuick = HandwritingQuickPrefs.disabledIds(app)
         for (h in repo.all()) {
             if (h.id in excludeIds) continue
+            if (h.origin == HwOrigin.QUICK && h.id in offQuick) continue
             if (scriptFilter.isNotEmpty() && h.script.isNotEmpty() && h.script != scriptFilter) continue
             val (sig, hs) = sigOf(repo, h) ?: continue
             var sc = ShapeMatcher.score(query, sig)
