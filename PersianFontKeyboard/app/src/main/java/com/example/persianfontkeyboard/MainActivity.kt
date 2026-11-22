@@ -1147,6 +1147,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_main_menu_settings ->
                     MainMenuSettingsDialog.show(this)
 
+                R.id.nav_app_icon ->
+                    startActivity(Intent(this, AppIconActivity::class.java))
+
                 R.id.nav_speaking_app ->
                     SpeakingAppDialog.show(this) { editText.text?.toString().orEmpty() }
 

@@ -1,0 +1,20 @@
+{
+  "schema": 2,
+  "notes": "عکس آیکون‌ها (png / webp / jpg) را کنار همین فایل بگذارید. نوشتن اطلاعات اینجا اختیاری است: هر عکسی که اینجا نیاید، خودکار با نام فایلش به فهرست می‌آید (auto_scan). فقط «file» لازم است.",
+  "auto_scan": true,
+  "icons": [
+    {
+      "file": "example.png",
+      "id": "example",
+      "title": "نمونه",
+      "title_en": "Example",
+      "category": "ساده",
+      "category_en": "Simple",
+      "description": "توضیح کوتاه دربارهٔ این آیکون",
+      "description_en": "A short description of this icon",
+      "author": "",
+      "order": 1,
+      "hidden": false
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+// «آیکون اپلیکیشن» (مثل تلگرام) — ساخت خودکار در زمان بیلد
+// ------------------------------------------------------------------
+// عکس‌ها را در app/app_icons بگذارید. پیش از هر بیلد (لوکال و گیت‌هاب اکشن):
+//  ۱) optimizeAppIcons : PNGها بدون افت کیفیت کم‌حجم می‌شوند و جایگزین فایل اصلی می‌شوند (tools/IconOptimizer.java)
+//  ۲) generateAppIcons : برای هر عکس یک activity-alias در مانیفست + منبع mipmap + فهرست app_icons.json ساخته می‌شود
+//                        (tools/IconGenerator.java). فقط JDK لازم است.
+// اگر خطایی بیاید بیلد خراب نمی‌شود.
+//
+// برای کوچک‌کردن ابعاد هم (اختیاری؛ «بدون افت» نیست): در gradle.properties بنویسید  appIconsMaxSize=512
+def iconsDir = file('app_icons')
+def genDir = new File(buildDir, 'generated/appicons')
+def genManifest = new File(genDir, 'manifest/AndroidManifest.xml')
+def optimizerTool = rootProject.file('tools/IconOptimizer.java')
+def generatorTool = rootProject.file('tools/IconGenerator.java')
+def maxSize = (project.findProperty('appIconsMaxSize') ?: '0').toString()
+def javaBin = new File(System.getProperty('java.home'), 'bin/java').absolutePath
+
+// مانیفست باید هنگام پیکربندی وجود داشته باشد؛ تسک generateAppIcons بعداً آن را کامل می‌کند.
+if (!genManifest.exists()) {
+    genManifest.parentFile.mkdirs()
+    genManifest.text = '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application />\n</manifest>\n'
+}
+
+android {
+    sourceSets {
+        main {
+            res.srcDir(new File(genDir, 'res'))
+            assets.srcDir(new File(genDir, 'assets'))
+        }
+        debug { manifest.srcFile genManifest }
+        release { manifest.srcFile genManifest }
+    }
+}
+
+tasks.register('optimizeAppIcons', Exec) {
+    group = 'icons'
+    description = 'کم‌حجم‌کردن بدون افت کیفیت آیکون‌های PNG و جایگزینی فایل اصلی'
+    onlyIf { optimizerTool.exists() && iconsDir.exists() }
+    workingDir = rootProject.projectDir
+    ignoreExitValue = true
+    def cmd = [javaBin, optimizerTool.absolutePath, iconsDir.absolutePath,
+               '--state', rootProject.file('tools/.icon-optimizer-state').absolutePath]
+    if (maxSize != '0') { cmd += ['--max', maxSize] }
+    commandLine cmd
+}
+
+tasks.register('generateAppIcons', Exec) {
+    group = 'icons'
+    description = 'ساخت alias مانیفست، منابع و فهرست آیکون‌ها از پوشهٔ app_icons'
+    dependsOn 'optimizeAppIcons'
+    onlyIf { generatorTool.exists() && iconsDir.exists() }
+    workingDir = rootProject.projectDir
+    ignoreExitValue = true
+    commandLine javaBin, generatorTool.absolutePath, iconsDir.absolutePath, genDir.absolutePath
+}
+
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'generateAppIcons' }

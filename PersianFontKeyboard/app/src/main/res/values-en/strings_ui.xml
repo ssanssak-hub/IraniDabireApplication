@@ -271,4 +271,5 @@
     <string name="quick_widget_dictionary">Dictionary</string>
     <string name="quick_widget_daily">Daily word</string>
     <string name="quick_widget_converter">Convert</string>
+    <string name="menu_app_icon">App icon</string>
 </resources>

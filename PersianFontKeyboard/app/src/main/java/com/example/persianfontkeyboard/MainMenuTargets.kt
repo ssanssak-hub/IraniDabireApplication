@@ -33,6 +33,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     FONT_MANAGER("font_manager", AppLang.t("افزودن و انتخاب فونت", "Add and choose font"), GROUP_SECTIONS),
     THEME_PICKER("theme_picker", AppLang.t("انتخاب تم اپلیکیشن (پنجرهٔ تم و تنظیمات تم متحرک / چندرسانه‌ای)", "Choose app theme (theme window and animated / multimedia theme settings)"), GROUP_SECTIONS),
     MAIN_MENU_SETTINGS("main_menu_settings", AppLang.t("تنظیمات منو اصلی (همین پنجره)", "Main menu settings (this window)"), GROUP_SECTIONS),
+    APP_ICON("app_icon", AppLang.t("آیکون اپلیکیشن (انتخاب آیکون)", "App icon (choose an icon)"), GROUP_SECTIONS),
     SECURITY("security", AppLang.t("سامانه امنیتی (قفل برنامه)", "Security system (app lock)"), GROUP_SECTIONS),
 
     // ---- ابزارها و آموزش ----
@@ -79,7 +80,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
             setOf(
                 SCRIPT_CONVERTER, QR_CODE, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, HOME_WIDGET, QUIZ, REVIEW_CARDS, WORD_GAME,
                 PRINT_SYSTEM, STYLUS_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, SECURITY, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
-                SUBTITLE_CREATE, FONT_MANAGER
+                SUBTITLE_CREATE, FONT_MANAGER, APP_ICON
             )
         }
 

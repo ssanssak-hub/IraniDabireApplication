@@ -104,12 +104,23 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:windowSoftInputMode="stateAlwaysHidden|adjustResize">
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+
+        <!-- آیکون اپلیکیشن (مثل تلگرام): ورودی لانچر حالا alias است. alias پیش‌فرض همیشه آیکون اصلی را دارد؛
+             برای هر عکسِ پوشهٔ app/app_icons در بیلد یک alias دیگر (غیرفعال) ساخته می‌شود و با انتخاب کاربر فعال می‌شود. -->
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:targetActivity=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- ری‌استارت پس از تغییر زبان (فرایند جدا؛ فقط چند لحظه زنده است) -->
         <activity
@@ -301,6 +312,11 @@
             android:name=".EmojiFontActivity"
             android:exported="false"
             android:label="@string/label_emoji_font_activity" />
+
+        <activity
+            android:name=".AppIconActivity"
+            android:exported="false"
+            android:label="@string/menu_app_icon" />
 
         <activity
             android:name=".QuizActivity"

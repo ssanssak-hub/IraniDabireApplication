@@ -23,6 +23,11 @@
             android:icon="@android:drawable/ic_menu_manage"
             android:title="@string/menu_main_menu_settings" />
 
+        <!-- آیکون اپلیکیشن: انتخاب یک آیکون از فهرست (پوشهٔ assets/app_icons) و گذاشتنش روی صفحهٔ اصلی گوشی -->
+        <item android:id="@+id/nav_app_icon"
+            android:icon="@android:drawable/ic_menu_gallery"
+            android:title="@string/menu_app_icon" />
+
         <item android:id="@+id/nav_speaking_app"
             android:icon="@android:drawable/ic_lock_silent_mode_off"
             android:title="@string/menu_speaking_app" />
