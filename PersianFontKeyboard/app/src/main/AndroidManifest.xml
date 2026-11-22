@@ -37,6 +37,9 @@
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- تالار VR: حسگر چرخش برای ردیابی سر در حالت عینک (اختیاری) -->
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
 
     <!-- برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -333,6 +336,19 @@
             android:exported="false"
             android:label="@string/label_ar_translate_activity"
             android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".dictionary.VrLobbyActivity"
+            android:exported="false"
+            android:label="@string/label_vr_lobby_activity" />
+
+        <activity
+            android:name=".dictionary.vr.VrHallActivity"
+            android:exported="false"
+            android:label="@string/label_vr_hall_activity"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|uiMode"
+            android:resizeableActivity="true" />
 
         <activity
             android:name=".dictionary.WordDetailActivity"

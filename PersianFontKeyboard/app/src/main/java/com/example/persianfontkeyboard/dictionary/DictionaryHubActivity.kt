@@ -79,6 +79,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("📷", AppLang.t("ترجمه با واقعیت افزوده (AR)", "Augmented reality (AR) translation"), AppLang.t("دوربین را روی حروف، واژه‌ها یا کتیبه بگیرید؛ ترجمه همان لحظه روی تصویر می‌آید", "Point the camera at letters, words or an inscription; the translation appears on the image instantly")) {
             startActivity(Intent(this, ArTranslateActivity::class.java))
         }
+        tile("🥽", AppLang.t("تالار کتیبه‌ها (VR)", "Inscription hall (VR)"), AppLang.t("در یک کتابخانهٔ باستانی سه‌بعدی راه بروید و کتیبه‌ها را از نزدیک بخوانید؛ برای گوشی، عینک گوشی‌محور و هدست‌ها", "Walk through a 3D ancient library and read inscriptions up close; for phones, phone-based headsets and standalone headsets")) {
+            startActivity(Intent(this, VrLobbyActivity::class.java))
+        }
         tile("🗿", AppLang.t("جستجو با عکس کتیبه", "Search by inscription photo"), AppLang.t("عکس کتیبه را بدهید؛ نشانه‌ها خوانده می‌شوند و واژه‌های نزدیک پیشنهاد می‌شوند (با انتخاب منبع و یادگیری)", "Give an inscription photo; the signs are read and nearby words are suggested (with source choice and learning)")) {
             startActivity(
                 Intent(this, InscriptionSearchActivity::class.java)

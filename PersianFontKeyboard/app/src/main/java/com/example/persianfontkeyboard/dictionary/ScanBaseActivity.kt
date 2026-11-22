@@ -29,7 +29,7 @@ import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
 
 /**
- * پایهٔ مشترک سه بخش «ترجمه با واقعیت افزوده»، «عکس کتیبه» و «جستجو با عکس کتیبه»:
+ * پایهٔ مشترک بخش‌های «ترجمه با واقعیت افزوده»، «عکس کتیبه»، «جستجو با عکس کتیبه» و «تالار VR»:
  * نوار جابه‌جایی بین سه بخش، انتخاب منبع ترجمه، فونت پیش‌فرض اپ، کپی و دانلود، کارت نتیجه و نمایش آمار یادگیری.
  */
 abstract class ScanBaseActivity : BaseDictActivity() {
@@ -52,6 +52,7 @@ abstract class ScanBaseActivity : BaseDictActivity() {
 
     private fun intentFor(f: ScanFeature): Intent = when (f) {
         ScanFeature.AR_LIVE -> Intent(this, ArTranslateActivity::class.java)
+        ScanFeature.VR_HALL -> Intent(this, VrLobbyActivity::class.java)
         else -> Intent(this, InscriptionSearchActivity::class.java)
             .putExtra(InscriptionSearchActivity.EXTRA_MODE, f.key)
     }
@@ -61,7 +62,8 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         val shortTitles = mapOf(
             ScanFeature.AR_LIVE to AppLang.t("📷 ترجمه AR", "📷 AR translation"),
             ScanFeature.INSCRIPTION_PHOTO to AppLang.t("🗿 عکس کتیبه", "🗿 Inscription photo"),
-            ScanFeature.INSCRIPTION_SEARCH to AppLang.t("🔎 جستجو با عکس کتیبه", "🔎 Search by inscription photo")
+            ScanFeature.INSCRIPTION_SEARCH to AppLang.t("🔎 جستجو با عکس کتیبه", "🔎 Search by inscription photo"),
+            ScanFeature.VR_HALL to AppLang.t("🥽 تالار VR", "🥽 VR hall")
         )
         for (f in ScanFeature.values()) {
             val b = button(shortTitles[f] ?: f.title, filled = f == feature) {
@@ -73,12 +75,20 @@ abstract class ScanBaseActivity : BaseDictActivity() {
             b.textSize = 11f
             b.minWidth = 0
             b.minimumWidth = 0
-            b.setPadding(dp(4), 0, dp(4), 0)
-            row.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            b.setPadding(dp(10), 0, dp(10), 0)
+            row.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(2); marginEnd = dp(2)
             })
         }
-        return row
+        // چهار بخش دیگر در یک ردیف جا نمی‌شوند؛ ردیف قابل پیمایش است
+        val scroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     // ───────────────────────── منبع ترجمه و فونت ─────────────────────────

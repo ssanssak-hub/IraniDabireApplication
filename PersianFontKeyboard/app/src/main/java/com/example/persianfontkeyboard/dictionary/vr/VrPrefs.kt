@@ -1,0 +1,97 @@
+package com.example.persianfontkeyboard.dictionary.vr
+
+import android.content.Context
+import android.os.Build
+import com.example.persianfontkeyboard.AncientScript
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** تنظیمات «تالار VR»؛ در همان فایل تنظیمات فرهنگ واژگان ذخیره می‌شود. */
+object VrPrefs {
+    private const val PREFS = "dictionary_prefs"
+    private const val K_SCRIPT = "vr_script"
+    private const val K_STEREO = "vr_stereo"
+    private const val K_LENS = "vr_lens"
+    private const val K_IPD = "vr_ipd_mm"
+    private const val K_DWELL = "vr_dwell_ms"
+    private const val K_FREE_WALK = "vr_free_walk"
+    private const val K_CONTENT = "vr_content"
+    private const val K_SEEN_HELP = "vr_seen_help"
+
+    private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun script(c: Context): AncientScript {
+        val n = p(c).getString(K_SCRIPT, null)
+        return AncientScript.values().firstOrNull { it.name == n } ?: AncientScript.OLD_PERSIAN
+    }
+    fun setScript(c: Context, s: AncientScript) { p(c).edit().putString(K_SCRIPT, s.name).apply() }
+
+    /** true = حالت عینک (دو چشمی)؛ false = نمایش ۳بعدی روی یک صفحه. پیش‌فرض: روی هدست‌های مستقل، نمایش ۳بعدی. */
+    fun stereo(c: Context): Boolean = p(c).getBoolean(K_STEREO, false)
+    fun setStereo(c: Context, on: Boolean) { p(c).edit().putBoolean(K_STEREO, on).apply() }
+
+    /** شدت اعوجاج عدسی: ۰ تا ۱٫۲ */
+    fun lens(c: Context): Float = p(c).getFloat(K_LENS, 0.6f).coerceIn(0f, 1.2f)
+    fun setLens(c: Context, v: Float) { p(c).edit().putFloat(K_LENS, v.coerceIn(0f, 1.2f)).apply() }
+
+    /** فاصلهٔ دو چشم (میلی‌متر) */
+    fun ipdMm(c: Context): Int = p(c).getInt(K_IPD, 63).coerceIn(50, 75)
+    fun setIpdMm(c: Context, v: Int) { p(c).edit().putInt(K_IPD, v.coerceIn(50, 75)).apply() }
+
+    /** مدت نگاه‌کردن برای انتخاب (میلی‌ثانیه) */
+    fun dwellMs(c: Context): Long = p(c).getInt(K_DWELL, 1400).coerceIn(600, 3000).toLong()
+    fun setDwellMs(c: Context, v: Int) { p(c).edit().putInt(K_DWELL, v.coerceIn(600, 3000)).apply() }
+
+    /** راه‌رفتن آزاد با جوی‌استیک / دسته؛ خاموش = فقط پرش‌های راحت با نقطه‌های کف. */
+    fun freeWalk(c: Context): Boolean = p(c).getBoolean(K_FREE_WALK, true)
+    fun setFreeWalk(c: Context, on: Boolean) { p(c).edit().putBoolean(K_FREE_WALK, on).apply() }
+
+    fun seenHelp(c: Context): Boolean = p(c).getBoolean(K_SEEN_HELP, false)
+    fun setSeenHelp(c: Context) { p(c).edit().putBoolean(K_SEEN_HELP, true).apply() }
+
+    // ───────── کتیبه‌های من ─────────
+
+    private const val MAX_MINE = 24
+
+    fun mine(c: Context): List<VrPanelSpec> {
+        val raw = p(c).getString(K_CONTENT, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<VrPanelSpec>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val t = o.optString("t")
+                if (t.isBlank()) continue
+                out.add(VrPanelSpec(t, o.optString("s"), o.optString("fa"), o.optString("en"), o.optString("ph"), true))
+            }
+            out
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** افزودن کتیبه‌ها (تازه‌ترین‌ها در ابتدا؛ تکراری‌ها حذف می‌شوند). */
+    fun addMine(c: Context, items: List<VrPanelSpec>) {
+        val merged = ArrayList<VrPanelSpec>()
+        merged.addAll(items)
+        for (old in mine(c)) if (merged.none { it.text == old.text && it.scriptName == old.scriptName }) merged.add(old)
+        val arr = JSONArray()
+        for (s in merged.take(MAX_MINE)) {
+            arr.put(JSONObject().put("t", s.text).put("s", s.scriptName).put("fa", s.fa).put("en", s.en).put("ph", s.phonetic))
+        }
+        p(c).edit().putString(K_CONTENT, arr.toString()).apply()
+    }
+
+    fun clearMine(c: Context) { p(c).edit().remove(K_CONTENT).apply() }
+}
+
+/** تشخیص نوع دستگاه برای پیش‌فرض‌های بهتر. */
+object VrDevice {
+    /** هدست مستقل (مثل Meta Quest) که برنامهٔ اندرویدی را در پنجرهٔ ۲بعدی اجرا می‌کند. */
+    fun isStandaloneHeadset(): Boolean {
+        val m = Build.MANUFACTURER.orEmpty()
+        val model = Build.MODEL.orEmpty()
+        return m.equals("Oculus", ignoreCase = true) || m.equals("Meta", ignoreCase = true) ||
+            model.startsWith("Quest", ignoreCase = true)
+    }
+}

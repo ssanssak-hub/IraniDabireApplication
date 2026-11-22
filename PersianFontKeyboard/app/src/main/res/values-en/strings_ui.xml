@@ -209,6 +209,8 @@
     <string name="label_admin_quality_activity">Quality report and bulk editing</string>
     <string name="label_inscription_search_activity">Inscription photo and search by inscription photo</string>
     <string name="label_ar_translate_activity">Augmented reality translation</string>
+    <string name="label_vr_lobby_activity">Inscription hall (VR)</string>
+    <string name="label_vr_hall_activity">Inscription hall</string>
     <string name="label_word_detail_activity">Word details</string>
     <string name="label_word_comments_activity">Word comments</string>
     <string name="label_comments_hub_activity">Send a comment on words</string>

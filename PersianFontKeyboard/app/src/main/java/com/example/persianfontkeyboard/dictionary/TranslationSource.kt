@@ -25,11 +25,12 @@ enum class TranslationSource(
     }
 }
 
-/** سه بخشی که با هم یک موتور تشخیص و ترجمه و یک حافظهٔ یادگیرنده دارند. */
+/** بخش‌هایی که با هم یک موتور تشخیص و ترجمه و یک حافظهٔ یادگیرنده دارند. */
 enum class ScanFeature(val key: String, val title: String) {
     AR_LIVE("ar_live", AppLang.t("ترجمه با واقعیت افزوده", "AR translation")),
     INSCRIPTION_PHOTO("insc_photo", AppLang.t("عکس کتیبه", "Inscription photo")),
-    INSCRIPTION_SEARCH("insc_search", AppLang.t("جستجو با عکس کتیبه", "Search by inscription photo"))
+    INSCRIPTION_SEARCH("insc_search", AppLang.t("جستجو با عکس کتیبه", "Search by inscription photo")),
+    VR_HALL("vr_hall", AppLang.t("تالار کتیبه‌ها (VR)", "Inscription hall (VR)"))
 }
 
 /** تنظیمات مشترک بخش‌های اسکن. */

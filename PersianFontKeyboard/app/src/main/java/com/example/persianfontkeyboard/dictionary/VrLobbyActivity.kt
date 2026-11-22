@@ -1,0 +1,230 @@
+package com.example.persianfontkeyboard.dictionary
+
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.os.Bundle
+import android.view.InputDevice
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.CheckBox
+import androidx.appcompat.app.AlertDialog
+import com.example.persianfontkeyboard.AncientScript
+import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.dictionary.vr.VrDevice
+import com.example.persianfontkeyboard.dictionary.vr.VrHallActivity
+import com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec
+import com.example.persianfontkeyboard.dictionary.vr.VrPrefs
+import com.example.persianfontkeyboard.showStyled
+
+/**
+ * «تالار VR» — گام بعدی AR: به‌جای گرفتن دوربین روی کتیبه، در یک کتابخانهٔ باستانی سه‌بعدی راه بروید
+ * و کتیبه‌ها را از نزدیک بخوانید. این صفحه تنظیم‌ها را می‌گیرد و وارد تالار می‌کند.
+ */
+class VrLobbyActivity : ScanBaseActivity() {
+
+    override val feature = ScanFeature.VR_HALL
+    override fun screenTitle(): String = AppLang.t("تالار کتیبه‌ها (VR)", "Inscription hall (VR)")
+
+    private lateinit var scriptBtn: android.widget.Button
+    private lateinit var modeBtn: android.widget.Button
+    private lateinit var mineLabel: android.widget.TextView
+    private lateinit var deviceLabel: android.widget.TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        addBarAction(AppLang.t("یادگیری", "Learning")) { showLearningDialog() }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(24))
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(content, -1, -2)
+        content.addView(buildModeBar())
+
+        // معرفی
+        val intro = card()
+        intro.addView(label(AppLang.t("🏛 تالار کتیبه‌های سه‌بعدی", "🏛 3D inscription hall"), 16f, bold = true))
+        intro.addView(
+            label(
+                AppLang.t(
+                    "وارد یک کتابخانهٔ باستانی شوید، میان ستون‌ها راه بروید و کتیبه‌ها را از نزدیک بخوانید. به هر لوح نگاه کنید و کمی صبر کنید (یا آن را لمس کنید) تا با همان موتور ترجمهٔ AR و حافظهٔ یادگیرنده ترجمه شود. می‌توانید کتیبه‌هایی را که با دوربین اسکن کرده‌اید هم روی دیوار ببینید.",
+                    "Enter an ancient library, walk between the columns and read the inscriptions up close. Look at any plaque and wait a moment (or tap it) to translate it with the same engine and learning memory as AR translation. You can also see inscriptions you scanned with the camera on the wall."
+                ), 12.5f, secondary = true
+            ), lp(4)
+        )
+        content.addView(intro, lp(6))
+
+        // دبیره و حالت نمایش
+        val set = card()
+        scriptBtn = button("", filled = false) { chooseScript() }
+        set.addView(scriptBtn)
+        modeBtn = button("", filled = false) { chooseMode() }
+        set.addView(modeBtn, lp(6))
+        set.addView(buildSourceButton { }, lp(6))
+        set.addView(buildFontToggle { }, lp(6))
+        content.addView(set, lp(8))
+
+        // تنظیم‌های عینک
+        val vr = card()
+        vr.addView(label(AppLang.t("تنظیم‌های حالت عینک", "Headset-mode settings"), 14f, bold = true))
+        vr.addView(slider(AppLang.t("شدت اعوجاج عدسی", "Lens distortion"), 0, 12, (VrPrefs.lens(this) * 10).toInt()) { v ->
+            VrPrefs.setLens(this, v / 10f)
+        }, lp(6))
+        vr.addView(slider(AppLang.t("فاصلهٔ دو چشم (میلی‌متر)", "Eye distance (mm)"), 50, 75, VrPrefs.ipdMm(this)) { v ->
+            VrPrefs.setIpdMm(this, v)
+        }, lp(6))
+        vr.addView(slider(AppLang.t("مدت نگاه برای انتخاب (دهم ثانیه)", "Gaze time to select (tenths of a second)"), 6, 30, (VrPrefs.dwellMs(this) / 100L).toInt()) { v ->
+            VrPrefs.setDwellMs(this, v * 100)
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("راه رفتن آزاد با جوی‌استیک یا دسته (خاموش = فقط پرش با دایره‌های کف؛ برای کسانی که زود دچار حالت تهوع می‌شوند بهتر است)", "Free walking with the stick or a gamepad (off = floor-circle jumps only; better if you get motion sick easily)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.freeWalk(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setFreeWalk(this@VrLobbyActivity, on) }
+        }, lp(6))
+        content.addView(vr, lp(8))
+
+        // کتیبه‌های من
+        val mine = card()
+        mineLabel = label("", 12.5f)
+        mine.addView(mineLabel)
+        mine.addView(button(AppLang.t("➕ افزودن کتیبهٔ دلخواه", "➕ Add my own inscription"), filled = false) { addMine() }, lp(6))
+        mine.addView(button(AppLang.t("🗑 پاک کردن کتیبه‌های من", "🗑 Clear my inscriptions"), filled = false) {
+            AlertDialog.Builder(this)
+                .setTitle(AppLang.t("پاک کردن کتیبه‌های من؟", "Clear my inscriptions?"))
+                .setPositiveButton(AppLang.t("پاک شود", "Clear")) { _, _ -> VrPrefs.clearMine(this); refresh() }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .showStyled()
+        }, lp(4))
+        content.addView(mine, lp(8))
+
+        // وضعیت دستگاه
+        val dev = card()
+        deviceLabel = label("", 12f, secondary = true)
+        dev.addView(deviceLabel)
+        content.addView(dev, lp(8))
+
+        content.addView(button(AppLang.t("🚪 ورود به تالار", "🚪 Enter the hall")) {
+            startActivity(Intent(this, VrHallActivity::class.java))
+        }, lp(12))
+
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    private fun slider(title: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val cap = label("", 12f, secondary = true)
+        fun show(v: Int) { cap.text = "$title: $v" }
+        show(value.coerceIn(min, max))
+        box.addView(cap)
+        box.addView(SeekBar(this).apply {
+            this.max = max - min
+            progress = value.coerceIn(min, max) - min
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    show(min + p)
+                    if (fromUser) onChange(min + p)
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        })
+        return box
+    }
+
+    private fun refresh() {
+        scriptBtn.text = AppLang.t("دبیرهٔ تالار: ", "Hall script: ") + VrPrefs.script(this).title
+        modeBtn.text = AppLang.t("نمایش: ", "View: ") +
+            if (VrPrefs.stereo(this)) AppLang.t("حالت عینک (دو چشمی)", "Headset mode (stereo)") else AppLang.t("عادی (تمام‌صفحه)", "Normal (full screen)")
+        val n = VrPrefs.mine(this).size
+        mineLabel.text = AppLang.t("کتیبه‌های من روی دیوار: $n (از بخش AR یا دستی؛ حداکثر ۶ تا در هر ورود)", "My inscriptions on the wall: $n (from AR or added by hand; up to 6 per visit)")
+
+        val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val gyro = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) != null || sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
+        val pad = InputDevice.getDeviceIds().any { id ->
+            val s = InputDevice.getDevice(id)?.sources ?: 0
+            (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        }
+        val sb = StringBuilder()
+        sb.append(AppLang.t("حسگر چرخش سر: ", "Head rotation sensor: ")).append(if (gyro) "✓" else "✗").append("\n")
+        sb.append(AppLang.t("دستهٔ بازی: ", "Gamepad: ")).append(if (pad) AppLang.t("وصل است ✓", "connected ✓") else AppLang.t("وصل نیست", "not connected")).append("\n\n")
+        if (VrDevice.isStandaloneHeadset()) {
+            sb.append(AppLang.t(
+                "روی هدست مستقل (مثل Meta Quest) برنامه در پنجرهٔ ۲بعدی اجرا می‌شود: «نمایش عادی» را بگذارید؛ با اشاره‌گر دسته بچرخید، دایره‌های کف را برای رفتن و کتیبه‌ها را برای ترجمه بزنید.",
+                "On a standalone headset (like Meta Quest) the app runs in a 2D window: use “Normal” view; point with the controller to look around, then click the floor circles to go and the inscriptions to translate."
+            ))
+        } else {
+            sb.append(AppLang.t(
+                "برای عینک گوشی‌محور: «حالت عینک» را بگذارید، گوشی را افقی در عینک بگذارید؛ با نگاه کردن و چند ثانیه صبر، انتخاب می‌شود. دکمهٔ صدا بالا/پایین = جلو/عقب. نگه‌داشتن صفحه = تنظیم دوبارهٔ جهت.",
+                "For a phone-based headset: choose “Headset mode” and put the phone in landscape in the viewer; looking and waiting selects. Volume up/down = forward/back. Press and hold the screen = recenter."
+            ))
+        }
+        deviceLabel.text = sb.toString()
+    }
+
+    private fun chooseScript() {
+        val all = AncientScript.values()
+        val cur = VrPrefs.script(this)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("دبیرهٔ تالار", "Hall script"))
+            .setSingleChoiceItems(all.map { it.title }.toTypedArray(), all.indexOf(cur)) { d, i ->
+                VrPrefs.setScript(this, all[i])
+                d.dismiss()
+                refresh()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun chooseMode() {
+        val items = arrayOf(
+            AppLang.t("عادی (تمام‌صفحه؛ گوشی و پنجرهٔ ۲بعدی هدست)", "Normal (full screen; phone and headset 2D window)"),
+            AppLang.t("حالت عینک (دو چشمی؛ گوشی در عینک)", "Headset mode (stereo; phone in a viewer)")
+        )
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("نوع نمایش", "View type"))
+            .setSingleChoiceItems(items, if (VrPrefs.stereo(this)) 1 else 0) { d, i ->
+                VrPrefs.setStereo(this, i == 1)
+                d.dismiss()
+                refresh()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun addMine() {
+        val script = VrPrefs.script(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), 0)
+        }
+        val o = input(AppLang.t("متن کتیبه (با دبیرهٔ ${script.title})", "Inscription text (in ${script.title})"))
+        val t = input(AppLang.t("ترجمه (اختیاری)", "Translation (optional)"))
+        box.addView(o, lp(8))
+        box.addView(t, lp(8))
+        val dialogView = KeyboardDialogs.wrap(this, box, listOf(o, t), script.title, listOf(o))
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("افزودن کتیبه", "Add an inscription"))
+            .setView(dialogView)
+            .setPositiveButton(AppLang.t("ثبت", "Save")) { _, _ ->
+                val text = o.text.toString().trim()
+                if (text.isNotEmpty()) {
+                    VrPrefs.addMine(this, listOf(VrPanelSpec(text, script.name, t.text.toString().trim(), "", "", true)))
+                    refresh()
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+}

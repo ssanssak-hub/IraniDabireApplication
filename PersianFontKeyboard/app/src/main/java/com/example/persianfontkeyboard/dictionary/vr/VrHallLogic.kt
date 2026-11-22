@@ -1,0 +1,257 @@
+package com.example.persianfontkeyboard.dictionary.vr
+
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * منطق خالص «تالار کتیبه‌ها» (بدون وابستگی به اندروید و OpenGL؛ قابل آزمون).
+ *
+ * دستگاه مختصات: x = راست، y = بالا، z = به سمت بیننده (نگاه پیش‌فرض به سمت −z)؛ یکا = متر.
+ * زاویهٔ چرخش (yaw) از −z به سمت +x مثبت است (چرخش به راست).
+ */
+object VrHallLayout {
+    const val HALF_X = 8f
+    const val HALF_Z = 14f
+    const val HEIGHT = 6f
+    const val EYE_Y = 1.6f
+
+    const val PANEL_W = 3.2f
+    const val PANEL_H = 1.6f
+    const val PANEL_CY = 2.2f
+
+    /** تعداد لوح‌های متنی (شمارهٔ ۰ تا ۱۱) + لوح بزرگ + تابلوی خروج. */
+    const val TEXT_SLOTS = 12
+    const val SLOT_GRAND = 12
+    const val SLOT_EXIT = 13
+    const val SLOT_COUNT = 14
+
+    const val WAYPOINT_DISTANCE = 3.4f
+    const val WAYPOINT_RADIUS = 0.6f
+    const val COLUMN_RADIUS = 0.35f
+    const val BODY_RADIUS = 0.35f
+
+    class Slot(
+        val index: Int,
+        val cx: Float, val cy: Float, val cz: Float,
+        /** بردار عمودِ لوح (به سمت داخل تالار)؛ همیشه افقی. */
+        val nx: Float, val nz: Float,
+        val w: Float, val h: Float
+    ) {
+        /** راستِ لوح از دید بیننده‌ای که روبه‌روی آن ایستاده است. */
+        val rx: Float get() = nz
+        val rz: Float get() = -nx
+    }
+
+    class Waypoint(val x: Float, val z: Float, val facingYaw: Float, val slot: Int)
+
+    val slots: List<Slot> by lazy {
+        val out = ArrayList<Slot>(SLOT_COUNT)
+        // دیوار چپ: از نزدیک ورودی به سمت لوح بزرگ
+        for (i in 0 until 6) {
+            out.add(Slot(i, -HALF_X + 0.05f, PANEL_CY, 10.5f - 4.2f * i, 1f, 0f, PANEL_W, PANEL_H))
+        }
+        // دیوار راست: از لوح بزرگ به سمت ورودی
+        for (j in 0 until 6) {
+            out.add(Slot(6 + j, HALF_X - 0.05f, PANEL_CY, -10.5f + 4.2f * j, -1f, 0f, PANEL_W, PANEL_H))
+        }
+        out.add(Slot(SLOT_GRAND, 0f, 2.7f, -HALF_Z + 0.05f, 0f, 1f, 6.4f, 3.2f))
+        out.add(Slot(SLOT_EXIT, 0f, 3.7f, HALF_Z - 0.05f, 0f, -1f, 2.0f, 1.0f))
+        out
+    }
+
+    val waypoints: List<Waypoint> by lazy {
+        val out = ArrayList<Waypoint>()
+        for (i in 0 until TEXT_SLOTS) {
+            val s = slots[i]
+            val wx = s.cx + s.nx * WAYPOINT_DISTANCE
+            val wz = s.cz + s.nz * WAYPOINT_DISTANCE
+            out.add(Waypoint(wx, wz, yawToward(wx, wz, s.cx, s.cz), i))
+        }
+        out.add(Waypoint(0f, 11f, 0f, -1))
+        out.add(Waypoint(0f, 0f, 0f, -1))
+        out.add(Waypoint(0f, -9.4f, 0f, SLOT_GRAND))
+        out
+    }
+
+    /** ستون‌ها: (x, z). */
+    val columns: List<FloatArray> by lazy {
+        val zs = floatArrayOf(-12.6f, -8.4f, -4.2f, 0f, 4.2f, 8.4f, 12.6f)
+        val out = ArrayList<FloatArray>()
+        for (z in zs) {
+            out.add(floatArrayOf(-6.8f, z))
+            out.add(floatArrayOf(6.8f, z))
+        }
+        out
+    }
+
+    /** مانع‌های گرد برای برخورد: (x, z, شعاع) — ستون‌ها و آتشدان‌ها. */
+    val obstacles: List<FloatArray> by lazy {
+        val out = ArrayList<FloatArray>()
+        for (c in columns) out.add(floatArrayOf(c[0], c[1], COLUMN_RADIUS))
+        out.add(floatArrayOf(-3.8f, -13.2f, 0.45f))
+        out.add(floatArrayOf(3.8f, -13.2f, 0.45f))
+        out
+    }
+
+    /** نور مشعل‌ها (x, y, z) — دقیقاً هشت تا، هماهنگ با شیدر. */
+    val lights: List<FloatArray> by lazy {
+        val out = ArrayList<FloatArray>()
+        for (z in floatArrayOf(-8.4f, 0f, 8.4f)) {
+            out.add(floatArrayOf(-7.6f, 3.0f, z))
+            out.add(floatArrayOf(7.6f, 3.0f, z))
+        }
+        out.add(floatArrayOf(-3.8f, 1.5f, -13.2f))
+        out.add(floatArrayOf(3.8f, 1.5f, -13.2f))
+        out
+    }
+
+    const val START_X = 0f
+    const val START_Z = 11f
+
+    fun yawToward(fromX: Float, fromZ: Float, toX: Float, toZ: Float): Float =
+        atan2(toX - fromX, -(toZ - fromZ))
+
+    /** جابه‌جایی افقی برای یک ورودی راه‌رفتن: strafe به راست، forward به جلو (هر دو در بازهٔ −۱..۱). */
+    fun moveDelta(yaw: Float, strafe: Float, forward: Float, distance: Float): FloatArray {
+        val fx = sin(yaw); val fz = -cos(yaw)
+        val rx = cos(yaw); val rz = sin(yaw)
+        return floatArrayOf((fx * forward + rx * strafe) * distance, (fz * forward + rz * strafe) * distance)
+    }
+
+    /** نگه‌داشتن بیننده درون تالار و دور از ستون‌ها و آتشدان‌ها. */
+    fun resolve(x: Float, z: Float): FloatArray {
+        var px = x.coerceIn(-7.3f, 7.3f)
+        var pz = z.coerceIn(-13.2f, 13.2f)
+        for (o in obstacles) {
+            val minD = o[2] + BODY_RADIUS
+            val dx = px - o[0]; val dz = pz - o[1]
+            val d2 = dx * dx + dz * dz
+            if (d2 < minD * minD) {
+                val d = kotlin.math.sqrt(d2)
+                if (d < 1e-4f) { px = o[0] + minD; continue }
+                px = o[0] + dx / d * minD
+                pz = o[1] + dz / d * minD
+            }
+        }
+        return floatArrayOf(px, pz)
+    }
+}
+
+/** نتیجهٔ نشانه‌گیری: نوع (لوح یا نقطهٔ کف)، شمارهٔ آن و فاصله روی پرتو. */
+class VrPick(val kind: Int, val id: Int, val t: Float) {
+    /** شناسهٔ یکتا برای ماشین توقف نگاه (لوح: ۰..۱۳؛ نقطه: ۱۰۰+شماره). */
+    val code: Int get() = if (kind == KIND_SLOT) id else 100 + id
+
+    companion object {
+        const val KIND_SLOT = 1
+        const val KIND_WAYPOINT = 2
+    }
+}
+
+object VrPicker {
+
+    /** فاصلهٔ برخورد پرتو با لوح، یا −۱ اگر نخورد (یا از پشت دیده شود). */
+    fun hitSlot(s: VrHallLayout.Slot, ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float {
+        val denom = dx * s.nx + dz * s.nz
+        if (denom >= -1e-4f) return -1f
+        val t = ((s.cx - ox) * s.nx + (s.cz - oz) * s.nz) / denom
+        if (t <= 0f) return -1f
+        val px = ox + dx * t - s.cx
+        val py = oy + dy * t - s.cy
+        val pz = oz + dz * t - s.cz
+        val u = px * s.rx + pz * s.rz
+        return if (abs(u) <= s.w / 2f && abs(py) <= s.h / 2f) t else -1f
+    }
+
+    /** فاصلهٔ برخورد پرتو با دایرهٔ روی کف، یا −۱. */
+    fun hitWaypoint(w: VrHallLayout.Waypoint, ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float {
+        if (dy >= -1e-4f) return -1f
+        val t = (0.02f - oy) / dy
+        if (t <= 0f) return -1f
+        val px = ox + dx * t - w.x
+        val pz = oz + dz * t - w.z
+        val r = VrHallLayout.WAYPOINT_RADIUS
+        return if (px * px + pz * pz <= r * r) t else -1f
+    }
+
+    /**
+     * نزدیک‌ترین هدف روی پرتو. [slotPresent] می‌گوید کدام لوح‌ها واقعاً در تالار هستند؛
+     * نقطه‌ای که بیننده همین حالا روی آن ایستاده نادیده گرفته می‌شود.
+     */
+    fun pick(
+        ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float,
+        slotPresent: (Int) -> Boolean
+    ): VrPick? {
+        var best: VrPick? = null
+        for (s in VrHallLayout.slots) {
+            if (!slotPresent(s.index)) continue
+            val t = hitSlot(s, ox, oy, oz, dx, dy, dz)
+            if (t > 0f && t < 16f && (best == null || t < best.t)) best = VrPick(VrPick.KIND_SLOT, s.index, t)
+        }
+        val wps = VrHallLayout.waypoints
+        for (i in wps.indices) {
+            val w = wps[i]
+            val ddx = w.x - ox; val ddz = w.z - oz
+            if (ddx * ddx + ddz * ddz < 1.0f) continue
+            val t = hitWaypoint(w, ox, oy, oz, dx, dy, dz)
+            if (t > 0f && t < 14f && (best == null || t < best.t)) best = VrPick(VrPick.KIND_WAYPOINT, i, t)
+        }
+        return best
+    }
+}
+
+/** ماشین «نگاه کن و صبر کن»: وقتی نگاه [durationMs] روی یک هدف بماند، یک بار فعال می‌شود. */
+class VrDwell(private val durationMs: Long) {
+    private var target = -1
+    private var elapsed = 0L
+    private var fired = false
+
+    val progress: Float
+        get() = if (target < 0 || fired || durationMs <= 0L) 0f else min(1f, elapsed / durationMs.toFloat())
+
+    val currentTarget: Int get() = target
+
+    /** true = همین الان فعال شد. [newTarget] = −۱ یعنی چیزی زیر نگاه نیست. */
+    fun update(newTarget: Int, dtMs: Long): Boolean {
+        if (newTarget != target) {
+            target = newTarget; elapsed = 0L; fired = false
+            return false
+        }
+        if (target < 0 || fired) return false
+        elapsed += dtMs
+        if (elapsed >= durationMs) {
+            fired = true
+            return true
+        }
+        return false
+    }
+
+    fun reset() { target = -1; elapsed = 0L; fired = false }
+}
+
+/** ضریب‌های اعوجاج بشکه‌ای عدسی عینک (همان منطق شیدر). */
+object VrLens {
+    fun k1(strength: Float): Float = 0.34f * strength
+    fun k2(strength: Float): Float = 0.15f * strength
+
+    /** ضریب نمونه‌برداری در فاصلهٔ شعاعی r² از مرکز. */
+    fun scale(r2: Float, strength: Float): Float = 1f + k1(strength) * r2 + k2(strength) * r2 * r2
+
+    /** میدان دید عمودی هر چشم؛ با اعوجاج بیشتر، میدان دید بازتر. */
+    fun fovFor(strength: Float, vr: Boolean): Float =
+        if (!vr) 70f else 75f + 25f * min(strength, 1f)
+}
+
+/** محتوای یک لوح. [scriptName] خالی = متن غیر باستانی (با فونت برنامه). */
+class VrPanelSpec(
+    val text: String,
+    val scriptName: String,
+    val fa: String = "",
+    val en: String = "",
+    val phonetic: String = "",
+    /** از «کتیبه‌های من» (مثلاً فرستاده‌شده از بخش AR) */
+    val mine: Boolean = false
+)

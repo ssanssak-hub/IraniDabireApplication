@@ -213,6 +213,12 @@ class ArTranslateActivity : ScanBaseActivity() {
         btnRow.addView(preciseBtn, lp(0, 1f))
         btnRow.addView(fixBtn, lp(0, 1f))
         panel.addView(btnRow)
+        panel.addView(
+            button(AppLang.t("🥽 ببر به تالار VR", "🥽 Take to the VR hall"), filled = false) { sendToVr() }.apply {
+                textSize = 11.5f; minWidth = 0; minimumWidth = 0
+            },
+            lp(4)
+        )
         infoView = label("", 11.5f, secondary = true)
         panel.addView(infoView, lp(6))
         origView = TextView(this).apply {
@@ -520,6 +526,29 @@ class ArTranslateActivity : ScanBaseActivity() {
         val bos = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.JPEG, 82, bos)
         return bos.toByteArray()
+    }
+
+    // ───────────────────────── اتصال به تالار VR ─────────────────────────
+
+    /** آنچه الان خوانده شده را به «کتیبه‌های من» می‌افزاید و تالار VR را باز می‌کند تا روی دیوار دیده شود. */
+    private fun sendToVr() {
+        val scriptName = target.script?.name ?: ""
+        val items = ArrayList<com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec>()
+        val ai = aiOutcome
+        if (ai != null && ai.original.isNotBlank()) {
+            items.add(com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec(ai.original, scriptName, ai.translation, "", "", true))
+        } else {
+            for (l in lines) {
+                if (l.original.isBlank()) continue
+                items.add(com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec(l.original, scriptName, l.translation, "", "", true))
+            }
+        }
+        if (items.isEmpty()) {
+            toast(AppLang.t("هنوز متنی خوانده نشده است؛ دوربین را روی کتیبه بگیرید.", "No text has been read yet; point the camera at an inscription."))
+            return
+        }
+        com.example.persianfontkeyboard.dictionary.vr.VrPrefs.addMine(this, items)
+        startActivity(Intent(this, VrLobbyActivity::class.java))
     }
 
     // ───────────────────────── اتصال به حالت عکس کتیبه ─────────────────────────
