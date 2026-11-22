@@ -12,13 +12,13 @@ buildscript {
         // نسخه‌ی 8.1.4 قبلی حداکثر تا compileSdk 34 رو پشتیبانی می‌کرد؛
         // برای compileSdk/targetSdk 36 (اندروید ۱۶) به AGP 8.10+ نیاز است.
         classpath 'com.android.tools.build:gradle:8.10.1'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21'
         // 👇 اضافه شد برای Firebase
         classpath 'com.google.gms:google-services:4.4.2'
         // Hilt (تزریق وابستگی) برای کتابخانهٔ PDF
-        classpath 'com.google.dagger:hilt-android-gradle-plugin:2.52'
+        classpath 'com.google.dagger:hilt-android-gradle-plugin:2.60.1'
         // Compose (برای صفحه‌های جدید کتابخانه)؛ هم‌نسخه با Kotlin
-        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.0.21'
+        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.3.21'
     }
 }
 
