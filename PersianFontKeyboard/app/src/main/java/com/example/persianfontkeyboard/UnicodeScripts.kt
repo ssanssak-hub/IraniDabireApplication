@@ -19,7 +19,10 @@ object UnicodeScripts {
         val note: String = "",
         // بخش‌های دوم و سوم یک خط که در بلوک‌های دیگری از یونی‌کد ساخته شده‌اند؛
         // با بخش اول یکپارچه نشان داده می‌شوند.
-        val extraRanges: List<IntRange> = emptyList()
+        val extraRanges: List<IntRange> = emptyList(),
+        // بازه‌هایی که مختص همین گروه‌اند و هیچ گروه دیگری نمی‌تواند بردارد.
+        // مستقل از وجود/نبود بخش اصلی برداشته می‌شوند.
+        val exclusiveRanges: List<IntRange> = emptyList()
     )
 
     private val KNOWN_RANGES = listOf(
@@ -41,14 +44,14 @@ object UnicodeScripts {
                 0x1D00..0x1DBF
             )
         ),
-        
+
         Range("نشانه‌ها", 0x02B0, 0x02FF,
               extraRanges = listOf(
                   0x20D0..0x20FF,
                   0x0300..0x036F,
                   0xA700..0xA71F
               )
-        ),        
+        ),
         // ✅ لاتین گسترش‌یافته A + B + C + D + E (ادغام شد)
         Range(
             "لاتین گسترش‌یافته A-E",
@@ -77,9 +80,9 @@ object UnicodeScripts {
         Range("دبیره ایرانی ادامه ۴", 0x0530, 0x058F),
         Range("ایرانی ادامه ۵", 0x1F00, 0x1FFF,
              extraRanges = listOf(0x1E00..0x1EFF)
-        ),   
+        ),
         Range("دبیره ایرانی «سینک دیجیتالی هفت‌قطعه‌ای»", 0x2D00, 0x2D2F),
-        
+
         Range(
             "پاراگراف+علائم عمومی+ارز",
             0x2E00, 0x2E7F,
@@ -91,7 +94,7 @@ object UnicodeScripts {
                 0xFE20..0xFE2F
             )
         ),
-        
+
         Range("تزئینات نمادین", 0x1F650, 0x1F67F),
 
         Range("حروف‌مانند و شکل‌های عددی", 0x2100, 0x218F),
@@ -105,17 +108,23 @@ object UnicodeScripts {
                 0x2200..0x22FF,
                 0x2600..0x27BF
             )
-        ),        
-        
+        ),
+
         // ✅ خط پارسی باستان (خط میخی هخامنشی) با ادغام یکپارچه
+        // ۱۵ نویسهٔ میخی که در Latin Extended Additional (0x1E00..0x1EFF) قرار دارند
+        // به صورت exclusive اعلام می‌شوند تا گروه «ایرانی ادامه ۵» (که زودتر پردازش
+        // می‌شود و کل 0x1E00..0x1EFF را به عنوان extraRanges دارد) نتواند آن‌ها را
+        // بردارد. بقیهٔ ۲۴۱ نویسهٔ همان بلوک همچنان به «ایرانی ادامه ۵» می‌روند.
         Range(
             "پارسی باستان (خط میخی هخامنشی)",
             0x103A0, 0x103DF,
+            exclusiveRanges = listOf(
+                0x1E80..0x1E85,   // Ẁ ẁ Ẃ ẃ Ẅ ẅ
+                0x1EF2..0x1EF3,   // Ỳ ỳ
+                0x1EA0..0x1EA6    // Ạ ạ Ả ả Ấ ấ Ầ
+            ),
             extraRanges = listOf(
-                0x1E80..0x1E85,
-                0x1EF2..0x1EF3,
-                0x1EA0..0x1EA6,
-                0x1C90..0x1CBF
+                0x1C90..0x1CBF    // Georgian Extended
             )
         ),
         Range("پهلوی کتابی دستورمند", 0x0590, 0x05FF),
@@ -131,7 +140,7 @@ object UnicodeScripts {
         ),
         // مانوی بدون دستور A و سپس مانوی
         Range("مانوی", 0x10AC0, 0x10AFF),
-        
+
         Range("پهلوی زبوری", 0x10B80, 0x10BAF),
         Range("پارتی سنگ‌نبشته‌ای", 0x10B40, 0x10B5F),
         Range("پهلوی سنگ‌نبشته‌ای", 0x10B60, 0x10B7F),
@@ -159,7 +168,7 @@ object UnicodeScripts {
         Range(
             "عیلامی خطی",
             0x10400, 0x1044F // Deseret
-        ),          
+        ),
         Range("آرامی (امپراتوری)", 0x10840, 0x1085F),
         Range("سریانی", 0x0700, 0x074F),
         Range("دِواناگری", 0x0900, 0x097F),
@@ -189,7 +198,7 @@ object UnicodeScripts {
         Range("ترکیبی نشانه‌ها مکمل", 0x1AB0, 0x1AFF),
 
         //Range("ودایی", 0x1CD0, 0x1CFF),
-        
+
         // ✅ پاراگراف + علائم عمومی + نشانه‌های عمومی مکمل + نمادهای ارز (ادغام شد)
         // ترتیب نمایش: پراگراف → علائم عمومی → نشانه‌های عمومی مکمل → ارز
 
@@ -224,6 +233,27 @@ object UnicodeScripts {
 
     private fun isHidden(cp: Int): Boolean = HIDDEN_RANGES.any { cp in it }
 
+    /**
+     * نگاشت هر code point به نام گروهی که آن را به‌صورت انحصاری در اختیار دارد.
+     * از exclusiveRanges همهٔ KNOWN_RANGES ساخته می‌شود.
+     */
+    private val exclusiveOwner: Map<Int, String> = buildMap {
+        for (r in KNOWN_RANGES) {
+            for (er in r.exclusiveRanges) {
+                for (cp in er) put(cp, r.name)
+            }
+        }
+    }
+
+    /**
+     * true اگر cp انحصاراً به گروه دیگری تعلق دارد (نه به blockName).
+     * برای گروه صاحبِ بازه، false برمی‌گرداند.
+     */
+    private fun isReservedForOther(cp: Int, blockName: String): Boolean {
+        val owner = exclusiveOwner[cp] ?: return false
+        return owner != blockName
+    }
+
     fun buildScripts(
         codePoints: Set<Int>
     ): List<ScriptBlock> {
@@ -250,32 +280,49 @@ object UnicodeScripts {
          */
         for (range in KNOWN_RANGES) {
 
+            // بخش اصلی: نویسه‌هایی که در بازه‌ی اصلی هستند و به گروه دیگری
+            // به‌صورت انحصاری تعلق ندارند.
             var values = all.filter { cp ->
                 cp !in assigned &&
-                        cp in range.start..range.end
+                        cp in range.start..range.end &&
+                        !isReservedForOther(cp, range.name)
             }
 
-            // بخش‌های دوم و سوم فقط وقتی به گروه اضافه می‌شوند که بخش اول در فونت باشد
+            // بازه‌های انحصاری همیشه برداشته می‌شوند (حتی اگر بخش اصلی در فونت نباشد).
+            // این بازه‌ها با تعریف مختص همین گروه‌اند، پس نیازی به isReservedForOther نیست.
+            if (range.exclusiveRanges.isNotEmpty()) {
+                values = values + all.filter { cp ->
+                    cp !in assigned &&
+                            range.exclusiveRanges.any { cp in it }
+                }
+            }
+
+            // بخش‌های دوم و سوم فقط وقتی اضافه می‌شوند که یا بخش اصلی یا یکی از
+            // بازه‌های انحصاری در فونت وجود داشته باشد (یعنی این خط در فونت هست).
             if (values.isNotEmpty()) {
                 for (extraRange in range.extraRanges) {
                     values = values + all.filter { cp ->
                         cp !in assigned &&
-                                cp in extraRange
+                                cp in extraRange &&
+                                !isReservedForOther(cp, range.name)
                     }
                 }
             }
 
-            if (values.isNotEmpty()) {
+            val finalValues = values.distinct()
 
-                // ترتیب نمایش هر گروه: بازه‌ی اصلی، سپس extraRanges به همان ترتیبی که نوشته شده‌اند
-                // (برای پهلوی کتابی: بخش یک ← بخش دو ← بخش سه).
+            if (finalValues.isNotEmpty()) {
+
+                // ترتیب نمایش هر گروه: بازه‌ی اصلی → exclusiveRanges → extraRanges
+                // (برای پارسی باستان: بخش میخی اصلی ← ۱۵ نویسهٔ میخی در Latin Extended
+                //  ← گرجی گسترش‌یافته)
                 result += ScriptBlock(
                     name = range.name,
-                    codePoints = values,
+                    codePoints = finalValues,
                     note = range.note
                 )
 
-                assigned.addAll(values)
+                assigned.addAll(finalValues)
             }
         }
 
