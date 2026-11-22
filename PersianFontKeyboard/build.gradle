@@ -16,7 +16,8 @@ buildscript {
         // 👇 اضافه شد برای Firebase
         classpath 'com.google.gms:google-services:4.4.2'
         // Hilt (تزریق وابستگی) برای کتابخانهٔ PDF
-        classpath 'com.google.dagger:hilt-android-gradle-plugin:2.60.1'
+        // Hilt 2.59+ فقط با AGP 9 کار می‌کند؛ چون پروژه روی AGP 8.10.1 است، آخرین نسخهٔ سازگار (2.58) استفاده شد.
+        classpath 'com.google.dagger:hilt-android-gradle-plugin:2.58'
         // Compose (برای صفحه‌های جدید کتابخانه)؛ هم‌نسخه با Kotlin
         classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.3.21'
     }
