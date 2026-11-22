@@ -19,7 +19,7 @@ import android.content.Context
 object BookPahlavi {
 
     val MAIN_RANGE    = 0x10BB0..0x10BDF
-    val PRIVATE_RANGE = 0xE000..0xE399
+    val PRIVATE_RANGE = 0xE000..0xE39E
     val ARABIC_RANGE  = 0xFC8A..0xFDAB
 
     private const val RLO = '\u202E'
