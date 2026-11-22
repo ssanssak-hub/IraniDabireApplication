@@ -1,5 +1,8 @@
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.awt.image.Raster;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.CRC32;
@@ -7,24 +10,34 @@ import java.util.zip.Deflater;
 import javax.imageio.ImageIO;
 
 /**
- * فشرده‌ساز بدون افت کیفیت (Lossless) برای آیکون‌های PNG — فقط با JDK، بدون هیچ وابستگی.
+ * آماده‌ساز خودکار آیکون‌ها — فقط با JDK، بدون هیچ وابستگی.
  *
  * اجرا:
- *   java tools/IconOptimizer.java <پوشه> [--watch] [--max N] [--state فایل]
+ *   java tools/IconOptimizer.java <پوشه> [--watch] [--size N] [--state فایل]
  *
- *  - بدون --watch: یک بار همهٔ PNGهای پوشه (و زیرپوشه‌ها) را بررسی و در همان‌جا جایگزین می‌کند (در بیلد استفاده می‌شود).
- *  - با --watch: پوشه را زیر نظر می‌گیرد؛ هر عکسی که بگذارید/عوض کنید چند ثانیه بعد کم‌حجم می‌شود و جایگزین اصل می‌شود.
- *  - --max N: (اختیاری، پیش‌فرض خاموش) ضلع بزرگ‌تر را به N پیکسل کوچک می‌کند. این گزینه «بدون افت» نیست.
+ * هر عکس (png / jpg / jpeg / bmp / webp) که در پوشه (و زیرپوشه‌ها) باشد:
+ *  ۱) به PNG تبدیل می‌شود (فایل اصلی حذف و نام آن در icons.json هم اصلاح می‌شود؛ مثلاً gold.jpg ← gold.png)
+ *  ۲) اندازه‌اش N×N می‌شود (پیش‌فرض ۵۱۲×۵۱۲). عکس غیرمربع بدون کشیدگی و برش، وسط بوم شفاف قرار می‌گیرد.
+ *     اگر عکس از قبل N×N باشد اصلاً بازنمونه‌برداری نمی‌شود و کیفیتش دقیقاً حفظ می‌شود.
+ *     کوچک‌کردن با فیلتر باکیفیت (مرحله‌ای + bicubic) و بدون هالهٔ تیره دور لبه‌های شفاف انجام می‌شود.
+ *  ۳) کم‌حجم می‌شود بدون هیچ افت اضافه: پیکسل‌های کاملاً شفاف صفر؛ اگر ≤۲۵۶ رنگ باشد پالت (عمق ۱/۲/۴/۸ بیت)،
+ *     وگرنه RGB یا RGBA؛ فیلتر تطبیقی هر سطر + Deflate سطح ۹. نتیجه دوباره خوانده و پیکسل‌به‌پیکسل با
+ *     تصویر نهایی مقایسه می‌شود و فقط در صورت یکسان‌بودن جایگزین اصل می‌شود.
  *
- * روش: پیکسل‌های کاملاً شفاف صفر می‌شوند؛ اگر ≤۲۵۶ رنگ باشد پالت (با عمق ۱/۲/۴/۸ بیت)، وگرنه RGB یا RGBA؛
- * فیلتر تطبیقی هر سطر + Deflate سطح ۹. نتیجه دوباره خوانده و پیکسل‌به‌پیکسل با اصل مقایسه می‌شود؛
- * فقط اگر یکسان و کوچک‌تر بود جایگزین می‌شود. فایل‌های JPG/WebP دست نمی‌خورند (فشرده‌سازی بدون افت ندارند).
+ *  - بدون --watch: یک بار همهٔ عکس‌ها را بررسی و در همان‌جا جایگزین می‌کند (در بیلد استفاده می‌شود).
+ *  - با --watch: پوشه را زیر نظر می‌گیرد؛ هر عکسی که بگذارید چند ثانیه بعد پردازش می‌شود.
+ *  - --size N: اندازهٔ نهایی (پیش‌فرض ۵۱۲). با --size 0 فقط تبدیل به PNG و کم‌حجم‌سازی انجام می‌شود. (--max هم معادل است)
+ *
+ * نکته: PNG که از قبل N×N باشد ولی ۱۶بیتی باشد دست نمی‌خورد (تبدیل به ۸بیت افت دارد). WebP فقط اگر JDK
+ * آن را بخواند تبدیل می‌شود؛ وگرنه دست‌نخورده می‌ماند.
  */
 public class IconOptimizer {
 
-    static int maxSide = 0;
+    static int size = 512;
     static Path stateFile = null;
+    static Path rootDir = null;
     static final Properties state = new Properties();
+    static final Set<String> EXT = Set.of("png", "jpg", "jpeg", "bmp", "webp");
 
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
@@ -33,27 +46,28 @@ public class IconOptimizer {
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--watch": watch = true; break;
-                case "--max": maxSide = Integer.parseInt(args[++i]); break;
+                case "--size": case "--max": size = Integer.parseInt(args[++i]); break;
                 case "--state": stateFile = Paths.get(args[++i]); break;
                 default: dir = Paths.get(args[i]);
             }
         }
-        if (dir == null) { System.err.println("usage: IconOptimizer <dir> [--watch] [--max N] [--state file]"); System.exit(2); }
+        if (dir == null) { System.err.println("usage: IconOptimizer <dir> [--watch] [--size N] [--state file]"); System.exit(2); }
         if (!Files.isDirectory(dir)) { Files.createDirectories(dir); }
-        if (stateFile == null) stateFile = dir.toAbsolutePath().getParent().resolveSibling(".icon-optimizer-state");
+        rootDir = dir.toAbsolutePath().normalize();
+        if (stateFile == null) stateFile = rootDir.getParent().resolveSibling(".icon-optimizer-state");
         loadState();
 
         if (!watch) {
             Result r = scanOnce(dir, false);
             saveState();
-            System.out.println("[icons] " + r.done + " optimized, " + r.skipped + " unchanged, saved " + r.saved + " bytes");
+            System.out.println("[icons] " + r.done + " processed, " + r.skipped + " unchanged, saved " + r.saved + " bytes");
             return;
         }
         System.out.println("[icons] watching " + dir.toAbsolutePath() + "  (Ctrl+C to stop)");
         Map<String, String> lastSeen = new HashMap<>();
         while (true) {
             try {
-                List<Path> files = listPngs(dir);
+                List<Path> files = listImages(dir);
                 for (Path p : files) {
                     String sig = sig(p);
                     String key = p.toAbsolutePath().toString();
@@ -76,7 +90,7 @@ public class IconOptimizer {
 
     static Result scanOnce(Path dir, boolean force) throws IOException {
         Result r = new Result();
-        for (Path p : listPngs(dir)) {
+        for (Path p : listImages(dir)) {
             String key = p.toAbsolutePath().toString();
             if (!force && sig(p).equals(state.getProperty(key))) { r.skipped++; continue; }
             processOne(p, r);
@@ -84,15 +98,21 @@ public class IconOptimizer {
         return r;
     }
 
-    static List<Path> listPngs(Path dir) throws IOException {
+    static String ext(String name) {
+        int i = name.lastIndexOf('.');
+        return i < 0 ? "" : name.substring(i + 1).toLowerCase(Locale.ROOT);
+    }
+
+    static List<Path> listImages(Path dir) throws IOException {
         List<Path> out = new ArrayList<>();
         try (var s = Files.walk(dir)) {
-            s.filter(Files::isRegularFile).filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png")).sorted().forEach(out::add);
+            s.filter(Files::isRegularFile).filter(p -> EXT.contains(ext(p.getFileName().toString()))).sorted().forEach(out::add);
         }
         return out;
     }
 
-    static String sig(Path p) throws IOException { return Files.size(p) + ":" + Files.getLastModifiedTime(p).toMillis(); }
+    /** امضای فایل + اندازهٔ هدف؛ اگر اندازهٔ هدف عوض شود همهٔ عکس‌ها دوباره بررسی می‌شوند. */
+    static String sig(Path p) throws IOException { return Files.size(p) + ":" + Files.getLastModifiedTime(p).toMillis() + "@" + size; }
 
     static void loadState() {
         try (InputStream in = Files.newInputStream(stateFile)) { state.load(in); } catch (IOException ignored) {}
@@ -104,59 +124,137 @@ public class IconOptimizer {
 
     static void processOne(Path p, Result r) {
         String key = p.toAbsolutePath().toString();
+        String name = p.getFileName().toString();
         try {
-            byte[] orig = Files.readAllBytes(p);
-            byte[] better = optimize(orig);
-            if (better != null && better.length < orig.length) {
-                Path tmp = p.resolveSibling(p.getFileName() + ".tmp-opt");
-                Files.write(tmp, better);
-                Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
-                long saved = orig.length - better.length;
-                r.done++; r.saved += saved;
-                System.out.println("[icons] " + p.getFileName() + ": " + orig.length + " -> " + better.length + " bytes (-" + (saved * 100 / orig.length) + "%)");
-            } else {
-                r.skipped++;
-                System.out.println("[icons] " + p.getFileName() + ": already optimal / skipped");
+            boolean isPng = ext(name).equals("png");
+            Path target = isPng ? p : p.resolveSibling(name.substring(0, name.lastIndexOf('.')) + ".png");
+            if (!isPng && Files.exists(target)) {
+                System.out.println("[icons] " + name + ": " + target.getFileName() + " already exists, skipped");
+                r.skipped++; state.setProperty(key, sig(p)); return;
             }
-            state.setProperty(key, sig(p));
+            byte[] orig = Files.readAllBytes(p);
+            BufferedImage src = ImageIO.read(new ByteArrayInputStream(orig));
+            if (src == null) {
+                System.out.println("[icons] " + name + ": format not readable here, kept as is");
+                r.skipped++; state.setProperty(key, sig(p)); return;
+            }
+            int w = src.getWidth(), h = src.getHeight();
+            boolean resize = size > 0 && (w != size || h != size);
+            if (isPng && !resize && src.getColorModel().getComponentSize(0) > 8) {
+                System.out.println("[icons] " + name + ": 16-bit PNG, kept to stay lossless");
+                r.skipped++; state.setProperty(key, sig(p)); return;
+            }
+            int[] px = resize ? fitToSquare(src, size) : toArgb(src);
+            int ow = resize ? size : w, oh = resize ? size : h;
+            byte[] better = encode(px, ow, oh);
+            if (better == null) {
+                System.out.println("[icons] " + name + ": verify failed, original kept");
+                r.skipped++; state.setProperty(key, sig(p)); return;
+            }
+            if (isPng && !resize && better.length >= orig.length) {
+                System.out.println("[icons] " + name + ": already optimal (" + w + "x" + h + ")");
+                r.skipped++; state.setProperty(key, sig(p)); return;
+            }
+            Path tmp = p.resolveSibling(name + ".tmp-opt");
+            Files.write(tmp, better);
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            if (!isPng) {
+                Files.delete(p);
+                state.remove(key);
+                updateIconsJson(p, target);
+            }
+            long saved = orig.length - better.length;
+            r.done++; r.saved += Math.max(0, saved);
+            System.out.println("[icons] " + name + (isPng ? "" : " -> " + target.getFileName()) + ": " + w + "x" + h + " -> " + ow + "x" + oh
+                    + ", " + orig.length + " -> " + better.length + " bytes");
+            state.setProperty(target.toAbsolutePath().toString(), sig(target));
         } catch (Throwable t) {
-            System.err.println("[icons] " + p.getFileName() + ": failed (" + t + ")  — original kept");
+            System.err.println("[icons] " + name + ": failed (" + t + ")  — original kept");
         }
     }
 
-    /** null = دست نزن. */
-    static byte[] optimize(byte[] orig) throws IOException {
-        if (hasChunk(orig, "iCCP")) { System.out.println("[icons] has ICC profile, skipped"); return null; }
-        BufferedImage src = ImageIO.read(new ByteArrayInputStream(orig));
-        if (src == null) return null;
-        int t = src.getType();
-        if (t != BufferedImage.TYPE_INT_ARGB && t != BufferedImage.TYPE_INT_RGB && t != BufferedImage.TYPE_3BYTE_BGR
-                && t != BufferedImage.TYPE_4BYTE_ABGR && t != BufferedImage.TYPE_BYTE_INDEXED && t != BufferedImage.TYPE_INT_BGR
-                && t != BufferedImage.TYPE_4BYTE_ABGR_PRE && t != BufferedImage.TYPE_INT_ARGB_PRE
-                && t != BufferedImage.TYPE_BYTE_BINARY) {
-            System.out.println("[icons] unusual PNG type (gray / 16-bit), skipped to stay lossless");
-            return null;
+    /** اگر icons.json به فایل قدیمی (مثلاً gold.jpg) اشاره کرده بود، به نام PNG جدید اصلاح می‌شود. */
+    static void updateIconsJson(Path oldFile, Path newFile) {
+        try {
+            Path js = rootDir.resolve("icons.json");
+            if (!Files.isRegularFile(js)) return;
+            String o = rootDir.relativize(oldFile.toAbsolutePath().normalize()).toString().replace('\\', '/');
+            String n = rootDir.relativize(newFile.toAbsolutePath().normalize()).toString().replace('\\', '/');
+            String text = new String(Files.readAllBytes(js), StandardCharsets.UTF_8);
+            String fixed = text.replace("\"" + o + "\"", "\"" + n + "\"");
+            if (!fixed.equals(text)) Files.write(js, fixed.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            System.err.println("[icons] icons.json not updated: " + e);
         }
+    }
+
+    // ---------------------------------------------------------------- pixels
+
+    /** همهٔ پیکسل‌ها به ARGB غیرپیش‌ضرب‌شده. خاکستری مستقیم از raster خوانده می‌شود تا رنگ جابه‌جا نشود. */
+    static int[] toArgb(BufferedImage src) {
         int w = src.getWidth(), h = src.getHeight();
-        if (maxSide > 0 && Math.max(w, h) > maxSide) {
-            double k = (double) maxSide / Math.max(w, h);
-            int nw = Math.max(1, (int) Math.round(w * k)), nh = Math.max(1, (int) Math.round(h * k));
-            BufferedImage sc = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_ARGB);
-            var g = sc.createGraphics();
-            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
-            g.drawImage(src, 0, 0, nw, nh, null);
-            g.dispose();
-            src = sc; w = nw; h = nh;
-        }
         int[] px = new int[w * h];
-        src.getRGB(0, 0, w, h, px, 0, w);
-        boolean alpha = false;
-        for (int i = 0; i < px.length; i++) {
-            int a = px[i] >>> 24;
-            if (a == 0) px[i] = 0;            // پیکسل نامرئی: رنگش مهم نیست
-            if (a != 255) alpha = true;
+        int t = src.getType();
+        if (t == BufferedImage.TYPE_BYTE_GRAY || t == BufferedImage.TYPE_USHORT_GRAY) {
+            Raster ras = src.getRaster();
+            int shift = t == BufferedImage.TYPE_USHORT_GRAY ? 8 : 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    int g = ras.getSample(x, y, 0) >> shift;
+                    px[y * w + x] = 0xFF000000 | (g << 16) | (g << 8) | g;
+                }
+        } else {
+            src.getRGB(0, 0, w, h, px, 0, w);
         }
+        for (int i = 0; i < px.length; i++) if ((px[i] >>> 24) == 0) px[i] = 0;   // پیکسل نامرئی: رنگش مهم نیست
+        return px;
+    }
+
+    /** عکس را بدون کشیدگی و بدون برش داخل بوم شفاف s×s می‌گذارد (تقریباً مربع‌ها کل بوم را پر می‌کنند). */
+    static int[] fitToSquare(BufferedImage src, int s) {
+        int w = src.getWidth(), h = src.getHeight();
+        int nw, nh;
+        if (Math.abs(w - h) <= Math.max(w, h) * 0.01) { nw = s; nh = s; }
+        else if (w > h) { nw = s; nh = Math.max(1, (int) Math.round((double) h * s / w)); }
+        else { nh = s; nw = Math.max(1, (int) Math.round((double) w * s / h)); }
+
+        BufferedImage cur = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
+        BufferedImage plain = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        plain.setRGB(0, 0, w, h, toArgb(src), 0, w);
+        var g0 = cur.createGraphics(); g0.drawImage(plain, 0, 0, null); g0.dispose();
+
+        // کوچک‌کردن مرحله‌ای (نیمه‌نیمه) برای جلوگیری از دندانه‌دندانه شدن، سپس مرحلهٔ آخر با bicubic
+        int cw = w, ch = h;
+        while (cw / 2 >= nw && ch / 2 >= nh) {
+            cw /= 2; ch /= 2;
+            BufferedImage next = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB_PRE);
+            var g = next.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.drawImage(cur, 0, 0, cw, ch, null);
+            g.dispose();
+            cur = next;
+        }
+        BufferedImage canvas = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB_PRE);
+        var g = canvas.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.drawImage(cur, (s - nw) / 2, (s - nh) / 2, nw, nh, null);
+        g.dispose();
+
+        int[] out = new int[s * s];
+        canvas.getRGB(0, 0, s, s, out, 0, s);
+        for (int i = 0; i < out.length; i++) if ((out[i] >>> 24) == 0) out[i] = 0;
+        return out;
+    }
+
+    // ---------------------------------------------------------------- encode + verify
+
+    /** null = تأیید ناموفق. */
+    static byte[] encode(int[] px, int w, int h) throws IOException {
+        boolean alpha = false;
+        for (int v : px) if ((v >>> 24) != 255) { alpha = true; break; }
         // رنگ‌های یکتا (تا ۲۵۶)
         LinkedHashMap<Integer, Integer> pal = new LinkedHashMap<>();
         boolean fits = true;
@@ -178,21 +276,9 @@ public class IconOptimizer {
         for (int i = 0; i < px.length; i++) {
             int a = back[i] >>> 24;
             int b = (a == 0) ? 0 : back[i];
-            if (b != px[i]) { System.out.println("[icons] verify failed, original kept"); return null; }
+            if (b != px[i]) return null;
         }
         return best;
-    }
-
-    static boolean hasChunk(byte[] d, String name) {
-        int pos = 8;
-        while (pos + 12 <= d.length) {
-            int len = ((d[pos] & 255) << 24) | ((d[pos + 1] & 255) << 16) | ((d[pos + 2] & 255) << 8) | (d[pos + 3] & 255);
-            String n = new String(d, pos + 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
-            if (n.equals(name)) return true;
-            if (n.equals("IDAT")) return false;
-            pos += 12 + len;
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- PNG encoder

@@ -7,7 +7,7 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'   // Compose برای کتابخانهٔ PDF
 }
 
-// فشرده‌سازی خودکار و بدون افت کیفیت آیکون‌های «آیکون اپلیکیشن» (پوشهٔ src/main/assets/app_icons)
+// تبدیل خودکار به PNG ۵۱۲×۵۱۲ و فشرده‌سازی بدون افت آیکون‌های «آیکون اپلیکیشن» (پوشهٔ app/app_icons)
 apply from: 'icon-optimizer.gradle'
 
 // اطلاعات کیستور نسخه‌ی release هرگز داخل این فایل نوشته نمی‌شود؛ در عوض از

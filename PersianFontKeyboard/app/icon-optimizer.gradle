@@ -1,18 +1,18 @@
 // «آیکون اپلیکیشن» (مثل تلگرام) — ساخت خودکار در زمان بیلد
 // ------------------------------------------------------------------
 // عکس‌ها را در app/app_icons بگذارید. پیش از هر بیلد (لوکال و گیت‌هاب اکشن):
-//  ۱) optimizeAppIcons : PNGها بدون افت کیفیت کم‌حجم می‌شوند و جایگزین فایل اصلی می‌شوند (tools/IconOptimizer.java)
+//  ۱) optimizeAppIcons : هر عکس (png/jpg/jpeg/bmp/webp) به PNG و ۵۱۲×۵۱۲ تبدیل، بدون افت اضافه کم‌حجم و جایگزین فایل اصلی می‌شود (tools/IconOptimizer.java)
 //  ۲) generateAppIcons : برای هر عکس یک activity-alias در مانیفست + منبع mipmap + فهرست app_icons.json ساخته می‌شود
 //                        (tools/IconGenerator.java). فقط JDK لازم است.
 // اگر خطایی بیاید بیلد خراب نمی‌شود.
 //
-// برای کوچک‌کردن ابعاد هم (اختیاری؛ «بدون افت» نیست): در gradle.properties بنویسید  appIconsMaxSize=512
+// اندازهٔ نهایی پیش‌فرض ۵۱۲ است؛ برای تغییر در gradle.properties بنویسید  appIconsSize=256  (با 0 فقط تبدیل به PNG و کم‌حجم‌سازی)
 def iconsDir = file('app_icons')
 def genDir = new File(buildDir, 'generated/appicons')
 def genManifest = new File(genDir, 'manifest/AndroidManifest.xml')
 def optimizerTool = rootProject.file('tools/IconOptimizer.java')
 def generatorTool = rootProject.file('tools/IconGenerator.java')
-def maxSize = (project.findProperty('appIconsMaxSize') ?: '0').toString()
+def iconSize = (project.findProperty('appIconsSize') ?: project.findProperty('appIconsMaxSize') ?: '512').toString()
 def javaBin = new File(System.getProperty('java.home'), 'bin/java').absolutePath
 
 // مانیفست باید هنگام پیکربندی وجود داشته باشد؛ تسک generateAppIcons بعداً آن را کامل می‌کند.
@@ -34,13 +34,13 @@ android {
 
 tasks.register('optimizeAppIcons', Exec) {
     group = 'icons'
-    description = 'کم‌حجم‌کردن بدون افت کیفیت آیکون‌های PNG و جایگزینی فایل اصلی'
+    description = 'تبدیل آیکون‌ها به PNG ۵۱۲×۵۱۲، کم‌حجم‌کردن بدون افت و جایگزینی فایل اصلی'
     onlyIf { optimizerTool.exists() && iconsDir.exists() }
     workingDir = rootProject.projectDir
     ignoreExitValue = true
     def cmd = [javaBin, optimizerTool.absolutePath, iconsDir.absolutePath,
+               '--size', iconSize,
                '--state', rootProject.file('tools/.icon-optimizer-state').absolutePath]
-    if (maxSize != '0') { cmd += ['--max', maxSize] }
     commandLine cmd
 }
 
