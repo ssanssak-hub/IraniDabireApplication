@@ -65,6 +65,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         const val STRIDE = VrMeshBuilder.STRIDE_FLOATS * 4
         const val WALK_SPEED = 1.7f
         const val EYE_Y = VrHallLayout.EYE_Y
+        const val GL_FRAMEBUFFER_SRGB_EXT = 0x8DB9
 
         const val SCENE_VS = """
             uniform mat4 uVP;
@@ -96,15 +97,20 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             uniform vec4 uTint;
             uniform float uEmissive;
             uniform float uUnlit;
+            uniform float uOutGamma;
             varying vec3 vWorld;
             varying vec3 vNormal;
             varying vec2 vUV;
             varying vec3 vColor;
+            vec3 enc(vec3 c) {
+                if (uOutGamma > 1.01) return pow(max(c, vec3(0.0)), vec3(uOutGamma));
+                return c;
+            }
             void main() {
                 vec4 t = texture2D(uTex, vUV);
                 vec4 base = vec4(t.rgb * vColor * uTint.rgb, t.a * uTint.a);
                 if (uUnlit > 0.5) {
-                    gl_FragColor = base;
+                    gl_FragColor = vec4(enc(base.rgb), base.a);
                     return;
                 }
                 vec3 n = normalize(vNormal);
@@ -121,7 +127,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 float dist = length(uEye - vWorld);
                 float fog = clamp(dist / 34.0, 0.0, 1.0);
                 col = mix(col, vec3(0.05, 0.035, 0.03), fog * fog * 0.8);
-                gl_FragColor = vec4(min(col, vec3(1.4)), base.a);
+                gl_FragColor = vec4(enc(min(col, vec3(1.4))), base.a);
             }
         """
 
@@ -291,6 +297,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var sceneProg = 0
     private var sVP = -1; private var sModel = -1; private var sTex = -1; private var sLights = -1
     private var sEye = -1; private var sTime = -1; private var sTint = -1; private var sEmissive = -1; private var sUnlit = -1
+    private var sGamma = -1
     private var sPos = -1; private var sNorm = -1; private var sUv = -1; private var sCol = -1
 
     private var retProg = 0
@@ -346,6 +353,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             sTint = GLES20.glGetUniformLocation(sceneProg, "uTint")
             sEmissive = GLES20.glGetUniformLocation(sceneProg, "uEmissive")
             sUnlit = GLES20.glGetUniformLocation(sceneProg, "uUnlit")
+            sGamma = GLES20.glGetUniformLocation(sceneProg, "uOutGamma")
             sPos = GLES20.glGetAttribLocation(sceneProg, "aPos")
             sNorm = GLES20.glGetAttribLocation(sceneProg, "aNormal")
             sUv = GLES20.glGetAttribLocation(sceneProg, "aUV")
@@ -405,6 +413,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             listener.onGlError(t.message ?: t.javaClass.simpleName)
         }
     }
+
+    /** ساخت منابع OpenGL روی نخ دلخواهی که زمینه‌اش فعال است (حالت OpenXR؛ بدون GLSurfaceView). */
+    fun initGl() { onSurfaceCreated(null, null) }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
         width = max(1, w); height = max(1, h)
@@ -528,7 +539,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
     private fun perform(p: VrPick) {
         if (p.kind == VrPick.KIND_WAYPOINT) {
-            startGlide(p.id)
+            if (xrActive) {
+                if (!blink.active) { pendingTeleport = p.id; blink.start() }
+            } else {
+                startGlide(p.id)
+            }
             return
         }
         when (p.id) {
@@ -569,6 +584,316 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val len = sqrt(bx * bx + by * by + bz * bz)
         if (len < 1e-6f) return null
         return floatArrayOf(ax, ay, az, bx / len, by / len, bz / len)
+    }
+
+    // ───────────────────────── حالت واقعی OpenXR (هدست مستقل، مثل Meta Quest) ─────────────────────────
+    //
+    // در این حالت نخ OpenGL را VrXrRunner می‌چرخاند. هر فریم: xrUpdate (حرکت، نشانه‌گیری، انتخاب)
+    // و سپس برای هر چشم xrDrawEye داخل FBO ای که لایهٔ بومی آماده کرده است.
+
+    /** چرخش پله‌ای با استیک راست (آرام‌تر برای بدن)؛ خاموش = چرخش نرم. */
+    @Volatile var xrSnapTurn = true
+
+    private var xrActive = false
+    private var xrYOff = EYE_Y
+    private var xrSrgb = false
+    private var srgbControl = false
+    private var outGamma = 1f
+    private val snap = VrSnapTurn()
+    private val blink = VrBlink()
+    private var pendingTeleport = -1
+    private var xrHeadYawLocal = 0f
+    private var xrGaze = true
+    private var xrFadeAlpha = 0f
+    private var lastHover = -1
+    private var pointerHand = VrXrFrame.RIGHT
+
+    private val rig = FloatArray(16)
+    private val eyeM = FloatArray(16)
+    private val worldM = FloatArray(16)
+    private val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+    private val eyePos = FloatArray(3)
+    private val headWorld = FloatArray(3)
+    private val headFwd = FloatArray(3)
+    private val handM = Array(2) { FloatArray(16) }
+    private val handOn = BooleanArray(2)
+    private val handHit = FloatArray(2)
+    private val handCode = IntArray(2) { -1 }
+    private val handPick = arrayOfNulls<VrPick>(2)
+    private val handTrig = BooleanArray(2)
+    private val handPrim = BooleanArray(2)
+    private val handSec = BooleanArray(2)
+
+    /** پس از ساخت نشست OpenXR صدا بزنید (روی نخ OpenGL). */
+    fun xrConfigure(floorLevel: Boolean, srgb: Boolean) {
+        xrActive = true
+        xrSrgb = srgb
+        // اگر فضای «کف» نداشتیم، ارتفاع چشم را خودمان اضافه می‌کنیم تا قد کاربر درست دیده شود
+        xrYOff = if (floorLevel) 0f else EYE_Y
+        val ext = GLES20.glGetString(GLES20.GL_EXTENSIONS) ?: ""
+        srgbControl = ext.contains("GL_EXT_sRGB_write_control")
+        // قالب sRGB: یا تبدیل خودکار را خاموش می‌کنیم، یا رنگ را از پیش «خطی» می‌کنیم تا ظاهر همان بماند
+        outGamma = if (srgb && !srgbControl) 2.2f else 1f
+        blink.cancel()
+        snap.reset()
+        dwell.reset()
+        pendingTeleport = -1
+        lastHover = -1
+        java.util.Arrays.fill(handTrig, false)
+        java.util.Arrays.fill(handPrim, false)
+        java.util.Arrays.fill(handSec, false)
+    }
+
+    fun xrEnd() {
+        xrActive = false
+        outGamma = 1f
+        srgbControl = false
+    }
+
+    private fun turnAboutHead(dYaw: Float, hx: Float, hz: Float) {
+        // دور سر می‌چرخیم نه دور مبدأ بدنه، تا کاربر جابه‌جا نشود
+        val before = VrXrMath.localToWorld(hx, hz, bodyYaw, posX, posZ)
+        bodyYaw += dYaw
+        val after = VrXrMath.localToWorld(hx, hz, bodyYaw, posX, posZ)
+        posX += before[0] - after[0]
+        posZ += before[1] - after[1]
+    }
+
+    private fun doTeleport(hx: Float, hz: Float) {
+        val w = VrHallLayout.waypoints.getOrNull(pendingTeleport)
+        pendingTeleport = -1
+        if (w == null) return
+        // رو به لوح می‌ایستیم (نگاه فیزیکی سر را هم حساب می‌کنیم) و سر دقیقاً روی نقطه می‌نشیند
+        bodyYaw = w.facingYaw - xrHeadYawLocal
+        val target = VrHallLayout.resolve(w.x, w.z)
+        val off = VrXrMath.localToWorld(hx, hz, bodyYaw, 0f, 0f)
+        posX = target[0] - off[0]
+        posZ = target[1] - off[1]
+    }
+
+    /** بروزرسانی منطق یک فریم OpenXR: حرکت، دسته‌ها، نشانه‌گیری و انتخاب. */
+    fun xrUpdate(dt: Float, dtMs: Long, f: FloatArray) {
+        uploadPending()
+
+        val ho = VrXrFrame.HEAD
+        val hx = f[ho]; val hz = f[ho + 2]
+        val hf = VrXrMath.forward(f[ho + 3], f[ho + 4], f[ho + 5], f[ho + 6])
+        xrHeadYawLocal = VrXrMath.yawOf(hf[0], hf[2])
+
+        fun hv(h: Int, k: Int): Float = f[VrXrFrame.HAND + h * VrXrFrame.HAND_STRIDE + k]
+
+        val busy = blink.active
+
+        // چرخش با استیک راست
+        if (!busy) {
+            val rawTurn = hv(VrXrFrame.RIGHT, VrXrFrame.H_STICK_X)
+            if (xrSnapTurn) {
+                val st = snap.update(rawTurn)
+                if (st != 0) turnAboutHead(st * (30f * PI.toFloat() / 180f), hx, hz)
+            } else {
+                val sx = VrXrMath.deadzone(rawTurn)
+                if (sx != 0f) turnAboutHead(sx * 1.9f * dt, hx, hz)
+            }
+        }
+
+        // راه رفتن با استیک چپ (نسبت به جهت نگاه سر)
+        if (!busy && freeWalk) {
+            var mx = VrXrMath.deadzone(hv(VrXrFrame.LEFT, VrXrFrame.H_STICK_X))
+            var my = VrXrMath.deadzone(hv(VrXrFrame.LEFT, VrXrFrame.H_STICK_Y))
+            val mag = sqrt(mx * mx + my * my)
+            if (mag > 1f) { mx /= mag; my /= mag }
+            if (mag > 0.05f) {
+                val d = VrHallLayout.moveDelta(bodyYaw + xrHeadYawLocal, mx, my, WALK_SPEED * dt)
+                val p = VrHallLayout.resolve(posX + d[0], posZ + d[1])
+                posX = p[0]; posZ = p[1]
+            }
+        }
+
+        // پرش راحت: جابه‌جایی در اوج تاریکی
+        if (blink.update(dt)) doTeleport(hx, hz)
+        xrFadeAlpha = blink.alpha
+
+        // ماتریس بدنهٔ مجازی (دنیا ← فضای هدست)
+        Matrix.setIdentityM(rig, 0)
+        Matrix.translateM(rig, 0, posX, xrYOff, posZ)
+        Matrix.rotateM(rig, 0, Math.toDegrees((-bodyYaw).toDouble()).toFloat(), 0f, 1f, 0f)
+
+        // سر در دنیا
+        VrXrMath.poseToMatrix(eyeM, f[ho], f[ho + 1], f[ho + 2], f[ho + 3], f[ho + 4], f[ho + 5], f[ho + 6])
+        Matrix.multiplyMM(worldM, 0, rig, 0, eyeM, 0)
+        headWorld[0] = worldM[12]; headWorld[1] = worldM[13]; headWorld[2] = worldM[14]
+        headFwd[0] = -worldM[8]; headFwd[1] = -worldM[9]; headFwd[2] = -worldM[10]
+
+        // دسته‌ها: پرتو و نشانه‌گیری
+        var anyHand = false
+        for (h in 0..1) {
+            val o = VrXrFrame.HAND + h * VrXrFrame.HAND_STRIDE
+            handOn[h] = f[o + VrXrFrame.H_VALID] > 0.5f
+            handPick[h] = null
+            handCode[h] = -1
+            handHit[h] = 5f
+            if (!handOn[h]) continue
+            anyHand = true
+            VrXrMath.poseToMatrix(
+                eyeM,
+                f[o + VrXrFrame.H_POS], f[o + VrXrFrame.H_POS + 1], f[o + VrXrFrame.H_POS + 2],
+                f[o + VrXrFrame.H_QUAT], f[o + VrXrFrame.H_QUAT + 1], f[o + VrXrFrame.H_QUAT + 2], f[o + VrXrFrame.H_QUAT + 3]
+            )
+            Matrix.multiplyMM(handM[h], 0, rig, 0, eyeM, 0)
+            if (!busy) {
+                val m = handM[h]
+                val pk = VrPicker.pick(m[12], m[13], m[14], -m[8], -m[9], -m[10]) { present(it) }
+                handPick[h] = pk
+                handCode[h] = pk?.code ?: -1
+                if (pk != null) handHit[h] = pk.t
+            }
+        }
+        if (!handOn[pointerHand] && handOn[1 - pointerHand]) pointerHand = 1 - pointerHand
+
+        // کلیدها: ماشه یا A/X = انتخاب؛ B/Y = بستن کارت ترجمه
+        for (h in 0..1) {
+            val trig = hv(h, VrXrFrame.H_TRIGGER)
+            val trigNow = if (handTrig[h]) trig > 0.4f else trig > 0.7f
+            val primNow = hv(h, VrXrFrame.H_PRIMARY) > 0.5f
+            val secNow = hv(h, VrXrFrame.H_SECONDARY) > 0.5f
+            val pressed = (trigNow && !handTrig[h]) || (primNow && !handPrim[h])
+            val closePressed = secNow && !handSec[h]
+            handTrig[h] = trigNow; handPrim[h] = primNow; handSec[h] = secNow
+            if (pressed && handOn[h]) {
+                pointerHand = h
+                val pk = handPick[h]
+                if (pk != null && !busy) {
+                    perform(pk)
+                    VrXrNative.nativeHaptic(h, 0.55f, 40)
+                }
+            }
+            if (closePressed && selectedSlot >= 0) {
+                selectedSlot = -1
+                listener.onSlotSelected(-1)
+            }
+        }
+
+        // بدون دستهٔ فعال (مثلاً فقط هدست): نگاه کن و صبر کن
+        xrGaze = !anyHand
+        if (!anyHand) {
+            val pk = if (busy) null else VrPicker.pick(
+                headWorld[0], headWorld[1], headWorld[2], headFwd[0], headFwd[1], headFwd[2]
+            ) { present(it) }
+            val code = pk?.code ?: -1
+            focusCode = code
+            if (dwell.update(code, dtMs) && pk != null) perform(pk)
+        } else {
+            dwell.reset()
+            focusCode = handCode[pointerHand]
+            if (focusCode != lastHover) {
+                if (focusCode >= 0) VrXrNative.nativeHaptic(pointerHand, 0.12f, 15)
+                lastHover = focusCode
+            }
+        }
+    }
+
+    /** رسم یک چشم داخل FBO ای که هم‌اکنون بسته شده است. */
+    fun xrDrawEye(eye: Int, f: FloatArray) {
+        val o = VrXrFrame.EYE + eye * VrXrFrame.EYE_STRIDE
+        VrXrMath.poseToMatrix(eyeM, f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + 6])
+        Matrix.multiplyMM(worldM, 0, rig, 0, eyeM, 0)
+        if (!Matrix.invertM(view, 0, worldM, 0)) return
+        eyePos[0] = worldM[12]; eyePos[1] = worldM[13]; eyePos[2] = worldM[14]
+        val fr = VrXrMath.frustum(f[o + 7], f[o + 8], f[o + 9], f[o + 10], 0.05f)
+        Matrix.frustumM(proj, 0, fr[0], fr[1], fr[2], fr[3], 0.05f, 60f)
+
+        // بافت sRGB: اگر افزونه باشد تبدیل خودکار را خاموش می‌کنیم؛ رنگ‌های صحنه از قبل برای نمایش آماده‌اند
+        if (xrSrgb && srgbControl) GLES20.glDisable(GL_FRAMEBUFFER_SRGB_EXT)
+        GLES20.glClearColor(0.04f, 0.03f, 0.03f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        val t = (SystemClock.uptimeMillis() % 1_000_000L) / 1000f
+        drawWorld(t, eyePos, 0f)
+    }
+
+    /** پرتوی دسته‌ها، نقطهٔ برخورد، نشانگر نگاه (بدون دسته) و تاریکیِ لحظهٔ پرش. */
+    private fun drawXrOverlay(t: Float, e: FloatArray) {
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        val rx = view[0]; val ry = view[4]; val rz = view[8]   // راستِ دوربین
+        val ux = view[1]; val uy = view[5]; val uz = view[9]   // بالای دوربین
+
+        // ───── پرتو + نقطهٔ نشان دادن دسته (برنامهٔ صحنه فعال است) ─────
+        bindSceneVbo(quadVbo)
+        for (h in 0..1) {
+            if (!handOn[h]) continue
+            val m = handM[h]
+            val len = handHit[h]
+            val ox = m[12]; val oy = m[13]; val oz = m[14]
+            val dx = -m[8]; val dy = -m[9]; val dz = -m[10]
+            val mx = ox + dx * len * 0.5f; val my = oy + dy * len * 0.5f; val mz = oz + dz * len * 0.5f
+            // پهنای پرتو رو به چشم: dir × (eye − mid)
+            val tx = e[0] - mx; val ty = e[1] - my; val tz = e[2] - mz
+            var wx = dy * tz - dz * ty; var wy = dz * tx - dx * tz; var wz = dx * ty - dy * tx
+            val wl = sqrt(wx * wx + wy * wy + wz * wz)
+            if (wl > 1e-4f) {
+                val k = 0.005f / wl
+                wx *= k; wy *= k; wz *= k
+                val hit = handCode[h] >= 0
+                val a = if (hit) 0.9f else if (h == pointerHand) 0.55f else 0.3f
+                bindTexture(whiteTex)
+                setLook(1f, if (hit) 0.82f else 0.92f, if (hit) 0.3f else 0.8f, a, 0f, true)
+                setModel(wx, wy, wz, dx * len, dy * len, dz * len, dx, dy, dz, mx, my, mz)
+                drawUnitQuad()
+            }
+            // نقطهٔ نورانی روی خود دسته
+            bindTexture(glowTex)
+            setLook(1f, 0.85f, 0.5f, 0.75f, 0f, true)
+            val s = 0.07f
+            setModel(rx * s, ry * s, rz * s, ux * s, uy * s, uz * s, 0f, 0f, 1f, ox, oy, oz)
+            drawUnitQuad()
+        }
+
+        // ───── نقطهٔ برخورد و نشانگر نگاه (برنامهٔ نشانگر) ─────
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glUseProgram(retProg)
+        GLES20.glUniformMatrix4fv(rVP, 1, false, vp, 0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quadVbo)
+        attrib(rPos, 3, 0, STRIDE)
+        attrib(rUv, 2, 24, STRIDE)
+        for (h in 0..1) {
+            if (!handOn[h] || handCode[h] < 0) continue
+            val m = handM[h]
+            val len = handHit[h]
+            val px = m[12] - m[8] * len; val py = m[13] - m[9] * len; val pz = m[14] - m[10] * len
+            val s = (0.03f * len).coerceIn(0.05f, 0.22f)
+            drawReticleAt(px, py, pz, s, rx, ry, rz, ux, uy, uz, 0f, 0.95f)
+        }
+        if (xrGaze) {
+            val px = headWorld[0] + headFwd[0] * 2f
+            val py = headWorld[1] + headFwd[1] * 2f
+            val pz = headWorld[2] + headFwd[2] * 2f
+            drawReticleAt(px, py, pz, 0.2f, rx, ry, rz, ux, uy, uz, dwell.progress, if (focusCode >= 0) 0.95f else 0.55f)
+        }
+
+        // ───── تاریکیِ لحظهٔ پرش (روی کل صفحه) ─────
+        if (xrFadeAlpha > 0.01f) {
+            GLES20.glUseProgram(sceneProg)
+            GLES20.glUniformMatrix4fv(sVP, 1, false, identity, 0)
+            bindSceneVbo(quadVbo)
+            bindTexture(whiteTex)
+            setLook(0f, 0f, 0f, xrFadeAlpha, 0f, true)
+            setModel(2f, 0f, 0f, 0f, 2f, 0f, 0f, 0f, 1f, 0f, 0f, 0f)
+            drawUnitQuad()
+        }
+    }
+
+    private fun drawReticleAt(
+        px: Float, py: Float, pz: Float, size: Float,
+        rx: Float, ry: Float, rz: Float, ux: Float, uy: Float, uz: Float,
+        progress: Float, alpha: Float
+    ) {
+        model[0] = rx * size; model[1] = ry * size; model[2] = rz * size; model[3] = 0f
+        model[4] = ux * size; model[5] = uy * size; model[6] = uz * size; model[7] = 0f
+        model[8] = 0f; model[9] = 0f; model[10] = 1f; model[11] = 0f
+        model[12] = px; model[13] = py; model[14] = pz; model[15] = 1f
+        GLES20.glUniformMatrix4fv(rModel, 1, false, model, 0)
+        GLES20.glUniform1f(rProgress, progress)
+        GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, alpha)
+        drawUnitQuad()
     }
 
     // ───────────────────────── رسم ─────────────────────────
@@ -686,6 +1011,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glUniformMatrix4fv(sVP, 1, false, vp, 0)
         GLES20.glUniform3f(sEye, e[0], e[1], e[2])
         GLES20.glUniform1f(sTime, t)
+        GLES20.glUniform1f(sGamma, outGamma)
         GLES20.glUniform3fv(sLights, 8, lightArr, 0)
         GLES20.glUniform1i(sTex, 0)
 
@@ -781,24 +1107,29 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             drawUnitQuad()
         }
 
-        // نشانگر نگاه (در فضای چشم، روی عمق ثابت ۲ متر)
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glUseProgram(retProg)
-        GLES20.glUniformMatrix4fv(rVP, 1, false, proj, 0)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quadVbo)
-        attrib(rPos, 3, 0, STRIDE)
-        attrib(rUv, 2, 24, STRIDE)
-        val s = if (vrMode) 0.2f else 0.1f
-        model[0] = s; model[1] = 0f; model[2] = 0f; model[3] = 0f
-        model[4] = 0f; model[5] = s; model[6] = 0f; model[7] = 0f
-        model[8] = 0f; model[9] = 0f; model[10] = 1f; model[11] = 0f
-        model[12] = -eyeOffset; model[13] = 0f; model[14] = -2f; model[15] = 1f
-        GLES20.glUniformMatrix4fv(rModel, 1, false, model, 0)
-        val over = focusCode >= 0
-        GLES20.glUniform1f(rProgress, if (vrMode) dwell.progress else 0f)
-        GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, if (over) 0.95f else 0.55f)
-        drawUnitQuad()
+        if (xrActive) {
+            drawXrOverlay(t, e)
+        } else {
+            // نشانگر نگاه (در فضای چشم، روی عمق ثابت ۲ متر)
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glUseProgram(retProg)
+            GLES20.glUniformMatrix4fv(rVP, 1, false, proj, 0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quadVbo)
+            attrib(rPos, 3, 0, STRIDE)
+            attrib(rUv, 2, 24, STRIDE)
+            val s = if (vrMode) 0.2f else 0.1f
+            model[0] = s; model[1] = 0f; model[2] = 0f; model[3] = 0f
+            model[4] = 0f; model[5] = s; model[6] = 0f; model[7] = 0f
+            model[8] = 0f; model[9] = 0f; model[10] = 1f; model[11] = 0f
+            model[12] = -eyeOffset; model[13] = 0f; model[14] = -2f; model[15] = 1f
+            GLES20.glUniformMatrix4fv(rModel, 1, false, model, 0)
+            val over = focusCode >= 0
+            GLES20.glUniform1f(rProgress, if (vrMode) dwell.progress else 0f)
+            GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, if (over) 0.95f else 0.55f)
+            drawUnitQuad()
+
+        }
 
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)

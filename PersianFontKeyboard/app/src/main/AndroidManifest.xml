@@ -40,6 +40,8 @@
     <!-- تالار VR: حسگر چرخش برای ردیابی سر در حالت عینک (اختیاری) -->
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+    <!-- تالار VR واقعی (OpenXR): روی Meta Quest و هدست‌های مشابه؛ اختیاری تا گوشی‌ها هم نصب کنند -->
+    <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="false" />
 
     <!-- برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -73,6 +75,14 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- OpenXR: دیدن سرویس‌های زمان‌اجرا (Runtime) روی دستگاه (لازم برای بارگذار OpenXR) -->
+        <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRRuntimeService" />
+        </intent>
+        <intent>
+            <action android:name="org.khronos.openxr.OpenXRApiLayerService" />
+        </intent>
     </queries>
 
     <application
@@ -87,6 +97,9 @@
         android:localeConfig="@xml/locales_config"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.PersianFontKeyboard">
+
+        <!-- هدست‌های Meta Quest: برنامه از همهٔ مدل‌ها پشتیبانی می‌کند -->
+        <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
 
         <activity
             android:name=".MainActivity"
@@ -349,6 +362,22 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|uiMode"
             android:resizeableActivity="true" />
+
+        <!-- تالار واقعی OpenXR: دستهٔ com.oculus.intent.category.VR باعث می‌شود Quest آن را تمام‌غوطه‌ور باز کند
+             (از صفحهٔ «تالار VR» با startActivity باز می‌شود؛ آیکن جدا در لانچر گوشی نمی‌سازد) -->
+        <activity
+            android:name=".dictionary.vr.VrXrActivity"
+            android:exported="true"
+            android:label="@string/label_vr_xr_activity"
+            android:screenOrientation="landscape"
+            android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode"
+            android:resizeableActivity="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".dictionary.WordDetailActivity"

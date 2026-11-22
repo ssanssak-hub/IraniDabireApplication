@@ -115,6 +115,7 @@ android {
         viewBinding = true
         buildConfig = true   // ✅ فعال‌سازی BuildConfig برای دسترسی به BUILD_NUMBER
         compose = true       // صفحه‌های کتابخانهٔ PDF با Compose ساخته می‌شوند
+        prefab = true        // بارگذار OpenXR (تالار VR واقعی) به‌صورت بستهٔ بومی Prefab می‌آید
     }
 }
 
@@ -232,6 +233,12 @@ dependencies {
     implementation 'com.google.mlkit:text-recognition:16.0.1'
     // تشخیص دست‌خط (فارسی/انگلیسی/عربی) در «سامانه قلم نوری»؛ مدل هر زبان بار اول دانلود می‌شود
     implementation 'com.google.mlkit:digital-ink-recognition:18.1.0'
+
+    // ───────── تالار VR واقعی (OpenXR): بارگذار رسمی Khronos برای اندروید؛ روی Meta Quest نشست غوطه‌ور می‌سازد ─────────
+    implementation 'org.khronos.openxr:openxr_loader_for_android:1.0.34'
+
+    // استعلام نسخهٔ جدید از خود گوگل‌پلی (فقط وقتی برنامه از گوگل‌پلی نصب شده)؛ چیزی دانلود یا نصب نمی‌کند
+    implementation 'com.google.android.play:app-update:2.1.0'
 
     testImplementation 'junit:junit:4.13.2'
 }

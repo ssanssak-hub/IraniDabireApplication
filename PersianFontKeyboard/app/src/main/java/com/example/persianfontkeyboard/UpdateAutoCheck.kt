@@ -140,7 +140,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
     override fun doWork(): Result {
         val c = applicationContext
         if (!UpdateAutoCheck.isEnabled(c)) return Result.success()
-        val r = UpdateChecker.checkBlocking()
+        val r = UpdateChecker.checkBlocking(c)
         if (r is UpdateChecker.CheckResult.UpdateAvailable) UpdateAutoCheck.notifyUpdate(c, r)
         // در خطا (مثلاً اینترنت ناپایدار) دوره‌ی بعدی دوباره تلاش می‌کند
         return Result.success()

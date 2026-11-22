@@ -880,8 +880,12 @@ object MenuActionsHelper {
         )
 
         shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), TehranTime.faDigits(AppInfo.fullVersion)))
-        shell.body.addView(infoRow(activity, AppLang.t("نسخه جدید", "New version"), TehranTime.faDigits(info.latestVersion)))
-        addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
+        shell.body.addView(infoRow(
+            activity,
+            if (info.fromStore) AppLang.t("شمارهٔ ساخت جدید", "New build number") else AppLang.t("نسخه جدید", "New version"),
+            TehranTime.faDigits(info.latestVersion)
+        ))
+        if (!info.fromStore) addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         if (info.fileSize > 0) {
             shell.body.addView(infoRow(activity, AppLang.t("حجم فایل", "File size"), UpdateChecker.formatFileSize(info.fileSize)))
         }
@@ -907,14 +911,16 @@ object MenuActionsHelper {
             secondaryLabel = AppLang.t("بعداً", "Later"),
             onSecondary = { shell.dialog.dismiss() }
         ))
-        shell.body.addView(buttonRow(
-            activity,
-            primaryLabel = AppLang.t("مشاهده تغییرات", "View changes"),
-            onPrimary = {
-                shell.dialog.dismiss()
-                ChangelogHelper.show(activity, "v${info.latestVersion}")
-            }
-        ))
+        if (!info.fromStore) {
+            shell.body.addView(buttonRow(
+                activity,
+                primaryLabel = AppLang.t("مشاهده تغییرات", "View changes"),
+                onPrimary = {
+                    shell.dialog.dismiss()
+                    ChangelogHelper.show(activity, "v${info.latestVersion}")
+                }
+            ))
+        }
 
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }

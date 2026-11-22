@@ -87,6 +87,19 @@ class VrLobbyActivity : ScanBaseActivity() {
             isChecked = VrPrefs.freeWalk(this@VrLobbyActivity)
             setOnCheckedChangeListener { _, on -> VrPrefs.setFreeWalk(this@VrLobbyActivity, on) }
         }, lp(6))
+        // تنظیم‌های حالت واقعی OpenXR (فقط روی هدست‌ها)
+        if (VrDevice.supportsOpenXr(this)) {
+            vr.addView(CheckBox(this).apply {
+                text = AppLang.t(
+                    "حالت واقعی (OpenXR): چرخش پله‌ای ۳۰ درجه با استیک راست (خاموش = چرخش نرم؛ برای بیشتر افراد پله‌ای راحت‌تر است)",
+                    "Real mode (OpenXR): 30° snap turning with the right stick (off = smooth turning; snap is more comfortable for most people)"
+                )
+                textSize = 12.5f
+                setTextColor(textColor())
+                isChecked = VrPrefs.xrSnapTurn(this@VrLobbyActivity)
+                setOnCheckedChangeListener { _, on -> VrPrefs.setXrSnapTurn(this@VrLobbyActivity, on) }
+            }, lp(6))
+        }
         content.addView(vr, lp(8))
 
         // کتیبه‌های من
@@ -110,7 +123,7 @@ class VrLobbyActivity : ScanBaseActivity() {
         content.addView(dev, lp(8))
 
         content.addView(button(AppLang.t("🚪 ورود به تالار", "🚪 Enter the hall")) {
-            startActivity(Intent(this, VrHallActivity::class.java))
+            startActivity(VrDevice.hallIntent(this))
         }, lp(12))
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -145,8 +158,12 @@ class VrLobbyActivity : ScanBaseActivity() {
 
     private fun refresh() {
         scriptBtn.text = AppLang.t("دبیرهٔ تالار: ", "Hall script: ") + VrPrefs.script(this).title
-        modeBtn.text = AppLang.t("نمایش: ", "View: ") +
-            if (VrPrefs.stereo(this)) AppLang.t("حالت عینک (دو چشمی)", "Headset mode (stereo)") else AppLang.t("عادی (تمام‌صفحه)", "Normal (full screen)")
+        val xrOn = VrDevice.supportsOpenXr(this) && VrPrefs.immersive(this)
+        modeBtn.text = AppLang.t("نمایش: ", "View: ") + when {
+            xrOn -> AppLang.t("واقعی ۳بعدی (OpenXR)", "Real 3D (OpenXR)")
+            VrPrefs.stereo(this) -> AppLang.t("حالت عینک (دو چشمی)", "Headset mode (stereo)")
+            else -> AppLang.t("عادی (تمام‌صفحه)", "Normal (full screen)")
+        }
         val n = VrPrefs.mine(this).size
         mineLabel.text = AppLang.t("کتیبه‌های من روی دیوار: $n (از بخش AR یا دستی؛ حداکثر ۶ تا در هر ورود)", "My inscriptions on the wall: $n (from AR or added by hand; up to 6 per visit)")
 
@@ -159,10 +176,10 @@ class VrLobbyActivity : ScanBaseActivity() {
         val sb = StringBuilder()
         sb.append(AppLang.t("حسگر چرخش سر: ", "Head rotation sensor: ")).append(if (gyro) "✓" else "✗").append("\n")
         sb.append(AppLang.t("دستهٔ بازی: ", "Gamepad: ")).append(if (pad) AppLang.t("وصل است ✓", "connected ✓") else AppLang.t("وصل نیست", "not connected")).append("\n\n")
-        if (VrDevice.isStandaloneHeadset()) {
+        if (VrDevice.supportsOpenXr(this)) {
             sb.append(AppLang.t(
-                "روی هدست مستقل (مثل Meta Quest) برنامه در پنجرهٔ ۲بعدی اجرا می‌شود: «نمایش عادی» را بگذارید؛ با اشاره‌گر دسته بچرخید، دایره‌های کف را برای رفتن و کتیبه‌ها را برای ترجمه بزنید.",
-                "On a standalone headset (like Meta Quest) the app runs in a 2D window: use “Normal” view; point with the controller to look around, then click the floor circles to go and the inscriptions to translate."
+                "هدست شناسایی شد (مثل Meta Quest). با «واقعی ۳بعدی (OpenXR)» کاملاً غوطه‌ور وارد تالار می‌شوید و با دو چشم و ردیابی کامل سر و بدن می‌بینید. استیک چپ = راه رفتن، استیک راست = چرخش، ماشه یا A/X = انتخاب لوح یا رفتن به دایرهٔ کف، B/Y = بستن کارت ترجمه. اگر دسته‌ای نبود، نگاه کنید و صبر کنید. اگر OpenXR راه نیفتد، خودکار تالار عادی (پنجرهٔ ۲بعدی) باز می‌شود.",
+                "Headset detected (like Meta Quest). “Real 3D (OpenXR)” puts you fully inside the hall with true stereo and full head tracking. Left stick = walk, right stick = turn, trigger or A/X = select a plaque or jump to a floor circle, B/Y = close the translation card. Without controllers, look and wait. If OpenXR can't start, the normal hall (2D window) opens automatically."
             ))
         } else {
             sb.append(AppLang.t(
@@ -188,14 +205,23 @@ class VrLobbyActivity : ScanBaseActivity() {
     }
 
     private fun chooseMode() {
-        val items = arrayOf(
-            AppLang.t("عادی (تمام‌صفحه؛ گوشی و پنجرهٔ ۲بعدی هدست)", "Normal (full screen; phone and headset 2D window)"),
-            AppLang.t("حالت عینک (دو چشمی؛ گوشی در عینک)", "Headset mode (stereo; phone in a viewer)")
-        )
+        // کد حالت‌ها: ۰ عادی، ۱ عینک گوشی‌محور (Cardboard)، ۲ واقعی OpenXR (فقط هدست‌ها)
+        val xr = VrDevice.supportsOpenXr(this)
+        val modes = if (xr) listOf(2, 0, 1) else listOf(0, 1)
+        val label = { m: Int ->
+            when (m) {
+                2 -> AppLang.t("واقعی ۳بعدی (OpenXR؛ هدست Meta Quest) — پیشنهادی", "Real 3D (OpenXR; Meta Quest headset) — recommended")
+                0 -> AppLang.t("عادی (تمام‌صفحه؛ گوشی و پنجرهٔ ۲بعدی هدست)", "Normal (full screen; phone and headset 2D window)")
+                else -> AppLang.t("حالت عینک (دو چشمی؛ گوشی در عینک)", "Headset mode (stereo; phone in a viewer)")
+            }
+        }
+        val cur = if (xr && VrPrefs.immersive(this)) 2 else if (VrPrefs.stereo(this)) 1 else 0
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("نوع نمایش", "View type"))
-            .setSingleChoiceItems(items, if (VrPrefs.stereo(this)) 1 else 0) { d, i ->
-                VrPrefs.setStereo(this, i == 1)
+            .setSingleChoiceItems(modes.map(label).toTypedArray(), modes.indexOf(cur)) { d, i ->
+                val m = modes[i]
+                VrPrefs.setImmersive(this, m == 2)
+                if (m != 2) VrPrefs.setStereo(this, m == 1)
                 d.dismiss()
                 refresh()
             }

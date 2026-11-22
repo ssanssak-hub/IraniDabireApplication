@@ -6,6 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.work.WorkManager
+import com.google.android.gms.tasks.Tasks
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.UpdateAvailability
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
@@ -15,7 +19,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * استعلام نسخهٔ جدید از GitHub Releases.
+ * استعلام نسخهٔ جدید بر اساس «منبع نصب» برنامه:
+ *  • نصب از گوگل‌پلی  ← از خود گوگل‌پلی (Play In-App Updates API) پرسیده می‌شود؛ هیچ تماسی با GitHub نیست.
+ *  • نصب از کافه‌بازار، مایکت یا دستی (APK، مرورگر، adb، …) ← شمارهٔ نسخه از GitHub Releases پرسیده می‌شود
+ *    (فروشگاه‌ها فقط «پیوند نصب مستقیم» را ممنوع می‌کنند، نه پرسیدن نسخه). برای نصب‌های فروشگاهی، دکمهٔ
+ *    بروزرسانی در دیالوگ فقط به صفحهٔ برنامه در همان فروشگاه می‌رود (StoreLinks).
  *
  * این کلاس فقط «می‌پرسد» که نسخهٔ تازه‌تری منتشر شده یا نه؛ هیچ فایلی دانلود یا نصب نمی‌کند
  * (دسترسی نصب برنامه‌ها به همین دلیل از برنامه حذف شده است).
@@ -39,7 +47,9 @@ object UpdateChecker {
             val releaseUrl: String,
             val fileSize: Long = 0L,
             val publishedAt: Long = 0L,
-            val installedAt: Long = 0L
+            val installedAt: Long = 0L,
+            /** true = اطلاعات از فروشگاه آمده (فقط شمارهٔ ساخت را داریم، نه یادداشت‌های GitHub). */
+            val fromStore: Boolean = false
         ) : CheckResult()
 
         data class UpToDate(
@@ -53,18 +63,46 @@ object UpdateChecker {
 
     // ====================== چک آپدیت ======================
     fun checkForUpdate(context: Context, callback: (CheckResult) -> Unit) {
+        val app = context.applicationContext
         Thread {
-            val result = checkBlocking()
+            val result = checkBlocking(app)
             Handler(Looper.getMainLooper()).post { callback(result) }
         }.start()
     }
 
-    /** نسخهٔ هم‌زمان (فقط روی نخ پس‌زمینه صدا بزنید)؛ استثنا نمی‌اندازد. */
-    fun checkBlocking(): CheckResult = try {
-        doCheck()
+    /** نسخهٔ هم‌زمان (فقط روی نخ پس‌زمینه صدا بزنید)؛ استثنا نمی‌اندازد. منبع نصب را خودش تشخیص می‌دهد. */
+    fun checkBlocking(context: Context): CheckResult = try {
+        when (StoreLinks.detect(context)) {
+            StoreLinks.Store.PLAY -> checkPlay(context)
+            else -> doCheck()
+        }
     } catch (e: Exception) {
         Log.e(TAG, "checkForUpdate failed", e)
         CheckResult.Error(AppLang.t("اتصال به سرور برقرار نشد. اینترنت خود را بررسی کنید.", "Couldn't connect to the server. Check your internet."))
+    }
+
+    /** گوگل‌پلی: «Play In-App Updates» فقط وضعیت را می‌گوید؛ چیزی دانلود یا نصب نمی‌کنیم. */
+    private fun checkPlay(context: Context): CheckResult {
+        val info = try {
+            Tasks.await(AppUpdateManagerFactory.create(context).appUpdateInfo, 10, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            Log.w(TAG, "Play update check failed", e)
+            return CheckResult.Error(AppLang.t(
+                "پرسش از گوگل‌پلی ممکن نشد. اینترنت و حساب گوگل‌پلی را بررسی کنید.",
+                "Couldn't ask Google Play. Check your internet and your Google Play account."
+            ))
+        }
+        val installedAt = BuildConfig.BUILD_TIME_MILLIS
+        return if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
+            CheckResult.UpdateAvailable(
+                latestVersion = info.availableVersionCode().toString(),
+                releaseUrl = StoreLinks.pageUrl(StoreLinks.Store.PLAY).orEmpty(),
+                installedAt = installedAt,
+                fromStore = true
+            )
+        } else {
+            CheckResult.UpToDate(installedAt = installedAt)
+        }
     }
 
     /** «2026-10-17T10:11:12Z» ← میلی‌ثانیه؛ در صورت خطا ۰. */

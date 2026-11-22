@@ -28,3 +28,10 @@ add_library(whisper_jni SHARED whisper_jni.cpp)
 target_link_libraries(whisper_jni PRIVATE whisper log)
 # سازگاری با دستگاه‌های دارای صفحهٔ ۱۶ کیلوبایتی (اندروید ۱۵+)
 target_link_options(whisper_jni PRIVATE -Wl,-z,max-page-size=16384)
+
+# ───────── تالار VR: لایهٔ بومی OpenXR (Meta Quest و هدست‌های OpenXR) ─────────
+# بارگذار OpenXR از بستهٔ Maven «org.khronos.openxr:openxr_loader_for_android» (Prefab) می‌آید.
+find_package(OpenXR REQUIRED CONFIG)
+add_library(vrxr SHARED vr_xr.cpp)
+target_link_libraries(vrxr PRIVATE OpenXR::openxr_loader log android EGL GLESv3)
+target_link_options(vrxr PRIVATE -Wl,-z,max-page-size=16384)

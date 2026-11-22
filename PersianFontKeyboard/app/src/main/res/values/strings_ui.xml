@@ -211,6 +211,7 @@
     <string name="label_ar_translate_activity">ترجمه با واقعیت افزوده</string>
     <string name="label_vr_lobby_activity">تالار کتیبه‌ها (VR)</string>
     <string name="label_vr_hall_activity">تالار کتیبه‌ها</string>
+    <string name="label_vr_xr_activity">تالار کتیبه‌ها (VR واقعی)</string>
     <string name="label_word_detail_activity">جزئیات واژه</string>
     <string name="label_word_comments_activity">نظرات واژه</string>
     <string name="label_comments_hub_activity">ارسال نظر برای واژگان</string>

@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import com.example.persianfontkeyboard.AncientScript
 import org.json.JSONArray
@@ -17,6 +18,8 @@ object VrPrefs {
     private const val K_FREE_WALK = "vr_free_walk"
     private const val K_CONTENT = "vr_content"
     private const val K_SEEN_HELP = "vr_seen_help"
+    private const val K_IMMERSIVE = "vr_immersive_xr"
+    private const val K_XR_SNAP = "vr_xr_snap_turn"
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -45,6 +48,17 @@ object VrPrefs {
     /** راه‌رفتن آزاد با جوی‌استیک / دسته؛ خاموش = فقط پرش‌های راحت با نقطه‌های کف. */
     fun freeWalk(c: Context): Boolean = p(c).getBoolean(K_FREE_WALK, true)
     fun setFreeWalk(c: Context, on: Boolean) { p(c).edit().putBoolean(K_FREE_WALK, on).apply() }
+
+    /**
+     * true = تالار واقعی OpenXR (غوطه‌ور کامل روی Meta Quest و هدست‌های OpenXR).
+     * پیش‌فرض: روشن روی هدست‌های مستقل، خاموش روی گوشی.
+     */
+    fun immersive(c: Context): Boolean = p(c).getBoolean(K_IMMERSIVE, VrDevice.supportsOpenXr(c))
+    fun setImmersive(c: Context, on: Boolean) { p(c).edit().putBoolean(K_IMMERSIVE, on).apply() }
+
+    /** چرخش پله‌ای (۳۰ درجه) با استیک راست در حالت OpenXR؛ خاموش = چرخش نرم. */
+    fun xrSnapTurn(c: Context): Boolean = p(c).getBoolean(K_XR_SNAP, true)
+    fun setXrSnapTurn(c: Context, on: Boolean) { p(c).edit().putBoolean(K_XR_SNAP, on).apply() }
 
     fun seenHelp(c: Context): Boolean = p(c).getBoolean(K_SEEN_HELP, false)
     fun setSeenHelp(c: Context) { p(c).edit().putBoolean(K_SEEN_HELP, true).apply() }
@@ -94,4 +108,22 @@ object VrDevice {
         return m.equals("Oculus", ignoreCase = true) || m.equals("Meta", ignoreCase = true) ||
             model.startsWith("Quest", ignoreCase = true)
     }
+
+    /**
+     * آیا این دستگاه هدست واقعی است که OpenXR دارد؟ (ردیابی سر = ویژگی سیستمی هدست‌ها)
+     * اگر نباشد هم می‌شود امتحان کرد؛ ولی ما گزینهٔ «واقعی» را فقط روی هدست‌ها پیشنهاد می‌دهیم.
+     */
+    fun supportsOpenXr(c: Context): Boolean {
+        if (isStandaloneHeadset()) return true
+        return try {
+            c.packageManager.hasSystemFeature("android.hardware.vr.headtracking")
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** مقصد «ورود به تالار»: روی هدست و با گزینهٔ واقعی، تالار OpenXR؛ وگرنه تالار عادی/عینک. */
+    fun hallIntent(c: Context): Intent =
+        if (VrPrefs.immersive(c) && supportsOpenXr(c)) Intent(c, VrXrActivity::class.java)
+        else Intent(c, VrHallActivity::class.java)
 }

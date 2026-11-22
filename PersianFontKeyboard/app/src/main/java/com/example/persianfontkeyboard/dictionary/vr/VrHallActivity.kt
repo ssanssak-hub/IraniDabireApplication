@@ -63,12 +63,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private lateinit var modeBtn: TextView
     private lateinit var exitBtn: TextView
 
-    private lateinit var script: AncientScript
+    private lateinit var content: VrHallContent
     private var stereo = false
-    private var glyphTf: Typeface = Typeface.DEFAULT
-    private var appTf: Typeface = Typeface.DEFAULT
-    private val specs = arrayOfNulls<VrPanelSpec>(VrHallLayout.TEXT_SLOTS)
-    private var transJob: Job? = null
 
     private lateinit var sensorMgr: SensorManager
     private var rotSensor: Sensor? = null
@@ -88,20 +84,14 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         goImmersive()
 
-        script = VrPrefs.script(this)
         stereo = VrPrefs.stereo(this)
-        glyphTf = AncientGlyphs.baseTypeface(this) ?: Typeface.DEFAULT
-        appTf = try {
-            FontManager.createTypeface(this, FontManager.getSelectedFontFile(this))
-        } catch (_: Throwable) {
-            Typeface.DEFAULT
-        }
 
         sensorMgr = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         rotSensor = sensorMgr.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
             ?: sensorMgr.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
 
         renderer = VrHallRenderer(this)
+        content = VrHallContent(this, renderer)
         renderer.setLensStrength(VrPrefs.lens(this))
         renderer.setIpdMeters(VrPrefs.ipdMm(this) / 1000f)
         renderer.setDwell(VrPrefs.dwellMs(this))
@@ -133,7 +123,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         setContentView(hud)
 
         applyMode(first = true)
-        loadContent()
+        content.load()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -244,69 +234,10 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    // ───────────────────────── محتوای لوح‌ها ─────────────────────────
-
-    private fun hasAncient(s: String): Boolean {
-        var i = 0
-        while (i < s.length) {
-            val cp = s.codePointAt(i)
-            if (AncientGlyphs.isAncient(cp)) return true
-            i += Character.charCount(cp)
-        }
-        return false
-    }
-
-    private fun panelText(spec: VrPanelSpec): Pair<CharSequence, Typeface> {
-        if (spec.scriptName.isBlank()) return spec.text to appTf
-        if (ScanPrefs.useAppFont(this)) {
-            val paint = Paint().apply { typeface = appTf }
-            val styled = AncientGlyphs.style(this, spec.text) { cp -> paint.hasGlyph(String(Character.toChars(cp))) }
-            return styled to appTf
-        }
-        return spec.text to glyphTf
-    }
-
-    private suspend fun buildSpecs(): List<VrPanelSpec> {
-        val out = ArrayList<VrPanelSpec>()
-        out.addAll(VrPrefs.mine(this).take(6))
-        val repo = DictionaryRepository.get(this)
-        try { repo.ensureSeeded() } catch (e: CancellationException) { throw e } catch (_: Throwable) {}
-        val words = try { repo.wordsForScript(script) } catch (e: CancellationException) { throw e } catch (_: Throwable) { emptyList() }
-        var cand = words.filter { it.term.isNotBlank() && it.term.length <= 18 && hasAncient(it.term) }
-        if (cand.size < 4) cand = words.filter { it.term.isNotBlank() && it.term.length <= 18 }
-        for (w in cand.distinctBy { it.term }.shuffled()) {
-            if (out.size >= VrHallLayout.TEXT_SLOTS) break
-            out.add(VrPanelSpec(w.term, script.name, w.farsi, w.english, w.phonetic))
-        }
-        return out
-    }
-
-    private fun loadContent() {
-        lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) { buildSpecs() }
-            withContext(Dispatchers.Default) {
-                for ((i, spec) in list.withIndex()) {
-                    specs[i] = spec
-                    val (txt, tf) = panelText(spec)
-                    renderer.setPanelBitmap(i, VrPainter.panel(txt, tf, i + 1, list.size, spec.mine))
-                }
-                renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf))
-                renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf))
-            }
-            if (list.isEmpty()) {
-                Toast.makeText(
-                    this@VrHallActivity,
-                    AppLang.t("برای این دبیره هنوز واژه‌ای نیست؛ در صفحهٔ تالار، کتیبهٔ دلخواه اضافه کنید.", "There are no words for this script yet; add your own inscription on the hall screen."),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
     // ───────────────────────── ترجمهٔ لوح انتخاب‌شده ─────────────────────────
 
     override fun onSlotSelected(slot: Int) {
-        runOnUiThread { showCard(slot) }
+        runOnUiThread { content.showCard(slot) }
     }
 
     override fun onExitRequested() {
@@ -317,46 +248,6 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         runOnUiThread {
             Toast.makeText(this, AppLang.t("نمایش سه‌بعدی روی این دستگاه راه نیفتاد: ", "3D view couldn't start on this device: ") + message, Toast.LENGTH_LONG).show()
             finish()
-        }
-    }
-
-    private fun showCard(slot: Int) {
-        transJob?.cancel()
-        if (slot < 0) { renderer.setCardBitmap(-1, null); return }
-        val spec = specs.getOrNull(slot) ?: return
-        transJob = lifecycleScope.launch {
-            val (txt, tf) = panelText(spec)
-            val loading = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, "", "", "", appTf, 1) }
-            renderer.setCardBitmap(slot, loading)
-
-            val sc = AncientScript.values().firstOrNull { it.name == spec.scriptName }
-            val src = ScanPrefs.source(this@VrHallActivity, ScanFeature.VR_HALL)
-            val tokens = spec.text.split(Regex("\\s+")).filter { it.isNotBlank() }.map { SmartTranslateEngine.TokenInput(it) }
-            val langId = sc?.let { DictionaryRepository.get(this@VrHallActivity).languageIdFor(it) }.orEmpty()
-            val oc = try {
-                SmartTranslateEngine.translate(this@VrHallActivity, tokens, sc, langId, src, src.ai, sc?.title.orEmpty())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            }
-
-            val gloss = oc?.words?.firstOrNull { it.fa.isNotBlank() || it.en.isNotBlank() }
-            val faText = if (oc != null && oc.found) oc.translation else spec.fa
-            val enText = gloss?.en?.takeIf { it.isNotBlank() } ?: spec.en
-            val phon = gloss?.phonetic?.takeIf { it.isNotBlank() } ?: spec.phonetic
-            val primary = if (AppLang.isEnglish) enText.ifBlank { faText } else faText.ifBlank { enText }
-            val other = if (AppLang.isEnglish) faText else enText
-            val secondary = listOf(if (phon.isBlank()) "" else "[$phon]", if (other == primary) "" else other)
-                .filter { it.isNotBlank() }.joinToString("    ")
-            val origin = when {
-                oc != null && oc.found -> AppLang.t("منبع: ${oc.origin.fa}", "Source: ${oc.origin.fa}")
-                primary.isNotBlank() -> AppLang.t("منبع: فرهنگ واژگان", "Source: dictionary")
-                else -> ""
-            }
-            val state = if (primary.isBlank()) 2 else 0
-            val bmp = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, primary, secondary, origin, appTf, state) }
-            renderer.setCardBitmap(slot, bmp)
         }
     }
 
@@ -434,7 +325,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     override fun onDestroy() {
         super.onDestroy()
         ui.removeCallbacksAndMessages(null)
-        transJob?.cancel()
+        content.close()
         renderer.release()
     }
 }
