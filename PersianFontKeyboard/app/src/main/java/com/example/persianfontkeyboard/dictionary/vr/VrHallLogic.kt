@@ -5,6 +5,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * منطق خالص «تالار کتیبه‌ها» (بدون وابستگی به اندروید و OpenGL؛ قابل آزمون).
@@ -27,6 +28,16 @@ object VrHallLayout {
     const val SLOT_GRAND = 12
     const val SLOT_EXIT = 13
     const val SLOT_COUNT = 14
+
+    /** بلور تم (کره‌ای که با نگاه/لمس تم تالار را عوض می‌کند) روی یک پایه کنار ورودی. */
+    const val ORB_X = 2.9f
+    const val ORB_Y = 1.62f
+    const val ORB_Z = 8.6f
+    const val ORB_RADIUS = 0.42f
+
+    /** چلچراغ حلقه‌ای وسط تالار. */
+    const val CHANDELIER_Y = 4.55f
+    const val CHANDELIER_R = 1.25f
 
     const val WAYPOINT_DISTANCE = 3.4f
     const val WAYPOINT_RADIUS = 0.6f
@@ -76,6 +87,11 @@ object VrHallLayout {
         out
     }
 
+    /** پایه‌های دو سوی ورودی (x, z): راست = بلور تم، چپ = کاسهٔ آتش. */
+    val pedestals: List<FloatArray> by lazy {
+        listOf(floatArrayOf(ORB_X, ORB_Z), floatArrayOf(-ORB_X, ORB_Z))
+    }
+
     /** ستون‌ها: (x, z). */
     val columns: List<FloatArray> by lazy {
         val zs = floatArrayOf(-12.6f, -8.4f, -4.2f, 0f, 4.2f, 8.4f, 12.6f)
@@ -93,6 +109,7 @@ object VrHallLayout {
         for (c in columns) out.add(floatArrayOf(c[0], c[1], COLUMN_RADIUS))
         out.add(floatArrayOf(-3.8f, -13.2f, 0.45f))
         out.add(floatArrayOf(3.8f, -13.2f, 0.45f))
+        for (p in pedestals) out.add(floatArrayOf(p[0], p[1], 0.4f))
         out
     }
 
@@ -142,12 +159,19 @@ object VrHallLayout {
 
 /** نتیجهٔ نشانه‌گیری: نوع (لوح یا نقطهٔ کف)، شمارهٔ آن و فاصله روی پرتو. */
 class VrPick(val kind: Int, val id: Int, val t: Float) {
-    /** شناسهٔ یکتا برای ماشین توقف نگاه (لوح: ۰..۱۳؛ نقطه: ۱۰۰+شماره). */
-    val code: Int get() = if (kind == KIND_SLOT) id else 100 + id
+    /** شناسهٔ یکتا برای ماشین توقف نگاه (لوح: ۰..۱۳؛ نقطه: ۱۰۰+شماره؛ بلور تم: ۱۵۰؛ نقطهٔ دلخواه کف: ۲۰۰). */
+    val code: Int get() = when (kind) {
+        KIND_SLOT -> id
+        KIND_WAYPOINT -> 100 + id
+        else -> CODE_ORB
+    }
 
     companion object {
         const val KIND_SLOT = 1
         const val KIND_WAYPOINT = 2
+        const val KIND_ORB = 3
+        const val CODE_ORB = 150
+        const val CODE_FLOOR = 200
     }
 }
 
@@ -175,6 +199,51 @@ object VrPicker {
         val pz = oz + dz * t - w.z
         val r = VrHallLayout.WAYPOINT_RADIUS
         return if (px * px + pz * pz <= r * r) t else -1f
+    }
+
+    /** فاصلهٔ برخورد پرتو با بلور تم (کره)، یا −۱. */
+    fun hitOrb(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float {
+        val cx = VrHallLayout.ORB_X - ox
+        val cy = VrHallLayout.ORB_Y - oy
+        val cz = VrHallLayout.ORB_Z - oz
+        val tca = cx * dx + cy * dy + cz * dz
+        if (tca <= 0f) return -1f
+        val d2 = cx * cx + cy * cy + cz * cz - tca * tca
+        val r = VrHallLayout.ORB_RADIUS
+        if (d2 > r * r) return -1f
+        val t = tca - sqrt(r * r - d2)
+        return if (t > 0f) t else -1f
+    }
+
+    /** مثل [pick] ولی بلور تم را هم در نظر می‌گیرد. */
+    fun pickWithOrb(
+        ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float,
+        slotPresent: (Int) -> Boolean
+    ): VrPick? {
+        val best = pick(ox, oy, oz, dx, dy, dz, slotPresent)
+        val t = hitOrb(ox, oy, oz, dx, dy, dz)
+        return if (t > 0f && t < 12f && (best == null || t < best.t)) VrPick(VrPick.KIND_ORB, 0, t) else best
+    }
+
+    /**
+     * نقطهٔ برخورد پرتو با کف (x, z) برای «رفتن با نگاه» در حالت عینک؛
+     * null اگر به افق نزدیک است، زیادی نزدیک/دور است یا بیرون تالار می‌افتد.
+     */
+    fun floorPoint(
+        ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float,
+        minDist: Float = 1.4f, maxDist: Float = 11f
+    ): FloatArray? {
+        if (dy >= -0.10f) return null
+        val t = -oy / dy
+        if (t <= 0f) return null
+        val x = ox + dx * t
+        val z = oz + dz * t
+        val hx = x - ox
+        val hz = z - oz
+        val hd = sqrt(hx * hx + hz * hz)
+        if (hd < minDist || hd > maxDist) return null
+        if (abs(x) > 7.3f || abs(z) > 13.2f) return null
+        return floatArrayOf(x, z)
     }
 
     /**

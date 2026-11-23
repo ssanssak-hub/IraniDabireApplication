@@ -28,14 +28,21 @@ class VrHallContent(
     private val renderer: VrHallRenderer
 ) {
     val script: AncientScript = VrPrefs.script(activity)
-    private val glyphTf: Typeface = AncientGlyphs.baseTypeface(activity) ?: Typeface.DEFAULT
+
+    /** فونت پیش‌فرض اپلیکیشن: واژه‌ها (روی لوح و بالای کارت) با این فونت کشیده می‌شوند. */
     private val appTf: Typeface = try {
         FontManager.createTypeface(activity, FontManager.getSelectedFontFile(activity))
     } catch (_: Throwable) {
         Typeface.DEFAULT
     }
+
+    /** فونت پیش‌فرض گوشی: ترجمه و متن‌های زیر واژه در کارت با این فونت کشیده می‌شوند. */
+    private val phoneTf: Typeface = Typeface.DEFAULT
+
     private val specs = arrayOfNulls<VrPanelSpec>(VrHallLayout.TEXT_SLOTS)
     private var transJob: Job? = null
+    private var theme: VrTheme = VrPrefs.theme(activity)
+    private var loaded = 0
 
     private fun hasAncient(s: String): Boolean {
         var i = 0
@@ -47,14 +54,15 @@ class VrHallContent(
         return false
     }
 
+    /**
+     * خود واژه همیشه با فونت پیش‌فرض اپلیکیشن کشیده می‌شود؛ فقط نشانه‌هایی که آن فونت ندارد
+     * (مثلاً حروف دبیرهٔ باستانی) با فونت دبیره پر می‌شوند تا مربع خالی دیده نشود.
+     */
     private fun panelText(spec: VrPanelSpec): Pair<CharSequence, Typeface> {
         if (spec.scriptName.isBlank()) return spec.text to appTf
-        if (ScanPrefs.useAppFont(activity)) {
-            val paint = Paint().apply { typeface = appTf }
-            val styled = AncientGlyphs.style(activity, spec.text) { cp -> paint.hasGlyph(String(Character.toChars(cp))) }
-            return styled to appTf
-        }
-        return spec.text to glyphTf
+        val paint = Paint().apply { typeface = appTf }
+        val styled = AncientGlyphs.style(activity, spec.text) { cp -> paint.hasGlyph(String(Character.toChars(cp))) }
+        return styled to appTf
     }
 
     private suspend fun buildSpecs(): List<VrPanelSpec> {
@@ -76,14 +84,16 @@ class VrHallContent(
     fun load() {
         activity.lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) { buildSpecs() }
+            loaded = list.size
             withContext(Dispatchers.Default) {
+                val th = theme
                 for ((i, spec) in list.withIndex()) {
                     specs[i] = spec
                     val (txt, tf) = panelText(spec)
-                    renderer.setPanelBitmap(i, VrPainter.panel(txt, tf, i + 1, list.size, spec.mine))
+                    renderer.setPanelBitmap(i, VrPainter.panel(txt, tf, i + 1, list.size, spec.mine, th))
                 }
-                renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf))
-                renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf))
+                renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf, th))
+                renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf, th))
             }
             if (list.isEmpty()) {
                 Toast.makeText(
@@ -95,6 +105,24 @@ class VrHallContent(
         }
     }
 
+    /** تم تالار عوض شد (مثلاً با بلور تم): همهٔ لوح‌ها را با رنگ‌های تم تازه دوباره می‌کشد. */
+    fun applyTheme(t: VrTheme) {
+        theme = t
+        showCard(-1)
+        activity.lifecycleScope.launch {
+            withContext(Dispatchers.Default) {
+                val total = loaded
+                for (i in 0 until total) {
+                    val spec = specs[i] ?: continue
+                    val (txt, tf) = panelText(spec)
+                    renderer.setPanelBitmap(i, VrPainter.panel(txt, tf, i + 1, total, spec.mine, t))
+                }
+                renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf, t))
+                renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf, t))
+            }
+        }
+    }
+
     /** ترجمهٔ لوح [slot] را (با همان موتور AR) حساب می‌کند و کارتش را زیر لوح می‌گذارد؛ −۱ = بستن کارت. */
     fun showCard(slot: Int) {
         transJob?.cancel()
@@ -102,7 +130,7 @@ class VrHallContent(
         val spec = specs.getOrNull(slot) ?: return
         transJob = activity.lifecycleScope.launch {
             val (txt, tf) = panelText(spec)
-            val loading = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, "", "", "", appTf, 1) }
+            val loading = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, "", "", "", phoneTf, 1, theme) }
             renderer.setCardBitmap(slot, loading)
 
             val sc = AncientScript.values().firstOrNull { it.name == spec.scriptName }
@@ -131,7 +159,7 @@ class VrHallContent(
                 else -> ""
             }
             val state = if (primary.isBlank()) 2 else 0
-            val bmp = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, primary, secondary, origin, appTf, state) }
+            val bmp = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, primary, secondary, origin, phoneTf, state, theme) }
             renderer.setCardBitmap(slot, bmp)
         }
     }

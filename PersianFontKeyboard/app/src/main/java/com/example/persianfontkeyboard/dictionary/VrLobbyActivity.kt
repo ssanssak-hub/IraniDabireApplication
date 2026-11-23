@@ -17,6 +17,7 @@ import com.example.persianfontkeyboard.dictionary.vr.VrDevice
 import com.example.persianfontkeyboard.dictionary.vr.VrHallActivity
 import com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec
 import com.example.persianfontkeyboard.dictionary.vr.VrPrefs
+import com.example.persianfontkeyboard.dictionary.vr.VrTheme
 import com.example.persianfontkeyboard.showStyled
 
 /**
@@ -30,6 +31,8 @@ class VrLobbyActivity : ScanBaseActivity() {
 
     private lateinit var scriptBtn: android.widget.Button
     private lateinit var modeBtn: android.widget.Button
+    private lateinit var themeBtn: android.widget.Button
+    private lateinit var themeDesc: android.widget.TextView
     private lateinit var mineLabel: android.widget.TextView
     private lateinit var deviceLabel: android.widget.TextView
 
@@ -64,8 +67,19 @@ class VrLobbyActivity : ScanBaseActivity() {
         set.addView(scriptBtn)
         modeBtn = button("", filled = false) { chooseMode() }
         set.addView(modeBtn, lp(6))
+        themeBtn = button("", filled = false) { chooseTheme() }
+        set.addView(themeBtn, lp(6))
+        themeDesc = label("", 12f, secondary = true)
+        set.addView(themeDesc, lp(2))
         set.addView(buildSourceButton { }, lp(6))
-        set.addView(buildFontToggle { }, lp(6))
+        set.addView(
+            label(
+                AppLang.t(
+                    "فونت‌ها: خود واژه با فونت پیش‌فرض اپلیکیشن و ترجمهٔ زیر آن با فونت پیش‌فرض گوشی نشان داده می‌شود.",
+                    "Fonts: the word itself uses the app's default font and the translation under it uses the phone's default font."
+                ), 12f, secondary = true
+            ), lp(6)
+        )
         content.addView(set, lp(8))
 
         // تنظیم‌های عینک
@@ -86,6 +100,29 @@ class VrLobbyActivity : ScanBaseActivity() {
             setTextColor(textColor())
             isChecked = VrPrefs.freeWalk(this@VrLobbyActivity)
             setOnCheckedChangeListener { _, on -> VrPrefs.setFreeWalk(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t(
+                "رفتن با نگاه به کف: به هر نقطهٔ کف نگاه کنید و ثابت بمانید تا به آنجا بروید (حالت عینک)",
+                "Gaze-to-walk: look at any floor spot and hold still to glide there (headset mode)"
+            )
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.gazeFloor(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setGazeFloor(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t(
+                "راه رفتن خودکار: لمس صفحه یا دکمهٔ دسته (وقتی به چیزی نگاه نمی‌کنید) = راه رفتن به سمت نگاه؛ دوباره لمس = ایستادن (حالت عینک)",
+                "Auto-walk: tap the screen or a gamepad button (when not looking at anything) = walk where you look; tap again = stop (headset mode)"
+            )
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.autoWalk(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setAutoWalk(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(slider(AppLang.t("سرعت راه رفتن (دهم متر بر ثانیه)", "Walking speed (tenths of m/s)"), 8, 40, VrPrefs.walkSpeedDm(this)) { v ->
+            VrPrefs.setWalkSpeedDm(this, v)
         }, lp(6))
         // تنظیم‌های حالت واقعی OpenXR (فقط روی هدست‌ها)
         if (VrDevice.supportsOpenXr(this)) {
@@ -164,6 +201,9 @@ class VrLobbyActivity : ScanBaseActivity() {
             VrPrefs.stereo(this) -> AppLang.t("حالت عینک (دو چشمی)", "Headset mode (stereo)")
             else -> AppLang.t("عادی (تمام‌صفحه)", "Normal (full screen)")
         }
+        val th = VrPrefs.theme(this)
+        themeBtn.text = AppLang.t("تم تالار: ", "Hall theme: ") + th.title
+        themeDesc.text = th.description
         val n = VrPrefs.mine(this).size
         mineLabel.text = AppLang.t("کتیبه‌های من روی دیوار: $n (از بخش AR یا دستی؛ حداکثر ۶ تا در هر ورود)", "My inscriptions on the wall: $n (from AR or added by hand; up to 6 per visit)")
 
@@ -183,8 +223,8 @@ class VrLobbyActivity : ScanBaseActivity() {
             ))
         } else {
             sb.append(AppLang.t(
-                "برای عینک گوشی‌محور: «حالت عینک» را بگذارید، گوشی را افقی در عینک بگذارید؛ با نگاه کردن و چند ثانیه صبر، انتخاب می‌شود. دکمهٔ صدا بالا/پایین = جلو/عقب. نگه‌داشتن صفحه = تنظیم دوبارهٔ جهت.",
-                "For a phone-based headset: choose “Headset mode” and put the phone in landscape in the viewer; looking and waiting selects. Volume up/down = forward/back. Press and hold the screen = recenter."
+                "برای عینک گوشی‌محور: «حالت عینک» را بگذارید، گوشی را افقی در عینک بگذارید؛ با نگاه کردن و چند ثانیه صبر، انتخاب می‌شود. راه رفتن: ۱) به هر نقطهٔ کف نگاه کنید و ثابت بمانید تا بروید؛ ۲) لمس صفحه (یا دکمهٔ دسته) وقتی به چیزی نگاه نمی‌کنید = راه رفتن خودکار به سمت نگاه، لمس دوباره = ایستادن؛ ۳) دکمهٔ صدا بالا/پایین = جلو/عقب. نگه‌داشتن صفحه = تنظیم دوبارهٔ جهت. به بلور کنار ورودی نگاه کنید تا تم تالار عوض شود.",
+                "For a phone-based headset: choose “Headset mode” and put the phone in landscape in the viewer; looking and waiting selects. To walk: 1) look at any floor spot and hold still to glide there; 2) tap the screen (or a gamepad button) while not looking at anything = auto-walk where you look, tap again = stop; 3) volume up/down = forward/back. Press and hold the screen = recenter. Look at the crystal by the entrance to change the hall theme."
             ))
         }
         deviceLabel.text = sb.toString()
@@ -197,6 +237,20 @@ class VrLobbyActivity : ScanBaseActivity() {
             .setTitle(AppLang.t("دبیرهٔ تالار", "Hall script"))
             .setSingleChoiceItems(all.map { it.title }.toTypedArray(), all.indexOf(cur)) { d, i ->
                 VrPrefs.setScript(this, all[i])
+                d.dismiss()
+                refresh()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun chooseTheme() {
+        val all = VrTheme.values()
+        val cur = VrPrefs.theme(this)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("تم تالار", "Hall theme"))
+            .setSingleChoiceItems(all.map { it.title + "\n" + it.description }.toTypedArray(), all.indexOf(cur)) { d, i ->
+                VrPrefs.setTheme(this, all[i])
                 d.dismiss()
                 refresh()
             }

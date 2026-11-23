@@ -17,15 +17,17 @@ import java.util.Random
 
 /**
  * نقاشی بافت‌های (تکسچر) تالار با Canvas: لوح‌های سنگی کتیبه، لوح بزرگ ورودی، تابلوی خروج و کارت ترجمه.
- * همهٔ بافت‌ها ۱۰۲۴×۵۱۲ هستند (توان دو، برای میپ‌مپ و کیفیت بهتر از دور).
+ * همهٔ بافت‌ها ۱۰۲۴×۵۱۲ هستند (توان دو، برای میپ‌مپ و کیفیت بهتر از دور). رنگ‌ها از [VrTheme] می‌آیند.
+ *
+ * فونت‌ها: خودِ واژهٔ کتیبه با فونت پیش‌فرض اپلیکیشن کشیده می‌شود (فونتی که از بیرون می‌آید)؛
+ * ترجمه و متن‌های زیر واژه در کارت با فونت پیش‌فرض گوشی ([Typeface.DEFAULT]).
  */
 object VrPainter {
 
     const val W = 1024
     const val H = 512
 
-    private const val INK = 0xFF2A1B10.toInt()
-    private const val GOLD = 0xFFC9A24B.toInt()
+    private fun argb(rgb: Int, a: Int = 0xFF): Int = (a shl 24) or (rgb and 0xFFFFFF)
 
     private fun layout(text: CharSequence, paint: TextPaint, width: Int, rtl: Boolean): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
@@ -66,9 +68,9 @@ object VrPainter {
 
     // ───────────────────────── لوح سنگی ─────────────────────────
 
-    private fun stoneSlab(c: Canvas, seed: Long, accent: Int) {
+    private fun stoneSlab(c: Canvas, seed: Long, accent: Int, theme: VrTheme) {
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), 0xFFB9A07A.toInt(), 0xFF8C744F.toInt(), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), argb(theme.slabTop), argb(theme.slabBottom), Shader.TileMode.CLAMP)
         }
         c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), bg)
         val rnd = Random(seed)
@@ -114,25 +116,26 @@ object VrPainter {
         for (p in listOf(34f to 34f, W - 34f to 34f, 34f to H - 34f, W - 34f to H - 34f)) c.drawCircle(p.first, p.second, 9f, rose)
     }
 
-    /** یک لوح کتیبه: متن (با دبیرهٔ انتخابی) حکاکی‌شده روی سنگ. */
+    /** یک لوح کتیبه: متن (با فونت پیش‌فرض اپلیکیشن) حکاکی‌شده روی سنگ. */
     fun panel(
-        text: CharSequence, tf: Typeface, number: Int, total: Int, mine: Boolean
+        text: CharSequence, tf: Typeface, number: Int, total: Int, mine: Boolean,
+        theme: VrTheme = VrTheme.CLASSIC
     ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.RGB_565)
         val c = Canvas(bmp)
-        stoneSlab(c, 1000L + number, if (mine) GOLD else 0x66402818)
+        stoneSlab(c, 1000L + number, if (mine) argb(theme.accent) else argb(theme.slabAccent, 0x66), theme)
 
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf }
         val width = W - 220
         val l = fit(text, paint, width, H - 190, 190f, 44f, rtl = false)
-        // حکاکی: برجستگی روشن زیر سایه
-        paint.color = 0x77FFFFFF
+        // حکاکی: برجستگی/سایه در کنار متن اصلی
+        paint.color = argb(theme.slabEmboss, 0x77)
         drawCentered(c, l, width, W / 2f + 3f, H / 2f - 6f + 3f)
-        paint.color = INK
+        paint.color = argb(theme.slabInk)
         drawCentered(c, l, width, W / 2f, H / 2f - 6f)
 
         val cap = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.DEFAULT_BOLD; textSize = 26f; color = 0x99402818.toInt(); textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD; textSize = 26f; color = argb(theme.slabInk, 0x99); textAlign = Paint.Align.CENTER
         }
         c.drawText(digits(number) + " / " + digits(total), W / 2f, H - 62f, cap)
         return bmp
@@ -140,35 +143,35 @@ object VrPainter {
 
     // ───────────────────────── لوح بزرگ ورودی ─────────────────────────
 
-    fun grand(scriptTitle: String, history: String, appTf: Typeface): Bitmap {
+    fun grand(scriptTitle: String, history: String, appTf: Typeface, theme: VrTheme = VrTheme.CLASSIC): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.RGB_565)
         val c = Canvas(bmp)
-        stoneSlab(c, 77L, GOLD)
+        stoneSlab(c, 77L, argb(theme.accent), theme)
         val rtl = AppLang.isPersian
         val width = W - 200
 
         val head = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; isFakeBoldText = true }
         val title = AppLang.t("تالار کتیبه‌ها — ", "Hall of inscriptions — ") + scriptTitle
         val hl = fit(title, head, width, 130, 58f, 30f, rtl)
-        head.color = 0x77FFFFFF; drawCentered(c, hl, width, W / 2f + 2f, 112f + 2f)
-        head.color = INK; drawCentered(c, hl, width, W / 2f, 112f)
+        head.color = argb(theme.slabEmboss, 0x77); drawCentered(c, hl, width, W / 2f + 2f, 112f + 2f)
+        head.color = argb(theme.slabInk); drawCentered(c, hl, width, W / 2f, 112f)
 
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD; strokeWidth = 4f }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(theme.accent); strokeWidth = 4f }
         c.drawLine(W * 0.28f, 188f, W * 0.72f, 188f, line)
-        c.drawCircle(W / 2f, 188f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD })
+        c.drawCircle(W / 2f, 188f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(theme.accent) })
 
-        val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = 0xFF3A2814.toInt() }
+        val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = argb(theme.slabInk, 0xE6) }
         val bl = fit(snippet(history), body, width, 190, 31f, 20f, rtl)
         drawCentered(c, bl, width, W / 2f, 300f)
 
-        val hint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = 0xFF5A3A18.toInt(); isFakeBoldText = true }
+        val hint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = argb(theme.slabInk); isFakeBoldText = true }
         val hh = fit(
             AppLang.t(
-                "به هر لوح نگاه کنید و کمی صبر کنید تا ترجمه‌اش بیاید؛ برای رفتن به کنار لوح، روی دایرهٔ کف نگاه کنید.",
-                "Look at any plaque and wait a moment for its translation; to walk beside one, look at the circle on the floor."
-            ), hint, width, 80, 26f, 18f, rtl
+                "به لوح نگاه کنید و صبر کنید تا ترجمه بیاید • به هر نقطهٔ کف نگاه کنید تا بروید • لمس صفحه/دکمه = راه رفتن خودکار • به بلور کنار ورودی نگاه کنید تا تالار عوض شود.",
+                "Look at a plaque and wait for its translation • look at any floor spot to walk there • tap the screen/button = auto-walk • look at the crystal by the entrance to change the hall."
+            ), hint, width, 96, 26f, 16f, rtl
         )
-        drawCentered(c, hh, width, W / 2f, 438f)
+        drawCentered(c, hh, width, W / 2f, 428f)
         return bmp
     }
 
@@ -182,19 +185,19 @@ object VrPainter {
 
     // ───────────────────────── تابلوی خروج ─────────────────────────
 
-    fun exitSign(appTf: Typeface): Bitmap {
+    fun exitSign(appTf: Typeface, theme: VrTheme = VrTheme.CLASSIC): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.RGB_565)
         val c = Canvas(bmp)
         val bg = Paint().apply {
-            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), 0xFF3A2416.toInt(), 0xFF22140B.toInt(), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), argb(theme.cardTop), argb(theme.cardBottom), Shader.TileMode.CLAMP)
         }
         c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), bg)
-        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 10f; color = GOLD }
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 10f; color = argb(theme.accent) }
         c.drawRoundRect(RectF(24f, 24f, W - 24f, H - 24f), 28f, 28f, edge)
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = 0xFFFFE9B0.toInt(); isFakeBoldText = true }
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = argb(theme.cardOriginal); isFakeBoldText = true }
         val l = fit(AppLang.t("خروج از تالار", "Leave the hall"), p, W - 200, 150, 110f, 40f, AppLang.isPersian)
         drawCentered(c, l, W - 200, W / 2f, H / 2f - 30f)
-        val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = 0xFFC9B58A.toInt(); textSize = 34f }
+        val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = argb(theme.cardSecondary); textSize = 34f }
         val sl = fit(AppLang.t("نگاه کنید و صبر کنید", "Look and wait"), sub, W - 200, 60, 34f, 22f, AppLang.isPersian)
         drawCentered(c, sl, W - 200, W / 2f, H - 120f)
         return bmp
@@ -203,33 +206,34 @@ object VrPainter {
     // ───────────────────────── کارت ترجمه ─────────────────────────
 
     /**
-     * کارت ترجمه زیر لوح. [original] متن لوح؛ [primary] ترجمهٔ اصلی؛ [secondary] خط کمکی (آوانگاری / انگلیسی)؛
-     * [origin] منبع ترجمه. [state]: ۰ = آماده، ۱ = در حال ترجمه، ۲ = پیدا نشد.
+     * کارت ترجمه زیر لوح. [original] واژهٔ لوح که با [originalTf] (فونت پیش‌فرض اپلیکیشن) کشیده می‌شود؛
+     * [primary] ترجمهٔ اصلی؛ [secondary] خط کمکی (آوانگاری / انگلیسی)؛ [origin] منبع ترجمه — هر سه
+     * با [translationTf] (فونت پیش‌فرض گوشی). [state]: ۰ = آماده، ۱ = در حال ترجمه، ۲ = پیدا نشد.
      */
     fun card(
         original: CharSequence, originalTf: Typeface, primary: String, secondary: String,
-        origin: String, appTf: Typeface, state: Int
+        origin: String, translationTf: Typeface, state: Int, theme: VrTheme = VrTheme.CLASSIC
     ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val rect = RectF(8f, 8f, W - 8f, H - 8f)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), 0xF2271B12.toInt(), 0xF2140D08.toInt(), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), argb(theme.cardTop, 0xF2), argb(theme.cardBottom, 0xF2), Shader.TileMode.CLAMP)
         }
         c.drawRoundRect(rect, 40f, 40f, bg)
-        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = GOLD }
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = argb(theme.accent) }
         c.drawRoundRect(rect, 40f, 40f, edge)
-        edge.strokeWidth = 2f; edge.color = 0x55C9A24B
+        edge.strokeWidth = 2f; edge.color = argb(theme.accent, 0x55)
         c.drawRoundRect(RectF(24f, 24f, W - 24f, H - 24f), 30f, 30f, edge)
 
         val rtl = AppLang.isPersian
         val width = W - 140
 
-        val op = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = originalTf; color = 0xFFFFE9B0.toInt() }
+        val op = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = originalTf; color = argb(theme.cardOriginal) }
         val ol = fit(original, op, width, 130, 84f, 34f, rtl = false)
         drawCentered(c, ol, width, W / 2f, 96f)
 
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88C9A24B.toInt(); strokeWidth = 3f }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(theme.accent, 0x88); strokeWidth = 3f }
         c.drawLine(W * 0.2f, 176f, W * 0.8f, 176f, line)
 
         val mainText = when (state) {
@@ -238,14 +242,14 @@ object VrPainter {
             else -> primary.ifBlank { "؟" }
         }
         val pp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = appTf; isFakeBoldText = true
+            typeface = translationTf; isFakeBoldText = true
             color = if (state == 2) 0xFFFFB300.toInt() else 0xFFFFFFFF.toInt()
         }
         val pl = fit(mainText, pp, width, 170, 62f, 28f, rtl)
         drawCentered(c, pl, width, W / 2f, 276f)
 
         if (state == 2) {
-            val hp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = 0xFFD7C7A6.toInt() }
+            val hp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = translationTf; color = argb(theme.cardSecondary) }
             val hl = fit(
                 AppLang.t(
                     "منبع ترجمه را در صفحهٔ تالار عوض کنید (مثلاً «همهٔ منابع»).",
@@ -254,13 +258,13 @@ object VrPainter {
             )
             drawCentered(c, hl, width, W / 2f, 392f)
         } else if (secondary.isNotBlank() && state == 0) {
-            val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = appTf; color = 0xFFD7C7A6.toInt() }
+            val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = translationTf; color = argb(theme.cardSecondary) }
             val sl = fit(secondary, sp, width, 80, 32f, 20f, rtl)
             drawCentered(c, sl, width, W / 2f, 386f)
         }
         if (origin.isNotBlank() && state == 0) {
             val gp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = appTf; color = 0xFF9E8F72.toInt(); textSize = 24f; textAlign = Paint.Align.CENTER
+                typeface = translationTf; color = argb(theme.cardMuted); textSize = 24f; textAlign = Paint.Align.CENTER
             }
             c.drawText(origin, W / 2f, H - 36f, gp)
         }

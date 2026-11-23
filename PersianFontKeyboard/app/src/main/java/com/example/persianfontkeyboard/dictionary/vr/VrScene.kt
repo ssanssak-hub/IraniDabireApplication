@@ -11,6 +11,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** سازندهٔ شبکهٔ (مش) مثلثی؛ هر رأس: موقعیت(۳) + نرمال(۳) + uv(۲) + رنگ(۳) = ۱۱ عدد. */
 internal class VrMeshBuilder {
@@ -43,6 +44,78 @@ internal class VrMeshBuilder {
         v(x0, y0, z0, nx, ny, nz, 0f, 0f, r, g, b)
         v(x2, y2, z2, nx, ny, nz, uMax, vMax, r, g, b)
         v(x3, y3, z3, nx, ny, nz, 0f, vMax, r, g, b)
+    }
+
+    /** مثلث با نرمال محاسبه‌شده (رو به بیرون نسبت به مبدأ مدل؛ مناسب شکل‌های محدب). */
+    fun tri(p0: FloatArray, p1: FloatArray, p2: FloatArray, r: Float = 1f, g: Float = 1f, bl: Float = 1f) {
+        val ux = p1[0] - p0[0]; val uy = p1[1] - p0[1]; val uz = p1[2] - p0[2]
+        val vx = p2[0] - p0[0]; val vy = p2[1] - p0[1]; val vz = p2[2] - p0[2]
+        var nx = uy * vz - uz * vy
+        var ny = uz * vx - ux * vz
+        var nz = ux * vy - uy * vx
+        val l = sqrt(nx * nx + ny * ny + nz * nz)
+        if (l < 1e-6f) return
+        nx /= l; ny /= l; nz /= l
+        val cx = (p0[0] + p1[0] + p2[0]) / 3f
+        val cy = (p0[1] + p1[1] + p2[1]) / 3f
+        val cz = (p0[2] + p1[2] + p2[2]) / 3f
+        if (nx * cx + ny * cy + nz * cz < 0f) { nx = -nx; ny = -ny; nz = -nz }
+        v(p0[0], p0[1], p0[2], nx, ny, nz, 0f, 0f, r, g, bl)
+        v(p1[0], p1[1], p1[2], nx, ny, nz, 0f, 0f, r, g, bl)
+        v(p2[0], p2[1], p2[2], nx, ny, nz, 0f, 0f, r, g, bl)
+    }
+
+    /** تیرک با مقطع مربع (ضخامت [thick]) بین دو نقطهٔ دلخواه؛ برای حلقه، زنجیر و میله. */
+    fun beam(
+        x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float,
+        thick: Float, r: Float, g: Float, b: Float
+    ) {
+        var dx = x1 - x0; var dy = y1 - y0; var dz = z1 - z0
+        val len = sqrt(dx * dx + dy * dy + dz * dz)
+        if (len < 1e-4f) return
+        dx /= len; dy /= len; dz /= len
+        // محور کمکی: برای تیرک تقریباً عمودی X، وگرنه Y
+        val vertical = abs(dy) > 0.9f
+        val ax = if (vertical) 1f else 0f
+        val ay = if (vertical) 0f else 1f
+        var ux = -dz * ay
+        var uy = dz * ax
+        var uz = dx * ay - dy * ax
+        val ul = sqrt(ux * ux + uy * uy + uz * uz)
+        if (ul < 1e-5f) return
+        ux /= ul; uy /= ul; uz /= ul
+        val vx = dy * uz - dz * uy
+        val vy = dz * ux - dx * uz
+        val vz = dx * uy - dy * ux
+        val h = thick / 2f
+        val su = floatArrayOf(-1f, 1f, 1f, -1f)
+        val sv = floatArrayOf(-1f, -1f, 1f, 1f)
+        for (i in 0 until 4) {
+            val j = (i + 1) % 4
+            val ox0 = (ux * su[i] + vx * sv[i]) * h; val oy0 = (uy * su[i] + vy * sv[i]) * h; val oz0 = (uz * su[i] + vz * sv[i]) * h
+            val ox1 = (ux * su[j] + vx * sv[j]) * h; val oy1 = (uy * su[j] + vy * sv[j]) * h; val oz1 = (uz * su[j] + vz * sv[j]) * h
+            var nx = ox0 + ox1; var ny = oy0 + oy1; var nz = oz0 + oz1
+            val nl = sqrt(nx * nx + ny * ny + nz * nz)
+            if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl }
+            quad(
+                x0 + ox0, y0 + oy0, z0 + oz0, x0 + ox1, y0 + oy1, z0 + oz1,
+                x1 + ox1, y1 + oy1, z1 + oz1, x1 + ox0, y1 + oy0, z1 + oz0,
+                nx, ny, nz, 1f, 1f, r, g, b
+            )
+        }
+    }
+
+    /** حلقه (یا قرص، اگر [r0] = ۰) افقی روی کف/سقف در ارتفاع [y]. */
+    fun disc(cx: Float, y: Float, cz: Float, r0: Float, r1: Float, seg: Int, r: Float, g: Float, b: Float) {
+        for (i in 0 until seg) {
+            val a0 = (2.0 * PI * i / seg).toFloat()
+            val a1 = (2.0 * PI * (i + 1) / seg).toFloat()
+            quad(
+                cx + cos(a0) * r0, y, cz + sin(a0) * r0, cx + cos(a1) * r0, y, cz + sin(a1) * r0,
+                cx + cos(a1) * r1, y, cz + sin(a1) * r1, cx + cos(a0) * r1, y, cz + sin(a0) * r1,
+                0f, 1f, 0f, 1f, 1f, r, g, b
+            )
+        }
     }
 
     /** جعبه با مرکز و اندازهٔ کامل؛ [tile] = اندازهٔ یک تکرار بافت (متر). */
@@ -91,7 +164,7 @@ internal class VrMeshBuilder {
 }
 
 /** سه دستهٔ هندسهٔ ایستای تالار (بر اساس بافت): سنگ، چوب، و ساده (سفید، با رنگ رأس). */
-internal class VrSceneMeshes(val stone: FloatArray, val wood: FloatArray, val plain: FloatArray)
+internal class VrSceneMeshes(val stone: FloatArray, val wood: FloatArray, val plain: FloatArray, val sky: FloatArray)
 
 internal object VrSceneBuilder {
 
@@ -99,28 +172,46 @@ internal object VrSceneBuilder {
     private const val HZ = VrHallLayout.HALF_Z
     private const val H = VrHallLayout.HEIGHT
 
-    fun build(): VrSceneMeshes {
+    fun build(theme: VrTheme = VrTheme.CLASSIC): VrSceneMeshes {
         val stone = VrMeshBuilder()
         val wood = VrMeshBuilder()
         val plain = VrMeshBuilder()
+        val sky = VrMeshBuilder()
 
-        shell(stone, wood)
-        columns(stone)
+        shell(stone, wood, sky, theme)
+        columns(stone, theme)
         frames(stone)
         doorway(stone, plain)
-        carpet(plain)
+        carpet(plain, theme)
+        medallion(plain, theme)
         beams(wood)
         shelves(wood, plain)
         torches(stone, wood)
+        // تزئینات تازه
+        frieze(plain, theme)
+        banners(plain, theme)
+        chandelier(plain, theme)
+        pedestals(stone, plain, theme)
 
-        return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray())
+        return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
     }
 
-    private fun shell(stone: VrMeshBuilder, wood: VrMeshBuilder) {
+    private fun shell(stone: VrMeshBuilder, wood: VrMeshBuilder, sky: VrMeshBuilder, theme: VrTheme) {
         // کف
         stone.quad(-HX, 0f, HZ, HX, 0f, HZ, HX, 0f, -HZ, -HX, 0f, -HZ, 0f, 1f, 0f, HX * 2 / 2f, HZ * 2 / 2f, 0.82f, 0.78f, 0.74f)
-        // سقف چوبی
-        wood.quad(-HX, H, -HZ, HX, H, -HZ, HX, H, HZ, -HX, H, HZ, 0f, -1f, 0f, HX * 2 / 2f, HZ * 2 / 2f, 0.55f, 0.5f, 0.46f)
+        // سقف: چوبی یا آسمان (با شیب رنگ از ورودی تا انتهای تالار)
+        if (theme.ceiling == VrCeiling.WOOD) {
+            wood.quad(-HX, H, -HZ, HX, H, -HZ, HX, H, HZ, -HX, H, HZ, 0f, -1f, 0f, HX * 2 / 2f, HZ * 2 / 2f, 0.55f, 0.5f, 0.46f)
+        } else {
+            val tr = rgbF(theme.skyTop, 0); val tg = rgbF(theme.skyTop, 1); val tb = rgbF(theme.skyTop, 2)
+            val br = rgbF(theme.skyBottom, 0); val bg = rgbF(theme.skyBottom, 1); val bb = rgbF(theme.skyBottom, 2)
+            sky.v(-HX, H, -HZ, 0f, -1f, 0f, 0f, 0f, tr, tg, tb)
+            sky.v(HX, H, -HZ, 0f, -1f, 0f, 1f, 0f, tr, tg, tb)
+            sky.v(HX, H, HZ, 0f, -1f, 0f, 1f, 1f, br, bg, bb)
+            sky.v(-HX, H, -HZ, 0f, -1f, 0f, 0f, 0f, tr, tg, tb)
+            sky.v(HX, H, HZ, 0f, -1f, 0f, 1f, 1f, br, bg, bb)
+            sky.v(-HX, H, HZ, 0f, -1f, 0f, 0f, 1f, br, bg, bb)
+        }
         // دیوار چپ / راست / انتها / ورودی (نرمال به سمت داخل)
         stone.quad(-HX, 0f, -HZ, -HX, 0f, HZ, -HX, H, HZ, -HX, H, -HZ, 1f, 0f, 0f, HZ * 2 / 2f, H / 2f, 0.92f, 0.88f, 0.84f)
         stone.quad(HX, 0f, HZ, HX, 0f, -HZ, HX, H, -HZ, HX, H, HZ, -1f, 0f, 0f, HZ * 2 / 2f, H / 2f, 0.92f, 0.88f, 0.84f)
@@ -128,11 +219,11 @@ internal object VrSceneBuilder {
         stone.quad(HX, 0f, HZ, -HX, 0f, HZ, -HX, H, HZ, HX, H, HZ, 0f, 0f, -1f, HX * 2 / 2f, H / 2f, 0.92f, 0.88f, 0.84f)
     }
 
-    private fun columns(stone: VrMeshBuilder) {
+    private fun columns(stone: VrMeshBuilder, theme: VrTheme) {
         for (c in VrHallLayout.columns) {
             val x = c[0]; val z = c[1]
             stone.box(x, 0.15f, z, 0.95f, 0.3f, 0.95f, 0.78f, 0.74f, 0.7f)
-            stone.cylinder(x, 0.3f, z, 0.33f, 5.2f, 1, 14, 0.9f, 0.86f, 0.8f)
+            stone.cylinder(x, 0.3f, z, 0.33f, 5.2f, 1, theme.columnSegments, 0.9f, 0.86f, 0.8f)
             stone.box(x, 5.65f, z, 0.9f, 0.3f, 0.9f, 0.78f, 0.74f, 0.7f)
             stone.box(x, 5.9f, z, 1.05f, 0.2f, 1.05f, 0.7f, 0.66f, 0.62f)
         }
@@ -168,15 +259,108 @@ internal object VrSceneBuilder {
         stone.box(0f, 3.05f, z - 0.2f, 2.8f, 0.3f, 0.4f, 0.9f, 0.85f, 0.8f)
     }
 
-    private fun carpet(plain: VrMeshBuilder) {
+    private fun carpet(plain: VrMeshBuilder, theme: VrTheme) {
         val y = 0.012f
-        plain.quad(-1.2f, y, 12.4f, 1.2f, y, 12.4f, 1.2f, y, -12.4f, -1.2f, y, -12.4f, 0f, 1f, 0f, 1f, 1f, 0.42f, 0.07f, 0.08f)
+        val cr = rgbF(theme.carpet, 0); val cg = rgbF(theme.carpet, 1); val cb = rgbF(theme.carpet, 2)
+        val tr = rgbF(theme.carpetTrim, 0); val tg = rgbF(theme.carpetTrim, 1); val tb = rgbF(theme.carpetTrim, 2)
+        plain.quad(-1.2f, y, 12.4f, 1.2f, y, 12.4f, 1.2f, y, -12.4f, -1.2f, y, -12.4f, 0f, 1f, 0f, 1f, 1f, cr, cg, cb)
         for (sx in floatArrayOf(-1f, 1f)) {
             val x0 = sx * 1.2f; val x1 = sx * 1.45f
-            plain.quad(x0, y + 0.002f, 12.4f, x1, y + 0.002f, 12.4f, x1, y + 0.002f, -12.4f, x0, y + 0.002f, -12.4f, 0f, 1f, 0f, 1f, 1f, 0.78f, 0.6f, 0.2f)
+            plain.quad(x0, y + 0.002f, 12.4f, x1, y + 0.002f, 12.4f, x1, y + 0.002f, -12.4f, x0, y + 0.002f, -12.4f, 0f, 1f, 0f, 1f, 1f, tr, tg, tb)
             val x2 = sx * 0.95f; val x3 = sx * 1.0f
-            plain.quad(x2, y + 0.003f, 12.0f, x3, y + 0.003f, 12.0f, x3, y + 0.003f, -12.0f, x2, y + 0.003f, -12.0f, 0f, 1f, 0f, 1f, 1f, 0.78f, 0.6f, 0.2f)
+            plain.quad(x2, y + 0.003f, 12.0f, x3, y + 0.003f, 12.0f, x3, y + 0.003f, -12.0f, x2, y + 0.003f, -12.0f, 0f, 1f, 0f, 1f, 1f, tr, tg, tb)
         }
+    }
+
+    /** نشان گردِ کف زیر چلچراغ (چند حلقهٔ هم‌مرکز). لایه‌ها بالاتر از فرش‌اند تا هم‌پوشانی عمق نکنند. */
+    private fun medallion(plain: VrMeshBuilder, theme: VrTheme) {
+        val cr = rgbF(theme.carpet, 0); val cg = rgbF(theme.carpet, 1); val cb = rgbF(theme.carpet, 2)
+        val tr = rgbF(theme.carpetTrim, 0); val tg = rgbF(theme.carpetTrim, 1); val tb = rgbF(theme.carpetTrim, 2)
+        plain.disc(0f, 0.035f, 0f, 0f, 1.55f, 40, tr, tg, tb)
+        plain.disc(0f, 0.04f, 0f, 0f, 1.42f, 40, cr * 0.8f, cg * 0.8f, cb * 0.8f)
+        plain.disc(0f, 0.045f, 0f, 0.95f, 1.05f, 40, tr, tg, tb)
+        plain.disc(0f, 0.05f, 0f, 0f, 0.5f, 40, tr, tg, tb)
+        plain.disc(0f, 0.055f, 0f, 0f, 0.4f, 40, cr, cg, cb)
+    }
+
+    /** نوار زرین بالای دیوارهای کناری (بالاتر از قاب لوح‌ها). */
+    private fun frieze(plain: VrMeshBuilder, theme: VrTheme) {
+        val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
+        for (sx in floatArrayOf(-1f, 1f)) {
+            plain.box(sx * (HX - 0.05f), 3.95f, 0f, 0.1f, 0.14f, HZ * 2, r, g, b, 1f)
+            plain.box(sx * (HX - 0.05f), 4.12f, 0f, 0.07f, 0.04f, HZ * 2, r * 0.7f, g * 0.7f, b * 0.7f, 1f)
+        }
+    }
+
+    /** پرچم‌های آویخته از تیرهای سقف در دو سوی تالار. */
+    private fun banners(plain: VrMeshBuilder, theme: VrTheme) {
+        val br = rgbF(theme.banner, 0); val bg = rgbF(theme.banner, 1); val bb = rgbF(theme.banner, 2)
+        val tr = rgbF(theme.bannerTrim, 0); val tg = rgbF(theme.bannerTrim, 1); val tb = rgbF(theme.bannerTrim, 2)
+        for (k in 0..6) {
+            val z = -12.6f + 4.2f * k
+            for (sx in floatArrayOf(-1f, 1f)) {
+                val x = sx * 5.4f
+                plain.box(x, 4.54f, z, 0.8f, 2.2f, 0.03f, br, bg, bb, 1f)
+                plain.box(x, 3.46f, z, 0.84f, 0.1f, 0.05f, tr, tg, tb, 1f)
+                plain.box(x, 5.66f, z, 0.9f, 0.06f, 0.06f, tr, tg, tb, 1f)
+                plain.box(x, 4.6f, z, 0.3f, 0.3f, 0.05f, tr, tg, tb, 1f)
+            }
+        }
+    }
+
+    /** چلچراغ حلقه‌ای وسط تالار (شعله‌هایش در رندرر به‌صورت درخشش رسم می‌شود). */
+    private fun chandelier(plain: VrMeshBuilder, theme: VrTheme) {
+        val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
+        val cy = VrHallLayout.CHANDELIER_Y
+        val rad = VrHallLayout.CHANDELIER_R
+        val n = 16
+        for (i in 0 until n) {
+            val a0 = (2.0 * PI * i / n).toFloat()
+            val a1 = (2.0 * PI * (i + 1) / n).toFloat()
+            plain.beam(rad * cos(a0), cy, rad * sin(a0), rad * cos(a1), cy, rad * sin(a1), 0.07f, r, g, b)
+        }
+        for (k in 0 until 4) {
+            val a = (PI / 2.0 * k).toFloat()
+            plain.beam(rad * cos(a), cy, rad * sin(a), 0f, H, 0f, 0.035f, r * 0.8f, g * 0.8f, b * 0.8f)
+        }
+        for (k in 0 until 8) {
+            val a = (PI / 4.0 * k).toFloat()
+            plain.box(rad * cos(a), cy + 0.12f, rad * sin(a), 0.08f, 0.22f, 0.08f, 0.95f, 0.92f, 0.85f, 1f)
+        }
+        plain.box(0f, cy - 0.25f, 0f, 0.12f, 0.3f, 0.12f, r, g, b, 1f)
+    }
+
+    /** دو پایهٔ سنگی کنار ورودی (راست: بلور تم، چپ: کاسهٔ آتش). */
+    private fun pedestals(stone: VrMeshBuilder, plain: VrMeshBuilder, theme: VrTheme) {
+        val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
+        for (p in VrHallLayout.pedestals) {
+            stone.box(p[0], 0.06f, p[1], 0.85f, 0.12f, 0.85f, 0.95f, 0.9f, 0.84f)
+            stone.box(p[0], 0.55f, p[1], 0.62f, 0.9f, 0.62f, 0.9f, 0.86f, 0.8f)
+            stone.box(p[0], 1.04f, p[1], 0.85f, 0.08f, 0.85f, 0.95f, 0.9f, 0.84f)
+            plain.box(p[0], 0.2f, p[1], 0.66f, 0.05f, 0.66f, r, g, b, 1f)
+        }
+        // کاسهٔ فلزی روی پایهٔ چپ
+        val bowl = VrHallLayout.pedestals[1]
+        plain.cylinder(bowl[0], 1.08f, bowl[1], 0.26f, 0.14f, 1, 14, r * 0.85f, g * 0.85f, b * 0.85f, 1f)
+    }
+
+    /** بلور تم: دو هرمِ شش‌ضلعی به‌هم‌چسبیده؛ مرکز در مبدأ (رندرر آن را می‌چرخاند و بالا می‌برد). */
+    fun orbMesh(): FloatArray {
+        val m = VrMeshBuilder()
+        val n = 6
+        val r = 0.3f
+        val top = floatArrayOf(0f, 0.5f, 0f)
+        val bot = floatArrayOf(0f, -0.5f, 0f)
+        fun ring(i: Int) = floatArrayOf(
+            r * cos((2.0 * PI * i / n).toFloat()), 0f, r * sin((2.0 * PI * i / n).toFloat())
+        )
+        for (i in 0 until n) {
+            val a = ring(i)
+            val b = ring((i + 1) % n)
+            m.tri(top, a, b)
+            m.tri(bot, b, a)
+        }
+        return m.toArray()
     }
 
     private fun beams(wood: VrMeshBuilder) {
@@ -240,27 +424,107 @@ internal object VrSceneBuilder {
 
     // ───────────────────────── بافت‌های رویه‌ای ─────────────────────────
 
-    fun stoneTexture(): Bitmap {
+    private fun clamp8(v: Int): Int = if (v < 0) 0 else if (v > 255) 255 else v
+
+    private fun shade(rgb: Int, d: Int): Int =
+        Color.rgb(clamp8(((rgb shr 16) and 0xFF) + d), clamp8(((rgb shr 8) and 0xFF) + d), clamp8((rgb and 0xFF) + d))
+
+    private fun argb(rgb: Int, a: Int): Int = (a shl 24) or (rgb and 0xFFFFFF)
+
+    fun stoneTexture(theme: VrTheme = VrTheme.CLASSIC): Bitmap {
         val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
-        val p = Paint()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val rnd = Random(7)
-        for (row in 0 until 4) {
-            val off = if (row % 2 == 0) 0 else 64
-            for (col in -1..2) {
-                val x = col * 128 + off
-                val tint = rnd.nextInt(30) - 15
-                p.color = Color.rgb(184 + tint, 162 + tint, 126 + tint)
-                c.drawRect(x.toFloat(), row * 64f, x + 128f, row * 64f + 64f, p)
+        when (theme.wallStyle) {
+            VrWallStyle.BRICK, VrWallStyle.SAND -> {
+                for (row in 0 until 4) {
+                    val off = if (row % 2 == 0) 0 else 64
+                    for (col in -1..2) {
+                        val x = col * 128 + off
+                        val tint = rnd.nextInt(30) - 15
+                        p.color = shade(theme.wall, tint)
+                        c.drawRect(x.toFloat(), row * 64f, x + 128f, row * 64f + 64f, p)
+                    }
+                }
+                if (theme.wallStyle == VrWallStyle.SAND) {
+                    // لایه‌های ماسه‌سنگ و لکه‌های خزهٔ سبز
+                    p.strokeWidth = 2f
+                    for (i in 0 until 26) {
+                        p.color = argb(theme.vein, 0x22 + rnd.nextInt(0x1C))
+                        val y = rnd.nextFloat() * 256f
+                        c.drawLine(0f, y, 256f, y + (rnd.nextFloat() - 0.5f) * 8f, p)
+                    }
+                    for (i in 0 until 16) {
+                        p.color = argb(theme.vein, 0x26)
+                        c.drawCircle(rnd.nextFloat() * 256f, 150f + rnd.nextFloat() * 106f, 8f + rnd.nextFloat() * 14f, p)
+                    }
+                }
+                p.color = theme.joint or 0xFF000000.toInt(); p.strokeWidth = 3f
+                for (row in 0..4) c.drawLine(0f, row * 64f, 256f, row * 64f, p)
+                for (row in 0 until 4) {
+                    val off = if (row % 2 == 0) 0 else 64
+                    c.drawLine(off.toFloat(), row * 64f, off.toFloat(), row * 64f + 64f, p)
+                    c.drawLine((off + 128).toFloat(), row * 64f, (off + 128).toFloat(), row * 64f + 64f, p)
+                }
+            }
+            VrWallStyle.MARBLE -> {
+                for (row in 0 until 2) for (col in 0 until 2) {
+                    p.color = shade(theme.wall, rnd.nextInt(14) - 7)
+                    c.drawRect(col * 128f, row * 128f, col * 128f + 128f, row * 128f + 128f, p)
+                }
+                // رگه‌های مرمر: ضخیم و کم‌رنگ، سپس نازک و پررنگ
+                p.style = Paint.Style.STROKE
+                for (pass in 0 until 2) {
+                    val strokes = if (pass == 0) 9 else 16
+                    for (i in 0 until strokes) {
+                        p.strokeWidth = if (pass == 0) 4f + rnd.nextFloat() * 3f else 0.9f + rnd.nextFloat() * 1.3f
+                        p.color = argb(theme.vein, if (pass == 0) 0x16 else 0x34)
+                        var x = rnd.nextFloat() * 256f
+                        var y = rnd.nextFloat() * 256f
+                        for (s in 0 until 7) {
+                            val nx = x + (rnd.nextFloat() - 0.35f) * 60f
+                            val ny = y + (rnd.nextFloat() - 0.5f) * 60f
+                            c.drawLine(x, y, nx, ny, p)
+                            x = nx; y = ny
+                        }
+                    }
+                }
+                p.style = Paint.Style.STROKE
+                p.color = theme.joint or 0xFF000000.toInt(); p.strokeWidth = 3f
+                c.drawLine(0f, 0f, 256f, 0f, p); c.drawLine(0f, 128f, 256f, 128f, p)
+                c.drawLine(0f, 0f, 0f, 256f, p); c.drawLine(128f, 0f, 128f, 256f, p)
+                p.style = Paint.Style.FILL
+            }
+            VrWallStyle.ROCK -> {
+                p.color = theme.wall or 0xFF000000.toInt()
+                c.drawRect(0f, 0f, 256f, 256f, p)
+                for (i in 0 until 520) {
+                    p.color = if (rnd.nextBoolean()) 0x1E000000 else argb(theme.wall, 0x2A)
+                    c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 6f + rnd.nextFloat() * 18f, p)
+                }
+                p.color = theme.joint or 0xFF000000.toInt()
+                p.alpha = 0x55
+                for (i in 0 until 40) c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 2f + rnd.nextFloat() * 6f, p)
+                // رگه‌های بلورین
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 1.6f
+                for (i in 0 until 22) {
+                    p.color = argb(theme.vein, 0x40 + rnd.nextInt(0x40))
+                    val x = rnd.nextFloat() * 256f
+                    val y = rnd.nextFloat() * 256f
+                    val a = rnd.nextFloat() * 6.28f
+                    val l = 14f + rnd.nextFloat() * 40f
+                    c.drawLine(x, y, x + cos(a) * l, y + sin(a) * l, p)
+                }
+                p.style = Paint.Style.FILL
+                for (i in 0 until 30) {
+                    p.color = argb(theme.vein, 0xAA)
+                    c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 0.8f + rnd.nextFloat() * 1.4f, p)
+                }
             }
         }
-        p.color = 0xFF6F5E44.toInt(); p.strokeWidth = 3f
-        for (row in 0..4) c.drawLine(0f, row * 64f, 256f, row * 64f, p)
-        for (row in 0 until 4) {
-            val off = if (row % 2 == 0) 0 else 64
-            c.drawLine(off.toFloat(), row * 64f, off.toFloat(), row * 64f + 64f, p)
-            c.drawLine((off + 128).toFloat(), row * 64f, (off + 128).toFloat(), row * 64f + 64f, p)
-        }
+        p.style = Paint.Style.FILL
         for (i in 0 until 1800) {
             p.color = if (rnd.nextBoolean()) 0x22000000 else 0x22FFFFFF
             c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 0.6f + rnd.nextFloat() * 1.4f, p)
@@ -268,14 +532,14 @@ internal object VrSceneBuilder {
         return b
     }
 
-    fun woodTexture(): Bitmap {
+    fun woodTexture(theme: VrTheme = VrTheme.CLASSIC): Bitmap {
         val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint()
         val rnd = Random(11)
         for (row in 0 until 4) {
             val tint = rnd.nextInt(24) - 12
-            p.color = Color.rgb(98 + tint, 66 + tint, 40 + tint)
+            p.color = shade(theme.wood, tint)
             c.drawRect(0f, row * 64f, 256f, row * 64f + 64f, p)
         }
         p.strokeWidth = 1.4f
@@ -284,22 +548,42 @@ internal object VrSceneBuilder {
             val y = rnd.nextFloat() * 256f
             c.drawLine(0f, y, 256f, y + (rnd.nextFloat() - 0.5f) * 6f, p)
         }
-        p.color = 0xFF2E1D10.toInt(); p.strokeWidth = 3f
+        p.color = shade(theme.wood, -70) or 0xFF000000.toInt(); p.strokeWidth = 3f
         for (row in 0..4) c.drawLine(0f, row * 64f, 256f, row * 64f, p)
         return b
     }
 
-    fun glowTexture(): Bitmap {
+    /** درخشش شعله/فانوس؛ رنگ هستهٔ داغ و رنگ شعله از تم می‌آید. */
+    fun glowTexture(theme: VrTheme = VrTheme.CLASSIC): Bitmap {
         val b = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
+        val flame = theme.flame
+        val outer = Color.rgb(
+            (((flame shr 16) and 0xFF) * 0.8f).toInt(), (((flame shr 8) and 0xFF) * 0.6f).toInt(), ((flame and 0xFF) * 0.4f).toInt()
+        )
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 64f, 64f, 62f,
-                intArrayOf(0xFFFFF3C0.toInt(), 0xDDFFA83C.toInt(), 0x66FF6A10, 0x00FF4000),
+                intArrayOf(argb(theme.flameCore, 0xFF), argb(flame, 0xDD), argb(outer, 0x66), argb(outer, 0x00)),
                 floatArrayOf(0f, 0.25f, 0.6f, 1f), Shader.TileMode.CLAMP
             )
         }
         c.drawCircle(64f, 64f, 64f, p)
+        return b
+    }
+
+    /** نقطهٔ سفید نرم برای ذره‌های شناور (رنگ از تم با tint می‌آید). */
+    fun dotTexture(): Bitmap {
+        val b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                32f, 32f, 31f,
+                intArrayOf(0xFFFFFFFF.toInt(), 0x88FFFFFF.toInt(), 0x00FFFFFF),
+                floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        c.drawCircle(32f, 32f, 32f, p)
         return b
     }
 

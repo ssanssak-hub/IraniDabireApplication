@@ -92,6 +92,10 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
         renderer = VrHallRenderer(this)
         content = VrHallContent(this, renderer)
+        renderer.setTheme(VrPrefs.theme(this))
+        renderer.setGazeFloorMove(VrPrefs.gazeFloor(this))
+        renderer.setAutoWalkEnabled(VrPrefs.autoWalk(this))
+        renderer.setWalkSpeed(VrPrefs.walkSpeedDm(this) / 10f)
         renderer.setLensStrength(VrPrefs.lens(this))
         renderer.setIpdMeters(VrPrefs.ipdMm(this) / 1000f)
         renderer.setDwell(VrPrefs.dwellMs(this))
@@ -184,8 +188,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
     private fun showHint() {
         hintView.text = AppLang.t(
-            "با انگشت بچرخید • با جوی‌استیک راه بروید • روی دایره‌های کف بزنید تا بروید • روی کتیبه بزنید تا ترجمه شود",
-            "Drag to look • use the stick to walk • tap the floor circles to go • tap an inscription to translate it"
+            "با انگشت بچرخید • با جوی‌استیک راه بروید • روی کف بزنید تا بروید • روی کتیبه بزنید تا ترجمه شود • روی بلور کنار ورودی بزنید تا تم عوض شود",
+            "Drag to look • use the stick to walk • tap the floor to go • tap an inscription to translate it • tap the crystal by the entrance to change the theme"
         )
         hintView.visibility = View.VISIBLE
         ui.removeCallbacksAndMessages(null)
@@ -238,6 +242,15 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
     override fun onSlotSelected(slot: Int) {
         runOnUiThread { content.showCard(slot) }
+    }
+
+    /** بلور تم لمس شد: تم تازه را ذخیره و لوح‌ها را با رنگ‌های آن دوباره می‌کشیم. */
+    override fun onThemeChanged(theme: VrTheme) {
+        VrPrefs.setTheme(this, theme)
+        runOnUiThread {
+            content.applyTheme(theme)
+            if (!stereo) Toast.makeText(this, AppLang.t("تم: ", "Theme: ") + theme.title, Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onExitRequested() {

@@ -20,6 +20,10 @@ object VrPrefs {
     private const val K_SEEN_HELP = "vr_seen_help"
     private const val K_IMMERSIVE = "vr_immersive_xr"
     private const val K_XR_SNAP = "vr_xr_snap_turn"
+    private const val K_THEME = "vr_theme"
+    private const val K_GAZE_FLOOR = "vr_gaze_floor"
+    private const val K_AUTO_WALK = "vr_auto_walk"
+    private const val K_WALK_SPEED = "vr_walk_speed"
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -59,6 +63,22 @@ object VrPrefs {
     /** چرخش پله‌ای (۳۰ درجه) با استیک راست در حالت OpenXR؛ خاموش = چرخش نرم. */
     fun xrSnapTurn(c: Context): Boolean = p(c).getBoolean(K_XR_SNAP, true)
     fun setXrSnapTurn(c: Context, on: Boolean) { p(c).edit().putBoolean(K_XR_SNAP, on).apply() }
+
+    /** تم تالار (کتابخانه، کاخ مرمرین، معبد شب‌ستاره، غار بلورین، باغ‌تالار). */
+    fun theme(c: Context): VrTheme = VrTheme.fromKey(p(c).getString(K_THEME, null))
+    fun setTheme(c: Context, t: VrTheme) { p(c).edit().putString(K_THEME, t.key).apply() }
+
+    /** حالت عینک: به هر نقطهٔ کف نگاه کنید و صبر کنید تا به آنجا بروید. */
+    fun gazeFloor(c: Context): Boolean = p(c).getBoolean(K_GAZE_FLOOR, true)
+    fun setGazeFloor(c: Context, on: Boolean) { p(c).edit().putBoolean(K_GAZE_FLOOR, on).apply() }
+
+    /** حالت عینک: لمس صفحه یا دکمه (وقتی چیزی زیر نگاه نیست) راه رفتن خودکار را روشن/خاموش می‌کند. */
+    fun autoWalk(c: Context): Boolean = p(c).getBoolean(K_AUTO_WALK, true)
+    fun setAutoWalk(c: Context, on: Boolean) { p(c).edit().putBoolean(K_AUTO_WALK, on).apply() }
+
+    /** سرعت راه رفتن بر حسب دهم متر بر ثانیه (۸ تا ۴۰؛ پیش‌فرض ۱٫۷ م/ث). */
+    fun walkSpeedDm(c: Context): Int = p(c).getInt(K_WALK_SPEED, 17).coerceIn(8, 40)
+    fun setWalkSpeedDm(c: Context, v: Int) { p(c).edit().putInt(K_WALK_SPEED, v.coerceIn(8, 40)).apply() }
 
     fun seenHelp(c: Context): Boolean = p(c).getBoolean(K_SEEN_HELP, false)
     fun setSeenHelp(c: Context) { p(c).edit().putBoolean(K_SEEN_HELP, true).apply() }

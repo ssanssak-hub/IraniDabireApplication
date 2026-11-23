@@ -35,6 +35,8 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         renderer = VrHallRenderer(this)
+        renderer.setTheme(VrPrefs.theme(this))
+        renderer.setWalkSpeed(VrPrefs.walkSpeedDm(this) / 10f)
         renderer.setFreeWalk(VrPrefs.freeWalk(this))
         renderer.setDwell(VrPrefs.dwellMs(this))
         renderer.xrSnapTurn = VrPrefs.xrSnapTurn(this)
@@ -93,6 +95,12 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
 
     override fun onSlotSelected(slot: Int) {
         runOnUiThread { content.showCard(slot) }
+    }
+
+    /** بلور تم لمس شد: تم تازه را ذخیره و لوح‌ها را با رنگ‌های آن دوباره می‌کشیم. */
+    override fun onThemeChanged(theme: VrTheme) {
+        VrPrefs.setTheme(this, theme)
+        runOnUiThread { content.applyTheme(theme) }
     }
 
     override fun onExitRequested() {

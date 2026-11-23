@@ -57,13 +57,14 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun onSlotSelected(slot: Int)
         fun onExitRequested()
         fun onGlError(message: String)
+        /** بلور تم لمس/نگاه شد و تم تالار عوض شد (روی نخ OpenGL). پیش‌فرض: هیچ. */
+        fun onThemeChanged(theme: VrTheme) {}
     }
 
     val input = VrInput()
 
     private companion object {
         const val STRIDE = VrMeshBuilder.STRIDE_FLOATS * 4
-        const val WALK_SPEED = 1.7f
         const val EYE_Y = VrHallLayout.EYE_Y
         const val GL_FRAMEBUFFER_SRGB_EXT = 0x8DB9
 
@@ -98,6 +99,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             uniform float uEmissive;
             uniform float uUnlit;
             uniform float uOutGamma;
+            uniform vec3 uAmbient;
+            uniform vec3 uLightCol;
+            uniform float uLightGain;
+            uniform vec3 uFogCol;
+            uniform float uFogDist;
             varying vec3 vWorld;
             varying vec3 vNormal;
             varying vec2 vUV;
@@ -114,19 +120,19 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                     return;
                 }
                 vec3 n = normalize(vNormal);
-                vec3 lit = vec3(0.17, 0.14, 0.13);
+                vec3 lit = uAmbient;
                 for (int i = 0; i < 8; i++) {
                     vec3 l = uLightPos[i] - vWorld;
                     float d = length(l);
                     l = l / max(d, 0.001);
                     float flick = 0.9 + 0.1 * sin(uTime * 8.0 + float(i) * 2.1) * sin(uTime * 3.3 + float(i));
                     float att = 1.0 / (1.0 + 0.10 * d + 0.035 * d * d);
-                    lit += vec3(1.0, 0.64, 0.34) * (max(dot(n, l), 0.0) * 0.85 + 0.15) * att * flick * 1.7;
+                    lit += uLightCol * (max(dot(n, l), 0.0) * 0.85 + 0.15) * att * flick * uLightGain;
                 }
                 vec3 col = base.rgb * (lit + uEmissive);
                 float dist = length(uEye - vWorld);
-                float fog = clamp(dist / 34.0, 0.0, 1.0);
-                col = mix(col, vec3(0.05, 0.035, 0.03), fog * fog * 0.8);
+                float fog = clamp(dist / uFogDist, 0.0, 1.0);
+                col = mix(col, uFogCol, fog * fog * 0.8);
                 gl_FragColor = vec4(enc(min(col, vec3(1.4))), base.a);
             }
         """
@@ -191,7 +197,21 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile private var recenterRequested = true
     @Volatile private var selectRequested = false
 
-    fun setVrMode(on: Boolean) { vrMode = on; recenterRequested = true }
+    @Volatile private var theme: VrTheme = VrTheme.CLASSIC
+    @Volatile private var gazeFloor = true
+    @Volatile private var autoWalkEnabled = true
+    @Volatile private var walkSpeed = 1.7f
+    /** راه رفتن خودکار (حالت عینک): جلو، به سمتی که نگاه می‌کنید. */
+    @Volatile private var autoWalk = false
+
+    /** تم تالار؛ پیش از ساخت زمینهٔ OpenGL صدا بزنید، یا بعدش (در فریم بعد بازسازی می‌شود). */
+    fun setTheme(t: VrTheme) { theme = t }
+    fun currentTheme(): VrTheme = theme
+    fun setGazeFloorMove(on: Boolean) { gazeFloor = on }
+    fun setAutoWalkEnabled(on: Boolean) { autoWalkEnabled = on; if (!on) autoWalk = false }
+    fun setWalkSpeed(metersPerSecond: Float) { walkSpeed = metersPerSecond.coerceIn(0.8f, 4f) }
+
+    fun setVrMode(on: Boolean) { vrMode = on; recenterRequested = true; if (!on) autoWalk = false }
     fun setLensStrength(v: Float) { lens = v.coerceIn(0f, 1.2f) }
     fun setIpdMeters(v: Float) { ipd = v.coerceIn(0.05f, 0.075f) }
     fun setDwell(ms: Long) { dwellMs = ms; dwell = VrDwell(ms) }
@@ -298,6 +318,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var sVP = -1; private var sModel = -1; private var sTex = -1; private var sLights = -1
     private var sEye = -1; private var sTime = -1; private var sTint = -1; private var sEmissive = -1; private var sUnlit = -1
     private var sGamma = -1
+    private var sAmbient = -1; private var sLightCol = -1; private var sLightGain = -1; private var sFogCol = -1; private var sFogDist = -1
     private var sPos = -1; private var sNorm = -1; private var sUv = -1; private var sCol = -1
 
     private var retProg = 0
@@ -310,6 +331,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var stoneBatch: Batch? = null
     private var woodBatch: Batch? = null
     private var plainBatch: Batch? = null
+    private var skyBatch: Batch? = null
+    private var orbBatch: Batch? = null
+    private var builtTheme: VrTheme? = null
     private var quadVbo = 0
     private var distVbo = 0
 
@@ -318,6 +342,18 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var whiteTex = 0
     private var glowTex = 0
     private var markerTex = 0
+    private var dotTex = 0
+
+    private val pBuf = FloatArray(VrParticles.MAX * VrParticles.FLOATS)
+
+    // هدف «نگاه به کف»
+    private var floorValid = false
+    private var floorX = 0f
+    private var floorZ = 0f
+    private var floorAnchorSet = false
+    private var floorAnchorX = 0f
+    private var floorAnchorZ = 0f
+    private var stuckT = 0f
 
     private var fbo = 0
     private var fboTex = 0
@@ -332,9 +368,10 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         try {
             // زمینهٔ تازه: همهٔ شناسه‌های قبلی بی‌اعتبارند
             sceneProg = 0; retProg = 0; distProg = 0
-            stoneBatch = null; woodBatch = null; plainBatch = null
+            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null
+            builtTheme = null
             quadVbo = 0; distVbo = 0
-            stoneTex = 0; woodTex = 0; whiteTex = 0; glowTex = 0; markerTex = 0
+            stoneTex = 0; woodTex = 0; whiteTex = 0; glowTex = 0; markerTex = 0; dotTex = 0
             fbo = 0; fboTex = 0; fboDepth = 0; fboW = 0; fboH = 0; fboFailed = false
             java.util.Arrays.fill(panelTex, 0)
             cardTex = 0
@@ -354,6 +391,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             sEmissive = GLES20.glGetUniformLocation(sceneProg, "uEmissive")
             sUnlit = GLES20.glGetUniformLocation(sceneProg, "uUnlit")
             sGamma = GLES20.glGetUniformLocation(sceneProg, "uOutGamma")
+            sAmbient = GLES20.glGetUniformLocation(sceneProg, "uAmbient")
+            sLightCol = GLES20.glGetUniformLocation(sceneProg, "uLightCol")
+            sLightGain = GLES20.glGetUniformLocation(sceneProg, "uLightGain")
+            sFogCol = GLES20.glGetUniformLocation(sceneProg, "uFogCol")
+            sFogDist = GLES20.glGetUniformLocation(sceneProg, "uFogDist")
             sPos = GLES20.glGetAttribLocation(sceneProg, "aPos")
             sNorm = GLES20.glGetAttribLocation(sceneProg, "aNormal")
             sUv = GLES20.glGetAttribLocation(sceneProg, "aUV")
@@ -374,10 +416,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             dPos = GLES20.glGetAttribLocation(distProg, "aPos")
             dUv = GLES20.glGetAttribLocation(distProg, "aUV")
 
-            val meshes = VrSceneBuilder.build()
-            stoneBatch = upload(meshes.stone)
-            woodBatch = upload(meshes.wood)
-            plainBatch = upload(meshes.plain)
+            applyThemeGl(theme)
+            orbBatch = upload(VrSceneBuilder.orbMesh())
 
             // چهارضلعی یکه (−۰٫۵..۰٫۵) برای لوح‌ها، کارت، نشانگر، شعله و نقطه‌های کف
             quadVbo = uploadRaw(
@@ -398,11 +438,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 )
             )
 
-            stoneTex = texture(VrSceneBuilder.stoneTexture(), mip = true, repeat = true, existing = 0)
-            woodTex = texture(VrSceneBuilder.woodTexture(), mip = true, repeat = true, existing = 0)
             whiteTex = texture(VrSceneBuilder.whiteTexture(), mip = false, repeat = true, existing = 0)
-            glowTex = texture(VrSceneBuilder.glowTexture(), mip = false, repeat = false, existing = 0)
             markerTex = texture(VrSceneBuilder.markerTexture(), mip = false, repeat = false, existing = 0)
+            dotTex = texture(VrSceneBuilder.dotTexture(), mip = false, repeat = false, existing = 0)
 
             val ls = VrHallLayout.lights
             for (i in 0 until 8) {
@@ -412,6 +450,22 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         } catch (t: Throwable) {
             listener.onGlError(t.message ?: t.javaClass.simpleName)
         }
+    }
+
+    /** هندسه و بافت‌های وابسته به تم را (دوباره) می‌سازد؛ فقط روی نخ OpenGL. */
+    private fun applyThemeGl(t: VrTheme) {
+        for (b in arrayOf(stoneBatch, woodBatch, plainBatch, skyBatch)) {
+            if (b != null && b.vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(b.vbo), 0)
+        }
+        val meshes = VrSceneBuilder.build(t)
+        stoneBatch = upload(meshes.stone)
+        woodBatch = upload(meshes.wood)
+        plainBatch = upload(meshes.plain)
+        skyBatch = upload(meshes.sky)
+        stoneTex = texture(VrSceneBuilder.stoneTexture(t), mip = true, repeat = true, existing = stoneTex)
+        woodTex = texture(VrSceneBuilder.woodTexture(t), mip = true, repeat = true, existing = woodTex)
+        glowTex = texture(VrSceneBuilder.glowTexture(t), mip = false, repeat = false, existing = glowTex)
+        builtTheme = t
     }
 
     /** ساخت منابع OpenGL روی نخ دلخواهی که زمینه‌اش فعال است (حالت OpenXR؛ بدون GLSurfaceView). */
@@ -493,33 +547,79 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             if (glideYaw && !headActive()) bodyYaw = lerpAngle(gyaw0, gyaw1, k)
             if (glideT >= 1f) gliding = false
         } else if (freeWalk) {
-            var fwd = input.padMoveY + input.touchMoveY + (if (input.keyForward) 1f else 0f) - (if (input.keyBack) 1f else 0f)
+            // راه رفتن خودکار (حالت عینک): جلو به سمت نگاه افقی؛ اگر سر تقریباً عمودی است حرکت نمی‌کنیم
+            val hmag = sqrt(fwdX * fwdX + fwdZ * fwdZ)
+            val auto = autoWalk && vrMode && hmag > 0.25f
+            var fwd = input.padMoveY + input.touchMoveY + (if (input.keyForward) 1f else 0f) - (if (input.keyBack) 1f else 0f) + (if (auto) 1f else 0f)
             var str = input.padMoveX + input.touchMoveX + (if (input.keyRight) 1f else 0f) - (if (input.keyLeft) 1f else 0f)
             val mag = sqrt(fwd * fwd + str * str)
             if (mag > 1f) { fwd /= mag; str /= mag }
             if (mag > 0.05f) {
                 val yaw = atan2(fwdX, -fwdZ)
-                val d = VrHallLayout.moveDelta(yaw, str, fwd, WALK_SPEED * dt)
+                val d = VrHallLayout.moveDelta(yaw, str, fwd, walkSpeed * dt)
+                val bx = posX; val bz = posZ
                 val p = VrHallLayout.resolve(posX + d[0], posZ + d[1])
                 posX = p[0]; posZ = p[1]
+                if (auto) {
+                    // به دیوار/ستون خوردیم؟ بعد از نیم ثانیه راه رفتن خودکار خودش خاموش می‌شود
+                    val moved = sqrt((posX - bx) * (posX - bx) + (posZ - bz) * (posZ - bz))
+                    stuckT = if (moved < walkSpeed * dt * 0.3f) stuckT + dt else 0f
+                    if (stuckT > 0.5f) { autoWalk = false; stuckT = 0f }
+                }
+            } else {
+                stuckT = 0f
             }
         }
 
         // نشانه‌گیری
-        val centerPick = VrPicker.pick(posX, EYE_Y, posZ, fwdX, fwdY, fwdZ) { present(it) }
-        val code = if (gliding) -1 else (centerPick?.code ?: -1)
+        val centerPick = VrPicker.pickWithOrb(posX, EYE_Y, posZ, fwdX, fwdY, fwdZ) { present(it) }
+
+        // نگاه به کف (حالت عینک): هر نقطهٔ کف را می‌شود با نگاه کردن و صبر کردن رفت
+        var floorPt: FloatArray? = null
+        if (vrMode && gazeFloor && !gliding && centerPick == null) {
+            floorPt = VrPicker.floorPoint(posX, EYE_Y, posZ, fwdX, fwdY, fwdZ)
+        }
+        floorValid = floorPt != null
+        if (floorPt != null) {
+            floorX = floorPt[0]; floorZ = floorPt[1]
+            val ax = floorX - floorAnchorX; val az = floorZ - floorAnchorZ
+            if (!floorAnchorSet || ax * ax + az * az > 0.36f) {
+                // نگاه روی کف جابه‌جا شده؛ شمارش از نو (باید حدود ۶۰ سانتی‌متر ثابت بماند)
+                floorAnchorSet = true; floorAnchorX = floorX; floorAnchorZ = floorZ
+                dwell.reset()
+            }
+        } else {
+            floorAnchorSet = false
+        }
+
+        val code = when {
+            gliding -> -1
+            centerPick != null -> centerPick.code
+            floorPt != null -> VrPick.CODE_FLOOR
+            else -> -1
+        }
         if (code != focusCode) focusCode = code
+
+        // وقتی نزدیک یک لوح رسیدیم، راه رفتن خودکار می‌ایستد تا بتوان خواند
+        if (autoWalk && centerPick != null && centerPick.kind == VrPick.KIND_SLOT && centerPick.t < 2.4f) autoWalk = false
 
         var action: VrPick? = null
         if (vrMode) {
             val fired = dwell.update(code, dtMs)
-            if (fired) action = centerPick
+            if (fired) {
+                if (centerPick != null) action = centerPick
+                else if (floorPt != null) startGlideTo(floorPt[0], floorPt[1])
+            }
         } else {
             dwell.reset()
         }
         if (selectRequested) {
             selectRequested = false
-            if (!gliding && centerPick != null) action = centerPick
+            if (!gliding) {
+                if (centerPick != null) action = centerPick
+                else if (vrMode && floorPt != null) startGlideTo(floorPt[0], floorPt[1])
+                else if (vrMode && autoWalkEnabled && freeWalk) { autoWalk = !autoWalk; stuckT = 0f }
+            }
         }
         var tx = 0f; var ty = 0f; var tapped = false
         synchronized(tapLock) {
@@ -528,7 +628,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         if (tapped && !vrMode && !gliding) {
             val ray = unproject(tx, ty)
             if (ray != null) {
-                val pk = VrPicker.pick(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]) { present(it) }
+                val pk = VrPicker.pickWithOrb(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]) { present(it) }
                 if (pk != null) action = pk
             }
         } else if (tapped && vrMode && !gliding && centerPick != null) {
@@ -538,6 +638,13 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     }
 
     private fun perform(p: VrPick) {
+        if (p.kind == VrPick.KIND_ORB) {
+            // بلور تم: تم بعدی
+            val next = theme.next()
+            theme = next
+            listener.onThemeChanged(next)
+            return
+        }
         if (p.kind == VrPick.KIND_WAYPOINT) {
             if (xrActive) {
                 if (!blink.active) { pendingTeleport = p.id; blink.start() }
@@ -556,8 +663,21 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         }
     }
 
+    /** سر خوردن نرم تا یک نقطهٔ دلخواه روی کف (بدون چرخاندن نگاه). */
+    private fun startGlideTo(x: Float, z: Float) {
+        autoWalk = false
+        val t = VrHallLayout.resolve(x, z)
+        gx0 = posX; gz0 = posZ; gx1 = t[0]; gz1 = t[1]
+        val dist = sqrt((gx1 - gx0) * (gx1 - gx0) + (gz1 - gz0) * (gz1 - gz0))
+        glideDur = (dist / 6f).coerceIn(0.45f, 1.1f)
+        glideT = 0f
+        gliding = true
+        glideYaw = false
+    }
+
     private fun startGlide(index: Int) {
         val w = VrHallLayout.waypoints.getOrNull(index) ?: return
+        autoWalk = false
         gx0 = posX; gz0 = posZ; gx1 = w.x; gz1 = w.z
         val dist = sqrt((gx1 - gx0) * (gx1 - gx0) + (gz1 - gz0) * (gz1 - gz0))
         glideDur = (dist / 6f).coerceIn(0.45f, 1.1f)
@@ -703,7 +823,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val mag = sqrt(mx * mx + my * my)
             if (mag > 1f) { mx /= mag; my /= mag }
             if (mag > 0.05f) {
-                val d = VrHallLayout.moveDelta(bodyYaw + xrHeadYawLocal, mx, my, WALK_SPEED * dt)
+                val d = VrHallLayout.moveDelta(bodyYaw + xrHeadYawLocal, mx, my, walkSpeed * dt)
                 val p = VrHallLayout.resolve(posX + d[0], posZ + d[1])
                 posX = p[0]; posZ = p[1]
             }
@@ -742,7 +862,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             Matrix.multiplyMM(handM[h], 0, rig, 0, eyeM, 0)
             if (!busy) {
                 val m = handM[h]
-                val pk = VrPicker.pick(m[12], m[13], m[14], -m[8], -m[9], -m[10]) { present(it) }
+                val pk = VrPicker.pickWithOrb(m[12], m[13], m[14], -m[8], -m[9], -m[10]) { present(it) }
                 handPick[h] = pk
                 handCode[h] = pk?.code ?: -1
                 if (pk != null) handHit[h] = pk.t
@@ -776,7 +896,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         // بدون دستهٔ فعال (مثلاً فقط هدست): نگاه کن و صبر کن
         xrGaze = !anyHand
         if (!anyHand) {
-            val pk = if (busy) null else VrPicker.pick(
+            val pk = if (busy) null else VrPicker.pickWithOrb(
                 headWorld[0], headWorld[1], headWorld[2], headFwd[0], headFwd[1], headFwd[2]
             ) { present(it) }
             val code = pk?.code ?: -1
@@ -804,7 +924,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
         // بافت sRGB: اگر افزونه باشد تبدیل خودکار را خاموش می‌کنیم؛ رنگ‌های صحنه از قبل برای نمایش آماده‌اند
         if (xrSrgb && srgbControl) GLES20.glDisable(GL_FRAMEBUFFER_SRGB_EXT)
-        GLES20.glClearColor(0.04f, 0.03f, 0.03f, 1f)
+        val th = builtTheme ?: theme
+        GLES20.glClearColor(rgbF(th.fog, 0), rgbF(th.fog, 1), rgbF(th.fog, 2), 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val t = (SystemClock.uptimeMillis() % 1_000_000L) / 1000f
         drawWorld(t, eyePos, 0f)
@@ -912,7 +1033,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun drawFlat(t: Float) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, width, height)
-        GLES20.glClearColor(0.04f, 0.03f, 0.03f, 1f)
+        val th = builtTheme ?: theme
+        GLES20.glClearColor(rgbF(th.fog, 0), rgbF(th.fog, 1), rgbF(th.fog, 2), 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val e = eyeView(0f, view)
         Matrix.perspectiveM(proj, 0, VrLens.fovFor(0f, false), width / height.toFloat(), 0.05f, 60f)
@@ -935,7 +1057,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             if (useFbo) {
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
                 GLES20.glViewport(0, 0, eyeW, eyeH)
-                GLES20.glClearColor(0.04f, 0.03f, 0.03f, 1f)
+                val th = builtTheme ?: theme
+                GLES20.glClearColor(rgbF(th.fog, 0), rgbF(th.fog, 1), rgbF(th.fog, 2), 1f)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             } else {
                 GLES20.glViewport(eye * eyeW, 0, eyeW, eyeH)
@@ -1014,6 +1137,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glUniform1f(sGamma, outGamma)
         GLES20.glUniform3fv(sLights, 8, lightArr, 0)
         GLES20.glUniform1i(sTex, 0)
+        val th = builtTheme ?: theme
+        GLES20.glUniform3f(sAmbient, rgbF(th.ambient, 0), rgbF(th.ambient, 1), rgbF(th.ambient, 2))
+        GLES20.glUniform3f(sLightCol, rgbF(th.lightColor, 0), rgbF(th.lightColor, 1), rgbF(th.lightColor, 2))
+        GLES20.glUniform1f(sLightGain, th.lightGain)
+        GLES20.glUniform3f(sFogCol, rgbF(th.fog, 0), rgbF(th.fog, 1), rgbF(th.fog, 2))
+        GLES20.glUniform1f(sFogDist, th.fogDist)
 
         // هندسهٔ ایستا (مختصات جهانی؛ ماتریس مدل = یکه)
         setModel(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f)
@@ -1021,6 +1150,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         drawBatch(stoneBatch, stoneTex)
         drawBatch(woodBatch, woodTex)
         drawBatch(plainBatch, whiteTex)
+        // آسمان (شب ستاره‌ای / روز / سقف غار): بدون نورپردازی، رنگ از رأس‌ها
+        setLook(1f, 1f, 1f, 1f, 0f, true)
+        drawBatch(skyBatch, whiteTex)
 
         // لوح‌ها
         bindSceneVbo(quadVbo)
@@ -1034,6 +1166,21 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             setLook(1f, 1f, 1f, 1f, em, false)
             setModel(s.rx * s.w, 0f, s.rz * s.w, 0f, s.h, 0f, s.nx, 0f, s.nz, s.cx, s.cy, s.cz)
             drawUnitQuad()
+        }
+
+        // بلور تم: چرخان و شناور روی پایهٔ راست ورودی
+        val ob = orbBatch
+        if (ob != null && ob.count > 0) {
+            val orbFocus = focusCode == VrPick.CODE_ORB
+            val sc = if (orbFocus) 1.18f else 1f
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, VrHallLayout.ORB_X, VrHallLayout.ORB_Y + 0.06f * sin(t * 1.6f), VrHallLayout.ORB_Z)
+            Matrix.rotateM(model, 0, (t * 40f) % 360f, 0f, 1f, 0f)
+            Matrix.scaleM(model, 0, sc, sc, sc)
+            GLES20.glUniformMatrix4fv(sModel, 1, false, model, 0)
+            setLook(rgbF(th.orb, 0), rgbF(th.orb, 1), rgbF(th.orb, 2), 1f, 0.95f, false)
+            drawBatch(ob, whiteTex)
+            bindSceneVbo(quadVbo)
         }
 
         // ───── شفاف‌ها (بدون نوشتن عمق) ─────
@@ -1066,7 +1213,15 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val pulse = 1f + 0.06f * sin(t * 4f + i)
             val size = (if (f) 1.35f else 1.1f) * pulse
             setLook(1f, 0.86f, 0.5f, if (f) 0.95f else 0.38f, 0f, true)
-            setModel(size, 0f, 0f, 0f, 0f, -size, 0f, 1f, 0f, w.x, 0.03f, w.z)
+            setModel(size, 0f, 0f, 0f, 0f, -size, 0f, 1f, 0f, w.x, 0.07f, w.z)
+            drawUnitQuad()
+        }
+
+        // هدف «نگاه به کف»: حلقه روی نقطه‌ای که با نگاه ثابت به آن می‌روید
+        if (floorValid && focusCode == VrPick.CODE_FLOOR) {
+            val ps = 0.9f + 0.05f * sin(t * 5f)
+            setLook(1f, 0.9f, 0.55f, 0.85f, 0f, true)
+            setModel(ps, 0f, 0f, 0f, 0f, -ps, 0f, 1f, 0f, floorX, 0.075f, floorZ)
             drawUnitQuad()
         }
 
@@ -1107,6 +1262,34 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             drawUnitQuad()
         }
 
+        // چلچراغ، کاسهٔ آتش و هالهٔ بلور تم
+        run {
+            val cy = VrHallLayout.CHANDELIER_Y + 0.2f
+            for (k in 0 until 8) {
+                val a = (PI / 4.0 * k).toFloat()
+                val fl = 0.2f + 0.04f * sin(t * 9f + k * 1.7f) + 0.02f * sin(t * 15f + k)
+                setLook(1f, 1f, 1f, 0.95f, 0f, true)
+                setModel(rx * fl, 0f, rz * fl, 0f, fl * 1.4f, 0f, 0f, 0f, 1f,
+                    VrHallLayout.CHANDELIER_R * cos(a), cy, VrHallLayout.CHANDELIER_R * sin(a))
+                drawUnitQuad()
+            }
+            val bowl = VrHallLayout.pedestals[1]
+            val bf = 0.42f + 0.07f * sin(t * 10f) + 0.03f * sin(t * 17f)
+            setLook(1f, 1f, 1f, 0.95f, 0f, true)
+            setModel(rx * bf, 0f, rz * bf, 0f, bf * 1.5f, 0f, 0f, 0f, 1f, bowl[0], 1.4f, bowl[1])
+            drawUnitQuad()
+            val halo = 1.1f + 0.1f * sin(t * 2f)
+            setLook(rgbF(th.orb, 0), rgbF(th.orb, 1), rgbF(th.orb, 2), if (focusCode == VrPick.CODE_ORB) 0.55f else 0.3f, 0f, true)
+            bindTexture(dotTex)
+            val vx = view[1]; val vy = view[5]; val vz = view[9]
+            setModel(view[0] * halo, view[4] * halo, view[8] * halo, vx * halo, vy * halo, vz * halo, 0f, 0f, 1f,
+                VrHallLayout.ORB_X, VrHallLayout.ORB_Y + 0.06f * sin(t * 1.6f), VrHallLayout.ORB_Z)
+            drawUnitQuad()
+        }
+
+        // ذره‌های شناور تم (گرد و غبار، کرم شب‌تاب، ستاره، گلبرگ، جرقهٔ بلور)
+        drawParticles(t, th)
+
         if (xrActive) {
             drawXrOverlay(t, e)
         } else {
@@ -1126,7 +1309,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             GLES20.glUniformMatrix4fv(rModel, 1, false, model, 0)
             val over = focusCode >= 0
             GLES20.glUniform1f(rProgress, if (vrMode) dwell.progress else 0f)
-            GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, if (over) 0.95f else 0.55f)
+            if (autoWalk) GLES20.glUniform4f(rColor, 0.45f, 1f, 0.55f, 0.95f)
+            else GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, if (over) 0.95f else 0.55f)
             drawUnitQuad()
 
         }
@@ -1134,6 +1318,25 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+
+    private fun drawParticles(t: Float, th: VrTheme) {
+        val n = minOf(th.particleCount, VrParticles.MAX)
+        if (n <= 0 || dotTex == 0) return
+        VrParticles.fill(th.particle, n, t, pBuf)
+        val rx = view[0]; val ry = view[4]; val rz = view[8]   // راستِ دوربین
+        val ux = view[1]; val uy = view[5]; val uz = view[9]   // بالای دوربین
+        val pr = rgbF(th.particleColor, 0); val pg = rgbF(th.particleColor, 1); val pb = rgbF(th.particleColor, 2)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        bindTexture(dotTex)
+        for (i in 0 until n) {
+            val o = i * VrParticles.FLOATS
+            val sz = pBuf[o + 3]
+            setLook(pr, pg, pb, pBuf[o + 4], 0f, true)
+            setModel(rx * sz, ry * sz, rz * sz, ux * sz, uy * sz, uz * sz, 0f, 0f, 1f, pBuf[o], pBuf[o + 1], pBuf[o + 2])
+            drawUnitQuad()
+        }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
 
     private fun drawDistortion(strength: Float) {
@@ -1196,7 +1399,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         return ids[0]
     }
 
-    private fun upload(data: FloatArray): Batch = Batch(uploadRaw(data), data.size / VrMeshBuilder.STRIDE_FLOATS)
+    private fun upload(data: FloatArray): Batch =
+        if (data.isEmpty()) Batch(0, 0) else Batch(uploadRaw(data), data.size / VrMeshBuilder.STRIDE_FLOATS)
 
     private fun texture(bmp: Bitmap, mip: Boolean, repeat: Boolean, existing: Int): Int {
         var id = existing
@@ -1218,6 +1422,14 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
     /** تصویرهای تازهٔ لوح‌ها و کارت را (روی نخ OpenGL) به بافت تبدیل می‌کند. */
     private fun uploadPending() {
+        val bt = builtTheme
+        if (bt != null && bt !== theme && sceneProg != 0) {
+            try {
+                applyThemeGl(theme)
+            } catch (_: Throwable) {
+                builtTheme = theme   // نشد؛ با همین تم ادامه می‌دهیم تا هر فریم تکرار نشود
+            }
+        }
         synchronized(lock) {
             for (i in 0 until VrHallLayout.SLOT_COUNT) {
                 if (!panelDirty[i]) continue
