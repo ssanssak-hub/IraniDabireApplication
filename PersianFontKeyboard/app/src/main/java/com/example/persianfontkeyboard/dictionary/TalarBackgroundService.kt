@@ -189,8 +189,10 @@ class TalarBackgroundService : Service() {
         }
         if (sdk >= 33) perms += Manifest.permission.NEARBY_WIFI_DEVICES
         if (sdk <= 28) perms += Manifest.permission.ACCESS_COARSE_LOCATION
-        if (sdk in 29..31) perms += Manifest.permission.ACCESS_FINE_LOCATION
+        if (sdk in 29..32) perms += Manifest.permission.ACCESS_FINE_LOCATION
         if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) return false
+        // موتور روشن است ولی بلوتوث را کاربر خاموش کرده (مکث): آن را نمی‌بندیم و بلوتوث را هم روشن نمی‌کنیم
+        if (OfflineTalarEngine.isRunning()) return true
         val bt = (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled
         if (bt != true) return false
         if (sdk <= 30) {
@@ -259,6 +261,11 @@ class TalarBackgroundService : Service() {
                 OfflineTalarStore.setJoined(false)
                 main.post { refresh() }
             }
+        }
+
+        /** تایمر جستجو تمام شد (عضویت لغو شده): اگر تالار آنلاین هم نیست سرویس خاموش می‌شود. */
+        override fun onSearchTimedOut() {
+            main.post { refresh() }
         }
     }
 

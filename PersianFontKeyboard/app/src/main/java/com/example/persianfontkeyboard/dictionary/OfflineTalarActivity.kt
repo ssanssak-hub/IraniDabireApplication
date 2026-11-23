@@ -219,6 +219,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     override fun onStop() {
+        statusLabel.removeCallbacks(statusTick)
         TalarScreen.offlineVisible = false
         OfflineTalarEngine.removeListener(this)
         super.onStop()
@@ -250,7 +251,8 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         }
         if (sdk >= 33) l += Manifest.permission.NEARBY_WIFI_DEVICES
         if (sdk <= 28) l += Manifest.permission.ACCESS_COARSE_LOCATION
-        if (sdk in 29..31) l += Manifest.permission.ACCESS_FINE_LOCATION
+        // اندروید ۱۰ تا ۱۲L (۲۹..۳۲): وای‌فای دایرکت/اسکن به «مکان دقیق» نیاز دارد؛ از اندروید ۱۳ جایش «دستگاه‌های نزدیک» است
+        if (sdk in 29..32) l += Manifest.permission.ACCESS_FINE_LOCATION
         return l
     }
 
@@ -265,10 +267,15 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     private fun bluetoothState(): Boolean? =
         (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled
 
-    private fun locationOk(): Boolean {
-        if (Build.VERSION.SDK_INT > 30) return true
+    private fun locationEnabled(): Boolean {
         val lmgr = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return true
         return LocationManagerCompat.isLocationEnabled(lmgr)
+    }
+
+    /** اندروید ۱۱ و قدیمی‌تر: برای پیدا کردن بلوتوث، روشن بودن «مکان» اجباری است. */
+    private fun locationOk(): Boolean {
+        if (Build.VERSION.SDK_INT > 30) return true
+        return locationEnabled()
     }
 
     /** اگر همه‌چیز آماده بود و کاربر قبلاً پیوسته بود، بی‌صدا دوباره شروع می‌کند. */
@@ -364,6 +371,15 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     private fun startHall() {
+        // اندروید ۱۲ و ۱۲L: بلوتوث بدون «مکان» هم کار می‌کند، اما وای‌فای دایرکت برای اسکن به آن نیاز دارد (اجباری نیست)
+        if (Build.VERSION.SDK_INT in 31..32 && !locationEnabled()) {
+            toast(
+                AppLang.t(
+                    "«مکان» خاموش است؛ تالار با بلوتوث کار می‌کند ولی برای وای‌فای دایرکت (سرعت بیشتر) باید روشن باشد.",
+                    "Location is off; the hall works over Bluetooth, but Wi-Fi Direct (faster) needs it on."
+                )
+            )
+        }
         OfflineTalarStore.setJoined(true)
         OfflineTalarEngine.start(this)
         setSwitch(true)
@@ -418,6 +434,20 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         updateStatus()
     }
 
+    /** تایمر جستجو تمام شد و کسی پیدا/وصل نشد: موتور خودکار خاموش و جستجو پاک شده است. */
+    override fun onSearchTimedOut() {
+        setSwitch(false)
+        updateStatus()
+        val min = OfflineTalarStore.searchTimeoutMin()
+        info(
+            AppLang.t("کسی پیدا نشد", "Nobody found"),
+            AppLang.t(
+                "در ${num(min)} دقیقه هیچ گوشی‌ای در اطراف وصل نشد؛ برای صرفه‌جویی در باتری، جستجو بسته شد. هر وقت خواستید دوباره به تالار بپیوندید. مدت این تایمر در «تنظیمات» قابل تغییر است.",
+                "No phone connected within $min min, so the search was closed to save battery. Join again whenever you like. You can change the timer in Settings."
+            )
+        )
+    }
+
     override fun onMessage(msg: OfflineMsg) {
         val atBottom = items.isEmpty() || lm.findLastVisibleItemPosition() >= items.size - 2
         reload(scroll = atBottom || msg.senderId == myId)
@@ -452,24 +482,62 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     private fun num(n: Int): String = if (AppLang.isEnglish) n.toString() else TehranTime.faDigits(n.toString())
 
+    /** شمارندهٔ زندهٔ تایمر جستجو، هر ثانیه. */
+    private val statusTick = Runnable { updateStatus() }
+
+    private fun clock(ms: Long): String {
+        val sec = (ms + 999) / 1000
+        val t = String.format(java.util.Locale.US, "%d:%02d", sec / 60, sec % 60)
+        return if (AppLang.isEnglish) t else TehranTime.faDigits(t)
+    }
+
     private fun updateStatus() {
         val peers = OfflineTalarEngine.peersSnapshot()
         val connected = peers.count { it.state == OfflineTalarEngine.PeerState.CONNECTED }
-        statusLabel.text = when {
-            !OfflineTalarEngine.isRunning() -> AppLang.t(
-                "⚪ خاموش. برای دریافت و فرستادن پیام تازه به تالار بپیوندید.",
-                "⚪ Off. Join the hall to receive and send new messages."
-            )
-            peers.isEmpty() -> AppLang.t(
-                "🔎 در جستجوی گوشی‌های اطراف… پیام‌هایی که بنویسید ذخیره می‌شوند و وقتی کسی برسد برایش فرستاده می‌شوند.",
-                "🔎 Looking for phones nearby… messages you write are saved and sent to whoever arrives."
-            )
-            else -> AppLang.t(
-                "🟢 به ${num(connected)} نفر وصل هستید · ${num(peers.size)} نفر در اطراف دیده شد",
-                "🟢 Connected to ${num(connected)} · ${num(peers.size)} seen nearby"
+        val running = OfflineTalarEngine.isRunning()
+        val paused = OfflineTalarEngine.isPaused()
+        val left = OfflineTalarEngine.searchRemainingMs()
+        val sb = StringBuilder()
+        sb.append(
+            when {
+                !running -> AppLang.t(
+                    "⚪ خاموش. برای دریافت و فرستادن پیام تازه به تالار بپیوندید.",
+                    "⚪ Off. Join the hall to receive and send new messages."
+                )
+                paused -> AppLang.t(
+                    "⏸ بلوتوث خاموش شد و تالار متوقف است. برای ادامه، خودتان بلوتوث را روشن کنید؛ برنامه آن را به‌زور روشن نمی‌کند.",
+                    "⏸ Bluetooth was turned off, so the hall is paused. Turn Bluetooth back on yourself to continue; the app never forces it on."
+                )
+                peers.isEmpty() -> AppLang.t(
+                    "🔎 در جستجوی گوشی‌های اطراف… پیام‌هایی که بنویسید ذخیره می‌شوند و وقتی کسی برسد برایش فرستاده می‌شوند.",
+                    "🔎 Looking for phones nearby… messages you write are saved and sent to whoever arrives."
+                )
+                else -> AppLang.t(
+                    "🟢 به ${num(connected)} نفر وصل هستید · ${num(peers.size)} نفر در اطراف دیده شد",
+                    "🟢 Connected to ${num(connected)} · ${num(peers.size)} seen nearby"
+                )
+            }
+        )
+        if (running && !paused && OfflineTalarEngine.isWifiOff()) {
+            sb.append("\n").append(
+                AppLang.t(
+                    "📴 وای‌فای خاموش است؛ فقط با بلوتوث کار می‌کند (برد و سرعت کمتر).",
+                    "📴 Wi-Fi is off; working over Bluetooth only (shorter range, slower)."
+                )
             )
         }
-        sendBtn.alpha = if (OfflineTalarEngine.isRunning()) 1f else 0.5f
+        if (running && left >= 0) {
+            sb.append("\n").append(
+                AppLang.t(
+                    "⏱ اگر کسی وصل نشود، تا ${clock(left)} دیگر جستجو بسته می‌شود.",
+                    "⏱ If nobody connects, the search closes in ${clock(left)}."
+                )
+            )
+        }
+        statusLabel.text = sb.toString()
+        sendBtn.alpha = if (running) 1f else 0.5f
+        statusLabel.removeCallbacks(statusTick)
+        if (running && left >= 0) statusLabel.postDelayed(statusTick, 1000L)
     }
 
     // ------------------------------------------------------------------ پیام‌ها
@@ -732,9 +800,30 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 confirmBlock(m.senderId, displayNick(m.nick, m.senderId))
             }
         }
+        acts += Act(AppLang.t("🗑 حذف پیام", "🗑 Delete message")) { confirmDelete(m) }
         AlertDialog.Builder(this)
             .setItems(acts.map { it.label }.toTypedArray()) { _, i -> acts[i].run() }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** حذف یک پیام فقط از روی همین گوشی (پیام‌های دیگران و پیام‌های خودم). */
+    private fun confirmDelete(m: OfflineMsg) {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("حذف این پیام؟", "Delete this message?"))
+            .setMessage(
+                AppLang.t(
+                    "پیام فقط از روی همین گوشی حذف می‌شود و با همگام‌سازی گوشی‌های دیگر هم دوباره برنمی‌گردد. گوشی‌های دیگر نسخهٔ خودشان را نگه می‌دارند. اگر آن را «ذخیره» کرده باشید، در «ذخیره‌شده‌ها» می‌ماند.",
+                    "The message is deleted on this phone only and won't come back when other phones sync. Other phones keep their own copy. If you saved it, it stays in “Saved”."
+                )
+            )
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                OfflineTalarStore.delete(m.id)
+                if (replyTo?.id == m.id) clearReply()
+                reload(scroll = false)
+                toast(AppLang.t("پیام حذف شد.", "Message deleted."))
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -952,6 +1041,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             AppLang.t("✏️ نام مستعار من: ", "✏️ My nickname: ") + OfflineTalarStore.nickname(),
             AppLang.t("🚫 مسدودشده‌ها (${num(blockedCount)})", "🚫 Blocked (${num(blockedCount)})"),
             AppLang.t("🗑 پاک‌کردن تاریخچهٔ این گوشی", "🗑 Clear this phone's history"),
+            AppLang.t("⏱ تایمر جستجو: ", "⏱ Search timer: ") + timeoutLabel(OfflineTalarStore.searchTimeoutMin()),
             AppLang.t("ℹ️ راهنما و حریم خصوصی", "ℹ️ Help and privacy")
         )
         AlertDialog.Builder(this)
@@ -961,9 +1051,30 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     0 -> editNickname()
                     1 -> showBlocked()
                     2 -> confirmClear()
-                    3 -> showHelp()
+                    3 -> pickSearchTimeout()
+                    4 -> showHelp()
                     else -> {}
                 }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun timeoutLabel(min: Int): String =
+        if (min <= 0) AppLang.t("خاموش", "Off") else AppLang.t("${num(min)} دقیقه", "$min min")
+
+    /** اگر این مدت هیچ گوشی‌ای وصل نشود، تالار خودکار بسته می‌شود. */
+    private fun pickSearchTimeout() {
+        val opts = intArrayOf(1, 3, 5, 10, 0)
+        val cur = OfflineTalarStore.searchTimeoutMin()
+        val labels = opts.map { timeoutLabel(it) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("بستن خودکار اگر کسی پیدا نشد", "Auto-close if nobody is found"))
+            .setSingleChoiceItems(labels, opts.indexOf(cur).coerceAtLeast(0)) { d, i ->
+                OfflineTalarStore.setSearchTimeoutMin(opts[i])
+                OfflineTalarEngine.refreshSearchTimer()
+                updateStatus()
+                d.dismiss()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
@@ -1044,7 +1155,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             AppLang.t(
                 "• با بلوتوث و وای‌فای دایرکت کار می‌کند و اینترنت لازم نیست.\n" +
                     "• برد هر اتصال حدود ۱۰ تا ۱۰۰ متر است؛ پیام‌ها تا ${num(OfflineTalarProtocol.MAX_HOPS)} گوشی میانی هم عبور می‌کنند.\n" +
-                    "• لمس هر پیام: پاسخ، واکنش، ذخیره، کپی، نام‌بردن (@) و مسدود کردن.\n" +
+                    "• لمس هر پیام: پاسخ، واکنش، ذخیره، کپی، نام‌بردن (@)، مسدود کردن و حذف (فقط روی همین گوشی).\n" +
+                    "• اگر کسی پیدا نشود، بعد از مدت «تایمر جستجو» (در تنظیمات) تالار خودکار بسته می‌شود.\n" +
+                    "• اگر بلوتوث را خاموش کنید تالار مکث می‌کند و برنامه هرگز بلوتوث یا وای‌فای را به‌زور روشن نمی‌کند.\n" +
                     "• «📚 واژه از فرهنگ»: کارت یک واژه را همراه پیام بفرستید؛ دیگران با لمسش آن را در فرهنگ خودشان باز می‌کنند.\n" +
                     "• فونت پیام‌ها فونت برنامه است؛ با گزینهٔ بالای صفحه می‌توانید فونت گوشی را بخواهید.\n" +
                     "• وقتی گوشی تازه‌ای وصل شود، پیام‌ها و واکنش‌های ۲۴ ساعت اخیر برایش فرستاده می‌شود.\n" +
@@ -1052,7 +1165,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• پیام‌ها فقط روی گوشی‌ها ذخیره می‌شوند و به سرور نمی‌روند. فقط گوشی‌های اندروید با سرویس‌های گوگل پشتیبانی می‌شوند.",
                 "• Works over Bluetooth and Wi-Fi Direct; no internet needed.\n" +
                     "• Each link reaches about 10 to 100 m; messages are passed through up to ${OfflineTalarProtocol.MAX_HOPS} intermediate phones.\n" +
-                    "• Tap a message: reply, react, save, copy, mention (@) and block.\n" +
+                    "• Tap a message: reply, react, save, copy, mention (@), block and delete (on this phone only).\n" +
+                    "• If nobody is found, the hall closes itself after the “Search timer” (in Settings).\n" +
+                    "• If you turn Bluetooth off the hall pauses, and the app never forces Bluetooth or Wi-Fi back on.\n" +
                     "• “📚 Dictionary word”: send a word card with your message; others tap it to open the word in their own dictionary.\n" +
                     "• Messages use the app font; use the option at the top to use the phone's font instead.\n" +
                     "• When a new phone connects, it receives the last 24 hours of messages and reactions.\n" +

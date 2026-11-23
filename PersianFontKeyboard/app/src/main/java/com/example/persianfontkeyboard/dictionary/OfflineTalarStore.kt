@@ -28,6 +28,10 @@ object OfflineTalarStore {
     private const val KEY_BLOCKED = "blocked"
     private const val KEY_DELIVERED = "delivered"
     private const val MAX_DELIVERED = 600
+    private const val KEY_DELETED = "deleted_ids"
+    private const val MAX_DELETED = 800
+    private const val KEY_SEARCH_MIN = "search_timeout_min"
+    const val DEFAULT_SEARCH_MIN = 3
 
     private const val RFILE = "offline_talar_reactions.jsonl"
     private const val SFILE = "offline_talar_saved.jsonl"
@@ -47,6 +51,8 @@ object OfflineTalarStore {
     private val savedList = ArrayList<OfflineMsg>()   // قدیمی‌ترین ... تازه‌ترین ذخیره
     /** پیام‌های خودم که دست‌کم به یک گوشی رسیده‌اند (دو تیک)؛ قدیمی‌ترین ... تازه‌ترین. */
     private val delivered = LinkedHashSet<String>()
+    /** شناسهٔ پیام‌هایی که کاربر حذف کرده؛ تا با همگام‌سازی گوشی‌های دیگر دوباره برنگردند. */
+    private val deleted = LinkedHashSet<String>()
     @Volatile private var blockedCache: Map<String, String>? = null
     private val io = Executors.newSingleThreadExecutor()
 
@@ -66,6 +72,7 @@ object OfflineTalarStore {
 
     private fun loadLocked() {
         prefs().getString(KEY_DELIVERED, null)?.split(' ')?.forEach { if (it.isNotEmpty()) delivered.add(it) }
+        prefs().getString(KEY_DELETED, null)?.split(' ')?.forEach { if (it.isNotEmpty()) deleted.add(it) }
         loadReactionsAndSavedLocked()
         val f = file()
         if (!f.exists()) return
@@ -77,6 +84,10 @@ object OfflineTalarStore {
             }
         } catch (_: Exception) {
             // فایل خراب: آنچه خوانده شد نگه داشته می‌شود
+        }
+        if (deleted.isNotEmpty()) {
+            messages.removeAll { deleted.contains(it.id) }
+            ids.removeAll(deleted)
         }
         messages.sortBy { it.ts }
         if (messages.size > MAX_KEEP) {
@@ -121,6 +132,7 @@ object OfflineTalarStore {
     fun add(m: OfflineMsg): Boolean {
         var compactSnapshot: List<OfflineMsg>? = null
         synchronized(lock) {
+            if (deleted.contains(m.id)) return false
             if (!ids.add(m.id)) return false
             // درج مرتب بر پایهٔ زمان (پیام‌های همگام‌سازی‌شده ممکن است قدیمی باشند)
             var i = messages.size
@@ -168,6 +180,32 @@ object OfflineTalarStore {
             target.delete()
             tmp.renameTo(target)
         }
+    }
+
+    // ------------------------------------------------------------------ حذف پیام
+
+    /**
+     * پیام را فقط از روی همین گوشی حذف می‌کند و شناسه‌اش را به فهرست «حذف‌شده‌ها» می‌افزاید
+     * تا وقتی گوشی‌های دیگر پیام‌های ۲۴ ساعت اخیر را همگام می‌کنند، دوباره برنگردد.
+     * پیام‌های «ذخیره‌شده» دست‌نخورده می‌مانند. true = پیام وجود داشت و حذف شد.
+     */
+    fun delete(id: String): Boolean {
+        val result: Triple<List<OfflineMsg>, String, Boolean> = synchronized(lock) {
+            val removed = messages.removeAll { it.id == id }
+            ids.remove(id)
+            delivered.remove(id)
+            deleted.add(id)
+            while (deleted.size > MAX_DELETED) deleted.remove(deleted.first())
+            Triple(ArrayList(messages), deleted.joinToString(" "), removed)
+        }
+        prefs().edit().putString(KEY_DELETED, result.second).apply()
+        if (result.third) {
+            val snap = result.first
+            io.execute {
+                try { rewrite(snap) } catch (_: Exception) { }
+            }
+        }
+        return result.third
     }
 
     // ------------------------------------------------------------------ وضعیت تحویل (تیک)
@@ -308,6 +346,13 @@ object OfflineTalarStore {
 
     fun joined(): Boolean = prefs().getBoolean(KEY_JOINED, false)
     fun setJoined(v: Boolean) { prefs().edit().putBoolean(KEY_JOINED, v).apply() }
+
+    /**
+     * مدت جستجو (دقیقه) تا وقتی هیچ گوشی‌ای وصل نیست؛ بعد از آن تالار خودکار بسته می‌شود.
+     * ۰ = تایمر خاموش.
+     */
+    fun searchTimeoutMin(): Int = prefs().getInt(KEY_SEARCH_MIN, DEFAULT_SEARCH_MIN).coerceIn(0, 60)
+    fun setSearchTimeoutMin(v: Int) { prefs().edit().putInt(KEY_SEARCH_MIN, v.coerceIn(0, 60)).apply() }
 
     // ------------------------------------------------------------------ مسدودها
 

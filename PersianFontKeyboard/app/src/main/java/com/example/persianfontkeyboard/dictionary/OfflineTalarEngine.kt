@@ -1,9 +1,16 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import com.example.persianfontkeyboard.AppLang
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
@@ -31,6 +38,11 @@ import java.util.concurrent.CopyOnWriteArraySet
  *    و شناسهٔ پیام جلوی چرخش دوباره‌اش را می‌گیرد.
  *  • همگام‌سازی: هنگام اتصال یک همسایهٔ تازه، پیام‌های اخیر ۲۴ ساعت گذشته برایش فرستاده می‌شود.
  *
+ *  • بلوتوث/وای‌فای را هرگز به‌زور روشن نمی‌کنیم: اگر کاربر بلوتوث را خاموش کند، موتور «مکث» می‌کند
+ *    (هیچ جستجو/تبلیغی صدا زده نمی‌شود، چون سرویس‌های گوگل ممکن است رادیو را خودشان روشن کنند) و فقط وقتی
+ *    خودِ کاربر بلوتوث را روشن کرد ادامه می‌دهد. با خاموش‌شدن وای‌فای، تالار فقط با بلوتوث ادامه می‌دهد.
+ *  • تایمر جستجو: اگر مدت تنظیم‌شده هیچ گوشی‌ای وصل نشد، تالار خودکار بسته می‌شود ([OfflineTalarStore.searchTimeoutMin]).
+ *
  * همهٔ فراخوانی‌ها و بازخوردها روی نخ اصلی هستند. موتور تا زمانی که [stop] صدا زده نشود
  * (صفحهٔ تالار بسته شود) روشن می‌ماند و گردش پیام ادامه دارد.
  */
@@ -55,6 +67,8 @@ object OfflineTalarEngine {
         fun onReaction(changed: List<OfflineReaction>) {}
         /** پیامِ خودم دست‌کم به یک گوشی رسید (تیک دوم). */
         fun onDelivered(messageId: String) {}
+        /** مدت جستجو بدون هیچ اتصالی تمام شد؛ موتور خاموش و عضویت لغو شده است. */
+        fun onSearchTimedOut() {}
     }
 
     /** بیشترین تعداد اتصال هم‌زمان (وای‌فای دایرکت با اتصال‌های زیاد ناپایدار می‌شود). */
@@ -68,6 +82,13 @@ object OfflineTalarEngine {
     private var running = false
     private var myId = ""
     private var myNick = ""
+
+    /** بلوتوث خاموش شده و موتور منتظر روشن‌کردنِ دستی کاربر است. */
+    private var paused = false
+    private var wifiOn = true
+    private var radioReceiverOn = false
+    /** زمان پایان تایمر جستجو (elapsedRealtime)؛ ۰ = تایمر روشن نیست. */
+    private var searchDeadline = 0L
 
     private val handler = Handler(Looper.getMainLooper())
     private val peers = LinkedHashMap<String, Peer>()
@@ -88,6 +109,18 @@ object OfflineTalarEngine {
     fun isRunning(): Boolean = running
     fun peersSnapshot(): List<Peer> = peers.values.toList()
     fun connectedCount(): Int = peers.values.count { it.state == PeerState.CONNECTED }
+    fun isPaused(): Boolean = running && paused
+    fun isWifiOff(): Boolean = running && !wifiOn
+
+    /** میلی‌ثانیهٔ باقی‌مانده تا بسته‌شدن خودکار؛ -۱ = تایمر روشن نیست. */
+    fun searchRemainingMs(): Long =
+        if (searchDeadline == 0L) -1L else (searchDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+
+    /** بعد از تغییر مدت تایمر در تنظیمات صدا زده می‌شود. */
+    fun refreshSearchTimer() {
+        cancelSearchTimer()
+        updateSearchTimer()
+    }
 
     // ------------------------------------------------------------------ شروع و پایان
 
@@ -97,21 +130,53 @@ object OfflineTalarEngine {
         OfflineTalarStore.init(app)
         myId = OfflineTalarStore.deviceId()
         myNick = OfflineTalarStore.nickname()
+        running = true
+        paused = false
+        wifiOn = wifiEnabled()
+        registerRadioReceiver()
+        if (bluetoothOn()) {
+            launchNearby()
+        } else {
+            // بلوتوث خاموش است: به‌زور روشنش نمی‌کنیم؛ با روشن‌شدنِ دستی ادامه می‌دهیم
+            paused = true
+        }
+        notifyStatus(null)
+        notifyPeers()
+    }
+
+    private fun launchNearby() {
         val c = Nearby.getConnectionsClient(app)
         client = c
-        running = true
-
         c.startAdvertising(
             OfflineTalarProtocol.buildEndpointName(myId, myNick),
             OfflineTalarProtocol.SERVICE_ID,
             lifecycle,
-            AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+            advertisingOptions()
         ).addOnFailureListener { onStartFailure(it) }
 
         startDiscovery(c, fatal = true)
+        handler.removeCallbacks(rediscoverTick)
         handler.postDelayed(rediscoverTick, REDISCOVER_MS)
-        notifyStatus(null)
-        notifyPeers()
+    }
+
+    private fun advertisingOptions(): AdvertisingOptions {
+        val b = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER)
+        // وای‌فای خاموش است: تا جای ممکن نخواهیم سرویس گوگل برای «ارتقای پهنای‌باند» آن را روشن کند
+        if (!wifiOn) disableWifiUpgrade(b)
+        return b.build()
+    }
+
+    /**
+     * بهترین تلاش: اگر این نسخهٔ کتابخانه گزینه‌ها را داشته باشد خاموش می‌شوند، وگرنه بی‌اثر است
+     * (با reflection تا اگر نبودند، برنامه کامپایل‌نشدنی یا ناپایدار نشود).
+     */
+    private fun disableWifiUpgrade(builder: Any) {
+        for (name in arrayOf("setAutoUpgradeBandwidth", "setDisruptiveUpgrade")) {
+            try {
+                builder.javaClass.getMethod(name, java.lang.Boolean.TYPE).invoke(builder, false)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     /** [fatal] = false برای تازه‌سازی دوره‌ای: خطای گذرا تالار را خاموش نمی‌کند و دور بعد دوباره امتحان می‌شود. */
@@ -126,22 +191,180 @@ object OfflineTalarEngine {
     fun stop() {
         val wasRunning = running
         running = false
+        paused = false
+        searchDeadline = 0L
         handler.removeCallbacksAndMessages(null)
+        unregisterRadioReceiver()
+        teardownNearby()
+        if (wasRunning) {
+            notifyPeers()
+            notifyStatus(null)
+        }
+    }
+
+    /** همهٔ کارهای Nearby را می‌بندد و حالت اتصال‌ها را پاک می‌کند (برای stop و مکث). */
+    private fun teardownNearby() {
+        handler.removeCallbacks(rediscoverTick)
+        handler.removeCallbacks(rediscoverSoon)
+        handler.removeCallbacks(resumeTick)
+        pendingConnect.values.forEach { handler.removeCallbacks(it) }
         pendingConnect.clear()
         client?.let {
-            it.stopAdvertising()
-            it.stopDiscovery()
-            it.stopAllEndpoints()
+            try {
+                it.stopAdvertising()
+                it.stopDiscovery()
+                it.stopAllEndpoints()
+            } catch (_: Exception) {
+            }
         }
         client = null
         peers.clear()
         lastAttempt.clear()
         perLink.clear()
         outgoing.clear()
-        if (wasRunning) {
-            notifyPeers()
-            notifyStatus(null)
+    }
+
+    // ------------------------------------------------------------------ بلوتوث و وای‌فای (بدون روشن‌کردن اجباری)
+
+    private fun bluetoothOn(): Boolean = try {
+        (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled == true
+    } catch (_: Exception) {
+        true
+    }
+
+    private fun wifiEnabled(): Boolean = try {
+        (app.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.isWifiEnabled ?: false
+    } catch (_: Exception) {
+        true
+    }
+
+    private val radioReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> when (
+                    intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                ) {
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> onBluetoothOff()
+                    BluetoothAdapter.STATE_ON -> onBluetoothOn()
+                }
+                WifiManager.WIFI_STATE_CHANGED_ACTION -> when (
+                    intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
+                ) {
+                    WifiManager.WIFI_STATE_DISABLED -> onWifiChanged(false)
+                    WifiManager.WIFI_STATE_ENABLED -> onWifiChanged(true)
+                }
+            }
         }
+    }
+
+    private fun registerRadioReceiver() {
+        if (radioReceiverOn) return
+        val f = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+        }
+        try {
+            ContextCompat.registerReceiver(app, radioReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+            radioReceiverOn = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterRadioReceiver() {
+        if (!radioReceiverOn) return
+        try {
+            app.unregisterReceiver(radioReceiver)
+        } catch (_: Exception) {
+        }
+        radioReceiverOn = false
+    }
+
+    /** کاربر بلوتوث را خاموش کرد: همه‌چیز را می‌بندیم و دیگر چیزی را صدا نمی‌زنیم تا رادیو دوباره روشن نشود. */
+    private fun onBluetoothOff() {
+        handler.removeCallbacks(resumeTick)
+        if (!running || paused) return
+        paused = true
+        teardownNearby()
+        notifyPeers()
+        notifyStatus(null)
+    }
+
+    /** کاربر خودش بلوتوث را روشن کرد: کمی صبر می‌کنیم تا سیستم آماده شود، بعد ادامه می‌دهیم. */
+    private fun onBluetoothOn() {
+        if (!running || !paused) return
+        handler.removeCallbacks(resumeTick)
+        handler.postDelayed(resumeTick, 1_500L)
+    }
+
+    private val resumeTick = Runnable {
+        if (running && paused && bluetoothOn()) {
+            paused = false
+            wifiOn = wifiEnabled()
+            cancelSearchTimer()
+            launchNearby()
+            notifyStatus(null)
+            notifyPeers()
+        }
+    }
+
+    /** وای‌فای عوض شد: فقط تبلیغ با گزینه‌های تازه دوباره شروع می‌شود؛ اتصال‌های موجود دست نمی‌خورند. */
+    private fun onWifiChanged(on: Boolean) {
+        if (wifiOn == on) return
+        wifiOn = on
+        val c = client
+        if (running && !paused && c != null) {
+            try {
+                c.stopAdvertising()
+            } catch (_: Exception) {
+            }
+            handler.postDelayed({
+                val cc = client
+                if (running && !paused && cc != null && bluetoothOn()) {
+                    cc.startAdvertising(
+                        OfflineTalarProtocol.buildEndpointName(myId, myNick),
+                        OfflineTalarProtocol.SERVICE_ID,
+                        lifecycle,
+                        advertisingOptions()
+                    )
+                }
+            }, 700L)
+        }
+        notifyStatus(null)
+    }
+
+    // ------------------------------------------------------------------ تایمر جستجو
+
+    private val searchTimeoutTick = Runnable {
+        searchDeadline = 0L
+        if (running && connectedCount() == 0) {
+            OfflineTalarStore.setJoined(false)
+            stop()
+            try {
+                TalarBackgroundService.ensure(app)
+            } catch (_: Exception) {
+            }
+            listeners.forEach { it.onSearchTimedOut() }
+        } else {
+            updateSearchTimer()
+        }
+    }
+
+    private fun cancelSearchTimer() {
+        handler.removeCallbacks(searchTimeoutTick)
+        searchDeadline = 0L
+    }
+
+    /** تا وقتی هیچ گوشی‌ای وصل نیست تایمر می‌شمارد؛ با اولین اتصال لغو و با قطع شدن همه از نو شروع می‌شود. */
+    private fun updateSearchTimer() {
+        val limitMs = OfflineTalarStore.searchTimeoutMin() * 60_000L
+        val idle = running && connectedCount() == 0
+        if (!idle || limitMs <= 0L) {
+            if (searchDeadline != 0L) cancelSearchTimer()
+            return
+        }
+        if (searchDeadline != 0L) return
+        searchDeadline = SystemClock.elapsedRealtime() + limitMs
+        handler.postDelayed(searchTimeoutTick, limitMs)
     }
 
     private fun onStartFailure(e: Exception) {
@@ -216,7 +439,9 @@ object OfflineTalarEngine {
     private fun tryConnect(endpointId: String) {
         val c = client ?: return
         val p = peers[endpointId] ?: return
-        if (!running || p.state != PeerState.FOUND) return
+        if (!running || paused || p.state != PeerState.FOUND) return
+        // بلوتوث خاموش شده؟ درخواست اتصال ممکن است آن را دوباره روشن کند؛ پس نه
+        if (!bluetoothOn()) return
         if (OfflineTalarStore.isBlocked(p.deviceId)) return
         if (hasLinkTo(p.deviceId, endpointId)) return
         if (linkCount() >= MAX_LINKS) {
@@ -264,6 +489,7 @@ object OfflineTalarEngine {
     }
 
     private fun rediscover(c: ConnectionsClient) {
+        if (paused || !bluetoothOn()) return
         val stale = peers.values.filter { it.state == PeerState.FOUND }.map { it.endpointId }
         stale.forEach { cancelConnect(it); peers.remove(it) }
         if (stale.isNotEmpty()) notifyPeers()
@@ -320,7 +546,7 @@ object OfflineTalarEngine {
             if (peers.remove(endpointId) != null) notifyPeers()
             // بعد از قطع، همان دستگاه ممکن است هنوز در برد باشد؛ جستجو را کمی بعد تازه می‌کنیم
             handler.removeCallbacks(rediscoverSoon)
-            handler.postDelayed(rediscoverSoon, 3_000L)
+            if (!paused && bluetoothOn()) handler.postDelayed(rediscoverSoon, 3_000L)
         }
     }
 
@@ -488,6 +714,7 @@ object OfflineTalarEngine {
     // ------------------------------------------------------------------ اطلاع‌رسانی
 
     private fun notifyPeers() {
+        updateSearchTimer()
         val snap = peersSnapshot()
         listeners.forEach { it.onPeersChanged(snap) }
     }
