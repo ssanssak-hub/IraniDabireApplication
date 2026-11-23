@@ -202,6 +202,9 @@ dependencies {
     implementation 'androidx.activity:activity-ktx:1.8.2'
     implementation 'com.google.code.gson:gson:2.10.1'
 
+    // تبدیل SVG به PNG برای آیکون‌های دانلودی (IconProcessor)
+    implementation 'com.caverock:androidsvg-aar:1.4'
+
     // ───────── کتابخانهٔ PDF (Hilt + Compose + Retrofit) ─────────
     implementation 'com.google.dagger:hilt-android:2.58'
     kapt 'com.google.dagger:hilt-android-compiler:2.58'

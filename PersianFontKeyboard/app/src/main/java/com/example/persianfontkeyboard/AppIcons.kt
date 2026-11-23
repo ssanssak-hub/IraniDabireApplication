@@ -1,10 +1,13 @@
 package com.example.persianfontkeyboard
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Process
 import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONObject
@@ -141,10 +144,15 @@ object AppIcons {
      */
     fun apply(context: Context, entry: Entry?): Boolean {
         val app = context.applicationContext
+        val all = listOf(DEFAULT_ALIAS) + load(app).map { it.component }
+        return applyComponents(app, if (entry == null) DEFAULT_ALIAS else entry.component, all)
+    }
+
+    /** فعال‌کردن alias مقصد و غیرفعال‌کردن بقیه (از LanguageRestartActivity هم صدا زده می‌شود). */
+    fun applyComponents(context: Context, target: String, all: List<String>): Boolean {
+        val app = context.applicationContext
         val pm = app.packageManager
         return try {
-            val all = listOf(DEFAULT_ALIAS) + load(app).map { it.component }
-            val target = if (entry == null) DEFAULT_ALIAS else entry.component
             pm.setComponentEnabledSetting(
                 ComponentName(app.packageName, target),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP
@@ -159,6 +167,39 @@ object AppIcons {
             true
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /**
+     * تغییر آیکون + «بسته‌شدن و بازشدن خودکار برنامه».
+     * با غیرفعال‌شدن alias قبلی، اندروید تسک برنامه را می‌بندد و دیگر چیزی آن را باز نمی‌کرد. اینجا تغییر alias
+     * در فرایند جداگانهٔ [LanguageRestartActivity] انجام می‌شود (همان الگوی ری‌استارت زبان)؛ بعد برنامه از alias جدید دوباره باز می‌شود.
+     */
+    fun applyAndRestart(activity: Activity, entry: Entry?): Boolean {
+        val app = activity.applicationContext
+        val all = ArrayList<String>()
+        all += DEFAULT_ALIAS
+        load(app).forEach { all += it.component }
+        val target = if (entry == null) DEFAULT_ALIAS else entry.component
+        return try {
+            val next = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                component = ComponentName(app.packageName, target)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+            val trampoline = Intent(activity, LanguageRestartActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                putExtra(LanguageRestartActivity.EXTRA_NEXT, next)
+                putExtra(LanguageRestartActivity.EXTRA_PID, Process.myPid())
+                putExtra(LanguageRestartActivity.EXTRA_ICON_TARGET, target)
+                putStringArrayListExtra(LanguageRestartActivity.EXTRA_ICON_ALL, all)
+            }
+            activity.startActivity(trampoline)
+            activity.finishAffinity()
+            activity.overridePendingTransition(0, 0)
+            true
+        } catch (_: Throwable) {
+            apply(activity, entry)
         }
     }
 }

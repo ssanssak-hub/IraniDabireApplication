@@ -21,10 +21,22 @@ class LanguageRestartActivity : Activity() {
     companion object {
         const val EXTRA_NEXT = "lang_restart_next_intent"
         const val EXTRA_PID = "lang_restart_main_pid"
+
+        /** تغییر آیکون لانچر پیش از ری‌استارت: نام کامل alias مقصد + فهرست همهٔ aliasها. */
+        const val EXTRA_ICON_TARGET = "lang_restart_icon_target"
+        const val EXTRA_ICON_ALL = "lang_restart_icon_all"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // اگر برای تغییر آیکون آمده‌ایم، alias را همین‌جا (فرایند جدا) عوض می‌کنیم تا بسته‌شدن برنامهٔ اصلی جلوی بازشدن دوباره را نگیرد
+        intent.getStringExtra(EXTRA_ICON_TARGET)?.let { target ->
+            try {
+                AppIcons.applyComponents(applicationContext, target, intent.getStringArrayListExtra(EXTRA_ICON_ALL).orEmpty())
+            } catch (_: Throwable) {
+            }
+        }
 
         val pid = intent.getIntExtra(EXTRA_PID, -1)
         if (pid > 0 && pid != Process.myPid()) {
