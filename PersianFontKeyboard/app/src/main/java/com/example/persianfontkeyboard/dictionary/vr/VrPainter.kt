@@ -203,6 +203,50 @@ object VrPainter {
         return bmp
     }
 
+    // ───────────────────────── تابلوی بازی و پیام‌ها (HUD) ─────────────────────────
+
+    /** تابلوی شناور جلوی بیننده: [title] خط کوچک بالا، [body] متن بزرگ، [footer] خط پایین. فونت [tf] = فونت گوشی. */
+    fun hud(title: String, body: String, footer: String, tf: Typeface, theme: VrTheme = VrTheme.CLASSIC): Bitmap {
+        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val rect = RectF(8f, 8f, W - 8f, H - 8f)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, H.toFloat(), argb(theme.cardTop, 0xEB), argb(theme.cardBottom, 0xEB), Shader.TileMode.CLAMP)
+        }
+        c.drawRoundRect(rect, 44f, 44f, bg)
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; color = argb(theme.accent) }
+        c.drawRoundRect(rect, 44f, 44f, edge)
+        val rtl = AppLang.isPersian
+        val width = W - 140
+
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; color = argb(theme.cardSecondary) }
+        drawCentered(c, fit(title, tp, width, 70, 40f, 22f, rtl), width, W / 2f, 62f)
+        val bp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; isFakeBoldText = true; color = 0xFFFFFFFF.toInt() }
+        drawCentered(c, fit(body, bp, width, 230, 96f, 32f, rtl), width, W / 2f, 240f)
+        if (footer.isNotBlank()) {
+            val fp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; color = argb(theme.cardOriginal) }
+            drawCentered(c, fit(footer, fp, width, 100, 40f, 20f, rtl), width, W / 2f, 420f)
+        }
+        return bmp
+    }
+
+    /** برچسب شناور بالای هر بلور (۵۱۲×۱۲۸): نوار رنگی [accent] + متن. */
+    fun orbLabel(text: String, accent: Int, tf: Typeface, theme: VrTheme = VrTheme.CLASSIC): Bitmap {
+        val bmp = Bitmap.createBitmap(512, 128, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val rect = RectF(4f, 4f, 508f, 124f)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(theme.cardTop, 0xD8) }
+        c.drawRoundRect(rect, 28f, 28f, bg)
+        val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(accent) }
+        c.drawRoundRect(RectF(4f, 4f, 26f, 124f), 12f, 12f, bar)
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = argb(accent, 0xAA) }
+        c.drawRoundRect(rect, 28f, 28f, edge)
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; isFakeBoldText = true; color = argb(theme.cardOriginal) }
+        val w = 512 - 90
+        drawCentered(c, fit(text, p, w, 100, 44f, 18f, AppLang.isPersian), w, 270f, 64f)
+        return bmp
+    }
+
     // ───────────────────────── کارت ترجمه ─────────────────────────
 
     /**

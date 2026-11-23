@@ -34,6 +34,8 @@ object VrHallLayout {
     const val ORB_Y = 1.62f
     const val ORB_Z = 8.6f
     const val ORB_RADIUS = 0.42f
+    /** چهار بلور تعاملی: ۰ تم، ۱ آب‌وهوا، ۲ بازی، ۳ راهنمای صوتی. */
+    const val ORB_COUNT = 4
 
     /** چلچراغ حلقه‌ای وسط تالار. */
     const val CHANDELIER_Y = 4.55f
@@ -87,10 +89,18 @@ object VrHallLayout {
         out
     }
 
-    /** پایه‌های دو سوی ورودی (x, z): راست = بلور تم، چپ = کاسهٔ آتش. */
-    val pedestals: List<FloatArray> by lazy {
-        listOf(floatArrayOf(ORB_X, ORB_Z), floatArrayOf(-ORB_X, ORB_Z))
+    /** بلورها: (x, y, z). دو ردیف روی دو سوی فرش، رو به ورودی دیده می‌شوند. */
+    val orbs: List<FloatArray> by lazy {
+        listOf(
+            floatArrayOf(ORB_X, ORB_Y, ORB_Z),
+            floatArrayOf(-ORB_X, ORB_Y, ORB_Z),
+            floatArrayOf(ORB_X, ORB_Y, 5.4f),
+            floatArrayOf(-ORB_X, ORB_Y, 5.4f)
+        )
     }
+
+    /** پایهٔ زیر هر بلور (x, z). */
+    val pedestals: List<FloatArray> by lazy { orbs.map { floatArrayOf(it[0], it[2]) } }
 
     /** ستون‌ها: (x, z). */
     val columns: List<FloatArray> by lazy {
@@ -163,7 +173,7 @@ class VrPick(val kind: Int, val id: Int, val t: Float) {
     val code: Int get() = when (kind) {
         KIND_SLOT -> id
         KIND_WAYPOINT -> 100 + id
-        else -> CODE_ORB
+        else -> CODE_ORB + id
     }
 
     companion object {
@@ -201,11 +211,16 @@ object VrPicker {
         return if (px * px + pz * pz <= r * r) t else -1f
     }
 
-    /** فاصلهٔ برخورد پرتو با بلور تم (کره)، یا −۱. */
-    fun hitOrb(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float {
-        val cx = VrHallLayout.ORB_X - ox
-        val cy = VrHallLayout.ORB_Y - oy
-        val cz = VrHallLayout.ORB_Z - oz
+    /** فاصلهٔ برخورد پرتو با بلور تم (کرهٔ شمارهٔ ۰)، یا −۱. */
+    fun hitOrb(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float =
+        hitOrb(0, ox, oy, oz, dx, dy, dz)
+
+    /** فاصلهٔ برخورد پرتو با بلور شمارهٔ [index] (کره)، یا −۱. */
+    fun hitOrb(index: Int, ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float {
+        val o = VrHallLayout.orbs[index]
+        val cx = o[0] - ox
+        val cy = o[1] - oy
+        val cz = o[2] - oz
         val tca = cx * dx + cy * dy + cz * dz
         if (tca <= 0f) return -1f
         val d2 = cx * cx + cy * cy + cz * cz - tca * tca
@@ -220,9 +235,12 @@ object VrPicker {
         ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float,
         slotPresent: (Int) -> Boolean
     ): VrPick? {
-        val best = pick(ox, oy, oz, dx, dy, dz, slotPresent)
-        val t = hitOrb(ox, oy, oz, dx, dy, dz)
-        return if (t > 0f && t < 12f && (best == null || t < best.t)) VrPick(VrPick.KIND_ORB, 0, t) else best
+        var best = pick(ox, oy, oz, dx, dy, dz, slotPresent)
+        for (i in 0 until VrHallLayout.ORB_COUNT) {
+            val t = hitOrb(i, ox, oy, oz, dx, dy, dz)
+            if (t > 0f && t < 12f && (best == null || t < best.t)) best = VrPick(VrPick.KIND_ORB, i, t)
+        }
+        return best
     }
 
     /**

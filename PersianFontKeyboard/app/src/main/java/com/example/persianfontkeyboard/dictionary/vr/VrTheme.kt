@@ -126,7 +126,7 @@ internal object VrParticles {
 
     private const val TWO_PI = 6.2831853f
 
-    private fun hash(i: Int, k: Int): Float {
+    internal fun hash(i: Int, k: Int): Float {
         var x = i * 374761393 + k * 668265263
         x = (x xor (x ushr 13)) * 1274126177
         x = x xor (x ushr 16)

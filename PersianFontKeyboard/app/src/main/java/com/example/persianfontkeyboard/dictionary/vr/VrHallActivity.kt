@@ -93,6 +93,9 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         renderer = VrHallRenderer(this)
         content = VrHallContent(this, renderer)
         renderer.setTheme(VrPrefs.theme(this))
+        renderer.setWeather(VrPrefs.weather(this))
+        renderer.setEnv(VrPrefs.envAuto(this), VrPrefs.timeHour(this))
+        renderer.setMinimap(VrPrefs.minimap(this))
         renderer.setGazeFloorMove(VrPrefs.gazeFloor(this))
         renderer.setAutoWalkEnabled(VrPrefs.autoWalk(this))
         renderer.setWalkSpeed(VrPrefs.walkSpeedDm(this) / 10f)
@@ -251,6 +254,15 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             content.applyTheme(theme)
             if (!stereo) Toast.makeText(this, AppLang.t("تم: ", "Theme: ") + theme.title, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    override fun onWeatherChanged(weather: VrWeather) {
+        VrPrefs.setWeather(this, weather)
+        runOnUiThread { content.onWeather(weather) }
+    }
+
+    override fun onOrbPressed(index: Int) {
+        runOnUiThread { content.onOrb(index) }
     }
 
     override fun onExitRequested() {

@@ -24,6 +24,12 @@ object VrPrefs {
     private const val K_GAZE_FLOOR = "vr_gaze_floor"
     private const val K_AUTO_WALK = "vr_auto_walk"
     private const val K_WALK_SPEED = "vr_walk_speed"
+    private const val K_WEATHER = "vr_weather"
+    private const val K_ENV_AUTO = "vr_env_auto"
+    private const val K_TIME_H = "vr_time_hour"
+    private const val K_MINIMAP = "vr_minimap"
+    private const val K_VOICE = "vr_voice"
+    private const val K_BEST = "vr_game_best"
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -79,6 +85,30 @@ object VrPrefs {
     /** سرعت راه رفتن بر حسب دهم متر بر ثانیه (۸ تا ۴۰؛ پیش‌فرض ۱٫۷ م/ث). */
     fun walkSpeedDm(c: Context): Int = p(c).getInt(K_WALK_SPEED, 17).coerceIn(8, 40)
     fun setWalkSpeedDm(c: Context, v: Int) { p(c).edit().putInt(K_WALK_SPEED, v.coerceIn(8, 40)).apply() }
+
+    /** آب‌وهوای تالار. */
+    fun weather(c: Context): VrWeather = VrWeather.fromKey(p(c).getString(K_WEATHER, null))
+    fun setWeather(c: Context, w: VrWeather) { p(c).edit().putString(K_WEATHER, w.key).apply() }
+
+    /** چرخهٔ خودکار شبانه‌روز (هر ۴ دقیقه یک شبانه‌روز)؛ خاموش = ساعت ثابت. */
+    fun envAuto(c: Context): Boolean = p(c).getBoolean(K_ENV_AUTO, true)
+    fun setEnvAuto(c: Context, on: Boolean) { p(c).edit().putBoolean(K_ENV_AUTO, on).apply() }
+
+    /** ساعت شروع (یا ساعت ثابت) تالار: ۰ تا ۲۳. */
+    fun timeHour(c: Context): Int = p(c).getInt(K_TIME_H, 17).coerceIn(0, 23)
+    fun setTimeHour(c: Context, h: Int) { p(c).edit().putInt(K_TIME_H, h.coerceIn(0, 23)).apply() }
+
+    /** نقشهٔ کوچک و ردیاب مکان. */
+    fun minimap(c: Context): Boolean = p(c).getBoolean(K_MINIMAP, true)
+    fun setMinimap(c: Context, on: Boolean) { p(c).edit().putBoolean(K_MINIMAP, on).apply() }
+
+    /** راهنمای صوتی (خواندن واژه و ترجمه، بازی). */
+    fun voice(c: Context): Boolean = p(c).getBoolean(K_VOICE, true)
+    fun setVoice(c: Context, on: Boolean) { p(c).edit().putBoolean(K_VOICE, on).apply() }
+
+    /** بهترین امتیاز بازی «لوح درست را پیدا کن». */
+    fun bestScore(c: Context): Int = p(c).getInt(K_BEST, 0)
+    fun setBestScore(c: Context, v: Int) { p(c).edit().putInt(K_BEST, v).apply() }
 
     fun seenHelp(c: Context): Boolean = p(c).getBoolean(K_SEEN_HELP, false)
     fun setSeenHelp(c: Context) { p(c).edit().putBoolean(K_SEEN_HELP, true).apply() }

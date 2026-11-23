@@ -330,7 +330,7 @@ internal object VrSceneBuilder {
         plain.box(0f, cy - 0.25f, 0f, 0.12f, 0.3f, 0.12f, r, g, b, 1f)
     }
 
-    /** دو پایهٔ سنگی کنار ورودی (راست: بلور تم، چپ: کاسهٔ آتش). */
+    /** چهار پایهٔ سنگی زیر بلورهای تعاملی. */
     private fun pedestals(stone: VrMeshBuilder, plain: VrMeshBuilder, theme: VrTheme) {
         val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
         for (p in VrHallLayout.pedestals) {
@@ -339,9 +339,6 @@ internal object VrSceneBuilder {
             stone.box(p[0], 1.04f, p[1], 0.85f, 0.08f, 0.85f, 0.95f, 0.9f, 0.84f)
             plain.box(p[0], 0.2f, p[1], 0.66f, 0.05f, 0.66f, r, g, b, 1f)
         }
-        // کاسهٔ فلزی روی پایهٔ چپ
-        val bowl = VrHallLayout.pedestals[1]
-        plain.cylinder(bowl[0], 1.08f, bowl[1], 0.26f, 0.14f, 1, 14, r * 0.85f, g * 0.85f, b * 0.85f, 1f)
     }
 
     /** بلور تم: دو هرمِ شش‌ضلعی به‌هم‌چسبیده؛ مرکز در مبدأ (رندرر آن را می‌چرخاند و بالا می‌برد). */

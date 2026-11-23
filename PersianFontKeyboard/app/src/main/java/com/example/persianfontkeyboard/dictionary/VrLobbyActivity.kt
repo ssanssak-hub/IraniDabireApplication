@@ -18,6 +18,7 @@ import com.example.persianfontkeyboard.dictionary.vr.VrHallActivity
 import com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec
 import com.example.persianfontkeyboard.dictionary.vr.VrPrefs
 import com.example.persianfontkeyboard.dictionary.vr.VrTheme
+import com.example.persianfontkeyboard.dictionary.vr.VrWeather
 import com.example.persianfontkeyboard.showStyled
 
 /**
@@ -33,6 +34,8 @@ class VrLobbyActivity : ScanBaseActivity() {
     private lateinit var modeBtn: android.widget.Button
     private lateinit var themeBtn: android.widget.Button
     private lateinit var themeDesc: android.widget.TextView
+    private lateinit var weatherBtn: android.widget.Button
+    private lateinit var bestLabel: android.widget.TextView
     private lateinit var mineLabel: android.widget.TextView
     private lateinit var deviceLabel: android.widget.TextView
 
@@ -124,6 +127,34 @@ class VrLobbyActivity : ScanBaseActivity() {
         vr.addView(slider(AppLang.t("سرعت راه رفتن (دهم متر بر ثانیه)", "Walking speed (tenths of m/s)"), 8, 40, VrPrefs.walkSpeedDm(this)) { v ->
             VrPrefs.setWalkSpeedDm(this, v)
         }, lp(6))
+        weatherBtn = button("", filled = false) { chooseWeather() }
+        vr.addView(weatherBtn, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("چرخهٔ خودکار روز و شب (هر ۴ دقیقه یک شبانه‌روز)", "Automatic day/night cycle (one day every 4 minutes)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.envAuto(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setEnvAuto(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(slider(AppLang.t("ساعت شروع (یا ساعت ثابت): ۰ تا ۲۳", "Start hour (or fixed hour): 0–23"), 0, 23, VrPrefs.timeHour(this)) { v ->
+            VrPrefs.setTimeHour(this, v)
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("نقشهٔ کوچک و ردیاب مکان (پایین سمت چپ دید)", "Mini-map and location tracker (lower left of the view)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.minimap(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setMinimap(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("راهنمای صوتی: خواندن آوانگاری و ترجمه با صدای گوشی", "Voice guide: read the phonetics and translation aloud")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.voice(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setVoice(this@VrLobbyActivity, on) }
+        }, lp(6))
+        bestLabel = label("", 12.5f, secondary = true)
+        vr.addView(bestLabel, lp(6))
         // تنظیم‌های حالت واقعی OpenXR (فقط روی هدست‌ها)
         if (VrDevice.supportsOpenXr(this)) {
             vr.addView(CheckBox(this).apply {
@@ -204,6 +235,10 @@ class VrLobbyActivity : ScanBaseActivity() {
         val th = VrPrefs.theme(this)
         themeBtn.text = AppLang.t("تم تالار: ", "Hall theme: ") + th.title
         themeDesc.text = th.description
+        weatherBtn.text = AppLang.t("آب‌وهوای تالار: ", "Hall weather: ") + VrPrefs.weather(this).title
+        bestLabel.text = AppLang.t(
+            "بازی «لوح درست را پیدا کن»: بلور سبز کنار ورودی • بهترین امتیاز: ", "Game “find the right plaque”: green crystal by the entrance • best score: "
+        ) + VrPrefs.bestScore(this)
         val n = VrPrefs.mine(this).size
         mineLabel.text = AppLang.t("کتیبه‌های من روی دیوار: $n (از بخش AR یا دستی؛ حداکثر ۶ تا در هر ورود)", "My inscriptions on the wall: $n (from AR or added by hand; up to 6 per visit)")
 
@@ -237,6 +272,20 @@ class VrLobbyActivity : ScanBaseActivity() {
             .setTitle(AppLang.t("دبیرهٔ تالار", "Hall script"))
             .setSingleChoiceItems(all.map { it.title }.toTypedArray(), all.indexOf(cur)) { d, i ->
                 VrPrefs.setScript(this, all[i])
+                d.dismiss()
+                refresh()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun chooseWeather() {
+        val all = VrWeather.values()
+        val cur = VrPrefs.weather(this)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("آب‌وهوای تالار", "Hall weather"))
+            .setSingleChoiceItems(all.map { it.title }.toTypedArray(), all.indexOf(cur)) { d, i ->
+                VrPrefs.setWeather(this, all[i])
                 d.dismiss()
                 refresh()
             }

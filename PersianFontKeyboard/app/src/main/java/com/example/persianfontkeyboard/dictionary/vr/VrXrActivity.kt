@@ -36,6 +36,9 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
 
         renderer = VrHallRenderer(this)
         renderer.setTheme(VrPrefs.theme(this))
+        renderer.setWeather(VrPrefs.weather(this))
+        renderer.setEnv(VrPrefs.envAuto(this), VrPrefs.timeHour(this))
+        renderer.setMinimap(VrPrefs.minimap(this))
         renderer.setWalkSpeed(VrPrefs.walkSpeedDm(this) / 10f)
         renderer.setFreeWalk(VrPrefs.freeWalk(this))
         renderer.setDwell(VrPrefs.dwellMs(this))
@@ -101,6 +104,15 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
     override fun onThemeChanged(theme: VrTheme) {
         VrPrefs.setTheme(this, theme)
         runOnUiThread { content.applyTheme(theme) }
+    }
+
+    override fun onWeatherChanged(weather: VrWeather) {
+        VrPrefs.setWeather(this, weather)
+        runOnUiThread { content.onWeather(weather) }
+    }
+
+    override fun onOrbPressed(index: Int) {
+        runOnUiThread { content.onOrb(index) }
     }
 
     override fun onExitRequested() {

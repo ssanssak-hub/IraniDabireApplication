@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
 import android.graphics.Paint
+import android.os.SystemClock
 import android.graphics.Typeface
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +44,11 @@ class VrHallContent(
     private var transJob: Job? = null
     private var theme: VrTheme = VrPrefs.theme(activity)
     private var loaded = 0
+
+    private val voice = VrVoice(activity).also { it.enabled = VrPrefs.voice(activity) }
+    private var weather: VrWeather = VrPrefs.weather(activity)
+    private var game: VrGame? = null
+    private var visitedMask = 0
 
     private fun hasAncient(s: String): Boolean {
         var i = 0
@@ -95,6 +101,13 @@ class VrHallContent(
                 renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf, th))
                 renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf, th))
             }
+            refreshLabels()
+            voice.say(
+                AppLang.t(
+                    "به تالار کتیبه‌ها خوش آمدید. به هر لوح نگاه کنید تا ترجمه‌اش را بشنوید.",
+                    "Welcome to the hall of inscriptions. Look at a plaque to hear its translation."
+                ), AppLang.isPersian
+            )
             if (list.isEmpty()) {
                 Toast.makeText(
                     activity,
@@ -109,6 +122,7 @@ class VrHallContent(
     fun applyTheme(t: VrTheme) {
         theme = t
         showCard(-1)
+        refreshLabels()
         activity.lifecycleScope.launch {
             withContext(Dispatchers.Default) {
                 val total = loaded
@@ -127,6 +141,8 @@ class VrHallContent(
     fun showCard(slot: Int) {
         transJob?.cancel()
         if (slot < 0) { renderer.setCardBitmap(-1, null); return }
+        val g = game
+        if (g != null) { answerGame(g, slot); return }
         val spec = specs.getOrNull(slot) ?: return
         transJob = activity.lifecycleScope.launch {
             val (txt, tf) = panelText(spec)
@@ -161,8 +177,152 @@ class VrHallContent(
             val state = if (primary.isBlank()) 2 else 0
             val bmp = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, primary, secondary, origin, phoneTf, state, theme) }
             renderer.setCardBitmap(slot, bmp)
+
+            // نقشه و ردیاب: لوح دیده‌شده؛ و خواندن واژه و ترجمه با صدا
+            if (slot < VrHallLayout.TEXT_SLOTS && (visitedMask shr slot) and 1 == 0) {
+                visitedMask = visitedMask or (1 shl slot)
+                renderer.setVisited(visitedMask)
+                val n = Integer.bitCount(visitedMask)
+                val hud = withContext(Dispatchers.Default) {
+                    VrPainter.hud(
+                        AppLang.t("ردیاب بازدید", "Visit tracker"),
+                        "${n} / ${loaded}", AppLang.t("لوح‌های دیده‌شده", "Plaques seen"), phoneTf, theme
+                    )
+                }
+                renderer.setHud(hud, 2200)
+            }
+            if (state == 0) {
+                voice.say(phon, false)
+                voice.say(primary, AppLang.isPersian, append = phon.isNotBlank())
+            }
         }
     }
 
-    fun close() { transJob?.cancel() }
+    // ───────────────────────── بلورها: آب‌وهوا، بازی، صدا ─────────────────────────
+
+    /** برچسب‌های شناور بالای چهار بلور را با نام و وضعیت فعلی دوباره می‌کشد. */
+    private fun refreshLabels() {
+        val th = theme
+        val w = weather
+        val playing = game != null
+        val best = VrPrefs.bestScore(activity)
+        val on = voice.enabled
+        activity.lifecycleScope.launch(Dispatchers.Default) {
+            val texts = arrayOf(
+                AppLang.t("تم: ", "Theme: ") + th.title,
+                AppLang.t("آب‌وهوا: ", "Weather: ") + w.title,
+                if (playing) AppLang.t("بازی: توقف", "Game: stop")
+                else AppLang.t("بازی: شروع (بهترین ${best})", "Game: start (best ${best})"),
+                AppLang.t("راهنمای صوتی: ", "Voice guide: ") + (if (on) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off"))
+            )
+            val colors = intArrayOf(th.orb, 0x8FD3FF, 0x7CFFA0, 0xE0A8FF)
+            for (i in 0 until VrHallLayout.ORB_COUNT) renderer.setOrbLabel(i, VrPainter.orbLabel(texts[i], colors[i], phoneTf, th))
+        }
+    }
+
+    private fun toast(title: String, body: String, ms: Long) {
+        val th = theme
+        activity.lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.Default) { VrPainter.hud(title, body, "", phoneTf, th) }
+            renderer.setHud(bmp, ms)
+        }
+    }
+
+    /** آب‌وهوا عوض شد (بلور آب‌وهوا). */
+    fun onWeather(w: VrWeather) {
+        weather = w
+        refreshLabels()
+        toast(AppLang.t("آب‌وهوا", "Weather"), w.title, 2000)
+    }
+
+    /** بلور بازی (۲) یا راهنمای صوتی (۳). */
+    fun onOrb(index: Int) {
+        when (index) {
+            2 -> if (game != null) stopGame() else startGame()
+            3 -> {
+                voice.enabled = !voice.enabled
+                VrPrefs.setVoice(activity, voice.enabled)
+                if (!voice.enabled) voice.stop() else voice.say(AppLang.t("راهنمای صوتی روشن شد.", "Voice guide is on."), AppLang.isPersian)
+                refreshLabels()
+                toast(AppLang.t("راهنمای صوتی", "Voice guide"), if (voice.enabled) AppLang.t("روشن", "On") else AppLang.t("خاموش", "Off"), 1800)
+            }
+        }
+    }
+
+    private fun targetText(slot: Int): String {
+        val sp = specs.getOrNull(slot) ?: return ""
+        return if (AppLang.isEnglish) sp.en.ifBlank { sp.fa } else sp.fa.ifBlank { sp.en }
+    }
+
+    private fun startGame() {
+        val cands = (0 until loaded).filter { targetText(it).isNotBlank() }
+        if (cands.size < 3) {
+            Toast.makeText(activity, AppLang.t("برای بازی واژه‌های بیشتری با ترجمه لازم است.", "The game needs more words with translations."), Toast.LENGTH_LONG).show()
+            return
+        }
+        val g = VrGame(cands, 5)
+        g.start(SystemClock.uptimeMillis())
+        game = g
+        renderer.setCardBitmap(-1, null)
+        renderer.setHintSlot(-1)
+        refreshLabels()
+        voice.say(AppLang.t("بازی شروع شد. لوحِ این ترجمه را پیدا کنید.", "Game started. Find the plaque for this translation."), AppLang.isPersian)
+        showQuestion(g, AppLang.t("به لوح درست نگاه کنید یا آن را لمس کنید", "Look at or tap the right plaque"))
+    }
+
+    private fun stopGame() {
+        game = null
+        renderer.setHintSlot(-1)
+        refreshLabels()
+        toast(AppLang.t("بازی", "Game"), AppLang.t("متوقف شد", "Stopped"), 1800)
+    }
+
+    private fun showQuestion(g: VrGame, footer: String) {
+        val th = theme
+        val title = AppLang.t("دور ${g.round + 1} از ${g.totalRounds}  •  امتیاز ${g.score}", "Round ${g.round + 1} of ${g.totalRounds}  •  score ${g.score}")
+        val body = targetText(g.target)
+        activity.lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.Default) { VrPainter.hud(title, body, footer, phoneTf, th) }
+            renderer.setHud(bmp, 0)
+        }
+    }
+
+    private fun answerGame(g: VrGame, slot: Int) {
+        renderer.setCardBitmap(-1, null)   // انتخاب را برمی‌دارد تا لوح دوباره قابل انتخاب باشد
+        if (slot >= VrHallLayout.TEXT_SLOTS) return
+        val out = g.answer(slot, SystemClock.uptimeMillis())
+        if (out.correct) {
+            renderer.setHintSlot(-1)
+            if (out.finished) finishGame(g)
+            else {
+                voice.say(AppLang.t("درست!", "Correct!"), AppLang.isPersian)
+                showQuestion(g, AppLang.t("درست! +${out.points}", "Correct! +${out.points}"))
+            }
+        } else {
+            if (g.needsHint) renderer.setHintSlot(g.target)
+            voice.say(AppLang.t("نه، دوباره.", "No, try again."), AppLang.isPersian)
+            showQuestion(g, AppLang.t("نه، لوح دیگری است", "Not that one") + if (g.needsHint) AppLang.t(" — لوح سبز را ببینید", " — look for the green glow") else "")
+        }
+    }
+
+    private fun finishGame(g: VrGame) {
+        val best = maxOf(VrPrefs.bestScore(activity), g.score)
+        val record = g.score > VrPrefs.bestScore(activity)
+        VrPrefs.setBestScore(activity, best)
+        game = null
+        renderer.setHintSlot(-1)
+        refreshLabels()
+        voice.say(AppLang.t("بازی تمام شد. امتیاز شما ${g.score}.", "Game over. Your score is ${g.score}."), AppLang.isPersian)
+        val th = theme
+        val title = AppLang.t("پایان بازی", "Game over")
+        val body = AppLang.t("امتیاز ${g.score}", "Score ${g.score}")
+        val footer = (if (record) AppLang.t("رکورد تازه! ", "New record! ") else "") +
+            AppLang.t("بهترین ${best} • اشتباه‌ها ${g.totalMistakes}", "Best ${best} • mistakes ${g.totalMistakes}")
+        activity.lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.Default) { VrPainter.hud(title, body, footer, phoneTf, th) }
+            renderer.setHud(bmp, 7000)
+        }
+    }
+
+    fun close() { transJob?.cancel(); voice.shutdown() }
 }
