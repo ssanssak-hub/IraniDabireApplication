@@ -25,6 +25,11 @@ name: Sync fonts to download repos
 #    ۴) ارسال onboarding.json و onboarding.meta.json به پوشهٔ onboarding مخزن دانلود
 #       (محافظ: اگر نسخهٔ مقصد از نسخهٔ این مخزن بالاتر باشد، بدون force ارسال نمی‌شود)
 #
+#  ── بخش ۳: یادداشت انتشار (job: release_notes) ───────────────────
+#  منبع : RELEASE_NOTES.md (ریشهٔ همین مخزن)
+#  مقصد : https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/blob/main/RELEASE_NOTES.md
+#  (قبلاً در upload-to-all-stores.yml بود؛ حالا فقط از اینجا ارسال می‌شود.)
+#
 #  برای bump دستی پیش از commit:  python3 .github/scripts/onboarding_manifest.py bump
 #  (یا یک بار:  git config core.hooksPath .githooks  تا خودکار انجام شود)
 #
@@ -49,12 +54,13 @@ on:
       - '.github/workflows/sync-fonts.yml'
       - '.github/scripts/generate_fonts_manifest.py'
       - '.github/scripts/onboarding_manifest.py'
+      - 'RELEASE_NOTES.md'
   workflow_dispatch:
     inputs:
       target:
         description: 'چه چیزی همگام شود؟'
         type: choice
-        options: [ all, fonts, onboarding ]
+        options: [ all, fonts, onboarding, notes ]
         default: 'all'
       prune:
         description: 'فونت‌هایی که در اپلیکیشن نیستند از مخزن مقصد حذف شوند؟ (true/false)'
@@ -89,6 +95,7 @@ jobs:
     outputs:
       fonts: ${{ steps.detect.outputs.fonts }}
       onboarding: ${{ steps.detect.outputs.onboarding }}
+      notes: ${{ steps.detect.outputs.notes }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -105,26 +112,30 @@ jobs:
         run: |
           fonts=false
           onboarding=false
+          notes=false
           if [ "$EVENT" = "workflow_dispatch" ]; then
             case "$TARGET" in
               fonts) fonts=true ;;
               onboarding) onboarding=true ;;
-              *) fonts=true; onboarding=true ;;
+              notes) notes=true ;;
+              *) fonts=true; onboarding=true; notes=true ;;
             esac
           elif [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
                || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             echo "ℹ️ پایهٔ مقایسه پیدا نشد؛ هر دو بخش اجرا می‌شود."
-            fonts=true; onboarding=true
+            fonts=true; onboarding=true; notes=true
           else
             CHANGED="$(git diff --name-only "$BEFORE" "$SHA")"
             echo "📄 فایل‌های تغییر‌کرده:"; echo "$CHANGED" | sed 's/^/  - /'
             if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/fonts/|\.github/scripts/generate_fonts_manifest\.py$)'; then fonts=true; fi
             if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/onboarding/|\.github/scripts/onboarding_manifest\.py$)'; then onboarding=true; fi
-            if echo "$CHANGED" | grep -qE '^\.github/workflows/sync-fonts\.yml$'; then fonts=true; onboarding=true; fi
+            if echo "$CHANGED" | grep -qE '^RELEASE_NOTES\.md$'; then notes=true; fi
+            if echo "$CHANGED" | grep -qE '^\.github/workflows/sync-fonts\.yml$'; then fonts=true; onboarding=true; notes=true; fi
           fi
           echo "fonts=$fonts" >> "$GITHUB_OUTPUT"
           echo "onboarding=$onboarding" >> "$GITHUB_OUTPUT"
-          echo "🔎 fonts=$fonts onboarding=$onboarding"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+          echo "🔎 fonts=$fonts onboarding=$onboarding notes=$notes"
 
   sync:
     name: Sync → ${{ matrix.repo }}
@@ -386,6 +397,78 @@ jobs:
                 echo ""
                 echo "آدرس دانلود اپ: https://raw.githubusercontent.com/${TARGET_REPO}/${TARGET_BRANCH}/${TARGET_DIR}/onboarding.json"
               } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه و تلاش دوباره..."
+            git pull --quiet --rebase origin "$TARGET_BRANCH" || true
+            sleep $((ATTEMPT * 5))
+          done
+
+          echo "❌ push به $TARGET_REPO انجام نشد."
+          exit 1
+
+  # ═════════════════════════════════════════════════════════════════
+  #  یادداشت انتشار: RELEASE_NOTES.md ← ریشهٔ مخزن دانلود
+  # ═════════════════════════════════════════════════════════════════
+  release_notes:
+    name: RELEASE_NOTES.md → Ancient-Iranian-script-download-
+    needs: changes
+    if: needs.changes.outputs.notes == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      TARGET_REPO: ssanssak-hub/Ancient-Iranian-script-download-
+      TARGET_BRANCH: main
+      NOTES_FILE: RELEASE_NOTES.md
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Send RELEASE_NOTES.md to the download repo
+        env:
+          WEB_REPO_TOKEN: ${{ secrets.WEB_REPO_TOKEN }}
+          DOWNLOAD_REPO_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
+          SRC_SHA: ${{ github.sha }}
+          SRC_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          TOKEN="${DOWNLOAD_REPO_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then TOKEN="${WEB_REPO_TOKEN:-}"; fi
+          if [ -z "$TOKEN" ]; then
+            echo "❌ توکنی برای $TARGET_REPO تنظیم نشده (DOWNLOAD_REPO_TOKEN / WEB_REPO_TOKEN)."
+            exit 1
+          fi
+
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "❌ فایل $NOTES_FILE پیدا نشد یا خالی است."
+            exit 1
+          fi
+
+          WORK="$(mktemp -d)"
+          echo "⬇️  کلون مخزن مقصد: $TARGET_REPO ($TARGET_BRANCH)"
+          git clone --quiet --depth 1 --branch "$TARGET_BRANCH" \
+            "https://x-access-token:${TOKEN}@github.com/${TARGET_REPO}.git" "$WORK/repo"
+
+          cd "$WORK/repo"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          cp -f "$GITHUB_WORKSPACE/$NOTES_FILE" "./$NOTES_FILE"
+
+          git add -- "$NOTES_FILE"
+          if git diff --cached --quiet; then
+            echo "✅ تغییری نیست؛ $TARGET_REPO از قبل به‌روز است."
+            echo "### RELEASE_NOTES.md → $TARGET_REPO — بدون تغییر" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git commit -q -m "notes: sync RELEASE_NOTES.md from ${SRC_REPO}@${SRC_SHA:0:7}"
+
+          for ATTEMPT in 1 2 3; do
+            if git push --quiet origin "HEAD:${TARGET_BRANCH}"; then
+              echo "🎉 RELEASE_NOTES.md به $TARGET_REPO فرستاده شد"
+              echo "### RELEASE_NOTES.md → $TARGET_REPO — ارسال شد" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه و تلاش دوباره..."

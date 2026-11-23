@@ -22,6 +22,12 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   DEST_REPO: ssanssak-hub/Ancient-Iranian-script-download-
+  # ── تلگرام ──────────────────────────────────────────────────────
+  # ارسال به «کانال» فعلاً غیرفعال است (کدش حذف نشده). برای فعال‌سازی دوبارهٔ کانال: 'true'
+  TELEGRAM_CHANNEL_ENABLED: 'false'
+  # ارسال فایل اپلیکیشن به این کاربر (ربات باید قبلاً توسط این کاربر Start شده باشد)
+  TELEGRAM_USER_ENABLED: 'true'
+  TELEGRAM_USER_CHAT_ID: '7703672187'
 
 permissions:
   contents: read   # نوشتن فقط با DESTINATION_REPO_TOKEN انجام می‌شود (حداقل دسترسی)
@@ -863,9 +869,10 @@ jobs:
         run: |
           echo "ℹ️ تلگرام: نسخهٔ $V قبلاً ارسال شده → رد می‌شود"
 
-      - name: "4b) Send APK to Telegram (versioned only + cleanup)"
+      - name: "4b) Send APK to Telegram CHANNEL (versioned only + cleanup)"
         id: telegram
-        if: steps.state.outputs.last_telegram != steps.state.outputs.current_version
+        # غیرفعال: برای روشن‌کردن، TELEGRAM_CHANNEL_ENABLED را در بالای فایل 'true' کنید
+        if: env.TELEGRAM_CHANNEL_ENABLED == 'true' && steps.state.outputs.last_telegram != steps.state.outputs.current_version
         continue-on-error: true
         timeout-minutes: 30
         env:
@@ -1056,12 +1063,101 @@ jobs:
           asyncio.run(main())
           PY
 
+      - name: "4b-2) Send APK to Telegram USER (direct message)"
+        id: telegram_user
+        if: env.TELEGRAM_USER_ENABLED == 'true' && steps.state.outputs.last_telegram != steps.state.outputs.current_version
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          USER_CHAT_ID: ${{ env.TELEGRAM_USER_CHAT_ID }}
+          CHANGELOG: ${{ env.RAW_CHANGELOG }}
+          VERSION_FULL: ${{ env.VERSION_FULL }}
+          VERSIONED_APK: ${{ env.VERSIONED_APK }}
+        run: |
+          pip install --quiet telethon
+          python - <<'PY'
+          import os, re, json, asyncio, subprocess
+
+          user_id = int(os.environ['USER_CHAT_ID'])
+          bot_token = os.environ['BOT_TOKEN']
+          version_full = os.environ['VERSION_FULL']
+          versioned_apk = os.environ['VERSIONED_APK']
+          changelog = os.environ.get('CHANGELOG', '').strip()
+
+          file_path = f'dist/{versioned_apk}'
+          if not os.path.isfile(file_path):
+              raise RuntimeError(f"فایل نسخه‌دار پیدا نشد: {file_path}")
+          size_bytes = os.path.getsize(file_path)
+          size_mb = f"{size_bytes / (1024*1024):.1f} MB"
+
+          # کپشن متن ساده (بدون Markdown تا هیچ کاراکتری ارسال را نشکند)
+          plain = re.sub(r'[*`]', '', changelog)
+          header = (
+              f"📦 دبیره ایرانی | نسخه {version_full}\n"
+              f"📊 حجم: {size_mb}\n"
+              f"🔗 https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest\n\n"
+          )
+          room = 1024 - len(header) - 30
+          if len(plain) > room:
+              cut = plain[:room]
+              nl = cut.rfind('\n')
+              if nl > 0:
+                  cut = cut[:nl]
+              plain = cut + "\n\n... و موارد بیشتر"
+          caption = header + plain
+
+          BOT_API_LIMIT = 49 * 1024 * 1024  # حد ارسال فایل با Bot API ≈ 50MB
+
+          def send_via_bot_api():
+              out = subprocess.run(
+                  ['curl', '-sS', '--retry', '3', '-X', 'POST',
+                   f'https://api.telegram.org/bot{bot_token}/sendDocument',
+                   '-F', f'chat_id={user_id}',
+                   '-F', f'caption={caption}',
+                   '-F', f'document=@{file_path}'],
+                  capture_output=True, text=True)
+              try:
+                  data = json.loads(out.stdout)
+              except Exception:
+                  raise RuntimeError(f"پاسخ نامعتبر از Bot API: {out.stdout[:300]} {out.stderr[:300]}")
+              if not data.get('ok'):
+                  raise RuntimeError(f"Bot API: {data.get('description')} "
+                                     "(کاربر باید یک‌بار ربات را Start کرده باشد)")
+              print(f"✅ ارسال شد (message_id={data['result']['message_id']})")
+
+          async def send_via_mtproto():
+              from telethon import TelegramClient
+              from telethon.sessions import StringSession
+              from telethon.tl.types import InputPeerUser
+              client = TelegramClient(StringSession(), int(os.environ['API_ID']), os.environ['API_HASH'])
+              await client.start(bot_token=bot_token)
+              try:
+                  try:
+                      peer = await client.get_input_entity(user_id)
+                  except Exception:
+                      peer = InputPeerUser(user_id, 0)
+                  msg = await client.send_file(peer, file_path, caption=caption, force_document=True)
+                  print(f"✅ ارسال شد (message_id={msg.id})")
+              finally:
+                  await client.disconnect()
+
+          print(f"📎 فایل: {versioned_apk} ({size_mb}) → کاربر {user_id}")
+          if size_bytes <= BOT_API_LIMIT:
+              send_via_bot_api()
+          else:
+              print("ℹ️ فایل بزرگ‌تر از ۵۰MB است؛ ارسال با MTProto...")
+              asyncio.run(send_via_mtproto())
+          PY
+
       - name: "4c) Report Telegram result"
         if: always()
         env:
           LAST: ${{ steps.state.outputs.last_telegram }}
           CURRENT: ${{ steps.state.outputs.current_version }}
-          OUT: ${{ steps.telegram.outcome }}
+          OUT: ${{ (steps.telegram_user.outcome == 'success' || steps.telegram.outcome == 'success') && 'success' || ((steps.telegram_user.outcome == 'failure' || steps.telegram.outcome == 'failure') && 'failure' || 'skipped') }}
         run: |
           if [ -n "$CURRENT" ] && [ "$LAST" = "$CURRENT" ]; then
             echo "ℹ️ تلگرام: نسخه یکسان است — رد شد"
@@ -1297,7 +1393,7 @@ jobs:
           LAST_BAZAAR: ${{ steps.state.outputs.last_bazaar }}
           LAST_MYKET: ${{ steps.state.outputs.last_myket }}
           LAST_GITHUB: ${{ steps.state.outputs.last_github }}
-          TELEGRAM_OUTCOME: ${{ steps.telegram.outcome }}
+          TELEGRAM_OUTCOME: ${{ (steps.telegram_user.outcome == 'success' || steps.telegram.outcome == 'success') && 'success' || ((steps.telegram_user.outcome == 'failure' || steps.telegram.outcome == 'failure') && 'failure' || 'skipped') }}
           BAZAAR_RESULT: ${{ steps.bazaar_report.outputs.result }}
           MYKET_RESULT: ${{ steps.myket.outputs.result }}
           GITHUB_OUTCOME: ${{ steps.github_release.outcome }}
@@ -1381,7 +1477,7 @@ jobs:
           BZ_LAST: ${{ steps.state.outputs.last_bazaar }}
           MK_LAST: ${{ steps.state.outputs.last_myket }}
           GH_LAST: ${{ steps.state.outputs.last_github }}
-          TG_OUT: ${{ steps.telegram.outcome }}
+          TG_OUT: ${{ (steps.telegram_user.outcome == 'success' || steps.telegram.outcome == 'success') && 'success' || ((steps.telegram_user.outcome == 'failure' || steps.telegram.outcome == 'failure') && 'failure' || 'skipped') }}
           BZ_RES: ${{ steps.bazaar_report.outputs.result }}
           MK_RES: ${{ steps.myket.outputs.result }}
           GH_OUT: ${{ steps.github_release.outcome }}
