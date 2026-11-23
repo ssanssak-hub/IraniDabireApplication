@@ -792,7 +792,7 @@ class MainActivity : AppCompatActivity() {
             R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
-        (findViewById<View>(R.id.btnClear).parent as? android.view.ViewGroup)?.let {
+        (findViewById<View>(R.id.topBarRow) as? android.view.ViewGroup)?.let {
             MainMenuApply.attachView(it, MenuTarget.SHORTCUT_BAR)
         }
     }
