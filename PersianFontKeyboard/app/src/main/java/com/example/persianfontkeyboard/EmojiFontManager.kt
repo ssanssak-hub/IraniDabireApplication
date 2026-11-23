@@ -22,6 +22,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -295,12 +296,12 @@ object EmojiFontManager {
     // ------------------------------------------------------------------ نصب / افزودن / حذف
 
     /** نصب رمزنگاری‌شدهٔ فونتی که از مخزن گرفته شده؛ در هر خطا نسخهٔ قبلی دست‌نخورده می‌ماند. */
-    fun installDownloaded(c: Context, remote: RemoteEmojiFont, bytes: ByteArray): InstallResult {
+    fun installDownloaded(c: Context, remote: RemoteEmojiFont, bytes: ByteArray, skipEmojiCheck: Boolean = false): InstallResult {
         val app = c.applicationContext
         if (!canLoad(app, bytes)) {
             return InstallResult.Fail(AppLang.t("اندروید نتوانست این فونت را باز کند", "Android couldn't open this font"))
         }
-        if (!looksLikeEmojiFont(bytes)) {
+        if (!skipEmojiCheck && !looksLikeEmojiFont(bytes)) {
             return InstallResult.Fail(AppLang.t("این فایل فونت ایموجی نیست (ایموجی‌ای در آن پیدا نشد)", "This file isn't an emoji font (no emoji found in it)"))
         }
         val info = FontMeta.read(bytes, remote.file)
@@ -560,6 +561,146 @@ object EmojiFontManager {
                 }
             }
             return out.toByteArray()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+
+    // ------------------------------------------------------------------ فونت ایموجی آیفون (دانلود با آدرس مستقیم)
+
+    /**
+     * «فونت ایموجی آیفون» با آدرس مستقیم از بخش Releases مخزن دانلود می‌شود (نه از پوشهٔ imoji-fonts).
+     * مثل بقیهٔ فونت‌های دانلودی رمزنگاری‌شده نصب می‌شود و در همین فهرست (انتخاب / حذف) می‌آید.
+     * تا وقتی نصب است دوباره دانلود نمی‌شود؛ فقط پس از حذف می‌توان دوباره دانلودش کرد.
+     */
+    const val IPHONE_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/download/font-v1/Emoji-lO.17.4.ttf"
+    const val IPHONE_FILE = "Emoji-lO.17.4.ttf"
+    private const val IPHONE_MAX_BYTES = 100L * 1024L * 1024L
+
+    private val iphoneBusy = AtomicBoolean(false)
+    @Volatile private var iphoneCancel = false
+    @Volatile private var iphoneDone = 0L
+    @Volatile private var iphoneTotal = 0L
+
+    fun isIphoneFile(file: String): Boolean = key(file) == key(IPHONE_FILE)
+
+    /** ورودی نصب‌شدهٔ فونت آیفون، یا null اگر نصب نیست. */
+    fun iphoneInstalled(c: Context): Entry? = downloadedEntry(c, IPHONE_FILE)
+
+    fun isIphoneDownloading(): Boolean = iphoneBusy.get()
+
+    /** پیشرفت دانلود جاری: (دریافت‌شده، کل) به بایت؛ کل ۰ = هنوز نامعلوم. */
+    fun iphoneProgress(): Pair<Long, Long> = iphoneDone to iphoneTotal
+
+    /** دانلود در حال انجام را لغو می‌کند (در اولین تکهٔ بعدی قطع می‌شود و چیزی نصب نمی‌شود). */
+    fun cancelIphoneDownload() { iphoneCancel = true }
+
+    /** آیا اینترنت فعلی حجمی/سیمکارتی است؟ (برای هشدار پیش از دانلود فایل بزرگ) */
+    fun onMeteredNetwork(c: Context): Boolean = isMetered(c)
+
+    /** دانلود و نصب فونت ایموجی آیفون (روی نخ پس‌زمینه صدا بزنید). اگر از قبل نصب باشد رد می‌شود. */
+    fun downloadIphone(c: Context, onProgress: (Long, Long) -> Unit): InstallResult {
+        val app = c.applicationContext
+        if (iphoneInstalled(app) != null) {
+            return InstallResult.Fail(AppLang.t(
+                "فونت ایموجی آیفون قبلاً دانلود شده است. برای دانلود دوباره، ابتدا آن را حذف کنید.",
+                "The iPhone emoji font is already downloaded. To download it again, delete it first."
+            ))
+        }
+        if (!iphoneBusy.compareAndSet(false, true)) {
+            return InstallResult.Fail(AppLang.t("دانلود فونت ایموجی آیفون در حال انجام است.", "The iPhone emoji font is already downloading."))
+        }
+        iphoneCancel = false
+        iphoneDone = 0L
+        iphoneTotal = 0L
+        try {
+            val bytes = try {
+                downloadDirect(app, IPHONE_URL, IPHONE_MAX_BYTES, { d, t ->
+                    iphoneDone = d; iphoneTotal = t
+                    onProgress(d, t)
+                }) { iphoneCancel }
+            } catch (e: Exception) {
+                return InstallResult.Fail(e.message ?: AppLang.t("دانلود ناموفق بود", "The download failed"))
+            }
+            val remote = RemoteEmojiFont(IPHONE_FILE, AppLang.t("فونت ایموجی آیفون", "iPhone emoji font"), bytes.size.toLong(), "", "", 0L)
+            // فایل از مخزن خودِ برنامه است؛ اگر جدول cmap آن را نخواند هم نباید رد شود. بررسی «باز شدن در اندروید» می‌ماند.
+            return installDownloaded(app, remote, bytes, skipEmojiCheck = true)
+        } finally {
+            iphoneBusy.set(false)
+        }
+    }
+
+    /**
+     * دانلود مستقیم یک فایل فونت در یک آرایهٔ از پیش‌اندازه‌شده (بدون کپی اضافه)، با بررسی جای خالی و حافظه،
+     * پیگیری ریدایرکت (گیت‌هاب Releases به سرور دیگری هدایت می‌کند) و امکان لغو.
+     */
+    private fun downloadDirect(
+        c: Context, url: String, maxBytes: Long,
+        onProgress: (Long, Long) -> Unit, cancelled: () -> Boolean
+    ): ByteArray {
+        val cancelMsg = AppLang.t("دانلود لغو شد", "The download was cancelled")
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 20000
+            conn.readTimeout = 30000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", "DabireIrani-App")
+            conn.setRequestProperty("Accept", "application/octet-stream")
+            val code = conn.responseCode
+            if (code != 200) throw FetchException(AppLang.t("پاسخ سرور: $code", "Server response: $code"))
+            val total = conn.contentLengthLong
+            if (total > maxBytes) throw FetchException(AppLang.t("حجم فایل بیش از حد مجاز است", "The file is larger than allowed"))
+            if (total > 0L) {
+                val free = c.applicationContext.noBackupFilesDir.usableSpace
+                if (free < total * 2L + 16L * 1024L * 1024L) {
+                    throw FetchException(AppLang.t(
+                        "جای خالی حافظه برای این فونت کافی نیست؛ کمی فضا آزاد کنید و دوباره تلاش کنید.",
+                        "There isn't enough free storage for this font; free some space and try again."
+                    ))
+                }
+                if (total * 3L + 24L * 1024L * 1024L > Runtime.getRuntime().maxMemory()) {
+                    throw FetchException(AppLang.t(
+                        "حافظهٔ (RAM) در دسترس برنامه برای رمزنگاری این فونت کافی نیست.",
+                        "The memory available to the app isn't enough to encrypt this font."
+                    ))
+                }
+            }
+            val data: ByteArray = conn.inputStream.use { input ->
+                if (total > 0L) {
+                    val buf = ByteArray(total.toInt())
+                    var done = 0
+                    while (done < buf.size) {
+                        if (cancelled()) throw FetchException(cancelMsg)
+                        val n = input.read(buf, done, minOf(64 * 1024, buf.size - done))
+                        if (n < 0) break
+                        done += n
+                        onProgress(done.toLong(), total)
+                    }
+                    if (done != buf.size) throw FetchException(AppLang.t("دانلود ناقص ماند؛ دوباره تلاش کنید.", "The download was incomplete; try again."))
+                    buf
+                } else {
+                    // اندازه از سرور معلوم نشد؛ تکه‌تکه می‌خوانیم تا سقف مجاز
+                    val out = ByteArrayOutputStream(1024 * 1024)
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        if (cancelled()) throw FetchException(cancelMsg)
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        done += n
+                        if (done > maxBytes) throw FetchException(AppLang.t("حجم فایل بیش از حد مجاز است", "The file is larger than allowed"))
+                        out.write(buf, 0, n)
+                        onProgress(done, 0L)
+                    }
+                    out.toByteArray()
+                }
+            }
+            if (!FontMeta.looksLikeFont(data)) {
+                throw FetchException(AppLang.t("فایل دریافتی فونت معتبر نیست", "The received font file isn't valid"))
+            }
+            return data
         } finally {
             conn.disconnect()
         }

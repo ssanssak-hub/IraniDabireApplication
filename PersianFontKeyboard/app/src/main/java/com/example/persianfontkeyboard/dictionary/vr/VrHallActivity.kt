@@ -265,6 +265,11 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         runOnUiThread { content.onOrb(index) }
     }
 
+    /** دکمهٔ بلندگو (تلفظ) یا دست‌خط روی کارت ترجمه. */
+    override fun onCardButton(index: Int) {
+        runOnUiThread { content.onCardButton(index) }
+    }
+
     override fun onExitRequested() {
         runOnUiThread { finish() }
     }

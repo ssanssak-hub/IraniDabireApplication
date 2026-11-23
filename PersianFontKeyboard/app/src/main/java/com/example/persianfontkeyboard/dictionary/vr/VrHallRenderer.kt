@@ -63,6 +63,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun onWeatherChanged(weather: VrWeather) {}
         /** بلور بازی (۲) یا راهنمای صوتی (۳) لمس شد (روی نخ OpenGL). */
         fun onOrbPressed(index: Int) {}
+        /** دکمهٔ روی کارت ترجمه لمس/نگاه شد: ۰ = بلندگو (تلفظ)، ۱ = دست‌خط (روی نخ OpenGL). */
+        fun onCardButton(index: Int) {}
     }
 
     val input = VrInput()
@@ -344,6 +346,18 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     }
 
     private fun present(slot: Int): Boolean = slot >= 0 && slot < VrHallLayout.SLOT_COUNT && panelBmp[slot] != null
+
+    /**
+     * نزدیک‌ترین هدف روی پرتو: لوح‌ها، نقطه‌های کف، بلورها و (وقتی کارت ترجمه باز است) دو دکمهٔ روی کارت
+     * (بلندگو و دست‌خط). دکمه‌ها جلوی دیوارند و اگر از لوح نزدیک‌تر باشند برنده می‌شوند.
+     */
+    private fun pickAll(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): VrPick? {
+        val base = VrPicker.pickWithOrb(ox, oy, oz, dx, dy, dz) { present(it) }
+        val cs = cardSlot
+        if (cardTex == 0 || cs !in 0 until VrHallLayout.TEXT_SLOTS || !present(cs)) return base
+        val b = VrCard.hitButton(VrHallLayout.slots[cs], ox, oy, oz, dx, dy, dz) ?: return base
+        return if (base == null || b.t <= base.t) b else base
+    }
 
     /** آزاد کردن تصویرها (پس از متوقف شدن نخ OpenGL صدا بزنید). */
     fun release() {
@@ -663,7 +677,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         setAnchor(posX, EYE_Y, posZ, fwdX, fwdZ)
 
         // نشانه‌گیری
-        val centerPick = VrPicker.pickWithOrb(posX, EYE_Y, posZ, fwdX, fwdY, fwdZ) { present(it) }
+        val centerPick = pickAll(posX, EYE_Y, posZ, fwdX, fwdY, fwdZ)
 
         // نگاه به کف (حالت عینک): هر نقطهٔ کف را می‌شود با نگاه کردن و صبر کردن رفت
         var floorPt: FloatArray? = null
@@ -719,7 +733,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         if (tapped && !vrMode && !gliding) {
             val ray = unproject(tx, ty)
             if (ray != null) {
-                val pk = VrPicker.pickWithOrb(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]) { present(it) }
+                val pk = pickAll(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5])
                 if (pk != null) action = pk
             }
         } else if (tapped && vrMode && !gliding && centerPick != null) {
@@ -729,6 +743,10 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     }
 
     private fun perform(p: VrPick) {
+        if (p.kind == VrPick.KIND_CARD) {
+            listener.onCardButton(p.id)
+            return
+        }
         if (p.kind == VrPick.KIND_ORB) {
             when (p.id) {
                 0 -> {
@@ -964,7 +982,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             Matrix.multiplyMM(handM[h], 0, rig, 0, eyeM, 0)
             if (!busy) {
                 val m = handM[h]
-                val pk = VrPicker.pickWithOrb(m[12], m[13], m[14], -m[8], -m[9], -m[10]) { present(it) }
+                val pk = pickAll(m[12], m[13], m[14], -m[8], -m[9], -m[10])
                 handPick[h] = pk
                 handCode[h] = pk?.code ?: -1
                 if (pk != null) handHit[h] = pk.t
@@ -998,9 +1016,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         // بدون دستهٔ فعال (مثلاً فقط هدست): نگاه کن و صبر کن
         xrGaze = !anyHand
         if (!anyHand) {
-            val pk = if (busy) null else VrPicker.pickWithOrb(
-                headWorld[0], headWorld[1], headWorld[2], headFwd[0], headFwd[1], headFwd[2]
-            ) { present(it) }
+            val pk = if (busy) null else pickAll(headWorld[0], headWorld[1], headWorld[2], headFwd[0], headFwd[1], headFwd[2])
             val code = pk?.code ?: -1
             focusCode = code
             if (dwell.update(code, dtMs) && pk != null) perform(pk)
@@ -1331,23 +1347,45 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             drawUnitQuad()
         }
 
-        // کارت ترجمه زیر لوح انتخاب‌شده
+        // کارت ترجمه زیر لوح انتخاب‌شده (با دو دکمهٔ بلندگو و دست‌خط)
         val cs = cardSlot
         if (cardTex != 0 && cs in 0 until VrHallLayout.TEXT_SLOTS && present(cs)) {
             val s = VrHallLayout.slots[cs]
-            val tilt = 0.35f
-            val cw = 2.4f; val ch = 1.2f
+            val tilt = VrCard.TILT
+            val cw = VrCard.WORLD_W; val ch = VrCard.WORLD_H
             val ux = -s.nx * sin(tilt); val uz = -s.nz * sin(tilt)
             val nxT = s.nx * cos(tilt); val nzT = s.nz * cos(tilt)
+            val cc = VrCard.center(s)
             bindTexture(cardTex)
             setLook(1f, 1f, 1f, 1f, 1f, true)
             setModel(
                 s.rx * cw, 0f, s.rz * cw,
                 ux * ch, cos(tilt) * ch, uz * ch,
                 nxT, sin(tilt), nzT,
-                s.cx + s.nx * 0.5f, 0.78f, s.cz + s.nz * 0.5f
+                cc[0], cc[1], cc[2]
             )
             drawUnitQuad()
+
+            // هالهٔ دکمه‌ای که زیر نگاه/اشاره‌گر است
+            val fb = focusCode - VrPick.CODE_CARD
+            if (fb in 0 until VrCard.BTN_COUNT) {
+                val k = cw / VrCard.TEX_W            // متر بر پیکسل بافت
+                val lx = (VrCard.buttonCx(fb) - VrCard.TEX_W / 2f) * k
+                val ly = (VrCard.TEX_H / 2f - VrCard.BTN_CY) * ch / VrCard.TEX_H
+                val d = (VrCard.BTN_RADIUS * 2f + 26f) * k
+                val a = 0.55f + 0.2f * sin(t * 7f)
+                bindTexture(glowTex)
+                setLook(1f, 0.85f, 0.4f, a, 1f, true)
+                setModel(
+                    s.rx * d, 0f, s.rz * d,
+                    ux * d, cos(tilt) * d, uz * d,
+                    nxT, sin(tilt), nzT,
+                    cc[0] + s.rx * lx + ux * ly + nxT * 0.01f,
+                    cc[1] + cos(tilt) * ly + sin(tilt) * 0.01f,
+                    cc[2] + s.rz * lx + uz * ly + nzT * 0.01f
+                )
+                drawUnitQuad()
+            }
         }
 
         drawSkyBody(t, th)

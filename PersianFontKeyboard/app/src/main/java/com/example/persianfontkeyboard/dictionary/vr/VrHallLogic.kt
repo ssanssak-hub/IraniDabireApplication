@@ -173,6 +173,7 @@ class VrPick(val kind: Int, val id: Int, val t: Float) {
     val code: Int get() = when (kind) {
         KIND_SLOT -> id
         KIND_WAYPOINT -> 100 + id
+        KIND_CARD -> CODE_CARD + id
         else -> CODE_ORB + id
     }
 
@@ -180,8 +181,77 @@ class VrPick(val kind: Int, val id: Int, val t: Float) {
         const val KIND_SLOT = 1
         const val KIND_WAYPOINT = 2
         const val KIND_ORB = 3
+        /** دکمهٔ روی کارت ترجمه (۰ = بلندگو، ۱ = دست‌خط). */
+        const val KIND_CARD = 4
         const val CODE_ORB = 150
+        const val CODE_CARD = 170
         const val CODE_FLOOR = 200
+    }
+}
+
+/**
+ * هندسهٔ کارت ترجمه زیر لوح و دو دکمهٔ روی آن (بلندگو = تلفظ، قلم = دست‌خط واژه).
+ * هم رندرر (کشیدن و نشانه‌گیری) و هم نقاش بافت ([VrPainter]) از همین مقدارها استفاده می‌کنند تا آیکون‌ها
+ * دقیقاً همان‌جایی باشند که نگاه/لمس آن‌ها را پیدا می‌کند. مختصات دکمه‌ها در بافت ۱۰۲۴×۵۱۲ است.
+ */
+object VrCard {
+    /** اندازهٔ کارت در دنیا (متر)، شیب و ارتفاع مرکز و فاصله‌اش از دیوار. */
+    const val WORLD_W = 2.4f
+    const val WORLD_H = 1.2f
+    const val TILT = 0.35f
+    const val CENTER_Y = 0.78f
+    const val WALL_OFFSET = 0.5f
+
+    const val TEX_W = 1024f
+    const val TEX_H = 512f
+
+    const val BTN_SPEAKER = 0
+    const val BTN_HANDWRITING = 1
+    const val BTN_COUNT = 2
+
+    /** شعاع دکمه در بافت، و ضریب گشادگی ناحیهٔ لمس/نگاه (برای نشانه‌گیری راحت‌تر). */
+    const val BTN_RADIUS = 62f
+    const val HIT_SLOP = 1.35f
+    const val BTN_CY = 96f
+    private const val BTN_INSET = 100f
+
+    fun buttonCx(index: Int): Float = if (index == BTN_SPEAKER) BTN_INSET else TEX_W - BTN_INSET
+
+    /** مرکز دنیایی کارت. */
+    fun center(s: VrHallLayout.Slot): FloatArray =
+        floatArrayOf(s.cx + s.nx * WALL_OFFSET, CENTER_Y, s.cz + s.nz * WALL_OFFSET)
+
+    /**
+     * نقطهٔ برخورد پرتو با صفحهٔ کارت را به مختصات بافت (x, y، پیکسل) برمی‌گرداند؛ null اگر پرتو از پشت
+     * بیاید یا کارت پشت بیننده باشد. خروجی: [texX, texY, t].
+     */
+    fun hitTexture(s: VrHallLayout.Slot, ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): FloatArray? {
+        val sinT = sin(TILT); val cosT = cos(TILT)
+        val nx = s.nx * cosT; val ny = sinT; val nz = s.nz * cosT
+        val denom = dx * nx + dy * ny + dz * nz
+        if (denom >= -1e-4f) return null
+        val c = center(s)
+        val t = ((c[0] - ox) * nx + (c[1] - oy) * ny + (c[2] - oz) * nz) / denom
+        if (t <= 0f) return null
+        val px = ox + dx * t - c[0]
+        val py = oy + dy * t - c[1]
+        val pz = oz + dz * t - c[2]
+        // راست و بالای کارت (همان ستون‌های ماتریس مدل در رندرر)
+        val a = (px * s.rx + pz * s.rz) / WORLD_W
+        val b = (px * (-s.nx * sinT) + py * cosT + pz * (-s.nz * sinT)) / WORLD_H
+        return floatArrayOf((a + 0.5f) * TEX_W, (0.5f - b) * TEX_H, t)
+    }
+
+    /** دکمه‌ای که پرتو به آن می‌خورد (VrPick با KIND_CARD) یا null. */
+    fun hitButton(s: VrHallLayout.Slot, ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): VrPick? {
+        val h = hitTexture(s, ox, oy, oz, dx, dy, dz) ?: return null
+        val r = BTN_RADIUS * HIT_SLOP
+        for (i in 0 until BTN_COUNT) {
+            val ddx = h[0] - buttonCx(i)
+            val ddy = h[1] - BTN_CY
+            if (ddx * ddx + ddy * ddy <= r * r) return VrPick(VrPick.KIND_CARD, i, h[2])
+        }
+        return null
     }
 }
 

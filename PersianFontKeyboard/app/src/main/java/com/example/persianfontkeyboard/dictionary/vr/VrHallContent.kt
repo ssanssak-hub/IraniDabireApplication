@@ -10,10 +10,14 @@ import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.FontManager
+import com.example.persianfontkeyboard.dictionary.AudioHelper
 import com.example.persianfontkeyboard.dictionary.DictionaryRepository
+import com.example.persianfontkeyboard.dictionary.WordEntity
 import com.example.persianfontkeyboard.dictionary.ScanFeature
 import com.example.persianfontkeyboard.dictionary.ScanPrefs
 import com.example.persianfontkeyboard.dictionary.SmartTranslateEngine
+import com.example.persianfontkeyboard.handwriting.HandwritingRepository
+import com.example.persianfontkeyboard.handwriting.HandwritingShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +46,22 @@ class VrHallContent(
 
     private val specs = arrayOfNulls<VrPanelSpec>(VrHallLayout.TEXT_SLOTS)
     private var transJob: Job? = null
+
+    /** داده‌های کارت باز (برای کشیدن دوبارهٔ آن وقتی بلندگو/دست‌خط عوض می‌شود). */
+    private class CardState(
+        val slot: Int, val spec: VrPanelSpec, val txt: CharSequence, val tf: Typeface,
+        val primary: String, val secondary: String, val origin: String, val state: Int,
+        val fa: String, val phon: String
+    )
+
+    private var cardState: CardState? = null
+    private var speaking = false
+    private var handMode = 0            // ۰ = ترجمه، ۱ = دست‌خط، ۲ = دست‌خط اختصاصی ندارد
+    private var handShape: HandwritingShape? = null
+    private var wordJob: Job? = null
+    private var handJob: Job? = null
+    private var audioHelper: AudioHelper? = null
+    private fun audio(): AudioHelper = audioHelper ?: AudioHelper(activity).also { audioHelper = it }
     private var theme: VrTheme = VrPrefs.theme(activity)
     private var loaded = 0
 
@@ -140,13 +160,15 @@ class VrHallContent(
     /** ترجمهٔ لوح [slot] را (با همان موتور AR) حساب می‌کند و کارتش را زیر لوح می‌گذارد؛ −۱ = بستن کارت. */
     fun showCard(slot: Int) {
         transJob?.cancel()
-        if (slot < 0) { renderer.setCardBitmap(-1, null); return }
+        resetCardExtras()
+        if (slot < 0) { cardState = null; renderer.setCardBitmap(-1, null); return }
         val g = game
-        if (g != null) { answerGame(g, slot); return }
+        if (g != null) { cardState = null; answerGame(g, slot); return }
         val spec = specs.getOrNull(slot) ?: return
         transJob = activity.lifecycleScope.launch {
             val (txt, tf) = panelText(spec)
             val loading = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, "", "", "", phoneTf, 1, theme) }
+            cardState = CardState(slot, spec, txt, tf, "", "", "", 1, "", "")
             renderer.setCardBitmap(slot, loading)
 
             val sc = AncientScript.values().firstOrNull { it.name == spec.scriptName }
@@ -175,6 +197,8 @@ class VrHallContent(
                 else -> ""
             }
             val state = if (primary.isBlank()) 2 else 0
+            val cs = CardState(slot, spec, txt, tf, primary, secondary, origin, state, faText, phon)
+            cardState = cs
             val bmp = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, primary, secondary, origin, phoneTf, state, theme) }
             renderer.setCardBitmap(slot, bmp)
 
@@ -194,6 +218,138 @@ class VrHallContent(
             if (state == 0) {
                 voice.say(phon, false)
                 voice.say(primary, AppLang.isPersian, append = phon.isNotBlank())
+            }
+        }
+    }
+
+
+    // ───────────────────────── دکمه‌های کارت: تلفظ و دست‌خط ─────────────────────────
+
+    /** با بسته‌شدن یا عوض‌شدن کارت، پخش و نمای دست‌خطِ کارت قبلی را کنار می‌گذارد. */
+    private fun resetCardExtras() {
+        wordJob?.cancel(); handJob?.cancel()
+        audioHelper?.stop()
+        speaking = false
+        handMode = 0
+        handShape = null
+    }
+
+    /** کارت باز را با وضعیت فعلی بلندگو/دست‌خط دوباره می‌کشد. */
+    private fun redrawCard() {
+        val cs = cardState ?: return
+        val th = theme
+        val sp = speaking
+        val hm = handMode
+        val hs = handShape
+        activity.lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.Default) {
+                VrPainter.card(cs.txt, cs.tf, cs.primary, cs.secondary, cs.origin, phoneTf, cs.state, th, sp, hm, hs)
+            }
+            if (cardState === cs) renderer.setCardBitmap(cs.slot, bmp)
+        }
+    }
+
+    /** بلندگو (۰) یا دست‌خط (۱) روی کارت لمس/نگاه شد. */
+    fun onCardButton(index: Int) {
+        val cs = cardState ?: return
+        if (cs.state == 1) return          // هنوز در حال ترجمه است
+        when (index) {
+            VrCard.BTN_SPEAKER -> togglePronunciation(cs)
+            VrCard.BTN_HANDWRITING -> toggleHandwriting(cs)
+        }
+    }
+
+    /**
+     * واژهٔ فرهنگ واژگان که با این لوح می‌خواند (اگر نبود، واژه‌ای موقت از متن لوح).
+     * آوانگاری و معنی‌ای که کارت پیدا کرده جای خالی‌ها را پر می‌کند تا موتور گفتار چیزی برای خواندن داشته باشد.
+     */
+    private suspend fun wordFor(cs: CardState): WordEntity {
+        val found = try {
+            DictionaryRepository.get(activity).bestMatchForTerm(cs.spec.text, cs.spec.scriptName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        val base = found ?: WordEntity(
+            id = "vr-hall", dictionaryId = "", term = cs.spec.text, farsi = cs.spec.fa,
+            english = cs.spec.en, phonetic = cs.spec.phonetic, script = cs.spec.scriptName
+        )
+        return base.copy(phonetic = base.phonetic.ifBlank { cs.phon }, farsi = base.farsi.ifBlank { cs.fa })
+    }
+
+    /**
+     * پخش تلفظ: صدای ضبط‌شده/لینک صوتیِ واژه؛ اگر نداشت، موتور گفتار گوشی (با تنظیمات «موتور گفتار» برنامه).
+     * با لمس دوباره، پخش قطع می‌شود.
+     */
+    private fun togglePronunciation(cs: CardState) {
+        if (speaking) {
+            wordJob?.cancel()
+            audioHelper?.stop()
+            speaking = false
+            redrawCard()
+            return
+        }
+        voice.stop()   // خواندن خودکار ترجمه با تلفظ قاطی نشود
+        wordJob?.cancel()
+        wordJob = activity.lifecycleScope.launch {
+            val w = withContext(Dispatchers.IO) { wordFor(cs) }
+            if (cardState !== cs) return@launch
+            speaking = true
+            redrawCard()
+            audio().playWord(
+                w,
+                onError = { msg ->
+                    if (cardState === cs) {
+                        speaking = false
+                        redrawCard()
+                        toast(AppLang.t("تلفظ", "Pronunciation"), msg, 3200)
+                    }
+                },
+                onDone = {
+                    if (cardState === cs) {
+                        speaking = false
+                        redrawCard()
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * نمایش دست‌خط واژه (شکل برداری از «دست‌خط‌ها»ی برنامه) روی کارت؛ با لمس دوباره برمی‌گردد به ترجمه.
+     * اگر واژه دست‌خط اختصاصی نداشت، همین را روی کارت می‌نویسد و می‌گوید.
+     */
+    private fun toggleHandwriting(cs: CardState) {
+        if (handMode != 0) {
+            handJob?.cancel()
+            handMode = 0
+            handShape = null
+            redrawCard()
+            return
+        }
+        handJob?.cancel()
+        handJob = activity.lifecycleScope.launch {
+            val shape = withContext(Dispatchers.IO) {
+                try {
+                    val w = wordFor(cs)
+                    val repo = HandwritingRepository.get(activity)
+                    val ent = repo.forWord(w) ?: repo.forTerm(cs.spec.text)
+                    ent?.let { repo.shapeOf(it) }?.takeIf { !it.isEmpty }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (cardState !== cs) return@launch
+            handShape = shape
+            handMode = if (shape != null) 1 else 2
+            redrawCard()
+            if (shape == null) {
+                val msg = AppLang.t("این واژه دست‌خط اختصاصی ندارد.", "This word has no dedicated handwriting.")
+                toast(AppLang.t("دست‌خط", "Handwriting"), msg, 2600)
+                voice.say(msg, AppLang.isPersian)
             }
         }
     }
@@ -324,5 +480,9 @@ class VrHallContent(
         }
     }
 
-    fun close() { transJob?.cancel(); voice.shutdown() }
+    fun close() {
+        transJob?.cancel(); wordJob?.cancel(); handJob?.cancel()
+        audioHelper?.release(); audioHelper = null
+        voice.shutdown()
+    }
 }

@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.dictionary.vr
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -13,6 +14,8 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.handwriting.HandwritingRender
+import com.example.persianfontkeyboard.handwriting.HandwritingShape
 import java.util.Random
 
 /**
@@ -247,16 +250,91 @@ object VrPainter {
         return bmp
     }
 
+    // ───────────────────────── دکمه‌های کارت (بلندگو و دست‌خط) ─────────────────────────
+
+    /**
+     * یک دکمهٔ گرد روی کارت. [kind] = [VrCard.BTN_SPEAKER] یا [VrCard.BTN_HANDWRITING]؛
+     * [active] = دکمه روشن است (در حال پخش تلفظ / دست‌خط نمایان است). جای دکمه‌ها از [VrCard] می‌آید
+     * تا با ناحیهٔ لمس/نگاه رندرر یکی باشد.
+     */
+    private fun cardButton(c: Canvas, kind: Int, active: Boolean, theme: VrTheme) {
+        val cx = VrCard.buttonCx(kind)
+        val cy = VrCard.BTN_CY
+        val r = VrCard.BTN_RADIUS
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = if (active) argb(theme.accent) else argb(theme.accent, 0x30)
+        }
+        c.drawCircle(cx, cy, r, fill)
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 5f; color = argb(theme.accent)
+        }
+        c.drawCircle(cx, cy, r, ring)
+
+        val ink = if (active) argb(theme.cardTop) else 0xFFFFFFFF.toInt()
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = r * 0.11f
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = ink
+        }
+        val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = ink }
+
+        if (kind == VrCard.BTN_SPEAKER) {
+            // بدنهٔ بلندگو + دو موج صدا
+            val body = Path().apply {
+                moveTo(cx - 0.46f * r, cy - 0.17f * r)
+                lineTo(cx - 0.22f * r, cy - 0.17f * r)
+                lineTo(cx + 0.06f * r, cy - 0.44f * r)
+                lineTo(cx + 0.06f * r, cy + 0.44f * r)
+                lineTo(cx - 0.22f * r, cy + 0.17f * r)
+                lineTo(cx - 0.46f * r, cy + 0.17f * r)
+                close()
+            }
+            c.drawPath(body, solid)
+            for (k in 1..2) {
+                val rr = 0.24f * r * k + 0.06f * r
+                c.drawArc(RectF(cx + 0.06f * r - rr, cy - rr, cx + 0.06f * r + rr, cy + rr), -48f, 96f, false, line)
+            }
+        } else {
+            // مداد + خط دست‌نویس زیر آن
+            val s2 = 0.70710678f
+            val tx = cx - 0.40f * r; val ty = cy + 0.32f * r        // نوک
+            val ex = cx + 0.40f * r; val ey = cy - 0.48f * r        // انتهای مداد
+            val dx = s2; val dy = -s2                                // جهت نوک ← انتها
+            val nx = s2; val ny = s2                                 // عمود بر مداد
+            val w = 0.15f * r
+            val bx = tx + dx * 0.26f * r; val by = ty + dy * 0.26f * r
+            val pen = Path().apply {
+                moveTo(tx, ty)
+                lineTo(bx + nx * w, by + ny * w)
+                lineTo(ex + nx * w, ey + ny * w)
+                lineTo(ex - nx * w, ey - ny * w)
+                lineTo(bx - nx * w, by - ny * w)
+                close()
+            }
+            c.drawPath(pen, solid)
+            val wave = Path().apply {
+                moveTo(cx - 0.50f * r, cy + 0.52f * r)
+                quadTo(cx - 0.30f * r, cy + 0.34f * r, cx - 0.12f * r, cy + 0.52f * r)
+                quadTo(cx + 0.06f * r, cy + 0.70f * r, cx + 0.46f * r, cy + 0.50f * r)
+            }
+            c.drawPath(wave, line)
+        }
+    }
+
     // ───────────────────────── کارت ترجمه ─────────────────────────
 
     /**
      * کارت ترجمه زیر لوح. [original] واژهٔ لوح که با [originalTf] (فونت پیش‌فرض اپلیکیشن) کشیده می‌شود؛
      * [primary] ترجمهٔ اصلی؛ [secondary] خط کمکی (آوانگاری / انگلیسی)؛ [origin] منبع ترجمه — هر سه
      * با [translationTf] (فونت پیش‌فرض گوشی). [state]: ۰ = آماده، ۱ = در حال ترجمه، ۲ = پیدا نشد.
+     *
+     * بالای کارت دو دکمه است: بلندگو (چپ، [speaking] = در حال پخش) و دست‌خط (راست).
+     * [handMode]: ۰ = ترجمه، ۱ = دست‌خط واژه ([handShape]) به‌جای ترجمهٔ بزرگ، ۲ = واژه دست‌خط اختصاصی ندارد.
      */
     fun card(
         original: CharSequence, originalTf: Typeface, primary: String, secondary: String,
-        origin: String, translationTf: Typeface, state: Int, theme: VrTheme = VrTheme.CLASSIC
+        origin: String, translationTf: Typeface, state: Int, theme: VrTheme = VrTheme.CLASSIC,
+        speaking: Boolean = false, handMode: Int = 0, handShape: HandwritingShape? = null
     ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -273,9 +351,14 @@ object VrPainter {
         val rtl = AppLang.isPersian
         val width = W - 140
 
+        // واژه: میان دو دکمه (پهنای کمتر تا زیر آیکون‌ها نرود)
+        val wordW = (VrCard.TEX_W - 2f * (VrCard.buttonCx(VrCard.BTN_SPEAKER) + VrCard.BTN_RADIUS + 22f)).toInt()
         val op = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = originalTf; color = argb(theme.cardOriginal) }
-        val ol = fit(original, op, width, 130, 84f, 34f, rtl = false)
-        drawCentered(c, ol, width, W / 2f, 96f)
+        val ol = fit(original, op, wordW, 130, 84f, 34f, rtl = false)
+        drawCentered(c, ol, wordW, W / 2f, 96f)
+
+        cardButton(c, VrCard.BTN_SPEAKER, speaking, theme)
+        cardButton(c, VrCard.BTN_HANDWRITING, handMode != 0, theme)
 
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(theme.accent, 0x88); strokeWidth = 3f }
         c.drawLine(W * 0.2f, 176f, W * 0.8f, 176f, line)
@@ -289,22 +372,37 @@ object VrPainter {
             typeface = translationTf; isFakeBoldText = true
             color = if (state == 2) 0xFFFFB300.toInt() else 0xFFFFFFFF.toInt()
         }
-        val pl = fit(mainText, pp, width, 170, 62f, 28f, rtl)
-        drawCentered(c, pl, width, W / 2f, 276f)
 
-        if (state == 2) {
-            val hp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = translationTf; color = argb(theme.cardSecondary) }
-            val hl = fit(
-                AppLang.t(
-                    "منبع ترجمه را در صفحهٔ تالار عوض کنید (مثلاً «همهٔ منابع»).",
-                    "Change the translation source on the hall screen (for example “All sources”)."
-                ), hp, width, 90, 28f, 18f, rtl
-            )
-            drawCentered(c, hl, width, W / 2f, 392f)
-        } else if (secondary.isNotBlank() && state == 0) {
-            val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = translationTf; color = argb(theme.cardSecondary) }
-            val sl = fit(secondary, sp, width, 80, 32f, 20f, rtl)
-            drawCentered(c, sl, width, W / 2f, 386f)
+        if (handMode != 0 && state != 1) {
+            // حالت دست‌خط: دست‌خط (یا پیام «ندارد») در میانه، ترجمه کوچک‌تر زیرش
+            if (handMode == 1 && handShape != null && !handShape.isEmpty) {
+                HandwritingRender.draw(c, handShape, RectF(140f, 190f, W - 140f, 340f), argb(theme.cardOriginal))
+            } else {
+                val mp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = translationTf; isFakeBoldText = true; color = 0xFFFFB300.toInt()
+                }
+                val ml = fit(AppLang.t("این واژه دست‌خط اختصاصی ندارد", "This word has no dedicated handwriting"), mp, width, 120, 54f, 26f, rtl)
+                drawCentered(c, ml, width, W / 2f, 265f)
+            }
+            drawCentered(c, fit(mainText, pp, width, 80, 46f, 22f, rtl), width, W / 2f, 386f)
+        } else {
+            val pl = fit(mainText, pp, width, 170, 62f, 28f, rtl)
+            drawCentered(c, pl, width, W / 2f, 276f)
+
+            if (state == 2) {
+                val hp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = translationTf; color = argb(theme.cardSecondary) }
+                val hl = fit(
+                    AppLang.t(
+                        "منبع ترجمه را در صفحهٔ تالار عوض کنید (مثلاً «همهٔ منابع»).",
+                        "Change the translation source on the hall screen (for example “All sources”)."
+                    ), hp, width, 90, 28f, 18f, rtl
+                )
+                drawCentered(c, hl, width, W / 2f, 392f)
+            } else if (secondary.isNotBlank() && state == 0) {
+                val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = translationTf; color = argb(theme.cardSecondary) }
+                val sl = fit(secondary, sp, width, 80, 32f, 20f, rtl)
+                drawCentered(c, sl, width, W / 2f, 386f)
+            }
         }
         if (origin.isNotBlank() && state == 0) {
             val gp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

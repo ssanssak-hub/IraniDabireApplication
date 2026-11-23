@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -40,6 +41,13 @@ class EmojiFontActivity : AppCompatActivity() {
     private var statusMessage = ""
     private lateinit var body: LinearLayout
     private lateinit var statusView: TextView
+
+    /** نوار و متن پیشرفت دانلود فونت ایموجی آیفون (فقط وقتی دانلود در جریان است ساخته می‌شوند). */
+    private var iphoneBar: ProgressBar? = null
+    private var iphoneText: TextView? = null
+    private var iphonePolling = false
+    /** از لحظهٔ زدن دکمه تا شروع واقعی دانلود روی نخ پس‌زمینه (تا کارت یک لحظه به «دانلود» برنگردد). */
+    private var iphoneStarting = false
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         importUris(uris ?: emptyList())
@@ -179,6 +187,7 @@ class EmojiFontActivity : AppCompatActivity() {
         section(AppLang.t("دانلود و به‌روزرسانی از مخزن", "Download and update from the repository"))
         statusView = text(statusMessage, 12f, secondary = true)
         body.addView(statusView)
+        body.addView(iphoneCard(selected))
         val last = EmojiFontManager.lastCheckAt(this)
         if (last > 0L) body.addView(text(AppLang.t("آخرین بررسی: ", "Last check: ") + TehranTime.short(last), 11f, secondary = true))
         body.addView(buttonRow(
@@ -234,12 +243,176 @@ class EmojiFontActivity : AppCompatActivity() {
 
     private fun buildRows(): List<Row> {
         val out = LinkedHashMap<String, Row>()
-        for (r in catalog) out[r.file.lowercase(Locale.ROOT)] = Row(r.file.lowercase(Locale.ROOT), r, EmojiFontManager.downloadedEntry(this, r.file))
+        // فونت ایموجی آیفون کارت جداگانهٔ خودش را دارد؛ اینجا دوباره نمی‌آید
+        for (r in catalog) {
+            if (EmojiFontManager.isIphoneFile(r.file)) continue
+            out[r.file.lowercase(Locale.ROOT)] = Row(r.file.lowercase(Locale.ROOT), r, EmojiFontManager.downloadedEntry(this, r.file))
+        }
         for (e in EmojiFontManager.listDownloaded(this)) {
+            if (EmojiFontManager.isIphoneFile(e.file)) continue
             val k = e.file.lowercase(Locale.ROOT)
             if (!out.containsKey(k)) out[k] = Row(k, null, e)
         }
         return out.values.toList()
+    }
+
+    // ------------------------------------------------------------------ فونت ایموجی آیفون
+
+    /**
+     * کارت «فونت ایموجی آیفون»: دکمهٔ دانلود با آدرس مستقیم. تا وقتی فونت نصب است دکمه غیرفعال می‌ماند
+     * (دانلود دوباره فقط پس از حذف)؛ هنگام دانلود نوار پیشرفت و دکمهٔ لغو دارد.
+     */
+    private fun iphoneCard(selected: String): View {
+        val c = card()
+        val entry = EmojiFontManager.iphoneInstalled(this)
+        val downloading = EmojiFontManager.isIphoneDownloading() || iphoneStarting
+        iphoneBar = null
+        iphoneText = null
+
+        c.addView(text(AppLang.t("فونت ایموجی آیفون", "iPhone emoji font"), 13.5f, bold = true))
+        c.addView(text(
+            when {
+                downloading -> AppLang.t("در حال دانلود…", "Downloading…")
+                entry != null -> AppLang.t("✓ دانلود و نصب شده", "✓ Downloaded and installed") +
+                    (sizeText(entry.size).takeIf { it.isNotBlank() }?.let { "  ·  $it" } ?: "")
+                else -> AppLang.t("دانلود نشده؛ ایموجی‌ها به سبک آیفون نمایش داده می‌شوند.", "Not downloaded; emoji are shown in the iPhone style.")
+            }, 11.5f, secondary = true
+        ))
+
+        if (entry != null && !downloading) {
+            val pv = TextView(this).apply { textSize = 24f; setPadding(0, dp(4), 0, dp(2)) }
+            c.addView(pv)
+            loadPreview(pv, entry.id, "😀 😍 👍 🎉 ❤️ 🇮🇷")
+        }
+
+        when {
+            downloading -> {
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    isIndeterminate = false
+                }
+                val tv = text("", 11.5f, secondary = true)
+                iphoneBar = bar
+                iphoneText = tv
+                c.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                c.addView(tv)
+                c.addView(Button(this).apply {
+                    text = AppLang.t("لغو دانلود", "Cancel download")
+                    textSize = 12f
+                    isAllCaps = false
+                    setOnClickListener {
+                        EmojiFontManager.cancelIphoneDownload()
+                        isEnabled = false
+                    }
+                })
+                updateIphoneProgress()
+                startIphonePolling()
+            }
+            entry == null -> {
+                c.addView(button(AppLang.t("دانلود فونت ایموجی آیفون", "Download iPhone emoji font")) { startIphoneDownload() })
+            }
+            else -> {
+                c.addView(Button(this).apply {
+                    text = AppLang.t("✓ دانلود شده", "✓ Downloaded")
+                    textSize = 12f
+                    isAllCaps = false
+                    isEnabled = false
+                })
+                c.addView(text(AppLang.t(
+                    "برای دانلود دوباره، ابتدا فونت را حذف کنید.",
+                    "To download it again, delete the font first."
+                ), 11f, secondary = true))
+                c.addView(buttonRow(
+                    button(if (selected == entry.id) AppLang.t("✓ انتخاب‌شده", "✓ Selected") else AppLang.t("انتخاب", "Select")) {
+                        EmojiFontManager.select(this, entry.id); render()
+                    },
+                    button(AppLang.t("حذف", "Delete")) { confirmDelete(entry) }
+                ))
+            }
+        }
+        return c
+    }
+
+    /** نوار و متن پیشرفت را از وضعیت مدیر فونت (نه از این صفحه) می‌خواند تا با چرخش صفحه هم درست بماند. */
+    private fun updateIphoneProgress() {
+        val (done, total) = EmojiFontManager.iphoneProgress()
+        val bar = iphoneBar ?: return
+        val tv = iphoneText ?: return
+        if (total > 0L) {
+            val pct = (done * 100 / total).toInt().coerceIn(0, 100)
+            bar.isIndeterminate = false
+            bar.progress = pct
+            tv.text = TehranTime.faDigits("$pct%") + "  ·  " + sizeText(done) + AppLang.t(" از ", " of ") + sizeText(total)
+        } else {
+            bar.isIndeterminate = true
+            tv.text = if (done > 0L) sizeText(done) else AppLang.t("در حال اتصال…", "Connecting…")
+        }
+    }
+
+    /** تا پایان دانلود، هر کمی صفحه را تازه می‌کند؛ با پایان دانلود کل صفحه دوباره رسم می‌شود. */
+    private fun startIphonePolling() {
+        if (iphonePolling) return
+        iphonePolling = true
+        val tick = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) { iphonePolling = false; return }
+                if (EmojiFontManager.isIphoneDownloading() || iphoneStarting) {
+                    updateIphoneProgress()
+                    body.postDelayed(this, 500)
+                } else {
+                    iphonePolling = false
+                    render()
+                }
+            }
+        }
+        body.postDelayed(tick, 500)
+    }
+
+    private fun startIphoneDownload() {
+        if (EmojiFontManager.iphoneInstalled(this) != null) {
+            toast(AppLang.t("این فونت قبلاً دانلود شده است. برای دانلود دوباره، ابتدا آن را حذف کنید.", "This font is already downloaded. Delete it first to download it again."))
+            render()
+            return
+        }
+        if (EmojiFontManager.isIphoneDownloading() || iphoneStarting) {
+            toast(AppLang.t("دانلود در حال انجام است.", "A download is already in progress."))
+            return
+        }
+        if (EmojiFontManager.onMeteredNetwork(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(AppLang.t("دانلود با اینترنت همراه", "Download on mobile data"))
+                .setMessage(AppLang.t(
+                    "فونت ایموجی آیفون فایل پرحجمی است و اینترنت فعلی شما حجمی/سیمکارتی به نظر می‌رسد. بهتر است با وای‌فای دانلود کنید. ادامه می‌دهید؟",
+                    "The iPhone emoji font is a large file and your current connection looks metered. Wi-Fi is better. Continue?"
+                ))
+                .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ -> runIphoneDownload() }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .showStyled(MenuTarget.FONT_MANAGER)
+        } else {
+            runIphoneDownload()
+        }
+    }
+
+    private fun runIphoneDownload() {
+        busy = true
+        iphoneStarting = true
+        val app = applicationContext
+        Thread {
+            val res = EmojiFontManager.downloadIphone(app) { _, _ -> }
+            ui {
+                busy = false
+                iphoneStarting = false
+                when (res) {
+                    is EmojiFontManager.InstallResult.Ok -> {
+                        EmojiFontManager.select(this, res.entry.id)
+                        toast(AppLang.t("فونت ایموجی آیفون دانلود، نصب و انتخاب شد", "The iPhone emoji font was downloaded, installed and selected"))
+                    }
+                    is EmojiFontManager.InstallResult.Fail -> toast(res.message)
+                }
+                render()
+            }
+        }.start()
+        render()   // کارت را به حالت «در حال دانلود» می‌برد
     }
 
     private fun sizeText(bytes: Long): String =
