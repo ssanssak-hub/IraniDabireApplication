@@ -7,7 +7,7 @@ import kotlin.math.sin
 internal fun rgbF(c: Int, i: Int): Float = ((c shr (16 - 8 * i)) and 0xFF) / 255f
 
 /** سبک بافت دیوار. */
-enum class VrWallStyle { BRICK, MARBLE, ROCK, SAND }
+enum class VrWallStyle { BRICK, MARBLE, ROCK, SAND, ASHLAR }
 
 /** سقف: چوبی، یا آسمان (شب ستاره‌ای / روز). */
 enum class VrCeiling { WOOD, SKY }
@@ -103,6 +103,19 @@ enum class VrTheme(
         VrParticleKind.PETAL, 0xFFB7D0, 40, 0xFF9ACB,
         0xDCCFA4, 0xB8A878, 0x2A3A1F, 0xFFFFFF, 0x6B8A4A, 0xB8923A,
         0x1F2D1B, 0x0F170D, 0xFFF3C4, 0xD3E2B8, 0x9DB07F
+    ),
+    PERSEPOLIS(
+        "persepolis", "تالار تخت جمشید", "Persepolis hall",
+        "سنگ خاکستری‌کاهی، ستون‌های بلند با سرستون گاو، قرص بالدار بر دیوار و ردیف سربازان نقش‌برجسته.",
+        "Grey-buff stone, tall columns with bull capitals, a winged disc on the wall and a relief procession of soldiers.",
+        VrWallStyle.ASHLAR, 0xB9AF9C, 0x6F6757, 0x756D5E, 0x6B4A2F,
+        0x3A352D, 0xFFD9A3, 1.6f, 0x14110D, 36f,
+        0xFFF1C8, 0xFFB347,
+        VrCeiling.WOOD, 0x000000, 0x000000,
+        20, 0x2A3F85, 0xD4AF37, 0x5B2A86, 0xD4AF37,
+        VrParticleKind.DUST, 0xFFE2A0, 56, 0xE6C15A,
+        0xBDB19A, 0x93896F, 0x2A241A, 0xFFFFFF, 0x6B5E44, 0xD4AF37,
+        0x2A2418, 0x15110B, 0xFFEFC2, 0xD8CBA8, 0xA09474
     );
 
     val title: String get() = com.example.persianfontkeyboard.AppLang.t(titleFa, titleEn)

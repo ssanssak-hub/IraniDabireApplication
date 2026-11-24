@@ -1,0 +1,414 @@
+package com.example.persianfontkeyboard.dictionary.vr
+
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * صدای تالار: قدم‌ها، باد و باران، رعد. همهٔ صداها در همین‌جا «ساخته» می‌شوند (بدون فایل صوتی)
+ * و این فایل به اندروید وابسته نیست تا بشود آن را آزمون کرد؛ پخش با [VrAudio] است.
+ */
+
+/** قدم‌شمار: با هر [stride] متر راه رفتن یک قدم می‌دهد؛ قدم‌ها دقیقاً با حرکت دیده‌شده هم‌گام‌اند. */
+class VrStepTracker {
+    private var acc = 0f
+
+    /** [dist] = جابه‌جایی افقی این فریم (متر). خروجی = تعداد قدم‌های تازه (معمولاً ۰ یا ۱). */
+    fun advance(dist: Float, stride: Float): Int {
+        if (dist <= 0f || stride < 0.05f) return 0
+        acc += dist
+        var n = 0
+        while (acc >= stride && n < 2) { acc -= stride; n++ }
+        if (acc > stride) acc = stride
+        return n
+    }
+
+    fun reset() { acc = 0f }
+}
+
+object VrStepMath {
+    /** طول گام در راه رفتن عادی و در سُرخوردن نرم تا نقطهٔ کف. */
+    const val WALK_STRIDE = 0.8f
+    const val GLIDE_STRIDE = 1.5f
+    /** زیر این سرعت (م/ث) قدمی شمرده نمی‌شود (لرزش سر در هدست قدم حساب نمی‌شود). */
+    const val MIN_SPEED = 0.25f
+    /** جابه‌جایی بزرگ‌تر از این در یک فریم پرش آنی (Teleport) است، نه قدم. */
+    const val MAX_JUMP = 1.5f
+
+    /** آیا نقطهٔ (x, z) روی فرش است؟ فرش وسط تالار ±۱٫۴۵ متر پهنا دارد. */
+    fun onCarpet(x: Float, z: Float): Boolean = abs(x) <= 1.45f && abs(z) <= 12.4f
+}
+
+/** نوع صدای یک قدم. */
+enum class VrStepKind { STONE, CARPET, WET, SPLASH, SNOW, GRIT, DAMP }
+
+/** ترکیب صدای یک قدم: سطح زیرپا + (اگر آب‌وهوا بخواهد) یک لایهٔ آب‌وهوایی. */
+class VrStepMix(val base: VrStepKind, val baseGain: Float, val layer: VrStepKind?, val layerGain: Float)
+
+object VrStepSounds {
+    /**
+     * صدای قدم برای هر آب‌وهوا. [exposure] = ۱ زیر آسمان باز، کمتر زیر سقف (باران زیر سقف
+     * کمتر روی کف می‌ریزد، ولی هنوز شنیده می‌شود).
+     */
+    fun mix(weather: VrWeather, onCarpet: Boolean, exposure: Float): VrStepMix {
+        val ex = exposure.coerceIn(0f, 1f)
+        val base = if (onCarpet) VrStepKind.CARPET else VrStepKind.STONE
+        val carpetK = if (onCarpet) 0.6f else 1f      // روی فرش خیسی و برف کمتر شنیده می‌شود
+        return when (weather) {
+            VrWeather.CLEAR -> VrStepMix(base, 1f, null, 0f)
+            VrWeather.RAIN -> VrStepMix(base, 0.85f, VrStepKind.WET, 0.75f * ex * carpetK + 0.1f)
+            VrWeather.STORM -> VrStepMix(base, 0.8f, VrStepKind.SPLASH, 0.95f * ex * carpetK + 0.1f)
+            VrWeather.SNOW -> VrStepMix(base, 0.5f, VrStepKind.SNOW, 0.95f * ex * carpetK + 0.1f)
+            VrWeather.FOG -> VrStepMix(base, 0.75f, VrStepKind.DAMP, 0.6f)
+            VrWeather.WIND -> VrStepMix(base, 0.9f, VrStepKind.GRIT, 0.55f * (0.5f + 0.5f * ex))
+            VrWeather.SANDSTORM -> VrStepMix(base, 0.8f, VrStepKind.GRIT, 1f)
+        }
+    }
+}
+
+/** مشخصات صدای محیط (هر لایه ۰..۱) برای یک آب‌وهوا. */
+class VrAmbienceMix(
+    val rain: Float, val wind: Float, val rumble: Float, val grit: Float,
+    val crackle: Float, val drops: Float, val lowpassHz: Float
+) {
+    companion object {
+        fun forWeather(w: VrWeather, exposure: Float): VrAmbienceMix {
+            val ex = exposure.coerceIn(0f, 1f)
+            // زیر سقف: باران و باد خفه‌تر و کم‌صداتر
+            val cover = 0.55f + 0.45f * ex
+            val lp = 2500f + 5500f * ex
+            return when (w) {
+                VrWeather.CLEAR -> VrAmbienceMix(0f, 0.04f, 0.03f, 0f, 0.12f, 0f, 9000f)
+                VrWeather.RAIN -> VrAmbienceMix(0.55f * cover, 0.08f, 0.05f, 0f, 0.03f, 0.5f * cover, lp)
+                VrWeather.STORM -> VrAmbienceMix(0.8f * cover, 0.55f * cover, 0.2f, 0f, 0f, 0.4f * cover, lp)
+                VrWeather.SNOW -> VrAmbienceMix(0f, 0.14f, 0.03f, 0f, 0.05f, 0f, 3500f)
+                VrWeather.FOG -> VrAmbienceMix(0f, 0.06f, 0.16f, 0f, 0.04f, 0f, 2500f)
+                VrWeather.WIND -> VrAmbienceMix(0f, 0.7f * (0.7f + 0.3f * ex), 0.05f, 0.08f, 0f, 0f, 7000f)
+                VrWeather.SANDSTORM -> VrAmbienceMix(0f, 0.85f, 0.14f, 0.5f, 0f, 0f, 6000f)
+            }
+        }
+    }
+}
+
+/** خروجی خطی نرم: ورودی بزرگ را نرم می‌بُرد تا صدا نترکد. */
+internal fun softClip(x: Float): Float = x / (1f + abs(x))
+
+/** نمونه‌های آمادهٔ صدا (قدم‌ها و رعد). تک‌کاناله، بازهٔ −۱..۱؛ فقط یک‌بار ساخته می‌شود. */
+class VrSoundBank(val rate: Int, seed: Long = 20261124L) {
+    private val rnd = Random(seed)
+    private val steps = HashMap<VrStepKind, Array<FloatArray>>()
+    val thunder: Array<FloatArray>
+
+    init {
+        for (k in VrStepKind.values()) steps[k] = Array(3) { makeStep(k) }
+        thunder = arrayOf(makeThunder(3.4f), makeThunder(2.6f))
+    }
+
+    fun step(kind: VrStepKind, variant: Int): FloatArray {
+        val v = steps[kind] ?: return FloatArray(0)
+        return v[(variant and Int.MAX_VALUE) % v.size]
+    }
+
+    private fun noise(): Float = rnd.nextFloat() * 2f - 1f
+
+    private fun normalize(a: FloatArray, peak: Float): FloatArray {
+        var m = 0f
+        for (v in a) m = max(m, abs(v))
+        if (m > 1e-6f) { val g = peak / m; for (i in a.indices) a[i] *= g }
+        return a
+    }
+
+    private fun seconds(s: Float): Int = (s * rate).toInt()
+
+    private fun makeStep(kind: VrStepKind): FloatArray = when (kind) {
+        VrStepKind.STONE -> stone()
+        VrStepKind.CARPET -> carpet()
+        VrStepKind.WET -> wet(0.22f, 28f, 0.55f)
+        VrStepKind.SPLASH -> wet(0.32f, 16f, 0.9f)
+        VrStepKind.SNOW -> crunch(0.2f, 7, 0.3f, 0.9f)
+        VrStepKind.GRIT -> crunch(0.16f, 9, 0.55f, 0.7f)
+        VrStepKind.DAMP -> damp()
+    }
+
+    /** کفش روی سنگ: تق کوتاه + تپ پایین. */
+    private fun stone(): FloatArray {
+        val out = FloatArray(seconds(0.17f))
+        val f0 = 95f + rnd.nextFloat() * 35f
+        var lp = 0f
+        for (i in out.indices) {
+            val t = i / rate.toFloat()
+            val n = noise()
+            lp += 0.35f * (n - lp)
+            val click = n - lp
+            out[i] = click * 0.6f * exp(-t * 90f) + lp * 0.5f * exp(-t * 50f) +
+                sin(2.0 * PI * f0 * t).toFloat() * 0.7f * exp(-t * 38f)
+        }
+        return normalize(out, 0.9f)
+    }
+
+    /** روی فرش: ضربهٔ نرم و گرفته. */
+    private fun carpet(): FloatArray {
+        val out = FloatArray(seconds(0.14f))
+        val f0 = 70f + rnd.nextFloat() * 20f
+        var lp = 0f
+        for (i in out.indices) {
+            val t = i / rate.toFloat()
+            lp += 0.08f * (noise() - lp)
+            out[i] = lp * 3.2f * exp(-t * 45f) + sin(2.0 * PI * f0 * t).toFloat() * 0.8f * exp(-t * 30f)
+        }
+        return normalize(out, 0.75f)
+    }
+
+    /** کف خیس: پاشیدن آب بعد از ضربه؛ [dur] درازا، [decay] سرعت محو شدن، [amp] شدت پاشش. */
+    private fun wet(dur: Float, decay: Float, amp: Float): FloatArray {
+        val out = FloatArray(seconds(dur))
+        val f0 = 100f + rnd.nextFloat() * 40f
+        val plink = 1500f + rnd.nextFloat() * 1500f
+        var lp = 0f
+        for (i in out.indices) {
+            val t = i / rate.toFloat()
+            val n = noise()
+            lp += 0.6f * (n - lp)
+            val splash = (n - lp) * (1f - exp(-t * 600f)) * exp(-t * decay) * amp
+            val thump = sin(2.0 * PI * f0 * t).toFloat() * 0.5f * exp(-t * 40f)
+            val plink1 = sin(2.0 * PI * plink * t).toFloat() * 0.15f * exp(-t * 140f)
+            out[i] = splash + thump + plink1 + lp * 0.2f * exp(-t * 60f)
+        }
+        return normalize(out, 0.85f)
+    }
+
+    /** برف و شن: چند جرقهٔ ریز پشت هم (خرچ‌خرچ). [alpha] = روشنی صدای هر جرقه. */
+    private fun crunch(dur: Float, clicks: Int, alpha: Float, amp: Float): FloatArray {
+        val out = FloatArray(seconds(dur))
+        val thumpF = 85f + rnd.nextFloat() * 25f
+        for (i in out.indices) {
+            val t = i / rate.toFloat()
+            out[i] = sin(2.0 * PI * thumpF * t).toFloat() * 0.3f * exp(-t * 45f)
+        }
+        for (c in 0 until clicks) {
+            val start = (rnd.nextFloat() * (out.size * 0.75f)).toInt()
+            val len = seconds(0.006f + rnd.nextFloat() * 0.008f)
+            val g = (0.3f + rnd.nextFloat() * 0.7f) * amp
+            var lp = 0f
+            for (j in 0 until len) {
+                val idx = start + j
+                if (idx >= out.size) break
+                val n = noise()
+                lp += alpha * (n - lp)
+                out[idx] += lp * g * exp(-(j / rate.toFloat()) * 500f) * 2f
+            }
+        }
+        return normalize(out, 0.8f)
+    }
+
+    /** مه: ضربهٔ گرفته و نمناک. */
+    private fun damp(): FloatArray {
+        val out = FloatArray(seconds(0.2f))
+        var lp = 0f
+        for (i in out.indices) {
+            val t = i / rate.toFloat()
+            lp += 0.05f * (noise() - lp)
+            out[i] = lp * 4f * exp(-t * 22f) + sin(2.0 * PI * 70.0 * t).toFloat() * 0.6f * exp(-t * 26f)
+        }
+        return normalize(out, 0.7f)
+    }
+
+    /** رعد: ترق تیز و بعد غرش دور که آرام آرام خاموش می‌شود. */
+    private fun makeThunder(dur: Float): FloatArray {
+        val out = FloatArray(seconds(dur))
+        var lp = 0f
+        var lp2 = 0f
+        var hp = 0f
+        val ph = rnd.nextFloat() * 6.28f
+        for (i in out.indices) {
+            val t = i / rate.toFloat()
+            val n = noise()
+            hp += 0.25f * (n - hp)
+            val crack = (n - hp) * exp(-t * 18f)
+            lp += 0.035f * (n - lp)
+            lp2 += 0.012f * (n - lp2)
+            val roll = (1f - exp(-t * 8f)) * exp(-t * (2.2f / dur * 1.6f)) *
+                (0.65f + 0.35f * sin(2.0 * PI * 3.1 * t + ph).toFloat())
+            out[i] = crack * 0.9f + lp * 5.5f * roll + lp2 * 9f * roll
+        }
+        return normalize(out, 0.95f)
+    }
+}
+
+/**
+ * صدای پیوستهٔ محیط (باد، باران، غرش دور، شن، ترق‌تروق مشعل). هر بلوک نمونه از روی نویز فیلترشده ساخته می‌شود؛
+ * شدت هر لایه با مقدار هدف نرم عوض می‌شود تا با عوض شدن آب‌وهوا صدا آرام جایگزین شود. تندباد از همان
+ * [VrEnvMath.gust] می‌آید که رندرر هم برای شعله‌ها و ذره‌ها می‌خواند، پس باد دیده‌شده و صدایش هم‌زمان‌اند.
+ */
+class VrAmbience(private val rate: Int, seed: Long = 99L) {
+    @Volatile private var target = VrAmbienceMix.forWeather(VrWeather.CLEAR, 1f)
+
+    private var rain = 0f; private var wind = 0f; private var rumble = 0f
+    private var grit = 0f; private var crackle = 0f; private var drops = 0f; private var lpHz = 9000f
+
+    private var rng = (seed.toInt() or 1)
+    private var rainHp = 0f; private var rainLp = 0f
+    private var svfLow = 0f; private var svfBand = 0f
+    private var rumbleLp = 0f; private var gritLp = 0f; private var masterLp = 0f
+    private var crackEnv = 0f
+    private val pingPhase = FloatArray(4)
+    private val pingInc = FloatArray(4)
+    private val pingEnv = FloatArray(4)
+    private var pingNext = 0
+
+    fun setWeather(w: VrWeather, exposure: Float) {
+        target = VrAmbienceMix.forWeather(w, exposure)
+    }
+
+    private fun noise(): Float {
+        rng = rng xor (rng shl 13)
+        rng = rng xor (rng ushr 17)
+        rng = rng xor (rng shl 5)
+        return (rng and 0xFFFFFF) / 8388607.5f - 1f
+    }
+
+    private fun rand01(): Float = (noise() + 1f) * 0.5f
+
+    private var scratchW = FloatArray(0)
+    private var scratchC = FloatArray(0)
+    private var windLp = 0f
+
+    /** همهٔ لایه‌ها جمع‌شده در [out] (برای آزمون و پخش ساده). */
+    fun render(out: FloatArray, n: Int, t: Float) {
+        if (scratchW.size < n) { scratchW = FloatArray(n); scratchC = FloatArray(n) }
+        render3(out, scratchW, scratchC, n, t)
+        for (i in 0 until n) out[i] = softClip(out[i] + scratchW[i] + scratchC[i])
+    }
+
+    /**
+     * لایه‌ها جدا: [out] = باران، غرش، شن، چکه؛ [windOut] = سوت باد (از سمت در می‌آید)؛ [crackOut] = مشعل‌ها.
+     * هر منبع را [VrAudio] جداگانه جهت‌دار می‌کند. [t] = ساعت مشترک با رندرر (ثانیه).
+     */
+    fun render3(out: FloatArray, windOut: FloatArray, crackOut: FloatArray, n: Int, t: Float) {
+        val tg = target
+        // نزدیک‌شدن نرم به هدف (حدود ۱ ثانیه برای هر بلوک ۲۳ میلی‌ثانیه‌ای)
+        val k = 0.03f
+        rain += (tg.rain - rain) * k; wind += (tg.wind - wind) * k; rumble += (tg.rumble - rumble) * k
+        grit += (tg.grit - grit) * k; crackle += (tg.crackle - crackle) * k; drops += (tg.drops - drops) * k
+        lpHz += (tg.lowpassHz - lpHz) * k
+
+        val dtS = 1f / rate
+        val gust = VrEnvMath.gust(t)
+        val gustMod = 0.35f + 0.65f * gust
+        // فرکانس مرکزی سوت باد با تندباد بالا می‌رود
+        val fc = 320f + 520f * gust + 90f * sin(t * 1.9f)
+        val svfF = (2.0 * sin(PI * fc / rate)).toFloat()
+        val mAlpha = (lpHz / (lpHz + rate / 6.2831853f)).coerceIn(0.02f, 0.95f)
+        val dropRate = drops * 14f * dtS      // احتمال قطره در هر نمونه
+
+        for (i in 0 until n) {
+            val nz = noise()
+            var wv = 0f
+            var ck = 0f
+
+            // باران: نویز میان‌بالا
+            rainHp += 0.18f * (nz - rainHp)
+            val rh = nz - rainHp
+            rainLp += 0.55f * (rh - rainLp)
+            var s = rainLp * rain * 0.9f
+
+            // سوت باد: فیلتر باریک شناور
+            svfLow += svfF * svfBand
+            val high = nz - svfLow - 0.14f * svfBand
+            svfBand += svfF * high
+            wv = softClip(svfBand * 2.4f) * wind * gustMod * 0.75f
+
+            // غرش دور
+            rumbleLp += 0.02f * (nz - rumbleLp)
+            s += rumbleLp * rumble * 7f
+
+            // شن و گرد و غبار
+            gritLp += 0.5f * (nz - gritLp)
+            s += (nz - gritLp) * grit * (0.4f + 0.6f * gust) * 0.9f
+
+            // ترق‌تروق مشعل
+            if (crackle > 0.001f && rand01() < 0.0006f * (0.4f + crackle * 6f)) crackEnv = 0.3f + 0.5f * rand01()
+            crackEnv *= 0.9f
+            ck = nz * crackEnv * crackle * 2.5f
+
+            // چکه‌های باران: پینگ‌های ریز
+            if (dropRate > 0f && rand01() < dropRate) {
+                val j = pingNext; pingNext = (pingNext + 1) and 3
+                pingPhase[j] = 0f
+                pingInc[j] = (2.0 * PI * (1400f + rand01() * 2800f) / rate).toFloat()
+                pingEnv[j] = 0.12f + 0.12f * rand01()
+            }
+            for (j in 0 until 4) {
+                if (pingEnv[j] > 0.001f) {
+                    s += sin(pingPhase[j]) * pingEnv[j]
+                    pingPhase[j] += pingInc[j]
+                    pingEnv[j] *= 0.995f
+                }
+            }
+
+            masterLp += mAlpha * (s - masterLp)
+            out[i] = softClip(masterLp * 1.2f)
+            windLp += mAlpha * (wv - windLp)
+            windOut[i] = softClip(windLp * 1.2f)
+            crackOut[i] = ck
+        }
+    }
+}
+
+/** جهت و بلندی صدا نسبت به بیننده: باد از سمت در، مشعل از نزدیک‌ترین مشعل. */
+object VrSpatial {
+    /** −۱ (چپ) .. ۱ (راست) برای منبعی در (sx, sz) وقتی بیننده در (lx, lz) رو به (fx, fz) است. */
+    fun pan(lx: Float, lz: Float, fx: Float, fz: Float, sx: Float, sz: Float): Float {
+        val dx = sx - lx; val dz = sz - lz
+        val dl = kotlin.math.sqrt(dx * dx + dz * dz)
+        if (dl < 0.3f) return 0f
+        val fl = kotlin.math.sqrt(fx * fx + fz * fz)
+        if (fl < 1e-4f) return 0f
+        val rx = -fz / fl; val rz = fx / fl      // راست بیننده (همان قاعدهٔ نقشه و HUD)
+        return ((dx * rx + dz * rz) / dl).coerceIn(-1f, 1f)
+    }
+
+    fun gain(dist: Float, ref: Float = 6f): Float = ref / (ref + dist)
+
+    /** نزدیک‌ترین مشعل به (x, z): [x, z, فاصله]. */
+    fun nearestTorch(x: Float, z: Float): FloatArray {
+        var bx = 0f; var bz = 0f; var bd = Float.MAX_VALUE
+        for (l in VrHallLayout.lights) {
+            val d = kotlin.math.sqrt((l[0] - x) * (l[0] - x) + (l[2] - z) * (l[2] - z))
+            if (d < bd) { bd = d; bx = l[0]; bz = l[2] }
+        }
+        return floatArrayOf(bx, bz, bd)
+    }
+}
+
+/** پژواک تالار: دو خط تأخیر استریو با بازخورد و فیلتر نرم؛ روی قدم‌ها و رعد. */
+class VrEcho(rate: Int) {
+    private val dl = (0.113f * rate).toInt().coerceAtLeast(2)
+    private val dr = (0.171f * rate).toInt().coerceAtLeast(2)
+    private val bufL = FloatArray(dl)
+    private val bufR = FloatArray(dr)
+    private var iL = 0
+    private var iR = 0
+    private var lpL = 0f
+    private var lpR = 0f
+    @Volatile var wet = 0.2f
+    var feedback = 0.38f
+
+    /** [bus] استریوی درهم‌تنیده؛ پژواک روی همان جمع می‌شود. */
+    fun process(bus: FloatArray, frames: Int) {
+        val w = wet.coerceIn(0f, 0.6f)
+        for (i in 0 until frames) {
+            val l = bus[2 * i]; val r = bus[2 * i + 1]
+            val el = bufL[iL]; val er = bufR[iR]
+            lpL += 0.45f * (el - lpL); lpR += 0.45f * (er - lpR)
+            bufL[iL] = l + feedback * lpR
+            bufR[iR] = r + feedback * lpL
+            iL = (iL + 1) % dl; iR = (iR + 1) % dr
+            bus[2 * i] = l + w * el
+            bus[2 * i + 1] = r + w * er
+        }
+    }
+}

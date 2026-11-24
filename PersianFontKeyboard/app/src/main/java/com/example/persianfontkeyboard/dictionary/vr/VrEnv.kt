@@ -4,14 +4,23 @@ import com.example.persianfontkeyboard.AppLang
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.sin
 
-/** آب‌وهوای تالار. باران و برف فقط زیر سقف باز (آسمان) دیده می‌شوند؛ زیر سقف چوبی فقط تاریکی و رعد. */
+/**
+ * آب‌وهوای تالار. باران و برف فقط زیر سقف باز (آسمان) دیده می‌شوند؛ زیر سقف چوبی فقط تاریکی و رعد.
+ * باد و طوفان شن از درگاه و میان ستون‌ها وارد تالار می‌شوند و در همهٔ تم‌ها دیده می‌شوند.
+ */
 enum class VrWeather(val key: String, val titleFa: String, val titleEn: String) {
     CLEAR("clear", "صاف", "Clear"),
     RAIN("rain", "باران", "Rain"),
     STORM("storm", "طوفان و رعد", "Storm"),
     SNOW("snow", "برف", "Snow"),
-    FOG("fog", "مه", "Fog");
+    FOG("fog", "مه", "Fog"),
+    WIND("wind", "بادی", "Windy"),
+    SANDSTORM("sandstorm", "طوفان شن", "Sandstorm");
+
+    /** آب‌وهوایی که بادش را در تصویر و صدا نشان می‌دهیم. */
+    val windy: Boolean get() = this == WIND || this == SANDSTORM || this == STORM
 
     val title: String get() = AppLang.t(titleFa, titleEn)
 
@@ -36,6 +45,8 @@ class VrEnvState {
     /** ۰ = روز روشن، ۱ = نیمه‌شب. */
     var night = 0f
     var flash = 0f
+    /** شدت تندباد در این لحظه: ۰..۱ (برای شعله‌ها، ذره‌ها و صدا). */
+    var gust = 0f
 }
 
 /** ریاضی خالص چرخهٔ شبانه‌روز، رعد و ذره‌های آب‌وهوا (قابل آزمون). فاز: ۰ = نیمه‌شب، ۰٫۲۵ = سپیده، ۰٫۵ = ظهر، ۰٫۷۵ = غروب. */
@@ -53,6 +64,17 @@ object VrEnvMath {
     /** نزدیکی به افق (سپیده/غروب) برای رنگ نارنجی. */
     fun duskK(phase: Float): Float = (1f - abs(elevation(phase)) / 0.35f).coerceIn(0f, 1f)
 
+    /**
+     * تندباد: دو موج آرام که روی هم می‌افتند و گاهی اوج می‌گیرند. خروجی ۰..۱.
+     * رندرر (شعله‌ها و ذره‌ها) و موتور صدا هر دو همین تابع را با یک ساعت می‌خوانند تا باد و صدایش هم‌زمان باشند.
+     */
+    fun gust(t: Float): Float {
+        val a = 0.5f + 0.5f * sin(t * 0.9f)
+        val b = 0.5f + 0.5f * sin(t * 0.37f + 1.3f)
+        val k = (0.45f * a + 0.55f * b).coerceIn(0f, 1f)
+        return k * k * (3f - 2f * k)
+    }
+
     /** برق رعد: هر ۹ ثانیه یک برق دوبار. خروجی ۰..۱. */
     fun lightning(t: Float): Float {
         val ph = t % 9f
@@ -66,7 +88,11 @@ object VrEnvMath {
     fun compute(theme: VrTheme, weather: VrWeather, phase: Float, t: Float, out: VrEnvState) {
         val d = dayK(phase)
         val dusk = duskK(phase)
-        val s = if (theme.ceiling == VrCeiling.SKY) 1f else 0.35f
+        val s = when {
+            theme.ceiling == VrCeiling.SKY -> 1f
+            theme == VrTheme.PERSEPOLIS -> 0.8f      // نور از میان ستون‌ها: روز و شب و غروب پیداست
+            else -> 0.35f
+        }
         val ambScale = 1f + s * ((0.35f + 0.95f * d) - 1f)
         val gainScale = 1f + s * ((1.35f - 0.45f * d) - 1f)
         val wDim = when (weather) {
@@ -75,29 +101,49 @@ object VrEnvMath {
             VrWeather.STORM -> 0.62f
             VrWeather.SNOW -> 1.05f
             VrWeather.FOG -> 0.9f
+            VrWeather.WIND -> 0.95f
+            VrWeather.SANDSTORM -> 0.6f
         }
         val flash = if (weather == VrWeather.STORM) lightning(t) else 0f
         val fogDayScale = 1f + s * ((0.2f + 0.8f * d) - 1f)
         val fogMix = if (weather == VrWeather.FOG) 0.55f else 0f
+        val sandMix = if (weather == VrWeather.SANDSTORM) 0.6f else 0f
+        val sand = floatArrayOf(0.80f, 0.62f, 0.38f)
         val gray = floatArrayOf(0.62f, 0.64f, 0.68f)
         val nightTint = floatArrayOf(0.25f, 0.32f, 0.55f)
         val duskTint = floatArrayOf(1f, 0.62f, 0.42f)
         for (i in 0..2) {
             out.ambient[i] = (rgbF(theme.ambient, i) * ambScale * wDim + flash * 0.55f).coerceIn(0f, 1.5f)
-            out.light[i] = rgbF(theme.lightColor, i)
+            var lc = rgbF(theme.lightColor, i)
+            if (theme == VrTheme.PERSEPOLIS) lc += (duskTint[i] - lc) * dusk * 0.55f + (nightTint[i] - lc) * (1f - d) * 0.25f
+            out.light[i] = lc
             val base = rgbF(theme.fog, i) * fogDayScale
             val fogc = gray[i] * (0.25f + 0.75f * d)
-            out.fog[i] = (base + (fogc - base) * fogMix + flash * 0.4f).coerceIn(0f, 1f)
+            var fogv = base + (fogc - base) * fogMix
+            fogv += (sand[i] * (0.3f + 0.7f * d) - fogv) * sandMix
+            out.fog[i] = (fogv + flash * 0.4f).coerceIn(0f, 1f)
             var v = nightTint[i] * (1f - d) + d
             v += (duskTint[i] - v) * dusk * 0.55f
             v *= wDim
             if (weather == VrWeather.STORM) v = v * 0.6f + 0.45f * 0.4f
+            if (weather == VrWeather.SANDSTORM) v = v * 0.5f + sand[i] * 0.5f * (0.4f + 0.6f * d)
             out.sky[i] = (v + flash).coerceIn(0f, 1.5f)
         }
         out.gain = theme.lightGain * gainScale
-        out.fogDist = theme.fogDist * (if (weather == VrWeather.FOG) 0.45f else 1f)
+        out.fogDist = theme.fogDist * when (weather) {
+            VrWeather.FOG -> 0.45f
+            VrWeather.SANDSTORM -> 0.4f
+            else -> 1f
+        }
         out.night = 1f - d
         out.flash = flash
+        val g = gust(t)
+        out.gust = when (weather) {
+            VrWeather.WIND -> 0.35f + 0.65f * g
+            VrWeather.SANDSTORM -> 0.5f + 0.5f * g
+            VrWeather.STORM -> 0.25f + 0.55f * g
+            else -> 0f
+        }
     }
 
     /** ذره‌های باران/برف: همان قالب [VrParticles] (x, y, z, اندازه، شفافیت). برای باران «اندازه» = طول خط. */
@@ -107,7 +153,20 @@ object VrEnvMath {
             val h1 = VrParticles.hash(i, 11); val h2 = VrParticles.hash(i, 12)
             val h3 = VrParticles.hash(i, 13); val h4 = VrParticles.hash(i, 14)
             val x: Float; val y: Float; val z: Float; val size: Float; val alpha: Float
-            if (kind == VrWeather.SNOW) {
+            if (kind == VrWeather.WIND || kind == VrWeather.SANDSTORM) {
+                // باد از چپ به راست می‌وزد: هر ذره هر چند ثانیه یک بار از دیوار چپ تا دیوار راست می‌رود
+                val sand = kind == VrWeather.SANDSTORM
+                val speed = (if (sand) 7f else 4.5f) * (0.6f + 0.8f * h4)
+                val span = 14.8f
+                val run = (h1 * span + t * speed) % span
+                x = -7.4f + run
+                y = 0.25f + h2 * (if (sand) 3.4f else 4.6f) + 0.18f * sin(t * 1.7f + h3 * 6.2831853f)
+                z = (h3 * 2f - 1f) * 13f
+                size = if (sand) 0.05f + 0.05f * h4 else 0.12f + 0.1f * h4
+                val g = gust(t)
+                val edge = minOf(1f, run / 1.2f, (span - run) / 1.2f).coerceAtLeast(0f)
+                alpha = ((if (sand) 0.4f else 0.22f) + 0.4f * g) * edge
+            } else if (kind == VrWeather.SNOW) {
                 val fall = (t * (0.12f + 0.06f * h4) + h3).let { it - kotlin.math.floor(it) }
                 y = (VrHallLayout.HEIGHT - 0.1f) - fall * (VrHallLayout.HEIGHT - 0.2f)
                 x = (h1 * 2f - 1f) * 7.4f + 0.5f * kotlin.math.sin(t * 0.6f + h2 * 6.2831853f)

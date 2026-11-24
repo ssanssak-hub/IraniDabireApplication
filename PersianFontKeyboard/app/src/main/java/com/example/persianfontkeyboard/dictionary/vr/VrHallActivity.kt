@@ -23,6 +23,7 @@ import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -62,6 +63,13 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private lateinit var hintView: TextView
     private lateinit var modeBtn: TextView
     private lateinit var exitBtn: TextView
+    private lateinit var settingsBtn: TextView
+    private lateinit var topStart: LinearLayout
+    private lateinit var panel: LinearLayout
+    private lateinit var panelHost: android.widget.ScrollView
+    private lateinit var miniMap: VrMiniMapView
+    private val panelRows = ArrayList<Pair<TextView, () -> String>>()
+    private lateinit var audio: VrAudio
 
     private lateinit var content: VrHallContent
     private var stereo = false
@@ -104,6 +112,15 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         renderer.setDwell(VrPrefs.dwellMs(this))
         renderer.setFreeWalk(VrPrefs.freeWalk(this))
         renderer.setHeadTrackingAvailable(rotSensor != null)
+        renderer.setHeadBob(VrPrefs.headBob(this))
+
+        // صدای قدم‌ها و محیط (باد، باران، رعد) با آب‌وهوای تالار هم‌گام است
+        audio = VrAudio().also {
+            it.stepsEnabled = VrPrefs.sfx(this)
+            it.ambienceEnabled = VrPrefs.sfx(this)
+            it.volume = VrPrefs.sfxVolume(this) / 100f
+        }
+        renderer.setAudio(audio)
 
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(2)
@@ -121,10 +138,27 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             addView(controls, FrameLayout.LayoutParams(-1, -1))
         }
         exitBtn = pill("✕") { finish() }
+        settingsBtn = pill("⚙") { togglePanel() }
+        topStart = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(exitBtn)
+            addView(settingsBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+        }
         modeBtn = pill("") { toggleMode() }
         hintView = pill("")
         hintView.textSize = 12.5f
-        hud.addView(exitBtn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(12), dp(12), 0, 0) })
+        miniMap = VrMiniMapView(this, renderer)
+        panel = buildPanel()
+        hud.addView(topStart, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(12), dp(12), 0, 0) })
+        // نقشهٔ کوچک ثابت بالای صفحه (وسط)
+        hud.addView(miniMap, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(8), 0, 0) })
+        panel.visibility = View.VISIBLE
+        panelHost = android.widget.ScrollView(this).apply {
+            addView(panel)
+            visibility = View.GONE
+            isVerticalScrollBarEnabled = false
+        }
+        hud.addView(panelHost, FrameLayout.LayoutParams(dp(250), resources.displayMetrics.heightPixels - dp(84), Gravity.TOP or Gravity.START).apply { setMargins(dp(12), dp(64), 0, 0) })
         hud.addView(modeBtn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(12), dp(12), 0) })
         hud.addView(hintView, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(16)) })
         setContentView(hud)
@@ -175,8 +209,10 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         controls.lookEnabled = !stereo || rotSensor == null
         modeBtn.text = if (stereo) AppLang.t("🖥 نمایش عادی", "🖥 Normal view") else AppLang.t("🥽 حالت عینک", "🥽 Headset mode")
         val chrome = if (stereo) View.GONE else View.VISIBLE
-        exitBtn.visibility = chrome
+        topStart.visibility = chrome
         modeBtn.visibility = chrome
+        miniMap.visibility = if (!stereo && VrPrefs.minimap(this)) View.VISIBLE else View.GONE
+        if (stereo) panelHost.visibility = View.GONE
         if (stereo) {
             hintView.visibility = View.GONE
             startSensor()
@@ -191,8 +227,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
     private fun showHint() {
         hintView.text = AppLang.t(
-            "با انگشت بچرخید • با جوی‌استیک راه بروید • روی کف بزنید تا بروید • روی کتیبه بزنید تا ترجمه شود • روی بلور کنار ورودی بزنید تا تم عوض شود",
-            "Drag to look • use the stick to walk • tap the floor to go • tap an inscription to translate it • tap the crystal by the entrance to change the theme"
+            "با انگشت بچرخید • با جوی‌استیک راه بروید • روی کف بزنید تا بروید • روی کتیبه بزنید تا ترجمه شود • تم، آب‌وهوا، بازی و صدا از دکمهٔ ⚙ بالا",
+            "Drag to look • use the stick to walk • tap the floor to go • tap an inscription to translate it • theme, weather, game and sound are under the ⚙ button"
         )
         hintView.visibility = View.VISIBLE
         ui.removeCallbacksAndMessages(null)
@@ -201,6 +237,96 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             VrPrefs.setSeenHelp(this)
             ui.postDelayed({ hintView.visibility = View.GONE }, 9000L)
         }
+    }
+
+    // ───────────────────────── پنل تنظیمات ⚙ (نمایش عادی) ─────────────────────────
+    //
+    // در نمایش عادی دیگر بلور و برچسبِ شناور روی ستون‌ها نیست؛ همهٔ تنظیم‌ها اینجاست.
+    // (در حالت عینک و OpenXR بلورها می‌مانند، ولی برچسبشان فقط وقتی دیده می‌شود که به آن نگاه کنید.)
+
+    private fun buildPanel(): LinearLayout {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(0xE6101420.toInt()); cornerRadius = dp(18).toFloat() }
+            setPadding(dp(10), dp(4), dp(10), dp(10))
+            visibility = View.GONE
+        }
+        addRow(col, { AppLang.t("تم: ", "Theme: ") + renderer.currentTheme().title }) { cycleTheme() }
+        addRow(col, { AppLang.t("آب‌وهوا: ", "Weather: ") + renderer.currentWeather().title }) { cycleWeather() }
+        addRow(col, {
+            if (content.gameRunning) AppLang.t("بازی: توقف", "Game: stop") else AppLang.t("بازی: شروع", "Game: start")
+        }) { content.onOrb(2) }
+        addRow(col, {
+            if (content.tourRunning) AppLang.t("تور راهنما: توقف", "Guided tour: stop") else AppLang.t("تور راهنما: شروع", "Guided tour: start")
+        }) { content.toggleTour() }
+        addRow(col, { AppLang.t("⭐ ذخیرهٔ لوح بازشده در علاقه‌مندی‌ها", "⭐ Save the open plaque to favorites") }) {
+            if (!content.favoriteCurrent()) {
+                Toast.makeText(this, AppLang.t("اول روی یک لوح بزنید تا باز شود.", "Tap a plaque first to open it."), Toast.LENGTH_SHORT).show()
+            }
+        }
+        addRow(col, {
+            AppLang.t("لرزش سر هنگام قدم: ", "Head bob: ") + if (VrPrefs.headBob(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) {
+            val on = !VrPrefs.headBob(this)
+            VrPrefs.setHeadBob(this, on)
+            renderer.setHeadBob(on)
+        }
+        addRow(col, {
+            AppLang.t("راهنمای صوتی: ", "Voice guide: ") + if (content.voiceOn) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) { content.onOrb(3) }
+        addRow(col, {
+            AppLang.t("صدای قدم و محیط: ", "Footsteps & ambience: ") + if (VrPrefs.sfx(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) { toggleSfx() }
+        addRow(col, {
+            AppLang.t("نقشه: ", "Map: ") + if (VrPrefs.minimap(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) { toggleMap() }
+        return col
+    }
+
+    private fun addRow(parent: LinearLayout, text: () -> String, click: () -> Unit) {
+        val tv = pill(text()) { click(); refreshPanel() }
+        tv.textSize = 13.5f
+        parent.addView(tv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        panelRows.add(tv to text)
+    }
+
+    private fun refreshPanel() {
+        for ((tv, f) in panelRows) tv.text = f()
+    }
+
+    private fun togglePanel() {
+        if (panelHost.visibility == View.VISIBLE) {
+            panelHost.visibility = View.GONE
+        } else {
+            refreshPanel()
+            panelHost.visibility = View.VISIBLE
+        }
+    }
+
+    private fun cycleTheme() {
+        val next = renderer.currentTheme().next()
+        renderer.setTheme(next)
+        onThemeChanged(next)
+    }
+
+    private fun cycleWeather() {
+        val next = renderer.currentWeather().next()
+        renderer.setWeather(next)
+        onWeatherChanged(next)
+    }
+
+    private fun toggleSfx() {
+        val on = !VrPrefs.sfx(this)
+        VrPrefs.setSfx(this, on)
+        audio.stepsEnabled = on
+        audio.ambienceEnabled = on
+    }
+
+    private fun toggleMap() {
+        val on = !VrPrefs.minimap(this)
+        VrPrefs.setMinimap(this, on)
+        renderer.setMinimap(on)
+        miniMap.visibility = if (on && !stereo) View.VISIBLE else View.GONE
     }
 
     // ───────────────────────── حسگر چرخش سر ─────────────────────────
@@ -340,12 +466,14 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     override fun onResume() {
         super.onResume()
         glView.onResume()
+        audio.resume()
         if (stereo) startSensor()
     }
 
     override fun onPause() {
         super.onPause()
         glView.onPause()
+        audio.pause()
         stopSensor()
         val i = renderer.input
         i.keyForward = false; i.keyBack = false; i.keyLeft = false; i.keyRight = false
@@ -356,6 +484,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         super.onDestroy()
         ui.removeCallbacksAndMessages(null)
         content.close()
+        audio.release()
         renderer.release()
     }
 }

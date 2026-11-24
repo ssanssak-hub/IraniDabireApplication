@@ -70,6 +70,59 @@ class VrHallContent(
     private var game: VrGame? = null
     private var visitedMask = 0
 
+    /** برای پنل ⚙ روی صفحه: بازی در جریان است؟ راهنمای صوتی روشن است؟ */
+    val gameRunning: Boolean get() = game != null
+    val tourRunning: Boolean get() = tourJob?.isActive == true
+    private var tourJob: Job? = null
+
+    /**
+     * تور راهنما: از لوحی به لوح بعدی می‌رود (دیوار چپ، لوح بزرگ، دیوار راست)، هر لوح را باز می‌کند و ترجمه‌اش
+     * را با راهنمای صوتی می‌خواند. با دوباره زدن یا شروع بازی متوقف می‌شود.
+     */
+    fun toggleTour() {
+        if (tourRunning) { stopTour(); return }
+        if (game != null) stopGame()
+        if (loaded == 0) return
+        tourJob = activity.lifecycleScope.launch {
+            val stops = (0 until minOf(6, loaded)).toList() + listOf(14) + (6 until loaded).toList()
+            toast(AppLang.t("تور راهنما", "Guided tour"), AppLang.t("شروع شد", "Started"), 1800)
+            for (stop in stops) {
+                renderer.requestGlideTo(stop)
+                kotlinx.coroutines.delay(400)
+                var waited = 0
+                while (renderer.isMoving() && waited < 8000) { kotlinx.coroutines.delay(100); waited += 100 }
+                if (stop < loaded && stop < VrHallLayout.TEXT_SLOTS) {
+                    showCard(stop)
+                    kotlinx.coroutines.delay(7500)
+                    showCard(-1)
+                } else {
+                    kotlinx.coroutines.delay(2500)
+                }
+            }
+            toast(AppLang.t("تور راهنما", "Guided tour"), AppLang.t("پایان", "Finished"), 2500)
+        }
+    }
+
+    private fun stopTour() {
+        tourJob?.cancel()
+        tourJob = null
+        showCard(-1)
+        voice.stop()
+    }
+
+    /** لوح باز را در «کتیبه‌های من» ذخیره می‌کند (در دیدارهای بعد اول می‌آید). */
+    fun favoriteCurrent(): Boolean {
+        val cs = cardState ?: return false
+        val sp = cs.spec
+        VrPrefs.addMine(
+            activity,
+            listOf(VrPanelSpec(sp.text, sp.scriptName, cs.fa.ifBlank { sp.fa }, sp.en, cs.phon.ifBlank { sp.phonetic }, true))
+        )
+        toast(AppLang.t("علاقه‌مندی", "Favorite"), AppLang.t("لوح ذخیره شد", "Plaque saved"), 2000)
+        return true
+    }
+    val voiceOn: Boolean get() = voice.enabled
+
     private fun hasAncient(s: String): Boolean {
         var i = 0
         while (i < s.length) {
@@ -394,7 +447,7 @@ class VrHallContent(
     /** بلور بازی (۲) یا راهنمای صوتی (۳). */
     fun onOrb(index: Int) {
         when (index) {
-            2 -> if (game != null) stopGame() else startGame()
+            2 -> { if (tourRunning) stopTour(); if (game != null) stopGame() else startGame() }
             3 -> {
                 voice.enabled = !voice.enabled
                 VrPrefs.setVoice(activity, voice.enabled)
@@ -481,6 +534,7 @@ class VrHallContent(
     }
 
     fun close() {
+        tourJob?.cancel()
         transJob?.cancel(); wordJob?.cancel(); handJob?.cancel()
         audioHelper?.release(); audioHelper = null
         voice.shutdown()

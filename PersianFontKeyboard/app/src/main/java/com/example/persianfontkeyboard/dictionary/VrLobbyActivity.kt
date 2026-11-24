@@ -140,7 +140,7 @@ class VrLobbyActivity : ScanBaseActivity() {
             VrPrefs.setTimeHour(this, v)
         }, lp(6))
         vr.addView(CheckBox(this).apply {
-            text = AppLang.t("نقشهٔ کوچک و ردیاب مکان (پایین سمت چپ دید)", "Mini-map and location tracker (lower left of the view)")
+            text = AppLang.t("نقشهٔ کوچک و ردیاب مکان (ثابت بالای صفحه)", "Mini-map and location tracker (fixed at the top of the screen)")
             textSize = 12.5f
             setTextColor(textColor())
             isChecked = VrPrefs.minimap(this@VrLobbyActivity)
@@ -152,6 +152,23 @@ class VrLobbyActivity : ScanBaseActivity() {
             setTextColor(textColor())
             isChecked = VrPrefs.voice(this@VrLobbyActivity)
             setOnCheckedChangeListener { _, on -> VrPrefs.setVoice(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("صدای قدم‌ها و محیط (باد، باران، رعد)", "Footsteps and ambience (wind, rain, thunder)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.sfx(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setSfx(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("لرزش ملایم سر هنگام قدم زدن (نمایش عادی)", "Gentle head bob while walking (normal view)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.headBob(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setHeadBob(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(slider(AppLang.t("بلندی صدای قدم و محیط (۰ تا ۱۰۰)", "Footstep and ambience volume (0–100)"), 0, 100, VrPrefs.sfxVolume(this)) { v ->
+            VrPrefs.setSfxVolume(this, v)
         }, lp(6))
         bestLabel = label("", 12.5f, secondary = true)
         vr.addView(bestLabel, lp(6))

@@ -1,0 +1,249 @@
+package com.example.persianfontkeyboard.dictionary.vr
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import java.util.Random
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * صدای تالار: صدای قدم‌ها (هماهنگ با حرکت و آب‌وهوا و جنس کف)، صدای محیط هر آب‌وهوا و رعدِ هم‌زمان با برق.
+ *
+ * همهٔ صداها با [VrSoundBank] و [VrAmbience] ساخته می‌شوند (بدون فایل صوتی) و یک نخ جداگانه آن‌ها را در
+ * یک [AudioTrack] استریم می‌ریزد. رندرر در لحظهٔ دیدنِ قدم [step] و در لحظهٔ برق [thunder] را صدا می‌زند،
+ * پس صدا و تصویر هم‌گام می‌مانند. مجوز اضافه لازم نیست.
+ */
+class VrAudio {
+
+    companion object {
+        const val RATE = 22050
+        private const val BLOCK = 512
+        private const val MAX_VOICES = 10
+    }
+
+    /** قدم‌ها و صدای محیط جدا خاموش/روشن می‌شوند؛ [volume] بلندی کلی (۰..۱). */
+    @Volatile var stepsEnabled = true
+    @Volatile var ambienceEnabled = true
+    @Volatile var volume = 0.8f
+
+    private class Voice(val data: FloatArray, var pos: Int, val gl: Float, val gr: Float)
+    private class Trigger(val data: FloatArray, val gain: Float, val pan: Float)
+
+    private val queue = ConcurrentLinkedQueue<Trigger>()
+    private val rnd = Random()
+
+    @Volatile private var weather = VrWeather.CLEAR
+    @Volatile private var exposure = 1f
+    @Volatile private var running = true
+    @Volatile private var paused = false
+    @Volatile private var bank: VrSoundBank? = null
+
+    private var foot = false
+    private var variant = 0
+    private var thunderIdx = 0
+    private val thread: Thread
+
+    init {
+        thread = Thread({ loop() }, "VrAudio").also {
+            it.isDaemon = true
+            it.start()
+        }
+    }
+
+    /** آب‌وهوا و پوشش سقف (۱ = آسمان باز، کمتر = زیر سقف). هر فریم صدا زدنش ارزان است. */
+    fun setEnvironment(w: VrWeather, exposure: Float) {
+        weather = w
+        this.exposure = exposure
+    }
+
+    /** یک قدم؛ [onCarpet] = زیر پا فرش است. از نخ رندرر در لحظهٔ قدم صدا زده می‌شود. */
+    fun step(onCarpet: Boolean) {
+        if (!running || paused || !stepsEnabled) return
+        val b = bank ?: return
+        val mix = VrStepSounds.mix(weather, onCarpet, exposure)
+        foot = !foot
+        val pan = if (foot) -0.18f else 0.18f
+        val v = variant++
+        val g = 0.85f + 0.15f * rnd.nextFloat()
+        queue.add(Trigger(b.step(mix.base, v), mix.baseGain * g, pan))
+        val l = mix.layer
+        if (l != null && mix.layerGain > 0.02f) queue.add(Trigger(b.step(l, v + 1), mix.layerGain * g, pan))
+    }
+
+    /** رعد؛ هم‌زمان با برقِ رندرر. */
+    fun thunder() {
+        if (!running || paused || !ambienceEnabled) return
+        val b = bank ?: return
+        val d = b.thunder[thunderIdx % b.thunder.size]
+        thunderIdx++
+        queue.add(Trigger(d, 0.85f, 0f))
+    }
+
+    @Volatile private var lx = 0f
+    @Volatile private var lz = 0f
+    @Volatile private var lfx = 0f
+    @Volatile private var lfz = -1f
+
+    /** جای بیننده و جهت نگاهش (برای جهت‌دار کردن باد و مشعل‌ها). */
+    fun setListener(x: Float, z: Float, fx: Float, fz: Float) { lx = x; lz = z; lfx = fx; lfz = fz }
+
+    fun pause() { paused = true; queue.clear() }
+    fun resume() { paused = false }
+
+    fun release() {
+        running = false
+        try { thread.interrupt() } catch (_: Throwable) {}
+        try { thread.join(250) } catch (_: Throwable) {}
+    }
+
+    private fun createTrack(): AudioTrack? {
+        return try {
+            val minBuf = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+            val bytes = max(if (minBuf > 0) minBuf else 0, BLOCK * 4 * 2)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val fmt = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                .build()
+            val b = AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(fmt)
+                .setBufferSizeInBytes(bytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+            if (Build.VERSION.SDK_INT >= 26) b.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            b.build()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** برش نرم: صدای بلند را نرم می‌بُرد، صدای معمولی را دست نمی‌زند. */
+    private fun limit(x: Float): Float {
+        val a = abs(x)
+        if (a <= 0.8f) return x
+        val v = 0.8f + 0.2f * Math.tanh(((a - 0.8f) / 0.2f).toDouble()).toFloat()
+        return if (x < 0f) -v else v
+    }
+
+    private fun loop() {
+        try {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        } catch (_: Throwable) {
+        }
+        var track: AudioTrack? = null
+        try {
+            val sounds = VrSoundBank(RATE)
+            bank = sounds
+            val amb = VrAmbience(RATE)
+            val out = createTrack() ?: return
+            track = out
+            val mono = FloatArray(BLOCK)
+            val acc = FloatArray(BLOCK * 2)
+            val bus = FloatArray(BLOCK * 2)
+            val windB = FloatArray(BLOCK)
+            val crackB = FloatArray(BLOCK)
+            val echo = VrEcho(RATE)
+            val pcm = ShortArray(BLOCK * 2)
+            val voices = ArrayList<Voice>()
+            var playing = false
+            var lastW: VrWeather? = null
+            var lastEx = -1f
+
+            while (running) {
+                if (paused) {
+                    if (playing) {
+                        try { out.pause(); out.flush() } catch (_: Throwable) {}
+                        playing = false
+                    }
+                    voices.clear()
+                    queue.clear()
+                    try { Thread.sleep(40) } catch (_: InterruptedException) { break }
+                    continue
+                }
+                if (!playing) {
+                    out.play()
+                    playing = true
+                }
+
+                val w = weather
+                val ex = exposure
+                if (w != lastW || abs(ex - lastEx) > 0.01f) {
+                    amb.setWeather(w, ex)
+                    echo.wet = (0.3f - 0.2f * ex).coerceIn(0.06f, 0.3f)   // تالار سرپوشیده پژواک بیشتری دارد
+                    lastW = w; lastEx = ex
+                }
+
+                // صدای محیط (ساعت مشترک با رندرر برای هم‌زمانی تندباد)
+                if (ambienceEnabled) {
+                    val t = (SystemClock.uptimeMillis() % 1_000_000L) / 1000f
+                    amb.render3(mono, windB, crackB, BLOCK, t)
+                } else {
+                    java.util.Arrays.fill(mono, 0f); java.util.Arrays.fill(windB, 0f); java.util.Arrays.fill(crackB, 0f)
+                }
+                // باد از سمت در (انتهای ورودی) می‌آید و مشعل از نزدیک‌ترین مشعل
+                val px = lx; val pz = lz; val pfx = lfx; val pfz = lfz
+                val wp = VrSpatial.pan(px, pz, pfx, pfz, 0f, VrHallLayout.HALF_Z) * 0.6f
+                val wg = 0.55f * (0.55f + 0.45f * VrSpatial.gain(kotlin.math.abs(VrHallLayout.HALF_Z - pz), 10f))
+                val tc = VrSpatial.nearestTorch(px, pz)
+                val cp = VrSpatial.pan(px, pz, pfx, pfz, tc[0], tc[1]) * 0.8f
+                val cg = 0.9f * VrSpatial.gain(tc[2], 3f)
+                for (i in 0 until BLOCK) {
+                    val m = mono[i] * 0.55f
+                    val wv = windB[i] * wg
+                    val ck = crackB[i] * cg
+                    acc[2 * i] = m + wv * (1f - max(0f, wp)) + ck * (1f - max(0f, cp))
+                    acc[2 * i + 1] = m + wv * (1f + min(0f, wp)) + ck * (1f + min(0f, cp))
+                    bus[2 * i] = 0f; bus[2 * i + 1] = 0f
+                }
+
+                // صداهای تازه (قدم و رعد)
+                while (true) {
+                    val tr = queue.poll() ?: break
+                    if (voices.size >= MAX_VOICES) voices.removeAt(0)
+                    val gl = tr.gain * (1f - max(0f, tr.pan))
+                    val gr = tr.gain * (1f + min(0f, tr.pan))
+                    voices.add(Voice(tr.data, 0, gl, gr))
+                }
+                var vi = voices.size - 1
+                while (vi >= 0) {
+                    val v = voices[vi]
+                    val n = min(BLOCK, v.data.size - v.pos)
+                    for (j in 0 until n) {
+                        val s = v.data[v.pos + j]
+                        bus[2 * j] += s * v.gl
+                        bus[2 * j + 1] += s * v.gr
+                    }
+                    v.pos += n
+                    if (v.pos >= v.data.size) voices.removeAt(vi)
+                    vi--
+                }
+
+                echo.process(bus, BLOCK)
+                for (k in 0 until BLOCK * 2) acc[k] += bus[k]
+                val master = volume.coerceIn(0f, 1f)
+                for (k in 0 until BLOCK * 2) {
+                    val x = limit(acc[k] * master)
+                    pcm[k] = (x * 32767f).toInt().coerceIn(-32768, 32767).toShort()
+                }
+                val written = out.write(pcm, 0, pcm.size)
+                if (written < 0) break
+            }
+        } catch (_: Throwable) {
+            // صدا اختیاری است؛ اگر دستگاه نتوانست، تالار بی‌صدا ادامه می‌دهد
+        } finally {
+            bank = null
+            try { track?.stop() } catch (_: Throwable) {}
+            try { track?.release() } catch (_: Throwable) {}
+        }
+    }
+}

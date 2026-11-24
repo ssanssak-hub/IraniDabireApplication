@@ -75,14 +75,16 @@ class VrFeatureLogicTest {
         VrEnvMath.compute(VrTheme.NIGHT, VrWeather.STORM, 0.5f, 0.01f, storm)
         assertTrue(fog.fogDist < clear.fogDist)
         assertTrue(storm.flash > 0.8f && storm.ambient[0] > clear.ambient[0])
-        assertEquals(VrWeather.CLEAR, VrWeather.CLEAR.next().next().next().next().next())
+        var w = VrWeather.CLEAR
+        repeat(VrWeather.values().size) { w = w.next() }
+        assertEquals(VrWeather.CLEAR, w)
         assertTrue(VrTheme.values().any { it.ceiling == VrCeiling.SKY })
     }
 
     @Test
     fun weatherParticles_stayInsideTheHall() {
         val buf = FloatArray(VrParticles.MAX * VrParticles.FLOATS)
-        for (w in listOf(VrWeather.RAIN, VrWeather.SNOW)) for (t in floatArrayOf(0f, 12.3f, 777f)) {
+        for (w in listOf(VrWeather.RAIN, VrWeather.SNOW, VrWeather.WIND, VrWeather.SANDSTORM)) for (t in floatArrayOf(0f, 12.3f, 777f)) {
             VrEnvMath.weatherFill(w, 80, t, buf)
             for (i in 0 until 80) {
                 val o = i * VrParticles.FLOATS

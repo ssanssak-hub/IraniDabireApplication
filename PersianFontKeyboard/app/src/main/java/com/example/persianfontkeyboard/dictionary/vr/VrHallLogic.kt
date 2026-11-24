@@ -114,14 +114,19 @@ object VrHallLayout {
     }
 
     /** مانع‌های گرد برای برخورد: (x, z, شعاع) — ستون‌ها و آتشدان‌ها. */
-    val obstacles: List<FloatArray> by lazy {
+    val obstacles: List<FloatArray> by lazy { fixedObstacles + standObstacles }
+
+    /** مانع‌های همیشگی: ستون‌ها و آتشدان‌ها. */
+    val fixedObstacles: List<FloatArray> by lazy {
         val out = ArrayList<FloatArray>()
         for (c in columns) out.add(floatArrayOf(c[0], c[1], COLUMN_RADIUS))
         out.add(floatArrayOf(-3.8f, -13.2f, 0.45f))
         out.add(floatArrayOf(3.8f, -13.2f, 0.45f))
-        for (p in pedestals) out.add(floatArrayOf(p[0], p[1], 0.4f))
         out
     }
+
+    /** پایه‌های بلورها؛ فقط وقتی بلورها در تالار هستند (حالت عینک و OpenXR) مانع‌اند. */
+    val standObstacles: List<FloatArray> by lazy { pedestals.map { floatArrayOf(it[0], it[1], 0.4f) } }
 
     /** نور مشعل‌ها (x, y, z) — دقیقاً هشت تا، هماهنگ با شیدر. */
     val lights: List<FloatArray> by lazy {
@@ -149,10 +154,10 @@ object VrHallLayout {
     }
 
     /** نگه‌داشتن بیننده درون تالار و دور از ستون‌ها و آتشدان‌ها. */
-    fun resolve(x: Float, z: Float): FloatArray {
+    fun resolve(x: Float, z: Float, stands: Boolean = true): FloatArray {
         var px = x.coerceIn(-7.3f, 7.3f)
         var pz = z.coerceIn(-13.2f, 13.2f)
-        for (o in obstacles) {
+        for (o in (if (stands) obstacles else fixedObstacles)) {
             val minD = o[2] + BODY_RADIUS
             val dx = px - o[0]; val dz = pz - o[1]
             val d2 = dx * dx + dz * dz
@@ -303,9 +308,10 @@ object VrPicker {
     /** مثل [pick] ولی بلور تم را هم در نظر می‌گیرد. */
     fun pickWithOrb(
         ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float,
-        slotPresent: (Int) -> Boolean
+        withOrbs: Boolean = true, slotPresent: (Int) -> Boolean
     ): VrPick? {
         var best = pick(ox, oy, oz, dx, dy, dz, slotPresent)
+        if (!withOrbs) return best
         for (i in 0 until VrHallLayout.ORB_COUNT) {
             val t = hitOrb(i, ox, oy, oz, dx, dy, dz)
             if (t > 0f && t < 12f && (best == null || t < best.t)) best = VrPick(VrPick.KIND_ORB, i, t)

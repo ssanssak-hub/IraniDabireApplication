@@ -172,14 +172,18 @@ internal object VrSceneBuilder {
     private const val HZ = VrHallLayout.HALF_Z
     private const val H = VrHallLayout.HEIGHT
 
-    fun build(theme: VrTheme = VrTheme.CLASSIC): VrSceneMeshes {
+    /**
+     * [stands] = پایه‌های زیر بلورهای تعاملی را هم بساز. بلورها فقط در حالت عینک و OpenXR هستند؛
+     * در نمایش عادی تنظیم‌ها در پنل ⚙ روی صفحه‌اند و تالار پایه و بلور ندارد.
+     */
+    fun build(theme: VrTheme = VrTheme.CLASSIC, stands: Boolean = true): VrSceneMeshes {
         val stone = VrMeshBuilder()
         val wood = VrMeshBuilder()
         val plain = VrMeshBuilder()
         val sky = VrMeshBuilder()
 
         shell(stone, wood, sky, theme)
-        columns(stone, theme)
+        columns(stone, plain, theme)
         frames(stone)
         doorway(stone, plain)
         carpet(plain, theme)
@@ -189,9 +193,8 @@ internal object VrSceneBuilder {
         torches(stone, wood)
         // تزئینات تازه
         frieze(plain, theme)
-        banners(plain, theme)
-        chandelier(plain, theme)
-        pedestals(stone, plain, theme)
+        if (stands) pedestals(stone, plain, theme)
+        if (theme == VrTheme.PERSEPOLIS) persepolisDecor(plain, theme)
 
         return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
     }
@@ -219,13 +222,131 @@ internal object VrSceneBuilder {
         stone.quad(HX, 0f, HZ, -HX, 0f, HZ, -HX, H, HZ, HX, H, HZ, 0f, 0f, -1f, HX * 2 / 2f, H / 2f, 0.92f, 0.88f, 0.84f)
     }
 
-    private fun columns(stone: VrMeshBuilder, theme: VrTheme) {
+    private fun columns(stone: VrMeshBuilder, plain: VrMeshBuilder, theme: VrTheme) {
         for (c in VrHallLayout.columns) {
             val x = c[0]; val z = c[1]
+            if (theme == VrTheme.PERSEPOLIS) { persepolisColumn(stone, plain, x, z, theme.columnSegments); continue }
             stone.box(x, 0.15f, z, 0.95f, 0.3f, 0.95f, 0.78f, 0.74f, 0.7f)
             stone.cylinder(x, 0.3f, z, 0.33f, 5.2f, 1, theme.columnSegments, 0.9f, 0.86f, 0.8f)
             stone.box(x, 5.65f, z, 0.9f, 0.3f, 0.9f, 0.78f, 0.74f, 0.7f)
             stone.box(x, 5.9f, z, 1.05f, 0.2f, 1.05f, 0.7f, 0.66f, 0.62f)
+        }
+    }
+
+    // ───────────────────────── تم تخت جمشید ─────────────────────────
+
+    /** ستون پارسی: پایهٔ زنگوله‌ای، تنهٔ شیاردار، سرستون با پیچ‌های دوسو و دو گاوِ پشت‌به‌پشت. ارتفاع کل = ۶ متر. */
+    private fun persepolisColumn(stone: VrMeshBuilder, plain: VrMeshBuilder, x: Float, z: Float, segs: Int) {
+        // کرسی و پایهٔ زنگوله‌ای
+        stone.box(x, 0.13f, z, 1.05f, 0.26f, 1.05f, 0.80f, 0.77f, 0.72f)
+        stone.cylinder(x, 0.26f, z, 0.46f, 0.18f, 1, segs, 0.86f, 0.82f, 0.76f)
+        stone.cylinder(x, 0.44f, z, 0.38f, 0.22f, 1, segs, 0.90f, 0.86f, 0.80f)
+        // تنه (y از ۰٫۶۶ تا ۴٫۶۰) و شیارهای عمودی
+        stone.cylinder(x, 0.66f, z, 0.31f, 3.94f, 1, segs, 0.92f, 0.88f, 0.82f)
+        val flutes = 12
+        for (k in 0 until flutes) {
+            val a = (2.0 * PI * k / flutes).toFloat()
+            val fx = x + cos(a) * 0.314f
+            val fz = z + sin(a) * 0.314f
+            plain.beam(fx, 0.9f, fz, fx, 4.4f, fz, 0.035f, 0.50f, 0.46f, 0.40f)
+        }
+        // گردن و سرستون
+        stone.cylinder(x, 4.60f, z, 0.35f, 0.12f, 1, segs, 0.80f, 0.76f, 0.70f)
+        stone.cylinder(x, 4.72f, z, 0.44f, 0.16f, 1, segs, 0.90f, 0.86f, 0.80f)
+        stone.cylinder(x, 4.88f, z, 0.33f, 0.14f, 1, segs, 0.82f, 0.78f, 0.72f)
+        stone.box(x, 5.10f, z, 0.62f, 0.30f, 0.90f, 0.90f, 0.86f, 0.80f)
+        for (sx in floatArrayOf(-1f, 1f)) {
+            // پیچ‌های سرستون: استوانه‌هایی با محور z در دو سوی ستون
+            stone.cylinder(x + sx * 0.36f, 5.10f, z - 0.45f, 0.17f, 0.90f, 2, 10, 0.95f, 0.90f, 0.84f)
+        }
+        // دو گاو پشت‌به‌پشت: تنه در امتداد x، سرها در دو سو، شاخ‌ها رو به بالا
+        stone.box(x, 5.50f, z, 1.30f, 0.42f, 0.40f, 0.88f, 0.84f, 0.78f)
+        for (sx in floatArrayOf(-1f, 1f)) {
+            val hx = x + sx * 0.80f
+            stone.box(hx, 5.52f, z, 0.30f, 0.36f, 0.32f, 0.90f, 0.86f, 0.80f)
+            stone.box(x + sx * 0.97f, 5.44f, z, 0.10f, 0.20f, 0.22f, 0.82f, 0.78f, 0.72f)
+            for (sz in floatArrayOf(-1f, 1f)) {
+                plain.beam(hx, 5.66f, z + sz * 0.11f, hx + sx * 0.05f, 5.82f, z + sz * 0.20f, 0.045f, 0.80f, 0.76f, 0.68f)
+            }
+        }
+        // تخته‌پوش بالای سرستون زیر تیرهای سقف
+        stone.box(x, 5.88f, z, 1.90f, 0.24f, 0.70f, 0.78f, 0.74f, 0.70f)
+    }
+
+    /**
+     * قرص بالدار (فروهر) روی دیوار، از تیرک‌های زرین: حلقه، پیکر، سه ردیف پَر در هر سو و دُم.
+     * [z] صفحهٔ دیوار، [scale] اندازه؛ [cy] مرکز قرص.
+     */
+    private fun wingedDisc(plain: VrMeshBuilder, theme: VrTheme, z: Float, cy: Float, scale: Float) {
+        val gr = rgbF(theme.carpetTrim, 0); val gg = rgbF(theme.carpetTrim, 1); val gb = rgbF(theme.carpetTrim, 2)
+        val sc = scale
+        // حلقهٔ قرص
+        val n = 20
+        val rad = 0.34f * sc
+        for (i in 0 until n) {
+            val a0 = (2.0 * PI * i / n).toFloat()
+            val a1 = (2.0 * PI * (i + 1) / n).toFloat()
+            plain.beam(rad * cos(a0), cy + rad * sin(a0), z, rad * cos(a1), cy + rad * sin(a1), z, 0.07f * sc, gr, gg, gb)
+        }
+        plain.box(0f, cy, z, 0.22f * sc, 0.22f * sc, 0.05f * sc, gr * 0.8f, gg * 0.8f, gb * 0.8f, 1f)
+        // پیکر و سر
+        plain.box(0f, cy + 0.24f * sc, z, 0.20f * sc, 0.34f * sc, 0.05f * sc, gr * 0.9f, gg * 0.9f, gb * 0.9f, 1f)
+        plain.box(0f, cy + 0.52f * sc, z, 0.15f * sc, 0.15f * sc, 0.05f * sc, gr, gg, gb, 1f)
+        // بال‌ها: سه ردیف پَر آویخته که از سمت قرص به بیرون بلندتر می‌شوند
+        for (side in floatArrayOf(-1f, 1f)) {
+            for (row in 0 until 3) {
+                val shade = 1f - 0.12f * row
+                val y0 = cy + (0.12f - 0.16f * row) * sc
+                for (i in 0 until 9) {
+                    val x0 = side * (0.44f + 0.21f * i) * sc
+                    val top = y0 + 0.045f * i * sc
+                    val len = (0.26f + 0.05f * i) * (1f - 0.22f * row) * sc
+                    plain.beam(x0, top, z, x0 + side * 0.07f * sc, top - len, z, 0.07f * sc, gr * shade, gg * shade, gb * shade)
+                }
+            }
+        }
+        // دُم: سه پَر و دو نوار
+        for (k in -1..1) {
+            plain.beam(0f, cy - 0.30f * sc, z, k * 0.26f * sc, cy - 0.98f * sc, z, 0.09f * sc, gr * 0.9f, gg * 0.9f, gb * 0.9f)
+        }
+        for (side in floatArrayOf(-1f, 1f)) {
+            plain.beam(side * 0.30f * sc, cy - 0.20f * sc, z, side * 0.64f * sc, cy - 0.60f * sc, z, 0.05f * sc, gr, gg, gb)
+        }
+    }
+
+    /**
+     * آرایهٔ تخت جمشید: قرص بالدار بالای لوح بزرگ و بالای در، ردیف سربازانِ نقش‌برجسته زیر لوح‌ها
+     * (مثل پلکان آپادانا) و گل‌های رزت زرین زیر نوار بالایی دیوار.
+     */
+    private fun persepolisDecor(plain: VrMeshBuilder, theme: VrTheme) {
+        wingedDisc(plain, theme, -HZ + 0.07f, 5.05f, 1.0f)
+        wingedDisc(plain, theme, HZ - 0.07f, 5.0f, 0.62f)
+
+        val gr = rgbF(theme.carpetTrim, 0); val gg = rgbF(theme.carpetTrim, 1); val gb = rgbF(theme.carpetTrim, 2)
+        val cr = 0.80f; val cg = 0.75f; val cb = 0.66f
+        for (side in floatArrayOf(-1f, 1f)) {
+            val wx = side * (HX - 0.06f)
+            // کرسی‌چینِ پایین دیوار
+            plain.box(wx, 0.07f, 0f, 0.08f, 0.14f, HZ * 2 - 0.4f, cr * 0.8f, cg * 0.8f, cb * 0.8f, 1f)
+            // ردیف سربازان (همه رو به انتهای تالار)
+            for (i in 0 until 34) {
+                val zc = -12.9f + i * 0.78f
+                plain.box(wx, 0.42f, zc, 0.06f, 0.58f, 0.26f, cr, cg, cb, 1f)           // جامه
+                plain.box(wx, 0.85f, zc, 0.07f, 0.30f, 0.30f, cr * 0.95f, cg * 0.95f, cb * 0.95f, 1f)   // تنه
+                plain.box(wx, 1.10f, zc - 0.03f, 0.07f, 0.13f, 0.13f, cr, cg, cb, 1f)  // سر
+                plain.box(wx, 1.19f, zc - 0.02f, 0.07f, 0.05f, 0.17f, cr * 0.9f, cg * 0.9f, cb * 0.9f, 1f)  // کلاه
+                plain.beam(wx, 0.12f, zc + 0.14f, wx, 1.22f, zc + 0.14f, 0.025f, cr * 0.85f, cg * 0.85f, cb * 0.85f)   // نیزه
+                if (i % 2 == 1) plain.box(wx, 0.80f, zc - 0.17f, 0.08f, 0.26f, 0.08f, cr * 0.9f, cg * 0.9f, cb * 0.9f, 1f)   // سپر
+            }
+            // رزت‌های زرین زیر نوار بالا
+            for (i in 0 until 28) {
+                val zc = -12.6f + i * 0.9f
+                plain.beam(wx, 3.60f, zc - 0.11f, wx, 3.60f, zc + 0.11f, 0.04f, gr, gg, gb)
+                plain.beam(wx, 3.49f, zc, wx, 3.71f, zc, 0.04f, gr, gg, gb)
+                plain.beam(wx, 3.52f, zc - 0.08f, wx, 3.68f, zc + 0.08f, 0.03f, gr * 0.85f, gg * 0.85f, gb * 0.85f)
+                plain.beam(wx, 3.52f, zc + 0.08f, wx, 3.68f, zc - 0.08f, 0.03f, gr * 0.85f, gg * 0.85f, gb * 0.85f)
+                plain.box(wx, 3.60f, zc, 0.06f, 0.07f, 0.07f, gr, gg, gb, 1f)
+            }
         }
     }
 
@@ -292,7 +413,27 @@ internal object VrSceneBuilder {
         }
     }
 
-    /** پرچم‌های آویخته از تیرهای سقف در دو سوی تالار. */
+    /** یک پرچم با لولا (مبدأ) در لبهٔ بالایش؛ رندرر ۱۴ بار با زاویهٔ تابِ باد می‌کشد. */
+    fun bannerMesh(theme: VrTheme): FloatArray {
+        val m = VrMeshBuilder()
+        val br = rgbF(theme.banner, 0); val bg = rgbF(theme.banner, 1); val bb = rgbF(theme.banner, 2)
+        val tr = rgbF(theme.bannerTrim, 0); val tg = rgbF(theme.bannerTrim, 1); val tb = rgbF(theme.bannerTrim, 2)
+        val py = 5.66f
+        m.box(0f, 4.54f - py, 0f, 0.8f, 2.2f, 0.03f, br, bg, bb, 1f)
+        m.box(0f, 3.46f - py, 0f, 0.84f, 0.1f, 0.05f, tr, tg, tb, 1f)
+        m.box(0f, 0f, 0f, 0.9f, 0.06f, 0.06f, tr, tg, tb, 1f)
+        m.box(0f, 4.6f - py, 0f, 0.3f, 0.3f, 0.05f, tr, tg, tb, 1f)
+        return m.toArray()
+    }
+
+    /** چلچراغ (مختصات جهانی)؛ رندرر آن را حول سقف تاب می‌دهد. */
+    fun chandelierMesh(theme: VrTheme): FloatArray {
+        val m = VrMeshBuilder()
+        chandelier(m, theme)
+        return m.toArray()
+    }
+
+    /** پرچم‌های آویخته از تیرهای سقف در دو سوی تالار (نسخهٔ ثابت قدیمی؛ دیگر استفاده نمی‌شود). */
     private fun banners(plain: VrMeshBuilder, theme: VrTheme) {
         val br = rgbF(theme.banner, 0); val bg = rgbF(theme.banner, 1); val bb = rgbF(theme.banner, 2)
         val tr = rgbF(theme.bannerTrim, 0); val tg = rgbF(theme.bannerTrim, 1); val tb = rgbF(theme.bannerTrim, 2)
@@ -464,6 +605,38 @@ internal object VrSceneBuilder {
                     c.drawLine(off.toFloat(), row * 64f, off.toFloat(), row * 64f + 64f, p)
                     c.drawLine((off + 128).toFloat(), row * 64f, (off + 128).toFloat(), row * 64f + 64f, p)
                 }
+            }
+            VrWallStyle.ASHLAR -> {
+                // دو ردیف سنگ بزرگِ صیقلی (تخت جمشید): درزهای باریک، خراش‌های قلم و لکه‌های هوازدگی
+                for (row in 0 until 2) {
+                    val off = if (row == 0) 0 else 64
+                    for (col in -1..2) {
+                        p.color = shade(theme.wall, rnd.nextInt(22) - 11)
+                        c.drawRect((col * 128 + off).toFloat(), row * 128f, (col * 128 + off + 128).toFloat(), row * 128f + 128f, p)
+                    }
+                }
+                p.style = Paint.Style.FILL
+                for (i in 0 until 14) {
+                    p.color = argb(theme.vein, 0x16 + rnd.nextInt(0x10))
+                    c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 10f + rnd.nextFloat() * 20f, p)
+                }
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 1.2f
+                for (i in 0 until 160) {
+                    p.color = if (rnd.nextBoolean()) 0x24000000 else 0x20FFFFFF
+                    val x = rnd.nextFloat() * 256f
+                    val y = rnd.nextFloat() * 256f
+                    val l = 4f + rnd.nextFloat() * 9f
+                    c.drawLine(x, y, x + l, y - l * 0.55f, p)
+                }
+                p.color = theme.joint or 0xFF000000.toInt(); p.strokeWidth = 2f
+                for (row in 0..2) c.drawLine(0f, row * 128f, 256f, row * 128f, p)
+                for (row in 0 until 2) {
+                    val off = if (row == 0) 0 else 64
+                    c.drawLine(off.toFloat(), row * 128f, off.toFloat(), row * 128f + 128f, p)
+                    c.drawLine((off + 128).toFloat(), row * 128f, (off + 128).toFloat(), row * 128f + 128f, p)
+                }
+                p.style = Paint.Style.FILL
             }
             VrWallStyle.MARBLE -> {
                 for (row in 0 until 2) for (col in 0 until 2) {

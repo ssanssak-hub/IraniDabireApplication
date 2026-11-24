@@ -26,6 +26,7 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
     private lateinit var content: VrHallContent
     private lateinit var status: TextView
     private var runner: VrXrRunner? = null
+    private lateinit var audio: VrAudio
     private var fellBack = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +45,12 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
         renderer.setDwell(VrPrefs.dwellMs(this))
         renderer.xrSnapTurn = VrPrefs.xrSnapTurn(this)
         content = VrHallContent(this, renderer)
+        audio = VrAudio().also {
+            it.stepsEnabled = VrPrefs.sfx(this)
+            it.ambienceEnabled = VrPrefs.sfx(this)
+            it.volume = VrPrefs.sfxVolume(this) / 100f
+        }
+        renderer.setAudio(audio)
 
         // این صفحه روی هدست در فضای سه‌بعدی نمایش داده می‌شود؛ فقط روی گوشی (اگر کسی اشتباهاً باز کند) دیده می‌شود
         status = TextView(this).apply {
@@ -64,12 +71,14 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
 
     override fun onResume() {
         super.onResume()
+        audio.resume()
         if (fellBack) return
         runner = VrXrRunner(this, renderer, this).also { it.start() }
     }
 
     override fun onPause() {
         super.onPause()
+        audio.pause()
         runner?.stop()
         runner = null
     }
@@ -77,6 +86,7 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
     override fun onDestroy() {
         super.onDestroy()
         content.close()
+        audio.release()
         renderer.release()
     }
 

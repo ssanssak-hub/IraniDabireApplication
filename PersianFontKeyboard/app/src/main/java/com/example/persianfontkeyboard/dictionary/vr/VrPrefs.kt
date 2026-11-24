@@ -30,6 +30,9 @@ object VrPrefs {
     private const val K_MINIMAP = "vr_minimap"
     private const val K_VOICE = "vr_voice"
     private const val K_BEST = "vr_game_best"
+    private const val K_SFX = "vr_sfx"
+    private const val K_BOB = "vr_head_bob"
+    private const val K_SFX_VOL = "vr_sfx_volume"
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -105,6 +108,18 @@ object VrPrefs {
     /** راهنمای صوتی (خواندن واژه و ترجمه، بازی). */
     fun voice(c: Context): Boolean = p(c).getBoolean(K_VOICE, true)
     fun setVoice(c: Context, on: Boolean) { p(c).edit().putBoolean(K_VOICE, on).apply() }
+
+    /** لرزش ملایم سر با هر قدم (فقط نمایش عادی). */
+    fun headBob(c: Context): Boolean = p(c).getBoolean(K_BOB, true)
+    fun setHeadBob(c: Context, on: Boolean) { p(c).edit().putBoolean(K_BOB, on).apply() }
+
+    /** صدای قدم‌ها و محیط (باد، باران، رعد). */
+    fun sfx(c: Context): Boolean = p(c).getBoolean(K_SFX, true)
+    fun setSfx(c: Context, on: Boolean) { p(c).edit().putBoolean(K_SFX, on).apply() }
+
+    /** بلندی صدای قدم‌ها و محیط: ۰ تا ۱۰۰ (پیش‌فرض ۸۰). */
+    fun sfxVolume(c: Context): Int = p(c).getInt(K_SFX_VOL, 80).coerceIn(0, 100)
+    fun setSfxVolume(c: Context, v: Int) { p(c).edit().putInt(K_SFX_VOL, v.coerceIn(0, 100)).apply() }
 
     /** بهترین امتیاز بازی «لوح درست را پیدا کن». */
     fun bestScore(c: Context): Int = p(c).getInt(K_BEST, 0)
