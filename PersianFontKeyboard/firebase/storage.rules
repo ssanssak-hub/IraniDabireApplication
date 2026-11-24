@@ -1,0 +1,62 @@
+rules_version = '2';
+// صدای واژه‌های دیکشنری مشارکتی: collabAudio/{dictId}/{wordId}/{فایل}
+// دسترسی نوشتن همان قاعده‌های Firestore است (collabDictionaries):
+//  • حساب فعال (غیرحذف‌شده/غیرغیرفعال) و واردشده؛
+//  • دیکشنری باز باشد (یا سازنده/ادمین اصلی)؛
+//  • واژهٔ قفل‌شده فقط با سازنده (اگر قفل از ادمین اصلی نباشد) یا ادمین اصلی؛
+//  • فقط فایل صوتی تا ۳ مگابایت.
+// خواندن (پخش) برای همه آزاد است.
+// نکته: این قوانین از firestore.get/exists استفاده می‌کنند؛ هنگام انتشار، کنسول Firebase
+// اجازهٔ دسترسی بین‌سرویسی (Storage ← Firestore) را می‌خواهد؛ تأیید کنید.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /collabAudio/{dictId}/{wordId}/{fileName} {
+      function dictPath() {
+        return /databases/(default)/documents/collabDictionaries/$(dictId);
+      }
+      function wordPath() {
+        return /databases/(default)/documents/collabDictionaries/$(dictId)/words/$(wordId);
+      }
+      function adminPath() {
+        return /databases/(default)/documents/admins/$(request.auth.uid);
+      }
+      function activeUser() {
+        return request.auth != null
+          && !firestore.exists(/databases/(default)/documents/deletedAccounts/$(request.auth.uid))
+          && (!firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+              || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('disabled', false) != true);
+      }
+      function isSuper() {
+        return firestore.exists(adminPath())
+          && firestore.get(adminPath()).data.get('super', false) == true;
+      }
+      function isDictOwner() {
+        return firestore.get(dictPath()).data.ownerId == request.auth.uid;
+      }
+      function isDictOpen() {
+        return firestore.get(dictPath()).data.get('open', true) == true;
+      }
+      function wordLocked() {
+        return firestore.exists(wordPath())
+          && firestore.get(wordPath()).data.get('locked', false) == true;
+      }
+      function lockedBySuper() {
+        return firestore.exists(wordPath())
+          && firestore.get(wordPath()).data.get('lockedByRole', '') == 'super';
+      }
+      function canWrite() {
+        return activeUser()
+          && firestore.exists(dictPath())
+          && (isSuper()
+              || ((isDictOwner() || isDictOpen())
+                  && (!wordLocked() || (isDictOwner() && !lockedBySuper()))));
+      }
+
+      allow read: if true;
+      allow create, update: if canWrite()
+                            && request.resource.size <= 3 * 1024 * 1024
+                            && request.resource.contentType.matches('audio/.*');
+      allow delete: if canWrite();
+    }
+  }
+}

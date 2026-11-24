@@ -332,7 +332,12 @@ class WordDetailActivity : BaseDictActivity() {
         }, lp(6))
 
         val editable = dict?.canEdit() == true
-        if (!editable) {
+        if (dict != null && dict.isCollab()) {
+            content.addView(button(AppLang.t("ذخیره در دیکشنری من", "Save in my dictionary"), filled = false) { saveToMine(w) }, lp(6))
+            val collabBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(collabBox, lp(6))
+            renderCollabActions(collabBox, w, dict)
+        } else if (!editable) {
             content.addView(button(AppLang.t("ذخیره در دیکشنری من", "Save in my dictionary")) { saveToMine(w) }, lp(6))
         } else {
             content.addView(
@@ -448,6 +453,64 @@ class WordDetailActivity : BaseDictActivity() {
                 AppLang.t("اشتراک‌گذاری واژه", "Share word")
             )
         )
+    }
+
+    /** دکمه‌های دیکشنری مشارکتی: ویرایش، حذف، قفل/برداشتن قفل (طبق نقش کاربر)، و اطلاعات افزاینده. */
+    private fun renderCollabActions(box: LinearLayout, w: WordEntity, dict: DictionaryEntity) {
+        box.removeAllViews()
+        val by = listOf(
+            if (w.collabAuthorName.isNotBlank()) AppLang.t("افزوده‌شده توسط ${w.collabAuthorName}", "Added by ${w.collabAuthorName}") else "",
+            if (w.collabEditorName.isNotBlank()) AppLang.t("آخرین ویرایش: ${w.collabEditorName}", "Last edit: ${w.collabEditorName}") else ""
+        ).filter { it.isNotBlank() }.joinToString("  ·  ")
+        if (by.isNotBlank()) box.addView(label(by, 11f, secondary = true), lp(0))
+        if (w.collabLocked) {
+            val who = if (w.collabLockRole == CollabLockRole.SUPER) AppLang.t("ادمین اصلی", "the main admin") else AppLang.t("سازندهٔ دیکشنری", "the dictionary owner")
+            box.addView(label(AppLang.t("🔒 این واژه توسط $who قفل شده است.", "🔒 This word was locked by $who."), 12f, bold = true), lp(4))
+        }
+        lifecycleScope.launch {
+            val actor = runSafely { CollabRemote.actor(dict.ownerId) }.getOrNull() ?: return@launch
+            if (CollabPermissions.canEditWord(dict.collabOpen, w.collabLocked, w.collabLockRole, actor)) {
+                box.addView(button(AppLang.t("ویرایش واژه", "Edit word")) {
+                    startActivity(Intent(this@WordDetailActivity, AddEditWordActivity::class.java).putExtra(AddEditWordActivity.EXTRA_WORD_ID, w.id))
+                }, lp(6))
+            }
+            if (CollabPermissions.canDeleteWord(dict.collabOpen, w.collabLocked, w.collabLockRole, w.contributorId, actor)) {
+                box.addView(button(AppLang.t("حذف واژه", "Delete word"), filled = false) { confirmCollabDelete(w, dict) }, lp(6))
+            }
+            if (!w.collabLocked && CollabPermissions.canLock(false, "", actor)) {
+                box.addView(button(AppLang.t("🔒 قفل کردن واژه (تأییدشده)", "🔒 Lock the word (verified)"), filled = false) { toggleLock(w, dict, true, box) }, lp(6))
+            } else if (w.collabLocked && CollabPermissions.canUnlock(w.collabLockRole, actor)) {
+                box.addView(button(AppLang.t("🔓 برداشتن قفل", "🔓 Remove the lock"), filled = false) { toggleLock(w, dict, false, box) }, lp(6))
+            }
+        }
+    }
+
+    private fun toggleLock(w: WordEntity, dict: DictionaryEntity, lock: Boolean, box: LinearLayout) {
+        lifecycleScope.launch {
+            runSafely { CollabRemote.setLock(dict.remoteId, dict.id, w.id, lock) }
+                .onSuccess { fresh ->
+                    val keep = fresh.copy(audioPath = w.audioPath)
+                    repo.saveWord(keep)
+                    toast(if (lock) AppLang.t("واژه قفل شد؛ دیگران نمی‌توانند ویرایشش کنند.", "The word is locked; others can't edit it.")
+                    else AppLang.t("قفل برداشته شد.", "The lock was removed."))
+                    render(keep, dict)
+                }
+                .onFailure { toast(CollabRemote.errorText(it)) }
+        }
+    }
+
+    private fun confirmCollabDelete(w: WordEntity, dict: DictionaryEntity) {
+        AlertDialog.Builder(this)
+            .setMessage(AppLang.t("این واژه از دیکشنری مشارکتی برای همه حذف شود؟", "Delete this word from the collaborative dictionary for everyone?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CollabRemote.deleteWord(dict.remoteId, w.id) }
+                        .onSuccess { repo.deleteWord(w.id); finish() }
+                        .onFailure { toast(CollabRemote.errorText(it)) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
     }
 
     private fun saveToMine(w: WordEntity) {

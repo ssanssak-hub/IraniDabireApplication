@@ -676,5 +676,154 @@ service cloud.firestore {
                          .hasOnly(['reply', 'repliedAt', 'repliedBy', 'status']);
       allow delete: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
     }
+
+    // ─────────────────────────────────────────────────────────────
+    // دیکشنری مشارکتی (collabDictionaries)
+    //  • سازنده مالک است و مالکیت (ownerId) هرگز عوض نمی‌شود، حتی توسط ادمین اصلی.
+    //  • نام، توضیحات، زبان، دبیره، جهت، فونت، فیلدهای سفارشی و آیدی سازنده و باز/بسته‌بودن:
+    //    فقط سازنده یا ادمین اصلی.
+    //  • واژه‌ها: وقتی open == true هر کاربر فعال می‌تواند بیفزاید و واژهٔ قفل‌نشده را ویرایش کند.
+    //  • قفل: سازنده و ادمین اصلی؛ قفلِ ادمین اصلی (lockedByRole == 'super') را فقط ادمین اصلی برمی‌دارد.
+    // ─────────────────────────────────────────────────────────────
+    match /collabDictionaries/{dictId} {
+      function cdoc() {
+        return get(/databases/$(database)/documents/collabDictionaries/$(dictId)).data;
+      }
+      function cdOwner() { return signedIn() && cdoc().ownerId == request.auth.uid; }
+      function cdOpen() { return cdoc().get('open', true) == true; }
+
+      function validMeta() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'description', 'language', 'script', 'direction',
+                                 'defaultFont', 'customFields', 'open', 'ownerId', 'ownerName',
+                                 'ownerHandle', 'createdAt', 'updatedAt'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+          && d.description is string && d.description.size() <= 1000
+          && d.language is string && d.language.size() <= 80
+          && d.script is string && d.script.size() <= 80
+          && d.direction in ['rtl', 'ltr']
+          && d.defaultFont is string && d.defaultFont.size() <= 120
+          && d.customFields is string && d.customFields.size() <= 20000
+          && d.open is bool
+          && d.ownerId is string
+          && d.ownerName is string && d.ownerName.size() <= 120
+          && d.ownerHandle is string && d.ownerHandle.size() <= 60;
+      }
+
+      allow read: if true;
+
+      allow create: if isActive()
+                    && validMeta()
+                    && request.resource.data.ownerId == request.auth.uid
+                    && handleMatches(request.resource.data.ownerHandle)
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.updatedAt == request.time;
+
+      // مالکیت ثابت است؛ فقط سازنده یا ادمین اصلی اطلاعات را تغییر می‌دهد.
+      allow update: if validMeta()
+                    && request.resource.data.ownerId == resource.data.ownerId
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && request.resource.data.updatedAt == request.time
+                    && (isSuperAdmin()
+                        || (isActive()
+                            && resource.data.ownerId == request.auth.uid
+                            && (request.resource.data.ownerHandle == resource.data.get('ownerHandle', '')
+                                || handleMatches(request.resource.data.ownerHandle))));
+
+      allow delete: if isSuperAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
+
+      match /words/{wordId} {
+        function wLocked() { return resource.data.get('locked', false) == true; }
+        function wLockRole() { return resource.data.get('lockedByRole', ''); }
+        function myLockRole() { return isSuperAdmin() ? 'super' : 'owner'; }
+
+        function validWord() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['term', 'termKey', 'farsi', 'english', 'phonetic', 'language', 'script',
+                                   'partOfSpeech', 'etymology', 'notes', 'examples', 'synonyms', 'antonyms',
+                                   'searchTerms', 'tags', 'audioUrl', 'imageUrl', 'iranianWriting', 'showIranian',
+                                   'latinWriting', 'arabicWriting', 'phonemic', 'showHandwriting', 'sourceBook',
+                                   'sourceKey', 'sourcePage', 'cognates', 'custom',
+                                   'authorId', 'authorName', 'authorHandle', 'editorId', 'editorName',
+                                   'locked', 'lockedBy', 'lockedByRole', 'lockedAt', 'createdAt', 'updatedAt'])
+            && d.term is string && d.term.size() > 0 && d.term.size() <= 200
+            && d.farsi is string && d.farsi.size() <= 2000
+            && d.english is string && d.english.size() <= 2000
+            && d.notes is string && d.notes.size() <= 5000
+            && d.etymology is string && d.etymology.size() <= 5000
+            && d.language is string && d.language.size() <= 80
+            && d.script is string && d.script.size() <= 80
+            && d.examples is list && d.examples.size() <= 50
+            && d.synonyms is list && d.synonyms.size() <= 100
+            && d.antonyms is list && d.antonyms.size() <= 100
+            && d.searchTerms is list && d.searchTerms.size() <= 120
+            && d.tags is list && d.tags.size() <= 50
+            && d.get('custom', {}) is map
+            && d.audioUrl is string && d.audioUrl.size() <= 1000
+            && (d.audioUrl == '' || d.audioUrl.matches('https://.*'))
+            && d.locked is bool
+            && d.lockedBy is string && d.lockedByRole is string
+            && d.authorId is string && d.editorId is string;
+        }
+
+        allow read: if true;
+
+        // افزودن واژه: دیکشنری باز باشد (یا سازنده/ادمین اصلی). قفل اولیه فقط برای سازنده/ادمین اصلی.
+        allow create: if isActive()
+                      && validWord()
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.editorId == request.auth.uid
+                      && request.resource.data.createdAt == request.time
+                      && request.resource.data.updatedAt == request.time
+                      && (isSuperAdmin() || cdOwner() || cdOpen())
+                      && (request.resource.data.locked == false
+                          || ((isSuperAdmin() || cdOwner())
+                              && request.resource.data.lockedBy == request.auth.uid
+                              && request.resource.data.lockedByRole == myLockRole()
+                              && request.resource.data.lockedAt == request.time));
+
+        // ویرایش محتوا (فیلدهای قفل و نویسنده دست‌نخورده بمانند) یا تغییر قفل.
+        allow update: if isActive() && (
+          (
+            validWord()
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                 .hasAny(['locked', 'lockedBy', 'lockedByRole', 'lockedAt',
+                          'authorId', 'authorName', 'authorHandle', 'createdAt'])
+            && request.resource.data.editorId == request.auth.uid
+            && request.resource.data.updatedAt == request.time
+            && (isSuperAdmin()
+                || ((cdOwner() || cdOpen())
+                    && (!wLocked() || (cdOwner() && wLockRole() != 'super'))))
+          )
+          ||
+          (
+            validWord()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['locked', 'lockedBy', 'lockedByRole', 'lockedAt'])
+            && (isSuperAdmin() || cdOwner())
+            && (
+              // قفل‌کردن (قفل ادمین اصلی را سازنده نمی‌تواند جایگزین کند)
+              (request.resource.data.locked == true
+                && request.resource.data.lockedBy == request.auth.uid
+                && request.resource.data.lockedByRole == myLockRole()
+                && request.resource.data.lockedAt == request.time
+                && (isSuperAdmin() || !wLocked() || wLockRole() != 'super'))
+              ||
+              // برداشتن قفل
+              (request.resource.data.locked == false
+                && request.resource.data.lockedBy == ''
+                && request.resource.data.lockedByRole == ''
+                && request.resource.data.get('lockedAt', null) == null
+                && (isSuperAdmin() || wLockRole() != 'super'))
+            )
+          )
+        );
+
+        allow delete: if isSuperAdmin()
+                      || (isActive() && cdOwner() && (!wLocked() || wLockRole() != 'super'))
+                      || (isActive() && cdOpen() && !wLocked()
+                          && resource.data.authorId == request.auth.uid);
+      }
+    }
   }
 }

@@ -230,7 +230,7 @@ class WordAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         val w = items[position]
         val dir = if (WordFormat.isRtl(w)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-        holder.term.text = w.term
+        holder.term.text = if (w.collabLocked) w.term + " 🔒" else w.term
         holder.term.textDirection = dir
         holder.term.typeface = FontResolver.forWord(holder.itemView.context, w, dictFonts[w.dictionaryId], glyph)
         holder.farsi.text = com.example.persianfontkeyboard.wordgame.ui.MarkWidgets.decorate(

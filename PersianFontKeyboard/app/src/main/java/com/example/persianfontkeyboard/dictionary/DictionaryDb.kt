@@ -31,6 +31,7 @@ object DictKind {
     const val IMPORTED = "imported"   // وارد‌شده از فایل
     const val CACHE = "cache"         // نتایج دریافت‌شده از فضای آنلاین (کش)
     const val DOWNLOADED = "downloaded" // دیکشنری رسمی دانلودشده (فقط‌خواندنی)
+    const val COLLAB = "collab"       // دیکشنری مشارکتی: نسخهٔ محلی یک دیکشنری آنلاین که دیگران هم می‌توانند واژه بیفزایند
 }
 
 @Entity(tableName = "dictionaries")
@@ -49,9 +50,18 @@ data class DictionaryEntity(
     /** کلید فونت پیش‌فرض دیکشنری: "" برنامه، system، asset:<file>، lang:<id> */
     val defaultFont: String = "",
     /** تعریف فیلدهای سفارشی (JSON: [{name,type}]) */
-    val customFields: String = "[]"
+    val customFields: String = "[]",
+    /** فقط برای دیکشنری مشارکتی: شناسهٔ سند آنلاین (collabDictionaries/{remoteId}). */
+    val remoteId: String = "",
+    /** فقط برای دیکشنری مشارکتی: شناسهٔ حساب سازنده (مالک). مالکیت هرگز عوض نمی‌شود. */
+    val ownerId: String = "",
+    /** فقط برای دیکشنری مشارکتی: آیا سازنده اجازهٔ افزودن/ویرایش واژه به دیگران را داده است؟ */
+    val collabOpen: Boolean = true
 ) {
+    /** ویرایش محلیِ کامل (دیکشنری شخصی/واردشده). دیکشنری مشارکتی با قوانین جدا ویرایش می‌شود. */
     fun canEdit(): Boolean = kind == DictKind.PERSONAL || kind == DictKind.IMPORTED
+
+    fun isCollab(): Boolean = kind == DictKind.COLLAB
 }
 
 @Entity(
@@ -110,11 +120,24 @@ data class WordEntity(
     /** واج‌نویسی با خط لاتین؛ با فونت پیش‌فرض گوشی نمایش داده می‌شود و کنار آوانگاری می‌آید. */
     val phonemic: String = "",
     /** آیا دست‌خط واژه (اگر دارد) کنار آیکون بلندگو در کادر واژه نمایش داده شود؟ */
-    val showHandwriting: Boolean = true
+    val showHandwriting: Boolean = true,
+    /** فقط واژه‌های دیکشنری مشارکتی: قفل‌بودن، شناسهٔ قفل‌کننده و نقش او (owner = سازنده، super = ادمین اصلی). */
+    val collabLocked: Boolean = false,
+    val collabLockedBy: String = "",
+    val collabLockRole: String = "",
+    /** فقط واژه‌های دیکشنری مشارکتی: نام افزاینده و آخرین ویرایشگر (برای نمایش). */
+    val collabAuthorName: String = "",
+    val collabEditorName: String = ""
 ) {
     /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
     fun remoteDocId(): String? =
         if (id.startsWith(REMOTE_PREFIX)) id.removePrefix(REMOTE_PREFIX) else null
+
+    /** نسخهٔ بدون اثر مشارکتی؛ برای کپی واژه از دیکشنری مشارکتی به دیکشنری شخصی. */
+    fun withoutCollab(): WordEntity = copy(
+        collabLocked = false, collabLockedBy = "", collabLockRole = "",
+        collabAuthorName = "", collabEditorName = ""
+    )
 
     companion object {
         const val REMOTE_PREFIX = "remote:"
@@ -180,12 +203,19 @@ interface DictionaryDao {
     @Query(
         "SELECT d.*, (SELECT COUNT(*) FROM words w WHERE w.dictionaryId = d.id) AS wordCount " +
             "FROM dictionaries d " +
-            "ORDER BY CASE d.kind WHEN 'official' THEN 0 WHEN 'downloaded' THEN 1 WHEN 'personal' THEN 2 WHEN 'imported' THEN 3 ELSE 4 END, d.name"
+            "ORDER BY CASE d.kind WHEN 'official' THEN 0 WHEN 'downloaded' THEN 1 WHEN 'personal' THEN 2 WHEN 'collab' THEN 3 WHEN 'imported' THEN 4 ELSE 5 END, d.name"
     )
     suspend fun allWithCount(): List<DictionaryWithCount>
 
     @Query("SELECT * FROM dictionaries WHERE kind IN ('personal','imported') ORDER BY name")
     suspend fun editable(): List<DictionaryEntity>
+
+    /** دیکشنری‌های قابل‌ویرایش + مشارکتی (برای فرم افزودن واژه؛ دسترسی واقعی را قوانین مشارکتی تعیین می‌کنند). */
+    @Query("SELECT * FROM dictionaries WHERE kind IN ('personal','imported','collab') ORDER BY name")
+    suspend fun writable(): List<DictionaryEntity>
+
+    @Query("SELECT * FROM dictionaries WHERE kind = 'collab' ORDER BY name")
+    suspend fun collabs(): List<DictionaryEntity>
 
     @Query("DELETE FROM dictionaries WHERE id = :id")
     suspend fun delete(id: String)
@@ -220,6 +250,9 @@ interface WordDao {
 
     @Query("DELETE FROM words WHERE dictionaryId = :dictId")
     suspend fun deleteByDictionary(dictId: String)
+
+    @Query("DELETE FROM words WHERE dictionaryId = :dictId AND id IN (:ids)")
+    suspend fun deleteIn(dictId: String, ids: List<String>)
 
     @Query("SELECT * FROM words WHERE dictionaryId = :dictId ORDER BY createdAt")
     suspend fun allIn(dictId: String): List<WordEntity>
@@ -399,9 +432,22 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN remoteId TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE dictionaries ADD COLUMN collabOpen INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE words ADD COLUMN collabLocked INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE words ADD COLUMN collabLockedBy TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN collabLockRole TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN collabAuthorName TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE words ADD COLUMN collabEditorName TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
     entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class, HandwritingEntity::class, QuickWordEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -421,7 +467,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
                     // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
                     .addCallback(object : RoomDatabase.Callback() {

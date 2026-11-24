@@ -485,6 +485,66 @@ class DictionaryRepository private constructor(private val app: Context) {
         return list
     }
 
+    /** دیکشنری‌هایی که فرم افزودن واژه می‌تواند در آن‌ها بنویسد: شخصی/واردشده + مشارکتی. */
+    suspend fun writableDictionaries(): List<DictionaryEntity> {
+        editableDictionaries() // اگر هیچ دیکشنری قابل‌ویرایشی نبود، دیکشنری شخصی پیش‌فرض ساخته می‌شود
+        return dictDao.writable()
+    }
+
+    suspend fun collabDictionaries(): List<DictionaryEntity> = dictDao.collabs()
+
+    /**
+     * نصب یا همگام‌سازی یک دیکشنری مشارکتی روی این گوشی. واژه‌های دریافتی جایگزین واژه‌های محلی می‌شوند
+     * (همهٔ نوشتن‌ها اول روی سرور انجام می‌شود، پس چیزی از دست نمی‌رود)؛ فقط فایل صوتی دستیِ هر واژه نگه داشته می‌شود.
+     */
+    suspend fun installCollab(meta: CollabMeta, words: List<WordEntity>): DictionaryEntity = withContext(Dispatchers.IO) {
+        val id = CollabRegistry.localId(meta.id)
+        val old = dictDao.byId(id)
+        val now = System.currentTimeMillis()
+        val d = DictionaryEntity(
+            id = id,
+            name = meta.name,
+            description = meta.description,
+            language = meta.language,
+            script = meta.script,
+            direction = if (meta.direction == "ltr") "ltr" else "rtl",
+            kind = DictKind.COLLAB,
+            authorName = meta.ownerLabel(),
+            version = 1,
+            createdAt = old?.createdAt ?: now,
+            updatedAt = now,
+            defaultFont = meta.defaultFont,
+            customFields = meta.customFields.ifBlank { "[]" },
+            remoteId = meta.id,
+            ownerId = meta.ownerId,
+            collabOpen = meta.open
+        )
+        dictDao.upsert(d)
+        val oldWords = wordDao.allIn(id)
+        val oldById = oldWords.associateBy { it.id }
+        // نسخهٔ صوتی محلی فقط وقتی نگه داشته می‌شود که هنوز معتبر باشد:
+        //  ▪ سرور صدایی ندارد (ضبط محلیِ خودِ کاربر)، یا ▪ لینک صدا عوض نشده (نسخهٔ ذخیره‌شدهٔ همان صدا).
+        // اگر کسی صدا را عوض کرده، فایل قدیمی کنار گذاشته می‌شود تا صدای تازه پخش شود.
+        val fresh = words.map { w ->
+            val o = oldById[w.id]
+            val keep = o != null && o.audioPath.isNotBlank() && (w.audioUrl.isBlank() || w.audioUrl == o.audioUrl)
+            if (o != null && o.audioPath.isNotBlank() && !keep) AudioStore.delete(app, o.audioPath)
+            w.copy(dictionaryId = id, audioPath = if (keep) o!!.audioPath else "")
+        }
+        val freshIds = fresh.map { it.id }.toHashSet()
+        val removed = oldWords.filter { it.id !in freshIds }
+        for (o in removed) if (o.audioPath.isNotBlank()) AudioStore.delete(app, o.audioPath)
+        removed.map { it.id }.chunked(400).forEach { wordDao.deleteIn(id, it) }
+        wordDao.insertAll(fresh)
+        CollabRegistry.markSynced(app, meta.id)
+        d
+    }
+
+    /**
+     * ساخت نسخهٔ محلی برای دیکشنری مشارکتی‌ای که تازه روی سرور ساخته شده (بدون واژه).
+     */
+    suspend fun createCollabLocal(meta: CollabMeta): DictionaryEntity = installCollab(meta, emptyList())
+
     suspend fun createDictionary(
         name: String,
         description: String,
@@ -512,9 +572,12 @@ class DictionaryRepository private constructor(private val app: Context) {
     }
 
     suspend fun deleteDictionary(id: String) {
+        val d = dictDao.byId(id)
         wordDao.withAudioIn(id).forEach { AudioStore.delete(app, it.audioPath) }
         wordDao.deleteByDictionary(id)
         dictDao.delete(id)
+        // دیکشنری مشارکتی: فقط نسخهٔ این گوشی پاک می‌شود؛ نسخهٔ آنلاین با CollabRemote.deleteDictionary حذف می‌شود.
+        if (d != null && d.isCollab() && d.remoteId.isNotBlank()) CollabRegistry.remove(app, d.remoteId)
     }
 
     // ------------------------------------------------------------------ واژه‌ها
@@ -537,7 +600,7 @@ class DictionaryRepository private constructor(private val app: Context) {
         if (wordDao.countDuplicates(dictId, key, "") > 0) return false
         val now = System.currentTimeMillis()
         wordDao.insert(
-            w.copy(
+            w.withoutCollab().copy(
                 id = UUID.randomUUID().toString(),
                 dictionaryId = dictId,
                 createdAt = now,
@@ -806,12 +869,13 @@ class DictionaryRepository private constructor(private val app: Context) {
         val now = System.currentTimeMillis()
         val copy = src.copy(
             id = UUID.randomUUID().toString(), name = newName, kind = DictKind.PERSONAL,
-            createdAt = now, updatedAt = now, version = 1
+            createdAt = now, updatedAt = now, version = 1,
+            remoteId = "", ownerId = "", collabOpen = true
         )
         dictDao.upsert(copy)
         wordDao.insertAll(
             wordDao.allIn(id).map {
-                it.copy(
+                it.withoutCollab().copy(
                     id = UUID.randomUUID().toString(), dictionaryId = copy.id,
                     audioPath = AudioStore.duplicate(app, it.audioPath),
                     createdAt = now, updatedAt = now
@@ -987,7 +1051,7 @@ class DictionaryRepository private constructor(private val app: Context) {
                     targetByKey[key] = fin
                     merged++
                 } else {
-                    val copy = w.copy(
+                    val copy = w.withoutCollab().copy(
                         id = UUID.randomUUID().toString(),
                         dictionaryId = targetId,
                         createdAt = now,

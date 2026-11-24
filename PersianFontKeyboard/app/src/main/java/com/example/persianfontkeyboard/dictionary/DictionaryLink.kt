@@ -50,6 +50,7 @@ object DictionaryLink {
     /** شناسهٔ آنلاین دیکشنری (اگر دانلود یا منتشر شده باشد)، وگرنه null. */
     fun remoteIdOf(c: Context, d: DictionaryEntity): String? =
         if (d.kind == DictKind.DOWNLOADED && d.id.startsWith("dl_")) d.id.removePrefix("dl_")
+        else if (d.kind == DictKind.COLLAB && d.remoteId.isNotBlank()) d.remoteId   // دیکشنری مشارکتی: لینک صفحهٔ دانلود
         else DictionaryPublisher.remoteId(c, d.id)
 
     // ------------------------------------------------------------------ ساخت

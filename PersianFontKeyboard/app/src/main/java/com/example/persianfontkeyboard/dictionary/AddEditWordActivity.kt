@@ -152,6 +152,13 @@ class AddEditWordActivity : BaseDictActivity() {
     private var pubLoaded = false
 
     private var dicts: List<DictionaryEntity> = emptyList()
+
+    // دیکشنری مشارکتی: اطلاعات، قفل واژه و نقش کاربر
+    private lateinit var collabBox: LinearLayout
+    private lateinit var collabInfo: TextView
+    private lateinit var lockCheck: CheckBox
+    private var collabActor: CollabActor? = null
+    private var submitDefaultText: CharSequence = ""
     private var editing: WordEntity? = null
     private var selectedScript: AncientScript? = null
 
@@ -252,6 +259,20 @@ class AddEditWordActivity : BaseDictActivity() {
         content.addView(DictFontPrefs.checkBox(this) { applyEditFont() }, lp(0))
         applyEditFont()
         field(AppLang.t("ذخیره در دیکشنری", "Save in the dictionary"), dictSpinner, 10)
+        collabBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+        }
+        collabInfo = label("", 11f, secondary = true)
+        lockCheck = CheckBox(this).apply {
+            text = AppLang.t("🔒 قفل کردن این واژه (دیگران نتوانند ویرایشش کنند)", "🔒 Lock this word (others can't edit it)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            visibility = android.view.View.GONE
+        }
+        collabBox.addView(collabInfo, lp(0))
+        collabBox.addView(lockCheck, lp(2))
+        content.addView(collabBox, lp(4))
         field(AppLang.t("زبان *", "Language *"), langSpinner)
         field(AppLang.t("واژه *", "Word *"), termBox)
         content.addView(button(AppLang.t("🎤 گفتن واژه (تبدیل صدا به متن)", "🎤 Say the word (speech to text)"), filled = false) { speakIntoFields(term = true) }, lp(4))
@@ -399,6 +420,7 @@ class AddEditWordActivity : BaseDictActivity() {
             setTextColor(textColor())
         }
         content.addView(submitCheck, lp(14))
+        submitDefaultText = submitCheck.text
         targetBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = android.view.View.GONE
@@ -433,7 +455,7 @@ class AddEditWordActivity : BaseDictActivity() {
     }
 
     private suspend fun loadData() {
-        dicts = repo.editableDictionaries()
+        dicts = repo.writableDictionaries()
         dictSpinner.adapter = ThemedSpinnerAdapter(
             this, dicts.map { it.name }, textColor(), color(com.example.persianfontkeyboard.R.attr.appSurface)
         )
@@ -514,10 +536,14 @@ class AddEditWordActivity : BaseDictActivity() {
             }
         }
         dictSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) = rebuildCustom()
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                rebuildCustom()
+                refreshCollabUi()
+            }
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) = Unit
         }
         rebuildCustom()
+        refreshCollabUi()
         updateVoiceStatus()
         loadScriptChoices()
     }
@@ -976,6 +1002,68 @@ class AddEditWordActivity : BaseDictActivity() {
         }
     }
 
+    /** با انتخاب دیکشنری مشارکتی: توضیح، کلید قفل (فقط سازنده/ادمین اصلی) و بررسی دسترسی ویرایش. */
+    private fun refreshCollabUi() {
+        val d = dicts.getOrNull(dictSpinner.selectedItemPosition)
+        if (d == null || !d.isCollab()) {
+            collabBox.visibility = android.view.View.GONE
+            lockCheck.visibility = android.view.View.GONE
+            collabActor = null
+            if (editing == null) {
+                submitCheck.isEnabled = true
+                submitCheck.text = submitDefaultText
+            }
+            return
+        }
+        collabBox.visibility = android.view.View.VISIBLE
+        lockCheck.visibility = android.view.View.GONE
+        // واژه در دیکشنری مشارکتی همان‌جا برای همه نمایان است؛ ارسال عمومی جدا لازم نیست
+        if (editing == null) {
+            submitCheck.isChecked = false
+            submitCheck.isEnabled = false
+            submitCheck.text = AppLang.t("ارسال عمومی جدا لازم نیست؛ واژهٔ دیکشنری مشارکتی همان‌جا برای همه دیده می‌شود", "A separate public sending isn't needed; a collaborative dictionary's word is already visible to everyone there")
+        }
+        collabInfo.text = AppLang.t(
+            "دیکشنری مشارکتی: واژه روی سرور ذخیره می‌شود و برای ذخیره‌کردن به اینترنت و ورود به حساب نیاز دارید.",
+            "Collaborative dictionary: the word is saved on the server and saving needs the internet and signing in."
+        )
+        lifecycleScope.launch {
+            val actor = runSafely { CollabRemote.actor(d.ownerId) }.getOrNull() ?: return@launch
+            // ممکن است کاربر در این فاصله دیکشنری دیگری را انتخاب کرده باشد
+            if (dicts.getOrNull(dictSpinner.selectedItemPosition)?.id != d.id) return@launch
+            collabActor = actor
+            val w = editing?.takeIf { it.dictionaryId == d.id }
+            val canLockAny = actor.isOwner || actor.isSuper
+            if (w != null && !CollabPermissions.canEditWord(d.collabOpen, w.collabLocked, w.collabLockRole, actor)) {
+                collabInfo.text = if (w.collabLocked)
+                    AppLang.t("⚠ این واژه قفل است؛ فقط سازنده یا ادمین اصلی می‌تواند آن را ویرایش کند.", "⚠ This word is locked; only the owner or the main admin can edit it.")
+                else AppLang.t("⚠ سازندهٔ دیکشنری ویرایش دیگران را بسته است.", "⚠ The dictionary's owner has closed editing for others.")
+                return@launch
+            }
+            if (w == null && !CollabPermissions.canAddWord(d.collabOpen, actor)) {
+                collabInfo.text = AppLang.t("⚠ سازندهٔ دیکشنری افزودن واژه به دیگران را بسته است.", "⚠ The dictionary's owner has closed adding words for others.")
+                return@launch
+            }
+            if (canLockAny) {
+                lockCheck.visibility = android.view.View.VISIBLE
+                lockCheck.isChecked = w?.collabLocked ?: false
+                // قفلِ ادمین اصلی را سازنده نمی‌تواند بردارد
+                lockCheck.isEnabled = when {
+                    w == null -> true
+                    w.collabLocked -> CollabPermissions.canUnlock(w.collabLockRole, actor)
+                    else -> CollabPermissions.canLock(false, "", actor)
+                }
+            }
+            if (w != null) {
+                val by = listOf(
+                    if (w.collabAuthorName.isNotBlank()) AppLang.t("افزوده‌شده توسط ${w.collabAuthorName}", "Added by ${w.collabAuthorName}") else "",
+                    if (w.collabEditorName.isNotBlank()) AppLang.t("آخرین ویرایش: ${w.collabEditorName}", "Last edit: ${w.collabEditorName}") else ""
+                ).filter { it.isNotBlank() }.joinToString("  ·  ")
+                if (by.isNotBlank()) collabInfo.text = collabInfo.text.toString() + "\n" + by
+            }
+        }
+    }
+
     private fun csv(box: EditText): List<String> =
         box.text.toString().split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -1006,6 +1094,18 @@ class AddEditWordActivity : BaseDictActivity() {
 
         val lang = LanguageCatalog.all[langSpinner.selectedItemPosition]
         val old = editing
+        if (old != null && old.dictionaryId != dict.id) {
+            val oldDict = dicts.firstOrNull { it.id == old.dictionaryId }
+            if (dict.isCollab() || oldDict?.isCollab() == true) {
+                toast(AppLang.t("واژهٔ دیکشنری مشارکتی را نمی‌توان به دیکشنری دیگر منتقل کرد؛ از «ذخیره در دیکشنری من» (کپی) استفاده کنید.", "A collaborative dictionary's word can't be moved to another dictionary; use “Save in my dictionary” (copy)."))
+                return
+            }
+        }
+        if (dict.isCollab() && !AuthRepository.isSignedIn()) {
+            toast(AppLang.t("برای نوشتن در دیکشنری مشارکتی باید وارد حساب شوید.", "You must sign in to write in a collaborative dictionary."))
+            startActivity(Intent(this, AuthActivity::class.java))
+            return
+        }
         val now = System.currentTimeMillis()
         val pos = if (posSpinner.selectedItemPosition == 0) "" else PartsOfSpeech.all[posSpinner.selectedItemPosition - 1]
         val word = WordEntity(
@@ -1063,6 +1163,55 @@ class AddEditWordActivity : BaseDictActivity() {
 
     private suspend fun commit(input: WordEntity, langId: String) {
         var word = input
+        // دیکشنری مشارکتی: اول روی سرور (با بررسی دسترسی و قفل) ذخیره می‌شود؛ اگر نشد، چیزی محلی نوشته نمی‌شود و فرم باز می‌ماند.
+        val collabDict = dicts.firstOrNull { it.id == input.dictionaryId }?.takeIf { it.isCollab() }
+        if (collabDict != null) {
+            val lockVisible = lockCheck.visibility == android.view.View.VISIBLE
+            val wantLock = lockVisible && lockCheck.isChecked
+            val isNew = editing == null
+            // صدا: ضبط/انتخاب تازه در Storage می‌رود و لینکش در audioUrl واژه می‌نشیند تا همهٔ کاربران بشنوند
+            val oldUrl = editing?.audioUrl.orEmpty()
+            var sendWord = input
+            var uploadedUrl = ""
+            val pendingVoice = newVoiceFile
+            if (pendingVoice != null && pendingVoice.exists()) {
+                val up = runSafely { CollabRemote.uploadAudio(collabDict.remoteId, input.id, pendingVoice) }
+                val url = up.getOrNull()
+                if (url == null) {
+                    toast(AppLang.t(
+                        "صدا ارسال نشد: ${CollabRemote.errorText(up.exceptionOrNull() ?: IllegalStateException())}",
+                        "The audio wasn't sent: ${CollabRemote.errorText(up.exceptionOrNull() ?: IllegalStateException())}"
+                    ))
+                    return
+                }
+                uploadedUrl = url
+                sendWord = input.copy(audioUrl = url)
+            } else if (removeVoice && CollabRemote.isOwnAudioUrl(oldUrl)) {
+                sendWord = input.copy(audioUrl = "")
+            }
+            val saved = runSafely {
+                CollabRemote.saveWord(collabDict.remoteId, collabDict.id, sendWord, lockOnCreate = wantLock && isNew)
+            }
+            val remote = saved.getOrNull()
+            if (remote == null) {
+                if (uploadedUrl.isNotBlank()) CollabRemote.deleteAudio(uploadedUrl)
+                toast(AppLang.t(
+                    "در دیکشنری مشارکتی ذخیره نشد: ${CollabRemote.errorText(saved.exceptionOrNull() ?: IllegalStateException())}",
+                    "Not saved in the collaborative dictionary: ${CollabRemote.errorText(saved.exceptionOrNull() ?: IllegalStateException())}"
+                ))
+                return
+            }
+            // صدای قبلیِ جایگزین‌شده یا حذف‌شده از Storage پاک می‌شود
+            if (oldUrl.isNotBlank() && oldUrl != remote.audioUrl) CollabRemote.deleteAudio(oldUrl)
+            word = remote.copy(audioPath = input.audioPath)
+            // ویرایش واژهٔ موجود: اگر سازنده/ادمین اصلی وضعیت قفل را عوض کرده باشد
+            if (!isNew && lockVisible && lockCheck.isEnabled && remote.collabLocked != wantLock) {
+                val l = runSafely { CollabRemote.setLock(collabDict.remoteId, collabDict.id, remote.id, wantLock) }
+                val locked = l.getOrNull()
+                if (locked != null) word = locked.copy(audioPath = input.audioPath)
+                else toast(AppLang.t("واژه ذخیره شد، اما قفل تغییر نکرد: ${CollabRemote.errorText(l.exceptionOrNull() ?: IllegalStateException())}", "The word was saved, but the lock wasn't changed: ${CollabRemote.errorText(l.exceptionOrNull() ?: IllegalStateException())}"))
+            }
+        }
         // صدای دستی: فایل جدید جایگزین قبلی می‌شود یا صدای قبلی حذف می‌شود
         val oldAudio = editing?.audioPath.orEmpty()
         val pending = newVoiceFile
@@ -1082,7 +1231,9 @@ class AddEditWordActivity : BaseDictActivity() {
         runSafely { QuickWords.deleteByTermKey(this, word.termKey) }
         com.example.persianfontkeyboard.SwipeLexicon.ensureLoaded(this, force = true)
 
-        if (submitCheck.isChecked && submitCheck.isEnabled) {
+        if (collabDict != null) {
+            toast(AppLang.t("در دیکشنری مشارکتی ذخیره شد", "Saved in the collaborative dictionary"))
+        } else if (submitCheck.isChecked && submitCheck.isEnabled) {
             val admin = AuthRepository.isAdmin()
             val dictId = pubDicts.getOrNull(pubDictSpinner.selectedItemPosition)?.id.orEmpty()
             val targets = when (targetModeSpinner.selectedItemPosition) {

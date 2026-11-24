@@ -30,7 +30,12 @@ data class RemoteDictionary(
     val level: String,
     val downloadUrl: String,
     val chunkCount: Int = 0,
-    val customFields: String = ""
+    val customFields: String = "",
+    /** دیکشنری مشارکتی (collabDictionaries): دیگران هم می‌توانند واژه بیفزایند. */
+    val collab: Boolean = false,
+    val ownerId: String = "",
+    /** فقط مشارکتی: آیا سازنده ویرایش دیگران را باز گذاشته است؟ */
+    val open: Boolean = true
 )
 
 object RemoteDictionaries {

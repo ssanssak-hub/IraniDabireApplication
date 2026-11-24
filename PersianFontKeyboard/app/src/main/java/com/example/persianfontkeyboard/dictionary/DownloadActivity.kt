@@ -39,6 +39,10 @@ class DownloadActivity : BaseDictActivity() {
     private val jobs = HashMap<String, Job>()
     private val bars = HashMap<String, ProgressBar>()
     private val infos = HashMap<String, TextView>()
+    /** دیکشنری مشارکتی: تعداد واژه‌ها (کوئری شمارشی) و متن خط توضیح هر کارت برای به‌روزرسانی بی‌صدا. */
+    private val collabCounts = HashMap<String, Int>()
+    private val subs = HashMap<String, TextView>()
+    private var superAdmin = false
     private var scriptOptions: List<String> = listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts"))
 
     private val levels = listOf(AppLang.t("همهٔ سطح‌ها", "All levels"), AppLang.t("پایه", "Basic"), AppLang.t("متوسط", "Intermediate"), AppLang.t("پیشرفته", "Advanced"))
@@ -91,27 +95,42 @@ class DownloadActivity : BaseDictActivity() {
     private fun loadList() {
         status.text = AppLang.t("در حال دریافت فهرست…", "Receiving the list…")
         lifecycleScope.launch {
-            runSafely { RemoteDictionaries.list() }
-                .onSuccess {
-                    all = it
-                    scriptOptions = listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")) + it.map { d -> d.script }.filter { s -> s.isNotBlank() }.distinct()
-                    scriptSpinner.onItemSelectedListener = null
-                    scriptSpinner.adapter = ThemedSpinnerAdapter(
-                        this@DownloadActivity, scriptOptions, textColor(),
-                        color(com.example.persianfontkeyboard.R.attr.appSurface)
-                    )
-                    scriptSpinner.setSelection(0, false)
-                    scriptSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                        override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = render()
-                        override fun onNothingSelected(p: AdapterView<*>?) = Unit
-                    }
-                    render()
-                    handlePendingOpen()
-                }
-                .onFailure {
-                    status.text = friendlyError(it)
-                    handlePendingOpen()
-                }
+            val official = runSafely { RemoteDictionaries.list() }
+            // دیکشنری‌های مشارکتی جدا خوانده می‌شوند تا خطای یکی، دیگری را نبندد
+            val collab = runSafely { CollabRemote.list().map { it.toRemoteDictionary() } }
+            superAdmin = runSafely { CollabRemote.isSuperAdmin() }.getOrDefault(false)
+            if (official.isFailure && collab.isFailure) {
+                status.text = friendlyError(official.exceptionOrNull() ?: IllegalStateException())
+                handlePendingOpen()
+                return@launch
+            }
+            val merged = official.getOrDefault(emptyList()) + collab.getOrDefault(emptyList())
+            all = merged
+            scriptOptions = listOf(AppLang.t("همهٔ دبیره‌ها", "All scripts")) + merged.map { d -> d.script }.filter { s -> s.isNotBlank() }.distinct()
+            scriptSpinner.onItemSelectedListener = null
+            scriptSpinner.adapter = ThemedSpinnerAdapter(
+                this@DownloadActivity, scriptOptions, textColor(),
+                color(com.example.persianfontkeyboard.R.attr.appSurface)
+            )
+            scriptSpinner.setSelection(0, false)
+            scriptSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = render()
+                override fun onNothingSelected(p: AdapterView<*>?) = Unit
+            }
+            render()
+            loadCollabCounts()
+            handlePendingOpen()
+        }
+    }
+
+    /** تعداد واژهٔ هر دیکشنری مشارکتی را (بدون دانلود واژه‌ها) می‌گیرد و خط توضیح کارت را به‌روز می‌کند. */
+    private fun loadCollabCounts() {
+        for (d in all.filter { it.collab }) {
+            lifecycleScope.launch {
+                val n = runSafely { CollabRemote.countWords(d.id) }.getOrNull() ?: return@launch
+                collabCounts[d.id] = n
+                subs[d.id]?.text = subText(d)
+            }
         }
     }
 
@@ -123,6 +142,7 @@ class DownloadActivity : BaseDictActivity() {
             var d = all.firstOrNull { it.id == id }
             if (d == null) {
                 d = runSafely { RemoteDictionaries.get(id) }.getOrNull()
+                    ?: runSafely { CollabRemote.get(id)?.toRemoteDictionary() }.getOrNull()
                 if (d != null) {
                     all = all + d
                     render()
@@ -135,7 +155,10 @@ class DownloadActivity : BaseDictActivity() {
             val found = d
             AlertDialog.Builder(this@DownloadActivity)
                 .setTitle(AppLang.t("دانلود از لینک", "Download from link"))
-                .setMessage(AppLang.t("«${found.name}» (${found.wordCount} واژه) دانلود شود؟", "Download “${found.name}” (${found.wordCount} words)?"))
+                .setMessage(
+                    if (found.collab) AppLang.t("«${found.name}» (دیکشنری مشارکتی) دانلود شود؟", "Download “${found.name}” (collaborative dictionary)?")
+                    else AppLang.t("«${found.name}» (${found.wordCount} واژه) دانلود شود؟", "Download “${found.name}” (${found.wordCount} words)?")
+                )
                 .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ -> start(found) }
                 .setNegativeButton(AppLang.t("بعداً", "Later"), null)
                 .showStyled()
@@ -170,10 +193,15 @@ class DownloadActivity : BaseDictActivity() {
         list.removeAllViews()
         bars.clear()
         infos.clear()
+        subs.clear()
         val items = filtered()
         status.text = if (all.isEmpty()) AppLang.t("هنوز دیکشنری آمادهٔ دانلودی منتشر نشده است.", "No ready dictionary has been published for download yet.") else AppLang.t("${items.size} دیکشنری", "${items.size} dictionaries")
         val df = SimpleDateFormat("yyyy/MM/dd", Locale.US)
         for (d in items) {
+            if (d.collab) {
+                list.addView(collabCard(d, df), lp(8))
+                continue
+            }
             val installed = DownloadRegistry.version(this, d.id)
             val partial = Downloader.partialBytes(this, d.id)
             val running = jobs[d.id]?.isActive == true
@@ -233,6 +261,10 @@ class DownloadActivity : BaseDictActivity() {
     }
 
     private fun start(d: RemoteDictionary) {
+        if (d.collab) {
+            startCollab(d)
+            return
+        }
         if (jobs[d.id]?.isActive == true) return
         jobs[d.id] = lifecycleScope.launch {
             val r = runSafely {
@@ -270,6 +302,163 @@ class DownloadActivity : BaseDictActivity() {
             render()
         }
         render()
+    }
+
+    // ------------------------------------------------------------ دیکشنری مشارکتی
+
+    /** برچسب «مشارکتی» که کارت را از دیکشنری‌های غیرمشارکتی جدا می‌کند. */
+    private fun collabChip(): TextView = TextView(this).apply {
+        text = AppLang.t("🤝 مشارکتی", "🤝 Collaborative")
+        textSize = 11f
+        setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        setTextColor(color(com.example.persianfontkeyboard.R.attr.appOnAccent))
+        background = roundBg(color(com.example.persianfontkeyboard.R.attr.appAccent), 0, 10)
+        setPadding(dp(10), dp(3), dp(10), dp(3))
+    }
+
+    private fun subText(d: RemoteDictionary): String {
+        val df = SimpleDateFormat("yyyy/MM/dd", Locale.US)
+        val words = collabCounts[d.id]?.let { AppLang.t("$it واژه", "$it words") } ?: "…"
+        return listOf(
+            words, d.author, if (d.updatedAt > 0) df.format(Date(d.updatedAt)) else "",
+            if (d.open) AppLang.t("ویرایش دیگران: باز", "Editing by others: open") else AppLang.t("ویرایش دیگران: بسته", "Editing by others: closed")
+        ).filter { it.isNotBlank() }.joinToString("  ·  ")
+    }
+
+    private fun collabCard(d: RemoteDictionary, df: SimpleDateFormat): LinearLayout {
+        val c = card()
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(label(d.name, 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        titleRow.addView(collabChip())
+        c.addView(titleRow)
+        val sub = label(subText(d), 11f, secondary = true)
+        subs[d.id] = sub
+        c.addView(sub, lp(2))
+        if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
+
+        val uid = AuthRepository.currentUser()?.uid.orEmpty()
+        val mine = uid.isNotBlank() && d.ownerId == uid
+        if (mine) c.addView(label(AppLang.t("شما سازندهٔ این دیکشنری هستید.", "You are the owner of this dictionary."), 11f, secondary = true), lp(2))
+
+        val running = jobs[d.id]?.isActive == true
+        val installed = CollabRegistry.isInstalled(this, d.id)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = if (running) View.VISIBLE else View.GONE
+        }
+        val info = label("", 10.5f, secondary = true)
+        bars[d.id] = bar
+        infos[d.id] = info
+        c.addView(bar, lp(6))
+        c.addView(info, lp(2))
+
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        when {
+            running -> row.addView(button(AppLang.t("توقف", "Stop"), filled = false) { pause(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+            !installed -> row.addView(button(AppLang.t("دانلود", "Download")) { startCollab(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+            else -> {
+                row.addView(button(AppLang.t("باز کردن ✓", "Open ✓"), filled = false) {
+                    startActivity(
+                        android.content.Intent(this, WordSearchActivity::class.java)
+                            .putExtra(WordSearchActivity.EXTRA_DICT_ID, CollabRegistry.localId(d.id))
+                    )
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(AppLang.t("همگام‌سازی", "Sync")) { startCollab(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(button(AppLang.t("حذف", "Delete"), filled = false) { confirmDeleteCollab(d) }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+        c.addView(row, lp(6))
+        c.addView(button(AppLang.t("QR / لینک مستقیم", "QR / direct link"), filled = false) {
+            startActivity(
+                DictionaryQrActivity.intent(
+                    this, d.name, DictionaryLink.remoteLink(d.id),
+                    AppLang.t("با اسکن این QR یا بازکردن لینک، همین دیکشنری مشارکتی برای دانلود باز می‌شود.", "By scanning this QR or opening the link, this same collaborative dictionary opens for download.")
+                )
+            )
+        }, lp(2))
+        if (mine || superAdmin) {
+            c.addView(button(
+                if (mine) AppLang.t("حذف دیکشنری برای همه", "Delete the dictionary for everyone")
+                else AppLang.t("حذف دیکشنری (ادمین اصلی)", "Delete the dictionary (main admin)"),
+                filled = false
+            ) { confirmDeleteCollabEverywhere(d) }, lp(2))
+        }
+        return c
+    }
+
+    /** دانلود یا همگام‌سازی: همهٔ واژه‌ها از سرور خوانده و روی این گوشی جایگزین می‌شوند. */
+    private fun startCollab(d: RemoteDictionary) {
+        if (jobs[d.id]?.isActive == true) return
+        val wasInstalled = CollabRegistry.isInstalled(this, d.id)
+        jobs[d.id] = lifecycleScope.launch {
+            val r = runSafely {
+                val meta = CollabRemote.get(d.id)
+                    ?: throw CollabException(AppLang.t("این دیکشنری مشارکتی دیگر وجود ندارد.", "This collaborative dictionary no longer exists."))
+                val words = CollabRemote.fetchWords(d.id, CollabRegistry.localId(d.id)) { n ->
+                    infos[d.id]?.text = AppLang.t("$n واژه دریافت شد…", "$n words received…")
+                }
+                infos[d.id]?.text = AppLang.t("در حال نصب واژه‌ها…", "Installing the words…")
+                repo.installCollab(meta, words)
+                repo.recordDownload(d, words.size, if (wasInstalled) "update" else "install")
+                words.size
+            }
+            jobs.remove(d.id)
+            r.onSuccess {
+                collabCounts[d.id] = it
+                toast(AppLang.t("«${d.name}» ${if (wasInstalled) "همگام شد" else "نصب شد"} ($it واژه)", "“${d.name}” ${if (wasInstalled) "synced" else "installed"} ($it words)"))
+            }.onFailure {
+                toast(AppLang.t("دانلود ناموفق: ${CollabRemote.errorText(it)}", "Download failed: ${CollabRemote.errorText(it)}"))
+            }
+            render()
+        }
+        render()
+    }
+
+    private fun confirmDeleteCollab(d: RemoteDictionary) {
+        AlertDialog.Builder(this)
+            .setMessage(AppLang.t("«${d.name}» از گوشی حذف شود؟ (نسخهٔ آنلاین می‌ماند و دوباره می‌توانید دانلود کنید.)", "Delete “${d.name}” from the phone? (The online version stays and you can download it again.)"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                lifecycleScope.launch {
+                    repo.recordDownload(d, 0, "delete")
+                    repo.deleteDictionary(CollabRegistry.localId(d.id))
+                    CollabRegistry.remove(this@DownloadActivity, d.id)
+                    render()
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    /** حذف آنلاین برای همه؛ فقط سازنده یا ادمین اصلی (قوانین سرور هم همین را می‌خواهند). */
+    private fun confirmDeleteCollabEverywhere(d: RemoteDictionary) {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("حذف برای همه", "Delete for everyone"))
+            .setMessage(
+                AppLang.t(
+                    "«${d.name}» و همهٔ واژه‌هایش از فضای آنلاین پاک می‌شود. نسخهٔ دانلودشدهٔ دیگران روی گوشی‌شان می‌ماند. برگشت‌پذیر نیست.",
+                    "“${d.name}” and all its words are deleted from the online space. Others' downloaded copies stay on their phones. This can't be undone."
+                )
+            )
+            .setPositiveButton(AppLang.t("حذف برای همه", "Delete for everyone")) { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CollabRemote.deleteDictionary(d.id) }
+                        .onSuccess {
+                            if (CollabRegistry.isInstalled(this@DownloadActivity, d.id)) {
+                                repo.deleteDictionary(CollabRegistry.localId(d.id))
+                                CollabRegistry.remove(this@DownloadActivity, d.id)
+                            }
+                            all = all.filter { it.id != d.id }
+                            toast(AppLang.t("دیکشنری مشارکتی حذف شد.", "The collaborative dictionary was deleted."))
+                            render()
+                        }
+                        .onFailure { toast(AppLang.t("حذف ناموفق بود: ${CollabRemote.errorText(it)}", "Deleting failed: ${CollabRemote.errorText(it)}")) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
     }
 
     private fun showHistory() {

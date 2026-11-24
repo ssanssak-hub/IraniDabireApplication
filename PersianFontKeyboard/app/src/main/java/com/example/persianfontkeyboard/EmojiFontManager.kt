@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -205,6 +207,8 @@ object EmojiFontManager {
         if (id != SYSTEM_ID && find(c, id) == null) return
         prefs(c).edit().putString(K_SELECTED, id).apply()
         version.incrementAndGet()
+        // فونت‌های دانلودی بزرگ‌اند؛ آماده‌سازی (رمزگشایی) هرگز روی نخ اصلی انجام نمی‌شود
+        if (id != SYSTEM_ID) warmAsync(c.applicationContext, id)
     }
 
     fun displayName(c: Context, id: String): String =
@@ -216,42 +220,122 @@ object EmojiFontManager {
     /** Typeface فونت ایموجی انتخاب‌شده (سیستم: [Typeface.DEFAULT] که ایموجی را از فونت ایموجی خود اندروید می‌گیرد). */
     fun typeface(c: Context): Typeface = typefaceFor(c, selectedId(c))
 
+    private fun cachedFace(id: String, stamp: Long): Typeface? = synchronized(faceCache) {
+        faceCache[id]?.let { if (it.first == stamp) it.second else null }
+    }
+
+    private val loadLocks = HashMap<String, Any>()
+    private val warming = HashSet<String>()
+    /** فونت‌هایی که بارگذاری‌شان شکست خورد (مثلاً کمبود حافظه)؛ تا تغییر فونت دوباره امتحان نمی‌شوند تا برنامه در حلقه نیفتد. */
+    private val failedLoads = HashSet<String>()
+
+    private fun lockFor(id: String): Any = synchronized(loadLocks) { loadLocks.getOrPut(id) { Any() } }
+
+    private fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()
+
+    /**
+     * نسخهٔ رمزگشایی‌شدهٔ فونت دانلودی برای رسم (فقط در حافظهٔ خصوصی و بدون پشتیبان‌گیری).
+     * فونت‌های ایموجی ده‌ها مگابایت‌اند؛ رمزگشایی در حافظهٔ RAM هر بار روی نخ اصلی باعث کرش (کمبود حافظه / ANR) می‌شد.
+     * اکنون یک بار نوشته می‌شود و Typeface مستقیم از فایل (بدون بارکردن در RAM) ساخته می‌شود.
+     */
+    private fun runFile(c: Context, e: Entry): File =
+        File(File(c.applicationContext.noBackupFilesDir, "emoji_run").apply { mkdirs() },
+            FontMeta.sha256OfText("dabire-emoji-run:" + key(e.file) + ":" + e.installedAt).take(24) + ".ttf")
+
+    private fun deleteRunFiles(c: Context, e: Entry) {
+        try { runFile(c, e).delete() } catch (_: Exception) { }
+    }
+
+    /** Typeface فونت ایموجی انتخاب‌شده (سیستم: [Typeface.DEFAULT] که ایموجی را از فونت ایموجی خود اندروید می‌گیرد). */
     fun typefaceFor(c: Context, id: String): Typeface {
         if (id == SYSTEM_ID) return Typeface.DEFAULT
         val entry = find(c, id) ?: return Typeface.DEFAULT
         val stamp = entry.installedAt
-        synchronized(faceCache) {
-            faceCache[id]?.let { if (it.first == stamp) return it.second }
-        }
-        val tf = try {
+        cachedFace(id, stamp)?.let { return it }
+        return try {
             when (entry.source) {
-                Source.USER -> Typeface.createFromFile(File(userDir(c), entry.file))
-                Source.DOWNLOADED -> typefaceFromEncrypted(c, entry)
+                Source.USER -> {
+                    val tf = Typeface.createFromFile(File(userDir(c), entry.file))
+                    if (tf != null && tf !== Typeface.DEFAULT) synchronized(faceCache) { faceCache[id] = stamp to tf }
+                    tf ?: Typeface.DEFAULT
+                }
+                Source.DOWNLOADED -> {
+                    val rf = runFile(c, entry)
+                    when {
+                        // مسیر سریع: فایل آماده است؛ ساخت Typeface فقط نگاشت فایل است و روی هر نخی امن است
+                        rf.isFile -> loadDownloaded(c, entry) ?: Typeface.DEFAULT
+                        // نخ اصلی هرگز رمزگشایی نمی‌کند: فعلاً فونت سیستم، و در پس‌زمینه آماده می‌شود
+                        isMainThread() -> { warmAsync(c.applicationContext, id); Typeface.DEFAULT }
+                        else -> loadDownloaded(c, entry) ?: Typeface.DEFAULT
+                    }
+                }
                 Source.SYSTEM -> Typeface.DEFAULT
             }
-        } catch (_: Exception) {
-            null
+        } catch (t: Throwable) {
+            Log.w(TAG, "typeface failed", t)
+            Typeface.DEFAULT
         }
-        if (tf == null || tf === Typeface.DEFAULT) return Typeface.DEFAULT
-        synchronized(faceCache) { faceCache[id] = stamp to tf }
-        return tf
     }
 
-    private fun typefaceFromEncrypted(c: Context, e: Entry): Typeface? {
-        val bytes = readDownloadedBytes(c, e.file) ?: return null
-        val tmp = try {
-            File.createTempFile("emj", ".tmp", c.applicationContext.cacheDir)
-        } catch (_: Exception) {
-            return null
+    /** یک‌بار بارگذاری با قفل هر فونت: چند درخواست همزمان (نمونه‌ها، انتخاب‌گر…) یک بار رمزگشایی می‌کنند. */
+    private fun loadDownloaded(c: Context, entry: Entry): Typeface? {
+        val app = c.applicationContext
+        val stamp = entry.installedAt
+        synchronized(lockFor(entry.id)) {
+            cachedFace(entry.id, stamp)?.let { return it }
+            val failKey = entry.id + "@" + stamp
+            if (synchronized(failedLoads) { failedLoads.contains(failKey) }) return null
+            try {
+                val rf = runFile(app, entry)
+                if (!rf.isFile) {
+                    val plain = readDownloadedBytes(app, entry.file) ?: return null
+                    val tmp = File(rf.parentFile, rf.name + ".tmp")
+                    tmp.writeBytes(plain)
+                    if (!tmp.renameTo(rf)) {
+                        tmp.copyTo(rf, overwrite = true)
+                        tmp.delete()
+                    }
+                }
+                val tf = Typeface.createFromFile(rf)
+                if (tf == null || tf === Typeface.DEFAULT) {
+                    rf.delete()
+                    synchronized(failedLoads) { failedLoads.add(failKey) }
+                    return null
+                }
+                synchronized(faceCache) { faceCache[entry.id] = stamp to tf }
+                return tf
+            } catch (t: Throwable) {
+                // شامل OutOfMemoryError: برنامه نباید بسته شود؛ به فونت سیستم برمی‌گردیم
+                Log.w(TAG, "emoji font load failed: ${entry.file}", t)
+                try { runFile(app, entry).delete() } catch (_: Exception) { }
+                synchronized(failedLoads) { failedLoads.add(failKey) }
+                return null
+            }
         }
-        return try {
-            tmp.writeBytes(bytes)
-            Typeface.createFromFile(tmp)
-        } catch (_: Exception) {
-            null
-        } finally {
-            tmp.delete()
-        }
+    }
+
+    /** آماده‌سازی فونت دانلودی در پس‌زمینه؛ پایان کار صفحه‌ها را وادار به رسم دوباره می‌کند. */
+    private fun warmAsync(c: Context, id: String) {
+        val app = c.applicationContext
+        val entry = find(app, id) ?: return
+        if (entry.source != Source.DOWNLOADED) return
+        if (cachedFace(id, entry.installedAt) != null) return
+        if (!synchronized(warming) { warming.add(id) }) return
+        Thread {
+            var ok = false
+            try {
+                ok = loadDownloaded(app, entry) != null
+            } catch (_: Throwable) {
+            } finally {
+                synchronized(warming) { warming.remove(id) }
+            }
+            if (ok) {
+                version.incrementAndGet()
+                Handler(Looper.getMainLooper()).post {
+                    try { EmojiText.rerenderAll() } catch (_: Throwable) { }
+                }
+            }
+        }.also { it.name = "emoji-font-warm"; it.isDaemon = true }.start()
     }
 
     private fun readDownloadedBytes(c: Context, file: String): ByteArray? {
@@ -323,6 +407,19 @@ object EmojiFontManager {
                     installedAt = System.currentTimeMillis(), revisionMilli = info.revisionMilli,
                     sha256 = FontMeta.sha256(bytes), gitSha = gitBlobSha(bytes)
                 )
+                map[key(remote.file)]?.let { deleteRunFiles(app, it) }
+                // نسخهٔ آمادهٔ رسم همین‌جا نوشته می‌شود تا پس از انتخاب، رمزگشایی سنگین لازم نباشد
+                try {
+                    val rf = runFile(app, entry)
+                    val rtmp = File(rf.parentFile, rf.name + ".tmp")
+                    rtmp.writeBytes(bytes)
+                    if (!rtmp.renameTo(rf)) {
+                        rtmp.copyTo(rf, overwrite = true)
+                        rtmp.delete()
+                    }
+                } catch (_: Throwable) {
+                    // اشکالی نیست؛ هنگام نیاز در پس‌زمینه ساخته می‌شود
+                }
                 map[key(remote.file)] = entry
                 saveIndex(app, map)
                 synchronized(faceCache) { faceCache.remove(entry.id) }
@@ -330,6 +427,9 @@ object EmojiFontManager {
                 version.incrementAndGet()
                 InstallResult.Ok(entry)
             }
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "install failed: out of memory", e)
+            InstallResult.Fail(AppLang.t("حافظهٔ گوشی برای نصب این فونت کافی نیست؛ برنامه‌های دیگر را ببندید و دوباره تلاش کنید.", "The phone doesn't have enough memory to install this font; close other apps and try again."))
         } catch (e: Exception) {
             Log.w(TAG, "install failed", e)
             InstallResult.Fail(AppLang.t("ذخیرهٔ رمزنگاری‌شدهٔ فونت ناموفق بود", "Saving the encrypted font failed"))
@@ -417,6 +517,7 @@ object EmojiFontManager {
             val map = loadIndex(app)
             val e = map.remove(key(file)) ?: return@synchronized false
             blobFile(app, e.file).delete()
+            deleteRunFiles(app, e)
             try { saveIndex(app, map) } catch (_: Exception) { }
             synchronized(faceCache) { faceCache.remove(e.id) }
             true
@@ -620,6 +721,8 @@ object EmojiFontManager {
                     iphoneDone = d; iphoneTotal = t
                     onProgress(d, t)
                 }) { iphoneCancel }
+            } catch (e: OutOfMemoryError) {
+                return InstallResult.Fail(AppLang.t("حافظهٔ گوشی برای دانلود این فونت کافی نیست؛ برنامه‌های دیگر را ببندید و دوباره تلاش کنید.", "The phone doesn't have enough memory to download this font; close other apps and try again."))
             } catch (e: Exception) {
                 return InstallResult.Fail(e.message ?: AppLang.t("دانلود ناموفق بود", "The download failed"))
             }

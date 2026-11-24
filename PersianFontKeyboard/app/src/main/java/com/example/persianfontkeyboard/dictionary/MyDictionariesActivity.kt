@@ -33,6 +33,8 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     private lateinit var repo: DictionaryRepository
     private lateinit var list: LinearLayout
+    /** ادمین اصلی؟ (در refresh خوانده می‌شود؛ برای نمایش گزینه‌های مدیریت دیکشنری مشارکتی) */
+    private var superAdmin = false
     private var exportTarget: DictionaryEntity? = null
     /** انتخاب کاربر برای صدا در خروجی جاری (پارت ۱). */
     private var pendingAudioMode: AudioMode = AudioMode.NONE
@@ -167,6 +169,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         DictKind.PERSONAL -> AppLang.t("شخصی", "Personal")
         DictKind.IMPORTED -> AppLang.t("واردشده", "Imported")
         DictKind.DOWNLOADED -> AppLang.t("دانلودشده (رسمی)", "Downloaded (official)")
+        DictKind.COLLAB -> AppLang.t("🤝 مشارکتی", "🤝 Collaborative")
         else -> AppLang.t("اشتراکی (کش)", "Shared (cache)")
     }
 
@@ -174,6 +177,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         lifecycleScope.launch {
             repo.ensureSeeded()
             val all = repo.allDictionaries()
+            if (all.any { it.dictionary.isCollab() }) superAdmin = runSafely { CollabRemote.isSuperAdmin() }.getOrDefault(false)
             list.removeAllViews()
             for (item in all) {
                 val d = item.dictionary
@@ -185,6 +189,7 @@ class MyDictionariesActivity : BaseDictActivity() {
                     if (d.language == "multi") AppLang.t("چندزبانه", "Multilingual") else LanguageCatalog.displayName(d.language)
                 ).filter { it.isNotBlank() }.joinToString("  ·  ")
                 c.addView(label(sub, 11.5f, secondary = true), lp(2))
+                if (d.isCollab()) c.addView(label(collabLine(d), 11f, secondary = true), lp(2))
                 if (d.description.isNotBlank()) c.addView(label(d.description, 12f), lp(4))
                 val row = LinearLayout(this@MyDictionariesActivity).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(button(AppLang.t("مشاهده", "View"), filled = false) { openDictionary(d) }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -203,7 +208,177 @@ class MyDictionariesActivity : BaseDictActivity() {
         )
     }
 
+    private fun myUid(): String = AuthRepository.currentUser()?.uid.orEmpty()
+
+    private fun isOwnerOf(d: DictionaryEntity): Boolean = d.isCollab() && myUid().isNotBlank() && d.ownerId == myUid()
+
+    /** «سازنده: …  ·  ویرایش دیگران: باز/بسته» برای کارت دیکشنری مشارکتی. */
+    private fun collabLine(d: DictionaryEntity): String {
+        val owner = if (isOwnerOf(d)) AppLang.t("شما سازنده‌اید", "You are the owner")
+        else AppLang.t("سازنده: ${d.authorName}", "Owner: ${d.authorName}")
+        val open = if (d.collabOpen) AppLang.t("ویرایش دیگران: باز", "Editing by others: open")
+        else AppLang.t("ویرایش دیگران: بسته", "Editing by others: closed")
+        return "$owner  ·  $open"
+    }
+
+    /** گزینه‌های دیکشنری مشارکتی: مالک/ادمین اصلی اطلاعات را عوض می‌کنند؛ همه می‌توانند واژه بیفزایند و همگام کنند. */
+    private fun showCollabOptions(d: DictionaryEntity) {
+        val owner = isOwnerOf(d)
+        val options = ArrayList<Pair<String, () -> Unit>>()
+        options.add(AppLang.t("افزودن واژه", "Add word") to {
+            startActivity(Intent(this, AddEditWordActivity::class.java).putExtra(AddEditWordActivity.EXTRA_DICT_ID, d.id))
+        })
+        options.add(AppLang.t("همگام‌سازی با نسخهٔ آنلاین", "Sync with the online version") to { syncCollab(d) })
+        if (owner || superAdmin) {
+            options.add(
+                (if (owner) AppLang.t("ویرایش اطلاعات دیکشنری", "Edit dictionary info")
+                else AppLang.t("ویرایش اطلاعات (ادمین اصلی)", "Edit info (main admin)")) to { showEditDialog(d) }
+            )
+            options.add(
+                (if (d.collabOpen) AppLang.t("بستن ویرایش برای دیگران", "Close editing for others")
+                else AppLang.t("باز کردن ویرایش برای دیگران", "Open editing for others")) to { toggleCollabOpen(d) }
+            )
+        }
+        options.add(AppLang.t("اشتراک‌گذاری…", "Share…") to { shareDialog(d) })
+        if (owner || superAdmin) {
+            options.add(AppLang.t("آپلود در گیت‌هاب (اشتراک عمومی)", "Upload to GitHub (public sharing)") to { startCollabGithub(d) })
+            if (FileIds.isPublished(this, d.id)) {
+                options.add(AppLang.t("وضعیت یا حذف از گیت‌هاب", "Status or delete from GitHub") to { showPublishedMenu(d) })
+            }
+        }
+        options.add(AppLang.t("QR / لینک مستقیم", "QR / direct link") to { showQr(d) })
+        options.add(AppLang.t("ساخت نسخهٔ کپی (شخصی و قابل‌ویرایش)", "Make a copy (personal and editable)") to { duplicate(d) })
+        options.add(AppLang.t("خروجی فایل JSON", "Export JSON file") to { startAudioExport(d, ExportFormat.JSON) })
+        options.add(AppLang.t("خروجی فایل CSV", "Export CSV file") to {
+            exportTarget = d
+            exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
+        })
+        options.add(AppLang.t("خروجی PDF", "Export PDF") to {
+            startActivity(Intent(this, PdfExportActivity::class.java).putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id))
+        })
+        options.add(AppLang.t("حذف از این گوشی", "Remove from this phone") to { confirmDelete(d) })
+        if (owner || superAdmin) {
+            options.add(AppLang.t("حذف دیکشنری برای همه (آنلاین)", "Delete the dictionary for everyone (online)") to { confirmDeleteCollabEverywhere(d) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle(d.name)
+            .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
+            .showStyled()
+    }
+
+    /**
+     * انتشار یک «عکس لحظه‌ای» از دیکشنری مشارکتی در گیت‌هاب. اول با نسخهٔ آنلاین همگام می‌شود، صدای آنلاین واژه‌ها را
+     * روی گوشی می‌گیرد (تا فایل منتشرشده صدا را همراه داشته باشد) و بعد همان جریان آپلود دیکشنری‌های عادی اجرا می‌شود.
+     * فایل منتشرشده یک دیکشنری معمولی و دانلودشدنی است (مرور گیت‌هاب / فهرست دانلود پس از تأیید).
+     */
+    private fun startCollabGithub(d: DictionaryEntity) {
+        if (needLogin()) return
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("آپلود دیکشنری مشارکتی در گیت‌هاب", "Upload the collaborative dictionary to GitHub"))
+            .setMessage(
+                AppLang.t(
+                    "آخرین نسخهٔ دیکشنری (با واژه‌ها و صدای همهٔ مشارکت‌کنندگان) به‌صورت یک فایل ثابت در مخزن عمومی گیت‌هاب و به نام شما منتشر می‌شود و دیگران می‌توانند آن را دانلود کنند.\n\n" +
+                        "این فایل یک عکس لحظه‌ای است و با تغییرهای بعدیِ دیکشنری مشارکتی خودکار به‌روز نمی‌شود؛ برای نسخهٔ جدید دوباره آپلود کنید. خودِ دیکشنری مشارکتی همچنان آنلاین و قابل‌ویرایش می‌ماند.",
+                    "The latest version of the dictionary (with the words and audio of all contributors) is published as a fixed file in the public GitHub repository under your name, and others can download it.\n\n" +
+                        "This file is a snapshot and doesn't update automatically with later changes to the collaborative dictionary; upload again for a new version. The collaborative dictionary itself stays online and editable."
+                )
+            )
+            .setPositiveButton(AppLang.t("ادامه", "Continue")) { _, _ -> prepareCollabForGithub(d) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun prepareCollabForGithub(d: DictionaryEntity) {
+        lateinit var job: kotlinx.coroutines.Job
+        val (dlg, msg) = progressDialog(AppLang.t("آماده‌سازی برای گیت‌هاب", "Preparing for GitHub")) { job.cancel() }
+        job = lifecycleScope.launch {
+            runSafely {
+                runOnUiThread { msg.text = AppLang.t("همگام‌سازی با نسخهٔ آنلاین…", "Syncing with the online version…") }
+                val meta = CollabRemote.get(d.remoteId)
+                    ?: throw CollabException(AppLang.t("این دیکشنری مشارکتی دیگر آنلاین نیست.", "This collaborative dictionary isn't online anymore."))
+                val words = CollabRemote.fetchWords(meta.id, d.id)
+                val local = repo.installCollab(meta, words)
+                CollabAudio.cacheForPublish(this@MyDictionariesActivity, repo, local.id) { i, t ->
+                    runOnUiThread { msg.text = AppLang.t("دریافت صدا ${minOf(i + 1, t)} از $t", "Receiving audio ${minOf(i + 1, t)} of $t") }
+                }
+                local
+            }
+                .onSuccess {
+                    dlg.dismiss()
+                    refresh()
+                    startGithubUpload(it)
+                }
+                .onFailure {
+                    dlg.dismiss()
+                    toast(AppLang.t("آماده‌سازی ناموفق بود: ${CollabRemote.errorText(it)}", "Preparing failed: ${CollabRemote.errorText(it)}"))
+                }
+        }
+    }
+
+    private fun syncCollab(d: DictionaryEntity) {
+        if (needLogin()) return
+        lifecycleScope.launch {
+            toast(AppLang.t("در حال همگام‌سازی…", "Syncing…"))
+            runSafely {
+                val meta = CollabRemote.get(d.remoteId)
+                    ?: throw CollabException(AppLang.t("این دیکشنری مشارکتی دیگر آنلاین نیست (شاید سازنده آن را حذف کرده).", "This collaborative dictionary isn't online anymore (the owner may have deleted it)."))
+                val words = CollabRemote.fetchWords(meta.id, d.id)
+                repo.installCollab(meta, words)
+                words.size
+            }
+                .onSuccess { toast(AppLang.t("همگام شد؛ $it واژه", "Synced; $it words")); refresh() }
+                .onFailure { toast(AppLang.t("همگام‌سازی ناموفق بود: ${CollabRemote.errorText(it)}", "Sync failed: ${CollabRemote.errorText(it)}")) }
+        }
+    }
+
+    private fun toggleCollabOpen(d: DictionaryEntity) {
+        lifecycleScope.launch {
+            val open = !d.collabOpen
+            runSafely {
+                val meta = CollabRemote.updateMeta(
+                    d.remoteId, d.name, d.description, d.language, d.script, d.direction,
+                    d.defaultFont, d.customFields, open
+                )
+                repo.saveDictionary(d.copy(collabOpen = meta.open))
+            }
+                .onSuccess {
+                    toast(if (open) AppLang.t("اکنون دیگران می‌توانند واژه بیفزایند و ویرایش کنند.", "Others can now add and edit words.")
+                    else AppLang.t("ویرایش برای دیگران بسته شد؛ دیگران فقط می‌خوانند.", "Editing is closed for others; they can only read."))
+                    refresh()
+                }
+                .onFailure { toast(CollabRemote.errorText(it)) }
+        }
+    }
+
+    private fun confirmDeleteCollabEverywhere(d: DictionaryEntity) {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("حذف برای همه", "Delete for everyone"))
+            .setMessage(
+                AppLang.t(
+                    "«${d.name}» و همهٔ واژه‌هایش از فضای آنلاین پاک می‌شود و دیگران دیگر نمی‌توانند آن را دانلود یا همگام کنند. نسخهٔ دانلودشدهٔ آن‌ها روی گوشی‌شان می‌ماند. این کار برگشت‌پذیر نیست.",
+                    "“${d.name}” and all its words are deleted from the online space and others can no longer download or sync it. Their downloaded copies stay on their phones. This can't be undone."
+                )
+            )
+            .setPositiveButton(AppLang.t("حذف برای همه", "Delete for everyone")) { _, _ ->
+                lifecycleScope.launch {
+                    runSafely { CollabRemote.deleteDictionary(d.remoteId) }
+                        .onSuccess {
+                            repo.deleteDictionary(d.id)
+                            toast(AppLang.t("دیکشنری مشارکتی حذف شد.", "The collaborative dictionary was deleted."))
+                            refresh()
+                        }
+                        .onFailure { toast(AppLang.t("حذف ناموفق بود: ${CollabRemote.errorText(it)}", "Deleting failed: ${CollabRemote.errorText(it)}")) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
     private fun showOptions(d: DictionaryEntity) {
+        if (d.isCollab()) {
+            showCollabOptions(d)
+            return
+        }
         val options = ArrayList<Pair<String, () -> Unit>>()
         if (d.canEdit()) {
             options.add(AppLang.t("افزودن واژه", "Add word") to {
@@ -624,6 +799,10 @@ class MyDictionariesActivity : BaseDictActivity() {
         var script: String = "",
         var dir: String = "rtl",
         var font: String = "",
+        /** دیکشنری مشارکتی (اجازه ویرایش به دیگران)؛ هنگام ساخت انتخاب می‌شود. */
+        var collab: Boolean = false,
+        /** فقط دیکشنری مشارکتیِ موجود: ویرایش دیگران باز است؟ */
+        var collabOpen: Boolean = true,
         var fields: MutableList<CustomField> = ArrayList(),
         /** نام فعلی فیلد ← نام اصلی آن در دیکشنری (برای انتقال مقدارها هنگام تغییر نام). */
         val origin: HashMap<String, String> = HashMap()
@@ -638,6 +817,8 @@ class MyDictionariesActivity : BaseDictActivity() {
             script = existing?.script.orEmpty(),
             dir = existing?.direction ?: "rtl",
             font = existing?.defaultFont.orEmpty(),
+            collab = existing?.isCollab() == true,
+            collabOpen = existing?.collabOpen ?: true,
             fields = CustomFieldsJson.parseFields(existing?.customFields).toMutableList()
         )
         showInfoStep(draft, existing)
@@ -671,6 +852,26 @@ class MyDictionariesActivity : BaseDictActivity() {
             setSelection(fontOptions.indexOfFirst { it.first == draft.font }.coerceAtLeast(0))
         }
         val scriptBox = EditText(this).apply { hint = AppLang.t("دبیره / خط پیش‌فرض (اختیاری)", "Default script (optional)"); setText(draft.script) }
+        // «اجازه ویرایش به دیگران (دیکشنری مشارکتی)»: هنگام ساخت؛ برای دیکشنری مشارکتیِ موجود همان کلید باز/بسته‌کردن است.
+        val collabBox = android.widget.CheckBox(this).apply {
+            text = if (existing == null) AppLang.t("اجازه ویرایش به دیگران (دیکشنری مشارکتی)", "Allow others to edit (collaborative dictionary)")
+            else AppLang.t("اجازهٔ ویرایش به دیگران", "Allow others to edit")
+            isChecked = if (existing == null) draft.collab else draft.collabOpen
+            setTextColor(textColor())
+        }
+        val collabNote = TextView(this).apply {
+            text = AppLang.t(
+                "با روشن‌بودن، دیکشنری آنلاین ساخته می‌شود و در «دانلود دیکشنری» با برچسب «مشارکتی» دیده می‌شود. دیگران می‌توانند واژه بیفزایند و واژه‌های قفل‌نشده را ویرایش کنند؛ " +
+                    "مالکیت همیشه با شماست و نام، توضیحات، زبان، دبیره، آیدی، جهت نوشتار و فونت را فقط شما (و ادمین اصلی) می‌توانید تغییر دهید. " +
+                    "شما می‌توانید واژه‌ها را قفل کنید تا دیگران نتوانند ویرایششان کنند. (نیاز به ورود به حساب و اینترنت)",
+                "When on, an online dictionary is created and shown in “Download dictionary” with a “Collaborative” label. Others can add words and edit unlocked words; " +
+                    "ownership always stays with you and only you (and the main admin) can change the name, description, language, script, ID, writing direction and font. " +
+                    "You can lock words so others can't edit them. (Needs sign-in and internet)"
+            )
+            textSize = 11f
+            setTextColor(color(R.attr.appSecondaryText))
+        }
+        val showCollabControls = existing == null || (existing.isCollab())
         box.addView(TextView(this).apply { text = if (existing == null) AppLang.t("گام ۱ از ۲ — اطلاعات پایه", "Step 1 of 2 — basic info") else AppLang.t("ویرایش — اطلاعات پایه", "Edit — basic info") })
         if (existing == null) {
             box.addView(android.widget.Button(this).apply {
@@ -688,6 +889,10 @@ class MyDictionariesActivity : BaseDictActivity() {
         box.addView(dirSpinner)
         box.addView(TextView(this).apply { text = AppLang.t("فونت پیش‌فرض نمایش واژه‌های این دیکشنری", "Default display font for this dictionary's words") })
         box.addView(fontSpinner)
+        if (showCollabControls) {
+            box.addView(collabBox)
+            if (existing == null) box.addView(collabNote)
+        }
 
         AlertDialog.Builder(this)
             .setTitle(if (existing == null) AppLang.t("دیکشنری جدید", "New dictionary") else AppLang.t("ویرایش دیکشنری", "Edit dictionary"))
@@ -710,6 +915,8 @@ class MyDictionariesActivity : BaseDictActivity() {
                         draft.script = scriptBox.text.toString().trim()
                         draft.dir = if (dirSpinner.selectedItemPosition == 1) "ltr" else "rtl"
                         draft.font = fontOptions[fontSpinner.selectedItemPosition].first
+                        if (existing == null) draft.collab = collabBox.isChecked
+                        else if (existing.isCollab()) draft.collabOpen = collabBox.isChecked
                         dlg.dismiss()
                         showFieldsStep(draft, existing)
                     }
@@ -815,10 +1022,27 @@ class MyDictionariesActivity : BaseDictActivity() {
         lifecycleScope.launch {
             val fieldsJson = CustomFieldsJson.fieldsToJson(draft.fields)
             if (existing == null) {
-                val d = repo.createDictionary(
-                    draft.name, draft.desc, draft.langId, draft.script, draft.dir,
-                    ProfileRepository.authorLabel(), draft.font, fieldsJson
-                )
+                val d: DictionaryEntity = if (draft.collab) {
+                    // دیکشنری مشارکتی: اول آنلاین ساخته می‌شود (مالک = حساب فعلی)، بعد نسخهٔ محلی
+                    if (needLogin()) return@launch
+                    val r = runSafely {
+                        val meta = CollabRemote.create(
+                            draft.name, draft.desc, draft.langId, draft.script, draft.dir, draft.font, fieldsJson, true
+                        )
+                        repo.createCollabLocal(meta)
+                    }
+                    val made = r.getOrNull()
+                    if (made == null) {
+                        toast(AppLang.t("ساخت دیکشنری مشارکتی ناموفق بود: ${CollabRemote.errorText(r.exceptionOrNull() ?: IllegalStateException())}", "Creating the collaborative dictionary failed: ${CollabRemote.errorText(r.exceptionOrNull() ?: IllegalStateException())}"))
+                        return@launch
+                    }
+                    made
+                } else {
+                    repo.createDictionary(
+                        draft.name, draft.desc, draft.langId, draft.script, draft.dir,
+                        ProfileRepository.authorLabel(), draft.font, fieldsJson
+                    )
+                }
                 refresh()
                 // گام ۳: شروع افزودن واژه
                 AlertDialog.Builder(this@MyDictionariesActivity)
@@ -832,6 +1056,29 @@ class MyDictionariesActivity : BaseDictActivity() {
                     }
                     .setNegativeButton(AppLang.t("بعداً", "Later"), null)
                     .showStyled()
+            } else if (existing.isCollab()) {
+                // دیکشنری مشارکتی: فقط سازنده/ادمین اصلی؛ اول سرور، بعد نسخهٔ محلی
+                val r = runSafely {
+                    CollabRemote.updateMeta(
+                        existing.remoteId, draft.name, draft.desc, draft.langId, draft.script, draft.dir,
+                        draft.font, fieldsJson, draft.collabOpen
+                    )
+                }
+                val meta = r.getOrNull()
+                if (meta == null) {
+                    toast(CollabRemote.errorText(r.exceptionOrNull() ?: IllegalStateException()))
+                    return@launch
+                }
+                repo.saveDictionary(
+                    existing.copy(
+                        name = meta.name, description = meta.description, language = meta.language,
+                        script = meta.script, direction = meta.direction, defaultFont = meta.defaultFont,
+                        customFields = meta.customFields, collabOpen = meta.open
+                    )
+                )
+                val mapping = draft.origin.filter { it.key != it.value }.entries.associate { it.value to it.key }
+                if (mapping.isNotEmpty()) toast(AppLang.t("نام فیلد در دیکشنری مشارکتی عوض شد؛ مقدارهای قبلی واژه‌ها زیر نام قدیم می‌مانند.", "The field name was changed in the collaborative dictionary; the words' earlier values stay under the old name."))
+                refresh()
             } else {
                 repo.saveDictionary(
                     existing.copy(
