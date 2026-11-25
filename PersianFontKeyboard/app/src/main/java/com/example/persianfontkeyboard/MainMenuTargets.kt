@@ -31,6 +31,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     SAVED_TEXTS("saved_texts", AppLang.t("متن‌های ذخیره‌شده", "Saved texts"), GROUP_SECTIONS),
     SUBTITLE_CREATE("subtitle_create", AppLang.t("ایجاد زیرنویس فیلم (همهٔ آیتم‌ها، کتابخانه و زیرنویس خودکار)", "Add subtitles to video (all items, library and auto subtitles)"), GROUP_SECTIONS),
     FONT_MANAGER("font_manager", AppLang.t("افزودن و انتخاب فونت", "Add and choose font"), GROUP_SECTIONS),
+    FONT_STUDIO("font_studio", AppLang.t("استودیو ساخت و ویرایش فونت (صفحهٔ مدیریت و پنجره‌ها)", "Font Creation & Editing Studio (manager page and windows)"), GROUP_SECTIONS),
     THEME_PICKER("theme_picker", AppLang.t("انتخاب تم اپلیکیشن (پنجرهٔ تم و تنظیمات تم متحرک / چندرسانه‌ای)", "Choose app theme (theme window and animated / multimedia theme settings)"), GROUP_SECTIONS),
     MAIN_MENU_SETTINGS("main_menu_settings", AppLang.t("تنظیمات منو اصلی (همین پنجره)", "Main menu settings (this window)"), GROUP_SECTIONS),
     APP_ICON("app_icon", AppLang.t("آیکون اپلیکیشن (انتخاب آیکون)", "App icon (choose an icon)"), GROUP_SECTIONS),
@@ -80,7 +81,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
             setOf(
                 SCRIPT_CONVERTER, QR_CODE, ALPHABET_TABLE, COMPARE_SCRIPTS, DAILY_WORD, HOME_WIDGET, QUIZ, REVIEW_CARDS, WORD_GAME,
                 PRINT_SYSTEM, STYLUS_SYSTEM, WRITE_ON_IMAGE, ONBOARDING, SECURITY, HANDWRITING, DICTIONARY, FREE_DESIGN_UI, SAVED_TEXTS,
-                SUBTITLE_CREATE, FONT_MANAGER, APP_ICON
+                SUBTITLE_CREATE, FONT_MANAGER, FONT_STUDIO, APP_ICON
             )
         }
 

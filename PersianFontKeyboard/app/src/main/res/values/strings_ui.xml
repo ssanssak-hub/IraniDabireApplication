@@ -157,6 +157,9 @@
     <string name="menu_speaking_app">اپلیکیشن سخنگو (TalkBack)</string>
     <string name="menu_onboarding">تور آموزشی اولیه (onboarding)</string>
     <string name="menu_audio_studio">تنظیم آهنگ</string>
+    <string name="menu_font_studio">استودیو ساخت و ویرایش فونت</string>
+    <string name="label_font_studio_hub">استودیو ساخت و ویرایش فونت</string>
+    <string name="label_font_studio_host">استودیو فونت</string>
     <string name="menu_write_on_image">نوشتن روی عکس</string>
     <string name="menu_print_system">سامانه چاپگری</string>
     <string name="menu_stylus_system">سامانه قلم نوری</string>

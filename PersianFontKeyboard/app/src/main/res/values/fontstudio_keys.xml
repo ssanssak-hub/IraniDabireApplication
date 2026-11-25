@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        کلید عمومی (X.509 / Base64، EC P-256) برای بررسی امضای بستهٔ «استودیو ساخت و ویرایش فونت».
+        - خالی = «حالت توسعه»: بستهٔ بی‌امضا هم نصب می‌شود (فقط برای آزمایش).
+        - پر = فقط بسته‌ای نصب می‌شود که با کلید خصوصی شما امضا شده باشد.
+        ساخت جفت‌کلید و امضا: tools/FontStudioPackager.java  (راهنما: docs/FONT_STUDIO_HOST_API.md)
+        ⚠️ کلید خصوصی را هرگز داخل مخزن نگذارید.
+    -->
+    <string name="font_studio_pubkey" translatable="false"></string>
+</resources>

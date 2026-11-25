@@ -157,6 +157,9 @@
     <string name="menu_speaking_app">Talking app (TalkBack)</string>
     <string name="menu_onboarding">Intro tour (onboarding)</string>
     <string name="menu_audio_studio">Audio studio</string>
+    <string name="menu_font_studio">Font Creation &amp; Editing Studio</string>
+    <string name="label_font_studio_hub">Font Creation &amp; Editing Studio</string>
+    <string name="label_font_studio_host">Font Studio</string>
     <string name="menu_write_on_image">Write on image</string>
     <string name="menu_print_system">Printing system</string>
     <string name="menu_stylus_system">Stylus system (S-Pen)</string>

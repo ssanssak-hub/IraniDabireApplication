@@ -828,6 +828,19 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:label="@string/menu_audio_studio" />
+
+        <!-- استودیو ساخت و ویرایش فونت (اختیاری؛ بستهٔ وب جدا دانلود می‌شود) -->
+        <activity
+            android:name=".fontstudio.FontStudioHubActivity"
+            android:exported="false"
+            android:label="@string/label_font_studio_hub" />
+
+        <activity
+            android:name=".fontstudio.FontStudioHostActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize|uiMode|density"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:label="@string/label_font_studio_host" />
     </application>
 
 </manifest>

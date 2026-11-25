@@ -1227,6 +1227,15 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
                         )
                     )
 
+                R.id.nav_font_studio ->
+                    // استودیوی فونت اختیاری است: اگر دانلود نشده باشد، صفحهٔ مدیریت پیام «بارگیری کنید» را نشان می‌دهد
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.fontstudio.FontStudioHubActivity::class.java
+                        )
+                    )
+
                 R.id.nav_emoji_system ->
                     startActivity(Intent(this, EmojiSystemActivity::class.java))
 

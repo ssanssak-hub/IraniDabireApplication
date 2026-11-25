@@ -50,6 +50,11 @@
             android:icon="@android:drawable/ic_menu_edit"
             android:title="@string/free_design_free_design_title" />
 
+        <!-- استودیو ساخت و ویرایش فونت (اختیاری: بسته جدا دانلود می‌شود؛ تا آن موقع فقط پیام بارگیری نشان داده می‌شود) -->
+        <item android:id="@+id/nav_font_studio"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="@string/menu_font_studio" />
+
         <item android:id="@+id/nav_print_system"
             android:icon="@drawable/ic_print"
             android:title="@string/menu_print_system" />
