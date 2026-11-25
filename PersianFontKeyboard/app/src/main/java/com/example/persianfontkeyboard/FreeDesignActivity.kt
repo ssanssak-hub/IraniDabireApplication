@@ -3009,7 +3009,9 @@ class FreeDesignActivity : AppCompatActivity() {
             "JPEG",
             "WebP",
             AppLang.t("PNG شفاف (بدون پس‌زمینه)", "Transparent PNG (no background)"),
-            AppLang.t("استیکر ثابت (WebP ۵۱۲×۵۱۲ شفاف)", "Static sticker (WebP 512×512 transparent)")
+            AppLang.t("استیکر ثابت (WebP ۵۱۲×۵۱۲ شفاف)", "Static sticker (WebP 512×512 transparent)"),
+            AppLang.t("PSD — فتوشاپ (لایه‌دار)", "PSD — Photoshop (layered)"),
+            AppLang.t("AI — ایلاستریتور (لایه‌دار، شکل‌ها برداری)", "AI — Illustrator (layered, shapes as vectors)")
         )
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("ذخیره ثابت", "Save static"))
@@ -3041,6 +3043,14 @@ class FreeDesignActivity : AppCompatActivity() {
                         bmp = canvas.renderFinal(scale, transparent = true)
                         file = FreeDesignStore.newFile(this, "design_transparent", "png")
                         FreeDesignExporter.saveStatic(bmp, file, FreeDesignExporter.StaticFormat.PNG)
+                    }
+                    5 -> {
+                        file = FreeDesignStore.newFile(this, "design", "psd")
+                        FreeDesignLayeredExport.exportPsd(canvas, scale, file)
+                    }
+                    6 -> {
+                        file = FreeDesignStore.newFile(this, "design", "ai")
+                        FreeDesignLayeredExport.exportAi(canvas, scale, file, file.nameWithoutExtension)
                     }
                     else -> {
                         val full = canvas.renderFinal(2f, transparent = true)
@@ -3173,8 +3183,16 @@ class FreeDesignActivity : AppCompatActivity() {
             .setTitle(AppLang.t("ذخیره شد", "Saved"))
             .setMessage(AppLang.t("${file.name}\nدر $where هم دیده می‌شود.", "${file.name}\nIt also appears in $where."))
             .setPositiveButton(AppLang.t("اشتراک‌گذاری", "Share")) { _, _ -> shareFile(file) }
-            .setNeutralButton(AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery")) { _, _ -> saveToPhone(file) }
-            .setNegativeButton(AppLang.t("چاپ", "Print")) { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file) }
+            .apply {
+                // PSD و AI فایل کار حرفه‌ای‌اند؛ گالری گوشی و چاپ مستقیم برایشان معنی ندارد
+                val layered = file.extension.equals("psd", true) || file.extension.equals("ai", true)
+                if (!layered) {
+                    setNeutralButton(AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery")) { _, _ -> saveToPhone(file) }
+                    setNegativeButton(AppLang.t("چاپ", "Print")) { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this@FreeDesignActivity, file) }
+                } else {
+                    setNegativeButton(AppLang.t("بستن", "Close"), null)
+                }
+            }
             .showStyled()
     }
 

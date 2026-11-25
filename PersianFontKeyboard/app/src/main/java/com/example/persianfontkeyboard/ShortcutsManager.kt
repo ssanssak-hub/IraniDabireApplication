@@ -59,6 +59,7 @@ object ShortcutsManager {
     val MAIN_ONLY_KEYS: Set<String> = setOf(
         ACT_APPLY_LOOK,
         ACT_PREFIX + "export_pdf",
+        ACT_PREFIX + "export_docx",
         ACT_PREFIX + "export_image",
         ACT_PREFIX + "toggle_app_keyboard",
         ACT_PREFIX + "toggle_system_keyboard",
@@ -312,6 +313,7 @@ object ShortcutsManager {
         Builtin("apply_menu_look", AppLang.t("اعمال ظاهر منو روی متن (کادر اصلی)", "Apply the menu look to text (main box)"), AppLang.t("ظاهر منو", "Menu look"), null, 0f, R.drawable.ic_sc_menu_look),
         // دکمه‌ها و گزینه‌های صفحهٔ اصلی که تا پیش از این میانبر نبودند
         Builtin("export_pdf", AppLang.t("ذخیره PDF (صفحهٔ اصلی)", "Save PDF (main screen)"), "PDF", null, 0f, R.drawable.ic_btn_pdf),
+        Builtin("export_docx", AppLang.t("ذخیره DOCX / Word (صفحهٔ اصلی)", "Save DOCX / Word (main screen)"), "DOCX", null, 0f, R.drawable.ic_btn_docx),
         Builtin("export_image", AppLang.t("ذخیره عکس (صفحهٔ اصلی)", "Save image (main screen)"), AppLang.t("عکس", "Image"), null, 0f, R.drawable.ic_btn_image),
         Builtin("toggle_app_keyboard", AppLang.t("باز / بستن کیبورد اپلیکیشن (صفحهٔ اصلی)", "Open / close the app keyboard (main screen)"), AppLang.t("کیبورد اپ", "App keyboard"), null, 0f, 0),
         Builtin("toggle_system_keyboard", AppLang.t("باز / بستن کیبورد گوشی (صفحهٔ اصلی)", "Open / close the phone keyboard (main screen)"), AppLang.t("کیبورد گوشی", "Phone keyboard"), null, 0f, 0),
@@ -479,7 +481,7 @@ object ShortcutsManager {
     /** دکمه‌هایی از صفحهٔ اصلی که با میانبرهای دیگر (ویرایش/منو) پوشش داده شده‌اند و دوباره فهرست نمی‌شوند. */
     private val COVERED_VIEW_NAMES = setOf(
         "btnMenu", "btnSearch", "btnClear", "btnTextColor", "btnApplyMenuLook",
-        "btnExportPdf", "btnExportImage", "btnToggleAppKeyboard", "btnSystemKeyboard"
+        "btnExportPdf", "btnExportDocx", "btnExportImage", "btnToggleAppKeyboard", "btnSystemKeyboard"
     )
 
     /**

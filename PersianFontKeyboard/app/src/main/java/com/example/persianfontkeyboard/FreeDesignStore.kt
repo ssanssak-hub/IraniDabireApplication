@@ -121,6 +121,8 @@ object FreeDesignStore {
             "mp4" -> "video/mp4"
             "webm" -> "video/webm"
             "zip" -> "application/zip"
+            "psd" -> "image/vnd.adobe.photoshop"
+            "ai" -> "application/illustrator"
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         }
     }

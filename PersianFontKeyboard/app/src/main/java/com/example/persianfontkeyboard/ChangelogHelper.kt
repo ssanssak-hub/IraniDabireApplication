@@ -330,7 +330,17 @@ object ChangelogHelper {
     }
 
     private fun loadRelease(activity: Activity, tag: String?, callback: (Release?) -> Unit) {
-        val wantedTag = tag ?: "v${AppInfo.fullVersion}"
+        val installedTag = "v${AppInfo.fullVersion}"
+        val wantedTag = tag ?: installedTag
+        // نسخهٔ نصب‌شده: مستقیم از فایل RELEASE_NOTES.md همراه برنامه (بدون اینترنت)
+        if (wantedTag == installedTag) {
+            val bundled = readBundledNotes(activity)
+            if (bundled != null) {
+                callback(Release(installedTag, bundled, "https://github.com/$REPO/releases/tag/$installedTag"))
+                return
+            }
+        }
+        // نسخهٔ دیگر (مثلاً نسخهٔ جدیدِ به‌روزرسانی) یا نبودن فایل: از GitHub Release
         Thread {
             val result = try {
                 val exact = fetch("$API_BASE/tags/$wantedTag")
@@ -369,6 +379,20 @@ object ChangelogHelper {
         } finally {
             try { connection.disconnect() } catch (_: Exception) {}
         }
+    }
+
+    /**
+     * محتوای RELEASE_NOTES.md که هنگام بیلد داخل APK گذاشته شده؛ مثل workflow، خط‌های کامنت `<!-- -->` و
+     * جداکنندهٔ `---` حذف می‌شوند. اگر فایل نباشد یا هیچ موردی («- ») نداشته باشد null.
+     */
+    private fun readBundledNotes(context: Context): String? = try {
+        val raw = context.assets.open("RELEASE_NOTES.md").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val cleaned = raw.replace("\r\n", "\n").lines()
+            .filterNot { val t = it.trim(); (t.startsWith("<!--") && t.endsWith("-->")) || t == "---" }
+            .joinToString("\n")
+        if (cleaned.lines().any { it.trimStart().startsWith("- ") }) cleaned else null
+    } catch (_: Exception) {
+        null
     }
 
     private fun extractChangelog(body: String): String {

@@ -135,6 +135,122 @@ object ExportUtils {
         document.close()
     }
 
+    /**
+     * همان صفحه‌بندی A4 خروجی PDF، ولی هر صفحه یک PNG است (برای DOCX تصویری).
+     * هر صفحه بلافاصله فشرده می‌شود تا برای متن‌های طولانی حافظه پر نشود.
+     */
+    fun renderTextPagesPng(
+        context: Context,
+        text: String,
+        typeface: android.graphics.Typeface,
+        textSizePx: Float,
+        textColor: Int,
+        background: ExportBg = ExportBg.WHITE
+    ): List<ByteArray> {
+        val paint = buildTextPaint(typeface, textSizePx).apply {
+            color = ExportBackgrounds.inkFor(background, textColor)
+        }
+        val ins = ExportBackgrounds.insets(background, PAGE_WIDTH)
+        val contentWidth = PAGE_WIDTH - ins.side * 2
+        val fullLayout = buildStaticLayout(if (text.isEmpty()) " " else text, paint, contentWidth)
+
+        val pages = ArrayList<ByteArray>()
+        var lineIndex = 0
+        while (lineIndex < fullLayout.lineCount) {
+            val bitmap = Bitmap.createBitmap(PAGE_WIDTH, PAGE_HEIGHT, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(bitmap)
+                ExportBackgrounds.draw(context, canvas, PAGE_WIDTH, PAGE_HEIGHT, background)
+                canvas.save()
+                canvas.translate(ins.side.toFloat(), ins.top.toFloat())
+
+                var y = 0f
+                val maxY = (PAGE_HEIGHT - ins.top - ins.bottom).toFloat()
+                while (lineIndex < fullLayout.lineCount) {
+                    val lineTop = fullLayout.getLineTop(lineIndex).toFloat()
+                    val lineBottom = fullLayout.getLineBottom(lineIndex).toFloat()
+                    val lineHeight = lineBottom - lineTop
+                    if (y + lineHeight > maxY && y > 0f) break
+
+                    val lineStart = fullLayout.getLineStart(lineIndex)
+                    val lineEnd = fullLayout.getLineEnd(lineIndex)
+                    val lineText = text.substring(
+                        lineStart.coerceAtMost(text.length),
+                        lineEnd.coerceAtMost(text.length)
+                    )
+                    val lineLayout = buildStaticLayout(lineText, paint, contentWidth)
+                    canvas.save()
+                    canvas.translate(0f, y)
+                    lineLayout.draw(canvas)
+                    canvas.restore()
+
+                    y += lineHeight
+                    lineIndex++
+                }
+                canvas.restore()
+
+                val bos = java.io.ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                pages.add(bos.toByteArray())
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        return pages
+    }
+
+    /**
+     * خروجی DOCX «تصویری»: هر صفحه یک عکس A4 با همان فونت و پس‌زمینهٔ انتخاب‌شده (مثل خروجی PDF)؛
+     * ظاهر دقیقاً همان است ولی در Word ویرایش‌شدنی نیست.
+     */
+    fun exportTextToDocxImages(
+        context: Context,
+        text: String,
+        typeface: android.graphics.Typeface,
+        textSizePx: Float,
+        textColor: Int,
+        outFile: File,
+        background: ExportBg = ExportBg.WHITE
+    ) {
+        val pages = renderTextPagesPng(context, text, typeface, textSizePx, textColor, background)
+        FileOutputStream(outFile).use { fos ->
+            DocxWriter.writePageImages(fos, pages, PAGE_WIDTH, PAGE_HEIGHT, "")
+        }
+    }
+
+    /**
+     * خروجی DOCX «متنی»: متن واقعی و قابل ویرایش در Word با نام فونت، اندازه و رنگ.
+     * فایل فونت داخل سند گذاشته نمی‌شود (فونت‌های برنامه محافظت‌شده‌اند)؛ برای دیدن همان ظاهر،
+     * فونت باید روی سیستم نصب باشد، وگرنه Word فونت جایگزین نشان می‌دهد.
+     * صفحهٔ DOCX سفید است؛ پس رنگ متن مثل PDF/عکس خوانا می‌شود.
+     */
+    fun exportTextToDocx(
+        text: String,
+        fontFamily: String?,
+        sizePt: Float,
+        textColor: Int,
+        outFile: File
+    ) {
+        FileOutputStream(outFile).use { fos ->
+            DocxWriter.writeText(fos, text, fontFamily, sizePt, readableOnWhite(textColor), true, "")
+        }
+    }
+
+    /**
+     * نام خانوادهٔ فونتِ فایل (برای نوشتن در DOCX). فقط «نام» خوانده می‌شود؛ بایت‌های فونت جایی ذخیره یا
+     * بیرون داده نمی‌شوند.
+     */
+    fun fontFamilyOf(context: Context, fontFile: String?): String? {
+        if (fontFile.isNullOrBlank()) return null
+        return try {
+            FontNameReader.readFamilyName(FontManager.readFontBytes(context, fontFile))
+                ?.takeIf { it.isNotBlank() }
+                ?: FontManager.displayName(fontFile)
+        } catch (_: Throwable) {
+            FontManager.displayName(fontFile)
+        }
+    }
+
     /** خروجی گرفتن متن به یک فایل تصویر PNG با اندازه‌ی متناسب با محتوا */
     fun exportTextToImage(
         text: String,

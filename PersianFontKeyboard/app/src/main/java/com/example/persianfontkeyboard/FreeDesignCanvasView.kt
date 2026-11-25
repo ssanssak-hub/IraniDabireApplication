@@ -1343,6 +1343,81 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         drawScene(c, width.coerceAtLeast(1), height.coerceAtLeast(1), timeMs, transparent)
     }
 
+    /**
+     * اجزای طراحی را جدا از هم (از پایین به بالا) برای خروجی لایه‌دار PSD / AI می‌سازد و یکی‌یکی به [sink] می‌دهد:
+     * پس‌زمینه، رنگ‌آمیزی (fill)، متن نوشته‌شده، هر متن مستقل، هر شکل، و ضربه‌های هر لایهٔ نقاشی.
+     * بیت‌مپ هر لایه شفاف و هم‌اندازهٔ بوم (در مقیاس [scale]) است و فقط تا پایان همان فراخوانی معتبر است.
+     * اگر [vectorShapes] درست باشد، شکل‌های ساده (غیرسه‌بعدی) به‌جای بیت‌مپ، خود شکل را (bitmap = null) می‌دهند.
+     * لایه‌های پنهان خروجی نمی‌شوند.
+     */
+    fun forEachExportLayer(
+        scale: Float,
+        vectorShapes: Boolean,
+        sink: (name: String, bitmap: Bitmap?, shape: FreeDesignShape?) -> Unit
+    ) {
+        val vw = width.coerceAtLeast(1)
+        val vh = height.coerceAtLeast(1)
+        val bw = (vw * scale).toInt().coerceAtLeast(1)
+        val bh = (vh * scale).toInt().coerceAtLeast(1)
+
+        fun emit(name: String, draw: (Canvas) -> Unit) {
+            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            try {
+                val c = Canvas(bmp)
+                c.scale(bw / vw.toFloat(), bh / vh.toFloat())
+                draw(c)
+                sink(name, bmp, null)
+            } finally {
+                bmp.recycle()
+            }
+        }
+
+        emit(AppLang.t("پس‌زمینه", "Background")) { c ->
+            c.drawColor(Color.WHITE)
+            drawBackground(c, vw, vh)
+        }
+        fillBitmap?.takeIf { !it.isRecycled }?.let { fb ->
+            emit(AppLang.t("رنگ‌آمیزی", "Fill")) { c ->
+                c.drawBitmap(fb, null, RectF(0f, 0f, vw.toFloat(), vh.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            }
+        }
+        if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) {
+            emit(AppLang.t("متن نوشته‌شده", "Written text")) { c -> drawLetters(c, vw, vh, TextFxStatic.REST, false) }
+        }
+        for (obj in ArrayList(textObjects)) {
+            if (!obj.visible || !isLayerVisible(obj.layerId) || obj.text.isBlank()) continue
+            val label = obj.text.replace('\n', ' ').trim().take(24)
+            emit(AppLang.t("متن: ", "Text: ") + label) { c -> drawAdvancedTexts(c, vw, vh, false, TextFxStatic.REST, false, obj) }
+        }
+        var shapeNo = 0
+        for (sh in ArrayList(shapes)) {
+            if (!sh.visible || !isLayerVisible(sh.layerId)) continue
+            shapeNo++
+            val name = AppLang.t("شکل ", "Shape ") + shapeNo
+            if (vectorShapes && !sh.relief3d) {
+                sink(name, null, sh)
+            } else {
+                emit(name) { c -> drawShapes(c, vw, vh, listOf(sh)) }
+            }
+        }
+        val snapshot = ArrayList(strokes)
+        val layerIds = LinkedHashSet<Int>()
+        for (l in layers) layerIds.add(l.id)
+        for (st in snapshot) layerIds.add(st.layerId)
+        for (id in layerIds) {
+            if (!isLayerVisible(id)) continue
+            val mine = snapshot.filter { it.layerId == id }
+            if (mine.isEmpty()) continue
+            val name = layers.find { it.id == id }?.name ?: (AppLang.t("لایه ", "Layer ") + id)
+            emit(name) { c ->
+                ensureTimeline()
+                val sc = c.saveLayer(0f, 0f, vw.toFloat(), vh.toFloat(), null)
+                for (st in mine) drawStroke(c, st, Long.MAX_VALUE)
+                c.restoreToCount(sc)
+            }
+        }
+    }
+
     fun renderFinal(scale: Float = 1f, transparent: Boolean = false): Bitmap {
         val w = (width.coerceAtLeast(1) * scale).toInt().coerceAtLeast(1)
         val h = (height.coerceAtLeast(1) * scale).toInt().coerceAtLeast(1)
@@ -1735,9 +1810,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     private fun drawAdvancedTexts(
         canvas: Canvas, w: Int, h: Int, overlays: Boolean = false,
-        fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true
+        fxTime: Long = TextFxStatic.REST, fxLoop: Boolean = true,
+        only: FreeDesignTextObject? = null
     ) {
         for (obj in textObjects) {
+            if (only != null && obj !== only) continue
             if (!obj.visible || !isLayerVisible(obj.layerId)) continue
             if (obj.text.isBlank()) {
                 // متنِ تازه‌ای که هنوز چیزی در آن نوشته نشده: کادر و مکان‌نما، تا کاربر بداند همین‌جا می‌نویسد

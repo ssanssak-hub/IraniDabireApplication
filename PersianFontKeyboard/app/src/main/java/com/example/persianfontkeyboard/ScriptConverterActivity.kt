@@ -506,6 +506,10 @@ class ScriptConverterActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.btnConverterToFreeDesign).setOnClickListener { sendToFreeDesign() }
+        // خروجی عکس / PDF / DOCX از متن دبیره؛ همان توابع ExportUtils و همان پنجره‌های ویرایشگر اصلی
+        findViewById<Button>(R.id.btnConverterExportImage).setOnClickListener { exportResultImage() }
+        findViewById<Button>(R.id.btnConverterExportPdf).setOnClickListener { exportResultPdf() }
+        findViewById<Button>(R.id.btnConverterExportDocx).setOnClickListener { exportResultDocx() }
         findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
         findViewById<Button>(R.id.btnConverterSavedImages).setOnClickListener {
             startActivity(
@@ -1690,6 +1694,98 @@ class ScriptConverterActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, AppLang.t("ساخت کارت ناموفق بود: ${e.message}", "Creating the card failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // خروجی عکس / PDF / DOCX از متن دبیره (همان خروجی‌های ویرایشگر اصلی)
+    // ---------------------------------------------------------------------------------
+
+    /** همان فونتی که نتیجه با آن دیده می‌شود (مثل کارت اسم): اگر فونت انتخاب‌شده نشانه‌ای را نداشته باشد، فونت پایه. */
+    private fun resultExportTypeface(): Typeface =
+        if (syncActive()) {
+            baseFace ?: typeface
+        } else {
+            AncientGlyphs.typefaceFor(this, lastResult, typeface) { cp -> selectedCoverage?.contains(cp) ?: true }
+        }
+
+    private fun resultExportSizePx(): Float = converterTextSizeSp * resources.displayMetrics.density
+
+    /** متن قابل خروجی؛ اگر هنوز نتیجه‌ای نیست null (و پیام نشان داده می‌شود). */
+    private fun resultExportText(): String? {
+        if (lastResult.isBlank()) {
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
+            return null
+        }
+        return shownText()
+    }
+
+    private fun exportResultImage() {
+        val text = resultExportText() ?: return
+        TextExportDialogs.chooseBackground(this) { bg ->
+            try {
+                val file = uniqueFile("dabireh", "png")
+                ExportUtils.exportTextToImage(
+                    text, resultExportTypeface(), resultExportSizePx(), TextColorManager.getColor(this), file, bg, this
+                )
+                Toast.makeText(this, AppLang.t("عکس ذخیره شد:\n${file.absolutePath}", "Image saved:\n${file.absolutePath}"), Toast.LENGTH_LONG).show()
+                share(file, "image/png")
+            } catch (e: Exception) {
+                Toast.makeText(this, AppLang.t("خطا در ساخت عکس: ${e.message}", "Error creating image: ${e.message}"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun exportResultPdf() {
+        val text = resultExportText() ?: return
+        TextExportDialogs.chooseBackground(this) { bg ->
+            try {
+                val file = uniqueFile("dabireh", "pdf")
+                ExportUtils.exportTextToPdf(
+                    this, text, resultExportTypeface(), resultExportSizePx(), TextColorManager.getColor(this), file, bg
+                )
+                Toast.makeText(this, AppLang.t("فایل PDF ذخیره شد:\n${file.absolutePath}", "PDF file saved:\n${file.absolutePath}"), Toast.LENGTH_LONG).show()
+                share(file, "application/pdf")
+            } catch (e: Exception) {
+                Toast.makeText(this, AppLang.t("خطا در ساخت PDF: ${e.message}", "Error creating PDF: ${e.message}"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun exportResultDocx() {
+        val text = resultExportText() ?: return
+        TextExportDialogs.chooseDocxMode(
+            this,
+            onEditable = {
+                try {
+                    val file = uniqueFile("dabireh", "docx")
+                    ExportUtils.exportTextToDocx(
+                        text,
+                        ExportUtils.fontFamilyOf(this, FontManager.getSelectedFontFile(this)),
+                        converterTextSizeSp,
+                        TextColorManager.getColor(this),
+                        file
+                    )
+                    Toast.makeText(this, AppLang.t("فایل DOCX ذخیره شد:\n${file.absolutePath}", "DOCX file saved:\n${file.absolutePath}"), Toast.LENGTH_LONG).show()
+                    share(file, DocxWriter.MIME)
+                } catch (e: Exception) {
+                    Toast.makeText(this, AppLang.t("خطا در ساخت DOCX: ${e.message}", "Error creating DOCX: ${e.message}"), Toast.LENGTH_LONG).show()
+                }
+            },
+            onPicture = {
+                TextExportDialogs.chooseBackground(this, "export_bg_docx") { bg ->
+                    try {
+                        val file = uniqueFile("dabireh", "docx")
+                        ExportUtils.exportTextToDocxImages(
+                            this, text, resultExportTypeface(), resultExportSizePx(), TextColorManager.getColor(this), file, bg
+                        )
+                        Toast.makeText(this, AppLang.t("فایل DOCX ذخیره شد:\n${file.absolutePath}", "DOCX file saved:\n${file.absolutePath}"), Toast.LENGTH_LONG).show()
+                        share(file, DocxWriter.MIME)
+                    } catch (e: Exception) {
+                        Toast.makeText(this, AppLang.t("خطا در ساخت DOCX: ${e.message}", "Error creating DOCX: ${e.message}"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
     }
 
     private fun uniqueFile(prefix: String, extension: String): File {

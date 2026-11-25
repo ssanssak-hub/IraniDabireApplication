@@ -1,0 +1,19 @@
+// «تغییرات نسخه» منوی اصلی از فایل RELEASE_NOTES.md (ریشهٔ مخزن) خوانده می‌شود.
+// این اسکریپت پیش از هر بیلد آن را به‌صورت asset (RELEASE_NOTES.md) داخل APK می‌گذارد.
+def notesSrc = new File(rootProject.projectDir.parentFile, 'RELEASE_NOTES.md')
+def notesGenDir = new File(buildDir, 'generated/release_notes/assets')
+
+android {
+    sourceSets {
+        main {
+            assets.srcDir(notesGenDir)
+        }
+    }
+}
+
+tasks.register('copyReleaseNotes', Copy) {
+    from(notesSrc)
+    into(notesGenDir)
+}
+
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'copyReleaseNotes' }

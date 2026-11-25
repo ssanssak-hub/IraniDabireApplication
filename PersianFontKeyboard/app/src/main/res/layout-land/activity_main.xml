@@ -152,6 +152,23 @@
                 android:layout_marginEnd="3dp"/>
 
             <Button
+                android:id="@+id/btnExportDocx"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="@string/main_btn_export_docx"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#1565C0"
+                android:layout_marginEnd="3dp"/>
+
+            <Button
                 android:id="@+id/btnTextColor"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

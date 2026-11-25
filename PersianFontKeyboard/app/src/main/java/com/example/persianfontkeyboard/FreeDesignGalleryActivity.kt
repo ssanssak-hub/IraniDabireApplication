@@ -324,7 +324,8 @@ class FreeDesignGalleryActivity : AppCompatActivity() {
             } else {
                 val kind = when (item.file.extension.lowercase(Locale.US)) {
                     "mp4", "webm" -> AppLang.t("فیلم", "Video"); "gif" -> AppLang.t("گیف", "GIF"); "webp" -> AppLang.t("WebP / استیکر", "WebP / sticker")
-                    "jpg", "jpeg" -> "JPEG"; else -> AppLang.t("عکس", "Photo")
+                    "jpg", "jpeg" -> "JPEG"
+                    "psd" -> AppLang.t("PSD (فتوشاپ)", "PSD (Photoshop)"); "ai" -> AppLang.t("AI (ایلاستریتور)", "AI (Illustrator)"); else -> AppLang.t("عکس", "Photo")
                 }
                 AppLang.t("$kind  ·  ${(item.file.length() / 1024).coerceAtLeast(1)} کیلوبایت  ·  ${fmt.format(Date(item.modified))}", "$kind  ·  ${(item.file.length() / 1024).coerceAtLeast(1)} KB  ·  ${fmt.format(Date(item.modified))}")
             }

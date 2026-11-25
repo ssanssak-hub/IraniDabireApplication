@@ -492,6 +492,48 @@
                     android:backgroundTint="?attr/appAccent"/>
             </LinearLayout>
 
+                        <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="6dp">
+
+                <Button
+                    android:id="@+id/btnConverterExportImage"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="@string/script_converter_btn_export_image"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+
+                <Button
+                    android:id="@+id/btnConverterExportPdf"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="@string/script_converter_btn_export_pdf"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+
+                <Button
+                    android:id="@+id/btnConverterExportDocx"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
+                    android:minHeight="0dp"
+                    android:textSize="11sp"
+                    android:text="@string/script_converter_btn_export_docx"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"/>
+            </LinearLayout>
+
             <Button
                 android:id="@+id/btnConverterToFreeDesign"
                 android:layout_width="match_parent"

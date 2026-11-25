@@ -572,6 +572,10 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             exportPdf()
         }
 
+        findViewById<Button>(R.id.btnExportDocx).setOnClickListener {
+            exportDocx()
+        }
+
         // موتور تبدیل صدا به متن: نتیجه در محل مکان‌نما نوشته می‌شود
         findViewById<Button>(R.id.btnListen).setOnClickListener {
             SpeechQuick.listen(this, speechInput) { insertAtCursor(it) }
@@ -793,6 +797,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             register(findViewById(R.id.btnClear), R.drawable.ic_sc_clear, AppLang.t("پاک کردن", "Clear"))
             register(findViewById(R.id.btnTextColor), R.drawable.ic_btn_text_settings, AppLang.t("تنظیمات متن", "Text settings"))
             register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, AppLang.t("ذخیره PDF", "Save PDF"))
+            register(findViewById(R.id.btnExportDocx), R.drawable.ic_btn_docx, AppLang.t("ذخیره DOCX (Word)", "Save DOCX (Word)"))
             register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, AppLang.t("ذخیره عکس", "Save image"))
             register(findViewById(R.id.btnExportQr), R.drawable.ic_btn_qr, AppLang.t("خروجی QR Code", "QR code"))
             // موتور تبدیل صدا به متن و موتور گفتار (کنار چهار دکمهٔ پیش‌فرض)
@@ -820,7 +825,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
         // اگر کاربر در «تنظیمات منو اصلی» نوار میانبرها را تیک زده باشد، ظاهر منو روی متن این دکمه‌ها هم می‌آید
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
         val ids = intArrayOf(
-            R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportImage, R.id.btnApplyMenuLook,
+            R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportDocx, R.id.btnExportImage, R.id.btnApplyMenuLook,
             R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
@@ -918,6 +923,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             "clear" -> confirmClearText()
             "apply_menu_look" -> MainMenuApply.pressApply(this, MenuTarget.TEXT_FRAME)
             "export_pdf" -> exportPdf()
+            "export_docx" -> exportDocx()
             "export_image" -> exportImage()
             "toggle_app_keyboard" -> findViewById<View>(R.id.btnToggleAppKeyboard).performClick()
             "toggle_system_keyboard" -> findViewById<View>(R.id.btnSystemKeyboard).performClick()
@@ -967,6 +973,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             R.id.fontSizeSeekBar,
             R.id.btnExportImage,
             R.id.btnExportPdf,
+            R.id.btnExportDocx,
             R.id.btnExportQr,
             R.id.btnTextColor,
             R.id.btnListen,
@@ -2643,65 +2650,7 @@ R.id.nav_backup ->
         prefKey: String = "export_bg",
         onTransparent: (() -> Unit)? = null,
         onChosen: (ExportBg) -> Unit
-    ) {
-        val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
-        val lastId = prefs.getString(prefKey, null)
-        val last = ExportBg.byId(lastId)
-        val fg = TextColorManager.getColor(this)
-        val d = resources.displayMetrics.density
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
-        }
-        var dialog: androidx.appcompat.app.AlertDialog? = null
-        if (onTransparent != null) {
-            list.addView(TextView(this).apply {
-                text = (if (lastId == "transparent") "✓ " else "") + AppLang.t("شفاف (بدون پس‌زمینه)", "Transparent (no background)")
-                textSize = 14f
-                setTextColor(fg)
-                textDirection = AppLang.textDirection
-                setPadding((4 * d).toInt(), (14 * d).toInt(), (4 * d).toInt(), (14 * d).toInt())
-                setOnClickListener {
-                    prefs.edit().putString(prefKey, "transparent").apply()
-                    dialog?.dismiss()
-                    onTransparent()
-                }
-            })
-        }
-        for (bg in ExportBg.values()) {
-            if (onTransparent != null && bg == ExportBg.WHITE) continue
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
-                setOnClickListener {
-                    prefs.edit().putString(prefKey, bg.id).apply()
-                    dialog?.dismiss()
-                    onChosen(bg)
-                }
-            }
-            val thumb = android.widget.ImageView(this).apply {
-                setImageBitmap(ExportBackgrounds.thumbnail(this@MainActivity, bg, (180 * d).toInt(), (116 * d).toInt()))
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                setBackgroundColor(android.graphics.Color.argb(40, 128, 128, 128))
-                setPadding(1, 1, 1, 1)
-            }
-            row.addView(thumb, LinearLayout.LayoutParams((180 * d).toInt(), (116 * d).toInt()))
-            row.addView(TextView(this).apply {
-                text = (if (bg == last) "✓ " else "") + bg.title
-                textSize = 14f
-                setTextColor(fg)
-                textDirection = AppLang.textDirection
-                setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            list.addView(row)
-        }
-        dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(AppLang.t("پس‌زمینهٔ خروجی", "Output background"))
-            .setView(ScrollView(this).apply { addView(list) })
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .showStyled()
-    }
+    ) = TextExportDialogs.chooseBackground(this, prefKey, onTransparent, onChosen)
 
     private fun exportPdf() = chooseExportBackground { exportPdfWith(it) }
 
@@ -2802,6 +2751,71 @@ R.id.nav_backup ->
             Toast.makeText(
                 this,
                 AppLang.t("خطا در ساخت عکس: ${e.message}", "Error creating image: ${e.message}"),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    /** DOCX: اول نوع خروجی (متن قابل ویرایش / عکس صفحه‌ها) پرسیده می‌شود. */
+    private fun exportDocx() {
+        if (editText.text.toString().isBlank()) {
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        TextExportDialogs.chooseDocxMode(
+            this,
+            onEditable = { exportDocxText() },
+            onPicture = { chooseExportBackground(prefKey = "export_bg_docx") { exportDocxImagesWith(it) } }
+        )
+    }
+
+    private fun exportDocxText() {
+        try {
+            val file = timestampedFile("text_export", "docx")
+            ExportUtils.exportTextToDocx(
+                editText.text.toString(),
+                ExportUtils.fontFamilyOf(this, currentFontFile),
+                currentTextSizeSp,
+                TextColorManager.getColor(this),
+                file
+            )
+            Toast.makeText(
+                this,
+                AppLang.t("فایل DOCX ذخیره شد:\n${file.absolutePath}", "DOCX file saved:\n${file.absolutePath}"),
+                Toast.LENGTH_LONG
+            ).show()
+            sharePdfOrImage(file, DocxWriter.MIME)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                AppLang.t("خطا در ساخت DOCX: ${e.message}", "Error creating DOCX: ${e.message}"),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun exportDocxImagesWith(bg: ExportBg) {
+        try {
+            val file = timestampedFile("text_export", "docx")
+            ExportUtils.exportTextToDocxImages(
+                this,
+                editText.text.toString(),
+                fontTypeface,
+                currentTextSizeSp * resources.displayMetrics.density,
+                TextColorManager.getColor(this),
+                file,
+                bg
+            )
+            Toast.makeText(
+                this,
+                AppLang.t("فایل DOCX ذخیره شد:\n${file.absolutePath}", "DOCX file saved:\n${file.absolutePath}"),
+                Toast.LENGTH_LONG
+            ).show()
+            sharePdfOrImage(file, DocxWriter.MIME)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                AppLang.t("خطا در ساخت DOCX: ${e.message}", "Error creating DOCX: ${e.message}"),
                 Toast.LENGTH_LONG
             ).show()
         }

@@ -36,6 +36,7 @@
     <string name="main_version_text">Version: ...</string>
     <string name="main_btn_export_image">Save image</string>
     <string name="main_btn_export_pdf">Save PDF</string>
+    <string name="main_btn_export_docx">Save DOCX</string>
     <string name="main_btn_text_color">Text settings</string>
     <string name="main_btn_apply_menu_look">Menu look</string>
     <string name="main_btn_clear">Clear</string>
@@ -70,6 +71,9 @@
     <string name="script_converter_btn_converter_share">Share text</string>
     <string name="script_converter_btn_converter_insert">Insert into main editor</string>
     <string name="script_converter_btn_converter_to_free_design">Insert into Free Design</string>
+    <string name="script_converter_btn_export_image">Save image</string>
+    <string name="script_converter_btn_export_pdf">Save PDF</string>
+    <string name="script_converter_btn_export_docx">Save DOCX</string>
     <string name="script_converter_btn_filter_source">Source text filter</string>
     <string name="script_converter_btn_common_words">Common and famous words</string>
     <string name="script_converter_btn_name_card">Create name card</string>

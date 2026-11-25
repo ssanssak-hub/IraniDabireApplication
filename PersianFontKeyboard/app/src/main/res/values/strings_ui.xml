@@ -36,6 +36,7 @@
     <string name="main_version_text">نسخه: ...</string>
     <string name="main_btn_export_image">ذخیره عکس</string>
     <string name="main_btn_export_pdf">ذخیره PDF</string>
+    <string name="main_btn_export_docx">ذخیره DOCX</string>
     <string name="main_btn_text_color">تنظیمات متن</string>
     <string name="main_btn_apply_menu_look">ظاهر منو</string>
     <string name="main_btn_clear">پاک کردن</string>
@@ -70,6 +71,9 @@
     <string name="script_converter_btn_converter_share">اشتراک متن</string>
     <string name="script_converter_btn_converter_insert">درج در ویرایشگر اصلی</string>
     <string name="script_converter_btn_converter_to_free_design">درج در طراحی آزاد</string>
+    <string name="script_converter_btn_export_image">ذخیره عکس</string>
+    <string name="script_converter_btn_export_pdf">ذخیره PDF</string>
+    <string name="script_converter_btn_export_docx">ذخیره DOCX</string>
     <string name="script_converter_btn_filter_source">فیلتر متن اولیه</string>
     <string name="script_converter_btn_common_words">واژگان کاربردی و معروف</string>
     <string name="script_converter_btn_name_card">ساخت کارت اسم</string>
