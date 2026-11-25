@@ -127,7 +127,9 @@ data class WordEntity(
     val collabLockRole: String = "",
     /** فقط واژه‌های دیکشنری مشارکتی: نام افزاینده و آخرین ویرایشگر (برای نمایش). */
     val collabAuthorName: String = "",
-    val collabEditorName: String = ""
+    val collabEditorName: String = "",
+    /** فقط واژه‌های مشارکتی: نسخهٔ صدای آنلاین (audioRev سند). خالی = صدای آنلاین ندارد. */
+    val collabAudioRev: String = ""
 ) {
     /** اگر این واژه کش یک واژهٔ آنلاین است، شناسهٔ سند Firestore را می‌دهد. */
     fun remoteDocId(): String? =
@@ -136,7 +138,7 @@ data class WordEntity(
     /** نسخهٔ بدون اثر مشارکتی؛ برای کپی واژه از دیکشنری مشارکتی به دیکشنری شخصی. */
     fun withoutCollab(): WordEntity = copy(
         collabLocked = false, collabLockedBy = "", collabLockRole = "",
-        collabAuthorName = "", collabEditorName = ""
+        collabAuthorName = "", collabEditorName = "", collabAudioRev = ""
     )
 
     companion object {
@@ -445,9 +447,15 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
     }
 }
 
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE words ADD COLUMN collabAudioRev TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
     entities = [DictionaryEntity::class, WordEntity::class, FavoriteEntity::class, DownloadHistoryEntity::class, HandwritingEntity::class, QuickWordEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -467,7 +475,7 @@ abstract class DictionaryDatabase : RoomDatabase() {
                     context.applicationContext,
                     DictionaryDatabase::class.java,
                     "dabirelrani_dictionary.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     // جدول جستجوی متن کامل (FTS4). tokenizer=simple همهٔ نویسه‌های غیر ASCII را جزو واژه می‌گیرد،
                     // پس خط میخی، پهلوی کتابی (ناحیهٔ PUA) و فارسی درست ایندکس می‌شوند.
                     .addCallback(object : RoomDatabase.Callback() {

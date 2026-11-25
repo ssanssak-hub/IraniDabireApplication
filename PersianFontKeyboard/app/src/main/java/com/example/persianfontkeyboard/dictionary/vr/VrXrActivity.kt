@@ -48,6 +48,7 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
         audio = VrAudio().also {
             it.stepsEnabled = VrPrefs.sfx(this)
             it.ambienceEnabled = VrPrefs.sfx(this)
+            it.breathEnabled = VrPrefs.breath(this)
             it.volume = VrPrefs.sfxVolume(this) / 100f
         }
         renderer.setAudio(audio)

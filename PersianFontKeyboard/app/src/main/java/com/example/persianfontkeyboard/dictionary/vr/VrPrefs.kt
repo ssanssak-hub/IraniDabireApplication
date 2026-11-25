@@ -33,6 +33,11 @@ object VrPrefs {
     private const val K_SFX = "vr_sfx"
     private const val K_BOB = "vr_head_bob"
     private const val K_SFX_VOL = "vr_sfx_volume"
+    private const val K_BREATH = "vr_breath"
+    private const val K_MAP_X = "vr_map_x"
+    private const val K_MAP_Y = "vr_map_y"
+    private const val K_MAP_SIZE = "vr_map_size"
+    private const val K_MAP_HINT = "vr_map_hint_seen"
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -120,6 +125,24 @@ object VrPrefs {
     /** بلندی صدای قدم‌ها و محیط: ۰ تا ۱۰۰ (پیش‌فرض ۸۰). */
     fun sfxVolume(c: Context): Int = p(c).getInt(K_SFX_VOL, 80).coerceIn(0, 100)
     fun setSfxVolume(c: Context, v: Int) { p(c).edit().putInt(K_SFX_VOL, v.coerceIn(0, 100)).apply() }
+
+    /** صدای نفس (آرام هنگام ایستادن، نفس‌نفس هنگام راه رفتن). */
+    fun breath(c: Context): Boolean = p(c).getBoolean(K_BREATH, true)
+    fun setBreath(c: Context, on: Boolean) { p(c).edit().putBoolean(K_BREATH, on).apply() }
+
+    /** جای دلخواه نقشهٔ کوچک: کسر ۰..۱ از فضای خالی؛ [VrMapLayout.NO_POS] = پیش‌فرض (وسطِ بالا). */
+    fun mapX(c: Context): Float = p(c).getFloat(K_MAP_X, VrMapLayout.NO_POS)
+    fun mapY(c: Context): Float = p(c).getFloat(K_MAP_Y, VrMapLayout.NO_POS)
+    fun setMapPos(c: Context, x: Float, y: Float) { p(c).edit().putFloat(K_MAP_X, x).putFloat(K_MAP_Y, y).apply() }
+    fun resetMapPos(c: Context) { p(c).edit().remove(K_MAP_X).remove(K_MAP_Y).apply() }
+
+    /** اندازهٔ نقشهٔ کوچک: ۰ کوچک، ۱ متوسط، ۲ بزرگ. */
+    fun mapSize(c: Context): Int = p(c).getInt(K_MAP_SIZE, 0).coerceIn(0, 2)
+    fun setMapSize(c: Context, v: Int) { p(c).edit().putInt(K_MAP_SIZE, v.coerceIn(0, 2)).apply() }
+
+    /** راهنمای یک‌بارهٔ «نقشه را نگه دارید و بکشید». */
+    fun mapHintSeen(c: Context): Boolean = p(c).getBoolean(K_MAP_HINT, false)
+    fun setMapHintSeen(c: Context) { p(c).edit().putBoolean(K_MAP_HINT, true).apply() }
 
     /** بهترین امتیاز بازی «لوح درست را پیدا کن». */
     fun bestScore(c: Context): Int = p(c).getInt(K_BEST, 0)

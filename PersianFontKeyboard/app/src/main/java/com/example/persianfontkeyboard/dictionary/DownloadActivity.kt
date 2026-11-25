@@ -402,6 +402,9 @@ class DownloadActivity : BaseDictActivity() {
                 }
                 infos[d.id]?.text = AppLang.t("در حال نصب واژه‌ها…", "Installing the words…")
                 repo.installCollab(meta, words)
+                CollabAudio.pull(this@DownloadActivity, repo, meta.id, CollabRegistry.localId(d.id)) { i, t ->
+                    infos[d.id]?.text = AppLang.t("دریافت صدا ${minOf(i + 1, t)} از $t…", "Receiving audio ${minOf(i + 1, t)} of $t…")
+                }
                 repo.recordDownload(d, words.size, if (wasInstalled) "update" else "install")
                 words.size
             }

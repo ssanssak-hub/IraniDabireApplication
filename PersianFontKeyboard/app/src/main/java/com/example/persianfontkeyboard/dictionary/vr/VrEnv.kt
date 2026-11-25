@@ -14,13 +14,14 @@ enum class VrWeather(val key: String, val titleFa: String, val titleEn: String) 
     CLEAR("clear", "صاف", "Clear"),
     RAIN("rain", "باران", "Rain"),
     STORM("storm", "طوفان و رعد", "Storm"),
+    THUNDER("thunder", "رعد و برق", "Thunder & lightning"),
     SNOW("snow", "برف", "Snow"),
     FOG("fog", "مه", "Fog"),
     WIND("wind", "بادی", "Windy"),
     SANDSTORM("sandstorm", "طوفان شن", "Sandstorm");
 
     /** آب‌وهوایی که بادش را در تصویر و صدا نشان می‌دهیم. */
-    val windy: Boolean get() = this == WIND || this == SANDSTORM || this == STORM
+    val windy: Boolean get() = this == WIND || this == SANDSTORM || this == STORM || this == THUNDER
 
     val title: String get() = AppLang.t(titleFa, titleEn)
 
@@ -45,6 +46,9 @@ class VrEnvState {
     /** ۰ = روز روشن، ۱ = نیمه‌شب. */
     var night = 0f
     var flash = 0f
+    /** رعد و برق: شناسهٔ برق جاری (برای شکل صاعقه؛ −۱ = برقی نیست) و قدرتش (۰٫۳۵ دور .. ۱ نزدیک). */
+    var strikeSeed = -1
+    var strikeStrength = 0f
     /** شدت تندباد در این لحظه: ۰..۱ (برای شعله‌ها، ذره‌ها و صدا). */
     var gust = 0f
 }
@@ -85,6 +89,56 @@ object VrEnvMath {
         }
     }
 
+    // ───────── رعد و برق (آب‌وهوای «رعد و برق»): برق‌های تصادفی، تکی یا دوتایی/سه‌تایی ─────────
+
+    /** طول هر بازه: در هر بازه شاید یک برق (با چند فلاش) بزند. */
+    private const val STRIKE_SLOT = 4.5f
+    private const val FLASH_LEN = 0.11f
+
+    private fun slotOf(t: Float): Int = kotlin.math.floor(t / STRIKE_SLOT).toInt()
+
+    /** زمان اولین فلاش برق این بازه، یا −۱ اگر در این بازه برقی نیست. [density] تراکم (۱ = معمولی). */
+    fun strikeStart(slot: Int, density: Float): Float {
+        val p = (0.6f * density).coerceIn(0.05f, 0.95f)
+        return if (VrParticles.hash(slot, 31) < p) slot * STRIKE_SLOT + 0.2f + 3.2f * VrParticles.hash(slot, 32) else -1f
+    }
+
+    /** قدرت برق: ۰٫۳۵ (دور) .. ۱ (نزدیک). */
+    fun strikeStrength(slot: Int): Float = 0.35f + 0.65f * VrParticles.hash(slot, 33)
+
+    private fun strikeFlashes(slot: Int): Int = 1 + (VrParticles.hash(slot, 34) * 3f).toInt().coerceAtMost(2)
+
+    /** درخشش برق در لحظهٔ [t]: ۰..۱. */
+    fun strikeFlash(t: Float, density: Float = 1f): Float {
+        var best = 0f
+        val s = slotOf(t)
+        for (k in s - 1..s) {
+            val st = strikeStart(k, density)
+            if (st < 0f) continue
+            val strength = strikeStrength(k)
+            var tt = st
+            for (j in 0 until strikeFlashes(k)) {
+                val dt = t - tt
+                if (dt in 0f..FLASH_LEN) {
+                    val v = (1f - dt / FLASH_LEN) * (if (j == 0) 1f else 0.75f) * (0.6f + 0.4f * strength)
+                    if (v > best) best = v
+                }
+                tt += FLASH_LEN + 0.14f * VrParticles.hash(k, 40 + j)
+            }
+        }
+        return best
+    }
+
+    /** برقی که تا ۱٫۲ ثانیه پیش شروع شده: شناسهٔ بازه یا −۱. */
+    fun activeStrike(t: Float, density: Float = 1f): Int {
+        val s = slotOf(t)
+        for (k in s downTo s - 1) {
+            val st = strikeStart(k, density)
+            if (st >= 0f && t >= st && t - st < 1.2f) return k
+        }
+        return -1
+    }
+
     fun compute(theme: VrTheme, weather: VrWeather, phase: Float, t: Float, out: VrEnvState) {
         val d = dayK(phase)
         val dusk = duskK(phase)
@@ -99,12 +153,20 @@ object VrEnvMath {
             VrWeather.CLEAR -> 1f
             VrWeather.RAIN -> 0.8f
             VrWeather.STORM -> 0.62f
+            VrWeather.THUNDER -> 0.55f
             VrWeather.SNOW -> 1.05f
             VrWeather.FOG -> 0.9f
             VrWeather.WIND -> 0.95f
             VrWeather.SANDSTORM -> 0.6f
         }
-        val flash = if (weather == VrWeather.STORM) lightning(t) else 0f
+        val flash = when (weather) {
+            VrWeather.STORM -> lightning(t)
+            VrWeather.THUNDER -> strikeFlash(t, 1.3f)
+            else -> 0f
+        }
+        val strike = if (weather == VrWeather.THUNDER) activeStrike(t, 1.3f) else -1
+        out.strikeSeed = strike
+        out.strikeStrength = if (strike >= 0) strikeStrength(strike) else 0f
         val fogDayScale = 1f + s * ((0.2f + 0.8f * d) - 1f)
         val fogMix = if (weather == VrWeather.FOG) 0.55f else 0f
         val sandMix = if (weather == VrWeather.SANDSTORM) 0.6f else 0f
@@ -125,7 +187,7 @@ object VrEnvMath {
             var v = nightTint[i] * (1f - d) + d
             v += (duskTint[i] - v) * dusk * 0.55f
             v *= wDim
-            if (weather == VrWeather.STORM) v = v * 0.6f + 0.45f * 0.4f
+            if (weather == VrWeather.STORM || weather == VrWeather.THUNDER) v = v * 0.6f + 0.45f * 0.4f
             if (weather == VrWeather.SANDSTORM) v = v * 0.5f + sand[i] * 0.5f * (0.4f + 0.6f * d)
             out.sky[i] = (v + flash).coerceIn(0f, 1.5f)
         }
@@ -142,6 +204,7 @@ object VrEnvMath {
             VrWeather.WIND -> 0.35f + 0.65f * g
             VrWeather.SANDSTORM -> 0.5f + 0.5f * g
             VrWeather.STORM -> 0.25f + 0.55f * g
+            VrWeather.THUNDER -> 0.2f + 0.45f * g
             else -> 0f
         }
     }

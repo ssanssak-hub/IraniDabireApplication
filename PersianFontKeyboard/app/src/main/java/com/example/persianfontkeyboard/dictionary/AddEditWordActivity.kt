@@ -1161,6 +1161,24 @@ class AddEditWordActivity : BaseDictActivity() {
         }
     }
 
+    /** پرسش «ذخیره بدون صدای آنلاین؟»؛ true یعنی ادامه بده. */
+    private suspend fun askSaveWithoutOnlineAudio(reason: String): Boolean =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            val dlg = AlertDialog.Builder(this)
+                .setTitle(AppLang.t("صدا در دیکشنری مشارکتی ارسال نشد", "The audio wasn't sent to the collaborative dictionary"))
+                .setMessage(
+                    reason + "\n\n" + AppLang.t(
+                        "واژه بدون صدای آنلاین ذخیره شود؟ صدای ضبط‌شده فقط روی همین گوشی می‌ماند و دیگران آن را نمی‌شنوند.",
+                        "Save the word without the online audio? The recorded audio stays only on this phone and others won't hear it."
+                    )
+                )
+                .setPositiveButton(AppLang.t("ذخیره بدون صدای آنلاین", "Save without online audio")) { _, _ -> if (cont.isActive) cont.resumeWith(Result.success(true)) }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel")) { _, _ -> if (cont.isActive) cont.resumeWith(Result.success(false)) }
+                .setOnCancelListener { if (cont.isActive) cont.resumeWith(Result.success(false)) }
+                .showStyled()
+            cont.invokeOnCancellation { try { dlg.dismiss() } catch (_: Exception) { } }
+        }
+
     private suspend fun commit(input: WordEntity, langId: String) {
         var word = input
         // دیکشنری مشارکتی: اول روی سرور (با بررسی دسترسی و قفل) ذخیره می‌شود؛ اگر نشد، چیزی محلی نوشته نمی‌شود و فرم باز می‌ماند.
@@ -1169,46 +1187,50 @@ class AddEditWordActivity : BaseDictActivity() {
             val lockVisible = lockCheck.visibility == android.view.View.VISIBLE
             val wantLock = lockVisible && lockCheck.isChecked
             val isNew = editing == null
-            // صدا: ضبط/انتخاب تازه در Storage می‌رود و لینکش در audioUrl واژه می‌نشیند تا همهٔ کاربران بشنوند
-            val oldUrl = editing?.audioUrl.orEmpty()
-            var sendWord = input
-            var uploadedUrl = ""
+            // صدا: ضبط/انتخاب تازه (کوتاه، زیر ~۱۸۰ کیلوبایت) داخل خود Firestore ذخیره می‌شود تا همه بشنوند.
+            // اگر صدا نشد، می‌پرسیم واژه بدون صدای آنلاین ذخیره شود یا نه (صدا فقط روی همین گوشی می‌ماند).
+            var payload: CollabRemote.AudioPayload? = null
+            var removeRemoteAudio = false
+            var audioLocalOnly = false
             val pendingVoice = newVoiceFile
             if (pendingVoice != null && pendingVoice.exists()) {
-                val up = runSafely { CollabRemote.uploadAudio(collabDict.remoteId, input.id, pendingVoice) }
-                val url = up.getOrNull()
-                if (url == null) {
-                    toast(AppLang.t(
-                        "صدا ارسال نشد: ${CollabRemote.errorText(up.exceptionOrNull() ?: IllegalStateException())}",
-                        "The audio wasn't sent: ${CollabRemote.errorText(up.exceptionOrNull() ?: IllegalStateException())}"
-                    ))
-                    return
+                val p = runSafely { CollabRemote.audioPayload(pendingVoice) }
+                payload = p.getOrNull()
+                if (payload == null) {
+                    val why = CollabRemote.errorText(p.exceptionOrNull() ?: IllegalStateException())
+                    if (!askSaveWithoutOnlineAudio(why)) return
+                    audioLocalOnly = true
                 }
-                uploadedUrl = url
-                sendWord = input.copy(audioUrl = url)
-            } else if (removeVoice && CollabRemote.isOwnAudioUrl(oldUrl)) {
-                sendWord = input.copy(audioUrl = "")
+            } else if (removeVoice && editing?.collabAudioRev.orEmpty().isNotBlank()) {
+                removeRemoteAudio = true
             }
-            val saved = runSafely {
-                CollabRemote.saveWord(collabDict.remoteId, collabDict.id, sendWord, lockOnCreate = wantLock && isNew)
+            var saved = runSafely {
+                CollabRemote.saveWord(collabDict.remoteId, collabDict.id, input, lockOnCreate = wantLock && isNew, audio = payload, removeAudio = removeRemoteAudio)
+            }
+            if (saved.isFailure && payload != null) {
+                // شاید به‌خاطر صدا بوده؛ فرصت ذخیره بدون صدای آنلاین
+                val why = CollabRemote.errorText(saved.exceptionOrNull() ?: IllegalStateException())
+                if (!askSaveWithoutOnlineAudio(why)) return
+                audioLocalOnly = true
+                saved = runSafely {
+                    CollabRemote.saveWord(collabDict.remoteId, collabDict.id, input, lockOnCreate = wantLock && isNew)
+                }
             }
             val remote = saved.getOrNull()
             if (remote == null) {
-                if (uploadedUrl.isNotBlank()) CollabRemote.deleteAudio(uploadedUrl)
                 toast(AppLang.t(
                     "در دیکشنری مشارکتی ذخیره نشد: ${CollabRemote.errorText(saved.exceptionOrNull() ?: IllegalStateException())}",
                     "Not saved in the collaborative dictionary: ${CollabRemote.errorText(saved.exceptionOrNull() ?: IllegalStateException())}"
                 ))
                 return
             }
-            // صدای قبلیِ جایگزین‌شده یا حذف‌شده از Storage پاک می‌شود
-            if (oldUrl.isNotBlank() && oldUrl != remote.audioUrl) CollabRemote.deleteAudio(oldUrl)
-            word = remote.copy(audioPath = input.audioPath)
+            // صدای ذخیره‌نشدهٔ آنلاین فقط محلی است؛ شناسهٔ نسخه خالی می‌شود تا همگام‌سازی بعدی آن را با صدای آنلاین اشتباه نگیرد
+            word = remote.copy(audioPath = input.audioPath, collabAudioRev = if (audioLocalOnly) "" else remote.collabAudioRev)
             // ویرایش واژهٔ موجود: اگر سازنده/ادمین اصلی وضعیت قفل را عوض کرده باشد
             if (!isNew && lockVisible && lockCheck.isEnabled && remote.collabLocked != wantLock) {
                 val l = runSafely { CollabRemote.setLock(collabDict.remoteId, collabDict.id, remote.id, wantLock) }
                 val locked = l.getOrNull()
-                if (locked != null) word = locked.copy(audioPath = input.audioPath)
+                if (locked != null) word = locked.copy(audioPath = input.audioPath, collabAudioRev = if (audioLocalOnly) "" else locked.collabAudioRev)
                 else toast(AppLang.t("واژه ذخیره شد، اما قفل تغییر نکرد: ${CollabRemote.errorText(l.exceptionOrNull() ?: IllegalStateException())}", "The word was saved, but the lock wasn't changed: ${CollabRemote.errorText(l.exceptionOrNull() ?: IllegalStateException())}"))
             }
         }

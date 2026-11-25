@@ -118,6 +118,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         audio = VrAudio().also {
             it.stepsEnabled = VrPrefs.sfx(this)
             it.ambienceEnabled = VrPrefs.sfx(this)
+            it.breathEnabled = VrPrefs.breath(this)
             it.volume = VrPrefs.sfxVolume(this) / 100f
         }
         renderer.setAudio(audio)
@@ -165,6 +166,10 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
         applyMode(first = true)
         content.load()
+        if (!VrPrefs.mapHintSeen(this) && VrPrefs.minimap(this)) {
+            VrPrefs.setMapHintSeen(this)
+            Toast.makeText(this, AppLang.t("نکته: نقشه را نگه دارید و به جای دلخواه بکشید؛ همان‌جا ثابت می‌ماند.", "Tip: hold the map and drag it anywhere; it stays where you leave it."), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -278,8 +283,26 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             AppLang.t("صدای قدم و محیط: ", "Footsteps & ambience: ") + if (VrPrefs.sfx(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
         }) { toggleSfx() }
         addRow(col, {
+            AppLang.t("صدای نفس: ", "Breathing sound: ") + if (VrPrefs.breath(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) {
+            val on = !VrPrefs.breath(this)
+            VrPrefs.setBreath(this, on)
+            audio.breathEnabled = on
+        }
+        addRow(col, {
             AppLang.t("نقشه: ", "Map: ") + if (VrPrefs.minimap(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
         }) { toggleMap() }
+        addRow(col, {
+            AppLang.t("اندازهٔ نقشه: ", "Map size: ") + when (VrPrefs.mapSize(this)) {
+                0 -> AppLang.t("کوچک", "small")
+                1 -> AppLang.t("متوسط", "medium")
+                else -> AppLang.t("بزرگ", "large")
+            }
+        }) { miniMap.setSizeIndex(VrMapLayout.nextSize(VrPrefs.mapSize(this))) }
+        addRow(col, { AppLang.t("↺ بازگرداندن نقشه به جای اول", "↺ Put the map back in its place") }) {
+            miniMap.resetPosition()
+            Toast.makeText(this, AppLang.t("نقشه به وسطِ بالا برگشت. برای جابه‌جایی، نقشه را نگه دارید و بکشید.", "The map is back at the top center. To move it, hold it and drag."), Toast.LENGTH_SHORT).show()
+        }
         return col
     }
 

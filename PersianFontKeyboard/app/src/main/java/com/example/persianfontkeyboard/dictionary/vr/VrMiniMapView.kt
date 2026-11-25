@@ -6,13 +6,20 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.MotionEvent
 import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * نقشهٔ کوچک و ثابت بالای صفحه (نمایش عادی). بالای نقشه = انتهای تالار (لوح بزرگ)، پایین = ورودی.
+ * نقشهٔ کوچک روی صفحه (نمایش عادی). جایش ثابت نیست: انگشت را روی نقشه نگه دارید (لرزش کوتاه) و به جای دلخواه بکشید؛
+ * با رها کردن، همان‌جا «ثابت» می‌شود و در دفعهٔ بعد هم همان‌جا می‌ماند. اندازه‌اش هم از ⚙ عوض می‌شود.
+ * اگر هنوز جایی انتخاب نشده، وسطِ بالای صفحه است.
+ *
+ * نقشهٔ کوچک (نمایش عادی). بالای نقشه = انتهای تالار (لوح بزرگ)، پایین = ورودی.
  * لوح‌ها خط‌های کوچک کنار دیوارند (طلایی؛ دیده‌شده = سبز؛ لوح انتخاب‌شده = سفید؛ لوحِ راهنمای بازی = سبزِ چشمک‌زن)
  * و شما یک پیکان فیروزه‌ای هستید که رو به جهت نگاهتان می‌چرخد. نقشه از خود رندرر می‌خواند و خودش را تازه می‌کند.
  */
@@ -32,8 +39,98 @@ class VrMiniMapView(ctx: Context, private val renderer: VrHallRenderer) : View(c
 
     private val rect = RectF()
 
+    // جای انتخاب‌شده (کسر ۰..۱ از فضای خالی)؛ NO_POS = پیش‌فرض (وسطِ بالا)
+    private var fx = VrPrefs.mapX(ctx)
+    private var fy = VrPrefs.mapY(ctx)
+    private var sizeScale = VrMapLayout.scaleFor(VrPrefs.mapSize(ctx))
+
+    private var dragging = false
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startTx = 0f
+    private var startTy = 0f
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private val startDrag = Runnable {
+        dragging = true
+        parent?.requestDisallowInterceptTouchEvent(true)
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        invalidate()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension((74f * d).toInt(), (128f * d).toInt())
+        setMeasuredDimension((74f * d * sizeScale).toInt(), (128f * d * sizeScale).toInt())
+    }
+
+    /** اندازهٔ نقشه را عوض می‌کند (۰ کوچک، ۱ متوسط، ۲ بزرگ) و ذخیره می‌کند. */
+    fun setSizeIndex(i: Int) {
+        sizeScale = VrMapLayout.scaleFor(i)
+        VrPrefs.setMapSize(context, i)
+        requestLayout()
+    }
+
+    /** نقشه را به جای پیش‌فرض (وسطِ بالای صفحه) برمی‌گرداند. */
+    fun resetPosition() {
+        fx = VrMapLayout.NO_POS
+        fy = VrMapLayout.NO_POS
+        VrPrefs.resetMapPos(context)
+        applyPosition()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        applyPosition()
+    }
+
+    /** جای دلخواه را با جابه‌جایی نسبت به جای چیدمانِ پیش‌فرض اعمال می‌کند. */
+    private fun applyPosition() {
+        val pv = parent as? View
+        if (pv == null || pv.width <= 0 || !VrMapLayout.isSet(fx) || !VrMapLayout.isSet(fy)) {
+            translationX = 0f
+            translationY = 0f
+            return
+        }
+        translationX = (VrMapLayout.toPx(fx, pv.width, width) - left).toFloat()
+        translationY = (VrMapLayout.toPx(fy, pv.height, height) - top).toFloat()
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = e.rawX; downRawY = e.rawY
+                startTx = translationX; startTy = translationY
+                postDelayed(startDrag, ViewConfiguration.getLongPressTimeout().toLong())
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging) {
+                    if (Math.hypot((e.rawX - downRawX).toDouble(), (e.rawY - downRawY).toDouble()) > slop) removeCallbacks(startDrag)
+                    return true
+                }
+                val pv = parent as? View ?: return true
+                // درون صفحه بماند
+                val minTx = -left.toFloat(); val maxTx = (pv.width - width - left).toFloat()
+                val minTy = -top.toFloat(); val maxTy = (pv.height - height - top).toFloat()
+                translationX = (startTx + e.rawX - downRawX).coerceIn(minOf(minTx, maxTx), maxOf(minTx, maxTx))
+                translationY = (startTy + e.rawY - downRawY).coerceIn(minOf(minTy, maxTy), maxOf(minTy, maxTy))
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(startDrag)
+                if (dragging) {
+                    dragging = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    val pv = parent as? View
+                    if (pv != null && pv.width > 0) {
+                        fx = VrMapLayout.toFraction(left + translationX, pv.width, width)
+                        fy = VrMapLayout.toFraction(top + translationY, pv.height, height)
+                        VrPrefs.setMapPos(context, fx, fy)
+                    }
+                    invalidate()
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(e)
     }
 
     override fun onAttachedToWindow() {
@@ -52,6 +149,7 @@ class VrMiniMapView(ctx: Context, private val renderer: VrHallRenderer) : View(c
 
         rect.set(0f, 0f, w, h)
         canvas.drawRoundRect(rect, 10f * d, 10f * d, bg)
+        if (dragging) edge.color = 0xFF4DE6FF.toInt() else edge.color = 0xB0FFD98A.toInt()
         canvas.drawRoundRect(rect, 10f * d, 10f * d, edge)
 
         // فرش وسط تالار

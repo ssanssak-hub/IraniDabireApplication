@@ -522,12 +522,13 @@ class DictionaryRepository private constructor(private val app: Context) {
         dictDao.upsert(d)
         val oldWords = wordDao.allIn(id)
         val oldById = oldWords.associateBy { it.id }
-        // نسخهٔ صوتی محلی فقط وقتی نگه داشته می‌شود که هنوز معتبر باشد:
-        //  ▪ سرور صدایی ندارد (ضبط محلیِ خودِ کاربر)، یا ▪ لینک صدا عوض نشده (نسخهٔ ذخیره‌شدهٔ همان صدا).
-        // اگر کسی صدا را عوض کرده، فایل قدیمی کنار گذاشته می‌شود تا صدای تازه پخش شود.
+        // فایل صوتی محلی فقط وقتی نگه داشته می‌شود که هنوز معتبر باشد:
+        //  ▪ سرور صدای آنلاین ندارد و فایل محلی هم از صدای آنلاین نیست (ضبط محلیِ خودِ کاربر)، یا
+        //  ▪ نسخهٔ صدای آنلاین (audioRev) همان است که این فایل از آن گرفته شده.
+        // اگر کسی صدا را عوض یا حذف کرده، فایل قدیمی کنار گذاشته می‌شود و صدای تازه در مرحلهٔ دریافت صدا می‌آید.
         val fresh = words.map { w ->
             val o = oldById[w.id]
-            val keep = o != null && o.audioPath.isNotBlank() && (w.audioUrl.isBlank() || w.audioUrl == o.audioUrl)
+            val keep = o != null && o.audioPath.isNotBlank() && o.collabAudioRev == w.collabAudioRev
             if (o != null && o.audioPath.isNotBlank() && !keep) AudioStore.delete(app, o.audioPath)
             w.copy(dictionaryId = id, audioPath = if (keep) o!!.audioPath else "")
         }

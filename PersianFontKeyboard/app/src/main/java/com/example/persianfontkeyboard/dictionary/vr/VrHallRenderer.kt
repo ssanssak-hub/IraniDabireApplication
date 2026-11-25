@@ -241,6 +241,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var stepZ = 0f
     private var stepInit = false
     private var prevFlash = 0f
+    private var lastThunderT = -100f
     private var builtStands = true
 
     @Volatile private var headBob = true
@@ -348,9 +349,20 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         VrEnvMath.compute(th, weather, dayPhase(), t, env)
         val a = audio
         if (a != null) {
-            a.setEnvironment(weather, if (th.ceiling == VrCeiling.SKY) 1f else 0.45f)
-            // رعد دقیقاً در لحظهٔ شروع برق (هم‌زمانی تصویر و صدا)
-            if (weather == VrWeather.STORM && env.flash > 0.6f && prevFlash <= 0.6f) a.thunder()
+            a.setEnvironment(weather, if (th.ceiling == VrCeiling.SKY) 1f else 0.45f, env.night)
+            // رعد دقیقاً در لحظهٔ شروع برق (هم‌زمانی تصویر و صدا). «رعد و برق»: قدرت برق فاصله و بلندی رعد را تعیین می‌کند
+            // و فلاش‌های بعدیِ همان برق رعد تازه نمی‌سازند.
+            if (env.flash > 0.6f && prevFlash <= 0.6f) {
+                val nowS = t
+                when (weather) {
+                    VrWeather.STORM -> a.thunder()
+                    VrWeather.THUNDER -> if (nowS - lastThunderT > 1.3f || nowS < lastThunderT) {
+                        lastThunderT = nowS
+                        a.thunder(env.strikeStrength.coerceAtLeast(0.35f))
+                    }
+                    else -> {}
+                }
+            }
         }
         prevFlash = env.flash
     }
@@ -358,12 +370,15 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     /** قدم‌ها را از روی جابه‌جایی واقعی بیننده می‌شمارد و برای هر قدم صدای متناسب با کف و آب‌وهوا را می‌دهد. */
     private fun trackSteps(x: Float, z: Float, dt: Float, stride: Float) {
         audio?.setListener(x, z, hudFx, hudFz)
-        if (!stepInit) { stepInit = true; stepX = x; stepZ = z; return }
+        if (!stepInit) { stepInit = true; stepX = x; stepZ = z; audio?.setMoving(false); return }
         val dx = x - stepX; val dz = z - stepZ
         stepX = x; stepZ = z
         val d = sqrt(dx * dx + dz * dz)
-        if (d > VrStepMath.MAX_JUMP) { stepTracker.reset(); return }
-        if (dt <= 0f || d / dt < VrStepMath.MIN_SPEED) return
+        if (d > VrStepMath.MAX_JUMP) { stepTracker.reset(); audio?.setMoving(false); return }
+        // نفس‌نفس فقط وقتی واقعاً راه می‌رویم؛ ایستاده = نفس آرام
+        val walking = dt > 0f && d / dt >= VrStepMath.MIN_SPEED
+        audio?.setMoving(walking)
+        if (!walking) return
         if (stepTracker.advance(d, stride) > 0) {
             bobAge = 0f
             audio?.step(VrStepMath.onCarpet(x, z))
@@ -1535,6 +1550,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             drawParticleSet(VrParticleKind.STAR, 50, 0xDCE8FF, ((env.night - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.9f, t)
         }
         drawWeather(t, th)
+        drawLightningBolt(th)
         drawSunShafts(t, th)
         drawHud(t)
 
@@ -1640,12 +1656,56 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
 
+    /**
+     * صاعقهٔ «رعد و برق»: خطی شکسته از آسمان بالای تالار (فقط تم‌های با آسمان باز)، با هالهٔ آبی‌سفید.
+     * شکلش از شناسهٔ برق می‌آید، پس هر برق شکل خودش را دارد و دوتایی‌ها یک مسیر را تکرار می‌کنند.
+     */
+    private fun drawLightningBolt(th: VrTheme) {
+        if (weather != VrWeather.THUNDER || th.ceiling != VrCeiling.SKY || dotTex == 0) return
+        val flash = env.flash
+        val seed = env.strikeSeed
+        if (flash < 0.03f || seed < 0) return
+        val top = VrHallLayout.HEIGHT - 0.08f
+        val len = 3.4f
+        val z = (VrParticles.hash(seed, 51) * 2f - 1f) * 10f
+        var px = (VrParticles.hash(seed, 50) * 2f - 1f) * 6.2f
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        bindTexture(dotTex)
+        val rx = view[0]; val ry = view[4]; val rz = view[8]
+        val ux = view[1]; val uy = view[5]; val uz = view[9]
+        val n = 26
+        for (i in 0 until n) {
+            val k = i / (n - 1).toFloat()
+            val y = top - k * len
+            px += (VrParticles.hash(seed, 60 + i) - 0.5f) * 0.55f
+            val core = 0.11f * (1f - 0.5f * k)
+            val g = core * 5f
+            setLook(0.7f, 0.8f, 1f, flash * 0.35f, 0f, true)
+            setModel(rx * g, ry * g, rz * g, ux * g, uy * g, uz * g, 0f, 0f, 1f, px, y, z)
+            drawUnitQuad()
+            setLook(1f, 1f, 1f, flash, 0f, true)
+            setModel(rx * core, ry * core, rz * core, ux * core, uy * core, uz * core, 0f, 0f, 1f, px, y, z)
+            drawUnitQuad()
+            // شاخهٔ کوچک کنار صاعقه
+            if (i % 7 == 3) {
+                val dir = if (VrParticles.hash(seed, 90 + i) > 0.5f) 1f else -1f
+                for (j in 1..4) {
+                    val c2 = core * 0.6f
+                    setLook(0.9f, 0.95f, 1f, flash * 0.7f, 0f, true)
+                    setModel(rx * c2, ry * c2, rz * c2, ux * c2, uy * c2, uz * c2, 0f, 0f, 1f, px + dir * j * 0.22f, y - j * 0.2f, z)
+                    drawUnitQuad()
+                }
+            }
+        }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    }
+
     /** باران/برف (فقط زیر سقف باز). زیر سقف چوبی فقط تاریکی و رعد در روشنایی دیده می‌شود. */
     private fun drawWeather(t: Float, th: VrTheme) {
         val w = weather
         val sky = th.ceiling == VrCeiling.SKY
         when (w) {
-            VrWeather.RAIN, VrWeather.STORM, VrWeather.SNOW -> if (!sky) return
+            VrWeather.RAIN, VrWeather.STORM, VrWeather.THUNDER, VrWeather.SNOW -> if (!sky) return
             VrWeather.WIND, VrWeather.SANDSTORM -> {}
             else -> return
         }

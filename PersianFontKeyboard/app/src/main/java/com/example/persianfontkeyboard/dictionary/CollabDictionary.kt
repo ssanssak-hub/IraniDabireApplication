@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard.dictionary
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import com.example.persianfontkeyboard.AppLang
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
@@ -9,8 +10,6 @@ import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -351,77 +350,69 @@ object CollabRemote {
         net { dictRef(id).delete().await() }
     }
 
-    // ------------------------------------------------------------------ صدای واژه (Firebase Storage)
+    // ------------------------------------------------------------------ صدای واژه (داخل خود Firestore)
 
-    const val AUDIO_ROOT = "collabAudio"
+    const val AUDIO = "audio"
 
-    /** آیا این لینک، صدای ذخیره‌شده در فضای مشارکتی خودِ برنامه است؟ */
-    fun isOwnAudioUrl(url: String): Boolean =
-        url.startsWith("https://firebasestorage.googleapis.com/") && url.contains(AUDIO_ROOT)
+    /** سقف حجم صدای مشارکتی (بایت). برای تلفظ چند ثانیه‌ای کافی است و جا برای Base64 و سند ۱ مگابایتی می‌ماند. */
+    const val MAX_AUDIO_BYTES = 180 * 1024
+
+    /** صدای آمادهٔ ارسال: داده (Base64)، پسوند و شناسهٔ نسخه. */
+    class AudioPayload(val base64: String, val ext: String, val rev: String)
 
     /**
-     * صدای ضبط‌شده را در Storage می‌گذارد و لینک دانلودش را برمی‌گرداند (در فیلد audioUrl واژه ذخیره می‌شود تا همه بشنوند).
-     * هر بار نام فایل تازه است؛ فایل قبلی را فراخواننده پس از ذخیرهٔ موفق پاک می‌کند.
-     * قوانین Storage دسترسی (باز بودن دیکشنری، قفل واژه، حجم ≤ ۳ مگابایت) را دوباره بررسی می‌کنند.
+     * فایل صوتی را برای ذخیره در Firestore آماده می‌کند. صدای بزرگ‌تر از [MAX_AUDIO_BYTES] پذیرفته نمی‌شود
+     * (دیکشنری مشارکتی بدون Storage کار می‌کند؛ صدا باید کوتاه باشد).
      */
-    suspend fun uploadAudio(dictId: String, wordId: String, file: File): String {
-        AuthRepository.currentUser() ?: throw needSignIn()
+    fun audioPayload(file: File): AudioPayload {
         if (!file.isFile || file.length() <= 0L) {
             throw CollabException(AppLang.t("فایل صوتی خالی است.", "The audio file is empty."))
         }
-        if (file.length() > AudioStore.MAX_LOCAL_BYTES) {
-            throw CollabException(AppLang.t("حجم صدا بیش از ۳ مگابایت است.", "The audio is larger than 3 MB."))
-        }
-        val ext = file.extension.lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "m4a" }
-        val mime = when (ext) {
-            "mp3" -> "audio/mpeg"
-            "ogg", "opus" -> "audio/ogg"
-            "wav" -> "audio/wav"
-            "amr" -> "audio/amr"
-            "3gp" -> "audio/3gpp"
-            "webm" -> "audio/webm"
-            "flac" -> "audio/flac"
-            else -> "audio/mp4"
-        }
-        val ref = FirebaseStorage.getInstance().reference.child("$AUDIO_ROOT/$dictId/$wordId/v_${UUID.randomUUID()}.$ext")
-        val meta = StorageMetadata.Builder().setContentType(mime).build()
-        try {
-            net(90_000L) { ref.putFile(Uri.fromFile(file), meta).await() }
-            return net(30_000L) { ref.downloadUrl.await().toString() }
-        } catch (e: CollabException) {
-            throw e
-        } catch (e: Exception) {
+        if (file.length() > MAX_AUDIO_BYTES) {
+            val kb = file.length() / 1024
             throw CollabException(
                 AppLang.t(
-                    "ارسال صدا ناموفق بود (ممکن است واژه قفل باشد، ویرایش دیگران بسته باشد یا اینترنت ضعیف باشد).",
-                    "Sending the audio failed (the word may be locked, editing may be closed, or the internet may be weak)."
+                    "حجم صدا ${kb} کیلوبایت است؛ صدای دیکشنری مشارکتی باید کمتر از ${MAX_AUDIO_BYTES / 1024} کیلوبایت (چند ثانیه) باشد.",
+                    "The audio is $kb KB; a collaborative dictionary's audio must be under ${MAX_AUDIO_BYTES / 1024} KB (a few seconds)."
                 )
             )
         }
+        val ext = file.extension.lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "m4a" }
+        val safeExt = if (ext in AUDIO_EXTS) ext else "m4a"
+        return AudioPayload(
+            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP),
+            safeExt,
+            UUID.randomUUID().toString().replace("-", "").take(16)
+        )
     }
 
-    /** پاک‌کردن بی‌سروصدای یک صدای فضای مشارکتی (اگر نشد، مهم نیست). */
-    suspend fun deleteAudio(url: String) {
-        if (!isOwnAudioUrl(url)) return
-        try {
-            net(20_000L) { FirebaseStorage.getInstance().getReferenceFromUrl(url).delete().await() }
-        } catch (_: Throwable) {
-        }
+    private val AUDIO_EXTS = setOf("m4a", "mp3", "ogg", "opus", "wav", "amr", "3gp", "webm", "flac", "aac")
+
+    /** صدای آنلاین یک واژه: (پسوند، بایت‌ها) یا null اگر نیست. */
+    suspend fun fetchAudio(dictId: String, wordId: String): Pair<String, ByteArray>? {
+        val d = net(30_000L) { dictRef(dictId).collection(AUDIO).document(wordId).get().await() }
+        if (!d.exists()) return null
+        val data = d.getString("data") ?: return null
+        val ext = d.getString("ext")?.takeIf { it in AUDIO_EXTS } ?: "m4a"
+        val bytes = try { Base64.decode(data, Base64.NO_WRAP) } catch (_: Exception) { return null }
+        return if (bytes.isEmpty() || bytes.size > MAX_AUDIO_BYTES + 4096) null else ext to bytes
     }
 
-    /** همهٔ صدای یک دیکشنری را پاک می‌کند (هنگام حذف دیکشنری). */
+    /** همهٔ سندهای صدای یک دیکشنری را پاک می‌کند (هنگام حذف دیکشنری). */
     private suspend fun purgeAudio(dictId: String) {
         try {
-            val root = FirebaseStorage.getInstance().reference.child("$AUDIO_ROOT/$dictId")
-            val level1 = net(30_000L) { root.listAll().await() }
-            for (item in level1.items) {
-                try { net(20_000L) { item.delete().await() } } catch (_: Throwable) { }
-            }
-            for (p in level1.prefixes) {
-                val inner = try { net(30_000L) { p.listAll().await() } } catch (_: Throwable) { continue }
-                for (item in inner.items) {
-                    try { net(20_000L) { item.delete().await() } } catch (_: Throwable) { }
+            while (true) {
+                val snap = net(30_000L) { dictRef(dictId).collection(AUDIO).limit(PAGE).get().await() }
+                if (snap.isEmpty) break
+                var removed = 0
+                for (d in snap.documents) {
+                    try {
+                        net(20_000L) { d.reference.delete().await() }
+                        removed++
+                    } catch (_: Throwable) {
+                    }
                 }
+                if (removed == 0) break
             }
         } catch (_: Throwable) {
         }
@@ -505,7 +496,8 @@ object CollabRemote {
             collabLockedBy = if (locked) d.getString("lockedBy").orEmpty() else "",
             collabLockRole = if (locked) d.getString("lockedByRole").orEmpty() else "",
             collabAuthorName = authorLabel(d, "authorName", "authorHandle"),
-            collabEditorName = d.getString("editorName").orEmpty()
+            collabEditorName = d.getString("editorName").orEmpty(),
+            collabAudioRev = d.getString("audioRev").orEmpty()
         ).reindexed(strList(d.get("searchTerms")))
     }
 
@@ -547,11 +539,15 @@ object CollabRemote {
      * lockOnCreate: فقط هنگام افزودن، و فقط برای سازنده/ادمین اصلی؛ واژه از همان ابتدا قفل ثبت می‌شود.
      * واژهٔ ذخیره‌شده (با فیلدهای قفل و نام‌ها) را برمی‌گرداند.
      */
-    suspend fun saveWord(dictId: String, localDictId: String, w: WordEntity, lockOnCreate: Boolean = false): WordEntity {
+    suspend fun saveWord(
+        dictId: String, localDictId: String, w: WordEntity, lockOnCreate: Boolean = false,
+        audio: AudioPayload? = null, removeAudio: Boolean = false
+    ): WordEntity {
         val user = AuthRepository.currentUser() ?: throw needSignIn()
         val superAdmin = isSuperAdmin()
         val dRef = dictRef(dictId)
         val wRef = dRef.collection(WORDS).document(w.id)
+        val aRef = dRef.collection(AUDIO).document(w.id)
         val name = AuthRepository.displayName()
         val handle = ProfileRepository.cachedHandle()
         try {
@@ -578,6 +574,13 @@ object CollabRemote {
                         data["editorId"] = user.uid
                         data["editorName"] = name
                         data["updatedAt"] = FieldValue.serverTimestamp()
+                        if (audio != null) {
+                            data["audioRev"] = audio.rev
+                            tx.set(aRef, audioDoc(audio, user.uid))
+                        } else if (removeAudio) {
+                            data["audioRev"] = ""
+                            tx.delete(aRef)
+                        }
                         tx.update(wRef, data)
                     } else {
                         if (!CollabPermissions.canAddWord(open, actor)) {
@@ -596,6 +599,8 @@ object CollabRemote {
                         if (canLock) data["lockedAt"] = FieldValue.serverTimestamp()
                         data["createdAt"] = FieldValue.serverTimestamp()
                         data["updatedAt"] = FieldValue.serverTimestamp()
+                        data["audioRev"] = audio?.rev ?: ""
+                        if (audio != null) tx.set(aRef, audioDoc(audio, user.uid))
                         tx.set(wRef, data)
                     }
                     true
@@ -607,6 +612,14 @@ object CollabRemote {
         return fetchWord(dictId, w.id, localDictId)
             ?: throw CollabException(AppLang.t("ذخیره در دیکشنری مشارکتی تأیید نشد؛ همگام‌سازی کنید.", "Saving to the collaborative dictionary wasn't confirmed; sync."))
     }
+
+    private fun audioDoc(a: AudioPayload, uid: String): HashMap<String, Any> = hashMapOf(
+        "data" to a.base64,
+        "ext" to a.ext,
+        "rev" to a.rev,
+        "authorId" to uid,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 
     private fun unwrapOrSelf(e: Throwable): Throwable {
         val u = unwrap(e)
@@ -677,7 +690,7 @@ object CollabRemote {
         val superAdmin = isSuperAdmin()
         val dRef = dictRef(dictId)
         val wRef = dRef.collection(WORDS).document(wordId)
-        var audioToDelete = ""
+        val aRef = dRef.collection(AUDIO).document(wordId)
         try {
             net(25_000L) {
                 db().runTransaction<Boolean> { tx ->
@@ -696,7 +709,7 @@ object CollabRemote {
                                 else AppLang.t("شما فقط واژه‌هایی را که خودتان افزوده‌اید می‌توانید حذف کنید.", "You can only delete words you added yourself.")
                             )
                         }
-                        audioToDelete = wSnap.getString("audioUrl").orEmpty()
+                        if (wSnap.getString("audioRev").orEmpty().isNotBlank()) tx.delete(aRef)
                         tx.delete(wRef)
                     }
                     true
@@ -705,12 +718,44 @@ object CollabRemote {
         } catch (e: Throwable) {
             throw unwrapOrSelf(e)
         }
-        if (audioToDelete.isNotBlank()) deleteAudio(audioToDelete)
     }
 }
 
-/** آماده‌سازی صدای دیکشنری مشارکتی برای انتشار در گیت‌هاب. */
+/** صدای دیکشنری مشارکتی: دریافت از Firestore به فایل‌های محلی، و آماده‌سازی برای انتشار در گیت‌هاب. */
 object CollabAudio {
+    /**
+     * صدای آنلاین واژه‌هایی را که فایل محلی معتبر ندارند می‌گیرد و در ذخیرهٔ صدای برنامه می‌گذارد.
+     * هر صدا یک خواندن Firestore است. تعداد صداهای دریافت‌شده را برمی‌گرداند.
+     */
+    suspend fun pull(
+        ctx: Context, repo: DictionaryRepository, remoteId: String, localDictId: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): Int = withContext(Dispatchers.IO) {
+        val need = repo.wordsOf(localDictId).filter {
+            it.collabAudioRev.isNotBlank() && (it.audioPath.isBlank() || !AudioStore.exists(ctx, it.audioPath))
+        }
+        var ok = 0
+        need.forEachIndexed { i, w ->
+            withContext(Dispatchers.Main) { onProgress(i, need.size) }
+            try {
+                val got = CollabRemote.fetchAudio(remoteId, w.id)
+                if (got != null) {
+                    val tmp = AudioStore.tempFile(ctx, got.first)
+                    tmp.writeBytes(got.second)
+                    val name = AudioStore.adopt(ctx, tmp)
+                    repo.saveWord(w.copy(audioPath = name))
+                    ok++
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // این صدا دریافت نشد؛ در همگام‌سازی بعدی دوباره امتحان می‌شود
+            }
+        }
+        withContext(Dispatchers.Main) { onProgress(need.size, need.size) }
+        ok
+    }
+
     private fun download(url: String, out: File): Boolean {
         val conn = URL(url).openConnection() as HttpURLConnection
         return try {

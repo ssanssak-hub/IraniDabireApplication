@@ -743,7 +743,7 @@ service cloud.firestore {
                                    'partOfSpeech', 'etymology', 'notes', 'examples', 'synonyms', 'antonyms',
                                    'searchTerms', 'tags', 'audioUrl', 'imageUrl', 'iranianWriting', 'showIranian',
                                    'latinWriting', 'arabicWriting', 'phonemic', 'showHandwriting', 'sourceBook',
-                                   'sourceKey', 'sourcePage', 'cognates', 'custom',
+                                   'sourceKey', 'sourcePage', 'cognates', 'custom', 'audioRev',
                                    'authorId', 'authorName', 'authorHandle', 'editorId', 'editorName',
                                    'locked', 'lockedBy', 'lockedByRole', 'lockedAt', 'createdAt', 'updatedAt'])
             && d.term is string && d.term.size() > 0 && d.term.size() <= 200
@@ -759,6 +759,7 @@ service cloud.firestore {
             && d.searchTerms is list && d.searchTerms.size() <= 120
             && d.tags is list && d.tags.size() <= 50
             && d.get('custom', {}) is map
+            && d.get('audioRev', '') is string && d.get('audioRev', '').size() <= 40
             && d.audioUrl is string && d.audioUrl.size() <= 1000
             && (d.audioUrl == '' || d.audioUrl.matches('https://.*'))
             && d.locked is bool
@@ -823,6 +824,39 @@ service cloud.firestore {
                       || (isActive() && cdOwner() && (!wLocked() || wLockRole() != 'super'))
                       || (isActive() && cdOpen() && !wLocked()
                           && resource.data.authorId == request.auth.uid);
+      }
+
+      // صدای واژه‌ها (Base64، کوتاه): collabDictionaries/{dictId}/audio/{wordId}
+      // دسترسی نوشتن مثل ویرایش خودِ واژه است: دیکشنری باز، واژهٔ قفل‌نشده (یا سازنده/ادمین اصلی).
+      match /audio/{wordId} {
+        function aWord() {
+          return /databases/$(database)/documents/collabDictionaries/$(dictId)/words/$(wordId);
+        }
+        function aLocked() {
+          return exists(aWord()) && get(aWord()).data.get('locked', false) == true;
+        }
+        function aLockedBySuper() {
+          return exists(aWord()) && get(aWord()).data.get('lockedByRole', '') == 'super';
+        }
+        function aCanWrite() {
+          return isActive()
+            && (isSuperAdmin()
+                || ((cdOwner() || cdOpen())
+                    && (!aLocked() || (cdOwner() && !aLockedBySuper()))));
+        }
+        function validAudio() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['data', 'ext', 'rev', 'authorId', 'updatedAt'])
+            && d.data is string && d.data.size() > 0 && d.data.size() <= 262144
+            && d.ext in ['m4a', 'mp3', 'ogg', 'opus', 'wav', 'amr', '3gp', 'webm', 'flac', 'aac']
+            && d.rev is string && d.rev.size() > 0 && d.rev.size() <= 40
+            && d.authorId == request.auth.uid
+            && d.updatedAt == request.time;
+        }
+
+        allow read: if true;
+        allow create, update: if aCanWrite() && validAudio();
+        allow delete: if aCanWrite();
       }
     }
   }

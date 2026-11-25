@@ -30,10 +30,19 @@ class VrAudio {
     /** قدم‌ها و صدای محیط جدا خاموش/روشن می‌شوند؛ [volume] بلندی کلی (۰..۱). */
     @Volatile var stepsEnabled = true
     @Volatile var ambienceEnabled = true
+    /** صدای نفس (آرام هنگام ایستادن، نفس‌نفس هنگام راه رفتن). */
+    @Volatile var breathEnabled = true
     @Volatile var volume = 0.8f
 
     private class Voice(val data: FloatArray, var pos: Int, val gl: Float, val gr: Float)
     private class Trigger(val data: FloatArray, val gain: Float, val pan: Float)
+    /** رعد با تأخیر (نور زودتر از صدا می‌رسد؛ برق دورتر = رعد دیرتر). */
+    private class Delayed(val dueMs: Long, val trigger: Trigger)
+
+    private val delayed = ConcurrentLinkedQueue<Delayed>()
+    @Volatile private var moving = false
+    @Volatile private var lastMoveMs = 0L
+    @Volatile private var night = 0f
 
     private val queue = ConcurrentLinkedQueue<Trigger>()
     private val rnd = Random()
@@ -57,9 +66,16 @@ class VrAudio {
     }
 
     /** آب‌وهوا و پوشش سقف (۱ = آسمان باز، کمتر = زیر سقف). هر فریم صدا زدنش ارزان است. */
-    fun setEnvironment(w: VrWeather, exposure: Float) {
+    fun setEnvironment(w: VrWeather, exposure: Float, night: Float = 0f) {
         weather = w
         this.exposure = exposure
+        this.night = night
+    }
+
+    /** بیننده در حال راه رفتن است؟ (هر فریم صدا زده می‌شود؛ لرزش کوتاه با تأخیر نرم صاف می‌شود.) */
+    fun setMoving(m: Boolean) {
+        if (m) lastMoveMs = SystemClock.uptimeMillis()
+        moving = m
     }
 
     /** یک قدم؛ [onCarpet] = زیر پا فرش است. از نخ رندرر در لحظهٔ قدم صدا زده می‌شود. */
@@ -76,13 +92,19 @@ class VrAudio {
         if (l != null && mix.layerGain > 0.02f) queue.add(Trigger(b.step(l, v + 1), mix.layerGain * g, pan))
     }
 
-    /** رعد؛ هم‌زمان با برقِ رندرر. */
-    fun thunder() {
+    /**
+     * رعد؛ هم‌زمان با برقِ رندرر صدا زده می‌شود. [strength] ۰٫۳۵ (برق دور) .. ۱ (نزدیک): برق نزدیک تقریباً بی‌درنگ و تیز و بلند،
+     * برق دور تا حدود ۲٫۵ ثانیه دیرتر و گرفته و آرام‌تر شنیده می‌شود.
+     */
+    fun thunder(strength: Float = 0.85f) {
         if (!running || paused || !ambienceEnabled) return
         val b = bank ?: return
-        val d = b.thunder[thunderIdx % b.thunder.size]
+        val st = strength.coerceIn(0.2f, 1f)
+        val d = b.thunderFor(st, thunderIdx)
         thunderIdx++
-        queue.add(Trigger(d, 0.85f, 0f))
+        val delayMs = (120f + (1f - st) * 2400f + rnd.nextFloat() * 250f).toLong()
+        val pan = (rnd.nextFloat() - 0.5f) * 0.7f
+        delayed.add(Delayed(SystemClock.uptimeMillis() + delayMs, Trigger(d, 0.45f + 0.5f * st, pan)))
     }
 
     @Volatile private var lx = 0f
@@ -93,7 +115,7 @@ class VrAudio {
     /** جای بیننده و جهت نگاهش (برای جهت‌دار کردن باد و مشعل‌ها). */
     fun setListener(x: Float, z: Float, fx: Float, fz: Float) { lx = x; lz = z; lfx = fx; lfz = fz }
 
-    fun pause() { paused = true; queue.clear() }
+    fun pause() { paused = true; queue.clear(); delayed.clear() }
     fun resume() { paused = false }
 
     fun release() {
@@ -152,12 +174,15 @@ class VrAudio {
             val bus = FloatArray(BLOCK * 2)
             val windB = FloatArray(BLOCK)
             val crackB = FloatArray(BLOCK)
+            val breathB = FloatArray(BLOCK)
+            val breath = VrBreath(RATE)
             val echo = VrEcho(RATE)
             val pcm = ShortArray(BLOCK * 2)
             val voices = ArrayList<Voice>()
             var playing = false
             var lastW: VrWeather? = null
             var lastEx = -1f
+            var lastNight = -1f
 
             while (running) {
                 if (paused) {
@@ -167,6 +192,7 @@ class VrAudio {
                     }
                     voices.clear()
                     queue.clear()
+                    delayed.clear()
                     try { Thread.sleep(40) } catch (_: InterruptedException) { break }
                     continue
                 }
@@ -177,10 +203,30 @@ class VrAudio {
 
                 val w = weather
                 val ex = exposure
-                if (w != lastW || abs(ex - lastEx) > 0.01f) {
-                    amb.setWeather(w, ex)
+                val nt = night
+                if (w != lastW || abs(ex - lastEx) > 0.01f || abs(nt - lastNight) > 0.02f) {
+                    amb.setWeather(w, ex, nt)
                     echo.wet = (0.3f - 0.2f * ex).coerceIn(0.06f, 0.3f)   // تالار سرپوشیده پژواک بیشتری دارد
-                    lastW = w; lastEx = ex
+                    lastW = w; lastEx = ex; lastNight = nt
+                }
+
+                // رعدِ منتظر زمان خودش: وقتش که رسید به صف پخش می‌رود
+                if (delayed.isNotEmpty()) {
+                    val nowMs = SystemClock.uptimeMillis()
+                    val iter = delayed.iterator()
+                    while (iter.hasNext()) {
+                        val dd = iter.next()
+                        if (dd.dueMs <= nowMs) { queue.add(dd.trigger); iter.remove() }
+                    }
+                }
+
+                // نفس: با راه رفتن (با کمی تأخیر برای صاف‌شدن لرزش) نفس‌نفس، و گرنه آرام
+                val walking = moving || SystemClock.uptimeMillis() - lastMoveMs < 300L
+                if (breathEnabled && stepsEnabled) {
+                    breath.render(breathB, BLOCK, walking)
+                } else {
+                    breath.render(breathB, BLOCK, false)   // خستگی در حالت خاموش هم فروکش می‌کند
+                    java.util.Arrays.fill(breathB, 0f)
                 }
 
                 // صدای محیط (ساعت مشترک با رندرر برای هم‌زمانی تندباد)
@@ -198,7 +244,7 @@ class VrAudio {
                 val cp = VrSpatial.pan(px, pz, pfx, pfz, tc[0], tc[1]) * 0.8f
                 val cg = 0.9f * VrSpatial.gain(tc[2], 3f)
                 for (i in 0 until BLOCK) {
-                    val m = mono[i] * 0.55f
+                    val m = mono[i] * 0.55f + breathB[i] * 0.9f
                     val wv = windB[i] * wg
                     val ck = crackB[i] * cg
                     acc[2 * i] = m + wv * (1f - max(0f, wp)) + ck * (1f - max(0f, cp))

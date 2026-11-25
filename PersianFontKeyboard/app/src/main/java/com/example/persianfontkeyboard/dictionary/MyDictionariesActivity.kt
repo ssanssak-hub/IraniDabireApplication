@@ -298,6 +298,9 @@ class MyDictionariesActivity : BaseDictActivity() {
                     ?: throw CollabException(AppLang.t("این دیکشنری مشارکتی دیگر آنلاین نیست.", "This collaborative dictionary isn't online anymore."))
                 val words = CollabRemote.fetchWords(meta.id, d.id)
                 val local = repo.installCollab(meta, words)
+                CollabAudio.pull(this@MyDictionariesActivity, repo, meta.id, local.id) { i, t ->
+                    runOnUiThread { msg.text = AppLang.t("دریافت صدای مشارکتی ${minOf(i + 1, t)} از $t", "Receiving collaborative audio ${minOf(i + 1, t)} of $t") }
+                }
                 CollabAudio.cacheForPublish(this@MyDictionariesActivity, repo, local.id) { i, t ->
                     runOnUiThread { msg.text = AppLang.t("دریافت صدا ${minOf(i + 1, t)} از $t", "Receiving audio ${minOf(i + 1, t)} of $t") }
                 }
@@ -324,6 +327,8 @@ class MyDictionariesActivity : BaseDictActivity() {
                     ?: throw CollabException(AppLang.t("این دیکشنری مشارکتی دیگر آنلاین نیست (شاید سازنده آن را حذف کرده).", "This collaborative dictionary isn't online anymore (the owner may have deleted it)."))
                 val words = CollabRemote.fetchWords(meta.id, d.id)
                 repo.installCollab(meta, words)
+                // صدای آنلاین واژه‌ها (در صورت وجود) روی گوشی گرفته می‌شود
+                CollabAudio.pull(this@MyDictionariesActivity, repo, meta.id, d.id)
                 words.size
             }
                 .onSuccess { toast(AppLang.t("همگام شد؛ $it واژه", "Synced; $it words")); refresh() }
