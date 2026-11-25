@@ -18,11 +18,13 @@ import com.example.persianfontkeyboard.AppLang
 
 /**
  * اشتراک‌گذاری پیشرفتهٔ یک دیکشنری با Share Intent: فایل JSON (قابل ورود مستقیم در اپ گیرنده)،
- * CSV، PDF و متن ساده؛ می‌شود چند قالب را هم‌زمان فرستاد.
+ * CSV، Excel، Word، PDF و متن ساده؛ می‌شود چند قالب را هم‌زمان فرستاد.
  */
 object DictionaryShare {
     const val FMT_JSON = "json"
     const val FMT_CSV = "csv"
+    const val FMT_XLSX = "xlsx"
+    const val FMT_DOCX = "docx"
     const val FMT_PDF = "pdf"
     const val FMT_TEXT = "text"
     const val FMT_SQLITE = "sqlite"
@@ -30,6 +32,8 @@ object DictionaryShare {
     val FORMAT_TITLES = listOf(
         FMT_JSON to AppLang.t("فایل JSON (کامل؛ با «باز کردن با» در اپ گیرنده وارد می‌شود)", "JSON file (complete; imported with “Open with” in the receiving app)"),
         FMT_CSV to AppLang.t("فایل CSV (اکسل و Google Sheets)", "CSV file (Excel and Google Sheets)"),
+        FMT_XLSX to AppLang.t("فایل Excel ‏(XLSX؛ جدول واژه‌ها)", "Excel file (XLSX; the word table)"),
+        FMT_DOCX to AppLang.t("فایل Word ‏(DOCX؛ جدول واژه‌ها)", "Word file (DOCX; the word table)"),
         FMT_PDF to AppLang.t("فایل PDF (برای چاپ و مطالعه)", "PDF file (for printing and reading)"),
         FMT_SQLITE to AppLang.t("فایل SQLite (برای ابزارهای پایگاه‌داده)", "SQLite file (for database tools)"),
         FMT_TEXT to AppLang.t("متن ساده (فهرست واژه‌ها در پیام)", "Plain text (word list in the message)")
@@ -83,6 +87,16 @@ object DictionaryShare {
             f.writeText(repo.csvText(d.id), Charsets.UTF_8)
             uris.add(uriOf(f))
         }
+        if (FMT_XLSX in formats) {
+            val f = File(dir(c), repo.suggestedFileName(d, "xlsx"))
+            f.outputStream().use { repo.writeXlsx(d.id, it) }
+            uris.add(uriOf(f))
+        }
+        if (FMT_DOCX in formats) {
+            val f = File(dir(c), repo.suggestedFileName(d, "docx"))
+            f.outputStream().use { repo.writeDocx(d.id, it) }
+            uris.add(uriOf(f))
+        }
         if (FMT_SQLITE in formats) {
             val r = DictionaryExporter.exportToCache(c, repo, d, ExportFormat.SQLITE, audioMode, dir(c))
             audioFiles.addAll(r.files)
@@ -122,6 +136,8 @@ object DictionaryShare {
                     "json" -> "application/json"
                     "csv" -> "text/csv"
                     "sqlite" -> "application/x-sqlite3"
+                    "xlsx" -> ExportFormat.XLSX.mime
+                    "docx" -> ExportFormat.DOCX.mime
                     else -> "application/pdf"
                 }
                 putExtra(Intent.EXTRA_STREAM, uris[0])

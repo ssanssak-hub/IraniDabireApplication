@@ -164,10 +164,10 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🎤", AppLang.t("موتور تبدیل صدا به متن", "Speech-to-text engine"), AppLang.t("واژه را بگویید تا متنش نوشته شود؛ با صدای دیکشنری‌ها، مدل، موتور گفتار و هوش مصنوعی", "Say a word and its text is written; using the dictionary voices, a model, the speech engine and AI")) {
             startActivity(Intent(this, SttEngineActivity::class.java))
         }
-        tile("💾", AppLang.t("ذخیره / دریافت از حافظه", "Save / import from storage"), AppLang.t("ورود و خروجی فایل JSON و CSV", "JSON and CSV file import and export")) {
+        tile("💾", AppLang.t("ذخیره / دریافت از حافظه", "Save / import from storage"), AppLang.t("ورود و خروجی فایل JSON، CSV، Excel (XLSX)، Word (DOCX) و SQLite", "JSON, CSV, Excel (XLSX), Word (DOCX) and SQLite file import and export")) {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)
-                    .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_IMPORT)
+                    .putExtra(MyDictionariesActivity.EXTRA_ACTION, MyDictionariesActivity.ACTION_STORAGE)
             )
         }
         addNotifySwitch()

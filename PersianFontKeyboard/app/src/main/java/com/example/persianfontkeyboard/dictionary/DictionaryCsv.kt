@@ -1,6 +1,10 @@
 package com.example.persianfontkeyboard.dictionary
 
-/** ورود و خروجی CSV (جداکنندهٔ , ; یا Tab به‌صورت خودکار از سطر اول تشخیص داده می‌شود). */
+/**
+ * ورود و خروجی جدول‌های دیکشنری: CSV (جداکنندهٔ , ; یا Tab به‌صورت خودکار از سطر اول تشخیص داده می‌شود)
+ * و همان جدول در Excel (.xlsx) و Word (.docx). همهٔ این قالب‌ها یک «جدول» از رشته‌ها هستند:
+ * سطر اول سرستون، بقیه واژه‌ها؛ [parseTable] و [toRows] مشترک‌اند.
+ */
 object DictionaryCsv {
 
     private val COLUMNS = listOf(
@@ -8,25 +12,89 @@ object DictionaryCsv {
         "partOfSpeech", "etymology", "notes", "examples", "synonyms", "antonyms", "tags", "iranianWriting"
     )
 
-    fun parse(text: String): List<WordJson> {
-        val rows = parseRows(text)
-        if (rows.size < 2) return emptyList()
-        val header = rows[0].map { it.trim().lowercase() }
-        fun idx(name: String) = header.indexOf(name.lowercase())
-        if (idx("term") < 0) return emptyList()
+    /** نام‌های جایگزین سرستون (فارسی و انگلیسی) برای هر ستون؛ مقایسه بدون حساسیت به حروف، فاصله و نیم‌فاصله. */
+    private val ALIASES: Map<String, List<String>> = mapOf(
+        "term" to listOf("term", "word", "headword", "entry", "واژه", "کلمه", "لغت", "واژه اصلی", "سرواژه"),
+        "farsi" to listOf("farsi", "persian", "meaning", "translation", "فارسی", "معنی", "معنا", "ترجمه", "برابر فارسی"),
+        "english" to listOf("english", "انگلیسی", "برابر انگلیسی"),
+        "phonetic" to listOf("phonetic", "pronunciation", "آوانگاری", "تلفظ", "آوا"),
+        "language" to listOf("language", "lang", "زبان"),
+        "script" to listOf("script", "دبیره", "خط", "نوشتار"),
+        "partOfSpeech" to listOf("partOfSpeech", "part of speech", "pos", "نقش دستوری", "نقش واژه", "نوع واژه", "نقش"),
+        "etymology" to listOf("etymology", "ریشه", "ریشه شناسی", "ریشه‌شناسی"),
+        "notes" to listOf("notes", "note", "یادداشت", "یادداشت‌ها", "توضیح", "توضیحات"),
+        "examples" to listOf("examples", "example", "مثال", "مثال‌ها", "نمونه"),
+        "synonyms" to listOf("synonyms", "synonym", "مترادف", "مترادف‌ها"),
+        "antonyms" to listOf("antonyms", "antonym", "متضاد", "متضادها"),
+        "tags" to listOf("tags", "tag", "برچسب", "برچسب‌ها"),
+        "iranianWriting" to listOf("iranianWriting", "iranian writing", "نگارش ایرانی", "دبیره ایرانی", "نگارش با دبیره ایرانی")
+    )
 
-        fun cell(r: List<String>, name: String): String? {
-            val i = idx(name)
+    /** سرستون را برای مقایسه یکسان می‌کند: حروف کوچک، بدون فاصله/خط‌تیره/زیرخط/نیم‌فاصله/کشیده، ي و ك عربی ← ی و ک. */
+    private fun normHeader(s: String): String =
+        s.trim().lowercase()
+            .replace('ي', 'ی').replace('ك', 'ک')
+            .filterNot { it.isWhitespace() || it == '_' || it == '-' || it == '.' || it == '\u200c' || it == '\u0640' || it == '\uFEFF' }
+
+    private val CANON: Map<String, String> by lazy {
+        val m = HashMap<String, String>()
+        for ((canon, names) in ALIASES) for (n in names) {
+            val k = normHeader(n)
+            if (!m.containsKey(k)) m[k] = canon
+        }
+        m
+    }
+
+    /** متن CSV ← واژه‌ها. */
+    fun parse(text: String): List<WordJson> = parseTable(parseRows(text))
+
+    /**
+     * جدول (سطر اول سرستون) ← واژه‌ها.
+     *
+     * @param headerless برای Excel و Word: اگر سرستونِ «term/واژه» پیدا نشد، به‌جای شکست، ستون اول را واژه، دوم را معنی
+     *   فارسی و سوم را انگلیسی بگیر (جدولی که کاربر خودش بدون سرستون ساخته). اگر بعضی سرستون‌ها شناخته شدند
+     *   (مثلاً «معنی»)، همان‌ها حفظ می‌شوند و ستونِ نخستِ شناخته‌نشده واژه است.
+     */
+    fun parseTable(rows: List<List<String>>, headerless: Boolean = false): List<WordJson> {
+        if (rows.isEmpty()) return emptyList()
+        val rawHeader = rows[0]
+        val colOf = HashMap<String, Int>()
+        rawHeader.forEachIndexed { i, h ->
+            val canon = CANON[normHeader(h)]
+            if (canon != null && !colOf.containsKey(canon)) colOf[canon] = i
+        }
+
+        val dataRows: List<List<String>>
+        if ("term" in colOf) {
+            dataRows = rows.drop(1)
+        } else if (!headerless) {
+            return emptyList()
+        } else if (colOf.isEmpty()) {
+            // جدول کاملاً بدون سرستون
+            colOf["term"] = 0
+            colOf["farsi"] = 1
+            colOf["english"] = 2
+            dataRows = rows
+        } else {
+            val used = colOf.values.toSet()
+            val termCol = rawHeader.indices.firstOrNull { it !in used } ?: return emptyList()
+            colOf["term"] = termCol
+            dataRows = rows.drop(1)
+        }
+        if (dataRows.isEmpty()) return emptyList()
+
+        fun cell(r: List<String>, key: String): String? {
+            val i = colOf[key] ?: return null
             return if (i in r.indices) r[i].trim().ifEmpty { null } else null
         }
-        fun list(r: List<String>, name: String): List<String>? =
-            cell(r, name)?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }
+        fun list(r: List<String>, key: String): List<String>? =
+            cell(r, key)?.split('|', '\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.ifEmpty { null }
 
-        val customCols = header.mapIndexedNotNull { i, h ->
-            if (h.startsWith("custom:")) i to rows[0][i].trim().substring(7).trim() else null
+        val customCols = rawHeader.mapIndexedNotNull { i, h ->
+            if (h.trim().lowercase().startsWith("custom:")) i to h.trim().substring(7).trim() else null
         }.filter { it.second.isNotEmpty() }
 
-        return rows.drop(1).filter { r -> r.any { it.isNotBlank() } }.map { r ->
+        return dataRows.filter { r -> r.any { it.isNotBlank() } }.map { r ->
             WordJson(
                 custom = customCols.mapNotNull { (i, name) ->
                     r.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() }?.let { name to it }
@@ -39,6 +107,31 @@ object DictionaryCsv {
                 iranianWriting = cell(r, "iranianWriting")
             )
         }
+    }
+
+    /**
+     * متن آزاد Word (بدون جدول) ← جدول دوستونه «واژه | معنی». هر بند یک واژه است و با اولین جداکنندهٔ
+     * Tab، «=»، «–»، «—»، « - » یا «:» به دو نیم می‌شود؛ بندهای بدون جداکننده نادیده گرفته می‌شوند.
+     * خروجی سطر اول سرستون دارد و برای [parseTable] آماده است.
+     */
+    fun tableFromLines(lines: List<String>): List<List<String>> {
+        val seps = listOf("\t", "=", " – ", " — ", " - ", ":", "：")
+        val out = ArrayList<List<String>>()
+        out.add(listOf("term", "farsi"))
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            for (sep in seps) {
+                val i = line.indexOf(sep)
+                if (i > 0) {
+                    val a = line.substring(0, i).trim()
+                    val b = line.substring(i + sep.length).trim()
+                    if (a.isNotEmpty() && b.isNotEmpty()) out.add(listOf(a, b))
+                    break
+                }
+            }
+        }
+        return out
     }
 
     private fun parseRows(text: String): List<List<String>> {
@@ -86,19 +179,35 @@ object DictionaryCsv {
     private fun esc(s: String): String =
         if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
 
+    /**
+     * واژه‌ها ← جدول (سطر اول سرستون؛ ستون‌های سفارشی با پیشوند custom:).
+     * @param dropEmptyColumns ستون‌هایی که برای همهٔ واژه‌ها خالی‌اند حذف شوند (به‌جز term و farsi)؛
+     *   برای Word که صفحه عرض محدود دارد.
+     */
+    fun toRows(words: List<WordEntity>, dropEmptyColumns: Boolean = false): List<List<String>> {
+        val customKeys = words.flatMap { it.customValues().keys }.distinct()
+        val header = COLUMNS + customKeys.map { "custom:$it" }
+        val rows = ArrayList<List<String>>(words.size + 1)
+        for (w in words) {
+            val custom = w.customValues()
+            rows.add(
+                listOf(
+                    w.term, w.farsi, w.english, w.phonetic, LanguageCatalog.label(w.language), w.script,
+                    w.partOfSpeech, w.etymology, w.notes,
+                    w.examples.joinToString(" | "), w.synonyms.joinToString(" | "),
+                    w.antonyms.joinToString(" | "), w.tags.joinToString(" | "), w.iranianWriting
+                ) + customKeys.map { custom[it].orEmpty() }
+            )
+        }
+        val keep = header.indices.filter { c ->
+            !dropEmptyColumns || c < 2 || rows.any { it[c].isNotBlank() }
+        }
+        return listOf(keep.map { header[it] }) + rows.map { r -> keep.map { r[it] } }
+    }
+
     fun toCsv(words: List<WordEntity>): String {
         val sb = StringBuilder()
-        val customKeys = words.flatMap { it.customValues().keys }.distinct()
-        sb.append((COLUMNS + customKeys.map { "custom:$it" }).joinToString(",")).append("\r\n")
-        for (w in words) {
-            val cells = listOf(
-                w.term, w.farsi, w.english, w.phonetic, LanguageCatalog.label(w.language), w.script,
-                w.partOfSpeech, w.etymology, w.notes,
-                w.examples.joinToString(" | "), w.synonyms.joinToString(" | "),
-                w.antonyms.joinToString(" | "), w.tags.joinToString(" | "), w.iranianWriting
-            ) + customKeys.map { w.customValues()[it].orEmpty() }
-            sb.append(cells.joinToString(",") { esc(it) }).append("\r\n")
-        }
+        for (row in toRows(words)) sb.append(row.joinToString(",") { esc(it) }).append("\r\n")
         return sb.toString()
     }
 }

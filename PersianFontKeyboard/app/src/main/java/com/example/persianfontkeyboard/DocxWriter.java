@@ -88,6 +88,140 @@ public final class DocxWriter {
         zip.flush();
     }
 
+    // ------------------------------------------------------------------ جدول (خروجی فرهنگ واژگان)
+
+    /**
+     * سند Word با یک عنوان، یک سطر توضیح و یک جدول. سطر اول جدول سرستون است (پررنگ، رنگ‌دار و در هر صفحه تکرار می‌شود).
+     * خوانندهٔ همین جدول {@link OfficeTables#readDocx} است؛ پس خروجی دوباره قابل ورود است.
+     *
+     * @param subtitle می‌تواند خالی باشد
+     * @param rows     سطر اول سرستون؛ سلول با «\n» چندبندی و با «\t» دارای تب می‌شود
+     * @param fontName نام فونت؛ اگر خالی باشد Tahoma
+     * @param rtl      جدول و متن راست‌به‌چپ
+     */
+    public static void writeTable(OutputStream os, String title, String subtitle, List<List<String>> rows,
+                                  String fontName, boolean rtl) throws IOException {
+        if (rows == null || rows.isEmpty()) throw new IllegalArgumentException("no rows");
+        int cols = 0;
+        for (List<String> r : rows) cols = Math.max(cols, r.size());
+        if (cols == 0) throw new IllegalArgumentException("no columns");
+        String font = escapeAttr(fontName == null || fontName.trim().isEmpty() ? "Tahoma" : fontName.trim());
+        boolean landscape = cols > 5;
+        int pageW = landscape ? 16838 : 11906;
+        int pageH = landscape ? 11906 : 16838;
+        int margin = 567; // ۱ سانتی‌متر
+        int usable = pageW - 2 * margin;
+        int cellSz = cols > 8 ? 16 : (cols > 5 ? 18 : 20); // نیم‌پوینت
+
+        // پهنای ستون‌ها متناسب با طول محتوا (۶ تا ۴۰)
+        int[] weight = new int[cols];
+        int scan = Math.min(rows.size(), 400);
+        for (int i = 0; i < scan; i++) {
+            List<String> r = rows.get(i);
+            for (int c = 0; c < Math.min(cols, r.size()); c++) {
+                String v = r.get(c);
+                if (v == null) continue;
+                int longest = 0;
+                for (String part : v.split("\n", -1)) longest = Math.max(longest, part.length());
+                weight[c] = Math.max(weight[c], longest);
+            }
+        }
+        int sum = 0;
+        for (int c = 0; c < cols; c++) {
+            weight[c] = Math.max(6, Math.min(40, weight[c]));
+            sum += weight[c];
+        }
+        int[] w = new int[cols];
+        for (int c = 0; c < cols; c++) w[c] = Math.max(500, (int) ((long) usable * weight[c] / sum));
+
+        String rFonts = "<w:rFonts w:ascii=\"" + font + "\" w:hAnsi=\"" + font + "\" w:eastAsia=\"" + font + "\" w:cs=\"" + font + "\"/>";
+        String sz = "<w:sz w:val=\"" + cellSz + "\"/><w:szCs w:val=\"" + cellSz + "\"/>";
+        String bidiP = rtl ? "<w:bidi/>" : "";
+        String rtlR = rtl ? "<w:rtl/>" : "";
+
+        StringBuilder body = new StringBuilder();
+        if (title != null && !title.trim().isEmpty()) {
+            body.append("<w:p><w:pPr>").append(bidiP).append("<w:spacing w:after=\"60\"/></w:pPr><w:r><w:rPr>").append(rFonts)
+                    .append("<w:b/><w:bCs/>").append(rtlR).append("<w:sz w:val=\"32\"/><w:szCs w:val=\"32\"/></w:rPr><w:t xml:space=\"preserve\">")
+                    .append(escapeText(xmlSafe(title.trim()))).append("</w:t></w:r></w:p>");
+        }
+        if (subtitle != null && !subtitle.trim().isEmpty()) {
+            body.append("<w:p><w:pPr>").append(bidiP).append("<w:spacing w:after=\"160\"/></w:pPr><w:r><w:rPr>").append(rFonts)
+                    .append("<w:color w:val=\"595959\"/>").append(rtlR).append("<w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/></w:rPr><w:t xml:space=\"preserve\">")
+                    .append(escapeText(xmlSafe(subtitle.trim()))).append("</w:t></w:r></w:p>");
+        }
+
+        String border = "<w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"A6A6A6\"/>"
+                + "<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"A6A6A6\"/>"
+                + "<w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"A6A6A6\"/>"
+                + "<w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"A6A6A6\"/>"
+                + "<w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"A6A6A6\"/>"
+                + "<w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"A6A6A6\"/>";
+        body.append("<w:tbl><w:tblPr><w:tblW w:w=\"").append(usable).append("\" w:type=\"dxa\"/>")
+                .append(rtl ? "<w:bidiVisual/>" : "")
+                .append("<w:tblBorders>").append(border).append("</w:tblBorders><w:tblLayout w:type=\"fixed\"/>")
+                .append("<w:tblCellMar><w:top w:w=\"40\" w:type=\"dxa\"/><w:left w:w=\"80\" w:type=\"dxa\"/>")
+                .append("<w:bottom w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"80\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid>");
+        for (int c = 0; c < cols; c++) body.append("<w:gridCol w:w=\"").append(w[c]).append("\"/>");
+        body.append("</w:tblGrid>");
+
+        for (int ri = 0; ri < rows.size(); ri++) {
+            boolean header = ri == 0;
+            List<String> r = rows.get(ri);
+            body.append("<w:tr><w:trPr><w:cantSplit/>").append(header ? "<w:tblHeader/>" : "").append("</w:trPr>");
+            for (int c = 0; c < cols; c++) {
+                String v = c < r.size() && r.get(c) != null ? xmlSafe(r.get(c)) : "";
+                body.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(w[c]).append("\" w:type=\"dxa\"/>");
+                if (header) body.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"D9E2F3\"/>");
+                body.append("</w:tcPr>");
+                String rPr = "<w:rPr>" + rFonts + (header ? "<w:b/><w:bCs/>" : "") + rtlR + sz + "</w:rPr>";
+                String norm = v.replace("\r\n", "\n").replace('\r', '\n');
+                for (String line : norm.split("\n", -1)) {
+                    body.append("<w:p><w:pPr>").append(bidiP).append("<w:spacing w:after=\"0\"/></w:pPr>");
+                    if (!line.isEmpty()) {
+                        body.append("<w:r>").append(rPr);
+                        String[] parts = line.split("\t", -1);
+                        for (int i = 0; i < parts.length; i++) {
+                            if (i > 0) body.append("<w:tab/>");
+                            if (!parts[i].isEmpty()) {
+                                body.append("<w:t xml:space=\"preserve\">").append(escapeText(parts[i])).append("</w:t>");
+                            }
+                        }
+                        body.append("</w:r>");
+                    }
+                    body.append("</w:p>");
+                }
+                body.append("</w:tc>");
+            }
+            body.append("</w:tr>");
+        }
+        body.append("</w:tbl>");
+        // یک بند خالی پس از جدول (Word بدون آن فایل را خراب می‌داند)
+        body.append("<w:p/>");
+
+        String sect = "<w:sectPr><w:pgSz w:w=\"" + pageW + "\" w:h=\"" + pageH + "\"" + (landscape ? " w:orient=\"landscape\"" : "")
+                + "/><w:pgMar w:top=\"" + margin + "\" w:right=\"" + margin + "\" w:bottom=\"" + margin + "\" w:left=\"" + margin
+                + "\" w:header=\"400\" w:footer=\"400\" w:gutter=\"0\"/>" + (rtl ? "<w:bidi/>" : "") + "</w:sectPr>";
+        String document = XML + "<w:document xmlns:w=\"" + NS_W + "\" xmlns:r=\"" + NS_R + "\"><w:body>" + body + sect
+                + "</w:body></w:document>";
+        String styles = XML + "<w:styles xmlns:w=\"" + NS_W + "\"><w:docDefaults><w:rPrDefault><w:rPr>" + rFonts
+                + "<w:sz w:val=\"" + cellSz + "\"/><w:szCs w:val=\"" + cellSz + "\"/>"
+                + "<w:lang w:val=\"en-US\" w:eastAsia=\"en-US\" w:bidi=\"fa-IR\"/></w:rPr></w:rPrDefault>"
+                + "<w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"259\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>"
+                + "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>"
+                + "</w:styles>";
+
+        ZipOutputStream zip = new ZipOutputStream(os);
+        putCommon(zip, false, title);
+        put(zip, "word/_rels/document.xml.rels", XML
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"" + NS_R + "/styles\" Target=\"styles.xml\"/></Relationships>");
+        put(zip, "word/styles.xml", styles);
+        put(zip, "word/document.xml", document);
+        zip.finish();
+        zip.flush();
+    }
+
     // ------------------------------------------------------------------ تصویر صفحه‌ها
 
     /**

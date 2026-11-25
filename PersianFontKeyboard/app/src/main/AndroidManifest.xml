@@ -619,6 +619,8 @@
                 <data android:mimeType="text/comma-separated-values" />
                 <data android:mimeType="application/x-sqlite3" />
                 <data android:mimeType="application/vnd.sqlite3" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -626,6 +628,8 @@
                 <data android:mimeType="application/json" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/x-sqlite3" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

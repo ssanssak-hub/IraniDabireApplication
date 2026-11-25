@@ -623,10 +623,19 @@ class DictionaryRepository private constructor(private val app: Context) {
     suspend fun parseImport(uri: Uri, fallbackName: String): ImportPreview {
         val file = withContext(Dispatchers.IO) {
             try {
-                if (DictionarySqlite.looksLikeSqlite(app, uri)) DictionarySqlite.read(app, uri)
-                else DictionaryJson.parse(readText(uri))
+                if (DictionarySqlite.looksLikeSqlite(app, uri)) {
+                    DictionarySqlite.read(app, uri)
+                } else {
+                    val office = DictionaryOffice.kindOf(app, uri)
+                    if (office != com.example.persianfontkeyboard.OfficeTables.Kind.OTHER) {
+                        // Excel / Word: جدول واژه‌ها (سرستون‌ها مثل CSV؛ سرستون فارسی هم پذیرفته می‌شود)
+                        DictFile(null, DictionaryOffice.readWords(app, uri, office))
+                    } else {
+                        DictionaryJson.parse(readText(uri))
+                    }
+                }
             } catch (e: Exception) {
-                throw IllegalArgumentException(AppLang.t("فایل دیکشنری معتبر نیست (JSON، CSV یا SQLite).", "The dictionary file isn't valid (JSON, CSV or SQLite)."))
+                throw IllegalArgumentException(AppLang.t("فایل دیکشنری معتبر نیست (JSON، CSV، Excel، Word یا SQLite).", "The dictionary file isn't valid (JSON, CSV, Excel, Word or SQLite)."))
             }
         }
         return buildPreview(file, fallbackName)
@@ -788,6 +797,39 @@ class DictionaryRepository private constructor(private val app: Context) {
         app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
             ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
         words.size
+    }
+
+    /** جدول واژه‌ها به‌صورت Excel (.xlsx) در جریان خروجی. تعداد واژه‌ها را برمی‌گرداند. */
+    suspend fun writeXlsx(dictId: String, out: java.io.OutputStream): Int = withContext(Dispatchers.IO) {
+        val d = dictDao.byId(dictId) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))
+        val words = wordDao.allIn(dictId)
+        DictionaryOffice.writeXlsx(d, words, out)
+        words.size
+    }
+
+    /** جدول واژه‌ها به‌صورت Word (.docx) در جریان خروجی. تعداد واژه‌ها را برمی‌گرداند. */
+    suspend fun writeDocx(dictId: String, out: java.io.OutputStream): Int = withContext(Dispatchers.IO) {
+        val d = dictDao.byId(dictId) ?: throw IllegalStateException(AppLang.t("دیکشنری پیدا نشد.", "Dictionary not found."))
+        val words = wordDao.allIn(dictId)
+        DictionaryOffice.writeDocx(d, words, out)
+        words.size
+    }
+
+    /** خروجی Excel در Uri انتخابی کاربر؛ در صورت خطا فایل نیمه‌کاره را پاک می‌کند. */
+    suspend fun exportXlsx(dictId: String, uri: Uri): Int = exportOffice(uri) { writeXlsx(dictId, it) }
+
+    /** خروجی Word در Uri انتخابی کاربر؛ در صورت خطا فایل نیمه‌کاره را پاک می‌کند. */
+    suspend fun exportDocx(dictId: String, uri: Uri): Int = exportOffice(uri) { writeDocx(dictId, it) }
+
+    private suspend fun exportOffice(uri: Uri, write: suspend (java.io.OutputStream) -> Int): Int = withContext(Dispatchers.IO) {
+        try {
+            val out = app.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IllegalStateException(AppLang.t("فایل نوشته نشد.", "The file couldn't be written."))
+            out.use { write(it) }
+        } catch (t: Throwable) {
+            runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            throw t
+        }
     }
 
     /** خروجی SQLite (یک فایل .sqlite با جدول‌های dictionary و words) در یک فایل محلی. */

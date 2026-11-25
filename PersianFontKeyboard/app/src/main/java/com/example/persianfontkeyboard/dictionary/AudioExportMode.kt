@@ -31,6 +31,8 @@ enum class ExportFormat(val ext: String, val mime: String, val supportsAudio: Bo
     JSON("json", "application/json", true),
     SQLITE("sqlite", "application/x-sqlite3", true),
     CSV("csv", "text/csv", false),
+    XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false),
+    DOCX("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false),
     PDF("pdf", "application/pdf", false),
     TEXT("txt", "text/plain", false);
 
@@ -40,6 +42,8 @@ enum class ExportFormat(val ext: String, val mime: String, val supportsAudio: Bo
             DictionaryShare.FMT_JSON -> JSON
             DictionaryShare.FMT_SQLITE -> SQLITE
             DictionaryShare.FMT_CSV -> CSV
+            DictionaryShare.FMT_XLSX -> XLSX
+            DictionaryShare.FMT_DOCX -> DOCX
             DictionaryShare.FMT_PDF -> PDF
             DictionaryShare.FMT_TEXT -> TEXT
             else -> null
@@ -50,7 +54,7 @@ enum class ExportFormat(val ext: String, val mime: String, val supportsAudio: Bo
 /** بررسی پشتیبانی قالب‌ها از صدا. */
 object AudioSupport {
 
-    /** آیا این قالب اصلاً می‌تواند صدا داشته باشد؟ (PDF، CSV و TXT نه) */
+    /** آیا این قالب اصلاً می‌تواند صدا داشته باشد؟ (PDF، CSV، XLSX، DOCX و TXT نه) */
     fun supportsAudio(format: ExportFormat): Boolean = format.supportsAudio
 
     /** حالت‌هایی که باید به کاربر نشان داده شود؛ برای قالب‌های بدون پشتیبانی، لیست خالی است. */

@@ -18,13 +18,15 @@ import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
 
-/** دیکشنری‌های من: مشاهده، ساخت، ویرایش، حذف، ورود از فایل JSON و خروجی JSON. */
+/** دیکشنری‌های من: مشاهده، ساخت، ویرایش، حذف، ورود از فایل (JSON، CSV، SQLite، Excel، Word) و خروجی همین قالب‌ها + PDF. */
 class MyDictionariesActivity : BaseDictActivity() {
 
     companion object {
         const val EXTRA_ACTION = "action"
         const val ACTION_CREATE = "create"
         const val ACTION_IMPORT = "import"
+        /** منوی «ذخیره / دریافت از حافظه»: ورود فایل یا خروجی گرفتن از یک دیکشنری. */
+        const val ACTION_STORAGE = "storage"
         const val ACTION_IMPORT_URI = "import_uri"
         const val ACTION_LINK_MENU = "link_menu"
         const val ACTION_IMPORT_LINK = "import_link"
@@ -70,6 +72,30 @@ class MyDictionariesActivity : BaseDictActivity() {
                 lifecycleScope.launch {
                     runSafely { repo.exportCsv(d.id, uri) }
                         .onSuccess { toast(AppLang.t("$it واژه در فایل CSV ذخیره شد", "$it words saved in the CSV file")) }
+                        .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
+                }
+            }
+        }
+
+    private val exportXlsxLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.XLSX.mime)) { uri ->
+            val d = exportTarget
+            if (uri != null && d != null) {
+                lifecycleScope.launch {
+                    runSafely { repo.exportXlsx(d.id, uri) }
+                        .onSuccess { toast(AppLang.t("$it واژه در فایل Excel ذخیره شد", "$it words saved in the Excel file")) }
+                        .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
+                }
+            }
+        }
+
+    private val exportDocxLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.DOCX.mime)) { uri ->
+            val d = exportTarget
+            if (uri != null && d != null) {
+                lifecycleScope.launch {
+                    runSafely { repo.exportDocx(d.id, uri) }
+                        .onSuccess { toast(AppLang.t("$it واژه در فایل Word ذخیره شد", "$it words saved in the Word file")) }
                         .onFailure { toast(AppLang.t("خروجی ناموفق بود: ${friendlyError(it)}", "Export failed: ${friendlyError(it)}")) }
                 }
             }
@@ -129,7 +155,7 @@ class MyDictionariesActivity : BaseDictActivity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(button(AppLang.t("＋ دیکشنری جدید", "＋ New dictionary")) { showEditDialog(null) }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(
-            button(AppLang.t("ورود از فایل JSON / CSV / SQLite", "Import from a JSON / CSV / SQLite file"), filled = false) { importLauncher.launch(arrayOf("*/*")) },
+            button(AppLang.t("ورود از فایل JSON / CSV / Excel / Word / SQLite", "Import from a JSON / CSV / Excel / Word / SQLite file"), filled = false) { importLauncher.launch(arrayOf("*/*")) },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         content.addView(actions, lp())
@@ -152,6 +178,7 @@ class MyDictionariesActivity : BaseDictActivity() {
             when (intent.getStringExtra(EXTRA_ACTION)) {
                 ACTION_CREATE -> showEditDialog(null)
                 ACTION_IMPORT -> importLauncher.launch(arrayOf("*/*"))
+                ACTION_STORAGE -> showStorageMenu()
                 ACTION_IMPORT_URI -> intent.data?.let { startImport(it) }
                 ACTION_LINK_MENU -> showLinkMenu()
                 ACTION_IMPORT_LINK -> intent.getStringExtra(EXTRA_LINK)?.let { handleLink(it) }
@@ -249,13 +276,10 @@ class MyDictionariesActivity : BaseDictActivity() {
         options.add(AppLang.t("QR / لینک مستقیم", "QR / direct link") to { showQr(d) })
         options.add(AppLang.t("ساخت نسخهٔ کپی (شخصی و قابل‌ویرایش)", "Make a copy (personal and editable)") to { duplicate(d) })
         options.add(AppLang.t("خروجی فایل JSON", "Export JSON file") to { startAudioExport(d, ExportFormat.JSON) })
-        options.add(AppLang.t("خروجی فایل CSV", "Export CSV file") to {
-            exportTarget = d
-            exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
-        })
-        options.add(AppLang.t("خروجی PDF", "Export PDF") to {
-            startActivity(Intent(this, PdfExportActivity::class.java).putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id))
-        })
+        options.add(AppLang.t("خروجی فایل CSV", "Export CSV file") to { exportCsv(d) })
+        options.add(AppLang.t("خروجی فایل Excel (XLSX)", "Export Excel file (XLSX)") to { exportXlsx(d) })
+        options.add(AppLang.t("خروجی فایل Word (DOCX)", "Export Word file (DOCX)") to { exportDocx(d) })
+        options.add(AppLang.t("خروجی PDF", "Export PDF") to { exportPdf(d) })
         options.add(AppLang.t("حذف از این گوشی", "Remove from this phone") to { confirmDelete(d) })
         if (owner || superAdmin) {
             options.add(AppLang.t("حذف دیکشنری برای همه (آنلاین)", "Delete the dictionary for everyone (online)") to { confirmDeleteCollabEverywhere(d) })
@@ -418,22 +442,101 @@ class MyDictionariesActivity : BaseDictActivity() {
         options.add(AppLang.t("ساخت نسخهٔ کپی (قابل‌ویرایش)", "Make a copy (editable)") to { duplicate(d) })
         options.add(AppLang.t("خروجی فایل JSON", "Export JSON file") to { startAudioExport(d, ExportFormat.JSON) })
         options.add(AppLang.t("خروجی فایل SQLite", "Export SQLite file") to { startAudioExport(d, ExportFormat.SQLITE) })
-        options.add(AppLang.t("خروجی فایل CSV", "Export CSV file") to {
-            exportTarget = d
-            exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
-        })
-        options.add(AppLang.t("خروجی PDF", "Export PDF") to {
-            startActivity(
-                Intent(this, PdfExportActivity::class.java)
-                    .putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id)
-            )
-        })
+        options.add(AppLang.t("خروجی فایل CSV", "Export CSV file") to { exportCsv(d) })
+        options.add(AppLang.t("خروجی فایل Excel (XLSX)", "Export Excel file (XLSX)") to { exportXlsx(d) })
+        options.add(AppLang.t("خروجی فایل Word (DOCX)", "Export Word file (DOCX)") to { exportDocx(d) })
+        options.add(AppLang.t("خروجی PDF", "Export PDF") to { exportPdf(d) })
         if (d.kind != DictKind.OFFICIAL) {
             options.add(AppLang.t("حذف دیکشنری", "Delete dictionary") to { confirmDelete(d) })
         }
         AlertDialog.Builder(this)
             .setTitle(d.name)
             .setItems(options.map { it.first }.toTypedArray()) { _, i -> options[i].second() }
+            .showStyled()
+    }
+
+    // ------------------------------------------------------------ خروجی تک‌فایلی (CSV / Excel / Word / PDF)
+
+    private fun exportCsv(d: DictionaryEntity) {
+        exportTarget = d
+        exportCsvLauncher.launch(repo.suggestedFileName(d, "csv"))
+    }
+
+    private fun exportXlsx(d: DictionaryEntity) {
+        exportTarget = d
+        exportXlsxLauncher.launch(repo.suggestedFileName(d, "xlsx"))
+    }
+
+    private fun exportDocx(d: DictionaryEntity) {
+        exportTarget = d
+        exportDocxLauncher.launch(repo.suggestedFileName(d, "docx"))
+    }
+
+    private fun exportPdf(d: DictionaryEntity) {
+        startActivity(Intent(this, PdfExportActivity::class.java).putExtra(PdfExportActivity.EXTRA_DICT_ID, d.id))
+    }
+
+    // ------------------------------------------------------------ ذخیره / دریافت از حافظه
+
+    /** منوی کاشی «ذخیره / دریافت از حافظه» در فرهنگ واژگان: ورود فایل یا خروجی گرفتن از یک دیکشنری. */
+    private fun showStorageMenu() {
+        // نکته: AlertDialog وقتی هم پیام و هم فهرست دارد فهرست را نشان نمی‌دهد؛ پس توضیح قالب‌ها در خود گزینه‌هاست.
+        val items = arrayOf(
+            AppLang.t("📥 دریافت از حافظه — JSON، CSV، Excel، Word، SQLite", "📥 Import from storage — JSON, CSV, Excel, Word, SQLite"),
+            AppLang.t("📤 ذخیره در حافظه — JSON، SQLite، Excel، Word، CSV، PDF", "📤 Save to storage — JSON, SQLite, Excel, Word, CSV, PDF")
+        )
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ذخیره / دریافت از حافظه", "Save / import from storage"))
+            .setItems(items) { _, i -> if (i == 0) importLauncher.launch(arrayOf("*/*")) else pickDictionaryToExport() }
+            .setNegativeButton(AppLang.t("بستن", "Close")) { _, _ -> finishIfStorageOnly() }
+            .setOnCancelListener { finishIfStorageOnly() }
+            .showStyled()
+    }
+
+    /** اگر صفحه فقط برای همین منو باز شده بود (از کاشی فرهنگ واژگان)، با بستن منو به صفحهٔ قبل برمی‌گردد. */
+    private fun finishIfStorageOnly() {
+        if (intent.getStringExtra(EXTRA_ACTION) == ACTION_STORAGE) finish()
+    }
+
+    private fun pickDictionaryToExport() {
+        lifecycleScope.launch {
+            repo.ensureSeeded()
+            val all = repo.allDictionaries()
+            if (all.isEmpty()) {
+                toast(AppLang.t("هنوز دیکشنری‌ای نیست.", "There is no dictionary yet."))
+                return@launch
+            }
+            val names = all.map { AppLang.t("${it.dictionary.name} (${it.wordCount} واژه)", "${it.dictionary.name} (${it.wordCount} words)") }.toTypedArray()
+            AlertDialog.Builder(this@MyDictionariesActivity)
+                .setTitle(AppLang.t("کدام دیکشنری ذخیره شود؟", "Which dictionary should be saved?"))
+                .setItems(names) { _, i -> pickExportFormat(all[i].dictionary) }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .showStyled()
+        }
+    }
+
+    private fun pickExportFormat(d: DictionaryEntity) {
+        val labels = arrayOf(
+            "JSON (${AppLang.t("کامل، با صدا", "complete, with audio")})",
+            "SQLite (${AppLang.t("کامل، با صدا", "complete, with audio")})",
+            "Excel — XLSX",
+            "Word — DOCX",
+            "CSV",
+            "PDF"
+        )
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("قالب فایل برای «${d.name}»", "File format for “${d.name}”"))
+            .setItems(labels) { _, i ->
+                when (i) {
+                    0 -> startAudioExport(d, ExportFormat.JSON)
+                    1 -> startAudioExport(d, ExportFormat.SQLITE)
+                    2 -> exportXlsx(d)
+                    3 -> exportDocx(d)
+                    4 -> exportCsv(d)
+                    else -> exportPdf(d)
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
@@ -1264,7 +1367,9 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     private fun startImport(uri: android.net.Uri) {
         val fallback = (uri.lastPathSegment ?: AppLang.t("دیکشنری واردشده", "Imported dictionary"))
-            .substringAfterLast('/').removeSuffix(".json").ifBlank { AppLang.t("دیکشنری واردشده", "Imported dictionary") }
+            .substringAfterLast('/')
+            .replace(Regex("\\.(json|csv|xlsx|docx|sqlite3?|db)$", RegexOption.IGNORE_CASE), "")
+            .ifBlank { AppLang.t("دیکشنری واردشده", "Imported dictionary") }
         lifecycleScope.launch {
             runSafely { repo.parseImport(uri, fallback) }
                 .onSuccess { showImportPreview(it) }
@@ -1274,7 +1379,7 @@ class MyDictionariesActivity : BaseDictActivity() {
 
     private fun showImportPreview(p: ImportPreview) {
         if (p.words.isEmpty()) {
-            toast(AppLang.t("هیچ واژهٔ معتبری در فایل نبود. هر واژه دست‌کم به term و farsi (یا english) نیاز دارد.", "There was no valid word in the file. Each word needs at least term and farsi (or english)."))
+            toast(AppLang.t("هیچ واژهٔ معتبری در فایل نبود. هر واژه دست‌کم به term و farsi (یا english) نیاز دارد. در Excel و Word سطر اول سرستون است (مثلاً «واژه | معنی»).", "There was no valid word in the file. Each word needs at least term and farsi (or english). In Excel and Word the first row is the header (for example “term | farsi”)."))
             return
         }
         val sample = p.words.take(3).joinToString("\n") { "${it.term}  =  ${it.farsi.ifBlank { it.english }}" }

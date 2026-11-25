@@ -9,7 +9,7 @@ import android.widget.Toast
 import com.example.persianfontkeyboard.AppLang
 
 /**
- * گیرندهٔ «باز کردن با…» و «اشتراک‌گذاری»: فایل JSON/CSV دیکشنری که از اپ دیگر (یا از دوستان) می‌رسد
+ * گیرندهٔ «باز کردن با…» و «اشتراک‌گذاری»: فایل JSON/CSV/Excel/Word/SQLite دیکشنری که از اپ دیگر (یا از دوستان) می‌رسد
  * مستقیم به پیش‌نمایش ورود در «دیکشنری‌های من» می‌رود. بدون UI است.
  */
 class ImportReceiverActivity : Activity() {
