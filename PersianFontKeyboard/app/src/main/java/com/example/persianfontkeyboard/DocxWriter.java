@@ -101,6 +101,17 @@ public final class DocxWriter {
      */
     public static void writeTable(OutputStream os, String title, String subtitle, List<List<String>> rows,
                                   String fontName, boolean rtl) throws IOException {
+        writeTable(os, title, subtitle, rows, fontName, rtl, null);
+    }
+
+    /**
+     * مثل {@link #writeTable(OutputStream, String, String, List, String, boolean)} ولی با چند بند توضیح زیر جدول
+     * (مثلاً قاعدهٔ نوشتاری یک دبیره و جملهٔ پایانی برنامه) که در جدول جا نمی‌شوند.
+     *
+     * @param notes هر عنصر یک بند؛ می‌تواند null یا خالی باشد
+     */
+    public static void writeTable(OutputStream os, String title, String subtitle, List<List<String>> rows,
+                                  String fontName, boolean rtl, List<String> notes) throws IOException {
         if (rows == null || rows.isEmpty()) throw new IllegalArgumentException("no rows");
         int cols = 0;
         for (List<String> r : rows) cols = Math.max(cols, r.size());
@@ -198,6 +209,22 @@ public final class DocxWriter {
         body.append("</w:tbl>");
         // یک بند خالی پس از جدول (Word بدون آن فایل را خراب می‌داند)
         body.append("<w:p/>");
+        // بندهای توضیح زیر جدول (۹ پوینت، راست‌به‌چپ مثل بقیهٔ سند)
+        if (notes != null) {
+            String noteRPr = "<w:rPr>" + rFonts + rtlR + "<w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr>";
+            for (String note : notes) {
+                if (note == null || note.trim().isEmpty()) continue;
+                String normNote = xmlSafe(note.trim()).replace("\r\n", "\n").replace('\r', '\n');
+                for (String line : normNote.split("\n", -1)) {
+                    body.append("<w:p><w:pPr>").append(bidiP).append("<w:spacing w:before=\"120\" w:after=\"60\"/></w:pPr>");
+                    if (!line.isEmpty()) {
+                        body.append("<w:r>").append(noteRPr).append("<w:t xml:space=\"preserve\">")
+                                .append(escapeText(line)).append("</w:t></w:r>");
+                    }
+                    body.append("</w:p>");
+                }
+            }
+        }
 
         String sect = "<w:sectPr><w:pgSz w:w=\"" + pageW + "\" w:h=\"" + pageH + "\"" + (landscape ? " w:orient=\"landscape\"" : "")
                 + "/><w:pgMar w:top=\"" + margin + "\" w:right=\"" + margin + "\" w:bottom=\"" + margin + "\" w:left=\"" + margin

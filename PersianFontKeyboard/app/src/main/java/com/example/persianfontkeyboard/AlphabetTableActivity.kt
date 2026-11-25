@@ -3,13 +3,17 @@ package com.example.persianfontkeyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextPaint
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -60,6 +64,44 @@ class AlphabetTableActivity : AppCompatActivity() {
     /** رنگ متنی که کاربر با دکمه‌ی «رنگ متن» انتخاب کرده؛ روی همه‌ی متن‌های جدول اعمال می‌شود. */
     private fun userTextColor(): Int = TextColorManager.getColor(this)
 
+    // ---------------------------------------------------------------------------------
+    // اندازهٔ خودکار فونت: نوشتهٔ هر خانه باید کامل در خانه‌اش جا شود. پهنای هر ستون از پهنای جدول و وزن ستون
+    // (وزن پایه × ضریبی که کاربر با «ستون‌ها» گذاشته) به‌دست می‌آید؛ پس با تغییر اندازهٔ ستون‌ها فونت هم دوباره تنظیم می‌شود.
+    // ---------------------------------------------------------------------------------
+    private val measurePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+
+    /** پهنای قابل استفادهٔ جدول (px)؛ پیش از اولین چیدمان از پهنای صفحه تخمین زده می‌شود. */
+    private fun tableWidthPx(): Int {
+        val w = if (::content.isInitialized && content.width > 0) {
+            content.width - content.paddingLeft - content.paddingRight
+        } else {
+            resources.displayMetrics.widthPixels - dp(20)
+        }
+        return w.coerceAtLeast(dp(120))
+    }
+
+    /** پهنای جدولی که آخرین بار با آن ساخته شده؛ اگر پهنای واقعی فرق کند (چرخش، چندپنجره‌ای) جدول دوباره ساخته می‌شود. */
+    private var builtTableWidth = 0
+
+    /**
+     * اندازهٔ فونت (sp) یک خانه: [base] اگر جا شود، وگرنه کوچک‌ترین اندازه‌ای که نوشته کامل در خانه جا شود.
+     * @param share سهم پهنای این ستون از کل سطر (۰ تا ۱)
+     */
+    private fun fitCellSize(text: String, share: Float, base: Float, bold: Boolean, glyph: Boolean): Float {
+        val avail = (tableWidthPx() * share - dp(8)) * 0.96f // ۴dp حاشیهٔ هر طرف + کمی ایمنی
+        measurePaint.typeface = when {
+            glyph -> glyphTypeface
+            bold -> Typeface.DEFAULT_BOLD
+            else -> Typeface.DEFAULT
+        }
+        val min = if (glyph) base * 0.5f else (base * 0.65f).coerceAtLeast(6.5f)
+        val dm = resources.displayMetrics
+        return TableFit.fitSize(text, avail, base, min, if (glyph) 2 else 4) { t, sp ->
+            measurePaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
+            measurePaint.measureText(t)
+        }
+    }
+
     private var shownScript: AncientScript? = null
     private var searchQuery = ""
     private lateinit var searchBox: android.widget.EditText
@@ -107,7 +149,8 @@ class AlphabetTableActivity : AppCompatActivity() {
             setBackgroundColor(color(R.attr.appBackground))
         }
 
-        // نوار بالا
+        // نوار بالا: دکمهٔ بازگشت و عنوان ثابت‌اند؛ دکمه‌های کار (PDF، Word، Excel، CSV، …) چون زیاد شده‌اند
+        // در یک نوار افقی اسکرول‌شونده‌اند و با کشیدن به چپ و راست دیده می‌شوند.
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -128,76 +171,69 @@ class AlphabetTableActivity : AppCompatActivity() {
                 setTextColor(color(R.attr.appToolbarText))
                 textSize = 13f
                 setTypeface(Typeface.DEFAULT_BOLD)
-                setPadding(dp(8), 0, 0, 0)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        bar.addView(
-            TextView(this).apply {
-                text = "PDF"
-                MainMenuApply.keepColor(this)
-                setTextColor(color(R.attr.appToolbarText))
-                textSize = 11f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                contentDescription = AppLang.t("خروجی PDF از جدول این دبیره", "PDF output of this script's table")
-                setOnClickListener { exportCurrentScriptPdf() }
+                setSingleLine(true)
+                setPadding(dp(8), 0, dp(8), 0)
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
-        bar.addView(
-            TextView(this).apply {
-                text = AppLang.t("عکس→نویسه", "Photo→character")
-                MainMenuApply.keepColor(this)
-                setTextColor(color(R.attr.appToolbarText))
-                textSize = 11f
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                setOnClickListener {
-                    AlertDialog.Builder(this@AlphabetTableActivity)
-                        .setTitle(AppLang.t("تشخیص نویسه از عکس", "Recognize a character from a photo"))
-                        .setMessage(AppLang.t("عکس واضح از یک نویسه بگیرید یا از گالری انتخاب کنید. مقایسه با جدول دبیرهٔ فعلی انجام می‌شود (تشخیص تقریبی است).", "Take a clear photo of one character or choose it from the gallery. It's compared with the current script's table (recognition is approximate)."))
-                        .setPositiveButton(AppLang.t("انتخاب عکس", "Choose photo")) { _, _ ->
-                            glyphMatchLauncher.launch("image/*")
-                        }
-                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                        .show()
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun action(label: String, desc: String?, bold: Boolean, onClick: () -> Unit) {
+            actions.addView(
+                TextView(this).apply {
+                    text = label
+                    MainMenuApply.keepColor(this)
+                    setTextColor(color(R.attr.appToolbarText))
+                    textSize = 11f
+                    if (bold) setTypeface(Typeface.DEFAULT_BOLD)
+                    setSingleLine(true)
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    if (desc != null) contentDescription = desc
+                    setOnClickListener { onClick() }
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+        }
+        action("PDF", AppLang.t("خروجی PDF از جدول این دبیره", "PDF output of this script's table"), true) { exportCurrentScriptPdf() }
+        action("DOCX", AppLang.t("خروجی Word (docx) از جدول این دبیره", "Word (docx) output of this script's table"), true) {
+            exportCurrentScriptFile(AlphabetTableExport.Format.DOCX)
+        }
+        action("XLSX", AppLang.t("خروجی Excel (xlsx) از جدول این دبیره", "Excel (xlsx) output of this script's table"), true) {
+            exportCurrentScriptFile(AlphabetTableExport.Format.XLSX)
+        }
+        action("CSV", AppLang.t("خروجی CSV از جدول این دبیره", "CSV output of this script's table"), true) {
+            exportCurrentScriptFile(AlphabetTableExport.Format.CSV)
+        }
+        action(AppLang.t("عکس→نویسه", "Photo→character"), null, false) {
+            AlertDialog.Builder(this@AlphabetTableActivity)
+                .setTitle(AppLang.t("تشخیص نویسه از عکس", "Recognize a character from a photo"))
+                .setMessage(AppLang.t("عکس واضح از یک نویسه بگیرید یا از گالری انتخاب کنید. مقایسه با جدول دبیرهٔ فعلی انجام می‌شود (تشخیص تقریبی است).", "Take a clear photo of one character or choose it from the gallery. It's compared with the current script's table (recognition is approximate)."))
+                .setPositiveButton(AppLang.t("انتخاب عکس", "Choose photo")) { _, _ ->
+                    glyphMatchLauncher.launch("image/*")
                 }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
-        bar.addView(
-            TextView(this).apply {
-                text = AppLang.t("ستون‌ها", "Columns")
-                MainMenuApply.keepColor(this)
-                setTextColor(color(R.attr.appToolbarText))
-                textSize = 11f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                contentDescription = AppLang.t("تنظیم اندازهٔ ستون‌های جدول", "Adjust the table's column sizes")
-                setOnClickListener { showColumnWidthDialog() }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .show()
+        }
+        action(AppLang.t("ستون‌ها", "Columns"), AppLang.t("تنظیم اندازهٔ ستون‌های جدول", "Adjust the table's column sizes"), true) { showColumnWidthDialog() }
         // فایل‌های PDF ذخیره‌شده (کتاب‌های ایمپورت‌شده و دانلودشده) در کتابخانهٔ برنامه
-        bar.addView(
-            TextView(this).apply {
-                text = AppLang.t("فایل‌های PDF", "PDF files")
-                MainMenuApply.keepColor(this)
-                setTextColor(color(R.attr.appToolbarText))
-                textSize = 11f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                contentDescription = AppLang.t("باز کردن فایل‌های PDF ذخیره‌شده", "Open saved PDF files")
-                setOnClickListener {
-                    startActivity(
-                        com.example.persianfontkeyboard.library.presentation.LibraryActivity.intent(
-                            this@AlphabetTableActivity
-                        )
-                    )
-                }
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
+        action(AppLang.t("فایل‌های PDF", "PDF files"), AppLang.t("باز کردن فایل‌های PDF ذخیره‌شده", "Open saved PDF files"), true) {
+            startActivity(
+                com.example.persianfontkeyboard.library.presentation.LibraryActivity.intent(
+                    this@AlphabetTableActivity
+                )
+            )
+        }
+        val actionsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            // لبهٔ محو‌شونده نشان می‌دهد که نوار به هر دو طرف (چپ و راست) اسکرول می‌شود
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(16))
+            addView(actions, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        bar.addView(actionsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // انتخاب دبیره
@@ -233,6 +269,12 @@ class AlphabetTableActivity : AppCompatActivity() {
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(4), dp(10), dp(16))
+        }
+        // اگر پهنای واقعی جدول با پهنای تخمینیِ هنگام ساخت فرق کرد، یک بار جدول با اندازهٔ درست ساخته می‌شود
+        content.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            if (right - left > 0 && builtTableWidth != 0 && tableWidthPx() != builtTableWidth) {
+                content.post { if (!isFinishing) refreshContent() }
+            }
         }
         val scroll = ScrollView(this)
         scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -282,6 +324,7 @@ class AlphabetTableActivity : AppCompatActivity() {
 
     private fun showSearch(q: String) {
         content.removeAllViews()
+        builtTableWidth = tableWidthPx()
         var total = 0
         for (script in AncientScript.values()) {
             val hits = ScriptConverter.alphabet(script).filter { it.show == null && entryMatches(it, q) }
@@ -361,6 +404,7 @@ class AlphabetTableActivity : AppCompatActivity() {
     private fun showScript(script: AncientScript) {
         shownScript = script
         content.removeAllViews()
+        builtTableWidth = tableWidthPx()
 
         // توضیح تاریخی
         content.addView(
@@ -500,7 +544,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
         box.addView(TextView(this).apply {
-            text = AppLang.t("پهنای هر ستون را جدا تنظیم کنید. اندازه‌ها برای همهٔ جدول‌ها و خروجی PDF اعمال و ذخیره می‌شود.", "Set the width of each column separately. The sizes apply to all tables and PDF output and are saved.")
+            text = AppLang.t("پهنای هر ستون را جدا تنظیم کنید. اندازه‌ها برای همهٔ جدول‌ها و خروجی PDF اعمال و ذخیره می‌شود. اندازهٔ فونت هر ستون خودکار با پهنای آن تنظیم می‌شود تا نوشته‌ها کامل در خانه‌شان جا شوند.", "Set the width of each column separately. The sizes apply to all tables and PDF output and are saved. Each column's font size adjusts automatically to its width so the text fits fully in its cell.")
             textSize = 11f
         })
         for (title in titles) {
@@ -580,6 +624,8 @@ class AlphabetTableActivity : AppCompatActivity() {
             ).apply { topMargin = dp(2) }
         }
         val textAttr = if (header) R.attr.appToolbarText else R.attr.appText
+        val weights = cells.indices.map { iraniWeights[it] * colMult(iraniHeaders[it]) }
+        val weightSum = weights.sum()
         for (idx in cells.indices) {
             // ستون ۰ (کاراکتر) با فونت پیش‌فرض اپلیکیشن؛ بقیه با فونت گوشی
             val glyph = !header && idx == 0
@@ -592,7 +638,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 else -> 11f
             }
             val attr = if (!header && idx == 4) R.attr.appSecondaryText else textAttr
-            val tv = cell(cells[idx], iraniWeights[idx] * colMult(iraniHeaders[idx]), size, header, glyph, attr)
+            val tv = cell(cells[idx], weights[idx], size, header, glyph, attr, weightSum)
             if (!header) {
                 tv.textDirection = if (idx <= 2) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
             }
@@ -612,7 +658,12 @@ class AlphabetTableActivity : AppCompatActivity() {
     // خروجی PDF برای هر دبیره (همان ساختار صفحه؛ بدون کادر جست‌وجو)
     // ---------------------------------------------------------------------------------
 
-    private fun buildPdfSpec(script: AncientScript): TablePdfExporter.Spec {
+    /**
+     * ساختار جدول یک دبیره؛ منبع داده‌ی هر چهار خروجی (PDF، Word، Excel، CSV).
+     * @param copyable اگر true ستون «نشانه» همان نویسه‌ای است که با لمس هر سطر کپی می‌شود (بدون دایرهٔ نقطه‌چینِ نمایشی)؛
+     *   برای Excel و CSV که دادهٔ قابل استفادهٔ دوباره‌اند. PDF و Word خودِ نمایش صفحه را می‌آورند.
+     */
+    private fun buildPdfSpec(script: AncientScript, copyable: Boolean = false): TablePdfExporter.Spec {
         val rows = ArrayList<TablePdfExporter.Row>()
         val notes = ArrayList<CharSequence>()
         if (script == AncientScript.IRANI) {
@@ -643,7 +694,7 @@ class AlphabetTableActivity : AppCompatActivity() {
             rows.add(
                 TablePdfExporter.Row(
                     null,
-                    listOf(entry.display, IraniDabireh.equivalentForGlyph(script, entry.text, entry.latin), entry.latin, entry.persian, entry.note)
+                    listOf(if (copyable) entry.text else entry.display, IraniDabireh.equivalentForGlyph(script, entry.text, entry.latin), entry.latin, entry.persian, entry.note)
                 )
             )
         }
@@ -687,24 +738,74 @@ class AlphabetTableActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun sharePdf(file: File) {
+    private fun sharePdf(file: File) =
+        shareFile(file, "application/pdf", AppLang.t("ارسال یا ذخیره PDF", "Send or save PDF"))
+
+    private fun shareFile(file: File, mime: String, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(send, AppLang.t("ارسال یا ذخیره PDF", "Send or save PDF")))
+        startActivity(Intent.createChooser(send, chooserTitle))
     }
 
-    private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int): TextView =
+    /**
+     * خروجی Word (docx)، Excel (xlsx) یا CSV از جدول دبیرهٔ فعلی؛ همان سرستون‌ها و ردیف‌های PDF
+     * و همان ستون‌هایی که با «ستون‌ها» تنظیم شده‌اند. پس از ساخت، پنجرهٔ ارسال/ذخیره باز می‌شود.
+     */
+    private fun exportCurrentScriptFile(format: AlphabetTableExport.Format) {
+        val script = currentScript
+        // Word مثل PDF خودِ نمایش صفحه را می‌آورد؛ Excel و CSV دادهٔ قابل استفادهٔ دوباره‌اند (نویسهٔ کپی‌شدنی)
+        val spec = buildPdfSpec(script, copyable = format != AlphabetTableExport.Format.DOCX)
+        val rtl = AppLang.isRtl
+        val sectionHeader = AppLang.t("بخش", "Section")
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val label = when (format) {
+            AlphabetTableExport.Format.DOCX -> "Word"
+            AlphabetTableExport.Format.XLSX -> "Excel"
+            AlphabetTableExport.Format.CSV -> "CSV"
+        }
+        Toast.makeText(this, AppLang.t("در حال ساخت فایل $label…", "Creating the $label file…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                if (!dir.exists()) dir.mkdirs()
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val file = File(dir, "dabireh_${script.name.lowercase(Locale.US)}_$stamp.${format.ext}")
+                try {
+                    file.outputStream().use { AlphabetTableExport.write(format, it, spec, rtl, sectionHeader) }
+                } catch (e: Exception) {
+                    file.delete() // فایل نیمه‌کاره نماند
+                    throw e
+                }
+                runOnUiThread {
+                    if (!isFinishing) {
+                        shareFile(file, format.mime, AppLang.t("ارسال یا ذخیره فایل $label", "Send or save the $label file"))
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing) {
+                        Toast.makeText(this, AppLang.t("ساخت فایل $label ناموفق بود", "Creating the $label file failed"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * @param size اندازهٔ دلخواه (sp)؛ اگر نوشته در خانه جا نشود خودکار کوچک‌تر می‌شود ([fitCellSize]).
+     * @param rowWeightSum مجموع وزن ستون‌های همین سطر، برای حساب‌کردن پهنای این ستون
+     */
+    private fun cell(text: String, weight: Float, size: Float, bold: Boolean, useFont: Boolean, attr: Int, rowWeightSum: Float): TextView =
         TextView(this).apply {
             // نشانه‌های پهلوی کتابی که داخل متن توضیح آمده‌اند (مثل ק + מ) همیشه با فونت پیش‌فرض اپلیکیشن کشیده می‌شوند
             this.text = if (useFont) text else AncientGlyphs.style(this@AlphabetTableActivity, text) { false }
             if (attr == R.attr.appToolbarText) MainMenuApply.keepColor(this)
             // سرستون روی نوار تیره است و رنگ تم را نگه می‌دارد؛ بقیه‌ی سلول‌ها رنگ متن انتخاب‌شده را می‌گیرند
             setTextColor(if (attr == R.attr.appToolbarText) color(attr) else userTextColor())
-            textSize = size
+            textSize = fitCellSize(text, weight / rowWeightSum, size, bold, useFont)
             gravity = Gravity.CENTER
             if (useFont) {
                 setTypeface(glyphTypeface)
@@ -739,14 +840,16 @@ class AlphabetTableActivity : AppCompatActivity() {
         val textAttr = if (header) R.attr.appToolbarText else R.attr.appText
         // وزن هر ستون = وزن پایه × ضریبی که کاربر برای «عنوان همان ستون» تنظیم کرده
         fun w(idx: Int) = otherWeights[idx] * colMult(otherHeaders[idx])
-        row.addView(cell(glyph, w(0), if (header) 11f else 28f, header, !header, textAttr))
+        // مجموع وزن ستون‌های همین سطر (ستون «دبیره ایرانی» همیشه نیست) برای حساب پهنای هر ستون
+        val sum = w(0) + (if (iran != null) w(1) else 0f) + w(2) + w(3) + w(4)
+        row.addView(cell(glyph, w(0), if (header) 11f else 28f, header, !header, textAttr, sum))
         // ستون «دبیره ایرانی»: متنِ ردیف‌ها با فونت پیش‌فرض اپلیکیشن کشیده می‌شود
         if (iran != null) {
-            row.addView(cell(iran, w(1), if (header) 11f else 24f, header, !header, textAttr))
+            row.addView(cell(iran, w(1), if (header) 11f else 24f, header, !header, textAttr, sum))
         }
-        row.addView(cell(latin, w(2), if (header) 11f else 14f, header, false, textAttr))
-        row.addView(cell(persian, w(3), if (header) 11f else 15f, header, false, textAttr))
-        row.addView(cell(note, w(4), if (header) 11f else 10f, header, false, if (header) textAttr else R.attr.appSecondaryText))
+        row.addView(cell(latin, w(2), if (header) 11f else 14f, header, false, textAttr, sum))
+        row.addView(cell(persian, w(3), if (header) 11f else 15f, header, false, textAttr, sum))
+        row.addView(cell(note, w(4), if (header) 11f else 10f, header, false, if (header) textAttr else R.attr.appSecondaryText, sum))
 
         if (!header && cp != null) {
             row.setOnClickListener {

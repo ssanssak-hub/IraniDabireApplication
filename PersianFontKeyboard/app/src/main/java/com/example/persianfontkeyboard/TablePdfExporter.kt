@@ -82,6 +82,24 @@ object TablePdfExporter {
             .build()
     }
 
+    /**
+     * اندازهٔ فونت خانه را خودکار کم می‌کند تا نوشته کامل در خانه جا شود (واژه وسط نشکند و خانه از چند خط بیشتر نشود).
+     * اگر نیازی به کم‌کردن نباشد خودِ [base] برمی‌گردد. اندازهٔ دلخواه همان اندازهٔ [base] است.
+     */
+    private fun fitPaint(base: TextPaint, text: CharSequence, availW: Int, glyph: Boolean): TextPaint {
+        val max = base.textSize
+        val min = if (glyph) max * 0.5f else (max * 0.62f).coerceAtLeast(5.5f)
+        val probe = TextPaint(base)
+        val size = TableFit.fitSize(
+            text.toString(), availW * 0.97f, max, min, if (glyph) 2 else 4
+        ) { t, sz ->
+            probe.textSize = sz
+            probe.measureText(t)
+        }
+        if (size >= max) return base
+        return TextPaint(base).apply { textSize = size }
+    }
+
     private fun textPaint(face: Typeface, sizePt: Float): TextPaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = face
@@ -164,8 +182,10 @@ object TablePdfExporter {
                     else -> normal
                 }
                 val shown: CharSequence = if (isGlyph) txt else styler(txt)
+                val availW = (colW[idx] - 2 * CELL_PAD).toInt()
+                // اندازهٔ فونت هر خانه خودکار تنظیم می‌شود تا نوشته کامل در خانه جا شود
                 layoutOf(
-                    shown, paint, (colW[idx] - 2 * CELL_PAD).toInt(),
+                    shown, fitPaint(paint, shown, availW, isGlyph), availW,
                     Layout.Alignment.ALIGN_CENTER,
                     ltr = isGlyph || (!header && idx in spec.ltrColumns)
                 )

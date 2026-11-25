@@ -205,9 +205,15 @@ object DictionaryCsv {
         return listOf(keep.map { header[it] }) + rows.map { r -> keep.map { r[it] } }
     }
 
-    fun toCsv(words: List<WordEntity>): String {
+    fun toCsv(words: List<WordEntity>): String = rowsToCsv(toRows(words))
+
+    /**
+     * هر جدولی از رشته‌ها ← متن CSV (جداکنندهٔ «,»، پایان سطر CRLF؛ سلول‌های دارای ویرگول، گیومه یا خط‌جدید در گیومه).
+     * بایت‌اوردر مارک (BOM) را نمی‌گذارد؛ نویسندهٔ فایل می‌گذارد تا Excel فارسی را درست بخواند.
+     */
+    fun rowsToCsv(rows: List<List<String>>): String {
         val sb = StringBuilder()
-        for (row in toRows(words)) sb.append(row.joinToString(",") { esc(it) }).append("\r\n")
+        for (row in rows) sb.append(row.joinToString(",") { esc(it) }).append("\r\n")
         return sb.toString()
     }
 }
