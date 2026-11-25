@@ -59,6 +59,11 @@
             android:icon="@drawable/ic_stylus"
             android:title="@string/menu_stylus_system" />
 
+        <!-- پشتیبانی از کیبورد و ماوس فیزیکی (بلوتوثی، بی‌سیم/وای‌فای، USB OTG)؛ در تالار کتیبه‌ها (VR) هم کار می‌کند -->
+        <item android:id="@+id/nav_physical_input"
+            android:icon="@drawable/ic_physical_input"
+            android:title="@string/menu_physical_input" />
+
         <item android:id="@+id/nav_emoji_system"
             android:icon="@android:drawable/ic_menu_gallery"
             android:title="@string/menu_emoji_system" />

@@ -40,6 +40,10 @@ import com.example.persianfontkeyboard.dictionary.DictionaryRepository
 import com.example.persianfontkeyboard.dictionary.ScanFeature
 import com.example.persianfontkeyboard.dictionary.ScanPrefs
 import com.example.persianfontkeyboard.dictionary.SmartTranslateEngine
+import com.example.persianfontkeyboard.physical.PhysicalInputActivity
+import com.example.persianfontkeyboard.physical.PhysicalInputManager
+import com.example.persianfontkeyboard.physical.PhysicalInputPrefs
+import com.example.persianfontkeyboard.physical.VrPhysicalInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,6 +74,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private lateinit var miniMap: VrMiniMapView
     private val panelRows = ArrayList<Pair<TextView, () -> String>>()
     private lateinit var audio: VrAudio
+    private lateinit var phys: VrPhysicalInput
 
     private lateinit var content: VrHallContent
     private var stereo = false
@@ -138,6 +143,19 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             addView(glView, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
         }
+        // کیبورد و ماوس فیزیکی (بلوتوثی، بی‌سیم، USB OTG)
+        phys = VrPhysicalInput(this, renderer, false, object : VrPhysicalInput.Host {
+            override fun exitHall() { finish() }
+            override fun togglePanel() { if (!stereo) this@VrHallActivity.togglePanel() }
+            override fun toggleMap() { this@VrHallActivity.toggleMap() }
+            override fun cycleTheme() { this@VrHallActivity.cycleTheme() }
+            override fun cycleWeather() { this@VrHallActivity.cycleWeather() }
+            override fun showHelp() { showPhysicalHelp() }
+            override fun favorite() { content.favoriteCurrent() }
+        })
+        phys.attach(controls)
+        controls.onMiddleClick = { phys.toggleCapture() }
+        controls.onFingerTouch = { renderer.input.hoverX = -1f; renderer.input.hoverY = -1f }
         exitBtn = pill("✕") { finish() }
         settingsBtn = pill("⚙") { togglePanel() }
         topStart = LinearLayout(this).apply {
@@ -198,6 +216,12 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) goImmersive()
+        phys.onWindowFocus(hasFocus)
+    }
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        super.onPointerCaptureChanged(hasCapture)
+        phys.onPointerCaptureChanged(hasCapture)
     }
 
     // ───────────────────────── حالت نمایش ─────────────────────────
@@ -228,6 +252,16 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             stopSensor()
             showHint()
         }
+    }
+
+    private fun showPhysicalHelp() {
+        hintView.text = AppLang.t(
+            "کیبورد: W A S D حرکت • Q E چرخش • Shift دویدن • فاصله/Enter انتخاب • ۱ تا ۹ و ۰ باز کردن لوح • Esc بستن کارت/خروج • Tab نگاه با ماوس • R تنظیم جهت • T تم • G آب‌وهوا • M نقشه • P پنل ⚙ • F علاقه‌مندی\nماوس: کلیک چپ انتخاب • کشیدن چرخش • چرخ راه رفتن • کلیک راست بستن کارت • کلیک وسط نگاه با ماوس",
+            "Keyboard: W A S D move • Q E turn • Shift run • Space/Enter select • 1–9 and 0 open a plaque • Esc close card/exit • Tab mouse-look • R recenter • T theme • G weather • M map • P panel ⚙ • F favorite\nMouse: left click select • drag to look • wheel to walk • right click closes the card • middle click mouse-look"
+        )
+        hintView.visibility = View.VISIBLE
+        ui.removeCallbacksAndMessages(null)
+        ui.postDelayed({ hintView.visibility = View.GONE }, 12000L)
     }
 
     private fun showHint() {
@@ -299,6 +333,28 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
                 else -> AppLang.t("بزرگ", "large")
             }
         }) { miniMap.setSizeIndex(VrMapLayout.nextSize(VrPrefs.mapSize(this))) }
+        addRow(col, {
+            AppLang.t("کیبورد و ماوس فیزیکی: ", "Physical keyboard & mouse: ") +
+                if (PhysicalInputPrefs.enabled(this) && PhysicalInputPrefs.vrEnabled(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) {
+            val on = !(PhysicalInputPrefs.enabled(this) && PhysicalInputPrefs.vrEnabled(this))
+            if (on) PhysicalInputPrefs.setEnabled(this, true)
+            PhysicalInputPrefs.setVrEnabled(this, on)
+            if (!on) { phys.releaseKeys(); phys.setCapture(false) }
+        }
+        addRow(col, {
+            AppLang.t("نگاه با ماوس (Tab): ", "Mouse-look (Tab): ") + if (phys.isCaptured()) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")
+        }) {
+            if (!PhysicalInputManager.hasMouse(this)) {
+                Toast.makeText(this, AppLang.t("ماوسی وصل نیست.", "No mouse is connected."), Toast.LENGTH_SHORT).show()
+            } else {
+                phys.toggleCapture()
+            }
+        }
+        addRow(col, { AppLang.t("⌨ راهنمای کلیدها و ماوس (H)", "⌨ Keyboard & mouse help (H)") }) { showPhysicalHelp() }
+        addRow(col, { AppLang.t("⚙ تنظیمات کیبورد و ماوس فیزیکی…", "⚙ Physical keyboard & mouse settings…") }) {
+            startActivity(android.content.Intent(this, PhysicalInputActivity::class.java))
+        }
         addRow(col, { AppLang.t("↺ بازگرداندن نقشه به جای اول", "↺ Put the map back in its place") }) {
             miniMap.resetPosition()
             Toast.makeText(this, AppLang.t("نقشه به وسطِ بالا برگشت. برای جابه‌جایی، نقشه را نگه دارید و بکشید.", "The map is back at the top center. To move it, hold it and drag."), Toast.LENGTH_SHORT).show()
@@ -433,6 +489,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     // ───────────────────────── کلید و دستهٔ بازی ─────────────────────────
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && phys.onBack(event)) return true
+        if (phys.onKeyDown(keyCode, event)) return true
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_R1 -> {
                 if (event.repeatCount == 0) renderer.requestSelect()
@@ -453,6 +511,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (phys.onKeyUp(keyCode)) return true
         when (keyCode) {
             KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP -> renderer.input.keyForward = false
             KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_DPAD_DOWN -> renderer.input.keyBack = false
@@ -467,6 +526,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private fun dead(v: Float): Float = if (abs(v) < 0.15f) 0f else v
 
     override fun onGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (phys.onGenericMotion(ev)) return true
         if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && ev.action == MotionEvent.ACTION_MOVE) {
             val inp = renderer.input
             inp.padMoveX = dead(ev.getAxisValue(MotionEvent.AXIS_X))
@@ -489,6 +549,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     override fun onResume() {
         super.onResume()
         glView.onResume()
+        phys.applyPrefs()
+        controls.swapButtons = PhysicalInputPrefs.vrSwapButtons(this)
         audio.resume()
         if (stereo) startSensor()
     }
@@ -498,6 +560,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         glView.onPause()
         audio.pause()
         stopSensor()
+        phys.releaseKeys()
+        phys.setCapture(false)
         val i = renderer.input
         i.keyForward = false; i.keyBack = false; i.keyLeft = false; i.keyRight = false
         i.touchMoveX = 0f; i.touchMoveY = 0f

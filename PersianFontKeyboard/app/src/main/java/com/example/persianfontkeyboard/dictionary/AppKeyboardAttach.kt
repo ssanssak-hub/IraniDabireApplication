@@ -48,7 +48,8 @@ class AppKeyboardAttach(
     private val act: AppCompatActivity,
     host: LinearLayout,
     private val inputs: List<EditText>
-) {
+) : com.example.persianfontkeyboard.physical.AppKeyboardHider {
+    private var hiddenByPhysicalKeyboard = false
     private var target: EditText = inputs.first()
     private var visible = false
     private val keyboard = CustomKeyboardView(act)
@@ -155,6 +156,32 @@ class AppKeyboardAttach(
                 refreshInfo()
             }
         }.start()
+        // با کیبورد فیزیکی (بلوتوثی، بی‌سیم، USB OTG) این کیبورد خودکار کنار می‌رود
+        com.example.persianfontkeyboard.physical.PhysicalInputHook.registerHider(this)
+    }
+
+    /** کیبورد فیزیکی وصل است یا تایپ می‌کند: کیبورد روی صفحه بسته شود، بدون اینکه کیبورد گوشی باز شود. */
+    override fun hideForPhysicalKeyboard() {
+        act.runOnUiThread {
+            if (!visible) return@runOnUiThread
+            closeEmoji()
+            visible = false
+            hiddenByPhysicalKeyboard = true
+            panel.visibility = View.GONE
+            toggle.text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
+            updateSelector()
+            for (e in inputs) e.showSoftInputOnFocus = false
+            val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(target.windowToken, 0)
+        }
+    }
+
+    override fun restoreAfterPhysicalKeyboard() {
+        act.runOnUiThread {
+            if (!hiddenByPhysicalKeyboard) return@runOnUiThread
+            hiddenByPhysicalKeyboard = false
+            if (!visible) setVisible(true)
+        }
     }
 
     /**

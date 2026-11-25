@@ -36,6 +36,8 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <!-- کیبورد و ماوس فیزیکی با کابل OTG: اختیاری تا گوشی‌های بدون USB host هم نصب کنند -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- تالار VR: حسگر چرخش برای ردیابی سر در حالت عینک (اختیاری) -->
@@ -103,9 +105,11 @@
         <!-- هدست‌های Meta Quest: برنامه از همهٔ مدل‌ها پشتیبانی می‌کند -->
         <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
 
+        <!-- keyboard|keyboardHidden|navigation: وصل و قطع شدن کیبورد/ماوس فیزیکی صفحه را از نو نمی‌سازد و متن نوشته‌شده نمی‌پرد -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
 
         <!-- آیکون اپلیکیشن (مثل تلگرام): ورودی لانچر حالا alias است. alias پیش‌فرض همیشه آیکون اصلی را دارد؛
@@ -739,6 +743,13 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- پشتیبانی از کیبورد و ماوس فیزیکی (بلوتوثی، بی‌سیم، USB OTG) -->
+        <activity
+            android:name=".physical.PhysicalInputActivity"
+            android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:label="@string/label_physical_input_activity" />
 
         <!-- ویجت صفحه اصلی: افزودن و تنظیم ویجت‌ها -->
         <activity

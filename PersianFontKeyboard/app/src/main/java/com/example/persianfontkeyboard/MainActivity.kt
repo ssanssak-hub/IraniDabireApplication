@@ -36,7 +36,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.min
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physical.AppKeyboardHider {
 
     private lateinit var editText: EditText
     private lateinit var textScrollView: ScrollView
@@ -59,6 +59,36 @@ class MainActivity : AppCompatActivity() {
     private lateinit var editHistory: EditHistory
     private var fontLoadGeneration = 0
     private var systemKeyboardShown = false
+
+    /** کیبورد اپلیکیشن را خودِ «پشتیبانی از کیبورد فیزیکی» پنهان کرده است. */
+    private var hiddenByPhysicalKeyboard = false
+
+    override fun hideForPhysicalKeyboard() {
+        runOnUiThread {
+            val panel = findViewById<View>(R.id.keyboardPanel) ?: return@runOnUiThread
+            if (panel.visibility != View.VISIBLE) return@runOnUiThread
+            closeEmojiPanel()
+            panel.visibility = View.GONE
+            hiddenByPhysicalKeyboard = true
+            findViewById<Button>(R.id.btnToggleAppKeyboard)?.text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use app keyboard")
+            if (::editText.isInitialized) {
+                editText.setShowSoftInputOnFocus(false)
+                hideSystemKeyboard()
+            }
+        }
+    }
+
+    override fun restoreAfterPhysicalKeyboard() {
+        runOnUiThread {
+            if (!hiddenByPhysicalKeyboard) return@runOnUiThread
+            hiddenByPhysicalKeyboard = false
+            val panel = findViewById<View>(R.id.keyboardPanel) ?: return@runOnUiThread
+            if (panel.visibility != View.VISIBLE && !systemKeyboardShown) {
+                panel.visibility = View.VISIBLE
+                findViewById<Button>(R.id.btnToggleAppKeyboard)?.text = AppLang.t("بستن کیبورد اپلیکیشن", "Close app keyboard")
+            }
+        }
+    }
 
     // میانبرها: نوار زیر دکمه‌های بالا، نوار کنار کیبورد، و حالت آیکون/متن دکمه‌های بالا
     private lateinit var shortcutTopBar: ShortcutBar
@@ -652,6 +682,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupDrawerMenu()
+        // با کیبورد فیزیکی (بلوتوثی، بی‌سیم، USB OTG) کیبورد اپلیکیشن خودکار کنار می‌رود
+        com.example.persianfontkeyboard.physical.PhysicalInputHook.registerHider(this)
         setupTopButtonsMode()
         refreshShortcutBars()
 
@@ -1212,6 +1244,14 @@ class MainActivity : AppCompatActivity() {
                             this,
                             com.example.persianfontkeyboard.stylus.StylusSystemActivity::class.java
                         ).putExtra(com.example.persianfontkeyboard.stylus.StylusSystemActivity.EXTRA_FOR_RESULT, true)
+                    )
+
+                R.id.nav_physical_input ->
+                    startActivity(
+                        Intent(
+                            this,
+                            com.example.persianfontkeyboard.physical.PhysicalInputActivity::class.java
+                        )
                     )
 
                 R.id.nav_subtitle_burn ->
@@ -2500,6 +2540,7 @@ R.id.nav_backup ->
     }
 
     override fun onDestroy() {
+        com.example.persianfontkeyboard.physical.PhysicalInputHook.unregisterHider(this)
 
         fontLoadGeneration++
         if (!isChangingConfigurations) AppLang.beforeAutoRestart = null

@@ -10,6 +10,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import com.example.persianfontkeyboard.physical.MouseMath
+import com.example.persianfontkeyboard.physical.VrKeyMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -31,6 +33,39 @@ class VrInput {
     @Volatile var keyBack = false
     @Volatile var keyLeft = false
     @Volatile var keyRight = false
+
+    // ─── کیبورد و ماوس فیزیکی ───
+    /** Q / E: چرخش پیوسته (−۱ چپ، +۱ راست) */
+    @Volatile var keyTurn = 0f
+    /** Shift: دویدن */
+    @Volatile var keyRun = false
+    /** جای نشانگر ماوس روی صفحه (پیکسل) برای برجسته‌سازی؛ منفی = ماوس روی صفحه نیست */
+    @Volatile var hoverX = -1f
+    @Volatile var hoverY = -1f
+    /** در هدست OpenXR: ماوس نشانگر شناور را می‌چرخاند تا این زمان (uptimeMillis) */
+    @Volatile var mouseAimUntil = 0L
+
+    private var wheelWalk = 0f
+    private var turnSteps = 0
+    private var xrClick = 0
+    private val aim = floatArrayOf(0f, 0f)
+
+    /** چرخ ماوس: مقدار متر راه رفتن (مثبت = جلو) */
+    @Synchronized fun addWheelWalk(m: Float) { wheelWalk += m }
+    @Synchronized fun takeWheelWalk(): Float { val v = wheelWalk; wheelWalk = 0f; return v }
+
+    /** چرخش پله‌ای با کیبورد (هر فشار یک پله؛ −۱ چپ، +۱ راست) */
+    @Synchronized fun pushTurnStep(dir: Int) { turnSteps += dir }
+    @Synchronized fun takeTurnSteps(): Int { val v = turnSteps; turnSteps = 0; return v }
+
+    /** کلیک ماوس در هدست: ۱ = انتخاب، ۲ = بستن کارت */
+    @Synchronized fun pushXrClick(kind: Int) { xrClick = kind }
+    @Synchronized fun takeXrClick(): Int { val v = xrClick; xrClick = 0; return v }
+
+    /** نشانهٔ ماوس در هدست نسبت به جهت سر: [چرخش افقی، چرخش عمودی] به رادیان */
+    @Synchronized fun addAim(dYaw: Float, dPitch: Float) { MouseMath.addAim(aim, dYaw, dPitch) }
+    @Synchronized fun readAim(out: FloatArray) { out[0] = aim[0]; out[1] = aim[1] }
+    @Synchronized fun resetAim() { aim[0] = 0f; aim[1] = 0f }
 
     private var lookDYaw = 0f
     private var lookDPitch = 0f
@@ -148,19 +183,40 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         const val RETICLE_FS = """
             precision mediump float;
             uniform float uProgress;
+            uniform float uStyle;
             uniform vec4 uColor;
             varying vec2 vUV;
             void main() {
                 vec2 p = vUV - vec2(0.5);
                 float r = length(p) * 2.0;
-                float dotA = 1.0 - smoothstep(0.07, 0.10, r);
-                float ring = smoothstep(0.62, 0.66, r) * (1.0 - smoothstep(0.80, 0.84, r));
-                float ang = atan(p.x, -p.y);
-                if (ang < 0.0) ang += 6.2831853;
-                float on = step(ang, uProgress * 6.2831853);
-                vec3 col = mix(vec3(1.0), uColor.rgb, on);
-                float ringA = ring * mix(0.5, 1.0, on);
-                gl_FragColor = vec4(col, max(dotA, ringA) * uColor.a);
+                if (uStyle > 0.5) {
+                    // نشانگر ماوس: ۱ نقطه، ۲ حلقه، ۳ ضربدر، ۴ پیکان (نوک در مرکز)
+                    float a = 0.0;
+                    if (uStyle < 1.5) {
+                        a = 1.0 - smoothstep(0.30, 0.38, r);
+                    } else if (uStyle < 2.5) {
+                        float rg = smoothstep(0.55, 0.60, r) * (1.0 - smoothstep(0.80, 0.86, r));
+                        float dt = 1.0 - smoothstep(0.08, 0.12, r);
+                        a = max(rg, dt);
+                    } else if (uStyle < 3.5) {
+                        vec2 q = abs(p) * 2.0;
+                        float h = (1.0 - smoothstep(0.06, 0.09, q.y)) * (1.0 - smoothstep(0.85, 0.90, q.x)) * step(0.16, q.x);
+                        float v = (1.0 - smoothstep(0.06, 0.09, q.x)) * (1.0 - smoothstep(0.85, 0.90, q.y)) * step(0.16, q.y);
+                        a = max(h, v);
+                    } else {
+                        a = step(0.0, p.y) * step(p.y, 0.48) * step(0.0, p.x) * step(p.x, p.y * 0.68);
+                    }
+                    gl_FragColor = vec4(uColor.rgb, a * uColor.a);
+                } else {
+                    float dotA = 1.0 - smoothstep(0.07, 0.10, r);
+                    float ring = smoothstep(0.62, 0.66, r) * (1.0 - smoothstep(0.80, 0.84, r));
+                    float ang = atan(p.x, -p.y);
+                    if (ang < 0.0) ang += 6.2831853;
+                    float on = step(ang, uProgress * 6.2831853);
+                    vec3 col = mix(vec3(1.0), uColor.rgb, on);
+                    float ringA = ring * mix(0.5, 1.0, on);
+                    gl_FragColor = vec4(col, max(dotA, ringA) * uColor.a);
+                }
             }
         """
 
@@ -396,6 +452,37 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     fun requestRecenter() { recenterRequested = true }
     fun requestSelect() { selectRequested = true }
 
+    // ─── کیبورد و ماوس فیزیکی ───
+    @Volatile private var closeCardRequested = false
+    @Volatile private var slotRequested = -1
+    @Volatile private var mouseCaptured = false
+    @Volatile private var cursorStyle = 2f
+    @Volatile private var cursorScale = 1f
+    private val cursorRgb = floatArrayOf(1f, 0.8f, 0.25f)
+
+    /** آخرین نتیجهٔ نشانه‌گیری با ماوس (برای تغییر شکل نشانگر روی هدف قابل‌لمس) */
+    @Volatile var mouseHoverHit = false
+        private set
+
+    /** کارت ترجمهٔ باز را ببند (در صورت باز بودن). */
+    fun requestCloseCard() { closeCardRequested = true }
+
+    /** لوح شمارهٔ [slot] را باز یا بسته کن (کلیدهای ۱ تا ۹ و ۰). */
+    fun requestSlot(slot: Int) { slotRequested = slot }
+
+    /** آیا کارت ترجمه باز است؟ */
+    fun isCardOpen(): Boolean = selectedSlot >= 0
+
+    /** ماوس قفل‌شده (نگاه با ماوس): نشانگر وسط صفحه کشیده می‌شود. */
+    fun setMouseCaptured(on: Boolean) { mouseCaptured = on }
+
+    /** شکل، اندازه و رنگ نشانگر ماوس. [style] : ۰ نقطه، ۱ حلقه، ۲ ضربدر، ۳ پیکان؛ [size] : ۱ تا ۱۰. */
+    fun setMouseCursor(style: Int, size: Int, rgb: FloatArray) {
+        cursorStyle = (style.coerceIn(0, 3) + 1).toFloat()
+        cursorScale = 0.4f + size.coerceIn(1, 10) * 0.12f
+        cursorRgb[0] = rgb[0]; cursorRgb[1] = rgb[1]; cursorRgb[2] = rgb[2]
+    }
+
     private val tapLock = Any()
     private var tapX = -1f
     private var tapY = -1f
@@ -513,7 +600,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var sPos = -1; private var sNorm = -1; private var sUv = -1; private var sCol = -1
 
     private var retProg = 0
-    private var rVP = -1; private var rModel = -1; private var rProgress = -1; private var rColor = -1
+    private var rVP = -1; private var rModel = -1; private var rProgress = -1; private var rColor = -1; private var rStyle = -1
     private var rPos = -1; private var rUv = -1
 
     private var distProg = 0
@@ -602,6 +689,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             rModel = GLES20.glGetUniformLocation(retProg, "uModel")
             rProgress = GLES20.glGetUniformLocation(retProg, "uProgress")
             rColor = GLES20.glGetUniformLocation(retProg, "uColor")
+            rStyle = GLES20.glGetUniformLocation(retProg, "uStyle")
             rPos = GLES20.glGetAttribLocation(retProg, "aPos")
             rUv = GLES20.glGetAttribLocation(retProg, "aUV")
 
@@ -733,7 +821,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun step(dt: Float, dtMs: Long) {
         // نگاه با لمس / دسته
         input.takeLook(lookTmp)
-        bodyYaw += lookTmp[0] + input.padTurnX * 1.9f * dt
+        bodyYaw += lookTmp[0] + (input.padTurnX + input.keyTurn) * 1.9f * dt
         if (!headActive()) {
             pitch = (pitch + lookTmp[1] + input.padLookY * 1.4f * dt).coerceIn(-1.2f, 1.2f)
         }
@@ -761,7 +849,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             if (mag > 1f) { fwd /= mag; str /= mag }
             if (mag > 0.05f) {
                 val yaw = atan2(fwdX, -fwdZ)
-                val d = VrHallLayout.moveDelta(yaw, str, fwd, walkSpeed * dt)
+                val run = if (input.keyRun) VrKeyMap.RUN_FACTOR else 1f
+                val d = VrHallLayout.moveDelta(yaw, str, fwd, walkSpeed * dt * run)
                 val bx = posX; val bz = posZ
                 val p = resolvePos(posX + d[0], posZ + d[1])
                 posX = p[0]; posZ = p[1]
@@ -774,6 +863,15 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             } else {
                 stuckT = 0f
             }
+        }
+
+        // چرخ ماوس = چند قدم جلو یا عقب
+        val ww = input.takeWheelWalk()
+        if (ww != 0f && !gliding && freeWalk) {
+            val yaw = atan2(fwdX, -fwdZ)
+            val d = VrHallLayout.moveDelta(yaw, 0f, if (ww > 0f) 1f else -1f, abs(ww))
+            val p = resolvePos(posX + d[0], posZ + d[1])
+            posX = p[0]; posZ = p[1]
         }
 
         setAnchor(posX, EYE_Y, posZ, fwdX, fwdZ)
@@ -828,6 +926,27 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 else if (vrMode && floorPt != null) startGlideTo(floorPt[0], floorPt[1])
                 else if (vrMode && autoWalkEnabled && freeWalk) { autoWalk = !autoWalk; stuckT = 0f }
             }
+        }
+        if (closeCardRequested) {
+            closeCardRequested = false
+            if (selectedSlot >= 0) {
+                selectedSlot = -1
+                listener.onSlotSelected(-1)
+            }
+        }
+        val rs = slotRequested
+        if (rs >= 0) {
+            slotRequested = -1
+            if (rs < VrHallLayout.TEXT_SLOTS && present(rs) && !gliding) action = VrPick(VrPick.KIND_SLOT, rs, 1f)
+        }
+        // نشانگر ماوس روی صفحه: اگر روی هدفی است، نشانگر عوض شود
+        val hx = input.hoverX
+        val hy = input.hoverY
+        if (!vrMode && !mouseCaptured && hx >= 0f && hy >= 0f && !gliding) {
+            val hr = unproject(hx, hy)
+            mouseHoverHit = hr != null && pickAll(hr[0], hr[1], hr[2], hr[3], hr[4], hr[5]) != null
+        } else {
+            mouseHoverHit = false
         }
         var tx = 0f; var ty = 0f; var tapped = false
         synchronized(tapLock) {
@@ -965,6 +1084,13 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private val handPrim = BooleanArray(2)
     private val handSec = BooleanArray(2)
 
+    // ماوس فیزیکی در هدست: نشانگر شناور نسبت به جهت سر
+    private var mouseAimActive = false
+    private val aimTmp = FloatArray(2)
+    private var mouseDir = FloatArray(3)
+    private var mousePick: VrPick? = null
+    private var mouseHit = 3f
+
     /** پس از ساخت نشست OpenXR صدا بزنید (روی نخ OpenGL). */
     fun xrConfigure(floorLevel: Boolean, srgb: Boolean) {
         xrActive = true
@@ -1028,6 +1154,16 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val pgx = pendingGlide
         if (pgx >= 0 && !busy) { pendingGlide = -1; pendingTeleport = pgx; blink.start() }
 
+        // چرخش با کیبورد (Q/E): پله‌ای یا نرم مثل استیک راست
+        if (!busy) {
+            val ks = input.takeTurnSteps()
+            if (xrSnapTurn) {
+                if (ks != 0) turnAboutHead(ks * (30f * PI.toFloat() / 180f), hx, hz)
+            } else if (input.keyTurn != 0f) {
+                turnAboutHead(input.keyTurn * 1.9f * dt, hx, hz)
+            }
+        }
+
         // چرخش با استیک راست
         if (!busy) {
             val rawTurn = hv(VrXrFrame.RIGHT, VrXrFrame.H_STICK_X)
@@ -1042,15 +1178,26 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
         // راه رفتن با استیک چپ (نسبت به جهت نگاه سر)
         if (!busy && freeWalk) {
-            var mx = VrXrMath.deadzone(hv(VrXrFrame.LEFT, VrXrFrame.H_STICK_X))
-            var my = VrXrMath.deadzone(hv(VrXrFrame.LEFT, VrXrFrame.H_STICK_Y))
+            var mx = VrXrMath.deadzone(hv(VrXrFrame.LEFT, VrXrFrame.H_STICK_X)) +
+                (if (input.keyRight) 1f else 0f) - (if (input.keyLeft) 1f else 0f)
+            var my = VrXrMath.deadzone(hv(VrXrFrame.LEFT, VrXrFrame.H_STICK_Y)) +
+                (if (input.keyForward) 1f else 0f) - (if (input.keyBack) 1f else 0f)
             val mag = sqrt(mx * mx + my * my)
             if (mag > 1f) { mx /= mag; my /= mag }
             if (mag > 0.05f) {
-                val d = VrHallLayout.moveDelta(bodyYaw + xrHeadYawLocal, mx, my, walkSpeed * dt)
+                val run = if (input.keyRun) VrKeyMap.RUN_FACTOR else 1f
+                val d = VrHallLayout.moveDelta(bodyYaw + xrHeadYawLocal, mx, my, walkSpeed * dt * run)
                 val p = resolvePos(posX + d[0], posZ + d[1])
                 posX = p[0]; posZ = p[1]
             }
+        }
+
+        // چرخ ماوس = چند قدم جلو یا عقب
+        val ww = input.takeWheelWalk()
+        if (ww != 0f && !busy && freeWalk) {
+            val d = VrHallLayout.moveDelta(bodyYaw + xrHeadYawLocal, 0f, if (ww > 0f) 1f else -1f, abs(ww))
+            val p = resolvePos(posX + d[0], posZ + d[1])
+            posX = p[0]; posZ = p[1]
         }
 
         // پرش راحت: جابه‌جایی در اوج تاریکی
@@ -1119,7 +1266,45 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             }
         }
 
+        // ماوس فیزیکی: نشانگر شناور؛ تا چند ثانیه پس از آخرین حرکت یا کلیک، جای دسته و نگاه را می‌گیرد
+        val clickKind = input.takeXrClick()
+        mouseAimActive = SystemClock.uptimeMillis() < input.mouseAimUntil
+        if (mouseAimActive) {
+            input.readAim(aimTmp)
+            val hd = headFwd
+            mouseDir = MouseMath.aimDirection(hd[0], hd[1], hd[2], aimTmp[0], aimTmp[1])
+            val pk = if (busy) null else pickAll(headWorld[0], headWorld[1], headWorld[2], mouseDir[0], mouseDir[1], mouseDir[2])
+            mousePick = pk
+            mouseHit = pk?.t ?: 3f
+            xrGaze = false
+            dwell.reset()
+            focusCode = pk?.code ?: -1
+            if (clickKind == 1 && pk != null && !busy) perform(pk)
+            if (clickKind == 2 && selectedSlot >= 0) {
+                selectedSlot = -1
+                listener.onSlotSelected(-1)
+            }
+        } else {
+            mousePick = null
+            if (clickKind == 2 && selectedSlot >= 0) {
+                selectedSlot = -1
+                listener.onSlotSelected(-1)
+            }
+        }
+        if (closeCardRequested) {
+            closeCardRequested = false
+            if (selectedSlot >= 0) { selectedSlot = -1; listener.onSlotSelected(-1) }
+        }
+        val rsx = slotRequested
+        if (rsx >= 0) {
+            slotRequested = -1
+            if (rsx < VrHallLayout.TEXT_SLOTS && present(rsx) && !busy) perform(VrPick(VrPick.KIND_SLOT, rsx, 1f))
+        }
+
         // بدون دستهٔ فعال (مثلاً فقط هدست): نگاه کن و صبر کن
+        if (mouseAimActive) {
+            // ماوس فعال است؛ بالا کار تمام شد
+        } else {
         xrGaze = !anyHand
         if (!anyHand) {
             val pk = if (busy) null else pickAll(headWorld[0], headWorld[1], headWorld[2], headFwd[0], headFwd[1], headFwd[2])
@@ -1133,6 +1318,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 if (focusCode >= 0) VrXrNative.nativeHaptic(pointerHand, 0.12f, 15)
                 lastHover = focusCode
             }
+        }
         }
     }
 
@@ -1207,6 +1393,14 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val s = (0.03f * len).coerceIn(0.05f, 0.22f)
             drawReticleAt(px, py, pz, s, rx, ry, rz, ux, uy, uz, 0f, 0.95f)
         }
+        if (mouseAimActive) {
+            val px = headWorld[0] + mouseDir[0] * mouseHit
+            val py = headWorld[1] + mouseDir[1] * mouseHit
+            val pz = headWorld[2] + mouseDir[2] * mouseHit
+            val s = (0.03f * mouseHit).coerceIn(0.05f, 0.22f) * cursorScale
+            drawReticleAt(px, py, pz, s, rx, ry, rz, ux, uy, uz, 0f, if (focusCode >= 0) 1f else 0.85f,
+                cursorStyle, cursorRgb[0], cursorRgb[1], cursorRgb[2])
+        }
         if (xrGaze) {
             val px = headWorld[0] + headFwd[0] * 2f
             val py = headWorld[1] + headFwd[1] * 2f
@@ -1229,7 +1423,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun drawReticleAt(
         px: Float, py: Float, pz: Float, size: Float,
         rx: Float, ry: Float, rz: Float, ux: Float, uy: Float, uz: Float,
-        progress: Float, alpha: Float
+        progress: Float, alpha: Float,
+        style: Float = 0f, cr: Float = 1f, cg: Float = 0.8f, cb: Float = 0.25f
     ) {
         model[0] = rx * size; model[1] = ry * size; model[2] = rz * size; model[3] = 0f
         model[4] = ux * size; model[5] = uy * size; model[6] = uz * size; model[7] = 0f
@@ -1237,7 +1432,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         model[12] = px; model[13] = py; model[14] = pz; model[15] = 1f
         GLES20.glUniformMatrix4fv(rModel, 1, false, model, 0)
         GLES20.glUniform1f(rProgress, progress)
-        GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, alpha)
+        GLES20.glUniform1f(rStyle, style)
+        GLES20.glUniform4f(rColor, cr, cg, cb, alpha)
         drawUnitQuad()
     }
 
@@ -1565,7 +1761,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quadVbo)
             attrib(rPos, 3, 0, STRIDE)
             attrib(rUv, 2, 24, STRIDE)
-            val s = if (vrMode) 0.2f else 0.1f
+            val showCenter = vrMode || mouseCaptured || input.hoverX < 0f
+            val s = (if (vrMode) 0.2f else 0.1f) * (if (mouseCaptured && !vrMode) cursorScale else 1f)
             model[0] = s; model[1] = 0f; model[2] = 0f; model[3] = 0f
             model[4] = 0f; model[5] = s; model[6] = 0f; model[7] = 0f
             model[8] = 0f; model[9] = 0f; model[10] = 1f; model[11] = 0f
@@ -1573,9 +1770,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             GLES20.glUniformMatrix4fv(rModel, 1, false, model, 0)
             val over = focusCode >= 0
             GLES20.glUniform1f(rProgress, if (vrMode) dwell.progress else 0f)
+            val custom = mouseCaptured && !vrMode
+            GLES20.glUniform1f(rStyle, if (custom) cursorStyle else 0f)
             if (autoWalk) GLES20.glUniform4f(rColor, 0.45f, 1f, 0.55f, 0.95f)
+            else if (custom) GLES20.glUniform4f(rColor, cursorRgb[0], cursorRgb[1], cursorRgb[2], if (over) 1f else 0.85f)
             else GLES20.glUniform4f(rColor, 1f, 0.8f, 0.25f, if (over) 0.95f else 0.55f)
-            drawUnitQuad()
+            if (showCenter) drawUnitQuad()
 
         }
 

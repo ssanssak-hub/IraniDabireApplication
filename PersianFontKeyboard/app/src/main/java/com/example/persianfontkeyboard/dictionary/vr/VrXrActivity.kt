@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -12,6 +14,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.physical.VrPhysicalInput
 
 /**
  * «تالار کتیبه‌ها» در حالت واقعیِ OpenXR: روی Meta Quest و هدست‌های OpenXR به‌صورت تمام‌غوطه‌ور (۳بعدی واقعی با
@@ -28,6 +31,7 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
     private var runner: VrXrRunner? = null
     private lateinit var audio: VrAudio
     private var fellBack = false
+    private lateinit var phys: VrPhysicalInput
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
@@ -62,16 +66,24 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
             gravity = Gravity.CENTER
             setPadding(48, 48, 48, 48)
         }
-        setContentView(FrameLayout(this).apply {
+        val rootView = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(status, FrameLayout.LayoutParams(-1, -1))
+        }
+        setContentView(rootView)
+
+        // کیبورد و ماوس فیزیکی (بلوتوثی، بی‌سیم، USB OTG): ماوس نشانگر شناور نسبت به جهت سر دارد
+        phys = VrPhysicalInput(this, renderer, true, object : VrPhysicalInput.Host {
+            override fun exitHall() { finish() }
         })
+        phys.attach(rootView)
 
         content.load()
     }
 
     override fun onResume() {
         super.onResume()
+        phys.applyPrefs()
         audio.resume()
         if (fellBack) return
         runner = VrXrRunner(this, renderer, this).also { it.start() }
@@ -79,6 +91,8 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
 
     override fun onPause() {
         super.onPause()
+        phys.releaseKeys()
+        phys.setCapture(false)
         audio.pause()
         runner?.stop()
         runner = null
@@ -89,6 +103,39 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
         content.close()
         audio.release()
         renderer.release()
+    }
+
+    // ───────── کیبورد و ماوس فیزیکی ─────────
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && phys.onBack(event)) return true
+        if (phys.onKeyDown(keyCode, event)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (phys.onKeyUp(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (phys.onGenericMotion(event)) return true
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (phys.onTouchLike(event)) return true
+        return super.onTouchEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        phys.onWindowFocus(hasFocus)
+    }
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        super.onPointerCaptureChanged(hasCapture)
+        phys.onPointerCaptureChanged(hasCapture)
     }
 
     // ───────── VrXrRunner.Callback (نخ VrXr) ─────────

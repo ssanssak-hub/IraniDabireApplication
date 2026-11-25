@@ -156,6 +156,8 @@
     <string name="menu_write_on_image">Write on image</string>
     <string name="menu_print_system">Printing system</string>
     <string name="menu_stylus_system">Stylus system (S-Pen)</string>
+    <string name="menu_physical_input">Physical keyboard &amp; mouse support</string>
+    <string name="label_physical_input_activity">Physical keyboard &amp; mouse support</string>
     <string name="menu_emoji_system">Emoji system</string>
     <string name="menu_sticker_system">Sticker system</string>
     <string name="menu_handwriting_word">Word in handwriting</string>

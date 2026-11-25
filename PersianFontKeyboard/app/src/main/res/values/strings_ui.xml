@@ -156,6 +156,8 @@
     <string name="menu_write_on_image">نوشتن روی عکس</string>
     <string name="menu_print_system">سامانه چاپگری</string>
     <string name="menu_stylus_system">سامانه قلم نوری</string>
+    <string name="menu_physical_input">پشتیبانی از کیبورد و ماوس فیزیکی</string>
+    <string name="label_physical_input_activity">پشتیبانی از کیبورد و ماوس فیزیکی</string>
     <string name="menu_emoji_system">سامانه شکلک‌ها</string>
     <string name="menu_sticker_system">سامانه استیکر</string>
     <string name="menu_handwriting_word">واژه با دست‌خط</string>

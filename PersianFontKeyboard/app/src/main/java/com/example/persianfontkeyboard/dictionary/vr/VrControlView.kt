@@ -22,6 +22,16 @@ class VrControlView(ctx: Context, private val renderer: VrHallRenderer) : View(c
     /** اجازهٔ چرخیدن با کشیدن (در حالت عینک فقط وقتی حسگر چرخش نیست) */
     var lookEnabled = true
 
+    // ─── ماوس فیزیکی ───
+    /** ماوس فعال است: جوی‌استیک مجازی ساخته و کشیده نمی‌شود (ماوس فقط نگاه و انتخاب است). */
+    var mouseSeen = false
+    /** ماوس چپ‌دست: کلیک چپ = بستن کارت */
+    var swapButtons = false
+    /** کلیک وسط ماوس */
+    var onMiddleClick: (() -> Unit)? = null
+    /** با لمس انگشت دوباره جوی‌استیک و دکمه‌ها برمی‌گردند */
+    var onFingerTouch: (() -> Unit)? = null
+
     private val d = resources.displayMetrics.density
     private val handler = Handler(Looper.getMainLooper())
 
@@ -75,7 +85,19 @@ class VrControlView(ctx: Context, private val renderer: VrHallRenderer) : View(c
                 val i = ev.actionIndex
                 val id = ev.getPointerId(i)
                 val x = ev.getX(i); val y = ev.getY(i)
-                if (!vrMode && stickId == -1 && x < width * 0.4f && y > height * 0.4f) {
+                val isMouse = ev.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE
+                if (isMouse) {
+                    if (!mouseSeen) { mouseSeen = true; invalidate() }
+                    if ((ev.buttonState and MotionEvent.BUTTON_TERTIARY) != 0) {
+                        onMiddleClick?.invoke()
+                        return true
+                    }
+                } else if (mouseSeen) {
+                    mouseSeen = false
+                    onFingerTouch?.invoke()
+                    invalidate()
+                }
+                if (!vrMode && !isMouse && stickId == -1 && x < width * 0.4f && y > height * 0.4f) {
                     stickId = id; stickCx = x; stickCy = y; stickX = x; stickY = y
                     updateStick()
                 } else if (lookId == -1) {
@@ -118,7 +140,9 @@ class VrControlView(ctx: Context, private val renderer: VrHallRenderer) : View(c
                     handler.removeCallbacks(longPress)
                     if (!cancel && !moved && !longFired && ev.eventTime - downTime < 450L) {
                         performClick()
-                        if (vrMode) renderer.requestSelect() else renderer.requestTap(ev.getX(i), ev.getY(i))
+                        val mouse = ev.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE
+                        if (mouse && swapButtons) renderer.requestCloseCard()
+                        else if (vrMode) renderer.requestSelect() else renderer.requestTap(ev.getX(i), ev.getY(i))
                     }
                     lookId = -1
                 }
@@ -134,7 +158,7 @@ class VrControlView(ctx: Context, private val renderer: VrHallRenderer) : View(c
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (vrMode) return
+        if (vrMode || mouseSeen) return
         if (stickId != -1) {
             canvas.drawCircle(stickCx, stickCy, stickR, ring)
             canvas.drawCircle(stickX.coerceIn(stickCx - stickR, stickCx + stickR), stickY.coerceIn(stickCy - stickR, stickCy + stickR), 22f * d, knob)
