@@ -110,6 +110,8 @@ object FontStudioInstaller {
             extracted.sigBytes?.let { File(staging, FontStudioManifest.SIG_NAME).writeBytes(it) }
 
             val prevCode = FontStudioStore.installedVersionCode(ctx)
+            val prevName = FontStudioStore.installedVersionName(ctx)
+            val prevSigned = FontStudioStore.installedSigned(ctx)
             val target = File(FontStudioStore.pkgRoot(ctx), manifest.versionCode.toString())
             if (target.exists()) target.deleteRecursively()
             if (!staging.renameTo(target)) {
@@ -119,9 +121,15 @@ object FontStudioInstaller {
             }
             FontStudioStore.markInstalled(ctx, manifest, signed)
 
-            // نسخه‌های قدیمی‌تر پاک می‌شوند
+            // نسخهٔ قبلی برای «بازگشت» نگه داشته می‌شود؛ بقیهٔ نسخه‌های قدیمی پاک می‌شوند.
+            if (prevCode > 0 && prevCode != manifest.versionCode &&
+                File(FontStudioStore.pkgRoot(ctx), prevCode.toString()).isDirectory
+            ) {
+                FontStudioStore.rememberPrevious(ctx, prevCode, prevName, prevSigned)
+            }
+            val keep = setOf(manifest.versionCode.toString(), FontStudioStore.previousVersionCode(ctx).toString())
             FontStudioStore.pkgRoot(ctx).listFiles()?.forEach { d ->
-                if (d.isDirectory && d.name != manifest.versionCode.toString()) d.deleteRecursively()
+                if (d.isDirectory && d.name !in keep) d.deleteRecursively()
             }
             return Result(manifest, signed, prevCode)
         } catch (e: InstallException) {

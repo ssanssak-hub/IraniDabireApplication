@@ -55,7 +55,8 @@ java tools/FontStudioPackager.java pack web/ out/font-studio.zip \
 
 - صفحه از `https://appassets.androidplatform.net/studio/…` (فقط از پوشهٔ بستهٔ نصب‌شده) بارگذاری می‌شود.
 - هر درخواست بیرون از این آدرس (اینترنت، `file://`، `content://`) **مسدود** است؛ CSP هم هیچ منبع بیرونی را نمی‌پذیرد.
-- اسکریپت‌های **inline** مجاز نیستند؛ همهٔ JS باید فایل جدا باشد. `wasm` مجاز است (`'wasm-unsafe-eval'`) و Worker از همین origin یا `blob:`.
+- اسکریپت‌های **inline** مجاز نیستند؛ همهٔ JS باید فایل جدا باشد. (event handler درون‌خطی مثل `onclick="…"` هم مسدود است؛ با `addEventListener` یا `.onclick = fn` ببندید.)
+- در `fontstudio.meta.json` فیلد `version` باید **عدد صحیح** و برابر `versionCode` مانیفست باشد. `wasm` مجاز است (`'wasm-unsafe-eval'`) و Worker از همین origin یا `blob:`.
 - دوربین، میکروفن و موقعیت هرگز داده نمی‌شود.
 - فونت‌های رمزنگاری‌شدهٔ دانلودی اپلیکیشن (SecureFontStore) به استودیو داده نمی‌شوند.
 
@@ -93,3 +94,11 @@ java tools/FontStudioPackager.java pack web/ out/font-studio.zip \
 
 بسته فقط HTML/JS/WASM است که داخل WebView اجرا می‌شود (کد بومی/DEX دانلود نمی‌شود)، و دسترسی آن به اندروید
 فقط از راه همین پل محدود است. اگر روزی فلیور `play` ساختید، قبل از انتشار سیاست «کد دانلودشده» را دوباره مرور کنید.
+
+## ۷) قابلیت‌ها و ارتقای مستقل استودیو
+
+- `FontStudioHost.capabilities()` → `{apiVersion, features:[…]}` و `FontStudioHost.has(name)`. در اپ‌های قدیمی‌تر این تابع نیست؛ استودیو باید در این حالت فهرست پایهٔ hostApi=1 را فرض کند و خطا ندهد.
+- قانون: فهرست `FEATURES` در `FontStudioBridge.kt` فقط **اضافه** می‌شود؛ هرگز حذف/تغییر نام نمی‌دهیم.
+- برای اینکه آپدیت استودیو به آپدیت اپ نیاز نداشته باشد: `--min-app` و `--host-api` را بالا نبرید (سقف در `tools/fontstudio-test/policy.json`) و ابزار تازه را فقط با JS/WASM بنویسید.
+- اپ یک نسخهٔ قبلی از استودیو نگه می‌دارد؛ در صفحهٔ مدیریت دکمهٔ «بازگشت به نسخهٔ قبلی» هست.
+- قبل از انتشار: `python tools/fontstudio-test/preflight.py <createfonts>`.

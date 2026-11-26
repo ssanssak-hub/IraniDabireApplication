@@ -96,14 +96,16 @@ object FontStudioRemote {
     private fun parseMeta(bytes: ByteArray): Meta {
         if (bytes.size > MAX_META_BYTES) throw FetchException(AppLang.t("فهرست نسخه بیش از حد بزرگ است.", "The version index is too large."))
         val o = JSONObject(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
-        val v = o.optInt("version", 0)
+        // «version» باید عدد صحیح (= versionCode مانیفست) باشد؛ اگر رشته بود (مثل "1.4.0")، از versionCode استفاده می‌شود.
+        var v = o.optInt("version", 0)
+        if (v <= 0) v = o.optInt("versionCode", 0)
         if (v <= 0) throw FetchException(AppLang.t("فهرست نسخهٔ مخزن معتبر نیست.", "The repository version index is invalid."))
         val zip = o.optString("zip", DEFAULT_ZIP).trim()
         // فقط نام ساده؛ مسیر یا آدرس دیگر پذیرفته نمی‌شود (دانلود فقط از همین پوشهٔ مخزن)
         if (!Regex("[A-Za-z0-9._-]{1,80}\\.zip").matches(zip)) throw FetchException(AppLang.t("نام فایل بسته معتبر نیست.", "The package file name is invalid."))
         return Meta(
             version = v,
-            versionName = o.optString("versionName", ""),
+            versionName = o.optString("versionName", "").ifBlank { o.optString("version", "").takeIf { it.toIntOrNull() == null } ?: "" },
             sha256 = o.optString("sha256").trim().lowercase(),
             size = o.optLong("size", 0L),
             zip = zip,

@@ -58,6 +58,10 @@ object FontStudioShim {
     apiVersion: 1,
     info: JSON.parse(A.hostInfo()),
 
+    /* قابلیت‌های این نسخهٔ اپلیکیشن: {apiVersion, features:[…]} (در اپ‌های قدیمی‌تر این تابع نیست → null) */
+    capabilities: function () { try { return JSON.parse(A.capabilities()); } catch (e) { return null; } },
+    has: function (name) { var c = H.capabilities(); return !!(c && c.features && c.features.indexOf(name) >= 0); },
+
     on: function (type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
     off: function (type, fn) { listeners[type] = (listeners[type] || []).filter(function (f) { return f !== fn; }); },
 

@@ -59,6 +59,17 @@ class FontStudioBridge(private val host: Host) {
     companion object {
         /** نسخهٔ رابط میزبان؛ بستهٔ استودیو در مانیفست `hostApi` را می‌گوید. */
         const val API_VERSION = 1
+
+        /**
+         * قابلیت‌هایی که این نسخهٔ اپلیکیشن به استودیو می‌دهد (`FontStudioHost.capabilities()`).
+         * قانون: فقط «اضافه» می‌شود؛ هرگز حذف یا تغییر نام نمی‌دهیم، تا استودیوهای قدیمی و جدید روی هر نسخهٔ اپ کار کنند.
+         */
+        val FEATURES = listOf(
+            "pickFiles", "saveFile", "shareFile",
+            "appFonts.list", "appFonts.export", "appFonts.install",
+            "workspace", "clipboard", "openExternal", "haptic", "orientation", "keepScreenOn",
+            "unsavedGuard", "backHandler", "manager"
+        )
         const val ORIGIN = "https://appassets.androidplatform.net"
         const val PREFIX_STUDIO = "/studio/"
         const val PREFIX_IO = "/__io/"
@@ -83,6 +94,11 @@ class FontStudioBridge(private val host: Host) {
     // =====================================================================
     // اطلاعات میزبان
     // =====================================================================
+
+    /** {"apiVersion":1,"features":[…]} */
+    @JavascriptInterface
+    fun capabilities(): String =
+        JSONObject().put("apiVersion", API_VERSION).put("features", JSONArray(FEATURES)).toString()
 
     @JavascriptInterface
     fun hostInfo(): String {

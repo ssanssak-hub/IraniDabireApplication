@@ -192,6 +192,10 @@ class FontStudioHubActivity : AppCompatActivity() {
             chip(AppLang.t("🩺 بررسی سلامت فایل‌ها", "🩺 Verify files")) { verify() },
             chip(AppLang.t("🗑 حذف استودیو", "🗑 Remove the studio")) { confirmRemove() }
         ))
+        if (FontStudioStore.hasPrevious(this)) {
+            val pv = FontStudioStore.previousVersionName(this).ifBlank { FontStudioStore.previousVersionCode(this).toString() }
+            content.addView(bigButton(AppLang.t("↩ بازگشت به نسخهٔ قبلی ($pv)", "↩ Roll back to the previous version ($pv)")) { confirmRollback() })
+        }
 
         content.addView(CheckBox(this).apply {
             text = AppLang.t("ورود مستقیم به استودیو با زدن آیتم منو", "Open the studio directly when tapping the menu item")
@@ -323,6 +327,23 @@ class FontStudioHubActivity : AppCompatActivity() {
                 }
                 .show()
         }
+    }
+
+    private fun confirmRollback() {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("بازگشت به نسخهٔ قبلی؟", "Roll back to the previous version?"))
+            .setMessage(AppLang.t(
+                "نسخهٔ فعلی استودیو کنار گذاشته می‌شود و پروژه‌های شما دست‌نخورده می‌مانند. هر وقت خواستید دوباره به نسخهٔ جدیدتر برمی‌گردید.",
+                "The current studio version is set aside and your projects stay untouched. You can switch back to the newer one any time."
+            ))
+            .setPositiveButton(AppLang.t("بازگشت", "Roll back")) { _, _ ->
+                val ok = FontStudioStore.rollback(this)
+                Toast.makeText(this, if (ok) AppLang.t("به نسخهٔ قبلی برگشت.", "Rolled back.")
+                else AppLang.t("نسخهٔ قبلی در دسترس نیست.", "The previous version isn't available."), Toast.LENGTH_SHORT).show()
+                render()
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .show()
     }
 
     private fun confirmRemove() {
