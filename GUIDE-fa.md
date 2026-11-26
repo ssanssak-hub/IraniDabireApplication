@@ -32,7 +32,7 @@
 
 ## ۸) روال هر انتشار
 1. ابزار/تغییر را در JS/WASM بنویسید.
-2. بسازید: `java tools/FontStudioPackager.java pack <web> createfonts/font-studio.zip --version-code N --version-name X.Y.Z --min-app 1 --host-api 1`
+2. بسازید: `java tools/FontStudioPackager.java pack <web> createfonts/font-studio.zip --version-code N --version-name X.Y.Z  --min-app 1 --host-api 1`
 3. `python tools/fontstudio-test/preflight.py createfonts --previous-version N-1`
 4. اگر همه قبول بود، zip و meta و README را با هم در مخزن جایگزین کنید.
 
