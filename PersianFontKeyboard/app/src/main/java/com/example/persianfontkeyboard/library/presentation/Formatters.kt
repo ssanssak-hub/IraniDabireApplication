@@ -15,4 +15,5 @@ fun PdfSource.label(): String = when (this) {
     PdfSource.LOCAL -> AppLang.t("از گوشی", "From phone")
     PdfSource.LINK -> AppLang.t("لینک", "Link")
     PdfSource.GITHUB -> AppLang.t("گیت‌هاب", "GitHub")
+    PdfSource.BUILTIN -> AppLang.t("داخلی اپلیکیشن", "Built-in")
 }

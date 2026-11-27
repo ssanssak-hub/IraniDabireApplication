@@ -174,46 +174,54 @@
         android:paddingTop="4dp"
         android:background="?attr/appSurface">
 
-        <LinearLayout
+        <!-- برچسب خط/وضعیت در ردیف جدا؛ تا وقتی دکمه‌های متن مستقل اضافه می‌شوند باریک و عمودی نشود -->
+        <TextView
+            android:id="@+id/freeKbInfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:text="@string/free_design_free_kb_info"
+            android:textColor="?attr/appText"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textDirection="locale" />
 
-            <TextView
-                android:id="@+id/freeKbInfo"
-                android:layout_width="0dp"
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/free_design_free_kb_info"
-                android:textColor="?attr/appText"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textDirection="locale" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-            <Button
-                android:id="@+id/freeKbClear"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:text="@string/free_design_free_kb_clear"
-                android:textSize="11sp"
-                android:textColor="?attr/appOnAccent"
-                android:backgroundTint="?attr/appAccent"
-                android:layout_marginEnd="4dp" />
+                <Button
+                    android:id="@+id/freeKbClear"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:text="@string/free_design_free_kb_clear"
+                    android:textSize="11sp"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent"
+                    android:layout_marginEnd="4dp" />
 
-            <Button
-                android:id="@+id/freeKbDone"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:text="@string/free_design_free_kb_done"
-                android:textSize="11sp"
-                android:textColor="?attr/appOnAccent"
-                android:backgroundTint="?attr/appAccent" />
-        </LinearLayout>
+                <Button
+                    android:id="@+id/freeKbDone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:text="@string/free_design_free_kb_done"
+                    android:textSize="11sp"
+                    android:textColor="?attr/appOnAccent"
+                    android:backgroundTint="?attr/appAccent" />
+            </LinearLayout>
+        </HorizontalScrollView>
 
         <EditText
             android:id="@+id/freeKbInput"
@@ -231,6 +239,7 @@
             android:cursorVisible="true"
             android:textIsSelectable="true"
             android:inputType="textMultiLine|textNoSuggestions"
+            android:imeOptions="flagNoExtractUi|flagNoFullscreen"
             android:importantForAutofill="no"
             android:hint="@string/free_design_free_kb_input" />
 

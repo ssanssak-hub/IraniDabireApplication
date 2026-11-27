@@ -1,7 +1,7 @@
 package com.example.persianfontkeyboard.library.domain.model
 
-/** منبع هر PDF: حافظهٔ گوشی، لینک مستقیم، یا مخزن گیت‌هاب. */
-enum class PdfSource { LOCAL, LINK, GITHUB }
+/** منبع هر PDF: حافظهٔ گوشی، لینک مستقیم، مخزن گیت‌هاب، یا کتاب داخلیِ خود اپلیکیشن (حذف‌نشدنی). */
+enum class PdfSource { LOCAL, LINK, GITHUB, BUILTIN }
 
 /** یک PDF ذخیره‌شده در کتابخانه (رکورد دیتابیس + مسیر فایل در حافظهٔ خصوصی اپ). */
 data class PdfDocument(
@@ -18,6 +18,9 @@ data class PdfDocument(
     /** کلید یکتا برای جلوگیری از دانلود دوباره (مسیر گیت‌هاب یا آدرس لینک). */
     val remoteKey: String?
 ) {
+    /** کتاب داخلی اپلیکیشن: قابل حذف و تغییر نام نیست. */
+    val isBuiltIn: Boolean get() = source == PdfSource.BUILTIN
+
     /** درصد پیشرفت مطالعه؛ تا وقتی کتاب باز نشده صفر است. */
     val progressPercent: Int
         get() = if (lastReadAt == null || pageCount <= 0) 0

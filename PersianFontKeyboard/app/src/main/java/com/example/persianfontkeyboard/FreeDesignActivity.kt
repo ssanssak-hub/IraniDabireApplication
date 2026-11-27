@@ -141,6 +141,10 @@ class FreeDesignActivity : AppCompatActivity() {
     private var kbNewTextId: Long? = null
     private var kbModeBtn: Button? = null
     private var kbColorBtn: Button? = null
+    /** مقدارهای اصلی جعبهٔ ورودی؛ برای برگرداندنش پس از حالت «نامرئی» (متن مستقل). */
+    private var kbInputOrigMinHeight = 0
+    private var kbInputOrigPad = intArrayOf(0, 0, 0, 0)
+    private var kbInputOrigMargins = intArrayOf(0, 0)
     /** کیبورد متن مستقل: true = کیبورد اپلیکیشن، false = کیبورد سیستم؛ انتخاب کاربر ذخیره می‌شود. */
     private var textUseAppKeyboard = true
     private val penViews = LinkedHashMap<String, Pair<View, ImageView>>()
@@ -1270,6 +1274,11 @@ class FreeDesignActivity : AppCompatActivity() {
         (kbPanel as? android.view.ViewGroup)?.let { MainMenuApply.addApplyButton(it, MenuTarget.FREE_DESIGN_TEXT, 0) }
         (kbPanel as? android.view.ViewGroup)?.let { MainMenuApply.attachView(it, MenuTarget.FREE_DESIGN_TEXT) }
         kbInput.showSoftInputOnFocus = false
+        kbInputOrigMinHeight = kbInput.minHeight
+        kbInputOrigPad = intArrayOf(kbInput.paddingLeft, kbInput.paddingTop, kbInput.paddingRight, kbInput.paddingBottom)
+        (kbInput.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+            kbInputOrigMargins = intArrayOf(it.topMargin, it.bottomMargin)
+        }
         kbView.setFontTypeface(canvas.letterTypeface)
         kbView.setCharacterTextColor(TextColorManager.getColor(this))
 
@@ -1310,7 +1319,12 @@ class FreeDesignActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!kbInternal) onKeyboardTextChanged()
+                if (kbInternal) return
+                // متن مستقل فقط روی بوم دیده می‌شود و مکان‌نمای جعبه دیده نمی‌شود؛ پس نوشتن همیشه در انتهاست
+                if (kbAdvancedTextId != null && kbInput.selectionEnd != kbInput.length()) {
+                    kbInput.setSelection(kbInput.length())
+                }
+                onKeyboardTextChanged()
             }
         })
 
@@ -2292,9 +2306,35 @@ class FreeDesignActivity : AppCompatActivity() {
         updateKbInputDirection()
     }
 
+    /**
+     * متن مستقل فقط روی بوم نوشته و دیده می‌شود. جعبهٔ ورودی پایین پنل هنوز لازم است (کیبورد سیستم به یک
+     * EditText وصل می‌شود و کیبورد اپلیکیشن هم همان را مدل متن می‌گیرد)، پس در این حالت فقط «نامرئی» می‌شود:
+     * ارتفاع ۱ پیکسل، شفافیت صفر، بدون حاشیه. در حالت «انتخاب حرف» دوباره عادی و دیدنی می‌شود.
+     */
+    private fun applyKbInputGhost(ghost: Boolean) {
+        val lp = kbInput.layoutParams as? android.view.ViewGroup.MarginLayoutParams ?: return
+        if (ghost) {
+            lp.height = 1
+            lp.topMargin = 0
+            lp.bottomMargin = 0
+            kbInput.minHeight = 0
+            kbInput.setPadding(0, 0, 0, 0)
+            kbInput.alpha = 0f
+        } else {
+            lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            lp.topMargin = kbInputOrigMargins[0]
+            lp.bottomMargin = kbInputOrigMargins[1]
+            kbInput.minHeight = kbInputOrigMinHeight
+            kbInput.setPadding(kbInputOrigPad[0], kbInputOrigPad[1], kbInputOrigPad[2], kbInputOrigPad[3])
+            kbInput.alpha = 1f
+        }
+        kbInput.layoutParams = lp
+    }
+
     /** پنل را برای متن مستقل با کیبورد اپلیکیشن یا کیبورد سیستم تنظیم می‌کند. */
     private fun applyStandaloneKeyboardMode() {
         val standalone = kbAdvancedTextId != null
+        applyKbInputGhost(standalone)
         kbModeBtn?.apply {
             visibility = if (standalone) View.VISIBLE else View.GONE
             text = if (textUseAppKeyboard) AppLang.t("کیبورد: اپلیکیشن", "Keyboard: app")
@@ -2638,7 +2678,7 @@ class FreeDesignActivity : AppCompatActivity() {
             FreeDesignIcons.Icon.ERASER, AppLang.t("پاک‌کن", "Eraser"),
             active = canvas.pen.kind == PenKind.ERASER
         ) { toggleEraser() }
-        iconBtn(FreeDesignIcons.Icon.TRASH, AppLang.t("پاک کردن همهٔ نقاشی", "Clear the whole drawing")) { confirmClear() }
+        iconBtn(FreeDesignIcons.Icon.TRASH, AppLang.t("پاک کردن همه جز پس‌زمینه", "Clear everything except the background")) { confirmClear() }
         playBtn = iconBtn(
             if (playing) FreeDesignIcons.Icon.PAUSE else FreeDesignIcons.Icon.PLAY,
             AppLang.t("پخش", "Play")
@@ -2734,13 +2774,35 @@ class FreeDesignActivity : AppCompatActivity() {
         buildActions()
     }
 
+    /** سطل زباله: همه‌چیز (قلم، رنگ‌ریزی، شکل، متن مستقل، حروف) پاک می‌شود؛ فقط پس‌زمینه می‌ماند. */
     private fun confirmClear() {
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("پاک کردن طراحی", "Clear the design"))
-            .setMessage(AppLang.t("همهٔ ضربه‌های نقاشی پاک شود؟ حروف و پس‌زمینه می‌مانند.", "Clear all drawing strokes? Letters and background stay."))
-            .setPositiveButton(AppLang.t("پاک کن", "Clear")) { _, _ -> canvas.clearInk(); markDirty() }
+            .setMessage(AppLang.t("همه‌چیز پاک شود؟ فقط پس‌زمینه می‌ماند.", "Clear everything? Only the background stays."))
+            .setPositiveButton(AppLang.t("پاک کن", "Clear")) { _, _ -> clearEverythingButBackground() }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
+    }
+
+    private fun clearEverythingButBackground() {
+        stopPlay()
+        closeKeyboardPanel()
+        canvas.clearInk()                 // ضربه‌ها، شکل‌ها، رنگ‌ریزی (فیل)
+        canvas.clearAdvancedObjects()     // متن‌های مستقل و شکل‌های پیشرفته
+        canvas.clearHistory()             // واگرد/بازگرد دیگر چیز پاک‌شده را برنمی‌گرداند
+        letters.clear()                   // حروف طراحی
+        canvas.letterOffsetX = 0f
+        canvas.letterOffsetY = 0f
+        if (canvas.tool == FreeDesignCanvasView.Tool.SELECT_TEXT || canvas.tool == FreeDesignCanvasView.Tool.MOVE_LETTERS) {
+            canvas.tool = FreeDesignCanvasView.Tool.DRAW
+        }
+        // پس‌زمینه (bgBitmap / bgColor / bgAlpha) و لایه‌ها عمداً دست‌نخورده می‌مانند
+        markDirty()
+        applyMode()
+        buildScriptStrip()
+        updateMoveButton()
+        buildActions()
+        canvas.invalidate()
     }
 
     private fun togglePlay() {

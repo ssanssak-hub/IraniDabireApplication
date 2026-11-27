@@ -6,6 +6,7 @@ import android.os.Environment
 import android.os.FileObserver
 import com.example.persianfontkeyboard.library.data.local.PdfDao
 import com.example.persianfontkeyboard.library.data.local.PdfEntity
+import com.example.persianfontkeyboard.library.data.storage.BuiltInBooks
 import com.example.persianfontkeyboard.library.data.storage.PdfFileStorage
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -152,6 +153,7 @@ object PdfSync {
         withContext(Dispatchers.IO) {
             val dao = entry(ctx).pdfDao()
             val rec = dao.all().firstOrNull { File(it.filePath).absolutePath == file.absolutePath }
+            if (rec?.source == BuiltInBooks.SOURCE) return@withContext false
             val ok = !file.exists() || file.delete()
             if (ok && rec != null) dao.deleteById(rec.id)
             ok
@@ -162,9 +164,12 @@ object PdfSync {
     suspend fun renameSaved(ctx: Context, file: File, newName: String): Result<File> = mutex.withLock {
         withContext(Dispatchers.IO) {
             try {
-                val dest = renameOnDisk(file, newName)
                 val dao = entry(ctx).pdfDao()
                 val rec = dao.all().firstOrNull { File(it.filePath).absolutePath == file.absolutePath }
+                if (rec?.source == BuiltInBooks.SOURCE) {
+                    return@withContext Result.failure<File>(IllegalStateException("built-in book"))
+                }
+                val dest = renameOnDisk(file, newName)
                 if (rec != null) dao.updateNameAndPath(rec.id, dest.nameWithoutExtension, dest.absolutePath)
                 Result.success(dest)
             } catch (e: CancellationException) {
@@ -203,6 +208,8 @@ object PdfSync {
         val ep = entry(app)
         val dao = ep.pdfDao()
         val storage = ep.pdfStorage()
+        // کتاب داخلی اپلیکیشن (حذف‌نشدنی): مستقل از پوشهٔ «ذخیره‌شده‌ها»، همیشه اول تضمین می‌شود
+        BuiltInBooks.ensure(app, dao, storage)
         val dir = savedDir(app)
         val listing = dir.listFiles() ?: return          // پوشه خوانده نشد → هیچ حذفی انجام نشود
         if (!mounted(dir, app)) return
@@ -230,7 +237,7 @@ object PdfSync {
         val knownPaths = records.map { File(it.filePath).absolutePath }.toHashSet()
 
         // ۲) فایل حذف‌شده ← رکورد حذف؛ فایل تغییرنام‌یافته (هم‌اندازه) ← همان رکورد با نام/مسیر تازه
-        val orphans = records.filter { !File(it.filePath).exists() }
+        val orphans = records.filter { it.source != BuiltInBooks.SOURCE && !File(it.filePath).exists() }
         val newFiles = files.filter { it.absolutePath !in knownPaths }.toMutableList()
         val handled = HashSet<Long>()
         for (o in orphans) {
@@ -269,7 +276,7 @@ object PdfSync {
 
         // ۴) محتوای فایل عوض شده (جایگزینی/ویرایش) ← اندازه و تعداد صفحه به‌روز
         for (r in records) {
-            if (r.id in handled) continue
+            if (r.id in handled || r.source == BuiltInBooks.SOURCE) continue
             val f = File(r.filePath)
             if (!f.exists() || f.length() == r.sizeBytes) continue
             if (now - f.lastModified() < 1500) { retry = true; continue }

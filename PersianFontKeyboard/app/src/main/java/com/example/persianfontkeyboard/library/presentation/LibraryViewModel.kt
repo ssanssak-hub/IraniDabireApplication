@@ -155,6 +155,10 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun delete(id: Long) {
+        if (pdfs.value.firstOrNull { it.id == id }?.isBuiltIn == true) {
+            send(AppLang.t("این کتاب جزو اپلیکیشن است و حذف نمی‌شود.", "This book is part of the app and can't be deleted."))
+            return
+        }
         viewModelScope.launch {
             deletePdf(id)
             send(AppLang.t("کتاب حذف شد (از «پی‌دی‌اف‌های ذخیره‌شده» هم برداشته شد).", "The book was deleted (also removed from “Saved PDFs”)."))
@@ -162,6 +166,10 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun rename(id: Long, newName: String) {
+        if (pdfs.value.firstOrNull { it.id == id }?.isBuiltIn == true) {
+            send(AppLang.t("نام کتاب داخلی اپلیکیشن تغییر نمی‌کند.", "The built-in book can't be renamed."))
+            return
+        }
         viewModelScope.launch {
             renamePdf(id, newName).fold(
                 onSuccess = { send(AppLang.t("نام تغییر کرد (در «پی‌دی‌اف‌های ذخیره‌شده» هم).", "The name was changed (in “Saved PDFs” too).")) },

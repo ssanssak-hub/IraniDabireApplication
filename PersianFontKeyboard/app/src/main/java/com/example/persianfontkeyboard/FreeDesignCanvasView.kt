@@ -1864,10 +1864,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     styled, st, obj.alpha, scale, size * obj.text.length * 0.6f, size * 1.4f
                 )
                 obj.style?.let { applyLetterStyleSpans(styled, obj.text, 0, obj.alpha, it) }
+                val dirHeuristic = standaloneTextDirection(obj.text)
                 val layout = StaticLayout.Builder.obtain(
                     styled, 0, styled.length, tp, (w * .92f).toInt().coerceAtLeast(1)
                 ).setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setTextDirection(if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                    .setTextDirection(dirHeuristic)
                     .setIncludePad(false).build()
                 canvas.save()
                 canvas.translate(obj.x, obj.y)
@@ -1879,7 +1880,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     val ol = StaticLayout.Builder.obtain(
                         plain, 0, plain.length, otp, (w * .92f).toInt().coerceAtLeast(1)
                     ).setAlignment(Layout.Alignment.ALIGN_CENTER)
-                        .setTextDirection(if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                        .setTextDirection(dirHeuristic)
                         .setIncludePad(false).build()
                     ol.draw(canvas)
                 }
@@ -1891,13 +1892,39 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         strokeWidth = 2f
                         color = 0x8842A5F5.toInt()
                     }
+                    // کادر دقیقاً دور خود متن (نه کل عرض چیدمان) و هم‌چرخش با متن
+                    var tw = 0f
+                    for (li in 0 until layout.lineCount) tw = max(tw, layout.getLineWidth(li))
+                    if (tw <= 0f) tw = layout.width.toFloat()
+                    canvas.save()
+                    canvas.rotate(obj.rotation, obj.x, obj.y)
                     canvas.drawRect(
-                        obj.x - layout.width / 2f - 8f, obj.y - layout.height / 2f - 8f,
-                        obj.x + layout.width / 2f + 8f, obj.y + layout.height / 2f + 8f, p
+                        obj.x - tw / 2f - 8f, obj.y - layout.height / 2f - 8f,
+                        obj.x + tw / 2f + 8f, obj.y + layout.height / 2f + 8f, p
                     )
+                    canvas.restore()
                 }
             }
         }
+    }
+
+    /**
+     * جهت متنِ مستقل از خودِ متن (اولین نویسهٔ جهت‌دار، مثل جعبهٔ ورودی کیبورد) تعیین می‌شود تا آنچه روی بوم
+     * دیده می‌شود با آنچه تایپ شده یکی باشد؛ اگر نویسهٔ جهت‌داری نبود همان تنظیم قبلی ([rtlLetters]).
+     */
+    private fun standaloneTextDirection(text: String): android.text.TextDirectionHeuristic {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            if (cp in BookPahlavi.PRIVATE_RANGE) return TextDirectionHeuristics.RTL
+            when (Character.getDirectionality(cp).toInt()) {
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT.toInt(),
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC.toInt() -> return TextDirectionHeuristics.RTL
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT.toInt() -> return TextDirectionHeuristics.LTR
+            }
+        }
+        return if (rtlLetters) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
     }
 
     private fun drawEmptyTextBox(canvas: Canvas, obj: FreeDesignTextObject) {

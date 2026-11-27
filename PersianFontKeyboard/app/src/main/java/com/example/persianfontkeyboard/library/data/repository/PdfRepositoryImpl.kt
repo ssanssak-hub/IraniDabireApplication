@@ -116,6 +116,7 @@ class PdfRepositoryImpl @Inject constructor(
 
     override suspend fun delete(id: Long) = withContext(Dispatchers.IO) {
         val entity = dao.get(id) ?: return@withContext
+        if (entity.source == PdfSource.BUILTIN.name) return@withContext // کتاب داخلی اپلیکیشن حذف نمی‌شود
         storage.delete(entity.filePath)
         dao.deleteById(id) // هایلایت‌ها با CASCADE پاک می‌شوند
     }
@@ -124,6 +125,9 @@ class PdfRepositoryImpl @Inject constructor(
         PdfSync.withLock {
             try {
                 val e = dao.get(id) ?: return@withLock Result.failure<Unit>(LibraryException(AppLang.t("کتاب پیدا نشد.", "The book wasn't found.")))
+                if (e.source == PdfSource.BUILTIN.name) {
+                    return@withLock Result.failure<Unit>(LibraryException(AppLang.t("نام کتاب داخلی اپلیکیشن تغییر نمی‌کند.", "The built-in book can't be renamed.")))
+                }
                 val dest = PdfSync.renameOnDisk(File(e.filePath), newName)
                 dao.updateNameAndPath(id, dest.nameWithoutExtension, dest.absolutePath)
                 Result.success(Unit)

@@ -137,7 +137,7 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
             modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("📄", style = MaterialTheme.typography.headlineSmall)
+            Text(if (pdf.isBuiltIn) "📘" else "📄", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(pdf.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
@@ -165,11 +165,20 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
                     )
                 }
             }
-            IconButton(onClick = onRename) {
-                Icon(Icons.Default.Edit, contentDescription = AppLang.t("تغییر نام", "Rename"))
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = AppLang.t("حذف", "Delete"))
+            if (pdf.isBuiltIn) {
+                // کتاب داخلی اپلیکیشن: فقط خواندنی؛ نه حذف می‌شود نه تغییر نام
+                Text(
+                    "🔒",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            } else {
+                IconButton(onClick = onRename) {
+                    Icon(Icons.Default.Edit, contentDescription = AppLang.t("تغییر نام", "Rename"))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = AppLang.t("حذف", "Delete"))
+                }
             }
         }
     }
