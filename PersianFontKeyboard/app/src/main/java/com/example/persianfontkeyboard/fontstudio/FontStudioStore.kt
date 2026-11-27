@@ -70,6 +70,21 @@ object FontStudioStore {
             .apply()
     }
 
+    /**
+     * ثبت نصب تازه و (در صورت نیاز) نسخهٔ قبلی در «یک» نوشتن همزمان (commit)؛
+     * اگر برنامه وسط کار بسته شود، یا هر دو ثبت شده‌اند یا هیچ‌کدام، و وضعیت ناسازگار نمی‌ماند.
+     */
+    fun commitInstall(c: Context, m: FontStudioManifest, signed: Boolean, prevCode: Int, prevName: String, prevSigned: Boolean) {
+        val e = prefs(c).edit()
+            .putInt(KEY_VERSION_CODE, m.versionCode)
+            .putString(KEY_VERSION_NAME, m.versionName)
+            .putBoolean(KEY_SIGNED, signed)
+        if (prevCode > 0 && prevCode != m.versionCode) {
+            e.putInt(KEY_PREV_CODE, prevCode).putString(KEY_PREV_NAME, prevName).putBoolean(KEY_PREV_SIGNED, prevSigned)
+        }
+        e.commit()
+    }
+
     // ---- نسخهٔ قبلی (برای «بازگشت» اگر نسخهٔ تازه مشکل داشت) ----
     fun previousVersionCode(c: Context): Int = prefs(c).getInt(KEY_PREV_CODE, 0)
     fun previousVersionName(c: Context): String = prefs(c).getString(KEY_PREV_NAME, "") ?: ""
@@ -88,11 +103,16 @@ object FontStudioStore {
         prefs(c).edit().putInt(KEY_PREV_CODE, code).putString(KEY_PREV_NAME, name).putBoolean(KEY_PREV_SIGNED, signed).apply()
     }
 
-    /** به نسخهٔ قبلی برمی‌گردد؛ نسخهٔ فعلی «قبلی» می‌شود تا بشود دوباره جلو رفت. */
-    fun rollback(c: Context): Boolean {
+    /**
+     * به نسخهٔ قبلی برمی‌گردد؛ نسخهٔ فعلی «قبلی» می‌شود تا بشود دوباره جلو رفت.
+     * سلامت فایل‌های نسخهٔ قبلی (SHA-256) پیش از جابه‌جایی بررسی می‌شود. روی نخ پس‌زمینه صدا بزنید.
+     * با نصب/حذف همزمان نمی‌شود (قفل مشترک با نصب‌کننده).
+     */
+    fun rollback(c: Context): Boolean = synchronized(FontStudioInstaller) {
         val dir = previousDir(c) ?: return false
         val m = try { FontStudioManifest.parse(File(dir, FontStudioManifest.FILE_NAME).readText()) } catch (_: Exception) { return false }
         if (!File(dir, m.entry).isFile) return false
+        if (FontStudioInstaller.verifyDir(dir, m) != null) return false
         val curCode = installedVersionCode(c)
         val curName = installedVersionName(c)
         val curSigned = installedSigned(c)
@@ -100,21 +120,23 @@ object FontStudioStore {
         prefs(c).edit()
             .putInt(KEY_VERSION_CODE, m.versionCode).putString(KEY_VERSION_NAME, m.versionName).putBoolean(KEY_SIGNED, prevSigned)
             .putInt(KEY_PREV_CODE, curCode).putString(KEY_PREV_NAME, curName).putBoolean(KEY_PREV_SIGNED, curSigned)
-            .apply()
-        return true
+            .commit()
+        true
     }
 
     fun clearInstalled(c: Context) {
         prefs(c).edit().remove(KEY_VERSION_CODE).remove(KEY_VERSION_NAME).remove(KEY_SIGNED).apply()
     }
 
-    /** حذف همهٔ فایل‌های بسته (فضای کار کاربر دست‌نخورده می‌ماند). */
+    /** حذف همهٔ فایل‌های بسته (فضای کار کاربر دست‌نخورده می‌ماند). با نصب همزمان نمی‌شود. */
     fun uninstall(c: Context) {
-        clearInstalled(c)
-        prefs(c).edit().remove(KEY_PREV_CODE).remove(KEY_PREV_NAME).remove(KEY_PREV_SIGNED).apply()
-        pkgRoot(c).deleteRecursively()
-        stagingDir(c).deleteRecursively()
-        ioDir(c).deleteRecursively()
+        synchronized(FontStudioInstaller) {
+            clearInstalled(c)
+            prefs(c).edit().remove(KEY_PREV_CODE).remove(KEY_PREV_NAME).remove(KEY_PREV_SIGNED).commit()
+            pkgRoot(c).deleteRecursively()
+            stagingDir(c).deleteRecursively()
+            ioDir(c).deleteRecursively()
+        }
     }
 
 

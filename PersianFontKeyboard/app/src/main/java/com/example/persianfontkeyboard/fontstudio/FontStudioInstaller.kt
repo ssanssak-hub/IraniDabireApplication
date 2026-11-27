@@ -113,20 +113,36 @@ object FontStudioInstaller {
             val prevName = FontStudioStore.installedVersionName(ctx)
             val prevSigned = FontStudioStore.installedSigned(ctx)
             val target = File(FontStudioStore.pkgRoot(ctx), manifest.versionCode.toString())
-            if (target.exists()) target.deleteRecursively()
-            if (!staging.renameTo(target)) {
-                target.mkdirs()
-                staging.copyRecursively(target, overwrite = true)
-                staging.deleteRecursively()
+            // اگر همین نسخه از قبل هست (نصب دوباره/ترمیم)، پیش از موفقیت پاک نمی‌شود؛ کنار گذاشته می‌شود تا در صورت شکست برگردد.
+            val aside = File(FontStudioStore.pkgRoot(ctx), manifest.versionCode.toString() + ".old")
+            aside.deleteRecursively()
+            val hadOld = target.exists()
+            if (hadOld && !target.renameTo(aside)) {
+                throw InstallException(AppLang.t("جایگزینی نسخهٔ نصب‌شده ممکن نشد.", "Couldn't replace the installed version."))
             }
-            FontStudioStore.markInstalled(ctx, manifest, signed)
-
-            // نسخهٔ قبلی برای «بازگشت» نگه داشته می‌شود؛ بقیهٔ نسخه‌های قدیمی پاک می‌شوند.
-            if (prevCode > 0 && prevCode != manifest.versionCode &&
+            var placed = false
+            try {
+                if (!staging.renameTo(target)) {
+                    target.mkdirs()
+                    if (!staging.copyRecursively(target, overwrite = true)) {
+                        throw InstallException(AppLang.t("کپی فایل‌های استودیو کامل نشد.", "Copying the studio files didn't finish."))
+                    }
+                    staging.deleteRecursively()
+                }
+                placed = true
+            } finally {
+                if (!placed) {
+                    target.deleteRecursively()
+                    if (hadOld) aside.renameTo(target)
+                }
+            }
+            // نسخهٔ قبلی برای «بازگشت» نگه داشته می‌شود (فقط اگر پوشه‌اش هنوز هست)؛ ثبت نصب و نسخهٔ قبلی با هم و یک‌جا.
+            val keepPrev = prevCode > 0 && prevCode != manifest.versionCode &&
                 File(FontStudioStore.pkgRoot(ctx), prevCode.toString()).isDirectory
-            ) {
-                FontStudioStore.rememberPrevious(ctx, prevCode, prevName, prevSigned)
-            }
+            FontStudioStore.commitInstall(ctx, manifest, signed, if (keepPrev) prevCode else 0, prevName, prevSigned)
+            aside.deleteRecursively()
+
+            // بقیهٔ نسخه‌های قدیمی (و پوشه‌های .old) پاک می‌شوند.
             val keep = setOf(manifest.versionCode.toString(), FontStudioStore.previousVersionCode(ctx).toString())
             FontStudioStore.pkgRoot(ctx).listFiles()?.forEach { d ->
                 if (d.isDirectory && d.name !in keep) d.deleteRecursively()
@@ -257,6 +273,11 @@ object FontStudioInstaller {
     fun verifyInstalled(ctx: Context): String? {
         val dir = FontStudioStore.currentDir(ctx) ?: return AppLang.t("استودیو نصب نیست.", "The studio isn't installed.")
         val m = FontStudioStore.currentManifest(ctx) ?: return AppLang.t("مانیفست نصب‌شده خراب است.", "The installed manifest is damaged.")
+        return verifyDir(dir, m)
+    }
+
+    /** SHA-256 همهٔ فایل‌های یک پوشهٔ نصب‌شده را با مانیفستش می‌سنجد. null = سالم. */
+    fun verifyDir(dir: File, m: FontStudioManifest): String? {
         val buf = ByteArray(64 * 1024)
         for ((path, hash) in m.files) {
             val f = File(dir, path)

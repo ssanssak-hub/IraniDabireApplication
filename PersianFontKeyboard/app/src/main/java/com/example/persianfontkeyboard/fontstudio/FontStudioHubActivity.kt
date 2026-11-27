@@ -330,6 +330,7 @@ class FontStudioHubActivity : AppCompatActivity() {
     }
 
     private fun confirmRollback() {
+        if (busy) return
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("بازگشت به نسخهٔ قبلی؟", "Roll back to the previous version?"))
             .setMessage(AppLang.t(
@@ -337,23 +338,33 @@ class FontStudioHubActivity : AppCompatActivity() {
                 "The current studio version is set aside and your projects stay untouched. You can switch back to the newer one any time."
             ))
             .setPositiveButton(AppLang.t("بازگشت", "Roll back")) { _, _ ->
-                val ok = FontStudioStore.rollback(this)
-                Toast.makeText(this, if (ok) AppLang.t("به نسخهٔ قبلی برگشت.", "Rolled back.")
-                else AppLang.t("نسخهٔ قبلی در دسترس نیست.", "The previous version isn't available."), Toast.LENGTH_SHORT).show()
-                render()
+                if (busy) return@setPositiveButton
+                setBusy(true, AppLang.t("در حال بررسی و بازگشت…", "Verifying and rolling back…"))
+                FontStudioRemote.async({ FontStudioStore.rollback(this) }) { r ->
+                    setBusy(false)
+                    val ok = r.getOrNull() == true
+                    Toast.makeText(this, if (ok) AppLang.t("به نسخهٔ قبلی برگشت.", "Rolled back.")
+                    else AppLang.t("نسخهٔ قبلی در دسترس نیست یا سالم نیست.", "The previous version isn't available or is damaged."), Toast.LENGTH_SHORT).show()
+                    render()
+                }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
 
     private fun confirmRemove() {
+        if (busy) return
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("حذف استودیو؟", "Remove the studio?"))
             .setMessage(AppLang.t(
                 "فایل‌های استودیو پاک می‌شود. پروژه‌ها و فایل‌های کاری شما می‌مانند و هر وقت دوباره دانلود کنید قابل‌استفاده‌اند.",
                 "The studio files will be deleted. Your projects and working files stay and are usable again whenever you re-download."
             ))
-            .setPositiveButton(AppLang.t("حذف", "Remove")) { _, _ -> FontStudioStore.uninstall(this); render() }
+            .setPositiveButton(AppLang.t("حذف", "Remove")) { _, _ ->
+                if (busy) return@setPositiveButton
+                setBusy(true, AppLang.t("در حال حذف…", "Removing…"))
+                FontStudioRemote.async({ FontStudioStore.uninstall(this) }) { _ -> setBusy(false); render() }
+            }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .show()
     }
