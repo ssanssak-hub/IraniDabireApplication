@@ -157,6 +157,48 @@ async function exportKind(page, kind, expectCount) {
     if (!ok) throw new Error('Pro tool changed the font but Host.setUnsaved(true) was never called');
   });
 
+  // ---------------- Ultra Plus (1.7.0) ----------------
+  await step('17a Ultra Plus: opens, Remove Overlap merges overlapping contours, Undo restores', async () => {
+    await tab(page, 'tools'); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => d.open = true));
+    await mock(page, () => { window.__mock.unsaved.length = 0; });
+    const gi = await page.evaluate(() => {
+      const S = StudioDebug.S, A = StudioApp, rect = (x, y, w, h) => [{ x, y, on: true }, { x, y: y + h, on: true }, { x: x + w, y: y + h, on: true }, { x: x + w, y, on: true }];
+      const i = S.font.glyphs.findIndex(g => g.unicodes && g.unicodes.includes(0x41)); const g = S.font.glyphs[i];
+      g.contours = [rect(100, 0, 400, 300), rect(300, 100, 400, 300)]; g.adv = 900; S.gi = i; A.changed(i, true); return i;
+    });
+    await page.click('#upOpen'); await page.waitForSelector('#oGo');
+    await page.selectOption('#oSc', 'cur'); await page.click('#oScan');
+    await page.waitForFunction(() => /1\s/.test(document.getElementById('oOut').textContent), null, { timeout: 8000 });
+    await page.click('#oGo');
+    await page.waitForFunction(() => /✔/.test(document.getElementById('oOut').textContent), null, { timeout: 8000 });
+    const n = await page.evaluate(i => StudioDebug.S.font.glyphs[i].contours.length, gi);
+    if (n !== 1) throw new Error('expected 1 merged contour, got ' + n);
+    if (!(await page.evaluate(() => window.__mock.unsaved.includes(true)))) throw new Error('Host.setUnsaved(true) not called');
+    await page.evaluate(() => document.getElementById('upClose').click());
+    await page.evaluate(() => document.getElementById('btnUndo').click());
+    const n2 = await page.evaluate(i => StudioDebug.S.font.glyphs[i].contours.length, gi);
+    if (n2 !== 2) throw new Error('undo did not restore 2 contours, got ' + n2);
+  });
+  await step('17b Ultra Plus: zones detect + snap near-miss baseline points, Undo restores', async () => {
+    await tab(page, 'tools'); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => d.open = true));
+    const gi = await page.evaluate(() => {
+      const S = StudioDebug.S, A = StudioApp, i = S.font.glyphs.findIndex(g => g.unicodes && g.unicodes.includes(0x41)), g = S.font.glyphs[i];
+      const ys = [-3, 2, 0, 0, 0, 4, 0, -2];
+      g.contours = ys.map((d, k) => [{ x: 50 + k * 100, y: d, on: true }, { x: 50 + k * 100, y: 400, on: true }, { x: 100 + k * 100, y: 400, on: true }, { x: 100 + k * 100, y: d, on: true }]);
+      g.adv = 1000; S.gi = i; A.changed(i, true); return i;
+    });
+    await page.click('#upOpen'); await page.waitForSelector('#zDet');
+    await page.selectOption('#zSc', 'cur'); await page.fill('#zTol', '6'); await page.fill('#zMin', '3'); await page.click('#zDet');
+    await page.waitForSelector('.zr', { timeout: 5000 });
+    await page.click('#zGo'); await page.waitForFunction(() => /✔/.test(document.getElementById('zOut').textContent), null, { timeout: 8000 });
+    const bad = await page.evaluate(i => StudioDebug.S.font.glyphs[i].contours.filter(c => c.some(p => p.y !== 0 && p.y !== 400)).length, gi);
+    if (bad) throw new Error(bad + ' contours still off the baseline');
+    await page.evaluate(() => document.getElementById('upClose').click());
+    await page.evaluate(() => document.getElementById('btnUndo').click());
+    const back = await page.evaluate(i => StudioDebug.S.font.glyphs[i].contours.some(c => c.some(p => p.y === -3)), gi);
+    if (!back) throw new Error('undo did not restore the original points');
+  });
+
   // ---------------- export ----------------
   let saved = await page.evaluate(() => window.__mock.saved.length);
   for (const k of ['ttf', 'woff', 'woff2', 'eot', 'svg', 'web', 'android', 'proj']) {
