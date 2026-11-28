@@ -46,6 +46,9 @@ class VrAudio(context: Context? = null) {
 
     private val delayed = ConcurrentLinkedQueue<Delayed>()
     @Volatile private var moving = false
+    /** دویدن (سرعت متوسط و تند)؛ هنگام دویدن نفس‌نفس می‌آید و قدم‌ها صدای دویدن دارند. */
+    @Volatile private var runMode = false
+    @Volatile private var stepSamples: VrStepSamples? = null
     @Volatile private var lastMoveMs = 0L
     @Volatile private var night = 0f
 
@@ -83,8 +86,14 @@ class VrAudio(context: Context? = null) {
         moving = m
     }
 
-    /** یک قدم؛ [onCarpet] = زیر پا فرش است. از نخ رندرر در لحظهٔ قدم صدا زده می‌شود. */
-    fun step(onCarpet: Boolean) {
+    /** دویدن یا قدم زدن (هر فریم صدا زده می‌شود). */
+    fun setRunning(r: Boolean) { runMode = r }
+
+    /**
+     * یک قدم؛ [onCarpet] = زیر پا فرش است، [isRunning] = دویدن (صدای برگ) و گرنه قدم زدن (کفش روی چوب).
+     * از نخ رندرر در لحظهٔ قدم صدا زده می‌شود.
+     */
+    fun step(onCarpet: Boolean, isRunning: Boolean = false) {
         if (!running || paused || !stepsEnabled) return
         val b = bank ?: return
         val mix = VrStepSounds.mix(weather, onCarpet, exposure)
@@ -92,7 +101,9 @@ class VrAudio(context: Context? = null) {
         val pan = if (foot) -0.18f else 0.18f
         val v = variant++
         val g = 0.85f + 0.15f * rnd.nextFloat()
-        queue.add(Trigger(b.step(mix.base, v), mix.baseGain * g, pan))
+        // نمونهٔ ضبط‌شده اگر بود؛ وگرنه همان قدم ساخته‌شده
+        val rec = stepSamples?.pick(isRunning, onCarpet, rnd)
+        queue.add(Trigger(if (rec != null && rec.isNotEmpty()) rec else b.step(mix.base, v), mix.baseGain * g, pan))
         val l = mix.layer
         if (l != null && mix.layerGain > 0.02f) queue.add(Trigger(b.step(l, v + 1), mix.layerGain * g, pan))
     }
@@ -182,6 +193,8 @@ class VrAudio(context: Context? = null) {
             val breathB = FloatArray(BLOCK)
             val breath = VrBreath(RATE)
             // نفس از روی ضبط‌های واقعی (nafas_keshidan / nafas_nafas_zadan)؛ اگر خوانده نشد، همان نفس ساخته‌شده
+            // قدم‌ها: قدم زدن (کفش روی چوب) و دویدن (روی برگ) از روی ضبط‌ها؛ اگر خوانده نشد، قدم‌های ساخته‌شده
+            stepSamples = try { appContext?.let { VrStepSampleLoader.load(it, RATE) } } catch (_: Throwable) { null }
             val sampled = try { appContext?.let { VrBreathSamples.load(it, RATE) } } catch (_: Throwable) { null }
             val echo = VrEcho(RATE)
             val pcm = ShortArray(BLOCK * 2)
@@ -231,7 +244,7 @@ class VrAudio(context: Context? = null) {
                 val walking = moving || SystemClock.uptimeMillis() - lastMoveMs < 300L
                 val breathOn = breathEnabled && stepsEnabled
                 if (sampled != null) {
-                    sampled.render(breathB, BLOCK, breathOn && walking)   // در حالت خاموش هم خستگی فروکش می‌کند
+                    sampled.render(breathB, BLOCK, breathOn && walking && runMode)   // در حالت خاموش هم خستگی فروکش می‌کند
                 } else {
                     breath.render(breathB, BLOCK, breathOn && walking)
                 }
@@ -297,6 +310,7 @@ class VrAudio(context: Context? = null) {
             // صدا اختیاری است؛ اگر دستگاه نتوانست، تالار بی‌صدا ادامه می‌دهد
         } finally {
             bank = null
+            stepSamples = null
             try { track?.stop() } catch (_: Throwable) {}
             try { track?.release() } catch (_: Throwable) {}
         }

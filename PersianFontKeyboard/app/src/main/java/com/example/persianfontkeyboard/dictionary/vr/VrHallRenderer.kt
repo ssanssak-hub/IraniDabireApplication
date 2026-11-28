@@ -296,6 +296,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var stepX = 0f
     private var stepZ = 0f
     private var stepInit = false
+    /** سرعت صاف‌شدهٔ بیننده (م/ث) و اینکه می‌دود یا قدم می‌زند؛ از روی جابه‌جایی واقعی. */
+    private var stepSpeed = 0f
+    private var stepRunning = false
     private var prevFlash = 0f
     private var lastThunderT = -100f
     private var builtStands = true
@@ -430,14 +433,19 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val dx = x - stepX; val dz = z - stepZ
         stepX = x; stepZ = z
         val d = sqrt(dx * dx + dz * dz)
-        if (d > VrStepMath.MAX_JUMP) { stepTracker.reset(); audio?.setMoving(false); return }
+        if (d > VrStepMath.MAX_JUMP) { stepTracker.reset(); stepSpeed = 0f; stepRunning = false; audio?.setMoving(false); audio?.setRunning(false); return }
         // نفس‌نفس فقط وقتی واقعاً راه می‌رویم؛ ایستاده = نفس آرام
-        val walking = dt > 0f && d / dt >= VrStepMath.MIN_SPEED
+        val inst = if (dt > 0f) d / dt else 0f
+        val walking = inst >= VrStepMath.MIN_SPEED
         audio?.setMoving(walking)
-        if (!walking) return
-        if (stepTracker.advance(d, stride) > 0) {
+        if (!walking) { stepSpeed = 0f; stepRunning = false; audio?.setRunning(false); return }
+        // سرعت کم = قدم زدن؛ سرعت متوسط و تند = دویدن
+        stepSpeed = if (stepSpeed <= 0f) inst else stepSpeed + (inst - stepSpeed) * (1f - Math.exp((-dt / 0.2f).toDouble()).toFloat())
+        stepRunning = VrStepMath.isRunning(stepSpeed, stepRunning)
+        audio?.setRunning(stepRunning)
+        if (stepTracker.advance(d, VrStepMath.stride(stride, stepSpeed, stepRunning)) > 0) {
             bobAge = 0f
-            audio?.step(VrStepMath.onCarpet(x, z))
+            audio?.step(VrStepMath.onCarpet(x, z), stepRunning)
         }
     }
 

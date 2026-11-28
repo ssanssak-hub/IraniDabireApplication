@@ -39,8 +39,89 @@ object VrStepMath {
     /** جابه‌جایی بزرگ‌تر از این در یک فریم پرش آنی (Teleport) است، نه قدم. */
     const val MAX_JUMP = 1.5f
 
+    /**
+     * مرز قدم زدن و دویدن (متر بر ثانیه): کندتر = قدم زدن (کفش روی چوب)، این سرعت و بیشتر (متوسط و تند) = دویدن
+     * (صدای دویدن روی برگ). برای جلوگیری از پریدن میان این دو، ورود به دویدن کمی بالاتر و خروج کمی پایین‌تر است.
+     */
+    const val RUN_SPEED = 1.3f
+    const val RUN_ENTER = RUN_SPEED + 0.1f
+    const val RUN_EXIT = RUN_SPEED - 0.1f
+    /** هنگام دویدن در هر ثانیه حدود این‌قدر قدم برداشته می‌شود؛ پس تندتر دویدن = گام درازتر. */
+    const val RUN_CADENCE = 3.1f
+
+    /** دویدن؟ [wasRunning] = وضعیت پیشین (برای پسماند). */
+    fun isRunning(speed: Float, wasRunning: Boolean): Boolean =
+        if (wasRunning) speed >= RUN_EXIT else speed >= RUN_ENTER
+
+    /** طول گام: در دویدن با سرعت بیشتر درازتر می‌شود تا شمارِ قدم‌ها در ثانیه به آهنگ دویدن برسد. */
+    fun stride(base: Float, speed: Float, running: Boolean): Float =
+        if (running) max(base, speed / RUN_CADENCE) else base
+
     /** آیا نقطهٔ (x, z) روی فرش است؟ فرش وسط تالار ±۱٫۴۵ متر پهنا دارد. */
     fun onCarpet(x: Float, z: Float): Boolean = abs(x) <= 1.45f && abs(z) <= 12.4f
+}
+
+/**
+ * قدم‌های ضبط‌شده: «قدم زدن» (کفش روی چوب) و «دویدن» (روی برگ)؛ هر کدام چند نمونهٔ جدا از هم تا تکراری نشوند.
+ * روی فرش، همان نمونه‌ها با نسخهٔ نرم‌تر و کم‌صداتر پخش می‌شوند. به اندروید وابسته نیست (آزمون‌پذیر).
+ */
+class VrStepSamples(walk: Array<FloatArray>, run: Array<FloatArray>) {
+    private val walkStone = walk
+    private val runStone = run
+    private val walkCarpet = Array(walk.size) { muffled(walk[it]) }
+    private val runCarpet = Array(run.size) { muffled(run[it]) }
+    private var lastWalk = -1
+    private var lastRun = -1
+
+    val walkCount: Int get() = walkStone.size
+    val runCount: Int get() = runStone.size
+
+    /** نمونهٔ قدم؛ هیچ‌وقت دو بار پشت‌سرهم یک نمونه نیست. */
+    fun pick(running: Boolean, onCarpet: Boolean, rnd: Random): FloatArray {
+        val set = if (running) (if (onCarpet) runCarpet else runStone) else (if (onCarpet) walkCarpet else walkStone)
+        if (set.isEmpty()) return FloatArray(0)
+        var i = rnd.nextInt(set.size)
+        val last = if (running) lastRun else lastWalk
+        if (set.size > 1 && i == last) i = (i + 1 + rnd.nextInt(set.size - 1)) % set.size
+        if (running) lastRun = i else lastWalk = i
+        return set[i]
+    }
+
+    companion object {
+        /** روی فرش صدا گرفته‌تر و کمی آهسته‌تر است. */
+        fun muffled(a: FloatArray): FloatArray {
+            val out = FloatArray(a.size)
+            var lp = 0f
+            for (i in a.indices) {
+                lp += 0.28f * (a[i] - lp)
+                out[i] = lp * 0.75f
+            }
+            return out
+        }
+
+        /**
+         * قالب فایل: «VST1»، نرخ نمونه (int32)، شمار نمونه‌ها (int32)، و برای هر نمونه طول (int32) و
+         * داده‌های int16 (همه little-endian). اگر نرخ با [rate] نخواند یا فایل خراب بود، null.
+         */
+        fun parse(input: java.io.InputStream, rate: Int): Array<FloatArray>? {
+            return try {
+                val bytes = input.readBytes()
+                val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                if (bytes.size < 12 || bb.get() != 'V'.code.toByte() || bb.get() != 'S'.code.toByte() ||
+                    bb.get() != 'T'.code.toByte() || bb.get() != '1'.code.toByte()) return null
+                if (bb.getInt() != rate) return null
+                val count = bb.getInt()
+                if (count !in 1..512) return null
+                Array(count) {
+                    val n = bb.getInt()
+                    if (n < 0 || n * 2 > bb.remaining()) return null
+                    FloatArray(n) { bb.getShort() / 32768f }
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
 }
 
 /** نوع صدای یک قدم. */

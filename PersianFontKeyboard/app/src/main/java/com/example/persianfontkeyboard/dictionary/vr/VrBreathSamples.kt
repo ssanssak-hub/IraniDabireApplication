@@ -112,3 +112,16 @@ object VrBreathSamples {
         return out
     }
 }
+
+/** خواندن نمونه‌های قدم زدن و دویدن از `assets/vr_steps` (ساخته‌شده از ضبط‌های کفش روی چوب و دویدن روی برگ). */
+object VrStepSampleLoader {
+    fun load(ctx: Context, rate: Int): VrStepSamples? {
+        return try {
+            val walk = ctx.assets.open("vr_steps/walk.bin").use { VrStepSamples.parse(it, rate) } ?: return null
+            val run = ctx.assets.open("vr_steps/run.bin").use { VrStepSamples.parse(it, rate) } ?: return null
+            VrStepSamples(walk, run)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}
