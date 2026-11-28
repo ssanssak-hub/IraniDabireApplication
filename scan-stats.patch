@@ -1,0 +1,1345 @@
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
+index dcd9310..202fec0 100644
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
+@@ -95,6 +95,7 @@ class ArTranslateActivity : ScanBaseActivity() {
+     private lateinit var origView: TextView
+     private lateinit var transView: TextView
+     private lateinit var infoView: TextView
++    private lateinit var statsView: TextView
+     private lateinit var torchBtn: Button
+ 
+     private var camera: Camera? = null
+@@ -229,6 +230,14 @@ class ArTranslateActivity : ScanBaseActivity() {
+         panel.addView(origView, lp(4))
+         transView = label("", 16f, bold = true)
+         panel.addView(transView, lp(4))
++        // خلاصهٔ آمار متن؛ با لمس آن، آمار کامل (حرف‌های تکراری، واژه‌ها…) باز می‌شود
++        statsView = label("", 12.5f, bold = true).apply {
++            setTextColor(color(com.example.persianfontkeyboard.R.attr.appAccent))
++            setPadding(0, dp(6), 0, dp(6))
++            visibility = View.GONE
++            setOnClickListener { showStatsDialog(currentOriginal(), target.script, null, currentWords()) }
++        }
++        panel.addView(statsView, lp(2))
+         panel.addView(
+             buildExportRow(
+                 { currentOriginal() }, { currentTranslation() },
+@@ -598,6 +607,13 @@ class ArTranslateActivity : ScanBaseActivity() {
+                 AppLang.t("منبع: $origins", "Source: $origins")
+             }
+         }
++        val st = ScanStats.analyze(currentOriginal(), target.script)
++        if (st.isEmpty()) {
++            statsView.visibility = View.GONE
++        } else {
++            statsView.visibility = View.VISIBLE
++            statsView.text = "📊 " + ScanStats.summaryLine(st) + AppLang.t("   (لمس برای جزئیات)", "   (tap for details)")
++        }
+     }
+ 
+     private fun editLine(i: Int) {
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
+index e6d92f5..e8dee80 100644
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
+@@ -219,6 +219,18 @@ class InscriptionSearchActivity : ScanBaseActivity() {
+         return InscriptionGrouping.groups(r.items, sel, removed, script.rtl)
+     }
+ 
++    /** امتیاز خوانشِ نشانهٔ انتخاب‌شدهٔ هر نشانهٔ نگه‌داشته‌شده (برای آمار اطمینان). */
++    private fun signScores(): FloatArray {
++        val r = result ?: return FloatArray(0)
++        val list = ArrayList<Float>()
++        for (i in r.items.indices) {
++            if (i in removed) continue
++            val cand = r.items[i].cands.getOrNull(sel[i]) ?: continue
++            list.add(cand.score)
++        }
++        return list.toFloatArray()
++    }
++
+     private fun textOf(g: List<Int>) = InscriptionGrouping.textOf(result!!.items, sel, g)
+     private fun latinOf(g: List<Int>) = InscriptionGrouping.latinOf(result!!.items, sel, g)
+ 
+@@ -345,6 +357,9 @@ class InscriptionSearchActivity : ScanBaseActivity() {
+         }, lp(2))
+         out.addView(label(fullLatin, 13f, secondary = true).apply { textDirection = View.TEXT_DIRECTION_LTR }, lp(2))
+ 
++        // آمار متن (واژه، حرف، حرف‌های تکراری، اطمینان خوانش)؛ مشترک با ترجمه AR
++        out.addView(buildStatsCard(fullText, script, signScores()), lp(10))
++
+         if (feature == ScanFeature.INSCRIPTION_PHOTO) {
+             renderPhotoMode()
+         } else {
+@@ -370,7 +385,11 @@ class InscriptionSearchActivity : ScanBaseActivity() {
+         row.addView(button(AppLang.t("کپی متن", "Copy text"), filled = false) { copyText("inscription", fullText); confirmAll() }, lp(0, 1f))
+         row.addView(button(AppLang.t("کپی آوانگاری", "Copy transcription"), filled = false) { copyText("latin", fullLatin); confirmAll() }, lp(0, 1f))
+         row.addView(button(AppLang.t("⬇ دانلود", "⬇ Download"), filled = false) {
+-            downloadText("katibe", AppLang.t("دبیره: ${script.title}\n\nمتن:\n$fullText\n\nآوانگاری:\n$fullLatin\n", "Script: ${script.title}\n\nText:\n$fullText\n\nTranscription:\n$fullLatin\n"))
++            val stats = ScanStats.plainReport(ScanStats.analyze(fullText, script), ScanStats.quality(signScores()))
++            downloadText(
++                "katibe",
++                AppLang.t("دبیره: ${script.title}\n\nمتن:\n$fullText\n\nآوانگاری:\n$fullLatin\n", "Script: ${script.title}\n\nText:\n$fullText\n\nTranscription:\n$fullLatin\n") + "\n" + stats
++            )
+             confirmAll()
+         }, lp(0, 1f))
+         out.addView(row, lp(4))
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
+index 1185e06..5b34737 100644
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
+@@ -175,6 +175,11 @@ abstract class ScanBaseActivity : BaseDictActivity() {
+                 sb.append("  (").append(w.origin.fa).append(")\n")
+             }
+         }
++        // آمار متن (واژه، حرف، حرف تکراری…) همراه فایل
++        val st = ScanStats.analyzeForTitle(original, scriptTitle)
++        if (!st.isEmpty()) {
++            sb.append("\n").append(ScanStats.plainReport(st, null, ScanStats.coverageLine(words), null))
++        }
+         return sb.toString()
+     }
+ 
+@@ -284,6 +289,8 @@ abstract class ScanBaseActivity : BaseDictActivity() {
+             }
+         }
+ 
++        ScanStats.coverageLine(res.words)?.let { c.addView(label(it, 11.5f, secondary = true), lp(6)) }
++
+         c.addView(
+             buildExportRow({ res.original }, { res.translation }, { res.words }, scriptTitle) {
+                 if (res.found) TranslationMemory.bump(this, scriptKey, res.original)
+@@ -307,6 +314,258 @@ abstract class ScanBaseActivity : BaseDictActivity() {
+         return c
+     }
+ 
++    // ───────────────────────── آمار متن (مشترک بین سه بخش) ─────────────────────────
++
++    /** جزئیات آمار باز است؟ با هر بار ساخته‌شدنِ دوبارهٔ صفحه (مثلاً پس از اصلاح یک نشانه) حفظ می‌شود. */
++    private var statsDetailsOpen = false
++
++    private fun statTile(value: String, caption: String): LinearLayout = LinearLayout(this).apply {
++        orientation = LinearLayout.VERTICAL
++        gravity = android.view.Gravity.CENTER_HORIZONTAL
++        background = roundBg(color(com.example.persianfontkeyboard.R.attr.appBackground), 0, 10)
++        setPadding(dp(4), dp(8), dp(4), dp(8))
++        addView(TextView(this@ScanBaseActivity).apply {
++            text = value
++            textSize = 22f
++            gravity = android.view.Gravity.CENTER
++            setTextColor(color(com.example.persianfontkeyboard.R.attr.appAccent))
++            setTypeface(Typeface.DEFAULT_BOLD)
++        })
++        addView(label(caption, 10.5f, secondary = true, center = true))
++    }
++
++    private fun statRow(vararg tiles: LinearLayout): LinearLayout = LinearLayout(this).apply {
++        orientation = LinearLayout.HORIZONTAL
++        for (t in tiles) {
++            addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
++                marginStart = dp(3)
++                marginEnd = dp(3)
++            })
++        }
++    }
++
++    /** یک حرف یا واژه با تعداد دقیقش (مثلاً «𐎠 ×3»)؛ با فونت دبیره یا فونت پیش‌فرض اپ. */
++    private fun statChip(key: String, times: Int, script: AncientScript?, size: Float): LinearLayout = LinearLayout(this).apply {
++        orientation = LinearLayout.HORIZONTAL
++        gravity = android.view.Gravity.CENTER_VERTICAL
++        layoutDirection = View.LAYOUT_DIRECTION_LTR
++        background = roundBg(
++            color(com.example.persianfontkeyboard.R.attr.appBackground),
++            color(com.example.persianfontkeyboard.R.attr.appSecondaryText), 10
++        )
++        setPadding(dp(8), dp(3), dp(8), dp(3))
++        addView(TextView(this@ScanBaseActivity).apply {
++            textSize = size
++            setTextColor(textColor())
++            applyScanFont(this, key, script)
++        })
++        addView(TextView(this@ScanBaseActivity).apply {
++            text = "×${times}"
++            textSize = 12f
++            setTextColor(color(com.example.persianfontkeyboard.R.attr.appSecondaryText))
++            setPadding(dp(4), 0, 0, 0)
++        })
++    }
++
++    private fun statFlow(items: List<TextStats.Count>, script: AncientScript?, size: Float): WrapLayout = WrapLayout(this).apply {
++        hSpacing = dp(6)
++        vSpacing = dp(6)
++        for (c in items.take(ScanStats.MAX_CHIPS)) addView(statChip(c.key, c.count, script, size))
++    }
++
++    /**
++     * کارت «آمار متن»: تعداد واژه‌ها، حرف‌ها و حرف‌های تکراری (با تعداد دقیق هر حرف) و اطلاعات تکمیلی.
++     * برای «ترجمه AR»، «عکس کتیبه» و «جستجو با عکس کتیبه» یکسان است.
++     *
++     * @param script دبیرهٔ باستانی ← شمارش دقیق؛ null ← متن فارسی/لاتین (یکدست‌سازی ی/ي، حروف کوچک و بزرگ…)
++     * @param scores امتیاز خوانش هر نشانه (فقط عکس کتیبه) برای نمایش اطمینان و نشانه‌های مشکوک
++     * @param gloss واژه‌های ترجمه‌شده برای نمایش پوشش فرهنگ
++     * @param inDialog جزئیات همیشه باز است و دکمهٔ باز/بسته نمی‌آید
++     */
++    protected fun buildStatsCard(
++        text: String,
++        script: AncientScript?,
++        scores: FloatArray? = null,
++        gloss: List<SmartTranslateEngine.WordGloss>? = null,
++        inDialog: Boolean = false
++    ): LinearLayout {
++        val c = card()
++        c.addView(label(AppLang.t("📊 آمار متن", "📊 Text statistics"), 14f, bold = true))
++        val r = ScanStats.analyze(text, script)
++        if (r.isEmpty()) {
++            c.addView(label(AppLang.t("هنوز متنی برای شمارش نیست.", "There is no text to count yet."), 12.5f, secondary = true), lp(6))
++            return c
++        }
++        val q = ScanStats.quality(scores)
++        val coverage = ScanStats.coverageLine(gloss)
++
++        c.addView(
++            statRow(
++                statTile(r.words.toString(), AppLang.t("واژه", "words")),
++                statTile(r.letters.toString(), AppLang.t("حرف", "letters")),
++                statTile(r.repeatedLetterKinds.toString(), AppLang.t("حرف تکراری", "repeated letters"))
++            ),
++            lp(8)
++        )
++        c.addView(
++            statRow(
++                statTile(r.uniqueWords.toString(), AppLang.t("واژهٔ یکتا", "unique words")),
++                statTile(r.uniqueLetters.toString(), AppLang.t("حرف یکتا", "unique letters")),
++                statTile(r.lines.toString(), AppLang.t("سطر", "lines"))
++            ),
++            lp(6)
++        )
++        ScanStats.qualityLine(q)?.let { c.addView(label(it, 11.5f, secondary = true), lp(8)) }
++        coverage?.let { c.addView(label(it, 11.5f, secondary = true), lp(4)) }
++
++        val details = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            visibility = if (inDialog || statsDetailsOpen) View.VISIBLE else View.GONE
++        }
++        fillStatsDetails(details, r, script, q, coverage)
++        if (!inDialog) {
++            lateinit var toggle: Button
++            fun caption() = if (statsDetailsOpen) AppLang.t("▴ بستن جزئیات", "▴ Hide details")
++            else AppLang.t("▾ جزئیات (حرف‌های تکراری، واژه‌ها…)", "▾ Details (repeated letters, words…)")
++            toggle = button(caption(), filled = false) {
++                statsDetailsOpen = !statsDetailsOpen
++                details.visibility = if (statsDetailsOpen) View.VISIBLE else View.GONE
++                toggle.text = caption()
++            }
++            c.addView(toggle, lp(8))
++        }
++        c.addView(details, lp(4))
++        return c
++    }
++
++    private fun fillStatsDetails(
++        box: LinearLayout, r: TextStats.Result, script: AncientScript?,
++        q: TextStats.Quality?, coverage: String?
++    ) {
++        // ۱) حرف‌های تکراری
++        box.addView(label(AppLang.t("حرف‌های تکراری (شمارش دقیق)", "Repeated letters (exact count)"), 12f, bold = true), lp(6))
++        box.addView(label(ScanStats.repeatedLettersSentence(r), 12.5f), lp(2))
++        val rep = r.repeatedLetters()
++        if (rep.isNotEmpty()) box.addView(statFlow(rep, script, 20f), lp(6))
++        val single = r.singleLetters()
++        if (single.isNotEmpty()) {
++            box.addView(
++                label(AppLang.t("فقط یک‌بار آمده‌اند (${single.size} حرف)", "Appear only once (${single.size} letters)"), 11.5f, secondary = true),
++                lp(8)
++            )
++            box.addView(statFlow(single, script, 18f), lp(4))
++        }
++        if (r.adjacentRepeats > 0) {
++            box.addView(
++                label(
++                    AppLang.t(
++                        "تکرار پشت‌سرهم: ${r.adjacentRepeats} مورد (یک حرف کنارِ خودش در یک واژه)",
++                        "Back-to-back repeats: ${r.adjacentRepeats} (a letter next to itself inside a word)"
++                    ),
++                    12f, bold = true
++                ),
++                lp(10)
++            )
++            box.addView(statFlow(r.adjacentLetters, script, 20f), lp(4))
++        }
++        val top = r.letterFreq.firstOrNull()
++        if (top != null) {
++            box.addView(TextView(this).apply {
++                textSize = 13f
++                setTextColor(textColor())
++                applyScanFont(
++                    this,
++                    AppLang.t("پرتکرارترین حرف:  ", "Most frequent letter:  ") + "${top.key} ×${top.count} (${ScanStats.percent(top.percent)})",
++                    script
++                )
++            }, lp(8))
++        }
++
++        // ۲) واژه‌ها
++        box.addView(label(AppLang.t("واژه‌ها", "Words"), 12f, bold = true), lp(12))
++        box.addView(label(ScanStats.repeatedWordsSentence(r), 12.5f), lp(2))
++        val repWords = r.repeatedWords()
++        if (repWords.isNotEmpty()) box.addView(statFlow(repWords, script, 16f), lp(6))
++        if (r.words > 0) {
++            box.addView(
++                label(
++                    AppLang.t(
++                        "میانگین ${ScanStats.decimal(r.averageLettersPerWord)} حرف در هر واژه  ·  تنوع واژگان ${ScanStats.percent(r.wordDiversity * 100)}",
++                        "Average ${ScanStats.decimal(r.averageLettersPerWord)} letters per word  ·  word diversity ${ScanStats.percent(r.wordDiversity * 100)}"
++                    ),
++                    12f, secondary = true
++                ),
++                lp(6)
++            )
++            box.addView(TextView(this).apply {
++                textSize = 13f
++                setTextColor(textColor())
++                applyScanFont(
++                    this,
++                    AppLang.t("بلندترین واژه: ${r.longestWord} (${r.longestLetters} حرف)", "Longest word: ${r.longestWord} (${r.longestLetters} letters)") + "\n" +
++                        AppLang.t("کوتاه‌ترین واژه: ${r.shortestWord} (${r.shortestLetters} حرف)", "Shortest word: ${r.shortestWord} (${r.shortestLetters} letters)"),
++                    script
++                )
++            }, lp(4))
++
++            val shown = r.wordList.take(ScanStats.MAX_LISTED_WORDS)
++            val list = StringBuilder()
++            for ((i, w) in shown.withIndex()) {
++                list.append(i + 1).append(") ").append(w.text).append("  —  ")
++                    .append(AppLang.t("${w.letters} حرف", "${w.letters} letters")).append('\n')
++            }
++            if (r.wordList.size > shown.size) list.append("…  (+${r.wordList.size - shown.size})")
++            box.addView(label(AppLang.t("واژه‌ها به ترتیب", "Words in order"), 11.5f, secondary = true), lp(8))
++            box.addView(TextView(this).apply {
++                textSize = 13f
++                setTextColor(textColor())
++                applyScanFont(this, list.toString().trimEnd(), script)
++            }, lp(2))
++        }
++
++        // ۳) نویسه‌ها و بقیه
++        val more = StringBuilder()
++        more.append(AppLang.t("نویسه‌ها: ${r.charsWithSpaces} (بدون فاصله: ${r.charsNoSpaces})", "Characters: ${r.charsWithSpaces} (without spaces: ${r.charsNoSpaces})"))
++        if (r.digits > 0 || r.numberTokens > 0) {
++            more.append('\n').append(AppLang.t("رقم‌ها: ${r.digits}  ·  عددها: ${r.numberTokens}", "Digits: ${r.digits}  ·  Numbers: ${r.numberTokens}"))
++        }
++        if (r.punctuation > 0) {
++            more.append('\n').append(AppLang.t("نشانه‌گذاری و نمادها: ${r.punctuation}", "Punctuation and symbols: ${r.punctuation}"))
++        }
++        if (r.dividers > 0) {
++            more.append('\n').append(AppLang.t("جداکنندهٔ واژه: ${r.dividers}", "Word dividers: ${r.dividers}"))
++        }
++        box.addView(label(more.toString(), 12f, secondary = true), lp(10))
++        box.addView(label(ScanStats.methodNote(script != null), 11f, secondary = true), lp(8))
++
++        // ۴) کپی و دانلود
++        val report = { ScanStats.plainReport(r, q, coverage, script?.title) }
++        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
++        row.addView(button(AppLang.t("کپی آمار", "Copy statistics"), filled = false) { copyText("stats", report()) }.apply {
++            textSize = 11.5f; minWidth = 0; minimumWidth = 0
++        }, lp(0, 1f))
++        row.addView(button(AppLang.t("⬇ دانلود آمار", "⬇ Download statistics"), filled = false) { downloadText("amar_matn", report()) }.apply {
++            textSize = 11.5f; minWidth = 0; minimumWidth = 0
++        }, lp(0, 1f))
++        box.addView(row, lp(8))
++    }
++
++    /** آمار کامل در یک پنجره؛ برای صفحه‌هایی که جای کمی دارند (مثل دوربین AR). */
++    protected fun showStatsDialog(
++        text: String,
++        script: AncientScript?,
++        scores: FloatArray? = null,
++        gloss: List<SmartTranslateEngine.WordGloss>? = null
++    ) {
++        val sv = android.widget.ScrollView(this)
++        sv.addView(buildStatsCard(text, script, scores, gloss, inDialog = true), -1, -2)
++        AlertDialog.Builder(this)
++            .setTitle(AppLang.t("آمار متن", "Text statistics"))
++            .setView(sv)
++            .setPositiveButton(AppLang.t("بستن", "Close"), null)
++            .showStyled()
++    }
++
+     // ───────────────────────── آمار یادگیری ─────────────────────────
+ 
+     protected fun showLearningDialog() {
+diff --git a/B/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanStats.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanStats.kt
+new file mode 100644
+index 0000000..21364a7
+--- /dev/null
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanStats.kt
+@@ -0,0 +1,182 @@
++package com.example.persianfontkeyboard.dictionary
++
++import com.example.persianfontkeyboard.AncientScript
++import com.example.persianfontkeyboard.AppLang
++import java.util.Locale
++
++/**
++ * آمار متنِ مشترک بین «ترجمه با واقعیت افزوده»، «عکس کتیبه» و «جستجو با عکس کتیبه».
++ * شمارش در [TextStats] انجام می‌شود (بدون اندروید و تست‌شده)؛ اینجا فقط متنِ دوزبانهٔ نمایش و خروجی است.
++ */
++object ScanStats {
++
++    /** نشانه‌ای که اطمینان خوانشش از این کمتر باشد «مشکوک» است. */
++    const val LOW_CONFIDENCE = 0.6f
++
++    /** حداکثر واژه‌ای که در فهرست «واژه‌ها به ترتیب» نشان داده می‌شود. */
++    const val MAX_LISTED_WORDS = 30
++
++    /** حداکثر حرف/واژه‌ای که در یک ردیفِ چیپ‌ها نشان داده می‌شود. */
++    const val MAX_CHIPS = 60
++
++    /** آیا این عنوان، عنوان یکی از دبیره‌های باستانیِ اپلیکیشن است؟ (برای انتخاب حالت دقیق) */
++    fun isAncientTitle(title: String?): Boolean =
++        !title.isNullOrBlank() && AncientScript.values().any { it.title == title }
++
++    /** دبیرهٔ باستانی ← شمارش دقیق (هیچ نشانه‌ای با دیگری یکی گرفته نمی‌شود)؛ وگرنه فارسی/لاتینِ یکدست‌شده. */
++    fun analyze(text: String, script: AncientScript?): TextStats.Result =
++        TextStats.analyze(text, script == null)
++
++    fun analyzeForTitle(text: String, scriptTitle: String?): TextStats.Result =
++        TextStats.analyze(text, !isAncientTitle(scriptTitle))
++
++    /** کیفیت خوانش؛ اگر امتیازی نباشد null. */
++    fun quality(scores: FloatArray?): TextStats.Quality? {
++        if (scores == null || scores.isEmpty()) return null
++        return TextStats.quality(scores, LOW_CONFIDENCE)
++    }
++
++    fun decimal(v: Double): String = String.format(Locale.US, "%.1f", v)
++
++    fun percent(v: Double): String = decimal(v) + AppLang.t("٪", "%")
++
++    private fun nWords(n: Int): String = AppLang.t("${n} واژه", if (n == 1) "1 word" else "${n} words")
++
++    private fun nLetters(n: Int): String = AppLang.t("${n} حرف", if (n == 1) "1 letter" else "${n} letters")
++
++    /** خلاصهٔ یک‌خطی؛ مثلاً «5 واژه · 23 حرف · 6 حرف تکراری». */
++    fun summaryLine(r: TextStats.Result): String {
++        val rep = AppLang.t(
++            "${r.repeatedLetterKinds} حرف تکراری",
++            if (r.repeatedLetterKinds == 1) "1 repeated letter" else "${r.repeatedLetterKinds} repeated letters"
++        )
++        return nWords(r.words) + "  ·  " + nLetters(r.letters) + "  ·  " + rep
++    }
++
++    /** «حرف تکراری» را برای کاربر روشن می‌کند: چند نوع حرف، جمعاً چند بار، و چند بارِ اضافه. */
++    fun repeatedLettersSentence(r: TextStats.Result): String =
++        if (r.repeatedLetterKinds == 0) {
++            AppLang.t(
++                "هیچ حرفی تکرار نشده؛ همهٔ ${r.uniqueLetters} حرف یکتا هستند.",
++                "No letter is repeated; all ${r.uniqueLetters} letters are unique."
++            )
++        } else {
++            AppLang.t(
++                "${r.repeatedLetterKinds} حرفِ متفاوت تکرار شده‌اند؛ جمعاً ${r.repeatedLetterOccurrences} بار آمده‌اند (${r.extraLetterRepeats} بار اضافه بر اولین‌بارها).",
++                "${r.repeatedLetterKinds} different letters are repeated; they appear ${r.repeatedLetterOccurrences} times in total (${r.extraLetterRepeats} beyond their first appearance)."
++            )
++        }
++
++    fun repeatedWordsSentence(r: TextStats.Result): String =
++        if (r.repeatedWordKinds == 0) {
++            AppLang.t("هیچ واژه‌ای تکرار نشده.", "No word is repeated.")
++        } else {
++            AppLang.t(
++                "${r.repeatedWordKinds} واژهٔ متفاوت تکرار شده‌اند (${r.repeatedWordExtra} بار اضافه).",
++                "${r.repeatedWordKinds} different words are repeated (${r.repeatedWordExtra} extra times)."
++            )
++        }
++
++    /** پوشش فرهنگ: از واژه‌های ترجمه‌شده، چندتا معنی دارند. */
++    fun coverageLine(words: List<SmartTranslateEngine.WordGloss>?): String? {
++        if (words.isNullOrEmpty()) return null
++        val known = words.count { it.fa.isNotBlank() }
++        val p = (known * 100.0 / words.size).toInt()
++        return AppLang.t(
++            "پوشش فرهنگ: از ${words.size} واژهٔ ترجمه‌شده، ${known} واژه معنی دارد (${p}٪).",
++            "Dictionary coverage: of ${words.size} translated words, ${known} have a meaning (${p}%)."
++        )
++    }
++
++    /** اطمینان خوانش نشانه‌ها (فقط وقتی امتیاز داریم). */
++    fun qualityLine(q: TextStats.Quality?): String? {
++        if (q == null || q.total == 0) return null
++        val avg = (q.average * 100).toInt()
++        val th = (LOW_CONFIDENCE * 100).toInt()
++        val base = AppLang.t(
++            "اطمینان خوانش نشانه‌ها: میانگین ${avg}٪ (کمترین ${(q.min * 100).toInt()}٪).",
++            "Sign-reading confidence: average ${avg}% (lowest ${(q.min * 100).toInt()}%)."
++        )
++        return if (q.low > 0) {
++            base + " " + AppLang.t(
++                "${q.low} نشانه زیر ${th}٪ است؛ آن‌ها را لمس و در صورت لزوم اصلاح کنید.",
++                "${q.low} sign(s) are below ${th}%; tap them and correct if needed."
++            )
++        } else {
++            base
++        }
++    }
++
++    /** توضیح روش شمارش، تا کاربر بداند «دقیق» یعنی چه. */
++    fun methodNote(exact: Boolean): String =
++        if (exact) {
++            AppLang.t(
++                "روش شمارش: دقیق. هر نشانه همراه نشانه‌های ترکیبی‌اش یک حرف است؛ هیچ نشانه‌ای با نشانهٔ دیگر یکی گرفته نمی‌شود. نشانهٔ جداکنندهٔ واژه و اعداد حرف حساب نمی‌شوند.",
++                "Counting method: exact. Each sign with its combining marks is one letter; no sign is merged with another. Word dividers and numbers are not counted as letters."
++            )
++        } else {
++            AppLang.t(
++                "روش شمارش: ی/ي و ک/ك یکی‌اند، حروف بزرگ و کوچک لاتین یکی‌اند، اعراب و کشیده و نیم‌فاصله نادیده گرفته می‌شوند. عددها واژه و حرف حساب نمی‌شوند.",
++                "Counting method: ی/ي and ک/ك are the same, Latin upper and lower case are the same; diacritics, tatweel and ZWNJ are ignored. Numbers are not counted as words or letters."
++            )
++        }
++
++    private fun joinCounts(list: List<TextStats.Count>, limit: Int): String {
++        val shown = list.take(limit).joinToString(AppLang.t("،  ", ",  ")) { "${it.key} ×${it.count}" }
++        return if (list.size > limit) shown + "  …" else shown
++    }
++
++    /** گزارش متنیِ کامل: برای «کپی آمار»، «دانلود» و پیوست‌شدن به فایل خروجیِ ترجمه. */
++    fun plainReport(
++        r: TextStats.Result,
++        q: TextStats.Quality? = null,
++        coverage: String? = null,
++        scriptTitle: String? = null
++    ): String {
++        val sb = StringBuilder()
++        sb.append(AppLang.t("📊 آمار متن", "📊 Text statistics")).append('\n')
++        if (!scriptTitle.isNullOrBlank()) sb.append(AppLang.t("دبیره/زبان: ", "Script/language: ")).append(scriptTitle).append('\n')
++        sb.append(AppLang.t("واژه‌ها: ", "Words: ")).append(r.words)
++            .append(AppLang.t("  (یکتا: ${r.uniqueWords}، تکراری: ${r.repeatedWordKinds} نوع)", "  (unique: ${r.uniqueWords}, repeated: ${r.repeatedWordKinds} kinds)")).append('\n')
++        sb.append(AppLang.t("حرف‌ها: ", "Letters: ")).append(r.letters)
++            .append(AppLang.t("  (یکتا: ${r.uniqueLetters})", "  (unique: ${r.uniqueLetters})")).append('\n')
++        sb.append(AppLang.t("حرف‌های تکراری: ", "Repeated letters: ")).append(repeatedLettersSentence(r)).append('\n')
++        val rep = r.repeatedLetters()
++        if (rep.isNotEmpty()) sb.append("  ").append(joinCounts(rep, MAX_CHIPS)).append('\n')
++        if (r.adjacentRepeats > 0) {
++            sb.append(AppLang.t("تکرار پشت‌سرهم (حرف یکسانِ کنار هم): ", "Back-to-back repeats (same letter next to each other): "))
++                .append(r.adjacentRepeats).append("  —  ").append(joinCounts(r.adjacentLetters, MAX_CHIPS)).append('\n')
++        }
++        sb.append(AppLang.t("واژه‌های تکراری: ", "Repeated words: ")).append(repeatedWordsSentence(r)).append('\n')
++        val repWords = r.repeatedWords()
++        if (repWords.isNotEmpty()) sb.append("  ").append(joinCounts(repWords, MAX_CHIPS)).append('\n')
++        if (r.words > 0) {
++            sb.append(AppLang.t("میانگین حرف در هر واژه: ", "Average letters per word: ")).append(decimal(r.averageLettersPerWord))
++                .append(AppLang.t("  ·  تنوع واژگان: ", "  ·  Word diversity: ")).append(percent(r.wordDiversity * 100)).append('\n')
++            sb.append(AppLang.t("بلندترین واژه: ", "Longest word: ")).append(r.longestWord)
++                .append(AppLang.t(" (${r.longestLetters} حرف)", " (${r.longestLetters} letters)")).append('\n')
++            sb.append(AppLang.t("کوتاه‌ترین واژه: ", "Shortest word: ")).append(r.shortestWord)
++                .append(AppLang.t(" (${r.shortestLetters} حرف)", " (${r.shortestLetters} letters)")).append('\n')
++        }
++        val top = r.letterFreq.firstOrNull()
++        if (top != null) {
++            sb.append(AppLang.t("پرتکرارترین حرف: ", "Most frequent letter: ")).append(top.key)
++                .append(" ×").append(top.count).append(" (").append(percent(top.percent)).append(")\n")
++        }
++        sb.append(AppLang.t("سطرها: ", "Lines: ")).append(r.lines)
++            .append(AppLang.t("  ·  نویسه‌ها: ", "  ·  Characters: ")).append(r.charsWithSpaces)
++            .append(AppLang.t(" (بدون فاصله: ${r.charsNoSpaces})", " (without spaces: ${r.charsNoSpaces})")).append('\n')
++        if (r.digits > 0 || r.numberTokens > 0) {
++            sb.append(AppLang.t("رقم‌ها: ", "Digits: ")).append(r.digits)
++                .append(AppLang.t("  ·  عددها: ", "  ·  Numbers: ")).append(r.numberTokens).append('\n')
++        }
++        if (r.punctuation > 0 || r.dividers > 0) {
++            sb.append(AppLang.t("نشانه‌گذاری: ", "Punctuation: ")).append(r.punctuation)
++            if (r.dividers > 0) sb.append(AppLang.t("  ·  جداکنندهٔ واژه: ", "  ·  Word dividers: ")).append(r.dividers)
++            sb.append('\n')
++        }
++        qualityLine(q)?.let { sb.append(it).append('\n') }
++        coverage?.let { sb.append(it).append('\n') }
++        return sb.toString()
++    }
++}
+diff --git a/B/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/TextStats.java b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/TextStats.java
+new file mode 100644
+index 0000000..33abbf8
+--- /dev/null
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/TextStats.java
+@@ -0,0 +1,476 @@
++package com.example.persianfontkeyboard.dictionary;
++
++import java.text.Normalizer;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * آمار متن: واژه‌ها، حرف‌ها و حرف‌های تکراری. هستهٔ مشترک «ترجمه با واقعیت افزوده»، «عکس کتیبه» و
++ * «جستجو با عکس کتیبه»؛ بدون هیچ وابستگی به اندروید، پس با تست واحد معمولی بررسی می‌شود.
++ *
++ * <p>تعریف‌ها (همه با کدپوینت، نه با {@code length}؛ چون نشانه‌های باستانی مثل پارسی باستان
++ * بیرون از BMP‌اند و در جاوا دو واحد char می‌شوند):
++ * <ul>
++ *   <li><b>حرف</b>: یک نویسهٔ حرفی (یا نشانهٔ فونتِ دبیره‌ها در ناحیهٔ خصوصی) همراه با
++ *       نشانه‌های ترکیبیِ چسبیده به آن. «ب» با «بِ» در حالت دقیق دو حرف جدا هستند.</li>
++ *   <li><b>واژه</b>: دنبالهٔ پیوسته‌ای که دست‌کم یک حرف دارد. فاصله، نشانه‌گذاری، نمادها و جداکنندهٔ
++ *       واژهٔ پارسی باستان (U+103D0) واژه را می‌شکنند. نیم‌فاصله (ZWNJ) و ZWJ واژه را نمی‌شکنند
++ *       («می‌خواهم» یک واژه است). آپاستروف و خط‌تیره میان دو حرف («don't»، «well-known») هم نمی‌شکنند.</li>
++ *   <li><b>حرف تکراری</b>: حرفی که بیش از یک‌بار در کل متن آمده؛ شمارش هر حرف دقیق است.</li>
++ *   <li><b>تکرار پشت‌سرهم</b>: دو حرف یکسانِ کنار هم درون یک واژه (مثل «ll» در «well»).</li>
++ * </ul>
++ *
++ * <p>حالت {@code fold=true} (متن فارسی/لاتین): یونی‌کد با NFKC یکدست می‌شود، ي/ى ← ی و ك ← ک،
++ * حروف لاتین کوچک می‌شوند، اعراب و کشیده نادیده‌اند. حالت {@code fold=false} (دبیره‌های باستانی):
++ * هیچ‌چیز یکی گرفته نمی‌شود و فقط نشانه‌های ترکیبی به حرفِ پیش از خود می‌چسبند.
++ */
++public final class TextStats {
++
++    /** جداکنندهٔ واژه در پارسی باستان. */
++    public static final int OLD_PERSIAN_DIVIDER = 0x103D0;
++
++    private TextStats() {}
++
++    // ───────────────────────── نتیجه‌ها ─────────────────────────
++
++    /** یک حرف یا واژه با تعداد دقیق تکرارش و سهمش (درصد) از کل. */
++    public static final class Count {
++        public final String key;
++        public final int count;
++        public final double percent;
++
++        Count(String key, int count, double percent) {
++            this.key = key;
++            this.count = count;
++            this.percent = percent;
++        }
++    }
++
++    /** یک واژه به ترتیب آمدن در متن و تعداد حرف‌هایش. */
++    public static final class WordInfo {
++        public final String text;
++        public final int letters;
++
++        WordInfo(String text, int letters) {
++            this.text = text;
++            this.letters = letters;
++        }
++    }
++
++    /** کیفیت خوانش نشانه‌ها (برای عکس کتیبه): میانگین و تعداد نشانه‌های مشکوک. */
++    public static final class Quality {
++        public final int total;
++        public final int low;
++        public final double average;
++        public final double min;
++
++        Quality(int total, int low, double average, double min) {
++            this.total = total;
++            this.low = low;
++            this.average = average;
++            this.min = min;
++        }
++    }
++
++    public static final class Result {
++        /** نویسه‌ها با فاصله (بدون شکستن سطر و نویسه‌های نامرئی). */
++        public final int charsWithSpaces;
++        public final int charsNoSpaces;
++        /** سطرهایی که چیزی (حرف یا عدد) در آن‌هاست. */
++        public final int lines;
++
++        public final int words;
++        public final int uniqueWords;
++        /** چند واژهٔ متفاوت بیش از یک‌بار آمده‌اند. */
++        public final int repeatedWordKinds;
++        /** واژه‌ها منهای یکتاها: چند بار واژه‌ای که قبلاً آمده بود دوباره آمد. */
++        public final int repeatedWordExtra;
++        /** تکه‌هایی که فقط عدد هستند (واژه حساب نمی‌شوند). */
++        public final int numberTokens;
++
++        public final int letters;
++        public final int uniqueLetters;
++        /** چند حرفِ متفاوت بیش از یک‌بار آمده‌اند. */
++        public final int repeatedLetterKinds;
++        /** مجموع دفعاتی که همان حرف‌های تکراری آمده‌اند. */
++        public final int repeatedLetterOccurrences;
++        /** حرف‌ها منهای یکتاها: چند بار حرفی که قبلاً آمده بود دوباره آمد. */
++        public final int extraLetterRepeats;
++        /** جفت حرف یکسانِ کنار هم درون واژه‌ها. */
++        public final int adjacentRepeats;
++
++        public final int digits;
++        /** نشانه‌گذاری و نمادها (به‌جز جداکنندهٔ واژهٔ پارسی باستان). */
++        public final int punctuation;
++        public final int dividers;
++
++        public final double averageLettersPerWord;
++        /** یکتا ÷ کل واژه‌ها (۰ تا ۱). */
++        public final double wordDiversity;
++        public final String longestWord;
++        public final int longestLetters;
++        public final String shortestWord;
++        public final int shortestLetters;
++
++        /** همهٔ حرف‌ها، پرتکرارترین اول (هم‌تعدادی‌ها به ترتیب اولین آمدن). */
++        public final List<Count> letterFreq;
++        public final List<Count> wordFreq;
++        /** حرف‌هایی که پشت‌سرهم تکرار شده‌اند، با تعداد جفت‌ها. */
++        public final List<Count> adjacentLetters;
++        /** همهٔ واژه‌ها به ترتیب آمدن در متن. */
++        public final List<WordInfo> wordList;
++
++        private Result(Acc a, List<Count> letterFreq, List<Count> wordFreq,
++                       List<Count> adjacentLetters, List<WordInfo> wordList) {
++            this.charsWithSpaces = a.charsWithSpaces;
++            this.charsNoSpaces = a.charsNoSpaces;
++            this.lines = a.lines;
++            this.words = a.words;
++            this.uniqueWords = wordFreq.size();
++            int rwKinds = 0;
++            for (Count c : wordFreq) if (c.count >= 2) rwKinds++;
++            this.repeatedWordKinds = rwKinds;
++            this.repeatedWordExtra = a.words - wordFreq.size();
++            this.numberTokens = a.numberTokens;
++            this.letters = a.letters;
++            this.uniqueLetters = letterFreq.size();
++            int rlKinds = 0;
++            int rlOcc = 0;
++            for (Count c : letterFreq) {
++                if (c.count >= 2) {
++                    rlKinds++;
++                    rlOcc += c.count;
++                }
++            }
++            this.repeatedLetterKinds = rlKinds;
++            this.repeatedLetterOccurrences = rlOcc;
++            this.extraLetterRepeats = a.letters - letterFreq.size();
++            this.adjacentRepeats = a.adjacentRepeats;
++            this.digits = a.digits;
++            this.punctuation = a.punctuation;
++            this.dividers = a.dividers;
++            this.averageLettersPerWord = a.words == 0 ? 0.0 : (double) a.letters / a.words;
++            this.wordDiversity = a.words == 0 ? 0.0 : (double) wordFreq.size() / a.words;
++
++            String longest = "";
++            int longestN = 0;
++            String shortest = "";
++            int shortestN = 0;
++            boolean first = true;
++            for (WordInfo w : wordList) {
++                if (first || w.letters > longestN) {
++                    longest = w.text;
++                    longestN = w.letters;
++                }
++                if (first || w.letters < shortestN) {
++                    shortest = w.text;
++                    shortestN = w.letters;
++                }
++                first = false;
++            }
++            this.longestWord = longest;
++            this.longestLetters = longestN;
++            this.shortestWord = shortest;
++            this.shortestLetters = shortestN;
++
++            this.letterFreq = Collections.unmodifiableList(letterFreq);
++            this.wordFreq = Collections.unmodifiableList(wordFreq);
++            this.adjacentLetters = Collections.unmodifiableList(adjacentLetters);
++            this.wordList = Collections.unmodifiableList(wordList);
++        }
++
++        /** فقط حرف‌هایی که بیش از یک‌بار آمده‌اند (پرتکرارترین اول). */
++        public List<Count> repeatedLetters() {
++            return atLeastTwice(letterFreq);
++        }
++
++        /** فقط حرف‌هایی که دقیقاً یک‌بار آمده‌اند. */
++        public List<Count> singleLetters() {
++            List<Count> out = new ArrayList<Count>();
++            for (Count c : letterFreq) if (c.count == 1) out.add(c);
++            return out;
++        }
++
++        /** فقط واژه‌هایی که بیش از یک‌بار آمده‌اند. */
++        public List<Count> repeatedWords() {
++            return atLeastTwice(wordFreq);
++        }
++
++        /** هیچ واژه، حرف یا عددی در متن نیست. */
++        public boolean isEmpty() {
++            return words == 0 && letters == 0 && numberTokens == 0;
++        }
++
++        private static List<Count> atLeastTwice(List<Count> all) {
++            List<Count> out = new ArrayList<Count>();
++            for (Count c : all) if (c.count >= 2) out.add(c);
++            return out;
++        }
++    }
++
++    // ───────────────────────── ورودی اصلی ─────────────────────────
++
++    /**
++     * @param text متن (می‌تواند چندسطری باشد؛ null و خالی مجاز است)
++     * @param fold true برای متن فارسی/لاتین؛ false برای دبیره‌های باستانی که هر نشانه باید دقیق بماند
++     */
++    public static Result analyze(String text, boolean fold) {
++        String src = text == null ? "" : text;
++        if (fold) src = Normalizer.normalize(src, Normalizer.Form.NFKC);
++        int[] cps = codePoints(src);
++
++        Run run = new Run();
++        Tok tok = new Tok();
++        boolean lineHasContent = false;
++
++        for (int i = 0; i < cps.length; i++) {
++            int cp = cps[i];
++            int type = Character.getType(cp);
++
++            // شکستن سطر
++            if (cp == '\n' || cp == '\r' || cp == 0x0085
++                    || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR) {
++                run.endToken(tok);
++                if (lineHasContent) run.acc.lines++;
++                lineHasContent = false;
++                continue;
++            }
++
++            // نویسه‌های نامرئی (ZWNJ، ZWJ، علامت جهت، BOM…): شمرده نمی‌شوند و واژه را نمی‌شکنند.
++            // فقط فاصلهٔ صفر‌عرض (U+200B) واژه را می‌شکند.
++            if (type == Character.FORMAT) {
++                if (cp == 0x200B) run.endToken(tok);
++                continue;
++            }
++
++            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) {
++                run.acc.charsWithSpaces++;
++                run.endToken(tok);
++                continue;
++            }
++            if (type == Character.CONTROL) {
++                run.endToken(tok);
++                continue;
++            }
++
++            run.acc.charsWithSpaces++;
++            run.acc.charsNoSpaces++;
++
++            // کشیدهٔ فارسی (ـ) تزئینی است، نه حرف
++            if (cp == 0x0640) continue;
++
++            if (type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK
++                    || type == Character.COMBINING_SPACING_MARK) {
++                if (fold && isArabicDiacritic(cp)) continue;
++                // نشانهٔ ترکیبی به حرفِ پیش از خود می‌چسبد؛ اگر حرفی باز نیست، بی‌صاحب است و نادیده می‌ماند
++                if (tok.cluster.length() > 0) tok.cluster.appendCodePoint(cp);
++                continue;
++            }
++
++            if (isLetterLike(cp, type)) {
++                tok.flushCluster();
++                tok.cluster.appendCodePoint(fold ? foldCodePoint(cp) : cp);
++                lineHasContent = true;
++                continue;
++            }
++
++            if (type == Character.DECIMAL_DIGIT_NUMBER || type == Character.LETTER_NUMBER
++                    || type == Character.OTHER_NUMBER) {
++                tok.flushCluster();
++                tok.text.appendCodePoint(cp);
++                tok.numbers++;
++                run.acc.digits++;
++                lineHasContent = true;
++                continue;
++            }
++
++            // آپاستروف/خط‌تیره میان دو حرف: درون واژه می‌ماند ولی حرف شمرده نمی‌شود
++            if (isJoiner(cp) && tok.cluster.length() > 0 && i + 1 < cps.length
++                    && isLetterLike(cps[i + 1], Character.getType(cps[i + 1]))) {
++                tok.flushCluster();
++                tok.text.appendCodePoint(cp);
++                tok.clusters.add(null); // مرز: تکرار پشت‌سرهم از روی آن رد نمی‌شود
++                continue;
++            }
++
++            // هر نشانه‌گذاری یا نماد دیگر: واژه را می‌شکند
++            run.endToken(tok);
++            if (cp == OLD_PERSIAN_DIVIDER) run.acc.dividers++;
++            else run.acc.punctuation++;
++        }
++        run.endToken(tok);
++        if (lineHasContent) run.acc.lines++;
++
++        return new Result(
++                run.acc,
++                toCounts(run.letterMap, run.acc.letters),
++                toCounts(run.wordMap, run.acc.words),
++                toCounts(run.adjacentMap, run.acc.adjacentRepeats),
++                run.wordList);
++    }
++
++    /**
++     * کیفیت خوانش از روی امتیاز (۰ تا ۱) هر نشانه.
++     *
++     * @param lowBelow نشانه‌ای که امتیازش کمتر از این باشد «مشکوک» است
++     */
++    public static Quality quality(float[] scores, float lowBelow) {
++        if (scores == null || scores.length == 0) return new Quality(0, 0, 0.0, 0.0);
++        double sum = 0.0;
++        double min = Double.MAX_VALUE;
++        int low = 0;
++        for (float s : scores) {
++            double v = Math.max(0.0, Math.min(1.0, s));
++            sum += v;
++            if (v < min) min = v;
++            if (v < lowBelow) low++;
++        }
++        return new Quality(scores.length, low, sum / scores.length, min);
++    }
++
++    // ───────────────────────── جزئیات داخلی ─────────────────────────
++
++    private static final class Acc {
++        int charsWithSpaces;
++        int charsNoSpaces;
++        int lines;
++        int words;
++        int numberTokens;
++        int letters;
++        int adjacentRepeats;
++        int digits;
++        int punctuation;
++        int dividers;
++    }
++
++    /** واژهٔ در حال ساخت. */
++    private static final class Tok {
++        /** متن واژه (حرف‌ها، رقم‌ها و پیوندهای درون‌واژه) به همان ترتیب. */
++        final StringBuilder text = new StringBuilder();
++        /** حرفِ در حال ساخت (پایه + نشانه‌های ترکیبی). */
++        final StringBuilder cluster = new StringBuilder();
++        /** حرف‌های پایان‌یافته؛ null = مرزِ پیوند (آپاستروف/خط‌تیره). */
++        final List<String> clusters = new ArrayList<String>();
++        int numbers;
++
++        void flushCluster() {
++            if (cluster.length() == 0) return;
++            String c = cluster.toString();
++            clusters.add(c);
++            text.append(c);
++            cluster.setLength(0);
++        }
++
++        void reset() {
++            text.setLength(0);
++            cluster.setLength(0);
++            clusters.clear();
++            numbers = 0;
++        }
++    }
++
++    /** وضعیت جاری شمارش. */
++    private static final class Run {
++        final Acc acc = new Acc();
++        final Map<String, int[]> letterMap = new LinkedHashMap<String, int[]>();
++        final Map<String, int[]> wordMap = new LinkedHashMap<String, int[]>();
++        final Map<String, int[]> adjacentMap = new LinkedHashMap<String, int[]>();
++        final List<WordInfo> wordList = new ArrayList<WordInfo>();
++
++        void endToken(Tok t) {
++            t.flushCluster();
++            int letters = 0;
++            for (String c : t.clusters) if (c != null) letters++;
++
++            if (letters > 0) {
++                String word = t.text.toString();
++                acc.words++;
++                acc.letters += letters;
++                bump(wordMap, word);
++                wordList.add(new WordInfo(word, letters));
++                String prev = null;
++                for (String c : t.clusters) {
++                    if (c == null) {
++                        prev = null;
++                        continue;
++                    }
++                    bump(letterMap, c);
++                    if (c.equals(prev)) {
++                        acc.adjacentRepeats++;
++                        bump(adjacentMap, c);
++                    }
++                    prev = c;
++                }
++            } else if (t.numbers > 0) {
++                acc.numberTokens++;
++            }
++            t.reset();
++        }
++
++        private static void bump(Map<String, int[]> m, String k) {
++            int[] n = m.get(k);
++            if (n == null) m.put(k, new int[] {1});
++            else n[0]++;
++        }
++    }
++
++    private static List<Count> toCounts(Map<String, int[]> m, int total) {
++        List<Count> out = new ArrayList<Count>(m.size());
++        for (Map.Entry<String, int[]> e : m.entrySet()) {
++            int n = e.getValue()[0];
++            out.add(new Count(e.getKey(), n, total == 0 ? 0.0 : n * 100.0 / total));
++        }
++        // مرتب‌سازی پایدار است؛ پس هم‌تعدادی‌ها به ترتیب اولین آمدن می‌مانند
++        Collections.sort(out, new Comparator<Count>() {
++            @Override
++            public int compare(Count a, Count b) {
++                return b.count - a.count;
++            }
++        });
++        return out;
++    }
++
++    private static int[] codePoints(String s) {
++        int[] out = new int[s.codePointCount(0, s.length())];
++        int n = 0;
++        for (int i = 0; i < s.length(); ) {
++            int cp = s.codePointAt(i);
++            out[n++] = cp;
++            i += Character.charCount(cp);
++        }
++        return out;
++    }
++
++    /** حرف واقعی، یا نشانه‌ای در ناحیهٔ خصوصی (جای گلیف دبیره‌های فونت اپلیکیشن). */
++    private static boolean isLetterLike(int cp, int type) {
++        if (cp == 0x0640) return false;
++        return Character.isLetter(cp) || type == Character.PRIVATE_USE;
++    }
++
++    private static boolean isJoiner(int cp) {
++        return cp == '\'' || cp == 0x2019 || cp == '-' || cp == 0x2010 || cp == 0x2011;
++    }
++
++    private static int foldCodePoint(int cp) {
++        switch (cp) {
++            case 0x064A: // ي
++            case 0x0649: // ى
++                return 0x06CC; // ی
++            case 0x0643: // ك
++                return 0x06A9; // ک
++            default:
++                return Character.toLowerCase(cp);
++        }
++    }
++
++    /** اعراب و نشانه‌های قرآنی عربی/فارسی (فتحه، کسره، تشدید، سکون، الف خنجری، …). */
++    private static boolean isArabicDiacritic(int cp) {
++        return (cp >= 0x064B && cp <= 0x065F) || cp == 0x0670
++                || (cp >= 0x06D6 && cp <= 0x06DC) || (cp >= 0x06DF && cp <= 0x06E4)
++                || cp == 0x06E7 || cp == 0x06E8 || (cp >= 0x06EA && cp <= 0x06ED);
++    }
++}
+diff --git a/B/PersianFontKeyboard/app/src/test/java/com/example/persianfontkeyboard/dictionary/TextStatsTest.java b/PersianFontKeyboard/app/src/test/java/com/example/persianfontkeyboard/dictionary/TextStatsTest.java
+new file mode 100644
+index 0000000..f42ffab
+--- /dev/null
++++ b/PersianFontKeyboard/app/src/test/java/com/example/persianfontkeyboard/dictionary/TextStatsTest.java
+@@ -0,0 +1,298 @@
++package com.example.persianfontkeyboard.dictionary;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++/** آمار متن (بدون اندروید): واژه، حرف، حرف تکراری، نشانه‌های باستانی بیرون از BMP و حالت‌های دقیق/یکدست. */
++public class TextStatsTest {
++
++    private static String cp(int... codePoints) {
++        StringBuilder sb = new StringBuilder();
++        for (int c : codePoints) sb.appendCodePoint(c);
++        return sb.toString();
++    }
++
++    // ───────────── حرف‌های تکراری ─────────────
++
++    @Test
++    public void repeatedLettersAreCountedExactly() {
++        TextStats.Result r = TextStats.analyze("ABCAB", true);
++        assertEquals(1, r.words);
++        assertEquals(5, r.letters);
++        assertEquals(3, r.uniqueLetters);
++        assertEquals(2, r.repeatedLetterKinds);          // a و b
++        assertEquals(4, r.repeatedLetterOccurrences);    // a×2 + b×2
++        assertEquals(2, r.extraLetterRepeats);           // دو بارِ اضافه بر اولین‌ها
++        assertEquals("a", r.letterFreq.get(0).key);
++        assertEquals("b", r.letterFreq.get(1).key);      // هم‌تعدادی ← به ترتیب اولین آمدن
++        assertEquals(2, r.repeatedLetters().size());
++        assertEquals(1, r.singleLetters().size());
++        assertEquals("c", r.singleLetters().get(0).key);
++    }
++
++    @Test
++    public void persianSentence() {
++        TextStats.Result r = TextStats.analyze("سلام دنیا سلام", true);
++        assertEquals(3, r.words);
++        assertEquals(2, r.uniqueWords);
++        assertEquals(1, r.repeatedWordKinds);
++        assertEquals(1, r.repeatedWordExtra);
++        assertEquals(12, r.letters);
++        assertEquals(7, r.uniqueLetters);
++        assertEquals(4, r.repeatedLetterKinds);          // س ل ا م
++        assertEquals(9, r.repeatedLetterOccurrences);    // 2+2+3+2
++        assertEquals(5, r.extraLetterRepeats);
++        assertEquals("ا", r.letterFreq.get(0).key);
++        assertEquals(3, r.letterFreq.get(0).count);
++        assertEquals("سلام", r.repeatedWords().get(0).key);
++        assertEquals(2, r.repeatedWords().get(0).count);
++    }
++
++    @Test
++    public void adjacentRepeatsInsideWordsOnly() {
++        TextStats.Result r = TextStats.analyze("aaa bb c", true);
++        assertEquals(3, r.adjacentRepeats);              // aa+aa در aaa، و bb
++        assertEquals("a", r.adjacentLetters.get(0).key);
++        assertEquals(2, r.adjacentLetters.get(0).count);
++        assertEquals("b", r.adjacentLetters.get(1).key);
++        assertEquals(1, r.adjacentLetters.get(1).count);
++        // حرف آخرِ یک واژه و حرف اولِ واژهٔ بعد، تکرار پشت‌سرهم نیستند
++        assertEquals(0, TextStats.analyze("ab ba", true).adjacentRepeats);
++    }
++
++    // ───────────── یکدست‌سازی و حالت دقیق ─────────────
++
++    @Test
++    public void arabicYehAndKafFoldOnlyInFoldMode() {
++        assertEquals(1, TextStats.analyze("علي علی", true).uniqueWords);
++        assertEquals(2, TextStats.analyze("علي علی", false).uniqueWords);
++        assertEquals(1, TextStats.analyze("كتاب کتاب", true).uniqueWords);
++    }
++
++    @Test
++    public void diacriticsAndTatweelIgnoredInFoldMode() {
++        TextStats.Result r = TextStats.analyze("كِتـاب\nکتاب", true);
++        assertEquals(8, r.letters);
++        assertEquals(1, r.uniqueWords);
++        // در حالت دقیق، اعراب جزو حرف است
++        assertEquals(2, TextStats.analyze("كِتاب كتاب", false).uniqueWords);
++    }
++
++    @Test
++    public void caseFolding() {
++        TextStats.Result f = TextStats.analyze("Aa", true);
++        assertEquals(1, f.uniqueLetters);
++        assertEquals(1, f.repeatedLetterKinds);
++        TextStats.Result e = TextStats.analyze("Aa", false);
++        assertEquals(2, e.uniqueLetters);
++        assertEquals(0, e.repeatedLetterKinds);
++    }
++
++    @Test
++    public void foldModeUnifiesStyledUnicodeButExactModeDoesNot() {
++        String mathBoldA = cp(0x1D400); // 𝐀
++        assertEquals(1, TextStats.analyze("a " + mathBoldA, true).uniqueWords);
++        assertEquals(2, TextStats.analyze("a " + mathBoldA, false).uniqueWords);
++        // نشانه‌های دبیره‌ها روی حرف‌های یونانی/سیریلیک ساخته شده‌اند؛ در حالت دقیق دست نمی‌خورند
++        String oxia = cp(0x1F71);
++        String tonos = cp(0x03AC);
++        assertEquals(2, TextStats.analyze(oxia + tonos, false).uniqueLetters);
++        assertEquals(1, TextStats.analyze(oxia + tonos, true).uniqueLetters);
++    }
++
++    // ───────────── دبیره‌های باستانی ─────────────
++
++    @Test
++    public void oldPersianSignsAreCountedByCodePointNotByChar() {
++        String a = cp(0x103A0);
++        String b = cp(0x103A1);
++        String c = cp(0x103A2);
++        String div = cp(OLD_DIVIDER);
++        String text = a + b + a + " " + div + " " + c;
++        TextStats.Result r = TextStats.analyze(text, false);
++        assertEquals(2, r.words);
++        assertEquals(4, r.letters);
++        assertEquals(3, r.uniqueLetters);
++        assertEquals(1, r.repeatedLetterKinds);
++        assertEquals(a, r.repeatedLetters().get(0).key);
++        assertEquals(1, r.dividers);
++        assertEquals(0, r.punctuation);
++        assertEquals(7, r.charsWithSpaces);
++        assertEquals(5, r.charsNoSpaces);
++        assertTrue(text.length() > 7);                   // یعنی length() اینجا غلط می‌شمرد
++        assertEquals(3, r.longestLetters);
++        assertEquals(1, r.shortestLetters);
++    }
++
++    private static final int OLD_DIVIDER = TextStats.OLD_PERSIAN_DIVIDER;
++
++    @Test
++    public void combiningMarkJoinsItsLetterInExactMode() {
++        // حرف پایه + نقطهٔ ترکیبی (مثل حرف‌های ساخته‌شدهٔ پهلوی کتابی) یک حرف است، نه دو حرف
++        String composed = cp(0x05D0, 0x05BC);
++        String plain = cp(0x05D0);
++        TextStats.Result r = TextStats.analyze(composed + plain, false);
++        assertEquals(1, r.words);
++        assertEquals(2, r.letters);
++        assertEquals(2, r.uniqueLetters);
++        assertEquals(0, r.repeatedLetterKinds);
++        assertEquals(1, TextStats.analyze(composed + composed, false).repeatedLetterKinds);
++    }
++
++    @Test
++    public void privateUseGlyphsAreLetters() {
++        TextStats.Result r = TextStats.analyze(cp(0xE000, 0xE001, 0xE000), false);
++        assertEquals(3, r.letters);
++        assertEquals(2, r.uniqueLetters);
++        assertEquals(1, r.repeatedLetterKinds);
++    }
++
++    // ───────────── جداکننده‌ها و واژه‌ها ─────────────
++
++    @Test
++    public void zwnjKeepsWordTogetherAndIsNotLetter() {
++        TextStats.Result r = TextStats.analyze("می\u200Cخواهم", true);
++        assertEquals(1, r.words);
++        assertEquals(7, r.letters);
++        assertEquals(7, r.charsWithSpaces);
++    }
++
++    @Test
++    public void zeroWidthSpaceSplitsWords() {
++        assertEquals(2, TextStats.analyze("ab\u200Bcd", true).words);
++    }
++
++    @Test
++    public void apostropheAndHyphenBetweenLettersStayInsideWord() {
++        TextStats.Result r = TextStats.analyze("don't well-known", true);
++        assertEquals(2, r.words);
++        assertEquals("don't", r.wordList.get(0).text);
++        assertEquals("well-known", r.wordList.get(1).text);
++        assertEquals(13, r.letters);                     // 4 + 9
++        assertEquals(1, r.adjacentRepeats);              // فقط «ll»
++        assertEquals(0, r.punctuation);
++    }
++
++    @Test
++    public void danglingHyphenIsPunctuation() {
++        TextStats.Result r = TextStats.analyze("-abc- ", true);
++        assertEquals(1, r.words);
++        assertEquals(2, r.punctuation);
++        assertEquals(3, r.letters);
++    }
++
++    @Test
++    public void punctuationSplitsWords() {
++        TextStats.Result r = TextStats.analyze("سلام، دنیا! «تست»", true);
++        assertEquals(3, r.words);
++        assertEquals(11, r.letters);
++        assertEquals(4, r.punctuation);
++    }
++
++    @Test
++    public void numbersAreNotWords() {
++        TextStats.Result r = TextStats.analyze("abc 123 ٤٥ a1b", true);
++        assertEquals(2, r.words);                        // abc و a1b
++        assertEquals(2, r.numberTokens);
++        assertEquals(6, r.digits);
++        assertEquals(5, r.letters);
++        assertEquals("a1b", r.wordList.get(1).text);
++        assertEquals(2, r.wordList.get(1).letters);
++    }
++
++    // ───────────── سطر، نویسه، فهرست‌ها ─────────────
++
++    @Test
++    public void lineCountIgnoresBlankLinesAndCrLf() {
++        TextStats.Result r = TextStats.analyze("a\nb\n\nc\r\nd", true);
++        assertEquals(4, r.lines);
++        assertEquals(4, r.words);
++        assertEquals(1, TextStats.analyze("سلام", true).lines);
++    }
++
++    @Test
++    public void characterCounts() {
++        TextStats.Result r = TextStats.analyze("ab cd", true);
++        assertEquals(5, r.charsWithSpaces);
++        assertEquals(4, r.charsNoSpaces);
++    }
++
++    @Test
++    public void emptyAndNullAreSafe() {
++        TextStats.Result n = TextStats.analyze(null, true);
++        assertTrue(n.isEmpty());
++        assertEquals(0, n.words);
++        assertEquals(0.0, n.averageLettersPerWord, 0.0);
++        assertEquals(0.0, n.wordDiversity, 0.0);
++        assertEquals("", n.longestWord);
++        assertEquals(0, n.lines);
++        assertTrue(TextStats.analyze("  \n \t ", false).isEmpty());
++        assertFalse(TextStats.analyze("12", true).isEmpty());
++    }
++
++    @Test
++    public void longestShortestAndAverage() {
++        TextStats.Result r = TextStats.analyze("a abc ab abcd x", true);
++        assertEquals("abcd", r.longestWord);
++        assertEquals(4, r.longestLetters);
++        assertEquals("a", r.shortestWord);               // هم‌طول‌ها: اولی می‌ماند
++        assertEquals(1, r.shortestLetters);
++        assertEquals(2.2, r.averageLettersPerWord, 1e-9);
++        assertEquals(1.0, r.wordDiversity, 1e-9);
++    }
++
++    @Test
++    public void repeatedWordsAndDiversity() {
++        TextStats.Result r = TextStats.analyze("a b a c a", true);
++        assertEquals(5, r.words);
++        assertEquals(3, r.uniqueWords);
++        assertEquals(0.6, r.wordDiversity, 1e-9);
++        assertEquals(1, r.repeatedWords().size());
++        assertEquals("a", r.repeatedWords().get(0).key);
++        assertEquals(3, r.repeatedWords().get(0).count);
++        assertEquals(60.0, r.wordFreq.get(0).percent, 1e-9);
++    }
++
++    @Test
++    public void percentagesAreRelativeToAllLetters() {
++        TextStats.Result r = TextStats.analyze("hello world", true);
++        assertEquals(10, r.letters);
++        assertEquals("l", r.letterFreq.get(0).key);
++        assertEquals(30.0, r.letterFreq.get(0).percent, 1e-9);
++        double sum = 0;
++        for (TextStats.Count c : r.letterFreq) sum += c.percent;
++        assertEquals(100.0, sum, 1e-9);
++    }
++
++    @Test
++    public void wordListKeepsReadingOrder() {
++        TextStats.Result r = TextStats.analyze("سلام دنیا", true);
++        assertEquals(2, r.wordList.size());
++        assertEquals("سلام", r.wordList.get(0).text);
++        assertEquals(4, r.wordList.get(0).letters);
++        assertEquals("دنیا", r.wordList.get(1).text);
++    }
++
++    // ───────────── کیفیت خوانش ─────────────
++
++    @Test
++    public void qualityCountsDoubtfulSigns() {
++        TextStats.Quality q = TextStats.quality(new float[] {0.9f, 0.5f, 0.7f}, 0.6f);
++        assertEquals(3, q.total);
++        assertEquals(1, q.low);
++        assertEquals(0.7, q.average, 1e-3);
++        assertEquals(0.5, q.min, 1e-3);
++    }
++
++    @Test
++    public void qualityIsSafeForEmptyAndOutOfRange() {
++        assertEquals(0, TextStats.quality(null, 0.6f).total);
++        assertEquals(0, TextStats.quality(new float[0], 0.6f).total);
++        TextStats.Quality q = TextStats.quality(new float[] {1.5f, -1f}, 0.6f);
++        assertEquals(0.5, q.average, 1e-9);
++        assertEquals(1, q.low);
++    }
++}
