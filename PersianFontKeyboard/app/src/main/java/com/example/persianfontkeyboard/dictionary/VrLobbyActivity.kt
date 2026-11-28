@@ -170,6 +170,16 @@ class VrLobbyActivity : ScanBaseActivity() {
         vr.addView(slider(AppLang.t("بلندی صدای قدم و محیط (۰ تا ۱۰۰)", "Footstep and ambience volume (0–100)"), 0, 100, VrPrefs.sfxVolume(this)) { v ->
             VrPrefs.setSfxVolume(this, v)
         }, lp(6))
+        vr.addView(CheckBox(this).apply {
+            text = AppLang.t("صدای نفس (نفس کشیدن هنگام ایستادن، نفس‌نفس هنگام راه رفتن)", "Breathing sound (calm breathing when standing, panting when walking)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = VrPrefs.breath(this@VrLobbyActivity)
+            setOnCheckedChangeListener { _, on -> VrPrefs.setBreath(this@VrLobbyActivity, on) }
+        }, lp(6))
+        vr.addView(slider(AppLang.t("بلندی صدای نفس و نفس‌نفس (۰ تا ۱۰۰)", "Breathing and panting volume (0–100)"), 0, 100, VrPrefs.breathVolume(this)) { v ->
+            VrPrefs.setBreathVolume(this, v)
+        }, lp(6))
         bestLabel = label("", 12.5f, secondary = true)
         vr.addView(bestLabel, lp(6))
         // تنظیم‌های حالت واقعی OpenXR (فقط روی هدست‌ها)

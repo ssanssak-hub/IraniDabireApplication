@@ -520,6 +520,92 @@ class VrBreath(private val rate: Int, seed: Int = 424242) {
     }
 }
 
+/**
+ * صدای نفس از روی دو ضبط واقعی: «نفس کشیدن» (آرام، پیوسته و تکرارشونده هنگام ایستادن) و «نفس‌نفس زدن»
+ * (هنگام راه رفتن تند؛ یک دنبالهٔ ضبط‌شده که از نفس‌نفس شدید شروع می‌شود و آرام‌آرام فرو می‌نشیند).
+ * نمونه‌ها را [VrBreathSamples] از فایل‌های mp3 می‌خواند؛ این کلاس به اندروید وابسته نیست تا آزمون‌پذیر باشد.
+ * بلندی نفس جدا از بلندی قدم و محیط است و در [VrAudio.breathVolume] تنظیم می‌شود.
+ */
+class VrSampleBreath(private val rate: Int, calm: FloatArray, pant: FloatArray) {
+    private val calm = prepareLoop(calm, rate, 0.5f, 0.8f)
+    private val pant = normalized(pant, 0.9f)
+    private var effort = 0f
+    private var calmPos = 0
+    private var calmEnv = 0f
+    /** جای پخش دنبالهٔ نفس‌نفس؛ −۱ = در حال پخش نیست. */
+    private var pantPos = -1
+    private var pantStart = 0
+    private val skip = (PANT_SKIP_S * rate).toInt()
+
+    /** ۰ = آرام .. ۱ = نفس‌نفس. */
+    val effortNow: Float get() = effort
+
+    /** آیا دنبالهٔ نفس‌نفس هم‌اکنون پخش می‌شود؟ (برای آزمون) */
+    val panting: Boolean get() = pantPos >= 0
+
+    fun render(out: FloatArray, n: Int, moving: Boolean) {
+        val dt = n.toFloat() / rate
+        effort = if (moving) min(1f, effort + dt / 3f) else max(0f, effort - dt / 7f)
+        if (pant.isNotEmpty()) {
+            val canStart = pantPos < 0 && effort >= PANT_START_EFFORT
+            // اگر هنوز دنبالهٔ قبلی در بخش آرامِ پایانش است و دوباره تند راه می‌رود، از نو شروع می‌شود
+            val canRestart = pantPos >= 0 && moving && effort >= 0.6f && pantPos > pant.size * 0.4f
+            if (canStart || canRestart) {
+                pantStart = skip.coerceIn(0, pant.size - 1)
+                pantPos = pantStart
+            }
+        }
+        val calmTarget = 0.55f * (1f - 0.8f * effort)
+        val fadeIn = max(1, (0.06f * rate).toInt())
+        val fadeOut = max(1, rate)
+        for (i in 0 until n) {
+            calmEnv += 0.0005f * (calmTarget - calmEnv)
+            var s = 0f
+            if (calm.isNotEmpty()) {
+                s = calm[calmPos] * calmEnv
+                calmPos++
+                if (calmPos >= calm.size) calmPos = 0
+            }
+            if (pantPos >= 0) {
+                val fi = min(1f, (pantPos - pantStart).toFloat() / fadeIn)
+                val fo = min(1f, (pant.size - pantPos).toFloat() / fadeOut)
+                s += pant[pantPos] * fi * fo
+                pantPos++
+                if (pantPos >= pant.size) pantPos = -1
+            }
+            out[i] = softClip(s)
+        }
+    }
+
+    companion object {
+        /** ابتدای ضبط نفس‌نفس چند ثانیه سکوت دارد؛ از همان‌جا که صدا شروع می‌شود پخش کن. */
+        const val PANT_SKIP_S = 1.4f
+        const val PANT_START_EFFORT = 0.35f
+
+        fun normalized(a: FloatArray, peak: Float): FloatArray {
+            var m = 0f
+            for (v in a) m = max(m, abs(v))
+            val out = a.copyOf()
+            if (m > 1e-6f) { val g = peak / m; for (i in out.indices) out[i] *= g }
+            return out
+        }
+
+        /** نمونه را بلند می‌کند و با محو‌کردنِ انتها در ابتدا بی‌درز تکرارشونده می‌کند. */
+        fun prepareLoop(a: FloatArray, rate: Int, fadeSeconds: Float, peak: Float): FloatArray {
+            val x = normalized(a, peak)
+            val f = (fadeSeconds * rate).toInt()
+            if (f <= 0 || x.size < f * 3) return x
+            val out = FloatArray(x.size - f)
+            for (i in out.indices) out[i] = x[i]
+            for (i in 0 until f) {
+                val w = i.toFloat() / f
+                out[i] = x[i] * w + x[x.size - f + i] * (1f - w)
+            }
+            return out
+        }
+    }
+}
+
 /** جهت و بلندی صدا نسبت به بیننده: باد از سمت در، مشعل از نزدیک‌ترین مشعل. */
 object VrSpatial {
     /** −۱ (چپ) .. ۱ (راست) برای منبعی در (sx, sz) وقتی بیننده در (lx, lz) رو به (fx, fz) است. */

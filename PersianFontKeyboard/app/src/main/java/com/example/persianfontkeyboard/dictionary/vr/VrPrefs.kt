@@ -34,6 +34,7 @@ object VrPrefs {
     private const val K_BOB = "vr_head_bob"
     private const val K_SFX_VOL = "vr_sfx_volume"
     private const val K_BREATH = "vr_breath"
+    private const val K_BREATH_VOL = "vr_breath_volume"
     private const val K_MAP_X = "vr_map_x"
     private const val K_MAP_Y = "vr_map_y"
     private const val K_MAP_SIZE = "vr_map_size"
@@ -129,6 +130,10 @@ object VrPrefs {
     /** صدای نفس (آرام هنگام ایستادن، نفس‌نفس هنگام راه رفتن). */
     fun breath(c: Context): Boolean = p(c).getBoolean(K_BREATH, true)
     fun setBreath(c: Context, on: Boolean) { p(c).edit().putBoolean(K_BREATH, on).apply() }
+
+    /** بلندی صدای نفس (نفس کشیدن و نفس‌نفس زدن): ۰ تا ۱۰۰ (پیش‌فرض ۷۰). */
+    fun breathVolume(c: Context): Int = p(c).getInt(K_BREATH_VOL, 70).coerceIn(0, 100)
+    fun setBreathVolume(c: Context, v: Int) { p(c).edit().putInt(K_BREATH_VOL, v.coerceIn(0, 100)).apply() }
 
     /** جای دلخواه نقشهٔ کوچک: کسر ۰..۱ از فضای خالی؛ [VrMapLayout.NO_POS] = پیش‌فرض (وسطِ بالا). */
     fun mapX(c: Context): Float = p(c).getFloat(K_MAP_X, VrMapLayout.NO_POS)

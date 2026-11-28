@@ -120,10 +120,11 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         renderer.setHeadBob(VrPrefs.headBob(this))
 
         // صدای قدم‌ها و محیط (باد، باران، رعد) با آب‌وهوای تالار هم‌گام است
-        audio = VrAudio().also {
+        audio = VrAudio(this).also {
             it.stepsEnabled = VrPrefs.sfx(this)
             it.ambienceEnabled = VrPrefs.sfx(this)
             it.breathEnabled = VrPrefs.breath(this)
+            it.breathVolume = VrPrefs.breathVolume(this) / 100f
             it.volume = VrPrefs.sfxVolume(this) / 100f
         }
         renderer.setAudio(audio)
@@ -322,6 +323,15 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             val on = !VrPrefs.breath(this)
             VrPrefs.setBreath(this, on)
             audio.breathEnabled = on
+        }
+        addRow(col, {
+            AppLang.t("بلندی صدای نفس: ", "Breathing volume: ") + VrPrefs.breathVolume(this) + "%"
+        }) {
+            val steps = intArrayOf(0, 20, 40, 60, 80, 100)
+            val cur = VrPrefs.breathVolume(this)
+            val next = steps.firstOrNull { it > cur } ?: steps[0]
+            VrPrefs.setBreathVolume(this, next)
+            audio.breathVolume = next / 100f
         }
         addRow(col, {
             AppLang.t("نقشه: ", "Map: ") + if (VrPrefs.minimap(this)) AppLang.t("روشن", "on") else AppLang.t("خاموش", "off")

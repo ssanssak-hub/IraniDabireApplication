@@ -41,6 +41,18 @@ class VrHallContent(
         Typeface.DEFAULT
     }
 
+    /** فونت پیش‌فرض (همراه) برنامه: دو نشان فروهر (U+1CB4 و U+1CB5) با همین فونت کشیده می‌شوند. */
+    private val sigilTf: Typeface = try {
+        FontManager.createTypeface(activity, FontManager.getDefaultFontFile(activity))
+    } catch (_: Throwable) {
+        appTf
+    }
+
+    private fun applySigils(t: VrTheme) {
+        renderer.setSigil(0, VrPainter.sigil(sigilTf, VrPainter.FARAVAHAR_MAIN, t))
+        renderer.setSigil(1, VrPainter.sigil(sigilTf, VrPainter.FARAVAHAR_EXIT, t))
+    }
+
     /** فونت پیش‌فرض گوشی: ترجمه و متن‌های زیر واژه در کارت با این فونت کشیده می‌شوند. */
     private val phoneTf: Typeface = Typeface.DEFAULT
 
@@ -173,6 +185,7 @@ class VrHallContent(
                 }
                 renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf, th))
                 renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf, th))
+                applySigils(th)
             }
             refreshLabels()
             voice.say(
@@ -206,6 +219,7 @@ class VrHallContent(
                 }
                 renderer.setPanelBitmap(VrHallLayout.SLOT_GRAND, VrPainter.grand(script.title, script.history, appTf, t))
                 renderer.setPanelBitmap(VrHallLayout.SLOT_EXIT, VrPainter.exitSign(appTf, t))
+                applySigils(t)
             }
         }
     }

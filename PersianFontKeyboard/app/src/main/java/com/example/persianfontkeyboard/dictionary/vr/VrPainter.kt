@@ -206,6 +206,39 @@ object VrPainter {
         return bmp
     }
 
+    // ───────────────────────── نشان فروهر (حرف فونت) ─────────────────────────
+
+    /** دو نشان فروهر در فونت برنامه (U+1CB4 و U+1CB5). */
+    const val FARAVAHAR_MAIN = "\u1CB4"
+    const val FARAVAHAR_EXIT = "\u1CB5"
+
+    /**
+     * یک حرف فروهر را با فونت [tf] (فونت پیش‌فرض برنامه) روی بافت شفاف ۲:۱ می‌کشد؛ رنگ طلایی تم، با سایهٔ تیره
+     * تا روی سنگ خوانا بماند. شکل حرف دقیقاً در کادر جا می‌شود (از خطوط خود حرف اندازه گرفته می‌شود).
+     */
+    fun sigil(tf: Typeface, glyph: String, theme: VrTheme): Bitmap {
+        val bw = 1024
+        val bh = 512
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = 400f; style = Paint.Style.FILL }
+        val path = Path()
+        p.getTextPath(glyph, 0, glyph.length, 0f, 0f, path)
+        val r = RectF()
+        path.computeBounds(r, true)
+        if (r.width() < 1f || r.height() < 1f) return bmp
+        val pad = 14f
+        val s = minOf((bw - 2 * pad) / r.width(), (bh - 2 * pad) / r.height())
+        c.translate(bw / 2f, bh / 2f)
+        c.scale(s, s)
+        c.translate(-r.centerX(), -r.centerY())
+        p.color = argb(0x000000, 0x99)
+        c.save(); c.translate(5f / s, 6f / s); c.drawPath(path, p); c.restore()
+        p.color = argb(theme.carpetTrim)
+        c.drawPath(path, p)
+        return bmp
+    }
+
     // ───────────────────────── تابلوی بازی و پیام‌ها (HUD) ─────────────────────────
 
     /** تابلوی شناور جلوی بیننده: [title] خط کوچک بالا، [body] متن بزرگ، [footer] خط پایین. فونت [tf] = فونت گوشی. */

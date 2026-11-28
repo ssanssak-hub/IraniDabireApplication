@@ -75,6 +75,20 @@ class SpeechEngineActivity : BaseDictActivity() {
         modeSpinner = spinner(SpeechSettings.MODE_TITLES)
 
         section(AppLang.t("موتور گفتار", "Speech engine"), engineSpinner)
+        content.addView(
+            label(
+                AppLang.t(
+                    "برای زبان فارسی با خط عربی-فارسی حتما از پلی استور اپلیکیشن eSpeak NG را نصب کنید.",
+                    "For Persian in the Arabic-Persian script, be sure to install the eSpeak NG app from the Play Store."
+                ),
+                11f, secondary = true
+            ),
+            lp(4)
+        )
+        content.addView(
+            button(AppLang.t("⬇ دانلود eSpeak NG از پلی استور", "⬇ Get eSpeak NG on Google Play"), filled = false) { openEspeakNgOnPlay() },
+            lp(4)
+        )
         section(AppLang.t("چه چیزی خوانده شود؟", "What should be read?"), modeSpinner)
         section(AppLang.t("زبان خواندن آوانگاری لاتین", "Reading language of Latin transcription"), langSpinner)
         content.addView(
@@ -306,6 +320,20 @@ class SpeechEngineActivity : BaseDictActivity() {
         if (latin.isEmpty()) msgs.add(AppLang.t("برای این زبان صدایی نصب نیست؛ زبان دیگری را برگزینید یا داده صدا را نصب کنید.", "No voice is installed for this language; choose another language or install the voice data."))
         if (farsi.isEmpty()) msgs.add(AppLang.t("صدای فارسی روی این موتور نصب نیست؛ حالت «آوانگاری» کار می‌کند.", "The Persian voice isn't installed on this engine; “transcription” mode works."))
         status.text = msgs.joinToString("\n")
+    }
+
+    /** صفحهٔ eSpeak NG در پلی استور (اگر پلی استور نبود، همان نشانی در مرورگر). */
+    private fun openEspeakNgOnPlay() {
+        val id = "com.redzoc.ramees.tts.espeak"
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id")))
+            } catch (_: Exception) {
+                toast(AppLang.t("پلی استور یا مرورگر پیدا نشد.", "Couldn't find the Play Store or a browser."))
+            }
+        }
     }
 
     private fun openSystemTts() {

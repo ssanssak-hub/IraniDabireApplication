@@ -511,6 +511,16 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile private var cardSlot = -1
     private var cardTex = 0
 
+    // نشان‌های فروهر (حرف فونت): ۰ = بالای لوح بزرگ، ۱ = بالای در خروج؛ فقط در تم تخت جمشید
+    private val sigilBmp = arrayOfNulls<Bitmap>(2)
+    private val sigilDirty = BooleanArray(2)
+    private val sigilTex = IntArray(2)
+
+    fun setSigil(which: Int, bmp: Bitmap?) {
+        if (which !in 0..1) return
+        synchronized(lock) { sigilBmp[which] = bmp; sigilDirty[which] = true }
+    }
+
     fun setPanelBitmap(slot: Int, bmp: Bitmap?) {
         if (slot < 0 || slot >= VrHallLayout.SLOT_COUNT) return
         synchronized(lock) { panelBmp[slot] = bmp; panelDirty[slot] = true }
@@ -658,6 +668,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             cardTex = 0
             synchronized(lock) {
                 java.util.Arrays.fill(panelDirty, true)
+                java.util.Arrays.fill(sigilTex, 0)
+                java.util.Arrays.fill(sigilDirty, true)
                 cardDirty = cardBmp != null
                 java.util.Arrays.fill(labelDirty, true)
                 hudDirty = hudBmp != null
@@ -1613,6 +1625,22 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glDepthMask(false)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
+        // نشان فروهر (دو حرف فونت برنامه) بالای لوح بزرگ و بالای در خروج، فقط در تم تخت جمشید
+        if (th == VrTheme.PERSEPOLIS) {
+            for (k in 0..1) {
+                val tex = sigilTex[k]
+                if (tex == 0) continue
+                val s = VrHallLayout.slots[if (k == 0) VrHallLayout.SLOT_GRAND else VrHallLayout.SLOT_EXIT]
+                val w = if (k == 0) 3.6f else 1.8f
+                val h = w / 2f
+                val cy = s.cy + s.h / 2f + 0.12f + h / 2f
+                bindTexture(tex)
+                setLook(1f, 1f, 1f, 1f, 0.5f, false)
+                setModel(s.rx * w, 0f, s.rz * w, 0f, h, 0f, s.nx, 0f, s.nz, s.cx + s.nx * 0.03f, cy, s.cz + s.nz * 0.03f)
+                drawUnitQuad()
+            }
+        }
+
         // هالهٔ طلایی دور لوحِ زیر نگاه یا لوحِ انتخاب‌شده
         bindTexture(whiteTex)
         for (s in VrHallLayout.slots) {
@@ -2174,6 +2202,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 panelDirty[i] = false
                 val b = panelBmp[i]
                 if (b != null && !b.isRecycled) panelTex[i] = texture(b, mip = true, repeat = false, existing = panelTex[i])
+            }
+            for (i in 0..1) {
+                if (!sigilDirty[i]) continue
+                sigilDirty[i] = false
+                val b = sigilBmp[i]
+                if (b != null && !b.isRecycled) sigilTex[i] = texture(b, mip = true, repeat = false, existing = sigilTex[i])
             }
             if (cardDirty) {
                 cardDirty = false

@@ -274,53 +274,11 @@ internal object VrSceneBuilder {
     }
 
     /**
-     * قرص بالدار (فروهر) روی دیوار، از تیرک‌های زرین: حلقه، پیکر، سه ردیف پَر در هر سو و دُم.
-     * [z] صفحهٔ دیوار، [scale] اندازه؛ [cy] مرکز قرص.
-     */
-    private fun wingedDisc(plain: VrMeshBuilder, theme: VrTheme, z: Float, cy: Float, scale: Float) {
-        val gr = rgbF(theme.carpetTrim, 0); val gg = rgbF(theme.carpetTrim, 1); val gb = rgbF(theme.carpetTrim, 2)
-        val sc = scale
-        // حلقهٔ قرص
-        val n = 20
-        val rad = 0.34f * sc
-        for (i in 0 until n) {
-            val a0 = (2.0 * PI * i / n).toFloat()
-            val a1 = (2.0 * PI * (i + 1) / n).toFloat()
-            plain.beam(rad * cos(a0), cy + rad * sin(a0), z, rad * cos(a1), cy + rad * sin(a1), z, 0.07f * sc, gr, gg, gb)
-        }
-        plain.box(0f, cy, z, 0.22f * sc, 0.22f * sc, 0.05f * sc, gr * 0.8f, gg * 0.8f, gb * 0.8f, 1f)
-        // پیکر و سر
-        plain.box(0f, cy + 0.24f * sc, z, 0.20f * sc, 0.34f * sc, 0.05f * sc, gr * 0.9f, gg * 0.9f, gb * 0.9f, 1f)
-        plain.box(0f, cy + 0.52f * sc, z, 0.15f * sc, 0.15f * sc, 0.05f * sc, gr, gg, gb, 1f)
-        // بال‌ها: سه ردیف پَر آویخته که از سمت قرص به بیرون بلندتر می‌شوند
-        for (side in floatArrayOf(-1f, 1f)) {
-            for (row in 0 until 3) {
-                val shade = 1f - 0.12f * row
-                val y0 = cy + (0.12f - 0.16f * row) * sc
-                for (i in 0 until 9) {
-                    val x0 = side * (0.44f + 0.21f * i) * sc
-                    val top = y0 + 0.045f * i * sc
-                    val len = (0.26f + 0.05f * i) * (1f - 0.22f * row) * sc
-                    plain.beam(x0, top, z, x0 + side * 0.07f * sc, top - len, z, 0.07f * sc, gr * shade, gg * shade, gb * shade)
-                }
-            }
-        }
-        // دُم: سه پَر و دو نوار
-        for (k in -1..1) {
-            plain.beam(0f, cy - 0.30f * sc, z, k * 0.26f * sc, cy - 0.98f * sc, z, 0.09f * sc, gr * 0.9f, gg * 0.9f, gb * 0.9f)
-        }
-        for (side in floatArrayOf(-1f, 1f)) {
-            plain.beam(side * 0.30f * sc, cy - 0.20f * sc, z, side * 0.64f * sc, cy - 0.60f * sc, z, 0.05f * sc, gr, gg, gb)
-        }
-    }
-
-    /**
-     * آرایهٔ تخت جمشید: قرص بالدار بالای لوح بزرگ و بالای در، ردیف سربازانِ نقش‌برجسته زیر لوح‌ها
+     * آرایهٔ تخت جمشید: ردیف سربازانِ نقش‌برجسته زیر لوح‌ها
      * (مثل پلکان آپادانا) و گل‌های رزت زرین زیر نوار بالایی دیوار.
      */
     private fun persepolisDecor(plain: VrMeshBuilder, theme: VrTheme) {
-        wingedDisc(plain, theme, -HZ + 0.07f, 5.05f, 1.0f)
-        wingedDisc(plain, theme, HZ - 0.07f, 5.0f, 0.62f)
+        // نشان فروهرِ بالای لوح بزرگ و بالای در خروج دیگر مش سه‌بعدی نیست: حرفِ فونت برنامه است (VrPainter.sigil)
 
         val gr = rgbF(theme.carpetTrim, 0); val gg = rgbF(theme.carpetTrim, 1); val gb = rgbF(theme.carpetTrim, 2)
         val cr = 0.80f; val cg = 0.75f; val cb = 0.66f

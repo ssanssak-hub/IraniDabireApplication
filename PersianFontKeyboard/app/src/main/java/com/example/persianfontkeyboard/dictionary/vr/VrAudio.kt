@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -19,7 +20,9 @@ import kotlin.math.min
  * یک [AudioTrack] استریم می‌ریزد. رندرر در لحظهٔ دیدنِ قدم [step] و در لحظهٔ برق [thunder] را صدا می‌زند،
  * پس صدا و تصویر هم‌گام می‌مانند. مجوز اضافه لازم نیست.
  */
-class VrAudio {
+class VrAudio(context: Context? = null) {
+
+    private val appContext: Context? = context?.applicationContext
 
     companion object {
         const val RATE = 22050
@@ -33,6 +36,8 @@ class VrAudio {
     /** صدای نفس (آرام هنگام ایستادن، نفس‌نفس هنگام راه رفتن). */
     @Volatile var breathEnabled = true
     @Volatile var volume = 0.8f
+    /** بلندی صدای نفس (۰..۱) جدا از بلندی قدم و محیط؛ کاربر در تنظیمات تالار عوضش می‌کند. */
+    @Volatile var breathVolume = 0.7f
 
     private class Voice(val data: FloatArray, var pos: Int, val gl: Float, val gr: Float)
     private class Trigger(val data: FloatArray, val gain: Float, val pan: Float)
@@ -176,6 +181,8 @@ class VrAudio {
             val crackB = FloatArray(BLOCK)
             val breathB = FloatArray(BLOCK)
             val breath = VrBreath(RATE)
+            // نفس از روی ضبط‌های واقعی (nafas_keshidan / nafas_nafas_zadan)؛ اگر خوانده نشد، همان نفس ساخته‌شده
+            val sampled = try { appContext?.let { VrBreathSamples.load(it, RATE) } } catch (_: Throwable) { null }
             val echo = VrEcho(RATE)
             val pcm = ShortArray(BLOCK * 2)
             val voices = ArrayList<Voice>()
@@ -222,12 +229,14 @@ class VrAudio {
 
                 // نفس: با راه رفتن (با کمی تأخیر برای صاف‌شدن لرزش) نفس‌نفس، و گرنه آرام
                 val walking = moving || SystemClock.uptimeMillis() - lastMoveMs < 300L
-                if (breathEnabled && stepsEnabled) {
-                    breath.render(breathB, BLOCK, walking)
+                val breathOn = breathEnabled && stepsEnabled
+                if (sampled != null) {
+                    sampled.render(breathB, BLOCK, breathOn && walking)   // در حالت خاموش هم خستگی فروکش می‌کند
                 } else {
-                    breath.render(breathB, BLOCK, false)   // خستگی در حالت خاموش هم فروکش می‌کند
-                    java.util.Arrays.fill(breathB, 0f)
+                    breath.render(breathB, BLOCK, breathOn && walking)
                 }
+                if (!breathOn) java.util.Arrays.fill(breathB, 0f)
+                val bVol = breathVolume.coerceIn(0f, 1f)
 
                 // صدای محیط (ساعت مشترک با رندرر برای هم‌زمانی تندباد)
                 if (ambienceEnabled) {
@@ -244,7 +253,7 @@ class VrAudio {
                 val cp = VrSpatial.pan(px, pz, pfx, pfz, tc[0], tc[1]) * 0.8f
                 val cg = 0.9f * VrSpatial.gain(tc[2], 3f)
                 for (i in 0 until BLOCK) {
-                    val m = mono[i] * 0.55f + breathB[i] * 0.9f
+                    val m = mono[i] * 0.55f + breathB[i] * 0.9f * bVol
                     val wv = windB[i] * wg
                     val ck = crackB[i] * cg
                     acc[2 * i] = m + wv * (1f - max(0f, wp)) + ck * (1f - max(0f, cp))

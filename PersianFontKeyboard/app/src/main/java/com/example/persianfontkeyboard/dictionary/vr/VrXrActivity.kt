@@ -49,10 +49,11 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
         renderer.setDwell(VrPrefs.dwellMs(this))
         renderer.xrSnapTurn = VrPrefs.xrSnapTurn(this)
         content = VrHallContent(this, renderer)
-        audio = VrAudio().also {
+        audio = VrAudio(this).also {
             it.stepsEnabled = VrPrefs.sfx(this)
             it.ambienceEnabled = VrPrefs.sfx(this)
             it.breathEnabled = VrPrefs.breath(this)
+            it.breathVolume = VrPrefs.breathVolume(this) / 100f
             it.volume = VrPrefs.sfxVolume(this) / 100f
         }
         renderer.setAudio(audio)
