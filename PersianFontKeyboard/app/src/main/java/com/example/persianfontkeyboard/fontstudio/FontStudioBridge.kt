@@ -4,6 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -21,6 +25,7 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.TextColorManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -66,7 +71,7 @@ class FontStudioBridge(private val host: Host) {
          */
         val FEATURES = listOf(
             "pickFiles", "saveFile", "shareFile",
-            "appFonts.list", "appFonts.export", "appFonts.install",
+            "appFonts.list", "appFonts.export", "appFonts.install", "appFonts.render",
             "workspace", "clipboard", "openExternal", "haptic", "orientation", "keepScreenOn",
             "unsavedGuard", "backHandler", "manager"
         )
@@ -81,6 +86,12 @@ class FontStudioBridge(private val host: Host) {
         private const val WS_QUOTA = 1024L * 1024 * 1024
         private const val MAX_TEXT_BYTES = 4L * 1024 * 1024
         private val ID_RE = Regex("[A-Za-z0-9_-]{1,64}")
+
+        /** سقف نویسه در هر درخواست پیش‌نمایش؛ برای تصویر بزرگ (ویرایشگر) سقف کمتر است تا حجم پیام کم بماند. */
+        private const val MAX_RENDER_GLYPHS = 64
+        private const val MAX_RENDER_GLYPHS_BIG = 8
+        /** عرض/ارتفاع تصویر برحسب em: از ۰٫۲۵em- تا ۱٫۲۵em در افق، و از ۱em بالای خط پایه تا ۰٫۵em زیر آن. */
+        private const val RENDER_BOX = 1.5f
     }
 
     private val ctx: Context get() = host.ctx
@@ -306,6 +317,7 @@ class FontStudioBridge(private val host: Host) {
     private fun fontJson(n: String, kind: String, exportable: Boolean, def: Boolean, sel: Boolean) =
         JSONObject().put("name", n).put("display", FontManager.displayName(n)).put("kind", kind)
             .put("exportable", exportable).put("isDefault", def).put("isSelected", sel)
+            .put("renderable", true)
 
     /** فونت اپلیکیشن را به پوشهٔ رد و بدل کپی می‌کند → رویداد appFontReady {name,size,url}. */
     @JavascriptInterface
@@ -330,6 +342,61 @@ class FontStudioBridge(private val host: Host) {
                 }
             } catch (e: Exception) {
                 m.put("error", e.message ?: "export failed")
+            }
+            host.emit(m)
+        }
+    }
+
+    /**
+     * پیش‌نمایش گلیف با هر فونتِ اپلیکیشن (حتی رمزنگاری‌شدهٔ دانلودی)، بدون دادن فایل فونت به استودیو:
+     * برای هر نویسه فقط یک «تصویر» PNG شفاف (سیاه روی شفاف) برمی‌گردد که با Typeface خود اپ رسم شده است.
+     *
+     * - تصویر مربعی به ضلع 1.5×em است؛ نقطهٔ شروع نویسه در x=0.25em و خط پایه در y=1em (از بالای تصویر).
+     * - adv = پهنای پیشروی نویسه برحسب em.
+     * - نویسه‌ای که فونت برایش گلیف ندارد در خروجی نمی‌آید (تا گلیف جایگزین سیستم نمایش داده نشود).
+     * - سقف تعداد نویسه و اندازه برای جلوگیری از استخراج انبوه و سنگینی پیام.
+     * → رویداد glyphsRendered {reqId, em, items:[{cp, adv, png(base64)}]}
+     */
+    @JavascriptInterface
+    fun renderGlyphs(reqId: String, fontName: String, cpsJson: String, emPx: Int) {
+        if (!validReq(reqId)) return
+        pool.execute {
+            val m = JSONObject().put("type", "glyphsRendered").put("reqId", reqId)
+            try {
+                val c = ctx
+                if (fontName !in FontManager.listAvailableFonts(c)) throw IllegalArgumentException("unknown font")
+                val tf = FontManager.createTypefaceOrNull(c, fontName)
+                    ?: throw IllegalStateException(AppLang.t("فونت در دسترس نیست.", "The font is unavailable."))
+                val em = emPx.coerceIn(32, 640)
+                val arr = JSONArray(cpsJson)
+                val limit = if (em > 200) MAX_RENDER_GLYPHS_BIG else MAX_RENDER_GLYPHS
+                val side = (em * RENDER_BOX).toInt()
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = em.toFloat(); color = Color.BLACK }
+                val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                val items = JSONArray()
+                try {
+                    for (i in 0 until minOf(arr.length(), limit)) {
+                        val cp = arr.optInt(i, -1)
+                        if (cp < 0x20 || cp > 0x10FFFF || cp in 0xD800..0xDFFF) continue
+                        val s = String(Character.toChars(cp))
+                        if (!paint.hasGlyph(s)) continue
+                        bmp.eraseColor(Color.TRANSPARENT)
+                        canvas.drawText(s, em * 0.25f, em.toFloat(), paint)
+                        val out = ByteArrayOutputStream()
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        items.put(
+                            JSONObject().put("cp", cp)
+                                .put("adv", (paint.measureText(s) / em).toDouble())
+                                .put("png", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+                        )
+                    }
+                } finally {
+                    bmp.recycle()
+                }
+                m.put("em", em).put("items", items)
+            } catch (e: Exception) {
+                m.put("error", e.message ?: "render failed")
             }
             host.emit(m)
         }

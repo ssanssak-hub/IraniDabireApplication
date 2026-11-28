@@ -97,6 +97,12 @@ object FontStudioShim {
         A.exportAppFont(id, name);
         return p.then(function (m) { return H.fetchBytes(m.url).then(function (bytes) { return { name: m.name, bytes: bytes }; }); });
       },
+      /* پیش‌نمایش گلیف با فونت اپ (حتی رمزنگاری‌شده): [{cp, adv, png(base64)}]؛ تصویر مربعی 1.5em، شروع نویسه در 0.25em، خط پایه در 1em از بالا */
+      renderGlyphs: function (name, cps, em) {
+        var id = rid(), p = expect(id);
+        A.renderGlyphs(id, String(name), JSON.stringify(cps || []), em | 0);
+        return p.then(function (m) { return { em: m.em, items: m.items || [] }; });
+      },
       install: function (data, displayName) {
         return stage(data).then(function (st) {
           var id = rid(), p = expect(id);
