@@ -95,6 +95,7 @@ class ArTranslateActivity : ScanBaseActivity() {
     private lateinit var origView: TextView
     private lateinit var transView: TextView
     private lateinit var infoView: TextView
+    private lateinit var statsView: TextView
     private lateinit var torchBtn: Button
 
     private var camera: Camera? = null
@@ -229,6 +230,14 @@ class ArTranslateActivity : ScanBaseActivity() {
         panel.addView(origView, lp(4))
         transView = label("", 16f, bold = true)
         panel.addView(transView, lp(4))
+        // خلاصهٔ آمار متن؛ با لمس آن، آمار کامل (حرف‌های تکراری، واژه‌ها…) باز می‌شود
+        statsView = label("", 12.5f, bold = true).apply {
+            setTextColor(color(com.example.persianfontkeyboard.R.attr.appAccent))
+            setPadding(0, dp(6), 0, dp(6))
+            visibility = View.GONE
+            setOnClickListener { showStatsDialog(currentOriginal(), target.script, null, currentWords()) }
+        }
+        panel.addView(statsView, lp(2))
         panel.addView(
             buildExportRow(
                 { currentOriginal() }, { currentTranslation() },
@@ -597,6 +606,13 @@ class ArTranslateActivity : ScanBaseActivity() {
                 val origins = lines.map { it.outcome.origin.fa }.distinct().joinToString(AppLang.t("، ", ", "))
                 AppLang.t("منبع: $origins", "Source: $origins")
             }
+        }
+        val st = ScanStats.analyze(currentOriginal(), target.script)
+        if (st.isEmpty()) {
+            statsView.visibility = View.GONE
+        } else {
+            statsView.visibility = View.VISIBLE
+            statsView.text = "📊 " + ScanStats.summaryLine(st) + AppLang.t("   (لمس برای جزئیات)", "   (tap for details)")
         }
     }
 

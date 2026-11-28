@@ -219,6 +219,18 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         return InscriptionGrouping.groups(r.items, sel, removed, script.rtl)
     }
 
+    /** امتیاز خوانشِ نشانهٔ انتخاب‌شدهٔ هر نشانهٔ نگه‌داشته‌شده (برای آمار اطمینان). */
+    private fun signScores(): FloatArray {
+        val r = result ?: return FloatArray(0)
+        val list = ArrayList<Float>()
+        for (i in r.items.indices) {
+            if (i in removed) continue
+            val cand = r.items[i].cands.getOrNull(sel[i]) ?: continue
+            list.add(cand.score)
+        }
+        return list.toFloatArray()
+    }
+
     private fun textOf(g: List<Int>) = InscriptionGrouping.textOf(result!!.items, sel, g)
     private fun latinOf(g: List<Int>) = InscriptionGrouping.latinOf(result!!.items, sel, g)
 
@@ -345,6 +357,9 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         }, lp(2))
         out.addView(label(fullLatin, 13f, secondary = true).apply { textDirection = View.TEXT_DIRECTION_LTR }, lp(2))
 
+        // آمار متن (واژه، حرف، حرف‌های تکراری، اطمینان خوانش)؛ مشترک با ترجمه AR
+        out.addView(buildStatsCard(fullText, script, signScores()), lp(10))
+
         if (feature == ScanFeature.INSCRIPTION_PHOTO) {
             renderPhotoMode()
         } else {
@@ -370,7 +385,11 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         row.addView(button(AppLang.t("کپی متن", "Copy text"), filled = false) { copyText("inscription", fullText); confirmAll() }, lp(0, 1f))
         row.addView(button(AppLang.t("کپی آوانگاری", "Copy transcription"), filled = false) { copyText("latin", fullLatin); confirmAll() }, lp(0, 1f))
         row.addView(button(AppLang.t("⬇ دانلود", "⬇ Download"), filled = false) {
-            downloadText("katibe", AppLang.t("دبیره: ${script.title}\n\nمتن:\n$fullText\n\nآوانگاری:\n$fullLatin\n", "Script: ${script.title}\n\nText:\n$fullText\n\nTranscription:\n$fullLatin\n"))
+            val stats = ScanStats.plainReport(ScanStats.analyze(fullText, script), ScanStats.quality(signScores()))
+            downloadText(
+                "katibe",
+                AppLang.t("دبیره: ${script.title}\n\nمتن:\n$fullText\n\nآوانگاری:\n$fullLatin\n", "Script: ${script.title}\n\nText:\n$fullText\n\nTranscription:\n$fullLatin\n") + "\n" + stats
+            )
             confirmAll()
         }, lp(0, 1f))
         out.addView(row, lp(4))

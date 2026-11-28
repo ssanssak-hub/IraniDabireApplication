@@ -175,6 +175,11 @@ abstract class ScanBaseActivity : BaseDictActivity() {
                 sb.append("  (").append(w.origin.fa).append(")\n")
             }
         }
+        // آمار متن (واژه، حرف، حرف تکراری…) همراه فایل
+        val st = ScanStats.analyzeForTitle(original, scriptTitle)
+        if (!st.isEmpty()) {
+            sb.append("\n").append(ScanStats.plainReport(st, null, ScanStats.coverageLine(words), null))
+        }
         return sb.toString()
     }
 
@@ -284,6 +289,8 @@ abstract class ScanBaseActivity : BaseDictActivity() {
             }
         }
 
+        ScanStats.coverageLine(res.words)?.let { c.addView(label(it, 11.5f, secondary = true), lp(6)) }
+
         c.addView(
             buildExportRow({ res.original }, { res.translation }, { res.words }, scriptTitle) {
                 if (res.found) TranslationMemory.bump(this, scriptKey, res.original)
@@ -305,6 +312,258 @@ abstract class ScanBaseActivity : BaseDictActivity() {
             }
         }, lp(4))
         return c
+    }
+
+    // ───────────────────────── آمار متن (مشترک بین سه بخش) ─────────────────────────
+
+    /** جزئیات آمار باز است؟ با هر بار ساخته‌شدنِ دوبارهٔ صفحه (مثلاً پس از اصلاح یک نشانه) حفظ می‌شود. */
+    private var statsDetailsOpen = false
+
+    private fun statTile(value: String, caption: String): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = android.view.Gravity.CENTER_HORIZONTAL
+        background = roundBg(color(com.example.persianfontkeyboard.R.attr.appBackground), 0, 10)
+        setPadding(dp(4), dp(8), dp(4), dp(8))
+        addView(TextView(this@ScanBaseActivity).apply {
+            text = value
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(color(com.example.persianfontkeyboard.R.attr.appAccent))
+            setTypeface(Typeface.DEFAULT_BOLD)
+        })
+        addView(label(caption, 10.5f, secondary = true, center = true))
+    }
+
+    private fun statRow(vararg tiles: LinearLayout): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        for (t in tiles) {
+            addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
+    }
+
+    /** یک حرف یا واژه با تعداد دقیقش (مثلاً «𐎠 ×3»)؛ با فونت دبیره یا فونت پیش‌فرض اپ. */
+    private fun statChip(key: String, times: Int, script: AncientScript?, size: Float): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        background = roundBg(
+            color(com.example.persianfontkeyboard.R.attr.appBackground),
+            color(com.example.persianfontkeyboard.R.attr.appSecondaryText), 10
+        )
+        setPadding(dp(8), dp(3), dp(8), dp(3))
+        addView(TextView(this@ScanBaseActivity).apply {
+            textSize = size
+            setTextColor(textColor())
+            applyScanFont(this, key, script)
+        })
+        addView(TextView(this@ScanBaseActivity).apply {
+            text = "×${times}"
+            textSize = 12f
+            setTextColor(color(com.example.persianfontkeyboard.R.attr.appSecondaryText))
+            setPadding(dp(4), 0, 0, 0)
+        })
+    }
+
+    private fun statFlow(items: List<TextStats.Count>, script: AncientScript?, size: Float): WrapLayout = WrapLayout(this).apply {
+        hSpacing = dp(6)
+        vSpacing = dp(6)
+        for (c in items.take(ScanStats.MAX_CHIPS)) addView(statChip(c.key, c.count, script, size))
+    }
+
+    /**
+     * کارت «آمار متن»: تعداد واژه‌ها، حرف‌ها و حرف‌های تکراری (با تعداد دقیق هر حرف) و اطلاعات تکمیلی.
+     * برای «ترجمه AR»، «عکس کتیبه» و «جستجو با عکس کتیبه» یکسان است.
+     *
+     * @param script دبیرهٔ باستانی ← شمارش دقیق؛ null ← متن فارسی/لاتین (یکدست‌سازی ی/ي، حروف کوچک و بزرگ…)
+     * @param scores امتیاز خوانش هر نشانه (فقط عکس کتیبه) برای نمایش اطمینان و نشانه‌های مشکوک
+     * @param gloss واژه‌های ترجمه‌شده برای نمایش پوشش فرهنگ
+     * @param inDialog جزئیات همیشه باز است و دکمهٔ باز/بسته نمی‌آید
+     */
+    protected fun buildStatsCard(
+        text: String,
+        script: AncientScript?,
+        scores: FloatArray? = null,
+        gloss: List<SmartTranslateEngine.WordGloss>? = null,
+        inDialog: Boolean = false
+    ): LinearLayout {
+        val c = card()
+        c.addView(label(AppLang.t("📊 آمار متن", "📊 Text statistics"), 14f, bold = true))
+        val r = ScanStats.analyze(text, script)
+        if (r.isEmpty()) {
+            c.addView(label(AppLang.t("هنوز متنی برای شمارش نیست.", "There is no text to count yet."), 12.5f, secondary = true), lp(6))
+            return c
+        }
+        val q = ScanStats.quality(scores)
+        val coverage = ScanStats.coverageLine(gloss)
+
+        c.addView(
+            statRow(
+                statTile(r.words.toString(), AppLang.t("واژه", "words")),
+                statTile(r.letters.toString(), AppLang.t("حرف", "letters")),
+                statTile(r.repeatedLetterKinds.toString(), AppLang.t("حرف تکراری", "repeated letters"))
+            ),
+            lp(8)
+        )
+        c.addView(
+            statRow(
+                statTile(r.uniqueWords.toString(), AppLang.t("واژهٔ یکتا", "unique words")),
+                statTile(r.uniqueLetters.toString(), AppLang.t("حرف یکتا", "unique letters")),
+                statTile(r.lines.toString(), AppLang.t("سطر", "lines"))
+            ),
+            lp(6)
+        )
+        ScanStats.qualityLine(q)?.let { c.addView(label(it, 11.5f, secondary = true), lp(8)) }
+        coverage?.let { c.addView(label(it, 11.5f, secondary = true), lp(4)) }
+
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (inDialog || statsDetailsOpen) View.VISIBLE else View.GONE
+        }
+        fillStatsDetails(details, r, script, q, coverage)
+        if (!inDialog) {
+            lateinit var toggle: Button
+            fun caption() = if (statsDetailsOpen) AppLang.t("▴ بستن جزئیات", "▴ Hide details")
+            else AppLang.t("▾ جزئیات (حرف‌های تکراری، واژه‌ها…)", "▾ Details (repeated letters, words…)")
+            toggle = button(caption(), filled = false) {
+                statsDetailsOpen = !statsDetailsOpen
+                details.visibility = if (statsDetailsOpen) View.VISIBLE else View.GONE
+                toggle.text = caption()
+            }
+            c.addView(toggle, lp(8))
+        }
+        c.addView(details, lp(4))
+        return c
+    }
+
+    private fun fillStatsDetails(
+        box: LinearLayout, r: TextStats.Result, script: AncientScript?,
+        q: TextStats.Quality?, coverage: String?
+    ) {
+        // ۱) حرف‌های تکراری
+        box.addView(label(AppLang.t("حرف‌های تکراری (شمارش دقیق)", "Repeated letters (exact count)"), 12f, bold = true), lp(6))
+        box.addView(label(ScanStats.repeatedLettersSentence(r), 12.5f), lp(2))
+        val rep = r.repeatedLetters()
+        if (rep.isNotEmpty()) box.addView(statFlow(rep, script, 20f), lp(6))
+        val single = r.singleLetters()
+        if (single.isNotEmpty()) {
+            box.addView(
+                label(AppLang.t("فقط یک‌بار آمده‌اند (${single.size} حرف)", "Appear only once (${single.size} letters)"), 11.5f, secondary = true),
+                lp(8)
+            )
+            box.addView(statFlow(single, script, 18f), lp(4))
+        }
+        if (r.adjacentRepeats > 0) {
+            box.addView(
+                label(
+                    AppLang.t(
+                        "تکرار پشت‌سرهم: ${r.adjacentRepeats} مورد (یک حرف کنارِ خودش در یک واژه)",
+                        "Back-to-back repeats: ${r.adjacentRepeats} (a letter next to itself inside a word)"
+                    ),
+                    12f, bold = true
+                ),
+                lp(10)
+            )
+            box.addView(statFlow(r.adjacentLetters, script, 20f), lp(4))
+        }
+        val top = r.letterFreq.firstOrNull()
+        if (top != null) {
+            box.addView(TextView(this).apply {
+                textSize = 13f
+                setTextColor(textColor())
+                applyScanFont(
+                    this,
+                    AppLang.t("پرتکرارترین حرف:  ", "Most frequent letter:  ") + "${top.key} ×${top.count} (${ScanStats.percent(top.percent)})",
+                    script
+                )
+            }, lp(8))
+        }
+
+        // ۲) واژه‌ها
+        box.addView(label(AppLang.t("واژه‌ها", "Words"), 12f, bold = true), lp(12))
+        box.addView(label(ScanStats.repeatedWordsSentence(r), 12.5f), lp(2))
+        val repWords = r.repeatedWords()
+        if (repWords.isNotEmpty()) box.addView(statFlow(repWords, script, 16f), lp(6))
+        if (r.words > 0) {
+            box.addView(
+                label(
+                    AppLang.t(
+                        "میانگین ${ScanStats.decimal(r.averageLettersPerWord)} حرف در هر واژه  ·  تنوع واژگان ${ScanStats.percent(r.wordDiversity * 100)}",
+                        "Average ${ScanStats.decimal(r.averageLettersPerWord)} letters per word  ·  word diversity ${ScanStats.percent(r.wordDiversity * 100)}"
+                    ),
+                    12f, secondary = true
+                ),
+                lp(6)
+            )
+            box.addView(TextView(this).apply {
+                textSize = 13f
+                setTextColor(textColor())
+                applyScanFont(
+                    this,
+                    AppLang.t("بلندترین واژه: ${r.longestWord} (${r.longestLetters} حرف)", "Longest word: ${r.longestWord} (${r.longestLetters} letters)") + "\n" +
+                        AppLang.t("کوتاه‌ترین واژه: ${r.shortestWord} (${r.shortestLetters} حرف)", "Shortest word: ${r.shortestWord} (${r.shortestLetters} letters)"),
+                    script
+                )
+            }, lp(4))
+
+            val shown = r.wordList.take(ScanStats.MAX_LISTED_WORDS)
+            val list = StringBuilder()
+            for ((i, w) in shown.withIndex()) {
+                list.append(i + 1).append(") ").append(w.text).append("  —  ")
+                    .append(AppLang.t("${w.letters} حرف", "${w.letters} letters")).append('\n')
+            }
+            if (r.wordList.size > shown.size) list.append("…  (+${r.wordList.size - shown.size})")
+            box.addView(label(AppLang.t("واژه‌ها به ترتیب", "Words in order"), 11.5f, secondary = true), lp(8))
+            box.addView(TextView(this).apply {
+                textSize = 13f
+                setTextColor(textColor())
+                applyScanFont(this, list.toString().trimEnd(), script)
+            }, lp(2))
+        }
+
+        // ۳) نویسه‌ها و بقیه
+        val more = StringBuilder()
+        more.append(AppLang.t("نویسه‌ها: ${r.charsWithSpaces} (بدون فاصله: ${r.charsNoSpaces})", "Characters: ${r.charsWithSpaces} (without spaces: ${r.charsNoSpaces})"))
+        if (r.digits > 0 || r.numberTokens > 0) {
+            more.append('\n').append(AppLang.t("رقم‌ها: ${r.digits}  ·  عددها: ${r.numberTokens}", "Digits: ${r.digits}  ·  Numbers: ${r.numberTokens}"))
+        }
+        if (r.punctuation > 0) {
+            more.append('\n').append(AppLang.t("نشانه‌گذاری و نمادها: ${r.punctuation}", "Punctuation and symbols: ${r.punctuation}"))
+        }
+        if (r.dividers > 0) {
+            more.append('\n').append(AppLang.t("جداکنندهٔ واژه: ${r.dividers}", "Word dividers: ${r.dividers}"))
+        }
+        box.addView(label(more.toString(), 12f, secondary = true), lp(10))
+        box.addView(label(ScanStats.methodNote(script != null), 11f, secondary = true), lp(8))
+
+        // ۴) کپی و دانلود
+        val report = { ScanStats.plainReport(r, q, coverage, script?.title) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(button(AppLang.t("کپی آمار", "Copy statistics"), filled = false) { copyText("stats", report()) }.apply {
+            textSize = 11.5f; minWidth = 0; minimumWidth = 0
+        }, lp(0, 1f))
+        row.addView(button(AppLang.t("⬇ دانلود آمار", "⬇ Download statistics"), filled = false) { downloadText("amar_matn", report()) }.apply {
+            textSize = 11.5f; minWidth = 0; minimumWidth = 0
+        }, lp(0, 1f))
+        box.addView(row, lp(8))
+    }
+
+    /** آمار کامل در یک پنجره؛ برای صفحه‌هایی که جای کمی دارند (مثل دوربین AR). */
+    protected fun showStatsDialog(
+        text: String,
+        script: AncientScript?,
+        scores: FloatArray? = null,
+        gloss: List<SmartTranslateEngine.WordGloss>? = null
+    ) {
+        val sv = android.widget.ScrollView(this)
+        sv.addView(buildStatsCard(text, script, scores, gloss, inDialog = true), -1, -2)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("آمار متن", "Text statistics"))
+            .setView(sv)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
     }
 
     // ───────────────────────── آمار یادگیری ─────────────────────────
