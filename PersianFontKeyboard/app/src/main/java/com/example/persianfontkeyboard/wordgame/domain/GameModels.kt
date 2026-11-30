@@ -56,10 +56,17 @@ data class GameWord(
     val phonetic: String,
     val meaning: String,
     val english: String,
-    val dictionaryId: String
+    val dictionaryId: String,
+    /** آیا این واژه دست‌خط اختصاصی (ساختهٔ کاربر یا تأییدشدهٔ آنلاین) دارد؟ */
+    val hasHandwriting: Boolean = false
 ) {
     val difficulty: Difficulty get() = Difficulty.of(units.size)
 }
+
+/** چرایی کنار گذاشته‌شدن یک واژه از بازی. */
+enum class SkipReason { MULTI_WORD, TOO_SHORT, TOO_LONG, NO_CLUE, SCRIPT_MISMATCH, DUPLICATE }
+
+data class SkippedWord(val id: String, val term: String, val reason: SkipReason)
 
 /** مجموعهٔ مرحله‌های یک (زبان، خط). */
 class LevelSet(
@@ -71,7 +78,9 @@ class LevelSet(
     /** تعداد ردیف‌های دیکشنری برای این بازی. */
     val totalRows: Int,
     /** واژه‌های ردشده (تکراری، ناسازگار با خط، بدون سرنخ، خیلی کوتاه/بلند). */
-    val skipped: Int
+    val skipped: Int,
+    /** فهرست واژه‌های ردشده با دلیل (برای «چرا این واژه در بازی نیست؟»). */
+    val skippedWords: List<SkippedWord> = emptyList()
 ) {
     val isEmpty: Boolean get() = words.isEmpty()
 
@@ -107,9 +116,24 @@ data class LanguageEntry(
     val wordRows: Int get() = scripts.sumOf { it.wordRows }
 }
 
-/** فهرست زبان/خط‌های قابل بازی؛ هر بار از دادهٔ زندهٔ برنامه ساخته می‌شود. */
+/**
+ * فهرست زبان/خط‌های بازی؛ هر بار از دادهٔ زندهٔ برنامه ساخته می‌شود: همهٔ زبان‌های فرهنگ واژگان و خط‌هایشان
+ * (حتی اگر هنوز واژه‌ای نداشته باشند) + هر زبان/خطی که در دیکشنری‌ها واژه دارد.
+ */
 class GameCatalog(val languages: List<LanguageEntry>) {
-    val isEmpty: Boolean get() = languages.isEmpty()
+    /** true = هیچ واژه‌ای در هیچ زبان/خطی نیست (بازی چیزی برای ساختن ندارد). */
+    val isEmpty: Boolean get() = languages.none { it.wordRows > 0 }
+
+    /** تعداد کل واژه‌های همهٔ زبان‌ها. */
+    val totalWordRows: Int get() = languages.sumOf { it.wordRows }
+
+    /** همین فهرست فقط با زبان‌ها و خط‌هایی که دست‌کم یک واژه دارند. */
+    fun onlyWithWords(): GameCatalog = GameCatalog(
+        languages.mapNotNull { l ->
+            val withWords = l.scripts.filter { it.wordRows > 0 }
+            if (withWords.isEmpty()) null else l.copy(scripts = withWords)
+        }
+    )
 
     fun language(id: String): LanguageEntry? = languages.firstOrNull { it.languageId == id }
 

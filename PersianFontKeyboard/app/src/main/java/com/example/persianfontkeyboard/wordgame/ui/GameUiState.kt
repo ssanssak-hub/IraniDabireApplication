@@ -77,6 +77,11 @@ data class PlayState(
     val result: LevelResult?,
     val canPlaceHint: Boolean,
     val canClueHint: Boolean,
+    /** این واژه دست‌خط اختصاصی دارد و نمایش آن در بازی مجاز است. */
+    val hasHandwriting: Boolean = false,
+    /** دست‌خط با راهنما پیش از حل نشان داده شده است. */
+    val handwritingRevealed: Boolean = false,
+    val canHandwritingHint: Boolean = false,
     /** تیک فعلی واژه: ‎1 درست، ‎-1 خطا، ‎0 هیچ. */
     val mark: Int,
     /** امتیاز بهترین اجرای قبلی همین مرحله (۰ = هنوز حل نشده). */

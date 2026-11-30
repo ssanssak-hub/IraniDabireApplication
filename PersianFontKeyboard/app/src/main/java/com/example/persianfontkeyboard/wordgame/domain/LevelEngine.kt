@@ -43,6 +43,14 @@ class LevelEngine(
         private set
     var clueRevealed: Boolean = false
         private set
+
+    /** آیا مرحله با «پاسخ با دست‌خط» (تطبیق تقریبی شکل) حل شده؟ پاداش زنجیرهٔ بی‌خطا نمی‌گیرد. */
+    var matchAssisted: Boolean = false
+        private set
+
+    /** آیا دست‌خط واژه با راهنما پیش از حل نشان داده شده است؟ */
+    var handwritingRevealed: Boolean = false
+        private set
     var solved: Boolean = false
         private set
 
@@ -164,6 +172,34 @@ class LevelEngine(
 
     fun canClueHint(): Boolean = !solved && !clueRevealed
 
+    /** راهنمای «دست‌خط» فقط وقتی معنی دارد که واژه دست‌خط داشته باشد و هنوز نشان داده نشده باشد. */
+    fun canHandwritingHint(): Boolean = !solved && !handwritingRevealed && word.hasHandwriting
+
+    /** پاسخ با دست‌خط: مثل [solveByVoice]، ولی چون تطبیق شکل تقریبی است پاداش زنجیره ندارد. */
+    fun solveByHandwriting(): Outcome {
+        val o = solveByVoice()
+        if (o == Outcome.SOLVED) matchAssisted = true
+        return o
+    }
+
+    /**
+     * پاسخ با صدا: کاربر واژه را درست گفته (تشخیص گفتار تأیید کرده) پس همهٔ حرف‌ها به ترتیب گذاشته می‌شوند.
+     * هیچ پاسخ غلطی ثبت نمی‌شود؛ اگر تشخیص نادرست بود، ViewModel این تابع را صدا نمی‌زند.
+     */
+    fun solveByVoice(): Outcome {
+        if (solved) return Outcome.IGNORED
+        val used = HashSet<Int>()
+        val full = ArrayList<Int>(target.size)
+        for (k in target) {
+            val t = tileList.firstOrNull { !it.isDistractor && it.key == k && it.id !in used } ?: return Outcome.NONE
+            used.add(t.id)
+            full.add(t.id)
+        }
+        chosen.clear()
+        chosen.addAll(full)
+        return check()
+    }
+
     /** آیا هنوز مهرهٔ انحرافیِ دیده‌شده‌ای هست که با راهنما حذف شود؟ */
     fun canRemoveExtras(): Boolean = !solved && !extrasRemoved && tileList.any { it.isDistractor }
 
@@ -172,6 +208,12 @@ class LevelEngine(
         if (type == HintType.SHOW_CLUE) {
             if (clueRevealed) return HintOutcome.NOTHING
             clueRevealed = true
+            hints = hints.plus(type)
+            return HintOutcome.APPLIED
+        }
+        if (type == HintType.SHOW_HANDWRITING) {
+            if (!canHandwritingHint()) return HintOutcome.NOTHING
+            handwritingRevealed = true
             hints = hints.plus(type)
             return HintOutcome.APPLIED
         }

@@ -340,6 +340,11 @@
             android:label="@string/menu_word_game" />
 
         <activity
+            android:name=".wordgame.ui.ChoiceGameActivity"
+            android:exported="false"
+            android:label="@string/menu_word_game" />
+
+        <activity
             android:name=".dictionary.DictionaryHubActivity"
             android:exported="false"
             android:label="@string/menu_dictionary_hub"

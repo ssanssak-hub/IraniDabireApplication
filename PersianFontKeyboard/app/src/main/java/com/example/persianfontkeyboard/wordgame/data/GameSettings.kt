@@ -51,6 +51,32 @@ object GameSettings {
     fun tileScalePercent(c: Context): Int = p(c).getInt("tile_scale", 100).coerceIn(80, 140)
     fun setTileScalePercent(c: Context, v: Int) = p(c).edit().putInt("tile_scale", v.coerceIn(80, 140)).apply()
 
+    /** پخش خودکار تلفظ واژه (با «موتور گفتار» برنامه) پس از حل درست هر مرحله. */
+    fun autoSpeak(c: Context): Boolean = p(c).getBoolean("auto_speak", true)
+    fun setAutoSpeak(c: Context, v: Boolean) = p(c).edit().putBoolean("auto_speak", v).apply()
+
+    /** نمایش دکمهٔ «پاسخ با صدا» (تشخیص گفتار با «موتور صدا به متن» برنامه). */
+    fun voiceAnswer(c: Context): Boolean = p(c).getBoolean("voice_answer", true)
+    fun setVoiceAnswer(c: Context, v: Boolean) = p(c).edit().putBoolean("voice_answer", v).apply()
+
+    /** نمایش دکمهٔ «پاسخ با دست‌خط» (کادر نوشتن و تطبیق با دست‌خط‌های موجود). */
+    fun handwritingAnswer(c: Context): Boolean = p(c).getBoolean("handwriting_answer", true)
+    fun setHandwritingAnswer(c: Context, v: Boolean) = p(c).edit().putBoolean("handwriting_answer", v).apply()
+
+    /** در صفحهٔ شروع فقط زبان‌ها و خط‌هایی که واژه دارند نشان داده شود (پیش‌فرض: همهٔ زبان‌ها و خط‌ها). */
+    fun onlyWithWords(c: Context): Boolean = p(c).getBoolean("only_with_words", false)
+    fun setOnlyWithWords(c: Context, v: Boolean) = p(c).edit().putBoolean("only_with_words", v).apply()
+
+    /** ترتیب مرحله‌ها: از کوتاه به بلند، یا «پرکاربردها اول» (واژگان رسمی و واژه‌های پراطلاعات). */
+    const val ORDER_LENGTH = 0
+    const val ORDER_COMMON = 1
+    fun levelOrder(c: Context): Int = p(c).getInt("level_order", ORDER_LENGTH).coerceIn(ORDER_LENGTH, ORDER_COMMON)
+    fun setLevelOrder(c: Context, v: Int) = p(c).edit().putInt("level_order", v).apply()
+
+    /** شناسهٔ دیکشنریِ انتخاب‌شده برای بازی؛ خالی = همهٔ دیکشنری‌ها. */
+    fun dictFilter(c: Context): String = p(c).getString("dict_filter", "").orEmpty()
+    fun setDictFilter(c: Context, id: String) = p(c).edit().putString("dict_filter", id).apply()
+
     /** آخرین بازیِ انتخاب‌شده (زبان|خط) برای انتخاب خودکار در صفحهٔ شروع. */
     fun lastPlayKey(c: Context): String = p(c).getString("last_play_key", "").orEmpty()
     fun setLastPlayKey(c: Context, id: String) = p(c).edit().putString("last_play_key", id).apply()

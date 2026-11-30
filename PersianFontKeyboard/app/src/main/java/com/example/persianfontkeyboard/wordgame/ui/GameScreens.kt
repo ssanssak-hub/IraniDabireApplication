@@ -18,6 +18,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import com.example.persianfontkeyboard.dictionary.DictionaryHubActivity
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
@@ -144,7 +145,10 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         }
     }
 
-    private fun renderPicker(s: HubState, cat: GameCatalog) {
+    private fun renderPicker(s: HubState, full: GameCatalog) {
+        // پیش‌فرض: همهٔ زبان‌ها و خط‌های فرهنگ واژگان (حتی بی‌واژه)؛ کاربر می‌تواند فقط دارای واژه‌ها را ببیند
+        val onlyWords = GameSettings.onlyWithWords(st.ctx)
+        val cat = if (onlyWords) full.onlyWithWords() else full
         if (s.preselect != lastPre || selLang == null || cat.language(selLang!!) == null) {
             lastPre = s.preselect
             selLang = s.preselect?.language?.takeIf { cat.language(it) != null } ?: cat.languages.first().languageId
@@ -154,9 +158,19 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
             col.addView(st.button(AppLang.t("▶ ادامه: ${c.title}", "▶ Continue: ${c.title}")) { vm.continueGame() }, st.lp(14))
         }
         val card = st.elevatedCard()
-        card.addView(st.label(AppLang.t("زبان", "Language"), 12.5f, bold = true))
+        val scriptTotal = full.languages.sumOf { it.scripts.size }
+        card.addView(
+            st.label(
+                AppLang.t(
+                    "${full.languages.size} زبان · $scriptTotal خط · ${full.totalWordRows} واژه در فرهنگ واژگان",
+                    "${full.languages.size} languages · $scriptTotal scripts · ${full.totalWordRows} words in the dictionary"
+                ), 11.5f, dim = true
+            )
+        )
+        card.addView(st.label(AppLang.t("زبان", "Language"), 12.5f, bold = true), st.lp(8))
         val langs = cat.languages
-        val langSp: Spinner = st.spinner(langs.map { AppLang.t("${it.nameFa} (${it.nameEn}) — ${it.wordRows} واژه", "${it.nameFa} (${it.nameEn}) — ${it.wordRows} words") })
+        fun count(n: Int) = if (n > 0) AppLang.t("$n واژه", "$n words") else AppLang.t("هنوز بی‌واژه", "no words yet")
+        val langSp: Spinner = st.spinner(langs.map { "${it.nameFa} (${it.nameEn}) — ${count(it.wordRows)}" })
         langSp.setSelection(langs.indexOfFirst { it.languageId == selLang }.coerceAtLeast(0))
         card.addView(langSp, st.lp(4))
         card.addView(st.label(AppLang.t("خط", "Script"), 12.5f, bold = true), st.lp(10))
@@ -164,22 +178,52 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         card.addView(scriptHolder, st.lp(4))
         val info = st.label("", 12f, dim = true)
         card.addView(info, st.lp(8))
+        val addWords = st.button(AppLang.t("➕ افزودن واژه یا دریافت دیکشنری", "➕ Add words or download a dictionary"), filled = false) {
+            col.context.startActivity(Intent(col.context, DictionaryHubActivity::class.java))
+        }
+        card.addView(addWords, st.lp(6))
+        val onlySwitch = SwitchCompat(st.ctx).apply {
+            text = AppLang.t("فقط زبان‌ها و خط‌های دارای واژه", "Only languages and scripts that have words")
+            textSize = 12.5f
+            setTextColor(st.text)
+            isChecked = onlyWords
+            minHeight = st.dp(44)
+        }
+        card.addView(onlySwitch, st.lp(6))
+
+        fun updateInfo() {
+            val lang = cat.language(selLang ?: return) ?: return
+            val n = lang.scripts.firstOrNull { it.key.script == selScript }?.wordRows ?: 0
+            info.text = if (n > 0) {
+                AppLang.t("واژه‌های ناسازگار با خط یا بدون سرنخ خودکار کنار گذاشته می‌شوند.", "Words that don't match the script or have no automatic clue are set aside.")
+            } else {
+                AppLang.t(
+                    "برای این زبان و خط هنوز واژه‌ای نیست. هر واژه‌ای که به دیکشنری‌های آفلاین، آنلاین یا دانلودیِ همین زبان و خط افزوده شود خودکار به بازی می‌آید.",
+                    "There is no word for this language and script yet. Any word added to the offline, online or downloaded dictionaries of this language and script comes to the game automatically."
+                )
+            }
+            addWords.visibility = if (n > 0) View.GONE else View.VISIBLE
+        }
 
         fun fillScripts() {
             scriptHolder.removeAllViews()
             val lang = cat.language(selLang ?: return) ?: return
-            val sp = st.spinner(lang.scripts.map { AppLang.t("${it.key.script.ifBlank { "خط نامشخص" }} — ${it.wordRows} واژه", "${it.key.script.ifBlank { "Unknown script" }} — ${it.wordRows} words") })
+            val sp = st.spinner(lang.scripts.map { sc ->
+                val name = com.example.persianfontkeyboard.ScriptNames.label(sc.key.script).ifBlank { AppLang.t("خط نامشخص", "Unknown script") }
+                "$name — ${count(sc.wordRows)}"
+            })
             val idx = lang.scripts.indexOfFirst { it.key.script == selScript }.coerceAtLeast(0)
             sp.setSelection(idx)
             selScript = lang.scripts[idx].key.script
             sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                     selScript = lang.scripts[pos].key.script
+                    updateInfo()
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             scriptHolder.addView(sp)
-            info.text = AppLang.t("واژه‌های ناسازگار با خط یا بدون سرنخ خودکار کنار گذاشته می‌شوند.", "Words that don't match the script or have no automatic clue are set aside.")
+            updateInfo()
         }
         fillScripts()
         langSp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -191,6 +235,10 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
                 }
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        onlySwitch.setOnCheckedChangeListener { _, v ->
+            GameSettings.setOnlyWithWords(st.ctx, v)
+            render(s)
         }
         col.addView(card, st.lp(14))
         col.addView(st.button(AppLang.t("شروع بازی", "Start the game")) {
@@ -219,6 +267,11 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             val c = st.card()
             c.addView(st.label(s.message ?: AppLang.t("مرحله‌ای نیست.", "There is no level."), 13f))
             col.addView(c, st.lp(16))
+            if (set != null && set.totalRows == 0) {
+                col.addView(st.button(AppLang.t("➕ افزودن واژه یا دریافت دیکشنری", "➕ Add words or download a dictionary")) {
+                    col.context.startActivity(Intent(col.context, DictionaryHubActivity::class.java))
+                }, st.lp(10))
+            }
             col.addView(st.button(AppLang.t("بازگشت و انتخاب زبان/خط دیگر", "Go back and choose another language/script"), filled = false) { vm.onBack() }, st.lp(10))
             return
         }
@@ -233,6 +286,10 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
                 sum.accuracyPercent?.let { extra.append(AppLang.t("   ·   دقت $it٪", "   ·   Accuracy $it%")) }
                 head.addView(st.label(extra.toString(), 11.5f, dim = true), st.lp(6))
             }
+        }
+        val hwCount = set.words.count { it.hasHandwriting }
+        if (hwCount > 0) {
+            head.addView(st.label(AppLang.t("✍ $hwCount واژهٔ این بازی دست‌خط اختصاصی دارند.", "✍ $hwCount words of this game have their own handwriting."), 11.5f, dim = true), st.lp(6))
         }
         col.addView(head, st.lp(10))
         col.addView(st.button(AppLang.t("▶ ادامه از مرحلهٔ پیشنهادی", "▶ Continue from the suggested level")) { vm.resumeLevel() }, st.lp(10))
@@ -254,6 +311,14 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = st.dp(4) }
         )
         col.addView(modes, st.lp(10))
+        col.addView(st.button(AppLang.t("🎲 بازی‌های دیگر (معنی، شنیداری، خواندن دبیره)", "🎲 More games (meaning, listening, reading the script)"), filled = false) {
+            s.key?.let { ChoiceGameActivity.pick(st.ctx, it) }
+        }, st.lp(8))
+        if (set.skipped > 0) {
+            col.addView(st.button(AppLang.t("❓ چرا ${set.skipped} واژه در بازی نیست؟", "❓ Why are ${set.skipped} words not in the game?"), filled = false) {
+                (st.ctx as? AppCompatActivity)?.let { SkippedWordsDialog.show(it, set.skippedWords) }
+            }, st.lp(8))
+        }
 
         // دسته‌ها (صفحه‌بندی ۲۰تایی)
         if (set.packCount > 1) {
@@ -307,12 +372,13 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
                 else -> st.gradientBg(st.shade(base, 1.12f), st.shade(base, 0.9f), 12)
             }
             setTextColor(if (locked) st.secondary else if (solved) Color.WHITE else st.onAccent)
+            val hw = if (w.hasHandwriting) " ✍" else ""
             text = when {
                 locked -> "${idx + 1}\n🔒"
-                solved -> "${idx + 1}\n${st.stars(p?.bestStars ?: 1)}"
-                else -> "${idx + 1}"
+                solved -> "${idx + 1}$hw\n${st.stars(p?.bestStars ?: 1)}"
+                else -> "${idx + 1}$hw"
             }
-            contentDescription = AppLang.t("مرحلهٔ ${idx + 1}، ", "Level ${idx + 1}, ") + when {
+            contentDescription = AppLang.t("مرحلهٔ ${idx + 1}، ", "Level ${idx + 1}, ") + (if (w.hasHandwriting && !locked) AppLang.t("دارای دست‌خط، ", "with handwriting, ") else "") + when {
                 locked -> AppLang.t("قفل", "Locked")
                 solved -> AppLang.t("حل‌شده با ${p?.bestStars ?: 1} ستاره، امتیاز ${p?.bestScore ?: 0}", "Solved with ${p?.bestStars ?: 1} stars, score ${p?.bestScore ?: 0}")
                 isCurrent -> AppLang.t("باز، مرحلهٔ پیشنهادی", "Open, suggested level")
@@ -327,7 +393,7 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
 // =====================================================================================
 // صفحهٔ بازی
 // =====================================================================================
-class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
+class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, private val voice: GameVoice) {
     private val col = column(st)
     val view: View = scroll(st, col)
 
@@ -342,6 +408,16 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
     private val feedback = st.label("", 12.5f, bold = true, center = true)
     private val controls = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL }
     private val resultCard = st.elevatedCard()
+    private val act: AppCompatActivity? = st.ctx as? AppCompatActivity
+
+    // صدا (موتور گفتار / موتور صدا به متن) و دست‌خط اختصاصی واژه
+    private val voiceRow = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    private val hwHolder = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    private var hwShownFor: String? = null
+    private lateinit var bSpeak: Button
+    private lateinit var bMic: Button
+    private lateinit var bPen: Button
+    private lateinit var bHand: Button
 
     private lateinit var bBack: Button
     private lateinit var bHigh: Button
@@ -368,6 +444,33 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         top.addView(timer)
         col.addView(top)
         col.addView(clueCard, st.lp(8))
+        bSpeak = st.button(AppLang.t("🔊 شنیدن سرنخ", "🔊 Hear the clue"), false) {
+            last?.let { voice.speakClue(it.word, it.clue.primaryIsPhonetic) }
+        }
+        bMic = st.button(AppLang.t("🎤 پاسخ با صدا", "🎤 Answer by voice"), false) {
+            val key = vm.currentKey()
+            if (last?.solved == false && key != null) {
+                voice.listen(key) { pick -> vm.submitVoice(pick.text, pick.word?.id, pick.word?.term) }
+            }
+        }
+        bPen = st.button(AppLang.t("✍ پاسخ با دست‌خط", "✍ Answer by handwriting"), false) {
+            val a = act
+            if (a != null && last?.solved == false) {
+                // کادر نوشتن: تشخیص متن + تطبیق شکل با دست‌خط‌های موجود (آفلاین و آنلاین)؛ نتیجه همین‌جا سنجیده می‌شود
+                com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
+                    a,
+                    com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
+                        insert = { piece -> vm.submitHandwriting(piece) },
+                        source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD
+                    )
+                )
+            }
+        }
+        voiceRow.addView(bSpeak, st.lp(0, 1f))
+        voiceRow.addView(bMic, st.lp(0, 1f))
+        voiceRow.addView(bPen, st.lp(0, 1f))
+        col.addView(voiceRow, st.lp(6))
+        col.addView(hwHolder, st.lp(6))
         col.addView(slots, st.lp(12))
         col.addView(preview, st.lp(6))
         col.addView(warn, st.lp(4))
@@ -390,8 +493,10 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         h1.addView(bHigh, st.lp(0, 1f)); h1.addView(bReveal, st.lp(0, 1f))
         val h2 = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
         h2.addView(bExtras, st.lp(0, 1f)); h2.addView(bClue, st.lp(0, 1f))
+        bHand = st.button(AppLang.t("✍ دست‌خط واژه\n−${HintType.SHOW_HANDWRITING.penaltyPercent}٪", "✍ Word handwriting\n−${HintType.SHOW_HANDWRITING.penaltyPercent}%"), false) { vm.hint(HintType.SHOW_HANDWRITING) }
         controls.addView(h1, st.lp(4))
         controls.addView(h2, st.lp(2))
+        controls.addView(bHand, st.lp(2))
         col.addView(controls, st.lp(8))
         col.addView(resultCard, st.lp(8))
     }
@@ -423,7 +528,7 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
     fun render(s: PlayState) {
         last = s
         val effects = GameSettings.effects(st.ctx)
-        val tf = GameFonts.typeface(st.ctx)
+        val tf = GameFonts.typefaceFor(st.ctx, s.word)
 
         // نوار بالا: مرحله، شیوه، زنجیره، بهترین امتیاز
         chips.removeAllViews()
@@ -458,6 +563,7 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         val byId = s.tiles.associateBy { it.id }
         val boxSp = if (n > 9) 17f else 22f
         val sameWord = prevWordKey == s.word.wordKey && prevRun == s.runId
+        if (!sameWord) voice.stop()   // با رفتن به مرحلهٔ دیگر، صدای مرحلهٔ قبل قطع می‌شود
         for (i in 0 until n) {
             val tile = s.chosen.getOrNull(i)?.let { byId[it] }
             val tv = TextView(st.ctx).apply {
@@ -505,6 +611,23 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         board.isEnabled = !s.solved
 
         controls.visibility = if (s.solved) View.GONE else View.VISIBLE
+        voiceRow.visibility = if (s.solved) View.GONE else View.VISIBLE
+        bMic.visibility = if (GameSettings.voiceAnswer(st.ctx)) View.VISIBLE else View.GONE
+        bPen.visibility = if (GameSettings.handwritingAnswer(st.ctx)) View.VISIBLE else View.GONE
+        bHand.visibility = if (s.hasHandwriting) View.VISIBLE else View.GONE
+        bHand.isEnabled = s.canHandwritingHint
+
+        // دست‌خط اختصاصی واژه، فقط وقتی با راهنما خواسته شده (پس از حل، در کارت نتیجه نشان داده می‌شود)
+        val hwKey = if (s.handwritingRevealed && !s.solved) "${s.word.wordKey}#${s.runId}" else null
+        if (hwKey != hwShownFor) {
+            hwShownFor = hwKey
+            if (hwKey != null && act != null) {
+                GameHandwriting.show(act, hwHolder, s.word, 100)
+            } else {
+                hwHolder.removeAllViews()
+                hwHolder.visibility = View.GONE
+            }
+        }
         bBack.isEnabled = s.chosen.size > s.locked
         bHigh.isEnabled = s.canPlaceHint
         bReveal.isEnabled = s.canPlaceHint
@@ -520,6 +643,17 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
         sb.append(AppLang.t("زمان ${fmtTime(r.elapsedMs)}", "Time ${fmtTime(r.elapsedMs)}"))
         if (r.combo > 1) sb.append(AppLang.t("  ·  🔥 زنجیره ${r.combo}", "  ·  🔥 streak ${r.combo}"))
         if (r.streakDays > 1) sb.append(AppLang.t("  ·  📅 ${r.streakDays} روز پیاپی", "  ·  📅 ${r.streakDays} days in a row"))
+        return sb.toString()
+    }
+
+    /** متن چالش دوستانه: سرنخ و شمار حرف‌ها را می‌دهد ولی خودِ واژه را لو نمی‌دهد. */
+    private fun challengeText(s: PlayState, r: com.example.persianfontkeyboard.wordgame.domain.LevelResult): String {
+        val title = vm.levels.value.title
+        val sb = StringBuilder(AppLang.t("🤝 چالش بازی واژگان (دبیره ایرانی)\n", "🤝 Word game challenge (Iranian Script)\n"))
+        if (title.isNotBlank()) sb.append(title).append('\n')
+        sb.append(AppLang.t("می‌توانی این واژهٔ ${s.word.units.size} حرفی را بسازی؟\n", "Can you build this ${s.word.units.size}-letter word?\n"))
+        sb.append(AppLang.t("سرنخ: ", "Clue: ")).append(s.clue.primary).append('\n')
+        sb.append(AppLang.t("من با ${r.score.total} امتیاز و ${st.stars(r.score.stars)} حلش کردم!", "I solved it with ${r.score.total} points and ${st.stars(r.score.stars)}!"))
         return sb.toString()
     }
 
@@ -541,14 +675,27 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
             setTextColor(st.text)
             textDirection = if (s.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         }, st.lp(6))
-        // پس از حل درست واژه: دست‌خط واژه (اگر ثبت شده) زیر خود واژه
-        (st.ctx as? androidx.appcompat.app.AppCompatActivity)?.let { act ->
-            val hwHolder = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL }
-            resultCard.addView(hwHolder, st.lp(6))
-            com.example.persianfontkeyboard.handwriting.HandwritingUi.fillText(
-                act, hwHolder, listOf(GameText.join(s.word.units), s.word.phonetic),
-                com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.GAME, 100, tryWords = false
-            )
+        // پس از حل درست واژه: دست‌خط اختصاصی واژه (اگر دارد) زیر خود واژه
+        act?.let { a ->
+            val hwBox = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL }
+            resultCard.addView(hwBox, st.lp(6))
+            GameHandwriting.show(a, hwBox, s.word, 100)
+        }
+        // تلفظ واژه با «موتور گفتار» و سنجش تلفظ کاربر با «موتور صدا به متن»
+        val speakRow = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        speakRow.addView(st.button(AppLang.t("🔊 تلفظ", "🔊 Pronounce"), false) { voice.pronounce(s.word) }, st.lp(0, 1f))
+        speakRow.addView(st.button(AppLang.t("🐢 آهسته", "🐢 Slowly"), false) { voice.pronounce(s.word, slow = true) }, st.lp(0, 1f))
+        if (GameSettings.voiceAnswer(st.ctx)) {
+            speakRow.addView(st.button(AppLang.t("🎤 تمرین تلفظ", "🎤 Practice"), false) {
+                vm.currentKey()?.let { voice.practice(s.word, it) }
+            }, st.lp(0, 1f))
+        }
+        resultCard.addView(speakRow, st.lp(8))
+        // ریشه، هم‌ریشه‌ها، مثال و منبع واژه + پیوند به جزئیات فرهنگ واژگان
+        act?.let { a ->
+            val infoBox = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL }
+            resultCard.addView(infoBox, st.lp(6))
+            GameWordInfo.show(a, infoBox, s.word)
         }
         val sub = listOf(s.word.phonetic, s.word.meaning).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (sub.isNotEmpty()) resultCard.addView(st.label(sub, 13f, center = true), st.lp(4))
@@ -624,6 +771,13 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
             resultCard.addView(st.label(done, 13f, center = true), st.lp(10))
         }
         resultCard.addView(st.button(AppLang.t("تکرار این مرحله (برای امتیاز بهتر)", "Repeat this level (for a better score)"), false) { vm.retryLevel() }, st.lp(6))
+        resultCard.addView(st.button(AppLang.t("🤝 چالش به دوست", "🤝 Challenge a friend"), false) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, challengeText(s, r))
+            }
+            st.ctx.startActivity(Intent.createChooser(send, AppLang.t("چالش به دوست", "Challenge a friend")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }, st.lp(6))
         resultCard.addView(st.button(AppLang.t("📤 اشتراک نتیجه", "📤 Share the result"), false) {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"

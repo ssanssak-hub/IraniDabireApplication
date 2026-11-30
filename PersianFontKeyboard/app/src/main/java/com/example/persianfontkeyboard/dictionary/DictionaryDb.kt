@@ -23,6 +23,7 @@ import com.example.persianfontkeyboard.handwriting.HandwritingEntity
 import com.example.persianfontkeyboard.handwriting.MIGRATION_5_6
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.flow.Flow
 
 /** انواع دیکشنری. */
 object DictKind {
@@ -221,6 +222,10 @@ interface DictionaryDao {
 
     @Query("DELETE FROM dictionaries WHERE id = :id")
     suspend fun delete(id: String)
+
+    /** امضای زندهٔ جدول دیکشنری‌ها (زبان/خط پیش‌فرض هر دیکشنری در بازی واژگان به کار می‌آید). */
+    @Query("SELECT COUNT(*) || ':' || IFNULL(SUM(updatedAt), 0) FROM dictionaries")
+    fun observeSignature(): Flow<String>
 }
 
 /** ستون‌های سبکِ هر واژه برای تطبیق شکل دست‌خط با نگارش واژه‌ها (بدون بارگیری کل رکورد). */
@@ -271,6 +276,10 @@ interface WordDao {
     /** امضای محتوای جدول words؛ با تغییرش فهرست FTS دوباره ساخته می‌شود. */
     @Query("SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || IFNULL(SUM(updatedAt), 0) FROM words")
     suspend fun signature(): String
+
+    /** امضای زندهٔ جدول واژه‌ها (همان ساختار [signature])؛ بازی واژگان با آن تغییر دیکشنری‌ها را خودکار می‌بیند. */
+    @Query("SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || IFNULL(SUM(updatedAt), 0) FROM words")
+    fun observeSignature(): Flow<String>
 
     @RawQuery
     suspend fun raw(query: SupportSQLiteQuery): List<WordEntity>

@@ -4,10 +4,14 @@ import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.persianfontkeyboard.dictionary.DictionaryDatabase
 import com.example.persianfontkeyboard.dictionary.LanguageCatalog
+import com.example.persianfontkeyboard.dictionary.TextNormalizer
+import com.example.persianfontkeyboard.handwriting.HandwritingSettings
 import com.example.persianfontkeyboard.wordgame.data.GameLeaderboard
 import com.example.persianfontkeyboard.wordgame.data.GameRepository
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
+import com.example.persianfontkeyboard.wordgame.data.GameSrs
 import com.example.persianfontkeyboard.wordgame.data.GameStats
 import com.example.persianfontkeyboard.wordgame.data.LevelProgressEntity
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
@@ -30,7 +34,11 @@ import com.example.persianfontkeyboard.wordgame.domain.WeakInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,9 +90,66 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
     private var runningSince = 0L
     private var running = false
 
+    // ----- تازه‌شدن خودکار با تغییر دیکشنری‌ها
+    private var dataJob: Job? = null
+    private var dataDirty = false
+
     init {
         WordMarks.preload(ctx)
         refreshHub()
+        watchData()
+        refreshLanguages()
+    }
+
+    /**
+     * با هر تغییر واژه‌ها، دیکشنری‌ها یا دست‌خط‌ها (افزودن واژه، دانلود دیکشنری، همگام‌سازی آنلاین، کش جستجوی آنلاین،
+     * وارد کردن فایل، حذف…) فهرست زبان/خط و مرحله‌ها خودکار دوباره ساخته می‌شود؛ بدون اینکه کاربر کاری کند.
+     */
+    private fun watchData() {
+        viewModelScope.launch {
+            try {
+                val db = DictionaryDatabase.get(ctx)
+                combine(
+                    db.wordDao().observeSignature(),
+                    db.dictionaryDao().observeSignature(),
+                    db.handwritingDao().observeSignature()
+                ) { a, b, c -> "$a|$b|$c" }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { onDataChanged() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // مشاهدهٔ زنده ممکن نشد؛ onResume همچنان داده را تازه می‌کند
+            }
+        }
+    }
+
+    private fun onDataChanged() {
+        dataJob?.cancel()
+        dataJob = viewModelScope.launch {
+            delay(700)   // چند تغییر پشت‌سرهم (مثلاً دانلود یک دیکشنری) فقط یک‌بار بازسازی می‌شود
+            repo.source.invalidate()
+            when (_screen.value) {
+                GameScreen.HUB -> refreshHub()
+                GameScreen.LEVELS -> _levels.value.key?.let { selectPlay(it, keepPack = true) }
+                // وسط بازی مزاحم نمی‌شویم؛ هنگام برگشت به فهرست مرحله‌ها تازه می‌شود
+                GameScreen.PLAY -> dataDirty = true
+            }
+        }
+    }
+
+    /** زبان‌های تازه‌ای که ادمین در فضای آنلاین افزوده خودکار به فهرست بازی می‌آیند (حداکثر هر ۶ ساعت؛ آفلاین از کش). */
+    private fun refreshLanguages() {
+        viewModelScope.launch {
+            try {
+                if (LanguageCatalog.refresh(ctx)) refreshHub()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // آفلاین یا بدون Firebase: فهرست زبان‌های ذخیره‌شده در گوشی به کار می‌رود
+            }
+        }
     }
 
     // ------------------------------------------------------------------ صفحهٔ شروع
@@ -202,7 +267,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             dailyIdx = DailyChallenge.pickIndex(today, key.id, set.words.size, unlocked)
             if (dailyIdx >= 0) GameStats.setDailyPick(ctx, key.id, today, set.words[dailyIdx].wordKey)
         }
-        val weak = Progression.weakQueue(set.words, { w -> weakInfo(w) })
+        val weak = reviewQueue(set, today)
         val pack = when {
             initialPack >= 0 -> initialPack.coerceIn(0, set.packCount - 1)
             initialPack == -2 -> _levels.value.pack.coerceIn(0, set.packCount - 1)
@@ -223,6 +288,29 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /**
+     * صف مرور: اول واژه‌هایی که طبق مرور فاصله‌دار ([GameSrs]) امروز موعدشان رسیده (سخت‌ترها جلوتر)،
+     * بعد واژه‌هایی که کاربر در آن‌ها غلط/راهنما داشته.
+     */
+    private fun reviewQueue(set: LevelSet, today: Long): List<Int> {
+        val due = GameSrs.dueKeys(ctx, set.key.id, today)
+        val dueIdx = set.words.indices
+            .filter { set.words[it].wordKey in due }
+            .sortedByDescending { weakInfo(set.words[it])?.weakness ?: 0 }
+        val weak = Progression.weakQueue(set.words, { w -> weakInfo(w) }, Int.MAX_VALUE)
+        return (dueIdx + weak).distinct().take(Progression.REVIEW_SIZE)
+    }
+
+    /** پس از عوض‌شدن ترتیب مرحله‌ها یا دیکشنریِ بازی در تنظیمات. */
+    fun reloadAfterSettings() {
+        repo.source.invalidate()
+        when (_screen.value) {
+            GameScreen.HUB -> refreshHub()
+            GameScreen.LEVELS -> _levels.value.key?.let { selectPlay(it, keepPack = false) }
+            GameScreen.PLAY -> dataDirty = true
+        }
+    }
+
     private fun weakInfo(w: GameWord): WeakInfo? =
         progress[w.wordKey]?.let { WeakInfo(it.wrongTotal, it.bestHints, it.bestStars, it.isSolved, it.attempts) }
 
@@ -231,6 +319,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         if (set.isEmpty) return
         _levels.value = _levels.value.copy(pack = pack.coerceIn(0, set.packCount - 1))
     }
+
+    /** بازیِ (زبان + خط) جاری؛ برای زبان گفتار در «پاسخ با صدا» و «سنجش تلفظ». */
+    fun currentKey(): PlayKey? = levelSet?.key
 
     /** مرحلهٔ پیشنهادی برای «ادامه» در همین بازی. */
     fun resumeLevel() {
@@ -253,7 +344,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
     /** مرور واژه‌های سخت: چند واژه‌ای که بیشتر غلط شده یا راهنما خواسته‌اند. */
     fun startReview() {
         val set = levelSet ?: return
-        val q = Progression.weakQueue(set.words, { w -> weakInfo(w) })
+        val q = reviewQueue(set, DailyChallenge.dayNumber())
         if (q.isEmpty()) {
             emit(GameEvent.Message(AppLang.t("هنوز واژهٔ سختی ثبت نشده؛ چند مرحله بازی کنید.", "No hard word is recorded yet; play a few levels.")))
             return
@@ -268,6 +359,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val key = levelSet?.key ?: return
         viewModelScope.launch {
             repo.resetProgress(key)
+            GameSrs.clear(ctx, key.id)
             progress = emptyMap()
             GameLeaderboard.publishAsync(ctx, force = true)   // امتیازِ جدول با بهترین بازیِ باقی‌مانده هم‌خوان شود
             publishLevels(initialPack = 0)
@@ -365,6 +457,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val e = engine ?: return
         val word = e.word
         emit(GameEvent.Wrong(e.lastAttempt))
+        GameSrs.record(ctx, set.key.id, word.wordKey, false, DailyChallenge.dayNumber())
         WordMarks.record(ctx, WordMarkSettings.SRC_GAME, word.markKey, correct = false)
         viewModelScope.launch {
             try { repo.recordWrong(set.key, word) } catch (e: Exception) { /* آمار ناقص می‌ماند */ }
@@ -380,8 +473,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val elapsed = accumulatedMs
         val wrong = e.wrongAttempts
         val hints = e.hints
-        val flawless = Scoring.isFlawless(wrong, hints)
-        val breakdown = Scoring.compute(word.units.size, wrong, hints, elapsed, GameStats.combo(ctx))
+        val flawless = Scoring.isFlawless(wrong, hints) && !e.matchAssisted
+        GameSrs.record(ctx, set.key.id, word.wordKey, flawless, DailyChallenge.dayNumber())
+        val breakdown = Scoring.compute(word.units.size, wrong, hints, elapsed, if (e.matchAssisted) 0 else GameStats.combo(ctx))
         val previousBest = progress[word.wordKey]?.takeIf { it.isSolved }?.bestScore ?: 0
         val firstSolve = progress[word.wordKey]?.isSolved != true
         val reward = GameStats.recordSolve(
@@ -442,6 +536,57 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** دست‌خط اختصاصی واژه (اگر دارد) فقط وقتی در بازی دیده می‌شود که کاربر نمایشش را در تنظیمات دست‌خط نبسته باشد. */
+    private fun handwritingVisible(word: GameWord): Boolean =
+        word.hasHandwriting && HandwritingSettings.enabled(ctx, HandwritingSettings.Place.GAME)
+
+    // ------------------------------------------------------------------ پاسخ با صدا
+
+    private fun loose(s: String): String = TextNormalizer.normalize(s).replace(Regex("[\\s\\-]+"), "")
+
+    /** آیا آنچه تشخیص گفتار شنیده همین واژهٔ مرحله است؟ (شناسهٔ واژه، نگارش خودِ واژه یا آوانگاری) */
+    private fun matchesVoice(word: GameWord, text: String, heardId: String?, heardTerm: String?): Boolean {
+        if (heardId != null && heardId == word.id) return true
+        if (!heardTerm.isNullOrBlank() && GameText.wordKey(heardTerm) == word.wordKey) return true
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        if (GameText.wordKey(t) == word.wordKey) return true
+        val ph = loose(word.phonetic)
+        return ph.isNotEmpty() && loose(t) == ph
+    }
+
+    /**
+     * پاسخ با صدا: اگر آنچه «موتور صدا به متن» شنیده همین واژه بود، مرحله بدون جریمه حل می‌شود.
+     * اگر نبود، فقط پیام نشان داده می‌شود و پاسخ غلط ثبت نمی‌شود (تشخیص گفتار گاهی اشتباه می‌کند).
+     */
+    fun submitVoice(text: String, heardId: String?, heardTerm: String?) {
+        val e = engine ?: return
+        if (e.solved) return
+        if (!matchesVoice(e.word, text, heardId, heardTerm)) {
+            emit(GameEvent.Message(AppLang.t("این همان واژه نبود؛ دوباره بگویید یا حرف‌ها را بچینید.", "That wasn't the word; say it again or arrange the letters.")))
+            return
+        }
+        val outcome = e.solveByVoice()
+        publishPlay()
+        if (outcome == Outcome.SOLVED) onSolved()
+    }
+
+    /**
+     * پاسخ با دست‌خط: متنی که کادر نوشتن (تشخیص ML Kit یا واژهٔ پیشنهادیِ تطبیق با دست‌خط‌های موجود) درج کرده.
+     * اگر همین واژه بود مرحله حل می‌شود؛ پاسخ غلط ثبت نمی‌شود چون تطبیق شکل تقریبی است.
+     */
+    fun submitHandwriting(text: String) {
+        val e = engine ?: return
+        if (e.solved) return
+        if (!matchesVoice(e.word, text, null, null)) {
+            emit(GameEvent.Message(AppLang.t("این همان واژه نبود؛ دوباره بنویسید یا از پیشنهادها بزنید.", "That wasn't the word; write again or pick from the suggestions.")))
+            return
+        }
+        val outcome = e.solveByHandwriting()
+        publishPlay()
+        if (outcome == Outcome.SOLVED) onSolved()
+    }
+
     private fun publishPlay() {
         val e = engine ?: return
         val set = levelSet ?: return
@@ -463,6 +608,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             result = lastResult,
             canPlaceHint = e.canPlaceHint(),
             canClueHint = e.canClueHint() && clueFor(word).hasSecondary,
+            hasHandwriting = handwritingVisible(word),
+            handwritingRevealed = e.handwritingRevealed,
+            canHandwritingHint = e.canHandwritingHint() && handwritingVisible(word),
             mark = WordMarks.stateOf(word.markKey),
             bestScore = progress[word.wordKey]?.takeIf { it.isSolved }?.bestScore ?: 0,
             mode = mode,
@@ -501,6 +649,10 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         GameScreen.PLAY -> {
             stopTimer()
             _screen.value = GameScreen.LEVELS
+            if (dataDirty) {
+                dataDirty = false
+                _levels.value.key?.let { selectPlay(it, keepPack = true) }
+            }
             true
         }
         GameScreen.LEVELS -> {

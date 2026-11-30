@@ -14,7 +14,10 @@ enum class HintType(val id: String, val penaltyPercent: Int, val titleFa: String
     REMOVE_EXTRAS("extras", 10, AppLang.t("حذف حرف‌های اضافه", "Remove extra letters")),
 
     /** سرنخِ دیگر را نشان می‌دهد (اگر سرنخ آوانگاری است معنی، و برعکس). */
-    SHOW_CLUE("clue", 10, AppLang.t("نمایش معنی / آوانگاری", "Show meaning / transcription"));
+    SHOW_CLUE("clue", 10, AppLang.t("نمایش معنی / آوانگاری", "Show meaning / transcription")),
+
+    /** دست‌خط اختصاصیِ واژه را پیش از حل نشان می‌دهد (چون شکل واژه را لو می‌دهد، از امتیاز کم می‌کند). */
+    SHOW_HANDWRITING("handwriting", 10, AppLang.t("نمایش دست‌خط واژه", "Show the word's handwriting"));
 
     companion object {
         fun fromId(id: String): HintType? = values().firstOrNull { it.id == id }
@@ -25,22 +28,25 @@ data class HintUsage(
     val highlight: Int = 0,
     val reveal: Int = 0,
     val clue: Int = 0,
-    val extras: Int = 0
+    val extras: Int = 0,
+    val handwriting: Int = 0
 ) {
-    val total: Int get() = highlight + reveal + clue + extras
+    val total: Int get() = highlight + reveal + clue + extras + handwriting
 
     fun plus(type: HintType): HintUsage = when (type) {
         HintType.HIGHLIGHT_NEXT -> copy(highlight = highlight + 1)
         HintType.REVEAL_LETTER -> copy(reveal = reveal + 1)
         HintType.SHOW_CLUE -> copy(clue = clue + 1)
         HintType.REMOVE_EXTRAS -> copy(extras = extras + 1)
+        HintType.SHOW_HANDWRITING -> copy(handwriting = handwriting + 1)
     }
 
     val penaltyPercent: Int
         get() = highlight * HintType.HIGHLIGHT_NEXT.penaltyPercent +
             reveal * HintType.REVEAL_LETTER.penaltyPercent +
             clue * HintType.SHOW_CLUE.penaltyPercent +
-            extras * HintType.REMOVE_EXTRAS.penaltyPercent
+            extras * HintType.REMOVE_EXTRAS.penaltyPercent +
+            handwriting * HintType.SHOW_HANDWRITING.penaltyPercent
 }
 
 /** نتیجهٔ امتیازدهی یک مرحله، همراه جزئیات برای نمایش به کاربر. */

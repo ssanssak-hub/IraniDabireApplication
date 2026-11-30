@@ -35,6 +35,9 @@ import com.example.persianfontkeyboard.AppLang
 class WordGameActivity : AppCompatActivity() {
 
     private val vm: WordGameViewModel by viewModels()
+
+    // صدا (موتور گفتار + موتور صدا به متن)؛ باید هنگام ساخت صفحه ساخته شود تا اجازهٔ میکروفون ثبت شود
+    private val voice = GameVoice(this)
     private lateinit var st: GameStyle
     private lateinit var title: TextView
     private lateinit var hub: HubScreen
@@ -108,13 +111,13 @@ class WordGameActivity : AppCompatActivity() {
             minHeight = st.dp(44)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(st.dp(10), 0, st.dp(10), 0)
-            setOnClickListener { GameSettingsDialog.show(this@WordGameActivity) { play.rerender() } }
+            setOnClickListener { GameSettingsDialog.show(this@WordGameActivity, { play.rerender() }, { vm.reloadAfterSettings() }) }
         })
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         hub = HubScreen(st, vm)
         levels = LevelsScreen(st, vm)
-        play = PlayScreen(st, vm)
+        play = PlayScreen(st, vm, voice)
         val holder = FrameLayout(this)
         for (v in listOf(hub.view, levels.view, play.view)) {
             holder.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -177,6 +180,8 @@ class WordGameActivity : AppCompatActivity() {
                     confetti.burst(intArrayOf(st.green, st.gold, st.accent, st.orange, st.red), n)
                 }
                 buzz(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
+                // تلفظ واژه با «موتور گفتار» برنامه (قابل‌خاموش در تنظیمات بازی)
+                if (GameSettings.autoSpeak(this)) vm.play.value?.word?.let { voice.pronounce(it) }
             }
             is GameEvent.Message -> Toast.makeText(this, e.text, Toast.LENGTH_SHORT).show()
         }
@@ -188,8 +193,14 @@ class WordGameActivity : AppCompatActivity() {
         handler.post(ticker)
     }
 
+    override fun onDestroy() {
+        voice.release()
+        super.onDestroy()
+    }
+
     override fun onPause() {
         handler.removeCallbacks(ticker)
+        voice.stop()
         vm.onPause()
         super.onPause()
     }

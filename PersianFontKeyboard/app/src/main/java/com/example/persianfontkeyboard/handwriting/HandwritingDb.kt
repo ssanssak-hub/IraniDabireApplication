@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
 
 /** منشأ دست‌خط: ساختهٔ خودِ کاربر یا دریافت‌شده از فضای آنلاین. */
 object HwOrigin {
@@ -92,6 +93,22 @@ interface HandwritingDao {
 
     @Query("SELECT COUNT(*) FROM handwritings WHERE origin = 'mine'")
     suspend fun mineCount(): Int
+
+    /** شناسهٔ واژه‌هایی که دست‌خط (غیر از «سریع») دارند؛ برای نشان‌دادن ✍ در بازی واژگان (بدون بارگیری شکل‌ها). */
+    @Query("SELECT DISTINCT wordId FROM handwritings WHERE wordId != '' AND origin != 'quick'")
+    suspend fun wordIdsWithHandwriting(): List<String>
+
+    /** کلید نرمال‌شدهٔ واژه‌هایی که دست‌خط (غیر از «سریع») دارند. */
+    @Query("SELECT DISTINCT termKey FROM handwritings WHERE termKey != '' AND origin != 'quick'")
+    suspend fun termKeysWithHandwriting(): List<String>
+
+    /** امضای دست‌خط‌ها؛ با هر افزودن/ویرایش/حذف عوض می‌شود. */
+    @Query("SELECT COUNT(*) || ':' || IFNULL(MAX(updatedAt), 0) || ':' || IFNULL(SUM(updatedAt), 0) FROM handwritings WHERE origin != 'quick'")
+    suspend fun signature(): String
+
+    /** همان امضا به‌صورت زنده (با هر تغییر جدول دوباره می‌آید). */
+    @Query("SELECT COUNT(*) || ':' || IFNULL(MAX(updatedAt), 0) || ':' || IFNULL(SUM(updatedAt), 0) FROM handwritings WHERE origin != 'quick'")
+    fun observeSignature(): Flow<String>
 
     @Query("SELECT COUNT(*) FROM handwritings WHERE origin = 'quick'")
     suspend fun quickCount(): Int

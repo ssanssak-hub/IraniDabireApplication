@@ -131,10 +131,24 @@ object GameFonts {
         if (GameSettings.fontMode(ctx) == GameSettings.FONT_SYSTEM) Typeface.DEFAULT
         else AncientGlyphs.baseTypeface(ctx) ?: Typeface.DEFAULT
 
-    /** آیا فونت انتخابی بعضی حرف‌های این واژه را ندارد (به‌جای حرف، مربع خالی می‌کشد)؟ */
-    fun lacksGlyphs(ctx: Context, word: GameWord): Boolean {
+    private fun lacks(tf: Typeface, word: GameWord): Boolean {
         val p = android.graphics.Paint()
-        p.typeface = typeface(ctx)
+        p.typeface = tf
         return word.units.any { !p.hasGlyph(GameText.displayUnit(it)) }
     }
+
+    /**
+     * فونتِ همین واژه: فونت انتخابی کاربر؛ ولی اگر فونت برنامه حرف‌های این زبان/خط را نداشته باشد (مثلاً بعضی خط‌های
+     * لاتین، سیریلیک، ارمنی، گرجی، هیروگلیف…) و فونت گوشی داشته باشد، خودکار فونت گوشی به کار می‌رود تا به‌جای حرف
+     * مربع خالی دیده نشود. بدین ترتیب هر زبان و خطی که به فرهنگ واژگان اضافه شود قابل‌خواندن می‌ماند.
+     */
+    fun typefaceFor(ctx: Context, word: GameWord): Typeface {
+        val chosen = typeface(ctx)
+        if (GameSettings.fontMode(ctx) == GameSettings.FONT_SYSTEM) return chosen
+        if (!lacks(chosen, word)) return chosen
+        return if (!lacks(Typeface.DEFAULT, word)) Typeface.DEFAULT else chosen
+    }
+
+    /** آیا حتی بعد از جایگزینیِ خودکار، فونت بعضی حرف‌های این واژه را ندارد (به‌جای حرف، مربع خالی می‌کشد)؟ */
+    fun lacksGlyphs(ctx: Context, word: GameWord): Boolean = lacks(typefaceFor(ctx, word), word)
 }

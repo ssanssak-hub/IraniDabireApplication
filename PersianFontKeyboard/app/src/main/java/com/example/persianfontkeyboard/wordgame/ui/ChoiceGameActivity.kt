@@ -1,0 +1,237 @@
+package com.example.persianfontkeyboard.wordgame.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.MainMenuApply
+import com.example.persianfontkeyboard.MenuTarget
+import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.dictionary.LanguageCatalog
+import com.example.persianfontkeyboard.wordgame.data.GameRepository
+import com.example.persianfontkeyboard.wordgame.data.GameSrs
+import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
+import com.example.persianfontkeyboard.wordgame.data.WordMarks
+import com.example.persianfontkeyboard.wordgame.domain.ChoiceBuilder
+import com.example.persianfontkeyboard.wordgame.domain.ChoiceMode
+import com.example.persianfontkeyboard.wordgame.domain.ChoiceQuestion
+import com.example.persianfontkeyboard.wordgame.domain.DailyChallenge
+import com.example.persianfontkeyboard.wordgame.domain.PlayKey
+import kotlinx.coroutines.launch
+
+/**
+ * بازی‌های چندگزینه‌ای روی همان واژه‌های هر زبان و خط: معنی، واژه، شنیداری و خواندن دبیره.
+ * پاسخ‌ها در تیک واژه‌ها و مرور فاصله‌دارِ بازی ثبت می‌شوند.
+ */
+class ChoiceGameActivity : AppCompatActivity() {
+
+    companion object {
+        private const val EXTRA_KEY = "play_key"
+        private const val EXTRA_MODE = "mode"
+        private const val ROUND = 10
+
+        fun intent(c: Context, key: PlayKey, mode: ChoiceMode): Intent =
+            Intent(c, ChoiceGameActivity::class.java).putExtra(EXTRA_KEY, key.id).putExtra(EXTRA_MODE, mode.id)
+
+        /** پنجرهٔ انتخاب نوع بازی. */
+        fun pick(c: Context, key: PlayKey) {
+            val modes = ChoiceMode.values()
+            val names = arrayOf(
+                AppLang.t("🔤 واژه را ببین، معنی را بزن", "🔤 See the word, pick the meaning"),
+                AppLang.t("📖 معنی را ببین، واژه را بزن", "📖 See the meaning, pick the word"),
+                AppLang.t("🔊 تلفظ را بشنو، واژه را بزن", "🔊 Hear it, pick the word"),
+                AppLang.t("👁 دبیره را بخوان، آوانگاری را بزن", "👁 Read the script, pick the transcription")
+            )
+            AlertDialog.Builder(c)
+                .setTitle(AppLang.t("بازی‌های دیگر", "More games"))
+                .setItems(names) { _, i -> c.startActivity(intent(c, key, modes[i])) }
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
+                .show()
+        }
+    }
+
+    private lateinit var st: GameStyle
+    private lateinit var body: LinearLayout
+    private val voice = GameVoice(this)
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var key: PlayKey
+    private lateinit var mode: ChoiceMode
+    private var rtl = false
+    private var questions: List<ChoiceQuestion> = emptyList()
+    private var index = 0
+    private var score = 0
+    private var answered = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+        LanguageCatalog.init(this)
+        st = GameStyle(this)
+        key = PlayKey.parse(intent.getStringExtra(EXTRA_KEY).orEmpty())
+        mode = ChoiceMode.fromId(intent.getStringExtra(EXTRA_MODE))
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            layoutDirection = AppLang.layoutDirection
+            setBackgroundColor(st.background)
+        }
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(st.dp(8), st.dp(8), st.dp(8), st.dp(8))
+            setBackgroundColor(st.color(R.attr.appToolbar))
+        }
+        bar.addView(ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setBackgroundResource(android.R.color.transparent)
+            contentDescription = AppLang.t("بازگشت", "Back")
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(st.dp(44), st.dp(44)))
+        bar.addView(TextView(this).apply {
+            text = AppLang.t("بازی واژگان · بازی‌های دیگر", "Word game · More games")
+            setTextColor(st.color(R.attr.appToolbarText))
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setPadding(st.dp(8), 0, st.dp(8), 0)
+        })
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = AppLang.layoutDirection
+            setPadding(st.dp(14), st.dp(12), st.dp(14), st.dp(24))
+        }
+        root.addView(ScrollView(this).apply { isFillViewport = true; addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        MainMenuApply.attach(this, MenuTarget.WORD_GAME)
+        start()
+    }
+
+    private fun start() {
+        body.removeAllViews()
+        body.addView(st.label(AppLang.t("در حال ساخت پرسش‌ها…", "Building the questions…"), 13f, center = true))
+        lifecycleScope.launch {
+            val set = try { GameRepository.get(this@ChoiceGameActivity).levelSet(key) } catch (e: Exception) { null }
+            if (set == null || set.isEmpty) {
+                body.removeAllViews()
+                body.addView(st.label(AppLang.t("برای این زبان و خط واژهٔ مناسبی نیست.", "There is no suitable word for this language and script."), 13f, center = true))
+                return@launch
+            }
+            rtl = set.rtl
+            questions = ChoiceBuilder.build(mode, set.words, ROUND)
+            if (questions.isEmpty()) {
+                body.removeAllViews()
+                body.addView(st.label(AppLang.t("برای این بازی واژهٔ کافی (با معنی یا آوانگاری) نیست؛ دست‌کم دو واژه لازم است.", "There aren't enough words (with a meaning or transcription) for this game; at least two are needed."), 13f, center = true))
+                return@launch
+            }
+            index = 0
+            score = 0
+            show()
+        }
+    }
+
+    private fun show() {
+        answered = false
+        val q = questions[index]
+        val tf = GameFonts.typefaceFor(this, q.word)
+        body.removeAllViews()
+        body.addView(st.chip(AppLang.t("پرسش ${index + 1}/${questions.size}  ·  امتیاز $score", "Question ${index + 1}/${questions.size}  ·  score $score"), st.withAlpha(st.accent, 60), st.text))
+        val card = st.elevatedCard()
+        val hint = when (mode) {
+            ChoiceMode.MEANING -> AppLang.t("معنی این واژه کدام است؟", "What does this word mean?")
+            ChoiceMode.WORD -> AppLang.t("کدام واژه این معنی را دارد؟", "Which word has this meaning?")
+            ChoiceMode.LISTEN -> AppLang.t("تلفظ را بشنوید و واژه را انتخاب کنید", "Listen and choose the word")
+            ChoiceMode.READ -> AppLang.t("آوانگاری این واژه کدام است؟", "What is the transcription of this word?")
+        }
+        card.addView(st.label(hint, 11.5f, dim = true, center = true))
+        if (q.prompt.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = q.prompt
+                textSize = if (mode == ChoiceMode.WORD) 21f else 32f
+                if (mode != ChoiceMode.WORD) typeface = tf
+                gravity = Gravity.CENTER
+                setTextColor(st.text)
+                textDirection = if (mode != ChoiceMode.WORD && rtl) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_FIRST_STRONG
+            }, st.lp(8))
+        }
+        if (mode == ChoiceMode.LISTEN) {
+            card.addView(st.button(AppLang.t("🔊 دوباره بشنو", "🔊 Hear again"), false) { voice.pronounce(q.word) }, st.lp(8))
+        }
+        body.addView(card, st.lp(10))
+        val optionBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val buttons = ArrayList<android.widget.Button>()
+        q.options.forEachIndexed { i, text ->
+            val b = st.button(text, false) { onAnswer(i, buttons) }
+            if (mode == ChoiceMode.WORD || mode == ChoiceMode.LISTEN) {
+                b.typeface = tf
+                b.textSize = 18f
+            }
+            buttons.add(b)
+            optionBox.addView(b, st.lp(6))
+        }
+        body.addView(optionBox, st.lp(10))
+        if (mode == ChoiceMode.LISTEN) voice.pronounce(q.word)
+    }
+
+    private fun onAnswer(i: Int, buttons: List<android.widget.Button>) {
+        if (answered) return
+        answered = true
+        val q = questions[index]
+        val ok = i == q.correct
+        if (ok) score += 10
+        fun paint(b: android.widget.Button, color: Int) {
+            b.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+            b.setTextColor(android.graphics.Color.WHITE)
+        }
+        paint(buttons[q.correct], st.green)
+        if (!ok) paint(buttons[i], st.red)
+        WordMarks.record(this, WordMarkSettings.SRC_GAME, q.word.markKey, ok)
+        GameSrs.record(this, key.id, q.word.wordKey, ok, DailyChallenge.dayNumber())
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(info, st.lp(10))
+        val hw = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(hw, st.lp(6))
+        GameHandwriting.show(this, hw, q.word, 90)
+        GameWordInfo.show(this, info, q.word)
+        if (mode != ChoiceMode.LISTEN) voice.pronounce(q.word)
+        body.addView(st.button(if (index + 1 < questions.size) AppLang.t("بعدی ‹", "Next ‹") else AppLang.t("پایان", "Finish")) {
+            index++
+            if (index < questions.size) show() else finishScreen()
+        }, st.lp(10))
+    }
+
+    private fun finishScreen() {
+        body.removeAllViews()
+        val total = questions.size * 10
+        val card = st.elevatedCard()
+        card.addView(st.label(AppLang.t("پایان بازی 🎉", "Game over 🎉"), 18f, bold = true, center = true))
+        card.addView(st.label(AppLang.t("امتیاز شما: $score از $total", "Your score: $score of $total"), 15f, center = true), st.lp(8))
+        body.addView(card, st.lp(10))
+        body.addView(st.button(AppLang.t("دوباره", "Again")) { start() }, st.lp(12))
+        body.addView(st.button(AppLang.t("بازگشت", "Back"), false) { finish() }, st.lp(6))
+    }
+
+    override fun onPause() {
+        voice.stop()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        voice.release()
+        super.onDestroy()
+    }
+}

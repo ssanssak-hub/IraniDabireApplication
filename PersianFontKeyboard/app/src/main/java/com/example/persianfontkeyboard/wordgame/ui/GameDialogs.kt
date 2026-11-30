@@ -51,9 +51,36 @@ private fun radios(st: GameStyle, options: List<String>, selected: Int, onPick: 
         }
     }
 
+/** «چرا این واژه‌ها در بازی نیستند؟»: فهرست واژه‌های ردشده با دلیل؛ لمس هر واژه صفحهٔ ویرایشش را باز می‌کند. */
+object SkippedWordsDialog {
+    private fun reasonText(r: com.example.persianfontkeyboard.wordgame.domain.SkipReason): String = when (r) {
+        com.example.persianfontkeyboard.wordgame.domain.SkipReason.MULTI_WORD -> AppLang.t("چندکلمه‌ای", "multi-word")
+        com.example.persianfontkeyboard.wordgame.domain.SkipReason.TOO_SHORT -> AppLang.t("کمتر از ۲ حرف", "fewer than 2 letters")
+        com.example.persianfontkeyboard.wordgame.domain.SkipReason.TOO_LONG -> AppLang.t("بیش از ۱۴ حرف", "more than 14 letters")
+        com.example.persianfontkeyboard.wordgame.domain.SkipReason.NO_CLUE -> AppLang.t("بدون معنی و آوانگاری", "no meaning or transcription")
+        com.example.persianfontkeyboard.wordgame.domain.SkipReason.SCRIPT_MISMATCH -> AppLang.t("ناسازگار با خط", "doesn't match the script")
+        com.example.persianfontkeyboard.wordgame.domain.SkipReason.DUPLICATE -> AppLang.t("تکراری", "duplicate")
+    }
+
+    fun show(a: AppCompatActivity, words: List<com.example.persianfontkeyboard.wordgame.domain.SkippedWord>) {
+        val shown = words.take(100)
+        val items = shown.map { "${it.term}  —  ${reasonText(it.reason)}" }.toTypedArray()
+        AlertDialog.Builder(a)
+            .setTitle(AppLang.t("واژه‌های کنارگذاشته‌شده (${words.size})", "Words set aside (${words.size})"))
+            .setItems(items) { _, i ->
+                a.startActivity(
+                    android.content.Intent(a, com.example.persianfontkeyboard.dictionary.AddEditWordActivity::class.java)
+                        .putExtra(com.example.persianfontkeyboard.dictionary.AddEditWordActivity.EXTRA_WORD_ID, shown[i].id)
+                )
+            }
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .show()
+    }
+}
+
 /** تنظیمات بازی: فونت، روش ساخت واژه، سرنخ، اندازهٔ مهره، لرزش، زمان‌سنج و جلوه‌های تصویری. */
 object GameSettingsDialog {
-    fun show(a: AppCompatActivity, onChanged: () -> Unit) {
+    fun show(a: AppCompatActivity, onChanged: () -> Unit, onReload: () -> Unit = {}) {
         val st = GameStyle(a)
         val box = content(st)
         box.addView(st.label(AppLang.t("فونت حروف", "Letter font"), 13.5f, bold = true))
@@ -68,6 +95,29 @@ object GameSettingsDialog {
         box.addView(radios(st, listOf(AppLang.t("خودکار (آوانگاری اگر بود)", "Automatic (transcription if available)"), AppLang.t("معنی", "Meaning"), AppLang.t("آوانگاری", "Transcription")), GameSettings.clueMode(a)) {
             GameSettings.setClueMode(a, it); onChanged()
         })
+        box.addView(st.label(AppLang.t("ترتیب مرحله‌ها", "Order of the levels"), 13.5f, bold = true), st.lp(10))
+        box.addView(radios(st, listOf(AppLang.t("از واژهٔ کوتاه به بلند", "From short to long words"), AppLang.t("پرکاربردها اول (واژگان رسمی و پراطلاعات)", "Common words first (official and well-documented)")), GameSettings.levelOrder(a)) {
+            GameSettings.setLevelOrder(a, it); onReload()
+        })
+        val dictBtn = st.button("", filled = false) {}
+        fun dictLabel(name: String) = AppLang.t("📚 دیکشنری بازی: ", "📚 Game dictionary: ") + name
+        dictBtn.text = dictLabel(if (GameSettings.dictFilter(a).isEmpty()) AppLang.t("همه", "All") else GameSettings.dictFilter(a))
+        dictBtn.setOnClickListener {
+            a.lifecycleScope.launch {
+                val list = try { com.example.persianfontkeyboard.dictionary.DictionaryRepository.get(a).allDictionaries() } catch (e: Exception) { emptyList() }
+                val names = (listOf(AppLang.t("همهٔ دیکشنری‌ها", "All dictionaries")) + list.map { "${it.dictionary.name} (${it.wordCount})" }).toTypedArray()
+                AlertDialog.Builder(a)
+                    .setTitle(AppLang.t("بازی فقط با واژه‌های این دیکشنری", "Play only with this dictionary's words"))
+                    .setItems(names) { _, i ->
+                        val id = if (i == 0) "" else list[i - 1].dictionary.id
+                        GameSettings.setDictFilter(a, id)
+                        dictBtn.text = dictLabel(if (i == 0) AppLang.t("همه", "All") else list[i - 1].dictionary.name)
+                        onReload()
+                    }
+                    .show()
+            }
+        }
+        box.addView(dictBtn, st.lp(6))
         box.addView(st.label(AppLang.t("اندازهٔ حروف روی مهره‌ها", "Size of letters on the tiles"), 13.5f, bold = true), st.lp(10))
         box.addView(SeekBar(a).apply {
             max = 60
@@ -84,6 +134,19 @@ object GameSettingsDialog {
         box.addView(switchRow(st, AppLang.t("لرزش هنگام درست/غلط", "Vibration on correct/wrong"), GameSettings.haptics(a)) { GameSettings.setHaptics(a, it) }, st.lp(6))
         box.addView(switchRow(st, AppLang.t("نمایش زمان‌سنج", "Show timer"), GameSettings.showTimer(a)) { GameSettings.setShowTimer(a, it); onChanged() })
         box.addView(switchRow(st, AppLang.t("جلوه‌های تصویری (انیمیشن مهره‌ها و کاغذرنگی)", "Visual effects (tile animations and confetti)"), GameSettings.effects(a)) { GameSettings.setEffects(a, it); onChanged() })
+        box.addView(st.label(AppLang.t("صدا و دست‌خط", "Voice and handwriting"), 13.5f, bold = true), st.lp(12))
+        box.addView(switchRow(st, AppLang.t("پخش خودکار تلفظ پس از حل درست (موتور گفتار)", "Auto-play the pronunciation after a correct solve (speech engine)"), GameSettings.autoSpeak(a)) { GameSettings.setAutoSpeak(a, it) })
+        box.addView(switchRow(st, AppLang.t("دکمه‌های صدا به متن: پاسخ با صدا و تمرین تلفظ", "Speech-to-text buttons: answer by voice and pronunciation practice"), GameSettings.voiceAnswer(a)) { GameSettings.setVoiceAnswer(a, it); onChanged() })
+        box.addView(switchRow(st, AppLang.t("دکمهٔ پاسخ با دست‌خط (تطبیق با دست‌خط‌های موجود)", "Answer-by-handwriting button (matching existing handwritings)"), GameSettings.handwritingAnswer(a)) { GameSettings.setHandwritingAnswer(a, it); onChanged() })
+        box.addView(st.button(AppLang.t("🔊 موتور گفتار (صدا، سرعت، زبان)", "🔊 Speech engine (voice, speed, language)"), filled = false) {
+            a.startActivity(android.content.Intent(a, com.example.persianfontkeyboard.dictionary.SpeechEngineActivity::class.java))
+        }, st.lp(6))
+        box.addView(st.button(AppLang.t("🎤 موتور صدا به متن", "🎤 Speech-to-text engine"), filled = false) {
+            a.startActivity(android.content.Intent(a, com.example.persianfontkeyboard.dictionary.SttEngineActivity::class.java))
+        }, st.lp(4))
+        box.addView(st.button(AppLang.t("✍ تنظیمات نمایش دست‌خط واژه‌ها", "✍ Word handwriting display settings"), filled = false) {
+            com.example.persianfontkeyboard.handwriting.HandwritingUi.showSettingsDialog(a)
+        }, st.lp(4))
         box.addView(st.button(AppLang.t("تنظیمات تیک واژه‌ها (درست ✓ / خطا ✗)", "Word tick settings (correct ✓ / wrong ✗)"), filled = false) {
             WordMarkSettingsDialog.show(a) { onChanged() }
         }, st.lp(8))

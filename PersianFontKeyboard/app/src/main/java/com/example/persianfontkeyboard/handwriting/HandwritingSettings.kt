@@ -29,7 +29,7 @@ object HandwritingSettings {
         DAILY("daily", AppLang.t("واژهٔ امروز", "Word of the day"), AppLang.t("زیر خود واژه", "Under the word itself")),
         QUIZ("quiz", AppLang.t("کوییز و تمرین دبیره‌ها", "Script quiz and practice"), AppLang.t("زیر املای واژه", "Under the word's spelling")),
         REVIEW("review", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), AppLang.t("زیر خود واژه", "Under the word itself")),
-        GAME("game", AppLang.t("بازی واژگان", "Word game"), AppLang.t("پس از حل درست واژه، زیر واژه", "After correctly solving a word, under the word"))
+        GAME("game", AppLang.t("بازی واژگان", "Word game"), AppLang.t("پس از حل درست واژه، زیر واژه؛ و با راهنمای «دست‌خط» پیش از حل", "After correctly solving a word, under the word; and with the “Handwriting” hint before solving"))
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
