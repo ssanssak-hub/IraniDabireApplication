@@ -19,7 +19,12 @@ import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.MainMenuApply
 import com.example.persianfontkeyboard.MenuTarget
+import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.ScriptConverter
+import com.example.persianfontkeyboard.wordgame.data.GameSettings
+import com.example.persianfontkeyboard.wordgame.data.GameStats
+import com.example.persianfontkeyboard.wordgame.domain.WordMatch
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.LanguageCatalog
 import com.example.persianfontkeyboard.wordgame.data.GameRepository
@@ -167,6 +172,7 @@ class ChoiceGameActivity : AppCompatActivity() {
                 textDirection = if (mode != ChoiceMode.WORD && rtl) android.view.View.TEXT_DIRECTION_RTL else android.view.View.TEXT_DIRECTION_FIRST_STRONG
             }, st.lp(8))
         }
+        if (mode == ChoiceMode.READ) letterGuide(q)?.let { card.addView(st.label(it, 12f, dim = true, center = true), st.lp(8)) }
         if (mode == ChoiceMode.LISTEN) {
             card.addView(st.button(AppLang.t("🔊 دوباره بشنو", "🔊 Hear again"), false) { voice.pronounce(q.word) }, st.lp(8))
         }
@@ -183,7 +189,52 @@ class ChoiceGameActivity : AppCompatActivity() {
             optionBox.addView(b, st.lp(6))
         }
         body.addView(optionBox, st.lp(10))
+        // وقتی پاسخ خودِ واژه است (معنی ← واژه، شنیداری)، می‌شود آن را گفت یا نوشت
+        if (mode == ChoiceMode.WORD || mode == ChoiceMode.LISTEN) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            if (GameSettings.voiceAnswer(this)) {
+                row.addView(st.button(AppLang.t("🎤 بگو", "🎤 Say it"), false) {
+                    listenAnswer(q, buttons)
+                }, st.lp(0, 1f))
+            }
+            if (GameSettings.handwritingAnswer(this)) {
+                row.addView(st.button(AppLang.t("✍ بنویس", "✍ Write it"), false) {
+                    com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
+                        this,
+                        com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
+                            insert = { piece -> checkInput(q, piece, null, null, buttons) },
+                            source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD
+                        )
+                    )
+                }, st.lp(0, 1f))
+            }
+            if (row.childCount > 0) body.addView(row, st.lp(6))
+        }
         if (mode == ChoiceMode.LISTEN) voice.pronounce(q.word)
+    }
+
+    /** راهنمای حرف‌های دبیرهٔ باستانی: هر نشانه با نویسه‌گردانی لاتین و فارسی‌اش. */
+    private fun letterGuide(q: ChoiceQuestion): String? {
+        val script = AncientScript.values().firstOrNull { it.title == key.script } ?: return null
+        val table = try { ScriptConverter.alphabet(script) } catch (e: Exception) { return null }
+        val parts = q.word.units.distinct().mapNotNull { u ->
+            val e = table.firstOrNull { (it.seq ?: String(Character.toChars(it.cp))) == u } ?: return@mapNotNull null
+            "$u = ${e.latin} (${e.persian})"
+        }
+        if (parts.isEmpty()) return null
+        return AppLang.t("راهنمای حروف: ", "Letter guide: ") + parts.joinToString("  ·  ")
+    }
+
+    private fun listenAnswer(q: ChoiceQuestion, buttons: List<android.widget.Button>) {
+        if (answered) return
+        voice.listen(key) { pick -> checkInput(q, pick.text, pick.word?.id, pick.word?.term, buttons) }
+    }
+
+    /** گفتن یا نوشتنِ خودِ واژه: اگر درست بود همان گزینهٔ درست زده می‌شود؛ اگر نه فقط پیام (پاسخ غلط ثبت نمی‌شود). */
+    private fun checkInput(q: ChoiceQuestion, text: String, heardId: String?, heardTerm: String?, buttons: List<android.widget.Button>) {
+        if (answered) return
+        if (WordMatch.matches(q.word, text, heardId, heardTerm)) onAnswer(q.correct, buttons)
+        else Toast.makeText(this, AppLang.t("این همان واژه نبود؛ دوباره امتحان کنید.", "That wasn't the word; try again."), Toast.LENGTH_SHORT).show()
     }
 
     private fun onAnswer(i: Int, buttons: List<android.widget.Button>) {
@@ -216,9 +267,11 @@ class ChoiceGameActivity : AppCompatActivity() {
     private fun finishScreen() {
         body.removeAllViews()
         val total = questions.size * 10
+        val xp = GameStats.recordPractice(this, score / 10, questions.size)
         val card = st.elevatedCard()
         card.addView(st.label(AppLang.t("پایان بازی 🎉", "Game over 🎉"), 18f, bold = true, center = true))
         card.addView(st.label(AppLang.t("امتیاز شما: $score از $total", "Your score: $score of $total"), 15f, center = true), st.lp(8))
+        card.addView(st.label(AppLang.t("+$xp XP (به آمار و روزهای پیاپی شما افزوده شد)", "+$xp XP (added to your stats and streak)"), 12.5f, dim = true, center = true), st.lp(6))
         body.addView(card, st.lp(10))
         body.addView(st.button(AppLang.t("دوباره", "Again")) { start() }, st.lp(12))
         body.addView(st.button(AppLang.t("بازگشت", "Back"), false) { finish() }, st.lp(6))

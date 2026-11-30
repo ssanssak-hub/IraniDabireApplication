@@ -125,6 +125,8 @@ class WordGameActivity : AppCompatActivity() {
         confetti = ConfettiView(this)
         holder.addView(confetti, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // کیبورد داخلی برنامه (پایین صفحه) برای نوشتن واژه در حالت املا یا با دکمهٔ «نوشتن با کیبورد»
+        play.keyboard = com.example.persianfontkeyboard.dictionary.AppKeyboardAttach(this, root, listOf(play.answerBox), suggestions = false)
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.WORD_GAME)
 
@@ -154,7 +156,7 @@ class WordGameActivity : AppCompatActivity() {
             GameScreen.LEVELS -> vm.levels.value.title.ifBlank { AppLang.t("بازی واژگان", "Word game") }
             GameScreen.PLAY -> AppLang.t("بازی واژگان · مرحله ${(vm.play.value?.index ?: 0) + 1}", "Word game · Level ${(vm.play.value?.index ?: 0) + 1}")
         }
-        if (s == GameScreen.PLAY) play.view.scrollTo(0, 0)
+        if (s == GameScreen.PLAY) play.view.scrollTo(0, 0) else play.closeKeyboard()
     }
 
     private fun buzz(kind: Int) {

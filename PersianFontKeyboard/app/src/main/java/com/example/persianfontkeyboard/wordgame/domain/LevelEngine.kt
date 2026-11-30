@@ -175,6 +175,18 @@ class LevelEngine(
     /** راهنمای «دست‌خط» فقط وقتی معنی دارد که واژه دست‌خط داشته باشد و هنوز نشان داده نشده باشد. */
     fun canHandwritingHint(): Boolean = !solved && !handwritingRevealed && word.hasHandwriting
 
+    /**
+     * پاسخ تایپی با کیبورد (املا): تطبیق دقیق با واژه. درست ⇒ مرحله حل می‌شود (بدون پاداش‌کاهی)؛
+     * غلط ⇒ یک پاسخ غلط ثبت می‌شود.
+     */
+    fun submitTyped(units: List<String>): Outcome {
+        if (solved) return Outcome.IGNORED
+        lastAttempt = emptyList()
+        if (GameText.wordKey(units) == word.wordKey) return solveByVoice()
+        wrongAttempts++
+        return Outcome.WRONG
+    }
+
     /** پاسخ با دست‌خط: مثل [solveByVoice]، ولی چون تطبیق شکل تقریبی است پاداش زنجیره ندارد. */
     fun solveByHandwriting(): Outcome {
         val o = solveByVoice()

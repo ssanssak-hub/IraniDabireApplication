@@ -59,6 +59,24 @@ object GameSettings {
     fun voiceAnswer(c: Context): Boolean = p(c).getBoolean("voice_answer", true)
     fun setVoiceAnswer(c: Context, v: Boolean) = p(c).edit().putBoolean("voice_answer", v).apply()
 
+    /** حالت شنیداری: سرنخ مرحله فقط تلفظ است (نوشتهٔ سرنخ پنهان می‌ماند) و حرف‌ها از روی صدا چیده می‌شوند. */
+    fun audioClue(c: Context): Boolean = p(c).getBoolean("audio_clue", false)
+    fun setAudioClue(c: Context, v: Boolean) = p(c).edit().putBoolean("audio_clue", v).apply()
+
+    /**
+     * حالت املا: تلفظ واژه را می‌شنوید و آن را با کیبورد می‌نویسید (کیبورد اختصاصی برنامه برای دبیره‌هایی که دارند،
+     * وگرنه کیبورد گوشی). مهره‌ها پنهان می‌شوند؛ پاسخ تایپی دقیق سنجیده می‌شود و غلطش یک پاسخ غلط حساب می‌شود.
+     */
+    fun dictation(c: Context): Boolean = p(c).getBoolean("dictation", false)
+    fun setDictation(c: Context, v: Boolean) = p(c).edit().putBoolean("dictation", v).apply()
+
+    /** سرنخ شنیداری فعال است (یا چون «حالت شنیداری» روشن است یا چون «حالت املا»). */
+    fun audioClueActive(c: Context): Boolean = audioClue(c) || dictation(c)
+
+    /** برچسب انتخاب‌شده برای بازی؛ خالی = همهٔ واژه‌ها. */
+    fun tagFilter(c: Context): String = p(c).getString("tag_filter", "").orEmpty()
+    fun setTagFilter(c: Context, v: String) = p(c).edit().putString("tag_filter", v).apply()
+
     /** نمایش دکمهٔ «پاسخ با دست‌خط» (کادر نوشتن و تطبیق با دست‌خط‌های موجود). */
     fun handwritingAnswer(c: Context): Boolean = p(c).getBoolean("handwriting_answer", true)
     fun setHandwritingAnswer(c: Context, v: Boolean) = p(c).edit().putBoolean("handwriting_answer", v).apply()

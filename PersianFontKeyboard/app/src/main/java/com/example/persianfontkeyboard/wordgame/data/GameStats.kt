@@ -55,6 +55,30 @@ object GameStats {
         p(c).edit().putString("daily_pick_$playId", "$today|$wordKey").apply()
     }
 
+    /**
+     * ثبت یک دور بازی چندگزینه‌ای: XP (۲ به‌ازای هر پاسخ درست + ۵ برای تمام‌کردن دور) و روزهای پیاپی.
+     * زنجیرهٔ بی‌خطا و تعداد مرحله‌های حل‌شده را تغییر نمی‌دهد. مقدار XP برگردانده می‌شود.
+     */
+    @Synchronized
+    fun recordPractice(c: Context, correct: Int, total: Int, today: Long = DailyChallenge.dayNumber()): Int {
+        if (total <= 0) return 0
+        val sp = p(c)
+        val last = sp.getLong("last_day", -1L)
+        val streak = when {
+            last == today -> maxOf(sp.getInt("streak", 1), 1)
+            last >= 0L && last == today - 1L -> sp.getInt("streak", 0) + 1
+            else -> 1
+        }
+        val gain = correct * 2 + 5
+        sp.edit()
+            .putInt("xp", sp.getInt("xp", 0) + gain)
+            .putInt("streak", streak)
+            .putInt("best_streak", maxOf(sp.getInt("best_streak", 0), streak))
+            .putLong("last_day", today)
+            .apply()
+        return gain
+    }
+
     /** ثبت یک مرحلهٔ حل‌شده و برگرداندن پاداش آن. */
     @Synchronized
     fun recordSolve(

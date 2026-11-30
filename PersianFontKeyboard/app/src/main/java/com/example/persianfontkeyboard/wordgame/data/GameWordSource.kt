@@ -102,6 +102,35 @@ class GameWordSource(private val app: Context) {
         }
     }
 
+    /** فیلتر دیکشنری و برچسبِ انتخاب‌شدهٔ کاربر (خالی = همه) به‌صورت شرط SQL و آرگومان‌هایش. */
+    private fun filter(): Pair<String, List<Any?>> {
+        val sql = StringBuilder()
+        val args = ArrayList<Any?>()
+        val dictId = GameSettings.dictFilter(app)
+        if (dictId.isNotEmpty()) { sql.append(" AND w.dictionaryId = ?"); args.add(dictId) }
+        val tag = GameSettings.tagFilter(app)
+        if (tag.isNotEmpty()) { sql.append(" AND w.tags LIKE ?"); args.add("%\"" + tag + "\"%") }
+        return sql.toString() to args
+    }
+
+    /** همهٔ برچسب‌های واژه‌های دیکشنری (برای انتخاب «فقط واژه‌های این دسته»)، مرتب. */
+    suspend fun tags(): List<String> = withContext(Dispatchers.IO) {
+        val out = java.util.TreeSet<String>()
+        val gson = com.google.gson.Gson()
+        val type = object : com.google.gson.reflect.TypeToken<List<String>>() {}.type
+        dictDb.openHelper.readableDatabase
+            .query("SELECT DISTINCT w.tags $FROM_WORDS WHERE $VISIBLE AND w.tags != '[]' AND w.tags != ''")
+            .use { c ->
+                while (c.moveToNext()) {
+                    val raw = c.getString(0).orEmpty()
+                    try {
+                        gson.fromJson<List<String>>(raw, type)?.forEach { t -> if (t.isNotBlank()) out.add(t.trim()) }
+                    } catch (e: Exception) { /* ردیف ناخوانا */ }
+                }
+            }
+        out.toList()
+    }
+
     // ------------------------------------------------------------------ فهرست زبان/خط
 
     /** خط‌هایی که کاتالوگ برای این زبان اعلام کرده: خط پیش‌فرض + فهرست خط‌ها. */
@@ -129,8 +158,9 @@ class GameWordSource(private val app: Context) {
         // ۱) شمارش واژه‌های دیکشنری به تفکیک (زبان مؤثر، خط مؤثر) از همهٔ دیکشنری‌ها
         val counts = LinkedHashMap<String, LinkedHashMap<String, Int>>()
         val canon = HashMap<String, String>()
+        val (fSql, fArgs) = filter()
         dictDb.openHelper.readableDatabase
-            .query("SELECT $EFF_LANG, $EFF_SCRIPT, COUNT(*) $FROM_WORDS WHERE $VISIBLE GROUP BY 1, 2")
+            .query("SELECT $EFF_LANG, $EFF_SCRIPT, COUNT(*) $FROM_WORDS WHERE $VISIBLE$fSql GROUP BY 1, 2", fArgs.toTypedArray())
             .use { c ->
                 while (c.moveToNext()) {
                     val rawLang = c.getString(0).orEmpty()
@@ -203,9 +233,8 @@ class GameWordSource(private val app: Context) {
         }
         if (variants.isEmpty()) return emptyList()
         val marks = variants.joinToString(",") { "?" }
-        val dictId = GameSettings.dictFilter(app)
-        val dictSql = if (dictId.isNotEmpty()) " AND w.dictionaryId = ?" else ""
-        val args: Array<Any?> = (variants + (if (dictId.isNotEmpty()) listOf(dictId) else emptyList())).map { it as Any? }.toTypedArray()
+        val (dictSql, extra) = filter()
+        val args: Array<Any?> = (variants.map { it as Any? } + extra).toTypedArray()
         val out = ArrayList<Row>()
         db.query(
             "SELECT w.id, w.dictionaryId, w.term, w.farsi, w.english, w.phonetic, $EFF_SCRIPT, IFNULL(d.kind, '') " +
@@ -253,7 +282,7 @@ class GameWordSource(private val app: Context) {
         repo.ensureSeeded()
         LanguageCatalog.init(app)
         val sig = signature()
-        val cacheId = "${key.id}~${GameSettings.levelOrder(app)}~${GameSettings.dictFilter(app)}"
+        val cacheId = "${key.id}~${GameSettings.levelOrder(app)}~${GameSettings.dictFilter(app)}~${GameSettings.tagFilter(app)}"
         val hit = cache[cacheId]
         if (hit != null && hit.first == sig) return@withContext hit.second
 

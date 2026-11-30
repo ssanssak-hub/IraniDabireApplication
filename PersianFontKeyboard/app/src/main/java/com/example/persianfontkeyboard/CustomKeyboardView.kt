@@ -160,6 +160,12 @@ class CustomKeyboardView @JvmOverloads constructor(
     /** بعد از هر کشیدن موفق، فهرست واژه‌های پیشنهادی (بهترین اول) را می‌دهد؛ نوار پیشنهاد از آن استفاده می‌کند. */
     var onGlideAlternatives: ((List<String>) -> Unit)? = null
 
+    /**
+     * خاموش‌کردن تایپ کشیدنی فقط برای همین کیبورد (مثلاً در حالت املای بازی واژگان، چون تایپ کشیدنی
+     * خودش واژه را از دیکشنری می‌نویسد). تنظیم همگانیِ تایپ کشیدنی را عوض نمی‌کند.
+     */
+    var glideTypingAllowed: Boolean = true
+
     private var glideCandidate = false
     private var glideActive = false
     private var glideX = FloatArray(256)
@@ -1213,6 +1219,7 @@ class CustomKeyboardView @JvmOverloads constructor(
 
                 // تایپ کشیدنی: شروع از یک کلید نویسه (نه از حاشیهٔ راست که برای اسکرول کیبورد است)
                 if (pressedKey?.model is KeyModel.Character &&
+                    glideTypingAllowed &&
                     GlideSettings.enabled(context) &&
                     x < width - 24f * resources.displayMetrics.density
                 ) {

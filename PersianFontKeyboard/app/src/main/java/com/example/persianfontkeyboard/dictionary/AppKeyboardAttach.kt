@@ -47,7 +47,12 @@ import com.example.persianfontkeyboard.AppLang
 class AppKeyboardAttach(
     private val act: AppCompatActivity,
     host: LinearLayout,
-    private val inputs: List<EditText>
+    private val inputs: List<EditText>,
+    /**
+     * false = کیبورد «بدون کمک»: نه نوار پیشنهاد واژه و نه تایپ کشیدنی (هر دو خودِ واژه را از دیکشنری می‌دهند).
+     * بازی واژگان در حالت املا این را false می‌دهد؛ صفحه‌های دیگر پیش‌فرض را نگه می‌دارند.
+     */
+    suggestions: Boolean = true
 ) : com.example.persianfontkeyboard.physical.AppKeyboardHider {
     private var hiddenByPhysicalKeyboard = false
     private var target: EditText = inputs.first()
@@ -114,7 +119,7 @@ class AppKeyboardAttach(
         }
         host.addView(panel, LinearLayout.LayoutParams(-1, -2))
         // نوار پیشنهاد واژه (با معنی) بالای کیبورد
-        KeyboardSuggest.attach(act, keyboard) { target }
+        if (suggestions) KeyboardSuggest.attach(act, keyboard) { target } else keyboard.glideTypingAllowed = false
 
         toggle.apply {
             text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
@@ -211,6 +216,25 @@ class AppKeyboardAttach(
         val t = preferredScript ?: return
         val name = keyboardNameFor(t) ?: return
         keyboard.selectScriptByName(name)
+    }
+
+    /** آیا برای این دبیره (عنوان، مثلاً «اوستایی») گروه کیبوردی در کیبورد اپ هست؟ (پس از بارگیری فونت) */
+    fun hasKeyboardFor(title: String?): Boolean = !title.isNullOrBlank() && keyboardNameFor(title) != null
+
+    /** هر دو کیبورد (اپ و گوشی) بسته می‌شوند؛ برای صفحه‌هایی که کادر متن را موقتی نشان می‌دهند. */
+    fun closeAll() {
+        act.runOnUiThread {
+            closeEmoji()
+            if (visible) {
+                visible = false
+                panel.visibility = View.GONE
+                toggle.text = AppLang.t("استفاده از کیبورد اپلیکیشن", "Use the app keyboard")
+                updateSelector()
+            }
+            for (e in inputs) e.showSoftInputOnFocus = true
+            val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(target.windowToken, 0)
+        }
     }
 
     /** دکمهٔ جابه‌جایی کیبورد؛ خودتان در فرم جایش بدهید. */

@@ -190,6 +190,17 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
             minHeight = st.dp(44)
         }
         card.addView(onlySwitch, st.lp(6))
+        // انتخاب دیکشنری و برچسب (مثلاً «فقط واژه‌های ایزدان») همین‌جا؛ شمارش‌ها بر پایهٔ همین انتخاب است
+        val dictOn = GameSettings.dictFilter(st.ctx).isNotEmpty()
+        val tagOn = GameSettings.tagFilter(st.ctx)
+        (st.ctx as? AppCompatActivity)?.let { a ->
+            card.addView(st.button(AppLang.t("📚 دیکشنری: ", "📚 Dictionary: ") + (if (dictOn) AppLang.t("انتخاب‌شده", "selected") else AppLang.t("همه", "all")), filled = false) {
+                GameFilters.pickDictionary(a) { vm.reloadAfterSettings() }
+            }, st.lp(6))
+            card.addView(st.button(AppLang.t("🏷 برچسب: ", "🏷 Tag: ") + (if (tagOn.isEmpty()) AppLang.t("همه", "all") else tagOn), filled = false) {
+                GameFilters.pickTag(a) { vm.reloadAfterSettings() }
+            }, st.lp(4))
+        }
 
         fun updateInfo() {
             val lang = cat.language(selLang ?: return) ?: return
@@ -311,6 +322,19 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = st.dp(4) }
         )
         col.addView(modes, st.lp(10))
+        if (s.weeklyIndices.isNotEmpty()) {
+            val weeklySub = AppLang.t(
+                "${s.weeklyDone}/${s.weeklyIndices.size} واژه · ${s.weeklyScore} امتیاز این هفته",
+                "${s.weeklyDone}/${s.weeklyIndices.size} words · ${s.weeklyScore} points this week"
+            )
+            col.addView(modeCard(st, "🏆", GameMode.WEEKLY.titleFa, weeklySub, st.gold, true) { vm.startWeekly() }, st.lp(8))
+            col.addView(st.button(AppLang.t("📊 رتبهٔ هفتگی", "📊 Weekly ranking"), filled = false) {
+                (st.ctx as? AppCompatActivity)?.let { a -> WeeklyBoardDialog.show(a) }
+            }, st.lp(6))
+        }
+        col.addView(st.button(AppLang.t("📈 پیشرفت یادگیری", "📈 Learning progress"), filled = false) {
+            (st.ctx as? AppCompatActivity)?.let { GameProgressDialog.show(it) }
+        }, st.lp(8))
         col.addView(st.button(AppLang.t("🎲 بازی‌های دیگر (معنی، شنیداری، خواندن دبیره)", "🎲 More games (meaning, listening, reading the script)"), filled = false) {
             s.key?.let { ChoiceGameActivity.pick(st.ctx, it) }
         }, st.lp(8))
@@ -417,6 +441,24 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
     private lateinit var bSpeak: Button
     private lateinit var bMic: Button
     private lateinit var bPen: Button
+
+    // نوشتن واژه با کیبورد (املا): کیبورد اختصاصی برنامه برای دبیره‌هایی که دارند، وگرنه کیبورد گوشی
+    val answerBox = android.widget.EditText(st.ctx).apply {
+        setSingleLine(true)
+        textSize = 22f
+        gravity = Gravity.CENTER
+        setTextColor(st.text)
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
+    private val typeCard = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    private lateinit var typeNote: TextView
+    private lateinit var bType: Button
+    private var typeToggled = false
+    private var typeShownFor: String? = null
+
+    /** کیبورد داخلی برنامه؛ Activity آن را به [answerBox] وصل می‌کند. */
+    var keyboard: com.example.persianfontkeyboard.dictionary.AppKeyboardAttach? = null
     private lateinit var bHand: Button
 
     private lateinit var bBack: Button
@@ -445,7 +487,9 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         col.addView(top)
         col.addView(clueCard, st.lp(8))
         bSpeak = st.button(AppLang.t("🔊 شنیدن سرنخ", "🔊 Hear the clue"), false) {
-            last?.let { voice.speakClue(it.word, it.clue.primaryIsPhonetic) }
+            last?.let {
+                if (GameSettings.audioClueActive(st.ctx)) voice.pronounce(it.word) else voice.speakClue(it.word, it.clue.primaryIsPhonetic)
+            }
         }
         bMic = st.button(AppLang.t("🎤 پاسخ با صدا", "🎤 Answer by voice"), false) {
             val key = vm.currentKey()
@@ -470,6 +514,20 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         voiceRow.addView(bMic, st.lp(0, 1f))
         voiceRow.addView(bPen, st.lp(0, 1f))
         col.addView(voiceRow, st.lp(6))
+        bType = st.button(AppLang.t("⌨ نوشتن با کیبورد", "⌨ Type with the keyboard"), false) {
+            typeToggled = !typeToggled
+            last?.let { render(it) }
+        }
+        col.addView(bType, st.lp(4))
+        typeNote = st.label("", 11.5f, dim = true, center = true)
+        typeCard.addView(typeNote)
+        typeCard.addView(answerBox, st.lp(6))
+        val typeRow = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        typeRow.addView(st.button(AppLang.t("✓ بررسی", "✓ Check")) { submitTyped() }, st.lp(0, 1f))
+        typeRow.addView(st.button(AppLang.t("📖 سرنخ دوم", "📖 Second clue"), false) { vm.hint(HintType.SHOW_CLUE) }, st.lp(0, 1f))
+        typeCard.addView(typeRow, st.lp(6))
+        answerBox.setOnEditorActionListener { _, _, _ -> submitTyped(); true }
+        col.addView(typeCard, st.lp(8))
         col.addView(hwHolder, st.lp(6))
         col.addView(slots, st.lp(12))
         col.addView(preview, st.lp(6))
@@ -534,7 +592,11 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         chips.removeAllViews()
         chips.addView(st.chip(AppLang.t("مرحلهٔ ${s.index + 1}/${s.total}", "Level ${s.index + 1}/${s.total}"), st.withAlpha(st.accent, 60), st.text), chipMargin())
         if (s.mode != GameMode.CLASSIC) {
-            val t = if (s.mode == GameMode.REVIEW) "🧠 ${s.queuePos + 1}/${s.queueSize}" else AppLang.t("🎯 روزانه", "🎯 Daily")
+            val t = when (s.mode) {
+                GameMode.REVIEW -> "🧠 ${s.queuePos + 1}/${s.queueSize}"
+                GameMode.WEEKLY -> "🏆 ${s.queuePos + 1}/${s.queueSize}"
+                else -> AppLang.t("🎯 روزانه", "🎯 Daily")
+            }
             chips.addView(st.chip(t, st.withAlpha(st.orange, 70), st.text), chipMargin())
         }
         if (s.combo > 0) chips.addView(st.chip("🔥 ×${s.combo}", st.withAlpha(st.gold, 80), st.text), chipMargin())
@@ -549,8 +611,13 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
 
         // سرنخ‌ها
         clueCard.removeAllViews()
-        clueCard.addView(st.label(if (s.clue.primaryIsPhonetic) AppLang.t("آوانگاری را به دبیره بنویسید", "Write the transcription in the script") else AppLang.t("واژه‌ای با این معنی را بسازید", "Build a word with this meaning"), 11.5f, dim = true, center = true))
-        clueCard.addView(st.label(s.clue.primary, 21f, bold = true, center = true), st.lp(4))
+        val dictation = GameSettings.dictation(st.ctx) && !s.solved
+        val audioMode = GameSettings.audioClueActive(st.ctx) && !s.solved
+        if (audioMode && !s.clueRevealed) {
+            clueCard.addView(st.label(AppLang.t("🎧 به تلفظ گوش دهید و حرف‌ها را بچینید", "🎧 Listen to the pronunciation and arrange the letters"), 12.5f, dim = true, center = true))
+            clueCard.addView(st.button(AppLang.t("🔊 شنیدن تلفظ", "🔊 Hear the word")) { voice.pronounce(s.word) }, st.lp(6))
+        } else clueCard.addView(st.label(if (s.clue.primaryIsPhonetic) AppLang.t("آوانگاری را به دبیره بنویسید", "Write the transcription in the script") else AppLang.t("واژه‌ای با این معنی را بسازید", "Build a word with this meaning"), 11.5f, dim = true, center = true))
+        if (!(audioMode && !s.clueRevealed)) clueCard.addView(st.label(s.clue.primary, 21f, bold = true, center = true), st.lp(4))
         if (s.clueRevealed && s.clue.hasSecondary) {
             clueCard.addView(st.label((if (s.clue.secondaryIsPhonetic) AppLang.t("آوانگاری: ", "Transcription: ") else AppLang.t("معنی: ", "Meaning: ")) + s.clue.secondary, 13f, center = true), st.lp(6))
         }
@@ -563,7 +630,10 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         val byId = s.tiles.associateBy { it.id }
         val boxSp = if (n > 9) 17f else 22f
         val sameWord = prevWordKey == s.word.wordKey && prevRun == s.runId
-        if (!sameWord) voice.stop()   // با رفتن به مرحلهٔ دیگر، صدای مرحلهٔ قبل قطع می‌شود
+        if (!sameWord) {
+            voice.stop()   // با رفتن به مرحلهٔ دیگر، صدای مرحلهٔ قبل قطع می‌شود
+            if (audioMode) voice.pronounce(s.word)   // حالت شنیداری: تلفظ مرحله خودکار پخش می‌شود
+        }
         for (i in 0 until n) {
             val tile = s.chosen.getOrNull(i)?.let { byId[it] }
             val tv = TextView(st.ctx).apply {
@@ -628,6 +698,26 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
                 hwHolder.visibility = View.GONE
             }
         }
+        // حالت املا: مهره‌ها و دکمه‌هایشان پنهان؛ فقط سرنخ شنیداری و کادر نوشتن می‌ماند
+        if (dictation) {
+            slots.visibility = View.GONE
+            preview.visibility = View.GONE
+            board.visibility = View.GONE
+            controls.visibility = View.GONE
+        } else {
+            slots.visibility = View.VISIBLE
+            board.visibility = View.VISIBLE
+        }
+        val typing = !s.solved && (dictation || typeToggled)
+        bType.visibility = if (s.solved || dictation) View.GONE else View.VISIBLE
+        typeCard.visibility = if (typing) View.VISIBLE else View.GONE
+        answerBox.typeface = tf
+        answerBox.textDirection = if (s.rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+        val typeKey = if (typing) "${s.word.wordKey}#${s.runId}" else null
+        if (typeKey != typeShownFor) {
+            typeShownFor = typeKey
+            if (typeKey != null) openTyping() else keyboard?.closeAll()
+        }
         bBack.isEnabled = s.chosen.size > s.locked
         bHigh.isEnabled = s.canPlaceHint
         bReveal.isEnabled = s.canPlaceHint
@@ -644,6 +734,34 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         if (r.combo > 1) sb.append(AppLang.t("  ·  🔥 زنجیره ${r.combo}", "  ·  🔥 streak ${r.combo}"))
         if (r.streakDays > 1) sb.append(AppLang.t("  ·  📅 ${r.streakDays} روز پیاپی", "  ·  📅 ${r.streakDays} days in a row"))
         return sb.toString()
+    }
+
+    private fun submitTyped() {
+        val t = answerBox.text.toString()
+        if (t.isBlank()) return
+        answerBox.setText("")
+        vm.submitTyped(t)
+    }
+
+    /** کیبوردِ نوشتن: اگر کیبورد اپ برای خط این بازی گروهی دارد همان باز می‌شود، وگرنه کیبورد گوشی. */
+    private fun openTyping() {
+        val title = vm.currentKey()?.script
+        val kb = keyboard
+        answerBox.setText("")
+        if (kb != null && kb.hasKeyboardFor(title)) {
+            kb.preferScript(title)
+            typeNote.text = AppLang.t("با کیبورد اختصاصی برنامه برای این خط بنویسید.", "Write with the app's own keyboard for this script.")
+            kb.useAppKeyboard()
+        } else {
+            typeNote.text = AppLang.t("برای این خط کیبورد اختصاصیِ برنامه نیست؛ با کیبورد گوشی بنویسید.", "The app has no dedicated keyboard for this script; write with the phone keyboard.")
+            if (kb != null) kb.usePhoneKeyboard() else answerBox.requestFocus()
+        }
+    }
+
+    /** هنگام رفتن به صفحهٔ دیگر کیبورد بسته می‌شود. */
+    fun closeKeyboard() {
+        typeShownFor = null
+        keyboard?.closeAll()
     }
 
     /** متن چالش دوستانه: سرنخ و شمار حرف‌ها را می‌دهد ولی خودِ واژه را لو نمی‌دهد. */
@@ -760,11 +878,12 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         }
 
         if (r.nextIndex != null) {
-            val t = if (r.mode == GameMode.REVIEW) AppLang.t("واژهٔ بعدیِ مرور ‹", "Next review word ‹") else AppLang.t("مرحلهٔ بعد ‹", "Next level ‹")
+            val t = if (r.mode == GameMode.REVIEW || r.mode == GameMode.WEEKLY) AppLang.t("واژهٔ بعدی ‹", "Next word ‹") else AppLang.t("مرحلهٔ بعد ‹", "Next level ‹")
             resultCard.addView(st.button(t) { vm.nextLevel() }, st.lp(10))
         } else {
             val done = when (r.mode) {
                 GameMode.REVIEW -> AppLang.t("مرور این نوبت تمام شد 👏", "This review round is finished 👏")
+                GameMode.WEEKLY -> AppLang.t("مسابقهٔ این هفته تمام شد 🏆 امتیازتان در «رتبهٔ هفتگی» ثبت شد", "This week's contest is finished 🏆 your score is in the weekly ranking")
                 GameMode.DAILY -> AppLang.t("چالش روزانه تمام شد؛ فردا واژهٔ تازه‌ای می‌آید 🎯", "The daily challenge is finished; a new word comes tomorrow 🎯")
                 GameMode.CLASSIC -> AppLang.t("همهٔ مرحله‌های این بازی را گذراندید 🏆", "You've finished all the levels of this game 🏆")
             }

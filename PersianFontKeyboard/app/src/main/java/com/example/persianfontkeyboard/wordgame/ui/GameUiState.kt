@@ -46,7 +46,11 @@ data class LevelsState(
     val dailyDone: Boolean = false,
     /** تعداد واژه‌های سخت برای «مرور» (۰ = چیزی برای مرور نیست). */
     val weakCount: Int = 0,
-    val stats: PlayerStats? = null
+    val stats: PlayerStats? = null,
+    /** مسابقهٔ هفتگی: شمارهٔ مرحله‌های این هفته، چندتا انجام شده و مجموع امتیازشان. */
+    val weeklyIndices: List<Int> = emptyList(),
+    val weeklyDone: Int = 0,
+    val weeklyScore: Int = 0
 )
 
 /** سرنخ‌های واژه: اصلی همیشه دیده می‌شود، دومی فقط با راهنما. */

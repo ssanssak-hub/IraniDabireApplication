@@ -6,12 +6,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.persianfontkeyboard.dictionary.DictionaryDatabase
 import com.example.persianfontkeyboard.dictionary.LanguageCatalog
-import com.example.persianfontkeyboard.dictionary.TextNormalizer
 import com.example.persianfontkeyboard.handwriting.HandwritingSettings
 import com.example.persianfontkeyboard.wordgame.data.GameLeaderboard
 import com.example.persianfontkeyboard.wordgame.data.GameRepository
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
 import com.example.persianfontkeyboard.wordgame.data.GameSrs
+import com.example.persianfontkeyboard.wordgame.data.GameWeekly
+import com.example.persianfontkeyboard.wordgame.data.WeeklyBoard
+import com.example.persianfontkeyboard.wordgame.domain.WeeklyChallenge
 import com.example.persianfontkeyboard.wordgame.data.GameStats
 import com.example.persianfontkeyboard.wordgame.data.LevelProgressEntity
 import com.example.persianfontkeyboard.wordgame.data.WordMarkSettings
@@ -268,6 +270,9 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             if (dailyIdx >= 0) GameStats.setDailyPick(ctx, key.id, today, set.words[dailyIdx].wordKey)
         }
         val weak = reviewQueue(set, today)
+        val weekId = WeeklyChallenge.weekId(today)
+        val weekly = WeeklyChallenge.pickIndices(WeeklyChallenge.weekNumber(today), key.id, set.words.size, unlocked)
+        val weeklyDoneKeys = GameWeekly.doneKeys(ctx, key.id, weekId)
         val pack = when {
             initialPack >= 0 -> initialPack.coerceIn(0, set.packCount - 1)
             initialPack == -2 -> _levels.value.pack.coerceIn(0, set.packCount - 1)
@@ -284,7 +289,10 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             dailyIndex = dailyIdx,
             dailyDone = GameStats.dailyDone(ctx, key.id, today),
             weakCount = weak.size,
-            stats = GameStats.read(ctx, today)
+            stats = GameStats.read(ctx, today),
+            weeklyIndices = weekly,
+            weeklyDone = weekly.count { set.words[it].wordKey in weeklyDoneKeys },
+            weeklyScore = GameWeekly.total(ctx, key.id, weekId)
         )
     }
 
@@ -339,6 +347,19 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         queue = emptyList()
         queuePos = 0
         beginLevel(idx)
+    }
+
+    /** مسابقهٔ هفتگی: همان ۷ واژهٔ ثابتِ این هفته؛ امتیاز هر واژه (بهترین) جمع می‌شود. */
+    fun startWeekly() {
+        val set = levelSet ?: return
+        val q = _levels.value.weeklyIndices
+        if (q.isEmpty()) return
+        val done = GameWeekly.doneKeys(ctx, set.key.id, WeeklyChallenge.weekId(DailyChallenge.dayNumber()))
+        val first = q.indexOfFirst { set.words[it].wordKey !in done }.let { if (it < 0) 0 else it }
+        mode = GameMode.WEEKLY
+        queue = q
+        queuePos = first
+        beginLevel(q[first])
     }
 
     /** مرور واژه‌های سخت: چند واژه‌ای که بیشتر غلط شده یا راهنما خواسته‌اند. */
@@ -405,7 +426,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun nextLevel() {
         val next = lastResult?.nextIndex ?: return
-        if (mode == GameMode.REVIEW) queuePos++
+        if (mode == GameMode.REVIEW || mode == GameMode.WEEKLY) queuePos++
         beginLevel(next)
     }
 
@@ -486,7 +507,16 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val next: Int? = when (mode) {
             GameMode.CLASSIC -> if (index + 1 < set.words.size) index + 1 else null
             GameMode.DAILY -> null
-            GameMode.REVIEW -> queue.getOrNull(queuePos + 1)
+            GameMode.REVIEW, GameMode.WEEKLY -> queue.getOrNull(queuePos + 1)
+        }
+        if (mode == GameMode.WEEKLY) {
+            val day = DailyChallenge.dayNumber()
+            val weekId = WeeklyChallenge.weekId(day)
+            GameWeekly.record(ctx, set.key.id, weekId, word.wordKey, breakdown.total)
+            val total = GameWeekly.total(ctx, set.key.id, weekId)
+            val solvedN = GameWeekly.doneKeys(ctx, set.key.id, weekId).size
+            val langName = titleFor(set.key)
+            viewModelScope.launch { WeeklyBoard.publish(ctx, weekId, langName, total, solvedN) }
         }
         // تیک «درست» فقط وقتی که بدون پاسخ غلط و بدون گذاشتنِ حرف توسط راهنما حل شده باشد
         if (wrong == 0 && hints.reveal == 0) {
@@ -542,18 +572,8 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ پاسخ با صدا
 
-    private fun loose(s: String): String = TextNormalizer.normalize(s).replace(Regex("[\\s\\-]+"), "")
-
-    /** آیا آنچه تشخیص گفتار شنیده همین واژهٔ مرحله است؟ (شناسهٔ واژه، نگارش خودِ واژه یا آوانگاری) */
-    private fun matchesVoice(word: GameWord, text: String, heardId: String?, heardTerm: String?): Boolean {
-        if (heardId != null && heardId == word.id) return true
-        if (!heardTerm.isNullOrBlank() && GameText.wordKey(heardTerm) == word.wordKey) return true
-        val t = text.trim()
-        if (t.isEmpty()) return false
-        if (GameText.wordKey(t) == word.wordKey) return true
-        val ph = loose(word.phonetic)
-        return ph.isNotEmpty() && loose(t) == ph
-    }
+    private fun matchesVoice(word: GameWord, text: String, heardId: String?, heardTerm: String?): Boolean =
+        com.example.persianfontkeyboard.wordgame.domain.WordMatch.matches(word, text, heardId, heardTerm)
 
     /**
      * پاسخ با صدا: اگر آنچه «موتور صدا به متن» شنیده همین واژه بود، مرحله بدون جریمه حل می‌شود.
@@ -569,6 +589,21 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
         val outcome = e.solveByVoice()
         publishPlay()
         if (outcome == Outcome.SOLVED) onSolved()
+    }
+
+    /** پاسخ تایپی (حالت املا یا دکمهٔ ⌨): درست حل می‌شود و غلط یک پاسخ غلط ثبت می‌کند. */
+    fun submitTyped(text: String) {
+        val e = engine ?: return
+        if (e.solved) return
+        val t = text.trim()
+        if (t.isEmpty()) return
+        val outcome = e.submitTyped(GameText.split(t))
+        publishPlay()
+        when (outcome) {
+            Outcome.WRONG -> onWrong()
+            Outcome.SOLVED -> onSolved()
+            else -> Unit
+        }
     }
 
     /**
@@ -607,7 +642,7 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             solved = e.solved,
             result = lastResult,
             canPlaceHint = e.canPlaceHint(),
-            canClueHint = e.canClueHint() && clueFor(word).hasSecondary,
+            canClueHint = e.canClueHint() && (clueFor(word).hasSecondary || GameSettings.audioClueActive(ctx)),
             hasHandwriting = handwritingVisible(word),
             handwritingRevealed = e.handwritingRevealed,
             canHandwritingHint = e.canHandwritingHint() && handwritingVisible(word),
@@ -616,8 +651,8 @@ class WordGameViewModel(app: Application) : AndroidViewModel(app) {
             mode = mode,
             combo = GameStats.combo(ctx),
             canExtras = e.canRemoveExtras(),
-            queuePos = if (mode == GameMode.REVIEW) queuePos else 0,
-            queueSize = if (mode == GameMode.REVIEW) queue.size else 0,
+            queuePos = if (mode == GameMode.REVIEW || mode == GameMode.WEEKLY) queuePos else 0,
+            queueSize = if (mode == GameMode.REVIEW || mode == GameMode.WEEKLY) queue.size else 0,
             runId = runId
         )
     }

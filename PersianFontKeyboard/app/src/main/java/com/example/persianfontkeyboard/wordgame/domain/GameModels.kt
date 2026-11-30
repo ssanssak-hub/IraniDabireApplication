@@ -41,7 +41,8 @@ enum class Difficulty {
 enum class GameMode(val titleFa: String) {
     CLASSIC(AppLang.t("مرحله‌ای", "Levels")),
     DAILY(AppLang.t("چالش روزانه", "Daily challenge")),
-    REVIEW(AppLang.t("مرور واژه‌های سخت", "Hard words review"))
+    REVIEW(AppLang.t("مرور واژه‌های سخت", "Hard words review")),
+    WEEKLY(AppLang.t("مسابقهٔ هفتگی", "Weekly contest"))
 }
 
 /** یک واژهٔ آمادهٔ بازی (هر واژه = یک مرحله). */
