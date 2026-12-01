@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "file_id": "be5fb9d3-123d-5209-88d0-370f67cc1b7e",
-  "revision_id": "bddcb029-07f0-4d15-b087-c09646033e55",
-  "version": 5,
-  "content_hash": "6a370807809b3ac46a85b583239fd5a4c1d27ea677fa5cca029f9445f36b7e0b",
-  "updated": "2026-11-19",
-  "notes": "v5: new guide message for “Stylus system” (and handwriting input in the Dictionary). v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
+  "revision_id": "48cacae9-d1b0-4834-81b1-acea1d573151",
+  "version": 6,
+  "content_hash": "21cca12dec2478fca282a97c87112f074b808b904af7cd71bbc13dadbb569b8f",
+  "updated": "2026-12-01",
+  "notes": "v6: new guide messages for “App icon”, “Font studio”, “Physical keyboard & mouse” and “Version change control”. v5: new guide message for “Stylus system” (and handwriting input in the Dictionary). v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
   "tours": [
     {
       "item": "nav_language",
@@ -31,6 +31,11 @@
       "item": "nav_main_menu_settings",
       "icon": "🎛️",
       "text": "Personalizes the look of the main menu: fixed or animated menu, font, color, effects, shadow, box and motion. Under “Where to apply” you can use the same look in other parts of the app too."
+    },
+    {
+      "item": "nav_app_icon",
+      "icon": "🖼️",
+      "text": "Changes the app icon on your phone’s home screen: browse the ready-made icons, pick one and apply it. After the change, your launcher may take a moment to show the new icon."
     },
     {
       "item": "nav_speaking_app",
@@ -63,6 +68,11 @@
       "text": "Printing system: 1D printing (barcode/label), 2D (PDF, photo, text, QR, test page), 3D (STL), and laser cutting with advanced settings and changeable defaults. It has professional default settings, saves automatically, and supports presets and reset."
     },
     {
+      "item": "nav_font_studio",
+      "icon": "✒️",
+      "text": "Font creation & editing studio: create and edit your own personal or commercial fonts. This part is optional and its package is downloaded separately; until it is downloaded, only a download message is shown."
+    },
+    {
       "item": "nav_print_system",
       "icon": "🖨️",
       "text": "Printing system: 1D printing (barcode/label), 2D (PDF, photo, text, QR, test page) and 3D (STL). It has professional default settings, saves automatically, and supports presets and reset."
@@ -71,6 +81,11 @@
       "item": "nav_stylus_system",
       "icon": "🖋️",
       "text": "Stylus system: write and draw with a stylus (S-Pen) that reacts to pressure, tilt and speed. Seven pen types (pencil and brush have a grain texture); the pen's eraser end and side button can erase, undo, pick a color or pan; hover cursor, palm rejection and a finger mode. Pixel or whole-stroke eraser, four layers, multiple pages with PDF export and pen presets are included. Hold the pen at the end of a stroke to snap it to a straight line, circle or rectangle. It turns Persian, English and Arabic handwriting into text and drops it into the main editor (the language model downloads the first time). Send your drawing to Free Design or Write on Image, make stickers, and annotate photos or screenshots. In settings you can calibrate your own pen's pressure. No stylus? You can draw with your finger too. The same handwriting recognition also works in the Dictionary with the “✍” button."
+    },
+    {
+      "item": "nav_physical_input",
+      "icon": "⌨️",
+      "text": "Physical keyboard and mouse support (Bluetooth, wireless/Wi-Fi or USB OTG): when a physical keyboard is connected, the app keyboard hides automatically and you type with the real keyboard and mouse. It also works in the Inscriptions Hall (VR)."
     },
     {
       "item": "nav_emoji_system",
@@ -261,6 +276,11 @@
       "item": "nav_changelog",
       "icon": "📝",
       "text": "The list of changes for each version. A red dot next to the title means you haven't seen the current version's changes yet."
+    },
+    {
+      "item": "nav_changelog_history",
+      "icon": "📜",
+      "text": "“Version change control”: shows the changes of the app’s previous versions, version by version, in the same look as “Version changes”. The list ships with the app, so it works offline too."
     },
     {
       "item": "nav_glide_typing",
