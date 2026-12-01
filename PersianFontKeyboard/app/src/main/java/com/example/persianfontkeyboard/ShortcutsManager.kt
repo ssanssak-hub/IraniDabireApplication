@@ -719,8 +719,25 @@ class EditHistory(private val edit: EditText) {
                 last = now
                 lastKind = kind
                 lastPushTime = t
+                trimMemory()
             }
         })
+    }
+
+    /**
+     * هر مرحله نسخهٔ کامل متن است؛ برای متن‌های بلند، قدیمی‌ترین مراحل حذف می‌شوند
+     * تا مجموع حافظهٔ تاریخچه از MAX_TOTAL_CHARS بیشتر نشود (جلوگیری از OutOfMemory).
+     */
+    private fun trimMemory() {
+        var total = 0L
+        for (x in undoStack) total += x.length
+        for (x in redoStack) total += x.length
+        while (total > MAX_TOTAL_CHARS && undoStack.isNotEmpty()) {
+            total -= undoStack.removeFirst().length
+        }
+        while (total > MAX_TOTAL_CHARS && redoStack.isNotEmpty()) {
+            total -= redoStack.removeFirst().length
+        }
     }
 
     /** پس از فاصله یا سطر جدید، مرحلهٔ تازه‌ای شروع می‌شود تا واگردانی کلمه‌به‌کلمه باشد. */
@@ -752,6 +769,7 @@ class EditHistory(private val edit: EditText) {
         val t = target ?: return false
         redoStack.addLast(current)
         restore(t)
+        trimMemory()
         return true
     }
 
@@ -768,6 +786,7 @@ class EditHistory(private val edit: EditText) {
         val t = target ?: return false
         undoStack.addLast(current)
         restore(t)
+        trimMemory()
         return true
     }
 
@@ -799,5 +818,7 @@ class EditHistory(private val edit: EditText) {
     private companion object {
         const val MAX_STEPS = 200
         const val MERGE_MS = 900L
+        /** سقف مجموع نویسه‌های نگه‌داشته‌شده در تاریخچه (حدود ۱۶ مگابایت). */
+        const val MAX_TOTAL_CHARS = 8_000_000L
     }
 }

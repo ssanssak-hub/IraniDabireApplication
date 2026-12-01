@@ -38,6 +38,11 @@ import kotlin.math.min
 
 class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physical.AppKeyboardHider {
 
+    private companion object {
+        /** بیشینهٔ طول متنی که در Bundle وضعیت صفحه گذاشته می‌شود؛ بیشتر از آن فقط در پیش‌نویس. */
+        const val MAX_STATE_TEXT_CHARS = 100_000
+    }
+
     private lateinit var editText: EditText
     private lateinit var textScrollView: ScrollView
     private lateinit var customKeyboard: CustomKeyboardView
@@ -2505,10 +2510,16 @@ R.id.nav_backup ->
         outState: Bundle
     ) {
 
-        outState.putString(
-            "editor_text",
-            editText.text.toString()
-        )
+        // متن بلند در Bundle جا نمی‌شود (سقف حدود ۱ مگابایت → TransactionTooLargeException).
+        // در آن حالت متن همین حالا در پیش‌نویس ذخیره می‌شود و onCreate از آن بازیابی می‌کند.
+        if (editText.length() <= MAX_STATE_TEXT_CHARS) {
+            outState.putString(
+                "editor_text",
+                editText.text.toString()
+            )
+        } else {
+            saveDraftNow()
+        }
 
         outState.putInt(
             "selection_start",
@@ -2556,6 +2567,17 @@ R.id.nav_backup ->
         } catch (e: Exception) {
             Toast.makeText(this, AppLang.t("ساخت پشتیبان ناموفق بود: ${e.message}", "Creating the backup failed: ${e.message}"), Toast.LENGTH_LONG).show()
         }
+    }
+
+    override fun onStop() {
+        // ذخیرهٔ پیش‌نویس پیش از رفتن به پس‌زمینه/بسته‌شدن؛ ذخیرهٔ ۴۰۰ms‌ایِ در انتظار ممکن است هرگز اجرا نشود
+        if (::editText.isInitialized) {
+            draftSaveHandler.removeCallbacks(draftSaveRunnable)
+            draftPrefs.edit()
+                .putString("draft_text", editText.text.toString())
+                .apply()
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {
