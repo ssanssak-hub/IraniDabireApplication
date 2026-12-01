@@ -26,7 +26,7 @@
 <!-- پیشوند باید با حروف کوچک باشد و بلافاصله بعدش «:» بیاید. -->
 <!--  -->
 <!-- ────────────────────────── از اینجا به پایین را پر کنید ────────────────────────── -->
-### تغییرات در نسخه جدید اپلیکیشن 
+### تغییرات در نسخه 2.3.45 اپلیکیشن 
 ### ✨ ویژگی‌های جدید
 - 📊 افزوده شدن ورود و خروجی فایل Excel (XLSX) و Word (DOCX) در فرهنگ واژگان؛ هم در «دیکشنری‌های من» و هم در «ذخیره / دریافت از حافظه» و اشتراک‌گذاری
 - 🗂️ افزوده شدن منوی «ذخیره / دریافت از حافظه» با دو انتخاب ورود فایل و خروجی گرفتن از هر دیکشنری (JSON، SQLite، Excel، Word، CSV، PDF)
@@ -70,6 +70,7 @@
 - 💾 تنظیمات «سامانه قلم نوری» در پشتیبان‌گیری و بازیابی هم ذخیره می‌شود و پیام راهنمای آن به تور آموزشی اولیه (فارسی و English) افزوده شد 
 
 ## 🇬🇧 English
+- Changes in 2.3.45 version
 ### ✨ New features
 - ✨ Added downloading, creating, and sending animated emoji in the public forum, comments, and the app’s main editor, as well as sending to other apps
 - 🎙️ Added the “Speech to text” and “Speech engine” icons to the top of the main screen, the app keyboard and the script converter 
