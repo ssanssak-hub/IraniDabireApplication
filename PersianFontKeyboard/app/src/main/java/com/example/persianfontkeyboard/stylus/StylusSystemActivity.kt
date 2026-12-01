@@ -1387,9 +1387,9 @@ class StylusSystemActivity : AppCompatActivity() {
         MainMenuApply.show(progress, MenuTarget.STYLUS_SYSTEM)
 
         fun fail(msg: String) {
+            rec.close()
             if (isFinishing || isDestroyed) return
             progress.dismiss()
-            rec.close()
             // تشخیص متن نشد؛ هنوز می‌شود دست‌خط را با دست‌خط‌های ذخیره‌شده تطبیق داد
             matchedTerms(emptyList()) { terms ->
                 if (terms.isNotEmpty()) showRecognized(terms)
@@ -1418,15 +1418,17 @@ class StylusSystemActivity : AppCompatActivity() {
                     rec.recognize(
                         strokes, StylusCanvasView.PAGE_W, StylusCanvasView.PAGE_H,
                         onResult = { list ->
+                            rec.close()
                             if (!isFinishing && !isDestroyed) {
                                 progress.dismiss()
-                                rec.close()
                                 // پیشنهادهای تطبیق دست‌خط (دست‌خط‌های سریع + دیکشنری‌ها) کنار متن تشخیص‌داده‌شده
                                 matchedTerms(list) { extra -> showRecognized(list + extra) }
                             }
                         },
                         onError = { fail(it) }
                     )
+                } else {
+                    rec.close()
                 }
             },
             onError = { fail(it) }

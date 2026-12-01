@@ -47,19 +47,28 @@ class StylusRecognizer(val languageTag: String) {
         mgr.isModelDownloaded(m)
             .addOnSuccessListener { downloaded ->
                 if (downloaded) {
-                    createClient(m)
-                    onReady()
+                    if (safeCreateClient(m, onError)) onReady()
                 } else {
                     onDownloading()
                     mgr.download(m, DownloadConditions.Builder().build())
                         .addOnSuccessListener {
-                            createClient(m)
-                            onReady()
+                            if (safeCreateClient(m, onError)) onReady()
                         }
                         .addOnFailureListener { onError(it.message ?: "download") }
                 }
             }
             .addOnFailureListener { onError(it.message ?: "check") }
+    }
+
+    /** ساخت کلاینت بدون اینکه خطا برنامه را ببندد؛ در صورت خطا onError صدا زده می‌شود. */
+    private fun safeCreateClient(m: DigitalInkRecognitionModel, onError: (String) -> Unit): Boolean {
+        return try {
+            createClient(m)
+            true
+        } catch (e: Exception) {
+            onError(e.message ?: "client")
+            false
+        }
     }
 
     private fun createClient(m: DigitalInkRecognitionModel) {
@@ -80,19 +89,25 @@ class StylusRecognizer(val languageTag: String) {
             onError("not ready")
             return
         }
-        val ink = Ink.builder()
-        for (s in strokes) {
-            if (s.isEmpty()) continue
-            val sb = Ink.Stroke.builder()
-            for (p in s) sb.addPoint(Ink.Point.create(p.x, p.y, p.t))
-            ink.addStroke(sb.build())
+        try {
+            val ink = Ink.builder()
+            for (s in strokes) {
+                if (s.isEmpty()) continue
+                val sb = Ink.Stroke.builder()
+                for (p in s) sb.addPoint(Ink.Point.create(p.x, p.y, p.t))
+                ink.addStroke(sb.build())
+            }
+            // preContext اجباری است؛ بدون آن برنامه با IllegalStateException بسته می‌شد.
+            val ctx = RecognitionContext.builder()
+                .setPreContext("")
+                .setWritingArea(WritingArea(pageW.toFloat(), pageH.toFloat()))
+                .build()
+            c.recognize(ink.build(), ctx)
+                .addOnSuccessListener { r -> onResult(r.candidates.map { it.text }) }
+                .addOnFailureListener { onError(it.message ?: "recognize") }
+        } catch (e: Exception) {
+            onError(e.message ?: "recognize")
         }
-        val ctx = RecognitionContext.builder()
-            .setWritingArea(WritingArea(pageW.toFloat(), pageH.toFloat()))
-            .build()
-        c.recognize(ink.build(), ctx)
-            .addOnSuccessListener { r -> onResult(r.candidates.map { it.text }) }
-            .addOnFailureListener { onError(it.message ?: "recognize") }
     }
 
     fun close() {

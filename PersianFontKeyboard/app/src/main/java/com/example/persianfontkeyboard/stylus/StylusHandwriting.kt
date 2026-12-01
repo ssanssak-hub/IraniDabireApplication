@@ -309,9 +309,9 @@ object StylusHandwriting {
         fun alive() = !act.isFinishing && !act.isDestroyed
 
         fun fail(msg: String) {
+            rec.close()
             if (!alive()) return
             progress.dismiss()
-            rec.close()
             toast(
                 act,
                 "تشخیص ممکن نشد. برای بار اول اینترنت لازم است. ($msg)",
@@ -337,9 +337,9 @@ object StylusHandwriting {
                     rec.recognize(
                         strokes, w, h,
                         onResult = { cands ->
+                            rec.close()
                             if (alive()) {
                                 progress.dismiss()
-                                rec.close()
                                 if (cands.isEmpty()) {
                                     toast(act, "متنی تشخیص داده نشد", "No text was recognized")
                                 } else {
@@ -353,6 +353,8 @@ object StylusHandwriting {
                         },
                         onError = { fail(it) }
                     )
+                } else {
+                    rec.close()
                 }
             },
             onError = { fail(it) }
