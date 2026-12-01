@@ -104,6 +104,7 @@ class AudioStudioActivity : AppCompatActivity() {
     private lateinit var seekBar: SeekBar
     private lateinit var playButton: Button
     private lateinit var effectLabel: TextView
+    private lateinit var chooseFxButton: Button
     private lateinit var statusLabel: TextView
     private lateinit var sleepLabel: TextView
     private lateinit var policyLabel: TextView
@@ -141,6 +142,7 @@ class AudioStudioActivity : AppCompatActivity() {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
         title = AppLang.t("استودیوی تنظیم آهنگ", "Audio studio")
+        AudioFxLibrary.attach(applicationContext)
         loadSettings()
         buildUi()
         StudioPlayback.ui = playbackUi
@@ -377,7 +379,13 @@ class AudioStudioActivity : AppCompatActivity() {
     private fun buildEffectCard() {
         val c = card(AppLang.t("افکت صدا (پیش‌نمایش زنده)", "Audio effect (live preview)"))
         effectLabel = label(c, AppLang.t("افکت فعلی: ${fx.title}", "Current effect: ${fx.title}"), 14f)
-        button(c, AppLang.t("انتخاب افکت (${TehranTime.faDigits(AudioFxLibrary.all.size.toString())} حالت)", "Choose effect (${TehranTime.faDigits(AudioFxLibrary.all.size.toString())} modes)")) { showEffectPicker() }
+        chooseFxButton = button(c, fxButtonText()) { showEffectPicker() }
+        button(c, AppLang.t("➕ افزودن افکت جدید", "➕ Add a new effect")) {
+            AudioFxUi.showCreate(this) { f -> applyPickedEffect(f) }
+        }
+        button(c, AppLang.t("💾 ذخیرهٔ تنظیمات فعلی به‌عنوان افکت", "💾 Save the current settings as an effect")) { saveCurrentAsEffect() }
+        label(c, AppLang.t("افکت‌هایی که اینجا اضافه می‌کنی خودکار در «فرهنگ واژگان ← موتور گفتار ← افکت صدا» هم اضافه می‌شوند و برعکس.", "Effects you add here are automatically added to “Dictionary → Speech engine → Sound effect” too, and vice versa."), 11f)
+            .setTextColor(secondaryColor())
         label(c, AppLang.t("افکت‌ها هنگام پخش فوراً شنیده می‌شوند و در خروجی‌هایی که می‌سازی هم اعمال می‌شوند. پیش‌نمایش بعضی افکت‌ها (مثل اکو) روی گوشی تقریبی است و خروجی دقیق‌تر است.", "Effects are heard immediately during playback and also apply to the outputs you make. The preview of some effects (like echo) is approximate on the phone and the output is more accurate."), 11f)
             .setTextColor(secondaryColor())
 
@@ -1035,31 +1043,68 @@ class AudioStudioActivity : AppCompatActivity() {
         StudioPlayback.adopt(currentProfile(), true, false, false)
     }
 
-    private fun showEffectPicker() {
-        val all = AudioFxLibrary.all
-        val labels = ArrayList<String>()
-        val map = ArrayList<Int>()
-        var lastCat = "#"
-        all.forEachIndexed { i, f ->
-            labels.add((if (f.category != lastCat && f.category.isNotEmpty()) "【${f.category}】  " else "") + f.title)
-            if (f.category.isNotEmpty()) lastCat = f.category
-            map.add(i)
+    private fun fxButtonText() = AppLang.t(
+        "انتخاب افکت (${TehranTime.faDigits(AudioFxLibrary.all.size.toString())} حالت)",
+        "Choose effect (${TehranTime.faDigits(AudioFxLibrary.all.size.toString())} modes)"
+    )
+
+    /** افکتی که در فهرست انتخاب شده (یا تازه ساخته شده) را اعمال می‌کند. */
+    private fun applyPickedEffect(f: AudioFx) {
+        fx = f
+        manualBass = 0; manualVirt = 0; manualReverb = -1
+        bassSeek.progress = 0; virtSeek.progress = 0; reverbSpinner.setSelection(0)
+        effectLabel.text = AppLang.t("افکت فعلی: ${fx.title}", "Current effect: ${fx.title}")
+        if (::chooseFxButton.isInitialized) chooseFxButton.text = fxButtonText()
+        applyEffectSettings()
+        refreshPlaybackParams()
+        saveSettings()
+        StudioPlayback.notePausedEdits()
+    }
+
+    /** افکت و تنظیمات دستیِ فعلی را با یک نام در فهرست مشترک (تنظیم آهنگ + موتور گفتار) ذخیره می‌کند. */
+    private fun saveCurrentAsEffect() {
+        AudioFxUi.askName(this) { name ->
+            val semis = userPitchSemis
+            val eq: FloatArray? =
+                if (fx.eq != null || manualEq.any { kotlin.math.abs(it) > 0.02f })
+                    FloatArray(5) { i -> ((fx.eq?.getOrNull(i) ?: 0f) + manualEq[i]).coerceIn(-1f, 1f) }
+                else null
+            AudioFxLibrary.addCustom(
+                this,
+                AudioFxLibrary.makeCustom(
+                    title = name,
+                    pitch = (fx.pitch * 2.0.pow(semis / 12.0).toFloat()),
+                    speed = fx.speed,
+                    bass = max(fx.bass, manualBass),
+                    virt = max(fx.virt, manualVirt),
+                    reverb = if (manualReverb >= 0) manualReverb else fx.reverb,
+                    eq = eq,
+                    ff = effectChain().ifEmpty { "anull" }
+                )
+            )
+            if (::chooseFxButton.isInitialized) chooseFxButton.text = fxButtonText()
+            toast(AppLang.t("«$name» ذخیره شد و در فهرست افکت‌ها و در موتور گفتار هم هست.", "“$name” was saved and is also in the effect list and in the speech engine."))
         }
-        val current = all.indexOfFirst { it.id == fx.id }.coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle(AppLang.t("انتخاب افکت", "Choose effect"))
-            .setSingleChoiceItems(labels.toTypedArray(), current) { d, which ->
-                fx = all[map[which]]
-                manualBass = 0; manualVirt = 0; manualReverb = -1
-                bassSeek.progress = 0; virtSeek.progress = 0; reverbSpinner.setSelection(0)
-                effectLabel.text = AppLang.t("افکت فعلی: ${fx.title}", "Current effect: ${fx.title}")
-                applyEffectSettings()
-                refreshPlaybackParams()
-                saveSettings()
-                StudioPlayback.notePausedEdits()
-                d.dismiss()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // اگر افکت فعلی از «موتور گفتار» حذف شده باشد، بدون افکت می‌شود
+        if (::effectLabel.isInitialized) {
+            if (fx.id != "none" && AudioFxLibrary.byId(fx.id).id != fx.id) {
+                applyPickedEffect(AudioFxLibrary.none)
+            } else if (::chooseFxButton.isInitialized) {
+                chooseFxButton.text = fxButtonText()
             }
-            .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+        }
+    }
+
+    private fun showEffectPicker() {
+        AudioFxUi.pick(
+            this, fx.id,
+            onPick = { applyPickedEffect(it) },
+            onDeleted = { id -> if (id == fx.id) applyPickedEffect(AudioFxLibrary.none) else if (::chooseFxButton.isInitialized) chooseFxButton.text = fxButtonText() }
+        )
     }
 
     private fun effectChain(): String {

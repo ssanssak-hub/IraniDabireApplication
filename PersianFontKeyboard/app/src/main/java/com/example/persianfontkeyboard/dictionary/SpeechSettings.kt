@@ -4,6 +4,8 @@ import android.content.Context
 import java.text.Normalizer
 import java.util.Locale
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.AudioFx
+import com.example.persianfontkeyboard.AudioFxLibrary
 
 /** تنظیمات «موتور گفتار» (تلفظ ماشینی واژه‌ها) که در صفحهٔ «موتور گفتار» عوض می‌شود. */
 object SpeechSettings {
@@ -51,6 +53,28 @@ object SpeechSettings {
 
     fun pitch(c: Context): Float = p(c).getFloat("pitch", 1.0f)
     fun setPitch(c: Context, v: Float) = p(c).edit().putFloat("pitch", v).apply()
+
+    /** شناسهٔ «افکت صدا»ی موتور گفتار (از فهرست مشترک با «تنظیم آهنگ»). */
+    fun fxId(c: Context): String = p(c).getString("fx", "none") ?: "none"
+    fun setFxId(c: Context, v: String) = p(c).edit().putString("fx", v).apply()
+
+    /** افکت انتخاب‌شده برای موتور گفتار؛ اگر حذف شده باشد «بدون افکت». */
+    fun fx(c: Context): AudioFx {
+        AudioFxLibrary.attach(c)
+        return AudioFxLibrary.byId(fxId(c))
+    }
+
+    /** اعمال افکت روی صدای ضبط‌شده / لینک صوتی واژه‌ها (نه فقط تلفظ ماشینی). پیش‌فرض: خاموش. */
+    fun fxOnRecorded(c: Context): Boolean = p(c).getBoolean("fx_recorded", false)
+    fun setFxOnRecorded(c: Context, v: Boolean) = p(c).edit().putBoolean("fx_recorded", v).apply()
+
+    /** اعمال افکت روی تلفظ ماشینیِ مسیر «تشخیص گفتار» (روی دقت مقایسه اثر می‌گذارد). پیش‌فرض: خاموش. */
+    fun fxOnStt(c: Context): Boolean = p(c).getBoolean("fx_stt", false)
+    fun setFxOnStt(c: Context, v: Boolean) = p(c).edit().putBoolean("fx_stt", v).apply()
+
+    /** اعمال افکت روی راهنمای صوتی تالار VR. پیش‌فرض: خاموش. */
+    fun fxOnVr(c: Context): Boolean = p(c).getBoolean("fx_vr", false)
+    fun setFxOnVr(c: Context, v: Boolean) = p(c).edit().putBoolean("fx_vr", v).apply()
 
     fun smartPrep(c: Context): Boolean = p(c).getBoolean("prep", true)
     fun setSmartPrep(c: Context, v: Boolean) = p(c).edit().putBoolean("prep", v).apply()

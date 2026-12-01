@@ -16,6 +16,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import java.util.Locale
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.AudioFxUi
 
 /**
  * «موتور گفتار»: انتخاب موتور و صدای تلفظ ماشینی، زبان خواندن آوانگاری، سرعت و زیر و بمی،
@@ -39,6 +40,8 @@ class SpeechEngineActivity : BaseDictActivity() {
     private lateinit var testBox: EditText
     private lateinit var rateLabel: TextView
     private lateinit var pitchLabel: TextView
+    private lateinit var fxLabel: TextView
+    private lateinit var fxCacheBtn: android.widget.Button
     private val audio by lazy { AudioHelper(this) }
 
     override fun screenTitle(): String = AppLang.t("موتور گفتار", "Speech engine")
@@ -136,6 +139,92 @@ class SpeechEngineActivity : BaseDictActivity() {
             override fun onStopTrackingTouch(s: SeekBar?) = Unit
         })
 
+        // افکت صدا (فهرست آن با «تنظیم آهنگ ← افکت صدا» مشترک و همگام است)
+        content.addView(label(AppLang.t("افکت صدا", "Sound effect"), 11.5f, secondary = true), lp(14))
+        fxLabel = label("", 13f)
+        content.addView(fxLabel, lp(3))
+        content.addView(
+            button(AppLang.t("🎛 انتخاب / افزودن افکت صدا", "🎛 Choose / add a sound effect"), filled = false) {
+                AudioFxUi.pick(
+                    this, SpeechSettings.fxId(this),
+                    onPick = { fx ->
+                        SpeechSettings.setFxId(this, fx.id)
+                        updateFxLabel()
+                    },
+                    onDeleted = { id ->
+                        if (id == SpeechSettings.fxId(this)) SpeechSettings.setFxId(this, "none")
+                        updateFxLabel()
+                    }
+                )
+            },
+            lp(4)
+        )
+        content.addView(
+            label(
+                AppLang.t(
+                    "افکت انتخاب‌شده روی همهٔ جاهایی که موتور گفتار می‌خواند اعمال می‌شود (جزئیات واژه، بازی واژه‌ها، پخش پشت‌سرهم، خواندن متن کیبورد و…). فهرست افکت‌ها با «تنظیم آهنگ ← افکت صدا» یکی است: هر افکتی که آن‌جا یا این‌جا اضافه شود در دیگری هم دیده می‌شود.",
+                    "The chosen effect is applied everywhere the speech engine reads (word details, word game, continuous playback, keyboard text reading, …). The effect list is the same as “Audio studio → Audio effect”: any effect added there or here shows up in the other too."
+                ),
+                10.5f, secondary = true
+            ),
+            lp(2)
+        )
+        updateFxLabel()
+
+        // کاربر تصمیم می‌گیرد افکت کجاهای دیگر هم اعمال شود
+        content.addView(label(AppLang.t("افکت کجاهای دیگر هم اعمال شود؟", "Where else should the effect apply?"), 11.5f, secondary = true), lp(12))
+        fun fxOption(text: String, note: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+            content.addView(
+                CheckBox(this).apply {
+                    this.text = text
+                    textSize = 12.5f
+                    setTextColor(textColor())
+                    isChecked = get()
+                    setOnCheckedChangeListener { _, on -> set(on) }
+                },
+                lp(4)
+            )
+            content.addView(label(note, 10.5f, secondary = true), lp(0))
+        }
+        fxOption(
+            AppLang.t("روی صدای ضبط‌شده و لینک صوتی واژه‌ها هم اعمال شود", "Also apply to recorded audio and audio links of words"),
+            AppLang.t("خاموش: فقط تلفظ ماشینی افکت می‌گیرد و صدای ضبط‌شده همان‌طور که هست پخش می‌شود.", "Off: only machine pronunciation gets the effect; recorded audio plays as it is."),
+            { SpeechSettings.fxOnRecorded(this) }, { SpeechSettings.setFxOnRecorded(this, it) }
+        )
+        fxOption(
+            AppLang.t("روی تلفظ ماشینیِ «تشخیص گفتار» هم اعمال شود", "Also apply to the machine pronunciation used by speech recognition"),
+            AppLang.t("خاموش (پیشنهادی): افکت می‌تواند دقت مقایسهٔ تلفظ را کم کند.", "Off (recommended): the effect can lower the accuracy of pronunciation comparison."),
+            { SpeechSettings.fxOnStt(this) }, { SpeechSettings.setFxOnStt(this, it) }
+        )
+        fxOption(
+            AppLang.t("روی راهنمای صوتی تالار (VR) هم اعمال شود", "Also apply to the VR hall voice guide"),
+            AppLang.t("روشن: راهنمای تالار هم با موتور و صدای همین صفحه خوانده می‌شود، نه با موتور پیش‌فرض گوشی.", "On: the hall guide is also read with this page's engine and voice, not the phone's default engine."),
+            { SpeechSettings.fxOnVr(this) }, { SpeechSettings.setFxOnVr(this, it) }
+        )
+
+        // پاک‌کردن دستیِ کش افکت
+        fxCacheBtn = button("", filled = false) {
+            audio.stop()
+            val n = AudioHelper.clearFxCache(this)
+            updateFxCacheLabel()
+            toast(
+                if (n > 0) AppLang.t("کش افکت پاک شد (${n} فایل).", "Effect cache cleared ($n files).")
+                else AppLang.t("کش افکت خالی بود.", "The effect cache was already empty.")
+            )
+        }
+        content.addView(fxCacheBtn, lp(8))
+        content.addView(
+            label(
+                AppLang.t(
+                    "صداهای پردازش‌شده با افکت برای پخش سریع‌تر ذخیره می‌شوند (حداکثر حدود ۶۰ فایل). پاک‌کردن کش چیزی از واژه‌ها و تنظیمات کم نمی‌کند؛ صدا دوباره ساخته می‌شود.",
+                    "Audio processed with the effect is stored for faster playback (up to about 60 files). Clearing the cache doesn't remove anything from your words or settings; the audio is simply rebuilt."
+                ),
+                10.5f, secondary = true
+            ),
+            lp(2)
+        )
+        updateFxCacheLabel()
+
         // گزینه‌ها
         content.addView(
             CheckBox(this).apply {
@@ -231,6 +320,25 @@ class SpeechEngineActivity : BaseDictActivity() {
         }
         refreshPrepared()
         startTts()
+    }
+
+    private fun updateFxLabel() {
+        if (!::fxLabel.isInitialized) return
+        val fx = SpeechSettings.fx(this)
+        fxLabel.text = AppLang.t("افکت فعلی موتور گفتار: ${fx.title}", "Current speech engine effect: ${fx.title}")
+    }
+
+    private fun updateFxCacheLabel() {
+        if (!::fxCacheBtn.isInitialized) return
+        val (count, bytes) = AudioHelper.fxCacheInfo(this)
+        val size = android.text.format.Formatter.formatShortFileSize(this, bytes)
+        fxCacheBtn.text = AppLang.t("🧹 پاک کردن کش افکت ($count فایل · $size)", "🧹 Clear effect cache ($count files · $size)")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateFxCacheLabel()
+        updateFxLabel()
     }
 
     private fun listener(on: (Int) -> Unit) = object : AdapterView.OnItemSelectedListener {

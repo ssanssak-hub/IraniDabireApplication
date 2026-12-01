@@ -1,5 +1,12 @@
 package com.example.persianfontkeyboard
 
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.pow
+
 /**
  * یک افکت صدا. دو بخش دارد:
  *  - پارامترهای «پیش‌نمایش زنده» (گام و سرعت پخش + افکت‌های داخلی اندروید: اکولایزر، بیس، ویرایزر، ریورب)
@@ -23,7 +30,9 @@ class AudioFx(
     val virt: Int,
     val reverb: Int,
     val eq: FloatArray?,
-    val ff: String
+    val ff: String,
+    /** true = افکتی که کاربر ساخته (در «تنظیم آهنگ» و «موتور گفتار» مشترک است و حذف‌شدنی). */
+    val custom: Boolean = false
 )
 
 object AudioFxLibrary {
@@ -162,18 +171,177 @@ object AudioFxLibrary {
             "aresample=44100,asetrate=39290,aresample=44100,atempo=1.122462")
     )
 
-    /** لیست نهایی: افکت‌ها بر اساس دسته گروه‌بندی می‌شوند (ترتیب دسته‌ها = ترتیب اولین ظهور). */
-    val all: List<AudioFx> = run {
+    /** افکت‌های داخلی، گروه‌بندی‌شده بر اساس دسته (ترتیب دسته‌ها = ترتیب اولین ظهور). */
+    private val builtin: List<AudioFx> = run {
         val order = raw.map { it.category }.distinct()
         raw.sortedBy { order.indexOf(it.category) }
     }
 
+    // ───────── افکت‌های کاربر: یک منبع مشترک برای «تنظیم آهنگ» و «موتور گفتار» ─────────
+    // هر دو صفحه فهرست را از همین‌جا می‌خوانند؛ پس افکتی که در یکی اضافه (یا حذف) شود
+    // خودکار در دیگری هم هست.
+
+    private const val PREFS = "audio_fx_custom"
+    private const val KEY = "list"
+
+    @Volatile private var appCtx: Context? = null
+    @Volatile private var loaded = false
+    @Volatile private var customList: List<AudioFx> = emptyList()
+    @Volatile private var merged: List<AudioFx> = builtin
+
+    /** پیش از هر استفاده صدا زده می‌شود (Application، صفحه‌ها و AudioHelper). */
+    fun attach(ctx: Context) {
+        if (appCtx == null) appCtx = ctx.applicationContext
+        ensureLoaded()
+    }
+
+    @Synchronized
+    private fun ensureLoaded() {
+        if (loaded) return
+        val c = appCtx ?: return
+        loaded = true
+        customList = readCustom(c)
+        merged = builtin + customList
+    }
+
+    /** لیست کامل: افکت‌های داخلی + افکت‌های ساخته‌شدهٔ کاربر. */
+    val all: List<AudioFx> get() { ensureLoaded(); return merged }
+
+    /** فقط افکت‌هایی که کاربر ساخته. */
+    val customEffects: List<AudioFx> get() { ensureLoaded(); return customList }
+
     /** فرکانس مرکزی پنج باند اکولایزر دستی (برای خروجی FFmpeg). */
     val eqFreqs = intArrayOf(60, 230, 910, 3600, 12000)
 
-    val none: AudioFx get() = all[0]
+    val none: AudioFx get() = builtin[0]
 
     fun byId(id: String?): AudioFx = all.firstOrNull { it.id == id } ?: none
+
+    private fun customCategory() = AppLang.t("افکت‌های من", "My effects")
+
+    fun makeCustom(
+        title: String, pitch: Float, speed: Float, bass: Int, virt: Int, reverb: Int, eq: FloatArray?, ff: String
+    ): AudioFx = AudioFx(
+        "u_" + System.currentTimeMillis().toString(36) + (1000..9999).random(),
+        title.trim(), customCategory(),
+        pitch.coerceIn(0.5f, 2f), speed.coerceIn(0.5f, 2f),
+        bass.coerceIn(0, 1000), virt.coerceIn(0, 1000), reverb.coerceIn(0, 6),
+        eq, ff.ifBlank { "anull" }, true
+    )
+
+    @Synchronized
+    fun addCustom(ctx: Context, fx: AudioFx): AudioFx {
+        attach(ctx)
+        customList = customList + fx
+        merged = builtin + customList
+        persist()
+        return fx
+    }
+
+    @Synchronized
+    fun removeCustom(ctx: Context, id: String): Boolean {
+        attach(ctx)
+        if (customList.none { it.id == id }) return false
+        customList = customList.filter { it.id != id }
+        merged = builtin + customList
+        persist()
+        return true
+    }
+
+    private fun readCustom(c: Context): List<AudioFx> {
+        val s = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
+        val out = ArrayList<AudioFx>()
+        try {
+            val arr = JSONArray(s)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                val title = o.optString("title")
+                if (id.isBlank() || title.isBlank()) continue
+                val ea = o.optJSONArray("eq")
+                val eq = if (ea != null && ea.length() == 5) FloatArray(5) { ea.optDouble(it, 0.0).toFloat().coerceIn(-1f, 1f) } else null
+                out.add(
+                    AudioFx(
+                        id, title, customCategory(),
+                        o.optDouble("pitch", 1.0).toFloat().coerceIn(0.5f, 2f),
+                        o.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 2f),
+                        o.optInt("bass", 0).coerceIn(0, 1000),
+                        o.optInt("virt", 0).coerceIn(0, 1000),
+                        o.optInt("reverb", 0).coerceIn(0, 6),
+                        eq, o.optString("ff", "anull").ifBlank { "anull" }, true
+                    )
+                )
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    private fun persist() {
+        val c = appCtx ?: return
+        val arr = JSONArray()
+        for (f in customList) {
+            val o = JSONObject()
+            o.put("id", f.id)
+            o.put("title", f.title)
+            o.put("pitch", f.pitch.toDouble())
+            o.put("speed", f.speed.toDouble())
+            o.put("bass", f.bass)
+            o.put("virt", f.virt)
+            o.put("reverb", f.reverb)
+            val e = f.eq
+            if (e != null) {
+                val ea = JSONArray()
+                for (v in e) ea.put(v.toDouble())
+                o.put("eq", ea)
+            }
+            o.put("ff", f.ff)
+            arr.put(o)
+        }
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+    }
+
+    // ───────── ساخت زنجیرهٔ FFmpeg برای افکت‌های ساخته‌شده ─────────
+
+    fun tempoChain(t: Double): String {
+        var rest = t
+        val out = ArrayList<String>()
+        while (rest > 2.0) { out.add("atempo=2.0"); rest /= 2.0 }
+        while (rest < 0.5) { out.add("atempo=0.5"); rest /= 0.5 }
+        out.add(String.format(Locale.US, "atempo=%.6f", rest))
+        return out.joinToString(",")
+    }
+
+    fun reverbEcho(n: Int): String = when (n) {
+        1 -> "aecho=0.8:0.85:30|50:0.25|0.18"
+        2 -> "aecho=0.8:0.88:45|90:0.3|0.2"
+        3 -> "aecho=0.8:0.9:70|140|260:0.32|0.24|0.16"
+        4 -> "aecho=0.8:0.9:60|120|220:0.35|0.28|0.2"
+        5 -> "aecho=0.8:0.9:60|120|220|380:0.35|0.28|0.2|0.12"
+        6 -> "aecho=0.8:0.9:20|35|55:0.45|0.35|0.25"
+        else -> ""
+    }
+
+    /**
+     * زنجیرهٔ FFmpeg یک افکت تازه: افکت پایه + گام (نیم‌پرده) + سرعت (بدون تغییر گام) + بیس + فضای استریو
+     * + ریورب (۰ = هیچ) + فیلتر اضافهٔ دلخواه.
+     */
+    fun buildChain(base: AudioFx, semis: Int, tempo: Double, bass: Int, virt: Int, reverb: Int, extra: String): String {
+        val parts = ArrayList<String>()
+        if (base.ff != "anull") parts.add(base.ff)
+        if (semis != 0) {
+            val r = 2.0.pow(semis / 12.0)
+            parts.add(String.format(Locale.US, "aresample=44100,asetrate=%d,aresample=44100", Math.round(44100 * r)))
+            parts.add(tempoChain(1.0 / r))
+        }
+        if (kotlin.math.abs(tempo - 1.0) > 0.005) parts.add(tempoChain(tempo))
+        if (bass > 0) parts.add(String.format(Locale.US, "bass=g=%.1f:f=100", bass / 1000f * 12f))
+        if (virt > 0) parts.add(String.format(Locale.US, "extrastereo=m=%.2f", 1f + virt / 1000f * 1.5f))
+        val echo = reverbEcho(reverb)
+        if (echo.isNotEmpty()) parts.add(echo)
+        if (extra.isNotBlank()) parts.add(extra.trim().trim(','))
+        return if (parts.isEmpty()) "anull" else parts.joinToString(",")
+    }
 
     val reverbNames = listOf(AppLang.t("بدون ریورب", "No reverb"), AppLang.t("اتاق کوچک", "Small room"), AppLang.t("اتاق متوسط", "Medium room"), AppLang.t("اتاق بزرگ", "Big room"), AppLang.t("سالن متوسط", "Medium hall"), AppLang.t("سالن بزرگ", "Large hall"), AppLang.t("پلیت", "Plate"))
 }

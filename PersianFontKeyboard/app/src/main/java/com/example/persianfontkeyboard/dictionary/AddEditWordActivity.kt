@@ -656,7 +656,7 @@ class AddEditWordActivity : BaseDictActivity() {
         val plan = SpeechSettings.plan(this, phoneticBox.text.toString(), farsiBox.text.toString())
         val tmp = AudioStore.tempFile(this, "wav")
         toast(AppLang.t("در حال ساخت صدا…", "Creating the audio…"))
-        audio.synthesizeToFile(plan, tmp) { ok, err ->
+        audio.synthesizeToFile(plan, tmp, applyEffect = true) { ok, err ->
             if (ok && tmp.exists() && tmp.length() > 0 && tmp.length() <= AudioStore.MAX_LOCAL_BYTES) {
                 setNewVoice(tmp)
             } else {

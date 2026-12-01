@@ -137,7 +137,7 @@ object SttRefs {
         withTimeoutOrNull(8000) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine<Boolean> { cont ->
-                    helper.synthesizeToFile(plan, out) { ok, _ -> if (cont.isActive) cont.resume(ok) }
+                    helper.synthesizeToFile(plan, out, applyEffect = helper.fxOnStt()) { ok, _ -> if (cont.isActive) cont.resume(ok) }
                 }
             }
         } ?: false
@@ -145,7 +145,8 @@ object SttRefs {
     /** ویژگی‌های تلفظ ماشینی واژه (با تنظیمات «موتور گفتار»)؛ نتیجه کش می‌شود. */
     suspend fun ttsFeatures(c: Context, helper: AudioHelper, w: WordEntity): VoiceFeatures? {
         val plan = SpeechSettings.plan(c, w.phonetic, w.farsi) ?: return null
-        val sig = "${plan.text}|${plan.langTag}|${SpeechSettings.engine(c)}|${SpeechSettings.voiceLatin(c)}|${SpeechSettings.voiceFarsi(c)}|${SpeechSettings.rate(c)}"
+        val sig = "${plan.text}|${plan.langTag}|${SpeechSettings.engine(c)}|${SpeechSettings.voiceLatin(c)}|${SpeechSettings.voiceFarsi(c)}|${SpeechSettings.rate(c)}" +
+            (if (helper.fxOnStt()) "|fx:" + SpeechSettings.fx(c).let { it.id + it.ff } else "")
         val key = "t_" + sha(sig)
         FeatureCache.load(c, key)?.let { return it }
         val tmp = AudioStore.tempFile(c, "wav")

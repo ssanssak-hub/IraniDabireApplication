@@ -18,7 +18,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
+import java.security.MessageDigest
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.AudioFx
+import com.example.persianfontkeyboard.AudioFxLibrary
 
 /**
  * پخش تلفظ واژه. ترتیب: فایل صوتی دستی (ضبط/انتخاب‌شده) ← نشانی صوتی https ← موتور گفتار گوشی.
@@ -33,6 +38,15 @@ class AudioHelper(private val ctx: Context) {
     private var engineInUse = ""
     private val waiting = ArrayList<() -> Unit>()
     private val utteranceDone = ConcurrentHashMap<String, (Boolean) -> Unit>()
+
+    // «افکت صدا»ی موتور گفتار: پخش جدید/توقف، کارهای نیمه‌کارهٔ قبلی را بی‌اثر می‌کند
+    @Volatile private var playToken = 0L
+    @Volatile private var fxSessionId = 0L
+    private val fxDir: File by lazy { File(ctx.cacheDir, "speech_fx").apply { mkdirs() } }
+
+    init {
+        AudioFxLibrary.attach(ctx)
+    }
 
     /** آیا واژه صدای واقعی (دستی یا نشانی https) دارد؟ */
     fun hasVoice(w: WordEntity): Boolean =
@@ -50,9 +64,16 @@ class AudioHelper(private val ctx: Context) {
         onDone: ((Boolean) -> Unit)? = null
     ) {
         val f = AudioStore.file(ctx, w.audioPath)
+        // اگر کاربر خواسته باشد، افکتِ موتور گفتار روی صدای ضبط‌شده/لینک هم اعمال می‌شود
+        val fx = SpeechSettings.fx(ctx)
+        val fxOn = fx.id != "none" && fx.ff != "anull" && SpeechSettings.fxOnRecorded(ctx)
         when {
-            f != null -> playFile(f, onError, slow, onDone)
-            w.audioUrl.startsWith("https://") -> playUrl(w.audioUrl, onError, slow, onDone)
+            f != null ->
+                if (fxOn) playSourceWithFx(f.absolutePath, "f|${f.absolutePath}|${f.length()}|${f.lastModified()}", fx, onError, slow, onDone) { playFile(f, onError, slow, onDone) }
+                else playFile(f, onError, slow, onDone)
+            w.audioUrl.startsWith("https://") ->
+                if (fxOn) playSourceWithFx(w.audioUrl, "u|${w.audioUrl}", fx, onError, slow, onDone) { playUrl(w.audioUrl, onError, slow, onDone) }
+                else playUrl(w.audioUrl, onError, slow, onDone)
             else -> speakWord(w, onError, slow, onDone)
         }
     }
@@ -152,6 +173,12 @@ class AudioHelper(private val ctx: Context) {
         stopPlayer()
         // پخش تازه، تماس‌های پایان پخش‌های قبلیِ قطع‌شده را بی‌اثر می‌کند
         dropPlaybackCallbacks()
+        cancelFx()
+        val fx = SpeechSettings.fx(ctx)
+        if (fx.id != "none" && fx.ff != "anull") {
+            speakWithFx(plan, fx, onError, slow, onDone)
+            return
+        }
         withTts({ msg -> onError(msg); onDone?.invoke(false) }) { t ->
             val err = applyVoice(t, plan)
             if (err != null) {
@@ -176,18 +203,34 @@ class AudioHelper(private val ctx: Context) {
      * تلفظ ماشینی را در یک فایل (WAV) می‌سازد تا مثل صدای ضبط‌شده همراه واژه ذخیره و اشتراک شود.
      * onResult روی نخ اصلی صدا زده می‌شود: (موفق؟، پیام خطا).
      */
-    fun synthesizeToFile(plan: SpeechSettings.Plan?, out: File, onResult: (Boolean, String?) -> Unit) {
+    fun synthesizeToFile(
+        plan: SpeechSettings.Plan?,
+        out: File,
+        applyEffect: Boolean = false,
+        onResult: (Boolean, String?) -> Unit
+    ) {
         if (plan == null) {
             onResult(false, AppLang.t("برای ساخت صدا، آوانگاری یا ترجمهٔ فارسی لازم است.", "Creating audio needs a transcription or a Persian translation."))
             return
         }
+        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
+        val fx = if (applyEffect) SpeechSettings.fx(ctx) else AudioFxLibrary.none
+        if (fx.id != "none" && fx.ff != "anull") {
+            renderWithFx(plan, fx, rate, out, -1L) { ok, _, err -> onResult(ok, if (ok) null else err) }
+            return
+        }
+        synthRaw(plan, rate, out, onResult)
+    }
+
+    /** تلفظ ماشینی را بدون افکت در یک فایل (WAV) می‌سازد. */
+    private fun synthRaw(plan: SpeechSettings.Plan, rate: Float, out: File, onResult: (Boolean, String?) -> Unit) {
         withTts({ onResult(false, it) }) { t ->
             val err = applyVoice(t, plan)
             if (err != null) {
                 onResult(false, err)
                 return@withTts
             }
-            t.setSpeechRate(SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f))
+            t.setSpeechRate(rate)
             t.setPitch(SpeechSettings.pitch(ctx))
             val id = "syn_${System.nanoTime()}"
             utteranceDone[id] = { ok -> onResult(ok, if (ok) null else AppLang.t("ساخت فایل صوتی ناموفق بود.", "Creating the audio file failed.")) }
@@ -197,6 +240,192 @@ class AudioHelper(private val ctx: Context) {
             }
         }
     }
+
+    // ------------------------------------------------------------------ افکت صدا
+
+    /** پخش با افکتِ انتخاب‌شده برای موتور گفتار: ساخت فایل ← اعمال افکت با FFmpeg ← پخش (با کش). */
+    private fun speakWithFx(
+        plan: SpeechSettings.Plan,
+        fx: AudioFx,
+        onError: (String) -> Unit,
+        slow: Boolean,
+        onDone: ((Boolean) -> Unit)?
+    ) {
+        val rate = (SpeechSettings.rate(ctx) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
+        val token = playToken
+        try { tts?.stop() } catch (_: Exception) { }
+        val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
+        val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|$voiceName|${SpeechSettings.engine(ctx)}|$rate|${SpeechSettings.pitch(ctx)}|${fx.id}|${fx.ff}")
+        val cached = File(fxDir, "$key.wav")
+        if (cached.exists() && cached.length() > 44) {
+            cached.setLastModified(System.currentTimeMillis())
+            playFile(cached, onError, false, onDone)
+            return
+        }
+        val tmp = File(fxDir, "$key.${System.nanoTime()}.part.wav")
+        renderWithFx(plan, fx, rate, tmp, token) { ok, fxApplied, err ->
+            if (token != playToken) {
+                tmp.delete()
+                return@renderWithFx
+            }
+            if (!ok) {
+                tmp.delete()
+                onError(err ?: AppLang.t("پخش با موتور گفتار ناموفق بود.", "Playing with the speech engine failed."))
+                onDone?.invoke(false)
+                return@renderWithFx
+            }
+            val target: File
+            if (fxApplied && tmp.renameTo(cached)) {
+                target = cached
+            } else {
+                target = tmp
+                if (!fxApplied) onError(AppLang.t("افکت روی صدا اعمال نشد؛ بدون افکت پخش شد.", "The effect couldn't be applied; played without the effect."))
+            }
+            playFile(target, onError, false) { good ->
+                if (target == tmp) tmp.delete()
+                onDone?.invoke(good)
+            }
+            trimFxCache(target)
+        }
+    }
+
+    /** آیا افکت باید روی تلفظ ماشینیِ مسیر «تشخیص گفتار» هم اعمال شود؟ (انتخاب کاربر) */
+    fun fxOnStt(): Boolean {
+        val fx = SpeechSettings.fx(ctx)
+        return fx.id != "none" && fx.ff != "anull" && SpeechSettings.fxOnStt(ctx)
+    }
+
+    /** صدای ضبط‌شده/لینک را با افکت پردازش می‌کند و می‌پخشد (با کش)؛ اگر نشد، [plain] بدون افکت پخش می‌کند. */
+    private fun playSourceWithFx(
+        src: String,
+        seed: String,
+        fx: AudioFx,
+        onError: (String) -> Unit,
+        slow: Boolean,
+        onDone: ((Boolean) -> Unit)?,
+        plain: () -> Unit
+    ) {
+        stopPlayer()
+        dropPlaybackCallbacks()
+        cancelFx()
+        try { tts?.stop() } catch (_: Exception) { }
+        val token = playToken
+        val cached = File(fxDir, sha1("$seed|${fx.id}|${fx.ff}") + ".wav")
+        if (cached.exists() && cached.length() > 44) {
+            cached.setLastModified(System.currentTimeMillis())
+            playFile(cached, onError, slow, onDone)
+            return
+        }
+        val tmp = File(fxDir, "${cached.nameWithoutExtension}.${System.nanoTime()}.part.wav")
+        runFxFfmpeg(src, tmp, fx.ff, token) { ok ->
+            if (token != playToken) {
+                tmp.delete()
+                return@runFxFfmpeg
+            }
+            if (ok && tmp.renameTo(cached)) {
+                playFile(cached, onError, slow, onDone)
+                trimFxCache(cached)
+            } else {
+                tmp.delete()
+                onError(AppLang.t("افکت روی صدا اعمال نشد؛ بدون افکت پخش شد.", "The effect couldn't be applied; played without the effect."))
+                plain()
+            }
+        }
+    }
+
+    /**
+     * تلفظ را می‌سازد و افکت را روی آن اعمال می‌کند؛ فایل نهایی در [out] است. cb روی نخ اصلی صدا زده می‌شود:
+     * (موفق؟، افکت اعمال شد؟، پیام خطا). اگر FFmpeg شکست بخورد، صدای بی‌افکت در [out] می‌ماند (fxApplied = false).
+     * token ≥ ۰ برای پخش است و با پخش/توقف تازه کهنه می‌شود؛ ۱- یعنی «ساخت فایل» (کهنه نمی‌شود).
+     */
+    private fun renderWithFx(
+        plan: SpeechSettings.Plan,
+        fx: AudioFx,
+        rate: Float,
+        out: File,
+        token: Long,
+        cb: (Boolean, Boolean, String?) -> Unit
+    ) {
+        val dir = out.parentFile
+        try { dir?.mkdirs() } catch (_: Exception) { }
+        val raw = File(dir, "raw_${System.nanoTime()}.wav")
+        synthRaw(plan, rate, raw) { ok, err ->
+            if (!ok || !raw.exists() || raw.length() == 0L) {
+                raw.delete()
+                cb(false, false, err)
+                return@synthRaw
+            }
+            if (token >= 0 && token != playToken) {
+                raw.delete()
+                cb(false, false, null)
+                return@synthRaw
+            }
+            runFxFfmpeg(raw.absolutePath, out, fx.ff, token) { fxOk ->
+                if (fxOk) {
+                    raw.delete()
+                    cb(true, true, null)
+                } else if (token >= 0 && token != playToken) {
+                    raw.delete()
+                    out.delete()
+                    cb(false, false, null)
+                } else {
+                    out.delete()
+                    val kept = raw.renameTo(out) || try {
+                        raw.copyTo(out, true)
+                        raw.delete()
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    cb(kept, false, if (kept) null else AppLang.t("ساخت فایل صوتی ناموفق بود.", "Creating the audio file failed."))
+                }
+            }
+        }
+    }
+
+    private fun runFxFfmpeg(inp: String, out: File, chain: String, token: Long, done: (Boolean) -> Unit) {
+        try {
+            val cmd = "-y -i ${shq(inp)} -vn -af ${shq(chain)} -c:a pcm_s16le ${shq(out.absolutePath)}"
+            val session = FFmpegKit.executeAsync(cmd) { s ->
+                val ok = ReturnCode.isSuccess(s.returnCode) && out.exists() && out.length() > 44
+                main.post {
+                    if (fxSessionId == s.sessionId) fxSessionId = 0L
+                    done(ok)
+                }
+            }
+            if (token >= 0) fxSessionId = session.sessionId
+        } catch (_: Throwable) {
+            main.post { done(false) }
+        }
+    }
+
+    /** پردازش‌های نیمه‌کارهٔ افکت را کنار می‌گذارد (پخش جدید، توقف، آزادسازی). */
+    private fun cancelFx() {
+        playToken++
+        val id = fxSessionId
+        fxSessionId = 0L
+        if (id > 0L) {
+            try { FFmpegKit.cancel(id) } catch (_: Throwable) { }
+        }
+    }
+
+    private fun trimFxCache(keep: File) {
+        try {
+            val now = System.currentTimeMillis()
+            val files = fxDir.listFiles() ?: return
+            for (f in files) {
+                if (f != keep && (f.name.contains(".part.") || f.name.startsWith("raw_")) && now - f.lastModified() > 10 * 60_000L) f.delete()
+            }
+            val rest = (fxDir.listFiles() ?: return).filter { it.isFile && it != keep }.sortedByDescending { it.lastModified() }
+            if (rest.size > 60) rest.drop(60).forEach { it.delete() }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun sha1(s: String): String =
+        MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun shq(v: String): String = "'" + v.replace("'", "'\\''") + "'"
 
     /** صدا/زبان را روی موتور اعمال می‌کند؛ در خطا پیام فارسی برمی‌گرداند. */
     private fun applyVoice(t: TextToSpeech, plan: SpeechSettings.Plan): String? {
@@ -303,6 +532,7 @@ class AudioHelper(private val ctx: Context) {
     fun stop() {
         stopPlayer()
         dropPlaybackCallbacks()
+        cancelFx()
         try {
             tts?.stop()
         } catch (_: Exception) {
@@ -310,6 +540,7 @@ class AudioHelper(private val ctx: Context) {
     }
 
     fun release() {
+        cancelFx()
         stopPlayer()
         shutdownTts()
         waiting.clear()
@@ -317,6 +548,21 @@ class AudioHelper(private val ctx: Context) {
     }
 
     companion object {
+        private fun fxCacheDir(c: Context): File = File(c.cacheDir, "speech_fx")
+
+        /** (تعداد فایل، مجموع بایت) کش افکت صدا. */
+        fun fxCacheInfo(c: Context): Pair<Int, Long> {
+            val files = fxCacheDir(c).listFiles()?.filter { it.isFile } ?: return 0 to 0L
+            return files.size to files.sumOf { it.length() }
+        }
+
+        /** همهٔ فایل‌های کش افکت صدا را پاک می‌کند و تعداد فایل پاک‌شده را برمی‌گرداند. */
+        fun clearFxCache(c: Context): Int {
+            var n = 0
+            fxCacheDir(c).listFiles()?.forEach { f -> if (f.isFile && f.delete()) n++ }
+            return n
+        }
+
         /** دریافت تصویر (فقط https، حداکثر ۳ مگابایت) و کوچک‌کردن آن. */
         suspend fun loadBitmap(url: String): Bitmap? = withContext(Dispatchers.IO) {
             if (!url.startsWith("https://")) return@withContext null
