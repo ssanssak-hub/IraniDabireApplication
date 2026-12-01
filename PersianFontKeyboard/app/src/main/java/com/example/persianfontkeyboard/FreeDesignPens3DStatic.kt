@@ -18,7 +18,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * ۵۰ قلم سه‌بعدیِ «ثابت» (شناسه‌ها با 3d_ شروع می‌شوند و نوع آن‌ها PenKind.P3D_GEN است).
+ * ۵۵ قلم سه‌بعدیِ «ثابت» (شناسه‌ها با 3d_ شروع می‌شوند و نوع آن‌ها PenKind.P3D_GEN است).
  *
  * مجموعهٔ قلم‌های Paint 3D قدیمی:
  *  ماژیک، قلم خوشنویسی، قلم‌موی روغنی، آبرنگ، قلم پیکسلی، مداد، مدادشمعی، اسپری
@@ -36,6 +36,11 @@ import kotlin.math.sqrt
  * ده قلم تازهٔ دیگر:
  *  پنج قلم طراحی و نقاشی: قلم‌موی چینی (سومی‌ای)، گرافیت نرم، موزاییک نقاشی، کلاژ کاغذی و شیشهٔ رنگی؛
  *  پنج قلم سه‌بعدیِ معروف: 3Doodler (قلم چاپ سه‌بعدی)، خاک رس زی‌براش (Clay)، مار و سیم‌ومهرهٔ تیلت‌براش و لوپلی (Low Poly).
+ *
+ * پنج قلم تازهٔ سه‌بعدیِ معروف:
+ *  نئون تیلت‌براش (Neon Tube)، کروم آینه‌ای (Chrome)، بادکنکی (Inflate)، چاپ لایه‌ای (FDM)
+ *  و ماینکرافت / وکسل (Voxel). هر پنج «یک تکهٔ پیوسته‌اند»: چهار تای اول لولهٔ جاروب‌شدهٔ بی‌درز و وکسل
+ *  یک مشِ واحد از مکعب‌های لبه‌به‌لبه روی شبکه ([FreeDesignVoxelGrid]).
  *
  * رسم «یک‌دست و نرم» ([FreeDesignTube3D]):
  *  - مسیر خام لمس پیش از رسم صاف می‌شود (حذف ریزلرزش + منحنی کاتمول‌رام)، پس زاویه و فاصلهٔ قطعه‌ها روان است.
@@ -119,6 +124,13 @@ object FreeDesignPens3DStatic {
     private const val V_WIREBEAD = 48
     private const val V_LOWPOLY = 49
 
+    // ---- پنج قلم تازهٔ سه‌بعدیِ معروف
+    private const val V_NEON = 50
+    private const val V_CHROME = 51
+    private const val V_INFLATE = 52
+    private const val V_FDM = 53
+    private const val V_VOXEL = 54
+
     /** مش کمکی (فقط داخلی): دستهٔ باریک قلم برداری؛ در فهرست قلم‌ها نیست. */
     private const val V_HANDLE = 100
 
@@ -183,7 +195,13 @@ object FreeDesignPens3DStatic {
         sp("claybuild", AppLang.t("خاک رس زی‌براش (ZBrush Clay)", "ZBrush Clay"), 0xFFB5651D, V_CLAY),
         sp("snake", AppLang.t("مار تیلت‌براش (Tilt Brush Snake)", "Tilt Brush Snake"), 0xFF26A69A, V_SNAKE),
         sp("wirebead", AppLang.t("سیم و مهره تیلت‌براش (Wire)", "Tilt Brush Wire and bead"), 0xFFFFA000, V_WIREBEAD),
-        sp("lowpoly", AppLang.t("لوپلی (Low Poly)", "Low Poly"), 0xFF42A5F5, V_LOWPOLY)
+        sp("lowpoly", AppLang.t("لوپلی (Low Poly)", "Low Poly"), 0xFF42A5F5, V_LOWPOLY),
+        // ---- پنج قلم تازهٔ سه‌بعدیِ معروف
+        sp("neontube", AppLang.t("نئون تیلت‌براش (Neon Tube)", "Tilt Brush Neon Tube"), 0xFF00E5FF, V_NEON),
+        sp("chrome", AppLang.t("کروم آینه‌ای (Chrome)", "Mirror Chrome"), 0xFFB0BEC5, V_CHROME),
+        sp("inflate", AppLang.t("بادکنکی (Inflate)", "Inflate (balloon)"), 0xFFFF4081, V_INFLATE),
+        sp("fdm", AppLang.t("چاپ لایه‌ای (FDM)", "Layered print (FDM)"), 0xFFFF6D00, V_FDM),
+        sp("voxel", AppLang.t("ماینکرافت / وکسل (Voxel)", "Minecraft / Voxel"), 0xFF66BB6A, V_VOXEL)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -576,9 +594,19 @@ object FreeDesignPens3DStatic {
             V_SNAKE -> snakeScales(out, pts, color, s, alpha)
             V_WIREBEAD -> wireBead(out, pts, color, s, alpha)
             V_LOWPOLY -> lowPoly(out, pts, color, s, alpha)
+            V_NEON -> {
+                drawNeonGlow(canvas, pts, color, s, alpha)
+                neon(out, pts, color, s, alpha)
+            }
+            V_CHROME -> chrome(out, pts, color, s, alpha)
+            V_INFLATE -> inflate(out, pts, color, s, alpha)
+            V_FDM -> fdm(out, pts, color, s, alpha)
+            V_VOXEL -> voxel(out, pts, color, s, alpha)
             else -> soft(out, pts, color, s, alpha)
         }
         render(canvas, rawPts, out, shadow)
+        // مغز روشن نئون روی لولهٔ شیشه‌ای کشیده می‌شود (بی‌سایه، مثل نور خودتاب)
+        if (spec.variant == V_NEON) drawNeonCore(canvas, pts, color, s, alpha)
     }
 
     /** ماژیک: یک لولهٔ پیوستهٔ براق و یک‌دست که نرم روی مسیر صاف‌شده می‌نشیند (بدون گره و پله). */
@@ -1585,6 +1613,317 @@ object FreeDesignPens3DStatic {
     }
 
 
+    // ================================================================
+    //  پنج قلم سه‌بعدیِ معروف: نئون، کروم، بادکنکی، چاپ لایه‌ای، وکسل
+    // ================================================================
+    //
+    // قاعدهٔ مشترک: هر قلم «یک تکهٔ پیوسته» است؛ هیچ مهرهٔ جدا و پراکنده‌ای ندارد.
+    // نوارهای نور و بازتاب (روی کروم و بادکنک) و مهره‌های FDM همه رشته‌های هم‌مسیرند که از ابتدا تا
+    // انتهای ضربه کنار هم می‌روند، پس پیوستگی و نرمی مسیر صاف‌شده را همان‌طور نگه می‌دارند.
+
+    /** ترکیب رنگ با سفید: t=۰ همان رنگ، t=۱ سفید (برای مغز نور و درخشش‌ها). */
+    private fun mixWhite(c: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        val r = (Color.red(c) + (255 - Color.red(c)) * k).toInt().coerceIn(0, 255)
+        val g = (Color.green(c) + (255 - Color.green(c)) * k).toInt().coerceIn(0, 255)
+        val b = (Color.blue(c) + (255 - Color.blue(c)) * k).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    /** ارتفاع سطح لولهٔ گرد به شعاع r در فاصلهٔ کناری x از محور (برای نشاندن نوار روی سطح). */
+    private fun surfZ(r: Float, x: Float): Float = sqrt(max(r * r - x * x, 0f))
+
+    private fun polyPath(pp: FloatArray): Path {
+        val path = Path()
+        path.moveTo(pp[0], pp[1])
+        var i = 2
+        while (i + 1 < pp.size) {
+            path.lineTo(pp[i], pp[i + 1])
+            i += 2
+        }
+        return path
+    }
+
+    /**
+     * نئون تیلت‌براش: هالهٔ رنگیِ نرم پشت لوله. چند خط پهنِ کم‌شفاف روی «یک» مسیر کشیده می‌شود،
+     * پس درخششِ یک‌دست و بدون لکه است.
+     */
+    private fun drawNeonGlow(canvas: Canvas, pts: List<StrokePoint>, color: Int, s: Float, a: Int) {
+        val path = polyPath(FreeDesignTube3D.projected(pts))
+        val widths = floatArrayOf(s * 2.9f, s * 2.25f, s * 1.7f, s * 1.25f)
+        val alphas = floatArrayOf(0.05f, 0.08f, 0.12f, 0.18f)
+        for (k in widths.indices) {
+            val al = (a * alphas[k]).toInt().coerceAtLeast(2).coerceAtMost(a)
+            canvas.drawPath(path, FreeDesignPens3D.stroke(color, al, widths[k], Paint.Cap.ROUND))
+        }
+    }
+
+    /** نئون تیلت‌براش: لولهٔ شیشه‌ای مات (رنگ ملایم، لبهٔ روشن‌تر). مغز روشن را [drawNeonCore] می‌کشد. */
+    private fun neon(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val rim = shade(color, 1.15f, 0.45f)
+        val list = ArrayList<Strand>()
+        list.add(Strand(16, { sp, i -> shade(color, 0.8f + 0.04f * sin(sp.d[i] / (s * 3.3f)), 0.78f) }) { _, _, _, o ->
+            o[2] = s * 0.5f
+            o[3] = s * 0.32f
+        })
+        for (sign in intArrayOf(-1, 1)) {
+            list.add(Strand(4, { _, _ -> rim }) { _, _, _, o ->
+                val x = sign * s * 0.4f
+                o[0] = x
+                o[1] = surfZ(s * 0.5f, x) * 0.64f * 1.03f
+                o[2] = s * 0.05f
+                o[3] = s * 0.05f
+            })
+        }
+        return build(out, pts, color, s, a, s * 0.3f, 150, s * 1.4f, 0.25f, 0f, list)
+    }
+
+    /** مغز روشن نئون: دو خط نازکِ تخت و پیوسته (رنگی-سفید و سفیدِ داغ) که از ابتدا تا انتها می‌روند. */
+    private fun drawNeonCore(canvas: Canvas, pts: List<StrokePoint>, color: Int, s: Float, a: Int) {
+        val path = polyPath(FreeDesignTube3D.projected(pts))
+        canvas.drawPath(path, FreeDesignPens3D.stroke(mixWhite(color, 0.55f), a, s * 0.3f, Paint.Cap.ROUND))
+        canvas.drawPath(path, FreeDesignPens3D.stroke(mixWhite(color, 0.93f), a, s * 0.14f, Paint.Cap.ROUND))
+    }
+
+    /**
+     * کروم: لولهٔ فلزیِ آینه‌ای. بازتاب‌ها چند نوار تیز و پرتضاد (آسمان سفید، افق تیره، بازتاب زمین و لبهٔ تیره)
+     * هستند که روی سطح لوله از ابتدا تا انتها می‌روند؛ پهنا و جای آن‌ها بسیار نرم کم‌وزیاد می‌شود تا «برق» بزند.
+     * رنگ قلم، فلز را رنگ می‌کند (پیش‌فرض: کرومِ نقره‌ای-آبی).
+     */
+    private fun chrome(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val r = s * 0.46f
+        val sky = shade(color, 1.9f, 0.12f)
+        val horizon = shade(color, 0.2f, 1f)
+        val ground = shade(color, 1.25f, 0.5f)
+        val edge = shade(color, 0.3f, 1f)
+        val list = ArrayList<Strand>()
+        list.add(Strand(12, { sp, i -> shade(color, 0.7f + 0.1f * sin(sp.d[i] / (s * 3.4f)), 0.8f) }) { _, _, _, o ->
+            o[2] = r
+            o[3] = r
+        })
+        // آسمان: نوار سفید تیز
+        list.add(Strand(4, { _, _ -> sky }) { _, d, _, o ->
+            val x = -r * 0.36f
+            val w = 1f + 0.35f * sin(d / (s * 4.2f))
+            o[0] = x
+            o[1] = surfZ(r, x) * 1.03f
+            o[2] = s * 0.07f * w
+            o[3] = s * 0.07f * w
+        })
+        // افق: نوار تیرهٔ تیز
+        list.add(Strand(4, { _, _ -> horizon }) { _, d, _, o ->
+            val x = r * 0.06f + sin(d / (s * 5f)) * r * 0.08f
+            o[0] = x
+            o[1] = surfZ(r, x) * 1.03f
+            o[2] = s * 0.055f
+            o[3] = s * 0.055f
+        })
+        // بازتاب زمین: نوار روشنِ ملایم
+        list.add(Strand(4, { _, _ -> ground }) { _, _, _, o ->
+            val x = r * 0.5f
+            o[0] = x
+            o[1] = surfZ(r, x) * 1.03f
+            o[2] = s * 0.065f
+            o[3] = s * 0.065f
+        })
+        // لبه‌های تیره (لبهٔ فلز)
+        for (sign in intArrayOf(-1, 1)) {
+            list.add(Strand(4, { _, _ -> edge }) { _, _, _, o ->
+                val x = sign * r * 0.86f
+                o[0] = x
+                o[1] = surfZ(r, x) * 1.03f
+                o[2] = s * 0.045f
+                o[3] = s * 0.045f
+            })
+        }
+        return build(out, pts, color, s, a, s * 0.3f, 150, s * 1.1f, 1f, s * 0.9f, list)
+    }
+
+    /**
+     * بادکنکی (Inflate): لولهٔ باد‌کردهٔ ضخیم و بسیار براق، با نفخِ نرم و موجی در طول مسیر؛
+     * برق نرم و برق ریز در بالا-چپ و بازتاب روشن در سمت مقابل.
+     */
+    private fun inflate(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        fun rad(d: Float): Float = s * 0.72f * (1f + 0.07f * sin(d / (s * 2.6f)))
+        val glow = mixWhite(color, 0.5f)
+        val spark = mixWhite(color, 0.88f)
+        val bounce = shade(color, 1.15f, 0.8f)
+        val list = ArrayList<Strand>()
+        list.add(Strand(16, { sp, i -> shade(color, 0.97f + 0.05f * sin(sp.d[i] / (s * 3.1f))) }) { _, d, _, o ->
+            val r = rad(d)
+            o[2] = r
+            o[3] = r
+        })
+        list.add(Strand(4, { _, _ -> glow }) { _, d, _, o ->
+            val r = rad(d)
+            val x = -r * 0.36f
+            o[0] = x
+            o[1] = surfZ(r, x) * 1.03f
+            o[2] = s * 0.11f
+            o[3] = s * 0.11f
+        })
+        list.add(Strand(4, { _, _ -> spark }) { _, d, _, o ->
+            val r = rad(d)
+            val x = -r * 0.42f
+            o[0] = x
+            o[1] = surfZ(r, x) * 1.05f
+            o[2] = s * 0.05f
+            o[3] = s * 0.05f
+        })
+        list.add(Strand(4, { _, _ -> bounce }) { _, d, _, o ->
+            val r = rad(d)
+            val x = r * 0.56f
+            o[0] = x
+            o[1] = surfZ(r, x) * 1.03f
+            o[2] = s * 0.07f
+            o[3] = s * 0.07f
+        })
+        return build(out, pts, color, s, a, s * 0.3f, 150, s * 1.3f, 1f, s * 1.1f, list)
+    }
+
+    /**
+     * چاپ لایه‌ای (FDM): خطی که از چند رشتهٔ نازکِ هم‌مسیر ساخته شده، مثل لایه‌های پلاستیک ذوب‌شدهٔ پرینتر ۳بعدی.
+     * رشته‌ها کنار هم و کمی روی‌هم‌افتاده‌اند (بدون شکاف)، وسط بلندتر است (پروفیل گنبدی)
+     * و رنگشان یکی‌درمیان کمی روشن/تیره می‌شود؛ پس شیار نرمِ لایه‌ها روی دیواره دیده می‌شود.
+     * زیر همه یک لایهٔ تخت و تیره (لایهٔ اول روی بستر) است.
+     */
+    private fun fdm(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val n = 6
+        val pitch = s * 0.17f
+        val rb = s * 0.1f
+        val half = pitch * n * 0.5f
+        val list = ArrayList<Strand>()
+        list.add(Strand(4, { _, _ -> shade(color, 0.55f, 0.95f) }) { _, _, _, o ->
+            o[1] = -s * 0.02f
+            o[2] = half + rb * 0.9f
+            o[3] = s * 0.05f
+        })
+        for (k in 0 until n) {
+            val x = (k - (n - 1) / 2f) * pitch
+            val t = x / half
+            val z = s * 0.13f * sqrt(max(1f - t * t, 0f))
+            val c = shade(color, if (k % 2 == 0) 1f else 0.84f)
+            list.add(Strand(6, { _, _ -> c }) { _, _, _, o ->
+                o[0] = x
+                o[1] = z
+                o[2] = rb
+                o[3] = rb * 0.85f
+            })
+        }
+        return build(out, pts, color, s, a, s * 0.3f, 150, s * 1.0f, 0.3f, s * 0.7f, list)
+    }
+
+    /**
+     * ماینکرافت / وکسل: مکعب‌های هم‌اندازه روی یک شبکهٔ سراسری. خانه‌ها لبه‌به‌لبه به هم می‌چسبند
+     * ([FreeDesignVoxelGrid])، پس ضربه یک پلکانِ پیوسته از بلوک است نه مکعب‌های جدا.
+     *
+     * همهٔ بلوک‌ها «یک» مش‌اند: فقط وجه‌های دیده‌شده ساخته می‌شود (روبرو، بالا، راست)؛ وجهی که به بلوک همسایه
+     * چسبیده حذف می‌شود. نمای مورب ثابت است تا خانه‌ها دقیقاً زیر انگشت بنشینند. روشنیِ بالا، میانهٔ روبرو و
+     * تیرگی راست از نورپردازی خودِ مش می‌آید و هر بلوک هم کمی رنگ متفاوت دارد (مثل بافت ماینکرافت).
+     */
+    private fun voxel(out: ArrayList<Stamp>, pts: List<StrokePoint>, color: Int, s: Float, a: Int): Int {
+        val m = pts.size
+        val xs = FloatArray(m)
+        val ys = FloatArray(m)
+        var len = 0f
+        for (i in 0 until m) {
+            xs[i] = pts[i].x
+            ys[i] = pts[i].y
+            if (i > 0) {
+                val dd = hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+                if (dd.isFinite()) len += dd
+            }
+        }
+        val c = FreeDesignVoxelGrid.cellSize(s, len)
+        val cells = FreeDesignVoxelGrid.cells(xs, ys, m, c)
+        val cnt = cells.size / 2
+        if (cnt == 0) return 0
+
+        // با چرخش لمسیِ کاربر وجه‌های پشت و چپ و پایین هم دیده می‌شوند
+        val full = !tubeHalf()
+        val h = c * 0.5f
+        val ox = c * 0.38f     // جابه‌جایی عمق به سمت بالا-راست (نمای مورب)
+        val oy = -c * 0.38f
+
+        val occupied = HashSet<Long>(cnt * 2)
+        fun key(gx: Int, gy: Int): Long = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFFFFFFL)
+        var minGx = Int.MAX_VALUE
+        var maxGx = Int.MIN_VALUE
+        var minGy = Int.MAX_VALUE
+        var maxGy = Int.MIN_VALUE
+        for (i in 0 until cnt) {
+            val gx = cells[i * 2]
+            val gy = cells[i * 2 + 1]
+            occupied.add(key(gx, gy))
+            if (gx < minGx) minGx = gx
+            if (gx > maxGx) maxGx = gx
+            if (gy < minGy) minGy = gy
+            if (gy > maxGy) maxGy = gy
+        }
+        val minX = minGx * c
+        val maxX = (maxGx + 1) * c + ox
+        val minY = minGy * c + oy
+        val maxY = (maxGy + 1) * c
+        val cx = (minX + maxX) / 2f
+        val cy = (minY + maxY) / 2f
+        val sc = max(max(maxX - minX, maxY - minY) / 2f + c * 0.3f, 4f)
+        val inv = 1f / sc
+
+        val verts = FloatArray(cnt * 8 * 3)
+        val faces = ArrayList<IntArray>(cnt * 3)
+        val colors = ArrayList<Int>(cnt * 3)
+        val shadow = FloatArray(cnt * 2)
+
+        for (i in 0 until cnt) {
+            val gx = cells[i * 2]
+            val gy = cells[i * 2 + 1]
+            val x0 = gx * c
+            val x1 = x0 + c
+            val y0 = gy * c
+            val y1 = y0 + c
+            shadow[i * 2] = x0 + h
+            shadow[i * 2 + 1] = y0 + h
+            val b = i * 8
+            // جلو (z=+h): ۰=بالاچپ ۱=بالاراست ۲=پایین‌راست ۳=پایین‌چپ؛ پشت (z=-h) با جابه‌جایی مورب: ۴ تا ۷
+            val px = floatArrayOf(x0, x1, x1, x0, x0 + ox, x1 + ox, x1 + ox, x0 + ox)
+            val py = floatArrayOf(y0, y0, y1, y1, y0 + oy, y0 + oy, y1 + oy, y1 + oy)
+            for (k in 0 until 8) {
+                val o = (b + k) * 3
+                verts[o] = (px[k] - cx) * inv
+                verts[o + 1] = -(py[k] - cy) * inv
+                verts[o + 2] = (if (k < 4) h else -h) * inv
+            }
+            // رنگ هر بلوک کمی فرق دارد؛ هرگز تصادفی نیست (از مختصات خانه می‌آید)
+            val v = 0.9f + 0.2f * hr(gx * 73856093 xor gy * 19349663, 5)
+            val front = shade(color, v)
+            val top = shade(color, v * 1.06f)
+            val side = shade(color, v * 1.3f, 0.95f)
+
+            faces.add(intArrayOf(b, b + 1, b + 2, b + 3)); colors.add(front)
+            if (!occupied.contains(key(gx, gy - 1))) {
+                faces.add(intArrayOf(b, b + 1, b + 5, b + 4)); colors.add(top)
+            }
+            if (!occupied.contains(key(gx + 1, gy))) {
+                faces.add(intArrayOf(b + 1, b + 2, b + 6, b + 5)); colors.add(side)
+            }
+            if (full) {
+                faces.add(intArrayOf(b + 4, b + 5, b + 6, b + 7)); colors.add(front)
+                if (!occupied.contains(key(gx, gy + 1))) {
+                    faces.add(intArrayOf(b + 3, b + 2, b + 6, b + 7)); colors.add(top)
+                }
+                if (!occupied.contains(key(gx - 1, gy))) {
+                    faces.add(intArrayOf(b, b + 3, b + 7, b + 4)); colors.add(side)
+                }
+            }
+        }
+        val mesh = Mini3D.Mesh(verts, faces, colors.toIntArray())
+        val st = Stamp(cx, cy, 0f, mesh, 0f, 0f, 0f, sc, color, a, 0.15f, 0f)
+        st.shadowPts = shadow
+        st.shadowW = c * 0.9f
+        out.add(st)
+        return 0
+    }
+
     // ---------------------------------------------------------------- پیش‌نمایش نوار قلم
 
     /**
@@ -1603,7 +1942,7 @@ object FreeDesignPens3DStatic {
         canvas.save()
         canvas.clipRect(RectF(2f, 2f, w - 2f, h - 2f))
         val size = when (spec.variant) {
-            V_PIXEL, V_STIPPLE, V_MOSAIC -> h * 0.17f
+            V_PIXEL, V_STIPPLE, V_MOSAIC, V_VOXEL -> h * 0.17f
             V_SPLATTER, V_DRIP, V_ROLLER, V_CPENCIL, V_REED -> h * 0.15f
             else -> h * 0.19f
         }
