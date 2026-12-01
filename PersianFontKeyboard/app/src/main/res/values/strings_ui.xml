@@ -195,6 +195,7 @@
     <string name="menu_feedback">انتقادات و پیشنهادات</string>
     <string name="menu_update">استعلام نسخه جدید</string>
     <string name="menu_changelog">تغییرات نسخه</string>
+    <string name="menu_changelog_history">کنترل تغییرات نسخه</string>
     <string name="menu_glide_typing">تایپ کشیدنی (Swipe) در کیبورد اپلیکیشن</string>
     <string name="menu_system_keyboard">دسترسی به کیبورد گوشی</string>
     <string name="menu_share_app">اشتراک‌گذاری برنامه</string>

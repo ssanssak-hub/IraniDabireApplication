@@ -148,14 +148,52 @@ object SkippedWordsDialog {
 
     fun show(a: AppCompatActivity, words: List<com.example.persianfontkeyboard.wordgame.domain.SkippedWord>) {
         val shown = words.take(100)
-        val items = shown.map { "${it.term}  —  ${reasonText(it.reason)}" }.toTypedArray()
+        val st = GameStyle(a)
+        val mode = GameSettings.skippedFontMode(a)
+
+        // هر ردیف: خودِ واژه (بالا) و دلیلِ کنارگذاشتنش (پایین)، هر دو با فونتِ انتخابیِ کاربر
+        val adapter = object : android.widget.ArrayAdapter<com.example.persianfontkeyboard.wordgame.domain.SkippedWord>(a, 0, shown) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val w = getItem(position)!!
+                val reason = reasonText(w.reason)
+                val row = LinearLayout(a).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(st.dp(20), st.dp(10), st.dp(20), st.dp(10))
+                    layoutDirection = AppLang.layoutDirection
+                }
+                row.addView(TextView(a).apply {
+                    text = w.term
+                    textSize = 18f
+                    typeface = GameFonts.typefaceForText(a, mode, w.term)
+                    setTextColor(st.text)
+                    textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                })
+                row.addView(TextView(a).apply {
+                    text = reason
+                    textSize = 12.5f
+                    typeface = GameFonts.typefaceForText(a, mode, reason)
+                    setTextColor(st.secondary)
+                    textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                })
+                return row
+            }
+        }
+        val fontName = if (mode == GameSettings.FONT_SYSTEM) AppLang.t("فونت گوشی", "Phone font") else AppLang.t("فونت برنامه", "App font")
         AlertDialog.Builder(a)
             .setTitle(AppLang.t("واژه‌های کنارگذاشته‌شده (${words.size})", "Words set aside (${words.size})"))
-            .setItems(items) { _, i ->
+            .setAdapter(adapter) { _, i ->
                 a.startActivity(
                     android.content.Intent(a, com.example.persianfontkeyboard.dictionary.AddEditWordActivity::class.java)
                         .putExtra(com.example.persianfontkeyboard.dictionary.AddEditWordActivity.EXTRA_WORD_ID, shown[i].id)
                 )
+            }
+            // کاربر همین‌جا فونت نمایش واژه و دلیل را عوض می‌کند (پیش‌فرض: فونت برنامه)
+            .setNeutralButton(AppLang.t("🔤 فونت: $fontName", "🔤 Font: $fontName")) { _, _ ->
+                GameSettings.setSkippedFontMode(
+                    a,
+                    if (mode == GameSettings.FONT_SYSTEM) GameSettings.FONT_APP else GameSettings.FONT_SYSTEM
+                )
+                show(a, words)
             }
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .show()
@@ -170,6 +208,10 @@ object GameSettingsDialog {
         box.addView(st.label(AppLang.t("فونت حروف", "Letter font"), 13.5f, bold = true))
         box.addView(radios(st, listOf(AppLang.t("فونت برنامه (دبیره‌ها؛ پیشنهادی)", "App font (scripts; recommended)"), AppLang.t("فونت پیش‌فرض گوشی", "The phone's default font")), GameSettings.fontMode(a)) {
             GameSettings.setFontMode(a, it); onChanged()
+        })
+        box.addView(st.label(AppLang.t("فونت واژه‌های کنارگذاشته‌شده و دلیلشان", "Font of set-aside words and their reasons"), 13.5f, bold = true), st.lp(10))
+        box.addView(radios(st, listOf(AppLang.t("فونت برنامه (پیش‌فرض)", "App font (default)"), AppLang.t("فونت پیش‌فرض گوشی", "The phone's default font")), GameSettings.skippedFontMode(a)) {
+            GameSettings.setSkippedFontMode(a, it); onChanged()
         })
         box.addView(st.label(AppLang.t("روش ساخت واژه", "How to build the word"), 13.5f, bold = true), st.lp(10))
         box.addView(radios(st, listOf(AppLang.t("لمس مهره‌ها به ترتیب", "Tap the tiles in order"), AppLang.t("وصل‌کردن مهره‌ها با کشیدن انگشت (مناسب خط‌های پیوسته)", "Connect the tiles by dragging a finger (good for connected scripts)")), GameSettings.inputMode(a)) {

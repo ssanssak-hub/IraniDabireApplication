@@ -27,6 +27,13 @@ object GameSettings {
     fun fontMode(c: Context): Int = p(c).getInt("font_mode", FONT_APP).coerceIn(FONT_APP, FONT_SYSTEM)
     fun setFontMode(c: Context, v: Int) = p(c).edit().putInt("font_mode", v).apply()
 
+    /**
+     * فونت فهرست «واژه‌های کنارگذاشته‌شده»: خودِ واژه و دلیل کنارگذاشتنش.
+     * به انتخاب کاربر: فونت برنامه ([FONT_APP]؛ پیش‌فرض) یا فونت پیش‌فرض گوشی ([FONT_SYSTEM]).
+     */
+    fun skippedFontMode(c: Context): Int = p(c).getInt("skipped_font_mode", FONT_APP).coerceIn(FONT_APP, FONT_SYSTEM)
+    fun setSkippedFontMode(c: Context, v: Int) = p(c).edit().putInt("skipped_font_mode", v).apply()
+
     fun inputMode(c: Context): Int = p(c).getInt("input_mode", INPUT_TAP).coerceIn(INPUT_TAP, INPUT_CONNECT)
     fun setInputMode(c: Context, v: Int) = p(c).edit().putInt("input_mode", v).apply()
 

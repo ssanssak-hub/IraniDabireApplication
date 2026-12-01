@@ -149,6 +149,25 @@ object GameFonts {
         return if (!lacks(Typeface.DEFAULT, word)) Typeface.DEFAULT else chosen
     }
 
+    /**
+     * فونتِ یک متن دلخواه (مثلاً واژه یا دلیلِ کنارگذاشتنش) طبق [mode]؛ فونت گوشی یا فونت برنامه.
+     * اگر فونت برنامه بعضی حرف‌های همین متن را نداشته باشد، برای همان متن فونت گوشی به کار می‌رود تا مربع خالی دیده نشود.
+     */
+    fun typefaceForText(ctx: Context, mode: Int, text: String): Typeface {
+        if (mode == GameSettings.FONT_SYSTEM) return Typeface.DEFAULT
+        val app = AncientGlyphs.baseTypeface(ctx) ?: return Typeface.DEFAULT
+        val p = android.graphics.Paint()
+        p.typeface = app
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            if (Character.isWhitespace(cp)) continue
+            if (!p.hasGlyph(String(Character.toChars(cp)))) return Typeface.DEFAULT
+        }
+        return app
+    }
+
     /** آیا حتی بعد از جایگزینیِ خودکار، فونت بعضی حرف‌های این واژه را ندارد (به‌جای حرف، مربع خالی می‌کشد)؟ */
     fun lacksGlyphs(ctx: Context, word: GameWord): Boolean = lacks(typefaceFor(ctx, word), word)
 }

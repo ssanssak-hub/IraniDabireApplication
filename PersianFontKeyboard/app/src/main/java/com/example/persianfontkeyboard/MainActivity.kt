@@ -1484,6 +1484,9 @@ R.id.nav_backup ->
                     item.title = AppLang.t("تغییرات نسخه", "Version changes")
                 }
 
+                R.id.nav_changelog_history ->
+                    ChangelogHelper.showHistory(this)
+
                 R.id.nav_rotation_sync -> {
                     val newState = !RotationManager.isEnabled(this)
                     RotationManager.setEnabled(this, newState)

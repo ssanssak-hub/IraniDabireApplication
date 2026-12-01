@@ -222,6 +222,10 @@
             android:icon="@android:drawable/ic_menu_recent_history"
             android:title="@string/menu_changelog" />
 
+        <item android:id="@+id/nav_changelog_history"
+            android:icon="@android:drawable/ic_menu_agenda"
+            android:title="@string/menu_changelog_history" />
+
         <item android:id="@+id/nav_glide_typing"
             android:icon="@android:drawable/ic_menu_edit"
             android:title="@string/menu_glide_typing"

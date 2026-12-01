@@ -61,6 +61,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     ABOUT_APP("about_app", AppLang.t("درباره اپلیکیشن", "About the app"), GROUP_INFO),
     UPDATE("update", AppLang.t("استعلام نسخه جدید", "Check for a new version"), GROUP_INFO),
     CHANGELOG("changelog", AppLang.t("تغییرات نسخه", "Version changes"), GROUP_INFO),
+    CHANGELOG_HISTORY("changelog_history", AppLang.t("کنترل تغییرات نسخه (تغییرات نسخه‌های پیشین)", "Version change control (previous versions)"), GROUP_INFO),
     ONBOARDING("onboarding", AppLang.t("تور آموزشی اولیه", "Intro tour"), GROUP_INFO),
     ABOUT_DEV("about_dev", AppLang.t("اطلاعات سازنده و نرم‌افزار", "Developer and software info"), GROUP_INFO),
     FEEDBACK("feedback", AppLang.t("انتقادات و پیشنهادات", "Feedback and suggestions"), GROUP_INFO);
