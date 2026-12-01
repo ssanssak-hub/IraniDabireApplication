@@ -1789,13 +1789,19 @@ class FreeDesignActivity : AppCompatActivity() {
                 contentDescription = pen.title
             }
             wrap.addView(img, if (is3d) LinearLayout.LayoutParams(dp(72), dp(64)) else LinearLayout.LayoutParams(dp(68), dp(38)))
+            // ★ نام قلم همیشه دیده شود: بدون پیشوند «سه‌بعدی:»، با پهنای ثابت هم‌اندازهٔ تصویر، دو خطی و با «…» در پایان
+            //   (پیش‌تر نام‌های بلند یا دارای پیشوند در بعضی قلم‌ها بریده می‌شد و نامی دیده نمی‌شد)
+            val labelText = pen.title.substringAfter(": ", pen.title).ifBlank { pen.title }
+            val cellW = if (is3d) dp(72) else dp(68)
             wrap.addView(TextView(this).apply {
-                text = pen.title
+                text = labelText
                 textSize = 9f
                 gravity = Gravity.CENTER
                 setTextColor(color(R.attr.appSecondaryText))
-                maxLines = 1
-            })
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                contentDescription = pen.title
+            }, LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT))
             wrap.setOnClickListener {
                 canvas.pen = pen
                 getSharedPreferences("free_design_favorites", MODE_PRIVATE).edit().apply {
