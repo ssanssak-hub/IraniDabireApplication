@@ -11,11 +11,18 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -223,12 +230,34 @@ object ChangelogHelper {
         }
         val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
-        entries.forEachIndexed { index, entry ->
-            val row = buildVersionRow(context, entry, entry.version == AppInfo.shortVersion) { onOpen(entry) }
-            val lp = LinearLayout.LayoutParams(-1, -2)
-            if (index != 0) lp.topMargin = dp(context, 8)
-            content.addView(row, lp)
+        // فهرست را بر اساس عبارت جستجو (شمارهٔ نسخه یا متن تغییرات) دوباره می‌سازد
+        fun render(rawQuery: String) {
+            val q = normalizeForSearch(rawQuery)
+            content.removeAllViews()
+            var shown = 0
+            entries.forEach { entry ->
+                val matched = matchedItems(entry, q)
+                if (matched == 0) return@forEach
+                val note = if (q.isNotEmpty() && matched > 0) matched else null
+                val row = buildVersionRow(context, entry, entry.version == AppInfo.shortVersion, note) { onOpen(entry) }
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                if (shown > 0) lp.topMargin = dp(context, 8)
+                content.addView(row, lp)
+                shown++
+            }
+            if (shown == 0) {
+                val empty = text(context, AppLang.t("نتیجه‌ای پیدا نشد.", "No results found."), 13f, false)
+                empty.gravity = Gravity.CENTER
+                empty.setTextColor(secondaryColor(context))
+                empty.setPadding(dp(context, 12), dp(context, 24), dp(context, 12), dp(context, 24))
+                content.addView(empty, LinearLayout.LayoutParams(-1, -2))
+            }
         }
+        render("")
+
+        val searchLp = LinearLayout.LayoutParams(-1, -2)
+        searchLp.setMargins(dp(context, 14), dp(context, 12), dp(context, 14), 0)
+        outer.addView(buildSearchField(context) { render(it) }, searchLp)
 
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -250,6 +279,7 @@ object ChangelogHelper {
         context: Context,
         entry: VersionEntry,
         isCurrent: Boolean,
+        matchedItems: Int? = null,
         onClick: () -> Unit
     ): View {
         val row = LinearLayout(context).apply {
@@ -281,10 +311,14 @@ object ChangelogHelper {
         val count = entry.sections.sumOf { it.items.size }
         val sub = text(
             context,
-            AppLang.t(
-                "$count تغییر در ${entry.sections.size} بخش",
-                "$count changes in ${entry.sections.size} sections"
-            ),
+            if (matchedItems != null) {
+                AppLang.t("$matchedItems مورد مطابق جستجو", "$matchedItems matching items")
+            } else {
+                AppLang.t(
+                    "$count تغییر در ${entry.sections.size} بخش",
+                    "$count changes in ${entry.sections.size} sections"
+                )
+            },
             11f,
             false
         )
@@ -309,6 +343,70 @@ object ChangelogHelper {
         chevron.setTextColor(secondaryColor(context))
         row.addView(chevron)
         return row
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    //  جستجو در فهرست نسخه‌ها
+    // ───────────────────────────────────────────────────────────────
+
+    /** کادر جستجو؛ رنگ‌ها صریح‌اند تا در تم روشن و تیره خوانا باشد. */
+    private fun buildSearchField(context: Context, onChange: (String) -> Unit): EditText {
+        val onSurface = textColor(context)
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(context, 14).toFloat()
+            setColor(color(context, android.R.attr.colorBackground))
+            setStroke(dp(context, 1), ColorUtils.setAlphaComponent(onSurface, 0x44))
+        }
+        return EditText(context).apply {
+            hint = AppLang.t("🔍  جستجو در نسخه‌ها و تغییرات…", "🔍  Search versions and changes…")
+            textSize = 13f
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            textDirection = AppLang.textDirection
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setTextColor(onSurface)
+            setHintTextColor(ColorUtils.setAlphaComponent(onSurface, 0x88))
+            MainMenuApply.keepColor(this)
+            background = shape
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            setOnEditorActionListener { v, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                    true
+                } else {
+                    false
+                }
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    onChange(s?.toString().orEmpty())
+                }
+            })
+        }
+    }
+
+    /** حروف عربی را فارسی و نیم‌فاصله را فاصله می‌کند تا جستجو دقیق‌تر شود. */
+    private fun normalizeForSearch(value: String): String =
+        value.lowercase()
+            .replace('ي', 'ی')
+            .replace('ك', 'ک')
+            .replace("\u200C", " ")
+            .replace("\u0640", "")
+            .trim()
+
+    /**
+     * تعداد مورد‌های مطابق در یک نسخه. -1 یعنی کل نسخه مطابق است (جستجوی خالی یا مطابق با شمارهٔ نسخه)،
+     * 0 یعنی نسخه مطابق نیست.
+     */
+    private fun matchedItems(entry: VersionEntry, query: String): Int {
+        if (query.isEmpty() || normalizeForSearch(entry.version).contains(query)) return -1
+        return entry.sections.sumOf { section ->
+            section.items.count { normalizeForSearch(cleanBullet(it)).contains(query) }
+        }
     }
 
     // ───────────────────────────────────────────────────────────────
@@ -411,6 +509,8 @@ object ChangelogHelper {
 
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            // برای کادر جستجو: صفحه‌کلید باز شود و پنجره کوچک شود، نه اینکه روی لیست بیفتد
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             dialog.window?.setLayout(
                 (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
                 if (tall) (activity.resources.displayMetrics.heightPixels * 0.88f).toInt()

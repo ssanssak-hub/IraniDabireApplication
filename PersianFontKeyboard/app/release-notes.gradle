@@ -5,6 +5,8 @@
 // پیش از هر بیلد:
 //   ۱) archiveReleaseNotes: اگر RELEASE_NOTES.md مورد ثبت‌شده داشته باشد، فایل RELEASED_NOTES_<نسخه>.md
 //      را می‌سازد یا به‌روز می‌کند (فایل نسخه‌های قبلی دست نمی‌خورد).
+//      اگر نسخهٔ تیتر RELEASE_NOTES.md با versionName نخواند، بیلد با پیام روشن متوقف می‌شود
+//      (برای رد کردن: -PreleaseNotesLenient).
 //   ۲) copyReleaseNotes: پوشه را به‌صورت asset (release-notes/…) داخل APK می‌گذارد.
 def releaseNotesDir = new File(rootProject.projectDir.parentFile, 'release-notes')
 def notesGenDir = new File(buildDir, 'generated/release_notes/assets')
@@ -39,29 +41,46 @@ tasks.register('archiveReleaseNotes') {
             return
         }
 
-        // نسخه: از تیتر فارسی یا English؛ در نبودِ تیتر از versionName
-        String rawVersion = null
+        // نسخه: از تیتر فارسی یا English
+        String headingVersion = null
         kept.find { String line ->
             def m = (line.trim() =~ /^###\s*تغییرات\s+در\s+نسخه\s*v?(\d[0-9A-Za-z.\-]*)/)
-            if (m.find()) { rawVersion = m.group(1); return true }
+            if (m.find()) { headingVersion = m.group(1); return true }
             return false
         }
-        if (rawVersion == null) {
+        if (headingVersion == null) {
             kept.find { String line ->
                 def m = (line.trim() =~ /(?i)^[-*\s]*changes\s+in\s+(?:app\s+)?(?:version\s+)?v?(\d[0-9A-Za-z.\-]*)/)
-                if (m.find()) { rawVersion = m.group(1); return true }
+                if (m.find()) { headingVersion = m.group(1); return true }
                 return false
             }
         }
-        if (rawVersion == null) rawVersion = project.android.defaultConfig.versionName
 
         // فقط نسخه (حداکثر سه بخش عددی)؛ شمارهٔ بیلد در نام فایل نمی‌آید
-        def vm = ((rawVersion ?: '') =~ /^(\d+(?:\.\d+){0,2})/)
-        if (!vm.find()) {
+        def normVersion = { String v ->
+            def m = ((v ?: '') =~ /^(\d+(?:\.\d+){0,2})/)
+            return m.find() ? m.group(1) : null
+        }
+        String head = normVersion(headingVersion)
+        String app = normVersion(project.android.defaultConfig.versionName)
+
+        // ایمنی: نسخهٔ تیتر باید با versionName یکی باشد؛ وگرنه فایل نسخهٔ قبلی بازنویسی می‌شد
+        if (head != null && app != null && head != app) {
+            String msg = 'release-notes: the version in the RELEASE_NOTES.md heading (' + head +
+                ') does not match versionName in app/build.gradle (' + app + '). ' +
+                'Update the heading to "### تغییرات در نسخه ' + app + ' اپلیکیشن" (and the English heading), ' +
+                'otherwise RELEASED_NOTES_' + head + '.md would be overwritten with the wrong content.'
+            if (project.hasProperty('releaseNotesLenient')) {
+                logger.warn(msg)
+            } else {
+                throw new GradleException(msg)
+            }
+        }
+        String version = head ?: app
+        if (version == null) {
             logger.warn('release-notes: could not detect the version, nothing archived')
             return
         }
-        String version = vm.group(1)
 
         String content = kept.join('\n').trim() + '\n'
         File out = new File(releaseNotesDir, ('RELEASED_NOTES_' + version + '.md').toString())
