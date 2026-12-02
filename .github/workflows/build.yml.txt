@@ -101,8 +101,8 @@ jobs:
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
 
           USE_NOTES=false
-          if [ -f RELEASE_NOTES.md ]; then
-            NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' RELEASE_NOTES.md)
+          if [ -f release-notes/RELEASE_NOTES.md ]; then
+            NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' release-notes/RELEASE_NOTES.md)
             if echo "$NOTES" | grep -qE "^[[:space:]]*- "; then
               USE_NOTES=true
             fi
@@ -116,7 +116,7 @@ jobs:
               echo ""
               echo "CHANGELOG_EOF"
             } >> $GITHUB_OUTPUT
-            echo "✅ Changelog از RELEASE_NOTES.md ساخته شد"
+            echo "✅ Changelog از release-notes/RELEASE_NOTES.md ساخته شد"
             exit 0
           fi
 

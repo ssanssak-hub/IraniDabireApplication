@@ -26,10 +26,13 @@ name: Sync fonts to download repos
 #       (محافظ: اگر نسخهٔ مقصد از نسخهٔ این مخزن بالاتر باشد، بدون force ارسال نمی‌شود)
 #
 #  ── بخش ۳: یادداشت انتشار (job: release_notes) ───────────────────
-#  منبع : RELEASE_NOTES.md و RELEASED_NOTES.md (ریشهٔ همین مخزن)
-#         (RELEASED_NOTES.md = تغییرات نسخه‌های پیشین برای «کنترل تغییرات نسخه» منوی اصلی)
-#  مقصد : https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/blob/main/RELEASE_NOTES.md
-#         https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/blob/main/RELEASED_NOTES.md
+#  منبع : پوشهٔ release-notes (ریشهٔ همین مخزن)
+#         • RELEASE_NOTES.md           = یادداشت نسخهٔ جاری («تغییرات نسخه»)
+#         • RELEASED_NOTES_<نسخه>.md   = بایگانی خودکار هر نسخه («کنترل تغییرات نسخه» منوی اصلی)
+#         (پیش از ارسال، archive_release_notes.py فایل نسخهٔ جاری را می‌سازد/به‌روز می‌کند)
+#  مقصد : • RELEASE_NOTES.md  ← ریشهٔ https://github.com/ssanssak-hub/Ancient-Iranian-script-download-
+#         • RELEASED_NOTES_<نسخه>.md ← پوشهٔ releasednotes-perviousversions همان مخزن
+#           https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/tree/main/releasednotes-perviousversions
 #  (قبلاً در upload-to-all-stores.yml بود؛ حالا فقط از اینجا ارسال می‌شود.)
 #
 #  برای bump دستی پیش از commit:  python3 .github/scripts/onboarding_manifest.py bump
@@ -56,8 +59,8 @@ on:
       - '.github/workflows/sync-fonts.yml'
       - '.github/scripts/generate_fonts_manifest.py'
       - '.github/scripts/onboarding_manifest.py'
-      - 'RELEASE_NOTES.md'
-      - 'RELEASED_NOTES.md'
+      - 'release-notes/**'
+      - '.github/scripts/archive_release_notes.py'
   workflow_dispatch:
     inputs:
       target:
@@ -132,7 +135,7 @@ jobs:
             echo "📄 فایل‌های تغییر‌کرده:"; echo "$CHANGED" | sed 's/^/  - /'
             if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/fonts/|\.github/scripts/generate_fonts_manifest\.py$)'; then fonts=true; fi
             if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/onboarding/|\.github/scripts/onboarding_manifest\.py$)'; then onboarding=true; fi
-            if echo "$CHANGED" | grep -qE '^RELEASED?_NOTES\.md$'; then notes=true; fi
+            if echo "$CHANGED" | grep -qE '^release-notes/'; then notes=true; fi
             if echo "$CHANGED" | grep -qE '^\.github/workflows/sync-fonts\.yml$'; then fonts=true; onboarding=true; notes=true; fi
           fi
           echo "fonts=$fonts" >> "$GITHUB_OUTPUT"
@@ -414,21 +417,26 @@ jobs:
   #  یادداشت انتشار: RELEASE_NOTES.md ← ریشهٔ مخزن دانلود
   # ═════════════════════════════════════════════════════════════════
   release_notes:
-    name: RELEASE_NOTES.md + RELEASED_NOTES.md → Ancient-Iranian-script-download-
+    name: release notes → Ancient-Iranian-script-download-
     needs: changes
     if: needs.changes.outputs.notes == 'true'
     runs-on: ubuntu-24.04
     env:
       TARGET_REPO: ssanssak-hub/Ancient-Iranian-script-download-
       TARGET_BRANCH: main
-      # هر دو فایل به ریشهٔ همان مخزن دانلود می‌روند
-      NOTES_FILES: RELEASE_NOTES.md RELEASED_NOTES.md
+      # پوشهٔ مبدأ در همین مخزن
+      NOTES_DIR: release-notes
+      # پوشهٔ مقصد فایل‌های RELEASED_NOTES_<نسخه>.md در مخزن دانلود (RELEASE_NOTES.md در ریشه می‌ماند)
+      PREVIOUS_DIR: releasednotes-perviousversions
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Send RELEASE_NOTES.md and RELEASED_NOTES.md to the download repo
+      - name: Archive the current version notes (RELEASED_NOTES_<version>.md)
+        run: python3 .github/scripts/archive_release_notes.py
+
+      - name: Send the notes to the download repo
         env:
           WEB_REPO_TOKEN: ${{ secrets.WEB_REPO_TOKEN }}
           DOWNLOAD_REPO_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
@@ -444,12 +452,10 @@ jobs:
             exit 1
           fi
 
-          for F in $NOTES_FILES; do
-            if [ ! -s "$F" ]; then
-              echo "❌ فایل $F پیدا نشد یا خالی است."
-              exit 1
-            fi
-          done
+          if [ ! -s "$NOTES_DIR/RELEASE_NOTES.md" ]; then
+            echo "❌ فایل $NOTES_DIR/RELEASE_NOTES.md پیدا نشد یا خالی است."
+            exit 1
+          fi
 
           WORK="$(mktemp -d)"
           echo "⬇️  کلون مخزن مقصد: $TARGET_REPO ($TARGET_BRANCH)"
@@ -460,22 +466,27 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          for F in $NOTES_FILES; do
-            cp -f "$GITHUB_WORKSPACE/$F" "./$F"
-            git add -- "$F"
-          done
+          # یادداشت نسخهٔ جاری → ریشه
+          cp -f "$GITHUB_WORKSPACE/$NOTES_DIR/RELEASE_NOTES.md" "./RELEASE_NOTES.md"
+          git add -- RELEASE_NOTES.md
+          # بایگانی نسخه‌ها → پوشهٔ releasednotes-perviousversions
+          mkdir -p "$PREVIOUS_DIR"
+          cp -f "$GITHUB_WORKSPACE/$NOTES_DIR"/RELEASED_NOTES_*.md "./$PREVIOUS_DIR/" 2>/dev/null || true
+          git add -- "$PREVIOUS_DIR"
+          # RELEASED_NOTES.md قدیمیِ ریشه دیگر استفاده نمی‌شود
+          git rm -q -f --ignore-unmatch RELEASED_NOTES.md
           if git diff --cached --quiet; then
             echo "✅ تغییری نیست؛ $TARGET_REPO از قبل به‌روز است."
-            echo "### RELEASE_NOTES.md + RELEASED_NOTES.md → $TARGET_REPO — بدون تغییر" >> "$GITHUB_STEP_SUMMARY"
+            echo "### release notes → $TARGET_REPO — بدون تغییر" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          git commit -q -m "notes: sync RELEASE_NOTES.md and RELEASED_NOTES.md from ${SRC_REPO}@${SRC_SHA:0:7}"
+          git commit -q -m "notes: sync release notes from ${SRC_REPO}@${SRC_SHA:0:7}"
 
           for ATTEMPT in 1 2 3; do
             if git push --quiet origin "HEAD:${TARGET_BRANCH}"; then
-              echo "🎉 RELEASE_NOTES.md و RELEASED_NOTES.md به $TARGET_REPO فرستاده شد"
-              echo "### RELEASE_NOTES.md + RELEASED_NOTES.md → $TARGET_REPO — ارسال شد" >> "$GITHUB_STEP_SUMMARY"
+              echo "🎉 یادداشت‌های انتشار به $TARGET_REPO فرستاده شد"
+              echo "### release notes → $TARGET_REPO — ارسال شد" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه و تلاش دوباره..."
