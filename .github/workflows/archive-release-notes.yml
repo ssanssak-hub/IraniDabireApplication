@@ -1,0 +1,58 @@
+# ═══════════════════════════════════════════════════════════════════
+#  بایگانی خودکار یادداشت انتشار هر نسخه
+#
+#  وقتی release-notes/RELEASE_NOTES.md تغییر کند، فایل release-notes/RELEASED_NOTES_<نسخه>.md
+#  (بدون شمارهٔ بیلد) ساخته/به‌روز و با پیام [skip ci] به همین مخزن commit می‌شود؛
+#  پس دیگر به فعال بودن هوک pre-commit یا اجرای دستی اسکریپت وابسته نیستید.
+#
+#  اگر نسخهٔ تیتر RELEASE_NOTES.md با versionName در app/build.gradle نخواند، این workflow
+#  شکست می‌خورد و چیزی commit نمی‌شود.
+# ═══════════════════════════════════════════════════════════════════
+name: Archive release notes
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'release-notes/RELEASE_NOTES.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archive-release-notes
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Create RELEASED_NOTES_<version>.md
+        run: python3 .github/scripts/archive_release_notes.py
+
+      - name: Commit the new version file
+        run: |
+          set -euo pipefail
+          git add -- release-notes/RELEASED_NOTES_*.md
+          if git diff --cached --quiet; then
+            echo "✅ فایل نسخه از قبل به‌روز است؛ چیزی برای commit نیست."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "notes: archive release notes [skip ci]"
+          for ATTEMPT in 1 2 3; do
+            if git push --quiet origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "🎉 فایل نسخه به مخزن اضافه شد"
+              exit 0
+            fi
+            echo "⚠️ push ناموفق بود (تلاش $ATTEMPT از ۳)؛ دریافت تغییرات تازه..."
+            git pull --quiet --rebase origin "${GITHUB_REF_NAME}" || true
+            sleep $((ATTEMPT * 5))
+          done
+          echo "❌ push انجام نشد."
+          exit 1
