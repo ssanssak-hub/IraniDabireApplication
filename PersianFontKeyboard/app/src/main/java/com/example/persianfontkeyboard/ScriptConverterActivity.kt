@@ -35,7 +35,11 @@ import android.widget.RadioGroup
 import com.example.persianfontkeyboard.dictionary.AddEditWordActivity
 import com.example.persianfontkeyboard.dictionary.DictionaryConnector
 import androidx.appcompat.app.AppCompatActivity
+import com.example.persianfontkeyboard.dictionary.ExportFormat
 import com.example.persianfontkeyboard.dictionary.KeyboardSuggest
+import com.example.persianfontkeyboard.wordgame.learn.LearnConverterExport
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -510,6 +514,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnConverterExportImage).setOnClickListener { exportResultImage() }
         findViewById<Button>(R.id.btnConverterExportPdf).setOnClickListener { exportResultPdf() }
         findViewById<Button>(R.id.btnConverterExportDocx).setOnClickListener { exportResultDocx() }
+        addTableExportButton()
         findViewById<Button>(R.id.btnNameCard).setOnClickListener { chooseNameCardStyle() }
         findViewById<Button>(R.id.btnConverterSavedImages).setOnClickListener {
             startActivity(
@@ -1786,6 +1791,106 @@ class ScriptConverterActivity : AppCompatActivity() {
                 }
             }
         )
+    }
+
+    // ---------------------------------------------------------------------------------
+    // خروجی جدول (Excel / CSV / JSON / SQLite / PDF / Word) با خروجی‌گیرهای فرهنگ واژگان
+    // ---------------------------------------------------------------------------------
+
+    /** دکمهٔ «خروجی جدول» درست زیر ردیف دکمه‌های PDF / DOCX / عکس. */
+    private fun addTableExportButton() {
+        val docxBtn = findViewById<Button>(R.id.btnConverterExportDocx)
+        val rowView = docxBtn.parent as? ViewGroup ?: return
+        val column = rowView.parent as? LinearLayout ?: return
+        val btn = Button(this).apply {
+            text = AppLang.t("خروجی جدول: Excel، CSV، JSON، SQLite …", "Table export: Excel, CSV, JSON, SQLite …")
+            textSize = 11f
+            minHeight = 0
+            isAllCaps = false
+            setTextColor(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appOnAccent))
+            backgroundTintList = ColorStateList.valueOf(ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appAccent))
+            ContextCompat.getDrawable(this@ScriptConverterActivity, R.drawable.ic_btn_xlsx)?.mutate()?.let { d ->
+                DrawableCompat.setTint(d, ThemeManager.themeColor(this@ScriptConverterActivity, R.attr.appOnAccent))
+                setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null)
+                compoundDrawablePadding = (6 * resources.displayMetrics.density).toInt()
+            }
+            setOnClickListener { showTableExportDialog() }
+        }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = (6 * resources.displayMetrics.density).toInt() }
+        column.addView(btn, column.indexOfChild(rowView) + 1, lp)
+    }
+
+    /** نتیجهٔ تبدیل را واژه‌به‌واژه با متن ورودی جفت می‌کند؛ اگر شمار واژه‌ها برابر نبود، یک سطر برای کل متن. */
+    private fun tableRows(): List<LearnConverterExport.Row> {
+        val script = currentScript()
+        val result = lastResult.trim()
+        if (result.isEmpty()) return emptyList()
+        val source = if (directResult != null) "" else input.text.toString().trim()
+        val ws = Regex("\\s+")
+        fun arabic(t: String) = t.any { it in '\u0600'..'\u06FF' }
+        fun row(res: String, inp: String): LearnConverterExport.Row =
+            if (script == AncientScript.IRANI) {
+                LearnConverterExport.Row(
+                    term = inp.ifBlank { res },
+                    phonetic = if (inp.isNotBlank() && !arabic(inp)) inp else "",
+                    farsi = "",
+                    iranian = res,
+                    script = script.title
+                )
+            } else {
+                LearnConverterExport.Row(
+                    term = res,
+                    phonetic = if (inp.isNotBlank() && !arabic(inp)) inp else "",
+                    farsi = if (arabic(inp)) inp else "",
+                    script = script.title
+                )
+            }
+        val rw = result.split(ws).filter { it.isNotEmpty() }
+        val sw = source.split(ws).filter { it.isNotEmpty() }
+        if (sw.isNotEmpty() && rw.size == sw.size) return rw.indices.map { row(rw[it], sw[it]) }
+        val rl = result.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val sl = source.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (sl.isNotEmpty() && rl.size == sl.size) return rl.indices.map { row(rl[it], sl[it]) }
+        return listOf(row(result, source))
+    }
+
+    private fun showTableExportDialog() {
+        if (lastResult.isBlank()) {
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val formats = LearnConverterExport.FORMATS
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("خروجی جدول (مثل فرهنگ واژگان)", "Table export (like the dictionary)"))
+            .setItems(formats.map { LearnConverterExport.title(it) }.toTypedArray()) { _, which -> exportTable(formats[which]) }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .show()
+    }
+
+    private fun exportTable(format: ExportFormat) {
+        val rows = tableRows()
+        if (rows.isEmpty()) {
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val file = LearnConverterExport.write(this@ScriptConverterActivity, rows, format)
+                Toast.makeText(
+                    this@ScriptConverterActivity,
+                    AppLang.t("${rows.size} واژه در فایل ${format.ext.uppercase()} ذخیره شد", "${rows.size} words were saved in the ${format.ext.uppercase()} file"),
+                    Toast.LENGTH_LONG
+                ).show()
+                share(file, format.mime)
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@ScriptConverterActivity,
+                    AppLang.t("خروجی ساخته نشد: ${e.message}", "The export failed: ${e.message}"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     private fun uniqueFile(prefix: String, extension: String): File {

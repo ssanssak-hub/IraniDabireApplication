@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.wordgame.learn
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
@@ -28,14 +29,22 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.MainMenuApply
 import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.SpeechQuick
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.AppKeyboardAttach
+import com.example.persianfontkeyboard.dictionary.ExportFormat
+import com.example.persianfontkeyboard.dictionary.SttDialog
+import com.example.persianfontkeyboard.handwriting.HandwritingPad
+import com.example.persianfontkeyboard.handwriting.HandwritingQuick
 import com.example.persianfontkeyboard.wordgame.ui.GameStyle
 import kotlinx.coroutines.launch
 
@@ -82,6 +91,11 @@ class IraniLearnActivity : AppCompatActivity() {
     private var outL: TextView? = null
     private var outP: TextView? = null
     private var convStatus: TextView? = null
+    private var exportStatus: TextView? = null
+    private var convRows: List<LearnConverterExport.Row> = emptyList()
+
+    // موتور تبدیل صدا به متن (همان SttDialog فرهنگ واژگان)؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
+    private val speechInput = SttDialog(this)
 
     private fun dp(v: Int) = st.dp(v)
 
@@ -707,14 +721,16 @@ class IraniLearnActivity : AppCompatActivity() {
         add(convBox, 8)
         detach(kb.selector())
         add(kb.selector(), 6)
+        add(convToolsRow(), 6)
 
         add(switchRow("اصلاح خودکار k,g و c,ɟ (با اجازهٔ من)", LearnSettings.autoFixKg(this)) { LearnSettings.setAutoFixKg(this, it); runConvert(true) }, 8)
         add(switchRow("اعمال خودکار دستور ذ", LearnSettings.zalRule(this)) { LearnSettings.setZalRule(this, it); runConvert(false) }, 2)
 
         convStatus = st.label("", 11.5f, dim = true).also { add(it, 6) }
         outD = outCard("دبیره ایرانی (فونت اپلیکیشن)", true)
-        outL = outCard("لاتین", false)
-        outP = outCard("فارسی-عربی", false)
+        outL = outCard("لاتین", false, speakable = true)
+        outP = outCard("فارسی-عربی", false, speakable = true)
+        addExportCard()
 
         sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -746,7 +762,7 @@ class IraniLearnActivity : AppCompatActivity() {
         convBox.textDirection = if (convSource == 1) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
     }
 
-    private fun outCard(label: String, dabireh: Boolean): TextView {
+    private fun outCard(label: String, dabireh: Boolean, speakable: Boolean = false): TextView {
         val card = st.card()
         card.addView(st.label(label, 12f, bold = true))
         val tv = TextView(this).apply {
@@ -758,13 +774,177 @@ class IraniLearnActivity : AppCompatActivity() {
             minHeight = dp(40)
         }
         card.addView(tv, st.lp(4))
-        card.addView(st.button("📋 رونوشت", false) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(st.button("📋 رونوشت", false) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("text", tv.text))
             Toast.makeText(this, "رونوشت شد", Toast.LENGTH_SHORT).show()
-        }, st.lp(4))
+        }, st.lp(0, 1f))
+        if (speakable) {
+            // موتور گفتار: متن همین کادر (فارسی یا لاتین) با تنظیمات «موتور گفتار» فرهنگ واژگان خوانده می‌شود
+            row.addView(
+                iconButton(AppLang.t("بخوان", "Read"), R.drawable.ic_btn_speak, false) {
+                    SpeechQuick.speak(this, tv.text.toString())
+                },
+                st.lp(0, 1f).apply { marginStart = dp(6) }
+            )
+        }
+        card.addView(row, st.lp(4))
         add(card, 8)
         return tv
+    }
+
+    // ================================================================== دست‌خط / گفتار / صدا به متن
+    /** دکمه با آیکون (همان آیکون‌های دکمه‌های بالای صفحهٔ اصلی) و برچسب؛ [res] = 0 یعنی بدون آیکون. */
+    private fun iconButton(label: String, res: Int, filled: Boolean = true, onClick: () -> Unit): Button =
+        st.button(label, filled, onClick).apply {
+            contentDescription = label
+            if (res != 0) {
+                ContextCompat.getDrawable(this@IraniLearnActivity, res)?.mutate()?.let { d ->
+                    DrawableCompat.setTint(d, if (filled) st.onAccent else st.text)
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null)
+                    compoundDrawablePadding = dp(6)
+                }
+            }
+        }
+
+    /** سه موتور فرهنگ واژگان کنار کادر نوشتن مبدل: دست‌خط، تبدیل صدا به متن و گفتار. */
+    private fun convToolsRow(): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(
+            iconButton(AppLang.t("دست‌خط", "Handwriting"), R.drawable.ic_btn_handwriting) { openHandwriting() },
+            st.lp(0, 1f)
+        )
+        row.addView(
+            iconButton(AppLang.t("بگویید", "Listen"), R.drawable.ic_btn_mic) { listenToWrite() },
+            st.lp(0, 1f).apply { marginStart = dp(6) }
+        )
+        row.addView(
+            iconButton(AppLang.t("بخوان", "Speak"), R.drawable.ic_btn_speak) { speakInput() },
+            st.lp(0, 1f).apply { marginStart = dp(6) }
+        )
+        return row
+    }
+
+    /**
+     * متنی که از دست‌خط یا صدا می‌آید (فارسی یا لاتین) به خطِ انتخاب‌شدهٔ کادر نوشتن برگردانده می‌شود،
+     * با همان مبدل صفحه؛ مثلاً وقتی «دبیره ایرانی» انتخاب است، واژهٔ فارسی به نشانه‌های دبیره تبدیل می‌شود.
+     */
+    private fun adaptIncoming(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return ""
+        return try {
+            val arabic = DabirehCore.isArabicScript(t)
+            val zal = LearnSettings.zalRule(this)
+            when (convSource) {
+                0 -> if (arabic) DabirehCore.keysToLatin(DabirehCore.persianToKeys(DabirehCore.normalizePersian(t), zal)) else t
+                1 -> if (arabic) t else DabirehCore.keysToPersian(DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t)))
+                else -> if (arabic) DabirehCore.persianToKeys(DabirehCore.normalizePersian(t), zal)
+                else DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t))
+            }
+        } catch (_: Throwable) {
+            t
+        }
+    }
+
+    /** متن را در جای مکان‌نمای کادر نوشتن می‌گذارد (جایگزین بخش انتخاب‌شده)؛ تبدیل زنده خودکار انجام می‌شود. */
+    private fun insertIntoConv(piece: String) {
+        if (piece.isEmpty()) return
+        val e = convBox.text
+        val a = convBox.selectionStart.coerceAtLeast(0)
+        val b = convBox.selectionEnd.coerceAtLeast(0)
+        val lo = minOf(a, b).coerceAtMost(e.length)
+        val hi = maxOf(a, b).coerceAtLeast(lo).coerceAtMost(e.length)
+        val sep = if (lo > 0 && !e[lo - 1].isWhitespace()) " " else ""
+        val out = sep + piece
+        e.replace(lo, hi, out)
+        convBox.setSelection((lo + out.length).coerceAtMost(convBox.length()))
+    }
+
+    private fun openHandwriting() {
+        HandwritingPad.show(
+            this,
+            HandwritingPad.Target(
+                insert = { piece -> insertIntoConv(adaptIncoming(piece)) },
+                currentText = {
+                    val a = convBox.selectionStart.coerceAtLeast(0)
+                    val b = convBox.selectionEnd.coerceAtLeast(0)
+                    if (a != b) convBox.text.substring(minOf(a, b), maxOf(a, b)) else ""
+                },
+                source = HandwritingQuick.SRC_CONVERTER
+            )
+        )
+    }
+
+    private fun listenToWrite() {
+        SpeechQuick.listen(this, speechInput, ownScript = false) { spoken -> insertIntoConv(adaptIncoming(spoken)) }
+    }
+
+    /** خواندن کادر نوشتن؛ اگر دبیره ایرانی نوشته شده باشد (که صدا ندارد) نگارش فارسی-عربی آن خوانده می‌شود. */
+    private fun speakInput() {
+        val text = if (convSource == 2) outP?.text?.toString().orEmpty() else SpeechQuick.textOf(convBox)
+        SpeechQuick.speak(this, text)
+    }
+
+    // ================================================================== خروجی (با خروجی‌گیرهای فرهنگ واژگان)
+    private fun addExportCard() {
+        val card = st.card()
+        card.addView(st.label(AppLang.t("خروجی گرفتن", "Export"), 12f, bold = true))
+        card.addView(
+            st.label(
+                AppLang.t(
+                    "با همان خروجی‌گیرهای فرهنگ واژگان: PDF و Word و Excel و CSV و JSON و SQLite. PDF دبیره ایرانی را با فونت اپلیکیشن در خودِ فایل می‌گذارد؛ در فایل‌های دیگر نگارش دبیره ایرانی به‌صورت نویسه‌های معمولی ذخیره می‌شود و فقط با فونت اپلیکیشن به شکل دبیره دیده می‌شود.",
+                    "Uses the same exporters as the dictionary: PDF, Word, Excel, CSV, JSON and SQLite. The PDF embeds the Iranian script with the app font; in the other files the Iranian-script writing is stored as ordinary characters and is only displayed as the script with the app font."
+                ),
+                11f, dim = true
+            ), st.lp(2)
+        )
+        val fmts = LearnConverterExport.FORMATS
+        for (chunk in fmts.chunked(3)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            chunk.forEachIndexed { i, f ->
+                row.addView(
+                    iconButton(LearnConverterExport.title(f), LearnConverterExport.icon(f)) { exportAs(f) },
+                    st.lp(0, 1f).apply { if (i > 0) marginStart = dp(6) }
+                )
+            }
+            card.addView(row, st.lp(6))
+        }
+        exportStatus = st.label("", 11.5f, dim = true).also { card.addView(it, st.lp(6)) }
+        add(card, 8)
+    }
+
+    private fun exportAs(format: ExportFormat) {
+        val rows = convRows
+        if (rows.isEmpty()) {
+            Toast.makeText(this, AppLang.t("ابتدا متنی بنویسید", "First write some text"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        exportStatus?.text = AppLang.t("در حال ساخت فایل ${LearnConverterExport.title(format)}…", "Creating the ${LearnConverterExport.title(format)} file…")
+        lifecycleScope.launch {
+            try {
+                val file = LearnConverterExport.write(this@IraniLearnActivity, rows, format)
+                exportStatus?.text = AppLang.t("${rows.size} واژه در فایل ${format.ext.uppercase()} ذخیره شد.", "${rows.size} words were saved in the ${format.ext.uppercase()} file.")
+                shareFile(file, format.mime)
+            } catch (e: Exception) {
+                exportStatus?.text = ""
+                Toast.makeText(
+                    this@IraniLearnActivity,
+                    AppLang.t("خروجی ساخته نشد: ", "The export failed: ") + (e.message ?: ""),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun shareFile(file: java.io.File, mime: String) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, AppLang.t("اشتراک‌گذاری / ذخیره", "Share / save")))
     }
 
     /** تبدیل خودکار هنگام نوشتن؛ [rewrite] = تبدیل‌های خودکار را در خودِ کادر هم بنویس. */
@@ -829,6 +1009,7 @@ class IraniLearnActivity : AppCompatActivity() {
         outD?.text = keys
         outL?.text = latin
         outP?.text = persian
+        convRows = LearnConverterExport.pairRows(keys, latin, persian)
         convStatus?.text = when {
             total == 0 -> ""
             convSource == 0 -> "لاتین ← دبیره دقیق است؛ فارسی-عربی از فرهنگ واژگان ($matched از $total واژه) یا به‌صورت تقریبی ساخته شد."
