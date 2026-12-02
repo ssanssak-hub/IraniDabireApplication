@@ -50,7 +50,16 @@ class PdfRepositoryImpl @Inject constructor(
     override suspend fun importFromUri(uri: String): Result<PdfDocument> = withContext(Dispatchers.IO) {
         try {
             val stored = storage.copyFromUri(Uri.parse(uri))
-            Result.success(insertRecord(stored, PdfSource.LOCAL, null))
+            // اگر همین فایل (با همین محتوا) قبلاً در کتابخانه هست، دوباره اضافه نمی‌شود
+            val key = "sha256:" + storage.sha256(stored.file)
+            val existing = dao.findByRemoteKey(key)
+            if (existing != null && File(existing.filePath).exists()) {
+                storage.delete(stored.file.absolutePath)
+                Result.success(existing.toDomain())
+            } else {
+                if (existing != null) dao.deleteById(existing.id)
+                Result.success(insertRecord(stored, PdfSource.LOCAL, key))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -109,6 +118,13 @@ class PdfRepositoryImpl @Inject constructor(
             }
         )
     }.flowOn(Dispatchers.IO)
+
+    override suspend fun updatePageCount(id: Long, pageCount: Int) = withContext(Dispatchers.IO) {
+        val e = dao.get(id) ?: return@withContext
+        if (pageCount > 0 && e.pageCount != pageCount) {
+            dao.updateMeta(id, e.sizeBytes, pageCount, e.lastPage.coerceIn(0, pageCount - 1))
+        }
+    }
 
     override suspend fun saveLastPage(id: Long, page: Int) = withContext(Dispatchers.IO + NonCancellable) {
         dao.updateLastPage(id, page.coerceAtLeast(0), System.currentTimeMillis())

@@ -90,7 +90,13 @@ fun PdfPageView(
     view: ReaderView = ReaderView(),
     onViewChange: (ReaderView) -> Unit = {},
     /** false در پنجرهٔ کوچک: آنجا لمس به برنامه نمی‌رسد و فقط زوم/جابه‌جایی ذخیره‌شده نمایش داده می‌شود. */
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    /** یک لمس ساده روی صفحه (نه روی هایلایت): نمایش/مخفی‌کردن نوار ابزار. */
+    onSingleTap: () -> Unit = {},
+    /** نتیجهٔ فعلی جستجو روی این صفحه (مستطیل‌های نسبی). */
+    searchActive: List<NormRect> = emptyList(),
+    /** بقیهٔ نتیجه‌های جستجو روی همین صفحه. */
+    searchOthers: List<NormRect> = emptyList()
 ) {
     val viewState by rememberUpdatedState(view)
     val onViewChangeState by rememberUpdatedState(onViewChange)
@@ -188,6 +194,7 @@ fun PdfPageView(
             val currentHighlights by rememberUpdatedState(highlights)
             val currentOnNew by rememberUpdatedState(onNewHighlight)
             val currentOnTap by rememberUpdatedState(onTapHighlight)
+            val currentOnSingleTap by rememberUpdatedState(onSingleTap)
 
             Canvas(
                 Modifier
@@ -231,9 +238,10 @@ fun PdfPageView(
                                 onTap = { tap ->
                                     val nx = tap.x / width
                                     val ny = tap.y / height
-                                    currentHighlights.lastOrNull { hl ->
+                                    val tapped = currentHighlights.lastOrNull { hl ->
                                         hl.rects.any { r -> nx in r.left..r.right && ny in r.top..r.bottom }
-                                    }?.let(currentOnTap)
+                                    }
+                                    if (tapped != null) currentOnTap(tapped) else currentOnSingleTap()
                                 }
                             )
                         }
@@ -249,6 +257,21 @@ fun PdfPageView(
                             size = Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height)
                         )
                     }
+                }
+                // نتیجه‌های جستجو: بقیه نارنجی کم‌رنگ، نتیجهٔ فعلی پررنگ‌تر
+                searchOthers.forEach { r ->
+                    drawRect(
+                        color = Color(0xFFFF9800).copy(alpha = 0.30f),
+                        topLeft = Offset(r.left * size.width, r.top * size.height),
+                        size = Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height)
+                    )
+                }
+                searchActive.forEach { r ->
+                    drawRect(
+                        color = Color(0xFFFF5722).copy(alpha = 0.50f),
+                        topLeft = Offset(r.left * size.width, r.top * size.height),
+                        size = Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height)
+                    )
                 }
                 // پیش‌نمایش لحظه‌ای در حال کشیدن
                 if (stroke.size >= 2) {

@@ -53,3 +53,13 @@ class GetGithubBooksUseCase @Inject constructor(private val repo: GithubBooksRep
     suspend operator fun invoke(forceRefresh: Boolean = false): Result<GithubBooksResult> =
         repo.getBooks(forceRefresh)
 }
+
+/** ذخیرهٔ تعداد واقعی صفحه‌های یک PDF رمزدار پس از وارد کردن رمز درست. */
+class UpdatePageCountUseCase @Inject constructor(
+    private val repo: PdfRepository,
+    @ApplicationScope private val appScope: CoroutineScope
+) {
+    operator fun invoke(pdfId: Long, pageCount: Int) {
+        appScope.launch { repo.updatePageCount(pdfId, pageCount) }
+    }
+}

@@ -50,8 +50,13 @@ class PdfFileStorage @Inject constructor(
         }
     }
 
-    /** بررسی سلامت PDF با PdfRenderer و خواندن تعداد صفحات. */
+    /**
+     * بررسی سلامت PDF با PdfRenderer و خواندن تعداد صفحات.
+     * PDF رمزدار رد نمی‌شود: با تعداد صفحهٔ ۰ ثبت می‌شود و هنگام باز کردن در خواننده، رمز پرسیده می‌شود
+     * (بعد از وارد کردن رمز درست، تعداد واقعی صفحه‌ها ذخیره می‌شود).
+     */
     fun inspect(file: File, suggestedName: String): StoredPdf {
+        var encrypted = false
         val pages = try {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 val renderer = PdfRenderer(pfd)
@@ -62,12 +67,27 @@ class PdfFileStorage @Inject constructor(
                 }
             }
         } catch (e: SecurityException) {
-            throw LibraryException(AppLang.t("این PDF رمزدار است و پشتیبانی نمی‌شود.", "This PDF is password-protected and isn't supported."))
+            encrypted = true
+            0
         } catch (e: Exception) {
             throw LibraryException(AppLang.t("فایل انتخاب‌شده یک PDF معتبر نیست.", "The chosen file isn't a valid PDF."))
         }
-        if (pages <= 0) throw LibraryException(AppLang.t("این PDF صفحه‌ای ندارد.", "This PDF has no pages."))
+        if (pages <= 0 && !encrypted) throw LibraryException(AppLang.t("این PDF صفحه‌ای ندارد.", "This PDF has no pages."))
         return StoredPdf(file, cleanName(suggestedName), file.length(), pages)
+    }
+
+    /** اثر انگشت SHA-256 محتوای فایل؛ برای جلوگیری از افزودن چندبارهٔ یک PDF. */
+    fun sha256(file: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /**

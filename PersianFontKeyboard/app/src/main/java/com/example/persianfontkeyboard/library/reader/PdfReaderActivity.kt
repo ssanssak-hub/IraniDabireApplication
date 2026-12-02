@@ -18,6 +18,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -60,6 +67,22 @@ class PdfReaderActivity : ComponentActivity() {
         // هنگام مطالعه صفحه خاموش نشود
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         addOnPictureInPictureModeChangedListener(pipListener)
+
+        // لبه‌تا‌لبه: صفحه بدون پرش وقتی نوار وضعیت/ناوبری مخفی یا ظاهر می‌شود
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        // نوارهای سیستم (وضعیت و ناوبری) وقتی نوار ابزار مخفی است یا «تمام‌صفحه» روشن است پنهان می‌شوند
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(viewModel.barsVisible, viewModel.fullScreen, viewModel.mini) { bars, full, mini ->
+                    !mini && (full || !bars)
+                }.collect { hide -> applySystemBars(hide) }
+            }
+        }
         setContent {
             LibraryTheme(this) {
                 ReaderScreen(
@@ -68,6 +91,17 @@ class PdfReaderActivity : ComponentActivity() {
                     onMinimize = { enterMiniWindow() }
                 )
             }
+        }
+    }
+
+    private fun applySystemBars(hide: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (hide) {
+            // کشیدن از لبه، نوارها را موقت نشان می‌دهد و خودشان دوباره پنهان می‌شوند
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 

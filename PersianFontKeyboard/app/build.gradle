@@ -209,6 +209,9 @@ dependencies {
     implementation 'androidx.activity:activity-ktx:1.8.2'
     implementation 'com.google.code.gson:gson:2.10.1'
 
+    // PDF: فهرست مطالب، جستجوی متن و باز کردن PDF رمزدار (جاوای خالص؛ نمایش صفحه‌ها همچنان با PdfRenderer اندروید)
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+
     // تبدیل SVG به PNG برای آیکون‌های دانلودی (IconProcessor)
     implementation 'com.caverock:androidsvg-aar:1.4'
 

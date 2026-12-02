@@ -21,6 +21,9 @@ interface PdfRepository {
 
     suspend fun saveLastPage(id: Long, page: Int)
 
+    /** بعد از باز شدن PDF رمزدار، تعداد واقعی صفحه‌ها ذخیره می‌شود (هنگام ثبت ناشناخته بود). */
+    suspend fun updatePageCount(id: Long, pageCount: Int)
+
     /** حذف فایل از حافظهٔ اپ + رکورد + هایلایت‌های آن (از «پی‌دی‌اف‌های ذخیره‌شده» هم حذف می‌شود). */
     suspend fun delete(id: Long)
 

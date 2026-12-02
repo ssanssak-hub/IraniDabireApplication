@@ -1,5 +1,20 @@
 package com.example.persianfontkeyboard.library.reader
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -38,6 +53,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -82,7 +98,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMinimize: () -> Unit
             CircularProgressIndicator()
         }
         is ReaderUiState.Error -> Column(
-            Modifier.fillMaxSize().padding(24.dp),
+            Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -90,6 +106,13 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMinimize: () -> Unit
             Spacer(Modifier.size(12.dp))
             Button(onClick = onBack) { Text(AppLang.t("بازگشت", "Back")) }
         }
+        is ReaderUiState.NeedPassword -> PasswordPrompt(
+            name = s.pdf.name,
+            wrong = s.wrong,
+            busy = s.busy,
+            onSubmit = vm::submitPassword,
+            onBack = onBack
+        )
         is ReaderUiState.Ready -> ReaderContent(vm, s.pdf, s.renderer, onBack, onMinimize)
     }
 }
@@ -108,12 +131,20 @@ private fun ReaderContent(
     val highlightMode by vm.highlightMode.collectAsStateWithLifecycle()
     val color by vm.color.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
+    val barsVisible by vm.barsVisible.collectAsStateWithLifecycle()
+    val barsTick by vm.barsTick.collectAsStateWithLifecycle()
+    val autoHide by vm.autoHide.collectAsStateWithLifecycle()
+    val fullScreen by vm.fullScreen.collectAsStateWithLifecycle()
+    val search by vm.search.collectAsStateWithLifecycle()
+    val overlay by vm.searchOverlay.collectAsStateWithLifecycle()
+    val toc by vm.toc.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val localCtx = LocalContext.current
+    val lastPageIndex = (pdf.pageCount - 1).coerceAtLeast(0)
 
     // باز کردن مجدد: همان صفحه‌ای که آخرین بار بسته شده (rememberPagerState هنگام چرخش صفحه هم حفظش می‌کند)
     val pagerState = rememberPagerState(
-        initialPage = pdf.lastPage.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
+        initialPage = pdf.lastPage.coerceIn(0, lastPageIndex)
     ) { pdf.pageCount }
 
     LaunchedEffect(pagerState) {
@@ -131,13 +162,48 @@ private fun ReaderContent(
     // دستورهای دکمه‌های پنجرهٔ کوچک (صفحهٔ قبل / بعد)
     LaunchedEffect(pagerState) {
         vm.pageCommands.collect { delta ->
-            val target = (pagerState.currentPage + delta).coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
+            val target = (pagerState.currentPage + delta).coerceIn(0, lastPageIndex)
             pagerState.animateScrollToPage(target)
         }
     }
 
-    var showPages by remember { mutableStateOf(false) }
+    // پرش به صفحه از فهرست مطالب، بندانگشتی‌ها و نتیجه‌های جستجو
+    LaunchedEffect(pagerState) {
+        vm.pageJumps.collect { page ->
+            pagerState.scrollToPage(page.coerceIn(0, lastPageIndex))
+        }
+    }
+
+    /** null: برگه بسته است؛ وگرنه شمارهٔ تب باز (بندانگشتی / فهرست مطالب / جستجو). */
+    var sheetTab by remember { mutableStateOf<Int?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Highlight?>(null) }
+
+    // فایل اصلی (اگر رمزدار است همان‌طور رمزدار می‌ماند) برای اشتراک‌گذاری / باز کردن با / ذخیره
+    val sourceFile = vm.sourceFile ?: java.io.File(pdf.filePath)
+
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { PdfShare.copyTo(localCtx, sourceFile, uri) }
+                android.widget.Toast.makeText(
+                    localCtx,
+                    if (ok) AppLang.t("PDF در گوشی ذخیره شد.", "The PDF was saved on the phone.")
+                    else AppLang.t("ذخیره ناموفق بود.", "Saving failed."),
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    // مخفی‌شدن خودکار نوار ابزار: چند ثانیه بعد از آخرین تعامل (وقتی چیزی باز نیست)
+    val anythingOpen = sheetTab != null || menuOpen || highlightMode || toDelete != null
+    LaunchedEffect(barsVisible, autoHide, barsTick, anythingOpen, pagerState.currentPage) {
+        if (barsVisible && autoHide && !anythingOpen) {
+            delay(AUTO_HIDE_MS)
+            vm.setBarsVisible(false)
+        }
+    }
 
     if (mini) {
         // حالت پنجرهٔ کوچک: فقط خود صفحه، بدون نوار و دکمه (لمس و ورق‌زدن با دکمه‌های پنجرهٔ شناور)
@@ -165,65 +231,156 @@ private fun ReaderContent(
         return
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(pdf.name, maxLines = 1) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppLang.t("بازگشت", "Back"))
-                    }
-                },
-                actions = {
-                    // چاپ این PDF با «سامانه چاپگری» (چاپ سریع یا تنظیمات پیشرفته)
-                    IconButton(onClick = {
-                        val act = findHostActivity(localCtx)
-                        if (act != null) PrintHelper.onPrintFileClicked(act, java.io.File(pdf.filePath), pdf.name)
-                    }) {
-                        Icon(painterResource(R.drawable.ic_print), contentDescription = AppLang.t("چاپ", "Print"))
-                    }
-                    // کوچک‌کردن PDF به پنجرهٔ شناور و قابل جابه‌جایی؛ با ضربدر خود پنجره بسته می‌شود
-                    IconButton(onClick = onMinimize) {
-                        MiniWindowIcon(tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    IconButton(onClick = { showPages = true }) {
-                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = AppLang.t("فهرست صفحات", "Page list"))
-                    }
-                    IconButton(
-                        onClick = vm::toggleHighlightMode,
-                        colors = if (highlightMode) IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) else IconButtonDefaults.iconButtonColors()
-                    ) {
-                        Icon(Icons.Default.Create, contentDescription = AppLang.t("هایلایت", "Highlight"))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // خود صفحه‌ها همیشه کل صفحه را پر می‌کنند؛ نوارها روی آن شناورند و با لمس/خودکار محو می‌شوند
+        VerticalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            // در حالت هایلایت کشیدن انگشت برای هایلایت است، نه ورق زدن
+            userScrollEnabled = !highlightMode,
+            // وقتی بزرگ‌نمایی شده، صفحه‌های کناری رندر نمی‌شوند تا حافظه کم نیاید
+            beyondViewportPageCount = if (view.zoom > 1.01f) 0 else 1,
+            key = { it }
+        ) { page ->
+            val pageHighlights = remember(highlights, page) { highlights.filter { it.page == page } }
+            val ov = overlay?.takeIf { it.page == page }
+            PdfPageView(
+                index = page,
+                renderer = renderer,
+                highlights = pageHighlights,
+                highlightMode = highlightMode,
+                color = color,
+                onNewHighlight = vm::addHighlight,
+                onTapHighlight = { toDelete = it },
+                view = view,
+                onViewChange = vm::setView,
+                onSingleTap = vm::toggleBars,
+                searchActive = ov?.active ?: emptyList(),
+                searchOthers = ov?.others ?: emptyList()
             )
-        },
-        bottomBar = {
+        }
+
+        // ───── نوار بالا ─────
+        AnimatedVisibility(
+            visible = barsVisible,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it }
+        ) {
+            Column {
+                TopAppBar(
+                    title = { Text(pdf.name, maxLines = 1) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppLang.t("بازگشت", "Back"))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { vm.touchBars(); sheetTab = SHEET_TAB_SEARCH }) {
+                            Icon(Icons.Default.Search, contentDescription = AppLang.t("جستجو در متن", "Search text"))
+                        }
+                        IconButton(onClick = { vm.touchBars(); sheetTab = SHEET_TAB_THUMBS }) {
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = AppLang.t("صفحه‌ها و فهرست مطالب", "Pages and contents"))
+                        }
+                        IconButton(
+                            onClick = vm::toggleHighlightMode,
+                            colors = if (highlightMode) IconButtonDefaults.iconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ) else IconButtonDefaults.iconButtonColors()
+                        ) {
+                            Icon(Icons.Default.Create, contentDescription = AppLang.t("هایلایت", "Highlight"))
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = AppLang.t("گزینه‌های بیشتر", "More options"))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(AppLang.t("فهرست مطالب", "Table of contents")) },
+                                    onClick = { menuOpen = false; sheetTab = SHEET_TAB_TOC }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(AppLang.t("اشتراک‌گذاری…", "Share…")) },
+                                    onClick = { menuOpen = false; PdfShare.share(localCtx, sourceFile, pdf.name) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(AppLang.t("باز کردن با…", "Open with…")) },
+                                    onClick = { menuOpen = false; PdfShare.openWith(localCtx, sourceFile, pdf.name) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(AppLang.t("ذخیره در گوشی", "Save to phone")) },
+                                    onClick = { menuOpen = false; saveLauncher.launch(PdfShare.suggestedFileName(pdf.name)) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(AppLang.t("چاپ", "Print")) },
+                                    onClick = {
+                                        menuOpen = false
+                                        val act = findHostActivity(localCtx)
+                                        if (act != null) PrintHelper.onPrintFileClicked(act, java.io.File(pdf.filePath), pdf.name)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(AppLang.t("پنجرهٔ کوچک (شناور)", "Small floating window")) },
+                                    onClick = { menuOpen = false; onMinimize() }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text((if (fullScreen) "✓ " else "") + AppLang.t("حالت تمام‌صفحه", "Full-screen mode")) },
+                                    onClick = { vm.setFullScreen(!fullScreen) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text((if (autoHide) "✓ " else "") + AppLang.t("مخفی‌شدن خودکار نوار ابزار", "Auto-hide toolbar")) },
+                                    onClick = { vm.setAutoHide(!autoHide) }
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                )
+                if (highlightMode) {
+                    ColorBar(selected = color, onSelect = vm::setColor)
+                }
+            }
+        }
+
+        // ───── نوار پایین ─────
+        AnimatedVisibility(
+            visible = barsVisible,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it }
+        ) {
             Surface(tonalElevation = 3.dp) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    if (search.query.isNotEmpty()) {
+                        SearchNavigator(
+                            search = search,
+                            onPrev = { vm.touchBars(); vm.prevHit() },
+                            onNext = { vm.touchBars(); vm.nextHit() },
+                            onOpenList = { sheetTab = SHEET_TAB_SEARCH },
+                            onClose = vm::clearSearch
+                        )
+                    }
                     ZoomBar(
                         zoom = view.zoom,
-                        onSetZoom = vm::setZoom,
-                        onStep = vm::zoomStep,
+                        onSetZoom = { vm.touchBars(); vm.setZoom(it) },
+                        onStep = { vm.touchBars(); vm.zoomStep(it) },
                         onPrevPage = {
+                            vm.touchBars()
                             scope.launch {
                                 pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
                             }
                         },
                         onNextPage = {
+                            vm.touchBars()
                             scope.launch {
-                                pagerState.animateScrollToPage(
-                                    (pagerState.currentPage + 1).coerceAtMost((pdf.pageCount - 1).coerceAtLeast(0))
-                                )
+                                pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(lastPageIndex))
                             }
                         },
                         canPrev = pagerState.currentPage > 0,
@@ -243,75 +400,25 @@ private fun ReaderContent(
                 }
             }
         }
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (highlightMode) {
-                ColorBar(selected = color, onSelect = vm::setColor)
-            }
-            VerticalPager(
-                state = pagerState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                // در حالت هایلایت کشیدن انگشت برای هایلایت است، نه ورق زدن
-                userScrollEnabled = !highlightMode,
-                // وقتی بزرگ‌نمایی شده، صفحه‌های کناری رندر نمی‌شوند تا حافظه کم نیاید
-                beyondViewportPageCount = if (view.zoom > 1.01f) 0 else 1,
-                key = { it }
-            ) { page ->
-                val pageHighlights = remember(highlights, page) { highlights.filter { it.page == page } }
-                PdfPageView(
-                    index = page,
-                    renderer = renderer,
-                    highlights = pageHighlights,
-                    highlightMode = highlightMode,
-                    color = color,
-                    onNewHighlight = vm::addHighlight,
-                    onTapHighlight = { toDelete = it },
-                    view = view,
-                    onViewChange = vm::setView
-                )
-            }
-        }
     }
 
-    if (showPages) {
+    sheetTab?.let { tab ->
         val pagesWithHighlights = remember(highlights) { highlights.map { it.page }.toSet() }
-        ModalBottomSheet(onDismissRequest = { showPages = false }) {
-            Text(
-                AppLang.t("فهرست صفحات (● یعنی هایلایت دارد)", "Page list (● means it has a highlight)"),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(64.dp),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items((0 until pdf.pageCount).toList()) { i ->
-                    val isCurrent = i == pagerState.currentPage
-                    Box(
-                        Modifier
-                            .aspectRatio(1f)
-                            .background(
-                                if (isCurrent) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant,
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable {
-                                showPages = false
-                                scope.launch { pagerState.scrollToPage(i) }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            (i + 1).toString() + if (i in pagesWithHighlights) " ●" else "",
-                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
+        ReaderSheet(
+            initialTab = tab,
+            pageCount = pdf.pageCount,
+            currentPage = pagerState.currentPage,
+            renderer = renderer,
+            pagesWithHighlights = pagesWithHighlights,
+            toc = toc,
+            search = search,
+            onLoadToc = vm::loadToc,
+            onGoToPage = { page -> sheetTab = null; vm.jumpToPage(page) },
+            onSearch = vm::search,
+            onClearSearch = vm::clearSearch,
+            onSelectHit = { i -> sheetTab = null; vm.selectHit(i, jump = true) },
+            onDismiss = { sheetTab = null }
+        )
     }
 
     toDelete?.let { hl ->
@@ -326,6 +433,9 @@ private fun ReaderContent(
         )
     }
 }
+
+/** مهلت مخفی‌شدن خودکار نوار ابزار (میلی‌ثانیه). */
+private const val AUTO_HIDE_MS = 4000L
 
 /** نوار زوم: صفحهٔ قبل، کوچک‌تر، درصد (منوی ۲۵٪ تا ۱۵۰٪)، بزرگ‌تر، صفحهٔ بعد. */
 @Composable

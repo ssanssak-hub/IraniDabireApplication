@@ -19,6 +19,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,7 +60,10 @@ fun MyFilesTab(
     pdfs: List<PdfDocument>,
     onOpen: (Long) -> Unit,
     onDelete: (Long) -> Unit,
-    onRename: (Long, String) -> Unit
+    onRename: (Long, String) -> Unit,
+    onShare: (PdfDocument) -> Unit = {},
+    onOpenWith: (PdfDocument) -> Unit = {},
+    onSave: (PdfDocument) -> Unit = {}
 ) {
     var toDelete by remember { mutableStateOf<PdfDocument?>(null) }
     var toRename by remember { mutableStateOf<PdfDocument?>(null) }
@@ -78,7 +85,10 @@ fun MyFilesTab(
                     pdf,
                     onClick = { onOpen(pdf.id) },
                     onDelete = { toDelete = pdf },
-                    onRename = { toRename = pdf; newName = pdf.name }
+                    onRename = { toRename = pdf; newName = pdf.name },
+                    onShare = { onShare(pdf) },
+                    onOpenWith = { onOpenWith(pdf) },
+                    onSave = { onSave(pdf) }
                 )
             }
         }
@@ -131,7 +141,16 @@ fun MyFilesTab(
 }
 
 @Composable
-private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit) {
+private fun PdfCard(
+    pdf: PdfDocument,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
+    onOpenWith: () -> Unit,
+    onSave: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
@@ -142,7 +161,8 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
             Column(Modifier.weight(1f)) {
                 Text(pdf.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                 Text(
-                    AppLang.t("${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} صفحه", "${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} pages"),
+                    if (pdf.pageCount <= 0) AppLang.t("${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · 🔒 رمزدار", "${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · 🔒 protected")
+                    else AppLang.t("${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} صفحه", "${pdf.source.label()} · ${formatSize(pdf.sizeBytes)} · ${pdf.pageCount} pages"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -165,19 +185,34 @@ private fun PdfCard(pdf: PdfDocument, onClick: () -> Unit, onDelete: () -> Unit,
                     )
                 }
             }
-            if (pdf.isBuiltIn) {
-                // کتاب داخلی اپلیکیشن: فقط خواندنی؛ نه حذف می‌شود نه تغییر نام
-                Text(
-                    "🔒",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-            } else {
-                IconButton(onClick = onRename) {
-                    Icon(Icons.Default.Edit, contentDescription = AppLang.t("تغییر نام", "Rename"))
+            // اشتراک‌گذاری برای همهٔ کتاب‌ها (حتی کتاب داخلی اپلیکیشن)
+            IconButton(onClick = onShare) {
+                Icon(Icons.Default.Share, contentDescription = AppLang.t("اشتراک‌گذاری", "Share"))
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = AppLang.t("گزینه‌های بیشتر", "More options"))
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = AppLang.t("حذف", "Delete"))
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(AppLang.t("باز کردن با…", "Open with…")) },
+                        onClick = { menuOpen = false; onOpenWith() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(AppLang.t("ذخیره در گوشی", "Save to phone")) },
+                        onClick = { menuOpen = false; onSave() }
+                    )
+                    if (!pdf.isBuiltIn) {
+                        // کتاب داخلی اپلیکیشن: فقط خواندنی؛ نه حذف می‌شود نه تغییر نام
+                        DropdownMenuItem(
+                            text = { Text(AppLang.t("تغییر نام", "Rename")) },
+                            onClick = { menuOpen = false; onRename() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(AppLang.t("حذف", "Delete")) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
+                    }
                 }
             }
         }

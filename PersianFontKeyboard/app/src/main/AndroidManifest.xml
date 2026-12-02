@@ -264,6 +264,30 @@
             android:resizeableActivity="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
 
+        <!-- «باز کردن با…» از بیرون برنامه: PDFِ مدیر فایل/تلگرام/مرورگر در خوانندهٔ خود برنامه باز می‌شود -->
+        <activity
+            android:name=".library.presentation.ExternalPdfActivity"
+            android:exported="true"
+            android:label="@string/label_pdf_reader_activity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <!-- اشتراک‌گذاری PDF به برنامه (Share → دبیره ایرانی) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".SubtitleLibraryActivity"
             android:exported="false"

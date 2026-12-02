@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.library.presentation
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -24,7 +26,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.example.persianfontkeyboard.library.domain.model.PdfDocument
+import com.example.persianfontkeyboard.library.reader.PdfShare
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +63,24 @@ fun LibraryScreen(
     val transfers by vm.transfers.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, tabTitles.lastIndex)) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // «ذخیره در گوشی»: کاربر مقصد را با انتخابگر سیستم (SAF) مشخص می‌کند؛ مجوز اضافه لازم نیست
+    var pendingSave by remember { mutableStateOf<PdfDocument?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val pdf = pendingSave
+        pendingSave = null
+        if (uri != null && pdf != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { PdfShare.copyTo(ctx, File(pdf.filePath), uri) }
+                snackbar.showSnackbar(
+                    if (ok) AppLang.t("«${pdf.name}» در گوشی ذخیره شد.", "“${pdf.name}” was saved on the phone.")
+                    else AppLang.t("ذخیره ناموفق بود.", "Saving failed.")
+                )
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         vm.events.collect { e ->
@@ -90,7 +119,14 @@ fun LibraryScreen(
                 }
             }
             when (tab) {
-                TAB_MY_FILES -> MyFilesTab(pdfs, onOpen, onDelete = vm::delete, onRename = vm::rename)
+                TAB_MY_FILES -> MyFilesTab(
+                    pdfs, onOpen,
+                    onDelete = vm::delete,
+                    onRename = vm::rename,
+                    onShare = { PdfShare.share(ctx, File(it.filePath), it.name) },
+                    onOpenWith = { PdfShare.openWith(ctx, File(it.filePath), it.name) },
+                    onSave = { pendingSave = it; saveLauncher.launch(PdfShare.suggestedFileName(it.name)) }
+                )
                 TAB_PHONE -> AddFromPhoneTab(
                     importing = LibraryViewModel.LOCAL_KEY in transfers,
                     onPick = onPickPdf
