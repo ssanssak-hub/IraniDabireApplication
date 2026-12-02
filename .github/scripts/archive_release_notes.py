@@ -12,8 +12,11 @@ release-notes/RELEASED_NOTES_<نسخه>.md  ← کپی خودکار برای «�
   • شمارهٔ بیلد در نام فایل نمی‌آید: فقط نسخه‌ای مثل 2.6.5 (حداکثر سه بخش عددی).
   • کامنت‌های راهنما (<!-- -->) و خط‌های «---» در فایل بایگانی نمی‌آیند.
   • فایل نسخه‌های قبلی هرگز حذف یا بازنویسی نمی‌شود (فقط فایل همین نسخه به‌روز می‌شود).
+  • ایمنی: اگر نسخهٔ تیتر RELEASE_NOTES.md با versionName در app/build.gradle نخواند (مثلاً نسخه را بالا برده‌اید
+    ولی تیتر را عوض نکرده‌اید)، خطا می‌دهد و چیزی نمی‌نویسد تا فایل نسخهٔ قبلی با محتوای جدید بازنویسی نشود.
+    (برای رد کردن این بررسی: --lenient)
 
-اجرا:  python3 .github/scripts/archive_release_notes.py
+اجرا:  python3 .github/scripts/archive_release_notes.py [--lenient]
 """
 import re
 import sys
@@ -38,12 +41,22 @@ def clean(text):
     return out
 
 
-def find_version(lines):
+def norm(version):
+    """فقط نسخه (حداکثر سه بخش عددی)؛ شمارهٔ بیلد حذف می‌شود."""
+    m = re.match(r"(\d+(?:\.\d+){0,2})", version or "")
+    return m.group(1) if m else None
+
+
+def heading_version(lines):
     for rx in (FA_HEAD, EN_HEAD):
         for line in lines:
             m = rx.search(line.strip())
             if m:
                 return m.group(1)
+    return None
+
+
+def gradle_version():
     if GRADLE.is_file():
         m = re.search(r'versionName\s*=?\s*"([^"]+)"', GRADLE.read_text(encoding="utf-8"))
         if m:
@@ -52,6 +65,7 @@ def find_version(lines):
 
 
 def main():
+    lenient = "--lenient" in sys.argv[1:]
     if not SRC.is_file():
         print("release-notes: RELEASE_NOTES.md پیدا نشد")
         return 0
@@ -59,12 +73,22 @@ def main():
     if not any(l.lstrip().startswith("- ") for l in lines):
         print("release-notes: موردی ثبت نشده؛ فایل نسخه ساخته نشد")
         return 0
-    raw_version = find_version(lines)
-    m = re.match(r"(\d+(?:\.\d+){0,2})", raw_version or "")
-    if not m:
+
+    head = norm(heading_version(lines))
+    app = norm(gradle_version())
+    if head and app and head != app:
+        print(
+            f"❌ release-notes: نسخهٔ تیتر RELEASE_NOTES.md ({head}) با versionName در app/build.gradle ({app}) یکی نیست.\n"
+            f"   اگر نسخهٔ جدید است، تیتر «### تغییرات در نسخه {app} اپلیکیشن» را (و تیتر English) اصلاح کنید؛\n"
+            f"   وگرنه فایل RELEASED_NOTES_{head}.md با محتوای اشتباه بازنویسی می‌شد.",
+            file=sys.stderr,
+        )
+        if not lenient:
+            return 1
+    version = head or app
+    if not version:
         print("release-notes: نسخه تشخیص داده نشد", file=sys.stderr)
         return 1
-    version = m.group(1)
     content = "\n".join(lines).strip() + "\n"
     out = NOTES_DIR / f"RELEASED_NOTES_{version}.md"
     if out.is_file() and out.read_text(encoding="utf-8") == content:
