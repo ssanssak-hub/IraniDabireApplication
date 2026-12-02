@@ -47,7 +47,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     HOME_WIDGET("home_widget", AppLang.t("ویجت صفحه اصلی", "Home screen widget"), GROUP_TOOLS),
     QUIZ("quiz", AppLang.t("کوییز و تمرین دبیره‌ها", "Quiz and script practice"), GROUP_TOOLS),
     REVIEW_CARDS("review_cards", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), GROUP_TOOLS),
-    WORD_GAME("word_game", AppLang.t("بازی واژگان", "Word game"), GROUP_TOOLS),
+    WORD_GAME("word_game", AppLang.t("بازی واژگان و آموزش دبیره ایرانی", "Word game and Iranian script lessons"), GROUP_TOOLS),
     PRINT_SYSTEM("print_system", AppLang.t("سامانه چاپگری", "Printing system"), GROUP_TOOLS),
     STYLUS_SYSTEM("stylus_system", AppLang.t("سامانه قلم نوری (Stylus / S-Pen)", "Stylus system (S-Pen)"), GROUP_TOOLS),
 

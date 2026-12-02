@@ -77,7 +77,7 @@ class WordGameActivity : AppCompatActivity() {
             setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         }, LinearLayout.LayoutParams(st.dp(44), st.dp(44)))
         title = TextView(this).apply {
-            text = AppLang.t("بازی واژگان", "Word game")
+            text = AppLang.t("بازی واژگان و آموزش دبیره ایرانی", "Word game and Iranian script lessons")
             setTextColor(st.color(R.attr.appToolbarText))
             textSize = 14f
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -152,7 +152,7 @@ class WordGameActivity : AppCompatActivity() {
         levels.view.visibility = if (s == GameScreen.LEVELS) View.VISIBLE else View.GONE
         play.view.visibility = if (s == GameScreen.PLAY) View.VISIBLE else View.GONE
         title.text = when (s) {
-            GameScreen.HUB -> AppLang.t("بازی واژگان", "Word game")
+            GameScreen.HUB -> AppLang.t("بازی واژگان و آموزش دبیره ایرانی", "Word game and Iranian script lessons")
             GameScreen.LEVELS -> vm.levels.value.title.ifBlank { AppLang.t("بازی واژگان", "Word game") }
             GameScreen.PLAY -> AppLang.t("بازی واژگان · مرحله ${(vm.play.value?.index ?: 0) + 1}", "Word game · Level ${(vm.play.value?.index ?: 0) + 1}")
         }

@@ -114,11 +114,14 @@ class HubScreen(private val st: GameStyle, private val vm: WordGameViewModel) {
 
     fun render(s: HubState) {
         col.removeAllViews()
-        col.addView(st.label(AppLang.t("بازی واژگان", "Word game"), 20f, bold = true))
+        col.addView(st.label(AppLang.t("بازی واژگان و آموزش دبیره ایرانی", "Word game and Iranian script lessons"), 20f, bold = true))
         col.addView(
             st.label(AppLang.t("حروف درهم‌ریختهٔ یک واژه را به ترتیب درست کنار هم بگذارید و دبیره‌ها و واژه‌های باستانی را یاد بگیرید.", "Put the scrambled letters of a word in the right order and learn ancient scripts and words."), 12.5f, dim = true),
             st.lp(4)
         )
+        col.addView(st.button(AppLang.t("📘 آموزش دبیره ایرانی (گام‌ها) و مبدل خط", "📘 Learn the Iranian script and converter")) {
+            col.context.startActivity(Intent(col.context, com.example.persianfontkeyboard.wordgame.learn.IraniLearnActivity::class.java))
+        }, st.lp(12))
         s.stats?.let { stats ->
             col.addView(statsCard(st, stats) { (st.ctx as? AppCompatActivity)?.let { GameStatsDialog.show(it) } }, st.lp(12))
             col.addView(st.button(AppLang.t("🏅 رتبه‌بندی بازیکنان", "🏅 Player leaderboard"), filled = false) {

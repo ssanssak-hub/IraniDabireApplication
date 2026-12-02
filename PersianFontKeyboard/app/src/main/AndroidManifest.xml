@@ -364,6 +364,12 @@
             android:label="@string/menu_word_game" />
 
         <activity
+            android:name=".wordgame.learn.IraniLearnActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:label="@string/menu_word_game" />
+
+        <activity
             android:name=".wordgame.ui.ChoiceGameActivity"
             android:exported="false"
             android:label="@string/menu_word_game" />
