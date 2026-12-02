@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# هوک اختیاری: اگر فایل تور آموزشی در commit هست، قبل از commit نسخه و شناسهٔ یکتایش را bump می‌کند.
+# هوک اختیاری:
+#  ۱) اگر فایل تور آموزشی در commit هست، قبل از commit نسخه و شناسهٔ یکتایش را bump می‌کند.
+#  ۲) اگر release-notes/RELEASE_NOTES.md در commit هست، فایل RELEASED_NOTES_<نسخه>.md را خودکار می‌سازد/به‌روز می‌کند.
 # فعال‌سازی (یک بار):  git config core.hooksPath .githooks
 set -e
 FILE="PersianFontKeyboard/app/src/main/assets/onboarding/onboarding.json"
 if git diff --cached --name-only | grep -qx "$FILE"; then
   python3 .github/scripts/onboarding_manifest.py bump --file "$FILE"
   git add -- "$FILE"
+fi
+
+NOTES="release-notes/RELEASE_NOTES.md"
+if git diff --cached --name-only | grep -qx "$NOTES"; then
+  python3 .github/scripts/archive_release_notes.py
+  git add -- release-notes/RELEASED_NOTES_*.md
 fi

@@ -2,13 +2,16 @@ package com.example.persianfontkeyboard
 
 import android.app.Activity
 import android.content.Context
-import android.content.DialogInterface
+import android.content.res.ColorStateList
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -20,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -33,16 +38,23 @@ object ChangelogHelper {
     private const val TAG_KEY = "tag"
     private const val URL_KEY = "url"
 
-    /** «کنترل تغییرات نسخه»: تغییرات نسخه‌های پیشین، از فایل RELEASED_NOTES.md (ریشهٔ مخزن؛ هنگام بیلد داخل APK می‌رود). */
-    private const val HISTORY_ASSET = "RELEASED_NOTES.md"
-    private const val HISTORY_REMOTE_URL =
-        "https://raw.githubusercontent.com/$REPO/main/RELEASED_NOTES.md"
+    /**
+     * پوشهٔ release-notes (ریشهٔ مخزن؛ هنگام بیلد داخل APK می‌رود):
+     *  • RELEASE_NOTES.md           ← «تغییرات نسخه» (نسخهٔ جاری)
+     *  • RELEASED_NOTES_<نسخه>.md   ← «کنترل تغییرات نسخه» (هر نسخه یک فایل؛ بدون شمارهٔ بیلد)
+     */
+    private const val NOTES_DIR = "release-notes"
+    private const val NOTES_ASSET = "$NOTES_DIR/RELEASE_NOTES.md"
+    private const val HISTORY_PREFIX = "RELEASED_NOTES_"
+    private const val HISTORY_SUFFIX = ".md"
+    /** پوشهٔ مخزن دانلود که فایل‌های RELEASED_NOTES_<نسخه>.md در آن قرار می‌گیرند (فقط برای حالت بدون فایل داخلی). */
+    private const val REMOTE_HISTORY_DIR = "releasednotes-perviousversions"
+    private const val RAW_BASE = "https://raw.githubusercontent.com/$REPO/main/$REMOTE_HISTORY_DIR"
+    private const val CONTENTS_API = "https://api.github.com/repos/$REPO/contents/$REMOTE_HISTORY_DIR"
 
     private data class Release(val tag: String, val body: String, val url: String)
     private data class Section(val title: String, val icon: String, val items: List<String>)
-    private data class VersionBlock(val version: String, val sections: List<Section>)
-
-    private val noOpListener = DialogInterface.OnClickListener { _, _ -> }
+    private data class VersionEntry(val version: String, val sections: List<Section>)
 
     /**
      * @param tag تگ Release مورد نظر (مثلاً "v1.5.0.98"). اگر null باشد،
@@ -84,13 +96,13 @@ object ChangelogHelper {
     }
 
     // ───────────────────────────────────────────────────────────────
-    //  کنترل تغییرات نسخه (نسخه‌های پیشین) ← RELEASED_NOTES.md
+    //  کنترل تغییرات نسخه ← release-notes/RELEASED_NOTES_<نسخه>.md
     // ───────────────────────────────────────────────────────────────
 
     /**
-     * تغییرات نسخه‌های پیشین را (هم‌سبک «تغییرات نسخه») نشان می‌دهد.
-     * منبع: فایل RELEASED_NOTES.md همراه برنامه (بدون اینترنت)؛ اگر نبود، از مخزن دانلود گرفته می‌شود.
-     * هر نسخه با تیتر «### تغییرات در نسخه X اپلیکیشن» (فارسی) یا «- Changes in X version» (English) شروع می‌شود.
+     * فهرست نسخه‌های پیشین را نشان می‌دهد؛ با لمس هر نسخه، متن همان نسخه (فایل RELEASED_NOTES_<نسخه>.md) باز می‌شود.
+     * منبع: پوشهٔ release-notes همراه برنامه (بدون اینترنت)؛ اگر نبود، از مخزن دانلود گرفته می‌شود.
+     * فایل هر نسخه هنگام بیلد خودکار از RELEASE_NOTES.md ساخته می‌شود (بدون شمارهٔ بیلد در نام فایل).
      */
     fun showHistory(activity: Activity) {
         val loadingDialog = AlertDialog.Builder(activity)
@@ -108,38 +120,76 @@ object ChangelogHelper {
         MainMenuApply.show(loadingDialog, MenuTarget.CHANGELOG_HISTORY)
 
         Thread {
-            var blocks = readBundledHistory(activity)
-            if (blocks.isEmpty()) blocks = try { parseHistory(fetchText(HISTORY_REMOTE_URL)) } catch (_: Exception) { emptyList() }
+            val entries = loadHistory(activity)
 
             Handler(Looper.getMainLooper()).post {
                 try { if (loadingDialog.isShowing) loadingDialog.dismiss() } catch (_: Exception) {}
                 if (activity.isFinishing || activity.isDestroyed) return@post
-                if (blocks.isEmpty()) showErrorDialog(activity) else showHistoryDialog(activity, blocks)
+                if (entries.isEmpty()) {
+                    showErrorDialog(activity, MenuTarget.CHANGELOG_HISTORY)
+                } else {
+                    showHistoryDialog(activity, entries)
+                }
             }
         }.start()
     }
 
-    private fun showHistoryDialog(activity: Activity, blocks: List<VersionBlock>) {
-        val dialog = AlertDialog.Builder(activity)
-            .setView(buildHistoryView(activity, blocks))
-            .setPositiveButton(AppLang.t("صفحه Release", "Release page"), null)
-            .setNegativeButton(AppLang.t("بستن", "Close"), noOpListener)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            dialog.window?.setLayout(
-                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
-                (activity.resources.displayMetrics.heightPixels * 0.88f).toInt()
+    /** پنجرهٔ فهرست نسخه‌ها. */
+    private fun showHistoryDialog(activity: Activity, entries: List<VersionEntry>) {
+        showCardDialog(activity, MenuTarget.CHANGELOG_HISTORY) { close ->
+            buildHistoryView(
+                activity,
+                entries,
+                onOpen = { entry ->
+                    close()
+                    showVersionDialog(activity, entries, entry)
+                },
+                onRelease = { openUrl(activity, "https://github.com/$REPO/releases") },
+                onClose = close
             )
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                openUrl(activity, "https://github.com/$REPO/releases")
-            }
         }
-        MainMenuApply.show(dialog, MenuTarget.CHANGELOG_HISTORY)
     }
 
-    private fun buildHistoryView(context: Context, blocks: List<VersionBlock>): View {
+    /** پنجرهٔ متن یک نسخه (با دکمهٔ بازگشت به فهرست). */
+    private fun showVersionDialog(activity: Activity, entries: List<VersionEntry>, entry: VersionEntry) {
+        showCardDialog(activity, MenuTarget.CHANGELOG_HISTORY) { close ->
+            val v = entry.version
+            val isCurrent = v == AppInfo.shortVersion
+            buildNotesView(
+                activity,
+                eyebrow = "🏷️  VERSION $v",
+                title = AppLang.t("تغییرات نسخه $v", "Version $v changes"),
+                subtitle = if (isCurrent) {
+                    AppLang.t("نسخهٔ نصب‌شدهٔ فعلی", "Currently installed version")
+                } else {
+                    AppLang.t("تغییراتی که در این نسخه انجام شده است", "Changes made in this version")
+                },
+                sections = entry.sections,
+                emptyText = AppLang.t("موردی ثبت نشده است.", "No items recorded."),
+                actions = buildActionBar(
+                    activity,
+                    listOf(
+                        Action(AppLang.t("بازگشت", "Back"), false) {
+                            close()
+                            showHistoryDialog(activity, entries)
+                        },
+                        Action(AppLang.t("صفحه Release", "Release page"), true) {
+                            openUrl(activity, "https://github.com/$REPO/releases")
+                        },
+                        Action(AppLang.t("بستن", "Close"), false, close)
+                    )
+                )
+            )
+        }
+    }
+
+    private fun buildHistoryView(
+        context: Context,
+        entries: List<VersionEntry>,
+        onOpen: (VersionEntry) -> Unit,
+        onRelease: () -> Unit,
+        onClose: () -> Unit
+    ): View {
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBackground(
@@ -149,6 +199,295 @@ object ChangelogHelper {
             )
         }
 
+        val total = entries.sumOf { e -> e.sections.sumOf { it.items.size } }
+        outer.addView(
+            buildHeader(
+                context,
+                eyebrow = "📜  VERSION HISTORY",
+                title = AppLang.t("کنترل تغییرات نسخه", "Version change control"),
+                subtitle = AppLang.t(
+                    "برای دیدن متن تغییرات، روی هر نسخه بزنید",
+                    "Tap a version to read its changes"
+                ),
+                badgeText = AppLang.t(
+                    "✓  ${entries.size} نسخه  ·  $total تغییر ثبت‌شده",
+                    "✓  ${entries.size} versions  ·  $total changes recorded"
+                )
+            ),
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 8))
+        }
+        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+        entries.forEachIndexed { index, entry ->
+            val row = buildVersionRow(context, entry, entry.version == AppInfo.shortVersion) { onOpen(entry) }
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            if (index != 0) lp.topMargin = dp(context, 8)
+            content.addView(row, lp)
+        }
+
+        scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        outer.addView(
+            buildActionBar(
+                context,
+                listOf(
+                    Action(AppLang.t("صفحه Release", "Release page"), true, onRelease),
+                    Action(AppLang.t("بستن", "Close"), false, onClose)
+                )
+            ),
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        return outer
+    }
+
+    /** یک ردیف از فهرست: نسخه، تعداد تغییرات و فلش؛ با لمس متن همان نسخه باز می‌شود. */
+    private fun buildVersionRow(
+        context: Context,
+        entry: VersionEntry,
+        isCurrent: Boolean,
+        onClick: () -> Unit
+    ): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x33808080),
+                roundedBackground(context, color(context, android.R.attr.colorBackground), 18),
+                roundedBackground(context, Color.WHITE, 18)
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+        val icon = text(context, "🏷️", 18f, false)
+        icon.gravity = Gravity.CENTER
+        row.addView(icon, LinearLayout.LayoutParams(dp(context, 34), dp(context, 34)))
+
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 10), 0, dp(context, 10), 0)
+        }
+        val title = text(context, AppLang.t("نسخه ${entry.version}", "Version ${entry.version}"), 15f, true)
+        title.setTextColor(primaryColor(context))
+        column.addView(title)
+
+        val count = entry.sections.sumOf { it.items.size }
+        val sub = text(
+            context,
+            AppLang.t(
+                "$count تغییر در ${entry.sections.size} بخش",
+                "$count changes in ${entry.sections.size} sections"
+            ),
+            11f,
+            false
+        )
+        sub.setTextColor(secondaryColor(context))
+        column.addView(sub)
+        row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+
+        if (isCurrent) {
+            val onPrimary = onColor(primaryColor(context))
+            val badge = text(context, AppLang.t("نسخهٔ فعلی", "Current"), 10f, true)
+            badge.setTextColor(onPrimary)
+            MainMenuApply.keepColor(badge)
+            badge.gravity = Gravity.CENTER
+            badge.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4))
+            badge.background = roundedBackground(context, primaryColor(context), 50)
+            val badgeLp = LinearLayout.LayoutParams(-2, -2)
+            badgeLp.marginEnd = dp(context, 8)
+            row.addView(badge, badgeLp)
+        }
+
+        val chevron = text(context, AppLang.t("◀", "▶"), 13f, true)
+        chevron.setTextColor(secondaryColor(context))
+        row.addView(chevron)
+        return row
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    //  خواندن فایل‌های نسخه‌ها
+    // ───────────────────────────────────────────────────────────────
+
+    private fun loadHistory(context: Context): List<VersionEntry> {
+        val local = readBundledHistory(context)
+        return if (local.isNotEmpty()) local else readRemoteHistory()
+    }
+
+    /** فایل‌های RELEASED_NOTES_<نسخه>.md داخل پوشهٔ release-notes در assets. */
+    private fun readBundledHistory(context: Context): List<VersionEntry> = try {
+        val names = context.assets.list(NOTES_DIR)?.filter { isHistoryFile(it) } ?: emptyList()
+        names.mapNotNull { name ->
+            val raw = context.assets.open("$NOTES_DIR/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            toEntry(versionOf(name), raw)
+        }.sortedWith { a, b -> compareVersions(b.version, a.version) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** اگر فایل‌ها داخل برنامه نبود: فهرست پوشهٔ release-notes مخزن را از GitHub می‌گیرد. */
+    private fun readRemoteHistory(): List<VersionEntry> = try {
+        val array = JSONArray(fetchText(CONTENTS_API))
+        val names = (0 until array.length())
+            .map { array.getJSONObject(it).optString("name") }
+            .filter { isHistoryFile(it) }
+        names.mapNotNull { name -> toEntry(versionOf(name), fetchText("$RAW_BASE/$name")) }
+            .sortedWith { a, b -> compareVersions(b.version, a.version) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun isHistoryFile(name: String): Boolean =
+        name.startsWith(HISTORY_PREFIX) && name.endsWith(HISTORY_SUFFIX) &&
+            name.length > HISTORY_PREFIX.length + HISTORY_SUFFIX.length
+
+    /** RELEASED_NOTES_2.6.5.md ← 2.6.5 */
+    private fun versionOf(fileName: String): String =
+        fileName.removePrefix(HISTORY_PREFIX).removeSuffix(HISTORY_SUFFIX)
+
+    private fun toEntry(version: String, raw: String): VersionEntry? {
+        val sections = parseSections(extractChangelog(cleanNotes(raw)))
+        return if (sections.isEmpty()) null else VersionEntry(version, sections)
+    }
+
+    private fun compareVersions(a: String, b: String): Int {
+        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val d = x.getOrElse(i) { 0 }.compareTo(y.getOrElse(i) { 0 })
+            if (d != 0) return d
+        }
+        return 0
+    }
+
+    /** کامنت‌های راهنمای `<!-- -->` و جداکنندهٔ `---` را حذف می‌کند. */
+    private fun cleanNotes(raw: String): String =
+        raw.replace("\r\n", "\n").lines()
+            .filterNot { val t = it.trim(); (t.startsWith("<!--") && t.endsWith("-->")) || t == "---" }
+            .joinToString("\n")
+
+    /** متن ساده را از آدرس می‌گیرد (برای حالتی که فایل داخل برنامه نباشد). */
+    private fun fetchText(endpoint: String): String {
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 10000
+        connection.readTimeout = 10000
+        connection.setRequestProperty("User-Agent", "DabireIrani-App")
+        return try {
+            if (connection.responseCode !in 200..299) "" else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            try { connection.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    //  پنجره‌ها و دکمه‌های داخل کارت (خوانا در هر دو تم)
+    // ───────────────────────────────────────────────────────────────
+
+    /**
+     * پنجرهٔ کارتی. دکمه‌ها داخل خود کارت ساخته می‌شوند (نه دکمه‌های پیش‌فرض AlertDialog)؛
+     * چون پس‌زمینهٔ پنجره شفاف است و دکمه‌های پیش‌فرض روی صفحهٔ پشت پنجره می‌افتادند و در تم روشن دیده نمی‌شدند.
+     */
+    private fun showCardDialog(
+        activity: Activity,
+        target: MenuTarget,
+        tall: Boolean = true,
+        build: (close: () -> Unit) -> View
+    ) {
+        var ref: AlertDialog? = null
+        val close: () -> Unit = {
+            try { ref?.dismiss() } catch (_: Exception) {}
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setView(build(close))
+            .create()
+        ref = dialog
+
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(
+                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
+                if (tall) (activity.resources.displayMetrics.heightPixels * 0.88f).toInt()
+                else ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        MainMenuApply.show(dialog, target)
+    }
+
+    private class Action(val label: String, val filled: Boolean, val onClick: () -> Unit)
+
+    private fun buildActionBar(context: Context, actions: List<Action>): View {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 14))
+        }
+        actions.forEachIndexed { index, action ->
+            val lp = LinearLayout.LayoutParams(0, dp(context, 46), 1f)
+            if (index > 0) lp.marginStart = dp(context, 8)
+            bar.addView(actionButton(context, action), lp)
+        }
+        return bar
+    }
+
+    /**
+     * دکمهٔ پر: پس‌زمینهٔ رنگ اصلی + متن با رنگِ متضاد؛ دکمهٔ حاشیه‌دار: روی رنگ سطح کارت با متن رنگ «روی سطح».
+     * رنگ منو روی این دکمه‌ها اعمال نمی‌شود تا خوانایی در تم روشن و تیره حفظ شود.
+     */
+    private fun actionButton(context: Context, action: Action): TextView {
+        val primary = primaryColor(context)
+        val onSurface = textColor(context)
+        val surface = color(context, com.google.android.material.R.attr.colorSurface)
+
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(context, 14).toFloat()
+            if (action.filled) {
+                setColor(primary)
+            } else {
+                setColor(surface)
+                setStroke(dp(context, 1), ColorUtils.setAlphaComponent(onSurface, 0x66))
+            }
+        }
+
+        return TextView(context).apply {
+            text = action.label
+            textSize = 13f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            textDirection = AppLang.textDirection
+            setPadding(dp(context, 8), 0, dp(context, 8), 0)
+            setTextColor(if (action.filled) onColor(primary) else onSurface)
+            MainMenuApply.keepColor(this)
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x33808080),
+                shape,
+                roundedBackground(context, Color.WHITE, 14)
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action.onClick() }
+        }
+    }
+
+    /** رنگ خوانا (سیاه یا سفید) روی پس‌زمینهٔ داده‌شده. */
+    private fun onColor(background: Int): Int =
+        if (ColorUtils.calculateLuminance(background) > 0.55) Color.BLACK else Color.WHITE
+
+    /** سربرگ رنگی کارت (همان ظاهر قبلی). */
+    private fun buildHeader(
+        context: Context,
+        eyebrow: String,
+        title: String,
+        subtitle: String,
+        badgeText: String
+    ): View {
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 22), dp(context, 20), dp(context, 22), dp(context, 18))
@@ -167,35 +506,24 @@ object ChangelogHelper {
             }
         }
 
-        val eyebrow = text(context, "📜  VERSION HISTORY", 11f, true)
-        eyebrow.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-        eyebrow.tag = MainMenuApply.KEEP_COLOR
-        header.addView(eyebrow)
+        val eyebrowView = text(context, eyebrow, 11f, true)
+        eyebrowView.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        eyebrowView.tag = MainMenuApply.KEEP_COLOR
+        header.addView(eyebrowView)
 
-        val title = text(context, AppLang.t("کنترل تغییرات نسخه", "Version change control"), 22f, true)
-        title.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-        title.tag = MainMenuApply.KEEP_COLOR
-        title.setPadding(0, dp(context, 5), 0, 0)
-        header.addView(title)
+        val titleView = text(context, title, 22f, true)
+        titleView.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+        titleView.tag = MainMenuApply.KEEP_COLOR
+        titleView.setPadding(0, dp(context, 5), 0, 0)
+        header.addView(titleView)
 
-        val subtitle = text(
-            context,
-            AppLang.t("تغییراتی که در نسخه‌های پیشین اپلیکیشن انجام شده است", "Changes made in the previous versions of the app"),
-            11f,
-            false
-        )
-        subtitle.setTextColor(0xCCFFFFFF.toInt())
-        subtitle.tag = MainMenuApply.KEEP_COLOR
-        subtitle.setPadding(0, dp(context, 5), 0, 0)
-        header.addView(subtitle)
+        val subtitleView = text(context, subtitle, 11f, false)
+        subtitleView.setTextColor(0xCCFFFFFF.toInt())
+        subtitleView.tag = MainMenuApply.KEEP_COLOR
+        subtitleView.setPadding(0, dp(context, 5), 0, 0)
+        header.addView(subtitleView)
 
-        val total = blocks.sumOf { b -> b.sections.sumOf { it.items.size } }
-        val badge = text(
-            context,
-            AppLang.t("✓  ${blocks.size} نسخه  ·  $total تغییر ثبت‌شده", "✓  ${blocks.size} versions  ·  $total changes recorded"),
-            11f,
-            true
-        )
+        val badge = text(context, badgeText, 11f, true)
         badge.setTextColor(ContextCompat.getColor(context, android.R.color.white))
         badge.tag = MainMenuApply.KEEP_COLOR
         badge.gravity = Gravity.CENTER
@@ -206,157 +534,19 @@ object ChangelogHelper {
         badgeLp.topMargin = dp(context, 12)
         header.addView(badge, badgeLp)
 
-        outer.addView(header, LinearLayout.LayoutParams(-1, -2))
-
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
-        }
-        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-
-        blocks.forEachIndexed { bi, block ->
-            val label = if (block.version.isBlank()) {
-                AppLang.t("نسخه‌های پیشین", "Previous versions")
-            } else {
-                AppLang.t("نسخه ${block.version}", "Version ${block.version}")
-            }
-            val pill = text(context, "🏷️  $label", 13f, true)
-            pill.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-            MainMenuApply.keepColor(pill)
-            pill.gravity = Gravity.CENTER
-            pill.setPadding(dp(context, 14), dp(context, 7), dp(context, 14), dp(context, 7))
-            pill.background = roundedBackground(context, primaryColor(context), 50)
-            val pillLp = LinearLayout.LayoutParams(-2, -2)
-            pillLp.gravity = Gravity.START
-            pillLp.topMargin = dp(context, if (bi == 0) 6 else 14)
-            pillLp.bottomMargin = dp(context, 8)
-            content.addView(pill, pillLp)
-
-            if (block.sections.isEmpty()) {
-                val empty = text(context, AppLang.t("موردی ثبت نشده است.", "No items recorded."), 13f, false)
-                empty.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
-                content.addView(empty)
-            } else {
-                block.sections.forEachIndexed { si, section ->
-                    content.addView(buildSectionCard(context, section))
-                    if (si != block.sections.lastIndex) {
-                        content.addView(Space(context), LinearLayout.LayoutParams(1, dp(context, 8)))
-                    }
-                }
-            }
-        }
-
-        scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
-        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        return outer
+        return header
     }
 
-    private fun readBundledHistory(context: Context): List<VersionBlock> = try {
-        val raw = context.assets.open(HISTORY_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        parseHistory(raw)
-    } catch (_: Exception) {
-        emptyList()
-    }
-
-    /** متن ساده را از آدرس می‌گیرد (برای حالتی که فایل داخل برنامه نباشد). */
-    private fun fetchText(endpoint: String): String {
-        val connection = URL(endpoint).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 10000
-        connection.readTimeout = 10000
-        connection.setRequestProperty("User-Agent", "DabireIrani-App")
-        return try {
-            if (connection.responseCode !in 200..299) "" else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            try { connection.disconnect() } catch (_: Exception) {}
+    private fun showErrorDialog(activity: Activity, target: MenuTarget = MenuTarget.CHANGELOG) {
+        showCardDialog(activity, target, tall = false) { close ->
+            buildErrorView(activity, close)
         }
-    }
-
-    private val faVersionHead = Regex("^###\\s*تغییرات\\s+در\\s+نسخه\\s*v?([0-9][0-9A-Za-z.\\-]*)")
-    private val enVersionHead = Regex("(?i)^[-*\\s]*changes\\s+in\\s+(?:app\\s+)?(?:version\\s+)?v?([0-9][0-9A-Za-z.\\-]*)")
-
-    /**
-     * RELEASED_NOTES.md ← فهرست نسخه‌ها (هر کدام با بخش‌های ✨/🐛/🔧). کامنت‌های `<!-- -->` و `---` نادیده گرفته می‌شوند؛
-     * بخش فارسی (بالا) و English (بعد از «## 🇬🇧 English») مثل RELEASE_NOTES.md جدا می‌شوند.
-     */
-    private fun parseHistory(raw: String): List<VersionBlock> {
-        if (raw.isBlank()) return emptyList()
-        var text = raw.replace("\r\n", "\n").lines()
-            .filterNot { val t = it.trim(); (t.startsWith("<!--") && t.endsWith("-->")) || t == "---" }
-            .joinToString("\n")
-
-        val marker = "## 🇬🇧 English"
-        val idx = text.indexOf(marker)
-        if (idx >= 0) {
-            text = if (AppLang.isEnglish) text.substring(idx + marker.length) else text.substring(0, idx)
-        }
-
-        val versions = mutableListOf<String>()
-        val bodies = mutableListOf<StringBuilder>()
-        var preface = StringBuilder()
-        text.lines().forEach { line ->
-            val t = line.trim()
-            val m = faVersionHead.find(t) ?: enVersionHead.find(t)
-            if (m != null) {
-                versions += m.groupValues[1].trimEnd('.', '-')
-                bodies += StringBuilder()
-            } else if (bodies.isEmpty()) {
-                preface.appendLine(line)
-            } else {
-                bodies.last().appendLine(line)
-            }
-        }
-
-        val result = mutableListOf<VersionBlock>()
-        if (versions.isEmpty()) {
-            val sections = parseSections(preface.toString())
-            if (sections.isNotEmpty()) result += VersionBlock("", sections)
-        } else {
-            versions.forEachIndexed { i, v ->
-                val sections = parseSections(bodies[i].toString())
-                if (sections.isNotEmpty()) result += VersionBlock(v, sections)
-            }
-        }
-        return result
-    }
-
-    private fun showErrorDialog(activity: Activity) {
-        val dialog = AlertDialog.Builder(activity)
-            .setView(buildErrorView(activity))
-            .setNegativeButton(AppLang.t("بستن", "Close"), noOpListener)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            dialog.window?.setLayout(
-                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        MainMenuApply.show(dialog, MenuTarget.CHANGELOG)
     }
 
     private fun showContentDialog(activity: Activity, release: Release) {
-        val dialog = AlertDialog.Builder(activity)
-            .setView(buildContentView(activity, release))
-            .setPositiveButton(AppLang.t("صفحه Release", "Release page"), null)
-            .setNegativeButton(AppLang.t("بستن", "Close"), noOpListener)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            dialog.window?.setLayout(
-                (activity.resources.displayMetrics.widthPixels * 0.94f).toInt(),
-                (activity.resources.displayMetrics.heightPixels * 0.88f).toInt()
-            )
-
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                openUrl(activity, release.url)
-            }
+        showCardDialog(activity, MenuTarget.CHANGELOG) { close ->
+            buildContentView(activity, release, close)
         }
-
-        MainMenuApply.show(dialog, MenuTarget.CHANGELOG)
     }
 
     private fun buildLoadingView(context: Context): View {
@@ -387,11 +577,10 @@ object ChangelogHelper {
         return box
     }
 
-    private fun buildErrorView(context: Context): View {
+    private fun buildErrorView(context: Context, onClose: () -> Unit): View {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(context, 28), dp(context, 30), dp(context, 28), dp(context, 30))
+            gravity = Gravity.CENTER_HORIZONTAL
             background = roundedBackground(
                 context,
                 color(context, com.google.android.material.R.attr.colorSurface),
@@ -399,9 +588,15 @@ object ChangelogHelper {
             )
         }
 
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 28), dp(context, 30), dp(context, 28), dp(context, 8))
+        }
+
         val title = text(context, AppLang.t("تغییرات در دسترس نیست", "Changes are not available"), 17f, true)
         title.gravity = Gravity.CENTER
-        box.addView(title, LinearLayout.LayoutParams(-1, -2))
+        body.addView(title, LinearLayout.LayoutParams(-1, -2))
 
         val hint = text(
             context,
@@ -412,12 +607,45 @@ object ChangelogHelper {
         hint.gravity = Gravity.CENTER
         hint.setTextColor(secondaryColor(context))
         hint.setPadding(0, dp(context, 10), 0, 0)
-        box.addView(hint, LinearLayout.LayoutParams(-1, -2))
+        body.addView(hint, LinearLayout.LayoutParams(-1, -2))
 
+        box.addView(body, LinearLayout.LayoutParams(-1, -2))
+        box.addView(
+            buildActionBar(context, listOf(Action(AppLang.t("بستن", "Close"), false, onClose))),
+            LinearLayout.LayoutParams(-1, -2)
+        )
         return box
     }
 
-    private fun buildContentView(context: Context, release: Release): View {
+    private fun buildContentView(context: Context, release: Release, onClose: () -> Unit): View {
+        val version = release.tag.removePrefix("v")
+        return buildNotesView(
+            context,
+            eyebrow = "📝  CHANGE LOG",
+            title = AppLang.t("تغییرات نسخه $version", "Version $version changes"),
+            subtitle = AppLang.t("همان محتوایی که در Release این نسخه منتشر شده است", "The same content published in this version's Release"),
+            sections = parseSections(extractChangelog(release.body)),
+            emptyText = AppLang.t("برای این Release، مورد قابل نمایشی در بخش تغییرات پیدا نشد.", "No displayable item was found in this Release's changes section."),
+            actions = buildActionBar(
+                context,
+                listOf(
+                    Action(AppLang.t("صفحه Release", "Release page"), true) { openUrl(context, release.url) },
+                    Action(AppLang.t("بستن", "Close"), false, onClose)
+                )
+            )
+        )
+    }
+
+    /** کارت کامل تغییرات: سربرگ + بخش‌ها (قابل اسکرول) + نوار دکمه‌ها (داخل خود کارت). */
+    private fun buildNotesView(
+        context: Context,
+        eyebrow: String,
+        title: String,
+        subtitle: String,
+        sections: List<Section>,
+        emptyText: String,
+        actions: View
+    ): View {
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBackground(
@@ -427,61 +655,17 @@ object ChangelogHelper {
             )
         }
 
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(context, 22), dp(context, 20), dp(context, 22), dp(context, 18))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    color(context, com.google.android.material.R.attr.colorPrimary),
-                    color(context, com.example.persianfontkeyboard.R.attr.appAccent)
-                )
-            ).apply {
-                cornerRadii = floatArrayOf(
-                    dp(context, 24).toFloat(), dp(context, 24).toFloat(),
-                    dp(context, 24).toFloat(), dp(context, 24).toFloat(),
-                    0f, 0f, 0f, 0f
-                )
-            }
-        }
-
-        val eyebrow = text(context, "📝  CHANGE LOG", 11f, true)
-        eyebrow.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-        eyebrow.tag = MainMenuApply.KEEP_COLOR
-        header.addView(eyebrow)
-
-        val title = text(context, AppLang.t("تغییرات نسخه ${release.tag.removePrefix("v")}", "Version ${release.tag.removePrefix("v")} changes"), 22f, true)
-        title.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-        title.tag = MainMenuApply.KEEP_COLOR
-        title.setPadding(0, dp(context, 5), 0, 0)
-        header.addView(title)
-
-        val subtitle = text(
-            context,
-            AppLang.t("همان محتوایی که در Release این نسخه منتشر شده است", "The same content published in this version's Release"),
-            11f,
-            false
-        )
-        subtitle.setTextColor(0xCCFFFFFF.toInt())
-        subtitle.tag = MainMenuApply.KEEP_COLOR
-        subtitle.setPadding(0, dp(context, 5), 0, 0)
-        header.addView(subtitle)
-
-        val sections = parseSections(extractChangelog(release.body))
         val total = sections.sumOf { it.items.size }
-
-        val badge = text(context, AppLang.t("✓  $total تغییر ثبت‌شده", "✓  $total changes recorded"), 11f, true)
-        badge.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-        badge.tag = MainMenuApply.KEEP_COLOR
-        badge.gravity = Gravity.CENTER
-        badge.setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7))
-        badge.background = roundedBackground(context, 0x33FFFFFF, 50)
-        val badgeLp = LinearLayout.LayoutParams(-2, -2)
-        badgeLp.gravity = Gravity.START
-        badgeLp.topMargin = dp(context, 12)
-        header.addView(badge, badgeLp)
-
-        outer.addView(header, LinearLayout.LayoutParams(-1, -2))
+        outer.addView(
+            buildHeader(
+                context,
+                eyebrow,
+                title,
+                subtitle,
+                AppLang.t("✓  $total تغییر ثبت‌شده", "✓  $total changes recorded")
+            ),
+            LinearLayout.LayoutParams(-1, -2)
+        )
 
         val scroll = ScrollView(context).apply {
             isFillViewport = true
@@ -493,12 +677,7 @@ object ChangelogHelper {
         }
 
         if (sections.isEmpty()) {
-            val empty = text(
-                context,
-                AppLang.t("برای این Release، مورد قابل نمایشی در بخش تغییرات پیدا نشد.", "No displayable item was found in this Release's changes section."),
-                14f,
-                false
-            )
+            val empty = text(context, emptyText, 14f, false)
             empty.setPadding(dp(context, 12), dp(context, 18), dp(context, 12), dp(context, 18))
             content.addView(empty)
         } else {
@@ -512,6 +691,7 @@ object ChangelogHelper {
 
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        outer.addView(actions, LinearLayout.LayoutParams(-1, -2))
 
         return outer
     }
@@ -625,14 +805,12 @@ object ChangelogHelper {
     }
 
     /**
-     * محتوای RELEASE_NOTES.md که هنگام بیلد داخل APK گذاشته شده؛ مثل workflow، خط‌های کامنت `<!-- -->` و
+     * محتوای release-notes/RELEASE_NOTES.md که هنگام بیلد داخل APK گذاشته شده؛ مثل workflow، خط‌های کامنت `<!-- -->` و
      * جداکنندهٔ `---` حذف می‌شوند. اگر فایل نباشد یا هیچ موردی («- ») نداشته باشد null.
      */
     private fun readBundledNotes(context: Context): String? = try {
-        val raw = context.assets.open("RELEASE_NOTES.md").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val cleaned = raw.replace("\r\n", "\n").lines()
-            .filterNot { val t = it.trim(); (t.startsWith("<!--") && t.endsWith("-->")) || t == "---" }
-            .joinToString("\n")
+        val raw = context.assets.open(NOTES_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val cleaned = cleanNotes(raw)
         if (cleaned.lines().any { it.trimStart().startsWith("- ") }) cleaned else null
     } catch (_: Exception) {
         null
@@ -653,16 +831,14 @@ object ChangelogHelper {
             }
             if (AppLang.isEnglish) return normalized
         }
-        val start = normalized.indexOf("### ✨ ویژگی‌های جدید")
-            .takeIf { it >= 0 }
-            ?: normalized.indexOf("### 🐛 رفع باگ")
-                .takeIf { it >= 0 }
-            ?: normalized.indexOf("### 📚 مستندات")
-                .takeIf { it >= 0 }
-            ?: normalized.indexOf("### 🔧 بهبودها")
-                .takeIf { it >= 0 }
-            ?: normalized.indexOf("### 📌 سایر تغییرات")
-                .takeIf { it >= 0 }
+        // زودترین تیتر شناخته‌شده؛ تا اگر نسخه‌ای ✨ نداشت یا ترتیب فرق کرد، بخشی جا نیفتد
+        val start = listOf(
+            "### ✨ ویژگی‌های جدید",
+            "### 🐛 رفع باگ",
+            "### 📚 مستندات",
+            "### 🔧 بهبودها",
+            "### 📌 سایر تغییرات"
+        ).map { normalized.indexOf(it) }.filter { it >= 0 }.minOrNull()
 
         if (start == null) return normalized.trim()
 
@@ -670,6 +846,10 @@ object ChangelogHelper {
         val end = tail.indexOf("\n---")
         return if (end >= 0) tail.substring(0, end).trim() else tail.trim()
     }
+
+    /** خط عنوانِ نسخه در بخش English (مثل «- Changes in 2.3.45 version») که آیتم تغییر حساب نمی‌شود. */
+    private val englishVersionLine =
+        Regex("(?i)^[-*\\s]*changes\\s+in\\s+(?:app\\s+)?(?:version\\s+)?v?\\d[0-9A-Za-z.\\-]*(?:\\s+version)?\\s*$")
 
     private fun parseSections(markdown: String): List<Section> {
         if (markdown.isBlank()) return emptyList()
@@ -688,23 +868,31 @@ object ChangelogHelper {
             items.clear()
         }
 
+        fun startSection(heading: String) {
+            flush()
+            // ✅ با code point کار می‌کنیم، نه Char: ایموجی‌ها surrogate pair هستند
+            val cp = if (heading.isNotEmpty()) heading.codePointAt(0) else 0
+            if (cp >= 0x2100) {
+                val emoji = String(Character.toChars(cp))
+                currentIcon = emoji
+                currentTitle = heading.substring(emoji.length)
+                    .trimStart('\uFE0F', ' ')
+                    .ifEmpty { heading }
+            } else {
+                currentIcon = "•"
+                currentTitle = heading
+            }
+        }
+
         lines.forEach { raw ->
             val line = raw.trim()
             if (line.startsWith("### ")) {
-                flush()
-                val heading = line.removePrefix("### ").trim()
-                // ✅ با code point کار می‌کنیم، نه Char: ایموجی‌ها surrogate pair هستند
-                val cp = if (heading.isNotEmpty()) heading.codePointAt(0) else 0
-                if (cp >= 0x2100) {
-                    val emoji = String(Character.toChars(cp))
-                    currentIcon = emoji
-                    currentTitle = heading.substring(emoji.length)
-                        .trimStart('\uFE0F', ' ')
-                        .ifEmpty { heading }
-                } else {
-                    currentIcon = "•"
-                    currentTitle = heading
-                }
+                startSection(line.removePrefix("### ").trim())
+            } else if (isEmojiHeading(line)) {
+                // بخش English با تیتر بدون ### مثل «✨ New Features»
+                startSection(line)
+            } else if (line.startsWith("- ") && englishVersionLine.matches(line)) {
+                // «- Changes in 2.3.45 version» فقط عنوان نسخه است، نه یک تغییر
             } else if (line.startsWith("- ")) {
                 if (currentTitle == null) {
                     currentTitle = AppLang.t("سایر تغییرات", "Other changes")
@@ -716,6 +904,15 @@ object ChangelogHelper {
 
         flush()
         return result
+    }
+
+    /** خط کوتاهی که با ایموجی بخش‌ها (✨ 🐛 🔧 📚 📌) شروع می‌شود و آیتم («- ») نیست. */
+    private fun isEmojiHeading(line: String): Boolean {
+        if (line.isEmpty() || line.length > 60 || line.startsWith("-") || line.startsWith("#")) return false
+        return when (line.codePointAt(0)) {
+            0x2728, 0x1F41B, 0x1F527, 0x1F4DA, 0x1F4CC -> true
+            else -> false
+        }
     }
 
     private fun cleanBullet(text: String): String =

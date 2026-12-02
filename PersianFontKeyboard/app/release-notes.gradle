@@ -1,8 +1,12 @@
-// «تغییرات نسخه» منوی اصلی از فایل RELEASE_NOTES.md (ریشهٔ مخزن) خوانده می‌شود.
-// «کنترل تغییرات نسخه» (نسخه‌های پیشین) از فایل RELEASED_NOTES.md (ریشهٔ مخزن) خوانده می‌شود.
-// این اسکریپت پیش از هر بیلد هر دو را به‌صورت asset داخل APK می‌گذارد.
-def notesSrc = new File(rootProject.projectDir.parentFile, 'RELEASE_NOTES.md')
-def historySrc = new File(rootProject.projectDir.parentFile, 'RELEASED_NOTES.md')
+// پوشهٔ release-notes (ریشهٔ مخزن):
+//   RELEASE_NOTES.md              ← یادداشت نسخهٔ جاری؛ منبع «تغییرات نسخه» منوی اصلی
+//   RELEASED_NOTES_<نسخه>.md      ← بایگانی خودکار هر نسخه؛ منبع «کنترل تغییرات نسخه» (بدون شمارهٔ بیلد)
+//
+// پیش از هر بیلد:
+//   ۱) archiveReleaseNotes: اگر RELEASE_NOTES.md مورد ثبت‌شده داشته باشد، فایل RELEASED_NOTES_<نسخه>.md
+//      را می‌سازد یا به‌روز می‌کند (فایل نسخه‌های قبلی دست نمی‌خورد).
+//   ۲) copyReleaseNotes: پوشه را به‌صورت asset (release-notes/…) داخل APK می‌گذارد.
+def releaseNotesDir = new File(rootProject.projectDir.parentFile, 'release-notes')
 def notesGenDir = new File(buildDir, 'generated/release_notes/assets')
 
 android {
@@ -13,10 +17,68 @@ android {
     }
 }
 
+tasks.register('archiveReleaseNotes') {
+    group = 'documentation'
+    description = 'Creates RELEASED_NOTES_<version>.md from release-notes/RELEASE_NOTES.md'
+    doLast {
+        File src = new File(releaseNotesDir, 'RELEASE_NOTES.md')
+        if (!src.isFile()) {
+            logger.lifecycle('release-notes: RELEASE_NOTES.md not found, nothing archived')
+            return
+        }
+
+        // کامنت‌های راهنما (<!-- -->) و خط‌های --- حذف می‌شوند
+        List<String> kept = []
+        src.getText('UTF-8').replace('\r\n', '\n').split('\n', -1).each { String line ->
+            String t = line.trim()
+            boolean isComment = t.startsWith('<!--') && t.endsWith('-->')
+            if (!isComment && t != '---') kept << line
+        }
+        if (!kept.any { it.trim().startsWith('- ') }) {
+            logger.lifecycle('release-notes: no recorded items, nothing archived')
+            return
+        }
+
+        // نسخه: از تیتر فارسی یا English؛ در نبودِ تیتر از versionName
+        String rawVersion = null
+        kept.find { String line ->
+            def m = (line.trim() =~ /^###\s*تغییرات\s+در\s+نسخه\s*v?(\d[0-9A-Za-z.\-]*)/)
+            if (m.find()) { rawVersion = m.group(1); return true }
+            return false
+        }
+        if (rawVersion == null) {
+            kept.find { String line ->
+                def m = (line.trim() =~ /(?i)^[-*\s]*changes\s+in\s+(?:app\s+)?(?:version\s+)?v?(\d[0-9A-Za-z.\-]*)/)
+                if (m.find()) { rawVersion = m.group(1); return true }
+                return false
+            }
+        }
+        if (rawVersion == null) rawVersion = project.android.defaultConfig.versionName
+
+        // فقط نسخه (حداکثر سه بخش عددی)؛ شمارهٔ بیلد در نام فایل نمی‌آید
+        def vm = ((rawVersion ?: '') =~ /^(\d+(?:\.\d+){0,2})/)
+        if (!vm.find()) {
+            logger.warn('release-notes: could not detect the version, nothing archived')
+            return
+        }
+        String version = vm.group(1)
+
+        String content = kept.join('\n').trim() + '\n'
+        File out = new File(releaseNotesDir, ('RELEASED_NOTES_' + version + '.md').toString())
+        if (!out.isFile() || out.getText('UTF-8') != content) {
+            out.setText(content, 'UTF-8')
+            logger.lifecycle('release-notes: ' + out.name + ' written')
+        }
+    }
+}
+
 tasks.register('copyReleaseNotes', Copy) {
-    from(notesSrc)
-    from(historySrc)
-    into(notesGenDir)
+    dependsOn 'archiveReleaseNotes'
+    from(releaseNotesDir) {
+        include 'RELEASE_NOTES.md'
+        include 'RELEASED_NOTES_*.md'
+    }
+    into(new File(notesGenDir, 'release-notes'))
 }
 
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'copyReleaseNotes' }

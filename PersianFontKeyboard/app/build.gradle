@@ -10,7 +10,8 @@ plugins {
 // تبدیل خودکار به PNG ۵۱۲×۵۱۲ و فشرده‌سازی بدون افت آیکون‌های «آیکون اپلیکیشن» (پوشهٔ app/app_icons)
 apply from: 'icon-optimizer.gradle'
 
-// فایل RELEASE_NOTES.md به‌عنوان asset داخل APK گذاشته می‌شود (منبع «تغییرات نسخه»)
+// پوشهٔ release-notes (RELEASE_NOTES.md + RELEASED_NOTES_<نسخه>.md) به‌عنوان asset داخل APK گذاشته می‌شود
+// (منبع «تغییرات نسخه» و «کنترل تغییرات نسخه»)؛ فایل هر نسخه پیش از بیلد خودکار ساخته می‌شود
 apply from: 'release-notes.gradle'
 
 // اطلاعات کیستور نسخه‌ی release هرگز داخل این فایل نوشته نمی‌شود؛ در عوض از
