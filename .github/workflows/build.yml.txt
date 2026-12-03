@@ -80,6 +80,10 @@ jobs:
           done
           echo "✅ NDK نصب شد"
 
+      - name: Build tinyasr engine (Rust to libtinyasr.a)
+        continue-on-error: true
+        run: bash tools/build_tinyasr.sh
+
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
