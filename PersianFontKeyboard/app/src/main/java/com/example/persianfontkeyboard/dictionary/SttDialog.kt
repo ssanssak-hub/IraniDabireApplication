@@ -401,7 +401,7 @@ class SttDialog(private val act: ComponentActivity) {
             })
             val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.recog)
+                if (lang.recog != "auto") putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.recog)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             }
             try {

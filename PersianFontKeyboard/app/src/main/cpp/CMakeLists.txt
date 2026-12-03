@@ -35,3 +35,19 @@ find_package(OpenXR REQUIRED CONFIG)
 add_library(vrxr SHARED vr_xr.cpp)
 target_link_libraries(vrxr PRIVATE OpenXR::openxr_loader log android EGL GLESv3)
 target_link_options(vrxr PRIVATE -Wl,-z,max-page-size=16384)
+
+# ───────── tinyasr: موتور رونویسی مدل‌های .tzf (github.com/dkaraush/tinyasr، GPL-3.0-or-later) — اختیاری ─────────
+# libtinyasr.a را tools/build_tinyasr.sh (در گیت‌هاب اکشن) با cargo می‌سازد و در tinyasr/lib/<abi>/ می‌گذارد.
+# اگر کتابخانه یا هدر نبود، فقط این بخش ساخته نمی‌شود و بقیهٔ برنامه عادی بیلد می‌شود.
+set(TINYASR_LIB ${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/lib/${ANDROID_ABI}/libtinyasr.a)
+set(TINYASR_HDR ${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/include/tinyasr.h)
+if(EXISTS ${TINYASR_LIB} AND EXISTS ${TINYASR_HDR})
+    add_library(tinyasr_static STATIC IMPORTED)
+    set_target_properties(tinyasr_static PROPERTIES IMPORTED_LOCATION ${TINYASR_LIB})
+    add_library(tinyasr_jni SHARED tinyasr_jni.cpp)
+    target_include_directories(tinyasr_jni PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/include)
+    target_link_libraries(tinyasr_jni PRIVATE tinyasr_static log dl m)
+    target_link_options(tinyasr_jni PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections)
+else()
+    message(STATUS "tinyasr: libtinyasr.a not found for ${ANDROID_ABI}; tinyasr (.tzf) models stay disabled")
+endif()

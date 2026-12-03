@@ -64,6 +64,24 @@ object SttSettings {
     fun modelId(c: Context): String = p(c).getString("model", "") ?: ""
     fun setModelId(c: Context, v: String) = p(c).edit().putString("model", v).apply()
 
+    /**
+     * فایل‌های موتور (مدل‌ها و بسته‌های افزوده‌شده) که کاربر انتخاب کرده است.
+     * null = همه (خودکار: زبان و بهترین فایل خودش تشخیص داده می‌شود)، وگرنه مجموعهٔ شناسه‌ها.
+     * اگر پیش‌تر یک مدل تکی انتخاب شده بود، همان انتخاب حفظ می‌شود.
+     */
+    fun packSelection(c: Context): Set<String>? {
+        val sp = p(c)
+        if (sp.contains("pack_sel")) {
+            val raw = sp.getString("pack_sel", "*") ?: "*"
+            if (raw == "*") return null
+            return raw.split('\n').filter { it.isNotBlank() }.toSet().ifEmpty { null }
+        }
+        val legacy = modelId(c)
+        return if (legacy.isBlank()) null else setOf(legacy)
+    }
+    fun setPackSelection(c: Context, v: Set<String>?) =
+        p(c).edit().putString("pack_sel", if (v.isNullOrEmpty()) "*" else v.joinToString("\n")).apply()
+
     fun strictness(c: Context): Int = p(c).getInt("strict", 1).coerceIn(0, 2)
     fun setStrictness(c: Context, v: Int) = p(c).edit().putInt("strict", v.coerceIn(0, 2)).apply()
 
@@ -78,6 +96,9 @@ object SttSettings {
 class SttLang(val id: String, val title: String, val recog: String, val catalogId: String)
 
 object SttLanguages {
+    /** زبان را خود موتور و متن شنیده‌شده تشخیص می‌دهد. */
+    const val AUTO = "auto"
+
     /** زبان‌های امروزی‌ای که موتورهای تشخیص گفتار (Whisper و…) پشتیبانی می‌کنند. */
     private val RECOG = mapOf(
         "persian" to "fa", "sistani" to "fa", "natanzi" to "fa", "naini" to "fa", "yazdi" to "fa",
@@ -93,6 +114,7 @@ object SttLanguages {
         val list = ArrayList<SttLang>()
         list.add(SttLang("persian", LanguageCatalog.byId("persian")?.let { LanguageCatalog.nameOf(it) } ?: "فارسی", "fa", "persian"))
         list.add(SttLang("en", AppLang.t("انگلیسی (گفتن معنی انگلیسی)", "English (say the English meaning)"), "en", ""))
+        list.add(SttLang(AUTO, AppLang.t("تشخیص خودکار زبان", "Automatic language detection"), "auto", ""))
         for (l in LanguageCatalog.all) {
             if (l.id == "persian") continue
             list.add(SttLang(l.id, LanguageCatalog.nameOf(l), RECOG[l.id] ?: "en", l.id))
@@ -106,7 +128,7 @@ object SttLanguages {
      * برای زبان‌های باستانی مدل تشخیص گفتار وجود ندارد؛ آوانگاری لاتین واژه‌ها با تشخیص انگلیسی بهتر می‌خواند،
      * برای همین کد «en» به کار می‌رود (و مهم‌تر از آن، تطبیق مستقیم با صدای واژه‌های دیکشنری است).
      */
-    fun hasOwnRecognizer(id: String): Boolean = RECOG.containsKey(id) || id == "en"
+    fun hasOwnRecognizer(id: String): Boolean = RECOG.containsKey(id) || id == "en" || id == AUTO
 }
 
 /** خط خروجی و تبدیل متن تشخیص‌داده‌شده به آن. */

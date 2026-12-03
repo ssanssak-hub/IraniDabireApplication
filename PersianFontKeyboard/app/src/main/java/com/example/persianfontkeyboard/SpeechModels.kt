@@ -156,7 +156,7 @@ object SpeechModels {
         throw HttpFailure(AppLang.t("تغییر مسیر بیش از حد", "Too many redirects"))
     }
 
-    private fun downloadFrom(
+    internal fun downloadFrom(
         url: String,
         part: File,
         onProgress: (Long, Long) -> Unit,
@@ -259,7 +259,7 @@ object SpeechModels {
         return null
     }
 
-    private fun unzipVosk(zip: File, dest: File) {
+    internal fun unzipVosk(zip: File, dest: File) {
         val tmp = File(dest.parentFile, dest.name + ".tmp")
         tmp.deleteRecursively()
         tmp.mkdirs()

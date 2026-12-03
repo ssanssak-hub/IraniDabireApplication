@@ -5,7 +5,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import com.example.persianfontkeyboard.SpeechPacks
+import com.example.persianfontkeyboard.showStyled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.widget.AdapterView
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -16,7 +24,6 @@ import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.AutoSubtitleActivity
 import com.example.persianfontkeyboard.R
-import com.example.persianfontkeyboard.SpeechModels
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -30,21 +37,29 @@ class SttEngineActivity : BaseDictActivity() {
     private val stt = SttDialog(this)
     private var langs: List<SttLang> = emptyList()
     private var dicts: List<Pair<String, String>> = listOf("" to "")
-    private var models: List<SpeechModels.Model?> = listOf(null)
     private var indexJob: Job? = null
 
     private lateinit var langSpinner: Spinner
     private lateinit var scriptSpinner: Spinner
     private lateinit var dictSpinner: Spinner
-    private lateinit var modelSpinner: Spinner
     private lateinit var strictSpinner: Spinner
     private lateinit var stats: TextView
-    private lateinit var modelStatus: TextView
+    private lateinit var packsBox: LinearLayout
+    private lateinit var packStatus: TextView
+    private lateinit var packSummary: TextView
+    private lateinit var cancelBtn: android.widget.Button
+    @Volatile private var cancelDownload = false
+    private var packBusy = false
+    private val packChecks = LinkedHashMap<String, CheckBox>()
     private lateinit var resultView: TextView
     private lateinit var indexStatus: TextView
     private var lastText = ""
     private var dictsReady = false
-    private var modelsReady = false
+
+    private val pickPackFiles =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (!uris.isNullOrEmpty()) importUris(uris)
+        }
 
     override fun screenTitle(): String = AppLang.t("موتور تبدیل صدا به متن", "Speech-to-text engine")
 
@@ -80,7 +95,6 @@ class SttEngineActivity : BaseDictActivity() {
         langSpinner = spinner(langs.map { it.title })
         scriptSpinner = spinner(SttScripts.options().map { it.title })
         dictSpinner = spinner(listOf(AppLang.t("همهٔ دیکشنری‌ها", "All dictionaries")))
-        modelSpinner = spinner(listOf(AppLang.t("خودکار", "Automatic")))
         strictSpinner = spinner(SttSettings.STRICT_TITLES)
 
         section(AppLang.t("زبان گفتار", "Speech language"), langSpinner, 14)
@@ -125,9 +139,41 @@ class SttEngineActivity : BaseDictActivity() {
         check(AppLang.t("۴) تشخیص‌دهندهٔ خود گوشی (دکمهٔ «گفتن دوباره»)", "4) The phone's own recognizer (the “say again” button)"), SttSettings.useSystem(this)) { SttSettings.setUseSystem(this, it) }
         check(AppLang.t("۵) هوش مصنوعی (نیازمند ورود به حساب و اینترنت)", "5) AI (needs sign-in and internet)"), SttSettings.useAi(this)) { SttSettings.setUseAi(this, it) }
 
-        section(AppLang.t("مدل تشخیص گفتار", "Speech model"), modelSpinner)
-        modelStatus = label("", 10.5f, secondary = true)
-        content.addView(modelStatus, lp(3))
+        // فایل‌های موتور: افزودن دستی، دانلود، پوشهٔ داخل برنامه و انتخاب چندتایی
+        content.addView(label(AppLang.t("فایل‌های موتور (مدل‌ها و بسته‌ها)", "Engine files (models and packs)"), 11.5f, secondary = true), lp(14))
+        content.addView(
+            label(
+                AppLang.t(
+                    "فایل با فرمت gz، zip یا خام را دستی اضافه کنید یا فایل انگلیسی–فارسی را دانلود کنید. می‌توانید یکی، چندتا یا همه را تیک بزنید؛ اگر چندتا (یا همه) انتخاب باشد، زبان و خط خودکار تشخیص داده می‌شود و بهترین فایل به کار می‌رود. فایل‌های پوشهٔ app/src/main/assets/speech_packs هنگام ساخت برنامه خودکار اضافه می‌شوند (اگر خالی باشد مشکلی نیست).",
+                    "Add a gz, zip or raw file manually, or download the English–Persian file. Tick one, several or all; with several (or all) selected, the language and script are detected automatically and the best file is used. Files in app/src/main/assets/speech_packs are added automatically at build time (an empty folder is fine)."
+                ), 10.5f, secondary = true
+            ), lp(3)
+        )
+        content.addView(button(AppLang.t("➕ افزودن فایل از گوشی (gz، zip و …)", "➕ Add a file from the phone (gz, zip …)")) {
+            if (!packBusy) pickPackFiles.launch(arrayOf("*/*"))
+        }, lp(6))
+        content.addView(button(AppLang.t("⬇ دانلود فایل انگلیسی–فارسی (en-fa.tzf.gz)", "⬇ Download the English–Persian file (en-fa.tzf.gz)"), filled = false) {
+            downloadPack(SpeechPacks.EN_FA_URL)
+        }, lp(4))
+        content.addView(button(AppLang.t("⬇ دانلود silero_vad.onnx (لازم برای فایل‌های tinyasr / .tzf)", "⬇ Download silero_vad.onnx (needed for tinyasr / .tzf files)"), filled = false) {
+            downloadPack(SpeechPacks.SILERO_URL)
+        }, lp(4))
+        content.addView(button(AppLang.t("⬇ دانلود از نشانی دلخواه", "⬇ Download from a custom link"), filled = false) { askUrl() }, lp(4))
+        packStatus = label("", 10.5f, secondary = true)
+        content.addView(packStatus, lp(4))
+        cancelBtn = button(AppLang.t("لغو دانلود", "Cancel download"), filled = false) { cancelDownload = true }.apply { visibility = View.GONE }
+        content.addView(cancelBtn, lp(2))
+        packSummary = label("", 11f, bold = true)
+        content.addView(packSummary, lp(8))
+        val selRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        selRow.addView(button(AppLang.t("همه (خودکار)", "All (automatic)"), filled = false) {
+            SttSettings.setPackSelection(this, null)
+            renderPacks()
+        }, lp(0, 1f))
+        selRow.addView(button(AppLang.t("🔄 بازخوانی", "🔄 Reload"), filled = false) { syncAndRender() }, lp(0, 1f))
+        content.addView(selRow, lp(2))
+        packsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(packsBox, lp(4))
         content.addView(button(AppLang.t("دانلود / مدیریت مدل‌ها (Whisper، Vosk)", "Download / manage models (Whisper, Vosk)"), filled = false) {
             startActivity(Intent(this, AutoSubtitleActivity::class.java))
         }, lp(4))
@@ -189,16 +235,13 @@ class SttEngineActivity : BaseDictActivity() {
             dicts.getOrNull(pos)?.let { SttSettings.setDictionary(this, it.first) }
             refreshStats()
         }
-        modelSpinner.onItemSelectedListener = listener { pos ->
-            if (!modelsReady) return@listener
-            SttSettings.setModelId(this, models.getOrNull(pos)?.id.orEmpty())
-        }
+        renderPacks()
         loadDictionaries()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::modelSpinner.isInitialized) loadModels()
+        if (::packsBox.isInitialized) syncAndRender()
     }
 
     private fun listener(on: (Int) -> Unit) = object : AdapterView.OnItemSelectedListener {
@@ -217,22 +260,160 @@ class SttEngineActivity : BaseDictActivity() {
         }
     }
 
-    private fun loadModels() {
-        val inst = SttRecognizers.installed(this)
-        models = listOf<SpeechModels.Model?>(null) + inst
-        modelSpinner.adapter = ThemedSpinnerAdapter(
-            this, listOf(AppLang.t("خودکار", "Automatic")) + inst.map { it.title }, textColor(), color(R.attr.appSurface)
-        )
-        modelSpinner.setSelection(models.indexOfFirst { it?.id == SttSettings.modelId(this) }.coerceAtLeast(0))
-        modelsReady = true
-        modelStatus.text = if (inst.isEmpty()) {
-            AppLang.t(
-                "هیچ مدلی نصب نیست. بدون مدل هم تطبیق با صدای واژه‌ها و تلفظ ماشینی کار می‌کند؛ ولی نوشتن واژه‌های بی‌صدا به مدل (یا هوش مصنوعی) نیاز دارد.",
-                "No model is installed. Matching with word voices and machine pronunciation works without one; but writing silent words needs a model (or AI)."
-            )
-        } else {
-            AppLang.t("${inst.size} مدل نصب است.", "${inst.size} models are installed.")
+    // ---------------------------------------------------------------------------------
+    // فایل‌های موتور
+    // ---------------------------------------------------------------------------------
+
+    private fun syncAndRender() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { SpeechPacks.syncBundled(applicationContext) }
+            renderPacks()
         }
+    }
+
+    private fun displayName(uri: Uri): String {
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) {
+                    val n = it.getString(0)
+                    if (!n.isNullOrBlank()) return n
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "pack.bin"
+    }
+
+    private fun afterInstall(r: SpeechPacks.Outcome) {
+        val id = r.id
+        if (r.ok && r.usable && id != null) {
+            val sel = SttSettings.packSelection(this)
+            if (sel != null) SttSettings.setPackSelection(this, sel + id)
+        }
+    }
+
+    private fun importUris(uris: List<Uri>) {
+        if (packBusy) return
+        packBusy = true
+        packStatus.text = AppLang.t("در حال افزودن…", "Adding…")
+        lifecycleScope.launch {
+            val lines = ArrayList<String>()
+            for (u in uris) {
+                val name = displayName(u)
+                val r = withContext(Dispatchers.IO) {
+                    try {
+                        contentResolver.openInputStream(u)?.use { SpeechPacks.importStream(applicationContext, name, it) }
+                            ?: SpeechPacks.Outcome(false, AppLang.t("فایل خوانده نشد", "The file couldn't be read"))
+                    } catch (e: Exception) {
+                        SpeechPacks.Outcome(false, e.message ?: "")
+                    }
+                }
+                afterInstall(r)
+                lines.add("$name: ${r.message}")
+            }
+            packBusy = false
+            packStatus.text = lines.joinToString("\n")
+            renderPacks()
+        }
+    }
+
+    private fun askUrl() {
+        val field = input("https://…/file.gz")
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("نشانی فایل (https)", "File link (https)"))
+            .setView(field)
+            .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ ->
+                val u = field.text.toString().trim()
+                if (u.isNotEmpty()) downloadPack(u)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun downloadPack(url: String) {
+        if (packBusy) return
+        packBusy = true
+        cancelDownload = false
+        cancelBtn.visibility = View.VISIBLE
+        packStatus.text = AppLang.t("در حال دانلود…", "Downloading…")
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                SpeechPacks.download(applicationContext, url, { done, total ->
+                    runOnUiThread {
+                        packStatus.text = if (total > 0) AppLang.t(
+                            "دانلود: ${SpeechPacks.sizeLabel(done)} از ${SpeechPacks.sizeLabel(total)} (${done * 100 / total}%)",
+                            "Download: ${SpeechPacks.sizeLabel(done)} of ${SpeechPacks.sizeLabel(total)} (${done * 100 / total}%)"
+                        ) else AppLang.t("دانلود: ${SpeechPacks.sizeLabel(done)}", "Download: ${SpeechPacks.sizeLabel(done)}")
+                    }
+                }, { cancelDownload })
+            }
+            packBusy = false
+            cancelBtn.visibility = View.GONE
+            afterInstall(r)
+            packStatus.text = r.message
+            renderPacks()
+        }
+    }
+
+    private fun saveSelection(engines: List<SpeechPacks.Engine>) {
+        val ids = packChecks.filter { it.value.isChecked }.keys
+        val usable = engines.filter { it.usable }.map { it.id }.toSet()
+        SttSettings.setPackSelection(this, if (ids.isEmpty() || ids.containsAll(usable)) null else ids.toSet())
+        updateSummary(engines)
+    }
+
+    private fun updateSummary(engines: List<SpeechPacks.Engine>) {
+        val usable = engines.filter { it.usable }
+        val sel = SttSettings.packSelection(this)
+        val n = if (sel == null) usable.size else usable.count { it.id in sel }
+        packSummary.text = when {
+            usable.isEmpty() -> AppLang.t(
+                "هیچ فایل یا مدلی نصب نیست. بدون آن‌ها هم تطبیق با صدای واژه‌ها و تلفظ ماشینی کار می‌کند.",
+                "No file or model is installed. Matching with word voices and machine pronunciation works without them."
+            )
+            sel == null -> AppLang.t("همهٔ $n فایل فعال است (خودکار: زبان و خط تشخیص داده می‌شود)", "All $n files are active (automatic: language and script are detected)")
+            else -> AppLang.t("$n از ${usable.size} فایل انتخاب شده است", "$n of ${usable.size} files selected")
+        }
+    }
+
+    private fun renderPacks() {
+        if (!::packsBox.isInitialized) return
+        packsBox.removeAllViews()
+        packChecks.clear()
+        val engines = SpeechPacks.all(this)
+        val sel = SttSettings.packSelection(this)
+        for (e in engines) {
+            val card = card()
+            val langs = if (e.langs.isEmpty()) AppLang.t("چندزبانه", "multilingual") else e.langs.joinToString("، ")
+            val info = "${SpeechPacks.kindLabel(e.kind)} · $langs · ${SpeechPacks.sizeLabel(e.sizeBytes)} · ${SpeechPacks.originLabel(e.origin)}"
+            if (e.usable) {
+                val cb = CheckBox(this).apply {
+                    text = e.title
+                    textSize = 12.5f
+                    setTextColor(textColor())
+                    isChecked = sel == null || e.id in sel
+                }
+                packChecks[e.id] = cb
+                card.addView(cb)
+                cb.setOnCheckedChangeListener { _, _ -> saveSelection(engines) }
+            } else {
+                val icon = if (e.kind == SpeechPacks.Kind.VAD) "🔧 " else "⚠ "
+                card.addView(label(icon + e.title, 12.5f))
+            }
+            card.addView(label(info, 10.5f, secondary = true))
+            if (!e.usable && e.note.isNotBlank()) card.addView(label(e.note, 10.5f, secondary = true))
+            SpeechPacks.problem(this, e)?.takeIf { e.usable }?.let { card.addView(label("⚠ $it", 10.5f, bold = true)) }
+            if (e.origin == SpeechPacks.Origin.IMPORTED || e.origin == SpeechPacks.Origin.DOWNLOADED) {
+                card.addView(button(AppLang.t("حذف", "Delete"), filled = false) {
+                    SpeechPacks.remove(this, e.id)
+                    val cur = SttSettings.packSelection(this)
+                    if (cur != null) SttSettings.setPackSelection(this, cur - e.id)
+                    renderPacks()
+                }, lp(4))
+            }
+            packsBox.addView(card, lp(6))
+        }
+        updateSummary(engines)
     }
 
     private fun refreshStats() {

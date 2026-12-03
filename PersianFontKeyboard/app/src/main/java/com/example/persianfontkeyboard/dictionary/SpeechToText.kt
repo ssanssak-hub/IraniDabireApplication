@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.SpeechModels
+import com.example.persianfontkeyboard.SpeechPacks
+import com.example.persianfontkeyboard.TinyAsrNative
 import com.example.persianfontkeyboard.VoskEngine
 import com.example.persianfontkeyboard.WhisperNative
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,9 @@ class SttParams(
         )
     }
 }
+
+/** نسخهٔ همین پارامترها با زبانی دیگر (برای حالت «تشخیص خودکار زبان»). */
+fun SttParams.withLang(id: String) = SttParams(id, scriptKey, dictId, strictness, useVoices, useTts, useModel, useAi, maxTts, ownScript)
 
 class PracticeResult(val similarity: Float?, val reference: Int, val heard: String)
 
@@ -169,6 +174,10 @@ object SttRecognizers {
     private var native: WhisperNative? = null
     private var handle = 0L
     private var loadedPath = ""
+    private var tinyNative: TinyAsrNative? = null
+    private var tinyHandle = 0L
+    private var tinyKey = ""
+    private var tinyLangs: List<String> = emptyList()
     private val idle = Runnable { release() }
 
     @Synchronized
@@ -180,35 +189,87 @@ object SttRecognizers {
         handle = 0L
         native = null
         loadedPath = ""
+        if (tinyHandle != 0L) {
+            try { tinyNative?.nFree(tinyHandle) } catch (_: Throwable) { }
+        }
+        tinyHandle = 0L
+        tinyNative = null
+        tinyKey = ""
     }
 
     fun installed(c: Context): List<SpeechModels.Model> = SpeechModels.all.filter { SpeechModels.isInstalled(c, it) }
 
-    /** مدل مناسب: انتخاب کاربر، وگرنه Whisper (small ← base ← turbo ← tiny) و بعد Vosk هم‌زبان. */
-    fun pickModel(c: Context, code: String): SpeechModels.Model? {
-        SpeechModels.byId(SttSettings.modelId(c))?.let { if (SpeechModels.isInstalled(c, it)) return it }
-        val inst = installed(c)
-        if (WhisperNative.available) {
-            for (id in listOf("whisper-small", "whisper-base", "whisper-turbo", "whisper-tiny")) {
-                inst.firstOrNull { it.id == id }?.let { return it }
-            }
-        }
-        return inst.firstOrNull { it.engine == SpeechModels.Engine.VOSK && it.id.startsWith("vosk-$code-") }
-    }
+    /** نام آخرین موتوری که واقعاً متن داد (برای نمایش در مراحل). */
+    @Volatile var lastUsedTitle: String = ""
+
+    /**
+     * موتورهای انتخاب‌شدهٔ کاربر (مدل‌ها، فایل‌های دستی، دانلودشده و پوشهٔ برنامه) به ترتیب اولویت.
+     * اگر کاربر چیزی انتخاب نکرده باشد همهٔ موتورهای نصب‌شده بررسی می‌شوند. روی نخ پس‌زمینه صدا بزنید.
+     */
+    fun ranked(c: Context, code: String): List<SpeechPacks.Engine> =
+        SpeechPacks.ranked(c, code, SttSettings.packSelection(c), WhisperNative.available)
+
+    fun pickEngine(c: Context, code: String): SpeechPacks.Engine? = ranked(c, code).firstOrNull()
 
     private fun clean(s: String): String =
         s.replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)"), " ")
             .replace(Regex("[.,!?؟،…\"«»;:]"), " ")
             .replace(Regex("\\s+"), " ").trim()
 
-    /** متن گفته‌شده، یا null اگر مدلی نبود/کار نکرد. روی نخ پس‌زمینه صدا بزنید. */
+    /** متن گفته‌شده، یا null اگر مدلی نبود/کار نکرد. تا ۳ موتور را به‌ترتیب امتحان می‌کند. روی نخ پس‌زمینه صدا بزنید. */
     @Synchronized
     fun transcribe(c: Context, code: String, pcm: ShortArray): String? {
-        val model = pickModel(c, code) ?: return null
-        val path = SpeechModels.target(c, model).absolutePath
+        for (e in ranked(c, code).take(3)) {
+            val t = runEngine(c, e, code, pcm)
+            if (!t.isNullOrBlank()) {
+                lastUsedTitle = e.title
+                return t
+            }
+        }
+        return null
+    }
+
+    /** رونویسی با مدل tinyasr (.tzf): کل گفتار یک‌جا، زبان خودکار یا همان زبان خواسته‌شده (اگر مدل داشته باشد). */
+    private fun runTiny(c: Context, e: SpeechPacks.Engine, code: String, pcm: ShortArray): String? {
+        if (!TinyAsrNative.available) return null
+        val vad = SpeechPacks.vadFile(c) ?: return null
+        val key = e.path + "|" + vad.absolutePath
+        main.removeCallbacks(idle)
+        if (tinyHandle == 0L || tinyKey != key) {
+            release()
+            val n = TinyAsrNative()
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
+            val h = n.nLoad(e.path, vad.absolutePath, threads)
+            if (h == 0L) return null
+            tinyNative = n
+            tinyHandle = h
+            tinyKey = key
+            tinyLangs = n.nLangs(h).split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        }
+        val samples = FloatArray(pcm.size) { pcm[it] / 32768f }
+        // زبان مدل را فقط وقتی ثابت می‌کنیم که مدل همان زبان را داشته باشد؛ وگرنه (و در حالت خودکار) همهٔ زبان‌های مدل
+        val langs = if (code != "auto" && code.lowercase() in tinyLangs) code.lowercase() else null
+        val bytes = tinyNative!!.nTranscribe(tinyHandle, samples, langs, 0)
+        main.postDelayed(idle, 45_000)
+        if (bytes == null) return null
+        val sb = StringBuilder()
+        val lines = String(bytes, Charsets.UTF_8).split('\n')
+        for (line in lines.drop(1)) {      // خط اول: کد زبان تشخیص‌داده‌شده
+            if (line.isBlank()) continue
+            try {
+                val arr = org.json.JSONArray(line)
+                for (i in 0 until arr.length()) sb.append(arr.getJSONObject(i).optString("text")).append(' ')
+            } catch (_: Throwable) {
+            }
+        }
+        return clean(sb.toString())
+    }
+
+    private fun runEngine(c: Context, e: SpeechPacks.Engine, code: String, pcm: ShortArray): String? {
+        if (e.kind == SpeechPacks.Kind.TINYASR) return try { runTiny(c, e, code, pcm) } catch (_: Throwable) { null }
+        val path = e.path
         return try {
-            if (model.engine == SpeechModels.Engine.VOSK) {
-                if (!model.id.startsWith("vosk-$code-")) return null
+            if (e.kind == SpeechPacks.Kind.VOSK) {
                 val tmp = File(c.cacheDir, "stt_vosk_${System.nanoTime()}.pcm")
                 try {
                     val bb = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
@@ -416,14 +477,17 @@ object SttEngine {
 
             var heard = ""
             var heardSource = SRC_MODEL
+            var eff = p
+            var effLang = lang
             if (!confident) {
                 // ── ۲) نوشتن متن با مدل یا هوش مصنوعی
                 if (p.useModel) {
-                    val model = SttRecognizers.pickModel(app, lang.recog)
+                    val model = SttRecognizers.pickEngine(app, lang.recog)
                     if (model != null) {
                         onStage(AppLang.t("تشخیص گفتار با ${model.title}…", "Recognizing speech with ${model.title}…"))
+                        SttRecognizers.lastUsedTitle = ""
                         heard = SttRecognizers.transcribe(app, lang.recog, pcm).orEmpty()
-                        steps.add(AppLang.t("مدل: ${model.title}", "Model: ${model.title}"))
+                        steps.add(AppLang.t("مدل: ${SttRecognizers.lastUsedTitle.ifBlank { model.title }}", "Model: ${SttRecognizers.lastUsedTitle.ifBlank { model.title }}"))
                     } else {
                         steps.add(AppLang.t("مدل تشخیص گفتار نصب نیست", "No speech model is installed"))
                     }
@@ -433,7 +497,14 @@ object SttEngine {
                     heard = SttRecognizers.transcribeAi(app, clip, lang.recog).orEmpty()
                     if (heard.isNotBlank()) heardSource = SRC_AI
                 }
-                val hits = if (heard.isNotBlank()) textMatches(app, heard, p) else emptyList()
+                // «تشخیص خودکار زبان»: زبان و خط از روی متن شنیده‌شده معلوم می‌شود
+                if (p.langId == SttLanguages.AUTO && heard.isNotBlank()) {
+                    val d = SttAuto.detect(heard)
+                    eff = p.withLang(d.langId)
+                    effLang = SttLanguages.byId(d.langId)
+                    steps.add(AppLang.t("تشخیص خودکار: زبان ${effLang.title} · خط ${d.scriptTitle}", "Auto-detected: language ${effLang.title} · script ${d.scriptTitle}"))
+                }
+                val hits = if (heard.isNotBlank()) textMatches(app, heard, eff) else emptyList()
                 for ((w, s) in hits) {
                     val old = acc[w.id]
                     if (old != null) old.score = minOf(1f, old.score + 0.25f * s)
@@ -441,11 +512,11 @@ object SttEngine {
                 }
 
                 // ── ۳) تلفظ ماشینی (موتور گفتار) برای واژه‌های بی‌صدا
-                if (p.useTts && lang.catalogId.isNotEmpty()) {
+                if (p.useTts && effLang.catalogId.isNotEmpty()) {
                     val cands: List<Pair<WordEntity, Float>> = if (hits.isNotEmpty()) {
                         hits.filter { !SttRefs.hasVoice(app, it.first) }.take(p.maxTts)
                     } else {
-                        silentPool(app, lang.catalogId, p.dictId, p.maxTts).map { it to 0f }
+                        silentPool(app, effLang.catalogId, p.dictId, p.maxTts).map { it to 0f }
                     }
                     if (cands.isNotEmpty()) {
                         onStage(AppLang.t("ساخت تلفظ ماشینی و مقایسه…", "Creating machine pronunciation and comparing…"))
@@ -479,7 +550,7 @@ object SttEngine {
                     }
                 }
             }
-            finish(app, acc, heard, heardSource, p, steps, confident)
+            finish(app, acc, heard, heardSource, eff, steps, confident)
         }
 
     /** متن‌های آماده (مثلاً خروجی تشخیص‌دهندهٔ گوشی) را با دیکشنری می‌سنجد. */

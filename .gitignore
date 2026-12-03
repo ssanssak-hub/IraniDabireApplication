@@ -17,3 +17,6 @@ captures/
 *.iml
 .idea/
 .DS_Store
+
+# libtinyasr.a را CI می‌سازد (tools/build_tinyasr.sh)
+PersianFontKeyboard/app/src/main/cpp/tinyasr/lib/
