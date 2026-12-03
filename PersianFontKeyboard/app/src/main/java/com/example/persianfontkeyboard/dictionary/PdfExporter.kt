@@ -16,6 +16,7 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.text.TextUtils
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -34,7 +35,12 @@ data class PdfOptions(
     val pageNumbers: Boolean = true,
     val watermark: String = "",
     /** اگر خالی نباشد، QR این لینک روی صفحهٔ اول چاپ می‌شود تا با اسکن آن نسخهٔ زندهٔ دیکشنری گرفته شود. */
-    val qrLink: String = ""
+    val qrLink: String = "",
+    /**
+     * true = واژه‌ها به همان ترتیبی که داده شده‌اند چاپ شوند (بدون مرتب‌سازی الفبایی و بدون عنوان‌های حرفی).
+     * برای خروجی مبدل خط لازم است؛ وگرنه جملهٔ تبدیل‌شده مثل فرهنگ لغت جابه‌جا و حرف‌به‌حرف دسته‌بندی می‌شد.
+     */
+    val keepOrder: Boolean = false
 ) {
     companion object {
         const val LAYOUT_TABLE = "table"
@@ -100,7 +106,8 @@ class PdfExporter(
         p: TextPaint,
         width: Int,
         align: Layout.Alignment,
-        dir: TextDirectionHeuristic = firstStrong
+        dir: TextDirectionHeuristic = firstStrong,
+        maxLines: Int = Int.MAX_VALUE
     ): StaticLayout {
         val t = if (text.length > 1500) text.take(1500) + "…" else text
         return StaticLayout.Builder.obtain(t, 0, t.length, p, width.coerceAtLeast(12))
@@ -108,13 +115,26 @@ class PdfExporter(
             .setTextDirection(dir)
             .setIncludePad(false)
             .setLineSpacing(0f, 1.15f)
+            .setMaxLines(maxLines.coerceAtLeast(1))
+            .setEllipsize(if (maxLines == Int.MAX_VALUE) null else TextUtils.TruncateAt.END)
             .build()
+    }
+
+    /** بیشترین ارتفاعی که یک ردیف می‌تواند داشته باشد؛ بلندتر از آن بریده می‌شود تا هرگز از صفحه بیرون نزند. */
+    private fun maxRowHeight(): Float = ph - bottom - margin - 48f
+
+    /** اگر [l] از [limit] بلندتر است، با «…» در پایان به‌اندازهٔ جا کوتاه‌شده را با [rebuild] می‌سازد. */
+    private fun clamp(l: StaticLayout, limit: Float, rebuild: (Int) -> StaticLayout): StaticLayout {
+        if (l.height <= limit) return l
+        val lh = l.height.toFloat() / l.lineCount.coerceAtLeast(1)
+        return rebuild(((limit / lh).toInt()).coerceAtLeast(1))
     }
 
     private fun faDigits(n: Int): String =
         n.toString().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
 
     private fun groupKey(w: WordEntity): String {
+        if (opts.keepOrder) return ""
         val src = w.phonetic.ifBlank { w.farsi }
         val n = TextNormalizer.normalize(src)
         val c = n.firstOrNull { it.isLetter() } ?: return "#"
@@ -274,7 +294,7 @@ class PdfExporter(
         for (w in words) {
             val g = groupKey(w)
             val gl = layoutOf("‹ $g ›", groupPaint, contentW, Layout.Alignment.ALIGN_CENTER, rtl)
-            if (g != lastGroup) {
+            if (g.isNotEmpty() && g != lastGroup) {
                 pg.ensure(gl.height + 60f)
                 if (pg.y == margin.toFloat() && isTable && lastGroup.isNotEmpty()) headerRow()
                 draw(pg, gl, margin.toFloat(), pg.y + 2)
@@ -283,19 +303,21 @@ class PdfExporter(
                 lastGroup = g
             }
             if (isTable) {
+                val rowLimit = maxRowHeight() - 2f * pad
+                fun buildCell(i: Int, c: Col, maxLines: Int): StaticLayout = when (c.key) {
+                    "term" -> layoutOf(
+                        w.term, paint(glyph, base * 1.7f), colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER,
+                        if (WordFormat.isRtl(w)) rtl else TextDirectionHeuristics.LTR, maxLines
+                    )
+                    "iranian" -> layoutOf(
+                        w.iranianWriting, paint(iranian, base * 1.5f), colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER,
+                        TextDirectionHeuristics.FIRSTSTRONG_LTR, maxLines
+                    )
+                    "phonetic", "english" -> layoutOf(cellText(w, c.key), bodyPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER, firstStrong, maxLines)
+                    else -> layoutOf(cellText(w, c.key), bodyPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_NORMAL, firstStrong, maxLines)
+                }
                 val ls = cols.mapIndexed { i, c ->
-                    when (c.key) {
-                        "term" -> layoutOf(
-                            w.term, paint(glyph, base * 1.7f), colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER,
-                            if (WordFormat.isRtl(w)) rtl else TextDirectionHeuristics.LTR
-                        )
-                        "iranian" -> layoutOf(
-                            w.iranianWriting, paint(iranian, base * 1.5f), colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER,
-                            TextDirectionHeuristics.FIRSTSTRONG_LTR
-                        )
-                        "phonetic", "english" -> layoutOf(cellText(w, c.key), bodyPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_CENTER)
-                        else -> layoutOf(cellText(w, c.key), bodyPaint, colW[i] - 2 * pad, Layout.Alignment.ALIGN_NORMAL)
-                    }
+                    clamp(buildCell(i, c, Int.MAX_VALUE), rowLimit) { n -> buildCell(i, c, n) }
                 }
                 val h = ls.maxOf { it.height } + 2f * pad
                 if (pg.y + h > ph - bottom) {
@@ -341,8 +363,13 @@ class PdfExporter(
             }
             if (v.isNotBlank()) lines.add("${PdfOptions.fieldTitle(k)}: $v")
         }
+        val infoText = lines.joinToString("\n")
+        val usedH = (termL?.height ?: 0) + (iranL?.height ?: 0) + 16f * pad
         val infoL = if (lines.isEmpty()) null
-        else layoutOf(lines.joinToString("\n"), paint(body, base), inner, Layout.Alignment.ALIGN_NORMAL, rtl)
+        else clamp(
+            layoutOf(infoText, paint(body, base), inner, Layout.Alignment.ALIGN_NORMAL, rtl),
+            (maxRowHeight() - usedH).coerceAtLeast(base * 3)
+        ) { n -> layoutOf(infoText, paint(body, base), inner, Layout.Alignment.ALIGN_NORMAL, rtl, n) }
         val h = (termL?.height ?: 0) + (iranL?.height ?: 0) + (infoL?.height ?: 0) + 3f * pad +
             (if (termL != null && infoL != null) 4f else 0f) + (if (iranL != null) 4f else 0f)
         pg.ensure(h + 6f)
@@ -417,7 +444,7 @@ class PdfExporter(
 
     /** PDF را روی out می‌نویسد و تعداد صفحه‌ها را برمی‌گرداند. */
     fun export(words: List<WordEntity>, out: OutputStream): Int {
-        val sorted = words.sortedWith(compareBy<WordEntity>({ groupKey(it) }, { sortKey(it) }))
+        val sorted = if (opts.keepOrder) words else words.sortedWith(compareBy<WordEntity>({ groupKey(it) }, { sortKey(it) }))
         val groups = LinkedHashMap<String, Int>()
         render(Pager(null, 2), sorted, groups)         // مرحلهٔ ۱: فقط شماره‌ی صفحه‌ها
         val doc = PdfDocument()

@@ -64,6 +64,14 @@ object LearnConverterExport {
     )
 
     /**
+     * ردیف‌های خروجی از سه‌تایی‌های (دبیره، لاتین، فارسی-عربی) که مبدل برای هر واژه ساخته است.
+     * سه‌تایی‌ای که هر سه بخشش خالی باشد کنار گذاشته می‌شود؛ ترتیب واژه‌ها همان ترتیب نوشتن است.
+     */
+    fun rowsOf(triples: List<Triple<String, String, String>>): List<Row> =
+        triples.filter { (k, l, p) -> k.isNotBlank() || l.isNotBlank() || p.isNotBlank() }
+            .map { (k, l, p) -> iraniRow(k.trim(), l.trim(), p.trim()) }
+
+    /**
      * سه رشتهٔ هم‌اندازه را واژه‌به‌واژه جفت می‌کند. اگر شمار واژه‌ها برابر نبود، سطر به سطر، و در بدترین
      * حالت یک سطر برای کل متن برمی‌گرداند؛ پس همیشه چیزی برای خروجی هست.
      */
@@ -151,8 +159,12 @@ object LearnConverterExport {
                 }
                 val opts = PdfOptions(
                     title = dict.name,
-                    subtitle = AppLang.t("${words.size} واژه", "${words.size} words") + "  ·  " + stamp("yyyy/MM/dd"),
-                    fields = fields
+                    // شمار واژه‌ها خودِ صفحهٔ عنوان زیر عنوان می‌نویسد؛ اینجا فقط تاریخ (پیش‌تر شمار دو بار چاپ می‌شد)
+                    subtitle = stamp("yyyy/MM/dd"),
+                    fields = fields,
+                    // ترتیب نوشتهٔ کاربر حفظ شود و فهرست حرفی نیاید (پیش‌تر جمله مثل فرهنگ لغت مرتب می‌شد)
+                    keepOrder = true,
+                    toc = false
                 )
                 // دبیره ایرانی: «واژه» فارسی است (فونت گوشی)؛ دبیره‌های باستانی: «واژه» همان نشانه‌هاست (فونت اپلیکیشن)
                 val termFace = if (irani) Typeface.DEFAULT else base

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.wordgame.ui
 
+import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -7,7 +8,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -80,6 +84,8 @@ class ChoiceGameActivity : AppCompatActivity() {
     private var index = 0
     private var score = 0
     private var answered = false
+    private var streak = 0
+    private lateinit var confetti: ConfettiView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
@@ -122,6 +128,9 @@ class ChoiceGameActivity : AppCompatActivity() {
         root.addView(ScrollView(this).apply { isFillViewport = true; addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.WORD_GAME)
+        // لایهٔ کاغذرنگی روی کل صفحه (لمس را مصرف نمی‌کند)
+        confetti = ConfettiView(this)
+        addContentView(confetti, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         start()
     }
 
@@ -144,6 +153,7 @@ class ChoiceGameActivity : AppCompatActivity() {
             }
             index = 0
             score = 0
+            streak = 0
             show()
         }
     }
@@ -249,6 +259,8 @@ class ChoiceGameActivity : AppCompatActivity() {
         }
         paint(buttons[q.correct], st.green)
         if (!ok) paint(buttons[i], st.red)
+        if (ok) streak++ else streak = 0
+        answerFx(ok, buttons[q.correct], if (ok) null else buttons[i])
         WordMarks.record(this, WordMarkSettings.SRC_GAME, q.word.markKey, ok)
         GameSrs.record(this, key.id, q.word.wordKey, ok, DailyChallenge.dayNumber())
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -262,6 +274,26 @@ class ChoiceGameActivity : AppCompatActivity() {
             index++
             if (index < questions.size) show() else finishScreen()
         }, st.lp(10))
+    }
+
+    /** جلوهٔ ویژهٔ درست و غلط: جهشِ گزینهٔ درست + کاغذرنگی، یا لرزشِ گزینهٔ نادرست؛ با تنظیم‌های جلوه و لرزشِ بازی. */
+    private fun answerFx(ok: Boolean, correctBtn: View, wrongBtn: View?) {
+        if (GameSettings.haptics(this)) {
+            val sdk30 = android.os.Build.VERSION.SDK_INT >= 30
+            window.decorView.performHapticFeedback(
+                if (ok) (if (sdk30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
+                else (if (sdk30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+            )
+        }
+        if (!GameSettings.effects(this)) return
+        correctBtn.animate().scaleX(1.06f).scaleY(1.06f).setDuration(180).withEndAction {
+            correctBtn.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(3f)).start()
+        }.start()
+        if (ok) {
+            confetti.burst(intArrayOf(st.green, st.gold, st.accent, st.orange), if (streak >= 3) 90 else 45)
+        } else wrongBtn?.let {
+            ObjectAnimator.ofFloat(it, "translationX", 0f, 24f, -24f, 18f, -18f, 9f, -9f, 0f).apply { duration = 460 }.start()
+        }
     }
 
     private fun finishScreen() {

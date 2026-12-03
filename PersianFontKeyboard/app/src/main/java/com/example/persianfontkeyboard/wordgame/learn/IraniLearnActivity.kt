@@ -1,10 +1,14 @@
 package com.example.persianfontkeyboard.wordgame.learn
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -15,8 +19,10 @@ import android.text.TextWatcher
 import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.AdapterView
 import android.widget.Button
 import android.widget.EditText
@@ -31,6 +37,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientGlyphs
@@ -45,6 +52,8 @@ import com.example.persianfontkeyboard.dictionary.ExportFormat
 import com.example.persianfontkeyboard.dictionary.SttDialog
 import com.example.persianfontkeyboard.handwriting.HandwritingPad
 import com.example.persianfontkeyboard.handwriting.HandwritingQuick
+import com.example.persianfontkeyboard.wordgame.data.GameSettings
+import com.example.persianfontkeyboard.wordgame.ui.ConfettiView
 import com.example.persianfontkeyboard.wordgame.ui.GameStyle
 import kotlinx.coroutines.launch
 
@@ -82,6 +91,10 @@ class IraniLearnActivity : AppCompatActivity() {
     private var lastOk = false
     private var kbChoice = 0
     private var showTable = false
+    /** شمار پاسخ‌های درستِ پیاپی در همین مرحله (برای جلوهٔ ویژه) */
+    private var streak = 0
+    private lateinit var confetti: ConfettiView
+    private var countAnim: ValueAnimator? = null
 
     // مبدل
     private var convSource = 0
@@ -98,6 +111,11 @@ class IraniLearnActivity : AppCompatActivity() {
     private val speechInput = SttDialog(this)
 
     private fun dp(v: Int) = st.dp(v)
+
+    override fun onDestroy() {
+        countAnim?.cancel()
+        super.onDestroy()
+    }
 
     // ================================================================== ساخت صفحه
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,6 +175,9 @@ class IraniLearnActivity : AppCompatActivity() {
         kb = AppKeyboardAttach(this, root, listOf(answerBox, convBox), suggestions = false)
         setContentView(root)
         MainMenuApply.attach(this, MenuTarget.WORD_GAME)
+        // لایهٔ کاغذرنگی روی کل صفحه (لمس را مصرف نمی‌کند)
+        confetti = ConfettiView(this)
+        addContentView(confetti, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -205,6 +226,7 @@ class IraniLearnActivity : AppCompatActivity() {
         titleView.text = title
         convWatcher?.let { convBox.removeTextChangedListener(it) }
         convWatcher = null
+        countAnim?.cancel(); countAnim = null
         kb.closeAll()
         detach(answerBox); detach(convBox); detach(kb.selector())
         col.removeAllViews()
@@ -214,19 +236,53 @@ class IraniLearnActivity : AppCompatActivity() {
     private fun add(v: View, top: Int = 0) = col.addView(v, st.lp(top))
 
     // ================================================================== نمایش متن آموزشی
+    /**
+     * متن را به SpannableStringBuilder می‌افزاید؛ هر «کلید دبیره» (حرف بزرگ لاتین مثل Z ، P ، G یا ^) میان متن
+     * با فونت پیش‌فرض اپلیکیشن کشیده می‌شود و بقیهٔ متن با فونت پیش‌فرض گوشی می‌ماند. هر کلید جدا درون یک جزیرهٔ
+     * چپ‌به‌راست قرار می‌گیرد تا در متن راست‌به‌چپ جابه‌جا یا برعکس نشود.
+     */
+    private fun appendKeyAware(sb: SpannableStringBuilder, text: String) {
+        for (g in KeyText.split(text)) {
+            if (!g.key) { sb.append(g.text); continue }
+            sb.append('\u2066')
+            val s0 = sb.length
+            sb.append(g.text)
+            sb.setSpan(FontSpan(appTf), s0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(1.25f), s0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.append('\u2069')
+        }
+    }
+
+    /** متن توضیح با کلیدهای دبیره به فونت اپلیکیشن (برای برچسب‌ها و راهنماها). */
+    private fun styleKeys(text: String): CharSequence {
+        if (!KeyText.hasKeys(text)) return text
+        return SpannableStringBuilder().also { appendKeyAware(it, text) }
+    }
+
+    /** برچسب توضیحی که حرف‌های بزرگ لاتین (کلیدهای دبیره) در آن با فونت اپلیکیشن دیده می‌شوند. */
+    private fun rich(text: String, sp: Float = 13f, bold: Boolean = false, center: Boolean = false, dim: Boolean = false): TextView =
+        st.label(styleKeys(text), sp, bold, center, dim)
+
     private fun infoView(line: InfoLine): TextView {
         val rtl = line.pieces.firstOrNull()?.let { DabirehCore.isArabicScript(it.text) } ?: true
         val sb = SpannableStringBuilder()
         for (p in line.pieces) {
-            val wrap = rtl && p.text.isNotBlank() && !DabirehCore.isArabicScript(p.text)
-            if (wrap) sb.append('\u2066')
-            val s = sb.length
-            sb.append(p.text)
             if (p.dabireh) {
-                sb.setSpan(FontSpan(appTf), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(RelativeSizeSpan(1.35f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // نمونهٔ دبیره: همیشه با فونت اپلیکیشن (در جزیرهٔ چپ‌به‌راست اگر متن راست‌به‌چپ است)
+                val wrap = rtl && p.text.isNotBlank() && !DabirehCore.isArabicScript(p.text)
+                if (wrap) sb.append('\u2066')
+                val s0 = sb.length
+                sb.append(p.text)
+                sb.setSpan(FontSpan(appTf), s0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(RelativeSizeSpan(1.35f), s0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (wrap) sb.append('\u2069')
+            } else {
+                // متن توضیح: فونت گوشی، جز کلیدهای دبیره (حرف بزرگ لاتین) که با فونت اپلیکیشن کشیده می‌شوند
+                val wrap = rtl && p.text.isNotBlank() && !DabirehCore.isArabicScript(p.text)
+                if (wrap) sb.append('\u2066')
+                appendKeyAware(sb, p.text)
+                if (wrap) sb.append('\u2069')
             }
-            if (wrap) sb.append('\u2069')
         }
         return TextView(this).apply {
             text = sb
@@ -297,7 +353,7 @@ class IraniLearnActivity : AppCompatActivity() {
         stage = null
         add(st.label(AppLang.t("آموزش دبیره ایرانی", "Learn the Iranian script"), 20f, bold = true))
         add(
-            st.label(
+            rich(
                 "گام‌ها بر پایهٔ pdf کتابخانهٔ اپلیکیشن چیده شده‌اند و درون هر گام از آسان به سخت می‌روند. شکل واژه‌های دبیره ایرانی با فونت پیش‌فرض اپلیکیشن و لاتین و فارسی-عربی با فونت پیش‌فرض گوشی نشان داده می‌شود.",
                 12.5f, dim = true
             ), 4
@@ -370,7 +426,7 @@ class IraniLearnActivity : AppCompatActivity() {
         }
         if (s.kgToggle) {
             add(switchRow("اصلاح خودکار k، g و c، ɟ (فقط با اجازهٔ شما)", LearnSettings.autoFixKg(this)) { LearnSettings.setAutoFixKg(this, it) }, 10)
-            add(st.label("اگر روشن باشد و در مبدل لاتین اشتباه بنویسید، خودکار درست می‌شود (مثلاً پس از k و g حرف a یا e یا i بیاید، به c و ɟ تبدیل می‌شود).", 11.5f, dim = true), 2)
+            add(rich("اگر روشن باشد و در مبدل لاتین اشتباه بنویسید، خودکار درست می‌شود (مثلاً پس از k و g حرف a یا e یا i بیاید، به c و ɟ تبدیل می‌شود).", 11.5f, dim = true), 2)
         }
         if (s.zalToggle) {
             add(switchRow("اعمال خودکار دستور ذ در مبدل", LearnSettings.zalRule(this)) { LearnSettings.setZalRule(this, it) }, 10)
@@ -407,7 +463,7 @@ class IraniLearnActivity : AppCompatActivity() {
             StageKind.INFO -> emptyList()
         }
         if (questions.isEmpty()) { Toast.makeText(this, "پرسشی برای این مرحله نیست.", Toast.LENGTH_SHORT).show(); return }
-        qi = 0; correct = 0; answered = false
+        qi = 0; correct = 0; streak = 0; answered = false
         renderQuestion()
     }
 
@@ -578,7 +634,7 @@ class IraniLearnActivity : AppCompatActivity() {
             Ans.LATIN -> "پاسخ را با لاتین بنویسید. sh→š و ch→č و ... خودکار انجام می‌شود."
             Ans.BOTH -> "هر دو را بنویسید و با فاصله جدا کنید: یکی فارسی-عربی و یکی لاتین."
         }
-        add(st.label(hint, 12f, dim = true, center = true), 10)
+        add(rich(hint, 12f, dim = true, center = true), 10)
         answerBox.setText("")
         answerBox.typeface = if (q.ans == Ans.DABIREH) appTf else Typeface.DEFAULT
         answerBox.textDirection = if (q.ans == Ans.PERSIAN) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG
@@ -604,15 +660,77 @@ class IraniLearnActivity : AppCompatActivity() {
         val q = questions[qi]
         if (answered) return
         lastOk = LearnQuiz.check(q, d, p, l, LearnSettings.config(this))
-        if (lastOk) correct++
+        if (lastOk) { correct++; streak++ } else streak = 0
         answered = true
         renderQuestion()
     }
 
+    // ------------------------------------------------------------------ جلوه‌های درست و غلط
+    private fun effectsOn(): Boolean = GameSettings.effects(this)
+
+    /** لرزش گوشی هنگام پاسخ (همان تنظیمِ «لرزش هنگام درست/غلط» بازی واژگان). */
+    private fun buzz(ok: Boolean) {
+        if (!GameSettings.haptics(this)) return
+        val kind = if (ok) {
+            if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP
+        } else {
+            if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+        }
+        window.decorView.performHapticFeedback(kind)
+    }
+
+    private fun popIn(v: View, delay: Long = 0L, from: Float = 0.8f) {
+        v.scaleX = from; v.scaleY = from; v.alpha = 0f
+        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(delay).setDuration(380)
+            .setInterpolator(OvershootInterpolator(2.2f)).start()
+    }
+
+    private fun shakeView(v: View, delay: Long = 0L) {
+        ObjectAnimator.ofFloat(v, "translationX", 0f, 24f, -24f, 18f, -18f, 9f, -9f, 0f).apply {
+            duration = 460; startDelay = delay
+        }.start()
+    }
+
+    /** کارت بازخورد با قاب و رنگ‌مایهٔ سبز (درست) یا قرمز (نادرست). */
+    private fun feedbackCard(ok: Boolean): LinearLayout {
+        val tint = if (ok) st.green else st.red
+        return st.elevatedCard().apply {
+            background = GradientDrawable().apply {
+                setColor(ColorUtils.blendARGB(st.surface, tint, 0.14f))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(3), tint)
+            }
+        }
+    }
+
+    private val praise = listOf("درست!", "آفرین!", "عالی!", "بسیار خوب!", "دقیقاً درست!")
+
     private fun renderFeedback(q: Question) {
-        val card = st.elevatedCard()
-        card.addView(st.label(if (lastOk) "✓ درست!" else "✗ نادرست", 18f, bold = true, center = true))
-        if (!lastOk) {
+        val ok = lastOk
+        val tint = if (ok) st.green else st.red
+        val card = feedbackCard(ok)
+        val badge = TextView(this).apply {
+            text = if (ok) "✓" else "✗"
+            textSize = 54f
+            includeFontPadding = false
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(tint)
+            gravity = Gravity.CENTER
+        }
+        card.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(
+            st.label(if (ok) praise[(qi + correct) % praise.size] else "نادرست", 18f, bold = true, center = true).apply { setTextColor(tint) },
+            st.lp(2)
+        )
+        if (ok && streak >= 3) {
+            card.addView(
+                st.chip("🔥 $streak درست پیاپی", st.orange, Color.WHITE, 12.5f),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(6)
+                }
+            )
+        }
+        if (!ok) {
             card.addView(st.label("پاسخ درست:", 12f, dim = true, center = true), st.lp(6))
             val ct = q.correctText()
             card.addView(if (q.ans == Ans.DABIREH) dabirehText(ct, 30f) else phoneText(ct, 22f, q.ans == Ans.PERSIAN), st.lp(2))
@@ -622,7 +740,10 @@ class IraniLearnActivity : AppCompatActivity() {
             card.addView(st.label("حرف ${l.num} · نام: ${l.name}", 12f, dim = true, center = true), st.lp(6))
             card.addView(dabirehText(l.key, 34f), st.lp(2))
             card.addView(phoneText("${l.shownArabic}  ·  ${l.latin}", 18f), st.lp(2))
-            if (l.num in DabirehCore.unusedNums) card.addView(st.label("این حرف در دبیره ایرانی به کار نمی‌رود؛ به‌جای آن «${if (l.num == 35) "Iy" else "Uv"}» نوشته می‌شود.", 12f, dim = true, center = true), st.lp(4))
+            if (l.num in DabirehCore.unusedNums) {
+                // «Iy» و «Uv» کلیدهای دبیره‌اند و با فونت اپلیکیشن کشیده می‌شوند
+                card.addView(rich("این حرف در دبیره ایرانی به کار نمی‌رود؛ به‌جای آن «${if (l.num == 35) "Iy" else "Uv"}» نوشته می‌شود.", 12f, center = true, dim = true), st.lp(4))
+            }
         } else if (q.ans == Ans.DABIREH && q.acceptD.isNotEmpty()) {
             val keys = q.acceptD.first()
             card.addView(phoneText(DabirehCore.keysToLatin(keys), 16f), st.lp(6))
@@ -633,6 +754,29 @@ class IraniLearnActivity : AppCompatActivity() {
             answered = false
             if (last) showResult() else { qi++; renderQuestion() }
         }, 12)
+
+        // جلوهٔ ویژه (قابل‌خاموش در تنظیمات جلوه‌های بازی واژگان)؛ لرزش گوشی جدا کنترل می‌شود
+        buzz(ok)
+        if (effectsOn()) {
+            card.post {
+                if (ok) {
+                    popIn(card)
+                    popIn(badge, delay = 140L, from = 0.2f)
+                    val n = if (streak >= 3) 90 else 45
+                    confetti.burst(intArrayOf(st.green, st.gold, st.accent, st.orange), n)
+                } else {
+                    shakeView(card)
+                    shakeView(badge, delay = 80L)
+                }
+            }
+        }
+    }
+
+    private fun starsFor(r: QuizResult): Int = when {
+        r.percent >= 90 -> 3
+        r.percent >= 70 -> 2
+        r.passed -> 1
+        else -> 0
     }
 
     private fun showResult() {
@@ -641,11 +785,22 @@ class IraniLearnActivity : AppCompatActivity() {
         val r = QuizResult(correct, questions.size, cfg)
         if (!isPractice) LearnSettings.record(this, s.id, r.percent, r.passed)
         clear(Screen.RESULT, s.title)
-        val card = st.elevatedCard()
-        card.addView(st.label(if (r.passed) "🎉 قبول شدید" else "این بار قبول نشدید", 20f, bold = true, center = true))
+        val card = feedbackCard(r.passed)
+        val title = st.label(if (r.passed) "🎉 قبول شدید" else "این بار قبول نشدید", 20f, bold = true, center = true)
+        card.addView(title)
+        val stars = starsFor(r)
+        val starsTv = TextView(this).apply {
+            text = st.stars(stars)
+            textSize = 34f
+            setTextColor(st.gold)
+            gravity = Gravity.CENTER
+        }
+        card.addView(starsTv, st.lp(4))
         card.addView(st.label("درست: ${r.correct} از ${r.total}", 14f, center = true), st.lp(8))
-        card.addView(st.label("درصد: ${r.percent}٪ (حداقل برای قبولی: ${cfg.minPercent}٪)", 13f, center = true), st.lp(4))
-        card.addView(st.label("نمره: ${r.score} از ${cfg.maxScore}", 13f, center = true), st.lp(4))
+        val percentTv = st.label("درصد: ${r.percent}٪ (حداقل برای قبولی: ${cfg.minPercent}٪)", 13f, center = true)
+        card.addView(percentTv, st.lp(4))
+        val scoreTv = st.label("نمره: ${r.score} از ${cfg.maxScore}", 13f, center = true)
+        card.addView(scoreTv, st.lp(4))
         add(card)
         val stages = LearnContent.stages
         val idx = stages.indexOfFirst { it.id == s.id }
@@ -654,6 +809,36 @@ class IraniLearnActivity : AppCompatActivity() {
         }
         add(st.button("دوباره", false) { startStage(s) }, 8)
         add(st.button("بازگشت به فهرست گام‌ها", false) { showHome() }, 8)
+
+        buzz(r.passed)
+        if (effectsOn()) {
+            card.post {
+                popIn(card, from = 0.9f)
+                // ستاره‌ها یکی‌یکی؛ درصد و نمره از صفر بالا می‌روند
+                starsTv.text = "☆☆☆"
+                var shown = 0
+                fun lightNext() {
+                    if (shown >= stars) return
+                    shown++
+                    starsTv.text = st.stars(shown)
+                    starsTv.scaleX = 1.5f; starsTv.scaleY = 1.5f
+                    starsTv.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(3f)).start()
+                    starsTv.postDelayed({ lightNext() }, 330L)
+                }
+                starsTv.postDelayed({ lightNext() }, 350L)
+                countAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 900L
+                    addUpdateListener {
+                        val f = it.animatedValue as Float
+                        percentTv.text = "درصد: ${Math.round(r.percent * f)}٪ (حداقل برای قبولی: ${cfg.minPercent}٪)"
+                        scoreTv.text = "نمره: ${Math.round(r.score * f)} از ${cfg.maxScore}"
+                    }
+                    start()
+                }
+                if (r.passed) confetti.burst(intArrayOf(st.green, st.gold, st.accent, st.orange, st.red), if (stars >= 3) 140 else 90)
+                else shakeView(card)
+            }
+        }
     }
 
     // ================================================================== تنظیمات
@@ -709,7 +894,7 @@ class IraniLearnActivity : AppCompatActivity() {
     private fun showConverter() {
         clear(Screen.CONVERTER, AppLang.t("مبدل خط به خط", "Script converter"))
         add(st.label("مبدل خط به خط", 18f, bold = true))
-        add(st.label("تبدیل دبیره ایرانی ⇄ لاتین ⇄ فارسی-عربی فقط با ۳۶ حرف جدول و هماهنگ با فرهنگ واژگان. هنگام نوشتن، تبدیل‌های sh→š ، ch→č ، ai→ay ، ei→ey ، gh→ğ ، kh→x ، zh→ž و ص ث←س ، ع←ء ، ظ ض←ز ، ح←ه خودکار انجام می‌شود. «-e» پایان واژه در لاتین کسرهٔ اضافه (کئلیل) می‌شود.", 12f, dim = true), 4)
+        add(rich("تبدیل دبیره ایرانی ⇄ لاتین ⇄ فارسی-عربی فقط با ۳۶ حرف جدول و هماهنگ با فرهنگ واژگان. هنگام نوشتن، تبدیل‌های sh→š ، ch→č ، ai→ay ، ei→ey ، gh→ğ ، kh→x ، zh→ž و ص ث←س ، ع←ء ، ظ ض←ز ، ح←ه خودکار انجام می‌شود. «-e» پایان واژه در لاتین کسرهٔ اضافه (کئلیل) می‌شود.", 12f, dim = true), 4)
 
         add(st.label("خطی که می‌نویسید:", 12.5f, bold = true), 10)
         val sp = st.spinner(listOf("لاتین", "فارسی-عربی", "دبیره ایرانی"))
@@ -958,9 +1143,12 @@ class IraniLearnActivity : AppCompatActivity() {
                 else -> text
             }
             if (fixed != text) {
+                // جای مکان‌نما حفظ می‌شود (پیش‌تر پس از هر تبدیل خودکار به پایان متن می‌پرید)
+                val caret = convBox.selectionStart.let { if (it < 0) text.length else it }
+                val newCaret = (caret + (fixed.length - text.length)).coerceIn(0, fixed.length)
                 updating = true
                 convBox.setText(fixed)
-                convBox.setSelection(fixed.length)
+                convBox.setSelection(newCaret)
                 updating = false
                 text = fixed
             }
@@ -972,44 +1160,67 @@ class IraniLearnActivity : AppCompatActivity() {
         val keys: String
         val latin: String
         val persian: String
+        // سه نگارشِ هر واژه کنار هم (برای خروجی): واژه‌به‌واژه ساخته می‌شود تا اگر یک واژهٔ فرهنگ واژگان
+        // خودش چند بخش باشد (مثلاً «آب گوره»)، ردیف‌های خروجی جابه‌جا یا در یک سطر درازِ بریده‌شده جمع نشوند.
+        val triples = ArrayList<Triple<String, String, String>>()
         when (convSource) {
             0 -> {
                 val lat = DabirehCore.normalizeLatin(text).let { if (fixKg) DabirehCore.fixBackFrontLatin(it) else it }
                 keys = DabirehCore.latinToKeys(lat)
                 latin = lat
+                val per = ArrayList<String>()
                 persian = word.replace(keys) { m ->
                     total++
                     val e = lexicon.byKeys(m.value)
-                    if (e != null && e.fa.isNotBlank()) { matched++; e.fa } else DabirehCore.keysToPersian(m.value)
+                    val fa = if (e != null && e.fa.isNotBlank()) { matched++; e.fa } else DabirehCore.keysToPersian(m.value)
+                    per.add(fa)
+                    fa
+                }
+                val kw = word.findAll(keys).map { it.value }.toList()
+                val lw = word.findAll(lat).map { it.value }.toList()
+                kw.forEachIndexed { i, k ->
+                    triples.add(Triple(k, if (lw.size == kw.size) lw[i] else DabirehCore.keysToLatin(k), per[i]))
                 }
             }
             1 -> {
                 val per = DabirehCore.normalizePersian(text)
+                val kl = ArrayList<String>()
                 keys = word.replace(per) { m ->
                     total++
                     val e = lexicon.byPersian(m.value)
-                    if (e != null) { matched++; e.keys } else DabirehCore.persianToKeys(m.value, zal)
+                    val k = if (e != null) { matched++; e.keys } else DabirehCore.persianToKeys(m.value, zal)
+                    kl.add(k)
+                    k
                 }
                 latin = DabirehCore.keysToLatin(keys)
                 persian = per
+                val pw = word.findAll(per).map { it.value }.toList()
+                kl.forEachIndexed { i, k -> triples.add(Triple(k, DabirehCore.keysToLatin(k), pw[i])) }
             }
             else -> {
                 keys = text
+                val ll = ArrayList<String>()
+                val pl = ArrayList<String>()
                 latin = word.replace(keys) { m ->
                     total++
                     val e = lexicon.byKeys(m.value)
-                    if (e != null) { matched++; e.latin } else DabirehCore.keysToLatin(m.value)
+                    val l = if (e != null) { matched++; e.latin } else DabirehCore.keysToLatin(m.value)
+                    ll.add(l)
+                    l
                 }
                 persian = word.replace(keys) { m ->
                     val e = lexicon.byKeys(m.value)
-                    if (e != null && e.fa.isNotBlank()) e.fa else DabirehCore.keysToPersian(m.value)
+                    val fa = if (e != null && e.fa.isNotBlank()) e.fa else DabirehCore.keysToPersian(m.value)
+                    pl.add(fa)
+                    fa
                 }
+                word.findAll(keys).map { it.value }.toList().forEachIndexed { i, k -> triples.add(Triple(k, ll[i], pl[i])) }
             }
         }
         outD?.text = keys
         outL?.text = latin
         outP?.text = persian
-        convRows = LearnConverterExport.pairRows(keys, latin, persian)
+        convRows = LearnConverterExport.rowsOf(triples)
         convStatus?.text = when {
             total == 0 -> ""
             convSource == 0 -> "لاتین ← دبیره دقیق است؛ فارسی-عربی از فرهنگ واژگان ($matched از $total واژه) یا به‌صورت تقریبی ساخته شد."
