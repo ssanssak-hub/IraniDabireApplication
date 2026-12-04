@@ -410,7 +410,10 @@ object SpeechPacks {
     // ابزارهای کوچک
     // ---------------------------------------------------------------------------------
 
-    private val KNOWN_LANGS = setOf("en", "fa", "ar", "az", "tk", "hy", "ka", "ps", "he", "tr", "ku", "ur", "ru", "de", "fr", "es")
+    private val KNOWN_LANGS = setOf(
+        "en", "fa", "ar", "az", "tk", "hy", "ka", "ps", "he", "tr", "ku", "ur", "ru", "de", "fr", "es",
+        "uk", "uz", "km", "it", "pt", "id", "ms", "hi", "zh", "ja", "ko", "nl", "pl", "kk", "bn"
+    )
 
     /** کد زبان‌هایی که در نام فایل آمده (مثلاً en-fa.tzf ← en و fa)؛ خالی = چندزبانه/نامشخص. */
     fun langsFromName(name: String): List<String> =

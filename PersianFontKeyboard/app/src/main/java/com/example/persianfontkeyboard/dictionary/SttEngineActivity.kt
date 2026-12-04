@@ -10,7 +10,9 @@ import android.provider.OpenableColumns
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import com.example.persianfontkeyboard.LangNames
 import com.example.persianfontkeyboard.SpeechPacks
+import com.example.persianfontkeyboard.TinyAsrCatalog
 import com.example.persianfontkeyboard.showStyled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -159,6 +161,10 @@ class SttEngineActivity : BaseDictActivity() {
             downloadPack(SpeechPacks.SILERO_URL)
         }, lp(4))
         content.addView(button(AppLang.t("⬇ دانلود از نشانی دلخواه", "⬇ Download from a custom link"), filled = false) { askUrl() }, lp(4))
+        content.addView(
+            button(AppLang.t("📚 همهٔ مدل‌های tinyasr (فهرست مخزن dkaraush)", "📚 All tinyasr models (dkaraush repository list)")) { showTinyCatalog() },
+            lp(4)
+        )
         packStatus = label("", 10.5f, secondary = true)
         content.addView(packStatus, lp(4))
         cancelBtn = button(AppLang.t("لغو دانلود", "Cancel download"), filled = false) { cancelDownload = true }.apply { visibility = View.GONE }
@@ -332,7 +338,94 @@ class SttEngineActivity : BaseDictActivity() {
             .showStyled()
     }
 
-    private fun downloadPack(url: String) {
+    /** پنجرهٔ فهرست زندهٔ پوشهٔ models مخزن dkaraush/tinyasr؛ هر مدل را می‌توان جداگانه دانلود و نصب کرد. */
+    private fun showTinyCatalog() {
+        var dlg: AlertDialog? = null
+        var items: List<TinyAsrCatalog.Item> = emptyList()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val info = label(AppLang.t("در حال دریافت فهرست…", "Loading the list…"), 11f, secondary = true)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(info)
+        body.addView(list, lp(6))
+
+        fun render() {
+            list.removeAllViews()
+            for (m in items) {
+                val installed = TinyAsrCatalog.isInstalled(this, m)
+                val card = card()
+                card.addView(label((if (installed) "✅ " else "") + m.title, 12.5f, bold = true))
+                val what = when {
+                    m.isVad -> AppLang.t("فایل کمکی تشخیص سکوت؛ برای همهٔ مدل‌ها لازم است", "helper voice-activity file; needed by every model")
+                    m.langs.isEmpty() -> AppLang.t("چندزبانه / نامشخص", "multilingual / unknown")
+                    else -> LangNames.join(m.langs)
+                }
+                val size = if (m.sizeBytes > 0L) " · " + SpeechPacks.sizeLabel(m.sizeBytes) else ""
+                card.addView(label(what + size, 10.5f, secondary = true))
+                card.addView(
+                    button(if (installed) AppLang.t("↻ دانلود دوباره", "↻ Download again") else AppLang.t("⬇ دانلود و نصب", "⬇ Download and install")) {
+                        if (packBusy) {
+                            toast(AppLang.t("یک دانلود یا افزودن در جریان است؛ کمی صبر کنید.", "A download or import is in progress; please wait."))
+                        } else {
+                            dlg?.dismiss()
+                            // اگر فایل VAD هنوز نیست، بعد از مدل خودکار دانلود می‌شود
+                            val needVad = !m.isVad && SpeechPacks.vadFile(this) == null
+                            val vadUrl = items.firstOrNull { it.isVad }?.url ?: SpeechPacks.SILERO_URL
+                            downloadPack(m.url, if (needVad) listOf(vadUrl) else emptyList())
+                        }
+                    },
+                    lp(4)
+                )
+                list.addView(card, lp(6))
+            }
+            if (items.isEmpty()) list.addView(label(AppLang.t("مدلی پیدا نشد.", "No model found."), 11f, secondary = true))
+        }
+
+        fun load(force: Boolean) {
+            info.text = AppLang.t("در حال دریافت فهرست…", "Loading the list…")
+            lifecycleScope.launch {
+                val r = withContext(Dispatchers.IO) { TinyAsrCatalog.load(applicationContext, force) }
+                items = r.items
+                info.text = if (r.fromFallback) AppLang.t(
+                    "فهرست آنلاین خوانده نشد (${r.error ?: ""}). فهرست داخلی برنامه نشان داده می‌شود؛ شاید برخی فایل‌ها دیگر در مخزن نباشند.",
+                    "The online list couldn't be read (${r.error ?: ""}). The app's built-in list is shown; some files may no longer be in the repository."
+                ) else AppLang.t(
+                    "${r.items.size} فایل در پوشهٔ models مخزن. هر مدل حدود ۳۰ مگابایت است. مجوز مدل‌ها GPL-3.0 است.",
+                    "${r.items.size} files in the repository's models folder. Each model is about 30 MB. The models are GPL-3.0 licensed."
+                )
+                render()
+            }
+        }
+
+        body.addView(button(AppLang.t("🔄 به‌روزرسانی فهرست", "🔄 Refresh the list"), filled = false) { load(true) }, lp(8))
+        body.addView(button(AppLang.t("🔗 باز کردن مخزن در مرورگر", "🔗 Open the repository in the browser"), filled = false) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TinyAsrCatalog.REPO_URL)))
+            } catch (_: Exception) {
+                toast(AppLang.t("برنامه‌ای برای باز کردن لینک پیدا نشد.", "No app found to open the link."))
+            }
+        }, lp(4))
+        body.addView(
+            label(
+                AppLang.t(
+                    "بعد از نصب، مدل در بخش «فایل‌های موتور» همین صفحه دیده می‌شود و می‌توانید تیکش را بزنید یا برش دارید.",
+                    "After installing, the model appears under “Engine files” on this page where you can tick or untick it."
+                ), 10.5f, secondary = true
+            ), lp(8)
+        )
+
+        val scroll = ScrollView(this).apply { addView(body, -1, -2) }
+        dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("مدل‌های tinyasr", "tinyasr models"))
+            .setView(scroll)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+        load(false)
+    }
+
+    private fun downloadPack(url: String, next: List<String> = emptyList()) {
         if (packBusy) return
         packBusy = true
         cancelDownload = false
@@ -354,6 +447,8 @@ class SttEngineActivity : BaseDictActivity() {
             afterInstall(r)
             packStatus.text = r.message
             renderPacks()
+            // فایل بعدی صف (مثلاً VAD بعد از مدل)
+            if (r.ok && next.isNotEmpty()) downloadPack(next.first(), next.drop(1))
         }
     }
 

@@ -72,11 +72,42 @@ object PiperLocal {
         return null
     }
 
-    /** مدل نصب‌شدهٔ فعلی (null = نیست). */
+    /** نام پوشهٔ همهٔ صداهای نصب‌شده (هر کدام کامل و قابل‌استفاده)، به ترتیب الفبا. */
+    fun installed(ctx: Context): List<String> =
+        root(ctx).listFiles()
+            ?.filter { it.isDirectory && !it.name.endsWith(".tmp") && locate(it)?.data != null }
+            ?.map { it.name }?.sorted().orEmpty()
+
+    /** صدای انتخاب‌شده؛ اگر انتخابی نبود یا پاک شده بود، اولین صدای نصب‌شده. null = هیچ صدایی نیست. */
+    fun selectedName(ctx: Context): String? {
+        val all = installed(ctx)
+        val chosen = prefs(ctx).getString("selected", null)
+        return if (chosen != null && chosen in all) chosen else all.firstOrNull()
+    }
+
+    /** مدل نصب‌شدهٔ فعلی (همان صدای انتخاب‌شده؛ null = نیست). */
     fun current(ctx: Context): Found? {
-        val kids = root(ctx).listFiles()?.filter { it.isDirectory && !it.name.endsWith(".tmp") }?.sortedBy { it.name }.orEmpty()
-        for (k in kids) locate(k)?.takeIf { it.data != null }?.let { return it }
-        return null
+        val name = selectedName(ctx) ?: return null
+        return locate(File(root(ctx), name))?.takeIf { it.data != null }
+    }
+
+    /** یکی از صداهای نصب‌شده را فعال می‌کند. */
+    fun select(ctx: Context, name: String) {
+        if (name !in installed(ctx)) return
+        prefs(ctx).edit().putString("selected", name).apply()
+        release()
+    }
+
+    /** فقط یکی از صداهای نصب‌شده را پاک می‌کند (بقیه می‌مانند). */
+    fun deleteVoice(ctx: Context, name: String) {
+        File(root(ctx), name).deleteRecursively()
+        // اگر همان صدای همراه برنامه بود، با باز شدن دوباره برنامه خودکار برنگردد
+        bundledName(ctx)?.let {
+            val id = it.substringBefore(".tar").substringBefore(".zip").removePrefix("vits-piper-")
+            if (id == name) prefs(ctx).edit().putBoolean("bundled_skip_$it", true).apply()
+        }
+        if (prefs(ctx).getString("selected", null) == name) prefs(ctx).edit().remove("selected").apply()
+        release()
     }
 
     /** برای کلید کش صدا: با عوض‌شدن مدل، صدای قدیمی پخش نشود. */
@@ -120,7 +151,15 @@ object PiperLocal {
     fun delete(ctx: Context) {
         root(ctx).listFiles()?.forEach { it.deleteRecursively() }
         bundledName(ctx)?.let { prefs(ctx).edit().putBoolean("bundled_skip_$it", true).apply() }
+        prefs(ctx).edit().remove("selected").apply()
         release()
+    }
+
+    /** صدای دلخواه از یک نشانی https (بایگانی tar.bz2 / tar.gz / zip). */
+    fun customVoice(url: String): Voice {
+        val file = url.substringBefore('?').substringBefore('#').substringAfterLast('/').ifBlank { "custom.tar.bz2" }
+        val id = file.substringBefore(".tar").substringBefore(".zip").removePrefix("vits-piper-").ifBlank { "custom" }
+        return Voice(id, id, file, 0, listOf(url))
     }
 
     /** دانلود بایگانی مدل از چند نشانی و نصب. null = موفق. */
@@ -175,6 +214,8 @@ object PiperLocal {
             dest.deleteRecursively()
             val src = found.onnx.parentFile ?: tmp
             if (!src.renameTo(dest)) src.copyRecursively(dest, overwrite = true)
+            // صدای تازه‌نصب‌شده فعال می‌شود (کاربر همین را خواسته است)
+            prefs(ctx).edit().putString("selected", name).apply()
             release()
             return null
         } catch (e: Exception) {

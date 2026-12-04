@@ -1,7 +1,11 @@
 package com.example.persianfontkeyboard.dictionary
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -19,6 +23,8 @@ import java.util.Locale
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.AudioFxUi
 import com.example.persianfontkeyboard.SpeechQuick
+import com.example.persianfontkeyboard.showStyled
+import androidx.appcompat.app.AlertDialog
 
 /**
  * «موتور گفتار»: انتخاب موتور و صدای تلفظ ماشینی، زبان خواندن آوانگاری، سرعت و زیر و بمی،
@@ -46,6 +52,7 @@ class SpeechEngineActivity : BaseDictActivity() {
     private lateinit var piperServerBox: LinearLayout
     private lateinit var piperStatus: TextView
     private lateinit var piperDownloadBtn: android.widget.Button
+    private lateinit var installedVoicesBox: LinearLayout
     @Volatile private var piperDownloading = false
     @Volatile private var piperCancel = false
     private lateinit var status: TextView
@@ -437,6 +444,26 @@ class SpeechEngineActivity : BaseDictActivity() {
             },
             lp(4)
         )
+
+        // صداهای نصب‌شده (انتخاب / حذف هر کدام)
+        piperOfflineBox.addView(label(AppLang.t("صداهای نصب‌شده", "Installed voices"), 11.5f, secondary = true), lp(14))
+        installedVoicesBox = box()
+        piperOfflineBox.addView(installedVoicesBox, lp(3))
+
+        // فهرست زندهٔ صداها، لینک مخزن‌ها و دانلود از نشانی دلخواه
+        piperOfflineBox.addView(label(AppLang.t("صداهای بیشتر (زبان‌های دیگر)", "More voices (other languages)"), 11.5f, secondary = true), lp(14))
+        piperOfflineBox.addView(
+            button(AppLang.t("📚 همهٔ صداهای Piper (فهرست زنده)", "📚 All Piper voices (live list)")) { showPiperCatalog() },
+            lp(4)
+        )
+        piperOfflineBox.addView(
+            button(AppLang.t("🔗 مخزن‌ها و لینک مدل‌های صدا", "🔗 Voice model repositories and links"), filled = false) { showRepoLinks() },
+            lp(4)
+        )
+        piperOfflineBox.addView(
+            button(AppLang.t("⬇ دانلود از نشانی دلخواه (tar.bz2 / zip)", "⬇ Download from a custom link (tar.bz2 / zip)"), filled = false) { askPiperUrl() },
+            lp(4)
+        )
         piperOfflineBox.addView(
             note(
                 AppLang.t(
@@ -553,6 +580,210 @@ class SpeechEngineActivity : BaseDictActivity() {
     private fun refreshPiperStatus() {
         if (!::piperStatus.isInitialized || piperDownloading) return
         piperStatus.text = PiperLocal.statusText(this)
+        renderInstalledVoices()
+    }
+
+    /** فهرست صداهای نصب‌شده با دکمهٔ «فعال کن» و «حذف». */
+    private fun renderInstalledVoices() {
+        if (!::installedVoicesBox.isInitialized) return
+        installedVoicesBox.removeAllViews()
+        val names = PiperLocal.installed(this)
+        if (names.isEmpty()) {
+            installedVoicesBox.addView(label(AppLang.t("هنوز صدایی نصب نشده است.", "No voice is installed yet."), 10.5f, secondary = true))
+            return
+        }
+        val active = PiperLocal.selectedName(this)
+        for (n in names) {
+            val card = card()
+            val isActive = n == active
+            card.addView(label((if (isActive) "✅ " else "") + n, 12.5f, bold = isActive))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            if (!isActive) {
+                row.addView(button(AppLang.t("فعال کن", "Use this"), filled = false) {
+                    PiperLocal.select(this, n)
+                    refreshPiperStatus()
+                    toast(AppLang.t("صدای $n فعال شد.", "Voice $n is now active."))
+                }, lp(0, 1f))
+            }
+            row.addView(button(AppLang.t("🗑 حذف", "🗑 Delete"), filled = false) {
+                Thread {
+                    PiperLocal.deleteVoice(this, n)
+                    runOnUiThread { if (!isFinishing && !isDestroyed) refreshPiperStatus() }
+                }.start()
+            }, lp(0, 1f))
+            card.addView(row, lp(4))
+            installedVoicesBox.addView(card, lp(6))
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // فهرست زندهٔ صداها، لینک مخزن‌ها، نشانی دلخواه
+    // ---------------------------------------------------------------------------------
+
+    /** شروع دانلود از فهرست/لینک؛ اگر دانلود دیگری در جریان باشد، آن را لغو نمی‌کند. true = شروع شد. */
+    private fun startVoiceDownloadFromList(v: PiperLocal.Voice): Boolean {
+        if (piperDownloading) {
+            toast(AppLang.t("یک دانلود در جریان است؛ اول آن را لغو کنید یا صبر کنید.", "A download is in progress; cancel it or wait."))
+            return false
+        }
+        toggleVoiceDownload(v)
+        return true
+    }
+
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            toast(AppLang.t("برنامه‌ای برای باز کردن لینک پیدا نشد.", "No app found to open the link."))
+        }
+    }
+
+    private fun copyLink(url: String) {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", url))
+        toast(AppLang.t("لینک کپی شد.", "Link copied."))
+    }
+
+    /** پنجرهٔ فهرست صداهای Piper با جستجو؛ لمس «دانلود» همان دانلود و نصب معمول را شروع می‌کند. */
+    private fun showPiperCatalog() {
+        var dlg: AlertDialog? = null
+        var items: List<PiperCatalog.Item> = emptyList()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val filter = input(AppLang.t("جستجو: زبان یا نام صدا (مثلاً fa، en_US، amir)", "Search: language or voice (e.g. fa, en_US, amir)"))
+        val info = label(AppLang.t("در حال دریافت فهرست…", "Loading the list…"), 11f, secondary = true)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(filter)
+        body.addView(info, lp(6))
+        body.addView(list, lp(6))
+
+        fun render() {
+            list.removeAllViews()
+            val have = PiperLocal.installed(this).toSet()
+            val shown = items.filter { PiperCatalog.matches(it, filter.text.toString()) }
+            for (v in shown.take(80)) {
+                val card = card()
+                val mark = if (v.id in have) "✅ " else ""
+                card.addView(label(mark + v.title, 12.5f, bold = true))
+                val size = if (v.sizeBytes > 0) " · ≈${v.sizeBytes / 1_048_576L} MB" else ""
+                card.addView(label(v.id + size, 10.5f, secondary = true))
+                card.addView(button(if (v.id in have) AppLang.t("↻ دانلود دوباره", "↻ Download again") else AppLang.t("⬇ دانلود", "⬇ Download")) {
+                    if (startVoiceDownloadFromList(v.toVoice())) dlg?.dismiss()
+                }, lp(4))
+                list.addView(card, lp(6))
+            }
+            if (shown.size > 80) {
+                list.addView(
+                    label(AppLang.t("${shown.size - 80} مورد دیگر هست؛ جستجو را دقیق‌تر کنید.", "${shown.size - 80} more; narrow your search."), 10.5f, secondary = true),
+                    lp(6)
+                )
+            }
+            if (shown.isEmpty() && items.isNotEmpty()) {
+                list.addView(label(AppLang.t("صدایی با این جستجو پیدا نشد.", "No voice matches this search."), 11f, secondary = true))
+            }
+        }
+
+        fun load(force: Boolean) {
+            info.text = AppLang.t("در حال دریافت فهرست…", "Loading the list…")
+            Thread {
+                val r = PiperCatalog.load(this, force)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    items = r.items
+                    info.text = if (r.fromFallback) AppLang.t(
+                        "فهرست آنلاین خوانده نشد (${r.error ?: ""}). فقط صداهای داخلی برنامه نشان داده می‌شود.",
+                        "The online list couldn't be read (${r.error ?: ""}). Only the app's built-in voices are shown."
+                    ) else AppLang.t(
+                        "${r.items.size} صدا از مخزن sherpa-onnx. هر بسته حدود ۶۰ تا ۸۰ مگابایت است.",
+                        "${r.items.size} voices from the sherpa-onnx repository. Each package is about 60–80 MB."
+                    )
+                    render()
+                }
+            }.start()
+        }
+
+        watch(filter) { render() }
+        body.addView(button(AppLang.t("🔄 به‌روزرسانی فهرست", "🔄 Refresh the list"), filled = false) { load(true) }, lp(8))
+        body.addView(button(AppLang.t("🔗 باز کردن مخزن در مرورگر", "🔗 Open the repository in the browser"), filled = false) {
+            openLink(PiperCatalog.RELEASE_PAGE)
+        }, lp(4))
+
+        val scroll = ScrollView(this).apply { addView(body, -1, -2) }
+        dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("صداهای Piper", "Piper voices"))
+            .setView(scroll)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+        load(false)
+    }
+
+    /** مخزن‌های مدل صدا؛ هر ردیف را می‌توان در مرورگر باز یا لینکش را کپی کرد. */
+    private fun showRepoLinks() {
+        class Repo(val title: String, val note: String, val url: String)
+        val repos = listOf(
+            Repo(
+                AppLang.t("sherpa-onnx ← مدل‌های گفتار (tts-models)", "sherpa-onnx ← speech models (tts-models)"),
+                AppLang.t("بسته‌های آمادهٔ vits-piper-… برای همین برنامه. فایل tar.bz2 را دانلود و با «انتخاب فایل مدل» وارد کنید، یا از «همهٔ صداهای Piper» دانلودش کنید.",
+                    "Ready vits-piper-… packages for this app. Download the tar.bz2 file and import it with “Choose model file”, or download it from “All Piper voices”."),
+                PiperCatalog.RELEASE_PAGE
+            ),
+            Repo(
+                AppLang.t("راهنما و فهرست مدل‌های sherpa-onnx", "sherpa-onnx pretrained models guide"),
+                AppLang.t("توضیح هر مدل و نمونهٔ صدا.", "Description and samples of each model."),
+                "https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html"
+            ),
+            Repo(
+                AppLang.t("Piper ← صداهای اصلی (Hugging Face)", "Piper ← original voices (Hugging Face)"),
+                AppLang.t("صداهای اصلی Piper با قالب .onnx و .json. مستقیم در این برنامه کار نمی‌کنند (قالب sherpa لازم است)؛ فقط برای دیدن و شنیدن نمونه‌ها.",
+                    "The original Piper voices (.onnx and .json). They don't work directly in this app (sherpa format is needed); useful for browsing and samples."),
+                "https://huggingface.co/rhasspy/piper-voices"
+            ),
+            Repo(
+                AppLang.t("مخزن خود برنامه (صداهای فارسی)", "The app's own repository (Persian voices)"),
+                AppLang.t("نسخهٔ جایگزین بستهٔ صدای فارسی.", "Mirror of the Persian voice package."),
+                "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/tag/speech-models"
+            )
+        )
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        for (r in repos) {
+            val card = card()
+            card.addView(label(r.title, 12.5f, bold = true))
+            card.addView(label(r.note, 10.5f, secondary = true), lp(2))
+            card.addView(label(r.url, 10f, secondary = true).apply { textDirection = View.TEXT_DIRECTION_LTR }, lp(2))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(button(AppLang.t("باز کردن", "Open")) { openLink(r.url) }, lp(0, 1f))
+            row.addView(button(AppLang.t("کپی لینک", "Copy link"), filled = false) { copyLink(r.url) }, lp(0, 1f))
+            card.addView(row, lp(4))
+            body.addView(card, lp(6))
+        }
+        val scroll = ScrollView(this).apply { addView(body, -1, -2) }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("مخزن‌های مدل صدا", "Voice model repositories"))
+            .setView(scroll)
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** دانلود بستهٔ مدل از یک لینک https دلخواه (باید بستهٔ sherpa-onnx با espeak-ng-data باشد). */
+    private fun askPiperUrl() {
+        val field = urlInput("https://…/vits-piper-xx_XX-name-medium.tar.bz2", "")
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("نشانی بستهٔ مدل (https)", "Model package link (https)"))
+            .setView(field)
+            .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ ->
+                val u = field.text.toString().trim()
+                if (!u.startsWith("https://")) {
+                    toast(AppLang.t("فقط نشانی https پذیرفته می‌شود.", "Only https links are accepted."))
+                } else {
+                    startVoiceDownloadFromList(PiperLocal.customVoice(u))
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
     }
 
     /** دانلود مدل صدای Piper؛ با دومین لمس لغو می‌شود (بخش دانلودشده برای ادامه می‌ماند). */
