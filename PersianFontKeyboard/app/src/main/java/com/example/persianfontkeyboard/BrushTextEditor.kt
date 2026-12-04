@@ -83,6 +83,12 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
     private var bw = 1
     private var bh = 1
 
+    // اندازه‌ای که آخرین بار به چیدمان متن (Layout) داده شد؛ اگر هنگام رسم فرق کند، چیدمان کهنه است
+    private var laidW = -1
+    private var laidH = -1
+    private var relayoutPosted = false
+    private var relayoutTries = 0
+
     /** نویسه‌هایی که در ویرایشگر زیر بلوک هستند (خط جدید با فاصله جایگزین است). */
     fun plain(): String = obj.text.replace('\n', ' ')
 
@@ -113,12 +119,24 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
 
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         measure(paint)
+        laidW = bw
+        laidH = bh
         if (fm != null) {
             // خط به اندازهٔ بلوک بلند می‌شود (بلوک چندخطی هم جا می‌شود)
             fm.ascent = -(bh * 0.75f).toInt(); fm.top = fm.ascent
             fm.descent = (bh * 0.25f).toInt(); fm.bottom = fm.descent
         }
         return bw
+    }
+
+    private fun requestRelayout(h: TextView) {
+        if (relayoutPosted || relayoutTries >= 4) return
+        relayoutPosted = true
+        relayoutTries++
+        h.post {
+            relayoutPosted = false
+            BrushTextEditor.refreshSpanLayout(h, this)
+        }
     }
 
     private fun ensureView(h: TextView, paint: Paint): FreeDesignCanvasView {
@@ -156,6 +174,10 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
             return
         }
         measure(paint)
+        // هنگام درج، پهنای ویرایشگر یا هندسهٔ حروف ممکن است هنوز آماده نباشد و اندازهٔ بلوک بعداً فرق کند؛
+        // چیدمانِ کهنه باعث می‌شد متن تا اولین نویسه‌ای که کاربر بنویسد درست نمایش داده نشود.
+        // اینجا اگر اندازه با چیدمان نخواند، خودمان یک بار چیدمان را تازه می‌کنیم.
+        if (bw != laidW || bh != laidH) requestRelayout(h) else relayoutTries = 0
         val v = try { ensureView(h, paint) } catch (_: Throwable) {
             canvas.drawText(text, start, end, x, y.toFloat(), paint)
             return
@@ -215,6 +237,34 @@ object BrushTextEditor {
         edit.setSelection((lo + sb.length).coerceAtMost(e.length))
         attach(edit)
         edit.invalidate()
+        // درج درست پیش از اولین چیدمان/رسم ویرایشگر انجام می‌شود (مثلاً هنگام برگشت از طراحی آزاد)؛
+        // پس بعد از آماده‌شدن چیدمان، بلوک را یک بار با اندازهٔ واقعی دوباره جا می‌اندازیم تا بی‌نیاز از تایپ، همان‌طور که هست دیده شود.
+        edit.post { refreshSpanLayout(edit, null) }
+        edit.postDelayed({ refreshSpanLayout(edit, null) }, 350L)
+    }
+
+    /**
+     * چیدمان متن را برای بلوک‌ها تازه می‌کند: اسپن برداشته و دوباره گذاشته می‌شود تا Layout اندازهٔ جدیدش را بگیرد.
+     * [only] = فقط همان اسپن؛ null = همهٔ بلوک‌های ویرایشگر.
+     */
+    fun refreshSpanLayout(edit: TextView, only: BrushTextBlockSpan?) {
+        val e = edit.text as? Editable ?: return
+        val spans = if (only != null) arrayOf(only) else e.getSpans(0, e.length, BrushTextBlockSpan::class.java)
+        var changed = false
+        for (sp in spans) {
+            val st = e.getSpanStart(sp)
+            val en = e.getSpanEnd(sp)
+            if (st < 0 || en <= st) continue
+            val fl = e.getSpanFlags(sp)
+            sp.host = edit
+            e.removeSpan(sp)
+            e.setSpan(sp, st, en, fl)
+            changed = true
+        }
+        if (changed) {
+            edit.requestLayout()
+            edit.invalidate()
+        }
     }
 
     /** اولین بلوک ویرایشگر (برای فرستادن به طراحی آزاد). */

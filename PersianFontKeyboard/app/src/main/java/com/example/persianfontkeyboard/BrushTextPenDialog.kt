@@ -2,7 +2,11 @@ package com.example.persianfontkeyboard
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -44,7 +48,10 @@ object BrushTextPenDialog {
     /** منحنی و افکت متن؛ فقط وقتی داده شود (ویرایشگر اصلی) پنجره این دو کنترل را هم نشان می‌دهد. */
     class Extras(var curve: Float, var fxName: String, val onChange: (curve: Float, fxName: String) -> Unit)
 
-    /** پیش‌نمایش ساده و مستقل از صفحه: یک خط موجی با همان قلم (برای جاهایی که نوار قلم طراحی آزاد نیست). */
+    /**
+     * پیش‌نمایش ساده و مستقل از صفحه: یک خط موجی با همان قلم (برای جاهایی که نوار قلم طراحی آزاد نیست).
+     * قلم‌های متحرک با ساعتِ همین لحظه کشیده می‌شوند؛ پنجره هر چند ده میلی‌ثانیه دوباره صدایش می‌زند تا زنده دیده شوند.
+     */
     fun simplePreview(activity: AppCompatActivity, pen: DesignPen): Bitmap {
         val d = activity.resources.displayMetrics.density
         val w = (84 * d).toInt()
@@ -58,9 +65,12 @@ object BrushTextPenDialog {
             pts.add(StrokePoint(w * (0.1f + 0.8f * t), h * (0.5f + 0.28f * Math.sin(t * 6.28).toFloat()), (t * 600).toLong(), 1f))
         }
         val col = ThemeManager.themeColor(activity, R.attr.appText)
-        FreeDesignPens.animClockMs = if (pen.id.startsWith("anim_")) BrushTextRenderer.STATIC_CLOCK_MS else -1L
+        val animated = pen.id.startsWith("anim_")
+        val now = SystemClock.uptimeMillis()
+        FreeDesignPens.animClockMs = if (animated) now else -1L
+        val seed = if (animated) ((now / FreeDesignPens.animSeedStep(pen)).toInt() xor pen.id.hashCode()) else 7
         try {
-            FreeDesignPens.drawStyled(c, pts, pen, PenColorStyle.solid(col), 5f * d, 255, kotlin.random.Random(7))
+            FreeDesignPens.drawStyled(c, pts, pen, PenColorStyle.solid(col), 5f * d, 255, kotlin.random.Random(seed))
         } catch (_: Throwable) {
         } finally {
             FreeDesignPens.animClockMs = -1L
@@ -106,8 +116,30 @@ object BrushTextPenDialog {
 
         fun emit(s: BrushTextSpec?) { spec = s; onChange(s) }
 
+        // ---- پیش‌نمایشِ زندهٔ قلم‌های متحرک (دو‌بعدی و سه‌بعدی): تصویرِ سلول‌های دیده‌شده مدام تازه می‌شود
+        val liveCells = ArrayList<Pair<DesignPen, ImageView>>()
+        val tickHandler = Handler(Looper.getMainLooper())
+        val visRect = Rect()
+        var ticking = false
+        val ticker = object : Runnable {
+            override fun run() {
+                if (activity.isFinishing || activity.isDestroyed) { ticking = false; return }
+                for ((pen, img) in liveCells) {
+                    // سلولی که در نمای اسکرول دیده نمی‌شود دوباره رسم نمی‌شود (سبک ماندن)
+                    if (!img.isShown || !img.getGlobalVisibleRect(visRect)) continue
+                    val b = try { preview(pen) } catch (_: Throwable) { null }
+                    if (b != null && !b.isRecycled) img.setImageBitmap(b)
+                }
+                if (liveCells.isNotEmpty()) tickHandler.postDelayed(this, 70L) else ticking = false
+            }
+        }
+        fun startTicker() {
+            if (!ticking && liveCells.isNotEmpty()) { ticking = true; tickHandler.post(ticker) }
+        }
+
         fun refreshGrid() {
             grid.removeAllViews()
+            liveCells.clear()
             val pens = pensOf(cat)
             title.text = AppLang.t("${pens.size} قلم", "${pens.size} pens")
             for ((k, b) in catButtons) b.alpha = if (k == cat) 1f else 0.55f
@@ -123,9 +155,16 @@ object BrushTextPenDialog {
                         if (sel) setStroke(dp(2), 0xFF42A5F5.toInt())
                     }
                 }
-                val bmp = try { preview(pen).copy(Bitmap.Config.ARGB_8888, false) } catch (_: Throwable) { null }
+                // قلم متحرک: خودِ تصویرِ زنده نگه داشته می‌شود (کپی ثابت نمی‌شود)؛ بقیه یک بار کپی می‌شوند
+                val live = pen.id.startsWith("anim_")
+                val bmp = try {
+                    val raw = preview(pen)
+                    if (live) raw else raw.copy(Bitmap.Config.ARGB_8888, false)
+                } catch (_: Throwable) { null }
                 if (bmp != null) {
-                    cell.addView(ImageView(activity).apply { setImageBitmap(bmp) }, LinearLayout.LayoutParams(dp(84), dp(44)))
+                    val img = ImageView(activity).apply { setImageBitmap(bmp) }
+                    cell.addView(img, LinearLayout.LayoutParams(dp(84), dp(44)))
+                    if (live) liveCells.add(pen to img)
                 }
                 cell.addView(TextView(activity).apply {
                     text = pen.title.substringAfter(": ", pen.title).ifBlank { pen.title }
@@ -136,7 +175,8 @@ object BrushTextPenDialog {
                 }, LinearLayout.LayoutParams(dp(84), -2))
                 cell.setOnClickListener {
                     val base = spec ?: BrushTextSpec(pen.id)
-                    emit(base.copy(penId = pen.id))
+                    // چرخش سه‌بعدی فقط برای قلم سه‌بعدی معنا دارد؛ با رفتن به قلم دیگر پاک می‌شود
+                    emit(base.copy(penId = pen.id, rot3d = if (FreeDesign3DRotate.is3D(pen)) base.rot3d else null))
                     refreshGrid()
                 }
                 grid.addView(cell, GridLayout.LayoutParams().apply {
@@ -144,6 +184,7 @@ object BrushTextPenDialog {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 })
             }
+            startTicker()
         }
 
         fun cb(c: Cat, fa: String, en: String) {
@@ -318,7 +359,12 @@ object BrushTextPenDialog {
             .setPositiveButton(AppLang.t("تأیید", "OK"), null)
             .setNeutralButton(AppLang.t("برداشتن قلم از متن", "Remove pen from text")) { _, _ -> emit(null) }
             .create()
-        dlg.setOnDismissListener { FreeDesignPens.removeCatalogListener(listener) }
+        dlg.setOnDismissListener {
+            FreeDesignPens.removeCatalogListener(listener)
+            tickHandler.removeCallbacks(ticker)
+            ticking = false
+            liveCells.clear()
+        }
         refreshGrid(); refreshMode(); refreshWidth()
         dlg.show()
     }

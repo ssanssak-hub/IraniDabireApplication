@@ -1956,6 +1956,28 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return out
     }
 
+    /** هندسهٔ آمادهٔ متنِ با قلم (با انحنا)؛ null = متن قلم ندارد یا هندسه هنوز در حال ساخت است. */
+    private fun brushGeometryOf(obj: FreeDesignTextObject): BrushGeometry? {
+        val spec = obj.brush ?: return null
+        val size = letterSizePx * obj.scale
+        val rtl = BrushTextGeometry.isRtl(obj.text, rtlLetters)
+        val maxW = (width * .92f).toInt().coerceAtLeast(1)
+        val base = BrushTextGeometry.get(obj.text, brushTypeface(), size, maxW, rtl, spec.mode) {
+            postInvalidate()
+            externalRedraw?.invoke()
+        } ?: return null
+        if (base.strokes.isEmpty()) return null
+        return base.bent(obj.curveAngle)
+    }
+
+    /** آیا این متنِ مستقل قلم سه‌بعدی (ثابت یا متحرک) دارد و با ابزار چرخش می‌چرخد؟ */
+    private fun canRotateText(o: FreeDesignTextObject): Boolean {
+        val b = o.brush ?: return false
+        if (!o.visible || o.locked || o.text.isBlank()) return false
+        if (!isLayerVisible(o.layerId) || isLayerLocked(o.layerId)) return false
+        return FreeDesign3DRotate.is3D(BrushTextRenderer.penFor(b.penId))
+    }
+
     /** true = با قلم کشیده شد؛ false = هندسه هنوز آماده نیست (متن عادی کشیده شود). */
     private fun drawBrushText(
         canvas: Canvas, obj: FreeDesignTextObject, w: Int, overlays: Boolean,
@@ -2584,6 +2606,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var rotTargets: List<DesignStroke> = emptyList()
     /** شکل‌های سه‌بعدی‌ای که همین حالا با لمس می‌چرخند. */
     private var rotShapeTargets: List<FreeDesignShape> = emptyList()
+    /** متن‌های مستقلِ با قلم سه‌بعدی که همین حالا با لمس می‌چرخند. */
+    private var rotTextTargets: List<FreeDesignTextObject> = emptyList()
     private var rotAll = false
     private var rotLastX = 0f
     private var rotLastY = 0f
@@ -2595,6 +2619,28 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             if (!isLayerVisible(s.layerId) || isLayerLocked(s.layerId)) continue
             if (!FreeDesign3DRotate.canRotate(s)) continue
             if (distToPolyline(hitPoints(s), x, y) <= max(s.size * 1.4f, tolMin)) return s
+        }
+        return null
+    }
+
+    /**
+     * متنِ مستقلِ با قلم سه‌بعدی زیر انگشت (از رو به زیر). لمس در دستگاه مختصاتِ خودِ متن
+     * (مرکز و زاویهٔ متن) با جعبهٔ دور هندسهٔ حروف سنجیده می‌شود.
+     */
+    private fun hitText3D(x: Float, y: Float): FreeDesignTextObject? {
+        val pad = 24f * resources.displayMetrics.density
+        for (o in textObjects.asReversed()) {
+            if (!canRotateText(o)) continue
+            val geo = brushGeometryOf(o) ?: continue
+            val dx = x - o.x
+            val dy = y - o.y
+            val r = Math.toRadians(-o.rotation.toDouble())
+            val c = cos(r).toFloat()
+            val sn = sin(r).toFloat()
+            val lx = dx * c - dy * sn
+            val ly = dx * sn + dy * c
+            val m = max(pad, geo.strokeW)
+            if (lx >= geo.minX - m && lx <= geo.maxX + m && ly >= geo.minY - m && ly <= geo.maxY + m) return o
         }
         return null
     }
@@ -2639,6 +2685,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private fun applyRot3d(yaw: Float, pitch: Float, roll: Float) {
         for (s in rotTargets) s.rot3d = FreeDesign3DRotate.rotated(s.rot3d, yaw, pitch, roll)
         for (sh in rotShapeTargets) sh.rot3d = FreeDesign3DRotate.rotated(sh.rot3d, yaw, pitch, roll)
+        for (t in rotTextTargets) {
+            val b = t.brush ?: continue
+            t.brush = b.copy(rot3d = FreeDesign3DRotate.rotated(b.rotArray(), yaw, pitch, roll).toList())
+        }
         if (rotAll) rot3dDefault = FreeDesign3DRotate.rotated(rot3dDefault, yaw, pitch, roll)
         cacheDirty = true
         invalidate()
@@ -2653,11 +2703,23 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val k = 0.010f
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val hit = hit3D(e.x, e.y)
+                // متن مستقلِ با قلم سه‌بعدی بالای ضربه‌ها کشیده می‌شود؛ پس اول آن بررسی می‌شود
+                val hitTx = hitText3D(e.x, e.y)
+                val hit = if (hitTx == null) hit3D(e.x, e.y) else null
                 // اگر روی قلم نبود، شاید روی یک شکل سه‌بعدی باشد
-                val hitSh = if (hit == null) hitShape3D(e.x, e.y) else null
-                rotAll = hit == null && hitSh == null
-                rotTargets = if (hit != null) {
+                val hitSh = if (hit == null && hitTx == null) hitShape3D(e.x, e.y) else null
+                rotAll = hit == null && hitSh == null && hitTx == null
+                rotTextTargets = when {
+                    hitTx != null -> textObjects.filter {
+                        canRotateText(it) && (it === hitTx || (hitTx.link != 0 && it.link == hitTx.link))
+                    }
+                    hit != null -> textObjects.filter { hit.link != 0 && it.link == hit.link && canRotateText(it) }
+                    hitSh != null -> textObjects.filter { hitSh.link != 0 && it.link == hitSh.link && canRotateText(it) }
+                    else -> textObjects.filter { canRotateText(it) }
+                }
+                rotTargets = if (hitTx != null) {
+                    emptyList()
+                } else if (hit != null) {
                     strokes.filter { it === hit || (it.group != 0 && it.group == hit.group) }
                 } else if (hitSh != null) {
                     emptyList()
@@ -2668,6 +2730,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     }
                 }
                 rotShapeTargets = when {
+                    hitTx != null -> emptyList()
                     hitSh != null -> shapes.filter {
                         it.relief3d && (it === hitSh || (hitSh.link != 0 && it.link == hitSh.link))
                     }
@@ -2705,9 +2768,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (rotTargets.isNotEmpty() || rotShapeTargets.isNotEmpty() || rotAll) onStrokesChanged?.invoke()
+                if (rotTargets.isNotEmpty() || rotShapeTargets.isNotEmpty() || rotTextTargets.isNotEmpty() || rotAll) onStrokesChanged?.invoke()
                 rotTargets = emptyList()
                 rotShapeTargets = emptyList()
+                rotTextTargets = emptyList()
                 // با رها شدن انگشت، کیفیت کامل دوباره ساخته می‌شود
                 rotatingNow = false
                 cacheDirty = true
@@ -2721,6 +2785,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun resetRotate3d() {
         for (s in strokes) s.rot3d = null
         for (sh in shapes) sh.rot3d = null
+        for (t in textObjects) { val b = t.brush; if (b != null && b.rot3d != null) t.brush = b.copy(rot3d = null) }
         rot3dDefault = null
         cacheDirty = true
         onStrokesChanged?.invoke()

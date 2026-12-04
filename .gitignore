@@ -20,3 +20,7 @@ captures/
 
 # libtinyasr.a را CI می‌سازد (tools/build_tinyasr.sh)
 PersianFontKeyboard/app/src/main/cpp/tinyasr/lib/
+
+# موتور گفتار (sherpa-onnx*.aar): build.yml هنگام بیلد از Hugging Face دانلودش می‌کند و بعد از بیلد موفق پاک می‌شود؛ نباید commit شود
+PersianFontKeyboard/app/libs/sherpa-onnx*.aar
+PersianFontKeyboard/app/libs/sherpa-onnx*.aar.part

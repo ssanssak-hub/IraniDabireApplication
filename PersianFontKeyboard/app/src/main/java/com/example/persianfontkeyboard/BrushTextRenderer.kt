@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.LruCache
 import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.random.Random
 
 /**
@@ -53,14 +54,29 @@ object BrushTextRenderer {
         else ceil((geo.strokes.size * reveal.coerceAtLeast(0f)).toDouble()).toInt().coerceIn(0, geo.strokes.size)
 
         val extras = hasExtras(spec, ctx)
+
+        // چرخش سه‌بعدیِ کل متن (فقط قلم‌های سه‌بعدی): همهٔ حروف مثل یک جسم صلب دور مرکز متن می‌چرخند
+        val rot: FloatArray? = if (FreeDesign3DRotate.is3D(pen)) spec.rotArray() else null
+        // چرخیدن، متن را از جعبهٔ اولیه بیرون می‌برد؛ حاشیهٔ بوم موقتِ متریال/برجستگی به همان اندازه بزرگ می‌شود
+        val rotExtra = if (rot != null) hypot(geo.maxX - geo.minX, geo.maxY - geo.minY) / 2f else 0f
+
         // متریال/برجستگی به مختصات مثبتِ داخل بوم نیاز دارند؛ نقطه‌ها جابه‌جا و بوم برعکس جابه‌جا می‌شود
-        val margin = size * 8f + 48f
+        val margin = size * 8f + 48f + rotExtra
         val sx = margin - geo.minX
         val sy = margin - geo.minY
         val cw = ceil((geo.maxX - geo.minX + 2 * margin).toDouble()).toInt().coerceAtLeast(2)
         val ch = ceil((geo.maxY - geo.minY + 2 * margin).toDouble()).toInt().coerceAtLeast(2)
         val src = if (extras) geo.shifted(sx, sy) else geo.strokes
         if (extras) { canvas.save(); canvas.translate(-sx, -sy) }
+
+        val prevRot = Mini3D.userRot.get()
+        val prevOv = Mini3D.rotCenterOverride.get()
+        if (rot != null) {
+            val ox = (geo.minX + geo.maxX) / 2f + if (extras) sx else 0f
+            val oy = (geo.minY + geo.maxY) / 2f + if (extras) sy else 0f
+            Mini3D.userRot.set(rot)
+            Mini3D.rotCenterOverride.set(floatArrayOf(ox, oy))
+        }
         try {
             for (i in 0 until count) {
                 val pts = src[i]
@@ -83,7 +99,7 @@ object BrushTextRenderer {
                 if (rel != null) {
                     val key: Any? = if (animated) null else listOf(
                         System.identityHashCode(geo), i, pen.id, size, a, style, spec.material, cw, ch,
-                        System.identityHashCode(FreeDesignPens.all)
+                        System.identityHashCode(FreeDesignPens.all), spec.rot3d
                     )
                     val ok = try {
                         FreeDesignRelief.draw(canvas, cw, ch, pts, size, rel, null, animated, key, paintBase)
@@ -93,6 +109,10 @@ object BrushTextRenderer {
                 paintBase(canvas)
             }
         } finally {
+            if (rot != null) {
+                Mini3D.userRot.set(prevRot)
+                Mini3D.rotCenterOverride.set(prevOv)
+            }
             if (extras) canvas.restore()
         }
     }
@@ -127,7 +147,8 @@ object BrushTextRenderer {
         ctx: Context? = null, quality: Float = 1.5f
     ) {
         val pen = penFor(spec.penId)
-        if (pen.id.startsWith("anim_") || geo.strokes.isEmpty()) {
+        // متنِ چرخانده‌شده: جای حروف از جعبهٔ اولیه بیرون می‌زند و کش بیت‌مپ آن را می‌بُرد؛ پس مستقیم کشیده می‌شود
+        if (pen.id.startsWith("anim_") || geo.strokes.isEmpty() || spec.rot3d != null) {
             draw(canvas, geo, spec, style, alpha, STATIC_CLOCK_MS, seedBase, 1f, ctx)
             return
         }

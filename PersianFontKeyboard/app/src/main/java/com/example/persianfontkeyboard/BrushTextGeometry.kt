@@ -11,6 +11,7 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.LruCache
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -32,13 +33,26 @@ data class BrushTextSpec(
     /** متریالِ اعمال‌شده روی قلم (مثل ضربه‌های طراحی آزاد)؛ null = بدون متریال. */
     val material: MaterialSpec? = null,
     /** سه‌بعدی‌سازی (برجستگی/ضخامت) روی قلم؛ null = بدون آن. */
-    val relief: ReliefSpec? = null
+    val relief: ReliefSpec? = null,
+    /**
+     * چرخش سه‌بعدیِ کل متن (ماتریس ۳×۳ ردیف‌به‌ردیف) برای قلم‌های سه‌بعدی (ثابت و متحرک)؛ null = بدون چرخش.
+     * به‌صورت List نگه داشته می‌شود تا مقایسه/هشِ data class بر اساس محتوا باشد (کش و کلید بازرسم درست کار کند).
+     */
+    val rot3d: List<Float>? = null
 ) {
+    /** ماتریس چرخش به‌صورت آرایه؛ فقط وقتی ۹ درایه دارد. */
+    fun rotArray(): FloatArray? = rot3d?.takeIf { it.size == 9 }?.toFloatArray()
+
     fun toJson(): JSONObject {
         val o = JSONObject().put("pen", penId).put("mode", mode).put("wm", widthMul.toDouble())
         if (under) o.put("under", true)
         material?.let { o.put("mat", it.toJson()) }
         relief?.let { o.put("rl", it.toJson()) }
+        rot3d?.takeIf { it.size == 9 }?.let { r ->
+            val a = JSONArray()
+            for (v in r) a.put(v.toDouble())
+            o.put("rot", a)
+        }
         return o
     }
 
@@ -56,7 +70,10 @@ data class BrushTextSpec(
                 o.optDouble("wm", 1.0).toFloat().coerceIn(0.2f, 4f),
                 o.optBoolean("under", false),
                 o.optJSONObject("mat")?.let { MaterialSpec.fromJson(it) },
-                o.optJSONObject("rl")?.let { ReliefSpec.fromJson(it) }
+                o.optJSONObject("rl")?.let { ReliefSpec.fromJson(it) },
+                o.optJSONArray("rot")?.let { a ->
+                    if (a.length() == 9) List(9) { i -> a.optDouble(i, 0.0).toFloat() } else null
+                }
             )
         }
     }
