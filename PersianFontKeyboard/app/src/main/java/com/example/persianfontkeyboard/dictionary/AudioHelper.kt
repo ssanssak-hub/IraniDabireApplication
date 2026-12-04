@@ -43,6 +43,8 @@ class AudioHelper(private val ctx: Context) {
     @Volatile private var playToken = 0L
     @Volatile private var fxSessionId = 0L
     private val fxDir: File by lazy { File(ctx.cacheDir, "speech_fx").apply { mkdirs() } }
+    // موتورهای عصبی (Edge / Piper / XTTS) شبکه‌ای‌اند و نباید روی نخ اصلی اجرا شوند
+    private val neuralExec by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     init {
         AudioFxLibrary.attach(ctx)
@@ -179,6 +181,54 @@ class AudioHelper(private val ctx: Context) {
             speakWithFx(plan, fx, onError, slow, onDone)
             return
         }
+        if (SpeechSettings.isNeural(ctx)) {
+            speakNeural(plan, onError, slow, onDone)
+            return
+        }
+        speakSystem(plan, onError, slow, onDone)
+    }
+
+    /** پخش با موتور عصبی انتخاب‌شده (با کش)؛ اگر نشد (مثلاً بدون اینترنت)، با موتور گوشی خوانده می‌شود. */
+    private fun speakNeural(
+        plan: SpeechSettings.Plan,
+        onError: (String) -> Unit,
+        slow: Boolean,
+        onDone: ((Boolean) -> Unit)?
+    ) {
+        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
+        val token = playToken
+        try { tts?.stop() } catch (_: Exception) { }
+        val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}")
+        val cached = File(fxDir, "n_$key.wav")
+        if (cached.exists() && cached.length() > 44) {
+            cached.setLastModified(System.currentTimeMillis())
+            playFile(cached, onError, slow, onDone)
+            return
+        }
+        val tmp = File(fxDir, "n_$key.${System.nanoTime()}.part.wav")
+        synthRaw(plan, rate, tmp) { ok, err ->
+            if (token != playToken) {
+                tmp.delete()
+                return@synthRaw
+            }
+            if (!ok || !tmp.renameTo(cached)) {
+                tmp.delete()
+                onError((err ?: AppLang.t("ساخت صدا ناموفق بود.", "Creating the audio failed.")) +
+                    AppLang.t(" با موتور گوشی خوانده شد.", " Read with the phone engine instead."))
+                speakSystem(plan, {}, slow, onDone)
+                return@synthRaw
+            }
+            playFile(cached, onError, slow, onDone)
+            trimFxCache(cached)
+        }
+    }
+
+    private fun speakSystem(
+        plan: SpeechSettings.Plan,
+        onError: (String) -> Unit,
+        slow: Boolean,
+        onDone: ((Boolean) -> Unit)?
+    ) {
         withTts({ msg -> onError(msg); onDone?.invoke(false) }) { t ->
             val err = applyVoice(t, plan)
             if (err != null) {
@@ -224,6 +274,18 @@ class AudioHelper(private val ctx: Context) {
 
     /** تلفظ ماشینی را بدون افکت در یک فایل (WAV) می‌سازد. */
     private fun synthRaw(plan: SpeechSettings.Plan, rate: Float, out: File, onResult: (Boolean, String?) -> Unit) {
+        if (SpeechSettings.isNeural(ctx)) {
+            val pitch = SpeechSettings.pitch(ctx)
+            try {
+                neuralExec.execute {
+                    val err = NeuralTts.synth(ctx, plan, rate, pitch, out)
+                    main.post { onResult(err == null, err) }
+                }
+            } catch (_: Exception) {
+                onResult(false, AppLang.t("ساخت صدا ناموفق بود.", "Creating the audio failed."))
+            }
+            return
+        }
         withTts({ onResult(false, it) }) { t ->
             val err = applyVoice(t, plan)
             if (err != null) {
@@ -255,7 +317,7 @@ class AudioHelper(private val ctx: Context) {
         val token = playToken
         try { tts?.stop() } catch (_: Exception) { }
         val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
-        val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|$voiceName|${SpeechSettings.engine(ctx)}|$rate|${SpeechSettings.pitch(ctx)}|${fx.id}|${fx.ff}")
+        val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|$voiceName|${SpeechSettings.engine(ctx)}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}|${fx.id}|${fx.ff}")
         val cached = File(fxDir, "$key.wav")
         if (cached.exists() && cached.length() > 44) {
             cached.setLastModified(System.currentTimeMillis())
@@ -540,6 +602,7 @@ class AudioHelper(private val ctx: Context) {
     }
 
     fun release() {
+        if (neuralExec.isShutdown.not()) neuralExec.shutdown()
         cancelFx()
         stopPlayer()
         shutdownTts()

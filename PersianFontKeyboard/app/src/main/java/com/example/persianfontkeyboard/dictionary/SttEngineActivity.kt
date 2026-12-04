@@ -212,6 +212,8 @@ class SttEngineActivity : BaseDictActivity() {
                 toast(AppLang.t("کپی شد.", "Copied."))
             }
         }, lp(4))
+        buildWindowSection(content)
+
         content.addView(button(AppLang.t("بازنشانی همهٔ تنظیمات", "Reset all settings"), filled = false) {
             SttSettings.reset(this)
             toast(AppLang.t("تنظیمات به پیش‌فرض برگشت.", "Settings went back to default."))
@@ -455,6 +457,88 @@ class SttEngineActivity : BaseDictActivity() {
                 { AppLang.t("ساخت نمایه ناموفق بود: ${it.message}", "Building the index failed: ${it.message}") }
             )
         }
+    }
+
+    /** «پنجرهٔ بگویید تا بنویسم» و حالت بی‌پنجره (فهرست کوچک یا نوشتن خودکار بر پایهٔ درصد مطابقت). */
+    private fun buildWindowSection(content: LinearLayout) {
+        fun spin(items: List<String>, selected: Int, on: (Int) -> Unit): Spinner = spinner(items).apply {
+            setSelection(selected.coerceAtLeast(0), false)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = on(pos)
+                override fun onNothingSelected(p: AdapterView<*>?) = Unit
+            }
+        }
+        fun head(t: String, top: Int = 10) = content.addView(label(t, 11.5f, secondary = true), lp(top))
+        fun note(t: String) = content.addView(label(t, 10.5f, secondary = true), lp(2))
+        fun check(t: String, on: Boolean, set: (Boolean) -> Unit) = content.addView(
+            CheckBox(this).apply {
+                text = t
+                textSize = 12.5f
+                setTextColor(textColor())
+                isChecked = on
+                setOnCheckedChangeListener { _, v -> set(v) }
+            },
+            lp(6)
+        )
+
+        head(AppLang.t("پنجرهٔ «بگویید تا بنویسم»", "The “Speak and I'll write” window"), 16)
+        val boxes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refreshBoxes() { boxes.visibility = if (SttSettings.showDialog(this)) View.GONE else View.VISIBLE }
+        check(AppLang.t("نمایش پنجرهٔ «بگویید تا بنویسم» هنگام ورودی صوتی", "Show the “Speak and I'll write” window on voice input"), SttSettings.showDialog(this)) {
+            SttSettings.setShowDialog(this, it)
+            refreshBoxes()
+        }
+        note(AppLang.t(
+            "خاموش: بدون پنجره، ضبط با یک پیام کوتاه شروع می‌شود، با سکوت تمام می‌شود و نتیجه طبق گزینه‌های زیر نوشته یا پیشنهاد می‌شود. (در تمرین تلفظ همیشه پنجره می‌آید.)",
+            "Off: no window; recording starts with a short message, stops on silence, and the result is written or offered as set below. (Pronunciation practice always shows the window.)"
+        ))
+
+        // گزینه‌های حالت بی‌پنجره (فقط وقتی پنجره خاموش است دیده می‌شوند)
+        fun inBox(t: String, v: View) {
+            boxes.addView(label(t, 11.5f, secondary = true), lp(12))
+            boxes.addView(v, lp(3))
+        }
+        boxes.addView(label(AppLang.t("وقتی پنجره خاموش است", "While the window is off"), 12.5f, bold = true), lp(14))
+        inBox(AppLang.t("با نتیجهٔ تشخیص چه شود؟", "What to do with the result?"),
+            spin(SttQuietPolicy.MODE_TITLES, SttSettings.quietMode(this)) { SttSettings.setQuietMode(this, it) })
+        inBox(AppLang.t("کمترین مطابقت با صدای شما برای نوشتن خودکار", "Minimum match with your voice to write automatically"),
+            spin(SttQuietPolicy.AUTO_LEVELS.map { "$it٪" }, SttQuietPolicy.AUTO_LEVELS.indexOf(SttSettings.quietMinAuto(this))) {
+                SttSettings.setQuietMinAuto(this, SttQuietPolicy.AUTO_LEVELS[it])
+            })
+        inBox(AppLang.t("کمترین مطابقت برای دیده‌شدن در فهرست", "Minimum match to appear in the list"),
+            spin(SttQuietPolicy.SHOW_LEVELS.map { if (it == 0) AppLang.t("همه", "All") else "$it٪" }, SttQuietPolicy.SHOW_LEVELS.indexOf(SttSettings.quietMinShow(this))) {
+                SttSettings.setQuietMinShow(this, SttQuietPolicy.SHOW_LEVELS[it])
+            })
+        inBox(AppLang.t("بیشترین تعداد گزینه در فهرست", "Maximum number of options in the list"),
+            spin(SttQuietPolicy.MAX_LEVELS.map { "$it" }, SttQuietPolicy.MAX_LEVELS.indexOf(SttSettings.quietMaxOptions(this))) {
+                SttSettings.setQuietMaxOptions(this, SttQuietPolicy.MAX_LEVELS[it])
+            })
+        boxes.addView(
+            CheckBox(this).apply {
+                text = AppLang.t("کنار هر گزینه درصد مطابقت، منبع و معنی نشان داده شود", "Show the match percentage, source and meaning beside each option")
+                textSize = 12.5f
+                setTextColor(textColor())
+                isChecked = SttSettings.quietMeta(this@SttEngineActivity)
+                setOnCheckedChangeListener { _, v -> SttSettings.setQuietMeta(this@SttEngineActivity, v) }
+            },
+            lp(12)
+        )
+        boxes.addView(
+            CheckBox(this).apply {
+                text = AppLang.t("پیام کوتاه «گوش می‌دهم / در حال تشخیص» نشان داده شود", "Show the short “listening / recognizing” messages")
+                textSize = 12.5f
+                setTextColor(textColor())
+                isChecked = SttSettings.quietToast(this@SttEngineActivity)
+                setOnCheckedChangeListener { _, v -> SttSettings.setQuietToast(this@SttEngineActivity, v) }
+            },
+            lp(6)
+        )
+        boxes.addView(label(AppLang.t(
+            "نکته: درصد مطابقت همان شباهت صدای شما به صدای ضبط‌شده یا تلفظ ماشینیِ واژه است؛ با «سختگیری تطبیق صدا» هم تغییر می‌کند. اگر هیچ گزینه‌ای به حد نمایش نرسد، بهترین نتیجه همچنان نشان داده می‌شود.",
+            "Note: the match is how similar your voice is to the word's recorded or machine pronunciation; it also changes with “Voice-matching strictness”. If no option reaches the display limit, the best result is still shown."
+        ), 10.5f, secondary = true), lp(8))
+        content.addView(boxes, lp(0))
+        refreshBoxes()
     }
 
     override fun onDestroy() {

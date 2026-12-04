@@ -20,7 +20,7 @@ import java.io.FileOutputStream
  */
 object ExportUtils {
 
-    private const val PAGE_WIDTH = 1240   // تقریباً A4 در 150dpi
+    internal const val PAGE_WIDTH = 1240   // تقریباً A4 در 150dpi
     private const val PAGE_HEIGHT = 1754
     private const val MARGIN = 80
 
@@ -53,7 +53,7 @@ object ExportUtils {
         return 1.05 / (l + 0.05)
     }
 
-    private fun buildTextPaint(typeface: android.graphics.Typeface, textSizePx: Float): TextPaint {
+    internal fun buildTextPaint(typeface: android.graphics.Typeface, textSizePx: Float): TextPaint {
         return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             this.textSize = textSizePx
@@ -61,7 +61,7 @@ object ExportUtils {
         }
     }
 
-    private fun buildStaticLayout(text: String, paint: TextPaint, width: Int): StaticLayout {
+    internal fun buildStaticLayout(text: String, paint: TextPaint, width: Int): StaticLayout {
         val builder = StaticLayout.Builder
             .obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
@@ -380,5 +380,51 @@ object ExportUtils {
         if (scaled !== textBmp) scaled.recycle()
         textBmp.recycle()
         return out
+    }
+
+    /**
+     * تصویر نهایی متن (با پس‌زمینهٔ [bg] یا شفاف) و لایه‌های جداگانه‌اش (پس‌زمینه / متن) برای ذخیرهٔ ثابتِ
+     * JPEG / WebP / PNG شفاف و PSD / AI. اندازه و چیدمان همان «ذخیره عکس» است. [recycle] همهٔ بیت‌مپ‌ها را آزاد می‌کند.
+     */
+    class TextLayers(val width: Int, val height: Int, val background: Bitmap?, val text: Bitmap, val merged: Bitmap) {
+        fun recycle() {
+            if (merged !== text) merged.recycle()
+            text.recycle()
+            background?.recycle()
+        }
+    }
+
+    fun renderTextLayers(
+        context: Context?,
+        text: String,
+        typeface: android.graphics.Typeface,
+        textSizePx: Float,
+        textColor: Int,
+        bg: ExportBg?
+    ): TextLayers {
+        if (bg == null) {
+            val t = renderTransparentBitmap(text, typeface, textSizePx, textColor)
+            return TextLayers(t.width, t.height, null, t, t)
+        }
+        val paint = buildTextPaint(typeface, textSizePx).apply { color = ExportBackgrounds.inkFor(bg, textColor) }
+        val ins = ExportBackgrounds.insets(bg, PAGE_WIDTH)
+        val layout = buildStaticLayout(if (text.isEmpty()) " " else text, paint, PAGE_WIDTH - ins.side * 2)
+        var height = layout.height + ins.top + ins.bottom
+        if (bg != ExportBg.WHITE) height = max(height, (PAGE_WIDTH * 0.62f).toInt())
+        val free = height - ins.top - ins.bottom - layout.height
+
+        val back = Bitmap.createBitmap(PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
+        ExportBackgrounds.draw(context, Canvas(back), PAGE_WIDTH, height, bg)
+        val front = Bitmap.createBitmap(PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
+        Canvas(front).apply {
+            translate(ins.side.toFloat(), ins.top + (if (bg != ExportBg.WHITE && free > 0) free / 2f else 0f))
+            layout.draw(this)
+        }
+        val merged = Bitmap.createBitmap(PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
+        Canvas(merged).apply {
+            drawBitmap(back, 0f, 0f, null)
+            drawBitmap(front, 0f, 0f, null)
+        }
+        return TextLayers(PAGE_WIDTH, height, back, front, merged)
     }
 }

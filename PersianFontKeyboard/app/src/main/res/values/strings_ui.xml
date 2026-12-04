@@ -35,6 +35,8 @@
     <string name="main_btn_menu">منو</string>
     <string name="main_version_text">نسخه: ...</string>
     <string name="main_btn_export_image">ذخیره عکس</string>
+    <string name="main_btn_save_static">ذخیره ثابت</string>
+    <string name="main_btn_save_anim">ذخیره متحرک</string>
     <string name="main_btn_export_pdf">ذخیره PDF</string>
     <string name="main_btn_export_docx">ذخیره DOCX</string>
     <string name="main_btn_text_color">تنظیمات متن</string>

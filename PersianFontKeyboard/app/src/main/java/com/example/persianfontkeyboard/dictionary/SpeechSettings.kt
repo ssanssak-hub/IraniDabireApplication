@@ -30,10 +30,48 @@ object SpeechSettings {
 
     class Plan(val text: String, val langTag: String, val farsi: Boolean)
 
+    /** نوع موتور: موتور گوشی (پیش‌فرض)، Microsoft Edge TTS، Piper یا XTTS (دو تای آخر از راه سرور HTTP). */
+    const val BACKEND_SYSTEM = 0
+    const val BACKEND_EDGE = 1
+    const val BACKEND_PIPER = 2
+    const val BACKEND_XTTS = 3
+    val BACKEND_TITLES = listOf(
+        AppLang.t("موتور گفتار گوشی (پیش‌فرض)", "Phone speech engine (default)"),
+        AppLang.t("Microsoft Edge TTS (رایگان، صدای عصبی فارسی؛ نیازمند اینترنت)", "Microsoft Edge TTS (free, Persian neural voices; needs internet)"),
+        AppLang.t("Piper (سرور محلی؛ مثلاً صدای فارسی Nava)", "Piper (local server; e.g. a Persian voice such as Nava)"),
+        AppLang.t("XTTS + ParsVoice (سرور XTTS)", "XTTS + ParsVoice (XTTS server)")
+    )
+
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun engine(c: Context): String = p(c).getString("engine", "") ?: ""
     fun setEngine(c: Context, v: String) = p(c).edit().putString("engine", v).apply()
+
+    fun backend(c: Context): Int = p(c).getInt("backend", BACKEND_SYSTEM).coerceIn(BACKEND_SYSTEM, BACKEND_XTTS)
+    fun setBackend(c: Context, v: Int) = p(c).edit().putInt("backend", v).apply()
+    fun isNeural(c: Context): Boolean = backend(c) != BACKEND_SYSTEM
+
+    /** صدای فارسی Edge (fa-IR-DilaraNeural یا fa-IR-FaridNeural). */
+    fun edgeVoice(c: Context): String = p(c).getString("edge_voice", "fa-IR-DilaraNeural") ?: "fa-IR-DilaraNeural"
+    fun setEdgeVoice(c: Context, v: String) = p(c).edit().putString("edge_voice", v).apply()
+
+    fun piperUrl(c: Context): String = p(c).getString("piper_url", "http://127.0.0.1:5000") ?: ""
+    fun setPiperUrl(c: Context, v: String) = p(c).edit().putString("piper_url", v.trim()).apply()
+    fun piperVoice(c: Context): String = p(c).getString("piper_voice", "") ?: ""
+    fun setPiperVoice(c: Context, v: String) = p(c).edit().putString("piper_voice", v.trim()).apply()
+
+    fun xttsUrl(c: Context): String = p(c).getString("xtts_url", "http://127.0.0.1:8020") ?: ""
+    fun setXttsUrl(c: Context, v: String) = p(c).edit().putString("xtts_url", v.trim()).apply()
+    fun xttsSpeaker(c: Context): String = p(c).getString("xtts_speaker", "") ?: ""
+    fun setXttsSpeaker(c: Context, v: String) = p(c).edit().putString("xtts_speaker", v.trim()).apply()
+
+    /** شناسهٔ موتور و صدای فعلی برای کلید کش صدا (تا با عوض‌شدن موتور، صدای قدیمی پخش نشود). */
+    fun neuralId(c: Context, plan: Plan): String = when (backend(c)) {
+        BACKEND_EDGE -> "edge:" + NeuralTts.edgeVoiceFor(edgeVoice(c), plan)
+        BACKEND_PIPER -> "piper:" + piperUrl(c) + "|" + piperVoice(c)
+        BACKEND_XTTS -> "xtts:" + xttsUrl(c) + "|" + xttsSpeaker(c)
+        else -> "sys"
+    }
 
     fun mode(c: Context): Int = p(c).getInt("mode", MODE_AUTO)
     fun setMode(c: Context, v: Int) = p(c).edit().putInt("mode", v).apply()

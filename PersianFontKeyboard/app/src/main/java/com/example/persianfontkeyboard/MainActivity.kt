@@ -630,6 +630,19 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             exportImage()
         }
 
+        // ذخیرهٔ ثابت / متحرک متن ویرایشگر (قالب‌های طراحی آزاد که ویرایشگر اصلی نداشت)
+        val saveExport = TextSaveExport(
+            this,
+            text = { editText.text.toString() },
+            typeface = { fontTypeface },
+            sizePx = { currentTextSizeSp * resources.displayMetrics.density },
+            color = { TextColorManager.getColor(this) },
+            newFile = { prefix, ext -> timestampedFile(prefix, ext) },
+            share = { f, mime, printable -> if (printable) sharePdfOrImage(f, mime) else doSharePdfOrImage(f, mime) }
+        )
+        findViewById<Button>(R.id.btnSaveStatic).setOnClickListener { saveExport.saveStatic() }
+        findViewById<Button>(R.id.btnSaveAnim).setOnClickListener { saveExport.saveAnimated() }
+
         findViewById<Button>(
             R.id.btnTextColor
         ).setOnClickListener {
@@ -819,6 +832,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             register(findViewById(R.id.btnExportPdf), R.drawable.ic_btn_pdf, AppLang.t("ذخیره PDF", "Save PDF"))
             register(findViewById(R.id.btnExportDocx), R.drawable.ic_btn_docx, AppLang.t("ذخیره DOCX (Word)", "Save DOCX (Word)"))
             register(findViewById(R.id.btnExportImage), R.drawable.ic_btn_image, AppLang.t("ذخیره عکس", "Save image"))
+            register(findViewById(R.id.btnSaveStatic), R.drawable.ic_btn_save_static, AppLang.t("ذخیره ثابت", "Save static"))
+            register(findViewById(R.id.btnSaveAnim), R.drawable.ic_btn_save_anim, AppLang.t("ذخیره متحرک", "Save animated"))
             register(findViewById(R.id.btnExportQr), R.drawable.ic_btn_qr, AppLang.t("خروجی QR Code", "QR code"))
             // موتور تبدیل صدا به متن و موتور گفتار (کنار چهار دکمهٔ پیش‌فرض)
             findViewById<Button>(R.id.btnListen).text = AppLang.t("بگویید", "Listen")
@@ -846,7 +861,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
         val ids = intArrayOf(
             R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportDocx, R.id.btnExportImage, R.id.btnApplyMenuLook,
-            R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting
+            R.id.btnSaveStatic, R.id.btnSaveAnim, R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
         (findViewById<View>(R.id.topBarRow) as? android.view.ViewGroup)?.let {
@@ -992,6 +1007,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
         listOf(
             R.id.fontSizeSeekBar,
             R.id.btnExportImage,
+            R.id.btnSaveStatic,
+            R.id.btnSaveAnim,
             R.id.btnExportPdf,
             R.id.btnExportDocx,
             R.id.btnExportQr,

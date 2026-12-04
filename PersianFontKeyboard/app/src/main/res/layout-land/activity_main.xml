@@ -118,6 +118,40 @@
                 android:layout_marginEnd="3dp"/>
 
             <Button
+                android:id="@+id/btnSaveStatic"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="@string/main_btn_save_static"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#6A1B9A"
+                android:layout_marginEnd="3dp"/>
+
+            <Button
+                android:id="@+id/btnSaveAnim"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="@string/main_btn_save_anim"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#AD1457"
+                android:layout_marginEnd="3dp"/>
+
+            <Button
                 android:id="@+id/btnExportQr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

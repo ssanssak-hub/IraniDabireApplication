@@ -17,6 +17,7 @@ import android.widget.TextView
 import java.util.Locale
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.AudioFxUi
+import com.example.persianfontkeyboard.SpeechQuick
 
 /**
  * «موتور گفتار»: انتخاب موتور و صدای تلفظ ماشینی، زبان خواندن آوانگاری، سرعت و زیر و بمی،
@@ -35,6 +36,10 @@ class SpeechEngineActivity : BaseDictActivity() {
     private lateinit var latinVoiceSpinner: Spinner
     private lateinit var farsiVoiceSpinner: Spinner
     private lateinit var modeSpinner: Spinner
+    private lateinit var backendSpinner: Spinner
+    private lateinit var edgeBox: LinearLayout
+    private lateinit var piperBox: LinearLayout
+    private lateinit var xttsBox: LinearLayout
     private lateinit var status: TextView
     private lateinit var prepared: TextView
     private lateinit var testBox: EditText
@@ -77,7 +82,9 @@ class SpeechEngineActivity : BaseDictActivity() {
         farsiVoiceSpinner = spinner(listOf(AppLang.t("خودکار", "Automatic")))
         modeSpinner = spinner(SpeechSettings.MODE_TITLES)
 
-        section(AppLang.t("موتور گفتار", "Speech engine"), engineSpinner)
+        buildNeuralSection(content, ::section)
+
+        section(AppLang.t("موتور گفتار گوشی", "Phone speech engine"), engineSpinner)
         content.addView(
             label(
                 AppLang.t(
@@ -251,7 +258,7 @@ class SpeechEngineActivity : BaseDictActivity() {
         )
 
         // آزمایش
-        content.addView(label(AppLang.t("آزمایش صدا (آوانگاری را بنویسید)", "Test the voice (write a transcription)"), 11.5f, secondary = true), lp(14))
+        content.addView(label(AppLang.t("آزمایش صدا (آوانگاری لاتین، یا متن فارسی برای صدای فارسی)", "Test the voice (a Latin transcription, or Persian text for a Persian voice)"), 11.5f, secondary = true), lp(14))
         testBox = input(AppLang.t("مثلاً: xšāyaθiya یا ahura-mazdā", "For example: xšāyaθiya or ahura-mazdā")).apply { setText("ahura-mazdā") }
         content.addView(testBox, lp(3))
         prepared = label("", 11f, secondary = true)
@@ -262,10 +269,10 @@ class SpeechEngineActivity : BaseDictActivity() {
             override fun afterTextChanged(s: android.text.Editable?) = refreshPrepared()
         })
         content.addView(button(AppLang.t("🔈 آزمایش با این تنظیمات", "🔈 Test with these settings")) {
-            audio.speakPlan(SpeechSettings.plan(this, testBox.text.toString(), ""), { toast(it) })
+            audio.speakPlan(testPlan(), { toast(it) })
         }, lp(8))
         content.addView(button(AppLang.t("🐢 آزمایش آهسته", "🐢 Test slowly"), filled = false) {
-            audio.speakPlan(SpeechSettings.plan(this, testBox.text.toString(), ""), { toast(it) }, slow = true)
+            audio.speakPlan(testPlan(), { toast(it) }, slow = true)
         }, lp(4))
 
         // ابزارهای سیستم
@@ -322,6 +329,117 @@ class SpeechEngineActivity : BaseDictActivity() {
         startTts()
     }
 
+    /** متن آزمایش: اگر با خط فارسی/عربی نوشته شده باشد برای صدای فارسی خوانده می‌شود، وگرنه همان قاعدهٔ آوانگاری. */
+    private fun testPlan(): SpeechSettings.Plan? {
+        val t = testBox.text.toString()
+        val persian = t.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }
+        return if (persian) SpeechQuick.planFor(this, t) else SpeechSettings.plan(this, t, "")
+    }
+
+    private fun watch(e: EditText, save: (String) -> Unit) {
+        e.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = save(s?.toString().orEmpty())
+        })
+    }
+
+    private fun urlInput(hint: String, value: String): EditText = input(hint).apply {
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        textDirection = View.TEXT_DIRECTION_LTR
+        setText(value)
+    }
+
+    /** نوع موتور (موتور گوشی / Edge TTS / Piper / XTTS) و تنظیمات هر کدام. */
+    private fun buildNeuralSection(content: LinearLayout, section: (String, View) -> Unit) {
+        backendSpinner = spinner(SpeechSettings.BACKEND_TITLES)
+        section(AppLang.t("نوع موتور گفتار", "Speech engine type"), backendSpinner)
+
+        fun box() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun note(text: String) = label(text, 10.5f, secondary = true)
+
+        // Microsoft Edge TTS
+        edgeBox = box()
+        val edgeVoiceSpinner = spinner(NeuralTts.EDGE_VOICES.map { it.second })
+        edgeBox.addView(label(AppLang.t("صدای فارسی Edge", "Edge Persian voice"), 11.5f, secondary = true), lp(8))
+        edgeBox.addView(edgeVoiceSpinner, lp(3))
+        edgeBox.addView(
+            note(
+                AppLang.t(
+                    "رایگان و بدون کلید است، ولی به اینترنت نیاز دارد. صدای هر متن پس از اولین بار روی گوشی ذخیره می‌شود و دفعهٔ بعد بدون اینترنت پخش می‌شود. اگر اینترنت نبود، با موتور گوشی خوانده می‌شود. آوانگاری لاتین با صدای عصبی همان زبانِ «زبان خواندن آوانگاری» خوانده می‌شود.",
+                    "Free and keyless, but it needs the internet. Each text's audio is stored on the phone after the first time and then plays offline. Without internet, the phone engine reads instead. Latin transcriptions are read by the neural voice of the chosen “reading language”."
+                )
+            ),
+            lp(3)
+        )
+        edgeVoiceSpinner.setSelection(
+            NeuralTts.EDGE_VOICES.indexOfFirst { it.first == SpeechSettings.edgeVoice(this) }.coerceAtLeast(0), false
+        )
+        edgeVoiceSpinner.onItemSelectedListener = listener { pos ->
+            NeuralTts.EDGE_VOICES.getOrNull(pos)?.let { SpeechSettings.setEdgeVoice(this, it.first) }
+        }
+
+        // Piper
+        piperBox = box()
+        piperBox.addView(label(AppLang.t("نشانی سرور Piper", "Piper server address"), 11.5f, secondary = true), lp(8))
+        piperBox.addView(urlInput("http://127.0.0.1:5000", SpeechSettings.piperUrl(this)).also { e ->
+            watch(e) { SpeechSettings.setPiperUrl(this, it) }
+        }, lp(3))
+        piperBox.addView(label(AppLang.t("نام صدا (اختیاری)", "Voice name (optional)"), 11.5f, secondary = true), lp(8))
+        piperBox.addView(input(AppLang.t("نام صدای فارسی روی سرور، مثلاً Nava", "Persian voice name on the server, e.g. Nava")).also { e ->
+            e.setText(SpeechSettings.piperVoice(this))
+            watch(e) { SpeechSettings.setPiperVoice(this, it) }
+        }, lp(3))
+        piperBox.addView(
+            note(
+                AppLang.t(
+                    "Piper روی خود گوشی اجرا نمی‌شود؛ سرور آن را (مثلاً python -m piper.http_server) روی رایانه‌تان یا در Termux اجرا کنید و نشانی را اینجا بنویسید. اگر سرورتان فقط GET دارد، نشانی را با {text} بنویسید: http://192.168.1.10:5000/?text={text}. نشانی http فقط برای شبکهٔ خودتان مناسب است. اگر می‌خواهید Piper را بدون سرور و به‌صورت موتور گفتار گوشی داشته باشید، یک برنامهٔ موتور گفتار مبتنی بر Piper نصب کنید تا در فهرست «موتور گفتار گوشی» پایین بیاید.",
+                    "Piper doesn't run inside this app; run its server (e.g. python -m piper.http_server) on your computer or in Termux and enter the address here. If your server only supports GET, put {text} in the address: http://192.168.1.10:5000/?text={text}. http addresses are only suitable for your own network. To use Piper without a server, install a Piper-based speech-engine app and it will appear in the “Phone speech engine” list below."
+                )
+            ),
+            lp(3)
+        )
+
+        // XTTS (+ ParsVoice)
+        xttsBox = box()
+        xttsBox.addView(label(AppLang.t("نشانی سرور XTTS", "XTTS server address"), 11.5f, secondary = true), lp(8))
+        xttsBox.addView(urlInput("http://127.0.0.1:8020", SpeechSettings.xttsUrl(this)).also { e ->
+            watch(e) { SpeechSettings.setXttsUrl(this, it) }
+        }, lp(3))
+        xttsBox.addView(label(AppLang.t("صدای مرجع (اختیاری)", "Reference voice (optional)"), 11.5f, secondary = true), lp(8))
+        xttsBox.addView(input(AppLang.t("نام صدای مرجع روی سرور (speaker_wav)", "Reference voice name on the server (speaker_wav)")).also { e ->
+            e.setText(SpeechSettings.xttsSpeaker(this))
+            watch(e) { SpeechSettings.setXttsSpeaker(this, it) }
+        }, lp(3))
+        xttsBox.addView(
+            note(
+                AppLang.t(
+                    "سرور XTTS (مثلاً xtts-api-server) را اجرا کنید و مدل فارسی مثل ParsVoice را در آن بارگذاری کنید؛ این برنامه متن را به /tts_to_audio/ می‌فرستد و فایل WAV می‌گیرد. زبان درخواست «fa» است (برای آوانگاری لاتین، زبان خواندن آن). روی CPU ممکن است چند ثانیه طول بکشد.",
+                    "Run an XTTS server (e.g. xtts-api-server) and load a Persian model such as ParsVoice in it; the app posts the text to /tts_to_audio/ and gets a WAV file. The request language is “fa” (for Latin transcriptions, the reading language). On a CPU it can take a few seconds."
+                )
+            ),
+            lp(3)
+        )
+
+        content.addView(edgeBox, lp(0))
+        content.addView(piperBox, lp(0))
+        content.addView(xttsBox, lp(0))
+
+        backendSpinner.setSelection(SpeechSettings.backend(this), false)
+        updateBackendBoxes()
+        backendSpinner.onItemSelectedListener = listener { pos ->
+            SpeechSettings.setBackend(this, pos)
+            updateBackendBoxes()
+        }
+    }
+
+    private fun updateBackendBoxes() {
+        val b = SpeechSettings.backend(this)
+        edgeBox.visibility = if (b == SpeechSettings.BACKEND_EDGE) View.VISIBLE else View.GONE
+        piperBox.visibility = if (b == SpeechSettings.BACKEND_PIPER) View.VISIBLE else View.GONE
+        xttsBox.visibility = if (b == SpeechSettings.BACKEND_XTTS) View.VISIBLE else View.GONE
+    }
+
     private fun updateFxLabel() {
         if (!::fxLabel.isInitialized) return
         val fx = SpeechSettings.fx(this)
@@ -356,7 +474,7 @@ class SpeechEngineActivity : BaseDictActivity() {
 
     private fun refreshPrepared() {
         if (!::prepared.isInitialized) return
-        val plan = SpeechSettings.plan(this, testBox.text.toString(), "")
+        val plan = testPlan()
         prepared.text = if (plan == null) "" else AppLang.t("متنی که به موتور داده می‌شود: ${plan.text}", "Text given to the engine: ${plan.text}")
     }
 

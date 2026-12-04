@@ -35,6 +35,8 @@
     <string name="main_btn_menu">Menu</string>
     <string name="main_version_text">Version: ...</string>
     <string name="main_btn_export_image">Save image</string>
+    <string name="main_btn_save_static">Save static</string>
+    <string name="main_btn_save_anim">Save animated</string>
     <string name="main_btn_export_pdf">Save PDF</string>
     <string name="main_btn_export_docx">Save DOCX</string>
     <string name="main_btn_text_color">Text settings</string>

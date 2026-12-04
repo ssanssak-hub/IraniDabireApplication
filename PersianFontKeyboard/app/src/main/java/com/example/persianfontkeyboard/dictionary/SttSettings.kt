@@ -89,7 +89,67 @@ object SttSettings {
     fun maxTtsWords(c: Context): Int = p(c).getInt("max_tts", 12).coerceIn(4, 60)
     fun setMaxTtsWords(c: Context, v: Int) = p(c).edit().putInt("max_tts", v.coerceIn(4, 60)).apply()
 
+    /** نمایش پنجرهٔ «بگویید تا بنویسم»؛ خاموش = ضبط بی‌پنجره و نتیجه طبق گزینه‌های «حالت بی‌پنجره». */
+    fun showDialog(c: Context): Boolean = p(c).getBoolean("show_dialog", true)
+    fun setShowDialog(c: Context, v: Boolean) = p(c).edit().putBoolean("show_dialog", v).apply()
+
+    /** حالت بی‌پنجره: [SttQuietPolicy.ASK] / [SttQuietPolicy.AUTO_IF_SURE] / [SttQuietPolicy.ALWAYS_BEST]. */
+    fun quietMode(c: Context): Int = p(c).getInt("quiet_mode", SttQuietPolicy.ASK).coerceIn(0, 2)
+    fun setQuietMode(c: Context, v: Int) = p(c).edit().putInt("quiet_mode", v.coerceIn(0, 2)).apply()
+
+    /** کمترین مطابقت (٪) برای نوشتن خودکار بهترین نتیجه. */
+    fun quietMinAuto(c: Context): Int = p(c).getInt("quiet_min_auto", 80).coerceIn(0, 100)
+    fun setQuietMinAuto(c: Context, v: Int) = p(c).edit().putInt("quiet_min_auto", v.coerceIn(0, 100)).apply()
+
+    /** کمترین مطابقت (٪) برای دیده‌شدن یک گزینه در فهرست. */
+    fun quietMinShow(c: Context): Int = p(c).getInt("quiet_min_show", 0).coerceIn(0, 100)
+    fun setQuietMinShow(c: Context, v: Int) = p(c).edit().putInt("quiet_min_show", v.coerceIn(0, 100)).apply()
+
+    fun quietMaxOptions(c: Context): Int = p(c).getInt("quiet_max", 5).coerceIn(1, 12)
+    fun setQuietMaxOptions(c: Context, v: Int) = p(c).edit().putInt("quiet_max", v.coerceIn(1, 12)).apply()
+
+    /** نمایش درصد مطابقت و منبع کنار هر گزینهٔ فهرست. */
+    fun quietMeta(c: Context): Boolean = p(c).getBoolean("quiet_meta", true)
+    fun setQuietMeta(c: Context, v: Boolean) = p(c).edit().putBoolean("quiet_meta", v).apply()
+
+    /** پیام کوتاه «گوش می‌دهم / در حال تشخیص» در حالت بی‌پنجره. */
+    fun quietToast(c: Context): Boolean = p(c).getBoolean("quiet_toast", true)
+    fun setQuietToast(c: Context, v: Boolean) = p(c).edit().putBoolean("quiet_toast", v).apply()
+
     fun reset(c: Context) = p(c).edit().clear().apply()
+}
+
+/** منطق خالصِ «حالت بی‌پنجره»: کدام نتیجه‌ها دیده شوند و کِی بهترین نتیجه خودکار نوشته شود. */
+object SttQuietPolicy {
+    const val ASK = 0
+    const val AUTO_IF_SURE = 1
+    const val ALWAYS_BEST = 2
+
+    val MODE_TITLES = listOf(
+        AppLang.t("فهرست کوچک برای انتخاب (پیش‌فرض)", "A small list to choose from (default)"),
+        AppLang.t("نوشتن خودکار بهترین نتیجه اگر مطابقت کافی بود، وگرنه فهرست", "Write the best result automatically if the match is high enough, otherwise show the list"),
+        AppLang.t("همیشه بهترین نتیجه خودکار نوشته شود", "Always write the best result automatically")
+    )
+    val AUTO_LEVELS = listOf(50, 60, 70, 80, 90, 95)
+    val SHOW_LEVELS = listOf(0, 30, 50, 70)
+    val MAX_LEVELS = listOf(1, 3, 5, 8)
+
+    /**
+     * شمارهٔ نتیجه‌هایی که در فهرست می‌آیند (به ترتیب امتیاز): امتیاز ≥ [minShowPct] و حداکثر [maxN] تا.
+     * اگر هیچ‌کدام به حد نرسید، بهترین نتیجه می‌ماند تا کاربر دست‌خالی نماند.
+     */
+    fun visible(scores: List<Float>, minShowPct: Int, maxN: Int): List<Int> {
+        if (scores.isEmpty()) return emptyList()
+        val ok = scores.indices.filter { scores[it] * 100f >= minShowPct }.take(maxN.coerceAtLeast(1))
+        return ok.ifEmpty { listOf(0) }
+    }
+
+    /** آیا بهترین نتیجه بدون پرسیدن نوشته شود؟ */
+    fun autoPick(mode: Int, minAutoPct: Int, bestScore: Float): Boolean = when (mode) {
+        ALWAYS_BEST -> true
+        AUTO_IF_SURE -> bestScore * 100f >= minAutoPct
+        else -> false
+    }
 }
 
 /** یک زبان گفتار: شناسهٔ زبان در فهرست زبان‌های برنامه (یا en) و کد زبان برای موتورهای تشخیص. */

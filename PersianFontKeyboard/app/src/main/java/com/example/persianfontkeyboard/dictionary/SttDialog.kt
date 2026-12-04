@@ -49,6 +49,9 @@ class SttDialog(private val act: ComponentActivity) {
 
     private var pendingStart: (() -> Unit)? = null
 
+    /** جلسهٔ بی‌پنجره‌ای که در حال اجراست؛ با شروع جلسهٔ تازه بسته می‌شود. */
+    private var quietSession: Session? = null
+
     // ثبت درخواست اجازه باید پیش از شروع صفحه انجام شود. وقتی پنجره بعد از شروع صفحه ساخته شود
     // (مثلاً از دکمهٔ میکروفون کیبورد اپ)، ثبت شدنی نیست و به‌جایش اجازه با ActivityCompat خواسته می‌شود.
     private val micPermission: androidx.activity.result.ActivityResultLauncher<String>? = try {
@@ -121,6 +124,9 @@ class SttDialog(private val act: ComponentActivity) {
         private var spoke = false
         private var lastLoud = 0L
         private var ownedClip: File? = null
+        /** حالت بی‌پنجره: ضبط و تشخیص بدون پنجره (تنظیم «نمایش پنجره» خاموش است). */
+        private var quiet = false
+        private var toastObj: Toast? = null
 
         private val fg = TextColorManager.getColor(act)
         private val secondary = ThemeManager.themeColor(act, R.attr.appSecondaryText)
@@ -183,6 +189,26 @@ class SttDialog(private val act: ComponentActivity) {
             }
             box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
+            if (practiceWord == null && preClip == null) {
+                box.addView(android.widget.CheckBox(act).apply {
+                    text = AppLang.t("دیگر این پنجره را نشان نده", "Don't show this window again")
+                    textSize = 12f
+                    setTextColor(fg)
+                    setOnCheckedChangeListener { _, on ->
+                        SttSettings.setShowDialog(act, !on)
+                        if (on) Toast.makeText(
+                            act,
+                            AppLang.t("از «تنظیمات ← موتور تبدیل صدا به متن» دوباره روشن می‌شود.", "You can turn it back on in “Settings → Speech-to-text engine”."),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }
+
+            if (practiceWord == null && preClip == null && !SttSettings.showDialog(act)) {
+                startQuiet()
+                return
+            }
             val scroll = ScrollView(act).apply { addView(box) }
             dialog = AlertDialog.Builder(act)
                 .setTitle(if (practiceWord != null) AppLang.t("🎤 سنجش تلفظ", "🎤 Pronunciation check") else AppLang.t("🎤 بگویید تا بنویسم", "🎤 Speak and I'll write"))
@@ -192,6 +218,81 @@ class SttDialog(private val act: ComponentActivity) {
                 .showStyled()
 
             if (preClip != null) process(preClip) else startRecording()
+        }
+
+        // ---------------------------------------------------------------- حالت بی‌پنجره
+
+        private fun say(msg: String) {
+            if (!SttSettings.quietToast(act) && (msg.startsWith("🎙") || msg.startsWith("⏳") || msg.startsWith("🌐"))) return
+            toastObj?.cancel()
+            toastObj = Toast.makeText(act, msg, Toast.LENGTH_SHORT).also { it.show() }
+        }
+
+        private fun startQuiet() {
+            quiet = true
+            quietSession?.cleanup()
+            quietSession = this
+            // وضعیت‌ها به‌جای پنجره، پیام کوتاه می‌شوند
+            status.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val t = s?.toString().orEmpty()
+                    if (t.isNotBlank()) say(t)
+                }
+            })
+            startRecording()
+        }
+
+        private fun endQuiet() {
+            cleanup()
+            if (quietSession === this) quietSession = null
+        }
+
+        private fun pickCandidate(c: SttCandidate) {
+            onPick?.invoke(Pick(c.text, c.word, c.source, params.ownScript && c.word != null))
+        }
+
+        private fun handleQuiet(o: SttOutcome) {
+            if (o.error != null) {
+                status.text = o.error
+                endQuiet()
+                return
+            }
+            val idx = SttQuietPolicy.visible(o.candidates.map { it.score }, SttSettings.quietMinShow(act), SttSettings.quietMaxOptions(act))
+            val list = idx.map { o.candidates[it] }
+            if (list.isEmpty()) {
+                status.text = AppLang.t("چیزی پیدا نشد؛ دوباره بگویید.", "Nothing was found; say it again.")
+                endQuiet()
+                return
+            }
+            if (SttQuietPolicy.autoPick(SttSettings.quietMode(act), SttSettings.quietMinAuto(act), list[0].score)) {
+                pickCandidate(list[0])
+                status.text = "✅ ${list[0].text}  ${(list[0].score * 100).toInt()}٪"
+                endQuiet()
+                return
+            }
+            val box = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(4))
+            }
+            val meta = SttSettings.quietMeta(act)
+            for (c in list) {
+                box.addView(candidateButton(c, c === list.first() && o.confident, meta) {
+                    pickCandidate(c)
+                    dialog?.dismiss()
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }
+            dialog = AlertDialog.Builder(act)
+                .setTitle(AppLang.t("🎤 نتیجه را انتخاب کنید", "🎤 Choose a result"))
+                .setView(ScrollView(act).apply { addView(box) })
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
+                .setNeutralButton(AppLang.t("پنجرهٔ کامل", "Full window")) { _, _ ->
+                    SttSettings.setShowDialog(act, true)
+                    Toast.makeText(act, AppLang.t("از دفعهٔ بعد پنجرهٔ کامل نشان داده می‌شود.", "The full window will be shown next time."), Toast.LENGTH_SHORT).show()
+                }
+                .setOnDismissListener { endQuiet() }
+                .showStyled()
         }
 
         private fun onRecClick() {
@@ -281,7 +382,45 @@ class SttDialog(private val act: ComponentActivity) {
             else -> "🌐"
         }
 
+        /** دکمهٔ یک نتیجه؛ [meta] = نمایش درصد مطابقت، منبع و معنی. */
+        private fun candidateButton(c: SttCandidate, primary: Boolean, meta: Boolean, onClick: () -> Unit): Button {
+            val meaning = c.word?.let { AppLang.t(it.farsi, it.english.ifBlank { it.farsi }) }.orEmpty()
+            val pct = (c.score * 100).toInt()
+            val sb = StringBuilder(c.text)
+            if (meta) {
+                sb.append("\n").append(badge(c.source)).append(" ").append(pct).append("٪")
+                if (c.word == null) sb.append("  ").append(AppLang.t("(متن شنیده‌شده)", "(heard text)"))
+                if (meaning.isNotBlank()) sb.append("  ·  ").append(meaning)
+            } else if (meaning.isNotBlank()) {
+                sb.append("\n").append(meaning)
+            }
+            // خودِ واژه (یا واژه‌های پیداشده) همیشه با «فونت پیش‌فرض اپلیکیشن» نشان داده می‌شود.
+            // قبلاً از DictFontPrefs.typeface() استفاده می‌شد که اگر تیک «استفاده از فونت پیش‌فرض گوشی»
+            // روشن بود فونت سیستم را می‌داد و نشانه‌های دبیره (مثل پهلوی کتابی روی بلوک عبری) با
+            // گلیف‌های عبری سیستم دیده می‌شد. فقط خط اول (خود واژه) فونت اپلیکیشن می‌گیرد؛
+            // درصد، منبع و معنی با فونت عادی می‌مانند.
+            val useAppFont = c.word != null || params.ownScript || SttScripts.ancient(params.scriptKey) != null
+            val label: CharSequence = if (useAppFont) {
+                android.text.SpannableString(sb.toString()).apply {
+                    val end = c.text.length.coerceAtMost(length)
+                    if (end > 0) {
+                        val face = com.example.persianfontkeyboard.AncientGlyphs.baseTypeface(act) ?: android.graphics.Typeface.DEFAULT
+                        setSpan(AppFaceSpan(face), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        // فونت‌های دبیره‌های باستانی ریزترند؛ کمی بزرگ‌تر خوانده شوند
+                        setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            } else sb.toString()
+            val b = btn(label, primary, onClick)
+            b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            return b
+        }
+
         private fun showOutcome(o: SttOutcome) {
+            if (quiet) {
+                handleQuiet(o)
+                return
+            }
             results.removeAllViews()
             if (o.error != null) {
                 status.text = o.error
@@ -289,34 +428,10 @@ class SttDialog(private val act: ComponentActivity) {
             }
             status.text = AppLang.t("نتیجه را برای نوشتن انتخاب کنید:", "Choose a result to write:")
             for (c in o.candidates) {
-                val meaning = c.word?.let { AppLang.t(it.farsi, it.english.ifBlank { it.farsi }) }.orEmpty()
-                val pct = (c.score * 100).toInt()
-                val sb = StringBuilder(c.text)
-                sb.append("\n").append(badge(c.source)).append(" ").append(pct).append("٪")
-                if (c.word == null) sb.append("  ").append(AppLang.t("(متن شنیده‌شده)", "(heard text)"))
-                if (meaning.isNotBlank()) sb.append("  ·  ").append(meaning)
-                // خودِ واژه (یا واژه‌های پیداشده) همیشه با «فونت پیش‌فرض اپلیکیشن» نشان داده می‌شود.
-                // قبلاً از DictFontPrefs.typeface() استفاده می‌شد که اگر تیک «استفاده از فونت پیش‌فرض گوشی»
-                // روشن بود فونت سیستم را می‌داد و نشانه‌های دبیره (مثل پهلوی کتابی روی بلوک عبری) با
-                // گلیف‌های عبری سیستم دیده می‌شد. فقط خط اول (خود واژه) فونت اپلیکیشن می‌گیرد؛
-                // درصد، منبع و معنی با فونت عادی می‌مانند.
-                val useAppFont = c.word != null || params.ownScript || SttScripts.ancient(params.scriptKey) != null
-                val label: CharSequence = if (useAppFont) {
-                    android.text.SpannableString(sb.toString()).apply {
-                        val end = c.text.length.coerceAtMost(length)
-                        if (end > 0) {
-                            val face = com.example.persianfontkeyboard.AncientGlyphs.baseTypeface(act) ?: android.graphics.Typeface.DEFAULT
-                            setSpan(AppFaceSpan(face), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                            // فونت‌های دبیره‌های باستانی ریزترند؛ کمی بزرگ‌تر خوانده شوند
-                            setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        }
-                    }
-                } else sb.toString()
-                val b = btn(label, c === o.candidates.first() && o.confident) {
-                    onPick?.invoke(Pick(c.text, c.word, c.source, params.ownScript && c.word != null))
+                val b = candidateButton(c, c === o.candidates.first() && o.confident, true) {
+                    pickCandidate(c)
                     dialog?.dismiss()
                 }
-                b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 results.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             }
             if (o.steps.isNotEmpty()) {
