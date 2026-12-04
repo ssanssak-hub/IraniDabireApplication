@@ -6,6 +6,8 @@ on:
     # افزودن/حذف دستیِ فایل موتور گفتار (sherpa-onnx*.aar) هرگز نباید بیلد را خودکار اجرا کند
     paths-ignore:
       - 'PersianFontKeyboard/app/libs/sherpa-onnx*.aar'
+      # افزودن/حذف دستیِ بستهٔ مدل صدای Piper (assets/piper_models) هم بیلد را اجرا نمی‌کند
+      - 'PersianFontKeyboard/app/src/main/assets/piper_models/**'
   workflow_dispatch:
 
 env:
@@ -165,6 +167,76 @@ jobs:
           fi
           echo "::error::دانلود ${TARGET} از Hugging Face ناموفق بود."
           exit 1
+
+      # ═══════════════════════════════════════════════════════
+      # ۱-ب) دانلود مدل صدای Piper (فارسی) برای حالت آفلاین — داخل assets برنامه می‌رود (PiperLocal.ensureBundled)
+      #    • موتور آفلاین (sherpa-onnx) در مرحلهٔ بالا آمد؛ این‌جا «مدل صدا» می‌آید تا Piper از اولین اجرا بدون اینترنت و سرور کار کند
+      #    • برای ساخت APK سبک‌تر (حدود ۶۵ مگابایت کمتر): BUNDLE_PIPER_MODEL را 'false' کنید؛ کاربر مدل را در «موتور گفتار» دانلود می‌کند
+      #    • اگر دانلود خطا بدهد، بیلد ادامه می‌یابد (continue-on-error) و کاربر مدل را داخل برنامه دانلود می‌کند
+      #    • بسته باید tokens.txt داشته باشد (اعتبارسنجی)؛ بعد از بیلد موفق از ران‌نر پاک می‌شود
+      # ═══════════════════════════════════════════════════════
+      - name: Download Piper voice model (offline, bundled in app assets)
+        id: piper_model
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          ASSET_DIR: PersianFontKeyboard/app/src/main/assets/piper_models
+          BUNDLE_PIPER_MODEL: 'true'
+          PIPER_MODEL: vits-piper-fa_IR-gyro-medium
+        run: |
+          set -uo pipefail
+          if [ "$BUNDLE_PIPER_MODEL" != "true" ]; then
+            echo "ℹ️ BUNDLE_PIPER_MODEL=false؛ مدل Piper همراه برنامه نمی‌شود (کاربر داخل برنامه دانلود می‌کند)"
+            exit 0
+          fi
+          mkdir -p "$ASSET_DIR"
+          cd "$ASSET_DIR"
+          FILE="${PIPER_MODEL}.tar.bz2"
+
+          # سالم = tar.bz2 قابل‌خواندن و دارای tokens.txt و espeak-ng-data
+          valid_model() {
+            local f="$1" list
+            [ -s "$f" ] || return 1
+            list=$(tar -tjf "$f" 2>/dev/null) || return 1
+            case "$list" in *tokens.txt*) ;; *) return 1 ;; esac
+            case "$list" in *espeak-ng-data*) return 0 ;; *) return 1 ;; esac
+          }
+
+          rm -f ./*.part
+          if valid_model "$FILE"; then
+            echo "✅ $FILE از قبل موجود و سالم است"
+          else
+            URLS=(
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${FILE}"
+              "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/download/speech-models/${FILE}"
+            )
+            OK=0
+            for url in "${URLS[@]}"; do
+              for attempt in 1 2 3; do
+                echo "📥 دانلود $FILE از $url (تلاش $attempt از 3)..."
+                rm -f "${FILE}.part"
+                if curl -fL --retry 3 --retry-delay 5 --retry-all-errors --connect-timeout 30 -o "${FILE}.part" "$url" \
+                   && valid_model "${FILE}.part"; then
+                  mv -f "${FILE}.part" "$FILE"
+                  OK=1
+                  break 2
+                fi
+                echo "⚠️ تلاش $attempt ناموفق بود یا فایل ناقص/خراب بود"
+                rm -f "${FILE}.part"
+                sleep $((attempt * 8))
+              done
+            done
+            if [ "$OK" != "1" ]; then
+              echo "::warning::دانلود مدل Piper ناموفق بود؛ برنامه بدون مدل همراه ساخته می‌شود (کاربر داخل برنامه دانلود می‌کند)."
+              exit 1
+            fi
+          fi
+          SIZE=$(du -h "$FILE" | cut -f1)
+          echo "✅ مدل صدای Piper آماده است: $FILE ($SIZE)"
+          {
+            echo "### 🗣️ مدل صدای Piper (آفلاین)"
+            echo "- مدل: \`$PIPER_MODEL\` — حجم: $SIZE (داخل APK/AAB)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -368,7 +440,8 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           rm -f PersianFontKeyboard/app/libs/sherpa-onnx-*.aar PersianFontKeyboard/app/libs/sherpa-onnx-*.aar.part
-          echo "🧹 فایل موتور گفتار (sherpa-onnx) پس از بیلد موفق حذف شد"
+          rm -f PersianFontKeyboard/app/src/main/assets/piper_models/*.tar.bz2 PersianFontKeyboard/app/src/main/assets/piper_models/*.part
+          echo "🧹 فایل موتور گفتار (sherpa-onnx) و مدل صدای Piper پس از بیلد موفق حذف شد"
 
       # ═══════════════════════════════════════════════════════
       # حذف Release های قبلی از مخزن اصلی
