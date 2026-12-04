@@ -3,6 +3,9 @@ name: Build dabire irani application
 on:
   push:
     branches: [ main, master ]
+    # افزودن/حذف دستیِ فایل موتور گفتار (sherpa-onnx*.aar) هرگز نباید بیلد را خودکار اجرا کند
+    paths-ignore:
+      - 'PersianFontKeyboard/app/libs/sherpa-onnx*.aar'
   workflow_dispatch:
 
 env:
@@ -23,6 +26,145 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      # ═══════════════════════════════════════════════════════
+      # ۱) دانلود آخرین نسخهٔ موتور گفتار (sherpa-onnx*.aar) به app/libs — پیش از همهٔ مرحله‌های دیگر
+      #    • آخرین نسخه از Hugging Face خوانده می‌شود (برای قفل‌کردن روی یک نسخه: SHERPA_VERSION را پر کنید، مثلاً 1.12.14)
+      #    • اگر فایل سالمِ همان نسخه از قبل در app/libs باشد، دوباره دانلود نمی‌شود
+      #    • اگر دانلود خطا بدهد، چند بار تلاش می‌شود؛ و هر لحظه فایل کامل و سالم داشته باشیم دیگر دانلود نمی‌شود
+      #    • بعد از بیلد موفق، همین فایل از ران‌نر پاک می‌شود (مرحلهٔ «حذف فایل موتور گفتار» پایین‌تر)
+      # ═══════════════════════════════════════════════════════
+      - name: Download sherpa-onnx AAR (speech engine)
+        id: sherpa
+        working-directory: ${{ github.workspace }}
+        env:
+          LIBS_DIR: PersianFontKeyboard/app/libs
+          HF_REPO: csukuangfj/sherpa-onnx-libs
+          HF_PATH: android/aar
+          SHERPA_VERSION: ''          # خالی = آخرین نسخه
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # اختیاری (مخزن عمومی است)؛ اگر ساخته نشده باشد خالی می‌ماند
+        run: |
+          set -uo pipefail
+          mkdir -p "$LIBS_DIR"
+          cd "$LIBS_DIR"
+
+          # فایل AAR یک زیپ است؛ سالم = قابل‌خواندن و دارای AndroidManifest.xml
+          valid_aar() {
+            local f="$1" list
+            [ -s "$f" ] || return 1
+            list=$(unzip -Z1 "$f" 2>/dev/null) || return 1
+            case "$list" in
+              *AndroidManifest.xml*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          # فقط یک نسخه نگه داشته می‌شود (چند AAR هم‌زمان در build.gradle کلاس تکراری می‌سازد)
+          finalize() {
+            local keep="$1" f size version
+            for f in sherpa-onnx-*.aar; do
+              [ -e "$f" ] || continue
+              if [ "$f" != "$keep" ]; then
+                echo "🗑️ حذف نسخهٔ دیگر: $f"
+                rm -f "$f"
+              fi
+            done
+            size=$(du -h "$keep" | cut -f1)
+            version="${keep#sherpa-onnx-}"
+            version="${version%.aar}"
+            echo "file=$keep" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "✅ موتور گفتار آماده است: $keep ($size)"
+            {
+              echo "### 🎙️ موتور گفتار (sherpa-onnx)"
+              echo "- نسخه: \`$version\` — حجم: $size"
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          AUTH=()
+          if [ -n "${HF_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer ${HF_TOKEN}"); fi
+
+          # بقایای دانلودِ نیمه‌کاره
+          rm -f ./*.aar.part
+
+          EXISTING=$(ls -1 sherpa-onnx-*.aar 2>/dev/null | sort -V | tail -n1 || true)
+
+          # ---- پیدا کردن فهرست نسخه‌ها (اول API، اگر نشد صفحهٔ HTML)
+          NAMES=""
+          JSON=$(curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 "${AUTH[@]}" \
+            "https://huggingface.co/api/models/${HF_REPO}/tree/main/${HF_PATH}?limit=1000" 2>/dev/null || true)
+          if [ -n "$JSON" ]; then
+            NAMES=$(printf '%s' "$JSON" | jq -r '.[]? | select(.type=="file") | .path' 2>/dev/null \
+              | sed 's#.*/##' | grep -E '^sherpa-onnx-[0-9]+\.[0-9]+\.[0-9]+\.aar$' | sort -V || true)
+          fi
+          if [ -z "$NAMES" ]; then
+            echo "ℹ️ فهرست از API نیامد؛ صفحهٔ HTML بررسی می‌شود..."
+            HTML=$(curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 "${AUTH[@]}" \
+              "https://huggingface.co/${HF_REPO}/tree/main/${HF_PATH}" 2>/dev/null || true)
+            NAMES=$(printf '%s' "$HTML" | grep -oE 'sherpa-onnx-[0-9]+\.[0-9]+\.[0-9]+\.aar' | sort -uV || true)
+          fi
+
+          TARGET=""
+          if [ -n "${SHERPA_VERSION:-}" ]; then
+            TARGET="sherpa-onnx-${SHERPA_VERSION}.aar"
+            if [ -n "$NAMES" ] && ! printf '%s\n' "$NAMES" | grep -qx "$TARGET"; then
+              echo "::error::نسخهٔ ${SHERPA_VERSION} در مخزن Hugging Face پیدا نشد."
+              exit 1
+            fi
+          elif [ -n "$NAMES" ]; then
+            TARGET=$(printf '%s\n' "$NAMES" | tail -n1)
+          fi
+
+          # ---- نشد بفهمیم آخرین نسخه کدام است (شبکه/سایت)
+          if [ -z "$TARGET" ]; then
+            if [ -n "$EXISTING" ] && valid_aar "$EXISTING"; then
+              echo "⚠️ نسخهٔ جدید پیدا نشد؛ از فایل موجود استفاده می‌شود: $EXISTING"
+              finalize "$EXISTING"
+              exit 0
+            fi
+            echo "::error::فهرست نسخه‌های sherpa-onnx از Hugging Face خوانده نشد و فایلی هم در ${LIBS_DIR} نیست."
+            exit 1
+          fi
+          echo "🔎 نسخهٔ هدف: $TARGET"
+
+          # ---- همین نسخه از قبل سالم موجود است: دانلود نمی‌شود
+          if [ -f "$TARGET" ] && valid_aar "$TARGET"; then
+            echo "✅ $TARGET از قبل موجود و سالم است؛ دوباره دانلود نمی‌شود"
+            finalize "$TARGET"
+            exit 0
+          fi
+
+          # ---- دانلود با چند تلاش؛ اگر فایل کامل شده باشد دوباره دانلود نمی‌شود
+          URL="https://huggingface.co/${HF_REPO}/resolve/main/${HF_PATH}/${TARGET}"
+          OK=0
+          for attempt in 1 2 3; do
+            if [ -f "$TARGET" ] && valid_aar "$TARGET"; then OK=1; break; fi
+            echo "📥 دانلود $TARGET (تلاش $attempt از 3)..."
+            rm -f "${TARGET}.part"
+            if curl -fL --retry 3 --retry-delay 5 --retry-all-errors --connect-timeout 30 "${AUTH[@]}" \
+                 -o "${TARGET}.part" "$URL" && valid_aar "${TARGET}.part"; then
+              mv -f "${TARGET}.part" "$TARGET"
+              OK=1
+              break
+            fi
+            echo "⚠️ تلاش $attempt ناموفق بود یا فایل ناقص/خراب بود"
+            rm -f "${TARGET}.part"
+            sleep $((attempt * 10))
+          done
+
+          if [ "$OK" = "1" ]; then
+            finalize "$TARGET"
+            exit 0
+          fi
+
+          # دانلود نشد؛ اگر نسخهٔ سالمِ قدیمی‌تری داریم از همان استفاده می‌شود
+          if [ -n "$EXISTING" ] && [ -f "$EXISTING" ] && valid_aar "$EXISTING"; then
+            echo "⚠️ دانلود نشد؛ از فایل موجود استفاده می‌شود: $EXISTING"
+            finalize "$EXISTING"
+            exit 0
+          fi
+          echo "::error::دانلود ${TARGET} از Hugging Face ناموفق بود."
+          exit 1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -208,6 +350,18 @@ jobs:
             exit 1
           fi
           echo "✅ فایل APK موجود است: $FILE"
+
+      # ═══════════════════════════════════════════════════════
+      # ۲) حذف فایل موتور گفتار پس از بیلد موفق
+      #    فقط از دیسک ران‌نر پاک می‌شود؛ هیچ commit/push ای انجام نمی‌شود، پس این فایل (build.yml)
+      #    دوباره خودکار اجرا نمی‌شود. اگر بیلد خطا بدهد (if: success) فایل می‌ماند تا دوباره دانلود نشود.
+      # ═══════════════════════════════════════════════════════
+      - name: Delete downloaded sherpa-onnx AAR (after successful build)
+        if: success()
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -f PersianFontKeyboard/app/libs/sherpa-onnx-*.aar PersianFontKeyboard/app/libs/sherpa-onnx-*.aar.part
+          echo "🧹 فایل موتور گفتار (sherpa-onnx) پس از بیلد موفق حذف شد"
 
       # ═══════════════════════════════════════════════════════
       # حذف Release های قبلی از مخزن اصلی
