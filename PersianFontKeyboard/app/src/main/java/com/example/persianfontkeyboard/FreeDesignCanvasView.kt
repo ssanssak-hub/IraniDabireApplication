@@ -1326,10 +1326,20 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     /** آیا متنی با افکت متحرک روی بوم هست؟ */
-    fun hasMotionText(): Boolean = activeMotionFx().isNotEmpty()
+    fun hasMotionText(): Boolean = activeMotionFx().isNotEmpty() || hasAnimatedBrushText()
+
+    /** آیا متنی با «قلم متحرک» روی بوم هست؟ (برای زنده‌ماندنِ بوم و خروجی GIF/ویدیو) */
+    private fun hasAnimatedBrushText(): Boolean = textObjects.any { o ->
+        val b = o.brush
+        b != null && o.visible && isLayerVisible(o.layerId) && o.text.isNotBlank() &&
+            BrushTextRenderer.isAnimatedPen(b.penId)
+    }
 
     fun durationMs(): Long {
-        val fxMs = activeMotionFx().maxOfOrNull { TextFxMotion.exportDurationMs(it) } ?: 0L
+        val fxMs = maxOf(
+            activeMotionFx().maxOfOrNull { TextFxMotion.exportDurationMs(it) } ?: 0L,
+            if (hasAnimatedBrushText()) 3000L else 0L
+        )
         if (strokes.isEmpty()) return maxOf(800L, fxMs)
         ensureTimeline()
         return maxOf(normTotal.coerceAtLeast(400L), fxMs)
@@ -1483,8 +1493,17 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         timelineDirty = true
     }
 
+    /** هر قلمی به کاتالوگ اضافه/تغییر/حذف شود، متن‌های با قلم خودکار دوباره رندر می‌شوند. */
+    private val brushCatalogListener: () -> Unit = { post { invalidate() } }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        FreeDesignPens.addCatalogListener(brushCatalogListener)
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        FreeDesignPens.removeCatalogListener(brushCatalogListener)
         cache?.recycle()
         cache = null
         cacheCanvas = null
@@ -1821,6 +1840,14 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 if (overlays && selectedTextId == obj.id) drawEmptyTextBox(canvas, obj)
                 continue
             }
+            // متن با قلم: حروف با قلم انتخابی رسم می‌شوند؛ تا آماده‌شدن هندسه همان متن عادی دیده می‌شود
+            var brushOver = false
+            val bs = obj.brush
+            if (bs != null) {
+                // «متن زیر قلم»: اول خودِ متن (با افکتش) کشیده می‌شود و قلم بعد از آن؛ وگرنه فقط قلم
+                if (bs.under) brushOver = true
+                else if (drawBrushText(canvas, obj, w, overlays, fxTime, fxLoop)) continue
+            }
             val size = letterSizePx * obj.scale
             val scale = uiScale()
             val ow = if (obj.outlineWidth >= 0f) obj.outlineWidth else textSettings.outlineWidth
@@ -1905,7 +1932,125 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     canvas.restore()
                 }
             }
+            if (brushOver) drawBrushText(canvas, obj, w, overlays, fxTime, fxLoop)
         }
+    }
+
+    private var brushTfBase: Typeface? = null
+    private var brushTfEffect = -1
+    private var brushTfOut: Typeface? = null
+
+    /** فونتِ متن با اثر ضخیم/کج تنظیمات؛ نمونهٔ یکسان نگه داشته می‌شود تا کش هندسه از دست نرود. */
+    private fun brushTypeface(): Typeface {
+        val base = letterTypeface
+        val eff = textSettings.effect
+        val cached = brushTfOut
+        if (cached != null && brushTfBase === base && brushTfEffect == eff) return cached
+        val out = when (eff) {
+            1 -> Typeface.create(base, Typeface.BOLD)
+            2 -> Typeface.create(base, Typeface.ITALIC)
+            3 -> Typeface.create(base, Typeface.BOLD_ITALIC)
+            else -> base
+        }
+        brushTfBase = base; brushTfEffect = eff; brushTfOut = out
+        return out
+    }
+
+    /** true = با قلم کشیده شد؛ false = هندسه هنوز آماده نیست (متن عادی کشیده شود). */
+    private fun drawBrushText(
+        canvas: Canvas, obj: FreeDesignTextObject, w: Int, overlays: Boolean,
+        fxTime: Long, fxLoop: Boolean
+    ): Boolean {
+        val spec = obj.brush ?: return false
+        val size = letterSizePx * obj.scale
+        val rtl = BrushTextGeometry.isRtl(obj.text, rtlLetters)
+        val maxW = (w * .92f).toInt().coerceAtLeast(1)
+        val base = BrushTextGeometry.get(obj.text, brushTypeface(), size, maxW, rtl, spec.mode) {
+            postInvalidate()
+            externalRedraw?.invoke()
+        } ?: return false
+        if (base.strokes.isEmpty()) return false
+        // متن منحنی: همان زاویهٔ «انحنای متن» روی هندسه اعمال می‌شود
+        val geo = base.bent(obj.curveAngle)
+        val style = obj.style ?: PenColorStyle.solid(obj.color)
+
+        // افکت‌های حرکتی متن (محو، جابه‌جایی، مقیاس، چرخش، تایپ‌رایتر) روی لایهٔ قلم هم اثر می‌گذارند
+        val fx = TextEffectCatalog.fromName(obj.fxName)
+        val motion = floatArrayOf(1f, 1f, 1f, 0f, 0f, 0f)
+        var reveal = 1f
+        if (fxTime >= 0L && TextFxMotion.isMotion(fx)) {
+            val kp = TextFxMotion.progress(fx, fxTime, fxLoop)
+            if (fx == SubtitleEffect.TYPEWRITER && kp < 1f) reveal = kp
+            TextFxMotion.transform(fx, kp, obj.id.toInt(), fxTime, size * 1.1f, size / 18f, motion)
+        }
+        val motionAlpha = motion[0].coerceIn(0f, 1f)
+        if (motionAlpha <= 0f) return true
+        val alpha = (obj.alpha * motionAlpha).toInt().coerceIn(0, 255)
+
+        canvas.save()
+        canvas.translate(obj.x + motion[3], obj.y + motion[4])
+        canvas.rotate(obj.rotation + motion[5])
+        canvas.scale(motion[1], motion[2])
+        val animated = BrushTextRenderer.isAnimatedPen(spec.penId)
+        if (animated) {
+            val clock = if (fxTime == TextFxStatic.REST) BrushTextRenderer.STATIC_CLOCK_MS else fxTime
+            BrushTextRenderer.draw(canvas, geo, spec, style, alpha, clock, obj.id.toInt(), reveal, context)
+        } else if (fxLoop && reveal >= 1f) {
+            BrushTextRenderer.drawCached(canvas, geo, spec, style, alpha, obj.id.toInt(), context)
+        } else {
+            // خروجی (تصویر/ویدیو) در مقیاس بالا یا در حال تایپ: بدون کش بیت‌مپ
+            BrushTextRenderer.draw(canvas, geo, spec, style, alpha, BrushTextRenderer.STATIC_CLOCK_MS, obj.id.toInt(), reveal, context)
+        }
+        if (overlays && selectedTextId == obj.id) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = 0x8842A5F5.toInt()
+            }
+            canvas.drawRect(geo.minX - 8f, geo.minY - 8f, geo.maxX + 8f, geo.maxY + 8f, p)
+        }
+        canvas.restore()
+        return true
+    }
+
+    /**
+     * استفادهٔ بدون‌نمایش (ویرایشگر اصلی): وقتی چیزی در این نمونه آماده شد (مثلاً هندسهٔ متن با قلم)،
+     * میزبان خبردار می‌شود تا دوباره بکشد.
+     */
+    var externalRedraw: (() -> Unit)? = null
+
+    /** آیا چیزی در این بوم زنده است (قلم متحرک یا افکت حرکتی متن)؟ برای حلقهٔ بازکشیِ میزبان. */
+    fun hasLiveText(): Boolean = hasMotionText()
+
+    /**
+     * فقط متن‌های مستقل را (بدون پس‌زمینه و ضربه‌ها) با همان موتور رسم می‌کند؛
+     * ویرایشگر اصلی با این تابع متنِ با قلم را «دقیقاً مثل طراحی آزاد» نشان می‌دهد.
+     */
+    fun drawTextObjectsOnly(canvas: Canvas) {
+        val live = liveTextFx && hasMotionText()
+        val fxTime = if (live) SystemClock.uptimeMillis() - fxStartMs else TextFxStatic.REST
+        drawAdvancedTexts(canvas, width.coerceAtLeast(1), height.coerceAtLeast(1), false, fxTime, true)
+    }
+
+    /** نسخهٔ کامل یک شیء متن (همهٔ ویژگی‌ها) را به‌صورت متن مستقل تازه اضافه می‌کند. */
+    fun addTextObjectFrom(template: FreeDesignTextObject, x: Float = width / 2f, y: Float = height / 2f): Long {
+        pushObjectHistory()
+        val id = nextObjectId()
+        val textLayer = layers.firstOrNull { it.id == 1 }?.id ?: activeLayerId
+        textObjects.add(template.copy(id = id, x = x, y = y, layerId = textLayer, link = 0))
+        selectedTextId = id
+        invalidate()
+        onStrokesChanged?.invoke()
+        return id
+    }
+
+    /** اعمال یا برداشتن قلمِ متن (با واگرد). */
+    fun setTextBrush(id: Long, spec: BrushTextSpec?, recordHistory: Boolean = true) {
+        val o = textObjects.firstOrNull { it.id == id } ?: return
+        if (recordHistory) pushObjectHistory()
+        o.brush = spec
+        invalidate()
+        onStrokesChanged?.invoke()
     }
 
     /**

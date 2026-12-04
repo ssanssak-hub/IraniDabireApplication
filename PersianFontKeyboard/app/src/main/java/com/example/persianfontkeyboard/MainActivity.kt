@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
     private val draftSaveRunnable = Runnable {
         draftPrefs.edit()
             .putString("draft_text", editText.text.toString())
+            .putString("draft_brush", BrushTextEditor.serialize(editText.text))
             .apply()
     }
 
@@ -338,6 +339,12 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
                 ?: ""
 
         editText.setText(restoredText)
+        // واژه‌های با قلم (از طراحی آزاد) دوباره روی همان نویسه‌ها می‌نشینند
+        BrushTextEditor.restore(
+            editText,
+            savedInstanceState?.getString("editor_brush") ?: draftPrefs.getString("draft_brush", "")
+        )
+        BrushTextEditor.attach(editText)
         applyTextSettings(TextSettings.load(this))
 
         val restoredSelection =
@@ -745,6 +752,14 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
 
     override fun onResume() {
         super.onResume()
+        // متنِ مستقلِ فرستاده‌شده از طراحی آزاد: همان‌طور که هست (با قلم) در ویرایشگر اصلی درج می‌شود
+        BrushTextEditor.pending?.let { payload ->
+            BrushTextEditor.pending = null
+            if (::editText.isInitialized) {
+                BrushTextEditor.insert(editText, payload)
+                Toast.makeText(this, AppLang.t("متن در ویرایشگر اصلی درج شد", "The text was inserted into the main editor"), Toast.LENGTH_SHORT).show()
+            }
+        }
         // فونت ممکن است از صفحهٔ «دانلود و به‌روزرسانی فونت» (یا اعلان) عوض یا آپدیت شده باشد
         try {
             val sel = FontManager.getSelectedFontFile(this)
@@ -1007,6 +1022,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
 
     private fun applyTextSettings(settings: TextSettings) {
         TextSettingsApplier.apply(editText, settings)
+        // بلوک‌های متنِ با قلم همین تنظیمات متن (سایه، دورخط، سبک) را می‌گیرند
+        BrushTextEditor.setSettings(settings)
         // سایز فونت مشترک با تنظیمات متن و اسلایدر صفحهٔ اصلی
         val size = settings.textSizeSp.coerceAtLeast(TextSizeManager.MIN_SP)
         currentTextSizeSp = size
@@ -1382,12 +1399,23 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
                     if (text.isBlank()) {
                         Toast.makeText(this, AppLang.t("ابتدا در ویرایشگر اصلی متنی بنویسید", "First write some text in the main editor"), Toast.LENGTH_SHORT).show()
                     } else {
-                        startActivity(
-                            Intent(this, FreeDesignActivity::class.java)
-                                .putExtra(FreeDesignActivity.EXTRA_TEXT, text.take(2000))
-                        )
+                        val brushIntent = Intent(this, FreeDesignActivity::class.java)
+                            .putExtra(FreeDesignActivity.EXTRA_TEXT, text.take(2000))
+                        // اگر واژه‌ای با قلم در ویرایشگر هست، متن مستقل با همان قلم در طراحی آزاد ساخته شود
+                        BrushTextEditor.firstBlock(editText)?.let { blk ->
+                            brushIntent.putExtra(FreeDesignActivity.EXTRA_BRUSH_JSON, BrushBlockCodec.toJson(blk).toString())
+                        }
+                        startActivity(brushIntent)
                     }
                 }
+
+                R.id.nav_brush_text ->
+                    // قلم‌های طراحی آزاد (ثابت، متحرک، سه‌بعدی) روی متن انتخاب‌شدهٔ ویرایشگر
+                    BrushTextEditor.openPenDialog(
+                        this, editText,
+                        FreeDesignMaterials.loadSettings(this).spec,
+                        FreeDesignRelief.loadSettings(this).spec
+                    )
 
                 R.id.nav_qr_text ->
                     openQr(SpeechQuick.textOf(editText))
@@ -1675,6 +1703,7 @@ R.id.nav_backup ->
         draftSaveHandler.removeCallbacks(draftSaveRunnable)
         draftPrefs.edit()
             .putString("draft_text", editText.text.toString())
+            .putString("draft_brush", BrushTextEditor.serialize(editText.text))
             .commit()
     }
 
@@ -2521,6 +2550,8 @@ R.id.nav_backup ->
             saveDraftNow()
         }
 
+        outState.putString("editor_brush", BrushTextEditor.serialize(editText.text))
+
         outState.putInt(
             "selection_start",
             editText.selectionStart.coerceAtLeast(0)
@@ -2575,6 +2606,7 @@ R.id.nav_backup ->
             draftSaveHandler.removeCallbacks(draftSaveRunnable)
             draftPrefs.edit()
                 .putString("draft_text", editText.text.toString())
+                .putString("draft_brush", BrushTextEditor.serialize(editText.text))
                 .apply()
         }
         super.onStop()

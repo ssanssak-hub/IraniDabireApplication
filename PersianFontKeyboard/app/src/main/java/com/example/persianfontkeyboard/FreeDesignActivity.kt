@@ -58,6 +58,8 @@ class FreeDesignActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_PROJECT = "free_design_project_dir"
         const val EXTRA_TEXT = "free_design_text"
+        /** JSON قلمِ متن (spec، رنگ، سبک) که از ویرایشگر اصلی همراه متن می‌آید تا متن مستقل با همان قلم ساخته شود. */
+        const val EXTRA_BRUSH_JSON = "free_design_brush_json"
         /** نشانی (Uri) تصویری که به‌عنوان پس‌زمینه باز شود؛ مثلاً از «سامانه قلم نوری». */
         const val EXTRA_IMAGE_URI = "free_design_image_uri"
         const val EXTRA_SCRIPT = "free_design_script"
@@ -334,8 +336,12 @@ class FreeDesignActivity : AppCompatActivity() {
 
         val incomingText = intent.getStringExtra(EXTRA_TEXT)
         val incomingScript = intent.getStringExtra(EXTRA_SCRIPT)
+        val incomingBrush = intent.getStringExtra(EXTRA_BRUSH_JSON)
         val applyIncoming: () -> Unit = {
-            if (!incomingText.isNullOrBlank()) applyIncomingText(incomingText, incomingScript)
+            if (!incomingText.isNullOrBlank()) {
+                if (!incomingBrush.isNullOrBlank()) applyIncomingBrushText(incomingText, incomingBrush)
+                else applyIncomingText(incomingText, incomingScript)
+            }
         }
 
         val projectPath = intent.getStringExtra(EXTRA_PROJECT)
@@ -1567,6 +1573,41 @@ class FreeDesignActivity : AppCompatActivity() {
         return counts.maxByOrNull { it.value }?.key
     }
 
+    /** متنِ با قلم از ویرایشگر اصلی: به‌صورت «متن مستقل» با همان قلم، رنگ و سبک ساخته می‌شود. */
+    private fun applyIncomingBrushText(text: String, json: String) {
+        canvas.post {
+            try {
+                // همهٔ ویژگی‌های بلوک (قلم، منحنی، افکت، رنگ‌بندی، دورخط…) همراه می‌آید
+                val tpl = BrushBlockCodec.fromJson(org.json.JSONObject(json)).let { it.copy(text = text.trim()) }
+                if (canvas.width <= 0 || canvas.height <= 0) return@post
+                canvas.addTextObjectFrom(tpl)
+                markDirty()
+                Toast.makeText(this, AppLang.t("متن با قلم در طراحی آزاد درج شد", "The pen text was inserted into Free Design"), Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** پیش‌نمایش هر قلم برای پنجرهٔ «اعمال قلم روی متن» (همان تصویرهای نوار قلم). */
+    private fun brushPenPreview(pen: DesignPen): Bitmap = when {
+        FreeDesignPens3DStatic.has(pen.id) -> renderStatic3DPreview(pen)
+        pen.id.startsWith("anim_3d_") -> render3DPreview(pen, SystemClock.uptimeMillis())
+        pen.id.startsWith("anim_") -> renderAnimatedPreview(pen, SystemClock.uptimeMillis())
+        else -> penPreview(pen)
+    }
+
+    /** متن مستقل را همان‌طور که هست (با قلم، رنگ و سبکش) به ویرایشگر اصلیِ صفحهٔ اصلی می‌فرستد. */
+    private fun sendTextToMainEditor(obj: FreeDesignTextObject) {
+        if (obj.text.isBlank()) {
+            Toast.makeText(this, AppLang.t("این متن خالی است", "This text is empty"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        BrushTextEditor.pending = BrushTextEditor.Payload(obj.copy(text = obj.text.trim().take(2000)))
+        startActivity(
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        )
+    }
+
     private fun applyIncomingText(text: String, scriptName: String?) {
         stopPlay()
         closeKeyboardPanel()
@@ -2220,10 +2261,31 @@ class FreeDesignActivity : AppCompatActivity() {
 
     /** لمس دوبارهٔ متنِ انتخاب‌شده: منوی ویرایش / کپی / حذف. */
     private fun showTextActions(obj: FreeDesignTextObject) {
-        val items = arrayOf(AppLang.t("ویرایش متن", "Edit text"), AppLang.t("کپی متن", "Copy text"), AppLang.t("حذف متن", "Delete text"))
+        val items = arrayOf(
+            AppLang.t("ویرایش متن", "Edit text"),
+            AppLang.t("کپی متن", "Copy text"),
+            AppLang.t("حذف متن", "Delete text"),
+            AppLang.t("اعمال قلم روی متن", "Apply a pen to the text"),
+            AppLang.t("ارسال به ویرایشگر اصلی", "Send to the main editor")
+        )
         AlertDialog.Builder(this).setTitle(AppLang.t("متن مستقل", "Standalone text")).setItems(items) { _, w ->
             when (w) {
                 0 -> showEditTextDialog(obj)
+                3 -> {
+                    canvas.setSelectedText(obj.id)
+                    var first = true
+                    BrushTextPenDialog.show(
+                        this, obj.brush, { pen -> brushPenPreview(pen) },
+                        if (canvas.materialEnabled) canvas.materialSpec else null,
+                        if (canvas.reliefEnabled) canvas.reliefSpec else null
+                    ) { spec ->
+                        // هر تغییر همان لحظه اعمال می‌شود؛ فقط اولین تغییر نقطهٔ واگرد می‌سازد
+                        canvas.setTextBrush(obj.id, spec, recordHistory = first)
+                        first = false
+                        markDirty()
+                    }
+                }
+                4 -> sendTextToMainEditor(obj)
                 1 -> {
                     canvas.setSelectedText(obj.id)
                     if (canvas.duplicateSelectedText() != null) {

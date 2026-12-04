@@ -194,6 +194,7 @@ object FreeDesignProject {
             obj.style?.let { st ->
                 put("sk", st.kind.ordinal); put("spal", st.palette); put("sph", st.phase.toDouble())
             }
+            obj.brush?.let { b -> put("brush", b.toJson()) }
         })
         root.put("letterFx", canvas.letterFx.name)
         root.put("textObjects", texts)
@@ -220,6 +221,7 @@ object FreeDesignProject {
         val arr = JSONArray()
         val usedMaterials = HashSet<String>()
         for (sh in shapesCopy) sh.material?.let { usedMaterials.add(it.id) }
+        for (t in textsCopy) t.brush?.material?.let { usedMaterials.add(it.id) }
         for (s in strokesSnapshot) {
             val o = JSONObject()
             s.material?.let { o.put("mat", it.toJson()); usedMaterials.add(it.id) }
@@ -470,7 +472,8 @@ object FreeDesignProject {
                     style = if (o.has("sk")) PenColorStyle(
                         kindOf(o.optInt("sk", 0)), o.optInt("color", Color.BLACK),
                         o.optString("spal", ""), o.optDouble("sph", 0.0).toFloat()
-                    ) else null
+                    ) else null,
+                    brush = BrushTextSpec.fromJson(o.optJSONObject("brush"))
                 ))
             }
         }

@@ -81,6 +81,10 @@
             android:icon="@android:drawable/ic_menu_set_as"
             android:title="@string/script_converter_btn_converter_to_free_design" />
 
+        <item android:id="@+id/nav_brush_text"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:title="@string/menu_brush_text" />
+
         <item android:id="@+id/nav_handwriting_word"
             android:icon="@android:drawable/ic_menu_edit"
             android:title="@string/menu_handwriting_word" />
