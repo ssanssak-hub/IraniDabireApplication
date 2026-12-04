@@ -9,12 +9,30 @@ import org.junit.Test
 class NeuralTtsTest {
 
     @Test
-    fun secGec_matchesReferenceAndIsStableWithinFiveMinutes() {
-        // مقدار مرجع با پیاده‌سازی پایتونِ همان الگوریتم edge-tts محاسبه شده است
-        val ref = "42301B335578FEFDAE2637DED1ABD614505D432559EC08032B82048483726AFF"
-        assertEquals(ref, NeuralTts.edgeSecGec(1_700_000_000L))
-        assertEquals(ref, NeuralTts.edgeSecGec(1_700_000_010L))
-        assertFalse(ref == NeuralTts.edgeSecGec(1_700_000_400L))
+    fun secGec_v2_matchesTokenCapturedFromRealEdge() {
+        // توکن واقعی ثبت‌شده از مرورگر Edge 155 (rany2/edge-tts#492) برای بازهٔ ۵دقیقه‌ای که با ۱۷۹۱۸۸۸۰۰۰ شروع می‌شود
+        val real = "492D7694A183A45E-56E821F95D4579C5B7C7E33DC7303FF379EC36D510213555BBBB9EB17EF15876"
+        assertEquals(real, NeuralTts.edgeSecGec(1_791_888_000L))
+        // داخل همان بازهٔ ۵دقیقه‌ای توکن ثابت است و در بازهٔ بعد عوض می‌شود
+        assertEquals(real, NeuralTts.edgeSecGec(1_791_888_299L))
+        assertEquals(
+            "6D26B5F5B70269AD-280E82E1BBE24E4E8866E3502EB6277B9436F61ABDC1C224518A038BBD7BBDAD",
+            NeuralTts.edgeSecGec(1_791_888_300L)
+        )
+    }
+
+    @Test
+    fun secGec_v2_matchesReferenceImplementationOnOtherTimestamps() {
+        // مقادیر مرجع با پورت JS از drm.py (edge-tts 7.3.1) محاسبه شده‌اند
+        assertEquals(
+            "2CD23A2CA0B2595A-F3C846C370E05F9CC83ACC5F995C5F5D87A4D0F14CE8936A0F902E64099E38A2",
+            NeuralTts.edgeSecGec(1_700_000_000L)
+        )
+        assertEquals(
+            "6520191FED5F7A66-36BF6FECA68DDC10B0395D59BDE082C649CA5136C608D320AF9D7D1FAB073A9C",
+            NeuralTts.edgeSecGec(1_796_000_000L)
+        )
+        assertTrue(Regex("^[0-9A-F]{16}-[0-9A-F]{64}$").matches(NeuralTts.edgeSecGec(1_800_000_123L)))
     }
 
     @Test

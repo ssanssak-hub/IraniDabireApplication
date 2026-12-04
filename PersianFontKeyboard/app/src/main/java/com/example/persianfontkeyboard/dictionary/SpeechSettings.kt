@@ -38,7 +38,7 @@ object SpeechSettings {
     val BACKEND_TITLES = listOf(
         AppLang.t("موتور گفتار گوشی (پیش‌فرض)", "Phone speech engine (default)"),
         AppLang.t("Microsoft Edge TTS (رایگان، صدای عصبی فارسی؛ نیازمند اینترنت)", "Microsoft Edge TTS (free, Persian neural voices; needs internet)"),
-        AppLang.t("Piper (سرور محلی؛ مثلاً صدای فارسی Nava)", "Piper (local server; e.g. a Persian voice such as Nava)"),
+        AppLang.t("Piper (آفلاین روی گوشی و/یا سرور؛ صدای فارسی)", "Piper (offline on the phone and/or server; Persian voice)"),
         AppLang.t("XTTS + ParsVoice (سرور XTTS)", "XTTS + ParsVoice (XTTS server)")
     )
 
@@ -55,6 +55,18 @@ object SpeechSettings {
     fun edgeVoice(c: Context): String = p(c).getString("edge_voice", "fa-IR-DilaraNeural") ?: "fa-IR-DilaraNeural"
     fun setEdgeVoice(c: Context, v: String) = p(c).edit().putString("edge_voice", v).apply()
 
+    /** حالت Piper: خودکار (اول فایل آفلاین روی گوشی، اگر نشد سرور)، فقط آفلاین، یا فقط آنلاین (سرور). */
+    const val PIPER_AUTO = 0
+    const val PIPER_OFFLINE = 1
+    const val PIPER_ONLINE = 2
+    val PIPER_MODE_TITLES = listOf(
+        AppLang.t("خودکار (اول آفلاین، بعد سرور)", "Automatic (offline first, then server)"),
+        AppLang.t("فقط آفلاین (فایل مدل روی گوشی)", "Offline only (model file on the phone)"),
+        AppLang.t("فقط آنلاین (سرور Piper)", "Online only (Piper server)")
+    )
+    fun piperMode(c: Context): Int = p(c).getInt("piper_mode", PIPER_AUTO).coerceIn(PIPER_AUTO, PIPER_ONLINE)
+    fun setPiperMode(c: Context, v: Int) = p(c).edit().putInt("piper_mode", v).apply()
+
     fun piperUrl(c: Context): String = p(c).getString("piper_url", "http://127.0.0.1:5000") ?: ""
     fun setPiperUrl(c: Context, v: String) = p(c).edit().putString("piper_url", v.trim()).apply()
     fun piperVoice(c: Context): String = p(c).getString("piper_voice", "") ?: ""
@@ -65,11 +77,15 @@ object SpeechSettings {
     fun xttsSpeaker(c: Context): String = p(c).getString("xtts_speaker", "") ?: ""
     fun setXttsSpeaker(c: Context, v: String) = p(c).edit().putString("xtts_speaker", v.trim()).apply()
 
+    /** زبان درخواست XTTS (پیش‌فرض fa؛ اگر سرورتان fa را نمی‌پذیرد مثلاً ar بنویسید). خالی = زبان خودکار برنامهٔ خواندن. */
+    fun xttsLang(c: Context): String = p(c).getString("xtts_lang", "") ?: ""
+    fun setXttsLang(c: Context, v: String) = p(c).edit().putString("xtts_lang", v.trim()).apply()
+
     /** شناسهٔ موتور و صدای فعلی برای کلید کش صدا (تا با عوض‌شدن موتور، صدای قدیمی پخش نشود). */
     fun neuralId(c: Context, plan: Plan): String = when (backend(c)) {
         BACKEND_EDGE -> "edge:" + NeuralTts.edgeVoiceFor(edgeVoice(c), plan)
-        BACKEND_PIPER -> "piper:" + piperUrl(c) + "|" + piperVoice(c)
-        BACKEND_XTTS -> "xtts:" + xttsUrl(c) + "|" + xttsSpeaker(c)
+        BACKEND_PIPER -> "piper:" + piperMode(c) + "|" + PiperLocal.cacheId(c) + "|" + piperUrl(c) + "|" + piperVoice(c)
+        BACKEND_XTTS -> "xtts:" + xttsUrl(c) + "|" + xttsSpeaker(c) + "|" + xttsLang(c)
         else -> "sys"
     }
 

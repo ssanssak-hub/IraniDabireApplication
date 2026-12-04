@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.AdapterView
 import android.widget.CheckBox
 import android.widget.EditText
@@ -40,6 +41,13 @@ class SpeechEngineActivity : BaseDictActivity() {
     private lateinit var edgeBox: LinearLayout
     private lateinit var piperBox: LinearLayout
     private lateinit var xttsBox: LinearLayout
+    private lateinit var piperModeSpinner: Spinner
+    private lateinit var piperOfflineBox: LinearLayout
+    private lateinit var piperServerBox: LinearLayout
+    private lateinit var piperStatus: TextView
+    private lateinit var piperDownloadBtn: android.widget.Button
+    @Volatile private var piperDownloading = false
+    @Volatile private var piperCancel = false
     private lateinit var status: TextView
     private lateinit var prepared: TextView
     private lateinit var testBox: EditText
@@ -50,6 +58,25 @@ class SpeechEngineActivity : BaseDictActivity() {
     private val audio by lazy { AudioHelper(this) }
 
     override fun screenTitle(): String = AppLang.t("موتور گفتار", "Speech engine")
+
+    /** انتخاب دستی بستهٔ مدل Piper (tar.bz2 / tar.gz / zip) از حافظه. */
+    private val pickPiperModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        piperStatus.text = AppLang.t("در حال نصب مدل…", "Installing the model…")
+        Thread {
+            val err: String? = try {
+                val stream = contentResolver.openInputStream(uri)
+                if (stream == null) AppLang.t("فایل باز نشد.", "Couldn't open the file.")
+                else stream.use { PiperLocal.importArchive(this, it) }
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            runOnUiThread {
+                refreshPiperStatus()
+                toast(err ?: AppLang.t("مدل Piper نصب شد.", "The Piper model is installed."))
+            }
+        }.start()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -379,38 +406,113 @@ class SpeechEngineActivity : BaseDictActivity() {
             NeuralTts.EDGE_VOICES.getOrNull(pos)?.let { SpeechSettings.setEdgeVoice(this, it.first) }
         }
 
-        // Piper
+        // Piper (آفلاین روی گوشی و/یا سرور)
         piperBox = box()
-        piperBox.addView(label(AppLang.t("نشانی سرور Piper", "Piper server address"), 11.5f, secondary = true), lp(8))
-        piperBox.addView(urlInput("http://127.0.0.1:5000", SpeechSettings.piperUrl(this)).also { e ->
-            watch(e) { SpeechSettings.setPiperUrl(this, it) }
-        }, lp(3))
-        piperBox.addView(label(AppLang.t("نام صدا (اختیاری)", "Voice name (optional)"), 11.5f, secondary = true), lp(8))
-        piperBox.addView(input(AppLang.t("نام صدای فارسی روی سرور، مثلاً Nava", "Persian voice name on the server, e.g. Nava")).also { e ->
-            e.setText(SpeechSettings.piperVoice(this))
-            watch(e) { SpeechSettings.setPiperVoice(this, it) }
-        }, lp(3))
-        piperBox.addView(
+        piperModeSpinner = spinner(SpeechSettings.PIPER_MODE_TITLES)
+        piperBox.addView(label(AppLang.t("حالت Piper", "Piper mode"), 11.5f, secondary = true), lp(8))
+        piperBox.addView(piperModeSpinner, lp(3))
+
+        // — بخش آفلاین
+        piperOfflineBox = box()
+        piperOfflineBox.addView(label(AppLang.t("Piper آفلاین (روی خود گوشی؛ بدون اینترنت و بدون سرور)", "Offline Piper (on the phone itself; no internet, no server)"), 11.5f, secondary = true), lp(10))
+        piperStatus = label("", 11f)
+        piperOfflineBox.addView(piperStatus, lp(3))
+        val voiceSpinner = spinner(PiperLocal.VOICES.map { "${it.title} · ≈${it.sizeMb} MB" })
+        piperOfflineBox.addView(voiceSpinner, lp(4))
+        piperDownloadBtn = button(AppLang.t("⬇ دانلود مدل صدا", "⬇ Download voice model")) {
+            toggleVoiceDownload(PiperLocal.VOICES[voiceSpinner.selectedItemPosition.coerceIn(0, PiperLocal.VOICES.size - 1)])
+        }
+        piperOfflineBox.addView(piperDownloadBtn, lp(4))
+        piperOfflineBox.addView(
+            button(AppLang.t("📂 انتخاب فایل مدل (tar.bz2 / zip)", "📂 Choose model file (tar.bz2 / zip)"), filled = false) {
+                pickPiperModel.launch(arrayOf("*/*"))
+            },
+            lp(4)
+        )
+        piperOfflineBox.addView(
+            button(AppLang.t("🗑 حذف مدل آفلاین", "🗑 Delete offline model"), filled = false) {
+                PiperLocal.delete(this)
+                refreshPiperStatus()
+                toast(AppLang.t("مدل آفلاین حذف شد.", "The offline model was deleted."))
+            },
+            lp(4)
+        )
+        piperOfflineBox.addView(
             note(
                 AppLang.t(
-                    "Piper روی خود گوشی اجرا نمی‌شود؛ سرور آن را (مثلاً python -m piper.http_server) روی رایانه‌تان یا در Termux اجرا کنید و نشانی را اینجا بنویسید. اگر سرورتان فقط GET دارد، نشانی را با {text} بنویسید: http://192.168.1.10:5000/?text={text}. نشانی http فقط برای شبکهٔ خودتان مناسب است. اگر می‌خواهید Piper را بدون سرور و به‌صورت موتور گفتار گوشی داشته باشید، یک برنامهٔ موتور گفتار مبتنی بر Piper نصب کنید تا در فهرست «موتور گفتار گوشی» پایین بیاید.",
-                    "Piper doesn't run inside this app; run its server (e.g. python -m piper.http_server) on your computer or in Termux and enter the address here. If your server only supports GET, put {text} in the address: http://192.168.1.10:5000/?text={text}. http addresses are only suitable for your own network. To use Piper without a server, install a Piper-based speech-engine app and it will appear in the “Phone speech engine” list below."
+                    "موتور آفلاین (sherpa-onnx) هنگام ساخت برنامه همراه آن می‌شود. مدل صدا هم یا همراه برنامه است، یا همین‌جا دانلود می‌شود (بستهٔ vits-piper-fa_IR-… حدود ۶۰ مگابایت)، یا خودتان فایل بسته را انتخاب می‌کنید. بعد از نصب، صدا کاملاً بدون اینترنت ساخته می‌شود.",
+                    "The offline engine (sherpa-onnx) is bundled at build time. The voice model is either bundled too, downloaded right here (the vits-piper-fa_IR-… package is about 60 MB), or you pick the package file yourself. Once installed, audio is created fully offline."
                 )
             ),
             lp(3)
         )
+        piperBox.addView(piperOfflineBox, lp(0))
+
+        // — بخش سرور (آنلاین)
+        piperServerBox = box()
+        piperServerBox.addView(label(AppLang.t("نشانی سرور Piper (حالت آنلاین)", "Piper server address (online mode)"), 11.5f, secondary = true), lp(12))
+        val piperUrlEdit = urlInput("http://192.168.1.10:5000", SpeechSettings.piperUrl(this)).also { e ->
+            watch(e) { SpeechSettings.setPiperUrl(this, it) }
+        }
+        piperServerBox.addView(piperUrlEdit, lp(3))
+        piperServerBox.addView(label(AppLang.t("نام صدا (اختیاری)", "Voice name (optional)"), 11.5f, secondary = true), lp(8))
+        piperServerBox.addView(input(AppLang.t("نام صدای فارسی روی سرور، مثلاً Nava", "Persian voice name on the server, e.g. Nava")).also { e ->
+            e.setText(SpeechSettings.piperVoice(this))
+            watch(e) { SpeechSettings.setPiperVoice(this, it) }
+        }, lp(3))
+        piperServerBox.addView(
+            button(AppLang.t("🔌 آزمایش اتصال به سرور", "🔌 Test the server connection"), filled = false) {
+                pingServer(piperUrlEdit.text.toString())
+            },
+            lp(4)
+        )
+        piperServerBox.addView(
+            note(
+                AppLang.t(
+                    "برای حالت آنلاین، سرور Piper را (مثلاً python -m piper.http_server) روی رایانه‌تان یا در Termux اجرا کنید و نشانی را بنویسید. ۱۲۷٫۰٫۰٫۱ یعنی خود گوشی؛ برای رایانه، IP رایانه را بنویسید (هر دو در یک وای‌فای). اگر سرورتان فقط GET دارد، نشانی را با {text} بنویسید: http://192.168.1.10:5000/?text={text}. نشانی http فقط برای شبکهٔ خودتان مناسب است.",
+                    "For online mode, run a Piper server (e.g. python -m piper.http_server) on your computer or in Termux and enter its address. 127.0.0.1 means this phone itself; for a computer use its IP (same Wi-Fi). If your server only supports GET, put {text} in the address: http://192.168.1.10:5000/?text={text}. http addresses are only suitable for your own network."
+                )
+            ),
+            lp(3)
+        )
+        piperBox.addView(piperServerBox, lp(0))
+
+        piperModeSpinner.setSelection(SpeechSettings.piperMode(this), false)
+        piperModeSpinner.onItemSelectedListener = listener { pos ->
+            SpeechSettings.setPiperMode(this, pos)
+            updatePiperVisibility()
+        }
+        updatePiperVisibility()
+        refreshPiperStatus()
+        // اگر مدل همراه برنامه است، یک‌بار در پس‌زمینه باز می‌شود
+        Thread {
+            PiperLocal.ensureBundled(this)
+            runOnUiThread { if (!isFinishing && !isDestroyed) refreshPiperStatus() }
+        }.start()
 
         // XTTS (+ ParsVoice)
         xttsBox = box()
         xttsBox.addView(label(AppLang.t("نشانی سرور XTTS", "XTTS server address"), 11.5f, secondary = true), lp(8))
-        xttsBox.addView(urlInput("http://127.0.0.1:8020", SpeechSettings.xttsUrl(this)).also { e ->
+        val xttsUrlEdit = urlInput("http://192.168.1.10:8020", SpeechSettings.xttsUrl(this)).also { e ->
             watch(e) { SpeechSettings.setXttsUrl(this, it) }
-        }, lp(3))
+        }
+        xttsBox.addView(xttsUrlEdit, lp(3))
         xttsBox.addView(label(AppLang.t("صدای مرجع (اختیاری)", "Reference voice (optional)"), 11.5f, secondary = true), lp(8))
-        xttsBox.addView(input(AppLang.t("نام صدای مرجع روی سرور (speaker_wav)", "Reference voice name on the server (speaker_wav)")).also { e ->
+        xttsBox.addView(input(AppLang.t("نام صدای مرجع روی سرور (speaker_wav)؛ خالی = نخستین صدای سرور", "Reference voice name on the server (speaker_wav); empty = the server's first voice")).also { e ->
             e.setText(SpeechSettings.xttsSpeaker(this))
             watch(e) { SpeechSettings.setXttsSpeaker(this, it) }
         }, lp(3))
+        xttsBox.addView(label(AppLang.t("زبان درخواست (اختیاری)", "Request language (optional)"), 11.5f, secondary = true), lp(8))
+        xttsBox.addView(input(AppLang.t("خالی = fa؛ اگر سرور fa را نمی‌پذیرد مثلاً ar", "Empty = fa; if the server rejects fa, try e.g. ar")).also { e ->
+            e.setText(SpeechSettings.xttsLang(this))
+            watch(e) { SpeechSettings.setXttsLang(this, it) }
+        }, lp(3))
+        xttsBox.addView(
+            button(AppLang.t("🔌 آزمایش اتصال به سرور", "🔌 Test the server connection"), filled = false) {
+                pingServer(xttsUrlEdit.text.toString())
+            },
+            lp(4)
+        )
         xttsBox.addView(
             note(
                 AppLang.t(
@@ -438,6 +540,63 @@ class SpeechEngineActivity : BaseDictActivity() {
         edgeBox.visibility = if (b == SpeechSettings.BACKEND_EDGE) View.VISIBLE else View.GONE
         piperBox.visibility = if (b == SpeechSettings.BACKEND_PIPER) View.VISIBLE else View.GONE
         xttsBox.visibility = if (b == SpeechSettings.BACKEND_XTTS) View.VISIBLE else View.GONE
+    }
+
+    /** بخش آفلاین در حالت «خودکار» و «فقط آفلاین»، بخش سرور در «خودکار» و «فقط آنلاین» دیده می‌شود. */
+    private fun updatePiperVisibility() {
+        if (!::piperOfflineBox.isInitialized) return
+        val m = SpeechSettings.piperMode(this)
+        piperOfflineBox.visibility = if (m != SpeechSettings.PIPER_ONLINE) View.VISIBLE else View.GONE
+        piperServerBox.visibility = if (m != SpeechSettings.PIPER_OFFLINE) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshPiperStatus() {
+        if (!::piperStatus.isInitialized || piperDownloading) return
+        piperStatus.text = PiperLocal.statusText(this)
+    }
+
+    /** دانلود مدل صدای Piper؛ با دومین لمس لغو می‌شود (بخش دانلودشده برای ادامه می‌ماند). */
+    private fun toggleVoiceDownload(v: PiperLocal.Voice) {
+        if (piperDownloading) {
+            piperCancel = true
+            return
+        }
+        piperDownloading = true
+        piperCancel = false
+        piperDownloadBtn.text = AppLang.t("✖ لغو دانلود", "✖ Cancel download")
+        piperStatus.text = AppLang.t("در حال آماده‌سازی دانلود…", "Preparing the download…")
+        Thread {
+            val err = PiperLocal.download(
+                this, v,
+                { done, total ->
+                    runOnUiThread {
+                        if (piperDownloading && ::piperStatus.isInitialized) {
+                            val mb = done / 1_048_576
+                            piperStatus.text = if (total > 0)
+                                AppLang.t("در حال دانلود: ${done * 100 / total}٪ ($mb مگابایت)", "Downloading: ${done * 100 / total}% ($mb MB)")
+                            else AppLang.t("در حال دانلود: $mb مگابایت", "Downloading: $mb MB")
+                        }
+                    }
+                },
+                { piperCancel }
+            )
+            runOnUiThread {
+                piperDownloading = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                piperDownloadBtn.text = AppLang.t("⬇ دانلود مدل صدا", "⬇ Download voice model")
+                refreshPiperStatus()
+                toast(err ?: AppLang.t("مدل Piper نصب شد؛ حالا آفلاین کار می‌کند.", "The Piper model is installed; it now works offline."))
+            }
+        }.start()
+    }
+
+    /** آزمایش دسترسی به سرور Piper/XTTS؛ نتیجه به‌صورت پیام نمایش داده می‌شود. */
+    private fun pingServer(url: String) {
+        toast(AppLang.t("در حال آزمایش اتصال…", "Testing the connection…"))
+        Thread {
+            val msg = NeuralTts.ping(url)
+            runOnUiThread { if (!isFinishing && !isDestroyed) toast(msg) }
+        }.start()
     }
 
     private fun updateFxLabel() {
@@ -588,6 +747,7 @@ class SpeechEngineActivity : BaseDictActivity() {
     }
 
     override fun onDestroy() {
+        piperCancel = true
         try { tts?.shutdown() } catch (_: Exception) { }
         tts = null
         audio.release()

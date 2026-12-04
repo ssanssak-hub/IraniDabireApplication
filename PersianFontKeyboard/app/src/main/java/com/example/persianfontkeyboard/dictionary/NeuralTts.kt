@@ -40,10 +40,11 @@ object NeuralTts {
 
     // ───────────────────────────── Edge TTS ─────────────────────────────
     private const val EDGE_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
-    // shortcut: نسخهٔ Chromium ثابت است؛ اگر مایکروسافت آن را عوض کند و همهٔ درخواست‌ها 403 شود، باید با نسخهٔ edge-tts به‌روز شود
+    // نسخهٔ Chromium فقط اعلام می‌شود و سرور مقدار آن را نمی‌سنجد؛ مهم پیشوندِ «2-» است که قالب توکن را مشخص می‌کند
+    // (با «1-» یا بدون پیشوند، 403 می‌دهد). اگر باز هم همه‌چیز 403 شد، احتمالاً الگوریتم توکن دوباره عوض شده: EdgeGec را با edge-tts به‌روز کنید.
     private const val EDGE_VERSION = "143.0.3650.75"
+    private const val EDGE_GEC_PREFIX = "2-"
     private const val EDGE_WSS = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
-    private const val WIN_EPOCH = 11_644_473_600L
     private const val EDGE_CHUNK_CHARS = 1500   // پیام SSML بیش از ~۴ کیلوبایت رد می‌شود؛ متن بلند تکه‌تکه فرستاده می‌شود
 
     /** (نام صدا، عنوان) صداهای فارسی Edge. */
@@ -74,14 +75,11 @@ object NeuralTts {
             else -> "en-US-AriaNeural"
         }
 
-    /** توکن Sec-MS-GEC: SHA-256 زمان (به واحد ۱۰۰ نانوثانیه از ۱۶۰۱، گرد‌شده به ۵ دقیقه) + توکن مؤثق، با حروف بزرگ. */
-    fun edgeSecGec(unixSeconds: Long): String {
-        var ticks = unixSeconds + WIN_EPOCH
-        ticks -= ticks % 300
-        val text = (ticks * 10_000_000L).toString() + EDGE_TOKEN
-        return MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02X".format(it) }
-    }
+    /**
+     * توکن Sec-MS-GEC نسخهٔ ۲ (از اکتبر ۲۰۲۶ اجباری است؛ نسخهٔ ۱ با HTTP 403 رد می‌شود).
+     * فرم: «‹۱۶ هگز›-‹۶۴ هگز›» با حروف بزرگ؛ جزئیات در [EdgeGec].
+     */
+    fun edgeSecGec(unixSeconds: Long): String = EdgeGec.token(EDGE_TOKEN, unixSeconds)
 
     private fun xmlEscape(s: String): String = s
         .replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
@@ -137,7 +135,7 @@ object NeuralTts {
         }
         val major = EDGE_VERSION.substringBefore('.')
         val gec = edgeSecGec(System.currentTimeMillis() / 1000 + edgeSkewSec)
-        val url = "$EDGE_WSS?TrustedClientToken=$EDGE_TOKEN&Sec-MS-GEC=$gec&Sec-MS-GEC-Version=1-$EDGE_VERSION" +
+        val url = "$EDGE_WSS?TrustedClientToken=$EDGE_TOKEN&Sec-MS-GEC=$gec&Sec-MS-GEC-Version=$EDGE_GEC_PREFIX$EDGE_VERSION" +
             "&ConnectionId=${UUID.randomUUID().toString().replace("-", "")}"
         val muid = UUID.randomUUID().toString().replace("-", "").uppercase(Locale.ROOT)
         val req = Request.Builder().url(url)
@@ -192,7 +190,16 @@ object NeuralTts {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val forbidden = response?.code == 403
                 val date = try { response?.headers?.getDate("Date") } catch (_: Exception) { null }
-                finish(EdgeOutcome(false, if (forbidden) "HTTP 403" else (t.message ?: t.javaClass.simpleName), date, forbidden))
+                finish(
+                    EdgeOutcome(
+                        false,
+                        if (forbidden) AppLang.t(
+                            "Edge TTS خطای HTTP 403 داد (مایکروسافت قانون توکن را عوض کرده یا ساعت گوشی بسیار غلط است). برنامه را به‌روز کنید؛ تا آن موقع با موتور گوشی خوانده می‌شود.",
+                            "Edge TTS returned HTTP 403 (Microsoft changed its token rule, or the phone clock is badly wrong). Update the app; meanwhile the phone engine reads instead."
+                        ) else (t.message ?: t.javaClass.simpleName),
+                        date, forbidden
+                    )
+                )
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -264,17 +271,133 @@ object NeuralTts {
         return Request.Builder().url(u).post(sb.toString().toRequestBody("application/json".toMediaType())).build()
     }
 
-    private fun httpAudio(req: Request, out: File): String? {
+    private class AudioResult(val error: String?, val code: Int)
+
+    /** اگر نشانی به خود گوشی اشاره کند (127.0.0.1 / localhost)، راهنمای رایج را می‌دهد. */
+    private fun hostHint(url: String): String =
+        if (Regex("^https?://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:|/|$)", RegexOption.IGNORE_CASE).containsMatchIn(url.trim()))
+            AppLang.t(
+                " (۱۲۷٫۰٫۰٫۱ یعنی خود گوشی. اگر سرور روی رایانه است، نشانی IP رایانه را بنویسید، مثلاً http://192.168.1.10:5000، و گوشی و رایانه به یک وای‌فای وصل باشند؛ اگر در Termux اجرا می‌شود، خود سرور باید روشن باشد.)",
+                " (127.0.0.1 means this phone itself. If the server runs on a computer, enter the computer's IP address, e.g. http://192.168.1.10:5000, with both on the same Wi-Fi; if it runs in Termux, the server itself must be running.)"
+            )
+        else ""
+
+    private fun httpAudio(req: Request, out: File): AudioResult {
         try {
             httpSlow.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) return AppLang.t("سرور گفتار خطا داد (HTTP ${r.code}).", "The speech server returned an error (HTTP ${r.code}).")
-                val body = r.body ?: return AppLang.t("سرور گفتار پاسخ خالی داد.", "The speech server sent an empty reply.")
+                if (!r.isSuccessful) {
+                    val snippet = try { r.body?.string().orEmpty().replace(Regex("\\s+"), " ").trim().take(160) } catch (_: Exception) { "" }
+                    val msg = AppLang.t("سرور گفتار خطا داد (HTTP ${r.code}).", "The speech server returned an error (HTTP ${r.code}).") +
+                        (if (snippet.isNotEmpty()) " — $snippet" else "")
+                    return AudioResult(msg, r.code)
+                }
+                val body = r.body ?: return AudioResult(AppLang.t("سرور گفتار پاسخ خالی داد.", "The speech server sent an empty reply."), r.code)
                 FileOutputStream(out).use { body.byteStream().copyTo(it) }
             }
         } catch (e: Exception) {
-            return AppLang.t("اتصال به سرور گفتار نشد: ", "Couldn't reach the speech server: ") + (e.message ?: e.javaClass.simpleName)
+            return AudioResult(
+                AppLang.t("اتصال به سرور گفتار نشد: ", "Couldn't reach the speech server: ") +
+                    (e.message ?: e.javaClass.simpleName) + hostHint(req.url.toString()),
+                -1
+            )
         }
-        return if (out.length() > 44) null else AppLang.t("سرور گفتار صدایی نفرستاد.", "The speech server sent no audio.")
+        return if (out.length() > 44) AudioResult(null, 200)
+        else AudioResult(AppLang.t("سرور گفتار صدایی نفرستاد.", "The speech server sent no audio."), 200)
+    }
+
+    private fun piperServer(ctx: Context, plan: SpeechSettings.Plan, rate: Float, raw: File): String? {
+        val url = SpeechSettings.piperUrl(ctx)
+        if (badUrl(url)) return AppLang.t("نشانی سرور Piper درست نیست.", "The Piper server address isn't valid.")
+        return httpAudio(piperRequest(url, plan.text, SpeechSettings.piperVoice(ctx), rate), raw).error
+    }
+
+    /** نام نخستین صدای مرجع روی سرور XTTS (xtts-api-server: /speakers_list یا /speakers)؛ null = پیدا نشد. */
+    private fun xttsFirstSpeaker(url: String): String? {
+        val base = Regex("^(https?://[^/]+)").find(url.trim())?.groupValues?.get(1) ?: return null
+        for (path in listOf("/speakers_list", "/speakers")) {
+            try {
+                http.newCall(Request.Builder().url(base + path).get().build()).execute().use { r ->
+                    if (!r.isSuccessful) return@use
+                    val arr = org.json.JSONArray(r.body?.string().orEmpty())
+                    for (i in 0 until arr.length()) {
+                        val v = arr.opt(i)
+                        val name = when (v) {
+                            is String -> v
+                            is org.json.JSONObject -> v.optString("name").ifBlank { v.optString("voice_id") }
+                            else -> ""
+                        }
+                        if (name.isNotBlank()) return name
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+        return null
+    }
+
+    private fun xttsServer(ctx: Context, plan: SpeechSettings.Plan, rate: Float, raw: File): String? {
+        val url = SpeechSettings.xttsUrl(ctx)
+        if (badUrl(url)) return AppLang.t("نشانی سرور XTTS درست نیست.", "The XTTS server address isn't valid.")
+        val lang = SpeechSettings.xttsLang(ctx).ifBlank { plan.langTag }
+        val speaker = SpeechSettings.xttsSpeaker(ctx)
+        var res = httpAudio(xttsRequest(url, plan.text, speaker, lang, rate), raw)
+        val bareHost = Regex("^https?://[^/]+/?$").matches(url.trim())
+        // برخی سرورها مسیر را بدون «/» پایانی می‌خواهند
+        if (res.error != null && bareHost && (res.code == 404 || res.code == 405)) {
+            res = httpAudio(xttsRequest(url.trim().trimEnd('/') + "/tts_to_audio", plan.text, speaker, lang, rate), raw)
+        }
+        // xtts-api-server فیلد speaker_wav را اجباری می‌داند؛ اگر کاربر چیزی ننوشته، نخستین صدای سرور را برمی‌داریم
+        if (res.error != null && speaker.isBlank() && res.code in intArrayOf(400, 404, 422, 500)) {
+            val first = xttsFirstSpeaker(url)
+            if (first != null) {
+                res = httpAudio(xttsRequest(url, plan.text, first, lang, rate), raw)
+            } else {
+                return (res.error ?: "") + "\n" + AppLang.t(
+                    "نام «صدای مرجع» (speaker_wav) را در تنظیمات XTTS بنویسید؛ بیشتر سرورها بدون آن کار نمی‌کنند.",
+                    "Enter the “Reference voice” (speaker_wav) name in the XTTS settings; most servers don't work without it."
+                )
+            }
+        }
+        return res.error
+    }
+
+    /** تست سادهٔ دسترسی به سرور (برای دکمهٔ «آزمایش اتصال»)؛ مسدودکننده است. */
+    fun ping(url: String): String {
+        if (badUrl(url)) return AppLang.t("نشانی درست نیست؛ باید با http:// یا https:// شروع شود.", "The address isn't valid; it must start with http:// or https://.")
+        return try {
+            val c = http.newBuilder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+            c.newCall(Request.Builder().url(url.trim().replace("{text}", "test")).get().build()).execute().use { r ->
+                AppLang.t("✅ سرور پاسخ داد (HTTP ${r.code}). اتصال برقرار است.", "✅ The server answered (HTTP ${r.code}). The connection works.")
+            }
+        } catch (e: Exception) {
+            "❌ " + AppLang.t("اتصال برقرار نشد: ", "Couldn't connect: ") + (e.message ?: e.javaClass.simpleName) + hostHint(url)
+        }
+    }
+
+    /** Piper طبق حالت انتخاب‌شده: آفلاین روی گوشی، سرور، یا خودکار (اول آفلاین). خروجی به [raw]. */
+    private fun piperSynth(ctx: Context, plan: SpeechSettings.Plan, rate: Float, raw: File): String? {
+        return when (SpeechSettings.piperMode(ctx)) {
+            SpeechSettings.PIPER_OFFLINE -> PiperLocal.synth(ctx, plan.text, rate, raw)
+            SpeechSettings.PIPER_ONLINE -> piperServer(ctx, plan, rate, raw)
+            else -> {
+                PiperLocal.ensureBundled(ctx)
+                if (PiperLocal.ready(ctx)) {
+                    val e = PiperLocal.synth(ctx, plan.text, rate, raw)
+                    if (e == null) null
+                    else {
+                        // آفلاین نشد؛ اگر سرور هم تنظیم شده امتحان می‌کنیم
+                        raw.delete()
+                        piperServer(ctx, plan, rate, raw)?.let { e + "\n" + it }
+                    }
+                } else {
+                    piperServer(ctx, plan, rate, raw)?.let {
+                        it + "\n" + AppLang.t(
+                            "برای کار کردن بدون سرور، مدل صدای Piper را روی گوشی نصب کنید («موتور گفتار» ← Piper ← دانلود مدل).",
+                            "To work without a server, install the Piper voice model on the phone (“Speech engine” → Piper → download model)."
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // ───────────────────────────── نقطهٔ ورود ─────────────────────────────
@@ -294,16 +417,8 @@ object NeuralTts {
             val err = when (SpeechSettings.backend(ctx)) {
                 SpeechSettings.BACKEND_EDGE ->
                     edgeSynth(plan, edgeVoiceFor(SpeechSettings.edgeVoice(ctx), plan), rate, pitch, raw)
-                SpeechSettings.BACKEND_PIPER -> {
-                    val url = SpeechSettings.piperUrl(ctx)
-                    if (badUrl(url)) AppLang.t("نشانی سرور Piper درست نیست.", "The Piper server address isn't valid.")
-                    else httpAudio(piperRequest(url, plan.text, SpeechSettings.piperVoice(ctx), rate), raw)
-                }
-                SpeechSettings.BACKEND_XTTS -> {
-                    val url = SpeechSettings.xttsUrl(ctx)
-                    if (badUrl(url)) AppLang.t("نشانی سرور XTTS درست نیست.", "The XTTS server address isn't valid.")
-                    else httpAudio(xttsRequest(url, plan.text, SpeechSettings.xttsSpeaker(ctx), plan.langTag, rate), raw)
-                }
+                SpeechSettings.BACKEND_PIPER -> piperSynth(ctx, plan, rate, raw)
+                SpeechSettings.BACKEND_XTTS -> xttsServer(ctx, plan, rate, raw)
                 else -> AppLang.t("موتور عصبی انتخاب نشده است.", "No neural engine is selected.")
             }
             if (err != null) return err

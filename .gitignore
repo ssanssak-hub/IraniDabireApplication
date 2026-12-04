@@ -24,3 +24,7 @@ PersianFontKeyboard/app/src/main/cpp/tinyasr/lib/
 # موتور گفتار (sherpa-onnx*.aar): build.yml هنگام بیلد از Hugging Face دانلودش می‌کند و بعد از بیلد موفق پاک می‌شود؛ نباید commit شود
 PersianFontKeyboard/app/libs/sherpa-onnx*.aar
 PersianFontKeyboard/app/libs/sherpa-onnx*.aar.part
+
+# مدل صدای Piper (آفلاین): build.yml هنگام بیلد دانلودش می‌کند و بعد از بیلد موفق پاک می‌شود؛ نباید commit شود
+PersianFontKeyboard/app/src/main/assets/piper_models/*.tar.bz2
+PersianFontKeyboard/app/src/main/assets/piper_models/*.part
