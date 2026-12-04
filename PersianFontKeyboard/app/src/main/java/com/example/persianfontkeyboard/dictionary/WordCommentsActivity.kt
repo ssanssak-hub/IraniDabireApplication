@@ -41,6 +41,9 @@ import com.example.persianfontkeyboard.MessageEffects
  */
 class WordCommentsActivity : BaseDictActivity() {
 
+    // موتور تبدیل صدا به متن؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
+    private val speechInput = SttDialog(this)
+
     companion object {
         const val EXTRA_WORD_ID = "word_id"
         const val EXTRA_THREAD_KEY = "thread_key"
@@ -191,6 +194,9 @@ class WordCommentsActivity : BaseDictActivity() {
         }
         row.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(emojiBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
+        // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
+        row.addView(VoiceInputButtons.micButton(this, speechInput, box, 38))
+        row.addView(VoiceInputButtons.speakButton(this, box, 38))
         row.addView(sendBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         composer.addView(row, lp(6))
         composer.addView(counter, lp(2))

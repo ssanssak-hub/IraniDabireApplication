@@ -26,6 +26,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /** رنگ‌بندیِ ذخیره‌شدنی (برای ذخیرهٔ بلوک‌ها و انتقال بین صفحه‌ها). */
 internal object BrushStyleCodec {
@@ -50,6 +51,7 @@ object BrushBlockCodec {
         put("text", o.text); put("scale", o.scale.toDouble()); put("a", o.alpha)
         put("ow", o.outlineWidth.toDouble()); put("oc", o.outlineColor); put("sh", o.useShadow)
         put("curve", o.curveAngle.toDouble()); put("fx", o.fxName)
+        put("rd", o.rotation.toDouble())
         BrushStyleCodec.put(this, o.color, o.style)
         o.brush?.let { put("brush", it.toJson()) }
     }
@@ -58,7 +60,8 @@ object BrushBlockCodec {
         val color = j.optInt("c", Color.BLACK)
         return FreeDesignTextObject(
             id = 1L, text = j.optString("text", ""), x = 0f, y = 0f,
-            scale = j.optDouble("scale", 1.0).toFloat(), color = color, alpha = j.optInt("a", 255),
+            scale = j.optDouble("scale", 1.0).toFloat(), rotation = j.optDouble("rd", 0.0).toFloat(),
+            color = color, alpha = j.optInt("a", 255),
             outlineWidth = j.optDouble("ow", -1.0).toFloat(), outlineColor = j.optInt("oc", Color.BLACK),
             useShadow = j.optBoolean("sh", true), curveAngle = j.optDouble("curve", 0.0).toFloat(),
             fxName = j.optString("fx", "NONE"), style = BrushStyleCodec.style(j, color),
@@ -66,8 +69,10 @@ object BrushBlockCodec {
         )
     }
 
+    /** متن ساده: بدون قلم، منحنی، افکت، چرخش (کج‌بودن) و دورخطِ اختصاصی. */
     fun isPlain(o: FreeDesignTextObject): Boolean =
-        o.brush == null && abs(o.curveAngle) <= 0.5f && o.fxName == "NONE"
+        o.brush == null && abs(o.curveAngle) <= 0.5f && o.fxName == "NONE" &&
+            abs(o.rotation % 360f) <= 0.5f && o.outlineWidth <= 0f
 }
 
 /**
@@ -80,8 +85,15 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
     @Volatile var host: TextView? = null
     private var view: FreeDesignCanvasView? = null
     private var builtKey: String? = null
+    // اندازهٔ داخلیِ بلوک (بدون چرخش) = اندازهٔ بومِ بدون‌نمایش
     private var bw = 1
     private var bh = 1
+
+    // اندازهٔ بیرونی در خط ویرایشگر (بعد از چرخش/کج‌شدن) و ضریب جاشدن در پهنای ویرایشگر
+    private var outW = 1
+    private var outH = 1
+    private var fit = 1f
+    private var measureKey: String? = null
 
     // اندازه‌ای که آخرین بار به چیدمان متن (Layout) داده شد؛ اگر هنگام رسم فرق کند، چیدمان کهنه است
     private var laidW = -1
@@ -92,13 +104,26 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
     /** نویسه‌هایی که در ویرایشگر زیر بلوک هستند (خط جدید با فاصله جایگزین است). */
     fun plain(): String = obj.text.replace('\n', ' ')
 
-    fun isLive(): Boolean = view?.hasLiveText() == true
+    /**
+     * آیا بلوک متحرک است (قلم متحرک یا افکت حرکتی)؟ مستقل از ساخته‌شدن بوم تعیین می‌شود تا
+     * حلقهٔ بازکشی همان لحظهٔ درج شروع شود و منتظر اولین رسم یا تایپ نماند.
+     */
+    fun isLive(): Boolean {
+        if (obj.text.isBlank()) return false
+        val b = obj.brush
+        if (b != null && BrushTextRenderer.isAnimatedPen(b.penId)) return true
+        if (TextFxMotion.isMotion(TextEffectCatalog.fromName(obj.fxName))) return true
+        return view?.hasLiveText() == true
+    }
 
     private fun measure(paint: Paint) {
         val h = host
         val density = h?.resources?.displayMetrics?.density ?: 2.5f
         var avail = if (h != null) h.width - h.totalPaddingLeft - h.totalPaddingRight else 0
         if (avail < 100 * density) avail = (320 * density).toInt()
+        val key = "${obj.text}|${obj.scale}|${obj.curveAngle}|${obj.rotation}|${paint.textSize}|$avail|" +
+            System.identityHashCode(paint.typeface)
+        if (key == measureKey) return
         val size = paint.textSize * obj.scale
         val tp = TextPaint().apply { typeface = paint.typeface ?: Typeface.DEFAULT; textSize = size }
         var natural = 1f
@@ -115,18 +140,32 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         }
         bw = w
         bh = ceil(hgt.toDouble()).toInt().coerceAtLeast(8)
+
+        // متنِ کج (چرخیده): جعبهٔ بیرونی به اندازهٔ مستطیلِ دربرگیرندهٔ متنِ چرخیده می‌شود؛
+        // اگر از پهنای ویرایشگر بیشتر شد، همهٔ بلوک با یک ضریب کوچک می‌شود تا جا بگیرد.
+        val rad = Math.toRadians(obj.rotation.toDouble())
+        val c = abs(cos(rad)).toFloat()
+        val sn = abs(sin(rad)).toFloat()
+        var ow = bw * c + bh * sn
+        var oh = bw * sn + bh * c
+        fit = if (ow > avail) avail / ow else 1f
+        ow *= fit
+        oh *= fit
+        outW = ceil(ow.toDouble()).toInt().coerceAtLeast(8)
+        outH = ceil(oh.toDouble()).toInt().coerceAtLeast(8)
+        measureKey = key
     }
 
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         measure(paint)
-        laidW = bw
-        laidH = bh
+        laidW = outW
+        laidH = outH
         if (fm != null) {
-            // خط به اندازهٔ بلوک بلند می‌شود (بلوک چندخطی هم جا می‌شود)
-            fm.ascent = -(bh * 0.75f).toInt(); fm.top = fm.ascent
-            fm.descent = (bh * 0.25f).toInt(); fm.bottom = fm.descent
+            // خط به اندازهٔ بلوک بلند می‌شود (بلوک چندخطی و کج هم جا می‌شود)
+            fm.ascent = -(outH * 0.75f).toInt(); fm.top = fm.ascent
+            fm.descent = (outH * 0.25f).toInt(); fm.bottom = fm.descent
         }
-        return bw
+        return outW
     }
 
     private fun requestRelayout(h: TextView) {
@@ -152,7 +191,7 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
             if (v.width != bw || v.height != bh) v.layout(0, 0, bw, bh)
             v.textObjects.clear()
             v.textObjects.add(
-                obj.copy(id = 1L, x = bw / 2f, y = bh / 2f, rotation = 0f, layerId = 1, visible = true, locked = false, link = 0)
+                obj.copy(id = 1L, x = bw / 2f, y = bh / 2f, rotation = 0f, layerId = 1, visible = true, locked = false, link = 0) // چرخش را خودِ اسپن اعمال می‌کند
             )
             v.letterTypeface = tf
             v.letterSizePx = paint.textSize
@@ -177,13 +216,17 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         // هنگام درج، پهنای ویرایشگر یا هندسهٔ حروف ممکن است هنوز آماده نباشد و اندازهٔ بلوک بعداً فرق کند؛
         // چیدمانِ کهنه باعث می‌شد متن تا اولین نویسه‌ای که کاربر بنویسد درست نمایش داده نشود.
         // اینجا اگر اندازه با چیدمان نخواند، خودمان یک بار چیدمان را تازه می‌کنیم.
-        if (bw != laidW || bh != laidH) requestRelayout(h) else relayoutTries = 0
+        if (outW != laidW || outH != laidH) requestRelayout(h) else relayoutTries = 0
         val v = try { ensureView(h, paint) } catch (_: Throwable) {
             canvas.drawText(text, start, end, x, y.toFloat(), paint)
             return
         }
         canvas.save()
-        canvas.translate(x, top + (bottom - top - bh) / 2f)
+        // مرکزِ جعبهٔ بیرونی؛ متن دور مرکزش می‌چرخد (دقیقاً مثل طراحی آزاد که دور مرکز متن می‌چرخد)
+        canvas.translate(x + outW / 2f, top + (bottom - top) / 2f)
+        if (fit != 1f) canvas.scale(fit, fit)
+        if (obj.rotation % 360f != 0f) canvas.rotate(obj.rotation)
+        canvas.translate(-bw / 2f, -bh / 2f)
         try {
             v.drawTextObjectsOnly(canvas)
         } catch (_: Throwable) {
@@ -237,6 +280,7 @@ object BrushTextEditor {
         edit.setSelection((lo + sb.length).coerceAtMost(e.length))
         attach(edit)
         edit.invalidate()
+        kick(edit)
         // درج درست پیش از اولین چیدمان/رسم ویرایشگر انجام می‌شود (مثلاً هنگام برگشت از طراحی آزاد)؛
         // پس بعد از آماده‌شدن چیدمان، بلوک را یک بار با اندازهٔ واقعی دوباره جا می‌اندازیم تا بی‌نیاز از تایپ، همان‌طور که هست دیده شود.
         edit.post { refreshSpanLayout(edit, null) }
@@ -279,6 +323,13 @@ object BrushTextEditor {
     }
     private var catalogHooked = false
 
+    /** بازکشی را همین لحظه شروع می‌کند (بدون صبر برای دورهٔ بعدی حلقه). */
+    fun kick(edit: TextView) {
+        val r = attached[edit] ?: return
+        tick.removeCallbacks(r)
+        tick.post(r)
+    }
+
     /** حلقهٔ بازکشی برای بلوک‌های زنده، همگام‌سازی متن زیر بلوک با ویرایش کاربر، و تازه‌شدن با تغییر کاتالوگ قلم‌ها. */
     fun attach(edit: TextView) {
         if (!catalogHooked) { catalogHooked = true; FreeDesignPens.addCatalogListener(catalogListener) }
@@ -290,11 +341,18 @@ object BrushTextEditor {
                 if (e is Spannable && edit.isShown) {
                     for (s in e.getSpans(0, e.length, BrushTextBlockSpan::class.java)) {
                         s.host = edit
-                        if (s.isLive()) live = true
+                        if (!s.isLive()) continue
+                        live = true
+                        // EditText متن را در display list کش می‌کند و invalidate() ساده آن را دوباره نمی‌کشد
+                        // (برای همین قلم متحرک تا تایپ بعدی ثابت می‌ماند و با هر حرف یک فریم می‌رفت).
+                        // ثبت دوبارهٔ همان اسپن کشِ بازهٔ خودش را باطل می‌کند و فریم تازه رسم می‌شود.
+                        val st = e.getSpanStart(s)
+                        val en = e.getSpanEnd(s)
+                        if (st >= 0 && en > st) e.setSpan(s, st, en, e.getSpanFlags(s))
                     }
                     if (live) edit.invalidate()
                 }
-                tick.postDelayed(this, if (live) 50L else 500L)
+                tick.postDelayed(this, if (live) 33L else 400L)
             }
         }
         attached[edit] = r
@@ -407,6 +465,7 @@ object BrushTextEditor {
                 s.obj = o
             }
             edit.invalidate()
+            kick(edit)
         }
 
         val extras = BrushTextPenDialog.Extras(cur.curveAngle, cur.fxName) { curve, fx ->

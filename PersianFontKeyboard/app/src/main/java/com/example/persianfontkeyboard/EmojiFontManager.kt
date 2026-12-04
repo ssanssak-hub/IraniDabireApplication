@@ -522,7 +522,10 @@ object EmojiFontManager {
             synchronized(faceCache) { faceCache.remove(e.id) }
             true
         }
-        if (removed) afterDelete(app, "dl:" + key(file))
+        if (removed) {
+            if (isIphoneFile(file)) prefs(app).edit().remove(KEY_IPHONE_TAG).remove(KEY_IPHONE_LATEST).apply()
+            afterDelete(app, "dl:" + key(file))
+        }
         return removed
     }
 
@@ -675,8 +678,19 @@ object EmojiFontManager {
      * مثل بقیهٔ فونت‌های دانلودی رمزنگاری‌شده نصب می‌شود و در همین فهرست (انتخاب / حذف) می‌آید.
      * تا وقتی نصب است دوباره دانلود نمی‌شود؛ فقط پس از حذف می‌توان دوباره دانلودش کرد.
      */
-    const val IPHONE_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/download/font-v1/Emoji-lO.17.4.ttf"
+    const val IPHONE_URL = "https://github.com/Keinta15/Magisk-iOS-Emoji/releases/download/v26.4/Magisk_iOS_Emoji_26.4.zip"
+    /** برچسب نسخهٔ همان آدرس ثابت بالا؛ وقتی بررسی Releases ممکن نباشد برای نصب همین نسخه ثبت می‌شود. */
+    const val IPHONE_DEFAULT_TAG = "v26.4"
+    /** Releases مخزن؛ برای پیدا کردن نسخهٔ تازه (اگر صاحب اثر به‌روزرسانی کند و لینک بالا از کار بیفتد). */
+    private const val IPHONE_LATEST_API = "https://api.github.com/repos/Keinta15/Magisk-iOS-Emoji/releases/latest"
+    private const val IPHONE_LIST_API = "https://api.github.com/repos/Keinta15/Magisk-iOS-Emoji/releases?per_page=5"
+    const val IPHONE_RELEASES_PAGE = "https://github.com/Keinta15/Magisk-iOS-Emoji/releases"
+    /** نام فایل ثابت برای ورودی نصب‌شده (کلید فهرست)؛ برای سازگاری با نصب‌های قبلی تغییر نکرده است. */
     const val IPHONE_FILE = "Emoji-lO.17.4.ttf"
+    private const val KEY_IPHONE_TAG = "iphone_installed_tag"
+    private const val KEY_IPHONE_LATEST = "iphone_latest_tag"
+    private const val KEY_IPHONE_CHECKED = "iphone_checked_at"
+    private const val IPHONE_CHECK_EVERY_MS = 6L * 60L * 60L * 1000L
     private const val IPHONE_MAX_BYTES = 100L * 1024L * 1024L
 
     private val iphoneBusy = AtomicBoolean(false)
@@ -700,10 +714,147 @@ object EmojiFontManager {
     /** آیا اینترنت فعلی حجمی/سیمکارتی است؟ (برای هشدار پیش از دانلود فایل بزرگ) */
     fun onMeteredNetwork(c: Context): Boolean = isMetered(c)
 
-    /** دانلود و نصب فونت ایموجی آیفون (روی نخ پس‌زمینه صدا بزنید). اگر از قبل نصب باشد رد می‌شود. */
-    fun downloadIphone(c: Context, onProgress: (Long, Long) -> Unit): InstallResult {
+    /** نسخهٔ منتشرشده در Releases: برچسب (مثل v26.4)، نشانی دانلود فایل ZIP و حجم آن. */
+    class IphoneRelease(val tag: String, val url: String, val size: Long)
+
+    /** نتیجهٔ بررسی به‌روزرسانی؛ [available] یعنی نسخهٔ نصب‌شده با آخرین Release فرق دارد. */
+    class IphoneUpdate(val available: Boolean, val latest: IphoneRelease, val installedTag: String)
+
+    private fun httpJson(url: String): String? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", "DabireIrani-App")
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            if (conn.responseCode != 200) null else conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseRelease(o: JSONObject): IphoneRelease? {
+        if (o.optBoolean("draft", false)) return null
+        val tag = o.optString("tag_name", "").trim()
+        val assets = o.optJSONArray("assets") ?: return null
+        var best: JSONObject? = null
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            val name = a.optString("name", "")
+            if (!name.endsWith(".zip", true)) continue
+            // فایل اصلی ایموجی آیفون (Magisk_iOS_Emoji_*.zip) بر بقیهٔ ZIPها ترجیح دارد
+            if (best == null || (name.contains("emoji", true) && !best.optString("name", "").contains("emoji", true))) best = a
+        }
+        val a = best ?: return null
+        val url = a.optString("browser_download_url", "")
+        if (tag.isEmpty() || url.isEmpty()) return null
+        return IphoneRelease(tag, url, a.optLong("size", 0L))
+    }
+
+    /**
+     * آخرین Release مخزن را می‌خواند (روی نخ پس‌زمینه صدا بزنید). null = اینترنت/گیت‌هاب در دسترس نبود
+     * یا Release قابل‌استفاده‌ای پیدا نشد؛ در این حالت از آدرس ثابت [IPHONE_URL] استفاده می‌شود.
+     */
+    fun fetchIphoneLatest(): IphoneRelease? {
+        try {
+            httpJson(IPHONE_LATEST_API)?.let { body ->
+                parseRelease(JSONObject(body))?.let { return it }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "iphone latest release failed", e)
+        }
+        return try {
+            val arr = JSONArray(httpJson(IPHONE_LIST_API) ?: return null)
+            var found: IphoneRelease? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optBoolean("prerelease", false)) continue
+                found = parseRelease(o)
+                if (found != null) break
+            }
+            found
+        } catch (e: Exception) {
+            Log.w(TAG, "iphone release list failed", e)
+            null
+        }
+    }
+
+    /** برچسب نسخهٔ نصب‌شده؛ خالی = نامعلوم (مثلاً نصب از آدرس قدیمی). */
+    fun iphoneInstalledTag(c: Context): String = prefs(c).getString(KEY_IPHONE_TAG, "") ?: ""
+
+    /**
+     * بررسی به‌روزرسانی (روی نخ پس‌زمینه). null = بررسی ممکن نشد.
+     * نتیجه ثبت می‌شود تا کارت فونت بدون اینترنت هم بتواند «نسخهٔ جدید دارد» را نشان دهد.
+     */
+    fun checkIphoneUpdate(c: Context): IphoneUpdate? {
         val app = c.applicationContext
-        if (iphoneInstalled(app) != null) {
+        val latest = fetchIphoneLatest() ?: return null
+        prefs(app).edit().putString(KEY_IPHONE_LATEST, latest.tag).putLong(KEY_IPHONE_CHECKED, System.currentTimeMillis()).apply()
+        val installed = iphoneInstalledTag(app)
+        val avail = iphoneInstalled(app) != null && !latest.tag.equals(installed, ignoreCase = true)
+        return IphoneUpdate(avail, latest, installed)
+    }
+
+    /** از آخرین بررسیِ موفق: آیا فونت نصب‌شده نسخهٔ جدیدتری در Releases دارد؟ (بدون اینترنت) */
+    fun iphoneUpdateKnown(c: Context): Boolean {
+        if (iphoneInstalled(c) == null) return false
+        val latest = prefs(c).getString(KEY_IPHONE_LATEST, "") ?: ""
+        return latest.isNotEmpty() && !latest.equals(iphoneInstalledTag(c), ignoreCase = true)
+    }
+
+    /** آیا وقت بررسی خودکار است؟ (حداکثر هر ۶ ساعت یک بار) */
+    fun shouldAutoCheckIphone(c: Context): Boolean =
+        iphoneInstalled(c) != null &&
+            System.currentTimeMillis() - prefs(c).getLong(KEY_IPHONE_CHECKED, 0L) > IPHONE_CHECK_EVERY_MS
+
+    private fun isZip(b: ByteArray): Boolean =
+        b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte()
+
+    /**
+     * فایل فونت ایموجی را از داخل ZIP ماژول بیرون می‌کشد: از میان همهٔ .ttf/.otf ها آن که نامش «emoji» دارد
+     * و بزرگ‌تر است (فونت ایموجی رنگی از بقیه خیلی پرحجم‌تر است).
+     */
+    private fun extractFontFromZip(zip: ByteArray, maxBytes: Long): ByteArray? {
+        var best: ByteArray? = null
+        var bestScore = -1
+        java.util.zip.ZipInputStream(zip.inputStream()).use { zin ->
+            while (true) {
+                val e = zin.nextEntry ?: break
+                val name = e.name.lowercase(Locale.ROOT)
+                if (e.isDirectory || !(name.endsWith(".ttf") || name.endsWith(".otf"))) continue
+                val out = ByteArrayOutputStream(1024 * 1024)
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = zin.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) throw FetchException(AppLang.t("حجم فایل بیش از حد مجاز است", "The file is larger than allowed"))
+                    out.write(buf, 0, n)
+                }
+                val data = out.toByteArray()
+                if (!FontMeta.looksLikeFont(data)) continue
+                val score = (if (name.contains("emoji")) 1 else 0)
+                val cur = best
+                if (cur == null || score > bestScore || (score == bestScore && data.size > cur.size)) {
+                    best = data
+                    bestScore = score
+                }
+            }
+        }
+        return best
+    }
+
+    /**
+     * دانلود و نصب فونت ایموجی آیفون (روی نخ پس‌زمینه صدا بزنید). اگر از قبل نصب باشد رد می‌شود،
+     * مگر [replace] = true (به‌روزرسانی: نسخهٔ جدید ابتدا کامل دانلود می‌شود و بعد جای قبلی می‌نشیند).
+     * ابتدا آخرین Release خوانده می‌شود؛ اگر ممکن نبود یا آن لینک جواب نداد، آدرس ثابت [IPHONE_URL] امتحان می‌شود.
+     */
+    fun downloadIphone(c: Context, replace: Boolean = false, onProgress: (Long, Long) -> Unit): InstallResult {
+        val app = c.applicationContext
+        if (!replace && iphoneInstalled(app) != null) {
             return InstallResult.Fail(AppLang.t(
                 "فونت ایموجی آیفون قبلاً دانلود شده است. برای دانلود دوباره، ابتدا آن را حذف کنید.",
                 "The iPhone emoji font is already downloaded. To download it again, delete it first."
@@ -716,19 +867,54 @@ object EmojiFontManager {
         iphoneDone = 0L
         iphoneTotal = 0L
         try {
-            val bytes = try {
-                downloadDirect(app, IPHONE_URL, IPHONE_MAX_BYTES, { d, t ->
-                    iphoneDone = d; iphoneTotal = t
-                    onProgress(d, t)
-                }) { iphoneCancel }
+            val latest = try { fetchIphoneLatest() } catch (_: Exception) { null }
+            // اول لینک آخرین Release (اگر لینک ثابت خراب شده باشد)، بعد لینک ثابت
+            val candidates = ArrayList<Pair<String, String>>()
+            if (latest != null) candidates.add(latest.url to latest.tag)
+            if (candidates.none { it.first == IPHONE_URL }) candidates.add(IPHONE_URL to IPHONE_DEFAULT_TAG)
+
+            var raw: ByteArray? = null
+            var tag = IPHONE_DEFAULT_TAG
+            var lastError: String? = null
+            for ((url, t) in candidates) {
+                if (iphoneCancel) break
+                try {
+                    raw = downloadDirect(app, url, IPHONE_MAX_BYTES, { d, tot ->
+                        iphoneDone = d; iphoneTotal = tot
+                        onProgress(d, tot)
+                    }, validateFont = false) { iphoneCancel }
+                    tag = t
+                    break
+                } catch (e: OutOfMemoryError) {
+                    return InstallResult.Fail(AppLang.t("حافظهٔ گوشی برای دانلود این فونت کافی نیست؛ برنامه‌های دیگر را ببندید و دوباره تلاش کنید.", "The phone doesn't have enough memory to download this font; close other apps and try again."))
+                } catch (e: Exception) {
+                    lastError = e.message
+                    if (iphoneCancel) break
+                }
+            }
+            val data = raw ?: return InstallResult.Fail(
+                lastError ?: AppLang.t("دانلود ناموفق بود", "The download failed")
+            )
+            val bytes: ByteArray = try {
+                if (isZip(data)) {
+                    extractFontFromZip(data, IPHONE_MAX_BYTES)
+                        ?: return InstallResult.Fail(AppLang.t("داخل فایل دریافتی فونت ایموجی پیدا نشد", "No emoji font was found inside the downloaded file"))
+                } else data
             } catch (e: OutOfMemoryError) {
-                return InstallResult.Fail(AppLang.t("حافظهٔ گوشی برای دانلود این فونت کافی نیست؛ برنامه‌های دیگر را ببندید و دوباره تلاش کنید.", "The phone doesn't have enough memory to download this font; close other apps and try again."))
+                return InstallResult.Fail(AppLang.t("حافظهٔ گوشی برای باز کردن این فونت کافی نیست؛ برنامه‌های دیگر را ببندید و دوباره تلاش کنید.", "The phone doesn't have enough memory to unpack this font; close other apps and try again."))
             } catch (e: Exception) {
-                return InstallResult.Fail(e.message ?: AppLang.t("دانلود ناموفق بود", "The download failed"))
+                return InstallResult.Fail(e.message ?: AppLang.t("باز کردن فایل ZIP ناموفق بود", "Unpacking the ZIP file failed"))
+            }
+            if (!FontMeta.looksLikeFont(bytes)) {
+                return InstallResult.Fail(AppLang.t("فایل دریافتی فونت معتبر نیست", "The received font file isn't valid"))
             }
             val remote = RemoteEmojiFont(IPHONE_FILE, AppLang.t("فونت ایموجی آیفون", "iPhone emoji font"), bytes.size.toLong(), "", "", 0L)
-            // فایل از مخزن خودِ برنامه است؛ اگر جدول cmap آن را نخواند هم نباید رد شود. بررسی «باز شدن در اندروید» می‌ماند.
-            return installDownloaded(app, remote, bytes, skipEmojiCheck = true)
+            // فایل از Releases است؛ اگر جدول cmap آن را نخواند هم نباید رد شود. بررسی «باز شدن در اندروید» می‌ماند.
+            val res = installDownloaded(app, remote, bytes, skipEmojiCheck = true)
+            if (res is InstallResult.Ok) {
+                prefs(app).edit().putString(KEY_IPHONE_TAG, tag).putString(KEY_IPHONE_LATEST, latest?.tag ?: tag).apply()
+            }
+            return res
         } finally {
             iphoneBusy.set(false)
         }
@@ -740,7 +926,7 @@ object EmojiFontManager {
      */
     private fun downloadDirect(
         c: Context, url: String, maxBytes: Long,
-        onProgress: (Long, Long) -> Unit, cancelled: () -> Boolean
+        onProgress: (Long, Long) -> Unit, validateFont: Boolean = true, cancelled: () -> Boolean
     ): ByteArray {
         val cancelMsg = AppLang.t("دانلود لغو شد", "The download was cancelled")
         val conn = URL(url).openConnection() as HttpURLConnection
@@ -800,7 +986,7 @@ object EmojiFontManager {
                     out.toByteArray()
                 }
             }
-            if (!FontMeta.looksLikeFont(data)) {
+            if (validateFont && !FontMeta.looksLikeFont(data)) {
                 throw FetchException(AppLang.t("فایل دریافتی فونت معتبر نیست", "The received font file isn't valid"))
             }
             return data

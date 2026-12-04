@@ -55,6 +55,9 @@ import kotlinx.coroutines.launch
  */
 class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
+    // موتور تبدیل صدا به متن؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
+    private val speechInput = SttDialog(this)
+
     override fun screenTitle(): String = AppLang.t("تالار عمومی آفلاین", "Offline public hall")
 
     private lateinit var joinSwitch: SwitchCompat
@@ -192,6 +195,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         }
         sendBtn = button(AppLang.t("ارسال", "Send")) { onSend() }
         inputRow.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
+        inputRow.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
+        inputRow.addView(VoiceInputButtons.speakButton(this, box, 36))
         inputRow.addView(
             sendBtn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

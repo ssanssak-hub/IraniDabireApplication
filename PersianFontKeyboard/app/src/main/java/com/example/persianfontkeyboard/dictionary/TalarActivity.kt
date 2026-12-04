@@ -53,6 +53,9 @@ import com.example.persianfontkeyboard.MessageEffects
  */
 class TalarActivity : BaseDictActivity() {
 
+    // موتور تبدیل صدا به متن؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
+    private val speechInput = SttDialog(this)
+
     private sealed class Row {
         data class Header(val label: String, val unread: Boolean = false) : Row()
         data class Msg(val m: ChatMessage, val first: Boolean) : Row()
@@ -437,8 +440,11 @@ class TalarActivity : BaseDictActivity() {
         }
         row.addView(aiBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         row.addView(emojiBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
-        row.addView(box, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(6) })
-        row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
+        row.addView(box, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(2) })
+        // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
+        row.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
+        row.addView(VoiceInputButtons.speakButton(this, box, 36))
+        row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         composer.addView(row, lp(6))
         refreshAiBtn()
         box.addTextChangedListener(object : TextWatcher {

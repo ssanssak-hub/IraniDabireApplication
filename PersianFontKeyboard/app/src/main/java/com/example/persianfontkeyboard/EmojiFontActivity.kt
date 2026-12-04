@@ -48,6 +48,8 @@ class EmojiFontActivity : AppCompatActivity() {
     private var iphonePolling = false
     /** از لحظهٔ زدن دکمه تا شروع واقعی دانلود روی نخ پس‌زمینه (تا کارت یک لحظه به «دانلود» برنگردد). */
     private var iphoneStarting = false
+    /** بررسی نسخهٔ جدید فونت آیفون در Releases در جریان است. */
+    private var iphoneChecking = false
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         importUris(uris ?: emptyList())
@@ -105,6 +107,8 @@ class EmojiFontActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::body.isInitialized) render()
+        // بررسی خودکار و بی‌صدای نسخهٔ جدید فونت آیفون (حداکثر هر ۶ ساعت)
+        if (EmojiFontManager.shouldAutoCheckIphone(this)) checkIphoneUpdate(manual = false)
     }
 
     // ------------------------------------------------------------------ رسم صفحه
@@ -312,22 +316,39 @@ class EmojiFontActivity : AppCompatActivity() {
                 c.addView(button(AppLang.t("دانلود فونت ایموجی آیفون", "Download iPhone emoji font")) { startIphoneDownload() })
             }
             else -> {
-                c.addView(Button(this).apply {
-                    text = AppLang.t("✓ دانلود شده", "✓ Downloaded")
-                    textSize = 12f
-                    isAllCaps = false
-                    isEnabled = false
-                })
-                c.addView(text(AppLang.t(
-                    "برای دانلود دوباره، ابتدا فونت را حذف کنید.",
-                    "To download it again, delete the font first."
-                ), 11f, secondary = true))
+                val updateKnown = EmojiFontManager.iphoneUpdateKnown(this)
+                if (updateKnown) {
+                    c.addView(text(AppLang.t(
+                        "🔔 نسخهٔ جدیدی از این فونت در Releases منتشر شده است.",
+                        "🔔 A newer version of this font has been published in Releases."
+                    ), 12f, bold = true))
+                    c.addView(button(AppLang.t("به‌روزرسانی فونت ایموجی آیفون", "Update the iPhone emoji font")) { startIphoneDownload(replace = true) })
+                } else {
+                    c.addView(Button(this).apply {
+                        text = AppLang.t("✓ دانلود شده", "✓ Downloaded")
+                        textSize = 12f
+                        isAllCaps = false
+                        isEnabled = false
+                    })
+                    c.addView(text(AppLang.t(
+                        "برای دانلود دوباره، ابتدا فونت را حذف کنید.",
+                        "To download it again, delete the font first."
+                    ), 11f, secondary = true))
+                }
+                val tagNow = EmojiFontManager.iphoneInstalledTag(this)
+                if (tagNow.isNotEmpty()) {
+                    c.addView(text(AppLang.t("نسخهٔ نصب‌شده: ", "Installed version: ") + tagNow, 11f, secondary = true))
+                }
                 c.addView(buttonRow(
                     button(if (selected == entry.id) AppLang.t("✓ انتخاب‌شده", "✓ Selected") else AppLang.t("انتخاب", "Select")) {
                         EmojiFontManager.select(this, entry.id); render()
                     },
                     button(AppLang.t("حذف", "Delete")) { confirmDelete(entry) }
                 ))
+                c.addView(button(
+                    if (iphoneChecking) AppLang.t("در حال بررسی…", "Checking…")
+                    else AppLang.t("🔄 بررسی نسخهٔ جدید", "🔄 Check for a new version")
+                ) { if (!iphoneChecking) checkIphoneUpdate(manual = true) })
             }
         }
         return c
@@ -368,8 +389,33 @@ class EmojiFontActivity : AppCompatActivity() {
         body.postDelayed(tick, 500)
     }
 
-    private fun startIphoneDownload() {
-        if (EmojiFontManager.iphoneInstalled(this) != null) {
+    /** بررسی Releases مخزن برای نسخهٔ جدید؛ [manual] = با دکمه (پیام نتیجه نشان داده می‌شود). */
+    private fun checkIphoneUpdate(manual: Boolean) {
+        if (iphoneChecking) return
+        iphoneChecking = true
+        if (manual) render()
+        val app = applicationContext
+        Thread {
+            val info = try { EmojiFontManager.checkIphoneUpdate(app) } catch (_: Exception) { null }
+            ui {
+                iphoneChecking = false
+                when {
+                    info == null -> if (manual) toast(AppLang.t(
+                        "بررسی نسخهٔ جدید ممکن نشد؛ اینترنت یا گیت‌هاب در دسترس نیست.",
+                        "Couldn't check for a new version; the internet or GitHub isn't reachable."
+                    ))
+                    info.available -> {
+                        if (manual) toast(AppLang.t("نسخهٔ جدید ${info.latest.tag} موجود است.", "A new version ${info.latest.tag} is available."))
+                    }
+                    else -> if (manual) toast(AppLang.t("فونت شما آخرین نسخه است ✓", "Your font is up to date ✓"))
+                }
+                render()
+            }
+        }.start()
+    }
+
+    private fun startIphoneDownload(replace: Boolean = false) {
+        if (!replace && EmojiFontManager.iphoneInstalled(this) != null) {
             toast(AppLang.t("این فونت قبلاً دانلود شده است. برای دانلود دوباره، ابتدا آن را حذف کنید.", "This font is already downloaded. Delete it first to download it again."))
             render()
             return
@@ -385,27 +431,28 @@ class EmojiFontActivity : AppCompatActivity() {
                     "فونت ایموجی آیفون فایل پرحجمی است و اینترنت فعلی شما حجمی/سیمکارتی به نظر می‌رسد. بهتر است با وای‌فای دانلود کنید. ادامه می‌دهید؟",
                     "The iPhone emoji font is a large file and your current connection looks metered. Wi-Fi is better. Continue?"
                 ))
-                .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ -> runIphoneDownload() }
+                .setPositiveButton(AppLang.t("دانلود", "Download")) { _, _ -> runIphoneDownload(replace) }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled(MenuTarget.FONT_MANAGER)
         } else {
-            runIphoneDownload()
+            runIphoneDownload(replace)
         }
     }
 
-    private fun runIphoneDownload() {
+    private fun runIphoneDownload(replace: Boolean = false) {
         busy = true
         iphoneStarting = true
         val app = applicationContext
         Thread {
-            val res = EmojiFontManager.downloadIphone(app) { _, _ -> }
+            val res = EmojiFontManager.downloadIphone(app, replace) { _, _ -> }
             ui {
                 busy = false
                 iphoneStarting = false
                 when (res) {
                     is EmojiFontManager.InstallResult.Ok -> {
                         EmojiFontManager.select(this, res.entry.id)
-                        toast(AppLang.t("فونت ایموجی آیفون دانلود، نصب و انتخاب شد", "The iPhone emoji font was downloaded, installed and selected"))
+                        toast(if (replace) AppLang.t("فونت ایموجی آیفون به‌روزرسانی شد", "The iPhone emoji font was updated")
+                              else AppLang.t("فونت ایموجی آیفون دانلود، نصب و انتخاب شد", "The iPhone emoji font was downloaded, installed and selected"))
                     }
                     is EmojiFontManager.InstallResult.Fail -> toast(res.message)
                 }
