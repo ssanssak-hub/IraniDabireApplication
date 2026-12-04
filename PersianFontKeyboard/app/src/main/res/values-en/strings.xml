@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- English texts for values/strings.xml -->
-    <string name="app_name">Iranian Script</string>
+    <string name="app_name">Irani Dabire</string>
     <string name="about_app_title">About the app</string>
     <string name="about_app_intro">A comprehensive keyboard and word processor for ancient and modern Iranian scripts</string>
     <string name="about_app_features_header">Key features</string>
