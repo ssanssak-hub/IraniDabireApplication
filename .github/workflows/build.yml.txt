@@ -181,7 +181,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           ASSET_DIR: PersianFontKeyboard/app/src/main/assets/piper_models
-          BUNDLE_PIPER_MODEL: 'true'
+          BUNDLE_PIPER_MODEL: 'false'
           PIPER_MODEL: vits-piper-fa_IR-gyro-medium
         run: |
           set -uo pipefail
