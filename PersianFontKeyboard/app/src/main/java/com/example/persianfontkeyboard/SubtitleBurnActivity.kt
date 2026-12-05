@@ -416,6 +416,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         MainMenuApply.skip(previewSubtitle) // پیش‌نمایش باید استایل واقعی زیرنویس را نشان دهد
 
         configurePreview()
+        buildLiveMovieCard()
         buildMediaCard()
         buildSubtitleCard()
         buildLookCard()
@@ -425,6 +426,15 @@ class SubtitleBurnActivity : AppCompatActivity() {
         buildOutputCard()
     }
 
+    /** «پخش زنده فیلم»: استریم، دانلود با توقف/ادامه و تماشای همزمان، پلیر پیشرفته. */
+    private fun buildLiveMovieCard() {
+        val c = card(AppLang.t("پخش زنده فیلم", "Live movie player"))
+        label(c, AppLang.t("لینک مستقیم یا فیلم گوشی را پخش زنده کنید، یا دانلود و همزمان تماشا کنید.", "Play a direct link or a phone movie live, or download it and watch meanwhile."), 12f).setTextColor(secondaryAttr())
+        button(c, AppLang.t("🎬 پخش زنده فیلم", "🎬 Live movie player")) {
+            startActivity(Intent(this, LiveMovieActivity::class.java))
+        }
+    }
+
     private fun buildMediaCard() {
         val c = card(AppLang.t("۱) فیلم‌ها", "1) Videos"))
         videoInfoText = label(c, AppLang.t("هنوز فیلمی انتخاب نشده است", "No video has been chosen yet"), 13f)
@@ -432,7 +442,27 @@ class SubtitleBurnActivity : AppCompatActivity() {
         val r = rowOf(c)
         smallButton(r, AppLang.t("انتخاب فیلم (یک یا چند)", "Choose video (one or more)")) { pickVideo.launch("video/*") }
         smallButton(r, AppLang.t("ترتیب و پیش‌نمایش", "Order and preview")) { showVideoListDialog() }
+        smallButton(r, AppLang.t("از دانلودشده‌ها", "From downloaded")) { pickDownloadedMovie() }
         label(c, AppLang.t("اگر چند فیلم انتخاب کنی، با همین تنظیمات به‌صورت صف و یکی‌یکی ساخته می‌شوند.", "If you choose several videos, they're made one by one in a queue with these same settings."), 11f).setTextColor(secondaryAttr())
+    }
+
+    /** فیلم‌های دانلودشدهٔ «پخش زنده فیلم» را برای زیرنویس‌گذاری برمی‌دارد. */
+    private fun pickDownloadedMovie() {
+        val list = try { MovieStore.list(this) } catch (_: Exception) { emptyList() }
+        if (list.isEmpty()) {
+            toast(AppLang.t("هنوز فیلمی دانلود نشده است", "No movie has been downloaded yet"))
+            return
+        }
+        val chosen = BooleanArray(list.size)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("فیلم‌های دانلودشده", "Downloaded movies"))
+            .setMultiChoiceItems(list.map { it.nameWithoutExtension }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
+            .setPositiveButton(AppLang.t("انتخاب", "Choose")) { _, _ ->
+                val uris = list.filterIndexed { i, _ -> chosen[i] }.map { FileProvider.getUriForFile(this, "$packageName.fileprovider", it) }
+                if (uris.isNotEmpty()) loadVideos(uris)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
     }
 
     private fun buildSubtitleCard() {

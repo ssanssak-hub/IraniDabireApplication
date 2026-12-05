@@ -284,4 +284,6 @@
     <string name="quick_widget_daily">واژهٔ روز</string>
     <string name="quick_widget_converter">تبدیل</string>
     <string name="menu_app_icon">آیکون اپلیکیشن</string>
+    <string name="label_live_movie_activity">پخش زنده فیلم</string>
+    <string name="label_live_movie_player_activity">پخش زنده فیلم (پلیر)</string>
 </resources>

@@ -13,6 +13,7 @@ import java.util.*
 class SubtitleLibraryAdapter(
     context: Context,
     private val files: List<java.io.File>,
+    private val downloaded: Set<java.io.File>,
     private val onView: (java.io.File) -> Unit,
     private val onShare: (java.io.File) -> Unit,
     private val onDelete: (java.io.File) -> Unit
@@ -20,7 +21,7 @@ class SubtitleLibraryAdapter(
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
         val v = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_subtitle_library, parent, false)
         val f = files[position]
-        v.findViewById<TextView>(R.id.libraryFileName).text = PersianDigits.toPersian(f.nameWithoutExtension)
+        v.findViewById<TextView>(R.id.libraryFileName).text = (if (f in downloaded) "⬇ " else "") + PersianDigits.toPersian(f.nameWithoutExtension)
         val date = SimpleDateFormat("yyyy/MM/dd - HH:mm", Locale.US).format(Date(f.lastModified()))
         val size = try { Formatter.formatShortFileSize(context, f.length()) } catch (_: Exception) { "" }
         v.findViewById<TextView>(R.id.libraryFileDate).text = PersianDigits.toPersian(if (size.isEmpty()) date else "$date  •  $size")

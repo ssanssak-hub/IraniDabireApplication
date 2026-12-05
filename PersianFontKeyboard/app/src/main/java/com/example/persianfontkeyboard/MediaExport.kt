@@ -28,6 +28,12 @@ object MediaExport {
         return saveQ(context, src, src.name, "video/mp4", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_MOVIES)
     }
 
+    /** مثل بالا، ولی با نوع MIME دلخواه (برای فیلم‌های دانلودشدهٔ mkv، webm و ...) و نام فایل واقعی. */
+    fun saveVideoToGallery(context: Context, src: File, mime: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return saveQ(context, src, src.name, mime, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_MOVIES)
+    }
+
     /** فایل را در پوشهٔ عمومی «دانلودها» ذخیره می‌کند؛ با [subFolder] داخل زیرپوشهٔ آن (Download/DabireIrani/[subFolder]). */
     fun saveToDownloads(context: Context, src: File, mime: String, subFolder: String? = null): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false

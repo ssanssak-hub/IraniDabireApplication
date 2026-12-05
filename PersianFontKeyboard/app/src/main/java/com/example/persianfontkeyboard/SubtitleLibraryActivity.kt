@@ -17,6 +17,7 @@ import java.io.File
 class SubtitleLibraryActivity : AppCompatActivity() {
     private lateinit var list: ListView
     private var files = emptyList<File>()
+    private var downloaded = emptySet<File>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
@@ -39,19 +40,23 @@ class SubtitleLibraryActivity : AppCompatActivity() {
 
     private fun refresh() {
         val dir = getExternalFilesDir("subtitled_videos")
-        files = dir?.listFiles()?.filter { it.isFile && it.extension.equals("mp4", true) && it.length() > 0 }
-            ?.sortedByDescending { it.lastModified() } ?: emptyList()
-        list.adapter = SubtitleLibraryAdapter(this, files, ::play, ::share, ::confirmDelete)
+        val made = dir?.listFiles()?.filter { it.isFile && it.extension.equals("mp4", true) && it.length() > 0 } ?: emptyList()
+        // فیلم‌های دانلودشده (پخش زنده فیلم) هم همین‌جا نشان داده می‌شوند
+        val dl = try { MovieStore.list(this) } catch (_: Exception) { emptyList() }
+        downloaded = dl.toSet()
+        files = (made + dl).sortedByDescending { it.lastModified() }
+        list.adapter = SubtitleLibraryAdapter(this, files, downloaded, ::play, ::share, ::confirmDelete)
     }
 
     private fun uriOf(file: File) = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
 
     private fun play(file: File) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uriOf(file), "video/mp4")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            })
+            // پلیر خود برنامه (سرعت، زیرنویس، مینی‌پلیر، …)
+            startActivity(Intent(this, LiveMoviePlayerActivity::class.java)
+                .putExtra(LiveMoviePlayerActivity.EXTRA_MODE, LiveMoviePlayerActivity.MODE_FILE)
+                .putExtra(LiveMoviePlayerActivity.EXTRA_FILE, file.absolutePath)
+                .putExtra(LiveMoviePlayerActivity.EXTRA_TITLE, file.nameWithoutExtension))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, AppLang.t("برنامه‌ای برای پخش فیلم پیدا نشد", "No app was found to play the video"), Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
@@ -59,10 +64,19 @@ class SubtitleLibraryActivity : AppCompatActivity() {
         }
     }
 
+    /** فهرست پخش: همهٔ فیلم‌های این صفحه پشت‌سرهم، از فیلم انتخاب‌شده. */
+    private fun playList(file: File) {
+        startActivity(Intent(this, LiveMoviePlayerActivity::class.java)
+            .putExtra(LiveMoviePlayerActivity.EXTRA_MODE, LiveMoviePlayerActivity.MODE_FILE)
+            .putExtra(LiveMoviePlayerActivity.EXTRA_FILE, file.absolutePath)
+            .putExtra(LiveMoviePlayerActivity.EXTRA_PLAYLIST, files.map { it.absolutePath }.toTypedArray())
+            .putExtra(LiveMoviePlayerActivity.EXTRA_TITLE, file.nameWithoutExtension))
+    }
+
     private fun share(file: File) {
         try {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                type = "video/mp4"
+                type = MovieStore.mimeOf(file)
                 putExtra(Intent.EXTRA_STREAM, uriOf(file))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }, AppLang.t("اشتراک‌گذاری فیلم", "Share video")))
@@ -72,7 +86,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
     }
 
     private fun showActions(file: File) {
-        val items = arrayOf(AppLang.t("پخش", "Play"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("ذخیره در گالری گوشی", "Save to the phone gallery"), AppLang.t("تغییر نام", "Rename"), AppLang.t("حذف", "Delete"))
+        val items = arrayOf(AppLang.t("پخش", "Play"), AppLang.t("اشتراک‌گذاری", "Share"), AppLang.t("ذخیره در گالری گوشی", "Save to the phone gallery"), AppLang.t("تغییر نام", "Rename"), AppLang.t("حذف", "Delete"), AppLang.t("پخش همهٔ فهرست از اینجا (فهرست پخش)", "Play the whole list from here (playlist)"))
         AlertDialog.Builder(this)
             .setTitle(PersianDigits.toPersian(file.nameWithoutExtension))
             .setItems(items) { _, which ->
@@ -82,6 +96,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
                     2 -> saveToGallery(file)
                     3 -> promptRename(file)
                     4 -> confirmDelete(file)
+                    5 -> playList(file)
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
@@ -99,7 +114,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
         }
         Toast.makeText(this, AppLang.t("در حال ذخیره…", "Saving…"), Toast.LENGTH_SHORT).show()
         Thread {
-            val ok = MediaExport.saveVideoToGallery(this, file)
+            val ok = MediaExport.saveVideoToGallery(this, file, MovieStore.mimeOf(file))
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 Toast.makeText(
@@ -126,7 +141,7 @@ class SubtitleLibraryActivity : AppCompatActivity() {
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             // نویسه‌هایی که در نام فایل مشکل می‌سازند حذف می‌شوند
             val clean = input.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "").take(80)
-            val target = File(file.parentFile, "$clean.mp4")
+            val target = File(file.parentFile, "$clean.${file.extension}")
             when {
                 clean.isEmpty() -> Toast.makeText(this, AppLang.t("نام معتبر وارد کنید", "Enter a valid name"), Toast.LENGTH_SHORT).show()
                 clean == file.nameWithoutExtension -> dialog.dismiss()
@@ -147,6 +162,11 @@ class SubtitleLibraryActivity : AppCompatActivity() {
             .setMessage(AppLang.t("آیا از حذف «${file.nameWithoutExtension}» مطمئن هستید؟", "Are you sure you want to delete “${file.nameWithoutExtension}”?"))
             .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
                 if (file.delete()) {
+                    // اگر فیلم دانلودی بود، از فهرست دانلودها هم برداشته شود
+                    try {
+                        MovieDownloadManager.ensure(this)
+                        MovieDownloadManager.all().firstOrNull { it.finalPath == file.absolutePath }?.let { MovieDownloadManager.remove(it.id, false) }
+                    } catch (_: Exception) {}
                     Toast.makeText(this, AppLang.t("فیلم حذف شد", "Video deleted"), Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, AppLang.t("حذف فیلم ناموفق بود", "Deleting the video failed"), Toast.LENGTH_SHORT).show()

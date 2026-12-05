@@ -29,6 +29,8 @@
 <!-- ────────────────────────── از اینجا به پایین را پر کنید ────────────────────────── -->
 ### تغییرات در نسخه 2.6.5 اپلیکیشن 
 ### ✨ ویژگی‌های جدید
+- 🎬 افزوده شدن «پخش زنده فیلم» به «ایجاد زیرنویس فیلم»: پخش زنده (استریم) لینک مستقیم یا فیلم گوشی، دانلود با توقف/ادامه/لغو و نوار پیشرفت (درصد، حجم دانلودشده و باقی‌مانده، سرعت و زمان مانده)، تماشای همزمان با دانلود، انتخاب کیفیت هنگام دانلود، پلیر پیشرفته (مینی‌پلیر، سرعت پخش، تمام‌صفحه و چرخش خودکار، زیرنویس از گوشی یا لینک، کیفیت و زبان صدا، ذخیره در گالری) و نمایش فیلم‌های دانلودشده در «فیلم‌های ساخته‌شده»
+- 🎬 «پخش زنده فیلم» امکانات بیشتر گرفت: دریافت لینک از برنامه‌های دیگر (اشتراک‌گذاری/باز کردن با)، فقط‌وای‌فای و محدودیت سرعت، هدرهای دلخواه (Referer/Cookie)، دانلود چندبخشی با اتصال‌های همزمان، فهرست پخش (قبلی/بعدی)، تاریخچهٔ لینک‌ها، پیش‌نمایش تصویر هنگام کشیدن نوار پیشرفت، انتخاب محل ذخیره (حافظهٔ داخلی یا کارت SD) و دانلود لینک‌های m3u8 و mpd
 - 🌈 افزوده شدن پنج قلم ۳ بعدی ثابتِ تازه به «طراحی آزاد»: نئون تیلت‌براش، کروم آینه‌ای، بادکنکی، چاپ لایه‌ای (FDM) و ماینکرافت / وکسل؛ همه یک‌دست و بدون شکستگی کشیده می‌شوند
 - 🗨️ افزوده شدن آیتم تغییرات در نسخه های قبل
 - 🕹️ افزوده شدن دستخط و موتور صدا به متن به بازی واژگان 
@@ -57,6 +59,8 @@ Changes in App Version 2.6.5
 
 ✨ New Features
 
+- 🎬 Added “Live movie player” to “Add subtitles to video”: live streaming of a direct link or phone movie, downloads with pause/resume/cancel and a progress bar (percent, downloaded and remaining size, speed, time left), watching while downloading, download quality choice, an advanced player (mini player, playback speed, fullscreen and auto-rotate, subtitles from the phone or a link, quality and audio track, save to gallery) and downloaded movies shown in “Videos created”
+- 🎬 “Live movie player” got more: receive links from other apps (Share/Open with), Wi-Fi-only and speed limit, custom headers (Referer/Cookie), multi-connection downloads, playlist (previous/next), link history, seek-bar thumbnail preview, storage location (phone or SD card) and m3u8/mpd downloads
 - 🌈 Added five new fixed 3D fonts to "Free Design": Neon Tilt Brush, Mirror Chrome, Balloon, Layered Print (FDM), and Minecraft / Voxel; all render uniformly without stretching artifacts
 - 🗨️ Added a changelog item for previous versions
 - 🕹️ Added handwriting and sound engine to Text-to-Game Vocabulary

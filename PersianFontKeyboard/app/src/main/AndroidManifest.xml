@@ -299,6 +299,42 @@
             android:exported="false"
             android:label="@string/label_subtitle_burn_activity" />
 
+        <!-- پخش زنده فیلم: استریم، دانلود (توقف/ادامه/لغو) و تماشای همزمان -->
+        <activity
+            android:name=".LiveMovieActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/label_live_movie_activity">
+            <!-- «اشتراک‌گذاری» لینک فیلم از تلگرام، مرورگر و برنامه‌های دیگر -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- «باز کردن با» برای لینک مستقیم فیلم -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LiveMoviePlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:label="@string/label_live_movie_player_activity" />
+
+        <service
+            android:name=".MovieDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <activity
             android:name=".ScriptCompareActivity"
             android:exported="false"
