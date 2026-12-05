@@ -1,6 +1,8 @@
 package com.example.persianfontkeyboard
 
+import android.graphics.Matrix
 import org.json.JSONArray
+import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -106,6 +108,57 @@ object FreeDesign3DRotate {
             out.add(p.copy(x = cx + fx, y = cy - fy))
         }
         return out
+    }
+
+    // ───── چرخش «ورق» برای متنِ با قلم دوبعدی (ثابت و متحرک) ─────
+    // قلم دوبعدی مش ندارد؛ کل متن مثل یک ورق با همین ماتریس می‌چرخد (با پرسپکتیوِ ملایم)، همان‌طور که برای
+    // قلم‌های سه‌بعدی می‌چرخید. محور Y بوم وارونه است (مثل [projectPoints]).
+
+    private fun sheetDist(halfW: Float, halfH: Float): Float = (4f * hypot(halfW, halfH)).coerceAtLeast(200f)
+
+    /** نقطهٔ (dx, dy) نسبت به مرکز ورق را با [rot] می‌چرخاند و می‌افکند؛ خروجی در [out] (dx', dy'). */
+    private fun sheetPoint(rot: FloatArray, dx: Float, dy: Float, dist: Float, out: FloatArray) {
+        val vx = dx
+        val vy = -dy
+        val fx = rot[0] * vx + rot[1] * vy
+        val fy = rot[3] * vx + rot[4] * vy
+        val fz = rot[6] * vx + rot[7] * vy
+        val s = dist / (dist - fz).coerceAtLeast(dist * 0.2f)
+        out[0] = fx * s
+        out[1] = -fy * s
+    }
+
+    /** اندازهٔ جعبهٔ دربرگیرندهٔ ورقِ چرخیده: [پهنا، بلندی]؛ برای بزرگ کردن بلوک در ویرایشگر اصلی. */
+    fun sheetBounds(rot: FloatArray, halfW: Float, halfH: Float): FloatArray {
+        if (rot.size < 9) return floatArrayOf(halfW * 2f, halfH * 2f)
+        val d = sheetDist(halfW, halfH)
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        val o = FloatArray(2)
+        for ((cx, cy) in listOf(-halfW to -halfH, halfW to -halfH, halfW to halfH, -halfW to halfH)) {
+            sheetPoint(rot, cx, cy, d, o)
+            if (o[0] < x0) x0 = o[0]; if (o[0] > x1) x1 = o[0]
+            if (o[1] < y0) y0 = o[1]; if (o[1] > y1) y1 = o[1]
+        }
+        return floatArrayOf(x1 - x0, y1 - y0)
+    }
+
+    /**
+     * ماتریس (با پرسپکتیو) که جعبهٔ (±[halfW]، ±[halfH]) دور ([cx]، [cy]) را مثل ورقِ چرخیده با [rot] می‌کشد.
+     * null = ورق لبه‌به‌لبه شده و چیزی دیده نمی‌شود.
+     */
+    fun sheetMatrix(rot: FloatArray, cx: Float, cy: Float, halfW: Float, halfH: Float): Matrix? {
+        if (rot.size < 9) return Matrix()
+        val d = sheetDist(halfW, halfH)
+        val src = floatArrayOf(cx - halfW, cy - halfH, cx + halfW, cy - halfH, cx + halfW, cy + halfH, cx - halfW, cy + halfH)
+        val dst = FloatArray(8)
+        val o = FloatArray(2)
+        for (i in 0 until 4) {
+            sheetPoint(rot, src[i * 2] - cx, src[i * 2 + 1] - cy, d, o)
+            dst[i * 2] = cx + o[0]
+            dst[i * 2 + 1] = cy + o[1]
+        }
+        val m = Matrix()
+        return if (m.setPolyToPoly(src, 0, dst, 0, 4)) m else null
     }
 
     fun toJson(m: FloatArray): JSONArray = JSONArray().also { a -> m.forEach { a.put(it.toDouble()) } }

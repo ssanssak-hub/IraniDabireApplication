@@ -109,6 +109,23 @@ class QrTextActivity : BaseDictActivity() {
     private var matrix: QrEngine.QrMatrix? = null
     private var built: QrEngine.Built? = null
 
+    /** متنِ دارای قلم/سبکِ ویرایشگر اصلی (برای نوشتهٔ زیر QR)؛ داده‌ی خودِ QR همان متن ساده است. */
+    private var richSnap: CharSequence? = null
+    private var richJob: Job? = null
+
+    private fun richActive(): Boolean {
+        val r = richSnap ?: return false
+        return s.caption && inputBox.text.toString() == r.toString().take(3000)
+    }
+
+    /** زیرنویسِ بدونِ نوشتهٔ اصلی (ساخته‌شده با…، لینک، …) برای وقتی نوشتهٔ اصلی تصویرِ دارای قلم است. */
+    private fun restCaptionFor(b: QrEngine.Built): CharSequence? {
+        if (!s.caption) return null
+        val full = QrEngine.styled(this, b, mainFace(), appFace())
+        val first = b.pieces.firstOrNull()?.text?.length ?: 0
+        return if (full.length > first) full.subSequence(first, full.length) else null
+    }
+
     // خواندن QR
     private lateinit var decodeSection: LinearLayout
     private lateinit var resultCard: LinearLayout
@@ -156,6 +173,7 @@ class QrTextActivity : BaseDictActivity() {
             inputBox.setText(start)
             inputBox.setSelection(inputBox.text.length)
         }
+        richSnap = com.example.persianfontkeyboard.BrushTextEditor.takeQrRich()
         val wantDecode = intent.getIntExtra(EXTRA_MODE, MODE_ENCODE) == MODE_DECODE
         setMode(if (wantDecode) MODE_DECODE else MODE_ENCODE)
         regenerate()
@@ -463,6 +481,25 @@ class QrTextActivity : BaseDictActivity() {
             val st = previewStyle()
             val qr = QrEngine.render(m, st)
             qrImage.setImageBitmap(QrEngine.compose(qr, captionFor(b), st, s.captionSize))
+            richJob?.cancel()
+            if (richActive()) {
+                // نوشتهٔ زیر QR با قلم/سبک‌ها (هندسهٔ قلم‌ها پس‌زمینه‌ای ساخته می‌شود؛ پیش‌نمایشِ ساده تا آن موقع می‌ماند)
+                val snap = richSnap!!
+                val face = mainFace()
+                val rest = restCaptionFor(b)
+                val capIdx = s.captionSize
+                richJob = lifecycleScope.launch {
+                    val out = withContext(Dispatchers.Default) {
+                        val q = QrEngine.render(m, st)
+                        val pad = (q.width * 0.06f).toInt()
+                        val cap = com.example.persianfontkeyboard.RichTextExport.renderCaption(
+                            this@QrTextActivity, snap, face, QrEngine.captionTextSize(q.width, capIdx), st.fg, q.width - 2 * pad
+                        )
+                        try { QrEngine.composeRich(q, cap, rest, st, capIdx) } finally { cap.recycle() }
+                    }
+                    qrImage.setImageBitmap(out)
+                }
+            }
             qrHolder.visibility = View.VISIBLE
             capLabel.text = AppLang.t(
                 "حجم: $bytes بایت • نسخهٔ QR: ${m.version} • سطح تصحیح خطا: ${m.eccName}",
@@ -766,10 +803,13 @@ class QrTextActivity : BaseDictActivity() {
         val caption = captionFor(b)
         val capSize = s.captionSize
         val cache = File(cacheDir, "shared")
+        val rich = if (richActive()) richSnap else null
+        val face = mainFace()
+        val restCap = if (rich != null) restCaptionFor(b) else null
         lifecycleScope.launch {
             val file = withContext(Dispatchers.Default) {
                 try {
-                    buildExportFile(fmt, m, caption, st, capSize, cache)
+                    buildExportFile(fmt, m, caption, st, capSize, cache, rich, face, restCap)
                 } catch (e: Throwable) {
                     null
                 }
@@ -784,7 +824,8 @@ class QrTextActivity : BaseDictActivity() {
     }
 
     private fun buildExportFile(
-        fmt: String, m: QrEngine.QrMatrix, caption: CharSequence?, st: QrEngine.Style, capSize: Int, dir: File
+        fmt: String, m: QrEngine.QrMatrix, caption: CharSequence?, st: QrEngine.Style, capSize: Int, dir: File,
+        rich: CharSequence? = null, richFace: Typeface? = null, restCap: CharSequence? = null
     ): File {
         dir.mkdirs()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -794,7 +835,13 @@ class QrTextActivity : BaseDictActivity() {
             return file
         }
         val qr = QrEngine.render(m, st)
-        val full = QrEngine.compose(qr, caption, st, capSize)
+        val full = if (rich != null && richFace != null) {
+            val pad = (qr.width * 0.06f).toInt()
+            val cap = com.example.persianfontkeyboard.RichTextExport.renderCaption(
+                this, rich, richFace, QrEngine.captionTextSize(qr.width, capSize), st.fg, qr.width - 2 * pad
+            )
+            try { QrEngine.composeRich(qr, cap, restCap, st, capSize) } finally { cap.recycle() }
+        } else QrEngine.compose(qr, caption, st, capSize)
         when (fmt) {
             "PNG" -> FileOutputStream(file).use { full.compress(Bitmap.CompressFormat.PNG, 100, it) }
             "JPG" -> {

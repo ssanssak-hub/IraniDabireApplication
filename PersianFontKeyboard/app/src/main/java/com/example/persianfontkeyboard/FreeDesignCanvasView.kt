@@ -2058,12 +2058,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return if (obj.pathKind.isNotEmpty()) base.alongPath(obj.pathKind, obj.pathAmp) else base.bent(obj.curveAngle)
     }
 
-    /** آیا این متنِ مستقل قلم سه‌بعدی (ثابت یا متحرک) دارد و با ابزار چرخش می‌چرخد؟ */
+    /**
+     * آیا این متنِ مستقل قلم دارد و با ابزار چرخش (آیکون چرخش سه‌بعدی) می‌چرخد؟
+     * قلم سه‌بعدی (ثابت و متحرک) مثل یک جسم صلب می‌چرخد؛ قلم دوبعدی (ثابت و متحرک) مثل یک ورق (با پرسپکتیو).
+     */
     private fun canRotateText(o: FreeDesignTextObject): Boolean {
-        val b = o.brush ?: return false
+        o.brush ?: return false
         if (!o.visible || o.locked || o.text.isBlank()) return false
         if (!isLayerVisible(o.layerId) || isLayerLocked(o.layerId)) return false
-        return FreeDesign3DRotate.is3D(BrushTextRenderer.penFor(b.penId))
+        return true
     }
 
     /** true = با قلم کشیده شد؛ false = هندسه هنوز آماده نیست (متن عادی کشیده شود). */
@@ -2102,7 +2105,20 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         canvas.rotate(obj.rotation + motion[5])
         canvas.scale(motion[1], motion[2])
         val animated = BrushTextRenderer.isAnimatedPen(spec.penId)
-        if (animated) {
+        // قلم دوبعدی (ثابت یا متحرک) که با ابزار چرخش چرخانده شده: کل متن مثل یک ورق می‌چرخد.
+        // قلم سه‌بعدی چرخش را خودش داخل رسم می‌گیرد، پس این‌جا دوباره نمی‌چرخد.
+        val sheetRot = if (FreeDesign3DRotate.is3D(BrushTextRenderer.penFor(spec.penId))) null else spec.rotArray()
+        var visibleSheet = true
+        if (sheetRot != null) {
+            val sm = FreeDesign3DRotate.sheetMatrix(
+                sheetRot, (geo.minX + geo.maxX) / 2f, (geo.minY + geo.maxY) / 2f,
+                (geo.maxX - geo.minX) / 2f + 8f, (geo.maxY - geo.minY) / 2f + 8f
+            )
+            if (sm != null) canvas.concat(sm) else visibleSheet = false
+        }
+        if (!visibleSheet) {
+            // ورق لبه‌به‌لبه است؛ چیزی کشیده نمی‌شود
+        } else if (animated) {
             val clock = if (fxTime == TextFxStatic.REST) BrushTextRenderer.STATIC_CLOCK_MS else fxTime
             BrushTextRenderer.draw(canvas, geo, spec, style, alpha, clock, obj.id.toInt(), reveal, context)
         } else if (fxLoop && reveal >= 1f) {
@@ -2136,9 +2152,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
      * فقط متن‌های مستقل را (بدون پس‌زمینه و ضربه‌ها) با همان موتور رسم می‌کند؛
      * ویرایشگر اصلی با این تابع متنِ با قلم را «دقیقاً مثل طراحی آزاد» نشان می‌دهد.
      */
-    fun drawTextObjectsOnly(canvas: Canvas) {
+    fun drawTextObjectsOnly(canvas: Canvas, clockMs: Long? = null) {
         val live = liveTextFx && hasMotionText()
-        val fxTime = if (live) SystemClock.uptimeMillis() - fxStartMs else TextFxStatic.REST
+        // clockMs: ساعت ثابتِ خروجی (فریم‌به‌فریم)؛ TextFxStatic.REST = حالت ثابت. null = ساعت زندهٔ ویرایشگر
+        val fxTime = clockMs ?: if (live) SystemClock.uptimeMillis() - fxStartMs else TextFxStatic.REST
         drawAdvancedTexts(canvas, width.coerceAtLeast(1), height.coerceAtLeast(1), false, fxTime, true)
     }
 
@@ -2808,6 +2825,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val lx = dx * c - dy * sn
             val ly = dx * sn + dy * c
             val m = max(pad, geo.strokeW)
+            if (o.brush?.rot3d != null) {
+                // چرخیده: ورق از جعبهٔ اولیه بیرون می‌زند؛ دایرهٔ دربرگیرنده برای لمس
+                val rad = hypot(geo.maxX - geo.minX, geo.maxY - geo.minY) / 2f + m
+                if (hypot(lx - (geo.minX + geo.maxX) / 2f, ly - (geo.minY + geo.maxY) / 2f) <= rad) return o
+                continue
+            }
             if (lx >= geo.minX - m && lx <= geo.maxX + m && ly >= geo.minY - m && ly <= geo.maxY + m) return o
         }
         return null

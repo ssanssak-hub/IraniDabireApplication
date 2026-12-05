@@ -157,6 +157,44 @@ object QrEngine {
         return out
     }
 
+    /**
+     * مثل [compose]، ولی نوشتهٔ اصلیِ زیر QR یک تصویر است ([rich]؛ متنِ دارای قلم/سبک از ویرایشگر) و
+     * بقیهٔ زیرنویس (مثلاً «ساخته‌شده با…» و لینک) زیرِ آن به‌صورت متن می‌آید. بدون [rich] همان [compose] است.
+     */
+    fun composeRich(qr: Bitmap, rich: Bitmap?, rest: CharSequence?, s: Style, captionSizeIdx: Int): Bitmap {
+        if (rich == null) return compose(qr, rest, s, captionSizeIdx)
+        val w = qr.width
+        val pad = (w * 0.06f).toInt()
+        val divisor = when (captionSizeIdx) { 0 -> 32f; 2 -> 17f; else -> 24f }
+        var restLayout: StaticLayout? = null
+        if (rest != null && rest.isNotBlank()) {
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
+            tp.color = s.fg
+            tp.textSize = w / divisor
+            restLayout = StaticLayout.Builder.obtain(rest, 0, rest.length, tp, w - 2 * pad)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .setLineSpacing(0f, 1.15f)
+                .build()
+        }
+        val out = Bitmap.createBitmap(w, qr.height + rich.height + (restLayout?.height ?: 0) + pad, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        if (Color.alpha(s.bg) == 0) out.eraseColor(Color.TRANSPARENT) else c.drawColor(s.bg)
+        c.drawBitmap(qr, 0f, 0f, null)
+        c.drawBitmap(rich, pad.toFloat(), qr.height.toFloat(), null)
+        restLayout?.let {
+            c.save()
+            c.translate(pad.toFloat(), (qr.height + rich.height).toFloat())
+            it.draw(c)
+            c.restore()
+        }
+        return out
+    }
+
+    /** اندازهٔ حروف زیرنویس برای پهنای QR ([w]) با همان قاعدهٔ [compose]. */
+    fun captionTextSize(w: Int, captionSizeIdx: Int): Float =
+        w / when (captionSizeIdx) { 0 -> 32f; 2 -> 17f; else -> 24f }
+
     private fun hex(c: Int): String = String.format(Locale.ROOT, "#%06X", c and 0xFFFFFF)
 
     /** خروجی SVG برداری (فقط خود QR با خانه‌های مربعی). */

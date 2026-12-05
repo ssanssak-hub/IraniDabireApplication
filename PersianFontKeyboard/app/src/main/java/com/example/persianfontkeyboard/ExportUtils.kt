@@ -21,7 +21,7 @@ import java.io.FileOutputStream
 object ExportUtils {
 
     internal const val PAGE_WIDTH = 1240   // تقریباً A4 در 150dpi
-    private const val PAGE_HEIGHT = 1754
+    internal const val PAGE_HEIGHT = 1754
     private const val MARGIN = 80
 
     /**

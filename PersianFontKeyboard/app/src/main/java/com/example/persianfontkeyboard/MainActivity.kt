@@ -203,6 +203,13 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
 
     /** متن انتخاب‌شده (وگرنه همهٔ متن) ویرایشگر را به «متن به QR Code و برعکس» می‌فرستد. */
     private fun openQr(text: String) {
+        // متنِ دارای قلم/سبک: نوشتهٔ زیر QR با همان قلم‌ها کشیده می‌شود (خودِ QR متن ساده را کد می‌کند)
+        val e = editText.text
+        BrushTextEditor.qrRich = if (RichTextExport.hasRich(e)) {
+            val a = editText.selectionStart.coerceIn(0, e.length)
+            val b = editText.selectionEnd.coerceIn(0, e.length)
+            if (a != b) android.text.SpannableStringBuilder(e, minOf(a, b), maxOf(a, b)) else android.text.SpannableStringBuilder(e)
+        } else null
         qrLauncher.launch(
             Intent(this, com.example.persianfontkeyboard.qr.QrTextActivity::class.java)
                 .putExtra(com.example.persianfontkeyboard.qr.QrTextActivity.EXTRA_EDITOR_TEXT, text.take(3000))
@@ -638,7 +645,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             sizePx = { currentTextSizeSp * resources.displayMetrics.density },
             color = { TextColorManager.getColor(this) },
             newFile = { prefix, ext -> timestampedFile(prefix, ext) },
-            share = { f, mime, printable -> if (printable) sharePdfOrImage(f, mime) else doSharePdfOrImage(f, mime) }
+            share = { f, mime, printable -> if (printable) sharePdfOrImage(f, mime) else doSharePdfOrImage(f, mime) },
+            richSource = { editText.text }
         )
         findViewById<Button>(R.id.btnSaveStatic).setOnClickListener { saveExport.saveStatic() }
         findViewById<Button>(R.id.btnSaveAnim).setOnClickListener { saveExport.saveAnimated() }
@@ -761,6 +769,59 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
                     3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
                 }
             }.show()
+    }
+
+    /**
+     * «ذخیره عکس» و «ساخت استیکر» برای متنِ دارای بلوکِ قلم/سبک/طراحی: به‌جای متن سادهٔ بدون قلم،
+     * بلوک‌ها با همان موتور طراحی آزاد رسم می‌شوند. ساخت هندسهٔ قلم‌ها پس‌زمینه‌ای است، پس روی نخ جدا اجرا می‌شود.
+     */
+    private fun saveRichPng(bg: ExportBg?, sticker: Boolean) {
+        val snap = android.text.SpannableStringBuilder(editText.text)
+        val sizePx = currentTextSizeSp * resources.displayMetrics.density
+        val color = TextColorManager.getColor(this)
+        val tf = fontTypeface
+        Toast.makeText(this, AppLang.t("در حال ساخت تصویر…", "Creating the image…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val layers = RichTextExport.renderLayers(this, snap, tf, sizePx, color, bg)
+                try {
+                    var bmp = layers.merged
+                    var scaled: android.graphics.Bitmap? = null
+                    if (sticker && bg == null) {
+                        val longest = maxOf(bmp.width, bmp.height)
+                        if (longest < 400) {
+                            val k = 480f / longest
+                            scaled = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true)
+                            bmp = scaled
+                        }
+                    }
+                    val file: java.io.File
+                    if (sticker) {
+                        file = StickerUtils.saveSticker(this, bmp)
+                    } else {
+                        file = timestampedFile("text_export", "png")
+                        java.io.FileOutputStream(file).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    }
+                    scaled?.recycle()
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        Toast.makeText(
+                            this,
+                            if (sticker) AppLang.t("استیکر WebP ذخیره شد:\n${file.absolutePath}", "WebP sticker saved:\n${file.absolutePath}")
+                            else AppLang.t("فایل عکس ذخیره شد:\n${file.absolutePath}", "Image file saved:\n${file.absolutePath}"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        if (sticker) startActivity(StickerUtils.shareIntent(this, file))
+                    }
+                } finally {
+                    layers.recycle()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    Toast.makeText(this, e.message ?: AppLang.t("ذخیره ناموفق بود", "Saving failed"), Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     override fun onResume() {
@@ -2747,7 +2808,37 @@ R.id.nav_backup ->
 
     private fun exportImage() = chooseExportBackground { exportImageWith(it) }
 
+    /**
+     * ساخت فایل (PDF / DOCX تصویری) از متنِ دارای بلوکِ قلم/سبک/طراحی روی نخ پس‌زمینه؛
+     * ساخت هندسهٔ قلم‌ها پس‌زمینه‌ای است و نباید نخ اصلی را مسدود کند.
+     */
+    private fun buildRichFile(prefix: String, ext: String, mime: String, build: (java.io.File, CharSequence) -> Unit) {
+        val snap = android.text.SpannableStringBuilder(editText.text)
+        val file = timestampedFile(prefix, ext)
+        Toast.makeText(this, AppLang.t("در حال ساخت فایل…", "Creating the file…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                build(file, snap)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    Toast.makeText(this, AppLang.t("فایل ذخیره شد:\n${file.absolutePath}", "File saved:\n${file.absolutePath}"), Toast.LENGTH_LONG).show()
+                    sharePdfOrImage(file, mime)
+                }
+            } catch (e: Throwable) {
+                file.delete()
+                runOnUiThread { Toast.makeText(this, e.message ?: AppLang.t("ساخت فایل ناموفق بود", "Creating the file failed"), Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
     private fun exportPdfWith(bg: ExportBg) {
+        if (RichTextExport.hasRich(editText.text)) {
+            val tf = fontTypeface
+            val px = currentTextSizeSp * resources.displayMetrics.density
+            val c = TextColorManager.getColor(this)
+            buildRichFile("text_export", "pdf", "application/pdf") { f, snap -> RichTextExport.exportPdf(this, snap, tf, px, c, bg, f) }
+            return
+        }
 
         try {
 
@@ -2816,6 +2907,12 @@ R.id.nav_backup ->
             val sizePx =
                 currentTextSizeSp * density
 
+            // متنِ دارای بلوکِ قلم/سبک/طراحی: خروجی دقیقاً مثل طراحی آزاد (روی نخ پس‌زمینه)
+            if (RichTextExport.hasRich(editText.text)) {
+                saveRichPng(bg, false)
+                return
+            }
+
             ExportUtils.exportTextToImage(
                 text,
                 fontTypeface,
@@ -2861,6 +2958,16 @@ R.id.nav_backup ->
     }
 
     private fun exportDocxText() {
+        // DOCX قابل‌ویرایش فقط نویسه‌ها را دارد و قلم/سبک در آن نمی‌گنجد؛ برای متنِ دارای بلوک، نسخهٔ تصویری ساخته می‌شود
+        if (RichTextExport.hasRich(editText.text)) {
+            Toast.makeText(
+                this,
+                AppLang.t("DOCX قابل‌ویرایش قلم و سبک را نگه نمی‌دارد؛ نسخهٔ تصویریِ صفحه‌ها ساخته می‌شود", "An editable DOCX can't hold pens and styles; a page-image DOCX is created instead"),
+                Toast.LENGTH_LONG
+            ).show()
+            exportDocxImagesWith(ExportBg.WHITE)
+            return
+        }
         try {
             val file = timestampedFile("text_export", "docx")
             ExportUtils.exportTextToDocx(
@@ -2886,6 +2993,13 @@ R.id.nav_backup ->
     }
 
     private fun exportDocxImagesWith(bg: ExportBg) {
+        if (RichTextExport.hasRich(editText.text)) {
+            val tf = fontTypeface
+            val px = currentTextSizeSp * resources.displayMetrics.density
+            val c = TextColorManager.getColor(this)
+            buildRichFile("text_export", "docx", DocxWriter.MIME) { f, snap -> RichTextExport.exportDocxImages(this, snap, tf, px, c, bg, f) }
+            return
+        }
         try {
             val file = timestampedFile("text_export", "docx")
             ExportUtils.exportTextToDocxImages(
@@ -2943,6 +3057,11 @@ R.id.nav_backup ->
                 currentTextSizeSp * resources.displayMetrics.density
 
             val color = TextColorManager.getColor(this)
+
+            if (RichTextExport.hasRich(editText.text)) {
+                saveRichPng(bg, true)
+                return
+            }
 
             var bitmap =
                 ExportUtils.renderTransparentBitmap(

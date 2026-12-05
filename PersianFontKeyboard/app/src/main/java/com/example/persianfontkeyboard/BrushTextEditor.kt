@@ -24,6 +24,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -86,6 +87,25 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
 
     @Volatile var host: TextView? = null
 
+    // ---- حالت خروجی‌گیری: بدون ویرایشگر، با ساعتِ ثابت و پهنای دلخواه (ویرایشگر خودش این‌ها را نمی‌گذارد)
+    @Volatile var exportCtx: android.content.Context? = null
+    @Volatile var exportClock: Long? = null
+    @Volatile var availOverride = 0
+
+    /** نسخهٔ مستقل برای خروجی؛ بلوک اصلیِ ویرایشگر دست نمی‌خورد. */
+    fun exportCopy(ctx: android.content.Context, widthPx: Int): BrushTextBlockSpan =
+        BrushTextBlockSpan(obj.copy()).also { it.exportCtx = ctx; it.availOverride = widthPx }
+
+    /** مدت یک دورِ انیمیشن این بلوک در خروجی (۰ = ثابت). */
+    fun exportDurationMs(): Long {
+        val b = obj.brush
+        var d = 0L
+        if (b != null && BrushTextRenderer.isAnimatedPen(b.penId)) d = 3000L
+        val fx = TextEffectCatalog.fromName(obj.fxName)
+        if (TextFxMotion.isMotion(fx)) d = maxOf(d, TextFxMotion.exportDurationMs(fx))
+        return d
+    }
+
     /** مدت آخرین رسم این بلوک (برای تنظیم خودکار نرخ فریم و سقف بلوک‌های زنده). */
     @Volatile var lastDrawMs = 0L
     private var view: FreeDesignCanvasView? = null
@@ -123,10 +143,10 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
 
     private fun measure(paint: Paint) {
         val h = host
-        val density = h?.resources?.displayMetrics?.density ?: 2.5f
-        var avail = if (h != null) h.width - h.totalPaddingLeft - h.totalPaddingRight else 0
+        val density = h?.resources?.displayMetrics?.density ?: exportCtx?.resources?.displayMetrics?.density ?: 2.5f
+        var avail = if (availOverride > 0) availOverride else if (h != null) h.width - h.totalPaddingLeft - h.totalPaddingRight else 0
         if (avail < 100 * density) avail = (320 * density).toInt()
-        val key = "${obj.text}|${obj.scale}|${obj.curveAngle}|${obj.rotation}|${obj.pathKind}|${obj.pathAmp}|${paint.textSize}|$avail|" +
+        val key = "${obj.text}|${obj.scale}|${obj.curveAngle}|${obj.rotation}|${obj.pathKind}|${obj.pathAmp}|${obj.brush?.rot3d}|${paint.textSize}|$avail|" +
             System.identityHashCode(paint.typeface)
         if (key == measureKey) return
         val size = paint.textSize * obj.scale
@@ -150,6 +170,19 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
             val (pw, ph) = TextPathPresets.extent(obj.pathKind, natural, obj.pathAmp * lay.height.coerceAtLeast(1) * 1.0f)
             bw = min(avail, ceil((max(natural, pw) + 2 * pad).toDouble()).toInt()).coerceAtLeast(8)
             bh = ceil((ph + lay.height + 2 * pad).toDouble()).toInt().coerceAtLeast(8)
+        }
+
+        // چرخش با آیکون چرخش سه‌بعدی: ورقِ چرخیده (قلم دوبعدی) یا جسم چرخیده (قلم سه‌بعدی) از جعبه بیرون می‌زند
+        obj.brush?.rotArray()?.let { r ->
+            if (FreeDesign3DRotate.is3D(BrushTextRenderer.penFor(obj.brush!!.penId))) {
+                val diag = hypot(bw.toFloat(), bh.toFloat())
+                bw = max(bw, ceil(diag.toDouble()).toInt())
+                bh = max(bh, ceil(diag.toDouble()).toInt())
+            } else {
+                val e = FreeDesign3DRotate.sheetBounds(r, bw / 2f, bh / 2f)
+                bw = max(bw, ceil((e[0] * 1.12f).toDouble()).toInt())
+                bh = max(bh, ceil((e[1] * 1.12f).toDouble()).toInt())
+            }
         }
 
         // متنِ کج (چرخیده): جعبهٔ بیرونی به اندازهٔ مستطیلِ دربرگیرندهٔ متنِ چرخیده می‌شود؛
@@ -189,12 +222,12 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         }
     }
 
-    private fun ensureView(h: TextView, paint: Paint): FreeDesignCanvasView {
+    private fun ensureView(ctx: android.content.Context, paint: Paint): FreeDesignCanvasView {
         val tf = paint.typeface ?: Typeface.DEFAULT
         val key = "$bw|$bh|${obj.hashCode()}|${paint.textSize}|${System.identityHashCode(tf)}|${BrushTextEditor.settingsVersion}"
         var v = view
         if (v == null) {
-            v = FreeDesignCanvasView(h.context)
+            v = FreeDesignCanvasView(ctx)
             view = v
         }
         if (key != builtKey) {
@@ -207,7 +240,7 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
             v.letterTypeface = tf
             v.letterSizePx = paint.textSize
             v.rtlLetters = BrushTextGeometry.isRtl(obj.text, true)
-            v.textSettings = BrushTextEditor.settings(h.context)
+            v.textSettings = BrushTextEditor.settings(ctx)
             v.externalRedraw = { host?.postInvalidate() }
             builtKey = key
         }
@@ -219,7 +252,8 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         x: Float, top: Int, y: Int, bottom: Int, paint: Paint
     ) {
         val h = host
-        if (h == null) {
+        val ctx = h?.context ?: exportCtx
+        if (ctx == null) {
             canvas.drawText(text, start, end, x, y.toFloat(), paint)
             return
         }
@@ -227,8 +261,8 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         // هنگام درج، پهنای ویرایشگر یا هندسهٔ حروف ممکن است هنوز آماده نباشد و اندازهٔ بلوک بعداً فرق کند؛
         // چیدمانِ کهنه باعث می‌شد متن تا اولین نویسه‌ای که کاربر بنویسد درست نمایش داده نشود.
         // اینجا اگر اندازه با چیدمان نخواند، خودمان یک بار چیدمان را تازه می‌کنیم.
-        if (outW != laidW || outH != laidH) requestRelayout(h) else relayoutTries = 0
-        val v = try { ensureView(h, paint) } catch (_: Throwable) {
+        if (h != null) { if (outW != laidW || outH != laidH) requestRelayout(h) else relayoutTries = 0 }
+        val v = try { ensureView(ctx, paint) } catch (_: Throwable) {
             canvas.drawText(text, start, end, x, y.toFloat(), paint)
             return
         }
@@ -240,7 +274,7 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         canvas.translate(-bw / 2f, -bh / 2f)
         val drawT0 = android.os.SystemClock.uptimeMillis()
         try {
-            v.drawTextObjectsOnly(canvas)
+            v.drawTextObjectsOnly(canvas, exportClock)
         } catch (_: Throwable) {
             // بلوک خراب نباید ویرایشگر را بیندازد
         }
@@ -322,6 +356,10 @@ object BrushTextEditor {
     }
 
     @Volatile var pendingDesign: String? = null
+
+    /** متنِ دارای بلوک که به صفحهٔ QR فرستاده می‌شود (فقط برای نوشتهٔ زیر QR؛ داده‌ی QR همان متن ساده است). */
+    @Volatile var qrRich: CharSequence? = null
+    fun takeQrRich(): CharSequence? { val r = qrRich; qrRich = null; return r }
 
     /**
      * چیدمان متن را برای بلوک‌ها تازه می‌کند: اسپن برداشته و دوباره گذاشته می‌شود تا Layout اندازهٔ جدیدش را بگیرد.

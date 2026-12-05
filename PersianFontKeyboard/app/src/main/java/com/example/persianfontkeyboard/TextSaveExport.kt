@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.widget.ProgressBar
 import android.widget.Toast
@@ -31,8 +32,15 @@ class TextSaveExport(
     private val color: () -> Int,
     private val newFile: (prefix: String, ext: String) -> File,
     /** (فایل، نوع MIME، آیا چاپ/اشتراک عکس‌وار نشان داده شود) */
-    private val share: (File, String, Boolean) -> Unit
+    private val share: (File, String, Boolean) -> Unit,
+    /** متن زندهٔ ویرایشگر همراه بلوک‌های قلم/سبک/طراحی (برای خروجیِ دقیقاً مثل طراحی آزاد). */
+    private val richSource: (() -> CharSequence)? = null
 ) {
+    private fun rich(): Boolean = richSource?.invoke()?.let { RichTextExport.hasRich(it) } == true
+
+    /** نسخهٔ مستقلِ متن و بلوک‌ها که نخ پس‌زمینه با خیال راحت از آن می‌خواند. */
+    private fun richSnapshot(): CharSequence? = richSource?.invoke()?.let { SpannableStringBuilder(it) }
+
     private enum class Static { JPEG, WEBP, PNG, PSD, AI }
 
     @Volatile private var working = false
@@ -118,10 +126,12 @@ class TextSaveExport(
         val tf = typeface()
         val px = sizePx()
         val c = color()
+        val snap = if (rich()) richSnapshot() else null
         thread {
             var layers: ExportUtils.TextLayers? = null
             try {
-                val l = ExportUtils.renderTextLayers(activity, t, tf, px, c, bg)
+                val l = if (snap != null) RichTextExport.renderLayers(activity, snap, tf, px, c, bg)
+                else ExportUtils.renderTextLayers(activity, t, tf, px, c, bg)
                 layers = l
                 val file: File
                 val mime: String
@@ -178,6 +188,8 @@ class TextSaveExport(
 
     fun saveAnimated() {
         if (!hasText()) return
+        // متنِ دارای بلوکِ قلم/سبک/طراحی: خود بلوک‌ها متحرک‌اند؛ افکتِ جداگانه لازم نیست
+        if (rich()) { chooseAnimFormat(null); return }
         val prefs = activity.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
         TextEffectPickerDialog.show(
             activity,
@@ -193,7 +205,7 @@ class TextSaveExport(
         }
     }
 
-    private fun chooseAnimFormat(fx: SubtitleEffect) {
+    private fun chooseAnimFormat(fx: SubtitleEffect?) {
         val items = arrayOf(
             AppLang.t("فیلم MP4", "MP4 video"),
             AppLang.t("گیف GIF", "GIF"),
@@ -216,18 +228,20 @@ class TextSaveExport(
             .showStyled()
     }
 
-    private fun runAnim(fx: SubtitleEffect, kind: FreeDesignExporter.AnimFormat, bg: ExportBg?) {
+    private fun runAnim(fx: SubtitleEffect?, kind: FreeDesignExporter.AnimFormat, bg: ExportBg?) {
         if (!begin(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"))) return
         val t = text()
         val tf = typeface()
         val px = sizePx()
         val c = color()
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
+        val snap = if (fx == null) richSnapshot() else null
         thread {
             val frames = ArrayList<Bitmap>()
             var use: List<Bitmap> = frames
             try {
-                renderFrames(frames, t, tf, px, c, fx, bg, sticker)
+                if (fx == null) RichTextExport.renderFrames(activity, frames, snap ?: t, tf, px, c, bg, sticker, FPS)
+                else renderFrames(frames, t, tf, px, c, fx, bg, sticker)
                 use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
                 val (ext, mime) = when (kind) {
                     FreeDesignExporter.AnimFormat.MP4 -> "mp4" to "video/mp4"

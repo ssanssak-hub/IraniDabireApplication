@@ -191,8 +191,8 @@ object BrushTextPenDialog {
                 }, LinearLayout.LayoutParams(dp(84), -2))
                 cell.setOnClickListener {
                     val base = spec ?: BrushTextSpec(pen.id)
-                    // چرخش سه‌بعدی فقط برای قلم سه‌بعدی معنا دارد؛ با رفتن به قلم دیگر پاک می‌شود
-                    emit(base.copy(penId = pen.id, rot3d = if (FreeDesign3DRotate.is3D(pen)) base.rot3d else null))
+                    // چرخش (آیکون چرخش سه‌بعدی) برای قلم سه‌بعدی و دوبعدی هر دو کار می‌کند؛ با عوض‌کردن قلم حفظ می‌شود
+                    emit(base.copy(penId = pen.id, rot3d = base.rot3d))
                     refreshGrid()
                 }
                 grid.addView(cell, GridLayout.LayoutParams().apply {

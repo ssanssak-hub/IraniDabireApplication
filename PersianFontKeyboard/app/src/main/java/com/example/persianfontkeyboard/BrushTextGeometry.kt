@@ -181,6 +181,9 @@ object BrushTextGeometry {
         return default
     }
 
+    /** آیا هیچ هندسه‌ای در حال ساخت نیست؟ (خروجی‌گیری قبل از رسم فریم‌ها منتظر همین می‌ماند) */
+    fun isIdle(): Boolean = synchronized(this) { pending.isEmpty() }
+
     /** هندسه را برمی‌گرداند؛ اگر آماده نبود null و پس از ساخت [onReady] روی ترد اصلی صدا زده می‌شود. */
     fun get(
         text: String, typeface: Typeface, sizePx: Float, maxWidthPx: Int,

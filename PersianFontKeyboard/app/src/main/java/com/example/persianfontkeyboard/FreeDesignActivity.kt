@@ -2192,7 +2192,7 @@ class FreeDesignActivity : AppCompatActivity() {
         Toast.makeText(
             this,
             if (canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D)
-                AppLang.t("با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی، شکل‌های سه‌بعدی و قلم‌هایی که «سه‌بعدی‌سازی» دارند بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی", "Drag with one finger in any direction to rotate 3D pens, 3D shapes and pens that have “3D-ification”; with two fingers they rotate on the screen. Starting on a pen = only that one; empty space = all. Holding the icon = reset")
+                AppLang.t("با یک انگشت در هر جهت بکشید تا قلم‌های سه‌بعدی، شکل‌های سه‌بعدی، قلم‌هایی که «سه‌بعدی‌سازی» دارند و متن‌های مستقلِ با قلم (دوبعدی ثابت یا متحرک) بچرخند؛ با دو انگشت در صفحه می‌چرخند. شروع از روی یک قلم = فقط همان؛ جای خالی = همه. نگه‌داشتن آیکون = بازنشانی", "Drag with one finger in any direction to rotate 3D pens, 3D shapes and pens that have “3D-ification”; with two fingers they rotate on the screen. Starting on a pen = only that one; empty space = all. Holding the icon = reset")
             else AppLang.t("حالت نقاشی", "Drawing mode"),
             Toast.LENGTH_LONG
         ).show()
@@ -2839,7 +2839,7 @@ class FreeDesignActivity : AppCompatActivity() {
             active = canvas.tool == FreeDesignCanvasView.Tool.MOVE_DRAWING
         ) { toggleMoveDrawing() }
         rotate3dBtn = iconBtn(
-            FreeDesignIcons.Icon.ROTATE_3D, AppLang.t("چرخش قلم‌های سه‌بعدی با لمس", "Rotate 3D pens by touch"),
+            FreeDesignIcons.Icon.ROTATE_3D, AppLang.t("چرخش با لمس (قلم‌های سه‌بعدی و متن‌های با قلم دوبعدی)", "Rotate by touch (3D pens and text with 2D pens)"),
             active = canvas.tool == FreeDesignCanvasView.Tool.ROTATE_3D
         ) { toggleRotate3d() }
         rotate3dBtn?.setOnLongClickListener {
