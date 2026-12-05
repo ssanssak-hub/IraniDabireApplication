@@ -52,6 +52,7 @@ object BrushBlockCodec {
         put("ow", o.outlineWidth.toDouble()); put("oc", o.outlineColor); put("sh", o.useShadow)
         put("curve", o.curveAngle.toDouble()); put("fx", o.fxName)
         put("rd", o.rotation.toDouble())
+        if (o.pathKind.isNotEmpty()) { put("pk", o.pathKind); put("pa", o.pathAmp.toDouble()) }
         BrushStyleCodec.put(this, o.color, o.style)
         o.brush?.let { put("brush", it.toJson()) }
     }
@@ -65,14 +66,15 @@ object BrushBlockCodec {
             outlineWidth = j.optDouble("ow", -1.0).toFloat(), outlineColor = j.optInt("oc", Color.BLACK),
             useShadow = j.optBoolean("sh", true), curveAngle = j.optDouble("curve", 0.0).toFloat(),
             fxName = j.optString("fx", "NONE"), style = BrushStyleCodec.style(j, color),
-            brush = BrushTextSpec.fromJson(j.optJSONObject("brush"))
+            brush = BrushTextSpec.fromJson(j.optJSONObject("brush")),
+            pathKind = j.optString("pk", ""), pathAmp = j.optDouble("pa", 1.0).toFloat().coerceIn(0.2f, 3f)
         )
     }
 
     /** متن ساده: بدون قلم، منحنی، افکت، چرخش (کج‌بودن) و دورخطِ اختصاصی. */
     fun isPlain(o: FreeDesignTextObject): Boolean =
         o.brush == null && abs(o.curveAngle) <= 0.5f && o.fxName == "NONE" &&
-            abs(o.rotation % 360f) <= 0.5f && o.outlineWidth <= 0f
+            abs(o.rotation % 360f) <= 0.5f && o.outlineWidth <= 0f && o.pathKind.isEmpty()
 }
 
 /**
@@ -83,6 +85,9 @@ object BrushBlockCodec {
 class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
 
     @Volatile var host: TextView? = null
+
+    /** مدت آخرین رسم این بلوک (برای تنظیم خودکار نرخ فریم و سقف بلوک‌های زنده). */
+    @Volatile var lastDrawMs = 0L
     private var view: FreeDesignCanvasView? = null
     private var builtKey: String? = null
     // اندازهٔ داخلیِ بلوک (بدون چرخش) = اندازهٔ بومِ بدون‌نمایش
@@ -121,7 +126,7 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         val density = h?.resources?.displayMetrics?.density ?: 2.5f
         var avail = if (h != null) h.width - h.totalPaddingLeft - h.totalPaddingRight else 0
         if (avail < 100 * density) avail = (320 * density).toInt()
-        val key = "${obj.text}|${obj.scale}|${obj.curveAngle}|${obj.rotation}|${paint.textSize}|$avail|" +
+        val key = "${obj.text}|${obj.scale}|${obj.curveAngle}|${obj.rotation}|${obj.pathKind}|${obj.pathAmp}|${paint.textSize}|$avail|" +
             System.identityHashCode(paint.typeface)
         if (key == measureKey) return
         val size = paint.textSize * obj.scale
@@ -140,6 +145,12 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         }
         bw = w
         bh = ceil(hgt.toDouble()).toInt().coerceAtLeast(8)
+        if (obj.pathKind.isNotEmpty()) {
+            // متن روی مسیر: جعبه به اندازهٔ مستقیم‌الاضلاعِ دربرگیرندهٔ مسیر (و ارتفاع حروف) بزرگ می‌شود
+            val (pw, ph) = TextPathPresets.extent(obj.pathKind, natural, obj.pathAmp * lay.height.coerceAtLeast(1) * 1.0f)
+            bw = min(avail, ceil((max(natural, pw) + 2 * pad).toDouble()).toInt()).coerceAtLeast(8)
+            bh = ceil((ph + lay.height + 2 * pad).toDouble()).toInt().coerceAtLeast(8)
+        }
 
         // متنِ کج (چرخیده): جعبهٔ بیرونی به اندازهٔ مستطیلِ دربرگیرندهٔ متنِ چرخیده می‌شود؛
         // اگر از پهنای ویرایشگر بیشتر شد، همهٔ بلوک با یک ضریب کوچک می‌شود تا جا بگیرد.
@@ -227,11 +238,13 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         if (fit != 1f) canvas.scale(fit, fit)
         if (obj.rotation % 360f != 0f) canvas.rotate(obj.rotation)
         canvas.translate(-bw / 2f, -bh / 2f)
+        val drawT0 = android.os.SystemClock.uptimeMillis()
         try {
             v.drawTextObjectsOnly(canvas)
         } catch (_: Throwable) {
             // بلوک خراب نباید ویرایشگر را بیندازد
         }
+        lastDrawMs = android.os.SystemClock.uptimeMillis() - drawT0
         canvas.restore()
     }
 }
@@ -243,6 +256,9 @@ object BrushTextEditor {
     class Payload(val obj: FreeDesignTextObject)
 
     @Volatile var pending: Payload? = null
+
+    /** بیشترین تعداد بلوکِ زنده (متحرک) که هم‌زمان در ویرایشگر بازکشی می‌شوند. */
+    private const val MAX_LIVE = 6
 
     private val tick = Handler(Looper.getMainLooper())
     private val attached = java.util.WeakHashMap<TextView, Runnable>()
@@ -286,6 +302,26 @@ object BrushTextEditor {
         edit.post { refreshSpanLayout(edit, null) }
         edit.postDelayed({ refreshSpanLayout(edit, null) }, 350L)
     }
+
+    /** طراحیِ ذخیره‌شده در [DesignBlockStore] را به‌صورت بلوک (زنده اگر متحرک باشد) در جای مکان‌نما می‌گذارد. */
+    fun insertDesign(edit: EditText, id: String) {
+        val sb = SpannableStringBuilder("\uFFFC")
+        val span = DesignBlockSpan(edit.context, id)
+        span.host = edit
+        sb.setSpan(span, 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val e = edit.text
+        val a = edit.selectionStart.coerceIn(0, e.length)
+        val b = edit.selectionEnd.coerceIn(0, e.length)
+        val lo = min(a, b)
+        e.replace(lo, max(a, b), sb)
+        edit.setSelection((lo + 1).coerceAtMost(e.length))
+        attach(edit)
+        edit.invalidate()
+        kick(edit)
+        edit.post { edit.requestLayout() }
+    }
+
+    @Volatile var pendingDesign: String? = null
 
     /**
      * چیدمان متن را برای بلوک‌ها تازه می‌کند: اسپن برداشته و دوباره گذاشته می‌شود تا Layout اندازهٔ جدیدش را بگیرد.
@@ -338,11 +374,17 @@ object BrushTextEditor {
             override fun run() {
                 val e = edit.text
                 var live = false
-                if (e is Spannable && edit.isShown) {
+                var slowestMs = 0L
+                // صفحه دیده نمی‌شود (برنامه در پس‌زمینه یا پنجره پوشیده) = بازکشی نکن؛ باتری و پردازنده حفظ شود
+                if (e is Spannable && edit.isShown && edit.windowVisibility == View.VISIBLE) {
+                    var liveCount = 0
                     for (s in e.getSpans(0, e.length, BrushTextBlockSpan::class.java)) {
                         s.host = edit
                         if (!s.isLive()) continue
+                        // سقف بلوک‌های زنده: بیش از MAX_LIVE بلوک هم‌زمان همه را کند می‌کند؛ بقیه ثابت می‌مانند
+                        if (++liveCount > MAX_LIVE) continue
                         live = true
+                        if (s.lastDrawMs > slowestMs) slowestMs = s.lastDrawMs
                         // EditText متن را در display list کش می‌کند و invalidate() ساده آن را دوباره نمی‌کشد
                         // (برای همین قلم متحرک تا تایپ بعدی ثابت می‌ماند و با هر حرف یک فریم می‌رفت).
                         // ثبت دوبارهٔ همان اسپن کشِ بازهٔ خودش را باطل می‌کند و فریم تازه رسم می‌شود.
@@ -350,9 +392,21 @@ object BrushTextEditor {
                         val en = e.getSpanEnd(s)
                         if (st >= 0 && en > st) e.setSpan(s, st, en, e.getSpanFlags(s))
                     }
+                    for (s in e.getSpans(0, e.length, DesignBlockSpan::class.java)) {
+                        s.host = edit
+                        if (!s.isLive()) continue
+                        if (++liveCount > MAX_LIVE) continue
+                        live = true
+                        s.renderFrame()
+                        if (s.lastRenderMs > slowestMs) slowestMs = s.lastRenderMs
+                        val st = e.getSpanStart(s)
+                        val en = e.getSpanEnd(s)
+                        if (st >= 0 && en > st) e.setSpan(s, st, en, e.getSpanFlags(s))
+                    }
                     if (live) edit.invalidate()
                 }
-                tick.postDelayed(this, if (live) 33L else 400L)
+                // نرخ فریم خودکار: هر چه رسم کندتر باشد فاصلهٔ فریم‌ها بیشتر می‌شود (۳۳ تا ۲۰۰ میلی‌ثانیه)
+                tick.postDelayed(this, if (live) (slowestMs * 1.3f).toLong().coerceIn(33L, 200L) else 400L)
             }
         }
         attached[edit] = r
@@ -394,6 +448,12 @@ object BrushTextEditor {
             if (st < 0 || en <= st) continue
             arr.put(JSONObject().put("s", st).put("e", en).put("t", e.substring(st, en)).put("o", BrushBlockCodec.toJson(s.obj)))
         }
+        for (s in e.getSpans(0, e.length, DesignBlockSpan::class.java)) {
+            val st = e.getSpanStart(s)
+            val en = e.getSpanEnd(s)
+            if (st < 0 || en <= st) continue
+            arr.put(JSONObject().put("s", st).put("e", en).put("t", e.substring(st, en)).put("d", s.id))
+        }
         return if (arr.length() == 0) "" else arr.toString()
     }
 
@@ -409,6 +469,13 @@ object BrushTextEditor {
                 val s = o.getInt("s"); val en = o.getInt("e")
                 if (s < 0 || en > e.length || en <= s) continue
                 if (e.substring(s, en) != o.optString("t")) continue
+                if (o.has("d")) {
+                    val ds = DesignBlockSpan(edit.context, o.getString("d"))
+                    ds.host = edit
+                    e.setSpan(ds, s, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    any = true
+                    continue
+                }
                 val span = BrushTextBlockSpan(BrushBlockCodec.fromJson(o.getJSONObject("o")))
                 span.host = edit
                 e.setSpan(span, s, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -471,9 +538,24 @@ object BrushTextEditor {
         val extras = BrushTextPenDialog.Extras(cur.curveAngle, cur.fxName) { curve, fx ->
             commit(cur.copy(curveAngle = curve, fxName = fx))
         }
+        extras.path = cur.pathKind
+        extras.pathAmp = cur.pathAmp
+        extras.onPath = { kind, amp -> commit(cur.copy(pathKind = kind, pathAmp = amp)) }
+        // سبک‌های ذخیره‌شده: ذخیرهٔ سبکِ همین متن و اعمال سبک‌های قبلی (بعد از اعمال، پنجره بسته می‌شود)
+        val hooks = BrushTextPenDialog.StyleHooks(
+            save = { BrushStyleStore.showSaveDialog(activity, cur) },
+            pick = { dismiss ->
+                BrushStyleStore.showPicker(activity) { saved ->
+                    val o = cur.copy()
+                    BrushStyleStore.applyTo(o, saved)
+                    commit(o)
+                    dismiss()
+                }
+            }
+        )
         BrushTextPenDialog.show(
             activity, cur.brush, { pen -> BrushTextPenDialog.simplePreview(activity, pen) },
-            material, relief, extras
+            material, relief, extras, hooks
         ) { spec -> commit(cur.copy(brush = spec)) }
     }
 

@@ -39,7 +39,11 @@ data class FreeDesignTextObject(
      * قلمی که روی خودِ حروف این متن اعمال شده (متن با قلم رندر می‌شود)؛ null = متن عادی.
      * قلم از کاتالوگ زندهٔ قلم‌ها خوانده می‌شود، پس افزودن/حذف قلم خودکار روی متن اثر می‌گذارد.
      */
-    var brush: BrushTextSpec? = null
+    var brush: BrushTextSpec? = null,
+    /** مسیر آمادهٔ «متن روی مسیر» (شناسهٔ [TextPathPresets])؛ خالی = بدون مسیر. جایگزین انحنا می‌شود. */
+    var pathKind: String = "",
+    /** دامنهٔ مسیر نسبت به بلندی متن (۰٫۲ تا ۳). */
+    var pathAmp: Float = 1f
 )
 
 enum class FreeDesignShapeType {

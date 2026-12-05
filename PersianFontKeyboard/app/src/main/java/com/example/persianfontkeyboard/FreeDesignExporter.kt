@@ -15,7 +15,7 @@ import java.io.FileOutputStream
 object FreeDesignExporter {
 
     enum class StaticFormat { PNG, JPEG, WEBP }
-    enum class AnimFormat { GIF, MP4, WEBP, STICKER }
+    enum class AnimFormat { GIF, MP4, WEBP, STICKER, APNG }
 
     fun saveStatic(bitmap: Bitmap, file: File, format: StaticFormat) {
         FileOutputStream(file).use { out ->
@@ -46,6 +46,19 @@ object FreeDesignExporter {
         }
     }
 
+    /** APNG: PNG متحرکِ شفاف با ۸ بیت آلفا و بدون افت کیفیت (بدون وابستگی به FFmpeg). */
+    fun saveAnimatedApng(frames: List<Bitmap>, fps: Int, file: File) {
+        if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی برای ذخیره نیست", "There is no frame to save"))
+        val pngs = frames.map { bmp ->
+            val bo = java.io.ByteArrayOutputStream()
+            if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, bo)) {
+                throw IllegalStateException(AppLang.t("فشرده‌سازی تصویر ناموفق بود", "Compressing the image failed"))
+            }
+            bo.toByteArray()
+        }
+        FileOutputStream(file).use { ApngEncoder.write(pngs, fps.coerceIn(4, 30), it) }
+    }
+
     fun saveAnimatedWithFfmpeg(
         context: Context,
         frames: List<Bitmap>,
@@ -72,6 +85,8 @@ object FreeDesignExporter {
                     "-y -framerate $fps -i \"$pattern\" -c:v mpeg4 -q:v 5 -pix_fmt yuv420p \"${file.absolutePath}\""
                 AnimFormat.WEBP ->
                     "-y -framerate $fps -i \"$pattern\" -loop 0 -q:v 70 \"${file.absolutePath}\""
+                AnimFormat.APNG ->
+                    "-y -framerate $fps -i \"$pattern\" -plays 0 -f apng \"${file.absolutePath}\""
             }
             val session = FFmpegKit.execute(cmd)
             if (!session.returnCode.isValueSuccess) {

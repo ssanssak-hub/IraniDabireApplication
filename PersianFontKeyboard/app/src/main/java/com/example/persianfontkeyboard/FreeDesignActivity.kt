@@ -1608,6 +1608,43 @@ class FreeDesignActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * کل طراحی (ضربه‌ها، شکل‌ها، متن‌های مستقل، متریال و برجستگی) را به‌صورت یک «بلوک طراحی» به ویرایشگر اصلی می‌فرستد.
+     * اگر طراحی ضربهٔ متحرک یا متن با افکت دارد، در ویرایشگر هم زنده است.
+     */
+    private fun sendDesignToMainEditor() {
+        if (!canvasReady()) return
+        if (!hasContent() && !canvas.hasInk() && canvas.textObjects.isEmpty()) {
+            Toast.makeText(this, AppLang.t("ابتدا چیزی بکشید یا بنویسید", "First draw or write something"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val id = DesignBlockStore.newId()
+        val dir = DesignBlockStore.dir(this, id)
+        dir.mkdirs()
+        val strokes = snapshotStrokes()
+        val bg = canvas.bgBitmap
+        val mode = designModeScript
+        val script = selectedScript
+        val list = letters.toList()
+        val appKb = appKeyboardMode
+        val loading = progress(AppLang.t("در حال آماده‌سازی طراحی…", "Preparing the design…"))
+        thread {
+            val ok = try {
+                FreeDesignProject.write(dir, canvas, mode, script, list, strokes, bg, true, null, appKb)
+            } catch (_: Exception) { false }
+            runOnUiThread {
+                try { loading.dismiss() } catch (_: Exception) {}
+                if (!ok) {
+                    DesignBlockStore.delete(this, id)
+                    Toast.makeText(this, AppLang.t("آماده‌سازی طراحی ناموفق بود", "Preparing the design failed"), Toast.LENGTH_SHORT).show()
+                } else {
+                    BrushTextEditor.pendingDesign = id
+                    startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                }
+            }
+        }
+    }
+
     private fun applyIncomingText(text: String, scriptName: String?) {
         stopPlay()
         closeKeyboardPanel()
@@ -2266,7 +2303,10 @@ class FreeDesignActivity : AppCompatActivity() {
             AppLang.t("کپی متن", "Copy text"),
             AppLang.t("حذف متن", "Delete text"),
             AppLang.t("اعمال قلم روی متن", "Apply a pen to the text"),
-            AppLang.t("ارسال به ویرایشگر اصلی", "Send to the main editor")
+            AppLang.t("ارسال به ویرایشگر اصلی", "Send to the main editor"),
+            AppLang.t("متن روی مسیر", "Text on a path"),
+            AppLang.t("ذخیرهٔ سبک این متن", "Save this text's style"),
+            AppLang.t("اعمال سبک ذخیره‌شده", "Apply a saved style")
         )
         AlertDialog.Builder(this).setTitle(AppLang.t("متن مستقل", "Standalone text")).setItems(items) { _, w ->
             when (w) {
@@ -2274,10 +2314,21 @@ class FreeDesignActivity : AppCompatActivity() {
                 3 -> {
                     canvas.setSelectedText(obj.id)
                     var first = true
+                    val styleHooks = BrushTextPenDialog.StyleHooks(
+                        save = { BrushStyleStore.showSaveDialog(this, obj) },
+                        pick = { dismiss ->
+                            BrushStyleStore.showPicker(this) { saved ->
+                                canvas.applyTextStyle(obj.id, saved)
+                                markDirty()
+                                dismiss()
+                            }
+                        }
+                    )
                     BrushTextPenDialog.show(
                         this, obj.brush, { pen -> brushPenPreview(pen) },
                         if (canvas.materialEnabled) canvas.materialSpec else null,
-                        if (canvas.reliefEnabled) canvas.reliefSpec else null
+                        if (canvas.reliefEnabled) canvas.reliefSpec else null,
+                        null, styleHooks
                     ) { spec ->
                         // هر تغییر همان لحظه اعمال می‌شود؛ فقط اولین تغییر نقطهٔ واگرد می‌سازد
                         canvas.setTextBrush(obj.id, spec, recordHistory = first)
@@ -2286,6 +2337,20 @@ class FreeDesignActivity : AppCompatActivity() {
                     }
                 }
                 4 -> sendTextToMainEditor(obj)
+                5 -> {
+                    canvas.setSelectedText(obj.id)
+                    var firstPath = true
+                    TextPathDialog.show(this, obj.pathKind, obj.pathAmp) { kind, amp ->
+                        canvas.setTextPath(obj.id, kind, amp, recordHistory = firstPath)
+                        firstPath = false
+                        markDirty()
+                    }
+                }
+                6 -> BrushStyleStore.showSaveDialog(this, obj)
+                7 -> BrushStyleStore.showPicker(this) { saved ->
+                    canvas.applyTextStyle(obj.id, saved)
+                    markDirty()
+                }
                 1 -> {
                     canvas.setSelectedText(obj.id)
                     if (canvas.duplicateSelectedText() != null) {
@@ -2819,6 +2884,7 @@ class FreeDesignActivity : AppCompatActivity() {
         ) { pickBackground() }
         iconBtn(FreeDesignIcons.Icon.SAVE_IMAGE, AppLang.t("ذخیرهٔ ثابت (تصویر)", "Save static (image)")) { saveStatic() }
         iconBtn(FreeDesignIcons.Icon.SAVE_ANIM, AppLang.t("ذخیرهٔ متحرک", "Save animated")) { saveAnimated() }
+        iconBtn(FreeDesignIcons.Icon.EDIT, AppLang.t("ارسال کل طراحی به ویرایشگر اصلی", "Send the whole design to the main editor")) { sendDesignToMainEditor() }
         // ★ اگر رنگ قلم عوض شده باشد، پیش‌نمایش قلم‌های سه‌بعدیِ ثابت هم با همان رنگ تازه می‌شود
         refreshStaticPenPreviews()
     }
@@ -3207,7 +3273,7 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun saveAnimated() {
-        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"))
+        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"), AppLang.t("APNG متحرک (شفاف، بدون افت کیفیت)", "Animated APNG (transparent, lossless)"))
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
             .setItems(formats) { _, which ->
@@ -3215,6 +3281,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     0 -> FreeDesignExporter.AnimFormat.MP4
                     1 -> FreeDesignExporter.AnimFormat.GIF
                     2 -> FreeDesignExporter.AnimFormat.STICKER
+                    4 -> FreeDesignExporter.AnimFormat.APNG
                     else -> FreeDesignExporter.AnimFormat.WEBP
                 }
                 exportAnimated(kind)
@@ -3231,21 +3298,26 @@ class FreeDesignActivity : AppCompatActivity() {
         stopPlay()
         val loading = progress(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"))
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
+        val apng = kind == FreeDesignExporter.AnimFormat.APNG
         thread {
             var frames: List<Bitmap> = emptyList()
             var use: List<Bitmap> = emptyList()
             try {
-                frames = captureFrames(12, sticker)
+                // APNG مثل استیکر پس‌زمینهٔ شفاف و برش دور محتوا دارد (ولی به ۵۱۲ کوچک نمی‌شود)
+                frames = captureFrames(12, sticker || apng)
                 if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی ساخته نشد", "No frame was created"))
                 use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
                 val ext = when (kind) {
                     FreeDesignExporter.AnimFormat.MP4 -> "mp4"
                     FreeDesignExporter.AnimFormat.GIF -> "gif"
+                    FreeDesignExporter.AnimFormat.APNG -> "png"
                     else -> "webp"
                 }
                 val prefix = if (sticker) "sticker" else "anim"
                 val file = FreeDesignStore.newFile(this, prefix, ext)
-                if (kind == FreeDesignExporter.AnimFormat.GIF) {
+                if (apng) {
+                    FreeDesignExporter.saveAnimatedApng(use, 12, file)
+                } else if (kind == FreeDesignExporter.AnimFormat.GIF) {
                     try {
                         FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, 12, file, kind)
                     } catch (_: Exception) {

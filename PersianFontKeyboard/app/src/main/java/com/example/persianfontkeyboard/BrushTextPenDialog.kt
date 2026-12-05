@@ -46,7 +46,15 @@ object BrushTextPenDialog {
     }
 
     /** منحنی و افکت متن؛ فقط وقتی داده شود (ویرایشگر اصلی) پنجره این دو کنترل را هم نشان می‌دهد. */
-    class Extras(var curve: Float, var fxName: String, val onChange: (curve: Float, fxName: String) -> Unit)
+    class Extras(var curve: Float, var fxName: String, val onChange: (curve: Float, fxName: String) -> Unit) {
+        /** مسیرِ «متن روی مسیر» (خالی = بدون مسیر) و دامنهٔ آن؛ [onPath] هر تغییر را می‌گیرد. */
+        var path: String = ""
+        var pathAmp: Float = 1f
+        var onPath: ((String, Float) -> Unit)? = null
+    }
+
+    /** ذخیره و اعمال «سبک‌های ذخیره‌شده»؛ [pick] تابعِ بستن پنجره را می‌گیرد (بعد از اعمال سبک، پنجره بسته می‌شود). */
+    class StyleHooks(val save: () -> Unit, val pick: (dismiss: () -> Unit) -> Unit)
 
     /**
      * پیش‌نمایش ساده و مستقل از صفحه: یک خط موجی با همان قلم (برای جاهایی که نوار قلم طراحی آزاد نیست).
@@ -90,6 +98,7 @@ object BrushTextPenDialog {
         currentMaterial: MaterialSpec?,
         currentRelief: ReliefSpec?,
         extras: Extras? = null,
+        hooks: StyleHooks? = null,
         onChange: (BrushTextSpec?) -> Unit
     ) {
         val density = activity.resources.displayMetrics.density
@@ -98,6 +107,13 @@ object BrushTextPenDialog {
         val subColor = ThemeManager.themeColor(activity, R.attr.appSecondaryText)
 
         var spec: BrushTextSpec? = current
+        // حالت اولِ متن برای دکمهٔ «مقایسه با قبل»
+        val origSpec: BrushTextSpec? = current
+        val origCurve = extras?.curve ?: 0f
+        val origFx = extras?.fxName ?: "NONE"
+        val origPath = extras?.path ?: ""
+        val origPathAmp = extras?.pathAmp ?: 1f
+        var dlgRef: AlertDialog? = null
         var cat = current?.let { catOf(it.penId) } ?: Cat.ANIMATED
 
         val title = TextView(activity).apply {
@@ -291,6 +307,34 @@ object BrushTextPenDialog {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(4))
+            // نگه‌داشتن این دکمه حالت اولِ متن را نشان می‌دهد و با رها کردن، تغییرات برمی‌گردند
+            addView(Button(activity).apply {
+                text = AppLang.t("👁 نگه دارید: نمایش قبل از تغییر", "👁 Hold to see the original")
+                isAllCaps = false
+                textSize = 11f
+                setOnTouchListener { v, ev ->
+                    when (ev.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                            onChange(origSpec)
+                            extras?.let { ex ->
+                                ex.onChange(origCurve, origFx)
+                                ex.onPath?.invoke(origPath, origPathAmp)
+                            }
+                            true
+                        }
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                            onChange(spec)
+                            extras?.let { ex ->
+                                ex.onChange(ex.curve, ex.fxName)
+                                ex.onPath?.invoke(ex.path, ex.pathAmp)
+                            }
+                            true
+                        }
+                        else -> true
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
             addView(catRow, LinearLayout.LayoutParams(-1, -2))
             addView(title)
             addView(scroll, LinearLayout.LayoutParams(-1, (activity.resources.displayMetrics.heightPixels * 0.40f).toInt()))
@@ -300,6 +344,20 @@ object BrushTextPenDialog {
             addView(underBox)
             addView(matBox)
             addView(reliefBox)
+            if (hooks != null) {
+                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(Button(activity).apply {
+                    text = AppLang.t("💾 ذخیرهٔ این سبک", "💾 Save this style")
+                    isAllCaps = false; textSize = 11f
+                    setOnClickListener { hooks.save() }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(Button(activity).apply {
+                    text = AppLang.t("📂 سبک‌های ذخیره‌شده", "📂 Saved styles")
+                    isAllCaps = false; textSize = 11f
+                    setOnClickListener { hooks.pick { dlgRef?.dismiss() } }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
             if (extras != null) {
                 val curveLabel = TextView(activity).apply { textSize = 12f; setTextColor(subColor) }
                 fun curveText(a: Float) {
@@ -338,8 +396,24 @@ object BrushTextPenDialog {
                             .show()
                     }
                 }
+                val pathBtn = Button(activity).apply {
+                    isAllCaps = false
+                    textSize = 12f
+                    fun refreshLabel() {
+                        text = AppLang.t("متن روی مسیر: ", "Text on a path: ") + TextPathPresets.title(extras.path)
+                    }
+                    refreshLabel()
+                    setOnClickListener {
+                        TextPathDialog.show(activity, extras.path, extras.pathAmp) { k, a ->
+                            extras.path = k; extras.pathAmp = a
+                            extras.onPath?.invoke(k, a)
+                            refreshLabel()
+                        }
+                    }
+                }
                 addView(curveLabel)
                 addView(curveBar, LinearLayout.LayoutParams(-1, -2))
+                addView(pathBtn, LinearLayout.LayoutParams(-1, -2))
                 addView(fxBtn, LinearLayout.LayoutParams(-1, -2))
             }
         }
@@ -365,6 +439,7 @@ object BrushTextPenDialog {
             ticking = false
             liveCells.clear()
         }
+        dlgRef = dlg
         refreshGrid(); refreshMode(); refreshWidth()
         dlg.show()
     }

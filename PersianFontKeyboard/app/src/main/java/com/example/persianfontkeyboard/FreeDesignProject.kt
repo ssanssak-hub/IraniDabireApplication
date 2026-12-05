@@ -189,6 +189,7 @@ object FreeDesignProject {
             put("outlineColor", obj.outlineColor)
             put("useShadow", obj.useShadow)
             put("curveAngle", obj.curveAngle.toDouble())
+            if (obj.pathKind.isNotEmpty()) { put("pathKind", obj.pathKind); put("pathAmp", obj.pathAmp.toDouble()) }
             put("fx", obj.fxName)
             put("link", obj.link); put("fpc", obj.followPenColor)
             obj.style?.let { st ->
@@ -473,7 +474,9 @@ object FreeDesignProject {
                         kindOf(o.optInt("sk", 0)), o.optInt("color", Color.BLACK),
                         o.optString("spal", ""), o.optDouble("sph", 0.0).toFloat()
                     ) else null,
-                    brush = BrushTextSpec.fromJson(o.optJSONObject("brush"))
+                    brush = BrushTextSpec.fromJson(o.optJSONObject("brush")),
+                    pathKind = o.optString("pathKind", ""),
+                    pathAmp = o.optDouble("pathAmp", 1.0).toFloat().coerceIn(0.2f, 3f)
                 ))
             }
         }

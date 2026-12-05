@@ -1051,6 +1051,87 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         return out
     }
 
+    // ---- دستگیره‌های لمسیِ متن (چرخش و اندازه) و خطوط راهنمای چسبنده
+    private enum class HandleMode { NONE, ROTATE, SCALE }
+    private var handleMode = HandleMode.NONE
+    private var handleInitDist = 1f
+    private var handleInitScale = 1f
+    private var smartGuideX: Float? = null
+    private var smartGuideY: Float? = null
+    private var handleLabel: String? = null
+    private var dragRawX = 0f
+    private var dragRawY = 0f
+
+    private fun textHalfExtent(obj: FreeDesignTextObject): Pair<Float, Float> {
+        val size = letterSizePx * obj.scale
+        if (obj.brush != null) {
+            brushGeometryOf(obj)?.let { g ->
+                return max(size * .5f, (g.maxX - g.minX) / 2f + 8f) to max(size * .5f, (g.maxY - g.minY) / 2f + 8f)
+            }
+        }
+        val hw = max(size * .6f, min(width * .46f, size * obj.text.length.coerceAtLeast(1) * .32f))
+        return hw to size * .75f
+    }
+
+    private fun toWorld(obj: FreeDesignTextObject, lx: Float, ly: Float): Pair<Float, Float> {
+        val r = Math.toRadians(obj.rotation.toDouble())
+        val c = cos(r).toFloat(); val sn = sin(r).toFloat()
+        return (obj.x + lx * c - ly * sn) to (obj.y + lx * sn + ly * c)
+    }
+
+    private fun handleRadius(): Float = 14f * resources.displayMetrics.density / zoomScale.coerceAtLeast(0.2f)
+
+    private fun selectedTextObj(): FreeDesignTextObject? =
+        selectedTextId?.let { id -> textObjects.firstOrNull { it.id == id } }
+            ?.takeIf { it.visible && !it.locked && isLayerVisible(it.layerId) && !isLayerLocked(it.layerId) && it.text.isNotBlank() }
+
+    private fun handleHit(o: FreeDesignTextObject, x: Float, y: Float): HandleMode {
+        val (hw, hh) = textHalfExtent(o)
+        val k = 1f / zoomScale.coerceAtLeast(0.2f)
+        val dpx = resources.displayMetrics.density * k
+        val (rx, ry) = toWorld(o, 0f, -(hh + 34f * dpx))
+        val (sx, sy) = toWorld(o, hw, hh)
+        val reach = handleRadius() * 1.6f
+        if (hypot((x - rx).toDouble(), (y - ry).toDouble()) <= reach) return HandleMode.ROTATE
+        if (hypot((x - sx).toDouble(), (y - sy).toDouble()) <= reach) return HandleMode.SCALE
+        return HandleMode.NONE
+    }
+
+    private fun drawTextHandles(canvas: Canvas) {
+        if (playing || tool != Tool.SELECT_TEXT) return
+        smartGuideX?.let { gx ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCE91E63.toInt(); strokeWidth = 2f / zoomScale.coerceAtLeast(0.2f) }
+            canvas.drawLine(gx, 0f, gx, height.toFloat(), p)
+        }
+        smartGuideY?.let { gy ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCE91E63.toInt(); strokeWidth = 2f / zoomScale.coerceAtLeast(0.2f) }
+            canvas.drawLine(0f, gy, width.toFloat(), gy, p)
+        }
+        val o = selectedTextObj() ?: return
+        val (hw, hh) = textHalfExtent(o)
+        val k = 1f / zoomScale.coerceAtLeast(0.2f)
+        val dpx = resources.displayMetrics.density * k
+        val blue = 0xFF42A5F5.toInt()
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dpx; color = blue }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
+        canvas.save()
+        canvas.translate(o.x, o.y)
+        canvas.rotate(o.rotation)
+        line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * dpx, 6f * dpx), 0f)
+        canvas.drawRect(-hw, -hh, hw, hh, line)
+        line.pathEffect = null
+        canvas.drawLine(0f, -hh, 0f, -(hh + 34f * dpx), line)
+        canvas.drawCircle(0f, -(hh + 34f * dpx), handleRadius() * .8f, fill)
+        canvas.drawCircle(0f, -(hh + 34f * dpx), handleRadius() * .8f, line)
+        canvas.drawRect(hw - handleRadius() * .7f, hh - handleRadius() * .7f, hw + handleRadius() * .7f, hh + handleRadius() * .7f, fill)
+        canvas.drawRect(hw - handleRadius() * .7f, hh - handleRadius() * .7f, hw + handleRadius() * .7f, hh + handleRadius() * .7f, line)
+        canvas.restore()
+        handleLabel?.let { label ->
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue; textSize = 14f * dpx; textAlign = Paint.Align.CENTER }
+            canvas.drawText(label, o.x, o.y - hh - 48f * dpx, tp)
+        }
+    }
+
     private fun hitText(x: Float, y: Float): FreeDesignTextObject? {
         for (obj in textObjects.asReversed()) {
             if (!obj.visible || !isLayerVisible(obj.layerId)) continue
@@ -1518,11 +1599,13 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             drawScene(canvas, width, height, playbackCutoff, false, overlays = true)
             drawShapePreview(canvas)
             drawToolOverlay(canvas)
+            drawTextHandles(canvas)
             canvas.restore()
         } else {
             drawScene(canvas, width, height, playbackCutoff, false, overlays = true)
             drawShapePreview(canvas)
             drawToolOverlay(canvas)
+            drawTextHandles(canvas)
         }
     }
 
@@ -1559,8 +1642,11 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         val fxLoop = cutoff == null
         if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) drawLetters(canvas, w, h, fxTime, fxLoop)
+        val textT0 = SystemClock.uptimeMillis()
         drawAdvancedTexts(canvas, w, h, overlays, fxTime, fxLoop)
-        if (fxLive) postInvalidateDelayed(33L)
+        // نرخ فریم خودکار: اگر رسم متن‌های متحرک کند است، فریم‌ها کمتر می‌شوند تا گوشی سنگین نشود؛ صفحهٔ دیده‌نشده بازکشی نمی‌شود
+        val textMs = SystemClock.uptimeMillis() - textT0
+        if (fxLive && isShown) postInvalidateDelayed((textMs * 1.3f).toLong().coerceIn(33L, 160L))
         drawShapes(canvas, w, h)
         if (overlays) drawGuides(canvas, w, h)
 
@@ -1878,7 +1964,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
 
             val curve = obj.curveAngle
-            if (kotlin.math.abs(curve) > 0.5f) {
+            if (obj.pathKind.isNotEmpty()) {
+                drawPathText(canvas, obj, size, ow, oc, scale, overlays, fxTime, fxLoop)
+            } else if (kotlin.math.abs(curve) > 0.5f) {
                 drawCurvedText(canvas, obj, size, ow, oc, scale, overlays, fxTime, fxLoop)
             } else {
                 val tp = makePaint(false)
@@ -1967,7 +2055,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             externalRedraw?.invoke()
         } ?: return null
         if (base.strokes.isEmpty()) return null
-        return base.bent(obj.curveAngle)
+        return if (obj.pathKind.isNotEmpty()) base.alongPath(obj.pathKind, obj.pathAmp) else base.bent(obj.curveAngle)
     }
 
     /** آیا این متنِ مستقل قلم سه‌بعدی (ثابت یا متحرک) دارد و با ابزار چرخش می‌چرخد؟ */
@@ -1993,7 +2081,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         } ?: return false
         if (base.strokes.isEmpty()) return false
         // متن منحنی: همان زاویهٔ «انحنای متن» روی هندسه اعمال می‌شود
-        val geo = base.bent(obj.curveAngle)
+        val geo = if (obj.pathKind.isNotEmpty()) base.alongPath(obj.pathKind, obj.pathAmp) else base.bent(obj.curveAngle)
         val style = obj.style ?: PenColorStyle.solid(obj.color)
 
         // افکت‌های حرکتی متن (محو، جابه‌جایی، مقیاس، چرخش، تایپ‌رایتر) روی لایهٔ قلم هم اثر می‌گذارند
@@ -2067,6 +2155,25 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     }
 
     /** اعمال یا برداشتن قلمِ متن (با واگرد). */
+    /** «متن روی مسیر»؛ kind خالی = برداشتن مسیر. */
+    fun setTextPath(id: Long, kind: String, amp: Float, recordHistory: Boolean = true) {
+        val o = textObjects.firstOrNull { it.id == id } ?: return
+        if (recordHistory) pushObjectHistory()
+        o.pathKind = kind
+        o.pathAmp = amp.coerceIn(0.2f, 3f)
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    /** سبک ذخیره‌شده را روی متن اعمال می‌کند (متن، اندازه، جا و چرخش دست‌نخورده). */
+    fun applyTextStyle(id: Long, saved: BrushStyleStore.Saved) {
+        val o = textObjects.firstOrNull { it.id == id } ?: return
+        pushObjectHistory()
+        BrushStyleStore.applyTo(o, saved)
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
     fun setTextBrush(id: Long, spec: BrushTextSpec?, recordHistory: Boolean = true) {
         val o = textObjects.firstOrNull { it.id == id } ?: return
         if (recordHistory) pushObjectHistory()
@@ -2117,6 +2224,67 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         }
         canvas.restore()
         postInvalidateDelayed(250L)
+    }
+
+    /** متن عادی روی مسیر آماده (برای متن فارسی، متنِ با قلم روی مسیر شکل‌دهی بهتری دارد). */
+    private fun drawPathText(
+        canvas: Canvas, obj: FreeDesignTextObject,
+        size: Float, ow: Float, oc: Int, scale: Float, overlays: Boolean,
+        fxTime: Long, fxLoop: Boolean
+    ) {
+        val text = obj.text.replace('\n', ' ')
+        if (text.isBlank()) return
+        val fx = TextEffectCatalog.fromName(obj.fxName)
+        val motion = floatArrayOf(1f, 1f, 1f, 0f, 0f, 0f)
+        if (fxTime >= 0L && TextFxMotion.isMotion(fx)) {
+            val kp = TextFxMotion.progress(fx, fxTime, fxLoop)
+            TextFxMotion.transform(fx, kp, obj.id.toInt(), fxTime, size * 1.1f, size / 18f, motion)
+        }
+        val ma = motion[0].coerceIn(0f, 1f)
+        if (ma <= 0f) return
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = letterTypeface
+            color = obj.color
+            alpha = (obj.alpha * ma).toInt().coerceIn(0, 255)
+            textSize = size
+            textAlign = Paint.Align.LEFT
+            when (textSettings.effect) {
+                1 -> typeface = Typeface.create(typeface, Typeface.BOLD)
+                2 -> typeface = Typeface.create(typeface, Typeface.ITALIC)
+                3 -> typeface = Typeface.create(typeface, Typeface.BOLD_ITALIC)
+            }
+            if (obj.useShadow && textSettings.shadow) {
+                setShadowLayer(textSettings.shadowRadius.coerceAtLeast(0.01f), textSettings.shadowDx, textSettings.shadowDy, textSettings.shadowColor)
+            }
+        }
+        val len = tp.measureText(text)
+        if (len <= 0f) return
+        val path = TextPathPresets.androidPath(obj.pathKind, len, obj.pathAmp * size * 1.2f)
+        val b = RectF()
+        path.computeBounds(b, true)
+        path.offset(-b.centerX(), -b.centerY())
+        val vOff = size * 0.33f // حروف دور خطِ مسیر وسط‌چین شوند
+        canvas.save()
+        canvas.translate(obj.x + motion[3], obj.y + motion[4])
+        canvas.rotate(obj.rotation + motion[5])
+        canvas.scale(motion[1], motion[2])
+        if (ow > 0f) {
+            val otp = TextPaint(tp).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (ow * scale).coerceAtLeast(1f)
+                strokeJoin = Paint.Join.ROUND
+                color = oc
+                alpha = (android.graphics.Color.alpha(oc) * ma).toInt().coerceIn(0, 255)
+                clearShadowLayer()
+            }
+            canvas.drawTextOnPath(text, path, 0f, vOff, otp)
+        }
+        canvas.drawTextOnPath(text, path, 0f, vOff, tp)
+        if (overlays && selectedTextId == obj.id) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = 0x8842A5F5.toInt() }
+            canvas.drawRect(-b.width() / 2f - size * .4f, -b.height() / 2f - size * .8f, b.width() / 2f + size * .4f, b.height() / 2f + size * .8f, p)
+        }
+        canvas.restore()
     }
 
     private fun drawCurvedText(
@@ -2843,6 +3011,17 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                         invalidate(); return true
                     }
                     Tool.SELECT_TEXT -> {
+                        selectedTextObj()?.let { o ->
+                            val m = handleHit(o, x0, y0)
+                            if (m != HandleMode.NONE) {
+                                handleMode = m
+                                pushObjectHistory()
+                                handleInitScale = o.scale
+                                handleInitDist = max(1f, hypot((x0 - o.x).toDouble(), (y0 - o.y).toDouble()).toFloat())
+                                tapHitId = null; tapMoved = true; tapWasSelected = false
+                                invalidate(); return true
+                            }
+                        }
                         val hit = hitText(x0, y0)
                         tapWasSelected = hit != null && hit.id == selectedTextId
                         tapHitId = hit?.id
@@ -2853,6 +3032,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                             if (!hit.locked && !isLayerLocked(hit.layerId)) {
                                 dragNeedsHistory = true
                                 draggingLetters = true; dragLastX = x0; dragLastY = y0
+                                dragRawX = hit.x; dragRawY = hit.y
                             }
                         } else if (scriptMode && letters.isNotEmpty() && !isLayerLocked(1)) {
                             dragNeedsHistory = true
@@ -2896,6 +3076,26 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     dragDrawingTo(x0, y0)
                     return true
                 }
+                if (handleMode != HandleMode.NONE) {
+                    val o = selectedTextObj()
+                    if (o != null) {
+                        if (handleMode == HandleMode.ROTATE) {
+                            var a = Math.toDegrees(atan2((y0 - o.y).toDouble(), (x0 - o.x).toDouble())).toFloat() + 90f
+                            while (a > 180f) a -= 360f
+                            while (a <= -180f) a += 360f
+                            val near = Math.round(a / 15f) * 15f
+                            if (abs(a - near) < 4f) a = near.toFloat()
+                            o.rotation = a
+                            handleLabel = "${a.toInt()}°"
+                        } else {
+                            val d = hypot((x0 - o.x).toDouble(), (y0 - o.y).toDouble()).toFloat()
+                            o.scale = (handleInitScale * d / handleInitDist).coerceIn(.15f, 8f)
+                            handleLabel = "×" + String.format(java.util.Locale.US, "%.2f", o.scale)
+                        }
+                        invalidate()
+                    }
+                    return true
+                }
                 if (tool == Tool.SELECT_TEXT && !tapMoved &&
                     hypot((x0 - tapDownX).toDouble(), (y0 - tapDownY).toDouble()) > 12.0 * resources.displayMetrics.density
                 ) tapMoved = true
@@ -2906,7 +3106,20 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     }
                     val obj = textObjects.firstOrNull { it.id == selectedTextId }
                     if (tool == Tool.SELECT_TEXT && obj != null) {
-                        obj.x += x0 - dragLastX; obj.y += y0 - dragLastY
+                        // چسبیدن به مرکز و لبه‌های بوم (خط راهنمای صورتی)؛ موقعیت خام جدا نگه داشته می‌شود تا چسبندگی گیر نکند
+                        dragRawX += x0 - dragLastX; dragRawY += y0 - dragLastY
+                        var nx = dragRawX; var ny = dragRawY
+                        val th = 8f * resources.displayMetrics.density / zoomScale.coerceAtLeast(0.2f)
+                        val (hw, hh) = textHalfExtent(obj)
+                        val cx = width / 2f; val cy = height / 2f
+                        smartGuideX = null; smartGuideY = null
+                        if (abs(nx - cx) < th) { nx = cx; smartGuideX = cx }
+                        else if (abs(nx - hw) < th) { nx = hw; smartGuideX = 0f }
+                        else if (abs(nx + hw - width) < th) { nx = width - hw; smartGuideX = width.toFloat() }
+                        if (abs(ny - cy) < th) { ny = cy; smartGuideY = cy }
+                        else if (abs(ny - hh) < th) { ny = hh; smartGuideY = 0f }
+                        else if (abs(ny + hh - height) < th) { ny = height - hh; smartGuideY = height.toFloat() }
+                        obj.x = nx; obj.y = ny
                     } else {
                         letterOffsetX += x0 - dragLastX; letterOffsetY += y0 - dragLastY
                     }
@@ -2959,6 +3172,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (draggingDrawing) endDrawingDrag()
                 tapHitId = null
+                handleMode = HandleMode.NONE; handleLabel = null
+                smartGuideX = null; smartGuideY = null
                 draggingLetters = false
                 shapeDragging = false
                 cutDragging = false
@@ -2974,6 +3189,12 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     endDrawingDrag()
                     return true
                 }
+                if (handleMode != HandleMode.NONE) {
+                    handleMode = HandleMode.NONE; handleLabel = null
+                    invalidate(); onLettersMoved?.invoke()
+                    return true
+                }
+                smartGuideX = null; smartGuideY = null
                 val tappedId = tapHitId
                 tapHitId = null
                 if (tool == Tool.SELECT_TEXT && tappedId != null && tapWasSelected && !tapMoved) {

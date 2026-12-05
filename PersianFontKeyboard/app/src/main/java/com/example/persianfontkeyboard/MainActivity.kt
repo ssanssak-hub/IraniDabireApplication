@@ -773,6 +773,14 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
                 Toast.makeText(this, AppLang.t("متن در ویرایشگر اصلی درج شد", "The text was inserted into the main editor"), Toast.LENGTH_SHORT).show()
             }
         }
+        // طراحیِ کامل (ضربه‌ها، شکل‌ها، متن‌ها) فرستاده‌شده از طراحی آزاد: به‌صورت بلوکِ زنده درج می‌شود
+        BrushTextEditor.pendingDesign?.let { id ->
+            BrushTextEditor.pendingDesign = null
+            if (::editText.isInitialized) {
+                BrushTextEditor.insertDesign(editText, id)
+                Toast.makeText(this, AppLang.t("طراحی در ویرایشگر اصلی درج شد", "The design was inserted into the main editor"), Toast.LENGTH_SHORT).show()
+            }
+        }
         // فونت ممکن است از صفحهٔ «دانلود و به‌روزرسانی فونت» (یا اعلان) عوض یا آپدیت شده باشد
         try {
             val sel = FontManager.getSelectedFontFile(this)
