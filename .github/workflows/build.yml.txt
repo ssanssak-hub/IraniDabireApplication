@@ -9,6 +9,15 @@ on:
       # افزودن/حذف دستیِ بستهٔ مدل صدای Piper (assets/piper_models) هم بیلد را اجرا نمی‌کند
       - 'PersianFontKeyboard/app/src/main/assets/piper_models/**'
   workflow_dispatch:
+    inputs:
+      bundle_piper_model:
+        description: 'مدل صدای Piper (حدود ۶۵ مگابایت) همراه برنامه شود؟ (پیش‌فرض: خیر)'
+        type: boolean
+        default: false
+      sherpa_version:
+        description: 'قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 1.12.14)؛ خالی = آخرین نسخه'
+        type: string
+        default: ''
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -35,6 +44,63 @@ jobs:
           fetch-depth: 0
 
       # ═══════════════════════════════════════════════════════
+      # ۰) پیش‌بررسی: تنظیمات بیلد، فضای دیسک و فایل‌های مدل/موتورِ جامانده در مخزن
+      #    • فقط گزارش می‌دهد و هرگز بیلد را متوقف نمی‌کند
+      #    • هر فایل داخل app/src/main/assets همراه APK می‌شود؛ پس اگر مدلی اشتباهی در مخزن مانده باشد همین‌جا هشدار می‌دهد
+      # ═══════════════════════════════════════════════════════
+      - name: Preflight (build settings and leftover check)
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          BUNDLE_PIPER_INPUT: ${{ inputs.bundle_piper_model && 'true' || 'false' }}
+          SHERPA_PIN: ${{ inputs.sherpa_version || '' }}
+        run: |
+          set -uo pipefail
+          {
+            echo "## 🔎 پیش‌بررسی بیلد"
+            echo ""
+            echo "| مورد | مقدار |"
+            echo "|---|---|"
+            echo "| کامیت | \`${GITHUB_SHA::8}\` |"
+            echo "| شاخه | \`${GITHUB_REF_NAME}\` |"
+            echo "| محرک اجرا | \`${GITHUB_EVENT_NAME}\` |"
+            echo "| شمارهٔ بیلد | ${GITHUB_RUN_NUMBER} |"
+            echo "| همراه‌کردن مدل Piper | \`${BUNDLE_PIPER_INPUT}\` |"
+            echo "| نسخهٔ قفل‌شدهٔ sherpa-onnx | \`${SHERPA_PIN:-آخرین نسخه}\` |"
+            echo "| فضای آزاد دیسک | $(df -h / | awk 'NR==2{print $4}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          LEFT=$(find PersianFontKeyboard/app -type f \( -path '*/assets/piper_models/*' -o -name 'sherpa-onnx*.aar' -o -name '*.tar.bz2' -o -name '*.tzf' -o -name '*.tzf.gz' -o -name 'ggml-*.bin' \) 2>/dev/null || true)
+          if [ -n "$LEFT" ]; then
+            echo "::warning::فایل مدل/موتور در مخزن پیدا شد و در صورت قرارگرفتن داخل assets همراه APK می‌شود (جزئیات در خلاصهٔ اجرا)"
+            {
+              echo ""
+              echo "### ⚠️ فایل‌های مدل/موتور موجود در مخزن"
+              echo "| فایل | حجم |"
+              echo "|---|---|"
+              while IFS= read -r f; do
+                [ -n "$f" ] && echo "| \`$f\` | $(du -h "$f" | cut -f1) |"
+              done <<< "$LEFT"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "✅ هیچ فایل مدل یا موتور اضافه‌ای در مخزن نیست." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ -d PersianFontKeyboard/app/src/main/assets/speech_packs ]; then
+            {
+              echo ""
+              echo "### 🎙️ فایل‌های عمداً همراه برنامه (assets/speech_packs)"
+              echo "| فایل | حجم |"
+              echo "|---|---|"
+              for f in PersianFontKeyboard/app/src/main/assets/speech_packs/*; do
+                [ -f "$f" ] && echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
+              done
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "✅ پیش‌بررسی تمام شد"
+
+      # ═══════════════════════════════════════════════════════
       # ۱) دانلود آخرین نسخهٔ موتور گفتار (sherpa-onnx*.aar) به app/libs — پیش از همهٔ مرحله‌های دیگر
       #    • آخرین نسخه از Hugging Face خوانده می‌شود (برای قفل‌کردن روی یک نسخه: SHERPA_VERSION را پر کنید، مثلاً 1.12.14)
       #    • اگر فایل سالمِ همان نسخه از قبل در app/libs باشد، دوباره دانلود نمی‌شود
@@ -48,7 +114,7 @@ jobs:
           LIBS_DIR: PersianFontKeyboard/app/libs
           HF_REPO: csukuangfj/sherpa-onnx-libs
           HF_PATH: android/aar
-          SHERPA_VERSION: ''          # خالی = آخرین نسخه
+          SHERPA_VERSION: ${{ inputs.sherpa_version || '' }}   # خالی = آخرین نسخه (یا ورودی دستیِ sherpa_version)
           HF_TOKEN: ${{ secrets.HF_TOKEN }}   # اختیاری (مخزن عمومی است)؛ اگر ساخته نشده باشد خالی می‌ماند
         run: |
           set -uo pipefail
@@ -211,7 +277,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           ASSET_DIR: PersianFontKeyboard/app/src/main/assets/piper_models
-          BUNDLE_PIPER_MODEL: 'false'
+          BUNDLE_PIPER_MODEL: ${{ inputs.bundle_piper_model && 'true' || 'false' }}   # پیش‌فرض false؛ با اجرای دستی و تیک bundle_piper_model روشن می‌شود
           PIPER_MODEL: vits-piper-fa_IR-gyro-medium
         run: |
           set -uo pipefail
@@ -512,6 +578,128 @@ jobs:
           echo "✅ فایل APK موجود است: $FILE"
 
       # ═══════════════════════════════════════════════════════
+      # ۱-ج) گزارش حجم APK و AAB (پیش از حذف Releaseهای قبلی، تا با نسخهٔ قبلی مقایسه شود)
+      #    • توزیع حجم بر اساس بخش (lib به تفکیک ABI، assets، dex، res)، ۲۰ فایل بزرگ‌تر و فایل‌های مدل داخل APK
+      #    • فقط گزارش می‌دهد؛ اگر خطا بدهد بیلد را خراب نمی‌کند
+      # ═══════════════════════════════════════════════════════
+      - name: APK & AAB size report
+        id: size_report
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
+          BUNDLE_PIPER: ${{ inputs.bundle_piper_model && 'true' || 'false' }}
+        run: |
+          set -uo pipefail
+          APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          AAB="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
+          PREV=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" \
+            --jq '.assets[] | select(.name=="dabire_irani_iranian_script.apk") | .size' 2>/dev/null | head -n1 || true)
+          export APK AAB PREV
+
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, zipfile, collections
+
+          def hs(n):
+              n = float(n)
+              for u in ("B", "KB", "MB", "GB"):
+                  if n < 1024 or u == "GB":
+                      return f"{int(n)} B" if u == "B" else f"{n:.1f} {u}"
+                  n /= 1024
+
+          apk, aab = os.environ["APK"], os.environ["AAB"]
+          prev = os.environ.get("PREV", "").strip()
+          out = []
+          p = out.append
+          apk_size = os.path.getsize(apk)
+
+          p("## 📦 گزارش حجم APK و AAB")
+          p("")
+          p("| فایل | حجم |")
+          p("|---|---|")
+          p(f"| APK | **{hs(apk_size)}** |")
+          if os.path.exists(aab):
+              p(f"| AAB | **{hs(os.path.getsize(aab))}** |")
+          p("")
+          if prev.isdigit() and int(prev) > 0:
+              d = apk_size - int(prev)
+              p(f"نسبت به نسخهٔ قبلی ({hs(int(prev))}): **{'+' if d >= 0 else '−'}{hs(abs(d))}**")
+          else:
+              p("نسخهٔ قبلی برای مقایسه پیدا نشد.")
+
+          z = zipfile.ZipFile(apk)
+          infos = [i for i in z.infolist() if not i.is_dir()]
+
+          def cat(n):
+              if n.startswith("lib/"):
+                  parts = n.split("/")
+                  return f"lib/{parts[1]}" if len(parts) > 2 else "lib"
+              if n.startswith("assets/"):
+                  return "assets"
+              if n.startswith("res/") or n == "resources.arsc":
+                  return "res"
+              if n.endswith(".dex"):
+                  return "dex"
+              return "other"
+
+          agg = collections.defaultdict(lambda: [0, 0, 0])
+          for i in infos:
+              a = agg[cat(i.filename)]
+              a[0] += i.compress_size
+              a[1] += i.file_size
+              a[2] += 1
+
+          p("")
+          p("### 🧩 توزیع حجم داخل APK")
+          p("| بخش | تعداد فایل | فشرده | خام |")
+          p("|---|---|---|---|")
+          for k, v in sorted(agg.items(), key=lambda kv: -kv[1][0]):
+              p(f"| `{k}` | {v[2]} | {hs(v[0])} | {hs(v[1])} |")
+          abis = sorted(k for k in agg if k.startswith("lib/"))
+          if len(abis) > 1:
+              p("")
+              p(f"💡 کتابخانه‌های native برای {len(abis)} معماری در APK هست ({', '.join(a[4:] for a in abis)}). محدودکردن ABI حجم را کم می‌کند، ولی گوشی‌های قدیمی‌تر را از دست می‌دهد.")
+
+          p("")
+          p("### 🏋️ ۲۰ فایل بزرگ‌تر")
+          p("| فایل | فشرده | خام |")
+          p("|---|---|---|")
+          for i in sorted(infos, key=lambda i: -i.compress_size)[:20]:
+              p(f"| `{i.filename}` | {hs(i.compress_size)} | {hs(i.file_size)} |")
+
+          exts = (".onnx", ".tzf", ".tzf.gz", ".tar.bz2", ".gguf", ".ggml")
+          def is_model(i):
+              n = i.filename.lower()
+              return ("piper_models/" in n or "speech_packs/" in n or n.endswith(exts)
+                      or (n.startswith("assets/") and n.endswith(".bin") and i.compress_size > 1_000_000))
+          models = [i for i in infos if is_model(i)]
+          p("")
+          p("### 🎙️ فایل‌های مدل و گفتار داخل APK")
+          if models:
+              p("| فایل | فشرده |")
+              p("|---|---|")
+              for i in sorted(models, key=lambda i: -i.compress_size):
+                  p(f"| `{i.filename}` | {hs(i.compress_size)} |")
+          else:
+              p("هیچ فایل مدلی داخل APK نیست.")
+          print("\n".join(out))
+          PY
+
+          LIST=$(unzip -Z1 "$APK")
+          PIPER_IN_APK=false
+          if grep -q '^assets/piper_models/' <<< "$LIST"; then PIPER_IN_APK=true; fi
+          {
+            echo ""
+            echo "- مدل Piper داخل APK: \`${PIPER_IN_APK}\` (تنظیم همراه‌کردن: \`${BUNDLE_PIPER}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PIPER_IN_APK" = "true" ] && [ "$BUNDLE_PIPER" != "true" ]; then
+            echo "::warning::مدل Piper داخل APK هست، با اینکه همراه‌کردنش خاموش است. فایل جامانده در assets/piper_models را بررسی کنید."
+          fi
+          echo "APK_BYTES=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
+          echo "✅ گزارش حجم در خلاصهٔ اجرا (Summary) ثبت شد"
+
+      # ═══════════════════════════════════════════════════════
       # ۲) حذف فایل موتور گفتار پس از بیلد موفق
       #    فقط از دیسک ران‌نر پاک می‌شود؛ هیچ commit/push ای انجام نمی‌شود، پس این فایل (build.yml)
       #    دوباره خودکار اجرا نمی‌شود. اگر بیلد خطا بدهد (if: success) فایل می‌ماند تا دوباره دانلود نشود.
@@ -605,3 +793,36 @@ jobs:
           echo "🧹 در حال حذف همه کش‌های Actions..."
           gh cache delete --all --repo "${{ github.repository }}" || true
           echo "✅ کش‌ها پاک شدند"
+
+      # ═══════════════════════════════════════════════════════
+      # پس از بیلد: بررسی آنچه روی گیت‌هاب مانده (کش‌ها، Releaseها، فایل‌های مدل/موتور در ران‌نر)
+      #    • فقط گزارش می‌دهد؛ هرگز بیلد را خراب نمی‌کند
+      # ═══════════════════════════════════════════════════════
+      - name: Post-build leftover check (workspace, caches, releases)
+        if: always()
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          LEFT=$(find PersianFontKeyboard/app -type f \( -path '*/assets/piper_models/*' -o -name 'sherpa-onnx*.aar' -o -name 'sherpa-onnx*.part' \) 2>/dev/null || true)
+          CACHE_COUNT=$(gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json id --jq 'length' 2>/dev/null || echo "؟")
+          CACHE_BYTES=$(gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json sizeInBytes --jq '[.[].sizeInBytes] | add // 0' 2>/dev/null || echo 0)
+          REL_COUNT=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq 'length' 2>/dev/null || echo "؟")
+          {
+            echo "## 🧹 بررسی پس از بیلد"
+            echo ""
+            echo "| مورد | وضعیت |"
+            echo "|---|---|"
+            if [ -z "$LEFT" ]; then
+              echo "| فایل موتور/مدل جامانده در ران‌نر | ✅ ندارد |"
+            else
+              echo "| فایل موتور/مدل جامانده در ران‌نر | ⚠️ دارد (ران‌نر پس از اجرا نابود می‌شود؛ مخزن تغییری نمی‌کند) |"
+            fi
+            echo "| کش‌های Actions | ${CACHE_COUNT} مورد ($(( CACHE_BYTES / 1048576 )) MB) |"
+            echo "| Releaseهای مخزن | ${REL_COUNT} مورد |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$LEFT" ]; then
+            echo "فایل‌های جامانده:"; echo "$LEFT"
+          fi
