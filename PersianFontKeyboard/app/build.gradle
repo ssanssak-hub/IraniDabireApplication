@@ -69,6 +69,8 @@ android {
         jniLibs {
             // ffmpeg-kit و کتابخانه‌های دیگر ممکن است libc++_shared.so را هم بیاورند
             pickFirsts += ['**/libc++_shared.so']
+            // کتابخانه‌های native داخل APK فشرده ذخیره شوند (حجم APK کمتر؛ هنگام نصب فقط ABI همان گوشی استخراج می‌شود)
+            useLegacyPackaging = true
         }
     }
 
