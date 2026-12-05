@@ -295,6 +295,11 @@ class ReaderViewModel @Inject constructor(
     // ---------- موتور متن: فهرست مطالب و جستجو ----------
     private var engine: PdfTextEngine? = null
 
+    /** متن یک صفحه (برای «ترجمهٔ متن این صفحه» با موتور ترجمه). */
+    suspend fun pageText(page: Int): String = withContext(Dispatchers.IO) {
+        try { ensureEngine()?.text(page).orEmpty() } catch (e: Exception) { "" }
+    }
+
     private fun ensureEngine(): PdfTextEngine? {
         engine?.let { return it }
         val f = viewFile ?: return null

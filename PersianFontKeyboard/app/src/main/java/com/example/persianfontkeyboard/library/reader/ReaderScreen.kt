@@ -324,6 +324,24 @@ private fun ReaderContent(
                                     text = { Text(AppLang.t("پنجرهٔ کوچک (شناور)", "Small floating window")) },
                                     onClick = { menuOpen = false; onMinimize() }
                                 )
+                                DropdownMenuItem(
+                                    text = { Text("🌐 " + AppLang.t("ترجمهٔ متن این صفحه (موتور ترجمه)", "Translate this page's text (translation engine)")) },
+                                    onClick = {
+                                        menuOpen = false
+                                        scope.launch {
+                                            val t = vm.pageText(pagerState.currentPage)
+                                            if (t.isBlank()) {
+                                                android.widget.Toast.makeText(
+                                                    localCtx,
+                                                    AppLang.t("این صفحه متن قابل‌خواندن ندارد (شاید اسکن یا تصویر است).", "This page has no readable text (maybe a scan or an image)."),
+                                                    android.widget.Toast.LENGTH_LONG
+                                                ).show()
+                                            } else {
+                                                com.example.persianfontkeyboard.translate.TranslateQuick.translateText(localCtx, t.take(4000), "library")
+                                            }
+                                        }
+                                    }
+                                )
                                 HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text((if (fullScreen) "✓ " else "") + AppLang.t("حالت تمام‌صفحه", "Full-screen mode")) },

@@ -274,6 +274,24 @@
                 android:backgroundTint="#1565C0"
                 android:layout_marginEnd="3dp"/>
 
+            <!-- موتور ترجمه: متن انتخاب‌شده (وگرنه همهٔ متن) طبق تنظیمات «موتور ترجمه» ترجمه می‌شود -->
+            <Button
+                android:id="@+id/btnTranslate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="🌐"
+                android:textSize="9sp"
+                android:textColor="?attr/appToolbarText"
+                android:textStyle="bold"
+                android:backgroundTint="#2E7D32"
+                android:layout_marginEnd="3dp"/>
+
 <!-- اعمال ظاهر منو روی متن کادر اصلی (کلیک: اعمال / توقف؛ نگه‌داشتن: پخش دوباره) -->
             <Button
                 android:id="@+id/btnApplyMenuLook"

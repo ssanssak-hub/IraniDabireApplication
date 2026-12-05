@@ -444,6 +444,7 @@ class TalarActivity : BaseDictActivity() {
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
         row.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
         row.addView(VoiceInputButtons.speakButton(this, box, 36))
+        row.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "talar", 36))
         row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         composer.addView(row, lp(6))
         refreshAiBtn()
@@ -1371,6 +1372,7 @@ class TalarActivity : BaseDictActivity() {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", m.text))
             toast(AppLang.t("کپی شد", "Copied"))
         }
+        add(AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "talar") }
         TalarLinks.extractId(m.text)?.let { linked ->
             add(AppLang.t("↗ رفتن به پیام لینک‌شده", "↗ Go to the linked message")) { jumpToMessage(linked) }
         }
@@ -2038,6 +2040,7 @@ class TalarActivity : BaseDictActivity() {
             },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }
         )
+        com.example.persianfontkeyboard.translate.TranslateInline.attach(this, bubble, m.text, textCol, "talar")
 
         // زمان و وضعیت
         val meta = listOf(

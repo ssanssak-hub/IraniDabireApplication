@@ -1,0 +1,322 @@
+package com.example.persianfontkeyboard.translate
+
+import android.content.Context
+import android.text.Html
+import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.dictionary.AiTranslateClient
+import com.example.persianfontkeyboard.dictionary.AppFeatures
+import com.example.persianfontkeyboard.dictionary.AuthRepository
+import com.example.persianfontkeyboard.dictionary.DictionaryRepository
+import com.example.persianfontkeyboard.dictionary.TextNormalizer
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+
+/** قرارداد مشترک همهٔ موتورهای ترجمه؛ موتور تازه را فقط کافی است اینجا پیاده و در [TranslateEngine] ثبت کنید. */
+interface TEngine {
+    val id: String
+
+    /** سقف طول هر تکه که این موتور می‌پذیرد. */
+    val maxChunk: Int
+
+    /** آیا این موتور برای این جفت زبان (و با تنظیمات فعلی) می‌تواند کار کند؟ بدون شبکه. */
+    suspend fun available(ctx: Context, from: String, to: String): Boolean
+
+    /** ترجمه؛ در صورت شکست استثنا می‌اندازد تا موتور بعدی امتحان شود. */
+    suspend fun translate(ctx: Context, text: String, from: String, to: String): String
+}
+
+/** ───────── ۱) دیکشنری‌های خود برنامه (واژه‌های کوتاه فارسی ⇄ انگلیسی) ───────── */
+object DictEngine : TEngine {
+    override val id = TEngineIds.DICT
+    override val maxChunk = 200
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        (from == "fa" && to == "en") || (from == "en" && to == "fa")
+
+    private fun parts(s: String): List<String> =
+        s.split(Regex("[،,؛;/|\\n]+")).map { it.trim() }.filter { it.isNotEmpty() }
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String {
+        val q = text.trim()
+        if (q.isEmpty() || q.length > 60 || q.split(Regex("\\s+")).size > 4) {
+            throw NoSuchElementException("dict: long text")
+        }
+        val repo = DictionaryRepository.get(ctx.applicationContext)
+        repo.ensureSeeded()
+        val rows = repo.search(q, "", "", "", 14, 0)
+        val nq = TextNormalizer.normalize(q)
+        for (w in rows) {
+            val srcPart = parts(if (from == "en") w.english else w.farsi)
+            if (srcPart.any { TextNormalizer.normalize(it) == nq }) {
+                val dst = parts(if (to == "en") w.english else w.farsi).distinct().take(4)
+                if (dst.isNotEmpty()) return dst.joinToString(if (to == "en") ", " else "، ")
+            }
+        }
+        throw NoSuchElementException("dict: not found")
+    }
+}
+
+/** ───────── ۲) ML Kit: ترجمهٔ عصبی روی خود گوشی (بستهٔ هر زبان فقط یک‌بار دانلود می‌شود) ───────── */
+object MlKitEngine : TEngine {
+    override val id = TEngineIds.MLKIT
+    override val maxChunk = 1800
+
+    private val mutex = Mutex()
+    private val translators = LinkedHashMap<String, Translator>()
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        TranslateLangs.hasOfflinePack(from) && TranslateLangs.hasOfflinePack(to)
+
+    /** زبان‌هایی که بستهٔ آنها روی گوشی نصب است. */
+    suspend fun installed(): Set<String> = try {
+        RemoteModelManager.getInstance()
+            .getDownloadedModels(TranslateRemoteModel::class.java).await()
+            .map { it.language }.toSet()
+    } catch (_: Throwable) {
+        emptySet()
+    }
+
+    suspend fun download(code: String, wifiOnly: Boolean): Boolean = try {
+        val cond = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
+        RemoteModelManager.getInstance()
+            .download(TranslateRemoteModel.Builder(code).build(), cond).await()
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    suspend fun delete(code: String): Boolean = try {
+        RemoteModelManager.getInstance()
+            .deleteDownloadedModel(TranslateRemoteModel.Builder(code).build()).await()
+        mutex.withLock { closeAll() }
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun closeAll() {
+        for (t in translators.values) try { t.close() } catch (_: Throwable) { }
+        translators.clear()
+    }
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String {
+        val needed = setOf(from, to)
+        val have = installed() + "en"
+        val ready = needed.all { it in have }
+        if (!ready) {
+            val online = TranslateHttp.isOnline(ctx)
+            if (!TranslateSettings.autoDownload(ctx) || !online) {
+                throw IllegalStateException(
+                    AppLang.t(
+                        "بستهٔ زبان آفلاین نصب نیست؛ از صفحهٔ «موتور ترجمه» دانلودش کنید.",
+                        "The offline language pack isn't installed; download it from the “Translation engine” page."
+                    )
+                )
+            }
+        }
+        val translator = mutex.withLock {
+            val k = "$from>$to"
+            translators.remove(k)?.also { translators[k] = it } ?: run {
+                val t = Translation.getClient(
+                    TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build()
+                )
+                translators[k] = t
+                while (translators.size > 3) {
+                    val first = translators.entries.first()
+                    try { first.value.close() } catch (_: Throwable) { }
+                    translators.remove(first.key)
+                }
+                t
+            }
+        }
+        val cond = DownloadConditions.Builder().apply { if (TranslateSettings.wifiOnly(ctx)) requireWifi() }.build()
+        withTimeout(if (ready) 20_000L else 120_000L) { translator.downloadModelIfNeeded(cond).await() }
+        return translator.translate(text).await()
+    }
+}
+
+/** ───────── ۳) MyMemory: سرویس آنلاین رایگان (کلید نمی‌خواهد) ───────── */
+object MyMemoryEngine : TEngine {
+    override val id = TEngineIds.MYMEMORY
+    override val maxChunk = 450
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        from != TranslateLangs.AUTO && from != TranslateLangs.ANCIENT && from != to
+
+    private fun mm(code: String): String = when (code) {
+        "zh" -> "zh-CN"
+        "he" -> "iw"
+        "ckb" -> "ku"
+        else -> code
+    }
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String =
+        withContext(Dispatchers.IO) {
+            val enc = { s: String -> URLEncoder.encode(s, "UTF-8") }
+            var url = "https://api.mymemory.translated.net/get?q=" + enc(text) +
+                "&langpair=" + enc(mm(from) + "|" + mm(to))
+            val mail = TranslateSettings.myMemoryEmail(ctx)
+            if (mail.isNotBlank()) url += "&de=" + enc(mail)
+            val r = TranslateHttp.request(url)
+            val json = try { JSONObject(r.body) } catch (_: Exception) { null }
+            val status = json?.optInt("responseStatus", r.code) ?: r.code
+            if (json == null || status != 200) {
+                val d = json?.optString("responseDetails").orEmpty()
+                throw IOException(d.ifBlank { "MyMemory: HTTP ${r.code}" })
+            }
+            val raw = json.optJSONObject("responseData")?.optString("translatedText").orEmpty()
+            val up = raw.uppercase()
+            if (raw.isBlank() || up.contains("MYMEMORY WARNING") || up.startsWith("PLEASE SELECT")) {
+                throw IOException(
+                    AppLang.t("سقف روزانهٔ MyMemory تمام شده است (ایمیل بدهید تا بالاتر برود).", "The MyMemory daily limit is reached (add an email to raise it).")
+                )
+            }
+            Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+        }
+}
+
+/** ───────── ۴) سرور LibreTranslate (یا هر سرور هم‌پروتکل؛ می‌توانید روی سرور خودتان نصب کنید) ───────── */
+object LibreEngine : TEngine {
+    override val id = TEngineIds.LIBRE
+    override val maxChunk = 3000
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        TranslateSettings.libreUrl(ctx).isNotBlank() && from != to
+
+    fun endpoint(base: String): String {
+        val b = base.trim().trimEnd('/')
+        return if (b.endsWith("/translate")) b else "$b/translate"
+    }
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("q", text).put("source", from).put("target", to).put("format", "text")
+            val key = TranslateSettings.libreKey(ctx)
+            if (key.isNotBlank()) body.put("api_key", key)
+            val r = TranslateHttp.request(
+                endpoint(TranslateSettings.libreUrl(ctx)), "POST",
+                mapOf("Content-Type" to "application/json; charset=utf-8", "Accept" to "application/json"),
+                body.toString()
+            )
+            val json = try { JSONObject(r.body) } catch (_: Exception) { null }
+            val out = json?.optString("translatedText").orEmpty()
+            if (r.code !in 200..299 || out.isBlank()) {
+                throw IOException(json?.optString("error")?.ifBlank { null } ?: "LibreTranslate: HTTP ${r.code}")
+            }
+            out.trim()
+        }
+}
+
+/** دستور مشترک مترجم برای مدل‌های زبانی. */
+internal fun aiSystemPrompt(from: String, to: String, extra: String): String {
+    val src = if (from == TranslateLangs.AUTO) "the source language (detect it automatically)" else TranslateLangs.englishName(from)
+    val dst = TranslateLangs.englishName(to)
+    return "You are a professional translator. Translate the user's text from $src to $dst. " +
+        "Output ONLY the translation: no explanations, no notes, no quotation marks added. " +
+        "Keep line breaks, numbers, names, punctuation style and any markup unchanged. " +
+        "If the text is already in $dst, return it unchanged." +
+        (if (extra.isNotBlank()) " Extra instructions: $extra" else "")
+}
+
+/** ───────── ۵) هوش مصنوعی شخصی: هر سرویس سازگار با OpenAI (OpenAI، OpenRouter، DeepSeek، Gemini-compat، Ollama، LM Studio …) ───────── */
+object AiCustomEngine : TEngine {
+    override val id = TEngineIds.AI_CUSTOM
+    override val maxChunk = 5000
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        TranslateSettings.aiUrl(ctx).isNotBlank() && TranslateSettings.aiModel(ctx).isNotBlank() && from != to
+
+    fun endpoint(base: String): String {
+        val b = base.trim().trimEnd('/')
+        return if (b.endsWith("/chat/completions")) b else "$b/chat/completions"
+    }
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String =
+        withContext(Dispatchers.IO) {
+            val msgs = JSONArray()
+                .put(JSONObject().put("role", "system").put("content", aiSystemPrompt(from, to, (TranslateSettings.aiExtra(ctx) + " " + TranslateGlossary.hint).trim())))
+                .put(JSONObject().put("role", "user").put("content", text))
+            val body = JSONObject()
+                .put("model", TranslateSettings.aiModel(ctx))
+                .put("temperature", 0.2)
+                .put("stream", false)
+                .put("messages", msgs)
+            val headers = HashMap<String, String>()
+            headers["Content-Type"] = "application/json; charset=utf-8"
+            val key = TranslateSettings.aiKey(ctx)
+            if (key.isNotBlank()) headers["Authorization"] = "Bearer $key"
+            val r = TranslateHttp.request(endpoint(TranslateSettings.aiUrl(ctx)), "POST", headers, body.toString(), 15_000, 90_000)
+            val json = try { JSONObject(r.body) } catch (_: Exception) { null }
+            val out = json?.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+            if (r.code !in 200..299 || out.isBlank()) {
+                val err = json?.optJSONObject("error")?.optString("message")?.ifBlank { null }
+                    ?: json?.optString("error")?.ifBlank { null }
+                throw IOException(err ?: "AI: HTTP ${r.code}")
+            }
+            out.trim()
+        }
+}
+
+/** ───────── ۶) هوش مصنوعی خود برنامه (همان سرور «ترجمهٔ هوش مصنوعی»؛ نیازمند ورود به حساب) ───────── */
+object AiAppEngine : TEngine {
+    override val id = TEngineIds.AI_APP
+    override val maxChunk = 3500
+    private const val URL_AI = "https://dabire-email-server.vercel.app/api/translate-ai"
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        AuthRepository.isSignedIn() && from != to
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String {
+        if (!AppFeatures.aiEnabled()) {
+            throw IllegalStateException(AppLang.t("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.", "The AI has been temporarily turned off by the app admin."))
+        }
+        val user = AuthRepository.currentUser()
+            ?: throw IllegalStateException(AppLang.t("برای هوش مصنوعی برنامه ابتدا وارد حساب شوید.", "Sign in first to use the app AI."))
+        val token = user.getIdToken(false).await().token
+            ?: throw IllegalStateException(AppLang.t("توکن ورود در دسترس نیست.", "The sign-in token isn't available."))
+        val reply = withContext(Dispatchers.IO) {
+            val body = JSONObject().put("mode", "translate").put("text", text).put("from", from).put("to", to)
+                .put("extra", (TranslateSettings.aiExtra(ctx) + " " + TranslateGlossary.hint).trim())
+            val r = TranslateHttp.request(
+                URL_AI, "POST",
+                mapOf("Content-Type" to "application/json; charset=utf-8", "Authorization" to "Bearer $token"),
+                body.toString(), 15_000, 60_000
+            )
+            val json = try { JSONObject(r.body) } catch (_: Exception) { null }
+            val out = json?.optString("translation").orEmpty()
+            if (r.code in 200..299 && out.isNotBlank()) {
+                AppReply(out.trim(), "")
+            } else {
+                AppReply(null, (json?.optString("error").orEmpty()).ifBlank { "HTTP ${r.code}" })
+            }
+        }
+        reply.ok?.let { return it }
+        // سرور هنوز حالت «translate» را نمی‌شناسد؛ برای مقصد فارسی از حالت قدیمی «متن» استفاده می‌کنیم
+        if (to == "fa") {
+            val old = AiTranslateClient.translateText(text, "", emptyList())
+            if (old.translation.isNotBlank()) return old.translation.trim()
+        }
+        throw IOException(
+            reply.err + AppLang.t(
+                "\n(سرور باید حالت translate را پشتیبانی کند؛ راهنما: docs/TRANSLATE_AI_SERVER.md)",
+                "\n(The server must support the translate mode; guide: docs/TRANSLATE_AI_SERVER.md)"
+            )
+        )
+    }
+
+    private class AppReply(val ok: String?, val err: String)
+}

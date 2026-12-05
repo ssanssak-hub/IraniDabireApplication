@@ -218,6 +218,9 @@ class SttEngineActivity : BaseDictActivity() {
                 toast(AppLang.t("کپی شد.", "Copied."))
             }
         }, lp(4))
+        content.addView(button(AppLang.t("🌐 ترجمهٔ متن تشخیص‌داده‌شده (موتور ترجمه)", "🌐 Translate the recognized text (translation engine)"), filled = false) {
+            com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, lastText, "stt")
+        }, lp(4))
         buildWindowSection(content)
 
         content.addView(button(AppLang.t("بازنشانی همهٔ تنظیمات", "Reset all settings"), filled = false) {

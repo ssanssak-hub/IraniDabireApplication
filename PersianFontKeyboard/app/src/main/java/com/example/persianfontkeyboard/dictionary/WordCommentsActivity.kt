@@ -197,6 +197,7 @@ class WordCommentsActivity : BaseDictActivity() {
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
         row.addView(VoiceInputButtons.micButton(this, speechInput, box, 38))
         row.addView(VoiceInputButtons.speakButton(this, box, 38))
+        row.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "comments", 38))
         row.addView(sendBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         composer.addView(row, lp(6))
         composer.addView(counter, lp(2))
@@ -492,6 +493,7 @@ class WordCommentsActivity : BaseDictActivity() {
         actions.addView(chip("👍 ${c.likeCount}", liked) { toggleLike(c) }, m)
         actions.addView(chip("😀 " + AppLang.t("واکنش", "React")) { pickReactionFor(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         actions.addView(chip(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        actions.addView(chip("🌐 " + AppLang.t("ترجمه", "Translate")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, c.text, "comments") }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         if (mine) {
             actions.addView(chip(AppLang.t("✏️ ویرایش", "✏️ Edit")) { startEdit(c) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         }

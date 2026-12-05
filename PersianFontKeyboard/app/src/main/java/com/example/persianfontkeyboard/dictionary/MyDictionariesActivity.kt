@@ -409,6 +409,9 @@ class MyDictionariesActivity : BaseDictActivity() {
             return
         }
         val options = ArrayList<Pair<String, () -> Unit>>()
+        options.add(AppLang.t("🌐 ترجمهٔ نام و توضیحات", "🌐 Translate name and description") to {
+            com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, d.name + (if (d.description.isNotBlank()) "\n" + d.description else ""), "my_dicts")
+        })
         if (d.canEdit()) {
             options.add(AppLang.t("افزودن واژه", "Add word") to {
                 startActivity(
@@ -988,8 +991,10 @@ class MyDictionariesActivity : BaseDictActivity() {
                 setOnClickListener { showLinkMenu() }
             })
         }
-        box.addView(nameBox)
-        box.addView(descBox)
+        // آیکون موتور ترجمه کنار نام و توضیحات (ساخت دیکشنری جدید / ویرایش اطلاعات)
+        val trPlace = if (existing == null) "new_dict" else "my_dicts"
+        box.addView(com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, nameBox, com.example.persianfontkeyboard.translate.TranslateQuick.button(this, nameBox, trPlace, 36)))
+        box.addView(com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, descBox, com.example.persianfontkeyboard.translate.TranslateQuick.button(this, descBox, trPlace, 36)))
         box.addView(TextView(this).apply { text = AppLang.t("زبان", "Language") })
         box.addView(langSpinner)
         box.addView(scriptBox)

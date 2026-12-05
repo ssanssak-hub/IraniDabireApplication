@@ -393,6 +393,15 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             confirmAll()
         }, lp(0, 1f))
         out.addView(row, lp(4))
+        // موتور ترجمه: کل متن خوانده‌شده را با دیکشنری‌های دبیره‌ها و موتورهای ترجمه برمی‌گرداند
+        if (com.example.persianfontkeyboard.translate.TranslateSettings.placeEnabled(this, "insc_search")) {
+            out.addView(
+                button(AppLang.t("🌐 ترجمهٔ کل متن با موتور ترجمه", "🌐 Translate the whole text with the translation engine"), filled = false) {
+                    com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, fullText.ifBlank { fullLatin }, "insc_search")
+                },
+                lp(4)
+            )
+        }
 
         for ((n, g) in gs.withIndex()) {
             val text = textOf(g)

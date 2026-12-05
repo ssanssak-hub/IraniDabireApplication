@@ -294,7 +294,7 @@ class SpeechEngineActivity : BaseDictActivity() {
         // آزمایش
         content.addView(label(AppLang.t("آزمایش صدا (آوانگاری لاتین، یا متن فارسی برای صدای فارسی)", "Test the voice (a Latin transcription, or Persian text for a Persian voice)"), 11.5f, secondary = true), lp(14))
         testBox = input(AppLang.t("مثلاً: xšāyaθiya یا ahura-mazdā", "For example: xšāyaθiya or ahura-mazdā")).apply { setText("ahura-mazdā") }
-        content.addView(testBox, lp(3))
+        content.addView(com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, testBox, com.example.persianfontkeyboard.translate.TranslateQuick.button(this, testBox, "speech", 36)), lp(3))
         prepared = label("", 11f, secondary = true)
         content.addView(prepared, lp(4))
         testBox.addTextChangedListener(object : android.text.TextWatcher {

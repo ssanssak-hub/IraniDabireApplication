@@ -319,6 +319,7 @@ private fun SearchTab(
 ) {
     var text by rememberSaveable { mutableStateOf(search.query) }
     val focus = LocalFocusManager.current
+    val tCtx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         OutlinedTextField(
             value = text,
@@ -329,9 +330,13 @@ private fun SearchTab(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSearch(text) }),
             trailingIcon = {
-                if (text.isNotEmpty()) {
-                    IconButton(onClick = { text = ""; onClear() }) {
-                        Icon(Icons.Default.Close, contentDescription = AppLang.t("پاک‌کردن", "Clear"))
+                Row {
+                    // موتور ترجمه: ترجمهٔ عبارت جستجو (مثلاً برای پیدا کردن معادلش در متن)
+                    if (text.isNotEmpty()) {
+                        TextButton(onClick = { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(tCtx, text, "library") }) { Text("🌐") }
+                        IconButton(onClick = { text = ""; onClear() }) {
+                            Icon(Icons.Default.Close, contentDescription = AppLang.t("پاک‌کردن", "Clear"))
+                        }
                     }
                 }
             }
@@ -367,6 +372,9 @@ private fun SearchTab(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(snippetText(hit), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(tCtx, hit.snippet, "library") }) {
+                        Text("🌐 " + AppLang.t("ترجمه", "Translate"))
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             }

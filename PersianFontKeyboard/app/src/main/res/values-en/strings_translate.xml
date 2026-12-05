@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_translate_engine_activity">Translation engine</string>
+    <string name="label_translate_conversation_activity">Voice conversation translator</string>
+    <string name="label_translate_camera_activity">Photo and camera translation</string>
+    <string name="label_translate_file_activity">File translation</string>
+</resources>

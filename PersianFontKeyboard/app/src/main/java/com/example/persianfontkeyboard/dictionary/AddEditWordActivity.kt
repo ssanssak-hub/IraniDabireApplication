@@ -293,7 +293,7 @@ class AddEditWordActivity : BaseDictActivity() {
             lp(2)
         )
 
-        field(AppLang.t("ترجمهٔ فارسی *", "Persian translation *"), farsiBox)
+        field(AppLang.t("ترجمهٔ فارسی *", "Persian translation *"), com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, farsiBox, com.example.persianfontkeyboard.translate.TranslateQuick.crossButton(this, englishBox, farsiBox, "en", "fa", "add_word")))
         field(AppLang.t("دبیره (خط) *", "Script *"), scriptBox)
         field(AppLang.t("آوانگاری", "Transcription"), phoneticBox)
         content.addView(button(AppLang.t("🎤 گفتن آوانگاری", "🎤 Say the transcription"), filled = false) { speakIntoFields(term = false) }, lp(4))
@@ -338,7 +338,7 @@ class AddEditWordActivity : BaseDictActivity() {
             ),
             lp(2)
         )
-        field(AppLang.t("ترجمهٔ انگلیسی", "English translation"), englishBox)
+        field(AppLang.t("ترجمهٔ انگلیسی", "English translation"), com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, englishBox, com.example.persianfontkeyboard.translate.TranslateQuick.crossButton(this, farsiBox, englishBox, "fa", "en", "add_word")))
         field(AppLang.t("نوع واژه", "Word type"), posSpinner)
         field(AppLang.t("ریشه‌شناسی", "Etymology"), etymologyBox)
 
@@ -374,8 +374,8 @@ class AddEditWordActivity : BaseDictActivity() {
                 updateSourceLabel()
             }
         })
-        field(AppLang.t("یادداشت", "Note"), notesBox)
-        field(AppLang.t("مثال‌ها", "Examples"), examplesBox)
+        field(AppLang.t("یادداشت", "Note"), com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, notesBox, com.example.persianfontkeyboard.translate.TranslateQuick.button(this, notesBox, "add_word")))
+        field(AppLang.t("مثال‌ها", "Examples"), com.example.persianfontkeyboard.translate.TranslateQuick.withIcon(this, examplesBox, com.example.persianfontkeyboard.translate.TranslateQuick.button(this, examplesBox, "add_word")))
         field(AppLang.t("مترادف‌ها", "Synonyms"), synonymsBox)
         field(AppLang.t("متضادها", "Antonyms"), antonymsBox)
         field(AppLang.t("برچسب‌ها", "Tags"), tagsBox)

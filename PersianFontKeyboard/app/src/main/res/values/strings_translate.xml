@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_translate_engine_activity">موتور ترجمه</string>
+    <string name="label_translate_conversation_activity">مترجم مکالمهٔ صوتی</string>
+    <string name="label_translate_camera_activity">ترجمهٔ عکس و دوربین</string>
+    <string name="label_translate_file_activity">ترجمهٔ فایل</string>
+</resources>

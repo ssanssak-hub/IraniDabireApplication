@@ -621,6 +621,20 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             SpeechQuick.speak(this, SpeechQuick.textOf(editText))
         }
 
+        // موتور ترجمه: متن انتخاب‌شده (وگرنه همهٔ متن) طبق تنظیمات «فرهنگ واژگان ← موتور ترجمه» ترجمه می‌شود؛ ضربهٔ طولانی: مترجم کامل
+        findViewById<Button>(R.id.btnTranslate).apply {
+            visibility = if (com.example.persianfontkeyboard.translate.TranslateSettings.placeEnabled(this@MainActivity, "editor")) View.VISIBLE else View.GONE
+            setOnClickListener {
+                com.example.persianfontkeyboard.translate.TranslateQuick.run(this@MainActivity, editText, "editor")
+            }
+            setOnLongClickListener {
+                com.example.persianfontkeyboard.translate.TranslateQuick.openSheet(
+                    this@MainActivity, SpeechQuick.textOf(editText), "editor", editText
+                )
+                true
+            }
+        }
+
         // خروجی QR Code از متن ویرایشگر
         findViewById<Button>(R.id.btnExportQr).setOnClickListener {
             val t = SpeechQuick.textOf(editText)
@@ -911,6 +925,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             findViewById<Button>(R.id.btnHandwriting).text = AppLang.t("دست‌خط", "Handwriting")
             register(findViewById(R.id.btnHandwriting), R.drawable.ic_btn_handwriting, AppLang.t("نوشتن با دست‌خط", "Write by handwriting"))
             register(findViewById(R.id.btnSpeak), R.drawable.ic_btn_speak, AppLang.t("موتور گفتار (خواندن متن)", "Speech engine (read the text)"))
+            findViewById<Button>(R.id.btnTranslate).text = AppLang.t("ترجمه", "Translate")
+            register(findViewById(R.id.btnTranslate), R.drawable.ic_btn_translate, AppLang.t("موتور ترجمه", "Translation engine"))
             register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, AppLang.t("ظاهر منو", "Menu look"))
         }
         topButtonsMode.applyAll()
@@ -930,7 +946,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
         // (رنگ متن دست‌نخورده می‌ماند چون روی پس‌زمینهٔ رنگی دکمه نشسته است)
         val ids = intArrayOf(
             R.id.btnClear, R.id.btnTextColor, R.id.btnExportPdf, R.id.btnExportDocx, R.id.btnExportImage, R.id.btnApplyMenuLook,
-            R.id.btnSaveStatic, R.id.btnSaveAnim, R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting
+            R.id.btnSaveStatic, R.id.btnSaveAnim, R.id.btnListen, R.id.btnSpeak, R.id.btnExportQr, R.id.btnHandwriting,
+            R.id.btnTranslate
         )
         for (id in ids) findViewById<View>(id).tag = MainMenuApply.KEEP_COLOR
         (findViewById<View>(R.id.topBarRow) as? android.view.ViewGroup)?.let {
@@ -1084,6 +1101,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             R.id.btnTextColor,
             R.id.btnListen,
             R.id.btnSpeak,
+            R.id.btnTranslate,
             R.id.btnClear,
             R.id.btnSearch,
             R.id.btnToggleAppKeyboard,

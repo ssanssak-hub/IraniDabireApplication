@@ -198,6 +198,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
         inputRow.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
         inputRow.addView(VoiceInputButtons.speakButton(this, box, 36))
+        inputRow.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "talar_offline", 36))
         inputRow.addView(
             sendBtn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -785,6 +786,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 toast(AppLang.t("کپی شد.", "Copied."))
             }
         }
+        if (m.text.isNotEmpty()) acts += Act(AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "talar_offline") }
         m.word?.let { w -> acts += Act(AppLang.t("📚 باز کردن واژه", "📚 Open the word")) { openWord(w) } }
         if (OfflineTalarStore.isSaved(m.id)) {
             acts += Act(AppLang.t("🔖 برداشتن از ذخیره‌شده‌ها", "🔖 Remove from saved")) {
@@ -908,6 +910,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 toast(AppLang.t("کپی شد.", "Copied."))
             }
         }
+        if (m.text.isNotEmpty()) acts += Act(AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "talar_offline") }
         m.word?.let { w -> acts += Act(AppLang.t("📚 باز کردن واژه", "📚 Open the word")) { openWord(w) } }
         acts += Act(AppLang.t("📤 انتقال به «پیام‌های ذخیره‌شدهٔ من» (آنلاین)", "📤 Move to “My saved messages” (online)")) {
             sendToOnlineSaved(m)
@@ -1331,6 +1334,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     },
                     lp(2)
                 )
+                com.example.persianfontkeyboard.translate.TranslateInline.attach(this@OfflineTalarActivity, bubble, m.text, fg, "talar_offline")
             }
 
             // ─── واکنش‌ها ───

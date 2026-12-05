@@ -261,6 +261,11 @@ dependencies {
     // تشخیص دست‌خط (فارسی/انگلیسی/عربی) در «سامانه قلم نوری»؛ مدل هر زبان بار اول دانلود می‌شود
     implementation 'com.google.mlkit:digital-ink-recognition:18.1.0'
 
+    // ───────── موتور ترجمه (فرهنگ واژگان): ترجمهٔ آفلاین روی گوشی + تشخیص زبان آفلاین ─────────
+    // مدل زبان‌ها بار اول دانلود می‌شود (حدود ۳۰ مگابایت برای هر زبان)؛ مدل تشخیص زبان همراه برنامه است.
+    implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'com.google.mlkit:language-id:17.0.6'
+
     // ───────── تالار VR واقعی (OpenXR): بارگذار رسمی Khronos برای اندروید؛ روی Meta Quest نشست غوطه‌ور می‌سازد ─────────
     implementation 'org.khronos.openxr:openxr_loader_for_android:1.0.34'
 

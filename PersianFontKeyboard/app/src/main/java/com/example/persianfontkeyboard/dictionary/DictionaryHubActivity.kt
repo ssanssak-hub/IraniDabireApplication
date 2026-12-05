@@ -164,6 +164,9 @@ class DictionaryHubActivity : BaseDictActivity() {
         tile("🎤", AppLang.t("موتور تبدیل صدا به متن", "Speech-to-text engine"), AppLang.t("واژه را بگویید تا متنش نوشته شود؛ با صدای دیکشنری‌ها، مدل، موتور گفتار و هوش مصنوعی", "Say a word and its text is written; using the dictionary voices, a model, the speech engine and AI")) {
             startActivity(Intent(this, SttEngineActivity::class.java))
         }
+        tile("🌐", AppLang.t("موتور ترجمه", "Translation engine"), AppLang.t("ترجمهٔ آفلاین و آنلاین با دیکشنری‌ها، ML Kit، سرور شخصی و هوش مصنوعی؛ آیکون ترجمه در همهٔ بخش‌ها با همین تنظیمات", "Offline and online translation with the dictionaries, ML Kit, a personal server and AI; the translate icon everywhere follows these settings")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.translate.TranslateEngineActivity::class.java))
+        }
         tile("💾", AppLang.t("ذخیره / دریافت از حافظه", "Save / import from storage"), AppLang.t("ورود و خروجی فایل JSON، CSV، Excel (XLSX)، Word (DOCX) و SQLite", "JSON, CSV, Excel (XLSX), Word (DOCX) and SQLite file import and export")) {
             startActivity(
                 Intent(this, MyDictionariesActivity::class.java)

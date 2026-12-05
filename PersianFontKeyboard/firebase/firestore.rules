@@ -73,6 +73,23 @@ service cloud.firestore {
                     || (signedIn() && resource.data.proposerId == request.auth.uid && resource.data.status == 'pending');
     }
 
+    // 🌐 تصحیح‌های ترجمهٔ مشترک (موتور ترجمه): کاربر → pending؛ ادمین تأیید می‌کند → approved و برای همه خوانده می‌شود
+    match /transFixes/{fid} {
+      allow read: if signedIn()
+                  && (resource.data.status == 'approved'
+                      || isAdmin()
+                      || resource.data.proposerId == request.auth.uid);
+      allow create: if isActive()
+                    && request.resource.data.proposerId == request.auth.uid
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.key is string && request.resource.data.key.size() <= 700
+                    && request.resource.data.src is string && request.resource.data.src.size() <= 600
+                    && request.resource.data.out is string && request.resource.data.out.size() <= 2500;
+      allow update: if isAdmin();
+      allow delete: if isAdmin()
+                    || (signedIn() && resource.data.proposerId == request.auth.uid && resource.data.status == 'pending');
+    }
+
     // ✍ دست‌خط واژه‌ها (شکل برداری، چند کیلوبایت). کاربر عادی → pending؛ ادمین/مشارکت‌کننده → approved.
     match /handwritings/{hid} {
       function validHw() {

@@ -757,6 +757,26 @@
             android:label="@string/label_stt_engine_activity" />
 
         <activity
+            android:name=".translate.TranslateEngineActivity"
+            android:exported="false"
+            android:label="@string/label_translate_engine_activity" />
+
+        <activity
+            android:name=".translate.TranslateConversationActivity"
+            android:exported="false"
+            android:label="@string/label_translate_conversation_activity" />
+
+        <activity
+            android:name=".translate.TranslateCameraActivity"
+            android:exported="false"
+            android:label="@string/label_translate_camera_activity" />
+
+        <activity
+            android:name=".translate.TranslateFileActivity"
+            android:exported="false"
+            android:label="@string/label_translate_file_activity" />
+
+        <activity
             android:name=".dictionary.DictionaryQrActivity"
             android:exported="false"
             android:label="@string/label_dictionary_qr_activity" />

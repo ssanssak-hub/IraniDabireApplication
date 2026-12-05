@@ -220,6 +220,15 @@ class ArTranslateActivity : ScanBaseActivity() {
             },
             lp(4)
         )
+        // موتور ترجمه: متن خوانده‌شده (وگرنه ترجمهٔ فعلی) را به زبان دلخواه ترجمه می‌کند
+        if (com.example.persianfontkeyboard.translate.TranslateSettings.placeEnabled(this, "ar")) {
+            panel.addView(
+                button(AppLang.t("🌐 ترجمه با موتور ترجمه", "🌐 Translate with the translation engine"), filled = false) {
+                    com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, currentOriginal().ifBlank { currentTranslation() }, "ar")
+                }.apply { textSize = 11.5f; minWidth = 0; minimumWidth = 0 },
+                lp(4)
+            )
+        }
         infoView = label("", 11.5f, secondary = true)
         panel.addView(infoView, lp(6))
         origView = TextView(this).apply {
