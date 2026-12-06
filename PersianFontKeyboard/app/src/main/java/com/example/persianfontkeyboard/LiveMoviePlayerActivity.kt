@@ -63,6 +63,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.example.persianfontkeyboard.translate.LiveTranslateController
+import com.example.persianfontkeyboard.translate.SubtitleLookup
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -143,6 +145,9 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private var subSizeSp = 18f
     private var subOn = true
 
+    // ---------- ترجمهٔ زنده (موتور ترجمهٔ فرهنگ واژگان) ----------
+    private lateinit var live: LiveTranslateController
+
     // ---------- نماها ----------
     private lateinit var rootFrame: FrameLayout
     private lateinit var gestureLayer: View
@@ -220,8 +225,14 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         subSizeSp = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat("sub_size", 18f).coerceIn(10f, 40f)
         buildUi()
         MovieDownloadManager.addListener(this)
+        live = LiveTranslateController(
+            this, { player }, { subLines }, { subDelaySec }, { keyHash() },
+            { bytes, name -> onSubtitleBytes(bytes, name) }, { toast(it) }
+        )
         initPlayer()
+        live.onPlayerReady()
         restoreSavedSubtitle()
+        live.onSubtitleChanged(subLines)
         handler.post(tick)
         applyOrientationPolicy(resources.configuration)
     }
@@ -231,6 +242,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         MovieDownloadManager.removeListener(this)
         errorDialog?.dismiss()
         saveProgress()
+        live.release()
         player?.release()
         player = null
         previewExec.shutdownNow()
@@ -583,7 +595,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             .setReadTimeoutMs(30_000)
             .setDefaultRequestProperties(headers)
         val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http))
-        return ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+        return ExoPlayer.Builder(this, live.renderersFactory(this).setEnableDecoderFallback(true))
             .setMediaSourceFactory(factory)
             .build()
     }
@@ -1135,29 +1147,20 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     // ------------------------------------------------------------------ زیرنویس
 
     private fun updateSubtitle(posSec: Double) {
-        if (!subOn || subLines.isEmpty()) {
-            if (subtitleView.visibility != View.GONE) subtitleView.visibility = View.GONE
-            return
+        live.onTick(posSec)
+        var shown: CharSequence? = null
+        if (subOn) {
+            if (subLines.isNotEmpty()) {
+                val idx = SubtitleLookup.cueIndexAt(subLines, posSec - subDelaySec)
+                if (idx >= 0) shown = live.composeFileCue(idx, subLines[idx].text)
+            }
+            // زیرنویس فایل نبود: زیرنویس لحظه‌ای ساخته‌شده از صدای فیلم
+            if (shown == null) shown = live.liveCaptionAt(posSec)
         }
-        val t = posSec - subDelaySec
-        // جست‌وجوی دودویی آخرین خطی که شروعش ≤ t است
-        var lo = 0
-        var hi = subLines.size - 1
-        var idx = -1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (subLines[mid].startSeconds <= t) { idx = mid; lo = mid + 1 } else hi = mid - 1
-        }
-        var cue: SubtitleLine? = null
-        var i = idx
-        while (i >= 0 && i > idx - 4) { // خط‌های هم‌پوشان
-            if (t <= subLines[i].endSeconds) { cue = subLines[i]; break }
-            i--
-        }
-        if (cue == null) {
+        if (shown == null) {
             if (subtitleView.visibility != View.GONE) subtitleView.visibility = View.GONE
         } else {
-            if (subtitleView.text.toString() != cue.text) subtitleView.text = cue.text
+            if (subtitleView.text.toString() != shown.toString()) subtitleView.text = shown
             if (subtitleView.visibility != View.VISIBLE) subtitleView.visibility = View.VISIBLE
         }
     }
@@ -1191,6 +1194,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
                 subOn = true
                 subDelaySec = 0.0
                 try { subFile().writeBytes(bytes) } catch (_: Exception) {}
+                live.onSubtitleChanged(lines)
                 toast(AppLang.t("زیرنویس بارگذاری شد: ${num(lines.size.toString())} خط", "Subtitle loaded: ${lines.size} lines") + if (name.isNotBlank()) " ($name)" else "")
             }
         }
@@ -1247,6 +1251,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private fun showSubtitleMenu() {
         val items = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
+        items.add(AppLang.t("🌐 ترجمهٔ زنده (زیرنویس و صدای فیلم)", "🌐 Live translation (subtitle and movie audio)")); actions.add { live.showDialog() }
         items.add(AppLang.t("📱 دریافت زیرنویس از گوشی", "📱 Get subtitle from the phone")); actions.add { pickSubtitle.launch(arrayOf("*/*")) }
         items.add(AppLang.t("🔗 دریافت زیرنویس از لینک مستقیم", "🔗 Get subtitle from a direct link")); actions.add { askSubtitleUrl() }
         if (subLines.isNotEmpty()) {
@@ -1257,6 +1262,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             items.add(AppLang.t("🗑 حذف زیرنویس بارگذاری‌شده", "🗑 Remove the loaded subtitle")); actions.add {
                 subLines = emptyList()
                 try { subFile().delete() } catch (_: Exception) {}
+                live.onSubtitleChanged(subLines)
             }
         }
         if (embeddedTextGroups().isNotEmpty()) {
@@ -1505,6 +1511,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         add(AppLang.t("🎚 کیفیت پخش", "🎚 Playback quality")) { showQualityDialog() }
         add(AppLang.t("🔊 زبان / مسیر صدا", "🔊 Audio language / track")) { showAudioDialog() }
         add(AppLang.t("💬 زیرنویس", "💬 Subtitles")) { showSubtitleMenu() }
+        add(AppLang.t("🌐 ترجمهٔ زنده (زیرنویس و صدا)", "🌐 Live translation (subtitle and audio)")) { live.showDialog() }
         add(AppLang.t("📐 اندازهٔ تصویر (${resizeName()})", "📐 Picture size (${resizeName()})")) { cycleResize() }
         add(if (loopOn) AppLang.t("🔁 تکرار فیلم: روشن", "🔁 Repeat movie: on") else AppLang.t("🔁 تکرار فیلم: خاموش", "🔁 Repeat movie: off")) { toggleLoop() }
         add(AppLang.t("⧉ حالت مینی‌پلیر", "⧉ Mini player")) { enterMini(silent = false) }
@@ -1674,6 +1681,8 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         subLines = emptyList()
         subDelaySec = 0.0
         restoreSavedSubtitle()
+        live.onSourceChanged()
+        live.onSubtitleChanged(subLines)
         firstFrame = false
         previewExec.execute {
             try { retriever?.release() } catch (_: Exception) {}

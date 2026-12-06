@@ -88,7 +88,9 @@ object TranslateSettings {
         TPlace("new_dict", "ساخت دیکشنری جدید", "Create a new dictionary"),
         TPlace("library", "کتابخانه اپلیکیشن (PDF)", "App library (PDF)"),
         TPlace("speech", "موتور گفتار", "Speech engine"),
-        TPlace("stt", "موتور تبدیل صدا به متن", "Speech-to-text engine")
+        TPlace("stt", "موتور تبدیل صدا به متن", "Speech-to-text engine"),
+        TPlace("live_movie", "پخش زنده فیلم (ترجمهٔ زنده زیرنویس و صدای فیلم)", "Live movie player (live subtitle and movie-audio translation)"),
+        TPlace("subtitle_create", "استخراج خودکار زیرنویس (ترجمهٔ زیرنویس ساخته‌شده)", "Auto subtitle extraction (translate the generated subtitle)")
     )
 
     private fun p(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

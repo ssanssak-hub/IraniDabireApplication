@@ -32,6 +32,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.translate.LiveSubtitleTranslator
+import com.example.persianfontkeyboard.translate.LiveTranslateSettings
+import com.example.persianfontkeyboard.translate.TranslateLangs
+import com.example.persianfontkeyboard.translate.TranslateSettings
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -80,6 +86,8 @@ class AutoSubtitleActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var resultCard: LinearLayout
     private lateinit var preview: TextView
+    private lateinit var btnTranslate: Button
+    private var translating = false
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun color(attr: Int): Int = ThemeManager.themeColor(this, attr)
@@ -297,7 +305,9 @@ class AutoSubtitleActivity : AppCompatActivity() {
         resultCard.addView(label(AppLang.t("پیش‌نمایش زیرنویس ساخته‌شده", "Preview the generated subtitles"), 12.5f, bold = true))
         preview = label("", 12f).apply { setTextIsSelectable(true) }
         resultCard.addView(preview, params(6))
-        resultCard.addView(button(AppLang.t("استفاده در ویرایشگر زیرنویس", "Use in the subtitle editor")) { useResult() }, params(10))
+        btnTranslate = button(AppLang.t("🌐 ترجمهٔ این زیرنویس با موتور ترجمه", "🌐 Translate this subtitle with the Translation engine")) { askTranslate() }
+        resultCard.addView(btnTranslate, params(10))
+        resultCard.addView(button(AppLang.t("استفاده در ویرایشگر زیرنویس", "Use in the subtitle editor")) { useResult() }, params(4))
         resultCard.addView(button(AppLang.t("ذخیره و اشتراک‌گذاری فایل SRT", "Save and share the SRT file")) { shareResult() }, params(4))
         content.addView(resultCard, params(14))
 
@@ -443,6 +453,8 @@ class AutoSubtitleActivity : AppCompatActivity() {
             .forEach { it.isEnabled = !busy }
         btnStart.isEnabled = installed && !busy && !whisperMissing && videoPath != null
         btnCancel.visibility = if (AutoSubState.busy) View.VISIBLE else View.GONE
+        btnTranslate.visibility = if (TranslateSettings.placeEnabled(this, LiveTranslateSettings.PLACE_SUBTITLE_CREATE)) View.VISIBLE else View.GONE
+        btnTranslate.isEnabled = !translating
         progress.visibility = if (AutoSubState.busy) View.VISIBLE else View.GONE
         progress.progress = AutoSubState.percent
 
@@ -468,6 +480,76 @@ class AutoSubtitleActivity : AppCompatActivity() {
             }
         }
         resultCard.visibility = View.GONE
+    }
+
+    // ---------------------------------------------------------------------------------
+    // ترجمهٔ زیرنویس ساخته‌شده با «موتور ترجمه»
+    // ---------------------------------------------------------------------------------
+
+    private fun askTranslate() {
+        val path = AutoSubState.resultPath ?: return
+        if (!File(path).isFile) return
+        val codes = TranslateLangs.targetCodes()
+        val saved = TranslateSettings.toFor(this, LiveTranslateSettings.PLACE_SUBTITLE_CREATE)
+        val sp = spinner(codes.map { TranslateLangs.nameOf(it) }, codes.indexOf(saved).coerceAtLeast(0))
+        val bi = SwitchCompat(this).apply {
+            text = AppLang.t("دوزبانه (ترجمه بالا، متن اصلی پایین)", "Bilingual (translation on top, original below)")
+            setTextColor(textColor())
+            textSize = 12.5f
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label(AppLang.t("ترجمه به", "Translate to"), 12f, bold = true))
+            addView(sp, params())
+            addView(bi, params(10))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ترجمهٔ زیرنویس", "Translate the subtitle"))
+            .setView(box)
+            .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ ->
+                val to = codes[sp.selectedItemPosition.coerceIn(0, codes.size - 1)]
+                TranslateSettings.setPlaceTarget(this, LiveTranslateSettings.PLACE_SUBTITLE_CREATE, to)
+                runTranslate(path, to, bi.isChecked)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun runTranslate(path: String, to: String, bilingual: Boolean) {
+        val lines = try {
+            SrtSubtitleParser.parse(File(path).readText(Charsets.UTF_8))
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (lines.isEmpty()) return
+        translating = true
+        btnTranslate.isEnabled = false
+        val tr = LiveSubtitleTranslator(applicationContext, lifecycleScope)
+        tr.onProgress = { p -> status.text = LiveSubtitleTranslator.describe(p) }
+        val job = tr.start(lines, TranslateLangs.AUTO, to, null)
+        lifecycleScope.launch {
+            job.join()
+            translating = false
+            val p = tr.progress()
+            if (p.done == 0 || p.done - p.failed <= 0) {
+                Toast.makeText(
+                    this@AutoSubtitleActivity,
+                    AppLang.t("ترجمه انجام نشد: ", "Translation failed: ") + (p.error ?: ""),
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                val out = File(File(path).parentFile, "auto_${System.currentTimeMillis()}.$to.srt")
+                out.writeText(SubtitleSegmenter.toSrt(tr.exportLines(bilingual)), Charsets.UTF_8)
+                AutoSubState.resultPath = out.absolutePath
+                Toast.makeText(
+                    this@AutoSubtitleActivity,
+                    AppLang.t("زیرنویس ترجمه شد ✓ (دکمه‌های پایین حالا روی همین فایل کار می‌کنند)", "Subtitle translated ✓ (the buttons below now use this file)"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            render()
+        }
     }
 
     private fun useResult() {
