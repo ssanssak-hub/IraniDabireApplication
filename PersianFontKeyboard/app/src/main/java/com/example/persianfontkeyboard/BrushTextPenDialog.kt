@@ -183,7 +183,8 @@ object BrushTextPenDialog {
                     if (live) liveCells.add(pen to img)
                 }
                 cell.addView(TextView(activity).apply {
-                    text = pen.title.substringAfter(": ", pen.title).ifBlank { pen.title }
+                    text = pen.title.substringAfter(": ", pen.title).ifBlank { pen.title } +
+                        (if (PenSoundStore.isActive(activity, pen.id)) " 🔊" else "")
                     textSize = 9f
                     maxLines = 2
                     gravity = Gravity.CENTER
@@ -193,7 +194,14 @@ object BrushTextPenDialog {
                     val base = spec ?: BrushTextSpec(pen.id)
                     // چرخش (آیکون چرخش سه‌بعدی) برای قلم سه‌بعدی و دوبعدی هر دو کار می‌کند؛ با عوض‌کردن قلم حفظ می‌شود
                     emit(base.copy(penId = pen.id, rot3d = base.rot3d))
+                    // صدای قلم (اگر وویس گذاشته باشید) هنگام انتخاب پیش‌شنیده می‌شود
+                    PenSoundPlayer.playOnce(activity, pen.id)
                     refreshGrid()
+                }
+                // نگه‌داشتن روی قلم: ضبط/انتخاب صدا برای همین قلم
+                cell.setOnLongClickListener {
+                    PenSoundDialog.showForPen(activity, pen.id, pen.title) { refreshGrid() }
+                    true
                 }
                 grid.addView(cell, GridLayout.LayoutParams().apply {
                     width = dp(92); height = GridLayout.LayoutParams.WRAP_CONTENT
@@ -344,6 +352,18 @@ object BrushTextPenDialog {
             addView(underBox)
             addView(matBox)
             addView(reliefBox)
+            addView(Button(activity).apply {
+                text = AppLang.t("🔊 صدای قلم انتخاب‌شده", "🔊 Sound of the selected pen")
+                isAllCaps = false; textSize = 11f
+                setOnClickListener {
+                    val id = spec?.penId
+                    if (id == null) {
+                        android.widget.Toast.makeText(activity, AppLang.t("ابتدا یک قلم انتخاب کنید", "Select a pen first"), android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        PenSoundDialog.showForPen(activity, id) { refreshGrid() }
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
             if (hooks != null) {
                 val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(Button(activity).apply {

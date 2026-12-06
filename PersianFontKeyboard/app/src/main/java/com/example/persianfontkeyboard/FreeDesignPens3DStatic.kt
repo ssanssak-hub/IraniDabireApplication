@@ -131,6 +131,16 @@ object FreeDesignPens3DStatic {
     private const val V_FDM = 53
     private const val V_VOXEL = 54
 
+    // ---- چهار قلم طبیعت (از موتور مشترک FreeDesignNatureArt با نورپردازی و سایهٔ سه‌بعدی، بدون حرکت)
+    private const val V_TREE_RAIN = 55
+    private const val V_TREE_LEAF = 56
+    private const val V_TREE_BRANCH = 57
+    private const val V_TREE_LEAFY = 58
+    private const val V_TREE_SNOW = 59
+    private const val V_TREE_BLOSSOM = 60
+    private const val V_TREE_AUTUMN = 61
+    private const val V_TREE_STORM = 62
+
     /** مش کمکی (فقط داخلی): دستهٔ باریک قلم برداری؛ در فهرست قلم‌ها نیست. */
     private const val V_HANDLE = 100
 
@@ -201,7 +211,16 @@ object FreeDesignPens3DStatic {
         sp("chrome", AppLang.t("کروم آینه‌ای (Chrome)", "Mirror Chrome"), 0xFFB0BEC5, V_CHROME),
         sp("inflate", AppLang.t("بادکنکی (Inflate)", "Inflate (balloon)"), 0xFFFF4081, V_INFLATE),
         sp("fdm", AppLang.t("چاپ لایه‌ای (FDM)", "Layered print (FDM)"), 0xFFFF6D00, V_FDM),
-        sp("voxel", AppLang.t("ماینکرافت / وکسل (Voxel)", "Minecraft / Voxel"), 0xFF66BB6A, V_VOXEL)
+        sp("voxel", AppLang.t("ماینکرافت / وکسل (Voxel)", "Minecraft / Voxel"), 0xFF66BB6A, V_VOXEL),
+        // ---- چهار قلم طبیعت
+        sp("rain", AppLang.t("باران", "Rain"), 0xFF4FC3F7, V_TREE_RAIN),
+        sp("tree_leaf", AppLang.t("برگ درخت", "Tree leaf"), 0xFF43A047, V_TREE_LEAF),
+        sp("tree_branch", AppLang.t("شاخهٔ درخت (بدون برگ)", "Tree branch (bare)"), 0xFF795548, V_TREE_BRANCH),
+        sp("tree_branch_leafy", AppLang.t("شاخهٔ درخت (با برگ)", "Tree branch (with leaves)"), 0xFF6D4C41, V_TREE_LEAFY),
+        sp("snow_cloud", AppLang.t("برف‌بار", "Snowfall"), 0xFFB3E5FC, V_TREE_SNOW),
+        sp("tree_blossom", AppLang.t("شاخهٔ شکوفه", "Blossom branch"), 0xFFF48FB1, V_TREE_BLOSSOM),
+        sp("tree_autumn", AppLang.t("شاخهٔ پاییزی", "Autumn branch"), 0xFF6D4C41, V_TREE_AUTUMN),
+        sp("storm_rain", AppLang.t("باران و صاعقه", "Rain and lightning"), 0xFF64B5F6, V_TREE_STORM)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -522,6 +541,40 @@ object FreeDesignPens3DStatic {
 
     // ---------------------------------------------------------------- رسم اصلی
 
+    private fun natureHue(c: Int, deg: Float): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(c, hsv)
+        hsv[0] = ((hsv[0] + deg) % 360f + 360f) % 360f
+        return Color.HSVToColor(hsv)
+    }
+
+    /**
+     * باران، برگ و شاخه: مسیر لمس صاف و (در صورت چرخش لمسی کاربر) به صفحه افکنده می‌شود،
+     * سپس موتور مشترک با حالت سه‌بعدی (سایه، حجم، نور) و یک لحظهٔ ثابت می‌کشد.
+     */
+    private fun drawNature(canvas: Canvas, rawPts: List<StrokePoint>, spec: Spec, color: Int, size: Float, a: Int) {
+        val sm = FreeDesignTube3D.smooth(rawPts)
+        val pp = FreeDesignTube3D.projected(sm)
+        val pts = ArrayList<StrokePoint>(sm.size)
+        for (i in sm.indices) pts.add(StrokePoint(pp[i * 2], pp[i * 2 + 1], sm[i].t, sm[i].pressure))
+        val s = max(size, 2f)
+        val alpha = a.coerceIn(0, 255)
+        val t = FreeDesignNatureArt.STATIC_TIME
+        val isDefault = color == spec.color
+        when (spec.variant) {
+            V_TREE_RAIN -> FreeDesignNatureArt.rain(canvas, pts, color, 0xFFB0BEC5.toInt(), s, alpha, t, true)
+            V_TREE_LEAF -> FreeDesignNatureArt.leaves(canvas, pts, color, natureHue(color, 30f), s, alpha, t, true)
+            V_TREE_BRANCH -> FreeDesignNatureArt.branch(canvas, pts, color, color, s, alpha, t, true, false)
+            V_TREE_SNOW -> FreeDesignNatureArt.rain(canvas, pts, color, 0xFFCFD8DC.toInt(), s, alpha, t, true, FreeDesignNatureArt.MODE_SNOW)
+            V_TREE_STORM -> FreeDesignNatureArt.rain(canvas, pts, color, 0xFF90A4AE.toInt(), s, alpha, t, true, FreeDesignNatureArt.MODE_STORM)
+            V_TREE_BLOSSOM -> FreeDesignNatureArt.branch(canvas, pts, 0xFF5D4037.toInt(), 0xFF66BB6A.toInt(), s, alpha, t, true, true, 1, color, false)
+            V_TREE_AUTUMN -> FreeDesignNatureArt.branch(canvas, pts, color, 0xFFE65100.toInt(), s, alpha, t, true, true, 3, 0, true)
+            else -> FreeDesignNatureArt.branch(
+                canvas, pts, color, if (isDefault) 0xFF4CAF50.toInt() else natureHue(color, 80f), s, alpha, t, true, true
+            )
+        }
+    }
+
     fun draw(canvas: Canvas, pts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, a: Int) {
         if (pts.isEmpty()) return
         // رسم هرگز نباید بوم یا برنامه را از کار بیندازد (مثلاً کمبود حافظه در ضربهٔ بسیار بلند)
@@ -536,6 +589,10 @@ object FreeDesignPens3DStatic {
 
     private fun drawInner(canvas: Canvas, rawPts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, a: Int) {
         val spec = byId[pen.id] ?: return
+        if (spec.variant >= V_TREE_RAIN) {
+            drawNature(canvas, rawPts, spec, color, size, a)
+            return
+        }
         // مسیر خام لمس لرزش و نقطهٔ نامنظم دارد؛ همهٔ قلم‌ها روی مسیر صاف‌شده رسم می‌شوند
         val pts = FreeDesignTube3D.smooth(rawPts)
         val s = max(size, 2f)

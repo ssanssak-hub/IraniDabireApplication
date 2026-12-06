@@ -64,7 +64,7 @@ object FreeDesignPensElite {
         PenKind.ELITE_FEATHER_QUILL, PenKind.ELITE_MARBLE_VEIN, PenKind.ELITE_KNIT_YARN,
         PenKind.ELITE_BLUEPRINT, PenKind.ELITE_WAX_DRIP,
         PenKind.ELITE_GRAFFITI_DRIP -> size * 1.2f
-        else -> FreeDesignPensPro.stampStep(kind, size)
+        else -> FreeDesignPensNature2D.stampStep(kind, size)
     }
 
     // ---------------------------------------------------------------- ابزارهای مشترک

@@ -275,6 +275,14 @@ object FreeDesignProject {
 
         if (usedMaterials.isNotEmpty()) FreeDesignMaterials.bundleInto(canvas.context, dir, usedMaterials)
 
+        // صدای قلم‌های استفاده‌شده همراه پروژه می‌رود (اشتراک، پشتیبان، ارسال به ویرایشگر اصلی)
+        try {
+            val usedPens = HashSet<String>()
+            for (s in strokesSnapshot) usedPens.add(s.penId)
+            for (t in textsCopy) t.brush?.let { usedPens.add(it.penId) }
+            PenSoundStore.bundleInto(canvas.context, dir, usedPens)
+        } catch (_: Exception) {}
+
         val fillFile = File(dir, FILL_NAME)
         val fill = canvas.fillBitmap
         if (fill != null && !fill.isRecycled) {
@@ -356,6 +364,7 @@ object FreeDesignProject {
         }
 
         try { FreeDesignMaterials.restoreFrom(canvas.context, dir) } catch (_: Exception) {}
+        try { PenSoundStore.restoreFrom(canvas.context, dir) } catch (_: Exception) {}
 
         val script = try {
             AncientScript.valueOf(root.optString("script", AncientScript.OLD_PERSIAN.name))

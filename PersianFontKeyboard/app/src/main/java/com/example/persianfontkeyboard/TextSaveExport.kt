@@ -258,6 +258,14 @@ class TextSaveExport(
                 } else {
                     FreeDesignExporter.saveAnimatedWithFfmpeg(activity, use, FPS, file, kind)
                 }
+                // صدای قلم‌ها روی ویدیوی MP4 (فقط متنِ دارای بلوک قلم/طراحی)
+                if (kind == FreeDesignExporter.AnimFormat.MP4 && fx == null && snap != null) {
+                    try {
+                        val totalMs = use.size * 1000L / FPS
+                        val ev = PenSoundMixer.eventsForRichText(snap, totalMs)
+                        if (ev.isNotEmpty()) PenSoundMixer.muxIntoVideo(activity, file, ev, totalMs)
+                    } catch (_: Throwable) {}
+                }
                 activity.runOnUiThread { done(file, mime, false) }
             } catch (e: Throwable) {
                 activity.runOnUiThread { failed(e) }

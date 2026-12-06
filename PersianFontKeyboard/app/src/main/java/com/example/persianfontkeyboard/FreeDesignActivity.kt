@@ -207,6 +207,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         FreeDesignPens.initialize(this)
+        FreeDesignNatureSettings.load(this)
         FreeDesignPens.addCatalogListener(penCatalogChangedListener)
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
@@ -234,6 +235,7 @@ class FreeDesignActivity : AppCompatActivity() {
         penRow = findViewById(R.id.penRow)
         sliderCol = findViewById(R.id.sliderCol)
         actionRow = findViewById(R.id.actionRow)
+        wirePenSound()
 
         exportScale = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_SCALE, 1).coerceIn(1, 2)
 
@@ -373,6 +375,7 @@ class FreeDesignActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        PenSoundPlayer.stopAll()
         stopAnimatedPreviews()
         stopPen3DPreviews()
     }
@@ -1581,6 +1584,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 val tpl = BrushBlockCodec.fromJson(org.json.JSONObject(json)).let { it.copy(text = text.trim()) }
                 if (canvas.width <= 0 || canvas.height <= 0) return@post
                 canvas.addTextObjectFrom(tpl)
+                PenSoundPlayer.playForBlock(this, tpl)
                 markDirty()
                 Toast.makeText(this, AppLang.t("متن با قلم در طراحی آزاد درج شد", "The pen text was inserted into Free Design"), Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
@@ -1872,7 +1876,7 @@ class FreeDesignActivity : AppCompatActivity() {
             val labelText = pen.title.substringAfter(": ", pen.title).ifBlank { pen.title }
             val cellW = if (is3d) dp(72) else dp(68)
             wrap.addView(TextView(this).apply {
-                text = labelText
+                text = labelText + if (PenSoundStore.isActive(this@FreeDesignActivity, pen.id)) " 🔊" else ""
                 textSize = 9f
                 gravity = Gravity.CENTER
                 setTextColor(color(R.attr.appSecondaryText))
@@ -1892,6 +1896,8 @@ class FreeDesignActivity : AppCompatActivity() {
                 refreshPenSelection()
                 updateEraserButton()
             }
+            // نگه‌داشتن روی هر قلم (ثابت، متحرک، سه‌بعدی، قلم‌های تازه): صدای همان قلم
+            wrap.setOnLongClickListener { openPenSound(pen); true }
             penViews[pen.id] = wrap to img
             penRow.addView(wrap)
         }
@@ -2779,6 +2785,9 @@ class FreeDesignActivity : AppCompatActivity() {
         iconBtn(FreeDesignIcons.Icon.GRID, AppLang.t("گرید و خط‌کش", "Grid and ruler")) { toggleGridGuides() }
         iconBtn(FreeDesignIcons.Icon.TEMPLATE, AppLang.t("قالب اندازهٔ بوم", "Canvas size template")) { showCanvasTemplates() }
         iconBtn(FreeDesignIcons.Icon.FAVORITES, AppLang.t("رنگ‌ها و قلم‌های محبوب", "Favorite colors and pens")) { showFavorites() }
+        iconBtn(FreeDesignIcons.Icon.SOUND, AppLang.t("صدای قلم‌ها", "Pen sounds")) {
+            PenSoundDialog.showManager(this, canvas.pen.id) { buildPens() }
+        }
 
         // ★ دو دکمهٔ جدا برای قلم‌های ثابت و متحرک
         iconBtn(
@@ -2882,6 +2891,9 @@ class FreeDesignActivity : AppCompatActivity() {
             AppLang.t("پس‌زمینه", "Background"),
             fill = canvas.bgStyle
         ) { pickBackground() }
+        iconBtn(FreeDesignIcons.Icon.TEMPLATE, AppLang.t("تنظیمات قلم‌های طبیعت (باران، باد، فصل، تراکم)", "Nature pen settings (rain, wind, season, density)")) {
+            FreeDesignNatureSettings.showDialog(this) { canvas.invalidate() }
+        }
         iconBtn(FreeDesignIcons.Icon.SAVE_IMAGE, AppLang.t("ذخیرهٔ ثابت (تصویر)", "Save static (image)")) { saveStatic() }
         iconBtn(FreeDesignIcons.Icon.SAVE_ANIM, AppLang.t("ذخیرهٔ متحرک", "Save animated")) { saveAnimated() }
         iconBtn(FreeDesignIcons.Icon.EDIT, AppLang.t("ارسال کل طراحی به ویرایشگر اصلی", "Send the whole design to the main editor")) { sendDesignToMainEditor() }
@@ -2939,6 +2951,46 @@ class FreeDesignActivity : AppCompatActivity() {
         canvas.invalidate()
     }
 
+    // ---------- صدای قلم‌ها ----------
+
+    /** رویدادهای کشیدن روی بوم را به موتور صدا وصل می‌کند؛ برای هر قلمی (حتی قلم‌های تازه) خودکار کار می‌کند. */
+    private fun wirePenSound() {
+        canvas.onPenSoundStart = { key, penId -> PenSoundPlayer.startStroke(this, key, penId) }
+        canvas.onPenSoundMove = { key, speed -> PenSoundPlayer.updateStroke(key, speed) }
+        canvas.onPenSoundEnd = { key -> PenSoundPlayer.endStroke(key) }
+        canvas.onPenSoundCancel = { PenSoundPlayer.endAllStrokes() }
+    }
+
+    private fun openPenSound(pen: DesignPen) {
+        PenSoundDialog.showForPen(this, pen.id, pen.title) { buildPens() }
+    }
+
+    /** فقط ترک صدای طراحی (M4A) برای وقتی که خروجی GIF/WebP گرفته‌اید و صدا را جدا می‌خواهید. */
+    private fun exportSoundOnly() {
+        if (!canvasReady()) return
+        val events = canvas.soundTimeline()
+        if (!PenSoundMixer.hasAnySound(this, events)) {
+            Toast.makeText(this, AppLang.t("قلم‌های این طراحی صدایی ندارند", "The pens in this design have no sound"), Toast.LENGTH_LONG).show()
+            return
+        }
+        stopPlay()
+        val loading = progress(AppLang.t("در حال ساخت فایل صدا…", "Creating the sound file…"))
+        val total = (canvas.durationMs().coerceAtLeast(600L) / playSpeed).toLong()
+        val scaled = PenSoundMixer.scale(events, 1.0 / playSpeed)
+        thread {
+            try {
+                val file = FreeDesignStore.newFile(this, "design_sound", "m4a")
+                val ok = PenSoundMixer.exportAudioOnly(this, scaled, total, file)
+                runOnUiThread {
+                    if (ok) exportDone(loading, file)
+                    else exportFailed(loading, AppLang.t("ساخت فایل صدا ناموفق بود", "Creating the sound file failed"))
+                }
+            } catch (e: Throwable) {
+                runOnUiThread { exportFailed(loading, e.message ?: AppLang.t("ساخت فایل صدا ناموفق بود", "Creating the sound file failed")) }
+            }
+        }
+    }
+
     private fun togglePlay() {
         if (playing) {
             stopPlay()
@@ -2951,6 +3003,8 @@ class FreeDesignActivity : AppCompatActivity() {
         playing = true
         canvas.playing = true
         playBtn?.setImageDrawable(icon(FreeDesignIcons.Icon.PAUSE))
+        // صدای قلم‌ها هم‌زمان با پخش طراحی
+        PenSoundPlayer.playTimeline(this, canvas.soundTimeline(), playSpeed)
         val duration = canvas.durationMs().coerceAtLeast(400L)
         val start = SystemClock.uptimeMillis()
         val tick = object : Runnable {
@@ -2979,6 +3033,7 @@ class FreeDesignActivity : AppCompatActivity() {
             canvas.invalidate()
         }
         playBtn?.setImageDrawable(icon(FreeDesignIcons.Icon.PLAY))
+        PenSoundPlayer.stopTimeline()
     }
 
     private fun pickPenColor() {
@@ -3275,10 +3330,11 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun saveAnimated() {
-        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"), AppLang.t("APNG متحرک (شفاف، بدون افت کیفیت)", "Animated APNG (transparent, lossless)"))
+        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"), AppLang.t("APNG متحرک (شفاف، بدون افت کیفیت)", "Animated APNG (transparent, lossless)"), AppLang.t("فقط صدای قلم‌ها (M4A)", "Pen sounds only (M4A)"))
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
             .setItems(formats) { _, which ->
+                if (which == 5) { exportSoundOnly(); return@setItems }
                 val kind = when (which) {
                     0 -> FreeDesignExporter.AnimFormat.MP4
                     1 -> FreeDesignExporter.AnimFormat.GIF
@@ -3301,6 +3357,8 @@ class FreeDesignActivity : AppCompatActivity() {
         val loading = progress(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"))
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
         val apng = kind == FreeDesignExporter.AnimFormat.APNG
+        val soundEvents = canvas.soundTimeline()
+        val soundDuration = canvas.durationMs().coerceAtLeast(600L)
         thread {
             var frames: List<Bitmap> = emptyList()
             var use: List<Bitmap> = emptyList()
@@ -3327,6 +3385,17 @@ class FreeDesignActivity : AppCompatActivity() {
                     }
                 } else {
                     FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, 12, file, kind)
+                }
+                // صدای قلم‌ها روی فیلم MP4 (فریم‌ها ۱۲ در ثانیه + یک ثانیه مکث پایانی)
+                if (kind == FreeDesignExporter.AnimFormat.MP4 && soundEvents.isNotEmpty()) {
+                    try {
+                        val animMs = (frames.size - 12).coerceAtLeast(1) * 1000L / 12
+                        PenSoundMixer.muxIntoVideo(
+                            this, file,
+                            PenSoundMixer.scale(soundEvents, animMs.toDouble() / soundDuration),
+                            frames.size * 1000L / 12
+                        )
+                    } catch (_: Throwable) {}
                 }
                 runOnUiThread { exportDone(loading, file) }
             } catch (e: OutOfMemoryError) {
@@ -3389,7 +3458,7 @@ class FreeDesignActivity : AppCompatActivity() {
             .setPositiveButton(AppLang.t("اشتراک‌گذاری", "Share")) { _, _ -> shareFile(file) }
             .apply {
                 // PSD و AI فایل کار حرفه‌ای‌اند؛ گالری گوشی و چاپ مستقیم برایشان معنی ندارد
-                val layered = file.extension.equals("psd", true) || file.extension.equals("ai", true)
+                val layered = file.extension.equals("psd", true) || file.extension.equals("ai", true) || file.extension.equals("m4a", true)
                 if (!layered) {
                     setNeutralButton(AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery")) { _, _ -> saveToPhone(file) }
                     setNegativeButton(AppLang.t("چاپ", "Print")) { _, _ -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this@FreeDesignActivity, file) }

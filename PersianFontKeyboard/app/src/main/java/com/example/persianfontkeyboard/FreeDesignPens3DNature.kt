@@ -15,8 +15,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * ۱۰ قلم سه‌بعدی متحرک «طبیعت و افکت» (شناسه‌ها با anim_3d_n_ شروع می‌شوند و نوع آن‌ها PenKind.P3D_GEN است):
- * رعد و برق، غبار، کهکشان، مه، آتش، جرقه، باران، برف، فشفشه و حباب.
+ * ۱۳ قلم سه‌بعدی متحرک «طبیعت و افکت» (شناسه‌ها با anim_3d_n_ شروع می‌شوند و نوع آن‌ها PenKind.P3D_GEN است):
+ * رعد و برق، غبار، کهکشان، مه، آتش، جرقه، باران، برف، فشفشه و حباب؛ به‌اضافهٔ برگ درخت،
+ * شاخهٔ درخت (بدون برگ) و شاخهٔ درخت (با برگ). باران، برگ و شاخه از [FreeDesignNatureArt] کشیده می‌شوند.
  *
  * عمق سه‌بعدی با لایه‌های جلو/عقب (اندازه و شفافیت بر اساس عمق)، سایه، سایه‌روشن کروی و
  * چرخش واقعی ذرات در فضا (کهکشان و فشفشه) ساخته می‌شود. همهٔ حرکت‌ها از ساعت انیمیشن
@@ -44,7 +45,15 @@ object FreeDesignPens3DNature {
         sp("rain", AppLang.t("باران", "Rain"), 0xFF4FC3F7, 0xFFB0BEC5, 6),
         sp("snow", AppLang.t("برف", "Snow"), 0xFFE1F5FE, 0xFF81D4FA, 7),
         sp("fireworks", AppLang.t("فشفشه", "Sparkler"), 0xFFFF4081, 0xFFFFD740, 8),
-        sp("bubbles", AppLang.t("حباب", "Bubble"), 0xFF80DEEA, 0xFFB388FF, 9)
+        sp("bubbles", AppLang.t("حباب", "Bubble"), 0xFF80DEEA, 0xFFB388FF, 9),
+        sp("leaf", AppLang.t("برگ درخت", "Tree leaf"), 0xFF43A047, 0xFFAED581, 10),
+        sp("branch", AppLang.t("شاخهٔ درخت (بدون برگ)", "Tree branch (bare)"), 0xFF795548, 0xFF8D6E63, 11),
+        sp("branch_leafy", AppLang.t("شاخهٔ درخت (با برگ)", "Tree branch (with leaves)"), 0xFF6D4C41, 0xFF4CAF50, 12),
+        sp("snow_cloud", AppLang.t("برف‌بار", "Snowfall"), 0xFFB3E5FC, 0xFFCFD8DC, 13),
+        sp("blossom", AppLang.t("شاخهٔ شکوفه", "Blossom branch"), 0xFFF48FB1, 0xFF66BB6A, 14),
+        sp("autumn", AppLang.t("شاخهٔ پاییزی", "Autumn branch"), 0xFF6D4C41, 0xFFE65100, 15),
+        sp("storm_rain", AppLang.t("باران و صاعقه", "Rain and lightning"), 0xFF64B5F6, 0xFF90A4AE, 16),
+        sp("wind_leaves", AppLang.t("باد و برگ‌ها", "Wind and leaves"), 0xFF66BB6A, 0xFFAED581, 17)
     )
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
@@ -141,6 +150,14 @@ object FreeDesignPens3DNature {
             6 -> drawRain(canvas, pts, color, c2, size, a, ph)
             7 -> drawSnow(canvas, pts, color, c2, size, a, ph)
             8 -> drawFireworks(canvas, pts, color, c2, size, a, ph, multi)
+            10 -> FreeDesignNatureArt.leaves(canvas, pts, color, c2, size, a, ph, true)
+            11 -> FreeDesignNatureArt.branch(canvas, pts, color, color, size, a, ph, true, false)
+            12 -> FreeDesignNatureArt.branch(canvas, pts, color, c2, size, a, ph, true, true)
+            13 -> FreeDesignNatureArt.rain(canvas, pts, color, c2, size, a, ph, true, FreeDesignNatureArt.MODE_SNOW)
+            14 -> FreeDesignNatureArt.branch(canvas, pts, 0xFF5D4037.toInt(), 0xFF66BB6A.toInt(), size, a, ph, true, true, 1, color, false)
+            15 -> FreeDesignNatureArt.branch(canvas, pts, color, c2, size, a, ph, true, true, 3, 0, true)
+            16 -> FreeDesignNatureArt.rain(canvas, pts, color, c2, size, a, ph, true, FreeDesignNatureArt.MODE_STORM)
+            17 -> FreeDesignNatureArt.windLeaves(canvas, pts, color, c2, size, a, ph, true)
             else -> drawBubbles(canvas, pts, color, c2, size, a, ph)
         }
     }
@@ -355,38 +372,9 @@ object FreeDesignPens3DNature {
 
     // ================================================================ باران
 
+    /** باران: ابر نامنظم و حجم‌دار (نه دایره‌های کروی) + قطره‌های عمق‌دار؛ از موتور مشترک می‌آید. */
     private fun drawRain(canvas: Canvas, pts: List<StrokePoint>, c1: Int, c2: Int, size: Float, a: Int, ph: Float) {
-        val fr = FreeDesignPens3D.frames(pts, FreeDesignPens3D.capSp(pts, size * 0.7f, 160))
-        val lp = newLine()
-        for ((i, f) in fr.withIndex()) {
-            for (k in 0 until 3) {
-                val u = fract(ph * 1.5f + rnd(i, k))
-                val z = rnd(i, k + 10)
-                val x0 = f.x + (rnd(i, k + 20) - 0.5f) * size * 2.4f
-                val x = x0 + u * size * 0.9f
-                val y = f.y + size * 0.2f + u * size * 4.6f * (0.6f + 0.4f * z)
-                val len = size * (0.35f + 0.5f * z)
-                val al = (a * (0.35f + 0.5f * z) * (1f - u * u * 0.6f)).toInt()
-                lp.color = withA(c1, al)
-                lp.strokeWidth = max(0.8f, size * (0.05f + 0.07f * z))
-                canvas.drawLine(x - len * 0.2f, y - len, x, y, lp)
-                // موج کوچک هنگام برخورد
-                if (u > 0.93f && z > 0.5f) {
-                    val k2 = (u - 0.93f) / 0.07f
-                    lp.color = withA(Color.WHITE, (a * 0.5f * (1f - k2)).toInt())
-                    lp.strokeWidth = max(0.6f, size * 0.04f)
-                    val rr = size * 0.45f * k2
-                    canvas.drawOval(RectF(x - rr, y - rr * 0.35f, x + rr, y + rr * 0.35f), lp)
-                }
-            }
-        }
-        // ابر کروی بالای قطره‌ها (روی ابتدای باران می‌نشیند)
-        for ((i, f) in fr.withIndex()) {
-            if (i % 2 == 0) {
-                val r = size * (0.5f + 0.35f * rnd(i, 1))
-                sphereBall(canvas, f.x, f.y - size * 0.3f, r, c2, (a * 0.9f).toInt())
-            }
-        }
+        FreeDesignNatureArt.rain(canvas, pts, c1, c2, size, a, ph, true)
     }
 
     // ================================================================ برف

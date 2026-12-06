@@ -840,6 +840,11 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
 
     override fun onResume() {
         super.onResume()
+        // پس‌زمینه‌ای که در طراحی آزاد برای «ویرایشگر اصلی» انتخاب شده
+        if (KeyboardBackgroundManager.consumeMainEditorDirty() && ::editText.isInitialized) {
+            applyKeyboardBackground()
+            KeyboardBackgroundManager.applyWholeApp(this)
+        }
         // متنِ مستقلِ فرستاده‌شده از طراحی آزاد: همان‌طور که هست (با قلم) در ویرایشگر اصلی درج می‌شود
         BrushTextEditor.pending?.let { payload ->
             BrushTextEditor.pending = null

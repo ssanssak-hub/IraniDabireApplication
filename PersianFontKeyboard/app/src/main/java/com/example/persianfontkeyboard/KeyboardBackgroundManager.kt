@@ -50,6 +50,24 @@ object KeyboardBackgroundManager {
     @Volatile
     private var lifecycleRegistered = false
 
+    /** وقتی از طراحی آزاد پس‌زمینه‌ای برای ویرایشگر اصلی انتخاب شد، MainActivity هنگام برگشت دوباره اعمالش می‌کند. */
+    @Volatile
+    private var mainEditorDirty = false
+
+    /** ثبت طرح آماده به‌عنوان پس‌زمینهٔ ویرایشگر اصلی اپلیکیشن (کادر متن و کیبورد). */
+    fun applyPresetToMainEditor(context: Context, presetId: String): Boolean {
+        if (!savePreset(context, presetId)) return false
+        mainEditorDirty = true
+        return true
+    }
+
+    /** یک‌بار true برمی‌گرداند اگر پس‌زمینهٔ ویرایشگر اصلی عوض شده و باید دوباره اعمال شود. */
+    fun consumeMainEditorDirty(): Boolean {
+        val v = mainEditorDirty
+        mainEditorDirty = false
+        return v
+    }
+
     fun saveSelectedImage(context: Context, source: Uri): Boolean {
         return try {
             val target = File(context.filesDir, FILE_NAME)
@@ -175,9 +193,28 @@ object KeyboardBackgroundManager {
      */
     fun apply(context: Context, vararg views: View) {
         val drawable = createDrawable(context) ?: return
+        FreeDesignNatureSettings.load(context)
+        val fx = mainEditorFx(context)
+        val alpha = (mainEditorAlpha(context) * 255f).toInt().coerceIn(30, 255)
         views.forEach { view ->
-            view.background = cloneDrawable(drawable)
+            val d: Drawable = if (fx != 0) NatureBackgroundDrawable(cloneDrawable(drawable), fx) else cloneDrawable(drawable)
+            d.alpha = alpha
+            view.background = d
         }
+    }
+
+    /** شدت (غلظت) پس‌زمینهٔ ویرایشگر اصلی: ۰٫۲ تا ۱؛ مقدار کمتر = محوتر و متن خواناتر. */
+    fun mainEditorAlpha(context: Context): Float =
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getFloat("main_editor_bg_alpha", 1f).coerceIn(0.2f, 1f)
+
+    /** جلوهٔ متحرک پشت متن: ۰ هیچ، ۱ باران، ۲ برف، ۳ برگ. */
+    fun mainEditorFx(context: Context): Int =
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getInt("main_editor_bg_fx", 0).coerceIn(0, 3)
+
+    fun setMainEditorLook(context: Context, alpha: Float, fx: Int) {
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit()
+            .putFloat("main_editor_bg_alpha", alpha.coerceIn(0.2f, 1f))
+            .putInt("main_editor_bg_fx", fx.coerceIn(0, 3)).apply()
     }
 
     /**

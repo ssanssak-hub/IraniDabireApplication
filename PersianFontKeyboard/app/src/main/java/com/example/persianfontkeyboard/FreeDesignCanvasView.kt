@@ -311,6 +311,14 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     private var pendingWhenSized: (() -> Unit)? = null
 
     var onStrokesChanged: (() -> Unit)? = null
+
+    // ---------- صدای قلم‌ها (کلید = شناسهٔ انگشت)؛ کانواس‌های بدون‌نمایش این‌ها را نمی‌گذارند ----------
+    var onPenSoundStart: ((key: Int, penId: String) -> Unit)? = null
+    var onPenSoundMove: ((key: Int, speedDpPerSec: Float) -> Unit)? = null
+    var onPenSoundEnd: ((key: Int) -> Unit)? = null
+    var onPenSoundCancel: (() -> Unit)? = null
+    private class SoundTrack(var x: Float, var y: Float, var t: Long)
+    private val soundTracks = HashMap<Int, SoundTrack>()
     var onLettersMoved: (() -> Unit)? = null
 
     companion object {
@@ -1424,6 +1432,32 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         if (strokes.isEmpty()) return maxOf(800L, fxMs)
         ensureTimeline()
         return maxOf(normTotal.coerceAtLeast(400L), fxMs)
+    }
+
+    /**
+     * خط زمانیِ صدای قلم‌ها روی همان زمان‌بندیِ پخش و خروجی: هر ضربه (ضربه‌های هم‌گروه، مثل تقارن، یکی حساب می‌شوند)
+     * و هر متن مستقلِ دارای قلم. زمان‌ها بر حسب میلی‌ثانیه از شروع طراحی‌اند.
+     */
+    fun soundTimeline(): List<PenSoundEvent> {
+        val out = ArrayList<PenSoundEvent>()
+        val total = durationMs()
+        if (strokes.isNotEmpty()) {
+            ensureTimeline()
+            val seen = HashSet<Long>()
+            for (s in strokes) {
+                if (!isLayerVisible(s.layerId)) continue
+                if (s.group != 0 && !seen.add(s.group.toLong() * 100003L + s.penId.hashCode())) continue
+                val st = norm[s] ?: continue
+                out.add(PenSoundEvent(s.penId, st, (s.endTime - s.startTime).coerceAtLeast(120L)))
+            }
+        }
+        for (o in textObjects) {
+            val b = o.brush ?: continue
+            if (!o.visible || !isLayerVisible(o.layerId) || o.text.isBlank()) continue
+            val dur = if (BrushTextRenderer.isAnimatedPen(b.penId)) total else minOf(total, 1500L)
+            out.add(PenSoundEvent(b.penId, 0L, dur))
+        }
+        return out
     }
 
     fun renderAt(timeMs: Long, dest: Bitmap, transparent: Boolean = false) {
@@ -2766,10 +2800,14 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         live.addAll(list)
         liveByPointer[pid] = list
         redo.clear()
+        soundTracks[pid] = SoundTrack(event.getX(index), event.getY(index), event.eventTime)
+        onPenSoundStart?.invoke(pid, pen.id)
     }
 
     private fun finishPenStroke(pid: Int) {
         val list = liveByPointer.remove(pid) ?: return
+        soundTracks.remove(pid)
+        onPenSoundEnd?.invoke(pid)
         for (s in list) {
             if (s.points.size == 1) {
                 val p0 = s.points[0]
@@ -3164,6 +3202,15 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                     for (pi in 0 until event.pointerCount) {
                         val list = liveByPointer[event.getPointerId(pi)] ?: continue
                         val pr = event.getPressure(pi)
+                        soundTracks[event.getPointerId(pi)]?.let { tr ->
+                            val nx = event.getX(pi); val ny = event.getY(pi); val nt = event.eventTime
+                            val dt = (nt - tr.t).coerceAtLeast(1L)
+                            if (dt >= 16L) {
+                                val dist = hypot((nx - tr.x).toDouble(), (ny - tr.y).toDouble()).toFloat()
+                                onPenSoundMove?.invoke(event.getPointerId(pi), dist / dt * 1000f / resources.displayMetrics.density)
+                                tr.x = nx; tr.y = ny; tr.t = nt
+                            }
+                        }
                         for (h in 0 until event.historySize) {
                             val hx = snapPoint(event.getHistoricalX(pi, h), guides.x)
                             val hy = snapPoint(event.getHistoricalY(pi, h), guides.y)
@@ -3202,6 +3249,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 cutDragging = false
                 live.clear()
                 liveByPointer.clear()
+                soundTracks.clear()
+                onPenSoundCancel?.invoke()
                 gestureInitialDistance = 0f
                 invalidate()
                 return true

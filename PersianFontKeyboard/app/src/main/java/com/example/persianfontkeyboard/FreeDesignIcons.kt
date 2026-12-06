@@ -46,7 +46,8 @@ object FreeDesignIcons {
         TEXT_FX,      // ★ افکت روی متن
         MATERIAL,     // ★ متریال قلم
         ROTATE_3D,    // ★ چرخش قلم‌های سه‌بعدی با لمس
-        RELIEF        // ★ سه‌بعدی‌سازی قلم‌ها (برجستگی + ضخامت)
+        RELIEF,       // ★ سه‌بعدی‌سازی قلم‌ها (برجستگی + ضخامت)
+        SOUND         // ★ صدای قلم‌ها
     }
 
     fun icon(
@@ -558,6 +559,13 @@ object FreeDesignIcons {
                     poly(c, q, false, 19.6f, 4.6f, 21f, 7.4f, 17.9f, 7.6f)
                     c.drawArc(RectF(2.5f, 2.5f, 21.5f, 21.5f), 20f, 130f, false, q)
                     poly(c, q, false, 4.4f, 19.4f, 3f, 16.6f, 6.1f, 16.4f)
+                }
+                Icon.SOUND -> {
+                    // ★ بلندگو با موج صدا
+                    poly(c, solid(), true, 4f, 9.5f, 8f, 9.5f, 12.5f, 5.5f, 12.5f, 18.5f, 8f, 14.5f, 4f, 14.5f)
+                    val q = line(1.7f)
+                    c.drawArc(RectF(8.5f, 8f, 16f, 16f), -50f, 100f, false, q)
+                    c.drawArc(RectF(6f, 4.5f, 20f, 19.5f), -50f, 100f, false, q)
                 }
                 Icon.RELIEF -> {
                     // ★ سه‌بعدی‌سازی: خط برجسته با ضخامت (سایهٔ پشت) و برق

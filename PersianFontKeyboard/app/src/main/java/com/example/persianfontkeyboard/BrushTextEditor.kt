@@ -331,6 +331,8 @@ object BrushTextEditor {
         attach(edit)
         edit.invalidate()
         kick(edit)
+        // صدای قلم (اگر کاربر برای این قلم وویس گذاشته باشد)
+        if (!BrushBlockCodec.isPlain(p.obj)) PenSoundPlayer.playForBlock(edit.context, p.obj)
         // درج درست پیش از اولین چیدمان/رسم ویرایشگر انجام می‌شود (مثلاً هنگام برگشت از طراحی آزاد)؛
         // پس بعد از آماده‌شدن چیدمان، بلوک را یک بار با اندازهٔ واقعی دوباره جا می‌اندازیم تا بی‌نیاز از تایپ، همان‌طور که هست دیده شود.
         edit.post { refreshSpanLayout(edit, null) }
@@ -353,6 +355,8 @@ object BrushTextEditor {
         edit.invalidate()
         kick(edit)
         edit.post { edit.requestLayout() }
+        // صدای قلم‌های طراحی فرستاده‌شده
+        try { PenSoundPlayer.playDesignBlock(edit.context, span.soundEvents()) } catch (_: Throwable) {}
     }
 
     @Volatile var pendingDesign: String? = null

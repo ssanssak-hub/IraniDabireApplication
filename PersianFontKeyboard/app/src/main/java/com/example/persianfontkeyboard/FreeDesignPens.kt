@@ -100,7 +100,11 @@ enum class PenKind {
     // ---------- ۱۰ قلم پیشرفتهٔ واقع‌نما، ثابت و متحرک (FreeDesignPensElite) ----------
     ELITE_IMPASTO, ELITE_STAINED_GLASS, ELITE_TORN_PAPER, ELITE_FEATHER_QUILL,
     ELITE_BULB_STRING, ELITE_MARBLE_VEIN, ELITE_KNIT_YARN, ELITE_BLUEPRINT,
-    ELITE_WAX_DRIP, ELITE_GRAFFITI_DRIP
+    ELITE_WAX_DRIP, ELITE_GRAFFITI_DRIP,
+
+    // ---------- ۴ قلم طبیعت دوبعدی، ثابت و متحرک (FreeDesignPensNature2D) ----------
+    RAIN_CLOUD, TREE_LEAF, TREE_BRANCH, TREE_BRANCH_LEAFY,
+    SNOW_CLOUD, STORM_RAIN, TREE_BLOSSOM, TREE_AUTUMN, WIND_LEAVES
 }
 
 object FreeDesignPens {
@@ -239,7 +243,7 @@ object FreeDesignPens {
         DesignPen("anim_bubbles", AppLang.t("متحرک: حباب", "Animated: Bubble"), PenKind.BUBBLES, 0xFF4FC3F7.toInt()),
         DesignPen("anim_clouds", AppLang.t("متحرک: ابرها", "Animated: Clouds"), PenKind.CLOUD, 0xFFECEFF1.toInt()),
         DesignPen("anim_soft_snow", AppLang.t("متحرک: برف نرم", "Animated: Soft snow"), PenKind.SNOW, 0xFFFFFFFF.toInt()),
-        DesignPen("anim_rain", AppLang.t("متحرک: باران", "Animated: Rain"), PenKind.DOT_MATRIX, 0xFF4FC3F7.toInt()),
+        DesignPen("anim_rain", AppLang.t("متحرک: باران", "Animated: Rain"), PenKind.RAIN_CLOUD, 0xFF4FC3F7.toInt()),
         DesignPen("anim_gold_dust", AppLang.t("متحرک: گرد طلایی", "Animated: Gold dust"), PenKind.GLITTER, 0xFFFFC107.toInt()),
         DesignPen("anim_starfall", AppLang.t("متحرک: ستاره‌باران", "Animated: Star shower"), PenKind.STAR_STAMP, 0xFFFFE082.toInt()),
         DesignPen("anim_star_dust", AppLang.t("متحرک: غبار ستاره", "Animated: Stardust"), PenKind.STAR, 0xFFFFF176.toInt()),
@@ -469,7 +473,7 @@ object FreeDesignPens {
         DesignPen("anim_3d_cubes", AppLang.t("سه‌بعدی: مکعب چرخان", "3D: Spinning cube"), PenKind.P3D_CUBES, 0xFF29B6F6.toInt())
     ) + FreeDesignPensPro.pens + FreeDesignPensProLegacy.pens + FreeDesignPens3DMore.pens + FreeDesignPens3DPro.pens +
         FreeDesignPensElite.pens + FreeDesignPens3DElite.pens + FreeDesignPens3DUltra.pens + FreeDesignPens3DNature.pens +
-        FreeDesignPens3DStatic.pens
+        FreeDesignPens3DStatic.pens + FreeDesignPensNature2D.pens
 
     // قلم‌های افزوده/ویرایش‌شده و حذف‌شده در زمان اجرا؛ تغییرات در SharedPreferences ذخیره می‌شوند.
     private const val CATALOG_PREFS = "free_design_pen_catalog"
@@ -1053,6 +1057,11 @@ object FreeDesignPens {
             PenKind.ELITE_FEATHER_QUILL, PenKind.ELITE_BULB_STRING, PenKind.ELITE_MARBLE_VEIN,
             PenKind.ELITE_KNIT_YARN, PenKind.ELITE_BLUEPRINT, PenKind.ELITE_WAX_DRIP,
             PenKind.ELITE_GRAFFITI_DRIP -> FreeDesignPensElite.draw(canvas, points, pen.kind, color, size, a, rng)
+
+            // ★ باران، برگ درخت و شاخهٔ درخت (بدون/با برگ) — دوبعدی ثابت و متحرک
+            PenKind.RAIN_CLOUD, PenKind.TREE_LEAF, PenKind.TREE_BRANCH,
+            PenKind.TREE_BRANCH_LEAFY, PenKind.SNOW_CLOUD, PenKind.STORM_RAIN, PenKind.TREE_BLOSSOM,
+            PenKind.TREE_AUTUMN, PenKind.WIND_LEAVES -> FreeDesignPensNature2D.draw(canvas, points, pen, color, size, a)
         }
     }
 

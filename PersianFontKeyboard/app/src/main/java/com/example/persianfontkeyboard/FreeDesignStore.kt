@@ -123,6 +123,8 @@ object FreeDesignStore {
             "zip" -> "application/zip"
             "psd" -> "image/vnd.adobe.photoshop"
             "ai" -> "application/illustrator"
+            "m4a" -> "audio/mp4"
+            "wav" -> "audio/wav"
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
         }
     }

@@ -34,6 +34,9 @@ class DesignBlockSpan(private val ctx: Context, val id: String) : ReplacementSpa
 
     fun exportCopy(widthPx: Int): DesignBlockSpan = DesignBlockSpan(ctx, id).also { it.availOverride = widthPx }
 
+    /** خط زمانی صدای قلم‌های این طراحی (برای پخش هنگام درج و برای خروجی ویدیو). */
+    fun soundEvents(): List<PenSoundEvent> = if (prepare()) (canvasView?.soundTimeline() ?: emptyList()) else emptyList()
+
     /** مدت یک دور انیمیشن طراحی در خروجی (۰ = ثابت). */
     fun exportDurationMs(): Long = if (prepare() && animated) durationMs else 0L
 
