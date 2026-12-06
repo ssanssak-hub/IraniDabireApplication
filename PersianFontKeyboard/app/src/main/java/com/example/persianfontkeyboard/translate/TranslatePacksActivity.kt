@@ -91,6 +91,9 @@ class TranslatePacksActivity : BaseDictActivity() {
         c.addView(button(AppLang.t("📂 افزودن فایل از گوشی (یک یا دو فایل)", "📂 Add a file from the phone (one or two files)"), filled = true) {
             if (gate()) pick.launch(arrayOf("*/*"))
         })
+        c.addView(button(AppLang.t("⭐ مخزن‌های پیشنهادی و جستجو (GitHub / Hugging Face)", "⭐ Suggested repositories and search (GitHub / Hugging Face)"), filled = true) {
+            if (gate()) showRepoHub()
+        }, lp(4))
         c.addView(button(AppLang.t("🌐 دانلود از GitHub / Hugging Face", "🌐 Download from GitHub / Hugging Face"), filled = false) {
             if (gate()) showWebDialog()
         }, lp(4))
@@ -421,6 +424,94 @@ class TranslatePacksActivity : BaseDictActivity() {
             .showStyled()
     }
 
+    /** مخزن‌های پیشنهادی، جستجوی زندهٔ GitHub و Hugging Face، و مخزن‌های اخیر. هر مورد همان مرورگر فایل‌ها را باز می‌کند. */
+    private fun showRepoHub() {
+        val ui = getSharedPreferences("translate_packs_ui", MODE_PRIVATE)
+        var dlg: AlertDialog? = null
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        fun openSpec(spec: String, title: String) {
+            val t = try { TranslateSources.parse(this, spec) } catch (e: IOException) { toast(e.message ?: ""); return }
+            val recent = (ui.getString("recent_repos", "") ?: "").split('\n').filter { it.isNotBlank() && !it.startsWith(spec + "|") }
+            ui.edit().putString("recent_repos", (listOf("$spec|$title") + recent).take(8).joinToString("\n")).apply()
+            dlg?.dismiss()
+            if (t is TranslateSources.Target.File) downloadAndImport(listOf(t.url to t.name), 0L) else browse(t)
+        }
+        fun repoCard(title: String, desc: String, extra: String, spec: String): LinearLayout {
+            val c = card()
+            c.addView(label(title, 13f, bold = true).apply { textDirection = android.view.View.TEXT_DIRECTION_LTR })
+            if (desc.isNotBlank()) c.addView(note(desc), lp(2))
+            if (extra.isNotBlank()) c.addView(note(extra), lp(2))
+            c.addView(button(AppLang.t("📂 دیدن فایل‌ها", "📂 View files"), filled = false) { openSpec(spec, title) }, lp(6))
+            return c
+        }
+
+        outer.addView(
+            note(
+                AppLang.t(
+                    "مخزن‌های پیشنهادی از جستجو در GitHub و Hugging Face انتخاب شده‌اند. فهرست فایل‌ها زنده خوانده می‌شود و فقط قالب‌هایی که برنامه می‌فهمد نشان داده می‌شود؛ می‌توانید چند فایل را با هم تیک بزنید، دانلود را با «لغو» قطع کنید (دفعهٔ بعد ادامه می‌یابد) و درصد، سرعت و زمان باقی‌مانده را ببینید.",
+                    "The suggested repositories were picked by searching GitHub and Hugging Face. The file list is read live and only formats the app understands are shown; you can tick several files, stop a download with “Cancel” (it resumes next time) and see percent, speed and time left."
+                )
+            )
+        )
+        outer.addView(label(AppLang.t("⭐ پیشنهادی", "⭐ Suggested"), 13.5f, bold = true), lp(10))
+        for (p in TranslateRepoSearch.PICKS) outer.addView(repoCard(AppLang.t(p.titleFa, p.titleEn), AppLang.t(p.whyFa, p.whyEn), "", p.spec), lp(6))
+
+        outer.addView(label(AppLang.t("🔎 جستجو", "🔎 Search"), 13.5f, bold = true), lp(12))
+        val q = input(AppLang.t("مثلاً english persian translation", "e.g. english persian translation"))
+        outer.addView(q, lp(4))
+        val status = note("")
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun search(hf: Boolean) {
+            val text = q.text.toString().trim()
+            if (text.isEmpty()) { toast(AppLang.t("عبارت جستجو را بنویسید.", "Type a search phrase.")); return }
+            results.removeAllViews()
+            status.text = AppLang.t("در حال جستجو…", "Searching…")
+            lifecycleScope.launch {
+                val hits = try {
+                    if (hf) TranslateRepoSearch.searchHf(this@TranslatePacksActivity, text) else TranslateRepoSearch.searchGithub(this@TranslatePacksActivity, text)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Throwable) {
+                    status.text = AppLang.t("جستجو ناموفق بود: ", "Search failed: ") + (e.message ?: e.javaClass.simpleName)
+                    return@launch
+                }
+                status.text = if (hits.isEmpty()) AppLang.t("چیزی پیدا نشد.", "Nothing found.")
+                else AppLang.t("${hits.size} نتیجه (${if (hf) "پردانلودترین‌ها" else "پرستاره‌ترین‌ها"} اول)", "${hits.size} results (${if (hf) "most downloaded" else "most starred"} first)")
+                for (h in hits) results.addView(repoCard(h.title, h.desc, h.stats, h.spec), lp(6))
+            }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(button("GitHub", filled = true) { search(false) }, lp(0, 1f))
+        row.addView(button("Hugging Face", filled = true) { search(true) }, lp(0, 1f))
+        outer.addView(row, lp(4))
+        outer.addView(status, lp(4))
+        outer.addView(results, lp(2))
+
+        val recent = (ui.getString("recent_repos", "") ?: "").split('\n').filter { it.contains('|') }
+        if (recent.isNotEmpty()) {
+            outer.addView(label(AppLang.t("🕘 اخیر", "🕘 Recent"), 13.5f, bold = true), lp(12))
+            for (r in recent) {
+                val spec = r.substringBefore('|')
+                outer.addView(repoCard(r.substringAfter('|'), "", "", spec), lp(6))
+            }
+        }
+        outer.addView(
+            note(AppLang.t("مخزن خصوصی دارید؟ توکن را در «تنظیمات منبع‌ها» بدهید؛ جستجو و فهرست از آن استفاده می‌کنند.", "Have a private repository? Add your token in “Source settings”; search and listing use it.")),
+            lp(12)
+        )
+        outer.addView(button(AppLang.t("⚙ تنظیمات منبع‌ها", "⚙ Source settings"), filled = false) { dlg?.dismiss(); showSourceSettings() }, lp(4))
+
+        dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("مخزن‌ها", "Repositories"))
+            .setView(ScrollView(this).apply { addView(outer) })
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .create()
+        dlg.showStyled()
+    }
+
     private fun browse(dir: TranslateSources.Target) {
         lifecycleScope.launch {
             val (loading, _) = busyDialog(AppLang.t("در حال دریافت فهرست…", "Fetching the list…"))
@@ -447,6 +538,7 @@ class TranslatePacksActivity : BaseDictActivity() {
 
     private fun showListing(dir: TranslateSources.Target, l: TranslateSources.Listing) {
         val selected = LinkedHashMap<String, TranslateSources.Item>()
+        val boxes = ArrayList<CheckBox>()
         val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -479,6 +571,12 @@ class TranslatePacksActivity : BaseDictActivity() {
                 browse(parent)
             }, lp(6))
         }
+        if (l.items.any { !it.dir }) {
+            outer.addView(button(AppLang.t("☑ تیک همهٔ فایل‌ها / برداشتن", "☑ Tick all files / untick"), filled = false) {
+                val tickAll = boxes.any { !it.isChecked }
+                boxes.forEach { it.isChecked = tickAll }
+            }, lp(6))
+        }
         if (l.items.isEmpty()) outer.addView(note(AppLang.t("در این پوشه فایل قابل‌استفاده‌ای نیست.", "There is no usable file in this folder.")), lp(8))
         for (item in l.items) {
             if (item.dir) {
@@ -499,6 +597,7 @@ class TranslatePacksActivity : BaseDictActivity() {
                         dl.text = AppLang.t("⬇ دانلود و افزودن (${selected.size})", "⬇ Download and add (${selected.size})")
                     }
                 }
+                boxes.add(cb)
                 outer.addView(cb, lp(4))
             }
         }

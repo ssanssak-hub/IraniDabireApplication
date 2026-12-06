@@ -1264,8 +1264,21 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
         ).setOnClickListener {
             // عرض منو با پهن‌ترین عنوان آیتم‌ها (در همین زبان) هماهنگ می‌شود
             MainMenuStyler.fitWidth(this)
+            // اگر کیبورد گوشی باز است، با باز شدن منو بسته شود
+            closePhoneKeyboardForMenu()
             drawerLayout.openDrawer(navigationView)
         }
+
+        // هر راهی که منو باز شود (دکمه یا کشیدن لبهٔ صفحه)، کیبورد گوشی بسته می‌شود
+        drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerOpened(drawerView: View) {
+                closePhoneKeyboardForMenu()
+            }
+
+            override fun onDrawerStateChanged(newState: Int) {
+                if (newState == DrawerLayout.STATE_DRAGGING) closePhoneKeyboardForMenu()
+            }
+        })
 
         navigationView.setNavigationItemSelectedListener { item ->
             handleNavItem(item)
@@ -1279,6 +1292,9 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
 
     /** اجرای یک آیتم منوی کناری؛ هم از خود منو و هم از آیکون‌های میانبر صدا زده می‌شود. */
     private fun handleNavItem(item: android.view.MenuItem) {
+
+        // کیبورد گوشی نباید پشت پنجره‌ها و صفحه‌های منو باز بماند
+        if (item.itemId != R.id.nav_system_keyboard) closePhoneKeyboardForMenu()
 
         // تور آموزشی اولیه (اختیاری): اگر فعال باشد و برای این آیتم پیامی در فایل تور باشد، نشان داده می‌شود
         com.example.persianfontkeyboard.onboarding.OnboardingTour.onMenuItem(this, item.itemId)
@@ -2401,6 +2417,39 @@ R.id.nav_backup ->
     private fun hideSystemKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(editText.windowToken, 0)
+    }
+
+    /**
+     * باگ: با «استفاده از کیبورد گوشی» و سپس زدن منوی اپلیکیشن، کیبورد گوشی بسته نمی‌شد
+     * (چون وضعیت systemKeyboardShown درست می‌ماند و enforceAppKeyboardOnly هم در آن حالت کاری نمی‌کند).
+     * حالا با باز شدن منو (یا اجرای یکی از آیتم‌ها) کیبورد گوشی بسته و وضعیت و متن دکمه‌اش برگردانده می‌شود.
+     */
+    private fun closePhoneKeyboardForMenu() {
+        if (!::editText.isInitialized) return
+        if (systemKeyboardShown) {
+            systemKeyboardShown = false
+            findViewById<Button>(R.id.btnSystemKeyboard)?.text = AppLang.t("استفاده از کیبورد گوشی", "Use phone keyboard")
+        }
+        editText.setShowSoftInputOnFocus(false)
+        hideImeHard()
+        // بعضی گوشی‌ها کیبورد را دیرتر می‌بندند/دوباره باز می‌کنند؛ چند بار پشت‌سرهم
+        for (delay in longArrayOf(80L, 250L, 500L)) {
+            editText.postDelayed({
+                if (!systemKeyboardShown) hideImeHard()
+            }, delay)
+        }
+    }
+
+    private fun hideImeHard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        val token = currentFocus?.windowToken ?: editText.windowToken ?: window.decorView.windowToken
+        imm?.hideSoftInputFromWindow(token, 0)
+        window.decorView.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
+        try {
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        } catch (_: Throwable) {
+        }
     }
 
     // ---------------------------------------------------------------- پنل ایموجی داخل کیبورد
