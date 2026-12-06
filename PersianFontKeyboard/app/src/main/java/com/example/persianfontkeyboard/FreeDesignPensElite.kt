@@ -415,8 +415,8 @@ object FreeDesignPensElite {
                     val total = max(1f, pathLen(pts))
                     val maxLen = size * 2.1f
                     val body = FreeDesignPens.smoothPath(pts)
-                    // تنهٔ نرم پَر
-                    canvas.drawPath(body, stroke(color, (a * 0.22f).toInt(), size * 1.6f, Paint.Cap.ROUND))
+                    // (پیش‌تر اینجا یک «تنهٔ نرم» پهن و کم‌رنگ با سرِ گرد زیر پَر کشیده می‌شد که مثل لکهٔ انگشت دیده می‌شد؛
+                    //  حذف شد تا فقط خودِ پَر (ساقه و تارها) بماند.)
                     for ((i, f) in fr.withIndex()) {
                         val u = f.dist / total
                         val prof = 0.25f + 0.75f * sin(u * pi).coerceAtLeast(0f)

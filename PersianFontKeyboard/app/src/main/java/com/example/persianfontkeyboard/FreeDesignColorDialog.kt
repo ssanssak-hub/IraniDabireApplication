@@ -58,6 +58,7 @@ object FreeDesignColorDialog {
         mode: Mode,
         current: PenColorStyle?,
         currentDir: Int = 0,
+        allowDefault: Boolean = false,
         onPick: (PenColorStyle?, Int) -> Unit
     ) {
         val density = activity.resources.displayMetrics.density
@@ -294,20 +295,27 @@ object FreeDesignColorDialog {
             return box
         }
 
+        // تب «پیش‌فرض»: برای قلم همیشه هست؛ برای رنگ حروف فقط وقتی [allowDefault] باشد (مثلاً متن مستقل)
+        val hasDefault = mode == Mode.PEN || allowDefault
+
         fun defaultPage(): View {
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(4), dp(10), dp(4), dp(4))
             }
             box.addView(TextView(activity).apply {
-                text = AppLang.t("هر قلم رنگ‌بندی ویژهٔ خودش را دارد. با این گزینه، قلم با همان رنگ‌های اصلی‌اش می‌کشد؛ ", "Each pen has its own special coloring. With this option the pen draws with its original colors; ") +
-                    AppLang.t("با عوض‌کردن قلم هم رنگ‌بندی عوض می‌شود.", "changing the pen changes the coloring too.")
+                text = if (mode == Mode.PEN)
+                    AppLang.t("هر قلم رنگ‌بندی ویژهٔ خودش را دارد. با این گزینه، قلم با همان رنگ‌های اصلی‌اش می‌کشد؛ ", "Each pen has its own special coloring. With this option the pen draws with its original colors; ") +
+                        AppLang.t("با عوض‌کردن قلم هم رنگ‌بندی عوض می‌شود.", "changing the pen changes the coloring too.")
+                else
+                    AppLang.t("متن با رنگ حروف پیش‌فرض بوم (همان رنگی که متن تازه با آن ساخته می‌شود) نوشته می‌شود.", "The text uses the canvas's default letter color (the color new texts are created with).")
                 textSize = 13f
                 setTextColor(themed(R.attr.appText))
                 setPadding(0, 0, 0, dp(10))
             })
             box.addView(Button(activity).apply {
-                text = AppLang.t("رنگ‌بندی پیش‌فرض قلم", "The pen's default coloring")
+                text = if (mode == Mode.PEN) AppLang.t("رنگ‌بندی پیش‌فرض قلم", "The pen's default coloring")
+                else AppLang.t("رنگ پیش‌فرض", "Default color")
                 isAllCaps = false
                 setOnClickListener { apply(null) }
             })
@@ -317,7 +325,7 @@ object FreeDesignColorDialog {
         // ---------- ساخت تب‌ها ----------
         val names = ArrayList<String>()
         val pages = ArrayList<() -> View>()
-        if (mode == Mode.PEN) {
+        if (hasDefault) {
             names.add(AppLang.t("پیش‌فرض", "Default")); pages.add { defaultPage() }
         }
         names.add(AppLang.t("تک‌رنگ", "Solid color")); pages.add { solidPage() }
@@ -328,9 +336,9 @@ object FreeDesignColorDialog {
 
         var startTab = 0
         val cur = current
-        if (mode == Mode.PEN && cur == null) startTab = 0
+        if (hasDefault && cur == null) startTab = 0
         else if (cur != null) {
-            val off = if (mode == Mode.PEN) 1 else 0
+            val off = if (hasDefault) 1 else 0
             startTab = when (cur.kind) {
                 PenColorStyle.Kind.SOLID -> off
                 PenColorStyle.Kind.RAINBOW -> off + 1

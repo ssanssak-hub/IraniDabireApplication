@@ -3026,9 +3026,11 @@ class FreeDesignActivity : AppCompatActivity() {
         FreeDesignColorDialog.show(
             this,
             FreeDesignColorDialog.Mode.LETTER,
-            obj.style ?: PenColorStyle.solid(obj.color)
+            obj.style ?: PenColorStyle.solid(obj.color),
+            allowDefault = true
         ) { style, _ ->
-            val selected = style ?: return@show
+            // «پیش‌فرض» (style = null): رنگ حروف پیش‌فرض بوم، همان که متن تازه با آن ساخته می‌شود
+            val selected = style ?: canvas.letterStyle
             canvas.setTextStyle(obj.id, selected)
             markDirty()
             canvas.invalidate()
