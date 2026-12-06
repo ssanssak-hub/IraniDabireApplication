@@ -8,13 +8,17 @@ import com.example.persianfontkeyboard.dictionary.AppFeatures
 import com.example.persianfontkeyboard.dictionary.AuthRepository
 import com.example.persianfontkeyboard.dictionary.DictionaryRepository
 import com.example.persianfontkeyboard.dictionary.TextNormalizer
+import android.os.StatFs
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -23,6 +27,8 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 
 /** قرارداد مشترک همهٔ موتورهای ترجمه؛ موتور تازه را فقط کافی است اینجا پیاده و در [TranslateEngine] ثبت کنید. */
@@ -90,13 +96,82 @@ object MlKitEngine : TEngine {
         emptySet()
     }
 
-    suspend fun download(code: String, wifiOnly: Boolean): Boolean = try {
+    /** دلیل خطای ML Kit به زبان کاربر (پیش‌تر خطا بی‌صدا قورت داده می‌شد و کاربر نمی‌دانست چرا دانلود نمی‌شود). */
+    fun explain(t: Throwable): String {
+        val msg = t.message ?: t.javaClass.simpleName
+        val code = (t as? MlKitException)?.errorCode
+        val hint = when {
+            msg.contains("space", true) ->
+                AppLang.t("فضای خالی گوشی کافی نیست.", "There isn't enough free space on the phone.")
+            t is IOException || msg.contains("network", true) || msg.contains("unable to resolve", true) ||
+                msg.contains("timeout", true) || msg.contains("timed out", true) ->
+                AppLang.t(
+                    "اتصال به سرور دانلود گوگل برقرار نشد (اینترنت قطع، فیلتر، یا نیاز به VPN).",
+                    "Couldn't reach Google's model server (no internet, filtering, or a VPN is needed)."
+                )
+            else -> ""
+        }
+        return (if (hint.isNotEmpty()) hint + "\n" else "") + "ML Kit" + (if (code != null) " [$code]" else "") + ": " + msg
+    }
+
+    /** دانلود یک بسته؛ null = موفق، وگرنه دلیل شکست. */
+    suspend fun downloadDetailed(code: String, wifiOnly: Boolean, timeoutMs: Long): String? = try {
         val cond = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
-        RemoteModelManager.getInstance()
-            .download(TranslateRemoteModel.Builder(code).build(), cond).await()
+        withTimeout(timeoutMs) {
+            RemoteModelManager.getInstance().download(TranslateRemoteModel.Builder(code).build(), cond).await()
+        }
+        null
+    } catch (_: TimeoutCancellationException) {
+        AppLang.t(
+            "زمان انتظار تمام شد؛ دانلود هیچ پیشرفتی نداشت (اگر «فقط Wi-Fi» روشن است و روی داده موبایل هستید، همین علت است).",
+            "Timed out with no progress (if “Wi-Fi only” is on and you're on mobile data, that is the reason)."
+        )
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        explain(t)
+    }
+
+    suspend fun download(code: String, wifiOnly: Boolean): Boolean = downloadDetailed(code, wifiOnly, 15 * 60_000L) == null
+
+    class Preflight(val blockers: List<String>, val warnings: List<String>, val wifiBlocked: Boolean)
+
+    private fun reachable(url: String): Boolean = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 6_000
+        c.readTimeout = 6_000
+        c.requestMethod = "HEAD"
+        c.responseCode
+        c.disconnect()
         true
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         false
+    }
+
+    /** بررسی پیش از دانلود: اینترنت، Wi-Fi-only، فضای خالی و در دسترس بودن سرور گوگل. */
+    suspend fun preflight(ctx: Context, wifiOnly: Boolean): Preflight = withContext(Dispatchers.IO) {
+        val app = ctx.applicationContext
+        val blockers = ArrayList<String>()
+        val warnings = ArrayList<String>()
+        var wifiBlocked = false
+        if (!TranslateHttp.isOnline(app)) {
+            blockers.add(AppLang.t("اینترنت وصل نیست.", "There is no internet connection."))
+        } else {
+            if (wifiOnly && !TranslateHttp.isUnmetered(app)) wifiBlocked = true
+            if (!reachable("https://dl.google.com/")) {
+                warnings.add(
+                    AppLang.t(
+                        "سرور دانلود گوگل (dl.google.com) از این شبکه در دسترس نیست؛ احتمالاً فیلتر یا تحریم است. با VPN امتحان کنید، یا از «بسته‌های ترجمهٔ من» (فایل از گوشی / GitHub / Hugging Face) استفاده کنید.",
+                        "Google's download server (dl.google.com) isn't reachable from this network; likely filtering or sanctions. Try a VPN, or use “My translation packs” (file from the phone / GitHub / Hugging Face)."
+                    )
+                )
+            }
+        }
+        val free = try { StatFs(app.filesDir.path).availableBytes } catch (_: Throwable) { Long.MAX_VALUE }
+        if (free < 150L * 1024 * 1024) {
+            blockers.add(AppLang.t("فضای خالی کمتر از ۱۵۰ مگابایت است.", "Free space is below 150 MB."))
+        }
+        Preflight(blockers, warnings, wifiBlocked)
     }
 
     suspend fun delete(code: String): Boolean = try {
@@ -119,6 +194,14 @@ object MlKitEngine : TEngine {
         val ready = needed.all { it in have }
         if (!ready) {
             val online = TranslateHttp.isOnline(ctx)
+            if (online && TranslateSettings.autoDownload(ctx) && TranslateSettings.wifiOnly(ctx) && !TranslateHttp.isUnmetered(ctx)) {
+                throw IllegalStateException(
+                    AppLang.t(
+                        "بستهٔ زبان نصب نیست و «دانلود فقط با Wi-Fi» روشن است؛ به Wi-Fi وصل شوید یا آن گزینه را در صفحهٔ «موتور ترجمه» خاموش کنید.",
+                        "The language pack isn't installed and “Download only on Wi-Fi” is on; connect to Wi-Fi or turn that option off in the “Translation engine” page."
+                    )
+                )
+            }
             if (!TranslateSettings.autoDownload(ctx) || !online) {
                 throw IllegalStateException(
                     AppLang.t(
@@ -144,7 +227,15 @@ object MlKitEngine : TEngine {
             }
         }
         val cond = DownloadConditions.Builder().apply { if (TranslateSettings.wifiOnly(ctx)) requireWifi() }.build()
-        withTimeout(if (ready) 20_000L else 120_000L) { translator.downloadModelIfNeeded(cond).await() }
+        try {
+            withTimeout(if (ready) 20_000L else 120_000L) { translator.downloadModelIfNeeded(cond).await() }
+        } catch (te: TimeoutCancellationException) {
+            throw IllegalStateException(AppLang.t("زمان آماده‌سازی بستهٔ زبان تمام شد.", "Preparing the language pack timed out."))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            throw IllegalStateException(explain(t))
+        }
         return translator.translate(text).await()
     }
 }
@@ -278,11 +369,11 @@ object AiAppEngine : TEngine {
     private const val URL_AI = "https://dabire-email-server.vercel.app/api/translate-ai"
 
     override suspend fun available(ctx: Context, from: String, to: String): Boolean =
-        AuthRepository.isSignedIn() && from != to
+        AuthRepository.isSignedIn() && from != to && AppFeatures.translateAiEnabled()
 
     override suspend fun translate(ctx: Context, text: String, from: String, to: String): String {
-        if (!AppFeatures.aiEnabled()) {
-            throw IllegalStateException(AppLang.t("هوش مصنوعی توسط مدیر برنامه موقتاً خاموش شده است.", "The AI has been temporarily turned off by the app admin."))
+        if (!AppFeatures.translateAiEnabled()) {
+            throw IllegalStateException(AppLang.t("ترجمهٔ هوش مصنوعی توسط ادمین اصلی برای همه خاموش شده است.", "AI translation has been turned off for everyone by the main admin."))
         }
         val user = AuthRepository.currentUser()
             ?: throw IllegalStateException(AppLang.t("برای هوش مصنوعی برنامه ابتدا وارد حساب شوید.", "Sign in first to use the app AI."))

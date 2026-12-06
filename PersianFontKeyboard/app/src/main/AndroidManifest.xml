@@ -762,6 +762,11 @@
             android:label="@string/label_translate_engine_activity" />
 
         <activity
+            android:name=".translate.TranslatePacksActivity"
+            android:exported="false"
+            android:label="بسته‌ها و فایل‌های زبان" />
+
+        <activity
             android:name=".translate.TranslateConversationActivity"
             android:exported="false"
             android:label="@string/label_translate_conversation_activity" />

@@ -4,11 +4,15 @@ import android.content.Context
 import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.LiveTranslator
+import com.example.persianfontkeyboard.dictionary.AppFeatures
+import com.example.persianfontkeyboard.dictionary.AuthRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * مغز «موتور ترجمه». همهٔ بخش‌های برنامه (آیکون‌های ترجمه و صفحهٔ موتور ترجمه) فقط از همین‌جا ترجمه می‌گیرند.
@@ -32,7 +36,7 @@ object TranslateEngine {
     class Failure(message: String, val details: List<String>) : Exception(message)
 
     private val engines: Map<String, TEngine> = listOf(
-        DictEngine, MlKitEngine, MyMemoryEngine, LibreEngine, AiCustomEngine, AiAppEngine
+        DictEngine, UserPackEngine, MlKitEngine, MyMemoryEngine, LibreEngine, AiCustomEngine, AiAppEngine
     ).associateBy { it.id }
 
     fun engine(id: String): TEngine? = engines[id]
@@ -61,7 +65,12 @@ object TranslateEngine {
                 notes.add(TEngineIds.title(id) + ": " + AppLang.t("اینترنت وصل نیست", "no internet connection"))
                 continue
             }
-            if (!e.available(ctx, from, to)) continue
+            if (!e.available(ctx, from, to)) {
+                if (id == TEngineIds.AI_APP && from != to && AuthRepository.isSignedIn() && !AppFeatures.translateAiEnabled()) {
+                    notes.add(TEngineIds.title(id) + ": " + AppLang.t("توسط ادمین اصلی برای همه خاموش شده است", "turned off for everyone by the main admin"))
+                }
+                continue
+            }
             out.add(e)
         }
         return Plan(out, notes)
@@ -159,8 +168,9 @@ object TranslateEngine {
                     joined, from, toReq, e.id, TEngineIds.title(e.id), TEngineIds.isOffline(e.id),
                     System.currentTimeMillis() - started, false
                 )
-            } catch (_: NoSuchElementException) {
-                // دیکشنری واژه را نداشت؛ بی‌صدا به موتور بعدی
+            } catch (ex: NoSuchElementException) {
+                // دیکشنری/بسته واژه را نداشت؛ بی‌صدا به موتور بعدی (فقط در آزمایش تک‌موتور دلیل نشان داده می‌شود)
+                if (only != null) failures.add(TEngineIds.title(e.id) + ": " + AppLang.t("این متن در داده‌های این موتور پیدا نشد", "this text isn't in this engine's data"))
             } catch (ex: TimeoutCancellationException) {
                 failures.add(TEngineIds.title(e.id) + ": " + AppLang.t("زمان انتظار تمام شد", "timed out"))
             } catch (ex: CancellationException) {
@@ -240,6 +250,10 @@ object TranslateEngine {
     suspend fun test(ctx: Context, id: String): Result =
         if (id == TEngineIds.DICT) {
             translate(ctx, "water", "en", "fa", only = id, useHistory = false, record = false)
+        } else if (id == TEngineIds.USERPACK) {
+            val s = withContext(Dispatchers.IO) { TranslatePacks.anySample(ctx.applicationContext) }
+                ?: throw Failure(AppLang.t("هنوز بسته‌ای اضافه نشده یا همه خاموش‌اند.", "No pack has been added yet, or all are off."), emptyList())
+            translate(ctx, s.first, s.second, s.third, only = id, useHistory = false, record = false)
         } else {
             translate(ctx, "Hello, how are you?", "en", "fa", only = id, useHistory = false, record = false)
         }

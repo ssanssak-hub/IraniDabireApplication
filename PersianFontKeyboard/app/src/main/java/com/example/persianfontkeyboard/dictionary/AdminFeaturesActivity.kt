@@ -77,9 +77,15 @@ class AdminFeaturesActivity : BaseDictActivity() {
             globalBox.addView(featureCard(AppLang.t("🗨 تالار گفتگو", "🗨 Forum"), st.chat) { on ->
                 AppFeatures.set(ai = null, chat = on)
             }, lp(8))
+            globalBox.addView(featureCard(AppLang.t("🌐 ترجمهٔ هوش مصنوعی برنامه (در «موتور ترجمه»)", "🌐 App AI translation (in the “Translation engine”)"), st.translateAi) { on ->
+                AppFeatures.set(ai = null, chat = null, translateAi = on)
+            }, lp(8))
+            globalBox.addView(featureCard(AppLang.t("🧩 افزودن و دانلود بستهٔ ترجمه (فایل از گوشی، GitHub، Hugging Face) توسط کاربران", "🧩 Users adding/downloading translation packs (phone file, GitHub, Hugging Face)"), st.packs) { on ->
+                AppFeatures.set(ai = null, chat = null, packs = on)
+            }, lp(8))
             if (!superAdmin) {
                 globalBox.addView(
-                    label(AppLang.t("تغییر این دو کلید فقط برای «ادمین اصلی» است (سند admins/UID با فیلد super = true).", "Changing these two switches is only for the “main admin” (the document admins/UID with the field super = true)."), 11.5f, secondary = true),
+                    label(AppLang.t("تغییر این کلیدها فقط برای «ادمین اصلی» است (سند admins/UID با فیلد super = true).", "Changing these switches is only for the “main admin” (the document admins/UID with the field super = true)."), 11.5f, secondary = true),
                     lp(6)
                 )
             }

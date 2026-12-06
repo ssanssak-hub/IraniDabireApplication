@@ -375,9 +375,11 @@ service cloud.firestore {
     match /appConfig/{docId} {
       allow read: if signedIn();
       allow create, update: if isSuperAdmin() && docId == 'features'
-                            && request.resource.data.keys().hasOnly(['aiEnabled', 'chatEnabled', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.keys().hasOnly(['aiEnabled', 'chatEnabled', 'translateAiEnabled', 'packsEnabled', 'updatedAt', 'updatedBy'])
                             && (!('aiEnabled' in request.resource.data) || request.resource.data.aiEnabled is bool)
                             && (!('chatEnabled' in request.resource.data) || request.resource.data.chatEnabled is bool)
+                            && (!('translateAiEnabled' in request.resource.data) || request.resource.data.translateAiEnabled is bool)
+                            && (!('packsEnabled' in request.resource.data) || request.resource.data.packsEnabled is bool)
                             && request.resource.data.updatedAt == request.time
                             && request.resource.data.updatedBy == request.auth.uid;
       // 🎨 پس‌زمینهٔ تالار برای همهٔ کاربران (شناسهٔ یکی از پس‌زمینه‌های آمادهٔ برنامه)

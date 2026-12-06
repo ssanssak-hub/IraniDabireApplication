@@ -9,16 +9,18 @@ import com.example.persianfontkeyboard.AppLang
 /** شناسهٔ موتورهای ترجمه. */
 object TEngineIds {
     const val DICT = "dict"
+    const val USERPACK = "userpack"
     const val MLKIT = "mlkit"
     const val MYMEMORY = "mymemory"
     const val LIBRE = "libre"
     const val AI_CUSTOM = "ai_custom"
     const val AI_APP = "ai_app"
 
-    val ALL = listOf(DICT, MLKIT, MYMEMORY, LIBRE, AI_CUSTOM, AI_APP)
+    val ALL = listOf(DICT, USERPACK, MLKIT, MYMEMORY, LIBRE, AI_CUSTOM, AI_APP)
 
     fun title(id: String): String = when (id) {
         DICT -> AppLang.t("دیکشنری‌های برنامه (آفلاین)", "App dictionaries (offline)")
+        USERPACK -> AppLang.t("بسته‌های ترجمهٔ من (آفلاین)", "My translation packs (offline)")
         MLKIT -> AppLang.t("ML Kit روی گوشی (آفلاین)", "ML Kit on the phone (offline)")
         MYMEMORY -> AppLang.t("MyMemory (آنلاین، رایگان)", "MyMemory (online, free)")
         LIBRE -> AppLang.t("سرور LibreTranslate (آنلاین)", "LibreTranslate server (online)")
@@ -27,7 +29,7 @@ object TEngineIds {
         else -> id
     }
 
-    fun isOffline(id: String): Boolean = id == DICT || id == MLKIT
+    fun isOffline(id: String): Boolean = id == DICT || id == USERPACK || id == MLKIT
     fun isAi(id: String): Boolean = id == AI_CUSTOM || id == AI_APP
 }
 
@@ -118,8 +120,12 @@ object TranslateSettings {
     fun setTapAction(c: Context, v: Int) = p(c).edit().putInt("tap", v).apply()
 
     fun order(c: Context): List<String> {
-        val saved = (p(c).getString("order", "") ?: "").split(",").filter { it in TEngineIds.ALL }
-        return saved + TEngineIds.ALL.filter { it !in saved }
+        val base = (p(c).getString("order", "") ?: "").split(",").filter { it in TEngineIds.ALL }.toMutableList()
+        for (m in TEngineIds.ALL.filter { it !in base }) {
+            // موتور تازه‌اضافه‌شدهٔ «بسته‌های من» درست بعد از دیکشنری‌های برنامه می‌نشیند
+            if (m == TEngineIds.USERPACK) base.add(base.indexOf(TEngineIds.DICT) + 1, m) else base.add(m)
+        }
+        return base
     }
 
     fun setOrder(c: Context, v: List<String>) = p(c).edit().putString("order", v.joinToString(",")).apply()
@@ -184,6 +190,18 @@ object TranslateSettings {
     fun aiExtra(c: Context): String = p(c).getString("ai_extra", "") ?: ""
     fun setAiExtra(c: Context, v: String) = p(c).edit().putString("ai_extra", v.trim()).apply()
 
+    // ───────── منبع‌های دانلود فایل زبان (GitHub / Hugging Face) ─────────
+    const val HF_DEFAULT = "https://huggingface.co"
+
+    /** نشانی پایهٔ Hugging Face؛ برای دورزدن فیلتر می‌توان یک آینه (mirror) گذاشت. */
+    fun hfEndpoint(c: Context): String =
+        (p(c).getString("hf_endpoint", "") ?: "").trim().trimEnd('/').takeIf { it.startsWith("https://") } ?: HF_DEFAULT
+    fun setHfEndpoint(c: Context, v: String) = p(c).edit().putString("hf_endpoint", v.trim()).apply()
+    fun hfToken(c: Context): String = secretGet(c, "hf_token")
+    fun setHfToken(c: Context, v: String) = secretSet(c, "hf_token", v.trim())
+    fun ghToken(c: Context): String = secretGet(c, "gh_token")
+    fun setGhToken(c: Context, v: String) = secretSet(c, "gh_token", v.trim())
+
     // ───────── کلیدهای محرمانه ─────────
     @Volatile
     private var securePrefs: SharedPreferences? = null
@@ -222,7 +240,7 @@ object TranslateSettings {
 
     /** بازگرداندن همهٔ تنظیمات به پیش‌فرض (کلیدها و تاریخچه دست‌نمی‌خورند). */
     fun resetAll(c: Context) {
-        val keep = mapOf("libre_url" to libreUrl(c), "ai_url" to aiUrl(c), "ai_model" to aiModel(c))
+        val keep = mapOf("libre_url" to libreUrl(c), "ai_url" to aiUrl(c), "ai_model" to aiModel(c), "hf_endpoint" to p(c).getString("hf_endpoint", "").orEmpty())
         p(c).edit().clear().apply()
         val e = p(c).edit()
         for ((k, v) in keep) if (v.isNotBlank()) e.putString(k, v)

@@ -6,6 +6,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -13,11 +14,16 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.R
+import com.example.persianfontkeyboard.dictionary.AppFeatures
 import com.example.persianfontkeyboard.dictionary.AuthRepository
 import com.example.persianfontkeyboard.dictionary.BaseDictActivity
 import com.example.persianfontkeyboard.dictionary.SttDialog
 import com.example.persianfontkeyboard.showStyled
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,6 +69,12 @@ class TranslateEngineActivity : BaseDictActivity() {
     override fun onDestroy() {
         pad?.cancelAll()
         super.onDestroy()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // برگشت از «بسته‌ها و فایل‌های زبان»: شمارنده‌ها تازه شوند
+        if (::settingsBox.isInitialized) rebuild()
     }
 
     // ───────────────────────── ابزارهای ساخت صفحه ─────────────────────────
@@ -146,6 +158,9 @@ class TranslateEngineActivity : BaseDictActivity() {
         }, lp(4))
         c.addView(button(AppLang.t("📄 ترجمهٔ فایل کامل (PDF و متن)", "📄 Translate a whole file (PDF and text)"), filled = false) {
             startActivity(Intent(this, TranslateFileActivity::class.java))
+        }, lp(4))
+        c.addView(button(AppLang.t("🧩 بسته‌ها و فایل‌های زبان من — گوشی / GitHub / Hugging Face (${TranslatePacks.count(this)})", "🧩 My packs and language files — phone / GitHub / Hugging Face (${TranslatePacks.count(this)})"), filled = false) {
+            startActivity(Intent(this, TranslatePacksActivity::class.java))
         }, lp(4))
         c.addView(button(AppLang.t("📖 واژه‌نامهٔ اصطلاحات (${TranslateGlossary.all(this).size})", "📖 Term glossary (${TranslateGlossary.all(this).size})"), filled = false) {
             showGlossary()
@@ -314,6 +329,7 @@ class TranslateEngineActivity : BaseDictActivity() {
 
     private fun engineDesc(id: String): String = when (id) {
         TEngineIds.DICT -> AppLang.t("واژه‌ها و عبارت‌های کوتاه فارسی ⇄ انگلیسی را از دیکشنری‌های خود برنامه (رسمی، شخصی و واردشده) پیدا می‌کند. کاملاً آفلاین.", "Finds short Persian ⇄ English words and phrases in the app's own dictionaries (official, personal and imported). Fully offline.")
+        TEngineIds.USERPACK -> AppLang.t("از فایل‌هایی که خودتان اضافه کرده‌اید یا از GitHub / Hugging Face گرفته‌اید (دیکشنری، حافظهٔ ترجمه TMX، PO، فایل‌های زبان پروژه‌های دیگر) ترجمه می‌دهد؛ کاملاً آفلاین، برای جمله یا واژهٔ دقیق.", "Translates from files you added yourself or fetched from GitHub / Hugging Face (dictionaries, TMX translation memory, PO, language files of other projects); fully offline, for exact sentences or words.")
         TEngineIds.MLKIT -> AppLang.t("ترجمهٔ عصبی کامل روی خود گوشی برای ۵۹ زبان؛ هر زبان یک‌بار (حدود ۳۰ مگابایت) دانلود می‌شود و بعد بدون اینترنت کار می‌کند.", "Full neural translation on the phone for 59 languages; each language is downloaded once (about 30 MB) and then works without internet.")
         TEngineIds.MYMEMORY -> AppLang.t("سرویس آنلاین رایگان و بدون کلید؛ برای متن‌های کوتاه و متوسط. سقف روزانه دارد.", "A free online service without a key; for short and medium texts. It has a daily limit.")
         TEngineIds.LIBRE -> AppLang.t("به سرور LibreTranslate خودتان (یا هر سرور هم‌پروتکل) وصل می‌شود؛ کنترل کامل و بدون سقف.", "Connects to your own LibreTranslate server (or any compatible one); full control with no limits.")
@@ -332,6 +348,51 @@ class TranslateEngineActivity : BaseDictActivity() {
         c.addView(sw(TEngineIds.title(id), TranslateSettings.enabled(this, id)) { TranslateSettings.setEnabled(this, id, it) })
         c.addView(note(engineDesc(id)), lp(2))
         when (id) {
+            TEngineIds.USERPACK -> {
+                val st = note("")
+                c.addView(st, lp(4))
+                lifecycleScope.launch {
+                    val n = withContext(Dispatchers.IO) { TranslatePacks.count(this@TranslateEngineActivity) }
+                    st.text = AppLang.t("بسته‌های نصب‌شده: $n", "Installed packs: $n")
+                }
+                c.addView(button(AppLang.t("🧩 مدیریت بسته‌ها و دانلود از GitHub / Hugging Face", "🧩 Manage packs and download from GitHub / Hugging Face"), filled = false) {
+                    startActivity(Intent(this, TranslatePacksActivity::class.java))
+                }, lp(6))
+            }
+            TEngineIds.AI_APP -> {
+                val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                c.addView(slot, lp(4))
+                lifecycleScope.launch {
+                    val state = try { AppFeatures.state(force = true) } catch (_: Throwable) { null }
+                    val on = state == null || (state.ai && state.translateAi)
+                    slot.addView(note(if (on) AppLang.t("وضعیت سراسری: روشن برای همه", "Global status: on for everyone") else AppLang.t("⛔ ادمین اصلی ترجمهٔ هوش مصنوعی برنامه را برای همه خاموش کرده است.", "⛔ The main admin turned off app AI translation for everyone.")))
+                    val sup = try { AppFeatures.isSuperAdmin() } catch (_: Throwable) { false }
+                    if (sup && state != null) {
+                        val turnOn = !state.translateAi
+                        slot.addView(button(
+                            if (turnOn) AppLang.t("🛡 روشن کردن ترجمهٔ هوش مصنوعی برنامه برای همه", "🛡 Turn app AI translation on for everyone")
+                            else AppLang.t("🛡 خاموش کردن ترجمهٔ هوش مصنوعی برنامه برای همه", "🛡 Turn app AI translation off for everyone"),
+                            filled = false
+                        ) {
+                            AlertDialog.Builder(this@TranslateEngineActivity)
+                                .setMessage(if (turnOn) AppLang.t("ترجمهٔ هوش مصنوعی برنامه دوباره برای همه روشن شود؟", "Turn app AI translation back on for everyone?") else AppLang.t("ترجمهٔ هوش مصنوعی برنامه برای همهٔ کاربران خاموش شود؟ (موتورهای دیگر کار می‌کنند.)", "Turn app AI translation off for all users? (Other engines keep working.)"))
+                                .setPositiveButton(AppLang.t("تأیید", "Confirm")) { _, _ ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            AppFeatures.set(ai = null, chat = null, translateAi = turnOn)
+                                            toast(AppLang.t("انجام شد.", "Done."))
+                                        } catch (e: Throwable) {
+                                            toast(e.message ?: AppLang.t("انجام نشد.", "It wasn't done."))
+                                        }
+                                        rebuild()
+                                    }
+                                }
+                                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                                .showStyled()
+                        }, lp(4))
+                    }
+                }
+            }
             TEngineIds.MLKIT -> {
                 val status = note(AppLang.t("در حال بررسی بسته‌ها…", "Checking packs…"))
                 c.addView(status, lp(4))
@@ -341,6 +402,7 @@ class TranslateEngineActivity : BaseDictActivity() {
                     else AppLang.t("بسته‌های نصب‌شده: ", "Installed packs: ") + inst.sorted().joinToString(", ")
                 }
                 c.addView(button(AppLang.t("📦 مدیریت بسته‌های زبان (دانلود / حذف)", "📦 Manage language packs (download / delete)"), filled = false) { managePacks() }, lp(6))
+                c.addView(button(AppLang.t("🩺 عیب‌یابی دانلود (چرا دانلود نمی‌شود؟)", "🩺 Download diagnostics (why doesn't it download?)"), filled = false) { runDiagnostics() }, lp(4))
                 c.addView(sw(AppLang.t("اگر بسته نصب نبود، خودکار دانلود شود", "Download a missing pack automatically"), TranslateSettings.autoDownload(this)) { TranslateSettings.setAutoDownload(this, it) }, lp(4))
                 c.addView(sw(AppLang.t("دانلود فقط با Wi-Fi", "Download only on Wi-Fi"), TranslateSettings.wifiOnly(this)) { TranslateSettings.setWifiOnly(this, it) }, lp(2))
             }
@@ -441,34 +503,163 @@ class TranslateEngineActivity : BaseDictActivity() {
         // ترجمه بین دو زبان غیرانگلیسی از انگلیسی عبور می‌کند
         if (get.isNotEmpty() && "en" !in inst && "en" !in get) get.add(0, "en")
         if (get.isEmpty() && del.isEmpty()) return
-        val msg = label("", 13f).apply { setPadding(dp(18), dp(14), dp(18), dp(6)) }
+        if (get.isEmpty()) {
+            runPackJob(get, del, TranslateSettings.wifiOnly(this), emptyList())
+            return
+        }
+        lifecycleScope.launch {
+            val wifi = TranslateSettings.wifiOnly(this@TranslateEngineActivity)
+            val pf = MlKitEngine.preflight(this@TranslateEngineActivity, wifi)
+            if (pf.blockers.isNotEmpty()) {
+                AlertDialog.Builder(this@TranslateEngineActivity)
+                    .setTitle(AppLang.t("دانلود شروع نشد", "The download didn't start"))
+                    .setMessage(pf.blockers.joinToString("\n"))
+                    .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                    .showStyled()
+                return@launch
+            }
+            if (pf.wifiBlocked) {
+                AlertDialog.Builder(this@TranslateEngineActivity)
+                    .setTitle(AppLang.t("گوشی روی داده موبایل است", "The phone is on mobile data"))
+                    .setMessage(
+                        AppLang.t(
+                            "گزینهٔ «دانلود فقط با Wi-Fi» روشن است، پس ML Kit بدون هیچ پیامی منتظر Wi-Fi می‌ماند و نوار پیشرفتی دیده نمی‌شود (دلیل رایج دانلود نشدن). بستهٔ هر زبان حدود ۳۰ مگابایت است.\n\nهمین‌بار با داده موبایل دانلود شود؟",
+                            "“Download only on Wi-Fi” is on, so ML Kit silently waits for Wi-Fi and no progress shows (a common reason downloads never start). Each language pack is about 30 MB.\n\nDownload over mobile data this once?"
+                        )
+                    )
+                    .setPositiveButton(AppLang.t("با داده موبایل", "Use mobile data")) { _, _ -> runPackJob(get, del, false, pf.warnings) }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                    .showStyled()
+                return@launch
+            }
+            runPackJob(get, del, wifi, pf.warnings)
+        }
+    }
+
+    /** مجموع حجم پوشه‌های ML Kit در حافظهٔ برنامه (برآورد تقریبی پیشرفت؛ ML Kit خودش درصد نمی‌دهد). */
+    private fun mlkitBytes(): Long {
+        fun size(f: File): Long = if (f.isFile) f.length() else (f.listFiles()?.sumOf { size(it) } ?: 0L)
+        var total = 0L
+        val roots = listOfNotNull(noBackupFilesDir, filesDir, cacheDir, getExternalFilesDir(null))
+        for (r in roots) r.listFiles()?.forEach { if (it.name.contains("mlkit", ignoreCase = true)) total += size(it) }
+        return total
+    }
+
+    private fun runPackJob(get: List<String>, del: List<String>, wifiOnly: Boolean, warnings: List<String>) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(6))
+        }
+        val status = label("", 13f)
+        val overall = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = get.size.coerceAtLeast(1) * 100
+            progress = 0
+        }
+        val current = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
+        val info = note("")
+        if (warnings.isNotEmpty()) box.addView(note("⚠ " + warnings.joinToString("\n⚠ ")))
+        box.addView(status, lp(6))
+        if (get.isNotEmpty()) {
+            box.addView(note(AppLang.t("کل بسته‌ها", "All packs")), lp(8))
+            box.addView(overall)
+            box.addView(note(AppLang.t("بستهٔ فعلی (ML Kit درصد دقیق نمی‌دهد)", "Current pack (ML Kit gives no exact percentage)")), lp(8))
+            box.addView(current)
+        }
+        box.addView(info, lp(6))
         val dlg = AlertDialog.Builder(this)
             .setTitle(AppLang.t("بسته‌های زبان", "Language packs"))
-            .setView(msg)
+            .setView(ScrollView(this).apply { addView(box) })
             .setCancelable(false)
             .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ -> packJob?.cancel() }
             .create()
         dlg.showStyled()
-        val wifi = TranslateSettings.wifiOnly(this)
         packJob = lifecycleScope.launch {
+            val failures = ArrayList<String>()
             var ok = 0
-            var fail = 0
+            var canceled = false
+            val ticker = launch {
+                val t0 = System.currentTimeMillis()
+                val base = withContext(Dispatchers.IO) { mlkitBytes() }
+                var grown = 0L
+                var sec = 0
+                while (true) {
+                    delay(1000)
+                    sec++
+                    if (sec % 2 == 0) grown = (withContext(Dispatchers.IO) { mlkitBytes() } - base).coerceAtLeast(0)
+                    info.text = "⏱ " + ((System.currentTimeMillis() - t0) / 1000) + "s" +
+                        (if (grown > 0) "  ·  " + AppLang.t("حدود ", "about ") + String.format("%.1f", grown / 1048576.0) + " MB" else "")
+                }
+            }
             try {
                 for ((n, code) in get.withIndex()) {
-                    msg.text = AppLang.t("در حال دانلود ", "Downloading ") + TranslateLangs.nameOf(code) + " (${n + 1}/${get.size})…" +
-                        (if (wifi) "\n" + AppLang.t("(فقط با Wi-Fi)", "(Wi-Fi only)") else "")
-                    val done = withTimeoutOrNull(15 * 60_000L) { MlKitEngine.download(code, wifi) } ?: false
-                    if (done) ok++ else fail++
+                    val nm = TranslateLangs.nameOf(code)
+                    var err: String? = null
+                    for (attempt in 1..2) {
+                        status.text = AppLang.t("در حال دانلود ", "Downloading ") + nm + " (${n + 1}/${get.size})" +
+                            (if (attempt > 1) "  —  " + AppLang.t("تلاش دوم", "retry") else "") +
+                            (if (wifiOnly) "\n" + AppLang.t("(فقط Wi-Fi)", "(Wi-Fi only)") else "")
+                        err = MlKitEngine.downloadDetailed(code, wifiOnly, 6 * 60_000L)
+                        if (err == null) break
+                    }
+                    if (err == null) {
+                        ok++
+                        overall.progress = (n + 1) * 100
+                    } else {
+                        failures.add("$nm: $err")
+                    }
                 }
                 for (code in del) {
-                    msg.text = AppLang.t("در حال حذف ", "Deleting ") + TranslateLangs.nameOf(code) + "…"
+                    status.text = AppLang.t("در حال حذف ", "Deleting ") + TranslateLangs.nameOf(code) + "…"
                     MlKitEngine.delete(code)
                 }
+            } catch (ce: CancellationException) {
+                canceled = true
+                throw ce
             } finally {
+                ticker.cancel()
+                if (!isFinishing && !isDestroyed) {
                 dlg.dismiss()
-                toast(AppLang.t("دانلود موفق: $ok، ناموفق: $fail، حذف‌شده: ${del.size}", "Downloaded: $ok, failed: $fail, deleted: ${del.size}"))
                 rebuild()
+                val summary = AppLang.t("دانلود موفق: $ok، ناموفق: ${failures.size}، حذف‌شده: ${del.size}", "Downloaded: $ok, failed: ${failures.size}, deleted: ${del.size}") +
+                    (if (canceled) "\n" + AppLang.t("(لغو شد)", "(canceled)") else "")
+                if (failures.isEmpty()) {
+                    toast(summary)
+                } else {
+                    AlertDialog.Builder(this@TranslateEngineActivity)
+                        .setTitle(AppLang.t("برخی دانلودها ناموفق بود", "Some downloads failed"))
+                        .setMessage(summary + "\n\n" + failures.joinToString("\n\n") + "\n\n" + AppLang.t("راه جایگزین: «🧩 بسته‌ها و فایل‌های زبان من» (فایل از گوشی / GitHub / Hugging Face).", "Alternative: “🧩 My packs and language files” (phone file / GitHub / Hugging Face)."))
+                        .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                        .showStyled()
+                }
+                }
             }
+        }
+    }
+
+    private fun runDiagnostics() {
+        toast(AppLang.t("در حال بررسی…", "Checking…"))
+        lifecycleScope.launch {
+            val wifi = TranslateSettings.wifiOnly(this@TranslateEngineActivity)
+            val pf = MlKitEngine.preflight(this@TranslateEngineActivity, wifi)
+            val inst = MlKitEngine.installed()
+            val sb = StringBuilder()
+            for (b in pf.blockers) sb.append("✖ ").append(b).append("\n\n")
+            if (pf.wifiBlocked) {
+                sb.append("⚠ ").append(AppLang.t(
+                    "«دانلود فقط با Wi-Fi» روشن است ولی گوشی روی داده موبایل است؛ در این حالت ML Kit بی‌صدا منتظر می‌ماند و هیچ پیشرفتی دیده نمی‌شود. به Wi-Fi وصل شوید یا آن گزینه را خاموش کنید.",
+                    "“Download only on Wi-Fi” is on but the phone is on mobile data; ML Kit then waits silently and shows no progress. Connect to Wi-Fi or turn that option off."
+                )).append("\n\n")
+            }
+            for (w in pf.warnings) sb.append("⚠ ").append(w).append("\n\n")
+            if (pf.blockers.isEmpty() && !pf.wifiBlocked && pf.warnings.isEmpty()) {
+                sb.append("✔ ").append(AppLang.t("اینترنت، فضای خالی و سرور گوگل مشکلی ندارند.", "Internet, free space and Google's server look fine.")).append("\n\n")
+            }
+            sb.append(AppLang.t("بسته‌های نصب‌شده: ", "Installed packs: ")).append(if (inst.isEmpty()) "—" else inst.sorted().joinToString(", "))
+            AlertDialog.Builder(this@TranslateEngineActivity)
+                .setTitle(AppLang.t("عیب‌یابی دانلود", "Download diagnostics"))
+                .setMessage(sb.toString())
+                .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                .showStyled()
         }
     }
 
@@ -627,12 +818,18 @@ class TranslateEngineActivity : BaseDictActivity() {
                         "• ترتیب پیش‌فرض: دیکشنری‌های برنامه ‹ ML Kit آفلاین ‹ MyMemory ‹ سرور شما ‹ هوش مصنوعی. اولین موتور موفق جواب می‌دهد.\n" +
                         "• متن به خط باستانی خودکار با دیکشنری‌های دبیره‌ها ترجمه می‌شود.\n" +
                         "• «مقایسهٔ موتورها» همهٔ موتورهای روشن را هم‌زمان اجرا می‌کند و می‌توانید بهترین ترجمه را برای همیشه ذخیره کنید.\n" +
-                        "• «اصلاح ترجمه» ترجمهٔ شما را برای همان متن ذخیره می‌کند و دفعهٔ بعد اولویت دارد.",
+                        "• «اصلاح ترجمه» ترجمهٔ شما را برای همان متن ذخیره می‌کند و دفعهٔ بعد اولویت دارد.\n" +
+                        "• «بسته‌ها و فایل‌های زبان من» فایل دیکشنری/زبان را از گوشی یا GitHub و Hugging Face می‌گیرد و آفلاین ترجمه می‌دهد.\n" +
+                        "• اگر دانلود ML Kit پیش نمی‌رود، «🩺 عیب‌یابی دانلود» دلیلش را نشان می‌دهد (معمولاً «فقط Wi-Fi» یا دسترسی نداشتن به سرور گوگل).\n" +
+                        "• ادمین اصلی می‌تواند ترجمهٔ هوش مصنوعی برنامه و افزودن بسته را برای همه خاموش کند.",
                     "• The 🌐 icon in the forum, comments, saved messages, add-word, the main editor and more translates the selected text (or all of it); long-press the icon to open the full translator.\n" +
                         "• Default order: app dictionaries ‹ offline ML Kit ‹ MyMemory ‹ your server ‹ AI. The first engine that succeeds answers.\n" +
                         "• Text in an ancient script is translated automatically with the script dictionaries.\n" +
                         "• “Compare engines” runs all enabled engines at once and lets you keep the best translation permanently.\n" +
-                        "• “Correct” saves your translation for that exact text and it takes priority next time."
+                        "• “Correct” saves your translation for that exact text and it takes priority next time.\n" +
+                        "• “My packs and language files” takes dictionary/language files from the phone or GitHub and Hugging Face and translates offline.\n" +
+                        "• If an ML Kit download doesn't progress, “🩺 Download diagnostics” shows why (usually “Wi-Fi only” or Google's server being unreachable).\n" +
+                        "• The main admin can turn app AI translation and pack adding off for everyone."
                 )
             )
             .setPositiveButton(AppLang.t("باشه", "OK"), null)
