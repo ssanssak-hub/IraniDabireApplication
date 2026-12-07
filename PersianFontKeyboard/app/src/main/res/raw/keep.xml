@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- فقط وقتی shrinkRelease=true باشد اثر دارد؛ منابعی که با نام (getIdentifier) خوانده می‌شوند حذف نشوند:
+     آیکون‌های «آیکون اپلیکیشن» (mipmap)، شناسهٔ دکمه‌های میانبر (id) و فایل‌های raw -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@mipmap/*,@raw/*,@id/*"
+    tools:shrinkMode="safe" />
