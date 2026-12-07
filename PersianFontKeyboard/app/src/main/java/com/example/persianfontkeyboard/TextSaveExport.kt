@@ -3,7 +3,19 @@ package com.example.persianfontkeyboard
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.TextView
+import com.arthenica.ffmpegkit.FFmpegKit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import android.text.Spanned
 import android.text.StaticLayout
 import android.widget.ProgressBar
 import android.widget.Toast
@@ -22,7 +34,8 @@ import kotlin.math.max
  * قالب‌هایی که ویرایشگر اصلی از قبل دارد دوباره اینجا نیامده‌اند (PNG ← دکمهٔ «ذخیره عکس»؛ استیکر ثابت WebP ← منوی
  * «ساخت استیکر»؛ PDF / DOCX / QR). پس:
  *  ▪ ثابت: JPEG، WebP، PNG شفاف، PSD لایه‌دار (فتوشاپ)، AI لایه‌دار (ایلستریتور)
- *  ▪ متحرک (با افکت متحرک متن): MP4، GIF، استیکر متحرک (WebP ۵۱۲ شفاف)، WebP متحرک
+ *  ▪ متحرک (با افکت متحرک متن): MP4، GIF، استیکر متحرک (WebP ۵۱۲ شفاف)، WebP متحرک، APNG متحرک (شفاف)،
+ *    MP4 با موسیقی پس‌زمینه، «فقط صدا» و (برای متنِ دارای صدا) پرسشِ چهارگزینه‌ایِ صدا برای GIF/WebP/APNG
  */
 class TextSaveExport(
     private val activity: AppCompatActivity,
@@ -34,7 +47,9 @@ class TextSaveExport(
     /** (فایل، نوع MIME، آیا چاپ/اشتراک عکس‌وار نشان داده شود) */
     private val share: (File, String, Boolean) -> Unit,
     /** متن زندهٔ ویرایشگر همراه بلوک‌های قلم/سبک/طراحی (برای خروجیِ دقیقاً مثل طراحی آزاد). */
-    private val richSource: (() -> CharSequence)? = null
+    private val richSource: (() -> CharSequence)? = null,
+    /** اشتراک چند فایل با هم (فیلم/تصویر متحرک + فایل صدای جدا)؛ null = فقط فایل اصلی. */
+    private val shareMany: ((List<File>) -> Unit)? = null
 ) {
     private fun rich(): Boolean = richSource?.invoke()?.let { RichTextExport.hasRich(it) } == true
 
@@ -57,19 +72,56 @@ class TextSaveExport(
         return true
     }
 
-    private fun begin(msg: String): Boolean {
+    @Volatile private var cancelled = false
+    @Volatile private var progressProbe: (() -> Int)? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private var poll: Runnable? = null
+
+    private fun dp(v: Int) = (v * activity.resources.displayMetrics.density + 0.5f).toInt()
+
+    /** [cancelable]: دکمهٔ «لغو» و شمارندهٔ فریم‌های ساخته‌شده (برای خروجی‌های متحرک). */
+    private fun begin(msg: String, cancelable: Boolean = false): Boolean {
         if (working) return false
         working = true
-        busyDialog = AlertDialog.Builder(activity)
-            .setMessage(msg)
-            .setView(ProgressBar(activity).apply { isIndeterminate = true })
-            .setCancelable(false)
-            .showStyled()
+        cancelled = false
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        box.addView(ProgressBar(activity).apply { isIndeterminate = true })
+        val info = TextView(activity).apply { textSize = 12f; gravity = Gravity.CENTER }
+        if (cancelable) box.addView(info)
+        val b = AlertDialog.Builder(activity).setMessage(msg).setView(box).setCancelable(false)
+        if (cancelable) {
+            b.setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ ->
+                cancelled = true
+                try { FFmpegKit.cancel() } catch (_: Throwable) { }
+            }
+        }
+        busyDialog = b.showStyled()
+        if (cancelable) {
+            val r = object : Runnable {
+                override fun run() {
+                    val n = progressProbe?.invoke() ?: 0
+                    if (n > 0) info.text = AppLang.t("فریم‌های ساخته‌شده: $n", "Frames created: $n")
+                    ui.postDelayed(this, 250L)
+                }
+            }
+            poll = r
+            ui.postDelayed(r, 250L)
+        }
         return true
+    }
+
+    private fun checkCancel() {
+        if (cancelled) throw java.util.concurrent.CancellationException()
     }
 
     private fun end() {
         working = false
+        poll?.let { ui.removeCallbacks(it) }
+        poll = null
+        progressProbe = null
         try { busyDialog?.dismiss() } catch (_: Exception) { }
         busyDialog = null
     }
@@ -82,8 +134,13 @@ class TextSaveExport(
     }
 
     private fun failed(e: Throwable) {
+        val wasCancelled = cancelled || e is java.util.concurrent.CancellationException
         end()
         if (activity.isFinishing || activity.isDestroyed) return
+        if (wasCancelled) {
+            toast(AppLang.t("ساخت فایل لغو شد", "File creation was cancelled"))
+            return
+        }
         val msg = if (e is OutOfMemoryError) {
             AppLang.t("حافظه کافی نیست؛ متن کوتاه‌تر یا ساده‌تر را امتحان کنید", "Not enough memory; try shorter or simpler text")
         } else {
@@ -206,29 +263,93 @@ class TextSaveExport(
     }
 
     private fun chooseAnimFormat(fx: SubtitleEffect?) {
-        val baseItems = arrayOf(
-            AppLang.t("فیلم MP4", "MP4 video"),
-            AppLang.t("گیف GIF", "GIF"),
-            AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"),
-            AppLang.t("WebP متحرک", "Animated WebP")
-        )
+        // هر ردیف: عنوان + کاری که انجام می‌دهد (همان فهرستِ «ذخیره متحرک» طراحی آزاد)
+        val rows = ArrayList<Pair<String, () -> Unit>>()
+        fun row(title: String, action: () -> Unit) { rows.add(title to action) }
+        row(AppLang.t("فیلم MP4", "MP4 video")) {
+            TextExportDialogs.chooseBackground(activity, "anim_bg_mp4") { runAnim(fx, FreeDesignExporter.AnimFormat.MP4, it) }
+        }
+        row(AppLang.t("گیف GIF", "GIF")) {
+            TextExportDialogs.chooseBackground(activity, "anim_bg_gif") { askSoundThenRun(fx, FreeDesignExporter.AnimFormat.GIF, it) }
+        }
+        row(AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)")) {
+            runAnim(fx, FreeDesignExporter.AnimFormat.STICKER, null)
+        }
+        row(AppLang.t("WebP متحرک", "Animated WebP")) {
+            TextExportDialogs.chooseBackground(activity, "anim_bg_webp", { askSoundThenRun(fx, FreeDesignExporter.AnimFormat.WEBP, null) }) {
+                askSoundThenRun(fx, FreeDesignExporter.AnimFormat.WEBP, it)
+            }
+        }
+        row(AppLang.t("APNG متحرک (شفاف، بدون افت کیفیت)", "Animated APNG (transparent, lossless)")) {
+            askSoundThenRun(fx, FreeDesignExporter.AnimFormat.APNG, null)
+        }
         // «فقط صدا» وقتی متن بلوک قلم/طراحی دارد
-        val items = if (rich()) baseItems + AppLang.t("فقط صدای قلم‌ها (M4A)", "Pen sounds only (M4A)") else baseItems
-        AlertDialog.Builder(activity)
-            .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> TextExportDialogs.chooseBackground(activity, "anim_bg_mp4") { runAnim(fx, FreeDesignExporter.AnimFormat.MP4, it) }
-                    1 -> TextExportDialogs.chooseBackground(activity, "anim_bg_gif") { runAnim(fx, FreeDesignExporter.AnimFormat.GIF, it) }
-                    2 -> runAnim(fx, FreeDesignExporter.AnimFormat.STICKER, null)
-                    4 -> runSoundOnly()
-                    else -> TextExportDialogs.chooseBackground(activity, "anim_bg_webp", { runAnim(fx, FreeDesignExporter.AnimFormat.WEBP, null) }) {
-                        runAnim(fx, FreeDesignExporter.AnimFormat.WEBP, it)
-                    }
+        if (rich()) {
+            row(AppLang.t("فقط صدای قلم‌ها (M4A)", "Pen sounds only (M4A)")) { runSoundOnly() }
+        }
+        row(AppLang.t("🎵 فیلم MP4 با موسیقی پس‌زمینه…", "🎵 MP4 video with background music…")) {
+            PenSoundExportUi.showMusicDialog(activity) { music ->
+                TextExportDialogs.chooseBackground(activity, "anim_bg_mp4") { runAnim(fx, FreeDesignExporter.AnimFormat.MP4, it, music = music) }
+            }
+        }
+        row(AppLang.t("🗣 خوانش کل متن + فیلم MP4…", "🗣 Narrate the whole text + MP4…")) {
+            TextNarrationDialog.show(activity, text(), null) { n ->
+                if (n != null) {
+                    TextExportDialogs.chooseBackground(activity, "anim_bg_mp4") { runAnim(fx, FreeDesignExporter.AnimFormat.MP4, it, narration = n) }
                 }
             }
+        }
+        row(AppLang.t("🗂 ذخیرهٔ فریم‌ها (ZIP از PNG)", "🗂 Save frames (ZIP of PNGs)")) {
+            TextExportDialogs.chooseBackground(activity, "anim_bg_frames", { runFramesZip(fx, null) }) { runFramesZip(fx, it) }
+        }
+        row(AppLang.t("🔊 تنظیمات صدای قلم‌ها (دوباره بپرس…)", "🔊 Pen sound settings (ask again…)")) {
+            PenSoundDialog.showSettings(activity)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
+            .setItems(rows.map { it.first }.toTypedArray()) { _, which -> rows[which].second() }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
+    }
+
+    /**
+     * GIF/WebP/APNG صدا ندارند. اگر متن صدا دارد (صدای قلم یا خوانش)، مثل طراحی آزاد چهار راه پیشنهاد می‌شود:
+     * MP4 صدادار، همان فرمت بی‌صدا، همان فرمت + فایل صدای جدا، یا MP4 بی‌صدا + فایل صدای جدا.
+     * انتخاب را می‌شود یادآوری کرد (همان تنظیمِ طراحی آزاد؛ «دوباره بپرس» در تنظیمات صدای قلم‌ها).
+     */
+    private fun askSoundThenRun(fx: SubtitleEffect?, kind: FreeDesignExporter.AnimFormat, bg: ExportBg?) {
+        val snap = if (fx == null) richSnapshot() else null
+        val ev = if (snap == null) emptyList() else PenSoundMixer.eventsForRichText(activity, snap, 3000L)
+        if (!AnimSoundPlan.needsAsk(false, PenSoundMixer.hasAnySound(activity, ev))) {
+            runAnim(fx, kind, bg)
+            return
+        }
+        // خروجی‌های MP4 پس‌زمینهٔ شفاف ندارند؛ اگر پس‌زمینه «شفاف» انتخاب شده بود برای MP4 یک پس‌زمینه می‌پرسیم
+        fun runMp4(silent: Boolean, alsoSoundFile: Boolean) {
+            if (bg != null) {
+                runAnim(fx, FreeDesignExporter.AnimFormat.MP4, bg, silent = silent, alsoSoundFile = alsoSoundFile)
+            } else {
+                TextExportDialogs.chooseBackground(activity, "anim_bg_mp4") {
+                    runAnim(fx, FreeDesignExporter.AnimFormat.MP4, it, silent = silent, alsoSoundFile = alsoSoundFile)
+                }
+            }
+        }
+        fun run(choice: Int) {
+            val plan = AnimSoundPlan.plan(choice)
+            if (plan.toMp4) runMp4(plan.silent, plan.alsoSoundFile)
+            else runAnim(fx, kind, bg, alsoSoundFile = plan.alsoSoundFile)
+        }
+        val saved = PenSoundStore.animSoundChoice(activity)
+        if (AnimSoundPlan.isRemembered(saved)) { run(saved); return }
+        val name = when (kind) {
+            FreeDesignExporter.AnimFormat.GIF -> "GIF"
+            FreeDesignExporter.AnimFormat.APNG -> "APNG"
+            else -> "WebP"
+        }
+        PenSoundExportUi.askAnimSound(activity, name) { choice, remember ->
+            if (remember) PenSoundStore.setAnimSoundChoice(activity, choice)
+            run(choice)
+        }
     }
 
     /** فقط ترک صدای قلم‌های متن (M4A)؛ برای وقتی که خروجی ویدیو نمی‌خواهید یا GIF/WebP می‌گیرید. */
@@ -255,45 +376,249 @@ class TextSaveExport(
         }
     }
 
-    private fun runAnim(fx: SubtitleEffect?, kind: FreeDesignExporter.AnimFormat, bg: ExportBg?) {
-        if (!begin(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"))) return
+    /** پایان (میلی‌ثانیه) آخرین «خوانش متن» بلوک‌های قلم؛ ۰ اگر خوانشی نباشد. */
+    private fun narrationEndMs(source: CharSequence?): Long {
+        if (source !is Spanned) return 0L
+        var end = 0L
+        for (s in source.getSpans(0, source.length, BrushTextBlockSpan::class.java)) {
+            val n = s.obj.narration ?: continue
+            end = maxOf(end, n.endMs)
+        }
+        return end.coerceAtMost(MAX_SOUND_MS)
+    }
+
+    // ───────────── پنجرهٔ تنظیمات خروجی متحرک: پیش‌نمایش، فریم‌ریت و تخمین حجم/زمان ─────────────
+
+    private fun estimateDurationMs(fx: SubtitleEffect?, snap: CharSequence?): Long {
+        var d = 0L
+        if (fx != null) d = TextFxMotion.exportDurationMs(fx)
+        else if (snap is Spanned) {
+            for (s in snap.getSpans(0, snap.length, BrushTextBlockSpan::class.java)) d = maxOf(d, s.exportDurationMs())
+            for (s in snap.getSpans(0, snap.length, DesignBlockSpan::class.java)) d = maxOf(d, s.exportDurationMs())
+        }
+        return d.coerceAtLeast(1200L)
+    }
+
+    /** تخمینِ تقریبی: (تعداد فریم، ثانیه، مگابایت). */
+    private fun estimate(kind: String, durationMs: Long, fps: Int): Triple<Int, Float, Float> {
+        val sticker = kind == "STICKER"
+        val frames = (durationMs / 1000f * fps).toInt().coerceIn(8, if (sticker) 48 else 96)
+        val perFrameKb = when (kind) {
+            "APNG", "ZIP" -> 90f
+            "GIF" -> 18f
+            "WEBP" -> 14f
+            "STICKER" -> 10f
+            else -> 12f
+        }
+        return Triple(frames, frames / fps.toFloat(), frames * perFrameKb / 1024f)
+    }
+
+    /**
+     * پیش از ساخت: پیش‌نمایش، انتخاب فریم‌ریت (سبک ۸ / معمولی ۱۲ / روان ۲۴) و تخمین حجم و زمان.
+     * [kind] یکی از MP4، GIF، WEBP، APNG، STICKER، ZIP.
+     */
+    private fun showAnimOptions(fx: SubtitleEffect?, kind: String, bg: ExportBg?, onGo: (fps: Int) -> Unit) {
+        if (working) return
+        val prefs = activity.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
+        var fps = prefs.getInt("anim_fps", FPS).let { if (it == 8 || it == 12 || it == 24) it else FPS }
+        val snap = if (fx == null) richSnapshot() else null
+        val dur = estimateDurationMs(fx, snap)
+        val t = text(); val tf = typeface(); val px = sizePx(); val c = color()
+
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val preview = ImageView(activity).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(0x22888888)
+        }
+        box.addView(preview, LinearLayout.LayoutParams(-1, dp(150)))
+        val info = TextView(activity).apply { textSize = 12f; setPadding(0, dp(8), 0, dp(4)) }
+        fun refreshInfo() {
+            val (n, sec, mb) = estimate(kind, dur, fps)
+            val warn = if (mb > 20f) AppLang.t("\nحجم زیاد است؛ فریم‌ریت «سبک» را امتحان کنید.", "\nThis is large; try the “Light” frame rate.") else ""
+            info.text = AppLang.t(
+                "≈ $n فریم · ≈ ${"%.1f".format(sec)} ثانیه · ≈ ${"%.1f".format(mb)} مگابایت (تخمینی)$warn",
+                "≈ $n frames · ≈ ${"%.1f".format(sec)} s · ≈ ${"%.1f".format(mb)} MB (estimate)$warn"
+            )
+        }
+        val group = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
+        val opts = listOf(
+            8 to AppLang.t("سبک (۸)", "Light (8)"),
+            12 to AppLang.t("معمولی (۱۲)", "Normal (12)"),
+            24 to AppLang.t("روان (۲۴)", "Smooth (24)")
+        )
+        for ((v, label) in opts) {
+            group.addView(RadioButton(activity).apply { id = 1000 + v; text = label; textSize = 12f })
+        }
+        group.check(1000 + fps)
+        group.setOnCheckedChangeListener { _, id -> fps = id - 1000; refreshInfo() }
+        box.addView(info)
+        box.addView(TextView(activity).apply { textSize = 12f; text = AppLang.t("نرم‌بودن حرکت (فریم در ثانیه):", "Motion smoothness (frames per second):") })
+        box.addView(group)
+        refreshInfo()
+
+        val dlg = AlertDialog.Builder(activity)
+            .setTitle(AppLang.t("تنظیمات خروجی متحرک", "Animated output options"))
+            .setView(box)
+            .setPositiveButton(AppLang.t("ساخت", "Create")) { _, _ ->
+                prefs.edit().putInt("anim_fps", fps).apply()
+                onGo(fps)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+        // پیش‌نمایشِ ثابت (همان رندر «ذخیره ثابت») روی نخ پس‌زمینه
+        thread {
+            var layers: ExportUtils.TextLayers? = null
+            try {
+                val l = if (snap != null) RichTextExport.renderLayers(activity, snap, tf, px, c, bg)
+                else ExportUtils.renderTextLayers(activity, t, tf, px, c, bg)
+                layers = l
+                val k = minOf(1f, 480f / max(l.merged.width, l.merged.height))
+                val small = if (k >= 1f) l.merged.copy(Bitmap.Config.ARGB_8888, false)
+                else Bitmap.createScaledBitmap(l.merged, (l.merged.width * k).toInt().coerceAtLeast(1), (l.merged.height * k).toInt().coerceAtLeast(1), true)
+                activity.runOnUiThread {
+                    if (small != null && dlg.isShowing) preview.setImageBitmap(small)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                layers?.recycle()
+            }
+        }
+    }
+
+    /**
+     * @param music موسیقی پس‌زمینهٔ فیلم MP4 (null = بدون موسیقی)
+     * @param silent MP4 بی‌صدا (بدون صدای قلم و موسیقی)
+     * @param alsoSoundFile کنار خروجی، فایل صدای جدا (M4A) هم ساخته شود
+     * @param narration خوانشِ کل متن (فقط MP4)؛ هم‌زمان با شروع فیلم پخش می‌شود
+     */
+    private fun runAnim(
+        fx: SubtitleEffect?,
+        kind: FreeDesignExporter.AnimFormat,
+        bg: ExportBg?,
+        music: PenMusic? = null,
+        silent: Boolean = false,
+        alsoSoundFile: Boolean = false,
+        narration: TextNarration? = null
+    ) {
+        showAnimOptions(fx, kind.name, bg) { fps ->
+            runAnimNow(fx, kind, bg, fps, music, silent, alsoSoundFile, narration)
+        }
+    }
+
+    /** فریم‌های متحرک را (با ریزهٔ افکت یا بلوک‌ها) در [frames] می‌ریزد. */
+    private fun renderAnimFrames(
+        frames: MutableList<Bitmap>, fx: SubtitleEffect?, snap: CharSequence?,
+        t: String, tf: Typeface, px: Float, c: Int, bg: ExportBg?, sticker: Boolean, fps: Int
+    ) {
+        if (fx == null) RichTextExport.renderFrames(activity, frames, snap ?: t, tf, px, c, bg, sticker, fps)
+        else renderFrames(frames, t, tf, px, c, fx, bg, sticker, fps)
+    }
+
+    private fun runAnimNow(
+        fx: SubtitleEffect?,
+        kind: FreeDesignExporter.AnimFormat,
+        bg: ExportBg?,
+        fps: Int,
+        music: PenMusic?,
+        silent: Boolean,
+        alsoSoundFile: Boolean,
+        narration: TextNarration?
+    ) {
+        if (!begin(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"), cancelable = true)) return
         val t = text()
         val tf = typeface()
         val px = sizePx()
         val c = color()
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
+        val apng = kind == FreeDesignExporter.AnimFormat.APNG
         val snap = if (fx == null) richSnapshot() else null
+        val extraEv = narration?.let {
+            listOf(PenSoundEvent(PenSoundStore.NARRATION_ID, it.offsetMs.coerceAtLeast(0L), it.durationMs, narration = it.file, volume = it.volume))
+        } ?: emptyList()
         thread {
             val frames = ArrayList<Bitmap>()
+            progressProbe = { frames.size }
             var use: List<Bitmap> = frames
             try {
-                if (fx == null) RichTextExport.renderFrames(activity, frames, snap ?: t, tf, px, c, bg, sticker, FPS)
-                else renderFrames(frames, t, tf, px, c, fx, bg, sticker)
+                renderAnimFrames(frames, fx, snap, t, tf, px, c, bg, sticker, fps)
+                checkCancel()
                 use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
+                // خوانشِ بلندتر از انیمیشن: آخرین فریم تکرار می‌شود تا فیلم صدادار خوانش را کامل داشته باشد
+                val withSound = kind == FreeDesignExporter.AnimFormat.MP4 && !silent
+                val narrEnd = maxOf(narrationEndMs(snap), (narration?.endMs ?: 0L).coerceAtMost(MAX_SOUND_MS))
+                if (withSound && narrEnd > use.size * 1000L / fps && use.isNotEmpty()) {
+                    val want = (narrEnd * fps / 1000L).toInt().coerceAtMost(fps * 30)
+                    if (want > use.size) {
+                        val padded = ArrayList<Bitmap>(want)
+                        padded.addAll(use)
+                        val last = use.last()
+                        while (padded.size < want) padded.add(last)
+                        use = padded
+                    }
+                }
                 val (ext, mime) = when (kind) {
                     FreeDesignExporter.AnimFormat.MP4 -> "mp4" to "video/mp4"
                     FreeDesignExporter.AnimFormat.GIF -> "gif" to "image/gif"
+                    FreeDesignExporter.AnimFormat.APNG -> "png" to "image/png"
                     else -> "webp" to "image/webp"
                 }
                 val file = newFile(if (sticker) "text_sticker_anim" else "text_anim", ext)
-                if (kind == FreeDesignExporter.AnimFormat.GIF) {
+                if (apng) {
+                    // APNG: شفاف و بدون افت کیفیت (مثل طراحی آزاد؛ بدون وابستگی به FFmpeg)
+                    FreeDesignExporter.saveAnimatedApng(use, fps, file)
+                } else if (kind == FreeDesignExporter.AnimFormat.GIF) {
                     try {
-                        FreeDesignExporter.saveAnimatedWithFfmpeg(activity, use, FPS, file, kind)
-                    } catch (_: Exception) {
-                        FreeDesignExporter.saveAnimatedGif(use, FPS, file)
+                        FreeDesignExporter.saveAnimatedWithFfmpeg(activity, use, fps, file, kind)
+                    } catch (e: Exception) {
+                        checkCancel()
+                        FreeDesignExporter.saveAnimatedGif(use, fps, file)
                     }
                 } else {
-                    FreeDesignExporter.saveAnimatedWithFfmpeg(activity, use, FPS, file, kind)
+                    FreeDesignExporter.saveAnimatedWithFfmpeg(activity, use, fps, file, kind)
                 }
-                // صدای قلم‌ها روی ویدیوی MP4 (فقط متنِ دارای بلوک قلم/طراحی)
-                if (kind == FreeDesignExporter.AnimFormat.MP4 && fx == null && snap != null) {
+                checkCancel()
+                // صدای قلم‌ها/خوانش (متنِ دارای بلوک قلم/طراحی) و موسیقی روی ویدیوی MP4
+                val videoMs = use.size * 1000L / fps
+                if (withSound) {
                     try {
-                        val totalMs = use.size * 1000L / FPS
-                        val ev = PenSoundMixer.eventsForRichText(activity, snap, totalMs)
-                        if (ev.isNotEmpty()) PenSoundMixer.muxIntoVideo(activity, file, ev, totalMs)
+                        val ev = (if (fx == null && snap != null) PenSoundMixer.eventsForRichText(activity, snap, videoMs) else emptyList()) + extraEv
+                        if (ev.isNotEmpty() || music != null) PenSoundMixer.muxIntoVideo(activity, file, ev, videoMs, music)
                     } catch (_: Throwable) {}
                 }
-                activity.runOnUiThread { done(file, mime, false) }
+                // فایل صدای جدا برای GIF/WebP/APNG یا MP4 بی‌صدا
+                var soundFile: File? = null
+                if (alsoSoundFile && (snap != null || extraEv.isNotEmpty())) {
+                    try {
+                        val soundMs = maxOf(videoMs, narrEnd)
+                        val ev = (if (snap != null) PenSoundMixer.eventsForRichText(activity, snap, soundMs) else emptyList()) + extraEv
+                        if (ev.isNotEmpty()) {
+                            val sf = newFile("text_anim_sound", "m4a")
+                            if (PenSoundMixer.exportAudioOnly(activity, ev, soundMs, sf)) soundFile = sf
+                        }
+                    } catch (_: Throwable) {}
+                }
+                checkCancel()
+                val extra = soundFile
+                activity.runOnUiThread {
+                    val many = shareMany
+                    if (extra != null && many != null) {
+                        // فایل اصلی و فایل صدای جدا با هم به اشتراک گذاشته می‌شوند
+                        end()
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            toast(AppLang.t("ذخیره شد:\n${file.absolutePath}\n${extra.absolutePath}", "Saved:\n${file.absolutePath}\n${extra.absolutePath}"), long = true)
+                            many(listOf(file, extra))
+                        }
+                    } else {
+                        done(file, mime, false)
+                        if (extra != null && !activity.isFinishing && !activity.isDestroyed) {
+                            toast(AppLang.t("فایل صدای جدا هم ذخیره شد: ${extra.name}", "The separate sound file was saved too: ${extra.name}"), long = true)
+                        }
+                    }
+                }
             } catch (e: Throwable) {
                 activity.runOnUiThread { failed(e) }
             } finally {
@@ -303,11 +628,49 @@ class TextSaveExport(
         }
     }
 
+    /** ذخیرهٔ فریم‌ها: یک ZIP از PNGهای شماره‌دار (برای ادیتور ویدیو یا بازی). */
+    private fun runFramesZip(fx: SubtitleEffect?, bg: ExportBg?) {
+        showAnimOptions(fx, "ZIP", bg) { fps ->
+            if (!begin(AppLang.t("در حال ساخت فریم‌ها…", "Creating the frames…"), cancelable = true)) return@showAnimOptions
+            val t = text(); val tf = typeface(); val px = sizePx(); val c = color()
+            val snap = if (fx == null) richSnapshot() else null
+            thread {
+                val frames = ArrayList<Bitmap>()
+                progressProbe = { frames.size }
+                try {
+                    renderAnimFrames(frames, fx, snap, t, tf, px, c, bg, false, fps)
+                    checkCancel()
+                    val file = newFile("text_frames", "zip")
+                    try {
+                        ZipOutputStream(BufferedOutputStream(FileOutputStream(file))).use { z ->
+                            z.putNextEntry(ZipEntry("info.txt"))
+                            z.write("fps=$fps\nframes=${frames.size}\n".toByteArray(Charsets.UTF_8))
+                            z.closeEntry()
+                            frames.forEachIndexed { i, b ->
+                                checkCancel()
+                                z.putNextEntry(ZipEntry("frame_%04d.png".format(i)))
+                                if (!b.compress(Bitmap.CompressFormat.PNG, 100, z)) throw IllegalStateException(AppLang.t("فشرده‌سازی تصویر ناموفق بود", "Compressing the image failed"))
+                                z.closeEntry()
+                            }
+                        }
+                    } catch (e: Throwable) {
+                        file.delete(); throw e
+                    }
+                    activity.runOnUiThread { done(file, "application/zip", false) }
+                } catch (e: Throwable) {
+                    activity.runOnUiThread { failed(e) }
+                } finally {
+                    frames.forEach { if (!it.isRecycled) it.recycle() }
+                }
+            }
+        }
+    }
+
     /**
      * فریم‌های ورود افکت را در [out] می‌ریزد. متن با همان چیدمان «ذخیره عکس» (پس‌زمینه‌دار) یا چسبیده به متن (شفاف)
      * کشیده می‌شود؛ عرض خروجی حداکثر ۷۲۰ پیکسل (استیکر ۱۰۲۴) و ابعاد زوج است (لازم MP4).
      */
-    private fun renderFrames(out: MutableList<Bitmap>, text: String, tf: Typeface, sizePx: Float, color: Int, fx: SubtitleEffect, bg: ExportBg?, sticker: Boolean) {
+    private fun renderFrames(out: MutableList<Bitmap>, text: String, tf: Typeface, sizePx: Float, color: Int, fx: SubtitleEffect, bg: ExportBg?, sticker: Boolean, fps: Int) {
         val ink = if (bg != null) ExportBackgrounds.inkFor(bg, color) else color
         val paint = ExportUtils.buildTextPaint(tf, sizePx).apply {
             this.color = ink
@@ -357,7 +720,7 @@ class TextSaveExport(
         }
         try {
             val duration = TextFxMotion.exportDurationMs(fx).coerceAtLeast(600L)
-            val byTime = (duration / 1000f * FPS).toInt().coerceIn(8, if (sticker) 48 else 96)
+            val byTime = (duration / 1000f * fps).toInt().coerceIn(8, if (sticker) 48 else 96)
             val byMem = (120_000_000L / (rw.toLong() * rh * 4)).toInt().coerceAtLeast(8)
             val count = minOf(byTime, byMem)
             for (i in 0 until count) {
@@ -376,5 +739,7 @@ class TextSaveExport(
 
     private companion object {
         const val FPS = 12
+        /** سقف طول صدا/خوانشِ ماندگار در فیلم (مثل سقف «فقط صدا»). */
+        const val MAX_SOUND_MS = 30_000L
     }
 }

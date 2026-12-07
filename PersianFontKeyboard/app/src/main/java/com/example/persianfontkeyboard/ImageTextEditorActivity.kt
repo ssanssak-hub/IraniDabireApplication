@@ -925,7 +925,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             return
         }
         val items = if (motion)
-            arrayOf(AppLang.t("PNG (بدون افت کیفیت)", "PNG (lossless)"), AppLang.t("JPG (حجم کمتر)", "JPG (smaller size)"), AppLang.t("گیف متحرک (GIF)", "Animated GIF"), AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("WebP متحرک", "Animated WebP"))
+            arrayOf(AppLang.t("PNG (بدون افت کیفیت)", "PNG (lossless)"), AppLang.t("JPG (حجم کمتر)", "JPG (smaller size)"), AppLang.t("گیف متحرک (GIF)", "Animated GIF"), AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("WebP متحرک", "Animated WebP"), AppLang.t("APNG متحرک (بدون افت کیفیت)", "Animated APNG (lossless)"), AppLang.t("🎵 فیلم MP4 با موسیقی پس‌زمینه…", "🎵 MP4 video with background music…"))
         else arrayOf(AppLang.t("PNG (بدون افت کیفیت)", "PNG (lossless)"), AppLang.t("JPG (حجم کمتر)", "JPG (smaller size)"))
         AlertDialog.Builder(this).setTitle(AppLang.t("قالب ذخیره", "Save format"))
             .setItems(items) { _, which ->
@@ -933,6 +933,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     0, 1 -> doSave(which)
                     2 -> saveAnimated(FreeDesignExporter.AnimFormat.GIF)
                     3 -> saveAnimated(FreeDesignExporter.AnimFormat.MP4)
+                    5 -> saveAnimated(FreeDesignExporter.AnimFormat.APNG)
+                    6 -> PenSoundExportUi.showMusicDialog(this) { music -> saveAnimated(FreeDesignExporter.AnimFormat.MP4, music) }
                     else -> saveAnimated(FreeDesignExporter.AnimFormat.WEBP)
                 }
             }
@@ -940,7 +942,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     }
 
     /** خروجی متحرک: فریم‌ها روی نخ اصلی ساخته می‌شوند (یکی‌یکی)، کدگذاری در پس‌زمینه. */
-    private fun saveAnimated(kind: FreeDesignExporter.AnimFormat) {
+    private fun saveAnimated(kind: FreeDesignExporter.AnimFormat, music: PenMusic? = null) {
         val duration = overlay.motionDurationMs().coerceAtLeast(1200L)
         val fps = 12
         val count = (duration / 1000f * fps).toInt().coerceIn(8, 60)
@@ -969,16 +971,20 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     val ext = when (kind) {
                         FreeDesignExporter.AnimFormat.MP4 -> "mp4"
                         FreeDesignExporter.AnimFormat.GIF -> "gif"
+                        FreeDesignExporter.AnimFormat.APNG -> "png"
                         else -> "webp"
                     }
                     val mime = when (kind) {
                         FreeDesignExporter.AnimFormat.MP4 -> "video/mp4"
                         FreeDesignExporter.AnimFormat.GIF -> "image/gif"
+                        FreeDesignExporter.AnimFormat.APNG -> "image/png"
                         else -> "image/webp"
                     }
                     val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
                     val file = File(dir, "image_text_anim_$stamp.$ext")
-                    if (kind == FreeDesignExporter.AnimFormat.GIF) {
+                    if (kind == FreeDesignExporter.AnimFormat.APNG) {
+                        FreeDesignExporter.saveAnimatedApng(use, fps, file)
+                    } else if (kind == FreeDesignExporter.AnimFormat.GIF) {
                         try {
                             FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, fps, file, kind)
                         } catch (_: Exception) {
@@ -986,6 +992,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
                         }
                     } else {
                         FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, fps, file, kind)
+                    }
+                    // موسیقی پس‌زمینه روی فیلم MP4
+                    if (kind == FreeDesignExporter.AnimFormat.MP4 && music != null) {
+                        try { PenSoundMixer.muxIntoVideo(this, file, emptyList(), use.size * 1000L / fps, music) } catch (_: Throwable) {}
                     }
                     if (use !== frames) use.forEach { if (!it.isRecycled) it.recycle() }
                     runOnUiThread {

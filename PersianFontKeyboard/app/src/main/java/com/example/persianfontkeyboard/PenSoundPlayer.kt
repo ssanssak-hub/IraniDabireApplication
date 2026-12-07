@@ -335,8 +335,11 @@ object PenSoundPlayer {
 
     /** متن با قلم که در ویرایشگر اصلی درج یا از طراحی آزاد به آن فرستاده شد. */
     fun playForBlock(ctx: Context, obj: FreeDesignTextObject) {
-        val b = obj.brush ?: return
         if (!PenSoundStore.settings(ctx).inEditor) return
+        obj.narration?.let { n ->
+            playTimeline(ctx, listOf(PenSoundEvent(PenSoundStore.NARRATION_ID, 0L, n.durationMs, narration = n.file, volume = n.volume)), 1f)
+        }
+        val b = obj.brush ?: return
         val dur = if (BrushTextRenderer.isAnimatedPen(b.penId)) 3000L else 1500L
         playForDuration(ctx, PenSoundStore.idFor(ctx, b), dur)
     }

@@ -41,6 +41,10 @@ object PenSoundMixer {
         if (source !is Spanned) return emptyList()
         val out = ArrayList<PenSoundEvent>()
         for (s in source.getSpans(0, source.length, BrushTextBlockSpan::class.java)) {
+            // خوانش متن هم‌زمان با شروع انیمیشن متن
+            s.obj.narration?.let { n ->
+                out.add(PenSoundEvent(PenSoundStore.NARRATION_ID, n.offsetMs.coerceAtLeast(0L), n.durationMs, narration = n.file, volume = n.volume))
+            }
             val b = s.obj.brush ?: continue
             val dur = if (BrushTextRenderer.isAnimatedPen(b.penId)) videoMs else minOf(videoMs, 1500L)
             out.add(PenSoundEvent(PenSoundStore.idFor(ctx, b), 0L, dur))

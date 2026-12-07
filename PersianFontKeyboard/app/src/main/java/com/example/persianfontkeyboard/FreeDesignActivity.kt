@@ -3395,20 +3395,17 @@ class FreeDesignActivity : AppCompatActivity() {
      */
     private fun askSoundThenExport(kind: FreeDesignExporter.AnimFormat) {
         val silentOnly = kind == FreeDesignExporter.AnimFormat.MP4 || kind == FreeDesignExporter.AnimFormat.STICKER
-        if (silentOnly || !canvasReady() || !PenSoundMixer.hasAnySound(this, canvas.soundTimeline())) {
+        if (!canvasReady() || !AnimSoundPlan.needsAsk(silentOnly, PenSoundMixer.hasAnySound(this, canvas.soundTimeline()))) {
             exportAnimated(kind)
             return
         }
         fun run(choice: Int) {
-            when (choice) {
-                0 -> exportAnimated(FreeDesignExporter.AnimFormat.MP4)
-                1 -> exportAnimated(kind)
-                2 -> exportAnimated(kind, alsoSoundFile = true)
-                else -> exportAnimated(FreeDesignExporter.AnimFormat.MP4, silent = true, alsoSoundFile = true)
-            }
+            val plan = AnimSoundPlan.plan(choice)
+            if (plan.toMp4) exportAnimated(FreeDesignExporter.AnimFormat.MP4, silent = plan.silent, alsoSoundFile = plan.alsoSoundFile)
+            else exportAnimated(kind, alsoSoundFile = plan.alsoSoundFile)
         }
         val saved = PenSoundStore.animSoundChoice(this)
-        if (saved in 0..3) { run(saved); return }
+        if (AnimSoundPlan.isRemembered(saved)) { run(saved); return }
         val name = when (kind) {
             FreeDesignExporter.AnimFormat.GIF -> "GIF"
             FreeDesignExporter.AnimFormat.APNG -> "APNG"

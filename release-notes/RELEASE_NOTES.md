@@ -56,6 +56,13 @@
 - ✅ بهبود در ساختار اپلیکیشن و UX و فونت پیشفرض اپلیکیشن
 - 📖 بهبود و افزایش ویژگی های پی دی اف خوان اپلیکیشن در کتابخانه اپلیکیشن
 - 🖌️ قلم‌های طراحی آزاد (ثابت، متحرک و سه‌بعدی) را اکنون می‌توانید روی حروف متن اعمال کنید و نتیجه را با همان ظاهر به ویرایشگر اصلی بفرستید.
+- 🎞 «ذخیره متحرک» ویرایشگر اصلی اکنون همان خروجی‌های طراحی آزاد را دارد: APNG متحرک (شفاف و بدون افت کیفیت)، فیلم MP4 با موسیقی پس‌زمینه و دسترسی به «تنظیمات صدای قلم‌ها (دوباره بپرس)»
+- 🔊 اگر متن ویرایشگر صدا داشته باشد (صدای قلم یا خوانش)، برای GIF/WebP/APNG چهار انتخاب پرسیده می‌شود: MP4 صدادار، همان فرمت بی‌صدا، همان فرمت + فایل صدای جدا، یا MP4 بی‌صدا + فایل صدای جدا؛ انتخاب قابل یادآوری است (مشترک با طراحی آزاد)
+- 🗣 «خوانش متن» (صدای من یا موتور گفتار) که برای متن مستقل طراحی آزاد بود، اکنون در پنجرهٔ «اعمال قلم روی متن» ویرایشگر اصلی هم هست؛ در پخش، فیلم MP4 و «فقط صدا» همراه می‌شود و در پیش‌نویس ذخیره می‌ماند
+- 🖼 ویرایشگر متن روی عکس هم APNG متحرک و فیلم MP4 با موسیقی پس‌زمینه را در «قالب ذخیره» گرفت
+- 🧪 منطق انتخاب صدای GIF/WebP/APNG در یک تابع مشترک (و تست خودکار) جمع شد تا طراحی آزاد و ویرایشگر اصلی همیشه یک‌جور رفتار کنند
+- ⏱ «ذخیره متحرک» ویرایشگر اصلی: پنجرهٔ تنظیمات با پیش‌نمایش، انتخاب فریم‌ریت (سبک ۸ / معمولی ۱۲ / روان ۲۴) و تخمین حجم و زمان؛ حین ساخت شمارندهٔ فریم و دکمهٔ «لغو»
+- 🗂 افزوده شدن «ذخیرهٔ فریم‌ها (ZIP از PNG)» و «خوانش کل متن + فیلم MP4»؛ وقتی فایل صدای جدا ساخته می‌شود، فایل اصلی و صدا با هم به اشتراک گذاشته می‌شوند
 - 🎷 ارتقا و بهبود موتور گفتار 
 ## 🇬🇧 English
 Changes in App Version 2.6.5
@@ -92,4 +99,11 @@ Changes in App Version 2.6.5
 - ✅ Improved app structure, UX, and default app font
 - 📖 improved and added new options to pdf reader in library
 - 🖌️ apply Free Design pens (fixed, animated, and 3D) to the letters of your text, and send the result to the main editor with the same look.
+- 🎞 The main editor's “Save animated” now offers the same outputs as Free Design: animated APNG (transparent, lossless), MP4 with background music, and a shortcut to “Pen sound settings (ask again)”
+- 🔊 When the editor text has sound (pen sounds or narration), GIF/WebP/APNG exports ask four choices: MP4 with sound, the same format without sound, the same format + separate sound file, or silent MP4 + separate sound file; the choice can be remembered (shared with Free Design)
+- 🗣 “Text narration” (my voice or speech engine), previously only for Free Design standalone text, is now in the main editor's “Apply a pen to the text” dialog; it plays, goes into MP4 video and “Sound only” exports, and is kept in drafts
+- 🖼 The text-on-photo editor also gained animated APNG and MP4 with background music in “Save format”
+- 🧪 The GIF/WebP/APNG sound-choice logic now lives in one shared function (with unit tests) so Free Design and the main editor always behave the same
+- ⏱ Main editor “Save animated”: options dialog with preview, frame-rate choice (Light 8 / Normal 12 / Smooth 24) and size/time estimate; a frame counter and “Cancel” button while creating
+- 🗂 Added “Save frames (ZIP of PNGs)” and “Narrate the whole text + MP4”; when a separate sound file is created, the main file and the sound are shared together
 - 🎷 developed & improved speach engine 

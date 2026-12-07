@@ -63,4 +63,30 @@ class BrushBlockCodecTest {
         assertFalse(BrushBlockCodec.isPlain(plain.copy(pathKind = "circle")))
         assertFalse(BrushBlockCodec.isPlain(plain.copy(brush = BrushTextSpec("marker"))))
     }
+
+    @Test
+    fun narrationSurvivesRoundTrip() {
+        val n = TextNarration("narr_123.m4a", 2400L, 1, 0.7f, 150L)
+        val o = FreeDesignTextObject(id = 1L, text = "x", x = 0f, y = 0f, narration = n)
+        val back = BrushBlockCodec.fromJson(BrushBlockCodec.toJson(o)).narration
+        assertNotNull(back)
+        assertEquals("narr_123.m4a", back!!.file)
+        assertEquals(2400L, back.durationMs)
+        assertEquals(1, back.source)
+        assertEquals(0.7f, back.volume, 0.001f)
+        assertEquals(150L, back.offsetMs)
+    }
+
+    @Test
+    fun noNarrationKeyMeansNoNarration() {
+        val o = FreeDesignTextObject(id = 1L, text = "x", x = 0f, y = 0f)
+        assertNull(BrushBlockCodec.fromJson(BrushBlockCodec.toJson(o)).narration)
+    }
+
+    @Test
+    fun textWithNarrationIsNotPlain() {
+        val plain = FreeDesignTextObject(id = 1L, text = "x", x = 0f, y = 0f)
+        assertTrue(BrushBlockCodec.isPlain(plain))
+        assertFalse(BrushBlockCodec.isPlain(plain.copy(narration = TextNarration("narr_1.m4a", 1000L, 0))))
+    }
 }

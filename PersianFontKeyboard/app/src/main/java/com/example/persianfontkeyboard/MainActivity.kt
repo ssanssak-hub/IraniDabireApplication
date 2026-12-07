@@ -660,7 +660,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
             color = { TextColorManager.getColor(this) },
             newFile = { prefix, ext -> timestampedFile(prefix, ext) },
             share = { f, mime, printable -> if (printable) sharePdfOrImage(f, mime) else doSharePdfOrImage(f, mime) },
-            richSource = { editText.text }
+            richSource = { editText.text },
+            shareMany = { files -> doShareMany(files) }
         )
         findViewById<Button>(R.id.btnSaveStatic).setOnClickListener { saveExport.saveStatic() }
         findViewById<Button>(R.id.btnSaveAnim).setOnClickListener { saveExport.saveAnimated() }
@@ -2867,6 +2868,19 @@ R.id.nav_backup ->
                 AppLang.t("اشتراک‌گذاری خروجی", "Share output")
             )
         )
+    }
+
+    /** چند فایل خروجی (مثلاً فیلم متحرک + فایل صدای جدا) را با هم به اشتراک می‌گذارد. */
+    private fun doShareMany(files: List<File>) {
+        if (files.isEmpty()) return
+        val uris = ArrayList<android.net.Uri>()
+        for (f in files) uris.add(FileProvider.getUriForFile(this, "$packageName.fileprovider", f))
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, AppLang.t("اشتراک‌گذاری خروجی", "Share output")))
     }
 
     /** پنجرهٔ انتخاب پس‌زمینهٔ خروجی PDF / عکس (با نمایش پیش‌نمایش هر پس‌زمینه). */

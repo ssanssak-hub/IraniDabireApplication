@@ -54,6 +54,7 @@ object BrushBlockCodec {
         put("curve", o.curveAngle.toDouble()); put("fx", o.fxName)
         put("rd", o.rotation.toDouble())
         if (o.pathKind.isNotEmpty()) { put("pk", o.pathKind); put("pa", o.pathAmp.toDouble()) }
+        o.narration?.let { put("narr", it.toJson()) }
         BrushStyleCodec.put(this, o.color, o.style)
         o.brush?.let { put("brush", it.toJson()) }
     }
@@ -68,14 +69,16 @@ object BrushBlockCodec {
             useShadow = j.optBoolean("sh", true), curveAngle = j.optDouble("curve", 0.0).toFloat(),
             fxName = j.optString("fx", "NONE"), style = BrushStyleCodec.style(j, color),
             brush = BrushTextSpec.fromJson(j.optJSONObject("brush")),
-            pathKind = j.optString("pk", ""), pathAmp = j.optDouble("pa", 1.0).toFloat().coerceIn(0.2f, 3f)
+            pathKind = j.optString("pk", ""), pathAmp = j.optDouble("pa", 1.0).toFloat().coerceIn(0.2f, 3f),
+            narration = TextNarration.fromJson(j.optJSONObject("narr"))
         )
     }
 
-    /** متن ساده: بدون قلم، منحنی، افکت، چرخش (کج‌بودن) و دورخطِ اختصاصی. */
+    /** متن ساده: بدون قلم، منحنی، افکت، چرخش (کج‌بودن)، دورخطِ اختصاصی و خوانش. */
     fun isPlain(o: FreeDesignTextObject): Boolean =
         o.brush == null && abs(o.curveAngle) <= 0.5f && o.fxName == "NONE" &&
-            abs(o.rotation % 360f) <= 0.5f && o.outlineWidth <= 0f && o.pathKind.isEmpty()
+            abs(o.rotation % 360f) <= 0.5f && o.outlineWidth <= 0f && o.pathKind.isEmpty() &&
+            o.narration == null
 }
 
 /**
@@ -103,6 +106,8 @@ class BrushTextBlockSpan(var obj: FreeDesignTextObject) : ReplacementSpan() {
         if (b != null && BrushTextRenderer.isAnimatedPen(b.penId)) d = 3000L
         val fx = TextEffectCatalog.fromName(obj.fxName)
         if (TextFxMotion.isMotion(fx)) d = maxOf(d, TextFxMotion.exportDurationMs(fx))
+        // متنِ ثابت با «خوانش»: یک کلیپ کوتاه (فیلم تا پایان خوانش ادامه می‌یابد)
+        if (d == 0L && obj.narration != null) d = 1500L
         return d
     }
 
@@ -597,6 +602,10 @@ object BrushTextEditor {
         extras.path = cur.pathKind
         extras.pathAmp = cur.pathAmp
         extras.onPath = { kind, amp -> commit(cur.copy(pathKind = kind, pathAmp = amp)) }
+        // خوانش متن (صدای من یا موتور گفتار) مثل «متن مستقل» در طراحی آزاد
+        extras.narration = cur.narration
+        extras.textProvider = { cur.text }
+        extras.onNarration = { n -> commit(cur.copy(narration = n)) }
         // سبک‌های ذخیره‌شده: ذخیرهٔ سبکِ همین متن و اعمال سبک‌های قبلی (بعد از اعمال، پنجره بسته می‌شود)
         val hooks = BrushTextPenDialog.StyleHooks(
             save = { BrushStyleStore.showSaveDialog(activity, cur) },

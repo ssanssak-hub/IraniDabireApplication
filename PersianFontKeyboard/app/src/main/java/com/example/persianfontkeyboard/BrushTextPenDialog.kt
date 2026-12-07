@@ -51,6 +51,10 @@ object BrushTextPenDialog {
         var path: String = ""
         var pathAmp: Float = 1f
         var onPath: ((String, Float) -> Unit)? = null
+        /** خوانش متن (صدای کاربر یا موتور گفتار)؛ [onNarration] هر تغییر را می‌گیرد. null = دکمهٔ خوانش نشان داده نمی‌شود. */
+        var narration: TextNarration? = null
+        var textProvider: (() -> String)? = null
+        var onNarration: ((TextNarration?) -> Unit)? = null
     }
 
     /** ذخیره و اعمال «سبک‌های ذخیره‌شده»؛ [pick] تابعِ بستن پنجره را می‌گیرد (بعد از اعمال سبک، پنجره بسته می‌شود). */
@@ -454,6 +458,25 @@ object BrushTextPenDialog {
                 addView(curveBar, LinearLayout.LayoutParams(-1, -2))
                 addView(pathBtn, LinearLayout.LayoutParams(-1, -2))
                 addView(fxBtn, LinearLayout.LayoutParams(-1, -2))
+                if (extras.onNarration != null) {
+                    val narrBtn = Button(activity).apply {
+                        isAllCaps = false
+                        textSize = 12f
+                        fun refreshLabel() {
+                            text = AppLang.t("🗣 خوانش متن: ", "🗣 Text narration: ") +
+                                (if (extras.narration != null) AppLang.t("دارد", "on") else AppLang.t("ندارد", "off"))
+                        }
+                        refreshLabel()
+                        setOnClickListener {
+                            TextNarrationDialog.show(activity, extras.textProvider?.invoke().orEmpty(), extras.narration) { n ->
+                                extras.narration = n
+                                extras.onNarration?.invoke(n)
+                                refreshLabel()
+                            }
+                        }
+                    }
+                    addView(narrBtn, LinearLayout.LayoutParams(-1, -2))
+                }
             }
         }
 
