@@ -280,6 +280,85 @@ object MyMemoryEngine : TEngine {
         }
 }
 
+/**
+ * ───────── مایکروسافت ترنسلیتور (Azure AI Translator، نسخهٔ ۳) ─────────
+ * دو حالت کار:
+ *  • مستقیم: کلید (و در صورت نیاز ناحیه) منبع Azure را در تنظیمات بدهید؛ درخواست به api.cognitive.microsofttranslator.com می‌رود.
+ *  • از راه ورکر کلودفلر: نشانی ورکر را بدهید؛ ورکر همان پروتکل را می‌پذیرد و کلید را خودش نگه می‌دارد، پس کلیدی در برنامه نمی‌ماند.
+ */
+object MicrosoftEngine : TEngine {
+    override val id = TEngineIds.MICROSOFT
+    override val maxChunk = 4500
+
+    const val DEFAULT_BASE = "https://api.cognitive.microsofttranslator.com"
+
+    /** کد زبان برنامه ← کد زبان مایکروسافت. */
+    fun msCode(code: String): String = when (code) {
+        "zh" -> "zh-Hans"
+        "no" -> "nb"
+        "tl" -> "fil"
+        "ku" -> "kmr"
+        "sr" -> "sr-Cyrl"
+        "mn" -> "mn-Cyrl"
+        else -> code
+    }
+
+    /** زبان‌هایی که مایکروسافت اصلاً ندارد؛ بی‌خود درخواست نمی‌فرستیم. */
+    private val UNSUPPORTED = setOf("la", "jv", "eo")
+
+    override suspend fun available(ctx: Context, from: String, to: String): Boolean =
+        (TranslateSettings.msKey(ctx).isNotBlank() || TranslateSettings.msUrl(ctx).isNotBlank()) &&
+            from != to && from != TranslateLangs.AUTO && from != TranslateLangs.ANCIENT &&
+            from !in UNSUPPORTED && to !in UNSUPPORTED
+
+    /** نشانی کامل درخواست؛ [base] خالی = سرویس رسمی. */
+    fun endpoint(base: String, from: String, to: String): String {
+        val b = base.trim().ifBlank { DEFAULT_BASE }.trimEnd('/')
+        val path = if (b.endsWith("/translate")) b else "$b/translate"
+        val enc = { s: String -> URLEncoder.encode(s, "UTF-8") }
+        val sep = if ('?' in path) "&" else "?"
+        return path + sep + "api-version=3.0&textType=plain&from=" + enc(msCode(from)) + "&to=" + enc(msCode(to))
+    }
+
+    /** متن ترجمه از پاسخ JSON؛ در خطا استثنا می‌اندازد. */
+    fun parse(code: Int, body: String): String {
+        val trimmed = body.trim()
+        if (code in 200..299) {
+            val arr = try { JSONArray(trimmed) } catch (_: Exception) { null }
+            val out = arr?.optJSONObject(0)?.optJSONArray("translations")?.optJSONObject(0)?.optString("text").orEmpty()
+            if (out.isNotBlank()) return out.trim()
+            throw IOException(AppLang.t("پاسخ مایکروسافت خالی بود.", "The Microsoft reply was empty."))
+        }
+        val err = try { JSONObject(trimmed).optJSONObject("error") } catch (_: Exception) { null }
+        val msg = err?.optString("message").orEmpty()
+        val hint = when (code) {
+            401, 403 -> AppLang.t(" (کلید یا ناحیه درست نیست)", " (the key or region is wrong)")
+            429 -> AppLang.t(" (سقف درخواست؛ کمی بعد دوباره)", " (rate limit; try again shortly)")
+            else -> ""
+        }
+        throw IOException("Microsoft: " + msg.ifBlank { "HTTP $code" } + hint)
+    }
+
+    override suspend fun translate(ctx: Context, text: String, from: String, to: String): String =
+        withContext(Dispatchers.IO) {
+            val base = TranslateSettings.msUrl(ctx)
+            val url = endpoint(base, from, to)
+            if (!url.startsWith("https://")) {
+                throw IOException(AppLang.t("نشانی مایکروسافت / ورکر باید با https شروع شود.", "The Microsoft / worker address must start with https."))
+            }
+            val headers = HashMap<String, String>()
+            headers["Content-Type"] = "application/json; charset=UTF-8"
+            headers["Accept"] = "application/json"
+            val key = TranslateSettings.msKey(ctx)
+            if (key.isNotBlank()) headers["Ocp-Apim-Subscription-Key"] = key
+            val region = TranslateSettings.msRegion(ctx)
+            if (region.isNotBlank()) headers["Ocp-Apim-Subscription-Region"] = region
+            val body = JSONArray().put(JSONObject().put("Text", text)).toString()
+            val r = TranslateHttp.request(url, "POST", headers, body, 12_000, 45_000)
+            parse(r.code, r.body)
+        }
+}
+
 /** ───────── ۴) سرور LibreTranslate (یا هر سرور هم‌پروتکل؛ می‌توانید روی سرور خودتان نصب کنید) ───────── */
 object LibreEngine : TEngine {
     override val id = TEngineIds.LIBRE

@@ -91,6 +91,9 @@ class TranslatePacksActivity : BaseDictActivity() {
         c.addView(button(AppLang.t("📂 افزودن فایل از گوشی (یک یا دو فایل)", "📂 Add a file from the phone (one or two files)"), filled = true) {
             if (gate()) pick.launch(arrayOf("*/*"))
         })
+        c.addView(button(AppLang.t("📚 افزودن گروهی (تا ۱۰۰ فایل مبدأ و ۱۰۰ فایل مقصد، با ادغام هم‌فرمت‌ها)", "📚 Add in bulk (up to 100 source and 100 target files, with same-format merging)"), filled = true) {
+            if (gate()) startActivity(android.content.Intent(this, TranslatePackBatchActivity::class.java))
+        }, lp(4))
         c.addView(button(AppLang.t("⭐ مخزن‌های پیشنهادی و جستجو (GitHub / Hugging Face)", "⭐ Suggested repositories and search (GitHub / Hugging Face)"), filled = true) {
             if (gate()) showRepoHub()
         }, lp(4))
@@ -131,6 +134,12 @@ class TranslatePacksActivity : BaseDictActivity() {
     override fun onDestroy() {
         job?.cancel()
         super.onDestroy()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // برگشت از «افزودن گروهی»: فهرست بسته‌ها تازه شود
+        refreshList()
     }
 
     private fun gate(): Boolean {

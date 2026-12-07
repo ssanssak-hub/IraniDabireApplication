@@ -36,7 +36,7 @@ object TranslateEngine {
     class Failure(message: String, val details: List<String>) : Exception(message)
 
     private val engines: Map<String, TEngine> = listOf(
-        DictEngine, UserPackEngine, MlKitEngine, MyMemoryEngine, LibreEngine, AiCustomEngine, AiAppEngine
+        DictEngine, UserPackEngine, MlKitEngine, MicrosoftEngine, MyMemoryEngine, LibreEngine, AiCustomEngine, AiAppEngine
     ).associateBy { it.id }
 
     fun engine(id: String): TEngine? = engines[id]
@@ -63,6 +63,10 @@ object TranslateEngine {
             val e = engines[id] ?: continue
             if (!TEngineIds.isOffline(id) && !online) {
                 notes.add(TEngineIds.title(id) + ": " + AppLang.t("اینترنت وصل نیست", "no internet connection"))
+                continue
+            }
+            if (only == null && EngineHealth.cooling(id)) {
+                notes.add(TEngineIds.title(id) + ": " + AppLang.t("چند دقیقه کنار گذاشته شد (سقف یا کلید نامعتبر)", "paused for a few minutes (limit or invalid key)"))
                 continue
             }
             if (!e.available(ctx, from, to)) {
@@ -157,12 +161,25 @@ object TranslateEngine {
                 val chunks = TranslateChunker.split(t, e.maxChunk)
                 val outs = ArrayList<String>(chunks.size)
                 val protect = terms.isNotEmpty() && !TEngineIds.isAi(e.id) && e.id != TEngineIds.DICT
+                val keepVars = !TEngineIds.isAi(e.id) && e.id != TEngineIds.DICT && e.id != TEngineIds.USERPACK
+                val isLast = e === plan.list.last()
                 for (c in chunks) {
-                    val raw = e.translate(app, if (protect) TranslateGlossary.protect(c.text, terms) else c.text, from, toReq).trim()
-                    outs.add(if (protect) TranslateGlossary.restore(raw, terms) else raw)
+                    // متغیرها (%s، {name}، تگ‌ها …) پیش از ارسال نشانک می‌خورند و بعد برمی‌گردند
+                    val ph = if (keepVars) Placeholders.protect(c.text) else null
+                    val base = ph?.text ?: c.text
+                    val raw = e.translate(app, if (protect) TranslateGlossary.protect(base, terms) else base, from, toReq).trim()
+                    var o = if (protect) TranslateGlossary.restore(raw, terms) else raw
+                    if (ph != null && ph.items.isNotEmpty()) {
+                        val r = Placeholders.restore(o, ph.items)
+                        o = r.text
+                        if (!r.complete && !isLast) throw IllegalStateException(AppLang.t("موتور متغیرهای متن را خراب کرد", "The engine broke the text variables"))
+                    }
+                    outs.add(o)
                 }
                 val joined = TranslateChunker.join(chunks, outs)
                 if (joined.isBlank()) throw IllegalStateException(AppLang.t("پاسخ خالی بود", "The reply was empty"))
+                EngineHealth.ok(e.id)
+                if (!TEngineIds.isOffline(e.id)) TranslateUsage.add(app, e.id, t.length)
                 if (record && TranslateSettings.saveHistory(app)) TranslateHistory.add(app, t, joined, from, toReq, e.id)
                 return Result(
                     joined, from, toReq, e.id, TEngineIds.title(e.id), TEngineIds.isOffline(e.id),
@@ -176,6 +193,7 @@ object TranslateEngine {
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Throwable) {
+                EngineHealth.fail(e.id, ex.message)
                 failures.add(TEngineIds.title(e.id) + ": " + (ex.message ?: ex.javaClass.simpleName))
             }
         }

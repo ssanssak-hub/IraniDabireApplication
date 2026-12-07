@@ -12,16 +12,18 @@ object TEngineIds {
     const val USERPACK = "userpack"
     const val MLKIT = "mlkit"
     const val MYMEMORY = "mymemory"
+    const val MICROSOFT = "microsoft"
     const val LIBRE = "libre"
     const val AI_CUSTOM = "ai_custom"
     const val AI_APP = "ai_app"
 
-    val ALL = listOf(DICT, USERPACK, MLKIT, MYMEMORY, LIBRE, AI_CUSTOM, AI_APP)
+    val ALL = listOf(DICT, USERPACK, MLKIT, MICROSOFT, MYMEMORY, LIBRE, AI_CUSTOM, AI_APP)
 
     fun title(id: String): String = when (id) {
         DICT -> AppLang.t("دیکشنری‌های برنامه (آفلاین)", "App dictionaries (offline)")
         USERPACK -> AppLang.t("بسته‌های ترجمهٔ من (آفلاین)", "My translation packs (offline)")
         MLKIT -> AppLang.t("ML Kit روی گوشی (آفلاین)", "ML Kit on the phone (offline)")
+        MICROSOFT -> AppLang.t("مایکروسافت ترنسلیتور (آنلاین)", "Microsoft Translator (online)")
         MYMEMORY -> AppLang.t("MyMemory (آنلاین، رایگان)", "MyMemory (online, free)")
         LIBRE -> AppLang.t("سرور LibreTranslate (آنلاین)", "LibreTranslate server (online)")
         AI_CUSTOM -> AppLang.t("هوش مصنوعی شخصی (OpenAI-سازگار)", "Personal AI (OpenAI-compatible)")
@@ -118,14 +120,62 @@ object TranslateSettings {
     fun mode(c: Context): Int = p(c).getInt("mode", MODE_ORDER).coerceIn(MODE_ORDER, MODE_AI_ONLY)
     fun setMode(c: Context, v: Int) = p(c).edit().putInt("mode", v).apply()
 
-    fun tapAction(c: Context): Int = p(c).getInt("tap", TAP_POPUP).coerceIn(TAP_POPUP, TAP_APPEND)
-    fun setTapAction(c: Context, v: Int) = p(c).edit().putInt("tap", v).apply()
+    /**
+     * پنجرهٔ ترجمه (معنی، زبان مبدأ و مقصد، دکمه‌های کپی/اصلاح/مقایسه …) در همهٔ جاهایی که موتور ترجمه به کار می‌رود.
+     * اگر خاموش شود، ترجمه مستقیم نشان داده می‌شود: در کادرهای متنی نوشته می‌شود (با [keepOriginal] زیر متن اصلی یا به‌جای آن)
+     * و برای متن‌های ثابت (پیام، کتابخانه …) در یک کارت شناور کوچک بدون پنجره دیده می‌شود.
+     */
+    fun popupEnabled(c: Context): Boolean {
+        val sp = p(c)
+        if (sp.contains("popup")) return sp.getBoolean("popup", true)
+        return sp.getInt("tap", TAP_POPUP) == TAP_POPUP   // سازگاری با تنظیم قدیمی «کار آیکون ترجمه»
+    }
+
+    /** پنجرهٔ ترجمهٔ یک بخش: «۱» روشن، «۰» خاموش، خالی = همان تنظیم کلی. */
+    fun popupFor(c: Context, place: String): Boolean = when (p(c).getString("popup_$place", "")) {
+        "1" -> true
+        "0" -> false
+        else -> popupEnabled(c)
+    }
+
+    fun placePopup(c: Context, place: String): String = p(c).getString("popup_$place", "") ?: ""
+    fun setPlacePopup(c: Context, place: String, v: String) = p(c).edit().putString("popup_$place", v).apply()
+
+    fun setPopupEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("popup", v).apply()
+
+    /** با خاموش بودن پنجره: true = متن اصلی بماند و ترجمه کنارش بیاید؛ false = ترجمه جای متن اصلی بنشیند. */
+    fun keepOriginal(c: Context): Boolean {
+        val sp = p(c)
+        if (sp.contains("keep_orig")) return sp.getBoolean("keep_orig", true)
+        return sp.getInt("tap", TAP_POPUP) != TAP_REPLACE
+    }
+
+    fun setKeepOriginal(c: Context, v: Boolean) = p(c).edit().putBoolean("keep_orig", v).apply()
+
+    /** نمای یکپارچهٔ قدیمی برای کدهایی که هنوز [TAP_POPUP] / [TAP_REPLACE] / [TAP_APPEND] می‌خوانند. */
+    fun tapAction(c: Context): Int = when {
+        popupEnabled(c) -> TAP_POPUP
+        keepOriginal(c) -> TAP_APPEND
+        else -> TAP_REPLACE
+    }
+
+    fun setTapAction(c: Context, v: Int) {
+        val e = p(c).edit()
+        e.putBoolean("popup", v == TAP_POPUP)
+        if (v == TAP_REPLACE) e.putBoolean("keep_orig", false) else if (v == TAP_APPEND) e.putBoolean("keep_orig", true)
+        e.apply()
+    }
 
     fun order(c: Context): List<String> {
         val base = (p(c).getString("order", "") ?: "").split(",").filter { it in TEngineIds.ALL }.toMutableList()
         for (m in TEngineIds.ALL.filter { it !in base }) {
             // موتور تازه‌اضافه‌شدهٔ «بسته‌های من» درست بعد از دیکشنری‌های برنامه می‌نشیند
-            if (m == TEngineIds.USERPACK) base.add(base.indexOf(TEngineIds.DICT) + 1, m) else base.add(m)
+            when {
+                m == TEngineIds.USERPACK -> base.add((base.indexOf(TEngineIds.DICT) + 1).coerceAtLeast(0), m)
+                // مایکروسافت (کیفیت بهتر از MyMemory) درست پیش از MyMemory می‌نشیند
+                m == TEngineIds.MICROSOFT && TEngineIds.MYMEMORY in base -> base.add(base.indexOf(TEngineIds.MYMEMORY), m)
+                else -> base.add(m)
+            }
         }
         return base
     }
@@ -173,6 +223,20 @@ object TranslateSettings {
     /** ایمیل اختیاری؛ سقف روزانهٔ MyMemory را بالاتر می‌برد. */
     fun myMemoryEmail(c: Context): String = p(c).getString("mm_email", "") ?: ""
     fun setMyMemoryEmail(c: Context, v: String) = p(c).edit().putString("mm_email", v.trim()).apply()
+
+    // ───────── Microsoft Translator ─────────
+    /**
+     * نشانی سرویس. خالی = سرویس رسمی Azure (api.cognitive.microsofttranslator.com).
+     * برای کلودفلر ورکر: نشانی ورکر خودتان را اینجا بگذارید؛ آن وقت کلید و ناحیه لازم نیست (ورکر کلید را نگه می‌دارد).
+     */
+    fun msUrl(c: Context): String = p(c).getString("ms_url", "") ?: ""
+    fun setMsUrl(c: Context, v: String) = p(c).edit().putString("ms_url", v.trim()).apply()
+    fun msKey(c: Context): String = secretGet(c, "ms_key")
+    fun setMsKey(c: Context, v: String) = secretSet(c, "ms_key", v.trim())
+
+    /** ناحیهٔ منبع Azure (مثلاً westeurope)؛ برای منبع «global» لازم نیست. */
+    fun msRegion(c: Context): String = p(c).getString("ms_region", "") ?: ""
+    fun setMsRegion(c: Context, v: String) = p(c).edit().putString("ms_region", v.trim()).apply()
 
     // ───────── LibreTranslate ─────────
     fun libreUrl(c: Context): String = p(c).getString("libre_url", "") ?: ""
@@ -242,7 +306,7 @@ object TranslateSettings {
 
     /** بازگرداندن همهٔ تنظیمات به پیش‌فرض (کلیدها و تاریخچه دست‌نمی‌خورند). */
     fun resetAll(c: Context) {
-        val keep = mapOf("libre_url" to libreUrl(c), "ai_url" to aiUrl(c), "ai_model" to aiModel(c), "hf_endpoint" to p(c).getString("hf_endpoint", "").orEmpty())
+        val keep = mapOf("libre_url" to libreUrl(c), "ai_url" to aiUrl(c), "ai_model" to aiModel(c), "hf_endpoint" to p(c).getString("hf_endpoint", "").orEmpty(), "ms_url" to msUrl(c), "ms_region" to msRegion(c))
         p(c).edit().clear().apply()
         val e = p(c).edit()
         for ((k, v) in keep) if (v.isNotBlank()) e.putString(k, v)

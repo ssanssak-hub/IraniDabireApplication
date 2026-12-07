@@ -540,7 +540,7 @@ class LiveTranslateController(
                 if (which == 0) {
                     act.startActivity(Intent(act, WordSearchActivity::class.java).putExtra(WordSearchActivity.EXTRA_QUERY, word))
                 } else {
-                    TranslateQuick.openSheet(act, word, LiveTranslateSettings.PLACE)
+                    TranslateQuick.translateText(act, word, LiveTranslateSettings.PLACE)
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

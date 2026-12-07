@@ -68,6 +68,12 @@ object TranslateQuick {
             Toast.makeText(ctx.applicationContext, AppLang.t("متنی برای ترجمه نیست.", "There's no text to translate."), Toast.LENGTH_SHORT).show()
             return
         }
+        // پنجرهٔ ترجمه خاموش است ← ترجمهٔ مستقیم (کارت شناور کوچک، بدون پنجره)
+        val act = SpeechQuick.activityOf(ctx)
+        if (act != null && !TranslateSettings.popupFor(act, place)) {
+            TranslateDirect.run(act, text, place)
+            return
+        }
         openSheet(ctx, text, place, null)
     }
 
@@ -126,9 +132,11 @@ object TranslateQuick {
             return
         }
         val act = SpeechQuick.activityOf(ctx) ?: return
-        when (TranslateSettings.tapAction(act)) {
-            TranslateSettings.TAP_POPUP -> TranslateSheet.show(act, text, place, box, autoRun = true)
-            else -> instant(act, box, text, place, TranslateSettings.tapAction(act) == TranslateSettings.TAP_APPEND)
+        if (TranslateSettings.popupFor(act, place)) {
+            TranslateSheet.show(act, text, place, box, autoRun = true)
+        } else {
+            // بدون پنجره: ترجمه مستقیم در همان کادر؛ «حفظ متن اصلی» = زیر متن، وگرنه جای متن
+            instant(act, box, text, place, TranslateSettings.keepOriginal(act))
         }
     }
 

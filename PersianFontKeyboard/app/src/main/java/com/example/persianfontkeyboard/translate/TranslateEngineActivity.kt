@@ -156,7 +156,7 @@ class TranslateEngineActivity : BaseDictActivity() {
         c.addView(button(AppLang.t("📷 ترجمهٔ عکس و دوربین (OCR)", "📷 Photo and camera translation (OCR)"), filled = false) {
             startActivity(Intent(this, TranslateCameraActivity::class.java))
         }, lp(4))
-        c.addView(button(AppLang.t("📄 ترجمهٔ فایل کامل (PDF و متن)", "📄 Translate a whole file (PDF and text)"), filled = false) {
+        c.addView(button(AppLang.t("📄 ترجمهٔ فایل‌ها (تا ۱۰۰ فایل، چند زبان، ادغام هم‌فرمت‌ها)", "📄 Translate files (up to 100, several languages, merge same-format)"), filled = false) {
             startActivity(Intent(this, TranslateFileActivity::class.java))
         }, lp(4))
         c.addView(button(AppLang.t("🧩 بسته‌ها و فایل‌های زبان من — گوشی / GitHub / Hugging Face (${TranslatePacks.count(this)})", "🧩 My packs and language files — phone / GitHub / Hugging Face (${TranslatePacks.count(this)})"), filled = false) {
@@ -307,12 +307,30 @@ class TranslateEngineActivity : BaseDictActivity() {
                 rebuild()
             }
         })
-        add(valueRow(AppLang.t("کار آیکون ترجمه (🌐) در همهٔ صفحه‌ها", "What the translate icon (🌐) does everywhere"), TranslateSettings.TAP_TITLES[TranslateSettings.tapAction(this)]) {
-            pick(AppLang.t("کار آیکون ترجمه", "Translate icon action"), TranslateSettings.TAP_TITLES, TranslateSettings.tapAction(this)) {
-                TranslateSettings.setTapAction(this, it)
-                rebuild()
-            }
+        val pc = card()
+        pc.addView(sw(
+            AppLang.t("نمایش پنجرهٔ ترجمه در همهٔ جاها (معنی، زبان مبدأ و مقصد، کپی، اصلاح، مقایسه)", "Show the translation window everywhere (meaning, source and target language, copy, correct, compare)"),
+            TranslateSettings.popupEnabled(this)
+        ) {
+            TranslateSettings.setPopupEnabled(this, it)
+            rebuild()
         })
+        if (TranslateSettings.popupEnabled(this)) {
+            pc.addView(note(AppLang.t(
+                "با لمس آیکون 🌐 پنجرهٔ ترجمه باز می‌شود و از آن‌جا می‌توانید جایگزین یا اضافه کنید. برای ترجمهٔ مستقیم، این گزینه را خاموش کنید.",
+                "Tapping the 🌐 icon opens the translation window, where you can replace or append. Turn this off to translate directly."
+            )), lp(2))
+        } else {
+            pc.addView(note(AppLang.t(
+                "پنجره خاموش است: ترجمه مستقیم نشان داده می‌شود. در کادرهای متنی همان‌جا نوشته می‌شود و برای متن‌های ثابت (پیام، کتاب، AR …) در کارت کوچک پایین صفحه دیده می‌شود. ضربهٔ طولانی روی 🌐 همچنان پنجرهٔ کامل را باز می‌کند.",
+                "The window is off: the translation is shown directly. In text boxes it is written in place; for fixed text (messages, books, AR …) it appears in a small card at the bottom. A long-press on 🌐 still opens the full window."
+            )), lp(2))
+            pc.addView(sw(
+                AppLang.t("حفظ متن اصلی (ترجمه زیر متن اصلی بیاید؛ خاموش = متن اصلی حذف و با ترجمه جایگزین شود)", "Keep the original text (translation goes below it; off = the original is removed and replaced)"),
+                TranslateSettings.keepOriginal(this)
+            ) { TranslateSettings.setKeepOriginal(this, it) }, lp(6))
+        }
+        add(pc)
         add(valueRow(
             AppLang.t("ترتیب موتورها", "Engine order"),
             TranslateSettings.order(this).joinToString(" ‹ ") { TEngineIds.title(it).substringBefore(" (") }
@@ -331,6 +349,7 @@ class TranslateEngineActivity : BaseDictActivity() {
         TEngineIds.DICT -> AppLang.t("واژه‌ها و عبارت‌های کوتاه فارسی ⇄ انگلیسی را از دیکشنری‌های خود برنامه (رسمی، شخصی و واردشده) پیدا می‌کند. کاملاً آفلاین.", "Finds short Persian ⇄ English words and phrases in the app's own dictionaries (official, personal and imported). Fully offline.")
         TEngineIds.USERPACK -> AppLang.t("از فایل‌هایی که خودتان اضافه کرده‌اید یا از GitHub / Hugging Face گرفته‌اید (دیکشنری، حافظهٔ ترجمه TMX، PO، فایل‌های زبان پروژه‌های دیگر) ترجمه می‌دهد؛ کاملاً آفلاین، برای جمله یا واژهٔ دقیق.", "Translates from files you added yourself or fetched from GitHub / Hugging Face (dictionaries, TMX translation memory, PO, language files of other projects); fully offline, for exact sentences or words.")
         TEngineIds.MLKIT -> AppLang.t("ترجمهٔ عصبی کامل روی خود گوشی برای ۵۹ زبان؛ هر زبان یک‌بار (حدود ۳۰ مگابایت) دانلود می‌شود و بعد بدون اینترنت کار می‌کند.", "Full neural translation on the phone for 59 languages; each language is downloaded once (about 30 MB) and then works without internet.")
+        TEngineIds.MICROSOFT -> AppLang.t("مایکروسافت ترنسلیتور (Azure): کیفیت بالا برای بیش از ۱۰۰ زبان. یا کلید Azure بدهید، یا نشانی ورکر کلودفلر خودتان را وارد کنید تا کلید در برنامه نماند.", "Microsoft Translator (Azure): high quality for 100+ languages. Either enter an Azure key, or enter your own Cloudflare Worker address so no key stays in the app.")
         TEngineIds.MYMEMORY -> AppLang.t("سرویس آنلاین رایگان و بدون کلید؛ برای متن‌های کوتاه و متوسط. سقف روزانه دارد.", "A free online service without a key; for short and medium texts. It has a daily limit.")
         TEngineIds.LIBRE -> AppLang.t("به سرور LibreTranslate خودتان (یا هر سرور هم‌پروتکل) وصل می‌شود؛ کنترل کامل و بدون سقف.", "Connects to your own LibreTranslate server (or any compatible one); full control with no limits.")
         TEngineIds.AI_CUSTOM -> AppLang.t("هر هوش مصنوعی سازگار با OpenAI را وصل کنید: OpenAI، OpenRouter، DeepSeek، Gemini، یا مدل خودتان با Ollama / LM Studio. بهترین کیفیت برای متن‌های ادبی و تخصصی.", "Connect any OpenAI-compatible AI: OpenAI, OpenRouter, DeepSeek, Gemini, or your own model via Ollama / LM Studio. Best quality for literary and specialist text.")
@@ -405,6 +424,25 @@ class TranslateEngineActivity : BaseDictActivity() {
                 c.addView(button(AppLang.t("🩺 عیب‌یابی دانلود (چرا دانلود نمی‌شود؟)", "🩺 Download diagnostics (why doesn't it download?)"), filled = false) { runDiagnostics() }, lp(4))
                 c.addView(sw(AppLang.t("اگر بسته نصب نبود، خودکار دانلود شود", "Download a missing pack automatically"), TranslateSettings.autoDownload(this)) { TranslateSettings.setAutoDownload(this, it) }, lp(4))
                 c.addView(sw(AppLang.t("دانلود فقط با Wi-Fi", "Download only on Wi-Fi"), TranslateSettings.wifiOnly(this)) { TranslateSettings.setWifiOnly(this, it) }, lp(2))
+            }
+            TEngineIds.MICROSOFT -> {
+                c.addView(valueRow(AppLang.t("نشانی ورکر کلودفلر / سرور (خالی = سرویس رسمی Azure)", "Cloudflare Worker / server address (empty = official Azure)"), orNot(TranslateSettings.msUrl(this))) {
+                    askText(AppLang.t("نشانی ورکر یا سرور", "Worker or server address"), "https://translate.your-name.workers.dev", TranslateSettings.msUrl(this)) { TranslateSettings.setMsUrl(this, it) }
+                }, lp(6))
+                c.addView(valueRow(AppLang.t("کلید Azure (با ورکر لازم نیست)", "Azure key (not needed with a worker)"), mask(TranslateSettings.msKey(this))) {
+                    askText(AppLang.t("کلید Azure Translator", "Azure Translator key"), "KEY", "", secret = true) { TranslateSettings.setMsKey(this, it) }
+                }, lp(6))
+                c.addView(valueRow(AppLang.t("ناحیهٔ منبع Azure (مثلاً westeurope؛ برای منبع global خالی بگذارید)", "Azure resource region (e.g. westeurope; leave empty for a global resource)"), orNot(TranslateSettings.msRegion(this))) {
+                    askText(AppLang.t("ناحیهٔ منبع", "Resource region"), "westeurope", TranslateSettings.msRegion(this)) { TranslateSettings.setMsRegion(this, it) }
+                }, lp(6))
+                c.addView(note(AppLang.t(
+                    "مصرف تقریبی این ماه: ${TranslateUsage.month(this, TEngineIds.MICROSOFT)} از ${TranslateUsage.MS_FREE_MONTHLY} نویسهٔ سهمیهٔ رایگان (فقط ترجمه‌های همین گوشی شمرده می‌شود).",
+                    "Approximate use this month: ${TranslateUsage.month(this, TEngineIds.MICROSOFT)} of the ${TranslateUsage.MS_FREE_MONTHLY}-character free quota (only translations from this phone are counted)."
+                )), lp(4))
+                c.addView(note(AppLang.t(
+                    "فقط وقتی فعال می‌شود که کلید یا نشانی ورکر تنظیم شده باشد. نشانی باید https باشد. نمونهٔ آمادهٔ ورکر در پوشهٔ cloudflare-worker پروژه است.",
+                    "It only activates once a key or a worker address is set. The address must be https. A ready-made worker is in the project's cloudflare-worker folder."
+                )), lp(4))
             }
             TEngineIds.MYMEMORY -> {
                 c.addView(valueRow(AppLang.t("ایمیل (اختیاری؛ سقف روزانه را بالاتر می‌برد)", "Email (optional; raises the daily limit)"), orNot(TranslateSettings.myMemoryEmail(this))) {
@@ -724,6 +762,14 @@ class TranslateEngineActivity : BaseDictActivity() {
                 val items = listOf(AppLang.t("پیش‌فرض کلی", "Global default")) + codes.map { TranslateLangs.nameOf(it) }
                 pick(pl.title, items, if (own.isBlank()) 0 else codes.indexOf(own) + 1) {
                     TranslateSettings.setPlaceTarget(this, pl.id, if (it == 0) "" else codes[it - 1])
+                    rebuild()
+                }
+            }, lp(4))
+            val pp = TranslateSettings.placePopup(this, pl.id)
+            val ppTitles = listOf(AppLang.t("پیش‌فرض کلی", "Global default"), AppLang.t("پنجره روشن", "Window on"), AppLang.t("مستقیم (بدون پنجره)", "Direct (no window)"))
+            c.addView(button(AppLang.t("پنجرهٔ ترجمه: ", "Translation window: ") + ppTitles[when (pp) { "1" -> 1; "0" -> 2; else -> 0 }], filled = false) {
+                pick(pl.title, ppTitles, when (pp) { "1" -> 1; "0" -> 2; else -> 0 }) {
+                    TranslateSettings.setPlacePopup(this, pl.id, when (it) { 1 -> "1"; 2 -> "0"; else -> "" })
                     rebuild()
                 }
             }, lp(4))

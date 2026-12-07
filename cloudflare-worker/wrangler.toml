@@ -1,0 +1,23 @@
+name = "dabireh-translate"
+main = "microsoft-translate-worker.js"
+compatibility_date = "2025-01-01"
+
+# Secretها را این‌جا ننویسید؛ با دستورهای زیر بگذارید:
+#   npx wrangler secret put MS_KEY
+#   npx wrangler secret put MS_REGION     (اختیاری)
+#   npx wrangler secret put APP_TOKEN     (پیشنهادی)
+
+# محدودیت نرخ به‌ازای IP (اختیاری): ۶۰ درخواست در دقیقه
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# سقف نویسهٔ روزانه (اختیاری): ابتدا «npx wrangler kv namespace create QUOTA» و id را این‌جا بگذارید، سپس خط‌ها را از کامنت دربیاورید
+# [[kv_namespaces]]
+# binding = "QUOTA"
+# id = "PUT_KV_ID_HERE"
+# [vars]
+# MAX_CHARS_PER_DAY = "300000"

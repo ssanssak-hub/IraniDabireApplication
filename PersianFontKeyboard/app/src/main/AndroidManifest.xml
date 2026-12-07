@@ -766,6 +766,16 @@
             android:exported="false"
             android:label="بسته‌ها و فایل‌های زبان" />
 
+        <service
+            android:name=".translate.TranslateKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <activity
+            android:name=".translate.TranslatePackBatchActivity"
+            android:exported="false"
+            android:label="افزودن گروهی فایل‌های زبان" />
+
         <activity
             android:name=".translate.TranslateConversationActivity"
             android:exported="false"
