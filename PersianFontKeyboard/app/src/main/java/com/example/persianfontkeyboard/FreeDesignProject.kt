@@ -251,6 +251,12 @@ object FreeDesignProject {
             arr.put(o)
         }
         root.put("strokes", arr)
+        // صدای مخصوص لایه‌ها
+        if (canvas.layerSounds.isNotEmpty()) {
+            val ls = JSONObject()
+            for ((lid, pid) in HashMap(canvas.layerSounds)) ls.put(lid.toString(), pid)
+            root.put("layerSounds", ls)
+        }
         canvas.rot3dDefault?.let { root.put("rot3dDef", FreeDesign3DRotate.toJson(it)) }
 
         val tmp = File(dir, "$JSON_NAME.tmp")
@@ -279,6 +285,7 @@ object FreeDesignProject {
         try {
             val usedPens = HashSet<String>()
             for (s in strokesSnapshot) usedPens.add(s.penId)
+            usedPens.addAll(canvas.layerSounds.values)
             for (t in textsCopy) t.brush?.let { usedPens.add(it.penId) }
             PenSoundStore.bundleInto(canvas.context, dir, usedPens)
         } catch (_: Exception) {}
@@ -449,6 +456,16 @@ object FreeDesignProject {
             canvas.layers.add(FreeDesignLayer(1, AppLang.t("متن", "Text")))
         }
         canvas.activeLayerId = root.optInt("activeLayer", canvas.layers.first().id)
+        canvas.layerSounds.clear()
+        root.optJSONObject("layerSounds")?.let { ls ->
+            val it = ls.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val lid = k.toIntOrNull() ?: continue
+                val pid = ls.optString(k, "")
+                if (pid.isNotEmpty() && pid.length <= 80) canvas.layerSounds[lid] = pid
+            }
+        }
         canvas.aspectRatio = root.optDouble("aspect", 0.0).toFloat()
         canvas.showGrid = root.optBoolean("showGrid", false)
         canvas.showGuides = root.optBoolean("showGuides", true)

@@ -365,6 +365,7 @@ class FreeDesignActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::canvas.isInitialized && !projectTextSettings) canvas.textSettings = TextSettings.load(this)
+        if (::canvas.isInitialized) { canvas.removeCallbacks(ambientPoll); canvas.post(ambientPoll) }
         if (findViewById<View>(R.id.penScroll)?.visibility == View.VISIBLE
             && penStripFilter == PenStripFilter.ANIMATED
         ) startAnimatedPreviews()
@@ -375,6 +376,8 @@ class FreeDesignActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (::canvas.isInitialized) canvas.removeCallbacks(ambientPoll)
+        PenSoundPlayer.stopAmbient(System.identityHashCode(this))
         PenSoundPlayer.stopAll()
         stopAnimatedPreviews()
         stopPen3DPreviews()
@@ -2529,9 +2532,17 @@ class FreeDesignActivity : AppCompatActivity() {
                         if (layer.visible) AppLang.t("مخفی‌کردن", "Hide") else AppLang.t("نمایش‌دادن", "Show"),
                         if (layer.locked) AppLang.t("بازکردن قفل", "Unlock") else AppLang.t("قفل‌کردن", "Lock"),
                         AppLang.t("بالا بردن لایه", "Move layer up"),
-                        AppLang.t("پایین آوردن لایه", "Move layer down")
+                        AppLang.t("پایین آوردن لایه", "Move layer down"),
+                        AppLang.t("🔊 صدای این لایه", "🔊 Sound of this layer")
                     )
                     AlertDialog.Builder(this).setTitle(layer.name).setItems(opts) { _, op ->
+                        if (op == 5) {
+                            PenSoundTools.pickSoundSource(this, AppLang.t("صدای لایه «${layer.name}»", "Sound of layer “${layer.name}”")) { id ->
+                                if (id == null) canvas.layerSounds.remove(layer.id) else canvas.layerSounds[layer.id] = id
+                                markDirty()
+                            }
+                            return@setItems
+                        }
                         when (op) {
                             0 -> canvas.activeLayerId = layer.id
                             1 -> canvas.toggleLayerVisible(layer.id)
@@ -2788,6 +2799,9 @@ class FreeDesignActivity : AppCompatActivity() {
         iconBtn(FreeDesignIcons.Icon.SOUND, AppLang.t("صدای قلم‌ها", "Pen sounds")) {
             PenSoundDialog.showManager(this, canvas.pen.id) { buildPens() }
         }
+        iconBtn(FreeDesignIcons.Icon.MUTE, AppLang.t("قطع/ادامهٔ صدای زمینه", "Pause/resume ambient sound")) {
+            PenSoundDialog.toggleAmbient(this)
+        }
 
         // ★ دو دکمهٔ جدا برای قلم‌های ثابت و متحرک
         iconBtn(
@@ -2956,9 +2970,21 @@ class FreeDesignActivity : AppCompatActivity() {
     /** رویدادهای کشیدن روی بوم را به موتور صدا وصل می‌کند؛ برای هر قلمی (حتی قلم‌های تازه) خودکار کار می‌کند. */
     private fun wirePenSound() {
         canvas.onPenSoundStart = { key, penId -> PenSoundPlayer.startStroke(this, key, penId) }
-        canvas.onPenSoundMove = { key, speed -> PenSoundPlayer.updateStroke(key, speed) }
+        canvas.onPenSoundMove = { key, speed, pressure -> PenSoundPlayer.updateStroke(key, speed, pressure) }
         canvas.onPenSoundEnd = { key -> PenSoundPlayer.endStroke(key) }
         canvas.onPenSoundCancel = { PenSoundPlayer.endAllStrokes() }
+    }
+
+    /** صدای زمینه («تا وقتی قلم هست»): دوره‌ای بررسی می‌کند چه قلم‌هایی هنوز روی بوم‌اند. */
+    private val ambientPoll = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            try {
+                val ids = if (PenSoundStore.hasAmbient(this@FreeDesignActivity)) canvas.soundPensInUse() else emptySet()
+                PenSoundPlayer.syncAmbient(this@FreeDesignActivity, System.identityHashCode(this@FreeDesignActivity), ids)
+            } catch (_: Throwable) {}
+            canvas.postDelayed(this, 700L)
+        }
     }
 
     private fun openPenSound(pen: DesignPen) {

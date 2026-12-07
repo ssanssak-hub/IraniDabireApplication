@@ -353,6 +353,20 @@ object BrushTextPenDialog {
             addView(matBox)
             addView(reliefBox)
             addView(Button(activity).apply {
+                text = AppLang.t("🎚 صدای مخصوص این متن", "🎚 Sound for this text only")
+                isAllCaps = false; textSize = 11f
+                setOnClickListener {
+                    val cur = spec
+                    if (cur == null) {
+                        android.widget.Toast.makeText(activity, AppLang.t("ابتدا یک قلم انتخاب کنید", "Select a pen first"), android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        PenSoundTools.pickSoundSource(activity, AppLang.t("صدای مخصوص این متن", "Sound for this text only")) { id ->
+                            emit(cur.copy(soundPen = id))
+                        }
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
+            addView(Button(activity).apply {
                 text = AppLang.t("🔊 صدای قلم انتخاب‌شده", "🔊 Sound of the selected pen")
                 isAllCaps = false; textSize = 11f
                 setOnClickListener {
@@ -363,6 +377,11 @@ object BrushTextPenDialog {
                         PenSoundDialog.showForPen(activity, id) { refreshGrid() }
                     }
                 }
+            }, LinearLayout.LayoutParams(-1, -2))
+            addView(Button(activity).apply {
+                text = AppLang.t("⏯ قطع/ادامهٔ صدای زمینه", "⏯ Pause/resume ambient sound")
+                isAllCaps = false; textSize = 11f
+                setOnClickListener { PenSoundDialog.toggleAmbient(activity) }
             }, LinearLayout.LayoutParams(-1, -2))
             if (hooks != null) {
                 val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }

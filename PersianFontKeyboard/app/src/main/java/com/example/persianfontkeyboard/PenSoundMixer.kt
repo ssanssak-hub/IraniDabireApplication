@@ -22,17 +22,20 @@ object PenSoundMixer {
     /** زمان‌های رویدادها را با ضریب [k] تغییر می‌دهد (برای تبدیل زمان طراحی به زمان ویدیو). */
     fun scale(events: List<PenSoundEvent>, k: Double): List<PenSoundEvent> =
         events.map {
-            PenSoundEvent(it.penId, (it.startMs * k).toLong(), (it.durationMs * k).toLong().coerceAtLeast(1L))
+            PenSoundEvent(
+                it.penId, (it.startMs * k).toLong(), (it.durationMs * k).toLong().coerceAtLeast(1L),
+                it.speed, it.press, (it.stepMs * k).toLong().coerceAtLeast(1L)
+            )
         }
 
     /** رویدادهای صدای متنِ ویرایشگر اصلی (بلوک‌های متن با قلم و بلوک‌های طراحی). */
-    fun eventsForRichText(source: CharSequence, videoMs: Long): List<PenSoundEvent> {
+    fun eventsForRichText(ctx: Context, source: CharSequence, videoMs: Long): List<PenSoundEvent> {
         if (source !is Spanned) return emptyList()
         val out = ArrayList<PenSoundEvent>()
         for (s in source.getSpans(0, source.length, BrushTextBlockSpan::class.java)) {
             val b = s.obj.brush ?: continue
             val dur = if (BrushTextRenderer.isAnimatedPen(b.penId)) videoMs else minOf(videoMs, 1500L)
-            out.add(PenSoundEvent(b.penId, 0L, dur))
+            out.add(PenSoundEvent(PenSoundStore.idFor(ctx, b), 0L, dur))
         }
         for (s in source.getSpans(0, source.length, DesignBlockSpan::class.java)) out.addAll(s.soundEvents())
         return out
@@ -47,17 +50,43 @@ object PenSoundMixer {
 
     // ------------------------------------------------------------ رمزگشایی
 
-    private fun decode(ctx: Context, f: File): ShortArray? {
+    /** رمزگشاییِ فایل صوتی به PCM استریو ۴۴٫۱ کیلوهرتز (حداکثر ۳۰ ثانیه)؛ روی نخ پس‌زمینه صدا بزنید. */
+    fun decodePcm(ctx: Context, f: File): ShortArray? = decode(ctx.applicationContext, f)
+
+    /** رمزگشایی تک‌کاناله و کم‌کیفیت (۸ کیلوهرتز) برای کل فایل (تا ۱۰ دقیقه)، فقط برای رسم شکل موج و برش. */
+    fun decodeWave(ctx: Context, f: File): ShortArray? = decodeRaw(ctx.applicationContext, f, 8000, 1, 600)
+
+    /** قله‌های نرمال‌شدهٔ [n] بازه برای رسم شکل موج. */
+    fun peaks(pcm: ShortArray, n: Int, channels: Int = 2): FloatArray {
+        val frames = pcm.size / channels
+        val out = FloatArray(n)
+        if (frames == 0) return out
+        var mx = 1
+        for (i in 0 until n) {
+            val a = (i.toLong() * frames / n).toInt()
+            val b = ((i + 1).toLong() * frames / n).toInt().coerceAtLeast(a + 1).coerceAtMost(frames)
+            var p = 0
+            for (j in a until b) { val v = kotlin.math.abs(pcm[j * channels].toInt()); if (v > p) p = v }
+            out[i] = p.toFloat()
+            if (p > mx) mx = p
+        }
+        for (i in 0 until n) out[i] /= mx
+        return out
+    }
+
+    private fun decode(ctx: Context, f: File): ShortArray? = decodeRaw(ctx, f, SR, 2, 120)
+
+    private fun decodeRaw(ctx: Context, f: File, rate: Int, ch: Int, maxSec: Int): ShortArray? {
         val tmp = File(ctx.cacheDir, "pen_sound_dec_${System.nanoTime()}.pcm")
         return try {
-            val cmd = "-y -i \"${f.absolutePath}\" -vn -t 30 -ar $SR -ac 2 -f s16le \"${tmp.absolutePath}\""
+            val cmd = "-y -i \"${f.absolutePath}\" -vn -t $maxSec -ar $rate -ac $ch -f s16le \"${tmp.absolutePath}\""
             val session = FFmpegKit.execute(cmd)
-            if (!session.returnCode.isValueSuccess || !tmp.exists() || tmp.length() < 8) {
+            if (!session.returnCode.isValueSuccess || !tmp.exists() || tmp.length() < 4) {
                 null
             } else {
                 val bytes = tmp.readBytes()
                 val n = bytes.size / 2
-                val out = ShortArray(n - n % 2)
+                val out = ShortArray(n - n % ch)
                 ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out)
                 out
             }
@@ -80,7 +109,20 @@ object PenSoundMixer {
         val cache = HashMap<String, ShortArray?>()
         var any = false
 
+        // صدای زمینه: از اولین حضور آن قلم تا پایان خروجی پیوسته می‌ماند (قلم‌هایی که صدای پیش‌فرض را می‌گیرند یک بار)
+        val prepared = ArrayList<PenSoundEvent>()
+        val ambientFirst = HashMap<String, Long>()
         for (e in events) {
+            val rs = PenSoundStore.resolve(app, e.penId) ?: continue
+            if (rs.mode == PenSoundMode.AMBIENT) {
+                ambientFirst[rs.penId] = minOf(ambientFirst[rs.penId] ?: Long.MAX_VALUE, e.startMs)
+            } else {
+                prepared.add(e)
+            }
+        }
+        for ((entryId, st0) in ambientFirst) prepared.add(PenSoundEvent(entryId, st0, total - st0))
+
+        for (e in prepared) {
             val s = PenSoundStore.resolve(app, e.penId) ?: continue
             val f = PenSoundStore.file(app, s)
             val key = f.absolutePath
@@ -89,12 +131,21 @@ object PenSoundMixer {
 
             val startFrame = (e.startMs * SR / 1000L).toInt()
             if (startFrame < 0 || startFrame >= frames) continue
-            val lenFrames = (e.durationMs * SR / 1000L).toInt().coerceAtLeast(SR / 20)
-            val once = s.mode == PenSoundMode.ONCE
-            val loop = s.mode == PenSoundMode.LOOP
-            val endLimit = if (once) frames else minOf(frames, startFrame + lenFrames)
             val srcFrames = pcm.size / 2
             val step = s.rate.toDouble()
+            // مدت/تعداد پخشِ تعیین‌شده توسط کاربر: صدا همان‌قدر (با تکرار) پخش می‌شود، نه به‌اندازهٔ طول ضربه
+            val fixed = s.fixedLength
+            var lenFrames = (e.durationMs * SR / 1000L).toInt().coerceAtLeast(SR / 20)
+            if (fixed) {
+                var l = Double.MAX_VALUE
+                if (s.repeatCount > 0) l = s.repeatCount * (srcFrames / step)
+                if (s.playSeconds > 0f) l = minOf(l, s.playSeconds.toDouble() * SR)
+                lenFrames = l.coerceAtMost(frames.toDouble()).toInt().coerceAtLeast(SR / 50)
+            }
+            val once = s.mode == PenSoundMode.ONCE && !fixed
+            val loop = s.mode == PenSoundMode.LOOP || s.mode == PenSoundMode.AMBIENT || fixed
+            val endLimit = if (once) frames else minOf(frames, startFrame + lenFrames)
+            val reactive = s.speedReactive || s.pressureReactive
             val vol = s.volume * master / 32768f
             val fadeOut = (s.fadeOutMs.toLong() * SR / 1000L).toInt()
             val fadeIn = SR / 125
@@ -115,6 +166,12 @@ object PenSoundMixer {
                 val r = pcm[ip * 2 + 1] * (1f - frac) + pcm[ip2 * 2 + 1] * frac
                 var g = vol
                 val rel = i - startFrame
+                if (reactive && (e.speed != null || e.press != null)) {
+                    val idx = (rel.toLong() * 1000L / SR / e.stepMs).toInt()
+                    val sp = e.speed?.let { it[idx.coerceIn(0, it.size - 1)] } ?: 1200f
+                    val pr = e.press?.let { it[idx.coerceIn(0, it.size - 1)] } ?: 1f
+                    g *= PenSoundPlayer.levelFor(s, sp, pr)
+                }
                 if (rel < fadeIn) g *= rel / fadeIn.toFloat()
                 if (!once && fadeOut > 0) {
                     val left = endLimit - i

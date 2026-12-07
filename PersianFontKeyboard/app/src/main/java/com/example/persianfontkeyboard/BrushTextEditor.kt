@@ -415,6 +415,19 @@ object BrushTextEditor {
         val r = object : Runnable {
             override fun run() {
                 val e = edit.text
+                // صدای زمینه: تا وقتی بلوکی با آن قلم در متن هست (و صفحه دیده می‌شود) پیوسته؛ وگرنه قطع
+                try {
+                    val vis = e is Spannable && edit.isShown && edit.windowVisibility == View.VISIBLE && edit.hasWindowFocus()
+                    val ids = HashSet<String>()
+                    if (vis && PenSoundStore.hasAmbient(edit.context)) {
+                        val sp = e as Spannable
+                        for (s in sp.getSpans(0, sp.length, BrushTextBlockSpan::class.java)) {
+                            s.obj.brush?.let { ids.add(PenSoundStore.idFor(edit.context, it)) }
+                        }
+                        for (s in sp.getSpans(0, sp.length, DesignBlockSpan::class.java)) ids.addAll(s.soundPens())
+                    }
+                    PenSoundPlayer.syncAmbient(edit.context, System.identityHashCode(edit), ids)
+                } catch (_: Throwable) {}
                 var live = false
                 var slowestMs = 0L
                 // صفحه دیده نمی‌شود (برنامه در پس‌زمینه یا پنجره پوشیده) = بازکشی نکن؛ باتری و پردازنده حفظ شود
@@ -473,6 +486,7 @@ object BrushTextEditor {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
                 tick.removeCallbacks(r)
+                PenSoundPlayer.stopAmbient(System.identityHashCode(edit))
                 attached.remove(edit)
                 watchers.remove(edit)?.let { edit.removeTextChangedListener(it) }
                 edit.removeOnAttachStateChangeListener(this)

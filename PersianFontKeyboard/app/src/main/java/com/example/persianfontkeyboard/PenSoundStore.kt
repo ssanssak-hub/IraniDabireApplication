@@ -4,10 +4,16 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.arthenica.ffmpegkit.FFmpegKit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -25,7 +31,13 @@ enum class PenSoundMode {
     ONCE,
 
     /** با شروع ضربه پخش می‌شود و با پایان ضربه (با محوشدن) قطع می‌شود. */
-    CUT;
+    CUT,
+
+    /**
+     * صدای زمینه: تا وقتی چیزی با این قلم روی بوم یا در متن هست (کاملاً پاک نشده) پیوسته تکرار می‌شود
+     * و با پاک‌شدن همهٔ آن‌ها، قطع‌کردنِ کاربر یا حذف صدا قطع می‌شود.
+     */
+    AMBIENT;
 
     companion object {
         fun from(i: Int): PenSoundMode = values().getOrElse(i) { LOOP }
@@ -45,12 +57,31 @@ data class PenSound(
     val rate: Float = 1f,
     /** true = بلندی صدا با سرعت کشیدن قلم تغییر می‌کند (فقط هنگام کشیدن روی بوم). */
     val speedReactive: Boolean = false,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** true = بلندی صدا با فشار قلم روی صفحه تغییر می‌کند (فقط هنگام کشیدن روی بوم). */
+    val pressureReactive: Boolean = false,
+    /** نام فایل اصلیِ صدا پیش از برش/افکت (برای «بازگردانی اصل»)؛ null = ویرایش نشده. */
+    val orig: String? = null,
+    /** مدت ثابت پخش برحسب ثانیه در هر بار فعال‌شدن (۰ = خودکار). اگر صدا کوتاه‌تر باشد تکرار می‌شود. */
+    val playSeconds: Float = 0f,
+    /** تعداد دفعات پخش در هر بار فعال‌شدن (۰ = خودکار). */
+    val repeatCount: Int = 0,
+    /** افکت‌های اعمال‌شده روی فایل اصلی (نام‌ها با کاما). */
+    val fx: String = "",
+    /** بازهٔ برش نسبت به فایل اصلی؛ ۰ و ۰ = بدون برش. */
+    val trimStartMs: Long = 0L,
+    val trimEndMs: Long = 0L
 ) {
+    /** true = طول پخش را خود کاربر تعیین کرده (ثانیه یا تعداد) و با برداشتن قلم قطع نمی‌شود. */
+    val fixedLength: Boolean get() = mode != PenSoundMode.AMBIENT && (repeatCount > 0 || playSeconds > 0f)
+
     fun toJson(): JSONObject = JSONObject()
         .put("pen", penId).put("file", file).put("label", label).put("dur", durationMs)
         .put("vol", volume.toDouble()).put("mode", mode.ordinal).put("fade", fadeOutMs)
         .put("rate", rate.toDouble()).put("spd", speedReactive).put("on", enabled)
+        .put("prs", pressureReactive).put("sec", playSeconds.toDouble()).put("rep", repeatCount)
+        .put("fx", fx).put("ts", trimStartMs).put("te", trimEndMs)
+        .apply { if (orig != null) put("orig", orig) }
 
     companion object {
         fun fromJson(o: JSONObject): PenSound? {
@@ -65,14 +96,30 @@ data class PenSound(
                 fadeOutMs = o.optInt("fade", 180).coerceIn(0, 2000),
                 rate = o.optDouble("rate", 1.0).toFloat().coerceIn(0.5f, 2f),
                 speedReactive = o.optBoolean("spd", false),
-                enabled = o.optBoolean("on", true)
+                enabled = o.optBoolean("on", true),
+                pressureReactive = o.optBoolean("prs", false),
+                orig = o.optString("orig", "").ifEmpty { null },
+                playSeconds = o.optDouble("sec", 0.0).toFloat().coerceIn(0f, 600f),
+                repeatCount = o.optInt("rep", 0).coerceIn(0, 100),
+                fx = o.optString("fx", "").take(200),
+                trimStartMs = o.optLong("ts", 0L).coerceAtLeast(0L),
+                trimEndMs = o.optLong("te", 0L).coerceAtLeast(0L)
             )
         }
     }
 }
 
 /** یک رویداد صدا روی خط زمانیِ طراحی یا خروجی. */
-data class PenSoundEvent(val penId: String, val startMs: Long, val durationMs: Long)
+data class PenSoundEvent(
+    val penId: String,
+    val startMs: Long,
+    val durationMs: Long,
+    /** سرعت کشیدن (dp بر ثانیه) در هر [stepMs]؛ برای صدای وابسته به سرعت در خروجی ویدیو. null = نامعلوم. */
+    val speed: FloatArray? = null,
+    /** فشار قلم (۰ تا ۱) در هر [stepMs]؛ برای صدای وابسته به فشار در خروجی ویدیو. */
+    val press: FloatArray? = null,
+    val stepMs: Long = 100L
+)
 
 /** تنظیمات کلیِ صدای قلم‌ها. */
 data class PenSoundSettings(
@@ -81,7 +128,9 @@ data class PenSoundSettings(
     /** صدا در خروجی ویدیو (MP4) هم گذاشته شود. */
     val inVideo: Boolean = true,
     /** هنگام درج قلم/طراحی در ویرایشگر اصلی صدا پخش شود. */
-    val inEditor: Boolean = true
+    val inEditor: Boolean = true,
+    /** صدای زمینه («تا وقتی قلم هست») کار کند. */
+    val ambient: Boolean = true
 )
 
 object PenSoundStore {
@@ -117,17 +166,22 @@ object PenSoundStore {
             enabled = p.getBoolean("enabled", true),
             volume = p.getFloat("volume", 1f).coerceIn(0f, 1f),
             inVideo = p.getBoolean("in_video", true),
-            inEditor = p.getBoolean("in_editor", true)
+            inEditor = p.getBoolean("in_editor", true),
+            ambient = p.getBoolean("ambient", true)
         )
         cachedSettings = s
         return s
     }
 
+    /** بعد از بازیابی پشتیبان، تنظیمات ذخیره‌شده دوباره از prefs خوانده شوند. */
+    fun invalidateSettingsCache() { cachedSettings = null }
+
     fun saveSettings(ctx: Context, s: PenSoundSettings) {
         cachedSettings = s
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("enabled", s.enabled).putFloat("volume", s.volume)
-            .putBoolean("in_video", s.inVideo).putBoolean("in_editor", s.inEditor).apply()
+            .putBoolean("in_video", s.inVideo).putBoolean("in_editor", s.inEditor)
+            .putBoolean("ambient", s.ambient).apply()
         notifyChanged()
     }
 
@@ -223,13 +277,17 @@ object PenSoundStore {
     }
 
     private fun fileUsedElsewhere(file: String, exceptPen: String): Boolean =
-        synchronized(lock) { map.values.any { it.penId != exceptPen && it.file == file } }
+        synchronized(lock) { map.values.any { it.penId != exceptPen && (it.file == file || it.orig == file) } }
 
     private fun put(ctx: Context, s: PenSound) {
         ensureLoaded(ctx)
         val old = synchronized(lock) { map.put(s.penId, s) }
-        if (old != null && old.file != s.file && !fileUsedElsewhere(old.file, s.penId)) {
-            runCatching { File(dir(ctx), old.file).delete() }
+        if (old != null) {
+            for (name in listOfNotNull(old.file, old.orig)) {
+                if (name != s.file && name != s.orig && !fileUsedElsewhere(name, s.penId)) {
+                    runCatching { File(dir(ctx), name).delete() }
+                }
+            }
         }
         persist(ctx)
         notifyChanged()
@@ -288,7 +346,7 @@ object PenSoundStore {
         if (dur <= 0L) { dest.delete(); return null }
         rememberName(app, dest.name)
         val s = (keep ?: PenSound(penId, dest.name, label, dur)).copy(
-            penId = penId, file = dest.name, label = label, durationMs = dur, enabled = true
+            penId = penId, file = dest.name, label = label, durationMs = dur, enabled = true, orig = null
         )
         put(app, s)
         return s
@@ -311,14 +369,18 @@ object PenSoundStore {
     fun remove(ctx: Context, penId: String) {
         ensureLoaded(ctx)
         val old = synchronized(lock) { map.remove(penId) }
-        if (old != null && !fileUsedElsewhere(old.file, penId)) runCatching { File(dir(ctx), old.file).delete() }
+        if (old != null) {
+            for (name in listOfNotNull(old.file, old.orig)) {
+                if (!fileUsedElsewhere(name, penId)) runCatching { File(dir(ctx), name).delete() }
+            }
+        }
         persist(ctx)
         notifyChanged()
     }
 
     fun removeAll(ctx: Context) {
         ensureLoaded(ctx)
-        val files = synchronized(lock) { val f = map.values.map { it.file }.distinct(); map.clear(); f }
+        val files = synchronized(lock) { val f = map.values.flatMap { listOfNotNull(it.file, it.orig) }.distinct(); map.clear(); f }
         files.forEach { runCatching { File(dir(ctx), it).delete() } }
         persist(ctx)
         notifyChanged()
@@ -351,7 +413,7 @@ object PenSoundStore {
                 val dst = File(out, s.file)
                 if (!dst.exists() || dst.length() != src.length()) src.copyTo(dst, overwrite = true)
             }
-            arr.put(s.copy(penId = id).toJson())
+            arr.put(s.copy(penId = id, orig = null).toJson())
         }
         if (arr.length() == 0) { out.deleteRecursively(); return }
         File(out, JSON_NAME).writeText(arr.toString(), Charsets.UTF_8)
@@ -379,9 +441,240 @@ object PenSoundStore {
             val local = File(dir(ctx), s.file)
             if (!local.exists()) src.copyTo(local, overwrite = false)
             rememberName(ctx, s.file)
-            synchronized(lock) { map[s.penId] = s }
+            synchronized(lock) { map[s.penId] = s.copy(orig = null) }
             changed = true
         }
         if (changed) { persist(ctx); notifyChanged() }
     }
+
+    // ------------------------------------------------------------ ویرایش صدا (برش و افکت)
+
+    /**
+     * صدای قلم را با یک فرمان FFmpeg به فایل تازه‌ای تبدیل می‌کند و جایگزین می‌کند؛ فایل اصلی برای «بازگردانی» می‌ماند.
+     * روی نخ پس‌زمینه صدا بزنید. نتیجه false یعنی FFmpeg ناموفق بود و چیزی عوض نشد.
+     */
+    fun bake(
+        ctx: Context, penId: String,
+        meta: (PenSound) -> PenSound = { it },
+        buildCmd: (input: String, output: String) -> String
+    ): Boolean {
+        val app = ctx.applicationContext
+        val cur = own(app, penId) ?: return false
+        // همیشه از فایل اصلی دوباره ساخته می‌شود تا افکت‌ها روی هم انباشته و خراب نشوند
+        val src = File(dir(app), cur.orig ?: cur.file)
+        if (!src.exists()) return false
+        val dest = File(dir(app), "${safe(penId)}_${System.currentTimeMillis()}.m4a")
+        return try {
+            val session = FFmpegKit.execute(buildCmd(src.absolutePath, dest.absolutePath))
+            val dur = if (session.returnCode.isValueSuccess && dest.exists()) durationOf(dest) else 0L
+            if (dur <= 0L) {
+                dest.delete()
+                false
+            } else {
+                rememberName(app, dest.name)
+                put(app, meta(cur.copy(file = dest.name, durationMs = dur, orig = cur.orig ?: cur.file)))
+                true
+            }
+        } catch (_: Throwable) {
+            dest.delete()
+            false
+        }
+    }
+
+    /** برگرداندن صدا به فایل اصلیِ پیش از برش/افکت. */
+    fun revertOriginal(ctx: Context, penId: String): Boolean {
+        val app = ctx.applicationContext
+        val cur = own(app, penId) ?: return false
+        val o = cur.orig ?: return false
+        val f = File(dir(app), o)
+        if (!f.exists()) return false
+        val dur = durationOf(f)
+        if (dur <= 0L) return false
+        put(app, cur.copy(file = o, durationMs = dur, orig = null, fx = "", trimStartMs = 0L, trimEndMs = 0L))
+        return true
+    }
+
+    /** آیا صدای زمینهٔ فعالی (برای قلمی) تنظیم شده است؟ ارزان است؛ برای پرسش‌های دوره‌ای. */
+    fun hasAmbient(ctx: Context): Boolean {
+        ensureLoaded(ctx)
+        return synchronized(lock) { map.values.any { it.enabled && it.mode == PenSoundMode.AMBIENT } }
+    }
+
+    /** شناسهٔ صدایی که برای یک متنِ دارای قلم پخش می‌شود: «صدای مخصوص متن» اگر تنظیم و معتبر باشد، وگرنه صدای قلم. */
+    fun idFor(ctx: Context, spec: BrushTextSpec): String {
+        val sp = spec.soundPen
+        return if (sp != null && resolve(ctx, sp) != null) sp else spec.penId
+    }
+
+    // ------------------------------------------------------------ بسته‌های صدا و پشتیبان
+
+    private val AUDIO_EXT = setOf("m4a", "mp3", "wav", "ogg", "aac", "flac", "opus", "3gp", "amr", "mp4")
+    private val SAFE_FILE = Regex("^[A-Za-z0-9._-]{1,120}$")
+    private val SAFE_PEN = Regex("^[A-Za-z0-9_*.-]{1,80}$")
+    private const val PACK_JSON = "pack.json"
+    private const val MAX_PACK_TOTAL = 200L * 1024 * 1024
+    private const val MAX_JSON_BYTES = 2 * 1024 * 1024
+
+    fun isSafeFileName(n: String): Boolean = SAFE_FILE.matches(n) && !n.contains("..")
+
+    fun safePackName(n: String): String =
+        n.filter { it.isLetterOrDigit() || it == '_' || it == '-' || it == ' ' }.trim().take(40).replace(' ', '_')
+
+    private fun packsDir(ctx: Context): File {
+        val d = File(ctx.applicationContext.filesDir, "pen_sound_packs")
+        if (!d.exists()) d.mkdirs()
+        return d
+    }
+
+    /** پوشهٔ موقت برای وارد کردن بسته یا پشتیبان؛ هر بار خالی می‌شود. */
+    fun importTmpDir(ctx: Context): File {
+        val d = File(ctx.applicationContext.cacheDir, "pen_sound_import")
+        d.deleteRecursively()
+        d.mkdirs()
+        return d
+    }
+
+    /** همهٔ صداها را (فایل‌های کوچک‌تر از [maxFileBytes]) با پیشوند [prefix] داخل یک zip می‌نویسد. خروجی: تعداد صدا. */
+    fun writePack(ctx: Context, zip: ZipOutputStream, prefix: String, maxFileBytes: Long): Int {
+        ensureLoaded(ctx)
+        val arr = JSONArray()
+        val added = HashSet<String>()
+        var n = 0
+        for (s in all(ctx)) {
+            val f = File(dir(ctx), s.file)
+            if (!f.exists() || f.length() > maxFileBytes) continue
+            if (!isSafeFileName(s.file) || !SAFE_PEN.matches(s.penId)) continue
+            if (added.add(s.file)) {
+                zip.putNextEntry(ZipEntry("${prefix}files/${s.file}"))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+            arr.put(s.copy(orig = null).toJson())
+            n++
+        }
+        zip.putNextEntry(ZipEntry("$prefix$PACK_JSON"))
+        zip.write(JSONObject().put("app", "PenSounds").put("v", 1).put("sounds", arr).toString().toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+        return n
+    }
+
+    fun exportPackZip(ctx: Context, out: OutputStream): Int = ZipOutputStream(out).use { writePack(ctx, it, "", MAX_BYTES) }
+
+    /** zip را با بررسی امنیتی (نام‌های تخت، پسوند صوتی، سقف حجم) در [tmp] باز می‌کند و متن pack.json را برمی‌گرداند. */
+    private fun readPackZip(input: InputStream, tmp: File): String? {
+        var json: String? = null
+        var total = 0L
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (e.isDirectory) continue
+                val name = e.name
+                if (name == PACK_JSON) {
+                    val bo = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val k = zip.read(buf)
+                        if (k < 0) break
+                        bo.write(buf, 0, k)
+                        if (bo.size() > MAX_JSON_BYTES) throw IllegalArgumentException("pack too large")
+                    }
+                    json = bo.toString("UTF-8")
+                } else if (name.startsWith("files/")) {
+                    val fn = name.removePrefix("files/")
+                    if (!isSafeFileName(fn)) continue
+                    if (fn.substringAfterLast('.', "").lowercase(Locale.US) !in AUDIO_EXT) continue
+                    var size = 0L
+                    File(tmp, fn).outputStream().use { o ->
+                        val buf = ByteArray(32 * 1024)
+                        while (true) {
+                            val k = zip.read(buf)
+                            if (k < 0) break
+                            size += k; total += k
+                            if (size > MAX_BYTES || total > MAX_PACK_TOTAL) throw IllegalArgumentException("pack too large")
+                            o.write(buf, 0, k)
+                        }
+                    }
+                }
+            }
+        }
+        return json
+    }
+
+    /**
+     * صداهای یک بسته را (که فایل‌هایش در [filesDir] است) وارد می‌کند. با [replace] = false قلمی که صدای خودش را دارد دست نمی‌خورد.
+     * هر ورودی جداگانه اعتبارسنجی می‌شود (شناسهٔ قلم، نام و پسوند فایل، قابل‌پخش‌بودن). خروجی: تعداد صدای واردشده.
+     */
+    fun importPackDir(ctx: Context, packJson: String, filesDir: File, replace: Boolean): Int {
+        val app = ctx.applicationContext
+        ensureLoaded(app)
+        val root = JSONObject(packJson)
+        if (root.optString("app") != "PenSounds") {
+            throw IllegalArgumentException(AppLang.t("این فایل، بستهٔ صدای قلم‌ها نیست", "This isn't a pen sound pack"))
+        }
+        val arr = root.optJSONArray("sounds") ?: return 0
+        val local = HashMap<String, String>()
+        var n = 0
+        for (i in 0 until arr.length()) {
+            val s = PenSound.fromJson(arr.optJSONObject(i) ?: continue) ?: continue
+            if (!SAFE_PEN.matches(s.penId) || !isSafeFileName(s.file)) continue
+            if (!replace && hasOwn(app, s.penId)) continue
+            val ext = s.file.substringAfterLast('.', "").lowercase(Locale.US)
+            if (ext !in AUDIO_EXT) continue
+            val src = File(filesDir, s.file)
+            if (!src.exists()) continue
+            var name = local[s.file]
+            if (name == null) {
+                val d = File(dir(app), "imp_${System.currentTimeMillis()}_${local.size}.$ext")
+                try { src.copyTo(d, overwrite = true) } catch (_: Throwable) { d.delete(); continue }
+                if (durationOf(d) <= 0L) { d.delete(); continue }
+                name = d.name
+                local[s.file] = name
+                rememberName(app, name)
+            }
+            put(app, s.copy(file = name, durationMs = durationOf(File(dir(app), name)), orig = null))
+            n++
+        }
+        return n
+    }
+
+    fun importPackZip(ctx: Context, input: InputStream, replace: Boolean): Int {
+        val tmp = importTmpDir(ctx)
+        try {
+            val json = readPackZip(input, tmp)
+                ?: throw IllegalArgumentException(AppLang.t("این فایل، بستهٔ صدای قلم‌ها نیست", "This isn't a pen sound pack"))
+            return importPackDir(ctx, json, tmp, replace)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    fun listPacks(ctx: Context): List<String> =
+        packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".zip") }?.map { it.name.removeSuffix(".zip") }?.sorted() ?: emptyList()
+
+    /** وضعیت فعلی صداها را به‌عنوان یک بسته ذخیره می‌کند. خروجی: تعداد صدا؛ ۰ = چیزی برای ذخیره نبود؛ ‎-۱ = نام نامعتبر. */
+    fun savePack(ctx: Context, name: String): Int {
+        val n = safePackName(name)
+        if (n.isEmpty()) return -1
+        val dir = packsDir(ctx)
+        val tmp = File(dir, "$n.zip.tmp")
+        val count = try { tmp.outputStream().use { exportPackZip(ctx, it) } } catch (_: Throwable) { tmp.delete(); 0 }
+        if (count == 0) { tmp.delete(); return 0 }
+        val f = File(dir, "$n.zip")
+        if (f.exists()) f.delete()
+        if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+        return count
+    }
+
+    fun applyPack(ctx: Context, name: String, replace: Boolean): Int {
+        val f = File(packsDir(ctx), safePackName(name) + ".zip")
+        if (!f.exists()) return 0
+        return f.inputStream().use { importPackZip(ctx, it, replace) }
+    }
+
+    fun deletePack(ctx: Context, name: String) {
+        runCatching { File(packsDir(ctx), safePackName(name) + ".zip").delete() }
+    }
+
+    /** برای پشتیبان‌گیری عمومی برنامه ([BackupManager]). فایل‌های بزرگ‌تر از ۸ مگابایت در پشتیبان نمی‌آیند. */
+    fun writeBackupEntries(ctx: Context, zip: ZipOutputStream): Int = writePack(ctx, zip, "pensounds/", 8L * 1024 * 1024)
 }

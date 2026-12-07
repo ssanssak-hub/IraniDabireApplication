@@ -99,6 +99,28 @@ object PenSoundDialog {
         PenSoundMode.LOOP -> AppLang.t("تکرار تا برداشتن قلم", "Loop while drawing")
         PenSoundMode.ONCE -> AppLang.t("یک بار کامل", "Play once, fully")
         PenSoundMode.CUT -> AppLang.t("تا پایان ضربه", "Until the stroke ends")
+        PenSoundMode.AMBIENT -> AppLang.t("زمینه: تا وقتی قلم هست (کاملاً پاک نشده)", "Ambient: while the pen is present (not fully erased)")
+    }
+
+    /** ارقام فارسی/عربی را لاتین می‌کند تا عدد تایپ‌شده درست خوانده شود. */
+    private fun latinDigits(s: String): String {
+        val sb = StringBuilder()
+        for (ch in s) sb.append(when (ch) {
+            in '۰'..'۹' -> '0' + (ch - '۰')
+            in '٠'..'٩' -> '0' + (ch - '٠')
+            '٫', '،', ',' -> '.'
+            else -> ch
+        })
+        return sb.toString()
+    }
+
+    /** قطع/ادامهٔ موقتِ همهٔ صداهای زمینه؛ از طراحی آزاد و پنجرهٔ قلم ویرایشگر اصلی هم صدا زده می‌شود. */
+    fun toggleAmbient(a: AppCompatActivity) {
+        val pause = !PenSoundPlayer.isAmbientPaused()
+        PenSoundPlayer.setAmbientPaused(pause)
+        toast(a,
+            if (pause) "صدای زمینه قطع شد؛ با زدن دوباره ادامه می‌یابد" else "صدای زمینه ادامه یافت",
+            if (pause) "Ambient sound paused; tap again to resume" else "Ambient sound resumed")
     }
 
     private fun fmtDur(ms: Long): String {
@@ -169,6 +191,9 @@ object PenSoundDialog {
             }
         }
 
+        /** بلندی لحظه‌ای ورودی میکروفون (۰ تا ۳۲۷۶۷) برای نوار سطح صدا. */
+        fun amplitude(): Int = try { rec?.maxAmplitude ?: 0 } catch (_: Throwable) { 0 }
+
         fun cancel() {
             val r = rec
             rec = null
@@ -202,12 +227,14 @@ object PenSoundDialog {
             "نزدیک میکروفون صحبت کنید یا صدا بسازید. حداکثر $MAX_RECORD_SEC ثانیه.",
             "Speak or make a sound near the microphone. Up to $MAX_RECORD_SEC seconds."
         )).apply { gravity = Gravity.CENTER }
+        val meter = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         val tick = object : Runnable {
             override fun run() {
                 if (!session.running) return
                 val sec = (SystemClock.uptimeMillis() - startMs) / 1000L
                 timer.text = String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60)
-                if (sec >= MAX_RECORD_SEC) finish() else handler.postDelayed(this, 250L)
+                meter.progress = (session.amplitude() * 100 / 32767).coerceIn(0, 100)
+                if (sec >= MAX_RECORD_SEC) finish() else handler.postDelayed(this, 120L)
             }
         }
         val btn = Button(activity).apply {
@@ -218,6 +245,7 @@ object PenSoundDialog {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 4))
             addView(timer, LinearLayout.LayoutParams(-1, -2))
+            addView(meter, LinearLayout.LayoutParams(-1, -2))
             addView(hint, LinearLayout.LayoutParams(-1, -2))
             addView(btn, LinearLayout.LayoutParams(-1, -2))
         }
@@ -349,6 +377,21 @@ object PenSoundDialog {
                 box.addView(row(activity, *buttons.toTypedArray()))
 
                 if (own != null) {
+                    val tools = ArrayList<View>()
+                    tools.add(button(activity, "✂ برش صدا", "✂ Trim") {
+                        PenSoundTools.showTrim(activity, penId) { changed(); render() }
+                    })
+                    tools.add(button(activity, "🎛 افکت", "🎛 Effects") {
+                        PenSoundTools.showFx(activity, penId) { changed(); render() }
+                    })
+                    if (own.orig != null) tools.add(button(activity, "↩ بازگردانی اصل", "↩ Restore original") {
+                        if (PenSoundStore.revertOriginal(activity, penId)) { changed(); render() }
+                        else toast(activity, "فایل اصلی دیگر در دسترس نیست", "The original file is no longer available")
+                    })
+                    box.addView(row(activity, *tools.toTypedArray()))
+                }
+
+                if (own != null) {
                     box.addView(CheckBox(activity).apply {
                         text = AppLang.t("صدای این قلم روشن باشد", "Sound is on for this pen")
                         setTextColor(textColor(activity))
@@ -377,6 +420,41 @@ object PenSoundDialog {
                 seek(activity, box, { AppLang.t("محوشدن در پایان: $it میلی‌ثانیه", "Fade-out: $it ms") }, 1000, eff.fadeOutMs) { v ->
                     edit { it.copy(fadeOutMs = v) }
                 }
+                if (eff.mode != PenSoundMode.AMBIENT) {
+                    box.addView(label(activity, AppLang.t(
+                        "پخش دلخواه (۰ = خودکار): مدت به ثانیه و تعداد دفعات در هر بار استفاده از قلم. اگر پر شود، با برداشتن قلم هم قطع نمی‌شود.",
+                        "Custom playback (0 = automatic): seconds and number of plays per use of the pen. When set, lifting the pen doesn't cut it."
+                    )))
+                    val secEdit = EditText(activity).apply {
+                        hint = AppLang.t("ثانیه", "Seconds")
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        setText(if (eff.playSeconds > 0f) eff.playSeconds.toString().removeSuffix(".0") else "")
+                        textSize = 13f
+                    }
+                    val repEdit = EditText(activity).apply {
+                        hint = AppLang.t("تعداد پخش", "Number of plays")
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        setText(if (eff.repeatCount > 0) eff.repeatCount.toString() else "")
+                        textSize = 13f
+                    }
+                    secEdit.addTextChangedListener(object : android.text.TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                        override fun afterTextChanged(e: android.text.Editable?) {
+                            val v = latinDigits(e?.toString() ?: "").toFloatOrNull() ?: 0f
+                            edit { it.copy(playSeconds = v.coerceIn(0f, 600f)) }
+                        }
+                    })
+                    repEdit.addTextChangedListener(object : android.text.TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                        override fun afterTextChanged(e: android.text.Editable?) {
+                            val v = latinDigits(e?.toString() ?: "").toIntOrNull() ?: 0
+                            edit { it.copy(repeatCount = v.coerceIn(0, 100)) }
+                        }
+                    })
+                    box.addView(row(activity, secEdit, repEdit))
+                }
                 seek(activity, box, { AppLang.t("سرعت پخش: ${it + 50}٪", "Speed: ${it + 50}%") }, 150, (eff.rate * 100).toInt() - 50) { v ->
                     edit { it.copy(rate = (v + 50) / 100f) }
                 }
@@ -385,6 +463,12 @@ object PenSoundDialog {
                     setTextColor(textColor(activity))
                     isChecked = eff.speedReactive
                     setOnCheckedChangeListener { _, on -> edit { it.copy(speedReactive = on) } }
+                })
+                box.addView(CheckBox(activity).apply {
+                    text = AppLang.t("بلندی صدا با فشار قلم تغییر کند", "Volume follows the pen pressure")
+                    setTextColor(textColor(activity))
+                    isChecked = eff.pressureReactive
+                    setOnCheckedChangeListener { _, on -> edit { it.copy(pressureReactive = on) } }
                 })
             }
 
@@ -439,6 +523,9 @@ object PenSoundDialog {
         seek(activity, box, { AppLang.t("بلندی کلی: $it٪", "Master volume: $it%") }, 100, (st.volume * 100).toInt()) { v ->
             st = st.copy(volume = v / 100f); PenSoundStore.saveSettings(activity, st)
         }
+        box.addView(check("صدای زمینه («تا وقتی قلم هست») کار کند", "Ambient sound (“while the pen is present”) is on", st.ambient) {
+            st = st.copy(ambient = it); PenSoundStore.saveSettings(activity, st)
+        })
         box.addView(check("صدا در خروجی ویدیو (MP4) هم باشد", "Include sound in MP4 video exports", st.inVideo) {
             st = st.copy(inVideo = it); PenSoundStore.saveSettings(activity, st)
         })
@@ -447,7 +534,7 @@ object PenSoundDialog {
             "Play the sound when a pen/design is sent to the main editor", st.inEditor
         ) { st = st.copy(inEditor = it); PenSoundStore.saveSettings(activity, st) })
         box.addView(label(activity, AppLang.t(
-            "خروجی‌های ثابت (PNG، PDF…) و GIF/WebP صدا ندارند. برای آن‌ها در «ذخیره متحرک» گزینهٔ «فقط صدا» هست.",
+            "خروجی‌های ثابت (PNG، PDF…) و GIF/WebP صدا ندارند. برای آن‌ها در «ذخیره متحرک» گزینهٔ «فقط صدا» هست. در ویدیو، صدای زمینه از اولین حضور قلم تا پایان می‌ماند.",
             "Static outputs (PNG, PDF…) and GIF/WebP can't carry sound. Use “Sound only” in “Save animated” for those."
         )))
         AlertDialog.Builder(activity)
@@ -537,8 +624,12 @@ object PenSoundDialog {
 
         val top = ArrayList<View>()
         top.add(button(activity, "⚙ تنظیمات کلی", "⚙ Settings") { showSettings(activity) })
+        top.add(button(activity, "⏯ قطع/ادامهٔ زمینه", "⏯ Pause/resume ambient") { toggleAmbient(activity) })
         top.add(button(activity, "🌐 صدای همهٔ قلم‌ها", "🌐 All pens") {
             showForPen(activity, PenSoundStore.DEFAULT_ID) { refresh(); onChanged() }
+        })
+        top.add(button(activity, "📦 بسته‌های صدا", "📦 Packs") {
+            PenSoundTools.showPacks(activity) { refresh(); onChanged() }
         })
         val topRow = row(activity, *top.toTypedArray())
 

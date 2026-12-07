@@ -47,7 +47,8 @@ object FreeDesignIcons {
         MATERIAL,     // ★ متریال قلم
         ROTATE_3D,    // ★ چرخش قلم‌های سه‌بعدی با لمس
         RELIEF,       // ★ سه‌بعدی‌سازی قلم‌ها (برجستگی + ضخامت)
-        SOUND         // ★ صدای قلم‌ها
+        SOUND,        // ★ صدای قلم‌ها
+        MUTE          // ★ قطع/ادامهٔ صدای زمینه
     }
 
     fun icon(
@@ -566,6 +567,13 @@ object FreeDesignIcons {
                     val q = line(1.7f)
                     c.drawArc(RectF(8.5f, 8f, 16f, 16f), -50f, 100f, false, q)
                     c.drawArc(RectF(6f, 4.5f, 20f, 19.5f), -50f, 100f, false, q)
+                }
+                Icon.MUTE -> {
+                    // ★ بلندگو با ضربدر
+                    poly(c, solid(), true, 3f, 9.5f, 7f, 9.5f, 11.5f, 5.5f, 11.5f, 18.5f, 7f, 14.5f, 3f, 14.5f)
+                    val q = line(1.8f)
+                    c.drawLine(15f, 9f, 21f, 15f, q)
+                    c.drawLine(21f, 9f, 15f, 15f, q)
                 }
                 Icon.RELIEF -> {
                     // ★ سه‌بعدی‌سازی: خط برجسته با ضخامت (سایهٔ پشت) و برق

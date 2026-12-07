@@ -206,12 +206,14 @@ class TextSaveExport(
     }
 
     private fun chooseAnimFormat(fx: SubtitleEffect?) {
-        val items = arrayOf(
+        val baseItems = arrayOf(
             AppLang.t("فیلم MP4", "MP4 video"),
             AppLang.t("گیف GIF", "GIF"),
             AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"),
             AppLang.t("WebP متحرک", "Animated WebP")
         )
+        // «فقط صدا» وقتی متن بلوک قلم/طراحی دارد
+        val items = if (rich()) baseItems + AppLang.t("فقط صدای قلم‌ها (M4A)", "Pen sounds only (M4A)") else baseItems
         AlertDialog.Builder(activity)
             .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
             .setItems(items) { _, which ->
@@ -219,6 +221,7 @@ class TextSaveExport(
                     0 -> TextExportDialogs.chooseBackground(activity, "anim_bg_mp4") { runAnim(fx, FreeDesignExporter.AnimFormat.MP4, it) }
                     1 -> TextExportDialogs.chooseBackground(activity, "anim_bg_gif") { runAnim(fx, FreeDesignExporter.AnimFormat.GIF, it) }
                     2 -> runAnim(fx, FreeDesignExporter.AnimFormat.STICKER, null)
+                    4 -> runSoundOnly()
                     else -> TextExportDialogs.chooseBackground(activity, "anim_bg_webp", { runAnim(fx, FreeDesignExporter.AnimFormat.WEBP, null) }) {
                         runAnim(fx, FreeDesignExporter.AnimFormat.WEBP, it)
                     }
@@ -226,6 +229,30 @@ class TextSaveExport(
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
+    }
+
+    /** فقط ترک صدای قلم‌های متن (M4A)؛ برای وقتی که خروجی ویدیو نمی‌خواهید یا GIF/WebP می‌گیرید. */
+    private fun runSoundOnly() {
+        val snap = richSnapshot()
+        val ev = if (snap == null) emptyList() else PenSoundMixer.eventsForRichText(activity, snap, 3000L)
+        if (!PenSoundMixer.hasAnySound(activity, ev)) {
+            toast(AppLang.t("قلم‌ها یا طراحی‌های این متن صدایی ندارند", "The pens or designs in this text have no sound"), long = true)
+            return
+        }
+        val total = maxOf(1500L, ev.maxOf { it.startMs + it.durationMs }).coerceAtMost(30_000L)
+        if (!begin(AppLang.t("در حال ساخت فایل صدا…", "Creating the sound file…"))) return
+        thread {
+            try {
+                val file = newFile("text_sound", "m4a")
+                val ok = PenSoundMixer.exportAudioOnly(activity, ev, total, file)
+                activity.runOnUiThread {
+                    if (ok) done(file, "audio/mp4", false)
+                    else failed(IllegalStateException(AppLang.t("ساخت فایل صدا ناموفق بود", "Creating the sound file failed")))
+                }
+            } catch (e: Throwable) {
+                activity.runOnUiThread { failed(e) }
+            }
+        }
     }
 
     private fun runAnim(fx: SubtitleEffect?, kind: FreeDesignExporter.AnimFormat, bg: ExportBg?) {
@@ -262,7 +289,7 @@ class TextSaveExport(
                 if (kind == FreeDesignExporter.AnimFormat.MP4 && fx == null && snap != null) {
                     try {
                         val totalMs = use.size * 1000L / FPS
-                        val ev = PenSoundMixer.eventsForRichText(snap, totalMs)
+                        val ev = PenSoundMixer.eventsForRichText(activity, snap, totalMs)
                         if (ev.isNotEmpty()) PenSoundMixer.muxIntoVideo(activity, file, ev, totalMs)
                     } catch (_: Throwable) {}
                 }

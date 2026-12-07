@@ -34,6 +34,9 @@ class DesignBlockSpan(private val ctx: Context, val id: String) : ReplacementSpa
 
     fun exportCopy(widthPx: Int): DesignBlockSpan = DesignBlockSpan(ctx, id).also { it.availOverride = widthPx }
 
+    /** شناسهٔ صدای قلم‌هایی که هنوز چیزی از آن‌ها در این طراحی هست (برای صدای زمینه). */
+    fun soundPens(): Set<String> = if (prepare()) (canvasView?.soundPensInUse() ?: emptySet()) else emptySet()
+
     /** خط زمانی صدای قلم‌های این طراحی (برای پخش هنگام درج و برای خروجی ویدیو). */
     fun soundEvents(): List<PenSoundEvent> = if (prepare()) (canvasView?.soundTimeline() ?: emptyList()) else emptyList()
 

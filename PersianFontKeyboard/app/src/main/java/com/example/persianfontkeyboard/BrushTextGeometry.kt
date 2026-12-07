@@ -38,7 +38,9 @@ data class BrushTextSpec(
      * چرخش سه‌بعدیِ کل متن (ماتریس ۳×۳ ردیف‌به‌ردیف) برای قلم‌های سه‌بعدی (ثابت و متحرک)؛ null = بدون چرخش.
      * به‌صورت List نگه داشته می‌شود تا مقایسه/هشِ data class بر اساس محتوا باشد (کش و کلید بازرسم درست کار کند).
      */
-    val rot3d: List<Float>? = null
+    val rot3d: List<Float>? = null,
+    /** شناسهٔ قلمی که صدایش برای این متن پخش شود (null = صدای خودِ قلم). */
+    val soundPen: String? = null
 ) {
     /** ماتریس چرخش به‌صورت آرایه؛ فقط وقتی ۹ درایه دارد. */
     fun rotArray(): FloatArray? = rot3d?.takeIf { it.size == 9 }?.toFloatArray()
@@ -53,6 +55,7 @@ data class BrushTextSpec(
             for (v in r) a.put(v.toDouble())
             o.put("rot", a)
         }
+        soundPen?.let { o.put("snd", it) }
         return o
     }
 
@@ -73,7 +76,8 @@ data class BrushTextSpec(
                 o.optJSONObject("rl")?.let { ReliefSpec.fromJson(it) },
                 o.optJSONArray("rot")?.let { a ->
                     if (a.length() == 9) List(9) { i -> a.optDouble(i, 0.0).toFloat() } else null
-                }
+                },
+                o.optString("snd", "").takeIf { it.isNotEmpty() && it.length <= 80 }
             )
         }
     }

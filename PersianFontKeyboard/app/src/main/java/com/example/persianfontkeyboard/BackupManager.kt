@@ -40,7 +40,9 @@ object BackupManager {
         // تنظیمات و ویرایش‌های تور آموزشی اولیه (خود فایل تور دوباره دانلود می‌شود)
         "onboarding_prefs",
         // تنظیمات «سامانه قلم نوری» (نوع قلم، منحنی و واسنجی فشار، دکمهٔ قلم و …)
-        "stylus_prefs"
+        "stylus_prefs",
+        // تنظیمات کلی صدای قلم‌ها (روشن/خاموش، بلندی، صدا در ویدیو و ویرایشگر)
+        "pen_sound_prefs"
     )
 
     /** این کلیدها مخصوص همین دستگاه‌اند و بازیابی‌شان فایده‌ای ندارد. */
@@ -95,6 +97,9 @@ object BackupManager {
                 putEntry(zip, "texts/${file.name}", file.readBytes())
                 textCount++
             }
+
+            // صدای قلم‌ها (وویس‌ها)؛ فایل‌های بزرگ‌تر از ۸ مگابایت در پشتیبان نمی‌آیند
+            try { PenSoundStore.writeBackupEntries(context, zip) } catch (_: Exception) {}
         }
         return textCount
     }
@@ -140,6 +145,8 @@ object BackupManager {
         val prefsData = HashMap<String, JSONObject>()
         val texts = LinkedHashMap<String, ByteArray>()
         var hasMeta = false
+        var soundJson: String? = null
+        val soundTmp = PenSoundStore.importTmpDir(context)
 
         ZipInputStream(input).use { zip ->
             while (true) {
@@ -159,6 +166,13 @@ object BackupManager {
                         val prefName = name.removePrefix("prefs/").removeSuffix(".json")
                         if (prefName in PREF_FILES) {
                             prefsData[prefName] = JSONObject(String(bytes, Charsets.UTF_8))
+                        }
+                    }
+                    name == "pensounds/pack.json" -> soundJson = String(bytes, Charsets.UTF_8)
+                    name.startsWith("pensounds/files/") -> {
+                        val fileName = name.removePrefix("pensounds/files/")
+                        if (PenSoundStore.isSafeFileName(fileName)) {
+                            try { File(soundTmp, fileName).writeBytes(bytes) } catch (_: Exception) {}
                         }
                     }
                     name.startsWith("texts/") -> {
@@ -210,6 +224,16 @@ object BackupManager {
             val target = uniqueFile(dir, fileName)
             target.writeBytes(bytes)
             textCount++
+        }
+
+        PenSoundStore.invalidateSettingsCache()
+        // صدای قلم‌ها: قلمی که همین حالا صدای خودش را دارد دست نمی‌خورد
+        try {
+            val sj = soundJson
+            if (sj != null) PenSoundStore.importPackDir(context, sj, soundTmp, false)
+        } catch (_: Exception) {
+        } finally {
+            soundTmp.deleteRecursively()
         }
 
         // اگر اعلان روزانهٔ واژهٔ روز در پشتیبان روشن بوده، زمان‌بندی‌اش دوباره ساخته می‌شود

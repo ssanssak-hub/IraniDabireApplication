@@ -314,7 +314,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
 
     // ---------- صدای قلم‌ها (کلید = شناسهٔ انگشت)؛ کانواس‌های بدون‌نمایش این‌ها را نمی‌گذارند ----------
     var onPenSoundStart: ((key: Int, penId: String) -> Unit)? = null
-    var onPenSoundMove: ((key: Int, speedDpPerSec: Float) -> Unit)? = null
+    var onPenSoundMove: ((key: Int, speedDpPerSec: Float, pressure: Float) -> Unit)? = null
+    /** صدای مخصوص هر لایه: شناسهٔ لایه ← شناسهٔ قلمی که صدایش پخش شود (جای صدای خودِ قلم). */
+    val layerSounds = HashMap<Int, String>()
     var onPenSoundEnd: ((key: Int) -> Unit)? = null
     var onPenSoundCancel: (() -> Unit)? = null
     private class SoundTrack(var x: Float, var y: Float, var t: Long)
@@ -1448,15 +1450,126 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 if (!isLayerVisible(s.layerId)) continue
                 if (s.group != 0 && !seen.add(s.group.toLong() * 100003L + s.penId.hashCode())) continue
                 val st = norm[s] ?: continue
-                out.add(PenSoundEvent(s.penId, st, (s.endTime - s.startTime).coerceAtLeast(120L)))
+                val env = soundEnvelope(s)
+                out.add(
+                    PenSoundEvent(
+                        layerSounds[s.layerId] ?: s.penId, st, (s.endTime - s.startTime).coerceAtLeast(120L),
+                        env?.first, env?.second, 100L
+                    )
+                )
             }
         }
         for (o in textObjects) {
             val b = o.brush ?: continue
             if (!o.visible || !isLayerVisible(o.layerId) || o.text.isBlank()) continue
             val dur = if (BrushTextRenderer.isAnimatedPen(b.penId)) total else minOf(total, 1500L)
-            out.add(PenSoundEvent(b.penId, 0L, dur))
+            out.add(PenSoundEvent(PenSoundStore.idFor(context, b), 0L, dur))
         }
+        return out
+    }
+
+    /** سرعت (dp/s) و فشار هر ۱۰۰ میلی‌ثانیهٔ یک ضربه؛ برای صدای وابسته به سرعت/فشار در خروجی ویدیو. */
+    private fun soundEnvelope(s: DesignStroke): Pair<FloatArray, FloatArray>? {
+        val pts = s.points
+        if (pts.size < 2) return null
+        val step = 100L
+        val n = (((s.endTime - s.startTime) / step) + 1).toInt().coerceIn(1, 3000)
+        val len = FloatArray(n)
+        val pr = FloatArray(n)
+        val cnt = IntArray(n)
+        val d = resources.displayMetrics.density
+        var prev = pts[0]
+        for (k in pts.indices) {
+            val p = pts[k]
+            val b = ((p.t - s.startTime) / step).toInt().coerceIn(0, n - 1)
+            if (k > 0) len[b] += hypot((p.x - prev.x).toDouble(), (p.y - prev.y).toDouble()).toFloat()
+            pr[b] += p.pressure
+            cnt[b]++
+            prev = p
+        }
+        val speed = FloatArray(n)
+        val press = FloatArray(n)
+        var lastPress = 1f
+        for (b in 0 until n) {
+            speed[b] = len[b] / (step / 1000f) / d
+            if (cnt[b] > 0) lastPress = pr[b] / cnt[b]
+            press[b] = lastPress
+        }
+        return speed to press
+    }
+
+    private var soundPensSig = Int.MIN_VALUE
+    private var soundPensCache: Set<String> = emptySet()
+
+    private fun segDist2(px: Float, py: Float, a: StrokePoint, b: StrokePoint): Float {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val l2 = dx * dx + dy * dy
+        var t = if (l2 <= 0f) 0f else ((px - a.x) * dx + (py - a.y) * dy) / l2
+        t = t.coerceIn(0f, 1f)
+        val cx = a.x + t * dx - px
+        val cy = a.y + t * dy - py
+        return cx * cx + cy * cy
+    }
+
+    private fun nearStroke(px: Float, py: Float, e: DesignStroke): Boolean {
+        val r = e.size * 0.5f
+        val r2 = r * r
+        val ep = e.points
+        if (ep.isEmpty()) return false
+        if (ep.size == 1) {
+            val dx = ep[0].x - px; val dy = ep[0].y - py
+            return dx * dx + dy * dy <= r2
+        }
+        for (j in 1 until ep.size) if (segDist2(px, py, ep[j - 1], ep[j]) <= r2) return true
+        return false
+    }
+
+    /** تقریب «کاملاً پاک‌شده»: همهٔ نقطه‌های نمونه‌برداری‌شدهٔ ضربه زیر ضربه‌های پاک‌کنِ بعدی (همان لایه) باشد. */
+    private fun fullyErased(s: DesignStroke, idx: Int, erasers: List<Pair<Int, DesignStroke>>): Boolean {
+        val pts = s.points
+        if (pts.isEmpty()) return false
+        val step = (pts.size / 24).coerceAtLeast(1)
+        var k = 0
+        while (true) {
+            val p = pts[k.coerceAtMost(pts.size - 1)]
+            var hit = false
+            for ((ei, e) in erasers) {
+                if (ei <= idx || e.layerId != s.layerId) continue
+                if (nearStroke(p.x, p.y, e)) { hit = true; break }
+            }
+            if (!hit) return false
+            if (k >= pts.size - 1) break
+            k += step
+        }
+        return true
+    }
+
+    /**
+     * شناسهٔ صدای قلم‌هایی که همین حالا چیزی از آن‌ها روی بوم هست: ضربه‌های دیده‌شده که پاک‌کن کاملاً رویشان نرفته
+     * و متن‌های دارای قلم. برای صدای زمینه («تا وقتی قلم هست»). نتیجه تا وقتی بوم عوض نشود حافظه‌دار است.
+     */
+    fun soundPensInUse(): Set<String> {
+        var sig = strokes.size * 31 + textObjects.size * 7 + layerSounds.hashCode()
+        for (l in layers) if (l.visible) sig = sig * 17 + l.id + 1
+        for (o in textObjects) sig = sig * 13 + (o.brush?.hashCode() ?: 0) + (if (o.visible) 1 else 0) + o.text.length
+        if (sig == soundPensSig) return soundPensCache
+        val out = HashSet<String>()
+        val erasers = ArrayList<Pair<Int, DesignStroke>>()
+        for ((i, s) in strokes.withIndex()) if (FreeDesignPens.byId(s.penId).kind == PenKind.ERASER) erasers.add(i to s)
+        for ((i, s) in strokes.withIndex()) {
+            if (!isLayerVisible(s.layerId)) continue
+            if (FreeDesignPens.byId(s.penId).kind == PenKind.ERASER) continue
+            if (erasers.isNotEmpty() && fullyErased(s, i, erasers)) continue
+            out.add(layerSounds[s.layerId] ?: s.penId)
+        }
+        for (o in textObjects) {
+            val b = o.brush ?: continue
+            if (!o.visible || !isLayerVisible(o.layerId) || o.text.isBlank()) continue
+            out.add(PenSoundStore.idFor(context, b))
+        }
+        soundPensSig = sig
+        soundPensCache = out
         return out
     }
 
@@ -2801,7 +2914,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         liveByPointer[pid] = list
         redo.clear()
         soundTracks[pid] = SoundTrack(event.getX(index), event.getY(index), event.eventTime)
-        onPenSoundStart?.invoke(pid, pen.id)
+        onPenSoundStart?.invoke(pid, layerSounds[activeLayerId] ?: pen.id)
     }
 
     private fun finishPenStroke(pid: Int) {
@@ -3207,7 +3320,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                             val dt = (nt - tr.t).coerceAtLeast(1L)
                             if (dt >= 16L) {
                                 val dist = hypot((nx - tr.x).toDouble(), (ny - tr.y).toDouble()).toFloat()
-                                onPenSoundMove?.invoke(event.getPointerId(pi), dist / dt * 1000f / resources.displayMetrics.density)
+                                onPenSoundMove?.invoke(event.getPointerId(pi), dist / dt * 1000f / resources.displayMetrics.density, pr)
                                 tr.x = nx; tr.y = ny; tr.t = nt
                             }
                         }
