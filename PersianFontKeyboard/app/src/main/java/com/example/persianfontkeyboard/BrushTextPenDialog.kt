@@ -199,9 +199,9 @@ object BrushTextPenDialog {
                     refreshGrid()
                 }
                 // نگه‌داشتن روی قلم: ضبط/انتخاب صدا برای همین قلم
-                cell.setOnLongClickListener {
+                // hold = preview the sound without selecting; keep holding = sound settings
+                PenSoundPreview.attach(activity, cell, { pen.id }) {
                     PenSoundDialog.showForPen(activity, pen.id, pen.title) { refreshGrid() }
-                    true
                 }
                 grid.addView(cell, GridLayout.LayoutParams().apply {
                     width = dp(92); height = GridLayout.LayoutParams.WRAP_CONTENT

@@ -16,7 +16,10 @@ import java.io.File
  *  - هنگام کشیدن روی بوم: [startStroke] / [updateStroke] / [endStroke]
  *  - پخش دوبارهٔ طراحی روی بوم: [playTimeline]
  *  - درج متن/طراحی با قلم در ویرایشگر اصلی: [playForBlock] / [playDesignBlock]
- *  - پیش‌شنیدن هنگام انتخاب قلم: [playOnce]
+ *  - پیش‌شنیدن هنگام انتخاب قلم: [playOnce]، و با نگه‌داشتن انگشت روی قلم در نوار قلم‌ها: [startPreview] / [endPreview]
+ *
+ * هر صدا می‌تواند علاوه بر صدای اصلی، یک صدای «شروع ضربه» و یک صدای «پایان ضربه» داشته باشد، و چند نمونهٔ اضافه
+ * (هر ضربه یکی را تصادفی یا به‌ترتیب برمی‌دارد، با تغییر کوچک زیر و بمی).
  */
 object PenSoundPlayer {
 
@@ -38,7 +41,9 @@ object PenSoundPlayer {
         plays: Int = 0,
         /** حداکثر مدت پخش به میلی‌ثانیه (۰ = نامحدود). */
         val maxMs: Long = 0L,
-        val ambient: Boolean = false
+        val ambient: Boolean = false,
+        /** ضریب تصادفی زیر و بمی برای همین بار پخش (۱ = بدون تغییر). */
+        val pitch: Float = 1f
     ) {
         private var playsLeft = plays
         private var maxTask: Runnable? = null
@@ -71,8 +76,8 @@ object PenSoundPlayer {
                     applyVolume()
                     try {
                         player.start()
-                        if (sound.rate != 1f) {
-                            try { player.playbackParams = PlaybackParams().setSpeed(sound.rate) } catch (_: Throwable) {}
+                        if (sound.rate != 1f || pitch != 1f) {
+                            try { player.playbackParams = PlaybackParams().setSpeed(sound.rate).setPitch(pitch) } catch (_: Throwable) {}
                         }
                     } catch (_: Throwable) {
                         release(); return@setOnPreparedListener
@@ -157,6 +162,9 @@ object PenSoundPlayer {
     private val ambientVoices = HashMap<String, Voice>()
     @Volatile private var ambientPaused = false
     private val strokeVoices = HashMap<Int, Voice>()
+    /** صدای مؤثرِ هر ضربهٔ در حال کشیدن (برای پخش صدای پایان ضربه هنگام برداشتن قلم). */
+    private val strokeSounds = HashMap<Int, PenSound>()
+    @Volatile private var appCtx: Context? = null
     private val timelineVoices = ArrayList<Voice>()
     private val timelineTasks = ArrayList<Runnable>()
 
@@ -168,21 +176,13 @@ object PenSoundPlayer {
         return level
     }
 
-    private fun makeVoice(ctx: Context, penId: String, forceLoop: Boolean? = null, ambient: Boolean = false): Voice? {
-        val app = ctx.applicationContext
-        val settings = PenSoundStore.settings(app)
-        if (!settings.enabled) return null
-        val s = PenSoundStore.resolve(app, penId) ?: return null
-        val f = PenSoundStore.file(app, s)
-        if (!f.exists()) return null
+    /** اگر جای صدای تازه نیست، قدیمی‌ترین صدای غیرِ زمینه را آزاد می‌کند. */
+    private fun evictIfFull() {
         var guard = 0
         while (active.size >= MAX_VOICES && guard++ < MAX_VOICES) (active.firstOrNull { !it.ambient } ?: active.firstOrNull())?.release()
-        val plays = if (!ambient && s.mode != PenSoundMode.AMBIENT && s.repeatCount > 0) s.repeatCount else 0
-        val maxMs = if (!ambient && s.mode != PenSoundMode.AMBIENT && s.playSeconds > 0f) (s.playSeconds * 1000f).toLong() else 0L
-        val wantLoop = forceLoop ?: (s.mode == PenSoundMode.LOOP || s.mode == PenSoundMode.AMBIENT)
-        // با «تعداد پخش» تکرار دستی انجام می‌شود؛ با «ثانیه» صدا تا پر شدن مدت تکرار می‌شود
-        val loop = if (plays > 0) false else (wantLoop || maxMs > 0L)
-        val v = Voice(s, f, loop, settings.volume, plays, maxMs, ambient)
+    }
+
+    private fun registerVoice(v: Voice): Voice {
         v.onDone = { d ->
             active.remove(d)
             timelineVoices.remove(d)
@@ -193,12 +193,66 @@ object PenSoundPlayer {
         return v
     }
 
+    private fun makeVoice(ctx: Context, penId: String, forceLoop: Boolean? = null, ambient: Boolean = false): Voice? {
+        val app = ctx.applicationContext
+        val settings = PenSoundStore.settings(app)
+        if (!settings.enabled) return null
+        val s = PenSoundStore.resolve(app, penId) ?: return null
+        // اگر نمونه‌های اضافه دارد، این بار یکی از «اصلی + نمونه‌ها» برداشته می‌شود
+        val f = PenSoundStore.pickMainFile(app, s)
+        if (!f.exists()) return null
+        evictIfFull()
+        val plays = if (!ambient && s.mode != PenSoundMode.AMBIENT && s.repeatCount > 0) s.repeatCount else 0
+        val maxMs = if (!ambient && s.mode != PenSoundMode.AMBIENT && s.playSeconds > 0f) (s.playSeconds * 1000f).toLong() else 0L
+        val wantLoop = forceLoop ?: (s.mode == PenSoundMode.LOOP || s.mode == PenSoundMode.AMBIENT)
+        // با «تعداد پخش» تکرار دستی انجام می‌شود؛ با «ثانیه» صدا تا پر شدن مدت تکرار می‌شود
+        val loop = if (plays > 0) false else (wantLoop || maxMs > 0L)
+        return registerVoice(Voice(s, f, loop, settings.volume, plays, maxMs, ambient, PenSoundStore.jitterFactor(s)))
+    }
+
+    /** صدای کوتاهِ «شروع/پایان ضربه» را یک بار پخش می‌کند. */
+    private fun playCue(app: Context, cue: PenCue): Voice? {
+        val settings = PenSoundStore.settings(app)
+        if (!settings.enabled) return null
+        val f = File(PenSoundStore.dir(app), cue.file)
+        if (!f.exists()) return null
+        evictIfFull()
+        val cs = PenSound(
+            penId = "#cue", file = cue.file, label = "", durationMs = cue.durationMs,
+            volume = cue.volume, mode = PenSoundMode.ONCE, fadeOutMs = 0
+        )
+        val v = registerVoice(Voice(cs, f, false, settings.volume))
+        v.start()
+        return v
+    }
+
+    /** خوانش متن (فایل در [TextNarrationStore]) را یک بار پخش می‌کند. */
+    private fun playNarration(app: Context, name: String, volume: Float): Voice? {
+        val settings = PenSoundStore.settings(app)
+        if (!settings.enabled) return null
+        val f = TextNarrationStore.file(app, name) ?: return null
+        evictIfFull()
+        val ns = PenSound(
+            penId = PenSoundStore.NARRATION_ID, file = name, label = "", durationMs = 0L,
+            volume = volume.coerceIn(0f, 1f), mode = PenSoundMode.ONCE, fadeOutMs = 0
+        )
+        val v = registerVoice(Voice(ns, f, false, settings.volume))
+        v.start()
+        return v
+    }
+
     // ------------------------------------------------------------ هنگام کشیدن روی بوم
 
     /** شروع ضربه. [key] شناسهٔ انگشت است تا چند انگشت هم‌زمان هر کدام صدای خودشان را داشته باشند. */
     fun startStroke(ctx: Context, key: Int, penId: String) = onMain {
         strokeVoices.remove(key)?.stop(60)
-        val s = PenSoundStore.resolve(ctx.applicationContext, penId) ?: return@onMain
+        strokeSounds.remove(key)
+        val app = ctx.applicationContext
+        appCtx = app
+        val s = PenSoundStore.resolve(app, penId) ?: return@onMain
+        strokeSounds[key] = s
+        // صدای «گذاشتن قلم» (مثلاً یک تق ملایم) پیش از صدای اصلی
+        s.startCue?.let { playCue(app, it) }
         if (s.mode == PenSoundMode.AMBIENT) return@onMain   // صدای زمینه را syncAmbient اداره می‌کند
         val v = makeVoice(ctx, penId) ?: return@onMain
         strokeVoices[key] = v
@@ -218,14 +272,44 @@ object PenSoundPlayer {
     private fun stopsAtLift(v: Voice): Boolean = v.sound.mode != PenSoundMode.ONCE && !v.sound.fixedLength
 
     fun endStroke(key: Int) = onMain {
-        val v = strokeVoices.remove(key) ?: return@onMain
-        if (stopsAtLift(v)) v.stop(v.sound.fadeOutMs)
+        val s = strokeSounds.remove(key)
+        val v = strokeVoices.remove(key)
+        if (v != null && stopsAtLift(v)) v.stop(v.sound.fadeOutMs)
+        // صدای «برداشتن قلم» (مثلاً یک تیک کوتاه)
+        val ec = s?.endCue
+        val app = appCtx
+        if (ec != null && app != null) playCue(app, ec)
     }
 
     fun endAllStrokes() = onMain {
         for (v in strokeVoices.values.toList()) if (stopsAtLift(v)) v.stop(v.sound.fadeOutMs)
         strokeVoices.clear()
+        strokeSounds.clear()
     }
+
+    // ------------------------------------------------------------ پیش‌شنیدن با نگه‌داشتن روی قلم
+
+    /** کلید ویژهٔ پیش‌شنیدن؛ از کلید انگشت‌ها (عدد نامنفی) جداست. */
+    private const val PREVIEW_KEY = -7001
+
+    /**
+     * پیش‌شنیدن مثل یک ضربهٔ واقعی: صدای شروع، صدای اصلی (تا وقتی انگشت روی قلم است) و با برداشتن انگشت
+     * ([endPreview]) صدای پایان. صدای «زمینه» هم یک بار پخش می‌شود تا کاربر بداند قلم چه صدایی دارد.
+     */
+    fun startPreview(ctx: Context, penId: String) = onMain {
+        val app = ctx.applicationContext
+        appCtx = app
+        strokeVoices.remove(PREVIEW_KEY)?.stop(60)
+        strokeSounds.remove(PREVIEW_KEY)
+        val s = PenSoundStore.resolve(app, penId) ?: return@onMain
+        strokeSounds[PREVIEW_KEY] = s
+        s.startCue?.let { playCue(app, it) }
+        val v = makeVoice(app, penId, if (s.mode == PenSoundMode.AMBIENT) false else null) ?: return@onMain
+        strokeVoices[PREVIEW_KEY] = v
+        v.start()
+    }
+
+    fun endPreview() = endStroke(PREVIEW_KEY)
 
     // ------------------------------------------------------------ پخش یک‌باره و مدت‌دار
 
@@ -265,13 +349,34 @@ object PenSoundPlayer {
 
     // ------------------------------------------------------------ خط زمانی (پخش طراحی)
 
+    /** یک کار را روی خط زمانی برنامه‌ریزی می‌کند تا با [stopTimeline] لغو شود. */
+    private fun postTimeline(delayMs: Long, block: () -> Unit) {
+        val r = Runnable { block() }
+        timelineTasks.add(r)
+        main.postDelayed(r, delayMs.coerceAtLeast(0L))
+    }
+
     fun playTimeline(ctx: Context, events: List<PenSoundEvent>, speed: Float = 1f) = onMain {
         stopTimelineInternal()
         val app = ctx.applicationContext
         if (!PenSoundStore.settings(app).enabled) return@onMain
         val sp = speed.coerceIn(0.1f, 8f)
         for (e in events.sortedBy { it.startMs }.take(400)) {
+            // خوانش متن: فایل جدا، هم‌زمان با شروع انیمیشن متن
+            val narr = e.narration
+            if (narr != null) {
+                postTimeline((e.startMs / sp).toLong()) {
+                    playNarration(app, narr, e.volume)?.let { timelineVoices.add(it) }
+                }
+                continue
+            }
             val es = PenSoundStore.resolve(app, e.penId) ?: continue
+            es.startCue?.let { c ->
+                postTimeline((e.startMs / sp).toLong()) { playCue(app, c)?.let { timelineVoices.add(it) } }
+            }
+            es.endCue?.let { c ->
+                postTimeline(((e.startMs + e.durationMs) / sp).toLong()) { playCue(app, c)?.let { timelineVoices.add(it) } }
+            }
             if (es.mode == PenSoundMode.AMBIENT) continue
             val begin = Runnable {
                 val v = makeVoice(app, e.penId) ?: return@Runnable
@@ -301,6 +406,7 @@ object PenSoundPlayer {
     fun stopAll() = onMain {
         stopTimelineInternal()
         strokeVoices.clear()
+        strokeSounds.clear()
         for (v in active.toList()) if (!v.ambient) v.stop(60)
     }
 

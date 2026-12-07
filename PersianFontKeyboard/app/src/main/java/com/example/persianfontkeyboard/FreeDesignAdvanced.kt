@@ -43,7 +43,9 @@ data class FreeDesignTextObject(
     /** مسیر آمادهٔ «متن روی مسیر» (شناسهٔ [TextPathPresets])؛ خالی = بدون مسیر. جایگزین انحنا می‌شود. */
     var pathKind: String = "",
     /** دامنهٔ مسیر نسبت به بلندی متن (۰٫۲ تا ۳). */
-    var pathAmp: Float = 1f
+    var pathAmp: Float = 1f,
+    /** Narration of this text (user's voice or speech engine), played in sync with the text animation. */
+    var narration: TextNarration? = null
 )
 
 enum class FreeDesignShapeType {

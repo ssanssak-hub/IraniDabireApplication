@@ -317,6 +317,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     var onPenSoundMove: ((key: Int, speedDpPerSec: Float, pressure: Float) -> Unit)? = null
     /** صدای مخصوص هر لایه: شناسهٔ لایه ← شناسهٔ قلمی که صدایش پخش شود (جای صدای خودِ قلم). */
     val layerSounds = HashMap<Int, String>()
+
+    /** Per-layer shift (ms) of the layer's sounds on the timeline. */
+    val layerSoundOffset = HashMap<Int, Long>()
     var onPenSoundEnd: ((key: Int) -> Unit)? = null
     var onPenSoundCancel: (() -> Unit)? = null
     private class SoundTrack(var x: Float, var y: Float, var t: Long)
@@ -591,7 +594,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             points = pts, penId = src.penId, color = src.color, size = src.size, alpha = src.alpha,
             seed = src.seed, startTime = pts.first().t, group = src.group, layerId = src.layerId,
             style = style, link = src.link, material = src.material
-        ).also { it.rot3d = src.rot3d?.copyOf(); it.relief = src.relief }
+        ).also {
+            it.rot3d = src.rot3d?.copyOf(); it.relief = src.relief
+            it.soundOffsetMs = src.soundOffsetMs; it.soundMuted = src.soundMuted
+        }
     }
 
     private fun splitStroke(s: DesignStroke, cuts: List<Pair<Int, Float>>): List<DesignStroke> {
@@ -821,7 +827,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                 points = all, penId = a.penId, color = a.color, size = a.size, alpha = a.alpha,
                 seed = a.seed, startTime = all.first().t, group = a.group, layerId = a.layerId,
                 style = a.style, link = id, material = a.material
-            ).also { it.rot3d = a.rot3d?.copyOf(); it.relief = a.relief }
+            ).also {
+                it.rot3d = a.rot3d?.copyOf(); it.relief = a.relief
+                it.soundOffsetMs = a.soundOffsetMs; it.soundMuted = a.soundMuted
+            }
             val idx = strokes.indexOfFirst { it === a }
             if (idx >= 0) {
                 strokes[idx] = m
@@ -1429,7 +1438,8 @@ class FreeDesignCanvasView @JvmOverloads constructor(
     fun durationMs(): Long {
         val fxMs = maxOf(
             activeMotionFx().maxOfOrNull { TextFxMotion.exportDurationMs(it) } ?: 0L,
-            if (hasAnimatedBrushText()) 3000L else 0L
+            if (hasAnimatedBrushText()) 3000L else 0L,
+            narrationEndMs()
         )
         if (strokes.isEmpty()) return maxOf(800L, fxMs)
         ensureTimeline()
@@ -1449,7 +1459,9 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             for (s in strokes) {
                 if (!isLayerVisible(s.layerId)) continue
                 if (s.group != 0 && !seen.add(s.group.toLong() * 100003L + s.penId.hashCode())) continue
-                val st = norm[s] ?: continue
+                if (s.soundMuted) continue
+                val base = norm[s] ?: continue
+                val st = (base + s.soundOffsetMs + (layerSoundOffset[s.layerId] ?: 0L)).coerceAtLeast(0L)
                 val env = soundEnvelope(s)
                 out.add(
                     PenSoundEvent(
@@ -1460,12 +1472,80 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             }
         }
         for (o in textObjects) {
-            val b = o.brush ?: continue
             if (!o.visible || !isLayerVisible(o.layerId) || o.text.isBlank()) continue
+            val shift = layerSoundOffset[o.layerId] ?: 0L
+            // narration of the text starts together with the text animation
+            o.narration?.let { n ->
+                out.add(PenSoundEvent(
+                    PenSoundStore.NARRATION_ID, (n.offsetMs + shift).coerceAtLeast(0L), n.durationMs,
+                    narration = n.file, volume = n.volume
+                ))
+            }
+            val b = o.brush ?: continue
             val dur = if (BrushTextRenderer.isAnimatedPen(b.penId)) total else minOf(total, 1500L)
-            out.add(PenSoundEvent(PenSoundStore.idFor(context, b), 0L, dur))
+            out.add(PenSoundEvent(PenSoundStore.idFor(context, b), shift.coerceAtLeast(0L), dur))
         }
         return out
+    }
+
+    /** Strokes with sound, one item per stroke (symmetric strokes of one group count as one), for the sound sync editor. */
+    fun soundEditItems(): List<SoundEditItem> {
+        val out = ArrayList<SoundEditItem>()
+        if (strokes.isEmpty()) return out
+        ensureTimeline()
+        val byKey = HashMap<Long, MutableList<DesignStroke>>()
+        val firsts = ArrayList<DesignStroke>()
+        for (s in strokes) {
+            if (!isLayerVisible(s.layerId)) continue
+            if (s.group != 0) {
+                val k = s.group.toLong() * 100003L + s.penId.hashCode()
+                val lst = byKey[k]
+                if (lst != null) { lst.add(s); continue }
+                byKey[k] = mutableListOf(s)
+            }
+            firsts.add(s)
+        }
+        for (f in firsts) {
+            val st = norm[f] ?: continue
+            val list = if (f.group != 0) (byKey[f.group.toLong() * 100003L + f.penId.hashCode()] ?: listOf(f)) else listOf(f)
+            out.add(SoundEditItem(list, layerSounds[f.layerId] ?: f.penId, f.layerId, st, (f.endTime - f.startTime).coerceAtLeast(120L)))
+        }
+        return out
+    }
+
+    fun setSoundOffset(item: SoundEditItem, ms: Long) {
+        for (s in item.strokes) s.soundOffsetMs = ms
+        onStrokesChanged?.invoke()
+    }
+
+    fun setSoundMuted(item: SoundEditItem, muted: Boolean) {
+        for (s in item.strokes) s.soundMuted = muted
+        onStrokesChanged?.invoke()
+    }
+
+    fun resetSoundEdits() {
+        for (s in strokes) { s.soundOffsetMs = 0L; s.soundMuted = false }
+        layerSoundOffset.clear()
+        onStrokesChanged?.invoke()
+    }
+
+    /** Sets or removes the narration of a standalone text (no undo step; the audio file is kept by the store). */
+    fun setTextNarration(id: Long, n: TextNarration?) {
+        val o = textObjects.firstOrNull { it.id == id } ?: return
+        o.narration = n
+        invalidate()
+        onStrokesChanged?.invoke()
+    }
+
+    /** End (ms) of the latest narration, so playback and video export last as long as the narration. */
+    private fun narrationEndMs(): Long {
+        var m = 0L
+        for (o in textObjects) {
+            val n = o.narration ?: continue
+            if (!o.visible || !isLayerVisible(o.layerId) || o.text.isBlank()) continue
+            m = maxOf(m, n.endMs + (layerSoundOffset[o.layerId] ?: 0L).coerceAtLeast(0L))
+        }
+        return m
     }
 
     /** سرعت (dp/s) و فشار هر ۱۰۰ میلی‌ثانیهٔ یک ضربه؛ برای صدای وابسته به سرعت/فشار در خروجی ویدیو. */

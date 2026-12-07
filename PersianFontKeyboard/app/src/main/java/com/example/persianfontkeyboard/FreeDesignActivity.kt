@@ -1900,7 +1900,8 @@ class FreeDesignActivity : AppCompatActivity() {
                 updateEraserButton()
             }
             // نگه‌داشتن روی هر قلم (ثابت، متحرک، سه‌بعدی، قلم‌های تازه): صدای همان قلم
-            wrap.setOnLongClickListener { openPenSound(pen); true }
+            // و حالا: نگه‌داشتن = پیش‌شنیدن صدا (بدون انتخاب قلم)؛ ادامهٔ نگه‌داشتن = پنجرهٔ تنظیم صدا
+            PenSoundPreview.attach(this, wrap, { pen.id }) { openPenSound(pen) }
             penViews[pen.id] = wrap to img
             penRow.addView(wrap)
         }
@@ -2315,7 +2316,8 @@ class FreeDesignActivity : AppCompatActivity() {
             AppLang.t("ارسال به ویرایشگر اصلی", "Send to the main editor"),
             AppLang.t("متن روی مسیر", "Text on a path"),
             AppLang.t("ذخیرهٔ سبک این متن", "Save this text's style"),
-            AppLang.t("اعمال سبک ذخیره‌شده", "Apply a saved style")
+            AppLang.t("اعمال سبک ذخیره‌شده", "Apply a saved style"),
+            AppLang.t("🗣 خوانش متن (صدای من یا موتور گفتار)", "🗣 Text narration (my voice or speech engine)")
         )
         AlertDialog.Builder(this).setTitle(AppLang.t("متن مستقل", "Standalone text")).setItems(items) { _, w ->
             when (w) {
@@ -2359,6 +2361,11 @@ class FreeDesignActivity : AppCompatActivity() {
                 7 -> BrushStyleStore.showPicker(this) { saved ->
                     canvas.applyTextStyle(obj.id, saved)
                     markDirty()
+                }
+                8 -> TextNarrationDialog.show(this, obj.text, obj.narration) { n ->
+                    canvas.setTextNarration(obj.id, n)
+                    markDirty()
+                    if (n != null) Toast.makeText(this, AppLang.t("خوانش با انیمیشن متن پخش می‌شود", "The narration plays with the text animation"), Toast.LENGTH_SHORT).show()
                 }
                 1 -> {
                     canvas.setSelectedText(obj.id)
@@ -2798,6 +2805,9 @@ class FreeDesignActivity : AppCompatActivity() {
         iconBtn(FreeDesignIcons.Icon.FAVORITES, AppLang.t("رنگ‌ها و قلم‌های محبوب", "Favorite colors and pens")) { showFavorites() }
         iconBtn(FreeDesignIcons.Icon.SOUND, AppLang.t("صدای قلم‌ها", "Pen sounds")) {
             PenSoundDialog.showManager(this, canvas.pen.id) { buildPens() }
+        }
+        iconBtn(FreeDesignIcons.Icon.SOUND, AppLang.t("همگام‌سازی صدا با ضربه‌ها (جلو/عقب، بی‌صدا)", "Sync sound with strokes (shift, mute)")) {
+            if (canvasReady()) PenSoundTimelineEditor.show(this, canvas, { markDirty() }) { if (!playing) togglePlay() }
         }
         iconBtn(FreeDesignIcons.Icon.MUTE, AppLang.t("قطع/ادامهٔ صدای زمینه", "Pause/resume ambient sound")) {
             PenSoundDialog.toggleAmbient(this)
@@ -3356,11 +3366,17 @@ class FreeDesignActivity : AppCompatActivity() {
     }
 
     private fun saveAnimated() {
-        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"), AppLang.t("APNG متحرک (شفاف، بدون افت کیفیت)", "Animated APNG (transparent, lossless)"), AppLang.t("فقط صدای قلم‌ها (M4A)", "Pen sounds only (M4A)"))
+        val formats = arrayOf(AppLang.t("فیلم MP4", "MP4 video"), AppLang.t("گیف GIF", "GIF"), AppLang.t("استیکر متحرک (WebP ۵۱۲ شفاف)", "Animated sticker (WebP 512 transparent)"), AppLang.t("WebP متحرک", "Animated WebP"), AppLang.t("APNG متحرک (شفاف، بدون افت کیفیت)", "Animated APNG (transparent, lossless)"), AppLang.t("فقط صدای قلم‌ها (M4A)", "Pen sounds only (M4A)"), AppLang.t("🎵 فیلم MP4 با موسیقی پس‌زمینه…", "🎵 MP4 video with background music…"))
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("ذخیره متحرک", "Save animated"))
             .setItems(formats) { _, which ->
                 if (which == 5) { exportSoundOnly(); return@setItems }
+                if (which == 6) {
+                    if (canvasReady()) PenSoundExportUi.showMusicDialog(this) { music ->
+                        exportAnimated(FreeDesignExporter.AnimFormat.MP4, music = music)
+                    }
+                    return@setItems
+                }
                 val kind = when (which) {
                     0 -> FreeDesignExporter.AnimFormat.MP4
                     1 -> FreeDesignExporter.AnimFormat.GIF
@@ -3368,12 +3384,48 @@ class FreeDesignActivity : AppCompatActivity() {
                     4 -> FreeDesignExporter.AnimFormat.APNG
                     else -> FreeDesignExporter.AnimFormat.WEBP
                 }
-                exportAnimated(kind)
+                askSoundThenExport(kind)
             }
             .showStyled()
     }
 
-    private fun exportAnimated(kind: FreeDesignExporter.AnimFormat) {
+    /**
+     * GIF/WebP/APNG صدا ندارند. اگر طراحی صدا دارد، پیشنهاد می‌شود: MP4 صدادار، همان فرمت بی‌صدا،
+     * همان فرمت + فایل صدا، یا MP4 کوتاه و بی‌صدا + فایل صدا.
+     */
+    private fun askSoundThenExport(kind: FreeDesignExporter.AnimFormat) {
+        val silentOnly = kind == FreeDesignExporter.AnimFormat.MP4 || kind == FreeDesignExporter.AnimFormat.STICKER
+        if (silentOnly || !canvasReady() || !PenSoundMixer.hasAnySound(this, canvas.soundTimeline())) {
+            exportAnimated(kind)
+            return
+        }
+        fun run(choice: Int) {
+            when (choice) {
+                0 -> exportAnimated(FreeDesignExporter.AnimFormat.MP4)
+                1 -> exportAnimated(kind)
+                2 -> exportAnimated(kind, alsoSoundFile = true)
+                else -> exportAnimated(FreeDesignExporter.AnimFormat.MP4, silent = true, alsoSoundFile = true)
+            }
+        }
+        val saved = PenSoundStore.animSoundChoice(this)
+        if (saved in 0..3) { run(saved); return }
+        val name = when (kind) {
+            FreeDesignExporter.AnimFormat.GIF -> "GIF"
+            FreeDesignExporter.AnimFormat.APNG -> "APNG"
+            else -> "WebP"
+        }
+        PenSoundExportUi.askAnimSound(this, name) { choice, remember ->
+            if (remember) PenSoundStore.setAnimSoundChoice(this, choice)
+            run(choice)
+        }
+    }
+
+    private fun exportAnimated(
+        kind: FreeDesignExporter.AnimFormat,
+        music: PenMusic? = null,
+        silent: Boolean = false,
+        alsoSoundFile: Boolean = false
+    ) {
         if (!canvasReady()) return
         if (!canvas.hasInk() && !canvas.hasMotionText()) {
             Toast.makeText(this, AppLang.t("برای خروجی متحرک ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", "For animated output, first draw something or write text with an effect"), Toast.LENGTH_SHORT).show()
@@ -3413,17 +3465,26 @@ class FreeDesignActivity : AppCompatActivity() {
                     FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, 12, file, kind)
                 }
                 // صدای قلم‌ها روی فیلم MP4 (فریم‌ها ۱۲ در ثانیه + یک ثانیه مکث پایانی)
-                if (kind == FreeDesignExporter.AnimFormat.MP4 && soundEvents.isNotEmpty()) {
+                val animMs = (frames.size - 12).coerceAtLeast(1) * 1000L / 12
+                val scaledEvents = PenSoundMixer.scale(soundEvents, animMs.toDouble() / soundDuration)
+                if (kind == FreeDesignExporter.AnimFormat.MP4 && !silent && (soundEvents.isNotEmpty() || music != null)) {
                     try {
-                        val animMs = (frames.size - 12).coerceAtLeast(1) * 1000L / 12
-                        PenSoundMixer.muxIntoVideo(
-                            this, file,
-                            PenSoundMixer.scale(soundEvents, animMs.toDouble() / soundDuration),
-                            frames.size * 1000L / 12
-                        )
+                        PenSoundMixer.muxIntoVideo(this, file, scaledEvents, frames.size * 1000L / 12, music)
                     } catch (_: Throwable) {}
                 }
-                runOnUiThread { exportDone(loading, file) }
+                // فایل صدای جدا برای GIF/WebP/APNG یا MP4 بی‌صدا
+                var soundFile: File? = null
+                if (alsoSoundFile && soundEvents.isNotEmpty()) {
+                    try {
+                        val sf = FreeDesignStore.newFile(this, "anim_sound", "m4a")
+                        if (PenSoundMixer.exportAudioOnly(this, scaledEvents, frames.size * 1000L / 12, sf)) soundFile = sf
+                    } catch (_: Throwable) {}
+                }
+                val extra = soundFile
+                runOnUiThread {
+                    exportDone(loading, file)
+                    if (extra != null) Toast.makeText(this, AppLang.t("فایل صدای جدا هم ذخیره شد: ${extra.name}", "The separate sound file was saved too: ${extra.name}"), Toast.LENGTH_LONG).show()
+                }
             } catch (e: OutOfMemoryError) {
                 runOnUiThread { exportFailed(loading, AppLang.t("حافظه کافی نیست؛ طراحی کوتاه‌تر یا ساده‌تر را امتحان کنید", "Not enough memory; try a shorter or simpler design")) }
             } catch (e: Exception) {

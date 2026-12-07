@@ -196,6 +196,7 @@ object FreeDesignProject {
                 put("sk", st.kind.ordinal); put("spal", st.palette); put("sph", st.phase.toDouble())
             }
             obj.brush?.let { b -> put("brush", b.toJson()) }
+            obj.narration?.let { n -> put("narr", n.toJson()) }
         })
         root.put("letterFx", canvas.letterFx.name)
         root.put("textObjects", texts)
@@ -240,6 +241,8 @@ object FreeDesignProject {
             o.put("s", r4(s.size / w))
             o.put("a", s.alpha)
             o.put("seed", s.seed)
+            if (s.soundOffsetMs != 0L) o.put("so", s.soundOffsetMs)
+            if (s.soundMuted) o.put("sm", true)
             o.put("st", s.startTime - base)
             val p = JSONArray()
             for (pt in s.points) {
@@ -256,6 +259,11 @@ object FreeDesignProject {
             val ls = JSONObject()
             for ((lid, pid) in HashMap(canvas.layerSounds)) ls.put(lid.toString(), pid)
             root.put("layerSounds", ls)
+        }
+        if (canvas.layerSoundOffset.isNotEmpty()) {
+            val lo = JSONObject()
+            for ((lid, ms) in HashMap(canvas.layerSoundOffset)) lo.put(lid.toString(), ms)
+            root.put("layerSoundOffsets", lo)
         }
         canvas.rot3dDefault?.let { root.put("rot3dDef", FreeDesign3DRotate.toJson(it)) }
 
@@ -286,8 +294,9 @@ object FreeDesignProject {
             val usedPens = HashSet<String>()
             for (s in strokesSnapshot) usedPens.add(s.penId)
             usedPens.addAll(canvas.layerSounds.values)
-            for (t in textsCopy) t.brush?.let { usedPens.add(it.penId) }
+            for (t in textsCopy) t.brush?.let { usedPens.add(it.penId); it.soundPen?.let { sp -> usedPens.add(sp) } }
             PenSoundStore.bundleInto(canvas.context, dir, usedPens)
+            TextNarrationStore.bundleInto(canvas.context, dir, textsCopy.mapNotNull { it.narration?.file })
         } catch (_: Exception) {}
 
         val fillFile = File(dir, FILL_NAME)
@@ -372,6 +381,7 @@ object FreeDesignProject {
 
         try { FreeDesignMaterials.restoreFrom(canvas.context, dir) } catch (_: Exception) {}
         try { PenSoundStore.restoreFrom(canvas.context, dir) } catch (_: Exception) {}
+        try { TextNarrationStore.restoreFrom(canvas.context, dir) } catch (_: Exception) {}
 
         val script = try {
             AncientScript.valueOf(root.optString("script", AncientScript.OLD_PERSIAN.name))
@@ -466,6 +476,15 @@ object FreeDesignProject {
                 if (pid.isNotEmpty() && pid.length <= 80) canvas.layerSounds[lid] = pid
             }
         }
+        canvas.layerSoundOffset.clear()
+        root.optJSONObject("layerSoundOffsets")?.let { lo ->
+            val keys = lo.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val lid = k.toIntOrNull() ?: continue
+                canvas.layerSoundOffset[lid] = lo.optLong(k, 0L).coerceIn(-3000L, 3000L)
+            }
+        }
         canvas.aspectRatio = root.optDouble("aspect", 0.0).toFloat()
         canvas.showGrid = root.optBoolean("showGrid", false)
         canvas.showGuides = root.optBoolean("showGuides", true)
@@ -502,7 +521,8 @@ object FreeDesignProject {
                     ) else null,
                     brush = BrushTextSpec.fromJson(o.optJSONObject("brush")),
                     pathKind = o.optString("pathKind", ""),
-                    pathAmp = o.optDouble("pathAmp", 1.0).toFloat().coerceIn(0.2f, 3f)
+                    pathAmp = o.optDouble("pathAmp", 1.0).toFloat().coerceIn(0.2f, 3f),
+                    narration = TextNarration.fromJson(o.optJSONObject("narr"))
                 ))
             }
         }
@@ -594,6 +614,8 @@ object FreeDesignProject {
                         ).also {
                             it.rot3d = FreeDesign3DRotate.fromJson(o.optJSONArray("rm"))
                             it.relief = o.optJSONObject("rl")?.let { r -> ReliefSpec.fromJson(r) }
+                            it.soundOffsetMs = o.optLong("so", 0L).coerceIn(-3000L, 3000L)
+                            it.soundMuted = o.optBoolean("sm", false)
                         }
                     )
                 }

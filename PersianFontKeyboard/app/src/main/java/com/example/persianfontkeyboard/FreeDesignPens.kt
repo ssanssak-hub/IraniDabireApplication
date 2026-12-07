@@ -1356,5 +1356,11 @@ data class DesignStroke(
     /** سه‌بعدی‌سازیِ اعمال‌شده روی این ضربه (برجستگی، ضخامت، چرخش ورق)؛ null = همان حالت عادی. */
     var relief: ReliefSpec? = null
 
+    /** Sound offset of this stroke on the timeline (ms; negative = earlier). Moves only the sound. */
+    var soundOffsetMs: Long = 0L
+
+    /** true = no sound is played for this stroke. */
+    var soundMuted: Boolean = false
+
     val endTime: Long get() = points.lastOrNull()?.t ?: startTime
 }

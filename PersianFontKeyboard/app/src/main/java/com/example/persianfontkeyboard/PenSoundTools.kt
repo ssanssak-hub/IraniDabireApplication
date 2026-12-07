@@ -269,6 +269,7 @@ object PenSoundTools {
     fun showPacks(a: AppCompatActivity, onChanged: () -> Unit) {
         val packs = PenSoundStore.listPacks(a)
         val items = ArrayList<String>()
+        items.add(AppLang.t("🎁 بسته‌های آمادهٔ برنامه (کودکانه، طبیعت، رادیو قدیمی)…", "🎁 Built-in packs (Kids, Nature, Old radio)…"))
         items.add(AppLang.t("💾 ذخیرهٔ صداهای فعلی به‌صورت بسته…", "💾 Save current sounds as a pack…"))
         items.add(AppLang.t("📤 ارسال همهٔ صداها (فایل zip)", "📤 Share all sounds (zip file)"))
         items.add(AppLang.t("📥 وارد کردن بسته از فایل zip", "📥 Import a pack from a zip file"))
@@ -276,14 +277,43 @@ object PenSoundTools {
         AlertDialog.Builder(a).setTitle(AppLang.t("بسته‌های صدا", "Sound packs"))
             .setItems(items.toTypedArray()) { _, w ->
                 when {
-                    w == 0 -> savePackDialog(a)
-                    w == 1 -> sharePack(a)
-                    w == 2 -> importPack(a, onChanged)
-                    else -> packActions(a, packs[w - 3], onChanged)
+                    w == 0 -> showBuiltinPacks(a, onChanged)
+                    w == 1 -> savePackDialog(a)
+                    w == 2 -> sharePack(a)
+                    w == 3 -> importPack(a, onChanged)
+                    else -> packActions(a, packs[w - 4], onChanged)
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
+    }
+
+    /** بسته‌های آمادهٔ درون برنامه: با یک ضربه روی همهٔ قلم‌ها اعمال می‌شود. */
+    private fun showBuiltinPacks(a: AppCompatActivity, onChanged: () -> Unit) {
+        val packs = PenSoundPacks.Pack.values()
+        AlertDialog.Builder(a).setTitle(AppLang.t("🎁 بسته‌های آماده", "🎁 Built-in packs"))
+            .setItems(packs.map { AppLang.t(it.fa, it.en) + "\n" + AppLang.t(it.descFa, it.descEn) }.toTypedArray()) { _, w ->
+                val pack = packs[w]
+                val opts = arrayOf(
+                    AppLang.t("روی همهٔ قلم‌ها (قلم‌هایی که صدای خودشان را دارند حفظ شوند)", "For all pens (keep pens that have their own sound)"),
+                    AppLang.t("جایگزینی همه (صدای مخصوص قلم‌ها پاک شود)", "Replace everything (clear pens' own sounds)")
+                )
+                AlertDialog.Builder(a).setTitle(AppLang.t(pack.fa, pack.en)).setItems(opts) { _, mode ->
+                    val wd = busy(a, "در حال ساخت صداها…", "Creating the sounds…")
+                    thread {
+                        val ok = try { PenSoundPacks.apply(a, pack, mode == 1) } catch (_: Throwable) { false }
+                        a.runOnUiThread {
+                            wd.dismiss()
+                            if (ok) {
+                                toast(a, "بسته روی همهٔ قلم‌ها اعمال شد", "The pack was applied to all pens")
+                                onChanged()
+                                PenSoundPlayer.playOnce(a, PenSoundStore.DEFAULT_ID)
+                            } else toast(a, "اعمال بسته ناموفق بود", "Applying the pack failed")
+                        }
+                    }
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     private fun savePackDialog(a: AppCompatActivity) {

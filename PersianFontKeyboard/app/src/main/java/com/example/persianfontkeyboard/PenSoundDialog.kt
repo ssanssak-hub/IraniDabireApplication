@@ -131,7 +131,7 @@ object PenSoundDialog {
     // ------------------------------------------------------------ انتخاب فایل صوتی
 
     /** انتخاب فایل صوتی بدون نیاز به ثبت launcher پیش از شروع صفحه. */
-    private fun pickAudio(activity: AppCompatActivity, onUri: (Uri?) -> Unit) {
+    fun pickAudio(activity: AppCompatActivity, onUri: (Uri?) -> Unit) {
         val holder = arrayOfNulls<androidx.activity.result.ActivityResultLauncher<Array<String>>>(1)
         val launcher = activity.activityResultRegistry.register(
             "pen_sound_pick_${System.nanoTime()}", ActivityResultContracts.OpenDocument()
@@ -206,6 +206,12 @@ object PenSoundDialog {
     }
 
     private fun record(activity: AppCompatActivity, penId: String, keep: PenSound?, onSaved: () -> Unit) {
+        recordTo(activity, AppLang.t("🎙 ضبط وویس برای «${penTitle(penId)}»", "🎙 Record a voice for “${penTitle(penId)}”"),
+            { f -> PenSoundStore.importFile(activity, penId, f, AppLang.t("وویس من", "My voice"), keep) != null }, onSaved)
+    }
+
+    /** ضبط وویس؛ [save] فایل ضبط‌شده را می‌گیرد و true برمی‌گرداند اگر ثبت شد. برای صدای قلم، شروع/پایان و خوانش متن. */
+    fun recordTo(activity: AppCompatActivity, title: String, save: (File) -> Boolean, onSaved: () -> Unit) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             toast(activity, "اجازهٔ میکروفون را بدهید و دوباره «ضبط» را بزنید", "Allow the microphone, then tap “Record” again")
@@ -250,7 +256,7 @@ object PenSoundDialog {
             addView(btn, LinearLayout.LayoutParams(-1, -2))
         }
         val dlg = AlertDialog.Builder(activity)
-            .setTitle(AppLang.t("🎙 ضبط وویس برای «${penTitle(penId)}»", "🎙 Record a voice for “${penTitle(penId)}”"))
+            .setTitle(title)
             .setView(content)
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
@@ -263,11 +269,11 @@ object PenSoundDialog {
         finish = {
             handler.removeCallbacks(tick)
             val ok = session.stop()
-            val s = if (ok) PenSoundStore.importFile(activity, penId, file, AppLang.t("وویس من", "My voice"), keep) else null
+            val saved = ok && save(file)
             file.delete()
             dlg.dismiss()
-            if (s != null) {
-                toast(activity, "صدا برای قلم ذخیره شد", "The sound was saved for the pen")
+            if (saved) {
+                toast(activity, "صدا ذخیره شد", "The sound was saved")
                 onSaved()
             } else {
                 toast(activity, "ضبط معتبر نبود؛ دوباره امتحان کنید", "The recording wasn't valid; try again")
@@ -287,6 +293,53 @@ object PenSoundDialog {
             }
         }
         dlg.showStyled()
+    }
+
+    // ------------------------------------------------------------ منبع صدای شروع/پایان/نمونه
+
+    private fun slotTitle(slot: PenSoundSlot) = when (slot) {
+        PenSoundSlot.START -> AppLang.t("صدای شروع ضربه (گذاشتن قلم)", "Start sound (pen down)")
+        PenSoundSlot.END -> AppLang.t("صدای پایان ضربه (برداشتن قلم)", "End sound (pen up)")
+        PenSoundSlot.VARIANT -> AppLang.t("نمونهٔ اضافه", "Extra sample")
+    }
+
+    private fun pickSlot(a: AppCompatActivity, penId: String, slot: PenSoundSlot, onDone: () -> Unit) {
+        val hasOne = PenSoundStore.own(a, penId)?.let {
+            (slot == PenSoundSlot.START && it.startCue != null) || (slot == PenSoundSlot.END && it.endCue != null)
+        } == true
+        val items = ArrayList<String>()
+        items.add(AppLang.t("🎙 ضبط وویس", "🎙 Record"))
+        items.add(AppLang.t("📁 فایل صوتی", "📁 Audio file"))
+        items.add(AppLang.t("🎼 صدای آماده", "🎼 Preset"))
+        if (hasOne) items.add(AppLang.t("🗑 برداشتن این صدا", "🗑 Remove this sound"))
+        AlertDialog.Builder(a).setTitle(slotTitle(slot))
+            .setItems(items.toTypedArray()) { _, w ->
+                when (w) {
+                    0 -> recordTo(a, slotTitle(slot), { f -> PenSoundStore.attachFile(a, penId, f, slot) }, onDone)
+                    1 -> pickAudio(a) { uri ->
+                        if (uri == null) return@pickAudio
+                        val ctx = a.applicationContext
+                        thread {
+                            val ok = PenSoundStore.attachUri(ctx, penId, uri, slot)
+                            a.runOnUiThread {
+                                if (a.isFinishing || a.isDestroyed) return@runOnUiThread
+                                if (ok) onDone() else toast(a, "فایل معتبر نبود، بزرگ بود یا ظرفیت پر است", "Invalid or too large file, or no room left")
+                            }
+                        }
+                    }
+                    2 -> {
+                        val presets = PenSoundSynth.Preset.values()
+                        AlertDialog.Builder(a).setTitle(slotTitle(slot))
+                            .setItems(presets.map { AppLang.t(it.fa, it.en) }.toTypedArray()) { _, k ->
+                                if (PenSoundSynth.attachPreset(a, presets[k], penId, slot)) onDone()
+                                else toast(a, "ثبت صدا ممکن نشد", "Couldn't add the sound")
+                            }
+                            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
+                    }
+                    else -> { PenSoundStore.removeSlot(a, penId, slot); onDone() }
+                }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
     }
 
     // ------------------------------------------------------------ پنجرهٔ صدای یک قلم
@@ -398,6 +451,65 @@ object PenSoundDialog {
                         isChecked = own.enabled
                         setOnCheckedChangeListener { _, on -> edit { it.copy(enabled = on) } }
                     })
+                }
+
+                // ---- صدای جداگانه برای شروع و پایان ضربه
+                box.addView(label(activity, AppLang.t(
+                    "صدای شروع و پایان ضربه: مثلاً «تق» ملایم هنگام گذاشتن قلم، صدای اصلی هنگام کشیدن و «تیک» هنگام برداشتن.",
+                    "Start and end sounds: e.g. a soft “tap” when the pen lands, the main sound while drawing and a “tick” on lift."
+                )))
+                box.addView(row(activity,
+                    button(activity, if (eff.startCue != null) "🔔 صدای شروع ✓" else "➕ صدای شروع",
+                        if (eff.startCue != null) "🔔 Start sound ✓" else "➕ Start sound") {
+                        pickSlot(activity, penId, PenSoundSlot.START) { changed(); render() }
+                    },
+                    button(activity, if (eff.endCue != null) "🔕 صدای پایان ✓" else "➕ صدای پایان",
+                        if (eff.endCue != null) "🔕 End sound ✓" else "➕ End sound") {
+                        pickSlot(activity, penId, PenSoundSlot.END) { changed(); render() }
+                    }
+                ))
+                eff.startCue?.let { c ->
+                    seek(activity, box, { AppLang.t("بلندی صدای شروع: $it٪", "Start sound volume: $it%") }, 100, (c.volume * 100).toInt()) { v ->
+                        edit { it.copy(startCue = it.startCue?.copy(volume = v / 100f)) }
+                    }
+                }
+                eff.endCue?.let { c ->
+                    seek(activity, box, { AppLang.t("بلندی صدای پایان: $it٪", "End sound volume: $it%") }, 100, (c.volume * 100).toInt()) { v ->
+                        edit { it.copy(endCue = it.endCue?.copy(volume = v / 100f)) }
+                    }
+                }
+                box.addView(button(activity, "✨ ترکیب آماده: تق + خش‌خش + تیک", "✨ Ready combo: tap + scratch + tick") {
+                    val s2 = PenSoundSynth.createCombo(activity, penId, PenSoundStore.own(activity, penId))
+                    if (s2 != null) { changed(); render(); PenSoundPlayer.playOnce(activity, penId) }
+                })
+
+                // ---- نمونه‌های اضافه (تصادفی)
+                box.addView(label(activity, AppLang.t(
+                    "نمونه‌های اضافه: هر ضربه یکی از صدای اصلی و نمونه‌ها را برمی‌دارد؛ صدا طبیعی‌تر و کمتر تکراری می‌شود. (${eff.variants.size} از ${PenSoundStore.MAX_VARIANTS})",
+                    "Extra samples: each stroke picks one of the main sound and the samples, so it feels more natural. (${eff.variants.size} of ${PenSoundStore.MAX_VARIANTS})"
+                )))
+                val varBtns = ArrayList<View>()
+                varBtns.add(button(activity, "➕ افزودن نمونه", "➕ Add a sample") {
+                    pickSlot(activity, penId, PenSoundSlot.VARIANT) { changed(); render() }
+                })
+                if (eff.variants.isNotEmpty()) varBtns.add(button(activity, "🗑 حذف نمونه…", "🗑 Remove a sample…") {
+                    AlertDialog.Builder(activity)
+                        .setTitle(AppLang.t("کدام نمونه حذف شود؟", "Remove which sample?"))
+                        .setItems(eff.variants.mapIndexed { i, _ -> AppLang.t("نمونهٔ ${i + 1}", "Sample ${i + 1}") }.toTypedArray()) { _, w ->
+                            PenSoundStore.removeSlot(activity, penId, PenSoundSlot.VARIANT, w)
+                            changed(); render()
+                        }
+                        .setNegativeButton(AppLang.t("بستن", "Close"), null).showStyled()
+                })
+                box.addView(row(activity, *varBtns.toTypedArray()))
+                if (eff.variants.isNotEmpty()) box.addView(CheckBox(activity).apply {
+                    text = AppLang.t("نمونه‌ها به‌ترتیب پخش شوند (نه تصادفی)", "Play the samples in order (not random)")
+                    setTextColor(textColor(activity))
+                    isChecked = eff.variantOrder
+                    setOnCheckedChangeListener { _, on -> edit { it.copy(variantOrder = on) } }
+                })
+                seek(activity, box, { AppLang.t("تغییر تصادفی زیر و بمی: ±$it٪", "Random pitch variation: ±$it%") }, 30, (eff.pitchJitter * 100).toInt()) { v ->
+                    edit { it.copy(pitchJitter = v / 100f) }
                 }
 
                 seek(activity, box, { AppLang.t("بلندی صدا: $it٪", "Volume: $it%") }, 100, (eff.volume * 100).toInt()) { v ->
@@ -537,6 +649,10 @@ object PenSoundDialog {
             "خروجی‌های ثابت (PNG، PDF…) و GIF/WebP صدا ندارند. برای آن‌ها در «ذخیره متحرک» گزینهٔ «فقط صدا» هست. در ویدیو، صدای زمینه از اولین حضور قلم تا پایان می‌ماند.",
             "Static outputs (PNG, PDF…) and GIF/WebP can't carry sound. Use “Sound only” in “Save animated” for those."
         )))
+        box.addView(button(activity, "↺ دوباره بپرس برای خروجی GIF/WebP", "↺ Ask again for GIF/WebP exports") {
+            PenSoundStore.setAnimSoundChoice(activity, -1)
+            toast(activity, "برای خروجی GIF/WebP دوباره پرسیده می‌شود", "You'll be asked again for GIF/WebP exports")
+        })
         AlertDialog.Builder(activity)
             .setTitle(AppLang.t("تنظیمات صدای قلم‌ها", "Pen sound settings"))
             .setView(ScrollView(activity).apply { addView(box) })

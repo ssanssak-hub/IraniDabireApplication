@@ -18,19 +18,57 @@ object PenSoundSynth {
         WHOOSH("وزش نرم", "Soft whoosh", PenSoundMode.CUT),
         CHIME("زنگوله", "Chime", PenSoundMode.ONCE),
         POP("تق", "Pop", PenSoundMode.ONCE),
-        SPARKLE("درخشش", "Sparkle", PenSoundMode.ONCE)
+        SPARKLE("درخشش", "Sparkle", PenSoundMode.ONCE),
+        /** «تق» ملایمِ گذاشتن قلم؛ مناسب صدای شروع ضربه. */
+        SOFT_TAP("تق ملایم (شروع)", "Soft tap (start)", PenSoundMode.ONCE),
+        /** «تیک» کوتاهِ برداشتن قلم؛ مناسب صدای پایان ضربه. */
+        TICK("تیک کوتاه (پایان)", "Short tick (end)", PenSoundMode.ONCE)
     }
 
     private const val SR = 44100
 
-    fun create(ctx: Context, preset: Preset, penId: String, keep: PenSound? = null): PenSound? {
-        val pcm = when (preset) {
-            Preset.SCRATCH -> scratch()
-            Preset.WHOOSH -> whoosh()
-            Preset.CHIME -> chime()
-            Preset.POP -> pop()
-            Preset.SPARKLE -> sparkle()
+    private fun pcmOf(preset: Preset): ShortArray = when (preset) {
+        Preset.SCRATCH -> scratch()
+        Preset.WHOOSH -> whoosh()
+        Preset.CHIME -> chime()
+        Preset.POP -> pop()
+        Preset.SPARKLE -> sparkle()
+        Preset.SOFT_TAP -> softTap()
+        Preset.TICK -> tick()
+    }
+
+    /** صدای آماده را در یک فایل WAV موقت (در کش) می‌سازد؛ فایل را خودِ صدازننده پاک کند. */
+    fun renderToTemp(ctx: Context, preset: Preset): File? {
+        val tmp = File(ctx.cacheDir, "pen_preset_${System.nanoTime()}.wav")
+        return try {
+            PenSoundMixer.writeWav(tmp, pcmOf(preset), SR, 1)
+            tmp
+        } catch (_: Throwable) {
+            tmp.delete()
+            null
         }
+    }
+
+    /** صدای آماده را برای شروع/پایان ضربه یا نمونهٔ اضافهٔ قلم ثبت می‌کند. قلم باید صدای اصلی (یا پیش‌فرض) داشته باشد. */
+    fun attachPreset(ctx: Context, preset: Preset, penId: String, slot: PenSoundSlot): Boolean {
+        val tmp = renderToTemp(ctx, preset) ?: return false
+        return try {
+            PenSoundStore.attachFile(ctx, penId, tmp, slot)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** ترکیب آمادهٔ «تق ملایم هنگام گذاشتن + خش‌خش هنگام کشیدن + تیک هنگام برداشتن». */
+    fun createCombo(ctx: Context, penId: String, keep: PenSound? = null): PenSound? {
+        create(ctx, Preset.SCRATCH, penId, keep) ?: return null
+        attachPreset(ctx, Preset.SOFT_TAP, penId, PenSoundSlot.START)
+        attachPreset(ctx, Preset.TICK, penId, PenSoundSlot.END)
+        return PenSoundStore.own(ctx, penId)
+    }
+
+    fun create(ctx: Context, preset: Preset, penId: String, keep: PenSound? = null): PenSound? {
+        val pcm = pcmOf(preset)
         val tmp = File(ctx.cacheDir, "pen_preset_${System.nanoTime()}.wav")
         return try {
             PenSoundMixer.writeWav(tmp, pcm, SR, 1)
@@ -104,6 +142,42 @@ object PenSoundSynth {
             out[i] = sin(phase).toFloat() * exp(-22f * t)
         }
         return toShorts(out, 0.9f)
+    }
+
+    private fun softTap(): ShortArray {
+        val n = (SR * 0.11f).toInt()
+        val rnd = Random(31)
+        val out = FloatArray(n)
+        var phase = 0.0
+        var lp = 0f
+        for (i in 0 until n) {
+            val t = i / SR.toFloat()
+            val f = 95.0 + 160.0 * exp(-55.0 * t)
+            phase += 2.0 * PI * f / SR
+            val body = sin(phase).toFloat() * exp(-38f * t)
+            // کمی صدای نرمِ تماس نوک قلم با صفحه
+            lp += 0.25f * ((rnd.nextFloat() * 2f - 1f) - lp)
+            val touch = lp * exp(-120f * t) * 0.25f
+            val attack = (t / 0.002f).coerceAtMost(1f)
+            out[i] = (body + touch) * attack
+        }
+        return toShorts(out, 0.6f)
+    }
+
+    private fun tick(): ShortArray {
+        val n = (SR * 0.06f).toInt()
+        val rnd = Random(33)
+        val out = FloatArray(n)
+        var prev = 0f
+        for (i in 0 until n) {
+            val t = i / SR.toFloat()
+            val click = sin(2.0 * PI * 3100.0 * t).toFloat() * exp(-260f * t)
+            val x = rnd.nextFloat() * 2f - 1f
+            val hp = x - prev          // نویز بالاگذر برای «تیکِ» روشن
+            prev = x
+            out[i] = click * 0.7f + hp * exp(-420f * t) * 0.25f
+        }
+        return toShorts(out, 0.5f)
     }
 
     private fun sparkle(): ShortArray {
