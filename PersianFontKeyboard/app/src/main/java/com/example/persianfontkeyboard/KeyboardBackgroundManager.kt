@@ -552,7 +552,7 @@ object KeyboardBackgroundManager {
     /**
      * توسط ThemeManager برای همهٔ Activityهای برنامه ثبت می‌شود.
      * این باعث می‌شود گزینهٔ «کل اپلیکیشن» حتی در صفحاتی که بعداً باز می‌شوند
-     * نیز نمایش داده شود.
+     * نیز نمایش داده شود. همین ثبت، جلوهٔ زندهٔ پس‌زمینهٔ بوم طراحی آزاد را هم راه می‌اندازد.
      */
     fun ensureLifecycle(context: Context) {
         registerLifecycle(context)
@@ -575,6 +575,11 @@ object KeyboardBackgroundManager {
 
                     override fun onActivityResumed(activity: Activity) {
                         if (isApplyToWholeApp(activity)) applyWholeApp(activity)
+                        FreeDesignBackgroundFxTicker.onResume(activity)
+                    }
+
+                    override fun onActivityPaused(activity: Activity) {
+                        FreeDesignBackgroundFxTicker.onPause(activity)
                     }
 
                     override fun onActivityDestroyed(activity: Activity) {
@@ -582,7 +587,6 @@ object KeyboardBackgroundManager {
                     }
 
                     override fun onActivityStarted(activity: Activity) = Unit
-                    override fun onActivityPaused(activity: Activity) = Unit
                     override fun onActivityStopped(activity: Activity) = Unit
                     override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
                 }
