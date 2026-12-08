@@ -336,8 +336,11 @@ object BrushTextEditor {
         attach(edit)
         edit.invalidate()
         kick(edit)
-        // صدای قلم (اگر کاربر برای این قلم وویس گذاشته باشد)
-        if (!BrushBlockCodec.isPlain(p.obj)) PenSoundPlayer.playForBlock(edit.context, p.obj)
+        // صدای قلم (اگر کاربر برای این قلم وویس گذاشته باشد و صدا را از ویرایشگر اصلی حذف نکرده باشد)
+        if (!BrushBlockCodec.isPlain(p.obj)) {
+            if (!MainEditorItems.isSoundMuted(edit.context)) PenSoundPlayer.playForBlock(edit.context, p.obj)
+            MainEditorItems.hintOnce(edit.context)
+        }
         // درج درست پیش از اولین چیدمان/رسم ویرایشگر انجام می‌شود (مثلاً هنگام برگشت از طراحی آزاد)؛
         // پس بعد از آماده‌شدن چیدمان، بلوک را یک بار با اندازهٔ واقعی دوباره جا می‌اندازیم تا بی‌نیاز از تایپ، همان‌طور که هست دیده شود.
         edit.post { refreshSpanLayout(edit, null) }
@@ -360,8 +363,11 @@ object BrushTextEditor {
         edit.invalidate()
         kick(edit)
         edit.post { edit.requestLayout() }
-        // صدای قلم‌های طراحی فرستاده‌شده
-        try { PenSoundPlayer.playDesignBlock(edit.context, span.soundEvents()) } catch (_: Throwable) {}
+        // صدای قلم‌های طراحی فرستاده‌شده (اگر از ویرایشگر اصلی بی‌صدا نشده باشد)
+        if (!MainEditorItems.isSoundMuted(edit.context)) {
+            try { PenSoundPlayer.playDesignBlock(edit.context, span.soundEvents()) } catch (_: Throwable) {}
+        }
+        MainEditorItems.hintOnce(edit.context)
     }
 
     @Volatile var pendingDesign: String? = null
@@ -420,11 +426,12 @@ object BrushTextEditor {
         val r = object : Runnable {
             override fun run() {
                 val e = edit.text
-                // صدای زمینه: تا وقتی بلوکی با آن قلم در متن هست (و صفحه دیده می‌شود) پیوسته؛ وگرنه قطع
+                // صدای زمینه: تا وقتی بلوکی با آن قلم در متن هست (و صفحه دیده می‌شود) پیوسته؛ وگرنه قطع.
+                // اگر کاربر صدای قلم را از ویرایشگر اصلی حذف کرده باشد، مجموعه خالی می‌ماند و صدا قطع می‌شود.
                 try {
                     val vis = e is Spannable && edit.isShown && edit.windowVisibility == View.VISIBLE && edit.hasWindowFocus()
                     val ids = HashSet<String>()
-                    if (vis && PenSoundStore.hasAmbient(edit.context)) {
+                    if (vis && !MainEditorItems.isSoundMuted(edit.context) && PenSoundStore.hasAmbient(edit.context)) {
                         val sp = e as Spannable
                         for (s in sp.getSpans(0, sp.length, BrushTextBlockSpan::class.java)) {
                             s.obj.brush?.let { ids.add(PenSoundStore.idFor(edit.context, it)) }
@@ -471,6 +478,9 @@ object BrushTextEditor {
         }
         attached[edit] = r
         tick.postDelayed(r, 200L)
+
+        // حذف بلوک‌ها با نگه‌داشتن انگشت روی آن‌ها (متن مستقل، طراحی، صدای قلم، پس‌زمینه)
+        MainEditorItems.install(edit)
 
         val w = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
