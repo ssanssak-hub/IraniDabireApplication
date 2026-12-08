@@ -43,6 +43,10 @@ object FreeDesignBackgroundPresetsExtra {
     )
 
     fun draw(c: Canvas, w: Int, h: Int, id: String, a: Int): Boolean {
+        // شناسهٔ ترکیبی «طرح + جلوه» (مثل aurora~fx5): طرح پایه با جلوهٔ متحرک روی آن رسم می‌شود.
+        // رسم طرح‌ها از FreeDesignBackgroundPresets.draw به اینجا می‌رسد و شناسهٔ ترکیبی را هیچ‌کدام از
+        // طرح‌های پیشین نمی‌شناسند، پس این‌جا (بدون دست‌زدن به بوم) پشتیبانی می‌شود.
+        if (FreeDesignBackgroundFx.drawComposed(c, w, h, id, a)) return true
         when (id) {
             "mountain_dawn" -> mountainDawn(c, w, h, a)
             "snowfall_night" -> snowfall(c, w, h, a)
