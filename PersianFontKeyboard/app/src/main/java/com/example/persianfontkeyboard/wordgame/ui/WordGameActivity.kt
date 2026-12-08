@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.wordgame.ui
 
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -25,12 +27,14 @@ import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.LanguageCatalog
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
+import com.example.persianfontkeyboard.wordgame.puzzle.PicturePuzzleDialog
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.AppLang
 
 /**
  * «بازی واژگان»: یک Activity با سه صفحه (شروع ← فهرست مرحله‌ها ← بازی) و یک ViewModel.
  * تم برنامه و «ظاهر منو اصلی» ([MenuTarget.WORD_GAME]) روی آن اعمال می‌شود.
+ * در صفحهٔ شروع، نواری برای ورود به «جورچین نگاره» (پازل تصویری) هست.
  */
 class WordGameActivity : AppCompatActivity() {
 
@@ -40,6 +44,7 @@ class WordGameActivity : AppCompatActivity() {
     private val voice = GameVoice(this)
     private lateinit var st: GameStyle
     private lateinit var title: TextView
+    private lateinit var puzzleStrip: View
     private lateinit var hub: HubScreen
     private lateinit var levels: LevelsScreen
     private lateinit var play: PlayScreen
@@ -50,6 +55,14 @@ class WordGameActivity : AppCompatActivity() {
             if (vm.screen.value == GameScreen.PLAY && vm.play.value?.solved == false) play.tickTimer(vm.elapsedMs())
             handler.postDelayed(this, 500L)
         }
+    }
+
+    // انتخاب عکس از گالری گوشی برای «جورچین نگاره» (بدون نیاز به مجوز؛ انتخابگر سیستم)
+    private var pendingPick: ((Uri?) -> Unit)? = null
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val cb = pendingPick
+        pendingPick = null
+        cb?.invoke(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +128,20 @@ class WordGameActivity : AppCompatActivity() {
         })
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // نوار ورود به «جورچین نگاره» (فقط در صفحهٔ شروع دیده می‌شود)
+        puzzleStrip = st.button(
+            AppLang.t("🧩 جورچین نگاره (پازل تصویری از آثار باستانی)", "🧩 Picture puzzle (ancient monuments)"),
+            filled = false
+        ) {
+            PicturePuzzleDialog.show(this@WordGameActivity) { cb ->
+                pendingPick = cb
+                photoPicker.launch("image/*")
+            }
+        }
+        root.addView(puzzleStrip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(st.dp(14), st.dp(6), st.dp(14), 0)
+        })
+
         hub = HubScreen(st, vm)
         levels = LevelsScreen(st, vm)
         play = PlayScreen(st, vm, voice)
@@ -151,6 +178,7 @@ class WordGameActivity : AppCompatActivity() {
         hub.view.visibility = if (s == GameScreen.HUB) View.VISIBLE else View.GONE
         levels.view.visibility = if (s == GameScreen.LEVELS) View.VISIBLE else View.GONE
         play.view.visibility = if (s == GameScreen.PLAY) View.VISIBLE else View.GONE
+        puzzleStrip.visibility = if (s == GameScreen.HUB) View.VISIBLE else View.GONE
         title.text = when (s) {
             GameScreen.HUB -> AppLang.t("بازی واژگان و آموزش دبیره ایرانی", "Word game and Iranian script lessons")
             GameScreen.LEVELS -> vm.levels.value.title.ifBlank { AppLang.t("بازی واژگان", "Word game") }
