@@ -43,7 +43,7 @@ import java.io.File
 /**
  * استخراج خودکار زیرنویس از صدای فیلم.
  *  - انتخاب موتور (Vosk سبک و سریع / Whisper دقیق‌تر) و مدل؛ مدل بار اول دانلود می‌شود
- *    (یا از فایل دستی وارد می‌شود).
+ *    (یا از فایل دستی وارد می‌شود). همهٔ نسخه‌های منتشرشدهٔ Vosk و Whisper از «همهٔ مدل‌ها و نسخه‌ها» قابل انتخاب‌اند.
  *  - پردازش در سرویس پیش‌زمینه انجام می‌شود و با رفتن به پس‌زمینه ادامه می‌یابد.
  *  - نتیجه فایل SRT است که به ویرایشگر زیرنویس برمی‌گردد یا اشتراک‌گذاری می‌شود.
  */
@@ -60,6 +60,7 @@ class AutoSubtitleActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var importing = false
     private var updating = false
+    private var suggestModel: SpeechModels.Model? = null
 
     private val languages = listOf(
         AppLang.t("خودکار (تشخیص زبان)", "Auto (detect language)") to "auto", "فارسی" to "fa", "English" to "en", "العربية" to "ar",
@@ -71,6 +72,8 @@ class AutoSubtitleActivity : AppCompatActivity() {
     private lateinit var engineSpinner: Spinner
     private lateinit var modelSpinner: Spinner
     private lateinit var modelStatus: TextView
+    private lateinit var btnBrowse: Button
+    private lateinit var btnSuggest: Button
     private lateinit var btnDownload: Button
     private lateinit var btnDelete: Button
     private lateinit var btnImport: Button
@@ -123,6 +126,13 @@ class AutoSubtitleActivity : AppCompatActivity() {
         }
         reloadModels()
         render()
+        // فهرست آنلاین نسخه‌ها (هر ۱۲ ساعت یک‌بار؛ اگر اینترنت نباشد همان فهرست ذخیره‌شده می‌ماند)
+        SpeechCatalog.refresh(this) {
+            if (!isFinishing) {
+                reloadModels()
+                render()
+            }
+        }
     }
 
     override fun onResume() {
@@ -252,6 +262,13 @@ class AutoSubtitleActivity : AppCompatActivity() {
         modelStatus = label("", 11.5f)
         content.addView(modelStatus, params(4))
 
+        btnBrowse = button(AppLang.t("🔎 همهٔ مدل‌ها و نسخه‌ها (جدیدترین و قدیمی)…", "🔎 All models and versions (latest and older)…")) {
+            SpeechModelBrowser.show(this, selectedEngine(), selectedModel()?.id) { m -> chooseModel(m) }
+        }
+        content.addView(btnBrowse, params(4))
+        btnSuggest = button("") { suggestModel?.let { chooseModel(it) } }
+        content.addView(btnSuggest, params(4))
+
         btnDownload = button(AppLang.t("دانلود مدل", "Download model")) { startDownload() }
         content.addView(btnDownload, params(6))
         btnImport = button(AppLang.t("انتخاب فایل مدل از حافظه (اگر دانلود ممکن نیست)", "Choose the model file from storage (if downloading isn't possible)")) { pickModelFile.launch(arrayOf("*/*")) }
@@ -326,11 +343,28 @@ class AutoSubtitleActivity : AppCompatActivity() {
 
     private fun selectedModel(): SpeechModels.Model? = models.getOrNull(modelSpinner.selectedItemPosition)
 
+    /** یک مدل (مثلاً از «همهٔ نسخه‌ها» یا پیشنهاد جایگزین) را انتخاب می‌کند. */
+    private fun chooseModel(m: SpeechModels.Model) {
+        val prefs = getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE)
+        prefs.edit().putString("model_${m.engine.name}", m.id).putInt("engine", engines.indexOf(m.engine).coerceAtLeast(0)).apply()
+        if (m.engine != selectedEngine()) {
+            updating = true
+            engineSpinner.setSelection(engines.indexOf(m.engine).coerceAtLeast(0))
+            updating = false
+        }
+        reloadModels()
+        render()
+    }
+
     private fun reloadModels() {
-        models = SpeechModels.forEngine(selectedEngine())
         val prefs = getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE)
         val lastId = prefs.getString("model_${selectedEngine().name}", null)
-        // پیش‌فرض: نخستین مدل نصب‌شده، وگرنه مدل پیشنهادی (Whisper small / Vosk فارسی)
+        // در فهرست کشویی: مدل‌های داخلی + هر نسخه‌ای که نصب شده یا انتخاب شده؛
+        // همهٔ نسخه‌ها (صدها مدل) از دکمهٔ «همهٔ مدل‌ها و نسخه‌ها» دیده می‌شوند.
+        models = SpeechModels.forEngine(selectedEngine()).filter {
+            it.builtIn || it.id == lastId || SpeechModels.isInstalled(this, it)
+        }
+        // پیش‌فرض: آخرین مدل انتخابی، وگرنه نخستین مدل نصب‌شده، وگرنه مدل پیشنهادی (Whisper small / Vosk فارسی)
         val preferred = models.indexOfFirst { it.id == lastId }.takeIf { it >= 0 }
             ?: models.indexOfFirst { SpeechModels.isInstalled(this, it) }.takeIf { it >= 0 }
             ?: models.indexOfFirst { it.id == "whisper-small" || it.id == "vosk-fa-small" }.coerceAtLeast(0)
@@ -433,10 +467,11 @@ class AutoSubtitleActivity : AppCompatActivity() {
         val engine = selectedEngine()
         val model = selectedModel()
         val installed = model != null && SpeechModels.isInstalled(this, model)
-        val whisperMissing = engine == SpeechModels.Engine.WHISPER && !WhisperNative.available
+        val fit = if (model != null) ModelFit.check(this, model) else null
+        val blocked = fit?.level == ModelFit.Level.BLOCKED
+        val newer = if (model != null) SpeechCatalog.newerVersion(model) else null
 
-        modelStatus.text = when {
-            whisperMissing -> AppLang.t("Whisper روی این دستگاه پشتیبانی نمی‌شود (فقط گوشی‌های ۶۴بیتی ARM). از Vosk استفاده کنید.", "Whisper isn't supported on this device (only 64-bit ARM phones). Use Vosk.")
+        val base = when {
             model == null -> ""
             installed -> AppLang.t("${model.note}\nنصب شده ✓", "${model.note}\nInstalled ✓")
             else -> {
@@ -444,14 +479,30 @@ class AutoSubtitleActivity : AppCompatActivity() {
                 AppLang.t("${model.note}\nحجم دانلود حدود ${model.sizeMb} مگابایت", "${model.note}\nDownload size about ${model.sizeMb} MB") + if (partial > 0) AppLang.t(" (${partial} مگابایت دانلود شده؛ ادامه می‌یابد)", " (${partial} MB downloaded; it will resume)") else ""
             }
         }
-        btnDownload.visibility = if (!installed && !busy && !whisperMissing) View.VISIBLE else View.GONE
-        btnImport.visibility = if (!installed && !busy && !whisperMissing) View.VISIBLE else View.GONE
+        modelStatus.text = if (fit != null && fit.level != ModelFit.Level.OK) base + "\n⚠ " + fit.reason else base
+
+        // پیشنهاد: جایگزینِ سازگار (اگر مدل روی این دستگاه مشکل دارد) یا نسخهٔ جدیدتر
+        val fb = fit?.fallback
+        suggestModel = if (fit != null && fit.level != ModelFit.Level.OK && fb != null) fb else newer
+        val sug = suggestModel
+        btnSuggest.visibility = if (sug != null && !busy) View.VISIBLE else View.GONE
+        if (sug != null) {
+            btnSuggest.text = if (sug === fb && fit?.level != ModelFit.Level.OK) {
+                AppLang.t("استفاده از مدل پیشنهادی: ${sug.title}", "Use the suggested model: ${sug.title}")
+            } else {
+                AppLang.t("⬆ نسخهٔ جدیدتر: ${sug.title}", "⬆ Newer version: ${sug.title}")
+            }
+        }
+        btnBrowse.isEnabled = !busy
+
+        btnDownload.visibility = if (!installed && !busy && !blocked) View.VISIBLE else View.GONE
+        btnImport.visibility = if (!installed && !busy && !blocked) View.VISIBLE else View.GONE
         btnDelete.visibility = if (installed && !busy) View.VISIBLE else View.GONE
         whisperOptions.visibility = if (engine == SpeechModels.Engine.WHISPER) View.VISIBLE else View.GONE
 
         listOf<View>(engineSpinner, modelSpinner, langSpinner, beamSpinner, threadsSpinner, charsSpinner, cleanSwitch)
             .forEach { it.isEnabled = !busy }
-        btnStart.isEnabled = installed && !busy && !whisperMissing && videoPath != null
+        btnStart.isEnabled = installed && !busy && !blocked && videoPath != null
         btnCancel.visibility = if (AutoSubState.busy) View.VISIBLE else View.GONE
         btnTranslate.visibility = if (TranslateSettings.placeEnabled(this, LiveTranslateSettings.PLACE_SUBTITLE_CREATE)) View.VISIBLE else View.GONE
         btnTranslate.isEnabled = !translating

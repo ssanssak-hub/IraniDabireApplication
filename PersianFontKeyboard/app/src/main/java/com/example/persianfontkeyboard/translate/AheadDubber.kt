@@ -5,8 +5,6 @@ import android.media.AudioAttributes
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import com.example.persianfontkeyboard.dictionary.AudioHelper
 import com.example.persianfontkeyboard.dictionary.SpeechSettings
 import java.io.File
@@ -19,11 +17,15 @@ import kotlin.math.abs
  *
  *  ۱) جمله‌های مترجم‌شدهٔ نزدیک به موقعیت پخش با «موتور گفتار» برنامه (همان صدا، سرعت و موتور عصبی/گوشی)
  *     پیشاپیش به فایل صوتی تبدیل و در کش ذخیره می‌شوند (بنابراین تأخیر شبکه/موتور روی پخش اثر نمی‌گذارد)؛
- *  ۲) هر جمله درست سر زمان گفتار اصلیِ خودش پخش می‌شود؛ اگر صدای دوبله از بازه بلندتر باشد،
- *     تا ۱٫۲۵ برابر تندتر پخش می‌شود (اگر کوتاه‌تر باشد، سکوت می‌ماند؛ کشیده نمی‌شود)؛
+ *  ۲) هر جمله درست سر زمان شروع گفتار اصلیِ خودش پخش می‌شود. اگر صدای دوبله از بازهٔ گفتار بلندتر
+ *     باشد، با تندتر خواندن (تا ۱٫۲۵×) جا می‌شود؛ اگر بعد از آن مکثِ بین دو جمله است،
+ *     بازهٔ جاشدن از همان مکث هم استفاده می‌کند (نه روی جملهٔ بعدی می‌افتد). اگر کوتاه‌تر باشد،
+ *     سکوت می‌ماند؛ کشیده نمی‌شود؛
  *  ۳) صدای اصلی فیلم فقط در بازهٔ خواندن هر جمله به دلخواه کاربر بی‌صدا یا کم‌صدا می‌شود؛
  *     موسیقی و افکت‌های بین جمله‌ها دست‌نخورده می‌ماند؛
  *  ۴) اگر صدای جمله‌ای به موقع آماده نشد، آن جمله رها می‌شود و صدای اصلی باقی می‌ماند (نه سکوت؛ نه دیرکرد).
+ *
+ * توجه: این «همگام‌سازی با زمان‌بندی فیلم» است؛ همگام‌سازی با حرکت لب نیاز به پردازش تصویر دارد.
  *
  * همهٔ توابع روی نخ اصلی صدا زده می‌شوند.
  */
@@ -49,10 +51,11 @@ class AheadDubber(
         private const val MAX_QUEUE = 10
         private const val EARLY_SEC = 0.12
         private const val LATE_SEC = 1.0
+        /** حداکثر چه مدت از مکثِ بعد از جمله هم برای جاشدن استفاده شود. */
+        private const val MAX_EXTRA_SLOT_SEC = 4.0
     }
 
     private val app = ctx.applicationContext
-    private val main = Handler(Looper.getMainLooper())
     private val dir = File(app.cacheDir, "live_dub").apply { mkdirs() }
     private var synth: AudioHelper? = null
 
@@ -111,7 +114,7 @@ class AheadDubber(
         }
         if (moviePlaying && due != null) {
             val r = ready[due.key]
-            if (r != null) play(due, r)
+            if (r != null) play(due, r, slotFor(due, items))
         }
 
         // مکث/ادامهٔ هم‌زمان با فیلم
@@ -128,6 +131,18 @@ class AheadDubber(
             } catch (_: Exception) {
             }
         }
+    }
+
+    /**
+     * بازهٔ دردسترس برای جمله: خودِ بازهٔ گفتار اصلی، و اگر بعد از آن مکثی تا جملهٔ بعدی هست،
+     * همان مکث (تا [MAX_EXTRA_SLOT_SEC]) هم. به این ترتیب جمله‌های بلندترِ دوبله بدون رویهم‌افتادن
+     * و بدون تند شدن بی‌مورد جا می‌شوند.
+     */
+    private fun slotFor(due: Item, items: List<Item>): Double {
+        val own = (due.end - due.start).coerceAtLeast(0.8)
+        val next = items.firstOrNull { it.start > due.start + 0.2 }
+        val gap = if (next != null) next.start - due.start - 0.1 else own + MAX_EXTRA_SLOT_SEC
+        return maxOf(own, minOf(gap, own + MAX_EXTRA_SLOT_SEC))
     }
 
     /** کاربر پرش کرد: همه‌چیز از نوبت‌بندی قدیمی پاک می‌شود؛ صداهای آماده‌شده می‌مانند. */
@@ -243,11 +258,10 @@ class AheadDubber(
 
     // ─────────── پخش ───────────
 
-    private fun play(item: Item, r: Ready) {
+    private fun play(item: Item, r: Ready, slot: Double) {
         stopPlayer(restoreVolume = false)
         played.add(item.key)
         val mine = ++token
-        val slot = (item.end - item.start).coerceAtLeast(0.8)
         try {
             val mp = MediaPlayer()
             player = mp
