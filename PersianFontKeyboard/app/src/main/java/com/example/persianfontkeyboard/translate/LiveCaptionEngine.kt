@@ -144,8 +144,9 @@ class LiveCaptionEngine(
         curEpoch = Int.MIN_VALUE
         failedTranslations = 0
         aheadMode = ahead
+        // زبان اصلی: برای Vosk از خود مدل (فیلد lang؛ مدل‌های قدیمی با حدس قبلی)، برای Whisper از انتخاب کاربر
         sourceLang = when {
-            config.model.engine == SpeechModels.Engine.VOSK -> if (config.model.id.contains("-fa")) "fa" else "en"
+            config.model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(config.model).ifBlank { "en" }
             config.speechLang != "auto" && config.speechLang.isNotBlank() -> config.speechLang
             else -> TranslateLangs.AUTO
         }
@@ -313,7 +314,7 @@ class LiveCaptionEngine(
     private fun createRecognizer(config: Config): LiveRecognizer {
         val path = SpeechModels.target(app, config.model).absolutePath
         return if (config.model.engine == SpeechModels.Engine.VOSK) {
-            VoskLiveRecognizer(path, persian = config.model.id.contains("-fa"), maxChars = config.maxChars)
+            VoskLiveRecognizer(path, persian = SpeechModels.langOf(config.model) == "fa", maxChars = config.maxChars)
         } else {
             val lang = config.speechLang.ifBlank { "auto" }
             WhisperLiveRecognizer(
