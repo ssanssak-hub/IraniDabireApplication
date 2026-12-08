@@ -1,0 +1,30 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// 🧩 قانون رتبه‌بندی «جورچین نگاره»
+//
+// این بلوک را در firebase/firestore.rules، داخل  match /databases/{database}/documents { ... }
+// و درست بعد از بلوک  match /gameScores/{uid} { ... }  کپی کنید، سپس قوانین را منتشر کنید:
+//     firebase deploy --only firestore:rules
+//
+// بعد در کنسول Firebase ← Firestore ← TTL یک سیاست برای مجموعهٔ puzzleScores روی فیلد expireAt بسازید
+// (مثل gameScores)؛ بدون آن هم کار می‌کند، چون کلاینت‌ها سندهای منقضی را پاک می‌کنند.
+// ─────────────────────────────────────────────────────────────────────────────
+
+    // 🧩 رتبه‌بندی «جورچین نگاره»: puzzleScores/{uid} = امتیاز کل هر بازیکن
+    match /puzzleScores/{uid} {
+      function validPuzzleScore() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'username', 'points', 'solved', 'bestPieces', 'lastPlayedAt', 'expireAt'])
+          && d.uid == uid
+          && d.username is string && d.username.size() > 0 && d.username.size() <= 40
+          && d.points is int && d.points >= 0 && d.points <= 10000000
+          && d.solved is int && d.solved >= 0 && d.solved <= 1000000
+          && d.bestPieces is int && d.bestPieces >= 0 && d.bestPieces <= 144
+          && d.lastPlayedAt == request.time
+          && d.expireAt is timestamp
+          && d.expireAt > request.time + duration.value(6, 'd')
+          && d.expireAt < request.time + duration.value(8, 'd');
+      }
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid) && isActive() && validPuzzleScore();
+      allow delete: if isOwner(uid) || isAdmin() || resource.data.expireAt < request.time;
+    }

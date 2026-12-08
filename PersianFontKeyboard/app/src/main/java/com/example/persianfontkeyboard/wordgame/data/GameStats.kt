@@ -36,7 +36,11 @@ object GameStats {
             streak = if (alive) sp.getInt("streak", 0) else 0,
             bestStreak = sp.getInt("best_streak", 0),
             dailyTotal = sp.getInt("daily_total", 0),
-            achievements = HashSet(sp.getStringSet("achievements", emptySet()) ?: emptySet())
+            achievements = HashSet(sp.getStringSet("achievements", emptySet()) ?: emptySet()),
+            puzzleSolved = sp.getInt("puzzle_solved", 0),
+            puzzleThreeStar = sp.getInt("puzzle_three_star", 0),
+            puzzleBestPieces = sp.getInt("puzzle_best_pieces", 0),
+            puzzleDaily = sp.getInt("puzzle_daily", 0)
         )
     }
 
@@ -77,6 +81,56 @@ object GameStats {
             .putLong("last_day", today)
             .apply()
         return gain
+    }
+
+    /**
+     * ثبت یک «جورچین نگاره»ی کامل‌شده: XP، روزهای پیاپی، شمارنده‌ها و دستاوردهای تازه.
+     * زنجیرهٔ بی‌خطا و تعداد مرحله‌های واژگان را تغییر نمی‌دهد.
+     */
+    @Synchronized
+    fun recordPuzzle(c: Context, pieces: Int, stars: Int, daily: Boolean, today: Long = DailyChallenge.dayNumber()): SolveReward {
+        val sp = p(c)
+        val before = read(c, today)
+        val last = sp.getLong("last_day", -1L)
+        val streak = when {
+            last == today -> maxOf(sp.getInt("streak", 1), 1)
+            last >= 0L && last == today - 1L -> sp.getInt("streak", 0) + 1
+            else -> 1
+        }
+        val bestStreak = maxOf(sp.getInt("best_streak", 0), streak)
+        val xpGain = Rewards.xpForPuzzle(pieces, stars, daily)
+        val after = before.copy(
+            xp = before.xp + xpGain,
+            streak = streak,
+            bestStreak = bestStreak,
+            puzzleSolved = before.puzzleSolved + 1,
+            puzzleThreeStar = before.puzzleThreeStar + if (stars >= 3) 1 else 0,
+            puzzleBestPieces = maxOf(before.puzzleBestPieces, pieces),
+            puzzleDaily = before.puzzleDaily + if (daily) 1 else 0
+        )
+        val fresh = Achievements.newlyUnlocked(after)
+        val ach = HashSet(after.achievements)
+        fresh.forEach { ach.add(it.id) }
+        sp.edit()
+            .putInt("xp", after.xp)
+            .putInt("streak", streak)
+            .putInt("best_streak", bestStreak)
+            .putLong("last_day", today)
+            .putInt("puzzle_solved", after.puzzleSolved)
+            .putInt("puzzle_three_star", after.puzzleThreeStar)
+            .putInt("puzzle_best_pieces", after.puzzleBestPieces)
+            .putInt("puzzle_daily", after.puzzleDaily)
+            .putStringSet("achievements", ach)
+            .apply()
+        return SolveReward(
+            xp = xpGain,
+            combo = before.combo,
+            streak = streak,
+            newAchievements = fresh.map { it.id },
+            levelUp = Rank.levelOf(after.xp) > Rank.levelOf(before.xp),
+            rankTitle = Rank.titleOf(Rank.levelOf(after.xp)),
+            dailyBonus = daily
+        )
     }
 
     /** ثبت یک مرحلهٔ حل‌شده و برگرداندن پاداش آن. */

@@ -47,7 +47,15 @@ data class PlayerStats(
     val streak: Int = 0,
     val bestStreak: Int = 0,
     val dailyTotal: Int = 0,
-    val achievements: Set<String> = emptySet()
+    val achievements: Set<String> = emptySet(),
+    /** «جورچین نگاره»: تعداد جورچین‌های حل‌شده. */
+    val puzzleSolved: Int = 0,
+    /** جورچین‌هایی که با سه ستاره حل شده‌اند. */
+    val puzzleThreeStar: Int = 0,
+    /** بیشترین تعداد تکه‌ای که در یک جورچین حل شده. */
+    val puzzleBestPieces: Int = 0,
+    /** تعداد «جورچین روز»های کامل‌شده. */
+    val puzzleDaily: Int = 0
 ) {
     val level: Int get() = Rank.levelOf(xp)
     val rankTitle: String get() = Rank.titleOf(level)
@@ -79,7 +87,15 @@ object Achievements {
         Achievement("streak30", "🏅", AppLang.t("یک ماه", "One month"), AppLang.t("۳۰ روز پشت‌سرهم بازی کنید", "Play 30 days in a row")) { it.bestStreak >= 30 },
         Achievement("daily1", "🎯", AppLang.t("چالش‌پذیر", "Challenger"), AppLang.t("یک چالش روزانه را کامل کنید", "Complete one daily challenge")) { it.dailyTotal >= 1 },
         Achievement("daily7", "🎖️", AppLang.t("چالش‌باز", "Challenge seeker"), AppLang.t("۷ چالش روزانه را کامل کنید", "Complete 7 daily challenges")) { it.dailyTotal >= 7 },
-        Achievement("rank5", "👑", AppLang.t("دبیر شدید", "You became a scribe"), AppLang.t("به سطح ۵ برسید", "Reach level 5")) { it.level >= 5 }
+        Achievement("rank5", "👑", AppLang.t("دبیر شدید", "You became a scribe"), AppLang.t("به سطح ۵ برسید", "Reach level 5")) { it.level >= 5 },
+        // ── جورچین نگاره ──
+        Achievement("pz1", "🧩", AppLang.t("نخستین جورچین", "First puzzle"), AppLang.t("یک جورچین نگاره را کامل کنید", "Complete one picture puzzle")) { it.puzzleSolved >= 1 },
+        Achievement("pz10", "🖼️", AppLang.t("ده جورچین", "Ten puzzles"), AppLang.t("۱۰ جورچین نگاره را کامل کنید", "Complete 10 picture puzzles")) { it.puzzleSolved >= 10 },
+        Achievement("pz50", "🏺", AppLang.t("باستان‌شناس", "Archaeologist"), AppLang.t("۵۰ جورچین نگاره را کامل کنید", "Complete 50 picture puzzles")) { it.puzzleSolved >= 50 },
+        Achievement("pz3star", "✨", AppLang.t("چشم تیزبین", "Sharp eye"), AppLang.t("۱۰ جورچین را بی‌کمک و با سه ستاره حل کنید", "Solve 10 puzzles with three stars")) { it.puzzleThreeStar >= 10 },
+        Achievement("pzbig", "🧠", AppLang.t("تکه‌چین چیره", "Master of pieces"), AppLang.t("جورچینی با دست‌کم ۳۶ تکه را کامل کنید", "Complete a puzzle with 36+ pieces")) { it.puzzleBestPieces >= 36 },
+        Achievement("pzhuge", "🏔️", AppLang.t("شکیبای بزرگ", "Great patience"), AppLang.t("جورچینی با دست‌کم ۱۰۰ تکه را کامل کنید", "Complete a puzzle with 100+ pieces")) { it.puzzleBestPieces >= 100 },
+        Achievement("pzdaily7", "📜", AppLang.t("همیشه‌جورچین", "Daily puzzler"), AppLang.t("۷ «جورچین روز» را کامل کنید", "Complete 7 daily puzzles")) { it.puzzleDaily >= 7 }
     )
 
     fun byId(id: String): Achievement? = all.firstOrNull { it.id == id }
@@ -103,4 +119,8 @@ object Rewards {
     /** تجربهٔ یک مرحله: پایه + ستاره + امتیاز + نخستین‌بار + بی‌خطا + چالش روزانه. */
     fun xpFor(score: Int, stars: Int, firstSolve: Boolean, flawless: Boolean, daily: Boolean): Int =
         8 + stars * 4 + score / 10 + (if (firstSolve) 15 else 0) + (if (flawless) 5 else 0) + (if (daily) 40 else 0)
+
+    /** تجربهٔ یک جورچین نگاره: پایه + ستاره + اندازه (سقف ۴۰) + جورچین روز. */
+    fun xpForPuzzle(pieces: Int, stars: Int, daily: Boolean): Int =
+        6 + stars * 4 + (pieces / 2).coerceAtMost(40) + (if (daily) 30 else 0)
 }
