@@ -22,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import java.io.File
 import java.io.FileOutputStream
+import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
 
@@ -45,20 +46,37 @@ object KeyboardBackgroundManager {
     private const val FILE_NAME = "keyboard_background.jpg"
     private const val KEY_MODE = "keyboard_background_mode"
     private const val KEY_APPLY_APP = "keyboard_background_apply_app"
+    private const val KEY_ALPHA = "main_editor_bg_alpha"
+    private const val KEY_FX = "main_editor_bg_fx"
     private const val OVERLAY_TAG = "persian_keyboard_background_overlay"
 
     @Volatile
     private var lifecycleRegistered = false
 
-    /** وقتی از طراحی آزاد پس‌زمینه‌ای برای ویرایشگر اصلی انتخاب شد، MainActivity هنگام برگشت دوباره اعمالش می‌کند. */
+    /** وقتی از طراحی آزاد پس‌زمینه‌ای برای ویرایشگر اصلی انتخاب (یا حذف) شد، MainActivity هنگام برگشت دوباره اعمالش می‌کند. */
     @Volatile
     private var mainEditorDirty = false
+
+    /**
+     * پس‌زمینهٔ اصلیِ هر View پیش از اعمال طرح؛ تا با «حذف پس‌زمینه» همان حالت اول برگردد
+     * (پیش‌تر پس از حذف، طرح قبلی روی View می‌ماند).
+     */
+    private val originalBackgrounds = WeakHashMap<View, Drawable?>()
 
     /** ثبت طرح آماده به‌عنوان پس‌زمینهٔ ویرایشگر اصلی اپلیکیشن (کادر متن و کیبورد). */
     fun applyPresetToMainEditor(context: Context, presetId: String): Boolean {
         if (!savePreset(context, presetId)) return false
         mainEditorDirty = true
         return true
+    }
+
+    /**
+     * حذف کاملِ پس‌زمینهٔ ویرایشگر اصلی (عکس یا طرح آماده + جلوه و غلظت).
+     * اگر از جایی بیرون از صفحهٔ اصلی صدا زده شود، MainActivity هنگام برگشت آن را دوباره اعمال می‌کند.
+     */
+    fun removeMainEditorBackground(context: Context) {
+        clear(context)
+        mainEditorDirty = true
     }
 
     /** یک‌بار true برمی‌گرداند اگر پس‌زمینهٔ ویرایشگر اصلی عوض شده و باید دوباره اعمال شود. */
@@ -89,6 +107,9 @@ object KeyboardBackgroundManager {
             runCatching { File(path).delete() }
         }
         ThemeManager.clearBackground(context)
+        // طرح آماده و جلوه و غلظت هم پاک شوند تا چیزی از پس‌زمینهٔ قبلی نماند
+        ThemeManager.setBackgroundPresetId(context, null)
+        setMainEditorLook(context, 1f, 0)
         setMode(context, Mode.ORIGINAL)
         setApplyToWholeApp(context, false)
         if (context is Activity) {
@@ -100,13 +121,15 @@ object KeyboardBackgroundManager {
         ThemeManager.backgroundPath(context) != null || ThemeManager.backgroundPresetId(context) != null
 
     fun savePreset(context: Context, presetId: String): Boolean {
-        val exists = FreeDesignBackgroundPresets.all.any { it.id == presetId }
+        // شناسهٔ ترکیبی (طرح + جلوه) هم پذیرفته می‌شود؛ طرحِ پایه ذخیره می‌شود و جلوه جدا نگهداری می‌شود
+        val baseId = FreeDesignBackgroundFx.baseId(presetId) ?: return false
+        val exists = FreeDesignBackgroundPresets.all.any { it.id == baseId }
         if (!exists) return false
         // حذف فایل عکس قبلی در صورت وجود
         ThemeManager.backgroundPath(context)?.let { path ->
             runCatching { File(path).delete() }
         }
-        ThemeManager.setBackgroundPresetId(context, presetId)
+        ThemeManager.setBackgroundPresetId(context, baseId)
         return true
     }
 
@@ -145,7 +168,7 @@ object KeyboardBackgroundManager {
                     }
                 }
             }
-            .setNeutralButton(AppLang.t("حذف تصویر", "Remove image")) { _, _ ->
+            .setNeutralButton(AppLang.t("حذف پس‌زمینه", "Remove background")) { _, _ ->
                 clear(activity)
                 onApplied()
             }
@@ -190,31 +213,49 @@ object KeyboardBackgroundManager {
     /**
      * این متد فقط Viewهای مربوط به نمایش کیبورد/متن را تغییر می‌دهد.
      * ExportUtils و توابع خروجی از این drawable استفاده نمی‌کنند.
+     * اگر دیگر پس‌زمینه‌ای نباشد، پس‌زمینهٔ اصلی Viewها برمی‌گردد.
      */
     fun apply(context: Context, vararg views: View) {
-        val drawable = createDrawable(context) ?: return
+        val drawable = createDrawable(context)
+        if (drawable == null) {
+            views.forEach { restoreOriginal(it) }
+            return
+        }
         FreeDesignNatureSettings.load(context)
         val fx = mainEditorFx(context)
         val alpha = (mainEditorAlpha(context) * 255f).toInt().coerceIn(30, 255)
         views.forEach { view ->
+            rememberOriginal(view)
             val d: Drawable = if (fx != 0) NatureBackgroundDrawable(cloneDrawable(drawable), fx) else cloneDrawable(drawable)
             d.alpha = alpha
             view.background = d
         }
     }
 
+    private fun rememberOriginal(view: View) {
+        if (!originalBackgrounds.containsKey(view)) originalBackgrounds[view] = view.background
+    }
+
+    private fun restoreOriginal(view: View) {
+        if (originalBackgrounds.containsKey(view)) {
+            view.background = originalBackgrounds[view]
+            originalBackgrounds.remove(view)
+        }
+    }
+
     /** شدت (غلظت) پس‌زمینهٔ ویرایشگر اصلی: ۰٫۲ تا ۱؛ مقدار کمتر = محوتر و متن خواناتر. */
     fun mainEditorAlpha(context: Context): Float =
-        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getFloat("main_editor_bg_alpha", 1f).coerceIn(0.2f, 1f)
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getFloat(KEY_ALPHA, 1f).coerceIn(0.2f, 1f)
 
-    /** جلوهٔ متحرک پشت متن: ۰ هیچ، ۱ باران، ۲ برف، ۳ برگ. */
+    /** جلوهٔ متحرک پشت متن: ۰ هیچ؛ بقیه طبق فهرست [FreeDesignBackgroundFx.all]. */
     fun mainEditorFx(context: Context): Int =
-        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getInt("main_editor_bg_fx", 0).coerceIn(0, 3)
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getInt(KEY_FX, 0)
+            .coerceIn(0, max(0, FreeDesignBackgroundFx.count - 1))
 
     fun setMainEditorLook(context: Context, alpha: Float, fx: Int) {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit()
-            .putFloat("main_editor_bg_alpha", alpha.coerceIn(0.2f, 1f))
-            .putInt("main_editor_bg_fx", fx.coerceIn(0, 3)).apply()
+            .putFloat(KEY_ALPHA, alpha.coerceIn(0.2f, 1f))
+            .putInt(KEY_FX, fx.coerceIn(0, max(0, FreeDesignBackgroundFx.count - 1))).apply()
     }
 
     /**
@@ -281,7 +322,7 @@ object KeyboardBackgroundManager {
                 dialog.dismiss()
                 showScopeDialog(activity, selectedMode, applyApp, onApplied)
             }
-            .setNeutralButton(AppLang.t("حذف تصویر", "Remove image")) { _, _ ->
+            .setNeutralButton(AppLang.t("حذف پس‌زمینه", "Remove background")) { _, _ ->
                 clear(activity)
                 onApplied()
             }
