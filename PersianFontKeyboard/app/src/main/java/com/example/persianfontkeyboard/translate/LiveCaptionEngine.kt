@@ -16,32 +16,38 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
 /**
- * ترجمهٔ لحظه‌ایِ صدای فیلم:
+ * ترجمهٔ صدای فیلم، با دو روش ورودی صدا:
  *
- *   صدای پخش‌شده ([LiveAudioTap])  →  تشخیص گفتار ([VoskLiveRecognizer] / [WhisperLiveRecognizer])
- *   →  خط‌های زمان‌دار  →  «موتور ترجمه» ([TranslateEngine])  →  [track]
+ *   الف) «هم‌زمان با پخش»: صدای پخش‌شده ([LiveAudioTap])
+ *   ب) «جلوتر از پخش»: صدای دیکودشده از خود فایل ([LookAheadAudioFeeder])
  *
- * زمان هر خط بر پایهٔ ساعت خودِ فیلم است (نه ساعت دیوار)، پس با مکث، پرش و تغییر سرعت پخش درست می‌ماند و
- * خط‌هایی که یک بار ساخته شده‌اند با برگشتن به عقب دوباره نمایش داده می‌شوند.
- * اگر پردازش از پخش عقب بماند، قدیمی‌ترین صدا کنار گذاشته می‌شود تا زیرنویس همیشه به «اکنون» نزدیک باشد.
+ *   ورودی → تشخیص گفتار ([VoskLiveRecognizer] / [WhisperLiveRecognizer]) → خط‌های زمان‌دار
+ *   → «موتور ترجمه» ([TranslateEngine]) → [track]
+ *
+ * زمان هر خط بر پایهٔ ساعت خودِ فیلم است (نه ساعت دیوار)، پس با مکث، پرش و تغییر سرعت پخش درست می‌ماند.
+ * در روش «هم‌زمان» اگر پردازش از پخش عقب بماند، قدیمی‌ترین صدا کنار گذاشته می‌شود. در روش
+ * «جلوتر» هیچ صدایی کنار گذاشته نمی‌شود (فشار معکوس در [LookAheadAudioFeeder]).
  */
 class LiveCaptionEngine(
     private val app: Context,
     private val scope: CoroutineScope,
     /** موقعیت فعلی پخش (میلی‌ثانیه)؛ فقط روی نخ اصلی صدا زده می‌شود. */
     private val positionMs: () -> Long
-) : LiveAudioTap.Listener, LiveRecognizer.Listener {
+) : LiveAudioTap.Listener, LiveRecognizer.Listener, LookAheadAudioFeeder.Sink {
 
     class Config(
         val model: SpeechModels.Model,
         /** زبان گفتار: کد زبان یا [TranslateLangs.AUTO]. برای Vosk از مدل گرفته می‌شود. */
         val speechLang: String,
         val target: String,
-        val maxChars: Int = 42
+        val maxChars: Int = 42,
+        /** false = بدون ترجمه (حالت «هر زبانی»): همان متن اصلی نشان داده می‌شود. */
+        val translate: Boolean = true
     )
 
     private sealed class Item {
@@ -57,10 +63,13 @@ class LiveCaptionEngine(
 
     val track = LiveTrack()
 
+    /** تأخیرهای اخیر (تشخیص + ترجمه) برای محاسبهٔ بافر پویا. */
+    val latency = LatencyTracker()
+
     /** متن نیمه‌کارهٔ گفتار (فوری، ترجمه‌نشده). */
     @Volatile var partial: String = ""
         private set
-    /** آخرین زمان پخش که نخ اصلی گزارش کرده (ثانیه)؛ از [onTick] به‌روز می‌شود. */
+    /** آخرین زمان پخش که نخ اصلی گزارش کرده (ثانیه)؛ از onTick به‌روز می‌شود. */
     @Volatile var playheadSec: Double = 0.0
     @Volatile var lastError: String? = null
         private set
@@ -70,6 +79,20 @@ class LiveCaptionEngine(
         private set
     @Volatile var configured: Config? = null
         private set
+
+    /** زبان اصلی گفتار؛ [TranslateLangs.AUTO] یعنی نامشخص. */
+    @Volatile var sourceLang: String = TranslateLangs.AUTO
+        private set
+
+    /** تا کجای فیلم (ثانیه) صدا به تشخیص‌گر داده شده است. */
+    @Volatile var processedUntilSec: Double = 0.0
+        private set
+
+    /** آیا صدا از دیکودرِ جلوتر از پخش می‌آید؟ */
+    @Volatile var aheadMode = false
+        private set
+
+    val pendingTranslations: Int get() = pending.get()
 
     /** روی نخ اصلی: یک خط تازه ترجمه شد. */
     @Volatile var onTranslated: ((LiveCue) -> Unit)? = null
@@ -81,22 +104,30 @@ class LiveCaptionEngine(
     private val queuedSamples = AtomicLong(0)
     private val epochBase = ConcurrentHashMap<Int, Double>()
     private val sem = Semaphore(2)
+    private val pending = AtomicInteger(0)
     private var worker: Thread? = null
     private var recognizer: LiveRecognizer? = null
+
+    // اندازه‌گیری تأخیر: زمان دیواریِ رسیدن صدای هر ثانیهٔ فیلم به تشخیص‌گر
+    private val marks = ArrayList<DoubleArray>()
+    private var lastMarkSec = -1
+    private val fedWall = ConcurrentHashMap<Long, Long>()
 
     // وضعیت نخ کارگر
     private var curEpoch = Int.MIN_VALUE
     private var segStartSample = 0L
     private var segBaseSec = 0.0
     private var fallbackBase = 0.0
-    private var fromLang = TranslateLangs.AUTO
     private var failedTranslations = 0
     private var lastStatusPost = 0L
 
-    // ───────────── چرخهٔ حیات ─────────────
+    // ─────────── چرخهٔ حیات ───────────
 
-    /** شروع. اگر مدل آماده نباشد، متن خطا برمی‌گردد (وگرنه null). تشخیص‌گر روی نخ کارگر بارگذاری می‌شود. */
-    fun start(tap: LiveAudioTap, config: Config): String? {
+    /**
+     * شروع. اگر مدل آماده نباشد، متن خطا برمی‌گردد (وگرنه null).
+     * [ahead] = true: صدا از [LookAheadAudioFeeder] می‌آید و [tap] لازم نیست.
+     */
+    fun start(tap: LiveAudioTap?, config: Config, ahead: Boolean = false): String? {
         if (running) stop()
         if (!SpeechModels.isInstalled(app, config.model)) {
             return AppLang.t("مدل «${config.model.title}» نصب نیست.", "The model “${config.model.title}” isn't installed.")
@@ -107,18 +138,26 @@ class LiveCaptionEngine(
         queue.clear()
         queuedSamples.set(0)
         epochBase.clear()
+        fedWall.clear()
+        synchronized(marks) { marks.clear() }
+        lastMarkSec = -1
         curEpoch = Int.MIN_VALUE
         failedTranslations = 0
-        fromLang = when {
+        aheadMode = ahead
+        sourceLang = when {
             config.model.engine == SpeechModels.Engine.VOSK -> if (config.model.id.contains("-fa")) "fa" else "en"
             config.speechLang != "auto" && config.speechLang.isNotBlank() -> config.speechLang
             else -> TranslateLangs.AUTO
         }
         running = true
         setStatus(AppLang.t("در حال بارگذاری مدل گفتار…", "Loading the speech model…"))
-        // پایهٔ زمانِ دورهٔ نخست؛ بقیه از onFlush می‌آیند
-        epochBase[0] = positionMs() / 1000.0
-        tap.listener = this
+        if (ahead) {
+            tap?.listener = null
+        } else {
+            // پایهٔ زمانِ دورهٔ نخست؛ بقیه از onFlush می‌آیند
+            epochBase[0] = positionMs() / 1000.0
+            tap?.listener = this
+        }
         worker = Thread({ runWorker(config) }, "live-caption").also {
             it.isDaemon = true
             it.start()
@@ -143,9 +182,43 @@ class LiveCaptionEngine(
     fun clearTrack() {
         track.clear()
         partial = ""
+        processedUntilSec = 0.0
     }
 
-    // ───────────── ورودی صدا (نخ پخش) ─────────────
+    /** خطِ از پیش پردازش‌شده (از ذخیرهٔ قبلی همین فیلم) را بدون هیچ پردازشی می‌افزاید. */
+    fun addCached(start: Double, end: Double, original: String, translated: String?) {
+        val cue = track.add(start, end, original)
+        cue.translated = translated
+    }
+
+    /** هنگام شروع مجدد از جای دیگری از فیلم، پیشرفت پردازش از همان‌جا شمارش می‌شود. */
+    fun resetProgress(sec: Double) {
+        processedUntilSec = sec
+    }
+
+    fun queuedSeconds(): Double = queuedSamples.get().toDouble() / RATE
+
+    // ─────────── ورودی صدا: روش «جلوتر از پخش» ───────────
+
+    override fun aheadReset() {
+        queue.clear()
+        queuedSamples.set(0)
+    }
+
+    override fun aheadFlush(epoch: Int, baseSec: Double) {
+        if (!running) return
+        epochBase[epoch] = baseSec
+        processedUntilSec = baseSec
+        queue.offer(Item.Flush(epoch))
+    }
+
+    override fun aheadPcm(epoch: Int, startSample: Long, pcm: ShortArray) {
+        if (!running) return
+        queuedSamples.addAndGet(pcm.size.toLong())
+        queue.offer(Item.Pcm(epoch, startSample, pcm))
+    }
+
+    // ─────────── ورودی صدا: روش «هم‌زمان با پخش» (نخ پخش) ───────────
 
     override fun onPcm(epoch: Int, startSample: Long, pcm: ShortArray) {
         if (!running) return
@@ -160,7 +233,7 @@ class LiveCaptionEngine(
         main.post { epochBase[epoch] = positionMs() / 1000.0 }
     }
 
-    // ───────────── نخ کارگر ─────────────
+    // ─────────── نخ کارگر ───────────
 
     private fun runWorker(config: Config) {
         var rec: LiveRecognizer? = null
@@ -187,32 +260,37 @@ class LiveCaptionEngine(
                     is Item.Pcm -> {
                         val left = queuedSamples.addAndGet(-item.pcm.size.toLong())
                         val lag = left.toDouble() / RATE
-                        if (dropping) {
-                            if (lag <= LOW_LAG_SEC) dropping = false
-                        } else if (lag > HIGH_LAG_SEC) {
-                            dropping = true
-                        }
-                        if (dropping) {
-                            expected = -1L          // شکاف: تشخیص‌گر دوباره شروع می‌شود
-                            continue
+                        if (!aheadMode) {
+                            if (dropping) {
+                                if (lag <= LOW_LAG_SEC) dropping = false
+                            } else if (lag > HIGH_LAG_SEC) {
+                                dropping = true
+                            }
+                            if (dropping) {
+                                expected = -1L          // شکاف: تشخیص‌گر دوباره شروع می‌شود
+                                continue
+                            }
                         }
                         if (item.epoch != curEpoch || item.startSample != expected) {
                             rec.restart()
                             curEpoch = item.epoch
                             segStartSample = item.startSample
-                            // اگر پایهٔ زمانِ این دوره هنوز نرسیده (مثلاً ترجمه وسط پخش روشن شد)، نخستین نمونه را
-                            // روی «اکنون» می‌گذاریم؛ وقتی پایهٔ دقیق رسید، خودکار جایگزین می‌شود
+                            // اگر پایهٔ زمانِ این دوره هنوز نرسیده، نخستین نمونه روی «اکنون» می‌گذاریم
                             fallbackBase = playheadSec - item.startSample.toDouble() / RATE
                         }
                         expected = item.startSample + item.pcm.size
-                        segBaseSec = (epochBase[curEpoch] ?: fallbackBase) + segStartSample.toDouble() / RATE
+                        val base = epochBase[curEpoch] ?: fallbackBase
+                        segBaseSec = base + segStartSample.toDouble() / RATE
                         rec.feed(item.pcm)
-                        postLagStatus(lag)
+                        val fedUntil = base + (item.startSample + item.pcm.size).toDouble() / RATE
+                        processedUntilSec = fedUntil
+                        markFed(fedUntil)
+                        if (aheadMode) postAheadStatus() else postLagStatus(lag)
                     }
                 }
             }
             rec.restart()
-        } catch (ie: InterruptedException) {
+        } catch (_: InterruptedException) {
             // توقف عادی
         } catch (t: Throwable) {
             if (running) {
@@ -245,6 +323,27 @@ class LiveCaptionEngine(
         }
     }
 
+    private fun markFed(mediaEnd: Double) {
+        val s = mediaEnd.toInt()
+        if (s == lastMarkSec) return
+        lastMarkSec = s
+        synchronized(marks) {
+            marks.add(doubleArrayOf(mediaEnd, System.currentTimeMillis().toDouble()))
+            if (marks.size > 400) marks.removeAt(0)
+        }
+    }
+
+    private fun fedWallOf(mediaEnd: Double): Long? = synchronized(marks) {
+        var found: Long? = null
+        for (m in marks) {
+            if (m[0] >= mediaEnd) {
+                found = m[1].toLong()
+                break
+            }
+        }
+        found ?: marks.lastOrNull()?.get(1)?.toLong()
+    }
+
     private fun postLagStatus(lagSec: Double) {
         val now = System.currentTimeMillis()
         if (now - lastStatusPost < 1500) return
@@ -257,13 +356,20 @@ class LiveCaptionEngine(
         setStatus(text)
     }
 
+    private fun postAheadStatus() {
+        val now = System.currentTimeMillis()
+        if (now - lastStatusPost < 1500) return
+        lastStatusPost = now
+        setStatus(AppLang.t("🎙 پیش‌پردازش جلوتر از پخش فعال است", "🎙 Look-ahead processing is on"))
+    }
+
     private fun setStatus(text: String) {
         statusText = text
         val cb = onStatus ?: return
         main.post { cb() }
     }
 
-    // ───────────── خروجی تشخیص‌گر (نخ کارگر) ─────────────
+    // ─────────── خروجی تشخیص‌گر (نخ کارگر) ───────────
 
     override fun onPartial(text: String) {
         partial = text
@@ -274,40 +380,56 @@ class LiveCaptionEngine(
         for (l in lines) {
             val text = SubtitleSegmenter.clean(l.text, false)
             if (text.isBlank()) continue
-            val cue = track.add(segBaseSec + l.startSeconds, segBaseSec + l.endSeconds, text)
+            val start = segBaseSec + l.startSeconds
+            val end = segBaseSec + l.endSeconds
+            val cue = track.add(start, end, text)
+            fedWallOf(end)?.let { fedWall[cue.id] = it }
             translate(cue)
         }
     }
 
+    private fun noteLatency(cue: LiveCue) {
+        val fed = fedWall.remove(cue.id) ?: return
+        latency.record((System.currentTimeMillis() - fed) / 1000.0)
+    }
+
     private fun translate(cue: LiveCue) {
         val config = configured ?: return
-        val from = fromLang
+        val from = sourceLang
         val to = config.target
-        if (from == to) {
+        if (!config.translate || from == to) {
             cue.translated = cue.original
+            noteLatency(cue)
             return
         }
+        pending.incrementAndGet()
         scope.launch(Dispatchers.IO) {
-            sem.withPermit {
-                if (!running) return@withPermit
-                try {
-                    val r = TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false)
-                    cue.translated = r.text
-                    // اگر ترجمه دیر رسید، دست‌کم به اندازهٔ زمان خواندن روی صفحه بماند
-                    cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(r.text))
-                    failedTranslations = 0
-                    val cb = onTranslated
-                    if (cb != null) main.post { cb(cue) }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (t: Throwable) {
-                    failedTranslations++
-                    lastError = (t as? TranslateEngine.Failure)?.details?.firstOrNull() ?: t.message ?: t.javaClass.simpleName
-                    cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(cue.original))
-                    if (failedTranslations in 1..3 || failedTranslations % 10 == 0) {
-                        setStatus(AppLang.t("⚠ ترجمه ناموفق بود (متن اصلی نشان داده می‌شود): ", "⚠ Translation failed (the original text is shown): ") + lastError)
+            try {
+                sem.withPermit {
+                    if (!running) return@withPermit
+                    try {
+                        val r = TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false)
+                        cue.translated = r.text
+                        // اگر ترجمه دیر رسید، دست‌کم به اندازهٔ زمان خواندن روی صفحه بماند
+                        cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(r.text))
+                        failedTranslations = 0
+                        noteLatency(cue)
+                        val cb = onTranslated
+                        if (cb != null) main.post { cb(cue) }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        failedTranslations++
+                        fedWall.remove(cue.id)
+                        lastError = (t as? TranslateEngine.Failure)?.details?.firstOrNull() ?: t.message ?: t.javaClass.simpleName
+                        cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(cue.original))
+                        if (failedTranslations in 1..3 || failedTranslations % 10 == 0) {
+                            setStatus(AppLang.t("⚠ ترجمه ناموفق بود: ", "⚠ Translation failed: ") + lastError)
+                        }
                     }
                 }
+            } finally {
+                pending.decrementAndGet()
             }
         }
     }
