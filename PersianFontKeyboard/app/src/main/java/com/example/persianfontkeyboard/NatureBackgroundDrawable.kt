@@ -7,7 +7,7 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 
 /**
- * پس‌زمینهٔ ویرایشگر اصلی با جلوهٔ متحرک (باران، برف یا برگ‌های ریزان) پشت متن.
+ * پس‌زمینهٔ ویرایشگر اصلی با جلوهٔ متحرک پشت متن (فهرست جلوه‌ها در [FreeDesignBackgroundFx]).
  * خودش را هر ~۴۰ میلی‌ثانیه دوباره می‌کشد و فقط برای نمایش است (در خروجی PDF/عکس/ویدئو نمی‌آید).
  */
 class NatureBackgroundDrawable(private val inner: Drawable, private val fx: Int) : Drawable() {
@@ -24,7 +24,7 @@ class NatureBackgroundDrawable(private val inner: Drawable, private val fx: Int)
         canvas.save()
         canvas.translate(b.left.toFloat(), b.top.toFloat())
         canvas.clipRect(0f, 0f, b.width().toFloat(), b.height().toFloat())
-        FreeDesignNatureArt.backgroundFx(
+        FreeDesignBackgroundFx.draw(
             canvas, b.width().toFloat(), b.height().toFloat(), fx,
             (SystemClock.uptimeMillis() % 1_000_000L) / 1000f, alphaValue
         )
