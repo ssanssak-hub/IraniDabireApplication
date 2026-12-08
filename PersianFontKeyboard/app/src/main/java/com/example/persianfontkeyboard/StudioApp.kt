@@ -32,7 +32,9 @@ class StudioApp : Application() {
         StudioPlayback.install(this)
         // فهرست مشترک افکت‌های صدا (تنظیم آهنگ + موتور گفتار)
         AudioFxLibrary.attach(this)
-        // کیبورد و ماوس فیزیکی (بلوتوثی، بی‌سیم، USB OTG): چیدمان فارسی، میان‌بر زبان، پنهان شدن کیبورد روی صفحه
+        // فهرست مشترک مدل‌های تشخیص گفتار (نسخه‌های ذخیره‌شدهٔ Vosk و Whisper؛ بدون اینترنت)
+        SpeechModels.attach(this)
+        // کیبورد و ماوس فیزیکی (بلوتوثی، بی‌سیمی، USB OTG): چیدمان فارسی، میانبر زبان، پنهان شدن کیبورد روی صفحه
         com.example.persianfontkeyboard.physical.PhysicalInputHook.install(this)
         // تور آموزشی اولیه (فایلش همراه برنامه است و بدون دانلود کار می‌کند)
         com.example.persianfontkeyboard.onboarding.OnboardingTour.install(this)

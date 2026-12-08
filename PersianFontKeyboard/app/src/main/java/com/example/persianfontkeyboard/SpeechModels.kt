@@ -16,8 +16,12 @@ import java.util.zip.ZipInputStream
  * فهرست مدل‌های تشخیص گفتار، نصب و حذفشان، و دانلود قابل‌ازسرگیری.
  *
  * مدل‌ها همراه برنامه نیستند و بار اول دانلود می‌شوند. هر مدل چند نشانی دارد که به‌ترتیب امتحان می‌شود:
- * نخست Releaseهای همین مخزن (برچسب «speech-models»، برای کاربرانی که منبع‌های خارجی برایشان بسته است)،
+ * نخست Releaseهای همین مخزن (برچسب «sperch-models»، برای کاربرانی که منبع‌های خارجی برایشان بسته است)،
  * سپس منبع‌های اصلی. اگر هیچ‌کدام کار نکرد، کاربر می‌تواند فایل مدل را دستی انتخاب کند (importModel).
+ *
+ * علاوه بر مدل‌های داخلی ([builtIn])، همهٔ نسخه‌های منتشرشدهٔ Vosk و Whisper (whisper.cpp) از فهرست آنلاین
+ * در [SpeechCatalog] می‌آیند و در [all] قرار می‌گیرند؛ بنابراین همهٔ بخش‌های برنامه (زیرنویس، ترجمهٔ زنده،
+ * موتور تبدیل صدا به متن) همان فهرست را می‌بینند.
  */
 object SpeechModels {
 
@@ -30,7 +34,20 @@ object SpeechModels {
         val note: String,
         val fileName: String,
         val sizeMb: Int,
-        val urls: List<String>
+        val urls: List<String>,
+        /** کد زبان گفتار (fa، en، de…)؛ خالی = چندزبانه یا نامشخص */
+        val lang: String = "",
+        /** حداقل رم موردنیاز (مگابایت)؛ صفر = نامشخص/بی‌محدودیت */
+        val minRamMb: Int = 0,
+        /** ABIهای پشتیبانی‌شده؛ null = همه */
+        val abis: List<String>? = null,
+        /** مدل جایگزین سبک‌تر وقتی این مدل روی دستگاه اجرا نشود */
+        val fallbackId: String? = null,
+        val version: String = "",
+        /** خانواده برای مقایسهٔ نسخه‌ها، مثل «vosk:fa:small» */
+        val family: String = "",
+        val builtIn: Boolean = true,
+        val obsolete: Boolean = false
     )
 
     private const val RELEASE = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/download/speech-models/"
@@ -38,47 +55,91 @@ object SpeechModels {
     private const val HF_MIRROR = "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/"
     private const val VOSK_SITE = "https://alphacephei.com/vosk/models/"
 
-    private fun whisper(id: String, title: String, note: String, file: String, mb: Int) =
-        Model(id, Engine.WHISPER, title, note, file, mb, listOf(RELEASE + file, HF_MIRROR + file, HF + file))
+    private fun whisper(
+        id: String, title: String, note: String, file: String, mb: Int,
+        family: String, fallback: String? = null, minRam: Int = 0
+    ) = Model(
+        id, Engine.WHISPER, title, note, file, mb, listOf(RELEASE + file, HF_MIRROR + file, HF + file),
+        minRamMb = minRam, fallbackId = fallback, family = family
+    )
 
-    private fun vosk(id: String, title: String, note: String, file: String, mb: Int) =
-        Model(id, Engine.VOSK, title, note, file, mb, listOf(RELEASE + file, VOSK_SITE + file))
+    private fun vosk(id: String, title: String, note: String, file: String, mb: Int, lang: String, version: String) =
+        Model(
+            id, Engine.VOSK, title, note, file, mb, listOf(RELEASE + file, VOSK_SITE + file),
+            lang = lang, version = version, family = "vosk:${if (lang == "en") "en-us" else lang}:small"
+        )
 
-    val all: List<Model> = listOf(
+    /** مدل‌های پیشنهادی و داخلی (همیشه هستند، حتی بدون اینترنت). */
+    val builtIn: List<Model> = listOf(
         vosk(
             "vosk-fa-small", AppLang.t("Vosk فارسی (کوچک)", "Vosk Persian (small)"),
             AppLang.t("سبک و سریع؛ دقت متوسط، بدون نقطه‌گذاری", "Light and fast; medium accuracy, no punctuation"),
-            "vosk-model-small-fa-0.42.zip", 53
+            "vosk-model-small-fa-0.42.zip", 53, "fa", "0.42"
         ),
         vosk(
             "vosk-en-small", AppLang.t("Vosk انگلیسی (کوچک)", "Vosk English (small)"),
             AppLang.t("سبک و سریع برای گفتار انگلیسی", "Light and fast for English speech"),
-            "vosk-model-small-en-us-0.15.zip", 40
+            "vosk-model-small-en-us-0.15.zip", 40, "en", "0.15"
         ),
         whisper(
             "whisper-tiny", AppLang.t("Whisper tiny (چندزبانه)", "Whisper tiny (multilingual)"),
             AppLang.t("بسیار سریع؛ برای فارسی دقت پایین است", "Very fast; low accuracy for Persian"),
-            "ggml-tiny-q5_1.bin", 32
+            "ggml-tiny-q5_1.bin", 32, "whisper:tiny"
         ),
         whisper(
             "whisper-base", AppLang.t("Whisper base (چندزبانه)", "Whisper base (multilingual)"),
             AppLang.t("سریع؛ برای فارسی دقت متوسط", "Fast; medium accuracy for Persian"),
-            "ggml-base-q5_1.bin", 60
+            "ggml-base-q5_1.bin", 60, "whisper:base", fallback = "whisper-tiny"
         ),
         whisper(
             "whisper-small", AppLang.t("Whisper small (چندزبانه)", "Whisper small (multilingual)"),
             AppLang.t("تعادل خوب؛ پیشنهادی برای فارسی روی گوشی معمولی", "Good balance; recommended for Persian on an ordinary phone"),
-            "ggml-small-q5_1.bin", 190
+            "ggml-small-q5_1.bin", 190, "whisper:small", fallback = "whisper-base"
         ),
         whisper(
             "whisper-turbo", AppLang.t("Whisper large-v3-turbo (چندزبانه)", "Whisper large-v3-turbo (multilingual)"),
             AppLang.t("بهترین دقت؛ سنگین و کند (دست‌کم ۶ گیگابایت رم)", "Best accuracy; heavy and slow (at least 6 GB of RAM)"),
-            "ggml-large-v3-turbo-q5_0.bin", 574
+            "ggml-large-v3-turbo-q5_0.bin", 574, "whisper:large-v3-turbo", fallback = "whisper-small", minRam = 6000
         )
     )
 
+    @Volatile private var extras: List<Model> = emptyList()
+    @Volatile private var appCtx: Context? = null
+
+    /** همهٔ مدل‌ها: داخلی + نسخه‌های آنلاین (بدون تکراری). */
+    val all: List<Model>
+        get() {
+            val e = extras
+            if (e.isEmpty()) return builtIn
+            val files = builtIn.map { it.fileName }.toSet()
+            return builtIn + e.filter { it.fileName !in files }
+        }
+
+    /** از StudioApp.onCreate صدا زده می‌شود؛ فهرست ذخیره‌شدهٔ آنلاین را بدون اینترنت می‌خواند. */
+    fun attach(context: Context) {
+        appCtx = context.applicationContext
+        extras = try {
+            SpeechCatalog.loadCached(context.applicationContext)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    internal fun setExtras(list: List<Model>) {
+        extras = list
+    }
+
     fun byId(id: String?): Model? = all.firstOrNull { it.id == id }
     fun forEngine(engine: Engine): List<Model> = all.filter { it.engine == engine }
+
+    /**
+     * زبان گفتار مدل (کد متناسب با موتور ترجمه). برای مدل‌های قدیمی بدون فیلد زبان،
+     * همان حدس قبلی (نشانهٔ «-fa» در نام = فارسی، وگرنه انگلیسی) استفاده می‌شود. Whisper چندزبانه = «».
+     */
+    fun langOf(model: Model): String {
+        if (model.lang.isNotBlank()) return model.lang
+        return if (model.engine == Engine.VOSK) (if (model.id.contains("-fa")) "fa" else "en") else ""
+    }
 
     fun root(context: Context): File = File(context.filesDir, "speech_models").apply { mkdirs() }
 
@@ -97,7 +158,7 @@ object SpeechModels {
         File(root(context), model.fileName + ".part").delete()
     }
 
-    /** اندازهٔ بخش دانلودشدهٔ ناتمام (برای نمایش «ادامه‌ی دانلود»). */
+    /** اندازهٔ بخش دانلودشدهٔ ناتمام (برای نمایش «ادامهی دانلود»). */
     fun partialBytes(context: Context, model: Model): Long =
         File(root(context), model.fileName + ".part").let { if (it.isFile) it.length() else 0L }
 
@@ -117,6 +178,13 @@ object SpeechModels {
         onProgress: (done: Long, total: Long) -> Unit,
         cancelled: () -> Boolean
     ): String? {
+        // فضای خالی: Vosk گذاشته‌شدهٔ zip + محتوای بازشده را هم‌زمان نیاز دارد
+        val need = (model.sizeMb.toLong() * (if (model.engine == Engine.VOSK) 3L else 1L) + 50L) * 1_048_576L
+        val free = root(context).usableSpace
+        if (free > 0 && free < need) {
+            val mb = need / 1_048_576L
+            return AppLang.t("فضای خالی کافی نیست؛ حدود $mb مگابایت لازم است.", "Not enough free space; about $mb MB is needed.")
+        }
         val part = File(root(context), model.fileName + ".part")
         var lastError = AppLang.t("دانلود ناموفق بود", "Download failed")
         for (url in model.urls) {
@@ -165,7 +233,7 @@ object SpeechModels {
         var offset = if (part.isFile) part.length() else 0L
         var conn = open(url, offset)
         var code = conn.responseCode
-        if (code == 416) {            // بخش ناتمام با سرور نمی‌خواند؛ از اول
+        if (code == 416) {            // بخش ناتمام با سرور نمی‌خواهد؛ از اول
             conn.disconnect()
             part.delete()
             offset = 0

@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.translate
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -23,12 +24,15 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.AutoSubtitleActivity
+import com.example.persianfontkeyboard.MovieFormat
 import com.example.persianfontkeyboard.SpeechModels
+import com.example.persianfontkeyboard.SrtSubtitleParser
 import com.example.persianfontkeyboard.SubtitleLine
 import com.example.persianfontkeyboard.SubtitleSegmenter
 import com.example.persianfontkeyboard.WhisperNative
@@ -38,15 +42,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * رابط میان «موتور ترجمه» (بخش فرهنگ واژگان) و پلیر آنلاین فیلم.
  *
  * سه کار می‌کند که هر کدام جدا روشن/خاموش می‌شوند:
  *  ۱) ترجمهٔ فایل زیرنویسِ بارگذاری‌شده، خط‌به‌خط و هم‌زمان با پخش ([LiveSubtitleTranslator])
- *  ۲) شنیدن صدای خودِ فیلم، ساختن زیرنویس لحظه‌ای و ترجمهٔ آن ([LiveCaptionEngine])
- *  ۳) دوبلهٔ صوتی: خواندن ترجمه با موتور گفتار برنامه و کم‌کردن صدای اصلی ([LiveDubber])
+ *  ۲) شنیدن صدای خودِ فیلم، ساخت زیرنویس و ترجمهٔ آن ([LiveCaptionEngine])
+ *  ۳) دوبلهٔ صوتی با موتور گفتار برنامه ([AheadDubber])
+ *
+ * کارهایی که بر اساس تنظیمات انجام می‌شوند:
+ *  • پردازش جلوتر از پخش با بافر پویا L = p95(تأخیر) × ۱٫۵ + حاشیه، بافر اولیه پیش از شروع پخش،
+ *    بازسازی بافر با پرش، و ذخیرهٔ نتیجه برای دفعهٔ بعد (فایل‌های محلی/واردشده/دانلودشده و لینک مستقیم).
+ *  • زبان زیرنویس: «هر زبانی» یا زبان مشخص (با حالت «فقط همان زبان»).
+ *  • فونت زیرنویس: اپلیکیشن یا گوشی.
+ *  • صدای اصلی فیلم هنگام دوبله: پخش نشود / کم‌صدا / بدون تغییر.
  *
  * پلیر فقط چند تابع کوچک این کلاس را صدا می‌زند؛ همهٔ منطق و پنجره‌ها این‌جاست.
  */
@@ -68,35 +84,87 @@ class LiveTranslateController(
     private val tap = LiveAudioTap()
     private val translator = LiveSubtitleTranslator(app, scope)
     private var engine: LiveCaptionEngine? = null
-    private var dubber: LiveDubber? = null
-    private var lastDubFileIdx = -1
-    private var lastDubCueId = -1L
+    private var dubber: AheadDubber? = null
     private var statusView: TextView? = null
 
-    // ───────────── اتصال به پلیر ─────────────
+    // ── پردازش جلوتر از پخش ──
+    private val dubLatency = LatencyTracker()
+    private var feeder: LookAheadAudioFeeder? = null
+    private var aheadActive = false
+    private var cachedFull = false
+    private var cacheSaved = false
+    private var fullPass = false
+    private var feederUri: Uri? = null
+    private var lastSourceUri: Uri? = null
+    private var sessionStart = 0.0
+    private var lastRestartWall = 0L
+    private var lastTickPos = -1.0
+    private var lastPreferredLang: String? = null
+    @Volatile private var playheadForFeeder = 0.0
+
+    // ── بافر اولیه پیش از پخش (با پرش هم دوباره ساخته می‌شود) ──
+    private var holding = false
+    private var holdSinceWall = 0L
+    private var holdStartPos = 0.0
+    private var holdTarget = 0.0
+    private var holdResume = true
+
+    // ─────────── شرط‌های کمکی ───────────
+
+    private fun placeOn() = LiveTranslateSettings.placeEnabled(app)
+    private fun anyLang() = LiveTranslateSettings.anyLanguage(app)
+    private fun strict() = LiveTranslateSettings.strictLanguage(app) && !anyLang()
+    private fun fileOn() = placeOn() && LiveTranslateSettings.fileEnabled(app) && !anyLang()
+    private fun audioOn() = placeOn() && LiveTranslateSettings.audioEnabled(app)
+    private fun dubOn() = placeOn() && LiveTranslateSettings.dubEnabled(app) && !anyLang()
+    private fun aheadWanted() = placeOn() && LiveTranslateSettings.aheadEnabled(app) && (audioOn() || fileOn() || dubOn())
+
+    private fun mediaUri(): Uri? = try {
+        player()?.currentMediaItem?.localConfiguration?.uri
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** فاصلهٔ هدف از پخش: L = p95(تشخیص + ترجمه + ساخت صدای دوبله) × ۱٫۵ + حاشیه. */
+    private fun leadSec(): Double {
+        val a = engine?.latency?.p95()
+        val d = if (dubOn()) dubLatency.p95() else null
+        val sum = if (a == null && d == null) null else (a ?: 0.0) + (d ?: 0.0)
+        return LookAheadMath.leadSeconds(sum, dubOn())
+    }
+
+    private fun clock(sec: Double): String {
+        val s = sec.toInt().coerceAtLeast(0)
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
+    // ─────────── اتصال به پلیر ───────────
 
     /** جای `DefaultRenderersFactory(this)` در ساختن ExoPlayer. */
     fun renderersFactory(ctx: Context): DefaultRenderersFactory = LiveRenderersFactory(ctx, tap)
 
     /** پس از ساخته‌شدن پلیر: حالت‌های روشنِ دفعهٔ قبل دوباره برقرار می‌شوند. */
     fun onPlayerReady() {
-        if (!LiveTranslateSettings.placeEnabled(app)) return
-        if (LiveTranslateSettings.audioEnabled(app)) startAudio(silent = true)
+        if (!placeOn()) return
+        lastSourceUri = mediaUri()
+        lastTickPos = -1.0
+        if (audioOn()) startAudio(silent = true)
+        beginHold(seek = false)
     }
 
     /** هر بار که زیرنویسِ پلیر عوض شد (بارگذاری، حذف، فیلم بعدی). */
     fun onSubtitleChanged(lines: List<SubtitleLine>) {
         translator.stop()
-        lastDubFileIdx = -1
-        if (lines.isNotEmpty() && LiveTranslateSettings.fileEnabled(app) && LiveTranslateSettings.placeEnabled(app)) startFile(lines)
+        dubber?.reset()
+        if (lines.isNotEmpty() && fileOn()) startFile(lines)
     }
 
     /** فیلم عوض شد: ترک زندهٔ قبلی دیگر به این فیلم تعلق ندارد. */
     fun onSourceChanged() {
         engine?.clearTrack()
-        lastDubCueId = -1L
-        lastDubFileIdx = -1
-        dubber?.stop()
+        cacheSaved = false
+        cachedFull = false
+        dubber?.reset()
     }
 
     /** از ضرباهنگ ۲۰۰ میلی‌ثانیه‌ای پلیر. */
@@ -104,34 +172,61 @@ class LiveTranslateController(
         val t = posSec - subtitleDelaySec()
         translator.setPlayPosition(t)
         engine?.playheadSec = posSec
-        dubTick(posSec, t)
+        playheadForFeeder = posSec
+        if (!placeOn()) return
+        watchSource()
+        val jumped = lastTickPos >= 0.0 && abs(posSec - lastTickPos) > 2.5
+        lastTickPos = posSec
+        if (jumped) dubber?.onSeek()
+        aheadTick(posSec, jumped)
+        holdTick()
+        dubTick(posSec)
     }
 
-    /** متن نمایشی برای خط [idx] زیرنویس فایل؛ اگر ترجمه خاموش یا هنوز آماده نباشد همان متن اصلی. */
-    fun composeFileCue(idx: Int, original: String): CharSequence {
-        if (!LiveTranslateSettings.fileEnabled(app) || !LiveTranslateSettings.placeEnabled(app)) return original
-        if (translator.total != subtitleLines().size) return original
-        return build(CaptionMix.mix(original, translator.translated(idx), LiveTranslateSettings.display(app)))
+    // ─────────── نمایش زیرنویس ───────────
+
+    /** متن نمایشی برای خط [idx] زیرنویس فایل؛ null یعنی فعلاً چیزی نشان داده نشود. */
+    fun composeFileCue(idx: Int, original: String): CharSequence? {
+        if (!placeOn() || !LiveTranslateSettings.fileEnabled(app) || anyLang()) return styled(original)
+        val ready = translator.total == subtitleLines().size
+        if (!ready && !strict()) return styled(original)
+        val tr = if (ready) translator.translated(idx) else null
+        val src = translator.sourceLang.takeIf { it.isNotBlank() && it != TranslateLangs.AUTO }
+        val c = SubtitleLangPolicy.pick(
+            original, tr, src, LiveTranslateSettings.target(app), false, strict(), LiveTranslateSettings.display(app)
+        ) ?: return null
+        return styled(build(c))
     }
 
-    /** زیرنویسِ ساخته‌شده از صدای فیلم در لحظهٔ [posSec]، یا null. */
+    /** زیرنویسِ ساخته‌شده از صدای فیلم در لحظهٔ [posSec]، یا نشانهٔ «در حال آماده‌سازی»، یا null. */
     fun liveCaptionAt(posSec: Double): CharSequence? {
-        val e = engine ?: return null
-        val cue = e.track.cueAt(posSec)
-        if (cue != null) return build(CaptionMix.mix(cue.original, cue.translated, LiveTranslateSettings.display(app)))
-        val p = e.partial
-        if (p.isNotBlank()) {
-            val s = SpannableString("🎙 $p")
-            s.setSpan(ForegroundColorSpan(0xAAFFFFFF.toInt()), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            s.setSpan(StyleSpan(Typeface.ITALIC), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            return s
+        val e = engine
+        if (e != null && audioOn()) {
+            val src = e.sourceLang.takeIf { it.isNotBlank() && it != TranslateLangs.AUTO }
+            val target = LiveTranslateSettings.target(app)
+            val cue = e.track.cueAt(posSec)
+            if (cue != null) {
+                val c = SubtitleLangPolicy.pick(
+                    cue.original, cue.translated, src, target, anyLang(), strict(), LiveTranslateSettings.display(app)
+                )
+                if (c != null) return styled(build(c))
+            } else {
+                val p = e.partial
+                if (p.isNotBlank() && SubtitleLangPolicy.canShowPartial(src, target, anyLang(), strict())) {
+                    val s = SpannableString("🎙 $p")
+                    s.setSpan(ForegroundColorSpan(0xAAFFFFFF.toInt()), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    s.setSpan(StyleSpan(Typeface.ITALIC), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    return styled(s)
+                }
+            }
         }
-        return null
+        return holdOverlay()
     }
 
     fun release() {
         try {
             tap.listener = null
+            feeder?.stop()
             engine?.stop()
             translator.stop()
             dubber?.release()
@@ -140,7 +235,7 @@ class LiveTranslateController(
         scope.cancel()
     }
 
-    // ───────────── ساختن متن ─────────────
+    // ─────────── ساختن متن ───────────
 
     private fun build(c: CaptionText): CharSequence {
         val second = c.secondary ?: return c.primary
@@ -152,7 +247,15 @@ class LiveTranslateController(
         return sb
     }
 
-    // ───────────── ترجمهٔ فایل زیرنویس ─────────────
+    /** فونت زیرنویس: اپلیکیشن (پیش‌فرض پلیر، بدون دخالت) یا گوشی. */
+    private fun styled(t: CharSequence): CharSequence {
+        if (LiveTranslateSettings.fontMode(app) != LiveTranslateSettings.FONT_PHONE || t.isEmpty()) return t
+        val sb = SpannableStringBuilder(t)
+        sb.setSpan(SubtitleFontSpan(Typeface.DEFAULT), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return sb
+    }
+
+    // ─────────── ترجمهٔ فایل زیرنویس ───────────
 
     private fun cacheFile(target: String): File =
         File(File(app.filesDir, "live_subs").apply { mkdirs() }, "${keyHash()}.$target.tr.srt")
@@ -163,7 +266,7 @@ class LiveTranslateController(
         translator.start(lines, LiveTranslateSettings.fileFrom(app), target, cacheFile(target))
     }
 
-    // ───────────── ترجمهٔ صدای فیلم ─────────────
+    // ─────────── ترجمهٔ صدای فیلم ───────────
 
     private fun installedModels(): List<SpeechModels.Model> =
         SpeechModels.all.filter {
@@ -180,6 +283,74 @@ class LiveTranslateController(
             ?: installed.first()
     }
 
+    /** آیا می‌شود صدای این منبع را مستقل از پخش دیکود کرد؟ (فایل محلی/واردشده، لینک مستقیم) */
+    private fun canDecodeAhead(uri: Uri): Boolean {
+        return when (uri.scheme?.lowercase()) {
+            "file", "content" -> true
+            "http", "https" -> !MovieFormat.isAdaptive(uri.toString())
+            else -> false
+        }
+    }
+
+    private fun speechCacheFile(cfg: LiveCaptionEngine.Config): File {
+        val sig = Integer.toHexString("${cfg.model.id}|${cfg.speechLang}|${cfg.translate}".hashCode())
+        val tgt = if (cfg.translate) cfg.target else "any"
+        return File(File(app.filesDir, "live_subs").apply { mkdirs() }, "${keyHash()}.$tgt.$sig.speech.srt")
+    }
+
+    private fun tryLoadSpeechCache(e: LiveCaptionEngine, cfg: LiveCaptionEngine.Config): Boolean {
+        val f = speechCacheFile(cfg)
+        try {
+            if (!f.isFile) return false
+            val lines = SrtSubtitleParser.parseBytes(f.readBytes())
+            if (lines.isEmpty()) return false
+            e.clearTrack()
+            for (l in lines) {
+                val nl = l.text.indexOf('\n')
+                val tr = if (nl >= 0) l.text.substring(0, nl) else l.text
+                val orig = if (nl >= 0) l.text.substring(nl + 1) else l.text
+                e.addCached(l.startSeconds, l.endSeconds, orig, tr)
+            }
+            return true
+        } catch (_: Exception) {
+            return false
+        }
+    }
+
+    private fun saveSpeechCacheIfDone() {
+        if (cacheSaved || !fullPass) return
+        val e = engine ?: return
+        val f = feeder ?: return
+        val cfg = e.configured ?: return
+        if (!f.finished || !e.running || e.queuedSeconds() > 0.01 || e.pendingTranslations > 0) return
+        if (e.processedUntilSec < f.decodedUntilSec - 0.5) return
+        val cues = e.track.snapshot()
+        if (cues.isEmpty()) return
+        if (cfg.translate && cues.any { it.translated == null }) return
+        cacheSaved = true
+        val file = speechCacheFile(cfg)
+        scope.launch(Dispatchers.IO) {
+            try {
+                file.parentFile?.mkdirs()
+                val lines = cues.map { c ->
+                    val o = c.original.replace('\n', ' ').trim()
+                    val t = (c.translated ?: c.original).replace('\n', ' ').trim()
+                    SubtitleLine(t + "\n" + o, c.start, c.end)
+                }
+                file.writeText(SubtitleSegmenter.toSrt(lines), Charsets.UTF_8)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun clearSpeechCache() {
+        val dir = File(app.filesDir, "live_subs")
+        val prefix = keyHash() + "."
+        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".speech.srt") }?.forEach { it.delete() }
+        cacheSaved = false
+        cachedFull = false
+    }
+
     private fun startAudio(silent: Boolean): Boolean {
         val model = pickModel()
         if (model == null) {
@@ -190,61 +361,296 @@ class LiveTranslateController(
             engine = it
             it.onStatus = { statusView?.text = statusText(translator.progress()) }
         }
-        val err = e.start(tap, LiveCaptionEngine.Config(model, LiveTranslateSettings.speechLang(app), LiveTranslateSettings.target(app)))
+        val cfg = LiveCaptionEngine.Config(
+            model, LiveTranslateSettings.speechLang(app), LiveTranslateSettings.target(app), translate = !anyLang()
+        )
+        feeder?.stop()
+        // نتیجهٔ پیش‌پردازش‌شدهٔ کامل از دفعهٔ قبل
+        if (tryLoadSpeechCache(e, cfg)) {
+            cachedFull = true
+            aheadActive = false
+            return true
+        }
+        cachedFull = false
+        val uri = mediaUri()
+        val ahead = LiveTranslateSettings.aheadEnabled(app) && uri != null && canDecodeAhead(uri)
+        val err = e.start(if (ahead) null else tap, cfg, ahead)
         if (err != null) {
             if (!silent) toast(err)
             return false
+        }
+        if (ahead && uri != null) {
+            val pos = (player()?.currentPosition ?: 0L) / 1000.0
+            val f = feeder ?: LookAheadAudioFeeder(app, e, { playheadForFeeder }, { leadSec() }).also { feeder = it }
+            sessionStart = pos
+            fullPass = pos <= 2.0
+            cacheSaved = false
+            feederUri = uri
+            lastSourceUri = uri
+            playheadForFeeder = pos
+            lastRestartWall = System.currentTimeMillis()
+            val lang = player()?.audioFormat?.language
+            lastPreferredLang = lang
+            e.resetProgress(pos)
+            f.start(uri, null, pos, lang)
+            aheadActive = true
+        } else {
+            aheadActive = false
         }
         return true
     }
 
     private fun stopAudio() {
         tap.listener = null
+        feeder?.stop()
         engine?.stop()
+        aheadActive = false
     }
 
-    // ───────────── دوبله ─────────────
+    // ─────────── پردازش جلوتر از پخش ───────────
 
-    private fun dub(text: String) {
-        val d = dubber ?: LiveDubber(app, { v -> player()?.volume = v }, { LiveTranslateSettings.duck(app) }).also { dubber = it }
-        d.speak(text, LiveTranslateSettings.target(app))
+    /** منبع پخش عوض شد (فیلم بعدی، پایان دانلود، تبدیل به پخش زنده): چندرانه از نو می‌سازیم. */
+    private fun watchSource() {
+        val uri = mediaUri() ?: return
+        val prev = lastSourceUri
+        lastSourceUri = uri
+        if (prev == null || prev == uri) return
+        if (audioOn()) {
+            stopAudio()
+            startAudio(silent = true)
+            if (aheadActive) beginHold(seek = true)
+        }
     }
 
-    private fun dubTick(posSec: Double, t: Double) {
-        if (!LiveTranslateSettings.dubEnabled(app) || !LiveTranslateSettings.placeEnabled(app)) return
-        val p = player() ?: return
-        if (!p.isPlaying) return
-        var fileCueActive = false
-        if (LiveTranslateSettings.fileEnabled(app)) {
-            val ls = subtitleLines()
-            val idx = SubtitleLookup.cueIndexAt(ls, t)
-            if (idx < 0) {
-                lastDubFileIdx = -1
-            } else {
-                fileCueActive = true
-                if (idx != lastDubFileIdx && translator.total == ls.size) {
-                    val tr = translator.translated(idx)
-                    if (tr != null) {
-                        lastDubFileIdx = idx
-                        if (tr.trim() != ls[idx].text.trim()) dub(tr)
-                    }
-                }
+    private fun aheadTick(pos: Double, jumped: Boolean) {
+        if (!aheadActive || cachedFull) return
+        val e = engine ?: return
+        val f = feeder ?: return
+        val now = System.currentTimeMillis()
+
+        // دیکود جلوتر از پخش نشد: به روش هم‌زمان با پخش برمی‌گردیم
+        val err = f.error
+        if (err != null && !f.active && !f.finished) {
+            aheadActive = false
+            val cfg = e.configured
+            if (cfg != null && e.start(tap, cfg, false) == null) {
+                toast(AppLang.t("پیش‌پردازش این منبع ممکن نشد — با روش هم‌زمان با پخش ادامه می‌دهیم.", "Look-ahead isn't possible for this source — continuing in sync with playback."))
+            }
+            return
+        }
+
+        // پرش به عقب، یا پخش از جلوی بخشِ پردازش‌شده رد شده → از جای تازه می‌سازیم
+        val frontier = max(e.processedUntilSec, sessionStart)
+        val back = pos < sessionStart - 0.75
+        val far = pos > frontier + 6.0
+        if ((back || far) && now - lastRestartWall > 3000L) {
+            fullPass = false
+            restartAhead(pos, hold = jumped)
+            return
+        }
+
+        // کاربر مسیر صدا (زبان) را عوض کرده؟
+        val cur = player()?.audioFormat?.language
+        if (cur != null && cur != lastPreferredLang) {
+            lastPreferredLang = cur
+            val chosen = f.chosenLanguage
+            if (chosen != null && !LookAheadAudioFeeder.sameLang(cur, chosen)) {
+                fullPass = false
+                restartAhead(pos, hold = true)
+                return
             }
         }
-        if (fileCueActive) return
-        val cue = engine?.track?.cueAt(posSec) ?: return
-        if (cue.id == lastDubCueId) return
-        val tr = cue.translated ?: return
-        lastDubCueId = cue.id
-        if (cue.start >= posSec - 8.0 && tr.trim() != cue.original.trim()) dub(tr)
+        saveSpeechCacheIfDone()
     }
 
-    // ───────────── پنجرهٔ «ترجمهٔ زنده» ─────────────
+    private fun restartAhead(pos: Double, hold: Boolean) {
+        val e = engine ?: return
+        val f = feeder ?: return
+        val uri = mediaUri() ?: return
+        lastRestartWall = System.currentTimeMillis()
+        f.stop()
+        e.aheadReset()
+        e.resetProgress(pos)
+        feederUri = uri
+        sessionStart = pos
+        f.start(uri, null, pos, lastPreferredLang ?: player()?.audioFormat?.language)
+        if (hold) beginHold(seek = true)
+    }
+
+    // ─────────── بافر اولیه پیش از پخش ───────────
+
+    private fun beginHold(seek: Boolean) {
+        if (!aheadWanted()) return
+        val p = player() ?: return
+        val full = LookAheadMath.prerollSeconds(dubOn(), LiveTranslateSettings.prerollMode(app))
+        holdTarget = if (seek) max(10.0, full / 3.0) else full
+        holdStartPos = p.currentPosition / 1000.0
+        holdSinceWall = System.currentTimeMillis()
+        if (!holding) {
+            holdResume = if (seek) p.playWhenReady else true
+            holding = true
+            toast(
+                AppLang.t(
+                    "در حال آماده‌سازی زیرنویس/دوبلهٔ چند ثانیهٔ جلوتر؛ پخش خودکار شروع می‌شود. برای شروع فوری، دکمهٔ پخش را بزنید.",
+                    "Preparing subtitles/dubbing a little ahead; playback starts automatically. Press play to start right away."
+                )
+            )
+        }
+        p.playWhenReady = false
+    }
+
+    private fun endHold(resume: Boolean) {
+        if (!holding) return
+        holding = false
+        val p = player() ?: return
+        if (resume && act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) p.playWhenReady = holdResume
+    }
+
+    private fun holdTick() {
+        if (!holding) return
+        val p = player()
+        if (p == null) {
+            holding = false
+            return
+        }
+        if (!aheadWanted()) {
+            endHold(true)
+            return
+        }
+        // کاربر خودش دکمهٔ پخش را زده → بدون انتظار شروع می‌شود
+        if (p.playWhenReady) {
+            holding = false
+            return
+        }
+        val waited = (System.currentTimeMillis() - holdSinceWall) / 1000.0
+        val maxWait = if (dubOn()) 90.0 else 45.0
+        val e = engine
+        val engineFailed = e != null && audioOn() && !cachedFull && e.lastError != null && !e.running
+        if (readiness(holdStartPos, holdTarget) >= 1.0 || waited >= maxWait || engineFailed) endHold(true)
+    }
+
+    private fun holdOverlay(): CharSequence? {
+        if (!holding) return null
+        val pct = (readiness(holdStartPos, holdTarget) * 100).toInt()
+        return AppLang.t("⏳ آماده‌سازی زیرنویس/دوبله… $pct٪", "⏳ Preparing subtitles/dubbing… $pct%")
+    }
+
+    /** چقدر از [target] ثانیهٔ پس از [startPos] آماده است (۰ تا ۱). */
+    private fun readiness(startPos: Double, target: Double): Double {
+        var r = 1.0
+        val e = engine
+        if (e != null && audioOn() && !cachedFull && aheadActive) {
+            val f = feeder
+            val done = f != null && f.finished && e.queuedSeconds() <= 0.01
+            if (!done) {
+                var a = LookAheadMath.readiness(e.processedUntilSec, startPos, target)
+                if (e.pendingTranslations > 3) a = min(a, 0.95)
+                r = min(r, a)
+            }
+        }
+        if (fileOn()) r = min(r, fileReadiness(startPos, target))
+        if (dubOn()) r = min(r, dubReadiness(startPos, target))
+        return r
+    }
+
+    private fun fileReadiness(startPos: Double, target: Double): Double {
+        val ls = subtitleLines()
+        if (ls.isEmpty()) return 1.0
+        if (translator.progress().failed >= 3) return 1.0
+        if (translator.total != ls.size) return 0.0
+        val delay = subtitleDelaySec()
+        var i = SubtitleLookup.firstIndexFrom(ls, startPos - delay)
+        var n = 0
+        var k = 0
+        while (i < ls.size && ls[i].startSeconds + delay <= startPos + target) {
+            n++
+            if (translator.translated(i) != null) k++
+            i++
+        }
+        return if (n == 0) 1.0 else k.toDouble() / n
+    }
+
+    private fun dubReadiness(startPos: Double, target: Double): Double {
+        val items = dubItems(startPos).filter { it.start <= startPos + target }
+        if (items.isEmpty()) return 1.0
+        val d = dubber ?: return 0.0
+        val k = items.count { d.isReady(it.key) || d.isFailed(it.key) }
+        return k.toDouble() / items.size
+    }
+
+    // ─────────── دوبله ───────────
+
+    /** جمله‌های مترجم‌شدهٔ نزدیک به جلوی موقعیت [pos] (برای پیش‌ساخت و پخش دوبله). */
+    private fun dubItems(pos: Double): List<AheadDubber.Item> {
+        val horizon = pos + max(leadSec(), 30.0)
+        val out = ArrayList<AheadDubber.Item>()
+        val ls = subtitleLines()
+        val delay = subtitleDelaySec()
+        if (LiveTranslateSettings.fileEnabled(app) && ls.isNotEmpty()) {
+            if (translator.total == ls.size) {
+                var i = SubtitleLookup.firstIndexFrom(ls, pos - delay - 1.0)
+                while (i < ls.size && ls[i].startSeconds + delay <= horizon && out.size < 40) {
+                    val tr = translator.translated(i)
+                    if (tr != null && tr.trim() != ls[i].text.trim()) {
+                        out.add(AheadDubber.Item("f$i", ls[i].startSeconds + delay, ls[i].endSeconds + delay, tr))
+                    }
+                    i++
+                }
+            }
+            return out
+        }
+        val e = engine ?: return out
+        for (c in e.track.snapshot()) {
+            if (c.start < pos - 1.0) continue
+            if (c.start > horizon) break
+            val tr = c.translated ?: continue
+            if (tr.trim() == c.original.trim()) continue
+            out.add(AheadDubber.Item("c${c.id}", c.start, c.end, tr))
+            if (out.size >= 40) break
+        }
+        return out
+    }
+
+    private fun dubTick(posSec: Double) {
+        if (!dubOn()) return
+        val p = player() ?: return
+        val d = dubber ?: AheadDubber(
+            app,
+            { v -> player()?.volume = v },
+            { LiveTranslateSettings.originalLevel(app) },
+            { LiveTranslateSettings.dubFit(app) },
+            { player()?.playbackParameters?.speed ?: 1f },
+            { sec -> dubLatency.record(sec) }
+        ).also { dubber = it }
+        d.update(posSec, p.isPlaying, dubItems(posSec), LiveTranslateSettings.target(app))
+    }
+
+    // ─────────── پنجرهٔ «ترجمهٔ زنده» ───────────
 
     private fun statusText(p: LiveSubtitleTranslator.Progress): String {
         val parts = ArrayList<String>()
-        if (LiveTranslateSettings.fileEnabled(app) && p.total > 0) parts.add(LiveSubtitleTranslator.describe(p))
-        engine?.takeIf { LiveTranslateSettings.audioEnabled(app) }?.let { if (it.statusText.isNotBlank()) parts.add(it.statusText) }
+        if (fileOn() && p.total > 0) parts.add(LiveSubtitleTranslator.describe(p))
+        engine?.takeIf { audioOn() }?.let { e ->
+            if (cachedFull) {
+                parts.add(AppLang.t("از پیش‌پردازشِ ذخیره‌شدهٔ همین فیلم استفاده می‌شود.", "Using the saved pre-processing of this movie."))
+            } else {
+                if (e.statusText.isNotBlank()) parts.add(e.statusText)
+                if (aheadActive) {
+                    parts.add(
+                        AppLang.t(
+                            "پیش‌پردازش: تا ${clock(e.processedUntilSec)} آماده است (فاصلهٔ هدف ${leadSec().toInt()} ثانیه).",
+                            "Look-ahead: ready up to ${clock(e.processedUntilSec)} (target lead ${leadSec().toInt()} s)."
+                        )
+                    )
+                } else if (LiveTranslateSettings.aheadEnabled(app)) {
+                    parts.add(AppLang.t("پیش‌پردازش برای این منبع ممکن نیست؛ هم‌زمان با پخش.", "Look-ahead isn't possible for this source; running in sync with playback."))
+                }
+            }
+        }
+        dubber?.takeIf { dubOn() }?.let {
+            parts.add(AppLang.t("دوبله: ${it.readyCount} جمله آمادهٔ پخش.", "Dubbing: ${it.readyCount} lines ready."))
+        }
+        if (holding) parts.add(AppLang.t("⏳ پخش بعد از آماده‌سازی بافر شروع می‌شود.", "⏳ Playback starts once the buffer is ready."))
         return parts.joinToString("\n").ifBlank { AppLang.t("هیچ ترجمهٔ زنده‌ای روشن نیست.", "No live translation is on.") }
     }
 
@@ -290,7 +696,7 @@ class LiveTranslateController(
 
     fun showDialog() {
         if (act.isFinishing) return
-        val placeOn = LiveTranslateSettings.placeEnabled(app)
+        val placeOn = placeOn()
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
@@ -306,22 +712,77 @@ class LiveTranslateController(
 
         box.addView(label(
             AppLang.t(
-                "ترجمه با «موتور ترجمه» برنامه انجام می‌شود (ترتیب موتورها، حالت آفلاین/آنلاین/هوش مصنوعی، واژه‌نامه و اصلاح‌های شما همان‌جا تنظیم می‌شود).",
-                "Translation uses the app's “Translation engine” (engine order, offline/online/AI mode, glossary and your corrections are set there)."
+                "ترجمه با «موتور ترجمه» برنامه انجام می‌شود (ترتیب موتورها، حالت آفلاین/آنلاین/هوش مصنوعی، واژه‌نامه و اصلاح‌های شما همان‌جا تنظیم می‌شود). صدای دوبله با «موتور گفتار» برنامه ساخته می‌شود.",
+                "Translation uses the app's “Translation engine” (engine order, offline/online/AI mode, glossary and your corrections are set there). Dubbing voice comes from the app's “Speech engine”."
             ), 11.5f, top = 0
         ))
 
         val swFile = switch(AppLang.t("ترجمهٔ زیرنویسِ بارگذاری‌شده (خط‌به‌خط، هم‌زمان با پخش)", "Translate the loaded subtitle (line by line, while playing)"), LiveTranslateSettings.fileEnabled(app))
         val swAudio = switch(AppLang.t("شنیدن صدای فیلم و ترجمهٔ لحظه‌ای (بدون فایل زیرنویس)", "Listen to the movie's audio and translate instantly (no subtitle file)"), LiveTranslateSettings.audioEnabled(app))
-        val swDub = switch(AppLang.t("دوبلهٔ صوتی: خواندن ترجمه با موتور گفتار", "Voice dubbing: read the translation with the speech engine"), LiveTranslateSettings.dubEnabled(app))
+        val swDub = switch(AppLang.t("دوبلهٔ صوتی: خواندن ترجمه با موتور گفتار (صدای دوبله پیش‌فرض پخش می‌شود)", "Voice dubbing: read the translation with the speech engine (the dub voice plays by default)"), LiveTranslateSettings.dubEnabled(app))
         box.addView(swFile)
         box.addView(swAudio)
         box.addView(swDub)
 
+        // ── زبان زیرنویس ──
         val targets = TranslateLangs.targetCodes()
-        box.addView(label(AppLang.t("زبان مقصد (ترجمه به)", "Target language (translate to)"), bold = true))
-        val spTarget = spinner(targets.map { TranslateLangs.nameOf(it) }, targets.indexOf(LiveTranslateSettings.target(app)).coerceAtLeast(0))
-        box.addView(spTarget)
+        box.addView(label(AppLang.t("زبان زیرنویس", "Subtitle language"), bold = true))
+        val langItems = listOf(AppLang.t("🌍 هر زبانی (همان زبانی که هست؛ بدون ترجمه)", "🌍 Any language (as it is; no translation)")) +
+            targets.map { TranslateLangs.nameOf(it) }
+        val curLang = if (LiveTranslateSettings.anyLanguage(app)) 0 else targets.indexOf(LiveTranslateSettings.target(app)).let { if (it < 0) 1 else it + 1 }
+        val spLang = spinner(langItems, curLang)
+        box.addView(spLang)
+        val swStrict = switch(
+            AppLang.t("فقط به همان زبان نشان بده (زیرنویس به زبان دیگر دیده نشود)", "Show only that language (never a subtitle in another language)"),
+            LiveTranslateSettings.strictLanguage(app)
+        )
+        box.addView(swStrict)
+
+        // ── فونت زیرنویس ──
+        box.addView(label(AppLang.t("فونت زیرنویس", "Subtitle font"), bold = true))
+        val spFont = spinner(
+            listOf(
+                AppLang.t("فونت پیش‌فرض اپلیکیشن", "App's default font"),
+                AppLang.t("فونت پیش‌فرض گوشی", "Phone's default font")
+            ),
+            LiveTranslateSettings.fontMode(app)
+        )
+        box.addView(spFont)
+
+        // ── صدای اصلی هنگام دوبله ──
+        box.addView(label(AppLang.t("صدای اصلی فیلم هنگام دوبله", "Original movie sound during dubbing"), bold = true))
+        val spOrig = spinner(
+            listOf(
+                AppLang.t("پخش نشود (فقط در جمله‌های دوبله‌شده بی‌صدا؛ موسیقی و افکت می‌ماند)", "Don't play (silent only during dubbed lines; music and effects stay)"),
+                AppLang.t("پخش شود؛ کم‌صدا هنگام دوبله", "Play, lowered during dubbing"),
+                AppLang.t("پخش شود بدون کم‌کردن", "Play without lowering")
+            ),
+            LiveTranslateSettings.originalAudio(app)
+        )
+        box.addView(spOrig)
+        val swFit = switch(
+            AppLang.t("دوبلهٔ بلند را کمی تندتر بخوان تا در بازهٔ گفتار اصلی بیاید (تا ۱٫۲۵×)", "Speak long dub lines slightly faster to fit the original slot (up to 1.25×)"),
+            LiveTranslateSettings.dubFit(app)
+        )
+        box.addView(swFit)
+
+        // ── پردازش جلوتر از پخش ──
+        box.addView(label(AppLang.t("پردازش جلوتر از پخش", "Look-ahead processing"), bold = true))
+        val swAhead = switch(
+            AppLang.t("صدا را پیش از پخش پردازش کن (بافر پویا؛ برای فایل محلی، واردشده، دانلودشده و لینک مستقیم)", "Process the audio ahead of playback (dynamic buffer; for local, imported, downloaded files and direct links)"),
+            LiveTranslateSettings.aheadEnabled(app)
+        )
+        box.addView(swAhead)
+        box.addView(label(AppLang.t("بافر اولیه پیش از شروع پخش", "Initial buffer before playback starts"), bold = true, top = 8))
+        val spPreroll = spinner(
+            listOf(
+                AppLang.t("خودکار (زیرنویس ۳۰ ثانیه، دوبله ۹۰ ثانیه)", "Auto (subtitles 30 s, dubbing 90 s)"),
+                AppLang.t("کم (شروع سریع‌تر)", "Short (faster start)"),
+                AppLang.t("زیاد (پخش رانده‌تر)", "Long (smoother playback)")
+            ),
+            LiveTranslateSettings.prerollMode(app)
+        )
+        box.addView(spPreroll)
 
         val sources = TranslateLangs.sourceCodes()
         box.addView(label(AppLang.t("زبان زیرنویسِ فایل", "Subtitle file language"), bold = true))
@@ -351,7 +812,7 @@ class LiveTranslateController(
             null
         }
 
-        box.addView(label(AppLang.t("نمایش", "Display"), bold = true))
+        box.addView(label(AppLang.t("نمایش (وقتی «فقط همان زبان» خاموش است)", "Display (when “Show only that language” is off)"), bold = true))
         val spDisplay = spinner(
             listOf(
                 AppLang.t("فقط ترجمه", "Translation only"),
@@ -368,6 +829,10 @@ class LiveTranslateController(
 
         box.addView(button(AppLang.t("💾 ذخیره یا استفاده از زیرنویس ساخته‌شده…", "💾 Save or use the generated subtitle…")) { showExportDialog() })
         box.addView(button(AppLang.t("📖 واژه‌های این زیرنویس در فرهنگ واژگان…", "📖 Words of this subtitle in the dictionary…")) { showWordsDialog() })
+        box.addView(button(AppLang.t("🧹 پاک‌کردن پیش‌پردازش ذخیره‌شدهٔ این فیلم", "🧹 Clear this movie's saved pre-processing")) {
+            clearSpeechCache()
+            toast(AppLang.t("پیش‌پردازش ذخیره‌شده پاک شد.", "Saved pre-processing was cleared."))
+        })
         box.addView(button(AppLang.t("⚙ تنظیمات «موتور ترجمه»", "⚙ “Translation engine” settings")) {
             act.startActivity(Intent(act, TranslateEngineActivity::class.java))
         })
@@ -377,7 +842,19 @@ class LiveTranslateController(
             .setTitle(AppLang.t("🌐 ترجمهٔ زنده", "🌐 Live translation"))
             .setView(scroll)
             .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
-                LiveTranslateSettings.setTarget(app, targets[spTarget.selectedItemPosition.coerceIn(0, targets.size - 1)])
+                val li = spLang.selectedItemPosition
+                if (li <= 0) {
+                    LiveTranslateSettings.setAnyLanguage(app, true)
+                } else {
+                    LiveTranslateSettings.setAnyLanguage(app, false)
+                    LiveTranslateSettings.setTarget(app, targets[(li - 1).coerceIn(0, targets.size - 1)])
+                }
+                LiveTranslateSettings.setStrictLanguage(app, swStrict.isChecked)
+                LiveTranslateSettings.setFontMode(app, spFont.selectedItemPosition)
+                LiveTranslateSettings.setOriginalAudio(app, spOrig.selectedItemPosition)
+                LiveTranslateSettings.setDubFit(app, swFit.isChecked)
+                LiveTranslateSettings.setAheadEnabled(app, swAhead.isChecked)
+                LiveTranslateSettings.setPrerollMode(app, spPreroll.selectedItemPosition)
                 LiveTranslateSettings.setFileFrom(app, sources[spFrom.selectedItemPosition.coerceIn(0, sources.size - 1)])
                 LiveTranslateSettings.setSpeechLang(app, speechLangs[spSpeech.selectedItemPosition.coerceIn(0, speechLangs.size - 1)])
                 LiveTranslateSettings.setDisplay(app, spDisplay.selectedItemPosition)
@@ -394,35 +871,43 @@ class LiveTranslateController(
 
     /** تنظیمات ذخیره‌شده را روی کارها اعمال می‌کند. */
     private fun applyState() {
-        if (!LiveTranslateSettings.placeEnabled(app)) {
+        if (!placeOn()) {
             translator.stop()
             stopAudio()
             dubber?.stop()
+            endHold(false)
             toast(AppLang.t("ترجمهٔ «پخش زنده فیلم» در موتور ترجمه خاموش است.", "“Live movie player” translation is off in the Translation engine."))
             return
         }
+        dubber?.invalidate()
         val lines = subtitleLines()
-        if (LiveTranslateSettings.fileEnabled(app)) {
+        if (LiveTranslateSettings.fileEnabled(app) && !anyLang()) {
             if (lines.isEmpty()) {
                 toast(AppLang.t("برای ترجمهٔ فایل، ابتدا یک زیرنویس بارگذاری کنید (منوی زیرنویس).", "To translate a file, load a subtitle first (Subtitles menu)."))
             } else {
-                lastDubFileIdx = -1
                 startFile(lines)
             }
         } else {
             translator.stop()
         }
         if (LiveTranslateSettings.audioEnabled(app)) {
-            engine?.stop()
-            if (!startAudio(silent = false)) LiveTranslateSettings.setAudioEnabled(app, false)
+            stopAudio()
+            if (!startAudio(silent = false)) {
+                LiveTranslateSettings.setAudioEnabled(app, false)
+            } else if (aheadActive) {
+                beginHold(seek = true)
+            }
         } else {
             stopAudio()
         }
-        if (!LiveTranslateSettings.dubEnabled(app)) dubber?.stop()
-        lastDubCueId = -1L
+        if (LiveTranslateSettings.dubEnabled(app) && anyLang()) {
+            toast(AppLang.t("دوبله فقط با یک زبان مقصد مشخص کار می‌کند؛ برای «هر زبانی» غیرفعال است.", "Dubbing needs a specific target language; it's inactive for “any language”."))
+        }
+        if (!dubOn()) dubber?.stop()
+        if (!aheadWanted()) endHold(true)
     }
 
-    // ───────────── ذخیره، استفاده و اشتراک زیرنویس ─────────────
+    // ─────────── ذخیره، استفاده و اشتراک زیرنویس ───────────
 
     private fun showExportDialog() {
         val items = ArrayList<String>()
@@ -500,7 +985,7 @@ class LiveTranslateController(
         }
     }
 
-    // ───────────── واژه‌های خط فعلی ← فرهنگ واژگان ─────────────
+    // ─────────── واژه‌های خط فعلی ← فرهنگ واژگان ───────────
 
     /** متن اصلیِ خطی که الان روی صفحه است. */
     private fun currentOriginal(): String {
