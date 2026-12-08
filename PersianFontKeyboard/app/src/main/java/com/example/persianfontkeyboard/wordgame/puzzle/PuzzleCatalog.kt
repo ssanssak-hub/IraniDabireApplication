@@ -12,7 +12,7 @@ enum class PuzzleGroup { IRAN, WORLD, MINE }
  * یک تصویر جورچین.
  * - [wikiTitle]: عنوان مقالهٔ انگلیسی ویکی‌پدیا؛ تصویر اصلی همان مقاله خودکار پیدا و بارگیری می‌شود
  *   (پایدارتر از نوشتن نشانی فایل، چون نام فایل‌ها در ویکی‌انبار گاهی عوض می‌شود).
- * - [directUrl]: اگر بخواهید نشانی مستقیم یک عکس (https) بدهید، اینجا بنویسید؛ بر [wikiTitle] برتری دارد.
+ * - [directUrl]: اگر بخواهید نشانی مستقیم یک عکس (https) بدهید، این‌جا بنویسید؛ بر [wikiTitle] برتری دارد.
  */
 data class PuzzleImage(
     val id: String,
@@ -60,19 +60,43 @@ object PuzzleCatalog {
     val all: List<PuzzleImage> get() = iran + world
 }
 
-/** عکس‌های کاربر، رکوردها و اندازهٔ برگزیدهٔ جورچین؛ همه روی همین گوشی ذخیره می‌شود. */
+/** عکس‌های کاربر، رکوردها، تنظیمات، بازی نیمه‌کاره و شمارنده‌ها؛ همه روی همین گوشی ذخیره می‌شود. */
 object PuzzleStore {
     private const val PREFS = "picture_puzzle"
-    const val MIN_GRID = 3
-    const val MAX_GRID = 6
+
+    /** کمترین و بیشترین تعداد تکه در هر سطر و ستون (۲×۲ تا ۱۲×۱۲). */
+    const val MIN_GRID = 2
+    const val MAX_GRID = 12
+
+    // کلیدهای تنظیمات (روشن/خاموش)
+    const val F_SOUND = "f_sound"
+    const val F_ANIM = "f_anim"
+    const val F_HAPTIC = "f_haptic"
+    const val F_NUMBERS = "f_numbers"
+    const val F_THUMB = "f_thumb"
 
     data class Best(val moves: Int, val ms: Long)
 
+    /** بازی نیمه‌کاره (برای ادامه‌دادن بعد از بستن پنجره). */
+    class Progress(
+        val imageId: String,
+        val n: Int,
+        val perm: IntArray,
+        val moves: Int,
+        val elapsedMs: Long,
+        val daily: Boolean
+    )
+
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ───────── تنظیمات ─────────
+    fun flag(c: Context, key: String): Boolean = p(c).getBoolean(key, key != F_NUMBERS && key != F_THUMB)
+    fun setFlag(c: Context, key: String, v: Boolean) { p(c).edit().putBoolean(key, v).apply() }
 
     fun gridSize(c: Context): Int = p(c).getInt("grid", 3).coerceIn(MIN_GRID, MAX_GRID)
     fun setGridSize(c: Context, n: Int) { p(c).edit().putInt("grid", n.coerceIn(MIN_GRID, MAX_GRID)).apply() }
 
+    // ───────── عکس‌های من ─────────
     fun customDir(c: Context): File = File(c.filesDir, "puzzle_custom").apply { mkdirs() }
     fun customFile(c: Context, id: String): File = File(customDir(c), "$id.jpg")
 
@@ -114,8 +138,13 @@ object PuzzleStore {
     fun removeCustom(c: Context, id: String) {
         writeRaw(c, readRaw(c).filter { it.first != id })
         customFile(c, id).delete()
+        if (loadProgress(c)?.imageId == id) clearProgress(c)
     }
 
+    fun findImage(c: Context, id: String): PuzzleImage? =
+        PuzzleCatalog.all.firstOrNull { it.id == id } ?: customList(c).firstOrNull { it.id == id }
+
+    // ───────── رکوردها ─────────
     fun best(c: Context, id: String, n: Int): Best? {
         val s = p(c).getString("best_${id}_$n", null) ?: return null
         val a = s.split(":")
@@ -132,4 +161,42 @@ object PuzzleStore {
         if (better) p(c).edit().putString("best_${id}_$n", "$moves:$ms").apply()
         return better
     }
+
+    // ───────── شمارنده‌ها (برای رتبه‌بندی) ─────────
+    fun solvedCount(c: Context): Int = p(c).getInt("solved_count", 0)
+    fun bestPieces(c: Context): Int = p(c).getInt("best_pieces", 0)
+    fun points(c: Context): Int = p(c).getInt("points", 0)
+
+    fun addSolve(c: Context, pieces: Int, pts: Int) {
+        val sp = p(c)
+        sp.edit()
+            .putInt("solved_count", sp.getInt("solved_count", 0) + 1)
+            .putInt("best_pieces", maxOf(sp.getInt("best_pieces", 0), pieces))
+            .putInt("points", sp.getInt("points", 0) + pts)
+            .apply()
+    }
+
+    // ───────── جورچین روز ─────────
+    fun dailyDone(c: Context, day: Long): Boolean = p(c).getLong("daily_done", -1L) == day
+    fun setDailyDone(c: Context, day: Long) { p(c).edit().putLong("daily_done", day).apply() }
+
+    // ───────── بازی نیمه‌کاره ─────────
+    fun saveProgress(c: Context, pr: Progress) {
+        val s = listOf(pr.imageId, pr.n, pr.moves, pr.elapsedMs, if (pr.daily) 1 else 0, pr.perm.joinToString(",")).joinToString("|")
+        p(c).edit().putString("progress", s).apply()
+    }
+
+    fun loadProgress(c: Context): Progress? {
+        val s = p(c).getString("progress", null) ?: return null
+        val a = s.split("|")
+        if (a.size != 6) return null
+        val n = a[1].toIntOrNull() ?: return null
+        val moves = a[2].toIntOrNull() ?: return null
+        val ms = a[3].toLongOrNull() ?: return null
+        val perm = a[5].split(",").mapNotNull { it.toIntOrNull() }.toIntArray()
+        if (n < MIN_GRID || n > MAX_GRID || perm.size != n * n) return null
+        return Progress(a[0], n, perm, moves, ms, a[4] == "1")
+    }
+
+    fun clearProgress(c: Context) { p(c).edit().remove("progress").apply() }
 }
