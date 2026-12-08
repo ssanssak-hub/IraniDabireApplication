@@ -15,12 +15,14 @@ import com.example.persianfontkeyboard.dictionary.friendlyError
 import com.example.persianfontkeyboard.wordgame.data.GameLeaderboard
 import com.example.persianfontkeyboard.wordgame.data.GameSettings
 import com.example.persianfontkeyboard.wordgame.data.LeaderEntry
+import com.example.persianfontkeyboard.wordgame.puzzle.PuzzleLeaderboardDialog
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.AppLang
 
 /**
  * پنجرهٔ «رتبه‌بندی بازیکنان»: رتبهٔ من + ۵۰ بازیکن برتر، با نام، امتیاز و زبان و خطی که بیشترین امتیاز را
  * در آن گرفته‌اند. بازیکنی که ۷ روز بازی نکند خودکار از جدول حذف می‌شود.
+ * دکمهٔ «رتبه‌بندی جورچین نگاره» جدول جداگانهٔ پازل تصویری را باز می‌کند.
  */
 object GameLeaderboardDialog {
 
@@ -86,6 +88,10 @@ object GameLeaderboardDialog {
                     12f, dim = true
                 )
             )
+            // جدول جداگانهٔ «جورچین نگاره» (پازل تصویری)
+            box.addView(st.button(AppLang.t("🧩 رتبه‌بندی جورچین نگاره", "🧩 Picture puzzle leaderboard"), filled = false) {
+                PuzzleLeaderboardDialog.show(a)
+            }, st.lp(10))
             if (!AuthRepository.isSignedIn()) {
                 box.addView(st.label(AppLang.t("برای دیدن جدول و ثبت امتیازتان وارد حساب شوید؛ نام نمایشی شما همان نام حساب است.", "To see the table and record your score, sign in; your display name is your account name."), 13f, center = true), st.lp(16))
                 box.addView(st.button(AppLang.t("ورود / ثبت‌نام", "Sign in / Sign up")) {
