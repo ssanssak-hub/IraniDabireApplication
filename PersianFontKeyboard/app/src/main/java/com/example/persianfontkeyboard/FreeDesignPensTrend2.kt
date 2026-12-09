@@ -16,7 +16,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -128,8 +127,6 @@ object FreeDesignPensTrend2 {
         hsv[0] = ((hsv[0] + deg) % 360f + 360f) % 360f
         return Color.HSVToColor(hsv)
     }
-
-    private fun withA(c: Int, a: Int): Int = (a.coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
 
     private fun bell(x: Float, w: Float): Float = exp(-(x / w) * (x / w))
 
@@ -825,9 +822,9 @@ object FreeDesignPensTrend2 {
             o[2] = s * 1.2f
             o[3] = s * 0.12f
         })
-        val pre: ((FreeDesignTube3D.Spine) -> Unit)? = if (anim) { sp ->
+        val glow: (FreeDesignTube3D.Spine) -> Unit = { sp ->
             canvas.drawPath(polyPath(sp.polyline()), sPaint(color, (a * (0.18f + 0.1f * sin(t * 3f))).toInt(), s * 3f, s * 1.1f))
-        } else null
-        tubeBuild(canvas, pts, color, (a * 0.55f).toInt(), s * 0.35f, 160, s * 1.4f, 0.3f, 0f, list, pre, null)
+        }
+        tubeBuild(canvas, pts, color, (a * 0.55f).toInt(), s * 0.35f, 160, s * 1.4f, 0.3f, 0f, list, if (anim) glow else null, null)
     }
 }
