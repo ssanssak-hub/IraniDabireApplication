@@ -213,7 +213,9 @@ class FontStudioHostActivity : AppCompatActivity(), FontStudioBridge.Host {
         }
         val loader = WebViewAssetLoader.Builder()
             .setDomain("appassets.androidplatform.net")
-            .addPathHandler(FontStudioBridge.PREFIX_STUDIO, FontStudioPathHandler(pkgDir, cacheable = true, isStudioPage = true))
+            // فایل‌های استودیو از حافظهٔ خود گوشی خوانده می‌شوند (سریع)، پس کش نمی‌شوند؛ آدرس /studio/… به نسخه وابسته نیست
+            // و با کش یک‌ساعتهٔ قبلی، بعد از بروزرسانی بستهٔ استودیو همان صفحه و اسکریپت‌های قدیمی نشان داده می‌شد.
+            .addPathHandler(FontStudioBridge.PREFIX_STUDIO, FontStudioPathHandler(pkgDir, cacheable = false, isStudioPage = true))
             .addPathHandler(FontStudioBridge.PREFIX_IO, FontStudioPathHandler(FontStudioStore.ioDir(this), cacheable = false))
             .addPathHandler(FontStudioBridge.PREFIX_WS, FontStudioPathHandler(FontStudioStore.workspace(this), cacheable = false))
             .addPathHandler(FontStudioBridge.PREFIX_HOST, shim)
@@ -232,6 +234,15 @@ class FontStudioHostActivity : AppCompatActivity(), FontStudioBridge.Host {
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
+        }
+
+        // کش قدیمیِ WebView (که با max-age=3600 ذخیره شده بود) هر بار که نسخهٔ نصب‌شدهٔ استودیو عوض شود یک‌بار پاک می‌شود.
+        // فقط کش HTTP پاک می‌شود؛ localStorage/IndexedDB (تنظیمات و بازیابی خودکار کاربر) دست‌نخورده می‌ماند.
+        val cacheStamp = FontStudioStore.installedVersionCode(this).toString() + ":" + FontStudioStore.installedVersionName(this) + ":nc1"
+        val studioPrefs = getSharedPreferences("font_studio_prefs", Context.MODE_PRIVATE)
+        if (studioPrefs.getString("webview_cache_stamp", "") != cacheStamp) {
+            web.clearCache(true)
+            studioPrefs.edit().putString("webview_cache_stamp", cacheStamp).apply()
         }
 
         web.webViewClient = object : WebViewClient() {
@@ -406,6 +417,6 @@ class FontStudioHostActivity : AppCompatActivity(), FontStudioBridge.Host {
 
     override fun launchInfo(): JSONObject = JSONObject().apply {
         put("action", intent.getStringExtra(EXTRA_ACTION) ?: "none")
-        intent.getStringExtra(EXTRA_FONT_NAME)?.let { put("fontName", it) }
+        intent.getStringExtra(EXTRA_FONT_NAME)?.let { put("fs_font_name".let { "fontName" }, it) }
     }
 }
