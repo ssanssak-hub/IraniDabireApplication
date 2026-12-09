@@ -417,6 +417,6 @@ class FontStudioHostActivity : AppCompatActivity(), FontStudioBridge.Host {
 
     override fun launchInfo(): JSONObject = JSONObject().apply {
         put("action", intent.getStringExtra(EXTRA_ACTION) ?: "none")
-        intent.getStringExtra(EXTRA_FONT_NAME)?.let { put("fs_font_name".let { "fontName" }, it) }
+        intent.getStringExtra(EXTRA_FONT_NAME)?.let { put("fontName", it) }
     }
 }
