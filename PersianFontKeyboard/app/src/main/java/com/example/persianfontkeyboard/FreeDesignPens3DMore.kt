@@ -152,6 +152,11 @@ object FreeDesignPens3DMore {
 
     /** پیش‌نمایش قلم سه‌بعدی چرخان؛ برای قلم‌های قدیمی P3D_* به همان تابع قبلی می‌سپارد. */
     fun renderPreview(canvas: Canvas, pen: DesignPen, w: Float, h: Float, timeSec: Float) {
+        // قلم‌های سه‌بعدیِ متحرکِ ترند (anim_3d_tr3_*): همان رسم واقعی روی یک مسیر کوتاه (ساعت از خود رسم می‌آید)
+        if (FreeDesignPensTrendDock.isAnimated3D(pen.id)) {
+            FreeDesignPensTrendDock.renderPreview(canvas, pen, w, h, null)
+            return
+        }
         val spec = byId[pen.id]
         if (spec == null && FreeDesignPens3DStatic.has(pen.id)) {
             FreeDesignPens3DStatic.renderPreview(canvas, pen, w, h)
