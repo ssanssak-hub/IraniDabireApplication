@@ -82,6 +82,15 @@ class CustomKeyboardView @JvmOverloads constructor(
     companion object {
 
         private const val COLUMNS = 8
+
+        // چیدمان خودکار (autoFit): کمینهٔ پهنای هر کلید، بازهٔ تعداد ستون‌ها و بازهٔ ارتفاع کلید.
+        // با عرض کامل یک گوشی معمولی (۳۶۰dp) دقیقاً همان ۸ ستون و حدود ۴۶dp ارتفاع پیش‌فرض به دست می‌آید.
+        private const val AUTO_MIN_KEY_DP = 44f
+        private const val AUTO_MIN_COLUMNS = 3
+        private const val AUTO_MAX_COLUMNS = 14
+        private const val AUTO_KEY_ASPECT = 1.05f
+        private const val AUTO_MIN_KEY_HEIGHT_DP = 34f
+        private const val AUTO_MAX_KEY_HEIGHT_DP = 58f
     }
 
     var listener: KeyboardListener? = null
@@ -309,6 +318,18 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     private var currentScriptIndex = 0
 
+    // ---- ابعاد و چیدمان خودکار (از صفحهٔ اصلی با setSizing تنظیم می‌شود) ----
+    // این سه ویژگی باید پیش از keyHeightPx تعریف شوند، چون مقدار اولیهٔ آن از آن‌ها می‌خواند.
+
+    /** چیدمان خودکار: تعداد ستون و ارتفاع کلید از روی عرض واقعی کیبورد محاسبه می‌شود. */
+    private var autoFit = false
+
+    /** ضریب اندازهٔ کلید که کاربر تعیین می‌کند (۱ = پیش‌فرض). */
+    private var userKeyScale = 1f
+
+    /** تعداد ستون‌های فعلی؛ در حالت عادی همیشه ۸ است. */
+    private var columns = COLUMNS
+
     private val density =
         resources.displayMetrics.density
 
@@ -319,7 +340,7 @@ class CustomKeyboardView @JvmOverloads constructor(
             if (resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
             ) 40f else 46f
-        )
+        ) * userKeyScale
 
     private var keyHeightPx =
         computeKeyHeightPx()
@@ -330,12 +351,56 @@ class CustomKeyboardView @JvmOverloads constructor(
      */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (autoFit) {
+            // در حالت خودکار ارتفاع و ستون‌ها در onMeasure از روی عرض محاسبه می‌شوند
+            requestLayout()
+            invalidate()
+            return
+        }
         val h = computeKeyHeightPx()
         if (h != keyHeightPx) {
             keyHeightPx = h
             requestLayout()
             invalidate()
         }
+    }
+
+    /**
+     * ابعاد کیبورد را از بیرون (صفحهٔ اصلی) تنظیم می‌کند.
+     *
+     * @param auto  چیدمان خودکار: تعداد ستون‌ها و ارتفاع کلیدها بر پایهٔ عرض واقعیِ کیبورد محاسبه می‌شود،
+     *              پس با باریک یا پهن‌شدن کیبورد، کلیدها همیشه قابل‌لمس و قشنگ می‌مانند.
+     * @param scale ضریب اندازهٔ کلیدها (۰٫۶ تا ۱٫۶؛ ۱ = پیش‌فرض)
+     */
+    fun setSizing(auto: Boolean, scale: Float) {
+        val s = scale.coerceIn(0.6f, 1.6f)
+        if (auto == autoFit && s == userKeyScale) return
+        autoFit = auto
+        userKeyScale = s
+        if (!auto) keyHeightPx = computeKeyHeightPx()
+        applyAutoFit(width)
+        requestLayout()
+        layoutKeys()
+    }
+
+    /** در حالت خودکار تعداد ستون‌ها و ارتفاع کلید را از روی عرض [w] (پیکسل) تعیین می‌کند. */
+    private fun applyAutoFit(w: Int) {
+        if (!autoFit) {
+            columns = COLUMNS
+            return
+        }
+        if (w <= 0) return
+        val minKeyPx = AUTO_MIN_KEY_DP * density * userKeyScale
+        val cols = (w / minKeyPx).toInt().coerceIn(AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS)
+        columns = cols
+        val keyW = w / cols.toFloat()
+        val landscape = resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val aspect = if (landscape) AUTO_KEY_ASPECT * 0.9f else AUTO_KEY_ASPECT
+        keyHeightPx = (keyW * aspect).coerceIn(
+            AUTO_MIN_KEY_HEIGHT_DP * density,
+            AUTO_MAX_KEY_HEIGHT_DP * density
+        )
     }
 
     private val keyPaint =
@@ -817,12 +882,13 @@ class CustomKeyboardView @JvmOverloads constructor(
      *
      * بنابراین حتی اگر فونت چند هزار Unicode داشته باشد،
      * Backspace / Enter / Space / تغییر خط همیشه قابل دسترسی است.
+     *
+     * اگر کیبورد آن‌قدر باریک شود که هفت دکمه در یک ردیف جا نشوند (چیدمان خودکار)،
+     * دکمه‌ها به چند ردیف شکسته می‌شوند تا همچنان قابل‌لمس بمانند.
      */
     private fun defaultControlRows(): List<List<KeyModel>> {
 
-        val rows = mutableListOf<List<KeyModel>>()
-
-        rows += listOf(
+        val controls = listOf<KeyModel>(
             KeyModel.Listen,
             KeyModel.Speak,
             KeyModel.SwitchScriptPrev,
@@ -832,7 +898,12 @@ class CustomKeyboardView @JvmOverloads constructor(
             KeyModel.Backspace
         )
 
-        return rows
+        if (columns >= controls.size) {
+            return listOf(controls)
+        }
+
+        val perRow = columns.coerceAtLeast(1)
+        return controls.chunked(perRow)
     }
 
     private fun unicodeRows(): List<List<KeyModel>> {
@@ -853,7 +924,7 @@ class CustomKeyboardView @JvmOverloads constructor(
 
             val end =
                 minOf(
-                    index + COLUMNS,
+                    index + columns,
                     codePoints.size
                 )
 
@@ -891,11 +962,11 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         val row = mutableListOf<KeyModel>(KeyModel.Marker(marker))
 
-        for (text in chars.take(COLUMNS - 1)) {
+        for (text in chars.take(columns - 1)) {
             row += KeyModel.Character(text = text, displayLabel = text, origin = origin)
         }
 
-        while (row.size < COLUMNS) {
+        while (row.size < columns) {
             row += KeyModel.Blank
         }
 
@@ -933,6 +1004,9 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         val width =
             MeasureSpec.getSize(widthMeasureSpec)
+
+        // چیدمان خودکار: ستون‌ها و ارتفاع کلید از روی عرض واقعی (پیش از ساخت ردیف‌ها)
+        applyAutoFit(width)
 
         val rowCount =
             currentRows().size.coerceAtLeast(1)
