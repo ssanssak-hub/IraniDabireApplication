@@ -7,6 +7,7 @@ import android.net.Uri
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
@@ -59,10 +60,11 @@ import kotlin.math.min
  *
  * کارهایی که بر اساس تنظیمات انجام می‌شوند:
  *  • پردازش جلوتر از پخش با بافر پویا L = p95(تأخیر) × ۱٫۵ + حاشیه، بافر اولیه پیش از شروع پخش،
- *    بازسازی بافر با پرش، و ذخیرهٔ نتیجه برای دفعهٔ بعد (فایل‌های محلی/واردشده/دانلودشده و لینک مستقیم).
+ *    بازسازی بافر با پرش، و ذخیرهٔ نتیجه (کامل یا تدریجی) برای دفعهٔ بعد (فایل‌های محلی/واردشده/دانلودشده و لینک مستقیم).
  *  • زبان زیرنویس: «هر زبانی» یا زبان مشخص (با حالت «فقط همان زبان»).
- *  • فونت زیرنویس: اپلیکیشن یا گوشی.
+ *  • فونت و اندازهٔ زیرنویس: اپلیکیشن یا گوشی، با پس‌زمینهٔ اختیاری.
  *  • صدای اصلی فیلم هنگام دوبله: پخش نشود / کم‌صدا / بدون تغییر.
+ *  • محدودیت شبکه/باتری: با Wi‑Fi نبودن یا باتری کم، فاصلهٔ پیش‌پردازش به حداقل می‌رسد.
  *
  * پلیر فقط چند تابع کوچک این کلاس را صدا می‌زند؛ همهٔ منطق و پنجره‌ها این‌جاست.
  */
@@ -87,6 +89,12 @@ class LiveTranslateController(
     private var dubber: AheadDubber? = null
     private var statusView: TextView? = null
 
+    /**
+     * هدرهای HTTP لینک فعلی (مثل Referer یا Cookie)؛ پلیر پیش از پخش مقدار می‌دهد.
+     * بدون آن، لینک‌هایی که هدر خاص لازم دارند به روش هم‌زمان با پخش برمی‌گردند.
+     */
+    @Volatile var requestHeaders: Map<String, String>? = null
+
     // ── پردازش جلوتر از پخش ──
     private val dubLatency = LatencyTracker()
     private var feeder: LookAheadAudioFeeder? = null
@@ -101,6 +109,13 @@ class LiveTranslateController(
     private var lastTickPos = -1.0
     private var lastPreferredLang: String? = null
     @Volatile private var playheadForFeeder = 0.0
+
+    // ── ذخیرهٔ تدریجی و محدودیت شبکه/باتری ──
+    private val partialPlan = PartialCachePlan()
+    private var coveredUntil = 0.0
+    private var lastSavedCovered = 0.0
+    private var powerRestricted = false
+    private var lastPowerCheck = 0L
 
     // ── بافر اولیه پیش از پخش (با پرش هم دوباره ساخته می‌شود) ──
     private var holding = false
@@ -125,12 +140,27 @@ class LiveTranslateController(
         null
     }
 
-    /** فاصلهٔ هدف از پخش: L = p95(تشخیص + ترجمه + ساخت صدای دوبله) × ۱٫۵ + حاشیه. */
+    /** فاصلهٔ هدف از پخش: L = p95(تشخیص + ترجمه + ساخت صدای دوبله) × ۱٫۵ + حاشیه. با محدودیت شبکه/باتری حداکثر ۱۲ ثانیه. */
     private fun leadSec(): Double {
         val a = engine?.latency?.p95()
         val d = if (dubOn()) dubLatency.p95() else null
         val sum = if (a == null && d == null) null else (a ?: 0.0) + (d ?: 0.0)
-        return LookAheadMath.leadSeconds(sum, dubOn())
+        val base = LookAheadMath.leadSeconds(sum, dubOn())
+        return if (powerRestricted) min(base, 12.0) else base
+    }
+
+    /** هر ۱۵ ثانیه یک‌بار وضعیت شبکه و باتری را می‌سنجد. */
+    private fun refreshPower() {
+        val now = System.currentTimeMillis()
+        if (now - lastPowerCheck < 15_000L) return
+        lastPowerCheck = now
+        val scheme = mediaUri()?.scheme?.lowercase()
+        val online = scheme == "http" || scheme == "https"
+        powerRestricted = !AheadPowerPolicy.allowed(
+            app,
+            wifiOnly = LiveTranslateSettings.aheadWifiOnly(app) && online,
+            pauseOnLowBattery = LiveTranslateSettings.aheadBatteryPause(app)
+        )
     }
 
     private fun clock(sec: Double): String {
@@ -164,6 +194,9 @@ class LiveTranslateController(
         engine?.clearTrack()
         cacheSaved = false
         cachedFull = false
+        coveredUntil = 0.0
+        lastSavedCovered = 0.0
+        partialPlan.reset()
         dubber?.reset()
     }
 
@@ -174,6 +207,7 @@ class LiveTranslateController(
         engine?.playheadSec = posSec
         playheadForFeeder = posSec
         if (!placeOn()) return
+        refreshPower()
         watchSource()
         val jumped = lastTickPos >= 0.0 && abs(posSec - lastTickPos) > 2.5
         lastTickPos = posSec
@@ -247,18 +281,25 @@ class LiveTranslateController(
         return sb
     }
 
-    /** فونت زیرنویس: اپلیکیشن (پیش‌فرض پلیر، بدون دخالت) یا گوشی. */
+    /** ظاهر زیرنویس: فونت (اپلیکیشن یا گوشی)، اندازه و پس‌زمینهٔ اختیاری. */
     private fun styled(t: CharSequence): CharSequence {
-        if (LiveTranslateSettings.fontMode(app) != LiveTranslateSettings.FONT_PHONE || t.isEmpty()) return t
+        if (t.isEmpty()) return t
+        val phone = LiveTranslateSettings.fontMode(app) == LiveTranslateSettings.FONT_PHONE
+        val scale = LiveTranslateSettings.captionScale(app)
+        val bg = LiveTranslateSettings.captionBackground(app)
+        if (!phone && scale == 100 && !bg) return t
         val sb = SpannableStringBuilder(t)
-        sb.setSpan(SubtitleFontSpan(Typeface.DEFAULT), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        if (phone) sb.setSpan(SubtitleFontSpan(Typeface.DEFAULT), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        if (scale != 100) sb.setSpan(RelativeSizeSpan(scale / 100f), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        if (bg) sb.setSpan(BackgroundColorSpan(0x99000000.toInt()), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         return sb
     }
 
     // ─────────── ترجمهٔ فایل زیرنویس ───────────
 
-    private fun cacheFile(target: String): File =
-        File(File(app.filesDir, "live_subs").apply { mkdirs() }, "${keyHash()}.$target.tr.srt")
+    private fun liveDir(): File = File(app.filesDir, "live_subs").apply { mkdirs() }
+
+    private fun cacheFile(target: String): File = File(liveDir(), "${keyHash()}.$target.tr.srt")
 
     private fun startFile(lines: List<SubtitleLine>) {
         val target = LiveTranslateSettings.target(app)
@@ -292,10 +333,20 @@ class LiveTranslateController(
         }
     }
 
-    private fun speechCacheFile(cfg: LiveCaptionEngine.Config): File {
+    /** نام پایهٔ فایل‌های کش این فیلم با این مدل، زبان گفتار و زبان مقصد. */
+    private fun speechStem(cfg: LiveCaptionEngine.Config): String {
         val sig = Integer.toHexString("${cfg.model.id}|${cfg.speechLang}|${cfg.translate}".hashCode())
         val tgt = if (cfg.translate) cfg.target else "any"
-        return File(File(app.filesDir, "live_subs").apply { mkdirs() }, "${keyHash()}.$tgt.$sig.speech.srt")
+        return "${keyHash()}.$tgt.$sig"
+    }
+
+    private fun speechCacheFile(cfg: LiveCaptionEngine.Config): File = File(liveDir(), speechStem(cfg) + ".speech.srt")
+
+    private fun addCachedLine(e: LiveCaptionEngine, l: SubtitleLine) {
+        val nl = l.text.indexOf('\n')
+        val tr = if (nl >= 0) l.text.substring(0, nl) else l.text
+        val orig = if (nl >= 0) l.text.substring(nl + 1) else l.text
+        e.addCached(l.startSeconds, l.endSeconds, orig, tr)
     }
 
     private fun tryLoadSpeechCache(e: LiveCaptionEngine, cfg: LiveCaptionEngine.Config): Boolean {
@@ -305,16 +356,17 @@ class LiveTranslateController(
             val lines = SrtSubtitleParser.parseBytes(f.readBytes())
             if (lines.isEmpty()) return false
             e.clearTrack()
-            for (l in lines) {
-                val nl = l.text.indexOf('\n')
-                val tr = if (nl >= 0) l.text.substring(0, nl) else l.text
-                val orig = if (nl >= 0) l.text.substring(nl + 1) else l.text
-                e.addCached(l.startSeconds, l.endSeconds, orig, tr)
-            }
+            for (l in lines) addCachedLine(e, l)
             return true
         } catch (_: Exception) {
             return false
         }
+    }
+
+    private fun cueLines(cues: List<LiveCue>): List<SubtitleLine> = cues.map { c ->
+        val o = c.original.replace('\n', ' ').trim()
+        val t = (c.translated ?: c.original).replace('\n', ' ').trim()
+        SubtitleLine(t + "\n" + o, c.start, c.end)
     }
 
     private fun saveSpeechCacheIfDone() {
@@ -329,26 +381,65 @@ class LiveTranslateController(
         if (cfg.translate && cues.any { it.translated == null }) return
         cacheSaved = true
         val file = speechCacheFile(cfg)
+        val stem = speechStem(cfg)
+        val dir = liveDir()
+        val maxBytes = LiveTranslateSettings.cacheMaxMb(app) * 1024L * 1024L
         scope.launch(Dispatchers.IO) {
             try {
                 file.parentFile?.mkdirs()
-                val lines = cues.map { c ->
-                    val o = c.original.replace('\n', ' ').trim()
-                    val t = (c.translated ?: c.original).replace('\n', ' ').trim()
-                    SubtitleLine(t + "\n" + o, c.start, c.end)
-                }
-                file.writeText(SubtitleSegmenter.toSrt(lines), Charsets.UTF_8)
+                file.writeText(SubtitleSegmenter.toSrt(cueLines(cues)), Charsets.UTF_8)
+                // نسخهٔ کامل آمد؛ نسخهٔ بخشی دیگر لازم نیست
+                SpeechPartialCache.delete(dir, stem)
+                CacheJanitor.prune(dir, maxBytes, setOf(file.name))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /**
+     * ذخیرهٔ تدریجی: هر چند دقیقه نتیجهٔ پیش‌پردازش از ثانیهٔ صفر ذخیره می‌شود. ۱۲ ثانیهٔ آخر کنار گذاشته
+     * می‌شود چون ممکن است هنوز در تشخیص‌گر نهایی نشده باشد؛ تا اولین خطِ ترجمه‌نشده هم می‌رود.
+     */
+    private fun savePartialCacheIfDue() {
+        if (!fullPass || cacheSaved || cachedFull) return
+        if (!LiveTranslateSettings.partialCache(app)) return
+        val e = engine ?: return
+        val cfg = e.configured ?: return
+        val now = System.currentTimeMillis()
+        val until = e.processedUntilSec
+        val cues = e.track.snapshot()
+        if (!partialPlan.due(until, now, cues.isNotEmpty())) return
+        val firstPending = cues.firstOrNull { cfg.translate && it.translated == null }?.start ?: Double.MAX_VALUE
+        val covered = min(until - 12.0, firstPending)
+        if (covered <= lastSavedCovered + 5.0) return
+        val lines = cueLines(cues.filter { it.end <= covered })
+        if (lines.isEmpty()) return
+        partialPlan.markSaved(until, now)
+        lastSavedCovered = covered
+        val dir = liveDir()
+        val stem = speechStem(cfg)
+        val maxBytes = LiveTranslateSettings.cacheMaxMb(app) * 1024L * 1024L
+        scope.launch(Dispatchers.IO) {
+            try {
+                SpeechPartialCache.save(dir, stem, lines, covered)
+                CacheJanitor.prune(dir, maxBytes, setOf("$stem.part.srt", "$stem.part.meta"))
             } catch (_: Exception) {
             }
         }
     }
 
     private fun clearSpeechCache() {
-        val dir = File(app.filesDir, "live_subs")
+        val dir = liveDir()
         val prefix = keyHash() + "."
-        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".speech.srt") }?.forEach { it.delete() }
+        dir.listFiles()?.filter {
+            it.name.startsWith(prefix) &&
+                (it.name.endsWith(".speech.srt") || it.name.endsWith(".part.srt") || it.name.endsWith(".part.meta"))
+        }?.forEach { it.delete() }
         cacheSaved = false
         cachedFull = false
+        coveredUntil = 0.0
+        lastSavedCovered = 0.0
+        partialPlan.reset()
     }
 
     private fun startAudio(silent: Boolean): Boolean {
@@ -372,6 +463,9 @@ class LiveTranslateController(
             return true
         }
         cachedFull = false
+        coveredUntil = 0.0
+        lastSavedCovered = 0.0
+        partialPlan.reset()
         val uri = mediaUri()
         val ahead = LiveTranslateSettings.aheadEnabled(app) && uri != null && canDecodeAhead(uri)
         val err = e.start(if (ahead) null else tap, cfg, ahead)
@@ -382,8 +476,18 @@ class LiveTranslateController(
         if (ahead && uri != null) {
             val pos = (player()?.currentPosition ?: 0L) / 1000.0
             val f = feeder ?: LookAheadAudioFeeder(app, e, { playheadForFeeder }, { leadSec() }).also { feeder = it }
-            sessionStart = pos
-            fullPass = pos <= 2.0
+            var from = pos
+            // ذخیرهٔ بخشی دفعهٔ قبل: خط‌ها آماده‌اند و پردازش از همان‌جا ادامه می‌یابد
+            val part = if (LiveTranslateSettings.partialCache(app)) SpeechPartialCache.load(liveDir(), speechStem(cfg)) else null
+            if (part != null) {
+                e.clearTrack()
+                for (l in part.lines) addCachedLine(e, l)
+                coveredUntil = part.coveredUntil
+                lastSavedCovered = part.coveredUntil
+                if (pos <= coveredUntil) from = coveredUntil
+            }
+            sessionStart = from
+            fullPass = (coveredUntil <= 0.0 && pos <= 2.0) || (coveredUntil > 0.0 && pos <= coveredUntil)
             cacheSaved = false
             feederUri = uri
             lastSourceUri = uri
@@ -391,8 +495,8 @@ class LiveTranslateController(
             lastRestartWall = System.currentTimeMillis()
             val lang = player()?.audioFormat?.language
             lastPreferredLang = lang
-            e.resetProgress(pos)
-            f.start(uri, null, pos, lang)
+            e.resetProgress(from)
+            f.start(uri, requestHeaders, from, lang)
             aheadActive = true
         } else {
             aheadActive = false
@@ -439,9 +543,10 @@ class LiveTranslateController(
             return
         }
 
-        // پرش به عقب، یا پخش از جلوی بخشِ پردازش‌شده رد شده → از جای تازه می‌سازیم
+        // پرش به عقب، یا پخش از جلوی بخشِ پردازش‌شده رد شده → از جای تازه می‌سازیم.
+        // پرش به عقب درون بخشی که از کش آمده، نیازی به پردازش مجدد ندارد.
         val frontier = max(e.processedUntilSec, sessionStart)
-        val back = pos < sessionStart - 0.75
+        val back = pos < sessionStart - 0.75 && pos >= coveredUntil
         val far = pos > frontier + 6.0
         if ((back || far) && now - lastRestartWall > 3000L) {
             fullPass = false
@@ -461,6 +566,7 @@ class LiveTranslateController(
             }
         }
         saveSpeechCacheIfDone()
+        savePartialCacheIfDue()
     }
 
     private fun restartAhead(pos: Double, hold: Boolean) {
@@ -473,7 +579,7 @@ class LiveTranslateController(
         e.resetProgress(pos)
         feederUri = uri
         sessionStart = pos
-        f.start(uri, null, pos, lastPreferredLang ?: player()?.audioFormat?.language)
+        f.start(uri, requestHeaders, pos, lastPreferredLang ?: player()?.audioFormat?.language)
         if (hold) beginHold(seek = true)
     }
 
@@ -642,6 +748,12 @@ class LiveTranslateController(
                             "Look-ahead: ready up to ${clock(e.processedUntilSec)} (target lead ${leadSec().toInt()} s)."
                         )
                     )
+                    if (coveredUntil > 0.0) {
+                        parts.add(AppLang.t("از ذخیرهٔ قبلی تا ${clock(coveredUntil)} آماده بود.", "Resumed from a previous save up to ${clock(coveredUntil)}."))
+                    }
+                    if (powerRestricted) {
+                        parts.add(AppLang.t("به‌دلیل شبکه/باتری، فاصلهٔ پیش‌پردازش کم شده است.", "Look-ahead distance is reduced because of network/battery."))
+                    }
                 } else if (LiveTranslateSettings.aheadEnabled(app)) {
                     parts.add(AppLang.t("پیش‌پردازش برای این منبع ممکن نیست؛ هم‌زمان با پخش.", "Look-ahead isn't possible for this source; running in sync with playback."))
                 }
@@ -738,7 +850,7 @@ class LiveTranslateController(
         )
         box.addView(swStrict)
 
-        // ── فونت زیرنویس ──
+        // ── فونت و ظاهر زیرنویس ──
         box.addView(label(AppLang.t("فونت زیرنویس", "Subtitle font"), bold = true))
         val spFont = spinner(
             listOf(
@@ -748,6 +860,18 @@ class LiveTranslateController(
             LiveTranslateSettings.fontMode(app)
         )
         box.addView(spFont)
+        val scales = listOf(80, 100, 125, 150)
+        box.addView(label(AppLang.t("اندازهٔ زیرنویس", "Subtitle size"), bold = true, top = 8))
+        val spScale = spinner(
+            listOf(
+                AppLang.t("کوچک", "Small"), AppLang.t("معمولی", "Normal"),
+                AppLang.t("بزرگ", "Large"), AppLang.t("خیلی بزرگ", "Extra large")
+            ),
+            scales.indexOfFirst { it >= LiveTranslateSettings.captionScale(app) }.let { if (it < 0) scales.size - 1 else it }
+        )
+        box.addView(spScale)
+        val swBg = switch(AppLang.t("پس‌زمینهٔ تیره پشت زیرنویس", "Dark background behind subtitles"), LiveTranslateSettings.captionBackground(app))
+        box.addView(swBg)
 
         // ── صدای اصلی هنگام دوبله ──
         box.addView(label(AppLang.t("صدای اصلی فیلم هنگام دوبله", "Original movie sound during dubbing"), bold = true))
@@ -783,6 +907,21 @@ class LiveTranslateController(
             LiveTranslateSettings.prerollMode(app)
         )
         box.addView(spPreroll)
+        val swPartial = switch(AppLang.t("ذخیرهٔ تدریجی پیش‌پردازش (دفعهٔ بعد از همان‌جا ادامه می‌یابد)", "Save look-ahead progress (resume next time)"), LiveTranslateSettings.partialCache(app))
+        box.addView(swPartial)
+        val swWifi = switch(AppLang.t("پیش‌پردازش دور فقط روی Wi‑Fi (برای لینک‌های اینترنتی)", "Far look-ahead on Wi‑Fi only (for online links)"), LiveTranslateSettings.aheadWifiOnly(app))
+        box.addView(swWifi)
+        val swBattery = switch(AppLang.t("با باتری کم (۱۵٪ و کم‌تر) فاصلهٔ پیش‌پردازش را کم کن", "Shorten look-ahead on low battery (15% or less)"), LiveTranslateSettings.aheadBatteryPause(app))
+        box.addView(swBattery)
+        val swHall = switch(AppLang.t("حذف متن‌های ساختگی Whisper در سکوت یا موسیقی", "Drop Whisper's made-up text during silence or music"), LiveTranslateSettings.hallucinationFilter(app))
+        box.addView(swHall)
+        val cacheSizes = listOf(100, 300, 1000, 3000)
+        box.addView(label(AppLang.t("سقف حجم ذخیرهٔ پیش‌پردازش", "Pre-processing storage limit"), bold = true, top = 8))
+        val spCache = spinner(
+            cacheSizes.map { if (it >= 1000) "${it / 1000} GB" else "$it MB" },
+            cacheSizes.indexOfFirst { it >= LiveTranslateSettings.cacheMaxMb(app) }.let { if (it < 0) cacheSizes.size - 1 else it }
+        )
+        box.addView(spCache)
 
         val sources = TranslateLangs.sourceCodes()
         box.addView(label(AppLang.t("زبان زیرنویسِ فایل", "Subtitle file language"), bold = true))
@@ -851,10 +990,17 @@ class LiveTranslateController(
                 }
                 LiveTranslateSettings.setStrictLanguage(app, swStrict.isChecked)
                 LiveTranslateSettings.setFontMode(app, spFont.selectedItemPosition)
+                LiveTranslateSettings.setCaptionScale(app, scales[spScale.selectedItemPosition.coerceIn(0, scales.size - 1)])
+                LiveTranslateSettings.setCaptionBackground(app, swBg.isChecked)
                 LiveTranslateSettings.setOriginalAudio(app, spOrig.selectedItemPosition)
                 LiveTranslateSettings.setDubFit(app, swFit.isChecked)
                 LiveTranslateSettings.setAheadEnabled(app, swAhead.isChecked)
                 LiveTranslateSettings.setPrerollMode(app, spPreroll.selectedItemPosition)
+                LiveTranslateSettings.setPartialCache(app, swPartial.isChecked)
+                LiveTranslateSettings.setAheadWifiOnly(app, swWifi.isChecked)
+                LiveTranslateSettings.setAheadBatteryPause(app, swBattery.isChecked)
+                LiveTranslateSettings.setHallucinationFilter(app, swHall.isChecked)
+                LiveTranslateSettings.setCacheMaxMb(app, cacheSizes[spCache.selectedItemPosition.coerceIn(0, cacheSizes.size - 1)])
                 LiveTranslateSettings.setFileFrom(app, sources[spFrom.selectedItemPosition.coerceIn(0, sources.size - 1)])
                 LiveTranslateSettings.setSpeechLang(app, speechLangs[spSpeech.selectedItemPosition.coerceIn(0, speechLangs.size - 1)])
                 LiveTranslateSettings.setDisplay(app, spDisplay.selectedItemPosition)
@@ -862,6 +1008,7 @@ class LiveTranslateController(
                 LiveTranslateSettings.setFileEnabled(app, swFile.isChecked)
                 LiveTranslateSettings.setAudioEnabled(app, swAudio.isChecked)
                 LiveTranslateSettings.setDubEnabled(app, swDub.isChecked)
+                lastPowerCheck = 0L
                 applyState()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
