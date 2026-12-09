@@ -197,7 +197,8 @@ class LiveCaptionEngine(
         processedUntilSec = sec
     }
 
-    fun queuedSeconds(): Double = queuedSamples.get().toDouble() / RATE
+    /** چند ثانیه صدا همین الان در صف پردازش مانده ([LookAheadAudioFeeder.Sink]). */
+    override fun queuedSeconds(): Double = queuedSamples.get().toDouble() / RATE
 
     // ─────────── ورودی صدا: روش «جلوتر از پخش» ───────────
 
