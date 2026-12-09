@@ -26,14 +26,14 @@ import kotlin.math.max
  *   الف) «هم‌زمان با پخش»: صدای پخش‌شده ([LiveAudioTap])
  *   ب) «جلوتر از پخش»: صدای دیکودشده از خود فایل ([LookAheadAudioFeeder])
  *
- *   ورودی → تشخیص گفتار ([VoskLiveRecognizer] / [WhisperLiveRecognizer]) → خط‌های زمان‌دار
+ *   ورودی → تشخیص گفتار (Vosk / Whisper / sherpa-onnx / سرویس سازگار با OpenAI) → خط‌های زمان‌دار
  *   → «موتور ترجمه» ([TranslateEngine]) → [track]
  *
  * زمان هر خط بر پایهٔ ساعت خودِ فیلم است (نه ساعت دیوار)، پس با مکث، پرش و تغییر سرعت پخش درست می‌ماند.
  * در روش «هم‌زمان» اگر پردازش از پخش عقب بماند، قدیمی‌ترین صدا کنار گذاشته می‌شود. در روش
  * «جلوتر» هیچ صدایی کنار گذاشته نمی‌شود (فشار معکوس در [LookAheadAudioFeeder]).
  *
- * ترجمه هر خط با «زمینهٔ دو جملهٔ قبلی» ([TranslateContext]) انجام می‌شود و اگر خطا بدهد با تأخیر
+ * ترجمهٔ هر خط با «زمینهٔ دو جملهٔ قبلی» ([TranslateContext]) انجام می‌شود و اگر خطا بدهد با تأخیر
  * فزاینده دوباره امتحان می‌شود ([TranslateRetry]).
  */
 class LiveCaptionEngine(
@@ -44,14 +44,19 @@ class LiveCaptionEngine(
 ) : LiveAudioTap.Listener, LiveRecognizer.Listener, LookAheadAudioFeeder.Sink {
 
     class Config(
-        val model: SpeechModels.Model,
+        /** مدل Vosk/Whisper؛ وقتی [ext] داریم می‌تواند null باشد. */
+        val model: SpeechModels.Model?,
         /** زبان گفتار: کد زبان یا [TranslateLangs.AUTO]. برای Vosk از مدل گرفته می‌شود. */
         val speechLang: String,
         val target: String,
         val maxChars: Int = 42,
         /** false = بدون ترجمه (حالت «هر زبانی»): همان متن اصلی نشان داده می‌شود. */
-        val translate: Boolean = true
-    )
+        val translate: Boolean = true,
+        /** مدل sherpa-onnx یا سرویس سازگار با OpenAI به‌جای مدل Vosk/Whisper. */
+        val ext: ExtAsr? = null
+    ) {
+        val modelId: String get() = ext?.id ?: model?.id ?: ""
+    }
 
     private sealed class Item {
         class Pcm(val epoch: Int, val startSample: Long, val pcm: ShortArray) : Item()
@@ -137,8 +142,13 @@ class LiveCaptionEngine(
      */
     fun start(tap: LiveAudioTap?, config: Config, ahead: Boolean = false): String? {
         if (running) stop()
-        if (!SpeechModels.isInstalled(app, config.model)) {
-            return AppLang.t("مدل «${config.model.title}» نصب نیست.", "The model “${config.model.title}” isn't installed.")
+        val ext = config.ext
+        val model = config.model
+        if (ext == null) {
+            if (model == null) return AppLang.t("مدلی انتخاب نشده است.", "No model is selected.")
+            if (!SpeechModels.isInstalled(app, model)) {
+                return AppLang.t("مدل «${model.title}» نصب نیست.", "The model “${model.title}” isn't installed.")
+            }
         }
         configured = config
         lastError = null
@@ -153,11 +163,13 @@ class LiveCaptionEngine(
         curEpoch = Int.MIN_VALUE
         failedTranslations = 0
         aheadMode = ahead
-        // زبان اصلی: برای Vosk از خود مدل (فیلد lang؛ مدل‌های قدیمی با حدس قبلی)، برای Whisper از انتخاب کاربر
+        val chosen = config.speechLang.takeIf { it != "auto" && it.isNotBlank() }
+        // زبان اصلی: برای Vosk از خود مدل، برای sherpa از زبان مدل، وگرنه از انتخاب کاربر
         sourceLang = when {
-            config.model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(config.model).ifBlank { "en" }
-            config.speechLang != "auto" && config.speechLang.isNotBlank() -> config.speechLang
-            else -> TranslateLangs.AUTO
+            ext is ExtAsr.Sherpa -> ext.entry.lang.ifBlank { chosen ?: TranslateLangs.AUTO }
+            ext != null -> chosen ?: TranslateLangs.AUTO
+            model != null && model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(model).ifBlank { "en" }
+            else -> chosen ?: TranslateLangs.AUTO
         }
         running = true
         setStatus(AppLang.t("در حال بارگذاری مدل گفتار…", "Loading the speech model…"))
@@ -326,15 +338,22 @@ class LiveCaptionEngine(
     }
 
     private fun createRecognizer(config: Config): LiveRecognizer {
-        val path = SpeechModels.target(app, config.model).absolutePath
-        return if (config.model.engine == SpeechModels.Engine.VOSK) {
-            VoskLiveRecognizer(path, persian = SpeechModels.langOf(config.model) == "fa", maxChars = config.maxChars)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        when (val ext = config.ext) {
+            is ExtAsr.Sherpa -> return SherpaModels.createRecognizer(app, ext.entry, config.speechLang, threads, config.maxChars)
+            is ExtAsr.Http -> {
+                val lang = config.speechLang.ifBlank { "auto" }
+                return HttpAsrRecognizer(ext.url, ext.key, ext.model, lang, lang == "fa", config.maxChars)
+            }
+            null -> {}
+        }
+        val model = config.model ?: throw IllegalStateException("no model")
+        val path = SpeechModels.target(app, model).absolutePath
+        return if (model.engine == SpeechModels.Engine.VOSK) {
+            VoskLiveRecognizer(path, persian = SpeechModels.langOf(model) == "fa", maxChars = config.maxChars)
         } else {
             val lang = config.speechLang.ifBlank { "auto" }
-            WhisperLiveRecognizer(
-                path, lang, Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
-                persian = lang == "fa", maxChars = config.maxChars
-            )
+            WhisperLiveRecognizer(path, lang, threads, persian = lang == "fa", maxChars = config.maxChars)
         }
     }
 
@@ -392,7 +411,10 @@ class LiveCaptionEngine(
 
     override fun onFinal(lines: List<SubtitleLine>) {
         partial = ""
-        val dropHallucinations = configured?.model?.engine == SpeechModels.Engine.WHISPER &&
+        val cfg = configured
+        // مدل‌های شبیه Whisper (و سرویس/sherpa) در سکوت متن ساختگی تولید می‌کنند
+        val dropHallucinations = cfg != null &&
+            (cfg.ext != null || cfg.model?.engine == SpeechModels.Engine.WHISPER) &&
             LiveTranslateSettings.hallucinationFilter(app)
         for (l in lines) {
             val text = SubtitleSegmenter.clean(l.text, false)
