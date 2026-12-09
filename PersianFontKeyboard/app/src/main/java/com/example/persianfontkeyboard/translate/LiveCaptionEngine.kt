@@ -32,6 +32,9 @@ import kotlin.math.max
  * زمان هر خط بر پایهٔ ساعت خودِ فیلم است (نه ساعت دیوار)، پس با مکث، پرش و تغییر سرعت پخش درست می‌ماند.
  * در روش «هم‌زمان» اگر پردازش از پخش عقب بماند، قدیمی‌ترین صدا کنار گذاشته می‌شود. در روش
  * «جلوتر» هیچ صدایی کنار گذاشته نمی‌شود (فشار معکوس در [LookAheadAudioFeeder]).
+ *
+ * ترجمه هر خط با «زمینهٔ دو جملهٔ قبلی» ([TranslateContext]) انجام می‌شود و اگر خطا بدهد با تأخیر
+ * فزاینده دوباره امتحان می‌شود ([TranslateRetry]).
  */
 class LiveCaptionEngine(
     private val app: Context,
@@ -108,6 +111,11 @@ class LiveCaptionEngine(
     private var worker: Thread? = null
     private var recognizer: LiveRecognizer? = null
 
+    /** دو جملهٔ اخیر برای زمینهٔ ترجمه؛ با پرش یا شروع مجدد پاک می‌شود چون زمینه از جای دیگر است. */
+    private val recent = ArrayList<String>()
+
+    private fun clearRecent() = synchronized(recent) { recent.clear() }
+
     // اندازه‌گیری تأخیر: زمان دیواریِ رسیدن صدای هر ثانیهٔ فیلم به تشخیص‌گر
     private val marks = ArrayList<DoubleArray>()
     private var lastMarkSec = -1
@@ -139,6 +147,7 @@ class LiveCaptionEngine(
         queuedSamples.set(0)
         epochBase.clear()
         fedWall.clear()
+        clearRecent()
         synchronized(marks) { marks.clear() }
         lastMarkSec = -1
         curEpoch = Int.MIN_VALUE
@@ -184,6 +193,7 @@ class LiveCaptionEngine(
         track.clear()
         partial = ""
         processedUntilSec = 0.0
+        clearRecent()
     }
 
     /** خطِ از پیش پردازش‌شده (از ذخیرهٔ قبلی همین فیلم) را بدون هیچ پردازشی می‌افزاید. */
@@ -205,12 +215,14 @@ class LiveCaptionEngine(
     override fun aheadReset() {
         queue.clear()
         queuedSamples.set(0)
+        clearRecent()
     }
 
     override fun aheadFlush(epoch: Int, baseSec: Double) {
         if (!running) return
         epochBase[epoch] = baseSec
         processedUntilSec = baseSec
+        clearRecent()
         queue.offer(Item.Flush(epoch))
     }
 
@@ -230,8 +242,9 @@ class LiveCaptionEngine(
 
     override fun onFlush(epoch: Int) {
         if (!running) return
+        clearRecent()
         queue.offer(Item.Flush(epoch))
-        // موقعیت پخش را فقط نخ اصلی می‌تواند بخواند؛ پس از پرش، همان نقطهٔ تازه است
+        // موقعیت پخش را فقط نخ اصلی می‌تواند بخواهد؛ پس از پرش، همان نقطهٔ تازه است
         main.post { epochBase[epoch] = positionMs() / 1000.0 }
     }
 
@@ -379,14 +392,24 @@ class LiveCaptionEngine(
 
     override fun onFinal(lines: List<SubtitleLine>) {
         partial = ""
+        val dropHallucinations = configured?.model?.engine == SpeechModels.Engine.WHISPER &&
+            LiveTranslateSettings.hallucinationFilter(app)
         for (l in lines) {
             val text = SubtitleSegmenter.clean(l.text, false)
             if (text.isBlank()) continue
+            if (dropHallucinations && AsrHallucinationFilter.isLikelyHallucination(text, l.endSeconds - l.startSeconds)) continue
             val start = segBaseSec + l.startSeconds
             val end = segBaseSec + l.endSeconds
             val cue = track.add(start, end, text)
             fedWallOf(end)?.let { fedWall[cue.id] = it }
-            translate(cue)
+            // جمله‌های قبلی را پیش از افزودن جملهٔ جاری برمی‌داریم
+            val prev = synchronized(recent) {
+                val copy = ArrayList(recent)
+                recent.add(text)
+                while (recent.size > TranslateContext.MAX_PREVIOUS) recent.removeAt(0)
+                copy
+            }
+            translate(cue, prev)
         }
     }
 
@@ -395,7 +418,7 @@ class LiveCaptionEngine(
         latency.record((System.currentTimeMillis() - fed) / 1000.0)
     }
 
-    private fun translate(cue: LiveCue) {
+    private fun translate(cue: LiveCue, previous: List<String>) {
         val config = configured ?: return
         val from = sourceLang
         val to = config.target
@@ -407,27 +430,44 @@ class LiveCaptionEngine(
         pending.incrementAndGet()
         scope.launch(Dispatchers.IO) {
             try {
-                sem.withPermit {
-                    if (!running) return@withPermit
-                    try {
-                        val r = TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false)
-                        cue.translated = r.text
-                        // اگر ترجمه دیر رسید، دست‌کم به اندازهٔ زمان خواندن روی صفحه بماند
-                        cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(r.text))
-                        failedTranslations = 0
-                        noteLatency(cue)
-                        val cb = onTranslated
-                        if (cb != null) main.post { cb(cue) }
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        failedTranslations++
-                        fedWall.remove(cue.id)
-                        lastError = (t as? TranslateEngine.Failure)?.details?.firstOrNull() ?: t.message ?: t.javaClass.simpleName
-                        cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(cue.original))
-                        if (failedTranslations in 1..3 || failedTranslations % 10 == 0) {
-                            setStatus(AppLang.t("⚠ ترجمه ناموفق بود: ", "⚠ Translation failed: ") + lastError)
+                if (!running) return@launch
+                try {
+                    val wrapped = TranslateContext.wrap(previous, cue.original)
+                    val r = TranslateRetry.run(
+                        isActive = { running },
+                        onRetry = { n, t ->
+                            lastError = t.message ?: t.javaClass.simpleName
+                            setStatus(AppLang.t("⚠ ترجمه ناموفق بود؛ تلاش مجدد ($n)…", "⚠ Translation failed; retrying ($n)…"))
                         }
+                    ) {
+                        sem.withPermit {
+                            TranslateEngine.translate(app, wrapped.text, from, to, useHistory = true, record = false)
+                        }
+                    }
+                    var text = r.text
+                    if (wrapped.previousCount > 0) {
+                        // اگر موتور جداکننده را حفظ نکرد، همان جمله را تنها ترجمه می‌کنیم
+                        text = TranslateContext.unwrap(text, wrapped.previousCount)
+                            ?: sem.withPermit {
+                                TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false).text
+                            }
+                    }
+                    cue.translated = text
+                    // اگر ترجمه دیر رسید، دست‌کم به اندازهٔ زمان خواندن روی صفحه بماند
+                    cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(text))
+                    failedTranslations = 0
+                    noteLatency(cue)
+                    val cb = onTranslated
+                    if (cb != null) main.post { cb(cue) }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    failedTranslations++
+                    fedWall.remove(cue.id)
+                    lastError = (t as? TranslateEngine.Failure)?.details?.firstOrNull() ?: t.message ?: t.javaClass.simpleName
+                    cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(cue.original))
+                    if (failedTranslations in 1..3 || failedTranslations % 10 == 0) {
+                        setStatus(AppLang.t("⚠ ترجمه ناموفق بود: ", "⚠ Translation failed: ") + lastError)
                     }
                 }
             } finally {
