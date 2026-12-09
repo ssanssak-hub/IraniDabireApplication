@@ -225,7 +225,8 @@ object FreeDesignPens3DStatic {
 
     private val byId: Map<String, Spec> = specs.associateBy { it.id }
 
-    fun has(id: String): Boolean = byId.containsKey(id)
+    /** قلم‌های سه‌بعدیِ ثابتِ ترند (tr3_*) هم از راه [FreeDesignPensTrendDock] در تب «سه‌بعدی ثابت» می‌آیند. */
+    fun has(id: String): Boolean = byId.containsKey(id) || FreeDesignPensTrendDock.isStatic3D(id)
 
     /** مدخل‌های کاتالوگ برای FreeDesignPens. */
     val pens: List<DesignPen> = specs.map {
@@ -588,7 +589,12 @@ object FreeDesignPens3DStatic {
     }
 
     private fun drawInner(canvas: Canvas, rawPts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, a: Int) {
-        val spec = byId[pen.id] ?: return
+        val spec = byId[pen.id]
+        if (spec == null) {
+            // قلم سه‌بعدیِ ثابتِ ترند (tr3_*): رسمش در FreeDesignPensTrend است
+            FreeDesignPensTrendDock.draw(canvas, rawPts, pen, color, size, a)
+            return
+        }
         if (spec.variant >= V_TREE_RAIN) {
             drawNature(canvas, rawPts, spec, color, size, a)
             return
@@ -1989,7 +1995,12 @@ object FreeDesignPens3DStatic {
      * null یعنی رنگ پیش‌فرض خود قلم.
      */
     fun renderPreview(canvas: Canvas, pen: DesignPen, w: Float, h: Float, colorOverride: Int? = null) {
-        val spec = byId[pen.id] ?: return
+        val spec = byId[pen.id]
+        if (spec == null) {
+            // قلم سه‌بعدیِ ثابتِ ترند (tr3_*)
+            FreeDesignPensTrendDock.renderPreview(canvas, pen, w, h, colorOverride)
+            return
+        }
         val pts = ArrayList<StrokePoint>()
         val n = 18
         for (i in 0..n) {
