@@ -65,6 +65,7 @@ import kotlin.math.min
  *  • فونت و اندازهٔ زیرنویس: اپلیکیشن یا گوشی، با پس‌زمینهٔ اختیاری.
  *  • صدای اصلی فیلم هنگام دوبله: پخش نشود / کم‌صدا / بدون تغییر.
  *  • محدودیت شبکه/باتری: با Wi‑Fi نبودن یا باتری کم، فاصلهٔ پیش‌پردازش به حداقل می‌رسد.
+ *  • مدل گفتار: Vosk، Whisper، یا مدل‌های اضافی ([ExtAsr]: sherpa-onnx روی گوشی یا سرویس سازگار با OpenAI).
  *
  * پلیر فقط چند تابع کوچک این کلاس را صدا می‌زند؛ همهٔ منطق و پنجره‌ها این‌جاست.
  */
@@ -88,6 +89,7 @@ class LiveTranslateController(
     private var engine: LiveCaptionEngine? = null
     private var dubber: AheadDubber? = null
     private var statusView: TextView? = null
+    private var dialogRef: android.app.Dialog? = null
 
     /**
      * هدرهای HTTP لینک فعلی (مثل Referer یا Cookie)؛ پلیر پیش از پخش مقدار می‌دهد.
@@ -324,6 +326,9 @@ class LiveTranslateController(
             ?: installed.first()
     }
 
+    /** مدل اضافی (sherpa یا سرویس ابری) که کاربر انتخاب کرده، اگر هنوز قابل استفاده باشد. */
+    private fun pickExt(): ExtAsr? = ExtAsrRegistry.byId(app, LiveTranslateSettings.modelId(app))
+
     /** آیا می‌شود صدای این منبع را مستقل از پخش دیکود کرد؟ (فایل محلی/واردشده، لینک مستقیم) */
     private fun canDecodeAhead(uri: Uri): Boolean {
         return when (uri.scheme?.lowercase()) {
@@ -335,7 +340,7 @@ class LiveTranslateController(
 
     /** نام پایهٔ فایل‌های کش این فیلم با این مدل، زبان گفتار و زبان مقصد. */
     private fun speechStem(cfg: LiveCaptionEngine.Config): String {
-        val sig = Integer.toHexString("${cfg.model.id}|${cfg.speechLang}|${cfg.translate}".hashCode())
+        val sig = Integer.toHexString("${cfg.modelId}|${cfg.speechLang}|${cfg.translate}".hashCode())
         val tgt = if (cfg.translate) cfg.target else "any"
         return "${keyHash()}.$tgt.$sig"
     }
@@ -443,8 +448,9 @@ class LiveTranslateController(
     }
 
     private fun startAudio(silent: Boolean): Boolean {
-        val model = pickModel()
-        if (model == null) {
+        val ext = pickExt()
+        val model = if (ext == null) pickModel() else null
+        if (ext == null && model == null) {
             if (!silent) toast(AppLang.t("برای تشخیص صدا باید یک مدل گفتار نصب باشد.", "A speech model must be installed for speech recognition."))
             return false
         }
@@ -453,7 +459,8 @@ class LiveTranslateController(
             it.onStatus = { statusView?.text = statusText(translator.progress()) }
         }
         val cfg = LiveCaptionEngine.Config(
-            model, LiveTranslateSettings.speechLang(app), LiveTranslateSettings.target(app), translate = !anyLang()
+            model, LiveTranslateSettings.speechLang(app), LiveTranslateSettings.target(app),
+            translate = !anyLang(), ext = ext
         )
         feeder?.stop()
         // نتیجهٔ پیش‌پردازش‌شدهٔ کامل از دفعهٔ قبل
@@ -725,7 +732,8 @@ class LiveTranslateController(
             { v -> player()?.volume = v },
             { LiveTranslateSettings.originalLevel(app) },
             { LiveTranslateSettings.dubFit(app) },
-            { player()?.playbackParameters?.speed ?: 1f },
+            // سرعت خواندن دوبله = سرعت پخش فیلم × ضریب انتخابی کاربر
+            { (player()?.playbackParameters?.speed ?: 1f) * LiveTranslateSettings.dubSpeed(app) },
             { sec -> dubLatency.record(sec) }
         ).also { dubber = it }
         d.update(posSec, p.isPlaying, dubItems(posSec), LiveTranslateSettings.target(app))
@@ -824,8 +832,8 @@ class LiveTranslateController(
 
         box.addView(label(
             AppLang.t(
-                "ترجمه با «موتور ترجمه» برنامه انجام می‌شود (ترتیب موتورها، حالت آفلاین/آنلاین/هوش مصنوعی، واژه‌نامه و اصلاح‌های شما همان‌جا تنظیم می‌شود). صدای دوبله با «موتور گفتار» برنامه ساخته می‌شود.",
-                "Translation uses the app's “Translation engine” (engine order, offline/online/AI mode, glossary and your corrections are set there). Dubbing voice comes from the app's “Speech engine”."
+                "ترجمه با «موتور ترجمه» برنامه انجام می‌شود (ترتیب موتورها، حالت آفلاین/آنلاین/هوش مصنوعی، واژه‌نامه و اصلاح‌های شما همان‌جا تنظیم می‌شود). صدای دوبله با «موتور گفتار» برنامه ساخته می‌شود (صدا، سرعت و لحن از همان‌جا تنظیم می‌شود؛ ضریب سرعت دوبله را همین‌جا هم می‌توان تنظیم کرد).",
+                "Translation uses the app's “Translation engine” (engine order, offline/online/AI mode, glossary and your corrections are set there). Dubbing voice comes from the app's “Speech engine” (voice, rate and pitch are set there; a dubbing speed multiplier can be set here too)."
             ), 11.5f, top = 0
         ))
 
@@ -889,6 +897,16 @@ class LiveTranslateController(
             LiveTranslateSettings.dubFit(app)
         )
         box.addView(swFit)
+        val dubSpeeds = listOf(0.8f, 1.0f, 1.2f, 1.4f)
+        box.addView(label(AppLang.t("سرعت خواندن دوبله", "Dubbing speed"), bold = true, top = 8))
+        val spDubSpeed = spinner(
+            listOf(
+                AppLang.t("آهسته (۰٫۸×)", "Slow (0.8×)"), AppLang.t("معمولی (۱×)", "Normal (1×)"),
+                AppLang.t("تند (۱٫۲×)", "Fast (1.2×)"), AppLang.t("خیلی تند (۱٫۴×)", "Very fast (1.4×)")
+            ),
+            dubSpeeds.indexOfFirst { it >= LiveTranslateSettings.dubSpeed(app) - 0.01f }.let { if (it < 0) dubSpeeds.size - 1 else it }
+        )
+        box.addView(spDubSpeed)
 
         // ── پردازش جلوتر از پخش ──
         box.addView(label(AppLang.t("پردازش جلوتر از پخش", "Look-ahead processing"), bold = true))
@@ -929,15 +947,19 @@ class LiveTranslateController(
         box.addView(spFrom)
 
         val speechLangs = listOf("auto", "fa", "en", "ar", "tr", "ru", "de", "fr", "es", "it", "pt", "zh", "ja", "ko", "hi", "ur", "nl", "pl", "uk", "el")
-        box.addView(label(AppLang.t("زبان گفتار فیلم (برای مدل‌های Whisper)", "Movie speech language (for Whisper models)"), bold = true))
+        box.addView(label(AppLang.t("زبان گفتار فیلم (برای مدل‌های Whisper و مدل‌های چندزبانه)", "Movie speech language (for Whisper and multilingual models)"), bold = true))
         val spSpeech = spinner(speechLangs.map { TranslateLangs.nameOf(it) }, speechLangs.indexOf(LiveTranslateSettings.speechLang(app)).coerceAtLeast(0))
         box.addView(spSpeech)
 
+        // ── مدل تشخیص گفتار: Vosk/Whisper + مدل‌های اضافی (sherpa، سرویس ابری) ──
         val models = installedModels()
+        val exts = ExtAsrRegistry.installed(app)
+        val modelIds = models.map { it.id } + exts.map { it.id }
+        val modelTitles = models.map { it.title } + exts.map { it.title }
         box.addView(label(AppLang.t("مدل تشخیص گفتار", "Speech recognition model"), bold = true))
-        val spModel: Spinner? = if (models.isNotEmpty()) {
-            val cur = pickModel()
-            spinner(models.map { it.title }, models.indexOfFirst { it.id == cur?.id }.coerceAtLeast(0)).also { box.addView(it) }
+        val spModel: Spinner? = if (modelIds.isNotEmpty()) {
+            val curId = LiveTranslateSettings.modelId(app).takeIf { it in modelIds } ?: pickModel()?.id
+            spinner(modelTitles, modelIds.indexOf(curId).coerceAtLeast(0)).also { box.addView(it) }
         } else {
             box.addView(label(
                 AppLang.t(
@@ -950,6 +972,13 @@ class LiveTranslateController(
             })
             null
         }
+        box.addView(button(AppLang.t("🧩 مدل‌های گفتاری بیشتر (sherpa-onnx، Hugging Face، سرویس ابری)…", "🧩 More speech models (sherpa-onnx, Hugging Face, cloud)…")) {
+            ExtAsrBrowser.show(act) {
+                // فهرست مدل‌ها تغییر کرده؛ پنجره را دوباره باز می‌کنیم
+                dialogRef?.dismiss()
+                showDialog()
+            }
+        })
 
         box.addView(label(AppLang.t("نمایش (وقتی «فقط همان زبان» خاموش است)", "Display (when “Show only that language” is off)"), bold = true))
         val spDisplay = spinner(
@@ -977,7 +1006,7 @@ class LiveTranslateController(
         })
 
         val scroll = ScrollView(act).apply { addView(box) }
-        AlertDialog.Builder(act)
+        val dlg = AlertDialog.Builder(act)
             .setTitle(AppLang.t("🌐 ترجمهٔ زنده", "🌐 Live translation"))
             .setView(scroll)
             .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
@@ -994,6 +1023,7 @@ class LiveTranslateController(
                 LiveTranslateSettings.setCaptionBackground(app, swBg.isChecked)
                 LiveTranslateSettings.setOriginalAudio(app, spOrig.selectedItemPosition)
                 LiveTranslateSettings.setDubFit(app, swFit.isChecked)
+                LiveTranslateSettings.setDubSpeed(app, dubSpeeds[spDubSpeed.selectedItemPosition.coerceIn(0, dubSpeeds.size - 1)])
                 LiveTranslateSettings.setAheadEnabled(app, swAhead.isChecked)
                 LiveTranslateSettings.setPrerollMode(app, spPreroll.selectedItemPosition)
                 LiveTranslateSettings.setPartialCache(app, swPartial.isChecked)
@@ -1004,7 +1034,7 @@ class LiveTranslateController(
                 LiveTranslateSettings.setFileFrom(app, sources[spFrom.selectedItemPosition.coerceIn(0, sources.size - 1)])
                 LiveTranslateSettings.setSpeechLang(app, speechLangs[spSpeech.selectedItemPosition.coerceIn(0, speechLangs.size - 1)])
                 LiveTranslateSettings.setDisplay(app, spDisplay.selectedItemPosition)
-                spModel?.let { LiveTranslateSettings.setModelId(app, models[it.selectedItemPosition.coerceIn(0, models.size - 1)].id) }
+                spModel?.let { LiveTranslateSettings.setModelId(app, modelIds[it.selectedItemPosition.coerceIn(0, modelIds.size - 1)]) }
                 LiveTranslateSettings.setFileEnabled(app, swFile.isChecked)
                 LiveTranslateSettings.setAudioEnabled(app, swAudio.isChecked)
                 LiveTranslateSettings.setDubEnabled(app, swDub.isChecked)
@@ -1013,7 +1043,11 @@ class LiveTranslateController(
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
-            .setOnDismissListener { statusView = null }
+        dialogRef = dlg
+        dlg.setOnDismissListener {
+            statusView = null
+            if (dialogRef === dlg) dialogRef = null
+        }
     }
 
     /** تنظیمات ذخیره‌شده را روی کارها اعمال می‌کند. */
