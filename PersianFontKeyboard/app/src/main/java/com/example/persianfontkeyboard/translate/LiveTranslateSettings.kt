@@ -2,6 +2,8 @@ package com.example.persianfontkeyboard.translate
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 /**
  * تنظیمات «ترجمهٔ زنده» در پلیر آنلاین فیلم.
@@ -40,6 +42,10 @@ object LiveTranslateSettings {
     fun dubEnabled(c: Context): Boolean = p(c).getBoolean("dub", false)
     fun setDubEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("dub", v).apply()
 
+    /** ضریب سرعت خواندن دوبله (نسبت به سرعت موتور گفتار برنامه): ۰٫۷ تا ۱٫۵. */
+    fun dubSpeed(c: Context): Float = p(c).getFloat("dub_speed", 1.0f).coerceIn(0.7f, 1.5f)
+    fun setDubSpeed(c: Context, v: Float) = p(c).edit().putFloat("dub_speed", v.coerceIn(0.7f, 1.5f)).apply()
+
     /** نحوهٔ نمایش: [CaptionMix.SHOW_TRANSLATED]، [CaptionMix.SHOW_BILINGUAL] یا [CaptionMix.SHOW_ORIGINAL] */
     fun display(c: Context): Int = p(c).getInt("display", CaptionMix.SHOW_TRANSLATED).coerceIn(0, 2)
     fun setDisplay(c: Context, v: Int) = p(c).edit().putInt("display", v).apply()
@@ -52,6 +58,7 @@ object LiveTranslateSettings {
     fun speechLang(c: Context): String = p(c).getString("speech_lang", "auto") ?: "auto"
     fun setSpeechLang(c: Context, v: String) = p(c).edit().putString("speech_lang", v).apply()
 
+    /** شناسهٔ مدل: شناسهٔ مدل Vosk/Whisper، یا «sherpa:<id>» یا «http:openai» (نگاه کنید به [ExtAsr]). */
     fun modelId(c: Context): String = p(c).getString("model", "") ?: ""
     fun setModelId(c: Context, v: String) = p(c).edit().putString("model", v).apply()
 
@@ -79,6 +86,14 @@ object LiveTranslateSettings {
     fun fontMode(c: Context): Int = p(c).getInt("font_mode", FONT_APP).coerceIn(FONT_APP, FONT_PHONE)
     fun setFontMode(c: Context, v: Int) = p(c).edit().putInt("font_mode", v.coerceIn(FONT_APP, FONT_PHONE)).apply()
 
+    /** اندازهٔ زیرنویس به درصد (۸۰ تا ۱۵۰). */
+    fun captionScale(c: Context): Int = p(c).getInt("caption_scale", 100).coerceIn(60, 200)
+    fun setCaptionScale(c: Context, v: Int) = p(c).edit().putInt("caption_scale", v.coerceIn(60, 200)).apply()
+
+    /** پس‌زمینهٔ تیره پشت متن زیرنویس. */
+    fun captionBackground(c: Context): Boolean = p(c).getBoolean("caption_bg", false)
+    fun setCaptionBackground(c: Context, v: Boolean) = p(c).edit().putBoolean("caption_bg", v).apply()
+
     // ─────────── پردازش جلوتر از پخش ───────────
 
     /** پردازش پیشاپیش صدای فیلم (بافر پویا + بافر اولیه). پیش‌فرض: روشن. */
@@ -91,4 +106,49 @@ object LiveTranslateSettings {
     /** تندتر پخش کردن جملهٔ دوبلهٔ بلند (تا ۱٫۲۵×) تا در بازهٔ گفتار اصلی بیاید. */
     fun dubFit(c: Context): Boolean = p(c).getBoolean("dub_fit", true)
     fun setDubFit(c: Context, v: Boolean) = p(c).edit().putBoolean("dub_fit", v).apply()
+
+    /** ذخیرهٔ تدریجی پیش‌پردازش (ادامه از همان‌جا دفعهٔ بعد). */
+    fun partialCache(c: Context): Boolean = p(c).getBoolean("partial_cache", true)
+    fun setPartialCache(c: Context, v: Boolean) = p(c).edit().putBoolean("partial_cache", v).apply()
+
+    /** پیش‌پردازش دور فقط روی شبکهٔ نامحدود (برای لینک اینترنتی). */
+    fun aheadWifiOnly(c: Context): Boolean = p(c).getBoolean("ahead_wifi", false)
+    fun setAheadWifiOnly(c: Context, v: Boolean) = p(c).edit().putBoolean("ahead_wifi", v).apply()
+
+    /** با باتری کم، فاصلهٔ پیش‌پردازش کم شود. */
+    fun aheadBatteryPause(c: Context): Boolean = p(c).getBoolean("ahead_battery", true)
+    fun setAheadBatteryPause(c: Context, v: Boolean) = p(c).edit().putBoolean("ahead_battery", v).apply()
+
+    /** سقف حجم کش پیش‌پردازش به مگابایت. */
+    fun cacheMaxMb(c: Context): Int = p(c).getInt("cache_max_mb", 300).coerceIn(20, 5000)
+    fun setCacheMaxMb(c: Context, v: Int) = p(c).edit().putInt("cache_max_mb", v.coerceIn(20, 5000)).apply()
+
+    /** حذف متن‌های ساختگی Whisper در سکوت یا موسیقی. */
+    fun hallucinationFilter(c: Context): Boolean = p(c).getBoolean("halluc_filter", true)
+    fun setHallucinationFilter(c: Context, v: Boolean) = p(c).edit().putBoolean("halluc_filter", v).apply()
+
+    // ─────────── سرویس تشخیص گفتار سازگار با OpenAI ───────────
+
+    fun httpAsrUrl(c: Context): String = p(c).getString("http_asr_url", "") ?: ""
+    fun httpAsrModel(c: Context): String = p(c).getString("http_asr_model", "") ?: ""
+
+    /** کلید API رمزنگاری‌شده ذخیره می‌شود (اگر رمزنگاری روی این دستگاه در دسترس نباشد، معمولی). */
+    private fun secure(c: Context): SharedPreferences = try {
+        val app = c.applicationContext
+        val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            app, "live_asr_secure", key,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (_: Throwable) {
+        p(c)
+    }
+
+    fun httpAsrKey(c: Context): String = secure(c).getString("http_asr_key", "") ?: ""
+
+    fun setHttpAsr(c: Context, url: String, model: String, key: String) {
+        p(c).edit().putString("http_asr_url", url).putString("http_asr_model", model).apply()
+        secure(c).edit().putString("http_asr_key", key).apply()
+    }
 }

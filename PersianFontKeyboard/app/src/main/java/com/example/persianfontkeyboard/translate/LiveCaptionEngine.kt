@@ -26,12 +26,15 @@ import kotlin.math.max
  *   الف) «هم‌زمان با پخش»: صدای پخش‌شده ([LiveAudioTap])
  *   ب) «جلوتر از پخش»: صدای دیکودشده از خود فایل ([LookAheadAudioFeeder])
  *
- *   ورودی → تشخیص گفتار ([VoskLiveRecognizer] / [WhisperLiveRecognizer]) → خط‌های زمان‌دار
+ *   ورودی → تشخیص گفتار (Vosk / Whisper / sherpa-onnx / سرویس سازگار با OpenAI) → خط‌های زمان‌دار
  *   → «موتور ترجمه» ([TranslateEngine]) → [track]
  *
  * زمان هر خط بر پایهٔ ساعت خودِ فیلم است (نه ساعت دیوار)، پس با مکث، پرش و تغییر سرعت پخش درست می‌ماند.
  * در روش «هم‌زمان» اگر پردازش از پخش عقب بماند، قدیمی‌ترین صدا کنار گذاشته می‌شود. در روش
  * «جلوتر» هیچ صدایی کنار گذاشته نمی‌شود (فشار معکوس در [LookAheadAudioFeeder]).
+ *
+ * ترجمهٔ هر خط با «زمینهٔ دو جملهٔ قبلی» ([TranslateContext]) انجام می‌شود و اگر خطا بدهد با تأخیر
+ * فزاینده دوباره امتحان می‌شود ([TranslateRetry]).
  */
 class LiveCaptionEngine(
     private val app: Context,
@@ -41,14 +44,19 @@ class LiveCaptionEngine(
 ) : LiveAudioTap.Listener, LiveRecognizer.Listener, LookAheadAudioFeeder.Sink {
 
     class Config(
-        val model: SpeechModels.Model,
+        /** مدل Vosk/Whisper؛ وقتی [ext] داریم می‌تواند null باشد. */
+        val model: SpeechModels.Model?,
         /** زبان گفتار: کد زبان یا [TranslateLangs.AUTO]. برای Vosk از مدل گرفته می‌شود. */
         val speechLang: String,
         val target: String,
         val maxChars: Int = 42,
         /** false = بدون ترجمه (حالت «هر زبانی»): همان متن اصلی نشان داده می‌شود. */
-        val translate: Boolean = true
-    )
+        val translate: Boolean = true,
+        /** مدل sherpa-onnx یا سرویس سازگار با OpenAI به‌جای مدل Vosk/Whisper. */
+        val ext: ExtAsr? = null
+    ) {
+        val modelId: String get() = ext?.id ?: model?.id ?: ""
+    }
 
     private sealed class Item {
         class Pcm(val epoch: Int, val startSample: Long, val pcm: ShortArray) : Item()
@@ -108,6 +116,11 @@ class LiveCaptionEngine(
     private var worker: Thread? = null
     private var recognizer: LiveRecognizer? = null
 
+    /** دو جملهٔ اخیر برای زمینهٔ ترجمه؛ با پرش یا شروع مجدد پاک می‌شود چون زمینه از جای دیگر است. */
+    private val recent = ArrayList<String>()
+
+    private fun clearRecent() = synchronized(recent) { recent.clear() }
+
     // اندازه‌گیری تأخیر: زمان دیواریِ رسیدن صدای هر ثانیهٔ فیلم به تشخیص‌گر
     private val marks = ArrayList<DoubleArray>()
     private var lastMarkSec = -1
@@ -129,8 +142,13 @@ class LiveCaptionEngine(
      */
     fun start(tap: LiveAudioTap?, config: Config, ahead: Boolean = false): String? {
         if (running) stop()
-        if (!SpeechModels.isInstalled(app, config.model)) {
-            return AppLang.t("مدل «${config.model.title}» نصب نیست.", "The model “${config.model.title}” isn't installed.")
+        val ext = config.ext
+        val model = config.model
+        if (ext == null) {
+            if (model == null) return AppLang.t("مدلی انتخاب نشده است.", "No model is selected.")
+            if (!SpeechModels.isInstalled(app, model)) {
+                return AppLang.t("مدل «${model.title}» نصب نیست.", "The model “${model.title}” isn't installed.")
+            }
         }
         configured = config
         lastError = null
@@ -139,16 +157,19 @@ class LiveCaptionEngine(
         queuedSamples.set(0)
         epochBase.clear()
         fedWall.clear()
+        clearRecent()
         synchronized(marks) { marks.clear() }
         lastMarkSec = -1
         curEpoch = Int.MIN_VALUE
         failedTranslations = 0
         aheadMode = ahead
-        // زبان اصلی: برای Vosk از خود مدل (فیلد lang؛ مدل‌های قدیمی با حدس قبلی)، برای Whisper از انتخاب کاربر
+        val chosen = config.speechLang.takeIf { it != "auto" && it.isNotBlank() }
+        // زبان اصلی: برای Vosk از خود مدل، برای sherpa از زبان مدل، وگرنه از انتخاب کاربر
         sourceLang = when {
-            config.model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(config.model).ifBlank { "en" }
-            config.speechLang != "auto" && config.speechLang.isNotBlank() -> config.speechLang
-            else -> TranslateLangs.AUTO
+            ext is ExtAsr.Sherpa -> ext.entry.lang.ifBlank { chosen ?: TranslateLangs.AUTO }
+            ext != null -> chosen ?: TranslateLangs.AUTO
+            model != null && model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(model).ifBlank { "en" }
+            else -> chosen ?: TranslateLangs.AUTO
         }
         running = true
         setStatus(AppLang.t("در حال بارگذاری مدل گفتار…", "Loading the speech model…"))
@@ -184,6 +205,7 @@ class LiveCaptionEngine(
         track.clear()
         partial = ""
         processedUntilSec = 0.0
+        clearRecent()
     }
 
     /** خطِ از پیش پردازش‌شده (از ذخیرهٔ قبلی همین فیلم) را بدون هیچ پردازشی می‌افزاید. */
@@ -205,12 +227,14 @@ class LiveCaptionEngine(
     override fun aheadReset() {
         queue.clear()
         queuedSamples.set(0)
+        clearRecent()
     }
 
     override fun aheadFlush(epoch: Int, baseSec: Double) {
         if (!running) return
         epochBase[epoch] = baseSec
         processedUntilSec = baseSec
+        clearRecent()
         queue.offer(Item.Flush(epoch))
     }
 
@@ -230,8 +254,9 @@ class LiveCaptionEngine(
 
     override fun onFlush(epoch: Int) {
         if (!running) return
+        clearRecent()
         queue.offer(Item.Flush(epoch))
-        // موقعیت پخش را فقط نخ اصلی می‌تواند بخواند؛ پس از پرش، همان نقطهٔ تازه است
+        // موقعیت پخش را فقط نخ اصلی می‌تواند بخواهد؛ پس از پرش، همان نقطهٔ تازه است
         main.post { epochBase[epoch] = positionMs() / 1000.0 }
     }
 
@@ -313,15 +338,22 @@ class LiveCaptionEngine(
     }
 
     private fun createRecognizer(config: Config): LiveRecognizer {
-        val path = SpeechModels.target(app, config.model).absolutePath
-        return if (config.model.engine == SpeechModels.Engine.VOSK) {
-            VoskLiveRecognizer(path, persian = SpeechModels.langOf(config.model) == "fa", maxChars = config.maxChars)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        when (val ext = config.ext) {
+            is ExtAsr.Sherpa -> return SherpaModels.createRecognizer(app, ext.entry, config.speechLang, threads, config.maxChars)
+            is ExtAsr.Http -> {
+                val lang = config.speechLang.ifBlank { "auto" }
+                return HttpAsrRecognizer(ext.url, ext.key, ext.model, lang, lang == "fa", config.maxChars)
+            }
+            null -> {}
+        }
+        val model = config.model ?: throw IllegalStateException("no model")
+        val path = SpeechModels.target(app, model).absolutePath
+        return if (model.engine == SpeechModels.Engine.VOSK) {
+            VoskLiveRecognizer(path, persian = SpeechModels.langOf(model) == "fa", maxChars = config.maxChars)
         } else {
             val lang = config.speechLang.ifBlank { "auto" }
-            WhisperLiveRecognizer(
-                path, lang, Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
-                persian = lang == "fa", maxChars = config.maxChars
-            )
+            WhisperLiveRecognizer(path, lang, threads, persian = lang == "fa", maxChars = config.maxChars)
         }
     }
 
@@ -379,14 +411,27 @@ class LiveCaptionEngine(
 
     override fun onFinal(lines: List<SubtitleLine>) {
         partial = ""
+        val cfg = configured
+        // مدل‌های شبیه Whisper (و سرویس/sherpa) در سکوت متن ساختگی تولید می‌کنند
+        val dropHallucinations = cfg != null &&
+            (cfg.ext != null || cfg.model?.engine == SpeechModels.Engine.WHISPER) &&
+            LiveTranslateSettings.hallucinationFilter(app)
         for (l in lines) {
             val text = SubtitleSegmenter.clean(l.text, false)
             if (text.isBlank()) continue
+            if (dropHallucinations && AsrHallucinationFilter.isLikelyHallucination(text, l.endSeconds - l.startSeconds)) continue
             val start = segBaseSec + l.startSeconds
             val end = segBaseSec + l.endSeconds
             val cue = track.add(start, end, text)
             fedWallOf(end)?.let { fedWall[cue.id] = it }
-            translate(cue)
+            // جمله‌های قبلی را پیش از افزودن جملهٔ جاری برمی‌داریم
+            val prev = synchronized(recent) {
+                val copy = ArrayList(recent)
+                recent.add(text)
+                while (recent.size > TranslateContext.MAX_PREVIOUS) recent.removeAt(0)
+                copy
+            }
+            translate(cue, prev)
         }
     }
 
@@ -395,7 +440,7 @@ class LiveCaptionEngine(
         latency.record((System.currentTimeMillis() - fed) / 1000.0)
     }
 
-    private fun translate(cue: LiveCue) {
+    private fun translate(cue: LiveCue, previous: List<String>) {
         val config = configured ?: return
         val from = sourceLang
         val to = config.target
@@ -407,27 +452,44 @@ class LiveCaptionEngine(
         pending.incrementAndGet()
         scope.launch(Dispatchers.IO) {
             try {
-                sem.withPermit {
-                    if (!running) return@withPermit
-                    try {
-                        val r = TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false)
-                        cue.translated = r.text
-                        // اگر ترجمه دیر رسید، دست‌کم به اندازهٔ زمان خواندن روی صفحه بماند
-                        cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(r.text))
-                        failedTranslations = 0
-                        noteLatency(cue)
-                        val cb = onTranslated
-                        if (cb != null) main.post { cb(cue) }
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        failedTranslations++
-                        fedWall.remove(cue.id)
-                        lastError = (t as? TranslateEngine.Failure)?.details?.firstOrNull() ?: t.message ?: t.javaClass.simpleName
-                        cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(cue.original))
-                        if (failedTranslations in 1..3 || failedTranslations % 10 == 0) {
-                            setStatus(AppLang.t("⚠ ترجمه ناموفق بود: ", "⚠ Translation failed: ") + lastError)
+                if (!running) return@launch
+                try {
+                    val wrapped = TranslateContext.wrap(previous, cue.original)
+                    val r = TranslateRetry.run(
+                        isActive = { running },
+                        onRetry = { n, t ->
+                            lastError = t.message ?: t.javaClass.simpleName
+                            setStatus(AppLang.t("⚠ ترجمه ناموفق بود؛ تلاش مجدد ($n)…", "⚠ Translation failed; retrying ($n)…"))
                         }
+                    ) {
+                        sem.withPermit {
+                            TranslateEngine.translate(app, wrapped.text, from, to, useHistory = true, record = false)
+                        }
+                    }
+                    var text = r.text
+                    if (wrapped.previousCount > 0) {
+                        // اگر موتور جداکننده را حفظ نکرد، همان جمله را تنها ترجمه می‌کنیم
+                        text = TranslateContext.unwrap(text, wrapped.previousCount)
+                            ?: sem.withPermit {
+                                TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false).text
+                            }
+                    }
+                    cue.translated = text
+                    // اگر ترجمه دیر رسید، دست‌کم به اندازهٔ زمان خواندن روی صفحه بماند
+                    cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(text))
+                    failedTranslations = 0
+                    noteLatency(cue)
+                    val cb = onTranslated
+                    if (cb != null) main.post { cb(cue) }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    failedTranslations++
+                    fedWall.remove(cue.id)
+                    lastError = (t as? TranslateEngine.Failure)?.details?.firstOrNull() ?: t.message ?: t.javaClass.simpleName
+                    cue.showUntil = max(cue.end + 0.3, playheadSec + CaptionMix.readSeconds(cue.original))
+                    if (failedTranslations in 1..3 || failedTranslations % 10 == 0) {
+                        setStatus(AppLang.t("⚠ ترجمه ناموفق بود: ", "⚠ Translation failed: ") + lastError)
                     }
                 }
             } finally {
