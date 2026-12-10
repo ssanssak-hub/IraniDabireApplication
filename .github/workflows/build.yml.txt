@@ -510,6 +510,28 @@ jobs:
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
           echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
 
+      # ═══════════════════════════════════════════════════════
+      # بررسی سریع کامپایل کاتلین (پیش از بیلد کامل)
+      #    • خطاهای کدنویسی (مثل «Too many characters in a character literal») را با نام جداگانه و واضح نشان می‌دهد
+      #    • بیلد کامل ادامه می‌دهد و تسک‌های انجام‌شده را دوباره اجرا نمی‌کند (خروجی‌ها در همین job می‌مانند)
+      #    • خروجی در build.log هم ذخیره می‌شود تا مرحلهٔ آپلود لاگِ خطا آن را بگیرد
+      # ═══════════════════════════════════════════════════════
+      - name: Quick Kotlin compile check
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
+          else
+            gradle :app:compileReleaseKotlin --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
+          fi
+          exit ${PIPESTATUS[0]}
+
       - name: Build release APK & AAB
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
