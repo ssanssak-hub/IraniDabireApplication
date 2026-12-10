@@ -2,7 +2,7 @@
 //
 // برای کم‌ماندن حجم APK:
 //  • فقط arm64-v8a و فقط دو فایل لازم (libonnxruntime.so و libsherpa-onnx-jni.so) از بستهٔ رسمی برداشته می‌شود
-//    (بقیهٔ ABIها و کتابخانه‌های c-api/cxx-api حذف می‌شوند). در APK هم فشرده ذخیره می‌شوند
+//    (بقیه ABIها و کتابخانه‌های c-api/cxx-api حذف می‌شوند). در APK هم فشرده ذخیره می‌شوند
 //    (packaging.jniLibs.useLegacyPackaging = true در build.gradle)؛ حدود ۲۸ مگابایت خام ≈ ۱۰ مگابایت داخل APK.
 //  • از کدهای Kotlin رسمی فقط ۸ فایل لازم گرفته می‌شود.
 //  • همه‌چیز هنگام بیلد از GitHub (k2-fsa/sherpa-onnx) دانلود و در app/build/sherpa کش می‌شود؛
@@ -19,7 +19,7 @@ def sherpaEnabled = (project.findProperty('withSherpa') ?: 'true').toString().tr
 def sherpaAarPresent = (file('libs').listFiles() ?: [] as File[]).any { it.name.startsWith('sherpa-onnx') && it.name.endsWith('.aar') }
 
 if (sherpaEnabled && !sherpaAarPresent) {
-    def sherpaRoot = new File(buildDir, 'sherpa')
+    def sherpaRoot = new File(layout.buildDirectory.get().asFile, 'sherpa')
     def sherpaJni = new File(sherpaRoot, 'jniLibs')
     def sherpaSrc = new File(sherpaRoot, 'kotlin')
     def sherpaTar = new File(sherpaRoot, "sherpa-onnx-v${sherpaVersion}-android.tar.bz2")
