@@ -79,7 +79,7 @@ object ExtAsrBrowser {
                         act, title + " (" + list.size + ")",
                         AppLang.t("فیلتر: fa، sense، whisper، parakeet… (خالی = همه)", "Filter: fa, sense, whisper, parakeet… (empty = all)")
                     ) { f ->
-                        val q = f.lowercase()
+                        val q = f.lowercase().ifEmpty { preFilter }
                         val shown = list.filter { q.isEmpty() || it.title.lowercase().contains(q) || it.lang == q }.take(200)
                         pick(act, title, shown, onChanged)
                     }
@@ -120,8 +120,8 @@ object ExtAsrBrowser {
         val warn = if (SherpaModels.runtimeAvailable()) "" else
             "\n\n" + AppLang.t("⚠ موتور sherpa در این نسخه نیست؛ مدل نصب می‌شود ولی اجرا نمی‌شود.", "⚠ This build has no sherpa engine; the model installs but can't run.")
         val note = "\n\n" + AppLang.t(
-            "نوع مدل از نام فایل‌هایش تشخیص داده می‌شود؛ مدل‌های جریانی (streaming) پشتیبانی نمی‌شوند. مجوز مدل را خودتان بررسی کنید.",
-            "The model type is detected from its file names; streaming models aren't supported. Check the model's license yourself."
+            "نوع مدل از نام فایل‌هایش تشخیص داده می‌شود (حدس است)؛ مدل‌هایی که در نامشان streaming دارند با تشخیص‌گر جریانی اجرا می‌شوند. مجوز مدل را خودتان بررسی کنید.",
+            "The model type is guessed from its file names; models with “streaming” in their name run with the streaming recognizer. Check the model's license yourself."
         )
         AlertDialog.Builder(act).setTitle(label(e))
             .setMessage(
@@ -192,8 +192,8 @@ object ExtAsrBrowser {
         val key = field("API key", LiveTranslateSettings.httpAsrKey(act), secret = true)
         val note = TextView(act).apply {
             text = AppLang.t(
-                "⚠ صدای فیلم به این سرویس فرستاده می‌شود و ممکن است هزینه داشته باشد. فقط مسیر /audio/transcriptions شبیه OpenAI پشتیبانی می‌شود (Amazon Transcribe و WebSocket نه). کلید رمزنگاری‌شده ذخیره می‌شود. برای غیرفعال‌کردن، آدرس را خالی کنید.",
-                "⚠ The movie's audio is sent to this service and may cost money. Only OpenAI-style /audio/transcriptions is supported (not Amazon Transcribe or WebSocket). The key is stored encrypted. Clear the URL to disable."
+                "⚠ صدای فیلم به این سرویس فرستاده می‌شود و ممکن است هزینه داشته باشد. فقط مسیر /audio/transcriptions شبیه OpenAI پشتیبانی می‌شود: GPT-4o Transcribe، Groq، سرور خودمانی Whisper و WhisperLiveKit (آدرس مثل http://host:8000/v1). Amazon Transcribe و WebSocket مستقیم پشتیبانی نمی‌شود. کلید رمزنگاری‌شده ذخیره می‌شود. برای غیرفعال‌کردن، آدرس را خالی کنید.",
+                "⚠ The movie's audio is sent to this service and may cost money. Only OpenAI-style /audio/transcriptions is supported: GPT-4o Transcribe, Groq, your own Whisper server and WhisperLiveKit (URL like http://host:8000/v1). Amazon Transcribe and direct WebSocket aren't supported. The key is stored encrypted. Clear the URL to disable."
             )
             textSize = 12f
         }
