@@ -13,15 +13,21 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** یک مدل گفتاری اضافه که کاربر نصب/تنظیم کرده: مدل sherpa-onnx روی گوشی، یا سرویس/سرور سازگار با OpenAI. */
+/** یک مدل گفتاری اضافه که کاربر نصب/تنظیم کرده: مدل sherpa-onnx روی گوشی، یا سرویس/سرور (REST شبیه OpenAI یا WebSocket مثل WhisperLiveKit). */
 sealed class ExtAsr(val id: String, val title: String) {
     class Sherpa(val entry: SherpaModels.Entry) : ExtAsr("sherpa:" + entry.id, "⚡ " + entry.title)
 
     class Http(val url: String, val key: String, val model: String) :
-        ExtAsr(HTTP_ID, "☁ " + model + " (" + url.substringAfter("://").substringBefore('/') + ")")
+        ExtAsr(
+            HTTP_ID,
+            "☁ " + (if (isWebSocket(url)) "WhisperLiveKit" else model) + " (" + url.substringAfter("://").substringBefore('/') + ")"
+        )
 
     companion object {
         const val HTTP_ID = "http:openai"
+
+        /** آدرس ws:// یا wss:// یعنی سرور WhisperLiveKit (WebSocket)؛ بقیه REST شبیه OpenAI. */
+        fun isWebSocket(url: String): Boolean = url.trim().lowercase().let { it.startsWith("ws://") || it.startsWith("wss://") }
     }
 }
 
@@ -32,7 +38,10 @@ object ExtAsrRegistry {
         if (SherpaModels.runtimeAvailable()) SherpaModels.installed(ctx).forEach { out.add(ExtAsr.Sherpa(it)) }
         val url = LiveTranslateSettings.httpAsrUrl(ctx)
         val model = LiveTranslateSettings.httpAsrModel(ctx)
-        if (url.isNotBlank() && model.isNotBlank()) out.add(ExtAsr.Http(url, LiveTranslateSettings.httpAsrKey(ctx), model))
+        // برای WebSocket نام مدل لازم نیست (سرور خودش مدل را می‌داند)
+        if (url.isNotBlank() && (ExtAsr.isWebSocket(url) || model.isNotBlank())) {
+            out.add(ExtAsr.Http(url, LiveTranslateSettings.httpAsrKey(ctx), model))
+        }
         return out
     }
 
@@ -41,10 +50,37 @@ object ExtAsrRegistry {
 }
 
 /**
- * تشخیص گفتار با سرویسی که مسیر /audio/transcriptions شبیه OpenAI دارد (GPT-4o Transcribe، Groq، سرور محلی Whisper …).
+ * تشخیص گفتار با یک سرویس/سرور: اگر آدرس با ws:// یا wss:// شروع شود از [WlkAsrRecognizer] (WhisperLiveKit)،
+ * وگرنه از [RestAsrRecognizer] (مسیر /audio/transcriptions شبیه OpenAI) استفاده می‌شود.
  * توجه: صدای فیلم از گوشی به آن سرویس فرستاده می‌شود و ممکن است هزینه داشته باشد.
  */
 class HttpAsrRecognizer(
+    url: String,
+    key: String,
+    model: String,
+    language: String,
+    persian: Boolean,
+    maxChars: Int
+) : LiveRecognizer {
+
+    private val impl: LiveRecognizer =
+        if (ExtAsr.isWebSocket(url)) WlkAsrRecognizer(url, key, language, persian, maxChars)
+        else RestAsrRecognizer(url, key, model, language, persian, maxChars)
+
+    override var listener: LiveRecognizer.Listener?
+        get() = impl.listener
+        set(v) {
+            impl.listener = v
+        }
+
+    override fun feed(pcm: ShortArray) = impl.feed(pcm)
+    override fun restart() = impl.restart()
+    override fun abort() = impl.abort()
+    override fun close() = impl.close()
+}
+
+/** تشخیص گفتار با سرویسی که مسیر /audio/transcriptions شبیه OpenAI دارد (GPT-4o Transcribe، Groq، سرور محلی Whisper، بخش REST در WhisperLiveKit …). */
+class RestAsrRecognizer(
     url: String,
     private val key: String,
     private val model: String,
