@@ -19,6 +19,8 @@ import kotlin.math.sqrt
  * و مش‌های داخل قلم هم همزمان با [Mini3D.userRot] می‌چرخند؛ در نتیجه کل ضربه مثل یک جسم صلب می‌چرخد.
  * استثنا: لوله‌ها و فنرهای متحرک اکنون مش واقعی‌اند ([FreeDesignAnimMesh]) و خودشان کامل (جا و جهت) می‌چرخند؛
  * مسیرشان پیش از رسم چرخانده نمی‌شود تا دوبار نچرخند.
+ * قلم‌های سه‌بعدیِ ترند ([FreeDesignPensTrendDock]، چه ثابت چه متحرک) هم از همین دسته‌اند: لولهٔ آن‌ها
+ * ([FreeDesignTube3D]) مسیر را خودش با [Mini3D.userRot] می‌چرخاند، پس مسیرشان پیش از رسم چرخانده نمی‌شود.
  */
 object FreeDesign3DRotate {
 
@@ -63,6 +65,7 @@ object FreeDesign3DRotate {
     /** قلم سه‌بعدی (متحرک یا ثابت) که چرخش‌پذیر است. */
     fun is3D(pen: DesignPen): Boolean =
         pen.id.startsWith("anim_3d_") || pen.id.startsWith("3d_") || pen.id.contains("_3d_") ||
+            FreeDesignPensTrendDock.isStatic3D(pen.id) ||
             FreeDesignPens3D.isPen3D(pen.kind)
 
     /**
@@ -74,8 +77,12 @@ object FreeDesign3DRotate {
     /** چرخش ورق (نه مش): فقط برای ضربه‌ای که سه‌بعدی‌سازی دارد و قلمش مش سه‌بعدیِ خودش را ندارد. */
     fun usesSheet(s: DesignStroke): Boolean = s.relief != null && !is3D(FreeDesignPens.byId(s.penId))
 
-    /** قلم سه‌بعدیِ متحرک (شناسه‌ها همه با anim_3d_ شروع می‌شوند: قدیمی، More، Pro، Elite، Ultra، Nature). */
-    fun isAnimated3D(pen: DesignPen): Boolean = pen.id.startsWith("anim_3d_")
+    /**
+     * قلم سه‌بعدیِ متحرک (شناسه‌ها همه با anim_3d_ شروع می‌شوند: قدیمی، More، Pro، Elite، Ultra، Nature).
+     * قلم‌های سه‌بعدیِ متحرکِ ترند (anim_3d_tr3_*) استثنا هستند چون لولهٔ خودشان مسیر را می‌چرخاند.
+     */
+    fun isAnimated3D(pen: DesignPen): Boolean =
+        pen.id.startsWith("anim_3d_") && !FreeDesignPensTrendDock.isAnimated3D(pen.id)
 
     /** مرکز جعبهٔ دور نقطه‌ها؛ همان مرکزی که قلم‌های ثابت ([Mini3D.rotCenter]) دورش می‌چرخند. */
     fun centerOf(pts: List<StrokePoint>): FloatArray {

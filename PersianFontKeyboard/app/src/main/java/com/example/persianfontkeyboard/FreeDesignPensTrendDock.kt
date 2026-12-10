@@ -10,25 +10,56 @@ import kotlin.math.sin
  * «قلم سه‌بعدی ثابت / متحرک» را از روی [FreeDesignPens3DStatic.has] یا پیشوند شناسه تشخیص می‌دهند
  * (تب‌های قلم، پیش‌نمایش نوار قلم و چرخش لمسی).
  *
- *  - ثابت: شناسه‌های tr3_*       → [isStatic3D]
- *  - متحرک: شناسه‌های anim_3d_tr3_* → [isAnimated3D]  (پیشوند anim_3d_ همان قرارداد قلم‌های سه‌بعدی متحرک است)
+ *  - ثابت: شناسه‌های tr3_*          → [isStatic3D]
+ *  - متحرک: شناسه‌های anim_3d_tr3_* → [isAnimated3D]
  *
- * رسم واقعی همیشه از [FreeDesignPensNature2D] (نوع حامل) می‌گذرد؛ این شیء فقط برای جاهایی است که
+ * پیشوند anim_3d_ همان قرارداد قلم‌های سه‌بعدیِ متحرک است و تب «سه‌بعدی متحرک» با آن تشخیص می‌دهد.
+ * فایل‌های [FreeDesignPensTrend] و [FreeDesignPensTrend2] شناسهٔ داخلیِ این قلم‌ها را anim_tr3_* نگه می‌دارند؛
+ * این شیء شناسه را در کاتالوگ به anim_3d_tr3_* تبدیل می‌کند ([catalog]) و هنگام رسم دوباره به شناسهٔ داخلی
+ * برمی‌گرداند ([internalId])، پس نیازی به دست زدن به آن دو فایل بزرگ نیست.
+ *
+ * رسم واقعی همیشه از [FreeDesignPensNature2D] (نوع حامل) می‌گذرد؛ این شیء برای جاهایی است که
  * مستقیم از قلم‌های سه‌بعدی ثابت یا پیش‌نمایش سه‌بعدی می‌پرسند.
  */
 object FreeDesignPensTrendDock {
 
-    private fun known(id: String): Boolean = FreeDesignPensTrend.has(id) || FreeDesignPensTrend2.has(id)
+    private const val ANIM3_INTERNAL = "anim_tr3_"
+    private const val ANIM3_PUBLIC = "anim_3d_tr3_"
+
+    /** شناسهٔ کاتالوگ (anim_3d_tr3_*) را به شناسهٔ داخلی فایل‌های ترند (anim_tr3_*) برمی‌گرداند؛ بقیه دست‌نخورده می‌مانند. */
+    fun internalId(id: String): String =
+        if (id.startsWith(ANIM3_PUBLIC)) ANIM3_INTERNAL + id.substring(ANIM3_PUBLIC.length) else id
+
+    private fun publicId(id: String): String =
+        if (id.startsWith(ANIM3_INTERNAL)) ANIM3_PUBLIC + id.substring(ANIM3_INTERNAL.length) else id
+
+    /** همهٔ ۸۰ قلم ترند برای کاتالوگ؛ شناسهٔ سه‌بعدی‌های متحرک به anim_3d_tr3_* تغییر کرده است. */
+    val catalog: List<DesignPen> by lazy {
+        (FreeDesignPensTrend.pens + FreeDesignPensTrend2.pens).map {
+            val pid = publicId(it.id)
+            if (pid == it.id) it else it.copy(id = pid)
+        }
+    }
+
+    private fun known(id: String): Boolean {
+        val i = internalId(id)
+        return FreeDesignPensTrend.has(i) || FreeDesignPensTrend2.has(i)
+    }
+
+    /** آیا این شناسه از قلم‌های ترند است (دوبعدی یا سه‌بعدی، ثابت یا متحرک)؟ */
+    fun owns(id: String): Boolean = known(id)
 
     fun isStatic3D(id: String): Boolean = id.startsWith("tr3_") && known(id)
 
-    fun isAnimated3D(id: String): Boolean = id.startsWith("anim_3d_tr3_") && known(id)
+    fun isAnimated3D(id: String): Boolean = id.startsWith(ANIM3_PUBLIC) && known(id)
 
     fun draw(canvas: Canvas, pts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, alpha: Int) {
-        if (FreeDesignPensTrend.has(pen.id)) {
-            FreeDesignPensTrend.draw(canvas, pts, pen, color, size, alpha)
-        } else if (FreeDesignPensTrend2.has(pen.id)) {
-            FreeDesignPensTrend2.draw(canvas, pts, pen, color, size, alpha)
+        val iid = internalId(pen.id)
+        val p = if (iid == pen.id) pen else pen.copy(id = iid)
+        if (FreeDesignPensTrend.has(iid)) {
+            FreeDesignPensTrend.draw(canvas, pts, p, color, size, alpha)
+        } else if (FreeDesignPensTrend2.has(iid)) {
+            FreeDesignPensTrend2.draw(canvas, pts, p, color, size, alpha)
         }
     }
 
