@@ -219,7 +219,7 @@ object LiveTranslator {
         token
     }
 
-    private fun hasPersianLetters(s: String): Boolean = s.any { it in '\u0600'..'\u06FF' }
+    private fun hasPersian(s: String): Boolean = s.any { it in '\u0600'..'\u06FF' }
 
     /** واژهٔ فارسی/لاتینیِ ساده (بدون نشانهٔ باستانی، عبری یا PUA) که موتور ترجمه بتواند بفهمد. */
     private fun isPlainWord(s: String): Boolean {
@@ -246,21 +246,24 @@ object LiveTranslator {
         var fa: String = ""
         var en: String = ""
         var tier: Tier? = null
-        var approx: Boolean = false
+        /** ستارهٔ «ترجمهٔ تقریبی» کنار معنی فارسی / انگلیسی */
+        var faMark: Boolean = false
+        var enMark: Boolean = false
         /** واژه در دیکشنری هست (حتی اگر معنی‌اش خالی باشد) یا از یک منبع معنی گرفته */
         var hit: Boolean = false
     }
 
     private fun resolved(s: Slot): Boolean = s.fa.isNotEmpty() || s.en.isNotEmpty()
 
-    private fun fill(s: Slot, fa: String, en: String, tier: Tier, approx: Boolean) {
+    private fun fill(s: Slot, fa: String, en: String, tier: Tier, markFa: Boolean, markEn: Boolean) {
         val f = firstMeaning(fa)
         val e = firstMeaning(en)
         if (f.isEmpty() && e.isEmpty()) return
         s.fa = f
         s.en = e
         s.tier = tier
-        s.approx = approx
+        s.faMark = markFa && f.isNotEmpty()
+        s.enMark = markEn && e.isNotEmpty()
         s.hit = true
     }
 
@@ -283,13 +286,13 @@ object LiveTranslator {
         val sink = synchronized(sinks) { sinks[ctx] }
         if (sink != null) smartJob?.cancel()   // تایپ تازه، کار نیمه‌تمام قبلی را بی‌اعتبار می‌کند
         val app = ctx.applicationContext
-        val r = run(app, text, source, fallbackScript, null)
+        val r = runPipeline(app, text, source, fallbackScript, null)
         if (sink != null && r.error == null && r.unresolved > 0) {
             val opts = smartOptions(app)
             if (opts.any) {
                 smartJob = scope.launch {
                     delay(SMART_DEBOUNCE_MS)
-                    val full = run(app, text, source, fallbackScript, opts)
+                    val full = runPipeline(app, text, source, fallbackScript, opts)
                     withContext(Dispatchers.Main) { sink.onSmartResult(full) }
                 }
             }
@@ -304,9 +307,9 @@ object LiveTranslator {
         source: String?,
         fallbackScript: AncientScript,
         options: SmartOptions = smartOptions(ctx)
-    ): Result = run(ctx.applicationContext, text, source, fallbackScript, options)
+    ): Result = runPipeline(ctx.applicationContext, text, source, fallbackScript, options)
 
-    private suspend fun run(
+    private suspend fun runPipeline(
         app: Context,
         text: String,
         source: String?,
@@ -353,8 +356,8 @@ object LiveTranslator {
             for (s in slots) {
                 if (s.separator || resolved(s)) continue
                 val q = plainSource(s) ?: continue
-                val pair = viaEngine(app, listOf(TEngineIds.DICT), q, Long.MAX_VALUE) ?: continue
-                fill(s, pair.first, pair.second, Tier.OFFLINE, false)
+                val t = viaEngine(app, listOf(TEngineIds.DICT), q, Long.MAX_VALUE) ?: continue
+                fill(s, t.fa, t.en, Tier.OFFLINE, false, false)
             }
 
             var aiError: String? = null
@@ -391,23 +394,21 @@ object LiveTranslator {
                 continue
             }
             total++
-            val ok = resolved(s)
-            if (ok) {
+            if (resolved(s)) {
                 found++
                 s.tier?.let { tiers[it] = (tiers[it] ?: 0) + 1 }
-                if (s.approx) approx++
+                if (s.faMark || s.enMark) approx++
             }
-            val mark = if (s.approx) "*" else ""
             fa.append(
                 when {
-                    s.fa.isNotEmpty() -> s.fa + mark
+                    s.fa.isNotEmpty() -> s.fa + (if (s.faMark) "*" else "")
                     s.hit -> "—"
                     else -> "‹" + translit(s.core, script, true) + "›"
                 }
             ).append(s.tail)
             en.append(
                 when {
-                    s.en.isNotEmpty() -> s.en + mark
+                    s.en.isNotEmpty() -> s.en + (if (s.enMark) "*" else "")
                     s.hit -> "—"
                     else -> "‹" + translit(s.core, script, false) + "›"
                 }
@@ -420,8 +421,6 @@ object LiveTranslator {
     }
 
     // ───────────────────────── مرحلهٔ ② تا ④ ─────────────────────────
-
-    private fun hasPersian(s: String) = hasPersianLetters(s)
 
     /** برمی‌گرداند پیام خطای هوش مصنوعی (اگر شکست خورد)، وگرنه null. */
     private suspend fun enhance(app: Context, slots: List<Slot>, script: AncientScript, o: SmartOptions): String? {
@@ -452,7 +451,7 @@ object LiveTranslator {
                         // اگر فارسیِ واژه خالی بوده، دیکشنری انگلیسی را جای آن گذاشته؛ در کادر فارسی نشانش نمی‌دهیم
                         val fa = if (hasPersian(g.fa)) g.fa else ""
                         val tier = if (g.origin == SmartTranslateEngine.Origin.ONLINE) Tier.ONLINE_DICT else Tier.OFFLINE
-                        fill(s, fa, g.en, tier, false)
+                        fill(s, fa, g.en, tier, false, false)
                     }
                 }
             }
@@ -467,8 +466,9 @@ object LiveTranslator {
                     if (calls >= 12 || System.currentTimeMillis() > deadline) break
                     val q = plainSource(s) ?: continue
                     calls++
-                    val pair = viaEngine(app, ids, q, deadline) ?: continue
-                    fill(s, pair.first, pair.second, Tier.ENGINE, true)
+                    val t = viaEngine(app, ids, q, deadline) ?: continue
+                    // فقط سمتی که ماشین ترجمه کرده ستاره می‌گیرد؛ سمتِ خودِ واژهٔ کاربر همان است که نوشته
+                    fill(s, t.fa, t.en, Tier.ENGINE, t.faTranslated, t.enTranslated)
                 }
             }
         }
@@ -496,9 +496,9 @@ object LiveTranslator {
                             val g = out.words[i]
                             if (g.origin == SmartTranslateEngine.Origin.NONE) return@forEachIndexed
                             val fa = if (hasPersian(g.fa)) g.fa else ""
-                            // نتیجهٔ حافظهٔ یادگیرنده (ذخیره‌شده از دفعات قبل) دیگر تقریبی حساب نمی‌شود اگر اصلاح کاربر باشد
-                            val fromMemory = g.origin == SmartTranslateEngine.Origin.MEMORY
-                            fill(s, fa, g.en, if (fromMemory) Tier.OFFLINE else Tier.AI, !fromMemory)
+                            // حافظهٔ یادگیرنده ممکن است نتیجهٔ هوش مصنوعیِ دفعات قبل باشد؛ پس آن هم تقریبی علامت می‌خورد
+                            val tier = if (g.origin == SmartTranslateEngine.Origin.MEMORY) Tier.OFFLINE else Tier.AI
+                            fill(s, fa, g.en, tier, true, true)
                         }
                     }
                 }
@@ -522,6 +522,9 @@ object LiveTranslator {
         return if (online) ids else ids.filter { TEngineIds.isOffline(it) }
     }
 
+    private class Trans(val fa: String, val en: String, val faTranslated: Boolean, val enTranslated: Boolean)
+
+    // کلید کش شامل فهرست موتورها هم هست تا ترجمهٔ تقریبیِ یک موتور، جای پاسخ دقیق دیکشنری ننشیند
     private val engineCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 200
     }
@@ -536,28 +539,29 @@ object LiveTranslator {
 
     /**
      * واژهٔ فارسی/لاتینیِ [q] را با موتورهای [ids] به فارسی و انگلیسی برمی‌گرداند.
-     * خروجی (فارسی، انگلیسی) یا null اگر هیچ ترجمهٔ تازه‌ای به‌دست نیامد.
+     * null اگر هیچ ترجمهٔ تازه‌ای به‌دست نیامد.
      */
-    private suspend fun viaEngine(app: Context, ids: List<String>, q: String, deadline: Long): Pair<String, String>? {
+    private suspend fun viaEngine(app: Context, ids: List<String>, q: String, deadline: Long): Trans? {
         val from = detectLang(app, q) ?: return null
         var fa = if (from == "fa") q else ""
         var en = if (from == "en") q else ""
-        var translated = false
+        var faT = false
+        var enT = false
         if (from != "fa") {
             val t = engineText(app, ids, q, from, "fa", deadline)
-            if (t != null) { fa = t; translated = true }
+            if (t != null) { fa = t; faT = true }
         }
         if (from != "en") {
             val t = engineText(app, ids, q, from, "en", deadline)
-            if (t != null) { en = t; translated = true }
+            if (t != null) { en = t; enT = true }
         }
-        return if (translated) Pair(fa, en) else null
+        return if (faT || enT) Trans(fa, en, faT, enT) else null
     }
 
     private suspend fun engineText(
         app: Context, ids: List<String>, q: String, from: String, to: String, deadline: Long
     ): String? {
-        val key = "$from>$to|$q"
+        val key = ids.joinToString(",") + "|" + from + ">" + to + "|" + q
         synchronized(engineCache) { engineCache[key] }?.let { return it }
         for (id in ids) {
             if (System.currentTimeMillis() > deadline) return null
@@ -611,8 +615,8 @@ object LiveTranslator {
             ))
             if (r.approx > 0) {
                 sb.append(AppLang.t(
-                    "واژه‌های دارای «*» ترجمهٔ تقریبیِ موتور ترجمه یا هوش مصنوعی‌اند و ممکن است غلط باشند؛ با «ثبت این واژه در فرهنگ واژگان» می‌توانید معنی درست را ذخیره کنید. ",
-                    "Words marked with “*” are approximate translations from the translation engine or AI and may be wrong; with “Add this word to the dictionary” you can save the correct meaning. "
+                    "معنی‌های دارای «*» ترجمهٔ تقریبیِ موتور ترجمه یا هوش مصنوعی‌اند و ممکن است غلط باشند؛ با «ثبت این واژه در فرهنگ واژگان» می‌توانید معنی درست را ذخیره کنید. ",
+                    "Meanings marked with “*” are approximate translations from the translation engine or AI and may be wrong; with “Add this word to the dictionary” you can save the correct meaning. "
                 ))
             }
             if (r.unresolved > 0) {
