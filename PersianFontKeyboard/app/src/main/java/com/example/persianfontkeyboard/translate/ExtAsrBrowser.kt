@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * مرورگر «مدل‌های گفتاری بیشتر»: آخرین نسخه‌های sherpa-onnx از GitHub، جست‌وجو در Hugging Face،
- * مدیریت نصب‌شده‌ها، و تنظیم سرویس ابری/سرور سازگار با OpenAI.
+ * مدیریت نصب‌شده‌ها، و تنظیم سرویس ابری/سرور (REST شبیه OpenAI یا WebSocket مثل WhisperLiveKit).
  */
 object ExtAsrBrowser {
 
@@ -23,7 +23,7 @@ object ExtAsrBrowser {
             AppLang.t("📦 مدل‌های رسمی sherpa-onnx (GitHub)…", "📦 Official sherpa-onnx models (GitHub)…"),
             AppLang.t("🤗 جست‌وجو در Hugging Face…", "🤗 Search Hugging Face…"),
             AppLang.t("🗂 مدل‌های نصب‌شده…", "🗂 Installed models…"),
-            AppLang.t("☁ سرویس ابری / سرور سازگار با OpenAI…", "☁ Cloud service / OpenAI-compatible server…")
+            AppLang.t("☁ سرویس ابری / سرور (OpenAI یا WhisperLiveKit)…", "☁ Cloud service / server (OpenAI or WhisperLiveKit)…")
         )
         val title = AppLang.t("مدل‌های گفتاری بیشتر", "More speech models") +
             if (rt) "" else AppLang.t(" — ⚠ موتور sherpa در این بیلد نیست", " — ⚠ no sherpa engine in this build")
@@ -187,13 +187,21 @@ object ExtAsrBrowser {
             if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        val url = field("URL (مثلاً https://api.openai.com/v1)", LiveTranslateSettings.httpAsrUrl(act))
-        val model = field("Model (مثلاً gpt-4o-transcribe)", LiveTranslateSettings.httpAsrModel(act))
-        val key = field("API key", LiveTranslateSettings.httpAsrKey(act), secret = true)
+        val url = field("URL: https://api.openai.com/v1  |  ws://host:8000", LiveTranslateSettings.httpAsrUrl(act))
+        val model = field(AppLang.t("Model (فقط برای REST؛ مثلاً gpt-4o-transcribe)", "Model (REST only, e.g. gpt-4o-transcribe)"), LiveTranslateSettings.httpAsrModel(act))
+        val key = field("API key / token", LiveTranslateSettings.httpAsrKey(act), secret = true)
         val note = TextView(act).apply {
             text = AppLang.t(
-                "⚠ صدای فیلم به این سرویس فرستاده می‌شود و ممکن است هزینه داشته باشد. فقط مسیر /audio/transcriptions شبیه OpenAI پشتیبانی می‌شود: GPT-4o Transcribe، Groq، سرور خودمانی Whisper و WhisperLiveKit (آدرس مثل http://host:8000/v1). Amazon Transcribe و WebSocket مستقیم پشتیبانی نمی‌شود. کلید رمزنگاری‌شده ذخیره می‌شود. برای غیرفعال‌کردن، آدرس را خالی کنید.",
-                "⚠ The movie's audio is sent to this service and may cost money. Only OpenAI-style /audio/transcriptions is supported: GPT-4o Transcribe, Groq, your own Whisper server and WhisperLiveKit (URL like http://host:8000/v1). Amazon Transcribe and direct WebSocket aren't supported. The key is stored encrypted. Clear the URL to disable."
+                "⚠ صدای فیلم به این سرویس فرستاده می‌شود و ممکن است هزینه داشته باشد.\n" +
+                    "• آدرس https://…: REST شبیه OpenAI (/audio/transcriptions) — GPT-4o Transcribe، Groq، سرور خودمانی Whisper، بخش REST در WhisperLiveKit.\n" +
+                    "• آدرس ws:// یا wss://: WebSocket زندهٔ WhisperLiveKit (مسیر /asr). سرور باید با گزینهٔ --pcm-input اجرا شود؛ نام مدل لازم نیست.\n" +
+                    "• Amazon Transcribe پشتیبانی نمی‌شود.\n" +
+                    "کلید رمزنگاری‌شده ذخیره می‌شود. برای غیرفعال‌کردن، آدرس را خالی کنید.",
+                "⚠ The movie's audio is sent to this service and may cost money.\n" +
+                    "• https://… URL: OpenAI-style REST (/audio/transcriptions) — GPT-4o Transcribe, Groq, your own Whisper server, WhisperLiveKit's REST part.\n" +
+                    "• ws:// or wss:// URL: WhisperLiveKit live WebSocket (/asr). Start the server with --pcm-input; the model name isn't needed.\n" +
+                    "• Amazon Transcribe isn't supported.\n" +
+                    "The key is stored encrypted. Clear the URL to disable."
             )
             textSize = 12f
         }
@@ -203,7 +211,7 @@ object ExtAsrBrowser {
             setPadding(p, p / 2, p, p / 2)
             addView(url); addView(model); addView(key); addView(note)
         }
-        AlertDialog.Builder(act).setTitle(AppLang.t("سرویس ابری / سرور سازگار با OpenAI", "Cloud service / OpenAI-compatible server"))
+        AlertDialog.Builder(act).setTitle(AppLang.t("سرویس ابری / سرور", "Cloud service / server"))
             .setView(android.widget.ScrollView(act).apply { addView(box) })
             .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 LiveTranslateSettings.setHttpAsr(act, url.text.toString().trim(), model.text.toString().trim(), key.text.toString().trim())
