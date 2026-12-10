@@ -116,7 +116,7 @@ object SherpaModels {
     /** جست‌وجو در Hugging Face (تازه‌ترین‌ها اول). */
     fun hfEntries(query: String, author: String? = null): List<Entry> =
         AsrModelSources.hfSearch(query, author, 40).map {
-            Entry("hf-" + it.id.replace('/', '__'), it.id, guessLang(it.id), 0L, null, it.id)
+            Entry("hf-" + it.id.replace("/", "__"), it.id, guessLang(it.id), 0L, null, it.id)
         }
 
     private fun getJson(url: String): String {
