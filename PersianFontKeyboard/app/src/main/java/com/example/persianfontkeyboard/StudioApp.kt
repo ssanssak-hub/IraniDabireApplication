@@ -38,6 +38,8 @@ class StudioApp : Application() {
         com.example.persianfontkeyboard.physical.PhysicalInputHook.install(this)
         // ابعاد کیبورد اپلیکیشن در صفحهٔ اصلی: تغییر عرض/ارتفاع، چیدمان خودکار، چپ/وسط/راست و قفل ابعاد
         KeyboardSizeHook.install(this)
+        // صفحهٔ «تبدیل متن به دبیره‌های باستانی»: 𝐱 برای x، مخفی/آشکار توضیحات دبیره و منبع‌های ترجمهٔ زنده
+        ConverterHook.install(this)
         // تور آموزشی اولیه (فایلش همراه برنامه است و بدون دانلود کار می‌کند)
         com.example.persianfontkeyboard.onboarding.OnboardingTour.install(this)
         // بروزرسانی خودکار فایل تور (فقط اگر کاربر «فقط اطلاع بده» یا «نصب خودکار» را روشن کرده باشد)
