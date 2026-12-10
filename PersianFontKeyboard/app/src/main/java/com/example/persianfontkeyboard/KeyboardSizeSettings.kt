@@ -9,7 +9,7 @@ import android.content.SharedPreferences
  * ▪ هر جهت صفحه (عمودی / افقی) نمایهٔ جدا دارد، چون ارتفاع ۵۰٪ در حالت عمودی با افقی خیلی فرق می‌کند.
  * ▪ عرض و ارتفاع به‌صورت «درصد از فضای والد» ذخیره می‌شوند، نه پیکسل؛ پس روی هر گوشی،
  *   تبلت، چرخش و حالت چندپنجره‌ای درست پیاده می‌شوند.
- * ▪ مقدار منفی ([UNSET]) یعنی «چیدمان پیش‌فرض برنامه»؛ تا کاربر چیزی را تغییر ندهد، رفتار قبلی دست‌نخورده می‌ماند.
+ * ▪ مقدار منفی ([UNSET]) یعنی «چیدمان پیش‌فرض برنامه» (در حالت عمودی ارتفاع پیش‌فرض ۴۰٪ است).
  * ▪ [locked]: وقتی روشن است هیچ‌چیز ابعاد را عوض نمی‌کند (نه کشیدن، نه دکمه‌ها، نه اسلایدرها)
  *   مگر اینکه خود کاربر قفل را باز کند.
  */
@@ -47,6 +47,20 @@ class KeyboardSizeSettings(context: Context) {
         get() = prefs.getBoolean(K_SHOW_BAR, true)
         set(value) {
             prefs.edit().putBoolean(K_SHOW_BAR, value).apply()
+        }
+
+    /** نوار کنترل بعد از چند ثانیه بی‌کاری به یک خط نازک جمع شود تا جای بیشتری به کلیدها برسد. */
+    var autoCollapse: Boolean
+        get() = prefs.getBoolean(K_AUTO_COLLAPSE, true)
+        set(value) {
+            prefs.edit().putBoolean(K_AUTO_COLLAPSE, value).apply()
+        }
+
+    /** راهنمای کوتاهِ «با دستگیره ابعاد را عوض کنید» فقط یک‌بار نشان داده می‌شود. */
+    var hintShown: Boolean
+        get() = prefs.getBoolean(K_HINT_SHOWN, false)
+        set(value) {
+            prefs.edit().putBoolean(K_HINT_SHOWN, value).apply()
         }
 
     /** ضریب اندازهٔ کلیدها (۱ = پیش‌فرض). */
@@ -99,6 +113,8 @@ class KeyboardSizeSettings(context: Context) {
         private const val K_LOCKED = "locked"
         private const val K_AUTO_FIT = "auto_fit"
         private const val K_SHOW_BAR = "show_bar"
+        private const val K_AUTO_COLLAPSE = "auto_collapse"
+        private const val K_HINT_SHOWN = "hint_shown"
         private const val K_KEY_SCALE = "key_scale"
     }
 }

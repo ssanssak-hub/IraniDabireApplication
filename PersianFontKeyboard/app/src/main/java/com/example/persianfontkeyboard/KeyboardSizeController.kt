@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -21,13 +22,17 @@ import kotlin.math.roundToInt
  * تغییر ابعاد کیبورد اپلیکیشن در صفحهٔ اصلی (مثل حالت یک‌دستی کیبوردهای اندروید، ولی پیشرفته‌تر):
  *
  *  • کشیدن دستگیرهٔ بالای کیبورد: بالا/پایین = ارتفاع، چپ/راست = عرض (هر بار فقط یک محور، تا لرزش انگشت
- *    ابعاد را خراب نکند).
+ *    ابعاد را خراب نکند). هنگام کشیدن، ابعاد به مقادیر گرد (۳۰٪، ۴۰٪، ۵۰٪ …) می‌چسبند و گوشی کمی می‌لرزد.
+ *  • دوبار لمس دستگیره: جابه‌جایی سریع بین «اندازهٔ پیش‌فرض» و «اندازهٔ دلخواه قبلی».
+ *  • اندازه‌های آماده (فشرده / متعادل / بزرگ) در پنجرهٔ تنظیمات.
  *  • جای کیبورد: چپ / وسط / راست (در حالت افقی، کنار کادر متن در سمت چپ یا راست صفحه می‌نشیند).
  *  • چیدمان خودکار: تعداد ستون‌ها و ارتفاع کلیدها با عرض تازه هماهنگ می‌شود ([CustomKeyboardView.setSizing]).
- *  • قفل: وقتی روشن است کشیدن، دکمه‌های جای کیبورد و اسلایدرهای تنظیمات هیچ تغییری نمی‌دهند.
+ *  • قفل: وقتی روشن است کشیدن، دکمه‌ها و اسلایدرهای تنظیمات هیچ تغییری نمی‌دهند.
+ *  • نوار کنترل بعد از چند ثانیه بی‌کاری به یک خط نازک جمع می‌شود و با لمس دوباره باز می‌شود.
  *
  * هیچ‌چیز در [MainActivity] یا فایل‌های XML عوض نشده؛ این کنترلر با [KeyboardSizeHook] به صفحهٔ اصلی وصل می‌شود
- * و نوار کنترل را خودش بالای کیبورد می‌گذارد. تا وقتی کاربر ابعاد را تغییر ندهد، چیدمان پیش‌فرض دست‌نخورده می‌ماند.
+ * و نوار کنترل را خودش بالای کیبورد می‌گذارد.
+ * ارتفاع پیش‌فرض کیبورد در حالت عمودی ۴۰٪ است ([DEFAULT_VERTICAL_HEIGHT_PCT]) تا کادر متن جای بیشتری داشته باشد.
  * پنل کیبورد در حالت عمودی زیر کادر متن و در حالت افقی کنار آن است؛ هر دو حالت پشتیبانی می‌شوند.
  */
 class KeyboardSizeController(
@@ -49,7 +54,7 @@ class KeyboardSizeController(
     private var attached = false
     private var parent: LinearLayout? = null
 
-    // مشخصات اصلی پنل در layout؛ با «بازنشانی» یا نبودن تنظیم کاربر به همین برمی‌گردد
+    // مشخصات اصلی پنل در layout؛ با «بازنشانی» یا نبود تنظیم کاربر به همین برمی‌گردد
     private var origWidth = ViewGroup.LayoutParams.MATCH_PARENT
     private var origHeight = 0
     private var origWeight = 1f
@@ -65,23 +70,34 @@ class KeyboardSizeController(
     private var btnRight: TextView? = null
     private var btnLock: TextView? = null
     private var grip: TextView? = null
+    private val barChips = ArrayList<View>()
     private var accent = 0xFF1E88E5.toInt()
 
     private var layoutListener: View.OnLayoutChangeListener? = null
     private var lastParentW = -1
     private var lastParentH = -1
 
+    // ---- نوار جمع‌شونده ----
+    private var collapsed = false
+    private val collapseRunnable = Runnable { setCollapsed(true) }
+
     // ---- وضعیت کشیدن ----
     private var dragging = false
+    private var dragMoved = false
     private var dragAxis = AXIS_NONE
     private var dragStartX = 0f
     private var dragStartY = 0f
     private var dragStartW = 0
     private var dragStartH = 0
     private var dragSign = 1f
+    private var lastSnap = -1f
+    private var lastTapAt = 0L
 
     /** نمایهٔ در حال ویرایش هنگام کشیدن؛ با رها کردن انگشت یک‌بار ذخیره می‌شود. */
     private var liveProfile: KeyboardSizeSettings.Profile? = null
+
+    /** اندازهٔ دلخواهِ قبل از «برگشت به پیش‌فرض» با دوبار لمس؛ برای برگرداندن دوباره. */
+    private var stashedProfile: KeyboardSizeSettings.Profile? = null
 
     private var lastLockedToast = 0L
 
@@ -149,12 +165,15 @@ class KeyboardSizeController(
 
         attached = true
         refreshBar()
+        scheduleCollapse()
         panel.post { applyLayout() }
+        showHintOnce()
     }
 
     fun detach() {
         if (!attached) return
         attached = false
+        panel.removeCallbacks(collapseRunnable)
         layoutListener?.let { parent?.removeOnLayoutChangeListener(it) }
         layoutListener = null
         panel.setOnHierarchyChangeListener(null)
@@ -170,6 +189,24 @@ class KeyboardSizeController(
 
     fun openDialog() {
         KeyboardSizeDialog.show(activity, this)
+    }
+
+    /** اولین بار که کیبورد دیده می‌شود، یک راهنمای کوتاه می‌دهد. */
+    private fun showHintOnce() {
+        if (settings.hintShown) return
+        panel.postDelayed({
+            if (attached && panel.isShown && !settings.hintShown) {
+                settings.hintShown = true
+                Toast.makeText(
+                    activity,
+                    AppLang.t(
+                        "ابعاد کیبورد را با دستگیرهٔ بالای آن عوض کنید؛ دوبار لمس: برگشت به اندازهٔ پیش‌فرض",
+                        "Resize the keyboard with the handle above it; double-tap it to return to the default size"
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }, 1500L)
     }
 
     // ------------------------------------------------------------------ فرمان‌ها (با رعایت قفل)
@@ -225,6 +262,17 @@ class KeyboardSizeController(
         refreshBar()
     }
 
+    /** جمع‌شدن خودکار نوار کنترل؛ یک ترجیح ظاهری است و با قفل ابعاد منع نمی‌شود. */
+    fun setAutoCollapse(on: Boolean) {
+        settings.autoCollapse = on
+        if (on) {
+            scheduleCollapse()
+        } else {
+            panel.removeCallbacks(collapseRunnable)
+            setCollapsed(false)
+        }
+    }
+
     fun setLocked(on: Boolean) {
         settings.locked = on
         refreshBar()
@@ -236,12 +284,72 @@ class KeyboardSizeController(
         ).show()
     }
 
+    /**
+     * اندازهٔ آماده: ۰ = فشرده، ۱ = متعادل، ۲ = بزرگ.
+     * عمودی: ارتفاع ۳۰/۴۰/۵۵٪ با عرض کامل؛ افقی: عرض ۴۰/۵۲/۶۲٪ با ارتفاع کامل. اندازهٔ کلیدها هم هماهنگ می‌شود.
+     */
+    fun applyPreset(index: Int) {
+        if (blockedByLock()) return
+        val i = index.coerceIn(0, 2)
+        val p = settings.profile(isVertical)
+        if (isVertical) {
+            p.widthPct = 100f
+            p.heightPct = when (i) {
+                0 -> 30f
+                1 -> 40f
+                else -> 55f
+            }
+        } else {
+            p.widthPct = when (i) {
+                0 -> 40f
+                1 -> 52f
+                else -> 62f
+            }
+            p.heightPct = 100f
+        }
+        settings.keyScale = when (i) {
+            0 -> 0.9f
+            1 -> 1f
+            else -> 1.15f
+        }
+        settings.save(isVertical, p)
+        liveProfile = null
+        applyLayout()
+        refreshBar()
+    }
+
     /** ابعاد و جای کیبورد این جهت و اندازهٔ کلیدها را به پیش‌فرض برمی‌گرداند. */
     fun reset() {
         if (blockedByLock()) return
         settings.resetProfile(isVertical)
         settings.keyScale = 1f
         liveProfile = null
+        applyLayout()
+        refreshBar()
+    }
+
+    /** دوبار لمس دستگیره: بین «اندازهٔ پیش‌فرض» و «اندازهٔ دلخواهِ قبلی» جابه‌جا می‌شود. */
+    private fun toggleDefaultSize() {
+        if (blockedByLock()) return
+        val cur = settings.profile(isVertical)
+        if (cur.isCustom) {
+            stashedProfile = cur
+            // جای کیبورد (چپ/وسط/راست) حفظ می‌شود؛ فقط عرض و ارتفاع به پیش‌فرض برمی‌گردد
+            settings.save(isVertical, KeyboardSizeSettings.Profile(align = cur.align))
+            Toast.makeText(
+                activity,
+                AppLang.t("اندازهٔ پیش‌فرض", "Default size"),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            val back = stashedProfile ?: return
+            settings.save(isVertical, back)
+            Toast.makeText(
+                activity,
+                AppLang.t("اندازهٔ دلخواه شما", "Your custom size"),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         applyLayout()
         refreshBar()
     }
@@ -285,7 +393,7 @@ class KeyboardSizeController(
         if (stored > 0f) return stored
         val par = parent
         if (par != null && par.height > 0 && panel.height > 0) return panel.height * 100f / par.height
-        return if (isVertical) 42f else 100f
+        return if (isVertical) DEFAULT_VERTICAL_HEIGHT_PCT else 100f
     }
 
     // ------------------------------------------------------------------ اعمال چیدمان
@@ -355,10 +463,10 @@ class KeyboardSizeController(
                     else -> Gravity.CENTER_HORIZONTAL
                 }
             }
-            if (prof.heightPct > 0f) {
-                h = (prof.heightPct / 100f * par.height).roundToInt().coerceIn(lim.minH, lim.maxH)
-                weight = 0f
-            }
+            // ارتفاع: اگر کاربر تعیین نکرده، پیش‌فرض ۴۰٪ (کادر متن بقیهٔ جا را می‌گیرد)
+            val hPct = if (prof.heightPct > 0f) prof.heightPct else DEFAULT_VERTICAL_HEIGHT_PCT
+            h = (hPct / 100f * par.height).roundToInt().coerceIn(lim.minH, lim.maxH)
+            weight = 0f
         } else {
             if (prof.widthPct > 0f) {
                 w = (prof.widthPct / 100f * par.width).roundToInt().coerceIn(lim.minW, lim.maxW)
@@ -370,7 +478,7 @@ class KeyboardSizeController(
             }
         }
 
-        // پنل ایموجی/استیکر باز است: اگر ارتفاع دلخواه خیلی کم است، موقتاً به اندازهٔ لازم بزرگ می‌شود
+        // پنل ایموجی/استیکر باز است: اگر ارتفاع خیلی کم است، موقتاً به اندازهٔ لازم بزرگ می‌شود
         if (h > 0 && hasExtraChild()) {
             h = max(h, min(dp(EMOJI_MIN_DP), lim.maxH))
         }
@@ -425,6 +533,8 @@ class KeyboardSizeController(
         }
     }
 
+    private fun gripLabel(): String = "↕  ↔   " + AppLang.t("بکشید", "drag")
+
     private fun buildBar(): LinearLayout {
         val ctx = activity
         val textColor = themeColor(R.attr.appText, 0xFFB0B0B0.toInt())
@@ -441,7 +551,10 @@ class KeyboardSizeController(
             t.minHeight = dp(34f)
             t.contentDescription = desc
             t.isClickable = true
-            t.setOnClickListener { onClick() }
+            t.setOnClickListener {
+                onClick()
+                scheduleCollapse()
+            }
             return t
         }
 
@@ -462,15 +575,15 @@ class KeyboardSizeController(
         }
 
         val g = TextView(ctx)
-        g.text = "↕  ↔   " + AppLang.t("بکشید", "drag")
+        g.text = gripLabel()
         g.textSize = 11f
         g.gravity = Gravity.CENTER
         g.setTextColor(textColor)
         g.maxLines = 1
         g.ellipsize = TextUtils.TruncateAt.END
         g.contentDescription = AppLang.t(
-            "دستگیرهٔ تغییر اندازه: بالا و پایین کشیدن ارتفاع را عوض می‌کند، چپ و راست کشیدن عرض را",
-            "Resize handle: drag up/down to change height, left/right to change width"
+            "دستگیرهٔ تغییر اندازه: بالا و پایین کشیدن ارتفاع را عوض می‌کند، چپ و راست کشیدن عرض را. دوبار لمس: برگشت به اندازهٔ پیش‌فرض",
+            "Resize handle: drag up/down to change height, left/right to change width. Double-tap: back to the default size"
         )
         g.setOnTouchListener { v, e -> onGripTouch(v, e) }
 
@@ -494,6 +607,12 @@ class KeyboardSizeController(
         btnRight = right
         btnLock = lock
         grip = g
+        barChips.clear()
+        barChips.add(left)
+        barChips.add(center)
+        barChips.add(right)
+        barChips.add(lock)
+        barChips.add(gear)
         return b
     }
 
@@ -516,56 +635,109 @@ class KeyboardSizeController(
         mark(btnCenter, a == KeyboardSizeSettings.ALIGN_CENTER)
         mark(btnRight, a == KeyboardSizeSettings.ALIGN_RIGHT)
         btnLock?.text = if (locked) "🔒" else "🔓"
+        // قفل همیشه باید واضح و در دسترس باشد
+        btnLock?.alpha = 1f
         grip?.alpha = if (locked) 0.4f else 1f
+    }
+
+    // ---- جمع‌شدن خودکار نوار ----
+
+    private fun scheduleCollapse() {
+        panel.removeCallbacks(collapseRunnable)
+        if (attached && settings.autoCollapse) {
+            panel.postDelayed(collapseRunnable, COLLAPSE_DELAY_MS)
+        }
+    }
+
+    private fun expandBar() {
+        setCollapsed(false)
+        scheduleCollapse()
+    }
+
+    /** حالت جمع‌شده: فقط یک خط نازک (دستگیره) می‌ماند و بقیهٔ دکمه‌ها پنهان می‌شوند. */
+    private fun setCollapsed(on: Boolean) {
+        val g = grip ?: return
+        if (collapsed == on) return
+        collapsed = on
+        for (c in barChips) c.visibility = if (on) View.GONE else View.VISIBLE
+        g.text = if (on) "▬▬▬" else gripLabel()
+        val glp = g.layoutParams
+        if (glp != null) {
+            glp.height = if (on) dp(16f) else dp(34f)
+            g.layoutParams = glp
+        }
+    }
+
+    // ---- کشیدن دستگیره ----
+
+    /** عدد را به نزدیک‌ترین مضرب ۱۰ می‌چسباند (اگر نزدیک باشد) و هنگام چسبیدن می‌لرزاند. */
+    private fun snap(pct: Float, v: View): Float {
+        val target = (pct / 10f).roundToInt() * 10f
+        if (abs(pct - target) <= SNAP_TOLERANCE_PCT) {
+            if (lastSnap != target) {
+                lastSnap = target
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            return target
+        }
+        lastSnap = -1f
+        return pct
     }
 
     private fun onGripTouch(v: View, e: MotionEvent): Boolean {
         val par = parent ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (settings.locked) {
-                    notifyLocked()
-                    return true
-                }
-                dragging = true
+                panel.removeCallbacks(collapseRunnable)
+                dragMoved = false
                 dragAxis = AXIS_NONE
+                lastSnap = -1f
                 dragStartX = e.rawX
                 dragStartY = e.rawY
-                dragStartW = panel.width
-                dragStartH = panel.height
-                // جهتی که کشیدن، عرض را بزرگ می‌کند: لبهٔ آزاد پنل همان سمتی است که به آن چسبیده نیست
-                dragSign = if (isVertical) {
-                    when (settings.profile(true).align) {
-                        KeyboardSizeSettings.ALIGN_LEFT -> 1f
-                        KeyboardSizeSettings.ALIGN_RIGHT -> -1f
-                        else -> 2f
+                // با قفل، فقط «لمس ساده» (باز کردن نوار) کار می‌کند؛ کشیدن بی‌اثر است
+                dragging = !settings.locked
+                if (dragging) {
+                    dragStartW = panel.width
+                    dragStartH = panel.height
+                    // جهتی که کشیدن، عرض را بزرگ می‌کند: لبهٔ آزاد پنل همان سمتی است که به آن نچسبیده
+                    dragSign = if (isVertical) {
+                        when (settings.profile(true).align) {
+                            KeyboardSizeSettings.ALIGN_LEFT -> 1f
+                            KeyboardSizeSettings.ALIGN_RIGHT -> -1f
+                            else -> 2f
+                        }
+                    } else {
+                        if (panel.left + panel.width / 2 < par.width / 2) 1f else -1f
                     }
-                } else {
-                    if (panel.left + panel.width / 2 < par.width / 2) 1f else -1f
+                    liveProfile = settings.profile(isVertical)
                 }
-                liveProfile = settings.profile(isVertical)
                 v.parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging) return true
                 val dx = e.rawX - dragStartX
                 val dy = e.rawY - dragStartY
-                if (dragAxis == AXIS_NONE) {
+                if (!dragMoved) {
                     val slop = dp(8f)
                     if (abs(dx) < slop && abs(dy) < slop) return true
+                    dragMoved = true
+                    if (!dragging) {
+                        notifyLocked()
+                        return true
+                    }
                     dragAxis = if (abs(dy) >= abs(dx)) AXIS_VERTICAL else AXIS_HORIZONTAL
                 }
+                if (!dragging) return true
                 val p = liveProfile ?: return true
                 val lim = limits(par)
                 if (dragAxis == AXIS_VERTICAL) {
                     // پنل به پایین صفحه چسبیده است؛ کشیدن به بالا ارتفاع را زیاد می‌کند
                     val newH = (dragStartH - dy).roundToInt().coerceIn(lim.minH, lim.maxH)
-                    p.heightPct = newH * 100f / par.height
+                    p.heightPct = snap(newH * 100f / par.height, v)
                 } else {
                     val newW = (dragStartW + dx * dragSign).roundToInt().coerceIn(lim.minW, lim.maxW)
-                    p.widthPct = newW * 100f / par.width
+                    p.widthPct = snap(newW * 100f / par.width, v)
                 }
                 applyLayout()
                 return true
@@ -573,14 +745,26 @@ class KeyboardSizeController(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragging) {
-                    dragging = false
                     liveProfile?.let { settings.save(isVertical, it) }
-                    liveProfile = null
                 }
+                dragging = false
+                liveProfile = null
+                val wasTap = !dragMoved && e.actionMasked == MotionEvent.ACTION_UP
+                if (wasTap) onGripTap()
+                scheduleCollapse()
                 return true
             }
         }
         return false
+    }
+
+    /** لمس ساده: نوار جمع‌شده باز می‌شود؛ دوبار لمس پشت‌سرهم: برگشت به پیش‌فرض / اندازهٔ دلخواه. */
+    private fun onGripTap() {
+        val now = SystemClock.uptimeMillis()
+        val isDouble = lastTapAt != 0L && now - lastTapAt < DOUBLE_TAP_MS
+        lastTapAt = if (isDouble) 0L else now
+        if (collapsed) expandBar()
+        if (isDouble) toggleDefaultSize()
     }
 
     private companion object {
@@ -591,9 +775,18 @@ class KeyboardSizeController(
         /** عرض/ارتفاعی که از این درصد بیشتر باشد «کامل» حساب می‌شود (یعنی بدون محدودیت). */
         const val FULL_PCT = 99.5f
 
+        /** ارتفاع پیش‌فرض کیبورد در حالت عمودی (درصد از فضای والد)؛ قبلاً حدود ۵۰٪ بود. */
+        const val DEFAULT_VERTICAL_HEIGHT_PCT = 40f
+
         /** کمینهٔ ارتفاع پنل کیبورد و کادر متن در حالت عمودی، و ارتفاع لازم برای پنل ایموجی. */
         const val MIN_PANEL_DP = 140f
         const val MIN_EDITOR_DP = 130f
         const val EMOJI_MIN_DP = 280f
+
+        /** فاصلهٔ مجاز (به درصد) برای چسبیدن به مضرب‌های ۱۰ هنگام کشیدن. */
+        const val SNAP_TOLERANCE_PCT = 2.5f
+
+        const val DOUBLE_TAP_MS = 350L
+        const val COLLAPSE_DELAY_MS = 4000L
     }
 }

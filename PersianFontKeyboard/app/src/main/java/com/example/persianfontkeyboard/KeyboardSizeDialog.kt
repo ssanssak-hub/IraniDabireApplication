@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -15,8 +16,8 @@ import androidx.appcompat.widget.SwitchCompat
 import kotlin.math.roundToInt
 
 /**
- * پنجرهٔ «ابعاد کیبورد اپلیکیشن»: عرض، ارتفاع، اندازهٔ کلید، جای کیبورد (چپ/وسط/راست)،
- * چیدمان خودکار، نمایش نوار کنترل و قفل ابعاد.
+ * پنجرهٔ «ابعاد کیبورد اپلیکیشن»: اندازه‌های آماده (فشرده / متعادل / بزرگ)، عرض، ارتفاع، اندازهٔ کلید،
+ * جای کیبورد (چپ/وسط/راست)، چیدمان خودکار، نوار کنترل، جمع‌شدن خودکار نوار و قفل ابعاد.
  *
  * پنجره بالای صفحه و بدون تیره‌کردن پس‌زمینه باز می‌شود تا کاربر هنگام حرکت دادن اسلایدرها،
  * تغییر کیبورد را زنده ببیند. وقتی قفل روشن است، همهٔ کنترل‌های تغییر ابعاد غیرفعال می‌شوند.
@@ -40,7 +41,7 @@ object KeyboardSizeDialog {
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
-        // هنگام هماهنگ‌سازی رابط با مقدارها، شنونده‌ها نباید دوباره تغییری ثبت کنند
+        // هنگام همانگ‌سازی رابط با مقدارها، شنونده‌ها نباید دوباره تغییری ثبت کنند
         var syncing = false
         var resync: () -> Unit = {}
         var dialogRef: AlertDialog? = null
@@ -59,6 +60,33 @@ object KeyboardSizeDialog {
                     "Changes apply to the keyboard instantly and the key layout adjusts automatically. Each screen orientation keeps its own size."
                 )
         col.addView(info)
+
+        // ---- اندازه‌های آماده ----
+        val presetLabel = TextView(activity)
+        presetLabel.textSize = 13f
+        presetLabel.setPadding(0, dp(12), 0, 0)
+        presetLabel.text = AppLang.t("اندازهٔ آماده", "Quick sizes")
+        col.addView(presetLabel)
+
+        val presetRow = LinearLayout(activity)
+        presetRow.orientation = LinearLayout.HORIZONTAL
+        val presetButtons = ArrayList<Button>()
+        val presetNames = listOf(
+            AppLang.t("فشرده", "Compact"),
+            AppLang.t("متعادل", "Balanced"),
+            AppLang.t("بزرگ", "Large")
+        )
+        for ((i, name) in presetNames.withIndex()) {
+            val btn = Button(activity)
+            btn.text = name
+            btn.setOnClickListener {
+                c.applyPreset(i)
+                resync()
+            }
+            presetButtons.add(btn)
+            presetRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        col.addView(presetRow)
 
         fun addSlider(
             minV: Int,
@@ -170,6 +198,9 @@ object KeyboardSizeDialog {
         val barSwitch = addSwitch(
             AppLang.t("نمایش نوار کنترل بالای کیبورد", "Show the control bar above the keyboard")
         ) { c.setShowBar(it) }
+        val collapseSwitch = addSwitch(
+            AppLang.t("جمع‌شدن خودکار نوار کنترل به یک خط نازک", "Auto-collapse the control bar into a thin line")
+        ) { c.setAutoCollapse(it) }
         val lockSwitch = addSwitch(
             AppLang.t("🔒 قفل ابعاد (تغییر نکند مگر خودم باز کنم)", "🔒 Lock size (don't change unless I unlock)")
         ) {
@@ -181,8 +212,8 @@ object KeyboardSizeDialog {
         tip.textSize = 11.5f
         tip.setPadding(0, dp(10), 0, 0)
         tip.text = AppLang.t(
-            "نکته: اگر نوار کنترل را پنهان کنید، با نگه داشتن دکمهٔ «بستن کیبورد اپلیکیشن» همین پنجره باز می‌شود.",
-            "Tip: if you hide the control bar, long-press the “Close app keyboard” button to open this window."
+            "نکته: دوبار لمس دستگیره، بین اندازهٔ پیش‌فرض و اندازهٔ دلخواه شما جابه‌جا می‌شود. اگر نوار کنترل را پنهان کنید، با نگه داشتن دکمهٔ «بستن کیبورد اپلیکیشن» همین پنجره باز می‌شود.",
+            "Tip: double-tapping the handle switches between the default size and your custom size. If you hide the control bar, long-press the “Close app keyboard” button to open this window."
         )
         col.addView(tip)
 
@@ -192,6 +223,7 @@ object KeyboardSizeDialog {
             heightRow.bar.isEnabled = on
             keyRow.bar.isEnabled = on
             autoSwitch.isEnabled = on
+            for (b in presetButtons) b.isEnabled = on
             for (i in 0 until group.childCount) group.getChildAt(i).isEnabled = on
             dialogRef?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled = on
         }
@@ -209,6 +241,7 @@ object KeyboardSizeDialog {
             lockSwitch.isChecked = s.locked
             autoSwitch.isChecked = s.autoFit
             barSwitch.isChecked = s.showBar
+            collapseSwitch.isChecked = s.autoCollapse
             syncing = false
             updateEnabled()
         }
