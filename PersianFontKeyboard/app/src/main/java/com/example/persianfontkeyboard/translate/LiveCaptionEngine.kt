@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.SpeechModels
+import com.example.persianfontkeyboard.SpeechPacks
 import com.example.persianfontkeyboard.SubtitleLine
 import com.example.persianfontkeyboard.SubtitleSegmenter
 import kotlinx.coroutines.CancellationException
@@ -53,9 +54,11 @@ class LiveCaptionEngine(
         /** false = بدون ترجمه (حالت «هر زبانی»): همان متن اصلی نشان داده می‌شود. */
         val translate: Boolean = true,
         /** مدل sherpa-onnx یا سرویس سازگار با OpenAI به‌جای مدل Vosk/Whisper. */
-        val ext: ExtAsr? = null
+        val ext: ExtAsr? = null,
+        /** فایل موتور «تبدیل صدا به متن» (Vosk / Whisper / tinyasr افزوده‌شده توسط کاربر). */
+        val pack: SpeechPacks.Engine? = null
     ) {
-        val modelId: String get() = ext?.id ?: model?.id ?: ""
+        val modelId: String get() = ext?.id ?: pack?.let { LiveSpeechSources.PACK_PREFIX + it.id } ?: model?.id ?: ""
     }
 
     private sealed class Item {
@@ -144,7 +147,12 @@ class LiveCaptionEngine(
         if (running) stop()
         val ext = config.ext
         val model = config.model
-        if (ext == null) {
+        val pack = config.pack
+        if (pack != null) {
+            if (!java.io.File(pack.path).exists()) {
+                return AppLang.t("فایل «${pack.title}» پیدا نشد.", "The file “${pack.title}” wasn't found.")
+            }
+        } else if (ext == null) {
             if (model == null) return AppLang.t("مدلی انتخاب نشده است.", "No model is selected.")
             if (!SpeechModels.isInstalled(app, model)) {
                 return AppLang.t("مدل «${model.title}» نصب نیست.", "The model “${model.title}” isn't installed.")
@@ -168,6 +176,8 @@ class LiveCaptionEngine(
         sourceLang = when {
             ext is ExtAsr.Sherpa -> ext.entry.lang.ifBlank { chosen ?: TranslateLangs.AUTO }
             ext != null -> chosen ?: TranslateLangs.AUTO
+            pack != null && pack.kind == SpeechPacks.Kind.VOSK -> pack.langs.firstOrNull() ?: chosen ?: TranslateLangs.AUTO
+            pack != null -> chosen ?: TranslateLangs.AUTO
             model != null && model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(model).ifBlank { "en" }
             else -> chosen ?: TranslateLangs.AUTO
         }
@@ -339,6 +349,7 @@ class LiveCaptionEngine(
 
     private fun createRecognizer(config: Config): LiveRecognizer {
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        config.pack?.let { return PackRecognizers.create(app, it, config.speechLang, threads, config.maxChars) }
         when (val ext = config.ext) {
             is ExtAsr.Sherpa -> return SherpaModels.createRecognizer(app, ext.entry, config.speechLang, threads, config.maxChars)
             is ExtAsr.Http -> {
@@ -414,7 +425,7 @@ class LiveCaptionEngine(
         val cfg = configured
         // مدل‌های شبیه Whisper (و سرویس/sherpa) در سکوت متن ساختگی تولید می‌کنند
         val dropHallucinations = cfg != null &&
-            (cfg.ext != null || cfg.model?.engine == SpeechModels.Engine.WHISPER) &&
+            (cfg.ext != null || cfg.model?.engine == SpeechModels.Engine.WHISPER || cfg.pack?.kind == SpeechPacks.Kind.WHISPER) &&
             LiveTranslateSettings.hallucinationFilter(app)
         for (l in lines) {
             val text = SubtitleSegmenter.clean(l.text, false)

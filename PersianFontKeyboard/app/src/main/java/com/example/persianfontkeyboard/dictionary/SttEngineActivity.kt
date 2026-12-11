@@ -13,6 +13,8 @@ import androidx.appcompat.app.AlertDialog
 import com.example.persianfontkeyboard.LangNames
 import com.example.persianfontkeyboard.SpeechPacks
 import com.example.persianfontkeyboard.TinyAsrCatalog
+import com.example.persianfontkeyboard.translate.ExtAsrBrowser
+import com.example.persianfontkeyboard.translate.ExtAsrRegistry
 import com.example.persianfontkeyboard.showStyled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +51,7 @@ class SttEngineActivity : BaseDictActivity() {
     private lateinit var packsBox: LinearLayout
     private lateinit var packStatus: TextView
     private lateinit var packSummary: TextView
+    private lateinit var extSummary: TextView
     private lateinit var cancelBtn: android.widget.Button
     @Volatile private var cancelDownload = false
     private var packBusy = false
@@ -151,6 +154,18 @@ class SttEngineActivity : BaseDictActivity() {
                 ), 10.5f, secondary = true
             ), lp(3)
         )
+        // فهرست همهٔ موتورهای پشتیبانی‌شده: دانلود آخرین مدل‌ها یا رفتن به مخزن
+        content.addView(button(AppLang.t("🧰 موتورهای پشتیبانی‌شده (دانلود آخرین مدل‌ها / مخزن)", "🧰 Supported engines (download the latest models / repository)")) {
+            SttEngineDirectory.show(
+                this,
+                SttEngineDirectory.Actions(
+                    voskWhisper = { startActivity(Intent(this, AutoSubtitleActivity::class.java)) },
+                    tinyasr = { showTinyCatalog() },
+                    extBrowser = { ExtAsrBrowser.show(this) { renderExtSummary(); renderPacks() } },
+                    silero = { downloadPack(SpeechPacks.SILERO_URL) }
+                )
+            )
+        }, lp(6))
         content.addView(button(AppLang.t("➕ افزودن فایل از گوشی (gz، zip و …)", "➕ Add a file from the phone (gz, zip …)")) {
             if (!packBusy) pickPackFiles.launch(arrayOf("*/*"))
         }, lp(6))
@@ -165,6 +180,15 @@ class SttEngineActivity : BaseDictActivity() {
             button(AppLang.t("📚 همهٔ مدل‌های tinyasr (فهرست مخزن dkaraush)", "📚 All tinyasr models (dkaraush repository list)")) { showTinyCatalog() },
             lp(4)
         )
+        // «مدل‌های گفتاری بیشتر» (sherpa-onnx، Hugging Face، سرویس ابری): پیش‌تر زیر «مدل تشخیص گفتار» در ترجمهٔ زنده بود
+        content.addView(
+            button(AppLang.t("🧩 مدل‌های گفتاری بیشتر (sherpa-onnx، Hugging Face، سرویس ابری)…", "🧩 More speech models (sherpa-onnx, Hugging Face, cloud)…")) {
+                ExtAsrBrowser.show(this) { renderExtSummary(); renderPacks() }
+            },
+            lp(4)
+        )
+        extSummary = label("", 10.5f, secondary = true)
+        content.addView(extSummary, lp(4))
         packStatus = label("", 10.5f, secondary = true)
         content.addView(packStatus, lp(4))
         cancelBtn = button(AppLang.t("لغو دانلود", "Cancel download"), filled = false) { cancelDownload = true }.apply { visibility = View.GONE }
@@ -514,6 +538,24 @@ class SttEngineActivity : BaseDictActivity() {
             packsBox.addView(card, lp(6))
         }
         updateSummary(engines)
+        renderExtSummary()
+    }
+
+    /** مدل‌های اضافی (sherpa / سرویس ابری) نصب‌شده؛ این‌ها در فهرست «مدل تشخیص گفتار» ترجمهٔ زنده انتخاب می‌شوند. */
+    private fun renderExtSummary() {
+        if (!::extSummary.isInitialized) return
+        val exts = try { ExtAsrRegistry.installed(this) } catch (_: Throwable) { emptyList() }
+        extSummary.text = if (exts.isEmpty()) {
+            AppLang.t(
+                "مدل‌های بیشتر (sherpa / سرویس ابری) نصب یا تنظیم نشده‌اند. این مدل‌ها پس از نصب در «ترجمهٔ زنده ← مدل تشخیص گفتار» انتخاب می‌شوند.",
+                "No extra model (sherpa / cloud) is installed or set up. Once installed, they're picked in “Live translation → Speech recognition model”."
+            )
+        } else {
+            AppLang.t(
+                "مدل‌های بیشتر نصب‌شده (در ترجمهٔ زنده انتخاب می‌شوند): ",
+                "Installed extra models (picked in Live translation): "
+            ) + exts.joinToString("، ") { it.title }
+        }
     }
 
     private fun refreshStats() {

@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * مرورگر «مدل‌های گفتاری بیشتر»: آخرین نسخه‌های sherpa-onnx از GitHub، جست‌وجو در Hugging Face،
  * مدیریت نصب‌شده‌ها، و تنظیم سرویس ابری/سرور (REST شبیه OpenAI یا WebSocket مثل WhisperLiveKit).
+ *
+ * این مرورگر از «ترجمهٔ زنده» به صفحهٔ «موتور تبدیل صدا به متن» منتقل شد ([com.example.persianfontkeyboard.dictionary.SttEngineActivity]).
+ * مدل‌هایی که اینجا نصب می‌شوند در فهرست «مدل تشخیص گفتار» ترجمهٔ زنده دیده می‌شوند.
  */
 object ExtAsrBrowser {
 
@@ -152,7 +155,7 @@ object ExtAsrBrowser {
             }, { stop.get() })
             act.runOnUiThread {
                 dlg.dismiss()
-                toast(act, err ?: AppLang.t("مدل نصب شد. از فهرست «مدل تشخیص گفتار» انتخابش کنید.", "Model installed. Pick it from the “Speech recognition model” list."))
+                toast(act, err ?: AppLang.t("مدل نصب شد. در «ترجمهٔ زنده ← مدل تشخیص گفتار» انتخابش کنید.", "Model installed. Pick it in “Live translation → Speech recognition model”."))
                 onChanged()
             }
         }.start()

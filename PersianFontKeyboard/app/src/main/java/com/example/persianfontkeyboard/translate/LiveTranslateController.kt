@@ -37,6 +37,7 @@ import com.example.persianfontkeyboard.SrtSubtitleParser
 import com.example.persianfontkeyboard.SubtitleLine
 import com.example.persianfontkeyboard.SubtitleSegmenter
 import com.example.persianfontkeyboard.WhisperNative
+import com.example.persianfontkeyboard.dictionary.SttEngineActivity
 import com.example.persianfontkeyboard.dictionary.WordSearchActivity
 import com.example.persianfontkeyboard.showStyled
 import kotlinx.coroutines.CoroutineScope
@@ -329,6 +330,29 @@ class LiveTranslateController(
     /** مدل اضافی (sherpa یا سرویس ابری) که کاربر انتخاب کرده، اگر هنوز قابل استفاده باشد. */
     private fun pickExt(): ExtAsr? = ExtAsrRegistry.byId(app, LiveTranslateSettings.modelId(app))
 
+    /**
+     * منبع تشخیص گفتار برای ترجمهٔ زنده، به ترتیب:
+     *  ۱) «مدل انتخاب‌شده در موتور تبدیل صدا به متن» (هرچه آنجا تیک خورده یا خودکار)؛
+     *  ۲) یک فایل موتور STT که مستقیم از همین فهرست برگزیده شده (مثلاً tinyasr)؛
+     *  ۳) مدل اضافی (sherpa / سرویس ابری)؛ ۴) مدل داخلی Vosk / Whisper؛
+     *  ۵) در آخر، هر موتوری که در موتور STT قابل استفاده است.
+     */
+    private fun resolveSource(): LiveSpeechSources.Source? {
+        val id = LiveTranslateSettings.modelId(app)
+        val lang = LiveTranslateSettings.speechLang(app)
+        if (id == LiveSpeechSources.STT_SELECTED) {
+            LiveSpeechSources.sttSelected(app, lang)?.let { return LiveSpeechSources.fromEngine(it) }
+        } else if (id.startsWith(LiveSpeechSources.PACK_PREFIX)) {
+            LiveSpeechSources.livePack(app, id.removePrefix(LiveSpeechSources.PACK_PREFIX))?.let {
+                return LiveSpeechSources.Source(pack = it)
+            }
+        }
+        pickExt()?.let { return LiveSpeechSources.Source(ext = it) }
+        pickModel()?.let { return LiveSpeechSources.Source(model = it) }
+        LiveSpeechSources.sttSelected(app, lang)?.let { return LiveSpeechSources.fromEngine(it) }
+        return null
+    }
+
     /** آیا می‌شود صدای این منبع را مستقل از پخش دیکود کرد؟ (فایل محلی/واردشده، لینک مستقیم) */
     private fun canDecodeAhead(uri: Uri): Boolean {
         return when (uri.scheme?.lowercase()) {
@@ -448,10 +472,9 @@ class LiveTranslateController(
     }
 
     private fun startAudio(silent: Boolean): Boolean {
-        val ext = pickExt()
-        val model = if (ext == null) pickModel() else null
-        if (ext == null && model == null) {
-            if (!silent) toast(AppLang.t("برای تشخیص صدا باید یک مدل گفتار نصب باشد.", "A speech model must be installed for speech recognition."))
+        val src = resolveSource()
+        if (src == null) {
+            if (!silent) toast(AppLang.t("برای تشخیص صدا باید یک مدل گفتار نصب باشد (از «موتور تبدیل صدا به متن» هم می‌توانید دانلود کنید).", "A speech model must be installed for speech recognition (you can also download one in the “Speech-to-text engine”)."))
             return false
         }
         val e = engine ?: LiveCaptionEngine(app, scope) { player()?.currentPosition ?: 0L }.also {
@@ -459,8 +482,8 @@ class LiveTranslateController(
             it.onStatus = { statusView?.text = statusText(translator.progress()) }
         }
         val cfg = LiveCaptionEngine.Config(
-            model, LiveTranslateSettings.speechLang(app), LiveTranslateSettings.target(app),
-            translate = !anyLang(), ext = ext
+            src.model, LiveTranslateSettings.speechLang(app), LiveTranslateSettings.target(app),
+            translate = !anyLang(), ext = src.ext, pack = src.pack
         )
         feeder?.stop()
         // نتیجهٔ پیش‌پردازش‌شدهٔ کامل از دفعهٔ قبل
@@ -951,20 +974,30 @@ class LiveTranslateController(
         val spSpeech = spinner(speechLangs.map { TranslateLangs.nameOf(it) }, speechLangs.indexOf(LiveTranslateSettings.speechLang(app)).coerceAtLeast(0))
         box.addView(spSpeech)
 
-        // ── مدل تشخیص گفتار: Vosk/Whisper + مدل‌های اضافی (sherpa، سرویس ابری) ──
+        // ── مدل تشخیص گفتار: «همان مدل موتور تبدیل صدا به متن» یا یک مدل مستقل از فهرست ──
+        // فهرست: گزینهٔ پیوند به موتور STT + مدل‌های داخلی (Vosk/Whisper) + فایل‌های افزوده‌شده در موتور STT
+        // (tinyasr و …) + مدل‌های اضافی (sherpa، سرویس ابری) که در موتور STT نصب می‌شوند.
         val models = installedModels()
+        val packs = LiveSpeechSources.livePacks(app)
         val exts = ExtAsrRegistry.installed(app)
-        val modelIds = models.map { it.id } + exts.map { it.id }
-        val modelTitles = models.map { it.title } + exts.map { it.title }
+        val speechCode = LiveTranslateSettings.speechLang(app)
+        val sttEngineNow = LiveSpeechSources.sttSelected(app, speechCode)
+        val hasAnyModel = models.isNotEmpty() || packs.isNotEmpty() || exts.isNotEmpty() || sttEngineNow != null
+        val modelIds = listOf(LiveSpeechSources.STT_SELECTED) +
+            models.map { it.id } + packs.map { LiveSpeechSources.PACK_PREFIX + it.id } + exts.map { it.id }
+        val modelTitles = listOf(LiveSpeechSources.sttSelectedTitle(app, speechCode)) +
+            models.map { it.title } + packs.map { LiveSpeechSources.packTitle(it) } + exts.map { it.title }
         box.addView(label(AppLang.t("مدل تشخیص گفتار", "Speech recognition model"), bold = true))
-        val spModel: Spinner? = if (modelIds.isNotEmpty()) {
-            val curId = LiveTranslateSettings.modelId(app).takeIf { it in modelIds } ?: pickModel()?.id
+        val spModel: Spinner? = if (hasAnyModel) {
+            val curId = LiveTranslateSettings.modelId(app).takeIf { it in modelIds }
+                ?: pickModel()?.id
+                ?: LiveSpeechSources.STT_SELECTED
             spinner(modelTitles, modelIds.indexOf(curId).coerceAtLeast(0)).also { box.addView(it) }
         } else {
             box.addView(label(
                 AppLang.t(
-                    "هیچ مدل گفتاری نصب نیست. یک مدل (مثلاً Vosk فارسی یا Whisper) را یک‌بار دانلود کنید؛ بعد از آن تشخیص صدا بدون اینترنت کار می‌کند (فقط خودِ ترجمه اگر آنلاین باشد اینترنت می‌خواهد).",
-                    "No speech model is installed. Download a model (e.g. Persian Vosk or Whisper) once; after that recognition works offline (only the translation needs internet if you use an online engine)."
+                    "هیچ مدل گفتاری نصب نیست. یک مدل (مثلاً Vosk فارسی، Whisper یا tinyasr) را یک‌بار دانلود کنید؛ بعد از آن تشخیص صدا بدون اینترنت کار می‌کند (فقط خودِ ترجمه اگر آنلاین باشد اینترنت می‌خواهد).",
+                    "No speech model is installed. Download a model (e.g. Persian Vosk, Whisper or tinyasr) once; after that recognition works offline (only the translation needs internet if you use an online engine)."
                 ), 11.5f, top = 4
             ))
             box.addView(button(AppLang.t("⬇ دانلود مدل گفتار", "⬇ Download a speech model")) {
@@ -972,12 +1005,17 @@ class LiveTranslateController(
             })
             null
         }
-        box.addView(button(AppLang.t("🧩 مدل‌های گفتاری بیشتر (sherpa-onnx، Hugging Face، سرویس ابری)…", "🧩 More speech models (sherpa-onnx, Hugging Face, cloud)…")) {
-            ExtAsrBrowser.show(act) {
-                // فهرست مدل‌ها تغییر کرده؛ پنجره را دوباره باز می‌کنیم
-                dialogRef?.dismiss()
-                showDialog()
-            }
+        box.addView(label(
+            AppLang.t(
+                "«مدل انتخاب‌شده در موتور تبدیل صدا به متن» یعنی هر مدلی که در صفحهٔ آن موتور تیک زده‌اید (یا همه، در حالت خودکار) به زبان گفتار فیلم می‌خورد. یا یک مدل را از همین فهرست مستقل انتخاب کنید.",
+                "“Model chosen in the Speech-to-text engine” uses whatever is ticked on that engine's page (or all of them in automatic mode) for the movie's speech language. Or pick one model from this list independently."
+            ), 11f, top = 4
+        ))
+        // دانلود و مدیریت مدل‌ها، «مدل‌های گفتاری بیشتر» (sherpa-onnx، Hugging Face، سرویس ابری) و انتخاب فایل‌ها حالا آنجاست
+        box.addView(button(AppLang.t("🎤 مدیریت و دانلود مدل‌ها در «موتور تبدیل صدا به متن»…", "🎤 Manage and download models in the “Speech-to-text engine”…")) {
+            // پنجره بسته می‌شود تا هنگام برگشت و باز کردن دوباره، فهرست مدل‌ها تازه باشد
+            dialogRef?.dismiss()
+            act.startActivity(Intent(act, SttEngineActivity::class.java))
         })
 
         box.addView(label(AppLang.t("نمایش (وقتی «فقط همان زبان» خاموش است)", "Display (when “Show only that language” is off)"), bold = true))

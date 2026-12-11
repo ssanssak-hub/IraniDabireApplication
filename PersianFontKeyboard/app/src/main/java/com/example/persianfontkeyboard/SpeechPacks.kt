@@ -144,8 +144,9 @@ object SpeechPacks {
      * selection: null = همهٔ موتورها (خودکار)، وگرنه فقط شناسه‌های انتخاب‌شده (اگر هیچ‌کدامشان نصب نبود، همه).
      * Whisper چندزبانه است و همیشه می‌ماند؛ Vosk فقط برای زبان خودش.
      */
-    fun ranked(c: Context, code: String, selection: Set<String>?, whisperAvailable: Boolean): List<Engine> {
-        syncBundledOnce(c)
+    fun ranked(c: Context, code: String, selection: Set<String>?, whisperAvailable: Boolean, sync: Boolean = true): List<Engine> {
+        // sync=false: برای صدا زدن از نخ اصلی (مثل ترجمهٔ زنده) که نباید فایل‌های assets را کپی کند
+        if (sync) syncBundledOnce(c)
         var list = usable(c)
         if (selection != null) {
             val chosen = list.filter { it.id in selection }
