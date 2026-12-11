@@ -286,4 +286,5 @@
     <string name="menu_app_icon">آیکون اپلیکیشن</string>
     <string name="label_live_movie_activity">پخش زنده فیلم</string>
     <string name="label_live_movie_player_activity">پخش زنده فیلم (پلیر)</string>
+    <string name="label_media_to_text_activity">تبدیل چندرسانه به متن و برعکس + ترجمه</string>
 </resources>

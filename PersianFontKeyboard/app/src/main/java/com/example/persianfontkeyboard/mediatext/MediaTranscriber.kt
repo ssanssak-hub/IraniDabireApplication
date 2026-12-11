@@ -1,0 +1,214 @@
+package com.example.persianfontkeyboard.mediatext
+
+import android.content.Context
+import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.AudioExtractor
+import com.example.persianfontkeyboard.SpeechPacks
+import com.example.persianfontkeyboard.SubtitleLine
+import com.example.persianfontkeyboard.SubtitleSegmenter
+import com.example.persianfontkeyboard.TinyAsrNative
+import com.example.persianfontkeyboard.VoskEngine
+import com.example.persianfontkeyboard.WhisperEngine
+import com.example.persianfontkeyboard.dictionary.SttRecognizers
+import org.json.JSONArray
+import java.io.File
+
+/**
+ * تبدیل فایل صوتی/تصویری (هر قالبی که FFmpeg بخواند) به خط‌های متن زمان‌دار، مستقیم و بدون نیاز به پخش.
+ *
+ * موتور تشخیص گفتار همان موتوری است که در «موتور تبدیل صدا به متن» (فرهنگ واژگان) انتخاب شده
+ * ([SttRecognizers.ranked]: tinyasr، Whisper و Vosk)؛ اگر موتور اول متنی نداد، موتور بعدی امتحان می‌شود.
+ * همهٔ توابع مسدودکننده‌اند و باید روی نخ پس‌زمینه صدا زده شوند.
+ */
+object MediaTranscriber {
+
+    class Result(val lines: List<SubtitleLine>, val engineTitle: String)
+
+    class Failure(message: String) : Exception(message)
+    class Cancelled : Exception()
+
+    /** بخش اول کار (استخراج صدا) چند درصد از نوار پیشرفت را می‌گیرد. */
+    private const val EXTRACT_SHARE = 8
+
+    /** موتورهای قابل‌استفاده برای این زبان، به ترتیب اولویت؛ روی نخ پس‌زمینه صدا بزنید. */
+    fun engines(ctx: Context, code: String): List<SpeechPacks.Engine> = try {
+        SttRecognizers.ranked(ctx, code)
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    fun noEngineMessage(): String = AppLang.t(
+        "هیچ موتور تشخیص گفتاری نصب نیست. از «فرهنگ واژگان ← موتور تبدیل صدا به متن» یک مدل (Whisper، Vosk یا tinyasr) دانلود یا اضافه کنید.",
+        "No speech-recognition engine is installed. In “Dictionary → Speech-to-text engine” download or add a model (Whisper, Vosk or tinyasr)."
+    )
+
+    fun transcribe(
+        ctx: Context,
+        media: String,
+        code: String,
+        cleanup: Boolean,
+        maxChars: Int,
+        onProgress: (percent: Int, message: String) -> Unit,
+        cancelled: () -> Boolean
+    ): Result {
+        val list = engines(ctx, code).take(3)
+        if (list.isEmpty()) throw Failure(noEngineMessage())
+        // «saf:…» یعنی فایلی که از انتخابگر فایل آمده و FFmpeg مستقیم از روی آن می‌خواند (بدون کپی در حافظه)
+        if (!media.startsWith("saf:") && !File(media).isFile) throw Failure(AppLang.t("فایل رسانه پیدا نشد؛ دوباره آن را انتخاب کنید.", "The media file wasn't found; choose it again."))
+
+        val dir = File(ctx.cacheDir, "media_text").apply { mkdirs() }
+        dir.listFiles()?.forEach { if (it.name.endsWith(".pcm")) it.delete() }
+        val pcm = File(dir, "audio_${System.currentTimeMillis()}.pcm")
+        try {
+            onProgress(0, AppLang.t("استخراج صدا از فایل…", "Extracting the audio from the file…"))
+            try {
+                AudioExtractor.extract(media, pcm, cleanup)
+            } catch (e: AudioExtractor.ExtractException) {
+                if (cancelled()) throw Cancelled()
+                throw Failure(e.message ?: AppLang.t("استخراج صدا ناموفق بود", "Audio extraction failed"))
+            }
+            if (cancelled()) throw Cancelled()
+            onProgress(EXTRACT_SHARE, AppLang.t("صدا آماده شد؛ تشخیص گفتار…", "The audio is ready; recognizing speech…"))
+
+            var lastError: String? = null
+            for ((i, e) in list.withIndex()) {
+                if (cancelled()) throw Cancelled()
+                val tag = e.title
+                val fn: (Int, String) -> Unit = { p, m -> onProgress(EXTRACT_SHARE + p * (100 - EXTRACT_SHARE) / 100, m) }
+                try {
+                    val lines = runEngine(ctx, e, code, pcm, maxChars, tag, fn, cancelled)
+                    if (cancelled()) throw Cancelled()
+                    if (lines.isNotEmpty()) return Result(lines, tag)
+                    lastError = AppLang.t("«$tag» گفتاری نشناخت", "“$tag” didn't recognize any speech")
+                } catch (c: Cancelled) {
+                    throw c
+                } catch (oom: OutOfMemoryError) {
+                    lastError = AppLang.t("حافظهٔ دستگاه برای «$tag» کافی نبود", "Not enough memory for “$tag”")
+                } catch (t: Throwable) {
+                    lastError = t.message ?: t.javaClass.simpleName
+                }
+                if (i < list.size - 1) onProgress(EXTRACT_SHARE, AppLang.t("موتور بعدی امتحان می‌شود…", "Trying the next engine…"))
+            }
+            throw Failure(
+                AppLang.t(
+                    "گفتاری شناخته نشد. زبان گفتار یا موتور دیگری را امتحان کنید.",
+                    "No speech was recognized. Try another speech language or engine."
+                ) + (lastError?.let { "\n($it)" } ?: "")
+            )
+        } finally {
+            pcm.delete()
+        }
+    }
+
+    private fun isPersian(e: SpeechPacks.Engine, code: String): Boolean =
+        code == "fa" || (code == "auto" && e.langs.size == 1 && e.langs[0] == "fa")
+
+    private fun runEngine(
+        ctx: Context,
+        e: SpeechPacks.Engine,
+        code: String,
+        pcm: File,
+        maxChars: Int,
+        title: String,
+        progress: (Int, String) -> Unit,
+        cancelled: () -> Boolean
+    ): List<SubtitleLine> {
+        val persian = isPersian(e, code)
+        return when (e.kind) {
+            SpeechPacks.Kind.VOSK -> {
+                progress(0, AppLang.t("بارگذاری $title…", "Loading $title…"))
+                val words = VoskEngine.transcribe(e.path, pcm, { p ->
+                    progress(p, AppLang.t("تشخیص گفتار ($title): $p٪", "Speech recognition ($title): $p%"))
+                }, cancelled)
+                SubtitleSegmenter.fromWords(words, maxChars, persian)
+            }
+            SpeechPacks.Kind.WHISPER -> {
+                progress(0, AppLang.t("بارگذاری $title…", "Loading $title…"))
+                val engine = WhisperEngine(e.path)
+                try {
+                    engine.load()
+                    val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+                    val segs = engine.transcribe(pcm, code, threads, 1, { p ->
+                        progress(p, AppLang.t("تشخیص گفتار ($title): $p٪", "Speech recognition ($title): $p%"))
+                    }, cancelled)
+                    SubtitleSegmenter.fromSegments(segs, maxChars, persian)
+                } finally {
+                    engine.close()
+                }
+            }
+            SpeechPacks.Kind.TINYASR -> runTiny(ctx, e, code, pcm, maxChars, persian, title, progress, cancelled)
+            else -> emptyList()
+        }
+    }
+
+    /** tinyasr: صدا را در تکه‌های ~۲ دقیقه‌ای (برش در آرام‌ترین جا) می‌دهد تا درصد پیشرفت درست باشد. */
+    private fun runTiny(
+        ctx: Context,
+        e: SpeechPacks.Engine,
+        code: String,
+        pcm: File,
+        maxChars: Int,
+        persian: Boolean,
+        title: String,
+        progress: (Int, String) -> Unit,
+        cancelled: () -> Boolean
+    ): List<SubtitleLine> {
+        if (!TinyAsrNative.available) return emptyList()
+        val vad = SpeechPacks.vadFile(ctx) ?: throw Failure(AppLang.t("فایل silero_vad.onnx هم لازم است.", "The silero_vad.onnx file is needed too."))
+        progress(0, AppLang.t("بارگذاری $title…", "Loading $title…"))
+        val native = TinyAsrNative()
+        val handle = native.nLoad(e.path, vad.absolutePath, Runtime.getRuntime().availableProcessors().coerceIn(1, 2))
+        if (handle == 0L) {
+            val why = try { native.nLastError() } catch (_: Throwable) { "" }
+            throw Failure(AppLang.t("بارگذاری مدل tinyasr ناموفق بود", "Loading the tinyasr model failed") + if (why.isBlank()) "" else ": $why")
+        }
+        try {
+            val modelLangs = native.nLangs(handle).split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            val fixed = if (code != "auto" && code.lowercase() in modelLangs) code.lowercase() else null
+            val words = ArrayList<SubtitleSegmenter.Word>()
+            AudioExtractor.PcmReader(pcm).use { reader ->
+                val rate = AudioExtractor.SAMPLE_RATE
+                val total = reader.totalSamples.coerceAtLeast(1L)
+                val chunk = 120L * rate
+                val tail = 8L * rate
+                var pos = 0L
+                while (pos < reader.totalSamples) {
+                    if (cancelled()) throw Cancelled()
+                    var end = minOf(reader.totalSamples, pos + chunk)
+                    if (end < reader.totalSamples) {
+                        end = reader.quietestPoint(end - tail, end)
+                        if (end <= pos + rate) end = minOf(reader.totalSamples, pos + chunk)
+                        if (reader.totalSamples - end < rate) end = reader.totalSamples
+                    }
+                    val samples = reader.readFloats(pos, (end - pos).toInt())
+                    val offset = pos.toDouble() / rate
+                    val bytes = native.nTranscribe(handle, samples, fixed, 0)
+                    if (bytes != null) collectTiny(String(bytes, Charsets.UTF_8), offset, words)
+                    pos = end
+                    val p = (pos * 100 / total).toInt().coerceIn(0, 100)
+                    progress(p, AppLang.t("تشخیص گفتار ($title): $p٪", "Speech recognition ($title): $p%"))
+                }
+            }
+            return SubtitleSegmenter.fromWords(words, maxChars, persian)
+        } finally {
+            try { native.nFree(handle) } catch (_: Throwable) { }
+        }
+    }
+
+    /** خط اول خروجی tinyasr کد زبان است؛ هر خط بعدی یک آرایهٔ JSON از واژه‌ها. */
+    private fun collectTiny(text: String, offset: Double, out: MutableList<SubtitleSegmenter.Word>) {
+        for (line in text.split('\n').drop(1)) {
+            if (line.isBlank()) continue
+            try {
+                val arr = JSONArray(line)
+                for (i in 0 until arr.length()) {
+                    val w = arr.getJSONObject(i)
+                    val t = w.optString("text", "").trim()
+                    if (t.isEmpty()) continue
+                    out.add(SubtitleSegmenter.Word(offset + w.optDouble("start", 0.0), offset + w.optDouble("end", 0.0), t))
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+}

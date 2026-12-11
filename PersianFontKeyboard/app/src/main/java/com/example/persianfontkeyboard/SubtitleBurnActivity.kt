@@ -417,6 +417,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
         configurePreview()
         buildLiveMovieCard()
+        buildMediaToTextCard()
         buildMediaCard()
         buildSubtitleCard()
         buildLookCard()
@@ -432,6 +433,15 @@ class SubtitleBurnActivity : AppCompatActivity() {
         label(c, AppLang.t("لینک مستقیم یا فیلم گوشی را پخش زنده کنید، یا دانلود و همزمان تماشا کنید.", "Play a direct link or a phone movie live, or download it and watch meanwhile."), 12f).setTextColor(secondaryAttr())
         button(c, AppLang.t("🎬 پخش زنده فیلم", "🎬 Live movie player")) {
             startActivity(Intent(this, LiveMovieActivity::class.java))
+        }
+    }
+
+    /** «تبدیل چندرسانه به متن و برعکس + ترجمه»: فیلم/صدا/موسیقی ← متن یا زیرنویس، و متن ← صدا. */
+    private fun buildMediaToTextCard() {
+        val c = card(AppLang.t("تبدیل چندرسانه به متن و برعکس + ترجمه", "Media ↔ text + translation"))
+        label(c, AppLang.t("فیلم، صدا یا موسیقی را مستقیم (بدون تماشا) به متن یا زیرنویس تبدیل کنید (TXT، SRT، PDF …)، ترجمه کنید، یا متن را به فایل صوتی تبدیل کنید.", "Convert a video, voice or music file straight to text or subtitles (TXT, SRT, PDF …), translate it, or turn text into an audio file."), 12f).setTextColor(secondaryAttr())
+        button(c, AppLang.t("🎞 تبدیل چندرسانه به متن و برعکس", "🎞 Media ↔ text")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.mediatext.MediaToTextActivity::class.java))
         }
     }
 

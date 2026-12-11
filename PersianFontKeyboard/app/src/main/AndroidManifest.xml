@@ -892,6 +892,17 @@
         </receiver>
 
         <activity
+            android:name=".mediatext.MediaToTextActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="@string/label_media_to_text_activity" />
+
+        <service
+            android:name=".mediatext.MediaTextService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <activity
             android:name=".AutoSubtitleActivity"
             android:exported="false"
             android:label="@string/label_auto_subtitle_activity" />

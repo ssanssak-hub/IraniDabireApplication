@@ -515,4 +515,8 @@ class LiveCaptionEngine(
             val text = if (translated) CaptionMix.forExport(it.original, it.translated, bilingual) else it.original
             SubtitleLine(text, it.start, it.end)
         }
+
+    /** خط‌های ساخته‌شده با متن اصلی و ترجمه (برای پنجرهٔ مشترک خروجی). */
+    fun exportPairs(): List<com.example.persianfontkeyboard.mediatext.TLine> =
+        track.snapshot().map { com.example.persianfontkeyboard.mediatext.TLine(it.start, it.end, it.original, it.translated) }
 }

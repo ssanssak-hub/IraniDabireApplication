@@ -70,6 +70,13 @@ class LiveSubtitleTranslator(private val app: Context, private val scope: Corout
         return ls.mapIndexed { i, l -> SubtitleLine(CaptionMix.forExport(l.text, o.getOrNull(i), bilingual), l.startSeconds, l.endSeconds) }
     }
 
+    /** خط‌های فایل با متن اصلی و ترجمه (برای پنجرهٔ مشترک خروجی). */
+    fun exportPairs(): List<com.example.persianfontkeyboard.mediatext.TLine> {
+        val ls = lines
+        val o = out
+        return ls.mapIndexed { i, l -> com.example.persianfontkeyboard.mediatext.TLine(l.startSeconds, l.endSeconds, l.text, o.getOrNull(i)) }
+    }
+
     fun stop() {
         job?.cancel()
         job = null

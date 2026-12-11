@@ -148,6 +148,13 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     // ---------- ترجمهٔ زنده (موتور ترجمهٔ فرهنگ واژگان) ----------
     private lateinit var live: LiveTranslateController
 
+    // ---------- صدای دوبله / صدای افزوده ----------
+    private lateinit var mixer: com.example.persianfontkeyboard.mediatext.ExtraAudioMixer
+    private lateinit var dubUi: com.example.persianfontkeyboard.mediatext.DubUi
+    private val pickDub = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) dubUi.onPicked(uri, displayNameOf(uri))
+    }
+
     // ---------- نماها ----------
     private lateinit var rootFrame: FrameLayout
     private lateinit var gestureLayer: View
@@ -229,7 +236,14 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             this, { player }, { subLines }, { subDelaySec }, { keyHash() },
             { bytes, name -> onSubtitleBytes(bytes, name) }, { toast(it) }
         )
+        mixer = com.example.persianfontkeyboard.mediatext.ExtraAudioMixer(this, { player }, { keyHash() }, { toast(it) })
+        dubUi = com.example.persianfontkeyboard.mediatext.DubUi(
+            this, mixer,
+            { pickDub.launch(arrayOf("audio/*", "video/*", "application/octet-stream")) },
+            { dubVideoRef() }, { player?.duration?.takeIf { it > 0 } ?: 0L }, { keyHash() }, { live.dubSource() }
+        )
         initPlayer()
+        mixer.load()
         live.onPlayerReady()
         restoreSavedSubtitle()
         live.onSubtitleChanged(subLines)
@@ -243,6 +257,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         errorDialog?.dismiss()
         saveProgress()
         live.release()
+        mixer.release()
         player?.release()
         player = null
         previewExec.shutdownNow()
@@ -772,6 +787,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             timeCur.text = num(MovieFormat.clock(pos))
         }
         updateSubtitle(pos / 1000.0)
+        mixer.tick()
         updateDownloadRow()
         if (tickCount % 25 == 0) saveProgress()
         checkGrowingHint()
@@ -1497,6 +1513,18 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
 
     // ------------------------------------------------------------------ منوی بیشتر
 
+    private fun displayNameOf(uri: Uri): String = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (_: Exception) { null } ?: (uri.lastPathSegment?.substringAfterLast('/') ?: "audio")
+
+    /** فیلم فعلی برای ساخت فیلم دوبله‌شده. */
+    private fun dubVideoRef(): com.example.persianfontkeyboard.mediatext.VideoRef? {
+        currentFile()?.let { return com.example.persianfontkeyboard.mediatext.VideoRef(it.absolutePath, it.name) }
+        sourceUri?.let { return com.example.persianfontkeyboard.mediatext.VideoRef(it.toString(), movieTitle) }
+        streamUrl?.takeIf { it.isNotBlank() }?.let { return com.example.persianfontkeyboard.mediatext.VideoRef(it, movieTitle) }
+        return null
+    }
+
     private fun currentFile(): File? {
         val t = task
         if (t != null && t.state == DlState.COMPLETED) return t.finalPath?.let { File(it) }?.takeIf { it.exists() }
@@ -1510,6 +1538,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         add(AppLang.t("⏩ سرعت پخش (${num(MovieFormat.speedLabel(speed))})", "⏩ Playback speed (${MovieFormat.speedLabel(speed)})")) { showSpeedDialog() }
         add(AppLang.t("🎚 کیفیت پخش", "🎚 Playback quality")) { showQualityDialog() }
         add(AppLang.t("🔊 زبان / مسیر صدا", "🔊 Audio language / track")) { showAudioDialog() }
+        add(AppLang.t("🎙 صدای دوبله / صدای افزوده", "🎙 Dub / extra audio")) { dubUi.show() }
         add(AppLang.t("💬 زیرنویس", "💬 Subtitles")) { showSubtitleMenu() }
         add(AppLang.t("🌐 ترجمهٔ زنده (زیرنویس و صدا)", "🌐 Live translation (subtitle and audio)")) { live.showDialog() }
         add(AppLang.t("📐 اندازهٔ تصویر (${resizeName()})", "📐 Picture size (${resizeName()})")) { cycleResize() }
@@ -1693,6 +1722,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         startSource(p, savedPosition())
         p.prepare()
         p.playWhenReady = true
+        mixer.load() // صدای افزودهٔ هر فیلم جدا ذخیره می‌شود
     }
 
     // ------------------------------------------------------------------ پیش‌نمایش تصویر روی نوار پیشرفت

@@ -747,12 +747,23 @@ class LiveTranslateController(
         return out
     }
 
+    /** ترجمه‌های آمادهٔ فیلم (جمله‌های ترجمه‌شده) و زبان مقصد، برای ساخت فایل دوبله؛ null اگر چیزی نیست. */
+    fun dubSource(): Pair<List<com.example.persianfontkeyboard.mediatext.TLine>, String>? {
+        if (LiveTranslateSettings.anyLanguage(app)) return null
+        val lists = ArrayList<List<com.example.persianfontkeyboard.mediatext.TLine>>()
+        engine?.takeIf { it.track.size > 0 }?.let { lists.add(it.exportPairs()) }
+        if (translator.total > 0 && translator.progress().done > 0) lists.add(translator.exportPairs())
+        val ok = lists.map { l -> l.filter { !it.translated.isNullOrBlank() && it.translated!!.trim() != it.original.trim() } }
+            .maxByOrNull { it.size } ?: return null
+        return if (ok.isEmpty()) null else ok to LiveTranslateSettings.target(app)
+    }
+
     private fun dubTick(posSec: Double) {
         if (!dubOn()) return
         val p = player() ?: return
         val d = dubber ?: AheadDubber(
             app,
-            { v -> player()?.volume = v },
+            { v -> player()?.volume = v * com.example.persianfontkeyboard.mediatext.AudioMix.originalFactor },
             { LiveTranslateSettings.originalLevel(app) },
             { LiveTranslateSettings.dubFit(app) },
             // سرعت خواندن دوبله = سرعت پخش فیلم × ضریب انتخابی کاربر
@@ -1130,60 +1141,39 @@ class LiveTranslateController(
 
     private fun showExportDialog() {
         val items = ArrayList<String>()
-        val sources = ArrayList<() -> List<SubtitleLine>>()
+        val sources = ArrayList<() -> List<com.example.persianfontkeyboard.mediatext.TLine>>()
         val names = ArrayList<String>()
-        fun add(title: String, name: String, src: () -> List<SubtitleLine>) {
+        fun add(title: String, name: String, src: () -> List<com.example.persianfontkeyboard.mediatext.TLine>) {
             items.add(title); names.add(name); sources.add(src)
         }
         val e = engine
         if (translator.total > 0 && translator.progress().done > 0) {
-            add(AppLang.t("زیرنویس فایل ← ترجمه‌شده", "Subtitle file → translated"), "translated") { translator.exportLines(false) }
-            add(AppLang.t("زیرنویس فایل ← دوزبانه", "Subtitle file → bilingual"), "bilingual") { translator.exportLines(true) }
+            add(AppLang.t("زیرنویس فایل (اصلی و ترجمه)", "Subtitle file (original and translation)"), "subtitle") { translator.exportPairs() }
         }
         if (e != null && e.track.size > 0) {
-            add(AppLang.t("صدای فیلم ← متن اصلی (تا اینجا)", "Movie audio → original text (so far)"), "speech") { e.exportLines(translated = false, bilingual = false) }
-            add(AppLang.t("صدای فیلم ← ترجمه‌شده (تا اینجا)", "Movie audio → translated (so far)"), "speech.translated") { e.exportLines(translated = true, bilingual = false) }
-            add(AppLang.t("صدای فیلم ← دوزبانه (تا اینجا)", "Movie audio → bilingual (so far)"), "speech.bilingual") { e.exportLines(translated = true, bilingual = true) }
+            add(AppLang.t("صدای فیلم ← متن (تا اینجا؛ اصلی و ترجمه)", "Movie audio → text (so far; original and translation)"), "speech") { e.exportPairs() }
         }
         if (items.isEmpty()) {
             toast(AppLang.t("هنوز زیرنویسی ساخته یا ترجمه نشده است.", "No subtitle has been generated or translated yet."))
             return
         }
+        val open = { lines: List<com.example.persianfontkeyboard.mediatext.TLine>, kind: String ->
+            // پنجرهٔ مشترک: قالب‌های SRT/VTT/SBV/LRC/TXT/CSV/JSON/PDF، با یا بدون زمان، اصلی/ترجمه/هر دو
+            com.example.persianfontkeyboard.mediatext.TranscriptExportUi.show(act, keyHash(), lines, kind) { bytes, name ->
+                // فایل ساخته‌شده خودش زیرنویس نهایی است؛ دیگر نباید دوباره ترجمه شود
+                LiveTranslateSettings.setFileEnabled(app, false)
+                translator.stop()
+                useSrt(bytes, name)
+            }
+        }
+        if (items.size == 1) {
+            open(sources[0](), names[0])
+            return
+        }
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("کدام زیرنویس؟", "Which subtitle?"))
-            .setItems(items.toTypedArray()) { _, which ->
-                val lines = sources[which]()
-                if (lines.isEmpty()) {
-                    toast(AppLang.t("خطی برای ذخیره نیست.", "There are no lines to save."))
-                } else {
-                    askUseOrShare(lines, names[which])
-                }
-            }
+            .setItems(items.toTypedArray()) { _, which -> open(sources[which](), names[which]) }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .showStyled()
-    }
-
-    private fun askUseOrShare(lines: List<SubtitleLine>, kind: String) {
-        val bytes = SubtitleSegmenter.toSrt(lines).toByteArray(Charsets.UTF_8)
-        val name = "${keyHash()}.$kind.srt"
-        AlertDialog.Builder(act)
-            .setTitle(AppLang.t("${lines.size} خط آماده است", "${lines.size} lines are ready"))
-            .setItems(
-                arrayOf(
-                    AppLang.t("▶ استفاده در همین پلیر", "▶ Use in this player"),
-                    AppLang.t("📤 ذخیره و اشتراک‌گذاری فایل SRT", "📤 Save and share the SRT file")
-                )
-            ) { _, which ->
-                if (which == 0) {
-                    // فایل ساخته‌شده خودش زیرنویس نهایی است؛ دیگر نباید دوباره ترجمه شود
-                    LiveTranslateSettings.setFileEnabled(app, false)
-                    translator.stop()
-                    useSrt(bytes, name)
-                } else {
-                    shareSrt(bytes, name)
-                }
-            }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
     }
 
