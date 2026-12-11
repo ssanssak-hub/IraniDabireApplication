@@ -1,4 +1,5 @@
 name: Unzip Archive
+
 on:
   push:
     paths:
@@ -8,31 +9,83 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: unzip-archive
+  cancel-in-progress: false
+
 jobs:
   unzip:
     runs-on: ubuntu-latest
+    env:
+      # ─────────────────────────────────────────────────────────
+      # لیست پوشه‌های اول (هر خط یک نام). اگه اولین پوشه‌ی داخل زیپ
+      # یکی از این‌ها بود، اون پوشه حذف می‌شه و بقیه‌ی محتوا با همون
+      # ساختار کنار فایل زیپ آنزیپ می‌شه. اگه نبود، عادی آنزیپ می‌شه.
+      # ─────────────────────────────────────────────────────────
+      STRIP_FOLDERS: |
+        Persian-font-keyboard--main
+        Persian-font-keyboard-main
+        IraniDabireApplication-main
+        IraniDabireApplication--main
     steps:
       - uses: actions/checkout@v6
-      
+
       - name: Unzip all zip files recursively
+        shell: bash
         run: |
-          # پیدا کردن تمام فایل‌های زیپ در تمام پوشه‌ها
-          find . -name "*.zip" -type f | while read file; do
-            echo "Extracting $file..."
-            # استخراج در همان مسیری که فایل زیپ قرار دارد
-            unzip -o "$file" -d "$(dirname "$file")"
-            # حذف فایل زیپ بعد از استخراج
-            rm "$file"
-          done
-          
+          set -uo pipefail
+          export LC_ALL=C.UTF-8
+
+          # لیست پوشه‌ها را پاکسازی کن (حذف خط خالی و فاصله‌های اضافه)
+          mapfile -t STRIP_LIST < <(printf '%s\n' "$STRIP_FOLDERS" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sed '/^$/d')
+
+          in_list() {
+            local name="${1,,}" item
+            for item in "${STRIP_LIST[@]}"; do
+              [[ "${item,,}" == "$name" ]] && return 0
+            done
+            return 1
+          }
+
+          # فایل‌های زیپ (با پشتیبانی از فاصله و حروف فارسی در نام)
+          while IFS= read -r -d '' file; do
+            dir="$(dirname "$file")"
+            echo "━━ Processing: $file"
+
+            # اولین پوشه‌ی سطح اول داخل زیپ (بدون __MACOSX و فایل‌های بدون پوشه)
+            first_dir="$(unzip -Z1 "$file" | grep -v '^__MACOSX/' | grep '/' | head -n1 | cut -d/ -f1)"
+            # اگر اولین ورودی واقعی خودش فایل سطح اول بود، پوشه‌ی اول وجود ندارد
+            first_entry="$(unzip -Z1 "$file" | grep -v '^__MACOSX/' | head -n1)"
+            first_top="${first_entry%%/*}"
+
+            if [[ -n "$first_dir" && "$first_top" == "$first_dir" ]] && in_list "$first_dir"; then
+              echo "   '$first_dir' is in the list → stripping it"
+              tmp="$(mktemp -d)"
+              unzip -q -o "$file" -x '__MACOSX/*' -d "$tmp" || { echo "   unzip failed, skipping"; rm -rf "$tmp"; continue; }
+
+              # محتوای پوشه‌ی اول را مستقیم در کنار زیپ بریز (ساختار داخلی حفظ می‌شود)
+              cp -a "$tmp/$first_dir/." "$dir/"
+              # اگر چیز دیگری هم در سطح اول زیپ بود، همان‌طور که هست آنزیپ شود
+              find "$tmp" -mindepth 1 -maxdepth 1 ! -name "$first_dir" -exec cp -a {} "$dir/" \;
+              rm -rf "$tmp"
+            else
+              echo "   not in list → normal extract"
+              unzip -q -o "$file" -x '__MACOSX/*' -d "$dir" || { echo "   unzip failed, skipping"; continue; }
+            fi
+
+            # فقط بعد از استخراج موفق، زیپ حذف شود
+            rm -f -- "$file"
+          done < <(find . -path ./.git -prune -o -type f -iname '*.zip' -print0)
+
       - name: Commit changes
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add .
+          git add -A
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
             git commit -m "Extract zip archive"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push
           fi
