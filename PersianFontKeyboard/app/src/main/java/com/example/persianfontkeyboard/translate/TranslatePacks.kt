@@ -35,6 +35,12 @@ sealed class PackParsed {
 
     /** فایل زبان تک‌زبانه (کلید ← متن)؛ برای ساخت جفت باید فایل زبان مقابل هم باشد. */
     class Keys(val map: Map<String, String>, val lang: String?) : PackParsed()
+
+    /** فایل بزرگ جدول‌مانند که جریانی (خط‌به‌خط) وارد پایگاه می‌شود؛ [file] تا پایان افزودن باید بماند. */
+    class Stream(val file: File, val from: String?, val to: String?, val sample: List<Pair<String, String>>) : PackParsed()
+
+    /** فایل متنیِ بزرگ «هر خط یک جمله»؛ با فایل مقابلش جریانی جفت می‌شود. */
+    class Lines(val file: File, val lang: String?) : PackParsed()
 }
 
 class TPack(
@@ -46,7 +52,11 @@ class TPack(
     val count: Int,
     val source: String,
     val addedAt: Long,
-    val enabled: Boolean
+    val enabled: Boolean,
+    /** حجم تقریبی متن‌ها (بایت)؛ ۰ = نامعلوم (بستهٔ قدیمی). */
+    val bytes: Long = 0L,
+    /** نشانی‌های دانلود (هر کدام در یک خط)؛ خالی = از گوشی بوده و به‌روزرسانی ندارد. */
+    val origin: String = ""
 )
 
 /** ابزارهای متنی خالص (بدون اندروید؛ قابل آزمایش واحد). */
@@ -116,10 +126,11 @@ object PackText {
         return out
     }
 
-    /** فایل جدول‌مانند (TSV، CSV، «الف = ب»، «الف ||| ب»، «واژه ترجمه»). */
-    fun parseDelimited(text: String, maxRows: Int): PackParsed.Pairs {
-        val lines = text.trimStart('\uFEFF').lineSequence().map { it.trimEnd('\r') }
-            .filter { it.isNotBlank() && !it.startsWith("#") }.toList()
+    /** برنامهٔ خواندن یک فایل جدول‌مانند: خط چطور بریده شود، سرستون دارد یا نه، و زبان‌ها اگر از سرستون معلوم بود. */
+    class DelimPlan(val cut: (String) -> List<String>, val skipHeader: Boolean, val from: String?, val to: String?)
+
+    /** از چند خط نخست (حداکثر ۳۰ تا استفاده می‌شود) قالب فایل را تشخیص می‌دهد. */
+    fun planDelimited(lines: List<String>): DelimPlan {
         if (lines.isEmpty()) throw IOException(AppLang.t("فایل خالی است.", "The file is empty."))
         val sample = lines.take(30)
         val cut: (String) -> List<String> = when {
@@ -139,7 +150,7 @@ object PackText {
         }
         var fromL: String? = null
         var toL: String? = null
-        var start = 0
+        var skip = false
         val head = cut(lines[0]).map { it.trim() }
         if (head.size >= 2) {
             val a = head[0].lowercase(Locale.ROOT)
@@ -148,22 +159,36 @@ object PackText {
             val lb = langFromWord(b)
             val generic = (a in GENERIC || la != null) && (b in GENERIC || lb != null)
             if (generic && (la != null || lb != null || a in GENERIC)) {
-                start = 1
+                skip = true
                 fromL = la
                 toL = lb
             }
         }
+        return DelimPlan(cut, skip, fromL, toL)
+    }
+
+    /** دو سلول نخست یک خط ← جفت (بدون نقل‌قول و فاصلهٔ کناری)؛ ناقص = null. */
+    fun pairOfCells(c: List<String>): Pair<String, String>? {
+        if (c.size < 2) return null
+        val s = c[0].trim().trim('"')
+        val d = c[1].trim().trim('"')
+        if (s.isEmpty() || d.isEmpty()) return null
+        return s to d
+    }
+
+    /** فایل جدول‌مانند (TSV، CSV، «الف = ب»، «الف ||| ب»، «واژه ترجمه»). */
+    fun parseDelimited(text: String, maxRows: Int): PackParsed.Pairs {
+        val lines = text.trimStart('\uFEFF').lineSequence().map { it.trimEnd('\r') }
+            .filter { it.isNotBlank() && !it.startsWith("#") }.toList()
+        if (lines.isEmpty()) throw IOException(AppLang.t("فایل خالی است.", "The file is empty."))
+        val plan = planDelimited(lines)
         val items = ArrayList<Pair<String, String>>()
-        for (i in start until lines.size) {
-            val c = cut(lines[i])
-            if (c.size < 2) continue
-            val s = c[0].trim().trim('"')
-            val d = c[1].trim().trim('"')
-            if (s.isEmpty() || d.isEmpty()) continue
-            items.add(s to d)
+        for (i in (if (plan.skipHeader) 1 else 0) until lines.size) {
+            val p = pairOfCells(plan.cut(lines[i])) ?: continue
+            items.add(p)
             if (items.size >= maxRows) break
         }
-        return PackParsed.Pairs(items, fromL, toL)
+        return PackParsed.Pairs(items, plan.from, plan.to)
     }
 
     /** دو فایل زبان با کلید یکسان ← جفت‌ها (فقط کلیدهای مشترک). */
@@ -212,7 +237,42 @@ object PackParser {
     const val MAX_FILE_BYTES = 80L * 1024 * 1024
     const val MAX_ENTRIES = 800_000
 
+    /** فایل‌های جدول‌مانند بزرگ‌تر از این جریانی خوانده می‌شوند (کم‌مصرف برای حافظه). */
+    const val STREAM_THRESHOLD = 12L * 1024 * 1024
+    const val MAX_STREAM_BYTES = 600L * 1024 * 1024
+    const val STREAM_MAX_ENTRIES = 4_000_000
+
     val EXTENSIONS = setOf("tsv", "csv", "txt", "tab", "json", "arb", "tmx", "po", "pot", "properties", "xml")
+
+    /** پسوندهایی که در مرورگر مخزن نشان داده می‌شوند: قالب‌های بالا + آرشیو. */
+    val LIST_EXTENSIONS = EXTENSIONS + setOf("zip", "gz")
+
+    private val STREAMABLE = setOf("tsv", "csv", "txt", "tab")
+
+    fun ext(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+
+    /**
+     * مثل [parse]، ولی فایل جدول‌مانندِ بزرگ (تا ۶۰۰ مگابایت) را نمی‌خواند و فقط «برنامهٔ جریانی» برمی‌گرداند:
+     * [PackParsed.Stream] برای TSV/CSV، یا [PackParsed.Lines] برای فایل «هر خط یک جمله».
+     * فایل‌های جریانی باید تا پایان افزودن نگه داشته شوند.
+     */
+    fun parseOrStream(file: File, displayName: String): PackParsed {
+        val len = file.length()
+        if (len > MAX_STREAM_BYTES) throw IOException(AppLang.t("فایل بیش از ۶۰۰ مگابایت است.", "The file is larger than 600 MB."))
+        val e = ext(displayName)
+        if (len > STREAM_THRESHOLD && e in STREAMABLE) {
+            val head = PackStream.head(file)
+            if (head.isEmpty()) throw IOException(AppLang.t("فایل خالی است.", "The file is empty."))
+            return try {
+                val plan = PackText.planDelimited(head)
+                val sample = head.drop(if (plan.skipHeader) 1 else 0).mapNotNull { PackText.pairOfCells(plan.cut(it)) }
+                PackParsed.Stream(file, plan.from, plan.to, sample)
+            } catch (ex: IOException) {
+                if (e == "txt") PackParsed.Lines(file, PackText.guessLangs(displayName).firstOrNull()) else throw ex
+            }
+        }
+        return parse(file, displayName)
+    }
 
     fun parse(file: File, displayName: String): PackParsed {
         if (file.length() > MAX_FILE_BYTES) {
@@ -494,15 +554,20 @@ object PackParser {
 /** فروشگاه بسته‌ها (SQLite). */
 object TranslatePacks {
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "translate_packs.db", null, 1) {
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "translate_packs.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE packs(id TEXT PRIMARY KEY, name TEXT, src_lang TEXT, dst_lang TEXT, both INTEGER, cnt INTEGER, source TEXT, added INTEGER, enabled INTEGER)")
+            db.execSQL("CREATE TABLE packs(id TEXT PRIMARY KEY, name TEXT, src_lang TEXT, dst_lang TEXT, both INTEGER, cnt INTEGER, source TEXT, added INTEGER, enabled INTEGER, bytes INTEGER DEFAULT 0, origin TEXT DEFAULT '')")
             db.execSQL("CREATE TABLE entries(pack TEXT, k TEXT, rk TEXT, src TEXT, dst TEXT)")
             db.execSQL("CREATE INDEX idx_entries_k ON entries(pack, k)")
             db.execSQL("CREATE INDEX idx_entries_rk ON entries(pack, rk)")
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE packs ADD COLUMN bytes INTEGER DEFAULT 0")
+                db.execSQL("ALTER TABLE packs ADD COLUMN origin TEXT DEFAULT ''")
+            }
+        }
     }
 
     @Volatile
@@ -515,12 +580,13 @@ object TranslatePacks {
 
     fun list(ctx: Context): List<TPack> {
         val out = ArrayList<TPack>()
-        db(ctx).rawQuery("SELECT id,name,src_lang,dst_lang,both,cnt,source,added,enabled FROM packs ORDER BY added DESC", null).use { c ->
+        db(ctx).rawQuery("SELECT id,name,src_lang,dst_lang,both,cnt,source,added,enabled,bytes,origin FROM packs ORDER BY added DESC", null).use { c ->
             while (c.moveToNext()) {
                 out.add(
                     TPack(
                         c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) == 1,
-                        c.getInt(5), c.getString(6) ?: "", c.getLong(7), c.getInt(8) == 1
+                        c.getInt(5), c.getString(6) ?: "", c.getLong(7), c.getInt(8) == 1,
+                        c.getLong(9), c.getString(10) ?: ""
                     )
                 )
             }
@@ -569,25 +635,64 @@ object TranslatePacks {
         return null
     }
 
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("translate_packs_ui", Context.MODE_PRIVATE)
+
+    /** پاک‌سازی خودکار جفت‌ها هنگام افزودن (پیش‌فرض روشن). */
+    fun cleanEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("clean", true)
+    fun setClean(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("clean", on).apply() }
+
+    /** ترجمهٔ تقریبی (نزدیک‌ترین جمله و واژه‌به‌واژه) وقتی جملهٔ دقیق نبود (پیش‌فرض خاموش). */
+    fun fuzzyEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("fuzzy", false)
+    fun setFuzzy(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("fuzzy", on).apply() }
+
+    fun rename(ctx: Context, id: String, name: String) {
+        val v = ContentValues().apply { put("name", name) }
+        db(ctx).update("packs", v, "id=?", arrayOf(id))
+    }
+
+    /** بسته‌ای که از همین نشانی(ها) ساخته شده (برای جلوگیری از افزودن دوباره)؛ نبود = null. */
+    fun findByOrigin(ctx: Context, origin: String): TPack? =
+        if (origin.isBlank()) null else list(ctx).firstOrNull { it.origin == origin }
+
     /** جفت‌ها را در یک بستهٔ تازه می‌ریزد. روی نخ پس‌زمینه صدا بزنید. تعداد واردشده را برمی‌گرداند. */
     fun importPairs(
         ctx: Context, name: String, from: String, to: String, both: Boolean,
-        items: List<Pair<String, String>>, source: String, onProgress: (Int) -> Unit = {}
+        items: List<Pair<String, String>>, source: String, origin: String = "", clean: Boolean = cleanEnabled(ctx),
+        onProgress: (Int) -> Unit = {}
+    ): Int = importFeed(ctx, name, from, to, both, source, origin, clean, PackParser.MAX_ENTRIES, true, onProgress, { false }) { emit ->
+        for ((s, t) in items) if (!emit(s, t)) break
+    }
+
+    /**
+     * هستهٔ افزودن: [feed] جفت‌ها را یکی‌یکی به [emit] می‌دهد (از فهرست یا از خواندن جریانی فایل).
+     * [dedupeInMemory] = false برای فایل‌های خیلی بزرگ: تکراری‌ها بعد از افزودن با SQL حذف می‌شوند (حافظهٔ کم‌تر).
+     * [isCancelled] اگر true شود افزودن قطع و همه‌چیز برگردانده می‌شود.
+     */
+    fun importFeed(
+        ctx: Context, name: String, from: String, to: String, both: Boolean, source: String,
+        origin: String, clean: Boolean, maxEntries: Int, dedupeInMemory: Boolean,
+        onProgress: (Int) -> Unit, isCancelled: () -> Boolean,
+        feed: ((String, String) -> Boolean) -> Unit
     ): Int {
         val d = db(ctx)
         val id = UUID.randomUUID().toString().take(8)
-        val seen = HashSet<String>()
+        val seen: HashSet<String>? = if (dedupeInMemory) HashSet() else null
         var n = 0
+        var bytes = 0L
         d.beginTransaction()
         try {
             val st = d.compileStatement("INSERT INTO entries(pack,k,rk,src,dst) VALUES(?,?,?,?,?)")
-            for ((s, t) in items) {
-                if (n >= PackParser.MAX_ENTRIES) break
-                if (s.length > 1500 || t.length > 1500) continue
+            val emit: (String, String) -> Boolean = emit@{ s0, t0 ->
+                if (isCancelled()) throw kotlinx.coroutines.CancellationException("canceled")
+                if (n >= maxEntries) return@emit false
+                val pr = (if (clean) PackClean.clean(s0, t0) else (s0 to t0)) ?: return@emit true
+                val s = pr.first
+                val t = pr.second
+                if (s.length > 1500 || t.length > 1500) return@emit true
                 val k = PackText.norm(s)
                 val rk = PackText.norm(t)
-                if (k.isEmpty() || rk.isEmpty()) continue
-                if (!seen.add(k + "\u0000" + rk)) continue
+                if (k.isEmpty() || rk.isEmpty()) return@emit true
+                if (seen != null && !seen.add(k + "\u0000" + rk)) return@emit true
                 st.clearBindings()
                 st.bindString(1, id)
                 st.bindString(2, k)
@@ -596,13 +701,24 @@ object TranslatePacks {
                 st.bindString(5, t)
                 st.executeInsert()
                 n++
+                bytes += s.length + t.length
                 if (n % 5000 == 0) onProgress(n)
+                true
             }
+            feed(emit)
             if (n == 0) throw IOException(AppLang.t("هیچ جفت معتبری در فایل نبود.", "There was no valid pair in the file."))
+            if (seen == null) {
+                d.execSQL(
+                    "DELETE FROM entries WHERE pack=? AND rowid NOT IN (SELECT MIN(rowid) FROM entries WHERE pack=? GROUP BY k, rk)",
+                    arrayOf<Any>(id, id)
+                )
+                d.rawQuery("SELECT COUNT(*) FROM entries WHERE pack=?", arrayOf(id)).use { c -> if (c.moveToFirst()) n = c.getInt(0) }
+            }
             val v = ContentValues().apply {
                 put("id", id); put("name", name); put("src_lang", from); put("dst_lang", to)
                 put("both", if (both) 1 else 0); put("cnt", n); put("source", source)
                 put("added", System.currentTimeMillis()); put("enabled", 1)
+                put("bytes", bytes * 2); put("origin", origin)
             }
             d.insertOrThrow("packs", null, v)
             d.setTransactionSuccessful()
@@ -610,6 +726,36 @@ object TranslatePacks {
             d.endTransaction()
         }
         return n
+    }
+
+    /** نزدیک‌ترین جملهٔ ثبت‌شده (شباهت واژگانی ≥ [min])؛ برای متن‌های دست‌کم دو واژه‌ای. */
+    fun fuzzy(ctx: Context, packs: List<TPack>, text: String, from: String, to: String, min: Double = 0.75): String? {
+        val q = PackText.norm(text)
+        if (PackFuzzy.tokens(q).size < 2) return null
+        val tok = PackFuzzy.longestToken(q) ?: return null
+        val d = db(ctx)
+        val cands = ArrayList<Pair<String, String>>()
+        for (p in packs) {
+            val reverse = !(p.from == from && p.to == to)
+            val keyCol = if (reverse) "rk" else "k"
+            val valCol = if (reverse) "src" else "dst"
+            d.rawQuery(
+                "SELECT $keyCol,$valCol FROM entries WHERE pack=? AND $keyCol LIKE ? ESCAPE '\\' LIMIT 400",
+                arrayOf(p.id, "%" + PackFuzzy.likeEscape(tok) + "%")
+            ).use { c ->
+                while (c.moveToNext()) cands.add(c.getString(0) to c.getString(1))
+            }
+        }
+        return PackFuzzy.pick(q, cands, min)
+    }
+
+    /** ترجمهٔ واژه‌به‌واژه (۲ تا ۱۲ واژه) فقط اگر برای هر واژه معادلی ثبت شده باشد؛ وگرنه null. */
+    fun wordByWord(ctx: Context, packs: List<TPack>, text: String, from: String, to: String): String? {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size !in 2..12) return null
+        val parts = ArrayList<String>()
+        for (w in words) parts.add(lookup(ctx, packs, w, from, to).firstOrNull() ?: return null)
+        return parts.joinToString(" ")
     }
 
     /** جستجوی دقیق یک متن در بسته‌های مناسب این جفت زبان؛ حداکثر ۳ معادل. */
@@ -650,10 +796,22 @@ object UserPackEngine : TEngine {
         val app = ctx.applicationContext
         val packs = TranslatePacks.applicable(app, from, to)
         if (packs.isEmpty()) throw NoSuchElementException("userpack: no pack for this pair")
+        try {
+            exact(app, packs, text, from, to)
+        } catch (e: NoSuchElementException) {
+            if (!TranslatePacks.fuzzyEnabled(app)) throw e
+            TranslatePacks.fuzzy(app, packs, text, from, to)?.let { return@withContext it }
+            TranslatePacks.wordByWord(app, packs, text, from, to)?.let { return@withContext it }
+            throw e
+        }
+    }
+
+    /** جملهٔ دقیق (یا جمله‌به‌جمله)؛ نبود = NoSuchElementException. */
+    private fun exact(app: Context, packs: List<TPack>, text: String, from: String, to: String): String {
         val whole = TranslatePacks.lookup(app, packs, text, from, to)
         if (whole.isNotEmpty()) {
             val words = text.trim().split(Regex("\\s+")).size
-            return@withContext if (words <= 3) whole.joinToString(joiner(to)) else whole.first()
+            return if (words <= 3) whole.joinToString(joiner(to)) else whole.first()
         }
         val out = StringBuilder()
         for (line in text.split("\n")) {
@@ -669,6 +827,6 @@ object UserPackEngine : TEngine {
             }
             out.append(translated.joinToString(" ")).append('\n')
         }
-        out.toString().trimEnd('\n')
+        return out.toString().trimEnd('\n')
     }
 }

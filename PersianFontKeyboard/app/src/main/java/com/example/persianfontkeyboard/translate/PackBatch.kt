@@ -89,9 +89,13 @@ object PackBatch {
     /** نتیجهٔ جداسازی خودکار: بسته‌های ساخته‌شده، هشدارها و فایل‌هایی که زبانشان معلوم نشد. */
     class Auto(val packs: List<Built>, val warnings: List<Warn>, val unassigned: List<Named>, val from: String?, val to: String?)
 
-    /** زبان یک فایل تک‌زبانه: از خود فایل (مثل @@locale) و در غیر این صورت از نامش. */
-    fun langOf(f: Named): String? =
-        (f.parsed as? PackParsed.Keys)?.lang ?: PackText.guessLangs(f.name).firstOrNull()
+    /** زبان یک فایل تک‌زبانه: از خود فایل (مثل @@locale)، بعد از نامش، و در آخر از روی خطِ محتوایش. */
+    fun langOf(f: Named): String? {
+        val k = f.parsed as? PackParsed.Keys
+        return k?.lang ?: PackText.guessLangs(f.name).firstOrNull()
+            // آخرین راه: از روی خط (فارسی، لاتین …) محتوای فایل
+            ?: k?.let { PackLang.detectColumn(it.map.values.take(200).toList()) }
+    }
 
     /**
      * چند فایل تک‌زبانه (بیش از دو تا) را خودکار به «مبدأ» و «مقصد» تقسیم می‌کند:
@@ -113,12 +117,24 @@ object PackBatch {
         return Auto(out.packs, out.warnings, rest, from, to)
     }
 
-    /** آیا کلیدهای این فایل خودشان متن (جمله / واژه) هستند، نه شناسه‌هایی مثل «app.title»؟ */
+    private val SEPARATORS = Regex("[._\\[\\]:/\\\\]")
+    private val CAMEL = Regex("[a-z][A-Z]")
+
+    /** شناسهٔ برنامه‌نویسی (app.title، ok_button، okButton، menu[0]، item2) نه واژه یا جمله. */
+    private fun idLike(k: String): Boolean =
+        k.none { it == ' ' } && (
+            SEPARATORS.containsMatchIn(k) || CAMEL.containsMatchIn(k) ||
+                (k.any { it.isLetter() } && k.any { it.isDigit() })
+            )
+
+    /**
+     * آیا کلیدهای این فایل خودشان واژه یا جمله‌اند (مثل {"apple": "سیب"})، نه شناسه‌هایی مثل «app.title»؟
+     * واژهٔ تکِ لاتین (apple) شناسه حساب نمی‌شود؛ شناسه نشانهٔ جداکننده، camelCase یا حرف‌وعدد دارد.
+     */
     fun looksLikeSourceText(map: Map<String, String>): Boolean {
         if (map.isEmpty()) return false
-        val id = Regex("^[A-Za-z0-9_.\\[\\]:-]+$")
-        val sample = map.keys.take(50)
-        return sample.count { !id.matches(it) } * 2 >= sample.size
+        val keys = map.keys.take(200)
+        return keys.count { !idLike(it) } * 10 >= keys.size * 6
     }
 
     /**

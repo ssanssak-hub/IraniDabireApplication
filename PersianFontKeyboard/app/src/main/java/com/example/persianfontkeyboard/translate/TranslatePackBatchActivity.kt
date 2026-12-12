@@ -186,8 +186,9 @@ class TranslatePackBatchActivity : BaseDictActivity() {
     }
 
     /** یک فایل را در حافظهٔ موقت می‌ریزد و می‌خواند؛ فایل موقت همیشه پاک می‌شود. */
-    private fun readOne(p: Picked, idx: Int): PackBatch.Named {
+    private fun readOne(p: Picked, idx: Int): List<PackBatch.Named> {
         val f = File(TranslateSources.cacheDir(this), "batch_${idx}_" + p.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60))
+        val extra = ArrayList<File>()
         try {
             var total = 0L
             val ins = contentResolver.openInputStream(p.uri) ?: throw IOException(p.name)
@@ -203,9 +204,17 @@ class TranslatePackBatchActivity : BaseDictActivity() {
                     }
                 }
             }
-            return PackBatch.Named(p.name, PackParser.parse(f, p.name))
+            // zip / gz: هر فایل داخلش مثل یک فایل جدا (ولی با همان گروهِ مبدأ یا مقصد) حساب می‌شود
+            if (PackArchive.isArchive(p.name)) {
+                val ex = PackArchive.expand(f, p.name, TranslateSources.cacheDir(this), { PackParser.ext(it) in PackParser.EXTENSIONS }, PackParser.MAX_FILE_BYTES)
+                ex.files.forEach { extra.add(it.first) }
+                if (ex.files.isEmpty()) throw IOException(AppLang.t("فایل قابل‌استفاده‌ای داخل آرشیو نبود.", "No usable file inside the archive."))
+                return ex.files.map { (ef, en) -> PackBatch.Named(en, PackParser.parse(ef, en)) }
+            }
+            return listOf(PackBatch.Named(p.name, PackParser.parse(f, p.name)))
         } finally {
             f.delete()
+            extra.forEach { it.delete() }
         }
     }
 
@@ -236,7 +245,7 @@ class TranslatePackBatchActivity : BaseDictActivity() {
                     for (p in list) {
                         msg.text = AppLang.t("در حال خواندن (${++done} از $total): ", "Reading (${done} of $total): ") + p.name
                         try {
-                            out.add(withContext(Dispatchers.IO) { readOne(p, done) })
+                            out.addAll(withContext(Dispatchers.IO) { readOne(p, done) })
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (e: Throwable) {

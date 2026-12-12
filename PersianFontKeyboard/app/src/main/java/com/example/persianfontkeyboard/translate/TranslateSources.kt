@@ -209,7 +209,7 @@ object TranslateSources {
             val ext = it.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
             when {
                 it.dir -> shown.add(it)
-                ext in PackParser.EXTENSIONS -> shown.add(it)
+                ext in PackParser.LIST_EXTENSIONS -> shown.add(it)
                 ext in MODEL_EXT -> models++
                 else -> other++
             }
@@ -234,7 +234,8 @@ object TranslateSources {
         ctx: Context,
         url: String,
         name: String,
-        maxBytes: Long = 300L * 1024 * 1024,
+        maxBytes: Long = PackParser.MAX_STREAM_BYTES,
+        lfsTried: Boolean = false,
         onProgress: (Long, Long, Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val app = ctx.applicationContext
@@ -332,6 +333,17 @@ object TranslateSources {
         if (!part.renameTo(out)) {
             part.copyTo(out, overwrite = true)
             part.delete()
+        }
+        // فایل بزرگِ Git LFS در raw.githubusercontent.com فقط یک «اشاره‌گر» کوچک است؛ نسخهٔ واقعی را از media.githubusercontent.com می‌گیریم
+        if (!lfsTried && out.length() < 600) {
+            val head = try { out.readText(Charsets.UTF_8) } catch (_: Throwable) { "" }
+            if (PackLfs.isPointer(head)) {
+                val media = PackLfs.mediaUrl(url)
+                if (media != null) {
+                    out.delete()
+                    return@withContext download(ctx, media, name, maxBytes, true, onProgress)
+                }
+            }
         }
         out
     }

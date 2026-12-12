@@ -130,4 +130,13 @@ class PackBatchTest {
         assertTrue(PackBatch.looksLikeSourceText(mapOf("good morning" to "صبح بخیر", "thank you" to "ممنون")))
         assertTrue(!PackBatch.looksLikeSourceText(mapOf("app.title" to "x", "menu[0].name" to "y", "ok_button" to "z")))
     }
+
+    @Test
+    fun singleWordKeysAreADictionaryNotIdentifiers() {
+        // واژه‌نامهٔ حرف‌به‌حرف (A.json … Z.json): کلیدها واژهٔ تکِ انگلیسی‌اند
+        assertTrue(PackBatch.looksLikeSourceText(mapOf("apple" to "سیب", "good morning" to "صبح بخیر", "book" to "کتاب")))
+        // camelCase، زیرخط و حرف‌وعدد شناسه‌اند
+        assertTrue(!PackBatch.looksLikeSourceText(mapOf("okButton" to "x", "appName" to "y", "item2" to "z")))
+        assertTrue(!PackBatch.looksLikeSourceText(mapOf("app_name" to "x", "ok_button" to "y")))
+    }
 }
