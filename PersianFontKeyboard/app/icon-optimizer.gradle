@@ -8,7 +8,7 @@
 //
 // اندازهٔ نهایی پیش‌فرض ۵۱۲ است؛ برای تغییر در gradle.properties بنویسید  appIconsSize=256  (با 0 فقط تبدیل به PNG و کم‌حجم‌سازی)
 def iconsDir = file('app_icons')
-def genDir = new File(buildDir, 'generated/appicons')
+def genDir = new File(layout.buildDirectory.get().asFile, 'generated/appicons')
 def genManifest = new File(genDir, 'manifest/AndroidManifest.xml')
 def optimizerTool = rootProject.file('tools/IconOptimizer.java')
 def generatorTool = rootProject.file('tools/IconGenerator.java')

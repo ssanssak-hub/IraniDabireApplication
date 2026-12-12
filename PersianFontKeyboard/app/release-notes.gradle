@@ -9,7 +9,10 @@
 //      (برای رد کردن: -PreleaseNotesLenient).
 //   ۲) copyReleaseNotes: پوشه را به‌صورت asset (release-notes/…) داخل APK می‌گذارد.
 def releaseNotesDir = new File(rootProject.projectDir.parentFile, 'release-notes')
-def notesGenDir = new File(buildDir, 'generated/release_notes/assets')
+def notesGenDir = new File(layout.buildDirectory.get().asFile, 'generated/release_notes/assets')
+// Task.project در زمان اجرا در Gradle 10 خطا می‌دهد؛ پروژهٔ اسکریپت را از همین‌جا برمی‌داریم (خوانش lazy، رفتار یکسان)
+def scriptProject = project
+def appVersionName = { scriptProject.android.defaultConfig.versionName }
 
 android {
     sourceSets {
@@ -62,7 +65,7 @@ tasks.register('archiveReleaseNotes') {
             return m.find() ? m.group(1) : null
         }
         String head = normVersion(headingVersion)
-        String app = normVersion(project.android.defaultConfig.versionName)
+        String app = normVersion(appVersionName())
 
         // ایمنی: نسخهٔ تیتر باید با versionName یکی باشد؛ وگرنه فایل نسخهٔ قبلی بازنویسی می‌شد
         if (head != null && app != null && head != app) {
@@ -70,7 +73,7 @@ tasks.register('archiveReleaseNotes') {
                 ') does not match versionName in app/build.gradle (' + app + '). ' +
                 'Update the heading to "### تغییرات در نسخه ' + app + ' اپلیکیشن" (and the English heading), ' +
                 'otherwise RELEASED_NOTES_' + head + '.md would be overwritten with the wrong content.'
-            if (project.hasProperty('releaseNotesLenient')) {
+            if (scriptProject.hasProperty('releaseNotesLenient')) {
                 logger.warn(msg)
             } else {
                 throw new GradleException(msg)

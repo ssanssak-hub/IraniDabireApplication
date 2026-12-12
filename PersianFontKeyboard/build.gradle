@@ -9,17 +9,19 @@ buildscript {
         maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
     }
     dependencies {
-        // نسخه‌ی 8.1.4 قبلی حداکثر تا compileSdk 34 رو پشتیبانی می‌کرد؛
-        // برای compileSdk/targetSdk 36 (اندروید ۱۶) به AGP 8.10+ نیاز است.
-        classpath 'com.android.tools.build:gradle:8.10.1'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21'
+        // AGP 9: Kotlin داخلی (built-in) دارد؛ پلاگین org.jetbrains.kotlin.android دیگر اعمال نمی‌شود.
+        // برای compileSdk 37.1 (لازم برای Compose 1.13) حداقل AGP 9.2 لازم است.
+        classpath 'com.android.tools.build:gradle:9.5.3'
+        // نسخهٔ Kotlin را AGP 9 از همین classpath برمی‌دارد (بدون اعمال پلاگین kotlin-android)
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
+        // KSP جایگزین kapt (برای Room و Hilt)
+        classpath 'com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.14'
         // 👇 اضافه شد برای Firebase
-        classpath 'com.google.gms:google-services:4.4.2'
-        // Hilt (تزریق وابستگی) برای کتابخانهٔ PDF
-        // Hilt 2.59+ فقط با AGP 9 کار می‌کند؛ چون پروژه روی AGP 8.10.1 است، آخرین نسخهٔ سازگار (2.58) استفاده شد.
-        classpath 'com.google.dagger:hilt-android-gradle-plugin:2.58'
+        classpath 'com.google.gms:google-services:4.5.0'
+        // Hilt (تزریق وابستگی) برای کتابخانهٔ PDF؛ Kotlin 2.4 به Hilt 2.60+ نیاز دارد
+        classpath 'com.google.dagger:hilt-android-gradle-plugin:2.60.1'
         // Compose (برای صفحه‌های جدید کتابخانه)؛ هم‌نسخه با Kotlin
-        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.3.21'
+        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.4.21'
     }
 }
 

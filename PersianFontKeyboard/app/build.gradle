@@ -1,7 +1,7 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
-    id 'kotlin-kapt'   // برای Room (فرهنگ واژگان)
+    // AGP 9: Kotlin داخلی است؛ org.jetbrains.kotlin.android و kotlin-kapt حذف شدند
+    id 'com.google.devtools.ksp'   // KSP برای Room (فرهنگ واژگان) و Hilt
     id 'com.google.gms.google-services'   // 👈 اضافه شد برای Firebase
     id 'com.google.dagger.hilt.android'   // Hilt برای کتابخانهٔ PDF
     id 'org.jetbrains.kotlin.plugin.compose'   // Compose برای کتابخانهٔ PDF
@@ -40,7 +40,14 @@ def shrinkRelease = (project.findProperty('shrinkRelease') ?: 'false').toString(
 
 android {
     namespace = 'com.example.persianfontkeyboard'
-    compileSdk = 36
+    // Compose 1.13 (BOM 2026.11.01) به API 37.1 نیاز دارد؛ targetSdk عمداً روی 36 می‌ماند (رفتار زمان اجرا عوض نمی‌شود)
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+    // AGP 9 به‌صورت پیش‌فرض NDK r28c را برمی‌دارد؛ برای ثابت‌ماندن بیلد بومی Whisper همان NDK قبلی (نصب‌شده در CI) نگه داشته شد
+    ndkVersion = '27.0.12077973'
 
     defaultConfig {
         applicationId = "irani.script.keyboards"
@@ -49,10 +56,6 @@ android {
         // نیاز دارد، پس این تغییر اجتناب‌ناپذیر بود.
         minSdk = 24
 
-        // رشته‌های ترجمه‌شدهٔ دهها زبان داخل کتابخانه‌ها (material، play-services، ...) حجم بی‌خودی می‌سازد
-        if (!appLocales.isEmpty()) {
-            resourceConfigurations += appLocales
-        }
         targetSdk = 36
 
         // ✅ شماره نسخه خودکار از GitHub Actions تزریق می‌شود
@@ -74,6 +77,14 @@ android {
                 abiFilters 'arm64-v8a'
                 arguments '-DANDROID_STL=c++_static'
             }
+        }
+    }
+
+    // رشته‌های ترجمه‌شدهٔ دهها زبان داخل کتابخانه‌ها (material، play-services، ...) حجم بی‌خودی می‌سازد
+    // (جایگزین resourceConfigurations منسوخ؛ رفتار یکسان)
+    if (!appLocales.isEmpty()) {
+        androidResources {
+            localeFilters += appLocales
         }
     }
 
@@ -130,8 +141,8 @@ android {
         release {
             minifyEnabled = shrinkRelease
             shrinkResources = shrinkRelease
-            // وقتی shrinkRelease خاموش است این خط اثری ندارد؛ در حالت روشن، نسخهٔ بدون بهینه‌سازی ریسکی (ایمن‌تر)
-            proguardFiles getDefaultProguardFile(shrinkRelease ? 'proguard-android.txt' : 'proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // AGP 9 فقط proguard-android-optimize.txt را می‌پذیرد (proguard-android.txt ممنوع شد)
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             // فقط اگر appAbis در gradle.properties پر شود معماری‌ها محدود می‌شوند (پیش‌فرض: بدون محدودیت)
             if (!appAbis.isEmpty()) {
                 ndk {
@@ -155,10 +166,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
 
-    kotlinOptions {
-        jvmTarget = '1.8'
-    }
-
     buildFeatures {
         viewBinding = true
         buildConfig = true   // ✅ فعال‌سازی BuildConfig برای دسترسی به BUILD_NUMBER
@@ -167,14 +174,11 @@ android {
     }
 }
 
-kapt {
-    correctErrorTypes = true   // لازم برای Hilt
-}
-
-// Hilt 2.58 به‌صورت پیش‌فرض kotlin-metadata-jvm نسخهٔ 2.2 را دارد، ولی پروژه با Kotlin 2.3.21 کامپایل می‌شود
-// و بدون این خط kapt خطای «Provided Metadata instance has version 2.3.0, while maximum supported version is 2.2.0» می‌دهد.
-configurations.matching { it.name.startsWith('kapt') }.all {
-    resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.3.21'
+// جایگزین kotlinOptions منسوخ؛ همان jvmTarget 1.8 قبلی
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+    }
 }
 
 dependencies {
@@ -191,13 +195,13 @@ dependencies {
     // jarهای احتمالی دیگر
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 
-    implementation 'androidx.core:core-ktx:1.12.0'
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.core:core-ktx:1.19.1'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
     implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
-    implementation 'androidx.recyclerview:recyclerview:1.3.2'
-    implementation 'androidx.exifinterface:exifinterface:1.3.7'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
 
     // ایموجی متحرک (TGS تلگرام و Lottie JSON) در «سامانه شکلک‌ها»
     implementation 'com.airbnb.android:lottie:6.4.0'
@@ -205,13 +209,13 @@ dependencies {
     implementation 'androidx.viewpager:viewpager:1.0.0'
 
     // چک دوره‌ای نسخهٔ جدید در پس‌زمینه (بروزرسانی خودکار)
-    implementation 'androidx.work:work-runtime:2.9.1'
+    implementation 'androidx.work:work-runtime:2.11.2'
 
     // میزبان امن «استودیو ساخت و ویرایش فونت» (WebViewAssetLoader برای اجرای بستهٔ دانلودشده بدون file://)
     implementation 'androidx.webkit:webkit:1.12.1'
 
     // سامانه امنیتی (قفل برنامه): اثر انگشت / چهره / قفل صفحهٔ گوشی
-    implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'androidx.biometric:biometric:1.4.0'
 
     // برای چسباندن زیرنویس روی فیلم (Hardsub). این fork نگهداری‌شده‑ی جامعه است
     // چون نسخه‑ی اصلی FFmpegKit در سال ۱۴۰۴ (۲۰۲۵) به‌طور رسمی متوقف شد.
@@ -220,10 +224,10 @@ dependencies {
     // GPL-3.0 است و تعهدات لایسنسی متفاوتی برای انتشار برنامه دارد.
     implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:6.0.3'
     // «پخش زنده فیلم»: پلیر پیشرفته (ExoPlayer / Media3) برای استریم، پخش همزمان با دانلود، HLS و DASH
-    implementation 'androidx.media3:media3-exoplayer:1.5.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
-    implementation 'androidx.media3:media3-ui:1.5.1'
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.11.1'
+    implementation 'androidx.media3:media3-ui:1.11.1'
 
     // این کتابخانه به‌صورت transitive درست resolve نمی‌شد و باعث کرش
     // NoClassDefFoundError روی FFmpegKitConfig می‌شد؛ باید صریح اضافه شود.
@@ -235,15 +239,15 @@ dependencies {
     implementation 'net.java.dev.jna:jna:5.13.0@aar'
 
     // 👇 Firebase (اضافه شد برای اتصال به Firestore)
-    implementation platform('com.google.firebase:firebase-bom:33.1.0')
-    implementation 'com.google.firebase:firebase-auth-ktx'
-    implementation 'com.google.firebase:firebase-firestore-ktx'
+    implementation platform('com.google.firebase:firebase-bom:34.19.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
     // ورود با گوگل (Google Sign-In) و اعلان‌های همگانی (FCM)
     implementation 'com.google.android.gms:play-services-auth:21.2.0'
     // تالار عمومی آفلاین: چت گروهی بدون اینترنت با بلوتوث/وای‌فای دایرکت (Nearby Connections).
     // از نسخهٔ 19.5.0 به بعد دیگر نیازی به isCoreLibraryDesugaringEnabled نیست.
     implementation 'com.google.android.gms:play-services-nearby:19.5.1'
-    implementation 'com.google.firebase:firebase-messaging-ktx'
+    implementation 'com.google.firebase:firebase-messaging'
 
     // 👇 فرهنگ واژگان: دیتابیس محلی، coroutine، ViewModel و JSON
     // QR دیکشنری: ساخت (zxing core) و اسکن با دوربین (بدون نیاز به Google Play Services)
@@ -252,14 +256,14 @@ dependencies {
 
     implementation 'androidx.room:room-runtime:2.8.5'
     implementation 'androidx.room:room-ktx:2.8.5'
-    kapt 'androidx.room:room-compiler:2.8.5'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0'
-    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.7.0'
-    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
-    implementation 'androidx.activity:activity-ktx:1.8.2'
-    implementation 'com.google.code.gson:gson:2.10.1'
+    ksp 'androidx.room:room-compiler:2.8.5'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
+    implementation 'androidx.activity:activity-ktx:1.13.0'
+    implementation 'com.google.code.gson:gson:2.14.0'
 
     // PDF: فهرست مطالب، جستجوی متن و باز کردن PDF رمزدار (جاوای خالص؛ نمایش صفحه‌ها همچنان با PdfRenderer اندروید)
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
@@ -268,35 +272,35 @@ dependencies {
     implementation 'com.caverock:androidsvg-aar:1.4'
 
     // ───────── کتابخانهٔ PDF (Hilt + Compose + Retrofit) ─────────
-    implementation 'com.google.dagger:hilt-android:2.58'
-    kapt 'com.google.dagger:hilt-android-compiler:2.58'
-    implementation 'androidx.hilt:hilt-navigation-compose:1.2.0'
+    implementation 'com.google.dagger:hilt-android:2.60.1'
+    ksp 'com.google.dagger:hilt-android-compiler:2.60.1'
+    implementation 'androidx.hilt:hilt-navigation-compose:1.4.0'
 
-    implementation platform('androidx.compose:compose-bom:2024.10.01')
+    implementation platform('androidx.compose:compose-bom:2026.11.01')
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.ui:ui-tooling-preview'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'   // آیکن‌های پایه (core) همراهش می‌آید؛ icons-extended عمداً اضافه نشد تا حجم APK بالا نرود
-    implementation 'androidx.activity:activity-compose:1.9.3'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
-    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
 
-    implementation 'com.squareup.retrofit2:retrofit:2.11.0'
-    implementation 'com.squareup.retrofit2:converter-gson:2.11.0'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.retrofit2:retrofit:3.0.0'
+    implementation 'com.squareup.retrofit2:converter-gson:3.0.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.3.2'
 
     // ذخیرهٔ امن توکن اختیاری گیت‌هاب
-    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    implementation 'androidx.security:security-crypto:1.1.0'
 
     // ───────── ترجمه با واقعیت افزوده (AR): دوربین زنده + تشخیص متن لاتین روی گوشی ─────────
-    implementation 'androidx.camera:camera-core:1.3.4'
-    implementation 'androidx.camera:camera-camera2:1.3.4'
-    implementation 'androidx.camera:camera-lifecycle:1.3.4'
-    implementation 'androidx.camera:camera-view:1.3.4'
+    implementation 'androidx.camera:camera-core:1.7.0'
+    implementation 'androidx.camera:camera-camera2:1.7.0'
+    implementation 'androidx.camera:camera-lifecycle:1.7.0'
+    implementation 'androidx.camera:camera-view:1.7.0'
     // کلاس ListenableFuture (برای ProcessCameraProvider.getInstance) در classpath کامپایل نیست.
     // نسخهٔ listenablefuture:1.0 کافی نبود چون وابستگی‌های دیگر نسخهٔ خالی 9999.0-empty-to-avoid-conflict-with-guava
     // را می‌آورند و Gradle آن را ترجیح می‌دهد؛ پس خودِ Guava (نسخهٔ اندروید) لازم است.
-    implementation 'com.google.guava:guava:33.4.0-android'
+    implementation 'com.google.guava:guava:33.6.0-android'
     // مدل لاتین همراه برنامه (آفلاین)؛ دبیره‌های باستانی با موتور خودِ برنامه (InscriptionReader) خوانده می‌شوند
     implementation 'com.google.mlkit:text-recognition:16.0.1'
     // تشخیص دست‌خط (فارسی/انگلیسی/عربی) در «سامانه قلم نوری»؛ مدل هر زبان بار اول دانلود می‌شود
