@@ -27,7 +27,9 @@ import com.google.android.gms.nearby.connection.Payload
 import com.google.android.gms.nearby.connection.PayloadCallback
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
+import java.io.FileInputStream
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
 
 /**
  * موتور «تالار عمومی آفلاین» روی Nearby Connections (بلوتوث / BLE / وای‌فای دایرکت، بدون اینترنت).
@@ -57,7 +59,7 @@ object OfflineTalarEngine {
         val state: PeerState
     )
 
-    enum class SendResult { OK, EMPTY, TOO_FAST, NOT_RUNNING }
+    enum class SendResult { OK, EMPTY, TOO_FAST, NOT_RUNNING, NO_PEERS }
 
     interface Listener {
         /** [error] = متن خطای قابل‌نمایش؛ در این حالت موتور خاموش شده است. */
@@ -69,6 +71,16 @@ object OfflineTalarEngine {
         fun onDelivered(messageId: String) {}
         /** مدت جستجو بدون هیچ اتصالی تمام شد؛ موتور خاموش و عضویت لغو شده است. */
         fun onSearchTimedOut() {}
+        /** پیامی که قبلاً داشتیم ویرایش شد (مثلاً متن → وویس). */
+        fun onMessageEdited(msg: OfflineMsg) {}
+        /** رأی نظرسنجی یا تیک چک‌لیست عوض شد. */
+        fun onState(changed: List<OfflineState>) {}
+        /** پیشرفت دریافت یک فایل. */
+        fun onFileProgress(fid: String, done: Long, total: Long) {}
+        /** فایل کامل دریافت شد. */
+        fun onFileReady(fid: String) {}
+        /** دریافت فایل ناموفق بود (قطع اتصال، حجم نادرست، ...). */
+        fun onFileFailed(fid: String) {}
     }
 
     /** بیشترین تعداد اتصال هم‌زمان (وای‌فای دایرکت با اتصال‌های زیاد ناپایدار می‌شود). */
@@ -103,6 +115,20 @@ object OfflineTalarEngine {
     /** شناسهٔ بستهٔ Nearby ← شناسهٔ پیامِ خودم؛ وقتی ارسال بسته موفق شد، پیام «تحویل‌شده» (دو تیک) می‌شود. */
     private val outgoing = HashMap<Long, String>()
 
+    // ---- فایل‌ها ----
+    private class PendingFile(val fid: String, val size: Long)
+
+    /** «نقطه#شناسهٔ بسته» ← سرآیند فایل / بستهٔ جریانی؛ هر کدام زودتر برسد منتظر دیگری می‌ماند. */
+    private val headers = HashMap<String, PendingFile>()
+    private val streams = HashMap<String, Payload>()
+    private val receiving = HashSet<String>()
+    private val requested = HashSet<String>()
+    private val waitingPush = HashMap<String, MutableSet<String>>()
+    private val pushed = HashSet<String>()
+    private val lastProgress = HashMap<String, Long>()
+    private val fileIo = Executors.newFixedThreadPool(2)
+    private val stateLimiter = OfflineTalarProtocol.RateLimiter(250L)
+
     fun addListener(l: Listener) { listeners.add(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
 
@@ -130,6 +156,9 @@ object OfflineTalarEngine {
         OfflineTalarStore.init(app)
         myId = OfflineTalarStore.deviceId()
         myNick = OfflineTalarStore.nickname()
+        fileIo.execute {
+            try { OfflineTalarFiles.cleanOrphans(app, OfflineTalarStore.referencedFileIds()) } catch (_: Exception) { }
+        }
         running = true
         paused = false
         wifiOn = wifiEnabled()
@@ -222,6 +251,10 @@ object OfflineTalarEngine {
         lastAttempt.clear()
         perLink.clear()
         outgoing.clear()
+        headers.clear()
+        streams.clear()
+        waitingPush.clear()
+        pushed.clear()
     }
 
     // ------------------------------------------------------------------ بلوتوث و وای‌فای (بدون روشن‌کردن اجباری)
@@ -554,9 +587,26 @@ object OfflineTalarEngine {
 
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
-            if (payload.type != Payload.Type.BYTES) return
-            val bytes = payload.asBytes() ?: return
-            handleIncoming(endpointId, bytes)
+            when (payload.type) {
+                Payload.Type.BYTES -> {
+                    val bytes = payload.asBytes() ?: return
+                    handleIncoming(endpointId, bytes)
+                }
+                Payload.Type.STREAM -> {
+                    val link = peers[endpointId]
+                    if (link != null && OfflineTalarStore.isBlocked(link.deviceId)) {
+                        client?.cancelPayload(payload.id)
+                        return
+                    }
+                    if (streams.size > 20) {
+                        client?.cancelPayload(payload.id)
+                        return
+                    }
+                    streams[endpointId + "#" + payload.id] = payload
+                    maybeStartReceive(endpointId, payload.id)
+                }
+                else -> client?.cancelPayload(payload.id)
+            }
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
@@ -586,6 +636,9 @@ object OfflineTalarEngine {
         when (val pk = OfflineTalarProtocol.decodePacket(bytes, now) ?: return) {
             is OfflinePacket.Message -> handleMessage(endpointId, pk.msg, now)
             is OfflinePacket.Reactions -> handleReactions(endpointId, pk, now)
+            is OfflinePacket.States -> handleStates(endpointId, pk, now)
+            is OfflinePacket.FileHeader -> handleFileHeader(endpointId, pk)
+            is OfflinePacket.FileRequest -> handleFileRequest(endpointId, pk.fid)
         }
     }
 
@@ -593,12 +646,176 @@ object OfflineTalarEngine {
         if (m.senderId == myId) return
         if (OfflineTalarStore.isBlocked(m.senderId)) return
         if (!OfflineTalarProtocol.isFresh(m.ts, now)) return
-        if (!seen.add(m.id)) return
+
+        // پیامی که از قبل داریم: فقط نسخهٔ ویرایش‌شدهٔ معتبر (مثلاً متن → وویس) پذیرفته می‌شود
+        val old = OfflineTalarStore.find(m.id)
+        if (old != null) {
+            if (!OfflineTalarProtocol.isNewerEdit(old, m)) return
+            if (!seen.add(m.id + "#" + m.ev)) return
+            if (!OfflineTalarStore.replace(m)) return
+            listeners.forEach { it.onMessageEdited(m) }
+            relayOnward(endpointId, m)
+            return
+        }
+
+        if (!seen.add(m.id + "#" + m.ev)) return
         if (!OfflineTalarStore.add(m)) return
 
         listeners.forEach { it.onMessage(m) }
-        if (OfflineTalarProtocol.shouldRelay(m)) forward(m, endpointId)
+        relayOnward(endpointId, m)
     }
+
+    /** پیام (و فایلش) را به همسایه‌های دیگر می‌رساند. فایل اگر هنوز نرسیده باشد، با رسیدنش فرستاده می‌شود. */
+    private fun relayOnward(fromEndpoint: String, m: OfflineMsg) {
+        if (!OfflineTalarProtocol.shouldRelay(m)) return
+        val targets = connectedTargets(fromEndpoint, notDevice = m.senderId)
+        if (targets.isEmpty()) return
+        sendMessageTo(targets, OfflineTalarProtocol.relayCopy(m), track = false)
+        val a = m.att ?: return
+        if (!a.hasFile || a.size > OfflineTalarProtocol.AUTO_PUSH_BYTES) return
+        if (OfflineTalarFiles.has(app, a.fid)) {
+            targets.forEach { pushFile(it, a.fid, force = false) }
+        } else {
+            if (waitingPush.size > 60) waitingPush.clear()
+            waitingPush.getOrPut(a.fid) { HashSet() }.addAll(targets)
+        }
+    }
+
+    private fun sendMessageTo(targets: List<String>, m: OfflineMsg, track: Boolean) {
+        val c = client ?: return
+        if (targets.isEmpty()) return
+        val payload = Payload.fromBytes(OfflineTalarProtocol.encode(m))
+        if (track && m.senderId == myId) trackOwn(payload.id, m.id)
+        c.sendPayload(targets, payload)
+    }
+
+    private fun handleStates(endpointId: String, pk: OfflinePacket.States, now: Long) {
+        val changed = pk.items.filter {
+            !OfflineTalarStore.isBlocked(it.by) &&
+                OfflineTalarProtocol.isFresh(it.ts, now) &&
+                OfflineTalarStore.applyState(it)
+        }
+        if (changed.isEmpty()) return
+        listeners.forEach { it.onState(changed) }
+        if (pk.hop < OfflineTalarProtocol.MAX_HOPS) forwardStates(changed, pk.hop + 1, endpointId)
+    }
+
+    private fun forwardStates(items: List<OfflineState>, hop: Int, exceptEndpoint: String?) {
+        val c = client ?: return
+        val targets = connectedTargets(exceptEndpoint)
+        if (targets.isEmpty()) return
+        for (chunk in items.chunked(OfflineTalarProtocol.MAX_STATES_PER_PACKET)) {
+            c.sendPayload(targets, Payload.fromBytes(OfflineTalarProtocol.encodeStates(chunk, hop)))
+        }
+    }
+
+    // ------------------------------------------------------------------ فایل‌ها
+
+    /** سرآیند رسید: اگر فایل را می‌خواهیم، منتظر بستهٔ جریانی‌اش می‌مانیم؛ وگرنه آن را لغو می‌کنیم. */
+    private fun handleFileHeader(endpointId: String, pk: OfflinePacket.FileHeader) {
+        val link = peers[endpointId]
+        if (link != null && OfflineTalarStore.isBlocked(link.deviceId)) {
+            client?.cancelPayload(pk.pid)
+            return
+        }
+        val msg = OfflineTalarStore.findByFileId(pk.fid)
+        val att = msg?.att
+        val wanted = att != null && att.size == pk.size && !OfflineTalarFiles.has(app, pk.fid) &&
+            pk.fid !in receiving &&
+            (pk.fid in requested || (OfflineTalarStore.autoFiles() && att.size <= OfflineTalarProtocol.AUTO_PUSH_BYTES))
+        if (!wanted) {
+            client?.cancelPayload(pk.pid)
+            streams.remove(endpointId + "#" + pk.pid)
+            return
+        }
+        if (headers.size > 40) headers.clear()
+        headers[endpointId + "#" + pk.pid] = PendingFile(pk.fid, pk.size)
+        maybeStartReceive(endpointId, pk.pid)
+    }
+
+    private fun maybeStartReceive(endpointId: String, pid: Long) {
+        val key = endpointId + "#" + pid
+        val pf = headers[key] ?: return
+        val payload = streams[key] ?: return
+        headers.remove(key)
+        streams.remove(key)
+        if (pf.fid in receiving) {
+            client?.cancelPayload(pid)
+            return
+        }
+        val input = payload.asStream()?.asInputStream()
+        if (input == null) {
+            client?.cancelPayload(pid)
+            return
+        }
+        receiving.add(pf.fid)
+        listeners.forEach { it.onFileProgress(pf.fid, 0L, pf.size) }
+        fileIo.execute {
+            val f = OfflineTalarFiles.receive(app, pf.fid, input, pf.size, OfflineTalarProtocol.MAX_FILE_BYTES) { done ->
+                val now = SystemClock.elapsedRealtime()
+                synchronized(lastProgress) {
+                    if (now - (lastProgress[pf.fid] ?: 0L) < 250L && done < pf.size) return@receive
+                    lastProgress[pf.fid] = now
+                }
+                handler.post { listeners.forEach { it.onFileProgress(pf.fid, done, pf.size) } }
+            }
+            handler.post {
+                receiving.remove(pf.fid)
+                synchronized(lastProgress) { lastProgress.remove(pf.fid) }
+                if (f != null) onFileDone(pf.fid) else listeners.forEach { it.onFileFailed(pf.fid) }
+            }
+        }
+    }
+
+    private fun onFileDone(fid: String) {
+        requested.remove(fid)
+        listeners.forEach { it.onFileReady(fid) }
+        val targets = waitingPush.remove(fid) ?: return
+        for (ep in targets) {
+            if (peers[ep]?.state == PeerState.CONNECTED) pushFile(ep, fid, force = false)
+        }
+    }
+
+    /** فایلی که داریم را برای یک همسایه می‌فرستد: اول سرآیند، بعد بستهٔ جریانی. */
+    private fun pushFile(endpointId: String, fid: String, force: Boolean) {
+        val c = client ?: return
+        if (peers[endpointId]?.state != PeerState.CONNECTED) return
+        val att = OfflineTalarStore.findByFileId(fid)?.att ?: return
+        val f = OfflineTalarFiles.get(app, fid) ?: return
+        if (f.length() != att.size) return
+        if (!force && att.size > OfflineTalarProtocol.AUTO_PUSH_BYTES) return
+        if (pushed.size > 600) pushed.clear()
+        if (!pushed.add(endpointId + "|" + fid) && !force) return
+        val payload = try {
+            Payload.fromStream(FileInputStream(f))
+        } catch (_: Exception) {
+            return
+        }
+        c.sendPayload(endpointId, Payload.fromBytes(OfflineTalarProtocol.encodeFileHeader(fid, payload.id, f.length())))
+        c.sendPayload(endpointId, payload)
+    }
+
+    private fun handleFileRequest(endpointId: String, fid: String) {
+        val link = peers[endpointId]
+        if (link != null && OfflineTalarStore.isBlocked(link.deviceId)) return
+        if (!OfflineTalarFiles.has(app, fid)) return
+        pushFile(endpointId, fid, force = true)
+    }
+
+    /** از همسایه‌های وصل‌شده می‌خواهد فایل را بفرستند. false = کسی وصل نیست. */
+    fun requestFile(fid: String): Boolean {
+        val c = client ?: return false
+        if (!running || paused) return false
+        val targets = connectedTargets(null)
+        if (targets.isEmpty()) return false
+        if (OfflineTalarFiles.has(app, fid)) return true
+        if (requested.size > 60) requested.clear()
+        requested.add(fid)
+        c.sendPayload(targets, Payload.fromBytes(OfflineTalarProtocol.encodeFileRequest(fid)))
+        return true
+    }
+
+    fun isReceiving(fid: String): Boolean = fid in receiving || fid in requested
 
     private fun handleReactions(endpointId: String, pk: OfflinePacket.Reactions, now: Long) {
         val changed = pk.items.filter {
@@ -657,6 +874,20 @@ object OfflineTalarEngine {
         for (chunk in rx.chunked(OfflineTalarProtocol.MAX_REACTIONS_PER_PACKET)) {
             c.sendPayload(endpointId, Payload.fromBytes(OfflineTalarProtocol.encodeReactions(chunk, 1)))
         }
+        // رأی‌ها و تیک‌ها
+        val st = OfflineTalarStore.statesFor(sent).filter { !OfflineTalarStore.isBlocked(it.by) }
+        for (chunk in st.chunked(OfflineTalarProtocol.MAX_STATES_PER_PACKET)) {
+            c.sendPayload(endpointId, Payload.fromBytes(OfflineTalarProtocol.encodeStates(chunk, 1)))
+        }
+        // فایل‌های پیام‌های اخیر (حداکثر حدود ۱۲ مگابایت برای هر اتصال تازه)
+        var budget = 12L * 1024 * 1024
+        for (m in batch.asReversed()) {
+            val a = m.att ?: continue
+            if (!a.hasFile || m.senderId == target.deviceId || a.size > budget) continue
+            if (!OfflineTalarFiles.has(app, a.fid)) continue
+            budget -= a.size
+            pushFile(endpointId, a.fid, force = false)
+        }
     }
 
     // ------------------------------------------------------------------ ارسال
@@ -670,17 +901,70 @@ object OfflineTalarEngine {
         text: String,
         reply: OfflineMsg? = null,
         mentions: List<String> = emptyList(),
-        word: OfflineWord? = null
+        word: OfflineWord? = null,
+        att: OfflineAttach? = null
     ): SendResult {
         if (!running) return SendResult.NOT_RUNNING
         val now = System.currentTimeMillis()
-        val m = OfflineTalarProtocol.newMessage(myId, myNick, text, now, reply, mentions, word)
+        val m = OfflineTalarProtocol.newMessage(myId, myNick, text, now, reply, mentions, word, att)
             ?: return SendResult.EMPTY
         if (!sendLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
-        seen.add(m.id)
+        seen.add(m.id + "#" + m.ev)
         OfflineTalarStore.add(m)
         listeners.forEach { it.onMessage(m) }
         forward(m, null, relay = false)
+        pushOwnFile(m)
+        return SendResult.OK
+    }
+
+    /** فایل پیام خودم را (اگر کوچک است) به همسایه‌های وصل‌شده می‌فرستد؛ فایل بزرگ فقط با درخواست. */
+    private fun pushOwnFile(m: OfflineMsg) {
+        val a = m.att ?: return
+        if (!a.hasFile || a.size > OfflineTalarProtocol.AUTO_PUSH_BYTES) return
+        connectedTargets(null).forEach { pushFile(it, a.fid, force = true) }
+    }
+
+    /**
+     * ویرایش پیام خودم: متن و/یا پیوست عوض می‌شود (مثلاً متن ← وویس). همه (حتی کسانی که پیام را از قبل دارند)
+     * نسخهٔ تازه را جایگزین می‌کنند.
+     */
+    fun edit(messageId: String, text: String, att: OfflineAttach?): SendResult {
+        if (!running) return SendResult.NOT_RUNNING
+        val old = OfflineTalarStore.find(messageId) ?: return SendResult.EMPTY
+        if (old.senderId != myId) return SendResult.EMPTY
+        val m = OfflineTalarProtocol.editedCopy(old, text, att) ?: return SendResult.EMPTY
+        if (!sendLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
+        seen.add(m.id + "#" + m.ev)
+        if (!OfflineTalarStore.replace(m)) return SendResult.EMPTY
+        listeners.forEach { it.onMessageEdited(m) }
+        sendMessageTo(connectedTargets(null), m, track = false)
+        pushOwnFile(m)
+        return SendResult.OK
+    }
+
+    /** رأی به یک نظرسنجی؛ [options] خالی = پس‌گرفتن رأی. */
+    fun vote(targetId: String, options: List<Int>): SendResult {
+        if (!running) return SendResult.NOT_RUNNING
+        val prev = OfflineTalarStore.statesFor(setOf(targetId)).firstOrNull { it.kind == "p" && it.slot == myId }?.ts ?: 0L
+        val ts = maxOf(System.currentTimeMillis(), prev + 1)
+        val v = options.distinct().sorted().joinToString(",")
+        return publishState(OfflineState(targetId, "p", myId, v, ts, myId))
+    }
+
+    /** تیک‌زدن یا برداشتن تیک یک مورد چک‌لیست. */
+    fun setCheck(targetId: String, index: Int, checked: Boolean): SendResult {
+        if (!running) return SendResult.NOT_RUNNING
+        if (index !in 0 until OfflineTalarProtocol.MAX_CHECK_ITEMS) return SendResult.EMPTY
+        val prev = OfflineTalarStore.statesFor(setOf(targetId)).firstOrNull { it.kind == "c" && it.slot == index.toString() }?.ts ?: 0L
+        val ts = maxOf(System.currentTimeMillis(), prev + 1)
+        return publishState(OfflineState(targetId, "c", index.toString(), if (checked) "1" else "0", ts, myId))
+    }
+
+    private fun publishState(s: OfflineState): SendResult {
+        if (!stateLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
+        if (!OfflineTalarStore.applyState(s)) return SendResult.EMPTY
+        listeners.forEach { it.onState(listOf(s)) }
+        forwardStates(listOf(s), 0, null)
         return SendResult.OK
     }
 

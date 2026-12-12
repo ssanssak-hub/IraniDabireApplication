@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
 import android.Manifest
+import android.app.Activity
 import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,6 +14,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
@@ -26,11 +28,13 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
@@ -91,6 +95,83 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     /** گروه کوچک دکمه + کنش، برای منوها. */
     private class Act(val label: String, val run: () -> Unit)
 
+    // ─── پیوست‌ها (📎) ───
+    private lateinit var views: OfflineTalarAttachViews
+    private lateinit var attachMenu: OfflineTalarAttachMenu
+
+    /** انتخابگر فایل سیستم با نوع‌های دلخواه (برای گالری، موسیقی و حافظهٔ داخلی). */
+    private class PickDocs : ActivityResultContract<Pair<Array<String>, Boolean>, List<Uri>>() {
+        override fun createIntent(context: Context, input: Pair<Array<String>, Boolean>): Intent =
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, input.first)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, input.second)
+            }
+
+        override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
+            if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
+            val out = ArrayList<Uri>()
+            intent.data?.let { out.add(it) }
+            val cd = intent.clipData
+            if (cd != null) for (i in 0 until cd.itemCount) cd.getItemAt(i).uri?.let { if (it !in out) out.add(it) }
+            return out
+        }
+    }
+
+    private class PickPhone : ActivityResultContract<Unit, Uri?>() {
+        override fun createIntent(context: Context, input: Unit): Intent =
+            Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+
+        override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+            if (resultCode == Activity.RESULT_OK) intent?.data else null
+    }
+
+    private var docsCallback: ((List<Uri>) -> Unit)? = null
+    private val docsLauncher = registerForActivityResult(PickDocs()) { uris ->
+        val cb = docsCallback
+        docsCallback = null
+        cb?.invoke(uris)
+    }
+
+    private var contactCallback: ((String, String) -> Unit)? = null
+    private val contactLauncher = registerForActivityResult(PickPhone()) { uri ->
+        val cb = contactCallback
+        contactCallback = null
+        if (uri != null && cb != null) {
+            var name = ""
+            var phone = ""
+            try {
+                contentResolver.query(
+                    uri,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    null, null, null
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        name = c.getString(0).orEmpty()
+                        phone = c.getString(1).orEmpty()
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            cb(name, phone)
+        }
+    }
+
+    private var locationCallback: ((Boolean) -> Unit)? = null
+    private val locationLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val cb = locationCallback
+        locationCallback = null
+        cb?.invoke(res.values.any { it })
+    }
+
+    private var micCallback: ((Boolean) -> Unit)? = null
+    private val micLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val cb = micCallback
+        micCallback = null
+        cb?.invoke(ok)
+    }
+
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
             if (res.isNotEmpty() && res.values.all { it }) startHall() else onPermissionDenied()
@@ -103,6 +184,35 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         OfflineTalarStore.init(this)
         myId = OfflineTalarStore.deviceId()
         myNick = OfflineTalarStore.nickname()
+
+        views = OfflineTalarAttachViews(this, { scheduleReload() }) { id -> nickFor(id) }
+        attachMenu = OfflineTalarAttachMenu(
+            act = this,
+            pickDocs = { mimes, multiple, cb ->
+                docsCallback = cb
+                docsLauncher.launch(mimes to multiple)
+            },
+            pickContact = { cb ->
+                contactCallback = cb
+                contactLauncher.launch(Unit)
+            },
+            askLocationPerm = { cb ->
+                if (OfflineTalarMedia.hasLocationPermission(this)) cb(true)
+                else {
+                    locationCallback = cb
+                    locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
+            },
+            askMicPerm = { cb ->
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) cb(true)
+                else {
+                    micCallback = cb
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            composerText = { box.text.toString() },
+            send = { att, caption -> sendAttachment(att, caption) }
+        )
 
         addBarAction(AppLang.t("👥 اطراف", "👥 Nearby")) { showPeers() }
         addBarAction("🔔") { TalarNotifier.showMuteDialog(this, TalarHall.OFFLINE) }
@@ -199,6 +309,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         inputRow.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
         inputRow.addView(VoiceInputButtons.speakButton(this, box, 36))
         inputRow.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "talar_offline", 36))
+        inputRow.addView(attachButton())
         inputRow.addView(
             sendBtn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -229,6 +340,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         statusLabel.removeCallbacks(statusTick)
         TalarScreen.offlineVisible = false
         OfflineTalarEngine.removeListener(this)
+        TalarAudio.stop()
         super.onStop()
     }
 
@@ -236,6 +348,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         // اگر کاربر هنوز به تالار پیوسته است، سرویس پس‌زمینه ([TalarBackgroundService]) آن را روشن نگه می‌دارد؛
         // رادیو فقط وقتی خاموش می‌شود که دیگر پیوسته نباشد
         if (isFinishing && !TalarBackgroundService.wantsOffline(this)) OfflineTalarEngine.stop()
+        if (::views.isInitialized) views.release()
         super.onDestroy()
     }
 
@@ -472,6 +585,30 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         scheduleReload()
     }
 
+    override fun onMessageEdited(msg: OfflineMsg) {
+        reload(scroll = false)
+    }
+
+    override fun onState(changed: List<OfflineState>) {
+        scheduleReload()
+    }
+
+    override fun onFileProgress(fid: String, done: Long, total: Long) {
+        views.onProgress(fid, done, total)
+        scheduleReload()
+    }
+
+    override fun onFileReady(fid: String) {
+        views.onFileEnd(fid)
+        scheduleReload()
+    }
+
+    override fun onFileFailed(fid: String) {
+        views.onFileEnd(fid)
+        toast(AppLang.t("دریافت فایل ناموفق بود؛ دوباره «دریافت» را بزنید.", "Receiving the file failed; tap “Download” again."))
+        scheduleReload()
+    }
+
     /** پیام من به یک گوشی رسید: تیک دوم. */
     override fun onDelivered(messageId: String) {
         scheduleReload()
@@ -566,11 +703,93 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 clearReply()
                 clearWord()
             }
-            OfflineTalarEngine.SendResult.EMPTY -> {}
+            OfflineTalarEngine.SendResult.EMPTY, OfflineTalarEngine.SendResult.NO_PEERS -> {}
             OfflineTalarEngine.SendResult.TOO_FAST ->
                 toast(AppLang.t("کمی آهسته‌تر بفرستید.", "Please send a bit slower."))
             OfflineTalarEngine.SendResult.NOT_RUNNING ->
                 toast(AppLang.t("اول به تالار بپیوندید (کلید بالای صفحه).", "Join the hall first (switch at the top)."))
+        }
+    }
+
+    /** دکمهٔ 📎 کنار آیکون ترجمه. */
+    private fun attachButton(): TextView = TextView(this).apply {
+        text = "📎"
+        textSize = 20f
+        gravity = Gravity.CENTER
+        contentDescription = AppLang.t("پیوست (عکس، فایل، مکان، نظرسنجی و ...)", "Attach (photo, file, location, poll, …)")
+        layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        setOnClickListener { attachMenu.show() }
+    }
+
+    /** نام نمایشی یک دستگاه از روی پیام‌های دیده‌شده. */
+    private fun nickFor(id: String): String {
+        if (id == myId) return myNick.ifBlank { displayNick("", id) }
+        val nick = items.lastOrNull { it.senderId == id }?.nick.orEmpty()
+        return displayNick(nick, id)
+    }
+
+    /** فرستادن یک پیوست (و شرح اختیاری) از منوی 📎؛ پاسخ و @منشن به پیام اول می‌چسبد. */
+    private fun sendAttachment(att: OfflineAttach, caption: String): OfflineTalarEngine.SendResult {
+        val ids = pendingMentions.filter { caption.contains(it.key) }.values.toList()
+        val r = OfflineTalarEngine.send(caption, replyTo, ids, null, att)
+        if (r == OfflineTalarEngine.SendResult.OK) {
+            if (caption.isNotBlank()) box.setText("")
+            pendingMentions.clear()
+            clearReply()
+        }
+        return r
+    }
+
+    /** پیام متنیِ خودم ← وویس (ویرایش پیام برای همه)؛ متن اصلی اختیاری همراهش می‌ماند. */
+    private fun confirmTextToVoice(m: OfflineMsg) {
+        val keep = CheckBox(this).apply {
+            text = AppLang.t("متن اصلی هم همراه وویس بماند و نشان داده شود", "Keep the original text with the voice message")
+            isChecked = OfflineTalarStore.sendOriginalWithVoice()
+            setTextColor(textColor())
+            textSize = 13f
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(4))
+            addView(label(AppLang.t(
+                "این پیام با موتور گفتار فرهنگ واژگان به وویس تبدیل می‌شود و پیام شما برای همه به وویس ویرایش می‌شود. وویس مثل هر وویس دیگر می‌تواند به متن تبدیل یا ترجمه شود.",
+                "The message is turned into a voice message with the dictionary's speech engine and your message is edited into a voice message for everyone. Like any voice message it can be converted to text or translated."
+            ), 12.5f))
+            addView(keep, lp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("🔊 " + AppLang.t("تبدیل به وویس", "Convert to voice"))
+            .setView(col)
+            .setPositiveButton(AppLang.t("تبدیل و ویرایش", "Convert and edit")) { _, _ -> runTextToVoice(m, keep.isChecked) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun runTextToVoice(m: OfflineMsg, keepOriginal: Boolean) {
+        OfflineTalarStore.setSendOriginalWithVoice(keepOriginal)
+        val wait = android.app.ProgressDialog(this).apply {
+            setMessage(AppLang.t("در حال ساخت وویس…", "Creating the voice message…"))
+            setCancelable(false)
+            show()
+        }
+        OfflineTalarMedia.textToVoice(this, m.text) { prepared, error ->
+            try { wait.dismiss() } catch (_: Exception) { }
+            if (prepared == null) {
+                toast(error ?: AppLang.t("ساخت وویس ناموفق بود.", "Creating the voice message failed."))
+                return@textToVoice
+            }
+            // متن اصلی روی همین گوشی همیشه می‌ماند (برای ترجمه و نمایش)، حتی اگر همراه وویس فرستاده نشود
+            OfflineTalarStore.setDerived(m.id, OfflineTalarStore.derived(m.id).copy(transcript = m.text))
+            when (OfflineTalarEngine.edit(m.id, if (keepOriginal) m.text else "", prepared.att)) {
+                OfflineTalarEngine.SendResult.OK -> {
+                    reload(scroll = false)
+                    toast(AppLang.t("پیام به وویس تبدیل شد.", "The message is now a voice message."))
+                }
+                OfflineTalarEngine.SendResult.TOO_FAST -> toast(AppLang.t("کمی آهسته‌تر.", "A bit slower."))
+                OfflineTalarEngine.SendResult.NOT_RUNNING -> toast(AppLang.t("اول به تالار بپیوندید.", "Join the hall first."))
+                else -> toast(AppLang.t("ویرایش ممکن نشد.", "Couldn't edit the message."))
+            }
         }
     }
 
@@ -786,6 +1005,31 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 toast(AppLang.t("کپی شد.", "Copied."))
             }
         }
+        m.att?.takeIf { it.hasFile }?.let { a ->
+            val f = OfflineTalarFiles.get(this, a.fid)
+            if (f != null) {
+                acts += Act(AppLang.t("💾 ذخیره در گوشی", "💾 Save to phone")) {
+                    val where = OfflineTalarMedia.saveToDevice(this, f, a)
+                    toast(if (where != null) AppLang.t("ذخیره شد: ", "Saved: ") + where else AppLang.t("ذخیره ناموفق بود.", "Saving failed."))
+                }
+                if (!OfflineTalarProtocol.isRiskyFile(a.name, a.mime)) {
+                    acts += Act(AppLang.t("↗ اشتراک‌گذاری با برنامه‌های دیگر", "↗ Share with other apps")) { OfflineTalarMedia.share(this, f, a) }
+                }
+            } else {
+                acts += Act(AppLang.t("⬇ دریافت فایل", "⬇ Download file")) {
+                    if (OfflineTalarEngine.requestFile(a.fid)) {
+                        toast(AppLang.t("درخواست دریافت فرستاده شد.", "Download requested."))
+                        scheduleReload()
+                    } else {
+                        toast(AppLang.t("هیچ گوشی‌ای وصل نیست.", "No phone is connected."))
+                    }
+                }
+            }
+        }
+        if (m.att == null && m.text.isNotEmpty()) {
+            acts += if (mine) Act(AppLang.t("🔊 تبدیل به وویس (ویرایش پیام)", "🔊 Convert to voice (edit message)")) { confirmTextToVoice(m) }
+            else Act(AppLang.t("🔊 خواندن با صدا", "🔊 Read aloud")) { com.example.persianfontkeyboard.SpeechQuick.speak(this, m.text) }
+        }
         if (m.text.isNotEmpty()) acts += Act(AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "talar_offline") }
         m.word?.let { w -> acts += Act(AppLang.t("📚 باز کردن واژه", "📚 Open the word")) { openWord(w) } }
         if (OfflineTalarStore.isSaved(m.id)) {
@@ -886,7 +1130,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     private fun previewOf(m: OfflineMsg): String =
         displayNick(m.nick, m.senderId) + ": " + OfflineTalarProtocol.cleanLine(
-            m.text.ifEmpty { m.word?.let { "📚 " + it.term }.orEmpty() }, 90
+            m.text.ifEmpty { m.att?.let { OfflineTalarProtocol.attachLabel(it, !AppLang.isEnglish) } ?: m.word?.let { "📚 " + it.term }.orEmpty() }, 90
         )
 
     private fun showSaved() {
@@ -1051,7 +1295,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             AppLang.t("🚫 مسدودشده‌ها (${num(blockedCount)})", "🚫 Blocked (${num(blockedCount)})"),
             AppLang.t("🗑 پاک‌کردن تاریخچهٔ این گوشی", "🗑 Clear this phone's history"),
             AppLang.t("⏱ تایمر جستجو: ", "⏱ Search timer: ") + timeoutLabel(OfflineTalarStore.searchTimeoutMin()),
-            AppLang.t("ℹ️ راهنما و حریم خصوصی", "ℹ️ Help and privacy")
+            AppLang.t("ℹ️ راهنما و حریم خصوصی", "ℹ️ Help and privacy"),
+            onOff(AppLang.t("📝 نمایش متن اصلی زیر وویسِ ساخته‌شده از متن", "📝 Show the original text under text-made voice messages"), OfflineTalarStore.showOriginal()),
+            onOff(AppLang.t("🌐 نمایش ترجمه‌ها", "🌐 Show translations"), OfflineTalarStore.showTranslation()),
+            onOff(AppLang.t("🔤 ترجمهٔ خودکار پس از «تبدیل صدا به متن»", "🔤 Auto-translate after “speech to text”"), OfflineTalarStore.autoTranslateAfterStt()),
+            onOff(AppLang.t("📥 دریافت خودکار فایل‌های کوچک (تا ۸ مگابایت)", "📥 Auto-receive small files (up to 8 MB)"), OfflineTalarStore.autoFiles())
         )
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("تنظیمات تالار آفلاین", "Offline hall settings"))
@@ -1062,12 +1310,18 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     2 -> confirmClear()
                     3 -> pickSearchTimeout()
                     4 -> showHelp()
+                    5 -> { OfflineTalarStore.setShowOriginal(!OfflineTalarStore.showOriginal()); adapter.notifyDataSetChanged(); showSettings() }
+                    6 -> { OfflineTalarStore.setShowTranslation(!OfflineTalarStore.showTranslation()); adapter.notifyDataSetChanged(); showSettings() }
+                    7 -> { OfflineTalarStore.setAutoTranslateAfterStt(!OfflineTalarStore.autoTranslateAfterStt()); showSettings() }
+                    8 -> { OfflineTalarStore.setAutoFiles(!OfflineTalarStore.autoFiles()); showSettings() }
                     else -> {}
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
+
+    private fun onOff(label: String, on: Boolean): String = label + ": " + if (on) AppLang.t("روشن ✅", "On ✅") else AppLang.t("خاموش ⬜", "Off ⬜")
 
     private fun timeoutLabel(min: Int): String =
         if (min <= 0) AppLang.t("خاموش", "Off") else AppLang.t("${num(min)} دقیقه", "$min min")
@@ -1170,6 +1424,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• «📚 واژه از فرهنگ»: کارت یک واژه را همراه پیام بفرستید؛ دیگران با لمسش آن را در فرهنگ خودشان باز می‌کنند.\n" +
                     "• فونت پیام‌ها فونت برنامه است؛ با گزینهٔ بالای صفحه می‌توانید فونت گوشی را بخواهید.\n" +
                     "• وقتی گوشی تازه‌ای وصل شود، پیام‌ها و واکنش‌های ۲۴ ساعت اخیر برایش فرستاده می‌شود.\n" +
+                    "• 📎 کنار آیکون ترجمه: گالری، فایل (پوشهٔ برنامه، گالری، حافظهٔ داخلی)، مکان، مقاله، مخاطب، موسیقی، چک‌لیست، نظرسنجی و وویس. فایل‌ها با وای‌فای دایرکت/بلوتوث می‌روند؛ تا ${num(30)} مگابایت، و فایل‌های بزرگ‌تر از ${num(8)} مگابایت فقط با «دریافت» می‌آیند (باید گوشی دارندهٔ فایل در برد باشد).\n" +
+                    "• روی وویس و موسیقی دو آیکون هست: میکروفون = تبدیل صدا به متن (موتور فرهنگ واژگان)، ترجمه = موتور ترجمهٔ فرهنگ واژگان. متن و ترجمه فقط روی گوشی شما می‌مانند و نمایششان اختیاری است (تنظیمات).\n" +
+                    "• 🔊 روی پیام متنیِ خودتان آن را به وویس تبدیل و پیام را برای همه ویرایش می‌کند؛ روی پیام دیگران آن را با صدا می‌خواند.\n" +
                     "• تالار عمومی است: هر کس در برد، پیام‌ها و نام مستعار را می‌بیند. هویت فرستنده تأیید نمی‌شود و نام مستعار قابل جعل است؛ اطلاعات شخصی ننویسید.\n" +
                     "• پیام‌ها فقط روی گوشی‌ها ذخیره می‌شوند و به سرور نمی‌روند. فقط گوشی‌های اندروید با سرویس‌های گوگل پشتیبانی می‌شوند.",
                 "• Works over Bluetooth and Wi-Fi Direct; no internet needed.\n" +
@@ -1180,6 +1437,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• “📚 Dictionary word”: send a word card with your message; others tap it to open the word in their own dictionary.\n" +
                     "• Messages use the app font; use the option at the top to use the phone's font instead.\n" +
                     "• When a new phone connects, it receives the last 24 hours of messages and reactions.\n" +
+                    "• 📎 next to the translate icon: gallery, file (app folder, gallery, internal storage), location, article, contact, music, checklist, poll and voice. Files travel over Wi-Fi Direct/Bluetooth, up to ${num(30)} MB; files over ${num(8)} MB arrive only when you tap “Download” (a phone that has the file must be in range).\n" +
+                    "• Voice and music messages have two icons: microphone = speech to text (the dictionary's engine), translate = the dictionary's translation engine. Text and translation stay on your phone and showing them is optional (Settings).\n" +
+                    "• 🔊 on your own text message converts it to a voice message and edits it for everyone; on others' messages it reads them aloud.\n" +
                     "• The hall is public: anyone in range sees messages and nicknames. Senders aren't verified and nicknames can be faked; don't share personal information.\n" +
                     "• Messages are stored on phones only and never go to a server. Only Android phones with Google services are supported."
             )
@@ -1324,8 +1584,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 bubble.addView(card, lp(2))
             }
 
+            // ─── پیوست (عکس، فیلم، فایل، وویس، موسیقی، مکان، مخاطب، مقاله، چک‌لیست، نظرسنجی) ───
+            if (m.att != null) views.bind(bubble, m, fg, maxW) { showMessageMenu(m) }
+
             // ─── متن پیام (فونت برنامه یا گوشی) ───
-            if (m.text.isNotEmpty()) {
+            if (m.text.isNotEmpty() && views.captionVisible(m)) {
                 bubble.addView(
                     label(withMentions(m.text, mine), 14f).apply {
                         setTextColor(fg)
@@ -1335,6 +1598,23 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     lp(2)
                 )
                 com.example.persianfontkeyboard.translate.TranslateInline.attach(this@OfflineTalarActivity, bubble, m.text, fg, "talar_offline")
+                // آیکون بلندگو: پیام متنی خودم ← وویس (ویرایش پیام)؛ پیام دیگران ← خواندن با صدا
+                if (m.att == null) {
+                    bubble.addView(
+                        android.widget.ImageView(this@OfflineTalarActivity).apply {
+                            setImageResource(R.drawable.ic_btn_speak)
+                            imageTintList = android.content.res.ColorStateList.valueOf(fg)
+                            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                            setPadding(dp(6), dp(6), dp(6), dp(6))
+                            contentDescription = if (mine) AppLang.t("تبدیل به وویس", "Convert to voice") else AppLang.t("خواندن با صدا", "Read aloud")
+                            setOnClickListener {
+                                if (mine) confirmTextToVoice(m) else com.example.persianfontkeyboard.SpeechQuick.speak(this@OfflineTalarActivity, m.text)
+                            }
+                            setOnLongClickListener { showMessageMenu(m); true }
+                        },
+                        LinearLayout.LayoutParams(dp(34), dp(34)).apply { topMargin = dp(2) }
+                    )
+                }
             }
 
             // ─── واکنش‌ها ───
@@ -1375,7 +1655,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             } else {
                 ""
             }
-            val saved = if (OfflineTalarStore.isSaved(m.id)) "  ·  🔖" else ""
+            val saved = (if (OfflineTalarStore.isSaved(m.id)) "  ·  🔖" else "") + (if (m.ev > 0) "  ·  ✏️ " + AppLang.t("ویرایش‌شده", "edited") else "")
             // مثل تلگرام: یک تیک = پیام ارسال شد/ذخیره شد، دو تیک = دست‌کم به یک گوشی رسید
             val ticks = if (mine) "  " + (if (OfflineTalarStore.isDelivered(m.id)) "✓✓" else "✓") else ""
             bubble.addView(

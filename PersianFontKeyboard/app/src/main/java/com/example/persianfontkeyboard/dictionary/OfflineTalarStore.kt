@@ -34,6 +34,14 @@ object OfflineTalarStore {
     const val DEFAULT_SEARCH_MIN = 3
 
     private const val RFILE = "offline_talar_reactions.jsonl"
+    private const val STFILE = "offline_talar_state.jsonl"
+    private const val KEY_DERIVED = "derived"
+    private const val MAX_DERIVED = 250
+    private const val KEY_SHOW_ORIGINAL = "show_original"
+    private const val KEY_SHOW_TRANSLATION = "show_translation"
+    private const val KEY_AUTO_TRANSLATE = "auto_translate_stt"
+    private const val KEY_SEND_ORIGINAL = "send_original_with_voice"
+    private const val KEY_AUTO_FILES = "auto_files"
     private const val SFILE = "offline_talar_saved.jsonl"
 
     private const val MAX_KEEP = 500
@@ -47,6 +55,8 @@ object OfflineTalarStore {
     private val messages = ArrayList<OfflineMsg>()
     private val ids = HashSet<String>()
     private val reactions = OfflineTalarProtocol.ReactionBook()
+    private val states = OfflineTalarProtocol.StateBook()
+    private var stateLines = 0
     private var reactionLines = 0
     private val savedList = ArrayList<OfflineMsg>()   // قدیمی‌ترین ... تازه‌ترین ذخیره
     /** پیام‌های خودم که دست‌کم به یک گوشی رسیده‌اند (دو تیک)؛ قدیمی‌ترین ... تازه‌ترین. */
@@ -111,6 +121,17 @@ object OfflineTalarStore {
         } catch (_: Exception) {
         }
         try {
+            val stf = File(app.filesDir, STFILE)
+            if (stf.exists()) {
+                stf.forEachLine(Charsets.UTF_8) { line ->
+                    stateLines++
+                    val p = OfflineTalarProtocol.decodePacket(line.toByteArray(Charsets.UTF_8), now)
+                    if (p is OfflinePacket.States) p.items.forEach { states.apply(it) }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        try {
             val sf = File(app.filesDir, SFILE)
             if (sf.exists()) {
                 val seenIds = HashSet<String>()
@@ -150,6 +171,7 @@ object OfflineTalarStore {
             try {
                 if (snap != null) {
                     rewrite(snap)
+                    OfflineTalarFiles.cleanOrphans(app, referencedFileIds())
                 } else {
                     FileOutputStream(file(), true).use { out ->
                         out.write(OfflineTalarProtocol.encode(m))
@@ -161,6 +183,41 @@ object OfflineTalarStore {
             }
         }
         return true
+    }
+
+    /**
+     * پیام ویرایش‌شده (مثلاً متن → وویس) جای نسخهٔ قبلی می‌نشیند. فقط اگر نسخهٔ تازه‌تر و از همان فرستنده باشد.
+     * true = جایگزین شد.
+     */
+    fun replace(m: OfflineMsg): Boolean {
+        val snap: List<OfflineMsg> = synchronized(lock) {
+            val i = messages.indexOfFirst { it.id == m.id }
+            if (i < 0) return false
+            if (!OfflineTalarProtocol.isNewerEdit(messages[i], m)) return false
+            messages[i] = m
+            for (k in savedList.indices) if (savedList[k].id == m.id) savedList[k] = m
+            ArrayList(messages)
+        }
+        io.execute {
+            try { rewrite(snap) } catch (_: Exception) { }
+            try { rewriteLines(SFILE, synchronized(lock) { ArrayList(savedList) }.map { OfflineTalarProtocol.encode(it) }) } catch (_: Exception) { }
+        }
+        return true
+    }
+
+    fun find(id: String): OfflineMsg? = synchronized(lock) { messages.firstOrNull { it.id == id } }
+
+    /** پیام (از تاریخچه یا ذخیره‌شده‌ها) که این فایل را دارد. */
+    fun findByFileId(fid: String): OfflineMsg? = synchronized(lock) {
+        messages.firstOrNull { it.att?.fid == fid } ?: savedList.firstOrNull { it.att?.fid == fid }
+    }
+
+    /** شناسهٔ همهٔ فایل‌هایی که هنوز پیامی به آن‌ها اشاره می‌کند (تاریخچه + ذخیره‌شده‌ها). */
+    fun referencedFileIds(): Set<String> = synchronized(lock) {
+        val out = HashSet<String>()
+        messages.forEach { m -> m.att?.takeIf { it.hasFile }?.let { out.add(it.fid) } }
+        savedList.forEach { m -> m.att?.takeIf { it.hasFile }?.let { out.add(it.fid) } }
+        out
     }
 
     private fun rewrite(list: List<OfflineMsg>) {
@@ -199,6 +256,7 @@ object OfflineTalarStore {
             Triple(ArrayList(messages), deleted.joinToString(" "), removed)
         }
         prefs().edit().putString(KEY_DELETED, result.second).apply()
+        io.execute { try { OfflineTalarFiles.cleanOrphans(app, referencedFileIds()) } catch (_: Exception) { } }
         if (result.third) {
             val snap = result.first
             io.execute {
@@ -230,12 +288,16 @@ object OfflineTalarStore {
             ids.clear()
             reactions.clear()
             reactionLines = 0
+            states.clear()
+            stateLines = 0
             delivered.clear()
         }
-        prefs().edit().remove(KEY_DELIVERED).apply()
+        prefs().edit().remove(KEY_DELIVERED).remove(KEY_DERIVED).apply()
         io.execute {
             try { file().delete() } catch (_: Exception) { }
             try { File(app.filesDir, RFILE).delete() } catch (_: Exception) { }
+            try { File(app.filesDir, STFILE).delete() } catch (_: Exception) { }
+            try { OfflineTalarFiles.cleanOrphans(app, referencedFileIds()) } catch (_: Exception) { }
         }
     }
 
@@ -284,6 +346,104 @@ object OfflineTalarStore {
 
     fun reactionsFor(ids: Set<String>): List<OfflineReaction> = reactions.forTargets(ids)
 
+    // ------------------------------------------------------------------ رأی‌ها و تیک‌ها
+
+    /** true = وضعیت عوض شد (تازه‌تر از قبلی بود) و ذخیره شد. */
+    fun applyState(s: OfflineState): Boolean {
+        var compact: List<OfflineState>? = null
+        val changed = synchronized(lock) {
+            if (!states.apply(s)) {
+                false
+            } else {
+                stateLines++
+                if (stateLines > 6000) {
+                    compact = states.all()
+                    stateLines = compact!!.size
+                }
+                true
+            }
+        }
+        if (!changed) return false
+        val snap = compact
+        io.execute {
+            try {
+                if (snap != null) {
+                    rewriteLines(STFILE, snap.map { OfflineTalarProtocol.encodeStates(listOf(it), 0) })
+                } else {
+                    FileOutputStream(File(app.filesDir, STFILE), true).use { out ->
+                        out.write(OfflineTalarProtocol.encodeStates(listOf(s), 0))
+                        out.write('\n'.code)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return true
+    }
+
+    fun statesFor(ids: Set<String>): List<OfflineState> = states.forTargets(ids)
+
+    /** رأی‌های یک نظرسنجی (بدون فرستنده‌های مسدود). */
+    fun pollVotes(targetId: String): Map<String, List<Int>> = states.votes(targetId) { !isBlocked(it) }
+
+    fun myVote(targetId: String): List<Int> = states.myVote(targetId, deviceId())
+
+    fun checkState(targetId: String, index: Int): OfflineState? = states.check(targetId, index)
+
+    // ------------------------------------------------------------------ متن و ترجمهٔ وویس/موسیقی (فقط روی همین گوشی)
+
+    /** نتیجهٔ «تبدیل صدا به متن» و «ترجمه» برای یک پیام؛ این‌ها هرگز برای دیگران فرستاده نمی‌شوند. */
+    data class Derived(val transcript: String = "", val translation: String = "", val toLang: String = "", val hidden: Boolean = false)
+
+    private fun derivedMap(): JsonObject = try {
+        JsonParser.parseString(prefs().getString(KEY_DERIVED, "{}") ?: "{}").asJsonObject
+    } catch (_: Exception) {
+        JsonObject()
+    }
+
+    fun derived(id: String): Derived {
+        val o = derivedMap().get(id)?.takeIf { it.isJsonObject }?.asJsonObject ?: return Derived()
+        fun str(k: String) = o.get(k)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        return Derived(str("t"), str("l"), str("g"), o.get("x")?.takeIf { it.isJsonPrimitive }?.asBoolean == true)
+    }
+
+    fun setDerived(id: String, d: Derived) {
+        synchronized(lock) {
+            val all = derivedMap()
+            val o = JsonObject()
+            o.addProperty("t", d.transcript.take(4000))
+            o.addProperty("l", d.translation.take(4000))
+            o.addProperty("g", d.toLang)
+            o.addProperty("x", d.hidden)
+            all.remove(id)
+            all.add(id, o)
+            while (all.size() > MAX_DERIVED) all.remove(all.keySet().first())
+            prefs().edit().putString(KEY_DERIVED, all.toString()).apply()
+        }
+    }
+
+    // ------------------------------------------------------------------ گزینه‌های نمایش (اختیاری، دست کاربر)
+
+    /** نمایش متن اصلی زیر وویسی که از متن ساخته شده. */
+    fun showOriginal(): Boolean = prefs().getBoolean(KEY_SHOW_ORIGINAL, true)
+    fun setShowOriginal(v: Boolean) { prefs().edit().putBoolean(KEY_SHOW_ORIGINAL, v).apply() }
+
+    /** نمایش ترجمه (و متن تبدیل‌شده) وقتی ساخته شده است. */
+    fun showTranslation(): Boolean = prefs().getBoolean(KEY_SHOW_TRANSLATION, true)
+    fun setShowTranslation(v: Boolean) { prefs().edit().putBoolean(KEY_SHOW_TRANSLATION, v).apply() }
+
+    /** بعد از «تبدیل صدا به متن»، خودکار ترجمه هم انجام شود. */
+    fun autoTranslateAfterStt(): Boolean = prefs().getBoolean(KEY_AUTO_TRANSLATE, false)
+    fun setAutoTranslateAfterStt(v: Boolean) { prefs().edit().putBoolean(KEY_AUTO_TRANSLATE, v).apply() }
+
+    /** هنگام تبدیل متن به وویس، متن اصلی هم همراه پیام فرستاده شود. */
+    fun sendOriginalWithVoice(): Boolean = prefs().getBoolean(KEY_SEND_ORIGINAL, true)
+    fun setSendOriginalWithVoice(v: Boolean) { prefs().edit().putBoolean(KEY_SEND_ORIGINAL, v).apply() }
+
+    /** دریافت خودکار فایل‌های دریافتی (عکس، وویس، موسیقی، ...) تا سقف [OfflineTalarProtocol.AUTO_PUSH_BYTES]. */
+    fun autoFiles(): Boolean = prefs().getBoolean(KEY_AUTO_FILES, true)
+    fun setAutoFiles(v: Boolean) { prefs().edit().putBoolean(KEY_AUTO_FILES, v).apply() }
+
     // ------------------------------------------------------------------ پیام‌های ذخیره‌شده
 
     /** تازه‌ترین ذخیره اول. */
@@ -308,6 +468,7 @@ object OfflineTalarStore {
             ArrayList(savedList)
         }
         persistSaved(snap)
+        io.execute { try { OfflineTalarFiles.cleanOrphans(app, referencedFileIds()) } catch (_: Exception) { } }
     }
 
     private fun persistSaved(list: List<OfflineMsg>) {
