@@ -594,7 +594,7 @@ object ChangelogHelper {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    color(context, com.google.android.material.R.attr.colorPrimary),
+                    color(context, androidx.appcompat.R.attr.colorPrimary),
                     color(context, com.example.persianfontkeyboard.R.attr.appAccent)
                 )
             ).apply {
@@ -1064,7 +1064,7 @@ object ChangelogHelper {
     }
 
     private fun primaryColor(context: Context): Int =
-        color(context, com.google.android.material.R.attr.colorPrimary)
+        color(context, androidx.appcompat.R.attr.colorPrimary)
 
     private fun textColor(context: Context): Int =
         color(context, com.google.android.material.R.attr.colorOnSurface)

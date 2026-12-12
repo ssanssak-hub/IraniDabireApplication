@@ -48,7 +48,7 @@ object MenuActionsHelper {
     }
 
     private fun primary(context: Context): Int =
-        themeColor(context, com.google.android.material.R.attr.colorPrimary, 0xFF2E7D32.toInt())
+        themeColor(context, androidx.appcompat.R.attr.colorPrimary, 0xFF2E7D32.toInt())
 
     private fun surface(context: Context): Int =
         themeColor(context, com.google.android.material.R.attr.colorSurface, 0xFFFFFFFF.toInt())
