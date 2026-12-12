@@ -162,8 +162,9 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        // Compose 1.13 و کتابخانه‌های جدید با JVM 11 ساخته شده‌اند؛ با هدف 1.8 خطای INLINE_FROM_HIGHER_PLATFORM می‌دهد
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     buildFeatures {
@@ -174,10 +175,10 @@ android {
     }
 }
 
-// جایگزین kotlinOptions منسوخ؛ همان jvmTarget 1.8 قبلی
+// جایگزین kotlinOptions منسوخ؛ jvmTarget هم‌راستا با Java (11)
 kotlin {
     compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
     }
 }
 
