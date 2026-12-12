@@ -119,7 +119,7 @@ object TranscriptExportUi {
         }
 
         val pad = dp(act, 16)
-        val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, 0) }
+        val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(act, 8), pad, 0) }
         fun label(t: String, small: Boolean = false) = TextView(act).apply {
             text = t
             textSize = if (small) 11.5f else 13f
