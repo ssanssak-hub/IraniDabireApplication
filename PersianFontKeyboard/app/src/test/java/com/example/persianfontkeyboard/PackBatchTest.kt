@@ -100,4 +100,34 @@ class PackBatchTest {
         assertEquals("merged-tsv", p.name)
         assertEquals(listOf("Hello" to "سلام", "Bye" to "خداحافظ"), p.items)
     }
+    @Test
+    fun autoAssignPairsManyLanguageFilesByNameAndLanguage() {
+        val files = listOf(
+            keys("menu_en.json", "a" to "Hello", "b" to "Bye"),
+            keys("menu_fa.json", "a" to "سلام", "b" to "خداحافظ"),
+            keys("help_en.json", "x" to "Help"),
+            keys("help_fa.json", "x" to "کمک"),
+            keys("extra_en.json", "q" to "Yes")
+        )
+        val auto = PackBatch.autoAssign(files)
+        assertEquals("en", auto.from)
+        assertEquals("fa", auto.to)
+        assertEquals(2, auto.packs.size)
+        assertTrue(auto.unassigned.isEmpty())
+        // فایل بدون همتا گزارش می‌شود، خطا نیست
+        assertEquals(PackBatch.Kind.NO_MATCH_TARGET, auto.warnings.single().kind)
+    }
+
+    @Test
+    fun autoAssignLeavesFilesWithUnknownLanguageUnassigned() {
+        val auto = PackBatch.autoAssign(listOf(keys("train.json", "a" to "x"), keys("dev.json", "a" to "y"), keys("test.json", "a" to "z")))
+        assertTrue(auto.packs.isEmpty())
+        assertEquals(3, auto.unassigned.size)
+    }
+
+    @Test
+    fun looksLikeSourceTextTellsSentencesFromIds() {
+        assertTrue(PackBatch.looksLikeSourceText(mapOf("good morning" to "صبح بخیر", "thank you" to "ممنون")))
+        assertTrue(!PackBatch.looksLikeSourceText(mapOf("app.title" to "x", "menu[0].name" to "y", "ok_button" to "z")))
+    }
 }

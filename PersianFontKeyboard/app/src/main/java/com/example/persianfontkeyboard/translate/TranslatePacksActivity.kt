@@ -321,20 +321,138 @@ class TranslatePacksActivity : BaseDictActivity() {
                         .showStyled()
                 }
                 keys.size > 2 -> {
-                    message(AppLang.t("فایل‌های زیاد", "Too many files"), AppLang.t("برای فایل‌های زبان تک‌زبانه دقیقاً دو فایل (مبدأ و مقصد) انتخاب کنید.", "For single-language files pick exactly two files (source and target)."))
-                    runQueue(queue, 0)
+                    // چند فایل تک‌زبانه: زبان هر فایل از نامش (en.json، fa.json …) یا از خود فایل حدس زده و جفت می‌شود
+                    val auto = PackBatch.autoAssign(keys.map { (n, k) -> PackBatch.Named(n, k) })
+                    for (b in auto.packs) queue.add(Pending(b.name, b.items, auto.from, auto.to, source))
+                    val dictLike = auto.unassigned.filter { PackBatch.looksLikeSourceText((it.parsed as PackParsed.Keys).map) }
+                    val unusable = auto.unassigned.filter { u -> dictLike.none { it === u } }
+                    val notes = StringBuilder()
+                    for (w in auto.warnings) notes.append("• ").append(PackBatch.warnText(w)).append('\n')
+                    for (u in unusable) notes.append("• ").append(AppLang.t("زبانش مشخص نشد و جفتی ندارد: ", "Language not identified and no counterpart: ")).append(u.name).append('\n')
+                    if (dictLike.isNotEmpty()) {
+                        val names = dictLike.joinToString("، ") { it.name.take(40) }
+                        AlertDialog.Builder(this@TranslatePacksActivity)
+                            .setTitle(AppLang.t("فایل‌های تک‌زبانه", "Single-language files"))
+                            .setMessage(
+                                notes.toString() + AppLang.t(
+                                    "${dictLike.size} فایل جفت نداشت ($names). اگر کلیدهای آنها خودشان متن مبدأ هستند (مثل {\"hello\": \"سلام\"})، هرکدام را دیکشنری حساب کنیم؟",
+                                    "${dictLike.size} files had no counterpart ($names). If their keys are the source text themselves (like {\"hello\": \"سلام\"}), treat each as a dictionary?"
+                                )
+                            )
+                            .setPositiveButton(AppLang.t("آری، دیکشنری", "Yes, dictionaries")) { _, _ ->
+                                for (d in dictLike) {
+                                    val k = d.parsed as PackParsed.Keys
+                                    queue.add(Pending(d.name.substringBeforeLast('.'), k.map.entries.map { it.key to it.value }, null, PackBatch.langOf(d), source))
+                                }
+                                runQueue(queue, 0)
+                            }
+                            .setNegativeButton(AppLang.t("نه، رد شود", "No, skip them")) { _, _ -> runQueue(queue, 0) }
+                            .showStyled()
+                    } else {
+                        if (notes.isNotEmpty() || queue.isEmpty()) {
+                            message(
+                                AppLang.t("نتیجهٔ جفت‌کردن", "Pairing result"),
+                                if (notes.isNotEmpty()) notes.toString().trim()
+                                else AppLang.t("از این فایل‌ها جفتی ساخته نشد. نام فایل‌ها باید نشانهٔ زبان داشته باشد (مثل en.json و fa.json).", "No pair could be built from these files. File names should carry a language tag (like en.json and fa.json).")
+                            )
+                        }
+                        runQueue(queue, 0)
+                    }
                 }
                 else -> runQueue(queue, 0)
             }
         }
     }
 
+    /** چند بسته: یک‌بار زبان‌ها را می‌پرسد (به‌جای یک پنجره برای هر فایل)؛ یک بسته: همان پنجرهٔ قبلی. */
     private fun runQueue(queue: List<Pending>, i: Int) {
+        if (i == 0 && queue.size > 1) askBulk(queue) else runEach(queue, i)
+    }
+
+    private fun runEach(queue: List<Pending>, i: Int) {
         if (i >= queue.size) {
             refreshList()
             return
         }
-        askMeta(queue[i]) { ok -> if (ok) runQueue(queue, i + 1) else refreshList() }
+        askMeta(queue[i]) { ok -> if (ok) runEach(queue, i + 1) else refreshList() }
+    }
+
+    private fun askBulk(queue: List<Pending>) {
+        val codes = TranslateLangs.targetCodes()
+        val names = codes.map { TranslateLangs.nameOf(it) }
+        val fromSp = spinner(names)
+        val toSp = spinner(names)
+        val defFrom = queue.firstNotNullOfOrNull { it.from }?.takeIf { it in codes } ?: "en"
+        var defTo = queue.firstNotNullOfOrNull { it.to }?.takeIf { it in codes } ?: TranslateSettings.to(this)
+        if (defTo == defFrom) defTo = if (defFrom == "fa") "en" else "fa"
+        fromSp.setSelection(codes.indexOf(defFrom).coerceAtLeast(0))
+        toSp.setSelection(codes.indexOf(defTo).coerceAtLeast(0))
+        val both = sw(AppLang.t("در جهت برعکس هم استفاده شود", "Also use in the reverse direction"), true) { }
+        val total = queue.sumOf { it.items.size }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+            addView(
+                note(
+                    AppLang.t(
+                        "${queue.size} بسته آماده است (روی هم $total جفت). زبان‌ها برای همهٔ آنها یکی گذاشته می‌شود؛ نام هر بسته همان نام فایل است.",
+                        "${queue.size} packs are ready ($total pairs in all). The same languages are used for all of them; each pack is named after its file."
+                    )
+                )
+            )
+            addView(label(AppLang.t("زبان مبدأ (ستون اول)", "Source language (first column)"), 11.5f, secondary = true), lp(8))
+            addView(fromSp)
+            addView(label(AppLang.t("زبان مقصد (ستون دوم)", "Target language (second column)"), 11.5f, secondary = true), lp(8))
+            addView(toSp)
+            addView(both, lp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("افزودن ${queue.size} بسته", "Add ${queue.size} packs"))
+            .setView(ScrollView(this).apply { addView(box) })
+            .setCancelable(false)
+            .setPositiveButton(AppLang.t("افزودن همه", "Add all")) { _, _ ->
+                val f = codes[fromSp.selectedItemPosition.coerceIn(0, codes.size - 1)]
+                val t = codes[toSp.selectedItemPosition.coerceIn(0, codes.size - 1)]
+                if (f == t) {
+                    toast(AppLang.t("زبان مبدأ و مقصد نباید یکی باشند.", "Source and target must differ."))
+                    askBulk(queue)
+                } else importAll(queue, f, t, both.isChecked)
+            }
+            .setNeutralButton(AppLang.t("تنظیم جداگانه", "Set one by one")) { _, _ -> runEach(queue, 0) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel")) { _, _ -> refreshList() }
+            .showStyled()
+    }
+
+    private fun importAll(queue: List<Pending>, from: String, to: String, both: Boolean) {
+        lifecycleScope.launch {
+            val (dlg, msg) = busyDialog(AppLang.t("در حال ساخت بسته‌ها…", "Building the packs…"))
+            var ok = 0
+            var pairs = 0
+            val errors = ArrayList<String>()
+            try {
+                for ((i, p) in queue.withIndex()) {
+                    msg.text = AppLang.t("ساخت بسته ${i + 1} از ${queue.size}: ", "Building pack ${i + 1} of ${queue.size}: ") + p.name
+                    // فایلی که خودش می‌گوید برعکس است (مثلاً fa→en) جهتش برگردانده می‌شود
+                    val items = if (p.from != null && p.to != null && p.from == to && p.to == from) p.items.map { it.second to it.first } else p.items
+                    try {
+                        pairs += withContext(Dispatchers.IO) {
+                            TranslatePacks.importPairs(this@TranslatePacksActivity, p.name.take(80).ifBlank { "pack" }, from, to, both, items, p.source)
+                        }
+                        ok++
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Throwable) {
+                        errors.add(p.name + ": " + (e.message ?: e.javaClass.simpleName))
+                    }
+                }
+            } finally {
+                dlg.dismiss()
+            }
+            refreshList()
+            val report = StringBuilder(AppLang.t("$ok بسته با $pairs جفت افزوده شد.", "$ok packs were added with $pairs pairs."))
+            if (errors.isNotEmpty()) report.append("\n\n").append(AppLang.t("خطاها:\n", "Errors:\n")).append(errors.joinToString("\n") { "• $it" })
+            message(AppLang.t("نتیجه", "Result"), report.toString())
+        }
     }
 
     private fun askMeta(p: Pending, done: (Boolean) -> Unit) {
@@ -645,20 +763,37 @@ class TranslatePacksActivity : BaseDictActivity() {
             dlg.showStyled()
             job = lifecycleScope.launch {
                 val got = ArrayList<Pair<File, String>>()
+                val errors = ArrayList<String>()
                 try {
                     for ((i, entry) in list.withIndex()) {
                         status.text = "(${i + 1}/${list.size}) " + entry.second
-                        val f = TranslateSources.download(this@TranslatePacksActivity, entry.first, entry.second) { done, total, bps ->
-                            runOnUiThread {
-                                if (total > 0) {
-                                    bar.isIndeterminate = false
-                                    bar.progress = (done * 1000 / total).toInt().coerceIn(0, 1000)
-                                } else bar.isIndeterminate = true
-                                val eta = if (total > 0 && bps > 0) "  ·  " + AppLang.t("باقی‌مانده ", "left ") + ((total - done) / bps) + "s" else ""
-                                speed.text = fmtBytes(done) + (if (total > 0) " / " + fmtBytes(total) else "") + "  ·  " + fmtBytes(bps) + "/s" + eta
+                        bar.isIndeterminate = true
+                        speed.text = ""
+                        var f: File? = null
+                        var attempt = 0
+                        // هر فایل تا دو بار امتحان می‌شود؛ خرابیِ یک فایل بقیه را متوقف نمی‌کند
+                        while (f == null) {
+                            try {
+                                f = TranslateSources.download(this@TranslatePacksActivity, entry.first, entry.second) { done, total, bps ->
+                                    runOnUiThread {
+                                        if (total > 0) {
+                                            bar.isIndeterminate = false
+                                            bar.progress = (done * 1000 / total).toInt().coerceIn(0, 1000)
+                                        } else bar.isIndeterminate = true
+                                        val eta = if (total > 0 && bps > 0) "  ·  " + AppLang.t("باقی‌مانده ", "left ") + ((total - done) / bps) + "s" else ""
+                                        speed.text = fmtBytes(done) + (if (total > 0) " / " + fmtBytes(total) else "") + "  ·  " + fmtBytes(bps) + "/s" + eta
+                                    }
+                                }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (e: Throwable) {
+                                if (++attempt >= 2) {
+                                    errors.add(entry.second + ": " + (e.message ?: e.javaClass.simpleName))
+                                    break
+                                }
                             }
                         }
-                        got.add(f to entry.second)
+                        if (f != null) got.add(f to entry.second)
                     }
                 } catch (ce: CancellationException) {
                     dlg.dismiss()
@@ -670,6 +805,16 @@ class TranslatePacksActivity : BaseDictActivity() {
                     return@launch
                 }
                 dlg.dismiss()
+                if (got.isEmpty()) {
+                    message(AppLang.t("دانلود ناموفق بود", "Download failed"), errors.joinToString("\n\n"))
+                    return@launch
+                }
+                if (errors.isNotEmpty()) {
+                    message(
+                        AppLang.t("برخی فایل‌ها دانلود نشدند (${errors.size} از ${list.size})", "Some files weren't downloaded (${errors.size} of ${list.size})"),
+                        errors.joinToString("\n\n")
+                    )
+                }
                 val src = list.first().first.removePrefix("https://").take(80) + if (list.size > 1) " (+${list.size - 1})" else ""
                 handleFiles(got, src)
             }
@@ -734,13 +879,15 @@ class TranslatePacksActivity : BaseDictActivity() {
             AppLang.t(
                 "• قالب‌ها: TSV / CSV / «الف = ب» (هر خط یک جفت)، JSON (آرایهٔ جفت‌ها یا شیء)، TMX، PO، properties و strings.xml اندروید.\n" +
                     "• فایل‌های زبان پروژه‌های دیگر (مثل en.json + fa.json یا values/strings.xml + values-fa/strings.xml) را با هم انتخاب کنید؛ بر اساس کلید یکسان جفت می‌شوند.\n" +
-                    "• دانلود از GitHub و Hugging Face: لینک مخزن، پوشه یا فایل را بدهید؛ می‌توانید در پوشه‌ها بگردید و چند فایل را با هم بگیرید.\n" +
+                    "• دانلود از GitHub و Hugging Face: لینک مخزن، پوشه یا فایل را بدهید؛ می‌توانید در پوشه‌ها بگردید و هر تعداد فایل را با هم بگیرید. اگر چند فایل زبان (مثل en.json، fa.json، en2.json، fa2.json …) انتخاب شود، بر اساس نام فایل خودکار جفت می‌شوند و زبان‌ها فقط یک‌بار پرسیده می‌شود.\n" +
+                    "• فایل متنی «هر خط یک جمله» (مثل en.txt و fa.txt) هم با فایل زبان مقابل خط‌به‌خط جفت می‌شود.\n" +
                     "• اگر Hugging Face فیلتر است، در «تنظیمات منبع‌ها» آدرس یک آینه (mirror) بگذارید.\n" +
                     "• این بسته‌ها حافظهٔ ترجمه / دیکشنری‌اند (جملهٔ دقیق یا واژه)، نه مدل عصبی. مدل‌های GGUF/ONNX اجرا نمی‌شوند؛ برای آنها سرور LibreTranslate یا هوش مصنوعی شخصی را وصل کنید.\n" +
                     "• موتور «بسته‌های ترجمهٔ من» در ترتیب پیش‌فرض بعد از دیکشنری‌های برنامه و پیش از ML Kit می‌آید.",
                 "• Formats: TSV / CSV / “a = b” (one pair per line), JSON (array of pairs or an object), TMX, PO, properties and Android strings.xml.\n" +
                     "• Pick language files of other projects together (like en.json + fa.json or values/strings.xml + values-fa/strings.xml); they pair up by identical keys.\n" +
-                    "• Download from GitHub and Hugging Face: give a repo, folder or file link; you can browse folders and fetch several files at once.\n" +
+                    "• Download from GitHub and Hugging Face: give a repo, folder or file link; you can browse folders and fetch any number of files at once. When several language files are chosen (like en.json, fa.json, en2.json, fa2.json …) they are paired automatically by file name and the languages are asked only once.\n" +
+                    "• A “one sentence per line” text file (like en.txt and fa.txt) is paired line by line with its counterpart.\n" +
                     "• If Hugging Face is filtered, set a mirror address in “Source settings”.\n" +
                     "• These packs are translation memory / dictionaries (exact sentence or word), not neural models. GGUF/ONNX models don't run here; for those connect a LibreTranslate server or a personal AI.\n" +
                     "• The “My translation packs” engine sits after the app dictionaries and before ML Kit in the default order."

@@ -238,7 +238,8 @@ object TranslateSources {
         onProgress: (Long, Long, Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val app = ctx.applicationContext
-        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "file" }
+        // پیشوندِ برگرفته از نشانی: دو فایل هم‌نام در پوشه‌های مختلف (مثل train.json) روی هم نیفتند و ادامهٔ دانلود هم درست کار کند
+        val safe = Integer.toHexString(url.hashCode()) + "_" + name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).ifBlank { "file" }
         val part = File(cacheDir(app), "$safe.part")
         val out = File(cacheDir(app), safe)
         var offset = if (part.isFile) part.length() else 0L

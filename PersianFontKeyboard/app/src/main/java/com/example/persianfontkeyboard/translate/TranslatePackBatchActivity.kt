@@ -175,14 +175,7 @@ class TranslatePackBatchActivity : BaseDictActivity() {
         super.onDestroy()
     }
 
-    private fun warnText(w: PackBatch.Warn): String = when (w.kind) {
-        PackBatch.Kind.EMPTY -> AppLang.t("خالی بود: ", "Empty: ")
-        PackBatch.Kind.NO_SOURCE -> AppLang.t("فایل مبدأ ندارد: ", "No source file: ")
-        PackBatch.Kind.NO_TARGET -> AppLang.t("فایل مقصد ندارد: ", "No target file: ")
-        PackBatch.Kind.NO_SHARED_KEYS -> AppLang.t("کلید مشترک ندارد: ", "No shared keys: ")
-        PackBatch.Kind.NO_MATCH_TARGET -> AppLang.t("همتای مقصد پیدا نشد: ", "No target counterpart: ")
-        PackBatch.Kind.NO_MATCH_SOURCE -> AppLang.t("همتای مبدأ پیدا نشد: ", "No source counterpart: ")
-    } + w.name
+    private fun warnText(w: PackBatch.Warn): String = PackBatch.warnText(w)
 
     private fun busy(text: String, onCancel: () -> Unit): Pair<AlertDialog, TextView> {
         val msg = label(text, 13f).apply { setPadding(dp(18), dp(14), dp(18), dp(6)) }

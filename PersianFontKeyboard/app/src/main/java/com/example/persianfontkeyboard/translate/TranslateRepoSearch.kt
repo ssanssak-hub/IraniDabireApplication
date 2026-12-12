@@ -48,6 +48,30 @@ object TranslateRepoSearch {
             "A collection of English-to-Persian dictionaries; files in a supported format will show in the list.",
             "gh:VahidN/EnglishToPersianDictionaries",
             "https://github.com/VahidN/EnglishToPersianDictionaries"
+        ),
+        Pick(
+            "GitHub ← persiannlp/parsinlu (پوشهٔ translation)",
+            "GitHub ← persiannlp/parsinlu (translation folder)",
+            "مستقیم پوشهٔ دادهٔ ترجمهٔ ParsiNLU (فایل‌های TSV فارسی↔انگلیسی). فایل‌های dev و test کوچک‌اند؛ train بسیار بزرگ است و ممکن است از سقف حجم بگذرد. مجوز CC BY-NC-SA 4.0.",
+            "Straight into the ParsiNLU translation data folder (Persian↔English TSV files). The dev and test files are small; train is very large and may exceed the size limit. Licensed CC BY-NC-SA 4.0.",
+            "gh:persiannlp/parsinlu/data/translation",
+            "https://github.com/persiannlp/parsinlu/tree/master/data/translation"
+        ),
+        Pick(
+            "GitHub ← semnan-university-ai/English-Persian-Word-Database",
+            "GitHub ← semnan-university-ai/English-Persian-Word-Database",
+            "پایگاه واژگان انگلیسی↔فارسی (فایل JSON)؛ برای ترجمهٔ آفلاین واژه‌ها مناسب است.",
+            "An English↔Persian word database (JSON file); good for offline word translation.",
+            "gh:semnan-university-ai/English-Persian-Word-Database",
+            "https://github.com/semnan-university-ai/English-Persian-Word-Database"
+        ),
+        Pick(
+            "GitHub ← omidkashefi/Mizan",
+            "GitHub ← omidkashefi/Mizan",
+            "پیکرهٔ میزان: حدود یک میلیون جملهٔ موازی فارسی–انگلیسی از ادبیات، در دو فایل متنی که هر خطشان همتای یکدیگر است. هر دو فایل را با هم تیک بزنید؛ اگر فایلی بیش از ۸۰ مگابایت باشد رد می‌شود.",
+            "The MIZAN corpus: about a million parallel Persian–English sentences from literature, as two text files whose lines match one to one. Tick both files together; a file over 80 MB is rejected.",
+            "gh:omidkashefi/Mizan",
+            "https://github.com/omidkashefi/Mizan"
         )
     )
 

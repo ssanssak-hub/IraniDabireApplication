@@ -221,15 +221,38 @@ object PackParser {
         val ext = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         val text = file.readText(Charsets.UTF_8)
         if (text.isBlank()) throw IOException(AppLang.t("فایل خالی است.", "The file is empty."))
+        // فایل‌های بزرگ مخزن‌ها گاهی با Git LFS ذخیره می‌شوند و به‌جای متن فقط یک «اشاره‌گر» کوچک دانلود می‌شود
+        if (text.length < 400 && text.startsWith("version https://git-lfs")) {
+            throw IOException(AppLang.t("این فایل با Git LFS ذخیره شده و فقط اشاره‌گر آن دانلود شد؛ نسخهٔ کامل را از شاخهٔ دیگر یا آینهٔ مخزن بگیرید.", "This file is stored with Git LFS and only its pointer was downloaded; get the full file from another branch or a mirror of the repository."))
+        }
         val parsed = when (ext) {
             "tmx" -> parseTmx(text)
             "po", "pot" -> parsePo(text)
             "json", "arb" -> parseJson(text)
             "properties" -> parseProperties(text)
             "xml" -> parseAndroidXml(text)
-            else -> PackText.parseDelimited(text, MAX_ENTRIES)
+            else -> try {
+                PackText.parseDelimited(text, MAX_ENTRIES)
+            } catch (e: IOException) {
+                // فایل متنیِ «هر خط یک جمله» (مثل پیکره‌های موازی): با فایل زبان مقابل، خط‌به‌خط جفت می‌شود
+                if (ext == "txt") parseLines(text, displayName) else throw e
+            }
         }
         return parsed
+    }
+
+    /** هر خط = یک جمله؛ کلید شمارهٔ خط است تا دو فایل هم‌خط (en.txt و fa.txt) با هم جفت شوند. */
+    private fun parseLines(text: String, displayName: String): PackParsed {
+        val map = LinkedHashMap<String, String>()
+        var n = 0
+        for (raw in text.trimStart('\uFEFF').lineSequence()) {
+            n++
+            val l = raw.trim()
+            if (l.isNotEmpty()) map["L$n"] = l
+            if (map.size >= MAX_ENTRIES) break
+        }
+        if (map.isEmpty()) throw IOException(AppLang.t("متنی در فایل پیدا نشد.", "No text was found in the file."))
+        return PackParsed.Keys(map, PackText.guessLangs(displayName).firstOrNull())
     }
 
     // ───────── JSON ─────────

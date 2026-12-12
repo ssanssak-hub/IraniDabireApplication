@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.translate
 
+import com.example.persianfontkeyboard.AppLang
 import java.util.Locale
 
 /**
@@ -73,6 +74,51 @@ object PackBatch {
         // فایلی که خودش می‌گوید برعکس است (مثلاً fa→en) جهتش را برمی‌گردانیم
         val reversed = p.from != null && p.to != null && p.from == to && p.to == from
         return if (reversed) p.items.map { it.second to it.first } else p.items
+    }
+
+    /** متن محلی‌شدهٔ یک هشدار (هم صفحهٔ افزودن گروهی و هم صفحهٔ بسته‌ها استفاده می‌کنند). */
+    fun warnText(w: Warn): String = when (w.kind) {
+        Kind.EMPTY -> AppLang.t("خالی بود: ", "Empty: ")
+        Kind.NO_SOURCE -> AppLang.t("فایل مبدأ ندارد: ", "No source file: ")
+        Kind.NO_TARGET -> AppLang.t("فایل مقصد ندارد: ", "No target file: ")
+        Kind.NO_SHARED_KEYS -> AppLang.t("کلید مشترک ندارد: ", "No shared keys: ")
+        Kind.NO_MATCH_TARGET -> AppLang.t("همتای مقصد پیدا نشد: ", "No target counterpart: ")
+        Kind.NO_MATCH_SOURCE -> AppLang.t("همتای مبدأ پیدا نشد: ", "No source counterpart: ")
+    } + w.name
+
+    /** نتیجهٔ جداسازی خودکار: بسته‌های ساخته‌شده، هشدارها و فایل‌هایی که زبانشان معلوم نشد. */
+    class Auto(val packs: List<Built>, val warnings: List<Warn>, val unassigned: List<Named>, val from: String?, val to: String?)
+
+    /** زبان یک فایل تک‌زبانه: از خود فایل (مثل @@locale) و در غیر این صورت از نامش. */
+    fun langOf(f: Named): String? =
+        (f.parsed as? PackParsed.Keys)?.lang ?: PackText.guessLangs(f.name).firstOrNull()
+
+    /**
+     * چند فایل تک‌زبانه (بیش از دو تا) را خودکار به «مبدأ» و «مقصد» تقسیم می‌کند:
+     * دو زبانی که بیشترین فایل را دارند انتخاب می‌شوند («en» اگر باشد مبدأ است)، فایل‌های هر زبان بر اساس ریشهٔ نام جفت می‌شوند
+     * و بقیه (زبان نامشخص یا سوم) در [Auto.unassigned] می‌مانند.
+     */
+    fun autoAssign(files: List<Named>): Auto {
+        val keyed = files.filter { it.parsed is PackParsed.Keys }
+        val votes = LinkedHashMap<String, Int>()
+        for (f in keyed) langOf(f)?.let { votes[it] = (votes[it] ?: 0) + 1 }
+        if (votes.size < 2) return Auto(emptyList(), emptyList(), keyed, null, null)
+        val top = votes.entries.sortedByDescending { it.value }.take(2).map { it.key }
+        val from = if ("en" in top) "en" else top[0]
+        val to = top.first { it != from }
+        val src = keyed.filter { langOf(it) == from }
+        val dst = keyed.filter { langOf(it) == to }
+        val rest = keyed.filter { val l = langOf(it); l != from && l != to }
+        val out = build(src, dst, from, to, merge = false)
+        return Auto(out.packs, out.warnings, rest, from, to)
+    }
+
+    /** آیا کلیدهای این فایل خودشان متن (جمله / واژه) هستند، نه شناسه‌هایی مثل «app.title»؟ */
+    fun looksLikeSourceText(map: Map<String, String>): Boolean {
+        if (map.isEmpty()) return false
+        val id = Regex("^[A-Za-z0-9_.\\[\\]:-]+$")
+        val sample = map.keys.take(50)
+        return sample.count { !id.matches(it) } * 2 >= sample.size
     }
 
     /**
