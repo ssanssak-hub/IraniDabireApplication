@@ -287,4 +287,16 @@
     <string name="label_live_movie_activity">پخش زنده فیلم</string>
     <string name="label_live_movie_player_activity">پخش زنده فیلم (پلیر)</string>
     <string name="label_media_to_text_activity">تبدیل چندرسانه به متن و برعکس + ترجمه</string>
+    <!-- نام آیتم‌های منوی کناری (جدا از رشته‌های دکمه‌ها و عنوان صفحه‌ها) -->
+    <string name="drawer_text_settings">تنظیمات نوشته و میان‌برها</string>
+    <string name="drawer_select_font">افزودن، بروزرسانی و انتخاب فونت</string>
+    <string name="drawer_free_design">ابزار نگارگری و طراحی آزاد</string>
+    <string name="drawer_main_menu_settings">جلوه منو اپلیکیشن</string>
+    <string name="drawer_handwriting_word">ساخت دستخط شخصی</string>
+    <string name="drawer_dictionary_hub">فرهنگ واژگان، تالارها و موتور ها</string>
+    <string name="drawer_subtitle_burn">استودیو فیلم، زیرنویس و دوبله</string>
+    <string name="drawer_changelog_history">دیدن تغییرات نسخه ها</string>
+    <string name="drawer_security_system">سامانه امنیتی و پاسداری</string>
+    <string name="drawer_audio_studio">استودیو موسیقی و تنظیم آهنگ</string>
+    <string name="drawer_write_on_image">استودیو ویرایش نگاره</string>
 </resources>

@@ -9,11 +9,11 @@
 
         <item android:id="@+id/nav_text_settings"
             android:icon="@android:drawable/ic_menu_preferences"
-            android:title="@string/main_btn_text_color" />
+            android:title="@string/drawer_text_settings" />
 
         <item android:id="@+id/nav_select_font"
             android:icon="@android:drawable/ic_menu_zoom"
-            android:title="@string/image_editor_btn_choose_image_font" />
+            android:title="@string/drawer_select_font" />
 
         <item android:id="@+id/nav_welcome_settings"
             android:icon="@android:drawable/ic_menu_myplaces"
@@ -21,7 +21,7 @@
 
         <item android:id="@+id/nav_main_menu_settings"
             android:icon="@android:drawable/ic_menu_manage"
-            android:title="@string/menu_main_menu_settings" />
+            android:title="@string/drawer_main_menu_settings" />
 
         <!-- آیکون اپلیکیشن: انتخاب یک آیکون از فهرست (پوشهٔ assets/app_icons) و گذاشتنش روی صفحهٔ اصلی گوشی -->
         <item android:id="@+id/nav_app_icon"
@@ -38,17 +38,17 @@
 
         <item android:id="@+id/nav_security"
             android:icon="@android:drawable/ic_lock_lock"
-            android:title="@string/menu_security_system" />
+            android:title="@string/drawer_security_system" />
 
-        <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="@string/menu_audio_studio" />
+        <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="@string/drawer_audio_studio" />
 
         <item android:id="@+id/nav_write_on_image"
             android:icon="@android:drawable/ic_menu_camera"
-            android:title="@string/menu_write_on_image" />
+            android:title="@string/drawer_write_on_image" />
 
         <item android:id="@+id/nav_free_design"
             android:icon="@android:drawable/ic_menu_edit"
-            android:title="@string/free_design_free_design_title" />
+            android:title="@string/drawer_free_design" />
 
         <!-- استودیو ساخت و ویرایش فونت (اختیاری: بسته جدا دانلود می‌شود؛ تا آن موقع فقط پیام بارگیری نشان داده می‌شود) -->
         <item android:id="@+id/nav_font_studio"
@@ -87,11 +87,11 @@
 
         <item android:id="@+id/nav_handwriting_word"
             android:icon="@android:drawable/ic_menu_edit"
-            android:title="@string/menu_handwriting_word" />
+            android:title="@string/drawer_handwriting_word" />
 
         <item android:id="@+id/nav_dictionary_hub"
             android:icon="@drawable/ic_menu_book"
-            android:title="@string/menu_dictionary_hub" />
+            android:title="@string/drawer_dictionary_hub" />
 
         <item android:id="@+id/nav_dictionary_lookup"
             android:icon="@android:drawable/ic_menu_search"
@@ -139,7 +139,7 @@
 
         <item android:id="@+id/nav_subtitle_burn"
             android:icon="@android:drawable/ic_menu_slideshow"
-            android:title="@string/menu_subtitle_burn" />
+            android:title="@string/drawer_subtitle_burn" />
 
         <item android:id="@+id/nav_toggle_dark"
             android:icon="@android:drawable/ic_menu_always_landscape_portrait"
@@ -228,7 +228,7 @@
 
         <item android:id="@+id/nav_changelog_history"
             android:icon="@android:drawable/ic_menu_agenda"
-            android:title="@string/menu_changelog_history" />
+            android:title="@string/drawer_changelog_history" />
 
         <item android:id="@+id/nav_glide_typing"
             android:icon="@android:drawable/ic_menu_edit"

@@ -92,7 +92,7 @@ object MainMenuSettingsDialog {
         }
 
         val builder = AlertDialog.Builder(activity)
-            .setTitle(AppLang.t("تنظیمات منو اصلی", "Main menu settings"))
+            .setTitle(AppLang.t("جلوه منو اپلیکیشن", "App Menu Effects"))
             .setView(col)
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
         if (active != null) {

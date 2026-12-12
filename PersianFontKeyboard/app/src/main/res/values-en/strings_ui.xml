@@ -286,4 +286,16 @@
     <string name="menu_app_icon">App icon</string>
     <string name="label_live_movie_activity">Live movie player</string>
     <string name="label_live_movie_player_activity">Live movie player</string>
+    <!-- نام آیتم‌های منوی کناری (جدا از رشته‌های دکمه‌ها و عنوان صفحه‌ها) -->
+    <string name="drawer_text_settings">Text and Shortcut Settings</string>
+    <string name="drawer_select_font">Add, Update and Choose Font</string>
+    <string name="drawer_free_design">Painting and Free Design Tools</string>
+    <string name="drawer_main_menu_settings">App Menu Effects</string>
+    <string name="drawer_handwriting_word">Create Personal Handwriting</string>
+    <string name="drawer_dictionary_hub">Dictionary, Halls and Engines</string>
+    <string name="drawer_subtitle_burn">Video, Subtitle and Dubbing Studio</string>
+    <string name="drawer_changelog_history">View Version Changes</string>
+    <string name="drawer_security_system">Security and Protection System</string>
+    <string name="drawer_audio_studio">Music Studio and Song Arrangement</string>
+    <string name="drawer_write_on_image">Image Editing Studio</string>
 </resources>
