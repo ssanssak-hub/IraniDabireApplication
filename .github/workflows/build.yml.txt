@@ -1,13 +1,7 @@
 name: Build dabire irani application
 
 on:
-  push:
-    branches: [ main, master ]
-    # افزودن/حذف دستیِ فایل موتور گفتار (sherpa-onnx*.aar) هرگز نباید بیلد را خودکار اجرا کند
-    paths-ignore:
-      - 'PersianFontKeyboard/app/libs/sherpa-onnx*.aar'
-      # افزودن/حذف دستیِ بستهٔ مدل صدای Piper (assets/piper_models) هم بیلد را اجرا نمی‌کند
-      - 'PersianFontKeyboard/app/src/main/assets/piper_models/**'
+  # بیلد خودکار با push برداشته شد؛ فقط دستی (Actions ← Run workflow) اجرا می‌شود
   workflow_dispatch:
     inputs:
       bundle_piper_model:
@@ -371,7 +365,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.8.0'
+          gradle-version: '9.9.2'
           cache-disabled: true   # نه کش می‌خونه، نه کش جدید می‌سازه
           validate-wrappers: false
 
@@ -405,7 +399,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           timeout --signal=TERM --kill-after=5s 12m \
-            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
 
       - name: Install NDK explicitly
         working-directory: ${{ github.workspace }}
@@ -516,7 +510,8 @@ jobs:
       #    • بیلد کامل ادامه می‌دهد و تسک‌های انجام‌شده را دوباره اجرا نمی‌کند (خروجی‌ها در همین job می‌مانند)
       #    • خروجی در build.log هم ذخیره می‌شود تا مرحلهٔ آپلود لاگِ خطا آن را بگیرد
       # ═══════════════════════════════════════════════════════
-      - name: Quick Kotlin compile check
+      - name: Quick Kotlin compile check (غیرفعال)
+        if: ${{ false }}
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -559,7 +554,7 @@ jobs:
           fi
       - name: Upload build log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-log
           path: PersianFontKeyboard/build.log
