@@ -1,0 +1,42 @@
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/mediatext/DubCore.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/mediatext/DubCore.kt
+@@ -133,4 +133,6 @@
+         if (keepOriginal && originalHasAudio) {
+-            sb.append("-filter_complex ")
+-                .append(q("[0:a:0]volume=${vol(origPercent)}[a0];[1:a:0]$dubChain[a1];[a0][a1]amix=inputs=2:duration=first:normalize=0[a]"))
++            sb.append("-filter_complex ").append(
++                if (DubDuck.smart) q(DubDuck.graph(vol(origPercent), dubChain))
++                else q("[0:a:0]volume=${vol(origPercent)}[a0];[1:a:0]$dubChain[a1];[a0][a1]amix=inputs=2:duration=first:normalize=0[a]")
++            )
+         } else {
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/translate/LiveTranslateController.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/translate/LiveTranslateController.kt
+@@ -101,3 +101,4 @@
+     private var dubber: AheadDubber? = null
+     private val cast = CastSession(app)
++    private val ducker = SpeechBandDucker()
+     private var statusView: TextView? = null
+@@ -217,3 +218,4 @@
+             dubber?.release()
+             cast.release()
++            ducker.release()
+         } catch (_: Throwable) {
+@@ -325,5 +327,13 @@
+         return AheadDubber.Item(key, start, end, text, plan.voice, plan.fxId)
+     }
+ 
++    /** پایین‌آوردن صدای اصلی هنگام پخش دوبله؛ با «کاهش هوشمند» فقط باند گفتار پایین می‌آید تا صدای ماشین و پرنده بماند. */
++    private fun duckOriginal(v: Float) {
++        val pl = player()
++        val factor = com.example.persianfontkeyboard.mediatext.AudioMix.originalFactor
++        val smart = factor > 0f && CastSettings.smartDuck(app) && ducker.set(pl, v < 0.999f)
++        pl?.volume = if (smart) factor * (1f - (1f - v) * 0.3f) else v * factor
++    }
++
+     private fun dubTick(posSec: Double) {
+         if (!dubOn()) return
+@@ -340,4 +350,4 @@
+             app,
+-            { v -> player()?.volume = v * com.example.persianfontkeyboard.mediatext.AudioMix.originalFactor },
++            { v -> duckOriginal(v) },
+             { LiveTranslateSettings.originalLevel(app) },

@@ -1,0 +1,148 @@
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/SpeechSettings.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/SpeechSettings.kt
+@@ -29,4 +29,14 @@ object SpeechSettings {
+     )
+ 
+-    class Plan(val text: String, val langTag: String, val farsi: Boolean)
++    class Plan(
++        val text: String,
++        val langTag: String,
++        val farsi: Boolean,
++        /** صدای اختصاصی همین جمله با پیشوند موتور: edge: یا sys: یا piper: یا xtts: ؛ خالی = صدای تنظیمات */
++        val voice: String = "",
++        /** افکت اختصاصی این جمله (null = افکت عمومی؛ none = بی‌افکت) */
++        val fxId: String? = null,
++        /** سرعت خواندن اختصاصی (۰ = سرعت تنظیمات)؛ برای جاکردن جمله در بازهٔ دوبله */
++        val rate: Float = 0f
++    )
+ 
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/NeuralTts.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/NeuralTts.kt
+@@ -66,3 +66,4 @@
+     fun edgeVoiceFor(chosenFarsi: String, plan: SpeechSettings.Plan): String =
+-        if (plan.farsi) chosenFarsi.ifBlank { EDGE_VOICES[0].first } else when (plan.langTag) {
++        if (plan.voice.startsWith("edge:")) plan.voice.removePrefix("edge:")
++        else if (plan.farsi) chosenFarsi.ifBlank { EDGE_VOICES[0].first } else when (plan.langTag) {
+             "de" -> "de-DE-KatjaNeural"
+@@ -330,3 +331,4 @@
+         if (badUrl(url)) return AppLang.t("نشانی سرور Piper درست نیست.", "The Piper server address isn't valid.")
+-        return httpAudio(piperRequest(url, plan.text, SpeechSettings.piperVoice(ctx), rate), raw).error
++        val voice = if (plan.voice.startsWith("piper:")) plan.voice.removePrefix("piper:") else SpeechSettings.piperVoice(ctx)
++        return httpAudio(piperRequest(url, plan.text, voice, rate), raw).error
+     }
+@@ -350,3 +352,3 @@
+         val lang = SpeechSettings.xttsLang(ctx).ifBlank { plan.langTag }
+-        val speaker = SpeechSettings.xttsSpeaker(ctx)
++        val speaker = if (plan.voice.startsWith("xtts:")) plan.voice.removePrefix("xtts:") else SpeechSettings.xttsSpeaker(ctx)
+         var res = httpAudio(xttsRequest(url, plan.text, speaker, lang, rate), raw)
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/AudioHelper.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/AudioHelper.kt
+@@ -160,3 +160,3 @@
+         cancelFx()
+-        val fx = SpeechSettings.fx(ctx)
++        val fx = plan.fxId?.let { AudioFxLibrary.byId(it) } ?: SpeechSettings.fx(ctx)
+         if (fx.id != "none" && fx.ff != "anull") {
+@@ -258,4 +258,4 @@
+         }
+-        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
+-        val fx = if (applyEffect) SpeechSettings.fx(ctx) else AudioFxLibrary.none
++        val rate = (if (plan.rate > 0f) plan.rate else SpeechSettings.rate(ctx)).coerceIn(0.2f, 2.5f)
++        val fx = plan.fxId?.let { AudioFxLibrary.byId(it) } ?: if (applyEffect) SpeechSettings.fx(ctx) else AudioFxLibrary.none
+         if (fx.id != "none" && fx.ff != "anull") {
+@@ -485,3 +485,3 @@
+     private fun applyVoice(t: TextToSpeech, plan: SpeechSettings.Plan): String? {
+-        val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
++        val voiceName = if (plan.voice.startsWith("sys:")) plan.voice.removePrefix("sys:") else if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
+         if (voiceName.isNotEmpty()) {
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/mediatext/DubUi.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/mediatext/DubUi.kt
+@@ -215,3 +215,5 @@
+             )
+-            .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ -> runRender(cues, lang) }
++            .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ ->
++                com.example.persianfontkeyboard.translate.CastPanel.beforeDub(act, video(), durationMs(), cues, lang) { roster -> runRender(cues, lang, roster) }
++            }
+             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+@@ -224,4 +226,4 @@
+ 
+-    private fun runRender(cues: List<TLine>, lang: String) {
+-        val r = DubRenderer(act).also { renderer = it }
++    private fun runRender(cues: List<TLine>, lang: String, roster: com.example.persianfontkeyboard.translate.CastRoster? = null) {
++        val r = CastDubRenderer(act, roster)
+         val pd = DubExport.progressDialog(act, AppLang.t("ساخت دوبله", "Building the dub")) { r.cancel() }
+@@ -231,3 +233,4 @@
+             if (file == null) { toast(AppLang.t("ساخت دوبله ناموفق بود: ", "Building the dub failed: ") + (err ?: "")); return@start }
++            r.report?.let { toast(it.summary()) }
+             afterRender(file)
+         }
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/translate/LiveTranslateController.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/translate/LiveTranslateController.kt
+@@ -100,3 +100,4 @@
+     private var engine: LiveCaptionEngine? = null
+     private var dubber: AheadDubber? = null
++    private val cast = CastSession(app)
+     private var statusView: TextView? = null
+@@ -215,4 +216,5 @@
+             translator.stop()
+             dubber?.release()
++            cast.release()
+         } catch (_: Throwable) {
+         }
+@@ -135,4 +137,5 @@
+         if (!placeOn()) return
+         lastSourceUri = mediaUri()
++        cast.bind(mediaUri())
+         lastTickPos = -1.0
+         if (audioOn()) startAudio(silent = true)
+@@ -150,4 +154,5 @@
+     fun onSourceChanged() {
+         engine?.clearTrack()
++        cast.bind(mediaUri())
+         cacheSaved = false
+         cachedFull = false
+@@ -180,4 +185,5 @@
+         lastSourceUri = uri
+         if (prev == null || prev == uri) return
++        cast.bind(uri)
+         if (audioOn()) {
+             stopAudio()
+@@ -300,5 +306,5 @@
+                     if (tr != null && tr.trim() != ls[i].text.trim()) {
+-                        out.add(AheadDubber.Item("f$i", ls[i].startSeconds + delay, ls[i].endSeconds + delay, tr))
++                        castItem("f$i", ls[i].startSeconds + delay, ls[i].endSeconds + delay, tr)?.let { out.add(it) }
+                     }
+                     i++
+@@ -312,5 +318,5 @@
+             if (tr.trim() == c.original.trim()) continue
+-            out.add(AheadDubber.Item("c${c.id}", c.start, c.end, tr))
++            castItem("c${c.id}", c.start, c.end, tr)?.let { out.add(it) }
+             if (out.size >= 40) break
+         }
+@@ -322,4 +328,10 @@
+     }
+ 
++    /** جملهٔ دوبله با صدا و افکتِ گوینده؛ null = هنوز گوینده شناخته نشده (تحلیل در راه است). */
++    private fun castItem(key: String, start: Double, end: Double, text: String): AheadDubber.Item? {
++        val plan = cast.planFor(text, LiveTranslateSettings.target(app), key, start, end) ?: return null
++        return AheadDubber.Item(key, start, end, text, plan.voice, plan.fxId)
++    }
++
+     private fun dubTick(posSec: Double) {
+         if (!dubOn()) return
+@@ -420,4 +432,8 @@
+         box.addView(spDisplay)
+ 
++        box.addView(button(AppLang.t("🎭 پنل صداها: مرد و زن، صدا و افکت هر گوینده…", "🎭 Voices panel: men and women, voice and effect per speaker…")) {
++            CastPanel.show(act, cast.roster, LiveTranslateSettings.target(app), { cast.markChanged(); dubber?.invalidate() })
++        })
++
+         val status = label(statusText(translator.progress()), 11.5f, top = 12)
+         statusView = status
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/MovieDownloadManager.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/MovieDownloadManager.kt
+@@ -400,4 +400,5 @@
+             try { MediaExport.saveVideoToGallery(requireApp(), File(t.finalPath!!), MovieStore.mimeOf(File(t.finalPath!!))) } catch (_: Exception) {}
+         }
++        try { com.example.persianfontkeyboard.translate.CastDownloadHook.onCompleted(requireApp(), File(t.finalPath!!)) } catch (_: Throwable) {}
+     }
+ 
