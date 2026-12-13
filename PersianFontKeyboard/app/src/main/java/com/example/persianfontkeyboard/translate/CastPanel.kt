@@ -18,6 +18,7 @@ import com.example.persianfontkeyboard.mediatext.DubExport
 import com.example.persianfontkeyboard.mediatext.TLine
 import com.example.persianfontkeyboard.mediatext.VideoRef
 import com.example.persianfontkeyboard.showStyled
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /** «پنل صداها»: لیست گوینده‌های مرد و زنِ فیلم، با صدا و افکت هر گوینده و پیش‌شنوایی. */
@@ -52,7 +53,7 @@ object CastPanel {
 
         val members = roster.snapshot()
         box.addView(tv(AppLang.t(
-            "برنامه صداهای فیلم را تحلیل کرده: برای همهٔ مردها از مدل گفتار مردانه و برای همهٔ زنان از مدل زنانه استفاده می‌شود؛ هر گوینده افکتِ نزدیک به صدای خودش را دارد. هر چیز را دستی هم می‌شود عوض کرد.",
+            "صداهای فیلم تحلیل شده: برای همهٔ مردها مدل گفتار مردانه و برای همهٔ زنان مدل زنانه به کار می‌رود؛ هر گوینده افکتِ نزدیک به صدای خودش را دارد. هر چیز را دستی هم می‌شود عوض کرد.",
             "The movie's voices were analysed: all men use the male speech model, all women the female one; each speaker gets the effect closest to their own voice. You can change anything by hand."
         ), 11.5f))
         if (members.isEmpty()) box.addView(tv(AppLang.t("هنوز گوینده‌ای شناخته نشده است.", "No speaker has been detected yet.")))
@@ -74,7 +75,7 @@ object CastPanel {
                 AppLang.t("خودکار: ", "Auto: ") + AudioFxLibrary.byId(id).title
             } else AudioFxLibrary.byId(m.fx).title
             val r1 = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-            r1.addView(btn("${g} ${CastGender.label(m.gender)}") {
+            r1.addView(btn("$g ${CastGender.label(m.gender)}") {
                 m.gender = when (m.gender) { CastGender.MALE -> CastGender.FEMALE; CastGender.FEMALE -> CastGender.UNKNOWN; else -> CastGender.MALE }
                 m.genderLocked = true; m.voice = ""; m.autoFx = null
                 changed()
@@ -98,10 +99,11 @@ object CastPanel {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             r3.addView(btn("🔀 " + AppLang.t("ادغام", "Merge")) {
                 val others = members.filter { it !== m }
-                if (others.isEmpty()) return@btn
-                AlertDialog.Builder(act).setTitle(AppLang.t("ادغام با کدام گوینده؟", "Merge into which speaker?"))
-                    .setItems(others.map { CastGender.icon(it.gender) + " " + it.displayName() }.toTypedArray()) { _, w -> roster.merge(m.id, others[w].id); changed() }
-                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
+                if (others.isNotEmpty()) {
+                    AlertDialog.Builder(act).setTitle(AppLang.t("ادغام با کدام گوینده؟", "Merge into which speaker?"))
+                        .setItems(others.map { CastGender.icon(it.gender) + " " + it.displayName() }.toTypedArray()) { _, w -> roster.merge(m.id, others[w].id); changed() }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
+                }
             }, LinearLayout.LayoutParams(0, -2, 1f))
             r3.addView(btn("🗑") { roster.remove(m.id); changed() }, LinearLayout.LayoutParams(-2, -2))
             card.addView(r3)
@@ -130,10 +132,10 @@ object CastPanel {
         if (SpeechSettings.backend(act) == SpeechSettings.BACKEND_EDGE) {
             for ((id, title) in CastVoices.edgeChoices(lang)) { items.add(title); vals.add("edge:$id") }
         }
-        items.add(AppLang.t("✏ نوشتن نام صدا یا گوینده…", "✏ Type a voice / speaker name…")); vals.add("\u0000custom")
+        items.add(AppLang.t("✏ نوشتن نام صدا یا گوینده…", "✏ Type a voice / speaker name…")); vals.add("custom")
         AlertDialog.Builder(act).setTitle(AppLang.t("صدای این گوینده", "This speaker's voice"))
             .setItems(items.toTypedArray()) { _, w ->
-                if (vals[w] != "\u0000custom") { m.voice = vals[w]; m.autoFx = null; done() }
+                if (w != items.size - 1) { m.voice = vals[w]; m.autoFx = null; done() }
                 else {
                     val et = EditText(act).apply { setSingleLine(true) }
                     AlertDialog.Builder(act).setTitle(AppLang.t("نام صدا (موتور فعلی)", "Voice name (current engine)")).setView(et)
@@ -200,17 +202,19 @@ object CastPanel {
             .setTitle(AppLang.t("تشخیص صداهای مرد و زن", "Detect male and female voices"))
             .setMessage(AppLang.t("صدای فیلم تحلیل می‌شود تا برای هر مرد و زن صدا و افکت مناسب انتخاب شود (چند دقیقه، یک‌بار).", "The movie audio is analysed so each man and woman gets a fitting voice and effect (a few minutes, once)."))
             .setPositiveButton(AppLang.t("تحلیل و ادامه", "Analyse and continue")) { _, _ ->
-                @Volatile var cancel = false
-                val pd = DubExport.progressDialog(act, AppLang.t("تحلیل صداها", "Analysing voices")) { cancel = true }
+                val cancel = AtomicBoolean(false)
+                val pd = DubExport.progressDialog(act, AppLang.t("تحلیل صداها", "Analysing voices")) { cancel.set(true) }
                 Thread {
                     val r = CastAnalyzer.analyzeFile(app, video.ref, durationMs / 1000.0, { p ->
                         act.runOnUiThread { pd.update(p, AppLang.t("$p٪ انجام‌شده", "$p% done")) }
-                    }, { cancel })
+                    }, { cancel.get() })
                     act.runOnUiThread {
                         pd.close()
                         if (r == null || r.isEmpty()) {
-                            if (!cancel) Toast.makeText(act, AppLang.t("گوینده‌ای پیدا نشد؛ با صدای عمومی دوبله ساخته می‌شود.", "No speaker found; the dub uses the general voice."), Toast.LENGTH_LONG).show()
-                            if (!cancel) onReady(null)
+                            if (!cancel.get()) {
+                                Toast.makeText(act, AppLang.t("گوینده‌ای پیدا نشد؛ با صدای عمومی دوبله ساخته می‌شود.", "No speaker found; the dub uses the general voice."), Toast.LENGTH_LONG).show()
+                                onReady(null)
+                            }
                         } else { CastStore.save(app, key, r); open(r) }
                     }
                 }.start()

@@ -65,6 +65,7 @@ class CastSession(ctx: Context) {
                     cueMember[cueKey] = m.id
                     dirty = true
                     if (++added % 12 == 0) roster.finalizeCast()
+                    if (System.currentTimeMillis() - lastSave > 30_000L) saveNow()
                 } else failed.add(cueKey)
             } catch (_: Throwable) {
                 failed.add(cueKey)
@@ -76,11 +77,14 @@ class CastSession(ctx: Context) {
 
     fun saveNow() {
         val k = key ?: return
-        if (!dirty && System.currentTimeMillis() - lastSave < 30_000L) return
+        if (!dirty) return
         dirty = false
         lastSave = System.currentTimeMillis()
         CastStore.save(app, k, roster)
     }
+
+    /** کاربر چیزی در پنل عوض کرده؛ ذخیرهٔ فوری. */
+    fun markChanged() { dirty = true; saveNow() }
 
     fun release() {
         saveNow()
