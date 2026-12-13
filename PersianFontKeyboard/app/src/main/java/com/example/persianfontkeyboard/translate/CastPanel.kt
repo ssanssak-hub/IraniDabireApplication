@@ -14,6 +14,7 @@ import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.AudioFxLibrary
 import com.example.persianfontkeyboard.dictionary.AudioHelper
 import com.example.persianfontkeyboard.dictionary.SpeechSettings
+import com.example.persianfontkeyboard.mediatext.DubDuck
 import com.example.persianfontkeyboard.mediatext.DubExport
 import com.example.persianfontkeyboard.mediatext.TLine
 import com.example.persianfontkeyboard.mediatext.VideoRef
@@ -35,6 +36,7 @@ object CastPanel {
         continueLabel: String? = null,
         onContinue: (() -> Unit)? = null
     ) {
+        DubDuck.smart = CastSettings.smartDuck(act)
         val helper = AudioHelper(act.applicationContext)
         val planner = CastPlanner(act)
         val box = LinearLayout(act).apply {
@@ -164,14 +166,19 @@ object CastPanel {
             AppLang.t("تشخیص گوینده (مرد/زن) فعال باشد", "Speaker (male/female) detection on"),
             AppLang.t("بلافاصله پس از دانلود فیلم، صداها تحلیل شوند", "Analyse voices right after a movie downloads"),
             AppLang.t("شروع دوبله را به آغاز واقعی گفتار بچسان (لب‌سینک)", "Snap dub start to the real speech onset (lip sync)"),
-            AppLang.t("افکت هر گوینده را خودکار بیاب", "Pick each speaker's effect automatically")
+            AppLang.t("افکت هر گوینده را خودکار بیاب", "Pick each speaker's effect automatically"),
+            AppLang.t("کاهش هوشمند صدای اصلی: فقط صدای گفتار پایین بیاید، ماشین و پرنده بماند (در حالت «صدای اصلی + دوبله»)", "Smart ducking: lower only the dialogue band so cars and birds stay (in 'original + dub' mode)")
         )
-        val checked = booleanArrayOf(CastSettings.enabled(act), CastSettings.onDownload(act), CastSettings.snapOnset(act), CastSettings.autoFx(act))
+        val checked = booleanArrayOf(
+            CastSettings.enabled(act), CastSettings.onDownload(act), CastSettings.snapOnset(act),
+            CastSettings.autoFx(act), CastSettings.smartDuck(act)
+        )
         AlertDialog.Builder(act).setTitle(AppLang.t("تنظیمات", "Settings"))
             .setMultiChoiceItems(labels, checked) { _, i, v -> checked[i] = v }
             .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 CastSettings.setEnabled(act, checked[0]); CastSettings.setOnDownload(act, checked[1])
                 CastSettings.setSnapOnset(act, checked[2]); CastSettings.setAutoFx(act, checked[3])
+                CastSettings.setSmartDuck(act, checked[4])
                 val pol = arrayOf(
                     AppLang.t("صدای عمومی موتور گفتار", "General speech-engine voice"),
                     AppLang.t("همان گویندهٔ قبلی", "Same as the previous speaker"),
@@ -187,6 +194,7 @@ object CastPanel {
     /** پیش از ساخت دوبلهٔ استودیو: تحلیل صداها (اگر ذخیره نشده)، نمایش پنل، سپس ادامه. */
     fun beforeDub(act: AppCompatActivity, video: VideoRef?, durationMs: Long, cues: List<TLine>, lang: String, onReady: (CastRoster?) -> Unit) {
         val app = act.applicationContext
+        DubDuck.smart = CastSettings.smartDuck(app)
         if (!CastSettings.enabled(app) || video == null) { onReady(null); return }
         val key = CastStore.keyOfPath(video.ref)
         fun open(r: CastRoster) {
