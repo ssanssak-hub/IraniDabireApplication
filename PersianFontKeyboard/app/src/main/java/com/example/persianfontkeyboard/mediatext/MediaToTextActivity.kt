@@ -44,11 +44,9 @@ import com.example.persianfontkeyboard.dictionary.SttEngineActivity
 import com.example.persianfontkeyboard.dictionary.SttLanguages
 import com.example.persianfontkeyboard.dictionary.SttSettings
 import com.example.persianfontkeyboard.dictionary.SpeechSettings
-import com.example.persianfontkeyboard.handwriting.HandwritingHubActivity
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.translate.TranslateDetect
 import com.example.persianfontkeyboard.translate.TranslateEngine
-import com.example.persianfontkeyboard.translate.TranslateEngineActivity
 import com.example.persianfontkeyboard.translate.TranslateLangs
 import com.example.persianfontkeyboard.translate.TranslateSettings
 import com.example.persianfontkeyboard.MediaExport
@@ -65,7 +63,8 @@ import java.io.File
  *   نیاز به تماشا یا گوش‌دادن (موسیقی را می‌شود همزمان گوش داد). درصد انجام‌شده و باقی‌مانده نشان داده می‌شود.
  *   ترجمه به یک یا چند زبان با «موتور ترجمه»؛ خروجی SRT/VTT/SBV/LRC/TXT/CSV/JSON/PDF، با یا بدون زمان، اصلی/ترجمه/هر دو.
  * متن ← صدا: متن (یا فایل متن/زیرنویس) ← فایل صوتی با «موتور گفتار» فرهنگ واژگان؛ ذخیره و اشتراک‌گذاری.
- *   بالای کادر متن چهار آیکون میان‌بر هست: موتور تبدیل صدا به متن، دست‌خط شخصی، موتور گفتار و موتور ترجمه.
+ *   بالای کادر متن چهار آیکون هست: موتور تبدیل صدا به متن، دست‌خط شخصی، موتور گفتار و موتور ترجمه.
+ *   دست‌خط و ترجمه روی خودِ متنِ کادر کار می‌کنند (نگاه کنید به [TextEngineActions]).
  */
 class MediaToTextActivity : BaseDictActivity() {
 
@@ -362,7 +361,11 @@ class MediaToTextActivity : BaseDictActivity() {
         paneB.addView(ttsResult, lp(12))
     }
 
-    /** کادر متنِ «متن ← صدا» همراه با نوار چهار آیکونِ میان‌بر به موتورها. */
+    /**
+     * کادر متنِ «متن ← صدا» همراه با نوار چهار آیکونِ موتورها.
+     * 🎙 و 🗣 صفحهٔ موتور را باز می‌کنند؛ ✍ و 🌐 منویی دارند که کار را روی متنِ کادر انجام می‌دهد
+     * (نوشتن با دست‌خط من / ترجمهٔ متن) و راهی هم به صفحهٔ خودِ موتور.
+     */
     private fun engineIconBox(): View = EngineIconBar.wrap(
         this,
         ttsText,
@@ -371,13 +374,17 @@ class MediaToTextActivity : BaseDictActivity() {
                 startActivity(Intent(this, SttEngineActivity::class.java))
             },
             EngineIconBar.Item("✍", "دست‌خط شخصی", "Personal handwriting") {
-                startActivity(Intent(this, HandwritingHubActivity::class.java))
+                TextEngineActions.handwritingMenu(this, ttsText)
             },
             EngineIconBar.Item("🗣", "موتور گفتار", "Speech engine") {
                 startActivity(Intent(this, SpeechEngineActivity::class.java))
             },
             EngineIconBar.Item("🌐", "موتور ترجمه", "Translation engine") {
-                startActivity(Intent(this, TranslateEngineActivity::class.java))
+                TextEngineActions.translateMenu(this, ttsText) { code ->
+                    // متن عوض شد: زبان صدا هم‌زبانِ متن تازه و ترجمهٔ پیش از صدا خاموش شود تا دوباره ترجمه نشود
+                    spTtsLang.setSelection(sttCodes.indexOf(code).coerceAtLeast(0))
+                    spTtsTranslate.setSelection(0)
+                }
             }
         )
     )
