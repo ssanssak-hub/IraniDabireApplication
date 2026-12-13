@@ -286,7 +286,7 @@ object NeuralTts {
         try {
             httpSlow.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) {
-                    val snippet = try { r.body?.string().orEmpty().replace(Regex("\\s+"), " ").trim().take(160) } catch (_: Exception) { "" }
+                    val snippet = try { r.body.string().orEmpty().replace(Regex("\\s+"), " ").trim().take(160) } catch (_: Exception) { "" }
                     val msg = AppLang.t("سرور گفتار خطا داد (HTTP ${r.code}).", "The speech server returned an error (HTTP ${r.code}).") +
                         (if (snippet.isNotEmpty()) " — $snippet" else "")
                     return AudioResult(msg, r.code)
@@ -318,7 +318,7 @@ object NeuralTts {
             try {
                 http.newCall(Request.Builder().url(base + path).get().build()).execute().use { r ->
                     if (!r.isSuccessful) return@use
-                    val arr = org.json.JSONArray(r.body?.string().orEmpty())
+                    val arr = org.json.JSONArray(r.body.string().orEmpty())
                     for (i in 0 until arr.length()) {
                         val v = arr.opt(i)
                         val name = when (v) {
@@ -351,7 +351,7 @@ object NeuralTts {
             if (first != null) {
                 res = httpAudio(xttsRequest(url, plan.text, first, lang, rate), raw)
             } else {
-                return (res.error ?: "") + "\n" + AppLang.t(
+                return res.error + "\n" + AppLang.t(
                     "نام «صدای مرجع» (speaker_wav) را در تنظیمات XTTS بنویسید؛ بیشتر سرورها بدون آن کار نمی‌کنند.",
                     "Enter the “Reference voice” (speaker_wav) name in the XTTS settings; most servers don't work without it."
                 )

@@ -432,7 +432,7 @@ object BrushTextEditor {
                     val vis = e is Spannable && edit.isShown && edit.windowVisibility == View.VISIBLE && edit.hasWindowFocus()
                     val ids = HashSet<String>()
                     if (vis && !MainEditorItems.isSoundMuted(edit.context) && PenSoundStore.hasAmbient(edit.context)) {
-                        val sp = e as Spannable
+                        val sp = e
                         for (s in sp.getSpans(0, sp.length, BrushTextBlockSpan::class.java)) {
                             s.obj.brush?.let { ids.add(PenSoundStore.idFor(edit.context, it)) }
                         }

@@ -222,7 +222,7 @@ object AutoOrient {
             val nz = (t[i + 3] - ax) * (t[i + 7] - ay) - (t[i + 4] - ay) * (t[i + 6] - ax)
             val len = sqrt(nx * nx + ny * ny + nz * nz)
             if (len > 1e-9) {
-                val key = ((Math.round(nx / len * 8).toLong() + 16) shl 16) or ((Math.round(ny / len * 8).toLong() + 16) shl 8) or (Math.round(nz / len * 8).toLong() + 16)
+                val key = ((Math.round(nx / len * 8) + 16) shl 16) or ((Math.round(ny / len * 8) + 16) shl 8) or (Math.round(nz / len * 8) + 16)
                 val e = acc.getOrPut(key) { DoubleArray(4) }
                 e[0] += len / 2.0
                 e[1] += nx / len * len / 2.0
@@ -304,7 +304,7 @@ object OctoPrintApi {
 
     private fun get(url: String, key: String, path: String): Pair<Int, String> {
         val req = Request.Builder().url(base(url) + path).header("X-Api-Key", key.trim()).build()
-        client.newCall(req).execute().use { r -> return Pair(r.code, r.body?.string() ?: "") }
+        client.newCall(req).execute().use { r -> return Pair(r.code, r.body.string()) }
     }
 
     fun status(url: String, key: String): Pair<OctoStatus?, String?> {

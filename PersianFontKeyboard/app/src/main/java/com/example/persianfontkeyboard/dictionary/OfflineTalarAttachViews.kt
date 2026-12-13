@@ -733,7 +733,7 @@ class OfflineTalarAttachViews(
                 }
             }
             card.addView(r, LinearLayout.LayoutParams(-1, -2))
-            if (checked && st != null && st.by != OfflineTalarStore.deviceId()) {
+            if (checked && st.by != OfflineTalarStore.deviceId()) {
                 card.addView(text("   ↳ " + nickOf(st.by), 10f, fg).apply { alpha = 0.6f })
             }
         }

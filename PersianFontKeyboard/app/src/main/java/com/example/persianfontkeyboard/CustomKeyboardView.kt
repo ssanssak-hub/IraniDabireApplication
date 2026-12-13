@@ -673,7 +673,7 @@ class CustomKeyboardView @JvmOverloads constructor(
         val charSize = keyHeightPx * 0.42f
         val ctlSize = keyHeightPx * 0.24f
         if (look == null) {
-            charPaint.typeface = fontTypeface ?: charPaint.typeface
+            charPaint.typeface = fontTypeface
             charPaint.color = baseCharColor
             charPaint.shader = null
             charPaint.setShadowLayer(0f, 0f, 0f, 0)
@@ -691,7 +691,7 @@ class CustomKeyboardView @JvmOverloads constructor(
         }
         val style = if (look.bold) Typeface.BOLD else Typeface.NORMAL
         val keyFace = if (look.fontOnKeys && look.face != null) look.face else fontTypeface
-        charPaint.typeface = if (look.bold && keyFace != null) Typeface.create(keyFace, Typeface.BOLD) else keyFace
+        charPaint.typeface = if (look.bold) Typeface.create(keyFace, Typeface.BOLD) else keyFace
         controlPaint.typeface = Typeface.create(look.face ?: Typeface.DEFAULT, if (look.face == null || look.bold) Typeface.BOLD else style)
         charPaint.textSize = charSize * look.sizeFactor
         controlPaint.textSize = ctlSize * look.sizeFactor

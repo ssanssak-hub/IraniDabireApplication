@@ -367,7 +367,7 @@ class FontDownloadActivity : AppCompatActivity() {
                 progressBar.visibility = View.GONE
                 if (ok > 0) {
                     FontUpdateNotifications.cancelAvailable(this)
-                    if (thenDefault != null && installedName != null) setDefaultFont(installedName!!) else reportChanged()
+                    if (thenDefault != null && installedName != null) setDefaultFont(installedName) else reportChanged()
                 }
                 val msg = when {
                     failed == 0 -> AppLang.t("${TehranTime.faDigits(ok.toString())} فونت نصب شد (رمزنگاری‌شده).", "${TehranTime.faDigits(ok.toString())} fonts installed (encrypted).")

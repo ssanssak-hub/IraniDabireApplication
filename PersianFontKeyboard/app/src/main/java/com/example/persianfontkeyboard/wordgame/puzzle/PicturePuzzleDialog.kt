@@ -744,7 +744,7 @@ class PicturePuzzleDialog private constructor(
         playCol.addView(rb, st.lp(10))
 
         val restored = saved != null && b.restore(bmp, n, saved.perm, saved.moves)
-        if (restored && saved != null) {
+        if (restored) {
             startTimer(saved.elapsedMs)
         } else {
             PuzzleStore.clearProgress(act)

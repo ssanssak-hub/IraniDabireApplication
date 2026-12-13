@@ -963,7 +963,7 @@ object FreeDesignPensExtra {
             PenKind.REALISTIC_FIRE -> {
                 // شعلهٔ چندلایه: هالهٔ نرم، بدنهٔ نارنجی و مغز زرد/سفید با پیچ‌وتاب زنده
                 for (pt in sampled(pts, size * 0.42f)) {
-                    val flick = if (live) sin(t * 8.2f + pt.x * 0.035f).toFloat() else rng.nextFloat() - 0.5f
+                    val flick = if (live) sin(t * 8.2f + pt.x * 0.035f) else rng.nextFloat() - 0.5f
                     val r = size * (0.68f + 0.18f * flick)
                     val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = RadialGradient(pt.x, pt.y, r * 1.8f,
@@ -1000,7 +1000,7 @@ object FreeDesignPensExtra {
                     for (i in 1 until s.size) {
                         val p = s[i]
                         val prev = s[i - 1]
-                        val jitter = if (live) sin(t * 18f + i * 2.1f).toFloat() else rng.nextFloat() - 0.5f
+                        val jitter = if (live) sin(t * 18f + i * 2.1f) else rng.nextFloat() - 0.5f
                         path.lineTo(p.x + jitter * size * 0.8f, p.y + (rng.nextFloat() - 0.5f) * size * 0.7f)
                     }
                     val halo = stroke(color, (a * 0.35f).toInt(), size * 2.3f, Paint.Cap.ROUND).apply { maskFilter = BlurMaskFilter(size * 0.75f, BlurMaskFilter.Blur.NORMAL) }
@@ -1031,7 +1031,7 @@ object FreeDesignPensExtra {
             }
             PenKind.BLAST_BURST, PenKind.SHOCKWAVE, PenKind.IMPACT_CRATER -> {
                 for (pt in sampled(pts, size * .9f)) {
-                    val pulse = if (live) 0.8f + .2f * sin(t * 6f + pt.x * .01f).toFloat() else 1f
+                    val pulse = if (live) 0.8f + .2f * sin(t * 6f + pt.x * .01f) else 1f
                     val r = size * pulse
                     val halo = fill(color, (a * .25f).toInt()).apply { maskFilter = BlurMaskFilter(r * 1.5f, BlurMaskFilter.Blur.NORMAL) }
                     canvas.drawCircle(pt.x, pt.y, r * 1.5f, halo)
@@ -1057,7 +1057,7 @@ object FreeDesignPensExtra {
                 for ((idx, pt) in s.withIndex()) {
                     val arms = if (kind == PenKind.FRACTURE) 5 else 7
                     val radius = size * (0.8f + rng.nextFloat() * 1.3f)
-                    val offset = if (live) sin(t * 1.5f + idx).toFloat() * .08f else 0f
+                    val offset = if (live) sin(t * 1.5f + idx) * .08f else 0f
                     for (j in 0 until arms) {
                         val ang = j * 2f * pi / arms + offset + (rng.nextFloat() - .5f) * .3f
                         val ex = pt.x + cos(ang) * radius

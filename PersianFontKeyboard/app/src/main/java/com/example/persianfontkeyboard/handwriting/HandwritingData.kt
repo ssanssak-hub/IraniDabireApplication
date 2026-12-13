@@ -225,7 +225,7 @@ object HandwritingCodec {
             }
             result = HandwritingShape(bw * scale, bh * scale, out)
             // اگر خیلی بزرگ شد، بیشتر ساده می‌کنیم تا در فایربیس جا شود
-            if (encode(result!!).length <= MAX_JSON_CHARS || eps > 12f) break
+            if (encode(result).length <= MAX_JSON_CHARS || eps > 12f) break
             eps *= 1.8f
         }
         return result

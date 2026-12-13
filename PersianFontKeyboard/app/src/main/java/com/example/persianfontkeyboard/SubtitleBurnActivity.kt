@@ -1359,11 +1359,11 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 // همان خطی که کیبورد صفحهٔ اصلی آخرین بار روی آن بود (همگام‌سازی با «last_script_name»)
                 val savedScript = getSharedPreferences("app_prefs", MODE_PRIVATE).getString("last_script_name", null)
                 kb.listener = object : CustomKeyboardView.KeyboardListener {
-                    override fun onCharacter(t: String) {
+                    override fun onCharacter(text: String) {
                         val a = target.selectionStart.coerceAtLeast(0)
                         val b = target.selectionEnd.coerceAtLeast(0)
-                        target.text.replace(min(a, b), max(a, b), t)
-                        target.setSelection((min(a, b) + t.length).coerceAtMost(target.length()))
+                        target.text.replace(min(a, b), max(a, b), text)
+                        target.setSelection((min(a, b) + text.length).coerceAtMost(target.length()))
                     }
                     override fun onBackspace() {
                         val a = target.selectionStart
@@ -1375,10 +1375,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
                         }
                     }
                     override fun onEnter() { target.text.insert(target.selectionStart.coerceAtLeast(0), "\n") }
-                    override fun onScriptChanged(n: String, i: Int, t: Int) {
+                    override fun onScriptChanged(scriptName: String, scriptIndex: Int, totalScripts: Int) {
                         val note = kb.currentScriptNote()
-                        scriptLabel?.text = AppLang.t("خط: $n  (${i + 1}/$t)", "Line: $n  (${i + 1}/$t)") + if (note.isNotEmpty()) "\n$note" else ""
-                        getSharedPreferences("app_prefs", MODE_PRIVATE).edit().putString("last_script_name", n).apply()
+                        scriptLabel?.text = AppLang.t("خط: $scriptName  (${scriptIndex + 1}/$totalScripts)", "Line: $scriptName  (${scriptIndex + 1}/$totalScripts)") + if (note.isNotEmpty()) "\n$note" else ""
+                        getSharedPreferences("app_prefs", MODE_PRIVATE).edit().putString("last_script_name", scriptName).apply()
                     }
                 }
                 kb.setScripts(scripts, savedScript)

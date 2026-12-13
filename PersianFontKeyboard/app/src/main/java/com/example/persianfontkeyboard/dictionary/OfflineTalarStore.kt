@@ -313,7 +313,7 @@ object OfflineTalarStore {
                 reactionLines++
                 if (reactionLines > REACTION_COMPACT_LINES) {
                     compact = reactions.all()
-                    reactionLines = compact!!.size
+                    reactionLines = compact.size
                 }
                 true
             }
@@ -358,7 +358,7 @@ object OfflineTalarStore {
                 stateLines++
                 if (stateLines > 6000) {
                     compact = states.all()
-                    stateLines = compact!!.size
+                    stateLines = compact.size
                 }
                 true
             }

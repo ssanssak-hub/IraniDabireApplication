@@ -441,9 +441,9 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
     private val voiceRow = LinearLayout(st.ctx).apply { orientation = LinearLayout.HORIZONTAL }
     private val hwHolder = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     private var hwShownFor: String? = null
-    private lateinit var bSpeak: Button
-    private lateinit var bMic: Button
-    private lateinit var bPen: Button
+    private var bSpeak: Button
+    private var bMic: Button
+    private var bPen: Button
 
     // نوشتن واژه با کیبورد (املا): کیبورد اختصاصی برنامه برای دبیره‌هایی که دارند، وگرنه کیبورد گوشی
     val answerBox = android.widget.EditText(st.ctx).apply {
@@ -455,20 +455,20 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
         inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }
     private val typeCard = LinearLayout(st.ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-    private lateinit var typeNote: TextView
-    private lateinit var bType: Button
+    private var typeNote: TextView
+    private var bType: Button
     private var typeToggled = false
     private var typeShownFor: String? = null
 
     /** کیبورد داخلی برنامه؛ Activity آن را به [answerBox] وصل می‌کند. */
     var keyboard: com.example.persianfontkeyboard.dictionary.AppKeyboardAttach? = null
-    private lateinit var bHand: Button
+    private var bHand: Button
 
-    private lateinit var bBack: Button
-    private lateinit var bHigh: Button
-    private lateinit var bReveal: Button
-    private lateinit var bExtras: Button
-    private lateinit var bClue: Button
+    private var bBack: Button
+    private var bHigh: Button
+    private var bReveal: Button
+    private var bExtras: Button
+    private var bClue: Button
     private var last: PlayState? = null
 
     // برای انیمیشن خانه‌های تازه‌پرشده و نتیجه

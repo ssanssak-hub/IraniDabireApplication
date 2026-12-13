@@ -736,7 +736,7 @@ object MovieDownloadManager {
             if (!ok) logs = try { s.allLogsAsString?.takeLast(300) ?: "" } catch (_: Exception) { "" }
             latch.countDown()
         }, { }, { st ->
-            val size = st.size.toLong()
+            val size = st.size
             t.downloadedBytes = size
             val timeMs = st.time.toLong()
             if (durationMs > 0 && timeMs > 3000) t.totalBytes = (size.toDouble() * durationMs / timeMs).toLong()
@@ -881,7 +881,7 @@ object MovieDownloadManager {
             latch.countDown()
         }, { }, { st ->
             if (durationMs > 0) {
-                t.processPercent = ((st.time.toDouble() / durationMs) * 100.0).toInt().coerceIn(0, 100)
+                t.processPercent = ((st.time / durationMs) * 100.0).toInt().coerceIn(0, 100)
                 notifyChanged(t, false)
             }
         })

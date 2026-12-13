@@ -487,7 +487,7 @@ class AutoSubtitleActivity : AppCompatActivity() {
         val sug = suggestModel
         btnSuggest.visibility = if (sug != null && !busy) View.VISIBLE else View.GONE
         if (sug != null) {
-            btnSuggest.text = if (sug === fb && fit?.level != ModelFit.Level.OK) {
+            btnSuggest.text = if (sug === fb && fit.level != ModelFit.Level.OK) {
                 AppLang.t("استفاده از مدل پیشنهادی: ${sug.title}", "Use the suggested model: ${sug.title}")
             } else {
                 AppLang.t("⬆ نسخهٔ جدیدتر: ${sug.title}", "⬆ Newer version: ${sug.title}")

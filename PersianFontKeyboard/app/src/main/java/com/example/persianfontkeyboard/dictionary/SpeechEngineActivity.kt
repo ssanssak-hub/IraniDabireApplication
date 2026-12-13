@@ -899,7 +899,7 @@ class SpeechEngineActivity : BaseDictActivity() {
     private fun fillEngineSpinner() {
         val t = tts ?: return
         engines = try {
-            t.engines.map { it.name to (it.label?.toString() ?: it.name) }
+            t.engines.map { it.name to (it.label ?: it.name) }
         } catch (e: Exception) {
             emptyList()
         }

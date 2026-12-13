@@ -530,7 +530,7 @@ class DictionaryRepository private constructor(private val app: Context) {
             val o = oldById[w.id]
             val keep = o != null && o.audioPath.isNotBlank() && o.collabAudioRev == w.collabAudioRev
             if (o != null && o.audioPath.isNotBlank() && !keep) AudioStore.delete(app, o.audioPath)
-            w.copy(dictionaryId = id, audioPath = if (keep) o!!.audioPath else "")
+            w.copy(dictionaryId = id, audioPath = if (keep) o.audioPath else "")
         }
         val freshIds = fresh.map { it.id }.toHashSet()
         val removed = oldWords.filter { it.id !in freshIds }
