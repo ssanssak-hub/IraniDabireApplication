@@ -388,6 +388,10 @@ class AutoSubtitleActivity : AppCompatActivity() {
                 .putExtra(AutoSubtitleService.EXTRA_MODEL, model.id)
         )
         handler.postDelayed({ render() }, 400)
+        // مدل Vosk بدون موتور Vosk کار نمی‌کند؛ موتور همراه برنامه نیست، پس نصبش را پیشنهاد می‌دهیم
+        if (model.engine == SpeechModels.Engine.VOSK && !VoskRuntime.isAvailable(this)) {
+            VoskRuntime.confirmInstall(this) { render() }
+        }
     }
 
     private fun confirmDelete() {
@@ -433,6 +437,10 @@ class AutoSubtitleActivity : AppCompatActivity() {
         val video = videoPath
         if (video == null || !File(video).isFile) {
             Toast.makeText(this, AppLang.t("ابتدا در صفحهٔ زیرنویس یک فیلم انتخاب کنید", "First choose a video on the subtitle page"), Toast.LENGTH_LONG).show()
+            return
+        }
+        if (model.engine == SpeechModels.Engine.VOSK && !VoskRuntime.isAvailable(this)) {
+            VoskRuntime.confirmInstall(this) { render() }
             return
         }
         getSharedPreferences("auto_subtitle_prefs", MODE_PRIVATE).edit()
